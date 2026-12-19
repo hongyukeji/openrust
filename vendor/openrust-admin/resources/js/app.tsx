@@ -6,7 +6,7 @@ import { UserGroups } from './groups'
 import { Dictionaries } from './dictionaries'
 import { DataScopes } from './scopes'
 import {pagePanels,resolveCatalog} from './catalog'
-import { accountText, nav, panels, navigationFor, Preferences, usePreference, layoutOptions, type PreferencesState } from './navigation'
+import { accountText, nav, panels, navigationFor, Preferences, useAppearancePreference, usePreference, layoutOptions, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
@@ -1144,7 +1144,7 @@ function PageTabs({ menus, user, resource, navigate, refresh, forget }: { menus:
         }}/>
 }
 
-const Appearance = React.createContext({ dark: false, toggle: () => {} })
+const Appearance = React.createContext<{dark:boolean; toggle:()=>void; setOwner:(id?:number)=>void}>({dark:false,toggle:()=>{},setOwner:()=>{}})
 
 type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:string[]}
 type SettingsValues = Record<string,string | number | boolean>
@@ -2030,15 +2030,22 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     const {token}=theme.useToken()
     const appearance = React.useContext(Appearance)
     const desktop = Grid.useBreakpoint().lg
-    const [compact,setCompact] = useState(()=>{try{return localStorage.getItem('openrust.admin.compact')==='1'}catch{return false}})
+    const [user, setUser] = useState<number>()
+    const {setOwner}=appearance
+    React.useLayoutEffect(()=>{
+        setOwner(user)
+        return ()=>setOwner(undefined)
+    },[user,setOwner])
+    const scope=user===undefined?undefined:`${adminHome}.${user}`
+    const [collapsed,setCollapsed]=useAppearancePreference('compact',scope,'0')
+    const compact=collapsed==='1'
     const [show,setShow] = useState(false)
     const [profile,setProfile]=useState<Account>()
     const [inbox,setInbox]=useState<{items:Notice[];total:number;error?:string;loading?:boolean}>({items:[],total:0,loading:true})
     const inboxRequest=useRef(0)
     function toggle(){
         if(!desktop){setShow(!show);return}
-        setCompact(!compact)
-        try{localStorage.setItem('openrust.admin.compact',compact?'0':'1')}catch{/* 存储不可用时只切换当前页面。 */}
+        setCollapsed(compact?'0':'1')
     }
     async function fetchAccount(){
         try{setProfile((await request<Account>('me/profile')).data)}catch{setProfile(undefined)}
@@ -2052,22 +2059,8 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
             if(id===inboxRequest.current)setInbox({items:r.data,total:r.meta?.total??0})
         }catch(e){if(id===inboxRequest.current)setInbox({items:[],total:0,error:(e as Error).message||text.retry})}
     }
-    const [user, setUser] = useState<number>()
-    const [override,setOverride]=useState('')
-    const layoutKey=`openrust.admin.layout.${adminHome}.${user}`
-    function setLayout(value:string){
-        setOverride(value)
-        try{if(value)localStorage.setItem(layoutKey,value);else localStorage.removeItem(layoutKey)}catch{/* 浏览器禁用持久化。 */}
-    }
-    React.useLayoutEffect(()=>{
-        if(user===undefined)return
-        try{
-            const legacy='openrust.admin.layout'
-            const value=localStorage.getItem(layoutKey)??localStorage.getItem(legacy)
-            if(value&&layoutOptions.some(([key])=>key===value))setLayout(value)
-            localStorage.removeItem(legacy)
-        }catch{/* 沿用全站布局。 */}
-    },[layoutKey])
+    const [layout,setLayout]=useAppearancePreference('layout',scope,'')
+    const override=layoutOptions.some(([key])=>key===layout)?layout:''
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
     const [policy,setPolicy]=useState<PasswordPolicy>({password_min:6,password_composition:'length'})
@@ -2203,7 +2196,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 <Watermark inherit={false} content={`ID #${user}`} font={{color:appearance.dark?'rgba(255,255,255,.10)':'rgba(0,0,0,.08)'}} style={{height:'100%'}}/>
             </div>}
             <header><div className="crumbs">
-                {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
+                {top?brand:<Button type="text" aria-label={ui.toggle} disabled={desktop&&user===undefined} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
                 {top||mixed?<Menu onClick={selectMenu} mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
                 ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(slot&&resource ? [{title:slot.section}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
@@ -2224,7 +2217,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@groups' && abilities ? abilities.includes('admin.users.manage') ? <UserGroups request={request} organization={abilities.includes('admin.organization.manage')}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
-                resource === '@preferences' ? <Preferences prefs={{...prefs,layout:override,setLayout}} primary={primary} siteLayout={siteLayout}/> :
+                resource === '@preferences' && user!==undefined ? <Preferences prefs={{...prefs,layout:override,setLayout,expand:()=>setCollapsed('0')}} primary={primary} siteLayout={siteLayout}/> :
                 resource === '@devices' && passwordPath==='me/password' ? <DeviceList/> :
                 resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
@@ -2240,11 +2233,13 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
 
 const primary=root.dataset.primary||'#1677ff'
 function Shell() {
-    const [mode,setMode]=usePreference('theme','system')
-    const [accent,setAccent]=usePreference('accent',primary)
-    const [rail,setRail]=usePreference('rail','dark')
-    const [tabs,setTabs]=usePreference('tabs','1')
-    const [crumbs,setCrumbs]=usePreference('crumbs','1')
+    const [owner,setOwner]=useState<number>()
+    const scope=owner===undefined?undefined:`${adminHome}.${owner}`
+    const [mode,setMode]=useAppearancePreference('theme',scope,'system')
+    const [accent,setAccent]=useAppearancePreference('accent',scope,primary)
+    const [rail,setRail]=useAppearancePreference('rail',scope,'dark')
+    const [tabs,setTabs]=useAppearancePreference('tabs',scope,'1')
+    const [crumbs,setCrumbs]=useAppearancePreference('crumbs',scope,'1')
     const [systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
     useEffect(()=>{
         const media=matchMedia('(prefers-color-scheme: dark)')
@@ -2257,7 +2252,7 @@ function Shell() {
     const readable=accentText(brandColor,dark).color
     const toggle=()=>setMode(dark?'light':'dark')
     const prefs={mode,setMode,accent,setAccent,rail,setRail,tabs,setTabs,crumbs,setCrumbs}
-    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider button={{autoInsertSpace:false}} locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    return <Appearance.Provider value={{dark,toggle,setOwner}}><ConfigProvider button={{autoInsertSpace:false}} locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token:{colorPrimary:brandColor,colorLink:readable,borderRadius:6,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',controlHeight:35},
         components:{Card:{headerHeight:55},Menu:{darkItemBg:'#001529',darkSubMenuItemBg:'#000c17',darkItemSelectedBg:brandColor,darkItemSelectedColor:luminance(brandColor)>.179?'#000':'#fff',darkItemColor:'#bfccdd',itemHeight:40,itemMarginBlock:3}}}}>
         <App style={{'--accent':brandColor,'--accent-text':readable} as React.CSSProperties} className={dark ? 'dark' : undefined}><Admin prefs={prefs}/></App>

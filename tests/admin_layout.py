@@ -59,22 +59,124 @@ def capture(browser, base, output, width):
     page.close()
 
 
+def account_appearance(browser, base):
+    """同一个浏览器依次登录两人，用户切换时不沿用主题、布局或折叠状态。"""
+    with browser.new_context(locale="en-US", color_scheme="light", viewport={"width":1440, "height":900}) as context:
+        page=context.new_page()
+        page.set_default_timeout(10000)
+        page.goto(base+"?locale=en&tab=preferences")
+
+        def login(name):
+            page.locator("[autocomplete=username]").fill(name+"@example.test")
+            page.locator("[autocomplete=current-password]").fill("admin-session-fixture")
+            page.keyboard.press("Enter")
+            expect(page.locator(".personal-layout")).to_be_visible()
+            expect(page.locator(".personal-name")).to_have_text("管理员" if name=="admin" else "作者")
+
+        def logout():
+            page.locator("header .personal").click()
+            page.get_by_text("Sign out",exact=True).click()
+            expect(page.locator("[autocomplete=username]")).to_be_visible()
+
+        def defaults():
+            expect(page.locator(".ant-app.dark")).to_have_count(0)
+            expect(page.locator(".page-tabs")).to_be_visible()
+            expect(page.locator("header .ant-breadcrumb")).to_be_visible()
+            expect(page.locator(".rail")).to_have_css("width","220px")
+            expect(page.locator(".rail .ant-menu-dark").first).to_be_visible()
+
+        def custom():
+            expect(page.locator(".ant-app.dark")).to_be_visible()
+            expect(page.locator(".page-tabs")).to_have_count(0)
+            expect(page.locator("header .ant-breadcrumb")).to_have_count(0)
+            expect(page.locator(".rail")).to_have_css("width","64px")
+
+        page.evaluate("""() => {
+            localStorage.setItem('openrust.admin.accent./admin.1', '#00a870')
+            localStorage.setItem('openrust.admin.theme./other.2', 'dark')
+        }""")
+        login("admin")
+        expect(page.locator(".ant-app")).to_have_css("--accent","#00a870")
+        defaults()
+        prefs=page.locator("form:has(.personal-layout)")
+        prefs.get_by_text("Dark mode",exact=True).click()
+        switches=prefs.get_by_role("switch")
+        expect(switches).to_have_count(3)
+        for item in switches.all():
+            item.click()
+        page.locator("header .crumbs>button").click()
+        custom()
+        page.reload()
+        expect(prefs).to_be_visible()
+        custom()
+        logout()
+        login("author")
+        expect(page.locator(".ant-app")).not_to_have_css("--accent","#00a870")
+        defaults()
+        prefs.get_by_text("Top menu",exact=True).click()
+        expect(page.locator(".top-layout")).to_be_visible()
+        logout()
+        login("admin")
+        custom()
+        prefs.get_by_role("button",name="Restore defaults").click()
+        defaults()
+        logout()
+        login("author")
+        expect(page.locator(".top-layout")).to_be_visible()
+        prefs.get_by_role("button",name="Restore defaults").click()
+        defaults()
+        assert page.evaluate("localStorage.getItem('openrust.admin.accent./admin.1')") is None
+        assert page.evaluate("localStorage.getItem('openrust.admin.theme./other.2')")=="dark"
+        page.add_init_script("""Object.defineProperty(window,'localStorage',{
+            get(){throw new DOMException('Storage unavailable','SecurityError')}
+        })""")
+        held=[]
+        page.route("**/me", lambda route: held.append(route),times=1)
+        with page.expect_request("**/me"):
+            page.reload()
+        expect(page.locator(".workspace")).to_be_visible()
+        expect(prefs).to_have_count(0)
+        held[0].continue_()
+        expect(prefs).to_be_visible()
+        prefs.get_by_text("Dark mode",exact=True).click()
+        expect(page.locator(".ant-app.dark")).to_be_visible()
+        page.reload()
+        expect(prefs).to_be_visible()
+        defaults()
+        print("Appearance defaults, per-account persistence, logout, switch and reset PASS",flush=True)
+
+
+def first_admin(binary, path):
+    from admin_modes import install
+
+    root, env, sql, _ = install(path)
+
+    def artisan(*args):
+        subprocess.run([binary, "artisan", *args], cwd=root, env=env,
+                       stdout=subprocess.DEVNULL, check=True, timeout=60)
+
+    artisan("migrate", "--force")
+    sql("INSERT INTO users(name,email,password) VALUES ('管理员','admin@example.test',"
+        "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
+    artisan("admin:user", "1")
+    return root, env, sql, artisan
+
+
 def fresh_install(browser, binary, output):
     from admin_articles import Client
     from admin_databases import replica
-    from admin_modes import install
+    # 登录计数也属于站点状态，换账号测试单独使用一个空站。
+    with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
+        root, env, sql, _ = first_admin(binary, Path(tmp) / "shared")
+        sql("INSERT INTO users(name,email,password) SELECT '作者','author@example.test',password FROM users WHERE id=1")
+        with replica(binary, root, env) as port:
+            admin = Client(port, "admin", "/api")
+            role = admin.call("roles", "POST", {"name":"作者","abilities":["admin.access","blog.article.view_any"]}, 201)["data"]["id"]
+            admin.call(f"roles/{role}/users/2", "PUT", {}, 204)
+            account_appearance(browser, f"http://localhost:{port}/admin")
 
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
-        root, env, sql, _ = install(Path(tmp) / "fresh")
-
-        def artisan(*args):
-            subprocess.run([binary, "artisan", *args], cwd=root, env=env,
-                           stdout=subprocess.DEVNULL, check=True, timeout=60)
-
-        artisan("migrate", "--force")
-        sql("INSERT INTO users(name,email,password) VALUES ('管理员','admin@example.test',"
-            "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
-        artisan("admin:user", "1")
+        root, env, sql, artisan = first_admin(binary, Path(tmp) / "fresh")
         with replica(binary, root, env) as port:
             base = f"http://localhost:{port}/admin"
 

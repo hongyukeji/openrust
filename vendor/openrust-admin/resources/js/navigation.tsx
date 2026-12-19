@@ -124,13 +124,32 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
     return list
 }
 
-export function usePreference(key:string, initial:string){
-    const storage=`openrust.admin.${key}`
-    const [value,set]=useState(()=>{try{return localStorage.getItem(storage)??initial}catch{return initial}})
-    return [value,(next:string)=>{set(next);try{localStorage.setItem(storage,next)}catch{/* 浏览器禁用持久化。 */}}] as const
+// 未取得账号时不读写持久偏好。账号切换时在渲染子树之前丢弃旧的显示状态。
+export function usePreference(key:string|undefined, initial:string){
+    const storage=key&&`openrust.admin.${key}`
+    function read(){
+        try{return {storage,value:storage?localStorage.getItem(storage):null}}
+        catch{return {storage,value:null}}
+    }
+    const [saved,set]=useState(read)
+    if(saved.storage!==storage)set(read())
+    return [saved.value??initial,(next:string)=>{
+        if(!storage)return
+        const value=next===initial?null:next
+        set({storage,value})
+        try{
+            if(value===null)localStorage.removeItem(storage)
+            else localStorage.setItem(storage,value)
+        }catch{/* 浏览器禁用持久化时仅在当前页面生效。 */}
+    }] as const
 }
+
+export function useAppearancePreference(name:string,scope:string|undefined,initial:string){
+    return usePreference(scope&&`${name}.${scope}`,initial)
+}
+
 export type PreferencesState={mode:string;setMode:(v:string)=>void;accent:string;setAccent:(v:string)=>void;rail:string;setRail:(v:string)=>void;tabs:string;setTabs:(v:string)=>void;crumbs:string;setCrumbs:(v:string)=>void}
-export function Preferences({prefs,primary,siteLayout}:{prefs:PreferencesState&{layout:string;setLayout:(v:string)=>void};primary:string;siteLayout:string}) {
+export function Preferences({prefs,primary,siteLayout}:{prefs:PreferencesState&{layout:string;setLayout:(v:string)=>void;expand:()=>void};primary:string;siteLayout:string}) {
     return <Card title={preferences}><Form layout="vertical">
         <Form.Item label={preferences}><Radio.Group optionType="button" buttonStyle="solid" value={prefs.mode} onChange={e=>prefs.setMode(e.target.value)} options={[{value:'light',label:text.light},{value:'dark',label:text.dark},{value:'system',label:auto}]}/></Form.Item>
         <Form.Item label={color}><ColorPicker disabledAlpha showText value={prefs.accent} onChangeComplete={v=>prefs.setAccent(v.toHexString())} presets={[{label:color,colors:['#1677ff','#00a870','#6c52df','#ee6b27','#c43e6e','#00796b']}]}/></Form.Item>
@@ -138,6 +157,6 @@ export function Preferences({prefs,primary,siteLayout}:{prefs:PreferencesState&{
         <Form.Item label={layout}><Radio.Group className="personal-layout" value={prefs.layout} onChange={e=>prefs.setLayout(e.target.value)} options={[{value:'',label:`${followLayout} (${layoutOptions.find(([key])=>key===siteLayout)?.[1]})`},...layoutOptions.map(([value,label])=>({value,label}))]}/></Form.Item>
         <Form.Item label={shortcuts.tabs}><Switch aria-label={shortcuts.tabs} checked={prefs.tabs==='1'} onChange={v=>prefs.setTabs(v?'1':'0')}/></Form.Item>
         <Form.Item label={shortcuts.crumbs}><Switch aria-label={shortcuts.crumbs} checked={prefs.crumbs==='1'} onChange={v=>prefs.setCrumbs(v?'1':'0')}/></Form.Item>
-        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('');prefs.setTabs('1');prefs.setCrumbs('1')}}>{reset}</Button>
+        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('');prefs.setTabs('1');prefs.setCrumbs('1');prefs.expand()}}>{reset}</Button>
     </Form></Card>
 }

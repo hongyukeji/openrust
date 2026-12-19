@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 共享浏览器的个人外观偏好 {#account-appearance}
+
+- 01.03、P06，基线 `e197ce58a`。核对 [React 状态与渲染](https://react.dev/reference/react/useState)、[React-admin 用户偏好](https://marmelab.com/react-admin/Store.html)及本仓标签固定与布局。沿用 `usePreference`，以当前后台路径和已授权 `me.id` 限定主题、强调色、侧栏样式与折叠、布局、标签栏、面包屑。未确认身份不读写个人键，不将旧全局设置转给第一个登录者。恢复默认只移除本账号的外观覆盖。未实现跨设备同步。
+- `admin-fresh-ui` 运行 `python3 -B tests/admin_layout.py --binary <制品>`。在同一浏览器先后登录管理员和作者，原制品复现作者错误沿用管理员深色主题。试验期间将额外登录混在首装站点触发限流，改用独立空站，保留登录限流与作者撤权断言。新增禁用存储时还复现账号加载完成前第一次切换丢失，调整偏好入口就绪时机。最终重编嵌入资源，Chromium 实测刷新、退出、作者默认、回来恢复管理员设置、两人分别重置、保留其他路径偏好、延迟 `me` 和禁用存储时页内切换。另一个空站的作者授权、撤权、品牌、密码、重启、待办与审计复验通过。
+- `target/tmp/admin-relations/prepare45` 使用 `admin-relations` 守卫 `cargo build --locked --features admin,blog,forum`。`tests/admin_relations.py <制品>` 和 `tests/admin_navigation.py <制品>` 验证暗色编辑、标签页、36 个入口的 1440 站内切换和 390 直达。`--package openrust-admin` 全功能 59 通过 3 忽略，最小模式 47 通过 2 忽略。`--final-checks` 格式及全仓严格 Clippy、`admin-rel-ui` 前端检查构建、`admin-modules-docs` 三语构建与两基址各 6942 条锚点通过。日志 `target/tmp/admin-relations/{old61,probe61,plus61-first,layout61,combined61,browser61,nav61,b61-*,ui61,docs61}.log`。未实测多设备、两个实际挂载子路径、非 Chromium 与用户现场。
+
 ## 2026-12-20 主子表输入、联动评分及动作表单初值 {#typed-editors}
 
 - `38da0d6f2` 上的 03.01～03.03、04.03。核对[固定版校验规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/rules.rs)、`tests/validation_catalog.rs`，参考 [Filament 代码编辑器](https://filamentphp.com/docs/4.x/forms/code-editor)、[Ant Design 表单初值](https://ant.design/components/form/)、[评分](https://ant.design/components/rate/)及 [JSON 数值精度](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse)。`openrust_admin::Field` 新增 `json()`、`code()`、`slider(-10,10)`、`rating()`。复用框架规则、原有字段投影及 Ant Design。前两种存储原始文本，后两种存储整数。`percent` 的进度条只用于展示，提交保留精确文本。
