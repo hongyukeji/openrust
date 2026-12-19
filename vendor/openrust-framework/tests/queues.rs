@@ -356,6 +356,39 @@ async fn queue_driver_validation_follows_provider_registration_and_is_scoped_to_
         matches!(missing.boot().await, Err(BootstrapError::Queue(reason))
         if reason.contains("extension") && reason.contains("custom"))
     );
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    let mut late = configure()
+        .booted(move |container| async move {
+            container.make::<QueueManager>().unwrap().extend(
+                "custom",
+                move |container, name, _| {
+                    observed.fetch_add(1, Ordering::SeqCst);
+                    let manager = container.make::<QueueManager>().map_err(QueueError::from)?;
+                    Ok(Arc::new(ExtensionQueue {
+                        name: name.into(),
+                        inner: manager.connection(Some("sync"))?,
+                    }))
+                },
+            );
+        })
+        .try_create()
+        .unwrap();
+    late.boot().await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let manager = late.make::<QueueManager>().await.unwrap();
+    let handler = Arc::new(Handler::default());
+    manager.register(JOB, handler.clone()).unwrap();
+    let queue = manager.connection(None).unwrap();
+    assert_eq!(queue.get_connection_name(), "extension");
+    queue.push(&payload(), None).await.unwrap();
+    assert_eq!(
+        handler.0.lock().unwrap().as_slice(),
+        &[("default".into(), 1, u64::MAX)]
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

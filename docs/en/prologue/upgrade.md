@@ -24,6 +24,8 @@ Update explicit `DatabaseResult<T>` annotations on [default transaction](../data
 
 Within the application scope, use `queue::manager()` without `?` to get `Inject<QueueManager>`. Use `queue::QueueFacade::manager()?` when you need an `Arc` or want to handle a resolution error. `default_connection()` now returns `&str`. Call `.to_owned()` to retain the name beyond the manager’s lifetime. Custom [queue](../digging-deeper/queues.md) drivers constructing `QueueMetrics` must set `approximate` or use `..Default::default()` for exact counts.
 
+If you called `queue::validate` with a configuration repository, pass a reference to the typed `openrust::config::queue::Queue` instead. Applications that rely on automatic startup checks need no explicit call. Check changes made in `booted` for missing default connections, unknown drivers and invalid table names.
+
 Change explicit Artisan test result type annotations from `TestCommand` to `TestCommandResult`. The `TestCommand` type now configures a command before it runs, including prompt answers and test signals. [Console testing](../testing/console-tests.md)
 
 Import `openrust::testing::AssertableJson` in named `assert_json_matches` callbacks and remove any lifetime argument from the type. For explicit type annotations on the mutable `assert_json_with` callback and for fixtures created with `from_value` or `from_response`, import `openrust::testing::PhpAssertableJson`. [JSON assertions](../testing/http-tests.md#native-json-matches)

@@ -456,12 +456,10 @@ impl QueueManager {
     }
 
     pub(crate) fn validate_drivers(&self) -> Result<(), String> {
-        let Some(connections) = self.config.get("queue.connections") else {
+        let queue = self.config.get("queue");
+        let Some(entries) = super::validation::validate_settings(queue.as_ref())? else {
             return Ok(());
         };
-        let entries = connections
-            .as_object()
-            .ok_or("queue.connections 必须是连接配置映射")?;
         let connectors = self
             .connectors
             .read()

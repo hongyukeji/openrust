@@ -22,6 +22,8 @@ Strict producers mark a dispatch as pending until the queue accepts it. Other pr
 
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
 
+To check a typed configuration before startup, pass `&openrust::config::queue::Queue` to `openrust::queue::validate`. The default must appear in `connections`, even for `sync`. An application with no queue configuration still uses `sync`. You may register a custom driver in `booted`. After the hooks run, the application checks the final settings and driver registrations without opening connections. Invalid settings stop HTTP, Artisan and Worker startup.
+
 Typed job dispatch resolves the connection and queue before registering an after-commit callback. An unknown connection fails at dispatch time. Inside a transaction, you receive a job ID immediately. The worker and queue fake only see the job after the outermost transaction commits. Rolling back to a savepoint discards jobs registered after that savepoint. `queue::dispatch_sync` runs immediately, and writes on the same database connection participate in the transaction.
 
 On each run the scheduler borrows the registered job, encodes its input and selects the destination. The job does not need to implement `Clone`. Changing the default connection affects the next run. A pending dispatch keeps the application and destination selected for that run.

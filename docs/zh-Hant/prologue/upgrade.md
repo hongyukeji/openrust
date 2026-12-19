@@ -24,6 +24,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 在應用程式作用域內，使用 `queue::manager()` 直接取得 `Inject<QueueManager>`，移除呼叫後的 `?`。需要 `Arc` 或處理解析錯誤時，使用 `queue::QueueFacade::manager()?`。`default_connection()` 現在回傳 `&str`，若要在管理器釋放後保留名稱，可呼叫 `.to_owned()`。自訂[佇列](../digging-deeper/queues.md)驅動程式建立 `QueueMetrics` 時須填寫 `approximate`，精確計數可使用 `..Default::default()`。
 
+原先向 `queue::validate` 傳入設定儲存庫的程式碼，請改傳 `openrust::config::queue::Queue` 的參考。依賴自動啟動檢查的應用程式無須明確呼叫。請核對 `booted` 中的修改，確保預設連線存在、驅動程式已註冊且資料表名稱有效。
+
 將 Artisan 測試結果的明確型別標註從 `TestCommand` 改為 `TestCommandResult`。`TestCommand` 現在用於在執行前設定測試命令、應答和訊號。 [主控台測試](../testing/console-tests.md)
 
 在 `assert_json_matches` 的具名回呼中匯入 `openrust::testing::AssertableJson`，移除型別的生命週期參數。為 `assert_json_with` 的可變回呼標註型別，或用 `from_value`、`from_response` 建立測試資料時，匯入 `openrust::testing::PhpAssertableJson`。 [JSON 斷言](../testing/http-tests.md#native-json-matches)

@@ -561,7 +561,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] Queue 总入口、数据库、Redis、批次、失败任务、SQS 与 Cloud 设置已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 队列自定义连接设置、异步工厂、启动检查、清空与类型投影已接入，待验收独立扩展与 Horizon。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [x] Windows x64 三库提交后派发、保存点、独立 Worker 与调度器借用任务的目标及调用位置通过定向验收。事务回调的错误签名单列于 LR-03。[验收记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
-- [ ] 队列启动配置和重复注册校验已开发，待集中验收 HTTP、Artisan 和 Worker。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] 队列启动配置与重复注册在 Windows x64 已通过类型化入口、HTTP、Artisan 和独立 Worker 定向验收，含 booted 最终配置和自定义驱动。[验收记录](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)
 - [ ] SQS 去重入口与类型化超时错误已开发，待集中验收批次回调、嵌套传播和重启恢复。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 独立任务批量派发已接入，待集中验收。 [开发记录](audits/06-04/lr-04-queue-bulk.md)
 - [x] 队列状态计数及过期租约分类已在 Windows x64 通过三库和 Redis 的 HTTP、Artisan 及独立 Worker 验收，SQS 估算标记通过本机协议夹具。[验收记录](audits/06-04/lr-04-queue-sizes.md)

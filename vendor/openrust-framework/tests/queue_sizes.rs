@@ -67,11 +67,17 @@ fn application() -> TestApp {
                         json!({"driver":"sqlite","database":path})
                     }
                 };
+                // SQLite 用限定表名贯穿启动检查、HTTP 查询和独立 Worker。
+                let table = if database["driver"] == "sqlite" {
+                    "main.jobs"
+                } else {
+                    "jobs"
+                };
                 let mut db = json!({"default":"test","connections":{"test":database}});
                 let mut config = json!({
                     "default":"database",
                     "connections":{
-                        "database":{"driver":"database","retry_after":8},
+                        "database":{"driver":"database","retry_after":8,"table":table},
                         "sync":{"driver":"sync"},
                         "discard":{"driver":"null"}
                     }

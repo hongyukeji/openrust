@@ -1913,7 +1913,6 @@ impl Application {
                     .map_err(|error| BootstrapError::Search(error.to_string()))?;
             }
             let queues = self.shared.container.make::<QueueManager>()?;
-            queues.validate_drivers().map_err(BootstrapError::Queue)?;
             self.shared
                 .container
                 .make::<crate::broadcasting::BroadcastManager>()?
@@ -1996,6 +1995,14 @@ impl Application {
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
         self.run_lifecycle(3).await?;
+        // booted 可注册队列驱动或改写连接，按最终配置校验，避免提前连接后端。
+        if !self.shared.console_only {
+            self.shared
+                .container
+                .make::<crate::queue::QueueManager>()?
+                .validate_drivers()
+                .map_err(BootstrapError::Queue)?;
+        }
         self.shared
             .static_commands
             .validate(self.version())

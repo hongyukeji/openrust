@@ -130,9 +130,21 @@ Rust 1.99.0 通过 `cargo test --locked --offline -p openrust-framework --no-def
 
 后续已修复上述 E0277。默认事务直接传播 `dispatch().await?` 的独立编译与三库消费者通过，底层连接继续使用 DatabaseResult。见[默认事务的应用错误](../02-04/README.md#2026-12-19-默认事务的应用错误)。
 
-### 其他待验入口
+### 队列启动配置与重复注册
 
-启动校验（开发中）：对照固定框架 queue.rs 的 validate、job.rs 的 duplicate_names、callback.rs 的 check_names 和 db/identifier.rs。QueueServiceProvider::boot 在注册处理器前校验默认连接、数据库队列与批次表、数据库失败任务表及类型化任务和回调的各自名称。保留本地隐式 sync，沿用 Repository 读取配置。原本在执行时才显示的无效表名和重复回调会提前阻止启动。待集中验收 HTTP 和 Artisan 正常启动、未配置队列、重复名称、错误默认连接、合法限定表名及无效表名。
+基线 `6e2afef4a`。按固定版 [validate](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue.rs#L589-L618)、[重复名称测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/job.rs#L401-L446) 与 [表名边界](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/identifier.rs#L80-L103) 调整。公开 `queue::validate` 参数由 `&dyn Repository` 改为 `&config::queue::Queue`，返回值不变。源码内原调用方只有 QueueServiceProvider。直接调用者改传类型化配置，默认连接必须显式存在。保留应用仓储未配置时的隐式 sync 和自定义驱动，内部检查复用表名与任务、回调各自的重名规则。Provider 注册前检查后仍须覆盖最终启动回调修改的配置。无持久化格式变化。
+
+Windows x64，Rust/Cargo 1.99.0，锁文件 SHA-256 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`。在守卫 `rel-win-flow-86f9` 的隔离快照中运行以下命令，均从仓库根通过 `py -3 -B tests/build_guard.py --workflow rel-win-flow-86f9 --` 调用，在 Cargo 子命令后传 `--manifest-path <快照>/Cargo.toml`。
+
+- `cargo test --locked --offline -p openrust-framework --no-default-features --no-fail-fast --test queue_boot --test queue_duplicate_jobs --test queue_duplicate_callbacks --test queue_sizes --test alignment_services` 通过 26 项。类型化函数指针、合法与非法表名、隐式 sync、任务和回调同名但分属不同注册表均已验。两个独立二进制制造静态重名，分别检查类型名与改名提示。12 种错误配置分别在 booting 和 booted_sync 写入，HTTP 内核拒绝启动，Artisan list 与 queue:work --once 退出 1 且报告原因。SQLite 的 main.jobs 经过迁移、回环 HTTP、queue:monitor 和独立 Worker 两次领取及过期租约保护。
+- `cargo test --locked --offline -p openrust-framework --no-default-features --test queues -- queue_driver_validation_follows_provider_registration_and_is_scoped_to_the_app custom_queue_connections_resolve_per_application_and_dispatch_over_http --exact` 通过 2 项，过滤 5 项。初次自定义驱动夹具直接返回 sync，被连接名校验拒绝。改为复用具名 ExtensionQueue，确认 booted 注册有效，启动未连接，首次派发只建一次连接并执行一次。覆盖另一应用缺少驱动与 HTTP 自定义派发。
+- 守卫检测到 32 GB 停线，三条在途命令均退出 75。安全退出后持锁清理 12 个构建目录、192 个测试输出和 2 个文档目录，保留锁文件。实测 44.76 GB（41.69 GiB）至 101.83 GB（94.84 GiB），释放 57.07 GB（53.15 GiB）。核对隔离源码与锁文件后重跑中断命令。日志见 `target/tmp/rel-win-flow-86f9/` 的 `qb-*`、`docs-qb-*` 及守卫事件记录。
+
+- 三语队列与升级说明已同步。守卫执行 `npm --prefix docs run build`（4 项测试、每语 118 章及 120 个 Markdown 文件），Vite 提示部分分块大于 500 kB。Edge 执行 `node docs/tests/check_browser.mjs` 与 `node docs/tests/check_scope.mjs`，根路径和 /docs/ 共 12 组浏览器场景、每路径 6,828 个章节锚点通过。品牌检查 65 行保留项通过。稳定版按 Cargo metadata 和 edition 分批 rustfmt --check，41 个成员、866 个入口通过。
+
+- Rust 1.100.0 执行 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。相邻测试初次失败及修复后两种功能组合的实测见[调度与 S3 回归](README.md#windows-调度与-s3-开关回归)，对应提交 `e57650ad6`。以上为本机定向证据，未验托管服务与最终候选制品。
+
+### 其他待验入口
 
 对照固定框架 7837d40d8 的 queue/dispatch.rs、sqs.rs 和 job.rs。PendingDispatch 新增 deduplication_id，原 with_deduplication_id 委托新方法，沿用 FIFO 请求构造。普通队列忽略去重 ID。Worker 终态失败时将生效的 timeout 传入类型化 failed 和直接任务链 catch，公开 queue::JobTimedOut::after()。保留原始 QueueError::Timeout 与独立的 events::JobTimedOut。
 

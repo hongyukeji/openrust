@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 队列启动校验。公开 `queue::validate` 使用类型化配置，应用缺省保留隐式 sync。最终回调注册的驱动可用，错误连接、表名与重名会阻止启动。Windows x64 已验 HTTP、Artisan、独立 Worker 及 SQLite 限定表名。默认事务修复 `6e2afef4a` 已在 origin/main。剩余超时回调、独立扩展及候选制品按[派发账本](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)接续。
+
 2026-12-19 LR-03／LR-04 默认事务已修复下述 E0277。`db::transaction` 和 `db::transaction_with_attempts` 使用 `openrust::Result<T>`，连接及手动事务仍使用 DatabaseResult。Windows x64 最低工具链已验独立消费者、三库任务派发、重试边界和隔离 Redis 缓存组合。前批调度修复 `b81deef77` 已推送。完整发布矩阵仍待验。[数据库账本](audits/02-04/README.md#2026-12-19-默认事务的应用错误)
 
 2026-12-19 P0-04／LR-04 已修复借用任务在首次轮询时误用新默认连接或其他应用的问题。基线 `6d5531c21`，Windows x64 通过 SQLite、MySQL、PostgreSQL 保存点与独立 Worker 复验，调度器两轮和跨应用测试通过。LR-03 尚需处理 `db::transaction` 内 `dispatch().await?` 的 E0277。[派发与事务记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)

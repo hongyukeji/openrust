@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use crate::contracts::config::Repository;
-use serde_json::Value;
+use crate::config::queue::{ConnectionConfig, FailedJobs, Queue};
+use serde_json::{Map, Value};
 
 use super::{__CallbackRegistration, __Registration};
 
@@ -24,11 +24,8 @@ pub fn duplicate_names<'a>(
     Ok(())
 }
 
-fn table(key: &str, value: Option<&Value>) -> Result<(), String> {
-    let Some(value) = value else {
-        return Ok(());
-    };
-    let valid = value.as_str().is_some_and(|name| {
+fn table(key: &str, value: Option<&str>) -> Result<(), String> {
+    let valid = value.is_some_and(|name| {
         name.split('.').count() <= 2
             && name.split('.').all(|part| {
                 part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -41,50 +38,86 @@ fn table(key: &str, value: Option<&Value>) -> Result<(), String> {
     Ok(())
 }
 
-/// 在启动时检查配置和静态注册表，不连接队列后端。
-pub fn validate(config: &dyn Repository) -> Result<(), String> {
-    let default = config.get("queue.default");
-    let name = match &default {
+/// 检查类型化队列配置与静态注册名称，不连接后端。
+pub fn validate(config: &Queue) -> Result<(), String> {
+    if !config.connections.contains_key(&config.default) {
+        return Err(format!("未定义默认队列连接 `{}`", config.default));
+    }
+    for (name, connection) in &config.connections {
+        if let ConnectionConfig::Database(database) = connection {
+            table(
+                &format!("queue.connections.{name}.table"),
+                Some(&database.table),
+            )?;
+        }
+    }
+    table("queue.batching.table", Some(&config.batches.table))?;
+    table(
+        "queue.batching.jobs_table",
+        Some(&config.batches.jobs_table),
+    )?;
+    if let FailedJobs::Database(failed) = &config.failed {
+        table("queue.failed.table", Some(&failed.table))?;
+    }
+    validate_names()
+}
+
+fn section<'a>(queue: &'a Value, key: &str) -> Result<Option<&'a Map<String, Value>>, String> {
+    queue
+        .get(key)
+        .map(|value| {
+            value
+                .as_object()
+                .ok_or_else(|| format!("queue.{key} 必须是配置映射"))
+        })
+        .transpose()
+}
+
+// 应用仓储允许局部配置和隐式 sync。用同一份快照检查默认连接、表名和驱动。
+pub(super) fn validate_settings(
+    queue: Option<&Value>,
+) -> Result<Option<&Map<String, Value>>, String> {
+    let Some(queue) = queue else {
+        return Ok(None);
+    };
+    if !queue.is_object() {
+        return Err("queue 必须是配置映射".into());
+    }
+    let name = match queue.get("default") {
         None => "sync",
         Some(value) => value
             .as_str()
             .filter(|name| !name.is_empty())
             .ok_or_else(|| "queue.default 必须是非空连接名".to_owned())?,
     };
-    let connections = config.get("queue.connections");
-    let connections = connections
-        .as_ref()
-        .map(|value| {
-            value
-                .as_object()
-                .ok_or_else(|| "queue.connections 必须是连接配置映射".to_owned())
-        })
-        .transpose()?;
+    let connections = section(queue, "connections")?;
     if name != "sync" && !connections.is_some_and(|entries| entries.contains_key(name)) {
         return Err(format!("未定义默认队列连接 `{name}`"));
     }
     for (name, settings) in connections.into_iter().flatten() {
-        if settings.get("driver").and_then(Value::as_str) == Some("database") {
-            table(
-                &format!("queue.connections.{name}.table"),
-                settings.get("table"),
-            )?;
+        if settings.get("driver").and_then(Value::as_str) == Some("database")
+            && let Some(value) = settings.get("table")
+        {
+            table(&format!("queue.connections.{name}.table"), value.as_str())?;
         }
     }
-    for key in ["queue.batching.table", "queue.batching.jobs_table"] {
-        table(key, config.get(key).as_ref())?;
+    if let Some(batches) = section(queue, "batching")? {
+        for key in ["table", "jobs_table"] {
+            if let Some(value) = batches.get(key) {
+                table(&format!("queue.batching.{key}"), value.as_str())?;
+            }
+        }
     }
-    if config
-        .get("queue.failed.driver")
-        .as_ref()
-        .and_then(Value::as_str)
-        == Some("database-uuids")
+    if let Some(failed) = section(queue, "failed")?
+        && failed.get("driver").and_then(Value::as_str) == Some("database-uuids")
+        && let Some(value) = failed.get("table")
     {
-        table(
-            "queue.failed.table",
-            config.get("queue.failed.table").as_ref(),
-        )?;
+        table("queue.failed.table", value.as_str())?;
     }
+    Ok(connections)
+}
+
+pub(super) fn validate_names() -> Result<(), String> {
     duplicate_names(
         "队列任务",
         r#"#[job(name = "..")]"#,
