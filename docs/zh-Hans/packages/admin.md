@@ -734,6 +734,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 在资源中声明 `const INLINE_EDIT: &'static [&'static str] = &["title"];` 可在列表直接编辑文章标题。论坛主题用同一入口选择类型。仅支持有版本列的非树形资源，字段须同时出现在列表和表单，不能是长文本或条件必填目标。`inline_edit` 只列出当前账号可以查看详情、更新记录并读写的字段。点击铅笔编辑，按 Esc 取消。保存仅提交该字段和行版本。校验失败会显示字段提示。发生版本冲突时先复制未保存内容，再刷新核对新值。
 
+对于不可为空的布尔字段，可以用 `Field::new("priority", "加急").checkbox().writable("required|boolean:strict")`，并把 `"priority"` 明确加入 `INLINE_EDIT`。列表开关沿用更新接口，只提交该字段和当前行版本。请求中显示原值并禁止重复点击。校验失败或版本冲突时检查完整表单或刷新核对后再试。回收站和只读列表不提供开关。
+
 用输入法编辑资源时，候选词组合期间的 Enter 和 Esc 不会提交表单、跳到下一步或取消行内编辑。结束选词后，行内编辑仍可按 Enter 保存、按 Esc 放弃。
 
 在 `impl Resource` 中设置 `const RANGE_FILTERS: &'static [&'static str] = &["id"];` 后，可用 `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` 查找编号 20 至 40 的匹配记录。两端都包含，可仅传一端，传相同数值可精确定位。普通列表支持可读的整数列和日期列。整数边界使用有符号 64 位十进制整数，不带多余的前导零。将 `visited_on` 声明为 `FieldType::Date` 并加入 `RANGE_FILTERS` 后，可用 `min[visited_on]=2024-02-01&max[visited_on]=2024-02-29` 筛选整个二月。日期边界使用 `YYYY-MM-DD`。未声明或无权查看的列、越界值及最小值大于最大值均返回 422。列表、回收站与导出共用条件，保存的筛选也会保留区间。

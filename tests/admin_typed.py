@@ -31,6 +31,7 @@ def prepare():
     p='modules/blog/src/admin/resources/articles.rs'
     sub(p,'RANGE_FILTERS: &\'static [&\'static str] = &["id"]','RANGE_FILTERS: &\'static [&\'static str] = &["visited_on","id"]')
     sub(p,'&["title", "summary"]).columns(2)','&["title", "priority", "pieces", "summary"]).columns(2)')
+    sub(p,'&["title"];','&["title","priority"];')
     sub(p,"    const EDIT_ACTIONS:", """    const BULK_ACTIONS: &'static [&'static str] = &["restore"];
     const EDIT_ACTIONS:""")
     sub(p,'fields: &[Field::new("source_revision",','''fields: &[
@@ -384,6 +385,69 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(button).to_be_disabled()
             assert pair()==[('First',4),('Second',3)]
             print('Bulk action arguments, confirmation, stale version and second callback rollback PASS',flush=True)
+            # 显式启用行内编辑的复选框，通过与表单相同的版本和联动验证。
+            target=records[0]
+            endpoint=f'{resource}/{target}'
+            url=base+'/blog-articles?locale=en'
+            page.goto(url)
+            toggle=page.locator(f'tr[data-row-key="{target}"]').get_by_role('switch')
+            expect(toggle).to_have_attribute('aria-checked','false')
+            with page.expect_response('**/'+endpoint) as rejected:
+                toggle.click()
+            assert rejected.value.status==422 and 'summary' in rejected.value.json()['errors']
+            expect(toggle).to_be_enabled()
+            expect(toggle).to_have_attribute('aria-checked','false')
+            assert api.call(endpoint)['data']['revision']==4
+            api.call(endpoint,'PATCH',dict(pieces=10,summary='Ready',versions={str(target):4}))
+            with page.expect_response('**/'+endpoint) as stale_toggle:
+                toggle.click()
+            assert stale_toggle.value.status==409
+            expect(toggle).to_have_attribute('aria-checked','false')
+            page.reload()
+            held=[]
+            page.route('**/'+endpoint,lambda route:held.append(route),times=1)
+            with page.expect_request('**/'+endpoint):
+                toggle.click()
+            expect(toggle).to_be_disabled()
+            expect(toggle).to_have_attribute('aria-checked','false')
+            assert held[0].request.method=='PATCH'
+            assert held[0].request.post_data_json==dict(priority=True,versions={str(target):5})
+            with page.expect_response('**/'+endpoint) as saved:
+                held[0].continue_()
+            assert saved.value.status==200
+            expect(toggle).to_have_attribute('aria-checked','true')
+            expect(toggle).to_be_enabled()
+            with page.expect_response('**/'+endpoint) as off:
+                toggle.press('Space')
+            assert off.value.status==200 and off.value.request.post_data_json==dict(priority=False,versions={str(target):6})
+            expect(toggle).to_have_attribute('aria-checked','false')
+            current=api.call(endpoint)['data']
+            assert current['revision']==7 and current['priority'] is False and current['summary']=='Ready'
+            api.call(endpoint,'DELETE',dict(versions={str(target):7}))
+            page.goto(url+'&trash=1')
+            deleted=page.locator(f'tr[data-row-key="{target}"]')
+            expect(deleted).to_contain_text('First')
+            expect(deleted.get_by_role('switch')).to_have_count(0)
+            sql("INSERT INTO users(name,email,password) SELECT 'Reader','reader@example.test',password FROM users WHERE id=1")
+            reader_id=int(sql("SELECT id FROM users WHERE email='reader@example.test'")[0])
+            read=['admin.access','blog.article.view_any','blog.article.view']
+            role=api.call('roles','POST',dict(name='Reader',abilities=read+['blog.article.create']),201)['data']['id']
+            api.call(f'roles/{role}/users/{reader_id}','PUT',{},204)
+            reader=Client(port,'reader','/api')
+            mine=reader.call(resource,'POST',dict(title='Read only',content='Body',priority=False),201)['data']['id']
+            api.call(f'roles/{role}','PUT',dict(name='Reader',abilities=read))
+            reader.call(f'{resource}/{mine}','PATCH',dict(priority=True,versions={str(mine):1}),403)
+            limited=browser.new_page(locale='en-US')
+            limited.goto(url)
+            limited.locator('[autocomplete=username]').fill('reader@example.test')
+            limited.locator('[autocomplete=current-password]').fill('admin-session-fixture')
+            limited.keyboard.press('Enter')
+            own=limited.locator(f'tr[data-row-key="{mine}"]')
+            expect(own).to_contain_text('Read only')
+            expect(own.get_by_role('switch')).to_have_count(0)
+            limited.close()
+            print('Trash and read-only grids hide switches and direct PATCH is forbidden PASS',flush=True)
+            print('Grid switch validation, stale revision, pending state and keyboard update PASS',flush=True)
         except Exception:
             page.screenshot(path=Path.cwd()/'target/tmp/admin-typed-failure.png')
             raise

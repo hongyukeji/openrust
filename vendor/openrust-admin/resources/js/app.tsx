@@ -543,6 +543,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         if(!can('update')||!can('view')||!schema.version_column||!schema.inline_edit?.includes(f.name))return value
         const active=inline?.field===f.name&&inline.row.id===row.id?inline.row:undefined
         const label=rowText.edit+' · '+f.label
+        // 只对显式开启行内编辑的非空复选框提供开关。服务端确认后从列表重读值。
+        const checked=row[f.name]
+        if(f.control==='checkbox'&&typeof checked==='boolean'){
+            return <Switch aria-label={label+' · #'+row.id} checked={checked} disabled={saving}
+                onChange={next=>mutate(resource+'/'+row.id,'PATCH',{[f.name]:next,...versions([row])},'inline')}/>
+        }
         return <div className="inline-field">
             <span>{value}</span>
             <Popover trigger="click" title={label} destroyOnHidden open={!!active} fresh

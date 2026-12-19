@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 版本化列表开关 {#inline-switch}
+
+- 03.01，代码基线 `8527da3f7`，`e1a3c1030` 仅更新 R1 记录。对照 [Filament 表格开关](https://filamentphp.com/docs/4.x/tables/columns/toggle) 和 [Ant Design Switch](https://ant.design/components/switch/)。显式将 `.checkbox()` 字段加入 `Resource::INLINE_EDIT` 后复用[原有授权、局部更新与版本入口](#inline-edit)。无新增路由或写权限。
+- 复用[隔离博客及三库流程](#typed-editors)。`admin-relations` 编译 `cargo build --locked --features admin,blog,forum`，`admin-rel-dbs` 执行 `tests/admin_typed.py <制品> <驱动>`。SQLite、MySQL、PostgreSQL 全部退出 0。Chromium 点击加急开关，缺摘要 422，其他会话写入后旧版本 409，均保持原值。暂挂请求确认控件禁用且显示保存值，再放行、读回，用空格关掉。两次 PATCH 均只有字段和版本，最终版本 7，摘要未改。回收站和另一个只读账号均无开关，直接更新返回 403。正式博客不加测试字段。
+- 恢复隔离模块后重编。`tests/admin_relations.py` 四种宽度，`tests/admin_navigation.py` 桌面和手机各 36 个入口。`--package openrust-admin` 全功能 59 通过 3 忽略、最小模式 47 通过 2 忽略，`--final-checks` 全仓格式和严格 Clippy 通过。`admin-rel-ui` 首次类型检查发现重复索引无法缩窄布尔类型，改用局部常量后打包通过。`admin-modules-docs` 内容、构建、双基址各 6942 条锚点通过。见 `target/tmp/admin-relations/{typed64-*,linked64,combined64,browser64,nav64,ui64,docs64,b64-*}.log`。未验真实手机或非 Chromium。
+
 ## 2026-12-20 R1 骨架与首装工程复核 {#r1-start}
 
 - 基线 `8527da3f7`（程序源码同 `43c3006be`），隔离源码 `target/tmp/admin-relations/prepare45`，`python3 -B tests/build_guard.py --workflow admin-relations --source target/tmp/admin-relations/prepare45 -- python3 -B tests/admin_modes.py`，日志 `target/tmp/admin-relations/modes63.log`。macOS ARM、临时 SQLite、开发制品，沿用本批增量目录，210.61 秒，退出 0。
