@@ -324,7 +324,7 @@ Use `./artisan queue:work database --stop-when-empty` to process pending jobs an
 
 With a frozen application clock, `queue::fake()` records the time left until an absolute dispatch deadline. Past deadlines produce zero delay. Relative delays keep their original duration.
 
-Dispatch and worker retry checks use the application clock. A retry scheduled exactly at the end of `retry_for` is already too late, including a wait requested by a rate limiter.
+Dispatch and worker retry checks use the application clock. `retry_for` measures time from dispatch, while `JobOptions::retry_until` sets an absolute deadline. If you set both, the earlier deadline applies. When backoff, an explicit release, or a rate limiter would delay the next attempt until or beyond that deadline, the worker fails the job immediately. For a failed attempt, the failure handler receives the original error.
 
 ### Queue workers and deployment {#queue-workers-and-deployment}
 
@@ -591,7 +591,7 @@ Use `queue::delivery::settle(attempt, result)` in a delivery job to fail immedia
 
 For `queue:work --json`, change filters for explicit releases from `status: "success"` to `status: "released"`. The `result` remains `released`. A pending member skipped because its batch was cancelled reports `deleted`.
 
-When a job returns `rate_limit::TooManyAttempts` and retries are allowed, the worker releases it for `retry_after()` instead of applying the job’s backoff. This does not consume the exception budget. If the wait reaches the `retry_for` deadline or the job explicitly requests failure, the original rate-limit error goes to the failure handler.
+When a job returns `rate_limit::TooManyAttempts` and retries are allowed, the worker releases it for `retry_after()` instead of applying the job’s backoff. This does not consume the exception budget. If the wait reaches the retry deadline or the job explicitly requests failure, the original rate-limit error goes to the failure handler.
 
 When a workflow has already recorded its run as failed, the worker shows a failed advance and removes the job without retrying, adding a `failed_jobs` entry or invoking the job’s failure hook. The chain stops and the batch counts a failure. Errors that prevent the workflow from recording its result still follow the queue’s failure policy.
 

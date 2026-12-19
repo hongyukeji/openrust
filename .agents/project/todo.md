@@ -563,6 +563,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] Windows x64 三库提交后派发、保存点、独立 Worker 与调度器借用任务的目标及调用位置通过定向验收。事务回调的错误签名单列于 LR-03。[验收记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
 - [x] 队列启动配置与重复注册在 Windows x64 已通过类型化入口、HTTP、Artisan 和独立 Worker 定向验收，含 booted 最终配置和自定义驱动。[验收记录](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)
 - [x] 三库已验普通超时的重试、任务与链终态回调、独立 Worker 退出后嵌套批次的超时类型及时限恢复。[超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)
+- [x] Windows x64 三库已验绝对与相对重试期限、限流等待、主动释放、异常次数，以及失败记录、任务回调、链尾跳过和批次结果。[重试验收](audits/06-04/lr-04-queue-dispatch.md#2026-12-19-绝对重试期限与失败结算)
 - [x] 类型化派发的 SQS FIFO 与标准队列请求通过本机协议验收，托管服务按外部组合另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)
 - [x] Windows x64 三库及 Redis 已验类型化任务硬超时的执行进程回收、失败回调和重启无重复消费。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)
 - [x] Windows x64 独立任务批量派发已验 HTTP、QueueFake、三库、Redis、独立 Worker 和 SQS 回环部分拒绝。事务内单条与批量派发均保留派发时的上下文。[验收记录](audits/06-04/lr-04-queue-bulk.md)

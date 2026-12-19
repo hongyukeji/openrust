@@ -983,10 +983,10 @@ impl Worker {
         };
 
         let result = if result.is_ok()
-            && context.release_after.is_some_and(|delay| {
-                job.payload()
-                    .retry_window_expires_within(self.retry_now(), delay)
-            }) {
+            && context
+                .release_after
+                .is_some_and(|delay| retry_expires_within(job, self.retry_now(), delay))
+        {
             context.fail_immediately = true;
             Err(QueueError::MaxAttempts)
         } else {
@@ -1117,7 +1117,7 @@ impl Worker {
             if let Some(wait) = limited
                 && !status.handled_failure
                 && !policy_stops_retries
-                && !job.payload().retry_window_expires_within(retry_now, wait)
+                && !retry_expires_within(job, retry_now, wait)
             {
                 self.finish_attempt_marker(&mut status.marker).await;
                 job.release(wait).await?;
@@ -1147,9 +1147,7 @@ impl Worker {
                 || crash_exhausted
                 || exceeded_exceptions
                 || policy_stops_retries
-                || job
-                    .payload()
-                    .retry_window_expires_within(retry_now, release_delay)
+                || retry_expires_within(job, retry_now, release_delay)
                 || (stop_for_timeout || context.release_after.is_none())
                     && (already_exhausted
                         || exceeds_attempts(job, tries, true, retry_now)
@@ -1847,21 +1845,17 @@ pub(super) async fn record_nested_batch(
     Ok(())
 }
 
-fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool, now: SystemTime) -> bool {
-    if job
-        .options()
+fn retry_expires_within(job: &dyn Job, now: SystemTime, delay: Duration) -> bool {
+    // 绝对期限以驱动提供的任务选项为准。比较剩余时间，避免极长退避导致时刻溢出。
+    job.options()
         .retry_until
-        .is_some_and(|deadline| now >= deadline)
-    {
-        return true;
-    }
-    if job.options().retry_for.is_some() {
-        return job
-            .payload()
-            .retry_window_expires_within(now, Duration::ZERO);
-    }
-    if job.options().retry_until.is_some() {
-        return false;
+        .is_some_and(|deadline| delay >= deadline.duration_since(now).unwrap_or_default())
+        || job.payload().retry_window_expires_within(now, delay)
+}
+
+fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool, now: SystemTime) -> bool {
+    if job.options().retry_for.is_some() || job.options().retry_until.is_some() {
+        return retry_expires_within(job, now, Duration::ZERO);
     }
     tries != 0 && (job.attempts() > tries || including_current && job.attempts() == tries)
 }

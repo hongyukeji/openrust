@@ -459,7 +459,19 @@ impl JobHandler for Handler {
                 "manual_release" | "exception_budget" if context.attempts() == 1 => {
                     context.release(Duration::ZERO);
                 }
-                "flaky" | "clock_retry" if context.attempts() == 1 => {
+                "deadline_release" => context.release(Duration::from_secs(2)),
+                "deadline_limit" => {
+                    use openrust::rate_limit::{Limit, attempt};
+                    let limit = Limit::per_minute(1);
+                    attempt(payload.uuid(), limit).await.unwrap().unwrap();
+                    return Err(execution(
+                        attempt(payload.uuid(), limit).await.unwrap().unwrap_err(),
+                    ));
+                }
+                "flaky" | "clock_retry" | "deadline_backoff" | "deadline_before"
+                | "deadline_both" | "deadline_relative"
+                    if context.attempts() == 1 =>
+                {
                     return Err(execution(std::io::Error::other("retryable")));
                 }
                 "terminal"
@@ -502,6 +514,34 @@ impl JobHandler for Handler {
                     .map_err(execution)?;
                 }
                 _ => {}
+            }
+            Ok(())
+        })
+    }
+
+    fn failed<'a>(
+        &'a self,
+        context: &'a mut JobContext<'_>,
+        payload: &'a Payload,
+        error: &'a QueueError,
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            if payload.name().starts_with("deadline_") {
+                let reason = match error {
+                    QueueError::Execution { source } => source.to_string(),
+                    _ => error.to_string(),
+                };
+                Db::connection(None)
+                    .map_err(execution)?
+                    .statement(
+                        "INSERT INTO receipts (name, value) VALUES (?, ?)",
+                        &[
+                            format!("{}:{reason}", payload.name()).into(),
+                            i64::from(context.attempts()).into(),
+                        ],
+                    )
+                    .await
+                    .map_err(execution)?;
             }
             Ok(())
         })
@@ -1324,6 +1364,12 @@ impl ServiceProvider for Providers {
             for name in [
                 "flaky",
                 "clock_retry",
+                "deadline_backoff",
+                "deadline_before",
+                "deadline_both",
+                "deadline_relative",
+                "deadline_release",
+                "deadline_limit",
                 "manual_release",
                 "exception_budget",
                 "exception_timeout",
@@ -1550,6 +1596,31 @@ fn dispatch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                         },
                     )),
                     fail_on_timeout: kind != "retry_timeout",
+                    ..Default::default()
+                });
+            }
+            if kind.starts_with("deadline_") {
+                let deadline = SystemTime::UNIX_EPOCH
+                    + Duration::new(
+                        2_000_000_002,
+                        if kind == "deadline_before" {
+                            CLOCK_TICK_NS
+                        } else {
+                            0
+                        },
+                    );
+                payload = payload.with_options(JobOptions {
+                    retry_until: Some(deadline),
+                    retry_for: match kind {
+                        "deadline_both" => Some(Duration::from_secs(60)),
+                        "deadline_relative" => Some(Duration::from_secs(1)),
+                        _ => None,
+                    },
+                    backoff: vec![Duration::from_secs(if kind == "deadline_relative" {
+                        1
+                    } else {
+                        2
+                    })],
                     ..Default::default()
                 });
             }
@@ -2152,6 +2223,11 @@ async fn prepare_worker_tables(db: &Connection) {
     for table in ["receipts", "jobs", "failed_jobs"] {
         schema.drop_if_exists(table).await.unwrap();
     }
+    create_worker_tables(db).await;
+}
+
+async fn create_worker_tables(db: &Connection) {
+    let mut schema = db.get_schema_builder();
     schema
         .create("receipts", |table| {
             table.string("name", 255);
@@ -4367,11 +4443,20 @@ async fn clock_fixture() -> (
     Application,
     openrust::database::Connection,
 ) {
+    clock_fixture_on(None).await
+}
+
+async fn clock_fixture_on(url: Option<String>) -> (tempfile::TempDir, Application, Connection) {
     let root = tempfile::tempdir().unwrap();
-    std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
+    let database = if let Some(url) = url {
+        json!({"url":url})
+    } else {
+        std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
+        json!({"driver":"sqlite","database":"fixture.sqlite"})
+    };
     std::fs::write(root.path().join("queue-fixture.json"), json!({
         "app":{"locale":"en"},
-        "database":{"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+        "database":{"default":"worker","connections":{"worker":database}},
         "cache":{"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
         "queue":{"default":"database","connections":{"database":{"driver":"database","retry_after":30}},
             "failed":{"driver":"database-uuids","database":"worker","table":"failed_jobs"}}
@@ -4385,7 +4470,7 @@ async fn clock_fixture() -> (
         .unwrap()
         .connection(None)
         .unwrap();
-    prepare_worker_tables(&db).await;
+    create_worker_tables(&db).await;
     (root, app, db)
 }
 
@@ -4512,26 +4597,93 @@ async fn artisan_worker_round_robin_rotates_after_a_claim_and_skips_paused_queue
     }
 }
 
+// Windows 的 SystemTime 以 100 纳秒为单位，派发时与截止时刻必须能表示为两个不同时间。
+const CLOCK_TICK_NS: u32 = if cfg!(windows) { 100 } else { 1 };
+
+async fn work_at_offset(root: &Path, offset: &str) -> Json {
+    let args = ["queue:work", "--once", "--json", "--tries=1"];
+    let output = run_command(
+        artisan(root, &args).env("QUEUE_WORKER_FROZEN_RELEASE", offset),
+        &args,
+    )
+    .await;
+    json_lines(&output).pop().unwrap()
+}
+
+#[tokio::test]
+async fn absolute_deadline_settles_unreachable_retries_with_the_original_cause() {
+    let (root, app, db) = clock_fixture_on(std::env::var("TEST_WORKER_DEADLINE_URL").ok()).await;
+    app.make::<openrust::support::DateFactory>()
+        .await
+        .unwrap()
+        .set_test_now(Some(openrust::support::Date::from_utc(
+            jiff::Timestamp::from_second(2_000_000_000).unwrap(),
+            openrust::support::DateTimezone::UTC,
+        )));
+    let (address, server) = serve_dispatch(app).await;
+    let work = |offset| work_at_offset(root.path(), offset);
+    for (kind, reason) in [
+        ("deadline_backoff", "retryable"),
+        ("deadline_both", "retryable"),
+        ("deadline_relative", "retryable"),
+        (
+            "deadline_release",
+            "queued job exceeded its allowed attempts",
+        ),
+        ("deadline_limit", "Too Many Attempts."),
+    ] {
+        request(address, kind).await;
+        let row = work("0").await;
+        assert_eq!(row["status"], "failed", "{kind}: {row}");
+        assert_eq!(row["attempts"], 1);
+        assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+        assert_eq!(
+            db.table("failed_jobs")
+                .r#where("uuid", "=", row["uuid"].as_str().unwrap())
+                .r#where("exception", "like", format!("%{reason}%"))
+                .count()
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            db.table("receipts")
+                .r#where("name", "=", format!("{kind}:{reason}"))
+                .r#where("value", "=", 1)
+                .count()
+                .await
+                .unwrap(),
+            1
+        );
+    }
+    // 退避结束时距绝对期限还差一个刻度。
+    request(address, "deadline_before").await;
+    let first = work("0").await;
+    assert_eq!(first["status"], "released_after_exception", "{first}");
+    db.statement("UPDATE jobs SET available_at = created_at", &[])
+        .await
+        .unwrap();
+    let second = work("2").await;
+    assert_eq!(second["uuid"], first["uuid"]);
+    assert_eq!(second["attempts"], 2);
+    assert_eq!(second["status"], "success");
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 5);
+    server.abort();
+}
+
 #[tokio::test]
 async fn http_dispatch_preserves_retry_deadline_across_worker_clock_rollback() {
     use openrust::support::{Date, DateFactory, DateTimezone};
     let (root, app, db) = clock_fixture().await;
     let clock = app.make::<DateFactory>().await.unwrap();
     let (address, server) = serve_dispatch(app).await;
-    let work = |offset: &'static str| {
-        let root = root.path();
-        async move {
-            let args = ["queue:work", "--once", "--json", "--tries=1"];
-            let output = run_command(
-                artisan(root, &args).env("QUEUE_WORKER_FROZEN_RELEASE", offset),
-                &args,
-            )
-            .await;
-            json_lines(&output).pop().unwrap()
-        }
-    };
+    let work = |offset| work_at_offset(root.path(), offset);
     // 派发后 1.5 秒截止。回拨后退避 2 秒仍可重试，重领时不能重新计算期限。
-    for (nanos, expected) in [(500_000_001, "success"), (500_000_000, "failed")] {
+    for (nanos, expected) in [
+        (500_000_000 + CLOCK_TICK_NS as i32, "success"),
+        (500_000_000, "failed"),
+    ] {
         clock.set_test_now(Some(Date::from_utc(
             jiff::Timestamp::new(2_000_000_000, nanos).unwrap(),
             DateTimezone::UTC,

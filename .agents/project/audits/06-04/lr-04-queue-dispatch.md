@@ -1,5 +1,19 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-19 绝对重试期限与失败结算
+
+从 `1394ed757` 接续。固定版 [Worker::retry_or_fail 与 expires_within](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/worker.rs#L259-L284) 在重试前检查相对期限，保留本次错误。本仓另有 `JobOptions::retry_until` 及生成任务的绝对期限。修复前 HTTP 派发、独立 Artisan Worker 退避恰好触及绝对期限仍返回 `released_after_exception`，下次领取才失败，丢失本次原因（`target/tmp/rel-win-flow-86f9/abs-before.log`）。调整范围为当前尝试的退避、限流等待与主动释放，触及任一期限即结算失败。两种期限同时设置时延续领取时较早者生效的规则。保留公开签名、载荷和手工重试时重算期限的入口。
+
+- `queue_worker::absolute_deadline_settles_unreachable_retries_with_the_original_cause` 通过真实 HTTP 派发 6 条任务并启动 7 个独立 Worker。退避、主动释放恰好到期，限流等待超过期限，以及两种期限分别先到的 5 条任务均在首次尝试写失败表并调用一次失败处理器，按 UUID 和原因核对。最后一条退避结束时仍差一个时钟刻度，仅把隔离库的 `available_at` 调到 `created_at` 模拟可领取，冻结应用时钟重领，原 UUID 的第二次尝试成功。
+- Windows 的 `SystemTime` 不能表示相隔 1 纳秒的两个派发时间。绝对期限和既有相对期限回拨测试分别复现了这个边界（`abs-after.log`、`abs-bud.log`）。Windows 使用 100 纳秒，其他平台沿用 1 纳秒，均核对到期前成功和恰好到期失败。
+- 对照固定版[异常次数与重试窗口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md#L546-L565)，`typed_queue_job::exception_budget_settles_a_batch_chain_once_across_independent_workers` 用正式迁移、文件缓存和三个独立进程验证 `tries=1`、`retry_for=5.minutes()`、`max_errors=2`。首次异常、主动释放均不结算，第二次异常后任务失败记录与失败回调 UUID 一致。链和批次各执行一次 catch，批次执行一次 finally，链尾跳过，成功回调未执行。允许失败的批次未取消，已结束，待处理与失败计数均为 1，队列为空。
+
+Windows x64，构建守卫 `rel-win-flow-86f9`，隔离快照与工作树受影响文件逐一核对。Rust 1.99.0，Cargo.lock SHA-256 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`。日志位于 `target/tmp/rel-win-flow-86f9/`。
+
+- `cargo test --locked --offline -p openrust-framework --no-default-features --test queue_worker --test typed_queue_job --test queues --no-fail-fast -- absolute_deadline_settles http_dispatch_preserves_retry_deadline artisan_worker_uses_database_time worker_checks_the_dispatch_clock exception_budget_settles typed_jobs_restore_models_in_an_independent_worker typed_worker_timeout_only_reaches_failure_hooks typed_batch_tracks_skipped database_queue_over_http_on_sqlite artisan_worker_database_retries_failures_and_hydrates_context custom_reservations_isolate --nocapture` 通过 5 + 5 + 1 项。见 `deadline-regress.log`。
+- 使用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 分别为上述两项新增测试启动独占数据库，依次将测试地址映射为 `TEST_WORKER_DEADLINE_URL`、`TEST_TYPED_JOB_URL`，运行对应测试程序的 `--exact <测试名> --nocapture`。MySQL 8.4.13 与 PostgreSQL 18.7 各 2 项通过，临时容器已回收。见 `dispatch-mysql-deadline.log`、`dispatch-postgres-deadline.log`。本批覆盖数据库队列与文件缓存，跨主机、外部队列确认丢失和最终制品另验。
+- 稳定版工作区严格 Clippy、分组 rustfmt（41 个成员、866 个目标）及品牌检查通过，见 `deadline-clippy.log`、`deadline-fmt.log`、`deadline-brand.log`。三语 `npm.cmd --prefix docs run build`、Edge 浏览器 12 组、`/` 和 `/docs/` 各 6,828 个章节锚点通过，见 `docs-abs.log`、`browser-abs.log`、`scope-abs.log`。
+
 ## 2026-12-19 队列早于缓存恢复
 
 `QUEUE_DEBOUNCE_FAIL_CLOSED=true` 在缓存缺失、标识不可解析或读取失败时按异常路径处理，默认关闭以保留上游行为。`strict_debounce_retries_until_the_cache_owner_is_known` 验证第一次未写业务表，恢复 UUID 后仅第二次执行。框架 `--lib`、`typed_queue_job`、`cache_facade` 共 127 项通过，4 项忽略。`tests/queue_debounce_recovery.py <new_relic_app>` 使用 SQLite、文件缓存及普通和硬超时模式的 8 次独立 Worker，确认缓存目录缺失期间两条任务均保留，恢复后只执行最新任务。不能替代业务幂等或识别复制滞后造成的旧 UUID。

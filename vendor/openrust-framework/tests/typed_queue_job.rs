@@ -4149,6 +4149,140 @@ async fn typed_nested_batch_resumes_failed_continuation_after_worker_exit() {
 }
 
 #[derive(queue::Queueable)]
+struct BudgetedChainHead;
+
+#[queue::job(queue = "people", tries = 1, retry_for = 5.minutes(), max_errors = 2)]
+impl BudgetedChainHead {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        ChainRecord(format!("attempt:{}", attempt.number()))
+            .handle()
+            .await?;
+        if attempt.number() == 2 {
+            attempt.release(std::time::Duration::ZERO);
+            return Ok(());
+        }
+        Err(openrust::fail("chain failure fixture"))
+    }
+
+    async fn failed(self, error: &openrust::Error, attempt: &Attempt) -> openrust::Result<()> {
+        assert_eq!(error.to_string(), "chain failure fixture");
+        assert_eq!(attempt.number(), 3);
+        ChainRecord(format!("failed:{}", attempt.id()))
+            .handle()
+            .await
+    }
+}
+
+#[tokio::test]
+async fn exception_budget_settles_a_batch_chain_once_across_independent_workers() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let id = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(
+                queue::chain((BudgetedChainHead, ChainRecord("unexpected-tail".into())))
+                    .catch(record_exact_chain_failure("chain:catch".into())),
+            )
+            .allow_failures()
+            .then(BatchRecord("unexpected".into()))
+            .catch(BatchRecord("batch".into()))
+            .finally(BatchRecord("batch".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    // 首次异常、主动释放、第二次异常分别由三个进程消费，期限优先于 tries。
+    for number in 1..=3 {
+        run_typed_worker_once(app.root(), Some(1)).await;
+        app.app()
+            .scope(async {
+                let batch = queue::find_batch(id).await.unwrap().unwrap();
+                assert_eq!(batch.total_jobs(), 2);
+                assert!(!batch.is_cancelled());
+                let records = || Db::table("typed_job_records").unwrap();
+                assert_eq!(
+                    records()
+                        .r#where("name", "=", format!("attempt:{number}"))
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+                if number < 3 {
+                    assert!(!batch.is_finished());
+                    assert_eq!((batch.pending_jobs(), batch.failed_jobs()), (2, 0));
+                    assert_eq!(records().count().await.unwrap(), number);
+                    assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+                    assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+                    return;
+                }
+                assert!(batch.is_finished());
+                assert_eq!((batch.pending_jobs(), batch.failed_jobs()), (1, 1));
+                assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+                assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+                let db = Db::connection(None).unwrap();
+                let failure = db
+                    .scalar(
+                        "SELECT uuid FROM failed_jobs WHERE exception LIKE '%chain failure fixture%'",
+                        &[],
+                    )
+                    .await
+                    .unwrap();
+                let openrust::database::Value::Text(uuid) = failure else {
+                    panic!("失败记录缺少原始错误或任务标识");
+                };
+                for status in ["failed", "skipped"] {
+                    assert_eq!(
+                        Db::table("job_batch_jobs")
+                            .unwrap()
+                            .r#where("status", "=", status)
+                            .count()
+                            .await
+                            .unwrap(),
+                        1
+                    );
+                }
+                assert_eq!(records().count().await.unwrap(), 7);
+                for name in [
+                    "chain:catch",
+                    "batch:catch",
+                    "batch:finally",
+                    &format!("failed:{uuid}"),
+                ] {
+                    assert_eq!(
+                        records().r#where("name", "=", name).count().await.unwrap(),
+                        1,
+                        "{name}"
+                    );
+                }
+                db.unprepared("DROP TABLE typed_job_records").await.unwrap();
+            })
+            .await;
+    }
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[derive(queue::Queueable)]
 struct SlowBatchMember;
 
 #[queue::job(name = "test.typed.slow-batch-member", queue = "people", tries = 1, timeout = 150.milliseconds())]
@@ -7368,6 +7502,35 @@ async fn typed_job_debounce_keeps_latest_per_key() {
         .assert_successful();
 }
 
+async fn run_typed_worker_once(root: &std::path::Path, tries: Option<u32>) {
+    let mut worker = tokio::process::Command::new(std::env::current_exe().unwrap());
+    if let Some(tries) = tries {
+        worker.env("TYPED_WORKER_TRIES", tries.to_string());
+    }
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        worker
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", root)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[tokio::test]
 #[ignore = "由独立类型化 Worker 消费者启动"]
 async fn typed_worker_fixture() {
@@ -7611,36 +7774,8 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
         connection.unprepared("DELETE FROM typed_job_people WHERE id=2").await.unwrap();
         assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 4);
     }).await;
-    let run_once = async |tries: Option<u32>| {
-        let mut worker = tokio::process::Command::new(std::env::current_exe().unwrap());
-        if let Some(tries) = tries {
-            worker.env("TYPED_WORKER_TRIES", tries.to_string());
-        }
-        let output = tokio::time::timeout(
-            std::time::Duration::from_secs(20),
-            worker
-                .args([
-                    "--exact",
-                    "typed_worker_fixture",
-                    "--ignored",
-                    "--nocapture",
-                ])
-                .env("TYPED_WORKER_ROOT", app.root())
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-    };
     for _ in 0..4 {
-        run_once(None).await;
+        run_typed_worker_once(app.root(), None).await;
     }
     let uuid = application
         .scope(async {
@@ -7665,7 +7800,7 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
             payload["uuid"].as_str().unwrap().to_owned()
         })
         .await;
-    run_once(Some(3)).await;
+    run_typed_worker_once(app.root(), Some(3)).await;
     app.app()
         .scope(async {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
