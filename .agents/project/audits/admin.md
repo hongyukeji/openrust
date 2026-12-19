@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S09 媒体组合筛选与单文件拖放
+
+媒体库按文件名、图片或 PDF、上传者及后台引用状态组合查询。先应用原文件权限范围再筛选、统计及分页。仅管理全部媒体的用户显示上传者筛选。引用查询使用 `admin_media_references` 中登记的媒体编号，多处引用只计一次。拖放单文件复用原上传、类型与大小限制、持久化及操作审计。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。含非法筛选 422、撤销管理全部权限后指定他人编号仍为零、撤销查看权限 403、多处引用及最后解除、Chromium 拖入 PDF 和组合检索。module-admin 全特性 34 通过 3 忽略，严格 Clippy、格式、前端及三语检查通过。18889 副本实测上传、1440px／390px 文件名与未引用筛选、受限作者隔离。18888 备份后部署 `app-DNLIuBVU.js`，34 张表逐行相同。尚缺目录、时间及尺寸、裁剪、移动、临时链接和批量操作；未实测 MySQL、PostgreSQL。
+
 ## 2026-12-19 S02 默认布局、账号水印与对比度
 
 `ui_brand` 增加 `layout`（side、top、mixed）与布尔 `watermark`，旧配置默认左侧菜单、关闭水印。沿用设置授权、快照、重置、参数及审计。工作区通过 Ant Design Watermark 显示账号编号；桌面个人布局按浏览器、后台路径和账号覆盖，选择跟随全站可清除。外观草稿对照浅色、暗色面板计算文字对比度，页签文字低于 4.5:1 时调整。宿主另有设置组时 S02 默认选中后台外观。

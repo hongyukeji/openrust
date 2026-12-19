@@ -240,6 +240,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 授予 `admin.media.view` 后，可用 `GET /media?page=1` 每页列出 20 条附件，用 `GET /media/{id}` 下载。`admin.media.upload` 允许向 `POST /media` 提交 `multipart/form-data` 的 `file` 字段，默认支持不超过 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功返回 201 和 `data.id`。`admin.media.delete` 允许调用 `DELETE /media/{id}`，成功返回 204。默认只能操作自己的附件，另授予 `admin.media.manage_all` 可跨账号操作。
 
+媒体库支持按文件名、图片或 PDF、上传者编号及引用状态组合筛选。例：`GET /media?page=1&search=logo&type=image&user_id=2&usage=used`。`type` 接受 `image` 或 `pdf`，`usage` 接受 `used` 或 `unused`，`user_id` 是正整数。筛选先受原文件权限限制，再计算分页总数。引用状态仅统计登记在后台的媒体引用，未引用不代表其他业务没有使用。可点击上传按钮或将单个文件拖到按钮上，均受当前格式及大小限制。
+
 “上传与存储”仅管理 `local` 私有盘的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。测试、保存和恢复还需 `admin.settings.ui_uploads.update`。以完整 `original` 和 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）调用 `POST /settings/ui_uploads/test`。测试写入、回读并删除临时文件，成功返回 204，不保存草稿。以相同请求体 `PATCH /settings/ui_uploads` 保存；保存和恢复时都会重新测试，失败返回 503 并保留旧设置。
 
 目录名限 1～48 位英文字母、数字、短横线或下划线。文件写入 `admin/{directory}/{user}`，不移动历史文件。上限为 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少启用一种。具有上传权限的客户端用 `GET /media/policy` 获取 `extensions` 和 `max_kib`。

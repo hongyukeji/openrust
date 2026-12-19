@@ -446,17 +446,25 @@ def run(root, args):
         image=f'media:{image_id}'
         public=api+f'branding/{image_id}'
         private=api+f'media/{image_id}'
+        def library(filters):
+            return json.loads(request(api+'media?'+filters))['meta']['total']
+        for invalid in ['user_id=0','user_id=abc','usage=unknown','type=html']:
+            request(api+'media?'+invalid,422)
+        assert library('user_id=1&type=image&usage=unused&search=brand-test')==1
+        assert library('user_id=2')==library('usage=used')==library('type=pdf')==0
         request(public,404)
         with closing(sqlite3.connect(db)) as connection, connection:
             admin_role=connection.execute("SELECT id FROM admin_roles WHERE name='administrator'").fetchone()[0]
             connection.execute('UPDATE admin_media SET user_id=2 WHERE id=?',(image_id,))
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.media.manage_all'")
         bind={'original':original,'values':{'logo':image}}
+        assert library('user_id=2&usage=unused')==0
         request(path,404,bind,login['csrf_token'],'PATCH')
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute('UPDATE admin_media SET user_id=1 WHERE id=?',(image_id,))
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.media.view'")
         request(path,403,bind,login['csrf_token'],'PATCH')
+        request(api+'media?usage=used',403)
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.executemany('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',[(admin_role,'admin.media.manage_all'),(admin_role,'admin.media.view')])
         request(path,404,{'original':original,'values':{'logo':image,'background':'media:999999'}},login['csrf_token'],'PATCH')
@@ -473,6 +481,7 @@ def run(root, args):
             assert response.read()==png and response.headers['Content-Type']=='image/png' and response.headers['Cache-Control']=='no-store'
         refs=json.loads(request(api+'media?type=image&search=brand-test'))['data'][0]['references']
         assert sorted(refs)==['ui_brand.background','ui_brand.logo']
+        assert library('usage=used&type=image')==1 and library('usage=unused')==0
         request(private,409,{},login['csrf_token'],'DELETE')
         current_site=json.loads(request(website))['data']['values']
         request(website,204,{'original':current_site,'values':{'icon':image}},login['csrf_token'],'PATCH')
@@ -508,6 +517,7 @@ def run(root, args):
         assert request(public)==png
         request(private,409,{},login['csrf_token'],'DELETE')
         request(website,204,{'original':dict(current_site,icon=image),'values':{'icon':''}},login['csrf_token'],'PATCH')
+        assert library('usage=unused')==1 and library('usage=used')==0
         request(public,404)
         assert request(private)==png
         if not args.browser:
@@ -748,6 +758,32 @@ def run(root, args):
                 assert json.loads(request(website))['data']['values']==initial
                 request(public,404)
                 request(private,204,{},login['csrf_token'],'DELETE')
+                page.goto(base+'/admin?tab=page-S09')
+                drop=page.get_by_role('button',name='Click or drop one file to upload')
+                expect(drop).to_be_enabled()
+                dropped=page.evaluate_handle('''() => {
+                    const dt = new DataTransfer();
+                    dt.items.add(new File(['%PDF-1.4\\n%%EOF\\n'], 'library-check.pdf', {type:'application/pdf'}));
+                    return dt;
+                }''')
+                with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/media')) as uploaded:
+                    drop.dispatch_event('drop',{'dataTransfer':dropped})
+                assert uploaded.value.status==201,uploaded.value.text()
+                pdf=uploaded.value.json()['data']['id']
+                assert library('usage=unused&type=pdf&user_id=1&search=library')==1
+                files=page.locator('.media-library')
+                expect(files.locator('tbody')).to_contain_text('library-check.pdf')
+                filters=page.locator('.page-body form')
+                filename=filters.locator('input.ant-input').first
+                filename.fill('absent-file',timeout=5000)
+                filters.locator('button.ant-btn-primary').click(timeout=5000)
+                expect(files.locator('tbody')).not_to_contain_text('library-check.pdf')
+                filename.fill('library-check')
+                filters.locator('.ant-select').first.click(timeout=5000)
+                page.locator('.ant-select-item-option').filter(has_text='PDF').click()
+                filters.locator('button.ant-btn-primary').click()
+                expect(files.locator('tbody')).to_contain_text('library-check.pdf')
+                request(api+f'media/{pdf}',204,{},token,'DELETE')
                 page.goto(base+'/admin?tab=page-S02')
                 expect(page.locator('.brand-preview')).to_contain_text('Sidebar')
                 page.locator('form:has(.brand-preview) input#primary').fill('#ffffff')

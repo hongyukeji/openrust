@@ -938,6 +938,10 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
     </Drawer></div>
 }
 
+const [images,used,unused,dropFile,oneFile]=language==='zh-Hans'?
+    ['图片','已引用','未引用','点击或拖入单个文件上传','每次请选择一个文件']:language==='zh-Hant'?
+    ['圖片','已引用','未引用','按一下或拖入單個檔案上傳','每次請選擇一個檔案']:
+    ['Images','In use','Unused','Click or drop one file to upload','Select one file at a time']
 function Media({abilities}:{abilities:string[]}) {
     const uploadPolicy=useUploadPolicy(abilities.includes('admin.media.upload'))
     const table = useRef<ActionType>(null)
@@ -963,10 +967,15 @@ function Media({abilities}:{abilities:string[]}) {
         } finally { setBusy(false) }
     }
     if (!abilities.includes('admin.media.view')) return <Alert type="warning" title={directoryLabels.noAccess}/>
-    return <ProTable<Attachment> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
+    return <ProTable<Attachment,{name?:string;type?:string;user_id?:number;usage?:string}> className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
         scroll={{x:'max-content'}} aria-label={listTitles.files} onRequestError={e => message.error(e.message)}
-        request={async ({current}) => {
-            const result = await request<Attachment[]>(`media?page=${current ?? 1}`)
+        request={async ({current,name,type,user_id,usage}) => {
+            const query=new URLSearchParams({page:String(current??1)})
+            if(name?.trim())query.set('search',name.trim())
+            if(type)query.set('type',type)
+            if(user_id!=null)query.set('user_id',String(user_id))
+            if(usage)query.set('usage',usage)
+            const result = await request<Attachment[]>(`media?${query}`)
             return {data:result.data,total:result.meta?.total,success:true}
         }} toolBarRender={() => abilities.includes('admin.media.upload') ? [
             <input hidden key="file" type="file" ref={picker} accept={uploadPolicy.accept} onChange={e => {
@@ -975,11 +984,21 @@ function Media({abilities}:{abilities:string[]}) {
                 if (file) mutate(file)
             }}/>,
             <small key="policy">{uploadPolicy.hint}</small>,
-            <Button key="upload" disabled={!uploadPolicy.accept} type="primary" loading={busy} onClick={() => picker.current?.click()}>{moduleText.uploadFile}</Button>
+            <Button key="upload" disabled={!uploadPolicy.accept} type="primary" loading={busy} onClick={() => picker.current?.click()}
+                onDragOver={e=>e.preventDefault()} onDrop={e=>{
+                    e.preventDefault()
+                    if(busy||!uploadPolicy.accept)return
+                    const files=e.dataTransfer.files
+                    if(files.length!==1){message.warning(oneFile);return}
+                    mutate(files[0])
+                }}>{dropFile}</Button>
         ] : []} columns={[
             {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}`}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
-            {title:moduleText.type,dataIndex:'mime'}, {title:moduleText.bytes,dataIndex:'bytes'}, {title:moduleText.uploader,dataIndex:'user_id'},
-            {title:references,render:(_,row)=>row.references?.map(ref=><Tag key={ref}>{ref}</Tag>)},
+            {title:moduleText.type,dataIndex:'type',hideInTable:true,valueType:'select',valueEnum:{image:images,pdf:'PDF'}},
+            {title:moduleText.type,dataIndex:'mime',search:false}, {title:moduleText.bytes,dataIndex:'bytes',search:false},
+            {title:moduleText.uploader,dataIndex:'user_id',search:abilities.includes('admin.media.manage_all')?undefined:false,valueType:'digit',fieldProps:{min:1,precision:0,placeholder:'ID'}},
+            {title:references,dataIndex:'usage',hideInTable:true,valueType:'select',valueEnum:{used,unused}},
+            {title:references,search:false,render:(_,row)=>row.references?.length?row.references.map(ref=><Tag key={ref}>{ref}</Tag>):<Tag>{unused}</Tag>},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
                 {abilities.includes('admin.media.delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(row.id)}>

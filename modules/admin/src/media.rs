@@ -63,13 +63,30 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         };
         let mut query = scope(request).await?;
         if let Some(filter) = request.query(Some("type"))? {
-            if filter.as_str() != Some("image") {
-                return Err(openrust::abort(422).into());
-            }
-            query = query.where_in(
-                "mime",
-                vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()],
-            );
+            query = match filter.as_str() {
+                Some("image") => query.where_in(
+                    "mime",
+                    vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()],
+                ),
+                Some("pdf") => query.r#where("mime", "=", "application/pdf"),
+                _ => return Err(openrust::abort(422).into()),
+            };
+        }
+        if let Some(user) = request.query(Some("user_id"))? {
+            let id = user
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|id| *id > 0)
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query.r#where("user_id", "=", id);
+        }
+        if let Some(usage) = request.query(Some("usage"))? {
+            let mut references = Db::table("admin_media_references")?.select(["media_id"]);
+            query = match usage.as_str() {
+                Some("used") => query.where_in_sub("id", &mut references)?,
+                Some("unused") => query.where_not_in_sub("id", &mut references)?,
+                _ => return Err(openrust::abort(422).into()),
+            };
         }
         if let Some(search) = request.query(Some("search"))? {
             let term = search
