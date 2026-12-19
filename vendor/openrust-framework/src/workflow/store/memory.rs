@@ -101,6 +101,9 @@ impl Store for MemoryStore {
         if let Some(existing) = run.unique.as_ref().and_then(|key| state.unique.get(key)) {
             return Ok(Created::Existing(*existing));
         }
+        if state.runs.contains_key(&run.id) {
+            return Err(crate::fail("工作流运行编号已存在"));
+        }
         if let Some((token, owner)) = run
             .tokens
             .iter()

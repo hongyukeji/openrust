@@ -33,6 +33,8 @@ The worker `timeout` must be shorter than the queue's `retry_after`. Defaults ar
 
 The process supervisor targets Unix deployments. Signal-based supervisor control and orphan-process inspection require Unix process tools. On other platforms, use the supported metadata commands and test deployment behavior before running workers.
 
+During automatic scaling, workers that are shutting down still occupy `max_processes` slots until they exit. The supervisor applies `balance_max_shift` to active workers only. If the budget is full, new workers must wait for a slot.
+
 ## Dashboard authorization {#authorization}
 
 The package Provider registers dashboard routes automatically. Register authorization in an application Provider or route setup. Access is denied unless the callback authorizes each request, including the stats endpoint. Use the application's existing authenticated session and authorization rules.

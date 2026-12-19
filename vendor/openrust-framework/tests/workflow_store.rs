@@ -3145,6 +3145,15 @@ async fn verify_unique_key_isolation(store: &impl Store) {
     let original = create("Tenant-X:7");
     let id = original.id;
     assert_eq!(store.create(original).await.unwrap(), Created::Saved);
+    let mut replacement = run(id, now);
+    replacement.workflow = "replacement".into();
+    replacement.tokens.push("replacement-token".into());
+    assert!(store.create(replacement).await.is_err());
+    assert_ne!(
+        store.find(id).await.unwrap().unwrap().workflow,
+        "replacement"
+    );
+    assert!(store.waiting("replacement-token").await.unwrap().is_none());
     // 不区分大小写的唯一索引可以拒绝冲突，但不能返回另一租户的运行编号。
     for key in ["tenant-x:7", "Tenant-X:7 "] {
         match store.create(create(key)).await {
@@ -3256,6 +3265,102 @@ async fn memory_workflow_lease_and_wakeup_boundaries() {
 }
 
 #[tokio::test]
+async fn workflow_archive_moves_only_finished_runs_and_never_overwrites_a_snapshot() {
+    use openrust::{
+        database::{Db, migrations::MigrationEntry},
+        workflow::{DatabaseStore, WorkflowArchiveTable},
+    };
+    static TABLES: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+        MigrationEntry::new("database/migrations/0002_archive.rs", &WorkflowArchiveTable),
+    ];
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(TABLES)
+    })
+    .unwrap();
+    fixture
+        .artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = fixture
+        .app()
+        .scope(async { Db::connection(None).unwrap() })
+        .await;
+    let store =
+        DatabaseStore::new(db.clone(), openrust::config::workflow::DatabaseStore::new()).unwrap();
+    let now = Timestamp::from_second(1800000000).unwrap();
+    let before = now.checked_add(Duration::from_secs(1)).unwrap();
+    let [done, cancelled, failed, live] = std::array::from_fn(|_| RunId::generate());
+    for id in [done, cancelled, failed, live] {
+        let mut input = run(id, now);
+        input.attributes.insert("tenant".into(), "alpha".into());
+        store.create(input).await.unwrap();
+        if id == live {
+            continue;
+        }
+        if id == cancelled {
+            assert!(store.cancel(id, None, now).await.unwrap());
+            continue;
+        }
+        let Claim::Claimed { lease, .. } = store.claim(id, Duration::from_secs(60)).await.unwrap()
+        else {
+            panic!("未领取")
+        };
+        let mut step = Entry::pending(Kind::Step, "publish", now);
+        step.status = EntryStatus::Completed;
+        step.output = Some("42".into());
+        assert!(store.record(id, &lease, step).await.unwrap());
+        let outcome = if id == done {
+            Outcome::Completed {
+                output: "42".into(),
+            }
+        } else {
+            Outcome::Failed {
+                error: "retry".into(),
+            }
+        };
+        assert!(store.release(id, &lease, outcome, now).await.unwrap());
+    }
+    assert_eq!(store.archive_before(now, 10).await.unwrap(), 0);
+    assert_eq!(store.archive_before(before, 1).await.unwrap(), 1);
+    let snapshot = store.archived(done).await.unwrap().unwrap();
+    assert_eq!(snapshot.output::<u32>().unwrap(), Some(42));
+    assert_eq!(snapshot.steps()[0].name(), "publish");
+    assert_eq!(snapshot.attributes()["tenant"], "alpha");
+    assert!(store.find(done).await.unwrap().is_none());
+    assert!(store.entries(done).await.unwrap().is_empty());
+    assert_eq!(store.archive_before(before, 10).await.unwrap(), 1);
+    assert_eq!(
+        store.archived(cancelled).await.unwrap().unwrap().status(),
+        Status::Cancelled
+    );
+    assert!(store.retry(failed, now).await.unwrap());
+    assert!(store.find(live).await.unwrap().is_some());
+    store.create(run(done, now)).await.unwrap();
+    assert!(store.cancel(done, None, now).await.unwrap());
+    assert!(store.archive_before(before, 10).await.is_err());
+    assert_eq!(
+        store.find(done).await.unwrap().unwrap().status,
+        Status::Cancelled
+    );
+    assert_eq!(store.archived(done).await.unwrap(), Some(snapshot));
+    fixture
+        .artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_exit_code(1);
+    db.table("workflow_archives").delete().await.unwrap();
+    fixture
+        .artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn database_workflow_lease_and_wakeup_boundaries() {
     use openrust::{
         config::workflow::DatabaseStore as Settings,
@@ -3282,6 +3387,24 @@ async fn database_workflow_lease_and_wakeup_boundaries() {
             let store = DatabaseStore::new(Db::connection(None).unwrap(), Settings::new()).unwrap();
             verify_lease_takeover(&store).await;
             verify_rescheduled_wakeup(&store).await;
+            if matches!(
+                Db::connection(None).unwrap().driver(),
+                openrust::database::Driver::MySql | openrust::database::Driver::MariaDb
+            ) {
+                let long = "x".repeat(400);
+                for field in ["workflow", "queue", "unique", "token"] {
+                    let id = RunId::generate();
+                    let mut input = run(id, Timestamp::now());
+                    match field {
+                        "workflow" => input.workflow = long.clone(),
+                        "queue" => input.queue = long.clone(),
+                        "unique" => input.unique = Some(long.clone()),
+                        _ => input.tokens.push(long.clone()),
+                    }
+                    assert!(store.create(input).await.is_err(), "{field}");
+                    assert!(store.find(id).await.unwrap().is_none());
+                }
+            }
             verify_unique_key_isolation(&store).await;
             verify_literal_workflow_keys(&store).await;
         })

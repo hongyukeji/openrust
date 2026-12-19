@@ -126,32 +126,28 @@ impl JobHandler for Probe {
                 let mut stdout = std::io::stdout().lock();
                 let _ = writeln!(stdout, "-split</info>").and_then(|()| stdout.flush());
             }
+            // 多个 Worker 并发追加时，编号和换行必须在同一次写入中提交。
+            let line = format!("{}\n", payload.uuid());
             if data.get("record_start").and_then(Value::as_bool) == Some(true) {
-                writeln!(
-                    std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(self.0.with_file_name("started.log"))
-                        .unwrap(),
-                    "{}",
-                    payload.uuid()
-                )
-                .unwrap();
+                std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(self.0.with_file_name("started.log"))
+                    .unwrap()
+                    .write_all(line.as_bytes())
+                    .unwrap();
             }
             tokio::time::sleep(Duration::from_millis(
                 data.get("sleep_ms").and_then(Value::as_u64).unwrap_or(20),
             ))
             .await;
-            writeln!(
-                std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&self.0)
-                    .unwrap(),
-                "{}",
-                payload.uuid()
-            )
-            .unwrap();
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&self.0)
+                .unwrap()
+                .write_all(line.as_bytes())
+                .unwrap();
             Ok(())
         })
     }

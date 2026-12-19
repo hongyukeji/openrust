@@ -753,18 +753,14 @@ impl Supervisor {
         options: &SupervisorOptions,
         workers: f64,
     ) -> Result<()> {
-        let total_process_count = self.pools[queue].total_process_count();
+        let active = self.pools[queue].active_process_count();
         let supervisor_process_count = self
             .pools
             .values()
             .map(ProcessPool::total_process_count)
             .sum();
-        let Some(target) = AutoScaler::scale_pool(
-            options,
-            total_process_count,
-            supervisor_process_count,
-            workers,
-        )?
+        let Some(target) =
+            AutoScaler::scale_active_pool(options, active, supervisor_process_count, workers)?
         else {
             return Ok(());
         };

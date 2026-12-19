@@ -111,7 +111,11 @@ impl Command for WorkCommand {
                 .map_err(error)?;
             let worker = Worker::new(container.clone())
                 .map_err(error)?
-                .with_round_robin(args.get_flag("round-robin"))
+                // Horizon 等复用执行入口的命令可能只声明原有参数。
+                .with_round_robin(matches!(
+                    args.try_get_one::<bool>("round-robin"),
+                    Ok(Some(true))
+                ))
                 .with_reservation_guard(self.1.clone());
             let queues = args
                 .get_one::<String>("queue")

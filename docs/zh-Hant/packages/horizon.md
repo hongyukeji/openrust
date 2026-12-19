@@ -33,6 +33,8 @@ Worker 的 `timeout` 必須短於佇列的 `retry_after`，預設分別為 60 �
 
 程序監督器面向 Unix 部署。基於訊號的監督器控制和孤兒程序檢查需要 Unix 程序工具。在其他平台上使用受支援的中繼資料命令，並在執行 Worker 前驗證部署行為。
 
+自動伸縮時，正在結束的 Worker 在退出前仍占用 `max_processes` 名額。監督器按活躍 Worker 數量套用 `balance_max_shift`，預算用完後須等待程序退出才能擴容。
+
 ## 面板授權 {#authorization}
 
 套件 Provider 自動註冊面板路由。在應用 Provider 或路由組裝中註冊授權回調。每次請求（包括指標介面）都須透過回調，否則拒絕存取。回調使用應用已有的登入工作階段與授權策略。

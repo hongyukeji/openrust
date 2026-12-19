@@ -24,7 +24,7 @@ use crate::{
         events::Event,
         queue::{Job, JobHandler, Queue},
     },
-    support::facades::{application_scope, isolated_scope, scope},
+    support::facades::{application_scope, isolated_scope},
 };
 
 use super::{
@@ -157,7 +157,7 @@ impl Worker {
             })
             .await?;
         let job = if let Some(callback) = manager.pop_callback(&options.name) {
-            scope(self.app.clone(), async {
+            isolated_scope(self.app.clone(), async {
                 callback(JobPopper::new(connection, false, None, None), queue_name).await
             })
             .await?
@@ -354,7 +354,7 @@ impl Worker {
                     self.reservation_guard.as_ref(),
                 );
                 if let Some(callback) = manager.pop_callback(&options.name) {
-                    let job = scope(self.app.clone(), async {
+                    let job = isolated_scope(self.app.clone(), async {
                         callback(popper, &queue_names).await
                     })
                     .await?;

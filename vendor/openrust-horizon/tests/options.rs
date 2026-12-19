@@ -4,6 +4,26 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 #[test]
+fn draining_workers_consume_capacity_but_never_trigger_replacements_above_budget() {
+    let options = SupervisorOptions {
+        queue: vec!["hot".into(), "cold".into()],
+        balance: json!("auto"),
+        max_processes: 6,
+        balance_max_shift: 1,
+        ..Default::default()
+    };
+    let scale = |active, total, demand| {
+        AutoScaler::scale_active_pool(&options, active, total, demand).unwrap()
+    };
+    // 热队列三活跃、两退出，冷队列一活跃。旧算法会立即再启动两个。
+    assert_eq!(scale(3, 6, 6.), None);
+    assert_eq!(scale(3, 5, 6.), Some(4));
+    assert_eq!(scale(3, 6, 0.), Some(2));
+    assert_eq!(scale(1, 6, 0.), None);
+    assert_eq!(scale(0, 5, 0.), Some(1));
+}
+
+#[test]
 fn autoscaler_matches_pinned_php_reference() {
     let reference: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/autoscaler.json")).unwrap();

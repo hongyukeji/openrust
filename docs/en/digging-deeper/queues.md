@@ -298,6 +298,8 @@ Use `after_commit()` and `before_commit()` on `DispatchOptions` or a `Payload` t
 
 ### Transactional outbox {#transactional-outbox}
 
+For an audited replay of a `stage_once` message, migrate `outbox::ReplayTable` alongside `outbox::ReceiptTable`. After checking downstream state, call `outbox.replay_once(key, data, request_id, actor, reason).await?` outside business transactions. It checks the original route and content, commits the audit row and relay job together, and keeps the original message UUID. Reuse the same globally unique request ID and audit fields after an uncertain result. `Staged::Existing` adds no job. A new request ID requests another delivery; the consumer inbox still suppresses duplicate effects. Actor and reason are stored as plain text.
+
 To retry ambiguous commits, register the `openrust::queue::outbox::ReceiptTable` migration on the source database. Call `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?` before business writes. Perform those writes only for `Staged::New(id)` and commit both together. Roll back on failure. `Staged::Existing(id)` returns the original ID. Keys are global within the receipt table. Include the tenant, resource and event identity in at most 1024 bytes. Reusing a key with a different route or JSON value returns `QueueError::OutboxKeyConflict`.
 
 After a lost commit response, `route.receipt(key, &data).await?` checks the writer on a separate session. A receipt confirms the source commit, not downstream processing. If absent, the original transaction might still be running. Retry `stage_once` with the same key. Retain receipts throughout the retry window. `route.backlog().await?` reports pending, delayed and reserved counts and the oldest pending timestamp for the entire relay queue.
@@ -720,6 +722,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 `QueuePaused`, `QueueResumed`, `QueuesPaused`, and `QueuesResumed` describe changes made through the application or Artisan. `WorkerQueuePaused` and `WorkerQueueResumed` describe the state a running worker observes. For example, a timed pause emits `WorkerQueueResumed` when a worker next checks after expiry.
 
 ## Coordinating background jobs {#workflow-orchestration}
+
+For database archival, add `openrust::workflow::WorkflowArchiveTable` as a separate migration. On a `DatabaseStore`, `store.archive_before(cutoff, 200).await?` moves at most 200 completed or cancelled runs finished strictly before `cutoff`. The batch limit is 1–10000. Each run is committed separately after verifying the snapshot in `workflow_archives`; an existing ID stops the batch without overwriting it. Retained inputs, context, attributes and step data require the same access controls as the active tables. Read the public snapshot with `store.archived(id).await?`. Failed runs remain retryable. `workflow:prune` deletes directly, so exclude the archival window from pruning.
 
 For sequential work, return `run.compensate_on_failure(forward, undo).await` from `handle` after optional version selection. Pass two async blocks. When a named step exhausts its retries and propagates `StepFailed`, the run records the decision before executing `undo` as one retryable step. Use `run.completed_step::<u64>("charge")?` to retrieve a recorded receipt and skip a refund when it is absent. Use an idempotency key for external effects. After compensation the run reports the original failure. Manual retries resume compensation without running the forward block again. Cancellation, lost leases and arbitrary errors outside steps do not trigger compensation.
 
@@ -1289,6 +1293,8 @@ The command reports the number of removed jobs. An already running handler can c
 In production, approve the interactive prompt or pass `--force` for an intentional non-interactive run. An application may prohibit the command from a service provider with `ClearCommand::prohibit(true)`. Prohibition takes precedence over `--force`.
 
 ## Monitoring your queues {#monitoring-your-queues}
+
+Each `pop_using` call runs in its own container and facade scope, including empty polls. Scoped services and hidden log context are not shared with the surrounding command or the next poll. Keep any intentional scheduling state in the callback itself.
 
 By default, workers check queues in priority order. Use `./artisan queue:work --queue=high,default,low --round-robin` to start each scan after the last successful reservation, skipping empty or paused queues. Each worker keeps its own position until it exits. This balances reservation opportunities, not execution time. Custom `pop_using` callbacks control their own order.
 

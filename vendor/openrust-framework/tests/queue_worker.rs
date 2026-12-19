@@ -4390,6 +4390,87 @@ async fn clock_fixture() -> (
 }
 
 #[tokio::test]
+async fn custom_reservations_isolate_scoped_services_and_hidden_context() {
+    use openrust::{
+        container::Container,
+        queue::{WorkResult, Worker, WorkerOptions},
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio_util::sync::CancellationToken;
+    struct Reservation(AtomicUsize);
+    let (_root, app, _db) = clock_fixture().await;
+    app.container()
+        .scoped::<Reservation, _>(|_| Ok(Arc::new(Reservation(AtomicUsize::new(0)))))
+        .unwrap();
+    let connection = app
+        .container()
+        .make::<QueueManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    app.scope(async {
+        let owner = Container::get_instance();
+        let worker = Worker::new(owner.clone()).unwrap();
+        let options = WorkerOptions {
+            force: true,
+            memory: 0,
+            stop_when_empty: true,
+            ..WorkerOptions::default()
+        };
+        let parent = owner.make::<Reservation>().unwrap();
+        parent.0.store(9, Ordering::SeqCst);
+        Context::add_hidden("reservation", json!("outer")).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        worker
+            .pop_using(
+                &options.name,
+                Some(Arc::new({
+                    let calls = calls.clone();
+                    move |_, _| {
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        Box::pin(async {
+                            let state = Container::get_instance().make::<Reservation>().unwrap();
+                            assert_eq!(state.0.fetch_add(1, Ordering::SeqCst), 0);
+                            assert!(Context::get_hidden("reservation").unwrap().is_none());
+                            Context::add_hidden("reservation", json!("private")).unwrap();
+                            Ok(None)
+                        })
+                    }
+                })),
+            )
+            .unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                worker
+                    .run_next_job(&*connection, None, &options)
+                    .await
+                    .unwrap(),
+                WorkResult::Idle
+            );
+        }
+        assert_eq!(
+            worker
+                .daemon(
+                    &*connection,
+                    &["default"],
+                    &options,
+                    &CancellationToken::new()
+                )
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+        assert_eq!(parent.0.load(Ordering::SeqCst), 9);
+        assert_eq!(
+            Context::get_hidden("reservation").unwrap(),
+            Some(json!("outer"))
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn artisan_worker_round_robin_rotates_after_a_claim_and_skips_paused_queues() {
     for (fair, paused, remaining_low) in [(false, false, 1), (true, false, 0), (true, true, 1)] {
         let (root, app, db) = clock_fixture().await;

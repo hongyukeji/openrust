@@ -298,6 +298,8 @@ SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，
 
 ### 事务发件箱 {#transactional-outbox}
 
+需要审计 `stage_once` 消息的人工重放时，除 `outbox::ReceiptTable` 外还需迁移 `outbox::ReplayTable`。核对下游状态后，在业务事务外调用 `outbox.replay_once(key, data, request_id, actor, reason).await?`。它核对原路由和内容，在同一事务提交审计记录与中继任务，并保留原消息 UUID。结果未知时沿用相同的全局请求 ID 和审计字段，返回 `Staged::Existing` 时不会增加任务。换用新请求 ID 会再次投递，消费者收件箱仍会去重。操作人和原因按明文保存。
+
 需要在提交结果不明时安全重试，可在源库注册 `openrust::queue::outbox::ReceiptTable` 迁移。在业务写入前调用 `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?`。仅在返回 `Staged::New(id)` 时执行本次业务写入，然后一起提交；出错时回滚。`Staged::Existing(id)` 返回首次写入的 ID。业务键在同一收据表内全局唯一，包含租户、资源及事件标识，最长 1024 字节。相同键的路由或 JSON 内容不同会返回 `QueueError::OutboxKeyConflict`。
 
 提交连接断开后，用 `route.receipt(key, &data).await?` 从独立写库会话核对。收据只说明源事务已提交，不代表下游处理成功。未查到时原事务可能仍在进行，使用原键重试 `stage_once`。保留收据覆盖全部重试窗口。`route.backlog().await?` 返回整个中继队列的待执行、延迟、已领取数量及最早等待时间。
@@ -720,6 +722,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 `QueuePaused`、`QueueResumed`、`QueuesPaused` 和 `QueuesResumed` 对应应用代码或 Artisan 发起的状态修改。`WorkerQueuePaused` 和 `WorkerQueueResumed` 对应运行中的 Worker 观察到的状态变化。例如限时暂停到期后，Worker 下次检查时会派发 `WorkerQueueResumed`。
 
 ## 编排后台任务 {#workflow-orchestration}
+
+数据库归档需单独迁移 `openrust::workflow::WorkflowArchiveTable`。在 `DatabaseStore` 上调用 `store.archive_before(cutoff, 200).await?`，最多迁移 200 个在 `cutoff` 之前结束的已完成或已取消运行。批量范围为 1–10000。每个运行在 `workflow_archives` 中写入并核对快照后独立提交；遇到已有 ID 会停止归档，不覆盖旧档。归档保留原表尚存的输入、上下文、属性和步骤数据，应沿用原表的访问限制。用 `store.archived(id).await?` 读取公开快照。失败运行仍可重试。`workflow:prune` 会直接删除，清理范围应避开待归档记录。
 
 串行流程可在可选的版本确认后，从 `handle` 返回 `run.compensate_on_failure(forward, undo).await`，传入两个异步块。具名步骤用尽重试并向上传递 `StepFailed` 时，先记录补偿决定，再将 `undo` 作为一个可重试步骤执行。例如用 `run.completed_step::<u64>("charge")?` 读取已记录的扣款回执，没有回执时跳过退款。外部操作仍须使用幂等键。补偿成功后运行仍报告原始失败；人工重试只恢复补偿，不再进入正向流程。取消、丢失租约及步骤外的一般错误不会触发补偿。
 
@@ -1289,6 +1293,8 @@ fn retry_entries<'a>(
 生产环境需要在终端确认，或为明确的非交互操作传入 `--force`。应用可以在服务提供者中调用 `ClearCommand::prohibit(true)` 禁用该命令，禁用时 `--force` 也无法执行。
 
 ## 监控队列 {#monitoring-your-queues}
+
+每次调用 `pop_using` 回调都会创建独立的容器和 Facade 作用域，包括未领取到任务的轮询。作用域服务和隐藏日志上下文不会与外层命令或下一次轮询共享。需要跨轮询保留的调度状态请显式保存在回调中。
 
 Worker 默认按优先顺序检查队列。使用 `./artisan queue:work --queue=high,default,low --round-robin`，每次从上次成功领取的下一队列开始扫描，跳过空队列和暂停的队列。每个 Worker 独立记录位置，退出后重置。轮转分配的是领取机会，不保证执行时间相等。自定义 `pop_using` 回调自行决定顺序。
 

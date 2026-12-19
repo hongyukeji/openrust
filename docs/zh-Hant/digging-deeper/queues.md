@@ -298,6 +298,8 @@ SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，
 
 ### 交易寄件匣 {#transactional-outbox}
 
+需要稽核 `stage_once` 訊息的手動重放時，除 `outbox::ReceiptTable` 外還須遷移 `outbox::ReplayTable`。核對下游狀態後，在業務交易外呼叫 `outbox.replay_once(key, data, request_id, actor, reason).await?`。它核對原路由與內容，在同一交易提交稽核紀錄與中繼工作，並保留原訊息 UUID。結果未知時沿用相同的全域請求 ID 與稽核欄位，回傳 `Staged::Existing` 時不會增加工作。換用新請求 ID 會再次投遞，消費者收件匣仍會去重。操作人與原因以明文儲存。
+
 若要在提交結果不明時安全重試，可在來源資料庫註冊 `openrust::queue::outbox::ReceiptTable` 遷移。在業務寫入前呼叫 `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?`。僅在回傳 `Staged::New(id)` 時執行本次業務寫入，然後一起提交；出錯時回復交易。`Staged::Existing(id)` 回傳首次寫入的 ID。業務鍵在同一收據表內全域唯一，包含租戶、資源及事件識別碼，最長 1024 位元組。相同鍵的路由或 JSON 內容不同會回傳 `QueueError::OutboxKeyConflict`。
 
 提交連線中斷後，用 `route.receipt(key, &data).await?` 從獨立寫入連線核對。收據只說明來源交易已提交，不代表下游處理成功。未查到時原交易可能仍在進行，使用原鍵重試 `stage_once`。保留收據涵蓋全部重試期間。`route.backlog().await?` 回傳整個中繼佇列的待執行、延遲、已領取數量及最早等待時間。
@@ -720,6 +722,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 `QueuePaused`、`QueueResumed`、`QueuesPaused` 和 `QueuesResumed` 對應應用程式碼或 Artisan 發起的狀態變更。`WorkerQueuePaused` 和 `WorkerQueueResumed` 對應執行中的 Worker 觀察到的狀態變化。例如限時暫停到期後，Worker 下次檢查時會派發 `WorkerQueueResumed`。
 
 ## 編排背景工作 {#workflow-orchestration}
+
+資料庫封存須另行遷移 `openrust::workflow::WorkflowArchiveTable`。在 `DatabaseStore` 呼叫 `store.archive_before(cutoff, 200).await?`，最多移動 200 個在 `cutoff` 之前結束的已完成或已取消執行個體。批量範圍為 1–10000。每個執行個體在 `workflow_archives` 寫入並核對快照後獨立提交；遇到已有 ID 會停止封存，不覆寫舊檔。封存保留原表尚存的輸入、上下文、屬性與步驟資料，應沿用原表的存取限制。用 `store.archived(id).await?` 讀取公開快照。失敗的執行個體仍可重試。`workflow:prune` 會直接刪除，清理範圍應避開待封存紀錄。
 
 循序流程可在選擇性版本確認後，從 `handle` 回傳 `run.compensate_on_failure(forward, undo).await`，傳入兩個非同步區塊。具名步驟用盡重試並向上傳遞 `StepFailed` 時，先記錄補償決定，再將 `undo` 作為一個可重試步驟執行。例如用 `run.completed_step::<u64>("charge")?` 讀取已記錄的扣款收據，沒有收據時跳過退款。外部操作仍須使用冪等鍵。補償成功後仍回報原始失敗；手動重試只恢復補償，不再進入正向流程。取消、失去租約與步驟外的一般錯誤不會觸發補償。
 
@@ -1289,6 +1293,8 @@ fn retry_entries<'a>(
 正式環境需要在終端機確認，或為明確的非互動操作傳入 `--force`。應用程式可以在服務提供者中呼叫 `ClearCommand::prohibit(true)` 禁用此命令，禁用時 `--force` 也無法執行。
 
 ## 監控佇列 {#monitoring-your-queues}
+
+每次呼叫 `pop_using` 回呼都會建立獨立的容器與 Facade 作用域，包括未領取到工作的輪詢。作用域服務與隱藏日誌上下文不會與外層命令或下一次輪詢共用。需要跨輪詢保留的排程狀態請明確儲存在回呼中。
 
 Worker 預設依優先順序檢查佇列。使用 `./artisan queue:work --queue=high,default,low --round-robin`，每次從上次成功領取的下一個佇列開始掃描，跳過空佇列與暫停的佇列。每個 Worker 獨立記錄位置，結束後重設。輪替分配的是領取機會，不保證執行時間相等。自訂 `pop_using` 回呼自行決定順序。
 

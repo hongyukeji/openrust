@@ -5,7 +5,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use super::{
     Claim, Created, Delivery, Entry, EntryStatus, Filter, Lease, NewRun, Outcome, RunRecord, Waited,
 };
-use crate::workflow::{RunId, Status};
+use crate::workflow::{RunId, RunInfo, Status, tables::ARCHIVE};
 use crate::{
     Result,
     config::workflow::DatabaseStore as Settings,
@@ -63,7 +63,7 @@ impl DatabaseStore {
         ]);
         let inserted = tx
             .table(self.settings.runs_table.as_str())
-            .insert_or_ignore(&[row])
+            .insert_or_ignore(std::slice::from_ref(&row))
             .await?;
         if inserted == 0 {
             let owner = if let Some(key) = &input.unique {
@@ -84,6 +84,31 @@ impl DatabaseStore {
                 None => Err(fail("无法保存工作流运行")),
             };
         }
+        // MySQL 的 INSERT IGNORE 会把截断降级为警告，即使受影响行数为一。
+        let verify = matches!(
+            tx.driver(),
+            crate::database::Driver::MySql | crate::database::Driver::MariaDb
+        );
+        if verify {
+            let saved = tx
+                .table(self.settings.runs_table.as_str())
+                .r#where("id", "=", id.as_str())
+                .first_row()
+                .await?
+                .ok_or_else(|| fail("工作流运行写入后缺失"))?;
+            for column in [
+                "workflow",
+                "input",
+                "context",
+                "connection",
+                "queue",
+                "unique_key",
+            ] {
+                if saved.get(column) != row.get(column) {
+                    return Err(fail("工作流运行写入不完整"));
+                }
+            }
+        }
         for token in input.tokens {
             let added = tx
                 .table(self.settings.waits_table.as_str())
@@ -92,7 +117,7 @@ impl DatabaseStore {
                     ("run_id".into(), id.as_str().into()),
                 ])])
                 .await?;
-            if added == 0 {
+            if added == 0 || verify {
                 let owner = tx
                     .table(self.settings.waits_table.as_str())
                     .r#where("token", "=", &token)
@@ -865,18 +890,66 @@ impl DatabaseStore {
             .await
     }
 
+    /// 按运行原子迁移已完成或取消的记录。失败记录仍留给人工重试。
+    pub async fn archive_before(&self, before: Timestamp, limit: usize) -> Result<u64> {
+        if !(1..=10000).contains(&limit) {
+            return Err(fail("工作流归档批量必须为 1 到 10000"));
+        }
+        self.remove_before(before, Some(limit)).await
+    }
+
+    /// 读取归档的公开快照，不参与运行领取、恢复或重试。
+    pub async fn archived(&self, id: RunId) -> Result<Option<RunInfo>> {
+        let Some(row) = self
+            .connection
+            .table(ARCHIVE)
+            .use_write_connection()
+            .r#where("run_id", "=", id.to_string())
+            .first_row()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let (version, run, entries): (u32, RunRecord, Vec<Entry>) =
+            serde_json::from_str(text(&row, "snapshot")?)?;
+        if version != 1
+            || run.id != id
+            || !matches!(run.status, Status::Completed | Status::Cancelled)
+        {
+            return Err(fail("工作流归档记录无效"));
+        }
+        Ok(Some(RunInfo::new(run, entries)))
+    }
+
     pub async fn prune(&self, before: Timestamp) -> Result<u64> {
+        self.remove_before(before, None).await
+    }
+
+    async fn remove_before(&self, before: Timestamp, archive: Option<usize>) -> Result<u64> {
         let mut deleted = 0;
         loop {
-            let rows = self
+            let mut query = self
                 .connection
                 .table(self.settings.runs_table.as_str())
                 .use_write_connection()
                 .r#where("finished_at", "<", date(before))
                 .order_by_column("finished_at", "asc")
-                .limit(200)
-                .get_rows()
-                .await?;
+                .order_by_column("id", "asc")
+                .select(["id"]);
+            if let Some(limit) = archive {
+                query = query
+                    .where_in(
+                        "status",
+                        vec![
+                            Status::Completed.as_str().into(),
+                            Status::Cancelled.as_str().into(),
+                        ],
+                    )
+                    .limit(limit as u64);
+            } else {
+                query = query.limit(200);
+            }
+            let rows = query.get_rows().await?;
             if rows.is_empty() {
                 return Ok(deleted);
             }
@@ -894,9 +967,47 @@ impl DatabaseStore {
                     .lock_for_update()
                     .first_row()
                     .await?;
-                if eligible.is_none() {
+                let Some(eligible) = eligible else {
                     tx.roll_back(None).await?;
                     continue;
+                };
+                if archive.is_some() {
+                    let mut run = decode(eligible)?;
+                    if !matches!(run.status, Status::Completed | Status::Cancelled) {
+                        tx.roll_back(None).await?;
+                        continue;
+                    }
+                    run.attributes = read_attributes(
+                        tx.table(self.settings.attributes_table.as_str())
+                            .r#where("run_id", "=", key)
+                            .get_rows()
+                            .await?,
+                    )?;
+                    let steps = tx
+                        .table(self.settings.steps_table.as_str())
+                        .r#where("run_id", "=", key)
+                        .order_by_column("id", "asc")
+                        .get_rows()
+                        .await?
+                        .into_iter()
+                        .map(decode_entry)
+                        .collect::<Result<Vec<_>>>()?;
+                    let snapshot = serde_json::to_string(&(1u32, run, steps))?;
+                    tx.table(ARCHIVE)
+                        .insert(&[Record::from([
+                            ("run_id".into(), key.into()),
+                            ("snapshot".into(), snapshot.clone().into()),
+                        ])])
+                        .await?;
+                    let stored = tx
+                        .table(ARCHIVE)
+                        .r#where("run_id", "=", key)
+                        .first_row()
+                        .await?
+                        .ok_or_else(|| fail("工作流归档未写入"))?;
+                    if text(&stored, "snapshot")? != snapshot {
+                        return Err(fail("工作流归档写入不完整"));
+                    }
                 }
                 for table in [
                     &self.settings.steps_table,
@@ -915,6 +1026,9 @@ impl DatabaseStore {
                     .delete()
                     .await?;
                 tx.commit().await?;
+            }
+            if archive.is_some() {
+                return Ok(deleted);
             }
         }
     }

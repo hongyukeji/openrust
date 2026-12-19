@@ -3,6 +3,45 @@ use crate::database::{
     migrations::{Migration, MigrationContext},
 };
 
+pub(super) const ARCHIVE: &str = "workflow_archives";
+
+/// 可选归档表。存储已结束运行的记录、属性及步骤日志。
+pub struct WorkflowArchiveTable;
+
+impl Migration for WorkflowArchiveTable {
+    fn up<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            context
+                .get_schema_builder()
+                .create(ARCHIVE, |table| {
+                    table.string("run_id", 36).primary();
+                    table.long_text("snapshot");
+                    table.timestamp("archived_at", None).use_current();
+                })
+                .await
+        })
+    }
+
+    fn down<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            if let Some(query) = context.query_table(ARCHIVE)
+                && query.exists().await?
+            {
+                return Err(crate::database::DatabaseError::InvalidMigration(
+                    "仍有工作流归档",
+                ));
+            }
+            context.get_schema_builder().drop_if_exists(ARCHIVE).await
+        })
+    }
+}
+
 /// 默认数据库工作流 Store 的运行、步骤、等待、恢复值和属性表。
 pub struct WorkflowTables;
 

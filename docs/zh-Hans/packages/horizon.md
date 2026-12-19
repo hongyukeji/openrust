@@ -33,6 +33,8 @@ Worker 的 `timeout` 必须短于队列的 `retry_after`，默认分别为 60 �
 
 进程监督器面向 Unix 部署。基于信号的监督器控制和孤儿进程检查需要 Unix 进程工具。在其他平台上使用受支持的元数据命令，并在运行 Worker 前验证部署行为。
 
+自动伸缩时，正在退出的 Worker 在退出前仍占用 `max_processes` 名额。监督器按活跃 Worker 数量应用 `balance_max_shift`，预算用完后须等待进程退出才能扩容。
+
 ## 面板授权 {#authorization}
 
 包 Provider 自动注册面板路由。在应用 Provider 或路由装配中注册授权回调。每次请求（包括指标接口）都须通过回调，否则拒绝访问。回调使用应用已有的登录会话与授权策略。

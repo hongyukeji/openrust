@@ -17,6 +17,7 @@ fn application() -> TestApp {
             "database/migrations/0003_receipts.rs",
             &outbox::ReceiptTable,
         ),
+        MigrationEntry::new("database/migrations/0004_replay.rs", &outbox::ReplayTable),
     ];
     TestApp::create(|builder| builder.with_config(|root,_| {
     let path = std::env::var_os("RELAY_DB").map(std::path::PathBuf::from).unwrap_or_else(|| root.join("relay.sqlite"));
@@ -145,13 +146,39 @@ async fn transaction_rollback_restart_and_duplicate_delivery() {
             let backlog = outbox.backlog().await.unwrap().unwrap();
             assert_eq!(backlog.pending, 1);
             assert!(backlog.oldest_pending.is_some());
+            let replay = || outbox.replay_once(key, 43, "request-1", "operator", "reconcile");
+            assert!(matches!(
+                outbox
+                    .replay_once(key, 44, "request-1", "operator", "reconcile")
+                    .await,
+                Err(queue::QueueError::OutboxKeyConflict)
+            ));
+            assert!(matches!(
+                outbox
+                    .replay_once("missing", 43, "request-1", "operator", "reconcile")
+                    .await,
+                Err(queue::QueueError::OutboxKeyConflict)
+            ));
+            match tokio::join!(replay(), replay()) {
+                (Ok(Staged::New(a)), Ok(Staged::Existing(b)))
+                | (Ok(Staged::Existing(a)), Ok(Staged::New(b))) => assert_eq!((a, b), (id, id)),
+                pair => panic!("重放请求未按审计键去重：{pair:?}"),
+            }
+            assert!(matches!(
+                outbox
+                    .replay_once(key, 43, "request-1", "another", "reconcile")
+                    .await,
+                Err(queue::QueueError::OutboxKeyConflict)
+            ));
+            assert_eq!(db.table("queue_outbox_replays").count().await.unwrap(), 1);
+            assert_eq!(queue.size(Some("relay")).await.unwrap(), 2);
             let mut first = queue.pop(Some("relay")).await.unwrap().unwrap();
             queue.push(first.payload(), Some("relay")).await.unwrap();
             first.release(std::time::Duration::ZERO).await.unwrap();
             (db, queue, id)
         })
         .await;
-    for _ in 0..2 {
+    for _ in 0..3 {
         assert!(
             std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--ignored", "--exact", "relay_worker"])
@@ -163,7 +190,7 @@ async fn transaction_rollback_restart_and_duplicate_delivery() {
     }
     assert_eq!(queue.size(Some("relay")).await.unwrap(), 0);
     assert_eq!(db.table("queue_outbox_receipts").count().await.unwrap(), 1);
-    for expected in [true, false] {
+    for expected in [true, false, false] {
         let mut job = queue.pop(Some("orders")).await.unwrap().unwrap();
         let message = job.payload();
         assert_eq!(message.uuid(), id.to_string());
@@ -183,6 +210,10 @@ async fn transaction_rollback_restart_and_duplicate_delivery() {
     }
     assert_eq!(db.table("queue_inbox").count().await.unwrap(), 1);
     db.table("queue_inbox").delete().await.unwrap();
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_failed();
+    db.table("queue_outbox_replays").delete().await.unwrap();
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_failed();
