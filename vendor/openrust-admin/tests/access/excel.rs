@@ -3,7 +3,7 @@ use calamine::{Reader, Xlsx};
 use rust_xlsxwriter::{Formula, Workbook};
 use std::io::Cursor;
 
-fn upload(rows: &[(&str, &str)], header: &str) -> http::Request<Body> {
+pub(super) fn upload(rows: &[(&str, &str)], header: &str) -> http::Request<Body> {
     let mut book = Workbook::new();
     let sheet = book.add_worksheet();
     sheet

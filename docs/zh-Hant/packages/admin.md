@@ -548,9 +548,26 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 假設 `app/models/article.rs` 已宣告 `Article`，應用程式已編譯並完成遷移。先用 `./artisan model:show Article --json` 核對模型，再執行 `./artisan make:admin-resource Article --generate`。命令在 `app/admin/resources/article_resource.rs` 建立 `ArticleResource`，登記模組和資源。已有檔案會保留。省略 `--generate` 時只產生編號欄位。
 
-產生器支援預設連線、使用自動遞增 `id` 的頂層模型。有全域作用域或軟刪除的模型需要手寫資源。產生器比對模型和資料表結構，略過隱藏欄位、常見憑證和無法辨識的型別。可寫欄位來自 `fillable`，外鍵和狀態預設唯讀。檢查 `FIELDS` 和驗證規則，依業務調整 `scope()` 和 `creating()`。預設查詢涵蓋整張資料表，空表單會關閉新增和更新，刪除權限單獨控制。
+產生器支援預設連線、使用自動遞增 `id` 的頂層模型。有全域作用域或軟刪除的模型需要手寫資源。產生器比對模型和資料表結構，略過隱藏欄位、常見憑證和無法辨識的型別。可寫欄位來自 `fillable`，外鍵和狀態預設唯讀。檢查 `FIELDS` 和驗證規則，依業務調整 `scope()` 和 `creating()`。產生的 `scope()` 預設回傳 403。實作業務範圍後再授權。若確實允許有對應操作權限的帳號存取整張資料表，可在產生時明確加上 `--global`。空表單會關閉新增和更新，刪除權限單獨控制。
 
 重新編譯後，執行 `./artisan admin:openapi` 檢查 `/articles`，再為角色分配所需的 `article.*` 權限。產生的檔案透過 `openrust_admin::register_resource!` 登記一次。停用後台後，應用程式會略過該模組。
+
+### 資源寫入掛鉤 {#write-hooks}
+
+在 `impl Resource` 中只實作需要的步驟。一般新增、局部更新和 Excel 匯入先檢查表單欄位及權限，再依表單順序將這次提交的欄位逐一交給 `before_validate`。只能修改目前的值，修改後仍須通過規則和字典驗證。例如部落格會去掉標題兩端空白。
+
+```rust
+fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut Value) -> Result<(), HttpError> {
+    if field.name == "title" && let Some(title) = value.as_str() {
+        *value = Value::String(title.trim().to_owned());
+    }
+    Ok(())
+}
+```
+
+寫入使用資源連線的交易。新增時 `creating` 可補上伺服器初始值，框架最後設定擁有者。非同步 `before_save(actor, id, input)` 收到唯讀的已驗證輸入，新增時編號為 `None`。修改與刪除會在範圍內重新查詢並鎖定記錄。非同步 `before_delete(actor, id)` 可以拒絕刪除。
+
+非同步 `after_write(&Change)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。自訂動作和內建樹狀分類各有自己的交易流程。
 
 ## 顯示關聯欄位 {#relations}
 

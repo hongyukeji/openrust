@@ -156,7 +156,47 @@ pub trait Resource: Send + Sync + 'static {
         Self::FIELDS.iter().collect()
     }
     fn scope(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError>;
-    fn creating(actor: &Value, values: Values) -> Result<Values, HttpError>;
+    /// 仅收到已授权且实际提交的单个表单字段，规范化后的值仍须通过配置的规则。
+    fn before_validate(
+        _actor: &Value,
+        _operation: Operation,
+        _field: &'static Field,
+        _value: &mut Value,
+    ) -> Result<(), HttpError> {
+        Ok(())
+    }
+
+    /// 在写入事务中复核已验证的输入。新增时没有记录编号，更新时已锁定有权操作的记录。
+    fn before_save(
+        _actor: &Value,
+        _id: Option<i64>,
+        _input: &Value,
+    ) -> impl Future<Output = Result<(), HttpError>> + Send {
+        std::future::ready(Ok(()))
+    }
+
+    /// 只指定服务端控制的初始值。所有者由框架最后写入。
+    fn creating(_actor: &Value, values: Values) -> Result<Values, HttpError> {
+        Ok(values)
+    }
+
+    /// 删除前在同一事务中检查关联等约束。
+    fn before_delete(
+        _actor: &Value,
+        _id: i64,
+    ) -> impl Future<Output = Result<(), HttpError>> + Send {
+        std::future::ready(Ok(()))
+    }
+
+    /// 在提交前记录修订或可靠投递意图。返回错误会撤销整次写入。
+    fn after_write(_change: &Change) -> impl Future<Output = Result<(), HttpError>> + Send {
+        std::future::ready(Ok(()))
+    }
+
+    /// 只在最外层事务成功后执行。可靠任务应在 after_write 中持久化。
+    fn after_commit(_change: Change) -> impl Future<Output = ()> + Send {
+        std::future::ready(())
+    }
 }
 
 type DashboardScope = fn(&Value) -> Result<Builder<'static>, HttpError>;
@@ -1172,7 +1212,11 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
     })
 }
 
-async fn input<R: Resource>(request: &mut Request, patch: bool) -> Result<Values, HttpError> {
+async fn input<R: Resource>(
+    request: &mut Request,
+    user: &Value,
+    patch: bool,
+) -> Result<Prepared, HttpError> {
     let data = request
         .json_field(None)
         .await?
@@ -1180,15 +1224,21 @@ async fn input<R: Resource>(request: &mut Request, patch: bool) -> Result<Values
     FieldAccess::for_request::<R>(request, true)
         .await?
         .check(&data, patch)?;
-    validate_values::<R>(data, patch).await
+    prepare::<R>(user, data, patch).await
 }
 
-pub(crate) async fn validate_values<R: Resource>(
-    data: Value,
+struct Prepared {
+    input: Value,
+    values: Values,
+}
+
+async fn prepare<R: Resource>(
+    user: &Value,
+    mut data: Value,
     patch: bool,
-) -> Result<Values, HttpError> {
+) -> Result<Prepared, HttpError> {
     let fields = data
-        .as_object()
+        .as_object_mut()
         .filter(|m| !m.is_empty())
         .ok_or_else(|| invalid("body"))?;
     let form = R::form();
@@ -1198,6 +1248,16 @@ pub(crate) async fn validate_values<R: Resource>(
         .collect();
     if fields.keys().any(|k| !rules.contains_key(k.as_str())) {
         return Err(invalid("body"));
+    }
+    let operation = if patch {
+        Operation::Update
+    } else {
+        Operation::Create
+    };
+    for field in &form {
+        if let Some(value) = fields.get_mut(field.name) {
+            R::before_validate(user, operation, field, value)?;
+        }
     }
     let mut rules = RuleSet::parse(
         rules
@@ -1238,59 +1298,12 @@ pub(crate) async fn validate_values<R: Resource>(
     if values.is_empty() {
         return Err(invalid("body"));
     }
-    Ok(values)
+    Ok(Prepared { input, values })
 }
 
-fn store<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let user = actor(request).await?;
-        if crate::categories::enabled::<R>() {
-            return crate::categories::write(request, None, false).await;
-        }
-        let values = creating::<R>(&user, input::<R>(request, false).await?).await?;
-        let id = scoped::<R>(&user, Operation::Create)?
-            .insert_get_id(values, "id")
-            .await?;
-        Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
-    })
-}
-
-fn update<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let id = record(request)?;
-        let query = scoped::<R>(&actor(request).await?, Operation::Update)?.r#where("id", "=", id);
-        if crate::categories::enabled::<R>() {
-            return crate::categories::write(request, Some(id), false).await;
-        }
-        if !query.exists().await? {
-            return Err(bad_record());
-        }
-        let values = input::<R>(request, true).await?;
-        if query.update(values).await? == 0 && !query.exists().await? {
-            return Err(bad_record());
-        }
-        Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
-    })
-}
-
-fn destroy<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let id = record(request)?;
-        if crate::categories::enabled::<R>() {
-            actor(request).await?;
-            return crate::categories::write(request, Some(id), true).await;
-        }
-        if scoped::<R>(&actor(request).await?, Operation::Delete)?
-            .r#where("id", "=", id)
-            .delete()
-            .await?
-            == 0
-        {
-            return Err(bad_record());
-        }
-        Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
-    })
-}
+mod write;
+pub use write::Change;
+use write::{destroy, store, update};
 
 pub(crate) mod categories;
 pub(crate) mod page;

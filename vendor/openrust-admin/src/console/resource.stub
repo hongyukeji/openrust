@@ -1,7 +1,6 @@
 use openrust::{
-    database::query::{Builder, Values},
+    database::query::Builder,
     http::HttpError,
-    support::facades::Db,
 };
 use openrust_admin::{Field, FieldType, Operation, Resource};
 use serde_json::Value;
@@ -17,12 +16,8 @@ impl Resource for {{class}}Resource {
         {{fields}},
     ];
 
-    // 授权前按业务设置数据范围，默认查询整张表。
-    fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
-        Ok(Db::table("{{table}}")?)
-    }
-
-    fn creating(_: &Value, values: Values) -> Result<Values, HttpError> {
-        Ok(values)
+    // 授权前核对每种操作的数据范围。创建时可另用 creating 指定服务端初始值。
+    fn scope(_actor: &Value, _operation: Operation) -> Result<Builder<'static>, HttpError> {
+        {{scope}}
     }
 }

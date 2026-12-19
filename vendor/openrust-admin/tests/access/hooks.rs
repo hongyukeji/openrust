@@ -1,0 +1,199 @@
+use super::*;
+use openrust::support::facades::Db;
+use openrust_admin::Change;
+use std::sync::Mutex;
+
+struct Drafts;
+
+// 本夹具只由下方一个测试使用，事务外观察回调顺序和回滚后的行为。
+static STEPS: Mutex<Vec<&str>> = Mutex::new(Vec::new());
+
+fn step(name: &'static str) {
+    STEPS.lock().unwrap().push(name);
+}
+
+fn expect_steps(expected: &[&str]) {
+    let steps = std::mem::take(&mut *STEPS.lock().unwrap());
+    assert_eq!(steps, expected);
+}
+
+impl Resource for Drafts {
+    const PATH: &'static str = Articles::PATH;
+    const ABILITY: &'static str = Articles::ABILITY;
+    const FIELDS: &'static [Field] = Articles::FIELDS;
+    const IMPORT: bool = true;
+
+    fn scope(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError> {
+        Articles::scope(actor, operation)
+    }
+    fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {
+        Articles::creating(actor, values)
+    }
+    fn before_validate(
+        _: &Value,
+        _: Operation,
+        field: &'static Field,
+        value: &mut Value,
+    ) -> Result<(), HttpError> {
+        if field.name == "title" {
+            step("normalize");
+            if let Some(title) = value.as_str() {
+                *value = json!(title.trim());
+            }
+        }
+        Ok(())
+    }
+    async fn before_save(_: &Value, _: Option<i64>, input: &Value) -> Result<(), HttpError> {
+        step("save");
+        if input["title"] == "blocked" {
+            return Err(openrust::abort(409).into());
+        }
+        Ok(())
+    }
+    async fn before_delete(_: &Value, id: i64) -> Result<(), HttpError> {
+        step("delete");
+        if id == 1 {
+            return Err(openrust::abort(409).into());
+        }
+        Ok(())
+    }
+    async fn after_write(change: &Change) -> Result<(), HttpError> {
+        step("written");
+        if Db::table("articles")?
+            .r#where("id", "=", change.id)
+            .r#where("title", "=", "rollback")
+            .exists()
+            .await?
+        {
+            return Err(openrust::abort(409).into());
+        }
+        Ok(())
+    }
+    async fn after_commit(change: Change) {
+        assert_eq!(change.actor, 7);
+        step("committed");
+    }
+}
+
+#[tokio::test]
+async fn authorized_writes_validate_before_save_and_defer_effects_until_commit() {
+    let mut app = resource_app::<Drafts, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT, content TEXT, status TEXT, author_id INTEGER)", &[]).await.unwrap();
+    let write = |method: &str, path: &str, data: Value| {
+        http::Request::builder()
+            .method(method)
+            .uri(format!("/service/admin/v1/articles{path}"))
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(data.to_string()))
+            .unwrap()
+    };
+    let draft = |title: &str| json!({"title":title, "content":"正文"});
+    app.call(write("POST", "?8", draft("forbidden")))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(write(
+        "POST",
+        "?7",
+        json!({"id":1,"title":"x","content":"正文"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    expect_steps(&[]);
+    app.call(write("POST", "?7", draft("   ")))
+        .await
+        .unwrap()
+        .assert_status(422);
+    expect_steps(&["normalize"]);
+    app.call(write("POST", "?7", draft(" blocked ")))
+        .await
+        .unwrap()
+        .assert_status(409);
+    expect_steps(&["normalize", "save"]);
+    app.call(write("POST", "?7", draft(" one ")))
+        .await
+        .unwrap()
+        .assert_status(201);
+    expect_steps(&["normalize", "save", "written", "committed"]);
+    app.call(write("PATCH", "/1?9", draft("hidden")))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(write("DELETE", "/1?9", json!({})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    expect_steps(&[]);
+    app.call(write("PATCH", "/1?7", draft("rollback")))
+        .await
+        .unwrap()
+        .assert_status(409);
+    expect_steps(&["normalize", "save", "written"]);
+    app.call(write("DELETE", "/1?7", json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    expect_steps(&["delete"]);
+    assert!(
+        db.table("articles")
+            .r#where("title", "=", "one")
+            .exists()
+            .await
+            .unwrap()
+    );
+    app.call(write("PATCH", "/1?7", json!({"title":" two "})))
+        .await
+        .unwrap()
+        .assert_ok();
+    expect_steps(&["normalize", "save", "written", "committed"]);
+    assert!(
+        db.table("articles")
+            .r#where("title", "=", "two")
+            .exists()
+            .await
+            .unwrap()
+    );
+    #[cfg(feature = "excel")]
+    {
+        app.call(excel::upload(
+            &[("first", "body"), ("rollback", "body")],
+            "content",
+        ))
+        .await
+        .unwrap()
+        .assert_status(409);
+        expect_steps(&[
+            "normalize",
+            "normalize",
+            "save",
+            "written",
+            "save",
+            "written",
+        ]);
+        assert_eq!(db.table("articles").count().await.unwrap(), 1);
+    }
+    app.call(write("POST", "?7", draft("third")))
+        .await
+        .unwrap()
+        .assert_status(201);
+    expect_steps(&["normalize", "save", "written", "committed"]);
+    app.call(write("DELETE", "/2?7", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    expect_steps(&["delete", "written", "committed"]);
+    assert_eq!(db.table("articles").count().await.unwrap(), 1);
+}

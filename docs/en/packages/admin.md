@@ -548,9 +548,26 @@ Open your profile in the header to see your ID, name, email, roles, and effectiv
 
 After compiling the `Article` model in `app/models/article.rs` and running migrations, inspect it with `./artisan model:show Article --json`. Run `./artisan make:admin-resource Article --generate` to create `ArticleResource` in `app/admin/resources/article_resource.rs` and register the modules and resource. The command preserves existing files. Omit `--generate` to start with just the ID field.
 
-The generator supports top-level models with an auto-incrementing `id` on the default connection. Write a custom resource for models with global scopes or soft deletes. The generator compares model fields with database columns and skips hidden fields, common credentials, and unknown types. Writable fields come from `fillable`. Foreign keys and status are read-only by default. Review `FIELDS` and validation rules, then adapt `scope()` and `creating()` to your application. The default query covers the entire table. An empty form disables creation and updates. Deletion has a separate permission.
+The generator supports top-level models with an auto-incrementing `id` on the default connection. Write a custom resource for models with global scopes or soft deletes. The generator compares model fields with database columns and skips hidden fields, common credentials, and unknown types. Writable fields come from `fillable`. Foreign keys and status are read-only by default. Review `FIELDS` and validation rules, then adapt `scope()` and `creating()` to your application. The generated `scope()` returns 403 until you implement your access rules. Pass `--global` only if users with the corresponding operation permission should have access to the whole table. An empty form disables creation and updates. Deletion has a separate permission.
 
 Rebuild and check `/articles` in `./artisan admin:openapi` before granting individual `article.*` permissions. The generated file registers the resource once through `openrust_admin::register_resource!`. Disabling Admin excludes the module from the application build.
+
+### Resource write hooks {#write-hooks}
+
+Implement only the hooks you need on `Resource`. For creates, partial updates and Excel imports, the panel checks form fields and permissions before calling `before_validate` once per submitted field in form order. You can change only the current value. Validation and dictionary checks still apply. The blog trims article titles this way.
+
+```rust
+fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut Value) -> Result<(), HttpError> {
+    if field.name == "title" && let Some(title) = value.as_str() {
+        *value = Value::String(title.trim().to_owned());
+    }
+    Ok(())
+}
+```
+
+The resource connection owns the transaction. On creation, `creating` can set server defaults. The framework assigns the owner last. The async `before_save(actor, id, input)` hook receives read-only validated input and `None` for a new ID. Updates and deletions recheck scope and lock the row. The async `before_delete(actor, id)` hook can veto deletion.
+
+Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Custom actions and the built-in category tree manage their own transactions.
 
 ## Display related fields {#relations}
 

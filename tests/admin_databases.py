@@ -213,11 +213,12 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
             client.call(path, 'PUT', dict(policy, original=dict(mode='own', departments=[])), 204)
         peer.call(path, 'PUT', dict(policy, mode='own'), 409)
         client.call(path, 'PUT', dict(policy, operation='write'), 204)
-        payload = dict(title='Group access', content='Fixture')
+        payload = dict(title='  Group access  ' if resource == 'blog-articles' else 'Group access', content='Fixture')
         if resource == 'forum-topics':
             payload['kind'] = 'discussion'
         record = client.call(resource, 'POST', payload, 201)['data']['id']
         link = f'{resource}/{record}'
+        assert peer.call(link)['data']['title'] == 'Group access'
         peer.call(link, 'PATCH', {'title':'Before removal'})
         if excel:
             ability = 'blog.article' if resource == 'blog-articles' else 'forum.topic'

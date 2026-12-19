@@ -548,9 +548,26 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 假设 `app/models/article.rs` 已声明 `Article`，应用已编译并完成迁移。先用 `./artisan model:show Article --json` 核对模型，再执行 `./artisan make:admin-resource Article --generate`。命令在 `app/admin/resources/article_resource.rs` 创建 `ArticleResource`，登记模块和资源。已有文件会保留。省略 `--generate` 时只生成编号字段。
 
-生成器支持默认连接、使用自增 `id` 的顶层模型。带全局作用域或软删除的模型需要手写资源。生成器比对模型和表结构，跳过隐藏字段、常见凭据和无法识别的类型。可写字段来自 `fillable`，外键和状态默认只读。检查 `FIELDS` 和验证规则，按业务调整 `scope()` 和 `creating()`。默认查询覆盖整张表，空表单会关闭新增和更新，删除权限单独控制。
+生成器支持默认连接、使用自增 `id` 的顶层模型。带全局作用域或软删除的模型需要手写资源。生成器比对模型和表结构，跳过隐藏字段、常见凭据和无法识别的类型。可写字段来自 `fillable`，外键和状态默认只读。检查 `FIELDS` 和验证规则，按业务调整 `scope()` 和 `creating()`。生成的 `scope()` 默认返回 403。实现业务范围后再授权。若确实允许有相应操作权限的账号访问全表，可在生成时显式加 `--global`。空表单会关闭新增和更新，删除权限单独控制。
 
 重新编译应用后，运行 `./artisan admin:openapi` 检查 `/articles`，再给角色分配需要的 `article.*` 权限。生成文件通过 `openrust_admin::register_resource!` 登记一次。停用后台后，应用会跳过该模块。
+
+### 资源写入钩子 {#write-hooks}
+
+在 `impl Resource` 中只实现需要的步骤。普通创建、局部更新和 Excel 导入先检查表单字段和字段权限，再按表单顺序把本次提交的字段逐个交给 `before_validate`。只能修改当前值，修改后仍要通过规则和字典校验。例如博客会去掉标题两端空白。
+
+```rust
+fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut Value) -> Result<(), HttpError> {
+    if field.name == "title" && let Some(title) = value.as_str() {
+        *value = Value::String(title.trim().to_owned());
+    }
+    Ok(())
+}
+```
+
+写入使用资源连接的事务。创建时 `creating` 可补充服务端初始值，框架最后设置所有者。异步 `before_save(actor, id, input)` 收到只读的已验证输入，新增时编号为 `None`。修改与删除会在范围内重新查找并锁定记录。异步 `before_delete(actor, id)` 可以拒绝删除。
+
+异步 `after_write(&Change)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。自定义动作和内置树形分类有各自的事务流程。
 
 ## 显示关联字段 {#relations}
 

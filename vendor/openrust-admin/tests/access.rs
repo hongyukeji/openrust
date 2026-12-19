@@ -18,6 +18,8 @@ use serde_json::{Value, json};
 mod excel;
 #[path = "access/forum.rs"]
 mod forum;
+#[path = "access/hooks.rs"]
+mod hooks;
 #[path = "access/page.rs"]
 mod page;
 #[path = "support/preview.rs"]

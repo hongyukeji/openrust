@@ -1,4 +1,4 @@
-use super::{Field, Operation, Resource, actor, invalid, listing, validate_values};
+use super::{Field, Operation, Resource, actor, invalid, listing};
 use calamine::{DataRef, Reader, Xlsx};
 use openrust::http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode};
 use rust_xlsxwriter::{Workbook, XlsxError};
@@ -172,20 +172,9 @@ pub(super) fn import<R: Resource>(
         let access = super::FieldAccess::for_request::<R>(request, true).await?;
         for row in rows {
             access.check(&row, false)?;
-            values
-                .push(super::creating::<R>(&user, validate_values::<R>(row, false).await?).await?);
+            values.push(super::prepare::<R>(&user, row, false).await?);
         }
-        let mut query = super::scoped::<R>(&user, Operation::Create)?;
-        let connection = query.get_connection()?;
-        let ids = connection
-            .transaction(async |_| {
-                let mut ids = Vec::new();
-                for value in values {
-                    ids.push(query.clone_query().insert_get_id(value, "id").await?);
-                }
-                Ok(ids)
-            })
-            .await?;
+        let ids = super::write::create::<R>(&user, values).await?;
         Response::json(StatusCode::CREATED, ApiResult::success(json!({"ids":ids})))
     })
 }

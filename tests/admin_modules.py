@@ -113,7 +113,9 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         (migrations / '2026_12_19_000000_create_products.rs').write_text(
             article.read_text().replace('"blog_articles"', '"products"'))
         call('make:admin-resource', 'Product', '--module=Shop')
-        assert (src / 'admin/resources/product_resource.rs').is_file()
+        product = src / 'admin/resources/product_resource.rs'
+        assert 'Err(openrust::abort(403).into())' in product.read_text()
+        assert 'Db::table(' not in product.read_text()
         subprocess.run([*build, '--locked'], cwd=root, check=True)
         assert '/products' in call('admin:openapi')
         for _ in range(2):

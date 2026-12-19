@@ -22,6 +22,12 @@ pub fn commands() -> Result<(), ConsoleError> {
         .arg(clap::Arg::new("model").required(true))
         .arg(clap::Arg::new("module").long("module"))
         .arg(
+            clap::Arg::new("global")
+                .long("global")
+                .action(clap::ArgAction::SetTrue)
+                .help("明确允许有相应操作权限的用户访问全表，默认拒绝直至实现 scope"),
+        )
+        .arg(
             clap::Arg::new("generate")
                 .long("generate")
                 .action(clap::ArgAction::SetTrue)
@@ -86,7 +92,13 @@ impl ArtisanCommand for Make {
                 }
                 fields.extend(columns.iter().filter_map(|c| field(&meta, c)));
             }
+            let scope = if input.matches().get_flag("global") {
+                format!("Ok(openrust::support::facades::Db::table({table:?})?)")
+            } else {
+                "Err(openrust::abort(403).into())".to_owned()
+            };
             let source = include_str!("resource.stub")
+                .replace("{{scope}}", &scope)
                 .replace("{{class}}", class)
                 .replace("{{name}}", &name)
                 .replace("{{table}}", table)

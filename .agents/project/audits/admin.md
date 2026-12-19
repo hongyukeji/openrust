@@ -4,6 +4,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 资源写入钩子与生成安全默认值 {#resource-hooks}
+
+基线 `be2a82005`，验收代码树 `0f907181b`，macOS 隔离源码。以下命令沿用[三包验收](#module-layout)的守卫，工作流为 `admin-modules-main`、`admin-resource-hooks` 和 `admin-modules-docs`。
+
+- `--package openrust-admin --all-features` 50 通过，3 个手工入口忽略。`--package openrust-admin --no-default-features` 38 通过，2 个手工入口忽略。`--final-checks` 全仓格式与严格 Clippy 通过。包内 [hooks.rs](../../../vendor/openrust-admin/tests/access/hooks.rs) 覆盖授权、越界、非法输入、写前否决、事务内失败、提交后顺序、删除和全功能下的 Excel 整批回滚。失败数据和提交后回调均未泄漏。
+- `cargo build --locked --features admin,blog,forum` 后核对 `artisan help make:admin-resource` 含 `--global`。早期隔离副本沿用了旧制品，已剔除那次结果。重新跑 `tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules`，三库均退出 0，MySQL 和 PostgreSQL 使用仓库临时容器。实际 HTTP 中博客标题去掉两端空格，论坛与博客分别验证读写范围。
+- `ADMIN_CLIENT_DIR=<独立客户端> python3 -B <隔离宿主>/tests/admin_generate.py` 在空宿主生成 Article 和 Product。未选范围的 Product 拒绝列表和创建，显式 `--global` 的 Article 允许获授权的 CRUD。重跑拒绝覆盖，定制资源后验证四账号和批量发布，`admin-api`、`admin` 各自用导出的 OpenAPI 生成 TypeScript，严格编译和实际请求两次通过。最后关闭扩展重编时触发守卫停线，原脚本退出 75，保留宿主、数据库和日志。清理后使用同一宿主单独复跑脚本尾段 `cargo build --locked -p openrust`、`artisan list` 和 `artisan route:list`，退出 0，生成器命令和文章路由已撤下。
+- `ADMIN_UPGRADE_TARGET=0f907181b1e375f916d7daf6d9740a7362629e82 python3 -B tests/admin_modules.py <制品> --compile` 退出 0。新 Shop 资源默认拒绝，未生成整表查询，重编后公开 OpenAPI 路径和模块迁移均通过。
+- 三语 VitePress 构建、桌面和移动浏览器、导航范围测试通过，`/` 和 `/docs/` 各 6879 条章节锚点。未验证真实第三方服务。提交后回调不承担可靠投递，自定义动作和内置分类仍有独立写入流程。版本冲突、恢复、通用树和可配置动作留在 R2。
+
 ## 2026-12-19 三包结构、迁移发现与授权导航 {#module-layout}
 
 基线 `main` 的 `c9300aa0b`。macOS 隔离源码，命令通过根目录 `python3 -B tests/build_guard.py --workflow admin-modules-main --source <隔离源码> --` 执行。Shop 在根目录用 `ADMIN_UPGRADE_TARGET=$(git write-tree)` 指定本批生成器和三包源代码的 Git 树。构建期间没有连接宿主业务数据库。

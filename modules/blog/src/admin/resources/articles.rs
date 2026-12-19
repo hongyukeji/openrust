@@ -28,6 +28,19 @@ impl Resource for Articles {
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
     ];
+    fn before_validate(
+        _: &Value,
+        _: Operation,
+        field: &'static Field,
+        value: &mut Value,
+    ) -> Result<(), HttpError> {
+        if field.name == "title"
+            && let Some(title) = value.as_str()
+        {
+            *value = Value::String(title.trim().to_owned());
+        }
+        Ok(())
+    }
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS
             .iter()

@@ -18,7 +18,7 @@ def customize(root, resource, db):
     fixture = (root / 'vendor/openrust-admin/tests/access.rs').read_text()
     behavior = fixture.split('    const BELONGS_TO:', 1)[1].split('\n}', 1)[0]
     source = resource.read_text().split('    // 授权前', 1)[0]
-    source = source.replace('    support::facades::Db,\n', '')
+    source = source.replace('database::query::Builder', 'database::query::{Builder, Values}')
     source = source.replace('Field::new("title", "title")', 'Field::new("title", "标题").sortable()')
     source = source.replace('Field::new("status", "status").kind(FieldType::Textarea)',
                             'Field::new("status", "状态").filterable()')
@@ -72,7 +72,7 @@ def run():
 
     models = root / 'app/models'
     with (models / 'mod.rs').open('a') as modules:
-        modules.write('\npub(crate) mod article;\n')
+        modules.write('\npub(crate) mod article;\npub(crate) mod product;\n')
     (models / 'article.rs').write_text('''use openrust::model::model;
 
 #[model(fillable = ["title", "content", "api_key", "status", "author_id"], hidden = ["internal"])]
@@ -86,9 +86,10 @@ pub struct Article {
     pub internal: Option<String>,
 }
 ''')
+    (models / 'product.rs').write_text((models / 'article.rs').read_text().replace('struct Article', 'struct Product'))
     build('admin-api')
     artisan('migrate', '--force')
-    generate = ['make:admin-resource', 'Article', '--generate']
+    generate = ['make:admin-resource', 'Article', '--generate', '--global']
     artisan(*generate, success=False)
     artisan('make:admin-resource', '../Article', success=False)
     assert not (root / 'app/admin').exists()
@@ -96,9 +97,11 @@ pub struct Article {
         connection.execute("""CREATE TABLE articles (id INTEGER PRIMARY KEY, title VARCHAR(100) NOT NULL,
             content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', author_id INTEGER NOT NULL DEFAULT 1,
             api_key TEXT, internal TEXT, undeclared TEXT)""")
+        connection.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, title VARCHAR(100), content TEXT)")
         connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
                            ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
     artisan(*generate)
+    artisan('make:admin-resource', 'Product', '--generate')
     resource = root / 'app/admin/resources/article_resource.rs'
     source = resource.read_text()
     assert all(name not in source for name in ['api_key', 'internal', 'undeclared'])
@@ -132,6 +135,11 @@ pub struct Article {
                     continue
                 client = Client(port, 'admin', prefix='/api')
                 draft = {'title': '生成器', 'content': '独立客户端'}
+                # 即使管理员已经拥有资源能力，未选数据范围时也不能读取或创建。
+                client.call('products', expected=403)
+                client.call('products', 'POST', draft, 403)
+                with sqlite3.connect(db) as connection:
+                    assert connection.execute('SELECT COUNT(*) FROM products').fetchone() == (0,)
                 invalid = client.call('articles', 'POST', dict(draft, title='字' * 101), 422)
                 assert invalid['errors']['title']
                 client.call('articles', 'POST', dict(draft, status='published'), 422)

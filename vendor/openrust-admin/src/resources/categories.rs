@@ -62,7 +62,11 @@ pub(crate) async fn write(
                     .ok_or_else(|| openrust::abort(422))?,
             );
         }
-        Some(crate::resources::validate_values::<Categories>(data, id.is_some()).await?)
+        Some(
+            super::prepare::<Categories>(&super::actor(request).await?, data, id.is_some())
+                .await?
+                .values,
+        )
     };
     let mut tx = Db::begin_transaction().await?;
     // 固定顺序锁定分类目录，避免两个并发移动分别通过检查后互为上级。
