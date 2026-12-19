@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, App, Button, Card, Empty, Progress, Segmented, Select, Skeleton, Space, Tag } from 'antd'
-import { ArrowRightOutlined, BarChartOutlined, CheckOutlined, PieChartOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, BarChartOutlined, CheckOutlined, PieChartOutlined, ReloadOutlined } from '@ant-design/icons'
 import { usePreference } from './navigation'
 import { TaskCard, taskFields } from './tasks'
 import { Icon, eventTitle, ui, type MenuItem, type Notice } from './workspace'
@@ -10,7 +10,7 @@ import type { Request } from './roles'
 type DashboardData = {counts:Record<string,number>;links:{name:string;url:string}[]}
 type Entry = {id:number;event:string;created_at:number;actor:string|null;status:number;ip?:string|null}
 type Part = {name:string;count:number;url:string}
-type Schema = {actions:string[];grid:string[];fields:{name:string;label:string;filterable:boolean;options?:[string,string][]}[]}
+type Schema = {grid:string[];fields:{name:string;label:string;filterable:boolean;options?:[string,string][]}[]}
 type Props = {navigation:MenuItem[];name:string;request:Request;link:(path:string)=>string;inbox:{items:Notice[];total:number;error?:string;loading?:boolean};reload:()=>Promise<void>;scope:string;navigate:(key:string,url:string)=>void}
 const colors = ['#13ae91','#587bec','#f6ad46','#9b78e3','#ef7575','#44b4cd']
 const number = new Intl.NumberFormat(language)
@@ -106,7 +106,6 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
     }
     const [entries,setEntries]=useState<Entry[]>([])
     const [metrics,setMetrics]=useState<Record<string,number>>({})
-    const create=schema?.actions.includes('create')?metric:undefined
     const [error,setError]=useState('')
     const [version,setVersion]=useState(0)
     const [loading,setLoading]=useState(true)
@@ -163,12 +162,9 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         return {...item,target,url:url.href}
     })
     const more=(key:string)=><a className="more" href={link(key)}>{ui.all} <ArrowRightOutlined/></a>
-    const newUrl=create?new URL(link(create.resource),location.origin):undefined
-    newUrl?.searchParams.set('edit','new')
     return <div className="overview">
         <div className="greeting"><div><h1>{ui.welcome}{name && ` · ${name}`}</h1><small>{new Date().toLocaleDateString(language,{dateStyle:'full'})}</small></div>
-            <Space><Button icon={<ReloadOutlined/>} aria-label={text.refresh} title={text.refresh} loading={loading} onClick={refresh}/>
-                {create && <Button type="primary" icon={<PlusOutlined/>} href={newUrl?.href}>{rowText.create} {create.label}</Button>}</Space>
+            <Button icon={<ReloadOutlined/>} aria-label={text.refresh} title={text.refresh} loading={loading} onClick={refresh}/>
         </div>
         {error&&<Alert type="error" title={error} action={<Button onClick={refresh}>{text.retry}</Button>}/>}
         {loading&&!data&&<Skeleton active/>}

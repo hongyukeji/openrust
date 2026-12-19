@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 W01 欢迎栏仅保留刷新
+
+基线 `351eeb6a9`。`overview.tsx` 移除跟随统计资源变化的新增入口。TypeScript 和嵌入构建通过。定制宿主副本 Chromium 在 1280px 和 390px 等待文章统计加载完成，确认欢迎栏仅有刷新按钮，点击后 `/dashboard` 返回 200 且未出现新增链接。文章管理列表点击新增后 `edit=new` 正文编辑器可用。18888 备份 `before-greet.sqlite`、`demo-before-greet`，核对 80 张表数据及入口 `app-DJWXsN_E.js`。
+
 ## 2026-12-19 S03／U04 密码长度与后台界面精简
 
 基线 `18ecae785`。后台新密码默认至少 6 个字符，可配置下限 6～32，继续使用 `PasswordRule` 和 72 字节上限。模块全特性 49 通过、3 个手工预览忽略，包括 5 个汉字拒绝、6 个汉字改密、强组合 6 字符建号及重新登录。格式、严格 Clippy、纯 API、TypeScript、嵌入构建与三语正文、双挂载点各 6873 个章节锚点通过。定制站副本验证简体中文通用权限无重复产品名、字典管理标签和按能力键检索，桌面及 390px 抽屉无底部产品名，安全策略和数据权限表单无常驻刷新链接。18888 更新至 `app-B1zMDASz.js`，迁移前备份 `before-sixs.sqlite`、`demo-before-sixs`，核对 80 张表原列与账号、权限及媒体记录。
