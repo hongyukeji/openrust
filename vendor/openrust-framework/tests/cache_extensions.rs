@@ -845,6 +845,38 @@ async fn named_memo_tracks_the_calling_scope_and_ordinary_writes() -> openrust::
 }
 
 #[tokio::test]
+async fn renewing_lock_cancels_on_takeover_and_preserves_successor() -> openrust::Result<()> {
+    let (app, store) = named_store().await;
+    let ttl = Duration::from_millis(240);
+    let owner = store.lock("renew", ttl);
+    let other = store.lock("renew", Duration::from_secs(5));
+    app.app()
+        .scope(async {
+            let result = owner
+                .get_renewing(|| async {
+                    tokio::time::sleep(ttl * 2).await;
+                    assert!(!other.acquire().await?);
+                    Ok(7)
+                })
+                .await?;
+            assert_eq!(result, Some(7));
+            let result: openrust::Result<Option<()>> = owner
+                .get_renewing(|| async {
+                    other.force_release().await?;
+                    assert!(other.acquire().await?);
+                    tokio::time::sleep(ttl * 2).await;
+                    panic!("失去租约的回调仍在执行");
+                })
+                .await;
+            assert!(result.is_err());
+            assert!(other.is_owned().await?);
+            assert!(other.release().await?);
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
 async fn cloned_locks_share_ownership_but_cannot_release_a_successor() -> openrust::Result<()> {
     let (mut app, store) = named_store().await;
     app.freeze_second().await.unwrap();
