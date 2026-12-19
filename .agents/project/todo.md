@@ -62,7 +62,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 2026-12-19 已开工。依[执行顺序和交付门槛](plans/admin.md#执行顺序和交付门槛)推进，交付版本待定，不改变 REL-V01 发布阻塞清单。
 
 - [ ] R1 [三包骨架与导航实测](audits/admin.md#module-layout) 已验模块迁移、生成器、三库隔离、依赖关系及[单开、同装和重编恢复](audits/admin.md#dashboard-extensions)。[安装器及模块停用重装](audits/admin.md#module-roundtrip)四组通过。继续补[首轮样板](audits/admin.md#screen-review)以外的空站和角色差异。[真实博客、论坛表单及 U01 组织树](audits/admin.md#member-tree)已验四种宽度。
-- [ ] R2 [资源钩子及生成器](audits/admin.md#resource-hooks) 已验 CRUD、导入回滚、默认拒绝和独立客户端。[默认分组与工作台区块](audits/admin.md#dashboard-extensions)已验授权、覆盖和加载失败隔离。[通用树](audits/admin.md#resource-tree)已验分类和商品目录，[动作输入](audits/admin.md#action-input)已验单行与批量授权、参数校验和回滚。[版本检查](audits/admin.md#record-version)已验编辑、删除和批量冲突。[五个资源位置](audits/admin.md#resource-slots)已验授权和同源组件。[三库双副本](audits/admin.md#module-versions)已验博客和论坛的编辑冲突。[Shop 二开](audits/admin.md#shop-consumer)已验库存提醒、生成保护和归属。继续补恢复和记录级时间线。
+- [ ] R2 [资源钩子及生成器](audits/admin.md#resource-hooks) 已验 CRUD、导入回滚、默认拒绝和独立客户端。[默认分组与工作台区块](audits/admin.md#dashboard-extensions)已验授权、覆盖和加载失败隔离。[通用树](audits/admin.md#resource-tree)已验分类和商品目录，[动作输入](audits/admin.md#action-input)已验单行与批量授权、参数校验和回滚。[版本检查](audits/admin.md#record-version)已验编辑、删除和批量冲突。[五个资源位置](audits/admin.md#resource-slots)已验授权和同源组件。[三库双副本](audits/admin.md#module-versions)已验博客和论坛的编辑冲突。[Shop 二开](audits/admin.md#shop-consumer)已验库存提醒、生成保护和归属。[模块语言](audits/admin.md#module-locales)已验三语切换及站点字典优先。继续补恢复和记录级时间线。
 - [ ] [ADMIN-00～10 管理后台扩展](plans/admin.md#当前交付清单) 用户现场验收未通过。R0～R2 先完成三组界面样板、模块生成与装配、授权导航、资源及钩子。以文章和 Shop 验证开发者无需修改后台、重复编写 API 或常规前端。
 - [ ] R3～R6 按[逐页规格](plans/admin-product.md#pages)补足团队授权、运营、审计、监控与工具。复核 32 个通用已有目标，补齐 14 个缺口。R7 用同一候选版本验六组空站操作、66 项规格、13 个原型场景和框架接入矩阵，回填[实测证据](audits/admin.md)。
 - [ ] [BLOG-01～05 博客模块](plans/blog.md) R4 验证 B01～05 的送审、退回、版本与公开可见性，覆盖定时发布、撤稿、评论、检索及恢复。

@@ -1,0 +1,12 @@
+{
+  "articles": {
+    "label": "Blog drafts",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "title": "Title",
+      "summary": "Summary",
+      "content": "Body"
+    }
+  }
+}

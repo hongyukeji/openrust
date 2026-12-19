@@ -16,6 +16,7 @@ impl Resource for Articles {
     const PATH: &'static str = "blog-articles";
     const LABEL: &'static str = "博客草稿";
     const ABILITY: &'static str = "blog.article";
+    const TRANSLATIONS: Option<&'static str> = Some("blog::admin.articles");
     const SEARCH: Option<&'static str> = Some("title");
     const DASHBOARD_COUNT: bool = true;
     const EXPORT: bool = true;

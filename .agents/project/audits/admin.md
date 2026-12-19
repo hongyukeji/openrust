@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 模块语言资源 {#module-locales}
+
+基线 `1ce2f65c4`，macOS。复查[业务表单](#member-tree)时发现英文后台仍显示简中资源名和字段名。博客与论坛各自通过 Provider 装配 `lang/{en,zh-Hans,zh-Hant}/admin.json`，`Resource::TRANSLATIONS` 指定包内分组。运行期菜单、权限说明、数据范围与 HTTP Schema 跟随请求语言，字段和枚举提交值不变。字典在默认翻译后投影，已保存菜单仍使用管理员填写的名称。
+
+- `admin-lifecycle` 隔离源码 `cargo build --locked --features admin,blog,forum`，独立制品 `versions-app/translated-admin`。`admin-lang-browser` 用[并发编辑](#module-versions)的安装参数复验，`tests/admin_install.py` 退出 0。同一会话按英文、简中、繁中、英文顺序检查菜单、权限说明、范围、标题和论坛类型的选项与表单标签。保存自定义选项后，英文字典与真实编辑器都显示 Community discussion。两个真实编辑页再次验证并发冲突。
+- 守卫 `--package openrust-admin` 组合 `--all-features` 与 `--no-default-features` 分别通过 51 与 39 项，手工入口忽略 3 与 2 项。`--final-checks` 退出 0。三语文档构建及两个基址的浏览器与导航检查退出 0，各 6885 条锚点。日志在 `target/tmp/admin-lifecycle/lang-*.log` 和 `target/tmp/admin-resource-hooks/docs13.log`。
+- 本批只验三种模块语言。其余语言沿用框架回退。静态 OpenAPI、应用自定义动作文案和用户录入的数据按原文保留。
+
 ## 2026-12-19 Shop 模块二次开发 {#shop-consumer}
 
 macOS，`admin-lifecycle` 守卫在 `58f4b5878` 归档宿主运行 `python3 -B tests/admin_modules.py <versions-app/member-admin> --compile`，入口制品含 `9f9a5eeed` 的界面。隔离 SQLite，退出 0。`target/tmp/admin-lifecycle/shop.log` 记录 Shop 与模块套件均通过。

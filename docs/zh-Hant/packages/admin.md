@@ -31,6 +31,8 @@ Cargo 套件名為 `openrust-admin`，Rust 中使用 `openrust_admin`。從 `mod
 
 內建管理頁面會跟隨框架選定的請求語言，包括角色、任職、設定、附件、訊息和操作日誌，支援 18 種內建語言。使用預設語言協商設定時，開啟 `/admin?locale=ar` 可預覽從右至左的版面。後台內部導覽會保留明確選取的語言。應用程式定義的資源、欄位、動作和自訂選單名稱依原文顯示。應用程式資料和伺服器傳回的訊息可能使用其他語言。
 
+為資源宣告 `Resource::TRANSLATIONS`，例如 `blog::admin.articles`。在模組 Provider 中透過 `load_bundled_translations_from` 註冊語言檔。以 `articles` 為前綴，`label` 表示選單名稱，`fields.title` 表示標題欄位名稱，`options.kind.question` 表示一個選項。選單和 HTTP Schema 依請求語言顯示，已自訂的選單名稱和儲存的字典優先，缺少譯文時保留宣告的文案。部落格與論壇內建英文、簡體中文與繁體中文。切換語言不改變欄位鍵和送出的值。
+
 ## 使用者名稱、手機號碼或電子郵件登入 {#login-fields}
 
 預設使用者資料表只有電子郵件可用於登入。若應用程式已有唯一的 `users.username` 和 `users.phone` 文字欄位，在 `config/mod.rs` 的 `admin` 設定中加入 `"login_fields": ["email", "username", "phone"]`，重新編譯並更新設定快取。只加入已存在且由應用程式管理的登入欄位。手機號碼按儲存格式比對，仍需密碼。可修改的顯示名稱 `name` 不用於登入。

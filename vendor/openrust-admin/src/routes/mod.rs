@@ -146,7 +146,7 @@ pub fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let policy = security::current().await?;
         let labels = openrust::support::facades::App::make::<resources::Registry>()
             .await?
-            .permission_labels(&abilities);
+            .permission_labels(&abilities)?;
         Response::json(
             StatusCode::OK,
             ApiResult::success(

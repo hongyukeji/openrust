@@ -170,6 +170,8 @@ impl Action {
 pub trait Resource: Send + Sync + 'static {
     const PATH: &'static str;
     const LABEL: &'static str = Self::PATH;
+    /// 当前请求的菜单、字段和固定选项翻译前缀，如 blog::admin.articles。
+    const TRANSLATIONS: Option<&'static str> = None;
     /// 首次生成菜单时的默认分组。已保存的菜单优先。
     const MENU_GROUP: Option<&'static str> = None;
     const ABILITY: &'static str;
@@ -311,6 +313,7 @@ struct Entry {
     describe: fn(&mut Value),
     dashboard: Option<DashboardScope>,
     label: &'static str,
+    translations: Option<&'static str>,
     menu_group: Option<&'static str>,
     ability: &'static str,
     writable: bool,
@@ -320,6 +323,13 @@ struct Entry {
 }
 
 impl Entry {
+    fn display_label(&self) -> Result<String, HttpError> {
+        match self.translations {
+            Some(prefix) => translated(&format!("{prefix}.label"), self.label),
+            None => Ok(self.label.to_owned()),
+        }
+    }
+
     fn names(&self) -> impl Iterator<Item = String> + '_ {
         ["view_any", "view", "create", "update", "delete"]
             .into_iter()
@@ -385,6 +395,14 @@ impl Registry {
             .get(path)
             .map_or(&[], |e| e.owner_scopes)
     }
+    pub(crate) fn scoped_labels(&self) -> Result<BTreeMap<&'static str, String>, HttpError> {
+        self.entries()
+            .into_iter()
+            .filter(|(_, e)| e.record_scope.is_some())
+            .map(|(path, e)| Ok((path, e.display_label()?)))
+            .collect()
+    }
+
     pub fn scoped_resources(&self) -> BTreeMap<&'static str, &'static str> {
         self.entries()
             .into_iter()
@@ -456,7 +474,7 @@ impl Registry {
     }
 
     /// 仅描述当前用户已有的权限。内置操作由界面翻译，业务名称取自注册定义。
-    pub(crate) fn permission_labels(&self, allowed: &[String]) -> Value {
+    pub(crate) fn permission_labels(&self, allowed: &[String]) -> Result<Value, HttpError> {
         let allowed = allowed.iter().collect::<std::collections::BTreeSet<_>>();
         let mut labels = json!({});
         let mut add = |key: String, group: &str, action: Option<&str>| {
@@ -465,7 +483,8 @@ impl Registry {
             }
         };
         for entry in self.entries().values() {
-            for key in entry.names() {
+            let group = entry.display_label()?;
+            for key in entry.names().filter(|key| allowed.contains(key)) {
                 let suffix = key
                     .strip_prefix(entry.ability)
                     .and_then(|s| s.strip_prefix('.'));
@@ -474,11 +493,17 @@ impl Registry {
                     .and_then(|s| s.rsplit_once('.'))
                     && let Some(field) = entry.fields.iter().find(|f| f.name == name)
                 {
-                    add(key, &format!("{} · {}", entry.label, field.label), None);
+                    let label = match entry.translations {
+                        Some(prefix) => {
+                            translated(&format!("{prefix}.fields.{name}"), field.label)?
+                        }
+                        None => field.label.to_owned(),
+                    };
+                    add(key, &format!("{group} · {label}"), None);
                     continue;
                 }
                 let action = entry.actions.iter().find(|a| suffix == Some(a.name));
-                add(key, entry.label, action.map(|a| a.label));
+                add(key, &group, action.map(|a| a.label));
             }
         }
         for (path, info) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
@@ -490,7 +515,7 @@ impl Registry {
                 add(key, label, None);
             }
         }
-        labels
+        Ok(labels)
     }
 
     pub(crate) fn paths(&self) -> Value {
@@ -604,7 +629,7 @@ pub async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, 
             .allows(&format!("{}.view_any", entry.ability), &[])
             .await?
         {
-            items.insert(path.to_owned(), entry.label.to_owned());
+            items.insert(path.to_owned(), entry.display_label()?);
         }
     }
     for (path, label, ability) in [
@@ -808,6 +833,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             None
         },
         label: R::LABEL,
+        translations: R::TRANSLATIONS,
         menu_group: R::MENU_GROUP,
         ability: R::ABILITY,
         writable: !form.is_empty(),
@@ -972,6 +998,40 @@ impl FieldAccess {
     }
 }
 
+fn translated(key: &str, fallback: &str) -> Result<String, HttpError> {
+    let text = openrust::support::facades::Lang::get(key, &BTreeMap::new(), None)?;
+    Ok(if text == key {
+        fallback.to_owned()
+    } else {
+        text
+    })
+}
+
+/// 只修改当前请求的展示文本。站点字典稍后覆盖模块的默认选项。
+fn translate_fields<R: Resource>(
+    prefix: &str,
+    fields: &mut Value,
+    form: &mut Value,
+) -> Result<(), HttpError> {
+    for (index, field) in R::FIELDS.iter().enumerate() {
+        let name = field.name;
+        fields[index]["label"] =
+            json!(translated(&format!("{prefix}.fields.{name}"), field.label)?);
+        if let Some(options) = field.options {
+            let mut labels = Vec::with_capacity(options.len());
+            for (i, (key, default)) in options.iter().enumerate() {
+                let label = translated(&format!("{prefix}.options.{name}.{key}"), default)?;
+                fields[index]["options"][i][1] = json!(label);
+                labels.push(label);
+            }
+            if let Some(prop) = form["properties"].get_mut(name) {
+                prop["x-enum-labels"] = json!(labels);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let access = FieldAccess::for_request::<R>(request, true).await?;
@@ -1037,6 +1097,9 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         }
         let mut fields = json!(R::FIELDS);
         let mut form = super::openapi::fields::<R>(selection, true, false);
+        if let Some(prefix) = R::TRANSLATIONS {
+            translate_fields::<R>(prefix, &mut fields, &mut form)?;
+        }
         crate::dictionary::project::<R>(&mut fields, &mut form).await?;
         if let Some(fields) = fields.as_array_mut() {
             fields.retain(|field| {

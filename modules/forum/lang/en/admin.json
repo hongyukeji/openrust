@@ -1,0 +1,18 @@
+{
+  "topics": {
+    "label": "Forum topics",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "title": "Title",
+      "kind": "Topic type",
+      "content": "Body"
+    },
+    "options": {
+      "kind": {
+        "question": "Question",
+        "discussion": "Discussion"
+      }
+    }
+  }
+}

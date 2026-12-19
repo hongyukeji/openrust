@@ -1,0 +1,12 @@
+{
+  "articles": {
+    "label": "博客草稿",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "标题",
+      "summary": "摘要",
+      "content": "正文"
+    }
+  }
+}

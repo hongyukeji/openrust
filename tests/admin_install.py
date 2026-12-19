@@ -341,6 +341,27 @@ def run(root, args):
         else:
             request(api+'roles/members/1/password',403)
         assert json.loads(request(api + 'me'))['data']['id'] == 1
+        for module in args.module:
+            resource = 'blog-articles' if module == 'blog' else 'forum-topics'
+            for locale, blog, forum, title, options in [
+                ('en', 'Blog drafts', 'Forum topics', 'Title', ['Question', 'Discussion']),
+                ('zh-Hans', '博客草稿', '论坛主题', '标题', ['提问', '讨论']),
+                ('zh-Hant', '部落格草稿', '論壇主題', '標題', ['提問', '討論']),
+                ('en', 'Blog drafts', 'Forum topics', 'Title', ['Question', 'Discussion']),
+            ]:
+                suffix = '?locale=' + locale
+                menu = {m['resource']:m['label'] for m in json.loads(request(api+'menus'+suffix))['data']}
+                assert menu[resource] == (blog if module == 'blog' else forum), (locale, menu[resource])
+                ability = 'blog.article.view_any' if module == 'blog' else 'forum.topic.view_any'
+                assert json.loads(request(api+'me'+suffix))['data']['permission_labels'][ability]['group'] == menu[resource]
+                assert json.loads(request(api+'roles/scopes'+suffix))['data']['resources'][resource] == menu[resource]
+                schema = json.loads(request(api+'schemas/'+resource+suffix))['data']
+                fields = {f['name']:f for f in schema['fields']}
+                assert fields['title']['label'] == title, (locale, fields['title'])
+                if module == 'forum':
+                    assert fields['kind']['options'] == [['question',options[0]],['discussion',options[1]]]
+                    assert schema['form']['properties']['kind']['x-enum-labels'] == options
+            print('Localized menu and schema PASS', resource, flush=True)
         directory = api + 'dashboard/pages'
         pages = {item['id']:item for item in json.loads(request(directory))['data']}
         assert len(pages)==56 and pages['W01']['connected'] and pages['W01']['target']==''
@@ -378,11 +399,14 @@ def run(root, args):
             sample=dict(title='Original',content='Example',kind='question')
             original=json.loads(request(topic,201,sample,token))['data']['id']
             entries[0].update(enabled=False,label='问答',en='Questions',color='#006688')
+            entries[1].update(en='Community discussion')
             request(endpoint,200,dict(source,revision=1,entries=entries[::-1]),token,'PUT')
             schema=json.loads(request(api+'schemas/forum-topics'))['data']
             field=next(f for f in schema['fields'] if f['name']=='kind')
             assert field['disabled_options']==['question'] and field['colors']['question']=='#006688'
             assert schema['form']['properties']['kind']['enum']==['discussion']
+            localized=json.loads(request(api+'schemas/forum-topics?locale=en'))['data']
+            assert localized['form']['properties']['kind']['x-enum-labels']==['Community discussion']
             assert json.loads(request(topic+'?filter[kind]=question'))['meta']['total']==1
             request(topic,422,sample,token)
             request(topic+'/'+str(original),200,{'title':'Revised','versions':{str(original):1}},token,'PATCH')
@@ -2154,8 +2178,9 @@ def run(root, args):
                     if args.protected_summary and module=='blog':page.locator('#summary').fill('授权摘要')
                     page.locator('textarea:visible').first.fill('独立模块内容',timeout=5000)
                     if module=='forum':
-                        page.locator('.ant-form-item').filter(has_text='类型').locator('.ant-select').last.click()
-                        page.locator('.ant-select-item-option').filter(has_text='讨论').click()
+                        page.locator('.ant-form-item').filter(has_text='Topic type').locator('.ant-select').last.click()
+                        page.locator('.ant-select-item-option').filter(has_text='Community discussion').click()
+                    expect(page.locator('label[for=title]')).to_have_text('Title')
                     screen = page.viewport_size
                     screenshots = Path(__file__).resolve().parents[1] / 'target/tmp/admin-layout'
                     screenshots.mkdir(parents=True, exist_ok=True)

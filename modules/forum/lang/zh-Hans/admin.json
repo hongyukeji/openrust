@@ -1,0 +1,18 @@
+{
+  "topics": {
+    "label": "论坛主题",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "标题",
+      "kind": "类型",
+      "content": "正文"
+    },
+    "options": {
+      "kind": {
+        "question": "提问",
+        "discussion": "讨论"
+      }
+    }
+  }
+}

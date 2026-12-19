@@ -26,7 +26,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let registry = App::make::<Registry>().await?;
         let allowed = abilities(request).await?;
-        let labels = registry.permission_labels(&allowed);
+        let labels = registry.permission_labels(&allowed)?;
         let mut stale = Vec::new();
         let actor = actor_id(request).await?;
         let mut tx = Db::begin_transaction().await?;

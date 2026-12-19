@@ -31,6 +31,8 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 内置管理页面跟随框架选定的请求语言，包括角色、任职、设置、附件、消息和操作日志，支持 18 种内置语言。使用默认语言协商配置时，打开 `/admin?locale=ar` 可以预览从右到左的布局。后台内部导航会保留显式选择的语言。应用定义的资源、字段、动作和自定义菜单名称按原文显示。应用数据和服务器返回的消息可能使用其他语言。
 
+为资源声明 `Resource::TRANSLATIONS`，例如 `blog::admin.articles`。在模块 Provider 中通过 `load_bundled_translations_from` 注册语言文件。以 `articles` 为前缀，`label` 表示菜单名，`fields.title` 表示标题字段名，`options.kind.question` 表示一个选项。菜单和 HTTP Schema 按请求语言显示，已定制的菜单名称和保存的字典优先，缺少译文时保留声明的文案。博客和论坛内置英文、简中和繁中。切换语言不改变字段键和提交值。
+
 ## 用户名、手机号或邮箱登录 {#login-fields}
 
 默认用户表只有邮箱可用于登录。若宿主已有唯一的 `users.username` 和 `users.phone` 文本列，在 `config/mod.rs` 的 `admin` 配置中加入 `"login_fields": ["email", "username", "phone"]`，重新编译并更新配置缓存。只加入已存在、由宿主维护的登录字段。手机号按保存格式匹配，仍需密码。可修改的显示名 `name` 不用于登录。

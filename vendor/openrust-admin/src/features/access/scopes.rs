@@ -91,7 +91,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut tx = authorized(request).await?;
         let registry = App::make::<Registry>().await?;
-        let resources = registry.scoped_resources();
+        let resources = registry.scoped_labels()?;
         let mut custom = json!({});
         for &path in resources.keys() {
             for scope in registry.owner_scopes(path) {

@@ -31,6 +31,8 @@ Run `./artisan admin:user` in a terminal to enter an existing user ID and confir
 
 Built-in admin screens, including roles, assignments, settings, media, notifications and the activity log, use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Application data and messages returned by the server may use a different language.
 
+Resources can set `Resource::TRANSLATIONS` to a package prefix such as `blog::admin.articles`. Register the module’s language files with `load_bundled_translations_from` in the provider. Under `articles`, use `label` for the menu, `fields.title` for the title field and `options.kind.question` for an option. The menu and HTTP schema follow the request locale. An explicit menu label or a saved dictionary takes precedence. Without a translation the declared text is used. Blog and Forum ship English and both Simplified and Traditional Chinese. Field names and submitted values stay unchanged.
+
 ## Sign in with a username, phone number or email {#login-fields}
 
 The default users table supports email sign-in. If your application has unique `users.username` and `users.phone` text columns, add `"login_fields": ["email", "username", "phone"]` to the `admin` configuration in `config/mod.rs`, rebuild and refresh cached configuration. Enable only existing sign-in fields managed by your application. Use the phone number as stored, together with a password. The editable display name `name` is not a sign-in field.

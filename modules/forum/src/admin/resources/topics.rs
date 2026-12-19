@@ -16,6 +16,7 @@ impl Resource for Topics {
     const PATH: &'static str = "forum-topics";
     const LABEL: &'static str = "论坛主题";
     const ABILITY: &'static str = "forum.topic";
+    const TRANSLATIONS: Option<&'static str> = Some("forum::admin.topics");
     const SEARCH: Option<&'static str> = Some("title");
     const DASHBOARD_COUNT: bool = true;
     const EXPORT: bool = true;
