@@ -44,7 +44,9 @@ pub mod panel {
     pub use super::audit::{
         ActionInfo, OperationResults, ScopeInfo, index as audit_index, latest_logins,
     };
-    pub use super::profile::{editable, logout_others, password, password_path, show, update};
+    pub use super::profile::{
+        devices, editable, logout_others, password, password_path, show, update,
+    };
     #[cfg(feature = "excel")]
     pub use super::resource::excel::download;
     pub use super::resource::{

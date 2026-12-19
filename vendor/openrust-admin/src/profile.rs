@@ -1,4 +1,5 @@
 use openrust::{
+    contracts::session::Session as _,
     contracts::validation::Validator as _,
     database::query::Values,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
@@ -44,6 +45,52 @@ pub fn password_path() -> Result<Option<String>, HttpError> {
         return Ok(None);
     }
     Ok(Some("me/password".into()))
+}
+
+pub fn devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if password_path()?.as_deref() != Some("me/password") {
+            return Err(HttpError::NotFound);
+        }
+        let id = account(request).await?;
+        let mut items = vec![json!({"current":true,"ip":request.get_client_ip(),
+            "agent":request.user_agent(),"last_activity":null})];
+        let listed = Config::string_or("session.driver", "") == "database";
+        if listed {
+            let user = openrust::auth::Auth::user(request)
+                .await?
+                .ok_or(HttpError::NotFound)?;
+            let manager =
+                openrust::support::facades::App::make::<openrust::session::SessionManager>()
+                    .await?;
+            let guard = Config::string_or("auth.defaults.guard", "web");
+            let config = Config::get_facade_root()?;
+            let current = request.session()?.get_id();
+            for row in manager.database_handler()?.sessions_for(id.into()).await? {
+                if row.id == current {
+                    continue;
+                }
+                // 索引只用于定位候选，还须核对守卫身份与当前凭据指纹。
+                let attributes = manager.read_database_session(&row.id).await?;
+                if openrust::auth::SessionGuard::session_belongs_to_user(
+                    config.as_ref(),
+                    &guard,
+                    user.as_ref(),
+                    &attributes,
+                )? {
+                    items.push(
+                        json!({"current":false,"ip":row.ip_address,"agent":row.user_agent,
+                        "last_activity":row.last_activity}),
+                    );
+                }
+            }
+        }
+        Ok(Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({"listed":listed,"items":items})),
+        )?
+        .with_header("cache-control", "private, no-store"))
+    })
 }
 
 pub fn logout_others(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

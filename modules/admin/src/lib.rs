@@ -154,6 +154,9 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .can("admin.audit.view", &[]);
         router.get("/me", panel::me).name("admin.api.me");
         router
+            .get("/me/devices", panel::devices)
+            .name("admin.api.devices");
+        router
             .delete("/me/other-sessions", panel::logout_others)
             .name("admin.api.other-sessions.destroy")
             .middleware_name("throttle:5,1");

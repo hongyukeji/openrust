@@ -72,6 +72,7 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
 export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
 export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@mail':'settings','@parameters':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
 
+panels['@devices']=''
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
 export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:string,managesScopes=false) {
@@ -118,6 +119,7 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
     list.push(...inspectors.filter(i=>abilities.includes(i.ability)))
     list.push({resource:'@profile',label:personalInfo,group:text.profile,personal:true})
     if(passwordPath)list.push({resource:'@password',label:changePassword,group:text.profile,personal:true})
+    if(passwordPath==='me/password')list.push({resource:'@devices',label:language==='zh-Hans'?'登录设备':language==='zh-Hant'?'登入裝置':'Signed-in devices',group:text.profile,personal:true})
     list.push({resource:'@preferences',label:preferences,group:text.profile,personal:true})
     return list
 }

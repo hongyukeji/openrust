@@ -384,7 +384,7 @@ const logoutOthers:Record<typeof language,string>={
     id:'Keluar dari perangkat lain',vi:'Đăng xuất khỏi thiết bị khác',th:'ออกจากระบบในอุปกรณ์อื่น',tr:'Diğer cihazlardan çıkış yap',nl:'Andere apparaten afmelden',
 }
 
-function OtherSessions(){
+function OtherSessions({refresh}:{refresh?:()=>void}){
     const {message}=App.useApp()
     const title=logoutOthers[language]
     return <ModalForm<{current_password:string}> title={title} width={440}
@@ -393,6 +393,7 @@ function OtherSessions(){
         onFinish={async values=>{
             try{
                 await request('me/other-sessions','DELETE',values)
+                refresh?.()
                 message.success(rowText.success)
                 return true
             }catch(e){message.error((e as Error).message);return false}
@@ -400,6 +401,30 @@ function OtherSessions(){
         <ProFormText.Password name="current_password" label={accountText.currentPassword}
             fieldProps={{autoComplete:'current-password'}} rules={[{required:true}]}/>
     </ModalForm>
+}
+
+type Devices={listed:boolean;items:{current:boolean;agent:string|null;ip:string|null;last_activity:number|null}[]}
+function MyDevices(){
+    const [data,setData]=useState<Devices>()
+    const [error,setError]=useState('')
+    const [version,setVersion]=useState(0)
+    const refresh=()=>setVersion(v=>v+1)
+    const [current,last,limited]=language==='zh-Hans'?['当前设备','最近活动','当前会话驱动仅能显示本机，仍可退出其他设备。']:language==='zh-Hant'?['目前裝置','最近活動','目前工作階段驅動程式僅能顯示本機，仍可登出其他裝置。']:['This device','Last active','This session driver only lists this device. You can still sign out other devices.']
+    useEffect(()=>{
+        let active=true
+        setError('');setData(undefined)
+        request<Devices>('me/devices').then(r=>{if(active)setData(r.data)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[version])
+    return <div className="my-devices">
+        <Space wrap style={{marginBottom:16}}><Button loading={!data&&!error} onClick={refresh}>{text.refresh}</Button><OtherSessions refresh={refresh}/></Space>
+        {error&&<Alert type="error" title={error}/>}
+        {data&&!data.listed&&<Alert type="info" showIcon title={limited}/>}
+        {data?.items.map((item,index)=><Card key={index} size="small" style={{marginTop:12,overflowWrap:'anywhere'}}>
+            <Space wrap>{item.current?<Tag color="green">{current}</Tag>:<span>{last}: {item.last_activity?new Date(item.last_activity*1000).toLocaleString(language):'—'}</span>}<bdi>{item.ip??'—'}</bdi></Space>
+            <div><bdi>{item.agent??'—'}</bdi></div>
+        </Card>)}
+    </div>
 }
 
 function ChangePassword({path,minimum}:{path:string;minimum:number}) {
@@ -1488,6 +1513,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={{...prefs,layout:override,setLayout}} primary={primary} siteLayout={siteLayout}/> :
+                resource === '@devices' && passwordPath==='me/password' ? <MyDevices/> :
                 resource === '@password' ? passwordPath ? <ChangePassword minimum={minimum} path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory minimum={minimum} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

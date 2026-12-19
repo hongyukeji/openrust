@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 个人登录设备与退出其他设备
+
+内置改密账号从头像菜单进入，`GET /me/devices` 以当前身份读取原生数据库会话，逐条检查守卫和凭据指纹，不返回会话编号。文件驱动明确只显示当前请求。批量退出沿用 `Auth::logout_other_devices`、密码确认、限流与写操作审计。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only --database-sessions`、`admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 和文件会话 HTTP 通过。验证另一用户索引误归属、匿名及撤权拒绝、双端登录、错误密码、退出后旧端 401、本端保留与审计。module-admin 全特性 34 通过 3 忽略，两包严格 Clippy、格式、前端及三语检查通过。18889 独立存储及数据库副本 1440px／390px 验证头像入口、文件驱动提示、退出其他设备与其他账号保留。18888 备份部署 `app-C4EkZQpx.js`，36 表逐行一致。未验加密会话和跨库；M01 团队在线用户及逐台撤销另验。
+
 ## 2026-12-19 J01／J02 日期和 HTTP 状态筛选
 
 Activitylog 查询支持整秒时间边界及一级 JSON 属性包含条件，沿用框架查询构造器。后台审计按操作人、事件、HTTP 状态和时间组合查询，先筛选再按编号游标取页。前端按浏览器本地起止日期计算左闭右开时间段，切换页面重置筛选与游标。个人最近操作沿用本人编号。

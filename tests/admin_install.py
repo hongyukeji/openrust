@@ -137,7 +137,7 @@ def run(root, args):
     env = dict(os.environ, PATH=str(root), APP_BASE_PATH=str(root), APP_ENV='testing',
                APP_KEY='a' * 32, APP_URL=base, APP_HOST='127.0.0.1', APP_PORT=str(port),
                DB_CONNECTION='sqlite', DB_DATABASE=str(db), DB_URL='', DB_PREFIX='',
-               SESSION_DRIVER='file', CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4',
+               SESSION_DRIVER='database' if args.database_sessions else 'file', CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4',
                INERTIA_HOME='true' if args.inertia_build else 'false')
     if args.inbox or args.database_queue:
         env['QUEUE_CONNECTION'] = 'database'
@@ -226,6 +226,7 @@ def run(root, args):
             assert b'/vendor/admin/admin.js?id=' in request('/admin/roles')
         api = '/api/admin/v1/'
         request(api + 'me', 401)
+        request(api + 'me/devices', 401)
         session = json.loads(request(api + 'session'))['data']
         token = session['csrf_token']
         credentials = {'email': 'admin@example.test', 'password': 'admin-session-fixture'}
@@ -434,6 +435,15 @@ def run(root, args):
                 guest=json.loads(request(api+'session'))['data']
                 response=json.loads(request(api+'login',200,dict(credentials,email='reader@example.test'),guest['csrf_token']))['data']
                 request(api+'audit?event=admin.api.login&actor=2',403)
+                if args.database_sessions:
+                    with closing(sqlite3.connect(db)) as connection, connection:
+                        assert connection.execute("UPDATE sessions SET user_id=2,user_agent='foreign device' WHERE user_id=1").rowcount==1
+                    try:
+                        own=json.loads(request(api+'me/devices'))['data']['items']
+                        assert len(own)==1 and own[0]['current']
+                    finally:
+                        with closing(sqlite3.connect(db)) as connection, connection:
+                            connection.execute("UPDATE sessions SET user_id=1 WHERE user_agent='foreign device'")
                 request(api+'logout',204,{},response['csrf_token'])
             finally:
                 client=previous_client
@@ -850,6 +860,10 @@ def run(root, args):
                 expect(page.locator('aside .ant-menu-root > li.ant-menu-submenu')).to_have_count(7)
                 expect(page.get_by_role('button',name='All menus',exact=True)).to_have_count(0)
                 if not args.fortify:
+                    page.locator('button.personal').click()
+                    page.get_by_role('link',name='Signed-in devices',exact=True).click()
+                    expect(page.locator('.my-devices')).to_contain_text('This device')
+                    expect(page.locator('.my-devices .ant-card')).to_have_count(2 if args.database_sessions else 1)
                     page.goto(base+'/admin?tab=page-J01')
                     logform=page.locator('.audit-filters')
                     logform.get_by_label('Logged from',exact=True).fill('2020-01-01')
@@ -1460,9 +1474,34 @@ def run(root, args):
         request(website+'/reset',403,{'original':current_site},login['csrf_token'])
         request(directory,403)
         request(directory+'/M02',403)
+        if not args.fortify:
+            previous_client=client
+            client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            guest=json.loads(request(api+'session'))['data']
+            request(api+'login',200,credentials,guest['csrf_token'])
+            second=client
+            client=previous_client
+            devices=api+'me/devices'
+            data=json.loads(request(devices))['data']
+            assert data['listed']==args.database_sessions and data['items'][0]['current']
+            assert all(set(i)=={'current','ip','agent','last_activity'} for i in data['items'])
+            assert sum(i['current'] for i in data['items'])==1
+            if args.database_sessions:
+                assert len(data['items'])>=2 and all(i['last_activity'] for i in data['items'][1:])
+            else:
+                assert len(data['items'])==1
+            proof={'current_password':credentials['password']}
+            request(api+'me/other-sessions',422,{'current_password':'invalid'},login['csrf_token'],'DELETE')
+            request(api+'me/other-sessions',204,proof,login['csrf_token'],'DELETE')
+            assert len(json.loads(request(devices))['data']['items'])==1
+            assert json.loads(request(api+'audit?event=admin.api.other-sessions.destroy'))['data']['items'][0]['status']==204
+            client=second
+            request(devices,401)
+            client=previous_client
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)
+        request(api + 'me/devices', 403)
         request(api + 'todos', 403)
         request(api + 'audit', 403)
         request(api + 'settings/ui_brand', 403)
@@ -1485,6 +1524,7 @@ if __name__ == '__main__':
     parser.add_argument('--api-only', action='store_true')
     parser.add_argument('--module',action='append',choices=['blog','forum'],default=[])
     parser.add_argument('--database-queue',action='store_true')
+    parser.add_argument('--database-sessions',action='store_true')
     parser.add_argument('--browser',action='store_true',help='在数据库队列模式下验证监控界面')
     parser.add_argument('--page', action='store_true', help='验证指南页面与主题配置缓存')
     parser.add_argument('--inbox', action='store_true', help='验证独立 Worker 和消息中心')
