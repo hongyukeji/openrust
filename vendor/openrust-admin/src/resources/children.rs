@@ -67,7 +67,7 @@ impl HasMany {
     fn query(&self, db: &Connection, parent: i64) -> Builder<'static> {
         let query = db.table(self.table).r#where(self.foreign_key, "=", parent);
         match self.morph {
-            Some((col, tag)) => query.r#where(col, "=", tag),
+            Some((col, tag)) => query.where_exact_text(col, tag),
             None => query,
         }
     }

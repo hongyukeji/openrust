@@ -10,7 +10,7 @@ impl Resource for Categories {
     const ABILITY: &'static str = "category";
     const LABEL: &'static str = "分类管理";
     const TRANSLATIONS: Option<&'static str> = Some("admin::categories");
-    const SEARCH: Option<&'static str> = Some("name");
+    const SEARCH: &'static [&'static str] = &["name"];
     const TREE: Option<Tree> = Some(Tree::new(Self::PATH, "parent_id", "name"));
     const FIELDS: &'static [Field] = &[
         Field::new("name", "分类名称")

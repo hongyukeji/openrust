@@ -36,7 +36,7 @@ impl Tree {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_')
             && self.parent != self.label
             && !keys.contains(&"id")
-            && R::SEARCH.is_none_or(|key| key == self.label)
+            && R::SEARCH.iter().all(|&key| key == self.label)
             && keys.iter().all(|key| {
                 !R::PROTECTED_FIELDS.contains(key)
                     && [grid, detail]

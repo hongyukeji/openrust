@@ -69,7 +69,7 @@ impl Resource for Articles {
     ];
     const CREATE_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Steps;
     const EDIT_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Tabs;
-    const SEARCH: Option<&'static str> = Some("title");
+    const SEARCH: &'static [&'static str] = &["title"];
     const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
         action: "publish",
         field: "status",
@@ -263,7 +263,7 @@ impl Resource for PrivateArticles {
     const ABILITY: &'static str = Articles::ABILITY;
     const FIELDS: &'static [Field] = Articles::FIELDS;
     const BELONGS_TO: &'static [openrust_admin::BelongsTo] = Articles::BELONGS_TO;
-    const SEARCH: Option<&'static str> = Articles::SEARCH;
+    const SEARCH: &'static [&'static str] = Articles::SEARCH;
     const PROTECTED_FIELDS: &'static [&'static str] = &["title", "author", "status"];
     async fn record_blocks(
         _: &Value,

@@ -263,7 +263,8 @@ pub trait Resource: Send + Sync + 'static {
     const EDIT_LAYOUT: FormLayout = Self::CREATE_LAYOUT;
     /// 为列出的字段单独登记读写能力；写入还要求可读。主键不可隐藏。
     const PROTECTED_FIELDS: &'static [&'static str] = &[];
-    const SEARCH: Option<&'static str> = None;
+    /// 仅在当前账号可见的文本列表列中搜索，任意列命中即可。
+    const SEARCH: &'static [&'static str] = &[];
     const ACTIONS: &'static [Action] = &[];
     /// 在当前事务中按锁定的原值检查全部目标，检查通过后才调用动作。
     const ACTION_STATES: &'static [ActionState] = &[];
@@ -897,7 +898,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || !valid(relation.foreign_key)
                 || !valid(relation.display)
                 || relation.field == "id"
-                || R::SEARCH == Some(relation.field)
+                || R::SEARCH.contains(&relation.field)
                 || !R::FIELDS.iter().any(|f| {
                     f.name == relation.field
                         && f.kind == FieldType::Text
@@ -926,7 +927,12 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         || form
             .iter()
             .any(|f| f.name == "id" || f.write_rules.is_none())
-        || R::SEARCH.is_some_and(|name| !grid.iter().any(|f| f.name == name))
+        || R::SEARCH.iter().enumerate().any(|(i, &name)| {
+            R::SEARCH[..i].contains(&name)
+                || !grid.iter().any(|f| {
+                    f.name == name && matches!(f.kind, FieldType::Text | FieldType::Textarea)
+                })
+        })
         || !valid_selection(&grid)
         || !valid_selection(&form)
         || !valid_selection(&detail)
@@ -1326,7 +1332,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
-                "writable":writable,"searchable":R::SEARCH.is_some_and(|name|!access.hidden.contains(name)),"custom":custom
+                "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom
             })),
         ).map(|response| response.with_header("cache-control","private, no-store"))
     })
@@ -1380,14 +1386,22 @@ fn listing<R: Resource>(
     grid: &[&Field],
 ) -> Result<Builder<'static>, HttpError> {
     if let Some(value) = params.get("search") {
-        let field = R::SEARCH
-            .filter(|name| grid.iter().any(|field| field.name == *name))
-            .ok_or_else(|| invalid("search"))?;
+        let mut columns = R::SEARCH
+            .iter()
+            .copied()
+            .filter(|name| grid.iter().any(|field| field.name == *name));
+        let first = columns.next().ok_or_else(|| invalid("search"))?;
         let text = value
             .as_str()
             .filter(|s| s.len() <= 512)
             .ok_or_else(|| invalid("search"))?;
-        query = query.where_like(field, &format!("%{text}%"), false);
+        let pattern = format!("%{text}%");
+        // 搜索条件必须位于同一组内，不能用第二列的 OR 越过作者、组织或回收站范围。
+        query = query.where_nested(|group| {
+            columns.fold(group.where_like(first, &pattern, false), |group, field| {
+                group.or_where_like(field, &pattern, false)
+            })
+        });
     }
     if let Some(filters) = params.get("filter") {
         for (name, value) in filters.as_object().ok_or_else(|| invalid("filter"))? {

@@ -239,7 +239,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         tree["x-tree"] = json!(layout);
         params.push(tree);
     }
-    if R::SEARCH.is_some() {
+    if !R::SEARCH.is_empty() {
         params.push(query("search", json!({"type":"string"})));
     }
     let grid = R::grid();

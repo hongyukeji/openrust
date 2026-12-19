@@ -370,6 +370,28 @@ def check_draft_history(client, peer, sql):
     print('Draft history, restoration race and permission changes PASS',flush=True)
 
 
+def check_search_columns(client, peer, sql):
+    resource = 'blog-articles'
+    term = 'Needle347'
+    sql("INSERT INTO blog_articles(author_id,title,summary,content) VALUES "
+        "(2,'Outside author','Needle347','Other body'),(1,'Body only',NULL,'Needle347')")
+    def post(title, summary):
+        return client.call(resource,'POST',dict(title=title,summary=summary,content='Body'),201)['data']['id']
+    one = post('First', term)
+    two = post(term, term)
+    path = '?search=needle347&sort=id'
+    rows = peer.call(resource+path)
+    assert rows['meta']['total']==2 and [r['id'] for r in rows['data']]==[one,two],rows
+    assert peer.call(resource+path+'&per_page=1&page=2')['data'][0]['id']==two
+    sheet = exported_grid(peer,resource,path)
+    assert 'First' in sheet and 'Outside author' not in sheet and 'Body only' not in sheet
+    client.call(f'{resource}/{one}','DELETE',dict(versions={str(one):1}))
+    assert [r['id'] for r in peer.call(resource+path)['data']]==[two]
+    assert [r['id'] for r in peer.call(resource+'/trash'+path)['data']]==[one]
+    client.call(resource+'?search[]=bad',expected=422)
+    print('Multi-column search, scoped totals, export and trash PASS',flush=True)
+
+
 def check_summary_fields(client,peer,sql):
     resource='blog-articles'
     read='blog.article.fields.summary.read'
@@ -396,10 +418,14 @@ def check_summary_fields(client,peer,sql):
         assert 'summary' not in schema()['grid'] and 'summary' not in schema()['form']['properties']
         assert 'summary' not in peer.call(link)['data'] and 'summary' not in peer.call(resource)['data'][0]
         assert 'summary' not in exported_grid(peer,resource)
+        assert peer.call(resource+'?search=Limited')['meta']['total']==0
+        assert not peer.call(resource+'?search=Limited')['data']
+        assert 'Limited' not in exported_grid(peer,resource,'?search=Limited')
         peer.call(resource,'POST',values,403)
         peer.call(link,'PATCH',dict(summary='No',versions={str(record):2}),403)
         restore(read)
         assert values['summary'] in exported_grid(peer,resource)
+        assert peer.call(resource+'?search=Limited')['data'][0]['id']==record
         assert client.call(link)['data']['summary']==values['summary']
         peer.call(link,'PATCH',dict(summary='Allowed',versions={str(record):2}))
         assert client.call(link)['data']['summary']=='Allowed'
@@ -1243,6 +1269,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             check_children(client,peer,sql)
             check_selects(client,peer,sql)
             check_draft_history(client,peer,sql)
+            check_search_columns(client,peer,sql)
         if linked_summary:check_linked_summary(client,peer)
         if protected_summary:check_summary_fields(client,peer,sql)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)

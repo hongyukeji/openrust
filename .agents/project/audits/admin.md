@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 多列搜索和子表类型归属 {#column-search}
+
+在 `780b4cf47` 后的隔离源码（`58a1d5eee` 仅增加测试和交接）核对[多列检索设计](https://filamentphp.com/docs/4.x/tables/columns/overview)和本仓 Query 的 `where_nested`、`or_where_like`、`where_exact_text`、成员范围组合及导出消费者。未增加依赖。开发期 `Resource::SEARCH` 从可选单列改为静态文本列切片，默认空，单列写成 `&["title"]`。已更新所有仓内资源。HTTP 仍使用 `search`。树形目录限制到名称列。
+
+- 守卫 `admin-relations` 构建 `cargo build --locked --features admin,blog,forum`，`admin-rel-dbs` 执行 `tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules`。两进程、三库分别验证仅摘要命中、标题与摘要同时命中不重复、不同作者和仅正文命中不返回、排序分页与计数、Excel、回收站、非法数组。另在隔离源码设置 `PROTECTED_FIELDS = &["summary"]` 重编，SQLite 加 `--protected-summary`，撤回摘要读取权后搜索不命中，无法通过总数和表格探知，重授后恢复。`tests/admin_relations.py` 浏览器验证合并匹配、刷新保留关键词和原有四宽度编辑。`admin:openapi` 导出后运行 `openapi-typescript`、`tsc --strict` 和 `tests/admin_relations_client.mts`，独立客户端的关联与回收站操作通过。
+- 在独立索引生成的 `31882906b` 树上，`tests/admin_modules.py <制品> --compile` 用 Shop 生成、定制、重编和实际 HTTP 操作验证。SQLite `NOCASE` 列普通比较会把 `Product` 与 `product` 算成两条匹配；固定归属精确匹配只读取一条。伪造同编号其他类型的明细键返回 422，父记录不变；删除父记录后异类型的两份明细原样保留。此排序规则夹具仅验 SQLite。
+- Admin 全特性 53 项、无默认特性 41 项通过，分别忽略 3、2 个手动预览。`--final-checks`、三语内容、构建、浏览器及两基址各 6909 个链接通过。以上命令均退出 0，见 `target/tmp/admin-relations/{combined29,db29-*,protected29,ts29,rel29,shop29,b29-*,docs29b}.log`。未测生产大表计划、Windows 或跨厂商 LIKE 的完全一致性。多层关联与日期区间仍需专项验证。
+
 ## 2026-12-20 空站模式、编译与关联查询基线 {#build-matrix}
 
 `780b4cf47` 加 `tests/admin_modes.py` 和 `tests/admin_profile.py` 的本批测试。macOS ARM，项目守卫 `admin-relations`，隔离源码及 SQLite。首次运行触及 32 GB 停线，守卫持锁清理 67,714,662,400 字节后重新开始。`python3 -B tests/admin_modes.py` 在同一空 Cargo 目标目录依次执行 `cargo build --locked -p openrust` 及下列 feature 组合，共 415.30 秒（含验收）。表中只有第一行是空目标目录冷编译，均使用已有依赖下载，dev 制品含调试信息。后续行在前序缓存上测量，不代表各模式独立冷编译成本。

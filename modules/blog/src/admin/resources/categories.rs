@@ -10,7 +10,7 @@ impl Resource for Categories {
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const TRANSLATIONS: Option<&'static str> = Some("blog::admin.categories");
-    const SEARCH: Option<&'static str> = Some("name");
+    const SEARCH: &'static [&'static str] = &["name"];
     const TREE: Option<openrust_admin::Tree> = Some(openrust_admin::Tree::new(
         "blog_categories",
         "parent_id",

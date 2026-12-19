@@ -10,7 +10,7 @@ impl Resource for Tags {
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const TRANSLATIONS: Option<&'static str> = Some("blog::admin.tags");
-    const SEARCH: Option<&'static str> = Some("name");
+    const SEARCH: &'static [&'static str] = &["name"];
 
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),

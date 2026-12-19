@@ -664,6 +664,12 @@ Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-arti
 
 Declare a version column on the parent and use an unprotected text column from the target grid. The foreign key must be nullable. A pivot holds two positive integer keys with a unique pair and a reverse index. Writes share one connection and apply only the differences. Use [ordered child rows](#child-rows) for line items carrying prices or other attributes.
 
+## Search multiple columns {#column-search}
+
+Use `const SEARCH: &'static [&'static str] = &["title", "summary"];` inside `impl Resource`. The default empty slice disables keyword search. Declare each text column once and include it in the grid. Trees can only search their label. Relation display names cannot be search columns.
+
+`GET /blog-articles?search=Rust` matches the title or summary. The server groups those alternatives inside the current user's record scope, then applies filters and pagination. The trash and spreadsheet export use the same search rule. Hidden fields cannot affect matches or totals. If no searchable column remains, omit `search` or the endpoint returns 422. The keyword accepts up to 512 bytes and uses the database's LIKE pattern semantics for `%` and `_`.
+
 ## Restrict an action by record state {#action-states}
 
 Inside `impl Resource`, restrict a registered publish action to drafts. Use a publicly readable text column in the grid. Declare at most one condition per action. Any listed value qualifies. The built-in UI hides unavailable row actions and requires every selected row across pages to qualify for a bulk action. After checking permissions and scope, the API locks each record and checks its current state. A mismatch returns 404 and cancels the whole batch. Version checks, field permissions and business validation still apply.
@@ -757,7 +763,7 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 The list omits children. The detail endpoint returns them in order. Omit `references` to keep the collection, send an empty array to clear it, or submit the full replacement. Keep the `id` on existing rows and omit it on new ones. The server assigns the parent and order and rejects duplicate IDs, foreign rows and undeclared fields. Send complete rows. A web source requires an HTTP or HTTPS URL. Errors on the second URL use `references.1.url`. Any failed row rolls back the parent, revision and children together.
 
-Set `max` between 1 and 100. For a fixed polymorphic owner, use `morph: Some(("owner_type", "product"))` to scope every read and write. Add the collection name to `PROTECTED_FIELDS` for separate collection read and write permissions. Use only for children without independent authorization. Only permanent deletion of the parent removes its children. Restoring a blog draft keeps the current references because text snapshots exclude them.
+Set `max` between 1 and 100. For a fixed polymorphic owner, use `morph: Some(("owner_type", "product"))` to scope every read and write. Add the collection name to `PROTECTED_FIELDS` for separate collection read and write permissions. Use only for children without independent authorization. Only permanent deletion of the parent removes its children. Restoring a blog draft keeps the current references because text snapshots exclude them. The owner type is case-sensitive even on a case-insensitive column.
 
 Use `Field::new("status", "Status").writable("required|string").options(&[("enabled", "Enabled"), ("disabled", "Disabled")]).initial_option("enabled")` to preselect a fixed option on a new form or child row. Existing rows keep stored values. An API client must still supply required fields. Read `x-admin-initial` in the create contract.
 

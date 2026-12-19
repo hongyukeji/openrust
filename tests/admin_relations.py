@@ -257,6 +257,18 @@ def editor(page, port, api, out, linked_summary):
     assert topic['content']=='Hello from topic editor'
     assert topic['kind']=='discussion' and topic['title']=='Responsive topic'
     print('Grouped fields, responsive columns, keyboard toggle and forum save PASS',flush=True)
+    # 标题和摘要同时命中时也只显示一行，刷新保留关键词。
+    for title,summary in [('Only title probe','Another'),('Second match','title probe'),('Third title probe','title probe')]:
+        api.call('blog-articles','POST',dict(title=title,summary=summary,content='Draft'),201)
+    page.goto(base+'/blog-articles?locale=en&search=title%20probe')
+    for attempt in range(2):
+        rows=page.locator('tr[data-row-key]')
+        expect(rows).to_have_count(3)
+        expect(rows.filter(has_text='Second match')).to_have_count(1)
+        expect(page.locator('.ant-pro-table-search input[id$="searchTerm"]')).to_have_value('title probe')
+        if attempt == 0:
+            page.reload()
+    print('Title and summary search, de-duplication and refresh PASS',flush=True)
     print('Drawer re-edit, clean next form and stale input retention PASS',flush=True)
     print('Detail deep link, refresh, dark mode, save and continue PASS',flush=True)
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
