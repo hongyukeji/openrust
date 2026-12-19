@@ -664,6 +664,24 @@ Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-arti
 
 Declare a version column on the parent and use an unprotected text column from the target grid. The foreign key must be nullable. A pivot holds two positive integer keys with a unique pair and a reverse index. Writes share one connection and apply only the differences. Use [ordered child rows](#child-rows) for line items carrying prices or other attributes.
 
+## Restrict an action by record state {#action-states}
+
+Inside `impl Resource`, restrict a registered publish action to drafts. Use a publicly readable text column in the grid. Declare at most one condition per action. Any listed value qualifies. The built-in UI hides unavailable row actions and requires every selected row across pages to qualify for a bulk action. After checking permissions and scope, the API locks each record and checks its current state. A mismatch returns 404 and cancels the whole batch. Version checks, field permissions and business validation still apply.
+
+```rust
+const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
+    action: "publish",
+    field: "status",
+    values: &["draft"],
+}];
+```
+
+For independent clients, `admin:openapi` exports `x-admin-action-state` on both operations. Read `field` and `values` without requesting a UI schema.
+
+Row and detail actions use the same checks. Deleting the last record on a page returns to the last available page.
+
+Use **Saved filters** to name up to ten searches, filters or sort orders. The browser stores them separately for each account, admin path, resource and trash view. Avoid saving sensitive terms on shared devices. Applying a saved filter starts at the first page. Unavailable fields disable the entry. Delete obsolete entries with the trash button.
+
 ## Form sections {#form-sections}
 
 Group fields, selectors and child tables by name in `impl Resource`. Ungrouped controls follow the sections in their original order.

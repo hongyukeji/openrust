@@ -664,6 +664,24 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 擴充時為父資源宣告版本欄位，目標資源使用未受保護的文字清單欄位。外鍵允許空值。中介表僅含兩個正整數鍵，需組合唯一約束與反向索引。寫入須共用資料庫連線，只同步差集。包含價格等欄位的明細請用[有序子表](#child-rows)。
 
+## 依記錄狀態開放動作 {#action-states}
+
+在 `impl Resource` 中將已登記的發佈動作限定為草稿。`status` 必須是清單中可公開讀取的文字欄位。每個動作最多宣告一個條件，多個狀態值符合其一即可。內建介面隱藏不可用的列動作，跨頁批次操作要求每一筆都符合條件。介面先核對動作權限與記錄範圍，再鎖定並檢查每筆記錄的目前狀態。任一狀態不符即傳回 404，整批不執行。版本、欄位權限和業務驗證仍然有效。
+
+```rust
+const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
+    action: "publish",
+    field: "status",
+    values: &["draft"],
+}];
+```
+
+獨立用戶端可從 `admin:openapi` 匯出的單筆與批次操作讀取 `x-admin-action-state` 的 `field` 和 `values`，無須要求介面 Schema。
+
+清單與詳情動作使用同一組檢查。刪空目前頁時回到最後一個有效頁。
+
+點選**儲存的篩選**，為搜尋、篩選條件或排序命名，最多儲存十組。目前瀏覽器依帳號、後台路徑、資源和回收筒分開儲存。共用裝置請勿儲存敏感關鍵字。套用時從第一頁開始。欄位無法使用時該項停用，點選垃圾桶即可移除。
+
 ## 表單分區 {#form-sections}
 
 在 `impl Resource` 中依欄位名稱組織表單。一般欄位、關聯選擇和子表都可以引用。未分組的控制項依原順序附加。

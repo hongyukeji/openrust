@@ -54,6 +54,7 @@ pub(super) async fn lock<R: Resource>(
     query: &mut Builder<'_>,
     expected: Option<i64>,
     input: Option<&Value>,
+    condition: Option<&super::ActionState>,
 ) -> Result<Option<(&'static str, i64)>, HttpError> {
     let column = R::VERSION_COLUMN.unwrap_or("id");
     let partial = input
@@ -61,6 +62,9 @@ pub(super) async fn lock<R: Resource>(
         .unwrap_or_default();
     let mut columns = crate::relation::columns::<R>(&partial.columns);
     columns.insert(column);
+    if let Some(state) = condition {
+        columns.insert(state.field);
+    }
     let row = query
         .clone_query()
         .select(columns)
@@ -77,6 +81,11 @@ pub(super) async fn lock<R: Resource>(
     } else {
         None
     };
+    if let Some(state) = condition
+        && !matches!(row.get(state.field), Some(super::DbValue::Text(value)) if state.values.contains(&value.as_str()))
+    {
+        return Err(bad_record());
+    }
     if let Some(input) = input {
         partial.validate::<R>(&row, input).await?;
     }

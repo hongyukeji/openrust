@@ -401,6 +401,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     }
     for action in R::ACTIONS {
         let mut single = write(action.name, "200");
+        let state = crate::ActionState::for_action::<R>(action.name);
+        if let Some(state) = state {
+            single["x-admin-action-state"] = json!(state);
+        }
         let mut body = action.form::<R>();
         if !action.fields.is_empty() {
             single["requestBody"] = json!({"required":body.get("required").is_some(),"content":{"application/json":{"schema":body}}});
@@ -417,6 +421,9 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             body["required"] = json!(required);
             op["requestBody"] =
                 json!({"required":true,"content":{"application/json":{"schema":body}}});
+            if let Some(state) = state {
+                op["x-admin-action-state"] = json!(state);
+            }
             versioned::<R>(&mut op, true);
             paths[format!("{path}/bulk/{}", action.name)] = json!({"post":op});
         }

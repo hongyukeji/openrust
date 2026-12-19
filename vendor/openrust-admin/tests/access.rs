@@ -64,6 +64,11 @@ impl Resource for Articles {
         },
     }];
     const SEARCH: Option<&'static str> = Some("title");
+    const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
+        action: "publish",
+        field: "status",
+        values: &["draft"],
+    }];
     const BULK_ACTIONS: &'static [&'static str] = &["publish"];
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS
@@ -444,6 +449,15 @@ async fn export_follows_host_routes_and_resource_projections() {
         );
     } else {
         assert!(paths.get("/articles/export").is_none() && paths.get("/articles/import").is_none());
+    }
+    for path in [
+        "/articles/bulk/publish",
+        "/articles/{record}/actions/publish",
+    ] {
+        assert_eq!(
+            paths[path]["post"]["x-admin-action-state"],
+            json!({"field":"status","values":["draft"]})
+        );
     }
     assert_eq!(
         paths["/articles/bulk/publish"]["post"]["x-ability"],
@@ -884,7 +898,11 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .unwrap()
         .assert_ok()
         .assert_json_path("data.custom.0.name", "publish")
-        .assert_json_path("data.custom.0.bulk", true);
+        .assert_json_path("data.custom.0.bulk", true)
+        .assert_json_path(
+            "data.custom.0.state",
+            json!({"field":"status","values":["draft"]}),
+        );
     for (body, status) in [
         (json!({"ids":[]}), 422),
         (json!({"ids":[1,1]}), 422),

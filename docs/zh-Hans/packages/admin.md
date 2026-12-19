@@ -664,6 +664,24 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 二开时为父资源声明版本列，为目标资源选择未受保护的文本列表列。外键允许为空。中间表仅含两列正整数键，需要组合唯一约束和反向索引。写入要求同一数据库连接，只同步差集。带价格等业务字段的明细使用[有序子表](#child-rows)。
 
+## 按记录状态开放动作 {#action-states}
+
+在 `impl Resource` 中将已登记的发布动作限定为草稿。`status` 必须是列表中可公开读取的文本列。每个动作至多声明一个条件，多个状态值满足其一即可。内置界面隐藏不可用的行动作，跨页批量操作要求每一项都符合条件。接口先核对动作权限与记录范围，再锁定并检查每条记录的当前状态。任一状态不符返回 404，整批不执行。版本、字段权限和业务校验仍然有效。
+
+```rust
+const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
+    action: "publish",
+    field: "status",
+    values: &["draft"],
+}];
+```
+
+独立客户端可从 `admin:openapi` 导出的单条和批量操作读取 `x-admin-action-state` 的 `field` 和 `values`，无需请求界面 Schema。
+
+列表与详情动作使用同一组检查。删空当前页时回到最后一个有效页。
+
+点**保存的筛选**，为搜索、过滤条件或排序命名，最多保存十组。当前浏览器按账号、后台路径、资源和回收站分别保存。共用设备请勿保存敏感关键词。应用时从第一页开始。字段不可用时该项禁用，点击垃圾桶可移除。
+
 ## 表单分区 {#form-sections}
 
 在 `impl Resource` 中按字段名组织表单。普通字段、关联选择和子表都可引用。未分组控件按原顺序追加。

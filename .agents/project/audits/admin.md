@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 动作状态、详情操作与筛选 {#action-states}
+
+`1d1e08e3b` 后的隔离源码，macOS ARM。参考 [Filament 动作](https://filamentphp.com/docs/4.x/actions/overview) 和 [React Admin 保存查询](https://marmelab.com/react-admin/FilteringTutorial.html)。沿用 Resource、Gate、事务、ProTable 和浏览器偏好，未加入依赖。独立客户端可从 `admin:openapi` 的单条和批量操作读取 `x-admin-action-state`；实际资格始终由服务端判断。
+
+- 每个动作可以限定一个公开文本列和多个允许值。先验证作用域、锁定目标，按原始值逐项核对，再调用业务处理器。状态不符或目标不可见时返回 404。SQLite `NOCASE` 列中 `SHIP` 与 `ship` 未被误判为相同，第二项不符时回调次数为零，两项符合时各执行一次。全特性 53 项通过、手动预览 3 项忽略，无默认特性 41 项通过、手动预览 2 项忽略。
+- 使用 `tests/admin_generate.py` 的定制宿主，重编 `cargo build -p openrust --locked --features admin`。`tests/admin_bulk_browser.py <二进制> [sqlite|mysql|pgsql]` 在三库分别实测保存筛选、重载、移除与篡改、跨页选择、批量提交、详情发布、状态按钮、删除末页及并发竞争。双进程按相反的编号顺序同时发布两条记录，只有一次 200，另一次 404。核对所有目标的实际状态。数据库为临时 SQLite、项目 MySQL 及 PostgreSQL 夹具。
+- `cargo build --locked --features admin,blog,forum` 后运行 `tests/admin_navigation.py`，在内嵌资源上逐一检查当前管理员可见的 36 个侧栏链接，1440 桌面站内切换和 390 手机直达各一遍，核对标题、错误响应及横向溢出。统一首页侧栏与主内容名称。此处只计当前三包侧栏，66 项规格的业务验收另计。`tests/admin_layout.py` 首装、改密、重启、授权和审计，以及 `tests/admin_relations.py` 四宽度表单和关联编辑通过。三库 `tests/admin_databases.py` 双副本实测覆盖数值主键的[登录审计筛选](activitylog/README.md#numeric-actor)，修复见 `b5e04fab6`。下述检查及上述命令均经根构建守卫运行，退出码 0。
+- `npm run build`、`--final-checks` 和三语文档内容、构建、浏览器与 6906 个链接检查通过。未验 Windows、真实站点和其他浏览器。保存筛选按账号、站点、资源及回收站区分，存于当前浏览器，不跨设备同步。只保存主动命名的查询参数，共用设备避免敏感词。
+
 ## 2026-12-20 表单布局、全屏和跨页操作 {#resource-layout}
 
 `86aa7aa0c` 后的隔离源码，macOS ARM，构建守卫工作流 `admin-relations` 等。管理资源是本仓扩展。参考 [Filament 分区](https://filamentphp.com/docs/4.x/schemas/sections) 与 [Ant Design 表格选中项](https://ant.design/components/table/)，复用字段授权、原生折叠元素和 ProTable。`Resource::FORM_SECTIONS` 不改变写入规则和授权范围，未分组控件保留原顺序。全屏采用当前编辑页内的布局切换。

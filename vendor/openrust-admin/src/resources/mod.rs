@@ -146,6 +146,43 @@ pub enum ResourceSlot {
     Detail,
 }
 
+/// 动作适用的当前状态。只允许引用列表中可公开读取的文本列。
+#[derive(Serialize)]
+pub struct ActionState {
+    #[serde(skip)]
+    pub action: &'static str,
+    pub field: &'static str,
+    pub values: &'static [&'static str],
+}
+
+impl ActionState {
+    pub(crate) fn for_action<R: Resource>(name: &str) -> Option<&'static Self> {
+        R::ACTION_STATES.iter().find(|s| s.action == name)
+    }
+
+    fn valid<R: Resource>(grid: &[&Field]) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        R::ACTION_STATES.iter().all(|s| {
+            let mut values = std::collections::BTreeSet::new();
+            seen.insert(s.action)
+                && R::ACTIONS.iter().any(|a| a.name == s.action)
+                && !R::PROTECTED_FIELDS.contains(&s.field)
+                && !R::BELONGS_TO.iter().any(|r| r.field == s.field)
+                && !s.values.is_empty()
+                && grid.iter().any(|f| {
+                    f.name == s.field
+                        && f.kind == FieldType::Text
+                        && s.values.iter().all(|value| {
+                            !value.trim().is_empty()
+                                && values.insert(value)
+                                && f.options
+                                    .is_none_or(|options| options.iter().any(|(k, _)| k == value))
+                        })
+                })
+        })
+    }
+}
+
 /// 动作接收已限定数据范围及主键的查询，由应用处理状态转换。
 pub struct Action {
     pub name: &'static str,
@@ -226,6 +263,8 @@ pub trait Resource: Send + Sync + 'static {
     const PROTECTED_FIELDS: &'static [&'static str] = &[];
     const SEARCH: Option<&'static str> = None;
     const ACTIONS: &'static [Action] = &[];
+    /// 在当前事务中按锁定的原值检查全部目标，检查通过后才调用动作。
+    const ACTION_STATES: &'static [ActionState] = &[];
     /// 改写整张表单的动作还需要更新权限、更新范围和全部表单字段的读写权限。
     const EDIT_ACTIONS: &'static [&'static str] = &[];
     /// 仅登记能在同一数据库事务中逐条执行的动作。
@@ -866,6 +905,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                         && f.write_rules.is_none()
                 })
         })
+        || !ActionState::valid::<R>(&grid)
         || R::BULK_ACTIONS
             .iter()
             .chain(R::EDIT_ACTIONS)
@@ -1181,6 +1221,9 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .await?
             {
                 let mut item = json!({"name":action.name,"label":action.translated_label(R::TRANSLATIONS)?,"bulk":R::BULK_ACTIONS.contains(&action.name)});
+                if let Some(state) = ActionState::for_action::<R>(action.name) {
+                    item["state"] = json!(state);
+                }
                 if !action.fields.is_empty() {
                     item["fields"] = json!(action.fields);
                     item["form"] = action.form::<R>();

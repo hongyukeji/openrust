@@ -13,11 +13,12 @@ from admin_databases import database, replica
 RESOURCES = {"blog": "blog-articles", "forum": "forum-topics"}
 
 
-def install(root):
+def install(root, driver='sqlite'):
     root.mkdir()
-    params, sql, tables = database("sqlite", root)
+    params, sql, tables = database(driver, root)
+    assert not sql(tables)
     env = dict(os.environ, APP_BASE_PATH=str(root), APP_ENV="testing", APP_KEY="a" * 32,
-               APP_URL="http://localhost", APP_HOST="127.0.0.1", DB_CONNECTION="sqlite",
+               APP_URL="http://localhost", APP_HOST="127.0.0.1", DB_CONNECTION=driver,
                DB_URL="", DATABASE_URL="", DB_PREFIX="", SESSION_DRIVER="file",
                CACHE_STORE="file", QUEUE_CONNECTION="sync", BCRYPT_ROUNDS="4", **params)
     return root, env, sql, tables

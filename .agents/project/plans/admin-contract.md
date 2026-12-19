@@ -82,9 +82,9 @@
 | 03.01 | 部分。`FieldType` 只有 Text、Textarea、Integer、Boolean；枚举选项与 Markdown 已有。表格还需图片、日期时间、人民币与精度、百分比、进度、链接、复制、开关、行内编辑、自定义格式、树表、行展开、拖动排序、列宽记忆及字段授权。 |
 | 03.02 | 部分。补通用 Password、Email、URL、Mobile、IdCard、Region、Decimal、Money、Percent、Slider、Radio、Checkbox、多选、级联、树选、日期/时间/区间、颜色、图标、头像、单多图及文件、富文本、代码、JSON、键值、标签、动态数组、隐藏和只读字段；验证码和个人信息按需启用。验证服务端约束、条件显示、联动、中文输入法与时区。 |
 | 03.03 | 部分。[分区、响应式分栏、折叠和全屏编辑](../audits/admin.md#resource-layout)、[抽屉连续增改及详情深链](../audits/admin.md#editor-navigation)已验。继续补 Tabs、Steps、Divider 和各离开路径的未保存提示。详情除基础投影、Markdown、状态、只读关联外还需图片附件、格式化 JSON、时间线、关联表格与操作历史。 |
-| 04.01 | 部分。单字段搜索、枚举等值、网址恢复已有。[跨页勾选与重置](../audits/admin.md#resource-layout)、[删除恢复与永久删除授权](../audits/admin.md#resource-trash)已验。补多字段、范围和日期过滤、高级组合、保存筛选。 |
+| 04.01 | 部分。单字段搜索、枚举等值、网址恢复已有。[跨页勾选与重置](../audits/admin.md#resource-layout)、[删除恢复与永久删除授权](../audits/admin.md#resource-trash)已验。[浏览器保存筛选及末页回退](../audits/admin.md#action-states)已验。补多字段、范围和日期过滤、高级组合。 |
 | 04.02 | 部分。[BelongsTo、BelongsToMany 授权选择及事务写入](../audits/admin.md#relation-selects)、[HasMany 嵌套编辑、关联类型隔离及逐行联动](../audits/admin.md#child-rows)已验。继续核对详情和导出的范围与列表一致，复核多层关联和跨模块消费者。 |
-| 04.03 | 部分。现有行、批量确认；补顶部、详情、表单动作，图标、确认文案、参数校验、提交反馈、动作级授权和状态可用性。已发布记录不应继续提供无效发布操作。 |
+| 04.03 | 部分。[动作状态、详情与批量](../audits/admin.md#action-states)已验，包含重复发布和非法批次回滚。继续补顶部、表单动作，图标、确认文案及异步任务反馈。 |
 | 05.01 | 部分。`make:admin-resource Article --generate` 已验[模型生成、字段排除、预览与定制保护](../audits/admin.md#generator-preview)。关联、软删、模型范围及非默认连接应显式声明，继续核对生成边界。早期 `make:admin-controller` 由资源方案替代。 |
 | 05.02 | 缺或待验。对话 2750、2873 的 `make:admin-page/widget/action`、`admin:reset-password`、`uninstall:admin`、发布标签和在线生成需给出实际对应入口并验收；建号以定稿 `admin:user` 为准。 |
 

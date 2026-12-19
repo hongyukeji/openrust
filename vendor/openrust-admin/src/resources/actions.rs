@@ -144,8 +144,13 @@ async fn execute<R: Resource>(
                 .await?
                 .ok_or_else(bad_record)?;
         }
-        if let Some((column, n)) =
-            version::lock::<R>(&mut query, versions.get(&id).copied(), None).await?
+        if let Some((column, n)) = version::lock::<R>(
+            &mut query,
+            versions.get(&id).copied(),
+            None,
+            super::ActionState::for_action::<R>(action.name),
+        )
+        .await?
             && query
                 .clone_query()
                 .r#where(column, "=", n)

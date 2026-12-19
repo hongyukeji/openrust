@@ -1,11 +1,28 @@
 use super::*;
 
+static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 struct Deliveries;
 
 impl Resource for Deliveries {
     const PATH: &'static str = "deliveries";
     const LABEL: &'static str = "配送";
     const ABILITY: &'static str = "article";
+    const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
+        action: "dispatch",
+        field: "delivery",
+        values: &["ship", "same,day"],
+    }];
+    const BULK_ACTIONS: &'static [&'static str] = &["dispatch"];
+    const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
+        name: "dispatch",
+        label: "发货",
+        fields: &[],
+        handle: |_, _| {
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { Ok(()) })
+        },
+    }];
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号"),
         Field::new("delivery", "方式").writable("required|string"),
@@ -82,4 +99,49 @@ async fn conditions_use_locked_state_but_update_only_supplied_fields() {
     let result = app.get("/service/admin/v1/deliveries/1?7").await.unwrap();
     result.assert_json_path("data.delivery", "pickup");
     result.assert_json_path("data.address", Value::Null);
+}
+
+#[tokio::test]
+async fn actions_check_the_entire_batch_before_the_first_callback() {
+    use std::sync::atomic::Ordering;
+    let mut app = resource_app::<Deliveries, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .make::<GateRegistry>()
+        .await
+        .unwrap()
+        .define("article.dispatch", |_, _| {
+            Box::pin(async { Ok(true.into()) })
+        });
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE deliveries(id INTEGER PRIMARY KEY,delivery TEXT COLLATE NOCASE, address TEXT,urgent TEXT)", &[]).await.unwrap();
+    db.statement(
+        "INSERT INTO deliveries(id,delivery) VALUES(1,'ship'),(2,'SHIP')",
+        &[],
+    )
+    .await
+    .unwrap();
+    let submit = || {
+        http::Request::post("/service/admin/v1/deliveries/bulk/dispatch?7")
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(json!({"ids":[1,2]}).to_string()))
+            .unwrap()
+    };
+    app.call(submit()).await.unwrap().assert_status(404);
+    assert_eq!(CALLS.load(Ordering::SeqCst), 0);
+    db.statement("UPDATE deliveries SET delivery='same,day' WHERE id=2", &[])
+        .await
+        .unwrap();
+    app.call(submit()).await.unwrap().assert_ok();
+    assert_eq!(CALLS.load(Ordering::SeqCst), 2);
 }

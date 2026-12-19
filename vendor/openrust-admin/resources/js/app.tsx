@@ -1,3 +1,4 @@
+import { SavedFilters } from './filters'
 import { MenuEditor } from './menu-editor'
 import { UserGroups } from './groups'
 import { Dictionaries } from './dictionaries'
@@ -40,7 +41,7 @@ type Schema = {
     tree?:{parent:string;label:string}
     form?: {required?:string[];properties:Record<string,{maxLength?:number;'x-admin-required-if'?:Conditions}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
-    custom: { name: string; label: string; bulk?: boolean; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
+    custom: { name: string; label: string; bulk?: boolean; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
 type Result<T> = { data: T; related?:Related; blocks?:PageBlock[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
@@ -173,6 +174,13 @@ function treeRows(rows:Row[],tree:NonNullable<Schema['tree']>,term:string,query:
     return roots
 }
 
+function applicable(action:Schema['custom'][number], row:Row) {
+    const condition = action.state
+    if(!condition)return true
+    const value=row[condition.field]
+    return typeof value==='string' && condition.values.includes(value)
+}
+
 function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
     const resource = schema.resource
     const { message, modal } = App.useApp()
@@ -192,7 +200,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             return keys.flatMap(key=>{
                 const row=sources.get(Number(key))
                 if(!row)return []
-                return [version?{id:row.id,[version]:row[version]}:{id:row.id}]
+                const selected:Row={id:row.id}
+                if(version)selected[version]=row[version]
+                for(const action of bulk)if(action.state)selected[action.state.field]=row[action.state.field]
+                return [selected]
             })
         })
     }
@@ -245,6 +256,26 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         const record=new URL(location.href).searchParams.get('record')
         if(trashed)url.searchParams.set('trash','1')
         if(record&&can('view'))url.searchParams.set('record',record)
+        return url
+    }
+    function savedUrl(query:string) {
+        const url=listUrl()
+        url.searchParams.delete('record')
+        const params=new URLSearchParams(query)
+        if(!params.size)return
+        // 只重放当前已授权的查询参数。本地偏好不能决定跳转地址或传入记录编号。
+        for(const [key,value] of params) {
+            if(!value || params.getAll(key).length!==1)return
+            if(key==='search') {
+                if(!schema.searchable || new TextEncoder().encode(value).length>512)return
+            } else if(key==='sort') {
+                if(!grid.some(f=>f.sortable && (value===f.name || value==='-'+f.name)))return
+            } else {
+                const field=grid.find(f=>f.filterable && key==='filter['+f.name+']')
+                if(!field || (field.options && !field.options.some(([v])=>v===value)))return
+            }
+            url.searchParams.set(key,value)
+        }
         return url
     }
     const editor = new URLSearchParams(location.search).get('edit')
@@ -318,6 +349,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             }
             setSelection([])
             setCommand(undefined)
+            if(panel?.mode==='view')showRecord()
             setPanel(undefined)
             await table.current?.reload()
             message.success(rowText.success)
@@ -416,6 +448,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         location.assign(url)
     }
     if(trashed&&!trashAccess)return <Alert type="error" title={text.denied} action={<Button onClick={switchList}>{rowText.records}</Button>}/>
+    const recordActions = (row:Row) => schema.custom.filter(a=>applicable(a,row)).map(a => a.fields?.length
+            ? <Button type="link" key={a.name} onClick={()=>setCommand({action:a,rows:[row],path:`${resource}/${row.id}/actions/${a.name}`})}>{a.label}</Button>
+            : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
+            <Button type="link">{a.label}</Button>
+        </Popconfirm>)
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
@@ -423,6 +460,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         render: (_, row) => display(f, row),
     }))
     if(schema.searchable)columns.unshift({title:grid.find(f=>f.name==='title')?.label??grid.find(f=>f.kind==='text'&&!f.options)?.label??rowText.records,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
+    const detailActions = panel?.mode==='view'&&panel.row ? recordActions(panel.row) : []
     columns.push({ title: rowText.actions, valueType: 'option', fixed: tree?undefined:'end', render: (_, row) => trashed?<Space>
         {can('restore_deleted')&&<Button type="link" disabled={saving} onClick={()=>mutate(resource+'/'+row.id+'/restore','POST',versions([row]))}>{trashText.restore}</Button>}
         {can('force_delete')&&<Popconfirm title={trashText.purge+' · #'+row.id} description={trashText.warning}
@@ -433,11 +471,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {tree&&can('create')&&<Button type="link" onClick={()=>setPanel({mode:'create',parent:row.id})}>{treeText.addChild}</Button>}
         {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
-        {schema.custom.map(a => a.fields?.length
-            ? <Button type="link" key={a.name} onClick={()=>setCommand({action:a,rows:[row],path:`${resource}/${row.id}/actions/${a.name}`})}>{a.label}</Button>
-            : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
-            <Button type="link">{a.label}</Button>
-        </Popconfirm>)}
+        {recordActions(row)}
         {can('delete') && <Popconfirm title={schema.soft_deletes?trashText.discard+' · #'+row.id:rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE',schema.version_column?versions([row]):undefined)}>
             <Button type="link" danger>{schema.soft_deletes?trashText.discard:rowText.remove}</Button>
         </Popconfirm>}
@@ -446,7 +480,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {!trashed&&slot('header')}
         <ProTable<Row> headerTitle={trashed?trashText.trash:undefined} className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             rowSelection={bulk.length ? {selectedRowKeys:selection,preserveSelectedRowKeys:true,onChange:selectRows,
-                getCheckboxProps:row=>({disabled:saving||(selection.length>=selectionLimit&&!selection.includes(row.id))})} : false}
+                getCheckboxProps:row=>({disabled:saving||(!selection.includes(row.id)&&!bulk.some(a=>applicable(a,row)))||(selection.length>=selectionLimit&&!selection.includes(row.id))})} : false}
             onChange={(...change)=>{if(change[3].action!=='paginate')setSelection([])}}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
@@ -458,10 +492,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             options={{fullScreen:true,density:true,reload:true,setting:true}}
             toolBarRender={()=>[
                 !trashed&&slot('toolbar'),
+                (schema.searchable||grid.some(f=>f.filterable||f.sortable))&&
+                    <SavedFilters key="filters" scope={[adminHome,user,resource,trashed].join('.')} query={exportQuery} destination={savedUrl}/>,
                 trashAccess&&<Button key="trash" disabled={saving} onClick={switchList}>{trashed?rowText.records:trashText.trash}</Button>,
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
                 bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
-                    key:action.name,label:action.label,onClick:()=>action.fields?.length
+                    key:action.name,label:action.label,disabled:!selectedRows.every(row=>applicable(action,row)),onClick:()=>action.fields?.length
                         ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:selection,rows:selectedRows})
                         :modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
                     content:rowText.rollback,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),
@@ -498,6 +534,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 if(tree){
                     const {data}=await request<Row[]>(`${resource}?tree=1`)
                     if(serial===sequence.current){
+                        setExportQuery(subset.toString())
                         setCategories(data)
                         setExpanded(data.map(row=>row.id))
                         const url=listUrl()
@@ -508,6 +545,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 }
                 const result = await request<Row[]>(resource+(trashed?'/trash':'')+'?'+query)
                 if (serial === sequence.current) {
+                    if(!result.data.length && result.meta && table.current?.setPageInfo) {
+                        const last=Math.max(1,Math.ceil(result.meta.total/(pageSize??20)))
+                        if((current??1)>last) {
+                            table.current.setPageInfo({current:last,total:result.meta.total})
+                            return {data:[],success:false}
+                        }
+                    }
                     const url = listUrl()
                     query.forEach((value,key) => url.searchParams.set(key,value))
                     history.replaceState(history.state,'',url)
@@ -531,6 +575,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             if(dirty.current)modal.confirm({title:rowText.confirm,onOk:discard})
             else discard()
         }}
+            footer={detailActions.length ? <Space wrap>{detailActions}</Space> : null}
             title={panel && rowText[panel.mode]}>
             {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{relations}{schema.children?.map(table=><ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}{slot('detail')}
                 {!!panel.blocks?.length&&<section data-slot="record" className="resource-slot">
@@ -2007,7 +2052,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 </div>
             </header>
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
-            <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
+            <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog key={resource} menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?

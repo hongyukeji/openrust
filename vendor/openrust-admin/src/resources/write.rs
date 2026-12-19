@@ -217,8 +217,13 @@ async fn apply<R: Resource>(
         Some(tree) => Some(tree.lock(tx).await?),
         None => None,
     };
-    let version =
-        version::lock::<R>(&mut query, expected, changes.as_ref().map(|row| &row.input)).await?;
+    let version = version::lock::<R>(
+        &mut query,
+        expected,
+        changes.as_ref().map(|row| &row.input),
+        None,
+    )
+    .await?;
     if let Some((column, n)) = version {
         query = query.r#where(column, "=", n);
     }
