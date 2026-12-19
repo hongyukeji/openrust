@@ -1245,6 +1245,117 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
 }
 
 #[tokio::test]
+async fn scheduled_workflow_retries_after_losing_wait_storage_during_replay() {
+    use openrust::{
+        database::{Db, migrations::MigrationEntry},
+        workflow,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let (id, db, store) = app
+        .app()
+        .scope(async {
+            (
+                ReplayWorkflow.start().await.unwrap(),
+                Db::connection(None).unwrap(),
+                workflow::store().await.unwrap(),
+            )
+        })
+        .await;
+    let scheduled = store.find(id).await.unwrap().unwrap().wake_at.unwrap();
+    // 领取及首步骤写入正常，只让等待登记失败。恢复表后不运行恢复扫描。
+    let mut schema = db.get_schema_builder();
+    schema
+        .rename("workflow_waits", "unavailable_waits")
+        .await
+        .unwrap();
+    let first = app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=workflow",
+            "--once",
+            "--force",
+            "--json",
+        ])
+        .await;
+    schema
+        .rename("unavailable_waits", "workflow_waits")
+        .await
+        .unwrap();
+    first.assert_successful();
+    assert!(
+        first.stdout.contains("released_after_exception"),
+        "{}",
+        first.stdout
+    );
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    let entries = store.entries(id).await.unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].status, EntryStatus::Completed);
+    assert_eq!(entries[1].status, EntryStatus::Pending);
+    let released = store.find(id).await.unwrap().unwrap();
+    assert_eq!(released.status, Status::Waiting);
+
+    // 等待真实队列退避，由另一个进程直接领取原重试。
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    independent_worker(app.root()).await;
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    app.app()
+        .scope(async {
+            assert!(
+                workflow::waiting_for("replay-approval")
+                    .await
+                    .unwrap()
+                    .is_some(),
+                "重试未恢复等待，原排期 {scheduled}，释放后排期 {:?}",
+                released.wake_at
+            );
+            assert_eq!(
+                workflow::resume("replay-approval", 2u32).await.unwrap(),
+                workflow::Resumed::Delivered
+            );
+        })
+        .await;
+    assert_eq!(released.wake_at, Some(scheduled));
+    // 恢复通知和扫描各派发一次，第二次消费不能重放已完成的步骤。
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    assert_eq!(db.table("jobs").count().await.unwrap(), 2);
+    independent_worker(app.root()).await;
+    let completed = store.find(id).await.unwrap().unwrap();
+    assert_eq!(completed.status, Status::Completed);
+    assert_eq!(completed.output.as_deref(), Some("42"));
+    let finished = store.entries(id).await.unwrap();
+    assert_eq!(finished.len(), 2);
+    assert_eq!(finished[0], entries[0]);
+    assert_eq!(finished[1].status, EntryStatus::Completed);
+    independent_worker(app.root()).await;
+    assert_eq!(store.entries(id).await.unwrap(), finished);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn workflow_worker_retries_store_errors_but_reports_a_settled_failure_once() {
     use openrust::{
         database::{Db, migrations::MigrationEntry},

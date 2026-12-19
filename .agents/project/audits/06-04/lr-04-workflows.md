@@ -1,5 +1,18 @@
 # LR-04 持久化工作流契约
 
+## 定时推进在领取后发生存储故障
+
+从已推送的 `8fb853087` 接续。[固定版推进逻辑](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/advance.rs#L138-L145) 在存储报错时释放租约，让队列重试原任务。[工作流执行说明](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#L65-L66) 要求重放已存步骤。本仓额外用 `Store::claim_for` 比对排期，防止改期前的通知误领。核对 `Ending::Store` 释放后的重试是否仍能通过排期检查。保留存储与队列公开接口、任务载荷、主动改期及取消保护。
+
+2026-12-19 Windows x64，独立快照，Rust 1.99.0，Cargo.lock SHA-256 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`。在仓库根通过 `py -3 -B tests/build_guard.py --workflow rel-win-flow-86f9 --` 和快照清单运行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，日志位于 `target/tmp/rel-win-flow-86f9/`。
+
+- 以 `scheduled_workflow_retries_after_losing_wait_storage_during_replay -- --exact --nocapture` 复现。迁移隔离数据库后临时改名 `workflow_waits`，`queue:work --once --json` 返回 `released_after_exception`，计算步骤已保存，等待步骤未完成。修复前 SQLite 将唤醒时间从 `11:27:21.8965109Z` 改写为 `11:27:21.9962031Z`。恢复表后，独立 Worker 将原任务作为过期通知删除，队列为空，`waiting_for` 仍查不到等待者。见 `wakeup-before.log`。
+- 修复仅在成功释放租约时保留定时通知原有的到期时间。即时通知仍使用当前时间。三库均在队列真实退避后由独立进程恢复等待，未提前执行扫描或修改队列时间。随后通过 `workflow::resume` 及 `workflow:recover` 产生两次唤醒。第一次得到结果 42，计算步骤与故障前的完整记录相同，第二次消费后两条日志不变，队列与失败表清空，迁移回滚成功。外部副作用发生后若结果没有持久化，业务仍需防重。
+- 默认套件 34 项通过，两个独立进程入口由父测试启动。见 `wakeup-fixed.log`、`wakeup-store.log`。MySQL 8.4.13 和 PostgreSQL 18.7 由 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 分别提供独占服务，将连接映射到 `TEST_WORKFLOW_WORKER_URL`，逐项执行同一测试程序的 `--exact` 用例。见 `dispatch-mysql-wakeup.log` 和 `dispatch-postgres-wakeup.log`。
+- 两库各 5 项通过。除新增用例外，`workflow_worker_reschedules_an_early_wakeup`、`database_workflow_lease_and_wakeup_boundaries`、`workflow_worker_retries_store_errors_but_reports_a_settled_failure_once` 和 `database_workflow_is_advanced_by_artisan_worker` 复验提前投递、主动改期、取消、失败结算、旧租约失效和进程中断后双 Worker 接管。隔离容器已回收。此处未验证跨主机、故障期间无法释放租约、第三方驱动和最终制品。
+- Rust 1.100.0 的工作区 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过，按锁定 metadata 的 edition 分组执行 rustfmt 检查，41 个成员、866 个目标通过。品牌工具保留 65 行来源、许可与外部契约。见 `wakeup-clippy.log`、`wakeup-fmt.log`、`wakeup-brand.log`。
+- `npm.cmd --prefix docs run build` 通过。Edge 的 `check_browser.mjs` 桌面与移动端共 12 组通过，`check_scope.mjs` 在 `/` 和 `/docs/` 各通过 6,828 个章节锚点。见 `docs-wakeup.log`、`browser-wakeup.log`、`scope-wakeup.log`。
+
 ## 清理后复用运行编号的租约隔离
 
 2026-12-19，Windows x64 MSVC，基于 `86f9d8640` 的独立 Git 归档。对照 [v0.3.0 的 Store 契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/store.rs#L325-L347)、[内存实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/store/memory.rs#L120-L137)和[数据库实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/store/database.rs#L367)。内存实现的逐记录计数器在重建记录时从头计数。公开消费者 `pruned_workflow_lease_cannot_mutate_a_recreated_run` 先取消并清理运行，再以原 ID 重建并领取，修复前旧持有者成功写入步骤。内存存储改用已有的 `Lease::generate()` 后旧令牌写入、续租与结算均被拒绝，新租约可以写入和完成。令牌按不透明值传递，接口及数据库结构不变。
