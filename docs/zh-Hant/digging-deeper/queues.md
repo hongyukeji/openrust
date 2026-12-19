@@ -304,7 +304,7 @@ SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，
 
 提交連線中斷後，用 `route.receipt(key, &data).await?` 從獨立寫入連線核對。收據只說明來源交易已提交，不代表下游處理成功。未查到時原交易可能仍在進行，使用原鍵重試 `stage_once`。保留收據涵蓋全部重試期間。`route.backlog().await?` 回傳整個中繼佇列的待執行、延遲、已領取數量及最早等待時間。
 
-若程序在交易提交後、派送前退出會遺失訊息，可用資料庫佇列作為寄件匣。在生產端和中繼程序啟動時註冊固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在業務交易內呼叫 `let id = route.stage(&mut tx, data).await?;`，將訊息 ID 與業務鍵一併儲存，出錯時回滾。來源佇列須使用相同資料庫連線及 `jobs` 表；即使啟用 `after_commit` 也會在交易內寫入。提交結果未知時先依業務鍵查詢寫入端，每次呼叫 `stage` 都會產生新 ID。
+若程序在交易提交後、派送前退出會遺失訊息，可用資料庫佇列作為寄件匣。在生產端和中繼程序啟動時註冊固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::QueueFacade::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在業務交易內呼叫 `let id = route.stage(&mut tx, data).await?;`，將訊息 ID 與業務鍵一併儲存，出錯時回滾。來源佇列須使用相同資料庫連線及 `jobs` 表；即使啟用 `after_commit` 也會在交易內寫入。提交結果未知時先依業務鍵查詢寫入端，每次呼叫 `stage` 都會產生新 ID。
 
 執行 `./artisan queue:work database --queue=relay` 轉送，再以 `./artisan queue:work redis --queue=orders` 執行已註冊的 `order.created` 處理器。中繼最多嘗試 12 次，失敗後可用 `queue:failed` 查詢及 `queue:retry` 重試。切換路由前排空舊工作。重送沿用下游 UUID，可能重複抵達。消費端註冊 `openrust::queue::outbox::InboxTable` 遷移後，在業務寫入的同一交易中呼叫 `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?`，僅回傳 `true` 時寫入。消費名稱限小寫 ASCII 字母、數字和 `._:-`，最多 128 位元組。保留去重紀錄直到不再重播；外部副作用仍需獨立冪等鍵。
 
@@ -591,6 +591,8 @@ Rust Worker 在進入執行作用域前，將較大的工作嘗試、鏈與批�
 
 執行資料表還需新增整數欄位 `lease_nanos`，預設值為 `0`。Worker 領取和復原時結合 `leased_until` 判斷精確到期時間，租約使用系統時鐘，不受工作流程時鐘影響。
 
+自訂儲存每次成功取得租約時都必須核發新權杖，可使用 `openrust::workflow::store::Lease::generate()`。即使清除舊執行記錄後重複使用同一個執行 ID，也必須拒絕持有舊權杖的 Worker 寫入步驟、續租或結束新的執行。
+
 資料庫儲存可透過 `workflow::DatabaseStore` 引用。應用程式啟動時已呼叫 `workflow::routes` 註冊簽章恢復路由。只有獨立建立路由器時才需要手動呼叫，並使用 `?` 傳遞註冊錯誤。
 
 在解析任何儲存之前，透過 `registrar.workflow().extend(...)` 註冊工作流程儲存工廠。驅動程式名稱不區分大小寫，同名驅動程式以最後一次註冊為準，也可以覆寫 `memory` 或 `database`。應用程式啟動時只驗證設定，不建立儲存。開始解析後不能再替換設定或工廠。
@@ -734,6 +736,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 預設恢復連結和自訂 `Resume<T>` 處理器都驗證絕對網址簽章。重複的 `signature` 或 `expires` 參數、無效簽章及過期連結會回傳 403，不會消耗等待權杖。
 
 即使 `app.signed_url_ignore` 列出 `workflow_token` 和 `workflow_value`，恢復處理器也會驗證這兩個參數。設定中其他追蹤參數仍可在簽章後附加。
+
+預設恢復連結與自訂處理器的連結都會驗證來源。主機名稱不區分大小寫，HTTP 的預設連接埠 `80` 可以省略。改用其他主機或非預設連接埠會收到 `403`，原連結仍可用來恢復等待中的工作流程。
 
 恢復連結保留目標查詢字串，附加的恢復參數採用表單編碼。空格編碼為 `+`，加號編碼為 `%2B`。簽章後請勿重新編碼連結。
 
@@ -1306,14 +1310,15 @@ Worker 預設依優先順序檢查佇列。使用 `./artisan queue:work --queue=
 
 命令輸出總數、待執行、延遲和已預約數量。JSON 中最早待執行工作使用 Unix 時間戳記，文字輸出顯示等待時間。升級前缺少建立時間的 Redis 工作，可能使 `oldest_pending` 傳回 `null`。
 
-`queue::manager()?.connection_names()` 依名稱排序列出已設定的連線。驅動程式無法分別計數時，`sizes` 回傳 `None`。資料庫和 Redis 佇列將延遲已到期或預約已過期的任務計入待執行數。SQS 提供估計值（`approximate`）。
+`queue::manager().connection_names()` 依名稱排序列出已設定的連線。驅動程式無法分別計數時，`sizes` 回傳 `None`。資料庫和 Redis 佇列將延遲已到期或預約已過期的工作計入待執行數。Redis 從就緒清單的第一筆工作讀取 `oldest_pending`。在 Worker 將到期工作移入該清單前，即使 `pending` 大於零，時間戳記也可能是 `None`。
+
+`sizes` 和 `queue:monitor --json` 以 `approximate: true` 標記 SQS 估計值。透過 Cloud 或以 SQS 為主要後端的容錯移轉連線讀取時，也會保留此標記。
 
 ```rust
 use openrust::queue;
 
-let manager = queue::manager()?;
-let connection = manager.default_connection();
-if let Some(sizes) = manager.sizes(&connection, "emails").await? {
+let manager = queue::manager();
+if let Some(sizes) = manager.sizes(manager.default_connection(), "emails").await? {
     println!("{}/{}", sizes.pending, sizes.total());
 }
 ```

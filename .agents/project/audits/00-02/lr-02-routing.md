@@ -84,7 +84,16 @@ Web/API 组复用于 Route、RouteGroup 和独立 Router 时保留默认条目�
 
 对照 `7837d40d8` 的 `crates/http/src/http/request.rs` 中 `is_valid_host` 和 `hosts_are_validated`。`4285f56ba` 同平台默认功能 `cargo test --locked -p openrust --test trusted_proxies` 通过 13 项。实际 TCP 验证直连与可信代理接受 IPv6、下划线及端口 1 和 65535。非法方括号主机、用户信息、非十进制或超过五位及 u16 范围的端口返回 400，转发端口零也被拒绝。非可信转发头不改变来源。
 
-## 工作流恢复链接（开发中）
+## 工作流恢复链接
+
+2026-12-19，Windows x64 MSVC。基于 `86f9d8640` 归档，叠加 `e4e67dbb3`、`37c2c853e` 的代码及本批 HTTP 用例。对照固定 v0.3.0 [恢复链接](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/url.rs#L175-L206)和[签名来源规范化](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/signed.rs#L197-L212)。本批补验已有实现，未调整生产接口。
+
+- 由构建守卫运行 Rust 1.99.0 `cargo test --locked --offline -p openrust-framework --test workflow_store signed_resume_link`，内存与 SQLite 通过 2 项。用 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 的隔离连接分别设置 `TEST_WORKFLOW_WORKER_URL`，对相同测试程序执行 `--exact database_workflow_signed_resume_links_deliver_to_waiting_runs`，MySQL 8.4.13、PostgreSQL 18.7 各通过 1 项，容器已回收。
+- 通过真实 TCP 和 HTTP 内核取得默认与自定义链接，另一个主机或非默认端口均返回 403。保持路径和查询串，主机名改用混合大小写并加上默认端口 80，原令牌仍能完成恢复。默认入口首次返回 202、再访问 404，自定义响应由 `2:Delivered` 变为 `2:NotFound`。
+- 同一批 HTTP 内核用例覆盖表单空格、加号与 &、忽略配置冲突、追加跟踪参数、重复签名与过期参数、到期边界、HEAD、JSON 回调及类型错误后重新恢复。数据库用例直接回读结果 42，并回滚迁移。
+- 稳定版 1.100.0 全工作区严格 Clippy 和分批 rustfmt 通过。三语站点构建及内容检查通过，Edge 在根路径和 `/docs/` 共通过 12 组检查，两种路径各核对 6819 个章节锚点。日志见 `target/tmp/rel-win-flow-86f9/` 的 `signed*.log`、`*-origin.log`。本批未验证跨主机部署与最终候选制品。
+
+### 早期开发记录
 
 按固定上游 ResumeUrl::fmt 的表单编码规则追加令牌和恢复值，已有目标查询串不重编码。workflow_store.rs 增加自定义处理器的空格、加号和 & 原文及解码断言，待运行。
 

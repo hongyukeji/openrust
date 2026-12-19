@@ -304,7 +304,7 @@ To retry ambiguous commits, register the `openrust::queue::outbox::ReceiptTable`
 
 After a lost commit response, `route.receipt(key, &data).await?` checks the writer on a separate session. A receipt confirms the source commit, not downstream processing. If absent, the original transaction might still be running. Retry `stage_once` with the same key. Retain receipts throughout the retry window. `route.backlog().await?` reports pending, delayed and reserved counts and the oldest pending timestamp for the entire relay queue.
 
-To survive a process exit between commit and dispatch, use the database queue as an outbox. Register the same route at startup in the producer and relay: `let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`. Call `let id = route.stage(&mut tx, data).await?;` in the business transaction, persist the ID alongside the business key and roll back on error. The source queue must use the same database connection and a `jobs` table. It writes inside the transaction even with `after_commit` enabled. If commit is uncertain, check the business key on the writer before staging again. Each call creates a new ID.
+To survive a process exit between commit and dispatch, use the database queue as an outbox. Register the same route at startup in the producer and relay: `let route = openrust::queue::outbox::Outbox::register(&openrust::queue::QueueFacade::manager()?, "database", "relay", "redis", "orders", "order.created")?;`. Call `let id = route.stage(&mut tx, data).await?;` in the business transaction, persist the ID alongside the business key and roll back on error. The source queue must use the same database connection and a `jobs` table. It writes inside the transaction even with `after_commit` enabled. If commit is uncertain, check the business key on the writer before staging again. Each call creates a new ID.
 
 Run `./artisan queue:work database --queue=relay` to forward messages and `./artisan queue:work redis --queue=orders` to run the registered `order.created` handler. The relay allows 12 attempts. Use `queue:failed` and `queue:retry` for failures. Drain old jobs before changing routes. Redelivery preserves the downstream UUID and may produce duplicates. Register the `openrust::queue::outbox::InboxTable` migration on the consumer. Call `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?` in the same transaction as the business write and write only if it returns `true`. Consumer names allow lowercase ASCII letters, digits and `._:-` up to 128 bytes. Keep receipts throughout the replay window. External effects still require their own idempotency keys.
 
@@ -591,6 +591,8 @@ For a scheduled advance, the built-in stores check the wake time while acquiring
 
 The runs table also needs an integer `lease_nanos` column with a default of `0`. Workers use it with `leased_until` to check the exact lease deadline during acquisition and recovery, independently of the workflow clock.
 
+Custom stores must issue a fresh token on every successful claim. You can use `openrust::workflow::store::Lease::generate()`. If you prune a run and reuse its ID, a worker holding the old token must still be unable to record steps, renew the lease or finish the new run.
+
 Use `workflow::DatabaseStore` for the database-backed store. Application startup already calls `workflow::routes` to register signed resume URLs. Only call it for a router you build independently, and propagate registration errors with `?`.
 
 Register custom workflow store factories with `registrar.workflow().extend(...)` before any store is resolved. Driver names are case-insensitive. The last registration for a driver wins, including overrides of `memory` or `database`. Startup validates the configuration without creating stores. Once resolution starts, registrations cannot replace the configuration or factories.
@@ -734,6 +736,8 @@ When upgrading a workflow, make `let version = run.definition_version(1, 2).awai
 Default resume links and custom `Resume<T>` handlers both verify the absolute URL signature. Duplicate `signature` or `expires` parameters, invalid signatures, and expired links return 403 without consuming the wait token.
 
 Resume handlers verify `workflow_token` and `workflow_value` even when listed in `app.signed_url_ignore`. You can still append other configured tracking parameters after signing.
+
+Both default and custom resume links verify the origin. Host names are case-insensitive, and you can omit port `80` for HTTP. Changing the host or switching to a non-default port returns `403` and leaves the original link available to resume the waiting workflow.
 
 Resume links preserve the target query string and append form-encoded resume parameters. A space becomes `+` and a literal plus becomes `%2B`. Do not re-encode the URL after signing.
 
@@ -1306,14 +1310,15 @@ Run `queue:monitor` with a comma-separated list of queue names or `connection:qu
 
 The command reports total, pending, delayed, and reserved jobs, and the oldest pending job's Unix timestamp in JSON. The text view shows its age. Redis jobs written before creation timestamps were added can return `null` for `oldest_pending`.
 
-`queue::manager()?.connection_names()` lists configured connections in sorted order. `sizes` returns `None` if the driver cannot break down counts. Database and Redis queues count due jobs and expired reservations as pending. SQS counts are estimates (`approximate`).
+`queue::manager().connection_names()` lists configured connections in sorted order. `sizes` returns `None` if the driver cannot break down counts. Database and Redis queues count due jobs and expired reservations as pending. Redis reads the head of the ready list for `oldest_pending`. Until a worker moves due jobs to that list, the timestamp may be `None` even when `pending` is positive.
+
+`sizes` and `queue:monitor --json` report `approximate: true` for SQS estimates, including reads through Cloud or a failover connection whose primary is SQS.
 
 ```rust
 use openrust::queue;
 
-let manager = queue::manager()?;
-let connection = manager.default_connection();
-if let Some(sizes) = manager.sizes(&connection, "emails").await? {
+let manager = queue::manager();
+if let Some(sizes) = manager.sizes(manager.default_connection(), "emails").await? {
     println!("{}/{}", sizes.pending, sizes.total());
 }
 ```

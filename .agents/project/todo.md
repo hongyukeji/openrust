@@ -94,6 +94,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## 上游品牌依赖脱钩
 
+- [x] 启动与搜索子进程改用按用途命名的变量，Webhook 拓扑开关只保留统一入口。Windows x64 已验真实进程、错误输入及三库组合。[验收记录](audits/branding-windows-database.md#启动搜索与-webhook-验收变量)
+
 四项替换已落地，见[依赖树及消费者验收](audits/dependency-decoupling.md)。交付快照复验时对生成应用再次运行 `tests/delivery_dependencies.py`。
 
 按[专项计划](plans/laravel-dependency-decoupling.md)执行，与 LR-01-B3 的依赖审计及 P0-06 的功能边界验收衔接。先处理默认构建的 P0，再完成可选功能的 P1，最后收口 P2 的示例和测试边界。P1 的 Fortify 可独立推进，Inertia 的依赖改造可提前开始，集成验收在 P0 后执行。
@@ -260,7 +262,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 类型化密码重置：分别验证骨架 Eloquent 和自定义提供器下 Passwords<U> 路由注入、并发单次消费、回读哈希、旧指纹回收、新登录与多守卫保留和 ResetPasswordEmail 实际投递。[认证账本](audits/00-02/lr-02-authentication.md)
 - [x] `auth::user_id` 已验证混合守卫、动态主键列、访客和三库唯一性排除。[认证账本](audits/00-02/lr-02-authentication.md)
 - [ ] 类型化邮箱验证：待验证 auth::id_string 的序列化、重复签名拒绝且无写入、签名链接及刷新后身份一致性。[认证账本](audits/00-02/lr-02-authentication.md)
-- [ ] 工作流恢复链接：待 HTTP 验证默认和自定义入口、表单编码、原点规范化、全局忽略配置冲突、重复参数及失败后令牌可用性。[路由账本](audits/00-02/lr-02-routing.md)
+- [x] 工作流恢复链接已通过内存和三库 HTTP 验收，覆盖默认和自定义入口、表单编码、来源规范化、全局忽略配置冲突、重复参数及失败后令牌可用性。[路由账本](audits/00-02/lr-02-routing.md#工作流恢复链接)
 - [ ] 处理器签名重定向：待验证签名重复、到期时钟及相对地址。[测试响应账本](audits/00-02/lr-02-http-testing.md)
 
 - [ ] 嵌套原始 JSON：待验证对象与数组顺序、成员类型及混合字段比较。[开发记录](audits/00-02/lr-02-validation.md)
@@ -399,6 +401,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 工作流、队列与 Redis
 
+- [x] P0-04／LR-04 验证清理后复用运行编号时拒绝旧租约，并在 Windows x64 三库复验强制终止和双 Worker 接管。[记录](audits/06-04/lr-04-workflows.md#清理后复用运行编号的租约隔离)
 - [x] LR-04 运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约冲突后重试通知遇到取消和改期时的队列计数。[记录](audits/06-04/lr-04-workflows.md)
 - [x] LR-04 验证工作流调度错误链、损坏载荷首次失败和三库恢复。[记录](audits/06-04/lr-04-workflows.md)
 - [x] LR-04 验证租约冲突后重试入队前的状态竞争。[记录](audits/06-04/lr-04-workflows.md)
@@ -559,7 +562,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 队列启动配置和重复注册校验已开发，待集中验收 HTTP、Artisan 和 Worker。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] SQS 去重入口与类型化超时错误已开发，待集中验收批次回调、嵌套传播和重启恢复。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 独立任务批量派发已接入，待集中验收。 [开发记录](audits/06-04/lr-04-queue-bulk.md)
-- [ ] 队列状态计数及过期租约分类已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-sizes.md)
+- [x] 队列状态计数及过期租约分类已在 Windows x64 通过三库和 Redis 的 HTTP、Artisan 及独立 Worker 验收，SQS 估算标记通过本机协议夹具。[验收记录](audits/06-04/lr-04-queue-sizes.md)
 - [ ] 追踪跨度。托管监控摄取与最终制品转 LOG-S01，复用本地字段及协议证据。 [阶段证据](audits/todo-2026-12-16.md#记录-1127)
 
 - [ ] **Context**。原生类型化数据、公开及隐藏字段和捕获作用域通过实际 HTTP、日志和任务消费者及三语验收。`once` 和 `once_for` 通过 HTTP、应用作用域、并发等待、错误缓存及取消和 panic 重试。属性宏和捕获变量编译负例已通过。Application::scope 独立生命周期、HTTP 作用域切换、数据库默认连接和 RunsJobs 回归已通过。跨应用、独立 Artisan／SQLite Worker 已实测。应用部件的实际公开入口、最终平台组合和 macOS 复验仍待完成。 [原生 Context 验收](audits/06-04/lr-04-workflows.md#原生-context-数据与作用域)

@@ -41,7 +41,7 @@ async fn relay_worker() {
     app.app()
         .scope(async {
             Outbox::register(
-                &queue::manager().unwrap(),
+                &queue::QueueFacade::manager().unwrap(),
                 "database",
                 "relay",
                 "database",
@@ -79,7 +79,7 @@ async fn transaction_rollback_restart_and_duplicate_delivery() {
     let (db, queue, id) = app
         .app()
         .scope(async {
-            let manager = queue::manager().unwrap();
+            let manager = queue::QueueFacade::manager().unwrap();
             let outbox = Outbox::register(
                 &manager,
                 "database",

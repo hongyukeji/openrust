@@ -220,6 +220,27 @@ async fn scheduler_activity_distinguishes_stale_and_future_records_without_expos
 }
 
 #[tokio::test]
+async fn queue_dashboard_reads_the_current_default_and_handles_missing_connections() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let config = app.app().config().unwrap();
+    let dashboard = || admin.request("GET", "dashboard/queue", json!({}));
+    config.set("queue.default", json!("sync")).unwrap();
+    app.call(dashboard())
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.connection", "sync")
+        .assert_json_path("data.controllable", false);
+    config.set("queue.default", json!("missing")).unwrap();
+    app.call(dashboard()).await.unwrap().assert_status(503);
+    config.set("queue.default", json!("sync")).unwrap();
+    app.call(dashboard()).await.unwrap().assert_ok();
+}
+
+#[tokio::test]
 async fn inspection_matches_runtime_and_omits_handler_details() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;

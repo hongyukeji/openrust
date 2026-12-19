@@ -37,7 +37,6 @@ struct Kept {
     entries: Vec<Entry>,
     leased_until: Option<Instant>,
     lease: Option<Lease>,
-    next_lease: u64,
     unique: Option<String>,
 }
 
@@ -126,7 +125,6 @@ impl Store for MemoryStore {
             entries: Vec::new(),
             leased_until: None,
             lease: None,
-            next_lease: 0,
         };
         state.runs.insert(kept.run.id, kept);
 
@@ -160,8 +158,8 @@ impl Store for MemoryStore {
 
         kept.leased_until = Some(lease_deadline(lease)?);
         kept.run.status = Status::Running;
-        kept.next_lease += 1;
-        let token = Lease::new(kept.next_lease.to_string());
+        // 清理后可复用运行编号，旧租约不能重新生效。
+        let token = Lease::generate();
         kept.lease = Some(token.clone());
 
         Ok(Claim::Claimed {

@@ -306,6 +306,7 @@ impl Contract for DatabaseQueue {
                 delayed: Some(number(field(row, "delayed_count")?)?),
                 reserved: Some(number(field(row, "reserved_count")?)?),
                 oldest_pending,
+                approximate: false,
             })
         })
     }

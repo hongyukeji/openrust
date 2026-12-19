@@ -187,6 +187,7 @@ impl Contract for BeanstalkdQueue {
                 delayed: Some(delayed),
                 reserved: Some(reserved),
                 oldest_pending: None,
+                approximate: false,
             })
         })
     }

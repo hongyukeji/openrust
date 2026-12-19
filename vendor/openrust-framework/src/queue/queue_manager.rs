@@ -4,7 +4,7 @@ use std::{
     borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     sync::{
-        Arc, Mutex, RwLock, Weak,
+        Arc, Mutex, OnceLock, RwLock, Weak,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -61,10 +61,18 @@ impl QueueSizes {
     }
 }
 
+// 配置仓储可在运行时切换默认连接。每个配置名只保留一份，直到管理器释放，
+// 使切换前返回的借用保持有效，不必跨越异步调用持有配置锁。
+struct DefaultName {
+    name: String,
+    next: OnceLock<Box<DefaultName>>,
+}
+
 /// Resolves and caches configured queue connections for one application.
 pub struct QueueManager {
     pub(super) fakes: Arc<super::fake::Fakes>,
     config: Arc<dyn Repository>,
+    defaults: OnceLock<Box<DefaultName>>,
     owner: Weak<Container>,
     registry: Arc<Queue>,
     bus_pipes: RwLock<Vec<Arc<dyn super::middleware::JobMiddleware>>>,
@@ -213,6 +221,7 @@ impl QueueManager {
         Self {
             fakes: Arc::default(),
             config,
+            defaults: OnceLock::new(),
             registry: Arc::new(Queue::new(owner.clone())),
             bus_pipes: RwLock::default(),
             bus_after_response: AtomicBool::new(true),
@@ -413,11 +422,24 @@ impl QueueManager {
         Ok(queue)
     }
 
-    pub fn default_connection(&self) -> String {
-        self.config
-            .get("queue.default")
-            .and_then(|value| value.as_str().map(str::to_owned))
-            .unwrap_or_else(|| "sync".into())
+    #[must_use]
+    pub fn default_connection(&self) -> &str {
+        let Some(Value::String(name)) = self.config.get("queue.default") else {
+            return "sync";
+        };
+        let mut slot = &self.defaults;
+        loop {
+            let entry = slot.get_or_init(|| {
+                Box::new(DefaultName {
+                    name: name.clone(),
+                    next: OnceLock::new(),
+                })
+            });
+            if entry.name == name {
+                return &entry.name;
+            }
+            slot = &entry.next;
+        }
     }
 
     #[cfg(feature = "opentelemetry")]
@@ -470,6 +492,7 @@ impl QueueManager {
         Ok(())
     }
 
+    #[must_use]
     pub fn connection_names(&self) -> Vec<String> {
         let mut names: Vec<String> = self
             .config
@@ -500,10 +523,7 @@ impl QueueManager {
             delayed,
             reserved,
             oldest_pending,
-            #[cfg(feature = "sqs")]
-            approximate: matches!(&configured.batch_backend, BatchBackend::Sqs(_)),
-            #[cfg(not(feature = "sqs"))]
-            approximate: false,
+            approximate: metrics.approximate,
         }))
     }
 
@@ -1914,14 +1934,7 @@ impl QueueManager {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             self.resolving.store(true, Ordering::Release);
         }
-        let default;
-        let name = match name {
-            Some(name) => name,
-            None => {
-                default = self.default_connection();
-                &default
-            }
-        };
+        let name = name.unwrap_or_else(|| self.default_connection());
         let mut connections = self
             .connections
             .lock()

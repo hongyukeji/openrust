@@ -136,13 +136,14 @@ async fn deferred_startup_configuration_preserves_order_and_lazy_factory() {
     use openrust::{container::ServiceKey, contracts::support::DeferrableProvider};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    if std::env::var_os("OPENRUST_STARTUP_CACHE_CHILD").is_none() {
+    const CHILD: &str = "TEST_STARTUP_CACHE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "deferred_startup_configuration_preserves_order_and_lazy_factory",
             ])
-            .env("OPENRUST_STARTUP_CACHE_CHILD", "1")
+            .env(CHILD, "1")
             .env_remove("APP_CONFIG_CACHE")
             .env("APP_NAME", "changed")
             .output()

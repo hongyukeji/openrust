@@ -1,5 +1,20 @@
 # LR-04 持久化工作流契约
 
+## 清理后复用运行编号的租约隔离
+
+2026-12-19，Windows x64 MSVC，基于 `86f9d8640` 的独立 Git 归档。对照 [v0.3.0 的 Store 契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/store.rs#L325-L347)、[内存实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/store/memory.rs#L120-L137)和[数据库实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/store/database.rs#L367)。内存实现的逐记录计数器在重建记录时从头计数。公开消费者 `pruned_workflow_lease_cannot_mutate_a_recreated_run` 先取消并清理运行，再以原 ID 重建并领取，修复前旧持有者成功写入步骤。内存存储改用已有的 `Lease::generate()` 后旧令牌写入、续租与结算均被拒绝，新租约可以写入和完成。令牌按不透明值传递，接口及数据库结构不变。
+
+使用 `tests/build_guard.py`，Rust 1.99.0，锁文件 SHA-256 为 `8fa3308e3daac88c220b9c669fa03faa45f1d58f73acad7957030092bdc50de3`。沿用 Windows 验收的 `CARGO_PROFILE_DEV_DEBUG=0`、`CARGO_PROFILE_TEST_DEBUG=0`，控制调试符号占用。
+
+- `cargo test --offline --locked -p openrust-framework --test workflow_store --test workflow_tables --test workflow_config -- --skip workflow_tables_on_mysql --skip workflow_tables_on_postgres` 分别通过 33、1、4 项。两个独立进程夹具由父用例调用。默认使用内存与内置 SQLite 3.54.1。
+- `tests/mysql_acceptance.py` 与 `tests/postgres_acceptance.py` 分别提供隔离 MySQL 8.4.13、PostgreSQL 18.7。将夹具 URL 映射到 `TEST_WORKFLOW_WORKER_URL` 和对应的 `TEST_WORKFLOW_{MYSQL,POSTGRES}_URL`，指定相应 `REQUIRE_WORKFLOW_{MYSQL,POSTGRES}=1`。对同一批测试程序逐项传 `--exact`，各通过 9 项。包括各库的建表用例、租约与改期、补偿重试、定义版本、终态归档、分页恢复、存储异常结算、提前唤醒和独立 Worker 接管。批次容器均已回收。
+- 三库的 `database_workflow_is_advanced_by_artisan_worker` 均在首步骤持久化后强制终止子进程，过期前领取返回 Held，等待 61 秒后执行 `workflow:recover` 并发启动两个 Worker。输出为 42，日志恰有两步，回滚迁移成功。跨主机与最终制品仍待验。
+- 三语队列文档通过内容检查和站点构建，Edge 在 `/` 与 `/docs/` 各通过 6 组桌面及移动检查和 6819 个导航章节锚点检查。稳定版 Rust 1.100.0 整仓 `cargo fmt` 触及 Windows 命令行长度限制，按锁定元数据和 edition 分批运行 `rustfmt --check`，42 个成员的 863 个目标入口通过。
+
+- 稳定版 Rust 1.100.0 的 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。
+
+日志位于 `target/tmp/rel-win-flow-86f9/`，见 `red.log`、`fixed.log`、`mysql-fixed.log`、`postgres-fixed.log`、`fmt-batches.log`、`clippy.log`、`docs-build.log`、`browser.log`、`scope.log`。
+
 ## 2026-12-18 租约、改期与故障结算
 
 补验 `workflow_worker_retries_store_errors_but_reports_a_settled_failure_once`：三库分别将第二个失败工作流的推进任务放入批次链首，Worker 输出 `failed`，两次独立业务失败合计报告两次。批次失败数为一，已取消并结束，链尾未入队，`jobs` 和 `failed_jobs` 均为空。默认 `workflow_store` 另通过 27 项，两个独立进程夹具由父用例启动；`workflow_config` 4 项、`workflow_tables` 3 项通过。
