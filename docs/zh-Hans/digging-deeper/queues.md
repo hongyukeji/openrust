@@ -1292,6 +1292,8 @@ fn retry_entries<'a>(
 
 ## 监控队列 {#monitoring-your-queues}
 
+每次调用 `pop_using` 回调都会创建独立的容器和 Facade 作用域，包括未领取到任务的轮询。作用域服务和隐藏日志上下文不会与外层命令或下一次轮询共享。需要跨轮询保留的调度状态请显式保存在回调中。
+
 Worker 默认按优先顺序检查队列。使用 `./artisan queue:work --queue=high,default,low --round-robin`，每次从上次成功领取的下一队列开始扫描，跳过空队列和暂停的队列。每个 Worker 独立记录位置，退出后重置。轮转分配的是领取机会，不保证执行时间相等。自定义 `pop_using` 回调自行决定顺序。
 
 运行 `queue:monitor` 并传入逗号分隔的队列名或 `connection:queue`。省略连接名时使用应用默认连接。`--max` 默认为 1000。达到或超过阈值时输出 `ALERT` 并派发 `QueueBusy`，其余队列输出 `OK`。
