@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { HolderOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
-import { Button, Card, ConfigProvider, Descriptions, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd'
+import { Button, Card, ConfigProvider, Pagination, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd'
 import { fieldValue, inputType, type ValueField } from './field-value'
 import { language, editorText, moduleText, rowText } from './languages'
 
@@ -92,6 +93,7 @@ function ChildRow({table,id,index,count,busy,move,remove}:ChildRowProps) {
 
 export function Children({ table }: { table: ChildTable }) {
     const busy=!!ConfigProvider.useConfig().componentDisabled
+    const form=Form.useFormInstance()
     const sensors=useSensors(
         useSensor(PointerSensor,{activationConstraint:{distance:6}}),
         useSensor(KeyboardSensor,{coordinateGetter:sortableKeyboardCoordinates}),
@@ -101,7 +103,14 @@ export function Children({ table }: { table: ChildTable }) {
             <div className="child-heading">
                 <Space><Typography.Text strong>{table.label}</Typography.Text>
                     <Typography.Text type="secondary">{rows.length} / {table.max}</Typography.Text></Space>
-                <Button icon={<PlusOutlined/>} disabled={busy||rows.length>=table.max} onClick={()=>add(Object.fromEntries(table.fields.filter(f=>f.initial).map(f=>[f.name,f.initial])))}>{editorText.addRow}</Button>
+                <Button icon={<PlusOutlined/>} disabled={busy||rows.length>=table.max} onClick={()=>{
+                    const index=rows.length
+                    add(Object.fromEntries(table.fields.filter(f=>f.initial).map(f=>[f.name,f.initial])))
+                    requestAnimationFrame(()=>{
+                        const field=table.fields.find(f=>form.getFieldInstance([table.name,index,f.name]))
+                        if(field)form.scrollToField([table.name,index,field.name],{block:'center',focus:true})
+                    })
+                }}>{editorText.addRow}</Button>
             </div>
             <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]}
                 onDragEnd={({active,over})=>{
@@ -124,12 +133,41 @@ export function Children({ table }: { table: ChildTable }) {
 export function ChildDetails({table, data}:{table:ChildTable;data:unknown}) {
     if (!Array.isArray(data)) return null
     return <section className="child-table">
-        <Typography.Text strong>{table.label}</Typography.Text>
-        {!data.length && <Typography.Text type="secondary">{editorText.noRows}</Typography.Text>}
-        {data.map(row=><Descriptions key={row.id} bordered size="small" column={1}
-            items={table.fields.map(f=>({key:f.name,label:f.label,children:
-                row[f.name]==null?'—':fieldValue(f,
-                    f.options?.find(([v])=>v===row[f.name])?.[1] ??
-                    (f.kind==='boolean'?(row[f.name]?rowText.yes:rowText.no):String(row[f.name])))}))}/>)}
+        <div className="child-heading">
+            <Typography.Text strong>{table.label}</Typography.Text>
+            <Typography.Text type="secondary">{data.length}</Typography.Text>
+        </div>
+        {data.length?<ChildRecords key={data[0].id} table={table} rows={data}/>:
+            <Typography.Text type="secondary">{editorText.noRows}</Typography.Text>}
     </section>
+}
+
+// 详情已经过授权且限制了行数。只渲染当前页，不为每个子项请求一次详情。
+function ChildRecords({table,rows}:{table:ChildTable;rows:Record<string,string|number|boolean|null>[]}) {
+    const size=10
+    const [page,setPage]=useState(1)
+    const current=Math.min(page,Math.ceil(rows.length/size))
+    const offset=(current-1)*size
+    return <>
+        <table className="child-records" aria-label={table.label}>
+            <thead><tr>
+                <th scope="col">#</th>
+                {table.fields.map(f=><th scope="col" key={f.name}>{f.label}</th>)}
+            </tr></thead>
+            <tbody>{rows.slice(offset,offset+size).map((row,index)=><tr key={String(row.id)}>
+                <th scope="row">{offset+index+1}</th>
+                {table.fields.map(f=>{
+                    const value=row[f.name]
+                    const label=f.options?.find(([v])=>v===value)?.[1] ??
+                        (f.kind==='boolean'?(value?rowText.yes:rowText.no):String(value))
+                    return <td key={f.name}>
+                        <span aria-hidden="true">{f.label}</span>
+                        <div>{value==null?'—':fieldValue(f,label)}</div>
+                    </td>
+                })}
+            </tr>)}</tbody>
+        </table>
+        <Pagination simple={{readOnly:true}} size="small" hideOnSinglePage
+            total={rows.length} current={current} pageSize={size} onChange={setPage}/>
+    </>
 }

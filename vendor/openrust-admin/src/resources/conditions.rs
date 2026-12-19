@@ -3,36 +3,39 @@ use super::{Data, Field, HttpError, Resource, Row, Rule, RuleSet, Validator, Val
 use openrust::contracts::validation::Validator as _;
 
 impl Field {
-    fn conditional_rules(&self) -> impl Iterator<Item = (&str, Rule)> {
+    fn conditional_rules(&self) -> impl Iterator<Item = Rule> {
         self.write_rules
             .into_iter()
             .flat_map(|rules| rules.split('|'))
-            .filter_map(|spec| {
-                let (_, parameters) = spec.split_once(':')?;
-                let rule = Rule::parse(spec).ok()?;
-                rule.required_if_parameters()?;
-                Some((parameters, rule))
-            })
+            .filter(|spec| spec.contains(':'))
+            .filter_map(|spec| Rule::parse(spec).ok())
+            .filter(|rule| rule.required_if_parameters().is_some())
     }
 
-    pub(super) fn inactive_rule(&self) -> Option<(String, Rule)> {
+    pub(super) fn inactive_rule(
+        &self,
+        partial: Option<&serde_json::Map<String, Value>>,
+    ) -> Option<Rule> {
         if !self.only_when_required {
             return None;
         }
-        // 复用同一条规则的原始参数，由框架处理引号、逗号和多值比较。
-        let mut rules = self.conditional_rules();
-        let (parameters, required) = rules.next()?;
-        if rules.next().is_some() {
+        let conditions = self.conditions();
+        // 部分更新缺少任一来源时，等待事务取得完整快照。多个条件中任意一个成立即可。
+        if partial.is_some_and(|fields| conditions.iter().any(|(key, _)| !fields.contains_key(key)))
+        {
             return None;
         }
-        let (source, _) = required.required_if_parameters()?;
-        let rule = Rule::parse(&format!("prohibited_unless:{parameters}")).ok()?;
-        Some((source.to_owned(), rule))
+        let active = openrust::validation::RuleCondition::callback(move |data| {
+            Ok(conditions
+                .iter()
+                .any(|(key, value)| data.as_value()[key].as_str() == Some(value.as_str())))
+        });
+        Some(Rule::prohibited_unless(active).into())
     }
 
     pub(crate) fn conditions(&self) -> Vec<(String, String)> {
         let mut conditions = Vec::new();
-        for (_, rule) in self.conditional_rules() {
+        for rule in self.conditional_rules() {
             if let Some((other, values)) = rule.required_if_parameters() {
                 conditions.extend(values.iter().map(|v| (other.to_owned(), v.clone())));
             }
@@ -47,7 +50,7 @@ pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
         if field.only_when_required
             && (!field.allows_null()
                 || field.initial.is_some()
-                || field.inactive_rule().is_none()
+                || conditions.is_empty()
                 || conditions
                     .iter()
                     .collect::<std::collections::BTreeSet<_>>()
@@ -72,8 +75,10 @@ pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
             if !field.only_when_required {
                 return true;
             }
-            source.kind == super::FieldType::Text
-                && !source.only_when_required
+            matches!(
+                source.kind,
+                super::FieldType::Text | super::FieldType::Textarea
+            ) && !source.only_when_required
                 && !value.is_empty()
                 && !matches!(
                     value.to_ascii_lowercase().as_str(),
@@ -98,31 +103,37 @@ impl PartialForm {
         let form = R::form();
         for target in &form {
             let mut rules = Vec::new();
-            for (_, rule) in target.conditional_rules() {
+            let mut touched = input.get(target.name).is_some();
+            let mut missing = Vec::new();
+            if target.write_rules.is_none_or(|rules| !rules.contains(':')) {
+                continue;
+            }
+            if !touched {
+                missing.push(*target);
+            }
+            for rule in target.conditional_rules() {
                 let Some((other, _)) = rule.required_if_parameters() else {
                     continue;
                 };
-                let missing = match (input.get(target.name), input.get(other)) {
-                    (None, Some(_)) => *target,
-                    (Some(_), None) => {
-                        let Some(field) = form.iter().find(|f| f.name == other) else {
-                            continue;
-                        };
-                        *field
-                    }
-                    _ => continue,
-                };
-                if !result.columns.contains(&missing) {
-                    result.columns.push(missing);
+                if input.get(other).is_some() {
+                    touched = true;
+                } else if let Some(field) = form.iter().find(|f| f.name == other) {
+                    missing.push(*field);
                 }
                 rules.push(rule);
             }
-            if !rules.is_empty() {
-                if let Some((_, rule)) = target.inactive_rule() {
-                    rules.push(rule);
-                }
-                result.rules.push((target.name, rules));
+            if !touched || rules.is_empty() || missing.is_empty() {
+                continue;
             }
+            for field in missing {
+                if !result.columns.contains(&field) {
+                    result.columns.push(field);
+                }
+            }
+            if let Some(rule) = target.inactive_rule(None) {
+                rules.push(rule);
+            }
+            result.rules.push((target.name, rules));
         }
         result
     }

@@ -252,7 +252,27 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .child-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0 16px}
 .child-fields .ant-form-item {min-width:0;margin-bottom:10px}
 .child-fields .ant-input-number {width:100%}
-.child-table .ant-descriptions-view {overflow-wrap:anywhere}
+.child-records {width:100%;table-layout:fixed;border-spacing:0;text-align:start;border:1px solid var(--line,rgba(128,128,128,.23));border-radius:8px;overflow:hidden}
+.child-records :is(tr,th,td) {box-sizing:border-box}
+.child-records :is(th,td) {padding:9px 12px;vertical-align:top;text-align:start;overflow-wrap:anywhere}
+.child-records th {font-weight:500;color:var(--muted,currentColor)}
+.child-records thead {background:var(--soft,rgba(128,128,128,.07))}
+.child-records th:first-child {width:54px;text-align:center}
+.child-records tbody :is(th,td) {border-top:1px solid var(--line,rgba(128,128,128,.23))}
+.child-records tbody tr:hover {background:var(--soft,rgba(128,128,128,.07))}
+.child-records td>span {display:none}
+.child-table>.ant-pagination {justify-content:end}
+@container (max-width:560px) {
+    .child-records,.child-records tbody,.child-records tbody tr,.child-records th:first-child {display:block;width:100%}
+    .child-records {border:0}
+    .child-records thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .child-records tbody tr {border:1px solid var(--line,rgba(128,128,128,.23));border-radius:8px;overflow:hidden}
+    .child-records tbody tr+tr {margin-top:10px}
+    .child-records tbody th:first-child {background:var(--soft,rgba(128,128,128,.07));text-align:start;padding-block:5px;border:0}
+    .child-records tbody th::before {content:'#'}
+    .child-records td {display:grid;grid-template-columns:30% minmax(0,1fr);gap:10px}
+    .child-records td>span {display:block;color:var(--muted,currentColor)}
+}
 
 .drawer-actions {display:flex;align-items:center;gap:8px}
 .editor-actions .ant-btn-icon-only {flex:0 0 40px}

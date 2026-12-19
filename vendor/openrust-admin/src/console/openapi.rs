@@ -88,8 +88,18 @@ pub(crate) fn field_schema<R: Resource>(
                         "then":{"required":[f.name],"properties":{(f.name):{"not":{"type":"null"}}}}
                     });
                     if f.only_when_required {
-                        // 多个匹配值共用一个 else，不能为每个值分别要求其余值为空。
-                        if conditions.len() > 1 {
+                        // 整组条件共用一个 else，任意来源命中都允许填写。
+                        if conditions.iter().any(|(key, _)| key != other) {
+                            let alternatives = conditions
+                                .iter()
+                                .map(|(key, value)| {
+                                    json!({
+                                        "properties":{(key):{"const":value}},"required":[key]
+                                    })
+                                })
+                                .collect::<Vec<_>>();
+                            case["if"] = json!({"anyOf":alternatives});
+                        } else if conditions.len() > 1 {
                             let values = conditions.iter().map(|(_, v)| v).collect::<Vec<_>>();
                             case["if"]["properties"][other] = json!({"enum":values});
                         }

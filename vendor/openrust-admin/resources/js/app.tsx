@@ -666,7 +666,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>
             </Form>}
         </Drawer>
-        <Drawer open={!!panel} destroyOnHidden onClose={() => {
+        <Drawer open={!!panel} size={schema.children?.length?'large':undefined} destroyOnHidden onClose={() => {
             if(saving)return
             const discard=()=>{opening.current++;dirty.current=false;showRecord();setPanel(undefined)}
             if(dirty.current)modal.confirm({title:discardMessage,onOk:discard})

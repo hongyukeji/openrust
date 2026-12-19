@@ -221,3 +221,100 @@ async fn conditional_display_uses_one_branch_for_all_matching_values() {
     result.assert_json_path("data.delivery", "pickup");
     result.assert_json_path("data.address", Value::Null);
 }
+
+struct Pickup;
+
+impl Resource for Pickup {
+    const PATH: &'static str = "pickup";
+    const LABEL: &'static str = "预约";
+    const ABILITY: &'static str = "article";
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "编号"),
+        Field::new("delivery", "方式").writable("required|string"),
+        Field::new("urgent", "加急").writable("required|string"),
+        Field::new("address", "地址")
+            .only_when_required()
+            .writable("nullable|required_if:delivery,ship,courier|required_if:urgent,yes|string"),
+    ];
+
+    fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        Ok(openrust::support::facades::Db::table("pickup")?)
+    }
+
+    fn creating(_: &Value, values: Values) -> Result<Values, HttpError> {
+        Ok(values)
+    }
+
+    async fn before_save(_: &Value, id: Option<i64>, input: &Value) -> Result<(), HttpError> {
+        if id.is_some() && input["delivery"] == "pickup" {
+            assert_eq!(*input, json!({"delivery":"pickup"}));
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn any_visible_source_can_keep_the_field_active_across_partial_updates() {
+    let mut app = resource_app::<Pickup, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let spec: Value = serde_json::from_str(app.artisan(["admin:openapi"]).await.output()).unwrap();
+    let schema =
+        &spec["paths"]["/pickup"]["post"]["requestBody"]["content"]["application/json"]["schema"];
+    assert_eq!(
+        schema["allOf"],
+        json!([{
+            "if":{"anyOf":[
+                {"properties":{"delivery":{"const":"ship"}},"required":["delivery"]},
+                {"properties":{"delivery":{"const":"courier"}},"required":["delivery"]},
+                {"properties":{"urgent":{"const":"yes"}},"required":["urgent"]}
+            ]},
+            "then":{"required":["address"],"properties":{"address":{"not":{"type":"null"}}}},
+            "else":{"properties":{"address":{"type":"null"}}}
+        }])
+    );
+    app.app().make::<DatabaseManager>().await.unwrap().connection(None).unwrap().statement(
+        "CREATE TABLE pickup(id INTEGER PRIMARY KEY,delivery TEXT NOT NULL,urgent TEXT NOT NULL,address TEXT)",&[]
+    ).await.unwrap();
+    for (path, body, status) in [
+        ("", json!({"delivery":"pickup","urgent":"yes"}), 422),
+        (
+            "",
+            json!({"delivery":"pickup","urgent":"no","address":"A"}),
+            422,
+        ),
+        (
+            "",
+            json!({"delivery":"courier","urgent":"no","address":"A"}),
+            201,
+        ),
+        ("/1", json!({"urgent":"yes"}), 200),
+        ("/1", json!({"delivery":"pickup"}), 200),
+        ("/1", json!({"address":null}), 422),
+        ("/1", json!({"urgent":"no"}), 422),
+        ("/1", json!({"address":"B"}), 200),
+        ("/1", json!({"urgent":"no","address":null}), 200),
+        ("/1", json!({"address":"C"}), 422),
+        ("/1", json!({"delivery":"ship"}), 422),
+        ("/1", json!({"urgent":"yes","address":"D"}), 200),
+    ] {
+        let request = http::Request::builder()
+            .method(if path.is_empty() { "POST" } else { "PATCH" })
+            .uri(format!("/service/admin/v1/pickup{path}?7"))
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        response.assert_status(status);
+        if status == 422 {
+            assert!(response.json()["errors"]["address"].is_array());
+        }
+    }
+    let result = app.get("/service/admin/v1/pickup/1?7").await.unwrap();
+    result.assert_json_path("data.delivery", "pickup");
+    result.assert_json_path("data.urgent", "yes");
+    result.assert_json_path("data.address", "D");
+}

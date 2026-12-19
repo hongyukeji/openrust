@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 多来源联动、子表详情与移动端编辑 {#child-detail}
+
+基于 `9c588bc38`，复用框架 `Rule::required_if_parameters`、`RuleCondition::callback`、`Rule::prohibited_unless` 及锁内投影。多条文本条件按任一命中判断。创建请求的 OpenAPI 用 `anyOf` 组合不同来源，保留同一来源多值的 `enum`。PATCH 不把数据库旧值伪装成客户端提交。子表使用[行列标题](https://www.w3.org/WAI/tutorials/tables/two-headers/)和[现有分页组件](https://ant.design/components/pagination)，详情只对已经授权并加载的行本地分页。新增时聚焦第一个可见输入。
+
+- 构建守卫 `cargo build --locked --features admin,blog,forum`。`tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules` 用临时库和独立进程回归关联、版本、授权、回滚。另在隔离应用将博客摘要设为 `.only_when_required().writable("nullable|required_if:title,Special,Priority|required_if:content,Express|string|max:500")`，重编后恢复源文件，`tests/admin_relations.py <隔离制品> --driver sqlite|mysql|pgsql --conditional-summary` 验证来源轮换、最后条件失效、旧值清空、隐藏字段提交被拒、版本及浏览器临时输入，三库均通过。没有把试验规则加进业务模块。
+- Chromium 首跑在从窄屏恢复后未按中拖动手柄，改用实际悬停并核对命中，再检查按下、移动、保存和 ID。390 像素二次回归查到表格 342 像素实际占用 344，改用边框盒后同宽。计入带 `?blocks=1` 的详情请求。`tests/admin_relations.py <制品>` 最终在 1440、1024、768、390 下验证第 11 行、长链接、键盘返回、桌面按列、手机按行，翻页无额外详情请求。业务 API、生成的 TypeScript 客户端、前端类型与打包通过。
+- `--package openrust-admin --all-features` 55 通过，`--no-default-features` 43 通过，另忽略手工预览 3 和 2 项。`--final-checks`、三语构建与双基址链接通过。最终退出 0，`target/tmp/admin-relations/{db44-*,cond44-*,ui44c,combined44c,browser44c,b44c-*,ts44,docs44}.log`。数据库与条件夹具通过后调整抽屉、边框及浏览器测试，未改变服务端逻辑。纯 API 首次重编触发 32 GB 守卫停线，持锁清理后释放 65.42 GB，可用 97.32 GB。重跑 `cargo build --locked --features blog,forum`、独立 TypeScript 客户端和 `tests/admin_relations.py <UI制品> --api-binary <纯API制品> --driver sqlite|mysql|pgsql`，三库真实跨进程读写通过，详见 `build-api44b.log`、`ts-api44.log`、`cross44-*.log`。未验循环引用、跨资源条件、Windows 和真机触控。
+
 ## 2026-12-20 页面、区块和动作生成 {#component-generators}
 
 基于 `fd7f6822f`。对照 [Filament 页面](https://filamentphp.com/docs/4.x/navigation/custom-pages)、[工作台](https://filamentphp.com/docs/4.x/widgets/overview)和[模块命令](https://laravelmodules.com/docs/12/advanced/artisan-commands)，共用现有资源生成器的源码锁、登记与冲突检查，没有第二套发现或授权机制。应用用 `register_extension!`，Shop 在本模块登记。工作台复用页面和 `DASHBOARD_ORDER`。动作需要显式绑定，默认返回 403。

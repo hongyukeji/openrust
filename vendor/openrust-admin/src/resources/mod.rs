@@ -81,7 +81,7 @@ impl Field {
         self
     }
 
-    /// 仅在一条 required_if 的文本条件命中任一候选值时显示。条件不成立时字段必须为空。
+    /// 任一 required_if 的文本条件成立时显示。条件不成立时字段必须为空。
     pub const fn only_when_required(mut self) -> Self {
         self.only_when_required = true;
         self
@@ -121,9 +121,7 @@ impl Field {
         mut rules: RuleSet,
         partial: Option<&serde_json::Map<String, Value>>,
     ) -> Result<RuleSet, HttpError> {
-        if let Some((source, rule)) = self.inactive_rule()
-            && partial.is_none_or(|fields| fields.contains_key(&source))
-        {
+        if let Some(rule) = self.inactive_rule(partial) {
             rules = rules.append_field(self.name, [rule])?;
         }
         let format = match self.kind {

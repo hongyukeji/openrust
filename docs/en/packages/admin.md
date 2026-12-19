@@ -767,6 +767,8 @@ Independent clients can read `x-admin-required-if` on write properties. Each pai
 
 ## Edit child rows in the parent form {#child-rows}
 
+Adding a row moves focus to its first visible control. Details and expanded rows show child records in saved order, with labels beside each value on narrow screens. More than ten records are paged locally. Paging makes no extra requests and does not limit the rows submitted by the editor.
+
 Drag the handle beside a row number to change the order. With the keyboard, focus the handle, press Space, move with Up or Down and press Space again to drop. You can also use the move buttons. The child ID, values and temporarily hidden inputs move together. The order is persisted when you save the parent.
 
 Use a big integer for the position column. Saved positions start at zero and have no gaps. You can add a unique index on the parent key and position. Include the type column for a polymorphic relation. Reordering temporarily uses higher positions in the same transaction, so allow values beyond the form limit. If stored rows exceed `max`, reading details or replacing the array, even with `[]`, returns 409. Review all rows or adjust the limit before editing.
@@ -803,7 +805,7 @@ inapplicable URL returns 422. When a PATCH includes only one side of a parent fo
 the server validates against the other value on the locked row without clearing it.
 Using `required_if` alone keeps the field optional in other cases.
 
-Use this on a nullable field with no initial value in a parent, child or action form. Use one `required_if` rule with a writable text field in the same form. For example, combine `nullable|required_if:delivery,ship,courier|string` with `.only_when_required()` to show and require an address for either `ship` or `courier`. List each value only once. Visibility does not grant or revoke access.
+Use this on a nullable field with no initial value in a parent, child or action form. Reference a writable text or textarea field on the same form. Any matching `required_if` rule shows the field and makes it required. With `nullable|required_if:delivery,ship,courier|required_if:urgent,yes|string`, shipping or urgency requires an address. Partial updates read omitted sources and targets under lock without passing their stored values to write hooks. List each value only once per source. Visibility does not grant or revoke access.
 
 Set `FieldType::Email` or `FieldType::Url` on a form or child field. The type adds server-side
 string and format validation. Use `.writable("required|max:254")` for presence and length.

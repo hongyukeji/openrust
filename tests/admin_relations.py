@@ -34,7 +34,7 @@ def exchange(binary,root,env,client,article,topic):
 
 
 def conditional_summary(page,api):
-    # 隔离应用声明摘要只在标题为 Special 或 Priority 时出现，其他博客不附加这条业务约束。
+    # 隔离应用声明摘要只在标题为 Special、Priority 或正文为 Express 时出现，其他博客不附加这条业务约束。
     resource='blog-articles'
     item=api.call(resource,'POST',dict(title='Normal',content='Original'),201)['data']
     key=str(item['id'])
@@ -51,6 +51,14 @@ def conditional_summary(page,api):
     assert api.call(path)['data']['summary']=='Second'
     patch(4,title='Ordinary',summary=None)
     assert api.call(path)['data']['summary'] is None
+    assert 'summary' in patch(5,422,content='Express')['errors']
+    patch(5,content='Express',summary='Rush')
+    patch(6,title='Special')
+    patch(7,title='Ordinary')
+    assert 'summary' in patch(8,422,summary=None)['errors']
+    assert 'summary' in patch(8,422,content='Other')['errors']
+    patch(8,content='Other',summary=None)
+    assert api.call(path)['data']['summary'] is None
     title=page.locator('#title')
     summary=page.locator('#summary')
     title.fill('Ordinary')
@@ -64,8 +72,13 @@ def conditional_summary(page,api):
     expect(summary).not_to_be_visible()
     title.fill('Special')
     expect(summary).to_have_value('Draft')
+    body=page.locator('textarea:visible').first
+    body.fill('Express')
     title.fill('Ordinary')
-    page.locator('textarea:visible').first.fill('Saved')
+    expect(summary).to_be_visible()
+    expect(summary).to_have_value('Draft')
+    body.fill('Saved')
+    expect(summary).not_to_be_visible()
     with page.expect_response('**/blog-articles') as created:
         page.locator('.editor-actions button[type=submit]').click()
     assert created.value.status==201
@@ -117,9 +130,11 @@ def drag_child(page,refs):
     refs.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
     handles=refs.locator('.child-handle')
     expect(handles).to_have_count(2)
+    # 切换屏宽会重排侧栏。等手柄可命中且位置稳定后再按下鼠标。
+    handles.first.hover()
     start,end=(h.bounding_box() for h in handles.all())
     x=start['x']+start['width']/2
-    page.mouse.move(x,start['y']+start['height']/2)
+    assert handles.first.evaluate('el=>el.matches(":hover")')
     page.mouse.down()
     page.mouse.move(x,start['y']+start['height']+8,steps=4)
     expect(handles.first).to_have_attribute('aria-pressed','true')
@@ -148,8 +163,8 @@ def preview_row(page,key,path):
     error.get_by_role('button').click()
     expect(preview).to_contain_text('Reading')
     expect(preview).to_contain_text('Label 20')
-    expect(preview.locator('.child-table .ant-descriptions')).to_have_count(2)
-    expect(preview.locator('.child-table .ant-descriptions').first).to_contain_text('Revised')
+    expect(preview.locator('.child-records tbody tr')).to_have_count(2)
+    expect(preview.locator('.child-records tbody tr').first).to_contain_text('Revised')
     assert 'record=' not in page.url
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     expand.click()
@@ -161,6 +176,48 @@ def preview_row(page,key,path):
     expect(preview).to_have_count(0)
     page.remove_listener('request',observe)
     print('Lazy row expansion, relation labels, ordered children, retry and refetch PASS',flush=True)
+
+
+def child_pages(page, base, api, out):
+    address='https://example.test/'+'a'*200
+    refs=[dict(title=f'Book {i}',kind='book') for i in range(1,11)]
+    refs.append(dict(title='Last source',kind='web',url=address))
+    key=api.call('blog-articles','POST',dict(title='References',content='Text',references=refs),201)['data']['id']
+    path=f'/blog-articles/{key}'
+    requests=[]
+    def observe(request):
+        if request.url.partition('?')[0].endswith(path):
+            requests.append(request.method)
+    page.on('request',observe)
+    page.goto(base+f'/blog-articles?locale=en&record={key}')
+    section=page.get_by_role('dialog').locator('.child-table')
+    grid=section.locator('table.child-records')
+    rows=grid.locator('tbody tr')
+    expect(rows).to_have_count(10)
+    expect(grid.locator('thead th[scope=col]')).to_have_count(4)
+    expect(rows.last.locator('th[scope=row]')).to_have_text('10')
+    expect(rows.last).to_contain_text('Book 10')
+    section.locator('.ant-pagination-next button').click()
+    expect(rows).to_have_count(1)
+    expect(rows.locator('th[scope=row]')).to_have_text('11')
+    expect(rows.get_by_role('link')).to_have_attribute('href',address)
+    for width in [1440,1024,768,390]:
+        page.set_viewport_size(dict(width=width,height=900))
+        page.wait_for_timeout(300)
+        assert grid.evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+        if width==1440:
+            expect(rows.locator('td>span').first).to_be_hidden()
+        if width in (1440,390):
+            section.screenshot(path=out/f'child-details-{width}.png',animations='disabled')
+    expect(rows.locator('td>span').first).to_be_visible()
+    section.locator('.ant-pagination-prev button').press('Enter')
+    expect(rows).to_have_count(10)
+    expect(rows.first.locator('th')).to_have_text('1')
+    expect(rows.first).to_contain_text('Book 1')
+    assert requests==['GET'],requests
+    page.remove_listener('request',observe)
+    print('Child detail table, local paging, long URL and narrow labels PASS',flush=True)
 
 
 def inline_edit(page,base,api):
@@ -315,6 +372,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     add = refs.get_by_role('button', name='Add row')
     save = page.locator('.editor-actions button[type=submit]')
     add.click()
+    expect(page.locator('#references_0_title')).to_be_focused()
     page.locator('#references_0_title').fill('Research')
     expect(refs.locator('.ant-select').first).to_contain_text('Web')
     save.click()
@@ -329,6 +387,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(page.locator('input#title')).to_have_value('Research draft')
     url.fill('https://example.test/')
     add.click()
+    expect(page.locator('#references_1_title')).to_be_focused()
     page.locator('#references_1_title').fill('Handbook')
     extra=page.locator('#references_1_url')
     extra.fill('https://example.test/unsaved')
@@ -579,7 +638,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
         expect(dialog).to_contain_text('Remote article')
         for text in ['Manuals','Reviews','Remote handbook']:
             expect(dialog).to_contain_text(text)
-        expect(dialog.locator('.child-table .ant-descriptions')).to_have_count(1)
+        expect(dialog.locator('.child-records tbody tr')).to_have_count(1)
         page.goto(base+'/forum-topics?locale=en&edit='+str(topic['id']))
         expect(page.locator('#title')).to_have_value('Remote topic')
         expect(basics.locator('.ant-select')).to_contain_text('Question')
@@ -640,6 +699,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(low).to_have_value(key)
     expect(high).to_have_value('9223372036854775807')
     inline_edit(page,base,api)
+    child_pages(page,base,api,out)
     print('Title and summary search, de-duplication, range validation and refresh PASS',flush=True)
     print('Drawer re-edit, clean next form and stale input retention PASS',flush=True)
     print('Detail deep link, refresh, dark mode, save and continue PASS',flush=True)
