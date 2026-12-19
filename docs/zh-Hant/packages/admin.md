@@ -39,6 +39,10 @@ cargo build --locked
 
 獨立前端先讀取 `GET /session`。當 `login` 有值時，向該同源網址提交電子郵件和密碼。若回應中 `data.two_factor` 為 `true`，重新讀取工作階段，向 `challenge` 網址提交 `code` 或 `recovery_code`。每次提交都使用最新的 `csrf_token` 設定 `X-CSRF-TOKEN`。驗證成功傳回 204，再讀取工作階段，確認 `allowed` 為 `true` 後進入後台。
 
+啟用 [Fortify 通行密鑰](fortify.md#passkeys)，執行遷移，設定後台的精確 Origin 與 RP ID。在 HTTPS 或 localhost 下，從頭像選單進入「修改密碼」，填寫通行密鑰名稱、確認目前密碼並依裝置提示操作。登出後選擇「使用通行密鑰登入」。註冊入口依賴宿主的密碼修改與確認路由。憑證由宿主儲存，後台在登入後重新核對 `allowed`。
+
+獨立用戶端讀取 `GET /session`：宿主路由齊全時，訪客使用 `host_methods.passkey`，獲准使用者使用 `host_methods.register`。將 `options` 與 `submit` 傳給官方 Passkeys 用戶端，註冊前先向 `confirm` 提交目前密碼。宿主認證請求攜帶 `X-OpenRust-Admin: 1` 以記錄後台操作稽核。第三方登入使用 `host_methods.providers` 中的連結，須設定 `user.socialite.providers` 並註冊宿主命名路由 `user.providers.redirect`。回呼、二次驗證與最終跳轉由宿主管理。
+
 ## 角色與選單 {#roles}
 
 在「使用者管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。

@@ -9,6 +9,8 @@ use openrust::{
 use serde_json::json;
 
 pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    #[cfg(feature = "activitylog")]
+    router.push_middleware_to_group("web", std::sync::Arc::new(super::audit::HostAudit).into());
     router.group_with(super::web_group(), |router| {
         router
             .get("/session", session)
@@ -104,6 +106,55 @@ pub(super) fn effective_fields(mode: &str) -> Result<Vec<&'static str>, HttpErro
     Ok(fields)
 }
 
+// 仅暴露宿主已注册的同源命名路由，尊重 Fortify 前缀与 Socialite 提供方清单。
+fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value, HttpError> {
+    let path = |name: &str, params: &[openrust::routing::RouteParameter]| {
+        Url::route(name, params, false)
+            .ok()
+            .filter(|s| s.starts_with('/') && !s.starts_with("//") && !s.contains('\\'))
+    };
+    let mut result = json!({});
+    if !authenticated {
+        if let (Some(options), Some(submit)) = (
+            path("passkey.login-options", &[]),
+            path("passkey.login", &[]),
+        ) {
+            result["passkey"] = json!({"options":options,"submit":submit});
+        }
+        let providers = Config::get("user.socialite.providers")?.unwrap_or_default();
+        let mut links = Vec::new();
+        for name in providers
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+        {
+            if !name.is_empty()
+                && name.len() <= 64
+                && name.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_')
+                })
+                && let Some(url) = path(
+                    "user.providers.redirect",
+                    &[openrust::routing::RouteParameter::named("provider", name)],
+                )
+            {
+                links.push(json!({"name":name,"url":url}));
+            }
+        }
+        result["providers"] = json!(links);
+    } else if allowed
+        && let (Some(options), Some(submit), Some(confirm)) = (
+            path("passkey.registration-options", &[]),
+            path("passkey.store", &[]),
+            path("password.confirm.store", &[]),
+        )
+    {
+        result["register"] = json!({"options":options,"submit":submit,"confirm":confirm});
+    }
+    Ok(result)
+}
+
 fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let authenticated = Auth::user(request).await?.is_some();
@@ -128,6 +179,7 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             fields.into_iter().map(str::to_owned).collect()
         };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
+            "host_methods":if login.is_some(){Some(host_methods(authenticated,allowed)?)}else{None},
             "login":login,"login_fields":fields,"login_methods":methods,"code_interval":interval,
             "password_update":if allowed {super::profile::password_path()?} else {None},
             "challenge":Url::route("two-factor.login.store",&[],false).ok()});

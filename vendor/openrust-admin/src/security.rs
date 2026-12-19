@@ -89,9 +89,7 @@ impl crate::SettingsPage for Security {
     }
     fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
         Box::pin(async move {
-            if super::session::host_login()? {
-                return Ok(());
-            }
+            // 即使宿主暂时接管登录，也不能保存卸载宿主认证后无法使用的内置策略。
             if self.password_login && super::session::effective_fields(&self.login_mode)?.is_empty()
             {
                 return Err(

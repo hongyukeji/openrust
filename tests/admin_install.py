@@ -22,6 +22,64 @@ import urllib.error
 import urllib.request
 
 
+def passkey_login(base,credentials,db):
+    from playwright.sync_api import sync_playwright,expect
+    with sync_playwright() as pw,pw.chromium.launch() as browser:
+        context=browser.new_context(locale='en-US')
+        page=context.new_page()
+        dev=context.new_cdp_session(page)
+        dev.send('WebAuthn.enable')
+        dev.send('WebAuthn.addVirtualAuthenticator',{'options':dict(protocol='ctap2',transport='internal',hasResidentKey=True,hasUserVerification=True,isUserVerified=True,automaticPresenceSimulation=True)})
+        api=base+'/api/admin/v1/'
+        def session():return context.request.get(api+'session').json()['data']
+        page.goto(base+'/admin?tab=password')
+        expect(page.locator('.passkey-login')).to_be_visible()
+        page.locator('[autocomplete=username]').fill(credentials['email'])
+        page.locator('[autocomplete=current-password]').fill(credentials['password'])
+        page.keyboard.press('Enter')
+        panel=page.locator('.register-passkey')
+        panel.locator('input#name').fill('Admin browser')
+        panel.locator('[autocomplete=current-password]').fill('incorrect')
+        with page.expect_response(lambda r:r.url.endswith('/user/confirm-password')) as rejected:
+            panel.locator('button[type=submit]').click()
+        assert rejected.value.status==422
+        expect(panel.locator('.ant-alert-error')).to_be_visible()
+        panel.locator('[autocomplete=current-password]').fill(credentials['password'])
+        with page.expect_response(lambda r:r.url.endswith('/user/passkeys') and r.request.method=='POST') as saved:
+            panel.locator('button[type=submit]').click()
+        assert saved.value.ok,saved.value.text()
+        assert saved.value.json()['name']=='Admin browser'
+        assert context.request.post(api+'logout',headers={'X-CSRF-TOKEN':session()['csrf_token'],'Accept':'application/json'},data={}).status==204
+        page.reload(wait_until='networkidle')
+        before=session()
+        assert not before['authenticated'] and 'register' not in before['host_methods']
+        with page.expect_response(lambda r:r.url.endswith('/passkeys/login')) as signed:
+            page.locator('.passkey-login').click()
+        assert signed.value.ok,signed.value.text()
+        expect(page.locator('.workspace')).to_be_visible()
+        after=session()
+        assert after['allowed'] and after['csrf_token']!=before['csrf_token']
+        assert context.request.get(api+'me').json()['data']['id']==1
+        for event,action in [('login','passkey'),('login','password'),('passkeys.store','passkey')]:
+            rows=context.request.get(api+'audit?event=admin.api.'+event).json()['data']['items']
+            assert any(row.get('action')==action and row['actor']=='1' and 200<=row['status']<300 for row in rows),rows
+        assert context.request.post(api+'logout',headers={'X-CSRF-TOKEN':after['csrf_token'],'Accept':'application/json'},data={}).status==204
+        with closing(sqlite3.connect(db)) as connection,connection:
+            connection.execute('INSERT INTO admin_suspensions(user_id) VALUES (1)')
+        page.reload(wait_until='networkidle')
+        with page.expect_response(lambda r:r.url.endswith('/passkeys/login')) as signed:
+            page.locator('.passkey-login').click()
+        assert signed.value.ok
+        denied=session()
+        assert denied['authenticated'] and not denied['allowed'] and 'register' not in denied['host_methods']
+        assert context.request.get(api+'me',headers={'Accept':'application/json'}).status==403
+        expect(page.locator('.workspace')).to_have_count(0)
+        assert context.request.post(api+'logout',headers={'X-CSRF-TOKEN':denied['csrf_token'],'Accept':'application/json'},data={}).status==204
+        with closing(sqlite3.connect(db)) as connection,connection:
+            connection.execute('DELETE FROM admin_suspensions WHERE user_id=1')
+        print('Admin Fortify WebAuthn enrollment, sign-in, audit and suspension PASS')
+
+
 def fortify_login(request, api, session, credentials):
     from init_full_acceptance import totp
 
@@ -254,6 +312,8 @@ def run(root, args):
         credentials = {'email': 'admin@example.test', 'password': 'admin-session-fixture'}
         request(api + 'login', 403, credentials)
         if args.fortify:
+            if args.passkey:
+                passkey_login(base,credentials,db)
             login = fortify_login(request, api, session, credentials)
         else:
             login = json.loads(request(api + 'login', 200, credentials, token))['data']
@@ -855,9 +915,8 @@ def run(root, args):
         security_data=json.loads(request(security))['data']
         defaults=security_data['values']
         assert defaults==dict(password_min=12,attempts=5,decay_seconds=60,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
-        if not args.fortify:
-            for invalid in [dict(password_login=False),dict(sms_code=True),dict(code_interval=15),dict(code_ttl=601),dict(code_attempts=6),dict(code_ttl=60,code_interval=120),dict(code_daily=21)]:
-                request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
+        for invalid in [dict(password_login=False),dict(sms_code=True),dict(code_interval=15),dict(code_ttl=601),dict(code_attempts=6),dict(code_ttl=60,code_interval=120),dict(code_daily=21)]:
+            request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
         assert security_data['context']['host_login']==bool(args.fortify)
         first=security_data
         assert first['parameters']['attempts']==dict(default=5,overridden=False,locked=False)
@@ -1877,6 +1936,7 @@ if __name__ == '__main__':
     parser.add_argument('--site-settings', action='store_true', help='验证指南中的网站设置组')
     parser.add_argument('--create-admin', action='store_true', help='通过 POSIX 伪终端创建首位管理员')
     parser.add_argument('--fortify', action='store_true', help='验证安装 Fortify 后的两步登录')
+    parser.add_argument('--passkey', action='store_true', help='配合 --fortify 验证 Chromium 虚拟认证器注册和登录')
     parser.add_argument('--preview', type=int)
     parser.add_argument('--inertia-build', type=Path, help='使用已构建的 Inertia public/build 目录验证首页')
     with tempfile.TemporaryDirectory(prefix='admin-host-') as directory:

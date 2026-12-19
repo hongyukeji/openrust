@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 L01 宿主通行密钥注册、登录与认证审计
+
+隔离源码运行 `fortify:install`，关闭宿主视图，开启 `email-verification`，重编译 `admin,fortify`，执行 `tests/admin_install.py --binary <制品> --fortify --passkey`。macOS SQLite、localhost、Chromium CTAP2 虚拟认证器通过：错误密码拒绝，头像菜单密码页确认后注册，退出后使用可发现凭据登录，会话令牌轮换，核对密码、注册和通行密钥登录审计；停用后同一凭据仅能登录宿主，后台返回 403 且不展示注册入口。原 Fortify 双因素挑战和恢复码重放拒绝通过。修正宿主接管时可写入无效备用登录标识的缺口。宿主审计标头只用于区分客户端，不作为授权依据。
+
+官方客户端按需加载并随制品保留许可。`module-admin --all-features` 38 通过、3 忽略；双包严格 Clippy、工作区格式、前端与三语内容检查通过。Socialite 仅验宿主命名路由前缀、提供方过滤和缺失路由隐藏，第三方回调联调、实体认证器和通行密钥列表及删除待验。18889 旧宿主副本回归密码及 Telnyx 模拟短信登录；18888 更新 `app-Cu20rQZj.js`，`before-hostkeys.sqlite` 与 36 表核对一致，未安装 Fortify 的开发站仍仅显示已配置密码方式。
+
 ## 2026-12-19 L01／S03／S05 密码、短信和邮件验证码
 
 密码标识与独立免密通道分离。复用本仓 Fortify 两步认证的 Guard 登录与会话轮换、`RateLimiter::reserve`、Cache 原子占位、现有后台 SMTP 和官方短信通知通道。短信 `log` 不可作为凭据来源。`POST /login/code` 仅向唯一绑定且有后台准入的账号投递；`POST /login` 复核会话、绑定、Gate、停用状态、有效期和消费标记。缓存使用应用密钥签名，不保存明文验证码。默认关闭免密方式，保留宿主登录接管边界。

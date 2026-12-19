@@ -7,6 +7,53 @@ use serde_json::{Value, json};
 
 pub(super) struct Audit;
 
+/// 标头只区分后台客户端；身份及结果以宿主处理后的会话和准入检查为准。
+pub(super) struct HostAudit;
+
+impl Middleware for HostAudit {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            if request.method() != openrust::http::Method::POST
+                || request.header("x-openrust-admin") != Some("1")
+            {
+                return Ok(next.run(request).await);
+            }
+            let (event, action) = match request.route_name() {
+                Some("passkey.login") => ("admin.api.login", "passkey"),
+                Some("passkey.store") => ("admin.api.passkeys.store", "passkey"),
+                Some("login.store") => ("admin.api.login", "password"),
+                Some("two-factor.login.store") => ("admin.api.login", "two_factor"),
+                _ => return Ok(next.run(request).await),
+            };
+            let response = next.run(request).await;
+            let login = event == "admin.api.login";
+            let actor = if !login || response.status().is_success() {
+                identity(request).await
+            } else {
+                None
+            };
+            // 密码通过但仍待二次挑战时，尚未完成登录。
+            if response.status().is_success()
+                && (actor.is_none() || !super::session::allowed(request).await.unwrap_or(false))
+            {
+                return Ok(response);
+            }
+            let mut properties = json!({"action":action,"status":response.status().as_u16()});
+            if login {
+                properties["ip"] = json!(request.get_client_ip());
+            }
+            if record(event, actor, properties).await.is_err() {
+                openrust::report(std::io::Error::other("后台宿主认证审计写入失败"));
+            }
+            Ok(response)
+        })
+    }
+}
+
 #[derive(Clone)]
 pub struct ActionInfo(pub &'static str, pub Vec<i64>);
 

@@ -40,7 +40,9 @@ function BrandMark(){
 }
 const tab = '@'+new URLSearchParams(location.search).get('tab')
 const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
-type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];code_interval?:number;password_update?:string; challenge?: string }
+type KeyRoutes={options:string;submit:string}
+type HostMethods={passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
+type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }
 let csrf = ''
 
 class RequestError extends Error {
@@ -52,7 +54,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     if (url.origin !== location.origin) throw new Error(notice.origin)
     const response = await fetch(url, {
         method, credentials: 'same-origin',
-        headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}), ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf }) },
+        headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}), ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf, 'X-OpenRust-Admin':'1' }) },
         body: body instanceof FormData ? body : JSON.stringify(body),
     })
     if (response.status === 204) return { data: undefined as T, message: '' }
@@ -427,7 +429,34 @@ function MyDevices(){
     </div>
 }
 
-function ChangePassword({path,minimum}:{path:string;minimum:number}) {
+const [keyLogin,keyRegister,keyName,keyError]=language==='zh-Hans'?['使用通行密钥登录','添加通行密钥','通行密钥名称','通行密钥操作未完成，请重试。']:language==='zh-Hant'?['使用通行密鑰登入','新增通行密鑰','通行密鑰名稱','通行密鑰操作未完成，請重試。']:['Sign in with a passkey','Add a passkey','Passkey name','Passkey operation did not finish. Try again.']
+async function passkeys(){
+    const {Passkeys}=await import('../../../../vendor/openrust-fortify/stubs/starter/passkeys.js')
+    Passkeys.configure({fetch:{headers:{'X-CSRF-TOKEN':csrf,'X-OpenRust-Admin':'1'}}})
+    return Passkeys
+}
+function RegisterPasskey({routes}:{routes:KeyRoutes&{confirm:string}}){
+    const [form]=Form.useForm()
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    const {message}=App.useApp()
+    async function register({password,name}:{password:string;name:string}){
+        setBusy(true);setError('')
+        try{
+            await request(routes.confirm,'POST',{password})
+            const key=await (await passkeys()).register({name:name.trim(),routes})
+            message.success(`${rowText.success} · ${key.name}`);form.resetFields()
+        }catch(e){setError(e instanceof RequestError?e.message:keyError)}finally{form.resetFields(['password']);setBusy(false)}
+    }
+    return <Form className="register-passkey" form={form} layout="vertical" style={{maxWidth:480,marginTop:28}} onFinish={register} disabled={busy}>
+        <Typography.Title level={5}>{keyRegister}</Typography.Title>
+        {error&&<Alert type="error" title={error}/>}
+        <Form.Item label={keyName} name="name" rules={[{required:true,whitespace:true}]}><Input maxLength={80}/></Form.Item>
+        <Form.Item label={accountText.currentPassword} name="password" rules={[{required:true}]}><Input.Password autoComplete="current-password"/></Form.Item>
+        <Button htmlType="submit" loading={busy}>{keyRegister}</Button>
+    </Form>
+}
+function ChangePassword({path,minimum,register}:{path:string;minimum:number;register?:HostMethods['register']}) {
     const [form]=Form.useForm()
     const [busy,setBusy]=useState(false)
     const [error,setError]=useState('')
@@ -463,6 +492,7 @@ function ChangePassword({path,minimum}:{path:string;minimum:number}) {
             <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
         </Form>
         {direct&&<div style={{marginTop:24}}><OtherSessions/></div>}
+        {register&&window.isSecureContext&&!!window.PublicKeyCredential&&<RegisterPasskey routes={register}/>}
     </Card>
 }
 
@@ -526,7 +556,14 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         setSession(data)
     }
     useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
-    if (session?.allowed) return <Dashboard prefs={prefs} passwordPath={session.password_update} refreshSession={refresh}/>
+    if (session?.allowed) return <Dashboard prefs={prefs} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
+    const keyRoutes=session?.host_methods?.passkey
+    async function verifyKey(){
+        if(!keyRoutes||busy)return
+        setBusy(true);setError('')
+        try{await (await passkeys()).verify({routes:keyRoutes});await refresh()}
+        catch{setError(keyError)}finally{setBusy(false)}
+    }
     const identifiers = session?.login_fields ?? ['email']
     const methods=session?.login?['password']:session?.login_methods??['password']
     const method=methods.includes(choice)?choice:methods[0]
@@ -580,6 +617,8 @@ function Admin({prefs}:{prefs:PreferencesState}) {
                     <Form.Item name="password" label={text.password} rules={[{ required: true }]}><Input.Password prefix={<LockOutlined/>} autoComplete="current-password"/></Form.Item>
                 </>}
                 <Button block loading={busy} type="primary" htmlType="submit">{challenge ? text.verify : text.signIn}</Button>
+                {!challenge&&keyRoutes&&window.isSecureContext&&!!window.PublicKeyCredential&&<Button block className="passkey-login" disabled={busy} style={{marginTop:12}} onClick={verifyKey}>{keyLogin}</Button>}
+                {!challenge&&session.host_methods?.providers?.map(p=><Button block style={{marginTop:12}} key={p.name} href={p.url} disabled={busy}>{text.signIn} · {p.name}</Button>)}
             </Form>}
     </section></div></main>
 }
@@ -1366,7 +1405,7 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 
-function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>}) {
+function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>;register?:HostMethods['register']}) {
     const [resource,setResource]=useState<string>(()=>history.state?.adminPage??initialResource)
     const [revision,setRevision]=useState(0)
     const [favorites,setFavorites]=useState<string[]>([])
@@ -1581,7 +1620,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={{...prefs,layout:override,setLayout}} primary={primary} siteLayout={siteLayout}/> :
                 resource === '@devices' && passwordPath==='me/password' ? <MyDevices/> :
-                resource === '@password' ? passwordPath ? <ChangePassword minimum={minimum} path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@password' ? passwordPath ? <ChangePassword minimum={minimum} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory minimum={minimum} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :

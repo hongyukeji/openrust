@@ -701,6 +701,36 @@ async fn audit_is_scoped_paginated_and_does_not_change_write_results() {
 }
 
 #[tokio::test]
+async fn host_login_exposes_only_registered_provider_routes() {
+    use openrust::http::{HttpError, HttpFuture, Request, Response};
+    fn endpoint(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async { Ok(Response::no_content()) })
+    }
+    let mut app=TestApp::create(|b|b.with_config(|_,_|Ok([
+        ("app".into(),json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
+        ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:"}}})),
+        ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
+        ("session".into(),json!({"driver":"array","cookie":"admin_session"})),
+        ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}}})),
+        ("user".into(),json!({"socialite":{"providers":["github","../invalid","https://example.test"]}})),
+    ].into())).with_route_files(openrust::foundation::configuration::Routing::default().web(|router:&mut openrust::routing::Router|{
+        router.post("/account/sign-in",endpoint).name("login.store");
+        router.get("/account/oauth/{provider}",endpoint).name("user.providers.redirect");
+        router.get("/account/options",endpoint).name("passkey.login-options");
+        Ok(())
+    })).with_providers(openrust_admin::package_providers())).unwrap();
+    app.boot().await.unwrap();
+    let guest = app.get("/api/admin/v1/session").await.unwrap();
+    guest
+        .assert_ok()
+        .assert_json_path("data.login", "/account/sign-in")
+        .assert_json_path(
+            "data.host_methods",
+            json!({"providers":[{"name":"github","url":"/account/oauth/github"}]}),
+        );
+}
+
+#[tokio::test]
 async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
     let mut app = application().await;
     let session = app.get("/api/admin/v1/session").await.unwrap();

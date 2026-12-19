@@ -39,6 +39,10 @@ When Fortify is enabled, the dashboard uses the host application's login flow. I
 
 For a separate frontend, start with `GET /session`. If `login` is set, post the email and password to that same-origin URL. If the response contains `data.two_factor` set to `true`, fetch the session again and post either `code` or `recovery_code` to the `challenge` URL. Set `X-CSRF-TOKEN` to the latest `csrf_token` on each submission. After a successful challenge returns 204, fetch the session again and check that `allowed` is `true` before opening the dashboard.
 
+Enable [Fortify Passkeys](fortify.md#passkeys), run its migrations and configure the exact Admin origin and RP ID. On HTTPS or localhost, open **Change password** from the avatar menu, name the passkey, confirm your current password and follow the device prompt. Sign out and choose **Sign in with a passkey**. Registration requires the host password update and confirmation routes. The host stores the credential. Admin rechecks `allowed` after sign-in.
+
+For independent clients, `GET /session` exposes `host_methods.passkey` to guests and `host_methods.register` to admitted users when the corresponding routes exist. Pass `options` and `submit` to the official Passkeys client. Confirm the password at `confirm` before enrollment. Send `X-OpenRust-Admin: 1` on host authentication requests for Admin activity logging. For Socialite, use `host_methods.providers` links. They require `user.socialite.providers` and the host's named `user.providers.redirect` route. The host controls callbacks, challenges and the final redirect.
+
 ## Roles and menus {#roles}
 
 Open **User management** (`/admin/roles?tab=members`) in the role menu group. Search by name or user ID and select **Edit** to add or remove individual roles. The directory lists application users other than yourself, including users without admin roles. It shows only roles you can assign. An empty role list does not rule out other permissions.
