@@ -1218,6 +1218,8 @@ For a job generated with `make:job`, put the cleanup in the job’s `failed` met
 
 ### Retrying failed jobs {#retrying-failed-jobs}
 
+With `database-uuids`, concurrent retries to Redis, Beanstalkd or SQS claim the unchanged failure in a database transaction before publishing. A rejected push rolls back the claim. If the broker accepted the message but the acknowledgement or database commit was lost, check the original job UUID before retrying. The broker and database do not share a transaction. Queue filters match case exactly.
+
 Run `queue:failed` for the failure IDs. Pass one or more IDs to `queue:retry`, or select all failures for a named queue. Use `all` to retry across queues. Repeat `--range` for inclusive ranges on providers that expose numeric IDs. The default database provider exposes UUIDs.
 
 ```sh

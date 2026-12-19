@@ -60,6 +60,13 @@ pub trait FailedJobProviderInterface: Send + Sync {
     fn forget_retry<'a>(&'a self, job: &'a FailedJob) -> QueueFuture<'a, QueueResult<bool>> {
         self.forget(&job.id)
     }
+    /// 为外部队列重试开启失败记录事务。提供此能力时必须支持同事务条件删除。
+    fn begin_retry<'a>(
+        &'a self,
+        _job: &'a FailedJob,
+    ) -> QueueFuture<'a, QueueResult<Option<Transaction>>> {
+        Box::pin(async { Ok(None) })
+    }
     /// Remove an unchanged failure inside the queue transaction if both stores share it.
     fn forget_retry_in_transaction<'a>(
         &'a self,

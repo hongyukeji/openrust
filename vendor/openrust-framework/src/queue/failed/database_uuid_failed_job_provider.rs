@@ -118,7 +118,7 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 .use_write_pdo()
                 .order_by_desc("id");
             if let Some(queue) = queue {
-                query = query.r#where("queue", "=", queue);
+                query = query.where_exact_text("queue", queue);
             }
             query
                 .pluck_values("uuid")
@@ -139,6 +139,7 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 .table(&self.table)
                 .use_write_pdo()
                 .r#where("uuid", "=", id)
+                .where_exact_text("uuid", id)
                 .first_row()
                 .await
                 .map_err(backend)?
@@ -153,6 +154,7 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 .connection
                 .table(&self.table)
                 .r#where("uuid", "=", id)
+                .where_exact_text("uuid", id)
                 .delete()
                 .await
                 .map_err(backend)?
@@ -171,6 +173,19 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 return Ok(false);
             };
             delete_retry_payload(table(), job, &stored).await
+        })
+    }
+
+    fn begin_retry<'a>(
+        &'a self,
+        _job: &'a FailedJob,
+    ) -> QueueFuture<'a, QueueResult<Option<Transaction>>> {
+        Box::pin(async move {
+            self.connection
+                .begin_transaction()
+                .await
+                .map(Some)
+                .map_err(backend)
         })
     }
 
@@ -231,7 +246,7 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
                 query = query.r#where("failed_at", "<=", super::timestamp(before))
             }
             if let Some(queue) = queue {
-                query = query.r#where("queue", "=", queue)
+                query = query.where_exact_text("queue", queue)
             }
             query.delete().await.map_err(backend)?;
             Ok(())
@@ -242,10 +257,11 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
 fn retry_row<'a>(query: Builder<'a>, job: &FailedJob) -> Builder<'a> {
     query
         .r#where("uuid", "=", job.id.as_str())
-        .r#where("connection", "=", job.connection.as_str())
-        .r#where("queue", "=", job.queue.as_str())
+        .where_exact_text("uuid", &job.id)
+        .where_exact_text("connection", &job.connection)
+        .where_exact_text("queue", &job.queue)
         .r#where("failed_at", "=", job.failed_at.as_str())
-        .r#where("exception", "=", job.exception.as_str())
+        .where_exact_text("exception", &job.exception)
 }
 
 async fn delete_retry_payload(
@@ -254,7 +270,7 @@ async fn delete_retry_payload(
     payload: &str,
 ) -> QueueResult<bool> {
     Ok(retry_row(query, job)
-        .r#where("payload", "=", payload)
+        .where_exact_text("payload", payload)
         .delete()
         .await
         .map_err(backend)?
@@ -306,10 +322,10 @@ impl super::CountableFailedJobProvider for DatabaseUuidFailedJobProvider {
             let mut query = self.connection.table(&self.table).use_write_pdo();
             if let Some(connection) = connection.filter(|value| !value.is_empty() && *value != "0")
             {
-                query = query.r#where("connection", "=", connection)
+                query = query.where_exact_text("connection", connection)
             }
             if let Some(queue) = queue.filter(|value| !value.is_empty() && *value != "0") {
-                query = query.r#where("queue", "=", queue)
+                query = query.where_exact_text("queue", queue)
             }
             query.count_column("*").await.map_err(backend)
         })

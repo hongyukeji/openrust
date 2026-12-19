@@ -1139,6 +1139,36 @@ impl QueueManager {
                 None => transaction.roll_back(None).await.map_err(backend)?,
             }
         }
+        // 外部队列不能参与失败表事务。先条件删除以串行化竞争者，收到入队确认后才提交。
+        let external = match &configured.batch_backend {
+            #[cfg(feature = "redis")]
+            BatchBackend::Redis(_) => true,
+            #[cfg(feature = "sqs")]
+            BatchBackend::Sqs(_) => true,
+            BatchBackend::Beanstalkd => true,
+            BatchBackend::Database(_) | BatchBackend::Failover(_) | BatchBackend::Unsupported => {
+                false
+            }
+        };
+        if external && let Some(mut tx) = failures.begin_retry(&claim).await? {
+            let claimed = failures
+                .forget_retry_in_transaction(&claim, &mut tx)
+                .await?
+                .ok_or(QueueError::InvalidConfiguration)?;
+            if !claimed {
+                tx.roll_back(None).await.map_err(backend)?;
+                return Ok((false, None));
+            }
+            let id = match configured.queue.push(&payload, queue).await {
+                Ok(id) => id,
+                Err(error) => {
+                    tx.roll_back(None).await.map_err(backend)?;
+                    return Err(error);
+                }
+            };
+            tx.commit().await.map_err(backend)?;
+            return Ok((true, id));
+        }
         let id = configured.queue.push(&payload, queue).await?;
         failures.forget_retry(&claim).await?;
         Ok((true, id))
