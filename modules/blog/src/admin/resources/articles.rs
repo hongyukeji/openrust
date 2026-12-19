@@ -70,6 +70,7 @@ impl Resource for Articles {
     }];
     const SEARCH: &'static [&'static str] = &["title", "summary"];
     const DASHBOARD_COUNT: bool = true;
+    const INLINE_EDIT: &'static [&'static str] = &["title"];
     const RANGE_FILTERS: &'static [&'static str] = &["id"];
     const EXPORT: bool = true;
     const FORM_SECTIONS: &'static [FormSection] = &[

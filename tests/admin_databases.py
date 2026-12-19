@@ -146,9 +146,18 @@ def check_trash(client,peer,sql):
             sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{grant}'")
             try:
                 peer.call(path,method,body,403)
-                assert name not in peer.call('schemas/'+resource)['data']['actions']
+                schema=peer.call('schemas/'+resource)['data']
+                assert name not in schema['actions']
+                if name in ('view','update'):
+                    assert schema['inline_edit']==[],schema
             finally:
                 sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{grant}')")
+        inline=['title' if resource=='blog-articles' else 'kind']
+        assert peer.call('schemas/'+resource)['data']['inline_edit']==inline
+        revoked('view',item,'GET',None)
+        revoked('update',item,'PATCH',dict(version(1),title='No access'))
+        assert client.call(item)['data']['title']==data['title']
+        assert peer.call('schemas/'+resource)['data']['inline_edit']==inline
         assert not peer.call(trash)['data']
         peer.call(item+'/force','DELETE',version(1),404)
         client.call(item+'/restore','POST',version(1),404)

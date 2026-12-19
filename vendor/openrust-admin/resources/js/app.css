@@ -293,3 +293,8 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .column-grip:hover::before,.column-grip:focus-visible::before,.column-grip.dragging::before {inset-block:0;border-color:var(--accent)}
 .column-grip.dragging {z-index:5}
 .resizable-column:has(.dragging) {overflow:visible;z-index:4}
+
+.inline-field {display:flex;align-items:center;gap:4px}
+.inline-field>span {overflow:hidden;text-overflow:ellipsis}
+.inline-editor {width:min(300px,calc(100vw - 68px));max-height:72vh;overflow:auto;padding:3px}
+.inline-editor .ant-select {width:100%}

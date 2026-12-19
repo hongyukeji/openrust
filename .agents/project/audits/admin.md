@@ -12,6 +12,14 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 单字段行内编辑 {#inline-edit}
+
+以 `f43331e93` 的隔离源码为基线。核对 [Table 可编辑单元格](https://ant.design/components/table/) 和 [TextInputColumn](https://filamentphp.com/docs/4.x/tables/columns/text-input)。资源声明 `INLINE_EDIT`，表单、规则、授权和版本检查沿用已有 PATCH，用户显式保存。限制为带版本的非树形资源、同时出现在表格和表单的非长文本且非联动目标字段。文章声明标题，主题声明类型。回收站禁止编辑。
+
+- 通过构建守卫执行 `npm run build`、`cargo build --locked --features admin,blog,forum` 和 `--features blog,forum`，两种制品均通过 `admin:openapi`、TypeScript 严格检查和 `tests/admin_relations_client.mts` 真实请求。`tests/admin_databases.py --driver sqlite|mysql|pgsql --binary <应用> --require-modules` 三库双进程均验证撤回查看或修改权限后隐藏入口、对应请求 403、重新授权后恢复及记录不变。
+- Chromium 首轮发现空内容阻止弹层打开，补标题后再现跨行草稿串值，改为每次打开独立表单。`tests/admin_relations.py` 重验切换行、Esc、422、409 保留草稿、仅提交标题及版本、引用内容不变、390 宽度主题字典保存。`tests/admin_navigation.py` 复验当前组合 36 个入口的桌面及移动宽度。未覆盖每个字段类型、实体手机或所有角色。
+- Admin 全特性 53、无默认特性 41 项通过，手动预览分别忽略 3、2 项。`--final-checks`、三语内容、VitePress 构建、浏览器和两个基址各 6909 个链接通过。最终命令退出 0，见 `target/tmp/admin-relations/{ui36b,combined36b,browser36b,navigation36b,b36b-*,db36-*,ts36,ts-api36,docs36}.log`。
+
 ## 2026-12-20 表格列宽与本地偏好 {#column-widths}
 
 基于 `4c420d673` 的隔离源码，核对 [Table 表头扩展](https://ant.design/components/table/)、[列宽调整](https://tanstack.com/table/latest/docs/guide/column-sizing)和浏览器[指针捕获](https://developer.mozilla.org/en-US/docs/Web/API/Element/setPointerCapture)。继续用 ProTable、已有 `usePreference` 和浏览器原生事件。拖动时只移动分隔线，松开才写宽度。偏好按后台路径、账号及资源区分。仅处理可见的资源数据列，保留操作列和选择框原有逻辑。

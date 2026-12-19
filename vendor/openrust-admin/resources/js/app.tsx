@@ -28,7 +28,8 @@ import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
 import { treeText, editorText, trashText } from './languages'
-import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
+import { EditOutlined } from '@ant-design/icons'
+import { type FormInstance, Modal, Popover, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = ValueField & { only_when_required?:boolean; name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
@@ -40,6 +41,7 @@ type Schema = {
     edit_layout?:FormLayout
     search_columns?:string[]
     range_filters?:string[]
+    inline_edit?:string[]
     soft_deletes?:boolean
     selects?: Relation[]
     children?: ChildTable[]
@@ -220,6 +222,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const trashed=new URLSearchParams(location.search).get('trash')==='1'
     const bulk = trashed?[]:schema.custom.filter(action => action.bulk)
     const [command,setCommand]=useState<{action:Schema['custom'][number];path:string;rows:Row[];ids?:React.Key[]}>()
+    // 弹层退出动画可能与下一行重叠。每次打开都绑定独立的表单实例。
+    const [inline,setInline]=useState<{field:string; row:Row; editor:React.RefObject<FormInstance|null>}>()
     const [argumentsForm]=Form.useForm()
     const [form] = Form.useForm()
     const table = useRef<ActionType>(undefined)
@@ -350,7 +354,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             message.error((error as Error).message)
         }
     }
-    async function mutate(path: string, method: string, values?: unknown, next:'return'|'create'|'edit'='return') {
+    async function mutate(path: string, method: string, values?: unknown, next:'return'|'create'|'edit'|'inline'='return') {
         if(saving)return
         setSaving(true)
         try {
@@ -365,6 +369,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 return
             }
             setSelection([])
+            setInline(undefined)
             setCommand(undefined)
             if(panel?.mode==='view')showRecord()
             setPanel(undefined)
@@ -375,15 +380,15 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 setPanel({mode:'create',parent:panel?.parent})
             }else if(target)await open('edit',{id:target})
         } catch (error) {
-            if (error instanceof RequestError && error.fields && (panel || command)) {
-                const active = command ? argumentsForm : form
+            if (error instanceof RequestError && error.fields && (panel || command || next==='inline')) {
+                const active = next==='inline'?inline?.editor.current:command ? argumentsForm : form
                 const issues=Object.entries(error.fields).map(([key, errors]) => ({
                     name:key.split('.').map(part=>/^\d+$/.test(part)?Number(part):part),errors,
                 }))
-                if (!command) flow.current?.reveal(issues[0]?.name[0])
-                active.setFields(issues)
+                if (!command && next!=='inline') flow.current?.reveal(issues[0]?.name[0])
+                active?.setFields(issues)
                 const first=issues[0]?.name
-                if (first && active.getFieldInstance(first)) requestAnimationFrame(()=>active.scrollToField(first,{block:'center',focus:true}))
+                if (first && active?.getFieldInstance(first)) requestAnimationFrame(()=>active.scrollToField(first,{block:'center',focus:true}))
                 else message.error(issues[0]?.errors[0]??error.message)
             } else message.error((error as Error).message)
         } finally { setSaving(false) }
@@ -477,11 +482,34 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
             <Button type="link">{a.label}</Button>
         </Popconfirm>)
+    function cell(f:Field,row:Row) {
+        const value=display(f,row)
+        if(!can('update')||!can('view')||!schema.version_column||!schema.inline_edit?.includes(f.name))return value
+        const active=inline?.field===f.name&&inline.row.id===row.id?inline.row:undefined
+        const label=rowText.edit+' · '+f.label
+        return <div className="inline-field">
+            <span>{value}</span>
+            <Popover trigger="click" title={label} destroyOnHidden open={!!active} fresh
+                onOpenChange={open=>{
+                    if(!saving)setInline(previous=>open?{field:f.name,row,editor:React.createRef<FormInstance>()}:previous?.field===f.name&&previous.row.id===row.id?undefined:previous)
+                }}
+                content={active&&<Form ref={inline?.editor} name={`inline_${active.id}_${f.name}`} className="inline-editor" layout="vertical" clearOnDestroy
+                    initialValues={{[f.name]:active[f.name]}} disabled={saving}
+                    onDoubleClick={e=>e.stopPropagation()}
+                    onKeyDown={e=>{if(e.key==='Escape'&&!saving){e.stopPropagation();setInline(undefined)}}}
+                    onFinish={input=>mutate(resource+'/'+active.id,'PATCH',{[f.name]:input[f.name],...versions([active])},'inline')}>
+                    {fieldInput(f,schema.form)}
+                    <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
+                </Form>}>
+                <Button type="text" size="small" icon={<EditOutlined/>} aria-label={label} title={label} disabled={saving}/>
+            </Popover>
+        </div>
+    }
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, ...sizing(f.name,f.label), sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
-        render: (_, row) => display(f, row),
+        render: (_, row) => cell(f, row),
     }))
     const searchLabel=schema.search_columns?.map(key=>field(key).label).join(' / ') || rowText.records
     if(schema.searchable)columns.unshift({title:searchLabel,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})

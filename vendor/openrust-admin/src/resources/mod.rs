@@ -301,6 +301,8 @@ pub trait Resource: Send + Sync + 'static {
     const EDIT_LAYOUT: FormLayout = Self::CREATE_LAYOUT;
     /// 为列出的字段单独登记读写能力；写入还要求可读。主键不可隐藏。
     const PROTECTED_FIELDS: &'static [&'static str] = &[];
+    /// 在版本化资源的列表中编辑单个字段。仍通过同一 PATCH 入口和字段授权。
+    const INLINE_EDIT: &'static [&'static str] = &[];
     /// 仅在当前账号可见的文本列表列中搜索，任意列命中即可。
     const SEARCH: &'static [&'static str] = &[];
     /// 开放包含边界的整数范围筛选。只接受声明过的可见列表列。
@@ -970,6 +972,17 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         || form
             .iter()
             .any(|f| f.name == "id" || f.write_rules.is_none())
+        || R::INLINE_EDIT.iter().enumerate().any(|(i, &name)| {
+            R::TREE.is_some()
+                || R::VERSION_COLUMN.is_none()
+                || R::INLINE_EDIT[..i].contains(&name)
+                || !grid.iter().any(|field| {
+                    field.name == name
+                        && field.kind != FieldType::Textarea
+                        && field.conditions().is_empty()
+                        && form.contains(field)
+                })
+        })
         || R::RANGE_FILTERS.iter().enumerate().any(|(i, &name)| {
             R::TREE.is_some()
                 || R::RANGE_FILTERS[..i].contains(&name)
@@ -1351,6 +1364,15 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         }
         let user = actor(request).await?;
         let view = actions.contains(&"view");
+        let inline_edit: Vec<_> = R::INLINE_EDIT
+            .iter()
+            .copied()
+            .filter(|name| {
+                view && actions.contains(&"update")
+                    && writable.contains(name)
+                    && !access.hidden.contains(name)
+            })
+            .collect();
         let mut slots = BTreeMap::new();
         for (slot, allowed) in [
             (ResourceSlot::Header, true),
@@ -1389,6 +1411,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
+                "inline_edit":inline_edit,
                 "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom,
                 "search_columns":R::SEARCH.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>(),
                 "range_filters":R::RANGE_FILTERS.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>()

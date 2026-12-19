@@ -20,6 +20,7 @@ impl Resource for Topics {
     const TRANSLATIONS: Option<&'static str> = Some("forum::admin.topics");
     const SEARCH: &'static [&'static str] = &["title"];
     const DASHBOARD_COUNT: bool = true;
+    const INLINE_EDIT: &'static [&'static str] = &["kind"];
     const EXPORT: bool = true;
     const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];
     const CREATE_LAYOUT: FormLayout = FormLayout::Dividers;

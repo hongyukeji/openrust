@@ -108,6 +108,73 @@ def widths(page):
     print('Width after drag, reload, keyboard and reset PASS',flush=True)
 
 
+def inline_edit(page,base,api):
+    # 两种资源复用各自的 PATCH 和版本检查，不能覆盖别人刚提交的值。
+    title='Inline draft'
+    resource='blog-articles'
+    created=api.call(resource,'POST',dict(title=title,content='Untouched',
+        references=[dict(title='Keep',kind='book')]),201)['data']
+    key=str(created['id'])
+    path=resource+'/'+key
+    source=api.call(path)['data']
+    other=api.call(resource,'POST',dict(title='Another draft',content='Body'),201)['data']['id']
+    page.goto(base+'/'+resource+'?locale=en')
+    row=page.locator(f'tr[data-row-key="{key}"]')
+    change=row.get_by_role('button',name='Edit · Title',exact=True)
+    change.click()
+    quick=page.locator('.inline-editor:visible')
+    value=quick.get_by_role('textbox')
+    expect(value).to_have_value(title)
+    value.fill('Discard')
+    page.locator(f'tr[data-row-key="{other}"]').get_by_role('button',name='Edit · Title',exact=True).click()
+    expect(quick).to_have_count(1)
+    expect(value).to_have_value('Another draft')
+    change.press('Enter')
+    expect(quick).to_have_count(1)
+    expect(value).to_have_value(title)
+    value.fill('Cancelled')
+    value.press('Escape')
+    expect(quick).not_to_be_visible()
+    change.click()
+    expect(value).to_have_value(title)
+    value.fill('   ')
+    with page.expect_response('**/'+path) as invalid:
+        value.press('Enter')
+    assert invalid.value.status==422
+    expect(quick.locator('.ant-form-item-explain-error').first).to_be_visible()
+    value.fill('Updated inline')
+    with page.expect_response('**/'+path) as saved:
+        quick.get_by_role('button',name='Save',exact=True).click()
+    assert saved.value.status==200
+    assert saved.value.request.post_data_json==dict(title='Updated inline',versions={key:1})
+    expect(quick).not_to_be_visible()
+    expect(row).to_contain_text('Updated inline')
+    assert api.call(path)['data']==dict(source,title='Updated inline',revision=2)
+    change.click()
+    value.fill('Keep unsaved text')
+    api.call(path,'PATCH',dict(versions={key:2},title='Updated by peer'))
+    with page.expect_response('**/'+path) as stale:
+        value.press('Enter')
+    assert stale.value.status==409
+    expect(value).to_have_value('Keep unsaved text')
+    assert api.call(path)['data']['title']=='Updated by peer'
+    value.press('Escape')
+    page.set_viewport_size(dict(width=390,height=900))
+    topic=api.call('forum-topics','POST',dict(title='Inline topic',kind='question',content='Question body'),201)['data']['id']
+    page.goto(base+'/forum-topics?locale=en')
+    record=page.locator(f'tr[data-row-key="{topic}"]')
+    record.get_by_role('button',name='Edit · Topic type',exact=True).click()
+    quick.locator('.ant-select').click()
+    page.locator('.ant-select-item-option:visible').filter(has_text='Discussion').click()
+    expect(quick).to_be_in_viewport(ratio=0.95)
+    with page.expect_response('**/forum-topics/'+str(topic)) as posted:
+        quick.get_by_role('button',name='Save',exact=True).click()
+    assert posted.value.status==200
+    expect(record).to_contain_text('Discussion')
+    assert api.call('forum-topics/'+str(topic))['data']['kind']=='discussion'
+    print('Inline text and dictionary updates, cancellation, validation, stale draft and narrow screen PASS',flush=True)
+
+
 def editor(page, port, api, out, linked_summary, external, conditional):
     base = f'http://localhost:{port}/admin'
     page.set_default_timeout(8000)
@@ -466,6 +533,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(rows).to_have_count(2)
     expect(low).to_have_value(key)
     expect(high).to_have_value('9223372036854775807')
+    inline_edit(page,base,api)
     print('Title and summary search, de-duplication, range validation and refresh PASS',flush=True)
     print('Drawer re-edit, clean next form and stale input retention PASS',flush=True)
     print('Detail deep link, refresh, dark mode, save and continue PASS',flush=True)
