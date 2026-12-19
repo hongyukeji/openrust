@@ -319,11 +319,18 @@ def run(root, args):
         request(parent_path,409,{},token,'DELETE')
         request(org+'/departments',422,dict(name='Bad',organization_id=other_company,parent_id=branch),token)
         leaf_path=f'{org}/departments/{leaf}'
+        leader=leaf_path+'/leader'
+        for bad in ({'leader_id':2},{'leader_id':-1,'original':0},{'leader_id':2,'original':0}):
+            request(leader,422,bad,token,'PUT')
+        for bad in (-1,1000000,1.5):
+            request(leaf_path,422,dict(name='Desk',sort_order=bad),token,'PUT')
+        request(leaf_path,200,dict(name='Desk',sort_order=90),token,'PUT')
         for parent in (0,branch):
             request(leaf_path,200,dict(name='Desk',parent_id=parent),token,'PUT')
             request(leaf_path,200,dict(name='Desk'),token,'PUT')
             rows=json.loads(request(org))['data']['departments']
             assert next(row for row in rows if row['id']==leaf)['parent_id']==parent
+            assert rows[-1]['id']==leaf and rows[-1]['sort_order']==90
         assert any(row['record']==leaf for row in json.loads(request(api+'audit?event=admin.api.organization.rename'))['data']['items'])
         with closing(sqlite3.connect(db)) as connection, connection:
             role=connection.execute("INSERT INTO admin_roles(name) VALUES ('scope-test')").lastrowid
@@ -400,6 +407,13 @@ def run(root, args):
         second_position=create_node('positions','Proofreader',department_id=leaf)
         extra_job=org+f'/members/2/{leaf}/{second_position}'
         request(extra_job,204,{},csrf,'PUT')
+        request(leader,204,dict(leader_id=2,original=0),csrf,'PUT')
+        request(leader,409,dict(leader_id=0,original=0),csrf,'PUT')
+        request(parent_path+'/leader',422,dict(leader_id=2,original=0),csrf,'PUT')
+        lead=next(d for d in json.loads(request(org))['data']['departments'] if d['id']==leaf)
+        assert lead['leader_id']==2 and lead['leader_name']=='Reader'
+        with closing(sqlite3.connect(db)) as connection:
+            assert not connection.execute('SELECT 1 FROM admin_role_users WHERE user_id=2').fetchone()
         roster=org+f'/departments/{leaf}/members'
         nodes=json.loads(request(org))['data']
         for kind,node,count in [('departments',leaf,1),('departments',branch,0),('positions',reporter_position,1),('positions',second_position,1)]:
@@ -412,6 +426,10 @@ def run(root, args):
         request(org+'/positions/999999/members',404)
         request(org+f'/companies/{company}/members',404)
         request(extra_job,204,{},csrf,'DELETE')
+        request(jobs,409,{},csrf,'DELETE')
+        request(leader,204,dict(leader_id=0,original=2),csrf,'PUT')
+        events=json.loads(request(api+'audit?event=admin.api.organization.leader'))['data']['items']
+        assert all(any(e.get('action')==action and e['record']==leaf and e['ids']==[2] for e in events) for action in ('set_leader','clear_leader'))
         request(org+f'/positions/{second_position}',204,{},csrf,'DELETE')
         request(org+f'/members/2/{newsroom}/{editor_position}',204,{},csrf,'PUT')
         assigned=directory_path+str(dest)+'&assignment='
@@ -1011,7 +1029,21 @@ def run(root, args):
                 expect(page.locator('.org-roster-count')).to_have_text('1')
                 page.locator('.org-roster-count').click()
                 expect(page.locator('.org-roster tbody')).to_contain_text('Reader')
-                page.locator('.ant-drawer-close').click()
+                page.locator('.org-roster').get_by_role('button',name='Make lead').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(page.locator('.department-leader')).to_have_text('Reader #2')
+                page.reload()
+                page.locator('.org-filters input.ant-input').first.fill('desk')
+                expect(page.locator('.department-leader')).to_have_text('Reader #2')
+                page.get_by_role('button',name='Remove lead').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(page.locator('.department-leader')).to_have_text('Make lead')
+                page.locator('tr.ant-table-row').filter(has_text='Desk').get_by_role('button',name='Edit',exact=True).click()
+                page.get_by_label('Sort order',exact=True).fill('12')
+                with page.expect_response(lambda r:r.url.endswith(leaf_path) and r.request.method=='PUT') as sorted_department:
+                    page.locator('.ant-drawer button.ant-btn-primary').click()
+                assert sorted_department.value.status==200
+                expect(page.locator('tr.ant-table-row').filter(has_text='Desk').get_by_text('12',exact=True)).to_be_visible()
                 page.goto(base+'/admin?tab=page-U09')
                 page.locator('tr.ant-table-row').filter(has_text='Reporter').locator('.org-roster-count').click()
                 expect(page.locator('.org-roster tbody')).to_contain_text('Reader')
@@ -1578,6 +1610,7 @@ def run(root, args):
         request(api + 'me', 403)
         request(api + 'me/devices', 403)
         request(roster,403)
+        request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(api + 'todos', 403)
         request(api + 'audit', 403)
         request(api + 'settings/ui_brand', 403)

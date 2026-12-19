@@ -214,6 +214,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 在部門管理依組織和名稱篩選，搜尋子部門會顯示完整路徑。在職位管理還可限定所屬部門。點選「直屬成員」人數查看名單。`GET /organization` 的部門和職位包含 `members`，僅統計直接任職的不同使用者，不含下級部門。同一使用者在該部門兼任多職只計一次。`GET /organization/departments/2/members` 和 `GET /organization/positions/3/members` 需要 `admin.organization.manage`，支援 `search`（姓名或使用者編號）、`page` 和 `per_page`。唯讀名單包括本人，僅傳回編號和姓名。
 
+升級後執行 `./artisan migrate`。部門的 `sort_order` 為 0～999999 的整數，越小越靠前，同值依名稱和編號排列。舊部門預設為 0，更新時省略則保留原值。
+
+在部門列點選「設為負責人」，從直屬成員中選擇。`GET /organization` 傳回 `leader_id` 和 `leader_name`。向 `PUT /organization/departments/2/leader` 提交 `{"original":0,"leader_id":7}`，`original` 是目前負責人編號，0 代表未指定。解除時傳 `{"original":7,"leader_id":0}`。需要 `admin.organization.manage`，非直屬成員傳回 422，負責人已變更或移除其最後一個直屬職位傳回 409。負責人身分不授予角色或資料權限。
+
 在 `Resource::scope` 使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查詢擁有者與目前使用者至少共有一個部門的報表。未任職時結果為空。職位不授予操作權限，新增時仍須在 `creating` 設定可信任的擁有者並驗證任職資格。
 
 ## Excel 匯入匯出 {#excel}

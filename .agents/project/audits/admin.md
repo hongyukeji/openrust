@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U08 部门负责人交接和排序
+
+新增迁移 `000015_add_admin_department_management`。部门按排序值、名称、编号稳定排列。通过直属名册指定或解除负责人，`PUT /organization/departments/{record}/leader` 要求 `admin.organization.manage` 和原负责人快照。与调岗共用部门行锁，禁止撤销负责人最后一个直属岗位。交接审计记录部门与人员编号，不授予角色或额外数据范围。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含非直属拒绝、多岗移除、最后岗位保护、撤权、冲突、排序边界、浏览器设置和解除、刷新与审计。module-admin 全特性 34 通过 3 忽略，关闭默认特性部门范围专项 1 通过，包严格 Clippy、格式、前端及三语检查通过。18889 副本 1440px／390px 交接、重复迁移、单步回滚与重迁通过。18888 备份部署 `app-DAt0YBxF.js`，36 表原字段逐行核对，新增一条迁移记录，历史部门两列均为 0。未验跨库并发及外部用户删除。
+
 ## 2026-12-19 U07～U09 目录筛选和直属任职名册
 
 组织、部门和岗位支持名称检索，部门和岗位可限定组织，岗位可再按部门筛选；匹配的子部门展示完整路径。`GET /organization` 按部门、岗位聚合实际任职用户，点击人数通过 `/organization/{kind}/{record}/members` 查询只读名册，沿用 `admin.organization.manage`、姓名或编号查找和用户分页。直属部门不累计下级，多岗按人去重；任职增减沿用原接口与审计。

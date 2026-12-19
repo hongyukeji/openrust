@@ -214,6 +214,10 @@ Create a department and a position, then search for members by name or ID. Users
 
 Filter departments by organization and name. Matching subdepartments show their full path. Positions also support a department filter. Click the Direct members count to open a roster. `GET /organization` includes `members` on departments and positions. Counts cover distinct users assigned directly, excluding subdepartments. Multiple positions in one department count once. `GET /organization/departments/2/members` and `GET /organization/positions/3/members` require `admin.organization.manage` and support `search` (name or user ID), `page` and `per_page`. Read-only rosters include yourself if assigned and return only IDs and names.
 
+Run `./artisan migrate` after upgrading. Departments accept an integer `sort_order` from 0 to 999999. Lower values appear first, with ties ordered by name then ID. Existing departments start at 0. Omit the field on update to preserve it.
+
+Choose Make lead on a department and select a direct member. `GET /organization` returns `leader_id` and `leader_name`. Send `{"original":0,"leader_id":7}` to `PUT /organization/departments/2/leader`. `original` is the current lead ID; 0 means unassigned. Send `{"original":7,"leader_id":0}` to clear it. This requires `admin.organization.manage`. A non-member returns 422. A changed lead or removing their last direct position returns 409. Leading a department grants no roles or data access.
+
 In `Resource::scope`, return `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)` to include only reports whose owner shares at least one department with the current user. Users without assignments see no rows. Positions grant no action permissions. On creation, check eligibility and set a trusted owner in `creating`.
 
 ## Excel imports and exports {#excel}

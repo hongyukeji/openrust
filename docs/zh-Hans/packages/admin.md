@@ -214,6 +214,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 在部门管理按组织和名称筛选，搜索子部门会显示完整路径。在岗位管理还可限定所属部门。点击“直属成员”人数查看名单。`GET /organization` 的部门和岗位包含 `members`，仅统计直接任职的不同用户，不含下级部门。同一用户在该部门兼任多岗只计一次。`GET /organization/departments/2/members` 和 `GET /organization/positions/3/members` 需要 `admin.organization.manage`，支持 `search`（姓名或用户编号）、`page` 和 `per_page`。只读名单包括本人，仅返回编号和姓名。
 
+升级后运行 `./artisan migrate`。部门的 `sort_order` 为 0～999999 的整数，越小越靠前，同值按名称和编号排列。旧部门默认为 0，更新时省略则保留原值。
+
+在部门行点击“设为负责人”，从直属成员中选择。`GET /organization` 返回 `leader_id` 和 `leader_name`。向 `PUT /organization/departments/2/leader` 提交 `{"original":0,"leader_id":7}`，`original` 是当前负责人编号，0 代表未指定。解除时传 `{"original":7,"leader_id":0}`。需要 `admin.organization.manage`，非直属成员返回 422，负责人已变化或移除其最后一个直属岗位返回 409。负责人身份不授予角色或数据权限。
+
 在 `Resource::scope` 中使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查询所有者与当前用户至少共有一个部门的报表。没有任职时结果为空。岗位不授予操作权限，新增时仍需在 `creating` 中设置可信的所有者并校验任职资格。
 
 ## Excel 导入导出 {#excel}

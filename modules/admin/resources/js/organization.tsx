@@ -1,10 +1,14 @@
 import { directoryText as directoryLabels, language, rowText, text, treeText } from './languages'
 import { useEffect, useState, type ReactElement } from 'react'
-import { Alert, App, Button, Card, Drawer, Form, Input, Popconfirm, Select, Space, Table, Tabs } from 'antd'
+import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs } from 'antd'
 import { ProTable } from '@ant-design/pro-components'
 import type { Request } from './roles'
 
-type Item = { id: number; name: string; organization_id?:number; department_id?:number; parent_id?:number; members?:number }
+type Item = { id: number; name: string; organization_id?:number; department_id?:number; parent_id?:number; members?:number; sort_order?:number; leader_id?:number; leader_name?:string|null }
+const [leaderLabel,setLeaderLabel,clearLeader,sortLabel,leaderHint,changed]=language==='zh-Hans'?
+    ['负责人','设为负责人','解除负责人','排序','负责人须在本部门任职。撤销最后一个岗位前请先交接。','负责人已变更，请核对后重试。']:language==='zh-Hant'?
+    ['負責人','設為負責人','解除負責人','排序','負責人須在本部門任職。移除最後一個職位前請先交接。','負責人已變更，請核對後重試。']:
+    ['Department lead','Make lead','Remove lead','Sort order','The lead must hold a position here. Reassign or remove the lead before removing their last position.','The lead changed. Review the latest assignment and retry.']
 const rosterLabel=language==='zh-Hans'?'直属成员':language==='zh-Hant'?'直屬成員':'Direct members'
 const superior=language==='zh-Hans'?'上级部门':language==='zh-Hant'?'上級部門':'Parent department'
 const topLevel=language==='zh-Hans'?'顶级部门':language==='zh-Hant'?'頂層部門':'Top level'
@@ -42,6 +46,7 @@ export function AssignmentEditor({user,directory,saving,save}:{user:Item;directo
     const options=(items:Item[])=>items.map(i=>({value:i.id,label:i.name}))
     const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
     return <div className="assignment-editor">
+        {directory.departments.some(d=>d.leader_id===user.id)&&<Alert type="info" title={leaderHint}/>}
         <Form form={assignmentForm} clearOnDestroy layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
             <Form.Item name="company" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={[...options(directory.companies),...(directory.departments.some(d=>!d.organization_id)?[{value:0,label:treeText.unassigned}]:[])]}/></Form.Item>
             <Form.Item name="department" label={labels.departments} rules={[{required:true}]}><Select disabled={company==null} onChange={()=>assignmentForm.resetFields(['position'])} options={directory.departments.filter(d=>(d.organization_id??0)===company).map(d=>({value:d.id,label:departmentPath(d.id)}))}/></Form.Item>
@@ -68,6 +73,16 @@ export function Organization({ request, initial, navigate }: { request: Request;
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
     const [version, refresh] = useState(0)
+    async function appoint(item:Item,leader_id:number){
+        setSaving(true)
+        try {
+            await request(`organization/departments/${item.id}/leader`,'PUT',{leader_id,original:item.leader_id})
+            message.success(rowText.success)
+        }catch(e){
+            const status=(e as {status:number}).status
+            message.error(status===409?changed:status===422?leaderHint:(e as Error).message)
+        }finally{setRoster(undefined);refresh(v=>v+1);setSaving(false)}
+    }
     const {companyName,chain,departmentPath}=organizationPaths(directory)
     const options=(items:Item[])=>items.map(i=>({value:i.id,label:i.name}))
     useEffect(() => {
@@ -107,6 +122,13 @@ export function Organization({ request, initial, navigate }: { request: Request;
             title={manager?undefined:() => <Button type={parent?'default':'primary'} onClick={() => setEditing({kind,parent})}>{rowText.create} · {labels[kind]}</Button>}
             columns={[
                 {title:labels[kind],dataIndex:'name'},
+                ...(kind==='departments'?[
+                    {title:sortLabel,dataIndex:'sort_order'},
+                    {title:leaderLabel,render:(_:unknown,item:Item)=><Space>
+                        <Button type="link" className="department-leader" onClick={()=>setRoster({kind,item})}>{item.leader_id?`${item.leader_name??'—'} #${item.leader_id}`:setLeaderLabel}</Button>
+                        {!!item.leader_id&&<Popconfirm title={`${clearLeader} · ${item.name}`} onConfirm={()=>appoint(item,0)}><Button type="link" danger disabled={saving}>{clearLeader}</Button></Popconfirm>}
+                    </Space>},
+                ]:[]),
                 ...(parent||kind==='companies'?[]:[{title:kind==='departments'&&!flat?labels.companies:`${labels.companies} / ${labels.departments}`,render:(_:unknown,item:Item)=>flat?departmentPath(item.id):kind==='departments'?companyName(item.organization_id):departmentPath(item.department_id)}]),
                 ...(kind==='companies'?[]:[{title:rosterLabel,render:(_:unknown,item:Item)=><Button type="link" className="org-roster-count" onClick={()=>setRoster({kind,item})}>{item.members??0}</Button>}]),
                 {title:rowText.actions,render:(_, item) => <Space>
@@ -144,6 +166,7 @@ export function Organization({ request, initial, navigate }: { request: Request;
         <Drawer open={!!editing} title={editing && `${editing.item ? rowText.edit : rowText.create} · ${labels[editing.kind]}`} destroyOnHidden onClose={() => setEditing(undefined)}>
             {editing && <Form layout="vertical" initialValues={editing.item??{[editing.kind==='departments'?'organization_id':'department_id']:editing.parent,parent_id:editing.superior??0}} onFinish={values => editing.item ? save(`${editing.kind}/${editing.item.id}`, 'PUT', values) : save(editing.kind,'POST',values)}>
                 {editing.kind==='departments'&&<Form.Item noStyle shouldUpdate>{form=><>
+                    <Form.Item name="sort_order" label={sortLabel} initialValue={editing.item?undefined:0} rules={[{required:true}]}><InputNumber min={0} max={999999} precision={0}/></Form.Item>
                     <Form.Item name="organization_id" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>form.setFieldValue('parent_id',0)} options={options(directory?.companies??[])}/></Form.Item>
                     <Form.Item name="parent_id" label={superior}><Select showSearch optionFilterProp="label" options={[{value:0,label:topLevel},...(directory?.departments??[]).filter(d=>d.organization_id&&d.organization_id===form.getFieldValue('organization_id')&&!chain(d.id).some(a=>a.id===editing.item?.id)).map(d=>({value:d.id,label:departmentPath(d.id)}))]}/></Form.Item>
                 </>}</Form.Item>}
@@ -153,13 +176,17 @@ export function Organization({ request, initial, navigate }: { request: Request;
             </Form>}
         </Drawer>
         {roster&&<Drawer open title={`${roster.item.name} · ${rosterLabel}`} onClose={()=>setRoster(undefined)}>
+            {roster.kind==='departments'&&<Alert type="info" title={leaderHint}/>}
             <ProTable<Item> className="org-roster" rowKey="id" pagination={{pageSize:20,showSizeChanger:false}} options={false} search={{labelWidth:'auto',span:24}}
                 request={async ({current,name})=>{
                     const params=new URLSearchParams({page:String(current??1)})
                     if(typeof name==='string'&&name.trim())params.set('search',name.trim())
                     const result=await request<Item[]>(`organization/${roster.kind}/${roster.item.id}/members?${params}`)
                     return {data:result.data,total:result.meta?.total,success:true}
-                }} onRequestError={e=>message.error(e.message)} columns={[{title:'ID',dataIndex:'id',search:false},{title:directoryLabels.lookup,dataIndex:'name'}]}/>
+                }} onRequestError={e=>message.error(e.message)} columns={[{title:'ID',dataIndex:'id',search:false},{title:directoryLabels.lookup,dataIndex:'name'},
+                    {title:leaderLabel,search:false,hideInTable:roster.kind!=='departments',render:(_,row)=>row.id===roster.item.leader_id?leaderLabel:
+                        <Popconfirm title={`${setLeaderLabel} · ${row.name} #${row.id}`} onConfirm={()=>appoint(roster.item,row.id)}><Button type="link" disabled={saving}>{setLeaderLabel}</Button></Popconfirm>}
+                ]}/>
         </Drawer>}
         <Drawer open={!!user} title={`${user?.name} · ${directoryLabels.assignments}`} onClose={() => setUser(undefined)} destroyOnHidden loading={!directory}>
             {directory && user && <>

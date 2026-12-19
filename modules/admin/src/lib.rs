@@ -17,6 +17,8 @@ mod website;
 #[cfg(feature = "settings")]
 pub use website::Website;
 mod catalog;
+#[path = "../database/migrations/2026_12_19_000015_add_admin_department_management.rs"]
+mod department_management_migration;
 #[path = "../database/migrations/2026_12_19_000010_add_admin_department_parent.rs"]
 mod department_parent_migration;
 mod dictionaries;
@@ -103,6 +105,8 @@ impl ServiceProvider for AdminModuleProvider {
             self.load_migrations_from(app, organizations_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, department_parent_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, department_management_migration::ENTRIES)
                 .await?;
             #[cfg(feature = "settings")]
             brand::boot(app).await?;
