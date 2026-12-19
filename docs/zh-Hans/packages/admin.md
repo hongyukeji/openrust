@@ -242,6 +242,12 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 媒体库支持按文件名、图片或 PDF、上传者编号及引用状态组合筛选。例：`GET /media?page=1&search=logo&type=image&user_id=2&usage=used`。`type` 接受 `image` 或 `pdf`，`usage` 接受 `used` 或 `unused`，`user_id` 是正整数。筛选先受原文件权限限制，再计算分页总数。引用状态仅统计登记在后台的媒体引用，未引用不代表其他业务没有使用。可点击上传按钮或将单个文件拖到按钮上，均受当前格式及大小限制。
 
+执行 `./artisan migrate` 后，旧附件归入“未归档”。媒体库目录是按所有者划分的单层分类。移动不会修改存储路径、所有者、下载地址或已发布的图片。选择目录后上传可直接归档到自己的目录；勾选一项或多项后用“移动到”重新归档。
+
+`GET /media/folders` 列出可见目录。`POST /media/folders` 和 `PUT /media/folders/{id}` 提交 `{"name":"Editorial"}` 新建和重命名。同一所有者不能重名。`DELETE /media/folders/{id}` 只允许删除空目录，否则返回 409。`GET /media?folder_id=3` 筛选目录，`POST /media?folder_id=3` 上传到本人的目录。省略编号时列表显示全部可见附件，上传默认未归档。
+
+向 `POST /media/folders/3/move` 提交 `{"ids":[1,2]}`，每次 1～100 个不重复编号，目标 `0` 表示未归档。目录操作需要 `admin.media.view`；新增、重命名和移动另需 `admin.media.upload`，删除另需 `admin.media.delete`。`admin.media.manage_all` 可整理他人文件，但即使管理员也只能移入同一所有者的目录。编号不存在、越权或跨所有者归档返回 404，整批不生效。
+
 “上传与存储”仅管理 `local` 私有盘的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。测试、保存和恢复还需 `admin.settings.ui_uploads.update`。以完整 `original` 和 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）调用 `POST /settings/ui_uploads/test`。测试写入、回读并删除临时文件，成功返回 204，不保存草稿。以相同请求体 `PATCH /settings/ui_uploads` 保存；保存和恢复时都会重新测试，失败返回 503 并保留旧设置。
 
 目录名限 1～48 位英文字母、数字、短横线或下划线。文件写入 `admin/{directory}/{user}`，不移动历史文件。上限为 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少启用一种。具有上传权限的客户端用 `GET /media/policy` 获取 `extensions` 和 `max_kib`。

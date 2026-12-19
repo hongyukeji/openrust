@@ -57,6 +57,43 @@ async fn private_media_checks_content_ownership_and_revocation() {
         .assert_json_path("meta.total", 1)
         .assert_json_path("data.0.user_id", 2);
     assert!(list.json()["data"][0].get("path").is_none());
+    for client in [&admin, &writer] {
+        app.call(client.request("POST", "media/folders", json!({"name":"Editorial"})))
+            .await
+            .unwrap()
+            .assert_status(201);
+    }
+    let folders = app
+        .call(writer.request("GET", "media/folders", json!({})))
+        .await
+        .unwrap();
+    assert_eq!(
+        folders.json()["data"],
+        json!([{"id":2,"user_id":2,"name":"Editorial"}])
+    );
+    for (method, path, body) in [
+        ("PUT", "media/folders/1", json!({"name":"Other"})),
+        ("DELETE", "media/folders/1", json!({})),
+        ("POST", "media/folders/1/move", json!({"ids":[2]})),
+        ("POST", "media/folders/2/move", json!({"ids":[2,1]})),
+    ] {
+        app.call(writer.request(method, path, body))
+            .await
+            .unwrap()
+            .assert_status(404);
+    }
+    app.call(admin.request("POST", "media/folders/1/move", json!({"ids":[2]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(writer.request("GET", "media", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.0.folder_id", 0);
+    app.call(admin.request("POST", "media/folders/2/move", json!({"ids":[2]})))
+        .await
+        .unwrap()
+        .assert_status(204);
     for method in ["GET", "DELETE"] {
         app.call(writer.request(method, "media/1", json!({})))
             .await
@@ -75,6 +112,24 @@ async fn private_media_checks_content_ownership_and_revocation() {
         assert_eq!(response.body(), PNG);
     }
     db.statement("DELETE FROM admin_role_permissions WHERE ability='admin.media.manage_all' OR role_id=2 AND ability='admin.media.delete'",&[]).await.unwrap();
+    app.call(admin.request("POST", "media/folders/0/move", json!({"ids":[2]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(writer.request("DELETE", "media/folders/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE role_id=2 AND ability='admin.media.upload'",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(writer.request("POST", "media/folders/0/move", json!({"ids":[2]})))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(admin.request("GET", "media/2", json!({})))
         .await
         .unwrap()

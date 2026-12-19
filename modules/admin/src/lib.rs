@@ -30,6 +30,9 @@ mod history;
 mod inspection;
 mod jobs;
 mod media;
+mod media_folders;
+#[path = "../database/migrations/2026_12_19_000012_create_admin_media_folders.rs"]
+mod media_folders_migration;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
 mod media_migration;
 #[path = "../database/migrations/2026_12_19_000011_create_admin_media_references.rs"]
@@ -81,6 +84,8 @@ impl ServiceProvider for AdminModuleProvider {
                 .await?;
             self.load_migrations_from(app, media_references_migration::ENTRIES)
                 .await?;
+            self.load_migrations_from(app, media_folders_migration::ENTRIES)
+                .await?;
             self.load_migrations_from(app, organization_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, suspension_migration::ENTRIES)
@@ -124,6 +129,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         inspection::routes(router);
         catalog::routes(router);
         dictionaries::routes(router);
+        media_folders::routes(router);
         media::routes(router);
         organization::routes(router);
         router

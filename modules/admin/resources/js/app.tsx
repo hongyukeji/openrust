@@ -21,7 +21,7 @@ import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
 import { treeText, categoryText } from './languages'
-import { TreeSelect, Watermark } from 'antd'
+import { Modal, TreeSelect, Watermark } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
@@ -878,7 +878,7 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
     </Card>
 }
 
-type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number; references:string[] }
+type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number; folder_id:number; references:string[] }
 const [pickImage,publishNote,references]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有引用后停止公开。','引用位置']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有引用後停止公開。','引用位置']:['Choose image','Saving publishes the image until the last reference is removed.','Used by']
 
 function useUploadPolicy(enabled:boolean,images=false){
@@ -942,12 +942,49 @@ const [images,used,unused,dropFile,oneFile]=language==='zh-Hans'?
     ['图片','已引用','未引用','点击或拖入单个文件上传','每次请选择一个文件']:language==='zh-Hant'?
     ['圖片','已引用','未引用','按一下或拖入單個檔案上傳','每次請選擇一個檔案']:
     ['Images','In use','Unused','Click or drop one file to upload','Select one file at a time']
-function Media({abilities}:{abilities:string[]}) {
+type MediaFolder=Pick<Attachment,'id'|'name'|'user_id'>
+const [folderLabel,allFiles,rootFolder,newFolder,renameFolder,removeFolder,moveFiles,moveNote]=language==='zh-Hans'?
+    ['目录','全部文件','未归档','新建目录','重命名目录','删除空目录','移动到','只能移入文件所有者的目录。移动不更改下载地址或已发布的图片。']:language==='zh-Hant'?
+    ['目錄','全部檔案','未歸檔','新增目錄','重新命名目錄','刪除空目錄','移動至','只能移入檔案擁有者的目錄。移動不會變更下載位址或已發佈的圖片。']:
+    ['Folder','All files','Unfiled','New folder','Rename folder','Delete empty folder','Move to','Files can only enter their owner’s folders. Moving keeps downloads and published images intact.']
+function Media({abilities,user}:{abilities:string[];user?:number}) {
+    const view=abilities.includes('admin.media.view')
+    const organize=abilities.includes('admin.media.upload')
+    const [folders,setFolders]=useState<MediaFolder[]>([])
+    const [folder,setFolder]=useState(-1)
+    const [editing,edit]=useState<MediaFolder|null>()
+    const [name,setName]=useState('')
+    const [selected,select]=useState<Attachment[]>([])
+    const [moving,move]=useState(false)
+    const [destination,target]=useState<number>()
+    const currentFolder=folders.find(f=>f.id===folder)
+    const choices=folders.map(f=>({value:f.id,label:f.user_id===user?f.name:`${f.name} · #${f.user_id}`}))
+    const unfiled={value:0,label:rootFolder}
+    const canUpload=organize&&(folder<=0||currentFolder?.user_id===user)
     const uploadPolicy=useUploadPolicy(abilities.includes('admin.media.upload'))
     const table = useRef<ActionType>(null)
     const picker = useRef<HTMLInputElement>(null)
     const [busy,setBusy] = useState(false)
     const {message} = App.useApp()
+    async function loadFolders(){setFolders((await request<MediaFolder[]>('media/folders')).data)}
+    useEffect(()=>{if(view)loadFolders().catch(e=>message.error(e.message))},[view,abilities.includes('admin.media.manage_all')])
+    function openFolder(id:number){setFolder(id);select([])}
+    async function organizeFiles(action:'save'|'remove'|'move'){
+        if(busy)return
+        setBusy(true)
+        try{
+            if(action==='move'){
+                await request(`media/folders/${destination}/move`,'POST',{ids:selected.map(f=>f.id)})
+                move(false);select([]);await table.current?.reload()
+            }else if(action==='remove'){
+                await request(`media/folders/${folder}`,'DELETE');openFolder(-1)
+            }else{
+                const result=await request<{id:number}>(editing?`media/folders/${editing.id}`:'media/folders',editing?'PUT':'POST',{name:name.trim()})
+                edit(undefined);openFolder(result.data.id)
+            }
+            message.success(rowText.success);await loadFolders()
+        }catch(e){message.error((e as Error).message)}finally{setBusy(false)}
+    }
     async function mutate(file:File | number) {
         setBusy(true)
         try {
@@ -958,26 +995,44 @@ function Media({abilities}:{abilities:string[]}) {
                 uploadPolicy.check(file)
                 const data = new FormData()
                 data.append('file',file)
-                await request('media','POST',data)
+                await request(folder>0?`media?folder_id=${folder}`:'media','POST',data)
                 message.success(rowText.success)
             }
-            await table.current?.reload(true)
+            select([]);await table.current?.reload(true)
         } catch (e) {
             message.error(e instanceof RequestError ? e.fields?.file?.[0] ?? e.message : (e as Error).message)
         } finally { setBusy(false) }
     }
     if (!abilities.includes('admin.media.view')) return <Alert type="warning" title={directoryLabels.noAccess}/>
-    return <ProTable<Attachment,{name?:string;type?:string;user_id?:number;usage?:string}> className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
+    return <>
+    <Space wrap className="media-folders" style={{marginBottom:12}}>
+        <Select aria-label={folderLabel} style={{width:210}} showSearch={{optionFilterProp:'label'}} value={folder} disabled={busy} onChange={openFolder} options={[{value:-1,label:allFiles},unfiled,...choices]}/>
+        {organize&&<Button disabled={busy} onClick={()=>{edit(null);setName('')}}>{newFolder}</Button>}
+        {organize&&currentFolder&&<Button disabled={busy} onClick={()=>{edit(currentFolder);setName(currentFolder.name)}}>{renameFolder}</Button>}
+        {currentFolder&&abilities.includes('admin.media.delete')&&<Popconfirm title={`${removeFolder} · ${currentFolder.name}`} onConfirm={()=>organizeFiles('remove')}><Button disabled={busy} danger>{removeFolder}</Button></Popconfirm>}
+        {organize&&<Button disabled={!selected.length||busy} onClick={()=>{target(undefined);move(true)}}>{moveFiles} ({selected.length})</Button>}
+    </Space>
+    <Modal open={editing!==undefined} title={editing?renameFolder:newFolder} confirmLoading={busy} okButtonProps={{disabled:!name.trim()}} onCancel={()=>edit(undefined)} onOk={()=>organizeFiles('save')}>
+        <Input aria-label={folderLabel} maxLength={80} value={name} onChange={e=>setName(e.target.value)}/>
+    </Modal>
+    <Modal open={moving} title={`${moveFiles} (${selected.length})`} confirmLoading={busy} okButtonProps={{disabled:destination===undefined}} onCancel={()=>move(false)} onOk={()=>organizeFiles('move')}>
+        <Select style={{width:'100%'}} aria-label={moveFiles} value={destination} onChange={target} options={[unfiled,...choices.filter((_,i)=>selected.every(f=>f.user_id===folders[i].user_id))].filter(o=>selected.some(f=>f.folder_id!==o.value))}/>
+        <p>{moveNote}</p>
+    </Modal>
+    <ProTable<Attachment,{name?:string;type?:string;user_id?:number;usage?:string}> key={folder} className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
+        rowSelection={organize?{selectedRowKeys:selected.map(f=>f.id),onChange:(_,rows)=>select(rows)}:false}
+        onChange={()=>select([])} onSubmit={()=>select([])} onReset={()=>select([])}
         scroll={{x:'max-content'}} aria-label={listTitles.files} onRequestError={e => message.error(e.message)}
         request={async ({current,name,type,user_id,usage}) => {
             const query=new URLSearchParams({page:String(current??1)})
+            if(folder>=0)query.set('folder_id',String(folder))
             if(name?.trim())query.set('search',name.trim())
             if(type)query.set('type',type)
             if(user_id!=null)query.set('user_id',String(user_id))
             if(usage)query.set('usage',usage)
             const result = await request<Attachment[]>(`media?${query}`)
             return {data:result.data,total:result.meta?.total,success:true}
-        }} toolBarRender={() => abilities.includes('admin.media.upload') ? [
+        }} toolBarRender={() => canUpload ? [
             <input hidden key="file" type="file" ref={picker} accept={uploadPolicy.accept} onChange={e => {
                 const file = e.target.files?.[0]
                 e.target.value = ''
@@ -995,6 +1050,7 @@ function Media({abilities}:{abilities:string[]}) {
         ] : []} columns={[
             {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}`}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
             {title:moduleText.type,dataIndex:'type',hideInTable:true,valueType:'select',valueEnum:{image:images,pdf:'PDF'}},
+            {title:folderLabel,dataIndex:'folder_id',search:false,render:(_,row)=>row.folder_id?folders.find(f=>f.id===row.folder_id)?.name??`#${row.folder_id}`:rootFolder},
             {title:moduleText.type,dataIndex:'mime',search:false}, {title:moduleText.bytes,dataIndex:'bytes',search:false},
             {title:moduleText.uploader,dataIndex:'user_id',search:abilities.includes('admin.media.manage_all')?undefined:false,valueType:'digit',fieldProps:{min:1,precision:0,placeholder:'ID'}},
             {title:references,dataIndex:'usage',hideInTable:true,valueType:'select',valueEnum:{used,unused}},
@@ -1005,7 +1061,7 @@ function Media({abilities}:{abilities:string[]}) {
                     <Button type="link" disabled={busy||!!row.references?.length} danger>{rowText.remove}</Button>
                 </Popconfirm>}
             </Space>},
-        ]}/>
+        ]}/></>
 }
 
 
@@ -1301,7 +1357,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :

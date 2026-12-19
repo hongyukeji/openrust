@@ -34,7 +34,7 @@ pub fn routes(router: &mut Router) {
         .can("admin.media.delete", &[]);
 }
 
-async fn owner(request: &mut Request) -> Result<i64, HttpError> {
+pub(super) async fn owner(request: &mut Request) -> Result<i64, HttpError> {
     openrust::auth::user_id(request)
         .await?
         .and_then(|id| id.0.as_i64())
@@ -62,6 +62,9 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .ok_or_else(|| openrust::abort(422))? as u64,
         };
         let mut query = scope(request).await?;
+        if let Some(folder) = crate::media_folders::filter(request)? {
+            query = query.r#where("folder_id", "=", folder);
+        }
         if let Some(filter) = request.query(Some("type"))? {
             query = match filter.as_str() {
                 Some("image") => query.where_in(
@@ -97,7 +100,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }
         let total = query.clone_query().count_column("*").await?;
         let rows = query
-            .select(["id", "name", "mime", "bytes", "user_id"])
+            .select(["id", "name", "mime", "bytes", "user_id", "folder_id"])
             .order_by_desc("id")
             .offset((page - 1) * 20)
             .limit(20)
@@ -126,7 +129,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let mut items = Vec::new();
         for row in rows {
             let id = row.try_get::<i64>("id")?;
-            items.push(json!({"id":id,"references":refs.remove(&id).unwrap_or_default(),"name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,"bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?}));
+            items.push(json!({"id":id,"folder_id":row.try_get::<i64>("folder_id")?,"references":refs.remove(&id).unwrap_or_default(),"name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,"bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?}));
         }
         Response::json(
             StatusCode::OK,
@@ -143,6 +146,10 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = owner(request).await?;
+        let folder = crate::media_folders::filter(request)?.unwrap_or_default();
+        if folder != 0 && !Gate::allows(request, "admin.media.view", &[]).await? {
+            return Err(openrust::abort(403).into());
+        }
         let policy = crate::uploads::current().await?;
         let types = policy.extensions().join(",");
         let rule = format!(
@@ -170,17 +177,27 @@ fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             return Err(openrust::abort(422).into());
         }
         let disk = Storage::disk(Some("local"))?;
-        let query = Db::table("admin_media")?;
+        let mut tx = Db::begin_transaction().await?;
+        if folder != 0 {
+            crate::media_folders::lock(&mut tx, folder, Some(user)).await?;
+        }
         let path = disk
             .put_file(&format!("admin/{}/{user}", policy.directory), file)
             .await?;
         let values = Values::new()
             .set("user_id", user)
+            .set("folder_id", folder)
             .set("name", name)
             .set("path", path.clone())
             .set("mime", mime)
             .set("bytes", file.size());
-        let id = match query.insert_get_id(values, "id").await {
+        let inserted = async {
+            let id = tx.table("admin_media").insert_get_id(values, "id").await?;
+            tx.commit().await?;
+            Ok::<_, openrust::database::DatabaseError>(id)
+        }
+        .await;
+        let id = match inserted {
             Ok(id) => id,
             Err(error) => {
                 if !disk.delete(&path).await.unwrap_or(false) {

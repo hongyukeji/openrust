@@ -405,9 +405,9 @@ def run(root, args):
         path = api + 'settings/ui_brand'
         original = json.loads(request(path))['data']['values']
         png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
-        def upload_image(content=png,status=201):
+        def upload_image(content=png,status=201,folder=None):
             body=b'--image-test\r\nContent-Disposition: form-data; name="file"; filename="brand-test.png"\r\nContent-Type: image/png\r\n\r\n'+content+b'\r\n--image-test--\r\n'
-            req=urllib.request.Request(base+api+'media',body,{'Content-Type':'multipart/form-data; boundary=image-test','X-CSRF-TOKEN':login['csrf_token'],'Accept':'application/json'})
+            req=urllib.request.Request(base+api+'media'+('' if folder is None else f'?folder_id={folder}'),body,{'Content-Type':'multipart/form-data; boundary=image-test','X-CSRF-TOKEN':login['csrf_token'],'Accept':'application/json'})
             try:
                 result=client.open(req,timeout=5)
             except urllib.error.HTTPError as error:
@@ -482,6 +482,30 @@ def run(root, args):
         refs=json.loads(request(api+'media?type=image&search=brand-test'))['data'][0]['references']
         assert sorted(refs)==['ui_brand.background','ui_brand.logo']
         assert library('usage=used&type=image')==1 and library('usage=unused')==0
+        folders=api+'media/folders'
+        for invalid in ['..','a/b','   ','a'*81]:
+            request(folders,422,dict(name=invalid),token)
+        request(api+'media?folder_id=-1',422)
+        fid=json.loads(request(folders,201,dict(name='Logos'),token))['data']['id']
+        folder_path=folders+f'/{fid}'
+        request(folders,409,dict(name=' Logos '),token)
+        request(folder_path,200,dict(name='Identity'),token,'PUT')
+        assert json.loads(request(folders))['data']==[dict(id=fid,user_id=1,name='Identity')]
+        second=upload_image(folder=fid)
+        assert library(f'folder_id={fid}')==library('folder_id=0')==1
+        request(folder_path+'/move',422,dict(ids=[image_id,image_id]),token)
+        request(folder_path+'/move',404,dict(ids=[image_id,999999]),token)
+        assert library('folder_id=0')==1
+        request(folder_path+'/move',204,dict(ids=[image_id,second]),token)
+        assert library(f'folder_id={fid}')==2 and library(f'folder_id={fid}&usage=used')==1
+        assert request(public)==request(private)==png
+        request(folder_path,409,{},token,'DELETE')
+        events=json.loads(request(api+'audit?event=admin.api.media.folders.move'))['data']['items']
+        assert any(e.get('destination')==fid and e.get('ids')==[image_id,second] and e['actor']=='1' for e in events)
+        request(folders+'/0/move',204,dict(ids=[image_id,second]),token)
+        request(folder_path,204,{},token,'DELETE')
+        request(folder_path+'/move',404,dict(ids=[image_id]),token)
+        request(api+f'media/{second}',204,{},token,'DELETE')
         request(private,409,{},login['csrf_token'],'DELETE')
         current_site=json.loads(request(website))['data']['values']
         request(website,204,{'original':current_site,'values':{'icon':image}},login['csrf_token'],'PATCH')
@@ -783,6 +807,23 @@ def run(root, args):
                 page.locator('.ant-select-item-option').filter(has_text='PDF').click()
                 filters.locator('button.ant-btn-primary').click()
                 expect(files.locator('tbody')).to_contain_text('library-check.pdf')
+                page.get_by_role('button',name='New folder').click()
+                page.locator('.ant-modal input').fill('Proofs')
+                page.locator('.ant-modal-footer .ant-btn-primary').click()
+                expect(page.locator('.media-folders')).to_contain_text('Proofs')
+                expect(files.locator('tbody')).not_to_contain_text('library-check.pdf')
+                page.locator('.media-folders .ant-select').click()
+                page.locator('.ant-select-item-option').filter(has_text='Unfiled').click()
+                files.locator('tbody tr').filter(has_text='library-check.pdf').locator('input[type=checkbox]').check()
+                page.get_by_role('button',name='Move to (1)').click()
+                page.locator('.ant-modal .ant-select').click()
+                page.locator('.ant-select-item-option-active:visible').filter(has_text='Proofs').click()
+                with page.expect_response(lambda r:r.url.endswith('/move')) as moved:
+                    page.locator('.ant-modal-footer .ant-btn-primary:visible').click()
+                assert moved.value.status==204,moved.value.text()
+                expect(files.locator('tbody')).not_to_contain_text('library-check.pdf')
+                page.reload()
+                expect(files.locator('tbody')).to_contain_text('Proofs')
                 request(api+f'media/{pdf}',204,{},token,'DELETE')
                 page.goto(base+'/admin?tab=page-S02')
                 expect(page.locator('.brand-preview')).to_contain_text('Sidebar')

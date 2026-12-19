@@ -242,6 +242,12 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 媒體庫支援依檔名、圖片或 PDF、上傳者編號及引用狀態組合篩選。例：`GET /media?page=1&search=logo&type=image&user_id=2&usage=used`。`type` 接受 `image` 或 `pdf`，`usage` 接受 `used` 或 `unused`，`user_id` 為正整數。先依檔案權限限制範圍，再計算分頁總數。引用狀態只計入後台登記的媒體引用，未引用不代表其他業務沒有使用。按一下上傳按鈕或將單一檔案拖到按鈕上，均受目前格式及大小限制。
 
+執行 `./artisan migrate` 後，舊附件歸入「未歸檔」。媒體庫目錄是依擁有者區分的單層分類。移動不會修改儲存路徑、擁有者、下載位址或已發佈的圖片。選取目錄後上傳可直接歸檔至自己的目錄；勾選一項或多項後用「移動至」重新歸檔。
+
+`GET /media/folders` 列出可見目錄。`POST /media/folders` 和 `PUT /media/folders/{id}` 提交 `{"name":"Editorial"}` 新增及重新命名。同一擁有者不可重名。`DELETE /media/folders/{id}` 只允許刪除空目錄，否則回傳 409。`GET /media?folder_id=3` 篩選目錄，`POST /media?folder_id=3` 上傳到本人的目錄。省略編號時清單顯示全部可見附件，上傳預設未歸檔。
+
+向 `POST /media/folders/3/move` 提交 `{"ids":[1,2]}`，每次 1～100 個不重複編號，目標 `0` 表示未歸檔。目錄操作需要 `admin.media.view`；新增、重新命名與移動另需 `admin.media.upload`，刪除另需 `admin.media.delete`。`admin.media.manage_all` 可整理他人檔案，但即使管理員也只能移至同一擁有者的目錄。編號不存在、越權或跨擁有者歸檔回傳 404，整批不生效。
+
 「上傳與儲存」只管理 `local` 私有磁碟的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。測試、儲存和還原還需 `admin.settings.ui_uploads.update`。以完整 `original` 與 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）呼叫 `POST /settings/ui_uploads/test`。測試寫入、讀取並刪除暫存檔，成功回傳 204，不儲存草稿。以相同請求內容 `PATCH /settings/ui_uploads` 儲存；儲存及還原時都會重新測試，失敗回傳 503 並保留舊設定。
 
 目錄名稱限 1～48 位英文字母、數字、短橫線或底線。檔案寫入 `admin/{directory}/{user}`，不移動歷史檔案。上限為 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少啟用一種。具有上傳權限的用戶端用 `GET /media/policy` 取得 `extensions` 與 `max_kib`。

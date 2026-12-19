@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S09 媒体目录与单选、批量移动
+
+迁移 `2026_12_19_000012_create_admin_media_folders` 建立按所有者隔离的单层逻辑目录，旧附件 `folder_id=0`。支持建立、改名、删除空目录、筛选、直接上传至本人目录和单选或批量移动。复用媒体权限、`bulk_ids`、事务行锁和审计。移动只改归类，目标目录必须和附件同属一人，移回未归档仍检查每项权限。审计含目标目录和附件编号。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过，覆盖同名冲突、无效输入、重复与缺失编号、非空保护、批量移动、已发布图片及下载不变、浏览器创建移动和重载。module-admin 全特性 34 通过 3 忽略，含跨所有者整批拒绝及撤权；严格 Clippy、格式、前端和三语检查通过。18889 副本迁移两次，1440px 建目录、上传和改名，390px 移出和删除空目录，受限账号隔离。18888 备份部署 `app-DEm1SGfX.js`，核对原 34 表，仅新增迁移记录、原附件列默认 0 和空目录表。未验 MySQL、PostgreSQL 和跨进程竞态；仍缺上传时间及尺寸、裁剪、临时链接、批删与外部盘。
+
 ## 2026-12-19 S09 媒体组合筛选与单文件拖放
 
 媒体库按文件名、图片或 PDF、上传者及后台引用状态组合查询。先应用原文件权限范围再筛选、统计及分页。仅管理全部媒体的用户显示上传者筛选。引用查询使用 `admin_media_references` 中登记的媒体编号，多处引用只计一次。拖放单文件复用原上传、类型与大小限制、持久化及操作审计。
