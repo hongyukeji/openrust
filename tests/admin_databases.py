@@ -190,6 +190,9 @@ def check_children(client,peer,sql):
     count=sql('SELECT COUNT(*) FROM blog_articles')
     bad=client.call(resource,'POST',dict(body,references=[book,dict(title='Missing',kind='web')]),422)
     assert 'references.1.url' in bad['errors'],bad
+    for invalid in ('//example.test/', 'javascript:alert(1)', 'ftp://example.test/', 'data:text/plain,test', 'https://'):
+        failure=client.call(resource,'POST',dict(body,references=[book,dict(web,url=invalid)]),422)
+        assert 'references.1.url' in failure['errors'],failure
     for bad in [None,{},[dict(book,article_id=7)],[dict(web,id=1)],[dict(web,url='file:///tmp')],[book]*21]:
         client.call(resource,'POST',dict(body,references=bad),422)
     assert count==sql('SELECT COUNT(*) FROM blog_articles')

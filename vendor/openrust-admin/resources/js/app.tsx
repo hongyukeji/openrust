@@ -19,6 +19,7 @@ import { Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, Ap
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
+import { fieldValue, inputType, type ValueField } from './field-value'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
@@ -29,7 +30,7 @@ import { treeText, editorText, trashText } from './languages'
 import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
-type Field = { name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
+type Field = ValueField & { name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
 type Schema = {
@@ -105,7 +106,7 @@ function fieldInput(f: Field, form?:Schema['form'], step=false) {
         required={linked || form?.required?.includes(f.name)} rules={linked||(step&&form?.required?.includes(f.name))?[{required:true,whitespace:f.kind==='text'}]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
         {f.options ? <Select options={f.options.map(([value,label]) => ({value,label,disabled:f.disabled_options?.includes(value)}))}/> :
          f.kind === 'textarea' ? <Editor max={max}/> :
-         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>}
+         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input type={inputType(f)} count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>}
     </Form.Item>
     if(!conditions?.length)return item(false)
     return <Form.Item key={f.name} noStyle dependencies={conditions.map(([name])=>name)}>
@@ -311,10 +312,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         const value = row?.[f.name]
         if(tree&&f.name===tree.parent)return value?categories.find(c=>c.id===value)?.[tree.label]:treeText.rootCategory
         if (value == null) return '—'
-        if (f.kind === 'boolean') return value ? rowText.yes : rowText.no
-        if (f.kind === 'textarea') return <Preview value={String(value)}/>
+        if (typeof value === 'boolean') return fieldValue(f, value ? rowText.yes : rowText.no)
+        if (f.kind === 'textarea') return fieldValue(f,value,<Preview value={String(value)}/>)
         const option = f.options?.find(([key]) => key === value)
-        return option ? <Tag color={f.colors?.[option[0]]||(f.options?.indexOf(option) ? 'success' : 'processing')}>{option[1]}</Tag> : value
+        return option ? fieldValue(f,option[1],<Tag color={f.colors?.[option[0]]||(f.options?.indexOf(option) ? 'success' : 'processing')}>{option[1]}</Tag>) : fieldValue(f,value)
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
         const serial=++opening.current
@@ -509,7 +510,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             rowSelection={bulk.length ? {selectedRowKeys:selection,preserveSelectedRowKeys:true,onChange:selectRows,
                 getCheckboxProps:row=>({disabled:saving||(!selection.includes(row.id)&&!bulk.some(a=>applicable(a,row)))||(selection.length>=selectionLimit&&!selection.includes(row.id))})} : false}
             onChange={(...change)=>{if(change[3].action!=='paginate')setSelection([])}}
-            onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
+            onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label,[role=button]'))open('view',row)}})}
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
             pagination={tree?false:{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
             expandable={tree?{expandedRowKeys:expanded,onExpandedRowsChange:keys=>setExpanded([...keys])}:undefined}

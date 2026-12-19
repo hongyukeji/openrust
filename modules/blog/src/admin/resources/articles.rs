@@ -62,7 +62,9 @@ impl Resource for Articles {
                 .options(&[("web", "网页"), ("book", "书籍")])
                 .initial_option("web"),
             Field::new("url", "网址")
-                .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+                .kind(FieldType::Url)
+                .copyable()
+                .writable("nullable|required_if:kind,web|max:1024"),
         ],
     }];
     const SEARCH: &'static [&'static str] = &["title", "summary"];
@@ -79,6 +81,7 @@ impl Resource for Articles {
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("revision", "版本").kind(FieldType::Integer),
         Field::new("title", "标题")
+            .copyable()
             .writable("required|string|max:160")
             .sortable(),
         Field::new("summary", "摘要").writable("nullable|string|max:500"),

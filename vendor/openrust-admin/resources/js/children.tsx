@@ -1,5 +1,6 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, Card, Descriptions, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd'
+import { fieldValue, inputType, type ValueField } from './field-value'
 import { editorText, moduleText, rowText } from './languages'
 
 export type Conditions = [string,string][]
@@ -10,10 +11,9 @@ export function isRequired(conditions: Conditions | undefined, values?: Record<s
     }) ?? false
 }
 
-type Column = {
+type Column = ValueField & {
     name: string
     label: string
-    kind: 'text' | 'textarea' | 'integer' | 'boolean'
     initial?: string
     required: boolean
     required_if?: Conditions
@@ -30,7 +30,7 @@ function Cell({ table, index, column }: { table: string; index: number; column: 
         valuePropName={column.kind==='boolean'?'checked':'value'}>
         {column.options ? <Select options={column.options.map(([value,label])=>({value,label}))}/> :
             column.kind==='boolean' ? <Switch/> : column.kind==='integer' ? <InputNumber precision={0}/> :
-            column.kind==='textarea' ? <Input.TextArea autoSize={{minRows:2,maxRows:6}}/> : <Input/>}
+            column.kind==='textarea' ? <Input.TextArea autoSize={{minRows:2,maxRows:6}}/> : <Input type={inputType(column)}/>}
     </Form.Item>
 }
 
@@ -68,6 +68,8 @@ export function ChildDetails({table, data}:{table:ChildTable;data:unknown}) {
         {!data.length && <Typography.Text type="secondary">{editorText.noRows}</Typography.Text>}
         {data.map(row=><Descriptions key={row.id} bordered size="small" column={1}
             items={table.fields.map(f=>({key:f.name,label:f.label,children:
-                f.options?.find(([v])=>v===row[f.name])?.[1] ?? (row[f.name] == null ? '—' : String(row[f.name]))}))}/>)}
+                row[f.name]==null?'—':fieldValue(f,
+                    f.options?.find(([v])=>v===row[f.name])?.[1] ??
+                    (f.kind==='boolean'?(row[f.name]?rowText.yes:rowText.no):String(row[f.name])))}))}/>)}
     </section>
 }

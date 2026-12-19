@@ -26,6 +26,10 @@ if(roots.data?.data.find(row=>row.id===topic.data?.data.id)?.has_children!==fals
 const tags=await client.GET('/blog-articles/options/tag_ids',{params:{query:{search:'Manuals'}}})
 const choice=tags.data?.data[0]
 if(!topic.data||!tag.data||!choice||choice.id!==tag.data.data.id) throw Error('候选列表不一致')
+const invalid=await client.POST('/blog-articles',{params:{header},body:{
+    title:'Invalid',content:'Body',references:[{title:'Unsafe',kind:'web',url:'javascript:alert(1)'}],
+}})
+if(invalid.response.status!==422) throw Error('网址校验未生效')
 const result = await client.POST('/blog-articles', {params:{header}, body:{
     category_id:topic.data.data.id,tag_ids:[choice.id],title:'Typed client', content:'Draft', references:[{title:'Guide',kind:'book'}],
 }})

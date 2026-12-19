@@ -756,10 +756,18 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
             .writable("required|string")
             .options(&[("web", "Web"), ("book", "Book")]),
         openrust_admin::Field::new("url", "URL")
-            .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+            .kind(openrust_admin::FieldType::Url)
+            .copyable()
+            .writable("nullable|required_if:kind,web|max:1024"),
     ],
 }];
 ```
+
+Set `FieldType::Email` or `FieldType::Url` on a form or child field. The type adds server-side
+string and format validation. Use `.writable("required|max:254")` for presence and length.
+URLs must be absolute HTTP or HTTPS addresses. Add `.copyable()` to show a copy button in
+the list and details, for example `Field::new("title", "Title").copyable()`. Copy uses the
+authorized display value. Plain text fields do not generate links.
 
 ```json
 {

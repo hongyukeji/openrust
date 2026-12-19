@@ -121,7 +121,7 @@ impl HasMany {
                     .filter_map(|f| f.write_rules.map(|s| (f.name, s))),
             )?;
             for f in self.fields {
-                rules = f.with_options(rules)?;
+                rules = f.with_constraints(rules)?;
             }
             match Validator::make(Data::new(row.clone())?, rules)?
                 .validate()
@@ -154,9 +154,10 @@ impl HasMany {
             let invalid = || error(&format!("{}.{index}.{key}", self.name));
             out = match (&row[key], field.kind) {
                 (Value::Null, _) if field.allows_null() => out.set(key, DbValue::Null),
-                (Value::String(v), FieldType::Text | FieldType::Textarea) => {
-                    out.set(key, v.clone())
-                }
+                (
+                    Value::String(v),
+                    FieldType::Text | FieldType::Email | FieldType::Url | FieldType::Textarea,
+                ) => out.set(key, v.clone()),
                 (Value::Number(v), FieldType::Integer) => {
                     out.set(key, v.as_i64().ok_or_else(invalid)?)
                 }

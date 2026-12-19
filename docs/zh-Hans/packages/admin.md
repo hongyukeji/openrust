@@ -750,10 +750,14 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
             .writable("required|string")
             .options(&[("web", "Web"), ("book", "Book")]),
         openrust_admin::Field::new("url", "URL")
-            .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+            .kind(openrust_admin::FieldType::Url)
+            .copyable()
+            .writable("nullable|required_if:kind,web|max:1024"),
     ],
 }];
 ```
+
+表单和子表可以用 `FieldType::Email` 或 `FieldType::Url` 指定输入类型。`.writable("required|max:254")` 仍负责必填和长度，类型会自动追加服务端字符串及格式校验。网址只允许 HTTP 和 HTTPS 的绝对地址。选择 `.copyable()` 让列表和详情提供复制按钮，例如 `Field::new("title", "标题").copyable()`。复制只使用已授权的显示值，未声明网址类型的普通文本不会自动变成链接。
 
 ```json
 {

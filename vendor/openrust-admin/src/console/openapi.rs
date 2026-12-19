@@ -94,9 +94,17 @@ pub(crate) fn field_schema<R: Resource>(
             _ if f.name == "id" => "integer",
             FieldType::Integer => "integer",
             FieldType::Boolean => "boolean",
-            FieldType::Text | FieldType::Textarea => "string",
+            FieldType::Text | FieldType::Email | FieldType::Url | FieldType::Textarea => "string",
         };
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
+        match f.kind {
+            FieldType::Url => {
+                schema["properties"][f.name]["format"] = json!("uri");
+                schema["properties"][f.name]["pattern"] = json!("^[Hh][Tt][Tt][Pp][Ss]?://");
+            }
+            FieldType::Email => schema["properties"][f.name]["format"] = json!("email"),
+            _ => {}
+        }
         if parent && R::PROTECTED_FIELDS.contains(&f.name) {
             let prefix = format!("{}.fields.{}", R::ABILITY, f.name);
             schema["properties"][f.name]["x-admin-read"] = json!(format!("{prefix}.read"));

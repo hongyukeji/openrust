@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 邮箱、网址、详情链接与字段复制 {#field-formats}
+
+基于 `0419799b8` 的隔离源码。复用 `Rule::email`、`Rule::url_schemes`、`RuleSet::append_field` 和 [Typography 的复制选项](https://ant.design/components/typography/)，应用、子表、动作和设置页共用字段约束。新类型 `FieldType::Email`、`FieldType::Url` 增加字符串和格式校验，保留开发者配置的必填、可空、长度和联动条件。`Field::copyable()` 显式启用复制。普通字符串不生成链接；网页链接只允许 HTTP、HTTPS，在新窗口打开并隔离来源。
+
+- 守卫构建 `cargo build --locked --features admin,blog,forum`、`--features blog,forum`，后者只含管理接口。两份制品分别经 `tests/admin_modes.py` 的安装和 `check` 检查静态入口，再导出 `artisan admin:openapi`，经 `openapi-typescript`、`tsc --strict --noEmit`、`node relations.mts` 实测关联写入与网址拒绝。`tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules` 覆盖协议相对路径、脚本、数据、文件、FTP 和缺主机，子表第二行返回 `references.1.url`，父表无新增记录。
+- `tests/admin_relations.py` 用真实 Chromium 检查网址输入、422 错误留存、点击标题和详情网址的复制按钮后读取浏览器剪贴板、双击详情与链接属性。`tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue` 验证邮箱输入、非法发件人、设置保存及既有安装流程。未向真实收件人投递或访问示例链接。
+- Admin 全特性 53、无默认特性 41 项通过，手动预览忽略 3、2 项。`--final-checks`、前端类型及构建、三语内容、VitePress、浏览器和两基址各 6909 链接通过。最终退出 0，见 `target/tmp/admin-relations/{ui32,combined32,build-api32,db32-*,browser32,install32,ts32,ts-api32,b32-*,docs32}.log`。Windows 和真实移动设备未验。
+
 ## 2026-12-20 多级分类关联选择 {#tree-lookup}
 
 在 `c3068a54a` 后的隔离源码复核 [Ant Design 级联加载](https://ant.design/components/cascader/)和[树选择的搜索行为](https://ant.design/components/tree-select/)。保留原有异步搜索、分页、撤权及事务写入。由目标资源的 `Tree` 提供父键，`options` 对指定父级先查当前范围，再按页批量查询可见分支。隐藏子项不产生展开标识。搜索不指定父级时跨层，传入父级则限于该层。没有新增表、前端包或硬编码业务父键。

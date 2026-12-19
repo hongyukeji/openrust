@@ -1018,6 +1018,7 @@ def run(root, args):
         request(sms,422,dict(snapshot(sms_data),values=dict(enabled=True,profile='log')),token,'PATCH')
         send=mail+'/send-test'
         mail_data=json.loads(request(mail))['data']
+        assert next(f for f in mail_data['fields'] if f['name']=='from_address')['kind']=='email'
         assert mail_data['values']==dict(enabled=False,from_address='default@example.test',from_name='Host')
         if args.api_only:
             request(send,409,dict(revision=mail_data['revision']),token)
@@ -1984,6 +1985,7 @@ def run(root, args):
                 page.goto(base+'/admin?tab=page-S05')
                 expect(page.get_by_role('tab',name='SMS',exact=True)).to_be_visible()
                 expect(page.locator('.mail-settings #from_address')).to_have_value('team@example.test')
+                expect(page.locator('.mail-settings #from_address')).to_have_attribute('type','email')
                 page.locator('.mail-settings #from_name').fill('Draft')
                 expect(page.get_by_role('button',name='Send test email')).to_be_disabled()
                 page.get_by_role('button',name='Discard changes').click()

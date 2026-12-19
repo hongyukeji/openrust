@@ -165,7 +165,9 @@ fn project<T: SettingsPage>(settings: T) -> Result<Value, HttpError> {
         let matches = match field.kind {
             FieldType::Boolean => value.is_boolean(),
             FieldType::Integer => value.is_i64(),
-            FieldType::Textarea | FieldType::Text => value.is_string(),
+            FieldType::Textarea | FieldType::Text | FieldType::Email | FieldType::Url => {
+                value.is_string()
+            }
         };
         if !matches {
             return Err(openrust::abort(500).into());
@@ -342,8 +344,10 @@ fn apply<T: SettingsPage, const RESET: bool, const TEST: bool>(
         for key in ["original", "values"] {
             if let Some(map) = body.get_mut(key).and_then(Value::as_object_mut) {
                 for field in T::FIELDS {
-                    if matches!(field.kind, FieldType::Text | FieldType::Textarea)
-                        && let Some(value) = map.get_mut(field.name)
+                    if matches!(
+                        field.kind,
+                        FieldType::Text | FieldType::Email | FieldType::Url | FieldType::Textarea
+                    ) && let Some(value) = map.get_mut(field.name)
                         && value.is_null()
                     {
                         *value = Value::String(String::new());
@@ -415,7 +419,7 @@ fn apply<T: SettingsPage, const RESET: bool, const TEST: bool>(
                 .map(|f| (f.name, f.write_rules.expect("已验证设置字段"))),
         )?;
         for field in T::FIELDS.iter().filter(|f| changes.contains_key(f.name)) {
-            rules = field.with_options(rules)?;
+            rules = field.with_constraints(rules)?;
         }
         let input = Validator::make(Data::new(body["values"].clone())?, rules)?
             .validate()

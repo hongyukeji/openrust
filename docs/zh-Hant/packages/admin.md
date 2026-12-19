@@ -750,10 +750,14 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
             .writable("required|string")
             .options(&[("web", "Web"), ("book", "Book")]),
         openrust_admin::Field::new("url", "URL")
-            .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+            .kind(openrust_admin::FieldType::Url)
+            .copyable()
+            .writable("nullable|required_if:kind,web|max:1024"),
     ],
 }];
 ```
+
+表單和子表可以用 `FieldType::Email` 或 `FieldType::Url` 指定輸入類型。`.writable("required|max:254")` 仍負責必填和長度，類型會自動追加伺服器端字串及格式驗證。網址只允許 HTTP 和 HTTPS 的絕對位址。選用 `.copyable()` 讓清單和詳情提供複製按鈕，例如 `Field::new("title", "標題").copyable()`。只複製有權查看的顯示值，未宣告網址類型的一般文字不會自動變成連結。
 
 ```json
 {

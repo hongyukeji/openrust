@@ -79,8 +79,8 @@
 | 02.01 | 部分。`MemberDirectory` 已支持标准宿主邮箱建号及初始角色、姓名、授权可见标识、分组、授撤角色、禁用恢复、创建日期及组合筛选、分页、精确账号查询、跨页启禁与独立授权的勾选导出。`admin.member_fields` 可选维护用户名和手机号。重置密码、私有头像、部门岗位、最近登录时间/IP、数据库会话设备和强退见[验收记录](../audits/admin.md)。继续验证多标识建号及普通前台身份管理；禁止自锁和越级管理。 |
 | 02.02 | 部分。角色管理、权限矩阵、成员授权、旧页面撤权已有。对后台、菜单、按钮、资源、记录 Policy、字段与数据范围分别测直接 API；敏感字段脱敏及查看授权，最后管理员保护。 |
 | 02.03 | 部分。`menus.rs` 现有资源自动发现、一级分组、改名与拖动。补多级父子、类型、图标选择、命名路由、安全外链、隐藏、启用、权限绑定、多语名称、独立排序及循环检查。隐藏不能代替鉴权。 |
-| 03.01 | 部分。`FieldType` 只有 Text、Textarea、Integer、Boolean；枚举选项与 Markdown 已有。表格还需图片、日期时间、人民币与精度、百分比、进度、链接、复制、开关、行内编辑、自定义格式、树表、行展开、拖动排序、列宽记忆及字段授权。 |
-| 03.02 | 部分。补通用 Password、Email、URL、Mobile、IdCard、Region、Decimal、Money、Percent、Slider、Radio、Checkbox、多选、级联、独立树选、日期/时间/区间、颜色、图标、头像、单多图及文件、富文本、代码、JSON、键值、标签、动态数组、隐藏和只读字段；验证码和个人信息按需启用。验证服务端约束、条件显示、联动、中文输入法与时区。 |
+| 03.01 | 部分。已有文本、整数、布尔、枚举、Markdown、[邮箱、网址、链接和复制](../audits/admin.md#field-formats)。表格还需图片、日期时间、人民币与精度、百分比、进度、开关、行内编辑、自定义格式、树表、行展开、拖动排序、列宽记忆及字段授权。 |
+| 03.02 | 部分。补通用 Password、Mobile、IdCard、Region、Decimal、Money、Percent、Slider、Radio、Checkbox、多选、级联、独立树选、日期/时间/区间、颜色、图标、头像、单多图及文件、富文本、代码、JSON、键值、标签、动态数组、隐藏和只读字段；验证码和个人信息按需启用。验证服务端约束、条件显示、联动、中文输入法与时区。 |
 | 03.03 | 部分。[分区、响应式分栏、折叠和全屏编辑](../audits/admin.md#resource-layout)、[抽屉连续增改及详情深链](../audits/admin.md#editor-navigation)已验。[Tabs、Steps、Divider、抽屉取消和浏览器后退](../audits/admin.md#form-flow)已验，独立页离开提示依赖浏览器。详情除基础投影、Markdown、状态、只读关联外还需图片附件、格式化 JSON、时间线、关联表格与操作历史。 |
 | 04.01 | 部分。单字段搜索、枚举等值、网址恢复已有。[跨页勾选与重置](../audits/admin.md#resource-layout)、[删除恢复与永久删除授权](../audits/admin.md#resource-trash)已验。[浏览器保存筛选及末页回退](../audits/admin.md#action-states)已验。[多列关键词](../audits/admin.md#column-search)已验，[整数区间](../audits/admin.md#integer-ranges)已验，继续补日期和高级组合。 |
 | 04.02 | 部分。[BelongsTo、BelongsToMany 授权选择及事务写入](../audits/admin.md#relation-selects)、[HasMany 嵌套编辑、关联类型隔离及逐行联动](../audits/admin.md#child-rows)已验。[子表类型精确匹配、列表和导出搜索范围](../audits/admin.md#column-search)已验，[多级分类浏览和跨层检索](../audits/admin.md#tree-lookup)已验。继续核对跨模块消费者和多层写入边界。 |

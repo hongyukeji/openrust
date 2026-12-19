@@ -58,7 +58,9 @@ impl SettingsPage for Channel {
         Field::new("enabled", "启用后台邮件")
             .kind(FieldType::Boolean)
             .writable("required|boolean"),
-        Field::new("from_address", "发件邮箱").writable("required|string|email|max:254"),
+        Field::new("from_address", "发件邮箱")
+            .kind(FieldType::Email)
+            .writable("required|max:254"),
         Field::new("from_name", "发件人名称").writable("required|string|max:100"),
     ];
 }

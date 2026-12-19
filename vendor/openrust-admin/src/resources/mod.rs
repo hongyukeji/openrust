@@ -27,6 +27,9 @@ pub use select::{Link, RelationSelect};
 #[serde(rename_all = "snake_case")]
 pub enum FieldType {
     Text,
+    Email,
+    /// 仅允许带主机的 HTTP、HTTPS 绝对地址。
+    Url,
     Textarea,
     Integer,
     Boolean,
@@ -37,6 +40,8 @@ pub struct Field {
     pub name: &'static str,
     pub label: &'static str,
     pub sortable: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub copyable: bool,
     pub filterable: bool,
     pub kind: FieldType,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -59,6 +64,7 @@ impl Field {
             name,
             label,
             sortable: false,
+            copyable: false,
             filterable: false,
             kind: FieldType::Text,
             initial: None,
@@ -66,6 +72,12 @@ impl Field {
             write_rules: None,
         }
     }
+    /// 在列表和详情中复制当前已授权字段的展示值。
+    pub const fn copyable(mut self) -> Self {
+        self.copyable = true;
+        self
+    }
+
     pub const fn sortable(mut self) -> Self {
         self.sortable = true;
         self
@@ -95,7 +107,15 @@ impl Field {
                 !value.trim().is_empty() && !label.trim().is_empty() && keys.insert(value)
             })
     }
-    pub(crate) fn with_options(&self, rules: RuleSet) -> Result<RuleSet, HttpError> {
+    pub(crate) fn with_constraints(&self, rules: RuleSet) -> Result<RuleSet, HttpError> {
+        let format = match self.kind {
+            FieldType::Email => Some(Rule::email()),
+            FieldType::Url => Some(Rule::url_schemes(["http", "https"])),
+            _ => None,
+        };
+        if let Some(rule) = format {
+            return Ok(rules.append_field(self.name, [Rule::string(), rule])?);
+        }
         let Some(options) = self.options else {
             return Ok(rules);
         };
@@ -939,7 +959,14 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         || R::SEARCH.iter().enumerate().any(|(i, &name)| {
             R::SEARCH[..i].contains(&name)
                 || !grid.iter().any(|f| {
-                    f.name == name && matches!(f.kind, FieldType::Text | FieldType::Textarea)
+                    f.name == name
+                        && matches!(
+                            f.kind,
+                            FieldType::Text
+                                | FieldType::Email
+                                | FieldType::Url
+                                | FieldType::Textarea
+                        )
                 })
         })
         || !valid_selection(&grid)
@@ -1675,7 +1702,7 @@ async fn prepare<R: Resource>(
     )?;
     for field in &form {
         if fields.contains_key(field.name) {
-            rules = field.with_options(rules)?;
+            rules = field.with_constraints(rules)?;
             if let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == field.name)
                 && !(field.allows_null() && fields[field.name].is_null())
             {
