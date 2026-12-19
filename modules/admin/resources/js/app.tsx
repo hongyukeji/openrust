@@ -832,9 +832,12 @@ type AuditEntry = {
     action?: string; ids?: number[]; record?: number; role?: number; user?: number; resource?:string; mode?:string
 }
 
+const [auditStart,auditEnd,auditApply,auditClear]=language==='zh-Hans'?['日志起日','日志止日','筛选','清除筛选']:language==='zh-Hant'?['記錄起日','記錄迄日','篩選','清除篩選']:['Logged from','Logged through','Apply filters','Clear filters']
 function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:string}) {
     const [event,setEvent]=useState(resource==='@logins'?'admin.api.login':'')
-    const [actor,setActor]=useState(resource==='@recent'?String(user):'')
+    const [filters,setFilters]=useState<{start?:string;end?:string;status?:number;actor?:string}>({})
+    const actor=resource==='@recent'?String(user):filters.actor?.trim()
+    const [form]=Form.useForm()
     const [page, setPage] = useState<{ items: AuditEntry[]; next: number | null }>()
     const [history, setHistory] = useState<number[]>([])
     const [error, setError] = useState('')
@@ -848,6 +851,9 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
             if(before)query.set('before',String(before))
             if(event)query.set('event',event)
             if(actor)query.set('actor',actor)
+            if(filters.start)query.set('created_from',dayBoundary(filters.start))
+            if(filters.end)query.set('created_before',dayBoundary(filters.end,true))
+            if(filters.status!=null)query.set('status',String(filters.status))
             const result = await request<{items:AuditEntry[]; next:number | null}>(`audit?${query}`)
             setPage(result.data)
             setHistory(cursors)
@@ -856,11 +862,17 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
             setError((e as Error).message)
         } finally { setLoading(false) }
     }
-    useEffect(() => { load([]) }, [event,actor])
+    useEffect(() => { setHistory([]);load([]) }, [event,actor,filters])
     return <Card aria-label={resource==='@recent'?ui.recent:undefined}><Space wrap style={{marginBottom:18}}>
         <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
-        {resource!=='@recent'&&<Input.Search disabled={loading} allowClear placeholder={moduleText.actor} style={{width:200}} onSearch={v=>setActor(v.trim())}/>}
     </Space>
+        <Form form={form} layout="inline" disabled={loading} className="audit-filters" style={{rowGap:12,marginBottom:16}} onFinish={setFilters}>
+            {resource!=='@recent'&&<Form.Item name="actor"><Input allowClear aria-label={moduleText.actor} placeholder={moduleText.actor} style={{width:150}}/></Form.Item>}
+            <Form.Item name="start" label={auditStart}><Input type="date" aria-label={auditStart}/></Form.Item>
+            <Form.Item name="end" label={auditEnd}><Input type="date" aria-label={auditEnd}/></Form.Item>
+            <Form.Item name="status" label="HTTP" rules={[{type:'number',min:100,max:599}]}><InputNumber aria-label="HTTP" precision={0} min={100} max={599}/></Form.Item>
+            <Space wrap><Button type="primary" htmlType="submit">{auditApply}</Button><Button onClick={()=>{form.resetFields();setFilters({})}}>{auditClear}</Button></Space>
+        </Form>
         {error && <Alert type="error" title={error}/>}
         <Table<AuditEntry> rowKey="id" dataSource={page?.items ?? []} loading={loading} pagination={false}
             scroll={{x:'max-content'}} columns={[
@@ -1467,7 +1479,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
-                abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+                abilities.includes('admin.audit.view') ? <AuditLog key={resource} menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

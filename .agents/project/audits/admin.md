@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 J01／J02 日期和 HTTP 状态筛选
+
+Activitylog 查询支持整秒时间边界及一级 JSON 属性包含条件，沿用框架查询构造器。后台审计按操作人、事件、HTTP 状态和时间组合查询，先筛选再按编号游标取页。前端按浏览器本地起止日期计算左闭右开时间段，切换页面重置筛选与游标。个人最近操作沿用本人编号。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 及 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过，含登录 429、秒级边界、非法日期与状态、204 跨页和浏览器清空条件。Activitylog `--test activitylog` 12 通过，module-admin 全特性 34 通过 3 忽略，三包严格 Clippy、格式、前端与三语检查通过。18889 副本 1440px／390px 状态 200、日期空集、重置和受限账号 403 通过。18888 备份部署 `app-DUDmUYg1.js`，36 表逐行一致。未验其他数据库 JSON 条件及大日志查询耗时。
+
 ## 2026-12-19 U01／J01 登录时间、来源 IP 与账号历史
 
 内置登录由 `Request::get_client_ip()` 读取可信代理处理后的地址，失败记录不关联提交的用户。登录日志、工作台和用户详情使用既有审计。用户目录另查 `admin.audit.view`，通过 Activitylog `latest_per_causer` 在当前页批量取最近记录，不逐人查询。登录历史沿用审计游标。旧记录缺少地址展示为未知。宿主或 Fortify 接管的登录不在此范围。

@@ -731,9 +731,20 @@ def run(root, args):
                     request(api+'login',status,dict(email='reader@example.test',password='wrong'),guest['csrf_token'])
             finally:
                 client=previous_client
-            failed=json.loads(request(api+'audit?event=admin.api.login'))['data']['items'][0]
-            assert failed['status']==429 and failed['actor'] is None and failed['ip']=='127.0.0.1'
+            failed_login=json.loads(request(api+'audit?event=admin.api.login'))['data']['items'][0]
+            assert failed_login['status']==429 and failed_login['actor'] is None and failed_login['ip']=='127.0.0.1'
             assert json.loads(request(api+'audit?event=admin.api.login&actor=2'))['data']['items']==history
+            stamp=failed_login['created_at']//1000
+            limited=api+'audit?event=admin.api.login&status=429'
+            assert json.loads(request(limited+f'&created_from={stamp}&created_before={stamp+1}'))['data']['items']==[failed_login]
+            for extra in (f'&created_before={stamp}',f'&created_from={stamp+1}','&actor=2'):
+                assert not json.loads(request(limited+extra))['data']['items']
+            for invalid in ('status=99','status=600','status=bad','created_from=-1','created_before=bad','created_from=1&created_before=1'):
+                request(api+'audit?'+invalid,422)
+            records=json.loads(request(api+'audit?status=204'))['data']
+            assert len(records['items'])==20 and records['next']
+            more=json.loads(request(api+'audit?status=204&before='+str(records['next'])))['data']['items']
+            assert more and all(e['status']==204 for e in records['items']+more) and more[0]['id']<records['next']
         assert any(r['status']==204 for r in json.loads(request(api+'audit?event=admin.api.settings.ui_security.update'))['data']['items'])
         request(security+'/reset',204,dict(original=strict),token)
         assert json.loads(request(api+'me'))['data']['password_min']==12
@@ -838,6 +849,17 @@ def run(root, args):
                 expect(page.locator('.workspace')).to_be_visible()
                 expect(page.locator('aside .ant-menu-root > li.ant-menu-submenu')).to_have_count(7)
                 expect(page.get_by_role('button',name='All menus',exact=True)).to_have_count(0)
+                if not args.fortify:
+                    page.goto(base+'/admin?tab=page-J01')
+                    logform=page.locator('.audit-filters')
+                    logform.get_by_label('Logged from',exact=True).fill('2020-01-01')
+                    logform.get_by_label('HTTP',exact=True).fill('429')
+                    with page.expect_response(lambda r:'/audit?' in r.url and 'status=429' in r.url and 'created_from=' in r.url) as results:
+                        logform.get_by_role('button',name='Apply filters').click()
+                    assert results.value.json()['data']['items']==[failed_login]
+                    expect(page.locator('.page-body tbody tr.ant-table-row')).to_have_count(1)
+                    logform.get_by_role('button',name='Clear filters').click()
+                    expect(page.locator('.page-body tbody')).to_contain_text('401')
                 page.goto(base+'/admin?tab=page-U02')
                 expect(page.locator('.user-groups')).to_be_visible()
                 page.locator('.user-groups button.ant-btn-primary').click()

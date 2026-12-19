@@ -308,6 +308,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 選擇「登入日誌」可單獨查看後台直接登入紀錄。`GET /audit?event=admin.api.login&actor=1` 按事件名稱和操作人編號篩選。兩個參數皆可省略，翻頁時保留篩選條件。登入失敗未識別操作人時，按編號查詢不會傳回該紀錄。
 
+登入記錄和操作記錄支援依本地日期、HTTP 狀態碼和操作人組合篩選。例如 `GET /audit?event=admin.api.login&status=429&created_from=1767225600&created_before=1767312000` 查詢 UTC 2026 年 1 月 1 日的登入限流記錄。時間參數為 Unix 秒，含起點、不含終點，均可單獨傳入。`status` 為 100～599 的整數。翻頁時保留篩選參數並傳 `before` 記錄編號。
+
 同時具有 `admin.users.manage` 和 `admin.audit.view` 時，使用者管理顯示最近一次後台直接登入的時間和 IP。編輯使用者後展開登入記錄可分頁查看該帳號的登入歷史。`GET /roles/members` 的 `data.items[].last_login` 包含 `created_at`（Unix 毫秒）和 `ip`。無記錄時為 `null`，無稽核權限時省略此欄位。資料來自 Activitylog 保留的登入事件，不代表目前上線狀態。
 
 登入稽核的 `ip` 來自框架 `Request::get_client_ip()`，遵循宿主可信代理設定；舊記錄或缺少連線位址時為 `null`。失敗事件仍保留狀態和來源位址，不依提交的識別碼關聯使用者。宿主登入和 Fortify 登入不經過此入口。

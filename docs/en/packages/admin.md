@@ -308,6 +308,8 @@ Rebuild and migrate. Grant `admin.settings.site.view` to allow reading settings 
 
 Select **Sign-in log** to see direct admin sign-ins. `GET /audit?event=admin.api.login&actor=1` filters by event name and actor ID. Both filters are optional. Keep them when requesting the next page. An actor ID filter excludes failed attempts with no identified actor.
 
+Combine local dates, HTTP status and actor filters in the sign-in and activity logs. `GET /audit?event=admin.api.login&status=429&created_from=1767225600&created_before=1767312000` returns rate-limited sign-ins on January 1, 2026 UTC. Either Unix seconds boundary is optional. The start is inclusive and the end exclusive. `status` accepts integers from 100 to 599. Keep the filters and pass the record ID as `before` for the next page.
+
 With both `admin.users.manage` and `admin.audit.view`, User management shows the last direct Admin sign-in time and IP. Edit a user and expand the login history to page through their records. `GET /roles/members` returns `data.items[].last_login` with `created_at` (Unix milliseconds) and `ip`. It is `null` without a record and omitted without audit permission. This reflects retained Activitylog events, not live sessions.
 
 The login audit field `ip` uses the framework’s `Request::get_client_ip()` and the host’s trusted proxy configuration. Older records and connections without an address return `null`. Failed attempts retain their status and source address without attributing them to the submitted identifier. Host and Fortify login flows bypass this endpoint.

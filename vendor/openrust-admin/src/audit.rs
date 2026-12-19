@@ -103,9 +103,49 @@ async fn record(
     Ok(())
 }
 
+fn time_bound(request: &Request, name: &str) -> Result<Option<i64>, HttpError> {
+    request
+        .query(Some(name))?
+        .map(|v| {
+            v.as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|n| (0..=253_402_300_799).contains(n))
+                .map(|seconds| seconds * 1000)
+                .ok_or_else(|| openrust::abort(422).into())
+        })
+        .transpose()
+}
+
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut query = Activitylog::repository()?.query().in_log("admin");
+        let from = time_bound(request, "created_from")?;
+        let before = time_bound(request, "created_before")?;
+        if let (Some(start), Some(end)) = (from, before)
+            && start >= end
+        {
+            return Err(openrust::abort(422).into());
+        }
+        if let Some(start) = from {
+            query = query
+                .created_from(start)
+                .map_err(|_| openrust::abort(422))?;
+        }
+        if let Some(end) = before {
+            query = query
+                .created_before(end)
+                .map_err(|_| openrust::abort(422))?;
+        }
+        if let Some(value) = request.query(Some("status"))? {
+            let status = value
+                .as_str()
+                .and_then(|s| s.parse::<u16>().ok())
+                .filter(|n| (100..=599).contains(n))
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query
+                .where_property_contains("status", json!(status))
+                .map_err(|_| openrust::abort(422))?;
+        }
         if let Some(value) = request.query(Some("event"))? {
             let event = value
                 .as_str()

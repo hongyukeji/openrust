@@ -122,6 +122,42 @@ fn activity(id: &str) -> Activity {
 }
 
 #[tokio::test]
+async fn property_and_time_filters_precede_the_cursor_limit() {
+    let f = Fixture::new().await;
+    let repo = ActivityRepository::new(f.connection.clone());
+    for (time, status) in [(1000, 200), (2000, 403), (3000, 200), (4000, 403)] {
+        let mut entry = activity("A").with_properties(json!({"status":status}));
+        entry.created_at = Some(time);
+        repo.log(entry).await.unwrap();
+    }
+    let query = repo
+        .query()
+        .where_property_contains("status", json!(403))
+        .unwrap()
+        .created_from(2000)
+        .unwrap()
+        .created_before(4000)
+        .unwrap();
+    let rows = query.clone().limit(1).get().await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].created_at, 2000);
+    assert!(
+        query
+            .before(rows[0].id.unwrap())
+            .get()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(repo.query().created_from(1001).is_err());
+    assert!(
+        repo.query()
+            .where_property_contains("nested->key", json!(1))
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn latest_per_causer_filters_before_grouping_and_limiting() {
     let f = Fixture::new().await;
     let repo = logger(f.connection.clone());

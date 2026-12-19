@@ -88,6 +88,8 @@ let page = repository.query().in_log("settings")
 
 對正整數操作人編號，可用 `repository.query().in_log("admin").for_event("admin.api.login").limit(100).latest_per_causer("user", &[1, 2]).await?` 批次讀取每人編號最大的相符記錄。最多傳入 1000 個編號，空清單回傳空結果。先套用篩選和 `before`，再依操作人分組，最後依記錄編號遞減套用 `limit`。
 
+在 `query()` 後呼叫 `created_from(1767225600000)?` 和 `created_before(1767312000000)?` 可限定時間範圍，含起點、不含終點。參數為 Unix 毫秒，須對齊整秒。`where_property_contains("status", serde_json::json!(429))?` 使用資料庫 JSON 包含條件篩選第一層屬性；鍵名限 1～64 個 ASCII 字母、數字或底線。
+
 `./artisan activitylog:clean accounts --days=365` 清理指定日誌群組的過期記錄；省略 `accounts` 清理所有群組。省略天數使用 `clean_after_days`，天數須為正整數。正式環境需互動確認或使用 `--force`。`clean_before(utc_milliseconds, limit)` 拒絕未來截止時間；不提供防竄改儲存。
 
 啟用 `activitylog.buffer.enabled` 後，每個 HTTP 請求、Artisan 命令或佇列執行嘗試中的 helper 與模型事件共用一個緩衝區。生命週期結束後刷新原緩衝區，失敗回應、命令及執行嘗試也刷新。緩衝記錄持久化前沒有 ID。刷新採原子批次插入，略過逐筆 Activity 模型儲存事件；模型事件日誌在業務交易提交後才入列，交易或儲存點回滾會捨棄對應日誌，巢狀提交保留原記錄順序。未傳交易控制代碼的顯式 Logger 呼叫仍獨立寫入；顯式日誌要求加入業務交易時使用 `PreparedActivity::log_in`。

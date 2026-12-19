@@ -112,6 +112,8 @@ impl ActivityRepository {
             table: self.table,
             filters: Vec::new(),
             log_groups: Vec::new(),
+            dates: Vec::new(),
+            properties: Vec::new(),
             after: None,
             limit: 50,
         }
@@ -231,6 +233,8 @@ pub struct ActivityQuery {
     table: &'static str,
     filters: Vec<(&'static str, String)>,
     log_groups: Vec<Vec<String>>,
+    dates: Vec<(&'static str, String)>,
+    properties: Vec<(String, serde_json::Value)>,
     after: Option<i64>,
     limit: u64,
 }
@@ -246,6 +250,33 @@ impl ActivityQuery {
     pub fn for_event(mut self, event: impl Into<String>) -> Self {
         self.filters.push(("event", event.into()));
         self
+    }
+    /// 使用 UTC Unix 毫秒，包含起点。活动表精度为秒，仅接受整秒边界。
+    pub fn created_from(mut self, milliseconds: i64) -> Result<Self> {
+        if milliseconds % 1000 != 0 {
+            return Err(Error::InvalidActivity);
+        }
+        self.dates.push((">=", sql_timestamp(milliseconds)?));
+        Ok(self)
+    }
+    /// 使用 UTC Unix 毫秒，不含终点。
+    pub fn created_before(mut self, milliseconds: i64) -> Result<Self> {
+        if milliseconds % 1000 != 0 {
+            return Err(Error::InvalidActivity);
+        }
+        self.dates.push(("<", sql_timestamp(milliseconds)?));
+        Ok(self)
+    }
+    /// 使用数据库 JSON 包含条件筛选一级属性。
+    pub fn where_property_contains(mut self, key: &str, value: serde_json::Value) -> Result<Self> {
+        if key.is_empty()
+            || key.len() > 64
+            || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(Error::InvalidActivity);
+        }
+        self.properties.push((format!("properties->{key}"), value));
+        Ok(self)
     }
     pub fn for_subject(mut self, subject: &Subject) -> Self {
         self.filters.push(("subject_type", subject.kind.clone()));
@@ -291,6 +322,12 @@ impl ActivityQuery {
             return Err(Error::InvalidActivity);
         }
         let mut query = self.connection.table(self.table);
+        for (operator, date) in self.dates {
+            query = query.r#where("created_at", operator, date);
+        }
+        for (key, value) in self.properties {
+            query = query.where_json_contains(&key, value);
+        }
         for (column, value) in self.filters {
             query = query.where_exact_text(column, &value);
         }

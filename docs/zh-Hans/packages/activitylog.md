@@ -88,6 +88,8 @@ let page = repository.query().in_log("settings")
 
 对正整数操作人编号，可用 `repository.query().in_log("admin").for_event("admin.api.login").limit(100).latest_per_causer("user", &[1, 2]).await?` 批量读取每人编号最大的匹配记录。最多传入 1000 个编号，空列表返回空结果。先应用筛选和 `before`，再按操作人分组，最后按记录编号降序应用 `limit`。
 
+在 `query()` 后调用 `created_from(1767225600000)?` 和 `created_before(1767312000000)?` 可限定时间范围，含起点、不含终点。参数为 Unix 毫秒，须对齐整秒。`where_property_contains("status", serde_json::json!(429))?` 使用数据库 JSON 包含条件筛选一级属性；键名限 1～64 个 ASCII 字母、数字或下划线。
+
 `./artisan activitylog:clean accounts --days=365` 清理指定日志组的过期记录；省略 `accounts` 清理所有日志组。省略天数使用 `clean_after_days`，天数须为正整数。生产环境需要交互确认，或使用 `--force`。`clean_before(utc_milliseconds, limit)` 拒绝未来截止时间。包不提供防篡改存储。
 
 启用 `activitylog.buffer.enabled` 后，每个 HTTP 请求、Artisan 命令或队列执行尝试中的 helper 与模型事件共享一个缓冲区。生命周期结束后刷新原缓冲区，失败响应、命令和执行尝试也刷新。缓冲记录持久化前没有 ID。刷新采用原子批量插入，跳过逐条 Activity 模型保存事件；模型事件日志在业务事务提交后才入队，事务或保存点回滚会丢弃对应日志，嵌套提交保持原记录顺序。未传事务句柄的显式 Logger 调用仍独立写入；显式日志要求加入业务事务时使用 `PreparedActivity::log_in`。
