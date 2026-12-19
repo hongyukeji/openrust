@@ -30,6 +30,8 @@ On each run the scheduler borrows the registered job, encodes its input and sele
 
 Use `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` to dispatch independent jobs and get their IDs in input order. Without `on_queue`, each job keeps its own queue. A bulk dispatch accepts a single job, a tuple or an iterator of jobs, but not a batch. It creates no batch record. Dispatch waits for transaction commit and is skipped on rollback. Earlier groups may already be queued if a later group fails.
 
+For database and Redis queues, awaiting a typed job dispatch or `queue::bulk` inside a transaction captures the current public and hidden log context. Changes made later in the transaction do not reach those jobs. Hidden fields travel with the job, so keep credentials out of them.
+
 Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain. Each job may be supplied individually, in a tuple, or as an iterator of jobs of the same type. The chain supports `on_connection`, `on_queue` and `delay` for the initial job. A debounced successor registers its waiting window when the previous job succeeds. A superseded job stops its chain.
 
 In application tests, hold `let fake = queue::fake();` while dispatching typed jobs. Use `assert_pushed::<Job>()`, `assert_pushed_where::<Job>(...)`, `assert_pushed_times::<Job>(count)` and `assert_chained::<(First, Second)>()` to check the recorded jobs and their routing. The fake preserves model snapshots from dispatch time, records transaction-bound dispatches after commit, and restores the previous fake or real queue when dropped. Use `only::<Job>()` and `except::<Job>()` to select which job types it records.

@@ -6309,6 +6309,142 @@ async fn typed_chain_edits_join_only_successful_attempts() {
         .assert_successful();
 }
 
+#[derive(queue::Queueable)]
+struct ProtectedRecord(String);
+
+fn protected_database_config(
+    root: &std::path::Path,
+    env: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
+    let mut config = database_config(root, env)?;
+    config.insert(
+        "app".into(),
+        json!({"locale":"en","key":"a".repeat(32),"cipher":"AES-256-CBC"}),
+    );
+    Ok(config)
+}
+
+#[queue::job(name = "test.typed.protected-record", queue = "people")]
+impl ProtectedRecord {
+    async fn handle(self) -> openrust::Result<()> {
+        use openrust::{encryption::Crypt, log::context::Context};
+        assert_eq!(Context::get("stage")?, Some(json!("dispatch")));
+        assert_eq!(Context::get_hidden("private")?, None);
+        let value = String::from_utf8(Crypt::decrypt_string(&self.0)?)?;
+        ChainRecord(value).handle().await
+    }
+}
+
+#[tokio::test]
+async fn bulk_keeps_unique_and_debounced_jobs_between_encrypted_deliveries() -> openrust::Result<()>
+{
+    use openrust::{
+        database::migrations::MigrationEntry, encryption::Crypt, log::context::Context,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(protected_database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let connection = Db::connection(None)?;
+            connection
+                .unprepared("CREATE TABLE unique_records (id INTEGER)")
+                .await?;
+            connection
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await?;
+            Context::dehydrating(|context| context.forget_hidden("private"))?;
+            Context::add_hidden("private", json!("private-marker"))?;
+            Context::add("stage", json!("dispatch"))?;
+            let ids = openrust::db::transaction(async |_| {
+                let ids = queue::bulk((
+                    ProtectedRecord(Crypt::encrypt_string("protected-first")?),
+                    DebouncedRecord {
+                        key: "bulk".into(),
+                        message: "superseded".into(),
+                    },
+                    UniqueRecord(9),
+                    UniqueRecord(9),
+                    DebouncedRecord {
+                        key: "bulk".into(),
+                        message: "latest".into(),
+                    },
+                    ProtectedRecord(Crypt::encrypt_string("protected-last")?),
+                ))
+                .await?;
+                assert_eq!(Db::table("jobs")?.count().await?, 0);
+                Context::add("stage", json!("commit"))?;
+                Ok(ids)
+            })
+            .await?;
+            assert_eq!(ids.len(), 6);
+            assert_eq!(Context::get("stage")?, Some(json!("commit")));
+            assert_eq!(
+                Context::get_hidden("private")?,
+                Some(json!("private-marker"))
+            );
+            assert_eq!(Db::table("jobs")?.count().await?, 5);
+            for marker in ["%protected-first%", "%protected-last%", "%private-marker%"] {
+                assert_eq!(
+                    Db::table("jobs")?
+                        .r#where("payload", "like", marker)
+                        .count()
+                        .await?,
+                    0
+                );
+            }
+            Ok::<_, openrust::Error>(())
+        })
+        .await?;
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    // 独立进程只计算 Worker 自身的内存，同时验证密钥及防抖记录可跨进程读取。
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(45),
+        tokio::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_PROTECTED", "1")
+            .env("TYPED_WORKER_DRAIN", "1")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await??;
+    assert!(output.status.success(), "{output:?}");
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs")?.count().await?, 0);
+            assert_eq!(Db::table("failed_jobs")?.count().await?, 0);
+            assert_eq!(Db::table("unique_records")?.count().await?, 1);
+            assert_eq!(Db::table("typed_job_records")?.count().await?, 3);
+            for name in ["protected-first", "latest", "protected-last"] {
+                assert_eq!(
+                    Db::table("typed_job_records")?
+                        .r#where("name", "=", name)
+                        .count()
+                        .await?,
+                    1
+                );
+            }
+            Ok(())
+        })
+        .await
+}
+
 #[tokio::test]
 async fn typed_chain_dispatches_each_debounced_step_at_its_turn() {
     use openrust::database::migrations::MigrationEntry;
@@ -7239,6 +7375,8 @@ async fn typed_worker_fixture() {
     let builder = openrust::Application::configure_at(root);
     let mut builder = if std::env::var_os("TYPED_WORKER_TENANT").is_some() {
         builder.with_config(tenant_database_config)
+    } else if std::env::var_os("TYPED_WORKER_PROTECTED").is_some() {
+        builder.with_config(protected_database_config)
     } else {
         builder.with_config(database_config)
     };
@@ -7267,6 +7405,8 @@ async fn typed_worker_fixture() {
     .collect::<Vec<_>>();
     if let Ok(jobs) = std::env::var("TYPED_WORKER_MAX_JOBS") {
         args.push(format!("--max-jobs={jobs}").into());
+    } else if std::env::var_os("TYPED_WORKER_DRAIN").is_some() {
+        args.push("--stop-when-empty".into());
     } else {
         args.push("--once".into());
     }

@@ -30,6 +30,8 @@ Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务�
 
 使用 `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` 派发独立任务，按输入顺序取得任务 ID。省略 `on_queue` 时保留各任务的队列。可传入单个任务、任务元组或迭代器，不能传入批次，也不会创建批次记录。事务提交后才派发，回滚时不派发。若后续分组发送失败，之前的分组可能已经入队。
 
+使用数据库或 Redis 队列时，在事务中等待类型化任务派发或 `queue::bulk` 会保存当时的公开和隐藏日志上下文。事务中随后修改或新增的字段不会传给这些任务。隐藏字段也会随任务传输，请勿在其中存放凭据。
+
 使用 `queue::chain((first, second)).then(more).await?` 派发类型化任务链。支持单个任务、任务元组和同类型任务的迭代器，可通过 `on_connection`、`on_queue` 选择链的连接和队列，并使用 `delay` 延迟首任务。后续去抖任务在前一任务成功后登记等待窗口。被替代的任务停止所属链。
 
 应用测试中持有 `let fake = queue::fake();` 即可记录类型化任务派发。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 检查记录及路由。替身保留派发时的模型快照，事务内派发在提交后记录，释放替身后恢复上一层替身或真实队列。使用 `only::<Job>()` 和 `except::<Job>()` 选择记录的任务类型。

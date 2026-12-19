@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 已修复事务提交前后单条与批量派发的上下文串用。Windows x64 已验三库、Redis、独立 Worker、混合派发、保存点及 SQS 回环部分拒绝。硬超时回归 `052ccfccd` 已推送 origin/main。继续核对自定义驱动默认批量写入与事件，跨主机、托管 SQS 和最终制品另验。[批量派发](audits/06-04/lr-04-queue-bulk.md)
+
 2026-12-19 P0-04／LR-04 Windows x64 SQLite、MySQL、PostgreSQL、Redis 的类型化任务硬超时与重启已验，失败回调保留实际时限，隔离进程回收后无重复消费。SQS 协议回归 `9d4147594` 已推送 origin/main。剩余跨主机、其他平台和最终制品按 P0-04、REL-V01 接续。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)
 
 2026-12-19 P0-04／LR-04 已验 SQS 单独启用时的类型化派发，FIFO 和标准队列分组、去重与延迟拒绝通过本机协议检查。三库普通超时验收 `5d17baaa5` 已推送。继续隔离进程硬超时，AWS 托管服务另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)

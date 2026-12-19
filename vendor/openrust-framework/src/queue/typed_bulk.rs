@@ -47,7 +47,7 @@ impl PendingBulk {
             ids.push(job.uuid().parse::<JobId>()?);
             routed.push((connection, queue, job));
         }
-        super::after_commit(move || async move {
+        super::typed_job::dispatch_after_commit(move || async move {
             manager.send_bulk(routed).await?;
             Ok(())
         })

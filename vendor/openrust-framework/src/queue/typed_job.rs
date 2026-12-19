@@ -460,6 +460,14 @@ where
     if !crate::database::Db::has_active_transaction()? {
         return work().await;
     }
+    register_after_commit(work).await
+}
+
+async fn register_after_commit<F, Fut>(work: F) -> Result<()>
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<()>> + Send + 'static,
+{
     crate::database::Db::after_commit(move || async move {
         work()
             .await
@@ -469,6 +477,37 @@ where
     })
     .await?;
     Ok(())
+}
+
+/// 固定等待派发时的字段，实际发送时仍由驱动执行原有上下文钩子。
+pub(super) async fn dispatch_after_commit<F, Fut>(send: F) -> Result<()>
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<()>> + Send + 'static,
+{
+    use crate::log::context::{Context, DehydratedContext};
+
+    if !crate::database::Db::has_active_transaction()? {
+        return send().await;
+    }
+    let snapshot = DehydratedContext::from_repository(Context::repository()?.as_ref());
+    register_after_commit(move || async move {
+        let repository = Context::repository()?;
+        repository
+            .scope(
+                async {
+                    // scope 默认合并当前字段，必须隔离派发后才加入的值。
+                    repository.flush();
+                    snapshot.fill(&repository);
+                    // 只在提交后构造发送任务，避免将其状态逐层嵌入事务回调。
+                    Box::pin(send()).await
+                },
+                Default::default(),
+                Default::default(),
+            )
+            .await
+    })
+    .await
 }
 
 pub(super) async fn dispatch_payload(
@@ -493,7 +532,7 @@ async fn dispatch_routed(
     let id = payload.uuid().parse()?;
     options.connection = Some(connection);
     options.queue = Some(queue);
-    after_commit(move || async move {
+    dispatch_after_commit(move || async move {
         super::debounce::dispatch(payload, options).await?;
         Ok(())
     })

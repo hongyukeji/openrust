@@ -1049,12 +1049,39 @@ async fn sqs_partial_batch_emits_only_confirmed_entries_before_reporting_rejecti
         }
     }
 
-    async fn endpoint(headers: http::HeaderMap, body: Bytes) -> impl axum::response::IntoResponse {
+    async fn endpoint(
+        axum::extract::State(sent): axum::extract::State<Arc<Mutex<Vec<String>>>>,
+        headers: http::HeaderMap,
+        body: Bytes,
+    ) -> impl axum::response::IntoResponse {
         assert_eq!(headers["x-amz-target"], "AmazonSQS.SendMessageBatch");
         let body: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["Entries"].as_array().unwrap().len(), 3);
+        let entries = body["Entries"].as_array().unwrap();
+        let content_type = [("content-type", "application/x-amz-json-1.0")];
+        if body["QueueUrl"] == "https://sqs.test/account/bulk.fifo" {
+            let mut sent = sent.lock().unwrap();
+            for (index, entry) in entries.iter().enumerate() {
+                assert_eq!(entry["Id"], index.to_string());
+                assert_eq!(entry["MessageGroupId"], "bulk.fifo");
+                assert_eq!(entry["MessageDeduplicationId"].as_str().unwrap().len(), 64);
+                let payload: Value =
+                    serde_json::from_str(entry["MessageBody"].as_str().unwrap()).unwrap();
+                assert_eq!(payload["name"], "test.orders.submitted");
+                sent.push(payload["uuid"].as_str().unwrap().to_owned());
+            }
+            if entries.len() == 10 {
+                let accepted: Vec<_> = (0..10).map(|id| json!({
+                    "Id":id.to_string(), "MessageId":format!("first-{id}"), "MD5OfMessageBody":"hash"
+                })).collect();
+                return (
+                    content_type,
+                    json!({"Successful":accepted,"Failed":[]}).to_string(),
+                );
+            }
+        }
+        assert_eq!(entries.len(), 3);
         (
-            [("content-type", "application/x-amz-json-1.0")],
+            content_type,
             json!({
                 "Successful":[
                     {"Id":"0","MessageId":"accepted-0","MD5OfMessageBody":"hash"},
@@ -1068,14 +1095,11 @@ async fn sqs_partial_batch_emits_only_confirmed_entries_before_reporting_rejecti
 
     let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = server.local_addr().unwrap();
-    let task = tokio::spawn(async move {
-        axum::serve(
-            server,
-            axum::Router::new().route("/", axum::routing::post(endpoint)),
-        )
-        .await
-        .unwrap();
-    });
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let router = axum::Router::new()
+        .route("/", axum::routing::post(endpoint))
+        .with_state(sent.clone());
+    let task = tokio::spawn(async move { axum::serve(server, router).await.unwrap() });
     let mut app = TestApp::create(|builder| builder.with_config(|root, _| Ok([
         ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:","max_connections":1}}})),
         ("queue".into(), json!({
@@ -1112,6 +1136,46 @@ async fn sqs_partial_batch_emits_only_confirmed_entries_before_reporting_rejecti
     dispatcher
         .listen(JobQueued::NAME, seen.clone(), Delivery::Sync)
         .unwrap();
+    // 首组全部成功，第二组部分失败。监听器自身的异常不应吞掉后续确认。
+    const FIFO: &str = "https://sqs.test/account/bulk.fifo";
+    let error = app
+        .app()
+        .scope(async {
+            openrust::queue::bulk((0..13).map(|_| OrderSubmitted))
+                .on_connection("sqs")
+                .on_queue(FIFO)
+                .await
+                .unwrap_err()
+        })
+        .await;
+    assert!(
+        error
+            .chain()
+            .any(|cause| cause.to_string().contains("Rejected")),
+        "{error:?}"
+    );
+    {
+        let mut sent = sent.lock().unwrap();
+        assert_eq!(sent.len(), 13);
+        assert_eq!(
+            sent.iter().collect::<std::collections::HashSet<_>>().len(),
+            13
+        );
+        sent.remove(11);
+        let events = std::mem::take(&mut *seen.0.lock().unwrap());
+        assert_eq!(
+            events
+                .iter()
+                .map(|event| event.job.uuid())
+                .collect::<Vec<_>>(),
+            *sent
+        );
+        assert!(
+            events
+                .iter()
+                .all(|event| event.connection_name == "sqs" && event.queue == FIFO)
+        );
+    }
     let jobs = [0, 1, 2].map(|index| Payload::new("probe", index).unwrap());
     let expected = [jobs[0].uuid().to_owned(), jobs[2].uuid().to_owned()];
     let error = App::set_facade_application(Some(app.app()), async {

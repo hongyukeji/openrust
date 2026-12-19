@@ -30,6 +30,8 @@ Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作�
 
 使用 `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` 派送獨立任務，依輸入順序取得任務 ID。省略 `on_queue` 時保留各任務的佇列。可傳入單一任務、任務元組或迭代器，不能傳入批次，也不會建立批次紀錄。交易提交後才派送，回滾時不派送。若後續分組傳送失敗，先前的分組可能已經入列。
 
+使用資料庫或 Redis 佇列時，在交易中等待型別化任務派送或 `queue::bulk` 會保存當時的公開和隱藏日誌上下文。交易中隨後修改或新增的欄位不會傳給這些任務。隱藏欄位也會隨任務傳輸，請勿在其中存放憑證。
+
 使用 `queue::chain((first, second)).then(more).await?` 派送型別化工作鏈。支援單一工作、工作元組及相同型別工作的迭代器，可透過 `on_connection`、`on_queue` 選擇工作鏈的連線和佇列，並使用 `delay` 延遲第一個工作。後續去抖工作在前一個工作成功後登記等待視窗。被取代的工作停止所屬工作鏈。
 
 應用測試中持有 `let fake = queue::fake();` 即可記錄型別化工作派送。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 檢查記錄及路由。替身保留派送時的模型快照，交易內派送在提交後記錄，釋放替身後恢復上一層替身或真實佇列。使用 `only::<Job>()` 和 `except::<Job>()` 選擇記錄的工作型別。
