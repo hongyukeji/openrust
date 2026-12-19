@@ -14,6 +14,8 @@ Define connections under `database.redis` in `config/database.rs`. The applicati
 
 ### Sentinel primary discovery {#sentinel}
 
+The client queries the configured Sentinels concurrently and requires a strict majority of addresses to confirm the same primary. Use three independent Sentinels and avoid aliases for the same instance. Two addresses require both responses; three tolerate one unresponsive Sentinel. Discovery fails on timeout or lack of agreement. Majority discovery does not fence writes or interrupt commands already in flight.
+
 Set both `REDIS_SENTINEL_SERVICE=orders` and `REDIS_SENTINEL_URLS=redis://s1:26379,redis://s2:26379,redis://s3:26379` for the default and cache connections. Supply Sentinel credentials in each Sentinel URL. Data nodes retain the connection's credentials, database and TLS mode. For a single typed connection use `ConnectionConfig::sentinel("redis://data/4", "orders", ["redis://s1:26379"])`. The application must be able to reach the addresses reported by Sentinel. Custom TLS certificate files are unsupported in this mode.
 
 Shared connections cache discovery for up to one second and replace the transport on address changes. New blocking connections, subscriptions and resubscriptions also resolve the primary. Discovery failure never falls back to the static host. Asynchronous replication can still lose acknowledged writes. Subscriptions do not replay missed messages. Reconcile ambiguous writes by business key.
