@@ -188,6 +188,17 @@ def check_extension(root, feature):
                         else:
                             with socket.socket() as grpc:
                                 assert grpc.connect_ex(("127.0.0.1", grpc_port)) != 0
+                    if feature in {"blog", "forum"}:
+                        for module, resource in [("blog", "blog-articles"), ("forum", "forum-topics")]:
+                            url = f"http://127.0.0.1:{port}/api/admin/v1/{resource}"
+                            req = urllib.request.Request(url, headers={"Accept": "application/json"})
+                            try:
+                                with urllib.request.urlopen(req, timeout=5) as response:
+                                    raise AssertionError((resource, response.status))
+                            except urllib.error.HTTPError as error:
+                                with error:
+                                    expected = 401 if compiled and module == feature else 404
+                                    assert error.code == expected, (resource, error.code, expected)
                     if feature in {"admin", "admin-api"}:
                         ui = compiled and feature == "admin"
                         base = f"http://127.0.0.1:{port}"
@@ -248,6 +259,9 @@ def check_extension(root, feature):
         assert manifest.read_bytes() == baseline
         artisan(old, *install)
         installed = manifest.read_bytes()
+        if feature in {"blog", "forum"}:
+            artisan(old, "module:install", feature)
+            assert installed == manifest.read_bytes()
         assert installed != baseline
         artisan(old, f"install:{feature}")
         assert installed == manifest.read_bytes()
@@ -257,6 +271,27 @@ def check_extension(root, feature):
         assert f"{feature}: 已启用，待重编译" in artisan(old, "install:list")
 
         build()
+        # 安装器只改清单。检查未触碰原账本后，再按新二进制的实际功能显式迁移。
+        with sqlite3.connect(database) as db:
+            assert migrations == db.execute("SELECT * FROM migrations ORDER BY id").fetchall()
+        admin_host = feature in {"admin", "admin-api", "blog", "forum"}
+        if admin_host:
+            artisan(binary, "migrate", "--force")
+            with sqlite3.connect(database) as db:
+                installed_migrations = db.execute("SELECT * FROM migrations ORDER BY id").fetchall()
+                assert installed_migrations[:len(migrations)] == migrations
+                assert len(installed_migrations) > len(migrations)
+                migrations = installed_migrations
+                tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                assert "admin_roles" in tables
+                assert ("blog_articles" in tables) == (feature == "blog")
+                assert ("forum_topics" in tables) == (feature == "forum")
+                db.execute("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test',"
+                           "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
+            artisan(binary, "admin:user", "1")
+            with sqlite3.connect(database) as db:
+                assigned = db.execute("SELECT * FROM admin_role_users ORDER BY role_id").fetchall()
+                assert assigned
         http(compiled=True)
         assert f"{feature}: 已启用，当前二进制已编译" in artisan(binary, "install:list")
         package_name = None
@@ -330,20 +365,34 @@ def check_extension(root, feature):
                         worker.wait(timeout=15)
         artisan(binary, f"uninstall:{feature}", *dependency_flags)
         disabled = manifest.read_bytes()
+        if feature in {"blog", "forum"}:
+            artisan(binary, "module:disable", feature, *dependency_flags)
+            assert disabled == manifest.read_bytes()
         assert f"{feature}: 未在默认特性启用，当前二进制仍包含" in artisan(binary, "install:list")
         artisan(binary, f"uninstall:{feature}", *dependency_flags)
         assert disabled == manifest.read_bytes()
 
         build()
         http(compiled=False)
+        if admin_host:
+            with sqlite3.connect(database) as db:
+                assert assigned == db.execute("SELECT * FROM admin_role_users ORDER BY role_id").fetchall()
+                assert migrations == db.execute("SELECT * FROM migrations ORDER BY id").fetchall()
         assert f"{feature}: 未启用" in artisan(binary, "install:list")
         if package_name:
             assert package_name not in artisan(binary, "package:discover").split()
         if feature == "ai-gateway":
             assert "ai: 已启用，当前二进制已编译" in artisan(binary, "install:list")
             assert "openrust-ai" in artisan(binary, "package:discover").split()
-        artisan(binary, f"install:{feature}")
+        if feature in {"blog", "forum"}:
+            artisan(binary, "module:enable", feature)
+        else:
+            artisan(binary, f"install:{feature}")
         build()
+        if admin_host:
+            artisan(binary, "migrate", "--force")
+            with sqlite3.connect(database) as db:
+                assert assigned == db.execute("SELECT * FROM admin_role_users ORDER BY role_id").fetchall()
         http(compiled=True)
         assert f"{feature}: 已启用，当前二进制已编译" in artisan(binary, "install:list")
         if package_name:

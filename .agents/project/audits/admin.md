@@ -4,6 +4,21 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 安装器与模块生命周期 {#module-roundtrip}
+
+macOS，通过 `python3 -B tests/build_guard.py --workflow admin-lifecycle --source target/tmp/admin-lifecycle/src -- python3 -B tests/extension_management_acceptance.py --feature admin-api --feature admin --feature blog --feature forum` 在隔离源码、临时 SQLite 上实测。重跑的后台包与 `a93a5efce` 一致，其余应用代码沿用 `036fc0da2`，不含后续资源插槽。工作流 `retry.log` 退出 0，四个 `extension-management-*.log` 记录实际命令及退出码。安装器逻辑未改动。
+
+首次运行博客和论坛成功，两个后台模式在 `GET /api/admin/v1/session` 返回 500。原脚本仅迁移了启用前的基础表。会话入口读取安全策略，启用设置后需迁移设置及后台表。按安装文档先确认安装器未改原账本，重编后再显式 `migrate --force`，日志确认 `create_settings_table` 和 `create_admin_tables` 执行成功。用 `admin:user 1` 授予隔离账号权限，四组完整重跑均通过。
+
+| 入口 | 启用与重装 | 停用重编 |
+| --- | --- | --- |
+| `install:admin --api-only` | 会话 200 含 CSRF，页面与脚本样式 404 | 会话及 UI 均 404 |
+| `install:admin` | 会话与角色页面 200，核对页面禁缓存、脚本样式哈希与 ETag、版本化 URL 缓存。拒绝直接覆盖成纯 API | 会话、页面与资产均 404 |
+| `install:blog` | 仅博客表，访客文章接口 401，论坛接口 404 | 两个接口均 404 |
+| `install:forum` | 仅论坛表，访客话题接口 401，博客接口 404 | 两个接口均 404 |
+
+两业务模块均核对 `module:install` 重入、`uninstall:*` 后 `module:disable` 重入、`module:enable` 重新启用。四组都检查默认特性与运行中二进制的差异，停用、重装及再次迁移后角色绑定与迁移账本逐行不变，既有业务标记、定制路由、配置、公开文件及锁文件保留。模块表指两个业务模块之间的互斥，后台依赖表另计。未覆盖跨系统安装与升级、多副本在途请求。业务草稿恢复另见[模式验收](#dashboard-extensions)。
+
 ## 2026-12-19 首轮页面布局抽查 {#screen-review}
 
 基线 `12b6443e8`，macOS，沿用[预览入口](#dashboard-extensions)和隔离工作流。内置管理员登录独立的 SQLite 预览站点，使用测试站点品牌和主题。`python3 -B tests/admin_layout.py --port <端口>` 从 Chromium 实页生成 1440、1024、768、390 四种宽度的 12 张截图，位于验收宿主 `target/tmp/admin-layout/`。原图发现环形图样式污染图例、最近登录卡片留白和手机筛选按钮空白，修正后复跑四组均通过。
