@@ -120,7 +120,14 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
     .editor-actions {padding-bottom:max(12px,env(safe-area-inset-bottom))}
     .editor-actions .ant-btn {flex:1;height:40px}
 }
+.overview {container-type:inline-size}
 .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:18px}
+@container (min-width:720px) {
+    .overview .metrics:has(>a:nth-child(6):last-child) {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (min-width:1150px) {
+    .overview .metrics:has(>a:nth-child(6):last-child) {grid-template-columns:repeat(6,minmax(0,1fr))}
+}
 .metrics>a {display:flex;justify-content:space-between;align-items:center;padding:20px 22px;color:var(--ink);transition:box-shadow .2s,transform .2s}
 .metrics>a:hover {transform:translateY(-2px);box-shadow:0 6px 18px #1129410d}
 .metrics b {display:block;font-size:30px;font-weight:640;line-height:1.2;margin-top:9px;font-variant-numeric:tabular-nums}

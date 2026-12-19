@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 新站和作者工作台 {#first-site}
+
+基线 `f11fd6e52`，macOS，`admin-modules-ui` 的 `npm run build`、`admin-lifecycle` 的 `cargo build --locked --features admin,blog,forum` 退出 0。先前空站 1440 宽度的第六张卡单独换行，作者需要先进入空列表才能新增。现在按可用宽度排列六张卡。工作台只在当前计数为零、无图表字段、可创建且有独立编辑页时给出创建入口。切换资源时校验 Schema 对应资源，保留服务端授权。
+
+- `admin-fresh-ui` 在隔离源码执行 `python3 -B tests/admin_layout.py --binary <versions-app/first-admin>` 退出 0。新建 SQLite、迁移、首位管理员授权、真实 HTTP 与 Chromium 登录。桌面 1440 六卡同行，手机 390 三行。成员目录为空时无示例账号。新增仅有博客权限的作者，菜单不含论坛与角色，直达论坛 Schema 与成员接口 403。两种宽度从首页新建入口进入编辑器，填写标题、摘要、正文，保存按钮完整可见。
+- 作者降为只读后重新登录，保留列表入口、不显示新建，先前会话创建请求 403。移除角色后读取也返回 403，最终文章表为空。此项专验未提交输入和权限，实际保存及冲突见[业务编辑器](#module-versions)。八张截图在该隔离源码 `target/tmp/admin-layout/` 的 `first-login`、`empty-users`、`author-home` 和 `author-blog`。
+- 按[首轮样板](#screen-review)复跑四种宽度布局与三浏览器、`--final-checks`、三语文档构建及双基址导航检查，均退出 0。日志见 `target/tmp/admin-lifecycle/home-*.log` 和 `target/tmp/admin-resource-hooks/docs14.log`。未替代全部角色组合、真实发稿或用户现场评审。
+
 ## 2026-12-19 模块语言资源 {#module-locales}
 
 基线 `1ce2f65c4`，macOS。复查[业务表单](#member-tree)时发现英文后台仍显示简中资源名和字段名。博客与论坛各自通过 Provider 装配 `lang/{en,zh-Hans,zh-Hant}/admin.json`，`Resource::TRANSLATIONS` 指定包内分组。运行期菜单、权限说明、数据范围与 HTTP Schema 跟随请求语言，字段和枚举提交值不变。字典在默认翻译后投影，已保存菜单仍使用管理员填写的名称。

@@ -1,6 +1,10 @@
-"""从 browser_preview 生成 W01、U01、资源编辑器的布局验收截图。"""
+"""验收预览站或隔离安装的工作台、用户目录和业务编辑器。"""
 
 import argparse
+import os
+import re
+import subprocess
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -54,16 +58,106 @@ def capture(browser, base, output, width):
     page.close()
 
 
+def fresh_install(browser, binary, output):
+    from admin_articles import Client
+    from admin_databases import replica
+    from admin_modes import install
+
+    with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
+        root, env, sql, _ = install(Path(tmp) / "fresh")
+
+        def artisan(*args):
+            subprocess.run([binary, "artisan", *args], cwd=root, env=env,
+                           stdout=subprocess.DEVNULL, check=True, timeout=60)
+
+        artisan("migrate", "--force")
+        sql("INSERT INTO users(name,email,password) VALUES ('管理员','admin@example.test',"
+            "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
+        artisan("admin:user", "1")
+        with replica(binary, root, env) as port:
+            base = f"http://localhost:{port}/admin"
+
+            def enter(name, width):
+                page = browser.new_page(viewport={"width":width, "height":900}, locale="zh-CN")
+                page.set_default_timeout(10000)
+                page.goto(base + "?locale=zh-Hans")
+                page.locator("[autocomplete=username]").fill(name + "@example.test")
+                page.locator("[autocomplete=current-password]").fill("admin-session-fixture")
+                page.keyboard.press("Enter")
+                expect(page.locator(".workspace")).to_be_visible()
+                return page
+
+            def snapshot(page, label, width):
+                page.wait_for_load_state("networkidle")
+                page.screenshot(path=output / f"{label}-{width}.png", animations="disabled")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (label, width)
+
+            for width in [1440, 390]:
+                page = enter("admin", width)
+                cards = page.locator(".metrics>a")
+                expect(cards).to_have_count(6)
+                snapshot(page, "first-login", width)
+                tops = [round(c.bounding_box()["y"]) for c in cards.all()]
+                assert len(set(tops)) == (1 if width == 1440 else 3), tops
+                page.goto(base + "/roles?tab=members")
+                expect(page.locator(".member-grid")).to_be_visible()
+                expect(page.locator(".member-grid tr[data-row-key]")).to_have_count(0)
+                snapshot(page, "empty-users", width)
+                page.close()
+
+            sql("INSERT INTO users(name,email,password) SELECT '作者','author@example.test',password FROM users WHERE id=1")
+            admin = Client(port, "admin", "/api")
+            role = admin.call("roles", "POST", {
+                "name":"作者", "abilities":["admin.access", "blog.article.view_any",
+                    "blog.article.view", "blog.article.create", "blog.article.update"],
+            }, 201)["data"]["id"]
+            admin.call(f"roles/{role}/users/2", "PUT", {}, 204)
+            author = Client(port, "author", "/api")
+            entries = {m["resource"] for m in author.call("menus")["data"]}
+            assert "blog-articles" in entries and not entries.intersection({"forum-topics","roles"}), entries
+            author.call("schemas/forum-topics", expected=403)
+            author.call("roles/members", expected=403)
+            for width in [1440, 390]:
+                page = enter("author", width)
+                snapshot(page, "author-home", width)
+                start = page.locator(".start-resource")
+                expect(start).to_contain_text("博客草稿")
+                start.click()
+                expect(page).to_have_url(re.compile(r"/blog-articles\?.*edit=new"))
+                page.locator("input#title").fill("雨后初晴，沿江步行指南")
+                page.locator("#summary").fill("从老码头到滨江公园，全程约三公里。")
+                page.locator("textarea:visible").first.fill("从清晨的渡口出发，沿着江岸向北走。")
+                expect(page.locator(".editor-actions button[type=submit]")).to_be_in_viewport(ratio=1)
+                snapshot(page, "author-blog", width)
+                page.close()
+            read_only = ["admin.access", "blog.article.view_any", "blog.article.view"]
+            admin.call(f"roles/{role}", "PUT", {"name":"作者", "abilities":read_only})
+            page = enter("author", 1440)
+            expect(page.locator(".distribution .more")).to_be_visible()
+            expect(page.locator(".start-resource")).to_have_count(0)
+            page.close()
+            author.call("blog-articles","POST",{"title":"拒绝","content":"只读"},403)
+            admin.call(f"roles/{role}/users/2", "DELETE", {}, 204)
+            author.call("blog-articles", expected=403)
+            assert sql("SELECT count(*) FROM blog_articles") == ["0"]
+            print("Fresh site, author navigation, editor, revocation PASS", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--port", type=int)
+    source.add_argument("--binary", type=Path)
     args = parser.parse_args()
     directory = Path("target/tmp/admin-layout")
     directory.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
         chromium = playwright.chromium.launch()
         try:
-            for size in [1440, 390, 1024, 768]:
-                capture(chromium, f"http://localhost:{args.port}/admin", directory, size)
+            if args.binary:
+                fresh_install(chromium, args.binary.resolve(), directory)
+            else:
+                for size in [1440, 390, 1024, 768]:
+                    capture(chromium, f"http://localhost:{args.port}/admin", directory, size)
         finally:
             chromium.close()

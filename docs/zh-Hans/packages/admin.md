@@ -434,6 +434,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 在资源的 `impl Resource` 中添加 `const DASHBOARD_COUNT: bool = true;`，工作台就会显示该资源的记录数。点击卡片进入列表。`GET /dashboard` 的 `data.counts` 以资源路径为键。每个启用统计且拥有 `view_any` 权限的资源执行一次计数查询，沿用 `Operation::Index` 的数据范围，不附加页面筛选条件。
 
+如果当前资源没有可绘制的统计字段且记录数为零，工作台会按当前 Schema 的创建权限显示新建入口，点击直接打开独立编辑页。只读账号仍可打开列表。树形资源和个人待办沿用各自的创建入口。
+
 ## 个人待办 {#personal-todos}
 
 完整和纯 API 安装都会自动登记个人待办。运行 `./artisan migrate` 建立 `admin_todos`，用 `./artisan admin:user 1` 为实际管理员编号刷新权限。工作台支持快速添加、查看详情、完成与重新打开；从头像进入完整列表。`GET /menus` 的 `personal_tasks: true` 表示该入口支持待办卡片。配置 `admin.personal_todos` 为 `false` 可关闭自动登记。通过宏显式登记的同路径资源或页面优先。

@@ -434,6 +434,8 @@ When you enable `horizon`, `pulse` or `telescope` alongside Admin, `GET /dashboa
 
 Add `const DASHBOARD_COUNT: bool = true;` to a resource’s `impl Resource` to display a count on the dashboard. Select the card to open the list. `GET /dashboard` returns `data.counts` keyed by resource path. Each opted-in resource runs one count query if the user has `view_any` permission. Counts use the `Operation::Index` scope without page filters.
 
+For an empty resource without a chart field, the dashboard offers a direct link to its standalone editor if the current schema allows creation. Read-only users keep the link to the list. Tree resources and personal tasks use their own creation controls.
+
 ## Personal tasks {#personal-todos}
 
 Both UI and API-only installs register personal tasks automatically. Run `./artisan migrate` to create `admin_todos` and refresh permissions with `./artisan admin:user 1`, replacing 1 with the actual administrator ID. Add, inspect, complete or reopen tasks on the dashboard. The account menu opens the full list. `GET /menus` marks the task widget with `personal_tasks: true`. Set `admin.personal_todos` to `false` to disable automatic registration. Explicit resource or page macros for the same path take precedence.

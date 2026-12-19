@@ -10,7 +10,7 @@ import type { Request } from './roles'
 type DashboardData = {counts:Record<string,number>;links:{name:string;url:string}[]}
 type Entry = {id:number;event:string;created_at:number;actor:string|null;status:number;ip?:string|null}
 type Part = {name:string;count:number;url:string}
-type Schema = {grid:string[];fields:{name:string;label:string;filterable:boolean;options?:[string,string][]}[]}
+type Schema = {resource:string;tree?:unknown;actions:string[];grid:string[];fields:{name:string;label:string;filterable:boolean;options?:[string,string][]}[]}
 type Props = {navigation:MenuItem[];name:string;request:Request;link:(path:string)=>string;inbox:{items:Notice[];total:number;error?:string;loading?:boolean};reload:()=>Promise<void>;scope:string;navigate:(key:string,url:string)=>void}
 const colors = ['#13ae91','#587bec','#f6ad46','#9b78e3','#ef7575','#44b4cd']
 const number = new Intl.NumberFormat(language)
@@ -167,6 +167,15 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         if(target==='notifications')url.searchParams.set('unread','1')
         return {...item,target,url:url.href}
     })
+    // 只为当前已获准的空资源提供独立创建入口，切换资源时不复用上一份授权。
+    function createLink(){
+        if(!metric||metric.personal_tasks||!schema||schema.resource!==metric.resource||
+            schema.tree||!schema.actions.includes('create')||stats[metric.resource]!==0)return
+        const url=new URL(link(metric.resource),location.origin)
+        url.searchParams.set('edit','new')
+        return <Button type="primary" className="start-resource" href={url.href}
+            onClick={event=>drill(event,navigate,metric.resource,url.href)}>{rowText.create} · {metric.label}</Button>
+    }
     const more=(key:string)=><a className="more" href={link(key)}>{ui.all} <ArrowRightOutlined/></a>
     return <div className="overview">
         <div className="greeting"><div><h1>{ui.welcome}{name && ` · ${name}`}</h1><small>{new Date().toLocaleDateString(language,{dateStyle:'full'})}</small></div>
@@ -192,7 +201,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
                 {fields.length>1?<Select aria-label={text.overview} value={field.name} onChange={v=>chooseField(`${path}.${v}`)} options={fields.map(f=>({value:f.name,label:f.label}))}/>:field?.label}
             </Space>}>
                 {chartError?<Alert type="error" title={chartError} action={<Button onClick={()=>retry(v=>v+1)}>{text.retry}</Button>}/>:
-                    schema&&!field?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}>{more(metric.resource)}</Empty>:
+                    schema&&!field?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}><Space wrap>{createLink()}{more(metric.resource)}</Space></Empty>:
                     parts?<Breakdown parts={parts} path={metric.resource} scope={scope} navigate={navigate}/>:<Skeleton active/>}
             </Card>}
             {!statsOnly&&has('audit')&&<Card title={ui.recent} extra={more('audit')}><div className="activity-list">
