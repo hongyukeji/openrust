@@ -844,6 +844,8 @@ Using `required_if` alone keeps the field optional in other cases.
 
 Use this on a nullable field with no initial value in a parent, child or action form. Reference a writable text or textarea field on the same form. Any matching `required_if` rule shows the field and makes it required. With `nullable|required_if:delivery,ship,courier|required_if:urgent,yes|string`, shipping or urgency requires an address. Partial updates read omitted sources and targets under lock without passing their stored values to write hooks. List each value only once per source. Visibility does not grant or revoke access.
 
+For boolean or integer triggers, set the source type and use `boolean:strict` or `integer:strict`. For example, declare `Field::new("priority", "Priority").checkbox().writable("required|boolean:strict")` and an integer `pieces` field. With `.only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string")`, a note is required for a priority order or exactly 10 or 20 pieces. Send JSON booleans and integers. Use `true` or `false` and canonical decimal integers in rules, without leading zeros, within the JavaScript safe integer range. The OpenAPI conditions use the same JSON types.
+
 Set `FieldType::Email` or `FieldType::Url` on a form or child field. The type adds server-side
 string and format validation. Use `.writable("required|max:254")` for presence and length.
 URLs must be absolute HTTP or HTTPS addresses. Add `.copyable()` to show a copy button in

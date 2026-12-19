@@ -318,3 +318,139 @@ async fn any_visible_source_can_keep_the_field_active_across_partial_updates() {
     result.assert_json_path("data.urgent", "yes");
     result.assert_json_path("data.address", "D");
 }
+
+struct Shipments;
+
+impl Resource for Shipments {
+    const PATH: &'static str = "shipments";
+    const LABEL: &'static str = "配货";
+    const ABILITY: &'static str = "article";
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "编号").kind(FieldType::Integer),
+        Field::new("priority", "加急")
+            .checkbox()
+            .writable("required|boolean:strict"),
+        Field::new("parcels", "件数")
+            .kind(FieldType::Integer)
+            .writable("required|integer:strict"),
+        Field::new("reason", "原因")
+            .only_when_required()
+            .writable("nullable|required_if:priority,true|required_if:parcels,10,20|string"),
+        Field::new("contact", "联系人")
+            .only_when_required()
+            .writable("nullable|required_if:parcels,10,20|string"),
+    ];
+    fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        Ok(openrust::support::facades::Db::table("shipments")?)
+    }
+    fn creating(_: &Value, values: Values) -> Result<Values, HttpError> {
+        Ok(values)
+    }
+}
+
+#[tokio::test]
+async fn typed_dependencies_keep_json_types_on_create_and_locked_partial_writes() {
+    let mut app = resource_app::<Shipments, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let spec: Value = serde_json::from_str(app.artisan(["admin:openapi"]).await.output()).unwrap();
+    let guards = &spec["paths"]["/shipments"]["post"]["requestBody"]["content"]["application/json"]
+        ["schema"]["allOf"];
+    assert_eq!(
+        guards[0]["if"]["anyOf"],
+        json!([
+            {"properties":{"priority":{"const":true}},"required":["priority"]},
+            {"properties":{"parcels":{"const":10}},"required":["parcels"]},
+            {"properties":{"parcels":{"const":20}},"required":["parcels"]}
+        ])
+    );
+    assert_eq!(
+        guards[1]["if"]["properties"]["parcels"]["enum"],
+        json!([10, 20])
+    );
+    app.app().make::<DatabaseManager>().await.unwrap().connection(None).unwrap().statement(
+        "CREATE TABLE shipments(id INTEGER PRIMARY KEY,priority BOOLEAN NOT NULL,parcels INTEGER NOT NULL,reason TEXT,contact TEXT)",&[]
+    ).await.unwrap();
+    for (path, body, status) in [
+        ("", json!({"priority":"true","parcels":1,"reason":"A"}), 422),
+        (
+            "",
+            json!({"priority":false,"parcels":"10","reason":"A","contact":"B"}),
+            422,
+        ),
+        ("", json!({"priority":false,"parcels":1,"reason":"A"}), 422),
+        ("", json!({"priority":true,"parcels":1}), 422),
+        ("", json!({"priority":true,"parcels":1,"reason":"A"}), 201),
+        ("/1", json!({"reason":null}), 422),
+        ("/1", json!({"reason":"B"}), 200),
+        ("/1", json!({"priority":false}), 422),
+        ("/1", json!({"parcels":10}), 422),
+        ("/1", json!({"parcels":20,"contact":"C"}), 200),
+        ("/1", json!({"priority":false}), 200),
+        ("/1", json!({"parcels":0,"reason":null}), 422),
+        ("/1", json!({"parcels":0,"reason":null,"contact":null}), 200),
+    ] {
+        let request = http::Request::builder()
+            .method(if path.is_empty() { "POST" } else { "PATCH" })
+            .uri(format!("/service/admin/v1/shipments{path}?7"))
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let result = app.call(request).await.unwrap();
+        result.assert_status(status);
+    }
+    let result = app.get("/service/admin/v1/shipments/1?7").await.unwrap();
+    result.assert_json_path("data.priority", false);
+    result.assert_json_path("data.parcels", 0);
+    result.assert_json_path("data.reason", Value::Null);
+    result.assert_json_path("data.contact", Value::Null);
+}
+
+#[test]
+fn reject_ambiguous_numeric_or_boolean_activation() {
+    struct Invalid<const CASE: u8>;
+    impl<const CASE: u8> Resource for Invalid<CASE> {
+        const PATH: &'static str = "invalid-trigger";
+        const ABILITY: &'static str = "article";
+        const FIELDS: &'static [Field] = &[
+            Field::new("id", "编号"),
+            match CASE {
+                0 => Field::new("source", "条件")
+                    .checkbox()
+                    .writable("required|boolean"),
+                1 => Field::new("source", "条件")
+                    .checkbox()
+                    .writable("required|boolean:strict"),
+                _ => Field::new("source", "条件")
+                    .kind(FieldType::Integer)
+                    .writable("required|integer:strict"),
+            },
+            Field::new("note", "备注")
+                .only_when_required()
+                .writable(match CASE {
+                    0 => "nullable|required_if:source,true|string",
+                    1 => "nullable|required_if:source,1|string",
+                    2 => "nullable|required_if:source,01|string",
+                    _ => "nullable|required_if:source,9007199254740992|string",
+                }),
+        ];
+        fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+            unreachable!()
+        }
+    }
+    let mut router = openrust::routing::Router::new();
+    for result in [
+        openrust_admin::register::<Invalid<0>>(&mut router),
+        openrust_admin::register::<Invalid<1>>(&mut router),
+        openrust_admin::register::<Invalid<2>>(&mut router),
+        openrust_admin::register::<Invalid<3>>(&mut router),
+    ] {
+        assert!(matches!(
+            result,
+            Err(openrust::routing::RoutingError::ExtensionRegistration { .. })
+        ));
+    }
+}

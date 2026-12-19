@@ -1,5 +1,7 @@
 //! 对局部更新只补齐联动校验需要的列。补齐值不进入更新语句或应用回调。
-use super::{Data, Field, HttpError, Resource, Row, Rule, RuleSet, Validator, Value, project};
+use super::{
+    Data, Field, FieldType, HttpError, Resource, Row, Rule, RuleSet, Validator, Value, project,
+};
 use openrust::contracts::validation::Validator as _;
 
 impl Field {
@@ -28,7 +30,14 @@ impl Field {
         let active = openrust::validation::RuleCondition::callback(move |data| {
             Ok(conditions
                 .iter()
-                .any(|(key, value)| data.as_value()[key].as_str() == Some(value.as_str())))
+                .any(|(key, expected)| match &data.as_value()[key] {
+                    Value::String(value) => value == expected,
+                    Value::Bool(value) => expected == if *value { "true" } else { "false" },
+                    Value::Number(value) => {
+                        value.as_i64().is_some_and(|n| n.to_string() == *expected)
+                    }
+                    _ => false,
+                }))
         });
         Some(Rule::prohibited_unless(active).into())
     }
@@ -75,18 +84,37 @@ pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
             if !field.only_when_required {
                 return true;
             }
-            matches!(
-                source.kind,
-                super::FieldType::Text | super::FieldType::Textarea
-            ) && !source.only_when_required
-                && !value.is_empty()
-                && !matches!(
-                    value.to_ascii_lowercase().as_str(),
-                    "null" | "true" | "false"
-                )
-                && source
-                    .options
-                    .is_none_or(|options| options.iter().any(|(key, _)| key == value))
+            if source.only_when_required {
+                return false;
+            }
+            let has_rule = |rule| {
+                source
+                    .write_rules
+                    .is_some_and(|rules| rules.split('|').any(|r| r == rule))
+            };
+            match source.kind {
+                FieldType::Text | FieldType::Textarea => {
+                    !value.is_empty()
+                        && !matches!(
+                            value.to_ascii_lowercase().as_str(),
+                            "null" | "true" | "false"
+                        )
+                        && source
+                            .options
+                            .is_none_or(|options| options.iter().any(|(key, _)| key == value))
+                }
+                // 触发值、请求载荷和锁内读回的值要有相同类型。前端用 JS Number 比较。
+                FieldType::Integer => {
+                    has_rule("integer:strict")
+                        && value.parse::<i64>().is_ok_and(|n| {
+                            n.unsigned_abs() <= 9_007_199_254_740_991 && n.to_string() == *value
+                        })
+                }
+                FieldType::Boolean => {
+                    has_rule("boolean:strict") && matches!(value.as_str(), "true" | "false")
+                }
+                _ => false,
+            }
         })
     })
 }

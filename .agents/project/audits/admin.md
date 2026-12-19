@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 布尔和整数联动及子项必填 {#typed-conditions}
+
+- 基线 `7c882a7b5`。复用框架验证和表单投影，OpenAPI 的 `const`、`enum`、`anyOf` 保留布尔和整数。拒绝非严格类型、歧义条件及超出浏览器安全范围的触发值。SQLite、MySQL 上声明为布尔的字段现在和 PostgreSQL 一起读成 JSON 布尔值。修复移动端勾选必填子项仍被当作字符串校验的问题。
+- 经构建守卫 `npm run build`、`cargo test --locked -p openrust-admin --all-features --test access conditions::` 6 项通过。仅在 `target/tmp/` 内的隔离宿主运行 `python3 -B tests/admin_typed.py --prepare`，`cargo build --locked --features admin,blog,forum`，`python3 -B tests/admin_typed.py <制品> <sqlite|mysql|pgsql>`。后两库分别经 MySQL 和 PostgreSQL 验收夹具。三库初验使用同一脚本的临时版本，整理为仓库入口后逐字节核对三个夹具文件并复跑 SQLite。真实 HTTP 验证错误类型与隐藏值 422、锁内局部校验、多来源条件。390 宽度 Chromium 勾选加急、切换件数、填子项依据，提交 201；重开取消、归零再保存 200，读回两级隐藏值均为 null。
+- 恢复原博客源码，干净重编，`python3 -B tests/admin_relations.py <制品>`、管理包 `--all-features` 通过 58 项、忽略 3 项手动预览、`--no-default-features` 通过 46 项、忽略 2 项手动预览、工作区 `--final-checks` 和三语文档构建、浏览器与两个基路径各 6921 个链接检查通过。最终退出码 0，`target/tmp/admin-relations/{typed50a,typed50-*,rerun50-sqlite,ui50,combined50base,browser50,b50-*,docs50}.log`。仅验同层触发，未覆盖跨表依赖或原生手机。
+
 ## 2026-12-20 关联表格选择器 {#relation-picker}
 
 - 基线 `a9ff8721e`。参照 [Filament 关联表格](https://filamentphp.com/docs/4.x/forms/select) 和 [Ant Design 表格的跨页选择](https://ant.design/components/table/)，沿用已安装的 Modal、Table 与现有候选 API。单选和多选共享下拉选择器的授权、搜索和分页，树形资源的表格按全层级检索。表格有独立草稿，确认才同步，未提交主表不会写数据库。18 种界面语言有入口说明。

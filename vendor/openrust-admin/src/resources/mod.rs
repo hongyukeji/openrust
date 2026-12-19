@@ -92,7 +92,7 @@ impl Field {
         self
     }
 
-    /// 任一 required_if 的文本条件成立时显示。条件不成立时字段必须为空。
+    /// 任一 required_if 的条件成立时显示。条件不成立时字段必须为空。
     pub const fn only_when_required(mut self) -> Self {
         self.only_when_required = true;
         self
@@ -1466,6 +1466,14 @@ pub(crate) fn project<R: Resource>(row: &Row, fields: &[&Field]) -> Result<Value
     let mut data = serde_json::Map::new();
     for field in fields {
         if R::BELONGS_TO.iter().any(|r| r.field == field.name) {
+            continue;
+        }
+        // SQLite 与 MySQL 的布尔列可能以整数返回，展示和局部校验统一按声明解码。
+        if field.kind == FieldType::Boolean {
+            data.insert(
+                field.name.into(),
+                json!(row.try_get::<Option<bool>>(field.name)?),
+            );
             continue;
         }
         let value = match row.get(field.name) {

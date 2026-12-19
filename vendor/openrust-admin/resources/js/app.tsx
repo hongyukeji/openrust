@@ -20,7 +20,7 @@ import { Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, Ap
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
-import { choiceInput, fieldValue, inputType, type ValueField } from './field-value'
+import { choiceInput, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
 import { ResourceHeader, useColumnWidths } from './column-widths'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
@@ -124,7 +124,7 @@ function fieldInput(f: Field, form?:Schema['form'], step=false) {
     const max = property?.maxLength
     const conditions = property?.['x-admin-required-if']
     const item = (linked:boolean) => <Form.Item key={f.name} hidden={f.only_when_required&&!linked} name={f.name} label={f.label}
-        required={linked || form?.required?.includes(f.name)} rules={linked||(step&&form?.required?.includes(f.name))?[{required:true,whitespace:f.kind==='text'}]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
+        required={linked || form?.required?.includes(f.name)} rules={linked||(step&&form?.required?.includes(f.name))?[requiredRule(f)]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
         {choiceInput(f) ?? (
          f.kind === 'textarea' ? <Editor max={max}/> :
          f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input type={inputType(f)} count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>)}

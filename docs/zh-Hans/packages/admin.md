@@ -829,6 +829,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 用于主表、子表和动作表单。目标字段须允许为空且没有初值，使用 `required_if` 引用同表单的可写文本或多行文本字段。多条条件中任一条成立就显示并要求填写。规则 `nullable|required_if:delivery,ship,courier|required_if:urgent,yes|string` 会在配送或加急时要求地址。局部更新会在锁内补读未提交的来源和目标，不把这些旧值传给写入钩子。同一来源不能重复列出相同候选值。隐藏条件不能替代读写授权。
 
+以布尔值或整数触发时，声明来源类型并使用 `boolean:strict` 或 `integer:strict`。例如声明 `Field::new("priority", "加急").checkbox().writable("required|boolean:strict")` 和整数字段 `pieces`。给备注加上 `.only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string")`，表示勾选加急或件数恰好为 10 或 20 时必须填备注。请求直接提交 JSON 布尔值和整数。条件中写 `true`、`false` 或十进制整数，整数不能带前导零且须在 JavaScript 安全整数范围内。OpenAPI 的条件保留相同的 JSON 类型。
+
 表单和子表可以用 `FieldType::Email` 或 `FieldType::Url` 指定输入类型。`.writable("required|max:254")` 仍负责必填和长度，类型会自动追加服务端字符串及格式校验。网址只允许 HTTP 和 HTTPS 的绝对地址。选择 `.copyable()` 让列表和详情提供复制按钮，例如 `Field::new("title", "标题").copyable()`。复制只使用已授权的显示值，未声明网址类型的普通文本不会自动变成链接。
 
 ```json

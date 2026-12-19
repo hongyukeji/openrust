@@ -13,6 +13,13 @@ type ChoiceField = ValueField & {
     disabled_options?:string[]
 }
 
+// 显式区分标量类型，必填复选框允许提交 false，整数允许提交 0。
+export function requiredRule(field:ValueField) {
+    if(field.kind==='boolean')return {required:true,type:'boolean' as const}
+    if(field.kind==='integer')return {required:true,type:'integer' as const}
+    return {required:true,whitespace:field.kind==='text'}
+}
+
 export function choiceInput(field:ChoiceField) {
     if(field.control==='checkbox')return <Checkbox aria-label={field.label}/>
     if(!field.options)return null

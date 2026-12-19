@@ -73,43 +73,42 @@ pub(crate) fn field_schema<R: Resource>(
     for f in &selection {
         let conditions = f.conditions();
         if (write && !patch) || !parent {
-            for (other, value) in &conditions {
-                let Some(source) = selection.iter().find(|s| s.name == other) else {
-                    continue;
-                };
-                let expected = match source.kind {
-                    FieldType::Integer => value.parse::<i64>().ok().map(Value::from),
-                    FieldType::Boolean => value.parse::<bool>().ok().map(Value::from),
-                    _ => Some(json!(value)),
-                };
-                if let Some(expected) = expected {
-                    let mut case = json!({
-                        "if":{"properties":{(other):{"const":expected}},"required":[other]},
-                        "then":{"required":[f.name],"properties":{(f.name):{"not":{"type":"null"}}}}
-                    });
-                    if f.only_when_required {
-                        // 整组条件共用一个 else，任意来源命中都允许填写。
-                        if conditions.iter().any(|(key, _)| key != other) {
-                            let alternatives = conditions
-                                .iter()
-                                .map(|(key, value)| {
-                                    json!({
-                                        "properties":{(key):{"const":value}},"required":[key]
-                                    })
-                                })
-                                .collect::<Vec<_>>();
-                            case["if"] = json!({"anyOf":alternatives});
-                        } else if conditions.len() > 1 {
-                            let values = conditions.iter().map(|(_, v)| v).collect::<Vec<_>>();
-                            case["if"]["properties"][other] = json!({"enum":values});
-                        }
-                        case["else"] = json!({"properties":{(f.name):{"type":"null"}}});
+            let typed: Vec<_> = conditions
+                .iter()
+                .filter_map(|(other, value)| {
+                    let source = selection.iter().find(|s| s.name == other)?;
+                    let expected = match source.kind {
+                        FieldType::Integer => Value::from(value.parse::<i64>().ok()?),
+                        FieldType::Boolean => Value::from(value.parse::<bool>().ok()?),
+                        _ => json!(value),
+                    };
+                    Some((other, expected))
+                })
+                .collect();
+            let branch = |(key, value): &(&String, Value)| {
+                json!({
+                    "properties":{(*key):{"const":value}},"required":[key]
+                })
+            };
+            for entry @ (other, _) in &typed {
+                let mut case = json!({
+                    "if":branch(entry),
+                    "then":{"required":[f.name],"properties":{(f.name):{"not":{"type":"null"}}}}
+                });
+                if f.only_when_required {
+                    // 单值、同一来源的多个值及多来源条件共用同一套类型转换。
+                    if typed.iter().any(|(key, _)| key != other) {
+                        let alternatives = typed.iter().map(branch).collect::<Vec<_>>();
+                        case["if"] = json!({"anyOf":alternatives});
+                    } else if typed.len() > 1 {
+                        let values = typed.iter().map(|(_, v)| v).collect::<Vec<_>>();
+                        case["if"]["properties"][*other] = json!({"enum":values});
                     }
+                    case["else"] = json!({"properties":{(f.name):{"type":"null"}}});
                     cases.push(case);
-                    if f.only_when_required {
-                        break;
-                    }
+                    break;
                 }
+                cases.push(case);
             }
         }
         let kind = match f.kind {
