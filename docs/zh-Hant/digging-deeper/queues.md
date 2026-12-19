@@ -1286,6 +1286,8 @@ fn retry_entries<'a>(
 
 ## 監控佇列 {#monitoring-your-queues}
 
+Worker 預設依優先順序檢查佇列。使用 `./artisan queue:work --queue=high,default,low --round-robin`，每次從上次成功領取的下一個佇列開始掃描，跳過空佇列與暫停的佇列。每個 Worker 獨立記錄位置，結束後重設。輪替分配的是領取機會，不保證執行時間相等。自訂 `pop_using` 回呼自行決定順序。
+
 執行 `queue:monitor` 並傳入逗號分隔的佇列名稱或 `connection:queue`。省略連線名稱時使用應用程式預設連線。`--max` 預設為 1000。達到或超過門檻時輸出 `ALERT` 並派發 `QueueBusy`，其餘佇列輸出 `OK`。
 
 ```sh

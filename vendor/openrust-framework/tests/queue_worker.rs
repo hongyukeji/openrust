@@ -4390,6 +4390,48 @@ async fn clock_fixture() -> (
 }
 
 #[tokio::test]
+async fn artisan_worker_round_robin_rotates_after_a_claim_and_skips_paused_queues() {
+    for (fair, paused, remaining_low) in [(false, false, 1), (true, false, 0), (true, true, 1)] {
+        let (root, app, db) = clock_fixture().await;
+        let (address, server) = serve_dispatch(app).await;
+        for name in ["control_default", "control_default", "control_low"] {
+            request(address, name).await;
+        }
+        if paused {
+            run(root.path(), &["queue:pause", "low"]).await;
+        }
+        let mut args = vec![
+            "queue:work",
+            "--queue=empty,default,low",
+            "--max-jobs=2",
+            "--stop-when-empty",
+        ];
+        if fair {
+            args.push("--round-robin");
+        }
+        run(root.path(), &args).await;
+        assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+        assert_eq!(
+            db.table("jobs")
+                .r#where("queue", "=", "low")
+                .count()
+                .await
+                .unwrap(),
+            remaining_low
+        );
+        assert_eq!(
+            db.table("receipts")
+                .r#where("name", "=", "control_low")
+                .count()
+                .await
+                .unwrap(),
+            1 - remaining_low
+        );
+        server.abort();
+    }
+}
+
+#[tokio::test]
 async fn http_dispatch_preserves_retry_deadline_across_worker_clock_rollback() {
     use openrust::support::{Date, DateFactory, DateTimezone};
     let (root, app, db) = clock_fixture().await;

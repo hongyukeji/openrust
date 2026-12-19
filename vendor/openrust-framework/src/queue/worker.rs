@@ -95,6 +95,7 @@ pub(super) struct JobOutcome<'a> {
 
 /// Processes reserved jobs and coordinates retry and shutdown.
 pub struct Worker {
+    round_robin: bool,
     app: Arc<Container>,
     failed: Arc<dyn FailedJobProviderInterface>,
     reservation_guard: Option<WorkerReservationGuard>,
@@ -118,7 +119,14 @@ impl Worker {
             app,
             failed,
             reservation_guard: None,
+            round_robin: false,
         })
+    }
+
+    /// 内建多队列领取成功后，从下一队列开始扫描。自定义领取回调仍自行决定顺序。
+    pub fn with_round_robin(mut self, enabled: bool) -> Self {
+        self.round_robin = enabled;
+        self
     }
 
     pub(super) fn with_reservation_guard(mut self, guard: Option<WorkerReservationGuard>) -> Self {
@@ -244,6 +252,7 @@ impl Worker {
         let start = tokio::time::Instant::now();
         let deadline = options.max_time.and_then(|limit| start.checked_add(limit));
         let queue_names = queues.join(",");
+        let mut next_queue = 0;
         if !cadence.single_run {
             manager
                 .emit_control_event(WorkerStarting {
@@ -379,7 +388,9 @@ impl Worker {
                     }
                     paused = observed;
                 }
-                for queue in queues {
+                for offset in 0..queues.len() {
+                    let index = (next_queue + offset) % queues.len();
+                    let queue = &queues[index];
                     if shutdown.is_cancelled()
                         || deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline)
                     {
@@ -389,6 +400,9 @@ impl Worker {
                         continue;
                     }
                     if let Some(job) = popper.pop(Some(queue)).await? {
+                        if self.round_robin {
+                            next_queue = (index + 1) % queues.len();
+                        }
                         return Ok((true, Some(job)));
                     }
                 }

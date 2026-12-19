@@ -1286,6 +1286,8 @@ In production, approve the interactive prompt or pass `--force` for an intention
 
 ## Monitoring your queues {#monitoring-your-queues}
 
+By default, workers check queues in priority order. Use `./artisan queue:work --queue=high,default,low --round-robin` to start each scan after the last successful reservation, skipping empty or paused queues. Each worker keeps its own position until it exits. This balances reservation opportunities, not execution time. Custom `pop_using` callbacks control their own order.
+
 Run `queue:monitor` with a comma-separated list of queue names or `connection:queue` targets. A queue without a connection uses the application's default connection. `--max` defaults to 1000. At or above this count, the command marks the queue `ALERT` and dispatches `QueueBusy`; otherwise it reports `OK`.
 
 ```sh
