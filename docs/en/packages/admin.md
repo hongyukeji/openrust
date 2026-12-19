@@ -663,6 +663,8 @@ Use async `after_write(&Change)` to record revisions or durable work on the same
 
 ## Display related fields {#relations}
 
+Blog drafts and forum topics use this read-only relationship. Lists, detail pages and exports show the permitted author name. Requests that supply `author` or `author_id` on create or update fail with 422. Changes to a user name apply on the next read without creating a new content revision.
+
 To show author names in the list and detail views, replace `author_id` in `FIELDS` with `Field::new("author", "Author")`. Declare the relationship in `impl Resource`. This example lets users see only their own name.
 
 ```rust

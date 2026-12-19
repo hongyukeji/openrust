@@ -14,6 +14,18 @@ impl Resource for Topics {
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
+    const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::BelongsTo {
+        field: "author",
+        foreign_key: "author_id",
+        display: "name",
+        scope: |actor| {
+            Ok(Db::table("users")?.r#where(
+                "id",
+                "=",
+                actor.as_i64().ok_or_else(|| openrust::abort(403))?,
+            ))
+        },
+    }];
     const PATH: &'static str = "forum-topics";
     const LABEL: &'static str = "论坛主题";
     const ABILITY: &'static str = "forum.topic";
@@ -29,6 +41,7 @@ impl Resource for Topics {
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("revision", "版本").kind(FieldType::Integer),
+        Field::new("author", "作者"),
         Field::new("title", "标题")
             .writable("required|string|max:160")
             .sortable(),

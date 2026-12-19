@@ -15,6 +15,18 @@ impl Resource for Articles {
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
+    const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::BelongsTo {
+        field: "author",
+        foreign_key: "author_id",
+        display: "name",
+        scope: |actor| {
+            Ok(Db::table("users")?.r#where(
+                "id",
+                "=",
+                actor.as_i64().ok_or_else(|| openrust::abort(403))?,
+            ))
+        },
+    }];
     const PATH: &'static str = "blog-articles";
     const LABEL: &'static str = "博客草稿";
     const ABILITY: &'static str = "blog.article";
@@ -83,6 +95,7 @@ impl Resource for Articles {
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("revision", "版本").kind(FieldType::Integer),
+        Field::new("author", "作者"),
         Field::new("title", "标题")
             .copyable()
             .writable("required|string|max:160")

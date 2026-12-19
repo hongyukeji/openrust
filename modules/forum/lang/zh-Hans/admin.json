@@ -3,6 +3,7 @@
     "label": "论坛主题",
     "fields": {
       "id": "ID",
+      "author": "作者",
       "revision": "版本",
       "title": "标题",
       "kind": "类型",

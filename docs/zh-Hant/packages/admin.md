@@ -663,6 +663,8 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 ## 顯示關聯欄位 {#relations}
 
+部落格草稿和論壇主題使用這項唯讀關聯。清單、詳情和匯出顯示有權查看的作者姓名。新增與更新時傳入 `author` 或 `author_id` 都會回傳 422。使用者改名後，下次讀取即顯示新姓名，文章和主題的版本號保持不變。
+
 要在列表和詳細資料中顯示作者姓名，將 `FIELDS` 中的 `author_id` 換成 `Field::new("author", "作者")`，然後在 `impl Resource` 中宣告關聯。以下範例只允許查看自己的姓名。
 
 ```rust

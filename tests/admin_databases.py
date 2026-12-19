@@ -487,7 +487,7 @@ def check_draft_history(client, peer, sql):
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     race_updates(client,peer,action,[restore(2),restore(2)],200,'POST')
     restored=client.call(path+'?blocks=1')
-    assert restored['data']==dict(original,id=int(key),revision=3,references=[],tag_ids=[],category_id=None),restored
+    assert restored['data']==dict(original,id=int(key),revision=3,author='Fixture',references=[],tag_ids=[],category_id=None),restored
     assert restored['blocks'][0]['items'][0][0]=='#3 ← #1'
     assert sql(f'SELECT COUNT(*) FROM {history}')==['3']
     # 同版本号在别的文章存在时也不能跨记录恢复。缺少来源不能推进版本。
@@ -634,12 +634,25 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
             client.call(path, 'PUT', dict(policy, original=dict(mode='own', departments=[])), 204)
         peer.call(path, 'PUT', dict(policy, mode='own'), 409)
         client.call(path, 'PUT', dict(policy, operation='write'), 204)
-        payload = dict(title='  Group access  ' if resource == 'blog-articles' else 'Group access', content='Fixture')
+        payload = dict(title='  Group access  ' if resource == 'blog-articles' else 'Group access', content='Body omitted from export')
         if resource == 'forum-topics':
             payload['kind'] = 'discussion'
         record = client.call(resource, 'POST', payload, 201)['data']['id']
         link = f'{resource}/{record}'
-        assert peer.call(link)['data']['title'] == 'Group access'
+        initial = peer.call(link)['data']
+        assert initial['title'] == 'Group access'
+        assert initial['author'] == 'Fixture' and 'author_id' not in initial
+        for name, value in [('author','Writer'), ('author_id',2)]:
+            client.call(resource,'POST',dict(payload,**{name:value}),422)
+            peer.call(link,'PATCH',{name:value,'versions':{str(record):1}},422)
+        sql("UPDATE users SET name='Current writer' WHERE id=1")
+        try:
+            updated = client.call(link)['data']
+            assert updated['author'] == 'Current writer' and updated['revision'] == 1
+            found, = peer.call(resource+'?search=Group%20access')['data']
+            assert found['author'] == updated['author'] and 'author_id' not in found
+        finally:
+            sql("UPDATE users SET name='Fixture' WHERE id=1")
         key = str(record)
         assert peer.call(link)['data']['revision'] == 1
         assert client.call('schemas/' + resource)['data']['version_column'] == 'revision'
@@ -662,7 +675,8 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
             member.call(resource + '/export', 'POST', {}, 403)
             sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{ability}.view_any'")
             sheet = exported_grid(peer, resource)
-            assert 'Before removal' in sheet and 'Fixture' not in sheet and 'author_id' not in sheet
+            assert 'Before removal' in sheet and 'Fixture' in sheet
+            assert 'Body omitted from export' not in sheet and 'author_id' not in sheet and 'Writer' not in sheet
             assert 'Before removal' not in exported_grid(peer, resource, '?search=Other')
         preview = 'roles/scopes/preview/1?operation=read&resource=' + resource
         assert sorted(row['id'] for row in peer.call(preview)['data']) == [1, 2]

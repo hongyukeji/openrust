@@ -37,7 +37,7 @@ if(process.argv.length>2) {
     const path={record:article}
     const before=(await client.GET('/blog-articles/{record}',{params:{path}})).data?.data
     const source=before?.references?.[1]
-    if(!before||before.title!=='Published by peer'||!source||source.title!=='Handbook')throw Error('独立进程未读到页面创建的记录')
+    if(!before||before.author!=='Fixture'||before.title!=='Published by peer'||!source||source.title!=='Handbook')throw Error('独立进程未读到页面创建的记录')
     const params={header,path}
     const changes={
         versions:{[article]:before.revision},title:'Remote article',category_id:topic.data.data.id,
@@ -52,7 +52,7 @@ if(process.argv.length>2) {
         throw Error('子表身份或版本不一致')
     const record={record:forum}
     const original=(await client.GET('/forum-topics/{record}',{params:{path:record}})).data?.data
-    if(!original||original.title!=='Responsive topic'||original.kind!=='discussion')throw Error('论坛主题读取失败')
+    if(!original||original.author!=='Fixture'||original.title!=='Responsive topic'||original.kind!=='discussion')throw Error('论坛主题读取失败')
     const changed=await client.PATCH('/forum-topics/{record}',{params:{header,path:record},body:{
         versions:{[forum]:original.revision},title:'Remote topic',kind:'question',content:'Reply from external editor',
     }})

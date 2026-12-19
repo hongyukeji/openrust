@@ -546,6 +546,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     key=str(draft['id'])
     path='blog-articles/'+key
     created=api.call(path)['data']
+    assert created['author']=='Fixture' and 'author_id' not in created
     assert created['category_id']==category and created['tag_ids']==[tags[2],tags[20]], created
     first=created['references']
     assert first[0]['url'] is None and first[1]['url']=='https://example.test/'
@@ -554,6 +555,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     page.goto(base+'/blog-articles?locale=en&search=Research')
     def move():
         row=page.get_by_role('row').filter(has_text='Research draft')
+        expect(row.get_by_role('cell',name='Fixture',exact=True)).to_be_visible()
         row.get_by_role('button',name='Move to trash').click()
         with page.expect_response('**/'+path) as result:
             page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
@@ -725,6 +727,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     matches=api.call('forum-topics?search=Responsive')['data']
     assert len(matches)==1,matches
     topic=api.call('forum-topics/'+str(matches[0]['id']))['data']
+    assert topic['author']=='Fixture' and 'author_id' not in topic
     assert topic['content']=='Hello from topic editor'
     assert topic['kind']=='discussion' and topic['title']=='Responsive topic'
     print('Grouped fields, responsive columns, keyboard toggle and forum save PASS',flush=True)

@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 博客、论坛只读作者关联 {#resource-author}
+
+- 起点 `7d8913000`。参照 [Filament 关联列](https://filamentphp.com/docs/4.x/tables/columns/overview) 和框架现有 `BelongsTo`，两模块在列表、详情和导出读取 `users.name`，当前资源和关联查询均限本人。作者仅由服务端创建时写入，提交 `author` 或 `author_id` 被拒绝，关联只返回姓名。独立接口的 `author` 是可空字符串。此项没有扩大跨作者审稿权限，也没有提供作者筛选。
+- macOS，项目守卫用 `cargo build --locked --features admin,blog,forum` 及 `--features admin-api,blog,forum`。`tests/admin_databases.py --binary <界面制品> --driver <驱动> --require-modules` 在隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 复核伪造创建与局部写入 422、改名不改文章版本、列表与详情回读、导出不包含正文及作者编号、撤权后无记录、回收站与草稿恢复。初次恢复断言缺新增姓名，已保持完整对象比对并补齐。两种外部数据库分别使用 `mysql_acceptance.py` 和 `postgres_acceptance.py`。
+- 三库分别运行 `tests/admin_relations.py <界面制品> --driver <驱动> --api-binary <纯 API 制品>`。验证表格姓名、真实浏览器与独立 API 进程共享记录，导出 OpenAPI、`openapi-typescript` 7.13.0、`tsc --strict --noEmit` 与 Node 请求，核对二端读回及旧版本拒绝。`tests/admin_profile.py` 沿用[隔离计数探针](#page-baseline)，SQLite 列表分别取 1、20、100 行，每档 6 次，博客和论坛各 6 条 SQL，较之前各多 1 条。带分类的文章详情从 1 个标签和 1 个子项增加到 12 个标签和 20 个子项均为 10 条。探针仅用在临时副本，已复原。
+- 管理包全功能及关闭默认功能 58、46 项通过，忽略 3、2 项预览。`--final-checks` 及三语站点两种基址各 6924 个锚点检查通过。最终均退出 0，见 `target/tmp/admin-relations/{combined52,build-api52,ts52,db52-*,cross52-*,profile52,b52-*,docs52}.log`。未测生产负载。
+
 ## 2026-12-20 后台配置、翻译、视图与静态文件发布 {#admin-publish}
 
 - 起点 `721eec011`。原本 `vendor:publish` 四个标签均退出 0 但没有可发布文件，见 `publish51before.log`。参照[包文件分组](https://laravel.com/docs/12.x/packages#publishing-file-groups)，复用框架 `ServiceProvider::publishes`、`services.views().namespace`、`services.routing().assets` 及命名空间翻译，嵌入的名称、字节通过 `Embedded::files()` 复用。应用 Blade 覆盖优先，后台外壳由框架进行转义。宿主的布局和水印作为未保存设置时的初值。

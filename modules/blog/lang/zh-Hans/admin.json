@@ -3,6 +3,7 @@
     "label": "博客草稿",
     "fields": {
       "id": "ID",
+      "author": "作者",
       "revision": "版本",
       "title": "标题",
       "summary": "摘要",

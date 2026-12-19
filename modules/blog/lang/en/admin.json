@@ -3,6 +3,7 @@
     "label": "Blog drafts",
     "fields": {
       "id": "ID",
+      "author": "Author",
       "revision": "Revision",
       "title": "Title",
       "summary": "Summary",

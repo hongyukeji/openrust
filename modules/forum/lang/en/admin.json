@@ -3,6 +3,7 @@
     "label": "Forum topics",
     "fields": {
       "id": "ID",
+      "author": "Author",
       "revision": "Revision",
       "title": "Title",
       "kind": "Topic type",

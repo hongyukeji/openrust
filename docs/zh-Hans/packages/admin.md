@@ -663,6 +663,8 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 ## 显示关联字段 {#relations}
 
+博客草稿和论坛主题使用这项只读关联。列表、详情和导出展示有权限查看的作者姓名。新建和更新时传入 `author` 或 `author_id` 都会返回 422。用户改名后，下次读取即显示新姓名，文章和主题的版本号保持不变。
+
 要在列表和详情中显示作者姓名，把 `FIELDS` 中的 `author_id` 换成 `Field::new("author", "作者")`，然后在 `impl Resource` 中声明关联。下面的示例只允许查看自己的姓名。
 
 ```rust
