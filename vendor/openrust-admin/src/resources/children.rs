@@ -34,6 +34,7 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
             && !R::form().is_empty()
             && (1..=100).contains(&r.max)
             && !r.fields.is_empty()
+            && super::conditions::valid(&r.fields.iter().collect::<Vec<_>>(), &[])
             && valid(r.name)
             && !matches!(
                 r.name,
@@ -89,18 +90,6 @@ impl HasMany {
                         .collect::<Vec<_>>()
                 );
             }
-        }
-        let mut conditions = Vec::new();
-        for field in self.fields {
-            if let Some((other, expected)) = condition(field) {
-                conditions.push(json!({
-                    "if":{"properties":{(other):{"const":expected}},"required":[other]},
-                    "then":{"required":[field.name],"properties":{(field.name):{"not":{"type":"null"}}}}
-                }));
-            }
-        }
-        if !conditions.is_empty() {
-            items["allOf"] = json!(conditions);
         }
         json!({"type":"array","maxItems":self.max,"items":items})
     }
@@ -221,13 +210,6 @@ impl HasMany {
     }
 }
 
-fn condition(field: &Field) -> Option<(&str, &str)> {
-    field
-        .write_rules?
-        .split('|')
-        .find_map(|rule| rule.strip_prefix("required_if:")?.split_once(','))
-}
-
 pub(super) async fn extract<R: Resource>(
     data: &mut Value,
     patch: bool,
@@ -324,7 +306,7 @@ pub(super) fn metadata<R: Resource>(access: &FieldAccess) -> Result<Vec<Value>, 
                 f.write_rules
                     .is_some_and(|rules| rules.split('|').any(|v| v == "required"))
             );
-            fields[i]["required_if"] = json!(condition(f));
+            fields[i]["required_if"] = json!(f.conditions());
             if let Some(options) = f.options {
                 for (j, (value, default)) in options.iter().enumerate() {
                     fields[i]["options"][j][1] =

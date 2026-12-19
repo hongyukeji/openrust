@@ -8,7 +8,7 @@ from admin_modes import install, check
 from admin_databases import replica, Client
 
 
-def editor(page, port, api, out):
+def editor(page, port, api, out, linked_summary):
     base = f'http://localhost:{port}/admin'
     page.set_default_timeout(8000)
     page.goto(base + '?locale=en')
@@ -22,6 +22,14 @@ def editor(page, port, api, out):
     category=api.call('blog-categories','POST',dict(name='Reading'),201)['data']['id']
     tags=[api.call('blog-tags','POST',dict(name=f'Label {i:02}'),201)['data']['id'] for i in range(21)]
     page.goto(base + '/blog-articles?locale=en&edit=new')
+    if linked_summary:
+        page.locator('input#title').fill('Special')
+        page.locator('textarea:visible').first.fill('Example body')
+        page.locator('.editor-actions button[type=submit]').click()
+        expect(page.locator('.ant-form-item:has(#summary) .ant-form-item-explain-error')).to_be_visible()
+        page.locator('input#title').fill('Ordinary')
+        expect(page.locator('label[for=summary].ant-form-item-required')).to_have_count(0)
+        print('Required summary follows title changes PASS',flush=True)
     page.locator('input#title').fill('Research draft')
     page.locator('textarea:visible').first.fill('Example body')
     page.locator('#category_id').click()
@@ -213,7 +221,7 @@ def editor(page, port, api, out):
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
 
 
-def run(binary):
+def run(binary, linked_summary=False):
     out=Path.cwd()/'target/tmp/admin-relations'
     out.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
@@ -224,7 +232,7 @@ def run(binary):
             browser=playwright.chromium.launch()
             page=browser.new_page(locale='en-US')
             try:
-                editor(page,port,Client(port,'admin','/api'),out)
+                editor(page,port,Client(port,'admin','/api'),out,linked_summary)
             except Exception:
                 page.screenshot(path=out/'failure.png',animations='disabled')
                 raise
@@ -233,4 +241,4 @@ def run(binary):
 
 
 if __name__=='__main__':
-    run(Path(sys.argv[1]).resolve())
+    run(Path(sys.argv[1]).resolve(),'--linked-summary' in sys.argv[2:])

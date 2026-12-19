@@ -660,6 +660,19 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 二开时为父资源声明版本列，为目标资源选择未受保护的文本列表列。外键允许为空。中间表仅含两列正整数键，需要组合唯一约束和反向索引。写入要求同一数据库连接，只同步差集。带价格等业务字段的明细使用[有序子表](#child-rows)。
 
+## 主表联动必填 {#linked-fields}
+
+在同一表单中声明配送方式和地址。选择邮寄或快递后，地址变为必填。自提时可传 `null` 清空。
+
+```rust
+Field::new("delivery", "配送方式").writable("required|string|in:pickup,ship,courier"),
+Field::new("address", "地址").writable("nullable|required_if:delivery,ship,courier|string|max:255"),
+```
+
+`PATCH` 只提交 `delivery` 时，后台在锁定记录时读取原地址。原地址为空且新方式需要地址，返回 422 和 `errors.address`。仅清空地址时，也会核对原配送方式。补读值只参与校验，不写回，也不传给保存回调。触发字段和目标字段须在同一表单且不能使用受保护列。子表按行判定。
+
+独立客户端读取写入属性的 `x-admin-required-if`。每项为字段名和匹配值，任一命中即必填。创建时还可参考 `allOf`。局部更新以服务端当前记录为准。
+
 ## 在同一表单编辑子项 {#child-rows}
 
 在启用版本检查的资源中声明 `HAS_MANY`，适合完全由父记录授权的小型有序子表。博客启用后执行 `./artisan module:migrate Blog --force`，再打开草稿编辑页。下面的声明与请求分别展示资源配置和 `PATCH /blog-articles/7`。

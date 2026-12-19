@@ -1,1 +1,1 @@
-import"./assets/app-C_SkeoIs.js";
+import"./assets/app-DbWY0-7A.js";

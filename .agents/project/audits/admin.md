@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 主表局部更新与联动必填 {#linked-fields}
+
+从 `5131f11a3` 核对固定框架 `e67594d1f` 的 `docs/validation.md`、`crates/http/src/validation/rules.rs` 与 `macros/validation/src/validation/tests.rs`。表单采用 [Form.Item dependencies](https://ant.design/components/form/)。Admin 用本仓 `Rule::required_if_parameters()` 取得已解析的来源和候选值。它是本仓只读扩展，支持多个匹配值和带引号的逗号。规则声明仍由 Validator 执行。
+
+- 同表单可写字段的 `required_if` 在现有锁定查询中补列，不增加查询。受保护字段不得参与，子表逐行处理。`PATCH` 仅验证受本次变更影响的条件，不覆盖未提交字段，不将补读值加入业务回调。创建和更新均有 `x-admin-required-if`，创建另给 `allOf`。
+- macOS ARM，隔离 `admin-relations`。`cargo test --locked -p openrust-admin --all-features --test access conditions` 退出 0，覆盖创建、只改触发项、只清空目标、两个来源、多值、CSV、直接读回和回调隔离。`--package openrust-admin` 完整 52 通过 3 忽略，最小 40 通过 2 忽略，严格 Clippy 通过。
+- 仅隔离应用在博客摘要声明 `nullable|required_if:title,Special|string|max:500`，`cargo build --locked --features admin,blog,forum`。`tests/admin_databases.py --require-modules --linked-summary` 用 SQLite、临时 MySQL 和 PostgreSQL 各两进程，三组退出 0。失败 422、版本不变、其他进程读回原值，补填后成功。`npm run build` 和 `tests/admin_relations.py <binary> --linked-summary` 退出 0，真实 Chromium 核对联动提示、撤销条件、子项、回收站和连续编辑。
+- 移除夹具规则后，32 GB 停线中止重编，守卫持锁释放 70,086,610,944 字节。再构建及正式版 Chromium 复验成功，`admin:openapi`、类型生成、`tsc --strict` 与独立客户端 HTTP 通过。`--final-checks` 和三语内容、构建、浏览器、链接检查退出 0。未验跨表条件、跨字段自定义闭包或用户现场。
+
 ## 2026-12-20 资源回收站 {#resource-trash}
 
 基线 `766dcf0e2`。核对固定框架 `e67594d1f` 的 `docs/models.md`、`crates/database/src/model/{query,lifecycle}.rs`、`tests/models.rs` 中删除和查询生命周期。参考 [Filament 删除权限](https://filamentphp.com/docs/4.x/resources/deleting-records) 与[模型软删除](https://laravel.com/docs/12.x/eloquent#soft-deleting)。本项为 Admin 的 Builder 资源能力，未声称上游具有同名 Admin API。

@@ -9,7 +9,7 @@ import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutli
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Relations, type Relation, type Related } from './relations'
-import { Children, ChildDetails, type ChildTable } from './children'
+import { Children, ChildDetails, isRequired, type Conditions, type ChildTable } from './children'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -36,7 +36,7 @@ type Schema = {
     slots?:Partial<Record<SlotName,PageBlock[]>>
     version_column?:string|null
     tree?:{parent:string;label:string}
-    form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
+    form?: {required?:string[];properties:Record<string,{maxLength?:number;'x-admin-required-if'?:Conditions}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
@@ -90,11 +90,18 @@ async function downloadSheet(path:string,name:string,body?:unknown){
 }
 
 function fieldInput(f: Field, form?:Schema['form']) {
-    const max = form?.properties[f.name]?.maxLength
-    return <Form.Item key={f.name} name={f.name} label={f.label} required={form?.required?.includes(f.name)} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
+    const property = form?.properties[f.name]
+    const max = property?.maxLength
+    const conditions = property?.['x-admin-required-if']
+    const item = (linked:boolean) => <Form.Item key={f.name} name={f.name} label={f.label}
+        required={linked || form?.required?.includes(f.name)} rules={linked?[{required:true,whitespace:f.kind==='text'}]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
         {f.options ? <Select options={f.options.map(([value,label]) => ({value,label,disabled:f.disabled_options?.includes(value)}))}/> :
          f.kind === 'textarea' ? <Editor max={max}/> :
          f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>}
+    </Form.Item>
+    if(!conditions?.length)return item(false)
+    return <Form.Item key={f.name} noStyle dependencies={conditions.map(([name])=>name)}>
+        {({getFieldsValue})=>item(isRequired(conditions,getFieldsValue(true)))}
     </Form.Item>
 }
 

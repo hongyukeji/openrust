@@ -53,21 +53,32 @@ pub(super) fn conflict() -> HttpError {
 pub(super) async fn lock<R: Resource>(
     query: &mut Builder<'_>,
     expected: Option<i64>,
+    input: Option<&Value>,
 ) -> Result<Option<(&'static str, i64)>, HttpError> {
     let column = R::VERSION_COLUMN.unwrap_or("id");
+    let partial = input
+        .map(super::conditions::PartialForm::missing::<R>)
+        .unwrap_or_default();
+    let mut columns = crate::relation::columns::<R>(&partial.columns);
+    columns.insert(column);
     let row = query
         .clone_query()
-        .select([column])
+        .select(columns)
         .lock_for_update()
         .first_row()
         .await?
         .ok_or_else(bad_record)?;
-    if R::VERSION_COLUMN.is_none() {
-        return Ok(None);
+    let version = if R::VERSION_COLUMN.is_some() {
+        let current = row.try_get::<i64>(column)?;
+        if Some(current) != expected {
+            return Err(conflict());
+        }
+        Some((column, current))
+    } else {
+        None
+    };
+    if let Some(input) = input {
+        partial.validate::<R>(&row, input).await?;
     }
-    let current = row.try_get::<i64>(column)?;
-    if Some(current) != expected {
-        return Err(conflict());
-    }
-    Ok(Some((column, current)))
+    Ok(version)
 }

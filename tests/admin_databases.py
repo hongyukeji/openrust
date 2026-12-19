@@ -847,7 +847,27 @@ def maintenance(executable, root, env, sql, backend, store):
             assert not state()['active']
 
 
-def run(root, binary, driver, require_modules=False, redis_cache=False, protected_summary=False):
+def check_linked_summary(client, peer):
+    # 仅隔离消费者声明摘要条件，普通博客不附加此业务规则。
+    target='blog-articles'
+    data=dict(title='Normal',content='Original')
+    client.call(target,'POST',dict(data,title='Special'),422)
+    key=str(client.call(target,'POST',data,201)['data']['id'])
+    path=target+'/'+key
+    def patch(version,status=200,**values):
+        return client.call(path,'PATCH',dict(versions={key:version},**values),status)
+    assert 'summary' in patch(1,422,title='Special')['errors']
+    assert peer.call(path)['data']['title']=='Normal'
+    patch(1,summary='Second field')
+    patch(2,title='Special')
+    assert 'summary' in patch(3,422,summary=None)['errors']
+    assert peer.call(path)['data']['summary']=='Second field'
+    patch(3,title='Ordinary',summary=None)
+    assert peer.call(path)['data']['summary'] is None
+    print('Linked fields on partial updates and unchanged revision after rejection PASS',flush=True)
+
+
+def run(root, binary, driver, require_modules=False, redis_cache=False, protected_summary=False, linked_summary=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
     shutil.copy2(binary, executable)
@@ -1210,6 +1230,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             check_children(client,peer,sql)
             check_selects(client,peer,sql)
             check_draft_history(client,peer,sql)
+        if linked_summary:check_linked_summary(client,peer)
         if protected_summary:check_summary_fields(client,peer,sql)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
         writer.call('me', expected=403)
@@ -1246,7 +1267,8 @@ if __name__ == '__main__':
     parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],required=True)
     parser.add_argument('--redis-cache',action='store_true',help='使用隔离 Redis 验证维护模式与缓存锁')
     parser.add_argument('--require-modules',action='store_true',help='强制验收博客、论坛的自定义分组数据权限')
+    parser.add_argument('--linked-summary',action='store_true',help='隔离应用的摘要规则包含 required_if:title,Special')
     parser.add_argument('--protected-summary',action='store_true',help='用于在博客 Articles 声明 PROTECTED_FIELDS 为 &["summary"] 的隔离应用')
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='admin-database-') as directory:
-        run(Path(directory),args.binary,args.driver,args.require_modules,args.redis_cache,args.protected_summary)
+        run(Path(directory),args.binary,args.driver,args.require_modules,args.redis_cache,args.protected_summary,args.linked_summary)

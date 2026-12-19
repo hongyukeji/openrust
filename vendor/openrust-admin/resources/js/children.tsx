@@ -2,22 +2,29 @@ import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from
 import { Button, Card, Descriptions, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd'
 import { editorText, moduleText, rowText } from './languages'
 
+export type Conditions = [string,string][]
+export function isRequired(conditions: Conditions | undefined, values?: Record<string,unknown>) {
+    return conditions?.some(([key, expected]) => {
+        const value = values?.[key]
+        return value === null ? expected.toLowerCase()==='null' : value !== undefined && String(value) === expected
+    }) ?? false
+}
+
 type Column = {
     name: string
     label: string
     kind: 'text' | 'textarea' | 'integer' | 'boolean'
     initial?: string
     required: boolean
-    required_if?: [string,string]
+    required_if?: Conditions
     options?: [string,string][]
 }
 export type ChildTable = { name: string; label: string; fields: Column[]; writable: boolean; max: number }
 
 function Cell({ table, index, column }: { table: string; index: number; column: Column }) {
-    const condition = column.required_if
     const form = Form.useFormInstance()
-    const value = Form.useWatch(values => condition && values[table]?.[index]?.[condition[0]], form)
-    const required = column.required || (!!condition && value === condition[1])
+    const linked = Form.useWatch(values => isRequired(column.required_if, values[table]?.[index]), form)
+    const required = column.required || linked
     return <Form.Item label={column.label} name={[index,column.name]} required={required}
         rules={required ? [{required: true, whitespace: column.kind==='text'}] : []}
         valuePropName={column.kind==='boolean'?'checked':'value'}>

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub(crate) mod children;
+mod conditions;
 #[cfg(feature = "excel")]
 pub(super) mod excel;
 mod select;
@@ -178,17 +179,18 @@ impl Action {
 
     fn valid_fields<R: Resource>(&self, valid: impl Fn(&str) -> bool) -> bool {
         let mut names = std::collections::BTreeSet::new();
-        self.fields.iter().all(|f| {
-            valid(f.name)
-                && !matches!(f.name, "id" | "ids")
-                && (R::VERSION_COLUMN.is_none() || f.name != "versions")
-                && names.insert(f.name)
-                && f.write_rules.is_some()
-                && f.valid_options()
-                && !R::PROTECTED_FIELDS.contains(&f.name)
-                && !R::BELONGS_TO.iter().any(|item| item.field == f.name)
-                && !R::DICTIONARIES.iter().any(|(name, _)| *name == f.name)
-        })
+        conditions::valid(&self.fields.iter().collect::<Vec<_>>(), &[])
+            && self.fields.iter().all(|f| {
+                valid(f.name)
+                    && !matches!(f.name, "id" | "ids")
+                    && (R::VERSION_COLUMN.is_none() || f.name != "versions")
+                    && names.insert(f.name)
+                    && f.write_rules.is_some()
+                    && f.valid_options()
+                    && !R::PROTECTED_FIELDS.contains(&f.name)
+                    && !R::BELONGS_TO.iter().any(|item| item.field == f.name)
+                    && !R::DICTIONARIES.iter().any(|(name, _)| *name == f.name)
+            })
     }
 }
 
@@ -811,6 +813,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || R::SELECTS.iter().any(|s| s.name == key)
                 || R::HAS_MANY.iter().any(|s| s.name == key)
         })
+        || !conditions::valid(&form, R::PROTECTED_FIELDS)
         || !children::valid::<R>(valid)
         || !select::valid::<R>(valid)
         || !version::valid::<R>(&grid, &detail)

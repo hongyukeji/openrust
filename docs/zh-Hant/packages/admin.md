@@ -660,6 +660,19 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 擴充時為父資源宣告版本欄位，目標資源使用未受保護的文字清單欄位。外鍵允許空值。中介表僅含兩個正整數鍵，需組合唯一約束與反向索引。寫入須共用資料庫連線，只同步差集。包含價格等欄位的明細請用[有序子表](#child-rows)。
 
+## 主表聯動必填 {#linked-fields}
+
+在同一表單中宣告配送方式和地址。選擇郵寄或快遞後，地址為必填。自取時可傳 `null` 清空。
+
+```rust
+Field::new("delivery", "配送方式").writable("required|string|in:pickup,ship,courier"),
+Field::new("address", "地址").writable("nullable|required_if:delivery,ship,courier|string|max:255"),
+```
+
+`PATCH` 只提交 `delivery` 時，後台在鎖定記錄時讀取原地址。原地址為空且新方式需要地址，回傳 422 和 `errors.address`。僅清空地址時，也會核對原配送方式。補讀值只參與驗證，不寫回，也不傳給儲存回呼。觸發欄位和目標欄位須在同一表單且不能使用受保護欄位。子表逐列判定。
+
+獨立用戶端可讀取寫入屬性的 `x-admin-required-if`。每項為欄位名稱和比對值，任一命中即必填。建立時還可參考 `allOf`。局部更新以伺服器目前記錄為準。
+
 ## 在同一表單編輯子項 {#child-rows}
 
 在啟用版本檢查的資源宣告 `HAS_MANY`，適合完全由父記錄授權的小型有序子表。啟用部落格後執行 `./artisan module:migrate Blog --force`，再開啟草稿編輯頁。下方分別展示資源設定和 `PATCH /blog-articles/7`。

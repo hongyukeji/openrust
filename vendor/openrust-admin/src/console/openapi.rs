@@ -69,7 +69,27 @@ pub(crate) fn field_schema<R: Resource>(
 ) -> Value {
     let mut schema = json!({"type":"object","additionalProperties":false,"properties":{}});
     let mut required = Vec::new();
-    for f in selection {
+    let mut cases = Vec::new();
+    for f in &selection {
+        let conditions = f.conditions();
+        if (write && !patch) || !parent {
+            for (other, value) in &conditions {
+                let Some(source) = selection.iter().find(|s| s.name == other) else {
+                    continue;
+                };
+                let expected = match source.kind {
+                    FieldType::Integer => value.parse::<i64>().ok().map(Value::from),
+                    FieldType::Boolean => value.parse::<bool>().ok().map(Value::from),
+                    _ => Some(json!(value)),
+                };
+                if let Some(expected) = expected {
+                    cases.push(json!({
+                        "if":{"properties":{(other):{"const":expected}},"required":[other]},
+                        "then":{"required":[f.name],"properties":{(f.name):{"not":{"type":"null"}}}}
+                    }));
+                }
+            }
+        }
         let kind = match f.kind {
             _ if f.name == "id" => "integer",
             FieldType::Integer => "integer",
@@ -86,6 +106,9 @@ pub(crate) fn field_schema<R: Resource>(
         }
         if write {
             choices(f, &mut schema["properties"][f.name]);
+            if !conditions.is_empty() {
+                schema["properties"][f.name]["x-admin-required-if"] = json!(conditions);
+            }
             if !patch && let Some(initial) = f.initial {
                 schema["properties"][f.name]["x-admin-initial"] = json!(initial);
             }
@@ -122,6 +145,9 @@ pub(crate) fn field_schema<R: Resource>(
         {
             required.push(f.name);
         }
+    }
+    if !cases.is_empty() {
+        schema["allOf"] = json!(cases);
     }
     if !required.is_empty() {
         schema["required"] = json!(required);

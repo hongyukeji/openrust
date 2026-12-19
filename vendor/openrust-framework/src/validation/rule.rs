@@ -752,6 +752,14 @@ impl Rule {
         rule.into_custom_rule()
     }
 
+    /// 读取声明式 required_if 的字段与匹配值，供表单和局部更新共用解析结果。
+    pub fn required_if_parameters(&self) -> Option<(&str, &[String])> {
+        match &self.0 {
+            Kind::RequiredIf(field, values) => Some((field, values)),
+            _ => None,
+        }
+    }
+
     pub fn parse(rule: &str) -> ValidationResult<Self> {
         let (name, parameter) = rule
             .split_once(':')

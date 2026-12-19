@@ -13,6 +13,8 @@ use openrust::{
 use openrust_admin::{Field, FieldType, Operation, Resource};
 use serde_json::{Value, json};
 
+#[path = "access/conditions.rs"]
+mod conditions;
 #[cfg(feature = "excel")]
 #[path = "access/excel.rs"]
 mod excel;

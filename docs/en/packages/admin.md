@@ -660,6 +660,19 @@ Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-arti
 
 Declare a version column on the parent and use an unprotected text column from the target grid. The foreign key must be nullable. A pivot holds two positive integer keys with a unique pair and a reverse index. Writes share one connection and apply only the differences. Use [ordered child rows](#child-rows) for line items carrying prices or other attributes.
 
+## Require a field conditionally {#linked-fields}
+
+Declare the delivery method and address in the same form. Shipping and courier delivery require an address. For pickup, send `null` to clear it.
+
+```rust
+Field::new("delivery", "Delivery").writable("required|string|in:pickup,ship,courier"),
+Field::new("address", "Address").writable("nullable|required_if:delivery,ship,courier|string|max:255"),
+```
+
+When `PATCH` includes only `delivery`, Admin reads the stored address while locking the record. If the new method requires an address and the stored value is empty, the response is 422 with `errors.address`. Clearing only the address also checks the stored method. Values read for validation stay out of the write and save callbacks. Both fields must belong to the same form and neither can be a protected column. Child rows evaluate their own conditions.
+
+Independent clients can read `x-admin-required-if` on write properties. Each pair names a field and one matching value. Any match makes the input mandatory. Create schemas also include `allOf`. Partial updates depend on the current record on the server.
+
 ## Edit child rows in the parent form {#child-rows}
 
 Declare `HAS_MANY` on a versioned resource for a small ordered set of rows owned entirely by the parent. After enabling Blog, run `./artisan module:migrate Blog --force` and open the draft editor. The examples show the resource declaration and a `PATCH /blog-articles/7` payload.
