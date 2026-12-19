@@ -1,5 +1,15 @@
 # LR-04 持久化工作流契约
 
+## 租约释放失败与新排期丢失投递
+
+2026-12-19 从 `ded38ed2e` 接续，Windows x64，沿用下节锁文件与 Rust 1.99.0 隔离快照。固定版 [存储故障与挂起](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/advance.rs#L138-L174) 和 [恢复扫描](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#L829-L839) 区分推进阶段失败与保存后未送达。本仓 `advance_job`、`claim_for` 与 `workflow:recover` 已覆盖两种恢复路径，保留原实现及旧通知的改期保护。补充公开入口回归和三语操作说明。
+
+- `workflow_reclaims_after_store_outage_prevents_lease_release` 通过独立 Worker 写完第一步，再于第二步临时改名隔离库的运行表，阻断写入和租约释放。恢复表后运行仍为 Running。租约到期前，恢复预演为空；第二个 Worker 领取重试后生成新消息 UUID，保留原运行 ID 和唤醒时间，步骤日志不变。等待 60 秒后预演只返回该 ID，不改变队列，第三个进程接管并返回 42。首步骤仍为原进程记录的 41，重新执行该步会得到 99。
+- `workflow_recover_requeues_only_due_runs_after_wakeup_dispatch_fails` 在启动后用同步 `JobQueueing` 监听器拒绝首次后续投递。Worker 报告 `released_after_exception`，数据库已保存新排期。退避后旧任务携带原 UUID 与排期，不能覆盖新排期。冻结应用时钟并推进到到期前一秒，预演为空，到期时仅列出该运行。执行 `workflow:recover` 补发一条携带新排期的任务，Worker 执行后返回 42。两项均复查预演、队列表和失败表为空，回滚迁移成功。拒绝路径模拟写前错误，未模拟外部服务写后响应丢失。
+- 构建守卫 `rel-win-flow-86f9` 下执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store -- --nocapture`，默认套件 36 项通过，两个独立进程入口由父测试启动。日志为 `target/tmp/rel-win-flow-86f9/wf-recovery-store.log`。Rust 1.100.0 工作区严格 Clippy、分组 rustfmt（41 个成员、866 个目标）、品牌检查通过。见 `wf-recovery-clippy.log`、`wf-recovery-fmt.log` 和 `wf-recovery-brand.log`。
+- 使用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py`，把独占地址映射到 `TEST_WORKFLOW_WORKER_URL`，对同一程序逐个运行 `--exact <用例> --nocapture`。MySQL 8.4.13 和 PostgreSQL 18.7 各 4 项通过，包含以上两项、上一批等待表故障以及 `database_workflow_is_advanced_by_artisan_worker` 的强杀和双 Worker 接管。见 `dispatch-mysql-wf-recovery.log`、`dispatch-postgres-wf-recovery.log`。临时容器已回收，未验跨主机和最终制品。
+- 三语文档补充释放租约失败和新排期丢失投递的恢复条件。`npm.cmd --prefix docs run build`、Edge `check_browser.mjs` 共 12 组及 `check_scope.mjs` 的 `/` 与 `/docs/` 各 6,828 个章节锚点通过。见 `docs-wf-recovery.log`、`browser-wf-recovery.log` 和 `scope-wf-recovery.log`。
+
 ## 定时推进在领取后发生存储故障
 
 从已推送的 `8fb853087` 接续。[固定版推进逻辑](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/advance.rs#L138-L145) 在存储报错时释放租约，让队列重试原任务。[工作流执行说明](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#L65-L66) 要求重放已存步骤。本仓额外用 `Store::claim_for` 比对排期，防止改期前的通知误领。核对 `Ending::Store` 释放后的重试是否仍能通过排期检查。保留存储与队列公开接口、任务载荷、主动改期及取消保护。

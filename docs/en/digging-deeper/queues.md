@@ -619,6 +619,8 @@ Input restoration and execution share the same lease deadline. After a pause the
 
 If a scheduled advance hits a storage error while recording a step or registering a wait, a successful lease release preserves the original deadline. The queue can then retry the same job and replay completed steps from the journal. Make external writes idempotent in case a step ran but its result was never saved.
 
+If the store is still unavailable when the worker tries to release the lease, another worker must wait for the lease to expire. If a run saves a new deadline but its wake-up cannot be queued, retrying the old job does not replace the missing wake-up. Schedule `workflow:recover` to requeue the run when it is due. Use `./artisan workflow:recover --dry-run --json` to preview eligible runs without sending jobs.
+
 Run `./artisan workflow:recover --dry-run --limit=100 --json` to inspect `preview_ids`. Remove `--dry-run` to dispatch. `--limit` caps the number scanned (1 to 10000); the default scans all runs. Pass a non-null `next_cursor` from the dispatch result to `--after=<ID>` on the next invocation. A failed dispatch does not block later runs. The command exits with code 1 and lists failures in `failed_ids`. After repairing a connection, scan from the beginning to pick up failures and newly due runs before the cursor.
 
 Before retrying a busy lease or waking a run after notification, the worker skips runs it finds already ended. It also skips a timer retry if the deadline changed. The store still checks the deadline when claiming the lease.
