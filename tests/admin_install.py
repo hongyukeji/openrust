@@ -1126,6 +1126,13 @@ def run(root, args):
                         page.get_by_role('button',name='Preview saved scope').click()
                     assert listed.value.json()['meta']['total']==0
                     expect(page.locator('.data-scopes tbody')).not_to_contain_text('Reader')
+                    request(jobs,204,{},csrf,'PUT')
+                    page.locator('.scope-department').click()
+                    page.locator('.ant-select-tree-title').filter(has_text=f'Desk #{leaf}').click()
+                    with page.expect_response(lambda r:'/scopes/preview/' in r.url and f'department_id={leaf}' in r.url) as scoped:
+                        page.get_by_role('button',name='Preview saved scope').click()
+                    assert scoped.value.json()['data']==[dict(id=2,name='Reader')]
+                    request(jobs,204,{},csrf,'DELETE')
                     for choice in ['Custom · Shared active group','Inherit resource rules']:
                         page.locator('.data-scopes .ant-form-item .ant-select').first.click()
                         page.locator('.ant-select-item-option').filter(has_text=choice).click()
@@ -1550,17 +1557,26 @@ def run(root, args):
                 return sorted(r['id'] for r in json.loads(request(preview))['data'])
             assert owners()==[1,2]
             by_company=preview+f'&organization_id={company}'
+            by_leaf=preview+f'&department_id={leaf}'
+            by_newsroom=by_company+f'&department_id={newsroom}'
+            for invalid in ('0','-1','bad'):
+                request(preview+'&department_id='+invalid,422)
+            assert json.loads(request(by_leaf))['data']==[dict(id=2,name='Reader')]
+            assert json.loads(request(by_leaf+f'&organization_id={other_company}'))['meta']['total']==0
+            assert json.loads(request(by_newsroom+'&search=Reader'))['meta']['total']==0
             request(preview+'&organization_id=0',422)
             request(preview+'&organization_id=Publishing',422)
             assert json.loads(request(preview+f'&organization_id={other_company}'))['meta']['total']==0
             assert json.loads(request(by_company+'&search=Reader'))['data']==[dict(id=2,name='Reader')]
             additional=org+f'/members/2/{newsroom}/{editor_position}'
             request(additional,204,{},login['csrf_token'],'PUT')
+            assert json.loads(request(by_newsroom+'&search=Reader'))['meta']['total']==1
             assert json.loads(request(by_company))['meta']['total']==2
             request(additional,204,{},login['csrf_token'],'DELETE')
             request(item,200,{'title':'Tree'},login['csrf_token'],'PATCH')
             policy('read','department')
             assert owners()==[1]
+            assert json.loads(request(by_leaf))['meta']['total']==0
             assert json.loads(request(by_company+'&search=Reader'))['meta']['total']==0
             policy('read','selected',[leaf])
             stale['original']=dict(mode='selected',departments=[newsroom])

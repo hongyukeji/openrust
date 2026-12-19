@@ -63,6 +63,8 @@ Run `./artisan migrate` and declare `const OWNER_COLUMN: Option<&'static str> = 
 
 In **Preview saved scope**, filter owners by organization, name or user ID. `GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` lists matching owners allowed by the saved scope who hold a position in any department of organization 3. Multiple assignments count once. Omit `organization_id` to include owners without assignments. Filters affect neither saved policies nor effective record counts.
 
+Choose **Direct department only** or pass `department_id=5` to match owners assigned directly to department 5, excluding its descendants. If you also pass `organization_id=3`, department 5 must belong to organization 3. Changing the organization clears the department selection. Filtering leaves saved policies and **Check record counts** results unchanged.
+
 Register custom data scopes in a `Resource` implementation with `OWNER_COLUMN`. Blog drafts and forum topics use this declaration:
 
 ```rust

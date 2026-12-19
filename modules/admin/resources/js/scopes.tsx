@@ -29,6 +29,7 @@ function departmentNodes(items:Department[]){
     ]
 }
 const named=(items:Named[])=>items.map(i=>({value:i.id,label:`${i.name} #${i.id}`}))
+const directDepartment=language==='zh-Hans'?'直属部门（不含下级）':language==='zh-Hant'?'直屬部門（不含下級）':'Direct department only'
 
 const [checkRecords,noAccess,denied,unavailable,explanation,...operationLabels]=language==='zh-Hans'?
     ['核验记录数','该用户无后台准入或已停用','无权限','无可核验的操作','按已保存的策略、资源查询和操作权限统计，不执行写入。','列表','详情','更新','删除']:language==='zh-Hant'?
@@ -94,9 +95,10 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
     const [busy,setBusy]=useState(false)
     const [actor,setActor]=useState<number|null>(null)
     const [organization,setOrganization]=useState<number>()
+    const [departmentId,setDepartmentId]=useState<number>()
     const [search,setSearch]=useState('')
     const organizations=new Map(departments.filter(d=>d.organization>0).map(d=>[d.organization,d.organization_name??`#${d.organization}`]))
-    const [query,setQuery]=useState<{actor:number;page:number;organization?:number;search:string}>()
+    const [query,setQuery]=useState<{actor:number;page:number;organization?:number;departmentId?:number;search:string}>()
     const [rows,setRows]=useState<{items:Named[];total:number}>()
     const [error,setError]=useState('')
     useEffect(()=>{
@@ -105,6 +107,7 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         setRows(undefined);setError('')
         const params=new URLSearchParams({resource:rule.resource,operation:rule.operation,page:String(query.page)})
         if(query.organization)params.set('organization_id',String(query.organization))
+        if(query.departmentId)params.set('department_id',String(query.departmentId))
         if(query.search)params.set('search',query.search)
         request<Named[]>(`roles/scopes/preview/${query.actor}?${params}`).then(r=>{
             if(active)setRows({items:r.data,total:r.meta?.total??0})
@@ -128,9 +131,10 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         <Alert type="info" title={note}/>
         <Space wrap style={{marginBlock:16}}>
             <InputNumber min={1} precision={0} placeholder={user} aria-label={user} value={actor} onChange={v=>{setActor(v);setQuery(undefined)}}/>
-            <Select className="scope-organization" allowClear aria-label={ownerOrg} placeholder={ownerOrg} style={{width:210}} showSearch={{optionFilterProp:'label'}} value={organization} options={Array.from(organizations,([value,name])=>({value,label:`${name} #${value}`}))} onChange={v=>{setOrganization(v);setQuery(undefined)}}/>
+            <Select className="scope-organization" allowClear aria-label={ownerOrg} placeholder={ownerOrg} style={{width:210}} showSearch={{optionFilterProp:'label'}} value={organization} options={Array.from(organizations,([value,name])=>({value,label:`${name} #${value}`}))} onChange={v=>{setOrganization(v);setDepartmentId(undefined);setQuery(undefined)}}/>
+            <TreeSelect className="scope-department" allowClear aria-label={directDepartment} placeholder={directDepartment} style={{width:230}} treeDataSimpleMode treeDefaultExpandAll showSearch={{treeNodeFilterProp:'title'}} treeData={departmentNodes(departments.filter(d=>!organization||d.organization===organization))} value={departmentId} onChange={v=>{setDepartmentId(v);setQuery(undefined)}}/>
             <Input allowClear aria-label={ownerSearch} placeholder={ownerSearch} value={search} onChange={e=>{setSearch(e.target.value);setQuery(undefined)}}/>
-            <Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1,organization,search:search.trim()})}>{preview}</Button>
+            <Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1,organization,departmentId,search:search.trim()})}>{preview}</Button>
             <small>{filterNote}</small>
         </Space>
         {query&&rows&&<RecordCounts key={query.actor} actor={query.actor} request={request} rule={rule}/>}

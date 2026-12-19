@@ -351,17 +351,29 @@ fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         }
         let mut owners = permitted_owners(user, path, op)?;
         let mut users = Db::table("users")?.where_in_sub("users.id", &mut owners)?;
-        if let Some(value) = params.get("organization_id") {
-            let organization = value
-                .as_str()
-                .and_then(|s| s.parse::<i64>().ok())
-                .filter(|id| *id > 0)
-                .ok_or_else(|| openrust::abort(422))?;
-            let mut departments = Db::table("admin_departments")?.select(["id"]).r#where(
-                "organization_id",
-                "=",
-                organization,
-            );
+        let filter_id = |key: &str| {
+            params
+                .get(key)
+                .map(|value| {
+                    value
+                        .as_str()
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .filter(|id| *id > 0)
+                        .ok_or_else(|| openrust::abort(422))
+                })
+                .transpose()
+        };
+        let organization = filter_id("organization_id")?;
+        let department = filter_id("department_id")?;
+        if organization.is_some() || department.is_some() {
+            // 两项条件必须落在同一条任职上，避免跨组织兼职造成误匹配。
+            let mut departments = Db::table("admin_departments")?.select(["id"]);
+            if let Some(id) = organization {
+                departments = departments.r#where("organization_id", "=", id);
+            }
+            if let Some(id) = department {
+                departments = departments.r#where("id", "=", id);
+            }
             // 只筛选已获准的所有者。多岗位任职不能重复计数，也不能修改目标用户的授权范围。
             let mut members = Db::table("admin_assignments")?
                 .select(["user_id"])

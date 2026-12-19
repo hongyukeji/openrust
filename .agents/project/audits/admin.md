@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U06 直属部门核对
+
+`GET /roles/scopes/preview/{user}` 新增 `department_id`，按直属任职筛选已获准的所有者，可与组织和姓名组合，不包含下级。复用原管理员校验、权限查询、任职表和分页。组织和部门必须匹配同一条任职；切换组织清空部门选择。只读筛选不写入角色策略。
+
+macOS SQLite：纯 API 安装验收通过；完整 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，实测直属与下级区分、组织不匹配、非法编号、兼职、收紧权限及浏览器部门树。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端、三语检查通过。18889 副本 1440px 和 390px 组合筛选只命中指定成员，18888 已部署 `app-BXRZ1L6y.js`，36 表核对一致。未验跨库及大规模任职性能。
+
 ## 2026-12-19 现场回归：头像下拉菜单对齐
 
 按现场反馈将 18px 图标列与 12px 间距收紧为 16px 列与 6px 间距，文字向图标靠近 8px。18889 上述五组视口与语言复测七项间距均为 6px，垂直居中，行高 40px；18888 已核对 CSS 与 36 表备份。自动化改读布局坐标，排除入场缩放动画影响。

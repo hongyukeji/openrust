@@ -63,6 +63,8 @@ cargo build --locked
 
 在「預覽已儲存範圍」中選取擁有者任職組織，或依姓名、使用者編號搜尋。`GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` 只列出規則允許且在組織 3 內任一部門任職的相符擁有者。同一人多職只計一次；省略 `organization_id` 時也能看到沒有任職的擁有者。篩選不改寫規則，也不影響實際記錄統計。
 
+選取「直屬部門（不含下級）」可進一步核對任職。`department_id=5` 僅符合在部門 5 直接任職的擁有者；與 `organization_id=3` 同時傳入時，部門 5 必須屬於組織 3。切換組織會清空部門選擇。篩選不修改已儲存的規則，也不影響「核驗記錄數」的結果。
+
 在具有 `OWNER_COLUMN` 的 `Resource` 實作中登記業務範圍。例如，部落格草稿與論壇主題使用以下宣告：
 
 ```rust

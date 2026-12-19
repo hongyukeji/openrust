@@ -63,6 +63,8 @@ cargo build --locked
 
 在“预览已保存范围”中选择所有者任职组织，或按姓名、用户编号检索。`GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` 只列出策略允许且在组织 3 下任一部门任职的匹配所有者。同一人多岗只计一次；不传 `organization_id` 时也可看到没有任职的所有者。筛选不改写策略，也不影响实际记录统计。
 
+选择“直属部门（不含下级）”可进一步核对任职。`department_id=5` 仅匹配在部门 5 直接任职的所有者；与 `organization_id=3` 同时传入时，部门 5 必须属于组织 3。切换组织会清空部门选择。筛选不修改已保存策略，也不改变“核验记录数”的结果。
+
 在带有 `OWNER_COLUMN` 的 `Resource` 实现中登记业务范围。例如，博客草稿和论坛主题使用以下声明：
 
 ```rust
