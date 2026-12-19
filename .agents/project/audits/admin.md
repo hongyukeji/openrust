@@ -4,6 +4,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U04／U06 能力同步、失效授权清理与资源字段读写
+
+基线 `e6d6e488e`。对照固定 Laravel Rust `e67594d1` 的 `docs/authorization.md`、`crates/http/src/auth/policy.rs` `Authorizable::can`／`authorize` 和 `tests/authorization.rs` 的拒绝用例。沿用本仓请求 Gate、资源注册表及[权限矩阵](../plans/admin-product.md#benchmarks)，`GET /permissions` 按当前进程和操作者投影，刷新不授予新能力。内置管理员显式清理普通角色的未登记授权时，核对其余授权可委派、角色锁、原始完整能力集合及服务端重新计算的未登记集合。停用和永久删除模块对单节点的注册表表现相同，清理须先核对全部部署。见[同步目录](../../../docs/zh-Hans/packages/admin.md#permission-sync)。
+
+`Resource::PROTECTED_FIELDS` 默认为空，显式启用后使用[字段级授权](../../../docs/zh-Hans/packages/admin.md#field-access)；权限与资源操作、记录范围取交集。macOS 模块全特性 47 通过、3 个手工预览忽略；工作区格式、严格 Clippy 和三语正文通过。测试覆盖内置管理员与不可委派角色保护、旧快照、只写不读拒绝、必填字段无权时拒绝创建、隐藏检索排序筛选与关联、同一记录按字段更新、OpenAPI 标识及 Excel 导入拒绝和导出投影。
+
+在独立 `admin,blog,forum` 副本为博客 `Articles` 声明 `PROTECTED_FIELDS = &["summary"]`，用 `tests/admin_databases.py --require-modules --protected-summary` 完成 SQLite、MySQL、PostgreSQL 双进程实测：并发清理一次 200、一次 409，保留合法授权，审计不含原始授权集合；跨节点撤读写后旧会话的列表、详情、Excel 均省略摘要，手工提交 403，其他字段仍可修改，再授权后可编辑。`tests/admin_install.py --browser` 数据库会话＋队列副本验证矩阵同步、差异筛选、隐藏与恢复表单字段并保存；默认博客和论坛的文件会话及纯 API 也通过。TypeScript、嵌入界面和三语站点双挂载点桌面、手机通过，每处 6864 个章节锚点。
+
+18889 定制宿主副本验证 390px 下作者角色的未登记授权预览与清理；18888 升级 `app-DObSbcH4.js`，备份 `before-permissions.sqlite`、`demo-before-permissions`，80 表原数据逐表比对一致。实际宿主资源仍按其显式声明决定是否启用字段权限。
+
 ## 2026-12-19 U03／U04／U06 角色标识、授权差异及数据范围复制
 
 基线 `1f00af337`。固定 Laravel Rust `e67594d1` 的 `docs/migrations.md`、`docs/schema.md`、`crates/database/src/db/schema/blueprint.rs`、`tests/database_schema.rs` 和 `tests/database_query_aggregates.rs`：可空唯一列、按角色分组统计。本仓沿用岗位标识迁移与 `valid_code`，使用现有可回滚迁移和 `Builder::insert_using`，在同一事务锁定来源、复核能力及快照后复制，不复制成员。复用[列表与授权方案](../plans/admin-product.md#benchmarks)，[角色维护](../../../docs/zh-Hans/packages/admin.md#role-details)按名称、标识和内置状态过滤，编辑显示授予和撤销差异。原删除逻辑在角色无人时会顺带删除其数据范围，现有成员或范围引用均拒绝。带数据范围的角色仅允许内置管理员复制。

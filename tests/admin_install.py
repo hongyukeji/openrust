@@ -321,6 +321,7 @@ def run(root, args):
         request(api + 'maintenance',401)
         request(api + 'roles/members/2/devices',401)
         request(api + 'roles/members/2/password',401)
+        request(api + 'permissions',401)
         actors=api+'roles/scopes/users'
         request(actors,401)
         session = json.loads(request(api + 'session'))['data']
@@ -1268,6 +1269,11 @@ def run(root, args):
                 copied.get_by_role('button',name='Edit',exact=True).click()
                 editor.locator('.permissions .ant-checkbox-group label').filter(has=page.locator('span[title="admin.media.view"]')).click()
                 expect(editor.locator('.permission-changes span[title="admin.media.view"]')).to_be_visible()
+                delta=editor.locator('.permission-changes')
+                delta.get_by_text('Revoked',exact=True).click()
+                expect(delta.locator('span[title="admin.media.view"]')).to_have_count(0)
+                delta.get_by_text('Granted',exact=True).click()
+                expect(delta.locator('span[title="admin.media.view"]')).to_be_visible()
                 with page.expect_response(lambda r:r.url.endswith(f'/roles/{copied_id}') and r.request.method=='PUT') as updated:
                     editor.locator('button[type=submit]').click()
                 assert updated.value.status==200,updated.value.text()
@@ -1282,6 +1288,19 @@ def run(root, args):
                 expect(page.locator('thead span[title="admin.media.view"]').first).to_be_visible()
                 expect(page.locator('thead span[title="admin.media.delete"]')).to_have_count(0)
                 expect(page.locator('.page-body tbody input[type=checkbox]').first).to_be_checked()
+                with closing(sqlite3.connect(db)) as connection,connection:
+                    connection.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES(?,'old_plugin.approve')",(copied_id,))
+                page.get_by_role('button',name='Sync permissions').click()
+                sync=page.locator('.permission-sync')
+                expect(sync).to_contain_text('Second reviewer')
+                expect(sync).to_contain_text('old_plugin.approve')
+                sync.get_by_role('button',name='Remove grants',exact=False).click()
+                with page.expect_response(lambda r:r.url.endswith(f'/roles/{copied_id}/permissions/sync')) as cleared:
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                assert cleared.value.status==200 and cleared.value.json()['data']['removed']==1
+                expect(sync).to_contain_text('No custom role grants to clean up')
+                with closing(sqlite3.connect(db)) as connection:
+                    assert connection.execute('SELECT ability FROM admin_role_permissions WHERE role_id=? ORDER BY ability',(copied_id,)).fetchall()==[('admin.access',),('admin.media.view',)]
                 for key in [copied_id,role_id]:request(api+f'roles/{key}',204,{},csrf,'DELETE')
                 page.goto(base+'/admin?tab=page-U02')
                 expect(page.locator('.user-groups')).to_be_visible()
@@ -2002,9 +2021,24 @@ def run(root, args):
                         expect(page.get_by_text(label,exact=True).first).to_be_visible()
                 for module in args.module:
                     resource = 'blog-articles' if module=='blog' else 'forum-topics'
+                    if args.protected_summary and module=='blog':
+                        read='blog.article.fields.summary.read'
+                        write='blog.article.fields.summary.write'
+                        with closing(sqlite3.connect(db)) as connection,connection:
+                            connection.execute('DELETE FROM admin_role_permissions WHERE role_id=? AND ability IN (?,?)',(admin_role,read,write))
+                        page.goto(base+'/admin/'+resource)
+                        page.get_by_role('button',name='Create',exact=True).click()
+                        expect(page.locator('input#title')).to_be_visible()
+                        expect(page.locator('#summary')).to_have_count(0)
+                        with closing(sqlite3.connect(db)) as connection,connection:
+                            connection.executemany('INSERT INTO admin_role_permissions(role_id,ability) VALUES(?,?)',[(admin_role,read),(admin_role,write)])
+                        page.goto(base+'/admin/roles?tab=permissions')
+                        page.get_by_placeholder('Resource, action or permission key').fill('blog.article.fields.summary')
+                        for ability in (read,write):expect(page.locator(f'thead span[title="{ability}"]').first).to_be_visible()
                     page.goto(base+'/admin/'+resource)
                     page.get_by_role('button',name='Create',exact=True).click(timeout=5000)
                     page.locator('input#title').fill('界面创建 '+module,timeout=5000)
+                    if args.protected_summary and module=='blog':page.locator('#summary').fill('授权摘要')
                     page.locator('textarea:visible').first.fill('独立模块内容',timeout=5000)
                     if module=='forum':
                         page.locator('.ant-form-item').filter(has_text='类型').locator('.ant-select').last.click()
@@ -2024,6 +2058,7 @@ def run(root, args):
                         expect(export_button).to_have_count(0)
                     result = json.loads(request(api+resource))['data']
                     assert result[0]['title']=='界面创建 '+module
+                    if args.protected_summary and module=='blog':assert result[0]['summary']=='授权摘要'
                     request(api+resource+'/'+str(result[0]['id']),200,{},login['csrf_token'],'DELETE')
                 browser.close()
         for kind in ['schedule', 'queue']:
@@ -2403,6 +2438,7 @@ def run(root, args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, required=True)
+    parser.add_argument('--protected-summary',action='store_true',help='用于在博客 Articles 声明 PROTECTED_FIELDS 为 &["summary"] 的隔离应用')
     parser.add_argument('--api-only', action='store_true')
     parser.add_argument('--module',action='append',choices=['blog','forum'],default=[])
     parser.add_argument('--database-queue',action='store_true')

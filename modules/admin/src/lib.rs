@@ -24,6 +24,7 @@ mod notifications_migration;
 pub use notifications::{AdminRecipient, register_notifications};
 mod openapi;
 mod page;
+mod permissions;
 pub use page::{Block, Page, register_page};
 pub mod organization;
 mod profile;
@@ -276,6 +277,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     panel::register_resources(router)?;
     router.group_with(panel::api_group(), |router| {
         role_api::routes(router);
+        permissions::routes(router);
         groups::routes(router);
         scopes::routes(router);
         inspection::routes(router);

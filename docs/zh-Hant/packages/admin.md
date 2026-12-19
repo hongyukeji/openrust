@@ -162,6 +162,18 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 權限矩陣可依資源、操作名稱或能力鍵篩選。「已授權」保留至少一個符合角色擁有的能力，「未授權」保留至少一個符合角色缺少的能力。只檢視單一角色時，可先輸入完整識別碼並核對符合的角色。
 
+### 同步權限目錄 {#permission-sync}
+
+安裝或升級模組後，在權限矩陣按「同步能力」，或呼叫 `GET /permissions`。需要 `admin.roles.manage`。`abilities` 和 `permission_labels` 來自本節點程式碼登記和本人的 Gate 授權。同步只重新載入目錄，一般角色不會自動取得新能力。開啟可編輯角色，儲存前依新增或撤銷篩選變更。
+
+內建管理員還可檢視 `stale`，其中列出有未登記授權的自訂角色，且其餘已登記授權都在本人可分配範圍內。若模組只是暫時停用，保留授權即可。確認**所有節點**都永久移除了所列能力後，才在該角色下按「清理授權」。獨立用戶端向 `POST /roles/{role}/permissions/sync` 原樣提交該項的 `name`、`original` 和 `inactive`。交易中重新核對角色、完整授權和本節點未登記能力；快照變更傳回 409，應重新檢視目錄。成功傳回 `data.removed`，僅清理該角色列出的全部未登記授權，記錄 `admin.api.permissions.sync` 稽核事件。`permissions` 是保留的資源路徑。
+
+### 限制資源欄位的讀寫 {#field-access}
+
+在 `impl Resource` 中用 `const PROTECTED_FIELDS: &'static [&'static str] = &["summary"];` 保護已宣告的摘要欄位。主鍵 `id` 不能隱藏。假設 `ABILITY` 是 `blog.article`，權限矩陣會登記 `blog.article.fields.summary.read`；欄位在表單中時還會登記 `blog.article.fields.summary.write`。升級既有資源後，依需求為角色授權。只授予寫入權限無法讀取或寫入欄位，資源操作權限和記錄範圍仍然生效。
+
+沒有讀取權限時，介面定義、清單、詳細資料、關聯投影和 Excel 匯出均省略該欄位，使用它搜尋、篩選或排序傳回 422。沒有寫入權限時，表單省略該欄位，直接提交（含 `null`）或匯入該欄位傳回 403；必填欄位不可寫入時禁止建立和匯入，仍可修改其他獲准欄位。靜態 OpenAPI 的 `x-admin-read` 和 `x-admin-write` 標明所需能力。執行時以 `GET /schemas/{resource}` 為準。業務自訂動作及獨立介面需自行確認相關欄位授權。
+
 ### 重設成員密碼 {#member-password}
 
 在「使用者管理」編輯有角色的成員，展開「重設成員密碼」。核對姓名與編號，輸入**操作者本人的目前密碼**，再輸入並確認成員的新密碼。只有同時擁有 `admin.users.manage` 和 `admin.users.reset_password` 的內建管理員可操作。不能重設自己、其他內建管理員或沒有後台角色的帳號。宿主接管登入或帳號維護時，請使用宿主的憑證管理流程。

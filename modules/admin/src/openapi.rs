@@ -68,6 +68,13 @@ pub(super) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bo
             FieldType::Text | FieldType::Textarea => "string",
         };
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
+        if R::PROTECTED_FIELDS.contains(&f.name) {
+            let prefix = format!("{}.fields.{}", R::ABILITY, f.name);
+            schema["properties"][f.name]["x-admin-read"] = json!(format!("{prefix}.read"));
+            if write {
+                schema["properties"][f.name]["x-admin-write"] = json!(format!("{prefix}.write"));
+            }
+        }
         if write {
             choices(f, &mut schema["properties"][f.name]);
             if let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == f.name) {
@@ -93,8 +100,9 @@ pub(super) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bo
         {
             schema["properties"][f.name]["maxLength"] = json!(max);
         }
-        if !write
-            || (!patch
+        if (!write && !R::PROTECTED_FIELDS.contains(&f.name))
+            || (write
+                && !patch
                 && f.write_rules
                     .is_some_and(|rules| rules.split('|').any(|r| r == "required")))
         {

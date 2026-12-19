@@ -229,6 +229,158 @@ fn application() -> TestApp {
     build_app::<false>()
 }
 
+struct PrivateArticles;
+impl Resource for PrivateArticles {
+    const PATH: &'static str = Articles::PATH;
+    const ABILITY: &'static str = Articles::ABILITY;
+    const FIELDS: &'static [Field] = Articles::FIELDS;
+    const BELONGS_TO: &'static [openrust_admin::BelongsTo] = Articles::BELONGS_TO;
+    const SEARCH: Option<&'static str> = Articles::SEARCH;
+    const PROTECTED_FIELDS: &'static [&'static str] = &["title", "author", "status"];
+    const EXPORT: bool = true;
+    const IMPORT: bool = true;
+    fn scope(actor: &Value, op: Operation) -> Result<Builder<'static>, HttpError> {
+        Articles::scope(actor, op)
+    }
+    fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {
+        Articles::creating(actor, values)
+    }
+}
+
+async fn restricted_articles() -> TestApp {
+    let mut app = resource_app::<PrivateArticles, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT, content TEXT, status TEXT, author_id INTEGER)",&[]).await.unwrap();
+    db.statement(
+        "INSERT INTO articles VALUES (1,'保密标题','公开正文','draft',7)",
+        &[],
+    )
+    .await
+    .unwrap();
+    app
+}
+
+#[tokio::test]
+async fn field_permissions_restrict_projection_search_and_writes() {
+    let mut app = restricted_articles().await;
+    let export = app.artisan(["admin:openapi"]).await;
+    export.assert_successful();
+    let spec: Value = serde_json::from_str(export.output()).unwrap();
+    let field = &spec["paths"]["/articles"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        ["properties"]["title"];
+    assert_eq!(field["x-admin-read"], "article.fields.title.read");
+    assert_eq!(field["x-admin-write"], "article.fields.title.write");
+    let schema = "/service/admin/v1/schemas/articles?7";
+    let item = "/service/admin/v1/articles/1?7";
+    let list = "/service/admin/v1/articles?7";
+    let write = |method: &str, url: &str, data: Value| {
+        http::Request::builder()
+            .method(method)
+            .uri(url)
+            .header("sec-fetch-site", "same-origin")
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .body(Body::from(data.to_string()))
+            .unwrap()
+    };
+    let response = app.get(schema).await.unwrap();
+    response
+        .assert_json_path("data.searchable", false)
+        .assert_json_path("data.grid", json!(["id", "content"]))
+        .assert_json_path("data.writable", json!(["content"]));
+    assert!(
+        !response.json()["data"]["actions"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("create"))
+    );
+    assert!(
+        response.json()["data"]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["name"] == "id" || f["name"] == "content")
+    );
+    assert!(
+        response.json()["data"]["form"]["properties"]
+            .get("title")
+            .is_none()
+    );
+    app.get(list)
+        .await
+        .unwrap()
+        .assert_json_path("data.0", json!({"id":1,"content":"公开正文"}));
+    app.get(item)
+        .await
+        .unwrap()
+        .assert_json_path("data", json!({"id":1,"content":"公开正文"}));
+    for query in ["search=hidden", "filter[status]=draft", "sort=title"] {
+        app.get(&format!("{list}&{query}"))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    let gates = app.app().make::<GateRegistry>().await.unwrap();
+    gates.define("article.fields.title.write", |_, _| {
+        Box::pin(async { Ok(true.into()) })
+    });
+    app.call(write(
+        "POST",
+        list,
+        json!({"title":"越权","content":"正文"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(403);
+    app.call(write(
+        "PATCH",
+        item,
+        json!({"title":null,"content":"被拒绝"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(403);
+    gates.define("article.fields.title.write", |_, _| {
+        Box::pin(async { Ok(false.into()) })
+    });
+    gates.define("article.fields.title.read", |_, _| {
+        Box::pin(async { Ok(true.into()) })
+    });
+    app.get(item)
+        .await
+        .unwrap()
+        .assert_json_path("data.title", "保密标题")
+        .assert_json_path("data.content", "公开正文");
+    app.call(write("PATCH", item, json!({"title":"只读"})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(write("PATCH", item, json!({"content":"允许修改"})))
+        .await
+        .unwrap()
+        .assert_status(200);
+    gates.define("article.fields.title.write", |_, _| {
+        Box::pin(async { Ok(true.into()) })
+    });
+    app.call(write("PATCH", item, json!({"title":"新标题"})))
+        .await
+        .unwrap()
+        .assert_status(200);
+    app.get(item)
+        .await
+        .unwrap()
+        .assert_json_path("data.title", "新标题");
+}
+
 #[tokio::test]
 async fn export_follows_host_routes_and_resource_projections() {
     let mut app = application();

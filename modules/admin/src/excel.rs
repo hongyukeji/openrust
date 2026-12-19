@@ -38,7 +38,9 @@ pub(super) fn export<R: Resource>(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
-        let fields = R::grid();
+        let fields = super::FieldAccess::for_request::<R>(request, false)
+            .await?
+            .readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
         let query = listing::<R>(
             super::scoped::<R>(&user, Operation::Index)?,
@@ -167,7 +169,9 @@ pub(super) fn import<R: Resource>(
             .flatten()
             .ok_or_else(|| invalid("file"))?;
         let mut values = Vec::new();
+        let access = super::FieldAccess::for_request::<R>(request, true).await?;
         for row in rows {
+            access.check(&row, false)?;
             values
                 .push(super::creating::<R>(&user, validate_values::<R>(row, false).await?).await?);
         }

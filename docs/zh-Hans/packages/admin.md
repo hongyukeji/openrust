@@ -162,6 +162,18 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 权限矩阵可按资源、操作名称或能力键过滤。“已授权”保留至少一个匹配角色拥有的能力，“未授权”保留至少一个匹配角色缺少的能力。只查看单个角色时，可先输入完整标识并核对匹配的角色。
 
+### 同步权限目录 {#permission-sync}
+
+安装或升级模块后，在权限矩阵点“同步能力”，或调用 `GET /permissions`。需要 `admin.roles.manage`。`abilities` 和 `permission_labels` 来自本节点代码登记和本人的 Gate 授权。同步只刷新目录，普通角色不会自动获得新能力。打开可编辑角色，在保存前按新增或撤销筛选变更。
+
+内置管理员还可查看 `stale`，其中列出有未登记授权的自定义角色，且其余已登记授权都在本人可分配范围内。若某个模块只是临时停用，保留授权即可。确认**所有节点**都永久移除了所列能力后，才在该角色下点“清理授权”。独立客户端向 `POST /roles/{role}/permissions/sync` 原样提交该项的 `name`、`original` 和 `inactive`。事务中重新核对角色、完整授权和本节点未登记能力；快照变化返回 409，应重新查看目录。成功返回 `data.removed`，仅清理该角色列出的全部未登记授权，记录 `admin.api.permissions.sync` 审计。`permissions` 是保留的资源路径。
+
+### 限制资源字段的读写 {#field-access}
+
+在 `impl Resource` 中用 `const PROTECTED_FIELDS: &'static [&'static str] = &["summary"];` 保护已声明的摘要字段。主键 `id` 不能隐藏。假设 `ABILITY` 是 `blog.article`，权限矩阵会登记 `blog.article.fields.summary.read`；字段在表单中时还会登记 `blog.article.fields.summary.write`。升级已有资源后，按需为角色授权。只授予写权限不能读取或写入字段，资源操作权限和记录范围仍然生效。
+
+没有读权限时，界面定义、列表、详情、关联投影和 Excel 导出均省略该字段，使用它搜索、筛选或排序返回 422。没有写权限时，表单省略该字段，直接提交（含 `null`）或导入该字段返回 403；必填字段不可写时禁止创建和导入，仍可修改其他获准字段。静态 OpenAPI 的 `x-admin-read` 和 `x-admin-write` 标明所需能力。运行时以 `GET /schemas/{resource}` 为准。业务自定义动作及独立接口需自行复核相应字段授权。
+
 ### 重置成员密码 {#member-password}
 
 在“用户管理”编辑有角色的成员，展开“重置成员密码”。核对姓名和编号，输入**操作者本人的当前密码**，再输入并确认成员的新密码。只有同时拥有 `admin.users.manage` 和 `admin.users.reset_password` 的内置管理员可操作。不能重置自己、其他内置管理员或没有后台角色的账号。宿主接管登录或账号维护时，请使用宿主的凭据管理流程。

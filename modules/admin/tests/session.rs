@@ -1491,6 +1491,70 @@ async fn bulk_access_rejects_protected_targets_and_rolls_back_failed_writes() {
 }
 
 #[tokio::test]
+async fn synchronizing_permissions_protects_builtin_and_unassignable_roles() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    app.call(admin.request(
+        "POST",
+        "roles",
+        json!({"name":"临时角色","abilities":["admin.access","report.view_any"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(201);
+    db.statement("INSERT INTO admin_role_permissions(role_id,ability) VALUES(1,'obsolete.read'),(2,'obsolete.read')",&[]).await.unwrap();
+    let body = json!({"name":"临时角色","original":["admin.access","obsolete.read","report.view_any"],"inactive":["obsolete.read"]});
+    let path = "roles/2/permissions/sync";
+    app.call(admin.request("POST", "roles/1/permissions/sync", body.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request("GET", "permissions", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.stale.0.role", 2);
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE role_id=1 AND ability='report.view_any'",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(admin.request("GET", "permissions", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.stale", json!([]));
+    app.call(admin.request("POST", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    db.statement(
+        "INSERT INTO admin_role_permissions(role_id,ability) VALUES(1,'report.view_any')",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(admin.request("POST", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_json_path("data.removed", 1);
+    app.call(admin.request("POST", path, body))
+        .await
+        .unwrap()
+        .assert_status(409);
+    app.call(admin.request("GET", "roles?search=role-2", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.0.editable", true);
+}
+
+#[tokio::test]
 async fn copying_roles_requires_delegable_permissions_and_preserves_scope_protection() {
     let mut app = application().await;
     let db = app

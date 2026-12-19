@@ -137,6 +137,8 @@ pub trait Resource: Send + Sync + 'static {
     const EXPORT: bool = false;
     const IMPORT: bool = false;
     const FIELDS: &'static [Field];
+    /// 为列出的字段单独登记读写能力；写入还要求可读。主键不可隐藏。
+    const PROTECTED_FIELDS: &'static [&'static str] = &[];
     const SEARCH: Option<&'static str> = None;
     const ACTIONS: &'static [Action] = &[];
     /// 仅登记能在同一数据库事务中逐条执行的动作。
@@ -205,6 +207,7 @@ async fn creating<R: Resource>(actor: &Value, values: Values) -> Result<Values, 
 
 #[derive(Clone)]
 struct Entry {
+    protected: Vec<String>,
     dictionaries: &'static [(&'static str, &'static str)],
     fields: &'static [Field],
     record_scope: Option<RecordScope>,
@@ -229,6 +232,7 @@ impl Entry {
             .chain(self.import.then_some("import"))
             .chain(self.actions.iter().map(|a| a.name))
             .map(|action| format!("{}.{action}", self.ability))
+            .chain(self.protected.iter().cloned())
     }
 }
 
@@ -352,6 +356,14 @@ impl Registry {
                 let suffix = key
                     .strip_prefix(entry.ability)
                     .and_then(|s| s.strip_prefix('.'));
+                if let Some((name, _)) = suffix
+                    .and_then(|s| s.strip_prefix("fields."))
+                    .and_then(|s| s.rsplit_once('.'))
+                    && let Some(field) = entry.fields.iter().find(|f| f.name == name)
+                {
+                    add(key, &format!("{} · {}", entry.label, field.label), None);
+                    continue;
+                }
                 let action = entry.actions.iter().find(|a| suffix == Some(a.name));
                 add(key, entry.label, action.map(|a| a.label));
             }
@@ -514,6 +526,7 @@ pub fn valid_path(path: &str) -> bool {
         && !matches!(
             path,
             "roles"
+                | "permissions"
                 | "assignable-roles"
                 | "menus"
                 | "login"
@@ -535,6 +548,25 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let mut relations = std::collections::BTreeSet::new();
     let mut dictionaries = std::collections::BTreeSet::new();
     let mut scope_names = std::collections::BTreeSet::new();
+    let mut protected = Vec::new();
+    for &name in R::PROTECTED_FIELDS {
+        for action in ["read", "write"] {
+            if action == "write" && !form.iter().any(|f| f.name == name) {
+                continue;
+            }
+            let key = format!("{}.fields.{name}.{action}", R::ABILITY);
+            if name == "id"
+                || !R::FIELDS.iter().any(|f| f.name == name)
+                || key.len() > 150
+                || protected.contains(&key)
+            {
+                return Err(RoutingError::ExtensionRegistration {
+                    source: format!("管理资源 {} 的受保护字段定义无效", R::PATH).into(),
+                });
+            }
+            protected.push(key);
+        }
+    }
     let mut actions =
         std::collections::BTreeSet::from(["view_any", "view", "create", "update", "delete"]);
     let valid_selection = |fields: &[&Field]| {
@@ -647,6 +679,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         });
     }
     let entry = Entry {
+        protected,
         dictionaries: R::DICTIONARIES,
         fields: R::FIELDS,
         record_scope: R::OWNER_COLUMN.map(|_| scoped::<R> as RecordScope),
@@ -836,8 +869,64 @@ fn run_action<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Respo
     })
 }
 
+#[derive(Default)]
+struct FieldAccess {
+    hidden: std::collections::BTreeSet<&'static str>,
+    readonly: std::collections::BTreeSet<&'static str>,
+    denies_create: bool,
+}
+
+impl FieldAccess {
+    async fn for_request<R: Resource>(
+        request: &mut Request,
+        writing: bool,
+    ) -> Result<Self, HttpError> {
+        let mut access = Self::default();
+        if R::PROTECTED_FIELDS.is_empty() {
+            return Ok(access);
+        }
+        let gate = Gate::for_request(request).await?;
+        let form = R::form();
+        for &name in R::PROTECTED_FIELDS {
+            let prefix = format!("{}.fields.{name}", R::ABILITY);
+            if !gate.allows(&format!("{prefix}.read"), &[]).await? {
+                access.hidden.insert(name);
+            }
+            if writing
+                && form.iter().any(|f| f.name == name)
+                && (access.hidden.contains(name)
+                    || !gate.allows(&format!("{prefix}.write"), &[]).await?)
+            {
+                access.readonly.insert(name);
+            }
+        }
+        access.denies_create = writing
+            && form.iter().any(|f| {
+                access.readonly.contains(f.name)
+                    && f.write_rules
+                        .is_some_and(|rules| rules.split('|').any(|r| r == "required"))
+            });
+        Ok(access)
+    }
+
+    fn readable(&self, mut fields: Vec<&'static Field>) -> Vec<&'static Field> {
+        fields.retain(|f| !self.hidden.contains(f.name));
+        fields
+    }
+
+    fn check(&self, data: &Value, patch: bool) -> Result<(), HttpError> {
+        if (!patch && self.denies_create)
+            || self.readonly.iter().any(|name| data.get(*name).is_some())
+        {
+            return Err(openrust::abort(403).into());
+        }
+        Ok(())
+    }
+}
+
 fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        let access = FieldAccess::for_request::<R>(request, true).await?;
         let gate = Gate::for_request(request).await?;
         let mut actions = Vec::new();
         let mut custom = Vec::new();
@@ -849,8 +938,13 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 custom.push(json!({"name":action.name,"label":action.label,"bulk":R::BULK_ACTIONS.contains(&action.name)}));
             }
         }
-        let writable: Vec<_> = R::form().into_iter().map(|f| f.name).collect();
+        let mut selection = R::form();
+        selection.retain(|f| !access.readonly.contains(f.name));
+        let writable: Vec<_> = selection.iter().map(|f| f.name).collect();
         for action in ["view", "create", "update", "delete"] {
+            if action == "create" && access.denies_create {
+                continue;
+            }
             if writable.is_empty() && matches!(action, "create" | "update") {
                 continue;
             }
@@ -872,17 +966,24 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             }
         }
         let mut fields = json!(R::FIELDS);
-        let mut form = super::openapi::fields::<R>(R::form(), true, false);
+        let mut form = super::openapi::fields::<R>(selection, true, false);
         crate::dictionary::project::<R>(&mut fields, &mut form).await?;
+        if let Some(fields) = fields.as_array_mut() {
+            fields.retain(|field| {
+                !access
+                    .hidden
+                    .contains(field["name"].as_str().unwrap_or_default())
+            });
+        }
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":fields,"actions":actions,
                 "category_tree":crate::categories::enabled::<R>(),
                 "form":form,
-                "grid":R::grid().iter().map(|f|f.name).collect::<Vec<_>>(),
-                "detail":R::detail().iter().map(|f|f.name).collect::<Vec<_>>(),
-                "writable":writable,"searchable":R::SEARCH.is_some(),"custom":custom
+                "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
+                "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
+                "writable":writable,"searchable":R::SEARCH.is_some_and(|name|!access.hidden.contains(name)),"custom":custom
             })),
         )
     })
@@ -936,7 +1037,9 @@ fn listing<R: Resource>(
     grid: &[&Field],
 ) -> Result<Builder<'static>, HttpError> {
     if let Some(value) = params.get("search") {
-        let field = R::SEARCH.ok_or_else(|| invalid("search"))?;
+        let field = R::SEARCH
+            .filter(|name| grid.iter().any(|field| field.name == *name))
+            .ok_or_else(|| invalid("search"))?;
         let text = value
             .as_str()
             .filter(|s| s.len() <= 512)
@@ -1004,7 +1107,9 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
     Box::pin(async move {
         let user = actor(request).await?;
         let query = scoped::<R>(&user, Operation::Index)?;
-        let grid = R::grid();
+        let grid = FieldAccess::for_request::<R>(request, false)
+            .await?
+            .readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
         if crate::categories::enabled::<R>()
             && params.get("tree").and_then(Value::as_str) == Some("1")
@@ -1050,7 +1155,9 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 
 fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let detail = R::detail();
+        let detail = FieldAccess::for_request::<R>(request, false)
+            .await?
+            .readable(R::detail());
         let user = actor(request).await?;
         let row = scoped::<R>(&user, Operation::Show)?
             .select(crate::relation::columns::<R>(&detail))
@@ -1071,6 +1178,9 @@ async fn input<R: Resource>(request: &mut Request, patch: bool) -> Result<Values
         .json_field(None)
         .await?
         .ok_or_else(|| invalid("body"))?;
+    FieldAccess::for_request::<R>(request, true)
+        .await?
+        .check(&data, patch)?;
     validate_values::<R>(data, patch).await
 }
 

@@ -21,6 +21,12 @@ const [abilitySearch,grantFilter,grantedOnly,missingOnly]=language==='zh-Hans'?
     ['資源、操作或能力鍵','全部授權狀態','已授權','未授權']:
     ['Resource, action or permission key','All permissions','Granted only','Not granted']
 type User = { id: number; name: string; avatar_id?:number }
+type StaleGrant={role:number;name:string;original:string[];inactive:string[]}
+type CatalogResponse={abilities:string[];permission_labels:PermissionLabels;stale:StaleGrant[]}
+const [syncTitle,syncHint,cleanLabel,currentLabel,inactiveLabel,allChanges]=language==='zh-Hans'?
+    ['同步能力','仅清理已从所有节点永久移除的能力。若模块只是暂时停用，请保留授权。','清理授权','没有待清理的自定义角色授权','未登记能力','全部变更']:language==='zh-Hant'?
+    ['同步能力','只清理已從所有節點永久移除的能力。若模組只是暫時停用，請保留授權。','清理授權','沒有待清理的自訂角色授權','未登記能力','全部變更']:
+    ['Sync permissions','Only remove permissions retired on every node. Keep grants for temporarily disabled modules.','Remove grants','No custom role grants to clean up','Unregistered permissions','All changes']
 const [teamDevices,revokeDevices]=language==='zh-Hans'?['成员登录设备','强退成员设备']:language==='zh-Hant'?['成員登入裝置','強制登出成員裝置']:['Member devices','Revoke member sessions']
 const [resetTitle,resetNote,resetConflict]=language==='zh-Hans'?
     ['重置成员密码','输入你本人的当前密码，并为该成员设置新密码。该成员需要重新登录后台，记住登录凭据会失效。','成员凭据或登录会话已变化，请关闭后重新打开。']:language==='zh-Hant'?
@@ -41,6 +47,7 @@ export type PermissionLabels = Record<string,{group:string;action?:string}>
 const actions:Record<string,string> = {view:rowText.view,view_any:rowText.records,create:rowText.create,update:rowText.edit,delete:rowText.remove,upload:moduleText.uploadFile,manage_all:ui.all,import:sheetText.upload,export:sheetText.download}
 function permission(key:string, metadata:PermissionLabels) {
     const group = metadata[key]?.group ?? (key.startsWith('admin.media.') ? sections.media : '')
+    if(/\.fields\.\w+\.(read|write)$/.test(key))return {group,action:key.endsWith('.read')?rowText.view:rowText.edit}
     const action = metadata[key]?.action ?? labels[key] ?? actions[key.split('.').at(-1)!] ?? key
     return {group,action}
 }
@@ -67,7 +74,7 @@ function Permissions({abilities,metadata,value=[],onChange}:{abilities:string[];
     })}</div>
 }
 
-export function Roles({ abilities, request, metadata, matrix=false,managesScopes=false }: { abilities: string[]; request: Request; metadata:PermissionLabels; matrix?:boolean;managesScopes?:boolean }) {
+export function Roles({ abilities:initial, request, metadata:initialLabels, matrix=false,managesScopes=false }: { abilities: string[]; request: Request; metadata:PermissionLabels; matrix?:boolean;managesScopes?:boolean }) {
     const { message } = App.useApp()
     const table = useRef<ActionType>(undefined)
     const [editing, setEditing] = useState<{source?:Role;copy?:boolean}>()
@@ -76,6 +83,29 @@ export function Roles({ abilities, request, metadata, matrix=false,managesScopes
     const [filter,setFilter]=useState('')
     const [grant,setGrant]=useState('all')
     const [rows,setRows]=useState<Role[]>([])
+    const [catalog,setCatalog]=useState<CatalogResponse>()
+    const [review,setReview]=useState(false)
+    const [syncing,setSyncing]=useState(false)
+    const [change,setChange]=useState('all')
+    const abilities=matrix&&catalog?catalog.abilities:initial
+    const metadata=matrix&&catalog?catalog.permission_labels:initialLabels
+    async function synchronize(stale?:StaleGrant) {
+        setSyncing(true)
+        try {
+            if(stale){
+                const {role,...snapshot}=stale
+                await request(`roles/${role}/permissions/sync`,'POST',snapshot)
+                message.success(rowText.success)
+            }
+            const {data}=await request<CatalogResponse>('permissions')
+            setCatalog(data)
+            setReview(true)
+            void table.current?.reload()
+        } catch(e) {
+            setReview(false)
+            message.error((e as {status?:number}).status===409?roleConflict:(e as Error).message)
+        } finally { setSyncing(false) }
+    }
     const params=new URLSearchParams()
     if(search)params.set('search',search)
     if(kind)params.set('kind',kind)
@@ -113,8 +143,24 @@ export function Roles({ abilities, request, metadata, matrix=false,managesScopes
             <Segmented options={[{label:allKinds,value:''},{label:builtin,value:'builtin'},{label:customRole,value:'custom'}]} value={kind} onChange={setKind}/>
             {matrix&&<><Input allowClear value={filter} onChange={e=>setFilter(e.target.value)} placeholder={abilitySearch}/>
                 <Select aria-label={grantFilter} style={{minWidth:160}} value={grant} onChange={setGrant} options={[{label:grantFilter,value:'all'},{label:grantedOnly,value:'granted'},{label:missingOnly,value:'missing'}]}/>
-                <small>{columns.length} / {abilities.length}</small></>}
+                <small>{columns.length} / {abilities.length}</small>
+                <Button loading={syncing} onClick={()=>synchronize()}>{syncTitle}</Button></>}
         </Space>}
+        {matrix&&<Drawer title={syncTitle} open={review} onClose={()=>setReview(false)}>
+            {catalog&&<div className="permission-sync" style={{overflowWrap:'anywhere'}}>
+                <p>{grantFilter} · {abilities.length}</p>
+                {!catalog.stale.length?<Alert type="success" title={currentLabel}/>:<>
+                    <Alert type="warning" title={inactiveLabel} description={syncHint}/>
+                    {catalog.stale.map(row=><section key={row.role} style={{marginTop:16}}>
+                        <strong>{row.name} · #{row.role}</strong>
+                        {row.inactive.map(key=><div key={key}><code>{key}</code></div>)}
+                        <Popconfirm title={`${cleanLabel} · ${row.name}`} description={syncHint} onConfirm={()=>synchronize(row)}>
+                            <Button danger disabled={syncing}>{cleanLabel} · {row.inactive.length}</Button>
+                        </Popconfirm>
+                    </section>)}
+                </>}
+            </div>}
+        </Drawer>}
         {matrix ? <ProTable<Role> rowKey="id" actionRef={table} search={false} pagination={false} params={{listPath}}
             aria-label={listTitles.matrix} scroll={{x:'max-content'}}
             request={async()=>{const {data}=await request<Role[]>(listPath);setRows(data);return {data,success:true}}}
@@ -153,8 +199,9 @@ export function Roles({ abilities, request, metadata, matrix=false,managesScopes
                     <Permissions abilities={abilities} metadata={metadata}/>
                 </Form.Item>}
                 {!copying&&source&&selected&&<div className="permission-changes" style={{marginBottom:12}}>
-                    <div><strong>{added} · {gains.length}</strong> <Grants keys={gains} metadata={metadata}/></div>
-                    <div><strong>{removed} · {losses.length}</strong> <Grants keys={losses} metadata={metadata}/></div>
+                    <Segmented value={change} options={[{label:allChanges,value:'all'},{label:added,value:'add'},{label:removed,value:'remove'}]} onChange={setChange}/>
+                    {change!=='remove'&&<div><strong>{added} · {gains.length}</strong> <Grants keys={gains} metadata={metadata}/></div>}
+                    {change!=='add'&&<div><strong>{removed} · {losses.length}</strong> <Grants keys={losses} metadata={metadata}/></div>}
                 </div>}
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
             </Form>}

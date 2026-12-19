@@ -115,6 +115,40 @@ def exported_grid(client, resource, query=''):
             return book.read('xl/sharedStrings.xml').decode()
 
 
+def check_summary_fields(client,peer,sql):
+    resource='blog-articles'
+    read='blog.article.fields.summary.read'
+    write='blog.article.fields.summary.write'
+    ident,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    def revoke(key):sql(f"DELETE FROM admin_role_permissions WHERE role_id={ident} AND ability='{key}'")
+    def restore(key):sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({ident},'{key}')")
+    def schema():return peer.call('schemas/'+resource)['data']
+    values=dict(title='Field policy',summary='Limited summary',content='Body')
+    record=client.call(resource,'POST',values,201)['data']['id']
+    link=f'{resource}/{record}'
+    try:
+        assert 'summary' in schema()['writable'] and peer.call(link)['data']['summary']==values['summary']
+        revoke(write)
+        assert 'summary' in schema()['grid'] and 'summary' not in schema()['writable']
+        peer.call(link,'PATCH',dict(title='Not committed',summary=None),403)
+        peer.call(link,'PATCH',dict(title='Changed title'))
+        assert client.call(link)['data']['summary']==values['summary']
+        revoke(read);restore(write)
+        assert 'summary' not in schema()['grid'] and 'summary' not in schema()['form']['properties']
+        assert 'summary' not in peer.call(link)['data'] and 'summary' not in peer.call(resource)['data'][0]
+        assert 'summary' not in exported_grid(peer,resource)
+        peer.call(resource,'POST',values,403)
+        peer.call(link,'PATCH',dict(summary='No'),403)
+        restore(read)
+        assert values['summary'] in exported_grid(peer,resource)
+        assert client.call(link)['data']['summary']==values['summary']
+        peer.call(link,'PATCH',dict(summary='Allowed'))
+        assert client.call(link)['data']['summary']=='Allowed'
+    finally:
+        client.call(link,'DELETE')
+    print('Field grants, Excel projection, stale JSON and cross-node changes PASS')
+
+
 def groups_and_scopes(client, peer, member, role, sql, require_modules):
     groups = 'roles/groups'
     original = dict(name='Editorial', code='editorial', description='Team', enabled=True)
@@ -343,6 +377,36 @@ def check_role_copy(client,peer,writer,role,policy):
     print('Role details, stale edits, scoped copy, deletion protection and audit PASS')
 
 
+def sync_permissions(client,peer,writer,role,sql):
+    path=f'roles/{role}/permissions/sync'
+    catalog=client.call('permissions')['data']
+    me=client.call('me')['data']
+    assert not catalog['stale'] and catalog['abilities']==me['abilities'] and catalog['permission_labels']==me['permission_labels']
+    writer.call('permissions',expected=403)
+    sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'legacy.article.publish'),({role},'legacy.article.edit')")
+    stale,=peer.call('permissions')['data']['stale']
+    assert stale.pop('role')==role and stale['inactive']==['legacy.article.edit','legacy.article.publish']
+    writer.call(path,'POST',stale,403)
+    client.call(path,'POST',dict(stale,inactive=[]),422)
+    client.call(path,'POST',dict(stale,inactive=['admin.access']),409)
+    client.call(path,'POST',dict(stale,name='old'),409)
+    client.call(path,'POST',dict(stale,original=stale['inactive']),409)
+    sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'admin.roles.manage')")
+    assert not writer.call('permissions')['data']['stale']
+    writer.call(path,'POST',stale,403)
+    client.call(path,'POST',stale,409)
+    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='admin.roles.manage'")
+    writer.call('permissions',expected=403)
+    race_updates(client,peer,path,[stale,stale],200,'POST')
+    assert not peer.call('permissions')['data']['stale']
+    assert sql(f'SELECT ability FROM admin_role_permissions WHERE role_id={role} ORDER BY ability')==['admin.access','admin.media.view']
+    writer.call('media')
+    events=peer.call('audit?event=admin.api.permissions.sync')['data']['items']
+    assert any(r['role']==role and r['status']==200 and r['action']=='remove_inactive' for r in events)
+    assert 'legacy.article' not in json.dumps(events)
+    print('Permission catalog, protected grants, concurrent cleanup and audit PASS')
+
+
 def reset_member_password(executable, root, env, sql, member):
     config=dict(env,SESSION_DRIVER='database',SESSION_ENCRYPT='true',CACHE_STORE='array')
     path=f'roles/members/{member}/password'
@@ -488,7 +552,7 @@ def maintenance(executable, root, env, sql, backend, store):
             assert not state()['active']
 
 
-def run(root, binary, driver, require_modules=False, redis_cache=False):
+def run(root, binary, driver, require_modules=False, redis_cache=False, protected_summary=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
     shutil.copy2(binary, executable)
@@ -679,6 +743,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False):
             policy = dict(resource='blog-articles', operation='read', mode='selected', departments=[right])
             client.call(f'roles/{role}/scopes', 'PUT', policy, 204)
             check_role_copy(client,peer,writer,role,policy)
+            sync_permissions(client,peer,writer,role,sql)
             client.call(item, 'PUT', move, 409)
             assert sql(f'SELECT organization_id FROM admin_departments WHERE id={right}') == [str(first)]
             assert sql(f'SELECT department_id FROM admin_scope_departments WHERE role_id={role}') == [str(right)]
@@ -814,6 +879,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False):
         peer.call(link,expected=404)
         events=client.call('audit?event=admin.api.avatar.update')['data']['items']
         assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
+        if protected_summary:check_summary_fields(client,peer,sql)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
         writer.call('me', expected=403)
         client.call('media/1','DELETE',expected=204)
@@ -849,6 +915,7 @@ if __name__ == '__main__':
     parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],required=True)
     parser.add_argument('--redis-cache',action='store_true',help='使用隔离 Redis 验证维护模式与缓存锁')
     parser.add_argument('--require-modules',action='store_true',help='强制验收博客、论坛的自定义分组数据权限')
+    parser.add_argument('--protected-summary',action='store_true',help='用于在博客 Articles 声明 PROTECTED_FIELDS 为 &["summary"] 的隔离应用')
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='admin-database-') as directory:
-        run(Path(directory),args.binary,args.driver,args.require_modules,args.redis_cache)
+        run(Path(directory),args.binary,args.driver,args.require_modules,args.redis_cache,args.protected_summary)

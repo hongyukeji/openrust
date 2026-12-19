@@ -32,6 +32,27 @@ fn upload(rows: &[(&str, &str)], header: &str) -> http::Request<Body> {
 }
 
 #[tokio::test]
+async fn field_permissions_also_apply_to_spreadsheets() {
+    let mut app = restricted_articles().await;
+    app.call(upload(&[("不能写入", "测试")], "content"))
+        .await
+        .unwrap()
+        .assert_status(403);
+    let req = http::Request::post("/service/admin/v1/articles/export?7")
+        .header("sec-fetch-site", "same-origin")
+        .header("accept", "application/json")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.call(req).await.unwrap();
+    response.assert_ok();
+    let mut book = Xlsx::new(Cursor::new(response.body())).unwrap();
+    let rows = book.worksheet_range_at(0).unwrap().unwrap();
+    assert_eq!(rows.get_size(), (2, 2));
+    assert_eq!(rows[(0, 1)].to_string(), "content");
+    assert_eq!(rows[(1, 1)].to_string(), "公开正文");
+}
+
+#[tokio::test]
 async fn excel_honors_grid_scope_create_rules_and_atomicity() {
     let mut app = application();
     app.artisan(["migrate", "--force"])
