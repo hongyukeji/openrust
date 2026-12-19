@@ -11,6 +11,7 @@ pub(super) struct Topics;
 impl Resource for Topics {
     const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
         &[openrust_admin::organization::SHARED_GROUP];
+    const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const PATH: &'static str = "forum-topics";
     const LABEL: &'static str = "论坛主题";
@@ -21,6 +22,7 @@ impl Resource for Topics {
     const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
+        Field::new("revision", "版本").kind(FieldType::Integer),
         Field::new("title", "标题")
             .writable("required|string|max:160")
             .sortable(),

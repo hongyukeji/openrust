@@ -556,6 +556,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 以 `admin,blog,forum` 編譯、遷移並授權後可管理自己的部落格草稿及論壇主題。單獨啟用 `blog` 或 `forum` 會帶入 `admin-api`。參照 `modules/blog` 和 `modules/forum`，在 `src/admin/resources/` 宣告資源，透過 `register_resource!` 登記。正式導覽只顯示已接入且目前帳號有權存取的入口。範例提供 `/blog-articles`、`/forum-topics` 管理介面，尚無公開發佈流程。
 
+部落格草稿和論壇主題已啟用[版本檢查](#record-version)。開啟詳細資料時保留 `revision`。例如更新編號 7 的首版標題，向 `PATCH /blog-articles/7` 提交 `{"title":"新標題","versions":{"7":1}}`。再次讀取後才使用新版本刪除或編輯。`revision` 僅表示寫入次數，無法用來還原舊內文。開發期間若已執行舊版建表遷移，請為 `blog_articles` 和 `forum_topics` 中實際啟用的資料表新增預設值為 1 的非空 `BIGINT` 欄位 `revision`，再切換應用程式。
+
 新建的 Shop 模組在 `src/lib.rs` 匯出 `package_providers()`。`src/providers/mod.rs` 按檔名順序探索模組 `database/migrations/` 中的遷移。每個檔案提供父模組可見的 `Definition`。產生的 `build.rs` 追蹤目錄變化，增刪檔案後重新編譯並重啟。前綴提供相對於宿主的路徑，讓 `module:migrate Shop` 只選取 Shop 的遷移。
 
 ```rust

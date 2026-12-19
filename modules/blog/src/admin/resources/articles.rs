@@ -11,6 +11,7 @@ pub(super) struct Articles;
 impl Resource for Articles {
     const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
         &[openrust_admin::organization::SHARED_GROUP];
+    const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const PATH: &'static str = "blog-articles";
     const LABEL: &'static str = "博客草稿";
@@ -20,6 +21,7 @@ impl Resource for Articles {
     const EXPORT: bool = true;
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
+        Field::new("revision", "版本").kind(FieldType::Integer),
         Field::new("title", "标题")
             .writable("required|string|max:160")
             .sortable(),

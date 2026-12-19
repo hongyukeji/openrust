@@ -11,6 +11,7 @@ impl Migration for Definition {
                 .create("blog_articles", |table| {
                     table.id();
                     table.unsigned_big_integer("author_id");
+                    table.big_integer("revision").default(1_i64);
                     table.string("title", 160);
                     table.string("summary", 500).nullable();
                     table.long_text("content");

@@ -11,6 +11,7 @@ impl Migration for Definition {
                 .create("forum_topics", |table| {
                     table.id();
                     table.unsigned_big_integer("author_id");
+                    table.big_integer("revision").default(1_i64);
                     table.string("title", 160);
                     table.string("kind", 24);
                     table.long_text("content");

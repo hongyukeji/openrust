@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 博客与论坛并发编辑 {#module-versions}
+
+基线 `f6aeaaca2`，macOS，从根经过构建守卫运行。`admin-lifecycle` 隔离源码 `cargo build --locked --features admin,blog,forum`，复制本轮独立二进制到 `versions-app/serialized-admin`。博客与论坛的建表基线各加一列 `revision`，初值 1。已有开发库先按三语教程补列，未修改用户库。此列只做并发校验，不保存历史正文。
+
+- `admin-modules-db` 运行 `tests/admin_databases.py --binary <本轮产物> --driver <sqlite|mysql|pgsql> --require-modules`。SQLite 临时文件、MySQL 8.4.13 和 PostgreSQL 18.7 隔离夹具分别退出 0。首轮 SQLite 同版本双副本提交曾返回 500。修复后先在资源所选连接内用零行更新取得 SQLite 写锁，随后查范围、校验版本并条件写入。三库两模块共六组并发各得一次 200、一次 409，回读获胜标题及版本 2。旧版本删除 409，正常更新至 3，撤权后 404。缺版本或直接改版本均 422。
+- `admin-summary-db` 在独立源码将博客摘要设为受保护字段，重编后另跑 SQLite `--protected-summary`，字段授权、表格投影及跨节点撤权退出 0。`tests/admin_modes.py` 六组重编和 HTTP 检查退出 0，停用重启用后草稿及版本保留。
+- `admin-version-browser` 运行 `tests/admin_install.py --binary <本轮产物> --module blog --module forum --browser --create-admin --database-sessions --database-queue`，两个编辑器均通过冲突保留输入、过期删除和刷新后操作，安装与 HTTP 退出 0。日志在 `target/tmp/admin-lifecycle/` 下的 `versions-{sqlite,mysql,pgsql}.log`、`protected-db.log`、`final-modes.log` 及 `final-install.log`。
+- `admin-resource-hooks` 的 `--package openrust-admin` 分别加 `--all-features`、`--no-default-features`，通过 51 与 39 项，手工入口忽略 3 与 2 项。`--final-checks` 退出 0。三语文档构建和浏览器导航检查通过，双基址各 6885 条锚点。未覆盖离线编辑合并及历史版本恢复。
+
 ## 2026-12-19 资源页面区块 {#resource-slots}
 
 基线 `f3f911d3f`，macOS，按[动作验收](#action-input)启动 SQLite 预览和独立客户端。`Resource::blocks` 在资源 Schema 请求通过列表授权后复用已有 `Block`。页头与工具栏可按当前账号定制。新增需要创建权限，详情需要查看权限，编辑同时需要查看和更新。只传账号，不传原始记录或未授权字段。

@@ -1,6 +1,6 @@
 # 论坛业务模块计划
 
-2026-12-19 待评审。`modules/forum` 已有 `forum-topics` 本人提问和讨论管理。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已有 `forum-topics` 本人提问和讨论管理。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
 
 ## 模块交付
 

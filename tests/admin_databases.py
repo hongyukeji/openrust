@@ -147,22 +147,22 @@ def check_summary_fields(client,peer,sql):
         assert 'summary' in schema()['writable'] and peer.call(link)['data']['summary']==values['summary']
         revoke(write)
         assert 'summary' in schema()['grid'] and 'summary' not in schema()['writable']
-        peer.call(link,'PATCH',dict(title='Not committed',summary=None),403)
-        peer.call(link,'PATCH',dict(title='Changed title'))
+        peer.call(link,'PATCH',dict(title='Not committed',summary=None,versions={str(record):1}),403)
+        peer.call(link,'PATCH',dict(title='Changed title',versions={str(record):1}))
         assert client.call(link)['data']['summary']==values['summary']
         revoke(read);restore(write)
         assert 'summary' not in schema()['grid'] and 'summary' not in schema()['form']['properties']
         assert 'summary' not in peer.call(link)['data'] and 'summary' not in peer.call(resource)['data'][0]
         assert 'summary' not in exported_grid(peer,resource)
         peer.call(resource,'POST',values,403)
-        peer.call(link,'PATCH',dict(summary='No'),403)
+        peer.call(link,'PATCH',dict(summary='No',versions={str(record):2}),403)
         restore(read)
         assert values['summary'] in exported_grid(peer,resource)
         assert client.call(link)['data']['summary']==values['summary']
-        peer.call(link,'PATCH',dict(summary='Allowed'))
+        peer.call(link,'PATCH',dict(summary='Allowed',versions={str(record):2}))
         assert client.call(link)['data']['summary']=='Allowed'
     finally:
-        client.call(link,'DELETE')
+        client.call(link,'DELETE',dict(versions={str(record):client.call(link)['data']['revision']}))
     print('Field grants, Excel projection, stale JSON and cross-node changes PASS')
 
 
@@ -219,7 +219,21 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
         record = client.call(resource, 'POST', payload, 201)['data']['id']
         link = f'{resource}/{record}'
         assert peer.call(link)['data']['title'] == 'Group access'
-        peer.call(link, 'PATCH', {'title':'Before removal'})
+        key = str(record)
+        assert peer.call(link)['data']['revision'] == 1
+        assert client.call('schemas/' + resource)['data']['version_column'] == 'revision'
+        peer.call(link, 'PATCH', {'title':'Missing'}, 422)
+        peer.call(link, 'PATCH', {'title':'Forbidden','revision':9,'versions':{key:1}}, 422)
+        winner = race_updates(client, peer, link, [
+            {'title':'First editor','versions':{key:1}},
+            {'title':'Second editor','versions':{key:1}},
+        ], 200, 'PATCH')
+        saved = peer.call(link)['data']
+        assert saved['title'] == winner['title'] and saved['revision'] == 2, saved
+        client.call(link, 'DELETE', {'versions':{key:1}}, 409)
+        peer.call(link, 'PATCH', {'title':'Before removal','versions':{key:2}})
+        assert client.call(link)['data']['revision'] == 3
+        print('Concurrent version check PASS', resource, flush=True)
         if excel:
             ability = 'blog.article' if resource == 'blog-articles' else 'forum.topic'
             sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'{ability}.view_any')")
@@ -244,8 +258,8 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
             assert sorted(row['status'] for row in log) == [200, 200, 200, 403]
             assert 'Before removal' not in json.dumps(log)
         peer.call(link, expected=404)
-        peer.call(link, 'PATCH', {'title':'Denied'}, 404)
-        peer.call(link, 'DELETE', expected=404)
+        peer.call(link, 'PATCH', {'title':'Denied','versions':{key:1}}, 404)
+        peer.call(link, 'DELETE', {'versions':{key:1}}, expected=404)
         for operation, expected in [('read', dict(view_any=0,view=0)), ('write',dict(update=0,delete=0))]:
             result = peer.call('roles/scopes/effective/1', 'POST', dict(resource=resource,operation=operation))
             assert result['data']['counts'] == expected

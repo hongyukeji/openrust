@@ -63,6 +63,7 @@ def check(binary, host, features, retained):
                         draft["kind"] = "discussion"
                     retained[module] = client.call(resource, "POST", draft, 201)["data"]["id"]
                 row = client.call(f"{resource}/{retained[module]}")["data"]
+                assert row["revision"] == 1
                 assert row["title"] == module and row["content"] == "保留正文"
             if module in retained:
                 assert sql(f"SELECT title FROM {table}") == [module]

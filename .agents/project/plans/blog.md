@@ -1,6 +1,6 @@
 # 博客业务模块计划
 
-2026-12-19 待评审。`modules/blog` 已有 `blog-articles` 本人草稿管理。按[统一模块结构](admin.md#目录和装配)与[Ghost 和 WordPress 对照](admin-product.md#benchmarks)重构，BLOG-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/blog` 已有 `blog-articles` 本人草稿管理。按[统一模块结构](admin.md#目录和装配)与[Ghost 和 WordPress 对照](admin-product.md#benchmarks)重构，BLOG-01～05 均需真实验收。
 
 以多作者博客为目标，作为 [OpenRust Admin](admin.md) 的首个业务验证场景。参考 [WordPress](https://wordpress.org/)、[Ghost](https://ghost.org/) 和 [Typecho](https://typecho.org/) 的编辑与发布体验。见[项目计划](../plan.md)和[待办](../todo.md)。
 

@@ -1,6 +1,6 @@
 use super::{
-    Operation, Prepared, Resource, actor, bad_record, creating, input, invalid, record, scoped,
-    version,
+    Builder, Operation, Prepared, Resource, Values, actor, bad_record, creating, input, invalid,
+    record, scoped, version,
 };
 use openrust::{
     database::Transaction,
@@ -33,6 +33,24 @@ async fn written<R: Resource>(
         Ok(())
     })
     .await?;
+    Ok(())
+}
+
+/// SQLite 的延迟事务不支持行锁。与角色变更相同，先取得写锁，再读范围和版本。
+/// 资源可以使用具名连接，不能依赖默认库的后台表或假设开发者的查询只有 AND。
+pub(super) async fn reserve(tx: &Transaction, query: &mut Builder<'_>) -> Result<(), HttpError> {
+    let connection = query.get_connection()?;
+    if !tx.belongs_to(&connection) {
+        return Err(invalid("connection"));
+    }
+    if connection.get_driver_name() == "sqlite" {
+        query
+            .clone_query()
+            .group_predicates()
+            .where_raw("1 = 0", vec![])
+            .update(Values::new().set("id", 0_i64))
+            .await?;
+    }
     Ok(())
 }
 
@@ -72,10 +90,8 @@ async fn insert<R: Resource>(
     user: &Value,
     rows: Vec<Prepared>,
 ) -> Result<Vec<i64>, HttpError> {
-    let query = scoped::<R>(user, Operation::Create)?;
-    if !tx.belongs_to(&query.get_connection()?) {
-        return Err(invalid("connection"));
-    }
+    let mut query = scoped::<R>(user, Operation::Create)?;
+    reserve(tx, &mut query).await?;
     let directory = match R::TREE {
         Some(tree) => Some(tree.lock(tx).await?),
         None => None,
@@ -175,9 +191,7 @@ async fn apply<R: Resource>(
     expected: Option<i64>,
 ) -> Result<(), HttpError> {
     let mut query = scoped::<R>(user, operation)?.r#where("id", "=", id);
-    if !tx.belongs_to(&query.get_connection()?) {
-        return Err(invalid("connection"));
-    }
+    reserve(tx, &mut query).await?;
     let directory = match R::TREE {
         Some(tree) => Some(tree.lock(tx).await?),
         None => None,

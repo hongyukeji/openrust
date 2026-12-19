@@ -556,6 +556,8 @@ Optional refresh updates visible pages every 15 seconds. `heartbeat` reports the
 
 Build with `admin,blog,forum`, migrate and grant permissions to manage your own drafts and topics. `blog` and `forum` each enable `admin-api`. Follow `modules/blog` and `modules/forum`. Declare resources under `src/admin/resources/` and register them with `register_resource!`. Navigation only lists connected pages the current account can access. These examples provide `/blog-articles` and `/forum-topics` management endpoints without public publishing.
 
+Blog drafts and forum topics use [version checks](#record-version). Keep the `revision` returned by the detail endpoint. For example, to edit the first revision of article 7, send `{"title":"New title","versions":{"7":1}}` to `PATCH /blog-articles/7`. Read the record again before deleting it or editing it further. The revision counter does not store previous content. If a development database already ran the initial migrations, add a non-null `BIGINT` column named `revision` with a default of 1 to each enabled table (`blog_articles` or `forum_topics`) before switching builds.
+
 The generated Shop module exports `package_providers()` from `src/lib.rs`. Its provider in `src/providers/mod.rs` collects migrations from `database/migrations/` in filename order. Each file defines a `Definition` visible to the parent module. When you add or remove a file, rebuild and restart. The generated `build.rs` tracks the directory. The prefix gives the migrator a path relative to the host, so `module:migrate Shop` selects only Shop entries.
 
 ```rust

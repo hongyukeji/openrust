@@ -118,7 +118,9 @@ async fn execute<R: Resource>(
     let mut pending = Vec::with_capacity(ids.len());
     for id in ids {
         let mut query = scoped::<R>(user, Operation::Action(action.name))?.r#where("id", "=", id);
-        if !tx.belongs_to(&query.get_connection()?) {
+        if pending.is_empty() {
+            write::reserve(tx, &mut query).await?;
+        } else if !tx.belongs_to(&query.get_connection()?) {
             return Err(invalid("connection"));
         }
         if let Some((column, n)) =

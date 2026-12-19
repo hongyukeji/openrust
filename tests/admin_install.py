@@ -385,8 +385,8 @@ def run(root, args):
             assert schema['form']['properties']['kind']['enum']==['discussion']
             assert json.loads(request(topic+'?filter[kind]=question'))['meta']['total']==1
             request(topic,422,sample,token)
-            request(topic+'/'+str(original),200,{'title':'Revised'},token,'PATCH')
-            request(topic+'/'+str(original),200,{},token,'DELETE')
+            request(topic+'/'+str(original),200,{'title':'Revised','versions':{str(original):1}},token,'PATCH')
+            request(topic+'/'+str(original),200,{'versions':{str(original):2}},token,'DELETE')
             assert any(r['record']==dictionary['id'] and r['status']==200 for r in json.loads(request(api+'audit?event=admin.api.dictionaries.update'))['data']['items'])
         website=api+'settings/website'
         initial=json.loads(request(website))['data']['values']
@@ -2149,7 +2149,26 @@ def run(root, args):
                     result = json.loads(request(api+resource))['data']
                     assert result[0]['title']=='界面创建 '+module
                     if args.protected_summary and module=='blog':assert result[0]['summary']=='授权摘要'
-                    request(api+resource+'/'+str(result[0]['id']),200,{},login['csrf_token'],'DELETE')
+                    assert result[0]['revision']==1
+                    key = str(result[0]['id'])
+                    item_url = api + resource + '/' + key
+                    page.goto(base + '/admin/' + resource + '?edit=' + key)
+                    editor = page.locator('input#title')
+                    expect(editor).to_have_value('界面创建 ' + module)
+                    editor.fill('本地未提交 ' + module)
+                    request(item_url,200,{'title':'已保存 '+module,'versions':{key:1}},login['csrf_token'],'PATCH')
+                    with page.expect_response(lambda r: r.url.endswith('/'+resource+'/'+key) and r.request.method=='PATCH') as stale:
+                        page.get_by_role('button',name='Save',exact=True).click()
+                    assert stale.value.status == 409
+                    expect(editor).to_have_value('本地未提交 ' + module)
+                    persisted = json.loads(request(item_url))['data']
+                    assert persisted['title']=='已保存 '+module and persisted['revision']==2
+                    request(item_url,409,{'versions':{key:1}},login['csrf_token'],'DELETE')
+                    request(item_url,200,{'versions':{key:2}},login['csrf_token'],'DELETE')
+                    page.once('dialog', lambda dialog: dialog.accept())
+                    page.get_by_role('button',name='Records',exact=True).click()
+                    expect(page.get_by_role('button',name='Create',exact=True)).to_be_visible()
+                    print('Versioned editor PASS', resource, flush=True)
                 browser.close()
         for kind in ['schedule', 'queue']:
             endpoint = api + 'dashboard/' + kind
@@ -2204,7 +2223,7 @@ def run(root, args):
                 request(path,422,dict(payload,kind='unknown'),login['csrf_token'])
             record = json.loads(request(path,201,payload,login['csrf_token']))['data']['id']
             item = path + f'/{record}'
-            request(item,200,{'title':'更新标题'},login['csrf_token'],'PATCH')
+            request(item,200,{'title':'更新标题','versions':{str(record):1}},login['csrf_token'],'PATCH')
             assert json.loads(request(item))['data']['title']=='更新标题'
             def policy(op,mode,ids=None,status=204):
                 request(scope_path,status,dict(operation=op,resource=resource,mode=mode,departments=ids or []),login['csrf_token'],'PUT')
@@ -2224,7 +2243,7 @@ def run(root, args):
             assert group_owners()==[]
             assert not json.loads(request(group_preview+f'&group_id={dest}'))['data']
             request(item,404)
-            request(item,404,{'title':'denied'},csrf,'PATCH')
+            request(item,404,{'title':'denied','versions':{str(record):2}},csrf,'PATCH')
             request(path,403,payload,csrf)
             request(archive,200,dict(team,enabled=True),csrf,'PUT')
             if args.browser:
@@ -2233,7 +2252,7 @@ def run(root, args):
             assert json.loads(request(group_preview+f'&group_id={dest}&search=Reader'))['data']==[dict(id=2,name='Reader')]
             for invalid in ('group_id=0','group_id=bad','primary=2','primary=false'):
                 request(group_preview+'&'+invalid,422)
-            request(item,200,{'title':'更新标题'},csrf,'PATCH')
+            request(item,200,{'title':'更新标题','versions':{str(record):2}},csrf,'PATCH')
             assert json.loads(request(path))['meta']['total']==1
             request(archive+'/members',204,dict(ids=[1]),csrf,'DELETE')
             assert group_owners()==[]
@@ -2260,8 +2279,8 @@ def run(root, args):
             policy('read','department')
             policy('write','selected',[department])
             request(item,404)
-            request(item,404,{'title':'blocked'},login['csrf_token'],'PATCH')
-            request(item,404,{},login['csrf_token'],'DELETE')
+            request(item,404,{'title':'blocked','versions':{str(record):3}},login['csrf_token'],'PATCH')
+            request(item,404,{'versions':{str(record):3}},login['csrf_token'],'DELETE')
             request(path,403,payload,login['csrf_token'])
             assert json.loads(request(path))['meta']['total']==0
             assert json.loads(request(api+'dashboard'))['data']['counts'][resource]==0
@@ -2279,7 +2298,7 @@ def run(root, args):
             assert counts()['counts']==dict(view_any=1,view=1)
             assert counts(operation='write')['counts']==dict(update=1,delete=1)
             assert json.loads(request(item))['data']['title']=='更新标题'
-            request(item,200,{'title':'Allowed'},login['csrf_token'],'PATCH')
+            request(item,200,{'title':'Allowed','versions':{str(record):3}},login['csrf_token'],'PATCH')
             with closing(sqlite3.connect(db)) as connection, connection:
                 connection.execute('DELETE FROM admin_assignments WHERE department_id=?',(department,))
             request(item,404)
@@ -2319,7 +2338,7 @@ def run(root, args):
             assert json.loads(request(by_newsroom+'&search=Reader'))['meta']['total']==1
             assert json.loads(request(by_company))['meta']['total']==2
             request(additional,204,{},login['csrf_token'],'DELETE')
-            request(item,200,{'title':'Tree'},login['csrf_token'],'PATCH')
+            request(item,200,{'title':'Tree','versions':{str(record):4}},login['csrf_token'],'PATCH')
             policy('read','department')
             assert owners()==[1]
             assert json.loads(request(by_leaf))['meta']['total']==0
@@ -2339,7 +2358,7 @@ def run(root, args):
                 table=resource.replace('-','_')
                 connection.execute(f'UPDATE {table} SET author_id=2 WHERE id=?',(record,))
             request(item,404)
-            request(item,404,{'title':'Blocked'},login['csrf_token'],'PATCH')
+            request(item,404,{'title':'Blocked','versions':{str(record):5}},login['csrf_token'],'PATCH')
             request(org+f'/departments/{branch}',200,dict(name='Local',parent_id=0),login['csrf_token'],'PUT')
             assert owners()==[1]
             policy('read','all')
