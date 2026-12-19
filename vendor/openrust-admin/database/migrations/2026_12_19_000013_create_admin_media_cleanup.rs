@@ -1,15 +1,10 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000013_create_admin_media_cleanup.rs",
-    &Cleanup,
-)];
-
-struct Cleanup;
-impl Migration for Cleanup {
+pub(super) struct Definition;
+impl Migration for Definition {
     fn up<'a>(&'a self, c: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             c.get_schema_builder()

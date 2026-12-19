@@ -1,18 +1,13 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000021_add_admin_position_codes.rs",
-    &PositionCodes,
-)];
-
-struct PositionCodes;
+pub(super) struct Definition;
 const TABLE: &str = "admin_positions";
 const INDEX: &str = "admin_positions_code_unique";
 
-impl Migration for PositionCodes {
+impl Migration for Definition {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.schema();

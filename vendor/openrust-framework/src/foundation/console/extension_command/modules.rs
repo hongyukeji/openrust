@@ -139,7 +139,21 @@ fn create(root: &Path, name: &str) -> Result<(), ConsoleError> {
     manifest["features"][name] = toml_edit::value(feature);
     fs::create_dir_all(&modules).map_err(ConsoleError::from_source)?;
     let temp = tempfile::tempdir_in(&modules).map_err(ConsoleError::from_source)?;
-    fs::create_dir(temp.path().join("src")).map_err(ConsoleError::from_source)?;
+    for path in ["src/providers", "database/migrations"] {
+        fs::create_dir_all(temp.path().join(path)).map_err(ConsoleError::from_source)?;
+    }
+    for (path, template) in [
+        (
+            "src/providers/mod.rs",
+            include_str!("module_provider.rs.stub"),
+        ),
+        ("build.rs", include_str!("module_build.rs.stub")),
+        // 空模块也要随 Git 保留迁移目录，编译期发现会读取它。
+        ("database/migrations/.gitkeep", ""),
+    ] {
+        fs::write(temp.path().join(path), template.replace("{{name}}", name))
+            .map_err(ConsoleError::from_source)?;
+    }
     fs::write(
         temp.path().join("Cargo.toml"),
         include_str!("module.toml.stub").replace("{{package}}", &package),

@@ -4,6 +4,19 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 三包结构、迁移发现与授权导航 {#module-layout}
+
+基线 `main` 的 `c9300aa0b`。macOS 隔离源码，命令通过根目录 `python3 -B tests/build_guard.py --workflow admin-modules-main --source <隔离源码> --` 执行。Shop 在根目录用 `ADMIN_UPGRADE_TARGET=$(git write-tree)` 指定本批生成器和三包源代码的 Git 树。构建期间没有连接宿主业务数据库。
+
+- `cargo build --locked --features admin,blog,forum` 通过。三包沿用单一包发现入口。Admin 按装配、路由、管理面板、资源、业务和命令拆分。博客和论坛分别持有自己的 Provider、资源与迁移。26 + 1 + 1 个迁移文件按文件名排序，`prefix` 只改变迁移器看到的宿主相对路径，应用原有无前缀调用继续工作。保留宿主通知迁移的条件分支。本批没有模拟已发布的宿主通知表升级。
+- `cargo test --locked -p openrust-routing-macros --lib` 15 通过，含无效前缀和路径拒绝。`tests/optional_features.py` 通过，检查默认、两种 Admin 预设、业务特性及反向依赖。依赖树检查不代替各模式独立运行。
+- `tests/admin_modules.py <制品> --compile` 通过。隔离 SQLite 宿主实跑 `make:module Shop`、重名拒绝、生成模型和控制器、`install:admin` 重跑、包发现、独立填充。空目录编译后加入迁移并生成 Product 资源，锁定重编后 `module:migrate Shop --force` 两次成功，保留博客和论坛表，未创建 Admin 角色和用户表，OpenAPI 含 `/products`。
+- `tests/admin_databases.py --binary <制品> --require-modules --driver sqlite|mysql|pgsql` 全部退出 0。MySQL 8.4、PostgreSQL 18 通过 `mysql_acceptance.py` 和 `postgres_acceptance.py` 的一次性实例执行。验证重跑、按路径回滚、两进程撤权、并发更新、分组和候选范围。更新前端后用对应制品在三库复验通过。
+- 在 `vendor/openrust-admin/resources/js` 执行 `npm ci` 和 `npm run build` 通过，提交配套嵌入资产。Vite 报告第三方模块指令与包体积提示。完整目录保留 56 项供管理诊断，仅将已接入且被授权的目标投影到正式导航。三语文档 `npm run build`、`check_browser.mjs`、`check_scope.mjs` 通过，根路径和 `/docs/` 各 6876 条章节锚点。
+- `tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue` 退出 0。Chromium 实跑首位管理员创建、登录、菜单、设置和 Logo、队列、调度与撤权。S07 可进入字典，未接入的 S10 直接访问显示拒绝，没有预览按钮和对应链接。队列故障夹具按预期写入失败记录并完成处置。
+- 构建守卫 `--final-checks` 格式、工作区所有目标严格 Clippy 退出 0。包检查改用独立工作流 `admin-resource-hooks`，恢复本批包源码后执行 `--package openrust-admin --all-features` 和 `--no-default-features`。两种严格 Clippy 通过，测试分别通过 49、37 项，手工预览分别忽略 3、2 项。两个配置的测试均退出 0。
+- 此批未完成独立业务发布、论坛治理、完整客户端和所有页面。用户现场验收与 66 项终验继续单独跟踪。
+
 ## 2026-12-19 Admin 统一迁入官方扩展
 
 从 `363862bfc` 迁移，`vendor/openrust-admin/` 是唯一交付位置，以下旧记录按当时的目录与包名保留。参考固定上游 `docs/packages.md`、`src/container/registrar.rs` 与 `tests/migrations.rs` 的包级 Provider 和迁移注册，沿用本仓 `openrust-settings` 的相邻依赖和自动发现方式。完整保留 210 个文件，26 项迁移仅更新注册路径。`modules/` 保留博客、论坛及宿主业务模块；`make:module` 使用 `../../vendor/openrust-admin`。见[升级说明](../../../vendor/openrust-admin/README.md#从旧版升级)。

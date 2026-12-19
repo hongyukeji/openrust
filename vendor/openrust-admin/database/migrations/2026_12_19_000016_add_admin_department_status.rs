@@ -1,15 +1,10 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000016_add_admin_department_status.rs",
-    &DepartmentStatus,
-)];
-
-struct DepartmentStatus;
-impl Migration for DepartmentStatus {
+pub(super) struct Definition;
+impl Migration for Definition {
     fn up<'a>(
         &'a self,
         context: &'a mut MigrationContext,

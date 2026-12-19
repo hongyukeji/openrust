@@ -1,17 +1,12 @@
 use openrust::database::{
     DatabaseError, DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000025_add_admin_media_disk.rs",
-    &MediaDisk,
-)];
-
-struct MediaDisk;
+pub(super) struct Definition;
 const TABLES: [&str; 2] = ["admin_media", "admin_media_cleanup"];
 
-impl Migration for MediaDisk {
+impl Migration for Definition {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.schema();

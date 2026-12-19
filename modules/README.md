@@ -19,8 +19,8 @@ cargo run --locked --features admin,blog,forum
 ## 从博客模块创建自己的资源
 
 1. 在宿主根运行 `./artisan make:module Catalog`，生成 `modules/catalog`、`module-catalog` 可选依赖和 `catalog` 特性。运行 `cargo tree --features catalog` 更新锁文件。`./artisan module:enable Catalog --dry-run` 可预览，去掉 `--dry-run` 才会预检并写入默认特性。`module:install` 同样启用本地模块。重新编译后用 `./artisan module:list` 对比清单与当前制品。
-2. 参照 [迁移](blog/database/migrations/2026_12_18_010000_create_blog_articles.rs) 为商品建立独立表。更换时间戳、文件名、`MigrationEntry` 路径、创建和回滚的表名。同步修改 [Provider](blog/src/lib.rs) 的模块路径和资源登记。
-3. 参照 [文章资源](blog/src/articles.rs) 设置 `PATH = "catalog-products"`、`ABILITY = "catalog.product"`、显示名称和字段。`scope` 必须限制数据范围，`creating` 从登录身份取得归属。需要枚举时参考 [主题类型](forum/src/topics.rs) 的 `options` 和 `filterable`。
+2. 参照 [迁移](blog/database/migrations/2026_12_18_010000_create_blog_articles.rs) 为商品建立独立表。重新命名时间戳文件和表，在模块的 `database/migrations/` 下声明迁移。[Provider](blog/src/providers/mod.rs) 按文件名自动发现，新增或移除文件后重新编译即可。
+3. 参照 [文章资源](blog/src/admin/resources/articles.rs) 设置 `PATH = "catalog-products"`、`ABILITY = "catalog.product"`、显示名称和字段。`scope` 必须限制数据范围，`creating` 从登录身份取得归属。需要枚举时参考 [主题类型](forum/src/admin/resources/topics.rs) 的 `options` 和 `filterable`。
 4. 以 `admin,catalog` 重跑迁移、授权和启动。检查列表、创建、编辑、删除，再使用另一账号验证无权读取原记录。管理界面和 CRUD 由 Resource 生成；公开访问另行定义路由和数据范围。
 
 更多说明见 [Admin 开发指南](../docs/zh-Hans/packages/admin.md)。

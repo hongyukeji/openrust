@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 Admin 已按用户指令开工。[模块化计划](plans/admin.md)按独立批次交付，[三包验收](audits/admin.md#module-layout)记录发现、迁移、生成器和导航。后续按 [R0～R7](plans/admin-product.md#acceptance) 复核首装、二次开发和实际业务页面，保留现场验收阻塞。其他工作线的暂停安排不变。
+
 2026-12-19 WH-00 已在 `cf5c8990d` 基础上修复批量清理验收程序的事务错误类型，补齐人工重放与自动补派确认迟到的竞争回归。Windows x64 三库均通过[事务回滚](audits/webhooks/retention.md#mass-prunable)，数据库和 Redis 队列共通过[六组恢复验收](audits/webhooks/manual-replay.md#2026-12-19-自动补派确认迟到与人工重放)。上批队列修复 `762151ba3` 已推送至 origin/main。本批提交推送后按用户要求暂停持续开发，收到明确恢复指令后再接续。跨主机、托管服务和最终候选制品仍待验。
 
 2026-12-19 P0-04／LR-04 修复 Worker 退避、主动释放和限流等待未检查绝对重试期限的问题。Windows x64 三库已验双期限、异常次数、独立 Worker 与链和批次失败回调。工作流回归 `1394ed757` 已推送 origin/main。下一项按 WH-00 核对接收端手动重放与自动补派的并发竞争，保留跨主机、外部队列和最终制品验收。[重试验收](audits/06-04/lr-04-queue-dispatch.md#2026-12-19-绝对重试期限与失败结算)

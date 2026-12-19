@@ -520,7 +520,13 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 业务模块 {#business-modules}
 
-以 `admin,blog,forum` 编译、迁移并授权后可管理自己的博客草稿及论坛主题。单独启用 `blog` 或 `forum` 会带入 `admin-api`。参照 `modules/blog`、`modules/forum` 的 `src/lib.rs` 注册迁移和资源。示例提供 `/blog-articles`、`/forum-topics` 管理接口，尚无公开发布流程。
+以 `admin,blog,forum` 编译、迁移并授权后可管理自己的博客草稿及论坛主题。单独启用 `blog` 或 `forum` 会带入 `admin-api`。参照 `modules/blog` 和 `modules/forum`，在 `src/admin/resources/` 声明资源，通过 `register_resource!` 登记。正式导航只展示已接入且当前账号有权访问的入口。示例提供 `/blog-articles`、`/forum-topics` 管理接口，尚无公开发布流程。
+
+新建的 Shop 模块在 `src/lib.rs` 导出 `package_providers()`。`src/providers/mod.rs` 按文件名顺序发现模块 `database/migrations/` 中的迁移。每个文件提供父模块可见的 `Definition`。生成的 `build.rs` 跟踪目录变化，增删文件后重新编译并重启。前缀给迁移器提供相对宿主的路径，让 `module:migrate Shop` 只选中 Shop 的迁移。
+
+```rust
+openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modules/shop");
+```
 
 ## 个人中心 {#profile}
 

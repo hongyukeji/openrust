@@ -1,13 +1,9 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000008_create_admin_data_scopes.rs",
-    &Scopes,
-)];
-struct Scopes;
-impl Migration for Scopes {
+pub(super) struct Definition;
+impl Migration for Definition {
     fn up<'a>(&'a self, c: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = c.get_schema_builder();

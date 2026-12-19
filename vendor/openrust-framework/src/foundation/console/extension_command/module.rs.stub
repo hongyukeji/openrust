@@ -1,9 +1,3 @@
-use openrust::support::ServiceProvider;
+mod providers;
 
-struct ModuleProvider;
-
-impl ServiceProvider for ModuleProvider {}
-
-pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
-    vec![Box::new(ModuleProvider)]
-}
+pub use providers::package_providers;

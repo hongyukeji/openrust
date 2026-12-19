@@ -1,12 +1,12 @@
 # OpenRust Admin 官方可选扩展计划
 
-**2026-12-19 方案评审，等待用户下令开工。** 基线为 `main` 的 `d93e12fae`。本次只复核需求、代码和历史证据，未改实现，未复跑应用。此前的继续开发指令及自动化不作为本轮启动依据。用户现场验收仍未通过。
+**2026-12-19 已按用户指令开工。** 以 `c9300aa0b` 的评审方案推进，先完成模块边界、授权导航和二次开发，再逐页交付。下表保留评审时差距，实际通过范围见验收账本。用户现场验收仍未通过。
 
 ## 本轮交付目标
 
 新站管理员装好后台后可以管理团队、权限、日常运营和系统任务。业务开发者生成一个模块，声明一次 Rust 资源，直接得到授权后的管理界面、管理 API 和接口描述。博客与论坛是两个可以真正上线使用、也能供二次开发参考的独立业务模块。普通业务开发无需改 `vendor/`、手写第二套 CRUD、安装 Node 或维护菜单 JSON。
 
-本页决定改造边界和顺序。[对话核对表](admin-contract.md)保留需求来源，[原始设计](admin-design.md)保留线框，[产品规格](admin-product.md#pages)负责每页字段、筛选、操作和失败分支，[验收账本](../audits/admin.md)只记录实际结果。历史设计发生冲突时，用户后续明确修订优先。本轮提出的接口、路径调整和排期均待评审。
+本页决定改造边界和顺序。[对话核对表](admin-contract.md)保留需求来源，[原始设计](admin-design.md)保留线框，[产品规格](admin-product.md#pages)负责每页字段、筛选、操作和失败分支，[验收账本](../audits/admin.md)只记录实际结果。历史设计发生冲突时，用户后续明确修订优先。接口以通过消费者验证的实现为准。
 
 ### 从开发前讨论恢复的要求
 
@@ -15,14 +15,14 @@
 | 原始决定或追加要求 | 当前证据与偏差 | 本轮处理建议 |
 |---|---|---|
 | 2677、2890、3003、3086，国内企业后台体验，Laravel Admin 式快速开发 | [前端清单](../../../vendor/openrust-admin/resources/js/package.json)已选 React 19、Ant Design 6、Pro Components 3、TypeScript、Vite Plus。[主入口](../../../vendor/openrust-admin/resources/js/app.tsx)同时承担导航、资源渲染、业务页和分派，已有 ProTable 和 ModalForm | 保留技术栈和嵌入资产，分离布局、导航、页面及通用组件。按真实业务和原线框逐页复验 |
-| 3096、3237、3272、3337，独立客户端无需重写接口 | [Resource](../../../vendor/openrust-admin/src/resource.rs)已有字段与三个视图、读写范围、动作及 Schema。[API 组](../../../vendor/openrust-admin/src/lib.rs)依赖 Web 会话。[导出器](../../../vendor/openrust-admin/src/openapi.rs)从资源注册表输出路径，不能据此推定内置业务 API 已全部覆盖 | 保持同源登录，补独立客户端授权、全量业务契约和生成客户端实测。UI 不承担业务规则 |
+| 3096、3237、3272、3337，独立客户端无需重写接口 | [Resource](../../../vendor/openrust-admin/src/resources/mod.rs)已有字段与三个视图、读写范围、动作及 Schema。[API 组](../../../vendor/openrust-admin/src/routes/mod.rs)依赖 Web 会话。[导出器](../../../vendor/openrust-admin/src/console/openapi.rs)从资源注册表输出路径，不能据此推定内置业务 API 已全部覆盖 | 保持同源登录，补独立客户端授权、全量业务契约和生成客户端实测。UI 不承担业务规则 |
 | 28235、30225、33004、36595、39345、43828、44118，拒绝半成品，要求按原稿和实际任务交付 | [目录](../../../vendor/openrust-admin/resources/pages.json)有 56 项。[前端](../../../vendor/openrust-admin/resources/js/catalog.tsx)可直接用字段名和禁用按钮渲染预览，菜单管理员能进入该路径 | 正式导航只展示已启用、已实现、已授权的页面。完整目录留在设计和验收清单，未交付项仍逐页阻断验收 |
 | 44419、45002、45305、45492、49196、50874、78578、106442，安装具备框架能力，复用队列、调度，Admin 只留一处 | [根清单](../../../Cargo.toml)的 `admin` 在 `admin-api` 上增加 UI，`blog` 和 `forum` 各带 `admin-api`。已有队列、批次、调度和任务历史入口 | 保持两种 Admin 预设的后端能力，服务是否连接由运行配置决定。Admin 内部分域，博客、论坛各自拥有数据、前台、管理和测试 |
-| 本轮明确要求类 Laravel Modules 结构、开放二开、开发期可重整 | [模块生成器](../../../vendor/openrust-framework/src/foundation/console/extension_command/modules.rs)已有命令和预检，初始仅写清单和 `src/lib.rs`。[博客](../../../modules/blog/src/articles.rs)和[论坛](../../../modules/forum/src/topics.rs)各只有一个资源，查询均固定本人 | 统一生成结构和扩展契约，先用真实文章审核、第二种业务和跨版处置验证，再推广。允许重排未发布基线，无需迁移旧开发数据 |
+| 本轮明确要求类 Laravel Modules 结构、开放二开、开发期可重整 | [模块生成器](../../../vendor/openrust-framework/src/foundation/console/extension_command/modules.rs)已有命令和预检，初始仅写清单和 `src/lib.rs`。[博客](../../../modules/blog/src/admin/resources/articles.rs)和[论坛](../../../modules/forum/src/admin/resources/topics.rs)各只有一个资源，查询均固定本人 | 统一生成结构和扩展契约，先用真实文章审核、第二种业务和跨版处置验证，再推广。允许重排未发布基线，无需迁移旧开发数据 |
 
 ### 页面差距与验收口径
 
-按 `pages.json` 展开 7 组、21 个目录、56 个叶页，另有登录和个人入口 10 项。比对 [服务端目录](../../../vendor/openrust-admin/src/catalog.rs)、[授权导航](../../../vendor/openrust-admin/resources/js/navigation.tsx)、[监控分派](../../../vendor/openrust-admin/resources/js/inspection.tsx)和主入口。以下按仓库自带目标静态分类，排除额外登记的演示资源。页数不代表实时可见数或通过率。
+按 `pages.json` 展开 7 组、21 个目录、56 个叶页，另有登录和个人入口 10 项。比对 [服务端目录](../../../vendor/openrust-admin/src/panel/catalog.rs)、[授权导航](../../../vendor/openrust-admin/resources/js/navigation.tsx)、[监控分派](../../../vendor/openrust-admin/resources/js/inspection.tsx)和主入口。以下按仓库自带目标静态分类，排除额外登记的演示资源。页数不代表实时可见数或通过率。
 
 | 范围 | 页数 | 已有基础与必须补验的结果 |
 |---|---:|---|
@@ -85,7 +85,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 - 依照现有 crate 的 `src/` 布局映射 Laravel Modules 的应用职责。后台内部各业务按需采用同样的分层。小功能只建实际需要的文件。保留官方包位置和单一 Provider，禁止恢复 `modules/admin`、复制三套启动代码或要求修改空的 `modules/mod.rs`。
 - 复用 `make:module`、`module:list/install/enable/disable/migrate/seed`、`make:admin-resource --module` 与现有源码编辑锁、冲突检测和失败回退。生成器给出能编译的 Provider、命名空间、路由与测试样例。按需生成模型、迁移、资源、页面、动作、Widget。生成时展示文件清单，重跑保护定制。根应用继续支持 `app/admin/resources`，条件编译交给框架。无第二套安装器。
 - 每个包声明配置默认值，宿主显式覆盖优先。沿用包发现和应用级 Registry，确定性汇总资源、页面、菜单、能力与开放位置，检查冲突后再对外提供服务。资源注册继续复用 `register_resource!`、`register_page!`，不得把当前用户、权限或租户放进进程全局。比较冷启动、缓存启动、同进程双应用、常驻 Worker 重启和撤权。
-- Admin 现有 26 个迁移文件在 `src/lib.rs` 手动引用，含通知的条件注册。重整为按所属包发现的有序清单，优先复用 `db::migrations!` 和既有条件迁移接口。先验证包路径、排序、命名冲突、依赖及回滚，避免无条件注册通知或重建宿主表。开发期可调整基线，不写旧结构回填和兼容别名。重装、停用和重新启用仍须保护本版数据、业务代码及配置。
+- Admin 的 26 个迁移文件按所属包发现，使用 `db::migrations!` 和既有条件迁移接口。先验证包路径、排序、命名冲突、依赖及回滚，避免无条件注册通知或重建宿主表。开发期可调整基线，不写旧结构回填和兼容别名。重装、停用和重新启用仍须保护本版数据、业务代码及配置。
 - 包自有的菜单、字典、语言、资源和权限随模块登记。编译决定能力，运行设置决定是否使用，身份决定可用操作。停用前沿用框架反向依赖和排空检查，确认任务、延时、重试和调度可安全交接。重编、重建缓存、重启后不再展示入口或消费已停用任务。重装不重复迁移、通知或绑定角色。
 
 ### 开发者实际怎么扩展
@@ -117,7 +117,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 
 | 顺序 | 依赖及实际交付 | 退出条件 |
 |---|---|---|
-| R0 评审 | 本次书面方案，沿用 ADMIN-00～10、API.01～06 和原页号 | 等待用户开工。开工后先录空站、授权差异、桌面及移动样板，确定同机性能基线 |
+| R0 评审 | 本次书面方案，沿用 ADMIN-00～10、API.01～06 和原页号 | 已获开工指令。记录空站、授权差异、桌面及移动样板，确定同机性能基线 |
 | R1 骨架与首装 | R0 后统一三包结构、生成器、配置、发现、迁移与授权导航 | 空站安装、首位管理员、站名与头像、菜单可用。对照未启用、完整、纯 API、两业务单开和同装，零预览页 |
 | R2 共用资源和二开 | R1 后先以文章和 Shop 验证上表，再推广到官方页面 | 独立客户端无需 UI Schema 完成 CRUD、关系和动作，OpenAPI 生成 TypeScript 客户端，扩展失败和回滚有回归 |
 | R3 团队与账号 | R2 后完成 L、P、U 与组织范围 | 两家公司同名部门、人员转岗、设备撤销、最后管理员保护、跨进程撤权均通过 |

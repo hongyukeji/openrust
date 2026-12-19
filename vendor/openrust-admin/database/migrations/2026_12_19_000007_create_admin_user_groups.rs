@@ -1,14 +1,10 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000007_create_admin_user_groups.rs",
-    &Groups,
-)];
-struct Groups;
-impl Migration for Groups {
+pub(super) struct Definition;
+impl Migration for Definition {
     fn up<'a>(
         &'a self,
         context: &'a mut MigrationContext,

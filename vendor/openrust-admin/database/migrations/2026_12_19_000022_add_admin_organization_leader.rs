@@ -1,17 +1,12 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000022_add_admin_organization_leader.rs",
-    &OrganizationLeader,
-)];
-
-struct OrganizationLeader;
+pub(super) struct Definition;
 const TABLE: &str = "admin_organizations";
 
-impl Migration for OrganizationLeader {
+impl Migration for Definition {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.schema();

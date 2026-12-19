@@ -1,14 +1,10 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(super) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/blog/database/migrations/2026_12_18_010000_create_blog_articles.rs",
-    &Articles,
-)];
-struct Articles;
-impl Migration for Articles {
+pub(super) struct Definition;
+impl Migration for Definition {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             ctx.get_schema_builder()

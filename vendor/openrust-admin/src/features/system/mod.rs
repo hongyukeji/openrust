@@ -1,0 +1,19 @@
+#[cfg(feature = "settings")]
+pub(crate) mod brand;
+pub(crate) mod dictionaries;
+pub mod dictionary;
+#[cfg(feature = "settings")]
+pub(crate) mod mail;
+#[cfg(feature = "settings")]
+pub(crate) mod maintenance;
+pub(crate) mod media;
+pub(crate) mod media_folders;
+pub(crate) mod notifications;
+#[cfg(feature = "settings")]
+pub(crate) mod settings;
+#[cfg(all(feature = "sms", feature = "settings"))]
+pub(crate) mod sms;
+pub(crate) mod todos;
+pub(crate) mod uploads;
+#[cfg(feature = "settings")]
+pub(crate) mod website;

@@ -520,7 +520,13 @@ Optional refresh updates visible pages every 15 seconds. `heartbeat` reports the
 
 ## Business modules {#business-modules}
 
-Build with `admin,blog,forum`, migrate and grant permissions to manage your own drafts and topics. `blog` and `forum` each enable `admin-api`. See `src/lib.rs` in `modules/blog` and `modules/forum` for migration and resource registration. These examples provide `/blog-articles` and `/forum-topics` management endpoints without public publishing.
+Build with `admin,blog,forum`, migrate and grant permissions to manage your own drafts and topics. `blog` and `forum` each enable `admin-api`. Follow `modules/blog` and `modules/forum`. Declare resources under `src/admin/resources/` and register them with `register_resource!`. Navigation only lists connected pages the current account can access. These examples provide `/blog-articles` and `/forum-topics` management endpoints without public publishing.
+
+The generated Shop module exports `package_providers()` from `src/lib.rs`. Its provider in `src/providers/mod.rs` collects migrations from `database/migrations/` in filename order. Each file defines a `Definition` visible to the parent module. When you add or remove a file, rebuild and restart. The generated `build.rs` tracks the directory. The prefix gives the migrator a path relative to the host, so `module:migrate Shop` selects only Shop entries.
+
+```rust
+openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modules/shop");
+```
 
 ## Personal profile {#profile}
 

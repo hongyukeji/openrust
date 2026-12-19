@@ -1,19 +1,14 @@
 use openrust::{
     database::{
         DatabaseFuture, DatabaseResult,
-        migrations::{Migration, MigrationContext, MigrationEntry},
+        migrations::{Migration, MigrationContext},
     },
     notifications::DatabaseNotification,
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000019_ensure_admin_notifications.rs",
-    &Notifications,
-)];
+pub(super) struct Definition;
 
-struct Notifications;
-
-impl Migration for Notifications {
+impl Migration for Definition {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.get_schema_builder();

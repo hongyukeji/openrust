@@ -1,11 +1,2 @@
 .rail .ant-menu-item-group-title,.nav-drawer .ant-menu-item-group-title{font-size:12px;padding-block:10px 3px;padding-inline-start:32px;line-height:20px;letter-spacing:.03em}
 .rail .ant-menu-item-group-list,.nav-drawer .ant-menu-item-group-list{padding-inline:0}
-.catalog-planned{display:flex;gap:5px;align-items:center;justify-content:space-between;min-width:0}
-.catalog-planned>span{overflow:hidden;text-overflow:ellipsis}
-.catalog-planned small{font-size:11px;line-height:17px;padding:0 5px;background:#8b9db422;color:inherit;opacity:.75;border-radius:4px;white-space:nowrap}
-.page-frame{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-.page-frame .frame-actions{display:flex;gap:8px;flex-wrap:wrap;margin-block:16px}
-.page-frame .frame-actions button{height:auto;white-space:normal;max-width:100%}
-.page-frame .frame-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:18px}
-.page-frame .frame-fields input{margin-top:6px}
-.page-frame .ant-space-item{max-width:100%}

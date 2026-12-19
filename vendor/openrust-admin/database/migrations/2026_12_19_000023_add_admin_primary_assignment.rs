@@ -1,18 +1,13 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000023_add_admin_primary_assignment.rs",
-    &PrimaryAssignment,
-)];
-
-struct PrimaryAssignment;
+pub(super) struct Definition;
 const TABLE: &str = "admin_assignments";
 const INDEX: &str = "admin_assignments_one_primary";
 
-impl Migration for PrimaryAssignment {
+impl Migration for Definition {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.schema();

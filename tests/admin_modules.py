@@ -54,6 +54,10 @@ def run(root, binary):
     call('make:model', 'Product', '--module=Shop')
     call('make:controller', 'ProductController', '--module=Shop')
     src = root / 'modules/shop/src'
+    assert (src / 'providers/mod.rs').is_file()
+    assert (src.parent / 'build.rs').is_file()
+    migrations = src.parent / 'database/migrations'
+    assert (migrations / '.gitkeep').is_file()
     dependencies = tomllib.loads((src.parent / 'Cargo.toml').read_text())['dependencies']
     assert dependencies['openrust-admin'] == {'path': '../../vendor/openrust-admin', 'default-features': False}
     assert (src / 'models/product.rs').is_file()
@@ -104,10 +108,20 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         call('module:seed', 'Shop', '--force')
         with sqlite3.connect(db) as connection:
             connection.execute('SELECT id FROM shop_marker')
+        # 空目录已编译过，新增文件后无需手工修改 Provider 或清理缓存。
+        article, = (root / 'modules/blog/database/migrations').glob('*_create_blog_articles.rs')
+        (migrations / '2026_12_19_000000_create_products.rs').write_text(
+            article.read_text().replace('"blog_articles"', '"products"'))
         call('make:admin-resource', 'Product', '--module=Shop')
         assert (src / 'admin/resources/product_resource.rs').is_file()
         subprocess.run([*build, '--locked'], cwd=root, check=True)
         assert '/products' in call('admin:openapi')
+        for _ in range(2):
+            call('module:migrate', 'Shop', '--force')
+        with sqlite3.connect(db) as connection:
+            tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            assert {'products', 'shop_marker', 'blog_articles', 'forum_topics'} <= tables, tables
+            assert not tables.intersection({'admin_roles', 'users'}), tables
     print('Admin modules PASS')
 
 

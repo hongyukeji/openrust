@@ -520,7 +520,13 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 業務模組 {#business-modules}
 
-以 `admin,blog,forum` 編譯、遷移並授權後可管理自己的部落格草稿及論壇主題。單獨啟用 `blog` 或 `forum` 會帶入 `admin-api`。參照 `modules/blog`、`modules/forum` 的 `src/lib.rs` 註冊遷移和資源。範例提供 `/blog-articles`、`/forum-topics` 管理介面，尚無公開發佈流程。
+以 `admin,blog,forum` 編譯、遷移並授權後可管理自己的部落格草稿及論壇主題。單獨啟用 `blog` 或 `forum` 會帶入 `admin-api`。參照 `modules/blog` 和 `modules/forum`，在 `src/admin/resources/` 宣告資源，透過 `register_resource!` 登記。正式導覽只顯示已接入且目前帳號有權存取的入口。範例提供 `/blog-articles`、`/forum-topics` 管理介面，尚無公開發佈流程。
+
+新建的 Shop 模組在 `src/lib.rs` 匯出 `package_providers()`。`src/providers/mod.rs` 按檔名順序探索模組 `database/migrations/` 中的遷移。每個檔案提供父模組可見的 `Definition`。產生的 `build.rs` 追蹤目錄變化，增刪檔案後重新編譯並重啟。前綴提供相對於宿主的路徑，讓 `module:migrate Shop` 只選取 Shop 的遷移。
+
+```rust
+openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modules/shop");
+```
 
 ## 個人中心 {#profile}
 

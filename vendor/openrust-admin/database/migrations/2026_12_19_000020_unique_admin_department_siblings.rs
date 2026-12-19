@@ -1,20 +1,15 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
     schema::KeySelector,
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000020_unique_admin_department_siblings.rs",
-    &SiblingNames,
-)];
-
-struct SiblingNames;
+pub(super) struct Definition;
 const TABLE: &str = "admin_departments";
 const ORGANIZATION: &[&str] = &["organization_id", "name"];
 const SIBLINGS: &[&str] = &["organization_id", "parent_id", "name"];
 
-impl Migration for SiblingNames {
+impl Migration for Definition {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(replace(ctx, ORGANIZATION, SIBLINGS))
     }

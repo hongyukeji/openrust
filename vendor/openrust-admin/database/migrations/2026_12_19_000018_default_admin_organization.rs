@@ -1,19 +1,15 @@
 use openrust::database::{
     DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext, MigrationEntry},
+    migrations::{Migration, MigrationContext},
     query::Values,
 };
 
-pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "vendor/openrust-admin/database/migrations/2026_12_19_000018_default_admin_organization.rs",
-    &DefaultOrganization,
-)];
-struct DefaultOrganization;
+pub(super) struct Definition;
 const COMPANIES: &str = "admin_organizations";
 const DEPARTMENTS: &str = "admin_departments";
 const POSITIONS: &str = "admin_positions";
 
-impl Migration for DefaultOrganization {
+impl Migration for Definition {
     fn up<'a>(
         &'a self,
         context: &'a mut MigrationContext,

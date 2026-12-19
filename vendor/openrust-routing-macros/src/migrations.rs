@@ -15,6 +15,18 @@ pub(super) struct Declaration {
     visibility: Visibility,
     name: Ident,
     directory: LitStr,
+    prefix: Option<LitStr>,
+}
+
+fn validate_relative(path: &LitStr) -> Result<()> {
+    if path
+        .value()
+        .split('/')
+        .any(|part| matches!(part, "" | "." | "..") || part.contains(['\\', ':']))
+    {
+        return Err(Error::new(path.span(), "模块迁移路径须为相对目录"));
+    }
+    Ok(())
 }
 
 impl Parse for Declaration {
@@ -28,10 +40,26 @@ impl Parse for Declaration {
         input.parse::<Token![fn]>()?;
         let name = input.parse()?;
         input.parse::<Token![=]>()?;
+        let directory: LitStr = input.parse()?;
+        let prefix = if input.is_empty() {
+            None
+        } else {
+            input.parse::<Token![,]>()?;
+            let key: Ident = input.parse()?;
+            if key != "prefix" {
+                return Err(Error::new(key.span(), "迁移路径选项应为 prefix"));
+            }
+            input.parse::<Token![=]>()?;
+            let prefix: LitStr = input.parse()?;
+            validate_relative(&prefix)?;
+            validate_relative(&directory)?;
+            Some(prefix)
+        };
         Ok(Self {
             visibility,
             name,
-            directory: input.parse()?,
+            directory,
+            prefix,
         })
     }
 }
@@ -41,8 +69,15 @@ pub(super) fn expand(declaration: Declaration) -> Result<TokenStream> {
         visibility,
         name,
         directory,
+        prefix,
     } = declaration;
     let requested = directory.value();
+    // 发现文件相对于 crate，迁移器按宿主项目下的路径选择模块。
+    let mut source_root = PathBuf::new();
+    if let Some(prefix) = prefix {
+        source_root.push(prefix.value());
+    }
+    source_root.push(&requested);
     let path = manifest_directory(&directory)?.join(&requested);
     let files = migration_files(&path, &directory)?;
     let path = utf8_path(&path, &directory)?;
@@ -50,7 +85,7 @@ pub(super) fn expand(declaration: Declaration) -> Result<TokenStream> {
     let mut entries = Vec::new();
     for (index, file) in files.iter().enumerate() {
         let module = format_ident!("migration_{index}");
-        let source = PathBuf::from(&requested).join(file);
+        let source = source_root.join(file);
         let source = source.to_string_lossy().replace('\\', "/");
         modules.push(quote! { #[path = #file] mod #module; });
         entries.push(quote! {
@@ -156,4 +191,35 @@ fn migration_files(path: &Path, input: &LitStr) -> Result<Vec<String>> {
     }
     files.sort_unstable();
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Declaration;
+
+    #[test]
+    fn module_paths_stay_under_the_host_root() {
+        for path in [
+            "",
+            "/root",
+            "../escape",
+            "C:/windows",
+            "a\\b",
+            "./here",
+            "a//b",
+        ] {
+            for args in [
+                format!(r#""database/migrations", prefix = {path:?}"#),
+                format!(r#"{path:?}, prefix = "modules/shop""#),
+            ] {
+                assert!(syn::parse_str::<Declaration>(&format!("fn entries = {args}")).is_err());
+            }
+        }
+        for args in [
+            r#""database/migrations""#,
+            r#""database/migrations", prefix = "modules/shop""#,
+        ] {
+            assert!(syn::parse_str::<Declaration>(&format!("fn entries = {args}")).is_ok());
+        }
+    }
 }
