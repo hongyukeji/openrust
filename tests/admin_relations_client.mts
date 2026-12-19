@@ -29,6 +29,8 @@ const result = await client.POST('/blog-articles', {params:{header}, body:{
 }})
 if (!result.data) throw Error('创建失败')
 const path = {record:result.data.data.id}
+const exact=await client.GET('/blog-articles',{params:{query:{search:'Typed','min[id]':path.record,'max[id]':path.record}}})
+if(exact.data?.data.length!==1 || exact.data.data[0].id!==path.record) throw Error('范围与关键词筛选不一致')
 const params = {header,path}
 const detail = await client.GET('/blog-articles/{record}',{params:{path}})
 if(detail.data?.related?.tag_ids?.[0].label!=='Manuals'||detail.data.data.category_id!==topic.data.data.id) throw Error('详情缺少关联')

@@ -265,6 +265,8 @@ pub trait Resource: Send + Sync + 'static {
     const PROTECTED_FIELDS: &'static [&'static str] = &[];
     /// 仅在当前账号可见的文本列表列中搜索，任意列命中即可。
     const SEARCH: &'static [&'static str] = &[];
+    /// 开放包含边界的整数范围筛选。只接受声明过的可见列表列。
+    const RANGE_FILTERS: &'static [&'static str] = &[];
     const ACTIONS: &'static [Action] = &[];
     /// 在当前事务中按锁定的原值检查全部目标，检查通过后才调用动作。
     const ACTION_STATES: &'static [ActionState] = &[];
@@ -927,6 +929,13 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         || form
             .iter()
             .any(|f| f.name == "id" || f.write_rules.is_none())
+        || R::RANGE_FILTERS.iter().enumerate().any(|(i, &name)| {
+            R::TREE.is_some()
+                || R::RANGE_FILTERS[..i].contains(&name)
+                || !grid
+                    .iter()
+                    .any(|f| f.name == name && f.kind == FieldType::Integer)
+        })
         || R::SEARCH.iter().enumerate().any(|(i, &name)| {
             R::SEARCH[..i].contains(&name)
                 || !grid.iter().any(|f| {
@@ -1332,7 +1341,9 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
-                "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom
+                "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom,
+                "search_columns":R::SEARCH.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>(),
+                "range_filters":R::RANGE_FILTERS.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>()
             })),
         ).map(|response| response.with_header("cache-control","private, no-store"))
     })
@@ -1417,6 +1428,28 @@ fn listing<R: Resource>(
                 return Err(invalid("filter"));
             }
             query = query.r#where(field.name, "=", value);
+        }
+    }
+    let mut minima = BTreeMap::new();
+    for (key, op) in [("min", ">="), ("max", "<=")] {
+        let Some(bounds) = params.get(key) else {
+            continue;
+        };
+        for (name, value) in bounds.as_object().ok_or_else(|| invalid(key))? {
+            let field = grid
+                .iter()
+                .find(|field| field.name == name && R::RANGE_FILTERS.contains(&field.name))
+                .ok_or_else(|| invalid(key))?;
+            let bound = value
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok().filter(|n| n.to_string() == s))
+                .ok_or_else(|| invalid(key))?;
+            if key == "min" {
+                minima.insert(field.name, bound);
+            } else if minima.get(field.name).is_some_and(|min| *min > bound) {
+                return Err(invalid(key));
+            }
+            query = query.r#where(field.name, op, bound);
         }
     }
     let sort = match params.get("sort") {

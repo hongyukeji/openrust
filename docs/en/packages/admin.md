@@ -670,6 +670,8 @@ Use `const SEARCH: &'static [&'static str] = &["title", "summary"];` inside `imp
 
 `GET /blog-articles?search=Rust` matches the title or summary. The server groups those alternatives inside the current user's record scope, then applies filters and pagination. The trash and spreadsheet export use the same search rule. Hidden fields cannot affect matches or totals. If no searchable column remains, omit `search` or the endpoint returns 422. The keyword accepts up to 512 bytes and uses the database's LIKE pattern semantics for `%` and `_`.
 
+Declare `const RANGE_FILTERS: &'static [&'static str] = &["id"];` in `impl Resource`. Use `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` to match IDs 20 through 40 inclusive. Either bound can be omitted. Equal bounds select one value. Use readable integer columns in a non-tree grid and canonical signed 64-bit decimal values without extra leading zeros. Undeclared or inaccessible columns, overflow and reversed bounds return 422. The list, trash and export share the same conditions. Saved filters retain the bounds.
+
 ## Restrict an action by record state {#action-states}
 
 Inside `impl Resource`, restrict a registered publish action to drafts. Use a publicly readable text column in the grid. Declare at most one condition per action. Any listed value qualifies. The built-in UI hides unavailable row actions and requires every selected row across pages to qualify for a bulk action. After checking permissions and scope, the API locks each record and checks its current state. A mismatch returns 404 and cancels the whole batch. Version checks, field permissions and business validation still apply.

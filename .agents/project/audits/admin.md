@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 整数区间和组合筛选 {#integer-ranges}
+
+基于 `9afaa6798` 隔离源码，对照[组合过滤](https://filamentphp.com/docs/4.x/tables/filters/custom)。声明 `Resource::RANGE_FILTERS` 后，复用现有授权、`listing`、Query 和 ProTable。只接受列表可读、明确声明的整数列，不向树表和受限字段开放。博客文章开放 `id`，上下限都包含边界。前端全程用十进制文本，大小比较使用 `BigInt`，OpenAPI 标为 int64。其他客户端若需要超过安全整数范围应发送完整十进制文本，生成的 TS 客户端以普通编号验证。
+
+- 首次 `cargo build --locked --features admin,blog,forum` 触发 32 GB 停线。构建守卫持锁清理 67,256,197,120 字节，退出 75。重跑 192.40 秒正常完成。首轮 Chromium 对倒置区间未看到输入框错误，追查到 ProTable 在搜索模式下默认忽略规则。用 `form.ignoreRules = false` 恢复校验。`npm run build` 后重新嵌入前端，完整重跑。
+- `tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules` 在两进程三库实测单侧、闭区间、关键词组合、越界与非法结构、回收站和 Excel。`tests/admin_relations.py` 真实 Chromium 核对回车与按钮提交非法值无请求、订正后唯一命中、刷新和保存再加载 `9223372036854775807`、四宽度与原有关系编辑回归。`artisan admin:openapi` 导出，`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts` 验证关键词与双侧条件。
+- 守卫 `--package openrust-admin` 全特性 53 项、无默认特性 41 项通过，分别忽略 3、2 个预览。`--final-checks`、三语内容检查、VitePress 构建、浏览器、两基址各 6909 链接通过。最终命令退出 0，见 `target/tmp/admin-relations/{combined30*,ui30,browser30*,db30b-*,ts30b,b30b-*,docs30}.log`。未覆盖日期、时区、生产大表和 Windows。
+
 ## 2026-12-20 多列搜索和子表类型归属 {#column-search}
 
 在 `780b4cf47` 后的隔离源码（`58a1d5eee` 仅增加测试和交接）核对[多列检索设计](https://filamentphp.com/docs/4.x/tables/columns/overview)和本仓 Query 的 `where_nested`、`or_where_like`、`where_exact_text`、成员范围组合及导出消费者。未增加依赖。开发期 `Resource::SEARCH` 从可选单列改为静态文本列切片，默认空，单列写成 `&["title"]`。已更新所有仓内资源。HTTP 仍使用 `search`。树形目录限制到名称列。

@@ -36,6 +36,8 @@ type Schema = {
     sections?:FormSection[]
     create_layout?:FormLayout
     edit_layout?:FormLayout
+    search_columns?:string[]
+    range_filters?:string[]
     soft_deletes?:boolean
     selects?: Relation[]
     children?: ChildTable[]
@@ -111,6 +113,16 @@ function fieldInput(f: Field, form?:Schema['form'], step=false) {
     </Form.Item>
 }
 
+function rangeKeys(schema:Schema) {
+    return (schema.range_filters??[]).flatMap(name=>['min['+name+']','max['+name+']'])
+}
+
+// 不将数据库的 64 位主键转为 JS 浮点数。
+function validBound(value:string) {
+    return /^(0|-?[1-9][0-9]{0,18})$/.test(value) &&
+        BigInt(value)>=-9223372036854775808n && BigInt(value)<=9223372036854775807n
+}
+
 function listState(schema:Schema, grid:Field[]) {
     const query = new URLSearchParams(location.search)
     const positive = (key:string, fallback:number, max:number) => {
@@ -121,6 +133,10 @@ function listState(schema:Schema, grid:Field[]) {
     for (const field of grid) {
         const value = query.get(`filter[${field.name}]`)
         if (field.filterable && value && (!field.options || field.options.some(([key]) => key === value))) filters[field.name] = value
+    }
+    for(const key of rangeKeys(schema)) {
+        const value=query.get(key)
+        if(value && validBound(value))filters[key]=value
     }
     const keyword = schema.searchable ? query.get('search') ?? '' : ''
     return {filters, keyword:new TextEncoder().encode(keyword).length <= 512 ? keyword : '',
@@ -244,6 +260,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             if(!value || params.getAll(key).length!==1)return
             if(key==='search') {
                 if(!schema.searchable || new TextEncoder().encode(value).length>512)return
+            } else if(rangeKeys(schema).includes(key)) {
+                if(!validBound(value))return
             } else if(key==='sort') {
                 if(!grid.some(f=>f.sortable && (value===f.name || value==='-'+f.name)))return
             } else {
@@ -251,6 +269,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 if(!field || (field.options && !field.options.some(([v])=>v===value)))return
             }
             url.searchParams.set(key,value)
+        }
+        for(const name of schema.range_filters??[]) {
+            const low=params.get('min['+name+']'), high=params.get('max['+name+']')
+            if(low && high && BigInt(low)>BigInt(high))return
         }
         return url
     }
@@ -446,7 +468,25 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
     }))
-    if(schema.searchable)columns.unshift({title:grid.find(f=>f.name==='title')?.label??grid.find(f=>f.kind==='text'&&!f.options)?.label??rowText.records,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
+    const searchLabel=schema.search_columns?.map(key=>field(key).label).join(' / ') || rowText.records
+    if(schema.searchable)columns.unshift({title:searchLabel,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
+    for(const name of schema.range_filters??[]) {
+        const label=field(name).label
+        const min='min['+name+']', max='max['+name+']'
+        for(const key of [min,max])columns.push({
+            title:label+(key===min?' ≥':' ≤'),dataIndex:key,hideInTable:true,
+            fieldProps:{allowClear:true,maxLength:20},
+            formItemProps:{dependencies:[key===max?min:max],rules:[({getFieldValue})=>({
+                async validator(_, value) {
+                    if(!value)return
+                    if(!validBound(value))throw new Error(label+' · −9223372036854775808 … 9223372036854775807')
+                    const low=getFieldValue(min), high=getFieldValue(max)
+                    if(low && high && validBound(low)&&validBound(high)&&BigInt(low)>BigInt(high))
+                        throw new Error(label+' · '+low+' > '+high)
+                }
+            })]}
+        })
+    }
     const detailActions = panel?.mode==='view'&&panel.row ? recordActions(panel.row) : []
     columns.push({ title: rowText.actions, valueType: 'option', fixed: tree?undefined:'end', render: (_, row) => trashed?<Space>
         {can('restore_deleted')&&<Button type="link" disabled={saving} onClick={()=>mutate(resource+'/'+row.id+'/restore','POST',versions([row]))}>{trashText.restore}</Button>}
@@ -473,13 +513,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
             pagination={tree?false:{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
             expandable={tree?{expandedRowKeys:expanded,onExpandedRowsChange:keys=>setExpanded([...keys])}:undefined}
-            search={schema.searchable||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
-            form={{initialValues:{...initial.filters,searchTerm:initial.keyword}}}
+            search={schema.searchable||!!schema.range_filters?.length||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
+            form={{ignoreRules:false,initialValues:{...initial.filters,searchTerm:initial.keyword}}}
             onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(trashed?listUrl():pageUrl(resource))}}
             options={{fullScreen:true,density:true,reload:true,setting:true}}
             toolBarRender={()=>[
                 !trashed&&slot('toolbar'),
-                (schema.searchable||grid.some(f=>f.filterable||f.sortable))&&
+                (schema.searchable||!!schema.range_filters?.length||grid.some(f=>f.filterable||f.sortable))&&
                     <SavedFilters key="filters" scope={[adminHome,user,resource,trashed].join('.')} query={exportQuery} destination={savedUrl}/>,
                 trashAccess&&<Button key="trash" disabled={saving} onClick={switchList}>{trashed?rowText.records:trashText.trash}</Button>,
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
@@ -507,6 +547,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 const serial = ++sequence.current
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
                 if (searchTerm) query.set('search', String(searchTerm))
+                for(const key of rangeKeys(schema))if(filters[key])query.set(key,String(filters[key]))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
                 const subset = new URLSearchParams(query)

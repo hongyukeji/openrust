@@ -67,6 +67,7 @@ impl Resource for Articles {
     }];
     const SEARCH: &'static [&'static str] = &["title", "summary"];
     const DASHBOARD_COUNT: bool = true;
+    const RANGE_FILTERS: &'static [&'static str] = &["id"];
     const EXPORT: bool = true;
     const FORM_SECTIONS: &'static [FormSection] = &[
         FormSection::new("basics", "文章信息", &["title", "summary"]).columns(2),

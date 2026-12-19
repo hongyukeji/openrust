@@ -383,11 +383,22 @@ def check_search_columns(client, peer, sql):
     rows = peer.call(resource+path)
     assert rows['meta']['total']==2 and [r['id'] for r in rows['data']]==[one,two],rows
     assert peer.call(resource+path+'&per_page=1&page=2')['data'][0]['id']==two
+    bounds = f'&min[id]={two}&max[id]={two}'
+    exact = peer.call(resource+path+bounds)
+    assert exact['meta']['total']==1 and exact['data'][0]['id']==two
+    assert 'First' not in exported_grid(peer,resource,path+bounds)
+    assert peer.call(resource+path+'&max[id]='+str(one))['data'][0]['id']==one
+    assert not peer.call(resource+'?min[id]=9223372036854775807')['data']
+    for bad in ['max[id]=9223372036854775808','max[id]=01','min[id]=0.1','min=1','min[title]=1',
+                'max[id][]=1','min[id]=5&max[id]=4','max[revision]=3']:
+        peer.call(resource+'?'+bad,expected=422)
     sheet = exported_grid(peer,resource,path)
     assert 'First' in sheet and 'Outside author' not in sheet and 'Body only' not in sheet
     client.call(f'{resource}/{one}','DELETE',dict(versions={str(one):1}))
     assert [r['id'] for r in peer.call(resource+path)['data']]==[two]
     assert [r['id'] for r in peer.call(resource+'/trash'+path)['data']]==[one]
+    assert not peer.call(resource+'/trash'+path+bounds)['data']
+    print('Inclusive ranges, invalid inputs, integer bounds, scoped Excel and trash PASS',flush=True)
     client.call(resource+'?search[]=bad',expected=422)
     print('Multi-column search, scoped totals, export and trash PASS',flush=True)
 

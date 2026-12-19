@@ -245,6 +245,14 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     let grid = R::grid();
     let mut sorts = Vec::new();
     for f in &grid {
+        if R::RANGE_FILTERS.contains(&f.name) {
+            for key in ["min", "max"] {
+                params.push(query(
+                    &format!("{key}[{}]", f.name),
+                    json!({"type":"integer","format":"int64"}),
+                ));
+            }
+        }
         if f.filterable {
             let mut schema = json!({"type":"string"});
             choices(f, &mut schema);
