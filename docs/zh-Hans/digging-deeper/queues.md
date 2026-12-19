@@ -14,6 +14,8 @@
 
 Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务。默认情况下，通用队列读缓存失败时记录警告并继续执行；搜索同步遇到缓存服务错误时交由队列重试。
 
+若默认 Redis 副本可能返回旧标识，在所有派发端和 Worker 同时设置 `QUEUE_DEBOUNCE_STORE=database` 和 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`，并先迁移数据库缓存表。防抖 UUID 和等待窗口将通过指定缓存仓储读写，内建数据库仓储从写库读取。未指定仓储时沿用默认缓存。切换前先排空旧任务；已有键不会迁移，过期或清空指定仓储仍会丢失记录。
+
 若队列先于缓存恢复时不能执行归属不明的任务，请在所有 Worker 设置 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`。普通与隔离 Worker 在防抖标识缺失、无效或不可读时均按异常重试，不执行处理器或推进任务链。重试会消耗尝试次数；如果缓存已永久丢失或键已过期，须先按业务记录核对最新任务，再处置失败任务。此选项不能识别副本返回的过时但格式有效的 UUID。
 
 队列服务启动时会检查默认连接、数据库队列表名、批次表名，以及使用 `database-uuids` 时的失败任务表名。表名支持 `table` 或 `schema.table`。任务名称在任务中必须唯一，回调名称在回调中必须唯一。遇到冲突可通过 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名称。

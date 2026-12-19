@@ -14,6 +14,8 @@ If enqueueing returns an error, the producer attempts to restore the previous jo
 
 The worker skips a debounced job only when the cache identifies a different job by a valid UUID. By default, a cache read error logs a warning and lets a regular job run. Search synchronization propagates cache service errors for the queue to retry.
 
+If a default Redis replica might return stale IDs, migrate the database cache tables and set both `QUEUE_DEBOUNCE_STORE=database` and `QUEUE_DEBOUNCE_FAIL_CLOSED=true` on all producers and workers. The named store holds both the debounce UUID and wait window. The built-in database store reads from the writer. Leaving the store unset selects the default cache. Drain existing jobs before switching: keys are not migrated, and expiration or flushing the selected store still removes records.
+
 Set `QUEUE_DEBOUNCE_FAIL_CLOSED=true` on all workers if the queue may recover before the cache and ownership must be known. Regular and isolated workers treat missing, invalid or unreadable debounce IDs as exceptions without entering the handler or advancing the chain. Retries consume attempts. If the key expired or was lost permanently, reconcile the latest job against business records before retrying failed jobs. This option cannot detect a stale but valid UUID returned by a replica.
 
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.

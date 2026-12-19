@@ -29,6 +29,7 @@ pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigE
         "stop_on_lost_connection": get(env, "QUEUE_WORKER_STOP_ON_LOST_CONNECTION", true)?,
         // 缓存失联或丢失最新任务标识时，严格模式交由队列重试。
         "debounce_fail_closed": get(env, "QUEUE_DEBOUNCE_FAIL_CLOSED", false)?,
+        "debounce_store": get(env, "QUEUE_DEBOUNCE_STORE", Value::Null)?,
 
         /*
         |--------------------------------------------------------------------------

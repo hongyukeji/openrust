@@ -14,6 +14,8 @@
 
 Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作。預設情況下，一般佇列讀取快取失敗時記錄警告並繼續執行；搜尋同步遇到快取服務錯誤時交由佇列重試。
 
+若預設 Redis 副本可能回傳舊識別碼，在所有派送端及 Worker 同時設定 `QUEUE_DEBOUNCE_STORE=database` 和 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`，並先遷移資料庫快取表。去抖 UUID 與等待視窗將透過指定快取儲存區讀寫，內建資料庫儲存區從寫入端讀取。未指定時沿用預設快取。切換前先排空舊工作；既有鍵不會遷移，過期或清空指定儲存區仍會遺失紀錄。
+
 若佇列早於快取恢復時不能執行歸屬不明的工作，請在所有 Worker 設定 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`。一般與隔離 Worker 在去抖識別碼缺失、無效或無法讀取時均依例外重試，不執行處理器或推進工作鏈。重試會消耗嘗試次數；若快取已永久遺失或鍵已過期，須先依業務紀錄核對最新工作，再處理失敗工作。此選項無法辨識副本回傳的過時但格式有效的 UUID。
 
 佇列服務啟動時會檢查預設連線、資料庫佇列表名、批次表名，以及使用 `database-uuids` 時的失敗任務表名。表名支援 `table` 或 `schema.table`。任務名稱在任務中必須唯一，回呼名稱在回呼中必須唯一。遇到衝突可透過 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名稱。
