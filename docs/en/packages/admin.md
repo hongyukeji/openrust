@@ -352,6 +352,13 @@ Provide a host `categories` table with auto-incrementing `id`, `name` (80 charac
 
 `GET /categories?tree=1` returns the entire directory in ID order. Build the tree using `parent_id`. Regular requests remain paginated. PATCH `/categories/7` with `{"parent_id":2}` to move a branch or use 0 to return it to the root. Missing parents, self-links and descendants return 422. Deleting a non-leaf returns 409.
 
+To use the same tree editor for a small catalog, add this declaration to its `Resource` implementation. Pass the table used by `scope`, the parent column and the label column. Include both columns in the grid and detail views. Use an editable non-null integer parent with a default of 0 and a text label. Search by the label if enabled. Both fields must always be readable. The schema returns `tree.parent` and `tree.label`. Only visible parents can be selected. A hidden child still prevents deletion. Writes lock the directory in ID order, so measure contention before using this for a large tree.
+
+```rust
+const TREE: Option<openrust_admin::Tree> =
+    Some(openrust_admin::Tree::new("shop_shelves", "above", "title"));
+```
+
 ### Assignments and data access
 
 After `./artisan migrate`, open **Assignments** and search by name or ID. Filter the tree by organization, department (including descendants) or position. For example, call `GET /organization/users?with_assignments=1&assignment=departments:2&page=1`. Replace the filter with `companies:1` or `positions:3` to filter by organization or position. Results exclude you and paginate users, showing all assignments for each matching user. Omit `with_assignments` for just IDs and names.
@@ -571,7 +578,7 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 The resource connection owns the transaction. On creation, `creating` can set server defaults. The framework assigns the owner last. The async `before_save(actor, id, input)` hook receives read-only validated input and `None` for a new ID. Updates and deletions recheck scope and lock the row. The async `before_delete(actor, id)` hook can veto deletion.
 
-Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Custom actions and the built-in category tree manage their own transactions.
+Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions manage their own transactions.
 
 ## Display related fields {#relations}
 

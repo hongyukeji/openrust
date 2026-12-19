@@ -129,6 +129,8 @@ pub trait Resource: Send + Sync + 'static {
     const ABILITY: &'static str;
     /// 在工作台统计当前用户能列出的记录数。
     const DASHBOARD_COUNT: bool = false;
+    /// 启用分支移动、叶节点删除及完整树查询。
+    const TREE: Option<Tree> = None;
     /// 启用角色数据范围。列为服务器维护的用户编号，新增记录固定归当前用户。
     const OWNER_COLUMN: Option<&'static str> = None;
     /// 额外的角色范围，标识为 custom: 加 1～9 位小写字母、数字或下划线。
@@ -642,6 +644,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     }
     if !valid_path(R::PATH)
         || !valid_menu_group(R::MENU_GROUP)
+        || R::TREE.is_some_and(|tree| !tree.valid::<R>(&grid, &form, &detail))
         || R::OWNER_SCOPES.iter().any(|s| {
             R::OWNER_COLUMN.is_none()
                 || s.label.trim().is_empty()
@@ -1040,7 +1043,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             StatusCode::OK,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":fields,"actions":actions,
-                "category_tree":crate::categories::enabled::<R>(),
+                "tree":R::TREE,
                 "form":form,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
@@ -1172,9 +1175,7 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
             .await?
             .readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
-        if crate::categories::enabled::<R>()
-            && params.get("tree").and_then(Value::as_str) == Some("1")
-        {
+        if R::TREE.is_some() && params.get("tree").and_then(Value::as_str) == Some("1") {
             let rows = query
                 .select(crate::relation::columns::<R>(&grid))
                 .order_by_column("id", "asc")
@@ -1323,6 +1324,8 @@ async fn prepare<R: Resource>(
     Ok(Prepared { input, values })
 }
 
+mod tree;
+pub use tree::Tree;
 mod write;
 pub use write::Change;
 use write::{destroy, store, update};

@@ -352,6 +352,13 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 `GET /categories?tree=1` 按編號傳回完整目錄，依 `parent_id` 組樹。一般清單仍分頁。向 `/categories/7` PATCH `{"parent_id":2}` 移動分支，傳 0 回到頂層。不存在的上層、自身及後代傳回 422，刪除有子分類的節點傳回 409。
 
+小型商品目錄也能重用樹狀編輯器。在對應的 `Resource` 實作中加入以下宣告，依序傳入與 `scope` 相同的資料表名稱、父鍵、標題欄。清單和詳細資料都要包含這兩個可讀欄位。父鍵為可寫、非空、預設為 0 的整數，標題為文字。若啟用搜尋，依標題搜尋。兩欄皆不可設為受保護欄位。介面透過 `tree.parent` 和 `tree.label` 讀取欄位名稱。只能選取可見的上層，若有不可見子項也不能刪除。寫入時依 ID 順序鎖定目錄，大型目錄應先評估鎖定競爭。
+
+```rust
+const TREE: Option<openrust_admin::Tree> =
+    Some(openrust_admin::Tree::new("shop_shelves", "above", "title"));
+```
+
 ### 成員任職與資料範圍
 
 執行 `./artisan migrate` 後，在「成員任職」依姓名或編號搜尋，也可在組織樹選擇組織、部門（含下屬部門）或職位。獨立用戶端可用 `GET /organization/users?with_assignments=1&assignment=departments:2&page=1`。將篩選值換成 `companies:1` 或 `positions:3` 可依組織或職位查詢。結果排除本人，依使用者分頁，每人列出全部任職；省略 `with_assignments` 時只回傳編號和姓名。
@@ -571,7 +578,7 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 寫入使用資源連線的交易。新增時 `creating` 可補上伺服器初始值，框架最後設定擁有者。非同步 `before_save(actor, id, input)` 收到唯讀的已驗證輸入，新增時編號為 `None`。修改與刪除會在範圍內重新查詢並鎖定記錄。非同步 `before_delete(actor, id)` 可以拒絕刪除。
 
-非同步 `after_write(&Change)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。自訂動作和內建樹狀分類各有自己的交易流程。
+非同步 `after_write(&Change)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。樹狀資源使用相同的寫入掛鉤。自訂動作單獨管理交易。
 
 ## 顯示關聯欄位 {#relations}
 

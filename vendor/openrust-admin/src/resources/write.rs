@@ -64,7 +64,7 @@ pub(super) async fn create<R: Resource>(
 }
 
 async fn insert<R: Resource>(
-    tx: &Transaction,
+    tx: &mut Transaction,
     user: &Value,
     rows: Vec<Prepared>,
 ) -> Result<Vec<i64>, HttpError> {
@@ -72,9 +72,18 @@ async fn insert<R: Resource>(
     if !tx.belongs_to(&query.get_connection()?) {
         return Err(invalid("connection"));
     }
+    let directory = match R::TREE {
+        Some(tree) => Some(tree.lock(tx).await?),
+        None => None,
+    };
     let mut ids = Vec::with_capacity(rows.len());
     for row in rows {
-        let values = creating::<R>(user, row.values).await?;
+        let mut values = creating::<R>(user, row.values).await?;
+        if let (Some(tree), Some(dir)) = (R::TREE, &directory) {
+            // 只保存通过结构检查的父键，模块设置的默认值不得绕过目录范围。
+            let parent = dir.check_parent::<R>(tx, user, None, &row.input).await?;
+            values = values.set(tree.parent, parent);
+        }
         R::before_save(user, None, &row.input).await?;
         let id = query.insert_get_id(values, "id").await?;
         written::<R>(tx, user, id, Operation::Create).await?;
@@ -88,9 +97,6 @@ pub(super) fn store<R: Resource>(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
-        if crate::categories::enabled::<R>() {
-            return crate::categories::write(request, None, false).await;
-        }
         let row = input::<R>(request, &user, false).await?;
         let ids = create::<R>(&user, vec![row]).await?;
         Response::json(
@@ -118,9 +124,6 @@ async fn modify<R: Resource>(
 ) -> Result<Response, HttpError> {
     let id = record(request)?;
     let user = actor(request).await?;
-    if crate::categories::enabled::<R>() {
-        return crate::categories::write(request, Some(id), operation == Operation::Delete).await;
-    }
     let query = scoped::<R>(&user, operation)?.r#where("id", "=", id);
     let connection = query.get_connection()?;
     // 读取请求正文不占用事务。范围外的记录不能触发输入钩子。
@@ -141,7 +144,7 @@ async fn modify<R: Resource>(
 }
 
 async fn apply<R: Resource>(
-    tx: &Transaction,
+    tx: &mut Transaction,
     user: &Value,
     id: i64,
     operation: Operation,
@@ -151,6 +154,10 @@ async fn apply<R: Resource>(
     if !tx.belongs_to(&query.get_connection()?) {
         return Err(invalid("connection"));
     }
+    let directory = match R::TREE {
+        Some(tree) => Some(tree.lock(tx).await?),
+        None => None,
+    };
     if query
         .clone_query()
         .select(["id"])
@@ -162,11 +169,18 @@ async fn apply<R: Resource>(
         return Err(bad_record());
     }
     if let Some(row) = changes {
+        if let Some(dir) = directory {
+            dir.check_parent::<R>(tx, user, Some(id), &row.input)
+                .await?;
+        }
         R::before_save(user, Some(id), &row.input).await?;
         if query.update(row.values).await? == 0 && !query.exists().await? {
             return Err(bad_record());
         }
     } else {
+        if let Some(dir) = directory {
+            dir.check_delete(id)?;
+        }
         R::before_delete(user, id).await?;
         if query.delete().await? == 0 {
             return Err(bad_record());

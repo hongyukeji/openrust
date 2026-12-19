@@ -27,7 +27,7 @@ import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type Schema = {
-    category_tree?:boolean
+    tree?:{parent:string;label:string}
     form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean }[]; searchable: boolean
@@ -107,20 +107,22 @@ function listState(schema:Schema, grid:Field[]) {
 }
 
 type Branch = Row & { children?:Branch[] }
-function categoryRows(rows:Row[],term:string,status:unknown){
+function treeRows(rows:Row[],tree:NonNullable<Schema['tree']>,term:string,query:URLSearchParams){
+    const filters=Array.from(query.entries()).filter(([key])=>key.startsWith('filter['))
     const nodes=new Map<number,Branch>(rows.map(row=>[row.id,{...row}]))
     const visible=new Set<number>()
     for(const row of rows){
-        if(status&&row.status!==status||term&&!String(row.name).toLowerCase().includes(term.toLowerCase()))continue
+        if(filters.some(([key,value])=>String(row[key.slice(7,-1)])!==value))continue
+        if(term&&!String(row[tree.label]).toLowerCase().includes(term.toLowerCase()))continue
         let node=nodes.get(row.id)
         while(node&&!visible.has(node.id)){
             visible.add(node.id)
-            node=nodes.get(Number(node.parent_id))
+            node=nodes.get(Number(node[tree.parent]))
         }
     }
     const roots:Branch[]=[]
     for(const node of nodes.values())if(visible.has(node.id)){
-        const parent=nodes.get(Number(node.parent_id))
+        const parent=nodes.get(Number(node[tree.parent]))
         if(parent)(parent.children??=[]).push(node)
         else roots.push(node)
     }
@@ -139,15 +141,16 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number }>()
     const [categories,setCategories]=useState<Row[]>([])
     const [expanded,setExpanded]=useState<React.Key[]>([])
-    const tree=schema.category_tree
+    const tree=schema.tree
     const parentOptions=()=>{
+        if(!tree)return []
         const excluded=new Set([panel?.row?.id])
         const queue=[panel?.row?.id]
         while(queue.length){
             const parent=queue.pop()
-            if(parent)for(const row of categories)if(row.parent_id===parent&&!excluded.has(row.id)){excluded.add(row.id);queue.push(row.id)}
+            if(parent)for(const row of categories)if(row[tree.parent]===parent&&!excluded.has(row.id)){excluded.add(row.id);queue.push(row.id)}
         }
-        return [{id:0,value:0,title:treeText.rootCategory,pId:-1},...categories.filter(row=>!excluded.has(row.id)).map(row=>({id:row.id,pId:Number(row.parent_id),value:row.id,title:String(row.name)}))]
+        return [{id:0,value:0,title:treeText.rootCategory,pId:-1},...categories.filter(row=>!excluded.has(row.id)).map(row=>({id:row.id,pId:Number(row[tree.parent]),value:row.id,title:String(row[tree.label])}))]
     }
     const [saving, setSaving] = useState(false)
     const can = (name: string) => schema.actions.includes(name)
@@ -177,7 +180,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }, [])
     const display = (f: Field, row?: Row) => {
         const value = row?.[f.name]
-        if(tree&&f.name==='parent_id')return value?categories.find(c=>c.id===value)?.name:treeText.rootCategory
+        if(tree&&f.name===tree.parent)return value?categories.find(c=>c.id===value)?.[tree.label]:treeText.rootCategory
         if (value == null) return '—'
         if (f.kind === 'boolean') return value ? rowText.yes : rowText.no
         if (f.kind === 'textarea') return <Preview value={String(value)}/>
@@ -220,13 +223,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
-    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??(tree?{parent_id:panel.parent??0,status:'enabled'}:undefined)}
+    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??(tree?{[tree.parent]:panel.parent??0,...(resource==='categories'?{status:'enabled'}:{})}:undefined)}
         onFinish={values => {
             const changes={...values}
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
             return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', changes)
         }}>
-        {schema.writable.map(field).map(f=>tree&&f.name==='parent_id'?<Form.Item key={f.name} name={f.name} label={treeText.parentCategory} rules={[{required:true}]}>
+        {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
         </Form.Item>:fieldInput(f,schema.form))}
         <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
@@ -236,7 +239,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {loadError ? <Alert type="error" title={loadError}/> : fields ?? <Spin/>}
     </Card>
     const columns: ProColumns<Row>[] = grid.map(f => ({
-        title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name==='parent_id',
+        title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
@@ -302,7 +305,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                         query.forEach((value,key)=>{if(key!=='page'&&key!=='per_page')url.searchParams.set(key,value)})
                         history.replaceState(history.state,'',url)
                     }
-                    return {data:categoryRows(data,String(searchTerm??'').trim(),filters.status),success:true}
+                    return {data:treeRows(data,tree,String(searchTerm??'').trim(),query),success:true}
                 }
                 const result = await request<Row[]>(`${resource}?${query}`)
                 if (serial === sequence.current) {
@@ -1591,8 +1594,8 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
     if(error)return <Alert type="error" title={error}/>
     if(!schema)return <Spin delay={200}/>
     if('blocks' in schema)return <PageContent {...schema}/>
-    if(schema.category_tree){
-        const labels:Record<string,string>={name:categoryText.name,parent_id:treeText.parentCategory,description:categoryText.description,status:moduleText.status}
+    if(schema.tree&&resource==='categories'){
+        const labels:Record<string,string>={[schema.tree.label]:categoryText.name,[schema.tree.parent]:treeText.parentCategory,description:categoryText.description,status:moduleText.status}
         const fields=schema.fields.map(f=>({...f,label:labels[f.name]??f.label,options:f.options?.map(([key])=>[key,key==='enabled'?categoryText.enabled:categoryText.disabled] as [string,string])}))
         return <ResourceTable schema={{...schema,fields}} user={user} title={resourceTitle(item?.label&&item.label!=='分类管理'?item.label:categoryText.menu)}/>
     }

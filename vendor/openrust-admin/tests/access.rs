@@ -223,6 +223,10 @@ async fn article_sessions() -> TestApp {
         .await
         .unwrap();
     }
+    db.statement("CREATE TABLE shop_shelves(id INTEGER PRIMARY KEY,above INTEGER NOT NULL DEFAULT 0,title TEXT NOT NULL,owner INTEGER NOT NULL)",&[]).await.unwrap();
+    db.statement("INSERT INTO shop_shelves VALUES(1,0,'展示柜',1)", &[])
+        .await
+        .unwrap();
     app.artisan(["admin:user", "1"]).await.assert_successful();
     app
 }
@@ -465,6 +469,7 @@ fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
         })
         .with_route_files(openrust::foundation::configuration::Routing::default().api(|router:&mut openrust::routing::Router| {
             router.get("/briefing.js",page::component);
+            if SESSION { openrust_admin::register::<tree::Shelves>(router)?; }
             openrust_admin::register::<R>(router)
         }))
         .with_providers(providers)
@@ -582,6 +587,9 @@ async fn identity_obeys_custom_api_prefix_and_admission() {
         .assert_ok()
         .assert_json_path("data.id", 7);
 }
+
+#[path = "access/tree.rs"]
+mod tree;
 
 #[tokio::test]
 async fn category_branches_move_without_cycles_or_orphans() {

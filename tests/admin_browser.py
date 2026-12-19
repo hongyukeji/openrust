@@ -51,6 +51,8 @@ def check_dashboard(page, base):
     widget = page.locator('[data-widget="briefing"]')
     expect(widget).to_contain_text("审核提示")
     expect(widget.locator('admin-editor')).to_have_text('编辑账号 1')
+    # 工作台各组独立加载。刷新前等待图表请求结束，避免 WebKit 将中断的请求视为页面错误。
+    expect(page.locator('.legend a').first).to_be_visible()
     page.route('**/schemas/briefing', lambda route: route.fulfill(status=503, json={'message': 'Widget unavailable'}))
     page.reload()
     expect(widget.locator('.ant-alert-error')).to_be_visible()
@@ -71,6 +73,7 @@ def check_dashboard(page, base):
     with page.expect_response('**/articles?*') as all_rows:
         page.locator('.metrics a[href*="/articles"]').click()
     assert 'filter' not in all_rows.value.url
+    expect(page.locator('.resource-grid')).to_be_visible()
 
 
 def check(browser, base, device):
@@ -117,6 +120,18 @@ def check(browser, base, device):
     page.keyboard.press('Escape')
     expect(drawer).to_be_hidden()
     check_dashboard(page, base)
+    page.goto(base + '/shelves?locale=en')
+    shelf = page.locator('tr[data-row-key="1"]')
+    expect(shelf).to_contain_text('展示柜')
+    shelf.get_by_role('button', name='Add subcategory').click()
+    drawer = page.get_by_role('dialog')
+    expect(drawer).to_contain_text('展示柜')
+    title = '子类-' + browser.browser_type.name
+    drawer.locator('input#title').fill(title)
+    with page.expect_response('**/service/admin/v1/shelves') as created:
+        drawer.get_by_role('button', name='Save').click()
+    assert created.value.status == 201
+    expect(page.locator('tr.ant-table-row-level-1').get_by_text(title, exact=True)).to_be_visible()
     for path, label in [('organization', 'التعيينات'), ('media', 'رفع ملف'), ('menus', 'المجموعة')]:
         with page.expect_response(f'**/service/admin/v1/{path}*') as response:
             page.goto(f'{base}/{path}?locale=ar')

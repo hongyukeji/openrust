@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 通用树形资源 {#resource-tree}
+
+基线 `3048c229c`，macOS 隔离源码，沿用[三包验收](#module-layout)的守卫和临时目录。内置分类与商品目录共用 `Resource::TREE`、写入事务和生命周期钩子，移除分类类型特判。开发期 Schema 用 `tree` 中的父键和标题列取代 `category_tree`，独立客户端需要同步更新。
+
+- 工作流 `admin-resource-hooks` 执行 `--package openrust-admin --all-features`、`--package openrust-admin --no-default-features` 和 `--final-checks`，均退出 0。包测试分别 51、39 项通过，手工入口分别 3、2 项忽略。原分类移动测试和 [shelves](../../../vendor/openrust-admin/tests/access/tree.rs) 消费者用 SQLite 实测 `parent_id/name`、`above/title` 两种约定。验证标题规范化、隐藏上级拒绝、隐藏子项阻止删除、非法默认父键无法绕过校验、跨账号更新 404、循环拒绝和正常移动。Schema 未输出表名。
+- `npm run build --prefix vendor/openrust-admin/resources/js` 通过，提交嵌入资产。沿用[浏览器入口](#dashboard-extensions)验证三个浏览器。WebKit 初跑时刷新打断图表请求，在刷新前显式等待图例后整套复跑退出 0。三种视口均在商品目录选择展示柜新增子类，POST 201，列表正确嵌套，页面无异常。
+- 三语文档构建和两组浏览器检查退出 0，两种基址各 6879 条章节锚点。完整目录写锁只适用于小型树，本批未实测大目录、跨进程并发移动及 MySQL、PostgreSQL 的树形专用场景。商品目录是消费者夹具，博客分类、论坛版块真实业务留在专项。
+
 ## 2026-12-19 模块开关、菜单覆盖和工作台区块 {#dashboard-extensions}
 
 macOS 隔离源码，基线 `b45e9c73d`。沿用[三包验收](#module-layout)的守卫和临时目录约束。
