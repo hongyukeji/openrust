@@ -18,6 +18,8 @@ struct Briefing;
 impl Page for Briefing {
     const PATH: &'static str = "briefing";
     const LABEL: &'static str = "编辑简报";
+    const MENU_GROUP: Option<&'static str> = Some("编辑部");
+    const DASHBOARD_ORDER: Option<u16> = Some(10);
     fn blocks(
         request: &mut openrust::http::Request,
     ) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
@@ -93,7 +95,43 @@ async fn page_scope_and_menu_follow_permission_changes() {
     app.get("/service/admin/v1/menus?7")
         .await
         .unwrap()
-        .assert_json_path("data.1.label", "编辑简报");
+        .assert_json_path("data.1.label", "编辑简报")
+        .assert_json_path("data.1.group", "编辑部")
+        .assert_json_path("data.1.dashboard_order", 10);
+    gate.define("admin.menus.manage", |_, _| {
+        Box::pin(async { Ok(true.into()) })
+    });
+    // 用户可以移出默认分组，不能通过菜单请求提升为工作台区块或更改区块优先级。
+    let save = http::Request::put("/service/admin/v1/menus?7")
+        .header("accept", "application/json")
+        .header("content-type", "application/json")
+        .header("sec-fetch-site", "same-origin")
+        .body(Body::from(
+            json!({
+                "original":[
+                    {"resource":"articles","label":"文章"},
+                    {"resource":"briefing","label":"编辑简报","group":"编辑部"}
+                ],
+                "items":[
+                    {"resource":"articles","label":"文章","dashboard_order":1},
+                    {"resource":"briefing","label":"编辑简报","group":null,"dashboard_order":2}
+                ]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    app.call(save).await.unwrap().assert_status(204);
+    app.get("/service/admin/v1/menus?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.0", json!({"resource":"articles","label":"文章"}))
+        .assert_json_path(
+            "data.1",
+            json!({"resource":"briefing","label":"编辑简报","dashboard_order":10}),
+        );
+    gate.define("admin.menus.manage", |_, _| {
+        Box::pin(async { Ok(false.into()) })
+    });
     gate.define("admin.pages.briefing.view", |_, _| {
         Box::pin(async { Ok(false.into()) })
     });

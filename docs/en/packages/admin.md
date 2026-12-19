@@ -282,6 +282,8 @@ struct Briefing;
 impl Page for Briefing {
     const PATH: &'static str = "briefing";
     const LABEL: &'static str = "Briefing";
+    const MENU_GROUP: Option<&'static str> = Some("Editorial");
+    const DASHBOARD_ORDER: Option<u16> = Some(10);
     fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
         Box::pin(async move {
             let (id, _) = openrust::auth::user_id(request).await?
@@ -295,6 +297,8 @@ impl Page for Briefing {
 }
 openrust_admin::register_page!(Briefing);
 ```
+
+`MENU_GROUP` supplies the initial menu group on a `Page` or `Resource`. A saved placement takes precedence, including a saved entry without a group. Set `Page::DASHBOARD_ORDER` to show the page blocks on the home dashboard as well. Lower numbers come first, then the resource path. Omit it for a standalone page. Each widget loads independently through the existing authorized page endpoint. Changes to the menu payload cannot grant access or select new widgets.
 
 The built-in `Text`, `Statistic` and `Details` blocks display plain text, a statistic and a list of key-value pairs. Before `load` returns in `config/mod.rs`, add `values.insert("admin".into(), serde_json::json!({"title":"Editorial","primary":"#00796b","components":"/admin-components.js"}));`. Rebuild and refresh your configuration cache. All three settings are optional. Use a six-digit hex color and a root-relative, same-origin module path.
 

@@ -48,6 +48,13 @@ def check_navigation(page, mobile):
 
 def check_dashboard(page, base):
     page.goto(base + '?locale=en')
+    widget = page.locator('[data-widget="briefing"]')
+    expect(widget).to_contain_text("审核提示")
+    expect(widget.locator('admin-editor')).to_have_text('编辑账号 1')
+    page.route('**/schemas/briefing', lambda route: route.fulfill(status=503, json={'message': 'Widget unavailable'}))
+    page.reload()
+    expect(widget.locator('.ant-alert-error')).to_be_visible()
+    page.unroute('**/schemas/briefing')
     legend = page.locator('.legend a').first
     expect(legend).to_be_visible()
     count = int(legend.locator('strong').inner_text())

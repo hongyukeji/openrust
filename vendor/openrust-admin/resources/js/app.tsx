@@ -1257,7 +1257,7 @@ function PublicImage({value='',onChange,abilities,editable,id,avatar}:{value?:st
 const [images,used,unused,dropFile,fileLimit,deleteFiles,blockedFiles,cleanupLabel,cleanupNote,uploadReport,retryFiles,uploaded,waiting,removeNote]=language==='zh-Hans'?
     ['图片','已引用','未引用','点击或拖入文件上传','每次请选择 1～20 个文件','批量删除','请先取消勾选仍被引用的文件','重试清理','已从媒体库移除，磁盘文件待清理','上传结果','重试失败项','已上传','等待上传','确认永久删除以下文件？']:language==='zh-Hant'?
     ['圖片','已引用','未引用','按一下或拖入檔案上傳','每次請選擇 1～20 個檔案','批次刪除','請先取消勾選仍被引用的檔案','重試清理','已從媒體庫移除，磁碟檔案待清理','上傳結果','重試失敗項','已上傳','等待上傳','確認永久刪除以下檔案？']:
-    ['Images','In use','Unused','Click or drop files to upload','Select 1–20 files at a time','Delete selected','Deselect files still in use first','Retry cleanup','Removed from the library; disk cleanup pending','Upload results','Retry failed files','Uploaded','Waiting','Permanently delete these files?']
+    ['Images','In use','Unused',language==='en'?'Click or drop files to upload':moduleText.uploadFile,'Select 1–20 files at a time','Delete selected','Deselect files still in use first','Retry cleanup','Removed from the library; disk cleanup pending','Upload results','Retry failed files','Uploaded','Waiting','Permanently delete these files?']
 type UploadItem={file:File;id?:number;error?:string}
 type MediaFolder=Pick<Attachment,'id'|'name'|'user_id'>
 const [cropLabel,cropNote,saveCopy,widthLabel,heightLabel,cropError]=language==='zh-Hans'?
@@ -1561,6 +1561,25 @@ function PageContent({blocks}: CustomPage) {
     </Space>
 }
 
+// 单个模块的渲染错误只影响这个工作台区块。
+class WidgetBoundary extends React.Component<{children:React.ReactNode;label:string}> {
+    state={failed:false}
+    static getDerivedStateFromError(){return {failed:true}}
+    render(){
+        return this.state.failed?<Alert type="error" title={this.props.label}/>:this.props.children
+    }
+}
+
+function DashboardWidgets({menus,user}:{menus:MenuItem[];user:number}){
+    const widgets=menus.filter(item=>item.dashboard_order!==undefined)
+        .sort((a,b)=>a.dashboard_order!-b.dashboard_order!||a.resource.localeCompare(b.resource,'en'))
+    return widgets.map(item=><section aria-label={item.label} data-widget={item.resource} key={`${user}:${item.resource}`}>
+        <WidgetBoundary label={item.label}>
+            <ResourcePage user={user} resource={item.resource} item={item}/>
+        </WidgetBoundary>
+    </section>)
+}
+
 function ResourcePage({resource,user,item}:{resource:string;user:number;item?:MenuItem}) {
     const [schema,setSchema]=useState<Schema|CustomPage>()
     const [error,setError]=useState('')
@@ -1797,7 +1816,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory avatarUrl={avatarUrl} devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata} managesScopes={managesScopes}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
-                menus && abilities && user!==undefined ? <Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}
+                menus && abilities && user!==undefined ? <><Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/>{!resource&&<DashboardWidgets user={user} menus={menus}/>}</> : <Skeleton active/>}
             </main>
         </div>
     </Layout>

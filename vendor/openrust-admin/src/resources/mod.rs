@@ -124,6 +124,8 @@ pub struct Action {
 pub trait Resource: Send + Sync + 'static {
     const PATH: &'static str;
     const LABEL: &'static str = Self::PATH;
+    /// 首次生成菜单时的默认分组。已保存的菜单优先。
+    const MENU_GROUP: Option<&'static str> = None;
     const ABILITY: &'static str;
     /// 在工作台统计当前用户能列出的记录数。
     const DASHBOARD_COUNT: bool = false;
@@ -255,6 +257,7 @@ struct Entry {
     describe: fn(&mut Value),
     dashboard: Option<DashboardScope>,
     label: &'static str,
+    menu_group: Option<&'static str>,
     ability: &'static str,
     writable: bool,
     export: bool,
@@ -277,13 +280,30 @@ impl Entry {
 
 #[derive(Default)]
 pub struct Registry {
-    pub(crate) pages: std::sync::RwLock<BTreeMap<&'static str, &'static str>>,
+    pages: std::sync::RwLock<BTreeMap<&'static str, page::PageInfo>>,
     entries: std::sync::RwLock<BTreeMap<&'static str, Entry>>,
     #[cfg(feature = "settings")]
     pub(crate) settings: std::sync::RwLock<BTreeMap<&'static str, &'static str>>,
 }
 
+fn valid_menu_group(group: Option<&str>) -> bool {
+    group.is_none_or(|label| !label.trim().is_empty() && label.chars().count() <= 100)
+}
+
 impl Registry {
+    pub(crate) fn menu_defaults(&self, path: &str) -> (Option<&'static str>, Option<u16>) {
+        if let Some(page) = self.pages.read().expect("后台页面注册表锁中毒").get(path) {
+            return (page.group, page.dashboard_order);
+        }
+        let group = self
+            .entries
+            .read()
+            .expect("后台资源注册表锁中毒")
+            .get(path)
+            .and_then(|entry| entry.menu_group);
+        (group, None)
+    }
+
     pub fn dictionaries(&self) -> BTreeMap<&'static str, crate::dictionary::Binding> {
         let mut bindings = BTreeMap::new();
         for (path, entry) in self.entries() {
@@ -407,8 +427,8 @@ impl Registry {
                 add(key, entry.label, action.map(|a| a.label));
             }
         }
-        for (path, label) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
-            add(super::page::ability(path), label, None);
+        for (path, info) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
+            add(super::page::ability(path), info.label, None);
         }
         #[cfg(feature = "settings")]
         for (group, label) in self.settings.read().expect("后台设置注册表锁中毒").iter() {
@@ -513,9 +533,9 @@ pub async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, 
         .read()
         .expect("后台页面注册表锁中毒")
         .clone();
-    for (path, label) in pages {
+    for (path, info) in pages {
         if gate.allows(&super::page::ability(path), &[]).await? {
-            items.insert(path.to_owned(), label.to_owned());
+            items.insert(path.to_owned(), info.label.to_owned());
         }
     }
     if openrust::support::facades::Url::route("admin.api.notifications", &[], false).is_ok() {
@@ -621,6 +641,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         actions.insert("import");
     }
     if !valid_path(R::PATH)
+        || !valid_menu_group(R::MENU_GROUP)
         || R::OWNER_SCOPES.iter().any(|s| {
             R::OWNER_COLUMN.is_none()
                 || s.label.trim().is_empty()
@@ -731,6 +752,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             None
         },
         label: R::LABEL,
+        menu_group: R::MENU_GROUP,
         ability: R::ABILITY,
         writable: !form.is_empty(),
         export: cfg!(feature = "excel") && R::EXPORT,

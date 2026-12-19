@@ -13,7 +13,18 @@ use serde_json::json;
 pub trait Page: Send + Sync + 'static {
     const PATH: &'static str;
     const LABEL: &'static str;
+    /// 只在宿主尚未保存该入口时使用的分组。
+    const MENU_GROUP: Option<&'static str> = None;
+    /// 设为 Some 后在工作台复用已授权的页面区块，数字小的排在前面。
+    const DASHBOARD_ORDER: Option<u16> = None;
     fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>>;
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct PageInfo {
+    pub label: &'static str,
+    pub group: Option<&'static str>,
+    pub dashboard_order: Option<u16>,
 }
 
 /// 仅渲染文本和结构化数据，组件由应用在 Rust 侧组合。
@@ -60,6 +71,7 @@ pub fn register_page<P: Page>(router: &mut Router) -> Result<(), RoutingError> {
         || P::PATH.len() > 100
         || P::LABEL.chars().count() > 100
         || P::LABEL.trim().is_empty()
+        || !super::valid_menu_group(P::MENU_GROUP)
         || pages.contains_key(P::PATH)
         || registry.has_resource(P::PATH)
     {
@@ -67,7 +79,14 @@ pub fn register_page<P: Page>(router: &mut Router) -> Result<(), RoutingError> {
             source: format!("后台页面 {} 定义无效或路径重复", P::PATH).into(),
         });
     }
-    pages.insert(P::PATH, P::LABEL);
+    pages.insert(
+        P::PATH,
+        PageInfo {
+            label: P::LABEL,
+            group: P::MENU_GROUP,
+            dashboard_order: P::DASHBOARD_ORDER,
+        },
+    );
     drop(pages);
     let gate = App::get_container()?.make::<GateRegistry>()?;
     let permission = ability(P::PATH);

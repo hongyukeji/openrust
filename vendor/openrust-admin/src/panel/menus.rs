@@ -20,9 +20,12 @@ struct Item {
     personal: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     personal_tasks: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dashboard_order: Option<u16>,
 }
 
 fn project(
+    registry: &crate::panel::Registry,
     mut remaining: BTreeMap<String, String>,
     rows: &[openrust::database::Row],
 ) -> Result<Vec<Item>, HttpError> {
@@ -39,6 +42,7 @@ fn project(
                     .try_get::<Option<i64>>("parent_id")?
                     .and_then(|id| groups.get(&id).cloned());
                 items.push(Item {
+                    dashboard_order: registry.menu_defaults(&resource).1,
                     resource,
                     label,
                     group,
@@ -49,12 +53,16 @@ fn project(
             _ => {}
         }
     }
-    items.extend(remaining.into_iter().map(|(resource, label)| Item {
-        resource,
-        label,
-        group: None,
-        personal: false,
-        personal_tasks: false,
+    items.extend(remaining.into_iter().map(|(resource, label)| {
+        let (group, dashboard_order) = registry.menu_defaults(&resource);
+        Item {
+            resource,
+            label,
+            group: group.map(str::to_owned),
+            dashboard_order,
+            personal: false,
+            personal_tasks: false,
+        }
     }));
     Ok(items)
 }
@@ -67,12 +75,11 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .order_by_column("id", "asc")
             .get_rows()
             .await?;
-        let mut items = project(remaining, &rows)?;
+        let registry = App::make::<crate::panel::Registry>().await?;
+        let mut items = project(&registry, remaining, &rows)?;
         // 位置由宿主指定，只标记已经获准显示的页面，保存菜单时不采纳客户端的位置声明。
         let configured = Config::get("admin.personal_pages")?.unwrap_or_default();
-        let tasks = App::make::<crate::panel::Registry>()
-            .await?
-            .personal_tasks();
+        let tasks = registry.personal_tasks();
         for item in &mut items {
             item.personal_tasks = tasks && item.resource == "todos";
             item.personal = item.resource == "notifications"
@@ -145,7 +152,8 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .get_rows()
             .await?;
         if let Some(before) = original {
-            let current = project(allowed, &existing)?;
+            let registry = App::make::<crate::panel::Registry>().await?;
+            let current = project(&registry, allowed, &existing)?;
             let visible = current
                 .iter()
                 .filter(|item| seen.contains(item.resource.as_str()));

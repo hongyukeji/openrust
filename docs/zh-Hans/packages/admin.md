@@ -282,6 +282,8 @@ struct Briefing;
 impl Page for Briefing {
     const PATH: &'static str = "briefing";
     const LABEL: &'static str = "编辑简报";
+    const MENU_GROUP: Option<&'static str> = Some("编辑部");
+    const DASHBOARD_ORDER: Option<u16> = Some(10);
     fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
         Box::pin(async move {
             let (id, _) = openrust::auth::user_id(request).await?
@@ -295,6 +297,8 @@ impl Page for Briefing {
 }
 openrust_admin::register_page!(Briefing);
 ```
+
+在 `Page` 或 `Resource` 上用 `MENU_GROUP` 指定初始分组。管理员保存的菜单位置优先，包括明确取消分组。`Page::DASHBOARD_ORDER` 让同一组页面区块也显示在工作台，数值小的在前，同值按路径排序。省略时仅显示独立页面。每个区块组独立调用已有的页面接口并检查权限，某一组失败不影响其他内容。修改菜单提交数据不能授权或增加工作台区块。
 
 内置 `Text`、`Statistic` 和 `Details` 分别展示纯文本、统计值和键值列表。在 `config/mod.rs` 的 `load` 返回前加入 `values.insert("admin".into(), serde_json::json!({"title":"编辑部","primary":"#00796b","components":"/admin-components.js"}));`，重编并更新配置缓存。三个配置项均可省略。主色使用六位十六进制，组件模块使用同源绝对路径。
 

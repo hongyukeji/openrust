@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 模块开关、菜单覆盖和工作台区块 {#dashboard-extensions}
+
+macOS 隔离源码，基线 `b45e9c73d`。沿用[三包验收](#module-layout)的守卫和临时目录约束。
+
+- 工作流 `admin-modes` 执行 `python3 -B tests/admin_modes.py` 退出 0。锁定重编 6 次，先用独立 SQLite 空宿主验证 `admin-api`、`blog`、`forum`，分别核对模块表、路由、菜单、登录和授权读写，三者均无后台页面和脚本。再用同一宿主依次运行 `admin,blog,forum`、`admin`、`admin,blog,forum`。两个业务资源停用后菜单和路由消失，表和正文保留，恢复后按原 ID 可读。每轮重跑迁移，账本不变。这里切换的是编译特性，未据此认定安装器卸载、在途任务排空或用户定制升级通过。
+- 工作流 `admin-resource-hooks` 的 `--package openrust-admin --all-features`、`--package openrust-admin --no-default-features` 分别 50、38 项通过，手工入口分别忽略 3、2 项。扩展页默认分组可由宿主取消。提交菜单里的伪造区块顺序无效，撤权后直接读返回 403 且导航隐藏。初次扩充测试遗漏撤回临时菜单管理权限，已在夹具收回后保持原完整列表断言。`--final-checks` 全仓格式和严格 Clippy 通过。
+- `npm run build --prefix vendor/openrust-admin/resources/js` 通过类型检查和打包。用 `ADMIN_PREVIEW_PORT=<隔离端口> cargo test --locked -p openrust-admin --all-features --test access -- --ignored --exact browser_preview --nocapture` 启动，另跑 `python3 -B tests/admin_browser.py --port <同一端口>` 退出 0。WebKit iPhone 13、Chromium Pixel 5 模拟视口和 Firefox 桌面验证真实会话、页面区块及同源组件、503 不影响工作台其余区域、图表下钻、阿拉伯语布局和撤权。发现上传按钮回退英文，改为复用现有译文并重建嵌入资产。未使用真机，未模拟组件渲染异常。
+- 三语文档构建及 `check_browser.mjs` 通过，`check_scope.mjs` 首次检查第二个站点路径时超时，原样单独复跑退出 0，双路径各 6879 条章节锚点。Vite 保留包体积提示。用户现场验收、全部页面和业务闭环仍待完成。
+
 ## 2026-12-19 资源写入钩子与生成安全默认值 {#resource-hooks}
 
 基线 `be2a82005`，验收代码树 `0f907181b`，macOS 隔离源码。以下命令沿用[三包验收](#module-layout)的守卫，工作流为 `admin-modules-main`、`admin-resource-hooks` 和 `admin-modules-docs`。
