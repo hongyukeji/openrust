@@ -31,12 +31,46 @@ pub(crate) fn selects_database(url: &url::Url) -> bool {
 impl Redis {
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         let url = env.get_utf8("REDIS_URL")?.unwrap_or(LOCAL);
-        if url::Url::parse(url).is_ok_and(|parsed| selects_database(&parsed)) {
-            return Ok(Self::on_server(url, None, None));
+        let mut redis = if url::Url::parse(url).is_ok_and(|parsed| selects_database(&parsed)) {
+            Self::on_server(url, None, None)
+        } else {
+            let database = __read_section_env(env, &["REDIS_DB"])?.unwrap_or(0);
+            let cache = __read_section_env(env, &["REDIS_CACHE_DB"])?.unwrap_or(1);
+            Self::on_server(url, Some(database), Some(cache))
+        };
+        if let Some((service, urls)) = Self::sentinel_from_env(env)? {
+            for connection in redis.connections.values_mut() {
+                connection.source = Source::Sentinel {
+                    url: url.into(),
+                    service: service.clone(),
+                    urls: urls.clone(),
+                };
+            }
         }
-        let database = __read_section_env(env, &["REDIS_DB"])?.unwrap_or(0);
-        let cache = __read_section_env(env, &["REDIS_CACHE_DB"])?.unwrap_or(1);
-        Ok(Self::on_server(url, Some(database), Some(cache)))
+        Ok(redis)
+    }
+
+    /// 骨架与类型化配置共用哨兵环境变量，部分配置不能静默回退到静态主机。
+    pub fn sentinel_from_env(
+        env: &Environment,
+    ) -> Result<Option<(String, Vec<String>)>, ConfigError> {
+        let service = env.get_utf8("REDIS_SENTINEL_SERVICE")?;
+        let urls = env.get_utf8("REDIS_SENTINEL_URLS")?;
+        if service.is_none() && urls.is_none() {
+            return Ok(None);
+        }
+        let service = service.unwrap_or_default().trim();
+        let urls: Vec<_> = urls
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if service.is_empty() || urls.is_empty() {
+            return Err(invalid("redis.sentinel", "非空服务名和哨兵地址列表"));
+        }
+        Ok(Some((service.into(), urls)))
     }
 
     fn on_server(url: &str, database: Option<u32>, cache: Option<u32>) -> Self {
@@ -109,6 +143,14 @@ impl ConnectionConfig {
         };
         match &self.source {
             Source::Url(url) => node(url),
+            Source::Sentinel { url, service, urls } => {
+                if service.trim().is_empty() || urls.is_empty() {
+                    return Err(invalid("redis.sentinel", "非空服务名和哨兵地址列表"));
+                }
+                let mut config = node(url)?;
+                config["sentinel"] = json!({"service":service,"urls":urls});
+                Ok(config)
+            }
             Source::Cluster(nodes) => {
                 if nodes.is_empty() || self.database.unwrap_or(0) != 0 {
                     return Err(invalid("redis.clusters", "非空节点列表和数据库 0"));
@@ -124,6 +166,18 @@ impl ConnectionConfig {
 
     pub fn new(url: impl Into<String>) -> Self {
         Self::from_source(Source::Url(url.into()))
+    }
+
+    pub fn sentinel(
+        url: impl Into<String>,
+        service: impl Into<String>,
+        urls: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self::from_source(Source::Sentinel {
+            url: url.into(),
+            service: service.into(),
+            urls: urls.into_iter().map(Into::into).collect(),
+        })
     }
 
     pub fn cluster(nodes: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -162,6 +216,11 @@ impl ConnectionConfig {
 #[non_exhaustive]
 pub enum Source {
     Url(String),
+    Sentinel {
+        url: String,
+        service: String,
+        urls: Vec<String>,
+    },
     Cluster(Vec<String>),
 }
 
@@ -169,6 +228,7 @@ impl fmt::Debug for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Url(_) => "Url([redacted])",
+            Self::Sentinel { .. } => "Sentinel([redacted])",
             Self::Cluster(_) => "Cluster([redacted])",
         })
     }

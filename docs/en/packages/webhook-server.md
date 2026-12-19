@@ -340,6 +340,8 @@ Concurrency slots use the framework cache. Set `WEBHOOK_SERVER_CONCURRENCY_CACHE
 
 ### Inspect deliveries and attempts {#inspect}
 
+Run `./artisan webhook-server:review failed --scope=billing --limit=50` to list failed or expired deliveries. Replace `failed` with `unknown` to find deliveries with a retained attempt of unknown outcome, even if they later succeeded. Applications can call `DeliveryStore::review_deliveries(DeliveryReview::Unknown, None, 50)`. The sets can overlap. The query reads the writer and returns only `delivery_ids` and `next_after` for the scope, with a page size of 1 to 100. Pass a non-null cursor to `--after`. Restart periodically to catch status changes behind the cursor. Reconcile message IDs with the receiver before pruning attempts. Reviewing never triggers a replay.
+
 Use `./artisan webhook-server:inspect <id> --scope=<scope>` for a delivery ID. Add `--message` for the internal message ID returned by `publish`. Add `--attempts --limit=25` for an attempt page, then pass the returned `next_after` to `--after` if another page exists. All timestamps are Unix seconds. `--database` selects a named database connection.
 
 Results include state, timing, HTTP status and bounded attempt outcomes. Published message summaries include the event type, schema version and original delivery IDs. The package does not mount a diagnostics HTTP route. Authorize the scope in the application before calling the read-only `DeliveryStore` methods. Give Artisan access to trusted operators because the command accepts a database and scope. Diagnostics contain no request URL, body, headers, signing material or remote response body.

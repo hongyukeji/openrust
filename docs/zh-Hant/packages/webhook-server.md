@@ -340,6 +340,8 @@ Worker 依投遞策略和 `Retry-After` 算出延遲，將原任務釋放回已�
 
 ### 查詢投遞與嘗試 {#inspect}
 
+執行 `./artisan webhook-server:review failed --scope=billing --limit=50` 列出失敗或過期的投遞。將 `failed` 換成 `unknown` 可找出仍保留結果不明嘗試的投遞，包括後來成功的投遞。應用程式可呼叫 `DeliveryStore::review_deliveries(DeliveryReview::Unknown, None, 50)`。兩類可能重疊。查詢只從寫入資料庫回傳目前範圍的 `delivery_ids` 與 `next_after`，每頁 1 至 100 筆。將非空游標傳給 `--after`，定期從頭複查游標之前的狀態變化。請在清理嘗試歷程前依訊息 ID 與接收方核對，查詢不會自動重放。
+
 使用 `./artisan webhook-server:inspect <id> --scope=<scope>` 查詢投遞 ID。查詢 `publish` 回傳的內部訊息 ID 時加入 `--message`。加入 `--attempts --limit=25` 讀取一頁嘗試，下一頁透過 `--after` 傳入回傳的 `next_after`。時間欄位以 Unix 秒表示。使用 `--database` 選擇具名資料庫連線。
 
 查詢回傳狀態、時間、HTTP 狀態碼與有限的嘗試結果。已發布訊息的摘要另包含事件類型、schema 版本和首次投遞 ID。套件不註冊診斷 HTTP 路由，應用程式授權範圍後可呼叫 `DeliveryStore` 的唯讀方法。Artisan 允許選擇資料庫及範圍，僅交由可信維運人員。診斷輸出不包含請求 URL、本文、Header、簽章材料或遠端回應本文。

@@ -970,6 +970,8 @@ Both methods return affected rows and skip individual model saves and events. An
 
 ### Updating values and JSON paths {#updating-model-values}
 
+For concurrent edits, add a non-null integer column such as `lock_version` starting at `0`. On a declared model, call `post.update_if_version("lock_version", expected, values! { title: "New title" }).await?`. If the current primary key and expected version match, a single statement updates the row and increments the version, then the model reloads. A `false` result leaves the instance unchanged. Reload and resolve the conflict. All writers must follow the same version rule. Like `update_values`, this bypasses model hooks. Assign only simple column names, excluding the primary key and version. A reload error does not imply rollback.
+
 Use `update_values` with `values!` when the database should calculate a value or update a JSON path. A query’s `scalar_subquery()` supplies an expression for a single result value. Arrow-separated keys address nested JSON objects, and `[n]` addresses an array element. SQLite, MySQL, and PostgreSQL support these JSON path assignments.
 
 ```rust

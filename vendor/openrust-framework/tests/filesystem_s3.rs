@@ -417,6 +417,76 @@ async fn acl_disabled_backend_does_not_report_a_public_write_as_successful() {
     service.clear().await;
 }
 
+#[tokio::test]
+async fn enforced_private_upload_requires_public_access_blocks_before_and_after_put() {
+    use axum::{
+        Router,
+        extract::Request,
+        http::{Method, StatusCode},
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let writes = Arc::new(AtomicUsize::new(0));
+    let checks = Arc::new(AtomicUsize::new(0));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let count = writes.clone();
+    let router=Router::new().fallback(move |request:Request| {
+        let count=count.clone();
+        let checks=checks.clone();
+        async move {
+            let query=request.uri().query().unwrap_or_default();
+            let body=if query.starts_with("ownershipControls") {
+                "<OwnershipControls><Rule><ObjectOwnership>BucketOwnerEnforced</ObjectOwnership></Rule></OwnershipControls>".to_owned()
+            } else if query.starts_with("publicAccessBlock") {
+                let enabled=matches!(checks.fetch_add(1,SeqCst),1..=3);
+                format!("<PublicAccessBlockConfiguration><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>{enabled}</RestrictPublicBuckets></PublicAccessBlockConfiguration>")
+            } else if query.starts_with("acl") {
+                r#"<AccessControlPolicy><Owner><ID>owner</ID></Owner><AccessControlList><Grant><Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CanonicalUser"><ID>owner</ID></Grantee><Permission>FULL_CONTROL</Permission></Grant></AccessControlList></AccessControlPolicy>"#.to_owned()
+            } else if request.method()==Method::PUT && !request.headers().contains_key("x-amz-acl") {
+                count.fetch_add(1,SeqCst);
+                String::new()
+            } else {return (StatusCode::BAD_REQUEST,String::new());};
+            (StatusCode::OK,body)
+        }
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let repository = Repository::new(BTreeMap::from([(
+        "filesystems".into(),
+        json!({"default":"s3","disks":{"s3":{
+            "driver":"s3","bucket":"private-test","region":"us-east-1","endpoint":format!("http://{address}"),
+            "key":"test","secret":"test","use_path_style_endpoint":true,"throw":true
+        }}}),
+    )]));
+    let disk = FilesystemManager::new(Arc::new(repository), PathBuf::from("."))
+        .disk(None)
+        .unwrap();
+    let put = |visibility| {
+        disk.put_with_options(
+            "snapshot",
+            b"body",
+            WriteOptions {
+                visibility: Some(visibility),
+            },
+        )
+    };
+    assert!(matches!(
+        put(Visibility::Public).await,
+        Err(FilesystemError::UnsupportedOperation)
+    ));
+    assert!(matches!(
+        put(Visibility::Private).await,
+        Err(FilesystemError::UnsupportedOperation)
+    ));
+    assert_eq!(writes.load(SeqCst), 0);
+    assert!(put(Visibility::Private).await.unwrap());
+    assert!(matches!(
+        put(Visibility::Private).await,
+        Err(FilesystemError::PublishOutcomeUnknown)
+    ));
+    assert_eq!(writes.load(SeqCst), 2);
+    server.abort();
+}
+
 async fn anonymous_status(service: &Service, key: &str) -> u16 {
     use tokio::io::AsyncWriteExt as _;
 

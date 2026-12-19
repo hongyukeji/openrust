@@ -223,6 +223,7 @@ async fn advance_run(
             queue: run.queue,
         });
     }
+    let claimed_at = tokio::time::Instant::now();
     let (record, entries, lease) = match store.claim_for(id, LEASE, scheduled_for).await? {
         Claim::Claimed {
             run,
@@ -250,7 +251,16 @@ async fn advance_run(
                 context.flush();
                 context.add_many(saved.logged);
                 context.add_many_hidden(saved.hidden);
-                advance_claimed(store, record, entries, lease, scheduled_for, replacements).await
+                advance_claimed(
+                    store,
+                    record,
+                    entries,
+                    lease,
+                    scheduled_for,
+                    replacements,
+                    claimed_at,
+                )
+                .await
             },
             Default::default(),
             Default::default(),
@@ -266,6 +276,7 @@ async fn advance_claimed(
     lease: Lease,
     scheduled_for: Option<Timestamp>,
     replacements: HashMap<String, String>,
+    mut last_renewal: tokio::time::Instant,
 ) -> Result<Advanced> {
     let id = record.id;
     let registration = match __Registration::find(&record.workflow) {
@@ -286,9 +297,10 @@ async fn advance_claimed(
         &*store,
         &run,
         &lease,
+        &mut last_renewal,
         (registration.handle)(record.input.clone(), Arc::clone(&run)),
     )
-    .await;
+    .await?;
     let handle = match restored {
         Some(Ok(handle)) => handle,
         Some(Err(error)) => {
@@ -301,7 +313,15 @@ async fn advance_claimed(
             .await
             .map_err(|error| error.into_error())?
     });
-    let Some(driven) = renewing(&*store, &run, &lease, drive(&run, handle)).await else {
+    let Some(driven) = renewing(
+        &*store,
+        &run,
+        &lease,
+        &mut last_renewal,
+        drive(&run, handle),
+    )
+    .await?
+    else {
         return Ok(Advanced::Lost);
     };
     let mut ending = run.state().ending.take();
@@ -422,31 +442,47 @@ async fn renewing<F: Future>(
     store: &dyn ErasedStore,
     run: &Run,
     lease: &Lease,
+    last: &mut tokio::time::Instant,
     future: F,
-) -> Option<F::Output> {
+) -> Result<Option<F::Output>> {
     let mut future = pin!(future);
     let period = LEASE / 3;
-    let mut renewals = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
     loop {
-        tokio::select! {
-            output = &mut future => return Some(output),
-            _ = renewals.tick() => match store.renew(run.id(), lease, LEASE).await {
-                Ok(true) => {},
-                Ok(false) => match store.find(run.id()).await {
-                    Ok(Some(record)) if record.status == Status::Cancelled => {
-                        // 取消后让已开始的步骤收尾，并在工作流操作边界停止推进。
-                        run.state().ending.get_or_insert(Ending::Lost);
-                        return Some(future.await);
-                    }
-                    Ok(_) => return None,
-                    Err(error) => {
-                        crate::report(error);
-                        return None;
-                    }
-                },
-                Err(error) => crate::report(error),
+        // 恢复输入和执行共享同一租期。进程暂停后先复核所有权，再轮询业务代码。
+        let deadline = *last + LEASE;
+        let renew_at = *last + period;
+        let mut timer = pin!(tokio::time::sleep_until(renew_at));
+        let ready = poll_fn(|cx| {
+            if tokio::time::Instant::now() >= renew_at || timer.as_mut().poll(cx).is_ready() {
+                Poll::Ready(None)
+            } else {
+                future.as_mut().poll(cx).map(Some)
             }
+        })
+        .await;
+        if let Some(output) = ready {
+            return Ok(Some(output));
         }
+        let started = tokio::time::Instant::now();
+        if started >= deadline {
+            return Err(
+                std::io::Error::new(std::io::ErrorKind::TimedOut, "工作流租约已超时").into(),
+            );
+        }
+        if tokio::time::timeout_at(deadline, store.renew(run.id(), lease, LEASE)).await?? {
+            *last = started;
+            continue;
+        }
+        if store
+            .find(run.id())
+            .await?
+            .is_some_and(|record| record.status == Status::Cancelled)
+        {
+            // 取消后让已开始的步骤收尾，并在工作流操作边界停止推进。
+            run.state().ending.get_or_insert(Ending::Lost);
+            return Ok(Some(future.await));
+        }
+        return Ok(None);
     }
 }
 

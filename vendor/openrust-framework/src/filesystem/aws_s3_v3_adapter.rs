@@ -628,6 +628,13 @@ impl AwsS3V3Adapter {
     }
 
     async fn ensure_acl_writable(&self, client: &Client) -> FilesystemResult<()> {
+        if self.owner_enforced(client).await? {
+            return Err(FilesystemError::UnsupportedOperation);
+        }
+        Ok(())
+    }
+
+    async fn owner_enforced(&self, client: &Client) -> FilesystemResult<bool> {
         // Some compatible servers return success for PutObjectAcl on enforced buckets.
         // Use the ownership policy when available, while allowing least-privilege clients
         // that can write an object ACL but cannot read the bucket's ownership controls.
@@ -644,19 +651,42 @@ impl AwsS3V3Adapter {
                     })
                 }) =>
             {
-                Err(FilesystemError::UnsupportedOperation)
+                Ok(true)
             }
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(false),
             Err(error) => match classify_error(&error) {
-                FilesystemError::NotFound | FilesystemError::UnsupportedOperation => Ok(()),
+                FilesystemError::NotFound | FilesystemError::UnsupportedOperation => Ok(false),
                 _ if error
                     .raw_response()
                     .is_some_and(|response| response.status().as_u16() == 403) =>
                 {
-                    Ok(())
+                    Ok(false)
                 }
                 error => Err(error),
             },
+        }
+    }
+
+    // 禁用 ACL 不代表桶是私有的。仅在四项公共访问阻止均已确认时省略私有 ACL。
+    async fn check_private_bucket(&self, client: &Client) -> FilesystemResult<()> {
+        let result = client
+            .get_public_access_block()
+            .bucket(&self.config.bucket)
+            .send()
+            .await
+            .map_err(|error| classify_error(&error))?;
+        if result
+            .public_access_block_configuration()
+            .is_some_and(|block| {
+                block.block_public_acls() == Some(true)
+                    && block.ignore_public_acls() == Some(true)
+                    && block.block_public_policy() == Some(true)
+                    && block.restrict_public_buckets() == Some(true)
+            })
+        {
+            Ok(())
+        } else {
+            Err(FilesystemError::UnsupportedOperation)
         }
     }
 
@@ -690,16 +720,23 @@ impl AwsS3V3Adapter {
         let visibility = visibility.or(self.config.visibility);
         let key = self.key(path);
         let client = self.client().await;
-        if visibility.is_some() {
-            self.ensure_acl_writable(client).await?;
-        }
+        let acl = if visibility.is_some() && self.owner_enforced(client).await? {
+            if visibility != Some(Visibility::Private) {
+                return Err(FilesystemError::UnsupportedOperation);
+            }
+            self.check_private_bucket(client).await?;
+            None
+        } else {
+            visibility.map(canned_acl)
+        };
+        let bucket_private = visibility.is_some() && acl.is_none();
         let first = read_part(reader).await?;
         if first.len() < PART_SIZE {
             client
                 .put_object()
                 .bucket(&self.config.bucket)
                 .key(&key)
-                .set_acl(visibility.map(canned_acl))
+                .set_acl(acl)
                 .body(ByteStream::from(first))
                 .send()
                 .await
@@ -709,7 +746,7 @@ impl AwsS3V3Adapter {
                 .create_multipart_upload()
                 .bucket(&self.config.bucket)
                 .key(&key)
-                .set_acl(visibility.map(canned_acl))
+                .set_acl(acl)
                 .send()
                 .await
                 .map_err(|error| classify_error(&error))?;
@@ -732,7 +769,9 @@ impl AwsS3V3Adapter {
 
         if let Some(expected) = visibility {
             // Some compatible servers accept canned ACL headers without applying them.
-            if !matches!(self.get_visibility(path).await, Ok(actual) if actual == expected) {
+            if !matches!(self.get_visibility(path).await, Ok(actual) if actual == expected)
+                || (bucket_private && self.check_private_bucket(client).await.is_err())
+            {
                 return Err(FilesystemError::PublishOutcomeUnknown);
             }
         }

@@ -917,6 +917,29 @@ def exercise(binary, env, log, receiver, driver, sql):
             assert inspect("message", mid, expected=403, auth=False) == {}
             assert private_payload.decode() not in json.dumps(metadata)
         assert inspect("delivery", published["delivery_ids"][0])["state"] == "pending"
+        assert inspect("failed", "first") == {"delivery_ids": [], "next_after": None}
+        assert inspect("unknown", "first", auth=False, expected=403) == {}
+        assert inspect("failed", "invalid", expected=422) == {}
+        assert inspect("unknown", "first", limit=0, expected=422) == {}
+        failed_ids = []
+        for key in ("excluded", "exhausted"):
+            delivery = submit(key, "exclude-503", body=private_payload)
+            assert '"failed"' in send(delivery)
+            failed_ids.append(delivery)
+        low, high = sorted(failed_ids)
+        assert inspect("failed", "first", limit=1) == {"delivery_ids": [low], "next_after": low}
+        assert inspect("failed", low, limit=1) == {"delivery_ids": [high], "next_after": None}
+        uncertain = submit("transport-disconnected")
+        send(uncertain)
+        assert inspect("unknown", "first") == {"delivery_ids": [uncertain], "next_after": None}
+        review = "webhook-server:review"
+        assert json.loads(command(review, "failed", "--scope", SCOPE, "--after", low)) == inspect("failed", low)
+        assert json.loads(command(review, "unknown", "--scope", SCOPE)) == inspect("unknown", "first")
+        for kind in ("failed", "unknown"):
+            assert json.loads(command(review, kind, "--scope", "another-tenant")) == {"delivery_ids": [], "next_after": None}
+        command(review, "failed", "--scope", SCOPE, "--limit=101", success=False)
+        command(review, "unknown", "--scope", SCOPE, "--after=invalid", success=False)
+        assert attempts(uncertain) == "1\tunknown\t0"
         print(f"{driver}: 出站诊断 HTTP、Artisan、Worker、分页、范围隔离与脱敏通过")
         return
 

@@ -9,6 +9,8 @@ pub use diagnostics::{
 };
 pub use dispatch_recovery::DispatchBacklog;
 mod identity;
+mod ordering;
+pub use ordering::{WebhookVersionTable, advance_version};
 mod lease;
 mod replay;
 mod retention;

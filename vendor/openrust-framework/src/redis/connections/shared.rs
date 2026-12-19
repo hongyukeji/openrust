@@ -14,36 +14,51 @@ pub(super) struct Shared(Arc<Server>);
 
 struct Server {
     client: Client,
+    discovery: Option<super::discovery::Discovery>,
     config: ConnectionManagerConfig,
     current: Mutex<Option<Arc<Session>>>,
 }
 
 struct Session {
+    address: ::redis::ConnectionAddr,
     manager: ConnectionManager,
     answered: Mutex<Instant>,
 }
 
 impl Shared {
-    pub(super) fn new(client: Client, config: ConnectionManagerConfig) -> Self {
+    pub(super) fn new(
+        client: Client,
+        config: ConnectionManagerConfig,
+        discovery: Option<super::discovery::Discovery>,
+    ) -> Self {
         Self(Arc::new(Server {
             client,
+            discovery,
             config,
             current: Mutex::new(None),
         }))
     }
 
-    fn session(&self) -> RedisResult<Arc<Session>> {
+    async fn session(&self) -> RedisResult<Arc<Session>> {
+        let client = match &self.0.discovery {
+            Some(d) => Some(d.primary().await?),
+            None => None,
+        };
+        let client = client.as_ref().unwrap_or(&self.0.client);
         let mut current = self
             .0
             .current
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if let Some(session) = current.as_ref() {
+        if let Some(session) = current.as_ref()
+            && &session.address == client.get_connection_info().addr()
+        {
             return Ok(session.clone());
         }
         let manager =
-            ConnectionManager::new_lazy_with_config(self.0.client.clone(), self.0.config.clone())?;
+            ConnectionManager::new_lazy_with_config(client.clone(), self.0.config.clone())?;
         let session = Arc::new(Session {
+            address: client.get_connection_info().addr().clone(),
             manager,
             answered: Mutex::new(Instant::now()),
         });
@@ -63,11 +78,14 @@ impl Shared {
             .is_some_and(|active| Arc::ptr_eq(active, used))
         {
             *current = None;
+            if let Some(discovery) = &self.0.discovery {
+                discovery.invalidate(&used.address);
+            }
         }
     }
 
     async fn checked(&self) -> RedisResult<Arc<Session>> {
-        let session = self.session()?;
+        let session = self.session().await?;
         let idle = session
             .answered
             .lock()
@@ -82,7 +100,7 @@ impl Shared {
             {
                 Err(error) if unusable(&error) => {
                     self.forget(&session);
-                    return self.session();
+                    return self.session().await;
                 }
                 Ok(_) => session.answered(),
                 Err(_) => {}

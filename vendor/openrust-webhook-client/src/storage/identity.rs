@@ -126,12 +126,12 @@ impl EventIdentity {
     }
 }
 
-fn hash_field(context: &mut Context, bytes: &[u8]) {
+pub(super) fn hash_field(context: &mut Context, bytes: &[u8]) {
     context.update(&(bytes.len() as u64).to_be_bytes());
     context.update(bytes);
 }
 
-fn hex(context: Context) -> String {
+pub(super) fn hex(context: Context) -> String {
     context
         .finish()
         .as_ref()

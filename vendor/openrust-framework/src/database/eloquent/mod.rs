@@ -125,6 +125,7 @@ pub use observer::Observer;
 pub use persistence::{
     __BindDeclaredKey, __CompareDeclaredKey, __DeclaredKey, __delete_declared, __destroy,
     __fresh_declared, __refresh_declared, __same_declared_connection, __update_declared_values,
+    __update_declared_version,
 };
 #[doc(hidden)]
 pub(crate) use persistence::{UpdateGuard, save_guarded_update};

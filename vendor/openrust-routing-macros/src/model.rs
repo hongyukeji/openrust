@@ -1624,6 +1624,20 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 }
             }
 
+            /// 按当前主键和预期版本原子更新。未命中时保留实例；命中时递增版本并回读。
+            #[track_caller]
+            #vis fn update_if_version(&mut self, column: &str, expected: i64, values: ::openrust::database::Values) -> impl ::core::future::Future<
+                Output = ::openrust::database::DatabaseResult<bool>
+            > + ::core::marker::Send + '_ {
+                let write = #framework::__update_declared_version(self, #bound_key, column, expected, values);
+                let refresh = self.refresh();
+                async move {
+                    if write.await? == 0 { return Ok(false); }
+                    refresh.await?;
+                    Ok(true)
+                }
+            }
+
             /// 判断两个实例的当前主键和数据库连接是否相同。
             #[must_use]
             #vis fn is(&self, other: &Self) -> bool {

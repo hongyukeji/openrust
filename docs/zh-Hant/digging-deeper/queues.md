@@ -593,6 +593,8 @@ Rust Worker 在進入執行作用域前，將較大的工作嘗試、鏈與批�
 
 工作流名稱、屬性名稱及值會逐字比對，包括大小寫及尾端空格。同一屬性不可指定互相衝突的值。依條件取消時，記憶體與資料庫儲存會在寫入前持鎖複核條件。程式中可使用 `openrust::workflow::cancel(id).matching(filter).await?`，其中 `filter` 是 `openrust::workflow::store::Filter`，單筆取消忽略 `limit`。自訂儲存預設先讀取再取消；需要原子複核時請在 `Store::cancel_matching` 中使用同一把鎖或交易。
 
+輸入還原與執行共用相同租約截止時間。暫停後恢復時，Worker 先處理已到期的續租，再輪詢操作。續租出錯或逾時會停止本次推進，進入佇列例外路徑。請排程 `workflow:recover` 接管到期租約。停止 Future 無法撤銷外部副作用。
+
 `workflow:recover` 為已到期的待執行和等待中執行個體保留掃描時的喚醒時間，`workflow:retry` 保留本次重試寫入的時間。若領取前排程已改變，Worker 會略過舊任務。已收到通知或租約失效的執行個體仍可立即喚醒，不必等到未來的排程時間。
 
 先用 `./artisan workflow:recover --dry-run --limit=100 --json` 預覽 `preview_ids`，移除 `--dry-run` 執行。`--limit` 限制掃描數量（1 至 10000），預設掃描全部。將執行結果中非空的 `next_cursor` 傳給下一次的 `--after=<ID>`。單筆派送失敗不阻塞後續執行，命令回傳 1，失敗編號列在 `failed_ids`。修復連線後從頭掃描，避免遺漏游標之前的失敗項目或新到期項目。

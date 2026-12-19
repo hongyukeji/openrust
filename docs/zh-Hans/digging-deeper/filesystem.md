@@ -232,7 +232,7 @@ pub async fn store_attachment(request: &mut Request) -> openrust::Result<Respons
 
 Unix 上公开和私有文件权限分别是 `0644` 和 `0600`。新子目录使用磁盘的目录可见性配置。可用 `WriteOptions` 覆盖单次写入的可见性，通过 `get_visibility` 和 `set_visibility` 管理已有文件。Windows 写入使用文件系统 ACL，显式可见性变更目前支持 Unix。
 
-S3 可见性使用对象 ACL。未指定可见性时，写入沿用存储桶的访问控制。显式可见性需要存储桶支持 ACL，确认设置结果还需要读取 ACL 的权限。实际匿名可访问性取决于存储桶策略及服务是否执行 ACL。
+S3 未指定可见性时沿用存储桶的访问控制。显式可见性通常使用对象 ACL，写后需读取 ACL 确认。对于 `BucketOwnerEnforced` 桶，显式私有上传在确认桶级阻止公共访问的四项设置全部开启后省略 ACL，写后再次核对设置与对象 ACL。需要 `s3:GetBucketOwnershipControls`、`s3:GetBucketPublicAccessBlock` 和 `s3:GetObjectAcl`。写后无法确认会返回 `PublishOutcomeUnknown`，请先核对对象再重试。该模式不支持公开上传或修改 ACL。实际访问仍取决于桶策略及服务的执行情况。
 
 #### 自定义 Unix 权限 {#local-permissions}
 

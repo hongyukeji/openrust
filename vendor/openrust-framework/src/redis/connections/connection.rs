@@ -14,6 +14,7 @@ use crate::redis::commands::expiry_seconds;
 use super::{
     Subscription,
     cluster::{Cluster, ClusterTransport},
+    discovery::Discovery,
     shared::Shared,
 };
 use crate::redis::{RedisError, RedisFuture, RedisResult, Value, backend};
@@ -32,6 +33,7 @@ pub struct Connection {
 
 struct Standalone {
     client: Client,
+    discovery: Option<Discovery>,
     config: ConnectionManagerConfig,
 }
 
@@ -75,12 +77,29 @@ impl Connection {
     /// 通过原生 redis 客户端配置创建惰性连接，供自定义连接器复用。
     pub fn new(client: Client, config: ConnectionManagerConfig, prefix: String) -> Self {
         Self {
-            client: Backend::Standalone(Box::new(Standalone { client, config })),
+            client: Backend::Standalone(Box::new(Standalone {
+                client,
+                config,
+                discovery: None,
+            })),
             connect_timeout: Duration::from_secs(5),
             transport: OnceCell::new(),
             prefix,
             events: None,
         }
+    }
+
+    pub(crate) fn with_sentinel(mut self, service: String, urls: Vec<String>) -> RedisResult<Self> {
+        let Backend::Standalone(server) = &mut self.client else {
+            return Err(RedisError::InvalidConfiguration);
+        };
+        server.discovery = Some(Discovery::new(
+            &server.client,
+            service,
+            urls,
+            self.connect_timeout,
+        )?);
+        Ok(self)
     }
 
     pub(crate) fn with_connect_timeout(mut self, timeout: Duration) -> Self {
@@ -247,8 +266,11 @@ impl Connection {
         let config = AsyncConnectionConfig::new()
             .set_connection_timeout(Some(self.connect_timeout))
             .set_response_timeout(None);
-        standalone
-            .client
+        let client = match &standalone.discovery {
+            Some(discovery) => discovery.primary().await.map_err(backend)?,
+            None => standalone.client.clone(),
+        };
+        client
             .get_multiplexed_async_connection_with_config(&config)
             .await
             .map_err(backend)
@@ -312,6 +334,7 @@ impl Connection {
                     Backend::Standalone(standalone) => Ok(Transport::Standalone(Shared::new(
                         standalone.client.clone(),
                         standalone.config.clone(),
+                        standalone.discovery.clone(),
                     ))),
                     Backend::Cluster(cluster) => cluster
                         .client
@@ -442,6 +465,7 @@ impl Connection {
         }
         Subscription::open(
             standalone.client.clone(),
+            standalone.discovery.clone(),
             self.connect_timeout,
             names,
             pattern,

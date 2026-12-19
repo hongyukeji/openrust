@@ -970,6 +970,8 @@ pub async fn save_readings() -> DatabaseResult<(u64, u64)> {
 
 ### 更新模型值與 JSON 路徑 {#updating-model-values}
 
+並行編輯時，為資料表增加非空整數版本欄，例如初始值為 `0` 的 `lock_version`。在宣告式模型上呼叫 `post.update_if_version("lock_version", expected, values! { title: "新標題" }).await?`。目前主鍵與預期版本同時符合時，資料庫以單一陳述式更新並遞增版本，然後重新讀取執行個體。回傳 `false` 表示未命中，執行個體保留原狀，請重新查詢並處理衝突。所有寫入端須遵守相同版本規則。此入口與 `update_values` 一樣略過模型掛鉤，指定值僅接受簡單欄名，不能指定主鍵或版本欄。重新讀取失敗不代表寫入已回滾。
+
 使用 `update_values` 和 `values!` 讓資料庫計算指定值或更新 JSON 路徑。查詢的 `scalar_subquery()` 可作為單值運算式參與指定。用箭頭分隔巢狀物件的鍵，用 `[n]` 指定陣列元素。SQLite、MySQL 和 PostgreSQL 支援這些 JSON 路徑指定。
 
 ```rust

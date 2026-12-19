@@ -224,6 +224,47 @@ pub fn __update_declared_values<M: Model>(
 
 #[doc(hidden)]
 #[track_caller]
+pub fn __update_declared_version<M: Model>(
+    model: &M,
+    key: DatabaseResult<Value>,
+    column: &str,
+    expected: i64,
+    values: Values,
+) -> impl Future<Output = DatabaseResult<u64>> + Send + use<M> {
+    let write = declared_key_query(model, key).and_then(|mut query| {
+        let metadata = M::metadata();
+        let simple =
+            |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if !simple(column)
+            || expected < 0
+            || expected == i64::MAX
+            || column.eq_ignore_ascii_case(metadata.primary_key)
+            || [
+                metadata.created_at,
+                metadata.updated_at,
+                metadata.deleted_at,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|name| column.eq_ignore_ascii_case(name))
+            || values.columns().any(|name| {
+                !simple(name)
+                    || name.eq_ignore_ascii_case(column)
+                    || name.eq_ignore_ascii_case(metadata.primary_key)
+            })
+        {
+            return Err(DatabaseError::InvalidQuery("乐观更新的版本或写入列无效"));
+        }
+        query.bind_source_connection()?;
+        let version = query.qualify_query_column(column);
+        query.r#where(&version, "=", expected);
+        Ok(query.update_values(values.set(column, expected + 1)))
+    });
+    async move { write?.await }
+}
+
+#[doc(hidden)]
+#[track_caller]
 pub fn __refresh_declared<'a, M: Model, F>(
     model: &'a mut M,
     read: F,

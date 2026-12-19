@@ -10,8 +10,8 @@ use openrust::{
 };
 
 use crate::{
-    DeliveryRetention, DeliveryService, DeliveryStore, Error, IdempotencyKind, RecoveryReport,
-    RetentionRecord, delivery::RegisteredDeliveryPolicy,
+    DeliveryRetention, DeliveryReview, DeliveryService, DeliveryStore, Error, IdempotencyKind,
+    RecoveryReport, RetentionRecord, delivery::RegisteredDeliveryPolicy,
 };
 
 pub(super) fn register() -> Result<(), ConsoleError> {
@@ -105,6 +105,23 @@ pub(super) fn register() -> Result<(), ConsoleError> {
                 .value_parser(value_parser!(u32).range(1..=100)),
         );
     Artisan::add(Box::new(Inspect(CommandDefinition::new(inspect))))?;
+    let review = Syntax::new("webhook-server:review")
+        .about("分页列出失败或有未知结果的投递 ID，不触发重放")
+        .arg(
+            Arg::new("kind")
+                .required(true)
+                .value_parser(["failed", "unknown"]),
+        )
+        .arg(Arg::new("scope").long("scope").required(true))
+        .arg(Arg::new("database").long("database"))
+        .arg(Arg::new("after").long("after"))
+        .arg(
+            Arg::new("limit")
+                .long("limit")
+                .default_value("50")
+                .value_parser(value_parser!(u32).range(1..=100)),
+        );
+    Artisan::add(Box::new(Review(CommandDefinition::new(review))))?;
     let prune = Syntax::new("webhook-server:prune")
         .about("分批清理已过保留期的出站数据")
         .arg(Arg::new("scope").long("scope").required(true))
@@ -373,6 +390,46 @@ impl Command for Inspect {
                 )
             }
             .map_err(ConsoleError::from_source)?;
+            output
+                .write_raw(&format!("{json}\n"))
+                .map_err(ConsoleError::from_source)?;
+            Ok(0)
+        })
+    }
+}
+
+struct Review(CommandDefinition);
+
+impl Command for Review {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        app: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let args = input.matches();
+            let kind = match args.get_one::<String>("kind").map(String::as_str) {
+                Some("failed") => DeliveryReview::Failed,
+                Some("unknown") => DeliveryReview::Unknown,
+                _ => {
+                    return Err(ConsoleError::from_source(Error::InvalidConfig(
+                        "review.kind",
+                    )));
+                }
+            };
+            let after = args.get_one::<String>("after").map(String::as_str);
+            let limit = *args.get_one::<u32>("limit").expect("默认批次大小");
+            let page = delivery_store(app, input)
+                .await?
+                .review_deliveries(kind, after, limit)
+                .await
+                .map_err(ConsoleError::from_source)?;
+            let json = serde_json::to_string(&page).map_err(ConsoleError::from_source)?;
             output
                 .write_raw(&format!("{json}\n"))
                 .map_err(ConsoleError::from_source)?;

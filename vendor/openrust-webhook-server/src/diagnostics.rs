@@ -60,12 +60,82 @@ pub struct DeliveryAttemptTransport {
     pub transport_failure: Option<WebhookTransportFailure>,
 }
 
+/// 失败终态与结果不明的尝试分开核对；同一投递可能同时满足两类条件。
+#[derive(Clone, Copy, Debug)]
+pub enum DeliveryReview {
+    Failed,
+    Unknown,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct DeliveryReviewPage {
+    pub delivery_ids: Vec<String>,
+    pub next_after: Option<String>,
+}
+
 impl DeliveryStore {
+    /// 按投递 ID 从写库分页，仅列出当前授权范围内的候选，不触发重放。
+    pub async fn review_deliveries(
+        &self,
+        kind: DeliveryReview,
+        after: Option<&str>,
+        limit: u32,
+    ) -> Result<DeliveryReviewPage> {
+        if !(1..=100).contains(&limit) {
+            return Err(Error::InvalidConfig("review.limit"));
+        }
+        let mut query = self.connection.table(DELIVERIES).use_write_pdo().r#where(
+            "scope_key",
+            "=",
+            self.scope_key.as_str(),
+        );
+        if let Some(after) = after {
+            check_id(after)?;
+            query = query.r#where("id", ">", after);
+        }
+        query = match kind {
+            DeliveryReview::Failed => {
+                query.where_in("state", vec![Value::from("failed"), Value::from("expired")])
+            }
+            DeliveryReview::Unknown => {
+                let mut attempts = self
+                    .connection
+                    .table(ATTEMPTS)
+                    .r#where("outcome", "=", "unknown")
+                    .select(["delivery_id"]);
+                query.where_in_sub("id", &mut attempts)?
+            }
+        };
+        let rows = query
+            .select(["id"])
+            .order_by_column("id", "asc")
+            .limit(u64::from(limit) + 1)
+            .get_rows()
+            .await?;
+        let mut delivery_ids = Vec::with_capacity(rows.len());
+        for row in rows {
+            let id = text(&row, "id")?;
+            check_id(id)?;
+            delivery_ids.push(id.to_owned());
+        }
+        let next_after = if delivery_ids.len() > limit as usize {
+            delivery_ids.pop();
+            delivery_ids.last().cloned()
+        } else {
+            None
+        };
+        Ok(DeliveryReviewPage {
+            delivery_ids,
+            next_after,
+        })
+    }
+
     /// 读取同一范围的脱敏投递状态。调用应用负责授权该范围。
     pub async fn inspect_delivery(&self, id: &str) -> Result<Option<DeliveryDiagnostics>> {
         check_id(id)?;
         self.connection
             .table(DELIVERIES)
+            .use_write_pdo()
             .r#where("scope_key", "=", self.scope_key.as_str())
             .r#where("id", "=", id)
             .select([
@@ -112,6 +182,7 @@ impl DeliveryStore {
         check_id(id)?;
         self.connection
             .table(MESSAGES)
+            .use_write_pdo()
             .r#where("scope_key", "=", self.scope_key.as_str())
             .r#where("id", "=", id)
             .select([
@@ -219,6 +290,7 @@ impl DeliveryStore {
     fn attempts_query(&self, id: &str) -> Builder<'_> {
         self.connection
             .table(ATTEMPTS)
+            .use_write_pdo()
             .join_columns(
                 DELIVERIES,
                 "webhook_delivery_attempts.delivery_id",

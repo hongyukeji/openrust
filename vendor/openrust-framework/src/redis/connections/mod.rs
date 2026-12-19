@@ -2,6 +2,7 @@
 
 mod cluster;
 mod connection;
+mod discovery;
 mod shared;
 mod subscription;
 

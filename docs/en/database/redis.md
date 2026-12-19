@@ -12,6 +12,12 @@ Define connections under `database.redis` in `config/database.rs`. The applicati
 
 `REDIS_URL` can specify a Redis endpoint. A database in the URL takes precedence over the configured database. Use a URL without a database path to keep separate logical databases on the same server.
 
+### Sentinel primary discovery {#sentinel}
+
+Set both `REDIS_SENTINEL_SERVICE=orders` and `REDIS_SENTINEL_URLS=redis://s1:26379,redis://s2:26379,redis://s3:26379` for the default and cache connections. Supply Sentinel credentials in each Sentinel URL. Data nodes retain the connection's credentials, database and TLS mode. For a single typed connection use `ConnectionConfig::sentinel("redis://data/4", "orders", ["redis://s1:26379"])`. The application must be able to reach the addresses reported by Sentinel. Custom TLS certificate files are unsupported in this mode.
+
+Shared connections cache discovery for up to one second and replace the transport on address changes. New blocking connections, subscriptions and resubscriptions also resolve the primary. Discovery failure never falls back to the static host. Asynchronous replication can still lose acknowledged writes. Subscriptions do not replay missed messages. Reconcile ambiguous writes by business key.
+
 To build `database.redis` from typed settings, use `openrust::config::redis::Redis::from_env(env)?.into_value()?`. Unlike the skeleton, the typed defaults select database 0 for `default` and 1 for `cache`. A database in the URL applies to both. An explicit `.database(2)` overrides the URL. Connection and response timeouts default to 1 and 5 seconds respectively.
 
 Register a named connection at runtime with `Redis::add_connection`. Replacing or removing a definition leaves existing handles usable. `purge` clears the cached handle but keeps the definition.
