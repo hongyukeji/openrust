@@ -71,9 +71,9 @@ pub fn begin() -> impl Future<Output = DatabaseResult<Transaction>> {
 
 /// 在调用时选定默认连接，将异步闭包置于事务作用域内。
 #[track_caller]
-pub fn transaction<T, F>(callback: F) -> impl Future<Output = DatabaseResult<T>>
+pub fn transaction<T, F>(callback: F) -> impl Future<Output = crate::Result<T>>
 where
-    F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T>,
+    F: AsyncFnOnce(&mut Transaction) -> crate::Result<T>,
 {
     let connection = super::default_connection();
     super::events::with_query_caller(std::panic::Location::caller(), async move {
@@ -85,9 +85,9 @@ where
 pub fn transaction_with_attempts<T, F>(
     attempts: u32,
     callback: F,
-) -> impl Future<Output = DatabaseResult<T>>
+) -> impl Future<Output = crate::Result<T>>
 where
-    F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T> + Clone,
+    F: AsyncFnOnce(&mut Transaction) -> crate::Result<T> + Clone,
 {
     let connection = super::default_connection();
     super::events::with_query_caller(std::panic::Location::caller(), async move {
@@ -181,6 +181,24 @@ impl Drop for Savepoint<'_> {
 pub(super) fn mysql_aborts_transaction(code: u16, mariadb: bool) -> bool {
     // MariaDB 的 ER_CHECKREAD 与死锁一样回滚整个事务。
     code == 1213 || (mariadb && code == 1020)
+}
+
+// 应用入口允许业务错误穿过事务。只识别直接的数据库错误，不沿来源链
+// 搜索，避免把提交后回调中的并发失败误判为可以重放整个事务。
+pub(super) trait TransactionFailure: From<DatabaseError> {
+    fn database_error(&self) -> Option<&DatabaseError>;
+}
+
+impl TransactionFailure for DatabaseError {
+    fn database_error(&self) -> Option<&DatabaseError> {
+        Some(self)
+    }
+}
+
+impl TransactionFailure for crate::Error {
+    fn database_error(&self) -> Option<&DatabaseError> {
+        self.downcast_ref()
+    }
 }
 
 fn concurrency_error(error: &DatabaseError, driver: super::Driver) -> bool {
@@ -299,9 +317,10 @@ impl Connection {
         super::events::with_query_caller(std::panic::Location::caller(), self.run_once(callback))
     }
 
-    async fn run_once<T, F>(&self, callback: F) -> DatabaseResult<T>
+    async fn run_once<T, F, E>(&self, callback: F) -> Result<T, E>
     where
-        F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T>,
+        F: AsyncFnOnce(&mut Transaction) -> Result<T, E>,
+        E: TransactionFailure,
     {
         let mut tx = self.begin_transaction_inner(false, false).await?;
         let level = tx.transaction_level();
@@ -324,12 +343,13 @@ impl Connection {
         )
     }
 
-    async fn retry_transaction<T, F>(&self, attempts: u32, callback: F) -> DatabaseResult<T>
+    async fn retry_transaction<T, F, E>(&self, attempts: u32, callback: F) -> Result<T, E>
     where
-        F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T> + Clone,
+        F: AsyncFnOnce(&mut Transaction) -> Result<T, E> + Clone,
+        E: TransactionFailure,
     {
         if attempts == 0 {
-            return Err(DatabaseError::InvalidTransactionAttempts);
+            return Err(DatabaseError::InvalidTransactionAttempts.into());
         }
         let mut remaining = if joined(Some(self))?.is_some() {
             1
@@ -340,7 +360,11 @@ impl Connection {
             let result = self.run_once(callback.clone()).await;
             remaining -= 1;
             match result {
-                Err(ref error) if remaining > 0 && concurrency_error(error, self.driver()) => {}
+                Err(ref error)
+                    if remaining > 0
+                        && error
+                            .database_error()
+                            .is_some_and(|error| concurrency_error(error, self.driver())) => {}
                 result => return result,
             }
         }
@@ -1091,12 +1115,13 @@ impl Transaction {
         self.scope_work(callback).await
     }
 
-    pub(super) async fn scope_work<'a, T, Work>(
+    pub(super) async fn scope_work<'a, T, Work, E>(
         &'a mut self,
         callback: impl FnOnce(&'a mut Self) -> Work,
-    ) -> DatabaseResult<T>
+    ) -> Result<T, E>
     where
-        Work: Future<Output = DatabaseResult<T>>,
+        Work: Future<Output = Result<T, E>>,
+        E: From<DatabaseError>,
     {
         if self.levels.is_empty() && self.connection.pretending() {
             return callback(self).await;
@@ -1111,27 +1136,27 @@ impl Transaction {
         .await
     }
 
-    pub(super) async fn finish<T>(
+    pub(super) async fn finish<T, E: TransactionFailure>(
         &mut self,
         level: u32,
-        result: DatabaseResult<T>,
-    ) -> DatabaseResult<T> {
+        result: Result<T, E>,
+    ) -> Result<T, E> {
         match result {
             Ok(result) if self.transaction_level() == level => match self.commit().await {
                 Ok(()) => Ok(result),
-                Err(error @ DatabaseError::AfterCommit { .. }) => Err(error),
-                Err(error) => self.abort(level, error).await,
+                Err(error @ DatabaseError::AfterCommit { .. }) => Err(error.into()),
+                Err(error) => self.abort(level, error.into()).await,
             },
             Ok(_) => {
                 self.session.interrupt();
                 self.discard_to(self.floor);
-                Err(DatabaseError::TransactionLevelChanged)
+                Err(DatabaseError::TransactionLevelChanged.into())
             }
             Err(error) => self.abort(level, error).await,
         }
     }
 
-    async fn abort<T>(&mut self, level: u32, error: DatabaseError) -> DatabaseResult<T> {
+    async fn abort<T, E: TransactionFailure>(&mut self, level: u32, error: E) -> Result<T, E> {
         if self.session.interrupted() {
             self.session.interrupt();
             if self.levels.len() > self.floor {
@@ -1142,7 +1167,8 @@ impl Transaction {
             }
             let mariadb = self.connection.is_mariadb();
             if error
-                .as_server_error()
+                .database_error()
+                .and_then(DatabaseError::as_server_error)
                 .and_then(|server| server.mysql_errno)
                 .is_some_and(|code| mysql_aborts_transaction(code, mariadb))
             {

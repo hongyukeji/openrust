@@ -2225,21 +2225,23 @@ async fn typed_dispatch_only_publishes_surviving_savepoints_to_an_independent_wo
                 .unwrap();
             assert_eq!(records, ["first".into(), "outer".into(), "second".into()]);
             let error = openrust::db::transaction(async |_| {
-                ChainRecord("committed".into())
-                    .dispatch_sync()
-                    .await
-                    .unwrap();
-                FailingChainRecord
-                    .dispatch()
-                    .on_connection("sync")
-                    .await
-                    .unwrap();
+                ChainRecord("rolled back".into()).dispatch_sync().await?;
+                ChainRecord("unpublished".into()).dispatch().await?;
+                ChainRecord("unknown".into()).dispatch().on_connection("missing").await?;
                 Ok(())
             })
             .await
             .unwrap_err();
+            assert!(matches!(error.downcast_ref::<queue::QueueError>(), Some(queue::QueueError::UnknownConnection { name }) if name == "missing"), "{error:?}");
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("typed_job_records").unwrap().count().await.unwrap(), 3);
+            let error = openrust::db::transaction_with_attempts(3, async |_| {
+                ChainRecord("committed".into()).dispatch_sync().await?;
+                FailingChainRecord.dispatch().on_connection("sync").await?;
+                Ok(())
+            }).await.unwrap_err();
             assert!(
-                matches!(error, openrust::db::DatabaseError::AfterCommit { .. }),
+                matches!(error.downcast_ref::<openrust::db::DatabaseError>(), Some(openrust::db::DatabaseError::AfterCommit { .. })),
                 "{error:?}"
             );
             assert_eq!(

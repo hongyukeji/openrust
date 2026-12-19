@@ -128,6 +128,8 @@ Rust 1.99.0 通过 `cargo test --locked --offline -p openrust-framework --no-def
 
 **LR-03 接续。** 独立消费者在 `db::transaction(async |_| { job.dispatch().await?; Ok(()) })` 的问号处编译失败（E0277，`dispatch-probe.log`）。[固定版事务入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs#L516-L550) 允许传播应用错误，本仓回调限定 DatabaseResult。上面的运行时测试使用显式断言，未覆盖此签名。需核对默认事务与重试回调、缓存及模板查询调用方，保留数据库错误分类、回滚和已提交状态。
 
+后续已修复上述 E0277。默认事务直接传播 `dispatch().await?` 的独立编译与三库消费者通过，底层连接继续使用 DatabaseResult。见[默认事务的应用错误](../02-04/README.md#2026-12-19-默认事务的应用错误)。
+
 ### 其他待验入口
 
 启动校验（开发中）：对照固定框架 queue.rs 的 validate、job.rs 的 duplicate_names、callback.rs 的 check_names 和 db/identifier.rs。QueueServiceProvider::boot 在注册处理器前校验默认连接、数据库队列与批次表、数据库失败任务表及类型化任务和回调的各自名称。保留本地隐式 sync，沿用 Repository 读取配置。原本在执行时才显示的无效表名和重复回调会提前阻止启动。待集中验收 HTTP 和 Artisan 正常启动、未配置队列、重复名称、错误默认连接、合法限定表名及无效表名。

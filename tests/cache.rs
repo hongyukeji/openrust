@@ -2692,7 +2692,8 @@ async fn verify_cancelled_commit_locks(root: &Sandbox) {
                                     }
                                     Ok(())
                                 })
-                                .await
+                                .await?;
+                                Ok(())
                             })
                             .await?;
                             Ok(())
@@ -2727,7 +2728,8 @@ async fn verify_cancelled_commit_locks(root: &Sandbox) {
                     resume.await.unwrap();
                     Ok(())
                 })
-                .await
+                .await?;
+                Ok(())
             })
             .await?;
             Ok(())
@@ -2785,13 +2787,13 @@ async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
             );
             assert_eq!(observer.get("invoice").await.unwrap(), Some(Value::from(1)));
             assert_eq!(external.is_locked().await.unwrap(), driver != "sqlite");
-            Err::<(), _>(DatabaseError::UnsupportedOperation("rollback-probe"))
+            Err::<(), _>(DatabaseError::UnsupportedOperation("rollback-probe").into())
         })
         .await;
         assert!(
             matches!(
-                result,
-                Err(DatabaseError::UnsupportedOperation("rollback-probe"))
+                result.as_ref().unwrap_err().downcast_ref::<DatabaseError>(),
+                Some(DatabaseError::UnsupportedOperation("rollback-probe"))
             ),
             "{result:?}"
         );

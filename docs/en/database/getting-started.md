@@ -818,6 +818,8 @@ Calling `let closing = manager.shutdown();` stops the manager from lending new c
 
 `db::transaction(async |tx| { ... })` commits on success and rolls back on error. Register follow-up work with `db::after_commit`. For retryable concurrency errors, `db::transaction_with_attempts(3, async |tx| { ... })` allows three attempts including the first. Nested transactions run only once.
 
+The callback and return value of `db::transaction` and `db::transaction_with_attempts` use `openrust::Result<T>`. You can propagate `job.dispatch().await?` directly. If the callback fails, the transaction rolls back and the original error is returned. If an after-commit dispatch fails, the database changes remain committed. Check delivery before retrying just the job.
+
 Retry limits include attempts that fail while starting the transaction. Only concurrency errors recognized by the current database backend qualify. An error from an after-commit callback does not replay a committed transaction.
 
 Use `openrust::db::begin().await?` on the default connection or `connection.begin().await?` on a named connection. The root transaction has `level() == 1`. `let mut nested = tx.begin().await?;` borrows the parent and creates a savepoint. `nested.commit().await?` releases the savepoint without committing the parent. `nested.rollback().await?` undoes the nested changes. Dropping the handle without committing rolls back the savepoint before the next operation.

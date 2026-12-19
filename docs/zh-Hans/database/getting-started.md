@@ -818,6 +818,8 @@ fn register() -> EventResult<()> {
 
 `db::transaction(async |tx| { ... })` 在成功时提交，失败时回滚。使用 `db::after_commit` 注册提交后的操作。遇到可重试的并发错误时，`db::transaction_with_attempts(3, async |tx| { ... })` 最多执行三次，包含首次执行。嵌套事务只执行一次。
 
+`db::transaction` 和 `db::transaction_with_attempts` 的回调及返回值使用 `openrust::Result<T>`。可以直接用 `job.dispatch().await?` 传播错误。回调失败时事务回滚，并返回原始错误。如果提交后派发失败，数据库修改已经生效。应先核对投递结果，再按需单独重试任务。
+
 事务开始阶段失败也计入尝试次数。只有当前数据库驱动识别的并发错误才可重试。提交后的回调失败不会重放已提交的事务。
 
 使用 `openrust::db::begin().await?` 在默认连接上开启事务，或使用 `connection.begin().await?` 指定连接。根事务的 `level()` 为 1。`let mut nested = tx.begin().await?;` 借用父事务并创建保存点。`nested.commit().await?` 仅释放保存点，不提交父事务。`nested.rollback().await?` 撤销这一层的修改。直接丢弃未提交的句柄时，框架会在下一次操作前回滚保存点。

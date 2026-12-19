@@ -1,5 +1,24 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 2026-12-19 默认事务的应用错误
+
+基线 `b81deef77`。对照[固定版默认事务](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs#L516-L550)和[派发示例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md#L437-L455)，独立消费者在 `job.dispatch().await?` 复现 E0277，见[派发记录](../06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)。
+
+迁移范围为 `db::transaction` 和 `db::transaction_with_attempts` 及其 `database` 同名入口。回调及外层结果采用 `openrust::Result<T>`，显式返回数据库错误时用 `.into()`，分支判断使用 `downcast_ref::<DatabaseError>()`。迁移模板查询、缓存锁和队列消费者。保留底层连接及手动事务的 DatabaseResult 签名，复用相同的保存点、回滚和提交路径。只有直接的数据库并发错误允许重试，已提交的回调错误及应用错误不得触发重放。数据结构不变。
+
+### Windows x64 默认事务消费者
+
+前批 `b81deef77` 已推送 `origin/main` 并回读一致。复用同一隔离源码与锁文件，SHA-256 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`，同步本批源码并核对哈希。Windows x64 MSVC，Rust 1.99.0，开发和测试调试信息设为 0，所有命令经构建守卫执行。日志位于 `target/tmp/rel-win-flow-86f9/`。
+
+- 独立消费代码 `async fn publish<J: openrust::queue::Job>(job: J) -> openrust::Result<()> { openrust::db::transaction(async |_| { job.dispatch().await?; Ok(()) }).await?; Ok(()) }` 通过 `rustc --edition=2024 --crate-type=lib --emit=metadata`，使用当前框架 rlib。修复前后分别见 `dispatch-probe.log` 和 `transaction-probe.log`。
+- `cargo test --locked --offline -p openrust-framework --no-default-features --test database_query_template --test typed_queue_job` 定向执行 `sqlite_template_uses_bound_values_and_captures_the_default_connection`、`transaction_retries_stop_at_savepoints_and_successful_commits` 以及[派发账本](../06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)十个队列用例，12 项通过。使用真实 SQLite 锁冲突取得 Busy 错误，断言默认事务第二次成功、提交后返回相同原因仅执行一次、零次尝试拒绝和嵌套保存点不重试。见 `transaction-v1.log`。
+- MySQL 8.4.13、PostgreSQL 18.7 分别通过隔离夹具将连接传给 `TEST_TYPED_JOB_URL`，每个临时库以 `--exact` 运行 `typed_dispatch_only_publishes_surviving_savepoints_to_an_independent_worker`、`typed_queue_fake_preserves_models_and_transaction_boundary` 或 `typed_batch_dispatches_callbacks_and_waits_for_commit`，每库 3 项均通过。三库真实派发中的未知连接保留 QueueError 类型和连接名，同步写入与待派发任务均回滚。已提交的同步写入在提交后任务失败时只保留一条，三次尝试额度未引起重放。见 `dispatch-{mysql,postgres}-tx.log`。
+
+- 使用同一 `database_query_template` 二进制，MySQL 通过 `mysql_template_preserves_binary_and_unsigned_bindings`、`mysql_sql_models_save_on_the_query_connection`，PostgreSQL 通过 `postgres_template_numbering_retains_native_arrays_and_joins_transactions`、`postgres_sql_models_read_and_return_with_their_connection`。分别显式传入 `TEST_TYPED_MYSQL_URL` 和 `TEST_TYPED_POSTGRES_URL` 并要求对应驱动可用。见 `dispatch-{mysql,postgres}-template.log`。
+- 稳定版 1.100.0 的工作区 `cargo clippy --workspace --all-targets --locked -- -D warnings`、按 edition 分组的 `rustfmt --check`（41 个成员、863 个入口）和品牌检查通过。三语站点构建、4 个文档测试、各语言 118 个导航章节及 120 个 Markdown 文件通过，构建有分块体积提示。Edge 桌面和移动端 12 组通过，站点根和 `/docs/` 各通过 6828 个章节锚点。见 `transaction-{clippy-v1,fmt,brand}.log` 和 `{docs,browser,scope}-transaction.log`。
+
+- 根应用以 Rust 1.99.0 执行 `cargo test --locked --offline -p openrust --features redis --test cache --no-run`，使用 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 和独占 Redis 8.12.0（INFO server 及 PING 正常），传入 `TEST_CACHE_MYSQL_URL`、`TEST_CACHE_POSTGRES_URL`、`TEST_FAILOVER_REDIS_URL` 和 `REQUIRE_TYPED_REFRESH=1`。`--exact typed_refresh_preserves_intervening_writes_and_recreated_values` 通过，覆盖三库 Artisan 迁移与重置、提交期间取消与锁归属、回滚、独立 Redis 及本地缓存刷新。测试容器已回收，见 `transaction-cache.log`、`transaction-cache-run.log`。以上仅为 Windows x64 当前源码的定向验收，不含最终发行制品及其他平台。
+
 ## 2026-12-18 三库分段写入和事务故障
 
 补验 `database_sql` 8 项：三库保存点观察者与回调次序、SQLite／MySQL 查询前置钩子、PostgreSQL HTTP／Artisan 事务游标、MySQL 断线读写路由、在途查询重放边界、弃用游标及首次交付后的重放限制。`database_query_template::shutdown_tracks_retired_and_on_demand_connections` 另通过 SQLite 旧连接、按需连接、关闭取消、在途事务归还及重复关闭。

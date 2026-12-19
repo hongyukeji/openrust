@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 LR-03／LR-04 默认事务已修复下述 E0277。`db::transaction` 和 `db::transaction_with_attempts` 使用 `openrust::Result<T>`，连接及手动事务仍使用 DatabaseResult。Windows x64 最低工具链已验独立消费者、三库任务派发、重试边界和隔离 Redis 缓存组合。前批调度修复 `b81deef77` 已推送。完整发布矩阵仍待验。[数据库账本](audits/02-04/README.md#2026-12-19-默认事务的应用错误)
+
 2026-12-19 P0-04／LR-04 已修复借用任务在首次轮询时误用新默认连接或其他应用的问题。基线 `6d5531c21`，Windows x64 通过 SQLite、MySQL、PostgreSQL 保存点与独立 Worker 复验，调度器两轮和跨应用测试通过。LR-03 尚需处理 `db::transaction` 内 `dispatch().await?` 的 E0277。[派发与事务记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
 
 2026-12-19 P0-04／LR-04 队列深度在 Windows x64 四后端复验通过。应用内 `queue::manager()` 直接返回 `Inject<QueueManager>`，需处理解析错误或取得 Arc 时使用 `queue::QueueFacade::manager()`。Cloud 与 failover 转发 SQS 时保留估算标记。托管服务与最终制品待验。[队列统计账本](audits/06-04/lr-04-queue-sizes.md)

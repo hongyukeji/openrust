@@ -818,6 +818,8 @@ fn register() -> EventResult<()> {
 
 `db::transaction(async |tx| { ... })` 在成功時提交，失敗時回滾。使用 `db::after_commit` 註冊提交後的操作。遇到可重試的並行錯誤時，`db::transaction_with_attempts(3, async |tx| { ... })` 最多執行三次，包含首次執行。巢狀交易只執行一次。
 
+`db::transaction` 和 `db::transaction_with_attempts` 的回呼與傳回值使用 `openrust::Result<T>`。可以直接用 `job.dispatch().await?` 傳遞錯誤。回呼失敗時交易回滾，並傳回原始錯誤。若提交後派送失敗，資料庫變更已經生效。請先核對投遞結果，再視需要單獨重試任務。
+
 交易開始階段失敗也計入嘗試次數。只有目前資料庫驅動程式識別的並行錯誤才可重試。提交後的回呼失敗不會重播已提交的交易。
 
 使用 `openrust::db::begin().await?` 在預設連線上開啟交易，或使用 `connection.begin().await?` 指定連線。根交易的 `level()` 為 1。`let mut nested = tx.begin().await?;` 借用父交易並建立儲存點。`nested.commit().await?` 僅釋放儲存點，不提交父交易。`nested.rollback().await?` 復原這一層的修改。直接捨棄未提交的控制代碼時，框架會在下一次操作前回滾儲存點。
