@@ -64,6 +64,16 @@ async fn dispatch<R: Resource>(
         })
         .ok_or_else(bad_record)?;
     Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
+    if R::EDIT_ACTIONS.contains(&action.name) {
+        Gate::authorize(request, &format!("{}.update", R::ABILITY), &[]).await?;
+        if !super::FieldAccess::for_request::<R>(request, true)
+            .await?
+            .readonly
+            .is_empty()
+        {
+            return Err(openrust::abort(403).into());
+        }
+    }
     let user = actor(request).await?;
     let mut data = if request.body_bytes().await?.is_empty() {
         json!({})
@@ -122,6 +132,17 @@ async fn execute<R: Resource>(
             write::reserve(tx, &mut query).await?;
         } else if !tx.belongs_to(&query.get_connection()?) {
             return Err(invalid("connection"));
+        }
+        if R::EDIT_ACTIONS.contains(&action.name) {
+            let edit = scoped::<R>(user, Operation::Update)?.r#where("id", "=", id);
+            if !tx.belongs_to(&edit.get_connection()?) {
+                return Err(invalid("connection"));
+            }
+            edit.select(["id"])
+                .lock_for_update()
+                .first_row()
+                .await?
+                .ok_or_else(bad_record)?;
         }
         if let Some((column, n)) =
             version::lock::<R>(&mut query, versions.get(&id).copied()).await?

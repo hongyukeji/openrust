@@ -1,0 +1,68 @@
+use openrust::{
+    database::{
+        DatabaseResult, Row,
+        query::{Builder, Values},
+    },
+    support::facades::Db,
+};
+
+fn history(id: i64) -> DatabaseResult<Builder<'static>> {
+    Ok(Db::table("blog_article_revisions")?.r#where("article_id", "=", id))
+}
+
+pub(crate) async fn recent(id: i64, through: i64) -> DatabaseResult<Vec<Row>> {
+    history(id)?
+        .select(["revision", "saved_at", "restored_from"])
+        .r#where("revision", "<=", through)
+        .order_by_desc("revision")
+        .limit(20)
+        .get_rows()
+        .await
+}
+
+pub(crate) async fn remove(id: i64) -> DatabaseResult<()> {
+    history(id)?.delete().await?;
+    Ok(())
+}
+
+fn draft(row: &Row) -> DatabaseResult<Values> {
+    Ok(Values::new()
+        .set("title", row.try_get::<String>("title")?)
+        .set("content", row.try_get::<String>("content")?)
+        .set("summary", row.try_get::<Option<String>>("summary")?))
+}
+
+pub(crate) async fn source(id: i64, revision: i64) -> DatabaseResult<Option<Values>> {
+    history(id)?
+        .select(["title", "content", "summary"])
+        .r#where("revision", "=", revision)
+        .first_row()
+        .await?
+        .as_ref()
+        .map(draft)
+        .transpose()
+}
+
+pub(crate) async fn capture(
+    id: i64,
+    editor: i64,
+    at: String,
+    source: Option<i64>,
+) -> DatabaseResult<bool> {
+    let Some(row) = Db::table("blog_articles")?
+        .r#where("id", "=", id)
+        .select(["title", "summary", "content", "revision"])
+        .first_row()
+        .await?
+    else {
+        return Ok(false);
+    };
+    let values = draft(&row)?
+        .set("article_id", id)
+        .set("editor_id", editor)
+        .set("revision", row.try_get::<i64>("revision")?)
+        .set("restored_from", source)
+        .set("saved_at", at);
+    Db::table("blog_article_revisions")?.insert(values).await?;
+    Ok(true)
+}

@@ -132,6 +132,53 @@ def exported_grid(client, resource, query=''):
             return book.read('xl/sharedStrings.xml').decode()
 
 
+def check_draft_history(client, peer, sql):
+    original = dict(title='Initial', content='private-old-body', summary=None)
+    key = str(client.call('blog-articles', 'POST', original, 201)['data']['id'])
+    other = str(peer.call('blog-articles', 'POST', dict(title='Other',content='Other body'), 201)['data']['id'])
+    path = 'blog-articles/' + key
+    action = path + '/actions/restore'
+    history = f'blog_article_revisions WHERE article_id={key}'
+    def restore(n, source=1):return dict(versions={key:n}, source_revision=source)
+    client.call(path,'PATCH',dict(versions={key:1},title='Second',content='next',summary='new'))
+    timeline = peer.call(path+'?blocks=1')['blocks']
+    assert [i[0] for i in timeline[0]['items']]==['#2','#1'], timeline
+    assert 'private-old-body' not in json.dumps(timeline)
+    peer.call(action,'POST',restore(1),409)
+    peer.call(action,'POST',restore(2,2),422)
+    peer.call(action,'POST',dict(restore(2),author_id=2),422)
+    assert peer.call(path)['data']['revision']==2
+    role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    for ability in ['blog.article.update','blog.article.restore']:
+        sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{ability}'")
+        assert not peer.call('schemas/blog-articles')['data']['custom']
+        peer.call(action,'POST',restore(2),403)
+        sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
+    race_updates(client,peer,action,[restore(2),restore(2)],200,'POST')
+    restored=client.call(path+'?blocks=1')
+    assert restored['data']==dict(original,id=int(key),revision=3),restored
+    assert restored['blocks'][0]['items'][0][0]=='#3 ← #1'
+    assert sql(f'SELECT COUNT(*) FROM {history}')==['3']
+    # 同版本号在别的文章存在时也不能跨记录恢复。缺少来源不能推进版本。
+    sql(f'DELETE FROM {history} AND revision=1')
+    peer.call(action,'POST',restore(3),404)
+    assert client.call(path)['data']['revision']==3
+    client.call(action,'POST',restore(3,2))
+    assert client.call(path)['data']['summary']=='new'
+    for n in range(4,23):
+        peer.call(path,'PATCH',dict(title=f'Edit {n}',versions={key:n}))
+    recent=client.call(path+'?blocks=1')['blocks'][0]['items']
+    assert [r[0] for r in recent]==[f'#{i}' for i in range(23,4,-1)]+['#4 ← #2'], recent
+    assert sql(f'SELECT COUNT(*) FROM {history}')==['22']
+    peer.call(action,'POST',restore(23,2))
+    assert client.call(path)['data']['title']=='Second'
+    peer.call(path,'DELETE',dict(versions={key:24}))
+    assert sql(f'SELECT COUNT(*) FROM {history}')==['0']
+    assert sql(f'SELECT COUNT(*) FROM blog_article_revisions WHERE article_id={other}')==['1']
+    client.call('blog-articles/'+other,'DELETE',dict(versions={other:1}))
+    print('Draft history, restoration race and permission changes PASS',flush=True)
+
+
 def check_summary_fields(client,peer,sql):
     resource='blog-articles'
     read='blog.article.fields.summary.read'
@@ -150,7 +197,11 @@ def check_summary_fields(client,peer,sql):
         peer.call(link,'PATCH',dict(title='Not committed',summary=None,versions={str(record):1}),403)
         peer.call(link,'PATCH',dict(title='Changed title',versions={str(record):1}))
         assert client.call(link)['data']['summary']==values['summary']
+        assert not schema()['custom']
+        peer.call(link+'/actions/restore','POST',dict(versions={str(record):2},source_revision=1),403)
         revoke(read);restore(write)
+        assert not schema()['custom']
+        peer.call(link+'/actions/restore','POST',dict(versions={str(record):2},source_revision=1),403)
         assert 'summary' not in schema()['grid'] and 'summary' not in schema()['form']['properties']
         assert 'summary' not in peer.call(link)['data'] and 'summary' not in peer.call(resource)['data'][0]
         assert 'summary' not in exported_grid(peer,resource)
@@ -258,6 +309,9 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
             assert sorted(row['status'] for row in log) == [200, 200, 200, 403]
             assert 'Before removal' not in json.dumps(log)
         peer.call(link, expected=404)
+        if resource=='blog-articles':
+            peer.call(link+'?blocks=1',expected=404)
+            peer.call(link+'/actions/restore','POST',dict(source_revision=1,versions={key:3}),404)
         peer.call(link, 'PATCH', {'title':'Denied','versions':{key:1}}, 404)
         peer.call(link, 'DELETE', {'versions':{key:1}}, expected=404)
         for operation, expected in [('read', dict(view_any=0,view=0)), ('write',dict(update=0,delete=0))]:
@@ -625,6 +679,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
                 'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos', 'admin_organizations'}
     expected.update({'admin_user_groups','admin_group_members','admin_data_scopes','admin_scope_departments'})
+    if require_modules:expected.update({'blog_articles','blog_article_revisions','forum_topics'})
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')
@@ -967,6 +1022,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         peer.call(link,expected=404)
         events=client.call('audit?event=admin.api.avatar.update')['data']['items']
         assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
+        if require_modules:check_draft_history(client,peer,sql)
         if protected_summary:check_summary_fields(client,peer,sql)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
         writer.call('me', expected=403)

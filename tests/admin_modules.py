@@ -107,7 +107,7 @@ def run(root, binary):
     call('module:migrate', 'Blog', '--force')
     with sqlite3.connect(db) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        assert 'blog_articles' in tables and not tables.intersection({'admin_roles', 'users', 'forum_topics'}), tables
+        assert {'blog_articles','blog_article_revisions'} <= tables and not tables.intersection({'admin_roles', 'users', 'forum_topics'}), tables
     call('module:migrate', 'Forum', '--force')
     call('module:migrate', 'Blog', '--force')
     if '--compile' in sys.argv:

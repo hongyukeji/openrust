@@ -7,6 +7,15 @@
       "title": "Title",
       "summary": "Summary",
       "content": "Body"
+    },
+    "history": "Recent revisions",
+    "actions": {
+      "restore": {
+        "label": "Restore draft",
+        "fields": {
+          "source_revision": "Source revision"
+        }
+      }
     }
   }
 }

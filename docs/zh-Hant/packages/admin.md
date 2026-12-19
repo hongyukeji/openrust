@@ -564,7 +564,13 @@ openrust_admin::register_settings!(SiteSettings);
 
 以 `admin,blog,forum` 編譯、遷移並授權後可管理自己的部落格草稿及論壇主題。單獨啟用 `blog` 或 `forum` 會帶入 `admin-api`。參照 `modules/blog` 和 `modules/forum`，在 `src/admin/resources/` 宣告資源，透過 `register_resource!` 登記。正式導覽只顯示已接入且目前帳號有權存取的入口。範例提供 `/blog-articles`、`/forum-topics` 管理介面，尚無公開發佈流程。
 
-部落格草稿和論壇主題已啟用[版本檢查](#record-version)。開啟詳細資料時保留 `revision`。例如更新編號 7 的首版標題，向 `PATCH /blog-articles/7` 提交 `{"title":"新標題","versions":{"7":1}}`。再次讀取後才使用新版本刪除或編輯。`revision` 僅表示寫入次數，無法用來還原舊內文。開發期間若已執行舊版建表遷移，請為 `blog_articles` 和 `forum_topics` 中實際啟用的資料表新增預設值為 1 的非空 `BIGINT` 欄位 `revision`，再切換應用程式。
+部落格草稿和論壇主題已啟用[版本檢查](#record-version)。開啟詳細資料時保留 `revision`。例如更新編號 7 的首版標題，向 `PATCH /blog-articles/7` 提交 `{"title":"新標題","versions":{"7":1}}`。再次讀取後才使用新版本刪除或編輯。論壇的 `revision` 僅檢查並行修改，部落格另存修訂。開發期間若已執行舊版建表遷移，請為 `blog_articles` 和 `forum_topics` 中實際啟用的資料表新增預設值為 1 的非空 `BIGINT` 欄位 `revision`，再切換應用程式。
+
+啟用部落格後執行 `./artisan module:migrate Blog --force` 建立 `blog_article_revisions`。透過後台新增與儲存草稿時，同一交易會保存標題、摘要、內文、編輯者和時間。既有文章從下次儲存起累積歷史。詳細資料 `?blocks=1` 只列最近 20 次修訂的編號、時間和還原來源。刪除文章會一併刪除這些修訂。
+
+例如，目前版本為 3，在清單點「還原草稿」，填寫來源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 傳送 `{"source_revision":1,"versions":{"7":3}}`。還原成功產生第 4 版，保留第 2、3 版，作者不變。來源必須是本文章已儲存的更早版本。目前版本過期會傳回 409。請同時授予角色 `blog.article.restore` 和 `blog.article.update`，並允許編輯完整表單。既有角色需另行核對新增的操作權限。
+
+開發模組時，將改寫完整表單的動作名稱列入 `Resource::EDIT_ACTIONS`。除了動作授權，框架還會核對更新權限、更新範圍和可寫表單欄位的讀寫授權。模組負責動作內的業務驗證和修訂寫入。動作及其參數使用模組翻譯前綴下的 `actions.restore.label` 和 `actions.restore.fields.source_revision`。
 
 新建的 Shop 模組在 `src/lib.rs` 匯出 `package_providers()`。`src/providers/mod.rs` 按檔名順序探索模組 `database/migrations/` 中的遷移。每個檔案提供父模組可見的 `Definition`。產生的 `build.rs` 追蹤目錄變化，增刪檔案後重新編譯並重啟。前綴提供相對於宿主的路徑，讓 `module:migrate Shop` 只選取 Shop 的遷移。
 

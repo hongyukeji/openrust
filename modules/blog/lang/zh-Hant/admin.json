@@ -7,6 +7,15 @@
       "title": "標題",
       "summary": "摘要",
       "content": "內文"
+    },
+    "history": "最近修訂",
+    "actions": {
+      "restore": {
+        "label": "還原草稿",
+        "fields": {
+          "source_revision": "來源版本"
+        }
+      }
     }
   }
 }

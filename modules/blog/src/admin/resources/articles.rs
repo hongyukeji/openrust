@@ -1,9 +1,10 @@
+use crate::services::revisions;
 use openrust::{
     database::query::{Builder, Values},
     http::HttpError,
     support::facades::Db,
 };
-use openrust_admin::{Field, FieldType, Operation, Resource};
+use openrust_admin::{Action, Block, Change, Field, FieldType, Operation, Resource};
 use serde_json::Value;
 
 pub(super) struct Articles;
@@ -17,6 +18,15 @@ impl Resource for Articles {
     const LABEL: &'static str = "博客草稿";
     const ABILITY: &'static str = "blog.article";
     const TRANSLATIONS: Option<&'static str> = Some("blog::admin.articles");
+    const ACTIONS: &'static [Action] = &[Action {
+        name: "restore",
+        label: "恢复草稿",
+        fields: &[Field::new("source_revision", "来源版本")
+            .kind(FieldType::Integer)
+            .writable("required|integer|min:1")],
+        handle: |query, input| Box::pin(revisions::restore(query, input)),
+    }];
+    const EDIT_ACTIONS: &'static [&'static str] = &["restore"];
     const SEARCH: Option<&'static str> = Some("title");
     const DASHBOARD_COUNT: bool = true;
     const EXPORT: bool = true;
@@ -31,6 +41,12 @@ impl Resource for Articles {
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
     ];
+    async fn record_blocks(_: &Value, record: &Value) -> Result<Vec<Block>, HttpError> {
+        revisions::timeline(record).await
+    }
+    async fn after_write(change: &Change) -> Result<(), HttpError> {
+        revisions::save(change).await
+    }
     fn before_validate(
         _: &Value,
         _: Operation,

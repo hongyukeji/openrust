@@ -358,6 +358,10 @@ def run(root, args):
                 schema = json.loads(request(api+'schemas/'+resource+suffix))['data']
                 fields = {f['name']:f for f in schema['fields']}
                 assert fields['title']['label'] == title, (locale, fields['title'])
+                if module == 'blog':
+                    restore, = schema['custom']
+                    assert restore['label']=={'en':'Restore draft','zh-Hans':'恢复草稿','zh-Hant':'還原草稿'}[locale],restore
+                    assert restore['fields'][0]['label']=={'en':'Source revision','zh-Hans':'来源版本','zh-Hant':'來源版本'}[locale]
                 if module == 'forum':
                     assert fields['kind']['options'] == [['question',options[0]],['discussion',options[1]]]
                     assert schema['form']['properties']['kind']['x-enum-labels'] == options
@@ -2223,9 +2227,27 @@ def run(root, args):
                     persisted = json.loads(request(item_url))['data']
                     assert persisted['title']=='已保存 '+module and persisted['revision']==2
                     request(item_url,409,{'versions':{key:1}},login['csrf_token'],'DELETE')
-                    request(item_url,200,{'versions':{key:2}},login['csrf_token'],'DELETE')
                     page.once('dialog', lambda dialog: dialog.accept())
                     page.get_by_role('button',name='Records',exact=True).click()
+                    revision = 2
+                    if module=='blog':
+                        page.goto(base+'/admin/'+resource)
+                        row=page.get_by_role('row').filter(has_text='已保存 '+module)
+                        row.get_by_role('button',name='Restore draft',exact=True).click()
+                        drawer=page.get_by_role('dialog')
+                        drawer.locator('input#source_revision').fill('1')
+                        with page.expect_response('**/actions/restore') as restored:
+                            drawer.locator('button[type=submit]').click()
+                        assert restored.value.status==200
+                        row=page.get_by_role('row').filter(has_text='界面创建 '+module)
+                        row.get_by_role('button',name='View',exact=True).click()
+                        timeline=page.locator('[data-slot="record"]')
+                        expect(timeline).to_contain_text('Recent revisions')
+                        expect(timeline).to_contain_text('#3 ← #1')
+                        revision=3
+                        page.goto(base+'/admin/'+resource)
+                        print('Blog draft restore and history PASS',flush=True)
+                    request(item_url,200,{'versions':{key:revision}},login['csrf_token'],'DELETE')
                     expect(page.get_by_role('button',name='Create',exact=True)).to_be_visible()
                     print('Versioned editor PASS', resource, flush=True)
                 browser.close()

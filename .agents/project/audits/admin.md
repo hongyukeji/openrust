@@ -4,6 +4,20 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 博客草稿修订与恢复 {#blog-history}
+
+基线 `c4062f1bf`，macOS。`modules/blog` 新增迁移 `2026_12_19_010001_create_blog_article_revisions`，以文章编号和版本唯一定位修订。包内资源、服务和仓储复用 Admin 详情区块、写入事务、版本检查及行操作。`EDIT_ACTIONS` 要求动作权限、更新权限、两种记录范围和完整表单授权。只恢复标题、摘要、正文，当前作者保持不变。开发库需运行博客迁移并核对角色授权，不回填历史。论坛只做并发校验。
+
+以下在隔离源码通过构建守卫，最终退出 0。除文档外日志在 `target/tmp/admin-lifecycle/`。
+
+- `admin-lifecycle` 运行 `cargo build --locked --features admin,blog,forum`，复制为 `versions-app/history-admin`。`admin-modules-cli` 运行 `python3 -B tests/admin_modules.py <制品>` 验证定向迁移、重跑和模块隔离。`tests/admin_modes.py` 重编六组，验证未启用时没有修订表，博客单开及与论坛同装、停用与重新启用后修订内容和详情保持。见 `build18.log`、`modules18.log`、`modes18.log`。
+- `admin-modules-db` 运行 `python3 -B tests/admin_databases.py --binary <制品> --driver <sqlite|mysql|pgsql> --require-modules`。使用临时 SQLite 和 `tests/{mysql,postgres}_acceptance.py --` 隔离夹具。实测迁移、重跑、回滚和双进程同版恢复，一次 200、一次 409。越范围的详情与动作返回 404，撤回更新或恢复权限后按钮从 Schema 消失，接口返回 403。指定当前版返回 422，本篇缺少来源时即使另篇有同一版本也返回 404，事务回滚且计数不变。保存到第 23 版时只列最近 20 条，最早展示的第 4 版保留来源标记，修正首轮断言后完整比对顺序。可恢复窗口外的第 2 版，删除只清理本篇修订。见 `timeline-{sqlite,mysql,pgsql}.log`。
+- 在隔离副本额外声明 `PROTECTED_FIELDS = &["summary"]` 重编，`admin-summary-db` 用 SQLite 增加 `--protected-summary` 验证撤回读或写权限均不可恢复、重新授权可编辑，退出 0。恢复隔离源码后与工作区比对一致。见 `protected18.log`。
+- `admin-version-browser` 运行 `tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue`。核对三语动作和参数标签、网页恢复及修订时间线、两个模块的过期编辑与删除。见 `web18.log`。
+- `--final-checks`、`--package openrust-admin --all-features` 与 `--package openrust-admin --no-default-features` 分别通过全工作区格式和严格 Clippy、51 项及 39 项包测试，后两组手动入口分别跳过 3 项和 2 项。`admin-modules-docs` 三语构建及双基址浏览器和章节检查通过，各 6885 条锚点。见 `strict18.log`、`all18.log`、`min18.log` 和 `target/tmp/admin-resource-hooks/docs18.log`。
+
+仅覆盖后台草稿。删除草稿会删除其修订。尚未交付回收站、自动保存、公开发布快照与审核流程，不据此关闭 BLOG-02 或完整后台验收。
+
 ## 2026-12-19 记录级详情区块 {#record-blocks}
 
 基线 `fa4cab885`，macOS，隔离源码与临时 SQLite。以下检查均经构建守卫，最终退出 0。

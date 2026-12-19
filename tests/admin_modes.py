@@ -56,6 +56,10 @@ def check(binary, host, features, retained):
             assert ("/admin/v1/" + resource in routes) == enabled
             table = resource.replace("-", "_")
             assert (table in sql(tables)) == (enabled or module in retained)
+            if module == "blog":
+                assert ("blog_article_revisions" in sql(tables)) == (enabled or module in retained)
+                if module in retained:
+                    assert sql("SELECT content FROM blog_article_revisions") == ["保留正文"]
             if enabled:
                 if module not in retained:
                     draft = dict(title=module, content="保留正文")
@@ -63,6 +67,9 @@ def check(binary, host, features, retained):
                         draft["kind"] = "discussion"
                     retained[module] = client.call(resource, "POST", draft, 201)["data"]["id"]
                 row = client.call(f"{resource}/{retained[module]}")["data"]
+                if module == "blog":
+                    blocks = client.call(f"{resource}/{retained[module]}?blocks=1")["blocks"]
+                    assert blocks[0]["items"][0][0] == "#1"
                 assert row["revision"] == 1
                 assert row["title"] == module and row["content"] == "保留正文"
             if module in retained:

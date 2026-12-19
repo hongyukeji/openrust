@@ -141,6 +141,13 @@ pub struct ActionInput {
 }
 
 impl Action {
+    fn translated_label(&self, prefix: Option<&str>) -> Result<String, HttpError> {
+        match prefix {
+            Some(key) => translated(&format!("{key}.actions.{}.label", self.name), self.label),
+            None => Ok(self.label.to_owned()),
+        }
+    }
+
     pub(crate) fn form<R: Resource>(&self) -> Value {
         let mut schema = super::openapi::fields::<R>(self.fields.iter().collect(), true, false);
         // 全为可选参数时，动作允许以空对象执行。
@@ -194,6 +201,8 @@ pub trait Resource: Send + Sync + 'static {
     const PROTECTED_FIELDS: &'static [&'static str] = &[];
     const SEARCH: Option<&'static str> = None;
     const ACTIONS: &'static [Action] = &[];
+    /// 改写整张表单的动作还需要更新权限、更新范围和全部表单字段的读写权限。
+    const EDIT_ACTIONS: &'static [&'static str] = &[];
     /// 仅登记能在同一数据库事务中逐条执行的动作。
     const BULK_ACTIONS: &'static [&'static str] = &[];
     const BELONGS_TO: &'static [crate::BelongsTo] = &[];
@@ -510,7 +519,10 @@ impl Registry {
                     continue;
                 }
                 let action = entry.actions.iter().find(|a| suffix == Some(a.name));
-                add(key, &group, action.map(|a| a.label));
+                let label = action
+                    .map(|a| a.translated_label(entry.translations))
+                    .transpose()?;
+                add(key, &group, label.as_deref());
             }
         }
         for (path, info) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
@@ -775,6 +787,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         })
         || R::BULK_ACTIONS
             .iter()
+            .chain(R::EDIT_ACTIONS)
             .any(|name| !R::ACTIONS.iter().any(|a| a.name == *name))
         || !R::ABILITY.split('.').all(valid)
         || R::ABILITY == "admin"
@@ -1046,14 +1059,29 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         let mut actions = Vec::new();
         let mut custom = Vec::new();
         for action in R::ACTIONS {
+            if R::EDIT_ACTIONS.contains(&action.name)
+                && (!access.readonly.is_empty()
+                    || !gate.allows(&format!("{}.update", R::ABILITY), &[]).await?)
+            {
+                continue;
+            }
             if gate
                 .allows(&format!("{}.{}", R::ABILITY, action.name), &[])
                 .await?
             {
-                let mut item = json!({"name":action.name,"label":action.label,"bulk":R::BULK_ACTIONS.contains(&action.name)});
+                let mut item = json!({"name":action.name,"label":action.translated_label(R::TRANSLATIONS)?,"bulk":R::BULK_ACTIONS.contains(&action.name)});
                 if !action.fields.is_empty() {
                     item["fields"] = json!(action.fields);
                     item["form"] = action.form::<R>();
+                    if let Some(prefix) = R::TRANSLATIONS {
+                        for (index, field) in action.fields.iter().enumerate() {
+                            let key =
+                                format!("{prefix}.actions.{}.fields.{}", action.name, field.name);
+                            let text = translated(&key, field.label)?;
+                            item["fields"][index]["label"] = json!(text);
+                            item["form"]["properties"][field.name]["title"] = json!(text);
+                        }
+                    }
                 }
                 custom.push(item);
             }
