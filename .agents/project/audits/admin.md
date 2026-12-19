@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 分类、标签及关联选择 {#relation-selects}
+
+以 `20e88252f` 为基线，沿用上一批固定版关系源码。现有 `BelongsTo` 负责只读投影，写入使用资源级 `RelationSelect`。授权候选复用目标资源的列表权限、查询范围与分页，变更在父记录版本锁内同时复查新旧目标。分类采用可空外键，标签用有唯一约束的双键中间表，只增删差集。多态子项沿用 [Shop 验收](#child-rows)。已有站点先执行 `./artisan module:migrate Blog --force`，按角色授予分类和标签列表权限。恢复旧正文不回滚当前关系。
+
+- macOS ARM 隔离 `admin-relations`，`cargo build --locked --features admin,blog,forum`、`npm run build`、`tests/admin_relations.py` 退出 0。B04/B05 定位真实菜单。实测分页、搜索、回显、移除、提交和详情，1440/1024/768/390 无页面横溢。首次展开时空搜索被转换为 null，已修复，并保留数组拒绝回归。分类固定选项新建时预选，子表默认网页，重排后书籍保持原值。18 种宿主分类翻译由包加载，分类树回归验英文和必填字段，未逐个检查其余语言的界面。
+- 独立客户端从 `artisan admin:openapi` 生成类型，`tsc --strict` 及 `node` 执行 `tests/admin_relations_client.mts` 均为 0。实测创建分类、标签、搜索、关联写入、详情、清空及删除，无需请求表单描述。
+- `tests/admin_databases.py --require-modules` 以同一二进制复跑 SQLite、隔离 MySQL、PostgreSQL，三组退出 0。`check_selects` 验作者范围、拒绝伪造及重复、数量上限、跨进程撤权、隐藏不可见关联、保留未提交字段、409 冲突与解除引用。非法明细和非法关联均未留下部分修改。中间轮旧程序配新测试的失败不计为通过。
+- `--package openrust-admin` 的完整组合 51 通过、3 忽略，最小组合 39 通过、2 忽略。`--final-checks` 格式与全工作区严格 Clippy 均通过。三语内容、构建、浏览器、范围及链接检查通过，两种部署路径各 6891 个锚点链接。未验跨连接关联、带业务字段的中间表、完整投稿链和用户现场。
+
 ## 2026-12-20 主子表与逐行联动 {#child-rows}
 
 在 `0407d00de` 上验收 R1/R2，macOS ARM，隔离工作流 `admin-relations`。核对固定版框架 `e67594d1f` 的 `docs/model-relationships.md`、`crates/database/src/model/relation.rs` 与 `tests/model_relations.rs`，参考 [Filament 子表](https://filamentphp.com/docs/4.x/forms/repeater) 和 [Form.List](https://ant.design/components/form/)。复用现有验证、记录授权、事务、版本与前端表单。`Resource::HAS_MANY` 只编辑有上限的完整明细，不能把分页结果当全集提交。

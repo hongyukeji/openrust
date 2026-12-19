@@ -6,6 +6,7 @@ type Column = {
     name: string
     label: string
     kind: 'text' | 'textarea' | 'integer' | 'boolean'
+    initial?: string
     required: boolean
     required_if?: [string,string]
     options?: [string,string][]
@@ -35,7 +36,7 @@ export function Children({ table }: { table: ChildTable }) {
             <div className="child-heading">
                 <Space><Typography.Text strong>{table.label}</Typography.Text>
                     <Typography.Text type="secondary">{rows.length} / {table.max}</Typography.Text></Space>
-                <Button icon={<PlusOutlined/>} disabled={rows.length>=table.max} onClick={()=>add({})}>{labels[0]}</Button>
+                <Button icon={<PlusOutlined/>} disabled={rows.length>=table.max} onClick={()=>add(Object.fromEntries(table.fields.filter(f=>f.initial).map(f=>[f.name,f.initial])))}>{labels[0]}</Button>
             </div>
             {rows.map(({key,name})=><Card size="small" key={key}>
                 <div className="child-heading">

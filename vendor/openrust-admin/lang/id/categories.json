@@ -1,0 +1,16 @@
+{
+  "label": "Kategori",
+  "fields": {
+    "id": "ID",
+    "name": "Nama kategori",
+    "description": "Deskripsi",
+    "status": "Status",
+    "parent_id": "Kategori induk"
+  },
+  "options": {
+    "status": {
+      "disabled": "Nonaktif",
+      "enabled": "Aktif"
+    }
+  }
+}

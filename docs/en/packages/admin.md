@@ -636,6 +636,30 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 Each relationship loads distinct integer foreign keys in one query per page. If an author is missing or out of scope, the article remains visible with `author` set to `null`. Related fields are read-only and cannot be searched, sorted, or filtered. Adapt the relationship's `scope` to your application's permissions.
 
+## Choose related records within the current scope {#relation-selects}
+
+Run `./artisan module:migrate Blog --force` and grant authors list access to blog categories and tags. Create entries in each menu before opening a draft. Categories form a tree. A draft takes one category and up to twelve searchable tags. The following declaration belongs inside the `Resource` implementation in `modules/blog/src/admin/resources/articles.rs`.
+
+```rust
+const SELECTS: &'static [openrust_admin::RelationSelect] = &[
+    openrust_admin::RelationSelect::new::<super::categories::Categories>(
+        "category_id", "Category", "name", openrust_admin::Link::BelongsTo,
+    ),
+    openrust_admin::RelationSelect::new::<super::tags::Tags>(
+        "tag_ids", "Tags", "name",
+        openrust_admin::Link::BelongsToMany {
+            table: "blog_article_tag", parent: "article_id", related: "tag_id", max: 12,
+        },
+    ),
+];
+```
+
+Fetch `GET /blog-articles/options/tag_ids?search=Rust&page=1&per_page=20` to get `id` and `label` in `data` and pagination in `meta`. Options require article list access plus create or update access. Article details include selected labels in `related`. When the target list or any selected item is inaccessible, the entire group of IDs and labels is omitted. Leave those fields out of edits.
+
+Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-articles/7`. Omission preserves a link. Use `null` to clear the category and `[]` to detach all tags. Tags form a set. Duplicate, excessive or inaccessible IDs return 422. Missing grants return 403. Detach references before deleting a category or tag. Restoring a text revision keeps current links.
+
+Declare a version column on the parent and use an unprotected text column from the target grid. The foreign key must be nullable. A pivot holds two positive integer keys with a unique pair and a reverse index. Writes share one connection and apply only the differences. Use [ordered child rows](#child-rows) for line items carrying prices or other attributes.
+
 ## Edit child rows in the parent form {#child-rows}
 
 Declare `HAS_MANY` on a versioned resource for a small ordered set of rows owned entirely by the parent. After enabling Blog, run `./artisan module:migrate Blog --force` and open the draft editor. The examples show the resource declaration and a `PATCH /blog-articles/7` payload.
@@ -673,6 +697,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 The list omits children. The detail endpoint returns them in order. Omit `references` to keep the collection, send an empty array to clear it, or submit the full replacement. Keep the `id` on existing rows and omit it on new ones. The server assigns the parent and order and rejects duplicate IDs, foreign rows and undeclared fields. Send complete rows. A web source requires an HTTP or HTTPS URL. Errors on the second URL use `references.1.url`. Any failed row rolls back the parent, revision and children together.
 
 Set `max` between 1 and 100. For a fixed polymorphic owner, use `morph: Some(("owner_type", "product"))` to scope every read and write. Add the collection name to `PROTECTED_FIELDS` for separate collection read and write permissions. Use only for children without independent authorization. Deleting the parent also removes its children. Restoring a blog draft keeps the current references because text snapshots exclude them.
+
+Use `Field::new("status", "Status").writable("required|string").options(&[("enabled", "Enabled"), ("disabled", "Disabled")]).initial_option("enabled")` to preselect a fixed option on a new form or child row. Existing rows keep stored values. An API client must still supply required fields. Read `x-admin-initial` in the create contract.
 
 ## Prevent overwriting another editor’s changes {#record-version}
 

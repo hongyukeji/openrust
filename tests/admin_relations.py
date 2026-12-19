@@ -16,16 +16,29 @@ def editor(page, port, api, out):
     page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
     page.keyboard.press('Enter')
     expect(page.locator('.last-login a').first).to_be_visible()
+    catalog={entry['id']:entry for entry in api.call('dashboard/pages')['data']}
+    for key,resource in [('B04','blog-categories'),('B05','blog-tags')]:
+        assert catalog[key]['target']==resource and catalog[key]['connected'],catalog[key]
+    category=api.call('blog-categories','POST',dict(name='Reading'),201)['data']['id']
+    tags=[api.call('blog-tags','POST',dict(name=f'Label {i:02}'),201)['data']['id'] for i in range(21)]
     page.goto(base + '/blog-articles?locale=en&edit=new')
     page.locator('input#title').fill('Research draft')
     page.locator('textarea:visible').first.fill('Example body')
+    page.locator('#category_id').click()
+    page.locator('.ant-select-item-option:visible').filter(has_text='Reading').click()
+    page.locator('#tag_ids').click()
+    page.get_by_role('button', name='Load more').click()
+    page.locator('#tag_ids').fill('Label 20')
+    page.locator('.ant-select-item-option:visible').filter(has_text='Label 20').click()
+    page.locator('#tag_ids').fill('Label 02')
+    page.locator('.ant-select-item-option:visible').filter(has_text='Label 02').click()
+    page.keyboard.press('Escape')
     refs = page.locator('[data-child="references"]')
     add = refs.get_by_role('button', name='Add row')
     save = page.locator('.editor-actions button[type=submit]')
     add.click()
     page.locator('#references_0_title').fill('Research')
-    refs.locator('.ant-select').first.click()
-    page.locator('.ant-select-item-option:visible').filter(has_text='Web').click()
+    expect(refs.locator('.ant-select').first).to_contain_text('Web')
     save.click()
     expect(refs.locator('.ant-form-item-explain-error').first).to_be_visible()
     url=page.locator('#references_0_url')
@@ -54,22 +67,36 @@ def editor(page, port, api, out):
     draft,=api.call('blog-articles?search=Research')['data']
     key=str(draft['id'])
     path='blog-articles/'+key
-    first=api.call(path)['data']['references']
+    created=api.call(path)['data']
+    assert created['category_id']==category and created['tag_ids']==[tags[2],tags[20]], created
+    first=created['references']
     assert [r['title'] for r in first]==['Handbook','Research']
     page.wait_for_url(lambda url: '/blog-articles' in url and 'edit=' not in url)
     page.goto(base+'/blog-articles?locale=en&edit='+key)
     expect(page.locator('#references_1_title')).to_have_value('Research')
+    expect(refs.locator('.ant-select').first).to_contain_text('Book')
+    for label in ['Reading','Label 20','Label 02']:
+        expect(page.get_by_text(label,exact=True)).to_be_visible()
+    for width in [1440,1024,768,390]:
+        page.set_viewport_size(dict(width=width,height=900))
+        page.locator('#tag_ids').scroll_into_view_if_needed()
+        page.screenshot(path=out/f'selects-{width}.png',animations='disabled')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
+    page.locator('.ant-select-selection-item').filter(has_text='Label 02').locator('.ant-select-selection-item-remove').click()
     refs.get_by_role('button',name='Move up').last.click()
     page.locator('#references_0_title').fill('Revised')
     with page.expect_response('**/'+path) as saved:
         save.click()
     assert saved.value.status==200
+    assert api.call(path)['data']['tag_ids']==[tags[20]]
     actual = api.call(path)['data']['references']
     assert actual==[dict(first[1],title='Revised'),first[0]], (first,actual,saved.value.request.post_data)
     page.wait_for_url(lambda url: '/blog-articles' in url and 'edit=' not in url)
     page.get_by_role('row').filter(has_text='Research draft').get_by_role('button',name='View',exact=True).click()
     expect(page.get_by_role('dialog')).to_contain_text('Revised')
-    print('Nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
+    expect(page.get_by_role('dialog')).to_contain_text('Label 20')
+    expect(page.get_by_role('dialog')).to_contain_text('Reading')
+    print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
 
 
 def run(binary):

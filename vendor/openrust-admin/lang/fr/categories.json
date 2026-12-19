@@ -1,0 +1,16 @@
+{
+  "label": "Catégories",
+  "fields": {
+    "id": "ID",
+    "name": "Catégorie",
+    "description": "Description",
+    "status": "Statut",
+    "parent_id": "Catégorie parente"
+  },
+  "options": {
+    "status": {
+      "disabled": "Désactivée",
+      "enabled": "Activée"
+    }
+  }
+}

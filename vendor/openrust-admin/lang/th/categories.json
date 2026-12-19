@@ -1,0 +1,16 @@
+{
+  "label": "หมวดหมู่",
+  "fields": {
+    "id": "ID",
+    "name": "ชื่อหมวดหมู่",
+    "description": "รายละเอียด",
+    "status": "สถานะ",
+    "parent_id": "หมวดหมู่หลัก"
+  },
+  "options": {
+    "status": {
+      "disabled": "ปิด",
+      "enabled": "เปิด"
+    }
+  }
+}

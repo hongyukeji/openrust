@@ -1,0 +1,16 @@
+{
+  "label": "Danh mục",
+  "fields": {
+    "id": "ID",
+    "name": "Tên danh mục",
+    "description": "Mô tả",
+    "status": "Trạng thái",
+    "parent_id": "Danh mục cha"
+  },
+  "options": {
+    "status": {
+      "disabled": "Tắt",
+      "enabled": "Bật"
+    }
+  }
+}

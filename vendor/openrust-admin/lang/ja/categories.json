@@ -1,0 +1,16 @@
+{
+  "label": "カテゴリ管理",
+  "fields": {
+    "id": "ID",
+    "name": "カテゴリ名",
+    "description": "説明",
+    "status": "状態",
+    "parent_id": "親カテゴリ"
+  },
+  "options": {
+    "status": {
+      "disabled": "無効",
+      "enabled": "有効"
+    }
+  }
+}

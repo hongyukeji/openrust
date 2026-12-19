@@ -173,6 +173,85 @@ def check_children(client,peer,sql):
     print('HasMany identity, ordering, dependent rules and atomic rollback PASS',flush=True)
 
 
+def check_selects(client,peer,sql):
+    def create(resource,**data):
+        return client.call(resource,'POST',data,201)['data']['id']
+
+    def drop(resource,key,expected=200):
+        peer.call(f'{resource}/{key}','DELETE',dict(versions={str(key):1}),expected)
+
+    tags='blog-tags'
+    categories='blog-categories'
+    resource='blog-articles'
+    options=resource+'/options/'
+    parent=create(categories,name='Guides')
+    category=create(categories,name='Books',parent_id=parent)
+    a,b,c=[create(tags,name='Lookup '+letter) for letter in 'ABC']
+    sql("INSERT INTO blog_tags(author_id,name) VALUES (2,'Lookup Hidden')")
+    other,=sql("SELECT id FROM blog_tags WHERE name='Lookup Hidden'")
+    sql("INSERT INTO blog_categories(author_id,name) VALUES (2,'Private')")
+    hidden,=sql("SELECT id FROM blog_categories WHERE name='Private'")
+    assert peer.call(options+'category_id?search=Books')['data']==[dict(id=category,label='Books')]
+    assert peer.call(options+'category_id?search=Private')['data']==[]
+    assert peer.call(options+'tag_ids?search=')['meta']['total']==3
+    peer.call(options+'tag_ids?search[]=bad',expected=422)
+    page=peer.call(options+'tag_ids?search=Lookup&page=2&per_page=1')
+    assert page['meta']['total']==3 and page['data']==[dict(id=b,label='Lookup B')],page
+    peer.call(options+'bad',expected=404)
+    peer.call(options+'tag_ids?per_page=101',expected=422)
+    body=dict(title='Lookup draft',content='Original')
+    for bad in [dict(tag_ids=[a,a]),dict(tag_ids=[str(a)]),dict(tag_ids=None),dict(tag_ids=[int(other)]),
+                dict(tag_ids=list(range(1,14))),dict(category_id=int(hidden)),dict(category_id=0),dict(category_id=[category])]:
+        peer.call(resource,'POST',dict(body,**bad),422)
+    assert not sql("SELECT id FROM blog_articles WHERE title='Lookup draft'")
+    key=create(resource,**body,tag_ids=[b,a],category_id=category,references=[dict(kind='book',title='Guide')])
+    item=f'{resource}/{key}'
+    def change(version,**data):return dict(versions={str(key):version},**data)
+    initial=peer.call(item)
+    assert initial['related']['category_id']==[dict(id=category,label='Books')]
+    assert initial['related']['tag_ids']==[dict(id=a,label='Lookup A'),dict(id=b,label='Lookup B')]
+    assert initial['data']['tag_ids']==[a,b] and initial['data']['category_id']==category
+    drop(tags,b,409)
+    drop(categories,category,409)
+    peer.call(item,'PATCH',change(1,title='Another',tag_ids=[c],references=[dict(id=999999,kind='book',title='Invalid')]),422)
+    assert client.call(item)['data']==initial['data']
+    client.call(item,'PATCH',change(1,tag_ids=[int(other)],references=[]),422)
+    assert peer.call(item)['data']==initial['data']
+    role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='blog.tag.view_any'")
+    try:
+        peer.call(options+'tag_ids',expected=403)
+        snapshot=client.call(item)
+        assert 'tag_ids' not in snapshot['data'] and 'tag_ids' not in snapshot['related']
+        assert [s['name'] for s in peer.call('schemas/'+resource)['data']['selects']]==['category_id']
+        peer.call(item,'PATCH',change(1,tag_ids=[]),403)
+        client.call(item,'PATCH',change(1,title='Still linked'))
+    finally:
+        sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'blog.tag.view_any')")
+    assert peer.call(item)['data']['tag_ids']==[a,b]
+    sql(f'UPDATE blog_tags SET author_id=2 WHERE id={b}')
+    assert 'tag_ids' not in peer.call(item)['data']
+    client.call(item,'PATCH',change(2,tag_ids=[]),422)
+    sql(f'UPDATE blog_tags SET author_id=1 WHERE id={b}')
+    peer.call(item,'PATCH',change(2,tag_ids=[c,b],category_id=None))
+    client.call(item,'PATCH',change(2,tag_ids=[]),409)
+    changed=client.call(item)['data']
+    assert changed['tag_ids']==[b,c] and changed['category_id'] is None
+    drop(tags,a)
+    drop(categories,category)
+    drop(categories,parent)
+    peer.call(item,'PATCH',change(3,tag_ids=[]))
+    assert not sql(f'SELECT tag_id FROM blog_article_tag WHERE article_id={key}')
+    peer.call(item,'PATCH',change(4,tag_ids=[b]))
+    client.call(item,'DELETE',change(5))
+    assert not sql(f'SELECT tag_id FROM blog_article_tag WHERE article_id={key}')
+    drop(tags,b)
+    drop(tags,c)
+    sql(f'DELETE FROM blog_tags WHERE id={int(other)}')
+    sql(f'DELETE FROM blog_categories WHERE id={int(hidden)}')
+    print('Single and multiple selects, scoped search, rollback, revocation and detach PASS',flush=True)
+
+
 def check_draft_history(client, peer, sql):
     original = dict(title='Initial', content='private-old-body', summary=None)
     key = str(client.call('blog-articles', 'POST', original, 201)['data']['id'])
@@ -197,7 +276,7 @@ def check_draft_history(client, peer, sql):
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     race_updates(client,peer,action,[restore(2),restore(2)],200,'POST')
     restored=client.call(path+'?blocks=1')
-    assert restored['data']==dict(original,id=int(key),revision=3,references=[]),restored
+    assert restored['data']==dict(original,id=int(key),revision=3,references=[],tag_ids=[],category_id=None),restored
     assert restored['blocks'][0]['items'][0][0]=='#3 ← #1'
     assert sql(f'SELECT COUNT(*) FROM {history}')==['3']
     # 同版本号在别的文章存在时也不能跨记录恢复。缺少来源不能推进版本。
@@ -720,7 +799,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
                 'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos', 'admin_organizations'}
     expected.update({'admin_user_groups','admin_group_members','admin_data_scopes','admin_scope_departments'})
-    if require_modules:expected.update({'blog_articles','blog_references','blog_article_revisions','forum_topics'})
+    if require_modules:expected.update({'blog_articles','blog_references','blog_tags','blog_categories','blog_article_tag','blog_article_revisions','forum_topics'})
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')
@@ -1065,6 +1144,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
         if require_modules:
             check_children(client,peer,sql)
+            check_selects(client,peer,sql)
             check_draft_history(client,peer,sql)
         if protected_summary:check_summary_fields(client,peer,sql)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)

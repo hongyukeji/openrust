@@ -1,0 +1,16 @@
+{
+  "label": "Categorieën",
+  "fields": {
+    "id": "ID",
+    "name": "Categorienaam",
+    "description": "Beschrijving",
+    "status": "Status",
+    "parent_id": "Bovenliggende categorie"
+  },
+  "options": {
+    "status": {
+      "disabled": "Uit",
+      "enabled": "Aan"
+    }
+  }
+}

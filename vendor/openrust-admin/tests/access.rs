@@ -638,6 +638,21 @@ async fn category_branches_move_without_cycles_or_orphans() {
             .body(Body::from(data.to_string()))
             .unwrap()
     };
+    app.get("/service/admin/v1/schemas/categories?7")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.fields.0.label", "Category name")
+        .assert_json_path("data.fields.3.initial", "enabled")
+        .assert_json_path("data.fields.3.options.0.1", "Disabled");
+    app.call(write(
+        "POST",
+        "",
+        json!({"name":"No status","description":"Missing"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
     for (name, parent) in [("技术", 0), ("语言", 1), ("Rust", 2), ("教程", 0)] {
         app.call(write(
             "POST",

@@ -6,7 +6,9 @@
       "revision": "版本",
       "title": "標題",
       "summary": "摘要",
-      "content": "內文"
+      "content": "內文",
+      "category_id": "文章分類",
+      "tag_ids": "標籤"
     },
     "history": "最近修訂",
     "actions": {
@@ -30,6 +32,23 @@
           "book": "書籍"
         }
       }
+    }
+  },
+  "categories": {
+    "label": "部落格分類",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "name": "名稱",
+      "parent_id": "上層分類"
+    }
+  },
+  "tags": {
+    "label": "部落格標籤",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "name": "名稱"
     }
   }
 }

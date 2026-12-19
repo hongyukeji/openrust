@@ -86,6 +86,9 @@ pub(crate) fn field_schema<R: Resource>(
         }
         if write {
             choices(f, &mut schema["properties"][f.name]);
+            if !patch && let Some(initial) = f.initial {
+                schema["properties"][f.name]["x-admin-initial"] = json!(initial);
+            }
             if parent
                 && let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == f.name)
             {
@@ -127,6 +130,26 @@ pub(crate) fn field_schema<R: Resource>(
         schema["minProperties"] = json!(1);
     }
     schema
+}
+
+fn selects<R: Resource>(schema: &mut Value, write: bool) {
+    for field in R::SELECTS {
+        let mut prop = match field.link {
+            crate::Link::BelongsTo => json!({"type":["integer","null"],"minimum":1}),
+            crate::Link::BelongsToMany { max, .. } => {
+                json!({"type":"array","items":{"type":"integer","minimum":1},"maxItems":max,"uniqueItems":true})
+            }
+        };
+        prop["x-related-ability"] = json!(format!("{}.view_any", field.permission));
+        if R::PROTECTED_FIELDS.contains(&field.name) {
+            prop["x-admin-read"] = json!(format!("{}.fields.{}.read", R::ABILITY, field.name));
+            if write {
+                prop["x-admin-write"] =
+                    json!(format!("{}.fields.{}.write", R::ABILITY, field.name));
+            }
+        }
+        schema["properties"][field.name] = prop;
+    }
 }
 
 fn operation(ability: &str, status: &str, data: Value, paged: bool) -> Value {
@@ -222,7 +245,34 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         fields::<R>(R::detail(), false, false),
         false,
     );
+    let option = json!({"type":"object","required":["id","label"],"properties":{"id":{"type":"integer","minimum":1},"label":{"type":"string"}}});
+    let mut labels = json!({"type":"object","additionalProperties":false,"properties":{}});
+    for field in R::SELECTS {
+        let mut list = operation(
+            &ability("view_any"),
+            "200",
+            json!({"type":"array","items":option}),
+            true,
+        );
+        list["parameters"] = json!([
+            query("page", json!({"type":"integer","minimum":1})),
+            query(
+                "per_page",
+                json!({"type":"integer","minimum":1,"maximum":100})
+            ),
+            query("search", json!({"type":"string"}))
+        ]);
+        list["x-related-ability"] = json!(format!("{}.view_any", field.permission));
+        paths[format!("{path}/options/{}", field.name)]["get"] = list;
+        labels["properties"][field.name] = json!({"type":"array","items":option});
+    }
     let show = &mut paths[&item]["get"];
+    let properties =
+        &mut show["responses"]["200"]["content"]["application/json"]["schema"]["properties"];
+    if !R::SELECTS.is_empty() {
+        properties["related"] = labels;
+        selects::<R>(&mut properties["data"], false);
+    }
     crate::resources::children::describe::<R>(
         &mut show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"],
         false,
@@ -285,6 +335,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
                 &mut op["requestBody"]["content"]["application/json"]["schema"],
                 true,
                 method == "post",
+            );
+            selects::<R>(
+                &mut op["requestBody"]["content"]["application/json"]["schema"],
+                true,
             );
             if method == "patch" {
                 versioned::<R>(&mut op, false);

@@ -6,7 +6,9 @@
       "revision": "版本",
       "title": "标题",
       "summary": "摘要",
-      "content": "正文"
+      "content": "正文",
+      "category_id": "文章分类",
+      "tag_ids": "标签"
     },
     "history": "最近修订",
     "actions": {
@@ -30,6 +32,23 @@
           "book": "书籍"
         }
       }
+    }
+  },
+  "categories": {
+    "label": "博客分类",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "name": "名称",
+      "parent_id": "上级分类"
+    }
+  },
+  "tags": {
+    "label": "博客标签",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "name": "名称"
     }
   }
 }

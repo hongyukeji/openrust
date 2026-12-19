@@ -1,0 +1,16 @@
+{
+  "label": "Категории",
+  "fields": {
+    "id": "ID",
+    "name": "Название",
+    "description": "Описание",
+    "status": "Статус",
+    "parent_id": "Родительская категория"
+  },
+  "options": {
+    "status": {
+      "disabled": "Отключено",
+      "enabled": "Включено"
+    }
+  }
+}

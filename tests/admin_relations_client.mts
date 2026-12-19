@@ -19,21 +19,28 @@ const header = {'X-CSRF-TOKEN': (await login.json()).data.csrf_token as string}
 const client = createClient<paths>({baseUrl, headers: {
     Accept: 'application/json', Cookie: login.headers.getSetCookie().map(c => c.split(';')[0]).join('; '),
 }})
+const tag=await client.POST('/blog-tags',{params:{header},body:{name:'Manuals'}})
+const topic=await client.POST('/blog-categories',{params:{header},body:{name:'Reviews'}})
+const tags=await client.GET('/blog-articles/options/tag_ids',{params:{query:{search:'Manuals'}}})
+const choice=tags.data?.data[0]
+if(!topic.data||!tag.data||!choice||choice.id!==tag.data.data.id) throw Error('候选列表不一致')
 const result = await client.POST('/blog-articles', {params:{header}, body:{
-    title:'Typed client', content:'Draft', references:[{title:'Guide',kind:'book'}],
+    category_id:topic.data.data.id,tag_ids:[choice.id],title:'Typed client', content:'Draft', references:[{title:'Guide',kind:'book'}],
 }})
 if (!result.data) throw Error('创建失败')
 const path = {record:result.data.data.id}
 const params = {header,path}
 const detail = await client.GET('/blog-articles/{record}',{params:{path}})
+if(detail.data?.related?.tag_ids?.[0].label!=='Manuals'||detail.data.data.category_id!==topic.data.data.id) throw Error('详情缺少关联')
 const reference = detail.data?.data.references?.[0]
 if (!reference?.id || reference.title!=='Guide') throw Error('读取子项失败')
 const updated = await client.PATCH('/blog-articles/{record}',{params,body:{
-    versions:{[path.record]:1}, references:[{id:reference.id,title:'Manual',kind:'book'}],
+    versions:{[path.record]:1}, tag_ids:[],category_id:null,references:[{id:reference.id,title:'Manual',kind:'book'}],
 }})
 if (!updated.response.ok) throw Error('更新失败')
 const saved = await client.GET('/blog-articles/{record}',{params:{path}})
 if (saved.data?.data.references?.[0].title!=='Manual' || saved.data.data.revision!==2) throw Error('读取更新失败')
+if(saved.data?.data.tag_ids?.length!==0||saved.data.data.category_id!==null) throw Error('未解除关联')
 const deleted = await client.DELETE('/blog-articles/{record}',{params,body:{versions:{[path.record]:2}}})
 if (!deleted.response.ok) throw Error('删除失败')
 console.log('Admin typed relation client PASS')

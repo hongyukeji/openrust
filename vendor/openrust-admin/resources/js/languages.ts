@@ -110,16 +110,6 @@ const hierarchy:Record<Language,[string,string,string,string,string,string]>={
 }
 const [companies,company,unassigned,rootCategory,addChild,parentCategory]=hierarchy[language]
 export const treeText={companies,company,unassigned,rootCategory,addChild,parentCategory}
-const categoryLabels:Record<Language,[string,string,string,string,string]>={
-    'zh-Hans':['分类管理','分类名称','说明','停用','启用'],'zh-Hant':['分類管理','分類名稱','說明','停用','啟用'],
-    en:['Categories','Category name','Description','Disabled','Enabled'],ja:['カテゴリ管理','カテゴリ名','説明','無効','有効'],ko:['분류 관리','분류명','설명','비활성','활성'],
-    fr:['Catégories','Catégorie','Description','Désactivée','Activée'],de:['Kategorien','Kategorie','Beschreibung','Inaktiv','Aktiv'],es:['Categorías','Categoría','Descripción','Inactiva','Activa'],
-    pt:['Categorias','Categoria','Descrição','Inativa','Ativa'],it:['Categorie','Categoria','Descrizione','Disattivata','Attivata'],ru:['Категории','Название','Описание','Отключено','Включено'],
-    ar:['الفئات','اسم الفئة','الوصف','معطلة','مفعلة'],hi:['श्रेणियाँ','श्रेणी','विवरण','निष्क्रिय','सक्रिय'],id:['Kategori','Nama kategori','Deskripsi','Nonaktif','Aktif'],
-    vi:['Danh mục','Tên danh mục','Mô tả','Tắt','Bật'],th:['หมวดหมู่','ชื่อหมวดหมู่','รายละเอียด','ปิด','เปิด'],tr:['Kategoriler','Kategori adı','Açıklama','Pasif','Aktif'],nl:['Categorieën','Categorienaam','Beschrijving','Uit','Aan'],
-}
-const [categoryMenu,categoryName,description,disabled,enabled]=categoryLabels[language]
-export const categoryText={menu:categoryMenu,name:categoryName,description,disabled,enabled}
 export function menuLabel(resource:string,label:string) {
     const index = paths.findIndex((path,i) => path === resource && menus['zh-Hans'][i] === label)
     return index === -1 ? label : menus[language][index]

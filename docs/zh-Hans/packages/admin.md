@@ -636,6 +636,30 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 每个关联按页收集整数外键，去重后查询一次。作者不存在或不可见时，`author` 为 `null`，文章仍会显示。关联字段只读，不支持搜索、排序或筛选。按应用权限调整关联的 `scope`。
 
+## 按权限选择分类和标签 {#relation-selects}
+
+执行 `./artisan module:migrate Blog --force` 后，给作者授予博客分类、博客标签的查看列表权限。先在对应菜单新建分类和标签，再打开草稿。分类可分层管理，文章选一个分类，标签可搜索并多选。以下代码位于 `modules/blog/src/admin/resources/articles.rs` 的 `Resource` 实现内。
+
+```rust
+const SELECTS: &'static [openrust_admin::RelationSelect] = &[
+    openrust_admin::RelationSelect::new::<super::categories::Categories>(
+        "category_id", "分类", "name", openrust_admin::Link::BelongsTo,
+    ),
+    openrust_admin::RelationSelect::new::<super::tags::Tags>(
+        "tag_ids", "标签", "name",
+        openrust_admin::Link::BelongsToMany {
+            table: "blog_article_tag", parent: "article_id", related: "tag_id", max: 12,
+        },
+    ),
+];
+```
+
+独立客户端可用 `GET /blog-articles/options/tag_ids?search=Rust&page=1&per_page=20` 获取 `data` 中的 `id`、`label` 及 `meta` 分页。选项要求文章列表和新增或更新权限。详情的 `related` 给出已选项名称。没有目标列表权限或已选项超出可见范围时，详情省略整组编号和名称，编辑时不要补空值。
+
+向 `PATCH /blog-articles/7` 提交 `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}`。省略保持原值，`null` 解除分类，`[]` 清空标签。标签按集合保存，重复、越界或不可见的编号返回 422，缺少权限返回 403。先解除引用才能删除分类或标签。恢复正文版本保留当前关联。
+
+二开时为父资源声明版本列，为目标资源选择未受保护的文本列表列。外键允许为空。中间表仅含两列正整数键，需要组合唯一约束和反向索引。写入要求同一数据库连接，只同步差集。带价格等业务字段的明细使用[有序子表](#child-rows)。
+
 ## 在同一表单编辑子项 {#child-rows}
 
 在启用版本检查的资源中声明 `HAS_MANY`，适合完全由父记录授权的小型有序子表。博客启用后执行 `./artisan module:migrate Blog --force`，再打开草稿编辑页。下面的声明与请求分别展示资源配置和 `PATCH /blog-articles/7`。
@@ -673,6 +697,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 列表不加载子表。详情按顺序返回子项。提交时省略 `references` 保持原样，传空数组清空，传数组则替换整个集合。保留已有行的 `id`，新增行不传编号。服务端填写父键和序号，拒绝重复编号、跨父记录编号和额外字段。每行提交完整字段。网页来源必填 HTTP 或 HTTPS 网址，第二行的网址错误会标记 `references.1.url`。任一行失败，主记录、修订和子项一起回滚。
 
 `max` 取 1 到 100。固定多态归属可用 `morph: Some(("owner_type", "product"))`，所有查询和写入均限定该类型。将集合名加入 `PROTECTED_FIELDS` 可以单独授权整组读写。只为没有独立权限的子项使用此机制，删除父记录也会删除所属子项。博客的正文修订不包含参考资料，恢复正文会保留当前参考资料。
+
+可以通过 `Field::new("status", "状态").writable("required|string").options(&[("enabled", "启用"), ("disabled", "停用")]).initial_option("enabled")` 为新表单或新增子行预选固定选项。编辑已有记录时保留原值。API 仍须提交必填字段，创建契约用 `x-admin-initial` 描述预选值。
 
 ## 防止覆盖其他人的修改 {#record-version}
 

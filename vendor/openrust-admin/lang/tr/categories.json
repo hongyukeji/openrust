@@ -1,0 +1,16 @@
+{
+  "label": "Kategoriler",
+  "fields": {
+    "id": "ID",
+    "name": "Kategori adı",
+    "description": "Açıklama",
+    "status": "Durum",
+    "parent_id": "Üst kategori"
+  },
+  "options": {
+    "status": {
+      "disabled": "Pasif",
+      "enabled": "Aktif"
+    }
+  }
+}

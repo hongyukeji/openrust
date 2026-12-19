@@ -107,9 +107,12 @@ async fn insert<R: Resource>(
         if let Some(column) = R::VERSION_COLUMN {
             values = values.set(column, 1_i64);
         }
+        let (values, links) =
+            super::select::prepare::<R>(tx, user, None, &row.input, values).await?;
         R::before_save(user, None, &row.input).await?;
         let id = query.insert_get_id(values, "id").await?;
         super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
+        super::select::save(tx.get_connection(), id, links).await?;
         written::<R>(tx, user, id, Operation::Create).await?;
         ids.push(id);
     }
@@ -209,8 +212,10 @@ async fn apply<R: Resource>(
             dir.check_parent::<R>(tx, user, Some(id), &row.input)
                 .await?;
         }
+        let (values, links) =
+            super::select::prepare::<R>(tx, user, Some(id), &row.input, row.values).await?;
         R::before_save(user, Some(id), &row.input).await?;
-        if query.update(row.values).await? == 0 {
+        if query.update(values).await? == 0 {
             if version.is_some() {
                 return Err(version::conflict());
             }
@@ -219,12 +224,14 @@ async fn apply<R: Resource>(
             }
         }
         super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
+        super::select::save(tx.get_connection(), id, links).await?;
     } else {
         if let Some(dir) = directory {
             dir.check_delete(id)?;
         }
         R::before_delete(user, id).await?;
         super::children::save::<R>(tx.get_connection(), id, None).await?;
+        super::select::detach::<R>(tx.get_connection(), id).await?;
         if query.delete().await? == 0 {
             return Err(if version.is_some() {
                 version::conflict()

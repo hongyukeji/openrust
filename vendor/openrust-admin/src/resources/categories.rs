@@ -9,6 +9,7 @@ impl Resource for Categories {
     const PATH: &'static str = "categories";
     const ABILITY: &'static str = "category";
     const LABEL: &'static str = "分类管理";
+    const TRANSLATIONS: Option<&'static str> = Some("admin::categories");
     const SEARCH: Option<&'static str> = Some("name");
     const TREE: Option<Tree> = Some(Tree::new(Self::PATH, "parent_id", "name"));
     const FIELDS: &'static [Field] = &[
@@ -22,7 +23,8 @@ impl Resource for Categories {
         Field::new("status", "状态")
             .writable("required|string")
             .filterable()
-            .options(&[("disabled", "停用"), ("enabled", "启用")]),
+            .options(&[("disabled", "停用"), ("enabled", "启用")])
+            .initial_option("enabled"),
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
     ];
     fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {

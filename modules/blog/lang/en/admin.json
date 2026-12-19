@@ -6,7 +6,9 @@
       "revision": "Revision",
       "title": "Title",
       "summary": "Summary",
-      "content": "Body"
+      "content": "Body",
+      "category_id": "Category",
+      "tag_ids": "Tags"
     },
     "history": "Recent revisions",
     "actions": {
@@ -30,6 +32,23 @@
           "book": "Book"
         }
       }
+    }
+  },
+  "categories": {
+    "label": "Blog categories",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "name": "Name",
+      "parent_id": "Parent category"
+    }
+  },
+  "tags": {
+    "label": "Blog tags",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "name": "Name"
     }
   }
 }

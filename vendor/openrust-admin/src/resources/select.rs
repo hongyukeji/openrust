@@ -1,0 +1,427 @@
+//! 选择器只接受注册的关联和整数编号。候选、详情与事务复查复用同一范围。
+use super::{
+    FieldAccess, Operation, Resource, actor, bad_record, children::error, pagination, scoped,
+    translated,
+};
+use openrust::{
+    database::{
+        Connection,
+        query::{Builder, Values},
+    },
+    http::{ApiResult, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
+    support::facades::Gate,
+};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy)]
+pub enum Link {
+    /// 可空外键，字段名与父表列名相同。
+    BelongsTo,
+    /// 只保存两个整数键的中间表。
+    BelongsToMany {
+        table: &'static str,
+        parent: &'static str,
+        related: &'static str,
+        max: usize,
+    },
+}
+
+pub struct RelationSelect {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub link: Link,
+    display: &'static str,
+    pub(crate) permission: &'static str,
+    scope: fn(&Value) -> Result<Builder<'static>, HttpError>,
+    valid: fn(&str) -> bool,
+}
+
+impl RelationSelect {
+    pub const fn new<T: Resource>(
+        name: &'static str,
+        label: &'static str,
+        display: &'static str,
+        link: Link,
+    ) -> Self {
+        Self {
+            name,
+            label,
+            link,
+            display,
+            permission: T::ABILITY,
+            scope: |user| scoped::<T>(user, Operation::Index),
+            valid: |field| {
+                T::grid()
+                    .iter()
+                    .any(|f| f.name == field && f.kind == super::FieldType::Text)
+                    && !T::PROTECTED_FIELDS.contains(&field)
+                    && !T::BELONGS_TO.iter().any(|r| r.field == field)
+            },
+        }
+    }
+    fn max(&self) -> usize {
+        match self.link {
+            Link::BelongsTo => 1,
+            Link::BelongsToMany { max, .. } => max,
+        }
+    }
+    fn many(&self) -> bool {
+        matches!(self.link, Link::BelongsToMany { .. })
+    }
+    fn parse(&self, input: &Value) -> Result<BTreeSet<i64>, HttpError> {
+        let values: &[Value] = match self.link {
+            Link::BelongsTo if input.is_null() => &[],
+            Link::BelongsTo => std::slice::from_ref(input),
+            _ => input
+                .as_array()
+                .filter(|v| v.len() <= self.max())
+                .ok_or_else(|| error(self.name))?,
+        };
+        let mut ids = BTreeSet::new();
+        for value in values {
+            if !value.as_i64().is_some_and(|id| id > 0 && ids.insert(id)) {
+                return Err(error(self.name));
+            }
+        }
+        Ok(ids)
+    }
+
+    async fn related(
+        &self,
+        user: &Value,
+        ids: &BTreeSet<i64>,
+        lock: Option<&openrust::database::Transaction>,
+    ) -> Result<Vec<Value>, HttpError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut query = (self.scope)(user)?
+            .group_predicates()
+            .select(["id", self.display])
+            .where_in("id", bindings(ids))
+            .order_by("id");
+        if let Some(tx) = lock {
+            if !tx.belongs_to(&query.get_connection()?) {
+                return Err(super::invalid("connection"));
+            }
+            query = query.lock_for_update();
+        }
+        let mut result = Vec::new();
+        for row in query.get_rows().await? {
+            result.push(json!({"id":row.try_get::<i64>("id")?,"label":row.try_get::<String>(self.display)?}));
+        }
+        Ok(result)
+    }
+
+    async fn authorize(
+        &self,
+        tx: &openrust::database::Transaction,
+        user: &Value,
+        ids: &BTreeSet<i64>,
+    ) -> Result<(), HttpError> {
+        if self.related(user, ids, Some(tx)).await?.len() != ids.len() {
+            return Err(error(self.name));
+        }
+        Ok(())
+    }
+
+    async fn existing(&self, db: &Connection, parent_id: i64) -> Result<BTreeSet<i64>, HttpError> {
+        let Link::BelongsToMany {
+            table,
+            parent,
+            related,
+            ..
+        } = self.link
+        else {
+            return Ok(BTreeSet::new());
+        };
+        let rows = db
+            .table(table)
+            .r#where(parent, "=", parent_id)
+            .select([related])
+            .limit(self.max() as u64 + 1)
+            .get_rows()
+            .await?;
+        if rows.len() > self.max() {
+            return Err(openrust::abort_with(409, "关联数量超过编辑上限").into());
+        }
+        let mut ids = BTreeSet::new();
+        for row in rows {
+            ids.insert(row.try_get::<i64>(related)?);
+        }
+        Ok(ids)
+    }
+}
+
+fn bindings(ids: &BTreeSet<i64>) -> Vec<openrust::database::Value> {
+    ids.iter().copied().map(Into::into).collect()
+}
+
+pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
+    let mut names = BTreeSet::new();
+    R::SELECTS.iter().all(|s| {
+        R::VERSION_COLUMN.is_some()
+            && valid(s.name)
+            && names.insert(s.name)
+            && !matches!(
+                s.name,
+                "id" | "ids" | "versions" | "__proto__" | "constructor" | "prototype"
+            )
+            && Some(s.name) != R::OWNER_COLUMN
+            && Some(s.name) != R::VERSION_COLUMN
+            && !R::FIELDS.iter().any(|f| f.name == s.name)
+            && !R::HAS_MANY.iter().any(|r| r.name == s.name)
+            && (s.valid)(s.display)
+            && valid(s.display)
+            && (1..=100).contains(&s.max())
+            && match s.link {
+                Link::BelongsTo => true,
+                Link::BelongsToMany {
+                    table,
+                    parent,
+                    related,
+                    ..
+                } => valid(table) && valid(parent) && valid(related) && parent != related,
+            }
+    })
+}
+
+pub(super) async fn restrict<R: Resource>(
+    request: &mut Request,
+    access: &mut FieldAccess,
+) -> Result<(), HttpError> {
+    if R::SELECTS.is_empty() {
+        return Ok(());
+    }
+    let gate = Gate::for_request(request).await?;
+    for s in R::SELECTS {
+        if !gate
+            .allows(&format!("{}.view_any", s.permission), &[])
+            .await?
+        {
+            access.hidden.insert(s.name);
+            access.readonly.insert(s.name);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn options<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let s = R::SELECTS
+            .iter()
+            .find(|s| Some(s.name) == request.route("field"))
+            .ok_or_else(bad_record)?;
+        let access = FieldAccess::for_request::<R>(request, true).await?;
+        if access.hidden.contains(s.name) || access.readonly.contains(s.name) {
+            return Err(openrust::abort(403).into());
+        }
+        let gate = Gate::for_request(request).await?;
+        if !gate.allows(&format!("{}.create", R::ABILITY), &[]).await?
+            && !gate.allows(&format!("{}.update", R::ABILITY), &[]).await?
+        {
+            return Err(openrust::abort(403).into());
+        }
+        let user = actor(request).await?;
+        let params = request.query(None)?.unwrap_or_else(|| json!({}));
+        let (page, per_page, offset) = pagination(&params)?;
+        let mut q = (s.scope)(&user)?.group_predicates();
+        if let Some(value) = params.get("search").filter(|v| !v.is_null()) {
+            let term = value
+                .as_str()
+                .filter(|v| v.len() <= 512)
+                .ok_or_else(|| error("search"))?;
+            q = q.where_like(s.display, &format!("%{term}%"), false);
+        }
+        let total = q.clone_query().count_column("*").await?;
+        let mut data = Vec::new();
+        for row in q
+            .select(["id", s.display])
+            .order_by(s.display)
+            .order_by("id")
+            .offset(offset)
+            .limit(per_page)
+            .get_rows()
+            .await?
+        {
+            data.push(
+                json!({"id":row.try_get::<i64>("id")?,"label":row.try_get::<String>(s.display)?}),
+            );
+        }
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(data).with_meta(PageMeta {
+                page,
+                per_page,
+                total,
+                total_pages: total.div_ceil(per_page),
+            }),
+        )
+        .map(|v| v.with_header("cache-control", "private, no-store"))
+    })
+}
+
+pub(super) fn extract<R: Resource>(
+    data: &mut Value,
+    relations: &mut Value,
+) -> Result<(), HttpError> {
+    for s in R::SELECTS {
+        if let Some(value) = data.as_object_mut().and_then(|o| o.remove(s.name)) {
+            s.parse(&value)?;
+            relations[s.name] = value;
+        }
+    }
+    Ok(())
+}
+
+/// 事务内只读一次已有成员，后续按差集更新，不重建未更改的中间表记录。
+pub(super) struct Pivot {
+    table: &'static str,
+    parent: &'static str,
+    related: &'static str,
+    add: Vec<i64>,
+    remove: Vec<openrust::database::Value>,
+}
+
+pub(super) async fn prepare<R: Resource>(
+    tx: &openrust::database::Transaction,
+    user: &Value,
+    id: Option<i64>,
+    input: &Value,
+    mut values: Values,
+) -> Result<(Values, Vec<Pivot>), HttpError> {
+    let mut changes = Vec::new();
+    for s in R::SELECTS {
+        let Some(data) = input.get(s.name) else {
+            continue;
+        };
+        let ids = s.parse(data)?;
+        match s.link {
+            Link::BelongsTo => {
+                let mut required = ids.clone();
+                if let Some(id) = id {
+                    let old = scoped::<R>(user, Operation::Update)?
+                        .r#where("id", "=", id)
+                        .select([s.name])
+                        .first_row()
+                        .await?
+                        .ok_or_else(bad_record)?;
+                    required.extend(old.try_get::<Option<i64>>(s.name)?);
+                }
+                s.authorize(tx, user, &required).await?;
+                values = values.set(s.name, ids.first().copied());
+            }
+            Link::BelongsToMany {
+                table,
+                parent,
+                related,
+                ..
+            } => {
+                let current = match id {
+                    Some(id) => s.existing(tx.get_connection(), id).await?,
+                    None => BTreeSet::new(),
+                };
+                s.authorize(tx, user, &ids.union(&current).copied().collect())
+                    .await?;
+                changes.push(Pivot {
+                    table,
+                    parent,
+                    related,
+                    add: ids.difference(&current).copied().collect(),
+                    remove: current.difference(&ids).copied().map(Into::into).collect(),
+                });
+            }
+        }
+    }
+    Ok((values, changes))
+}
+
+pub(super) async fn save(
+    db: &Connection,
+    parent_id: i64,
+    changes: Vec<Pivot>,
+) -> Result<(), HttpError> {
+    for change in changes {
+        if !change.remove.is_empty() {
+            db.table(change.table)
+                .r#where(change.parent, "=", parent_id)
+                .where_in(change.related, change.remove)
+                .delete()
+                .await?;
+        }
+        if !change.add.is_empty() {
+            let added = change
+                .add
+                .into_iter()
+                .map(|id| {
+                    Values::new()
+                        .set(change.parent, parent_id)
+                        .set(change.related, id)
+                })
+                .collect::<Vec<_>>();
+            db.table(change.table).insert_values(&added).await?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn detach<R: Resource>(db: &Connection, parent_id: i64) -> Result<(), HttpError> {
+    for s in R::SELECTS {
+        if let Link::BelongsToMany { table, parent, .. } = s.link {
+            db.table(table)
+                .r#where(parent, "=", parent_id)
+                .delete()
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn load<R: Resource>(
+    db: &Connection,
+    user: &Value,
+    access: &FieldAccess,
+    row: &openrust::database::Row,
+    data: &mut Value,
+) -> Result<Value, HttpError> {
+    let mut options = json!({});
+    for s in R::SELECTS {
+        if access.hidden.contains(s.name) {
+            continue;
+        }
+        let ids = if s.many() {
+            s.existing(db, row.try_get("id")?).await?
+        } else {
+            row.try_get::<Option<i64>>(s.name)?.into_iter().collect()
+        };
+        let labels = s.related(user, &ids, None).await?;
+        if labels.len() != ids.len() {
+            continue;
+        }
+        data[s.name] = if s.many() {
+            json!(ids)
+        } else {
+            json!(ids.first())
+        };
+        options[s.name] = json!(labels);
+    }
+    Ok(options)
+}
+
+pub(super) fn metadata<R: Resource>(access: &FieldAccess) -> Result<Vec<Value>, HttpError> {
+    let mut fields = Vec::new();
+    for s in R::SELECTS {
+        if access.hidden.contains(s.name) {
+            continue;
+        }
+        let label = match R::TRANSLATIONS {
+            Some(prefix) => translated(&format!("{prefix}.fields.{}", s.name), s.label)?,
+            None => s.label.to_owned(),
+        };
+        fields.push(json!({"name":s.name,"label":label,"many":s.many(),"max":s.max(),"writable":!access.readonly.contains(s.name)}));
+    }
+    Ok(fields)
+}

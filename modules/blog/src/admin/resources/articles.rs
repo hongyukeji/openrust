@@ -27,6 +27,25 @@ impl Resource for Articles {
         handle: |query, input| Box::pin(revisions::restore(query, input)),
     }];
     const EDIT_ACTIONS: &'static [&'static str] = &["restore"];
+    const SELECTS: &'static [openrust_admin::RelationSelect] = &[
+        openrust_admin::RelationSelect::new::<super::categories::Categories>(
+            "category_id",
+            "文章分类",
+            "name",
+            openrust_admin::Link::BelongsTo,
+        ),
+        openrust_admin::RelationSelect::new::<super::tags::Tags>(
+            "tag_ids",
+            "标签",
+            "name",
+            openrust_admin::Link::BelongsToMany {
+                table: "blog_article_tag",
+                parent: "article_id",
+                related: "tag_id",
+                max: 12,
+            },
+        ),
+    ];
     const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
         name: "references",
         label: "参考资料",
@@ -39,7 +58,8 @@ impl Resource for Articles {
             Field::new("title", "名称").writable("required|string|max:160"),
             Field::new("kind", "来源")
                 .writable("required|string")
-                .options(&[("web", "网页"), ("book", "书籍")]),
+                .options(&[("web", "网页"), ("book", "书籍")])
+                .initial_option("web"),
             Field::new("url", "网址")
                 .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
         ],

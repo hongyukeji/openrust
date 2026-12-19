@@ -1,0 +1,16 @@
+{
+  "label": "Categorie",
+  "fields": {
+    "id": "ID",
+    "name": "Categoria",
+    "description": "Descrizione",
+    "status": "Stato",
+    "parent_id": "Categoria superiore"
+  },
+  "options": {
+    "status": {
+      "disabled": "Disattivata",
+      "enabled": "Attivata"
+    }
+  }
+}

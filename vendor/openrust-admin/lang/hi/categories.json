@@ -1,0 +1,16 @@
+{
+  "label": "श्रेणियाँ",
+  "fields": {
+    "id": "ID",
+    "name": "श्रेणी",
+    "description": "विवरण",
+    "status": "स्थिति",
+    "parent_id": "मूल श्रेणी"
+  },
+  "options": {
+    "status": {
+      "disabled": "निष्क्रिय",
+      "enabled": "सक्रिय"
+    }
+  }
+}

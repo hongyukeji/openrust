@@ -8,6 +8,7 @@ import { inspectors, Inspector } from './inspection'
 import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
+import { Relations, type Relation, type Related } from './relations'
 import { Children, ChildDetails, type ChildTable } from './children'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
@@ -22,13 +23,14 @@ import { Organization } from './organization'
 import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
-import { treeText, categoryText } from './languages'
+import { treeText } from './languages'
 import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
-type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
+type Field = { name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 type Schema = {
+    selects?: Relation[]
     children?: ChildTable[]
     slots?:Partial<Record<SlotName,PageBlock[]>>
     version_column?:string|null
@@ -37,7 +39,7 @@ type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
-type Result<T> = { data: T; blocks?:PageBlock[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
+type Result<T> = { data: T; related?:Related; blocks?:PageBlock[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 function BrandMark(){
@@ -150,7 +152,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const table = useRef<ActionType>(undefined)
     const importPicker = useRef<HTMLInputElement>(null)
     const [exportQuery,setExportQuery] = useState<string>()
-    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; blocks?:PageBlock[] }>()
+    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; related?:Related; blocks?:PageBlock[] }>()
     const [categories,setCategories]=useState<Row[]>([])
     const [expanded,setExpanded]=useState<React.Key[]>([])
     const tree=schema.tree
@@ -188,7 +190,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     useEffect(() => {
         if (!standalone) return
         if (editor === 'new') setPanel({mode:'create'})
-        else request<Row>(`${resource}/${editor}`).then(({data}) => setPanel({mode:'edit',row:data})).catch(e => setLoadError(e.message))
+        else request<Row>(`${resource}/${editor}`).then(({data,related}) => setPanel({mode:'edit',row:data,related})).catch(e => setLoadError(e.message))
     }, [])
     const display = (f: Field, row?: Row) => {
         const value = row?.[f.name]
@@ -208,7 +210,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         }
         try {
             const result = item && await request<Row>(`${resource}/${item.id}${mode==='view'?'?blocks=1':''}`)
-            setPanel({mode,row:result?.data,blocks:result?.blocks})
+            setPanel({mode,row:result?.data,related:result?.related,blocks:result?.blocks})
         } catch (error) { message.error((error as Error).message) }
     }
     async function mutate(path: string, method: string, values?: unknown) {
@@ -249,7 +251,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             <WidgetBoundary label={title}><PageContent blocks={blocks}/></WidgetBoundary>
         </section> : null
     }
-    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??(tree?{[tree.parent]:panel.parent??0,...(resource==='categories'?{status:'enabled'}:{})}:undefined)}
+    const defaults:Record<string,unknown>=Object.fromEntries(schema.writable.map(field).filter(f=>f.initial&&!f.disabled_options?.includes(f.initial)).map(f=>[f.name,f.initial]))
+    if(tree)defaults[tree.parent]=panel?.parent??0
+    const relations=panel&&<Relations fields={schema.selects} related={panel.related} resource={resource} request={request} mode={panel.mode}/>
+    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
         onFinish={values => {
             const changes={...values}
             for (const table of schema.children??[]) {
@@ -261,7 +266,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
         </Form.Item>:fieldInput(f,schema.form))}
-        {schema.children?.map(table=>table.writable?<Children key={table.name} table={table}/>:
+        {relations}{schema.children?.map(table=>table.writable?<Children key={table.name} table={table}/>:
             <ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}
         {panel.mode!=='view'&&slot(panel.mode)}
         <div className={standalone?'editor-actions':undefined}>
@@ -372,7 +377,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             else discard()
         }}
             title={panel && rowText[panel.mode]}>
-            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{schema.children?.map(table=><ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}{slot('detail')}
+            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{relations}{schema.children?.map(table=><ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}{slot('detail')}
                 {!!panel.blocks?.length&&<section data-slot="record" className="resource-slot">
                     <WidgetBoundary label={title}><PageContent blocks={panel.blocks}/></WidgetBoundary>
                 </section>}</> :
@@ -1645,11 +1650,6 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
     if(error)return <Alert type="error" title={error}/>
     if(!schema)return <Spin delay={200}/>
     if('blocks' in schema)return <PageContent {...schema}/>
-    if(schema.tree&&resource==='categories'){
-        const labels:Record<string,string>={[schema.tree.label]:categoryText.name,[schema.tree.parent]:treeText.parentCategory,description:categoryText.description,status:moduleText.status}
-        const fields=schema.fields.map(f=>({...f,label:labels[f.name]??f.label,options:f.options?.map(([key])=>[key,key==='enabled'?categoryText.enabled:categoryText.disabled] as [string,string])}))
-        return <ResourceTable schema={{...schema,fields}} user={user} title={resourceTitle(item?.label&&item.label!=='分类管理'?item.label:categoryText.menu)}/>
-    }
     return <ResourceTable schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }

@@ -1,0 +1,16 @@
+{
+  "label": "分類管理",
+  "fields": {
+    "id": "ID",
+    "name": "分類名稱",
+    "description": "說明",
+    "status": "狀態",
+    "parent_id": "上層分類"
+  },
+  "options": {
+    "status": {
+      "disabled": "停用",
+      "enabled": "啟用"
+    }
+  }
+}

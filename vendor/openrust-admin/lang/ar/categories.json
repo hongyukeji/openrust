@@ -1,0 +1,16 @@
+{
+  "label": "الفئات",
+  "fields": {
+    "id": "ID",
+    "name": "اسم الفئة",
+    "description": "الوصف",
+    "status": "الحالة",
+    "parent_id": "الفئة الأصلية"
+  },
+  "options": {
+    "status": {
+      "disabled": "معطلة",
+      "enabled": "مفعلة"
+    }
+  }
+}
