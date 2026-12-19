@@ -72,7 +72,7 @@ pub use processor::{VerifiedWebhook, WebhookJobDispatcher, WebhookProcessor, Web
 pub use storage::{
     AttachmentCleanupReport, DatabaseWebhookStore, DispatchBacklog, HintDiagnostics,
     ProcessingAttempt, ProcessingAttemptsPage, ReceiptDiagnostics, ReceiptDispatchMode,
-    ReceiptPersistence, ReceiptState, WebhookStore,
+    ReceiptPersistence, ReceiptState, WebhookStore, WebhookVersionTable, advance_version,
 };
 
 pub use contracts::{

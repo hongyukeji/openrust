@@ -231,6 +231,12 @@ In a cluster, use the same primary database for receipt claims on every Worker. 
 
 When using SQS, configure the visibility timeout on the queue itself. It should exceed the receipt lease so a replacement Worker can reclaim the receipt when the message becomes visible again.
 
+### Prevent stale snapshots from overwriting newer state {#snapshot-ordering}
+
+For full snapshots with monotonically increasing nonnegative integer versions per resource, register the `openrust_webhook_client::WebhookVersionTable` migration on the business database. In your handler, read the resource ID and version from the verified body. Call `openrust_webhook_client::advance_version(&mut tx, call.scope(), call.name(), &resource, version).await?` inside the business transaction. On `true`, write the snapshot and commit both changes together. Roll back the entire transaction on failure. On `false`, skip the equal or older snapshot and acknowledge the job. Pruning receipts preserves the version records.
+
+This permits gaps, so do not use it for deltas that must be applied in sequence. For external effects, stage an outbox message in the same transaction.
+
 ### Deduplicate a verified event {#verified-event-deduplication}
 
 For a profile with `atomic_database_queue: true` or `recover_dispatch: true`, enable `deduplicate_verified_events: true` and run `./artisan migrate`. At runtime, use `with_verified_event_deduplication(true)` together with the corresponding dispatch option. The `standard` validator supplies the signed `webhook-id` and requires it to contain no periods in this mode. A custom validator can supply a stable ID through `SignatureValidator::verified_event_id` after verifying that the signature covers that ID. The default body-only HMAC validator supplies no event ID. The receiver rejects the deduplication mode if its validator cannot supply a valid ID. Configure a distinct scope or profile for each source account.

@@ -231,6 +231,12 @@ Worker 遭強制停止後，如果資料庫佇列工作用完嘗試次數，後�
 
 使用 SQS 時，在佇列服務中設定訊息可見性逾時，時長應超過接收租約。訊息恢復可見後，另一個 Worker 即可重新領取接收記錄。
 
+### 防止舊快照覆寫新狀態 {#snapshot-ordering}
+
+若上游為每個資源提供單調遞增的非負整數版本與完整快照，在業務寫入資料庫註冊 `openrust_webhook_client::WebhookVersionTable` 遷移。在處理器中從已驗簽的本文讀取資源識別碼與版本，在業務交易內呼叫 `openrust_webhook_client::advance_version(&mut tx, call.scope(), call.name(), &resource, version).await?`。回傳 `true` 時寫入快照，一起提交；業務失敗時回復整筆交易。回傳 `false` 表示版本相同或更舊，可略過寫入並確認任務。清理接收歷程不會刪除版本記錄。
+
+此方法允許跳過中間版本，不適用於必須逐筆套用的增量事件。外部請求無法隨資料庫回復，請在同一交易中寫入寄件匣。
+
 ### 依已驗簽事件去重 {#verified-event-deduplication}
 
 在 profile 中選擇 `atomic_database_queue: true` 或 `recover_dispatch: true`，再啟用 `deduplicate_verified_events: true`，並執行 `./artisan migrate`。執行時設定可搭配所選派發選項使用 `with_verified_event_deduplication(true)`。`standard` 驗證器提供簽名涵蓋的 `webhook-id`，此模式要求 ID 不含半形句點。自訂驗證器可在確認簽名涵蓋穩定事件 ID 後，透過 `SignatureValidator::verified_event_id` 提供該 ID。預設 HMAC 僅涵蓋正文，無法提供事件 ID。啟用去重時，驗證器無法提供有效 ID 則拒絕接收。為每個來源帳號設定獨立的 scope 或 profile。
