@@ -630,6 +630,8 @@ Rebuild and check `/articles` in `./artisan admin:openapi` before granting indiv
 
 Run `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` to preview module registrations and proposed source. Repeat `--exclude` to omit more columns. Unknown columns and the primary key are rejected. Short, printable column comments become labels. Nullable columns accept `null`.
 
+Both `--generate` and `--global` inspect the live table. It must have a single auto-incrementing integer primary key named `id`. For a composite primary key, provide a separate unique record ID before exposing row actions. The default scaffold without either option still denies access until you implement `scope`.
+
 Remove `--dry-run` to write the files. If the resource exists, the preview reports identical content or the first differing line without printing your existing source. Generation refuses to overwrite it. Merge the proposed changes into your customized resource manually.
 
 ### Generate pages, dashboard widgets and actions {#generate-components}

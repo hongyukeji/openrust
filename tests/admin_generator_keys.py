@@ -1,0 +1,54 @@
+"""仅在空白隔离库验证生成器不会把复合主键误认成单行标识。"""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from admin_databases import database
+
+
+def run(binary, driver):
+    with tempfile.TemporaryDirectory(prefix="admin-keys-") as directory:
+        root = Path(directory)
+        params, sql, tables = database(driver, root)
+        assert not sql(tables), "请使用空白隔离库"
+        env = dict(os.environ, APP_BASE_PATH=str(root), APP_ENV="testing", APP_KEY="k"*32,
+                   DB_CONNECTION=driver, DB_URL="", DATABASE_URL="", DB_PREFIX="",
+                   SESSION_DRIVER="file", CACHE_STORE="array", QUEUE_CONNECTION="sync", **params)
+        (root/"app").mkdir()
+        module = root/"app/mod.rs"
+        module.write_text("// 保留\n")
+
+        def generate(*args):
+            return subprocess.run([binary, "artisan", "make:admin-resource", "User", *args], env=env, cwd=root, text=True,
+                                  capture_output=True, timeout=35)
+
+        identity = {"sqlite":"INTEGER", "mysql":"BIGINT AUTO_INCREMENT", "pgsql":"BIGSERIAL"}[driver]
+        for pk in [f"id {identity}, tenant INTEGER, PRIMARY KEY(id,tenant)",
+                   "id VARCHAR(80) PRIMARY KEY", "id BIGINT NOT NULL PRIMARY KEY"]:
+            sql(f"CREATE TABLE users (name VARCHAR(128), {pk})")
+            for flags in [("--generate", "--dry-run"), ("--generate",), ("--global",), ("--global", "--generate")]:
+                proc=generate(*flags)
+                assert proc.returncode==1 and "自增整数" in proc.stdout+proc.stderr, (pk,proc)
+                assert not (root/"app/admin").exists() and module.read_text()=="// 保留\n"
+            sql("DROP TABLE users")
+        sql(f"CREATE TABLE users (id {identity} PRIMARY KEY, name VARCHAR(128), password TEXT)")
+        preview=generate("--global","--generate","--dry-run")
+        assert preview.returncode==0 and 'Field::new("name"' in preview.stdout, preview
+        assert 'Field::new("password"' not in preview.stdout
+        assert not (root/"app/admin").exists() and module.read_text()=="// 保留\n"
+        created=generate("--generate","--global")
+        assert created.returncode==0, created
+        source=(root/"app/admin/resources/user_resource.rs").read_text()
+        assert 'Field::new("name"' in source and 'Field::new("password"' not in source
+        print("Admin single identity and primary key rejection PASS", driver)
+
+
+if __name__ == "__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary",type=Path)
+    parser.add_argument("driver",choices=["sqlite","mysql","pgsql"])
+    args=parser.parse_args()
+    run(args.binary.resolve(),args.driver)

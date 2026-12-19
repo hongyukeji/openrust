@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 生成资源前检查实际主键 {#generator-keys}
+
+- 基线 `e65bb1bd7`。对照[固定版 Schema](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/schema.md)、`docs/models.md`、`crates/database/src/db/schema/sqlite.rs`、`tests/database_schema.rs` 及 [Filament 生成资源](https://filamentphp.com/docs/4.x/resources/overview)。改动前以 `base55-app` 对 `PRIMARY KEY(id,tenant)` 执行 `make:admin-resource User --generate --global --dry-run` 仍返回 0。统一用 `Schema::get_columns` 核对真实主键，任一 `--generate` 或 `--global` 都要求先迁移，单个自增整数 `id` 才允许继续。无这两项仍可离线生成拒绝访问的骨架。未自动推断业务归属、其他主键或跨库关系。
+- `target/tmp/admin-relations/` 下 `prepare45` 使用 `admin-relations` 守卫编译 `cargo build --locked --features admin-api`，`admin-rel-dbs` 运行 `python3 -B tests/admin_generator_keys.py <制品> <驱动>`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 隔离空库均退出 0。每库的复合键、字符串主键和非自增大整数主键各验四组参数，均返回 1，未写目录、未改模块入口。合法主键预览及生成返回 0，密码列不输出。记录见 `old57.log`、`api57.log`、`keys57-*.log`。
+- 隔离 `generator57/admin-generator-host` 设置 `ADMIN_CLIENT_DIR`，由 `admin-relations` 执行 `python3 -B target/tmp/admin-relations/generator57/admin-generator-host/tests/admin_generate.py`。实际生成 Article 与 Product，复核字段排除、预览与冲突保护，重编纯 API 和完整后台，SQLite HTTP 读写及独立 TypeScript 客户端通过，关闭后命令和路由退出。`--package openrust-admin` 全功能 59 通过 3 忽略、最小模式 47 通过 2 忽略，`--final-checks` 格式及严格 Clippy 通过。三语内容、VitePress、浏览器双基址各 6936 条链接通过，见 `generated57.log`、`b57-*.log`、`docs57.log`。未验其他驱动及生产环境。
+
 ## 2026-12-20 主子表精确小数、固定币种金额与百分比 {#decimal-controls}
 
 - 基线 `e348c32f5`。对照[固定版验证文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)、`crates/http/src/validation/numeric.rs`、`tests/validation_decimals.rs` 与 `tests/validation_numeric.rs`，参考 [Ant Design 高精度输入](https://ant.design/components/input-number/) 和 [Filament 金额列](https://filamentphp.com/docs/4.x/tables/columns/text)。`openrust_admin::Field` 的 `decimal(5)`、`money("CNY", 2)`、`percent(2)` 基于字符串列，共用 `Rule::string`、`Rule::decimal` 和百分数的 `Rule::between`。浏览器不经过浮点数转换。未实现币种换算、财务结算或按数值排序，禁止直接开启文本排序。

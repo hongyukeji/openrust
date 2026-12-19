@@ -222,36 +222,60 @@ impl ArtisanCommand for Make {
             }
             let mut fields =
                 vec!["Field::new(\"id\", \"编号\").kind(FieldType::Integer).sortable()".to_owned()];
-            if input.matches().get_flag("generate") {
+            let generate = input.matches().get_flag("generate");
+            let global = input.matches().get_flag("global");
+            if generate || global {
                 let columns = Schema::get_columns(table)
                     .await
                     .map_err(|e| ConsoleError::new(e.to_string()))?;
-                if !columns.iter().any(|c| c.name == "id" && c.primary) {
-                    return Err(ConsoleError::new("请先迁移模型表并检查 id 主键"));
-                }
-                let excluded = input
-                    .matches()
-                    .get_many::<String>("exclude")
-                    .into_iter()
-                    .flatten()
-                    .map(String::as_str)
-                    .collect::<std::collections::BTreeSet<_>>();
-                if excluded
-                    .iter()
-                    .any(|name| *name == "id" || !columns.iter().any(|c| c.name == *name))
+                // 行读写都按 id 定位。复合主键中仅有一列叫 id 不能保证只命中一行。
+                let mut primary = columns.iter().filter(|c| c.primary);
+                if !primary.next().is_some_and(|c| {
+                    c.name == "id"
+                        && c.auto_increment
+                        && matches!(
+                            c.type_name.to_ascii_lowercase().as_str(),
+                            "integer"
+                                | "int"
+                                | "tinyint"
+                                | "smallint"
+                                | "mediumint"
+                                | "bigint"
+                                | "int2"
+                                | "int4"
+                                | "int8"
+                        )
+                }) || primary.next().is_some()
                 {
                     return Err(ConsoleError::new(
-                        "请检查 --exclude 中的列名，不能排除主键或指定不存在的列",
+                        "请先迁移模型表并确认唯一主键列为自增整数 id。其他主键请手写资源并核对记录定位方式",
                     ));
                 }
-                fields.extend(
-                    columns
+                if generate {
+                    let excluded = input
+                        .matches()
+                        .get_many::<String>("exclude")
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str)
+                        .collect::<std::collections::BTreeSet<_>>();
+                    if excluded
                         .iter()
-                        .filter(|c| !excluded.contains(c.name.as_str()))
-                        .filter_map(|c| field(&meta, c)),
-                );
+                        .any(|name| *name == "id" || !columns.iter().any(|c| c.name == *name))
+                    {
+                        return Err(ConsoleError::new(
+                            "请检查 --exclude 中的列名，不能排除主键或指定不存在的列",
+                        ));
+                    }
+                    fields.extend(
+                        columns
+                            .iter()
+                            .filter(|c| !excluded.contains(c.name.as_str()))
+                            .filter_map(|c| field(&meta, c)),
+                    );
+                }
             }
-            let scope = if input.matches().get_flag("global") {
+            let scope = if global {
                 format!("Ok(openrust::support::facades::Db::table({table:?})?)")
             } else {
                 "Err(openrust::abort(403).into())".to_owned()

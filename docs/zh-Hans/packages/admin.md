@@ -630,6 +630,8 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 先用 `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` 核对将要登记的文件和候选源码。`--exclude` 可以重复，不能排除主键或传入不存在的列。适合显示的短列注释会作为标签，可空列允许传 `null`。
 
+`--generate` 和 `--global` 都会检查实际表结构。主键必须是单列自增整数 `id`。复合主键不能仅凭其中的 `id` 定位一条记录，开放行操作前请单独设计唯一记录标识。两个选项都不传时生成默认拒绝访问的骨架，需要自行实现 `scope`。
+
 去掉 `--dry-run` 才写入。目标已存在时，预览报告内容相同或首次差异所在行，不输出原文件。实际生成拒绝覆盖，请将需要的字段手动合并到定制资源。
 
 ### 生成页面、工作台区块与动作 {#generate-components}
