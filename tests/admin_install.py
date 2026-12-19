@@ -423,6 +423,26 @@ def run(root, args):
         if not args.fortify:
             entry = audit['items'][0]
             assert entry['event'] == 'admin.api.login' and entry['actor'] == '1' and entry['status'] == 200
+            assert entry['ip']=='127.0.0.1',entry
+            assert json.loads(request(api+'roles/members?search=2'))['data']['items'][0]['last_login'] is None
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',(role,'admin.access'))
+                connection.execute('INSERT INTO admin_role_users(role_id,user_id) VALUES (?,2)',(role,))
+            previous_client=client
+            client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            try:
+                guest=json.loads(request(api+'session'))['data']
+                response=json.loads(request(api+'login',200,dict(credentials,email='reader@example.test'),guest['csrf_token']))['data']
+                request(api+'audit?event=admin.api.login&actor=2',403)
+                request(api+'logout',204,{},response['csrf_token'])
+            finally:
+                client=previous_client
+                with closing(sqlite3.connect(db)) as connection, connection:
+                    connection.execute('DELETE FROM admin_role_users WHERE role_id=? AND user_id=2',(role,))
+                    connection.execute("DELETE FROM admin_role_permissions WHERE role_id=? AND ability='admin.access'",(role,))
+            history=json.loads(request(api+'audit?event=admin.api.login&actor=2'))['data']['items']
+            assert len(history)==1 and history[0]['ip']=='127.0.0.1'
+            assert json.loads(request(api+'roles/members?search=2'))['data']['items'][0]['last_login']==dict(created_at=history[0]['created_at'],ip='127.0.0.1')
         assert all(value not in json.dumps(audit) for value in [credentials['email'], credentials['password'], token])
         path = api + 'settings/ui_brand'
         original = json.loads(request(path))['data']['values']
@@ -711,6 +731,9 @@ def run(root, args):
                     request(api+'login',status,dict(email='reader@example.test',password='wrong'),guest['csrf_token'])
             finally:
                 client=previous_client
+            failed=json.loads(request(api+'audit?event=admin.api.login'))['data']['items'][0]
+            assert failed['status']==429 and failed['actor'] is None and failed['ip']=='127.0.0.1'
+            assert json.loads(request(api+'audit?event=admin.api.login&actor=2'))['data']['items']==history
         assert any(r['status']==204 for r in json.loads(request(api+'audit?event=admin.api.settings.ui_security.update'))['data']['items'])
         request(security+'/reset',204,dict(original=strict),token)
         assert json.loads(request(api+'me'))['data']['password_min']==12
@@ -840,6 +863,12 @@ def run(root, args):
                 page.goto(base+'/admin?tab=page-U01')
                 grid=page.locator('.member-grid')
                 expect(grid.locator('tbody')).to_contain_text('Review team')
+                if not args.fortify:
+                    expect(grid.locator('tbody')).to_contain_text('127.0.0.1')
+                    grid.locator('tbody tr').filter(has_text='Reader').get_by_role('button').last.click()
+                    page.locator('.member-login-history .ant-collapse-header').click()
+                    expect(page.locator('.member-logins')).to_contain_text('127.0.0.1')
+                    page.locator('.ant-drawer-close').click()
                 page.locator('.member-group-filter').click()
                 page.locator('.ant-select-item-option').filter(has_text='Review team').click()
                 expect(page.locator('.member-group-filter')).to_contain_text('Review team')

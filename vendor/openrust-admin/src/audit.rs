@@ -40,6 +40,9 @@ impl Middleware for Audit {
             let login = route == "admin.api.login";
             let mut actor = if login { None } else { identity(request).await };
             let mut properties = json!({});
+            if login && let Some(ip) = request.get_client_ip() {
+                properties["ip"] = json!(ip);
+            }
             for name in [
                 "role",
                 "user",
@@ -153,13 +156,51 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
     })
 }
 
+fn login_ip(row: &openrust_activitylog::ActivityRecord) -> Option<std::net::IpAddr> {
+    row.properties["ip"].as_str()?.parse().ok()
+}
+
+/// 用户目录按当前页批量读取内置登录审计，未获审计权限时不查询仓储。
+pub async fn latest_logins(
+    request: &mut Request,
+    ids: &[i64],
+) -> Result<Option<std::collections::BTreeMap<i64, Value>>, HttpError> {
+    if !openrust::support::facades::Gate::allows(request, "admin.audit.view", &[]).await? {
+        return Ok(None);
+    }
+    let mut logins = std::collections::BTreeMap::new();
+    let rows = Activitylog::repository()?
+        .query()
+        .in_log("admin")
+        .for_event("admin.api.login")
+        .limit(1000)
+        .latest_per_causer("user", ids)
+        .await;
+    let Ok(rows) = rows else {
+        openrust::report(std::io::Error::other("后台最近登录审计读取失败"));
+        return Ok(None);
+    };
+    for row in rows {
+        if let Some(id) = row.causer.as_ref().and_then(|c| c.id.parse::<i64>().ok())
+            && matches!(row.properties["status"].as_u64(), Some(200..=299))
+        {
+            logins.insert(id, json!({"created_at":row.created_at,"ip":login_ip(&row)}));
+        }
+    }
+    Ok(Some(logins))
+}
+
 fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
+    let ip = login_ip(&row);
     let mut item = json!({
         "id": row.id,
         "event": row.event,
         "actor": row.causer.map(|s| s.id),
         "created_at": row.created_at,
     });
+    if item["event"] == "admin.api.login" {
+        item["ip"] = json!(ip);
+    }
     for name in [
         "status",
         "role",

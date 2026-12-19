@@ -674,6 +674,16 @@ async fn audit_is_scoped_paginated_and_does_not_change_write_results() {
     )
     .await
     .unwrap();
+    let directory = app
+        .call(admin.request("GET", "roles/members", json!({})))
+        .await
+        .unwrap();
+    directory.assert_ok();
+    assert!(
+        directory.json()["data"]["items"][0]
+            .get("last_login")
+            .is_none()
+    );
     app.call(admin.request("GET", "audit", json!({})))
         .await
         .unwrap()
@@ -1417,16 +1427,25 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_status(403);
-    app.call(admin.request("GET", "roles/members?search=2", json!({})))
+    let directory = app
+        .call(admin.request("GET", "roles/members?search=2", json!({})))
         .await
-        .unwrap()
+        .unwrap();
+    let mut expected = json!({"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"assignments":[],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")});
+    if cfg!(feature = "activitylog") {
+        let history = app
+            .call(admin.request("GET", "audit?actor=2&event=admin.api.login", json!({})))
+            .await
+            .unwrap();
+        let login = &history.json()["data"]["items"][0];
+        assert!(login["created_at"].is_i64());
+        expected["last_login"] = json!({"created_at":login["created_at"],"ip":login["ip"]});
+    }
+    directory
         .assert_ok()
         .assert_json_path("data.roles", json!([{"id":2,"name":"读者"}]))
         .assert_json_path("data.groups", json!([]))
-        .assert_json_path(
-            "data.items",
-            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"assignments":[],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")}]),
-        )
+        .assert_json_path("data.items", json!([expected]))
         .assert_json_path("meta.total", 1);
     app.call(admin.request("GET", "roles/members?page=2", json!({})))
         .await

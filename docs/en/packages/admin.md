@@ -308,6 +308,10 @@ Rebuild and migrate. Grant `admin.settings.site.view` to allow reading settings 
 
 Select **Sign-in log** to see direct admin sign-ins. `GET /audit?event=admin.api.login&actor=1` filters by event name and actor ID. Both filters are optional. Keep them when requesting the next page. An actor ID filter excludes failed attempts with no identified actor.
 
+With both `admin.users.manage` and `admin.audit.view`, User management shows the last direct Admin sign-in time and IP. Edit a user and expand the login history to page through their records. `GET /roles/members` returns `data.items[].last_login` with `created_at` (Unix milliseconds) and `ip`. It is `null` without a record and omitted without audit permission. This reflects retained Activitylog events, not live sessions.
+
+The login audit field `ip` uses the framework’s `Request::get_client_ip()` and the host’s trusted proxy configuration. Older records and connections without an address return `null`. Failed attempts retain their status and source address without attributing them to the submitted identifier. Host and Fortify login flows bypass this endpoint.
+
 The application's `admin` and `admin-api` features include [Activitylog](activitylog.md). Rebuild and run `./artisan migrate`. Grant `admin.audit.view` to roles that need access. To add the new permission to an existing administrator, rerun `./artisan admin:user 1` with the actual user ID.
 
 The audit middleware records write requests to the `admin` log, including direct Admin sign-ins, sign-outs, and resource actions. It stores the route name, response status, authenticated user ID, and available target IDs. It omits request bodies. The host application handles logging for its own sign-in flow. If logging fails, the framework reports the error and preserves the original response.

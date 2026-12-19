@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01／J01 登录时间、来源 IP 与账号历史
+
+内置登录由 `Request::get_client_ip()` 读取可信代理处理后的地址，失败记录不关联提交的用户。登录日志、工作台和用户详情使用既有审计。用户目录另查 `admin.audit.view`，通过 Activitylog `latest_per_causer` 在当前页批量取最近记录，不逐人查询。登录历史沿用审计游标。旧记录缺少地址展示为未知。宿主或 Fortify 接管的登录不在此范围。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 及 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。实际两账号登录、匿名失败与 429 不覆盖成功历史、IP、受限账号拒绝、用户抽屉及撤权回归通过。Activitylog 独立测试夹具补齐 BCP 47 语言配置后 `--test activitylog` 11 通过；module-admin 全特性 34 通过 3 忽略，关闭默认特性的角色会话专项 1 通过。三包严格 Clippy、格式、前端及三语检查通过。18889 副本 1440px／390px 实测新旧登录记录和作者 403。18888 备份部署 `app-CkfKquCC.js`，36 表逐行一致。未验反向代理、跨库、大量日志性能及全工作区 Clippy。
+
 ## 2026-12-19 U01／U07～U10 组织树筛选及用户任职维护
 
 用户目录与标识查询增加 `assignment=companies:1`、`departments:5` 或 `positions:7`，部门包含同组织下级，按任职子查询限制后再分页，批量读取当页全部任职。另查 `admin.organization.manage`，无权时不返回组织数据或用户任职，传筛选条件直接 403。用户编辑和成员任职共用任职表单、接口和审计，列表显示组织及部门完整路径。

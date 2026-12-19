@@ -128,7 +128,33 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
     tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
 }
 type Identifier = 'username'|'phone'
-type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];group_ids:number[];assignments?:Assignment[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean}
+type LoginRecord={created_at:number;ip:string|null}
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];group_ids:number[];assignments?:Assignment[];last_login?:LoginRecord|null;status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean}
+const lastLogin=language==='zh-Hans'?'最近后台登录':language==='zh-Hant'?'最近後台登入':'Last Admin sign-in'
+const loginLine=(item:LoginRecord)=><div style={{overflowWrap:'anywhere'}}>{new Date(item.created_at).toLocaleString(language)}<br/><bdi>{item.ip??'—'}</bdi></div>
+function MemberLogins({id,request}:{id:number;request:Request}){
+    const [cursors,setCursors]=useState<number[]>([])
+    const [page,setPage]=useState<{items:(LoginRecord&{id:number})[];next:number|null}>()
+    const [error,setError]=useState('')
+    useEffect(()=>{
+        let active=true
+        setPage(undefined);setError('')
+        const params=new URLSearchParams({event:'admin.api.login',actor:String(id)})
+        if(cursors.length)params.set('before',String(cursors.at(-1)))
+        request<NonNullable<typeof page>>(`audit?${params}`).then(r=>{if(active)setPage(r.data)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[id,request,cursors])
+    return <div className="member-logins">
+        {error&&<Alert type="error" title={error}/>}
+        {page&&!page.items.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>}
+        {page?.items.map(item=><div style={{marginBottom:10}} key={item.id}>{loginLine(item)}</div>)}
+        <Space wrap>
+            <Button loading={!page&&!error} onClick={()=>setCursors([])}>{text.refresh}</Button>
+            <Button disabled={!page||!cursors.length} onClick={()=>setCursors(cursors.slice(0,-1))}>{moduleText.previous}</Button>
+            <Button disabled={!page?.next} onClick={()=>page?.next&&setCursors([...cursors,page.next])}>{moduleText.next}</Button>
+        </Space>
+    </div>
+}
 function assignmentNodes(org:Catalog){
     const node=(id:string,title:string,pId:string|null=null)=>({id,title,value:id,pId})
     return [
@@ -330,6 +356,7 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
                 {title:groupLabel,dataIndex:'group_ids',responsive:['md'],render:(_,row)=>row.group_ids.length?<Space wrap size={[2,4]}>{result?.groups.filter(g=>row.group_ids.includes(g.id)).map(g=><Tag key={g.id} title={groupName(g)}>{g.name}{!g.enabled&&` · ${inactive}`}</Tag>)}</Space>:ungrouped},
                 {title:directoryLabels.assignments,dataIndex:'assignments',responsive:['lg'],hideInTable:!org,render:(_,row)=>row.assignments?.length?row.assignments.map(a=><div key={`${a.department}:${a.position}`}>{departmentPath(a.department)} · {org?.positions.find(p=>p.id===a.position)?.name}</div>):'—'},
                 {title:moduleText.status,dataIndex:'status',responsive:['md'],render:(_,row)=>badge(row)},
+                {title:lastLogin,dataIndex:'last_login',responsive:['xl'],hideInTable:!result?.items.some(row=>row.last_login!==undefined),render:(_,row)=>row.last_login?loginLine(row.last_login):'—'},
                 {title:createdLabels[language],dataIndex:'created_at',responsive:['lg'],hideInTable:!result?.has_created_at,sorter:true,
                     sortOrder:query.sort==='-created_at'?'descend':query.sort==='created_at'?'ascend':null,render:(_,row)=>row.created_at||'—'},
                 {title:rowText.actions,key:'actions',valueType:'option',width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
@@ -356,6 +383,7 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
                     <Button disabled={saving} danger={!user.suspended}>{user.suspended?resume:suspend}</Button>
                 </Popconfirm>
             </div>}
+            {user.last_login!==undefined&&<Collapse key={`logins-${user.id}`} destroyOnHidden className="member-login-history" items={[{key:'logins',label:ui.logins,children:<MemberLogins id={user.id} request={request}/>}]} />}
             {org&&user.assignments&&<Collapse key={user.id} className="member-assignments" items={[{key:'jobs',label:`${directoryLabels.assignments} (${user.assignments.length})`,children:<AssignmentEditor user={user} directory={{...org,assignments:user.assignments}} saving={saving} save={saveAssignment}/>}]} />}
             {!!result?.groups.length&&<section className="member-groups">
                 <h4>{groupLabel}</h4>

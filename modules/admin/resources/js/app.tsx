@@ -828,7 +828,7 @@ function Settings({website=false,security=false,uploads=false,parameters=false,m
 }
 
 type AuditEntry = {
-    id: number; event: string; actor: string | null; created_at: number; status?: number
+    id: number; event: string; actor: string | null; created_at: number; status?: number; ip?:string|null
     action?: string; ids?: number[]; record?: number; role?: number; user?: number; resource?:string; mode?:string
 }
 
@@ -866,6 +866,7 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
             scroll={{x:'max-content'}} columns={[
                 {title:moduleText.time, dataIndex:'created_at', render: time => new Date(time).toLocaleString(language)},
                 {title:moduleText.actor, dataIndex:'actor', render: actor => actor ?? moduleText.anonymous},
+                {title:'IP',dataIndex:'ip',hidden:event!=='admin.api.login',render:ip=>ip?<bdi>{ip}</bdi>:'—'},
                 {title:rowText.actions, dataIndex:'event', render: (event, row) => <span title={event}>{[eventTitle(event,menus),row.resource,row.action,row.mode?.startsWith('custom:')?row.mode:undefined].filter(Boolean).join(' · ')}</span>},
                 {title:moduleText.target, render: (_, row) => [row.role && `${directoryLabels.role} ${row.role}`, row.user && `${directoryLabels.user} ${row.user}`,
                     row.ids?.join(', ') ?? row.record].filter(Boolean).join(' · ') || '—', width:240, ellipsis:true},

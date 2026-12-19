@@ -803,6 +803,12 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .order_by_column("users.created_at", direction);
         }
         let (users, meta) = page_users(request, query, timestamps).await?;
+        #[cfg(feature = "activitylog")]
+        let logins = openrust_admin::panel::latest_logins(
+            request,
+            &users.iter().map(|user| user.id).collect::<Vec<_>>(),
+        )
+        .await?;
         let mut assignments = if organization.is_some() {
             crate::organization::assignments(users.iter().map(|u| u.id).collect()).await?
         } else {
@@ -881,6 +887,8 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 "suspended":access.suspended.contains(&id),"can_export":export && !admins.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
             if timestamps {item["created_at"]=json!(created_at);}
+            #[cfg(feature="activitylog")]
+            if let Some(logins)=&logins {item["last_login"]=json!(logins.get(&id));}
             if organization.is_some(){item["assignments"]=json!(assignments.remove(&id).unwrap_or_default());}
             if let Some(account)=accounts.remove(&id){item["email"]=account["email"].clone();for &field in &fields {item[field]=account[field].clone();}}
             item

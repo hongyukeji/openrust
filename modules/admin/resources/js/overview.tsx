@@ -8,7 +8,7 @@ import { language, moduleText, rowText, sections, text } from './languages'
 import type { Request } from './roles'
 
 type DashboardData = {counts:Record<string,number>;links:{name:string;url:string}[]}
-type Entry = {id:number;event:string;created_at:number;actor:string|null;status:number}
+type Entry = {id:number;event:string;created_at:number;actor:string|null;status:number;ip?:string|null}
 type Part = {name:string;count:number;url:string}
 type Schema = {actions:string[];grid:string[];fields:{name:string;label:string;filterable:boolean;options?:[string,string][]}[]}
 type Props = {navigation:MenuItem[];name:string;request:Request;link:(path:string)=>string;inbox:{items:Notice[];total:number;error?:string;loading?:boolean};reload:()=>Promise<void>;scope:string;navigate:(key:string,url:string)=>void}
@@ -72,7 +72,7 @@ function ActivityWidget({request,navigation,user,statsOnly,link}:Pick<Props,'req
     return <Card className="activity-widget" title={statsOnly?(cn?'近期操作排行':'Recent activity by event'):(cn?'最近成功登录':'Last successful login')} extra={<Button type="text" icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>retry(n=>n+1)}/> }>
         {statsOnly&&<Segmented value={mine?'mine':'all'} options={[{label:ui.all,value:'all'},{label:cn?'我的':'Mine',value:'mine'}]} onChange={v=>setMine(v==='mine')}/>}
         {error?<Alert type="error" title={error}/>:!rows?<Skeleton active/>:!statsOnly?<Space wrap>
-            <strong>{login?new Date(login.created_at).toLocaleString(language):'—'}</strong><a href={link('@recent')}>{ui.recent}</a>
+            <strong>{login?new Date(login.created_at).toLocaleString(language):'—'}</strong>{login?.ip&&<bdi style={{overflowWrap:'anywhere'}}>{login.ip}</bdi>}<a href={link('@recent')}>{ui.recent}</a>
         </Space>:!rows.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>:<>
             <p><small>{cn?'最近记录数':'Latest records'}: {rows.length} · {updated?.toLocaleString(language)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small></p>
             {ranking.map(([key,count])=><div key={key}><Button type={event===key?'primary':'link'} onClick={()=>selectEvent(event===key?'':key)}>{eventTitle(key,navigation)} · {count}</Button><Progress percent={100*count/rows.length} showInfo={false}/></div>)}
