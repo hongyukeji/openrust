@@ -1,5 +1,6 @@
 use super::{
     Operation, Prepared, Resource, actor, bad_record, creating, input, invalid, record, scoped,
+    version,
 };
 use openrust::{
     database::Transaction,
@@ -87,6 +88,9 @@ async fn insert<R: Resource>(
             let parent = dir.check_parent::<R>(tx, user, None, &row.input).await?;
             values = values.set(tree.parent, parent);
         }
+        if let Some(column) = R::VERSION_COLUMN {
+            values = values.set(column, 1_i64);
+        }
         R::before_save(user, None, &row.input).await?;
         let id = query.insert_get_id(values, "id").await?;
         written::<R>(tx, user, id, Operation::Create).await?;
@@ -100,7 +104,11 @@ pub(super) fn store<R: Resource>(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
-        let row = input::<R>(request, &user, false).await?;
+        let data = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| invalid("body"))?;
+        let row = input::<R>(request, &user, data, false).await?;
         let ids = create::<R>(&user, vec![row]).await?;
         Response::json(
             StatusCode::CREATED,
@@ -130,17 +138,29 @@ async fn modify<R: Resource>(
     let query = scoped::<R>(&user, operation)?.r#where("id", "=", id);
     let connection = query.get_connection()?;
     // 读取请求正文不占用事务。范围外的记录不能触发输入钩子。
-    let changes = if operation == Operation::Update {
-        if !query.exists().await? {
-            return Err(bad_record());
-        }
-        Some(input::<R>(request, &user, true).await?)
+    if operation == Operation::Update && !query.exists().await? {
+        return Err(bad_record());
+    }
+    let mut data = if operation == Operation::Update || R::VERSION_COLUMN.is_some() {
+        request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| invalid("body"))?
     } else {
+        json!({})
+    };
+    let expected = version::take::<R>(&mut data, [id])?.remove(&id);
+    let changes = if operation == Operation::Update {
+        Some(input::<R>(request, &user, data, true).await?)
+    } else {
+        if data != json!({}) {
+            return Err(invalid("body"));
+        }
         None
     };
     let mut tx = connection.begin().await?;
     let result = tx
-        .scope(async |tx| Ok(apply::<R>(tx, &user, id, operation, changes).await))
+        .scope(async |tx| Ok(apply::<R>(tx, &user, id, operation, changes, expected).await))
         .await?;
     finish(tx, result).await?;
     Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
@@ -152,6 +172,7 @@ async fn apply<R: Resource>(
     id: i64,
     operation: Operation,
     changes: Option<Prepared>,
+    expected: Option<i64>,
 ) -> Result<(), HttpError> {
     let mut query = scoped::<R>(user, operation)?.r#where("id", "=", id);
     if !tx.belongs_to(&query.get_connection()?) {
@@ -161,24 +182,26 @@ async fn apply<R: Resource>(
         Some(tree) => Some(tree.lock(tx).await?),
         None => None,
     };
-    if query
-        .clone_query()
-        .select(["id"])
-        .lock_for_update()
-        .first_row()
-        .await?
-        .is_none()
-    {
-        return Err(bad_record());
+    let version = version::lock::<R>(&mut query, expected).await?;
+    if let Some((column, n)) = version {
+        query = query.r#where(column, "=", n);
     }
-    if let Some(row) = changes {
+    if let Some(mut row) = changes {
+        if let Some((column, n)) = version {
+            row.values = row.values.set(column, n + 1);
+        }
         if let Some(dir) = directory {
             dir.check_parent::<R>(tx, user, Some(id), &row.input)
                 .await?;
         }
         R::before_save(user, Some(id), &row.input).await?;
-        if query.update(row.values).await? == 0 && !query.exists().await? {
-            return Err(bad_record());
+        if query.update(row.values).await? == 0 {
+            if version.is_some() {
+                return Err(version::conflict());
+            }
+            if !query.exists().await? {
+                return Err(bad_record());
+            }
         }
     } else {
         if let Some(dir) = directory {
@@ -186,7 +209,11 @@ async fn apply<R: Resource>(
         }
         R::before_delete(user, id).await?;
         if query.delete().await? == 0 {
-            return Err(bad_record());
+            return Err(if version.is_some() {
+                version::conflict()
+            } else {
+                bad_record()
+            });
         }
     }
     written::<R>(tx, user, id, operation).await

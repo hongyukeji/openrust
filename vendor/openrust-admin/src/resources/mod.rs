@@ -144,6 +144,7 @@ impl Action {
         self.fields.iter().all(|f| {
             valid(f.name)
                 && !matches!(f.name, "id" | "ids")
+                && (R::VERSION_COLUMN.is_none() || f.name != "versions")
                 && names.insert(f.name)
                 && f.write_rules.is_some()
                 && f.valid_options()
@@ -165,6 +166,8 @@ pub trait Resource: Send + Sync + 'static {
     const DASHBOARD_COUNT: bool = false;
     /// 启用分支移动、叶节点删除及完整树查询。
     const TREE: Option<Tree> = None;
+    /// 可选的只读正整数版本列。修改、删除、动作须提交所见版本。
+    const VERSION_COLUMN: Option<&'static str> = None;
     /// 启用角色数据范围。列为服务器维护的用户编号，新增记录固定归当前用户。
     const OWNER_COLUMN: Option<&'static str> = None;
     /// 额外的角色范围，标识为 custom: 加 1～9 位小写字母、数字或下划线。
@@ -678,6 +681,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     }
     if !valid_path(R::PATH)
         || !valid_menu_group(R::MENU_GROUP)
+        || !version::valid::<R>(&grid, &detail)
         || R::TREE.is_some_and(|tree| !tree.valid::<R>(&grid, &form, &detail))
         || R::OWNER_SCOPES.iter().any(|s| {
             R::OWNER_COLUMN.is_none()
@@ -1014,6 +1018,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":fields,"actions":actions,
                 "tree":R::TREE,
+                "version_column":R::VERSION_COLUMN,
                 "form":form,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
@@ -1208,12 +1213,9 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
 async fn input<R: Resource>(
     request: &mut Request,
     user: &Value,
+    data: Value,
     patch: bool,
 ) -> Result<Prepared, HttpError> {
-    let data = request
-        .json_field(None)
-        .await?
-        .ok_or_else(|| invalid("body"))?;
     FieldAccess::for_request::<R>(request, true)
         .await?
         .check(&data, patch)?;
@@ -1295,6 +1297,7 @@ async fn prepare<R: Resource>(
 }
 
 mod tree;
+mod version;
 pub use tree::Tree;
 mod write;
 pub use write::Change;

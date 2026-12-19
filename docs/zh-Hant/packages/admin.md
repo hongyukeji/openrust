@@ -595,6 +595,14 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 每個關聯按頁收集整數外鍵，去除重複值後查詢一次。作者不存在或不可見時，`author` 為 `null`，文章仍會顯示。關聯欄位唯讀，不支援搜尋、排序或篩選。依應用程式權限調整關聯的 `scope`。
 
+## 防止覆蓋他人的修改 {#record-version}
+
+在資料表新增預設值為 1 的非空整數欄位 `revision`。在 `Resource` 宣告 `const VERSION_COLUMN: Option<&'static str> = Some("revision");`，並在 `FIELDS` 加入 `Field::new("revision", "版本").kind(FieldType::Integer)`。清單與詳細資料都要傳回此欄位，不可設為可寫或依權限隱藏。所有其他寫入途徑也要在同一交易內遞增版本。
+
+後台依讀取時的版本送出表單。獨立用戶端從 Schema 的 `version_column` 讀取欄位名稱，更新、刪除及動作請求的 JSON 本文要附帶 `versions`。例如第 5 筆記錄的版本為 3，刪除時送出 `{"versions":{"5":3}}`，編輯時將修改的欄位放在 `versions` 同一層。批次操作須提供所有選取主鍵的版本。請勿將 `versions` 用作業務欄位。
+
+新增時版本為 1。更新或動作成功後版本加一，再次操作前請重新讀取。版本缺漏或多餘時回傳 422，版本過期時回傳 409 並復原整批變更。編輯器保留輸入，請核對新內容再合併，避免直接用最新版本覆蓋他人的修改。
+
 ## 批次操作 {#bulk}
 
 單筆與批次操作共用 `openrust_admin::Action`。在資源的 `ACTIONS` 清單宣告參數和處理函式。沒有參數時使用 `fields: &[]`。處理函式接收已授權且限定主鍵的查詢和 `ActionInput`，後者提供目前身分 `actor`、記錄編號 `id` 與驗證後的 `values`。以下範例要求呼叫者有重新命名權限。

@@ -23,9 +23,11 @@ impl Resource for Shelves {
             })
         },
     }];
+    const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const TREE: Option<Tree> = Some(Tree::new("shop_shelves", "above", "title"));
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号").kind(FieldType::Integer),
+        Field::new("revision", "版本").kind(FieldType::Integer),
         Field::new("title", "名称").writable("required|string|max:100"),
         Field::new("above", "归属")
             .kind(FieldType::Integer)
@@ -73,9 +75,9 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .unwrap()
         .connection(None)
         .unwrap();
-    db.statement("CREATE TABLE shop_shelves(id INTEGER PRIMARY KEY,above INTEGER NOT NULL DEFAULT 0,title TEXT NOT NULL,owner INTEGER NOT NULL)", &[]).await.unwrap();
+    db.statement("CREATE TABLE shop_shelves(id INTEGER PRIMARY KEY,above INTEGER NOT NULL DEFAULT 0,title TEXT NOT NULL,owner INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1)", &[]).await.unwrap();
     db.statement(
-        "INSERT INTO shop_shelves VALUES(1,0,'甲',7),(2,1,'乙',7),(3,2,'其他账号',9)",
+        "INSERT INTO shop_shelves(id,above,title,owner) VALUES(1,0,'甲',7),(2,1,'乙',7),(3,2,'其他账号',9)",
         &[],
     )
     .await
@@ -98,7 +100,7 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .await
         .unwrap()
         .assert_status(422);
-    app.call(write("DELETE", "/2", json!({})))
+    app.call(write("DELETE", "/2", json!({"versions":{"2":1}})))
         .await
         .unwrap()
         .assert_status(409);
@@ -110,19 +112,19 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .await
         .unwrap()
         .assert_json_path("data.above", 2);
-    app.call(write("PATCH", "/1", json!({"above":4})))
+    app.call(write("PATCH", "/1", json!({"versions":{"1":1},"above":4})))
         .await
         .unwrap()
         .assert_status(422);
-    app.call(write("PATCH", "/4", json!({"above":3})))
+    app.call(write("PATCH", "/4", json!({"versions":{"4":1},"above":3})))
         .await
         .unwrap()
         .assert_status(422);
-    app.call(write("PATCH", "/3", json!({"above":1})))
+    app.call(write("PATCH", "/3", json!({"versions":{"3":1},"above":1})))
         .await
         .unwrap()
         .assert_status(404);
-    app.call(write("PATCH", "/4", json!({"above":1})))
+    app.call(write("PATCH", "/4", json!({"versions":{"4":1},"above":1})))
         .await
         .unwrap()
         .assert_ok();
@@ -150,20 +152,25 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .unwrap()
         .assert_json_path("data.custom.0.form.properties.new_title.maxLength", 32)
         .assert_json_path("data.custom.0.bulk", true);
-    for bad in [
+    for mut bad in [
         json!({}),
         json!({"new_title":"甲","owner":9}),
         json!({"new_title":"长".repeat(33)}),
     ] {
+        bad["versions"] = json!({"1":1});
         app.call(write("POST", change, bad))
             .await
             .unwrap()
             .assert_status(422);
     }
-    app.call(write("POST", change, json!({"new_title":"甲一"})))
-        .await
-        .unwrap()
-        .assert_ok();
+    app.call(write(
+        "POST",
+        change,
+        json!({"new_title":"甲一","versions":{"1":1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
     app.get("/service/admin/v1/shelves/1?7")
         .await
         .unwrap()
@@ -171,7 +178,7 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
     app.call(write(
         "POST",
         "/bulk/rename",
-        json!({"ids":[2,1],"new_title":"共同"}),
+        json!({"ids":[2,1],"new_title":"共同","versions":{"1":2,"2":1}}),
     ))
     .await
     .unwrap()
@@ -180,13 +187,82 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .await
         .unwrap()
         .assert_json_path("data.title", "共同");
+    for invalid in [json!({}), json!({"4":0}), json!({"4":2,"1":3})] {
+        app.call(write(
+            "PATCH",
+            "/4",
+            json!({"title":"不能覆盖","versions":invalid}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(422);
+    }
+    for method in ["PATCH", "DELETE"] {
+        let mut body = json!({"versions":{"4":1}});
+        if method == "PATCH" {
+            body["title"] = json!("不能覆盖");
+        }
+        app.call(write(method, "/4", body))
+            .await
+            .unwrap()
+            .assert_status(409);
+    }
+    app.call(write(
+        "POST",
+        change,
+        json!({"new_title":"旧版本","versions":{"1":1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(409);
+    app.call(write(
+        "POST",
+        "/bulk/rename",
+        json!({"ids":[1,2],"new_title":"全部撤回","versions":{"1":3,"2":1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(409);
+    app.get("/service/admin/v1/shelves/1?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.revision", 3)
+        .assert_json_path("data.title", "共同");
+    app.get("/service/admin/v1/shelves/4?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.revision", 2)
+        .assert_json_path("data.title", "丙");
+    app.call(write("DELETE", "/4", json!({"versions":{"4":2}})))
+        .await
+        .unwrap()
+        .assert_ok();
     let export = app.artisan(["admin:openapi"]).await;
     export.assert_successful();
     let spec: Value = serde_json::from_str(export.output()).unwrap();
     let paths = &spec["paths"];
+    for method in ["patch", "delete"] {
+        let op = &paths["/shelves/{record}"][method];
+        assert!(op["responses"]["409"].is_object());
+        let schema = &op["requestBody"]["content"]["application/json"]["schema"];
+        assert_eq!(schema["required"], json!(["versions"]));
+        assert_eq!(
+            schema["properties"]["versions"]["x-version-column"],
+            "revision"
+        );
+        if method == "patch" {
+            assert_eq!(schema["minProperties"], 2);
+        }
+    }
     for (url, required) in [
-        ("/shelves/bulk/rename", json!(["ids", "new_title"])),
-        ("/shelves/{record}/actions/rename", json!(["new_title"])),
+        (
+            "/shelves/bulk/rename",
+            json!(["ids", "new_title", "versions"]),
+        ),
+        (
+            "/shelves/{record}/actions/rename",
+            json!(["new_title", "versions"]),
+        ),
     ] {
         let schema = &paths[url]["post"]["requestBody"]["content"]["application/json"]["schema"];
         assert_eq!(schema["required"], required);

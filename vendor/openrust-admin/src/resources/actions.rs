@@ -1,6 +1,6 @@
 use super::{
     Action, ActionInput, Operation, Resource, actor, bad_record, ids_from, invalid, record, scoped,
-    write,
+    version, write,
 };
 use openrust::{
     contracts::validation::Validator as _,
@@ -85,6 +85,7 @@ async fn dispatch<R: Resource>(
         let id = record(request)?;
         (BTreeSet::from([id]), json!({"id":id}))
     };
+    let versions = version::take::<R>(&mut data, ids.iter().copied())?;
     let values = parameters(action, data).await?;
     #[cfg(feature = "activitylog")]
     request
@@ -99,7 +100,7 @@ async fn dispatch<R: Resource>(
         .begin()
         .await?;
     let outcome = tx
-        .scope(async |tx| Ok(execute::<R>(tx, action, &user, ids, &values).await))
+        .scope(async |tx| Ok(execute::<R>(tx, action, &user, ids, &values, &versions).await))
         .await?;
     write::finish(tx, outcome).await?;
     Response::json(StatusCode::OK, ApiResult::success(result))
@@ -111,6 +112,7 @@ async fn execute<R: Resource>(
     user: &Value,
     ids: BTreeSet<i64>,
     values: &Value,
+    versions: &std::collections::BTreeMap<i64, i64>,
 ) -> Result<(), HttpError> {
     // 先按主键顺序确认全部记录，再允许应用代码产生副作用。
     let mut pending = Vec::with_capacity(ids.len());
@@ -119,15 +121,16 @@ async fn execute<R: Resource>(
         if !tx.belongs_to(&query.get_connection()?) {
             return Err(invalid("connection"));
         }
-        if query
-            .clone_query()
-            .select(["id"])
-            .lock_for_update()
-            .first_row()
-            .await?
-            .is_none()
+        if let Some((column, n)) =
+            version::lock::<R>(&mut query, versions.get(&id).copied()).await?
+            && query
+                .clone_query()
+                .r#where(column, "=", n)
+                .update(super::Values::new().set(column, n + 1))
+                .await?
+                != 1
         {
-            return Err(bad_record());
+            return Err(version::conflict());
         }
         pending.push((id, query));
     }

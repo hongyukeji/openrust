@@ -595,6 +595,14 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 Each relationship loads distinct integer foreign keys in one query per page. If an author is missing or out of scope, the article remains visible with `author` set to `null`. Related fields are read-only and cannot be searched, sorted, or filtered. Adapt the relationship's `scope` to your application's permissions.
 
+## Prevent overwriting another editor’s changes {#record-version}
+
+Add a non-null integer column named `revision` with a default of 1. Set `const VERSION_COLUMN: Option<&'static str> = Some("revision");` on the resource and declare `Field::new("revision", "Version").kind(FieldType::Integer)` in `FIELDS`. Include the read-only column in both grid and detail for every authorized reader. Other writers must also increment this column in the same transaction as their changes.
+
+The UI submits the version seen when reading the record. Independent clients read the column name from `version_column` and include `versions` in the JSON body for updates, deletes and actions. For example, to delete record 5 at revision 3 send `{"versions":{"5":3}}`. For updates put the changed fields alongside `versions`. Bulk actions require one entry per selected ID. Reserve `versions` for this purpose.
+
+New records start at 1. Read again after a successful update or action, which increments the version. Missing or extra versions return 422. A stale version returns 409 and rolls back the entire batch. The editor keeps the input so you can compare and merge before submitting again.
+
 ## Bulk actions {#bulk}
 
 Row and bulk actions share `openrust_admin::Action`. Declare parameters and a handler in the resource's `ACTIONS` list. Use `fields: &[]` for a parameterless action. The handler receives the authorized query scoped to one ID and an `ActionInput` containing the current `actor`, the record `id` and validated `values`. This example requires the rename permission.

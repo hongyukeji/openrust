@@ -27,6 +27,7 @@ import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type Schema = {
+    version_column?:string|null
     tree?:{parent:string;label:string}
     form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
@@ -132,9 +133,14 @@ function treeRows(rows:Row[],tree:NonNullable<Schema['tree']>,term:string,query:
 function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
     const resource = schema.resource
     const { message, modal } = App.useApp()
-    const [selection, setSelection] = useState<React.Key[]>([])
+    const [selectedRows, setSelection] = useState<Row[]>([])
+    const selection = selectedRows.map(row=>row.id)
+    const versions = (rows:Row[]) => {
+        const column = schema.version_column
+        return column ? {versions:Object.fromEntries(rows.map(row=>[row.id,row[column]]))} : {}
+    }
     const bulk = schema.custom.filter(action => action.bulk)
-    const [command,setCommand]=useState<{action:Schema['custom'][number];path:string;ids?:React.Key[]}>()
+    const [command,setCommand]=useState<{action:Schema['custom'][number];path:string;rows:Row[];ids?:React.Key[]}>()
     const [argumentsForm]=Form.useForm()
     const [form] = Form.useForm()
     const table = useRef<ActionType>(undefined)
@@ -231,7 +237,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         onFinish={values => {
             const changes={...values}
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
-            return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', changes)
+            return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes)
         }}>
         {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
@@ -254,17 +260,17 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
         {schema.custom.map(a => a.fields?.length
-            ? <Button type="link" key={a.name} onClick={()=>setCommand({action:a,path:`${resource}/${row.id}/actions/${a.name}`})}>{a.label}</Button>
-            : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST')}>
+            ? <Button type="link" key={a.name} onClick={()=>setCommand({action:a,rows:[row],path:`${resource}/${row.id}/actions/${a.name}`})}>{a.label}</Button>
+            : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
             <Button type="link">{a.label}</Button>
         </Popconfirm>)}
-        {can('delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE')}>
+        {can('delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE',schema.version_column?versions([row]):undefined)}>
             <Button type="link" danger>{rowText.remove}</Button>
         </Popconfirm>}
     </Space> })
     return <>
         <ProTable<Row> className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
-            rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:keys => setSelection(keys)} : false}
+            rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:(_,rows) => setSelection(rows)} : false}
             onChange={() => setSelection([])}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
@@ -278,9 +284,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
                 bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
                     key:action.name,label:action.label,onClick:()=>action.fields?.length
-                        ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:[...selection]})
+                        ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:selection,rows:selectedRows})
                         :modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
-                    content:rowText.rollback,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection})}),
+                    content:rowText.rollback,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),
                 }))}}><Button>{rowText.bulk}<DownOutlined aria-hidden/></Button></Dropdown>,
                 can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
@@ -328,7 +334,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             }} onRequestError={error => message.error(error.message)} />
         <Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
             {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy
-                onFinish={values=>mutate(command.path,'POST',command.ids?{...values,ids:command.ids}:values)}>
+                onFinish={values=>mutate(command.path,'POST',{...values,...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
                 {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}
                 {command.action.fields?.map(f=>fieldInput(f,command.action.form))}
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>

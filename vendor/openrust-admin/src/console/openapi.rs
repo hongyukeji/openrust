@@ -135,6 +135,31 @@ fn query(name: &str, schema: Value) -> Value {
     json!({"in":"query","name":name,"schema":schema})
 }
 
+fn versioned<R: Resource>(op: &mut Value, multiple: bool) {
+    let Some(column) = R::VERSION_COLUMN else {
+        return;
+    };
+    op["responses"]["409"] = json!({"description":"记录已被修改"});
+    op["requestBody"]["required"] = json!(true);
+    let schema = &mut op["requestBody"]["content"]["application/json"]["schema"];
+    if schema.is_null() {
+        *schema = json!({"type":"object","additionalProperties":false});
+    }
+    schema["properties"]["versions"] = json!({
+        "type":"object","x-version-column":column,
+        "minProperties":1,"maxProperties": if multiple {100} else {1},
+        "additionalProperties":{"type":"integer","minimum":1,"format":"int64"}
+    });
+    if let Some(names) = schema["required"].as_array_mut() {
+        names.push(json!("versions"));
+    } else {
+        schema["required"] = json!(["versions"]);
+    }
+    if schema["minProperties"] == 1 {
+        schema["minProperties"] = json!(2);
+    }
+}
+
 pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     let path = format!("/{}", R::PATH);
     let item = format!("{path}/{{record}}");
@@ -228,10 +253,14 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         ] {
             let mut op = write(name, status);
             op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":fields::<R>(R::form(),true,method=="patch")}}});
+            if method == "patch" {
+                versioned::<R>(&mut op, false);
+            }
             paths[uri][method] = op;
         }
     }
     paths[&item]["delete"] = write("delete", "200");
+    versioned::<R>(&mut paths[&item]["delete"], false);
     for action in R::ACTIONS {
         let mut single = write(action.name, "200");
         let mut body = action.form::<R>();
@@ -250,8 +279,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             body["required"] = json!(required);
             op["requestBody"] =
                 json!({"required":true,"content":{"application/json":{"schema":body}}});
+            versioned::<R>(&mut op, true);
             paths[format!("{path}/bulk/{}", action.name)] = json!({"post":op});
         }
+        versioned::<R>(&mut single, false);
         paths[format!("{item}/actions/{}", action.name)] =
             json!({"parameters":[record],"post":single});
     }

@@ -159,6 +159,23 @@ def check(browser, base, device):
         action.locator('button[type=submit]').click()
     assert changed.value.status == 200 and len(changed.value.json()['data']['ids']) == 2
     expect(page.locator('tr.ant-table-row-level-1').get_by_text(common, exact=True)).to_have_count(2)
+    record = changed.value.json()['data']['ids'][0]
+    page.locator(f'tr[data-row-key="{record}"]').get_by_role('button', name='Edit', exact=True).click()
+    pending = drawer.locator('input#title')
+    pending.fill('尚未提交')
+    api = page.evaluate('location.origin') + '/service/admin/v1'
+    url = f'{api}/shelves/{record}'
+    current = page.request.get(url).json()['data']
+    token = page.request.get(api + '/session').json()['data']['csrf_token']
+    other = page.request.patch(url, data={'title': '另一位编辑', 'versions': {str(record): current['revision']}},
+                               headers={'X-CSRF-TOKEN': token, 'X-OpenRust-Admin': '1', 'Accept':'application/json'})
+    assert other.status == 200, other.text()
+    with page.expect_response(f'**/shelves/{record}') as stale:
+        drawer.get_by_role('button', name='Save').click()
+    assert stale.value.status == 409
+    expect(pending).to_have_value('尚未提交')
+    assert page.request.get(url).json()['data']['title'] == '另一位编辑'
+    page.once('dialog', lambda dialog: dialog.accept())
     for path, label in [('organization', 'التعيينات'), ('media', 'رفع ملف'), ('menus', 'المجموعة')]:
         with page.expect_response(f'**/service/admin/v1/{path}*') as response:
             page.goto(f'{base}/{path}?locale=ar')

@@ -224,10 +224,13 @@ async fn article_sessions() -> TestApp {
         .await
         .unwrap();
     }
-    db.statement("CREATE TABLE shop_shelves(id INTEGER PRIMARY KEY,above INTEGER NOT NULL DEFAULT 0,title TEXT NOT NULL,owner INTEGER NOT NULL)",&[]).await.unwrap();
-    db.statement("INSERT INTO shop_shelves VALUES(1,0,'展示柜',1)", &[])
-        .await
-        .unwrap();
+    db.statement("CREATE TABLE shop_shelves(id INTEGER PRIMARY KEY,above INTEGER NOT NULL DEFAULT 0,title TEXT NOT NULL,owner INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1)",&[]).await.unwrap();
+    db.statement(
+        "INSERT INTO shop_shelves(id,above,title,owner) VALUES(1,0,'展示柜',1)",
+        &[],
+    )
+    .await
+    .unwrap();
     app.artisan(["admin:user", "1"]).await.assert_successful();
     app
 }

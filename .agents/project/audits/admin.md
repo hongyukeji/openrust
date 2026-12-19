@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 可选版本检查 {#record-version}
+
+基线 `036fc0da2`，macOS 隔离源码，沿用[动作验收](#action-input)的工作流和命令。`Resource::VERSION_COLUMN` 默认关闭。开启时检查列表与详情授权投影，修改时按作用域锁定记录并将版本作为实际 SQL 写条件，更新和动作在事务内递增，创建和导入从 1 开始。`versions` 仅作协议元数据。业务处理函数与其他写入方也须遵守版本约定。
+
+- 工作流 `admin-resource-hooks` 执行 `--package openrust-admin --all-features`、`--package openrust-admin --no-default-features`、`--final-checks`，退出码均为 0。分别 51 与 39 项通过，手工入口忽略 3 与 2 项。SQLite 商品目录验证创建、编辑、过期删除及动作、成功删除、缺少或额外版本、第二条过期时第一条的版本与内容均回滚、OpenAPI 必填项与 409。
+- 前端 `npm run build --prefix vendor/openrust-admin/resources/js`、`tests/admin_articles.py`、OpenAPI 生成、严格 TypeScript 和独立 Node 客户端均通过。`tests/admin_browser.py` 首次在测试请求使用相对路径时报错。改用页面来源后，WebKit、Chromium、Firefox 三端均在打开编辑器后以第二个 HTTP 请求写入成功，旧页面保存返回 409，输入保留，重新查询为另一方的内容。实测为先后提交，未覆盖三库同时写入竞争或真实博客的历史版本恢复。
+- 三语构建、桌面与移动浏览器及导航检查退出 0，两个基址各 6882 条章节锚点通过。
+
 ## 2026-12-19 行操作、批量参数与授权预检 {#action-input}
 
 基线 `1f5b8ad6e`，macOS 隔离源码，沿用[三包验收](#module-layout)守卫。开发期 `Action` 新增 `fields`，处理函数接收查询和 `ActionInput`。现有无参数的文章与论坛示例同步使用空字段列表。单行和批量都先授权，参数检查通过后，同一事务按主键顺序锁定全部指定记录再调用处理函数。提交后的外部副作用仍由开发者安排。

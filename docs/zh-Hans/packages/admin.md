@@ -595,6 +595,14 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 每个关联按页收集整数外键，去重后查询一次。作者不存在或不可见时，`author` 为 `null`，文章仍会显示。关联字段只读，不支持搜索、排序或筛选。按应用权限调整关联的 `scope`。
 
+## 防止覆盖其他人的修改 {#record-version}
+
+在表中增加默认值为 1 的非空整数列 `revision`。在 `Resource` 中声明 `const VERSION_COLUMN: Option<&'static str> = Some("revision");`，并在 `FIELDS` 中加入 `Field::new("revision", "版本").kind(FieldType::Integer)`。列表和详情都要返回该字段，不能设为可写或按权限隐藏。所有其他写入路径也要在同一事务中递增版本。
+
+后台根据读取时的版本提交表单。独立客户端从 Schema 的 `version_column` 读取列名，更新、删除和动作请求的 JSON 正文要附带 `versions`。例如第 5 条记录的版本是 3，删除时发送 `{"versions":{"5":3}}`，编辑时把修改的字段放在 `versions` 同级。批量操作须提供所有选中主键的版本。不要把 `versions` 用作业务字段。
+
+创建时版本为 1。更新或动作成功后版本加一，重新读取后再操作。版本缺失或多余返回 422，版本过期返回 409 并回滚整批。编辑器保留输入，核对新内容再合并，避免直接用最新版本覆盖他人的修改。
+
 ## 批量操作 {#bulk}
 
 行操作和批量操作共用 `openrust_admin::Action`。在资源的 `ACTIONS` 列表中声明参数和处理函数。没有参数时使用 `fields: &[]`。处理函数接收已授权且限定主键的查询和 `ActionInput`，后者提供当前身份 `actor`、记录编号 `id` 与验证后的 `values`。下面的示例要求调用者有改名权限。
