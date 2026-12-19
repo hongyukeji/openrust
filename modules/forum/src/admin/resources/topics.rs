@@ -3,7 +3,7 @@ use openrust::{
     http::HttpError,
     support::facades::Db,
 };
-use openrust_admin::{Field, FieldType, FormSection, Operation, Resource};
+use openrust_admin::{Field, FieldType, FormLayout, FormSection, Operation, Resource};
 use serde_json::Value;
 
 pub(super) struct Topics;
@@ -22,6 +22,7 @@ impl Resource for Topics {
     const DASHBOARD_COUNT: bool = true;
     const EXPORT: bool = true;
     const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];
+    const CREATE_LAYOUT: FormLayout = FormLayout::Dividers;
     const FORM_SECTIONS: &'static [FormSection] =
         &[FormSection::new("basics", "主题信息", &["title", "kind"]).columns(2)];
     const FIELDS: &'static [Field] = &[

@@ -32,6 +32,37 @@ def menu_links(page):
     return entries
 
 
+def unsaved_changes(page, entries):
+    href=next(link for link,_ in entries if urlparse(link).path=='/admin/blog-tags')
+    page.locator(f'.rail .ant-menu-item a[href="{href}"]').click()
+    page.get_by_role('button',name='新增',exact=True).click()
+    name=page.locator('input#name')
+    name.fill('Keep this draft')
+    page.wait_for_url('**/blog-tags?**per_page=20*')
+    original=page.url
+    page.keyboard.press('Escape')
+    confirm=page.locator('.ant-modal-confirm:visible')
+    expect(confirm).to_contain_text('放弃未保存的更改')
+    confirm.locator('.ant-btn-default').click()
+    expect(confirm).to_have_count(0)
+    expect(name).to_have_value('Keep this draft')
+    dialogs=[]
+    def cancel(dialog):
+        dialogs.append(dialog.message)
+        dialog.dismiss()
+    page.once('dialog',cancel)
+    with page.expect_event('dialog'):
+        page.evaluate('history.back()')
+    expect(page).to_have_url(original)
+    expect(name).to_have_value('Keep this draft')
+    assert dialogs==['放弃未保存的更改？'],dialogs
+    page.once('dialog',lambda dialog:dialog.accept())
+    page.evaluate('history.back()')
+    expect(page.locator('.metrics>a')).to_have_count(6)
+    expect(name).to_have_count(0)
+    print('Drawer dismissal, browser back cancellation and discard PASS',flush=True)
+
+
 def sweep(browser, port):
     origin = f'http://localhost:{port}'
     page = browser.new_page(viewport={'width':1440, 'height':900}, locale='zh-CN')
@@ -45,6 +76,7 @@ def sweep(browser, port):
     page.keyboard.press('Enter')
     expect(page.locator('.metrics>a')).to_have_count(6)
     entries = menu_links(page)
+    unsaved_changes(page, entries)
     print('Visible sidebar', len(entries), entries, flush=True)
     for width in [1440, 390]:
         page.set_viewport_size({'width':width,'height':900})

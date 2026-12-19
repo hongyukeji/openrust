@@ -114,6 +114,67 @@ def select_across_pages(page, port, client):
     print('Cross-page selection, filter reset and authorized bulk publish PASS')
 
 
+def form_flow(page, port, client):
+    origin=f'http://localhost:{port}/admin/articles?locale=en'
+    writes=[]
+    def watch(req):
+        if req.method in ('POST', 'PATCH') and '/articles' in req.url:
+            writes.append(req.method)
+    page.on('request',watch)
+    page.set_viewport_size(dict(width=390,height=844))
+    page.goto(origin+'&edit=new')
+    title=page.locator('input#title')
+    content=page.locator('textarea#content')
+    save=page.get_by_role('button',name='Save',exact=True)
+    expect(title).to_be_visible()
+    expect(content).to_be_hidden()
+    expect(save).to_have_count(0)
+    next_step=page.locator('.editor-actions .ant-btn-primary')
+    next_step.click()
+    expect(page.locator('.ant-form-item-explain-error').first).to_be_visible()
+    title.fill('Workflow')
+    title.press('Enter')
+    expect(content).to_be_visible()
+    content.fill('Remember me')
+    page.locator('.editor-actions button').first.click()
+    expect(title).to_have_value('Workflow')
+    next_step.click()
+    expect(content).to_be_visible()
+    expect(content).to_have_value('Remember me')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert not writes,writes
+    with page.expect_response('**/articles') as created:
+        save.click()
+    assert created.value.status==201
+    page.wait_for_url(lambda url: 'edit=' not in url)
+    record=client.call('articles?search=Workflow')['data']
+    assert len(record)==1
+    key=str(record[0]['id'])
+    page.set_viewport_size(dict(width=1440,height=900))
+    page.goto(origin+'&edit='+key)
+    expect(title).to_have_value('Workflow')
+    title.fill('X'*101)
+    page.locator('.ant-tabs-tab').filter(has_text='正文').click()
+    expect(content).to_have_value('Remember me')
+    content.fill('Retained edit')
+    with page.expect_response('**/articles/'+key) as invalid:
+        save.click()
+    assert invalid.value.status==422
+    expect(title).to_be_visible()
+    expect(page.locator('.ant-form-item-explain-error').first).to_be_visible()
+    title.fill('Updated')
+    page.locator('.ant-tabs-tab').filter(has_text='正文').click()
+    expect(content).to_have_value('Retained edit')
+    with page.expect_response('**/articles/'+key) as saved:
+        save.click()
+    assert saved.value.status==200
+    page.wait_for_url(lambda url: 'edit=' not in url)
+    result=client.call('articles/'+key)['data']
+    assert (result['title'],result['content'])==('Updated','Retained edit')
+    assert writes==['POST','PATCH','PATCH'],writes
+    print('Mobile wizard, no intermediate writes, tabs and server validation redirect PASS',flush=True)
+
+
 def run(binary,driver):
     with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as folder:
         host=install(Path(folder)/'site',driver)
@@ -136,6 +197,7 @@ def run(binary,driver):
             page=browser.new_page(locale='en-US')
             try:
                 select_across_pages(page,port,client)
+                form_flow(page,port,client)
             except Exception:
                 out=Path.cwd()/'target/tmp/admin-bulk'
                 out.mkdir(parents=True,exist_ok=True)

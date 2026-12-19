@@ -1,6 +1,16 @@
 use super::{Field, FieldAccess, HttpError, Resource, Value, json, translated};
 use std::collections::BTreeSet;
 
+/// 仅控制表单分区的呈现方式。提交时仍对整条记录验证并写入一次。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FormLayout {
+    Sections,
+    Dividers,
+    Tabs,
+    Steps,
+}
+
 /// 可折叠的表单分区。字段名引用已登记的表单项、关联或子表。
 pub struct FormSection {
     pub name: &'static str,

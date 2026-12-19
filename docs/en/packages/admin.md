@@ -697,6 +697,15 @@ const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
 
 `columns` accepts 1 through 4. Narrow forms use fewer columns. The `collapsible()` option provides a keyboard toggle. Focusing a validation error opens its section. Section names and control references must be unique and controls must exist on the form. Empty sections disappear after permission checks. Set `TRANSLATIONS` and use relative keys such as `sections.basics` to localize titles.
 
+Choose a layout for each operation. The default is `Sections`. For a lighter separator, use `Dividers` as in the forum. If omitted, `EDIT_LAYOUT` follows `CREATE_LAYOUT`.
+
+```rust
+const CREATE_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Steps;
+const EDIT_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Tabs;
+```
+
+`Steps` checks the current group before moving forward. It keeps changes in memory until you save the entire form. Ungrouped controls appear on the last step. `Tabs` keeps all inputs mounted and selects the tab containing the first error when you submit. These layouts require two visible groups. The server validates the full request regardless of layout. Confirm before leaving a modified drawer. Browser prompts for unsaved pages depend on the browser and user interaction.
+
 Use **Full screen** on a standalone editor to hide navigation while keeping your draft. Toggle it again to return to the workspace.
 
 ## Require a field conditionally {#linked-fields}

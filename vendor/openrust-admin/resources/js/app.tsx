@@ -1,3 +1,4 @@
+import {FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
 import { SavedFilters } from './filters'
 import { MenuEditor } from './menu-editor'
 import { UserGroups } from './groups'
@@ -30,9 +31,11 @@ import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
-type FormSection = {name:string;label:string;fields:string[];columns:number;collapsible:boolean}
+const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
 type Schema = {
     sections?:FormSection[]
+    create_layout?:FormLayout
+    edit_layout?:FormLayout
     soft_deletes?:boolean
     selects?: Relation[]
     children?: ChildTable[]
@@ -92,12 +95,12 @@ async function downloadSheet(path:string,name:string,body?:unknown){
     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 
-function fieldInput(f: Field, form?:Schema['form']) {
+function fieldInput(f: Field, form?:Schema['form'], step=false) {
     const property = form?.properties[f.name]
     const max = property?.maxLength
     const conditions = property?.['x-admin-required-if']
     const item = (linked:boolean) => <Form.Item key={f.name} name={f.name} label={f.label}
-        required={linked || form?.required?.includes(f.name)} rules={linked?[{required:true,whitespace:f.kind==='text'}]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
+        required={linked || form?.required?.includes(f.name)} rules={linked||(step&&form?.required?.includes(f.name))?[{required:true,whitespace:f.kind==='text'}]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
         {f.options ? <Select options={f.options.map(([value,label]) => ({value,label,disabled:f.disabled_options?.includes(value)}))}/> :
          f.kind === 'textarea' ? <Editor max={max}/> :
          f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>}
@@ -106,33 +109,6 @@ function fieldInput(f: Field, form?:Schema['form']) {
     return <Form.Item key={f.name} noStyle dependencies={conditions.map(([name])=>name)}>
         {({getFieldsValue})=>item(isRequired(conditions,getFieldsValue(true)))}
     </Form.Item>
-}
-
-function sectioned(sections:FormSection[]|undefined, controls:Map<string,React.ReactNode>) {
-    if(!sections?.length)return [...controls.values()]
-    const groups=sections.map(section=>{
-        const visible=section.fields.filter(name=>controls.has(name))
-        if(!visible.length)return null
-        const content=<div className="resource-form-grid" data-columns={section.columns}>{visible.map(name=>{
-            const control=controls.get(name)
-            controls.delete(name)
-            return <div key={name} data-control={name}>{control}</div>
-        })}</div>
-        return section.collapsible
-            ? <details key={section.name} className="resource-section" data-section={section.name} open>
-                <summary>{section.label}</summary>{content}
-              </details>
-            : <section key={section.name} aria-label={section.label} className="resource-section" data-section={section.name}>
-                <h3>{section.label}</h3>{content}
-              </section>
-    })
-    return <>{groups}{[...controls.values()]}</>
-}
-
-function revealControls(name: unknown) {
-    for(const details of document.querySelectorAll<HTMLDetailsElement>('details.resource-section:not([open])')) {
-        if(details.querySelector('[data-control="'+CSS.escape(String(name))+'"]')) details.open=true
-    }
 }
 
 function listState(schema:Schema, grid:Field[]) {
@@ -281,6 +257,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const editor = new URLSearchParams(location.search).get('edit')
     const standalone = !tree && (editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update'))
     const dirty=useRef(false)
+    const flow=useRef<Flow>(null)
+    const pending=React.useContext(PendingForms)
+    useEffect(()=>{
+        pending.add(dirty)
+        return ()=>{pending.delete(dirty)}
+    },[pending])
     useEffect(()=>{
         function warn(e:BeforeUnloadEvent){if(dirty.current){e.preventDefault();e.returnValue=true}}
         window.addEventListener('beforeunload',warn)
@@ -363,10 +345,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 const issues=Object.entries(error.fields).map(([key, errors]) => ({
                     name:key.split('.').map(part=>/^\d+$/.test(part)?Number(part):part),errors,
                 }))
-                if (!command) revealControls(issues[0]?.name[0])
+                if (!command) flow.current?.reveal(issues[0]?.name[0])
                 active.setFields(issues)
                 const first=issues[0]?.name
-                if (first && active.getFieldInstance(first)) active.scrollToField(first,{block:'center',focus:true})
+                if (first && active.getFieldInstance(first)) requestAnimationFrame(()=>active.scrollToField(first,{block:'center',focus:true}))
                 else message.error(issues[0]?.errors[0]??error.message)
             } else message.error((error as Error).message)
         } finally { setSaving(false) }
@@ -388,12 +370,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const defaults:Record<string,unknown>=Object.fromEntries(schema.writable.map(field).filter(f=>f.initial&&!f.disabled_options?.includes(f.initial)).map(f=>[f.name,f.initial]))
     if(tree)defaults[tree.parent]=panel?.parent??0
     const relations=panel&&<Relations fields={schema.selects} related={panel.related} resource={resource} request={request} mode={panel.mode}/>
+    const layout=panel?.mode==='create'?schema.create_layout:schema.edit_layout
     function inputsFor(current:NonNullable<typeof panel>) {
         const controls = new Map<string,React.ReactNode>()
         for(const f of schema.writable.map(field)) {
             controls.set(f.name,tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
                 <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
-            </Form.Item>:fieldInput(f,schema.form))
+            </Form.Item>:fieldInput(f,schema.form,layout==='steps'))
         }
         for(const item of schema.selects??[]) {
             if(current.mode!=='create'&&!current.related?.[item.name])continue
@@ -405,13 +388,15 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             controls.set(table.name,table.writable?<Children key={table.name} table={table}/>:
                 <ChildDetails key={table.name} table={table} data={current.row?.[table.name]}/>)
         }
-        return sectioned(schema.sections,controls)
+        return controls
     }
     const inputs=panel && panel.mode!=='view' && inputsFor(panel)
-    const fields = panel && <Form key={formRevision} onFinishFailed={({errorFields})=>{
+    const fields = panel && inputs && <Form key={formRevision} onSubmitCapture={event=>{
+        if(flow.current?.advance()){event.preventDefault();event.stopPropagation()}
+    }} onFinishFailed={({errorFields})=>{
         submitTo.current='return'
-        revealControls(errorFields[0]?.name[0])
-        if(errorFields.length)form.scrollToField(errorFields[0].name,{block:'center',focus:true})
+        flow.current?.reveal(errorFields[0]?.name[0])
+        if(errorFields.length)requestAnimationFrame(()=>form.scrollToField(errorFields[0].name,{block:'center',focus:true}))
     }} onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
         onFinish={values => {
             const next=submitTo.current
@@ -423,18 +408,20 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
             return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes,next)
         }}>
-        {inputs}
-        {panel.mode!=='view'&&slot(panel.mode)}
-        <div className={standalone?'editor-actions':'drawer-actions'}>
-            <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
-            {(can('create')||(can('update')&&can('view')))&&<Dropdown disabled={saving} trigger={['click']} menu={{
-                items:[...(can('update')&&can('view')?[{key:'edit',label:keepEditing}]:[]),...(can('create')?[{key:'create',label:addNext}]:[])],
-                onClick:({key})=>{submitTo.current=key==='edit'?'edit':'create';form.submit()}
-            }}>
-                <Button aria-label={rowText.actions} icon={<DownOutlined/>}/>
-            </Dropdown>}
-            {standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}
-        </div>
+        <FormBody ref={flow} layout={layout} sections={schema.sections} controls={inputs}
+            standalone={standalone} busy={saving}
+            exit={standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}
+            submit={<>
+                <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
+                {(can('create')||(can('update')&&can('view')))&&<Dropdown disabled={saving} trigger={['click']} menu={{
+                    items:[...(can('update')&&can('view')?[{key:'edit',label:keepEditing}]:[]),...(can('create')?[{key:'create',label:addNext}]:[])],
+                    onClick:({key})=>{submitTo.current=key==='edit'?'edit':'create';form.submit()}
+                }}>
+                    <Button aria-label={rowText.actions} icon={<DownOutlined/>}/>
+                </Dropdown>}
+            </>}>
+            {slot(panel.mode==='create'?'create':'edit')}
+        </FormBody>
     </Form>
     if (standalone) return <Card className={maximized?'editor-maximized':undefined} title={editor === 'new' ? rowText.create : rowText.edit}
         extra={<Button type="text" aria-label={shortcuts.fullscreen} title={shortcuts.fullscreen} aria-pressed={maximized}
@@ -572,7 +559,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         <Drawer open={!!panel} destroyOnHidden onClose={() => {
             if(saving)return
             const discard=()=>{opening.current++;dirty.current=false;showRecord();setPanel(undefined)}
-            if(dirty.current)modal.confirm({title:rowText.confirm,onOk:discard})
+            if(dirty.current)modal.confirm({title:discardMessage,onOk:discard})
             else discard()
         }}
             footer={detailActions.length ? <Space wrap>{detailActions}</Space> : null}
@@ -1859,12 +1846,18 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     const [revision,setRevision]=useState(0)
     const [favorites,setFavorites]=useState<string[]>([])
     const pages=useRef(new Map<string,{url:string;scroll:number}>())
+    const [pending]=useState(()=>new Set<React.RefObject<boolean>>())
+    const position=useRef<number>(history.state?.adminPosition??0)
+    function mayLeave() {
+        return ![...pending].some(ref=>ref.current)||window.confirm(discardMessage)
+    }
     function remember(){
         if(new URLSearchParams(location.search).has('edit'))return
         pages.current.set(resource,{url:location.pathname+location.search,scroll:window.scrollY})
     }
     function refreshPage(){
         if(new URLSearchParams(location.search).has('edit'))return location.reload()
+        if(!mayLeave())return
         remember();setRevision(v=>v+1)
     }
     React.useLayoutEffect(()=>{
@@ -1950,7 +1943,15 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
         return ()=>{active=false}
     },[resource,revision])
     useEffect(()=>{
-        const restore=()=>{setShow(false);setResource(history.state?.adminPage??initialResource)}
+        const restore=()=>{
+            const index=history.state?.adminPosition??0
+            if(index===position.current)return
+            // 浏览器已切换历史项。取消时原路返回，保留原表单实例和输入。
+            if(!mayLeave())return history.go(position.current-index)
+            position.current=index
+            setShow(false)
+            setResource(history.state?.adminPage??initialResource)
+        }
         window.addEventListener('popstate',restore)
         return ()=>window.removeEventListener('popstate',restore)
     }, [])
@@ -1963,17 +1964,17 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     const target=slots.find(p=>p.key===resource)?.item.resource
     React.useLayoutEffect(()=>{
         if(target===undefined)return
-        history.replaceState({adminPage:target},'',pageUrl(target))
+        history.replaceState({...history.state,adminPage:target},'',pageUrl(target))
         setResource(target)
     },[target])
     function navigate(key:string,target?:string){
         // 独立编辑页交给浏览器处理未保存内容的离开确认。
         if(new URLSearchParams(location.search).has('edit'))return location.assign(pageUrl(key))
         setShow(false)
-        if(key===resource)return
+        if(key===resource||!mayLeave())return
         remember()
         if(target)pages.current.delete(key)
-        history.pushState({adminPage:key},'',target??pages.current.get(key)?.url??pageUrl(key))
+        history.pushState({adminPage:key,adminPosition:++position.current},'',target??pages.current.get(key)?.url??pageUrl(key))
         setResource(key)
         window.scrollTo(0,0)
     }
@@ -2052,6 +2053,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 </div>
             </header>
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
+            <PendingForms.Provider value={pending}>
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
@@ -2072,6 +2074,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
                 menus && abilities && user!==undefined ? <><Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/>{!resource&&<DashboardWidgets user={user} menus={menus}/>}</> : <Skeleton active/>}
             </main>
+            </PendingForms.Provider>
         </div>
     </Layout>
 }

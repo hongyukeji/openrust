@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 新增分步、编辑标签页与离开确认 {#form-flow}
+
+`b98617b5d` 后的 macOS ARM 隔离源码，参照 [Filament Tabs](https://filamentphp.com/docs/4.x/schemas/tabs) 和 [Wizard](https://filamentphp.com/docs/4.x/schemas/wizards)，复用现有 Ant Design Form、Tabs、Steps 和 Divider。配置只改变已授权分区的显示和前进校验，不增加接口或写入阶段。编辑布局默认继承新增布局，论坛使用分隔线，生成的文章资源演示两种布局。
+
+- 根构建守卫 `admin-relations`，`cargo build --locked --features admin,blog,forum`。用 `tests/admin_generate.py` 定制的 Article 宿主同步 `tests/access.rs` 的分区后 `cargo build -p openrust --locked --features admin`。`tests/admin_bulk_browser.py <制品> sqlite|mysql|pgsql` 逐库用 Chromium 390 新增、1440 编辑。首步空标题拦截、回车前进、返回保留正文、整表仅一次 POST；编辑时切到正文页后提交 101 字标题收到 422，回到标题页且保留正文，修正后 PATCH 并由另一客户端读回。三库的原有跨页动作与反序并发发布均通过。
+- `tests/admin_navigation.py <三包制品>` 验证编辑标签抽屉按 Escape 取消、浏览器后退取消时恢复完整分页网址与未保存输入，确认后可回到控制台。桌面站内切页和手机直达各 36 项通过。`tests/admin_relations.py` 验证论坛分隔线、博客主子表及四档宽度、回收站和并发冲突。独立页面使用浏览器原生离开提示，浏览器强制关闭、断电不保证恢复，未做草稿持久化。
+- `npm run build`、Admin 全特性 53 项和无默认特性 41 项、`--final-checks`、三语文档构建、浏览器及两种基址各 6906 个链接检查通过，以上命令退出 0。手工预览各忽略 3、2 项。日志 `target/tmp/admin-relations/{ui27,combined27,articles27,flow27-*,rel27,nav27,b27-*,docs27}.log`。前端构建仍提示大分块及依赖模块的客户端指令，未关闭检查。未验其他浏览器、Windows、用户现场。
+
 ## 2026-12-20 动作状态、详情操作与筛选 {#action-states}
 
 `1d1e08e3b` 后的隔离源码，macOS ARM。参考 [Filament 动作](https://filamentphp.com/docs/4.x/actions/overview) 和 [React Admin 保存查询](https://marmelab.com/react-admin/FilteringTutorial.html)。沿用 Resource、Gate、事务、ProTable 和浏览器偏好，未加入依赖。独立客户端可从 `admin:openapi` 的单条和批量操作读取 `x-admin-action-state`；实际资格始终由服务端判断。

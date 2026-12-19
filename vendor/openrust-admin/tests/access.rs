@@ -63,6 +63,12 @@ impl Resource for Articles {
             })
         },
     }];
+    const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
+        openrust_admin::FormSection::new("headline", "标题", &["title"]),
+        openrust_admin::FormSection::new("body", "正文", &["content"]),
+    ];
+    const CREATE_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Steps;
+    const EDIT_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Tabs;
     const SEARCH: Option<&'static str> = Some("title");
     const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
         action: "publish",
@@ -248,6 +254,7 @@ fn application() -> TestApp {
 
 struct PrivateArticles;
 impl Resource for PrivateArticles {
+    const CREATE_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Dividers;
     const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
         openrust_admin::FormSection::new("identity", "私有标题", &["title"]),
         openrust_admin::FormSection::new("body", "正文", &["content"]).collapsible(),
@@ -327,6 +334,8 @@ async fn field_permissions_restrict_projection_search_and_writes() {
     response
         .assert_json_path("data.searchable", false)
         .assert_json_path("data.grid", json!(["id", "content"]))
+        .assert_json_path("data.create_layout","dividers")
+        .assert_json_path("data.edit_layout","dividers")
         .assert_json_path("data.sections",json!([{"name":"body","label":"正文","fields":["content"],"columns":1,"collapsible":true}]))
         .assert_json_path("data.writable", json!(["content"]));
     assert!(

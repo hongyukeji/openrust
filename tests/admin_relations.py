@@ -240,6 +240,7 @@ def editor(page, port, api, out, linked_summary):
     assert api.call(path)['data']['title']=='Published by peer'
     page.on('dialog',lambda dialog:dialog.accept())
     page.goto(base+'/forum-topics?locale=en&edit=new')
+    expect(basics.locator('.ant-divider')).to_be_visible()
     expect(basics.get_by_text('Topic details',exact=True)).to_be_visible()
     expect(basics.locator('#kind')).to_have_count(1)
     basics.locator('#title').fill('Responsive topic')

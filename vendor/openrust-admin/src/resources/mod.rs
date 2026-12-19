@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 pub(crate) mod children;
 mod conditions;
 mod layout;
-pub use layout::FormSection;
+pub use layout::{FormLayout, FormSection};
 #[cfg(feature = "excel")]
 pub(super) mod excel;
 mod select;
@@ -259,6 +259,8 @@ pub trait Resource: Send + Sync + 'static {
     const FIELDS: &'static [Field];
     /// 只组织表单，不改变可写字段、验证顺序和权限。未分组的控件自动追加。
     const FORM_SECTIONS: &'static [FormSection] = &[];
+    const CREATE_LAYOUT: FormLayout = FormLayout::Sections;
+    const EDIT_LAYOUT: FormLayout = Self::CREATE_LAYOUT;
     /// 为列出的字段单独登记读写能力；写入还要求可读。主键不可隐藏。
     const PROTECTED_FIELDS: &'static [&'static str] = &[];
     const SEARCH: Option<&'static str> = None;
@@ -1321,6 +1323,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "tree":R::TREE,
                 "version_column":R::VERSION_COLUMN,"slots":slots,"children":children::metadata::<R>(&access)?,"selects":select::metadata::<R>(&access)?,
                 "form":form,"sections":layout::sections::<R>(&writable,&access)?,
+                "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "writable":writable,"searchable":R::SEARCH.is_some_and(|name|!access.hidden.contains(name)),"custom":custom

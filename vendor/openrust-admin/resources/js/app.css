@@ -274,3 +274,10 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .workspace:has(.editor-maximized)>.page-tabs {display:none}
 .page-body:has(.editor-maximized) {padding:0;max-width:none}
 .editor-maximized.ant-card {min-height:100dvh;border-radius:0}
+
+.resource-divider {container-type:inline-size;min-width:0}
+.resource-divider .resource-form-grid {padding-inline:0}
+.ant-tabs-tabpane .resource-section>.resource-form-grid,
+.ant-steps+div .resource-section>.resource-form-grid {padding-top:18px}
+.drawer-actions,.editor-actions {flex-wrap:wrap}
+.drawer-actions .ant-btn,.editor-actions .ant-btn {max-width:100%;height:auto;min-height:32px;white-space:normal}

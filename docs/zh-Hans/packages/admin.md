@@ -697,6 +697,15 @@ const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
 
 `columns` 接受 1 至 4，窄屏自动减少列数。`collapsible()` 提供可用键盘切换的折叠分区。错误定位时会展开对应分区。分区名和控件引用不能重复，也不能引用表单外字段。权限过滤后自动隐藏空分区。声明 `TRANSLATIONS` 后通过 `sections.basics` 等相对键翻译标题。
 
+新增和编辑可选不同的布局。默认 `Sections` 分区展示，论坛使用 `Dividers` 分隔线。省略 `EDIT_LAYOUT` 时沿用 `CREATE_LAYOUT`。
+
+```rust
+const CREATE_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Steps;
+const EDIT_LAYOUT: openrust_admin::FormLayout = openrust_admin::FormLayout::Tabs;
+```
+
+`Steps` 进入下一步前先校验当前分区，切换时保留输入，最后一步展示未分组控件。整张表单提交时才写入。`Tabs` 保留各页输入，提交出错时切换到第一个错误所在页。两种布局均需至少两个可见分区。服务端仍校验整次请求。修改后关闭抽屉会要求确认，离开独立页面时的提示受浏览器和用户交互限制。
+
 在独立编辑页点**全屏**可以收起导航并保留输入。再次点击即可回到工作区。
 
 ## 主表联动必填 {#linked-fields}
