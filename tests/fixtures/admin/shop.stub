@@ -1,0 +1,53 @@
+    const MENU_GROUP: Option<&'static str> = Some("商城");
+    const OWNER_COLUMN: Option<&'static str> = Some("author_id");
+    const VERSION_COLUMN: Option<&'static str> = Some("revision");
+
+    fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        let owner = actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+        Ok(openrust::support::facades::Db::table("products")?.r#where("author_id", "=", owner))
+    }
+
+    fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut Value) -> Result<(), HttpError> {
+        if field.name == "title" && let Some(title) = value.as_str() {
+            *value = Value::String(title.trim().to_owned());
+        }
+        Ok(())
+    }
+
+    async fn before_save(_: &Value, _: Option<i64>, input: &Value) -> Result<(), HttpError> {
+        if input["stock"].as_i64().is_some_and(|stock| stock < 0) {
+            return Err(openrust::abort(422).into());
+        }
+        Ok(())
+    }
+}
+
+use openrust::http::{HttpFuture, Request};
+use openrust_admin::{Block, Page};
+
+struct LowStock;
+
+impl Page for LowStock {
+    const PATH: &'static str = "low-stock";
+    const LABEL: &'static str = "库存提醒";
+    const MENU_GROUP: Option<&'static str> = Some("商城");
+    const DASHBOARD_ORDER: Option<u16> = Some(20);
+
+    fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async move {
+            let (actor, _) = openrust::auth::user_id(request)
+                .await?
+                .ok_or_else(openrust::auth::unauthenticated)?;
+            let total = ProductResource::scope(&actor, Operation::Index)?
+                .r#where("stock", "<", 5_i64)
+                .count_column("*")
+                .await?;
+            Ok(vec![Block::Statistic {
+                title: "库存不足五件".into(),
+                value: total.to_string(),
+            }])
+        })
+    }
+}
+
+openrust_admin::register_page!(LowStock);

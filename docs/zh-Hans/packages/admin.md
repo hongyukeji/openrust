@@ -586,6 +586,8 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 假设 `app/models/article.rs` 已声明 `Article`，应用已编译并完成迁移。先用 `./artisan model:show Article --json` 核对模型，再执行 `./artisan make:admin-resource Article --generate`。命令在 `app/admin/resources/article_resource.rs` 创建 `ArticleResource`，登记模块和资源。已有文件会保留。省略 `--generate` 时只生成编号字段。
 
+在商城模块中，先编译 Product 模型并运行 Shop 迁移，再执行 `./artisan make:admin-resource Product --module=Shop --generate`。编辑 `modules/shop/src/admin/resources/product_resource.rs`，让 `scope` 按所有者筛选并声明 `OWNER_COLUMN`。通过 `before_validate` 去掉商品名首尾空白，用 `before_save` 拒绝负库存。在模块中注册带 `DASHBOARD_ORDER` 的 `Page`，库存提醒计数沿用列表的所有者范围，提醒页面单独授权。重新编译并重启应用。重复生成会拒绝覆盖定制文件。
+
 生成器支持默认连接、使用自增 `id` 的顶层模型。带全局作用域或软删除的模型需要手写资源。生成器比对模型和表结构，跳过隐藏字段、常见凭据和无法识别的类型。可写字段来自 `fillable`，外键和状态默认只读。检查 `FIELDS` 和验证规则，按业务调整 `scope()` 和 `creating()`。生成的 `scope()` 默认返回 403。实现业务范围后再授权。若确实允许有相应操作权限的账号访问全表，可在生成时显式加 `--global`。空表单会关闭新增和更新，删除权限单独控制。
 
 重新编译应用后，运行 `./artisan admin:openapi` 检查 `/articles`，再给角色分配需要的 `article.*` 权限。生成文件通过 `openrust_admin::register_resource!` 登记一次。停用后台后，应用会跳过该模块。

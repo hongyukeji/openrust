@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 Shop 模块二次开发 {#shop-consumer}
+
+macOS，`admin-lifecycle` 守卫在 `58f4b5878` 归档宿主运行 `python3 -B tests/admin_modules.py <versions-app/member-admin> --compile`，入口制品含 `9f9a5eeed` 的界面。隔离 SQLite，退出 0。`target/tmp/admin-lifecycle/shop.log` 记录 Shop 与模块套件均通过。
+
+- 实测 `make:module Shop`、安装和重跑、模板模型和控制器、填充、编译后新增迁移、`module:migrate Shop --force`。`make:admin-resource Product --module=Shop --generate` 只生成声明的字段，生成后默认拒绝。模块追加 `tests/fixtures/admin/shop.stub` 的范围、版本、标题规范化、负库存拒绝与 Page 后重跑生成命令被拒绝，逐文件比较模块源码不变。锁定重编后公开商品接口，后台源码与前端均无需修改。
+- 全量迁移后运行 `admin:user 1`，真实 HTTP 会话校验商城分组、提醒顺序和列表，另一位商户的低库存商品直达返回 404，计数为 0。伪造所有者和负库存均 422。新建自动去掉标题空白，库存提醒变为 1。补货后旧版本删除 409，提醒归零。新版删除后只保留另一位商户的商品。
+- `--final-checks`、三语 VitePress 构建与两组浏览器检查退出 0，双基址各 6885 条锚点。本例只验模块二开和 HTTP 消费，未实现完整电商业务，未以此替代后台版本恢复或跨库验收。
+
 ## 2026-12-19 组织树和业务模块编辑页 {#member-tree}
 
 基线 `58f4b5878`，macOS，隔离应用 `cargo build --locked --features admin,blog,forum`。按[并发编辑](#module-versions)相同参数运行 `tests/admin_install.py`，使用 `versions-app/member-admin` 和独立 SQLite。`admin-member-browser` 退出 0。见 `target/tmp/admin-lifecycle/member-install.log`。

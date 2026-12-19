@@ -10,6 +10,45 @@ import tempfile
 import tomllib
 
 
+def shop_http(root, binary, env, db, call):
+    from admin_articles import Client
+    from admin_databases import replica
+
+    call('migrate', '--force')
+    with sqlite3.connect(db) as connection:
+        connection.execute("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test',"
+                           "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
+        connection.execute("INSERT INTO products(author_id,title,stock) VALUES (2,'其他商户',1)")
+    call('admin:user', '1')
+    with replica(binary, root, dict(env, APP_HOST='127.0.0.1')) as port:
+        client = Client(port, 'admin', '/api')
+        menu = {r['resource']:r for r in client.call('menus')['data']}
+        assert menu['low-stock']['dashboard_order'] == 20
+        assert menu['low-stock']['group'] == menu['products']['group'] == '商城'
+
+        def low_stock():
+            return client.call('schemas/low-stock')['data']['blocks'][0]['value']
+
+        assert low_stock() == '0'
+        client.call('products/1', expected=404)
+        client.call('products', 'POST', {'title':'B', 'stock':-1}, 422)
+        client.call('products', 'POST', {'title':'B', 'stock':1, 'author_id':2}, 422)
+        assert client.call('products')['meta']['total'] == 0
+        record = client.call('products', 'POST', {'title':'  茶杯  ', 'stock':2}, 201)['data']['id']
+        path = f'products/{record}'
+        item = client.call(path)['data']
+        assert item['title'] == '茶杯' and item['revision'] == 1
+        assert low_stock() == '1'
+        client.call(path, 'PATCH', {'stock':20, 'versions':{str(record):1}})
+        client.call(path, 'DELETE', {'versions':{str(record):1}}, 409)
+        assert low_stock() == '0'
+        client.call(path, 'DELETE', {'versions':{str(record):2}})
+        assert client.call('products')['meta']['total'] == 0
+    with sqlite3.connect(db) as connection:
+        assert connection.execute('SELECT author_id,title FROM products').fetchall() == [(2,'其他商户')]
+    print('Shop generated CRUD, ownership, hooks, inventory dashboard PASS')
+
+
 def run(root, binary):
     for file in ['Cargo.toml', 'Cargo.lock', 'vendor/openrust-admin/Cargo.toml',
                  'modules/blog/Cargo.toml', 'modules/forum/Cargo.toml']:
@@ -86,6 +125,16 @@ def run(root, binary):
         installed = manifest.read_bytes()
         call('install:admin')
         assert manifest.read_bytes() == installed
+        (src / 'models/product.rs').write_text('''use openrust::model::model;
+
+#[model(fillable = ["title", "stock"])]
+pub struct Product {
+    pub id: u64,
+    pub title: String,
+    pub stock: i64,
+    pub revision: i64,
+}
+''')
         with (src / 'lib.rs').open('a') as lib:
             lib.write('''
 pub mod models { pub mod product; }
@@ -111,11 +160,23 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         # 空目录已编译过，新增文件后无需手工修改 Provider 或清理缓存。
         article, = (root / 'modules/blog/database/migrations').glob('*_create_blog_articles.rs')
         (migrations / '2026_12_19_000000_create_products.rs').write_text(
-            article.read_text().replace('"blog_articles"', '"products"'))
-        call('make:admin-resource', 'Product', '--module=Shop')
+            article.read_text().replace('"blog_articles"', '"products"')
+            .replace('table.long_text("content");', 'table.big_integer("stock");'))
+        subprocess.run([*build, '--locked'], cwd=root, check=True)
+        call('module:migrate', 'Shop', '--force')
+        make = ('make:admin-resource', 'Product', '--module=Shop', '--generate')
+        call(*make)
         product = src / 'admin/resources/product_resource.rs'
         assert 'Err(openrust::abort(403).into())' in product.read_text()
         assert 'Db::table(' not in product.read_text()
+        # 保留生成器提供的字段、注册及表单规则，仅由模块补充范围、业务约束和工作台。
+        prefix = product.read_text().split('    // 授权前', 1)[0]
+        assert 'Field::new("stock"' in prefix and 'Field::new("summary"' not in prefix
+        extension = Path(__file__).parent / 'fixtures/admin/shop.stub'
+        product.write_text(prefix + extension.read_text())
+        customized = {p:p.read_bytes() for p in src.rglob('*.rs')}
+        call(*make, fail=True)
+        assert customized == {p:p.read_bytes() for p in src.rglob('*.rs')}
         subprocess.run([*build, '--locked'], cwd=root, check=True)
         assert '/products' in call('admin:openapi')
         for _ in range(2):
@@ -124,6 +185,7 @@ async fn seed_shop() -> openrust::support::ProviderResult {
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             assert {'products', 'shop_marker', 'blog_articles', 'forum_topics'} <= tables, tables
             assert not tables.intersection({'admin_roles', 'users'}), tables
+        shop_http(root, binary, env, db, call)
     print('Admin modules PASS')
 
 
