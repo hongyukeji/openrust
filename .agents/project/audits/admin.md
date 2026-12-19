@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U06 按任职组织和所有者筛选预览名单
+
+`GET /roles/scopes/preview/{user}` 在 `permitted_owners` 结果上按 `organization_id` 限制任职范围，再复用 `user_page` 按姓名或编号检索、计数和分页。多岗不重复。只读筛选不写入策略，不改变实际记录统计或原保存、核验审计。
+
+macOS SQLite：`tests/admin_install.py` 以 `admin-api,blog,forum --api-only` 和 `admin,blog,forum --database-queue --browser` 均带 `--module blog --module forum` 通过。含无效组织、跨组织空集、多岗计数、同部门规则收紧后检索不可见、撤销任职及 Chromium 组合查询。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端和三语检查通过。18889 副本在 1440px、390px 按组织和编号查询双岗用户仅返回一人，受限作者 403。18888 备份部署 `app-C7DDicij.js`，36 表逐行一致。未验跨库、大规模组织或并发任职变更。
+
 ## 2026-12-19 S09 受限缩略图和裁剪副本
 
 `module-admin` 启用框架 `image`，`cargo tree --locked -p openrust -e normal` 默认不含 `image`，启用 `admin-api` 后包含。`GET /media/{record}/thumbnail` 经原附件授权后按需生成 192 像素以内等比 PNG；列表和共享选择器使用小图。`POST /media/{record}/crop` 另查上传权限和 PNG 策略，按摆正后的像素选区生成当前用户私有副本，沿用上传持久化、失败清理和审计。

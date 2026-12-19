@@ -823,6 +823,13 @@ def run(root, args):
                     expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
                     page.get_by_role('button',name='Check record counts').click()
                     expect(page.locator('.scope-counts')).to_contain_text('List: 0')
+                    page.locator('.scope-organization').click()
+                    page.locator('.ant-select-item-option').filter(has_text='Publishing').click()
+                    page.get_by_label('Owner name',exact=True).fill('Reader')
+                    with page.expect_response(lambda r:'/scopes/preview/' in r.url and 'organization_id=' in r.url and 'search=Reader' in r.url) as listed:
+                        page.get_by_role('button',name='Preview saved scope').click()
+                    assert listed.value.json()['meta']['total']==0
+                    expect(page.locator('.data-scopes tbody')).not_to_contain_text('Reader')
                     for choice in ['Custom · Shared active group','Inherit resource rules']:
                         page.locator('.data-scopes .ant-form-item .ant-select').first.click()
                         page.locator('.ant-select-item-option').filter(has_text=choice).click()
@@ -1217,9 +1224,19 @@ def run(root, args):
             def owners():
                 return sorted(r['id'] for r in json.loads(request(preview))['data'])
             assert owners()==[1,2]
+            by_company=preview+f'&organization_id={company}'
+            request(preview+'&organization_id=0',422)
+            request(preview+'&organization_id=Publishing',422)
+            assert json.loads(request(preview+f'&organization_id={other_company}'))['meta']['total']==0
+            assert json.loads(request(by_company+'&search=Reader'))['data']==[dict(id=2,name='Reader')]
+            additional=org+f'/members/2/{newsroom}/{editor_position}'
+            request(additional,204,{},login['csrf_token'],'PUT')
+            assert json.loads(request(by_company))['meta']['total']==2
+            request(additional,204,{},login['csrf_token'],'DELETE')
             request(item,200,{'title':'Tree'},login['csrf_token'],'PATCH')
             policy('read','department')
             assert owners()==[1]
+            assert json.loads(request(by_company+'&search=Reader'))['meta']['total']==0
             policy('read','selected',[leaf])
             stale['original']=dict(mode='selected',departments=[newsroom])
             request(scope_path,409,stale,login['csrf_token'],'PUT')
@@ -1262,6 +1279,7 @@ def run(root, args):
             assert owners()==[1,2]
             request(assignment,204,{},login['csrf_token'],'DELETE')
             assert owners()==[1]
+            assert json.loads(request(by_company))['meta']['total']==1
             with closing(sqlite3.connect(db)) as connection, connection:
                 connection.execute(f'UPDATE {table} SET author_id=1 WHERE id=?',(record,))
                 connection.execute('DELETE FROM admin_assignments WHERE department_id=?',(newsroom,))

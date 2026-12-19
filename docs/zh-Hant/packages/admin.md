@@ -49,6 +49,8 @@ cargo build --locked
 
 資源可宣告 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。該欄須為唯讀的宿主使用者編號，新增和匯入時由伺服器填入目前使用者。先執行 `./artisan migrate`。具有 `admin.roles.manage` 的內建管理員可在「資料權限」依一般角色、資源、讀寫分別設定。`GET /roles/scopes` 傳回已登記資源、角色、部門及規則；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 為 `read` 或 `write`；`mode` 可選 `all`、`department_tree`、`selected`（指定部門）、`own`（本人）、`department`（同部門，無任職為空）或 `inherit`（刪除此限制），非指定模式傳空陣列。多角色取符合規則的聯集，無符合規則時沿用業務規則。規則始終與 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 僅預覽角色規則允許的擁有者，不授予業務存取權。
 
+在「預覽已儲存範圍」中選取擁有者任職組織，或依姓名、使用者編號搜尋。`GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` 只列出規則允許且在組織 3 內任一部門任職的相符擁有者。同一人多職只計一次；省略 `organization_id` 時也能看到沒有任職的擁有者。篩選不改寫規則，也不影響實際記錄統計。
+
 在具有 `OWNER_COLUMN` 的 `Resource` 實作中登記業務範圍。例如，部落格草稿與論壇主題使用以下宣告：
 
 ```rust

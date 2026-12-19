@@ -348,10 +348,24 @@ fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             return Err(HttpError::NotFound);
         }
         let mut owners = permitted_owners(user, path, op)?;
-        user_page(
-            request,
-            Db::table("users")?.where_in_sub("users.id", &mut owners)?,
-        )
-        .await
+        let mut users = Db::table("users")?.where_in_sub("users.id", &mut owners)?;
+        if let Some(value) = params.get("organization_id") {
+            let organization = value
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|id| *id > 0)
+                .ok_or_else(|| openrust::abort(422))?;
+            let mut departments = Db::table("admin_departments")?.select(["id"]).r#where(
+                "organization_id",
+                "=",
+                organization,
+            );
+            // 只筛选已获准的所有者。多岗位任职不能重复计数，也不能修改目标用户的授权范围。
+            let mut members = Db::table("admin_assignments")?
+                .select(["user_id"])
+                .where_in_sub("department_id", &mut departments)?;
+            users = users.where_in_sub("users.id", &mut members)?;
+        }
+        user_page(request, users).await
     })
 }

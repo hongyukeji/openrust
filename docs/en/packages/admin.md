@@ -49,6 +49,8 @@ Use `GET /roles/groups?member_id=2` to find a user’s groups with their full me
 
 Run `./artisan migrate` and declare `const OWNER_COLUMN: Option<&'static str> = Some("author_id");` on a resource to opt in. The column must be a read-only host user ID. Creation and import bind it to the current user. Built-in administrators with `admin.roles.manage` can configure ordinary roles in Data scopes. `GET /roles/scopes` returns registered resources, roles, departments and rules. Send `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}` to `PUT /roles/{role}/scopes`. Choose `read` or `write`. Modes are `all`, `department_tree`, `selected`, `own`, `department` (no assignments means no matches) and `inherit` (remove the rule). Pass an empty array unless using `selected`. Matching role rules are combined by union and intersected with `Resource::scope`. Without matching rules the resource’s own restrictions apply. `GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` previews permitted owners before resource restrictions and grants no access.
 
+In **Preview saved scope**, filter owners by organization, name or user ID. `GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` lists matching owners allowed by the saved scope who hold a position in any department of organization 3. Multiple assignments count once. Omit `organization_id` to include owners without assignments. Filters affect neither saved policies nor effective record counts.
+
 Register custom data scopes in a `Resource` implementation with `OWNER_COLUMN`. Blog drafts and forum topics use this declaration:
 
 ```rust

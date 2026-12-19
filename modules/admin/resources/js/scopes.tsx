@@ -1,9 +1,10 @@
 import {useEffect,useState} from 'react'
-import {Alert,App,Button,Card,Empty,Form,InputNumber,Popconfirm,Segmented,Select,Space,Table,Tag,TreeSelect} from 'antd'
+import {Alert,App,Button,Card,Empty,Form,Input,InputNumber,Popconfirm,Segmented,Select,Space,Table,Tag,TreeSelect} from 'antd'
 import {language,text,treeText} from './languages'
 import type {Request} from './roles'
 
 type Named={id:number;name:string}
+const [ownerOrg,ownerSearch,filterNote]=language==='zh-Hans'?['所有者任职组织','所有者姓名','仅筛选预览名单，不影响实际记录统计。']:language==='zh-Hant'?['擁有者任職組織','擁有者姓名','僅篩選預覽名單，不影響實際記錄統計。']:['Owner organization','Owner name','Filters only the preview list. Record counts use the full saved scope.']
 type Rule={role:number;resource:string;operation:string;mode:string;departments:number[]}
 type Department=Named&{organization:number;organization_name?:string;parent_id:number}
 type Directory={roles:Named[];resources:Record<string,string>;departments:Department[];rules:Rule[];department_tree:boolean;custom:Record<string,Record<string,string>>}
@@ -92,7 +93,10 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
     const [ids,select]=useState(rule.departments)
     const [busy,setBusy]=useState(false)
     const [actor,setActor]=useState<number|null>(null)
-    const [query,setQuery]=useState<{actor:number;page:number}>()
+    const [organization,setOrganization]=useState<number>()
+    const [search,setSearch]=useState('')
+    const organizations=new Map(departments.filter(d=>d.organization>0).map(d=>[d.organization,d.organization_name??`#${d.organization}`]))
+    const [query,setQuery]=useState<{actor:number;page:number;organization?:number;search:string}>()
     const [rows,setRows]=useState<{items:Named[];total:number}>()
     const [error,setError]=useState('')
     useEffect(()=>{
@@ -100,6 +104,8 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         let active=true
         setRows(undefined);setError('')
         const params=new URLSearchParams({resource:rule.resource,operation:rule.operation,page:String(query.page)})
+        if(query.organization)params.set('organization_id',String(query.organization))
+        if(query.search)params.set('search',query.search)
         request<Named[]>(`roles/scopes/preview/${query.actor}?${params}`).then(r=>{
             if(active)setRows({items:r.data,total:r.meta?.total??0})
         }).catch(e=>{if(active)setError(e.message)})
@@ -120,7 +126,13 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
             <Button type="link" disabled={busy} onClick={refresh}>{text.refresh}</Button>
         </Form>
         <Alert type="info" title={note}/>
-        <Space wrap style={{marginBlock:16}}><InputNumber min={1} precision={0} placeholder={user} aria-label={user} value={actor} onChange={v=>{setActor(v);setQuery(undefined)}}/><Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1})}>{preview}</Button></Space>
+        <Space wrap style={{marginBlock:16}}>
+            <InputNumber min={1} precision={0} placeholder={user} aria-label={user} value={actor} onChange={v=>{setActor(v);setQuery(undefined)}}/>
+            <Select className="scope-organization" allowClear aria-label={ownerOrg} placeholder={ownerOrg} style={{width:210}} showSearch={{optionFilterProp:'label'}} value={organization} options={Array.from(organizations,([value,name])=>({value,label:`${name} #${value}`}))} onChange={v=>{setOrganization(v);setQuery(undefined)}}/>
+            <Input allowClear aria-label={ownerSearch} placeholder={ownerSearch} value={search} onChange={e=>{setSearch(e.target.value);setQuery(undefined)}}/>
+            <Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1,organization,search:search.trim()})}>{preview}</Button>
+            <small>{filterNote}</small>
+        </Space>
         {query&&rows&&<RecordCounts key={query.actor} actor={query.actor} request={request} rule={rule}/>}
         {query&&(error?<Alert type="error" title={error}/>:<Table rowKey="id" loading={!rows} dataSource={rows?.items??[]} pagination={{pageSize:20,showSizeChanger:false,current:query.page,total:rows?.total,onChange:page=>setQuery({...query,page})}} columns={[{title:user,dataIndex:'id'},{title:scope,render:(_,row:Named)=><Tag>{row.name}</Tag>}]}/>)}
     </>
