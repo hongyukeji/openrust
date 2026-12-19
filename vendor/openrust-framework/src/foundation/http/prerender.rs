@@ -54,7 +54,9 @@ pub(super) async fn has_template(marker: &Path) -> bool {
 
 pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> {
     let app = kernel.application.share();
-    let except = kernel.middleware.maintenance_exceptions.clone().into();
+    // 此时内核只持有默认中间件。读取已登记的探针路径，不提前消费扩展的中间件配置。
+    let mut except = kernel.middleware.maintenance_exceptions.clone();
+    app.include_configured_health_path(&mut except);
     let (configured, mut configuration) = oneshot::channel();
     let mut boot = Box::pin(async move {
         let mut kernel = kernel;
@@ -105,7 +107,7 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
             background: app.background_tasks(),
             marker: marker.clone(),
             kernel: receiver,
-            except,
+            except: except.into(),
         },
     });
     let mut runners = runner::RunnerSet::default();

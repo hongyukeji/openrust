@@ -457,16 +457,9 @@ impl Request {
         &self,
         key: Option<&str>,
     ) -> Result<Option<&serde_json::Value>, super::HttpError> {
-        let cookies = match self
-            .decrypted_cookies
-            .as_ref()
-            .or_else(|| self.cookie_cache.get())
-        {
+        let cookies = match self.decrypted_cookies.as_ref() {
             Some(cookies) => cookies,
-            None => {
-                let parsed = cookies::parse(self.headers())?;
-                self.cookie_cache.get_or_init(|| parsed)
-            }
+            None => self.original_cookies()?,
         };
         Ok(match (key, cookies) {
             (None, cookies) => Some(cookies),
@@ -479,6 +472,15 @@ impl Request {
             _ => None,
         }
         .filter(|value| key.is_none() || !value.is_null()))
+    }
+
+    /// 全局中间件须按进入 Web Cookie 解密层之前的原始值复核。
+    pub(crate) fn original_cookies(&self) -> Result<&serde_json::Value, super::HttpError> {
+        if let Some(cookies) = self.cookie_cache.get() {
+            return Ok(cookies);
+        }
+        let parsed = cookies::parse(self.headers())?;
+        Ok(self.cookie_cache.get_or_init(|| parsed))
     }
 
     pub(crate) fn replace_cookies(

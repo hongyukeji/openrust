@@ -160,6 +160,16 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 強制登出會結束所選裝置的前後台網站工作階段，保留載入清單後新登入的裝置、獨立 API 權杖及記住登入憑證。依 `admin.api.members.devices.destroy` 查看操作者、目標使用者和結果。要阻止再次進入後台，請停用該成員的後台存取權。
 
+### 進入和退出維護模式 {#maintenance-mode}
+
+在「註冊與安全」查看[框架維護模式](../getting-started/configuration.md#maintenance-mode)。切換需要 `admin.settings.ui_security.view`、`admin.settings.ui_security.update` 和 `admin.maintenance.control`。升級後先核對授權。確認伺服器上可執行 `./artisan up`，然後在「開始維護」輸入自己的目前密碼。操作影響整個網站，佇列與排程沿用框架維護規則。
+
+`GET /maintenance` 回傳驅動、狀態及能否操作。向 `POST /maintenance/prepare` 提交 `current_password`，保留工作階段與 HttpOnly 通行 Cookie。60 秒內用原工作階段向 `POST /maintenance` 提交傳回的 `ticket`。兩步都需 CSRF 權杖。未帶回通行 Cookie、票據失效或狀態衝突會回傳 409。成功回傳 204，一般請求回傳 503，框架排除路徑仍可存取。
+
+保留操作瀏覽器，按「結束維護」，或向 `DELETE /maintenance` 提交最新狀態中的 `operation`。通行 Cookie 僅供本次維護使用，最長 12 小時，不代替登入或授權。若瀏覽器、權限或登入憑證無法使用，請在同一部署執行 `./artisan up`。後台不會接管命令列啟動的維護。依 `admin.api.maintenance.down` 與 `admin.api.maintenance.up` 查詢操作記錄。
+
+後台支援 `file` 與 `cache` 維護驅動。預設快取與所選維護快取須使用 `file`、`database` 或 `redis`，多節點須共用工作階段、維護狀態與快取鎖。行程內儲存無法透過獨立的 `./artisan up` 恢復，因此只顯示狀態。請勿在切換過程中同時透過命令列改寫維護狀態。
+
 ### 關閉或恢復公開註冊 {#public-registration}
 
 在「註冊與安全」關閉「允許宿主開放註冊」，可暫停 [Fortify](fortify.md) 的網頁註冊、使用者套件 API 註冊和首次第三方登入建帳。已綁定的第三方身分仍可登入，管理員仍可建立成員。新註冊使用者不會自動取得後台權限。預設允許宿主依部署設定開放註冊；未啟用註冊功能時，開啟開關不會發布路由。

@@ -292,6 +292,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 啟動期間請使用 Artisan 印出的完整繞過 URL。啟動前處理器會比對原始請求位址，查詢字串和尾斜線都會參與比對。HTTP 核心啟動後，維護中介層按路徑比對，忽略查詢字串及路徑兩端的斜線。
 
+在網頁中啟動維護時，先驗證操作者可以返回維護入口。已授權的處理器可用 `openrust::foundation::http::middleware::PreventRequestsDuringMaintenance::prepare_bypass(response, &secret)` 在成功回應中簽發通行 Cookie。下一次請求用同一型別的 `has_bypass(request, &secret)` 檢查。每次維護使用新的隨機密鑰，僅由伺服器保管。通行憑證不代替登入、權限及 CSRF 檢查。完整流程見[後台維護模式](../packages/admin.md#maintenance-mode)。
+
 ### 共用維護狀態 {#shared-maintenance-state}
 
 應用程式透過 `maintenance_mode()` 提供維護狀態。預設 `file` 驅動程式把資料寫入 `storage/framework/down`。選擇 `cache` 和共享快取儲存，可讓多台主機上的 Worker 讀取相同狀態。`array` 驅動程式將狀態儲存在目前應用程式實例內，可用於測試。

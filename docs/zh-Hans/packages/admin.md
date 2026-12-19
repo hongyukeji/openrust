@@ -160,6 +160,16 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 强退会结束所选设备的前后台网站会话，保留列表加载后新登录的设备、独立 API 令牌及记住登录凭据。按 `admin.api.members.devices.destroy` 查看操作者、目标用户和结果。要阻止重新进入后台，请禁用该成员的后台访问。
 
+### 进入和退出维护模式 {#maintenance-mode}
+
+在“注册与安全”查看[框架维护模式](../getting-started/configuration.md#maintenance-mode)。切换需要 `admin.settings.ui_security.view`、`admin.settings.ui_security.update` 和 `admin.maintenance.control`。升级后先核对授权。确认服务器上可以执行 `./artisan up`，然后在“开始维护”中输入自己的当前密码。操作影响整个网站，队列和调度沿用框架维护规则。
+
+`GET /maintenance` 返回驱动、状态及能否操作。向 `POST /maintenance/prepare` 提交 `current_password`，保留会话和 HttpOnly 通行 Cookie。60 秒内用原会话向 `POST /maintenance` 提交返回的 `ticket`。两步均需 CSRF 令牌。未带回通行 Cookie、票据失效或状态冲突会返回 409。成功返回 204，普通请求返回 503，框架排除路径仍可访问。
+
+保留操作浏览器，点击“结束维护”，或向 `DELETE /maintenance` 提交最新状态中的 `operation`。通行 Cookie 仅供本次维护使用，最长 12 小时，不代替登录或授权。若浏览器、权限或登录凭据不可用，请在同一部署执行 `./artisan up`。后台不会接管命令行启动的维护。按 `admin.api.maintenance.down` 和 `admin.api.maintenance.up` 查询操作日志。
+
+后台支持 `file` 和 `cache` 维护驱动。默认缓存和所选维护缓存须使用 `file`、`database` 或 `redis`，多节点须共享会话、维护状态和缓存锁。进程内存储无法通过独立的 `./artisan up` 恢复，因此只显示状态。请勿在切换过程中同时通过命令行改写维护状态。
+
 ### 关闭或恢复公开注册 {#public-registration}
 
 在“注册与安全”关闭“允许宿主开放注册”，可暂停 [Fortify](fortify.md) 的网页注册、用户套件 API 注册和首次第三方登录建号。已绑定的第三方身份仍可登录，管理员仍可创建成员。新注册用户不会自动获得后台权限。默认允许宿主按部署配置开放注册；未启用注册功能时，打开开关不会发布路由。

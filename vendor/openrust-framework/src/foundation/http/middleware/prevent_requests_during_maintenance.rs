@@ -30,6 +30,9 @@ use crate::{
 const BYPASS_COOKIE: &str = "maintenance_bypass";
 const BYPASS_MINUTES: i64 = 12 * 60;
 
+#[derive(Clone)]
+struct PendingBypass(crate::cookie::Cookie);
+
 /// Enforces application maintenance state before route middleware runs.
 pub struct PreventRequestsDuringMaintenance {
     mode: ModeResolver,
@@ -37,6 +40,20 @@ pub struct PreventRequestsDuringMaintenance {
 }
 
 impl PreventRequestsDuringMaintenance {
+    /// 供已授权的维护入口在停站前签发通行 Cookie。调用方必须自行生成并保管每次维护的随机密钥。
+    pub fn prepare_bypass(mut response: Response, secret: &str) -> Result<Response, HttpError> {
+        response
+            .parts_mut()
+            .extensions
+            .insert(PendingBypass(bypass_cookie(secret)?));
+        Ok(response)
+    }
+
+    /// 在后续请求上按全局维护中间件读取的原始 Cookie 复核浏览器是否收到通行凭据。
+    pub fn has_bypass(request: &Request, secret: &str) -> bool {
+        valid_bypass(request, secret)
+    }
+
     pub fn new(mode: Arc<dyn MaintenanceMode>, except: Vec<String>) -> Self {
         Self {
             mode: ModeResolver::Fixed(mode),
@@ -89,7 +106,19 @@ impl Middleware for PreventRequestsDuringMaintenance {
             })?;
             let data = match mode.data().await {
                 Ok(Some(data)) => data,
-                Ok(None) => return Ok(next.run(request).await),
+                Ok(None) => {
+                    let mut response = next.run(request).await;
+                    // 与原生密钥路径相同，在 Web 加密层外写入，保证停站后可被全局中间件读取。
+                    if response.status().is_success()
+                        && let Some(PendingBypass(cookie)) =
+                            response.parts_mut().extensions.remove()
+                    {
+                        response = response
+                            .header(CACHE_CONTROL, HeaderValue::from_static("no-store, private"))
+                            .cookie(&cookie, request)?;
+                    }
+                    return Ok(response);
+                }
                 Err(error) => {
                     if matches!(mode.active().await, Ok(false)) {
                         return Ok(next.run(request).await);
@@ -270,9 +299,9 @@ fn signature(secret: &str, expires_at: u64) -> String {
 
 fn valid_bypass(request: &Request, secret: &str) -> bool {
     request
-        .cookie_input(Some(BYPASS_COOKIE))
+        .original_cookies()
         .ok()
-        .flatten()
+        .and_then(|cookies| cookies.get(BYPASS_COOKIE))
         .and_then(|value| STANDARD.decode(value.as_str()?).ok())
         .and_then(|bytes| serde_json::from_slice::<Bypass>(&bytes).ok())
         .is_some_and(|payload| {
@@ -285,19 +314,23 @@ fn valid_bypass(request: &Request, secret: &str) -> bool {
         })
 }
 
-fn bypass_response(request: &mut Request, secret: &str) -> Result<Response, HttpError> {
+fn bypass_cookie(secret: &str) -> Result<crate::cookie::Cookie, HttpError> {
     let expires_at = unix_seconds() + (BYPASS_MINUTES as u64) * 60;
     let payload = Bypass {
         expires_at,
         mac: signature(secret, expires_at),
     };
     let encoded = STANDARD.encode(serde_json::to_vec(&payload)?);
-    let cookie = Cookie::make(
+    Ok(Cookie::make(
         BYPASS_COOKIE,
         &encoded,
         BYPASS_MINUTES,
         &CookieOptions::default(),
-    )?;
+    )?)
+}
+
+fn bypass_response(request: &mut Request, secret: &str) -> Result<Response, HttpError> {
+    let cookie = bypass_cookie(secret)?;
     let response = if request.session().is_ok() {
         Redirect::intended(request, "/", Default::default())
     } else {

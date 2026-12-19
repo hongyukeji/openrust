@@ -40,6 +40,8 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.media.manage_all",
     "admin.organization.manage",
     "admin.system.view",
+    #[cfg(feature = "settings")]
+    "admin.maintenance.control",
     "admin.queue.view",
     "admin.queue.control",
     "admin.workers.restart",

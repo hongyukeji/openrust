@@ -39,6 +39,8 @@ mod settings;
 pub use settings::{SettingsPage, register_settings};
 
 pub use resource::{Action, Field, FieldType, Operation, Resource, register};
+#[cfg(feature = "settings")]
+mod maintenance;
 mod todos;
 pub use todos::PersonalTodos;
 
@@ -296,6 +298,8 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .name("admin.api.devices");
         // 所有复核操作者密码的入口共享限额，避免切换入口绕过限制。
         let proof_limit = "throttle:5,1,admin-password-proof";
+        #[cfg(feature = "settings")]
+        maintenance::routes(router, proof_limit);
         router
             .get("/roles/members/{user}/devices", profile::member_devices)
             .name("admin.api.members.devices")

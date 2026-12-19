@@ -160,6 +160,16 @@ With the built-in password form and `SESSION_DRIVER=database`, edit a user in **
 
 Revocation ends the selected website sessions, including access outside Admin. New sessions opened after the list loaded, separate API tokens and remember credentials survive. Filter the audit log by `admin.api.members.devices.destroy` for the operator, target user and result. To prevent renewed Admin access, suspend the member.
 
+### Start and end maintenance {#maintenance-mode}
+
+Open **Registration & security** to check [framework maintenance mode](../getting-started/configuration.md#maintenance-mode). Changes require `admin.settings.ui_security.view`, `admin.settings.ui_security.update` and `admin.maintenance.control`. Review grants after upgrading. Verify that you can run `./artisan up` on the server, then choose **Start maintenance** and confirm your current password. Maintenance applies to the whole site. Workers and scheduled tasks follow the framework's maintenance rules.
+
+`GET /maintenance` reports the driver, state and available controls. Send `current_password` to `POST /maintenance/prepare`. Keep the session and HttpOnly bypass cookie. Within 60 seconds, send the returned `ticket` to `POST /maintenance` in the same session. Both requests require CSRF tokens. A missing bypass cookie, expired ticket or state conflict returns 409. Success returns 204. Ordinary requests now receive 503, except for paths excluded by the framework.
+
+Keep the same browser and choose **End maintenance**, or send the current `operation` to `DELETE /maintenance`. The bypass cookie applies only to this maintenance window, lasts at most 12 hours and does not replace authentication or authorization. If you lose the browser, permission or credentials, run `./artisan up` on the same deployment. Admin does not take over maintenance started from the CLI. Filter the audit log by `admin.api.maintenance.down` and `admin.api.maintenance.up`.
+
+Admin supports the `file` and `cache` maintenance drivers. Use `file`, `database` or `redis` for the default cache and any selected maintenance cache. Multiple nodes must share sessions, maintenance state and cache locks. In-process stores are read-only here because a separate `./artisan up` process cannot restore service. Avoid concurrent changes from the CLI during the transition.
+
 ### Close or restore public registration {#public-registration}
 
 Under **Registration & security**, turn off **Allow public registration on the host** to stop [Fortify](fortify.md) web registration, starter kit API registration and account creation on first social sign-in. Linked accounts can still sign in. Administrators can still create members. New accounts do not automatically receive Admin access. The default allows the host to offer registration where enabled. Turning the switch on does not publish routes.

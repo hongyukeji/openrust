@@ -20,6 +20,7 @@ const labels: Record<string, string> = {
     'admin.users.manage': sections.members, 'admin.menus.manage': sections.menu,
     'admin.users.export': `${sections.members} · ${sheetText.download}`,
     'admin.sessions.view':teamDevices,'admin.sessions.revoke':revokeDevices,
+    'admin.maintenance.control':language==='zh-Hans'?'切换维护模式':language==='zh-Hant'?'切換維護模式':'Control maintenance mode',
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
 }
 export type PermissionLabels = Record<string,{group:string;action?:string}>

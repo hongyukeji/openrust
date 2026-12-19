@@ -100,7 +100,8 @@ def race_updates(client, peer, path, changes, success, method='PUT', rejected=40
     with ThreadPoolExecutor(max_workers=2) as pool:
         endpoints = [path, path] if isinstance(path, str) else path
         statuses = list(pool.map(submit, zip((client, peer), endpoints, changes, strict=True)))
-    assert sorted(statuses) == [success, rejected], (path, statuses)
+    failures = rejected if isinstance(rejected, tuple) else (rejected,)
+    assert statuses.count(success)==1 and statuses[1-statuses.index(success)] in failures, (path, statuses)
     return changes[statuses.index(success)]
 
 
@@ -326,7 +327,66 @@ def session_deadline(executable, root, env, sql):
         assert Client(second,'admin','/api').call(path)['data']['values']['session_minutes']==0
 
 
-def run(root, binary, driver, require_modules=False):
+def maintenance(executable, root, env, sql, backend, store):
+    config=dict(env,APP_MAINTENANCE_DRIVER=backend,APP_MAINTENANCE_STORE=store,CACHE_STORE=store,
+                CACHE_PREFIX=f'admin_{backend}_{store}_',APP_STORAGE_PATH=str(root/('maintenance-'+backend+'-'+store)))
+    path='maintenance'
+    proof={'current_password':'admin-session-fixture'}
+    with replica(executable,root,config) as first,replica(executable,root,config) as second:
+        manager=Client(first,'admin','/api')
+        peer=Client(second,'admin','/api')
+        admin,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+        def state():return manager.call(path)['data']
+        assert state()==dict(driver=backend,active=False,control=True,operation=None)
+        manager.call(path+'/prepare','POST',{'current_password':'wrong'},422)
+        ticket=manager.call(path+'/prepare','POST',proof)['data']
+        assert set(ticket)=={'ticket'}
+        peer.call(path,'POST',ticket,409)
+        jar=next(handler.cookiejar for handler in manager.http.handlers if hasattr(handler,'cookiejar'))
+        bypass,=[c for c in jar if c.name=='maintenance_bypass']
+        assert bypass.has_nonstandard_attr('httponly') or bypass.has_nonstandard_attr('HttpOnly')
+        jar.clear(bypass.domain,bypass.path,bypass.name)
+        manager.call(path,'POST',ticket,409)
+        assert not state()['active']
+        fresh=manager.call(path+'/prepare','POST',proof)['data']
+        sql(f"DELETE FROM admin_role_permissions WHERE role_id={admin} AND ability='admin.maintenance.control'")
+        assert not state()['control']
+        manager.call(path,'POST',fresh,403)
+        sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({admin},'admin.maintenance.control')")
+        manager.call(path,'POST',fresh,204)
+        peer.call('me',expected=503)
+        original_base=manager.base
+        manager.base=peer.base
+        live=state()
+        assert live['active'] and live['control'] and 'secret' not in live
+        manager.call(path,'DELETE',{'operation':'a'*40},409)
+        peer.call('me',expected=503)
+        manager.call(path,'DELETE',{'operation':live['operation']},204)
+        manager.call(path,'POST',fresh,409)
+        peer.call('me')
+        logs=manager.call('audit?event=admin.api.maintenance.down')['data']['items']
+        assert any(e['status']==204 and e['actor']=='1' for e in logs)
+        assert all(s not in json.dumps(logs) for s in [proof['current_password'],fresh['ticket'],bypass.value])
+        manager.base=original_base
+        requests=[user.call(path+'/prepare','POST',proof)['data'] for user in (manager,peer)]
+        # 后发请求可能在进入控制器前已由全局维护中间件拦截。
+        winner=race_updates(manager,peer,path,requests,204,'POST',rejected=(409,503))
+        owner,guest=(manager,peer) if winner==requests[0] else (peer,manager)
+        assert owner.call(path)['data']['active']
+        guest.call('me',expected=503)
+        subprocess.run([executable,'artisan','up'],cwd=root,env=config,check=True,timeout=45)
+        peer.call('me')
+        assert not state()['active']
+        print('Maintenance HTTP and Artisan recovery PASS',backend,store)
+    if backend=='file':
+        with replica(executable,root,dict(config,APP_MAINTENANCE_DRIVER='cache',APP_MAINTENANCE_STORE='array',CACHE_STORE='array')) as port:
+            manager=Client(port,'admin','/api')
+            assert not state()['control']
+            manager.call(path+'/prepare','POST',proof,409)
+            assert not state()['active']
+
+
+def run(root, binary, driver, require_modules=False, redis_cache=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
     shutil.copy2(binary, executable)
@@ -356,6 +416,12 @@ def run(root, binary, driver, require_modules=False):
     sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
     revoke_one_device(executable, root, env, sql)
     session_deadline(executable, root, env, sql)
+    maintenance(executable,root,env,sql,'file','file')
+    maintenance(executable,root,env,sql,'cache','database')
+    if redis_cache:
+        from redis_cache_acceptance import redis
+        with redis() as url:
+            maintenance(executable,root,dict(env,REDIS_URL=url),sql,'cache','redis')
     with replica(executable, root, env) as port, replica(executable, root, env) as second:
         client = Client(port, 'admin', '/api')
         client.call('me/devices','DELETE',dict(device='0'*64,current_password='admin-session-fixture'),404)
@@ -648,7 +714,8 @@ if __name__ == '__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--binary',type=Path,required=True)
     parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],required=True)
+    parser.add_argument('--redis-cache',action='store_true',help='使用隔离 Redis 验证维护模式与缓存锁')
     parser.add_argument('--require-modules',action='store_true',help='强制验收博客、论坛的自定义分组数据权限')
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='admin-database-') as directory:
-        run(Path(directory),args.binary,args.driver,args.require_modules)
+        run(Path(directory),args.binary,args.driver,args.require_modules,args.redis_cache)

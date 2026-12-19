@@ -292,6 +292,8 @@ For a file-backed deployment, `./artisan down --render=errors::503` serves the p
 
 During startup, use the exact bypass URL printed by Artisan. The early handler compares the request target including its query string and trailing slash. After the HTTP kernel starts, maintenance middleware compares the path without its query string or surrounding slashes.
 
+Before starting maintenance from the web, verify that the operator can return to the controls. An authorized handler can call `openrust::foundation::http::middleware::PreventRequestsDuringMaintenance::prepare_bypass(response, &secret)` to issue a bypass cookie on a successful response. On the next request, check `has_bypass(request, &secret)` on the same type. Generate a fresh random secret for each window and keep it on the server. The cookie does not replace authentication, authorization or CSRF checks. See [Admin maintenance mode](../packages/admin.md#maintenance-mode) for the full flow.
+
 ### Shared maintenance state {#shared-maintenance-state}
 
 The application exposes maintenance state through `maintenance_mode()`. The default `file` driver stores the payload in `storage/framework/down`. Choose `cache` and a shared cache store to make the state visible to workers on multiple hosts. The `array` driver keeps state inside a single application instance for testing.

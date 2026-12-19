@@ -990,6 +990,60 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
     </>
 }
 
+const maintenanceText=language==='zh-Hans'?{
+    title:'维护模式',up:'网站运行中',down:'网站维护中',start:'开始维护',stop:'结束维护',
+    hint:'维护期间，普通访问返回 503，队列和调度遵循框架维护规则。请保留当前浏览器，如需从服务器恢复，请运行：',
+    proof:'确认密码后，先检查此浏览器能否在维护期间访问后台。验证失败不会启用维护。',conflict:'状态已变化或维护通行验证失败，请刷新后重试。',
+}:language==='zh-Hant'?{
+    title:'維護模式',up:'網站運作中',down:'網站維護中',start:'開始維護',stop:'結束維護',
+    hint:'維護期間，一般存取回傳 503，佇列與排程遵循框架維護規則。請保留目前瀏覽器，如需從伺服器恢復，請執行：',
+    proof:'確認密碼後，先檢查此瀏覽器能否在維護期間存取後台。驗證失敗不會啟用維護。',conflict:'狀態已變更或維護通行驗證失敗，請重新整理後再試。',
+}:{
+    title:'Maintenance mode',up:'Site online',down:'Under maintenance',start:'Start maintenance',stop:'End maintenance',
+    hint:'Public requests receive 503. Workers and scheduled tasks follow framework maintenance rules. Keep this browser available. To restore service from the server, run:',
+    proof:'After password confirmation, Admin checks that this browser can access the site during maintenance. If verification fails, the site stays online.',conflict:'The state changed or the browser check failed. Refresh and try again.',
+}
+type MaintenanceState={active:boolean;driver:string;control:boolean;operation?:string}
+function Maintenance(){
+    const t=maintenanceText
+    const [state,setState]=useState<MaintenanceState>()
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    const {message}=App.useApp()
+    async function load(){
+        setBusy(true);setError('')
+        try{setState((await request<MaintenanceState>('maintenance')).data)}
+        catch(e){setState(undefined);setError((e as Error).message)}finally{setBusy(false)}
+    }
+    useEffect(()=>{load()},[])
+    async function change(values?:{current_password:string}){
+        if(!state||busy)return false
+        setBusy(true)
+        try{
+            if(state.active)await request('maintenance','DELETE',{operation:state.operation})
+            else {
+                const {data}=await request<{ticket:string}>('maintenance/prepare','POST',values)
+                await request('maintenance','POST',{ticket:data.ticket})
+            }
+            message.success(rowText.success)
+            return true
+        }catch(e){message.error(e instanceof RequestError&&e.status===409?t.conflict:(e as Error).message);return false}
+        finally{await load()}
+    }
+    return <Card className="maintenance" style={{marginBottom:16}} title={t.title} extra={<Button disabled={busy} onClick={load}>{text.refresh}</Button>}>
+        {error&&<Alert type="error" title={error}/>}
+        {state&&<Space orientation="vertical">
+            <Space wrap><Tag color={state.active?'warning':'success'}>{state.active?t.down:t.up}</Tag><code>{state.driver}</code></Space>
+            {(state.active||state.control)&&<div>{t.hint} <Typography.Text code copyable>./artisan up</Typography.Text></div>}
+            {state.control&&(state.active?<Popconfirm title={t.stop} onConfirm={()=>change()}><Button type="primary" loading={busy}>{t.stop}</Button></Popconfirm>:
+                <ModalForm<{current_password:string}> title={t.start} width={460} trigger={<Button danger disabled={busy}>{t.start}</Button>} modalProps={{destroyOnHidden:true,okText:t.start,okButtonProps:{danger:true}}} onFinish={change}>
+                    <Alert type="warning" showIcon title={t.hint} description={<><code>./artisan up</code><p>{t.proof}</p></>} style={{marginBottom:16}}/>
+                    <ProFormText.Password name="current_password" label={accountText.currentPassword} fieldProps={{autoComplete:'current-password'}} rules={[{required:true}]}/>
+                </ModalForm>)}
+        </Space>}
+    </Card>
+}
+
 function Settings({website=false,security=false,uploads=false,parameters=false,mail=false,abilities}:{mail?:boolean;parameters?:boolean;uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
@@ -1000,7 +1054,7 @@ function Settings({website=false,security=false,uploads=false,parameters=false,m
     const site=groups.find(g=>g.group==='website')
     if(website)return site?<Card className="website-settings"><SettingsForm {...site} abilities={abilities}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const policy=groups.find(g=>g.group==='ui_security')
-    if(security)return policy?<Card className="security-settings"><SettingsForm {...policy}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
+    if(security)return policy?<><Maintenance/><Card className="security-settings"><SettingsForm {...policy}/></Card></>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const storage=groups.find(g=>g.group==='ui_uploads')
     if(uploads)return storage?<Card className="upload-settings"><SettingsForm {...storage}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const channel=groups.find(g=>g.group==='ui_mail')

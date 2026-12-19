@@ -4,6 +4,18 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03 网站维护、浏览器通行验证与命令行恢复
+
+基线 `9ee404f7d`。固定 Laravel Rust `e67594d1` 未找到对应的 Web 维护控制入口。补查 Laravel Framework `1449bf24` 的 [PreventRequestsDuringMaintenance](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Http/Middleware/PreventRequestsDuringMaintenance.php)、[MaintenanceModeBypassCookie](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Http/MaintenanceModeBypassCookie.php)。复用本仓[维护中间件](06-04/maintenance-http.md)、12 小时通行 Cookie、`MaintenanceMode` 驱动与启停事件。[后台维护模式](../../../docs/zh-Hans/packages/admin.md#maintenance-mode)额外要求安全设置读写权限及 `admin.maintenance.control`，先通过共享限流和本人密码复核，再凭原会话、60 秒票据和实际带回的 Cookie 启用。关闭时核对当前维护编号，不接管 Artisan 发起的维护。
+
+框架 `maintenance_bypass`、`maintenance_facade`、`maintenance_prerender`、`testing_request_cookies` 共 12 通过。实测 Web 加密层外签发、后续请求及另一维护窗口隔离。启动期探针测试先复现两例失败：内核尚未完成引导时只有默认中间件，现从应用读取已登记的健康路径，启动等待、启动失败后的维护页和恢复均通过。
+
+macOS `tests/admin_databases.py --require-modules` SQLite、MySQL、PostgreSQL 均通过文件和数据库缓存，SQLite 另加 `--redis-cache` 通过隔离 Redis。双进程实测错误密码、跨会话、缺 Cookie、撤权、重复票据、旧编号、并发启用仅一个成功、另一浏览器 503、跨进程退出、独立 `artisan up` 恢复及审计字段检查。进程内存储只读。多台物理主机及 CLI 与浏览器同时切换未验。
+
+`module-admin --all-features` 43 通过、3 忽略；工作区格式、严格 Clippy、TypeScript 与 UI 构建、纯 API 安装 HTTP 通过。18889 使用 18888 的数据库副本、独立 `APP_STORAGE_PATH` 和定制宿主，390px 浏览器输入密码启用、刷新后关闭、其他浏览器 `/admin` 503→200；维护期间另验 18888 登录入口仍可访问。三语正文检查通过。
+
+`tests/admin_install.py` 数据库会话及队列、文件会话及同步队列的完整 Chromium 通过。修复旧提示误判设置已保存的测试竞态，直接等待对应 PATCH 204 后刷新。三语站点桌面、手机和双挂载点各 6849 个章节锚点通过。18888 部署 `app-Dh4Sb8k-.js`，备份 `before-maintenance.sqlite`、`demo-before-maintenance`。迁移前后 80 表一致，仅向用户 1 独占的角色 3 追加 `admin.maintenance.control`；复核账号、密码、任职、角色和登录入口。未在 18888 发起维护。
+
 ## 2026-12-19 S03 公开注册开关与第三方首次建号
 
 基线 `cb8cf1fd6`。固定 Laravel Rust `e67594d1` 的 `docs/authorization.md` Guests、`tests/authorization.rs` 以可选用户校验访客；本仓使用 `GateRegistry::define_guest` 和 `Gate::for_user(None)`。复核 `openrust-fortify` 的 `http/routes.rs`、`starter/client.rs`、`starter/socialite/registration.rs` 和 `tests/starter_ui/preflight.rs`，沿用部署功能、注册 Action 和 [Fortify](../../../docs/zh-Hans/packages/fortify.md) 的身份绑定顺序。运行时只收紧[公开注册](../../../docs/zh-Hans/packages/admin.md#public-registration)，不在后台另建认证入口。宿主自定义注册控制器或已覆盖同名 Gate 时须自行接入。
