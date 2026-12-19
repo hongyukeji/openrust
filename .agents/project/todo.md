@@ -316,6 +316,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 模型、迁移与驱动
 
+- [ ] LR-03：修复默认事务回调无法直接传播类型化任务派发错误的问题，验证回滚、提交后错误及并发重试。[复现记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
+
 - [ ] **数据库物理挂起**。在独立主机验证当前原生连接池的实际挂起与唤醒。 [验收记录](audits/laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算)
 - [ ] 应用构建已接入多组迁移和重名检查，待验收三库 Artisan、路径筛选及扩展迁移覆盖，继续对齐启动错误分类。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] LR-03：实测 model::Unique 的跨入口共享历史、重置、耗尽和用户工厂生成，见 [查询账本](audits/02-04/README.md)。
@@ -558,7 +560,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 类型化缓存读写、计数器、flexible、锁及取消时等待事务提交、cache:prune、数据库自动清理及毫秒过期已接入，待集中验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] Queue 总入口、数据库、Redis、批次、失败任务、SQS 与 Cloud 设置已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 队列自定义连接设置、异步工厂、启动检查、清空与类型投影已接入，待验收独立扩展与 Horizon。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
-- [ ] 队列提交后派发和调度器借用任务入口已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] Windows x64 三库提交后派发、保存点、独立 Worker 与调度器借用任务的目标及调用位置通过定向验收。事务回调的错误签名单列于 LR-03。[验收记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
 - [ ] 队列启动配置和重复注册校验已开发，待集中验收 HTTP、Artisan 和 Worker。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] SQS 去重入口与类型化超时错误已开发，待集中验收批次回调、嵌套传播和重启恢复。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 独立任务批量派发已接入，待集中验收。 [开发记录](audits/06-04/lr-04-queue-bulk.md)

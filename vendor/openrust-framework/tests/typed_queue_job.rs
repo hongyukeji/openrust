@@ -182,6 +182,56 @@ async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
 }
 
 #[tokio::test]
+async fn borrowed_dispatch_captures_route_payload_and_call_site_before_polling() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    app.boot().await.unwrap();
+    let mut other = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    other.boot().await.unwrap();
+    let config = app.app().config().unwrap();
+    app.app()
+        .scope(async {
+            let fake = queue::fake();
+            let mut job = ChainRecord("before".into());
+            let caller = std::panic::Location::caller();
+            let pending = queue::dispatch_borrowed(&job, None, None, caller);
+            job.0 = "after".into();
+            config.set("queue.default", json!("alternate")).unwrap();
+            let id = other
+                .app()
+                .scope(async {
+                    let other_fake = queue::fake();
+                    let id = pending.await.unwrap();
+                    other_fake.assert_nothing_pushed();
+                    id
+                })
+                .await;
+            let next = queue::dispatch_borrowed(&job, None, Some("other"), caller)
+                .await
+                .unwrap();
+            assert_ne!(id, next);
+            let records = fake.pushed::<ChainRecord>();
+            assert_eq!(records.len(), 2);
+            assert_eq!(records[0].id(), id);
+            assert_eq!(records[0].job().0, "before");
+            assert_eq!(records[0].queue(), "people");
+            assert_eq!(records[0].connection(), "database");
+            assert_eq!(records[1].id(), next);
+            assert_eq!(records[1].job().0, "after");
+            assert_eq!(records[1].queue(), "other");
+            assert_eq!(records[1].connection(), "alternate");
+            let error = queue::dispatch_borrowed(&job, Some("missing"), None, caller)
+                .await
+                .unwrap_err();
+            assert_eq!(error.location(), Some(caller));
+            assert!(error.to_string().contains("missing"), "{error}");
+            fake.assert_pushed_times::<ChainRecord>(2);
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue() {
     let mut app = TestApp::create(|builder| {
         builder
@@ -2038,6 +2088,175 @@ async fn typed_queue_fake_records_batches_and_callback_snapshots() {
         assert!(queue::find_batch(id).await.unwrap().is_none());
         connection.unprepared("DROP TABLE typed_job_people").await.unwrap();
     }).await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn typed_dispatch_only_publishes_surviving_savepoints_to_an_independent_worker() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let connection = Db::connection(None).unwrap();
+            connection
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                let error = ChainRecord("invalid".into())
+                    .dispatch()
+                    .on_connection("missing")
+                    .await
+                    .unwrap_err();
+                assert!(error.to_string().contains("missing"), "{error}");
+                let error = queue::bulk(ChainRecord("invalid".into()))
+                    .on_connection("missing")
+                    .await
+                    .unwrap_err();
+                assert!(error.to_string().contains("missing"), "{error}");
+                ChainRecord("outer".into()).dispatch().await.unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                ChainRecord("immediate".into())
+                    .dispatch_sync()
+                    .await
+                    .unwrap();
+                assert_eq!(Db::table("typed_job_records")?.count().await?, 1);
+                ChainRecord("discard".into()).dispatch().await.unwrap();
+                queue::dispatch_borrowed(
+                    &ChainRecord("discard scheduled".into()),
+                    None,
+                    None,
+                    std::panic::Location::caller(),
+                )
+                .await
+                .unwrap();
+                queue::bulk(ChainRecord("discard bulk".into()))
+                    .await
+                    .unwrap();
+                queue::batch(ChainRecord("discard batch".into()))
+                    .await
+                    .unwrap();
+                queue::chain(queue::batch(ChainRecord("discard head".into())))
+                    .then(ChainRecord("discard tail".into()))
+                    .await
+                    .unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.roll_back(Some(1)).await.unwrap();
+            tx.begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                assert_eq!(Db::table("typed_job_records")?.count().await?, 0);
+                let ids = queue::bulk([ChainRecord("first".into()), ChainRecord("second".into())])
+                    .await
+                    .unwrap();
+                assert_eq!(ids.len(), 2);
+                assert_ne!(ids[0], ids[1]);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            tx.scope(async |_| {
+                assert_eq!(Db::table("jobs")?.count().await?, 0);
+                assert_eq!(Db::table("job_batches")?.count().await?, 0);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 3);
+            assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 0);
+        })
+        .await;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(45),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_MAX_JOBS", "3")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            let records = Db::table("typed_job_records")
+                .unwrap()
+                .order_by("name")
+                .pluck_values("name")
+                .await
+                .unwrap();
+            assert_eq!(records, ["first".into(), "outer".into(), "second".into()]);
+            let error = openrust::db::transaction(async |_| {
+                ChainRecord("committed".into())
+                    .dispatch_sync()
+                    .await
+                    .unwrap();
+                FailingChainRecord
+                    .dispatch()
+                    .on_connection("sync")
+                    .await
+                    .unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap_err();
+            assert!(
+                matches!(error, openrust::db::DatabaseError::AfterCommit { .. }),
+                "{error:?}"
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();

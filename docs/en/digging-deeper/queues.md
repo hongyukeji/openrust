@@ -22,7 +22,9 @@ Strict producers mark a dispatch as pending until the queue accepts it. Other pr
 
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
 
-Typed job dispatch resolves the destination before registering an after-commit callback. Inside a transaction, receiving a job ID does not mean the job has been pushed yet. A rollback leaves no job for the worker or queue fake. `queue::dispatch_sync` runs immediately. Scheduled typed jobs borrow the registered job and encode it on each run, without requiring `Clone`.
+Typed job dispatch resolves the connection and queue before registering an after-commit callback. An unknown connection fails at dispatch time. Inside a transaction, you receive a job ID immediately. The worker and queue fake only see the job after the outermost transaction commits. Rolling back to a savepoint discards jobs registered after that savepoint. `queue::dispatch_sync` runs immediately, and writes on the same database connection participate in the transaction.
+
+On each run the scheduler borrows the registered job, encodes its input and selects the destination. The job does not need to implement `Clone`. Changing the default connection affects the next run. A pending dispatch keeps the application and destination selected for that run.
 
 Use `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` to dispatch independent jobs and get their IDs in input order. Without `on_queue`, each job keeps its own queue. A bulk dispatch accepts a single job, a tuple or an iterator of jobs, but not a batch. It creates no batch record. Dispatch waits for transaction commit and is skipped on rollback. Earlier groups may already be queued if a later group fails.
 

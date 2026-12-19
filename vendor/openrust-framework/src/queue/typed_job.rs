@@ -473,45 +473,57 @@ where
 
 pub(super) async fn dispatch_payload(
     payload: Payload,
-    mut options: DispatchOptions,
+    options: DispatchOptions,
     immediate: bool,
 ) -> Result<JobId> {
-    let id = payload.uuid().parse()?;
     if immediate {
+        let id = payload.uuid().parse()?;
         super::debounce::dispatch(payload, options).await?;
-    } else {
-        let (connection, queue) = super::QueueFacade::manager()?.route_chain_step(&options)?;
-        options.connection = Some(connection);
-        options.queue = Some(queue);
-        after_commit(move || async move {
-            super::debounce::dispatch(payload, options).await?;
-            Ok(())
-        })
-        .await?;
+        return Ok(id);
     }
+    let route = super::QueueFacade::manager()?.route_chain_step(&options)?;
+    dispatch_routed(payload, options, route).await
+}
+
+async fn dispatch_routed(
+    payload: Payload,
+    mut options: DispatchOptions,
+    (connection, queue): (String, String),
+) -> Result<JobId> {
+    let id = payload.uuid().parse()?;
+    options.connection = Some(connection);
+    options.queue = Some(queue);
+    after_commit(move || async move {
+        super::debounce::dispatch(payload, options).await?;
+        Ok(())
+    })
+    .await?;
     Ok(id)
 }
 
-/// 调度器立即编码借用的任务，派发 future 不再持有任务引用。
+/// 每轮调度在借用时固定应用、目标和任务内容，避免首次轮询时读到其他配置。
 pub fn dispatch_borrowed<J: Job>(
     job: &J,
     connection: Option<&str>,
     queue: Option<&str>,
     caller: &'static std::panic::Location<'static>,
 ) -> BoxFuture<'static, Result<JobId>> {
+    use futures_util::TryFutureExt;
+
+    let scope = crate::task::CapturedScope::capture();
+    let route = super::QueueFacade::manager().and_then(|manager| {
+        manager.route_delivery(connection, queue.or(J::options().queue.as_deref()))
+    });
     let payload = encode_job(job);
-    let mut options = DispatchOptions {
-        connection: connection.map(str::to_owned),
-        queue: queue.map(str::to_owned),
-        ..Default::default()
-    };
-    Box::pin(async move {
-        let payload = payload.map_err(|error| error.at(caller))?;
-        use_default_queue(&mut options, &payload);
-        dispatch_payload(payload, options, false)
-            .await
-            .map_err(|error| error.at(caller))
-    })
+    let pending = async move {
+        let route = route?;
+        dispatch_routed(payload?, DispatchOptions::default(), route).await
+    }
+    .map_err(move |error| error.at(caller));
+    match scope {
+        Some(scope) => Box::pin(scope.bind(pending)),
+        None => Box::pin(pending),
+    }
 }
 
 fn use_default_queue(options: &mut DispatchOptions, payload: &Payload) {

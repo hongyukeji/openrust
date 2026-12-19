@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 已修复借用任务在首次轮询时误用新默认连接或其他应用的问题。基线 `6d5531c21`，Windows x64 通过 SQLite、MySQL、PostgreSQL 保存点与独立 Worker 复验，调度器两轮和跨应用测试通过。LR-03 尚需处理 `db::transaction` 内 `dispatch().await?` 的 E0277。[派发与事务记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
+
 2026-12-19 P0-04／LR-04 队列深度在 Windows x64 四后端复验通过。应用内 `queue::manager()` 直接返回 `Inject<QueueManager>`，需处理解析错误或取得 Arc 时使用 `queue::QueueFacade::manager()`。Cloud 与 failover 转发 SQS 时保留估算标记。托管服务与最终制品待验。[队列统计账本](audits/06-04/lr-04-queue-sizes.md)
 
 2026-12-19 LR-02／LR-04 复验工作流恢复链接，内存与三库均通过真实 HTTP 来源校验及拒绝后恢复。[路由账本](audits/00-02/lr-02-routing.md#工作流恢复链接)。前一批验收变量调整 `37c2c853e` 已推送。

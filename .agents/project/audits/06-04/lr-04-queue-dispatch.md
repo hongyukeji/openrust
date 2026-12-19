@@ -110,6 +110,26 @@ Registrar::queue 和 Drivers::extend 已接入应用服务注册。保留同步�
 
 固定版 queue.rs 和 queue/dispatch.rs 的 after_commit 与 dispatch_borrowed：合并类型化任务、批量、批次和链首批次的事务回调入口。普通派发在登记回调前解析目标，dispatch_sync 保持立即执行。Schedule::job 记录调用位置，每轮借用任务并立即编码。待集中验收：三库事务提交、回滚与保存点，未知目标报错时机，QueueFake 可见性，独立 Worker 和 schedule:run 多轮执行及错误位置。
 
+### 借用任务的派发时机与事务边界
+
+2026-12-19，基线 `df150eaa9`。固定框架 [dispatch_borrowed](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/dispatch.rs#L173-L192) 在返回 Future 前取得应用、选择连接与队列并编码任务。[队列事务指南](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md#L437-L465) 区分提交后入队及立即执行。本仓原先仅提前编码，切换默认连接后首次轮询错误地发往 alternate，回归 `borrowed_dispatch_captures_route_payload_and_call_site_before_polling` 复现（退出 101）。影响调度器的借用入口，需固定本次派发的应用及目标，下一轮仍读取新配置。公开签名、普通任务等待派发的时机、持久化格式不变。
+
+复用 `CapturedScope` 绑定原应用和事务，借用时按任务声明及显式覆盖解析目标，沿用单任务与链任务的提交后派发逻辑。测试将 Future 交给另一应用轮询，分别检查两端的 QueueFake、输入快照、两次派发的 ID、队列与连接及错误的调用位置。另用 `schedule:list --json` 和两轮 `schedule:run` 核对默认与具名目标、失败退出码及重复调度。链首批次使用 `queue::chain(queue::batch(...)).then(...)`，与[固定版 IntoJobs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/chain.rs#L91-L157) 一致，普通元组只接受 Job。
+
+队列统计、Admin 和 SQS 估算标记前批 `df150eaa9` 已正常推送并核实远端。其后快进到 `6d5531c21`，Admin 合并为单模块，重新从该提交归档源码并叠加本次改动。Windows x64 MSVC 使用 Rust 1.99.0，Cargo.lock SHA-256 为 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`。日志位于 `target/tmp/rel-win-flow-86f9/`。
+
+在新快照中，以稳定版按 Cargo 元数据中的 edition 分组运行 `rustfmt --check`，41 个成员、863 个目标入口通过。品牌脚本使用 `git ls-files`，在 Git 归档子目录执行时未取得发行文件清单，改由守卫在实际工作树运行 `py -3 -B .agents/project/tools/check_branding.py`，65 行例外核对通过。三语站点 `npm run build` 的 4 个测试、每种语言 118 个导航章节与 120 份 Markdown 均通过。Vite 提示部分文件超过 500 kB。Edge 的 `check_browser.mjs` 在两个路径前缀共通过 12 组检查，`check_scope.mjs` 在 `/` 和 `/docs/` 各通过 6828 个章节锚点。日志为 `dispatch-main-{fmt,brand}.log` 和 `{docs,browser,scope}-dispatch-main.log`。
+
+Rust 1.99.0 通过 `cargo test --locked --offline -p openrust-framework --no-default-features --test typed_queue_job -- borrowed_dispatch_captures_route_payload_and_call_site_before_polling scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue typed_dispatch_only_publishes_surviving_savepoints_to_an_independent_worker typed_queue_fake_preserves_models_and_transaction_boundary typed_batch_dispatches_callbacks_and_waits_for_commit worker_checks_the_dispatch_clock_at_the_retry_deadline_and_after_rollback typed_chain_waits_for_chained_batches typed_chained_batches_inherit_routing_without_leaking_overrides typed_jobs_restore_models_in_an_independent_worker typed_job_dispatches_through_the_actual_http_queue`，10 项均执行。稳定版 1.100.0 的 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。见 `dispatch-main.log`、`dispatch-main-clippy.log`。首次复现的连接差异见 `dispatch-borrowed-red.log`。编译过程中发现批次元组约束和闭包捕获位置的生命周期错误，分别按固定版调用方式和显式 move 修正。
+
+经 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 每次新建临时库，显式将对应测试 URL 传给 `TEST_TYPED_JOB_URL`，逐项以同一二进制 `--exact` 执行保存点、QueueFake、批次回调、重试时钟、链中批次、独立 Worker 模型恢复六项。MySQL 8.4.13 和 PostgreSQL 18.7 各 6 项通过，标签容器已回收。见 `dispatch-{mysql,postgres}-main.log`。
+
+三库均确认未知目标在单条和批量派发时立即报错。保存点内同步写入立即可见，回滚后消失。普通、借用、批量、批次和链首批次随该层回滚，另一保存点释放后仍无任务。最外层提交后独立 Worker 只写入 outer、first、second 各一次，队列及失败表均为空。另验已提交的写入在同步连接的提交后回调失败时保留，返回 `DatabaseError::AfterCommit`。本次为 Windows x64 定向验收，最终候选及跨平台验收仍开放。
+
+**LR-03 接续。** 独立消费者在 `db::transaction(async |_| { job.dispatch().await?; Ok(()) })` 的问号处编译失败（E0277，`dispatch-probe.log`）。[固定版事务入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs#L516-L550) 允许传播应用错误，本仓回调限定 DatabaseResult。上面的运行时测试使用显式断言，未覆盖此签名。需核对默认事务与重试回调、缓存及模板查询调用方，保留数据库错误分类、回滚和已提交状态。
+
+### 其他待验入口
+
 启动校验（开发中）：对照固定框架 queue.rs 的 validate、job.rs 的 duplicate_names、callback.rs 的 check_names 和 db/identifier.rs。QueueServiceProvider::boot 在注册处理器前校验默认连接、数据库队列与批次表、数据库失败任务表及类型化任务和回调的各自名称。保留本地隐式 sync，沿用 Repository 读取配置。原本在执行时才显示的无效表名和重复回调会提前阻止启动。待集中验收 HTTP 和 Artisan 正常启动、未配置队列、重复名称、错误默认连接、合法限定表名及无效表名。
 
 对照固定框架 7837d40d8 的 queue/dispatch.rs、sqs.rs 和 job.rs。PendingDispatch 新增 deduplication_id，原 with_deduplication_id 委托新方法，沿用 FIFO 请求构造。普通队列忽略去重 ID。Worker 终态失败时将生效的 timeout 传入类型化 failed 和直接任务链 catch，公开 queue::JobTimedOut::after()。保留原始 QueueError::Timeout 与独立的 events::JobTimedOut。
