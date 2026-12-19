@@ -42,7 +42,7 @@ pub use run::{
 };
 pub use start::{PendingStart, Started};
 pub use store::DatabaseStore;
-pub use tables::WorkflowTables;
+pub use tables::{WorkflowArchiveTable, WorkflowTables};
 pub use token::Token;
 #[doc(hidden)]
 pub use url::TakesResume;

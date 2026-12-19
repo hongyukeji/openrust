@@ -721,6 +721,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 ## 编排后台任务 {#workflow-orchestration}
 
+数据库归档需单独迁移 `openrust::workflow::WorkflowArchiveTable`。在 `DatabaseStore` 上调用 `store.archive_before(cutoff, 200).await?`，最多迁移 200 个在 `cutoff` 之前结束的已完成或已取消运行。批量范围为 1–10000。每个运行在 `workflow_archives` 中写入并核对快照后独立提交；遇到已有 ID 会停止归档，不覆盖旧档。归档保留原表尚存的输入、上下文、属性和步骤数据，应沿用原表的访问限制。用 `store.archived(id).await?` 读取公开快照。失败运行仍可重试。`workflow:prune` 会直接删除，清理范围应避开待归档记录。
+
 串行流程可在可选的版本确认后，从 `handle` 返回 `run.compensate_on_failure(forward, undo).await`，传入两个异步块。具名步骤用尽重试并向上传递 `StepFailed` 时，先记录补偿决定，再将 `undo` 作为一个可重试步骤执行。例如用 `run.completed_step::<u64>("charge")?` 读取已记录的扣款回执，没有回执时跳过退款。外部操作仍须使用幂等键。补偿成功后运行仍报告原始失败；人工重试只恢复补偿，不再进入正向流程。取消、丢失租约及步骤外的一般错误不会触发补偿。
 
 用 `./artisan workflow:retry <id> <id> --dry-run --json` 预演批量重试。每个 ID 只检查一次，不删除失败步骤，也不派发。移除 `--dry-run` 后执行重试。`accepted_ids` 在预演时列出符合条件的运行，执行时列出派发成功的运行。`pending_ids` 表示已恢复为待执行但派发失败，请修复路由后使用 `workflow:recover`。出现待补派、被拒绝或无效的 ID 时退出码为 1。
