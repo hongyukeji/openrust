@@ -38,6 +38,10 @@ impl Authenticatable for Account {
     }
 }
 
+tokio::task_local! {
+    static CONCURRENT_RESET: ();
+}
+
 struct Accounts {
     user: Mutex<Account>,
     hasher: Arc<dyn Hasher>,
@@ -124,10 +128,15 @@ impl UserProvider for Accounts {
         force: bool,
     ) -> AuthFuture<'a, AuthResult<()>> {
         Box::pin(async move {
-            if force {
+            if force || CONCURRENT_RESET.try_with(|_| ()).is_ok() {
+                let password = if CONCURRENT_RESET.try_with(|_| ()).is_ok() {
+                    "another-device-reset"
+                } else {
+                    credentials.password()
+                };
                 let hash = self
                     .hasher
-                    .make(credentials.password().as_bytes(), &HashOptions::new())
+                    .make(password.as_bytes(), &HashOptions::new())
                     .await
                     .map_err(|error| AuthError::Backend(Box::new(error)))?;
                 self.user.lock().unwrap().hash = hash;
@@ -565,7 +574,14 @@ async fn other_device_logout_keeps_current_session_and_rejects_old_sessions_and_
     fn revoke(req: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async move {
             let password = req.input(Some("password")).await?.unwrap();
-            match Auth::logout_other_devices(req, password.as_str().unwrap()).await {
+            let reset = req.input(Some("reset")).await?.is_some();
+            let revoke = Auth::logout_other_devices(req, password.as_str().unwrap());
+            let outcome = if reset {
+                CONCURRENT_RESET.scope((), revoke).await
+            } else {
+                revoke.await
+            };
+            match outcome {
                 Err(AuthError::InvalidPassword) => Err(openrust::http::abort(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "Invalid password.",
@@ -674,6 +690,19 @@ async fn other_device_logout_keeps_current_session_and_rejects_old_sessions_and_
         send(address, "POST", "/remember", "", "", 200).await.body["user"],
         "001"
     );
+    let headers = format!("Cookie: {a_session}; {refreshed}\r\n");
+    send(
+        address,
+        "POST",
+        "/revoke",
+        &headers,
+        r#"{"password":"good:secret","reset":true}"#,
+        422,
+    )
+    .await;
+    assert_eq!(*records.lock().unwrap(), [AuthIdentifier::from("001")]);
+    get(address, "/secure", &a_session, 401).await;
+    get(address, "/secure", &refreshed, 401).await;
     server.abort();
 }
 
