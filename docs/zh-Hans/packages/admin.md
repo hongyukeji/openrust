@@ -730,7 +730,7 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 用输入法编辑资源时，候选词组合期间的 Enter 和 Esc 不会提交表单、跳到下一步或取消行内编辑。结束选词后，行内编辑仍可按 Enter 保存、按 Esc 放弃。
 
-在 `impl Resource` 中设置 `const RANGE_FILTERS: &'static [&'static str] = &["id"];` 后，可用 `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` 查找编号 20 至 40 的匹配记录。两端都包含，可仅传一端，传相同数值可精确定位。仅支持普通列表中的可读整数列。边界使用有符号 64 位十进制整数，不带多余的前导零。未声明或无权查看的列、越界值及最小值大于最大值均返回 422。列表、回收站与导出共用条件，保存的筛选也会保留区间。
+在 `impl Resource` 中设置 `const RANGE_FILTERS: &'static [&'static str] = &["id"];` 后，可用 `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` 查找编号 20 至 40 的匹配记录。两端都包含，可仅传一端，传相同数值可精确定位。普通列表支持可读的整数列和日期列。整数边界使用有符号 64 位十进制整数，不带多余的前导零。将 `visited_on` 声明为 `FieldType::Date` 并加入 `RANGE_FILTERS` 后，可用 `min[visited_on]=2024-02-01&max[visited_on]=2024-02-29` 筛选整个二月。日期边界使用 `YYYY-MM-DD`。未声明或无权查看的列、越界值及最小值大于最大值均返回 422。列表、回收站与导出共用条件，保存的筛选也会保留区间。
 
 在资源表格中拖动列标题末端的分隔线可调整宽度。也可以按 Tab 聚焦分隔线，再用左右方向键每次调整 16 像素。双击分隔线或按 Delete 恢复该列默认宽度。自定义列宽限制为 80～800 像素，按后台路径、账号和资源保存在当前浏览器，不会写入分享链接。
 
@@ -790,6 +790,22 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 `PATCH` 只提交 `delivery` 时，后台在锁定记录时读取原地址。原地址为空且新方式需要地址，返回 422 和 `errors.address`。仅清空地址时，也会核对原配送方式。补读值只参与校验，不写回，也不传给保存回调。触发字段和目标字段须在同一表单且不能使用受保护列。子表按行判定。
 
 独立客户端读取写入属性的 `x-admin-required-if`。每项为字段名和匹配值，任一命中即必填。创建时还可参考 `allOf`。局部更新以服务端当前记录为准。
+
+## 日期、时刻和 UTC 时间点 {#temporal-controls}
+
+按含义选择字段。`Date` 保存日历日期（`2024-02-29`），`Time` 保存独立时刻（`09:30:00`），`UtcDateTime` 保存 UTC 时间点（`2024-02-29T09:30:00Z`）。编辑器会明确标出 UTC，浏览器切换时区不会改变输入值。此控件要求精确到秒且以 `Z` 结尾。带偏移的时间请先换算为 UTC，带小数秒的输入会被拒绝。
+
+对应的字符串列长度分别为 10、8、20。子表可以使用相同控件。清空允许为空的字段会提交 `null`。服务端会校验格式。按用户指定时区预约发布时，需另行转换时区并处理夏令时造成的重复或缺失时刻。
+
+```rust
+use openrust_admin::{Field, FieldType};
+
+const FIELDS: &[Field] = &[
+    Field::new("visited_on", "日期").kind(FieldType::Date).writable("nullable"),
+    Field::new("alert_time", "提醒时刻").kind(FieldType::Time).writable("nullable"),
+    Field::new("verified_at", "核对时间").kind(FieldType::UtcDateTime).writable("nullable"),
+];
+```
 
 ## 单选按钮和复选框 {#field-controls}
 

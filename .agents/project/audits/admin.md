@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 主子表日期、时刻、UTC 时间点与日期区间 {#temporal-controls}
+
+- 基线 `ff88efe06`。对照[固定版本验证规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)、`crates/http/src/validation/dates.rs`、`tests/validation_datetime.rs`、`tests/validation_time.rs` 与 [Filament 原生日期时间选择器](https://filamentphp.com/docs/4.x/forms/date-time-picker)。这是 Admin 字段协议。`openrust_admin::FieldType::{Date, Time, UtcDateTime}` 使用现有 `Rule` 校验，主子表共用输入；`UtcDateTime` 只接受精确到秒且以 Z 结尾的字符串，范围比通用日期时间规则窄。`RANGE_FILTERS` 允许可读日期列。未改业务表，实际使用者须在资源声明控件及匹配的列。
+- 守卫 `admin-rel-dbs` 在 `target/tmp/admin-relations/prepare45` 隔离源码运行 `python3 -B tests/admin_typed.py --prepare`，`admin-relations` 构建 `cargo build --locked --features admin,blog,forum`，仅测试副本增加主表日期、时刻及子表核对时间。`python3 -B tests/admin_typed.py <binary> <driver>` 分别在 SQLite、MySQL 8.4.13、PostgreSQL 18.7（后两者通过项目夹具）退出 0。真实 `admin:openapi`、HTTP 与 Chromium 390/1440，分别使用纽约、上海、奥克兰时区。闰日、无效日、午夜、秒补齐、UTC 时间不受本地夏令时跳时和重复时刻影响、清空、非法格式 422 不写版本、包含两端、单端、逆序、刷新和 Excel 范围已验。初次定位查询按钮遇到加载图标改变无障碍名称，现等首批记录可见再点击。回填按实际完整秒值断言。
+- 恢复未增字段的博客源码并重编。`tests/admin_relations.py <binary>` 及三库 `tests/admin_databases.py --binary <binary> --driver <driver> --require-modules` 退出 0。`admin-relations --package openrust-admin` 全特性、最小模式分别 58 通过、3 忽略、46 通过、2 忽略，`--final-checks` 格式和严格 Clippy 通过。`admin-rel-ui` 类型与打包、`admin-modules-docs` 三语内容、构建、浏览器及范围检查通过，两种基址各 6930 条锚点。日志 `target/tmp/admin-relations/{ui54,linked54,typed54-*,combined54,browser54,db54-*,b54-*,docs54}.log`。第 53 批独占预检缓存确认闲置，锁定后清理其 build、incremental，净释放 9,493,536,768 字节，剩余 44,412,866,560 字节。未验非 Chromium 原生日期面板、用户自选时区预约及外部服务。未将这些测试视为现场验收。
+
 ## 2026-12-20 管理包、博客和论坛停用与原位重装 {#admin-reinstall}
 
 - 基线 `b456045e0` 加本批测试与三语说明。复用框架安装器及[上次往返](#module-roundtrip)，未新增命令。守卫 `admin-relations` 在 `target/tmp/admin-relations/roundtrip53` 隔离快照逐个运行 `python3 -B tests/extension_management_acceptance.py --feature <名称>`。`admin`、`admin-api`、`blog`、`forum` 的退出码均为 0。每组使用独立 SQLite，安装、构建、迁移、`admin:user 1` 授权、停用、重编、原位重装及再构建，核对实际 HTTP 和 `install:list`。界面仅完整后台可用，启用时会话端点返回 CSRF，停用重编后对应入口 404。重装后角色关联、迁移账本、夹具行以及自定义配置、路由、迁移和锁文件仍在。

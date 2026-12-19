@@ -115,10 +115,27 @@ pub(crate) fn field_schema<R: Resource>(
             _ if f.name == "id" => "integer",
             FieldType::Integer => "integer",
             FieldType::Boolean => "boolean",
-            FieldType::Text | FieldType::Email | FieldType::Url | FieldType::Textarea => "string",
+            FieldType::Text
+            | FieldType::Email
+            | FieldType::Url
+            | FieldType::Date
+            | FieldType::Time
+            | FieldType::UtcDateTime
+            | FieldType::Textarea => "string",
         };
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
         match f.kind {
+            FieldType::Date => schema["properties"][f.name]["format"] = json!("date"),
+            FieldType::Time => {
+                // OpenAPI 的 time 包含偏移，这里的本地时刻只约束时分秒。
+                schema["properties"][f.name]["pattern"] =
+                    json!("^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$");
+            }
+            FieldType::UtcDateTime => {
+                schema["properties"][f.name]["format"] = json!("date-time");
+                schema["properties"][f.name]["pattern"] =
+                    json!("^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$");
+            }
             FieldType::Url => {
                 schema["properties"][f.name]["format"] = json!("uri");
                 schema["properties"][f.name]["pattern"] = json!("^[Hh][Tt][Tt][Pp][Ss]?://");
@@ -281,7 +298,11 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             for key in ["min", "max"] {
                 params.push(query(
                     &format!("{key}[{}]", f.name),
-                    json!({"type":"integer","format":"int64"}),
+                    if f.kind == FieldType::Date {
+                        json!({"type":"string","format":"date"})
+                    } else {
+                        json!({"type":"integer","format":"int64"})
+                    },
                 ));
             }
         }

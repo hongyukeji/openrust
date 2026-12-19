@@ -20,7 +20,7 @@ import { Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, Ap
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
-import { choiceInput, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
+import { controlInput, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
 import { ResourceHeader, useColumnWidths } from './column-widths'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
@@ -125,7 +125,7 @@ function fieldInput(f: Field, form?:Schema['form'], step=false) {
     const conditions = property?.['x-admin-required-if']
     const item = (linked:boolean) => <Form.Item key={f.name} hidden={f.only_when_required&&!linked} name={f.name} label={f.label}
         required={linked || form?.required?.includes(f.name)} rules={linked||(step&&form?.required?.includes(f.name))?[requiredRule(f)]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
-        {choiceInput(f) ?? (
+        {controlInput(f) ?? (
          f.kind === 'textarea' ? <Editor max={max}/> :
          f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input type={inputType(f)} count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>)}
     </Form.Item>
@@ -140,7 +140,20 @@ function rangeKeys(schema:Schema) {
 }
 
 // 不将数据库的 64 位主键转为 JS 浮点数。
-function validBound(value:string) {
+function dateBound(grid:Field[],key:string) {
+    return grid.some(f=>f.kind==='date' && key.slice(4,-1)===f.name)
+}
+
+function reversed(low:string,high:string,calendar:boolean) {
+    return calendar ? low>high : BigInt(low)>BigInt(high)
+}
+
+function validBound(value:string,calendar:boolean) {
+    if(calendar){
+        if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)||value.startsWith('0000'))return false
+        const date=new Date(value+'T00:00:00Z')
+        return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value
+    }
     return /^(0|-?[1-9][0-9]{0,18})$/.test(value) &&
         BigInt(value)>=-9223372036854775808n && BigInt(value)<=9223372036854775807n
 }
@@ -158,7 +171,7 @@ function listState(schema:Schema, grid:Field[]) {
     }
     for(const key of rangeKeys(schema)) {
         const value=query.get(key)
-        if(value && validBound(value))filters[key]=value
+        if(value && validBound(value,dateBound(grid,key)))filters[key]=value
     }
     const keyword = schema.searchable ? query.get('search') ?? '' : ''
     return {filters, keyword:new TextEncoder().encode(keyword).length <= 512 ? keyword : '',
@@ -299,7 +312,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             if(key==='search') {
                 if(!schema.searchable || new TextEncoder().encode(value).length>512)return
             } else if(rangeKeys(schema).includes(key)) {
-                if(!validBound(value))return
+                if(!validBound(value,dateBound(grid,key)))return
             } else if(key==='sort') {
                 if(!grid.some(f=>f.sortable && (value===f.name || value==='-'+f.name)))return
             } else {
@@ -310,7 +323,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         }
         for(const name of schema.range_filters??[]) {
             const low=params.get('min['+name+']'), high=params.get('max['+name+']')
-            if(low && high && BigInt(low)>BigInt(high))return
+            if(low && high && reversed(low,high,field(name).kind==='date'))return
         }
         return url
     }
@@ -543,16 +556,17 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     if(schema.searchable)columns.unshift({title:searchLabel,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
     for(const name of schema.range_filters??[]) {
         const label=field(name).label
+        const calendar=field(name).kind==='date'
         const min='min['+name+']', max='max['+name+']'
         for(const key of [min,max])columns.push({
             title:label+(key===min?' ≥':' ≤'),dataIndex:key,hideInTable:true,
-            fieldProps:{allowClear:true,maxLength:20},
+            fieldProps:calendar?{type:'date',allowClear:true}:{allowClear:true,maxLength:20},
             formItemProps:{dependencies:[key===max?min:max],rules:[({getFieldValue})=>({
                 async validator(_, value) {
                     if(!value)return
-                    if(!validBound(value))throw new Error(label+' · −9223372036854775808 … 9223372036854775807')
+                    if(!validBound(value,calendar))throw new Error(label+' · '+(calendar?'YYYY-MM-DD':'−9223372036854775808 … 9223372036854775807'))
                     const low=getFieldValue(min), high=getFieldValue(max)
-                    if(low && high && validBound(low)&&validBound(high)&&BigInt(low)>BigInt(high))
+                    if(low && high && validBound(low,calendar)&&validBound(high,calendar)&&reversed(low,high,calendar))
                         throw new Error(label+' · '+low+' > '+high)
                 }
             })]}

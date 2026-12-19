@@ -730,7 +730,7 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 使用輸入法編輯資源時，候選字組合期間的 Enter 和 Esc 不會送出表單、跳到下一步或取消列內編輯。結束選字後，列內編輯仍可按 Enter 儲存、按 Esc 放棄。
 
-在 `impl Resource` 中設定 `const RANGE_FILTERS: &'static [&'static str] = &["id"];` 後，可用 `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` 查找編號 20 至 40 的相符記錄。兩端都包含，可僅傳一端，傳相同數值可精確定位。僅支援普通列表中的可讀整數欄。邊界使用帶正負號的 64 位元十進位整數，不帶多餘的前導零。未宣告或無權檢視的欄位、超出範圍及最小值大於最大值均回傳 422。列表、資源回收筒與匯出共用條件，儲存的篩選也會保留區間。
+在 `impl Resource` 中設定 `const RANGE_FILTERS: &'static [&'static str] = &["id"];` 後，可用 `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` 查找編號 20 至 40 的相符記錄。兩端都包含，可僅傳一端，傳相同數值可精確定位。普通列表支援可讀的整數欄和日期欄。整數邊界使用帶正負號的 64 位元十進位整數，不帶多餘的前導零。將 `visited_on` 宣告為 `FieldType::Date` 並加入 `RANGE_FILTERS` 後，可用 `min[visited_on]=2024-02-01&max[visited_on]=2024-02-29` 篩選整個二月。日期邊界使用 `YYYY-MM-DD`。未宣告或無權檢視的欄位、超出範圍及最小值大於最大值均回傳 422。列表、資源回收筒與匯出共用條件，儲存的篩選也會保留區間。
 
 在資源表格中拖曳欄標題末端的分隔線可調整寬度。也可以按 Tab 聚焦分隔線，再用左右方向鍵每次調整 16 像素。按兩下分隔線或按 Delete 恢復該欄預設寬度。自訂欄寬限制為 80～800 像素，依後台路徑、帳號和資源儲存在目前的瀏覽器，不會寫入分享連結。
 
@@ -790,6 +790,22 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 `PATCH` 只提交 `delivery` 時，後台在鎖定記錄時讀取原地址。原地址為空且新方式需要地址，回傳 422 和 `errors.address`。僅清空地址時，也會核對原配送方式。補讀值只參與驗證，不寫回，也不傳給儲存回呼。觸發欄位和目標欄位須在同一表單且不能使用受保護欄位。子表逐列判定。
 
 獨立用戶端可讀取寫入屬性的 `x-admin-required-if`。每項為欄位名稱和比對值，任一命中即必填。建立時還可參考 `allOf`。局部更新以伺服器目前記錄為準。
+
+## 日期、時刻與 UTC 時間點 {#temporal-controls}
+
+依含義選擇欄位。`Date` 儲存日曆日期（`2024-02-29`），`Time` 儲存獨立時刻（`09:30:00`），`UtcDateTime` 儲存 UTC 時間點（`2024-02-29T09:30:00Z`）。編輯器會明確標出 UTC，瀏覽器切換時區不會改變輸入值。此控制項要求精確到秒且以 `Z` 結尾。帶偏移的時間請先換算為 UTC，帶小數秒的輸入會被拒絕。
+
+對應的字串欄位長度分別為 10、8、20。子表可以使用相同控制項。清空允許為空的欄位會送出 `null`。伺服器會檢查格式。按使用者指定時區預約發布時，須另行轉換時區並處理日光節約時間造成的重複或缺失時刻。
+
+```rust
+use openrust_admin::{Field, FieldType};
+
+const FIELDS: &[Field] = &[
+    Field::new("visited_on", "日期").kind(FieldType::Date).writable("nullable"),
+    Field::new("alert_time", "提醒時刻").kind(FieldType::Time).writable("nullable"),
+    Field::new("verified_at", "核對時間").kind(FieldType::UtcDateTime).writable("nullable"),
+];
+```
 
 ## 單選按鈕和核取方塊 {#field-controls}
 

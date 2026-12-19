@@ -30,6 +30,12 @@ pub enum FieldType {
     Email,
     /// 仅允许带主机的 HTTP、HTTPS 绝对地址。
     Url,
+    /// 不做时区换算的日历日期，YYYY-MM-DD。
+    Date,
+    /// 不含日期和时区的时刻，HH:mm:ss。
+    Time,
+    /// 秒精度的 UTC 时间点，YYYY-MM-DDTHH:mm:ssZ。
+    UtcDateTime,
     Textarea,
     Integer,
     Boolean,
@@ -158,6 +164,12 @@ impl Field {
             rules = rules.append_field(self.name, [rule])?;
         }
         let format = match self.kind {
+            FieldType::Date => Some(Rule::calendar_date()),
+            FieldType::Time => Some(Rule::date_format(["%H:%M:%S"])),
+            FieldType::UtcDateTime => {
+                rules = rules.append_field(self.name, [Rule::datetime()])?;
+                Some(Rule::date_format(["%Y-%m-%dT%H:%M:%SZ"]))
+            }
             FieldType::Email => Some(Rule::email()),
             FieldType::Url => Some(Rule::url_schemes(["http", "https"])),
             _ => None,
@@ -336,7 +348,7 @@ pub trait Resource: Send + Sync + 'static {
     const INLINE_EDIT: &'static [&'static str] = &[];
     /// 仅在当前账号可见的文本列表列中搜索，任意列命中即可。
     const SEARCH: &'static [&'static str] = &[];
-    /// 开放包含边界的整数范围筛选。只接受声明过的可见列表列。
+    /// 开放包含边界的整数和日历日期范围筛选。只接受声明过的可见列表列。
     const RANGE_FILTERS: &'static [&'static str] = &[];
     const ACTIONS: &'static [Action] = &[];
     /// 在当前事务中按锁定的原值检查全部目标，检查通过后才调用动作。
@@ -1024,9 +1036,9 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         || R::RANGE_FILTERS.iter().enumerate().any(|(i, &name)| {
             R::TREE.is_some()
                 || R::RANGE_FILTERS[..i].contains(&name)
-                || !grid
-                    .iter()
-                    .any(|f| f.name == name && f.kind == FieldType::Integer)
+                || !grid.iter().any(|f| {
+                    f.name == name && matches!(f.kind, FieldType::Integer | FieldType::Date)
+                })
         })
         || R::SEARCH.iter().enumerate().any(|(i, &name)| {
             R::SEARCH[..i].contains(&name)
@@ -1548,6 +1560,7 @@ fn listing<R: Resource>(
         }
     }
     let mut minima = BTreeMap::new();
+    let mut earliest = BTreeMap::new();
     for (key, op) in [("min", ">="), ("max", "<=")] {
         let Some(bounds) = params.get(key) else {
             continue;
@@ -1557,6 +1570,21 @@ fn listing<R: Resource>(
                 .iter()
                 .find(|field| field.name == name && R::RANGE_FILTERS.contains(&field.name))
                 .ok_or_else(|| invalid(key))?;
+            if field.kind == FieldType::Date {
+                let text = value.as_str().ok_or_else(|| invalid(key))?;
+                let day = text
+                    .parse::<jiff::civil::Date>()
+                    .ok()
+                    .filter(|day| day.year() > 0 && day.to_string() == text)
+                    .ok_or_else(|| invalid(key))?;
+                if key == "min" {
+                    earliest.insert(field.name, day);
+                } else if earliest.get(field.name).is_some_and(|start| *start > day) {
+                    return Err(invalid(key));
+                }
+                query = query.r#where(field.name, op, text);
+                continue;
+            }
             let bound = value
                 .as_str()
                 .and_then(|s| s.parse::<i64>().ok().filter(|n| n.to_string() == s))

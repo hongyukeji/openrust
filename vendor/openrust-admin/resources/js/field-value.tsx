@@ -1,8 +1,8 @@
-import { Checkbox, Radio, Select, Typography } from 'antd'
+import { Checkbox, Input, Radio, Select, Typography, type InputProps } from 'antd'
 import type { ReactNode } from 'react'
 
 export type ValueField = {
-    kind:'text'|'email'|'url'|'textarea'|'integer'|'boolean'
+    kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
     control?:'radio'|'checkbox'
 }
@@ -20,7 +20,25 @@ export function requiredRule(field:ValueField) {
     return {required:true,whitespace:field.kind==='text'}
 }
 
-export function choiceInput(field:ChoiceField) {
+type TemporalKind = 'date'|'time'|'utc_date_time'
+
+// 原生控件会省略为零的秒。时间点直接编辑 UTC 墙钟值，避开本机时区和夏令时转换。
+function TemporalInput({kind,value,onChange,...props}: Omit<InputProps,'value'|'onChange'> & {
+    kind:TemporalKind; value?:string|null; onChange?:(value:string|null)=>void
+}) {
+    const utc=kind==='utc_date_time'
+    return <Input {...props} type={utc?'datetime-local':kind} suffix={utc?'UTC':undefined}
+        step={1} value={utc?value?.replace(/Z$/,'')??'':value??''}
+        onChange={event=>{
+            const raw=event.target.value
+            if(!raw){onChange?.(null);return}
+            const seconds=kind!=='date'&&raw.length===(utc?16:5)?':00':''
+            onChange?.(raw+seconds+(utc?'Z':''))
+        }}/>
+}
+
+export function controlInput(field:ChoiceField) {
+    if(field.kind==='date'||field.kind==='time'||field.kind==='utc_date_time')return <TemporalInput kind={field.kind}/>
     if(field.control==='checkbox')return <Checkbox aria-label={field.label}/>
     if(!field.options)return null
     const options=field.options.map(([value,label])=>({value,label,disabled:field.disabled_options?.includes(value)}))

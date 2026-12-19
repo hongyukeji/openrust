@@ -736,7 +736,7 @@ Declare `const INLINE_EDIT: &'static [&'static str] = &["title"];` to edit an ar
 
 While an input method is composing text, Enter and Esc do not submit the resource form, advance a step or cancel an inline edit. After composition ends, press Enter to save the inline edit or Esc to discard it.
 
-Declare `const RANGE_FILTERS: &'static [&'static str] = &["id"];` in `impl Resource`. Use `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` to match IDs 20 through 40 inclusive. Either bound can be omitted. Equal bounds select one value. Use readable integer columns in a non-tree grid and canonical signed 64-bit decimal values without extra leading zeros. Undeclared or inaccessible columns, overflow and reversed bounds return 422. The list, trash and export share the same conditions. Saved filters retain the bounds.
+Declare `const RANGE_FILTERS: &'static [&'static str] = &["id"];` in `impl Resource`. Use `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` to match IDs 20 through 40 inclusive. Either bound can be omitted. Equal bounds select one value. Non-tree grids support readable integer and date columns. Use signed 64-bit decimal integers without extra leading zeros. For dates, declare `visited_on` as `FieldType::Date` and add it to `RANGE_FILTERS`. Supply `YYYY-MM-DD` bounds. For example, `min[visited_on]=2024-02-01&max[visited_on]=2024-02-29` includes all of February. Undeclared or inaccessible columns, overflow and reversed bounds return 422. The list, trash and export share the same conditions. Saved filters retain the bounds.
 
 Drag the divider at the end of a resource column heading to resize it. You can also
 focus the divider with Tab and use the arrow keys in 16-pixel steps. Double-click
@@ -800,6 +800,22 @@ Field::new("address", "Address").writable("nullable|required_if:delivery,ship,co
 When `PATCH` includes only `delivery`, Admin reads the stored address while locking the record. If the new method requires an address and the stored value is empty, the response is 422 with `errors.address`. Clearing only the address also checks the stored method. Values read for validation stay out of the write and save callbacks. Both fields must belong to the same form and neither can be a protected column. Child rows evaluate their own conditions.
 
 Independent clients can read `x-admin-required-if` on write properties. Each pair names a field and one matching value. Any match makes the input mandatory. Create schemas also include `allOf`. Partial updates depend on the current record on the server.
+
+## Dates, times and UTC instants {#temporal-controls}
+
+Pick the field type by meaning. `Date` stores a calendar day (`2024-02-29`), `Time` a clock reading (`09:30:00`) and `UtcDateTime` an instant in UTC (`2024-02-29T09:30:00Z`). The UTC editor shows UTC explicitly. Changing the browser time zone never shifts the entered value. For this control, supply seconds and a literal `Z`. Convert other offsets before submitting. Fractional seconds are rejected.
+
+Use string columns of lengths 10, 8 and 20 respectively. The same controls work in child rows. Clearing a nullable field sends `null`. These controls validate their formats on the server. Scheduling in a user-selected time zone requires separate conversion and a policy for ambiguous times.
+
+```rust
+use openrust_admin::{Field, FieldType};
+
+const FIELDS: &[Field] = &[
+    Field::new("visited_on", "Day").kind(FieldType::Date).writable("nullable"),
+    Field::new("alert_time", "Reminder").kind(FieldType::Time).writable("nullable"),
+    Field::new("verified_at", "Verified at").kind(FieldType::UtcDateTime).writable("nullable"),
+];
+```
 
 ## Radio buttons and checkboxes {#field-controls}
 

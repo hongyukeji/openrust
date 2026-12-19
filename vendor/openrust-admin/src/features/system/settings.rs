@@ -166,9 +166,13 @@ fn project<T: SettingsPage>(settings: T) -> Result<Value, HttpError> {
         let matches = match field.kind {
             FieldType::Boolean => value.is_boolean(),
             FieldType::Integer => value.is_i64(),
-            FieldType::Textarea | FieldType::Text | FieldType::Email | FieldType::Url => {
-                value.is_string()
-            }
+            FieldType::Textarea
+            | FieldType::Text
+            | FieldType::Email
+            | FieldType::Url
+            | FieldType::Date
+            | FieldType::Time
+            | FieldType::UtcDateTime => value.is_string(),
         };
         if !matches {
             return Err(openrust::abort(500).into());
@@ -347,7 +351,13 @@ fn apply<T: SettingsPage, const RESET: bool, const TEST: bool>(
                 for field in T::FIELDS {
                     if matches!(
                         field.kind,
-                        FieldType::Text | FieldType::Email | FieldType::Url | FieldType::Textarea
+                        FieldType::Text
+                            | FieldType::Email
+                            | FieldType::Url
+                            | FieldType::Date
+                            | FieldType::Time
+                            | FieldType::UtcDateTime
+                            | FieldType::Textarea
                     ) && let Some(value) = map.get_mut(field.name)
                         && value.is_null()
                     {

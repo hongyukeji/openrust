@@ -156,7 +156,13 @@ impl HasMany {
                 (Value::Null, _) if field.allows_null() => out.set(key, DbValue::Null),
                 (
                     Value::String(v),
-                    FieldType::Text | FieldType::Email | FieldType::Url | FieldType::Textarea,
+                    FieldType::Text
+                    | FieldType::Email
+                    | FieldType::Url
+                    | FieldType::Date
+                    | FieldType::Time
+                    | FieldType::UtcDateTime
+                    | FieldType::Textarea,
                 ) => out.set(key, v.clone()),
                 (Value::Number(v), FieldType::Integer) => {
                     out.set(key, v.as_i64().ok_or_else(invalid)?)

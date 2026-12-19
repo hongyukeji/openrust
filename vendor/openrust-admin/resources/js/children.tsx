@@ -5,7 +5,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities'
 import { HolderOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, Card, ConfigProvider, Pagination, Form, Input, InputNumber, Space, Switch, Typography } from 'antd'
-import { choiceInput, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
+import { controlInput, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
 import { language, editorText, moduleText, rowText } from './languages'
 
 export type Conditions = [string,string][]
@@ -34,7 +34,7 @@ function Cell({ table, index, column }: { table: string; index: number; column: 
     return <Form.Item hidden={column.only_when_required&&!linked} label={column.label} name={[index,column.name]} required={required}
         rules={required ? [requiredRule(column)] : []}
         valuePropName={column.kind==='boolean'?'checked':'value'}>
-        {choiceInput(column) ?? (
+        {controlInput(column) ?? (
             column.kind==='boolean' ? <Switch/> : column.kind==='integer' ? <InputNumber precision={0}/> :
             column.kind==='textarea' ? <Input.TextArea autoSize={{minRows:2,maxRows:6}}/> : <Input type={inputType(column)}/>)}
     </Form.Item>
