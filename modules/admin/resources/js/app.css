@@ -63,7 +63,7 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .personal .personal-name {max-inline-size:min(15vw,160px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 下拉层挂载在 body；内置和模块图标统一按列排版，不依赖组件透传的间距。 */
 .account-menu.ant-dropdown .ant-dropdown-menu {box-sizing:border-box;min-inline-size:min(208px,calc(100vw - 24px));max-inline-size:min(288px,calc(100vw - 24px));max-block-size:calc(100dvh - 76px);overflow:auto;padding:6px;border-radius:12px}
-.account-menu.ant-dropdown .ant-dropdown-menu-item {box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;column-gap:12px;min-height:40px;padding:8px 12px;border-radius:7px;line-height:22px}
+.account-menu.ant-dropdown .ant-dropdown-menu-item {box-sizing:border-box;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;column-gap:6px;min-height:40px;padding:8px 12px;border-radius:7px;line-height:22px}
 .account-menu.ant-dropdown .ant-dropdown-menu-item>.anticon {font-size:16px;margin-inline:0;justify-content:center}
 .account-menu.ant-dropdown .ant-dropdown-menu-title-content {white-space:normal;overflow-wrap:anywhere;text-align:start}
 .account-menu.ant-dropdown .ant-dropdown-menu-item-divider {margin:5px 10px}

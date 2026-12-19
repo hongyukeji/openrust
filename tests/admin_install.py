@@ -951,12 +951,13 @@ def run(root, args):
                 expect(account_menu).to_be_visible()
                 expect(account_menu.locator('a[href*="tab=preferences"]')).to_be_visible()
                 geometry=account_menu.evaluate('''menu=>Array.from(menu.querySelectorAll('[role=menuitem]'),row=>{
-                    const icon=row.querySelector('.anticon').getBoundingClientRect()
-                    const label=row.querySelector('.ant-dropdown-menu-title-content').getBoundingClientRect()
-                    return [icon.left,label.left,label.left-icon.right,row.offsetHeight]
+                    // 读取行内布局，避免入场缩放动画将屏幕坐标暂时压到同一个点。
+                    const icon=row.querySelector('.anticon')
+                    const label=row.querySelector('.ant-dropdown-menu-title-content')
+                    return [icon.offsetLeft,label.offsetLeft,label.offsetLeft-icon.offsetLeft-icon.offsetWidth,row.offsetHeight]
                 })''')
                 assert len(geometry)>=3 and len({tuple(row[:2]) for row in geometry})==1,geometry
-                assert all(gap>=10 and height>=40 for _,_,gap,height in geometry),geometry
+                assert all(gap==6 and height>=40 for _,_,gap,height in geometry),geometry
                 if not args.fortify:
                     page.get_by_role('link',name='Signed-in devices',exact=True).click()
                     expect(page.locator('.my-devices')).to_contain_text('This device')
