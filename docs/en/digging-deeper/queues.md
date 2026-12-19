@@ -591,6 +591,8 @@ For a scheduled advance, the built-in stores check the wake time while acquiring
 
 The runs table also needs an integer `lease_nanos` column with a default of `0`. Workers use it with `leased_until` to check the exact lease deadline during acquisition and recovery, independently of the workflow clock.
 
+Custom stores must issue a fresh token on every successful claim. You can use `openrust::workflow::store::Lease::generate()`. If you prune a run and reuse its ID, a worker holding the old token must still be unable to record steps, renew the lease or finish the new run.
+
 Use `workflow::DatabaseStore` for the database-backed store. Application startup already calls `workflow::routes` to register signed resume URLs. Only call it for a router you build independently, and propagate registration errors with `?`.
 
 Register custom workflow store factories with `registrar.workflow().extend(...)` before any store is resolved. Driver names are case-insensitive. The last registration for a driver wins, including overrides of `memory` or `database`. Startup validates the configuration without creating stores. Once resolution starts, registrations cannot replace the configuration or factories.

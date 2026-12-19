@@ -399,6 +399,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 工作流、队列与 Redis
 
+- [x] P0-04／LR-04 验证清理后复用运行编号时拒绝旧租约，并在 Windows x64 三库复验强制终止和双 Worker 接管。[记录](audits/06-04/lr-04-workflows.md#清理后复用运行编号的租约隔离)
 - [x] LR-04 运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约冲突后重试通知遇到取消和改期时的队列计数。[记录](audits/06-04/lr-04-workflows.md)
 - [x] LR-04 验证工作流调度错误链、损坏载荷首次失败和三库恢复。[记录](audits/06-04/lr-04-workflows.md)
 - [x] LR-04 验证租约冲突后重试入队前的状态竞争。[记录](audits/06-04/lr-04-workflows.md)

@@ -3265,6 +3265,37 @@ async fn memory_workflow_lease_and_wakeup_boundaries() {
 }
 
 #[tokio::test]
+async fn pruned_workflow_lease_cannot_mutate_a_recreated_run() {
+    let store = MemoryStore::default();
+    let id = RunId::generate();
+    let now = Timestamp::now();
+    let duration = Duration::from_secs(60);
+    let start = async || {
+        assert_eq!(store.create(run(id, now)).await.unwrap(), Created::Saved);
+        let Claim::Claimed { lease, .. } = store.claim(id, duration).await.unwrap() else {
+            panic!("无法领取新运行");
+        };
+        lease
+    };
+    let previous = start().await;
+    assert!(store.cancel(id, None, now).await.unwrap());
+    let cutoff = now.checked_add(Duration::from_secs(1)).unwrap();
+    assert_eq!(store.prune(cutoff).await.unwrap(), 1);
+
+    let current = start().await;
+    let step = Entry::pending(Kind::Step, "publish", now);
+    assert!(!store.record(id, &previous, step.clone()).await.unwrap());
+    assert!(!store.renew(id, &previous, duration).await.unwrap());
+    let finish = || Outcome::Completed {
+        output: "42".into(),
+    };
+    assert!(!store.release(id, &previous, finish(), now).await.unwrap());
+    assert!(store.entries(id).await.unwrap().is_empty());
+    assert!(store.record(id, &current, step).await.unwrap());
+    assert!(store.release(id, &current, finish(), now).await.unwrap());
+}
+
+#[tokio::test]
 async fn workflow_archive_moves_only_finished_runs_and_never_overwrites_a_snapshot() {
     use openrust::{
         database::{Db, migrations::MigrationEntry},

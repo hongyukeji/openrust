@@ -591,6 +591,8 @@ Rust Worker 在进入执行作用域前，将较大的任务尝试、链和批�
 
 运行表还需增加整数列 `lease_nanos`，默认值为 `0`。Worker 领取和恢复时结合 `leased_until` 判断精确到期时间，租约使用系统时钟，不受工作流时钟影响。
 
+自定义存储每次成功领取租约时都必须签发新令牌，可使用 `openrust::workflow::store::Lease::generate()`。即使清理旧运行后复用同一运行 ID，也必须拒绝持有旧令牌的 Worker 写入步骤、续租或结束新运行。
+
 数据库存储可通过 `workflow::DatabaseStore` 引用。应用启动时已调用 `workflow::routes` 注册签名恢复路由。只有独立构建路由器时才需要手动调用，并使用 `?` 传播注册错误。
 
 在解析任何存储之前，通过 `registrar.workflow().extend(...)` 注册工作流存储工厂。驱动名不区分大小写，同名驱动以最后一次注册为准，也可以覆盖 `memory` 或 `database`。应用启动时只校验配置，不创建存储。开始解析后不能再替换配置或工厂。
