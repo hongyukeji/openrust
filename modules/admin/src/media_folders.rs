@@ -1,10 +1,13 @@
 //! 媒体目录只组织附件元数据，移动不修改存储键、所有者或引用。
-use crate::{media::owner, role_api::id};
+use crate::{
+    media::{owner, restriction},
+    role_api::id,
+};
 use openrust::{
     database::{DatabaseError, Transaction, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
-    support::facades::{Db, Gate},
+    support::facades::Db,
 };
 use serde_json::json;
 
@@ -51,14 +54,6 @@ pub(super) fn filter(request: &Request) -> Result<Option<i64>, HttpError> {
                 .ok_or_else(|| openrust::abort(422).into())
         })
         .transpose()
-}
-
-async fn restriction(request: &mut Request) -> Result<Option<i64>, HttpError> {
-    if Gate::allows(request, "admin.media.manage_all", &[]).await? {
-        Ok(None)
-    } else {
-        Ok(Some(owner(request).await?))
-    }
 }
 
 // 与删除共用目录行锁，避免空目录检查后又写入附件。

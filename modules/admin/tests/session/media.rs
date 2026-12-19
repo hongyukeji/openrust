@@ -100,6 +100,24 @@ async fn private_media_checks_content_ownership_and_revocation() {
             .unwrap()
             .assert_status(404);
     }
+    app.call(writer.request("DELETE", "media", json!({"ids":[2,1]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    db.statement("INSERT INTO admin_media_cleanup(media_id,user_id,path) VALUES (99,1,'admin/media/1/removed.png')",&[]).await.unwrap();
+    let hidden = app
+        .call(writer.request("GET", "media/cleanup", json!({})))
+        .await
+        .unwrap();
+    assert_eq!(hidden.json()["data"], json!([]));
+    app.call(writer.request("POST", "media/cleanup", json!({"ids":[99]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(admin.request("POST", "media/cleanup", json!({"ids":[99]})))
+        .await
+        .unwrap()
+        .assert_status(204);
     for client in [&admin, &writer] {
         let response = app
             .call(client.request("GET", "media/2", json!({})))
@@ -112,6 +130,18 @@ async fn private_media_checks_content_ownership_and_revocation() {
         assert_eq!(response.body(), PNG);
     }
     db.statement("DELETE FROM admin_role_permissions WHERE ability='admin.media.manage_all' OR role_id=2 AND ability='admin.media.delete'",&[]).await.unwrap();
+    app.call(admin.request("DELETE", "media", json!({"ids":[1,2]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(writer.request("DELETE", "media", json!({"ids":[2]})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(writer.request("POST", "media/cleanup", json!({"ids":[2]})))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(admin.request("POST", "media/folders/0/move", json!({"ids":[2]})))
         .await
         .unwrap()

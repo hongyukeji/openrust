@@ -10,9 +10,27 @@ use openrust::{
     validation::{Data, RuleSet},
 };
 use serde_json::json;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 pub fn routes(router: &mut Router) {
+    router
+        .delete("/media", destroy)
+        .name("admin.api.media.bulk_delete")
+        .can("admin.media.view", &[])
+        .can("admin.media.delete", &[]);
+    router
+        .get("/media/cleanup", pending)
+        .name("admin.api.media.cleanup.index")
+        .can("admin.media.view", &[])
+        .can("admin.media.delete", &[]);
+    router
+        .post("/media/cleanup", retry)
+        .name("admin.api.media.cleanup.retry")
+        .can("admin.media.view", &[])
+        .can("admin.media.delete", &[]);
     router
         .get("/media/policy", crate::uploads::policy)
         .name("admin.api.media.policy")
@@ -52,13 +70,20 @@ pub(super) async fn owner(request: &mut Request) -> Result<i64, HttpError> {
         .ok_or_else(|| openrust::abort(403).into())
 }
 
+pub(super) async fn restriction(request: &mut Request) -> Result<Option<i64>, HttpError> {
+    if Gate::allows(request, "admin.media.manage_all", &[]).await? {
+        Ok(None)
+    } else {
+        Ok(Some(owner(request).await?))
+    }
+}
+
 async fn scope(request: &mut Request) -> Result<Builder<'static>, HttpError> {
     let query = Db::table("admin_media")?;
-    if Gate::allows(request, "admin.media.manage_all", &[]).await? {
-        Ok(query)
-    } else {
-        Ok(query.r#where("user_id", "=", owner(request).await?))
-    }
+    Ok(match restriction(request).await? {
+        Some(user) => query.r#where("user_id", "=", user),
+        None => query,
+    })
 }
 
 fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -216,6 +241,11 @@ fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 return Err(error.into());
             }
         };
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(openrust_admin::panel::ActionInfo("upload", vec![id]));
         Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
     })
 }
@@ -315,20 +345,29 @@ pub(super) fn published(request: &mut Request) -> HttpFuture<'_, Result<Response
 
 fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let (_, row) = find(request).await?;
-        let id = row.try_get::<i64>("id")?;
+        let ids = if request.route("record").is_some() {
+            BTreeSet::from([crate::role_api::id(request, "record")?])
+        } else {
+            openrust_admin::panel::bulk_ids(request).await?
+        };
+        let user = restriction(request).await?;
         let mut tx = Db::begin_transaction().await?;
-        let row = tx
-            .table("admin_media")
-            .r#where("id", "=", id)
-            .r#where("user_id", "=", row.try_get::<i64>("user_id")?)
+        let keys = || ids.iter().copied().map(Into::into).collect();
+        let mut files = tx.table("admin_media").where_in("id", keys());
+        if let Some(user) = user {
+            files = files.r#where("user_id", "=", user);
+        }
+        let rows = files
+            .order_by_column("id", "asc")
             .lock_for_update()
-            .first_row()
-            .await?
-            .ok_or(HttpError::NotFound)?;
+            .get_rows()
+            .await?;
+        if rows.len() != ids.len() {
+            return Err(HttpError::NotFound);
+        }
         if tx
             .table("admin_media_references")
-            .r#where("media_id", "=", id)
+            .where_in("media_id", keys())
             .lock_for_update()
             .first_row()
             .await?
@@ -336,20 +375,111 @@ fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         {
             return Err(openrust::abort_with(409, "图片仍被设置引用，请先替换或移除引用").into());
         }
-        let path = row.try_get::<String>("path")?;
+        // 在同一事务内撤销可见性并登记清理。提交前不触碰磁盘，回滚时原件仍可下载。
+        let mut pending = Vec::new();
+        for row in rows {
+            pending.push(BTreeMap::from([
+                ("media_id".to_owned(), row.try_get::<i64>("id")?.into()),
+                ("user_id".to_owned(), row.try_get::<i64>("user_id")?.into()),
+                ("path".to_owned(), row.try_get::<String>("path")?.into()),
+            ]));
+        }
+        tx.table("admin_media_cleanup").insert(&pending).await?;
         if tx
             .table("admin_media")
-            .r#where("id", "=", id)
+            .where_in("id", keys())
             .delete()
             .await?
-            == 0
+            != ids.len() as u64
         {
             return Err(HttpError::NotFound);
         }
-        if !Storage::disk(Some("local"))?.delete(&path).await? {
-            return Err(openrust::abort(500).into());
-        }
         tx.commit().await?;
-        Ok(Response::no_content())
+        cleanup(request, ids, user, "delete").await
     })
+}
+
+fn pending(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut query = Db::table("admin_media_cleanup")?;
+        if let Some(user) = restriction(request).await? {
+            query = query.r#where("user_id", "=", user);
+        }
+        let mut ids = Vec::new();
+        for row in query
+            .select(["media_id"])
+            .order_by_column("media_id", "asc")
+            .limit(100)
+            .get_rows()
+            .await?
+        {
+            ids.push(row.try_get::<i64>("media_id")?);
+        }
+        Ok(Response::json(StatusCode::OK, ApiResult::success(ids))?
+            .with_header("cache-control", "private, no-store"))
+    })
+}
+
+fn retry(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let ids = openrust_admin::panel::bulk_ids(request).await?;
+        let user = restriction(request).await?;
+        cleanup(request, ids, user, "cleanup").await
+    })
+}
+
+async fn cleanup(
+    request: &mut Request,
+    ids: BTreeSet<i64>,
+    user: Option<i64>,
+    action: &'static str,
+) -> Result<Response, HttpError> {
+    let mut tx = Db::begin_transaction().await?;
+    let mut query = tx
+        .table("admin_media_cleanup")
+        .where_in("media_id", ids.iter().copied().map(Into::into).collect());
+    if let Some(user) = user {
+        query = query.r#where("user_id", "=", user);
+    }
+    let rows = query
+        .order_by_column("media_id", "asc")
+        .lock_for_update()
+        .get_rows()
+        .await?;
+    if action == "cleanup" && rows.len() != ids.len() {
+        return Err(HttpError::NotFound);
+    }
+    #[cfg(feature = "activitylog")]
+    request
+        .parts_mut()
+        .extensions
+        .insert(openrust_admin::panel::ActionInfo(
+            action,
+            ids.into_iter().collect(),
+        ));
+    #[cfg(not(feature = "activitylog"))]
+    let _ = request;
+    let disk = Storage::disk(Some("local"))?;
+    let mut remaining = Vec::new();
+    for row in rows {
+        let id = row.try_get::<i64>("media_id")?;
+        let path = row.try_get::<String>("path")?;
+        if matches!(disk.delete(&path).await, Ok(true)) {
+            tx.table("admin_media_cleanup")
+                .r#where("media_id", "=", id)
+                .delete()
+                .await?;
+        } else {
+            remaining.push(id);
+        }
+    }
+    tx.commit().await?;
+    if remaining.is_empty() {
+        Ok(Response::no_content())
+    } else {
+        Response::json(
+            StatusCode::ACCEPTED,
+            ApiResult::success(json!({"pending":remaining})),
+        )
+    }
 }

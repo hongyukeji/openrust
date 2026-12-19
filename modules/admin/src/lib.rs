@@ -30,6 +30,8 @@ mod history;
 mod inspection;
 mod jobs;
 mod media;
+#[path = "../database/migrations/2026_12_19_000013_create_admin_media_cleanup.rs"]
+mod media_cleanup_migration;
 mod media_folders;
 #[path = "../database/migrations/2026_12_19_000012_create_admin_media_folders.rs"]
 mod media_folders_migration;
@@ -85,6 +87,8 @@ impl ServiceProvider for AdminModuleProvider {
             self.load_migrations_from(app, media_references_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, media_folders_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, media_cleanup_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, organization_migration::ENTRIES)
                 .await?;

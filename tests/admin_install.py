@@ -527,7 +527,37 @@ def run(root, args):
         request(folders+'/0/move',204,dict(ids=[image_id,second]),token)
         request(folder_path,204,{},token,'DELETE')
         request(folder_path+'/move',404,dict(ids=[image_id]),token)
-        request(api+f'media/{second}',204,{},token,'DELETE')
+        media=api+'media'
+        cleanup=media+'/cleanup'
+        def delete_files(ids,status):
+            return request(media,status,dict(ids=ids),token,'DELETE')
+        delete_files([second,image_id],409)
+        delete_files([second,second],422)
+        delete_files([second,999999],404)
+        assert request(private)==request(f'{media}/{second}')==png
+        third=upload_image()
+        with closing(sqlite3.connect(db)) as connection, connection:
+            paths=[root/'storage/app/private'/connection.execute('SELECT path FROM admin_media WHERE id=?',(key,)).fetchone()[0] for key in (second,third)]
+            connection.execute("CREATE TRIGGER refuse_media BEFORE DELETE ON admin_media BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        delete_files([second,third],500)
+        assert all(path.read_bytes()==png for path in paths) and json.loads(request(cleanup))['data']==[]
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute('DROP TRIGGER refuse_media')
+        blocked=paths[1]
+        blocked.rename(blocked.with_suffix('.saved'))
+        blocked.mkdir()
+        assert json.loads(delete_files([second,third],202))['data']==dict(pending=[third])
+        assert not paths[0].exists() and json.loads(request(cleanup))['data']==[third]
+        request(f'{media}/{third}',404)
+        blocked.rmdir()
+        blocked.with_suffix('.saved').rename(blocked)
+        request(cleanup,404,dict(ids=[second,third]),token)
+        assert blocked.read_bytes()==png
+        request(cleanup,204,dict(ids=[third]),token)
+        assert not blocked.exists() and json.loads(request(cleanup))['data']==[]
+        events=json.loads(request(api+'audit?event=admin.api.media.bulk_delete'))['data']['items']
+        assert any(e.get('ids')==[second,third] and e['status']==202 for e in events)
+        assert not any('brand-test.png' in str(e) for e in events)
         request(private,409,{},login['csrf_token'],'DELETE')
         current_site=json.loads(request(website))['data']['values']
         request(website,204,{'original':current_site,'values':{'icon':image}},login['csrf_token'],'PATCH')
@@ -805,7 +835,7 @@ def run(root, args):
                 request(public,404)
                 request(private,204,{},login['csrf_token'],'DELETE')
                 page.goto(base+'/admin?tab=page-S09')
-                drop=page.get_by_role('button',name='Click or drop one file to upload')
+                drop=page.get_by_role('button',name='Click or drop files to upload')
                 expect(drop).to_be_enabled()
                 dropped=page.evaluate_handle('''() => {
                     const dt = new DataTransfer();
@@ -853,7 +883,23 @@ def run(root, args):
                 pdf_link=generated.get_attribute('href')
                 assert pdf_link.startswith(base+api+f'media/{pdf}/temporary?')
                 assert page.request.get(pdf_link).body().startswith(b'%PDF')
-                request(api+f'media/{pdf}',204,{},token,'DELETE')
+                page.locator('.media-link .ant-modal-close').click()
+                page.route('**/api/admin/v1/media',lambda r:r.fulfill(status=503,json={'message':'Retry fixture'}),times=1)
+                files.locator('input[type=file]').set_input_files([dict(name=f'batch-{i}.png',mimeType='image/png',buffer=png) for i in (1,2)])
+                report=page.locator('.upload-report')
+                expect(report).to_contain_text('Retry fixture')
+                expect(report).to_contain_text('Uploaded #')
+                report.get_by_role('button',name='Retry failed files').click()
+                expect(report).not_to_be_visible()
+                expect(files.locator('tbody tr.ant-table-row')).to_have_count(3)
+                assert library('search=batch-')==2
+                files.locator('thead input[type=checkbox]').first.check()
+                page.get_by_role('button',name='Delete selected (3)').click()
+                expect(page.locator('.delete-media')).to_contain_text('library-check.pdf')
+                with page.expect_response(lambda r:r.url.endswith('/media') and r.request.method=='DELETE') as deleted:
+                    page.locator('.delete-media .ant-modal-footer .ant-btn-primary').click()
+                assert deleted.value.status==204,deleted.value.text()
+                expect(files.locator('tbody tr.ant-table-row')).to_have_count(0)
                 assert page.request.get(pdf_link).status==404
                 page.goto(base+'/admin?tab=page-S02')
                 expect(page.locator('.brand-preview')).to_contain_text('Sidebar')

@@ -240,7 +240,11 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 授予 `admin.media.view` 后，可用 `GET /media?page=1` 每页列出 20 条附件，用 `GET /media/{id}` 下载。`admin.media.upload` 允许向 `POST /media` 提交 `multipart/form-data` 的 `file` 字段，默认支持不超过 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功返回 201 和 `data.id`。`admin.media.delete` 允许调用 `DELETE /media/{id}`，成功返回 204。默认只能操作自己的附件，另授予 `admin.media.manage_all` 可跨账号操作。
 
-媒体库支持按文件名、图片或 PDF、上传者编号及引用状态组合筛选。例：`GET /media?page=1&search=logo&type=image&user_id=2&usage=used`。`type` 接受 `image` 或 `pdf`，`usage` 接受 `used` 或 `unused`，`user_id` 是正整数。筛选先受原文件权限限制，再计算分页总数。引用状态仅统计登记在后台的媒体引用，未引用不代表其他业务没有使用。可点击上传按钮或将单个文件拖到按钮上，均受当前格式及大小限制。
+媒体库支持按文件名、图片或 PDF、上传者编号及引用状态组合筛选。例：`GET /media?page=1&search=logo&type=image&user_id=2&usage=used`。`type` 接受 `image` 或 `pdf`，`usage` 接受 `used` 或 `unused`，`user_id` 是正整数。筛选先受原文件权限限制，再计算分页总数。引用状态仅统计登记在后台的媒体引用，未引用不代表其他业务没有使用。选择或拖放 1～20 个文件即可上传。后台逐个调用原上传接口并显示结果，重试仅提交失败项。每个文件分别校验权限、格式、大小和目标目录。
+
+执行 `./artisan migrate` 后，可勾选文件批量删除。`DELETE /media` 接收 `{"ids":[1,2]}`，要求 1～100 个不重复的正整数。批删和清理均需要 `admin.media.view` 与 `admin.media.delete`。范围外或缺失的文件返回 404，仍有后台引用时返回 409，整批保留。
+
+单删与批删先在事务内移除附件并登记磁盘清理，再删除实际文件。204 表示清理完成；202 的 `data.pending` 列出尚未清理的编号，此时附件已不可下载。修复存储问题后在媒体库点击“重试清理”，或用 `GET /media/cleanup` 获取当前可处理的前 100 个编号，向 `POST /media/cleanup` 提交 `{"ids":[2]}`。重试不接受存储路径。
 
 执行 `./artisan migrate` 后，旧附件归入“未归档”。媒体库目录是按所有者划分的单层分类。移动不会修改存储路径、所有者、下载地址或已发布的图片。选择目录后上传可直接归档到自己的目录；勾选一项或多项后用“移动到”重新归档。
 

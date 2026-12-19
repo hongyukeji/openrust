@@ -938,10 +938,11 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
     </Drawer></div>
 }
 
-const [images,used,unused,dropFile,oneFile]=language==='zh-Hans'?
-    ['图片','已引用','未引用','点击或拖入单个文件上传','每次请选择一个文件']:language==='zh-Hant'?
-    ['圖片','已引用','未引用','按一下或拖入單個檔案上傳','每次請選擇一個檔案']:
-    ['Images','In use','Unused','Click or drop one file to upload','Select one file at a time']
+const [images,used,unused,dropFile,fileLimit,deleteFiles,blockedFiles,cleanupLabel,cleanupNote,uploadReport,retryFiles,uploaded,waiting,removeNote]=language==='zh-Hans'?
+    ['图片','已引用','未引用','点击或拖入文件上传','每次请选择 1～20 个文件','批量删除','请先取消勾选仍被引用的文件','重试清理','已从媒体库移除，磁盘文件待清理','上传结果','重试失败项','已上传','等待上传','确认永久删除以下文件？']:language==='zh-Hant'?
+    ['圖片','已引用','未引用','按一下或拖入檔案上傳','每次請選擇 1～20 個檔案','批次刪除','請先取消勾選仍被引用的檔案','重試清理','已從媒體庫移除，磁碟檔案待清理','上傳結果','重試失敗項','已上傳','等待上傳','確認永久刪除以下檔案？']:
+    ['Images','In use','Unused','Click or drop files to upload','Select 1–20 files at a time','Delete selected','Deselect files still in use first','Retry cleanup','Removed from the library; disk cleanup pending','Upload results','Retry failed files','Uploaded','Waiting','Permanently delete these files?']
+type UploadItem={file:File;id?:number;error?:string}
 type MediaFolder=Pick<Attachment,'id'|'name'|'user_id'>
 const [linkLabel,linkNote,minutesLabel,expiresLabel,generateLink]=language==='zh-Hans'?
     ['临时链接','仅已登录且有权下载此文件的用户可用。','有效期（分钟）','到期时间','生成链接']:language==='zh-Hant'?
@@ -974,6 +975,10 @@ const [folderLabel,allFiles,rootFolder,newFolder,renameFolder,removeFolder,moveF
 function Media({abilities,user}:{abilities:string[];user?:number}) {
     const view=abilities.includes('admin.media.view')
     const organize=abilities.includes('admin.media.upload')
+    const canDelete=abilities.includes('admin.media.delete')
+    const [pending,setPending]=useState<number[]>([])
+    const [report,setReport]=useState<UploadItem[]>([])
+    const [deleting,setDeleting]=useState<Attachment[]>([])
     const [folders,setFolders]=useState<MediaFolder[]>([])
     const [sharing,share]=useState<Attachment>()
     const [folder,setFolder]=useState(-1)
@@ -992,6 +997,8 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
     const [busy,setBusy] = useState(false)
     const {message} = App.useApp()
     async function loadFolders(){setFolders((await request<MediaFolder[]>('media/folders')).data)}
+    async function loadPending(){setPending((await request<number[]>('media/cleanup')).data)}
+    useEffect(()=>{if(view&&canDelete)loadPending().catch(e=>message.error(e.message));else setPending([])},[view,canDelete,abilities.includes('admin.media.manage_all')])
     useEffect(()=>{if(view)loadFolders().catch(e=>message.error(e.message))},[view,abilities.includes('admin.media.manage_all')])
     function openFolder(id:number){setFolder(id);select([])}
     async function organizeFiles(action:'save'|'remove'|'move'){
@@ -1010,32 +1017,57 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             message.success(rowText.success);await loadFolders()
         }catch(e){message.error((e as Error).message)}finally{setBusy(false)}
     }
-    async function mutate(file:File | number) {
+    async function removeFiles(ids:number[],action:'single'|'batch'|'retry') {
+        if(busy)return
         setBusy(true)
         try {
-            if (typeof file === 'number') {
-                await request(`media/${file}`, 'DELETE')
-                message.success(rowText.success)
-            } else {
+            const path=action==='retry'?'media/cleanup':action==='batch'?'media':`media/${ids[0]}`
+            const result=await request<{pending:number[]}|undefined>(path,action==='retry'?'POST':'DELETE',action==='single'?undefined:{ids})
+            if(result.data?.pending.length)message.warning(cleanupNote)
+            else message.success(rowText.success)
+        }catch(e){message.error((e as Error).message)}finally{
+            setDeleting([]);select([]);setBusy(false)
+            loadPending().catch(e=>message.error(e.message));table.current?.reload(true)
+        }
+    }
+    async function upload(files:File[]){
+        if(busy||!canUpload)return
+        if(!files.length||files.length>20){message.warning(fileLimit);return}
+        setBusy(true)
+        const items:UploadItem[]=files.map(file=>({file}))
+        if(files.length>1)setReport(items)
+        for(const [i,{file}] of items.entries()){
+            try{
                 uploadPolicy.check(file)
-                const data = new FormData()
-                data.append('file',file)
-                await request(folder>0?`media?folder_id=${folder}`:'media','POST',data)
-                message.success(rowText.success)
-            }
-            select([]);await table.current?.reload(true)
-        } catch (e) {
-            message.error(e instanceof RequestError ? e.fields?.file?.[0] ?? e.message : (e as Error).message)
-        } finally { setBusy(false) }
+                const data=new FormData();data.append('file',file)
+                const result=await request<{id:number}>(folder>0?`media?folder_id=${folder}`:'media','POST',data)
+                items[i]={file,id:result.data.id}
+            }catch(e){items[i]={file,error:e instanceof RequestError?e.fields?.file?.[0]??e.message:(e as Error).message}}
+            if(files.length>1||items[i].error)setReport([...items])
+            else {setReport([]);message.success(rowText.success)}
+        }
+        setBusy(false);select([]);await table.current?.reload(true)
     }
     if (!abilities.includes('admin.media.view')) return <Alert type="warning" title={directoryLabels.noAccess}/>
     return <>
+    {canDelete&&pending.length>0&&<Alert className="pending-media" type="warning" title={`${cleanupNote} (${pending.length})`} action={<Button loading={busy} onClick={()=>removeFiles(pending,'retry')}>{cleanupLabel}</Button>}/>}
+    <Modal className="upload-report" open={report.length>0} title={`${uploadReport} (${report.filter(r=>r.id||r.error).length}/${report.length})`} closable={!busy} onCancel={()=>{if(!busy)setReport([])}} footer={<Space wrap>
+        {report.some(r=>r.error)&&<Button disabled={busy||!canUpload} onClick={()=>upload(report.filter(r=>r.error).map(r=>r.file))}>{retryFiles}</Button>}
+        <Button type="primary" disabled={busy} onClick={()=>setReport([])}>{language==='zh-Hans'?'关闭':language==='zh-Hant'?'關閉':'Close'}</Button>
+    </Space>}>
+        {report.map(({file,id,error},i)=><p key={i} style={{overflowWrap:'anywhere'}}><bdi>{file.name}</bdi> · <Typography.Text type={error?'danger':id?'success':'secondary'}>{error??(id?`${uploaded} #${id}`:waiting)}</Typography.Text></p>)}
+    </Modal>
+    <Modal className="delete-media" open={deleting.length>0} title={removeNote} okText={deleteFiles} okButtonProps={{danger:true}} confirmLoading={busy} onCancel={()=>{if(!busy)setDeleting([])}} onOk={()=>removeFiles(deleting.map(f=>f.id),'batch')}>
+        {deleting.map(file=><p key={file.id} style={{overflowWrap:'anywhere'}}>#{file.id} · <bdi>{file.name}</bdi></p>)}
+    </Modal>
     <Space wrap className="media-folders" style={{marginBottom:12}}>
         <Select aria-label={folderLabel} style={{width:210}} showSearch={{optionFilterProp:'label'}} value={folder} disabled={busy} onChange={openFolder} options={[{value:-1,label:allFiles},unfiled,...choices]}/>
         {organize&&<Button disabled={busy} onClick={()=>{edit(null);setName('')}}>{newFolder}</Button>}
         {organize&&currentFolder&&<Button disabled={busy} onClick={()=>{edit(currentFolder);setName(currentFolder.name)}}>{renameFolder}</Button>}
         {currentFolder&&abilities.includes('admin.media.delete')&&<Popconfirm title={`${removeFolder} · ${currentFolder.name}`} onConfirm={()=>organizeFiles('remove')}><Button disabled={busy} danger>{removeFolder}</Button></Popconfirm>}
         {organize&&<Button disabled={!selected.length||busy} onClick={()=>{target(undefined);move(true)}}>{moveFiles} ({selected.length})</Button>}
+        {canDelete&&<Button danger disabled={!selected.length||busy||selected.some(f=>f.references.length>0)} onClick={()=>setDeleting(selected)}>{deleteFiles} ({selected.length})</Button>}
+        {canDelete&&selected.some(f=>f.references.length>0)&&<small>{blockedFiles}</small>}
     </Space>
     {sharing&&<MediaLink file={sharing} close={()=>share(undefined)}/>}
     <Modal open={editing!==undefined} title={editing?renameFolder:newFolder} confirmLoading={busy} okButtonProps={{disabled:!name.trim()}} onCancel={()=>edit(undefined)} onOk={()=>organizeFiles('save')}>
@@ -1046,7 +1078,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
         <p>{moveNote}</p>
     </Modal>
     <ProTable<Attachment,{name?:string;type?:string;user_id?:number;usage?:string}> key={folder} className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
-        rowSelection={organize?{selectedRowKeys:selected.map(f=>f.id),onChange:(_,rows)=>select(rows)}:false}
+        rowSelection={organize||canDelete?{selectedRowKeys:selected.map(f=>f.id),onChange:(_,rows)=>select(rows)}:false}
         onChange={()=>select([])} onSubmit={()=>select([])} onReset={()=>select([])}
         scroll={{x:'max-content'}} aria-label={listTitles.files} onRequestError={e => message.error(e.message)}
         request={async ({current,name,type,user_id,usage}) => {
@@ -1059,19 +1091,17 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             const result = await request<Attachment[]>(`media?${query}`)
             return {data:result.data,total:result.meta?.total,success:true}
         }} toolBarRender={() => canUpload ? [
-            <input hidden key="file" type="file" ref={picker} accept={uploadPolicy.accept} onChange={e => {
-                const file = e.target.files?.[0]
+            <input hidden key="file" type="file" multiple ref={picker} accept={uploadPolicy.accept} onChange={e => {
+                const files = Array.from(e.target.files??[])
                 e.target.value = ''
-                if (file) mutate(file)
+                if (files.length) upload(files)
             }}/>,
             <small key="policy">{uploadPolicy.hint}</small>,
             <Button key="upload" disabled={!uploadPolicy.accept} type="primary" loading={busy} onClick={() => picker.current?.click()}
                 onDragOver={e=>e.preventDefault()} onDrop={e=>{
                     e.preventDefault()
                     if(busy||!uploadPolicy.accept)return
-                    const files=e.dataTransfer.files
-                    if(files.length!==1){message.warning(oneFile);return}
-                    mutate(files[0])
+                    upload(Array.from(e.dataTransfer.files))
                 }}>{dropFile}</Button>
         ] : []} columns={[
             {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}`}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
@@ -1084,7 +1114,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
                 <Button type="link" onClick={()=>share(row)}>{linkLabel}</Button>
-                {abilities.includes('admin.media.delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(row.id)}>
+                {canDelete && <Popconfirm title={rowText.deletePrompt} onConfirm={() => removeFiles([row.id],'single')}>
                     <Button type="link" disabled={busy||!!row.references?.length} danger>{rowText.remove}</Button>
                 </Popconfirm>}
             </Space>},

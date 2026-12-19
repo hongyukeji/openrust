@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S09 批量上传、批删与磁盘清理重试
+
+选择或拖放 1～20 个文件后逐个复用上传接口，显示逐项结果并只重试失败文件。`DELETE /media` 复用 `bulk_ids`，逐项检查范围并按编号加锁，缺失、越权或仍有引用时整批保留。迁移 `2026_12_19_000013_create_admin_media_cleanup` 支持单删和批删在同一事务内移除附件并登记清理，提交后删除原件。磁盘清理失败返回 202，`GET/POST /media/cleanup` 仅按授权编号查询或重试，不向客户端返回路径。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。数据库触发器拒绝删除时两个原件及记录保留；实测磁盘路径被目录占用时仅失败项待清理，恢复后重试成功。Chromium 模拟首项 503，重试后两文件均仅一份，批量确认删除三件后临时链接 404。module-admin 全特性 34 通过 3 忽略，含混入他人附件、清理记录隔离及撤权。严格 Clippy、格式、前端、三语检查通过。18889 副本迁移两次，1440px 多选上传，390px 批删、刷新后重试清理和作者隔离通过。18888 备份部署 `app-DCYVeRTm.js`，原 35 表逐行核对，仅新增迁移记录及空清理表。尚未验跨库并发、进程中断、外部盘及网络响应丢失时的上传去重。
+
 ## 2026-12-19 S09 登录后临时下载
 
 `POST /media/{record}/link` 仅接受 1～60 分钟，复用 `Url::temporary_signed_route` 和 `signed:relative`。签发受审计，不写入链接。下载再次检查当前账号准入、`admin.media.view` 及附件所有权范围。前端显示到期时间，可复制或下载。链接不会授予他人访问权限。
