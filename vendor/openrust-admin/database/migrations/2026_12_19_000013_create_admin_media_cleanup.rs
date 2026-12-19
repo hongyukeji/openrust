@@ -4,20 +4,21 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000011_create_admin_media_references.rs",
-    &References,
+    "vendor/openrust-admin/database/migrations/2026_12_19_000013_create_admin_media_cleanup.rs",
+    &Cleanup,
 )];
-struct References;
-impl Migration for References {
+
+struct Cleanup;
+impl Migration for Cleanup {
     fn up<'a>(&'a self, c: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             c.get_schema_builder()
-                .create("admin_media_references", |t| {
-                    t.string("settings_group", 100);
-                    t.string("field_name", 100);
+                .create("admin_media_cleanup", |t| {
                     t.unsigned_big_integer("media_id");
-                    t.unique(&["settings_group", "field_name"], Some("admin_media_slot"));
-                    t.index(&["media_id"], None);
+                    t.unsigned_big_integer("user_id");
+                    t.string("path", 180);
+                    t.unique(&["media_id"], None);
+                    t.index(&["user_id", "media_id"], None);
                 })
                 .await
         })
@@ -25,7 +26,7 @@ impl Migration for References {
     fn down<'a>(&'a self, c: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             c.get_schema_builder()
-                .drop_if_exists("admin_media_references")
+                .drop_if_exists("admin_media_cleanup")
                 .await
         })
     }

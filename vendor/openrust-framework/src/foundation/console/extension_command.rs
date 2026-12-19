@@ -284,7 +284,7 @@ impl Command for Manage {
 impl Manage {
     fn admin_next_steps(&self, feature: &str, output: &mut Output) {
         if self.operation == Operation::Install && matches!(feature, "admin" | "admin-api") {
-            output.info("后台和资源框架位于 modules/admin。依次运行 cargo build --locked、./artisan migrate、./artisan admin:user --create（已有用户请改用 ./artisan admin:user 用户编号）。\n");
+            output.info("后台和资源框架位于 vendor/openrust-admin。依次运行 cargo build --locked、./artisan migrate、./artisan admin:user --create（已有用户请改用 ./artisan admin:user 用户编号）。\n");
             output.info("业务开发：./artisan make:module Shop。外部服务按需配置连接和凭据。\n");
         }
     }

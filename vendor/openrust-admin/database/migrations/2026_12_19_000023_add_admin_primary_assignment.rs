@@ -4,30 +4,30 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000021_add_admin_position_codes.rs",
-    &PositionCodes,
+    "vendor/openrust-admin/database/migrations/2026_12_19_000023_add_admin_primary_assignment.rs",
+    &PrimaryAssignment,
 )];
 
-struct PositionCodes;
-const TABLE: &str = "admin_positions";
-const INDEX: &str = "admin_positions_code_unique";
+struct PrimaryAssignment;
+const TABLE: &str = "admin_assignments";
+const INDEX: &str = "admin_assignments_one_primary";
 
-impl Migration for PositionCodes {
+impl Migration for PrimaryAssignment {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.schema();
-            // NULL 表示由原主键生成编码。旧岗位和任职不需要逐条改写。
-            if !schema.has_column(TABLE, "code").await? {
+            // 1 表示主职；NULL 不参与唯一冲突。升级时不擅自指定旧任职的优先级。
+            if !schema.has_column(TABLE, "is_primary").await? {
                 schema
                     .table(TABLE, |t| {
-                        t.string("code", 64).nullable();
+                        t.integer("is_primary").nullable();
                     })
                     .await?;
             }
             if !schema.has_index(TABLE, INDEX).await? {
                 schema
                     .table(TABLE, |t| {
-                        t.unique(&["code"], Some(INDEX));
+                        t.unique(&["user_id", "is_primary"], Some(INDEX));
                     })
                     .await?;
             }
@@ -45,10 +45,10 @@ impl Migration for PositionCodes {
                     })
                     .await?;
             }
-            if schema.has_column(TABLE, "code").await? {
+            if schema.has_column(TABLE, "is_primary").await? {
                 schema
                     .table(TABLE, |t| {
-                        t.drop_column(&["code"]);
+                        t.drop_column(&["is_primary"]);
                     })
                     .await?;
             }

@@ -4,6 +4,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 Admin 统一迁入官方扩展
+
+从 `363862bfc` 迁移，`vendor/openrust-admin/` 是唯一交付位置，以下旧记录按当时的目录与包名保留。参考固定上游 `docs/packages.md`、`src/container/registrar.rs` 与 `tests/migrations.rs` 的包级 Provider 和迁移注册，沿用本仓 `openrust-settings` 的相邻依赖和自动发现方式。完整保留 210 个文件，26 项迁移仅更新注册路径。`modules/` 保留博客、论坛及宿主业务模块；`make:module` 使用 `../../vendor/openrust-admin`。见[升级说明](../../../vendor/openrust-admin/README.md#从旧版升级)。
+
+macOS，构建守卫。`tests/optional_features.py` 逐项验证默认、弱引用、完整、纯 API、业务模块和反向依赖。完整预设经 `admin-api` 引入 `openrust-admin`，按根清单递归核对本地特性。`tests/admin_modules.py` 验证两种预设、模块列表与生成器。已用迁移前后 `admin,blog,forum` 两套独立制品重建包和配置缓存，沿用同一 SQLite 库及文件会话，验证迁移记录、登录身份、菜单和包清单。首次夹具在冻结端口后才动态选端口，改为先分配端口再生成配置缓存。
+
+`tests/admin_databases.py --require-modules` 在 SQLite、MySQL、PostgreSQL 通过重复迁移、指定路径回滚、双进程权限及并发操作。`tests/admin_storage.py` 通过私有 S3、原盘清理和回滚保护。`tests/admin_install.py --browser` 在文件会话及数据库会话＋队列模式均通过。工作区格式、TypeScript、前端构建、三语正文和双挂载点各 6876 个章节锚点通过，嵌入产物与迁移前相同。触及 32 GB 停线时守卫持锁释放 29,597,806,592 字节。
+
+`cargo test --locked -p openrust-admin --all-features` 49 通过、3 个预览忽略；工作区严格 Clippy、纯 API、`tests/admin_sms.py --redis-cache` 通过。`tests/admin_upgrade.py --from-module` 使用旧版定制宿主及新包分别编译，复用部署目录，核对迁移编号、批次、菜单、任职、已有登录会话、自定义组件和撤权。Shop 安装预检触及磁盘停线，将已停用的预检目录移出可弃置测试输出后守卫释放 28,772,384,768 字节；编译夹具改用独立目录。重跑遇到 `tests/support/webhooks/mass_pruning.rs` 事务回调类型不匹配，需合入 `8d19be52a` 后再验。
+
 ## 2026-12-19 U05 菜单树检索与并发编辑
 
 基线 `9dd3e96ea`。对照固定上游 `docs/queries.md`、`tests/database_writes.rs` 的 `lock_for_update`，复用 `role_api::begin_access_change` 处理 SQLite 延迟事务；通过锁住内置角色串行化首次写空菜单表。沿用 Ant Design 6.7.4 Tree，搜索不改变提交范围。`PUT /menus` 允许旧客户端省略 `original`；传入时按可见子集比较顺序、名称和分组，快照冲突 409，资源键集合不符 422。

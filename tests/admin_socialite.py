@@ -131,7 +131,7 @@ def run(root):
         with tarfile.open(fileobj=archive.stdout, mode='r|') as files:
             files.extractall(root, filter='data')
     assert archive.returncode == 0
-    for package_dir in ('modules/admin/src', 'modules/admin/resources/assets','vendor/openrust-fortify/src','vendor/openrust-fortify/stubs'):
+    for package_dir in ('vendor/openrust-admin/src', 'vendor/openrust-admin/resources/assets','vendor/openrust-fortify/src','vendor/openrust-fortify/stubs'):
         shutil.copytree(package_dir, root / package_dir, dirs_exist_ok=True)
     package = root / 'vendor/openrust-fortify'
     def replace(path, old, new):
@@ -141,7 +141,7 @@ def run(root):
     replace(package / 'Cargo.toml', '[dev-dependencies]', '''[dev-dependencies]
 openrust-activitylog = { path = "../openrust-activitylog" }
 openrust-settings = { path = "../openrust-settings" }
-module-admin = { path = "../../modules/admin", default-features = false, features = ["ui", "activitylog", "settings"] }''')
+openrust-admin = { path = "../openrust-admin", default-features = false, features = ["ui", "activitylog", "settings"] }''')
     replace(package / 'tests/starter_ui.rs', '.with_providers(vec![',
             '.with_providers(openrust_activitylog::package_providers()).with_providers(openrust_settings::package_providers()).with_providers(openrust_admin::package_providers()).with_providers(vec![')
     with (package / 'tests/starter_ui/socialite.rs').open('a') as test:

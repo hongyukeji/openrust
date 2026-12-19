@@ -9,9 +9,9 @@
 - [入口](src/lib.rs)：包发现调用 `openrust_admin::package_providers()`，由 `AdminServiceProvider` 统一装配后台和资源框架。
 - [品牌设置](src/brand.rs)：使用 `SettingsPage` 声明可编辑字段。未安装设置服务时跳过该分组。
 - [菜单](src/menus.rs)、[团队与角色](src/role_api.rs)、[组织](src/organization_api.rs)、[运维](src/operations.rs)：从面板接口获取当前用户可见的资源和能力，每个操作独立鉴权。
-- [通用资源接口](src/resource.rs)：业务模块依赖 `module-admin`，由 `openrust_admin::register_resource!` 登记。新增业务无需改后台路由或 React 入口。参考[博客](../blog/src/lib.rs)和[论坛](../forum/src/lib.rs)。
-- [前端源码](resources/js/)和[嵌入制品](resources/assets/)同属产品模块。修改前端时在 `resources/js` 运行 `npm ci`、`npm run build`，一并提交生成文件。部署只需编译后制品。纯 API 模式不注册界面路由和静态资源。
+- [通用资源接口](src/resource.rs)：业务模块依赖 `openrust-admin`，由 `openrust_admin::register_resource!` 登记。新增业务无需改后台路由或 React 入口。参考[博客](../../modules/blog/src/lib.rs)和[论坛](../../modules/forum/src/lib.rs)。
+- [前端源码](resources/js/)和[嵌入制品](resources/assets/)同属此扩展。修改前端时在 `resources/js` 运行 `npm ci`、`npm run build`，一并提交生成文件。部署只需编译后制品。纯 API 模式不注册界面路由和静态资源。
 
 ## 从旧版升级
 
-同步根清单、锁文件、框架及 `modules/`。已有同级业务模块把原后台依赖替换为 `module-admin = { path = "../admin", default-features = false }`。原 `openrust_admin::Resource`、页面宏及 API 路径沿用原名；原 `module_admin::` 导入改为 `openrust_admin::`。核对并迁移旧包中的定制后移除旧包，更新锁文件并重新编译。备份数据库后正常运行 `migrate`，已有表和迁移记录继续使用。
+同步根清单、锁文件及 `vendor/`，保留宿主启用的特性。`modules/` 下的业务模块把原后台依赖替换为 `openrust-admin = { path = "../../vendor/openrust-admin", default-features = false }`。原 `openrust_admin::Resource`、页面宏及 API 路径沿用原名；更早的 `module_admin::` 导入改为 `openrust_admin::`。迁出定制后移除旧的 `modules/admin/`，更新锁文件并重新编译。备份数据库后正常运行 `migrate`，已有表和迁移记录继续使用。

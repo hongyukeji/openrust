@@ -4,6 +4,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from support.cargo_features import feature_entries
+
 ROOT = Path(__file__).resolve().parents[1]
 AWS = {name: {"aws-config", f"aws-sdk-{name}"} for name in ("s3", "sqs", "ses", "sesv2", "dynamodb")}
 IMAGE = {"image", "jixel"}
@@ -38,24 +40,16 @@ def check(features, expected):
     dependencies = {line.split()[0] for line in lines if line}
     framework = next(line for line in lines if line.startswith("openrust-framework "))
     enabled = set(framework.rsplit("|", 1)[1].removesuffix(" (*)").split(","))
-    search = bool({"search", "scout"}.intersection(features.split(",")))
+    entries = set(feature_entries(MANIFEST["features"], features.split(",") if features else []))
+    search = "openrust/search" in entries or "dep:openrust-scout" in entries
     assert ("search" in enabled) == search, (features, "framework search", enabled)
     actual = TRACKED & dependencies
     assert actual == expected, (features, "missing", expected - actual, "unexpected", actual - expected)
-    pending = features.split(",") if features else []
-    visited = set()
     expected_extensions = set()
-    while pending:
-        feature = pending.pop()
-        if feature in visited:
-            continue
-        visited.add(feature)
-        for entry in MANIFEST["features"].get(feature, []):
-            if entry in MANIFEST["features"]:
-                pending.append(entry)
-            dependency = entry.removeprefix("dep:").split("/", 1)[0]
-            if dependency in EXTENSIONS:
-                expected_extensions.add(EXTENSIONS[dependency])
+    for entry in entries:
+        dependency = entry.removeprefix("dep:").split("/", 1)[0]
+        if dependency in EXTENSIONS:
+            expected_extensions.add(EXTENSIONS[dependency])
     if "openrust-evm-wallet-vanity" in expected_extensions:
         expected_extensions.add("openrust-web3")
     actual_extensions = EXTENSION_PACKAGES & dependencies
@@ -70,12 +64,16 @@ if __name__ == "__main__":
     features = MANIFEST["features"]
     for name, dependency in EXTENSION_DEPENDENCIES.items():
         assert dependency.get("optional") is True, name
-        assert f"dep:{name}" in features[name.removeprefix("openrust-")], name
+        assert f"dep:{name}" in feature_entries(features, [name.removeprefix("openrust-")]), name
 
     check("", set())
     for feature, packages in DRIVERS.items():
         check(feature, packages)
-    for feature in sorted(features.keys() - DRIVERS.keys() - {"default", "horizon"}):
+    # 完整后台、纯 API 和依赖它的业务模块均启用所有驱动。
+    presets = {"admin", "admin-api", "blog", "forum"}
+    for feature in sorted(presets):
+        check(feature, TRACKED)
+    for feature in sorted(features.keys() - DRIVERS.keys() - presets - {"default", "horizon"}):
         check(feature, set())
     check("horizon", {"redis"})
     check("reverb,telescope,redis", {"redis"})
@@ -98,6 +96,8 @@ if __name__ == "__main__":
         ("avif", "rav1e", "openrust-framework"),
         ("horizon", "redis", "openrust-horizon"),
         ("inertia", "openrust-inertia", "openrust-framework"),
+        ("blog", "openrust-admin", "module-blog"),
+        ("forum", "openrust-admin", "module-forum"),
     ]:
         command = ["cargo", "tree", "--locked", "-p", "openrust", "-e", "normal",
                    "--features", selection, "--prefix", "none", "-i", package]

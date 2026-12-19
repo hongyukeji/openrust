@@ -11,7 +11,8 @@ import tomllib
 
 
 def run(root, binary):
-    for file in ['Cargo.toml', 'Cargo.lock', *(f'modules/{m}/Cargo.toml' for m in ['admin', 'blog', 'forum'])]:
+    for file in ['Cargo.toml', 'Cargo.lock', 'vendor/openrust-admin/Cargo.toml',
+                 'modules/blog/Cargo.toml', 'modules/forum/Cargo.toml']:
         (root / file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(file, root / file)
     db = root / 'app.sqlite'
@@ -44,7 +45,8 @@ def run(root, binary):
     call('make:module', 'Shop')
     updated = manifest.read_bytes()
     assert tomllib.loads(updated.decode())['features']['shop'] == ['admin-api', 'dep:module-shop']
-    assert 'shop' in call('module:list')
+    modules = call('module:list')
+    assert 'shop:' in modules and 'admin:' not in modules, modules
     for action in ['install', 'enable', 'disable']:
         assert 'shop' in call('module:' + action, 'Shop', '--dry-run')
     call('make:module', 'Shop', fail=True)
@@ -52,6 +54,8 @@ def run(root, binary):
     call('make:model', 'Product', '--module=Shop')
     call('make:controller', 'ProductController', '--module=Shop')
     src = root / 'modules/shop/src'
+    dependencies = tomllib.loads((src.parent / 'Cargo.toml').read_text())['dependencies']
+    assert dependencies['openrust-admin'] == {'path': '../../vendor/openrust-admin', 'default-features': False}
     assert (src / 'models/product.rs').is_file()
     assert (src / 'http/controllers/product_controller.rs').is_file()
     assert not (root / 'app').exists()
@@ -70,10 +74,11 @@ def run(root, binary):
                 snapshot.extractall(root, filter='data')
             assert archive.wait() == 0
         assert manifest.read_bytes() == updated
-        assert not (root / 'vendor/openrust-admin').exists()
+        assert not (root / 'modules/admin').exists()
         subprocess.run(['cargo', 'tree', '-q', '--offline', '--features', 'shop'], cwd=root,
                        stdout=subprocess.DEVNULL, check=True)
-        assert 'make:module' in call('install:admin')
+        instructions = call('install:admin')
+        assert 'make:module' in instructions and 'vendor/openrust-admin' in instructions
         installed = manifest.read_bytes()
         call('install:admin')
         assert manifest.read_bytes() == installed
@@ -91,7 +96,7 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         build = ['cargo', 'build', '-q', '--offline', '-p', 'openrust', '--features', 'shop']
         subprocess.run(build, cwd=root, check=True)
         binary = Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / binary.name
-        assert call('package:discover').split().count('module-admin') == 1
+        assert call('package:discover').split().count('openrust-admin') == 1
         status = call('install:list')
         for feature in capabilities - {'admin-excel'}:
             assert f'{feature}: 已启用，当前二进制已编译' in status, (feature, status)
@@ -107,5 +112,7 @@ async fn seed_shop() -> openrust::support::ProviderResult {
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as folder:
+    # 安装预检会在宿主内创建独立 Cargo 目录，不能嵌入守卫的可弃置测试输出目录。
+    parent = Path.cwd() / 'target/tmp' if '--compile' in sys.argv else os.environ['TMPDIR']
+    with tempfile.TemporaryDirectory(dir=parent, prefix='admin-modules-') as folder:
         run(Path(folder).resolve(), Path(sys.argv[1]).resolve())

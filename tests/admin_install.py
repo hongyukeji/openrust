@@ -290,7 +290,7 @@ def run(root, args):
             raise TimeoutError(base)
         for path in ['/admin', '/admin/articles']:
             request(path, 404 if args.api_only else 200)
-        assets = Path(__file__).resolve().parents[1] / 'modules/admin/resources/assets'
+        assets = Path(__file__).resolve().parents[1] / 'vendor/openrust-admin/resources/assets'
         for filename in ['admin.js', 'app.css']:
             content = request('/vendor/admin/' + filename, 404 if args.api_only else 200)
             if not args.api_only:
@@ -688,7 +688,7 @@ def run(root, args):
             assert all(item['resource'] != 'briefing' for item in json.loads(request(api + 'menus'))['data'])
         assert 'admin.users.export' in json.loads(request(api+'me'))['data']['abilities']
         packages=[p['name'] for p in json.loads(request(api+'dashboard/packages'))['data']]
-        assert packages.count('module-admin')==1 and 'openrust-admin' not in packages, packages
+        assert packages.count('openrust-admin')==1 and 'module-admin' not in packages, packages
         assert {'openrust-settings','openrust-activitylog','openrust-sms','openrust-horizon','openrust-pulse','openrust-telescope'} <= set(packages), packages
         if not args.inbox:
             assert json.loads(request(api+'notifications'))['data']==[]

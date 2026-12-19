@@ -2,6 +2,10 @@
 
 ## 未发布
 
+### 变更
+
+- Admin 统一作为 `vendor/openrust-admin` 官方扩展交付。已有业务模块请按[升级说明](vendor/openrust-admin/README.md#从旧版升级)更新 Cargo 依赖，Rust 导入仍为 `openrust_admin`。
+
 ### 新增
 
 - 框架和同步发布的官方包从根 `Cargo.toml` 统一继承版本，三语发布页直接引用该来源；业务应用仍可独立设置版本。

@@ -4,7 +4,7 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000009_create_admin_dictionaries.rs",
+    "vendor/openrust-admin/database/migrations/2026_12_19_000009_create_admin_dictionaries.rs",
     &Dictionaries,
 )];
 struct Dictionaries;

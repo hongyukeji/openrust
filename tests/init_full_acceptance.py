@@ -22,6 +22,7 @@ import uuid
 from contextlib import ExitStack, contextmanager
 
 from build_guard import launch
+from support.cargo_features import feature_entries
 from support.installed_sources import check_installed_sources
 
 
@@ -369,7 +370,7 @@ def main():
     # 每个官方可选包必须被完整预设实际启用，新增依赖不能静默遗漏。
     optional = {name for name, dep in manifest_data["dependencies"].items()
                 if isinstance(dep, dict) and dep.get("optional") and name.startswith("openrust-")}
-    enabled_deps = {item[4:] for feature in preset_features for item in manifest_data["features"][feature]
+    enabled_deps = {item[4:] for item in feature_entries(manifest_data["features"], preset_features)
                     if item.startswith("dep:")}
     assert optional <= enabled_deps, optional - enabled_deps
     original_features = set(manifest_data["features"].get("default", []))

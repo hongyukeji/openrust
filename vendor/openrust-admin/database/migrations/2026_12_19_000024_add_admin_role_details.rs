@@ -4,30 +4,37 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000023_add_admin_primary_assignment.rs",
-    &PrimaryAssignment,
+    "vendor/openrust-admin/database/migrations/2026_12_19_000024_add_admin_role_details.rs",
+    &RoleDetails,
 )];
 
-struct PrimaryAssignment;
-const TABLE: &str = "admin_assignments";
-const INDEX: &str = "admin_assignments_one_primary";
+struct RoleDetails;
+const TABLE: &str = "admin_roles";
+const INDEX: &str = "admin_roles_code_unique";
 
-impl Migration for PrimaryAssignment {
+impl Migration for RoleDetails {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.schema();
-            // 1 表示主职；NULL 不参与唯一冲突。升级时不擅自指定旧任职的优先级。
-            if !schema.has_column(TABLE, "is_primary").await? {
+            // 未填写编码的旧角色沿用主键生成标识，不改动既有授权关系。
+            if !schema.has_column(TABLE, "code").await? {
                 schema
                     .table(TABLE, |t| {
-                        t.integer("is_primary").nullable();
+                        t.string("code", 64).nullable();
+                    })
+                    .await?;
+            }
+            if !schema.has_column(TABLE, "description").await? {
+                schema
+                    .table(TABLE, |t| {
+                        t.string("description", 500).default("");
                     })
                     .await?;
             }
             if !schema.has_index(TABLE, INDEX).await? {
                 schema
                     .table(TABLE, |t| {
-                        t.unique(&["user_id", "is_primary"], Some(INDEX));
+                        t.unique(&["code"], Some(INDEX));
                     })
                     .await?;
             }
@@ -45,12 +52,14 @@ impl Migration for PrimaryAssignment {
                     })
                     .await?;
             }
-            if schema.has_column(TABLE, "is_primary").await? {
-                schema
-                    .table(TABLE, |t| {
-                        t.drop_column(&["is_primary"]);
-                    })
-                    .await?;
+            for field in ["description", "code"] {
+                if schema.has_column(TABLE, field).await? {
+                    schema
+                        .table(TABLE, |t| {
+                            t.drop_column(&[field]);
+                        })
+                        .await?;
+                }
             }
             Ok(())
         })

@@ -4,12 +4,13 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000010_add_admin_department_parent.rs",
-    &DepartmentParent,
+    "vendor/openrust-admin/database/migrations/2026_12_18_000004_create_admin_todos.rs",
+    &Todos,
 )];
 
-struct DepartmentParent;
-impl Migration for DepartmentParent {
+struct Todos;
+
+impl Migration for Todos {
     fn up<'a>(
         &'a self,
         context: &'a mut MigrationContext,
@@ -17,13 +18,19 @@ impl Migration for DepartmentParent {
         Box::pin(async move {
             context
                 .get_schema_builder()
-                .table("admin_departments", |table| {
-                    table.unsigned_big_integer("parent_id").default(0_i64);
-                    table.index(&["parent_id"], None);
+                .create("admin_todos", |table| {
+                    table.id();
+                    table.unsigned_big_integer("owner_id");
+                    table.string("title", 160);
+                    table.long_text("content").nullable();
+                    table.string("priority", 16);
+                    table.string("status", 16);
+                    table.index(&["owner_id", "status", "id"], None);
                 })
                 .await
         })
     }
+
     fn down<'a>(
         &'a self,
         context: &'a mut MigrationContext,
@@ -31,10 +38,7 @@ impl Migration for DepartmentParent {
         Box::pin(async move {
             context
                 .get_schema_builder()
-                .table("admin_departments", |table| {
-                    table.drop_index_columns(&["parent_id"]);
-                    table.drop_column(&["parent_id"]);
-                })
+                .drop_if_exists("admin_todos")
                 .await
         })
     }

@@ -4,7 +4,7 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000014_add_admin_media_metadata.rs",
+    "vendor/openrust-admin/database/migrations/2026_12_19_000014_add_admin_media_metadata.rs",
     &Metadata,
 )];
 

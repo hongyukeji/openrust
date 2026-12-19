@@ -1,8 +1,9 @@
-"""从支持页面定制的首个修订升级独立后台，沿用数据库、会话和应用源码。"""
+"""从首个支持页面定制的修订或旧业务模块升级独立后台，沿用数据库、会话和应用源码。"""
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 
@@ -31,7 +32,8 @@ def run(tmp):
                DATABASE_URL='', DB_PREFIX='', SESSION_DRIVER='file', CACHE_STORE='file',
                QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4', **params)
     binary = deploy / ('main.exe' if os.name == 'nt' else 'main')
-    start = 'a431df246'
+    from_module = '--from-module' in sys.argv
+    start = '363862bfc' if from_module else 'a431df246'
     target = subprocess.check_output(['git', 'rev-parse', '--verify', os.environ.get('ADMIN_UPGRADE_TARGET', 'HEAD')], text=True).strip()
     print(start, '->', target, flush=True)
     snapshot(source, start)
@@ -39,7 +41,8 @@ def run(tmp):
     module = source / 'public/admin-components.js'
     custom = {path: path.read_bytes() for path in [module, source / 'app/briefing.rs',
                                                   source / 'app/mod.rs', source / 'config/mod.rs']}
-    asset = source / 'vendor/openrust-admin/resources/assets/admin.js'
+    previous = source / ('modules/admin' if from_module else 'vendor/openrust-admin')
+    asset = previous / 'resources/assets/admin.js'
     original_script = asset.read_bytes()
     (deploy / 'public').mkdir()
     shutil.copy2(module, deploy / 'public')
@@ -50,20 +53,34 @@ def run(tmp):
 
     for upgrade in [False, True]:
         if upgrade:
-            shutil.rmtree(source / 'vendor/openrust-admin')
+            shutil.rmtree(previous)
             snapshot(source, target, 'Cargo.toml', 'Cargo.lock', 'modules', 'vendor')
-            asset = source / 'modules/admin/resources/assets/admin.js'
+            assert not (source / 'modules/admin').exists()
+            asset = source / 'vendor/openrust-admin/resources/assets/admin.js'
             assert all(path.read_bytes() == data for path, data in custom.items())
-            assert asset.read_bytes() != original_script
+            if not from_module:
+                assert asset.read_bytes() != original_script
         # 旧版本模型宏不包含新框架的版本写入接口，使用独立的过程宏构建指纹。
-        macro_profile = [] if upgrade else ['--config', 'profile.dev.package.openrust-routing-macros.opt-level=1']
+        macro_profile = [] if upgrade or from_module else ['--config', 'profile.dev.package.openrust-routing-macros.opt-level=1']
         subprocess.run(['cargo', 'build', *macro_profile, '-q', '--locked', '-p', 'openrust', '--features', 'admin'],
                        cwd=source, check=True)
         staged = binary.with_suffix('.new')
         shutil.copy2(Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / binary.name, staged)
         staged.replace(binary)
         assert b'briefing' in artisan('route:list')
+        if upgrade or from_module:
+            packages = artisan('package:discover').split()
+            assert packages.count(b'openrust-admin' if upgrade else b'module-admin') == 1
+            assert (b'module-admin' if upgrade else b'openrust-admin') not in packages
         artisan('migrate', '--force')
+        if from_module:
+            records = sql("SELECT id || ':' || batch || ':' || migration FROM migrations WHERE migration LIKE '%admin%' ORDER BY id")
+            if upgrade:
+                assert records[:len(original_records)] == original_records
+                assert len(records) == len({row.split(':', 2)[2] for row in records})
+            else:
+                assert records
+                original_records = records
         if not upgrade:
             sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
             sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
@@ -82,7 +99,7 @@ def run(tmp):
                 writer.base = admin.base
                 assert admin.call('dashboard')['data']['links'] == []
             expected_assignment = {'department': 1, 'position': 1}
-            if upgrade:
+            if upgrade or from_module:
                 expected_assignment['primary'] = False
             assert admin.call('organization?user=2')['data']['assignments'] == [expected_assignment]
             assert menu in writer.call('menus')['data']

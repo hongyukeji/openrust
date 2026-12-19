@@ -3,7 +3,7 @@ use openrust::database::{
     migrations::{Migration, MigrationContext, MigrationEntry},
 };
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000008_create_admin_data_scopes.rs",
+    "vendor/openrust-admin/database/migrations/2026_12_19_000008_create_admin_data_scopes.rs",
     &Scopes,
 )];
 struct Scopes;

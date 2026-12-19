@@ -4,7 +4,7 @@
 
 ## 重新评审草案
 
-**模块边界**：Admin 的唯一源码和装配入口是 [modules/admin](../../../modules/admin/README.md)。一个 `module-admin` 包通过 `openrust_admin` 同时提供资源框架、产品、迁移、命令和管理 API。安装后可直接开始业务开发，完整与纯 API 预设共用框架及官方扩展能力。博客和论坛独立启用，见[模块指南](../../../modules/README.md)。
+**模块边界**：Admin 的唯一源码和装配入口是 [vendor/openrust-admin](../../../vendor/openrust-admin/README.md)。一个 `openrust-admin` 包通过 `openrust_admin` 同时提供资源框架、产品、迁移、命令和管理 API。安装后可直接开始业务开发，完整与纯 API 预设共用框架及官方扩展能力。博客和论坛独立启用，见[模块指南](../../../modules/README.md)。
 
 **框架全能力覆盖目标**：见[框架与官方扩展接入矩阵](admin-product.md#framework-coverage)。逐项区分默认管理、按需管理、只读诊断与底层复用。新增能力同步评估后台入口及独立 API；现有页面统计不代表框架集成已完成。
 
@@ -76,7 +76,7 @@
 | 开发者增加一种新业务 | `FieldType` 只有文本、长文本、整数、布尔；关联主要为只读 `BelongsTo`。菜单、待办和分类的专用交互不能证明其他资源也能复用 | 从空模型生成第二种资源，配置树选、附件、多对多、校验、权限和带参数动作；记录手写代码量。独立前端按导出契约完成相同操作，无需另写 CRUD 或复制授权逻辑 |
 | 运营和运维人员处理日常工作 | 有附件上传、部分日志、系统信息和路由查询；字典、公告、媒体引用、在线用户、失败任务等仍有断点 | 修改字典后表单和筛选同步生效；定向公告可追踪接收；文件被引用时有处理路径；失败任务可查原因、授权重试、核对结果与审计 |
 
-核查入口：根 `Cargo.toml` 的 `admin`、`admin-api`；`modules/admin/src/` 下的 `resource.rs::visible`、`settings.rs`、`relation.rs`、`openapi.rs`；`tests/admin_install.py`。18888 是已有业务和额外登记的宿主，不能用它的菜单推断空安装能力。
+核查入口：根 `Cargo.toml` 的 `admin`、`admin-api`；`vendor/openrust-admin/src/` 下的 `resource.rs::visible`、`settings.rs`、`relation.rs`、`openapi.rs`；`tests/admin_install.py`。18888 是已有业务和额外登记的宿主，不能用它的菜单推断空安装能力。
 
 ### 评审时需要的材料与验证方法
 
@@ -288,7 +288,7 @@
 ### ADMIN-00 原型任务与验收清单
 
 - [x] ADMIN-00.01 核对固定上游、框架公开契约、相邻扩展及回归测试，列出复用入口和缺口。
-- [x] ADMIN-00.02 建立 `modules/admin/` 扩展骨架，验证包发现、Provider 和真实 HTTP 路由。
+- [x] ADMIN-00.02 建立 `vendor/openrust-admin/` 扩展骨架，验证包发现、Provider 和真实 HTTP 路由。
 - [x] ADMIN-00.03 比较默认、完整后台、纯 API 三种编译组合。默认应用无后台专属依赖，纯 API 制品无后台页面和前端资产。
 - [x] ADMIN-00.04 用手写 `ArticleResource` 验证字段类型、读写与查询白名单、验证规则及独立发布动作。
 - [x] ADMIN-00.05 用真实 HTTP 验证文章增删改查、搜索、筛选、排序、分页、字段错误和越权写入拒绝。
@@ -336,7 +336,7 @@
 
 ## 开发与安装体验
 
-通过 `./artisan install:admin` 启用 `modules/admin/`，由包发现加载 `AdminServiceProvider`。复用[官方扩展安装器、包迁移和资源发布](../../../docs/zh-Hans/digging-deeper/packages.md)。安装器预检依赖、路由前缀和文件冲突，引导重编、迁移和创建首位管理员。用 `./artisan admin:user` 交互创建或授权已有用户，默认入口 `/admin`，不设置通用密码。通过 `vendor:publish` 按需发布配置、视图或资产，重装保留定制。
+通过 `./artisan install:admin` 启用 `vendor/openrust-admin/`，由包发现加载 `AdminServiceProvider`。复用[官方扩展安装器、包迁移和资源发布](../../../docs/zh-Hans/digging-deeper/packages.md)。安装器预检依赖、路由前缀和文件冲突，引导重编、迁移和创建首位管理员。用 `./artisan admin:user` 交互创建或授权已有用户，默认入口 `/admin`，不设置通用密码。通过 `vendor:publish` 按需发布配置、视图或资产，重装保留定制。
 
 通过 `./artisan make:admin-resource Article --generate` 读取已编译模型及 Schema，在 `app/admin/resources/article_resource.rs` 生成可编辑源码，登记 Rust 模块和资源。自动排除密码、令牌、密钥，写入字段单独列出。关联路径和不确定类型交给开发者确认。应用还可按需添加 `app/admin/` 下的 `pages`、`actions`、`widgets`、`filters`。
 

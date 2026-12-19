@@ -15,7 +15,7 @@ from admin_articles import Client, run as review_articles
 
 def customize(root, resource, db):
     # 保留生成器的模块、登记、路径和表单规则，复用文章夹具的范围及审核行为。
-    fixture = (root / 'modules/admin/tests/access.rs').read_text()
+    fixture = (root / 'vendor/openrust-admin/tests/access.rs').read_text()
     behavior = fixture.split('    const BELONGS_TO:', 1)[1].split('\n}', 1)[0]
     source = resource.read_text().split('    // 授权前', 1)[0]
     source = source.replace('    support::facades::Db,\n', '')

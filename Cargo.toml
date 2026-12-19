@@ -67,7 +67,7 @@ path = "main.rs"
 doc = false
 
 [features]
-sms = ["dep:openrust-sms", "module-admin?/sms"]
+sms = ["dep:openrust-sms", "openrust-admin?/sms"]
 search = ["openrust/search"]
 redis = ["openrust/redis", "openrust-telescope?/redis", "openrust-reverb?/redis"]
 s3 = ["openrust/s3"]
@@ -93,7 +93,7 @@ socialite = ["dep:openrust-socialite", "openrust-fortify?/socialite"]
 oidc = ["dep:openrust-oidc"]
 # 两种后台共用业务开发能力；业务模块、独立打包方式和运行时服务配置由宿主选择。
 admin-api = [
-    "dep:module-admin", "admin-excel", "settings", "activitylog",
+    "dep:openrust-admin", "admin-excel", "settings", "activitylog",
     "sanctum", "passport", "fortify", "socialite", "oidc",
     "grpc", "inertia", "minijinja", "reverb", "chat", "sms",
     "search", "scout", "redis", "s3", "sqs", "ses", "sesv2", "dynamodb", "image", "avif",
@@ -101,11 +101,11 @@ admin-api = [
     "localization-database", "translate", "pennant", "webhook-client", "webhook-server",
     "ai", "bedrock", "ai-gateway", "content-moderation", "pay", "cashier", "web3", "evm-wallet-vanity",
 ]
-admin = ["admin-api", "module-admin/ui"]
-admin-excel = ["module-admin?/excel"]
+admin = ["admin-api", "openrust-admin/ui"]
+admin-excel = ["openrust-admin?/excel"]
 blog = ["admin-api", "dep:module-blog"]
 forum = ["admin-api", "dep:module-forum"]
-settings = ["dep:openrust-settings", "module-admin?/settings"]
+settings = ["dep:openrust-settings", "openrust-admin?/settings"]
 localization-database = ["dep:openrust-localization-database"]
 translate = ["dep:openrust-translate"]
 ai = ["dep:openrust-ai"]
@@ -119,15 +119,15 @@ new-relic = ["dep:openrust-new-relic"]
 webhook-client = ["dep:openrust-webhook-client", "openrust-content-moderation?/webhooks"]
 webhook-server = ["dep:openrust-webhook-server"]
 cashier = ["dep:openrust-cashier"]
-activitylog = ["dep:openrust-activitylog", "module-admin?/activitylog"]
-horizon = ["dep:openrust-horizon", "module-admin?/horizon"]
+activitylog = ["dep:openrust-activitylog", "openrust-admin?/activitylog"]
+horizon = ["dep:openrust-horizon", "openrust-admin?/horizon"]
 pennant = ["dep:openrust-pennant"]
-pulse = ["dep:openrust-pulse", "module-admin?/pulse"]
+pulse = ["dep:openrust-pulse", "openrust-admin?/pulse"]
 scout = ["dep:openrust-scout"]
-telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "module-admin?/telescope"]
+telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "openrust-admin?/telescope"]
 
 [dependencies]
-module-admin = { path = "modules/admin", optional = true, default-features = false }
+openrust-admin = { path = "vendor/openrust-admin", optional = true, default-features = false }
 module-blog = { path = "modules/blog", optional = true }
 module-forum = { path = "modules/forum", optional = true }
 openrust-sms = { path = "vendor/openrust-sms", optional = true }

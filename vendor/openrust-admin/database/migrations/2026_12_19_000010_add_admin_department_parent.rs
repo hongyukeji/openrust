@@ -4,12 +4,12 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_18_000003_create_admin_suspensions.rs",
-    &Suspensions,
+    "vendor/openrust-admin/database/migrations/2026_12_19_000010_add_admin_department_parent.rs",
+    &DepartmentParent,
 )];
 
-struct Suspensions;
-impl Migration for Suspensions {
+struct DepartmentParent;
+impl Migration for DepartmentParent {
     fn up<'a>(
         &'a self,
         context: &'a mut MigrationContext,
@@ -17,14 +17,13 @@ impl Migration for Suspensions {
         Box::pin(async move {
             context
                 .get_schema_builder()
-                .create("admin_suspensions", |table| {
-                    table.unsigned_big_integer("user_id");
-                    table.unique(&["user_id"], None);
+                .table("admin_departments", |table| {
+                    table.unsigned_big_integer("parent_id").default(0_i64);
+                    table.index(&["parent_id"], None);
                 })
                 .await
         })
     }
-
     fn down<'a>(
         &'a self,
         context: &'a mut MigrationContext,
@@ -32,7 +31,10 @@ impl Migration for Suspensions {
         Box::pin(async move {
             context
                 .get_schema_builder()
-                .drop_if_exists("admin_suspensions")
+                .table("admin_departments", |table| {
+                    table.drop_index_columns(&["parent_id"]);
+                    table.drop_column(&["parent_id"]);
+                })
                 .await
         })
     }

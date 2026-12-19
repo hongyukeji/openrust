@@ -963,7 +963,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
     migration = '2026_12_19_000020_unique_admin_department_siblings'
     steps, = sql(f"SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')")
     assert int(steps)>0
-    rollback = ['migrate:rollback','--force',f'--step={steps}',f'--path=modules/admin/database/migrations/{migration}.rs']
+    rollback = ['migrate:rollback','--force',f'--step={steps}',f'--path=vendor/openrust-admin/database/migrations/{migration}.rs']
     result = subprocess.run([executable, 'artisan', *rollback], cwd=root, env=env, capture_output=True, timeout=45)
     assert result.returncode != 0 and sql(f"SELECT migration FROM migrations WHERE migration='{migration}'")==[migration]
     preserved = sql("SELECT id FROM admin_departments WHERE name='支持组' ORDER BY id")

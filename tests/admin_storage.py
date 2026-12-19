@@ -54,7 +54,7 @@ def run(root, binary, storage, request):
 
     def rollback(fail):
         steps, = sql(f"SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')")
-        artisan('migrate:rollback', '--force', f'--step={steps}', f'--path=modules/admin/database/migrations/{migration}.rs', fail=fail)
+        artisan('migrate:rollback', '--force', f'--step={steps}', f'--path=vendor/openrust-admin/database/migrations/{migration}.rs', fail=fail)
 
     artisan('migrate', '--force')
     sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")

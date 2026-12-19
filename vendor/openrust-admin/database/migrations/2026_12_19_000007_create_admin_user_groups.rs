@@ -4,7 +4,7 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000007_create_admin_user_groups.rs",
+    "vendor/openrust-admin/database/migrations/2026_12_19_000007_create_admin_user_groups.rs",
     &Groups,
 )];
 struct Groups;

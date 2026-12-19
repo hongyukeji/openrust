@@ -1,6 +1,6 @@
 # 管理後台與管理 API
 
-`modules/admin` 同時提供管理後台、Rust 資源開發框架、遷移與管理 API。完整模式提供 `/admin`，介面資源嵌入程式。使用獨立前端時，純 API 模式提供相同的資料與授權介面。目前使用應用程式的 `users` 資料表、整數主鍵與 Web 工作階段。
+`vendor/openrust-admin` 同時提供管理後台、Rust 資源開發框架、遷移與管理 API。完整模式提供 `/admin`，介面資源嵌入程式。使用獨立前端時，純 API 模式提供相同的資料與授權介面。目前使用應用程式的 `users` 資料表、整數主鍵與 Web 工作階段。
 
 用 `./artisan module:list` 比較預設啟用與實際編譯的模組。`install:blog` 和 `install:forum` 分別啟用對應資源及管理 API，介面另啟用 `admin`。建立本機模組時先執行 `./artisan make:module Shop`，再以 `cargo tree --features shop` 更新鎖定檔。`module:install Shop` 與 `module:enable Shop` 均啟用模組，停止所有副本、生產者、排程器和 Worker 後，執行 `module:disable Shop --offline` 停用並保留資料表。變更後重新編譯並重新啟動。在原始碼宿主中，`module:migrate Shop` 僅執行已登記的模組遷移，`module:seed Shop` 呼叫模組內的 `#[openrust::database::seeder(default)]` 函式。首次安裝先執行全域遷移以滿足相依性。`make:model`、`make:controller` 和 `make:admin-resource` 可用 `--module=Shop` 指定產生位置。
 
@@ -19,7 +19,7 @@ cargo build --locked
 
 後台預設關閉 Telescope 請求收集，避免向業務佇列寫入診斷工作。需要收集時設定 `TELESCOPE_ENABLED=true`，更新設定快取並重新啟動常駐程序。應用程式明確設定優先。
 
-Cargo 套件名為 `module-admin`，Rust 中使用 `openrust_admin`。從舊版升級時，同層業務模組改用 `module-admin = { path = "../admin", default-features = false }`，將 `module_admin::` 改成 `openrust_admin::`。保留原有 `openrust_admin::Resource` 和註冊巨集，更新鎖定檔、重新編譯並執行遷移。
+Cargo 套件名為 `openrust-admin`，Rust 中使用 `openrust_admin`。從 `modules/admin` 升級時，同步根目錄清單和 `vendor/`，保留已啟用的功能。`modules/` 下的業務模組將 `module-admin` 相依項目改為 `openrust-admin = { path = "../../vendor/openrust-admin", default-features = false }`。既有 `openrust_admin::Resource` 和註冊巨集可直接使用，更早的 `module_admin::` 匯入改為 `openrust_admin::`。移出自訂內容後移除舊目錄，更新鎖定檔並重新編譯。備份資料庫後執行 `./artisan migrate`，沿用既有遷移記錄。
 
 重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions`、`admin_menus` 和 `admin_media`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
 
@@ -122,7 +122,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在「郵件與簡訊」啟用後台 SMTP 並儲存寄件信箱與名稱。先在宿主設定 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 與憑證），依部署流程重新整理設定快取並重啟。此管道預設關閉，寄件人預設取 `mail.from`，不改變宿主預設郵件器。後台不接收或回傳 SMTP 密碼、連線字串或主機。
 
-`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，儲存、還原及試寄還需要 `admin.settings.ui_mail.update`。依設定協定提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。試寄時向 `POST /settings/ui_mail/send-test` 只傳 `revision`，使用已儲存設定與目前登入者的信箱。每人每分鐘最多 3 次請求。204 表示 SMTP 已接受郵件，不保證送達收件匣；409 表示未啟用或版本過期，502 或 503 表示投遞或設定失敗，429 表示限流。業務模組依賴啟用 `settings` 的 `module-admin` 後可呼叫 `openrust_admin::send_admin_mail(to, subject, body).await?` 傳送純文字郵件。
+`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，儲存、還原及試寄還需要 `admin.settings.ui_mail.update`。依設定協定提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。試寄時向 `POST /settings/ui_mail/send-test` 只傳 `revision`，使用已儲存設定與目前登入者的信箱。每人每分鐘最多 3 次請求。204 表示 SMTP 已接受郵件，不保證送達收件匣；409 表示未啟用或版本過期，502 或 503 表示投遞或設定失敗，429 表示限流。業務模組依賴啟用 `settings` 的 `openrust-admin` 後可呼叫 `openrust_admin::send_admin_mail(to, subject, body).await?` 傳送純文字郵件。
 
 `password_min` 和 `password_composition` 見[密碼與免密登入](#login-methods)。內建 Guard 依帳號和 IP 限流，達到上限繼續登入回傳 429；原路由限流仍生效。本人變更密碼、逐台登出和登出其他裝置共用每個帳號每分鐘 5 次的額度，建立成員獨立限制為每分鐘 10 次。Fortify 或宿主登入、改密及前台註冊由對應服務管理。
 

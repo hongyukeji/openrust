@@ -4,30 +4,23 @@ use openrust::database::{
 };
 
 pub(crate) static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-    "modules/admin/database/migrations/2026_12_19_000024_add_admin_role_details.rs",
-    &RoleDetails,
+    "vendor/openrust-admin/database/migrations/2026_12_19_000021_add_admin_position_codes.rs",
+    &PositionCodes,
 )];
 
-struct RoleDetails;
-const TABLE: &str = "admin_roles";
-const INDEX: &str = "admin_roles_code_unique";
+struct PositionCodes;
+const TABLE: &str = "admin_positions";
+const INDEX: &str = "admin_positions_code_unique";
 
-impl Migration for RoleDetails {
+impl Migration for PositionCodes {
     fn up<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = ctx.schema();
-            // 未填写编码的旧角色沿用主键生成标识，不改动既有授权关系。
+            // NULL 表示由原主键生成编码。旧岗位和任职不需要逐条改写。
             if !schema.has_column(TABLE, "code").await? {
                 schema
                     .table(TABLE, |t| {
                         t.string("code", 64).nullable();
-                    })
-                    .await?;
-            }
-            if !schema.has_column(TABLE, "description").await? {
-                schema
-                    .table(TABLE, |t| {
-                        t.string("description", 500).default("");
                     })
                     .await?;
             }
@@ -52,14 +45,12 @@ impl Migration for RoleDetails {
                     })
                     .await?;
             }
-            for field in ["description", "code"] {
-                if schema.has_column(TABLE, field).await? {
-                    schema
-                        .table(TABLE, |t| {
-                            t.drop_column(&[field]);
-                        })
-                        .await?;
-                }
+            if schema.has_column(TABLE, "code").await? {
+                schema
+                    .table(TABLE, |t| {
+                        t.drop_column(&["code"]);
+                    })
+                    .await?;
             }
             Ok(())
         })
