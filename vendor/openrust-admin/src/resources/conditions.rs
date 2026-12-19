@@ -55,6 +55,19 @@ impl Field {
 
 pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
     fields.iter().all(|field| {
+        if let Some(start) = field.range_start()
+            && (protected.contains(&field.name)
+                || protected.contains(&start)
+                || !fields.iter().any(|source| {
+                    source.name == start
+                        && source.kind == field.kind
+                        && source.write_rules.is_some()
+                        && source.control.is_none()
+                        && !source.only_when_required
+                }))
+        {
+            return false;
+        }
         let conditions = field.conditions();
         if field.only_when_required
             && (!field.allows_null()
@@ -138,11 +151,20 @@ impl PartialForm {
             let mut rules = Vec::new();
             let mut touched = input.get(target.name).is_some();
             let mut missing = Vec::new();
-            if target.write_rules.is_none_or(|rules| !rules.contains(':')) {
-                continue;
-            }
             if !touched {
                 missing.push(*target);
+            }
+            if let Some(start) = target.range_start() {
+                // 两端都传时已由普通表单验证。只传一端时，补齐锁内快照再比较。
+                if input.get(start).is_some() {
+                    touched = true;
+                } else if let Some(source) = form.iter().find(|f| f.name == start) {
+                    missing.push(*source);
+                }
+                if target.allows_null() {
+                    rules.push(Rule::nullable());
+                }
+                rules.push(Rule::after_or_equal(start));
             }
             for rule in target.conditional_rules() {
                 let Some((other, _)) = rule.required_if_parameters() else {

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 主表与子行的起止区间 {#linked-periods}
+
+- 03.02 基线 `996beca11`。对照固定上游 `e67594d1f` 的 `docs/validation.md`、`crates/http/src/validation/rules.rs` 及 [Filament 跨字段验证](https://filamentphp.com/docs/4.x/forms/validation)、[Ant Design 日期区间](https://ant.design/components/date-picker/)。`Field::after_or_equal("starts_on")` 用现有 `Rule::after_or_equal` 校验同一表单或子行的日期、UTC 时间点。保留独立列名、两端原始输入以及可空终点。终点存在则必须有起点。拒绝递归、来源缺失、类型不一致和单独授权的起点。设置项允许单独更新，不提供成对声明。
+- [隔离流程](#typed-editors)在 `admin-relations` 以 `cargo build --locked --features admin,blog,forum` 编译夹具，`admin-rel-dbs` 跑 `tests/admin_typed.py <制品> <驱动>`。SQLite、MySQL、PostgreSQL 各退出 0。真实 PATCH 只传一端，复用版本检查的锁内快照校验另一端。只填终点、倒序、保留终点清空起点、第二行差一秒都返回 422。检查失败前后的子行数量、日期和修订号，相等及两端逐次清除可保存。OpenAPI 主子字段标注 `x-admin-after-or-equal`。
+- 390px Chromium 覆盖纽约、上海、奥克兰，更新起点改变终点下限，原值不被覆盖。纽约夏令时跳变日按 UTC 保留到秒。初跑单一 UTC 标签定位冲突，改为各自验证两端。恢复正式模块重编，`tests/admin_relations.py` 四宽度、`tests/admin_install.py`（参数同上批）通过。`--package openrust-admin` 全功能 60 通过 3 忽略、最小模式 48 通过 2 忽略，`--final-checks` 全仓格式及严格 Clippy 通过。UI 构建、三语内容、VitePress、两基址各 6942 条锚点通过。见 `target/tmp/admin-relations/{typed66-*,utc66,linked66,combined66,browser66,install66,ui66,docs66,b66-*}.log`。无日期的时刻仍为独立控件，未覆盖跨午夜班次或按用户时区预约。
+
 ## 2026-12-20 表单选色与品牌复用 {#color-input}
 
 - 03.02 基线 `4e52e38c3`。核对 [Filament 颜色输入](https://filamentphp.com/docs/4.x/forms/color-picker)、[Ant Design ColorPicker](https://ant.design/components/color-picker/) 和固定上游 `e67594d1f` 的 `crates/http/src/validation/{rules,text}.rs`、`tests/validation_catalog.rs` 及 `docs/validation.md`。品牌设置沿用六位 RGB 约束，`Field::color()` 复用框架字符串、长度和十六进制规则，OpenAPI 同步。保留键盘手输、混合大小写和可空字段清除。

@@ -526,3 +526,47 @@ fn action_display_requires_a_real_unique_action_and_nonempty_text() {
         ));
     }
 }
+
+#[test]
+fn date_range_rejects_unknown_recursive_incompatible_or_protected_start() {
+    struct Period<const CASE: u8>;
+    impl<const CASE: u8> Resource for Period<CASE> {
+        const PATH: &'static str = "periods";
+        const ABILITY: &'static str = "period";
+        const PROTECTED_FIELDS: &'static [&'static str] =
+            if CASE == 3 { &["starts_on"] } else { &[] };
+        const FIELDS: &'static [Field] = &[
+            Field::new("id", "编号"),
+            Field::new("starts_on", "起点")
+                .kind(if CASE == 2 {
+                    FieldType::UtcDateTime
+                } else {
+                    FieldType::Date
+                })
+                .writable("nullable"),
+            Field::new("ends_on", "终点")
+                .kind(FieldType::Date)
+                .after_or_equal(match CASE {
+                    0 => "unknown",
+                    1 => "ends_on",
+                    _ => "starts_on",
+                })
+                .writable("nullable"),
+        ];
+        fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+            unreachable!()
+        }
+    }
+    let mut router = openrust::routing::Router::new();
+    for result in [
+        openrust_admin::register::<Period<0>>(&mut router),
+        openrust_admin::register::<Period<1>>(&mut router),
+        openrust_admin::register::<Period<2>>(&mut router),
+        openrust_admin::register::<Period<3>>(&mut router),
+    ] {
+        assert!(matches!(
+            result,
+            Err(openrust::routing::RoutingError::ExtensionRegistration { .. })
+        ));
+    }
+}

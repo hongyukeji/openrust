@@ -76,6 +76,7 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
         || T::FIELDS.iter().any(|f| {
             !valid(f.name)
                 || f.only_when_required
+                || f.range_start().is_some()
                 || !f.valid_options()
                 || !keys.insert(f.name)
                 || T::encrypted().contains(&f.name)

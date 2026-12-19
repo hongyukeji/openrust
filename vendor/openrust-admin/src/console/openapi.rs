@@ -163,6 +163,9 @@ pub(crate) fn field_schema<R: Resource>(
         if f.control == Some(FieldControl::Color) {
             schema["properties"][f.name]["pattern"] = json!("^#[a-fA-F0-9]{6}$");
         }
+        if let Some(start) = f.range_start() {
+            schema["properties"][f.name]["x-admin-after-or-equal"] = json!(start);
+        }
         if f.control == Some(FieldControl::Json) {
             schema["properties"][f.name]["contentMediaType"] = json!("application/json");
         }

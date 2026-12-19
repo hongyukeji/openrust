@@ -47,6 +47,7 @@ def prepare():
         Field::new("cost","费用").money("CNY",2).writable("nullable"),
         Field::new("weight","重量").decimal(5).writable("nullable"),
         Field::new("visited_on","访问日").kind(FieldType::Date).writable("nullable"),
+        Field::new("leaving_on","离开日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable"),
         Field::new("alert_time","提醒时刻").kind(FieldType::Time).writable("nullable"),
         Field::new("pieces", "件数").kind(FieldType::Integer).writable("sometimes|integer:strict"),
         Field::new("summary", "摘要").only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string|max:500"),''')
@@ -55,6 +56,7 @@ def prepare():
             Field::new("commendation","推荐理由").only_when_required().writable("nullable|required_if:stars,5|string|max:100"),
             Field::new("stars","评分").rating().writable("nullable"),
             Field::new("progress","进度").percent(2).writable("nullable"),
+            Field::new("expires_at","到期时间").kind(FieldType::UtcDateTime).after_or_equal("verified_at").writable("nullable"),
             Field::new("verified_at","核对时间").kind(FieldType::UtcDateTime).writable("nullable"),
             Field::new("proof","依据").only_when_required().writable("nullable|required_if:verified,true|string|max:60"),
             Field::new("url",''')
@@ -66,6 +68,7 @@ def prepare():
                     table.string("cost",64).nullable();
                     table.string("weight",64).nullable();
                     table.string("visited_on",10).nullable();
+                    table.string("leaving_on",10).nullable();
                     table.string("alert_time",8).nullable();
                     table.boolean("priority").default(false);
                     table.big_integer("pieces").default(1_i64);''')
@@ -76,6 +79,7 @@ def prepare():
                     table.big_integer("stars").nullable();
                     table.string("progress",16).nullable();
                     table.string("verified_at",20).nullable();
+                    table.string("expires_at",20).nullable();
                     table.boolean("verified").default(false);
                     table.string("proof",60).nullable();''')
 
@@ -92,6 +96,8 @@ with tempfile.TemporaryDirectory() as tmp:
     spec=json.loads(subprocess.check_output([binary,'artisan','admin:openapi'],cwd=root,env=env))
     form=spec['paths']['/blog-articles']['post']['requestBody']['content']['application/json']['schema']['properties']
     assert form['visited_on']['format']=='date'
+    assert form['leaving_on']['x-admin-after-or-equal']=='visited_on'
+    assert form['references']['items']['properties']['expires_at']['x-admin-after-or-equal']=='verified_at'
     assert form['settings_text']['contentMediaType']=='application/json'
     assert form['weighting']['minimum']==-10 and form['weighting']['maximum']==10
     rating=form['references']['items']['properties']['stars']
@@ -143,7 +149,20 @@ with tempfile.TemporaryDirectory() as tmp:
             update(422,cost=amount)
         for percent in ['100.01','-0.01','50',90]:
             update(422,references=[dict(ref,proof='test',progress=percent)])
-        assert item()['revision']==1
+        update(422,leaving_on='2024-02-29')
+        update(422,visited_on='2024-03-01',leaving_on='2024-02-29')
+        ref1=dict(ref,proof='test',verified_at='2024-02-29T09:00:00Z')
+        update(422,references=[ref1,dict(ref1,expires_at='2024-02-29T08:59:59Z')])
+        assert item()['revision']==1 and len(item()['references'])==1
+        update(200,visited_on='2024-02-29')
+        update(422,leaving_on='2024-02-28')
+        update(200,leaving_on='2024-02-29')
+        update(422,visited_on=None)
+        update(422,visited_on='2024-03-01')
+        assert item()['visited_on']==item()['leaving_on']=='2024-02-29' and item()['revision']==3
+        update(200,leaving_on=None)
+        update(200,visited_on=None)
+        print('Date range, open end, locked single-column patches, reversed child UTC rejected PASS',flush=True)
         update(200,weighting=-10,references=[dict(ref,proof='test',progress='0.00',stars=1)])
         assert item()['weighting']==-10 and item()['references'][0]['stars']==1
         assert item()['references'][0]['progress']=='0.00'
@@ -183,6 +202,9 @@ with tempfile.TemporaryDirectory() as tmp:
             slider.press('End')
             expect(page.locator('#weighting')).to_have_value('10')
             page.locator('#visited_on').fill('2024-02-29')
+            end=page.locator('#leaving_on')
+            expect(end).to_have_attribute('min','2024-02-29')
+            end.fill('2024-03-01')
             page.locator('#alert_time').fill('08:45')
             amount='900719925474099312345.60'
             page.locator('#cost').fill(amount)
@@ -211,8 +233,12 @@ with tempfile.TemporaryDirectory() as tmp:
             # 纽约夏令时跳过本地 02:30，这个值在 UTC 中仍然合法。
             when=page.locator('#references_0_verified_at')
             when.fill('2024-03-10T02:30:05')
+            until=page.locator('#references_0_expires_at')
+            expect(until).to_have_attribute('min','2024-03-10T02:30:05')
+            until.fill('2024-03-10T02:30:05')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-            expect(page.get_by_text('UTC',exact=True)).to_be_visible()
+            for control in (when,until):
+                expect(page.locator('.ant-form-item').filter(has=control).get_by_text('UTC',exact=True)).to_be_visible()
             with page.expect_response('**/blog-articles') as response:
                 page.locator('.editor-actions button[type=submit]').click()
             assert response.value.status==201, response.value.status
@@ -281,9 +307,17 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.locator('#visited_on')).to_have_value('2024-02-29')
             expect(page.locator('#alert_time')).to_have_value('08:45:00')
             expect(when).to_have_value('2024-03-10T02:30:05')
+            expect(end).to_have_value('2024-03-01')
+            expect(until).to_have_value('2024-03-10T02:30:05')
             page.locator('#visited_on').clear()
+            expect(end).not_to_have_attribute('min','2024-02-29')
+            end.clear()
             page.locator('#alert_time').fill('00:00:01')
             when.fill('2024-11-03T01:30')
+            expect(until).to_have_attribute('min','2024-11-03T01:30:00')
+            expect(until).to_have_value('2024-03-10T02:30:05')
+            assert until.evaluate('(el)=>el.validity.rangeUnderflow')
+            until.fill('2024-11-03T01:30:01')
             page.locator('#references_0_verified').uncheck()
             expect(page.locator('#references_0_proof')).not_to_be_visible()
             page.locator('#pieces').fill('0')
@@ -300,6 +334,9 @@ with tempfile.TemporaryDirectory() as tmp:
             assert row['references'][0]['verified'] is False and row['references'][0]['proof'] is None
             assert row['cost'] is None and row['weight']=='-0.12340'
             assert row['references'][0]['progress']=='100.00'
+            assert row['references'][0]['expires_at']=='2024-11-03T01:30:01Z'
+            assert row['leaving_on'] is None
+            print('Parent and child date boundaries and stable UTC through DST PASS',flush=True)
             assert row['visited_on'] is None and row['alert_time']=='00:00:01'
             assert row['references'][0]['verified_at']=='2024-11-03T01:30:00Z'
             page.wait_for_url(lambda url:'edit=' not in url)

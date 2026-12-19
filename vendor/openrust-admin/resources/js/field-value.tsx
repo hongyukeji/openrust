@@ -1,10 +1,10 @@
-import { Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
+import { Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
 import type { ReactNode } from 'react'
 
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -93,7 +93,16 @@ function ColorInput({value,onChange,label,...props}:TextInputProps & {label:stri
     </div>
 }
 
-export function controlInput(field:ChoiceField) {
+// 只观察所在行的起点。两端仍以原始列名提交，不因修改起点而悄悄重写终点。
+function EndInput({start,row,kind,...props}:TextInputProps & {start:string;row?:[string,number];kind:TemporalKind}) {
+    const form=Form.useFormInstance()
+    const min=Form.useWatch(values=>row?values[row[0]]?.[row[1]]?.[start]:values[start], form)
+    return <TemporalInput {...props} kind={kind} min={typeof min==='string'?min.replace(/Z$/,''):undefined}/>
+}
+
+export function controlInput(field:ChoiceField,row?:[string,number]) {
+    if(typeof field.control==='object'&&'after_or_equal' in field.control&&(field.kind==='date'||field.kind==='utc_date_time'))
+        return <EndInput kind={field.kind} row={row} start={field.control.after_or_equal}/>
     if(field.control==='color')return <ColorInput label={field.label}/>
     if(field.control==='rating')return <Stars label={field.label}/>
     if(typeof field.control==='object'&&'slider' in field.control)return <RangeInput label={field.label} {...field.control.slider}/>

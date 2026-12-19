@@ -831,6 +831,8 @@ const FIELDS: &[Field] = &[
 ];
 ```
 
+成對日期的結束欄可寫成 `Field::new("leaving_on", "離開日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")`。兩端在同一表單或同一子列中，必須都是可寫日期或都是 UTC 時間點（`UtcDateTime`）。起點用常顯的一般欄位，兩端均不能單獨受欄位權限保護。終點控制項隨起點調整下限，保留既有輸入。填終點時必須有起點，兩者可以相等。先清空可空終點再清起點，或在允許時同時傳入 `null`。僅更新一端時，伺服器鎖定並讀取另一欄再驗證。OpenAPI 的 `x-admin-after-or-equal` 標明起點欄名。
+
 在長度為 7 的字串欄位使用 `Field::new("shade", "顏色").color().writable("nullable")`。可以從色盤選擇，或輸入 `#fF12ab` 這類 RGB 值，儲存時保留大小寫。清空選填的顏色會送出 `null`，後台品牌色必填。介面不接受三位縮寫或透明度。
 
 ## 整數滑桿與星級評分 {#integer-controls}

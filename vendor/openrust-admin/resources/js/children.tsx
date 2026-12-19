@@ -34,7 +34,7 @@ function Cell({ table, index, column }: { table: string; index: number; column: 
     return <Form.Item hidden={column.only_when_required&&!linked} label={column.label} name={[index,column.name]} required={required}
         rules={required ? [requiredRule(column)] : []}
         valuePropName={column.kind==='boolean'?'checked':'value'}>
-        {controlInput(column) ?? (
+        {controlInput(column,[table,index]) ?? (
             column.kind==='boolean' ? <Switch/> : column.kind==='integer' ? <InputNumber precision={0}/> :
             column.kind==='textarea' ? <Input.TextArea autoSize={{minRows:2,maxRows:6}}/> : <Input type={inputType(column)}/>)}
     </Form.Item>

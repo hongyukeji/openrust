@@ -50,6 +50,7 @@ pub enum FieldControl {
     Code,
     Json,
     Color,
+    AfterOrEqual(&'static str),
     Decimal(u8),
     Money { currency: &'static str, places: u8 },
     Percent(u8),
@@ -72,6 +73,7 @@ impl FieldControl {
             Self::Checkbox
             | Self::Radio
             | Self::Code
+            | Self::AfterOrEqual(_)
             | Self::Color
             | Self::Json
             | Self::Slider { .. }
@@ -176,6 +178,19 @@ impl Field {
         self
     }
 
+    /// 结束日期或 UTC 时间点须与同一表单中的开始字段配对，允许相等。
+    pub const fn after_or_equal(mut self, start: &'static str) -> Self {
+        self.control = Some(FieldControl::AfterOrEqual(start));
+        self
+    }
+
+    pub(crate) fn range_start(&self) -> Option<&'static str> {
+        match self.control {
+            Some(FieldControl::AfterOrEqual(start)) => Some(start),
+            _ => None,
+        }
+    }
+
     /// 六位 RGB 颜色，保留井号和输入的大小写。
     pub const fn color(mut self) -> Self {
         self.control = Some(FieldControl::Color);
@@ -222,6 +237,13 @@ impl Field {
                     && self.options.is_none();
             }
             match control {
+                FieldControl::AfterOrEqual(_) => {
+                    return self.write_rules.is_some()
+                        && matches!(self.kind, FieldType::Date | FieldType::UtcDateTime)
+                        && self.options.is_none()
+                        && self.initial.is_none()
+                        && !self.only_when_required;
+                }
                 FieldControl::Radio if self.write_rules.is_none() || self.options.is_none() => {
                     return false;
                 }
@@ -266,6 +288,11 @@ impl Field {
         mut rules: RuleSet,
         partial: Option<&serde_json::Map<String, Value>>,
     ) -> Result<RuleSet, HttpError> {
+        if let Some(start) = self.range_start()
+            && partial.is_none_or(|fields| fields.contains_key(start))
+        {
+            rules = rules.append_field(self.name, [Rule::after_or_equal(start)])?;
+        }
         if let Some(rule) = self.inactive_rule(partial) {
             rules = rules.append_field(self.name, [rule])?;
         }
