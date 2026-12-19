@@ -69,6 +69,45 @@ def conditional_summary(page,api):
     print('Conditional PATCH, locked values, temporary draft and explicit clear PASS',flush=True)
 
 
+def widths(page):
+    handle=page.get_by_role('separator',name='Title',exact=True)
+    header=handle.locator('..')
+    expect(handle).to_be_visible()
+    def size():
+        return header.evaluate('el=>el.offsetWidth')
+    before=size()
+    initial_url=page.url
+    box=handle.bounding_box()
+    x=box['x']+box['width']/2
+    y=box['y']+box['height']/2
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+100,y,steps=6)
+    page.mouse.up()
+    expect(handle).to_have_attribute('aria-valuenow',str(before+100))
+    assert page.url==initial_url
+    assert abs(size()-before-100)<=2
+    stored=page.evaluate("() => Object.keys(localStorage).find(k=>k.startsWith('openrust.admin.widths.')&&k.endsWith('.blog-articles'))")
+    assert stored
+    page.reload()
+    expect(handle).to_be_visible()
+    assert abs(size()-before-100)<=2
+    handle.press('ArrowLeft')
+    expect(handle).to_have_attribute('aria-valuenow',str(before+84))
+    handle.press('Delete')
+    expect(handle).to_have_attribute('aria-valuenow',str(before))
+    handle.press('ArrowRight')
+    expect(handle).to_have_attribute('aria-valuenow',str(before+16))
+    handle.dblclick()
+    expect(handle).to_have_attribute('aria-valuenow',str(before))
+    assert initial_url==page.url
+    page.evaluate("(k)=>localStorage.setItem(k,JSON.stringify({title:1000000}))",stored)
+    page.reload()
+    expect(handle).to_have_attribute('aria-valuenow',str(before))
+    page.evaluate("(k)=>localStorage.removeItem(k)",stored)
+    print('Width after drag, reload, keyboard and reset PASS',flush=True)
+
+
 def editor(page, port, api, out, linked_summary, external, conditional):
     base = f'http://localhost:{port}/admin'
     page.set_default_timeout(8000)
@@ -384,6 +423,8 @@ def editor(page, port, api, out, linked_summary, external, conditional):
         expect(page.locator('.ant-pro-table-search input[id$="searchTerm"]')).to_have_value('title probe')
         if attempt == 0:
             page.reload()
+    widths(page)
+    expect(rows).to_have_count(3)
     key=rows.filter(has_text='Second match').get_attribute('data-row-key')
     low=page.locator('input[id$="min[id]"]')
     high=page.locator('input[id$="max[id]"]')

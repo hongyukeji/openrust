@@ -680,6 +680,12 @@ Use `const SEARCH: &'static [&'static str] = &["title", "summary"];` inside `imp
 
 Declare `const RANGE_FILTERS: &'static [&'static str] = &["id"];` in `impl Resource`. Use `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` to match IDs 20 through 40 inclusive. Either bound can be omitted. Equal bounds select one value. Use readable integer columns in a non-tree grid and canonical signed 64-bit decimal values without extra leading zeros. Undeclared or inaccessible columns, overflow and reversed bounds return 422. The list, trash and export share the same conditions. Saved filters retain the bounds.
 
+Drag the divider at the end of a resource column heading to resize it. You can also
+focus the divider with Tab and use the arrow keys in 16-pixel steps. Double-click
+the divider or press Delete to reset that column. Custom widths are limited to 80–800
+pixels and saved in this browser per admin path, account, and resource. They are
+not included in shared links.
+
 ## Restrict an action by record state {#action-states}
 
 Inside `impl Resource`, restrict a registered publish action to drafts. Use a publicly readable text column in the grid. Declare at most one condition per action. Any listed value qualifies. The built-in UI hides unavailable row actions and requires every selected row across pages to qualify for a bulk action. After checking permissions and scope, the API locks each record and checks its current state. A mismatch returns 404 and cancels the whole batch. Version checks, field permissions and business validation still apply.

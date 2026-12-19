@@ -20,6 +20,7 @@ import { loginLabel, notice, moduleText, directoryText as directoryLabels, secti
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import { fieldValue, inputType, type ValueField } from './field-value'
+import { ResourceHeader, useColumnWidths } from './column-widths'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
@@ -186,6 +187,7 @@ function applicable(action:Schema['custom'][number], row:Row) {
 
 function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
     const resource = schema.resource
+    const sizing=useColumnWidths([adminHome,user,resource].join('.'))
     const { message, modal } = App.useApp()
     const [selectedRows, setSelection] = useState<Row[]>([])
     const selection = selectedRows.map(row=>row.id)
@@ -476,7 +478,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             <Button type="link">{a.label}</Button>
         </Popconfirm>)
     const columns: ProColumns<Row>[] = grid.map(f => ({
-        title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,
+        title: f.label, dataIndex: f.name, ...sizing(f.name,f.label), sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
@@ -519,6 +521,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     return <>
         {!trashed&&slot('header')}
         <ProTable<Row> headerTitle={trashed?trashText.trash:undefined} className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+            components={{header:{cell:ResourceHeader}}}
             rowSelection={bulk.length ? {selectedRowKeys:selection,preserveSelectedRowKeys:true,onChange:selectRows,
                 getCheckboxProps:row=>({disabled:saving||(!selection.includes(row.id)&&!bulk.some(a=>applicable(a,row)))||(selection.length>=selectionLimit&&!selection.includes(row.id))})} : false}
             onChange={(...change)=>{if(change[3].action!=='paginate')setSelection([])}}
@@ -1891,7 +1894,7 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
     if(error)return <Alert type="error" title={error}/>
     if(!schema)return <Spin delay={200}/>
     if('blocks' in schema)return <PageContent {...schema}/>
-    return <ResourceTable schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
+    return <ResourceTable key={user+'.'+schema.resource} schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 

@@ -12,6 +12,13 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 表格列宽与本地偏好 {#column-widths}
+
+基于 `4c420d673` 的隔离源码，核对 [Table 表头扩展](https://ant.design/components/table/)、[列宽调整](https://tanstack.com/table/latest/docs/guide/column-sizing)和浏览器[指针捕获](https://developer.mozilla.org/en-US/docs/Web/API/Element/setPointerCapture)。继续用 ProTable、已有 `usePreference` 和浏览器原生事件。拖动时只移动分隔线，松开才写宽度。偏好按后台路径、账号及资源区分。仅处理可见的资源数据列，保留操作列和选择框原有逻辑。
+
+- 守卫 `admin-rel-ui` 和 `admin-relations` 分别执行 `npm run build`、`cargo build --locked --features admin,blog,forum`。`tests/admin_relations.py` 使用真实 Chromium，标题列拖宽 100 像素，不改变排序或查询 URL；刷新后宽度保留，方向键每次 16 像素，Delete 和双击重置。超出 80～800 的本地值不生效。主子表、条件切换、四宽度、深链和筛选保存回归通过。
+- `tests/admin_navigation.py`，当前安装组合 36 个菜单目标在 1440 与 390 宽度通过。Admin 全特性 53、无默认特性 41 项通过，分别忽略手动预览 3、2 项。`--final-checks`、三语内容、VitePress 构建、浏览器及两个基址各 6909 个链接通过。最终命令退出 0，见 `target/tmp/admin-relations/{ui35,combined35,browser35,navigation35,b35-*,docs35}.log`。未在实体触屏、屏幕阅读器或全部语言方向上逐一操作。
+
 ## 2026-12-20 可选联动显示与隐藏值处理 {#conditional-display}
 
 `f1a710a4a` 后隔离源码。`Field::only_when_required()` 在 `required_if` 的基础上显式选择条件显示，限制为单个可写文本条件、可空目标和无初值。复用已有条件解析、`Rule::prohibited_unless_value`、版本锁和字段授权。未选用此选项的字段照常选填。OpenAPI 提供新增与完整子项的条件分支，主表 PATCH 由锁内合并后的值裁决。此功能不用于敏感字段授权，也不对网站设置开放。
