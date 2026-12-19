@@ -712,7 +712,14 @@ impl ScheduleRunCommand {
         let fallback = configured_recording_timezone(app);
         let recorded_timezone = task.zone.as_ref().or(fallback.as_ref());
         let result = self
-            .invoke_with_hooks(app, output, task, recorded_timezone, "schedule:test")
+            .invoke_with_hooks(
+                app,
+                output,
+                task,
+                recorded_timezone,
+                "schedule:test",
+                mutex.as_ref(),
+            )
             .await;
         if let Some(mutex) = &mutex {
             mutex.forget(task).await.map_err(error)?;
@@ -1109,7 +1116,14 @@ impl ScheduleRunCommand {
             (launch, failed)
         } else {
             let executed = self
-                .invoke_with_hooks(app, output, event, entry.recorded_timezone, "schedule:run")
+                .invoke_with_hooks(
+                    app,
+                    output,
+                    event,
+                    entry.recorded_timezone,
+                    "schedule:run",
+                    overlap,
+                )
                 .await;
             (executed.outcome, Some(executed.result))
         };
@@ -1155,6 +1169,7 @@ impl ScheduleRunCommand {
         event: &Event,
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
+        mutex: Option<&CacheEventMutex>,
     ) -> Executed {
         // 在进入追踪作用域前固定任务，避免嵌套 Artisan 时逐层搬运钩子状态。
         let task = Box::pin(async {
@@ -1186,7 +1201,25 @@ impl ScheduleRunCommand {
             )
             .await
         });
-        trace_task(app, event, task).await
+        let work = trace_task(app, event, task);
+        if !event.renew_overlap {
+            return work.await;
+        }
+        let start = Instant::now();
+        let result = match mutex {
+            Some(mutex) => mutex.renewing(event, work).await,
+            None => Err(crate::cache::CacheError::InvalidOwner.into()),
+        };
+        result.unwrap_or_else(|failure| Executed {
+            outcome: Err(console_error(failure.clone())),
+            result: TaskResult {
+                task: task_info(event),
+                exit_code: None,
+                error: Some(failure),
+                duration: start.elapsed().into(),
+                output: None,
+            },
+        })
     }
 
     async fn invoke_with_after_hooks(

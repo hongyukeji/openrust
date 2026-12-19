@@ -17,6 +17,34 @@ pub struct CacheEventMutex {
 }
 
 impl CacheEventMutex {
+    pub(super) async fn renewing<F: Future>(
+        &self,
+        event: &Event,
+        work: F,
+    ) -> crate::Result<F::Output> {
+        use crate::cache::{CacheError, TypedLock};
+        let key = event.mutex_key();
+        let ttl = event.overlap.ok_or(CacheError::InvalidValue)?;
+        let owner = self
+            .locks
+            .lock()
+            .await
+            .get(&key)
+            .ok_or(CacheError::InvalidOwner)?
+            .owner()
+            .to_owned();
+        let lease = TypedLock::new(self.store.clone(), &key, ttl, owner);
+        // 启动监听器可能已用尽租期，在进入前置钩子前按原持有者复核。
+        let start = tokio::time::Instant::now();
+        if !tokio::time::timeout(ttl, lease.refresh())
+            .await
+            .map_err(|_| CacheError::LockTimeout)??
+        {
+            return Err(CacheError::InvalidOwner.into());
+        }
+        lease.renew_while(start, work).await
+    }
+
     pub fn new(store: Arc<Repository>) -> Self {
         Self {
             store,
