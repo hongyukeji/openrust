@@ -1,4 +1,5 @@
 import {FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
+import { persistPages, restorePages } from './tab-state'
 import { SavedFilters } from './filters'
 import { MenuEditor } from './menu-editor'
 import { UserGroups } from './groups'
@@ -499,7 +500,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     onKeyDown={e=>{if(e.key==='Escape'&&!saving){e.stopPropagation();setInline(undefined)}}}
                     onFinish={input=>mutate(resource+'/'+active.id,'PATCH',{[f.name]:input[f.name],...versions([active])},'inline')}>
                     {fieldInput(f,schema.form)}
-                    <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
+                    <Button type="primary" htmlType="submit" aria-label={rowText.save} aria-busy={saving} loading={saving}>{rowText.save}</Button>
                 </Form>}>
                 <Button type="text" size="small" icon={<EditOutlined/>} aria-label={label} title={label} disabled={saving}/>
             </Popover>
@@ -611,7 +612,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                         setExpanded(data.map(row=>row.id))
                         const url=listUrl()
                         query.forEach((value,key)=>{if(key!=='page'&&key!=='per_page')url.searchParams.set(key,value)})
-                        history.replaceState(history.state,'',url)
+                        history.replaceState({...history.state,adminGrid:resource},'',url)
                     }
                     return {data:treeRows(data,tree,String(searchTerm??'').trim(),query),success:true}
                 }
@@ -626,7 +627,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     }
                     const url = listUrl()
                     query.forEach((value,key) => url.searchParams.set(key,value))
-                    history.replaceState(history.state,'',url)
+                    history.replaceState({...history.state,adminGrid:resource},'',url)
                     query.delete('page')
                     query.delete('per_page')
                     setExportQuery(query.toString())
@@ -1930,7 +1931,12 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     const [resource,setResource]=useState<string>(()=>history.state?.adminPage??initialResource)
     const [revision,setRevision]=useState(0)
     const [favorites,setFavorites]=useState<string[]>([])
-    const pages=useRef(new Map<string,{url:string;scroll:number}>())
+    const pages=useRef(new Map<string,{url:string;scroll:number;grid?:boolean}>())
+    const pageStorage=useRef('')
+    function forget(key:string){
+        pages.current.delete(key)
+        if(pageStorage.current)persistPages(pageStorage.current,pages.current)
+    }
     const [pending]=useState(()=>new Set<React.RefObject<boolean>>())
     const position=useRef<number>(history.state?.adminPosition??0)
     function mayLeave() {
@@ -1938,7 +1944,8 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     }
     function remember(){
         if(new URLSearchParams(location.search).has('edit'))return
-        pages.current.set(resource,{url:location.pathname+location.search,scroll:window.scrollY})
+        pages.current.set(resource,{url:location.pathname+location.search,scroll:window.scrollY,grid:history.state?.adminGrid===resource})
+        if(pageStorage.current)persistPages(pageStorage.current,pages.current)
     }
     function refreshPage(){
         if(new URLSearchParams(location.search).has('edit'))return location.reload()
@@ -2018,7 +2025,13 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 if(user!==undefined && user!==data.id)return location.reload()
                 setManagesScopes(data.manages_scopes);setPolicy({password_min:data.password_min??6,password_composition:data.password_composition??'length'})
                 const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes)
-                for(const key of pages.current.keys())if(key&&!allowed.some(item=>item.resource===key))pages.current.delete(key)
+                const keys=new Set(allowed.map(item=>item.resource))
+                if(!pageStorage.current){
+                    pageStorage.current='openrust.admin.grids.'+adminHome+'.'+data.id
+                    restorePages(pageStorage.current,pages.current,keys,resource,pageUrl)
+                }
+                for(const key of pages.current.keys())if(key&&!keys.has(key))pages.current.delete(key)
+                persistPages(pageStorage.current,pages.current)
                 setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
             }).catch(e=>{
                 if(!active)return
@@ -2058,7 +2071,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
         setShow(false)
         if(key===resource||!mayLeave())return
         remember()
-        if(target)pages.current.delete(key)
+        if(target)forget(key)
         history.pushState({adminPage:key,adminPosition:++position.current},'',target??pages.current.get(key)?.url??pageUrl(key))
         setResource(key)
         window.scrollTo(0,0)
@@ -2137,7 +2150,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                     <AccountMenu user={profile} passwordPath={passwordPath} items={accountItems}/>
                 </div>
             </header>
-            {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
+            {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={forget}/>}</div>}
             <PendingForms.Provider value={pending}>
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

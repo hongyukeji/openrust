@@ -12,6 +12,13 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 其他资源标签的刷新恢复 {#tab-restoration}
+
+以 `17b3af502` 为基线，核对 [sessionStorage](https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage)、[Tabs](https://ant.design/components/tabs/) 和 [React Admin 列表状态](https://marmelab.com/react-admin/List.html#storekey)。复用当前页签和列表查询，按后台路径、账号和浏览器会话隔离。只记录成功加载资源列表后的白名单参数和滚动值。按最新授权导航构造路径，忽略标签存储里的地址、详情编号、编辑、账号精确查询和非菜单键。当前页以地址栏为准，不自动打开旧记录。
+
+- 守卫下 `npm run build`、`cargo build --locked --features admin,blog,forum`、`tests/admin_navigation.py`。Chromium 现有 1 条加 16 条测试文章，切到论坛、整页刷新、再回文章，核对 16 条结果、搜索、排序、区间及滚动 140 像素。注入失效菜单键和未列入白名单的参数，恢复时均被移除。关闭再开恢复全部记录，按隔离 API 总数核对。36 个可见侧栏入口在 1440 和 390 宽度通过。
+- `tests/admin_relations.py` 回归。首次复测发现加载动画影响行内保存按钮的可访问名称，显式声明名称和忙碌状态后，独立流程连续 6 轮通过，全流程复跑通过、Admin 全特性和无默认特性测试、`--final-checks`、三语内容、VitePress 构建、浏览器及两个基址各 6909 个链接通过。最终命令退出 0，见 `target/tmp/admin-relations/{ui37b,combined37b,navigation37b,browser37b,debug37b,b37b-*,docs37}.log`。未验证禁用浏览器存储和跨浏览器同步，不保存编辑草稿。
+
 ## 2026-12-20 单字段行内编辑 {#inline-edit}
 
 以 `f43331e93` 的隔离源码为基线。核对 [Table 可编辑单元格](https://ant.design/components/table/) 和 [TextInputColumn](https://filamentphp.com/docs/4.x/tables/columns/text-input)。资源声明 `INLINE_EDIT`，表单、规则、授权和版本检查沿用已有 PATCH，用户显式保存。限制为带版本的非树形资源、同时出现在表格和表单的非长文本且非联动目标字段。文章声明标题，主题声明类型。回收站禁止编辑。
