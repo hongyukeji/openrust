@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 普通超时在 SQLite、MySQL、PostgreSQL 均已验重试、终态回调和嵌套批次恢复。独立 Worker 退出后等待原租约到期，父批次保留 150 毫秒时限。硬超时与 SQS 去重仍待验。启动校验 `bb6c3f8be`、调度与 S3 夹具 `e57650ad6` 已推送 origin/main。[超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)
+
 2026-12-19 P0-04／LR-04 队列启动校验。公开 `queue::validate` 使用类型化配置，应用缺省保留隐式 sync。最终回调注册的驱动可用，错误连接、表名与重名会阻止启动。Windows x64 已验 HTTP、Artisan、独立 Worker 及 SQLite 限定表名。默认事务修复 `6e2afef4a` 已在 origin/main。剩余超时回调、独立扩展及候选制品按[派发账本](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)接续。
 
 2026-12-19 LR-03／LR-04 默认事务已修复下述 E0277。`db::transaction` 和 `db::transaction_with_attempts` 使用 `openrust::Result<T>`，连接及手动事务仍使用 DatabaseResult。Windows x64 最低工具链已验独立消费者、三库任务派发、重试边界和隔离 Redis 缓存组合。前批调度修复 `b81deef77` 已推送。完整发布矩阵仍待验。[数据库账本](audits/02-04/README.md#2026-12-19-默认事务的应用错误)

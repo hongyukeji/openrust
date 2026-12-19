@@ -144,10 +144,15 @@ Windows x64，Rust/Cargo 1.99.0，锁文件 SHA-256 `e119aa14cdd4361a004da2f48b1
 
 - Rust 1.100.0 执行 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。相邻测试初次失败及修复后两种功能组合的实测见[调度与 S3 回归](README.md#windows-调度与-s3-开关回归)，对应提交 `e57650ad6`。以上为本机定向证据，未验托管服务与最终候选制品。
 
-### 其他待验入口
+### 类型化超时与嵌套批次恢复
 
 对照固定框架 7837d40d8 的 queue/dispatch.rs、sqs.rs 和 job.rs。PendingDispatch 新增 deduplication_id，原 with_deduplication_id 委托新方法，沿用 FIFO 请求构造。普通队列忽略去重 ID。Worker 终态失败时将生效的 timeout 传入类型化 failed 和直接任务链 catch，公开 queue::JobTimedOut::after()。保留原始 QueueError::Timeout 与独立的 events::JobTimedOut。
 
 对照固定版 worker.rs 和 batch.rs，终态超时在成员结算时转换为类型化错误。批次回调和子批次续跑记录通过可选 failure_timeout 持久化实际时限，恢复时重建 JobTimedOut，普通失败仍沿用原错误处理。使用既有 JSON 字段，不新增迁移。
 
-尚未编译和验收。集中验证 SQS FIFO 与标准队列请求、Worker 默认时限和任务覆盖、硬超时与普通超时、重试与最终失败、三库独立 Worker 重启后批次 catch 和嵌套父批次传播、非超时错误和三语文档。
+2026-12-19，`bb6c3f8be`，Windows x64、Rust 1.99.0、锁文件同上。复核固定版 [Worker 超时](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/worker.rs#L227) 和 [批次回调](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/batch.rs#L809)。本批补真实消费者，三语 queues.md 已说明类型化错误与续行恢复，未改公开用法。
+
+- `typed_worker_timeout_only_reaches_failure_hooks_after_the_last_attempt` 用 Artisan queue:work --once --timeout=1 执行两次。首次仅保留重试，第二次才写一条失败记录，任务 failed 和链 catch 各收到一次 1 秒的 JobTimedOut，链尾未执行。
+- `typed_nested_batch_preserves_timeout_after_worker_exit` 用任务声明的 150 毫秒覆盖 Worker 时限。子批次 catch 核对类型及实际时限，独立 Worker 在 finally 退出 77。保留原始领取记录，等待 31 秒跨过 30 秒租约。恢复后父批次 catch 仍取得 150 毫秒，已确认的回调未重复，未确认的 finally 重试一次。核对失败表、队列、批次状态及续行清理。
+- 通过构建守卫在隔离快照执行 `cargo test --locked --offline -p openrust-framework --no-default-features --features s3 --test typed_queue_job -- --exact typed_worker_timeout_only_reaches_failure_hooks_after_the_last_attempt typed_nested_batch_preserves_timeout_after_worker_exit typed_nested_batch_resumes_terminal_continuation_after_worker_exit typed_nested_batch_resumes_failed_continuation_after_worker_exit typed_nested_batch_resumes_cancelled_continuation_after_worker_exit`。复用已构建的 S3 组合，队列只使用数据库。SQLite 5 项通过，过滤 59 项。另经 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 分别将夹具 URL 映射为 TEST_TYPED_JOB_URL，逐项使用全新实例运行同一二进制的两条超时用例，MySQL 8.4.13、PostgreSQL 18.7 各 2 项通过，未遗留批次容器。日志 `qt-all.log`、`dispatch-{mysql,postgres}-timeout-final.log`。
+- Rust 1.100.0 工作区分批格式检查、`cargo clippy --workspace --all-targets --locked -- -D warnings` 和品牌检查通过。剩余硬超时隔离执行、SQS FIFO 与标准队列请求、最终候选制品复验，不能从本批推定这些组合已通过。

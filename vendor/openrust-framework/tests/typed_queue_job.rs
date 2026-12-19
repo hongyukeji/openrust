@@ -4148,6 +4148,160 @@ async fn typed_nested_batch_resumes_failed_continuation_after_worker_exit() {
     verify_nested_terminal_recovery(NestedTerminalOutcome::Failed).await;
 }
 
+#[derive(queue::Queueable)]
+struct SlowBatchMember;
+
+#[queue::job(name = "test.typed.slow-batch-member", queue = "people", tries = 1, timeout = 150.milliseconds())]
+impl SlowBatchMember {
+    async fn handle(self) -> openrust::Result<()> {
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        ChainRecord("unexpected-completion".into()).handle().await
+    }
+}
+
+#[derive(queue::Queueable)]
+struct SlowChainHead;
+
+#[queue::job(name = "test.typed.slow-chain-head", queue = "people", tries = 2)]
+impl SlowChainHead {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        ChainRecord(format!("attempt:{}", attempt.number()))
+            .handle()
+            .await?;
+        std::future::pending().await
+    }
+
+    async fn failed(self, error: &openrust::Error) -> openrust::Result<()> {
+        record_worker_timeout(error, "job").await
+    }
+}
+
+async fn record_worker_timeout(error: &openrust::Error, phase: &str) -> openrust::Result<()> {
+    let timeout = error
+        .downcast_ref::<queue::JobTimedOut>()
+        .expect("终态回调应收到类型化超时原因");
+    assert_eq!(timeout.after(), std::time::Duration::from_secs(1));
+    ChainRecord(format!("timeout:{phase}")).handle().await
+}
+
+#[queue::callback]
+async fn record_chain_timeout(error: &openrust::Error) -> openrust::Result<()> {
+    record_worker_timeout(error, "chain").await
+}
+
+#[tokio::test]
+async fn typed_worker_timeout_only_reaches_failure_hooks_after_the_last_attempt() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::chain(SlowChainHead)
+                .then(ChainRecord("must-not-run".into()))
+                .catch(record_chain_timeout())
+                .await
+                .unwrap();
+        })
+        .await;
+    for finished in [false, true] {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--timeout=1",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+        app.app()
+            .scope(async {
+                assert_eq!(
+                    Db::table("jobs").unwrap().count().await.unwrap(),
+                    u64::from(!finished)
+                );
+                assert_eq!(
+                    Db::table("failed_jobs").unwrap().count().await.unwrap(),
+                    u64::from(finished)
+                );
+                let mut expected = vec!["attempt:1"];
+                if finished {
+                    expected.extend(["attempt:2", "timeout:job", "timeout:chain"]);
+                }
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .count()
+                        .await
+                        .unwrap(),
+                    expected.len() as u64
+                );
+                for name in expected {
+                    assert_eq!(
+                        Db::table("typed_job_records")
+                            .unwrap()
+                            .r#where("name", "=", name)
+                            .count()
+                            .await
+                            .unwrap(),
+                        1,
+                        "{name}"
+                    );
+                }
+            })
+            .await;
+    }
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[derive(queue::Queueable)]
+struct BatchTimeoutRecord(String);
+
+#[queue::callback]
+impl BatchTimeoutRecord {
+    async fn catch(self, error: &openrust::Error, batch: &queue::Batch) -> openrust::Result<()> {
+        assert!(batch.has_failures());
+        let timeout = error
+            .downcast_ref::<queue::JobTimedOut>()
+            .expect("批次应保留类型化超时原因");
+        assert_eq!(timeout.after(), std::time::Duration::from_millis(150));
+        ChainRecord(format!("{}:timeout", self.0)).handle().await
+    }
+}
+
+#[tokio::test]
+async fn typed_nested_batch_preserves_timeout_after_worker_exit() {
+    verify_nested_terminal_recovery(NestedTerminalOutcome::TimedOut).await;
+}
+
 #[tokio::test]
 async fn typed_nested_batch_resumes_cancelled_continuation_after_worker_exit() {
     verify_nested_terminal_recovery(NestedTerminalOutcome::Cancelled).await;
@@ -4157,6 +4311,7 @@ async fn typed_nested_batch_resumes_cancelled_continuation_after_worker_exit() {
 enum NestedTerminalOutcome {
     Succeeded,
     Failed,
+    TimedOut,
     Cancelled,
 }
 
@@ -4175,42 +4330,46 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
-    let parent = app
-        .app()
-        .scope(async {
-            Db::connection(None)
-                .unwrap()
-                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
-                .await
-                .unwrap();
-            let child = match outcome {
-                NestedTerminalOutcome::Failed => {
-                    queue::batch(FailingChainRecord).catch(BatchRecord("child-terminal".into()))
+    let parent =
+        app.app()
+            .scope(async {
+                Db::connection(None)
+                    .unwrap()
+                    .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                    .await
+                    .unwrap();
+                let child = match outcome {
+                    NestedTerminalOutcome::Failed => {
+                        queue::batch(FailingChainRecord).catch(BatchRecord("child-terminal".into()))
+                    }
+                    NestedTerminalOutcome::TimedOut => queue::batch(SlowBatchMember)
+                        .catch(BatchTimeoutRecord("child-terminal".into())),
+                    _ => queue::batch(ChainRecord("child-job".into())),
                 }
-                _ => queue::batch(ChainRecord("child-job".into())),
-            }
-            .name("child-terminal")
-            .then(BatchRecord("child-terminal".into()))
-            .finally(BatchRecord("child-checkpointed".into()))
-            .finally(BatchRecord("child-terminal".into()));
-            let parent = queue::batch(
-                queue::chain(ChainRecord("parent-head".into()))
-                    .then(child)
-                    .then(ChainRecord("parent-tail".into())),
-            )
-            .name("parent-terminal")
-            .then(BatchRecord("parent-terminal".into()))
-            .finally(BatchRecord("parent-terminal".into()));
-            let parent = if outcome == NestedTerminalOutcome::Failed {
-                parent
-                    .allow_failures()
-                    .catch(BatchRecord("parent-terminal".into()))
-            } else {
-                parent
-            };
-            parent.await.unwrap()
-        })
-        .await;
+                .name("child-terminal")
+                .then(BatchRecord("child-terminal".into()))
+                .finally(BatchRecord("child-checkpointed".into()))
+                .finally(BatchRecord("child-terminal".into()));
+                let parent = queue::batch(
+                    queue::chain(ChainRecord("parent-head".into()))
+                        .then(child)
+                        .then(ChainRecord("parent-tail".into())),
+                )
+                .name("parent-terminal")
+                .then(BatchRecord("parent-terminal".into()))
+                .finally(BatchRecord("parent-terminal".into()));
+                let parent = match outcome {
+                    NestedTerminalOutcome::Failed => parent
+                        .allow_failures()
+                        .catch(BatchRecord("parent-terminal".into())),
+                    NestedTerminalOutcome::TimedOut => parent
+                        .allow_failures()
+                        .catch(BatchTimeoutRecord("parent-terminal".into())),
+                    _ => parent,
+                };
+                parent.await.unwrap()
+            })
+            .await;
     app.artisan([
         "queue:work",
         "database",
@@ -4291,6 +4450,20 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
                 1
             );
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+            if outcome == NestedTerminalOutcome::TimedOut {
+                // 等待真实租约到期，恢复时从存储读取子批次超时信息。
+                assert_eq!(
+                    Db::table("jobs")
+                        .unwrap()
+                        .where_not_null("reserved_at")
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+                tokio::time::sleep(std::time::Duration::from_secs(31)).await;
+                return;
+            }
             assert_eq!(
                 Db::table("jobs")
                     .unwrap()
@@ -4361,7 +4534,10 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(
                 Db::table("failed_jobs").unwrap().count().await.unwrap(),
-                u64::from(outcome == NestedTerminalOutcome::Failed)
+                u64::from(matches!(
+                    outcome,
+                    NestedTerminalOutcome::Failed | NestedTerminalOutcome::TimedOut
+                ))
             );
             let mut expected = vec![
                 "parent-head",
@@ -4377,6 +4553,9 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
                 ]),
                 NestedTerminalOutcome::Failed => {
                     expected.extend(["child-terminal:catch", "parent-terminal:catch"])
+                }
+                NestedTerminalOutcome::TimedOut => {
+                    expected.extend(["child-terminal:timeout", "parent-terminal:timeout"])
                 }
                 NestedTerminalOutcome::Cancelled => {}
             }
