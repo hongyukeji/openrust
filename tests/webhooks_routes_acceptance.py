@@ -1516,6 +1516,7 @@ def check_attachment_storage(binary, env, root, port, driver, sql):
 
 def check_dispatch_recovery(binary, env, root, port, driver, sql):
     from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
     from uuid import uuid4
 
     scope = "webhook-recovery-scope"
@@ -1631,6 +1632,26 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
     def expire_claim():
         write_database(driver, sql,
                        f"UPDATE webhook_dispatch_intents SET available_at=0 WHERE call_id='{receipt}'")
+
+    @contextmanager
+    def hold_dispatch_ack(name):
+        # JobQueued 在队列写入之后、接收意图确认之前触发，数据库和 Redis 共用这个屏障。
+        barrier = root / name
+        barrier.mkdir()
+        delayed_ack = current | {"FIXTURE_HOLD_AFTER_REDIS_ENQUEUE": str(barrier)}
+        with subprocess.Popen([str(binary), "artisan", *sweep], env=delayed_ack,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as dispatcher:
+            try:
+                deadline = time.monotonic() + 10
+                while not (barrier / "entered").exists():
+                    assert dispatcher.poll() is None and time.monotonic() < deadline
+                    time.sleep(.02)
+                assert pending_count() == 1
+                yield
+            finally:
+                (barrier / "release").touch()
+                stdout, stderr = dispatcher.communicate(timeout=20)
+            assert dispatcher.returncode == 0 and "已派发 1 条" in stdout, stdout + stderr
 
     # 队列不可用时仍保留已确认的接收记录，以及可恢复的队列快照。
     broken = {"FIXTURE_FOREIGN_QUEUE_TABLE": "missing_webhook_recovery_jobs"}
@@ -1877,22 +1898,8 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
         assert re.fullmatch(r"[0-9a-f-]{36}", stored_id), key
         if redis and not tracked and payload == b"recovery-deferred-wake":
             # Redis 已入列，Worker 在原扫描器确认前完成延期。旧令牌不能删掉新意图。
-            barrier = root / "defer-before-old-dispatch-ack"
-            barrier.mkdir()
-            delayed_ack = current | {"FIXTURE_HOLD_AFTER_REDIS_ENQUEUE": str(barrier)}
-            with subprocess.Popen([str(binary), "artisan", *sweep], env=delayed_ack,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as dispatcher:
-                try:
-                    deadline = time.monotonic() + 10
-                    while not (barrier / "entered").exists():
-                        assert dispatcher.poll() is None and time.monotonic() < deadline
-                        time.sleep(.02)
-                    assert pending_count() == 1
-                    command(binary, worker_env, *worker)
-                finally:
-                    (barrier / "release").touch()
-                    stdout, stderr = dispatcher.communicate(timeout=20)
-                assert dispatcher.returncode == 0 and "已派发 1 条" in stdout, stdout + stderr
+            with hold_dispatch_ack("defer-before-old-dispatch-ack"):
+                command(binary, worker_env, *worker)
         else:
             assert "已派发 1 条" in command(binary, current, *sweep)
             retained = sql(f"SELECT COUNT(*) FROM webhook_dispatch_intents WHERE call_id='{stored_id}'")
@@ -1982,6 +1989,65 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
     print(f"{driver}: 耗尽诊断与受控重放经 {connection} 实测原 HTTP 记录、3 次独立 Worker；"
           "授权拒绝、跨范围、并发代次、撤销、旧队列隔离、预算及保留期通过", flush=True)
 
+    # 让最后一次自动补派在队列写入后停住。领取过期后，人工重放必须能接管，
+    # 旧进程迟到的确认和仍在队列中的旧代次任务都不能改变新意图。
+    body = b"manual-replay-before-old-dispatch-ack"
+    with (root / "replay-race-http.log").open("w+") as log:
+        server = http_helpers["serve"](binary, current, log)
+        try:
+            send("processing-recovery", 200)
+        finally:
+            http_helpers["stop"](server)
+    receipt = sql(f"SELECT id FROM webhook_calls WHERE scope='{scope}' AND name='processing-recovery' "
+                  f"AND raw_body='{base64.b64encode(body).decode()}'")
+    assert re.fullmatch(r"[0-9a-f-]{36}", receipt)
+    for remaining in (2, 1):
+        assert "已派发 1 条" in command(binary, current, *sweep)
+        assert pending_count() == 1
+        assert int(sql(f"SELECT processing_requeues_left FROM webhook_dispatch_intents "
+                       f"WHERE call_id='{receipt}'")) == remaining
+        command(binary, current, *clear)
+        expire_claim()
+
+    race_replay = (replay[0], receipt, *replay[2:])
+    with hold_dispatch_ack("replay-before-old-dispatch-ack"):
+        assert replay_result(authorized, *race_replay).returncode != 0
+        assert sql(f"SELECT COUNT(*) FROM webhook_replays WHERE call_id='{receipt}'") == "0"
+        expire_claim()
+        ready = json.loads(command(binary, current, *exhausted))
+        assert [(row["id"], row["replay_generation"]) for row in ready] == [(receipt, 0)]
+        assert "重放代次 1" in command(binary, authorized, *race_replay)
+        assert sql(f"SELECT COUNT(*) FROM webhook_dispatch_intents WHERE call_id='{receipt}' "
+                   "AND enqueued_at IS NULL AND claim_token IS NULL AND processing_requeues_left=0") == "1"
+
+    assert "可派发 1 条" in command(binary, authorized, *sweep, "--pretend")
+    assert sql(f"SELECT generation FROM webhook_replays WHERE call_id='{receipt}'") == "1"
+    with ThreadPoolExecutor(max_workers=2) as runners:
+        scans = [runners.submit(command, binary, authorized, *sweep) for _ in range(2)]
+        assert sorted(int(re.search(r"已派发 (\d+) 条", scan.result())[1]) for scan in scans) == [0, 1]
+    assert pending_count() == 2
+    inspect = ("webhook-client:inspect", receipt, "--scope=" + scope)
+    waiting = json.loads(command(binary, current, *inspect))
+    assert waiting["replay_generation"] == 1 and waiting["state"] == "received"
+    stale = root / "stale-replay.json"
+    command(binary, worker_allowed | {"WEBHOOK_TEST_RECEIPT_OUTPUT": str(stale)}, *worker)
+    assert not stale.exists() and pending_count() == 1
+    assert json.loads(command(binary, current, *inspect)) == waiting
+    assert sql(f"SELECT COUNT(processed_at) FROM webhook_calls WHERE id='{receipt}'") == "0"
+    delivered = root / "current-replay.json"
+    command(binary, worker_allowed | {"WEBHOOK_TEST_RECEIPT_OUTPUT": str(delivered)}, *worker)
+    record = json.loads(delivered.read_text())
+    assert record["id"] == receipt and bytes(record["body"]) == body
+    assert pending_count() == 0
+    settled = json.loads(command(binary, current, *inspect))
+    assert settled["replay_generation"] == 1 and settled["state"] == "completed"
+    assert settled["generation"] == waiting["generation"] + 1
+    assert sql(f"SELECT COUNT(processed_at) FROM webhook_calls WHERE id='{receipt}' AND replay_generation=1") == "1"
+    assert "已派发 0 条" in command(binary, authorized, *sweep)
+    assert sql(f"SELECT COUNT(*) FROM webhook_dispatch_intents WHERE call_id='{receipt}'") == "0"
+    assert sql(f"SELECT COUNT(*) FROM failed_jobs WHERE payload LIKE '%{receipt}%'") == "0"
+    print(f"{driver}: {connection} 补派确认迟到与人工重放竞争通过，旧代次无副作用，新代次只处理一次", flush=True)
+
 def main():
  binary=http_helpers["parse_fixture_binary"]()
  driver,url=helpers["database_settings"]();requests=workers=0
@@ -2001,6 +2067,14 @@ def main():
   else:env.pop("DB_URL",None)
   sql=lambda query:helpers["database_rows"](helpers["database_container"](),query).strip()
   command(binary,env,"migrate","--force")
+  if selected := os.environ.get("WEBHOOK_ROUTES_SUITE"):
+   if selected == "recovery":
+    check_dispatch_recovery(binary,env,root,port,driver,sql)
+   elif selected == "mass-pruning":
+    check_mass_pruning(binary,env,root,driver,sql)
+   else:
+    raise ValueError(f"未知 Webhook 路由验收范围 {selected}")
+   return
   if os.environ.get("WEBHOOK_HINTS_ONLY") == "1":
    check_unverified_hints(binary,env,root,port,driver,sql)
    check_hint_retention(binary,env,driver,sql)

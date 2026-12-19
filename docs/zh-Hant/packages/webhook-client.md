@@ -297,6 +297,8 @@ pub fn register_replay_policy(
 
 申請成功後會登記一個新代次，交由 `webhook-client:recover` 派發。復原指令和 Worker 都會重新核對應用策略。舊代次的佇列任務無法領取此記錄。重放沿用原接收 ID、驗簽歷程與原始酬載。稽核資料隨接收記錄保留，業務副作用仍須由消費端確保冪等。
 
+如果最後一次自動補派仍在等待確認，請等派發租約到期後再次執行 `webhook-client:exhausted`。重放申請獲准後，舊代次遲到的確認無法取消新代次的派發。新舊訊息可能同時留在佇列中，繼續操作前請用 `webhook-client:inspect` 核對接收記錄的代次和處理狀態。
+
 ### 清理過期接收記錄 {#retention}
 
 套件的 `delete_after_days` 預設為 30 天，設為 `null` 可停用保留期清理。應用可透過排程器定時執行 Artisan 指令。傳入接收記錄的可信 scope，可用 `--database` 選擇具名連線。

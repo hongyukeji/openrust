@@ -104,14 +104,17 @@ pub(super) fn commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             Box::pin(async move {
                 use openrust::database::{DatabaseError, transaction};
                 const ROLLBACK: &str = "验证批量清理回滚";
-                let result: DatabaseResult<()> = transaction(async |tx| {
+                let result: openrust::Result<()> = transaction(async |tx| {
                     assert_eq!(MassEntry::<false>::prune_all(app, 1).await.unwrap(), 3);
                     assert_eq!(MassEntry::<true>::prune_all(app, 1).await.unwrap(), 2);
                     assert_eq!(tx.table("fixture_mass_entries").count().await?, 3);
-                    Err(DatabaseError::InvalidQuery(ROLLBACK))
+                    Err(DatabaseError::InvalidQuery(ROLLBACK).into())
                 })
                 .await;
-                assert!(matches!(result, Err(DatabaseError::InvalidQuery(ROLLBACK))));
+                assert!(matches!(
+                    result.unwrap_err().downcast_ref::<DatabaseError>(),
+                    Some(DatabaseError::InvalidQuery(ROLLBACK))
+                ));
                 output.info("已回滚批量清理");
                 Ok(0)
             })

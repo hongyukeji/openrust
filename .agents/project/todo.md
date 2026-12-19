@@ -667,6 +667,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] WH-00 三库验证过期提示恢复命令的范围、宽限、幂等及并发清理，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] Webhook 实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] WH-00 三库复验收发、[单机与多节点故障恢复](audits/webhooks/topology.md)、[代理映射](audits/webhooks/proxy-map.md)和[批量清理事务](audits/webhooks/retention.md#mass-prunable)。
+- [x] WH-00 Windows x64 三库分别搭配数据库队列和 Redis 验证[自动补派确认迟到与人工重放竞争](audits/webhooks/manual-replay.md#2026-12-19-自动补派确认迟到与人工重放)，复验[批量清理异常和事务回滚](audits/webhooks/retention.md#mass-prunable)。
 - [ ] WH-00 Webhook。按[原计划](plans/webhooks.md)逐项核对固定 Spatie Client／Server 契约与 WH-V01 至 WH-V27。继续跨主机附件共享、托管存储和目标部署组合验证。 [阶段证据](audits/todo-2026-12-16.md#记录-1212)
 
 ## 内容安全与内容审核（实施中）
