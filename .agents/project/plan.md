@@ -6,7 +6,7 @@
 
 ## 管理后台与应用分支计划
 
-2026-12-18 已选定 [OpenRust Admin 官方可选扩展](plans/admin.md)的首版架构。先用文章管理验证 Rust 资源定义和预构建 React 后台。[博客](plans/blog.md)和[论坛](plans/forum.md)分别作为应用开发分支，用真实业务验证后台资源、授权和扩展能力。三个计划独立跟踪，见[项目待办](todo.md)。
+2026-12-19 [Admin 模块化与二次开发方案](plans/admin.md#本轮交付目标)待评审。官方扩展位于 `vendor/openrust-admin`，[博客](plans/blog.md)与[论坛](plans/forum.md)分别在 `modules/` 独立开发、按需启用。用三者和隔离商品模块验证开发体验，见[项目待办](todo.md)。
 
 ## 主线复用参考
 

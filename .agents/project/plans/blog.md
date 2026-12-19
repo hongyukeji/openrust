@@ -1,8 +1,14 @@
 # 博客业务模块计划
 
-2026-12-18 已开工：`modules/blog`，起步资源 `blog-articles` 仅覆盖本人草稿。按[Ghost 与 WordPress 源码对照](admin-product.md#benchmarks)推进发布、版本和前台。单独启用、与论坛共存及独立分支验收都要通过；以下五项均未整体验收。
+2026-12-19 待评审。`modules/blog` 已有 `blog-articles` 本人草稿管理。按[统一模块结构](admin.md#目录和装配)与[Ghost 和 WordPress 对照](admin-product.md#benchmarks)重构，BLOG-01～05 均需真实验收。
 
 以多作者博客为目标，作为 [OpenRust Admin](admin.md) 的首个业务验证场景。参考 [WordPress](https://wordpress.org/)、[Ghost](https://ghost.org/) 和 [Typecho](https://typecho.org/) 的编辑与发布体验。见[项目计划](../plan.md)和[待办](../todo.md)。
+
+## 模块交付
+
+- 由 Blog Provider 提供包配置、命名空间视图、迁移、公开 Web/API、B01～05 与待审核 Widget。代码按 `src/admin/resources`、`src/policies`、`src/services` 和 `src/repositories` 分工，测试放 `modules/blog/tests`。业务权限不能由前台账号身份直接获得。
+- 第一条验收路径为作者保存草稿 → 送审 → 编辑退回并说明 → 修改重提 → 预约并改期 → 到期发布 → 访客阅读 → 撤稿。核对历史版本、标签、评论、媒体、搜索和缓存。访客只读已发布版本，作者继续编辑不提前改变线上文章。
+- 使用通用树、关系、表单钩子和提交后事件，避免在 Admin 识别文章表名或文章状态。编辑授权须有明确范围，不能沿用仅限本人草稿的查询方式。用第二个商品目录验证可复用性。
 
 ## 优先交付
 
@@ -20,4 +26,4 @@
 
 文章状态转换和版本写入由应用服务在事务内完成，提交后再处理索引、通知与缓存。用文章关联作者、标签多选、封面上传、审核动作及软删除验证 Admin 的实际开发体验。记录自定义代码量和框架缺口。
 
-与[论坛](forum.md)共享账号、媒体、通知和审核的需求，保留文章版本与编辑流程的独立模型。是否合并为同一套社区应用、仓库位置、部署方式及容量目标待定。
+与[论坛](forum.md)共用宿主身份、媒体和通知接口，各自拥有业务数据、权限、路由与迁移。博客单开、纯 API、两模块共存与停用论坛后均应可用。
