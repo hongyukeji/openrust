@@ -21,8 +21,8 @@ use openrust::{
 };
 use openrust_webhook_server::{
     BackoffStrategy, CallWebhookJob, DeliveryContext, DeliveryPermission, DeliveryPolicy,
-    DeliveryService, DeliveryStore, Error, ProxyMap, Result, TargetPolicy, WebhookCall,
-    WebhookJobAttempt,
+    DeliveryReview, DeliveryService, DeliveryStore, Error, ProxyMap, Result, TargetPolicy,
+    WebhookCall, WebhookJobAttempt,
     events::{
         DispatchingWebhookCallEvent, FinalWebhookCallFailedEvent, WebhookCallEvent,
         WebhookCallFailedEvent, WebhookCallSucceededEvent, WebhookCallUnknownEvent,
@@ -1032,6 +1032,19 @@ pub(super) fn inspect(
         };
         let result = async {
             let result = match operation {
+                "failed" | "unknown" => serde_json::to_value(
+                    store
+                        .review_deliveries(
+                            if operation == "failed" {
+                                DeliveryReview::Failed
+                            } else {
+                                DeliveryReview::Unknown
+                            },
+                            (id != "first").then_some(id),
+                            options("x-fixture-limit", 50)?,
+                        )
+                        .await?,
+                ),
                 "delivery" => serde_json::to_value(store.inspect_delivery(id).await?),
                 "message" => serde_json::to_value(store.inspect_message(id).await?),
                 "attempts" => serde_json::to_value(
