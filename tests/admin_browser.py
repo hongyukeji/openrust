@@ -131,7 +131,34 @@ def check(browser, base, device):
     with page.expect_response('**/service/admin/v1/shelves') as created:
         drawer.get_by_role('button', name='Save').click()
     assert created.value.status == 201
-    expect(page.locator('tr.ant-table-row-level-1').get_by_text(title, exact=True)).to_be_visible()
+    child = page.locator('tr.ant-table-row-level-1').filter(has_text=title)
+    expect(child.get_by_text(title, exact=True)).to_be_visible()
+    child.get_by_role('button', name='修改名称').click()
+    action = page.get_by_role('dialog')
+    with page.expect_response('**/actions/rename') as rejected:
+        action.locator('button[type=submit]').click()
+    assert rejected.value.status == 422
+    expect(action.locator('.ant-form-item-explain-error')).to_be_visible()
+    action.locator('input#new_title').fill('改名-' + title)
+    with page.expect_response('**/actions/rename') as renamed:
+        action.locator('button[type=submit]').click()
+    assert renamed.value.status == 200
+    expect(child.get_by_text('改名-' + title, exact=True)).to_be_visible()
+    shelf.get_by_role('button', name='Add subcategory').click()
+    second = '另一项-' + browser.browser_type.name
+    drawer.locator('input#title').fill(second)
+    drawer.get_by_role('button', name='Save').click()
+    sibling = page.locator('tr.ant-table-row-level-1').filter(has_text=second)
+    for row in [child, sibling]:
+        row.get_by_role('checkbox').check()
+    page.get_by_role('button', name='Selected records').click()
+    page.get_by_role('menuitem', name='修改名称').click()
+    common = '批量-' + browser.browser_type.name
+    action.locator('input#new_title').fill(common)
+    with page.expect_response('**/bulk/rename') as changed:
+        action.locator('button[type=submit]').click()
+    assert changed.value.status == 200 and len(changed.value.json()['data']['ids']) == 2
+    expect(page.locator('tr.ant-table-row-level-1').get_by_text(common, exact=True)).to_have_count(2)
     for path, label in [('organization', 'التعيينات'), ('media', 'رفع ملف'), ('menus', 'المجموعة')]:
         with page.expect_response(f'**/service/admin/v1/{path}*') as response:
             page.goto(f'{base}/{path}?locale=ar')

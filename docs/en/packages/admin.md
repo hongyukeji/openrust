@@ -578,7 +578,7 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 The resource connection owns the transaction. On creation, `creating` can set server defaults. The framework assigns the owner last. The async `before_save(actor, id, input)` hook receives read-only validated input and `None` for a new ID. Updates and deletions recheck scope and lock the row. The async `before_delete(actor, id)` hook can veto deletion.
 
-Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions manage their own transactions.
+Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions use a separate transaction managed by the resource dispatcher.
 
 ## Display related fields {#relations}
 
@@ -596,6 +596,26 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 Each relationship loads distinct integer foreign keys in one query per page. If an author is missing or out of scope, the article remains visible with `author` set to `null`. Related fields are read-only and cannot be searched, sorted, or filtered. Adapt the relationship's `scope` to your application's permissions.
 
 ## Bulk actions {#bulk}
+
+Row and bulk actions share `openrust_admin::Action`. Declare parameters and a handler in the resource's `ACTIONS` list. Use `fields: &[]` for a parameterless action. The handler receives the authorized query scoped to one ID and an `ActionInput` containing the current `actor`, the record `id` and validated `values`. This example requires the rename permission.
+
+Send `{"new_title":"Supplies"}` to `POST /shelves/1/actions/rename`. With bulk support enabled, send `{"ids":[1,2],"new_title":"Supplies"}` to `POST /shelves/bulk/rename`. Declare action fields separately. The names `id` and `ids` are reserved. Undeclared fields are rejected. The form stays open on validation errors. The first handler runs only after all records have been locked and checked in primary key order.
+
+```rust
+openrust_admin::Action {
+    name: "rename",
+    label: "Rename",
+    fields: &[openrust_admin::Field::new("new_title", "Title")
+        .writable("required|string|max:32")],
+    handle: |query, input| Box::pin(async move {
+        let title = input.values["new_title"].as_str()
+            .ok_or_else(|| openrust::abort(422))?;
+        query.update(openrust::database::query::Values::new()
+            .set("title", title.to_owned())).await?;
+        Ok(())
+    }),
+}
+```
 
 After registering `publish` in `ACTIONS`, add `const BULK_ACTIONS: &'static [&'static str] = &["publish"];` to the same `impl Resource`. Users with publishing permission can select rows and confirm publication. Separate clients can post `{"ids":[2,3]}` to `POST /articles/bulk/publish`. A successful response returns the IDs in ascending order in `data.ids`.
 

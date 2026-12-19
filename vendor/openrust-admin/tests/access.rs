@@ -72,7 +72,8 @@ impl Resource for Articles {
     const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
         name: "publish",
         label: "发布",
-        handle: |query| {
+        fields: &[],
+        handle: |query, _| {
             Box::pin(async move {
                 if query
                     .r#where("status", "=", "draft")

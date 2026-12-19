@@ -578,7 +578,7 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 写入使用资源连接的事务。创建时 `creating` 可补充服务端初始值，框架最后设置所有者。异步 `before_save(actor, id, input)` 收到只读的已验证输入，新增时编号为 `None`。修改与删除会在范围内重新查找并锁定记录。异步 `before_delete(actor, id)` 可以拒绝删除。
 
-异步 `after_write(&Change)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。树形资源使用相同的写入钩子。自定义动作单独管理事务。
+异步 `after_write(&Change)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。树形资源使用相同的写入钩子。自定义动作由框架另外开启事务。
 
 ## 显示关联字段 {#relations}
 
@@ -596,6 +596,26 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 每个关联按页收集整数外键，去重后查询一次。作者不存在或不可见时，`author` 为 `null`，文章仍会显示。关联字段只读，不支持搜索、排序或筛选。按应用权限调整关联的 `scope`。
 
 ## 批量操作 {#bulk}
+
+行操作和批量操作共用 `openrust_admin::Action`。在资源的 `ACTIONS` 列表中声明参数和处理函数。没有参数时使用 `fields: &[]`。处理函数接收已授权且限定主键的查询和 `ActionInput`，后者提供当前身份 `actor`、记录编号 `id` 与验证后的 `values`。下面的示例要求调用者有改名权限。
+
+向 `POST /shelves/1/actions/rename` 发送 `{"new_title":"办公用品"}`。批量启用后向 `POST /shelves/bulk/rename` 发送 `{"ids":[1,2],"new_title":"办公用品"}`。动作参数单独声明，不能用 `id` 或 `ids` 命名，不接受未声明字段。表单验证失败后可以直接在原表单修改。批量先按主键顺序锁定并核对所有记录，全部通过才调用第一个处理函数。
+
+```rust
+openrust_admin::Action {
+    name: "rename",
+    label: "Rename",
+    fields: &[openrust_admin::Field::new("new_title", "Title")
+        .writable("required|string|max:32")],
+    handle: |query, input| Box::pin(async move {
+        let title = input.values["new_title"].as_str()
+            .ok_or_else(|| openrust::abort(422))?;
+        query.update(openrust::database::query::Values::new()
+            .set("title", title.to_owned())).await?;
+        Ok(())
+    }),
+}
+```
 
 在资源的 `ACTIONS` 中登记 `publish` 后，在同一个 `impl Resource` 中添加 `const BULK_ACTIONS: &'static [&'static str] = &["publish"];`。拥有发布权限的用户可以在表格中勾选记录并确认批量发布。独立客户端向 `POST /articles/bulk/publish` 提交 `{"ids":[2,3]}`，成功后从 `data.ids` 读取按升序排列的编号。
 

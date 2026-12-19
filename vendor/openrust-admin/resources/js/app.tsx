@@ -30,7 +30,7 @@ type Schema = {
     tree?:{parent:string;label:string}
     form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
-    custom: { name: string; label: string; bulk?: boolean }[]; searchable: boolean
+    custom: { name: string; label: string; bulk?: boolean; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
 type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
@@ -134,6 +134,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const { message, modal } = App.useApp()
     const [selection, setSelection] = useState<React.Key[]>([])
     const bulk = schema.custom.filter(action => action.bulk)
+    const [command,setCommand]=useState<{action:Schema['custom'][number];path:string;ids?:React.Key[]}>()
+    const [argumentsForm]=Form.useForm()
     const [form] = Form.useForm()
     const table = useRef<ActionType>(undefined)
     const importPicker = useRef<HTMLInputElement>(null)
@@ -206,12 +208,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             dirty.current=false
             if (standalone) return close()
             setSelection([])
+            setCommand(undefined)
             setPanel(undefined)
             await table.current?.reload()
             message.success(rowText.success)
         } catch (error) {
-            if (error instanceof RequestError && error.fields && panel) {
-                form.setFields(Object.entries(error.fields).map(([name, errors]) => ({ name, errors })))
+            if (error instanceof RequestError && error.fields && (panel || command)) {
+                const active = command ? argumentsForm : form
+                active.setFields(Object.entries(error.fields).map(([name, errors]) => ({ name, errors })))
             } else message.error((error as Error).message)
         } finally { setSaving(false) }
     }
@@ -249,7 +253,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {tree&&can('create')&&<Button type="link" onClick={()=>setPanel({mode:'create',parent:row.id})}>{treeText.addChild}</Button>}
         {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
-        {schema.custom.map(a => <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST')}>
+        {schema.custom.map(a => a.fields?.length
+            ? <Button type="link" key={a.name} onClick={()=>setCommand({action:a,path:`${resource}/${row.id}/actions/${a.name}`})}>{a.label}</Button>
+            : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST')}>
             <Button type="link">{a.label}</Button>
         </Popconfirm>)}
         {can('delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE')}>
@@ -271,7 +277,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             toolBarRender={()=>[
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
                 bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
-                    key:action.name,label:action.label,onClick:()=>modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
+                    key:action.name,label:action.label,onClick:()=>action.fields?.length
+                        ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:[...selection]})
+                        :modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
                     content:rowText.rollback,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection})}),
                 }))}}><Button>{rowText.bulk}<DownOutlined aria-hidden/></Button></Dropdown>,
                 can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
@@ -318,6 +326,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 }
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
+        <Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
+            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy
+                onFinish={values=>mutate(command.path,'POST',command.ids?{...values,ids:command.ids}:values)}>
+                {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}
+                {command.action.fields?.map(f=>fieldInput(f,command.action.form))}
+                <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>
+            </Form>}
+        </Drawer>
         <Drawer open={!!panel} destroyOnHidden onClose={() => {
             const discard=()=>{dirty.current=false;setPanel(undefined)}
             if(dirty.current)modal.confirm({title:rowText.confirm,onOk:discard})

@@ -1,0 +1,143 @@
+use super::{
+    Action, ActionInput, Operation, Resource, actor, bad_record, ids_from, invalid, record, scoped,
+    write,
+};
+use openrust::{
+    contracts::validation::Validator as _,
+    database::Transaction,
+    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
+    support::facades::{Gate, Validator},
+    validation::{Data, RuleSet},
+};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+pub(super) fn bulk<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(dispatch::<R>(request, true))
+}
+
+pub(super) fn action<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(dispatch::<R>(request, false))
+}
+
+async fn parameters(action: &Action, data: Value) -> Result<Value, HttpError> {
+    let fields = data.as_object().ok_or_else(|| invalid("body"))?;
+    if fields
+        .keys()
+        .any(|name| !action.fields.iter().any(|f| f.name == name))
+    {
+        return Err(invalid("body"));
+    }
+    if action.fields.is_empty() {
+        return Ok(data);
+    }
+    let mut rules = RuleSet::parse(
+        action
+            .fields
+            .iter()
+            .filter_map(|field| field.write_rules.map(|rule| (field.name, rule))),
+    )?;
+    for field in action.fields {
+        if fields.contains_key(field.name) {
+            rules = field.with_options(rules)?;
+        }
+    }
+    Ok(Validator::make(Data::new(data)?, rules)?
+        .validate()
+        .await?
+        .into_value())
+}
+
+async fn dispatch<R: Resource>(
+    request: &mut Request,
+    multiple: bool,
+) -> Result<Response, HttpError> {
+    let action = R::ACTIONS
+        .iter()
+        .find(|a| {
+            Some(a.name) == request.route("action")
+                && (!multiple || R::BULK_ACTIONS.contains(&a.name))
+        })
+        .ok_or_else(bad_record)?;
+    Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
+    let user = actor(request).await?;
+    let mut data = if request.body_bytes().await?.is_empty() {
+        json!({})
+    } else {
+        request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| invalid("body"))?
+    };
+    let (ids, result) = if multiple {
+        let ids = ids_from(
+            data.as_object_mut()
+                .and_then(|obj| obj.remove("ids"))
+                .as_ref(),
+        )?;
+        let result = json!({"ids":ids});
+        (ids, result)
+    } else {
+        let id = record(request)?;
+        (BTreeSet::from([id]), json!({"id":id}))
+    };
+    let values = parameters(action, data).await?;
+    #[cfg(feature = "activitylog")]
+    request
+        .parts_mut()
+        .extensions
+        .insert(crate::audit::ActionInfo(
+            action.name,
+            ids.iter().copied().collect(),
+        ));
+    let mut tx = scoped::<R>(&user, Operation::Action(action.name))?
+        .get_connection()?
+        .begin()
+        .await?;
+    let outcome = tx
+        .scope(async |tx| Ok(execute::<R>(tx, action, &user, ids, &values).await))
+        .await?;
+    write::finish(tx, outcome).await?;
+    Response::json(StatusCode::OK, ApiResult::success(result))
+}
+
+async fn execute<R: Resource>(
+    tx: &Transaction,
+    action: &Action,
+    user: &Value,
+    ids: BTreeSet<i64>,
+    values: &Value,
+) -> Result<(), HttpError> {
+    // 先按主键顺序确认全部记录，再允许应用代码产生副作用。
+    let mut pending = Vec::with_capacity(ids.len());
+    for id in ids {
+        let mut query = scoped::<R>(user, Operation::Action(action.name))?.r#where("id", "=", id);
+        if !tx.belongs_to(&query.get_connection()?) {
+            return Err(invalid("connection"));
+        }
+        if query
+            .clone_query()
+            .select(["id"])
+            .lock_for_update()
+            .first_row()
+            .await?
+            .is_none()
+        {
+            return Err(bad_record());
+        }
+        pending.push((id, query));
+    }
+    for (id, query) in pending {
+        let input = ActionInput {
+            actor: user.clone(),
+            id,
+            values: values.clone(),
+        };
+        (action.handle)(query, input).await?;
+    }
+    Ok(())
+}

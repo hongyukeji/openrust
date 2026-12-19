@@ -233,15 +233,26 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     }
     paths[&item]["delete"] = write("delete", "200");
     for action in R::ACTIONS {
+        let mut single = write(action.name, "200");
+        let mut body = action.form::<R>();
+        if !action.fields.is_empty() {
+            single["requestBody"] = json!({"required":body.get("required").is_some(),"content":{"application/json":{"schema":body}}});
+        }
         if R::BULK_ACTIONS.contains(&action.name) {
             let ids = json!({"type":"object","required":["ids"],"additionalProperties":false,"properties":{"ids":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"integer","minimum":1,"format":"int64"}}}});
             let mut op = operation(&ability(action.name), "200", ids.clone(), false);
             op["parameters"] = csrf.clone();
+            body["properties"]["ids"] = ids["properties"]["ids"].clone();
+            let mut required = vec![json!("ids")];
+            if let Some(names) = body["required"].as_array() {
+                required.extend(names.iter().cloned());
+            }
+            body["required"] = json!(required);
             op["requestBody"] =
-                json!({"required":true,"content":{"application/json":{"schema":ids}}});
+                json!({"required":true,"content":{"application/json":{"schema":body}}});
             paths[format!("{path}/bulk/{}", action.name)] = json!({"post":op});
         }
         paths[format!("{item}/actions/{}", action.name)] =
-            json!({"parameters":[record],"post":write(action.name,"200")});
+            json!({"parameters":[record],"post":single});
     }
 }

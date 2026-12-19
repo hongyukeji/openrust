@@ -117,7 +117,41 @@ pub enum Operation {
 pub struct Action {
     pub name: &'static str,
     pub label: &'static str,
-    pub handle: fn(Builder<'static>) -> HttpFuture<'static, Result<(), HttpError>>,
+    /// 动作独有的输入，不能借此写入未声明的业务字段。
+    pub fields: &'static [Field],
+    pub handle: fn(Builder<'static>, ActionInput) -> HttpFuture<'static, Result<(), HttpError>>,
+}
+
+/// 行动作或批量动作当前处理的记录与本次验证通过的参数。
+pub struct ActionInput {
+    pub actor: Value,
+    pub id: i64,
+    pub values: Value,
+}
+
+impl Action {
+    pub(crate) fn form<R: Resource>(&self) -> Value {
+        let mut schema = super::openapi::fields::<R>(self.fields.iter().collect(), true, false);
+        // 全为可选参数时，动作允许以空对象执行。
+        if let Some(object) = schema.as_object_mut() {
+            object.remove("minProperties");
+        }
+        schema
+    }
+
+    fn valid_fields<R: Resource>(&self, valid: impl Fn(&str) -> bool) -> bool {
+        let mut names = std::collections::BTreeSet::new();
+        self.fields.iter().all(|f| {
+            valid(f.name)
+                && !matches!(f.name, "id" | "ids")
+                && names.insert(f.name)
+                && f.write_rules.is_some()
+                && f.valid_options()
+                && !R::PROTECTED_FIELDS.contains(&f.name)
+                && !R::BELONGS_TO.iter().any(|item| item.field == f.name)
+                && !R::DICTIONARIES.iter().any(|(name, _)| *name == f.name)
+        })
+    }
 }
 
 /// 应用提供按当前身份限定的查询。更新和删除也直接在这个查询上执行。
@@ -696,7 +730,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         || R::ABILITY.starts_with("admin.")
         || R::ACTIONS
             .iter()
-            .any(|a| !valid(a.name) || !actions.insert(a.name))
+            .any(|a| !valid(a.name) || !actions.insert(a.name) || !a.valid_fields::<R>(valid))
         || R::FIELDS
             .iter()
             .any(|f| !valid(f.name) || !names.insert(f.name) || !f.valid_options())
@@ -797,7 +831,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         }
         if !R::ACTIONS.is_empty() {
             router
-                .post(&format!("{item}/actions/{{action}}"), run_action::<R>)
+                .post(&format!("{item}/actions/{{action}}"), action::<R>)
                 .name(&name("action"));
         }
         router
@@ -835,10 +869,15 @@ pub async fn bulk_ids(request: &mut Request) -> Result<std::collections::BTreeSe
         .json_field(None)
         .await?
         .ok_or_else(|| invalid("ids"))?;
-    let values = body
-        .as_object()
-        .filter(|o| o.len() == 1)
-        .and_then(|o| o.get("ids"))
+    ids_from(
+        body.as_object()
+            .filter(|o| o.len() == 1)
+            .and_then(|o| o.get("ids")),
+    )
+}
+
+fn ids_from(input: Option<&Value>) -> Result<std::collections::BTreeSet<i64>, HttpError> {
+    let values = input
         .and_then(Value::as_array)
         .filter(|v| (1..=100).contains(&v.len()))
         .ok_or_else(|| invalid("ids"))?;
@@ -856,82 +895,8 @@ pub async fn bulk_ids(request: &mut Request) -> Result<std::collections::BTreeSe
     Ok(ids)
 }
 
-fn bulk<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let action = R::ACTIONS
-            .iter()
-            .find(|a| Some(a.name) == request.route("action") && R::BULK_ACTIONS.contains(&a.name))
-            .ok_or_else(bad_record)?;
-        Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
-        let ids = bulk_ids(request).await?;
-        let user = actor(request).await?;
-        let operation = Operation::Action(action.name);
-        #[cfg(feature = "activitylog")]
-        request
-            .parts_mut()
-            .extensions
-            .insert(crate::audit::ActionInfo(
-                action.name,
-                ids.iter().copied().collect(),
-            ));
-        let connection = scoped::<R>(&user, operation)?.get_connection()?;
-        let mut tx = connection.begin().await?;
-        // 使用稳定的主键顺序加锁，业务错误保留原 HTTP 响应。
-        let result = tx
-            .scope(async |tx| {
-                for &id in &ids {
-                    let mut query = match scoped::<R>(&user, operation) {
-                        Ok(q) => q.r#where("id", "=", id),
-                        Err(e) => return Ok(Err(e)),
-                    };
-                    if !tx.belongs_to(&query.get_connection()?) {
-                        return Ok(Err(invalid("connection")));
-                    }
-                    if query
-                        .clone_query()
-                        .select(["id"])
-                        .lock_for_update()
-                        .first_row()
-                        .await?
-                        .is_none()
-                    {
-                        return Ok(Err(bad_record()));
-                    }
-                    if let Err(e) = (action.handle)(query).await {
-                        return Ok(Err(e));
-                    }
-                }
-                Ok(Ok(()))
-            })
-            .await?;
-        if let Err(e) = result {
-            tx.rollback().await?;
-            return Err(e);
-        }
-        tx.commit().await?;
-        Response::json(StatusCode::OK, ApiResult::success(json!({"ids":ids})))
-    })
-}
-
-fn run_action<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let action = R::ACTIONS
-            .iter()
-            .find(|a| Some(a.name) == request.route("action"))
-            .ok_or_else(bad_record)?;
-        Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
-        let id = record(request)?;
-        #[cfg(feature = "activitylog")]
-        request
-            .parts_mut()
-            .extensions
-            .insert(crate::audit::ActionInfo(action.name, vec![id]));
-        let query = scoped::<R>(&actor(request).await?, Operation::Action(action.name))?
-            .r#where("id", "=", id);
-        (action.handle)(query).await?;
-        Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
-    })
-}
+mod actions;
+use actions::{action, bulk};
 
 #[derive(Default)]
 struct FieldAccess {
@@ -999,7 +964,12 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .allows(&format!("{}.{}", R::ABILITY, action.name), &[])
                 .await?
             {
-                custom.push(json!({"name":action.name,"label":action.label,"bulk":R::BULK_ACTIONS.contains(&action.name)}));
+                let mut item = json!({"name":action.name,"label":action.label,"bulk":R::BULK_ACTIONS.contains(&action.name)});
+                if !action.fields.is_empty() {
+                    item["fields"] = json!(action.fields);
+                    item["form"] = action.form::<R>();
+                }
+                custom.push(item);
             }
         }
         let mut selection = R::form();

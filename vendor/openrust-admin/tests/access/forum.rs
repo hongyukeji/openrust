@@ -1,6 +1,9 @@
 use super::*;
 use openrust::support::facades::Db;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+static LOCK_CALLS: AtomicUsize = AtomicUsize::new(0);
+
 struct Topics;
 
 impl Resource for Topics {
@@ -18,7 +21,10 @@ impl Resource for Topics {
     const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
         name: "lock",
         label: "锁帖",
-        handle: |query| {
+        fields: &[],
+        handle: |query, input| {
+            LOCK_CALLS.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(input.values, json!({}));
             Box::pin(async move {
                 if query
                     .r#where("state", "=", "open")
@@ -99,6 +105,15 @@ async fn moderators_lock_only_topics_in_their_current_boards() {
             .unwrap()
     };
     app.call(lock([1, 2])).await.unwrap().assert_status(404);
+    let single = |id: i64| {
+        http::Request::post(format!("/service/admin/v1/topics/{id}/actions/lock?7"))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::empty())
+            .unwrap()
+    };
+    app.call(single(2)).await.unwrap().assert_status(404);
+    assert_eq!(LOCK_CALLS.load(Ordering::SeqCst), 0);
     assert_eq!(
         db.table("topics")
             .r#where("state", "=", "open")
@@ -107,6 +122,15 @@ async fn moderators_lock_only_topics_in_their_current_boards() {
             .unwrap(),
         3
     );
+    app.call(single(3)).await.unwrap().assert_ok();
+    app.call(lock([1, 3])).await.unwrap().assert_status(409);
+    app.get("/service/admin/v1/topics/1?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.state", "open");
+    db.statement("UPDATE topics SET state='open' WHERE id=3", &[])
+        .await
+        .unwrap();
     app.call(lock([1, 3])).await.unwrap().assert_ok();
     app.get("/service/admin/v1/topics/2?9")
         .await

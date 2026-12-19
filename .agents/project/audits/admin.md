@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 行操作、批量参数与授权预检 {#action-input}
+
+基线 `1f5b8ad6e`，macOS 隔离源码，沿用[三包验收](#module-layout)守卫。开发期 `Action` 新增 `fields`，处理函数接收查询和 `ActionInput`。现有无参数的文章与论坛示例同步使用空字段列表。单行和批量都先授权，参数检查通过后，同一事务按主键顺序锁定全部指定记录再调用处理函数。提交后的外部副作用仍由开发者安排。
+
+- 工作流 `admin-resource-hooks` 执行 `--package openrust-admin --all-features`、`--package openrust-admin --no-default-features` 和 `--final-checks` 均退出 0，包测试分别 51、39 项通过，手工入口分别忽略 3、2 项。SQLite 论坛夹具验证权限范围外的单行和混合批次回调次数为零，空正文操作和后续行 409 时整批回滚。商品目录夹具验证 403、422、额外参数拒绝、单行及批量改名、排序和两套 OpenAPI 请求约束。
+- 沿用[预览](#dashboard-extensions)启动独立 HTTP 服务，设置 `ADMIN_PREVIEW_SPEC`。实跑 `tests/admin_articles.py --port <端口>`、`openapi-typescript admin.json -o schema.d.ts`、`tsc --strict --noEmit --module nodenext --target es2022 admin_client.mts`、`node admin_client.mts` 均退出 0，包含无正文的发布请求。此处复验的是公开动作消费者，未重跑生成器完整安装。
+- `npm run build --prefix vendor/openrust-admin/resources/js` 通过。WebKit、Chromium、Firefox 各跑 `tests/admin_browser.py`，表单留在原处显示必填错误，补全后提交成功并展示改名结果。再创建同级目录，勾选两项，通过批量操作表单提交，响应含两条 ID 且表格中恰好两行改名。未将测试夹具计作博客审核或论坛治理业务。
+- 三语文档构建、桌面与移动浏览器、双路径导航检查均退出 0，各 6879 条章节锚点。暂未实测这组动作在 MySQL、PostgreSQL 上的并发锁竞争。
+
 ## 2026-12-19 通用树形资源 {#resource-tree}
 
 基线 `3048c229c`，macOS 隔离源码，沿用[三包验收](#module-layout)的守卫和临时目录。内置分类与商品目录共用 `Resource::TREE`、写入事务和生命周期钩子，移除分类类型特判。开发期 Schema 用 `tree` 中的父键和标题列取代 `category_tree`，独立客户端需要同步更新。

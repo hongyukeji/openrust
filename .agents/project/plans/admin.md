@@ -103,7 +103,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 | 页面和主题 | 页头、工具栏、详情区、表单尾、工作台、个人菜单开放有作用域的插入位置。复用 `Page::blocks`、`Block::Component` 与预构建组件，按权限输出有限 Schema | 不改 `app.tsx` 注册商品卡及文章版本区块，组件异常只影响本区。API-only 不加载 UI 资产 |
 | 基础服务和开发工具 | 通过现有容器绑定、策略、设置组、生成模板和包资源覆盖更换实现。禁止数据库脚本、任意远端组件和通用命令执行 | 宿主替换邮件投递与字段显示，生成后修改模板并重跑，定制仍在，旧权限无法绕过 |
 
-**建议的最小公开接口。** 在 `openrust_admin` 现有导出上扩展，先保留 `Resource::scope`、`grid`、`form`、`detail`、`creating`、`Page::blocks` 和 `Action` 的职责。现有 `FieldType` 仅文本、多行、整数和布尔四类，三种视图默认返回字段引用，动作只接收查询。先补类型化字段与布局、关系和动作输入，再为带版本的保存、删除及恢复提供公共回调。通用 CRUD 只需要模型、可见范围与字段，不要求手写空回调。生成模板已改为未选择范围时拒绝读写，全局范围须显式指定。已验证[写入钩子](../audits/admin.md#resource-hooks)、[工作台](../audits/admin.md#dashboard-extensions)和[树形资源](../audits/admin.md#resource-tree)的消费者，后续仍需完成具体业务应用。
+**建议的最小公开接口。** 在 `openrust_admin` 现有导出上扩展，先保留 `Resource::scope`、`grid`、`form`、`detail`、`creating`、`Page::blocks` 和 `Action` 的职责。现有 `FieldType` 仅文本、多行、整数和布尔四类，三种视图默认返回字段引用，动作现接收限定范围的查询和 [ActionInput](../audits/admin.md#action-input)。先补类型化字段与布局、关系和动作输入，再为带版本的保存、删除及恢复提供公共回调。通用 CRUD 只需要模型、可见范围与字段，不要求手写空回调。生成模板已改为未选择范围时拒绝读写，全局范围须显式指定。已验证[写入钩子](../audits/admin.md#resource-hooks)、[工作台](../audits/admin.md#dashboard-extensions)和[树形资源](../audits/admin.md#resource-tree)的消费者，后续仍需完成具体业务应用。
 
 **钩子使用示例（拟议名称）。** 博客在 `ArticleResource` 声明 `before_validate` 规范化标签，在 `before_save` 检查送审状态，调用发布服务保存修订，再由框架提交后事件通知编辑。`after_commit` 监听失败进入现有失败处理，不能重新发布。论坛的 `before_delete` 只影响帖子，不能拦截文章。商品模块通过 `register_page!` 和工作台位置登记库存提醒。以上示例作为 R2 消费者测试输入，函数签名以编译和事务测试结果定稿。
 

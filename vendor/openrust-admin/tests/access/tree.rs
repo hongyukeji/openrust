@@ -5,6 +5,24 @@ pub(super) struct Shelves;
 impl Resource for Shelves {
     const PATH: &'static str = "shelves";
     const ABILITY: &'static str = "category";
+    const BULK_ACTIONS: &'static [&'static str] = &["rename"];
+    const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
+        name: "rename",
+        label: "修改名称",
+        fields: &[Field::new("new_title", "新名称").writable("required|string|max:32")],
+        handle: |query, input| {
+            Box::pin(async move {
+                let title = input.values["new_title"].as_str().unwrap();
+                if input.actor.as_i64().is_none() || input.id <= 0 {
+                    return Err(openrust::abort(403).into());
+                }
+                query
+                    .update(Values::new().set("title", title.to_owned()))
+                    .await?;
+                Ok(())
+            })
+        },
+    }];
     const TREE: Option<Tree> = Some(Tree::new("shop_shelves", "above", "title"));
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号").kind(FieldType::Integer),
@@ -114,4 +132,64 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .assert_json_path("meta.total", 3)
         .assert_json_path("data.2.above", 1)
         .assert_json_path("data.2.title", "丙");
+
+    let change = "/1/actions/rename";
+    app.call(write("POST", change, json!({"new_title":"甲"})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.app()
+        .make::<GateRegistry>()
+        .await
+        .unwrap()
+        .define("category.rename", |_, _| {
+            Box::pin(async { Ok(true.into()) })
+        });
+    app.get("/service/admin/v1/schemas/shelves?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.custom.0.form.properties.new_title.maxLength", 32)
+        .assert_json_path("data.custom.0.bulk", true);
+    for bad in [
+        json!({}),
+        json!({"new_title":"甲","owner":9}),
+        json!({"new_title":"长".repeat(33)}),
+    ] {
+        app.call(write("POST", change, bad))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    app.call(write("POST", change, json!({"new_title":"甲一"})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.get("/service/admin/v1/shelves/1?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.title", "甲一");
+    app.call(write(
+        "POST",
+        "/bulk/rename",
+        json!({"ids":[2,1],"new_title":"共同"}),
+    ))
+    .await
+    .unwrap()
+    .assert_json_path("data.ids", json!([1, 2]));
+    app.get("/service/admin/v1/shelves/2?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.title", "共同");
+    let export = app.artisan(["admin:openapi"]).await;
+    export.assert_successful();
+    let spec: Value = serde_json::from_str(export.output()).unwrap();
+    let paths = &spec["paths"];
+    for (url, required) in [
+        ("/shelves/bulk/rename", json!(["ids", "new_title"])),
+        ("/shelves/{record}/actions/rename", json!(["new_title"])),
+    ] {
+        let schema = &paths[url]["post"]["requestBody"]["content"]["application/json"]["schema"];
+        assert_eq!(schema["required"], required);
+        assert_eq!(schema["properties"]["new_title"]["maxLength"], 32);
+    }
 }

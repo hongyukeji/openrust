@@ -578,7 +578,7 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 寫入使用資源連線的交易。新增時 `creating` 可補上伺服器初始值，框架最後設定擁有者。非同步 `before_save(actor, id, input)` 收到唯讀的已驗證輸入，新增時編號為 `None`。修改與刪除會在範圍內重新查詢並鎖定記錄。非同步 `before_delete(actor, id)` 可以拒絕刪除。
 
-非同步 `after_write(&Change)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。樹狀資源使用相同的寫入掛鉤。自訂動作單獨管理交易。
+非同步 `after_write(&Change)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。樹狀資源使用相同的寫入掛鉤。自訂動作由框架另外開啟交易。
 
 ## 顯示關聯欄位 {#relations}
 
@@ -596,6 +596,26 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 每個關聯按頁收集整數外鍵，去除重複值後查詢一次。作者不存在或不可見時，`author` 為 `null`，文章仍會顯示。關聯欄位唯讀，不支援搜尋、排序或篩選。依應用程式權限調整關聯的 `scope`。
 
 ## 批次操作 {#bulk}
+
+單筆與批次操作共用 `openrust_admin::Action`。在資源的 `ACTIONS` 清單宣告參數和處理函式。沒有參數時使用 `fields: &[]`。處理函式接收已授權且限定主鍵的查詢和 `ActionInput`，後者提供目前身分 `actor`、記錄編號 `id` 與驗證後的 `values`。以下範例要求呼叫者有重新命名權限。
+
+向 `POST /shelves/1/actions/rename` 傳送 `{"new_title":"辦公用品"}`。開啟批次操作後向 `POST /shelves/bulk/rename` 傳送 `{"ids":[1,2],"new_title":"辦公用品"}`。操作參數需獨立宣告，不能以 `id` 或 `ids` 命名，不接受未宣告欄位。表單驗證失敗後可以直接在原表單修改。批次操作先依主鍵順序鎖定並核對所有記錄，全部通過才呼叫第一個處理函式。
+
+```rust
+openrust_admin::Action {
+    name: "rename",
+    label: "Rename",
+    fields: &[openrust_admin::Field::new("new_title", "Title")
+        .writable("required|string|max:32")],
+    handle: |query, input| Box::pin(async move {
+        let title = input.values["new_title"].as_str()
+            .ok_or_else(|| openrust::abort(422))?;
+        query.update(openrust::database::query::Values::new()
+            .set("title", title.to_owned())).await?;
+        Ok(())
+    }),
+}
+```
 
 在資源的 `ACTIONS` 中登記 `publish` 後，在同一個 `impl Resource` 中加入 `const BULK_ACTIONS: &'static [&'static str] = &["publish"];`。擁有發布權限的使用者可在表格中勾選記錄並確認批次發布。獨立用戶端向 `POST /articles/bulk/publish` 提交 `{"ids":[2,3]}`，成功後從 `data.ids` 讀取依遞增順序排列的編號。
 

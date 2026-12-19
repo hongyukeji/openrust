@@ -21,7 +21,9 @@ pub use notifications::{AdminRecipient, register_notifications};
 pub use page::{Block, Page, register_page};
 pub use providers::{AdminServiceProvider, package_providers};
 pub use relation::BelongsTo;
-pub use resources::{Action, Change, Field, FieldType, Operation, Resource, Tree, register};
+pub use resources::{
+    Action, ActionInput, Change, Field, FieldType, Operation, Resource, Tree, register,
+};
 use resources::{categories, page, relation};
 use routes::web_group;
 pub use routes::{api_group, me, register_resources};

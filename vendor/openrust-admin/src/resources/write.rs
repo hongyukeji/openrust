@@ -35,7 +35,10 @@ async fn written<R: Resource>(
     Ok(())
 }
 
-async fn finish<T>(mut tx: Transaction, result: Result<T, HttpError>) -> Result<T, HttpError> {
+pub(super) async fn finish<T>(
+    mut tx: Transaction,
+    result: Result<T, HttpError>,
+) -> Result<T, HttpError> {
     match result {
         Ok(value) => {
             tx.commit().await?;
