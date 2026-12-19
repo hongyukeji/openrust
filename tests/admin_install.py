@@ -446,6 +446,24 @@ def run(root, args):
         image=f'media:{image_id}'
         public=api+f'branding/{image_id}'
         private=api+f'media/{image_id}'
+        for invalid in [dict(minutes=0),dict(minutes=61),dict(minutes=5,public=True)]:
+            request(private+'/link',422,invalid,token)
+        deadline=int(time.time())+900
+        link=json.loads(request(private+'/link',200,dict(minutes=15),token))['data']
+        signed=link['url']
+        assert signed.startswith(private+'/temporary?') and deadline<=link['expires_at']<=int(time.time())+900
+        assert request(signed)==png
+        request(private+'/temporary',403)
+        request(signed+'&extra=1',403)
+        guest=urllib.request.Request(base+signed,headers={'Accept':'application/json'})
+        try:
+            urllib.request.urlopen(guest,timeout=5).close()
+            raise AssertionError('guest downloaded private media')
+        except urllib.error.HTTPError as error:
+            assert error.code==401
+        issued=json.loads(request(api+'audit?event=admin.api.media.link'))['data']['items']
+        assert any(e['record']==image_id and e['actor']=='1' and e['status']==200 for e in issued)
+        assert 'signature' not in json.dumps(issued)
         def library(filters):
             return json.loads(request(api+'media?'+filters))['meta']['total']
         for invalid in ['user_id=0','user_id=abc','usage=unknown','type=html']:
@@ -459,12 +477,16 @@ def run(root, args):
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.media.manage_all'")
         bind={'original':original,'values':{'logo':image}}
         assert library('user_id=2&usage=unused')==0
+        request(signed,404)
+        request(private+'/link',404,dict(minutes=1),token)
         request(path,404,bind,login['csrf_token'],'PATCH')
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute('UPDATE admin_media SET user_id=1 WHERE id=?',(image_id,))
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.media.view'")
         request(path,403,bind,login['csrf_token'],'PATCH')
         request(api+'media?usage=used',403)
+        request(signed,403)
+        request(private+'/link',403,dict(minutes=1),token)
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.executemany('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',[(admin_role,'admin.media.manage_all'),(admin_role,'admin.media.view')])
         request(path,404,{'original':original,'values':{'logo':image,'background':'media:999999'}},login['csrf_token'],'PATCH')
@@ -498,7 +520,7 @@ def run(root, args):
         assert library('folder_id=0')==1
         request(folder_path+'/move',204,dict(ids=[image_id,second]),token)
         assert library(f'folder_id={fid}')==2 and library(f'folder_id={fid}&usage=used')==1
-        assert request(public)==request(private)==png
+        assert request(public)==request(private)==request(signed)==png
         request(folder_path,409,{},token,'DELETE')
         events=json.loads(request(api+'audit?event=admin.api.media.folders.move'))['data']['items']
         assert any(e.get('destination')==fid and e.get('ids')==[image_id,second] and e['actor']=='1' for e in events)
@@ -824,7 +846,15 @@ def run(root, args):
                 expect(files.locator('tbody')).not_to_contain_text('library-check.pdf')
                 page.reload()
                 expect(files.locator('tbody')).to_contain_text('Proofs')
+                files.get_by_role('button',name='Temporary link').click()
+                page.get_by_role('button',name='Generate link').click()
+                generated=page.locator('.media-link a[download]')
+                expect(generated).to_be_visible()
+                pdf_link=generated.get_attribute('href')
+                assert pdf_link.startswith(base+api+f'media/{pdf}/temporary?')
+                assert page.request.get(pdf_link).body().startswith(b'%PDF')
                 request(api+f'media/{pdf}',204,{},token,'DELETE')
+                assert page.request.get(pdf_link).status==404
                 page.goto(base+'/admin?tab=page-S02')
                 expect(page.locator('.brand-preview')).to_contain_text('Sidebar')
                 page.locator('form:has(.brand-preview) input#primary').fill('#ffffff')

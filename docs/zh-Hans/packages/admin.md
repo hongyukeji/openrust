@@ -248,6 +248,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 向 `POST /media/folders/3/move` 提交 `{"ids":[1,2]}`，每次 1～100 个不重复编号，目标 `0` 表示未归档。目录操作需要 `admin.media.view`；新增、重命名和移动另需 `admin.media.upload`，删除另需 `admin.media.delete`。`admin.media.manage_all` 可整理他人文件，但即使管理员也只能移入同一所有者的目录。编号不存在、越权或跨所有者归档返回 404，整批不生效。
 
+在文件行点击“临时链接”，选择有效期后生成并复制。独立客户端向 `POST /media/{id}/link` 提交 `{"minutes":15}`（整数 1～60）。响应 `data.url` 为本站相对签名地址，`data.expires_at` 为 Unix 秒。请按原样访问该地址。链接不提供匿名访问：生成和下载均要求登录、`admin.media.view` 及当前文件可见性。签名无效或过期返回 403，文件删除或超出访问范围返回 404。移动目录不改变链接。
+
 “上传与存储”仅管理 `local` 私有盘的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。测试、保存和恢复还需 `admin.settings.ui_uploads.update`。以完整 `original` 和 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）调用 `POST /settings/ui_uploads/test`。测试写入、回读并删除临时文件，成功返回 204，不保存草稿。以相同请求体 `PATCH /settings/ui_uploads` 保存；保存和恢复时都会重新测试，失败返回 503 并保留旧设置。
 
 目录名限 1～48 位英文字母、数字、短横线或下划线。文件写入 `admin/{directory}/{user}`，不移动历史文件。上限为 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少启用一种。具有上传权限的客户端用 `GET /media/policy` 获取 `extensions` 和 `max_kib`。

@@ -248,6 +248,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 向 `POST /media/folders/3/move` 提交 `{"ids":[1,2]}`，每次 1～100 個不重複編號，目標 `0` 表示未歸檔。目錄操作需要 `admin.media.view`；新增、重新命名與移動另需 `admin.media.upload`，刪除另需 `admin.media.delete`。`admin.media.manage_all` 可整理他人檔案，但即使管理員也只能移至同一擁有者的目錄。編號不存在、越權或跨擁有者歸檔回傳 404，整批不生效。
 
+在檔案列按「臨時連結」，選取有效期後產生並複製。獨立用戶端向 `POST /media/{id}/link` 提交 `{"minutes":15}`（整數 1～60）。回應 `data.url` 為本站相對簽章位址，`data.expires_at` 為 Unix 秒。請依原樣存取該位址。連結不提供匿名存取：產生與下載均要求登入、`admin.media.view` 及目前檔案可見性。簽章無效或過期回傳 403，檔案刪除或超出存取範圍回傳 404。移動目錄不改變連結。
+
 「上傳與儲存」只管理 `local` 私有磁碟的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。測試、儲存和還原還需 `admin.settings.ui_uploads.update`。以完整 `original` 與 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）呼叫 `POST /settings/ui_uploads/test`。測試寫入、讀取並刪除暫存檔，成功回傳 204，不儲存草稿。以相同請求內容 `PATCH /settings/ui_uploads` 儲存；儲存及還原時都會重新測試，失敗回傳 503 並保留舊設定。
 
 目錄名稱限 1～48 位英文字母、數字、短橫線或底線。檔案寫入 `admin/{directory}/{user}`，不移動歷史檔案。上限為 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少啟用一種。具有上傳權限的用戶端用 `GET /media/policy` 取得 `extensions` 與 `max_kib`。

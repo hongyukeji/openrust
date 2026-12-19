@@ -943,6 +943,30 @@ const [images,used,unused,dropFile,oneFile]=language==='zh-Hans'?
     ['圖片','已引用','未引用','按一下或拖入單個檔案上傳','每次請選擇一個檔案']:
     ['Images','In use','Unused','Click or drop one file to upload','Select one file at a time']
 type MediaFolder=Pick<Attachment,'id'|'name'|'user_id'>
+const [linkLabel,linkNote,minutesLabel,expiresLabel,generateLink]=language==='zh-Hans'?
+    ['临时链接','仅已登录且有权下载此文件的用户可用。','有效期（分钟）','到期时间','生成链接']:language==='zh-Hant'?
+    ['臨時連結','僅已登入且有權下載此檔案的使用者可用。','有效期（分鐘）','到期時間','產生連結']:
+    ['Temporary link','Recipients must sign in and have permission to download this file.','Lifetime (minutes)','Expires','Generate link']
+function MediaLink({file,close}:{file:Attachment;close:()=>void}){
+    const [minutes,setMinutes]=useState(15)
+    const [link,setLink]=useState<{url:string;expires_at:number}>()
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    async function generate(){
+        setBusy(true);setError('');setLink(undefined)
+        try{setLink((await request<{url:string;expires_at:number}>(`media/${file.id}/link`,'POST',{minutes})).data)}
+        catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    }
+    const url=link&&new URL(link.url,location.origin).href
+    return <Modal open className="media-link" title={linkLabel} onCancel={close} onOk={generate} okText={generateLink} confirmLoading={busy}>
+        <Typography.Paragraph style={{overflowWrap:'anywhere'}}>{file.name}</Typography.Paragraph>
+        <Space wrap>{minutesLabel}<Select disabled={busy} aria-label={minutesLabel} value={minutes} options={[1,5,15,30,60].map(value=>({value,label:String(value)}))} onChange={v=>{setMinutes(v);setLink(undefined)}}/></Space>
+        <p>{linkNote}</p>
+        {error&&<Alert type="error" title={error}/>}
+        {link&&url&&<><p>{expiresLabel} · {new Date(link.expires_at*1000).toLocaleString()}</p>
+            <Typography.Paragraph copyable={{text:url}} style={{overflowWrap:'anywhere'}}><a href={url} download>{url}</a></Typography.Paragraph></>}
+    </Modal>
+}
 const [folderLabel,allFiles,rootFolder,newFolder,renameFolder,removeFolder,moveFiles,moveNote]=language==='zh-Hans'?
     ['目录','全部文件','未归档','新建目录','重命名目录','删除空目录','移动到','只能移入文件所有者的目录。移动不更改下载地址或已发布的图片。']:language==='zh-Hant'?
     ['目錄','全部檔案','未歸檔','新增目錄','重新命名目錄','刪除空目錄','移動至','只能移入檔案擁有者的目錄。移動不會變更下載位址或已發佈的圖片。']:
@@ -951,6 +975,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
     const view=abilities.includes('admin.media.view')
     const organize=abilities.includes('admin.media.upload')
     const [folders,setFolders]=useState<MediaFolder[]>([])
+    const [sharing,share]=useState<Attachment>()
     const [folder,setFolder]=useState(-1)
     const [editing,edit]=useState<MediaFolder|null>()
     const [name,setName]=useState('')
@@ -1012,6 +1037,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
         {currentFolder&&abilities.includes('admin.media.delete')&&<Popconfirm title={`${removeFolder} · ${currentFolder.name}`} onConfirm={()=>organizeFiles('remove')}><Button disabled={busy} danger>{removeFolder}</Button></Popconfirm>}
         {organize&&<Button disabled={!selected.length||busy} onClick={()=>{target(undefined);move(true)}}>{moveFiles} ({selected.length})</Button>}
     </Space>
+    {sharing&&<MediaLink file={sharing} close={()=>share(undefined)}/>}
     <Modal open={editing!==undefined} title={editing?renameFolder:newFolder} confirmLoading={busy} okButtonProps={{disabled:!name.trim()}} onCancel={()=>edit(undefined)} onOk={()=>organizeFiles('save')}>
         <Input aria-label={folderLabel} maxLength={80} value={name} onChange={e=>setName(e.target.value)}/>
     </Modal>
@@ -1057,6 +1083,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             {title:references,search:false,render:(_,row)=>row.references?.length?row.references.map(ref=><Tag key={ref}>{ref}</Tag>):<Tag>{unused}</Tag>},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
+                <Button type="link" onClick={()=>share(row)}>{linkLabel}</Button>
                 {abilities.includes('admin.media.delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(row.id)}>
                     <Button type="link" disabled={busy||!!row.references?.length} danger>{rowText.remove}</Button>
                 </Popconfirm>}

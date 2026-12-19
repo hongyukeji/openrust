@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S09 登录后临时下载
+
+`POST /media/{record}/link` 仅接受 1～60 分钟，复用 `Url::temporary_signed_route` 和 `signed:relative`。签发受审计，不写入链接。下载再次检查当前账号准入、`admin.media.view` 及附件所有权范围。前端显示到期时间，可复制或下载。链接不会授予他人访问权限。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。含匿名 401、缺签名或追加参数 403、撤权 403、范围外或删除 404、目录移动后下载、返回期限与审计。module-admin 全特性 34 通过 3 忽略，严格 Clippy、格式、前端和三语检查通过。18889 副本 1440px／390px 生成一分钟链接、下载 PDF、拒绝更改参数与受限作者。18888 备份部署 `app-CDXbfEpQ.js`，35 表逐行一致。
+
+补充执行 `cargo test --locked -p openrust-framework --test request_signature_tutorial` 为 5 通过 1 失败。过期签名 403 用例通过；`native_signatures_share_wire_query_rules_and_typed_failures_over_http` 第 239 行重复 `tag` 的原生处理器 URL 未包含 `a%20b`，待框架单独核对。本次媒体路由只传数字编号，未修改框架。未实测媒体链接自然过期或反向代理前缀。
+
 ## 2026-12-19 S09 媒体目录与单选、批量移动
 
 迁移 `2026_12_19_000012_create_admin_media_folders` 建立按所有者隔离的单层逻辑目录，旧附件 `folder_id=0`。支持建立、改名、删除空目录、筛选、直接上传至本人目录和单选或批量移动。复用媒体权限、`bulk_ids`、事务行锁和审计。移动只改归类，目标目录必须和附件同属一人，移回未归档仍检查每项权限。审计含目标目录和附件编号。

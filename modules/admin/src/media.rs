@@ -5,11 +5,12 @@ use openrust::{
         query::{Builder, Values},
     },
     http::{ApiResult, HeaderMap, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
-    routing::Router,
-    support::facades::{Db, Gate, Storage, Validator},
+    routing::{RouteParameter, Router, SignatureMode},
+    support::facades::{Db, Gate, Storage, Url, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub fn routes(router: &mut Router) {
     router
@@ -27,6 +28,15 @@ pub fn routes(router: &mut Router) {
     router
         .get("/media/{record}", download)
         .name("admin.api.media.download")
+        .can("admin.media.view", &[]);
+    router
+        .post("/media/{record}/link", temporary_link)
+        .name("admin.api.media.link")
+        .can("admin.media.view", &[]);
+    router
+        .get("/media/{record}/temporary", download)
+        .name("admin.api.media.temporary")
+        .middleware_name("signed:relative")
         .can("admin.media.view", &[]);
     router
         .delete("/media/{record}", destroy)
@@ -223,6 +233,40 @@ async fn find(request: &mut Request) -> Result<(Builder<'static>, Row), HttpErro
         .await?
         .ok_or(HttpError::NotFound)?;
     Ok((query, row))
+}
+
+/// 签名限制链接有效期，不代替下载者自己的登录和附件访问权限。
+fn temporary_link(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let body = request.json_field(None).await?.unwrap_or_default();
+        let minutes = body
+            .as_object()
+            .filter(|m| m.len() == 1)
+            .and_then(|m| m.get("minutes"))
+            .and_then(|v| v.as_u64())
+            .filter(|v| (1..=60).contains(v))
+            .ok_or_else(|| openrust::abort(422))?;
+        let (_, row) = find(request).await?;
+        let expires = SystemTime::now() + Duration::from_secs(minutes * 60);
+        let url = Url::temporary_signed_route(
+            "admin.api.media.temporary",
+            expires,
+            &[RouteParameter::named(
+                "record",
+                row.try_get::<i64>("id")?.to_string(),
+            )],
+            SignatureMode::Relative,
+        )?;
+        let expires_at = expires
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        Ok(Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({"url":url,"expires_at":expires_at})),
+        )?
+        .with_header("cache-control", "private, no-store"))
+    })
 }
 
 fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
