@@ -32,6 +32,10 @@
           "book": "书籍"
         }
       }
+    },
+    "sections": {
+      "basics": "文章信息",
+      "organize": "分类与标签"
     }
   },
   "categories": {

@@ -32,6 +32,10 @@
           "book": "Book"
         }
       }
+    },
+    "sections": {
+      "basics": "Article details",
+      "organize": "Categories and tags"
     }
   },
   "categories": {

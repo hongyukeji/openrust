@@ -664,6 +664,23 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 擴充時為父資源宣告版本欄位，目標資源使用未受保護的文字清單欄位。外鍵允許空值。中介表僅含兩個正整數鍵，需組合唯一約束與反向索引。寫入須共用資料庫連線，只同步差集。包含價格等欄位的明細請用[有序子表](#child-rows)。
 
+## 表單分區 {#form-sections}
+
+在 `impl Resource` 中依欄位名稱組織表單。一般欄位、關聯選擇和子表都可以引用。未分組的控制項依原順序附加。
+
+```rust
+const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
+    openrust_admin::FormSection::new("basics", "文章資訊", &["title", "summary"]).columns(2),
+    openrust_admin::FormSection::new("organize", "分類與標籤", &["category_id", "tag_ids"])
+        .columns(2)
+        .collapsible(),
+];
+```
+
+`columns` 接受 1 到 4，窄螢幕自動減少欄數。`collapsible()` 提供鍵盤可切換的摺疊分區。定位錯誤時會展開對應分區。分區名稱和控制項引用不可重複，也不能引用表單外欄位。權限篩選後自動隱藏空分區。宣告 `TRANSLATIONS` 後可透過 `sections.basics` 等相對鍵翻譯標題。
+
+在獨立編輯頁按一下**全螢幕**即可收起導覽並保留輸入。再次點選即可回到工作區。
+
 ## 主表聯動必填 {#linked-fields}
 
 在同一表單中宣告配送方式和地址。選擇郵寄或快遞後，地址為必填。自取時可傳 `null` 清空。
@@ -720,6 +737,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 ## 儲存後繼續編輯或新增 {#editor-navigation}
 
 在資源清單中按「檢視」或連按兩下資料列。網址中的 `record` 可用於重新整理詳細資料，或分享連結給有權限的同事。關閉詳細資料會保留清單篩選條件。在編輯器按「儲存」返回清單，旁邊的下拉選單可繼續編輯剛儲存的版本，或開啟空白表單繼續新增。選項依帳號權限顯示，驗證失敗時保留輸入。
+
+資源提供批次動作時，可跨頁勾選最多 100 筆記錄。變更篩選、搜尋或排序會清空勾選。啟用版本檢查的資源會提交勾選時的版本號，換頁不會替換版本。
 
 ## 防止覆蓋他人的修改 {#record-version}
 

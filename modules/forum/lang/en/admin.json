@@ -13,6 +13,9 @@
         "question": "Question",
         "discussion": "Discussion"
       }
+    },
+    "sections": {
+      "basics": "Topic details"
     }
   }
 }

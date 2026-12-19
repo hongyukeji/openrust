@@ -30,7 +30,18 @@ def editor(page, port, api, out, linked_summary):
         page.locator('input#title').fill('Ordinary')
         expect(page.locator('label[for=summary].ant-form-item-required')).to_have_count(0)
         print('Required summary follows title changes PASS',flush=True)
+    basics=page.locator('[data-section=basics]')
+    expect(basics.get_by_text('Article details',exact=True)).to_be_visible()
+    expect(basics.locator('input#title')).to_have_count(1)
+    expect(basics.locator('#summary')).to_have_count(1)
     page.locator('input#title').fill('Research draft')
+    maximize=page.locator('.page-body button[aria-label="Full screen"]')
+    maximize.click()
+    expect(page.locator('.workspace>header')).not_to_be_visible()
+    expect(page.locator('input#title')).to_have_value('Research draft')
+    maximize.click()
+    expect(page.locator('.workspace>header')).to_be_visible()
+    expect(page.locator('input#title')).to_have_value('Research draft')
     page.locator('textarea:visible').first.fill('Example body')
     page.locator('#category_id').click()
     page.locator('.ant-select-item-option:visible').filter(has_text='Reading').click()
@@ -41,6 +52,13 @@ def editor(page, port, api, out, linked_summary):
     page.locator('#tag_ids').fill('Label 02')
     page.locator('.ant-select-item-option:visible').filter(has_text='Label 02').click()
     page.keyboard.press('Escape')
+    organize=page.locator('details[data-section=organize]')
+    toggle=organize.locator('summary')
+    expect(toggle).to_have_text('Categories and tags')
+    toggle.press('Enter')
+    expect(organize.locator('#category_id')).not_to_be_visible()
+    toggle.press('Enter')
+    expect(organize).to_contain_text('Reading')
     refs = page.locator('[data-child="references"]')
     add = refs.get_by_role('button', name='Add row')
     save = page.locator('.editor-actions button[type=submit]')
@@ -110,6 +128,10 @@ def editor(page, port, api, out, linked_summary):
     for width in [1440,1024,768,390]:
         page.set_viewport_size(dict(width=width,height=900))
         page.locator('#tag_ids').scroll_into_view_if_needed()
+        columns=basics.locator('.resource-form-grid').evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length")
+        if width in (390,1440):
+            assert columns == (1 if width==390 else 2), (width,columns)
+        expect(organize.get_by_text('Label 20',exact=True)).to_be_visible()
         page.screenshot(path=out/f'selects-{width}.png',animations='disabled')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
     page.locator('.ant-select-selection-item').filter(has_text='Label 02').locator('.ant-select-selection-item-remove').click()
@@ -216,6 +238,24 @@ def editor(page, port, api, out, linked_summary):
     expect(page.locator('input#title')).to_have_value('Unsaved draft')
     expect(page.locator('#references_1_title')).to_have_value('Handbook')
     assert api.call(path)['data']['title']=='Published by peer'
+    page.on('dialog',lambda dialog:dialog.accept())
+    page.goto(base+'/forum-topics?locale=en&edit=new')
+    expect(basics.get_by_text('Topic details',exact=True)).to_be_visible()
+    expect(basics.locator('#kind')).to_have_count(1)
+    basics.locator('#title').fill('Responsive topic')
+    basics.locator('.ant-select').click()
+    page.locator('.ant-select-item-option:visible').filter(has_text='Discussion').click()
+    page.locator('textarea:visible').first.fill('Hello from topic editor')
+    with page.expect_response('**/forum-topics') as created_topic:
+        save.click()
+    assert created_topic.value.status==201
+    # 保存成功会立即导航，另用已登录的客户端检索并核对唯一的新记录。
+    matches=api.call('forum-topics?search=Responsive')['data']
+    assert len(matches)==1,matches
+    topic=api.call('forum-topics/'+str(matches[0]['id']))['data']
+    assert topic['content']=='Hello from topic editor'
+    assert topic['kind']=='discussion' and topic['title']=='Responsive topic'
+    print('Grouped fields, responsive columns, keyboard toggle and forum save PASS',flush=True)
     print('Drawer re-edit, clean next form and stale input retention PASS',flush=True)
     print('Detail deep link, refresh, dark mode, save and continue PASS',flush=True)
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)

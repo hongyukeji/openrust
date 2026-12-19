@@ -256,3 +256,21 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 
 .drawer-actions {display:flex;align-items:center;gap:8px}
 .editor-actions .ant-btn-icon-only {flex:0 0 40px}
+
+.resource-section {container-type:inline-size;min-width:0;margin-bottom:20px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.resource-section>h3,.resource-section>summary {font-size:15px;font-weight:600;margin:0;padding:14px 18px}
+.resource-section>summary {cursor:pointer}
+.resource-section>summary:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+.resource-form-grid {display:grid;gap:16px;padding:0 18px 18px;grid-template-columns:minmax(0,1fr)}
+.resource-form-grid>div {min-width:0}
+.resource-form-grid>div>.ant-form-item,.resource-form-grid>div>.child-table {margin-block:0}
+.resource-form-grid .ant-input-number {width:100%}
+@container (min-width:540px){.resource-form-grid:not([data-columns="1"]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (min-width:810px){.resource-form-grid[data-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (min-width:1080px){.resource-form-grid[data-columns="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+.shell:has(.editor-maximized)>.rail,
+.workspace:has(.editor-maximized)>header,
+.workspace:has(.editor-maximized)>.page-tabs {display:none}
+.page-body:has(.editor-maximized) {padding:0;max-width:none}
+.editor-maximized.ant-card {min-height:100dvh;border-radius:0}

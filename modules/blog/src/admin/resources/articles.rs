@@ -4,7 +4,7 @@ use openrust::{
     http::HttpError,
     support::facades::Db,
 };
-use openrust_admin::{Action, Block, Change, Field, FieldType, Operation, Resource};
+use openrust_admin::{Action, Block, Change, Field, FieldType, FormSection, Operation, Resource};
 use serde_json::Value;
 
 pub(super) struct Articles;
@@ -68,6 +68,12 @@ impl Resource for Articles {
     const SEARCH: Option<&'static str> = Some("title");
     const DASHBOARD_COUNT: bool = true;
     const EXPORT: bool = true;
+    const FORM_SECTIONS: &'static [FormSection] = &[
+        FormSection::new("basics", "文章信息", &["title", "summary"]).columns(2),
+        FormSection::new("organize", "分类与标签", &["category_id", "tag_ids"])
+            .columns(2)
+            .collapsible(),
+    ];
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("revision", "版本").kind(FieldType::Integer),

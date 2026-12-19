@@ -5,7 +5,7 @@ import { DataScopes } from './scopes'
 import {pagePanels,resolveCatalog} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, layoutOptions, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
-import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
+import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Relations, type Relation, type Related } from './relations'
@@ -29,7 +29,9 @@ import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
+type FormSection = {name:string;label:string;fields:string[];columns:number;collapsible:boolean}
 type Schema = {
+    sections?:FormSection[]
     soft_deletes?:boolean
     selects?: Relation[]
     children?: ChildTable[]
@@ -105,6 +107,33 @@ function fieldInput(f: Field, form?:Schema['form']) {
     </Form.Item>
 }
 
+function sectioned(sections:FormSection[]|undefined, controls:Map<string,React.ReactNode>) {
+    if(!sections?.length)return [...controls.values()]
+    const groups=sections.map(section=>{
+        const visible=section.fields.filter(name=>controls.has(name))
+        if(!visible.length)return null
+        const content=<div className="resource-form-grid" data-columns={section.columns}>{visible.map(name=>{
+            const control=controls.get(name)
+            controls.delete(name)
+            return <div key={name} data-control={name}>{control}</div>
+        })}</div>
+        return section.collapsible
+            ? <details key={section.name} className="resource-section" data-section={section.name} open>
+                <summary>{section.label}</summary>{content}
+              </details>
+            : <section key={section.name} aria-label={section.label} className="resource-section" data-section={section.name}>
+                <h3>{section.label}</h3>{content}
+              </section>
+    })
+    return <>{groups}{[...controls.values()]}</>
+}
+
+function revealControls(name: unknown) {
+    for(const details of document.querySelectorAll<HTMLDetailsElement>('details.resource-section:not([open])')) {
+        if(details.querySelector('[data-control="'+CSS.escape(String(name))+'"]')) details.open=true
+    }
+}
+
 function listState(schema:Schema, grid:Field[]) {
     const query = new URLSearchParams(location.search)
     const positive = (key:string, fallback:number, max:number) => {
@@ -149,6 +178,24 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const { message, modal } = App.useApp()
     const [selectedRows, setSelection] = useState<Row[]>([])
     const selection = selectedRows.map(row=>row.id)
+    const selectionQuery = useRef('')
+    const selectionLimit = 100
+    const selectRows = (keys:React.Key[],rows:Row[])=>{
+        if(keys.length>selectionLimit) {
+            message.warning(rowText.bulk+' · '+keys.length+' / '+selectionLimit)
+            return
+        }
+        // 只携带用户勾选时看到的版本。翻页重新拉取的行不能替用户更新版本号。
+        setSelection(previous=>{
+            const sources=new Map([...rows,...previous].map(row=>[row.id,row]))
+            const version=schema.version_column
+            return keys.flatMap(key=>{
+                const row=sources.get(Number(key))
+                if(!row)return []
+                return [version?{id:row.id,[version]:row[version]}:{id:row.id}]
+            })
+        })
+    }
     const versions = (rows:Row[]) => {
         const column = schema.version_column
         return column ? {versions:Object.fromEntries(rows.map(row=>[row.id,row[column]]))} : {}
@@ -185,6 +232,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const opening = useRef(0)
     const submitTo = useRef<'return'|'edit'|'create'>('return')
     const [formRevision,setFormRevision]=useState(0)
+    const [maximized,setMaximized]=useState(false)
     const {keepEditing,addNext}=editorText
     function showRecord(id?:number) {
         const url=new URL(location.href)
@@ -283,6 +331,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 const issues=Object.entries(error.fields).map(([key, errors]) => ({
                     name:key.split('.').map(part=>/^\d+$/.test(part)?Number(part):part),errors,
                 }))
+                if (!command) revealControls(issues[0]?.name[0])
                 active.setFields(issues)
                 const first=issues[0]?.name
                 if (first && active.getFieldInstance(first)) active.scrollToField(first,{block:'center',focus:true})
@@ -307,8 +356,29 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const defaults:Record<string,unknown>=Object.fromEntries(schema.writable.map(field).filter(f=>f.initial&&!f.disabled_options?.includes(f.initial)).map(f=>[f.name,f.initial]))
     if(tree)defaults[tree.parent]=panel?.parent??0
     const relations=panel&&<Relations fields={schema.selects} related={panel.related} resource={resource} request={request} mode={panel.mode}/>
+    function inputsFor(current:NonNullable<typeof panel>) {
+        const controls = new Map<string,React.ReactNode>()
+        for(const f of schema.writable.map(field)) {
+            controls.set(f.name,tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
+                <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
+            </Form.Item>:fieldInput(f,schema.form))
+        }
+        for(const item of schema.selects??[]) {
+            if(current.mode!=='create'&&!current.related?.[item.name])continue
+            if(current.mode==='create'&&!item.writable)continue
+            controls.set(item.name,<Relations key={item.name} fields={[item]} related={current.related} resource={resource} request={request} mode={current.mode}/>)
+        }
+        for(const table of schema.children??[]) {
+            if(!table.writable && current.mode==='create')continue
+            controls.set(table.name,table.writable?<Children key={table.name} table={table}/>:
+                <ChildDetails key={table.name} table={table} data={current.row?.[table.name]}/>)
+        }
+        return sectioned(schema.sections,controls)
+    }
+    const inputs=panel && panel.mode!=='view' && inputsFor(panel)
     const fields = panel && <Form key={formRevision} onFinishFailed={({errorFields})=>{
         submitTo.current='return'
+        revealControls(errorFields[0]?.name[0])
         if(errorFields.length)form.scrollToField(errorFields[0].name,{block:'center',focus:true})
     }} onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
         onFinish={values => {
@@ -321,11 +391,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
             return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes,next)
         }}>
-        {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
-            <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
-        </Form.Item>:fieldInput(f,schema.form))}
-        {relations}{schema.children?.map(table=>table.writable?<Children key={table.name} table={table}/>:
-            <ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}
+        {inputs}
         {panel.mode!=='view'&&slot(panel.mode)}
         <div className={standalone?'editor-actions':'drawer-actions'}>
             <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
@@ -338,7 +404,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             {standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}
         </div>
     </Form>
-    if (standalone) return <Card title={editor === 'new' ? rowText.create : rowText.edit}>
+    if (standalone) return <Card className={maximized?'editor-maximized':undefined} title={editor === 'new' ? rowText.create : rowText.edit}
+        extra={<Button type="text" aria-label={shortcuts.fullscreen} title={shortcuts.fullscreen} aria-pressed={maximized}
+            icon={maximized?<FullscreenExitOutlined/>:<FullscreenOutlined/>} onClick={()=>setMaximized(value=>!value)}/>}>
         {loadError ? <Alert type="error" title={loadError} action={<Button onClick={close}>{rowText.records}</Button>}/> : fields ?? <Spin/>}
     </Card>
     const switchList=()=>{
@@ -377,8 +445,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     return <>
         {!trashed&&slot('header')}
         <ProTable<Row> headerTitle={trashed?trashText.trash:undefined} className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
-            rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:(_,rows) => setSelection(rows)} : false}
-            onChange={() => setSelection([])}
+            rowSelection={bulk.length ? {selectedRowKeys:selection,preserveSelectedRowKeys:true,onChange:selectRows,
+                getCheckboxProps:row=>({disabled:saving||(selection.length>=selectionLimit&&!selection.includes(row.id))})} : false}
+            onChange={(...change)=>{if(change[3].action!=='paginate')setSelection([])}}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
             pagination={tree?false:{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
@@ -396,7 +465,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                         ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:selection,rows:selectedRows})
                         :modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
                     content:rowText.rollback,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),
-                }))}}><Button>{rowText.bulk}<DownOutlined aria-hidden/></Button></Dropdown>,
+                }))}}><Button>{rowText.bulk}{selection.length>0&&(' · '+selection.length+' / '+selectionLimit)}<DownOutlined aria-hidden/></Button></Dropdown>,
                 can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
                     const file = e.target.files?.[0]
@@ -413,11 +482,18 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             ]}
             request={async ({ current, pageSize, searchTerm, ...filters }, sort) => {
                 const serial = ++sequence.current
-                setSelection([])
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
                 if (searchTerm) query.set('search', String(searchTerm))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
+                const subset = new URLSearchParams(query)
+                subset.delete('page')
+                subset.delete('per_page')
+                subset.sort()
+                if(selectionQuery.current!==subset.toString()){
+                    selectionQuery.current=subset.toString()
+                    setSelection([])
+                }
                 setExportQuery(undefined)
                 if(tree){
                     const {data}=await request<Row[]>(`${resource}?tree=1`)

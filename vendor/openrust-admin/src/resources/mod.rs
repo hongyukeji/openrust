@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 
 pub(crate) mod children;
 mod conditions;
+mod layout;
+pub use layout::FormSection;
 #[cfg(feature = "excel")]
 pub(super) mod excel;
 mod select;
@@ -218,6 +220,8 @@ pub trait Resource: Send + Sync + 'static {
     const EXPORT: bool = false;
     const IMPORT: bool = false;
     const FIELDS: &'static [Field];
+    /// 只组织表单，不改变可写字段、验证顺序和权限。未分组的控件自动追加。
+    const FORM_SECTIONS: &'static [FormSection] = &[];
     /// 为列出的字段单独登记读写能力；写入还要求可读。主键不可隐藏。
     const PROTECTED_FIELDS: &'static [&'static str] = &[];
     const SEARCH: Option<&'static str> = None;
@@ -813,6 +817,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || R::SELECTS.iter().any(|s| s.name == key)
                 || R::HAS_MANY.iter().any(|s| s.name == key)
         })
+        || !layout::valid::<R>(&form, valid)
         || !conditions::valid(&form, R::PROTECTED_FIELDS)
         || !children::valid::<R>(valid)
         || !select::valid::<R>(valid)
@@ -1272,7 +1277,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "version":1,"resource":R::PATH,"soft_deletes":R::DELETED_AT.is_some(),"fields":fields,"actions":actions,
                 "tree":R::TREE,
                 "version_column":R::VERSION_COLUMN,"slots":slots,"children":children::metadata::<R>(&access)?,"selects":select::metadata::<R>(&access)?,
-                "form":form,
+                "form":form,"sections":layout::sections::<R>(&writable,&access)?,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "writable":writable,"searchable":R::SEARCH.is_some_and(|name|!access.hidden.contains(name)),"custom":custom

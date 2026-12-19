@@ -13,6 +13,9 @@
         "question": "提问",
         "discussion": "讨论"
       }
+    },
+    "sections": {
+      "basics": "主题信息"
     }
   }
 }

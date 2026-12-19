@@ -280,6 +280,14 @@ def check_selects(client,peer,sql):
         snapshot=client.call(item)
         assert 'tag_ids' not in snapshot['data'] and 'tag_ids' not in snapshot['related']
         assert [s['name'] for s in peer.call('schemas/'+resource)['data']['selects']]==['category_id']
+        def groups():
+            return {s['name']:s['fields'] for s in peer.call('schemas/'+resource)['data']['sections']}
+        assert groups()['organize']==['category_id']
+        sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='blog.category.view_any'")
+        try:
+            assert 'organize' not in groups()
+        finally:
+            sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'blog.category.view_any')")
         peer.call(item,'PATCH',change(1,tag_ids=[]),403)
         client.call(item,'PATCH',change(1,title='Still linked'))
     finally:

@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 表单布局、全屏和跨页操作 {#resource-layout}
+
+`86aa7aa0c` 后的隔离源码，macOS ARM，构建守卫工作流 `admin-relations` 等。管理资源是本仓扩展。参考 [Filament 分区](https://filamentphp.com/docs/4.x/schemas/sections) 与 [Ant Design 表格选中项](https://ant.design/components/table/)，复用字段授权、原生折叠元素和 ProTable。`Resource::FORM_SECTIONS` 不改变写入规则和授权范围，未分组控件保留原顺序。全屏采用当前编辑页内的布局切换。
+
+- `cargo build --locked --features admin,blog,forum`、前端 `npm run build`、`tests/admin_relations.py <应用>` 通过。Chromium 实际登录，验证博客中键盘折叠、恢复、全屏保留输入、主子表与分类标签回填、错误保留、回收站、详情地址、抽屉连续编辑及论坛创建读回。首次创建后自动跳转导致 Playwright 无法再取响应体。保留 201 断言，改用另一登录会话搜索唯一记录并取得详情，核对标题、类型及正文，再跑全流程通过。1440/1024/768/390 像素无页面横向溢出，1440 双栏，390 单栏。截图在隔离目录 `target/tmp/admin-relations/selects-*.png`。Vite 大包提醒仍在。
+- `tests/admin_databases.py --binary <应用> --driver <驱动> --require-modules` 在隔离 SQLite、MySQL 和 PostgreSQL 验证双进程授权。撤销标签读取后分区只剩分类，撤销两者后整组消失。`admin:openapi` 生成的类型通过严格 TypeScript 检查，`tests/admin_relations_client.mts` 实际读写通过。
+- `tests/admin_generate.py` 定制的 Article 宿主重编 `--features admin`，`tests/admin_bulk_browser.py <应用>` 验跨页回选、修改搜索后清空、批量确认、响应与逐条读回。绑定本次查询，最多 100 条，版本列取首次勾选的值。
+- 测试期间触及 32 GB 停线，守卫退出 75，持锁释放 68,093,644,800 字节，复查可用 99,937,107,968 字节后重跑。守卫 `--package openrust-admin` 全特性 52 项通过、3 个手工预览忽略，无默认特性 40 项通过、2 个手工预览忽略。`--final-checks` 与三语内容、VitePress、浏览器和 6903 个链接检查均退出 0。未验 Windows、其他浏览器或用户现场。Tabs、步骤表单及可视化生成尚有缺口。
+
 ## 2026-12-20 生成预览和定制保护 {#generator-preview}
 
 基线 `8a69827f2`。核对固定框架 `e67594d1f` 的 `docs/console.md`、`crates/console/src/console/output.rs`、`tests/console.rs` 与 [Filament 的资源生成](https://filamentphp.com/docs/4.x/resources/overview)。本仓继续由 `model:show`、Schema、`source_edit` 和资源模板装配管理资源。`--dry-run` 只读列出将登记的模块、候选源码及首个差异行，无写锁文件，无覆盖模式，也不回显定制文件。`--exclude` 须与 `--generate` 同用。可空列允许清空，短单行列注释作为标签。

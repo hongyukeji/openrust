@@ -32,6 +32,10 @@
           "book": "書籍"
         }
       }
+    },
+    "sections": {
+      "basics": "文章資訊",
+      "organize": "分類與標籤"
     }
   },
   "categories": {

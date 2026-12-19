@@ -243,6 +243,10 @@ fn application() -> TestApp {
 
 struct PrivateArticles;
 impl Resource for PrivateArticles {
+    const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
+        openrust_admin::FormSection::new("identity", "私有标题", &["title"]),
+        openrust_admin::FormSection::new("body", "正文", &["content"]).collapsible(),
+    ];
     const PATH: &'static str = Articles::PATH;
     const ABILITY: &'static str = Articles::ABILITY;
     const FIELDS: &'static [Field] = Articles::FIELDS;
@@ -318,6 +322,7 @@ async fn field_permissions_restrict_projection_search_and_writes() {
     response
         .assert_json_path("data.searchable", false)
         .assert_json_path("data.grid", json!(["id", "content"]))
+        .assert_json_path("data.sections",json!([{"name":"body","label":"正文","fields":["content"],"columns":1,"collapsible":true}]))
         .assert_json_path("data.writable", json!(["content"]));
     assert!(
         !response.json()["data"]["actions"]

@@ -664,6 +664,23 @@ Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-arti
 
 Declare a version column on the parent and use an unprotected text column from the target grid. The foreign key must be nullable. A pivot holds two positive integer keys with a unique pair and a reverse index. Writes share one connection and apply only the differences. Use [ordered child rows](#child-rows) for line items carrying prices or other attributes.
 
+## Form sections {#form-sections}
+
+Group fields, selectors and child tables by name in `impl Resource`. Ungrouped controls follow the sections in their original order.
+
+```rust
+const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
+    openrust_admin::FormSection::new("basics", "Article details", &["title", "summary"]).columns(2),
+    openrust_admin::FormSection::new("organize", "Categories and tags", &["category_id", "tag_ids"])
+        .columns(2)
+        .collapsible(),
+];
+```
+
+`columns` accepts 1 through 4. Narrow forms use fewer columns. The `collapsible()` option provides a keyboard toggle. Focusing a validation error opens its section. Section names and control references must be unique and controls must exist on the form. Empty sections disappear after permission checks. Set `TRANSLATIONS` and use relative keys such as `sections.basics` to localize titles.
+
+Use **Full screen** on a standalone editor to hide navigation while keeping your draft. Toggle it again to return to the workspace.
+
 ## Require a field conditionally {#linked-fields}
 
 Declare the delivery method and address in the same form. Shipping and courier delivery require an address. For pickup, send `null` to clear it.
@@ -720,6 +737,8 @@ Use `Field::new("status", "Status").writable("required|string").options(&[("enab
 ## Keep editing or start another record {#editor-navigation}
 
 In a resource list, select **View** or double-click a row. The address includes `record` so you can refresh the details or share the link with another authorized user. Closing details keeps the list filters. In the editor, **Save** returns to the list. Use the adjacent menu to keep editing the saved version or start a blank record. These choices require the corresponding permissions. Failed validation keeps your input.
+
+When a resource provides bulk actions, select up to 100 rows across pages. Changing a filter, search term or sort order clears your selection. Versioned resources submit the revisions you selected, even after you change pages.
 
 ## Prevent overwriting another editor’s changes {#record-version}
 
