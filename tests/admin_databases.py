@@ -298,6 +298,63 @@ def revoke_team_devices(executable, root, env, sql):
         assert all(s not in json.dumps(events) for s in [*handles,row['device'],proof['current_password']])
 
 
+def reset_member_password(executable, root, env, sql, member):
+    config=dict(env,SESSION_DRIVER='database',SESSION_ENCRYPT='true',CACHE_STORE='array')
+    path=f'roles/members/{member}/password'
+    with replica(executable,root,config) as first,replica(executable,root,config) as second:
+        client=Client(first,'admin','/api')
+        peer=Client(second,'admin','/api')
+        old=Client(second,'new','/api')
+        old.call('me')
+        old.call(path,expected=403)
+        client.call('roles/members/1/password',expected=403)
+        client.call('roles/members/2/password',expected=403)
+        admin,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+        sql(f"UPDATE users SET remember_token='before-reset' WHERE id={member}")
+        def payload(manager,password):
+            policy=manager.call(path)['data']
+            assert set(policy)=={'revision','password_min','password_composition'}
+            return dict(revision=policy['revision'],current_password='admin-session-fixture',password=password,password_confirmation=password)
+        a=payload(client,'Updated-member-001')
+        b=payload(peer,'Updated-member-002')
+        assert a['revision']!=b['revision']
+        peer.call(path,'PUT',a,409)
+        client.call(path,'PUT',dict(a,current_password='bad'),422)
+        client.call(path,'PUT',dict(a,password_confirmation='wrong'),422)
+        client.call(path,'PUT',dict(a,password='short',password_confirmation='short'),422)
+        # 打开表单后另一节点收紧密码策略，提交仍应采用最新规则。
+        security='settings/ui_security'
+        policy=client.call(security)['data']
+        client.call(security,'PATCH',dict(original=policy['values'],revision=policy['revision'],values={'password_composition':'strong'}),204)
+        peer.call(path,'PUT',dict(b,password='MissingSymbols12',password_confirmation='MissingSymbols12'),422)
+        policy=client.call(security)['data']
+        client.call(security+'/reset/password_composition','POST',dict(original=policy['values'],revision=policy['revision']),204)
+        sql(f"DELETE FROM admin_role_permissions WHERE role_id={admin} AND ability='admin.users.reset_password'")
+        peer.call(path,'PUT',b,403)
+        assert 'can_reset_password' not in peer.call(f'roles/members?search={member}')['data']['items'][0]
+        sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({admin},'admin.users.reset_password')")
+        sql(f"INSERT INTO admin_role_users(role_id,user_id) VALUES({admin},{member})")
+        peer.call(path,'PUT',b,403)
+        sql(f"DELETE FROM admin_role_users WHERE role_id={admin} AND user_id={member}")
+        old.call('me')
+        winner=race_updates(client,peer,path,[a,b],204)
+        client.call(path,'PUT',a,409)
+        client.call('me/other-sessions','DELETE',dict(current_password=a['current_password']),429)
+        assert sql(f'SELECT id FROM users WHERE id={member} AND remember_token IS NULL')==[str(member)]
+        old.call('me',expected=401)
+        client.call('me')
+        guest=copy(old)
+        guest.token=guest.call('session')['data']['csrf_token']
+        credentials={'email':'new@example.test','password':'admin-session-fixture'}
+        guest.call('login','POST',credentials,401)
+        assert guest.call('login','POST',dict(credentials,password=winner['password']))['data']['allowed']
+        events=client.call('audit?event=admin.api.members.password.reset')['data']['items']
+        assert sum(r['status']==204 for r in events)==1 and all(r['actor']=='1' and r['user']==member for r in events)
+        assert all(v not in json.dumps(events) for v in [*a.values(),*b.values()])
+        print('Member password reset, stale proof, account protection and old sessions PASS')
+        return winner['password']
+
+
 def session_deadline(executable, root, env, sql):
     sessions = dict(env, SESSION_DRIVER='database', SESSION_ENCRYPT='false', CACHE_STORE='array')
     path='settings/ui_security'
@@ -508,6 +565,11 @@ def run(root, binary, driver, require_modules=False, redis_cache=False):
         created.call('me')
         client.call(f'roles/members/{member}', 'PATCH', {'name':'改名后'}, 204)
         assert created.call('me/profile')['data']['name'] == '改名后'
+        updated=reset_member_password(executable,root,env,sql,member)
+        created.call('me',expected=401)
+        created.token=created.call('session')['data']['csrf_token']
+        created.call('login','POST',dict(email=account['email'],password=updated))
+        created.call('me')
         client.call(f'roles/{role}/users/{member}', 'DELETE', expected=204)
         assert client.call(lookup, 'POST', login)['meta']['total'] == 0
         created.call('me', expected=403)
@@ -698,7 +760,8 @@ def run(root, binary, driver, require_modules=False, redis_cache=False):
     preserved = sql("SELECT id FROM admin_departments WHERE name='支持组' ORDER BY id")
     assert preserved==[str(left),str(right)], (preserved, left, right, sql('SELECT name FROM admin_departments'))
     assert sql(f'SELECT code FROM admin_positions WHERE id={job}')==['lead_it']
-    with replica(executable, root, env) as port:
+    # 回滚验收使用独立缓存，避免沿用跨进程认证场景已用满的访客登录配额。
+    with replica(executable, root, dict(env,CACHE_STORE='array')) as port:
         artisan('admin:user','1')
         admin = Client(port, 'admin', '/api')
         admin.call(path, 'POST', sibling, 409)

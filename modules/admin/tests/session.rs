@@ -967,6 +967,12 @@ async fn host_profile_management_disables_direct_updates() {
         .await
         .unwrap()
         .assert_status(404);
+    for method in ["GET", "PUT"] {
+        app.call(admin.request(method, "roles/members/2/password", json!({})))
+            .await
+            .unwrap()
+            .assert_status(404);
+    }
     app.call(admin.request("GET", "me/profile", json!({})))
         .await
         .unwrap()
@@ -1003,6 +1009,44 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
             .assert_status(204);
     }
     let manager = Client::login(&mut app, "manager@example.test").await;
+    let reset = "roles/members/3/password";
+    app.call(admin.request("GET", reset, json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    // 仅获委派权限的非内置管理员，以及不能授出目标全部权限的管理员都不能接管账号。
+    db.statement(
+        "INSERT INTO admin_role_permissions(role_id,ability) VALUES(2,'admin.users.reset_password')",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE role_id=1 AND ability='report.view_any'",
+        &[],
+    )
+    .await
+    .unwrap();
+    for operator in [&manager, &admin] {
+        for method in ["GET", "PUT"] {
+            app.call(operator.request(method, reset, json!({})))
+                .await
+                .unwrap()
+                .assert_status(403);
+        }
+    }
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE role_id=2 AND ability='admin.users.reset_password'",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "INSERT INTO admin_role_permissions(role_id,ability) VALUES(1,'report.view_any')",
+        &[],
+    )
+    .await
+    .unwrap();
     let devices = "roles/members/3/devices";
     for method in ["GET", "DELETE"] {
         app.call(manager.request(method, devices, json!({})))
@@ -1560,7 +1604,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .call(admin.request("GET", "roles/members?search=2", json!({})))
         .await
         .unwrap();
-    let mut expected = json!({"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"assignments":[],"status":"granted","suspended":false,"can_suspend":true,"can_view_devices":true,"can_export":cfg!(feature="excel")});
+    let mut expected = json!({"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"assignments":[],"status":"granted","suspended":false,"can_suspend":true,"can_view_devices":true,"can_reset_password":true,"can_export":cfg!(feature="excel")});
     if cfg!(feature = "activitylog") {
         let history = app
             .call(admin.request("GET", "audit?actor=2&event=admin.api.login", json!({})))

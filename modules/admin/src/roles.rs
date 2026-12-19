@@ -28,6 +28,7 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.access",
     "admin.roles.manage",
     "admin.users.manage",
+    "admin.users.reset_password",
     "admin.sessions.view",
     "admin.sessions.revoke",
     #[cfg(feature = "excel")]

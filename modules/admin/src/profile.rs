@@ -60,7 +60,7 @@ fn device_handle(key: &hmac::Key, user: i64, current: &str, target: &str) -> Str
         .collect()
 }
 
-async fn device_key() -> Result<hmac::Key, HttpError> {
+async fn operation_key() -> Result<hmac::Key, HttpError> {
     let encrypter = App::make::<openrust::encryption::Encrypter>().await?;
     Ok(hmac::Key::new(hmac::HMAC_SHA256, encrypter.get_key()))
 }
@@ -150,7 +150,7 @@ async fn device_list(
     let listed = Config::string_or("session.driver", "") == "database";
     if listed {
         let manager = App::make::<openrust::session::SessionManager>().await?;
-        let key = device_key().await?;
+        let key = operation_key().await?;
         let guard = Config::string_or("auth.defaults.guard", "web");
         let config = Config::get_facade_root()?;
         let current = request.session()?.get_id();
@@ -276,7 +276,7 @@ async fn remove_devices(
     let id = owner.id;
     let current = request.session()?.get_id();
     let manager = App::make::<openrust::session::SessionManager>().await?;
-    let key = device_key().await?;
+    let key = operation_key().await?;
     let targets: Vec<_> = manager
         .database_handler()?
         .sessions_for(id.into())
@@ -339,69 +339,181 @@ pub fn logout_others(request: &mut Request) -> HttpFuture<'_, Result<Response, H
     })
 }
 
+// 不将凭据或其裸摘要发送给客户端。复核标识仅适用于当前操作者会话和目标密码版本。
+async fn reset_snapshot(request: &mut Request) -> Result<(i64, String, String), HttpError> {
+    if !crate::role_api::local_accounts()? {
+        return Err(HttpError::NotFound);
+    }
+    let actor = account(request).await?;
+    let target = crate::role_api::id(request, "user")?;
+    let admins = crate::role_api::administrators()?
+        .where_in(
+            "admin_role_users.user_id",
+            vec![actor.into(), target.into()],
+        )
+        .pluck::<i64>("user_id")
+        .await?;
+    let roles = Db::table("admin_role_users")?
+        .r#where("user_id", "=", target)
+        .pluck::<i64>("role_id")
+        .await?;
+    let assignable = crate::role_api::assignable_roles(request).await?;
+    if actor == target
+        || admins != [actor]
+        || roles.is_empty()
+        || roles.iter().any(|r| !assignable.contains_key(r))
+    {
+        return Err(openrust::abort(403).into());
+    }
+    let hash = Db::table("users")?
+        .select(["password"])
+        .r#where("id", "=", target)
+        .first_row()
+        .await?
+        .ok_or(HttpError::NotFound)?
+        .try_get::<Option<String>>("password")?
+        .filter(|h| !h.is_empty())
+        .ok_or(HttpError::NotFound)?;
+    let input = format!(
+        "admin:password:v1:{actor}:{target}:{}:{hash}",
+        request.session()?.get_id()
+    );
+    let revision = hmac::sign(&operation_key().await?, input.as_bytes())
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok((target, hash, revision))
+}
+
+pub fn password_review(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let (_, _, revision) = reset_snapshot(request).await?;
+        let policy = crate::security::current().await?;
+        let review = json!({
+            "revision":revision,
+            "password_min":policy.password_min,
+            "password_composition":policy.password_composition,
+        });
+        Ok(Response::json(StatusCode::OK, ApiResult::success(review))?
+            .with_header("cache-control", "private, no-store"))
+    })
+}
+
+pub fn reset_password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let (target, previous, revision) = reset_snapshot(request).await?;
+        let values = password_values(request, Some(&revision)).await?;
+        // 在慢哈希后重新锁定成员身份，防止覆盖其他设备同时完成的改密。
+        let allowed = crate::panel::abilities(request).await?;
+        let mut tx = crate::role_api::lock_account(request, target).await?;
+        let permissions = tx
+            .table("admin_role_users")
+            .join_columns(
+                "admin_role_permissions",
+                "admin_role_permissions.role_id",
+                "=",
+                "admin_role_users.role_id",
+            )
+            .r#where("admin_role_users.user_id", "=", target)
+            .lock_for_update()
+            .pluck::<String>("admin_role_permissions.ability")
+            .await?;
+        if permissions.iter().any(|ability| !allowed.contains(ability)) {
+            return Err(openrust::abort(403).into());
+        }
+        if tx
+            .table("users")
+            .r#where("id", "=", target)
+            .r#where("password", "=", previous)
+            .update(values)
+            .await?
+            != 1
+        {
+            return Err(openrust::abort(409).into());
+        }
+        tx.commit().await?;
+        Ok(Response::no_content())
+    })
+}
+
+async fn password_values(
+    request: &mut Request,
+    revision: Option<&str>,
+) -> Result<Values, HttpError> {
+    let mut body = request
+        .json_field(None)
+        .await?
+        .ok_or_else(|| openrust::abort(422))?;
+    if let Some(expected) = revision {
+        let received = body
+            .as_object_mut()
+            .and_then(|m| m.remove("revision"))
+            .filter(|v| v.as_str().is_some_and(|s| s.len() == 64))
+            .ok_or_else(|| openrust::abort(422))?;
+        if received != expected {
+            return Err(openrust::abort(409).into());
+        }
+    }
+    if !body.as_object().is_some_and(|fields| {
+        fields.len() == 3
+            && fields.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "current_password" | "password" | "password_confirmation"
+                )
+            })
+    }) || body["password"].as_str().is_some_and(|s| s.len() > 72)
+        || body["current_password"]
+            .as_str()
+            .is_some_and(|s| s.len() > 4096)
+    {
+        return Err(openrust::abort(422).into());
+    }
+    let policy = super::security::current().await?;
+    let data = Validator::make(
+        Data::new(body)?,
+        RuleSet::parse([
+            ("current_password", "required|string|current_password"),
+            (
+                "password",
+                "required|string|confirmed|different:current_password",
+            ),
+            ("password_confirmation", "required|string"),
+        ])?
+        .append_field("password", [policy.password_rule()])?,
+    )?
+    .validate_request(request)
+    .await?
+    .into_value();
+    let next = data["password"]
+        .as_str()
+        .ok_or_else(|| openrust::abort(422))?;
+    let hash = Hash::make(next, &Default::default())
+        .await
+        .map_err(|_| openrust::abort(500))?;
+    Ok(Values::new()
+        .set("password", hash)
+        .set("remember_token", openrust::database::Value::Null))
+}
+
 pub fn password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         if password_path()?.as_deref() != Some("me/password") {
             return Err(HttpError::NotFound);
         }
         let id = account(request).await?;
-        let body = request
-            .json_field(None)
-            .await?
-            .ok_or_else(|| openrust::abort(422))?;
-        if !body.as_object().is_some_and(|fields| {
-            fields.len() == 3
-                && fields.keys().all(|k| {
-                    matches!(
-                        k.as_str(),
-                        "current_password" | "password" | "password_confirmation"
-                    )
-                })
-        }) || body["password"].as_str().is_some_and(|s| s.len() > 72)
-            || body["current_password"]
-                .as_str()
-                .is_some_and(|s| s.len() > 4096)
-        {
-            return Err(openrust::abort(422).into());
-        }
-        let user = openrust::auth::Auth::user(request)
-            .await?
-            .ok_or(HttpError::NotFound)?;
+        let user = Auth::user(request).await?.ok_or(HttpError::NotFound)?;
         let previous = user
             .get_auth_password()
             .ok_or(HttpError::NotFound)?
             .to_owned();
-        let policy = super::security::current().await?;
-        let data = Validator::make(
-            Data::new(body)?,
-            RuleSet::parse([
-                ("current_password", "required|string|current_password"),
-                (
-                    "password",
-                    "required|string|confirmed|different:current_password",
-                ),
-                ("password_confirmation", "required|string"),
-            ])?
-            .append_field("password", [policy.password_rule()])?,
-        )?
-        .validate_request(request)
-        .await?
-        .into_value();
-        let next = data["password"]
-            .as_str()
-            .ok_or_else(|| openrust::abort(422))?;
-        let hash = Hash::make(next, &Default::default())
-            .await
-            .map_err(|_| openrust::abort(500))?;
+        let values = password_values(request, None).await?;
         // 旧凭据并发变化时不覆盖其他请求已保存的新密码。
         if Db::table("users")?
             .r#where("id", "=", id)
             .r#where("password", "=", previous)
-            .update(
-                Values::new()
-                    .set("password", hash)
-                    .set("remember_token", openrust::database::Value::Null),
-            )
+            .update(values)
             .await?
             != 1
         {

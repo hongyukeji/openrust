@@ -4,6 +4,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01 成员密码重置与旧会话失效
+
+基线 `b7f8d0d94`。核对固定 Laravel Rust `e67594d1` [认证测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/authentication.rs) 的 `changing_a_password_logs_out_every_other_session_and_remember_cookie`、`a_password_changed_elsewhere_logs_the_session_out`。沿用本仓 `auth.session`、`current_password`、密码规则、哈希、成员锁和审计。[成员重置](../../../docs/zh-Hans/packages/admin.md#member-password)仅开放给可分配目标全部角色、持有成员管理和独立重置权限的内置管理员。版本凭据绑定当前会话、双方账号和密码版本。成功后清空记住凭据；独立 API 令牌不在本入口撤销范围内。
+
+macOS `admin,blog,forum`，`tests/admin_databases.py --require-modules` 经 SQLite、MySQL、PostgreSQL 双进程通过。加密数据库会话验证跨会话冲突、错误密码、确认不符、弱密码、跨节点收紧策略、撤权、目标升为管理员、并发 204／409、旧会话 401、旧密码拒绝、新密码登录、共享复核限流及审计脱敏。回滚验收另开进程内缓存隔离已耗尽的访客登录配额。`tests/admin_install.py --module blog --module forum --browser` 文件会话和 `--database-sessions --database-queue --create-admin` 两套 Chromium 均完成抽屉提交，文件会话另验旧凭据与重新登录。首次模块断言缺少新增 `can_reset_password` 字段，已更新精确断言。构建守卫触发停线自动清理，复查可用约 70 GiB 后复验，开发站和独立制品保留。
+
+`cargo test --locked -p module-admin --all-features` 43 通过、3 忽略，包括宿主接管时 GET／PUT 均 404、非内置管理员及不可授出目标全部权限时 403。工作区格式、严格 Clippy、UI 构建、纯 API 安装 HTTP 和三语正文通过。18889 使用定制宿主及 18888 数据副本，390px 中文抽屉重置 7 号密码，另一浏览器旧会话 401，新密码重登成功。18888 部署 `app-DwkirKux.js`，备份 `before-member-reset.sqlite`、`demo-before-member-reset`。80 表迁移比对一致；只向用户 1 独占的角色 3 追加 `admin.users.reset_password`，复核用户、密码、角色、任职与原登录入口。
+
+三语站点构建、桌面及手机浏览器、`/` 与 `/docs/` 各 6852 个导航章节锚点通过。
+
 ## 2026-12-19 S03 网站维护、浏览器通行验证与命令行恢复
 
 基线 `9ee404f7d`。固定 Laravel Rust `e67594d1` 未找到对应的 Web 维护控制入口。补查 Laravel Framework `1449bf24` 的 [PreventRequestsDuringMaintenance](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Http/Middleware/PreventRequestsDuringMaintenance.php)、[MaintenanceModeBypassCookie](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Http/MaintenanceModeBypassCookie.php)。复用本仓[维护中间件](06-04/maintenance-http.md)、12 小时通行 Cookie、`MaintenanceMode` 驱动与启停事件。[后台维护模式](../../../docs/zh-Hans/packages/admin.md#maintenance-mode)额外要求安全设置读写权限及 `admin.maintenance.control`，先通过共享限流和本人密码复核，再凭原会话、60 秒票据和实际带回的 Cookie 启用。关闭时核对当前维护编号，不接管 Artisan 发起的维护。

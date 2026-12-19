@@ -301,6 +301,17 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         #[cfg(feature = "settings")]
         maintenance::routes(router, proof_limit);
         router
+            .get("/roles/members/{user}/password", profile::password_review)
+            .name("admin.api.members.password.review")
+            .can("admin.users.manage", &[])
+            .can("admin.users.reset_password", &[]);
+        router
+            .put("/roles/members/{user}/password", profile::reset_password)
+            .name("admin.api.members.password.reset")
+            .can("admin.users.manage", &[])
+            .can("admin.users.reset_password", &[])
+            .middleware_name(proof_limit);
+        router
             .get("/roles/members/{user}/devices", profile::member_devices)
             .name("admin.api.members.devices")
             .can("admin.users.manage", &[]);

@@ -152,6 +152,14 @@ Menu settings control labels, order, and one level of grouping. Each user sees o
 
 For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open User management or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
+### Reset a member's password {#member-password}
+
+Edit a member with an assigned role and expand **Reset member password**. Check the name and ID, enter **your own current password**, then enter and confirm the member's new password. Only built-in administrators with both `admin.users.manage` and `admin.users.reset_password` can do this. You cannot target yourself, another built-in administrator or an account without an Admin role. Use the host's credential workflow if it manages sign-in or profile updates.
+
+You must be able to assign every role the member holds. An independent client first reads `revision` and the password rules from `GET /roles/members/7/password`. Use the same session and a CSRF token to `PUT` `revision`, `current_password`, `password` and `password_confirmation` to that path. Validation failures return 422. On 409, reload and review the change. This operation shares the rate limit for personal password changes and device revocation.
+
+Success returns 204, clears the remember token and invalidates old Admin sessions on their next request. Revoke independent API tokens separately. Filter the audit log by `admin.api.members.password.reset` to review the operator, target ID and outcome.
+
 ### View and revoke member sessions {#member-devices}
 
 With the built-in password form and `SESSION_DRIVER=database`, edit a user in **User management** and expand **Member devices**. Viewing requires `admin.users.manage` and `admin.sessions.view`. Revocation also requires `admin.sessions.revoke`. After upgrading, run `./artisan admin:user 1` with an existing built-in administrator's ID to sync abilities. Use [your profile](#profile) for your own devices. Other built-in administrators are protected.

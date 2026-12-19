@@ -152,6 +152,14 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“用户管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
+### 重置成员密码 {#member-password}
+
+在“用户管理”编辑有角色的成员，展开“重置成员密码”。核对姓名和编号，输入**操作者本人的当前密码**，再输入并确认成员的新密码。只有同时拥有 `admin.users.manage` 和 `admin.users.reset_password` 的内置管理员可操作。不能重置自己、其他内置管理员或没有后台角色的账号。宿主接管登录或账号维护时，请使用宿主的凭据管理流程。
+
+成员的所有角色都必须在操作者可分配的范围内。独立客户端先读取 `GET /roles/members/7/password` 返回的 `revision` 和新密码规则，再用同一会话和 CSRF 令牌向同一路径发送 `PUT`，提交 `revision`、`current_password`、`password` 和 `password_confirmation`。密码校验失败返回 422，版本变化返回 409，请重新读取后确认。此操作与本人改密及设备强退共享限流。
+
+成功返回 204，清除记住登录凭据，旧后台会话在下次请求时失效。独立 API 令牌须另行撤销。按 `admin.api.members.password.reset` 查询操作者、目标编号和结果。
+
 ### 查看和强退成员设备 {#member-devices}
 
 使用内置改密入口和 `SESSION_DRIVER=database` 时，在“用户管理”编辑成员并展开“成员登录设备”。查看需要 `admin.users.manage` 和 `admin.sessions.view`，强退另需 `admin.sessions.revoke`。升级后用 `./artisan admin:user 1` 为已有内置管理员同步能力（替换为实际管理员编号）。本人请用[个人中心](#profile)，不能在此管理其他内置管理员。

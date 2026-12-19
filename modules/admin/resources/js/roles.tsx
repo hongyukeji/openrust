@@ -13,12 +13,17 @@ import { ProTable, type ActionType } from '@ant-design/pro-components'
 type Role = { id: number; name: string; abilities: string[] }
 type User = { id: number; name: string }
 const [teamDevices,revokeDevices]=language==='zh-Hans'?['成员登录设备','强退成员设备']:language==='zh-Hant'?['成員登入裝置','強制登出成員裝置']:['Member devices','Revoke member sessions']
+const [resetTitle,resetNote,resetConflict]=language==='zh-Hans'?
+    ['重置成员密码','输入你本人的当前密码，并为该成员设置新密码。该成员需要重新登录后台，记住登录凭据会失效。','成员凭据或登录会话已变化，请关闭后重新打开。']:language==='zh-Hant'?
+    ['重設成員密碼','輸入你本人的目前密碼，並為成員設定新密碼。成員需要重新登入後台，記住登入憑證會失效。','成員憑證或登入工作階段已變更，請關閉後重新開啟。']:
+    ['Reset member password','Enter your own current password and set a new one for this member. They must sign in to Admin again. Remembered sign-ins will expire.','The credentials or session changed. Close and reopen this form.']
 export type Request = <T>(path: string, method?: string, body?: unknown) => Promise<{ data: T; meta?: { total: number } }>
 const labels: Record<string, string> = {
     ...inspectionLabels,
     'admin.access': directoryLabels.access, 'admin.roles.manage': sections.roles,
     'admin.users.manage': sections.members, 'admin.menus.manage': sections.menu,
     'admin.users.export': `${sections.members} · ${sheetText.download}`,
+    'admin.users.reset_password':resetTitle,
     'admin.sessions.view':teamDevices,'admin.sessions.revoke':revokeDevices,
     'admin.maintenance.control':language==='zh-Hans'?'切换维护模式':language==='zh-Hant'?'切換維護模式':'Control maintenance mode',
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
@@ -132,7 +137,44 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
 }
 type Identifier = 'username'|'phone'
 type LoginRecord={created_at:number;ip:string|null}
-type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];group_ids:number[];assignments?:Assignment[];last_login?:LoginRecord|null;status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean;can_view_devices?:boolean}
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];group_ids:number[];assignments?:Assignment[];last_login?:LoginRecord|null;status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean;can_view_devices?:boolean;can_reset_password?:boolean}
+
+function ResetMemberPassword({user,request,done}:{user:User;request:Request;done:()=>void}){
+    const {message}=App.useApp()
+    const [policy,setPolicy]=useState<PasswordPolicy & {revision:string}>()
+    const [error,setError]=useState('')
+    const [busy,setBusy]=useState(false)
+    const [form]=Form.useForm()
+    const path=`roles/members/${user.id}/password`
+    useEffect(()=>{
+        let active=true
+        request<PasswordPolicy & {revision:string}>(path).then(({data})=>{if(active)setPolicy(data)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[request,path])
+    async function submit(values:Record<string,string>){
+        if(!policy||busy)return
+        setBusy(true);setError('')
+        try{
+            await request(path,'PUT',{...values,revision:policy.revision})
+            form.resetFields();message.success(rowText.success);done()
+        }catch(e){
+            const {fields,status,message}=e as {fields?:Record<string,string[]>;status?:number;message:string}
+            if(status===409){form.resetFields();setPolicy(undefined);setError(resetConflict)}
+            else if(fields&&Object.keys(fields).length)form.setFields(Object.entries(fields).map(([name,errors])=>({name,errors})))
+            else setError(message)
+        }finally{setBusy(false)}
+    }
+    return <div className="member-password">
+        {error&&<Alert type="error" title={error}/>}
+        {policy&&<Form form={form} layout="vertical" clearOnDestroy disabled={busy} onFinish={submit}>
+            <Alert type="warning" showIcon title={`${user.name} #${user.id}`} description={resetNote} style={{marginBottom:12}}/>
+            <Form.Item name="current_password" label={accountText.currentPassword} rules={[{required:true}]}><Input.Password autoComplete="current-password"/></Form.Item>
+            <Form.Item name="password" label={accountText.newPassword} extra={passwordHint(policy)} rules={[{required:true,min:policy.password_min}]}><Input.Password autoComplete="new-password"/></Form.Item>
+            <Form.Item name="password_confirmation" label={accountText.confirmPassword} rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>
+            <Button danger htmlType="submit" loading={busy}>{resetTitle}</Button>
+        </Form>}
+    </div>
+}
 const lastLogin=language==='zh-Hans'?'最近后台登录':language==='zh-Hant'?'最近後台登入':'Last Admin sign-in'
 const loginLine=(item:LoginRecord)=><div style={{overflowWrap:'anywhere'}}>{new Date(item.created_at).toLocaleString(language)}<br/><bdi>{item.ip??'—'}</bdi></div>
 function MemberLogins({id,request}:{id:number;request:Request}){
@@ -387,6 +429,7 @@ export function MemberDirectory({request,download,policy,devices}:{policy:Passwo
             </div>}
             {user.last_login!==undefined&&<Collapse key={`logins-${user.id}`} destroyOnHidden className="member-login-history" items={[{key:'logins',label:ui.logins,children:<MemberLogins id={user.id} request={request}/>}]} />}
             {user.can_view_devices&&<Collapse key={`devices-${user.id}`} destroyOnHidden className="member-devices" items={[{key:'devices',label:teamDevices,children:devices(user)}]}/>}
+            {user.can_reset_password&&<Collapse key={`reset-${user.id}`} destroyOnHidden className="member-reset" items={[{key:'password',label:resetTitle,children:<ResetMemberPassword user={user} request={request} done={()=>{setSelected(undefined);reload()}}/>}]}/>}
             {org&&user.assignments&&<Collapse key={user.id} className="member-assignments" items={[{key:'jobs',label:`${directoryLabels.assignments} (${user.assignments.length})`,children:<AssignmentEditor user={user} directory={{...org,assignments:user.assignments}} saving={saving} save={saveAssignment}/>}]} />}
             {!!result?.groups.length&&<section className="member-groups">
                 <h4>{groupLabel}</h4>

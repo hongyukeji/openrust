@@ -315,6 +315,7 @@ def run(root, args):
         request(api + 'me/devices', 401)
         request(api + 'maintenance',401)
         request(api + 'roles/members/2/devices',401)
+        request(api + 'roles/members/2/password',401)
         actors=api+'roles/scopes/users'
         request(actors,401)
         session = json.loads(request(api + 'session'))['data']
@@ -329,6 +330,10 @@ def run(root, args):
         else:
             login = json.loads(request(api + 'login', 200, credentials, token))['data']
         assert login['allowed'] and login['csrf_token'] != token
+        if args.fortify:
+            request(api+'roles/members/2/password',404)
+        else:
+            request(api+'roles/members/1/password',403)
         assert json.loads(request(api + 'me'))['data']['id'] == 1
         directory = api + 'dashboard/pages'
         pages = {item['id']:item for item in json.loads(request(directory))['data']}
@@ -1318,6 +1323,25 @@ def run(root, args):
                         page.locator('.member-devices .ant-collapse-header').click()
                         expect(page.locator('.team-devices')).to_contain_text('Member devices require database sessions.')
                     page.locator('.ant-drawer-close').click()
+                    with closing(sqlite3.connect(db)) as connection, connection:
+                        connection.execute('INSERT INTO admin_role_users(role_id,user_id) VALUES (?,2)',(role,))
+                    try:
+                        page.reload()
+                        grid.locator('tbody tr').filter(has_text='Reader').get_by_role('button').last.click()
+                        page.locator('.member-reset .ant-collapse-header').click()
+                        reset=page.locator('.member-password')
+                        expect(reset).to_contain_text('Reader #2')
+                        reset.locator('input[autocomplete=current-password]').fill(credentials['password'])
+                        for field in reset.locator('input[autocomplete=new-password]').all():
+                            field.fill('Changed-Reader-2026!')
+                        with page.expect_response(lambda r:r.url.endswith('/roles/members/2/password') and r.request.method=='PUT') as updated:
+                            reset.get_by_role('button',name='Reset member password').click()
+                        assert updated.value.status==204,updated.value.status
+                        expect(reset).to_have_count(0)
+                    finally:
+                        with closing(sqlite3.connect(db)) as connection, connection:
+                            connection.execute('DELETE FROM admin_role_users WHERE role_id=? AND user_id=2',(role,))
+                    page.reload()
                 page.locator('.member-group-filter').click()
                 page.locator('.ant-select-item-option').filter(has_text='Review team').click()
                 expect(page.locator('.member-group-filter')).to_contain_text('Review team')

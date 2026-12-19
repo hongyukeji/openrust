@@ -152,6 +152,14 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「使用者管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
 
+### 重設成員密碼 {#member-password}
+
+在「使用者管理」編輯有角色的成員，展開「重設成員密碼」。核對姓名與編號，輸入**操作者本人的目前密碼**，再輸入並確認成員的新密碼。只有同時擁有 `admin.users.manage` 和 `admin.users.reset_password` 的內建管理員可操作。不能重設自己、其他內建管理員或沒有後台角色的帳號。宿主接管登入或帳號維護時，請使用宿主的憑證管理流程。
+
+成員的所有角色都必須在操作者可分配的範圍內。獨立用戶端先讀取 `GET /roles/members/7/password` 傳回的 `revision` 與新密碼規則，再用同一工作階段和 CSRF 權杖向同一路徑傳送 `PUT`，提交 `revision`、`current_password`、`password` 和 `password_confirmation`。密碼驗證失敗傳回 422，版本變更傳回 409，請重新讀取後確認。此操作與本人改密及裝置強制登出共用速率限制。
+
+成功傳回 204，清除記住登入憑證，舊後台工作階段在下次請求時失效。獨立 API 權杖須另行撤銷。依 `admin.api.members.password.reset` 查詢操作者、目標編號與結果。
+
 ### 檢視和強制登出成員裝置 {#member-devices}
 
 使用內建改密入口和 `SESSION_DRIVER=database` 時，在「使用者管理」編輯成員並展開「成員登入裝置」。檢視需要 `admin.users.manage` 和 `admin.sessions.view`，強制登出另需 `admin.sessions.revoke`。升級後用 `./artisan admin:user 1` 為現有內建管理員同步能力（替換為實際管理員編號）。本人請用[個人中心](#profile)，不能在此管理其他內建管理員。

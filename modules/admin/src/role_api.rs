@@ -249,7 +249,9 @@ fn role_items(roles: &BTreeMap<i64, String>) -> Vec<serde_json::Value> {
         .collect()
 }
 
-async fn assignable_roles(request: &mut Request) -> Result<BTreeMap<i64, String>, HttpError> {
+pub(super) async fn assignable_roles(
+    request: &mut Request,
+) -> Result<BTreeMap<i64, String>, HttpError> {
     let allowed = abilities(request).await?;
     let mut excluded = BTreeSet::new();
     for row in Db::table("admin_role_permissions")?
@@ -292,7 +294,7 @@ pub(super) async fn administrator(tx: &mut Transaction, user: i64) -> Result<boo
         .await?)
 }
 
-fn local_accounts() -> Result<bool, HttpError> {
+pub(super) fn local_accounts() -> Result<bool, HttpError> {
     Ok(crate::panel::editable()?
         && crate::panel::password_path()?.as_deref() == Some("me/password"))
 }
@@ -470,7 +472,7 @@ async fn lock_members(
     if users.contains(&actor) {
         return Err(openrust::abort(403).into());
     }
-    let mut tx = Db::begin_transaction().await?;
+    let mut tx = begin_access_change().await?;
     let mut ids: Vec<_> = users.iter().map(|id| (*id).into()).collect();
     // 按主键顺序锁定整批目标，再检查内置管理员身份，避免与 admin:user 并发改权。
     let targets = tx
@@ -503,6 +505,24 @@ async fn lock_members(
     Ok(tx)
 }
 
+pub(super) async fn lock_account(
+    request: &mut Request,
+    user: i64,
+) -> Result<Transaction, HttpError> {
+    let mut tx = lock_members(request, &BTreeSet::from([user])).await?;
+    if tx
+        .table("admin_role_users")
+        .r#where("user_id", "=", user)
+        .lock_for_update()
+        .first_row()
+        .await?
+        .is_none()
+    {
+        return Err(openrust::abort(403).into());
+    }
+    Ok(tx)
+}
+
 fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         if !local_accounts()? {
@@ -514,15 +534,7 @@ fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             return Err(openrust::abort(422).into());
         }
         let user = id(request, "user")?;
-        let mut tx = lock_members(request, &BTreeSet::from([user])).await?;
-        if !tx
-            .table("admin_role_users")
-            .r#where("user_id", "=", user)
-            .exists()
-            .await?
-        {
-            return Err(openrust::abort(403).into());
-        }
+        let mut tx = lock_account(request, user).await?;
         let values = account_values(
             &mut tx,
             Some(user),
@@ -620,6 +632,7 @@ async fn member_access(
 ) -> Result<MemberAccess, HttpError> {
     // 只批量读取所选成员关系，隐藏无权分配的角色，写入时仍由 assign 在事务内复核。
     let mut grants: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    let mut protected = BTreeSet::new();
     if !users.is_empty() && !roles.is_empty() {
         for row in Db::table("admin_role_users")?
             .select(["user_id", "role_id"])
@@ -634,6 +647,8 @@ async fn member_access(
                     .entry(row.try_get::<i64>("user_id")?)
                     .or_default()
                     .push(role);
+            } else {
+                protected.insert(row.try_get::<i64>("user_id")?);
             }
         }
     }
@@ -653,6 +668,7 @@ async fn member_access(
         .await?;
     Ok(MemberAccess {
         grants,
+        protected,
         admins,
         granted,
         suspended,
@@ -661,6 +677,7 @@ async fn member_access(
 
 struct MemberAccess {
     grants: BTreeMap<i64, Vec<i64>>,
+    protected: BTreeSet<i64>,
     admins: Vec<i64>,
     granted: Vec<i64>,
     suspended: Vec<i64>,
@@ -909,6 +926,9 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .allows("admin.users.export", &[])
                 .await?;
         let manage_accounts = admins.contains(&actor) && local_accounts()?;
+        let reset_password = manage_accounts
+            && openrust::support::facades::Gate::allows(request, "admin.users.reset_password", &[])
+                .await?;
         let view_devices = crate::profile::password_path()?.as_deref() == Some("me/password")
             && openrust::support::facades::Gate::allows(request, "admin.sessions.view", &[])
                 .await?;
@@ -960,6 +980,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 "suspended":access.suspended.contains(&id),"can_export":export && !admins.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
             if timestamps {item["created_at"]=json!(created_at);}
+            if reset_password && accounts.contains_key(&id) && !access.protected.contains(&id) {item["can_reset_password"]=json!(true);}
             if view_devices && id != actor && !admins.contains(&id) {item["can_view_devices"]=json!(true);}
             #[cfg(feature="activitylog")]
             if let Some(logins)=&logins {item["last_login"]=json!(logins.get(&id));}
