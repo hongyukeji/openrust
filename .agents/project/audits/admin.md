@@ -4,6 +4,24 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 同机查询和页面基线 {#page-baseline}
+
+基线 `1cd578d55`，macOS，本地 dev 构建，Chromium 153.0.8010.12，1440 × 900，临时 SQLite 与文件会话。`admin-page-profile` 守卫运行 `python3 -B tests/admin_profile.py --binary <普通制品> --probe <计数制品>` 退出 0，日志 `target/tmp/admin-lifecycle/profile.log`。两个制品均用隔离源码 `cargo build --locked --features admin,blog,forum`。普通制品与[首登验收](#first-site)相同。仅测试副本在 `app/http/middleware/mod.rs` 的 `default_middleware` 内使用下列代码生成计数制品，计数器只用于串行请求。测完恢复隔离源码并完成 `--final-checks`，退出 0。应用和交付制品不带探针。
+
+```rust
+    use openrust::support::facades::Db;
+    Db::flush_query_log().expect("清空隔离查询记录");
+    Db::enable_query_log().expect("开始记录");
+    let response = next.run(request).await;
+    Db::disable_query_log().expect("停止记录");
+    let count = Db::get_query_log().expect("读取查询记录").len();
+    response.with_header("X-Test-Sql", count.to_string())
+```
+
+各 100 篇文章、100 条主题、100 名其他成员。三个接口用每页 1、20、100 条各请求 6 次，核对响应条数和默认连接的 SQL 数。博客各 5 次，论坛各 5 次，成员各 19 次，54 个响应均未随页长增加查询。此计数限 Web 中间件包围的执行区间，未测复杂关联、任职或大表。
+
+普通制品连同一站点，五个独立浏览器上下文，从密码框回车到六张卡出现分别为 802、800、795、800、801 ms，中位 800 ms。从点击博客统计卡到首行可见分别为 273、268、273、274、293 ms，中位 273 ms。含 Playwright 自动等待，测试账号使用低成本散列，仅用于同机回归。应用主分块 1,401,315 字节，CSS 21,781 字节，未压缩传输统计。未测生产吞吐、冷编译和多端同条件对比。
+
 ## 2026-12-19 同一新站的重启复验 {#first-restart}
 
 基线 `2bd48e44d`。在 macOS 上沿用[新站](#first-site)编译产物和 Chromium 入口，独立临时 SQLite。`admin-fresh-ui` 再跑 `python3 -B tests/admin_layout.py --binary <versions-app/first-admin>` 退出 0。`admin-lifecycle` 守卫 `--final-checks` 退出 0，日志在 `target/tmp/admin-lifecycle/restart-{layout,strict}.log`。
