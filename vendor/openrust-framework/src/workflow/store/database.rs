@@ -63,7 +63,7 @@ impl DatabaseStore {
         ]);
         let inserted = tx
             .table(self.settings.runs_table.as_str())
-            .insert_or_ignore(&[row])
+            .insert_or_ignore(std::slice::from_ref(&row))
             .await?;
         if inserted == 0 {
             let owner = if let Some(key) = &input.unique {
@@ -84,6 +84,31 @@ impl DatabaseStore {
                 None => Err(fail("无法保存工作流运行")),
             };
         }
+        // MySQL 的 INSERT IGNORE 会把截断降级为警告，即使受影响行数为一。
+        let verify = matches!(
+            tx.driver(),
+            crate::database::Driver::MySql | crate::database::Driver::MariaDb
+        );
+        if verify {
+            let saved = tx
+                .table(self.settings.runs_table.as_str())
+                .r#where("id", "=", id.as_str())
+                .first_row()
+                .await?
+                .ok_or_else(|| fail("工作流运行写入后缺失"))?;
+            for column in [
+                "workflow",
+                "input",
+                "context",
+                "connection",
+                "queue",
+                "unique_key",
+            ] {
+                if saved.get(column) != row.get(column) {
+                    return Err(fail("工作流运行写入不完整"));
+                }
+            }
+        }
         for token in input.tokens {
             let added = tx
                 .table(self.settings.waits_table.as_str())
@@ -92,7 +117,7 @@ impl DatabaseStore {
                     ("run_id".into(), id.as_str().into()),
                 ])])
                 .await?;
-            if added == 0 {
+            if added == 0 || verify {
                 let owner = tx
                     .table(self.settings.waits_table.as_str())
                     .r#where("token", "=", &token)

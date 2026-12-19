@@ -3145,6 +3145,15 @@ async fn verify_unique_key_isolation(store: &impl Store) {
     let original = create("Tenant-X:7");
     let id = original.id;
     assert_eq!(store.create(original).await.unwrap(), Created::Saved);
+    let mut replacement = run(id, now);
+    replacement.workflow = "replacement".into();
+    replacement.tokens.push("replacement-token".into());
+    assert!(store.create(replacement).await.is_err());
+    assert_ne!(
+        store.find(id).await.unwrap().unwrap().workflow,
+        "replacement"
+    );
+    assert!(store.waiting("replacement-token").await.unwrap().is_none());
     // 不区分大小写的唯一索引可以拒绝冲突，但不能返回另一租户的运行编号。
     for key in ["tenant-x:7", "Tenant-X:7 "] {
         match store.create(create(key)).await {
@@ -3378,6 +3387,24 @@ async fn database_workflow_lease_and_wakeup_boundaries() {
             let store = DatabaseStore::new(Db::connection(None).unwrap(), Settings::new()).unwrap();
             verify_lease_takeover(&store).await;
             verify_rescheduled_wakeup(&store).await;
+            if matches!(
+                Db::connection(None).unwrap().driver(),
+                openrust::database::Driver::MySql | openrust::database::Driver::MariaDb
+            ) {
+                let long = "x".repeat(400);
+                for field in ["workflow", "queue", "unique", "token"] {
+                    let id = RunId::generate();
+                    let mut input = run(id, Timestamp::now());
+                    match field {
+                        "workflow" => input.workflow = long.clone(),
+                        "queue" => input.queue = long.clone(),
+                        "unique" => input.unique = Some(long.clone()),
+                        _ => input.tokens.push(long.clone()),
+                    }
+                    assert!(store.create(input).await.is_err(), "{field}");
+                    assert!(store.find(id).await.unwrap().is_none());
+                }
+            }
             verify_unique_key_isolation(&store).await;
             verify_literal_workflow_keys(&store).await;
         })
