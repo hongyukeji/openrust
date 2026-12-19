@@ -188,6 +188,19 @@ function applicable(action:Schema['custom'][number], row:Row) {
     return typeof value==='string' && condition.values.includes(value)
 }
 
+function RowPreview({path,render}:{path:string;render:(row:Row,related?:Related)=>React.ReactNode}) {
+    const [result,setResult]=useState<Result<Row>>()
+    const [error,setError]=useState('')
+    const [attempt,retry]=useState(0)
+    useEffect(()=>{
+        let active=true
+        request<Row>(path).then(data=>{if(active)setResult(data)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[path,attempt])
+    if(error)return <Alert type="error" title={error} action={<Button onClick={()=>{setError('');retry(n=>n+1)}}>{text.retry}</Button>}/>
+    return result?<section className="row-preview">{render(result.data,result.related)}</section>:<Skeleton active paragraph={{rows:2}}/>
+}
+
 function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
     const resource = schema.resource
     const sizing=useColumnWidths([adminHome,user,resource].join('.'))
@@ -410,7 +423,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }
     const defaults:Record<string,unknown>=Object.fromEntries(schema.writable.map(field).filter(f=>f.initial&&!f.disabled_options?.includes(f.initial)).map(f=>[f.name,f.initial]))
     if(tree)defaults[tree.parent]=panel?.parent??0
-    const relations=panel&&<Relations fields={schema.selects} related={panel.related} resource={resource} request={request} mode={panel.mode}/>
+    function details(row?:Row,related?:Related) {
+        return <>
+            <Descriptions column={1} items={schema.detail.map(field).map(f=>({key:f.name,label:f.label,children:display(f,row)}))}/>
+            <Relations fields={schema.selects} related={related} resource={resource} request={request} mode="view"/>
+            {schema.children?.map(table=><ChildDetails key={table.name} table={table} data={row?.[table.name]}/>)}
+        </>
+    }
     const layout=panel?.mode==='create'?schema.create_layout:schema.edit_layout
     function inputsFor(current:NonNullable<typeof panel>) {
         const controls = new Map<string,React.ReactNode>()
@@ -557,7 +576,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label,[role=button]'))open('view',row)}})}
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
             pagination={tree?false:{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
-            expandable={tree?{expandedRowKeys:expanded,onExpandedRowsChange:keys=>setExpanded([...keys])}:undefined}
+            expandable={tree?{expandedRowKeys:expanded,onExpandedRowsChange:keys=>setExpanded([...keys])}:can('view')?{
+                expandedRowKeys:expanded,
+                onExpand:(open,row)=>setExpanded(open?[row.id]:[]),
+                expandedRowRender:row=>expanded.includes(row.id)?<RowPreview key={row.id} path={resource+'/'+row.id} render={details}/>:null,
+            }:undefined}
             search={schema.searchable||!!schema.range_filters?.length||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
             form={{ignoreRules:false,initialValues:{...initial.filters,searchTerm:initial.keyword}}}
             onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(trashed?listUrl():pageUrl(resource))}}
@@ -590,6 +613,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             ]}
             request={async ({ current, pageSize, searchTerm, ...filters }, sort) => {
                 const serial = ++sequence.current
+                if(!tree)setExpanded(current=>current.length?[]:current)
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
                 if (searchTerm) query.set('search', String(searchTerm))
                 for(const key of rangeKeys(schema))if(filters[key])query.set(key,String(filters[key]))
@@ -650,7 +674,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         }}
             footer={detailActions.length ? <Space wrap>{detailActions}</Space> : null}
             title={panel && rowText[panel.mode]}>
-            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{relations}{schema.children?.map(table=><ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}{slot('detail')}
+            {panel?.mode === 'view' ? <>{details(panel.row,panel.related)}{slot('detail')}
                 {!!panel.blocks?.length&&<section data-slot="record" className="resource-slot">
                     <WidgetBoundary label={title}><PageContent blocks={panel.blocks}/></WidgetBoundary>
                 </section>}</> :

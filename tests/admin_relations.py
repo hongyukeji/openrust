@@ -108,6 +108,42 @@ def widths(page):
     print('Width after drag, reload, keyboard and reset PASS',flush=True)
 
 
+def preview_row(page,key,path):
+    row=page.locator(f'tr[data-row-key="{key}"]')
+    expand=row.locator('button.ant-table-row-expand-icon')
+    preview=page.locator('.row-preview')
+    requests=[]
+    def observe(request):
+        if request.url.endswith('/'+path):
+            requests.append(request.method)
+    page.on('request',observe)
+    page.reload()
+    expect(expand).to_be_visible()
+    assert not requests,requests
+    # 失败停留在本行，不替换列表或泄漏上次详情。
+    page.route('**/'+path,lambda route:route.fulfill(status=503,json={'message':'Retry the record'}),times=1)
+    expand.click()
+    error=page.locator('.ant-table-expanded-row .ant-alert')
+    expect(error).to_contain_text('Retry the record')
+    expect(preview).to_have_count(0)
+    error.get_by_role('button').click()
+    expect(preview).to_contain_text('Reading')
+    expect(preview).to_contain_text('Label 20')
+    expect(preview.locator('.child-table .ant-descriptions')).to_have_count(2)
+    expect(preview.locator('.child-table .ant-descriptions').first).to_contain_text('Revised')
+    assert 'record=' not in page.url
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    expand.click()
+    expect(preview).to_have_count(0)
+    expand.click()
+    expect(preview).to_contain_text('Revised')
+    assert requests==['GET']*3,requests
+    expand.click()
+    expect(preview).to_have_count(0)
+    page.remove_listener('request',observe)
+    print('Lazy row expansion, relation labels, ordered children, retry and refetch PASS',flush=True)
+
+
 def inline_edit(page,base,api):
     # 两种资源复用各自的 PATCH 和版本检查，不能覆盖别人刚提交的值。
     title='Inline draft'
@@ -171,7 +207,17 @@ def inline_edit(page,base,api):
         quick.get_by_role('button',name='Save',exact=True).click()
     assert posted.value.status==200
     expect(record).to_contain_text('Discussion')
-    assert api.call('forum-topics/'+str(topic))['data']['kind']=='discussion'
+    record.locator('button.ant-table-row-expand-icon').click()
+    expect(page.locator('.row-preview')).to_contain_text('Question body')
+    expect(page.locator('.row-preview')).to_contain_text('Discussion')
+    endpoint='forum-topics/'+str(topic)
+    updated=api.call(endpoint)['data']
+    assert updated['kind']=='discussion'
+    record.locator('button.ant-table-row-expand-icon').click()
+    expect(page.locator('.row-preview')).to_have_count(0)
+    api.call(endpoint,'PATCH',dict(versions={str(topic):updated['revision']},content='New from peer'))
+    record.locator('button.ant-table-row-expand-icon').click()
+    expect(page.locator('.row-preview')).to_contain_text('New from peer')
     print('Inline text and dictionary updates, cancellation, validation, stale draft and narrow screen PASS',flush=True)
 
 
@@ -345,6 +391,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     actual = api.call(path)['data']['references']
     assert actual==[dict(first[1],title='Revised'),first[0]], (first,actual,saved.value.request.post_data)
     page.wait_for_url(lambda url: '/blog-articles' in url and 'edit=' not in url)
+    preview_row(page,key,path)
     page.get_by_role('row').filter(has_text='Research draft').get_by_role('button',name='View',exact=True).click()
     expect(page.get_by_role('dialog')).to_contain_text('Revised')
     expect(page.get_by_role('dialog')).to_contain_text('Label 20')

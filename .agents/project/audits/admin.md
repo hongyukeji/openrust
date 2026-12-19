@@ -12,6 +12,13 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 列表按行展开已授权关联 {#row-preview}
+
+基于 `05b723359`，核对 [Ant Design Table 展开行](https://ant.design/components/table/#expandable)和 [Datagrid 展开](https://marmelab.com/react-admin/Datagrid.html#expand)。沿用 `GET /{resource}/{id}`、字段投影与详情组件，不附带扩展区块。普通资源要求 `view`，树形列表继续展开分支，回收站无入口。只保留一个展开项，收起即卸载，翻页和重新加载列表关闭预览。
+
+- 构建守卫下 `npm run build`、`cargo build --locked --features admin,blog,forum` 和 `tests/admin_relations.py`。真实 Chromium 390 宽度加载列表未请求目标详情。首次展开模拟 503，原行重试真实 GET 核对分类、标签、两个有序子项及移动端宽度，收起再开重新读取。额外单跑 `inline_edit` 验证论坛类型、正文及另一客户端 PATCH 后重开读到新值。
+- `tests/admin_navigation.py` 当前 36 入口桌面与手机宽度、Admin 全特性及无默认特性测试、`--final-checks`、三语内容、VitePress 和两基址浏览器、各 6909 链接通过。最终命令退出 0，见 `target/tmp/admin-relations/{ui38,combined38,browser38,debug38,navigation38,b38-*,docs38}.log`。沿用 SQLite 隔离应用，未改数据库或 API，未复跑外部数据库或实体移动设备。
+
 ## 2026-12-20 其他资源标签的刷新恢复 {#tab-restoration}
 
 以 `17b3af502` 为基线，核对 [sessionStorage](https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage)、[Tabs](https://ant.design/components/tabs/) 和 [React Admin 列表状态](https://marmelab.com/react-admin/List.html#storekey)。复用当前页签和列表查询，按后台路径、账号和浏览器会话隔离。只记录成功加载资源列表后的白名单参数和滚动值。按最新授权导航构造路径，忽略标签存储里的地址、详情编号、编辑、账号精确查询和非菜单键。当前页以地址栏为准，不自动打开旧记录。

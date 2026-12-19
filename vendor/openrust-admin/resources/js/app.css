@@ -298,3 +298,7 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .inline-field>span {overflow:hidden;text-overflow:ellipsis}
 .inline-editor {width:min(300px,calc(100vw - 68px));max-height:72vh;overflow:auto;padding:3px}
 .inline-editor .ant-select {width:100%}
+
+.row-preview {max-width:min(880px,calc(100vw - 96px));overflow-wrap:anywhere;white-space:normal}
+.row-preview .ant-descriptions-item-content {min-width:0}
+.row-preview .child-table:last-child {margin-bottom:0}

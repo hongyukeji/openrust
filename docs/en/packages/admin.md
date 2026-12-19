@@ -805,6 +805,8 @@ Use `Field::new("status", "Status").writable("required|string").options(&[("enab
 
 ## Keep editing or start another record {#editor-navigation}
 
+With view access, expand a row to check its current fields, relation labels and ordered child rows. Opening the grid does not fetch every record. Only one preview stays open. Collapse and reopen to reload, or retry a failed request in place. Tree rows still expand their branches. Trash rows have no preview. Open the full detail view for custom blocks and actions.
+
 In a resource list, select **View** or double-click a row. The address includes `record` so you can refresh the details or share the link with another authorized user. Closing details keeps the list filters. In the editor, **Save** returns to the list. Use the adjacent menu to keep editing the saved version or start a blank record. These choices require the corresponding permissions. Failed validation keeps your input.
 
 When a resource provides bulk actions, select up to 100 rows across pages. Changing a filter, search term or sort order clears your selection. Versioned resources submit the revisions you selected, even after you change pages.
