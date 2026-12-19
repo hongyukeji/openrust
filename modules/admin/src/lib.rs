@@ -99,6 +99,8 @@ mod default_organization_migration;
 mod department_management_migration;
 #[path = "../database/migrations/2026_12_19_000010_add_admin_department_parent.rs"]
 mod department_parent_migration;
+#[path = "../database/migrations/2026_12_19_000020_unique_admin_department_siblings.rs"]
+mod department_siblings_migration;
 #[path = "../database/migrations/2026_12_19_000016_add_admin_department_status.rs"]
 mod department_status_migration;
 mod dictionaries;
@@ -212,6 +214,8 @@ impl ServiceProvider for AdminServiceProvider {
             self.load_migrations_from(app, organization_position_status_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, default_organization_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, department_siblings_migration::ENTRIES)
                 .await?;
             // 宿主已用 make:notifications-table 生成迁移时，沿用其时间戳和表定义。
             let host_notifications = app

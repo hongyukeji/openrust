@@ -228,6 +228,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 组织、部门、岗位与数据范围 {#organization}
 
+部门名称只需在同一组织的同一上级下唯一。比如“华东 / 支持组”和“华南 / 支持组”可同时存在。顶级部门共用上级 `0`，停用的部门仍占用名称。创建、改名或移动时若与同级重名，接口返回 409，原记录保持不变。可按名称筛选，核对完整路径后再查看直属成员。
+
+跨组织移动前，先移走子部门、调整成员任职并解除角色对该部门的指定数据范围，否则返回 409。成功移动后可在操作日志中按 `admin.api.organization.rename` 查询 `move_department` 和部门编号。回滚到旧版前，请先处理同一组织内不同分支的重名；仍有冲突时回滚会停止，保留记录和同级唯一约束。
+
 多级部门升级先运行 `./artisan migrate`，原部门保持顶级。向 `/organization/departments` POST `{"name":"平台组","organization_id":1,"parent_id":2}` 创建子部门。向 `/organization/departments/3` PUT `{"name":"平台组","parent_id":0}` 移回顶级；改名时省略 `parent_id` 保持原层级。上级必须属于同一组织，不允许挂到自身或后代。存在下级时不能删除或跨组织移动。任职使用完整部门路径，同部门权限仍按直接任职判断。
 
 安装并执行迁移后，`admin_organizations` 中有一个启用的默认组织。新安装的组织名为“默认组织”，编码为 `default`，不会创建示例部门或岗位。可在组织管理直接改名。单组织时，新增部门和分配任职自动选中该组织；添加其他组织后可手动选择。未指定 `organization_id` 创建部门时使用当前默认组织，编辑时省略则保留原归属。

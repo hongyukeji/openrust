@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U08 同级部门唯一与跨组织授权保护
+
+从 `2094a361e` 接续[逐页规格](../plans/admin-product.md)。按组织、上级编号和名称建立唯一索引，先建后删；根节点按组织判重。复用框架 `KeySelector::Columns`、`DatabaseError::is_unique_violation` 和后台权限变更事务。跨组织移动核对下级、任职与指定部门数据范围；成功创建、更新、移动在原审计事件中附动作和部门编号。搜索与名册使用完整路径。首轮浏览器打开名册后删除空部门出现 SQLite 500，组织写入统一在读快照前取得写锁；MySQL 夹具显式使用 UTF-8 查询中文记录。
+
+macOS、Rust 1.100.0、构建守卫、隔离源码 `siblings-check`，`admin,blog,forum`：`tests/admin_databases.py --require-modules` 三库验证同名分支、同级新增/改名/移动冲突、403、范围引用阻止跨组织、解除后移动、审计、双进程创建 201/409 和删除 204/404、回滚冲突保留记录与唯一约束、消重后回滚及重迁。`tests/admin_install.py --database-sessions --database-queue --browser --module blog --module forum` 复测同级冲突保留输入、跨分支创建、搜索、名册和删除通过。`cargo test --locked -p module-admin --all-features` 38 通过、3 项手工预览忽略，含同名分支调岗后旧记录 404。工作区格式、严格 Clippy、前端生产构建、三语内容和站点构建、`check_browser.mjs`、`check_scope.mjs` 两个挂载点通过。大树性能另验。定制站构建中磁盘触线，守卫持锁清理，32.30 GB → 94.24 GB，释放 61.94 GB，保留源码和业务库。
+
+18889 旧站副本迁移，登录、定制业务资源、两分支同名部门、同级拒绝和搜索完整路径通过。同步 18888，原 80 表数据一致，仅追加迁移，5 个用户、4 条任职保留；备份 `before-siblings.sqlite` 和 `demo-before-siblings`，入口 `app-S_cxnsb8.js`。
+
 ## 2026-12-19 Admin 单模块和完整开发预设
 
 用户确认后台和开发框架只保留 `modules/admin`。沿用[产品基线](../plans/admin-product.md)的声明式资源、包发现与官方扩展，合并为 Cargo 包 `module-admin`、Rust 库 `openrust_admin` 和单个 `AdminServiceProvider`。新模块、博客、论坛都依赖同一个包。完整预设包含框架驱动和官方扩展；纯 API 只省略后台 UI，独立打包与业务包另选。空应用的普通依赖树不含 Admin。收件箱自动登记，优先复用宿主迁移，回滚保留共享通知表。实测 Telescope 默认记录会在业务队列留下诊断任务，后台预设改为显式开启采集，应用配置优先。

@@ -228,6 +228,10 @@ Lists and details show labels and fall back to the stored key for legacy values.
 
 ## Organizations, departments, positions and data access {#organization}
 
+Department names must be unique under the same parent within an organization. For example, `East / Support` and `South / Support` can coexist. Top-level departments share parent `0`. Disabled departments still reserve their names. Creating, renaming or moving a department to a conflicting name returns 409 and leaves the original records intact. Filter by name and check the full path before opening the direct member list.
+
+Before moving a department to another organization, move its children, reassign its members and remove explicit role data scopes referencing it. Otherwise the request returns 409. Filter the activity log by `admin.api.organization.rename` for the `move_department` action and department ID. Resolve duplicate names across branches in each organization before rolling back to the old version. If duplicates remain, rollback stops and preserves the records and sibling constraint.
+
 Run `./artisan migrate` to add nested departments. Existing departments stay at the top level. POST `{"name":"Platform","organization_id":1,"parent_id":2}` to `/organization/departments` to add a child. PUT `{"name":"Platform","parent_id":0}` to `/organization/departments/3` to return it to the top level. Omit `parent_id` on rename to preserve the parent. The parent must belong to the same organization and cannot be the department itself or a descendant. Departments with children cannot be deleted or moved across organizations. Assignment selectors show full paths. Same-department permissions still use direct assignments.
 
 After migration, `admin_organizations` has one enabled default organization. A fresh installation creates a single organization named `默认组织` with code `default`, without sample departments or positions. Rename it in Organizations. Department and assignment forms preselect it and hide the organization selector when there is only one choice. Omit `organization_id` on department creation to use the current default. Omitting it on update preserves the existing affiliation.

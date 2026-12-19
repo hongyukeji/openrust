@@ -48,20 +48,31 @@ async fn department_scope_follows_live_memberships() {
         .unwrap()
         .assert_status(201);
     }
+    // 不同分支的同名部门按主键隔离。调岗后旧链接必须立即失效。
+    for parent in [1, 2] {
+        app.call(admin.request(
+            "POST",
+            "organization/departments",
+            json!({"name":"支持组", "parent_id":parent}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(201);
+    }
     for (member, status) in [
-        ("1/1/1", 403),
-        ("99/1/1", 404),
-        ("2/1/1", 204),
-        ("2/1/1", 204),
-        ("3/1/1", 204),
-        ("3/1/2", 204),
+        ("1/3/1", 403),
+        ("99/3/1", 404),
+        ("2/3/1", 204),
+        ("2/3/1", 204),
+        ("3/3/1", 204),
+        ("3/3/2", 204),
     ] {
         app.call(admin.request("PUT", &format!("organization/members/{member}"), json!({})))
             .await
             .unwrap()
             .assert_status(status);
     }
-    app.call(admin.request("DELETE", "organization/departments/1", json!({})))
+    app.call(admin.request("DELETE", "organization/departments/3", json!({})))
         .await
         .unwrap()
         .assert_status(409);
@@ -73,7 +84,7 @@ async fn department_scope_follows_live_memberships() {
         .await
         .unwrap()
         .assert_ok();
-    for (method, assignment) in [("DELETE", "2/1/1"), ("PUT", "2/2/1")] {
+    for (method, assignment) in [("DELETE", "2/3/1"), ("PUT", "2/4/1")] {
         app.call(admin.request(
             method,
             &format!("organization/members/{assignment}"),

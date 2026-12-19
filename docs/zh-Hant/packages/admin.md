@@ -228,6 +228,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 組織、部門、職位與資料範圍 {#organization}
 
+部門名稱只需在同一組織的同一上級下唯一。例如「華東 / 支援組」和「華南 / 支援組」可同時存在。頂層部門共用上級 `0`，停用的部門仍占用名稱。新增、改名或移動時若與同層重名，介面會回傳 409，原記錄保持不變。可依名稱篩選，核對完整路徑後再查看直屬成員。
+
+跨組織移動前，先移走子部門、調整成員任職並解除角色對該部門的指定資料範圍，否則回傳 409。成功移動後可在操作記錄中依 `admin.api.organization.rename` 查詢 `move_department` 和部門編號。回復到舊版前，請先處理同一組織內不同分支的重名；仍有衝突時回復會停止，保留記錄和同層唯一限制。
+
 多層部門升級先執行 `./artisan migrate`，原部門保持頂層。向 `/organization/departments` POST `{"name":"平台組","organization_id":1,"parent_id":2}` 建立子部門。向 `/organization/departments/3` PUT `{"name":"平台組","parent_id":0}` 移回頂層；改名時省略 `parent_id` 保持原層級。上級必須屬於同一組織，不允許掛到自身或後代。存在下級時無法刪除或跨組織移動。任職使用完整部門路徑，同部門權限仍按直接任職判斷。
 
 安裝並執行遷移後，`admin_organizations` 有一個啟用的預設組織。新安裝的組織名稱為「默认组织」，編碼為 `default`，不建立範例部門或職位。可在組織管理直接改名。單一組織時，新增部門和指派任職自動選取該組織；新增其他組織後可手動選擇。建立部門時省略 `organization_id` 使用目前預設組織，編輯時省略則保留原歸屬。

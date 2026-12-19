@@ -1226,7 +1226,33 @@ def run(root, args):
                 page.reload()
                 expect(grid.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
                 page.goto(base+'/admin?tab=page-U08')
-                page.locator('.org-filters input.ant-input').first.fill('desk')
+                search_department=page.locator('.org-filters input.ant-input').first
+                def child_form(parent):
+                    search_department.fill(parent)
+                    page.get_by_role('button',name='Add subdepartment',exact=True).click()
+                    expect(page.locator('.ant-drawer .ant-form-item-extra')).to_contain_text('unique under the same parent')
+                    page.locator('.ant-drawer #name').fill('Desk')
+                def submit_child(expected):
+                    with page.expect_response(lambda r:r.url.endswith(org+'/departments') and r.request.method=='POST') as created_child:
+                        page.locator('.ant-drawer button.ant-btn-primary').click()
+                    assert created_child.value.status==expected
+                    return created_child.value.json()
+                child_form('Local')
+                submit_child(409)
+                expect(page.locator('.ant-message')).to_contain_text('Check for a duplicate name')
+                expect(page.locator('.ant-drawer #name')).to_have_value('Desk')
+                page.locator('.ant-drawer-close').click()
+                expect(page.locator('.ant-drawer #name')).to_have_count(0)
+                child_form('Newsroom')
+                extra=submit_child(201)['data']['id']
+                search_department.fill('desk')
+                expect(page.locator('tbody')).to_contain_text('Publishing / Newsroom / Desk')
+                expect(page.locator('.org-roster-count')).to_have_count(2)
+                page.get_by_text('Publishing / Newsroom / Desk',exact=True).locator('..').locator('.org-roster-count').click()
+                expect(page.locator('.ant-drawer-title')).to_have_text('Publishing / Newsroom / Desk · Direct members')
+                request(f'{org}/departments/{extra}',204,{},csrf,'DELETE')
+                page.reload()
+                search_department.fill('desk')
                 expect(page.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
                 expect(page.locator('.org-roster-count')).to_have_text('1')
                 page.locator('.org-roster-count').click()

@@ -21,6 +21,10 @@ const rosterLabel=language==='zh-Hans'?'直属成员':language==='zh-Hant'?'直�
 const superior=language==='zh-Hans'?'上级部门':language==='zh-Hant'?'上級部門':'Parent department'
 const topLevel=language==='zh-Hans'?'顶级部门':language==='zh-Hant'?'頂層部門':'Top level'
 const addChild=language==='zh-Hans'?'添加子部门':language==='zh-Hant'?'新增子部門':'Add subdepartment'
+const [nameHint,departmentConflict]=language==='zh-Hans'?
+    ['同一上级下的部门不能重名，已停用的部门也占用名称。','请检查同级重名或上级停用。跨组织移动前须先移走下级、调整任职并解除指定部门授权。']:language==='zh-Hant'?
+    ['同一上級下的部門不能重名，已停用的部門也占用名稱。','請檢查同層重名或上級停用。跨組織移動前須先移走下級、調整任職並解除指定部門授權。']:
+    ['Department names must be unique under the same parent, including disabled departments.','Check for a duplicate name or a disabled parent. Before moving across organizations, move subdepartments and remove assignments and explicit data scopes.']
 export type Assignment = { department: number; position: number }
 export type Catalog = { companies:Item[]; departments: Item[]; positions: Item[] }
 type Directory = Catalog & { assignments: Assignment[] }
@@ -127,6 +131,7 @@ export function Organization({ request, initial, navigate }: { request: Request;
             message.success(rowText.success)
         } catch (e) {
             if(path.endsWith('/default')&&(e as {status:number}).status===409){message.error(defaultConflict);refresh(v=>v+1)}
+            else if(editing?.kind==='departments'&&(e as {status:number}).status===409){message.error(departmentConflict);refresh(v=>v+1)}
             else message.error(path.endsWith('/status')&&(e as {status:number}).status===409?disableHints[path.split('/')[0] as Kind]:(e as Error).message)
         }
         finally { setSaving(false) }
@@ -207,11 +212,11 @@ export function Organization({ request, initial, navigate }: { request: Request;
                     <Form.Item name="parent_id" label={superior}><Select showSearch optionFilterProp="label" options={[{value:0,label:topLevel},...(directory?.departments??[]).filter(d=>d.enabled&&d.organization_id&&d.organization_id===form.getFieldValue('organization_id')&&!chain(d.id).some(a=>a.id===editing.item?.id)).map(d=>({value:d.id,label:departmentPath(d.id)}))]}/></Form.Item>
                 </>}</Form.Item>}
                 {editing.kind==='positions'&&<Form.Item name="department_id" label={labels.departments} rules={[{required:!editing.item?.shared_organization_id}]}><Select allowClear={!!editing.item?.shared_organization_id} placeholder={editing.item?.shared_organization_id?`${companyName(editing.item.shared_organization_id)} / ${sharedPosition}`:undefined} options={directory?.departments.map(d=>({value:d.id,label:departmentPath(d.id),disabled:!d.enabled}))}/></Form.Item>}
-                <Form.Item name="name" label={directoryLabels.name} rules={[{required:true, whitespace:true}]}><Input maxLength={100}/></Form.Item>
+                <Form.Item name="name" label={directoryLabels.name} extra={editing.kind==='departments'?nameHint:undefined} rules={[{required:true, whitespace:true}]}><Input maxLength={100}/></Form.Item>
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
             </Form>}
         </Drawer>
-        {roster&&<Drawer open title={`${roster.item.name} · ${rosterLabel}`} onClose={()=>setRoster(undefined)}>
+        {roster&&<Drawer open title={`${roster.kind==='departments'?departmentPath(roster.item.id):roster.item.name} · ${rosterLabel}`} onClose={()=>setRoster(undefined)}>
             {roster.kind==='departments'&&<Alert type="info" title={leaderHint}/>}
             <ProTable<Item> className="org-roster" rowKey="id" pagination={{pageSize:20,showSizeChanger:false}} options={false} search={{labelWidth:'auto',span:24}}
                 request={async ({current,name})=>{

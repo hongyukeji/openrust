@@ -45,7 +45,7 @@ def database(driver, root):
         raise RuntimeError('数据库连接与临时验收容器不符')
 
     def execute(query):
-        cmd = (['sh', '-c', 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -N -B acceptance_fixture'] if mysql
+        cmd = (['sh', '-c', 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot -N -B acceptance_fixture'] if mysql
                else ['psql', '-U', 'acceptance', '-d', 'acceptance_fixture', '-XAtq', '-v', 'ON_ERROR_STOP=1'])
         return subprocess.check_output(['docker', 'exec', '-i', container, *cmd], input=query+';\n', text=True).splitlines()
 
@@ -81,13 +81,13 @@ def replica(executable, root, env):
             server.wait(timeout=15)
 
 
-def race_updates(client, peer, path, changes, success):
+def race_updates(client, peer, path, changes, success, method='PUT', rejected=409):
     start = Barrier(2)
 
     def submit(pair):
         session, body = pair
         request = urllib.request.Request(session.base + path, json.dumps(body).encode(),
-            {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN':session.token}, method='PUT')
+            {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN':session.token}, method=method)
         start.wait(timeout=5)
         try:
             response = session.http.open(request, timeout=10)
@@ -98,7 +98,7 @@ def race_updates(client, peer, path, changes, success):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         statuses = list(pool.map(submit, zip((client, peer), changes, strict=True)))
-    assert sorted(statuses) == [success, 409], (path, statuses)
+    assert sorted(statuses) == [success, rejected], (path, statuses)
     return changes[statuses.index(success)]
 
 
@@ -332,8 +332,40 @@ def run(root, binary, driver, require_modules=False):
             client.call('organization/' + kind + '/1', 'DELETE', expected=204)
         def create(kind, **data):
             return client.call('organization/'+kind,'POST',data,201)['data']['id']
+        peer = Client(second, 'admin', '/api')
         first, second = [create('companies',name=name) for name in ['某某公司','另一公司']]
         dept, other = [create('departments',name='科技部',organization_id=org) for org in [first,second]]
+        path = 'organization/departments'
+        branch = create('departments', name='服务部', organization_id=first)
+        left = create('departments', name='支持组', organization_id=first, parent_id=dept)
+        right = create('departments', name='支持组', organization_id=first, parent_id=branch)
+        sibling = dict(name='支持组', organization_id=first, parent_id=dept)
+        writer.call(path, 'POST', sibling, 403)
+        client.call(path, 'POST', dict(sibling, name=' 支持组 '), 409)
+        client.call(f'{path}/{right}', 'PUT', dict(sibling, sort_order=22), 409)
+        client.call(f'{path}/{branch}', 'PUT', dict(name='科技部'), 409)
+        contested = dict(sibling, name='运营组')
+        race_updates(client, peer, path, [contested, contested], 201, 'POST')
+        nodes = {d['id']:d for d in peer.call('organization')['data']['departments']}
+        assert sum(d['name']=='运营组' for d in nodes.values()) == 1
+        assert nodes[right]['parent_id']==branch and nodes[right]['sort_order']==0
+        assert nodes[left]['parent_id']==dept and nodes[branch]['name']=='服务部'
+        disposable, = [d['id'] for d in nodes.values() if d['name']=='运营组']
+        race_updates(client, peer, f'{path}/{disposable}', [{}, {}], 204, 'DELETE', 404)
+        item = f'{path}/{right}'
+        move = dict(name='支持组', organization_id=second, parent_id=0)
+        if require_modules:
+            policy = dict(resource='blog-articles', operation='read', mode='selected', departments=[right])
+            client.call(f'roles/{role}/scopes', 'PUT', policy, 204)
+            client.call(item, 'PUT', move, 409)
+            assert sql(f'SELECT organization_id FROM admin_departments WHERE id={right}') == [str(first)]
+            assert sql(f'SELECT department_id FROM admin_scope_departments WHERE role_id={role}') == [str(right)]
+            client.call(f'roles/{role}/scopes', 'PUT', dict(policy, mode='inherit', departments=[]), 204)
+        client.call(item, 'PUT', move)
+        peer.call(item, 'PUT', dict(sibling, parent_id=branch))
+        audit = client.call('audit?event=admin.api.organization.rename')['data']['items']
+        assert sum(e.get('action')=='move_department' and e['ids']==[right] for e in audit)==2
+        assert any(e['status']==409 for e in audit)
         job = create('positions',name='开发主管',department_id=dept)
         client.call(f'organization/members/2/{other}/{job}','PUT',{},422)
         client.call(f'organization/members/2/{dept}/{job}','PUT',{},204)
@@ -357,6 +389,24 @@ def run(root, binary, driver, require_modules=False):
         assert sql('SELECT COUNT(*) FROM admin_media')==['0']
         sql('DELETE FROM admin_role_users')
         client.call('me',expected=403)
+    # 旧索引无法容纳跨分支重名。回滚失败后记录和新约束必须仍然有效。
+    migration = '2026_12_19_000020_unique_admin_department_siblings'
+    steps, = sql(f"SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')")
+    assert int(steps)>0
+    rollback = ['migrate:rollback','--force',f'--step={steps}']
+    result = subprocess.run([executable, 'artisan', *rollback], cwd=root, env=env, capture_output=True, timeout=45)
+    assert result.returncode != 0 and sql(f"SELECT migration FROM migrations WHERE migration='{migration}'")==[migration]
+    preserved = sql("SELECT id FROM admin_departments WHERE name='支持组' ORDER BY id")
+    assert preserved==[str(left),str(right)], (preserved, left, right, sql('SELECT name FROM admin_departments'))
+    with replica(executable, root, env) as port:
+        artisan('admin:user','1')
+        admin = Client(port, 'admin', '/api')
+        admin.call(path, 'POST', sibling, 409)
+        admin.call(item, 'PUT', dict(name='客户支持组'))
+    artisan('migrate:rollback','--force','--step=1')
+    assert not sql(f"SELECT migration FROM migrations WHERE migration='{migration}'")
+    artisan('migrate','--force')
+    assert sql(f'SELECT parent_id FROM admin_departments WHERE id={right}') == [str(branch)]
     print('Admin database PASS',driver)
 
 

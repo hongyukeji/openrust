@@ -1,5 +1,5 @@
 //! 组织、部门、岗位和成员分配。应用在资源查询中显式选用部门范围。
-use crate::role_api::id;
+use crate::role_api::{begin_access_change, conflict, id};
 use openrust::{
     contracts::validation::Validator as _,
     database::query::Values,
@@ -267,7 +267,7 @@ fn set_default(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             .as_i64()
             .filter(|v| *v > 0 && body.as_object().is_some_and(|o| o.len() == 1))
             .ok_or_else(|| openrust::abort(422))?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         let rows = tx
             .table("admin_organizations")
             .where_in("id", vec![original.into(), target.into()])
@@ -317,7 +317,7 @@ fn status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .as_bool()
             .filter(|_| body.as_object().is_some_and(|v| v.len() == 1))
             .ok_or_else(|| openrust::abort(422))?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         let row = tx
             .table(target)
             .r#where("id", "=", record)
@@ -395,7 +395,7 @@ fn leader(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         if data.as_object().is_none_or(|obj| obj.len() != 2) {
             return Err(openrust::abort(422).into());
         }
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         // 与任职增减共用部门行锁，禁止在交接期间移除最后的直属岗位。
         let current = tx
             .table("admin_departments")
@@ -549,7 +549,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| openrust::abort(422))?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         let mut values = Values::new().set("name", name.to_owned());
         if record.is_none() && requested.is_none() && relation.is_some() {
             let default = tx
@@ -612,7 +612,6 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         } else {
             None
         };
-        let mut scope = None;
         if let Some(sort) = sort {
             values = values.set("sort_order", sort);
         }
@@ -658,54 +657,71 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             if let Some(id) = record
                 && previous != target
             {
-                let conflict = if table == "admin_positions" {
-                    tx.table(ASSIGNMENTS)
+                if table == "admin_positions" {
+                    if tx
+                        .table(ASSIGNMENTS)
                         .r#where("position_id", "=", id)
                         .r#where("department_id", "<>", target)
                         .lock_for_update()
                         .first_row()
                         .await?
                         .is_some()
-                } else {
-                    previous != 0
-                        && tx
-                            .table(ASSIGNMENTS)
+                    {
+                        return Err(openrust::abort(409).into());
+                    }
+                } else if previous != 0 {
+                    // 跨组织移动不能让指定部门授权跟着原主键进入另一组织。
+                    for reference in [ASSIGNMENTS, "admin_scope_departments"] {
+                        if tx
+                            .table(reference)
                             .r#where("department_id", "=", id)
                             .lock_for_update()
                             .first_row()
                             .await?
                             .is_some()
-                };
-                if conflict {
-                    return Err(openrust::abort(409).into());
+                        {
+                            return Err(openrust::abort(409).into());
+                        }
+                    }
                 }
             }
-            scope = Some((key, target));
             values = values.set(key, target);
         }
-        let mut duplicate = tx.table(table).r#where("name", "=", name);
-        if let Some((key, target)) = scope {
-            duplicate = duplicate.r#where(key, "=", target);
-        }
-        if let Some(record) = record {
-            duplicate = duplicate.r#where("id", "!=", record);
-        }
-        if duplicate.exists().await? {
-            return Err(openrust::abort(409).into());
-        }
+        // 由唯一索引按数据库的排序规则原子判重，包含并发创建、改名和移动。
         let (status, record) = if let Some(record) = record {
             tx.table(table)
                 .r#where("id", "=", record)
                 .update(values)
-                .await?;
+                .await
+                .map_err(conflict)?;
             (StatusCode::OK, record)
         } else {
             (
                 StatusCode::CREATED,
-                tx.table(table).insert_get_id(values, "id").await?,
+                tx.table(table)
+                    .insert_get_id(values, "id")
+                    .await
+                    .map_err(conflict)?,
             )
         };
         tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        if table == "admin_departments" {
+            let action = match departments.get(&record) {
+                None => "create_department",
+                Some((org, parent, _))
+                    if requested.is_some_and(|id| id != *org)
+                        || superior.is_some_and(|id| id != *parent) =>
+                {
+                    "move_department"
+                }
+                _ => "update_department",
+            };
+            request
+                .parts_mut()
+                .extensions
+                .insert(crate::panel::ActionInfo(action, vec![record]));
+        }
         Response::json(status, ApiResult::success(json!({"id":record})))
     })
 }
@@ -714,7 +730,7 @@ fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     Box::pin(async move {
         let (table, key) = table(request)?;
         let record = id(request, "record")?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         let row = tx
             .table(table)
             .r#where("id", "=", record)
@@ -778,7 +794,7 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         if actor == user {
             return Err(openrust::abort(403).into());
         }
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         let mut organization = 0;
         let mut is_leader = false;
         for (table, record) in [

@@ -1,7 +1,7 @@
 use crate::panel::{Registry, abilities};
 use openrust::{
     contracts::validation::Validator as _,
-    database::{Transaction, query::Values},
+    database::{DatabaseError, Transaction, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::{App, Config, Db, Hash, Schema, Validator},
@@ -9,6 +9,14 @@ use openrust::{
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) fn conflict(e: DatabaseError) -> HttpError {
+    if e.is_unique_violation() {
+        openrust::abort(409).into()
+    } else {
+        e.into()
+    }
+}
 
 /// SQLite 的延迟事务无法用 FOR UPDATE 锁行。先执行不命中记录的写语句，
 /// 让并发写入者在读取权限或编辑快照前排队，避免从旧读快照升级写锁。

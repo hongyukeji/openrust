@@ -1,7 +1,7 @@
 //! 用户分组仅为业务分类，不参与角色授权或后台准入。
-use crate::role_api::{id, user_page};
+use crate::role_api::{conflict, id, user_page};
 use openrust::{
-    database::{DatabaseError, query::Values},
+    database::query::Values,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::Db,
@@ -191,13 +191,6 @@ struct Group {
     code: String,
     description: Option<String>,
     enabled: bool,
-}
-fn conflict(e: DatabaseError) -> HttpError {
-    if e.is_unique_violation() {
-        openrust::abort(409).into()
-    } else {
-        e.into()
-    }
 }
 fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
