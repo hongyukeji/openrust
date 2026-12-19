@@ -1,5 +1,5 @@
 //! 从登记的资源导出数据接口。导出过程不查询业务表，也不执行用户请求。
-use crate::{Field, FieldType, Resource, resources::Registry};
+use crate::{Field, FieldControl, FieldType, Resource, resources::Registry};
 use openrust::{
     console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     foundation::Application,
@@ -142,6 +142,19 @@ pub(crate) fn field_schema<R: Resource>(
             }
             FieldType::Email => schema["properties"][f.name]["format"] = json!("email"),
             _ => {}
+        }
+        if let Some(control) = f.control
+            && let Some(places) = control.decimal_places()
+        {
+            let property = &mut schema["properties"][f.name];
+            property["x-decimal-places"] = json!(places);
+            match control {
+                FieldControl::Money { currency, .. } => property["x-currency"] = json!(currency),
+                FieldControl::Percent(_) => {
+                    property["x-percent"] = json!({"minimum":0,"maximum":100})
+                }
+                _ => {}
+            }
         }
         if parent && R::PROTECTED_FIELDS.contains(&f.name) {
             let prefix = format!("{}.fields.{}", R::ABILITY, f.name);

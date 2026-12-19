@@ -47,6 +47,18 @@ pub enum FieldType {
 pub enum FieldControl {
     Radio,
     Checkbox,
+    Decimal(u8),
+    Money { currency: &'static str, places: u8 },
+    Percent(u8),
+}
+
+impl FieldControl {
+    pub(crate) fn decimal_places(self) -> Option<u8> {
+        match self {
+            Self::Decimal(n) | Self::Percent(n) | Self::Money { places: n, .. } => Some(n),
+            Self::Checkbox | Self::Radio => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -131,15 +143,51 @@ impl Field {
         self
     }
 
+    /// 固定小数位的精确文本。使用字符串列，避免在浏览器或 SQLite 中经过浮点转换。
+    pub const fn decimal(mut self, places: u8) -> Self {
+        self.control = Some(FieldControl::Decimal(places));
+        self
+    }
+
+    /// 金额使用固定的三位大写货币代码，单位不进入写入值。
+    pub const fn money(mut self, currency: &'static str, places: u8) -> Self {
+        self.control = Some(FieldControl::Money { currency, places });
+        self
+    }
+
+    /// 百分数取值为 0 到 100，包含两端。
+    pub const fn percent(mut self, places: u8) -> Self {
+        self.control = Some(FieldControl::Percent(places));
+        self
+    }
+
     pub(crate) fn valid_options(&self) -> bool {
-        if let Some(control) = self.control
-            && (self.write_rules.is_none()
-                || match control {
-                    FieldControl::Radio => self.options.is_none(),
-                    FieldControl::Checkbox => self.kind != FieldType::Boolean || self.allows_null(),
-                })
-        {
-            return false;
+        if let Some(control) = self.control {
+            match control {
+                FieldControl::Radio if self.write_rules.is_none() || self.options.is_none() => {
+                    return false;
+                }
+                FieldControl::Checkbox
+                    if self.write_rules.is_none()
+                        || self.kind != FieldType::Boolean
+                        || self.allows_null() =>
+                {
+                    return false;
+                }
+                FieldControl::Radio | FieldControl::Checkbox => {}
+                FieldControl::Money { currency, .. }
+                    if currency.len() != 3 || !currency.bytes().all(|b| b.is_ascii_uppercase()) =>
+                {
+                    return false;
+                }
+                _ => {
+                    return self.kind == FieldType::Text
+                        && self.name != "id"
+                        && self.initial.is_none()
+                        && self.options.is_none()
+                        && !self.sortable;
+                }
+            }
         }
         let Some(options) = self.options else {
             return self.initial.is_none();
@@ -162,6 +210,16 @@ impl Field {
     ) -> Result<RuleSet, HttpError> {
         if let Some(rule) = self.inactive_rule(partial) {
             rules = rules.append_field(self.name, [rule])?;
+        }
+        if let Some(places) = self.control.and_then(FieldControl::decimal_places) {
+            rules = rules.append_field(
+                self.name,
+                [Rule::string(), Rule::decimal(usize::from(places))],
+            )?;
+            if matches!(self.control, Some(FieldControl::Percent(_))) {
+                rules = rules.append_field(self.name, [Rule::between(0, 100)])?;
+            }
+            return Ok(rules);
         }
         let format = match self.kind {
             FieldType::Date => Some(Rule::calendar_date()),

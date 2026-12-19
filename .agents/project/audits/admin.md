@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 主子表精确小数、固定币种金额与百分比 {#decimal-controls}
+
+- 基线 `e348c32f5`。对照[固定版验证文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)、`crates/http/src/validation/numeric.rs`、`tests/validation_decimals.rs` 与 `tests/validation_numeric.rs`，参考 [Ant Design 高精度输入](https://ant.design/components/input-number/) 和 [Filament 金额列](https://filamentphp.com/docs/4.x/tables/columns/text)。`openrust_admin::Field` 的 `decimal(5)`、`money("CNY", 2)`、`percent(2)` 基于字符串列，共用 `Rule::string`、`Rule::decimal` 和百分数的 `Rule::between`。浏览器不经过浮点数转换。未实现币种换算、财务结算或按数值排序，禁止直接开启文本排序。
+- 沿用 `prepare45` 隔离副本与[日期控件三库命令](#temporal-controls)，`tests/admin_typed.py --prepare` 只在夹具中加入字段。SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别验证真实 HTTP、OpenAPI、Chromium 和 Excel，均退出 0。`900719925474099312345.60` 及 `-0.12340` 完整往返，单位不入库，清空金额为 null。子表 `0.00` 和 `100.00` 可提交，负值、超上限、JSON 数字、科学计数和小数位不符返回 422，不增加版本。
+- 复现首次查询图标退场后宽度和透明度为零仍参与按钮名称，等数据加载不足以排除。复用 ProTable 搜索按钮文案作为无障碍名称，另标记忙碌状态。第一次重打包漏同步前端入口，重新比对 JS 目录源文件与构建输入后重编，保留按名称及 `aria-busy` 断言。最小模式与浏览器回归触及 32 GB 停线，守卫持锁清理 65,752,952,832 字节，剩余 97,616,384,000 字节（stopped56 日志），两项从头复跑。恢复非夹具源码并重编，`tests/admin_relations.py` 通过。`admin-relations --package openrust-admin` 全功能 59 通过 3 忽略、最小模式 47 通过 2 忽略，`--final-checks` 格式和严格 Clippy 通过。`admin-rel-ui`、`admin-modules-docs` 内容、构建和浏览器两基址各 6936 锚点通过。见 `target/tmp/admin-relations/{ui56,linked56,probe56-*,typed56-*,combined56,browser56,b56-*,docs56}.log`。非 Chromium、外部接口、用户现场未验。
+
 ## 2026-12-20 动作说明、图标与编辑页保护 {#action-display}
 
 - 基线 `abe79ec0d`。参考 [Filament 动作确认](https://filamentphp.com/docs/4.x/actions/modals) 和 [Ant Design Popconfirm](https://ant.design/components/popconfirm/)。`openrust_admin::ActionDisplay` 与 `Resource::ACTION_DISPLAY` 复用动作、翻译、授权、参数表单和状态检查。行、详情、工具栏批量与编辑入口使用同一份授权结果。编辑入口显式开启，记录修改后禁用。`EDIT_ACTIONS` 的写权限约束独立保留。博客恢复只还原标题、摘要、正文，管理员看得到具体影响。

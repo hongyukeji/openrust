@@ -120,20 +120,24 @@ async fn dictionary_validates_writes_and_preserves_stored_keys() {
 
 #[test]
 fn incompatible_controls_fail_during_registration() {
-    struct Invalid<const RADIO: bool>;
-    impl<const RADIO: bool> Resource for Invalid<RADIO> {
+    struct Invalid<const CASE: u8>;
+    impl<const CASE: u8> Resource for Invalid<CASE> {
         const PATH: &'static str = "invalid-controls";
         const ABILITY: &'static str = "article";
         const FIELDS: &'static [Field] = &[
             Field::new("id", "编号"),
-            if RADIO {
-                Field::new("mode", "模式")
+            match CASE {
+                0 => Field::new("mode", "模式")
                     .radio()
-                    .writable("required|string")
-            } else {
-                Field::new("show", "展示")
+                    .writable("required|string"),
+                1 => Field::new("show", "展示")
                     .checkbox()
-                    .writable("nullable|boolean")
+                    .writable("nullable|boolean"),
+                2 => Field::new("price", "价格").money("???", 2),
+                3 => Field::new("price", "价格").decimal(3).sortable(),
+                _ => Field::new("rate", "占比")
+                    .percent(2)
+                    .kind(FieldType::Integer),
             },
         ];
         fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
@@ -142,8 +146,11 @@ fn incompatible_controls_fail_during_registration() {
     }
     let mut router = openrust::routing::Router::new();
     for result in [
-        openrust_admin::register::<Invalid<true>>(&mut router),
-        openrust_admin::register::<Invalid<false>>(&mut router),
+        openrust_admin::register::<Invalid<0>>(&mut router),
+        openrust_admin::register::<Invalid<1>>(&mut router),
+        openrust_admin::register::<Invalid<2>>(&mut router),
+        openrust_admin::register::<Invalid<3>>(&mut router),
+        openrust_admin::register::<Invalid<4>>(&mut router),
     ] {
         assert!(matches!(
             result,

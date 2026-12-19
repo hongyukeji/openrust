@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'radio'|'checkbox'
+    control?:'radio'|'checkbox'|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -22,10 +22,12 @@ export function requiredRule(field:ValueField) {
 
 type TemporalKind = 'date'|'time'|'utc_date_time'
 
+type TextInputProps=Omit<InputProps,'value'|'onChange'> & {
+    value?:string|null; onChange?:(value:string|null)=>void
+}
+
 // 原生控件会省略为零的秒。时间点直接编辑 UTC 墙钟值，避开本机时区和夏令时转换。
-function TemporalInput({kind,value,onChange,...props}: Omit<InputProps,'value'|'onChange'> & {
-    kind:TemporalKind; value?:string|null; onChange?:(value:string|null)=>void
-}) {
+function TemporalInput({kind,value,onChange,...props}: TextInputProps & {kind:TemporalKind}) {
     const utc=kind==='utc_date_time'
     return <Input {...props} type={utc?'datetime-local':kind} suffix={utc?'UTC':undefined}
         step={1} value={utc?value?.replace(/Z$/,'')??'':value??''}
@@ -37,7 +39,20 @@ function TemporalInput({kind,value,onChange,...props}: Omit<InputProps,'value'|'
         }}/>
 }
 
+// 金额和百分数从输入到提交始终使用原始十进制文本，保留末尾的零。
+function decimalUnit({control}:ValueField) {
+    if(typeof control!=='object'||!control)return
+    if('money' in control)return control.money.currency
+    if('percent' in control)return '%'
+}
+
+function DecimalInput({value,onChange,...props}:TextInputProps) {
+    return <Input {...props} inputMode="decimal" value={value??''}
+        onChange={event=>onChange?.(event.target.value||null)}/>
+}
+
 export function controlInput(field:ChoiceField) {
+    if(typeof field.control==='object')return <DecimalInput suffix={decimalUnit(field)}/>
     if(field.kind==='date'||field.kind==='time'||field.kind==='utc_date_time')return <TemporalInput kind={field.kind}/>
     if(field.control==='checkbox')return <Checkbox aria-label={field.label}/>
     if(!field.options)return null
@@ -61,6 +76,8 @@ function webAddress(value:string) {
 }
 
 export function fieldValue(field:ValueField,value:string|number,content:ReactNode=value) {
+    const unit=decimalUnit(field)
+    if(unit&&value!=='')content=<bdi dir="ltr">{content}{unit==='%'?'':' '}{unit}</bdi>
     const url=field.kind==='url'&&typeof value==='string'?webAddress(value):undefined
     const body=url?<a href={url} target="_blank" rel="noopener noreferrer">{content}</a>:content
     if(!field.copyable||value==='')return body

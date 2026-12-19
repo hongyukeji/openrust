@@ -818,6 +818,22 @@ When `PATCH` includes only `delivery`, Admin reads the stored address while lock
 
 Independent clients can read `x-admin-required-if` on write properties. Each pair names a field and one matching value. Any match makes the input mandatory. Create schemas also include `allOf`. Partial updates depend on the current record on the server.
 
+## Exact amounts and percentages {#decimal-controls}
+
+Use text columns for exact input. Supply decimal strings with the declared number of places, for example `"900719925474099312345.60"`. Sending a JSON number, scientific notation or an incorrect number of places fails validation. Percentages run from `"0.00"` to `"100.00"` for two places. Money uses a fixed three-letter uppercase code. Neither the currency nor the percent sign is part of the value.
+
+The same inputs work on child records. Choose a column length and validation rules suitable for the business limit. The API describes scale, unit and bounds through `x-decimal-places`, `x-currency` and `x-percent`. Plain text sorts lexically, so these controls reject `.sortable()`. Use a separate numeric projection for ordering or arithmetic.
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("weight", "Weight").decimal(5).writable("nullable"),
+    Field::new("cost", "Price").money("CNY", 2).writable("nullable"),
+    Field::new("progress", "Completion").percent(2).writable("nullable"),
+];
+```
+
 ## Dates, times and UTC instants {#temporal-controls}
 
 Pick the field type by meaning. `Date` stores a calendar day (`2024-02-29`), `Time` a clock reading (`09:30:00`) and `UtcDateTime` an instant in UTC (`2024-02-29T09:30:00Z`). The UTC editor shows UTC explicitly. Changing the browser time zone never shifts the entered value. For this control, supply seconds and a literal `Z`. Convert other offsets before submitting. Fractional seconds are rejected.

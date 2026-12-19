@@ -808,6 +808,22 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 
 獨立用戶端可讀取寫入屬性的 `x-admin-required-if`。每項為欄位名稱和比對值，任一命中即必填。建立時還可參考 `allOf`。局部更新以伺服器目前記錄為準。
 
+## 精確小數、金額和百分比 {#decimal-controls}
+
+用字串欄位儲存精確輸入，按宣告的小數位數送出字串，例如 `"900719925474099312345.60"`。送出 JSON 數字、科學記號或小數位數不符的值會驗證失敗。兩位小數的百分比範圍是 `"0.00"` 到 `"100.00"`，包含兩端。金額使用固定的三位大寫貨幣代碼。送出時不要附帶幣別或百分號。
+
+子表可以使用相同控制項。按業務上限選擇欄位長度及驗證規則。介面透過 `x-decimal-places`、`x-currency` 和 `x-percent` 描述小數位、幣別和範圍。文字按字典序排列，這些控制項會拒絕 `.sortable()`。按數值排序或計算時請單獨提供數值投影。
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("weight", "重量").decimal(5).writable("nullable"),
+    Field::new("cost", "價格").money("CNY", 2).writable("nullable"),
+    Field::new("progress", "完成度").percent(2).writable("nullable"),
+];
+```
+
 ## 日期、時刻與 UTC 時間點 {#temporal-controls}
 
 依含義選擇欄位。`Date` 儲存日曆日期（`2024-02-29`），`Time` 儲存獨立時刻（`09:30:00`），`UtcDateTime` 儲存 UTC 時間點（`2024-02-29T09:30:00Z`）。編輯器會明確標出 UTC，瀏覽器切換時區不會改變輸入值。此控制項要求精確到秒且以 `Z` 結尾。帶偏移的時間請先換算為 UTC，帶小數秒的輸入會被拒絕。

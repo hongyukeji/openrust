@@ -16,7 +16,7 @@ import { Children, ChildDetails, childPayload, isRequired, type Conditions, type
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
+import { type ButtonProps, Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
@@ -618,7 +618,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 onExpand:(open,row)=>setExpanded(open?[row.id]:[]),
                 expandedRowRender:row=>expanded.includes(row.id)?<RowPreview key={row.id} path={resource+'/'+row.id} render={details}/>:null,
             }:undefined}
-            search={schema.searchable||!!schema.range_filters?.length||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
+            search={schema.searchable||!!schema.range_filters?.length||grid.some(f=>f.filterable)?{
+                labelWidth:'auto',defaultCollapsed:false,
+                // 使用当前语言的按钮文字。加载图标离场时可能仍留在无障碍树中。
+                optionRender:(_,__,buttons)=>buttons.map(button=>
+                    React.isValidElement<ButtonProps>(button)&&typeof button.props.children==='string'
+                        ?React.cloneElement(button,{'aria-label':button.props.children,'aria-busy':!!button.props.loading})
+                        :button),
+            }:false}
             form={{ignoreRules:false,initialValues:{...initial.filters,searchTerm:initial.keyword}}}
             onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(trashed?listUrl():pageUrl(resource))}}
             options={{fullScreen:true,density:true,reload:true,setting:true}}
