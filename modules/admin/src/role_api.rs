@@ -694,6 +694,29 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         let actor = actor_id(request).await?;
         let roles = assignable_roles(request).await?;
         let mut query = Db::table("users")?.r#where("users.id", "<>", actor);
+        let mut groups = Vec::new();
+        for row in Db::table(crate::groups::GROUPS)?
+            .select(["id", "name", "code", "enabled"])
+            .order_by_column("id", "asc")
+            .get_rows()
+            .await?
+        {
+            groups.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"code":row.try_get::<String>("code")?,"enabled":row.try_get::<i64>("enabled")?!=0}));
+        }
+        if let Some(value) = request.query(Some("group_id"))? {
+            let group = value
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|id| *id == 0 || groups.iter().any(|g| g["id"] == *id))
+                .ok_or_else(|| openrust::abort(422))?;
+            let mut members = Db::table(crate::groups::MEMBERS)?.select(["user_id"]);
+            query = if group == 0 {
+                query.where_not_in_sub("users.id", &mut members)?
+            } else {
+                members = members.r#where("group_id", "=", group);
+                query.where_in_sub("users.id", &mut members)?
+            };
+        }
         if request.method() == "POST" {
             if !local_accounts()?
                 || !administrators()?
@@ -765,6 +788,21 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .order_by_column("users.created_at", direction);
         }
         let (users, meta) = page_users(request, query, timestamps).await?;
+        let mut memberships = BTreeMap::<i64, Vec<i64>>::new();
+        if !users.is_empty() && !groups.is_empty() {
+            for row in Db::table(crate::groups::MEMBERS)?
+                .select(["user_id", "group_id"])
+                .where_in("user_id", users.iter().map(|u| u.id.into()).collect())
+                .order_by_column("group_id", "asc")
+                .get_rows()
+                .await?
+            {
+                memberships
+                    .entry(row.try_get("user_id")?)
+                    .or_default()
+                    .push(row.try_get("group_id")?);
+            }
+        }
         let access =
             member_access(actor, &users.iter().map(|user| user.id).collect(), &roles).await?;
         let admins = &access.admins;
@@ -818,6 +856,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             let status=access.status(id);
             let mut item=json!({
                 "status":status,
+                "group_ids":memberships.remove(&id).unwrap_or_default(),
                 "id":id,"name":name,"role_ids":grants.get(&id).cloned().unwrap_or_default(),
                 "suspended":access.suspended.contains(&id),"can_export":export && !admins.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
@@ -827,7 +866,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         }).collect();
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"items":items,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields,"has_created_at":timestamps})).with_meta(meta),
+            ApiResult::success(json!({"items":items,"groups":groups,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields,"has_created_at":timestamps})).with_meta(meta),
         )
     })
 }

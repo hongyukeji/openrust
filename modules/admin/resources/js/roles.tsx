@@ -126,7 +126,13 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
     tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
 }
 type Identifier = 'username'|'phone'
-type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean}
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];group_ids:number[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean}
+type MemberGroup={id:number;name:string;code:string;enabled:boolean}
+const [groupLabel,ungrouped,inactive,joinGroup,leaveGroup,groupNote]=language==='zh-Hans'?
+    ['用户分组','未分组','已停用','加入分组','移出分组','不会授予角色，但可能改变共享分组策略允许访问的记录。']:language==='zh-Hant'?
+    ['使用者分組','未分組','已停用','加入分組','移出分組','不會授予角色，但可能改變共享分組規則允許存取的記錄。']:
+    ['User groups','Ungrouped','Disabled','Join group','Leave group','Membership does not grant roles but can change access under shared group policies.']
+const groupName=(g:MemberGroup)=>`${g.name} (${g.code})${g.enabled?'':` · ${inactive}`}`
 const accessLabels:Record<typeof language,[string,string]>={
     'zh-Hans':['已授权','未授权'],'zh-Hant':['已授權','未授權'],en:['Granted','Not granted'],ja:['許可済み','未許可'],ko:['허용됨','미허용'],
     fr:['Autorisé','Non autorisé'],de:['Erteilt','Nicht erteilt'],es:['Concedido','Sin conceder'],pt:['Concedido','Não concedido'],it:['Concesso','Non concesso'],
@@ -137,7 +143,7 @@ const createdLabels:Record<typeof language,string>={
     'zh-Hans':'创建时间','zh-Hant':'建立時間',en:'Created at',ja:'作成日時',ko:'생성 일시',fr:'Créé le',de:'Erstellt am',es:'Fecha de creación',pt:'Criado em',
     it:'Data di creazione',ru:'Дата создания',ar:'تاريخ الإنشاء',hi:'बनाने का समय',id:'Dibuat pada',vi:'Ngày tạo',th:'วันที่สร้าง',tr:'Oluşturulma tarihi',nl:'Aangemaakt op',
 }
-type MemberQuery={page:number;size:number;search:string;login?:string;role?:string;status?:string;sort?:string}
+type MemberQuery={page:number;size:number;search:string;login?:string;role?:string;group?:string;status?:string;sort?:string}
 const resetLabels:Record<typeof language,string>={
     'zh-Hans':'重置','zh-Hant':'重設',en:'Reset',ja:'リセット',ko:'초기화',fr:'Réinitialiser',de:'Zurücksetzen',es:'Restablecer',pt:'Redefinir',
     it:'Reimposta',ru:'Сбросить',ar:'إعادة ضبط',hi:'रीसेट',id:'Atur ulang',vi:'Đặt lại',th:'รีเซ็ต',tr:'Sıfırla',nl:'Herstellen',
@@ -145,9 +151,9 @@ const resetLabels:Record<typeof language,string>={
 function memberQuery():MemberQuery {
     const params=new URLSearchParams(location.search)
     const size=Number(params.get('per_page'))
-    return {page:Number(params.get('page'))||1,size:Number.isInteger(size)&&size>0&&size<=100?size:20,search:params.get('search')??'',role:params.get('role')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined}
+    return {page:Number(params.get('page'))||1,size:Number.isInteger(size)&&size>0&&size<=100?size:20,search:params.get('search')??'',role:params.get('role')||undefined,group:params.get('group_id')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined}
 }
-type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
+type Directory = {items:Member[];groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
 export function MemberDirectory({request,download,minimum}:{minimum:number;request:Request;download:(ids:number[])=>Promise<void>}) {
     const {message}=App.useApp()
@@ -159,7 +165,7 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
     const [search,setSearch]=useState(query.search)
     const [byLogin,setByLogin]=useState(false)
     const [checked,setChecked]=useState<number[]>([])
-    useEffect(()=>setChecked([]),[query.search,query.login,query.role,query.status,query.sort,query.size])
+    useEffect(()=>setChecked([]),[query.search,query.login,query.role,query.group,query.status,query.sort,query.size])
     const [form]=Form.useForm()
     const [saving,setSaving]=useState(false)
     const loading=!result&&!error
@@ -172,10 +178,11 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
         if(query.size!==20)params.set('per_page',String(query.size))
         if(query.search)params.set('search',query.search)
         if(query.role)params.set('role',query.role)
+        if(query.group)params.set('group_id',query.group)
         if(query.status)params.set('status',query.status)
         if(query.sort)params.set('sort',query.sort)
         const url=new URL(location.href)
-        for(const key of ['search','role','status','page','per_page','sort']){
+        for(const key of ['search','role','group_id','status','page','per_page','sort']){
             const value=params.get(key)
             if(value&&!(key==='page'&&value==='1'))url.searchParams.set(key,value)
             else url.searchParams.delete(key)
@@ -200,6 +207,13 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
             message.success(rowText.success)
         } catch(e){message.error((e as Error).message)}
         finally {setSaving(false);reload()}
+    }
+    async function membership(id:number,group:number,remove:boolean){
+        setSaving(true)
+        try{
+            await request(`roles/groups/${group}/members`,remove?'DELETE':'PUT',{ids:[id]})
+            message.success(rowText.success)
+        }catch(e){message.error((e as Error).message)}finally{setSaving(false);reload()}
     }
     const title=assignableLabels[language]
     const initialRoles=result?.roles.filter(role=>result.initial_roles.includes(role.id))??[]
@@ -261,6 +275,7 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
                 onSearch={v=>setQuery({...query,page:1,search:byLogin?'':v.trim(),login:byLogin?v.trim():undefined})}/>
             <Select allowClear aria-label={moduleText.status} placeholder={moduleText.status} value={query.status} options={Object.entries(statuses).map(([value,label])=>({value,label}))} onChange={status=>setQuery({...query,status,page:1})}/>
             <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
+            <Select className="member-group-filter" allowClear showSearch={{optionFilterProp:'label'}} aria-label={groupLabel} placeholder={groupLabel} value={query.group} options={[{value:'0',label:ungrouped},...(result?.groups??[]).map(g=>({value:String(g.id),label:groupName(g)}))]} onChange={group=>setQuery({...query,group,page:1})}/>
             <Button onClick={()=>{setChecked([]);setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
             {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
@@ -293,6 +308,7 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
             columns={[
                 {title:directoryLabels.user,dataIndex:'name',render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}<small>ID {row.id}{row.email&&` · ${row.email}`}</small><div className="member-compact-status">{badge(row)}</div></div></div>},
                 {title,dataIndex:'role_ids',render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
+                {title:groupLabel,dataIndex:'group_ids',responsive:['md'],render:(_,row)=>row.group_ids.length?<Space wrap size={[2,4]}>{result?.groups.filter(g=>row.group_ids.includes(g.id)).map(g=><Tag key={g.id} title={groupName(g)}>{g.name}{!g.enabled&&` · ${inactive}`}</Tag>)}</Space>:ungrouped},
                 {title:moduleText.status,dataIndex:'status',responsive:['md'],render:(_,row)=>badge(row)},
                 {title:createdLabels[language],dataIndex:'created_at',responsive:['lg'],hideInTable:!result?.has_created_at,sorter:true,
                     sortOrder:query.sort==='-created_at'?'descend':query.sort==='created_at'?'ascend':null,render:(_,row)=>row.created_at||'—'},
@@ -320,6 +336,19 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
                     <Button disabled={saving} danger={!user.suspended}>{user.suspended?resume:suspend}</Button>
                 </Popconfirm>
             </div>}
+            {!!result?.groups.length&&<section className="member-groups">
+                <h4>{groupLabel}</h4>
+                {result.groups.map(g=>{
+                    const assigned=user.group_ids.includes(g.id)
+                    const action=assigned?leaveGroup:joinGroup
+                    return <div className="member-role" key={g.id}>
+                        <span>{groupName(g)}</span>
+                        <Popconfirm title={`${action} · ${user.name} → ${g.name}`} description={groupNote} onConfirm={()=>membership(user.id,g.id,assigned)}>
+                            <Button danger={assigned} disabled={saving||(!assigned&&!g.enabled)}>{action}</Button>
+                        </Popconfirm>
+                    </div>
+                })}
+            </section>}
             {!result?.roles.length&&<Empty/>}
             {result?.roles.map(role=>{
                 const assigned=user.role_ids.includes(role.id)

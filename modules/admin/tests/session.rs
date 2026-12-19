@@ -1399,14 +1399,23 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_status(403);
+    app.call(reader.request("GET", "roles/members?group_id=0", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(reader.request("PUT", "roles/groups/1/members", json!({"ids":[2]})))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(admin.request("GET", "roles/members?search=2", json!({})))
         .await
         .unwrap()
         .assert_ok()
         .assert_json_path("data.roles", json!([{"id":2,"name":"读者"}]))
+        .assert_json_path("data.groups", json!([]))
         .assert_json_path(
             "data.items",
-            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")}]),
+            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")}]),
         )
         .assert_json_path("meta.total", 1);
     app.call(admin.request("GET", "roles/members?page=2", json!({})))

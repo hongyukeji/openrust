@@ -365,11 +365,20 @@ def run(root, args):
         request(archive,200,dict(team,enabled=True),csrf,'PUT')
         request(move,409,{'ids':[1,999999]},csrf)
         request(archive+'/members',204,{'ids':[2]},csrf,'PUT')
+        directory_path=api+'roles/members?group_id='
+        for bad in ('-1','unknown','999999'):
+            request(directory_path+bad,422)
+        assert json.loads(request(directory_path+'0'))['meta']['total']==0
+        matching=json.loads(request(directory_path+str(key)+'&search=Reader&status=unassigned&per_page=1'))
+        assert matching['meta']['total']==1 and matching['data']['items'][0]['group_ids']==[key,dest]
+        assert not next(g for g in matching['data']['groups'] if g['id']==key)['enabled']
+        assert not matching['data']['items'][0]['role_ids']
         request(move,409,{'ids':[1,2]},csrf)
         assert len(json.loads(request(members))['data'])==2
         assert len(json.loads(request(groups+'?member_id=1'))['data'])==1
         request(archive+'/members',204,{'ids':[2]},csrf,'DELETE')
         request(move,204,{'ids':[1,2]},csrf)
+        assert json.loads(request(directory_path+str(key)))['meta']['total']==0
         assert [g['id'] for g in json.loads(request(groups+'?member_id=2'))['data']]==[dest]
         assert len(json.loads(request(archive+'/members'))['data'])==2
         with closing(sqlite3.connect(db)) as connection:
@@ -815,6 +824,27 @@ def run(root, args):
                 assert moved.value.status==204
                 expect(page.locator('.user-groups')).to_contain_text('Review team')
                 expect(page.locator('.user-groups')).not_to_contain_text('Archive')
+                page.goto(base+'/admin?tab=page-U01')
+                grid=page.locator('.member-grid')
+                expect(grid.locator('tbody')).to_contain_text('Review team')
+                page.locator('.member-group-filter').click()
+                page.locator('.ant-select-item-option').filter(has_text='Review team').click()
+                expect(page.locator('.member-group-filter')).to_contain_text('Review team')
+                page.reload()
+                expect(page.locator('.member-group-filter')).to_contain_text('Review team')
+                for action_name,method in [('Leave group','DELETE'),('Join group','PUT')]:
+                    grid.locator('tbody tr').filter(has_text='Reader').get_by_role('button').last.click()
+                    page.locator('.member-groups .member-role').filter(has_text='Review team').get_by_role('button',name=action_name).click()
+                    with page.expect_response(lambda r:'/groups/' in r.url and r.request.method==method) as updated:
+                        page.locator('.ant-popconfirm .ant-btn-primary').click()
+                    assert updated.value.status==204
+                    expect(grid.locator('tbody')).not_to_contain_text('Reader')
+                    if method=='DELETE':
+                        page.locator('.member-group-filter').click()
+                        page.locator('.ant-select-item-option').filter(has_text='Ungrouped').click()
+                        expect(grid.locator('tbody')).to_contain_text('Reader')
+                assert json.loads(request(groups+'?member_id=2'))['data'][0]['code']=='review'
+                assert json.loads(request(api+'audit?event=admin.api.groups.attach'))['data']['items'][0]['ids']==[2]
                 page.goto(base+'/admin?tab=page-U06')
                 expect(page.locator('.data-scopes')).to_be_visible()
                 if args.module:

@@ -11,8 +11,8 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 const MANAGE: &str = "admin.users.manage";
-const GROUPS: &str = "admin_user_groups";
-const MEMBERS: &str = "admin_group_members";
+pub(super) const GROUPS: &str = "admin_user_groups";
+pub(super) const MEMBERS: &str = "admin_group_members";
 pub(super) fn routes(r: &mut Router) {
     let base = "/roles/groups";
     let item = "/roles/groups/{record}";

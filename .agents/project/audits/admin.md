@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01／U02 用户目录分组联动
+
+用户管理及精确标识查询支持 `group_id`，0 表示无任何分组，停用组仍计入。先限制范围再统计、分页，批量读取当前页的成员关系。用户抽屉复用分组增减接口、`admin.users.manage` 和原审计，明确提示共享分组策略影响；不授予角色。切换筛选清空跨页勾选，刷新保留分组条件。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。覆盖多组、停用组、未分组、非法编号、姓名与状态组合、迁移后名单、Chromium 移出再加入及审计。module-admin 全特性 34 通过 3 忽略，含受限账号读取、写入 403。包严格 Clippy、格式、前端和三语检查通过。18889 副本 1440px 移出、390px 加入、刷新后筛选、角色关系不变及作者 403 通过。18888 备份部署 `app-CYd2_XFA.js`，36 表逐行一致。未验大规模分组、跨库及精确标识与分组联查专项。
+
 ## 2026-12-19 U06 按任职组织和所有者筛选预览名单
 
 `GET /roles/scopes/preview/{user}` 在 `permitted_owners` 结果上按 `organization_id` 限制任职范围，再复用 `user_page` 按姓名或编号检索、计数和分页。多岗不重复。只读筛选不写入策略，不改变实际记录统计或原保存、核验审计。

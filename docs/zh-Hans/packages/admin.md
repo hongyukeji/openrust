@@ -47,6 +47,10 @@ cargo build --locked
 
 用 `GET /roles/groups?member_id=2` 查询该成员所在的分组，人数仍为各组总人数。向 `POST /roles/groups/{record}/transfer/{destination}` 提交 `{"ids":[1,2]}` 可以整批迁移成员。来源组可停用，目标必须是另一个启用组。成员已移出、已在目标组或目标已停用时返回 409，整批回滚。审计记录来源 `record`、目标 `destination` 和迁移成功的 `ids`。
 
+在“用户管理”按分组、姓名或编号、角色和状态组合筛选，点击“编辑”即可加入或移出分组。停用分组仍可筛选和移出，不可加入。分组不会授予后台角色，但可能改变共享分组策略允许访问的记录。
+
+`GET /roles/members?group_id=3` 和 `POST /roles/members/lookup?group_id=3` 均支持按分组筛选。传 `0` 只返回未加入任何分组的用户，省略则返回全部可见用户。响应的 `data.groups` 提供分组编号、名称、标识和启用状态，`data.items[].group_ids` 列出该用户的全部分组。
+
 资源可声明 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。该列必须是只读的宿主用户编号，新增和导入时由服务器写入当前用户。先运行 `./artisan migrate`。具有 `admin.roles.manage` 的内置管理员可在“数据权限”按普通角色、资源、读写分别配置。`GET /roles/scopes` 返回已登记资源、角色、部门及规则；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 为 `read` 或 `write`；`mode` 可选 `all`、`department_tree`、`selected`（指定部门）、`own`（本人）、`department`（同部门，无任职为空）或 `inherit`（删除本条限制），非指定模式传空数组。多角色取匹配策略的并集，无匹配时沿用业务规则。策略始终与 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 仅预览角色策略允许的所有者，不授予业务访问权限。
 
 在“预览已保存范围”中选择所有者任职组织，或按姓名、用户编号检索。`GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` 只列出策略允许且在组织 3 下任一部门任职的匹配所有者。同一人多岗只计一次；不传 `organization_id` 时也可看到没有任职的所有者。筛选不改写策略，也不影响实际记录统计。
