@@ -298,6 +298,8 @@ SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，
 
 ### 事务发件箱 {#transactional-outbox}
 
+需要审计 `stage_once` 消息的人工重放时，除 `outbox::ReceiptTable` 外还需迁移 `outbox::ReplayTable`。核对下游状态后，在业务事务外调用 `outbox.replay_once(key, data, request_id, actor, reason).await?`。它核对原路由和内容，在同一事务提交审计记录与中继任务，并保留原消息 UUID。结果未知时沿用相同的全局请求 ID 和审计字段，返回 `Staged::Existing` 时不会增加任务。换用新请求 ID 会再次投递，消费者收件箱仍会去重。操作人和原因按明文保存。
+
 需要在提交结果不明时安全重试，可在源库注册 `openrust::queue::outbox::ReceiptTable` 迁移。在业务写入前调用 `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?`。仅在返回 `Staged::New(id)` 时执行本次业务写入，然后一起提交；出错时回滚。`Staged::Existing(id)` 返回首次写入的 ID。业务键在同一收据表内全局唯一，包含租户、资源及事件标识，最长 1024 字节。相同键的路由或 JSON 内容不同会返回 `QueueError::OutboxKeyConflict`。
 
 提交连接断开后，用 `route.receipt(key, &data).await?` 从独立写库会话核对。收据只说明源事务已提交，不代表下游处理成功。未查到时原事务可能仍在进行，使用原键重试 `stage_once`。保留收据覆盖全部重试窗口。`route.backlog().await?` 返回整个中继队列的待执行、延迟、已领取数量及最早等待时间。

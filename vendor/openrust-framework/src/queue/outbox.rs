@@ -20,6 +20,44 @@ use crate::{
 
 const PREFIX: &str = "queue.outbox.v1:";
 const RECEIPTS: &str = "queue_outbox_receipts";
+const REPLAYS: &str = "queue_outbox_replays";
+
+/// 人工重放的幂等请求与审计记录。业务键和请求键仅保留摘要。
+pub struct ReplayTable;
+
+impl Migration for ReplayTable {
+    fn up<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            context
+                .get_schema_builder()
+                .create(REPLAYS, |table| {
+                    table.string("request_key", 64).primary();
+                    table.string("event_key", 64).index();
+                    table.string("message_id", 36).index();
+                    table.string("actor", 128);
+                    table.string("reason", 255);
+                    table.timestamp("staged_at", None).use_current();
+                })
+                .await
+        })
+    }
+    fn down<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            if let Some(query) = context.query_table(REPLAYS)
+                && query.exists().await?
+            {
+                return Err(DatabaseError::InvalidMigration("仍有发件箱重放记录"));
+            }
+            context.get_schema_builder().drop_if_exists(REPLAYS).await
+        })
+    }
+}
 
 /// 业务事务已提交的证据，不代表中继或下游已完成。
 pub struct ReceiptTable;
@@ -234,6 +272,83 @@ impl Outbox {
         };
         inner.commit().await.map_err(backend)?;
         Ok(result)
+    }
+
+    /// 核对原收据后按全局请求键重放。重放保留原消息 UUID，不绕过消费者去重。
+    pub async fn replay_once(
+        &self,
+        key: &str,
+        data: impl serde::Serialize,
+        request: &str,
+        actor: &str,
+        reason: &str,
+    ) -> QueueResult<Staged> {
+        use crate::database::Value;
+        for (text, max) in [(request, 1024), (actor, 128), (reason, 255)] {
+            if text.trim().is_empty() || text.len() > max || text.chars().any(char::is_control) {
+                return Err(QueueError::InvalidConfiguration);
+            }
+        }
+        let (key, fingerprint, data) = self.identity(key, data)?;
+        let request = digest(request.as_bytes());
+        let manager = self
+            .manager
+            .upgrade()
+            .ok_or(QueueError::InvalidConfiguration)?;
+        let connection = manager
+            .outbox_connection(&self.source)?
+            .outside_transaction();
+        let mut tx = connection.begin_transaction().await.map_err(backend)?;
+        // 首条语句先获取写锁，避免 SQLite 的读事务升级与并发重放冲突。
+        tx.table(RECEIPTS)
+            .r#where("event_key", "=", key.as_str())
+            .update(Record::from([("event_key".into(), key.as_str().into())]))
+            .await
+            .map_err(backend)?;
+        let receipt = tx
+            .table(RECEIPTS)
+            .r#where("event_key", "=", key.as_str())
+            .lock_for_update()
+            .first_row()
+            .await
+            .map_err(backend)?
+            .ok_or(QueueError::OutboxKeyConflict)?;
+        let id = Self::read_receipt(&receipt, &fingerprint)?;
+        let message = id.to_string();
+        let fields = [
+            ("request_key", request.as_str()),
+            ("event_key", key.as_str()),
+            ("message_id", message.as_str()),
+            ("actor", actor),
+            ("reason", reason),
+        ];
+        let existing = tx
+            .table(REPLAYS)
+            .r#where("request_key", "=", request.as_str())
+            .lock_for_update()
+            .first_row()
+            .await
+            .map_err(backend)?;
+        if let Some(row) = existing {
+            tx.rollback().await.map_err(backend)?;
+            if fields
+                .iter()
+                .any(|(field, value)| row.get(field) != Some(&Value::from(*value)))
+            {
+                return Err(QueueError::OutboxKeyConflict);
+            }
+            return Ok(Staged::Existing(id));
+        }
+        tx.table(REPLAYS)
+            .insert(&[fields
+                .into_iter()
+                .map(|(field, value)| (field.to_owned(), Value::from(value)))
+                .collect()])
+            .await
+            .map_err(backend)?;
+        self.enqueue(&mut tx, message, data).await?;
+        tx.commit().await.map_err(backend)?;
+        Ok(Staged::New(id))
     }
 
     /// 中继队列的待执行、延迟、已领取及最早等待时间；多个路由共享队列时返回合计。
