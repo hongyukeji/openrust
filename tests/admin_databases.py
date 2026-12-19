@@ -191,6 +191,37 @@ def check_trash(client,peer,sql):
         print(resource,'trash, restore, purge, visibility, revocation and races PASS',flush=True)
 
 
+def check_child_limits(client,peer,sql):
+    # 模拟导入超量记录以及二开项目在父键与排序列上加唯一约束。
+    name='blog-articles'
+    book=dict(title='Imported',kind='book')
+    key=str(client.call(name,'POST',dict(title='Limit',content='Parent',references=[book]),201)['data']['id'])
+    path=name+'/'+key
+    sql('INSERT INTO blog_references(article_id,position,title,kind) VALUES '+','.join(
+        f"({key},{n},'Imported {n}','book')" for n in range(1,21)))
+    peer.call(path,expected=409)
+    for refs in ([],[book]):
+        peer.call(path,'PATCH',dict(versions={key:1},title='Lost',references=refs),409)
+        assert sql(f'SELECT COUNT(*) FROM blog_references WHERE article_id={key}')==['21']
+        assert sql(f'SELECT revision FROM blog_articles WHERE id={key}')==['1']
+        assert sql(f'SELECT COUNT(*) FROM blog_article_revisions WHERE article_id={key}')==['1']
+    sql(f'DELETE FROM blog_references WHERE article_id={key} AND position>=3')
+    sql(f'UPDATE blog_references SET position=4 WHERE article_id={key} AND position=2')
+    sql('CREATE UNIQUE INDEX admin_test_position ON blog_references(article_id,position)')
+    first,second,third=client.call(path)['data']['references']
+    order=[second,first,third,book]
+    peer.call(path,'PATCH',dict(versions={key:1},references=order))
+    rows=client.call(path)['data']['references']
+    assert rows[:3]==order[:3] and len(rows)==4
+    assert sql(f'SELECT position FROM blog_references WHERE article_id={key} ORDER BY position')==['0','1','2','3']
+    peer.call(path,'PATCH',dict(versions={key:2},references=[book,rows[-1],second]))
+    reordered=client.call(path)['data']['references']
+    assert reordered[1:]==[rows[-1],second] and reordered[0]['id'] not in [row['id'] for row in rows]
+    client.call(path,'DELETE',dict(versions={key:3}))
+    client.call(path+'/force','DELETE',dict(versions={key:4}))
+    print('HasMany over-limit refusal, rollback, unique positions and replacement PASS',flush=True)
+
+
 def check_children(client,peer,sql):
     resource='blog-articles'
     book=dict(title='First',kind='book')
@@ -1339,6 +1370,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
         if require_modules:
             check_trash(client,peer,sql)
+            check_child_limits(client,peer,sql)
             check_children(client,peer,sql)
             check_selects(client,peer,sql)
             check_draft_history(client,peer,sql)

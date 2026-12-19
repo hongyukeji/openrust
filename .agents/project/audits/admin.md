@@ -12,6 +12,13 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 子表超限与换位的写入边界 {#child-limits}
+
+基于 `5852e44c8`。隔离 SQLite 用已编译制品复现 `GET` 超额拒绝但 `PATCH []` 返回 200 并把 21 行删至 0，父键和位置唯一时换位返回 500。见 `target/tmp/admin-relations/proof41.log`。核对 [MySQL 更新与唯一约束](https://dev.mysql.com/doc/refman/8.4/en/update.html)与 [PostgreSQL 约束检查](https://www.postgresql.org/docs/current/sql-createtable.html)，复用同一事务内的锁定查询和 `increment`。读取与同步都只读到上限加一。已有行超额时不执行替换，换位时先在空闲区间临时安置会阻挡新位置的行，不删后重建。不修改业务索引和迁移。位置应为大整数，不能用立即约束把临时位置限制在编辑上限内。
+
+- 构建守卫 `cargo build --locked --features admin,blog,forum`，`tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules`。三库临时应用各两个独立进程，21 行时 GET 及两种 PATCH 均为 409，21 行及主表版本、修订数保留。清理本测试额外插入的行并在夹具上加唯一索引，稀疏位置 0、1、4 的交换、混合增删、ID 不变、连续位置、旧版本和伪造行保护通过。
+- `tests/admin_relations.py`、TypeScript 客户端、Admin 全特性及无默认特性测试、`--final-checks`、三语内容、VitePress、浏览器及两基址各 6909 链接通过。`tests/admin_modules.py <制品> --compile` 以独立索引归档的候选树 `29f367806` 编译 Shop，复验异类型同编号、大小写区分、数据隔离和回滚。初次 Shop 重编触发磁盘守卫，持锁清理后从同一候选树重跑。最终退出 0，详见 `target/tmp/admin-relations/{combined41,db41-*,browser41,shop41b,b41-*,ts41,docs41}.log`。未验额外触发器或其他业务唯一键互换。
+
 ## 2026-12-20 有序子项拖动与键盘操作 {#child-drag}
 
 基于 `4ee109f06` 的隔离源码。复用 [Form.List](https://ant.design/components/form/) 的 `move` 和 [dnd-kit Sortable](https://docs.dndkit.com/presets/sortable)，按稳定的表单键移动整行。保留上下移动按钮。四个依赖均来自已有 Pro Components 锁文件，仅声明直接使用，版本未变。未压缩的主脚本从 1,431,167 增到 1,477,165 字节。

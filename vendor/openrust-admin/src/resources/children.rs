@@ -11,7 +11,7 @@ use openrust::{
     validation::{Data, RuleSet, ValidationException},
 };
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct HasMany {
     pub name: &'static str,
@@ -168,28 +168,55 @@ impl HasMany {
         Ok(out)
     }
 
-    async fn sync(&self, db: &Connection, parent: i64, rows: &[Value]) -> Result<(), HttpError> {
-        let mut old = BTreeSet::new();
-        for row in self
-            .query(db, parent)
-            .select(["id"])
-            .lock_for_update()
-            .get_rows()
-            .await?
-        {
-            old.insert(row.try_get::<i64>("id")?);
+    async fn bounded(&self, query: Builder<'static>) -> Result<Vec<super::Row>, HttpError> {
+        let rows = query.limit(self.max as u64 + 1).get_rows().await?;
+        if rows.len() > self.max {
+            return Err(openrust::abort_with(409, "子项超出编辑上限，无法安全处理").into());
         }
+        Ok(rows)
+    }
+
+    async fn sync(&self, db: &Connection, parent: i64, rows: &[Value]) -> Result<(), HttpError> {
+        // 编辑器拒绝加载的超额子项也不能通过直接提交数组覆盖。
+        let locked = self
+            .query(db, parent)
+            .select(["id", self.position])
+            .lock_for_update();
+        let mut old = BTreeMap::new();
+        let mut occupied = BTreeSet::new();
+        for row in self.bounded(locked).await? {
+            let position = row.try_get::<i64>(self.position)?;
+            old.insert(row.try_get::<i64>("id")?, position);
+            occupied.insert(position);
+        }
+        let width = rows.len() as i64;
+        let mut moving = Vec::new();
         for (index, row) in rows.iter().enumerate() {
-            if let Some(id) = row["id"].as_i64()
-                && !old.remove(&id)
-            {
-                return Err(error(&format!("{}.{index}.id", self.name)));
+            if let Some(id) = row["id"].as_i64() {
+                let position = old
+                    .remove(&id)
+                    .ok_or_else(|| error(&format!("{}.{index}.id", self.name)))?;
+                if position != index as i64 && (0..width).contains(&position) {
+                    moving.push(id.into());
+                }
             }
         }
         if !old.is_empty() {
             self.query(db, parent)
-                .where_in("id", old.into_iter().map(Into::into).collect())
+                .where_in("id", old.into_keys().map(Into::into).collect())
                 .delete()
+                .await?;
+        }
+        if !moving.is_empty() {
+            // 换位前在同一事务内一次让出目标位置。临时区间避开已有稀疏值，
+            // 即使父键和位置有立即检查的唯一约束，也不需要删除再重建子项。
+            let mut offset = width;
+            while occupied.range(offset..offset + width).next().is_some() {
+                offset += width;
+            }
+            self.query(db, parent)
+                .where_in("id", moving)
+                .increment(self.position, offset)
                 .await?;
         }
         for (index, row) in rows.iter().enumerate() {
@@ -257,18 +284,12 @@ pub(super) async fn load<R: Resource>(
         let mut items = Vec::new();
         let mut fields = vec!["id"];
         fields.extend(r.fields.iter().map(|f| f.name));
-        let rows = r
+        let query = r
             .query(db, parent)
             .select(fields)
             .order_by(r.position)
-            .order_by("id")
-            .limit(r.max as u64 + 1)
-            .get_rows()
-            .await?;
-        if rows.len() > r.max {
-            return Err(openrust::abort_with(409, "子项超出编辑上限，无法安全加载").into());
-        }
-        for row in rows {
+            .order_by("id");
+        for row in r.bounded(query).await? {
             let mut item = json!({"id":row.try_get::<i64>("id")?});
             for f in r.fields {
                 item[f.name] = match f.kind {
