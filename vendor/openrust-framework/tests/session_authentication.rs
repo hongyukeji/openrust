@@ -336,6 +336,77 @@ async fn assert_session_user(
     assert_eq!(row.get("user_id"), Some(&user));
 }
 
+#[tokio::test]
+async fn bearer_guards_do_not_accept_revoked_tokens_from_a_lagging_reader() {
+    for provider in ["database", "users"] {
+        let root = tempfile::tempdir().unwrap();
+        for file in ["primary.sqlite", "reader.sqlite"] {
+            std::fs::File::create(root.path().join(file)).unwrap();
+        }
+        let mut app=Application::configure_at(root.path().into())
+            .with_config(|_,_|Ok([
+                ("app".into(),json!({"key":"a".repeat(32),"locale":"en"})),
+                ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":"primary.sqlite","read":{"database":"reader.sqlite"},"sticky":false},"replica":{"driver":"sqlite","database":"reader.sqlite"}}})),
+                ("auth".into(),json!({"defaults":{"guard":"api"},"guards":{"api":{"driver":"token","provider":"database"}},"providers":{"users":{"driver":"eloquent","model":"TestUser"},"database":{"driver":"database","table":"auth_test_users","identifier":"identity"}}})),
+            ].into()))
+            .registered(move |app| {app.container().get::<dyn Repository>("config")?.set("auth.guards.api.provider",json!(provider))?;Ok(())})
+            .with_route_files(Routing::default().api(api)).create();
+        app.boot().await.unwrap();
+        app.container()
+            .make::<AuthManager>()
+            .unwrap()
+            .register_model::<User>("TestUser");
+        let manager = app.container().make::<DatabaseManager>().unwrap();
+        for (connection, credential) in [(None, "current"), (Some("replica"), "revoked")] {
+            let db = manager.connection(connection).unwrap();
+            db.statement("CREATE TABLE auth_test_users (identity TEXT PRIMARY KEY, password TEXT, remember_token TEXT, api_token TEXT)",&[]).await.unwrap();
+            db.statement(
+                "INSERT INTO auth_test_users VALUES ('001','hash',NULL,?)",
+                &[credential.into()],
+            )
+            .await
+            .unwrap();
+        }
+        assert_eq!(
+            manager
+                .connection(None)
+                .unwrap()
+                .table("auth_test_users")
+                .first_row()
+                .await
+                .unwrap()
+                .unwrap()
+                .get("api_token"),
+            Some(&Value::from("revoked"))
+        );
+        let mut kernel = Kernel::new(app);
+        kernel.bootstrap().await.unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                transport.with_state(Arc::new(kernel)).into_make_service(),
+            )
+            .await
+            .unwrap();
+        });
+        for (credential, expected) in [("revoked", Json::Null), ("current", json!("001"))] {
+            let response = send(
+                address,
+                "GET",
+                "/api/token",
+                &format!("Authorization: Bearer {credential}\r\n"),
+                "",
+                200,
+            )
+            .await;
+            assert_eq!(response.body["user"], expected, "{provider}");
+        }
+        server.abort();
+    }
+}
+
 async fn verify(database: Json, database_sessions: bool) {
     let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([

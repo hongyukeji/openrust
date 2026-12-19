@@ -375,6 +375,8 @@ Declare `Admin` in your application's models module before using it. Adding a mo
 
 For the Eloquent provider, the token guard reads the configured `storage_key` column even when the user model omits it. The default column is `api_token`. The provider hides that column when serializing the authenticated model.
 
+With read/write splitting, the built-in database and Eloquent token guards read credentials from the writer so a lagging replica cannot restore a revoked token. Sanctum also loads the token owner from the writer. Custom providers choose their own read connection.
+
 For an identity registered with `AuthManager::register_model`, `manager.user_morph_class(user)?` returns its actual Eloquent morph discriminator, including the model’s connection and custom `get_morph_class` behavior. This Rust adapter preserves morph-map errors and returns `None` for unregistered identities. Configure non-model causers explicitly instead of guessing a table or type name.
 
 Synchronous callbacks can use `manager.resolved_user(None)` or `Auth::resolved_user(None)?` to read an identity already resolved in the current HTTP request, without enabling log listeners. `None` follows `should_use` and the default guard; `Some("web")` selects that guard explicitly. These Rust adapters do not run asynchronous authentication or query a user provider. An unresolved guard, guest, or call outside the owning request scope returns `None`; callbacks needing lazy authentication must resolve the guard first in asynchronous middleware.

@@ -58,6 +58,8 @@ For a chainable Eloquent query, use `user.tokens_query::<DefaultPersonalAccessTo
 
 ## Protecting routes and checking abilities {#protecting-routes}
 
+After `TokenAuthenticated`, the guard rechecks the token on the write connection before attaching it to the request. Deletion or a change in the owner, digest, name, abilities, creation time or expiry rejects the credential, even when `sanctum.last_used_at` is false. The event alone does not prove that the request passed authentication. This check does not cancel requests that already passed it.
+
 Attach `auth:sanctum` to protected routes. Send the credential in `Authorization: Bearer <token>`. Invalid, expired and revoked credentials receive HTTP 401. Use `abilities:reports:read,reports:write` to require both abilities or `ability:reports:read,reports:write` to require either. An authenticated token that lacks a required ability receives HTTP 403.
 
 ```rust

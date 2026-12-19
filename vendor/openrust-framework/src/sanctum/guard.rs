@@ -123,6 +123,9 @@ impl Guard {
             }
             Arc::new(token)
         } else {
+            if !token_model.still_valid().await? {
+                return Ok(None);
+            }
             token
         };
         RequestTokens::insert(request, &self.name, AccessToken::Personal(token));

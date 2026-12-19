@@ -296,6 +296,7 @@ impl AuthManager {
                         .connection(prototype.get_connection_name())?;
                     let hasher = container.make::<dyn Hasher>()?;
                     EloquentUserProvider::<M>::new(connection, hasher)
+                        .with_primary_reads(true)
                         .retrieve_by_model_key(id)
                         .await
                 })
@@ -780,7 +781,7 @@ impl Factory for AuthManager {
                 Ok(Box::new(RequestGuard::new(name, request, resolve)))
             }
             "token" => {
-                let provider = self.create_user_provider(text(&config, "provider")?)?;
+                let provider = self.user_provider(text(&config, "provider")?, true)?;
                 let column = config
                     .get("storage_key")
                     .and_then(Value::as_str)
