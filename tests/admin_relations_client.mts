@@ -30,6 +30,35 @@ const invalid=await client.POST('/blog-articles',{params:{header},body:{
     title:'Invalid',content:'Body',references:[{title:'Unsafe',kind:'web',url:'javascript:alert(1)'}],
 }})
 if(invalid.response.status!==422) throw Error('网址校验未生效')
+// 可选的两个编号来自另一个进程内的浏览器创建操作。
+declare const process: {argv: string[]}
+if(process.argv.length>2) {
+    const [article,forum]=process.argv.slice(2).map(Number)
+    const path={record:article}
+    const before=(await client.GET('/blog-articles/{record}',{params:{path}})).data?.data
+    const source=before?.references?.[1]
+    if(!before||before.title!=='Published by peer'||!source||source.title!=='Handbook')throw Error('独立进程未读到页面创建的记录')
+    const params={header,path}
+    const changes={
+        versions:{[article]:before.revision},title:'Remote article',category_id:topic.data.data.id,
+        tag_ids:[choice.id],references:[{id:source.id,title:'Remote handbook',kind:'book' as const}],
+    }
+    const updated=await client.PATCH('/blog-articles/{record}',{params,body:changes})
+    if(!updated.response.ok)throw Error('关联整单提交失败')
+    const stale=await client.PATCH('/blog-articles/{record}',{params,body:{...changes,title:'Stale',tag_ids:[],references:[]}})
+    if(stale.response.status!==409)throw Error('旧版本未被拒绝')
+    const after=(await client.GET('/blog-articles/{record}',{params:{path}})).data?.data
+    if(after?.references?.length!==1||after.references[0].id!==source.id||after.revision!==before.revision+1)
+        throw Error('子表身份或版本不一致')
+    const record={record:forum}
+    const original=(await client.GET('/forum-topics/{record}',{params:{path:record}})).data?.data
+    if(!original||original.title!=='Responsive topic'||original.kind!=='discussion')throw Error('论坛主题读取失败')
+    const changed=await client.PATCH('/forum-topics/{record}',{params:{header,path:record},body:{
+        versions:{[forum]:original.revision},title:'Remote topic',kind:'question',content:'Reply from external editor',
+    }})
+    if(!changed.response.ok)throw Error('论坛主题更新失败')
+    console.log('UI records edited over independent API and stale write rejected PASS')
+}
 const result = await client.POST('/blog-articles', {params:{header}, body:{
     category_id:topic.data.data.id,tag_ids:[choice.id],title:'Typed client', content:'Draft', references:[{title:'Guide',kind:'book'}],
 }})

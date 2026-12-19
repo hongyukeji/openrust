@@ -288,6 +288,29 @@ def check_selects(client,peer,sql):
                 dict(tag_ids=list(range(1,14))),dict(category_id=int(hidden)),dict(category_id=0),dict(category_id=[category])]:
         peer.call(resource,'POST',dict(body,**bad),422)
     assert not sql("SELECT id FROM blog_articles WHERE title='Lookup draft'")
+    # 同一版本的整单替换只能成功一次，不能混用两个进程写入的关联或历史。
+    race=create(resource,title='Race',content='Original',tag_ids=[a,b],
+                category_id=parent,references=[dict(kind='book',title='Source')])
+    path=f'{resource}/{race}'
+    child,=client.call(path)['data']['references']
+    def edit(title,section,labels,reverse):
+        parts=[dict(child,title=title),dict(title=title+' extra',kind='book',url=None)]
+        return dict(versions={str(race):1},title=title,category_id=section,
+                    tag_ids=labels,references=parts[::-1] if reverse else parts)
+    winning=race_updates(client,peer,path,[edit('Left',category,[a],True),
+                                          edit('Right',None,[b,c],False)],200,'PATCH')
+    latest=client.call(path)['data']
+    assert latest==peer.call(path)['data']
+    assert latest['revision']==2
+    for field in ('title','category_id','tag_ids'):
+        assert latest[field]==winning[field],(field,latest,winning)
+    assert len(latest['references'])==2
+    for actual,written in zip(latest['references'],winning['references'],strict=True):
+        assert all(actual[name]==expected for name,expected in written.items()), (actual,written)
+    assert sql(f'SELECT title FROM blog_article_revisions WHERE article_id={race} ORDER BY revision')==['Race',winning['title']]
+    peer.call(path,'DELETE',dict(versions={str(race):2}))
+    client.call(path+'/force','DELETE',dict(versions={str(race):3}))
+    print('Concurrent parent, foreign key, pivot, ordered children and revision snapshot PASS',flush=True)
     key=create(resource,**body,tag_ids=[b,a],category_id=category,references=[dict(kind='book',title='Guide')])
     item=f'{resource}/{key}'
     def change(version,**data):return dict(versions={str(key):version},**data)

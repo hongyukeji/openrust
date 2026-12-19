@@ -62,7 +62,7 @@
 | 编号 | 核查结果与验收条件 |
 | --- | --- |
 | 00.01～11 | 已有原型证据。逐项沿用[原型任务](admin.md#admin-00-原型任务与验收清单)：复用核查、骨架、双编译、字段、CRUD、隔离、前端、文章页面、独立客户端、嵌入、版本锁定。复跑未启用依赖、真实 HTTP、纯 API 无页面资产、登录退出、增查改删、搜索筛选排序分页、字段错误、作者隔离、编辑发布、撤权、两端互读、免 Node、独立制品。 |
-| API.01 | 已有 `resource.rs` 显式登记、`grid/form/detail`、白名单、CRUD、`search/filter/sort/page/per_page`、`ApiResult` 和独立 Schema。待验三种使用方式的同一数据、错误与分页；普通调用不读 Schema，Schema 需明确版本。 |
+| API.01 | 已有 `resource.rs` 显式登记、`grid/form/detail`、白名单、CRUD、`search/filter/sort/page/per_page`、`ApiResult` 和独立 Schema。[博客与论坛跨进程双客户端往返](../audits/admin.md#two-clients)已验。继续核对三种调用方式的分页、错误与 Schema 版本。 |
 | API.02 | 部分。`session.rs`、`lib.rs` 用 Web Session、CSRF、Gate。独立同源客户端已有验证；跨子域 Sanctum Stateful SPA、可信域、CORS、Bearer 能力与用户权限取交集、过期撤销、移动端和服务凭据缺 Admin 真实联调。不能以框架有 Sanctum 代替。 |
 | API.03 | 部分。3237 的示例与实际路径对照：`users` 目前仅 `roles/members` 目录，`permissions` 提供当前授权目录和失效授权预览，`departments/positions` 位于 `organization` 下，`files` 为 `media`，登录和操作日志共用 `audit`，设置、消息、角色、菜单和 `dashboard/dictionaries` 已有。独立客户端须能完成所有通用操作。`menus` 缺前端派生入口和检查工具，须验证动态整树、按钮权限和路由恢复。 |
 | API.04 | 部分。单行动作为 `/{id}/actions/{action}`，批量为 `/bulk/{action}`，导入导出为 `/import`、`/export`，不照抄示例别名。需覆盖拒审、批删、批量审核、启停、带参数动作和失败回滚，服务端逐项校验，单次提交不重复产生通知。 |
@@ -83,7 +83,7 @@
 | 03.02 | 部分。补通用 Password、Mobile、IdCard、Region、Decimal、Money、Percent、Slider、Radio、Checkbox、多选、级联、独立树选、日期/时间/区间、颜色、图标、头像、单多图及文件、富文本、代码、JSON、键值、标签、动态数组、隐藏和只读字段；验证码和个人信息按需启用。验证服务端约束、条件显示、联动、中文输入法与时区。 |
 | 03.03 | 部分。[分区、响应式分栏、折叠和全屏编辑](../audits/admin.md#resource-layout)、[抽屉连续增改及详情深链](../audits/admin.md#editor-navigation)已验。[Tabs、Steps、Divider、抽屉取消和浏览器后退](../audits/admin.md#form-flow)已验，独立页离开提示依赖浏览器。详情除基础投影、Markdown、状态、只读关联外还需图片附件、格式化 JSON、时间线、关联表格与操作历史。 |
 | 04.01 | 部分。单字段搜索、枚举等值、网址恢复已有。[跨页勾选与重置](../audits/admin.md#resource-layout)、[删除恢复与永久删除授权](../audits/admin.md#resource-trash)已验。[浏览器保存筛选及末页回退](../audits/admin.md#action-states)已验。[多列关键词](../audits/admin.md#column-search)已验，[整数区间](../audits/admin.md#integer-ranges)已验，继续补日期和高级组合。 |
-| 04.02 | 部分。[BelongsTo、BelongsToMany 授权选择及事务写入](../audits/admin.md#relation-selects)、[HasMany 嵌套编辑、关联类型隔离及逐行联动](../audits/admin.md#child-rows)已验。[子表类型精确匹配、列表和导出搜索范围](../audits/admin.md#column-search)已验，[多级分类浏览和跨层检索](../audits/admin.md#tree-lookup)已验。继续核对跨模块消费者和多层写入边界。 |
+| 04.02 | 部分。[BelongsTo、BelongsToMany 授权选择及事务写入](../audits/admin.md#relation-selects)、[HasMany 嵌套编辑、关联类型隔离及逐行联动](../audits/admin.md#child-rows)已验。[子表类型精确匹配、列表和导出搜索范围](../audits/admin.md#column-search)已验，[多级分类浏览和跨层检索](../audits/admin.md#tree-lookup)已验。[整单并发和跨进程消费者](../audits/admin.md#two-clients)已验。继续核对跨模块消费者和多层写入边界。 |
 | 04.03 | 部分。[动作状态、详情与批量](../audits/admin.md#action-states)已验，包含重复发布和非法批次回滚。继续补顶部、表单动作，图标、确认文案及异步任务反馈。 |
 | 05.01 | 部分。`make:admin-resource Article --generate` 已验[模型生成、字段排除、预览与定制保护](../audits/admin.md#generator-preview)。关联、软删、模型范围及非默认连接应显式声明，继续核对生成边界。早期 `make:admin-controller` 由资源方案替代。 |
 | 05.02 | 缺或待验。对话 2750、2873 的 `make:admin-page/widget/action`、`admin:reset-password`、`uninstall:admin`、发布标签和在线生成需给出实际对应入口并验收；建号以定稿 `admin:user` 为准。 |

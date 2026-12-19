@@ -1,14 +1,39 @@
-"""关系编辑器使用独立 SQLite、真实 Web 登录和 HTTP 读回。"""
+"""用隔离数据库、真实 Web 登录和可选的纯 API 进程验证关系编辑器。"""
 from pathlib import Path
+import argparse
+from functools import partial
 import os
-import sys
+import subprocess
+import urllib.error
+import urllib.request
 import tempfile
 from playwright.sync_api import expect, sync_playwright
 from admin_modes import install, check
 from admin_databases import replica, Client
 
 
-def editor(page, port, api, out, linked_summary):
+def exchange(binary,root,env,client,article,topic):
+    # 生成的代码只写入调用者为本次测试准备的客户端临时目录。
+    with tempfile.TemporaryDirectory(dir=client) as tmp, replica(binary,root,env) as port:
+        out=Path(tmp)
+        for asset in ('admin','vendor/admin/admin.js'):
+            try:
+                with urllib.request.urlopen(f'http://localhost:{port}/{asset}',timeout=10):
+                    raise AssertionError(asset)
+            except urllib.error.HTTPError as error:
+                assert error.code==404,(asset,error.code)
+        spec=subprocess.check_output([binary,'artisan','admin:openapi'],cwd=root,env=env)
+        (out/'admin.json').write_bytes(spec)
+        source=Path(__file__).with_name('admin_relations_client.mts').read_text()
+        (out/'relations.mts').write_text(source.replace("'18754'",repr(str(port))))
+        tools=client/'node_modules'/'.bin'
+        for cmd in ([tools/'openapi-typescript','admin.json','-o','schema.d.ts'],
+                    [tools/'tsc','--strict','--noEmit','--module','nodenext','--target','es2022','relations.mts'],
+                    ['node','relations.mts',str(article),str(topic)]):
+            subprocess.run(cmd,cwd=out,check=True,timeout=90)
+
+
+def editor(page, port, api, out, linked_summary, external):
     base = f'http://localhost:{port}/admin'
     page.set_default_timeout(8000)
     page.goto(base + '?locale=en')
@@ -284,6 +309,18 @@ def editor(page, port, api, out, linked_summary):
     assert topic['content']=='Hello from topic editor'
     assert topic['kind']=='discussion' and topic['title']=='Responsive topic'
     print('Grouped fields, responsive columns, keyboard toggle and forum save PASS',flush=True)
+    if external:
+        external(key,topic['id'])
+        page.goto(base+'/blog-articles?locale=en&record='+key)
+        expect(dialog).to_contain_text('Remote article')
+        for text in ['Manuals','Reviews','Remote handbook']:
+            expect(dialog).to_contain_text(text)
+        expect(dialog.locator('.child-table .ant-descriptions')).to_have_count(1)
+        page.goto(base+'/forum-topics?locale=en&edit='+str(topic['id']))
+        expect(page.locator('#title')).to_have_value('Remote topic')
+        expect(basics.locator('.ant-select')).to_contain_text('Question')
+        expect(page.locator('textarea:visible').first).to_have_value('Reply from external editor')
+        print('Browser create, independent API edit and browser read-back PASS',flush=True)
     # 标题和摘要同时命中时也只显示一行，刷新保留关键词。
     for title,summary in [('Only title probe','Another'),('Second match','title probe'),('Third title probe','title probe')]:
         api.call('blog-articles','POST',dict(title=title,summary=summary,content='Draft'),201)
@@ -342,18 +379,23 @@ def editor(page, port, api, out, linked_summary):
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
 
 
-def run(binary, linked_summary=False):
+def run(binary, linked_summary=False, api_binary=None, driver='sqlite'):
     out=Path.cwd()/'target/tmp/admin-relations'
     out.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
-        host=install(Path(tmp)/'site')
+        host=install(Path(tmp)/'site',driver)
         check(binary,host,['admin','blog','forum'],{})
         root,env,_,_=host
+        external=None
+        if api_binary:
+            client=Path(os.environ['ADMIN_CLIENT_DIR']).resolve()
+            assert client.is_relative_to(Path(os.environ['CARGO_TARGET_DIR']).resolve().parents[1])
+            external=partial(exchange,api_binary,root,env,client)
         with replica(binary,root,env) as port, sync_playwright() as playwright:
             browser=playwright.chromium.launch()
             page=browser.new_page(locale='en-US')
             try:
-                editor(page,port,Client(port,'admin','/api'),out,linked_summary)
+                editor(page,port,Client(port,'admin','/api'),out,linked_summary,external)
             except Exception:
                 page.screenshot(path=out/'failure.png',animations='disabled')
                 raise
@@ -362,4 +404,10 @@ def run(binary, linked_summary=False):
 
 
 if __name__=='__main__':
-    run(Path(sys.argv[1]).resolve(),'--linked-summary' in sys.argv[2:])
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('binary',type=Path)
+    parser.add_argument('--linked-summary',action='store_true')
+    parser.add_argument('--api-binary',type=Path)
+    parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],default='sqlite')
+    args=parser.parse_args()
+    run(args.binary.resolve(),args.linked_summary,args.api_binary.resolve() if args.api_binary else None,args.driver)
