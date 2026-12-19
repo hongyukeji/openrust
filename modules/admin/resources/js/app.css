@@ -29,7 +29,6 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .shell .page-body .ant-pro-table-list-toolbar-setting-items {gap:12px}
 .shell .page-body .ant-pro-table-list-toolbar-setting-item {font-size:17px}
 .shell .rail .brand svg,.login-symbol svg,.login-brand svg,.crumbs .brand svg {color:var(--accent)}
-.shell .side-footer {font-size:11px;opacity:.8}
 @media(max-width:680px){.shell .page-body .ant-pro-card-body{padding-inline:10px}.shell .resource-grid .ant-btn{padding-inline:7px}.shell .resource-grid .ant-pro-table-list-toolbar-container{gap:6px}}
 .shell h1 {font-size:20px;line-height:1.4;margin:0;font-weight:650;color:var(--ink);letter-spacing:-.4px}
 .shell .rail.ant-layout-sider {height:100dvh;position:sticky;top:0;overflow:auto;background:#001529;z-index:10;scrollbar-width:thin;scrollbar-color:#31415a transparent}
@@ -45,10 +44,9 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .shell .rail .ant-menu-sub .ant-menu-item>.anticon,.nav-drawer .ant-menu-sub .ant-menu-item>.anticon {display:none}
 .shell .rail .ant-menu-sub .ant-menu-item>.ant-menu-title-content,.nav-drawer .ant-menu-sub .ant-menu-item>.ant-menu-title-content {margin-inline-start:0}
 .rail .ant-menu-item-selected {box-shadow:0 4px 12px #0001}
-.rail.ant-layout-sider-collapsed .brand span,.rail.ant-layout-sider-collapsed .side-footer {display:none}
+.rail.ant-layout-sider-collapsed .brand span {display:none}
 .rail.ant-layout-sider-collapsed .ant-menu-item,.rail.ant-layout-sider-collapsed .ant-menu-submenu-title {padding-inline-start:15px!important}
-.side-footer {margin-top:auto;display:flex;align-items:center;gap:9px;padding:22px 26px;color:#91a2bb;font-size:12px;letter-spacing:.45px;white-space:nowrap}
-.side-footer span,.activity-dot {width:7px;height:7px;border-radius:50%;background:#39cfae}
+.activity-dot {width:7px;height:7px;border-radius:50%;background:#39cfae}
 .workspace {flex:1;min-width:0}
 .workspace>header,.crumbs,.tools,.greeting,.editor-bar,.editor footer,.account-header {display:flex;align-items:center;gap:12px}
 .workspace>header,.greeting,.editor-bar,.editor footer {justify-content:space-between}

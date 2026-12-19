@@ -39,6 +39,7 @@ const labels: Record<string, string> = {
     'admin.users.manage': sections.members, 'admin.menus.manage': sections.menu,
     'admin.users.export': `${sections.members} · ${sheetText.download}`,
     'admin.users.reset_password':resetTitle,
+    'admin.dictionaries.manage':language==='zh-Hans'?'字典管理':language==='zh-Hant'?'字典管理':'Manage dictionaries',
     'admin.sessions.view':teamDevices,'admin.sessions.revoke':revokeDevices,
     'admin.maintenance.control':language==='zh-Hans'?'切换维护模式':language==='zh-Hant'?'切換維護模式':'Control maintenance mode',
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
@@ -60,7 +61,7 @@ export function Grants({keys,metadata}:{keys:string[];metadata:PermissionLabels}
 function Permissions({abilities,metadata,value=[],onChange}:{abilities:string[];metadata:PermissionLabels;value?:string[];onChange?:(keys:string[])=>void}) {
     const groups = new Map<string,string[]>()
     for(const key of abilities){
-        const group=permission(key,metadata).group || 'OpenRust Admin'
+        const group=permission(key,metadata).group
         if(!groups.has(group))groups.set(group,[])
         groups.get(group)!.push(key)
     }
@@ -68,7 +69,7 @@ function Permissions({abilities,metadata,value=[],onChange}:{abilities:string[];
         const selected=keys.filter(k=>value.includes(k))
         const change=(next:string[])=>onChange?.([...value.filter(k=>!keys.includes(k)),...next])
         return <section key={group}>
-            <Checkbox checked={selected.length===keys.length} indeterminate={!!selected.length&&selected.length<keys.length} onChange={e=>change(e.target.checked?keys:[])}>{group} · {selected.length}/{keys.length}</Checkbox>
+            <Checkbox checked={selected.length===keys.length} indeterminate={!!selected.length&&selected.length<keys.length} onChange={e=>change(e.target.checked?keys:[])}>{group || (language==='zh-Hans'?'通用权限':language==='zh-Hant'?'一般權限':'General permissions')} · {selected.length}/{keys.length}</Checkbox>
             <Checkbox.Group value={selected} onChange={change} options={keys.map(key=>({value:key,label:<span title={key}>{permission(key,metadata).action}</span>}))}/>
         </section>
     })}</div>
@@ -169,7 +170,7 @@ export function Roles({ abilities:initial, request, metadata:initialLabels, matr
                 {title:directoryLabels.role,dataIndex:'name',fixed:'start',width:150,render:(_,row)=>row.name==='administrator'?directoryLabels.administrator:row.editable?<Button type="link" onClick={()=>setEditing({source:row})}>{row.name}</Button>:row.name},
                 ...columns.map(key=>{
                     const {group,action}=permission(key,metadata)
-                    return {title:<span title={key}>{group||'OpenRust Admin'}<br/>{action}</span>,key,render:(_:unknown,row:Role)=><Checkbox disabled checked={row.abilities.includes(key)} aria-label={`${row.name} · ${action}`}/>}
+                    return {title:<span title={key}>{group&&<>{group}<br/></>}{action}</span>,key,render:(_:unknown,row:Role)=><Checkbox disabled checked={row.abilities.includes(key)} aria-label={`${row.name} · ${action}`}/>}
                 }),
             ]}/> : <ProTable<Role> className="role-grid" rowKey="id" actionRef={table} search={false} scroll={{ x: 850 }} params={{listPath}}
             aria-label={canEdit ? listTitles.roles : listTitles.users} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({})}>{rowText.create} · {directoryLabels.role}</Button>] : false}

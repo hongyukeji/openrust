@@ -758,6 +758,7 @@ type SettingsValues = Record<string,string | number | boolean>
 type LoginContext={host_login:boolean;configured_fields:string[];registration_routes?:string[]}
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
 function settingsField(group:string,field:Field):Field{
+    if(group==='ui_security'&&field.name==='password_min')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'密碼最少字元數（6–32）':'Minimum password length (6–32)'}
     if(group==='ui_uploads'&&field.name==='disk')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'私有磁碟':'Private disk',options:field.options?.map(([key,label])=>[key,language==='zh-Hans'?label:language==='zh-Hant'?(key==='s3'?'S3 相容私有儲存桶':'本機私有磁碟'):(key==='s3'?'Private S3-compatible bucket':'Private local disk')])}
     if(group==='ui_security'&&field.name==='allow_registration')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'允許宿主開放註冊':'Allow public registration on the host'}
     if(group==='ui_security'&&field.name==='session_minutes')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'內建登入最長工作階段（分鐘，0 或 5–1440）':'Maximum session length (minutes, 0 or 5–1440)'}
@@ -818,7 +819,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         } finally { setBusy(false) }
     }
     return <>
-        {error && <Alert type="error" title={error}/>}
+        {error && <Alert type="error" title={error} action={<Button disabled={busy} onClick={load}>{text.retry}</Button>}/>}
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
             {group==='ui_mail'&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMTP" description={mailHint}/>}
             {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`${draft?.disk??page.values.disk} · admin/${draft?.directory??page.values.directory}/…`} description={<>{storageText[2]}{(draft?.disk??page.values.disk)==='s3'&&<p>{language==='zh-Hans'?'请在各节点配置同一私有 S3 桶。历史附件仍从原磁盘读取，请保留原配置。':language==='zh-Hant'?'請在各節點設定相同的私有 S3 儲存桶。舊附件仍從原磁碟讀取，請保留原設定。':'Configure the same private S3 bucket on every node. Keep previous disks available for existing files.'}</p>}</>}/>}
@@ -833,7 +834,6 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
                 {page.resettable&&<Popconfirm title={resetDefaults} description={resetNotice} onConfirm={()=>save({},true)}><Button danger>{resetDefaults}</Button></Popconfirm>}
             </Space>}
         </Form>
-        <Button type="link" disabled={busy} onClick={load}>{text.refresh}</Button>
     </>
 }
 
@@ -1635,7 +1635,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     },[layoutKey])
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
-    const [policy,setPolicy]=useState<PasswordPolicy>({password_min:12,password_composition:'length'})
+    const [policy,setPolicy]=useState<PasswordPolicy>({password_min:6,password_composition:'length'})
     const [managesScopes,setManagesScopes]=useState(false)
     const [metadata,setMetadata]=useState<PermissionLabels>({})
     const [error, setError] = useState('')
@@ -1649,7 +1649,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
             .then(([list,{data}])=>{
                 if(!active)return
                 if(user!==undefined && user!==data.id)return location.reload()
-                setManagesScopes(data.manages_scopes);setPolicy({password_min:data.password_min??12,password_composition:data.password_composition??'length'})
+                setManagesScopes(data.manages_scopes);setPolicy({password_min:data.password_min??6,password_composition:data.password_composition??'length'})
                 const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes)
                 for(const key of pages.current.keys())if(key&&!allowed.some(item=>item.resource===key))pages.current.delete(key)
                 setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
@@ -1746,7 +1746,6 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
         <ConfigProvider theme={{components:{Menu:{iconSize:token.fontSizeLG,iconMarginInlineEnd:token.marginXS}}}}>
             <Menu onClick={selectMenu} theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} openKeys={desktop&&compact?undefined:expanded} onOpenChange={keys=>{if(!desktop||!compact)setExpanded(keys)}} selectedKeys={[resource||homeTab]} items={mixed?items.find(item=>item.label===activeGroup)?.children:items}/>
         </ConfigProvider>
-        <div className="side-footer"><span/> OpenRust Admin</div>
     </>
     return <Layout onClick={follow} className={`shell ${light?"light-rail":""} ${top?"top-layout":""}`} style={{ minHeight: '100dvh' }}>
         {!top&&<Layout.Sider className="rail" collapsible trigger={null} collapsed={desktop?compact:true} collapsedWidth={desktop?64:0} width={220}>

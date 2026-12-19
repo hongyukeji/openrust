@@ -334,7 +334,7 @@ async fn password_policy_applies_to_new_members_personal_changes_and_artisan() {
             .await
             .assert_failed();
     }
-    let strong = "Robust-Example123";
+    let strong = "Abc!23";
     app.call(admin.request("POST", "roles/members", member(strong)))
         .await
         .unwrap()

@@ -23,7 +23,7 @@ Cargo 套件名為 `module-admin`，Rust 中使用 `openrust_admin`。從舊版�
 
 重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions`、`admin_menus` 和 `admin_media`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
 
-新應用程式還沒有使用者時，將最後一行換成 `./artisan admin:user --create`。依提示輸入姓名、電子郵件和密碼，再確認建立。密碼至少 12 個字元，最多 72 位元組。建立使用者和授予管理角色在同一交易中完成。已註冊的電子郵件請使用原使用者編號授權。
+新應用程式還沒有使用者時，將最後一行換成 `./artisan admin:user --create`。依提示輸入姓名、電子郵件和密碼，再確認建立。密碼預設至少 6 個字元，最多 72 位元組。建立使用者和授予管理角色在同一交易中完成。已註冊的電子郵件請使用原使用者編號授權。
 
 在終端機執行 `./artisan admin:user` 可依提示輸入現有使用者編號並確認授權。自動化部署時使用 `./artisan admin:user 42 --no-interaction`，省略編號會失敗。
 
@@ -114,7 +114,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 將回應的 `values` 作為完整 `original`，一併回傳原 `revision`（包括 `null`）。修改時 `PATCH /settings/{group}` 另附 `values`，例如 `{"attempts":3}`。群組同時啟用 `RESETTABLE` 後，向 `POST /settings/ui_security/reset/attempts` 只傳送 `original` 和 `revision` 即可單獨還原該項。寫入仍需檢視及更新權限；鎖定或版本過期回傳 409，重新載入後再編輯。
 
-在「註冊與安全」管理後台內建登入的失敗次數與限流視窗，以及新密碼的最小長度。升級後按上文同步管理員權限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改與還原還需 `admin.settings.ui_security.update`。PATCH 時提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。長度允許 12～32 個字元（仍有 72 位元組上限），失敗次數 2～5 次，視窗 60～900 秒。預設值為 12、5、60。
+在「註冊與安全」管理後台內建登入的失敗次數與限流視窗，以及新密碼的最小長度。升級後按上文同步管理員權限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改與還原還需 `admin.settings.ui_security.update`。PATCH 時提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。長度允許 6～32 個字元（仍有 72 位元組上限），失敗次數 2～5 次，視窗 60～900 秒。預設值為 6、5、60。
 
 在「註冊與安全」勾選使用者名稱、手機號碼、電子郵件中的一項或多項。三種識別方式支援七種非空組合，登入頁共用一個輸入框。手機號碼搭配密碼使用。關閉電子郵件登入不會移除帳號信箱。未設定 `admin.login_fields` 或清單為空時預設僅電子郵件；明確設定 `["username","phone"]` 時不再自動加入電子郵件。升級時若需保留電子郵件登入，請加入 `email`。
 
@@ -136,7 +136,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 若 `users` 資料表有 `created_at` 欄位，成員清單傳回 `data.has_created_at: true`，可用 `sort=created_at` 或 `sort=-created_at` 依建立時間遞增或遞減排序。時間為空的帳號排在末尾，相同時間依編號遞增排序。`admin:user --create` 和後台新增成員時以資料庫目前時間填入既有的 `created_at` 和 `updated_at` 欄位。
 
-使用標準 `users` 工作階段時，內建管理員可在「使用者管理」新增成員。先建立包含 `admin.access` 的一般角色。目錄的 `data.manage_accounts` 表示是否允許維護帳號，`data.initial_roles` 列出可選的初始角色編號。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整數 `role_id`。密碼至少 12 個字元、不超過 72 位元組。建帳與授權一起提交，成功傳回 201 和 `data.id`，電子郵件重複傳回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成員姓名，成功傳回 204。應用程式接管登入、變更密碼或資料更新時，請透過應用程式維護帳號。
+使用標準 `users` 工作階段時，內建管理員可在「使用者管理」新增成員。先建立包含 `admin.access` 的一般角色。目錄的 `data.manage_accounts` 表示是否允許維護帳號，`data.initial_roles` 列出可選的初始角色編號。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整數 `role_id`。密碼預設至少 6 個字元、不超過 72 位元組。建帳與授權一起提交，成功傳回 201 和 `data.id`，電子郵件重複傳回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成員姓名，成功傳回 204。應用程式接管登入、變更密碼或資料更新時，請透過應用程式維護帳號。
 
 在「使用者管理」中選擇成員並點選「編輯」。`can_suspend` 為 `true` 時，可向 `/roles/members/{user}/suspension` 傳送 `PUT` 停用後台存取，傳送 `DELETE` 恢復，成功均傳回 204。只有具備成員管理權限的內建管理員可操作，不能停用自己或其他內建管理員。`suspended` 為 `true` 時，新的後台登入和既有工作階段存取後台均傳回 403。角色和前台工作階段保留，恢復後仍須符合原有權限。
 
@@ -514,7 +514,7 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 個人中心 {#profile}
 
-點選右上角頭像，分別選擇「個人資料」或「修改密碼」。登入後讀取 `GET /session` 的 `data.password_update`。值為 `me/password` 時，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密碼須與目前密碼不同，至少 12 個字元且不超過 72 位元組。成功傳回 204，目前工作階段失效，請重新登入。若傳回以 `/` 開頭的同源路徑，請使用應用程式的 `user-password.update` 路由並遵循其驗證流程。值為空時隱藏修改密碼入口。
+點選右上角頭像，分別選擇「個人資料」或「修改密碼」。登入後讀取 `GET /session` 的 `data.password_update`。值為 `me/password` 時，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密碼須與目前密碼不同，預設至少 6 個字元且不超過 72 位元組。成功傳回 204，目前工作階段失效，請重新登入。若傳回以 `/` 開頭的同源路徑，請使用應用程式的 `user-password.update` 路由並遵循其驗證流程。值為空時隱藏修改密碼入口。
 
 裝置管理沿用[內建登入設定](#login-methods)。逐台登出使用[依條件刪除資料庫工作階段](../the-basics/session.md#conditional-session-removal)，批次登出使用[使其他裝置的工作階段失效](../security/authentication.md#invalidating-sessions-on-other-devices)。
 

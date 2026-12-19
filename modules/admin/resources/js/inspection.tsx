@@ -27,7 +27,15 @@ const words: Record<typeof language,[string,string,string,string,string,string,s
     nl:['Bewaking','Systeeminformatie','Cachestatus','Ontwikkeltools','Routes','Pakketten','Routecache','Configuratiecache'],
 }
 const [monitor,system,cache,tools,routes,packages,routeCache,configCache]=words[language]
-export const inspectionLabels:Record<string,string>={'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,'admin.queue.view':operations.queue,'admin.schedule.view':operations.schedule,'admin.queue.control':operations.queue+' · '+operations.control,'admin.schedule.control':operations.schedule+' · '+operations.control}
+export const inspectionLabels:Record<string,string>={
+    'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,
+    'admin.queue.view':operations.queue,'admin.queue.control':operations.queue+' · '+operations.control,
+    'admin.workers.restart':w.restart,
+    'admin.failures.view':w.failures,'admin.failures.retry':w.failures+' · '+w.retry,'admin.failures.delete':w.delete,
+    'admin.batches.view':w.batches,'admin.batches.retry':w.batches+' · '+w.retry,'admin.batches.cancel':w.cancel,
+    'admin.schedule.view':operations.schedule,'admin.schedule.control':operations.schedule+' · '+operations.control,
+    'admin.schedule.run':operations.schedule+' · '+w.run,
+}
 export const inspectors=[
     {resource:'@queue',label:operations.queue,group:monitor,endpoint:'queue'},
     {resource:'@failures',label:w.failures,group:monitor,endpoint:'failures'},

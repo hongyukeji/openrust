@@ -136,7 +136,7 @@ def create_admin(binary, root, env):
 
     master, slave = pty.openpty()
     # 等待退出前读取完整输出，避免终端关闭时阻塞。
-    password = b'admin-session-fixture'
+    password = b'Six!42'
     try:
         with subprocess.Popen([binary, 'artisan', 'admin:user', '--create'], cwd=root, env=env,
                               stdin=slave, stdout=slave, stderr=slave, preexec_fn=terminal) as child:
@@ -327,7 +327,7 @@ def run(root, args):
         session = json.loads(request(api + 'session'))['data']
         token = session['csrf_token']
         request(api + 'me/devices',401,{},token,'DELETE')
-        credentials = {'email': 'admin@example.test', 'password': 'admin-session-fixture'}
+        credentials = {'email': 'admin@example.test', 'password': 'Six!42' if args.create_admin else 'admin-session-fixture'}
         request(api + 'login', 403, credentials)
         if args.fortify:
             if args.passkey:
@@ -1008,7 +1008,7 @@ def run(root, args):
             request(send,502 if args.api_only else 204,test_message,token)
         security_data=json.loads(request(security))['data']
         defaults=security_data['values']
-        assert defaults==dict(allow_registration=True,password_min=12,password_composition='length',attempts=5,decay_seconds=60,session_minutes=0,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        assert defaults==dict(allow_registration=True,password_min=6,password_composition='length',attempts=5,decay_seconds=60,session_minutes=0,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
         if not args.fortify:
             assert security_data['context']['registration_routes']==[]
             request('/register',404)
@@ -1039,7 +1039,7 @@ def run(root, args):
         request(security,409,dict(snapshot(first),values={'login_mode':'email'}),token,'PATCH')
         request(security+'/reset/attempts',409,snapshot(first),token)
         request(security+'/reset/attempts',204,snapshot(same),token)
-        for invalid in [dict(password_min=11),dict(password_composition='unknown'),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none'),dict(login_mode=''),dict(login_mode='username_phone')]:
+        for invalid in [dict(password_min=5),dict(password_min=33),dict(password_composition='unknown'),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none'),dict(login_mode=''),dict(login_mode='username_phone')]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
         strict=dict(defaults,password_min=20,password_composition='strong',attempts=2,decay_seconds=120,login_mode='email_username')
         request(security,204,dict(original=defaults,values=strict),token,'PATCH')
@@ -1075,7 +1075,7 @@ def run(root, args):
             assert more and all(e['status']==204 for e in records['items']+more) and more[0]['id']<records['next']
         assert any(r['status']==204 for r in json.loads(request(api+'audit?event=admin.api.settings.ui_security.update'))['data']['items'])
         request(security+'/reset',204,dict(original=strict),token)
-        assert json.loads(request(api+'me'))['data']['password_min']==12
+        assert json.loads(request(api+'me'))['data']['password_min']==6
         assert json.loads(request(api+'me'))['data']['password_composition']=='length'
         if args.database_queue:
             def monitor(kind):
@@ -1268,6 +1268,7 @@ def run(root, args):
                 copied=grid.locator('tbody tr').filter(has_text='Second reviewer')
                 expect(copied).to_contain_text(f'role-{copied_id}')
                 copied.get_by_role('button',name='Edit',exact=True).click()
+                expect(editor.locator('.permissions')).not_to_contain_text('OpenRust Admin')
                 editor.locator('.permissions .ant-checkbox-group label').filter(has=page.locator('span[title="admin.media.view"]')).click()
                 expect(editor.locator('.permission-changes span[title="admin.media.view"]')).to_be_visible()
                 delta=editor.locator('.permission-changes')
@@ -1280,6 +1281,9 @@ def run(root, args):
                 assert updated.value.status==200,updated.value.text()
                 expect(copied.locator('span[title="admin.media.view"]')).to_be_visible()
                 page.goto(base+'/admin/roles?tab=permissions')
+                for key,label in [('access','Access admin panel'),('audit.view','Activity log'),('dictionaries.manage','Manage dictionaries'),('maintenance.control','Control maintenance mode')]:
+                    expect(page.locator(f'thead span[title="admin.{key}"]').first).to_have_text(label)
+                expect(page.locator('.rail .side-footer')).to_have_count(0)
                 page.get_by_placeholder('Role name or code').fill('Second reviewer')
                 page.get_by_placeholder('Role name or code').press('Enter')
                 expect(page.locator('.page-body tbody tr.ant-table-row')).to_have_count(1)
@@ -1418,7 +1422,7 @@ def run(root, args):
                         expect(reset).to_contain_text('Reader #2')
                         reset.locator('input[autocomplete=current-password]').fill(credentials['password'])
                         for field in reset.locator('input[autocomplete=new-password]').all():
-                            field.fill('Changed-Reader-2026!')
+                            field.fill('123456')
                         with page.expect_response(lambda r:r.url.endswith('/roles/members/2/password') and r.request.method=='PUT') as updated:
                             reset.get_by_role('button',name='Reset member password').click()
                         assert updated.value.status==204,updated.value.status
@@ -1925,7 +1929,7 @@ def run(root, args):
                 param.get_by_role('button',name='Reset field').click()
                 with page.expect_response(lambda r:r.url.endswith('/reset/password_min')) as restored:
                     page.locator('.ant-popconfirm .ant-btn-primary').click()
-                assert restored.value.status==204 and json.loads(request(api+'me'))['data']['password_min']==12
+                assert restored.value.status==204 and json.loads(request(api+'me'))['data']['password_min']==6
                 expect(param).to_have_count(0)
                 page.goto(base+'/admin?tab=page-S04')
                 storage=page.locator('.upload-settings')
@@ -1971,6 +1975,8 @@ def run(root, args):
                     expect(page.locator('.security-settings .ant-form-item-explain-error')).to_contain_text('Select at least one sign-in method')
                     email_method.check()
                     expect(page.locator('.login-impact')).to_contain_text('After saving: Email')
+                expect(page.locator('.security-settings #password_min')).to_have_value('6')
+                expect(page.locator('.security-settings').get_by_role('button',name='Refresh',exact=True)).to_have_count(0)
                 page.locator('.security-settings #password_min').fill('16')
                 if not args.fortify:
                     page.locator('.security-settings #session_minutes').fill('60')

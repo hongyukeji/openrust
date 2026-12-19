@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03／U04 密码长度与后台界面精简
+
+基线 `18ecae785`。后台新密码默认至少 6 个字符，可配置下限 6～32，继续使用 `PasswordRule` 和 72 字节上限。模块全特性 49 通过、3 个手工预览忽略，包括 5 个汉字拒绝、6 个汉字改密、强组合 6 字符建号及重新登录。格式、严格 Clippy、纯 API、TypeScript、嵌入构建与三语正文、双挂载点各 6873 个章节锚点通过。定制站副本验证简体中文通用权限无重复产品名、字典管理标签和按能力键检索，桌面及 390px 抽屉无底部产品名，安全策略和数据权限表单无常驻刷新链接。18888 更新至 `app-B1zMDASz.js`，迁移前备份 `before-sixs.sqlite`、`demo-before-sixs`，核对 80 张表原列与账号、权限及媒体记录。
+
+`tests/admin_install.py` 使用匹配制品的隔离副本，博客、论坛下数据库会话＋队列＋交互建号和文件会话两套 Chromium 全程通过，含 6 字符创建管理员、成员重置、严格策略拒绝和恢复默认值、权限矩阵及表单布局。
+
 ## 2026-12-19 S04／S09 私有磁盘切换与跨盘清理
 
 基线 `e5a36c982`。核对固定 Laravel Rust `e67594d1` 的存储文档、`crates/http/src/storage.rs::disk`、`tests/storage_s3.rs` 以及本仓 `Storage::disk`、`Settings::refresh` 和 [S04、S09 规格](../plans/admin-product.md#framework-coverage)。`000025_add_admin_media_disk` 给媒体和清理任务补 `local` 默认值，回滚前先检查两张表是否仍有非本地记录。[切换说明](../../../docs/zh-Hans/packages/admin.md#media-disks)列出宿主私有桶前提；不通过页面接收端点或密钥。

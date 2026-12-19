@@ -173,14 +173,16 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         try{
             await request(`roles/${rule.role}/scopes`,'PUT',{resource:rule.resource,operation:rule.operation,mode,departments:mode==='selected'?ids:[],original:{mode:rule.mode,departments:rule.departments}})
             message.success(success);refresh()
-        }catch(e){message.error((e as Error).message)}finally{setBusy(false)}
+        }catch(e){
+            message.error((e as Error).message)
+            if((e as {status?:number}).status===409)refresh()
+        }finally{setBusy(false)}
     }
     return <>
         <Form layout="vertical" style={{marginBlock:20,maxWidth:640}}>
             <Form.Item label={scope} extra={missing?missingRule:mode==='custom:group'?sharedNote:mode==='all'?allNote:mode==='department_tree'?branchNote:undefined}><Select aria-label={scope} value={mode} options={choices} onChange={setMode}/></Form.Item>
             {mode==='selected'&&<Form.Item label={selected} extra={selectedNote}><TreeSelect multiple treeDataSimpleMode treeDefaultExpandAll showSearch={{treeNodeFilterProp:'title'}} maxCount={100} treeData={departmentNodes(departments)} value={ids} onChange={select}/></Form.Item>}
             <Popconfirm title={confirm} onConfirm={submit}><Button type="primary" disabled={missing||(mode==='selected'&&!ids.length)} loading={busy}>{save}</Button></Popconfirm>
-            <Button type="link" disabled={busy} onClick={refresh}>{text.refresh}</Button>
         </Form>
         <Alert type="info" title={note}/>
         <Space wrap style={{marginBlock:16}}>

@@ -48,7 +48,7 @@ impl Default for Security {
             code_daily: 10,
             code_attempts: 5,
             login_mode: "configured".into(),
-            password_min: 12,
+            password_min: 6,
             password_composition: PasswordComposition::Length,
             attempts: 5,
             decay_seconds: 60,
@@ -96,7 +96,7 @@ impl openrust_settings::SettingsGroup for Security {
             || !(30..=self.code_ttl).contains(&self.code_interval)
             || !(1..=20).contains(&self.code_daily)
             || !(1..=5).contains(&self.code_attempts)
-            || !(12..=32).contains(&self.password_min)
+            || !(6..=32).contains(&self.password_min)
             || !(2..=5).contains(&self.attempts)
             || !(60..=900).contains(&self.decay_seconds)
             || !matches!(self.session_minutes, 0 | 5..=1440)
@@ -193,9 +193,9 @@ impl crate::SettingsPage for Security {
         crate::Field::new("code_attempts", "单个验证码尝试上限（1–5）")
             .kind(crate::FieldType::Integer)
             .writable("required|integer|min:1|max:5"),
-        crate::Field::new("password_min", "密码最少字符数（12–32）")
+        crate::Field::new("password_min", "密码最少字符数（6–32）")
             .kind(crate::FieldType::Integer)
-            .writable("required|integer|min:12|max:32"),
+            .writable("required|integer|min:6|max:32"),
         crate::Field::new("password_composition", "新密码字符要求")
             .writable("required|string")
             .options(&[

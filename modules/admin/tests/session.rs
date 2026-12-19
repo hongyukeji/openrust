@@ -903,7 +903,7 @@ async fn password_change_requires_proof_and_revokes_the_current_session() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;
     let path = "me/password";
-    let next = "changed-fixture-2026";
+    let next = "六个字符刚好";
     let body =
         json!({"current_password":"session-fixture","password":next,"password_confirmation":next});
     let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
@@ -923,6 +923,14 @@ async fn password_change_requires_proof_and_revokes_the_current_session() {
             .unwrap()
             .assert_status(422);
     }
+    app.call(admin.request(
+        "PUT",
+        path,
+        json!({"current_password":"session-fixture","password":"五个字符短","password_confirmation":"五个字符短"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
     app.call(admin.request("PUT", path, body))
         .await
         .unwrap()

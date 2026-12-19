@@ -23,7 +23,7 @@ Cargo 包名为 `module-admin`，Rust 中使用 `openrust_admin`。从旧版升�
 
 重启应用后，用该用户的邮箱和密码登录。迁移会创建 `admin_roles`、`admin_role_users`、`admin_role_permissions`、`admin_menus` 和 `admin_media`。`admin:user` 将用户加入内置管理员角色，并把当前登记的能力授予这个共享角色。新增资源后再次执行命令，会影响所有内置管理员。应用定义的 Gate 仍会生效。
 
-新应用还没有用户时，将最后一行换成 `./artisan admin:user --create`。按提示输入姓名、邮箱和密码，再确认创建。密码至少 12 个字符，最多 72 字节。创建用户和授予管理角色在同一事务中完成。已注册的邮箱请使用原用户编号授权。
+新应用还没有用户时，将最后一行换成 `./artisan admin:user --create`。按提示输入姓名、邮箱和密码，再确认创建。密码默认至少 6 个字符，最多 72 字节。创建用户和授予管理角色在同一事务中完成。已注册的邮箱请使用原用户编号授权。
 
 在终端运行 `./artisan admin:user` 可按提示输入已有用户编号并确认授权。自动化部署时使用 `./artisan admin:user 42 --no-interaction`，省略编号会失败。
 
@@ -114,7 +114,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 将响应的 `values` 作为完整 `original`，一并回传原 `revision`（包括 `null`）。修改时 `PATCH /settings/{group}` 另带 `values`，例如 `{"attempts":3}`。组同时开启 `RESETTABLE` 后，向 `POST /settings/ui_security/reset/attempts` 仅发送 `original` 和 `revision` 即可单独恢复该项。写入仍需查看及更新权限；锁定或版本过期返回 409，重新载入后再编辑。
 
-在“注册与安全”管理后台内置登录的失败次数与限流窗口，以及新密码的最小长度。升级后按上文同步管理员权限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改和恢复还需 `admin.settings.ui_security.update`。PATCH 时提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。长度允许 12～32 个字符（仍有 72 字节上限），失败次数 2～5 次，窗口 60～900 秒。默认值为 12、5、60。
+在“注册与安全”管理后台内置登录的失败次数与限流窗口，以及新密码的最小长度。升级后按上文同步管理员权限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改和恢复还需 `admin.settings.ui_security.update`。PATCH 时提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。长度允许 6～32 个字符（仍有 72 字节上限），失败次数 2～5 次，窗口 60～900 秒。默认值为 6、5、60。
 
 在“注册与安全”勾选用户名、手机号、邮箱中的一项或多项。三个标识共支持七种非空组合，登录页共用一个输入框。手机号配合密码使用。关闭邮箱登录不会移除账号邮箱。`admin.login_fields` 未设置或为空列表时默认仅邮箱；显式配置 `["username","phone"]` 时不再自动加入邮箱。升级时如需保留邮箱登录，请把 `email` 加入列表。
 
@@ -136,7 +136,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 若 `users` 表有 `created_at` 列，成员目录返回 `data.has_created_at: true`，可用 `sort=created_at` 或 `sort=-created_at` 按创建时间升序或降序排列。时间为空的账号排在末尾，同一时间按编号升序排列。`admin:user --create` 和后台新增成员时使用数据库当前时间填充已有的 `created_at` 和 `updated_at` 列。
 
-使用标准 `users` 会话时，内置管理员可在“用户管理”新增成员。先创建包含 `admin.access` 的普通角色。目录的 `data.manage_accounts` 表示是否允许维护账号，`data.initial_roles` 列出可选初始角色编号。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整数 `role_id`。密码至少 12 个字符、不超过 72 字节。建号和授权一起提交，成功返回 201 和 `data.id`，邮箱重复返回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成员姓名，成功返回 204。宿主接管登录、改密或资料更新时，通过宿主维护账号。
+使用标准 `users` 会话时，内置管理员可在“用户管理”新增成员。先创建包含 `admin.access` 的普通角色。目录的 `data.manage_accounts` 表示是否允许维护账号，`data.initial_roles` 列出可选初始角色编号。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整数 `role_id`。密码默认至少 6 个字符、不超过 72 字节。建号和授权一起提交，成功返回 201 和 `data.id`，邮箱重复返回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成员姓名，成功返回 204。宿主接管登录、改密或资料更新时，通过宿主维护账号。
 
 在“用户管理”中选择成员并点击“编辑”。`can_suspend` 为 `true` 时，可向 `/roles/members/{user}/suspension` 发送 `PUT` 禁用后台访问，发送 `DELETE` 恢复，成功均返回 204。只有具备成员管理权限的内置管理员可操作，不能禁用自己或其他内置管理员。`suspended` 为 `true` 时，新登录和旧会话访问后台均返回 403。角色和前台会话保留，恢复后仍须满足原有权限。
 
@@ -520,7 +520,7 @@ openrust_admin::register_settings!(SiteSettings);
 
 独立客户端从 `GET /me/devices` 读取目标项的 `device`，向 `DELETE /me/devices` 提交 `{"device":"返回的设备标识","current_password":"…"}` 和 CSRF 令牌。标识仅对获取列表的当前会话有效，不是会话 ID。成功返回 204，密码或格式错误返回 422，目标已失效、标识不匹配或不支持逐台退出时返回 404。出现 404 请刷新列表。此操作结束选中的数据库会话，不撤销独立 API 令牌或宿主签发的记住登录凭据。
 
-点击右上角头像，分别选择“个人资料”或“修改密码”。登录后读取 `GET /session` 的 `data.password_update`。值为 `me/password` 时，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密码须与当前密码不同，至少 12 个字符且不超过 72 字节。成功返回 204，当前会话失效，请重新登录。若返回以 `/` 开头的同源路径，请使用宿主的 `user-password.update` 路由并遵循其验证流程。值为空时隐藏修改密码入口。
+点击右上角头像，分别选择“个人资料”或“修改密码”。登录后读取 `GET /session` 的 `data.password_update`。值为 `me/password` 时，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密码须与当前密码不同，默认至少 6 个字符且不超过 72 字节。成功返回 204，当前会话失效，请重新登录。若返回以 `/` 开头的同源路径，请使用宿主的 `user-password.update` 路由并遵循其验证流程。值为空时隐藏修改密码入口。
 
 使用内置改密入口时，点右上角头像 → 登录设备。`GET /me/devices` 仅返回本人信息，`items` 首项是当前请求的 IP 和浏览器标识（`agent`）。原生数据库会话下 `listed=true`，其余记录按最近活动时间 `last_activity`（Unix 秒）降序排列，逐条验证 Guard 身份及凭据指纹。其他驱动 `listed=false`，只能查看当前设备，仍可退出其他设备。浏览器标识由客户端提供，不能作为身份凭证。
 
