@@ -53,6 +53,10 @@ let hits = cache::increment_or_add("reports:hits", 1, 5.minutes()).await?;
 
 鎖回呼在根交易提交期間被取消時，框架會等提交和提交後回呼結束再釋放鎖。等待不會自動續租，設定租期時要計入回呼和提交所需時間。
 
+`lock.get_renewing(callback).await?` 每次使用新持有者，在輪詢回呼時每隔三分之一租期續租。競爭失敗回傳 `None`，續租失敗捨棄回呼 Future。它無法停止獨立工作或撤銷寫入。驅動須支援依持有者續租，回呼應避免阻塞。
+
+保護業務寫入時，註冊 `openrust::cache::fence::FenceTable` 遷移。開啟業務交易前呼叫 `openrust::cache::fence::Fence::acquire(&db, "orders:33", ttl).await?`，只在取得 `Some(fence)` 後繼續。在相同連線的交易中先呼叫 `fence.guard(&mut tx).await?`，回傳 `false` 或出錯時回滾。檢查會鎖住代次列直到交易結束，請保持短交易。交易之間可用 `fence.refresh(ttl)` 續租，提交後呼叫 `fence.release().await?`。同一資源的代次遞增，不可刪除或回退紀錄。即使 Redis 切換，所有寫入端仍須使用相同的權威寫入資料庫。外部服務須自行檢查 `fence.generation()`。
+
 ```rust
 let lock = cache::lock("reports:refresh", 30.seconds())?;
 lock.block(2.seconds()).get(|| async {

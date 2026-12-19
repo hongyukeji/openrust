@@ -14,6 +14,8 @@ If enqueueing returns an error, the producer attempts to restore the previous jo
 
 The worker skips a debounced job only when the cache identifies a different job by a valid UUID. By default, a cache read error logs a warning and lets a regular job run. Search synchronization propagates cache service errors for the queue to retry.
 
+If a default Redis replica might return stale IDs, migrate the database cache tables and set both `QUEUE_DEBOUNCE_STORE=database` and `QUEUE_DEBOUNCE_FAIL_CLOSED=true` on all producers and workers. The named store holds both the debounce UUID and wait window. The built-in database store reads from the writer. Leaving the store unset selects the default cache. Drain existing jobs before switching: keys are not migrated, and expiration or flushing the selected store still removes records.
+
 Set `QUEUE_DEBOUNCE_FAIL_CLOSED=true` on all workers if the queue may recover before the cache and ownership must be known. Regular and isolated workers treat missing, invalid or unreadable debounce IDs as exceptions without entering the handler or advancing the chain. Retries consume attempts. If the key expired or was lost permanently, reconcile the latest job against business records before retrying failed jobs. This option cannot detect a stale but valid UUID returned by a replica.
 
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
@@ -291,6 +293,12 @@ Set `SQS_OVERFLOW_ENABLED=true` to store serialized payloads of 1 MiB or more in
 Pass the active transaction as the last argument of `Queue::dispatch`. A connection with `after_commit` enabled dispatches only after the outer commit. Set `DispatchOptions.after_commit` to override the connection setting. Rolling back discards deferred dispatch. With immediate dispatch, a database queue on the same connection writes within the transaction, and a sync handler can access it via `JobContext::transaction`.
 
 Use `after_commit()` and `before_commit()` on `DispatchOptions` or a `Payload` to select when a job is dispatched. Explicit dispatch options take precedence over the payload. For a chain, pass the transaction to `PendingChain::dispatch_in_transaction`. The head job can override the chain setting.
+
+### Transactional outbox {#transactional-outbox}
+
+To survive a process exit between commit and dispatch, use the database queue as an outbox. Register the same route at startup in the producer and relay: `let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`. Call `let id = route.stage(&mut tx, data).await?;` in the business transaction, persist the ID alongside the business key and roll back on error. The source queue must use the same database connection and a `jobs` table. It writes inside the transaction even with `after_commit` enabled. If commit is uncertain, check the business key on the writer before staging again. Each call creates a new ID.
+
+Run `./artisan queue:work database --queue=relay` to forward messages and `./artisan queue:work redis --queue=orders` to run the registered `order.created` handler. The relay allows 12 attempts. Use `queue:failed` and `queue:retry` for failures. Drain old jobs before changing routes. Redelivery preserves the downstream UUID and may produce duplicates. Register the `openrust::queue::outbox::InboxTable` migration on the consumer. Call `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?` in the same transaction as the business write and write only if it returns `true`. Consumer names allow lowercase ASCII letters, digits and `._:-` up to 128 bytes. Keep receipts throughout the replay window. External effects still require their own idempotency keys.
 
 ## Running the queue worker
 

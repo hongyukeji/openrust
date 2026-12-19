@@ -81,6 +81,7 @@ mod lifecycle_queue;
 pub use job_popper::{JobPopCallback, JobPopper};
 pub mod jobs;
 pub mod middleware;
+pub mod outbox;
 mod queue_base;
 #[doc(hidden)]
 pub mod queueable;

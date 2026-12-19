@@ -53,6 +53,10 @@ let hits = cache::increment_or_add("reports:hits", 1, 5.minutes()).await?;
 
 锁回调在根事务提交期间被取消时，框架会等提交和提交后回调结束再释放锁。等待不会自动续租，设置租期时要计入回调和提交耗时。
 
+`lock.get_renewing(callback).await?` 每次使用新持有者，在轮询回调时每隔三分之一租期续租。竞争失败返回 `None`，续租失败丢弃回调 Future。它不能停止独立任务或撤销写入。驱动须支持按持有者续租，回调应避免阻塞。
+
+保护业务写入时，注册 `openrust::cache::fence::FenceTable` 迁移。开启业务事务前调用 `openrust::cache::fence::Fence::acquire(&db, "orders:33", ttl).await?`，只在取得 `Some(fence)` 后继续。在同一连接的事务中先调用 `fence.guard(&mut tx).await?`，返回 `false` 或出错时回滚。校验会锁住代次行直到事务结束，请保持短事务。事务之间可用 `fence.refresh(ttl)` 续租，提交后调用 `fence.release().await?`。同一资源的代次递增，不可删除或回退记录。即使 Redis 切换，所有写入方仍须使用同一权威写库。外部服务须自行校验 `fence.generation()`。
+
 ```rust
 let lock = cache::lock("reports:refresh", 30.seconds())?;
 lock.block(2.seconds()).get(|| async {

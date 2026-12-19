@@ -115,6 +115,49 @@ impl TypedLock {
         run(guard, callback).await.map(Some)
     }
 
+    /// 每隔三分之一租期续租。丢失所有权或续租超时会丢弃回调 Future。
+    /// 已提交的写入无法撤销，关键写入仍须在事务内校验栅栏。
+    pub async fn get_renewing<T, F, Fut>(&self, callback: F) -> Result<Option<T>>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<T>>,
+    {
+        let interval = self.ttl / 3;
+        if interval.is_zero() {
+            return Err(CacheError::InvalidValue.into());
+        }
+        let mut lease = self.clone();
+        lease.owner = owner_token();
+        let start = tokio::time::Instant::now();
+        let Some(guard) = acquire_guard(lease.candidate()?, None, true).await? else {
+            return Ok(None);
+        };
+        run(guard, || async move {
+            let mut last = start;
+            let work = async move { callback().await };
+            tokio::pin!(work);
+            loop {
+                let deadline = last.checked_add(lease.ttl).ok_or(CacheError::InvalidValue)?;
+                tokio::select! {
+                    biased;
+                    _ = tokio::time::sleep_until(last + interval) => {
+                        last = tokio::time::Instant::now();
+                        if last >= deadline || !tokio::time::timeout_at(deadline, lease.refresh()).await.map_err(|_| CacheError::LockTimeout)?? {
+                            return Err(CacheError::InvalidOwner.into());
+                        }
+                    }
+                    value = &mut work => {
+                        let result = value?;
+                        if tokio::time::Instant::now() >= deadline || !tokio::time::timeout_at(deadline, lease.is_owned()).await.map_err(|_| CacheError::LockTimeout)?? {
+                            return Err(CacheError::InvalidOwner.into());
+                        }
+                        return Ok(result);
+                    }
+                }
+            }
+        }).await.map(Some)
+    }
+
     pub fn block(&self, wait: impl Into<ExactDuration>) -> Block<'_> {
         Block {
             lock: self,

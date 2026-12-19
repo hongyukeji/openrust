@@ -14,6 +14,8 @@
 
 Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务。默认情况下，通用队列读缓存失败时记录警告并继续执行；搜索同步遇到缓存服务错误时交由队列重试。
 
+若默认 Redis 副本可能返回旧标识，在所有派发端和 Worker 同时设置 `QUEUE_DEBOUNCE_STORE=database` 和 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`，并先迁移数据库缓存表。防抖 UUID 和等待窗口将通过指定缓存仓储读写，内建数据库仓储从写库读取。未指定仓储时沿用默认缓存。切换前先排空旧任务；已有键不会迁移，过期或清空指定仓储仍会丢失记录。
+
 若队列先于缓存恢复时不能执行归属不明的任务，请在所有 Worker 设置 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`。普通与隔离 Worker 在防抖标识缺失、无效或不可读时均按异常重试，不执行处理器或推进任务链。重试会消耗尝试次数；如果缓存已永久丢失或键已过期，须先按业务记录核对最新任务，再处置失败任务。此选项不能识别副本返回的过时但格式有效的 UUID。
 
 队列服务启动时会检查默认连接、数据库队列表名、批次表名，以及使用 `database-uuids` 时的失败任务表名。表名支持 `table` 或 `schema.table`。任务名称在任务中必须唯一，回调名称在回调中必须唯一。遇到冲突可通过 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名称。
@@ -291,6 +293,12 @@ SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，
 将活动事务作为 `Queue::dispatch` 的最后一个参数。连接开启 `after_commit` 时，任务在最外层提交后派发。可以通过 `DispatchOptions.after_commit` 覆盖连接配置。回滚会丢弃待派发任务。立即派发时，同一连接的数据库队列在事务内写入，sync 处理器可用 `JobContext::transaction` 访问当前事务。
 
 在 `DispatchOptions` 或 `Payload` 上调用 `after_commit()` 或 `before_commit()` 可设置派发时机。显式派发选项优先于载荷设置。派发任务链时，将事务传给 `PendingChain::dispatch_in_transaction`。首任务可覆盖链设置。
+
+### 事务发件箱 {#transactional-outbox}
+
+若进程在业务提交后、派发前退出会丢失消息，可将数据库队列用作发件箱。生产端与中继进程启动时都注册固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在业务事务内调用 `let id = route.stage(&mut tx, data).await?;`，将返回的消息 ID 和业务键一起保存，出错时回滚。源队列必须使用同一数据库连接及 `jobs` 表；即使开启 `after_commit`，中继任务也在事务内写入。提交结果未知时按业务键查询写库，不要直接重新调用 `stage`，每次调用都会生成新 ID。
+
+运行 `./artisan queue:work database --queue=relay` 转发到目标队列，再用 `./artisan queue:work redis --queue=orders` 执行已注册的 `order.created` 处理器。中继最多尝试 12 次，失败后用 `queue:failed` 查看并用 `queue:retry` 重试。切换路由前排空旧任务。中继重投沿用下游 UUID，可能重复到达。消费者注册 `openrust::queue::outbox::InboxTable` 迁移后，在业务写入的同一事务中调用 `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?`，仅返回 `true` 时写入。消费名称使用小写 ASCII 字母、数字和 `._:-`，最多 128 字节。保留去重记录直到不再重放；外部副作用仍需独立幂等键。
 
 ## 运行队列 Worker
 

@@ -61,6 +61,7 @@ mod redis_tag_set;
 mod redis_tagged_cache;
 mod repository;
 pub use macro_support::CacheMacro;
+pub mod fence;
 mod native;
 mod native_lock;
 mod session_store;

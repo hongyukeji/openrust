@@ -606,6 +606,15 @@ impl QueueManager {
         Ok(())
     }
 
+    pub(super) fn debounce_store(&self) -> QueueResult<Arc<crate::cache::Repository>> {
+        let store = match self.config.get("queue.debounce_store") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(name)) if !name.trim().is_empty() => Some(name),
+            _ => return Err(QueueError::InvalidConfiguration),
+        };
+        crate::cache::Cache::store(store.as_deref()).map_err(backend)
+    }
+
     pub(super) fn debounce_fail_closed(&self) -> QueueResult<bool> {
         match self.config.get("queue.debounce_fail_closed") {
             None => Ok(false),

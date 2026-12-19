@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use crate::{
-    cache::{Cache, CacheError, CacheResult, Value},
+    cache::{CacheError, CacheResult, Repository, Value},
+    contracts::cache::Repository as _,
     time::Timestamp,
 };
 
@@ -50,6 +51,7 @@ pub(super) async fn dispatch(
 }
 
 pub(super) struct Claim {
+    repository: std::sync::Arc<Repository>,
     latest: String,
     owner: Value,
     previous: Option<Value>,
@@ -63,8 +65,8 @@ struct WindowChange {
     written: Option<Value>,
 }
 
-async fn latest_id(key: &str) -> Option<JobId> {
-    match Cache::get(key).await {
+async fn latest_id(repository: &Repository, key: &str) -> Option<JobId> {
+    match repository.get(key).await {
         Ok(Some(value)) => match value.as_str().and_then(|id| id.parse().ok()) {
             Some(id) => Some(id),
             None => {
@@ -88,8 +90,8 @@ impl Claim {
     }
 
     async fn restore(&self) -> CacheResult<()> {
-        let store = Cache::get_store()?;
-        if Cache::get(&self.latest).await?.as_ref() != Some(&self.owner) {
+        let store = self.repository.get_store();
+        if self.repository.get(&self.latest).await?.as_ref() != Some(&self.owner) {
             return Ok(());
         }
         // 先恢复等待窗口，避免暴露旧 UUID 后再覆盖其处理器的清理结果。
@@ -107,7 +109,7 @@ impl Claim {
                 key,
                 written: Some(new),
                 ..
-            }) => remove(key, new).await,
+            }) => self.repository.forget_if_unchanged(key, new).await,
             _ => Ok(false),
         };
         if let Some(old) = &self.previous {
@@ -115,14 +117,12 @@ impl Claim {
                 .compare_and_swap(&self.latest, Some(&self.owner), old, self.ttl)
                 .await?;
         } else {
-            remove(&self.latest, &self.owner).await?;
+            self.repository
+                .forget_if_unchanged(&self.latest, &self.owner)
+                .await?;
         }
         window_result.map(|_| ())
     }
-}
-
-async fn remove(key: &str, expected: &Value) -> CacheResult<bool> {
-    Cache::store(None)?.forget_if_unchanged(key, expected).await
 }
 
 fn window_start(value: &Value) -> Option<Timestamp> {
@@ -139,8 +139,8 @@ impl Claim {
     async fn elapsed_window(&mut self, key: &str, limit: Duration) -> CacheResult<bool> {
         let now = crate::time::clock_timestamp();
         for _ in 0..16 {
-            let current = Cache::get(key).await?;
-            if Cache::get(&self.latest).await?.as_ref() != Some(&self.owner) {
+            let current = self.repository.get(key).await?;
+            if self.repository.get(&self.latest).await?.as_ref() != Some(&self.owner) {
                 return Ok(false);
             }
             let start = current.as_ref().and_then(window_start);
@@ -149,7 +149,7 @@ impl Claim {
                     .is_ok_and(|elapsed| elapsed >= limit)
             {
                 // 只有成功关闭本窗口的派发者可绕过防抖。
-                if remove(key, window).await? {
+                if self.repository.forget_if_unchanged(key, window).await? {
                     self.window = Some(WindowChange {
                         key: key.into(),
                         previous: current,
@@ -162,7 +162,9 @@ impl Claim {
                 let window = Value::Json(
                     serde_json::json!({"start":start.unwrap_or(now), "owner":self.owner.as_str()}),
                 );
-                if Cache::get_store()?
+                if self
+                    .repository
+                    .get_store()
                     .compare_and_swap(key, current.as_ref(), &window, self.ttl)
                     .await?
                 {
@@ -192,10 +194,11 @@ pub(super) async fn claim(
     let ttl = retention(delay, max_wait);
     payload.uuid().parse::<JobId>().map_err(backend)?;
     let owner = Value::from(payload.uuid());
-    let store = Cache::get_store().map_err(backend)?;
+    let repository = QueueFacade::manager()?.debounce_store()?;
+    let store = repository.get_store();
     let mut attempts = 0;
     let previous = loop {
-        let previous = Cache::get(&latest).await.map_err(backend)?;
+        let previous = repository.get(&latest).await.map_err(backend)?;
         if store
             .compare_and_swap(&latest, previous.as_ref(), &owner, ttl)
             .await
@@ -210,6 +213,7 @@ pub(super) async fn claim(
         tokio::task::yield_now().await;
     };
     let mut claim = Claim {
+        repository,
         latest,
         owner,
         previous,
@@ -240,8 +244,10 @@ pub(super) async fn superseded(payload: &Payload) -> QueueResult<bool> {
     let Some((latest, _)) = keys(payload) else {
         return Ok(false);
     };
-    let Some(current) = latest_id(&latest).await else {
-        if QueueFacade::manager()?.debounce_fail_closed()? {
+    let manager = QueueFacade::manager()?;
+    let repository = manager.debounce_store()?;
+    let Some(current) = latest_id(&repository, &latest).await else {
+        if manager.debounce_fail_closed()? {
             return Err(backend(std::io::Error::other("无法确认防抖任务的最新标识")));
         }
         return Ok(false);
@@ -256,9 +262,10 @@ pub(super) async fn running(name: &str, id: &str, job: JobId) {
     }
 }
 
-async fn reset_window(suffix: &str, job: JobId) -> CacheResult<()> {
+async fn reset_window(suffix: &str, job: JobId) -> QueueResult<()> {
+    let repository = QueueFacade::manager()?.debounce_store()?;
     let key = format!("queue:debounce-wait:{suffix}");
-    let Some(window) = Cache::get(&key).await? else {
+    let Some(window) = repository.get(&key).await.map_err(backend)? else {
         return Ok(());
     };
     let owner = match &window {
@@ -266,10 +273,13 @@ async fn reset_window(suffix: &str, job: JobId) -> CacheResult<()> {
             .get("owner")
             .and_then(|v| v.as_str())
             .and_then(|id| id.parse().ok()),
-        _ => latest_id(&format!("queue:debounce:{suffix}")).await,
+        _ => latest_id(&repository, &format!("queue:debounce:{suffix}")).await,
     };
     if owner == Some(job) {
-        remove(&key, &window).await?;
+        repository
+            .forget_if_unchanged(&key, &window)
+            .await
+            .map_err(backend)?;
     }
     Ok(())
 }

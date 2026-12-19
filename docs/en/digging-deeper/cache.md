@@ -53,6 +53,10 @@ Run `cache:prune database` in Artisan or call `cache::store("database")?.prune()
 
 If a lock callback is cancelled while a root transaction is committing, the framework waits for the commit and its after-commit callbacks before releasing the lock. This does not extend the lease. Allow enough time for both the callback and the commit.
 
+`lock.get_renewing(callback).await?` uses a fresh owner per invocation and renews every third of the lease while polling the callback. It returns `None` on contention and drops the callback future on renewal failure. This cannot stop detached work or undo writes. Use a driver with owner-checked refresh and keep the callback asynchronous.
+
+For protected writes register the `openrust::cache::fence::FenceTable` migration. Call `openrust::cache::fence::Fence::acquire(&db, "orders:33", ttl).await?` before opening the business transaction. Only proceed on `Some(fence)`. Call `fence.guard(&mut tx).await?` before writing on the same connection and roll back on `false` or error. The guard locks the generation row until transaction end. Keep transactions short. Renew with `fence.refresh(ttl)` between transactions and call `fence.release().await?` after commit. Generations increase per resource; never delete or rewind rows. All writers must use the same authoritative database even during Redis failover. External services must enforce `fence.generation()` themselves.
+
 ```rust
 let lock = cache::lock("reports:refresh", 30.seconds())?;
 lock.block(2.seconds()).get(|| async {

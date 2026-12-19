@@ -668,6 +668,12 @@ impl<'a> SessionGuard<'a> {
         let Some(refreshed) = refreshed else {
             return Ok(None);
         };
+        if !super::providers::same_identity(
+            &user.get_auth_identifier(),
+            &refreshed.get_auth_identifier(),
+        ) {
+            return Ok(None);
+        }
         if refreshed.get_auth_password() != user.get_auth_password()
             && !self
                 .provider
@@ -750,11 +756,16 @@ impl<'a> SessionGuard<'a> {
                 else {
                     return Ok(None);
                 };
+                if !super::providers::same_identity(
+                    &user.get_auth_identifier(),
+                    &fresh.get_auth_identifier(),
+                ) {
+                    return Ok(None);
+                }
                 if let Some(check) = check_user {
                     check(fresh.as_ref())?;
                 }
-                if signer.is_some()
-                    && fresh.get_auth_password() != user.get_auth_password()
+                if fresh.get_auth_password() != user.get_auth_password()
                     && !self
                         .provider
                         .validate_credentials(fresh.as_ref(), credentials)
@@ -873,6 +884,9 @@ impl<'a> SessionGuard<'a> {
             .retrieve_by_id(&id)
             .await?
             .ok_or(AuthError::InvalidIdentity)?;
+        if !super::providers::same_identity(&id, &user.get_auth_identifier()) {
+            return Err(AuthError::InvalidIdentity);
+        }
         let credentials = Credentials::new(
             std::iter::empty::<(String, crate::database::Value)>(),
             password,
@@ -889,6 +903,8 @@ impl<'a> SessionGuard<'a> {
             .ok_or(AuthError::InvalidIdentity)?
             .to_owned();
         let remembered_token = self.remembered_token(user.as_ref())?;
+        let signer = self.fingerprint_signer()?;
+        let version = signer.credential_version(user.as_ref())?;
         self.provider
             .rehash_password_if_required(user.as_mut(), &credentials, true)
             .await?;
@@ -898,6 +914,11 @@ impl<'a> SessionGuard<'a> {
             .await?
             .ok_or(AuthError::InvalidIdentity)?
             .into();
+        if !super::providers::same_identity(&id, &user.get_auth_identifier())
+            || signer.credential_version(user.as_ref())? != version
+        {
+            return Err(AuthError::InvalidIdentity);
+        }
         if user
             .get_auth_password()
             .is_none_or(|changed| changed == previous)
@@ -906,13 +927,17 @@ impl<'a> SessionGuard<'a> {
                 "provider did not update the password hash",
             ));
         }
-        if let Some(owner) = self.owner.upgrade() {
-            let config = owner.get::<dyn Repository>("config")?;
-            let value = SessionFingerprint::for_guard(config.as_ref(), &self.name)?
-                .sign_for_guard(user.as_ref(), &self.name)?;
-            let key = SessionFingerprint::session_key(&self.name);
-            self.session()?.put(&key, serde_json::json!(value))?;
+        // 重新散列后可能有另一个请求改密，不能将旧会话绑定到该请求的凭据。
+        if !self
+            .provider
+            .validate_credentials(user.as_ref(), &credentials)
+            .await?
+        {
+            return Err(AuthError::InvalidPassword);
         }
+        let value = signer.sign_for_guard(user.as_ref(), &self.name)?;
+        let key = SessionFingerprint::session_key(&self.name);
+        self.session()?.put(&key, serde_json::json!(value))?;
         if let Some(token) = remembered_token
             && super::providers::matches_token(user.as_ref(), &token)
         {

@@ -14,6 +14,8 @@
 
 Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作。預設情況下，一般佇列讀取快取失敗時記錄警告並繼續執行；搜尋同步遇到快取服務錯誤時交由佇列重試。
 
+若預設 Redis 副本可能回傳舊識別碼，在所有派送端及 Worker 同時設定 `QUEUE_DEBOUNCE_STORE=database` 和 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`，並先遷移資料庫快取表。去抖 UUID 與等待視窗將透過指定快取儲存區讀寫，內建資料庫儲存區從寫入端讀取。未指定時沿用預設快取。切換前先排空舊工作；既有鍵不會遷移，過期或清空指定儲存區仍會遺失紀錄。
+
 若佇列早於快取恢復時不能執行歸屬不明的工作，請在所有 Worker 設定 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`。一般與隔離 Worker 在去抖識別碼缺失、無效或無法讀取時均依例外重試，不執行處理器或推進工作鏈。重試會消耗嘗試次數；若快取已永久遺失或鍵已過期，須先依業務紀錄核對最新工作，再處理失敗工作。此選項無法辨識副本回傳的過時但格式有效的 UUID。
 
 佇列服務啟動時會檢查預設連線、資料庫佇列表名、批次表名，以及使用 `database-uuids` 時的失敗任務表名。表名支援 `table` 或 `schema.table`。任務名稱在任務中必須唯一，回呼名稱在回呼中必須唯一。遇到衝突可透過 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名稱。
@@ -291,6 +293,12 @@ SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，
 將使用中的交易作為 `Queue::dispatch` 的最後一個參數。連線啟用 `after_commit` 時，工作於最外層提交後派送。可以使用 `DispatchOptions.after_commit` 覆寫連線設定。復原會捨棄待派送工作。立即派送時，同一連線的資料庫佇列在交易內寫入，sync 處理器可使用 `JobContext::transaction` 存取目前交易。
 
 在 `DispatchOptions` 或 `Payload` 上呼叫 `after_commit()` 或 `before_commit()` 可設定派送時機。明確的派送選項優先於酬載設定。派送工作鏈時，將交易傳給 `PendingChain::dispatch_in_transaction`。首項工作可覆寫鏈設定。
+
+### 交易寄件匣 {#transactional-outbox}
+
+若程序在交易提交後、派送前退出會遺失訊息，可用資料庫佇列作為寄件匣。在生產端和中繼程序啟動時註冊固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在業務交易內呼叫 `let id = route.stage(&mut tx, data).await?;`，將訊息 ID 與業務鍵一併儲存，出錯時回滾。來源佇列須使用相同資料庫連線及 `jobs` 表；即使啟用 `after_commit` 也會在交易內寫入。提交結果未知時先依業務鍵查詢寫入端，每次呼叫 `stage` 都會產生新 ID。
+
+執行 `./artisan queue:work database --queue=relay` 轉送，再以 `./artisan queue:work redis --queue=orders` 執行已註冊的 `order.created` 處理器。中繼最多嘗試 12 次，失敗後可用 `queue:failed` 查詢及 `queue:retry` 重試。切換路由前排空舊工作。重送沿用下游 UUID，可能重複抵達。消費端註冊 `openrust::queue::outbox::InboxTable` 遷移後，在業務寫入的同一交易中呼叫 `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?`，僅回傳 `true` 時寫入。消費名稱限小寫 ASCII 字母、數字和 `._:-`，最多 128 位元組。保留去重紀錄直到不再重播；外部副作用仍需獨立冪等鍵。
 
 ## 執行佇列 Worker
 

@@ -6210,6 +6210,96 @@ impl HeldRecord {
 }
 
 #[tokio::test]
+async fn database_debounce_ignores_a_stale_but_valid_default_cache_owner() {
+    use openrust::{
+        cache::{Cache, CacheTables},
+        contracts::cache::Repository as _,
+        database::migrations::MigrationEntry,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new("database/migrations/0002_cache.rs", &CacheTables),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, env| {
+                let mut config = database_config(root, env)?;
+                config.get_mut("cache").unwrap()["stores"]["authority"] =
+                    json!({"driver":"database","table":"cache"});
+                config.get_mut("queue").unwrap()["debounce_store"] = json!("authority");
+                config.get_mut("queue").unwrap()["debounce_fail_closed"] = json!(true);
+                Ok(config)
+            })
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .scope(async {
+            let name = "test.typed.debounce-retry";
+            let key = format!("queue:debounce:{}:{name}:", name.len());
+            let db = Db::connection(None).unwrap();
+            db.unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            let authority = Cache::store(Some("authority")).unwrap();
+            for message in ["old", "new"] {
+                RetriedRecord {
+                    message: message.into(),
+                    retry: false,
+                }
+                .dispatch()
+                .delay(std::time::Duration::ZERO)
+                .await
+                .unwrap();
+                let current = authority.get(&key).await.unwrap().unwrap();
+                if message == "old" {
+                    Cache::put(&key, &current, std::time::Duration::from_secs(60))
+                        .await
+                        .unwrap();
+                } else {
+                    assert_ne!(Cache::get(&key).await.unwrap(), Some(current));
+                }
+            }
+            db
+        })
+        .await;
+    for status in ["debounced", "success"] {
+        let result = app
+            .artisan([
+                "queue:work",
+                "database",
+                "--queue=people",
+                "--once",
+                "--force",
+                "--json",
+            ])
+            .await;
+        result.assert_successful();
+        assert!(result.stdout.contains(status), "{}", result.stdout);
+    }
+    assert_eq!(db.table("typed_job_records").count().await.unwrap(), 1);
+    assert_eq!(
+        db.table("typed_job_records")
+            .value::<String>("name")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("new:1")
+    );
+    db.unprepared("DROP TABLE typed_job_records").await.unwrap();
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn strict_debounce_retries_until_the_cache_owner_is_known() {
     use openrust::{cache::Cache, database::migrations::MigrationEntry};
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
