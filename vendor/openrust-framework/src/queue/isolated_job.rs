@@ -115,8 +115,10 @@ pub(crate) async fn serve(
         )
         .run(
             async {
-                if super::debounce::superseded(&request.payload).await {
-                    return (Err(super::QueueError::Debounced), JobOutcome::Debounced);
+                match super::debounce::superseded(&request.payload).await {
+                    Ok(true) => return (Err(super::QueueError::Debounced), JobOutcome::Debounced),
+                    Err(error) => return (Err(error), JobOutcome::Failed),
+                    Ok(false) => {}
                 }
                 let result = manager
                     .fire_isolated_job(&mut context, &request.payload)

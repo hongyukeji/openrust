@@ -12,7 +12,9 @@ If enqueueing returns an error, the producer attempts to restore the previous jo
 
 `max_wait` uses the application clock starting at the first dispatch and supports subsecond durations such as `500.milliseconds()`. The first dispatch at or after the deadline skips the debounce delay. An older job starting its handler or failing to dispatch cannot clear a newer job's record. Custom cache drivers must support `compare_and_swap` with a zero TTL for conditional deletion. Producers and Workers in separate processes must share a cache.
 
-The worker skips a debounced job only when the cache identifies a different job by a valid UUID. A cache read error logs a warning and lets a regular job run. Search synchronization propagates cache service errors for the queue to retry.
+The worker skips a debounced job only when the cache identifies a different job by a valid UUID. By default, a cache read error logs a warning and lets a regular job run. Search synchronization propagates cache service errors for the queue to retry.
+
+Set `QUEUE_DEBOUNCE_FAIL_CLOSED=true` on all workers if the queue may recover before the cache and ownership must be known. Regular and isolated workers treat missing, invalid or unreadable debounce IDs as exceptions without entering the handler or advancing the chain. Retries consume attempts. If the key expired or was lost permanently, reconcile the latest job against business records before retrying failed jobs. This option cannot detect a stale but valid UUID returned by a replica.
 
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
 

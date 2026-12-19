@@ -1,5 +1,19 @@
 # Webhook 单机与双节点验收
 
+## 2026-12-19 网络分区、Redis 副本提升与分机交接
+
+macOS arm64、Docker Desktop、Redis 8.12.2。开启 `webhook-client,webhook-server,redis,s3` 构建 `webhooks_app`。使用 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 隔离包装 `tests/webhooks_topology_acceptance.py <binary>`，将 `TEST_WEBHOOK_TOPOLOGY_{REDIS,OUTAGE,FAILOVER,S3,SCALING}` 五项分别设为 `1`。MySQL 8.4.13 与 PostgreSQL 18.7 两组均通过：
+
+- 仅节点 0 失去写库连接时拒绝请求，节点 1 接收相同正文。节点 0 恢复后重投仍为同一接收记录。两节点共享的 Redis 同时承担缓存与队列，失联时选举拒绝、业务状态保留，不回退到数据库队列。
+- 验证副本已复制检查点后断开复制网络，旧主确认入列，副本队列为空。切断应用 Redis 连接，提前测试库的补派时间，确认探测失败后预算仍为 2。手动提升副本并切换 TCP 入口，两进程竞争补派一条，预算剩 1。重放旧主残留消息后处理尝试仍为 1，派发跟踪行清空。一般断连场景另按真实冷却时间等待。未模拟 Sentinel 自动选举或云厂商控制面。
+- SeaweedFS 私有附件读写、匿名拒绝、篡改、断连、崩溃补偿与删除、2→3→1 节点均通过。全部位于同一物理机。
+
+### 分机及托管存储复验
+
+两端部署同一修订的验收制品，使用独占空库、独占 Redis 和启用对象 ACL 的私有短期测试桶。两端通过环境提供相同的 `APP_KEY`、`DB_CONNECTION`（`mysql` 或 `pgsql`）、`DB_URL`、`REDIS_URL`、`AWS_ENDPOINT`（HTTPS 根地址）、`AWS_DEFAULT_REGION`、`AWS_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，需要时设 `AWS_SESSION_TOKEN`。默认路径式寻址，虚拟主机式设 `AWS_USE_PATH_STYLE_ENDPOINT=false`。仅在可销毁环境设置 `TEST_WEBHOOK_DISPOSABLE=1`。脚本会迁移数据库、写入测试对象并消费固定队列，完成后销毁专用资源。不要在两个阶段之间复制节点目录。
+
+两台主机使用同一新 UUID，通过各自构建守卫依次执行 `python3 -B tests/webhooks_peer_acceptance.py <binary> produce <UUID>`、`python3 -B tests/webhooks_peer_acceptance.py <binary> takeover <UUID>`。前者接收附件并在另一条收件提交后退出；后者从队列接管，校验原始字节、附件内容、匿名读取 403、Redis 派发及剩余积压。已在本机独立临时目录和进程、PostgreSQL／Redis／SeaweedFS 上通过。缺少授权的另一物理机及托管测试桶，尚未完成分机和托管实测。
+
 ## 2026-12-19 租约持有者精确匹配
 
 SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别通过 `webhooks_send_acceptance.py` 与 `webhooks_routes_acceptance.py`。在真实网络请求和接收 Worker 处理中只改变数据库持有者 UUID 的大小写，旧进程不能结算，租约到期后重新领取成功。接收首次尝试为 `expired`，发送首次尝试为 `unknown`，第二次分别为 `completed` 和 `succeeded`。同时对派发意图、附件清理和尝试记录使用精确令牌条件；未单独注入附件清理令牌变体。

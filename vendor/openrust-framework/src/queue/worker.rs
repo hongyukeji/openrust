@@ -902,7 +902,7 @@ impl Worker {
                     });
                     let execution = async {
                         let fire = async {
-                            if super::debounce::superseded(job.payload()).await {
+                            if super::debounce::superseded(job.payload()).await? {
                                 return Err(QueueError::Debounced);
                             }
                             if job.payload().chained_batch.is_some() {

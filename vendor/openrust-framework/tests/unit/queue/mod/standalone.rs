@@ -68,7 +68,7 @@ async fn failed_dispatch_cannot_forget_the_replacement_written_during_cleanup() 
                 Cache::get(key).await.unwrap(),
                 Some(Value::from(replacement.uuid()))
             );
-            assert!(debounce::superseded(&old).await);
+            assert!(debounce::superseded(&old).await.unwrap());
         })
         .await;
 }

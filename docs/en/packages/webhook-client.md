@@ -209,6 +209,8 @@ Failed dispatches keep their intent and return a failing exit status. A subseque
 
 #### Recover an overdue receipt after enqueue {#processing-recovery}
 
+Redis failover may lose a job acknowledged by the old primary. Enable both dispatch and processing recovery to cover this case. Before charging a requeue attempt, the built-in Redis driver probes the target queue with a read. If the probe fails or takes longer than three seconds, the budget is preserved and the receipt becomes eligible again after 60 seconds. The same failed connection and queue are probed only once per scan. A successful probe cannot guarantee a successful write. Once a requeue starts, it consumes an attempt even if the acknowledgement is lost.
+
 For a profile with `recover_dispatch: true`, set `"recover_processing": {"after_seconds": 300, "max_requeues": 2}` or call `with_processing_recovery(300, 2)?`. Run `./artisan migrate`. The delay accepts 60–86,400 seconds and the budget accepts 1–10 requeues. Both are captured at receipt time. Choose a delay that allows for normal queue backlog, retries and backoff.
 
 The same scheduled command requeues an overdue unfinished receipt using its saved queue route. It skips active processing leases and future processing times. Each requeue claim spends one unit of budget, including a claim interrupted before queue confirmation. Budget exhaustion stops automatic requeues and leaves any already queued task eligible to run. Once the receipt is complete or stopped, the next recovery run removes the dispatch tracking row. `--pretend` only previews eligible dispatches. Processing can still repeat after a crash during a side effect, so handlers need business idempotency.

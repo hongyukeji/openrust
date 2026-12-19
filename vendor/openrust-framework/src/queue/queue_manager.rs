@@ -595,6 +595,25 @@ impl QueueManager {
             && !matches!(&connection.batch_backend, BatchBackend::Failover(_)))
     }
 
+    /// 补派前检查连接及队列名。内建 Redis 额外只读探测目标队列，不能据此推断后续写入成功。
+    pub async fn probe_recovery_queue(&self, name: &str, queue: &str) -> QueueResult<()> {
+        let configured = self.resolve(Some(name))?;
+        configured.queue_name(Some(queue))?;
+        #[cfg(feature = "redis")]
+        if matches!(configured.batch_backend, BatchBackend::Redis(_)) {
+            configured.queue.size(Some(queue)).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn debounce_fail_closed(&self) -> QueueResult<bool> {
+        match self.config.get("queue.debounce_fail_closed") {
+            None => Ok(false),
+            Some(Value::Bool(enabled)) => Ok(enabled),
+            _ => Err(QueueError::InvalidConfiguration),
+        }
+    }
+
     pub fn without_interruption_polling(&self) {
         self.interruption_polling.store(false, Ordering::Relaxed);
     }

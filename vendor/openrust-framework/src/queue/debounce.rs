@@ -236,16 +236,17 @@ pub(super) async fn claim(
     Ok(Some(claim))
 }
 
-pub(super) async fn superseded(payload: &Payload) -> bool {
+pub(super) async fn superseded(payload: &Payload) -> QueueResult<bool> {
     let Some((latest, _)) = keys(payload) else {
-        return false;
+        return Ok(false);
     };
-    latest_id(&latest).await.is_some_and(|current| {
-        payload
-            .uuid()
-            .parse::<JobId>()
-            .is_ok_and(|id| current != id)
-    })
+    let Some(current) = latest_id(&latest).await else {
+        if QueueFacade::manager()?.debounce_fail_closed()? {
+            return Err(backend(std::io::Error::other("无法确认防抖任务的最新标识")));
+        }
+        return Ok(false);
+    };
+    Ok(current != payload.uuid().parse::<JobId>().map_err(backend)?)
 }
 
 pub(super) async fn running(name: &str, id: &str, job: JobId) {
