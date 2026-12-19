@@ -232,7 +232,7 @@ pub async fn store_attachment(request: &mut Request) -> openrust::Result<Respons
 
 Unix 上公開和私有檔案權限分別是 `0644` 和 `0600`。新子目錄使用磁碟的目錄可見性設定。可用 `WriteOptions` 覆寫單次寫入的可見性，透過 `get_visibility` 和 `set_visibility` 管理既有檔案。Windows 寫入使用檔案系統 ACL，明確的可見性變更目前支援 Unix。
 
-S3 可見性使用物件 ACL。未指定可見性時，寫入沿用儲存貯體的存取控制。明確設定可見性需要儲存貯體支援 ACL，確認設定結果還需要讀取 ACL 的權限。實際匿名存取取決於儲存貯體政策及服務是否執行 ACL。
+S3 未指定可見性時沿用儲存貯體的存取控制。明確設定可見性通常使用物件 ACL，寫入後須讀取 ACL 確認。對於 `BucketOwnerEnforced` 儲存貯體，明確指定私有的上傳在確認貯體層級封鎖公開存取的四項設定全部開啟後省略 ACL，寫入後再次核對設定與物件 ACL。需要 `s3:GetBucketOwnershipControls`、`s3:GetBucketPublicAccessBlock` 與 `s3:GetObjectAcl`。寫入後無法確認會回傳 `PublishOutcomeUnknown`，請先核對物件再重試。此模式不支援公開上傳或修改 ACL。實際存取仍取決於貯體政策及服務的執行情況。
 
 #### 自訂 Unix 權限 {#local-permissions}
 

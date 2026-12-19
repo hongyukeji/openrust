@@ -232,7 +232,7 @@ pub async fn store_attachment(request: &mut Request) -> openrust::Result<Respons
 
 On Unix, the public and private file modes are `0644` and `0600`. New subdirectories use the disk’s configured directory visibility. Override the visibility of a single write with `WriteOptions`. Use `get_visibility` and `set_visibility` on an existing file. Windows writes use the filesystem ACL. Explicit visibility changes are currently supported on Unix.
 
-S3 visibility uses object ACLs. If no visibility is specified, the write leaves access control to the bucket. An explicit visibility request requires an ACL-capable bucket, and confirmation requires reading the ACL back. Bucket policies and the provider’s ACL enforcement determine whether an object is actually accessible anonymously.
+S3 leaves access control to the bucket when visibility is unspecified. Explicit visibility normally uses an object ACL and verifies it after writing. For `BucketOwnerEnforced`, an explicitly private upload omits the ACL only after confirming all four bucket-level Block Public Access settings. It rechecks those settings and reads the object ACL after writing. Grant `s3:GetBucketOwnershipControls`, `s3:GetBucketPublicAccessBlock` and `s3:GetObjectAcl`. If confirmation fails, reconcile the object before retrying a `PublishOutcomeUnknown` error. This mode does not support public uploads or ACL changes. Actual access depends on bucket policies and provider enforcement.
 
 #### Custom Unix Permissions {#local-permissions}
 

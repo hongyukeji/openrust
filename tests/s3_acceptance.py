@@ -18,7 +18,7 @@ def main(binary):
         result = subprocess.run([binary], env=env, timeout=240, stdout=subprocess.PIPE, text=True)
         print(result.stdout, flush=True)
         result.check_returncode()
-        assert "test result: ok. 7 passed;" in result.stdout
+        assert "test result: ok. 8 passed;" in result.stdout
 
 
 if __name__ == "__main__":
