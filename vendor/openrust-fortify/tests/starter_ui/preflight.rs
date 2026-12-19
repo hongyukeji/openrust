@@ -77,6 +77,43 @@ async fn user_routes_reject_nontransactional_and_cross_connection_cleanup_queues
 }
 
 #[tokio::test]
+async fn registration_gate_rechecks_an_open_form_and_preserves_login_on_error() {
+    let server = start_options("full", false).await;
+    let mut browser = Client {
+        address: server.address,
+        cookies: Default::default(),
+        csrf: String::new(),
+    };
+    let login = browser.send("GET", "/login", "", false).await;
+    assert_eq!(login.0, 200);
+    assert!(login.1.contains("/register"));
+    assert_eq!(browser.send("GET", "/register", "", false).await.0, 200);
+    let gates = server
+        ._kernel
+        .get_application()
+        .make::<openrust::auth::access::GateRegistry>()
+        .await
+        .unwrap();
+    gates.define_guest("fortify.registration", |user, _| {
+        assert!(user.is_none());
+        Box::pin(async { Err(openrust::http::HttpError::from(openrust::abort(503)).into()) })
+    });
+    let login = browser.send("GET", "/login", "", false).await;
+    assert_eq!(login.0, 200);
+    assert!(!login.1.contains("/register"));
+    assert_eq!(browser.send("POST", "/register", "{}", true).await.0, 503);
+    gates.define_guest("fortify.registration", |_, _| {
+        Box::pin(async { Ok(false.into()) })
+    });
+    assert_eq!(browser.send("GET", "/register", "", false).await.0, 403);
+    assert_eq!(browser.send("POST", "/register", "{}", true).await.0, 403);
+    gates.define_guest("fortify.registration", |_, _| {
+        Box::pin(async { Ok(true.into()) })
+    });
+    assert_eq!(browser.send("POST", "/register", "{}", true).await.0, 422);
+}
+
+#[tokio::test]
 async fn disabling_registration_closes_web_and_token_entry_points_in_both_profiles() {
     for profile in ["full", "api"] {
         let server = start_security_catalog_mail(

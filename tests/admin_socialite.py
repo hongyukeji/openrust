@@ -33,6 +33,36 @@ def browser(origin, admitted):
         assert me.status == (200 if admitted else 403), me.status
         if admitted:
             assert me.json()['data']['id'] == 1
+            security=api+'/settings/ui_security'
+            headers={'X-CSRF-TOKEN':after['csrf_token'],'Accept':'application/json'}
+            def policy():
+                response=page.request.get(security,headers=headers)
+                assert response.status==200,response.text()[:300]
+                return response.json()['data']
+            current=policy()
+            assert current['context']['registration_routes']==['register.store','user.api.register']
+            assert current['values']['allow_registration']
+            guest=chromium.new_page()
+            guest.goto(origin+'/login')
+            expect(guest.locator('a[href$="/register"]')).to_be_visible()
+            assert guest.goto(origin+'/register').status==200
+            form={'name':'New member','email':'public@example.test','password':'new-user-password-123','password_confirmation':'new-user-password-123'}
+            csrf={'X-CSRF-TOKEN':guest.locator('input[name=_token]').first.input_value(),'Accept':'application/json'}
+            change=dict(original=current['values'],revision=current['revision'],values={'allow_registration':False})
+            assert page.request.patch(security,headers=headers,data=change).status==204
+            assert page.request.patch(security,headers=headers,data=change).status==409
+            assert guest.request.post(origin+'/register',headers=csrf,data=form).status==403
+            assert guest.request.post(origin+'/api/admin/auth/register',data=form).status==403
+            assert guest.request.get(origin+'/register').status==403
+            guest.goto(origin+'/login')
+            expect(guest.locator('a[href$="/register"]')).to_have_count(0)
+            guest.goto(origin+'/admin')
+            with guest.expect_response(lambda r:'/auth/google/callback?' in r.url):
+                guest.locator('a[href="/auth/google/redirect?from_admin=1"]').click()
+            assert guest.request.get(api+'/session').json()['data']['allowed']
+            events=page.request.get(api+'/audit?event=admin.api.settings.ui_security.update').json()['data']['items']
+            assert any(e['status']==204 and e['actor']=='1' and e.get('action')=='allow_registration' for e in events)
+            print('Public registration closed; linked OAuth sign-in PASS')
         print('Admin OAuth callback and access PASS', admitted)
 
 
@@ -44,6 +74,10 @@ async fn admin_browser_socialite() {
     let app = server._kernel.get_application();
     let db = app.make::<openrust::database::DatabaseManager>().await.unwrap().connection(None).unwrap();
     let mut schema = db.get_schema_builder();
+    schema.create("settings", |t| {
+        t.id(); t.string("group",None); t.string("name",None); t.boolean("locked").default(false);
+        t.json("payload"); t.timestamps(); t.unique(&["group","name"],None);
+    }).await.unwrap();
     schema.create("activity_log", |t| {
         t.id(); t.text("log_name"); t.text("description"); t.text("event").nullable();
         t.nullable_morphs("subject", Some("subject"), None); t.nullable_morphs("causer", Some("causer"), None);
@@ -56,7 +90,9 @@ async fn admin_browser_socialite() {
     for granted in [false, true] {
         if granted {
             db.table("admin_roles").insert(&[BTreeMap::from([("id".into(),1.into())])]).await.unwrap();
-            db.table("admin_role_permissions").insert(&[BTreeMap::from([("role_id".into(),1.into()),("ability".into(),"admin.access".into())])]).await.unwrap();
+            for ability in ["admin.access","admin.settings.ui_security.view","admin.settings.ui_security.update","admin.audit.view"] {
+                db.table("admin_role_permissions").insert(&[BTreeMap::from([("role_id".into(),1.into()),("ability".into(),ability.into())])]).await.unwrap();
+            }
             db.table("admin_role_users").insert(&[BTreeMap::from([("role_id".into(),1.into()),("user_id".into(),1.into())])]).await.unwrap();
         }
         let origin = format!("http://{}",server.address);
@@ -65,13 +101,27 @@ async fn admin_browser_socialite() {
         assert!(status.success());
         assert_eq!(db.table("user_social_identities").count_column("*").await.unwrap(),1);
         let rows = db.table("activity_log").r#where("event","=","admin.api.login").get_rows().await.unwrap();
-        assert_eq!(rows.len(),usize::from(granted));
+        assert_eq!(rows.len(),2*usize::from(granted));
         if granted {
             assert_eq!(rows[0].try_get::<i64>("causer_id").unwrap(),1);
             let props = rows[0].try_get::<String>("properties").unwrap();
             assert!(props.contains("socialite") && !props.contains("fixture-code") && !props.contains("state"));
         }
     }
+    let mut guest=browser(&server);
+    let denied=web_login(&server,&protocol,&mut guest,"google","new-subject").await;
+    assert_eq!(denied.0,302);
+    assert!(location(&denied.1).ends_with("/login"));
+    assert_eq!(db.table("users").count_column("*").await.unwrap(),1);
+    assert_eq!(db.table("user_social_identities").count_column("*").await.unwrap(),1);
+    App::set_facade_application(Some(app), async {
+        let policy=app.make::<openrust_settings::Settings<openrust_admin::security::Security>>().await.unwrap();
+        policy.reset("allow_registration").await.unwrap();
+        policy.save().await.unwrap();
+    }).await;
+    register_local(&server).await;
+    assert_eq!(db.table("users").count_column("*").await.unwrap(),2);
+    assert_eq!(db.table("admin_role_users").count_column("*").await.unwrap(),1);
 }
 '''
 
@@ -81,7 +131,7 @@ def run(root):
         with tarfile.open(fileobj=archive.stdout, mode='r|') as files:
             files.extractall(root, filter='data')
     assert archive.returncode == 0
-    for package_dir in ('modules/admin/src', 'modules/admin/resources/assets'):
+    for package_dir in ('modules/admin/src', 'modules/admin/resources/assets','vendor/openrust-fortify/src','vendor/openrust-fortify/stubs'):
         shutil.copytree(package_dir, root / package_dir, dirs_exist_ok=True)
     package = root / 'vendor/openrust-fortify'
     def replace(path, old, new):
@@ -90,9 +140,10 @@ def run(root):
         path.write_text(text.replace(old, new))
     replace(package / 'Cargo.toml', '[dev-dependencies]', '''[dev-dependencies]
 openrust-activitylog = { path = "../openrust-activitylog" }
-module-admin = { path = "../../modules/admin", default-features = false, features = ["ui", "activitylog"] }''')
+openrust-settings = { path = "../openrust-settings" }
+module-admin = { path = "../../modules/admin", default-features = false, features = ["ui", "activitylog", "settings"] }''')
     replace(package / 'tests/starter_ui.rs', '.with_providers(vec![',
-            '.with_providers(openrust_activitylog::package_providers()).with_providers(openrust_admin::package_providers()).with_providers(vec![')
+            '.with_providers(openrust_activitylog::package_providers()).with_providers(openrust_settings::package_providers()).with_providers(openrust_admin::package_providers()).with_providers(vec![')
     with (package / 'tests/starter_ui/socialite.rs').open('a') as test:
         test.write(CHECK)
     subprocess.run(['cargo', 'test', '-q', '--offline', '-p', 'openrust-fortify', '--features', 'socialite',

@@ -981,7 +981,24 @@ def run(root, args):
             request(send,502 if args.api_only else 204,test_message,token)
         security_data=json.loads(request(security))['data']
         defaults=security_data['values']
-        assert defaults==dict(password_min=12,password_composition='length',attempts=5,decay_seconds=60,session_minutes=0,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        assert defaults==dict(allow_registration=True,password_min=12,password_composition='length',attempts=5,decay_seconds=60,session_minutes=0,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        if not args.fortify:
+            assert security_data['context']['registration_routes']==[]
+            request('/register',404)
+        change=dict(snapshot(security_data),values={'allow_registration':False})
+        with closing(sqlite3.connect(db)) as conn,conn:
+            assert conn.execute("DELETE FROM admin_role_permissions WHERE role_id=? AND ability='admin.settings.ui_security.update'",(admin_role,)).rowcount==1
+        request(security,403,change,token,'PATCH')
+        assert json.loads(request(security))['data']['values']==defaults
+        with closing(sqlite3.connect(db)) as conn,conn:
+            conn.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,'admin.settings.ui_security.update')",(admin_role,))
+        request(security,422,dict(change,values={'allow_registration':'open'}),token,'PATCH')
+        request(security,204,change,token,'PATCH')
+        closed=json.loads(request(security))['data']
+        assert closed['values']==dict(defaults,allow_registration=False)
+        request(security+'/reset/allow_registration',204,snapshot(closed),token)
+        security_data=json.loads(request(security))['data']
+        assert security_data['values']==defaults
         for minutes in [-1,1,4,1441,True]:
             request(security,422,dict(original=defaults,values={'session_minutes':minutes}),token,'PATCH')
         for invalid in [dict(password_login=False),dict(sms_code=True),dict(code_interval=15),dict(code_ttl=601),dict(code_attempts=6),dict(code_ttl=60,code_interval=120),dict(code_daily=21)]:
@@ -1734,6 +1751,10 @@ def run(root, args):
                 page.reload()
                 expect(page.locator('.upload-settings #directory')).to_have_value('reports')
                 page.goto(base+'/admin?tab=page-S03')
+                registration=page.locator('.security-settings #allow_registration')
+                expect(registration).to_be_checked()
+                registration.click()
+                expect(page.locator('.registration-impact')).to_contain_text('Public registration is closed' if args.fortify else 'No public registration routes')
                 if not args.fortify:
                     methods=page.locator('.security-settings .login-methods')
                     expect(methods.get_by_label('Username',exact=True)).to_be_disabled()
@@ -1755,6 +1776,7 @@ def run(root, args):
                 expect(page.locator('.ant-message-success')).to_be_visible()
                 page.reload()
                 expect(page.locator('.security-settings #password_min')).to_have_value('16')
+                expect(registration).not_to_be_checked()
                 if not args.fortify:
                     expect(page.locator('.security-settings #session_minutes')).to_have_value('60')
                 expect(page.locator('.security-settings .ant-alert')).to_contain_text(composition)

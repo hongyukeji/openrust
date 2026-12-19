@@ -160,6 +160,14 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 強制登出會結束所選裝置的前後台網站工作階段，保留載入清單後新登入的裝置、獨立 API 權杖及記住登入憑證。依 `admin.api.members.devices.destroy` 查看操作者、目標使用者和結果。要阻止再次進入後台，請停用該成員的後台存取權。
 
+### 關閉或恢復公開註冊 {#public-registration}
+
+在「註冊與安全」關閉「允許宿主開放註冊」，可暫停 [Fortify](fortify.md) 的網頁註冊、使用者套件 API 註冊和首次第三方登入建帳。已綁定的第三方身分仍可登入，管理員仍可建立成員。新註冊使用者不會自動取得後台權限。預設允許宿主依部署設定開放註冊；未啟用註冊功能時，開啟開關不會發布路由。
+
+用 `GET /settings/ui_security` 查看 `context.registration_routes` 中偵測到的具名路由。以傳回的 `values` 作為 `original`，附上 `revision`、CSRF 權杖和 `values: {"allow_registration": false}`，向同一路徑傳送 `PATCH`。成功回傳 204，舊版本回傳 409。向 `POST /settings/ui_security/reset/allow_registration` 提交最新快照即可恢復預設。依 `admin.api.settings.ui_security.update` 查看變更記錄。
+
+此開關使用訪客 Gate `fortify.registration`。如宿主已自行定義該 Gate，宿主負責加上 `openrust_admin::security::current().await?.allow_registration` 判斷。獨立註冊控制器也須自行接入。舊站已發布的登入範本可能仍顯示註冊連結，更新範本後即可隱藏；伺服器仍會拒絕已開啟的表單。
+
 ### 密碼與免密登入 {#login-methods}
 
 在「註冊與安全」設定內建登入的最長工作階段。`session_minutes` 預設 `0`，僅遵守宿主工作階段規則；設為 `5`–`1440` 時，從本裝置登入起計時，持續操作也不會延長。宿主的 `SESSION_LIFETIME` 仍限制閒置時間。升級前已登入的工作階段從首次獲准存取後台開始計時。縮短期限沿用原起點，因此儲存者也可能需要重新登入。Fortify 或 `login.store` 接管時使用宿主規則。

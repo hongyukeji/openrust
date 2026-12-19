@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03 公开注册开关与第三方首次建号
+
+基线 `cb8cf1fd6`。固定 Laravel Rust `e67594d1` 的 `docs/authorization.md` Guests、`tests/authorization.rs` 以可选用户校验访客；本仓使用 `GateRegistry::define_guest` 和 `Gate::for_user(None)`。复核 `openrust-fortify` 的 `http/routes.rs`、`starter/client.rs`、`starter/socialite/registration.rs` 和 `tests/starter_ui/preflight.rs`，沿用部署功能、注册 Action 和 [Fortify](../../../docs/zh-Hans/packages/fortify.md) 的身份绑定顺序。运行时只收紧[公开注册](../../../docs/zh-Hans/packages/admin.md#public-registration)，不在后台另建认证入口。宿主自定义注册控制器或已覆盖同名 Gate 时须自行接入。
+
+macOS SQLite：`tests/admin_socialite.py` 隔离装配 Settings、Activitylog、Admin 及用户套件，真实浏览器和 Google 协议模拟通过。已打开的注册表单、页面和用户套件 API 在关闭后均为 403，登录页隐藏链接；新第三方身份未写用户和绑定，已绑定账号仍可登录，撤销覆盖后 API 建号 201 且不增加后台成员。核对 409 及操作人、字段审计。`USER_KIT_DATABASE=sqlite cargo test --locked -p openrust-fortify --features socialite --test starter_ui registration` 5 通过，含无 Gate、策略读取失败时登录可访问而注册失败、部署关闭和恢复。三库 `tests/admin_databases.py --require-modules` 已验跨进程关闭、旧修订拒绝和单项恢复。纯 API、模块全特性 43 通过 3 忽略、工作区格式、严格 Clippy 和前端生产构建通过。
+
+`tests/admin_install.py` 数据库会话与队列、文件会话与同步队列的 Chromium 均通过，含更新权限撤销 403、非法值、开关重载、未发布入口提示。三语正文、站点桌面手机、双挂载点各 6840 个锚点通过。18889 定制站副本验证关闭注册后仍可登录、`/register` 仍为 404。18888 同步 `app-vhJ3dOh2.js`，80 表数据一致，备份 `before-registration.sqlite`、`demo-before-registration`。
+
 ## 2026-12-19 S03 内置登录最长会话时间
 
 基线 `940680233`。沿用 [P03](#2026-12-19-p03-逐台退出本人登录设备) 的会话与 Guard 调研，固定上游 `e67594d1` 的 `src/session/database.rs` 以存储时间判定空闲过期；[后台绝对期限](../../../docs/zh-Hans/packages/admin.md#login-methods) 独立使用框架 Date、Session、`logout_current_device` 与 Settings 刷新。值为 0 或 5–1440 分钟，宿主接管登录时不介入。到期触发 `admin.api.session.expired`，当前设备默认 Guard 退出，保留其他 Guard 和设备，并刷新 CSRF。

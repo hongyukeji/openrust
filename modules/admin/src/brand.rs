@@ -109,6 +109,12 @@ pub(super) async fn boot(
         SettingsServiceProvider::register_settings::<Brand>(app).await?;
         SettingsServiceProvider::register_settings::<crate::mail::Channel>(app).await?;
         SettingsServiceProvider::register_settings::<crate::security::Security>(app).await?;
+        let gates = app.make::<openrust::auth::access::GateRegistry>().await?;
+        if !gates.for_user(None).has("fortify.registration") {
+            gates.define_guest("fortify.registration", |_, _| {
+                Box::pin(async { Ok(crate::security::current().await?.allow_registration.into()) })
+            });
+        }
         SettingsServiceProvider::register_settings::<crate::Website>(app).await?;
     }
     Ok(())

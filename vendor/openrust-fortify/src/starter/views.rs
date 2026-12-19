@@ -13,11 +13,24 @@ use std::sync::Arc;
 pub async fn register_views(app: &Application) -> ProviderResult {
     super::messages::register(app).await?;
     let fortify = app.make::<Fortify>().await?;
-    fortify.login_view(if fortify.truthy("fortify.views") {
-        "user.auth.login"
+    let login = if fortify.truthy("fortify.views") {
+        SimpleViewResponse::callback(Arc::new(|request| {
+            Box::pin(async move {
+                // 注册策略暂时不可读时隐藏入口，既有账号仍须能够登录。
+                let registration_open = crate::Features::registration_allowed()
+                    .await
+                    .unwrap_or(false);
+                let view = View::make(
+                    "user.auth.login",
+                    [("registration_open".into(), registration_open.into())].into(),
+                )?;
+                Response::view(StatusCode::OK, view, Default::default(), request).await
+            })
+        }))
     } else {
-        "user.auth.mail-login"
-    });
+        "user.auth.mail-login".into()
+    };
+    fortify.login_view(login);
     fortify.register_view("user.auth.register");
     fortify.confirm_password_view(SimpleViewResponse::callback(Arc::new(|request| {
         Box::pin(async move {

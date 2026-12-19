@@ -15,15 +15,23 @@ impl RegisteredUserController {
         &'a self,
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        Box::pin(super::respond::<dyn contracts::RegisterViewResponse>(
-            request,
-        ))
+        Box::pin(async move {
+            Self::ensure_open().await?;
+            super::respond::<dyn contracts::RegisterViewResponse>(request).await
+        })
+    }
+    pub(crate) async fn ensure_open() -> Result<(), HttpError> {
+        if !crate::Features::registration_allowed().await? {
+            return Err(openrust::abort(403).into());
+        }
+        Ok(())
     }
     pub fn store<'a>(
         &'a self,
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
+            Self::ensure_open().await?;
             let fortify = Resolver::<Fortify>::get_facade_root().map_err(internal)?;
             super::user_updates::canonicalize(request, &fortify).await?;
             let input = request.all().await?;

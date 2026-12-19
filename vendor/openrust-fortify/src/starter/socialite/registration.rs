@@ -100,7 +100,9 @@ where
         }
         return Ok((user, Proof::from_identity(&record)?));
     }
-    if !Features::new(fortify.config.clone()).enabled(Features::registration())? {
+    if !Features::new(fortify.config.clone()).enabled(Features::registration())?
+        || !Features::registration_allowed().await?
+    {
         return Err(super::super::client::failed(
             "provider",
             "user.provider_registration_disabled",

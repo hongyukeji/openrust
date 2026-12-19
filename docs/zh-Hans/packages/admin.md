@@ -160,6 +160,14 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 强退会结束所选设备的前后台网站会话，保留列表加载后新登录的设备、独立 API 令牌及记住登录凭据。按 `admin.api.members.devices.destroy` 查看操作者、目标用户和结果。要阻止重新进入后台，请禁用该成员的后台访问。
 
+### 关闭或恢复公开注册 {#public-registration}
+
+在“注册与安全”关闭“允许宿主开放注册”，可暂停 [Fortify](fortify.md) 的网页注册、用户套件 API 注册和首次第三方登录建号。已绑定的第三方身份仍可登录，管理员仍可创建成员。新注册用户不会自动获得后台权限。默认允许宿主按部署配置开放注册；未启用注册功能时，打开开关不会发布路由。
+
+用 `GET /settings/ui_security` 查看 `context.registration_routes` 中检测到的命名路由。以返回的 `values` 作为 `original`，附上 `revision`、CSRF 令牌和 `values: {"allow_registration": false}`，向同一路径发送 `PATCH`。成功返回 204，旧版本返回 409。向 `POST /settings/ui_security/reset/allow_registration` 提交最新快照即可恢复默认。按 `admin.api.settings.ui_security.update` 查看变更日志。
+
+此开关使用访客 Gate `fortify.registration`。如宿主已自行定义该 Gate，宿主负责叠加 `openrust_admin::security::current().await?.allow_registration`。独立注册控制器也须自行接入。旧站已发布的登录模板可能仍显示注册链接，更新模板后即可隐藏；服务端仍会拒绝已打开的表单。
+
 ### 密码与免密登录 {#login-methods}
 
 在“注册与安全”设置内置登录的最长会话时间。`session_minutes` 默认 `0`，仅遵守宿主会话策略；设为 `5`–`1440` 时，从本设备登录起计时，持续操作也不会延长。宿主的 `SESSION_LIFETIME` 仍限制空闲时间。升级前已登录的会话从首次获准访问后台开始计时。缩短期限沿用原起点，因此保存者也可能需要重新登录。Fortify 或 `login.store` 接管时使用宿主策略。

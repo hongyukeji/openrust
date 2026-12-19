@@ -56,6 +56,8 @@ After a challenged login, submit `code` or `recovery_code` to `POST /two-factor-
 
 ## Registration and account updates
 
+To restrict registration at runtime, define `fortify.registration` with `GateRegistry::define_guest`. Fortify checks this rule as a guest. Denial returns 403 for the registration page, form submission and starter kit registration API. Linked social accounts can still sign in. Without this rule, deployment configuration applies. With Admin installed, use the [public registration switch](admin.md#public-registration).
+
 `POST /register` uses `CreatesNewUsers`; the installed `CreateNewUser` validates name and email, checks email uniqueness against the User model, validates the default password and confirmation, hashes it and saves the account. JSON success returns `201`.
 
 `PUT /user/profile-information` uses `UpdatesUserProfileInformation`. An email change clears verification and sends a new native notification. `PUT /user/password` uses `UpdatesUserPasswords`, verifies `current_password:web`, hashes the new password, removes reset tokens and emits the update event. The installed `update_from_request` reads the real `web` guard independently of the user being updated. Calling that default action without a request fails explicitly; custom actions retain the original `update` method.

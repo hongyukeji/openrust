@@ -16,10 +16,11 @@ pub trait LoginMailer: Send + Sync {
     fn send<'a>(&'a self, to: &'a str, code: &'a str) -> HttpFuture<'a, Result<(), HttpError>>;
 }
 
-/// 仅收紧后台内置登录和密码写入。宿主认证管线仍自行控制其登录策略。
+/// 可收紧宿主公开注册。登录策略只作用于后台内置登录，宿主仍管理自身登录管线。
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Security {
+    pub allow_registration: bool,
     pub password_login: bool,
     pub email_code: bool,
     pub sms_code: bool,
@@ -38,6 +39,7 @@ pub struct Security {
 impl Default for Security {
     fn default() -> Self {
         Self {
+            allow_registration: true,
             password_login: true,
             email_code: false,
             sms_code: false,
@@ -109,11 +111,17 @@ impl openrust_settings::SettingsGroup for Security {
 impl crate::SettingsPage for Security {
     const LABEL: &'static str = "注册与安全";
     const RESETTABLE: bool = true;
-    const PARAMETER_SCOPE: Option<&'static str> = Some("后台新密码与内置登录，宿主认证除外");
+    const PARAMETER_SCOPE: Option<&'static str> = Some("Fortify 公开注册、后台新密码与内置登录");
     fn context() -> Result<Option<serde_json::Value>, HttpError> {
-        Ok(Some(
-            serde_json::json!({"host_login":super::session::host_login()?,"configured_fields":super::session::effective_fields("configured")?}),
-        ))
+        let registration_routes: Vec<_> = ["register.store", "user.api.register"]
+            .into_iter()
+            .filter(|name| openrust::support::facades::Url::route(name, &[], false).is_ok())
+            .collect();
+        Ok(Some(serde_json::json!({
+            "host_login":super::session::host_login()?,
+            "configured_fields":super::session::effective_fields("configured")?,
+            "registration_routes":registration_routes
+        })))
     }
     fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
         Box::pin(async move {
@@ -149,6 +157,9 @@ impl crate::SettingsPage for Security {
         })
     }
     const FIELDS: &'static [crate::Field] = &[
+        crate::Field::new("allow_registration", "允许宿主开放注册")
+            .kind(crate::FieldType::Boolean)
+            .writable("required|boolean"),
         crate::Field::new("password_login", "密码登录")
             .kind(crate::FieldType::Boolean)
             .writable("required|boolean"),

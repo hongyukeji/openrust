@@ -56,6 +56,8 @@ Fortify 管理註冊、Session 登入與憑證變更。[Sanctum](sanctum.md) 的
 
 ## 註冊與帳戶更新
 
+如需在執行時限制註冊，用 `GateRegistry::define_guest` 定義 `fortify.registration`。Fortify 以訪客身分檢查該規則。拒絕時註冊頁、註冊提交和使用者套件註冊 API 回傳 403；已綁定的第三方身分仍可登入。未定義時沿用部署設定。啟用後台後可使用[公開註冊開關](admin.md#public-registration)。
+
 `POST /register` 呼叫 `CreatesNewUsers`。安裝的 `CreateNewUser` 驗證姓名與郵件地址，透過 User 模型檢查郵件唯一性，驗證預設密碼規則與確認欄位，雜湊密碼並儲存帳戶。JSON 成功回傳 `201`。
 
 `PUT /user/profile-information` 呼叫 `UpdatesUserProfileInformation`；郵件地址變更會清除驗證狀態並寄送新的原生通知。`PUT /user/password` 呼叫 `UpdatesUserPasswords`，驗證 `current_password:web`、雜湊新密碼、刪除重設權杖並發出更新事件。安裝的 `update_from_request` 獨立讀取真實 `web` 守衛，與待更新使用者區分。直接呼叫預設動作而未提供請求時會明確失敗；既有自訂動作仍可實作原本的 `update` 方法。

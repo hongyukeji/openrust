@@ -13,7 +13,7 @@
 <button type="submit">{{ __('user.login') }}</button>
 </form>
 <nav><a href="{{ route('password.request') }}">{{ __('user.forgot_password') }}</a>
-@if(config('user.registration', true))<a href="{{ route('register') }}">{{ __('user.register') }}</a>@endif</nav>
+@if(config('user.registration', true) && $registration_open)<a href="{{ route('register') }}">{{ __('user.register') }}</a>@endif</nav>
 @if(config('user.passkeys', false))
 <form id="passkey-auth"
       data-cancelled="{{ __('user.passkey_cancelled') }}"

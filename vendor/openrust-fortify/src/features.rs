@@ -68,6 +68,15 @@ impl Features {
     pub fn registration() -> &'static str {
         "registration"
     }
+
+    /// 路由仍由部署功能决定。注册新身份前再询问宿主的访客策略，已绑定身份登录不经过这里。
+    pub(crate) async fn registration_allowed() -> openrust::auth::AuthResult<bool> {
+        let gate = openrust::support::facades::Gate::for_user(None)?;
+        if !gate.has("fortify.registration") {
+            return Ok(true);
+        }
+        gate.allows("fortify.registration", &[]).await
+    }
     pub fn reset_passwords() -> &'static str {
         "reset-passwords"
     }

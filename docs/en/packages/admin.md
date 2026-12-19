@@ -160,6 +160,14 @@ With the built-in password form and `SESSION_DRIVER=database`, edit a user in **
 
 Revocation ends the selected website sessions, including access outside Admin. New sessions opened after the list loaded, separate API tokens and remember credentials survive. Filter the audit log by `admin.api.members.devices.destroy` for the operator, target user and result. To prevent renewed Admin access, suspend the member.
 
+### Close or restore public registration {#public-registration}
+
+Under **Registration & security**, turn off **Allow public registration on the host** to stop [Fortify](fortify.md) web registration, starter kit API registration and account creation on first social sign-in. Linked accounts can still sign in. Administrators can still create members. New accounts do not automatically receive Admin access. The default allows the host to offer registration where enabled. Turning the switch on does not publish routes.
+
+Inspect `context.registration_routes` from `GET /settings/ui_security` for detected route names. Send `PATCH` to the same path with the returned `values` as `original`, the `revision`, a CSRF token and `values: {"allow_registration": false}`. Success returns 204; a stale snapshot returns 409. Submit a fresh snapshot to `POST /settings/ui_security/reset/allow_registration` to restore the default. Filter the audit log by `admin.api.settings.ui_security.update`.
+
+This switch uses the guest Gate `fortify.registration`. If the host already defines this Gate, include `openrust_admin::security::current().await?.allow_registration` in its decision. Integrate custom registration controllers separately. Previously published login templates may still show the link until updated. The server rejects submissions from forms opened before registration closed.
+
 ### Password and passwordless sign-in {#login-methods}
 
 In **Registration & security**, set a maximum session length for built-in sign-in. The default `session_minutes=0` leaves expiry to the host. A value of `5`–`1440` sets a fixed limit in minutes from sign-in on each device. Activity does not extend it. The host's `SESSION_LIFETIME` still limits idle time. Sessions predating the upgrade start the clock on their first authorized Admin visit. Shortening the limit keeps the original start time, so you may need to sign in again yourself. Fortify and other `login.store` hosts enforce their own policy.

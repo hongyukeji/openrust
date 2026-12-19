@@ -23,6 +23,7 @@ fn json_only(request: &mut Request) {
 /// 注册只创建身份并派发原生Registered事件；访问令牌仍须显式完成登录及额外因素。
 pub fn register(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        controllers::RegisteredUserController::ensure_open().await?;
         let fortify = Resolver::<Fortify>::get_facade_root().map_err(internal)?;
         if fortify.truthy("fortify.lowercase_usernames") {
             crate::actions::CanonicalizeUsername::new(fortify.clone())

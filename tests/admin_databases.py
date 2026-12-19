@@ -375,6 +375,14 @@ def run(root, binary, driver, require_modules=False):
         security = 'settings/ui_security'
         peer = Client(second, 'admin', '/api')
         policy = client.call(security)['data']
+        assert policy['values']['allow_registration']
+        client.call(security,'PATCH',dict(original=policy['values'],revision=policy['revision'],values={'allow_registration':False}),204)
+        disabled=peer.call(security)['data']
+        assert not disabled['values']['allow_registration']
+        peer.call(security+'/reset/allow_registration','POST',dict(original=policy['values'],revision=policy['revision']),409)
+        peer.call(security+'/reset/allow_registration','POST',dict(original=disabled['values'],revision=disabled['revision']),204)
+        policy=client.call(security)['data']
+        assert policy['values']['allow_registration']
         assert policy['values']['password_composition']=='length'
         assert peer.call('me')['data']['password_composition']=='length'
         client.call(security,'PATCH',dict(original=policy['values'],revision=policy['revision'],values={'password_composition':'strong'}),204)

@@ -718,9 +718,10 @@ const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
 type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:string[]}
 type SettingsValues = Record<string,string | number | boolean>
-type LoginContext={host_login:boolean;configured_fields:string[]}
+type LoginContext={host_login:boolean;configured_fields:string[];registration_routes?:string[]}
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
 function settingsField(group:string,field:Field):Field{
+    if(group==='ui_security'&&field.name==='allow_registration')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'允許宿主開放註冊':'Allow public registration on the host'}
     if(group==='ui_security'&&field.name==='session_minutes')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'內建登入最長工作階段（分鐘，0 或 5–1440）':'Maximum session length (minutes, 0 or 5–1440)'}
     if(group==='ui_security'&&field.name==='password_composition')return {...field,label:compositionLabel,options:field.options?.map(([key,label])=>[key,passwordComposition[key]??label])}
     return field
@@ -819,6 +820,14 @@ function loginModeInput(field:Field,context:LoginContext|undefined,disabled:bool
     </Form.Item>
 }
 function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginContext}){
+    const routes=context?.registration_routes??[]
+    const registration=language==='zh-Hans'?[
+        '未检测到公开注册入口。开启此项不会新增路由。','允许通过宿主已开放的入口注册。新账号不会自动获得后台权限。','关闭公开注册，包括首次第三方登录建号。已有账号仍可登录。',
+    ]:language==='zh-Hant'?[
+        '未偵測到公開註冊入口。啟用此項不會新增路由。','允許透過宿主已開放的入口註冊。新帳號不會自動取得後台權限。','關閉公開註冊，包含首次第三方登入建帳。既有帳號仍可登入。',
+    ]:[
+        'No public registration routes detected. This switch does not create routes.','The host accepts public registrations. New accounts do not receive Admin access.','Public registration is closed, including new social accounts. Existing accounts can still sign in.',
+    ]
     const limit=values.session_minutes
     const lifetime=language==='zh-Hans'?(limit?`内置登录满 ${limit} 分钟后，下次访问后台时会退出本设备的网站登录。活动不会续期。`:'仅使用宿主的会话期限。'):language==='zh-Hant'?(limit?`內建登入滿 ${limit} 分鐘後，下次存取後台時會登出本裝置的網站登入。活動不會續期。`:'僅使用宿主的工作階段期限。'):(limit?`After ${limit} minutes, the next Admin request signs this device out of the website. Activity does not extend this limit.`:'Only the host session lifetime applies.')
     const {password_min:min,attempts,decay_seconds:seconds}=values
@@ -830,6 +839,7 @@ function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginCo
     return <Alert type={codeOnly||(!enabled.length&&!context?.host_login)?'warning':'info'} showIcon style={{marginBottom:18}} title={impact} description={<>
         <div>{compositionLabel}: {passwordComposition[String(values.password_composition)]}</div>
         <div className="session-impact">{context?.host_login?hostNote:lifetime}</div>
+        <div className="registration-impact">{registration[!routes.length?0:values.allow_registration?1:2]} {routes.join(' · ')}</div>
         {fields&&!context?.host_login&&<><strong className="login-impact">{effectiveLabel}: {enabled.join(' · ')||chooseMethod}</strong>{codeOnly&&<div>{reminder}</div>}</>}
     </>}/>
 }
