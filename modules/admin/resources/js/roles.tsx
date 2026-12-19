@@ -3,7 +3,7 @@ import { ui } from './workspace'
 import { accountText } from './navigation'
 import { listTitles, passwordHint, type PasswordPolicy } from './languages'
 import { inspectionLabels } from './inspection'
-import { AssignmentEditor, companyLabel, organizationPaths, transferConflict, type Catalog, type Assignment } from './organization'
+import { AssignmentEditor, AssignmentLabel, assignmentNodes, assignmentConflict, organizationPaths, type Catalog, type Assignment } from './organization'
 import { Collapse, TreeSelect } from 'antd'
 import { useEffect, useState, useRef } from 'react'
 import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag } from 'antd'
@@ -155,14 +155,6 @@ function MemberLogins({id,request}:{id:number;request:Request}){
         </Space>
     </div>
 }
-function assignmentNodes(org:Catalog){
-    const node=(id:string,title:string,pId:string|null=null)=>({id,title,value:id,pId})
-    return [
-        ...org.companies.map(c=>node(`companies:${c.id}`,companyLabel(c))),
-        ...org.departments.map(d=>node(`departments:${d.id}`,d.name,d.parent_id?`departments:${d.parent_id}`:d.organization_id?`companies:${d.organization_id}`:null)),
-        ...org.positions.map(p=>node(`positions:${p.id}`,`${directoryLabels.position} · ${p.name}`,p.department_id?`departments:${p.department_id}`:p.shared_organization_id?`companies:${p.shared_organization_id}`:null)),
-    ]
-}
 type MemberGroup={id:number;name:string;code:string;enabled:boolean}
 const [groupLabel,ungrouped,inactive,joinGroup,leaveGroup,groupNote]=language==='zh-Hans'?
     ['用户分组','未分组','已停用','加入分组','移出分组','不会授予角色，但可能改变共享分组策略允许访问的记录。']:language==='zh-Hant'?
@@ -261,7 +253,7 @@ export function MemberDirectory({request,download,policy}:{policy:PasswordPolicy
     async function saveAssignment(path:string,method:string,body?:unknown){
         setSaving(true)
         try{await request(`organization/${path}`,method,body);message.success(rowText.success)}
-        catch(e){message.error((e as {status:number}).status===409?transferConflict:(e as Error).message)}finally{setSaving(false);reload()}
+        catch(e){message.error((e as {status:number}).status===409?assignmentConflict(path):(e as Error).message)}finally{setSaving(false);reload()}
     }
     const initialRoles=result?.roles.filter(role=>result.initial_roles.includes(role.id))??[]
     async function saveAccount(values:Record<string,unknown>){
@@ -361,7 +353,7 @@ export function MemberDirectory({request,download,policy}:{policy:PasswordPolicy
                 {title:directoryLabels.user,dataIndex:'name',render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}<small>ID {row.id}{row.email&&` · ${row.email}`}</small><div className="member-compact-status">{badge(row)}</div></div></div>},
                 {title,dataIndex:'role_ids',render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
                 {title:groupLabel,dataIndex:'group_ids',responsive:['md'],render:(_,row)=>row.group_ids.length?<Space wrap size={[2,4]}>{result?.groups.filter(g=>row.group_ids.includes(g.id)).map(g=><Tag key={g.id} title={groupName(g)}>{g.name}{!g.enabled&&` · ${inactive}`}</Tag>)}</Space>:ungrouped},
-                {title:directoryLabels.assignments,dataIndex:'assignments',responsive:['lg'],hideInTable:!org,render:(_,row)=>row.assignments?.length?row.assignments.map(a=><div key={`${a.department}:${a.position}`}>{departmentPath(a.department)} · {org?.positions.find(p=>p.id===a.position)?.name}</div>):'—'},
+                {title:directoryLabels.assignments,dataIndex:'assignments',responsive:['lg'],hideInTable:!org,render:(_,row)=>row.assignments?.length?row.assignments.map(a=><div key={`${a.department}:${a.position}`}><AssignmentLabel job={a} jobs={row.assignments!}/>{departmentPath(a.department)} · {org?.positions.find(p=>p.id===a.position)?.name}</div>):'—'},
                 {title:moduleText.status,dataIndex:'status',responsive:['md'],render:(_,row)=>badge(row)},
                 {title:lastLogin,dataIndex:'last_login',responsive:['xl'],hideInTable:!result?.items.some(row=>row.last_login!==undefined),render:(_,row)=>row.last_login?loginLine(row.last_login):'—'},
                 {title:createdLabels[language],dataIndex:'created_at',responsive:['lg'],hideInTable:!result?.has_created_at,sorter:true,

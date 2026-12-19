@@ -1,6 +1,6 @@
 import { directoryText as directoryLabels, language, rowText, text, treeText } from './languages'
 import { useEffect, useState, type ReactElement } from 'react'
-import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs, Tag } from 'antd'
+import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs, Tag, TreeSelect } from 'antd'
 import { ProTable } from '@ant-design/pro-components'
 import type { Request } from './roles'
 
@@ -29,7 +29,8 @@ const [nameHint,departmentConflict]=language==='zh-Hans'?
     ['同一上级下的部门不能重名，已停用的部门也占用名称。','请检查同级重名或上级停用。跨组织移动前须先移走下级、调整任职并解除指定部门授权。']:language==='zh-Hant'?
     ['同一上級下的部門不能重名，已停用的部門也占用名稱。','請檢查同層重名或上級停用。跨組織移動前須先移走下級、調整任職並解除指定部門授權。']:
     ['Department names must be unique under the same parent, including disabled departments.','Check for a duplicate name or a disabled parent. Before moving across organizations, move subdepartments and remove assignments and explicit data scopes.']
-export type Assignment = { department: number; position: number }
+export type Assignment = { department: number; position: number; primary?:boolean }
+type Member = Item & {assignments:Assignment[]}
 export type Catalog = { companies:Item[]; departments: Item[]; positions: Item[] }
 type Directory = Catalog & { assignments: Assignment[] }
 const labels = { companies:treeText.company, departments: directoryLabels.department, positions: directoryLabels.position }
@@ -49,6 +50,23 @@ export function companyLabel(item:Item){
     return item.is_default!=null&&item.code==='default'&&item.name==='默认组织'?treeText.unassigned:item.name
 }
 const options=(items:Item[])=>items.map(i=>({value:i.id,label:companyLabel(i)}))
+export function assignmentNodes(org:Catalog){
+    const node=(id:string,title:string,pId:string|null=null)=>({id,title,value:id,pId})
+    return [
+        ...org.companies.map(c=>node(`companies:${c.id}`,companyLabel(c))),
+        ...org.departments.map(d=>node(`departments:${d.id}`,d.name,d.parent_id?`departments:${d.parent_id}`:d.organization_id?`companies:${d.organization_id}`:null)),
+        ...org.positions.map(p=>node(`positions:${p.id}`,`${directoryLabels.position} · ${p.name}`,p.department_id?`departments:${p.department_id}`:p.shared_organization_id?`companies:${p.shared_organization_id}`:null)),
+    ]
+}
+const [primaryLabel,secondaryLabel,setPrimary,clearPrimary,primaryHint,primaryConflict]=language==='zh-Hans'?
+    ['主职','兼任','设为主职','取消主职','主职仅标记主要任职，所有任职仍参与部门权限计算。','主职或任职已变化，请核对后重试。']:language==='zh-Hant'?
+    ['主職','兼任','設為主職','取消主職','主職只標記主要任職，所有任職仍參與部門權限計算。','主職或任職已變更，請核對後重試。']:
+    ['Primary','Additional','Make primary','Clear primary','This marks the main position. All assignments still count toward department access.','Assignments changed. Review the current primary position and retry.']
+export function AssignmentLabel({job,jobs}:{job:Assignment;jobs:Assignment[]}){
+    if(job.primary)return <Tag color="blue" className="primary-job">{primaryLabel}</Tag>
+    return jobs.some(j=>j.primary)?<Tag>{secondaryLabel}</Tag>:null
+}
+export function assignmentConflict(path:string){return path.endsWith('/primary')?primaryConflict:transferConflict}
 export function organizationPaths(directory?:Catalog){
     const companyName=(id?:number)=>{
         const item=directory?.companies.find(i=>i.id===id)
@@ -75,7 +93,6 @@ const [transferLabel,cancelTransfer,transferImpact,transferConflict]=language===
     ['调岗','取消调岗','将替换这项任职，其他任职保留。依赖部门的访问权限会立即重新计算。','请核对原任职、目标岗位和负责人交接情况。']:language==='zh-Hant'?
     ['調職','取消調職','將取代這項任職，保留其他任職。依部門判定的存取權限會立即重新計算。','請核對原任職、目標職位和負責人交接情況。']:
     ['Transfer','Cancel transfer','This replaces one position and keeps all others. Department access is recalculated immediately.','Check the original assignment, destination and any lead handover.']
-export { transferConflict }
 export function AssignmentEditor({user,directory,saving,save}:{user:Item;directory:Directory;saving:boolean;save:(path:string,method:string,body?:unknown)=>Promise<void>}){
     const {modal}=App.useApp()
     const [moving,setMoving]=useState<Assignment>()
@@ -87,6 +104,8 @@ export function AssignmentEditor({user,directory,saving,save}:{user:Item;directo
     const department=Form.useWatch('department',assignmentForm)
     const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
     const describe=(row:Assignment)=>`${departmentPath(row.department)} · ${directory.positions.find(p=>p.id===row.position)?.name??'#'+row.position}`
+    const primary=directory.assignments.find(row=>row.primary)
+    const keyOf=(row?:Assignment)=>row?{department:row.department,position:row.position}:null
     function choose(row?:Assignment){
         assignmentForm.resetFields()
         setMoving(row)
@@ -117,8 +136,12 @@ export function AssignmentEditor({user,directory,saving,save}:{user:Item;directo
         </Form>
         <Table<Assignment> scroll={{x:'max-content'}} rowKey={assignment} dataSource={directory.assignments} columns={[
             {title:`${labels.companies} / ${labels.departments}`,render:(_,r) => departmentPath(r.department)},
-            {title:directoryLabels.position,render:(_,r) => directory.positions.find(p => p.id === r.position)?.name},
+            {title:directoryLabels.position,render:(_,r) => <><AssignmentLabel job={r} jobs={directory.assignments}/>{directory.positions.find(p => p.id === r.position)?.name}</>},
             {title:rowText.actions,render:(_,r) => <Space>
+                <Popconfirm title={`${r.primary?clearPrimary:setPrimary} · ${user.name}`} description={<><div>{primary&&!r.primary&&`${describe(primary)} → `}{describe(r)}</div>{primaryHint}</>}
+                    onConfirm={()=>save(`users/${user.id}/primary`,'PUT',{original:keyOf(primary),primary:r.primary?null:keyOf(r)})}>
+                    <Button type="link" disabled={saving||!!moving}>{r.primary?clearPrimary:setPrimary}</Button>
+                </Popconfirm>
                 <Button type="link" disabled={saving||!!moving} onClick={()=>choose(r)}>{transferLabel}</Button>
                 <Popconfirm title={`${directoryLabels.detach} · ${directoryLabels.assignments}`} onConfirm={() => save(assignment(r),'DELETE')}><Button type="link" danger disabled={saving||!!moving}>{directoryLabels.detach}</Button></Popconfirm>
             </Space>},
@@ -169,7 +192,7 @@ export function Organization({ request, initial, navigate }: { request: Request;
             refresh(v => v + 1)
             message.success(rowText.success)
         } catch (e) {
-            if(path.startsWith('members/')&&(e as {status:number}).status===409){message.error(transferConflict);refresh(v=>v+1)}
+            if((path.startsWith('members/')||path.endsWith('/primary'))&&(e as {status:number}).status===409){message.error(assignmentConflict(path));refresh(v=>v+1)}
             else if(path.endsWith('/default')&&(e as {status:number}).status===409){message.error(defaultConflict);refresh(v=>v+1)}
             else if(editing?.kind==='departments'&&(e as {status:number}).status===409){message.error(departmentConflict);refresh(v=>v+1)}
             else if(editing?.kind==='positions'&&(e as {status:number}).status===409){message.error(positionConflict);refresh(v=>v+1)}
@@ -233,15 +256,20 @@ export function Organization({ request, initial, navigate }: { request: Request;
             {key:'companies',label:treeText.company,children:catalog('companies')},
             {key:'departments',label:directoryLabels.department,children:catalog('departments')},
             {key:'positions',label:directoryLabels.position,children:catalog('positions')},
-            {key:'users',label:directoryLabels.assignments,children:<ProTable<Item> rowKey="id" pagination={{pageSize:20,showSizeChanger:false}}
-                search={{labelWidth:'auto',span:{xs:24,sm:24,md:12}}}
-                request={async ({current, name}) => {
+            {key:'users',label:directoryLabels.assignments,children:<ProTable<Member> className="assignments-grid" rowKey="id" pagination={{pageSize:20,showSizeChanger:false}} scroll={{x:'max-content'}} params={{version}}
+                search={{labelWidth:'auto',defaultCollapsed:false,collapseRender:false,span:{xs:24,sm:24,md:12}}}
+                request={async ({current, name,assignment}) => {
                     const search = typeof name === 'string' && name.trim()
-                    const result = await request<Item[]>(`organization/users?page=${current ?? 1}${search ? `&search=${encodeURIComponent(search)}` : ''}`)
+                    const query=new URLSearchParams({page:String(current??1),with_assignments:'1'})
+                    if(search)query.set('search',search)
+                    if(assignment)query.set('assignment',String(assignment))
+                    const result = await request<Member[]>(`organization/users?${query}`)
                     return {data:result.data,total:result.meta?.total,success:true}
                 }} onRequestError={e => message.error(e.message)} columns={[
                     {title:'ID',dataIndex:'id',search:false},
                     {title:directoryLabels.lookup,dataIndex:'name'},
+                    {title:directoryLabels.assignments,dataIndex:'assignment',formItemRender:()=> <TreeSelect className="assignment-tree" allowClear showSearch={{treeNodeFilterProp:'title'}} treeDataSimpleMode treeData={directory?assignmentNodes(directory):[]}/>,
+                        render:(_,row)=>row.assignments.length?row.assignments.map(a=><div key={`${a.department}:${a.position}`}><AssignmentLabel job={a} jobs={row.assignments}/>{departmentPath(a.department)} · {directory?.positions.find(p=>p.id===a.position)?.name}</div>):'—'},
                     {title:rowText.actions,valueType:'option',render:(_, item) => <Button type="link" onClick={() => { setDirectory(undefined); setUser(item) }}>{directoryLabels.assign}</Button>},
                 ]}/>},
         ]}/>

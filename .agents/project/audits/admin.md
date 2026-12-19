@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01／U10 主职与兼任、组织树筛选
+
+基线 `0562fbea6`。核对 Laravel Rust v0.3.0 [迁移指南](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/migrations.md)、[索引与可空列](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/schema/blueprint.rs)和[模式回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_schema.rs)。`000023` 用 `(user_id,is_primary)` 唯一索引，主职写 1，其余为 NULL；旧站不推断主职。沿用用户行锁、任职组合键、原值比较和操作审计。调岗保留标记，取消主职不撤销岗位，所有任职仍参与部门范围计算。[主职和名册接口](../../../docs/zh-Hans/packages/admin.md#organization)复用 U01 组织树筛选。
+
+macOS、Rust 1.100.0：[三库](../../../tests/admin_databases.py) `--require-modules` 在 SQLite、MySQL 和 PostgreSQL 验证不同进程抢设主职一次 204 一次 409、切换、调岗、旧原值拒绝和取消。[纯 API 及完整安装](../../../tests/admin_install.py) `--api-only` 旧组织回滚重迁、重复迁移和共享岗位保留通过；`admin,blog,forum` 配 `--database-sessions --database-queue --browser --module blog --module forum --create-admin` 首次发现查询表单折叠隐藏组织树，改为默认展开后通过。覆盖本人和越权 403、未任职和过期原值 409、审计、组织下级及岗位组合查询、Chromium 指定主职和刷新后跨页回读。模块全特性 42 通过、3 忽略，工作区格式和严格 Clippy、前端构建、三语站点构建、桌面和手机、两挂载点各 6831 个锚点通过。
+
+[版本升级](../../../tests/admin_upgrade.py) 从 `a431df246` 升至暂存树 `90fe96f2b1eac351de29af8d651096fc88cba365`，原任职、会话、定制与菜单均保留。18889 副本升级后旧任职全部未指定，显式设为主职后跨部门调岗仍保留标记，390px 刷新与共享岗位检查通过。18888 同步 `app-DrdMcre5.js`，80 表旧列数据一致，5 个用户和原 4 条任职保留，主职列全部为 NULL。回滚备份 `before-job-primary.sqlite`、`demo-before-job-primary`。
+
 ## 2026-12-19 U01／U10 调岗与部门权限重新计算
 
 基线 `4a777a2c3`。沿用下节事务锁基线，按原组织、部门、岗位、成员锁定，同类按编号升序。用原任职组合键条件更新，在同一事务内校验变更后的组织和部门负责人资格，失败整体回滚。[调岗与审计协议](../../../docs/zh-Hans/packages/admin.md#organization)由用户管理和成员任职共用。原任职已撤销和目标已兼任返回 409，组合键不区分撤销后又重新创建的相同任职。

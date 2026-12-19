@@ -243,7 +243,7 @@ def run(root, args):
             seeded,=old.execute('SELECT id FROM admin_organizations WHERE is_default=1').fetchall()
             assert seeded[0]!=1 and old.execute('SELECT DISTINCT organization_id FROM admin_departments').fetchall()==[seeded]
             assert old.execute('SELECT shared_organization_id FROM admin_positions').fetchall()==[seeded]
-            assert old.execute('SELECT * FROM admin_assignments ORDER BY department_id').fetchall()==[(2,1,1),(2,2,1)]
+            assert old.execute('SELECT user_id,department_id,position_id,is_primary FROM admin_assignments ORDER BY department_id').fetchall()==[(2,1,1,None),(2,2,1,None)]
     if args.create_admin:
         create_admin(binary, root, env)
     with closing(sqlite3.connect(db)) as connection, connection:
@@ -562,6 +562,29 @@ def run(root, args):
         second_position=create_node('positions','Proofreader',department_id=leaf)
         extra_job=org+f'/members/2/{leaf}/{second_position}'
         request(extra_job,204,{},csrf,'PUT')
+        primary=org+'/users/2/primary'
+        first_post=dict(department=leaf,position=reporter_position)
+        second_post=dict(department=leaf,position=second_position)
+        select_post=dict(original=None,primary=first_post)
+        request(org+'/users/1/primary',403,select_post,csrf,'PUT')
+        for invalid in ({},dict(primary=first_post),dict(select_post,user=1),dict(select_post,primary=dict(first_post,position=0)),dict(select_post,primary=None)):
+            request(primary,422,invalid,csrf,'PUT')
+        request(primary,409,dict(select_post,primary=dict(department=newsroom,position=editor_position)),csrf,'PUT')
+        request(primary,204,select_post,csrf,'PUT')
+        request(primary,409,dict(original=None,primary=second_post),csrf,'PUT')
+        request(primary,204,dict(original=first_post,primary=second_post),csrf,'PUT')
+        assert json.loads(request(org+'?user=2'))['data']['assignments']==[dict(first_post,primary=False),dict(second_post,primary=True)]
+        roster_users=org+'/users?with_assignments=1&search=Reader&per_page=1&assignment='
+        for scope in (f'companies:{company}',f'departments:{newsroom}',f'positions:{second_position}'):
+            page_data=json.loads(request(roster_users+scope))
+            assert page_data['meta']['total']==1 and page_data['data']==[dict(id=2,name='Reader',assignments=[dict(first_post,primary=False),dict(second_post,primary=True)])]
+        assert json.loads(request(roster_users+f'companies:{other_company}'))['meta']['total']==0
+        request(roster_users+'positions:999999',422)
+        request(org+'/users?with_assignments=yes',422)
+        request(primary,204,dict(original=second_post,primary=None),csrf,'PUT')
+        request(primary,204,select_post,csrf,'PUT')
+        changed=json.loads(request(api+'audit?event=admin.api.organization.primary'))['data']['items']
+        assert any(r.get('action')=='change_primary' and r['user']==2 and r['ids']==[leaf,reporter_position,leaf,second_position] for r in changed)
         request(leader,204,dict(leader_id=2,original=0),csrf,'PUT')
         request(f'{org}/companies/{other_company}/leader',422,dict(leader_id=2,original=0),csrf,'PUT')
         request(company_leader,204,dict(leader_id=2,original=0),csrf,'PUT')
@@ -596,7 +619,7 @@ def run(root, args):
         request(jobs,409,new_job,csrf,'PATCH')
         request(jobs,204,replacement,csrf,'PATCH')
         request(jobs,409,replacement,csrf,'PATCH')
-        assert json.loads(request(org+'?user=2'))['data']['assignments']==[dict(department=leaf,position=second_position)]
+        assert json.loads(request(org+'?user=2'))['data']['assignments']==[dict(second_post,primary=True)]
         request(extra_job,204,old,csrf,'PATCH')
         history=json.loads(request(api+'audit?event=admin.api.organization.transfer'))['data']['items']
         assert any(r.get('action')=='transfer_assignment' and r['user']==2 and r['department']==leaf and r['position']==reporter_position and r['ids']==[company,leaf,second_position] for r in history)
@@ -1292,6 +1315,22 @@ def run(root, args):
                 transfer_position('Publishing / Newsroom','Editor')
                 transfer_position('Publishing / Newsroom / Local / Desk','Reporter')
                 page.locator('.ant-drawer-close').click()
+                page.goto(base+'/admin?tab=page-U10')
+                job_grid=page.locator('.assignments-grid')
+                expect(job_grid.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
+                job_grid.locator('.assignment-tree').click()
+                page.locator('.ant-select-tree-title').filter(has_text='Publishing').click()
+                with page.expect_response(lambda r:'/organization/users?' in r.url and 'assignment=companies' in r.url) as result:
+                    job_grid.locator('form button.ant-btn-primary').click()
+                assert result.value.json()['meta']['total']==1
+                job_grid.locator('tbody tr').filter(has_text='Reader').get_by_role('button',name='Assign position').click()
+                editor.get_by_role('button',name='Make primary').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(job_grid.locator('.primary-job')).to_have_text('Primary')
+                page.reload()
+                expect(job_grid.locator('.primary-job')).to_have_text('Primary')
+                page.goto(base+'/admin?tab=page-U01')
+                expect(grid.locator('.primary-job')).to_have_text('Primary')
                 page.locator('.member-org-filter').click()
                 page.locator('.ant-select-tree-title').filter(has_text='Publishing').click()
                 expect(page.locator('.member-org-filter')).to_contain_text('Publishing')
@@ -2104,6 +2143,8 @@ def run(root, args):
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(company_leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(company_roster,403)
+        request(primary,403,select_post,login['csrf_token'],'PUT')
+        request(roster_users+f'companies:{company}',403)
         request(jobs,403,new_job,login['csrf_token'],'PATCH')
         request(dept_status,403,{'enabled':False},login['csrf_token'],'PUT')
         request(switch,403,{'original':first_company},login['csrf_token'],'PUT')

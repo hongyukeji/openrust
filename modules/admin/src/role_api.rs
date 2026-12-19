@@ -150,6 +150,19 @@ pub(super) async fn user_page(
     Response::json(StatusCode::OK, ApiResult::success(items).with_meta(meta))
 }
 
+pub(super) async fn assignment_page(
+    request: &mut Request,
+    query: openrust::database::query::Builder<'_>,
+) -> Result<Response, HttpError> {
+    let (users, meta) = page_users(request, query, false).await?;
+    let mut jobs =
+        crate::organization_api::assignments(users.iter().map(|u| u.id).collect()).await?;
+    let items: Vec<_> = users.into_iter().map(|user| json!({
+        "id": user.id, "name": user.name, "assignments":jobs.remove(&user.id).unwrap_or_default(),
+    })).collect();
+    Response::json(StatusCode::OK, ApiResult::success(items).with_meta(meta))
+}
+
 struct MemberRow {
     id: i64,
     name: String,

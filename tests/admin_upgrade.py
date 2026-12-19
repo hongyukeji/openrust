@@ -81,7 +81,10 @@ def run(tmp):
             else:
                 writer.base = admin.base
                 assert admin.call('dashboard')['data']['links'] == []
-            assert admin.call('organization?user=2')['data']['assignments'] == [{'department': 1, 'position': 1}]
+            expected_assignment = {'department': 1, 'position': 1}
+            if upgrade:
+                expected_assignment['primary'] = False
+            assert admin.call('organization?user=2')['data']['assignments'] == [expected_assignment]
             assert menu in writer.call('menus')['data']
             blocks = writer.call('schemas/briefing')['data']['blocks']
             assert blocks[0]['name'] == 'admin-editor' and blocks[0]['data'] == {'id': 2}

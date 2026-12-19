@@ -266,6 +266,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ### 成員任職與資料範圍
 
+執行 `./artisan migrate` 後，在「成員任職」依姓名或編號搜尋，也可在組織樹選擇組織、部門（含下屬部門）或職位。獨立用戶端可用 `GET /organization/users?with_assignments=1&assignment=departments:2&page=1`。將篩選值換成 `companies:1` 或 `positions:3` 可依組織或職位查詢。結果排除本人，依使用者分頁，每人列出全部任職；省略 `with_assignments` 時只回傳編號和姓名。
+
+在任職列點選「設為主職」。一人最多一項主職，其他任職顯示為兼任。新舊任職預設不指定主職，調職保留主職標記，解除該任職後不會自動指定其他職位。所有任職仍參與部門權限計算。需要 `admin.organization.manage`，不能操作本人。向 `PUT /organization/users/7/primary` 提交 `{"original":null,"primary":{"department":2,"position":3}}`。切換時 `original` 傳入目前主職的部門和職位編號；取消時 `primary` 傳入 `null`。`original` 已過期或目標任職不存在回傳 409。`GET /organization?user=7` 的 `assignments[].primary` 是布林值；操作記錄依 `admin.api.organization.primary` 查詢。
+
 在「使用者管理」或「成員任職」中，點選現有任職旁的「調職」，選擇目標組織、部門和職位，核對變更前後的完整路徑再確認。調職只取代所選任職。其他兼任和角色保留，後續請求依新任職計算部門資料範圍。若需要兼任，請用「指派職位」。
 
 獨立用戶端向 `PATCH /organization/members/7/2/3` 提交 `{"organization":1,"department":4,"position":5}`，將使用者 7 在部門 2 的職位 3 調到組織 1、部門 4 的職位 5。需要 `admin.organization.manage`，禁止為自己調職。成功回傳 204，原任職和目標任職在同一交易內變更。職位不符或原地調職回傳 422；原任職已移除、目標已兼任、組織歸屬變更、目標停用或會使負責人失去必要任職時回傳 409，操作不會部分生效。請重新讀取 `GET /organization?user=7` 後再決定是否重試。稽核事件 `admin.api.organization.transfer` 的 `department`、`position` 為原任職，成功時 `ids` 依序為目標組織、部門、職位編號。

@@ -369,7 +369,7 @@ def run(root, binary, driver, require_modules=False):
         assignment = 'organization/members/2/1/1'
         for _ in range(2):
             client.call(assignment, 'PUT', {}, 204)
-        assert client.call('organization?user=2')['data']['assignments'] == [{'department': 1, 'position': 1}]
+        assert client.call('organization?user=2')['data']['assignments'] == [{'department': 1, 'position': 1, 'primary': False}]
         client.call('organization/positions/1', 'DELETE', expected=409)
         client.call(assignment, 'DELETE', expected=204)
         for kind in ['departments', 'positions']:
@@ -447,6 +447,15 @@ def run(root, binary, driver, require_modules=False):
         secondary=create('positions',name='服务主管',department_id=branch)
         other_job=f'organization/members/2/{branch}/{secondary}'
         client.call(outside,'PUT',{},204)
+        primary='organization/users/2/primary'
+        first_post=dict(department=dept,position=job)
+        alternate_post=dict(department=other,position=alternative)
+        choices=[dict(original=None,primary=post) for post in (first_post,alternate_post)]
+        writer.call(primary,'PUT',choices[0],403)
+        winner=race_updates(client,peer,primary,choices,204)
+        assert sql('SELECT COUNT(*) FROM admin_assignments WHERE user_id=2 AND is_primary=1')==['1']
+        if winner['primary']!=first_post:
+            peer.call(primary,'PUT',dict(original=alternate_post,primary=first_post),204)
         peer.call(main_job,'DELETE',expected=409)
         target=dict(organization=first,department=branch,position=secondary)
         original_job=dict(organization=first,department=dept,position=job)
@@ -454,6 +463,9 @@ def run(root, binary, driver, require_modules=False):
         client.call(main_job,'PATCH',dict(target,organization=second),409)
         client.call(main_job,'PATCH',dict(target,position=job),422)
         race_updates(client,peer,main_job,[target,target],204,'PATCH')
+        assert sql('SELECT position_id FROM admin_assignments WHERE user_id=2 AND is_primary=1')==[str(secondary)]
+        client.call(primary,'PUT',dict(original=first_post,primary=None),409)
+        client.call(primary,'PUT',dict(original=dict(department=branch,position=secondary),primary=None),204)
         assert not client.call(f'organization/departments/{dept}/members')['data']
         assert peer.call(f'organization/departments/{branch}/members')['data']==[{'id':2,'name':'Writer'}]
         client.call(outside,'DELETE',expected=204)
@@ -479,7 +491,7 @@ def run(root, binary, driver, require_modules=False):
         client.call(f'organization/departments/{dept}','DELETE',expected=409)
         directory=client.call('organization?user=2')['data']
         assert directory['positions'][0]['department_id']==dept and directory['positions'][0]['code']=='lead_it'
-        assert directory['assignments']==[dict(department=dept,position=job)]
+        assert directory['assignments']==[dict(department=dept,position=job,primary=False)]
         client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access']})
         writer.call('media', expected=403)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)

@@ -140,6 +140,8 @@ mod organization_position_status_migration;
 mod organizations_migration;
 #[path = "../database/migrations/2026_12_19_000021_add_admin_position_codes.rs"]
 mod position_codes_migration;
+#[path = "../database/migrations/2026_12_19_000023_add_admin_primary_assignment.rs"]
+mod primary_assignment_migration;
 mod role_api;
 #[path = "../database/migrations/2026_12_18_000006_create_admin_schedule_runs.rs"]
 mod runs_migration;
@@ -224,6 +226,8 @@ impl ServiceProvider for AdminServiceProvider {
             self.load_migrations_from(app, position_codes_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, organization_leader_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, primary_assignment_migration::ENTRIES)
                 .await?;
             // 宿主已用 make:notifications-table 生成迁移时，沿用其时间戳和表定义。
             let host_notifications = app

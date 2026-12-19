@@ -43,6 +43,10 @@ pub(super) fn routes(router: &mut Router) {
         .name("admin.api.organization.users")
         .can(MANAGE, &[]);
     router
+        .put("/organization/users/{user}/primary", primary)
+        .name("admin.api.organization.primary")
+        .can(MANAGE, &[]);
+    router
         .get("/organization", index)
         .name("admin.api.organization.index")
         .can(MANAGE, &[]);
@@ -79,7 +83,15 @@ fn users(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .await?
             .and_then(|(id, _)| id.as_i64())
             .ok_or_else(|| openrust::abort(403))?;
-        crate::role_api::user_page(request, Db::table("users")?.r#where("id", "<>", actor)).await
+        let mut query = Db::table("users")?.r#where("id", "<>", actor);
+        if let Some(filter) = request.query(Some("assignment"))? {
+            query = filter_members(query, &catalog().await?, &filter)?;
+        }
+        match request.query(Some("with_assignments"))? {
+            None => crate::role_api::user_page(request, query).await,
+            Some(value) if value == "1" => crate::role_api::assignment_page(request, query).await,
+            _ => Err(openrust::abort(422).into()),
+        }
     })
 }
 
@@ -223,7 +235,14 @@ pub(super) async fn assignments(ids: Vec<i64>) -> Result<BTreeMap<i64, Vec<Value
             .get_rows()
             .await?
         {
-            result.entry(row.try_get("user_id")?).or_default().push(json!({"department":row.try_get::<i64>("department_id")?,"position":row.try_get::<i64>("position_id")?}));
+            result
+                .entry(row.try_get("user_id")?)
+                .or_default()
+                .push(json!({
+                    "department":row.try_get::<i64>("department_id")?,
+                    "position":row.try_get::<i64>("position_id")?,
+                    "primary":row.try_get::<Option<i64>>("is_primary")? == Some(1),
+                }));
         }
     }
     Ok(result)
@@ -869,6 +888,117 @@ fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     })
 }
 
+#[derive(Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Assignment {
+    department: i64,
+    position: i64,
+}
+
+fn assignment_value(input: &Value) -> Result<Option<Assignment>, HttpError> {
+    if input.is_null() {
+        return Ok(None);
+    }
+    let value: Assignment =
+        serde_json::from_value(input.clone()).map_err(|_| openrust::abort(422))?;
+    if value.department <= 0 || value.position <= 0 {
+        return Err(openrust::abort(422).into());
+    }
+    Ok(Some(value))
+}
+
+async fn other_user(request: &mut Request) -> Result<i64, HttpError> {
+    let user = id(request, "user")?;
+    let actor = openrust::auth::user_id(request)
+        .await?
+        .and_then(|(id, _)| id.as_i64())
+        .ok_or_else(|| openrust::abort(403))?;
+    if actor == user {
+        return Err(openrust::abort(403).into());
+    }
+    Ok(user)
+}
+
+fn primary(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = other_user(request).await?;
+        let data = request.json_field(None).await?.unwrap_or_default();
+        if !data.as_object().is_some_and(|map| {
+            map.len() == 2 && map.contains_key("original") && map.contains_key("primary")
+        }) {
+            return Err(openrust::abort(422).into());
+        }
+        let original = assignment_value(&data["original"])?;
+        let next = assignment_value(&data["primary"])?;
+        if next == original {
+            return Err(openrust::abort(422).into());
+        }
+        let mut tx = begin_access_change().await?;
+        // 任职增删、调岗均先锁定用户再写任职；即使首次指定主职也有同一把锁。
+        tx.table("users")
+            .r#where("id", "=", user)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        let mut current = None;
+        let mut found = next.is_none();
+        for row in tx
+            .table(ASSIGNMENTS)
+            .r#where("user_id", "=", user)
+            .lock_for_update()
+            .get_rows()
+            .await?
+        {
+            let job = Assignment {
+                department: row.try_get("department_id")?,
+                position: row.try_get("position_id")?,
+            };
+            if row.try_get::<Option<i64>>("is_primary")? == Some(1) {
+                current = Some(job);
+            }
+            found |= next == Some(job);
+        }
+        if current != original || !found {
+            return Err(openrust::abort(409).into());
+        }
+        if current.is_some() {
+            tx.table(ASSIGNMENTS)
+                .r#where("user_id", "=", user)
+                .r#where("is_primary", "=", 1_i64)
+                .update(Values::new().set("is_primary", openrust::database::Value::Null))
+                .await?;
+        }
+        if let Some(job) = next {
+            tx.table(ASSIGNMENTS)
+                .r#where("user_id", "=", user)
+                .r#where("department_id", "=", job.department)
+                .r#where("position_id", "=", job.position)
+                .update(Values::new().set("is_primary", 1_i64))
+                .await
+                .map_err(conflict)?;
+        }
+        tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(crate::panel::ActionInfo(
+                match (original, next) {
+                    (_, None) => "clear_primary",
+                    (None, _) => "set_primary",
+                    _ => "change_primary",
+                },
+                original
+                    .into_iter()
+                    .chain(next)
+                    .flat_map(|j| [j.department, j.position])
+                    .collect(),
+            ));
+        Ok(Response::no_content())
+    })
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Destination {
@@ -900,16 +1030,9 @@ async fn lock_assignment_nodes(
 
 fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let user = id(request, "user")?;
+        let user = other_user(request).await?;
         let department = id(request, "department")?;
         let position = id(request, "position")?;
-        let actor = openrust::auth::user_id(request)
-            .await?
-            .and_then(|(id, _)| id.as_i64())
-            .ok_or_else(|| openrust::abort(403))?;
-        if actor == user {
-            return Err(openrust::abort(403).into());
-        }
         let transfer = request.method() == "PATCH";
         let removing = request.method() != "PUT";
         let destination = if transfer {

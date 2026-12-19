@@ -266,6 +266,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ### 成员任职与数据范围
 
+运行 `./artisan migrate` 后，在“成员任职”按姓名或编号搜索，也可在组织树中选择组织、部门（含下级）或岗位。独立客户端可用 `GET /organization/users?with_assignments=1&assignment=departments:2&page=1`。将筛选值换成 `companies:1` 或 `positions:3` 可按组织或岗位查询。结果排除本人，按用户分页，每人列出全部任职；省略 `with_assignments` 时只返回编号和姓名。
+
+在任职行点“设为主职”。一人最多一项主职，其他任职显示为兼任。新旧任职默认不指定主职，调岗保留主职标记，解除该任职后不会自动指定其他岗位。所有任职仍参与部门权限计算。需要 `admin.organization.manage`，不能操作本人。向 `PUT /organization/users/7/primary` 提交 `{"original":null,"primary":{"department":2,"position":3}}`。切换时 `original` 传当前主职的部门和岗位编号；取消时 `primary` 传 `null`。`original` 已过期或目标任职不存在返回 409。`GET /organization?user=7` 的 `assignments[].primary` 是布尔值；操作日志按 `admin.api.organization.primary` 查询。
+
 在“用户管理”或“成员任职”中，点击现有任职旁的“调岗”，选择目标组织、部门和岗位，核对变更前后的完整路径再确认。调岗只替换所选任职。其他兼任和角色保留，后续请求按新任职计算部门数据范围。如果需要兼任，请用“分配岗位”。
 
 独立客户端向 `PATCH /organization/members/7/2/3` 提交 `{"organization":1,"department":4,"position":5}`，将用户 7 在部门 2 的岗位 3 调到组织 1、部门 4 的岗位 5。需要 `admin.organization.manage`，禁止给自己调岗。成功返回 204，原任职和目标任职在同一事务内变更。岗位错配或原地调岗返回 422；原任职已撤销、目标已兼任、组织归属变化、目标停用或会使负责人失去必要任职时返回 409，原操作不会部分生效。请重新读取 `GET /organization?user=7` 后再决定是否重试。审计事件 `admin.api.organization.transfer` 的 `department`、`position` 为原任职，成功时 `ids` 依次为目标组织、部门、岗位编号。
