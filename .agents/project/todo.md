@@ -564,7 +564,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 队列启动配置与重复注册在 Windows x64 已通过类型化入口、HTTP、Artisan 和独立 Worker 定向验收，含 booted 最终配置和自定义驱动。[验收记录](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)
 - [x] 三库已验普通超时的重试、任务与链终态回调、独立 Worker 退出后嵌套批次的超时类型及时限恢复。[超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)
 - [x] 类型化派发的 SQS FIFO 与标准队列请求通过本机协议验收，托管服务按外部组合另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)
-- [ ] 继续验收类型化任务硬超时隔离执行与重启。[派发账本](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)
+- [x] Windows x64 三库及 Redis 已验类型化任务硬超时的执行进程回收、失败回调和重启无重复消费。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)
 - [ ] 独立任务批量派发已接入，待集中验收。 [开发记录](audits/06-04/lr-04-queue-bulk.md)
 - [x] 队列状态计数及过期租约分类已在 Windows x64 通过三库和 Redis 的 HTTP、Artisan 及独立 Worker 验收，SQS 估算标记通过本机协议夹具。[验收记录](audits/06-04/lr-04-queue-sizes.md)
 - [ ] 追踪跨度。托管监控摄取与最终制品转 LOG-S01，复用本地字段及协议证据。 [阶段证据](audits/todo-2026-12-16.md#记录-1127)

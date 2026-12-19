@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 Windows x64 SQLite、MySQL、PostgreSQL、Redis 的类型化任务硬超时与重启已验，失败回调保留实际时限，隔离进程回收后无重复消费。SQS 协议回归 `9d4147594` 已推送 origin/main。剩余跨主机、其他平台和最终制品按 P0-04、REL-V01 接续。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)
+
 2026-12-19 P0-04／LR-04 已验 SQS 单独启用时的类型化派发，FIFO 和标准队列分组、去重与延迟拒绝通过本机协议检查。三库普通超时验收 `5d17baaa5` 已推送。继续隔离进程硬超时，AWS 托管服务另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)
 
 2026-12-19 P0-04／LR-04 普通超时在 SQLite、MySQL、PostgreSQL 均已验重试、终态回调和嵌套批次恢复。独立 Worker 退出后等待原租约到期，父批次保留 150 毫秒时限。硬超时与 SQS 去重仍待验。启动校验 `bb6c3f8be`、调度与 S3 夹具 `e57650ad6` 已推送 origin/main。[超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)

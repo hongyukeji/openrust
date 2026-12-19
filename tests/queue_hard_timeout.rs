@@ -113,6 +113,37 @@ mod acceptance {
     }
 
     #[derive(openrust::queue::Queueable)]
+    struct TypedTimeoutProbe;
+
+    #[openrust::queue::job(name = "typed-timeout")]
+    impl TypedTimeoutProbe {
+        async fn handle(self) -> openrust::Result<()> {
+            let root = openrust::resolve::<WorkerRoot>().await?;
+            std::fs::write(
+                root.0.join("typed-timeout.pid"),
+                std::process::id().to_string(),
+            )?;
+            std::thread::sleep(BLOCKING_TIME);
+            std::fs::write(root.0.join("typed-timeout.finished"), [])?;
+            Ok(())
+        }
+
+        async fn failed(self, error: &openrust::Error) -> openrust::Result<()> {
+            let timeout = error
+                .downcast_ref::<openrust::queue::JobTimedOut>()
+                .expect("隔离任务的终态回调应保留类型化超时原因");
+            assert_eq!(timeout.after(), TIMEOUT);
+            let root = openrust::resolve::<WorkerRoot>().await?;
+            assert_executor_reaped(&root.0, "typed-timeout");
+            std::fs::write(
+                root.0.join("typed-timeout.failed"),
+                std::process::id().to_string(),
+            )?;
+            Ok(())
+        }
+    }
+
+    #[derive(openrust::queue::Queueable)]
     struct RestoreIsolatedRow {
         row: IsolatedJobRow,
     }
@@ -456,7 +487,11 @@ mod acceptance {
                 let event = event
                     .downcast_ref::<JobTimedOut>()
                     .ok_or(EventError::InvalidPayload)?;
-                let kind = event.job.payload.data().as_str().unwrap();
+                let kind = if event.job.payload.name() == "typed-timeout" {
+                    "typed-timeout"
+                } else {
+                    event.job.payload.data().as_str().unwrap()
+                };
                 assert_eq!(event.timeout, TIMEOUT);
                 assert_executor_reaped(&self.0, kind);
                 #[cfg(windows)]
@@ -2156,6 +2191,51 @@ mod acceptance {
         }
     }
 
+    async fn verify_typed_timeout(root: &Path, app: &Application, db: &DatabaseConnection) {
+        use openrust::queue::IntoJobs;
+        let uuid = app
+            .scope(async {
+                let job = TypedTimeoutProbe.into_jobs().unwrap().pop().unwrap();
+                let mut options = job.options().clone();
+                options.hard_timeout = true;
+                options.fail_on_timeout = true;
+                options.timeout = Some(TIMEOUT);
+                let uuid = job.uuid().to_owned();
+                Queue::dispatch(job.with_options(options), DispatchOptions::default(), None)
+                    .await
+                    .unwrap();
+                uuid
+            })
+            .await;
+        let (status, lines) = artisan(root, &["--stop-when-empty"], false).await;
+        assert_eq!(status, Some(124), "{lines:?}");
+        let stopped = lines.last().unwrap();
+        assert_eq!(stopped["reason"], "timed_out");
+        assert_eq!(stopped["exit_code"], 124);
+        assert_executor_reaped(root, "typed-timeout");
+        assert!(!root.join("typed-timeout.finished").exists());
+        assert!(root.join("typed-timeout.timed_out").is_file());
+        let executor = std::fs::read_to_string(root.join("typed-timeout.pid")).unwrap();
+        let reporter = std::fs::read_to_string(root.join("typed-timeout.failed")).unwrap();
+        assert_ne!(reporter, executor);
+        assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+        let failures = db
+            .select(
+                "select exception from failed_jobs where uuid = ?",
+                &[uuid.into()],
+            )
+            .await
+            .unwrap();
+        assert_eq!(failures.len(), 1);
+        assert!(
+            matches!(failures[0].get("exception"),Some(DatabaseValue::Text(message)) if message == "queued job timed out")
+        );
+        let (status, lines) = artisan(root, &["--once"], false).await;
+        assert_eq!(status, Some(0));
+        assert!(lines.is_empty(), "{lines:?}");
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 1);
+    }
+
     async fn verify_outcomes(root: &Path, app: &Application, db: &DatabaseConnection) {
         use openrust::queue::IntoJobs;
         for hard_timeout in [false, true] {
@@ -3527,6 +3607,11 @@ mod acceptance {
             .unwrap();
         let manager = app.container().make::<QueueManager>().unwrap();
         let queue = manager.connection(None).unwrap();
+        if std::env::var_os("TEST_TYPED_TIMEOUT_ONLY").is_some() {
+            verify_typed_timeout(&root.0, &app, &db).await;
+            eprintln!("类型化任务硬超时与重启验收通过 {backend}");
+            return;
+        }
         if std::env::var_os("TEST_OUTCOMES_ONLY").is_some() {
             assert_eq!(backend, "sqlite");
             verify_outcomes(&root.0, &app, &db).await;

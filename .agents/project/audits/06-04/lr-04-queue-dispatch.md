@@ -157,6 +157,14 @@ Windows x64，Rust/Cargo 1.99.0，锁文件 SHA-256 `e119aa14cdd4361a004da2f48b1
 - 通过构建守卫在隔离快照执行 `cargo test --locked --offline -p openrust-framework --no-default-features --features s3 --test typed_queue_job -- --exact typed_worker_timeout_only_reaches_failure_hooks_after_the_last_attempt typed_nested_batch_preserves_timeout_after_worker_exit typed_nested_batch_resumes_terminal_continuation_after_worker_exit typed_nested_batch_resumes_failed_continuation_after_worker_exit typed_nested_batch_resumes_cancelled_continuation_after_worker_exit`。复用已构建的 S3 组合，队列只使用数据库。SQLite 5 项通过，过滤 59 项。另经 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 分别将夹具 URL 映射为 TEST_TYPED_JOB_URL，逐项使用全新实例运行同一二进制的两条超时用例，MySQL 8.4.13、PostgreSQL 18.7 各 2 项通过，未遗留批次容器。日志 `qt-all.log`、`dispatch-{mysql,postgres}-timeout-final.log`。
 - Rust 1.100.0 工作区分批格式检查、`cargo clippy --workspace --all-targets --locked -- -D warnings` 和品牌检查通过。本次未覆盖硬超时隔离执行、SQS 请求和最终候选制品。
 
+### 类型化任务硬超时与重启
+
+2026-12-19，Windows x64，`9d4147594`，Rust/Cargo 1.99.0，锁文件同上。复用 tests/queue_hard_timeout.rs 独立进程和三语 queues.md 已说明的 `JobOptions::hard_timeout`。在专用进程内写入 PID 后阻塞 7 秒，任务时限 2 秒，覆盖 Artisan --timeout=5。类型化 failed 回调在另一进程取得 `queue::JobTimedOut`，`after()` 为 2 秒。回调和超时事件均核对执行进程已回收，未写完成标记。Worker JSON 原因为 timed_out，退出码 124。按 UUID 查到一条超时失败记录，重启 --once 退出 0、无任务、无新增失败。
+
+- 通过 `py -3 -B tests/build_guard.py --workflow rel-win-flow-86f9 --` 在隔离快照设置 `TEST_TYPED_TIMEOUT_ONLY=1`、`TEST_WORKER_BACKEND=sqlite`，运行 `cargo test --locked --offline -p openrust --features redis --test queue_hard_timeout`，通过。另使用同一二进制、SQLite 和 `TEST_OUTCOMES_ONLY=1` 单独复验普通及隔离 Worker 的删除和防抖结果，退出 0。
+- 同一二进制逐库使用 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py`，分别传入 `mysql` 和 `pgsql`，将隔离 URL 传给 TEST_WORKER_MYSQL_URL 或 TEST_WORKER_POSTGRES_URL。MySQL 8.4.13、PostgreSQL 18.7 均通过。专属 tmpfs Redis 8.12.0 核对 PING 和 INFO server，后端 `redis` 通过 TEST_REDIS_PORT 使用独立回环端口、SQLite 存储失败记录。重启后 SCAN 为空，临时容器均已回收。
+- Rust 1.100.0 执行工作区全目标严格 Clippy 及 `cargo clippy --locked --offline -p openrust --features redis --test queue_hard_timeout -- -D warnings`，分批格式检查和品牌检查通过。日志在 `target/tmp/rel-win-flow-86f9/hard-*.log`。本批仅验 Windows x64 的指定场景，未代替其他平台、跨主机和最终制品复验。
+
 ### SQS 类型化派发
 
 2026-12-19，Windows x64，基线 `5d17baaa5`，锁文件同上。按固定版 [PendingDispatch](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/dispatch.rs#L107-L128) 与 [SQS 请求](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/sqs.rs#L189-L220) 复核现有三语 queues.md 的分组与去重示例。通过公开 `queue::dispatch` 显式选择连接和队列。复用 cloud 测试的回环端点，由 aws-sdk-sqs 1.123.0 发送实际 HTTP 请求。FIFO 的两次派发保留相同业务 ID，未指定时生成两个不同的 ID，显式空值沿用本地内容去重设置。标准队列保留分组并省略去重字段，FIFO 延迟请求失败且未多发。
