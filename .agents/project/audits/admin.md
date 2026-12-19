@@ -14,6 +14,8 @@ macOS，构建守卫。`tests/optional_features.py` 逐项验证默认、弱引�
 
 `cargo test --locked -p openrust-admin --all-features` 49 通过、3 个预览忽略；工作区严格 Clippy、纯 API、`tests/admin_sms.py --redis-cache` 通过。`tests/admin_upgrade.py --from-module` 使用旧版定制宿主及新包分别编译，复用部署目录，核对迁移编号、批次、菜单、任职、已有登录会话、自定义组件和撤权。Shop 安装预检触及磁盘停线，将已停用的预检目录移出可弃置测试输出后守卫释放 28,772,384,768 字节；编译夹具改用独立目录。重跑遇到 `tests/support/webhooks/mass_pruning.rs` 事务回调类型不匹配，需合入 `8d19be52a` 后再验。
 
+合入 `8d19be52a` 后，`tests/admin_modules.py <独立制品> --compile` 已通过。初次重编后夹具误用独立制品的文件名寻找 Cargo 输出，改用应用目标 `main`（Windows 为 `main.exe`）。验证 `install:admin` 重复安装、Shop 模块编译、包发现仅一次、路由注册、独立填充、生成资源后锁定重编及 `/products` OpenAPI 契约。
+
 ## 2026-12-19 U05 菜单树检索与并发编辑
 
 基线 `9dd3e96ea`。对照固定上游 `docs/queries.md`、`tests/database_writes.rs` 的 `lock_for_update`，复用 `role_api::begin_access_change` 处理 SQLite 延迟事务；通过锁住内置角色串行化首次写空菜单表。沿用 Ant Design 6.7.4 Tree，搜索不改变提交范围。`PUT /menus` 允许旧客户端省略 `original`；传入时按可见子集比较顺序、名称和分组，快照冲突 409，资源键集合不符 422。
