@@ -737,6 +737,8 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 
 ## 在同一表單編輯子項 {#child-rows}
 
+拖曳子項編號旁的把手即可調整順序。使用鍵盤時，將焦點移到把手後按空白鍵，按上下方向鍵移動，再按空白鍵放下。也可以按上移或下移按鈕。整列的編號、內容和暫時隱藏的輸入會一起移動，儲存主表後順序才會寫入資料庫。
+
 在啟用版本檢查的資源宣告 `HAS_MANY`，適合完全由父記錄授權的小型有序子表。啟用部落格後執行 `./artisan module:migrate Blog --force`，再開啟草稿編輯頁。下方分別展示資源設定和 `PATCH /blog-articles/7`。
 
 ```rust

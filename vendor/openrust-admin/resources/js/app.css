@@ -302,3 +302,8 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .row-preview {max-width:min(880px,calc(100vw - 96px));overflow-wrap:anywhere;white-space:normal}
 .row-preview .ant-descriptions-item-content {min-width:0}
 .row-preview .child-table:last-child {margin-bottom:0}
+
+.child-row {position:relative;min-width:0}
+.child-row .child-handle:not(:disabled) {cursor:grab;touch-action:none}
+.child-row .child-handle:not(:disabled):active {cursor:grabbing}
+.child-row:has(.child-handle[aria-pressed=true]) .ant-card {border-color:var(--accent)}

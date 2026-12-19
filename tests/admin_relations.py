@@ -113,6 +113,20 @@ def widths(page):
     print('Width after drag, reload, keyboard and reset PASS',flush=True)
 
 
+def drag_child(page,refs):
+    refs.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+    handles=refs.locator('.child-handle')
+    expect(handles).to_have_count(2)
+    start,end=(h.bounding_box() for h in handles.all())
+    x=start['x']+start['width']/2
+    page.mouse.move(x,start['y']+start['height']/2)
+    page.mouse.down()
+    page.mouse.move(x,start['y']+start['height']+8,steps=4)
+    expect(handles.first).to_have_attribute('aria-pressed','true')
+    page.mouse.move(x,end['y']+end['height'],steps=12)
+    page.mouse.up()
+
+
 def preview_row(page,key,path):
     row=page.locator(f'tr[data-row-key="{key}"]')
     expand=row.locator('button.ant-table-row-expand-icon')
@@ -328,6 +342,29 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(extra).to_have_value('https://example.test/unsaved')
     refs.locator('.ant-select').last.click()
     page.locator('.ant-select-item-option:visible').filter(has_text='Book').click()
+    drag_child(page,refs)
+    expect(page.locator('#references_0_title')).to_have_value('Handbook')
+    expect(url).not_to_be_visible()
+    expect(extra).to_have_value('https://example.test/')
+    handle=refs.locator('.child-handle').first
+    handle.press('Space')
+    expect(handle).to_have_attribute('aria-pressed','true')
+    # 等待排序传感器完成首帧测量，再按目标行的位置确认放置。
+    page.wait_for_function('''() => {
+        const el=document.querySelector('.child-row:has(.child-handle[aria-pressed=true])')
+        return el?.style.transform && !el.getAnimations().length
+    }''')
+    page.keyboard.press('ArrowDown')
+    page.wait_for_function('''() => {
+        const [a,b]=document.querySelectorAll('.child-row')
+        return a.getBoundingClientRect().top>b.getBoundingClientRect().top
+    }''')
+    page.keyboard.press('Space')
+    expect(page.locator('#references_0_title')).to_have_value('Research')
+    expect(extra).not_to_be_visible()
+    switch_kind('Web')
+    expect(extra).to_have_value('https://example.test/unsaved')
+    switch_kind('Book')
     refs.get_by_role('button',name='Move up').last.click()
     expect(page.locator('#references_0_title')).to_have_value('Handbook')
     expect(url).not_to_be_visible()
@@ -338,8 +375,17 @@ def editor(page, port, api, out, linked_summary, external, conditional):
         expect(save).to_be_in_viewport(ratio=1)
         page.screenshot(path=out/f'children-{width}.png',animations='disabled')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+    pending=[]
+    page.route('**/blog-articles',lambda route:pending.append(route),times=1)
     with page.expect_response('**/blog-articles') as create:
-        save.click()
+        with page.expect_request('**/blog-articles'):
+            save.click()
+        expect(add).to_be_disabled()
+        expect(refs.locator('.child-handle').first).to_be_disabled()
+        expect(refs.get_by_role('button',name='Move down').first).to_be_disabled()
+        expect(page.locator('input#title')).to_be_disabled()
+        assert len(pending)==1
+        pending[0].continue_()
     assert create.value.status==201,create.value.text()
     draft,=api.call('blog-articles?search=Research')['data']
     key=str(draft['id'])
@@ -388,6 +434,13 @@ def editor(page, port, api, out, linked_summary, external, conditional):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
     page.locator('.ant-select-selection-item').filter(has_text='Label 02').locator('.ant-select-selection-item-remove').click()
     refs.get_by_role('button',name='Move up').last.click()
+    expect(page.locator('#references_0_title')).to_have_value('Research')
+    refs.get_by_role('button',name='Move down').first.click()
+    expect(page.locator('#references_0_title')).to_have_value('Handbook')
+    page.set_viewport_size(dict(width=1440,height=900))
+    drag_child(page,refs)
+    expect(page.locator('#references_0_title')).to_have_value('Research')
+    page.set_viewport_size(dict(width=390,height=900))
     page.locator('#references_0_title').fill('Revised')
     with page.expect_response('**/'+path) as saved:
         save.click()
@@ -396,6 +449,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     actual = api.call(path)['data']['references']
     assert actual==[dict(first[1],title='Revised'),first[0]], (first,actual,saved.value.request.post_data)
     page.wait_for_url(lambda url: '/blog-articles' in url and 'edit=' not in url)
+    print("Child pointer drag, keyboard and buttons retain conditional drafts and saved IDs PASS",flush=True)
     preview_row(page,key,path)
     page.get_by_role('row').filter(has_text='Research draft').get_by_role('button',name='View',exact=True).click()
     expect(page.get_by_role('dialog')).to_contain_text('Revised')

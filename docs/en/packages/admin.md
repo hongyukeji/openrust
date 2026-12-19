@@ -747,6 +747,8 @@ Independent clients can read `x-admin-required-if` on write properties. Each pai
 
 ## Edit child rows in the parent form {#child-rows}
 
+Drag the handle beside a row number to change the order. With the keyboard, focus the handle, press Space, move with Up or Down and press Space again to drop. You can also use the move buttons. The child ID, values and temporarily hidden inputs move together. The order is persisted when you save the parent.
+
 Declare `HAS_MANY` on a versioned resource for a small ordered set of rows owned entirely by the parent. After enabling Blog, run `./artisan module:migrate Blog --force` and open the draft editor. The examples show the resource declaration and a `PATCH /blog-articles/7` payload.
 
 ```rust

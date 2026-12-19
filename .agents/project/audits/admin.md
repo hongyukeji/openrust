@@ -12,6 +12,13 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 有序子项拖动与键盘操作 {#child-drag}
+
+基于 `4ee109f06` 的隔离源码。复用 [Form.List](https://ant.design/components/form/) 的 `move` 和 [dnd-kit Sortable](https://docs.dndkit.com/presets/sortable)，按稳定的表单键移动整行。保留上下移动按钮。四个依赖均来自已有 Pro Components 锁文件，仅声明直接使用，版本未变。未压缩的主脚本从 1,431,167 增到 1,477,165 字节。
+
+- 通过守卫 `npm ci --no-audit --no-fund`、`npm run build`、`cargo build --locked --features admin,blog,forum`。`tests/admin_relations.py` 的 Chromium 路径验证指针拖动、空格与方向键、上下移动、隐藏草稿、真实保存及原子项 ID 回读。键盘测试按传感器测量与换位事件同步。暂停真实 POST，核对保存中禁用标题、增加子项和排序，放行后 201。回归四种宽度、联动、展开与冲突。
+- `tests/admin_navigation.py` 复验 36 个菜单目标两种宽度。Admin 全特性、无默认特性、`--final-checks`、三语内容、VitePress、浏览器及两基址各 6909 个链接通过。最终命令退出 0，见 `target/tmp/admin-relations/{npm40,ui40c,combined40c,browser40c,navigation40c,b40c-*,docs40}.log`。未使用实体触屏和读屏器。另用隔离 SQLite 复现超额子项写入和位置唯一约束问题，归入后端写入专项。
+
 ## 2026-12-20 多值联动与局部更新 {#conditional-values}
 
 基于 `e49aada05` 与[已有固定版验证规则核对](#linked-fields)。复用框架的参数解析、`required_if` 和 `prohibited_unless`，保留引号和逗号。`.only_when_required()` 限定同一文本来源的一条规则，拒绝重复值、多规则及受保护来源。按 [JSON Schema enum](https://json-schema.org/understanding-json-schema/reference/enum) 合并到一个条件分支，避免命中一个值却被其余条件要求清空。主表 PATCH 依然按行锁内状态校验。

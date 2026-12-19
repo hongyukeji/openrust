@@ -737,6 +737,8 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 
 ## 在同一表单编辑子项 {#child-rows}
 
+拖动子项编号旁的手柄即可调整顺序。用键盘时，聚焦手柄后按空格，按上下方向键移动，再按空格放下。也可以点上移或下移按钮。整行的编号、内容和暂时隐藏的输入会一起移动，保存主表后顺序才会写入数据库。
+
 在启用版本检查的资源中声明 `HAS_MANY`，适合完全由父记录授权的小型有序子表。博客启用后执行 `./artisan module:migrate Blog --force`，再打开草稿编辑页。下面的声明与请求分别展示资源配置和 `PATCH /blog-articles/7`。
 
 ```rust

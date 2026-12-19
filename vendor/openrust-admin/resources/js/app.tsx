@@ -451,7 +451,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         return controls
     }
     const inputs=panel && panel.mode!=='view' && inputsFor(panel)
-    const fields = panel && inputs && <Form key={formRevision} onSubmitCapture={event=>{
+    const fields = panel && inputs && <Form key={formRevision} disabled={saving} onSubmitCapture={event=>{
         if(flow.current?.advance()){event.preventDefault();event.stopPropagation()}
     }} onFinishFailed={({errorFields})=>{
         submitTo.current='return'
@@ -474,7 +474,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             standalone={standalone} busy={saving}
             exit={standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}
             submit={<>
-                <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
+                <Button type="primary" loading={saving} aria-label={rowText.save} aria-busy={saving} htmlType="submit">{rowText.save}</Button>
                 {(can('create')||(can('update')&&can('view')))&&<Dropdown disabled={saving} trigger={['click']} menu={{
                     items:[...(can('update')&&can('view')?[{key:'edit',label:keepEditing}]:[]),...(can('create')?[{key:'create',label:addNext}]:[])],
                     onClick:({key})=>{submitTo.current=key==='edit'?'edit':'create';form.submit()}
