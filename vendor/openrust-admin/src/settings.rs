@@ -22,6 +22,13 @@ pub trait SettingsPage: SettingsGroup {
     fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
         Box::pin(async { Ok(()) })
     }
+    /// 对当前操作者执行附加检查，保存、单参数恢复及整组恢复使用同一入口。
+    fn validate_actor<'a>(
+        &'a self,
+        _request: &'a mut Request,
+    ) -> HttpFuture<'a, Result<(), HttpError>> {
+        Box::pin(async { Ok(()) })
+    }
     /// 仅恢复页面声明的可写字段，宿主分组须显式开启。
     const RESETTABLE: bool = false;
     /// 显式允许参数页展示已登记字段的默认值，并说明其生效范围。
@@ -346,6 +353,7 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
                 }
             }
             settings.get().await.validate_changes().await?;
+            settings.get().await.validate_actor(request).await?;
             if T::PREFLIGHT {
                 settings.get().await.preflight().await?;
             }
@@ -379,6 +387,7 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
             .into_value();
         settings.fill(input).await.map_err(failure)?;
         settings.get().await.validate_changes().await?;
+        settings.get().await.validate_actor(request).await?;
         #[cfg(feature = "activitylog")]
         if !TEST
             && changes.len() == 1

@@ -1547,8 +1547,14 @@ def run(root, args):
                     events=json.loads(request(api+'audit?event=admin.api.login'))['data']['items']
                     assert any(e.get('action')=='email_code' and e['actor']=='1' for e in events)
                     assert code not in json.dumps(events[0].get('action'))
+                    page.locator('.security-settings #password_login').click()
+                    expect(page.locator('.security-settings .ant-alert-warning')).to_contain_text('Before disabling passwords')
+                    with page.expect_response(lambda r:r.url.endswith('/settings/ui_security') and r.request.method=='PATCH') as updated:
+                        page.locator('.security-settings button[type=submit]').click()
+                    assert updated.value.status==204,updated.value.text()
+                    assert json.loads(request(api+'session'))['data']['login_methods']==['email_code']
                     policy=json.loads(request(security))['data']
-                    request(security,204,dict(snapshot(policy),values={'email_code':False}),token,'PATCH')
+                    request(security,204,dict(snapshot(policy),values={'email_code':False,'password_login':True}),token,'PATCH')
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
                 page.goto(base+'/admin?tab=page-M02')

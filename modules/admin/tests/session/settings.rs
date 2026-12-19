@@ -77,6 +77,37 @@ async fn sms_login_binds_the_code_to_the_session_and_checks_access_again() {
         .json()["data"]["values"]
         .clone();
     let change = json!({"original":original,"values":{"sms_code":true,"password_login":false}});
+    config
+        .set(
+            "sms",
+            json!({"default":"main","drivers":{"main":{"driver":"fixture"}}}),
+        )
+        .unwrap();
+    db.statement(
+        "INSERT INTO users(id,email,phone) VALUES (2,'other@example.test','+8613800000001')",
+        &[],
+    )
+    .await
+    .unwrap();
+    for sql in [
+        "UPDATE users SET phone=NULL WHERE id=1",
+        "UPDATE users SET phone='13800000001' WHERE id=1",
+        "UPDATE users SET phone='+8613800000001' WHERE id=1",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+        app.call(admin.request("PATCH", path, change.clone()))
+            .await
+            .unwrap()
+            .assert_status(422);
+        app.call(admin.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .assert_json_path("data.values", &original);
+    }
+    assert!(phone.0.lock().unwrap().is_empty());
+    db.statement("DELETE FROM users WHERE id=2", &[])
+        .await
+        .unwrap();
     for (driver, status) in [("log", 422), ("fixture", 204)] {
         config
             .set(

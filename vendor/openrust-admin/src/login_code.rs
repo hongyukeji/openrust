@@ -105,6 +105,58 @@ struct Input {
     code: Option<String>,
 }
 
+fn valid_destination(method: &str, address: &str) -> bool {
+    !address.is_empty()
+        && address.len() <= 254
+        && !address.chars().any(char::is_whitespace)
+        && !address.chars().any(char::is_control)
+        && match method {
+            "sms_code" => {
+                address.starts_with('+')
+                    && openrust::notifications::sms::international_number(address).is_ok()
+            }
+            "email_code" => openrust::validation::valid_email(address),
+            _ => false,
+        }
+}
+
+#[cfg(feature = "settings")]
+pub(super) async fn has_destination(
+    request: &mut Request,
+    policy: &Security,
+) -> Result<bool, HttpError> {
+    let Some(id) = openrust::auth::user_id(request)
+        .await?
+        .and_then(|(value, _)| value.as_i64())
+    else {
+        return Ok(false);
+    };
+    for (active, method, field) in [
+        (policy.email_code, "email_code", "email"),
+        (policy.sms_code, "sms_code", "phone"),
+    ] {
+        if !active {
+            continue;
+        }
+        let Some(row) = Db::table("users")?
+            .select([field])
+            .r#where("id", "=", id)
+            .first_row()
+            .await?
+        else {
+            return Ok(false);
+        };
+        let Some(login) = row.try_get::<Option<String>>(field)? else {
+            continue;
+        };
+        if valid_destination(method, &login) && account(request, method, &login).await? == Some(id)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 struct Target {
     method: String,
     address: String,
@@ -123,14 +175,7 @@ impl Target {
             return Err(HttpError::NotFound);
         }
         let address = input.login.trim().to_owned();
-        if address.is_empty()
-            || address.len() > 254
-            || address.chars().any(char::is_control)
-            || (method == "sms_code"
-                && (!address.starts_with('+')
-                    || openrust::notifications::sms::international_number(&address).is_err()))
-            || (method == "email_code" && !address.contains('@'))
-        {
+        if !valid_destination(&method, &address) {
             return Err(openrust::abort(422).into());
         }
         let encrypter = App::make::<Encrypter>().await?;
@@ -157,47 +202,53 @@ impl Target {
             session,
         })
     }
-    async fn account(&self, request: &mut Request) -> Result<Option<i64>, HttpError> {
-        let field = if self.method == "email_code" {
-            "email"
-        } else {
-            "phone"
-        };
-        let rows = Db::table("users")?
-            .select(["id", field])
-            .r#where(field, "=", self.address.clone())
-            .limit(2)
-            .get_rows()
-            .await?;
-        let [row] = rows.as_slice() else {
-            return Ok(None);
-        };
-        if row.try_get::<String>(field)? != self.address {
-            return Ok(None);
-        }
-        let id = row.try_get::<i64>("id")?;
-        let provider = Auth::session_guard(request, None)?.get_provider();
-        let Some(user) = provider
-            .retrieve_by_id(&AuthIdentifier::Integer(id))
-            .await?
-        else {
-            return Ok(None);
-        };
-        let matches = match user.get_auth_identifier() {
-            AuthIdentifier::Integer(v) => v == id,
-            AuthIdentifier::UnsignedInteger(v) => v == id as u64,
-            _ => false,
-        };
-        if !matches
-            || super::session::suspended_id(id).await?
-            || !Gate::for_user(Some(user.into()))?
-                .allows("admin.access", &[])
-                .await?
-        {
-            return Ok(None);
-        }
-        Ok(Some(id))
+}
+async fn account(
+    request: &mut Request,
+    method: &str,
+    address: &str,
+) -> Result<Option<i64>, HttpError> {
+    let field = if method == "email_code" {
+        "email"
+    } else {
+        "phone"
+    };
+    let rows = Db::table("users")?
+        .select(["id", field])
+        .r#where(field, "=", address)
+        .limit(2)
+        .get_rows()
+        .await?;
+    let [row] = rows.as_slice() else {
+        return Ok(None);
+    };
+    if row.try_get::<String>(field)? != address {
+        return Ok(None);
     }
+    let id = row.try_get::<i64>("id")?;
+    let provider = Auth::session_guard(request, None)?.get_provider();
+    let Some(user) = provider
+        .retrieve_by_id(&AuthIdentifier::Integer(id))
+        .await?
+    else {
+        return Ok(None);
+    };
+    let matches = match user.get_auth_identifier() {
+        AuthIdentifier::Integer(v) => v == id,
+        AuthIdentifier::UnsignedInteger(v) => v == id as u64,
+        _ => false,
+    };
+    if !matches
+        || super::session::suspended_id(id).await?
+        || !Gate::for_user(Some(user.into()))?
+            .allows("admin.access", &[])
+            .await?
+    {
+        return Ok(None);
+    }
+    Ok(Some(id))
+}
+impl Target {
     fn payload(&self, id: i64, nonce: &str, code: &str) -> Vec<u8> {
         format!(
             "admin:verify:v1:{}:{}:{id}:{nonce}:{code}",
@@ -256,7 +307,7 @@ pub(super) fn issue(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         let bucket = &target.bucket;
         reserve(&format!("{bucket}:interval"), 1, policy.code_interval).await?;
         reserve(&format!("{bucket}:daily"), policy.code_daily, 86400).await?;
-        if let Some(id) = target.account(request).await? {
+        if let Some(id) = account(request, &target.method, &target.address).await? {
             let code = digits()?;
             let nonce = openrust::str::uuid7().to_string();
             let tag = hmac::sign(&target.key, &target.payload(id, &nonce, &code));
@@ -296,7 +347,9 @@ pub(super) async fn verify(
         610,
     )
     .await?;
-    let id = target.account(request).await?.ok_or_else(denied)?;
+    let id = account(request, &target.method, &target.address)
+        .await?
+        .ok_or_else(denied)?;
     hmac::verify(&target.key, &target.payload(id, nonce, &code), &tag).map_err(|_| denied())?;
     // 并发校验仅一次可取得消费标记；不依赖非原子的读取后删除。
     if !Cache::add(

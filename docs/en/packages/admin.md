@@ -146,6 +146,8 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 ### Password and passwordless sign-in {#login-methods}
 
+When saving a code-only policy, Admin checks that at least one enabled destination on your own account is valid and uniquely bound. An absent, malformed or shared destination cannot be your only sign-in method. A 422 leaves the previous settings in effect. This check sends no messages; test delivery in a separate browser session before switching.
+
 In Registration & security, enable `password_login`, `sms_code` and `email_code` independently. Only passwords are enabled by default. `login_mode` limits password identifiers only. The UI hides tabs for a single method. Bind unique, trusted destinations and test delivery before disabling passwords. A code is a standalone credential, not a second factor. Host-managed sign-in continues to use the host pipeline.
 
 Enable and test Admin SMTP in Mail & SMS before enabling email codes. Disable email codes before disabling or resetting SMTP. For SMS, enable the [SMS extension](../digging-deeper/sms.md), select a non-`log` driver, include `phone` in `admin.login_fields`, and store international numbers starting with `+` and a country code. Use text delivery or set `admin.sms_template` to an approved template ID accepting a named `code` parameter.

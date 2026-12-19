@@ -105,6 +105,20 @@ impl crate::SettingsPage for Security {
             Ok(())
         })
     }
+    fn validate_actor<'a>(
+        &'a self,
+        request: &'a mut openrust::http::Request,
+    ) -> HttpFuture<'a, Result<(), HttpError>> {
+        Box::pin(async move {
+            if !self.password_login
+                && !super::session::host_login()?
+                && !super::login_code::has_destination(request, self).await?
+            {
+                return Err(openrust::abort_with(422,"关闭密码登录前，请为当前账号绑定唯一的可用邮箱或国际格式手机号，并启用对应验证码登录").into());
+            }
+            Ok(())
+        })
+    }
     const FIELDS: &'static [crate::Field] = &[
         crate::Field::new("password_login", "密码登录")
             .kind(crate::FieldType::Boolean)

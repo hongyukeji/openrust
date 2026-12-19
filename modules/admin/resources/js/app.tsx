@@ -780,7 +780,9 @@ function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginCo
     const impact=language==='zh-Hans'?`后台新密码至少 ${min} 个字符，已有密码继续有效。内置登录按账号和 IP 在 ${seconds} 秒内最多允许 ${attempts} 次失败。宿主接管登录时使用宿主的限流规则。`:language==='zh-Hant'?`後台新密碼至少 ${min} 個字元，已有密碼繼續有效。內建登入依帳號與 IP 在 ${seconds} 秒內最多允許 ${attempts} 次失敗。宿主接管登入時使用宿主的限流規則。`:`New Admin passwords require ${min} characters. Existing passwords remain valid. Built-in login allows ${attempts} failures per account and IP in ${seconds} seconds. Host login uses its own limits.`
     const fields=context&&selectedMethods(context,String(values.login_mode))
     const enabled=[values.password_login&&fields?.length&&loginLabel(fields),values.sms_code&&smsMethod,values.email_code&&emailMethod].filter(Boolean)
-    return <Alert type={enabled.length||context?.host_login?'info':'warning'} showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<strong className="login-impact">{effectiveLabel}: {enabled.join(' · ')||chooseMethod}</strong>}/>
+    const codeOnly=!values.password_login&&!context?.host_login
+    const reminder=language==='zh-Hans'?'关闭密码登录前，请确认当前账号已绑定唯一的收件地址，并已实际收到验证码。':language==='zh-Hant'?'關閉密碼登入前，請確認目前帳號已綁定唯一的收件地址，且已實際收到驗證碼。':'Before disabling passwords, check that your account has a unique destination and that you have received a code.'
+    return <Alert type={codeOnly||(!enabled.length&&!context?.host_login)?'warning':'info'} showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<><strong className="login-impact">{effectiveLabel}: {enabled.join(' · ')||chooseMethod}</strong>{codeOnly&&<div>{reminder}</div>}</>}/>
 }
 
 const [layoutLabel,markLabel,brandHint]=language==='zh-Hans'?['默认布局','工作区账号水印','刷新后生效。桌面布局可由个人偏好覆盖；水印显示当前账号编号。']:language==='zh-Hant'?['預設版面配置','工作區帳號浮水印','重新整理後生效。個人偏好可覆寫桌面配置；浮水印顯示目前帳號編號。']:['Default layout','Workspace account watermark','Reload to apply. Personal preferences override the desktop layout. The watermark shows the signed-in account ID.']

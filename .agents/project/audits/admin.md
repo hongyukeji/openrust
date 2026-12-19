@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03 仅验证码登录的操作者绑定检查
+
+设置保存和恢复增加默认空实现的 `SettingsPage::validate_actor`。内置登录关闭密码时，使用验证码认证本身的地址格式、唯一账号、Provider、停用和 Gate 检查，至少一个启用渠道须匹配当前操作者。检查不发送消息，不能替代真实投递测试。宿主登录仍由宿主接管。
+
+macOS SQLite：全特性模块 38 通过、3 忽略，验证空手机号、非国际格式、重复绑定、日志驱动均返回 422，配置不变，唯一号码可保存。纯 API、`admin,admin-excel,blog,forum` 数据库会话与队列 Chromium 通过，SMTP 收码后验证仅邮件登录及恢复密码，覆盖警告文案。前端、双包严格 Clippy、格式、三语通过。18889 副本未绑定号码拒绝切到仅短信，补绑后同一表单重试成功，官方 Telnyx 本地模拟移动端登录通过。18888 `app-KIdpSao9.js`，`before-otpguard.sqlite` 核对 38 表一致。未验证公网短信及外部邮件投递。
+
 ## 2026-12-19 U06 博客与论坛按读取范围导出 Excel
 
 两模块声明 `Resource::EXPORT`，复用资源列表、查询筛选、作者隔离、读取范围、独立导出能力和审计。`admin,admin-excel,blog,forum` 的 `tests/admin_databases.py --require-modules` 在 SQLite、独立 MySQL、PostgreSQL 的双 HTTP 进程上检查两个真实工作簿：仅有列表权限 403、关键字过滤、移出分组后原记录消失、恢复成员后重新可见、正文及作者编号未导出、审计 200／403。`tests/admin_install.py --database-sessions --database-queue --browser --module blog --module forum` 在启用和关闭 `admin-excel` 两种构建通过，Chromium 创建后下载并解包核对，关闭时隐藏入口。四包严格 Clippy、工作区格式和三语内容检查通过。
