@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 中文输入法选词保护 {#ime-edit}
+
+- 从 `314824822` 复现。按 [Chromium 输入协议](https://chromedevtools.github.io/devtools-protocol/tot/Input/) 用 `Input.imeSetComposition` 启动中文候选输入。原行内编辑器在 `isComposing` 为真时响应 Escape 退出、Enter 提交。资源、行内及动作表单在捕获阶段隔离这两个组合按键，只阻止 Enter 的默认提交。
+- 守卫隔离源码 `npm run build`、`cargo build --locked --features admin,blog,forum`、`python3 -B tests/admin_relations.py <制品>`。真实 Chromium 登录后在行内、主表分步标题和子项输入中文，观察到两次组合按键、零次提交，继续选词、输入和正常保存或取消。核对四档宽度及关联回填。`--final-checks` 和三语文档构建、6918 个锚点检查通过。
+- 最终退出 0。`target/tmp/admin-relations/{ime47probe,ime47enter,ime47stable,ui47,combined47,browser47b,b47-strict,docs47}.log`。动作表单共用处理函数，未单独模拟其组合输入。未覆盖系统原生输入法、Safari 和 Windows。
+
 ## 2026-12-20 字段控件和关联整单回滚 {#choice-controls}
 
 基于 `794bfe6e9`。复用已锁定 Ant Design 6.7.4 的[单选按钮](https://ant.design/components/radio/)和[复选框](https://ant.design/components/checkbox/)，参考 [Filament 4.x Radio](https://filamentphp.com/docs/4.x/forms/radio)。`Field::radio()` 和 `checkbox()` 共用字段的类型校验、翻译、禁用选项与权限，默认不附加控件信息。直接构造 `Field` 字面量需补 `control: None`，推荐用 `Field::new`。

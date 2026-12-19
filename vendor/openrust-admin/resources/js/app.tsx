@@ -112,6 +112,13 @@ function formPayload(values:Record<string,unknown>,fields?:Field[],form?:Schema[
     return changes
 }
 
+// 输入法仍在选词时，不让回车提交表单或让 Esc 关闭编辑器。
+function protectComposition(event: React.KeyboardEvent) {
+    if (!event.nativeEvent.isComposing || !['Enter','Escape'].includes(event.key)) return
+    event.stopPropagation()
+    if (event.key === 'Enter') event.preventDefault()
+}
+
 function fieldInput(f: Field, form?:Schema['form'], step=false) {
     const property = form?.properties[f.name]
     const max = property?.maxLength
@@ -452,7 +459,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         return controls
     }
     const inputs=panel && panel.mode!=='view' && inputsFor(panel)
-    const fields = panel && inputs && <Form key={formRevision} disabled={saving} onSubmitCapture={event=>{
+    const fields = panel && inputs && <Form key={formRevision} disabled={saving} onKeyDownCapture={protectComposition} onSubmitCapture={event=>{
         if(flow.current?.advance()){event.preventDefault();event.stopPropagation()}
     }} onFinishFailed={({errorFields})=>{
         submitTo.current='return'
@@ -514,7 +521,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 onOpenChange={open=>{
                     if(!saving)setInline(previous=>open?{field:f.name,row,editor:React.createRef<FormInstance>()}:previous?.field===f.name&&previous.row.id===row.id?undefined:previous)
                 }}
-                content={active&&<Form ref={inline?.editor} name={`inline_${active.id}_${f.name}`} className="inline-editor" layout="vertical" clearOnDestroy
+                content={active&&<Form ref={inline?.editor} name={`inline_${active.id}_${f.name}`} className="inline-editor" layout="vertical" clearOnDestroy onKeyDownCapture={protectComposition}
                     initialValues={{[f.name]:active[f.name]}} disabled={saving}
                     onDoubleClick={e=>e.stopPropagation()}
                     onKeyDown={e=>{if(e.key==='Escape'&&!saving){e.stopPropagation();setInline(undefined)}}}
@@ -660,7 +667,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
         <Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
-            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy
+            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy onKeyDownCapture={protectComposition}
                 onFinish={values=>mutate(command.path,'POST',{...formPayload(values,command.action.fields,command.action.form),...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
                 {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}
                 {command.action.fields?.map(f=>fieldInput(f,command.action.form))}

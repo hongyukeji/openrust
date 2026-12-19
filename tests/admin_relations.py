@@ -244,6 +244,8 @@ def inline_edit(page,base,api):
     change.press('Enter')
     expect(quick).to_have_count(1)
     expect(value).to_have_value(title)
+    compose(page,value,'行内草稿')
+    assert api.call(path)['data']['title'] == title
     value.fill('Cancelled')
     value.press('Escape')
     expect(quick).not_to_be_visible()
@@ -297,6 +299,34 @@ def inline_edit(page,base,api):
     print('Inline text and dictionary updates, cancellation, validation, stale draft and narrow screen PASS',flush=True)
 
 
+def compose(page, field, prefix):
+    # 通过 Chromium 输入法协议生成组合事件，并确认选词按键没有进入表单提交。
+    field.fill(prefix)
+    field.evaluate("""element => {
+        element.probe = {keys:[], submits:0}
+        const inspect=event=>{
+            if (event.target===element && event.isComposing) element.probe.keys.push(event.key)
+            if (element.probe.keys.length===2) document.removeEventListener('keydown',inspect,true)
+        }
+        document.addEventListener('keydown',inspect,true)
+        element.form.addEventListener('submit',()=>element.probe.submits++,{once:true})
+    }""")
+    cdp = page.context.new_cdp_session(page)
+    try:
+        cdp.send('Input.imeSetComposition',dict(text='候选',selectionStart=2,selectionEnd=2))
+        expect(field).to_have_value(prefix+'候选')
+        page.keyboard.press('Escape')
+        expect(field).to_be_focused()
+        cdp.send('Input.imeSetComposition',dict(text='编辑',selectionStart=2,selectionEnd=2))
+        page.keyboard.press('Enter')
+        expect(field).to_be_focused()
+        cdp.send('Input.insertText',dict(text='编辑完成'))
+        expect(field).to_have_value(prefix+'编辑完成')
+        assert field.evaluate('element=>element.probe') == dict(keys=['Escape','Enter'],submits=0)
+    finally:
+        cdp.detach()
+
+
 def editor(page, port, api, out, linked_summary, external, conditional):
     base = f'http://localhost:{port}/admin'
     page.set_default_timeout(8000)
@@ -330,6 +360,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(basics.get_by_text('Article details',exact=True)).to_be_visible()
     expect(basics.locator('input#title')).to_have_count(1)
     expect(basics.locator('#summary')).to_have_count(1)
+    compose(page,page.locator('input#title'),'主表标题')
     page.locator('input#title').fill('Research draft')
     maximize=page.locator('.page-body button[aria-label="Full screen"]')
     maximize.click()
@@ -373,6 +404,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     save = page.locator('.editor-actions button[type=submit]')
     add.click()
     expect(page.locator('#references_0_title')).to_be_focused()
+    compose(page,page.locator('#references_0_title'),'子项')
     page.locator('#references_0_title').fill('Research')
     expect(refs.get_by_role('radio',name='Web').first).to_be_checked()
     save.click()

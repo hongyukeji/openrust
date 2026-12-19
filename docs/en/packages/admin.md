@@ -708,6 +708,8 @@ Use `const SEARCH: &'static [&'static str] = &["title", "summary"];` inside `imp
 
 Declare `const INLINE_EDIT: &'static [&'static str] = &["title"];` to edit an article title in the grid. Forum topics use the same editor for the topic type. Use a versioned, non-tree resource and fields present in both the grid and form. Text areas and conditionally required targets are excluded. The schema lists fields under `inline_edit` only for users with view, update and field read/write access. Click the pencil to edit, or press Esc to cancel. Saving submits only that field and the row version. Validation errors appear beside the input. On a version conflict, copy the draft before refreshing and comparing the new value.
 
+While an input method is composing text, Enter and Esc do not submit the resource form, advance a step or cancel an inline edit. After composition ends, press Enter to save the inline edit or Esc to discard it.
+
 Declare `const RANGE_FILTERS: &'static [&'static str] = &["id"];` in `impl Resource`. Use `GET /blog-articles?min[id]=20&max[id]=40&search=Rust` to match IDs 20 through 40 inclusive. Either bound can be omitted. Equal bounds select one value. Use readable integer columns in a non-tree grid and canonical signed 64-bit decimal values without extra leading zeros. Undeclared or inaccessible columns, overflow and reversed bounds return 422. The list, trash and export share the same conditions. Saved filters retain the bounds.
 
 Drag the divider at the end of a resource column heading to resize it. You can also
