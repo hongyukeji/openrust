@@ -297,6 +297,8 @@ pub fn register_replay_policy(
 
 申请成功后会登记一个新代次，并交由 `webhook-client:recover` 派发。恢复命令和 Worker 都会再次核对应用策略。旧代次的队列任务无法领取该记录。重放沿用原接收 ID、验签历史和原始载荷。审计记录随接收记录保留，业务副作用仍需由消费方保证幂等。
 
+如果最后一次自动补派仍在等待确认，请等派发租约到期后再次运行 `webhook-client:exhausted`。重放申请获准后，旧代次迟到的确认无法取消新代次的派发。新旧消息可能同时留在队列中，继续操作前请用 `webhook-client:inspect` 核对接收记录的代次和处理状态。
+
 ### 清理过期接收记录 {#retention}
 
 包级 `delete_after_days` 默认 30 天，设为 `null` 可停用保留期清理。应用可通过调度器定时运行 Artisan 命令。传入接收记录的可信 scope，可用 `--database` 选择具名连接。

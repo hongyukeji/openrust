@@ -297,6 +297,8 @@ pub fn register_replay_policy(
 
 A successful request records one new generation and makes its intent available to `webhook-client:recover`. That command and the worker check the application policy again. Earlier queued generations cannot claim the receipt. Replay keeps the original receipt ID, verification history and payload. Audit entries follow the receipt’s retention, and business side effects still require idempotency.
 
+If the last automatic redelivery is still awaiting confirmation, wait for its dispatch lease to expire and run `webhook-client:exhausted` again. Once replay is accepted, a late confirmation from the previous generation cannot cancel the new dispatch. Old and new messages may coexist in the queue. Use `webhook-client:inspect` to check the receipt’s generation and processing state before taking further action.
+
 ### Prune old receipts {#retention}
 
 The package’s `delete_after_days` defaults to 30. Set it to `null` to disable retention cleanup. The application chooses when to run the Artisan command, for example from its scheduler. Use the trusted receipt scope and optionally select a named database connection with `--database`.
