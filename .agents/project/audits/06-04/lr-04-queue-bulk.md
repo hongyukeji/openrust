@@ -2,7 +2,25 @@
 
 初版对照 `7837d40d8`，本轮按 v0.3.0 复核。[公开入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue.rs#L719-L720)对应 `openrust::queue::bulk`，复用 `IntoJobs`。等待 `PendingBulk` 得到 `Result<Vec<JobId>>`，ID 顺序与输入一致。`on_connection` 和 `on_queue` 按需覆盖目标。按连续目标分组，同步、防抖和唯一任务走单条路径。数据库多行写入、Redis 脚本合并通知，需逐条事件时回退，SQS 复用 `send_batch`。[驱动默认方法](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/driver.rs#L116)对应本仓 `contracts/queue/queue_contract.rs`，自定义驱动默认依次 `push`。
 
-以下实测范围限定 Windows x64 开发快照。自定义驱动的部分写入及事件顺序、托管 SQS、跨主机和最终制品验收仍需分别核对。
+以下实测范围限定 Windows x64 开发快照。托管 SQS、跨主机和最终制品仍需分别验收。
+
+## 默认批量写入与入队事件
+
+从已推送的 `c32cbbdca` 接续。固定版 [Driver::bulk](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/driver.rs#L114-L122) 顺序写入，遇到驱动错误停止，已成功的任务可能留在队列中。对照本仓 `QueueManager::flush_bulk` 与 `QueueContract::bulk`，保留按组准备和顺序写入，不由管理器补造驱动确认。
+
+影响范围为数据库及 Redis 的即时、延迟和逐项批量写入。此前 `JobQueued` 监听器报错会把已经写入的任务当作派发失败，可能触发故障转移。沿用 [Horizon 与其他驱动的确认处理](../extension-parity.md)，写入前拒绝和驱动错误继续传播，写入后观察失败记日志。保留签名、事件载荷和数据库事务边界，写入事件不代表外层事务提交。
+
+2026-12-19 Windows x64，沿用下节的 Rust 1.99.0、锁文件、隔离源码与构建守卫。以下测试通过 `--manifest-path` 选择快照并使用 `--locked --offline`，日志在 `target/tmp/rel-win-flow-86f9/`。
+
+- 修复前 `cargo test -p openrust-framework --no-default-features --test queues custom_bulk_preserves_accepted_jobs_when_observers_fail -- --exact --nocapture` 在 SQLite 上把确认监听器错误返回为存储失败。Horizon 的 `redis_chain_publishes_successor_events_at_atomic_queue_boundary` 在 Redis 8.12.0 的 `post-error` 分组收到 `Backend { source: InvalidPayload }`。见 `obs-before.log` 和 `obs-h-red.log`。
+- 修复后同一用例在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过一次。后两者由 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 将隔离服务地址映射到 `TEST_BULK_DATABASE_URL`。通过 `QueueManager::extend` 注册委托数据库的自定义连接。写前拒绝时无记录；三项准备后驱动拒绝第二项，只有第一项收到确认且可领取。写后观察失败时两项均可按序领取，业务 UUID 与驱动 ID 分别一致。备用连接未重复写入，事务内延迟任务回滚后队列为空。见 `obs-after.log`、`dispatch-*-obs.log`。
+- `queues` 的 `database_queue_over_http_on_*` 在三库均通过，MySQL 和 PostgreSQL 分别映射 `TEST_ELOQUENT_MYSQL_URL`、`TEST_QUEUE_POSTGRES_URL`。自定义驱动 HTTP、应用间隔离及 Provider 注册检查通过。见 `obs-extra.log`、`dispatch-*-obs-http.log`。
+- `cargo test -p openrust-horizon --test runtime --no-run` 后用 `vendor/openrust-horizon/tests/redis_acceptance.py -- <测试程序> --ignored --exact <用例> --nocapture` 为每项单独启动 Redis 8.12.0。上述任务链用例确认写前失败无任务，写后监听器失败仍得到两对 `JobPending` 与 `JobPushed`，队列深度依次为 1、2，按驱动 ID 领取删除后为空。经 HTTP 及 `horizon:work` 复验后继任务。`redis_public_transport_events_follow_writes_reservations_and_commit` 与 `failover_selects_deferred_target_before_commit_and_surfaces_its_write_error` 均通过。见 `obs-h-green.log`、`obs-h-transport.log`、`obs-h-failover.log`。
+- Beanstalkd 1.12 使用 WSL2 Ubuntu 24.04 软件包 `1.12-2`，核对 APT 索引 SHA-256 后仅在临时目录解包，独立回环端口设置 `TEST_BEANSTALKD_PORT` 和 `REQUIRE_QUEUE_BEANSTALKD=1`。`queues` 的 `beanstalkd_relative_retry_window_over_http` 通过，已停止临时实例。见 `obs-bean.log`。
+- `cargo test -p openrust-framework --no-default-features --features sqs --test cloud` 的 8 项通过，包含回环服务部分拒绝时只确认成功项、观察失败不覆盖原始拒绝。见 `obs-sqs.log`。未访问托管服务。
+- 关闭默认功能复验 `queue_sizes` 的 `bulk_preserves_http_context_until_independent_worker`，SQLite 的 HTTP 派发与独立 Worker 消费通过。见 `obs-worker.log`。
+- Rust 1.100.0 按 metadata 的 edition 分组执行工作区 rustfmt 检查，41 个成员、866 个目标通过。`cargo clippy --workspace --all-targets --locked -- -D warnings`、关闭默认功能的 `queues` 与单开 `sqs` 的 `cloud` 严格检查通过。品牌工具保留 65 行来源、许可及外部契约。见 `obs-fmt.log`、`obs-clippy*.log`、`obs-brand.log`。
+- 三语同步说明部分发送及重试前核对要求。`npm.cmd --prefix docs run build` 通过，Edge 的 `check_browser.mjs` 桌面及移动端共 12 组通过，`check_scope.mjs` 在 `/` 和 `/docs/` 各通过 6,828 个章节锚点。见 `docs-obs.log`、`browser-obs.log`、`scope-obs.log`。
 
 ## v0.3.0 派发上下文与事务边界
 

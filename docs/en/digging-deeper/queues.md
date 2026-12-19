@@ -28,7 +28,7 @@ Typed job dispatch resolves the connection and queue before registering an after
 
 On each run the scheduler borrows the registered job, encodes its input and selects the destination. The job does not need to implement `Clone`. Changing the default connection affects the next run. A pending dispatch keeps the application and destination selected for that run.
 
-Use `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` to dispatch independent jobs and get their IDs in input order. Without `on_queue`, each job keeps its own queue. A bulk dispatch accepts a single job, a tuple or an iterator of jobs, but not a batch. It creates no batch record. Dispatch waits for transaction commit and is skipped on rollback. Earlier groups may already be queued if a later group fails.
+Use `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` to dispatch independent jobs and get their IDs in input order. Without `on_queue`, each job keeps its own queue. A bulk dispatch accepts a single job, a tuple or an iterator of jobs, but not a batch. It creates no batch record. Dispatch waits for transaction commit and is skipped on rollback. A failure can leave earlier jobs queued, even within the same group. Check which jobs were accepted before retrying.
 
 For database and Redis queues, awaiting a typed job dispatch or `queue::bulk` inside a transaction captures the current public and hidden log context. Changes made later in the transaction do not reach those jobs. Hidden fields travel with the job, so keep credentials out of them.
 
@@ -259,6 +259,10 @@ Build a connection with `ConnectionConfig::custom("reports").queue("exports").se
 In a service provider, register a connector with `Queue::extend("custom", connector)?`, then set a named connection's `driver` to `custom` in `config/queue.rs`. The connector receives the application container, the connection name and the full connection configuration. Return an `Arc<dyn openrust::contracts::queue::Queue>` whose connection name and default queue match the configuration.
 
 Connections are cached per application. Concurrent first resolution may construct more than one candidate, so factories must tolerate retries. Custom queue drivers support dispatch and reservation. Batches use the built-in database, Redis, Beanstalkd, or SQS drivers.
+
+For consecutive jobs on the same connection and queue, `queue::bulk` emits `JobQueueing` for each job before handing the group to the driver. The default `bulk` calls `push` in order and stops at the first error. An intent event alone does not prove that a job was stored.
+
+The database and Redis drivers emit `JobQueued` after a successful write, with the transport ID. A failing listener at this point is logged and does not trigger a retry or failover. A database write in an open transaction can still roll back.
 
 ## Additional queue connections {#additional-queue-connections}
 

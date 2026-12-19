@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 修复数据库及 Redis 写入后监听器报错导致派发误判失败的问题。Windows x64 已验三库自定义驱动部分写入、故障转移与回滚，Horizon、Beanstalkd 和 SQS 回环回归通过。上一批 `c32cbbdca` 已推送 origin/main。继续核对持久化工作流重放、重复唤醒和租约竞争，跨主机、托管 SQS 与最终制品另验。[验收记录](audits/06-04/lr-04-queue-bulk.md#默认批量写入与入队事件)
+
 2026-12-19 P0-04／LR-04 已修复事务提交前后单条与批量派发的上下文串用。Windows x64 已验三库、Redis、独立 Worker、混合派发、保存点及 SQS 回环部分拒绝。硬超时回归 `052ccfccd` 已推送 origin/main。继续核对自定义驱动默认批量写入与事件，跨主机、托管 SQS 和最终制品另验。[批量派发](audits/06-04/lr-04-queue-bulk.md)
 
 2026-12-19 P0-04／LR-04 Windows x64 SQLite、MySQL、PostgreSQL、Redis 的类型化任务硬超时与重启已验，失败回调保留实际时限，隔离进程回收后无重复消费。SQS 协议回归 `9d4147594` 已推送 origin/main。剩余跨主机、其他平台和最终制品按 P0-04、REL-V01 接续。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)

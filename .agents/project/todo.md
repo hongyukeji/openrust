@@ -566,7 +566,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 类型化派发的 SQS FIFO 与标准队列请求通过本机协议验收，托管服务按外部组合另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)
 - [x] Windows x64 三库及 Redis 已验类型化任务硬超时的执行进程回收、失败回调和重启无重复消费。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)
 - [x] Windows x64 独立任务批量派发已验 HTTP、QueueFake、三库、Redis、独立 Worker 和 SQS 回环部分拒绝。事务内单条与批量派发均保留派发时的上下文。[验收记录](audits/06-04/lr-04-queue-bulk.md)
-- [ ] 对照自定义队列驱动默认 `bulk` 的部分写入与事件顺序，复验真实扩展消费者。托管 SQS 及最终制品按交付组合另验。[接续范围](audits/06-04/lr-04-queue-bulk.md)
+- [x] Windows x64 三库已验自定义驱动默认 `bulk` 的部分写入、事件顺序和确认后监听器失败，Horizon 已验 Redis 批量写入与任务链。[验收记录](audits/06-04/lr-04-queue-bulk.md#默认批量写入与入队事件)
+- [ ] 托管 SQS、跨主机及最终制品按交付组合复验批量派发。[接续范围](audits/06-04/lr-04-queue-bulk.md)
 - [x] 队列状态计数及过期租约分类已在 Windows x64 通过三库和 Redis 的 HTTP、Artisan 及独立 Worker 验收，SQS 估算标记通过本机协议夹具。[验收记录](audits/06-04/lr-04-queue-sizes.md)
 - [ ] 追踪跨度。托管监控摄取与最终制品转 LOG-S01，复用本地字段及协议证据。 [阶段证据](audits/todo-2026-12-16.md#记录-1127)
 

@@ -36,7 +36,8 @@ use super::{
     DatabaseQueue, DispatchOptions, DispatchResult, JobPopCallback, Payload, Queue, QueueError,
     QueueResult, SyncQueue, backend,
     events::{
-        JobRetryRequested, QueuePaused, QueueResumed, QueuesPaused, QueuesResumed, UniqueJobSkipped,
+        JobQueued, JobRetryRequested, QueuePaused, QueueResumed, QueuesPaused, QueuesResumed,
+        UniqueJobSkipped,
     },
     failed::{FailedJob, FailedJobProviderInterface},
     new_id, queue_name,
@@ -753,8 +754,30 @@ impl QueueManager {
         Ok(dispatcher.observes(name))
     }
 
+    pub(super) async fn observe_queued(
+        &self,
+        connection: &str,
+        queue: &str,
+        id: &str,
+        payload: Cow<'_, Payload>,
+    ) {
+        match self.observes_worker_event(JobQueued::NAME) {
+            Ok(true) => {
+                self.observe_confirmed_event(JobQueued {
+                    connection_name: connection.into(),
+                    queue: queue.into(),
+                    id: id.into(),
+                    job: payload.into_owned(),
+                })
+                .await;
+            }
+            Ok(false) => {}
+            Err(error) => self.report_confirmed_event_error(&error).await,
+        }
+    }
+
     pub(super) async fn observe_confirmed_event(&self, event: impl Event) {
-        // Redis 已完成变更，监听器错误不能掩盖传输结果。
+        // 驱动已完成写入，不能因监听器报错触发重试或故障转移。
         if let Err(error) = self.emit_control_event(event).await {
             self.report_confirmed_event_error(&error).await;
         }

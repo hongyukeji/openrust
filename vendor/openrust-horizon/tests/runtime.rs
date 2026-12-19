@@ -3572,6 +3572,42 @@ async fn redis_chain_publishes_successor_events_at_atomic_queue_boundary() {
             .unwrap();
     }
 
+    // 批量逐条写入时，写入前拒绝必须中止，写入后的观察失败不能让调用方重发。
+    let jobs = [
+        Payload::new("head", json!({"index": 1})).unwrap(),
+        Payload::new("head", json!({"index": 2})).unwrap(),
+    ];
+    assert!(queue.bulk("pre-error", &jobs).await.is_err());
+    assert_eq!(queue.size(Some("pre-error")).await.unwrap(), 0);
+    queue.bulk("post-error", &jobs).await.unwrap();
+    let accepted = {
+        let rows = listener.observations.lock().unwrap();
+        let [rejected, pending, pushed, second_pending, second_pushed] = rows.as_slice() else {
+            panic!("批量投递事件不符合预期 {rows:?}");
+        };
+        assert_eq!(rejected.name, "JobPending");
+        assert_eq!(rejected.queue, "pre-error");
+        for (before, after, job) in [
+            (pending, pushed, &jobs[0]),
+            (second_pending, second_pushed, &jobs[1]),
+        ] {
+            assert_eq!(before.name, "JobPending");
+            assert_eq!(after.name, "JobPushed");
+            assert_eq!(before.id, after.id);
+            assert_eq!(after.uuid, job.uuid());
+        }
+        assert_eq!(pushed.counts, Some((1, 0, 0)));
+        assert_eq!(second_pushed.counts, Some((2, 0, 0)));
+        [pushed.id.clone(), second_pushed.id.clone()]
+    };
+    for id in accepted {
+        let mut job = queue.pop_now(Some("post-error")).await.unwrap().unwrap();
+        assert_eq!(job.get_job_id(), id);
+        job.delete().await.unwrap();
+    }
+    assert_eq!(queue.size(Some("post-error")).await.unwrap(), 0);
+    listener.observations.lock().unwrap().clear();
+
     app.get("/api/dispatch-chain").await.unwrap().assert_ok();
     app.artisan([
         "horizon:work",
