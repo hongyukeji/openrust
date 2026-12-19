@@ -1173,6 +1173,10 @@ async fn account_creation_commits_with_role_and_limits_profile_edits() {
         .await
         .unwrap()
         .assert_status(422);
+    app.call(admin.request("GET", "roles/members?created_from=2024-01-01", json!({})))
+        .await
+        .unwrap()
+        .assert_status(422);
     for (name, abilities) in [
         ("成员专员", json!(["admin.access", "admin.users.manage"])),
         ("无准入", json!(["report.view_any"])),

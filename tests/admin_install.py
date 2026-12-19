@@ -367,6 +367,13 @@ def run(root, args):
         request(move,409,{'ids':[1,999999]},csrf)
         request(archive+'/members',204,{'ids':[2]},csrf,'PUT')
         directory_path=api+'roles/members?group_id='
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute("UPDATE users SET created_at='2024-02-29 23:59:59.999' WHERE id=2")
+        member_dates=api+'roles/members?'
+        for dates,expected in [('created_from=2024-02-29&created_through=2024-02-29',[2]),('created_from=2024-03-01',[]),('created_through=2024-02-28',[]),(f'group_id={dest}&created_from=2024-02-29&status=unassigned',[2])]:
+            assert [r['id'] for r in json.loads(request(member_dates+dates))['data']['items']]==expected
+        for invalid in ('created_from=2023-02-29','created_through=2024-03-01T00:00:00','created_from=2024-03-01&created_through=2024-02-29'):
+            request(member_dates+invalid,422)
         for bad in ('-1','unknown','999999'):
             request(directory_path+bad,422)
         assert json.loads(request(directory_path+'0'))['meta']['total']==0
@@ -899,6 +906,13 @@ def run(root, args):
                 page.goto(base+'/admin?tab=page-U01')
                 grid=page.locator('.member-grid')
                 expect(grid.locator('tbody')).to_contain_text('Review team')
+                page.get_by_label('Created through',exact=True).fill('2024-02-28')
+                expect(grid.locator('.ant-empty')).to_be_visible()
+                page.reload()
+                expect(page.get_by_label('Created through',exact=True)).to_have_value('2024-02-28')
+                expect(grid.locator('.ant-empty')).to_be_visible()
+                page.get_by_label('Created through',exact=True).fill('')
+                expect(grid.locator('tbody')).to_contain_text('Reader')
                 if not args.fortify:
                     expect(grid.locator('tbody')).to_contain_text('127.0.0.1')
                     grid.locator('tbody tr').filter(has_text='Reader').get_by_role('button').last.click()

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01 用户创建日期筛选
+
+用户目录和精确标识查询接受 `created_from`、`created_through`，按库中日期从起日零时至止日次日零时之前过滤，保留原角色及组织等条件。无创建列时隐藏控件并拒绝筛选；历史空时间不补写。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含闰日末尾、非法日期、反向区间、分组与状态组合、空集刷新和清空。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端及三语检查通过。18889 独立副本注入日期，1440px／390px 筛选刷新及受限账号 403 通过。18888 备份部署 `app-BoUnhAHo.js`，36 表逐行一致。未验跨库时间戳转换及大表性能。
+
 ## 2026-12-19 个人登录设备与退出其他设备
 
 内置改密账号从头像菜单进入，`GET /me/devices` 以当前身份读取原生数据库会话，逐条检查守卫和凭据指纹，不返回会话编号。文件驱动明确只显示当前请求。批量退出沿用 `Auth::logout_other_devices`、密码确认、限流与写操作审计。

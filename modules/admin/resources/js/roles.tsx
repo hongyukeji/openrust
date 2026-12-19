@@ -179,7 +179,8 @@ const createdLabels:Record<typeof language,string>={
     'zh-Hans':'创建时间','zh-Hant':'建立時間',en:'Created at',ja:'作成日時',ko:'생성 일시',fr:'Créé le',de:'Erstellt am',es:'Fecha de creación',pt:'Criado em',
     it:'Data di creazione',ru:'Дата создания',ar:'تاريخ الإنشاء',hi:'बनाने का समय',id:'Dibuat pada',vi:'Ngày tạo',th:'วันที่สร้าง',tr:'Oluşturulma tarihi',nl:'Aangemaakt op',
 }
-type MemberQuery={page:number;size:number;search:string;login?:string;role?:string;group?:string;assignment?:string;status?:string;sort?:string}
+type MemberQuery={page:number;size:number;search:string;login?:string;role?:string;group?:string;assignment?:string;status?:string;sort?:string;from?:string;through?:string}
+const [createdFrom,createdThrough]=language==='zh-Hans'?['创建起日','创建止日']:language==='zh-Hant'?['建立起日','建立迄日']:['Created from','Created through']
 const resetLabels:Record<typeof language,string>={
     'zh-Hans':'重置','zh-Hant':'重設',en:'Reset',ja:'リセット',ko:'초기화',fr:'Réinitialiser',de:'Zurücksetzen',es:'Restablecer',pt:'Redefinir',
     it:'Reimposta',ru:'Сбросить',ar:'إعادة ضبط',hi:'रीसेट',id:'Atur ulang',vi:'Đặt lại',th:'รีเซ็ต',tr:'Sıfırla',nl:'Herstellen',
@@ -187,7 +188,7 @@ const resetLabels:Record<typeof language,string>={
 function memberQuery():MemberQuery {
     const params=new URLSearchParams(location.search)
     const size=Number(params.get('per_page'))
-    return {page:Number(params.get('page'))||1,size:Number.isInteger(size)&&size>0&&size<=100?size:20,search:params.get('search')??'',role:params.get('role')||undefined,group:params.get('group_id')||undefined,assignment:params.get('assignment')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined}
+    return {page:Number(params.get('page'))||1,size:Number.isInteger(size)&&size>0&&size<=100?size:20,search:params.get('search')??'',role:params.get('role')||undefined,group:params.get('group_id')||undefined,assignment:params.get('assignment')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined,from:params.get('created_from')||undefined,through:params.get('created_through')||undefined}
 }
 type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
@@ -201,7 +202,7 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
     const [search,setSearch]=useState(query.search)
     const [byLogin,setByLogin]=useState(false)
     const [checked,setChecked]=useState<number[]>([])
-    useEffect(()=>setChecked([]),[query.search,query.login,query.role,query.group,query.assignment,query.status,query.sort,query.size])
+    useEffect(()=>setChecked([]),[query.search,query.login,query.role,query.group,query.assignment,query.status,query.sort,query.size,query.from,query.through])
     const [form]=Form.useForm()
     const [saving,setSaving]=useState(false)
     const loading=!result&&!error
@@ -216,10 +217,12 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
         if(query.role)params.set('role',query.role)
         if(query.group)params.set('group_id',query.group)
         if(query.assignment)params.set('assignment',query.assignment)
+        if(query.from)params.set('created_from',query.from)
+        if(query.through)params.set('created_through',query.through)
         if(query.status)params.set('status',query.status)
         if(query.sort)params.set('sort',query.sort)
         const url=new URL(location.href)
-        for(const key of ['search','role','group_id','assignment','status','page','per_page','sort']){
+        for(const key of ['search','role','group_id','assignment','status','page','per_page','sort','created_from','created_through']){
             const value=params.get(key)
             if(value&&!(key==='page'&&value==='1'))url.searchParams.set(key,value)
             else url.searchParams.delete(key)
@@ -321,6 +324,10 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
             <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
             <Select className="member-group-filter" allowClear showSearch={{optionFilterProp:'label'}} aria-label={groupLabel} placeholder={groupLabel} value={query.group} options={[{value:'0',label:ungrouped},...(result?.groups??[]).map(g=>({value:String(g.id),label:groupName(g)}))]} onChange={group=>setQuery({...query,group,page:1})}/>
             {org&&<TreeSelect className="member-org-filter" allowClear showSearch={{treeNodeFilterProp:'title'}} treeDataSimpleMode treeData={assignmentNodes(org)} aria-label={directoryLabels.assignments} placeholder={directoryLabels.assignments} value={query.assignment} onChange={assignment=>setQuery({...query,assignment,page:1})}/>}
+            {(result?.has_created_at||query.from||query.through)&&<Space wrap>
+                <label>{createdFrom}<Input type="date" max={query.through} value={query.from??''} onChange={e=>setQuery({...query,page:1,from:e.target.value})}/></label>
+                <label>{createdThrough}<Input type="date" min={query.from} value={query.through??''} onChange={e=>setQuery({...query,page:1,through:e.target.value})}/></label>
+            </Space>}
             <Button onClick={()=>{setChecked([]);setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
             {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>

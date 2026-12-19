@@ -21,6 +21,7 @@ pulse = ["openrust-admin/pulse"]
 telescope = ["openrust-admin/telescope"]
 
 [dependencies]
+jiff = "=0.2.46"
 sysinfo = { version = "=0.38.4", default-features = false, features = ["system", "disk"] }
 tokio = { version = "1.54.1", features = ["rt", "time"] }
 regex = "1"
