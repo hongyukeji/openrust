@@ -1924,10 +1924,25 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_json_path("data", expected_menus(personal, 3));
     config.set("admin.personal_pages", json!([])).unwrap();
+    for stale in [
+        json!([{"resource":"reports","label":"周报","group":"统计"}]),
+        json!([{"resource":"reports","label":"报表","group":"商务"}]),
+        json!([layout["items"][1], layout["items"][0]]),
+    ] {
+        let items = if stale.as_array().unwrap().len() == 1 {
+            json!([layout["items"][0]])
+        } else {
+            json!([layout["items"][0], layout["items"][1]])
+        };
+        app.call(admin.request("PUT", "menus", json!({"items":items,"original":stale})))
+            .await
+            .unwrap()
+            .assert_status(409);
+    }
     app.call(admin.request(
         "PUT",
         "menus",
-        json!({"items":[{"resource":"reports","label":"月报"}]}),
+        json!({"original":[layout["items"][0]],"items":[{"resource":"reports","label":"月报"}]}),
     ))
     .await
     .unwrap()

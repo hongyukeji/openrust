@@ -1311,6 +1311,25 @@ def run(root, args):
                 with closing(sqlite3.connect(db)) as connection:
                     assert connection.execute('SELECT ability FROM admin_role_permissions WHERE role_id=? ORDER BY ability',(copied_id,)).fetchall()==[('admin.access',),('admin.media.view',)]
                 for key in [copied_id,role_id]:request(api+f'roles/{key}',204,{},csrf,'DELETE')
+                page.goto(base+'/admin?tab=page-U05')
+                tree=page.locator('.menu-editor')
+                search_menu=tree.get_by_placeholder('Search name, group or resource key')
+                search_menu.fill('media')
+                tree.locator('.ant-tree-title').last.click()
+                expect(tree.locator('form input[readonly]')).to_have_value('media')
+                name_field=tree.locator('form input.ant-input').nth(1)
+                name_field.fill('Draft media')
+                menu_path=api+'menus'
+                original=next(x for x in json.loads(request(menu_path))['data'] if x['resource']=='media')
+                remote_menu=dict(original,label='Remote media')
+                request(menu_path,204,dict(original=[original],items=[remote_menu]),csrf,'PUT')
+                with page.expect_response(lambda r:r.url.endswith('/menus') and r.request.method=='PUT') as conflict:
+                    tree.locator('button[type=submit]').click()
+                assert conflict.value.status==409
+                expect(name_field).to_have_value('Draft media')
+                tree.get_by_role('button',name='Discard draft and reload').click()
+                expect(tree.locator('.ant-tree')).to_contain_text('Remote media')
+                request(menu_path,204,dict(original=[remote_menu],items=[original]),csrf,'PUT')
                 page.goto(base+'/admin?tab=page-U02')
                 expect(page.locator('.user-groups')).to_be_visible()
                 rail=page.locator('aside.rail')

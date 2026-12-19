@@ -22,44 +22,52 @@ struct Item {
     personal_tasks: bool,
 }
 
+fn project(
+    mut remaining: BTreeMap<String, String>,
+    rows: &[openrust::database::Row],
+) -> Result<Vec<Item>, HttpError> {
+    let mut groups = BTreeMap::new();
+    let mut items = Vec::new();
+    for row in rows {
+        let label = row.try_get::<String>("name")?;
+        match row.try_get::<Option<String>>("resource")? {
+            None => {
+                groups.insert(row.try_get::<i64>("id")?, label);
+            }
+            Some(resource) if remaining.remove(&resource).is_some() => {
+                let group = row
+                    .try_get::<Option<i64>>("parent_id")?
+                    .and_then(|id| groups.get(&id).cloned());
+                items.push(Item {
+                    resource,
+                    label,
+                    group,
+                    personal: false,
+                    personal_tasks: false,
+                });
+            }
+            _ => {}
+        }
+    }
+    items.extend(remaining.into_iter().map(|(resource, label)| Item {
+        resource,
+        label,
+        group: None,
+        personal: false,
+        personal_tasks: false,
+    }));
+    Ok(items)
+}
+
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let mut remaining = visible(request).await?;
+        let remaining = visible(request).await?;
         let rows = Db::table("admin_menus")?
             .order_by_column("position", "asc")
             .order_by_column("id", "asc")
             .get_rows()
             .await?;
-        let mut groups = BTreeMap::new();
-        let mut items = Vec::new();
-        for row in rows {
-            let label = row.try_get::<String>("name")?;
-            match row.try_get::<Option<String>>("resource")? {
-                None => {
-                    groups.insert(row.try_get::<i64>("id")?, label);
-                }
-                Some(resource) if remaining.remove(&resource).is_some() => {
-                    let group = row
-                        .try_get::<Option<i64>>("parent_id")?
-                        .and_then(|id| groups.get(&id).cloned());
-                    items.push(Item {
-                        resource,
-                        label,
-                        group,
-                        personal: false,
-                        personal_tasks: false,
-                    });
-                }
-                _ => {}
-            }
-        }
-        items.extend(remaining.into_iter().map(|(resource, label)| Item {
-            resource,
-            label,
-            group: None,
-            personal: false,
-            personal_tasks: false,
-        }));
+        let mut items = project(remaining, &rows)?;
         // 位置由宿主指定，只标记已经获准显示的页面，保存菜单时不采纳客户端的位置声明。
         let configured = Config::get("admin.personal_pages")?.unwrap_or_default();
         let tasks = App::make::<crate::panel::Registry>()
@@ -105,9 +113,49 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 return Err(openrust::abort(422).into());
             }
         }
-        let mut tx = Db::begin_transaction().await?;
+        let original = body
+            .get("original")
+            .map(|v| serde_json::from_value::<Vec<Item>>(v.clone()))
+            .transpose()
+            .map_err(|_| openrust::abort(422))?;
+        if let Some(before) = &original
+            && (before.len() != seen.len()
+                || before
+                    .iter()
+                    .map(|item| item.resource.as_str())
+                    .collect::<BTreeSet<_>>()
+                    != seen)
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let mut tx = crate::role_api::begin_access_change().await?;
+        // 首次保存时菜单表可能为空；在读取快照前锁住同一个稳定的管理员角色。
+        tx.table("admin_roles")
+            .select(["id"])
+            .r#where("name", "=", "administrator")
+            .lock_for_update()
+            .first_row()
+            .await?;
         // 只调整提交的资源，保留管理者不可见的入口和未启用包的设置。
-        let existing = tx.table("admin_menus").lock_for_update().get_rows().await?;
+        let existing = tx
+            .table("admin_menus")
+            .order_by_column("position", "asc")
+            .order_by_column("id", "asc")
+            .lock_for_update()
+            .get_rows()
+            .await?;
+        if let Some(before) = original {
+            let current = project(allowed, &existing)?;
+            let visible = current
+                .iter()
+                .filter(|item| seen.contains(item.resource.as_str()));
+            fn placement(item: &Item) -> (&str, &str, Option<&str>) {
+                (&item.resource, &item.label, item.group.as_deref())
+            }
+            if !visible.map(placement).eq(before.iter().map(placement)) {
+                return Err(openrust::abort_with(409, "菜单已变化，请重新载入后核对").into());
+            }
+        }
         let mut groups = BTreeMap::new();
         let mut replaced = Vec::new();
         let mut used = BTreeSet::new();

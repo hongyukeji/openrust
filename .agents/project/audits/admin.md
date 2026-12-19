@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U05 菜单树检索与并发编辑
+
+基线 `9dd3e96ea`。对照固定上游 `docs/queries.md`、`tests/database_writes.rs` 的 `lock_for_update`，复用 `role_api::begin_access_change` 处理 SQLite 延迟事务；通过锁住内置角色串行化首次写空菜单表。沿用 Ant Design 6.7.4 Tree，搜索不改变提交范围。`PUT /menus` 允许旧客户端省略 `original`；传入时按可见子集比较顺序、名称和分组，快照冲突 409，资源键集合不符 422。
+
+macOS `cargo test --locked -p module-admin --all-features` 49 通过、3 忽略；工作区格式、严格 Clippy、TypeScript 和嵌入构建通过。`tests/admin_databases.py --require-modules` 在 SQLite、MySQL、PostgreSQL 两个独立进程同时保存，每库一次 204 一次 409，复核胜出内容及部分快照、恢复。三语正文与双挂载点各 6876 个章节锚点通过。验收期间工作区另行合入 `cf5c8990d`，涉及框架的更新随下一批集成验收。
+
 ## 2026-12-19 S05 后台短信配置、本人试发与登录通道互斥
 
 基线 `d66002ad4`。沿用固定上游短信及通知契约和本仓 `openrust-sms` 的 `Sms::driver`、`SmsSender::submit`、`SmsTemplate` 与 `tests/sms_manager.rs`。仅在设置服务和短信扩展均装配时注册 `ui_sms`，现有宿主非日志默认配置可继续使用。配置、登录和试发复用同一套持久化设置及投递路径。维护中的邮件、短信与登录策略共享写锁，跨主机部署须使用共享缓存。[应用说明](../../../docs/zh-Hans/packages/admin.md#sms-channel)。

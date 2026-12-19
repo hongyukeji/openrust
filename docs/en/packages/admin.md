@@ -258,6 +258,8 @@ The bell opens your inbox. The account menu contains your profile, password, rec
 
 Drag groups or resources in the menu tree to reorder them. You can also select a resource and move it with the arrow buttons. Save after changing a label or group. Clear the group to restore the default grouping. Child pages such as Permissions and Positions follow their parent resource. Choose a sidebar, top menu or mixed layout in Preferences. The tab menu lets you pin the current page or close other unpinned tabs.
 
+Search by name, group or resource key. Clear the search to reorder items. Search only filters the tree; saving still submits the entire draft. For `PUT /menus`, send the selected entries from `GET /menus` in their original order as `original`, and the edited order and labels as `items`. Both arrays must cover the same resource keys. Concurrent label, group or order changes return 409. Review the draft before discarding it and loading the latest menu. Older clients omitting `original` skip the conflict check.
+
 Press `Ctrl+K` or `⌘K` to search authorized menus and use the arrow keys and Enter to select a page. Use the star to add or remove favorites. The browser stores only menu keys for favorites and up to eight recent pages per account and admin path. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
 
 Long text fields support Markdown editing and preview. Saving preserves the source. `data.form` from `GET /schemas/articles` reuses the OpenAPI create schema. Use `required` and `properties.title.maxLength` for field hints. The server enforces validation.

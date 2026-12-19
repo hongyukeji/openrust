@@ -105,6 +105,23 @@ def race_updates(client, peer, path, changes, success, method='PUT', rejected=40
     return changes[statuses.index(success)]
 
 
+def menu_conflicts(client, peer):
+    keys={'menus','media'}
+    def current(actor):return [item for item in actor.call('menus')['data'] if item['resource'] in keys]
+    before=current(client)
+    assert len(before)==2 and current(peer)==before
+    changes=[dict(original=before,items=[dict(item,group=label) for item in reversed(before)]) for label in ['目录一','目录二']]
+    winner=race_updates(client,peer,'menus',changes,204)
+    assert current(client)==current(peer)==winner['items']
+    changed=current(client)
+    peer.call('menus','PUT',dict(original=changed[:1],items=before),422)
+    peer.call('menus','PUT',dict(original=before,items=before),409)
+    assert current(client)==changed
+    client.call('menus','PUT',dict(original=changed,items=before),204)
+    assert current(peer)==before
+    print('Concurrent menu save, stale rejection and partial snapshot validation PASS')
+
+
 def exported_grid(client, resource, query=''):
     request = urllib.request.Request(client.base + resource + '/export' + query, b'{}',
         {'Content-Type':'application/json', 'X-CSRF-TOKEN':client.token})
@@ -632,6 +649,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
                        password='admin-session-fixture', password_confirmation='admin-session-fixture')
         security = 'settings/ui_security'
         peer = Client(second, 'admin', '/api')
+        menu_conflicts(client, peer)
         policy = client.call(security)['data']
         assert policy['values']['allow_registration']
         client.call(security,'PATCH',dict(original=policy['values'],revision=policy['revision'],values={'allow_registration':False}),204)
