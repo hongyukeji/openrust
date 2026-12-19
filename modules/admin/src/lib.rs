@@ -21,6 +21,8 @@ mod catalog;
 mod department_management_migration;
 #[path = "../database/migrations/2026_12_19_000010_add_admin_department_parent.rs"]
 mod department_parent_migration;
+#[path = "../database/migrations/2026_12_19_000016_add_admin_department_status.rs"]
+mod department_status_migration;
 mod dictionaries;
 #[path = "../database/migrations/2026_12_19_000009_create_admin_dictionaries.rs"]
 mod dictionaries_migration;
@@ -107,6 +109,8 @@ impl ServiceProvider for AdminModuleProvider {
             self.load_migrations_from(app, department_parent_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, department_management_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, department_status_migration::ENTRIES)
                 .await?;
             #[cfg(feature = "settings")]
             brand::boot(app).await?;

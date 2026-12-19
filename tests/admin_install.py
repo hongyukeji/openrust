@@ -320,6 +320,17 @@ def run(root, args):
         request(org+'/departments',422,dict(name='Bad',organization_id=other_company,parent_id=branch),token)
         leaf_path=f'{org}/departments/{leaf}'
         leader=leaf_path+'/leader'
+        dept_status=leaf_path+'/status'
+        request(parent_path+'/status',409,{'enabled':False},token,'PUT')
+        request(dept_status,422,{'enabled':0},token,'PUT')
+        request(dept_status,204,{'enabled':False},token,'PUT')
+        request(org+'/departments',409,dict(name='Blocked',organization_id=company,parent_id=leaf),token)
+        request(org+'/positions',409,dict(name='Blocked',department_id=leaf),token)
+        request(org+f'/members/2/{leaf}/{reporter_position}',409,{},token,'PUT')
+        assert leaf not in [d['id'] for d in json.loads(request(api+'roles/scopes'))['data']['departments']]
+        assert not next(d for d in json.loads(request(org))['data']['departments'] if d['id']==leaf)['enabled']
+        request(dept_status,204,{'enabled':True},token,'PUT')
+        assert {e.get('action') for e in json.loads(request(api+'audit?event=admin.api.organization.status'))['data']['items'] if e['status']==204}=={'enable','disable'}
         for bad in ({'leader_id':2},{'leader_id':-1,'original':0},{'leader_id':2,'original':0}):
             request(leader,422,bad,token,'PUT')
         for bad in (-1,1000000,1.5):
@@ -404,6 +415,7 @@ def run(root, args):
         assert not matching['data']['items'][0]['role_ids']
         jobs=org+f'/members/2/{leaf}/{reporter_position}'
         request(jobs,204,{},csrf,'PUT')
+        request(dept_status,409,{'enabled':False},csrf,'PUT')
         second_position=create_node('positions','Proofreader',department_id=leaf)
         extra_job=org+f'/members/2/{leaf}/{second_position}'
         request(extra_job,204,{},csrf,'PUT')
@@ -1237,6 +1249,17 @@ def run(root, args):
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
                 expect(page.get_by_text('Desk',exact=True).first).to_be_visible()
+                page.locator('.org-filters input.ant-input').first.fill('desk')
+                page.locator('.dept-status').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(page.locator('.dept-status')).to_have_text('Enable')
+                page.reload()
+                page.locator('.dept-status-filter').click()
+                page.locator('.ant-select-item-option:visible').filter(has_text='Disabled').click()
+                expect(page.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
+                page.locator('.dept-status').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(page.locator('.dept-status')).to_have_count(0)
                 page.goto(base+'/admin?tab=page-S05')
                 expect(page.locator('.mail-settings #from_address')).to_have_value('team@example.test')
                 page.locator('.mail-settings #from_name').fill('Draft')
@@ -1417,6 +1440,11 @@ def run(root, args):
             change_mode('write','custom:group','inherit')
             policy('read','selected',[],422)
             policy('read','selected',[999999],404)
+            request(dept_status,204,{'enabled':False},token,'PUT')
+            policy('read','selected',[leaf],404)
+            request(dept_status,204,{'enabled':True},token,'PUT')
+            policy('read','selected',[leaf])
+            request(dept_status,409,{'enabled':False},token,'PUT')
             policy('read','department')
             policy('write','selected',[department])
             request(item,404)
@@ -1611,6 +1639,7 @@ def run(root, args):
         request(api + 'me/devices', 403)
         request(roster,403)
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
+        request(dept_status,403,{'enabled':False},login['csrf_token'],'PUT')
         request(api + 'todos', 403)
         request(api + 'audit', 403)
         request(api + 'settings/ui_brand', 403)

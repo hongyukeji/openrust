@@ -98,6 +98,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let mut departments = Vec::new();
         for row in tx
             .table("admin_departments")
+            .r#where("enabled", "=", 1_i64)
             .order_by_column("name", "asc")
             .get_rows()
             .await?
@@ -250,6 +251,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             && tx
                 .table("admin_departments")
                 .select(["id"])
+                .r#where("enabled", "=", 1_i64)
                 .where_in("id", ids.iter().copied().map(Into::into).collect())
                 .order_by_column("id", "asc")
                 .lock_for_update()

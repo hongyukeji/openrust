@@ -218,6 +218,8 @@ Run `./artisan migrate` after upgrading. Departments accept an integer `sort_ord
 
 Choose Make lead on a department and select a direct member. `GET /organization` returns `leader_id` and `leader_name`. Send `{"original":0,"leader_id":7}` to `PUT /organization/departments/2/leader`. `original` is the current lead ID; 0 means unassigned. Send `{"original":7,"leader_id":0}` to clear it. This requires `admin.organization.manage`. A non-member returns 422. A changed lead or removing their last direct position returns 409. Leading a department grants no roles or data access.
 
+Departments start enabled. Filtering by status shows the full paths of matching departments. Send `{"enabled":false}` to `PUT /organization/departments/2/status` to disable one, or set `enabled` to `true` to restore it. This requires `admin.organization.manage`. Move child departments and clear the lead, assignments and explicit data scope references first or the request returns 409. Disabled departments retain existing position definitions but cannot receive new subdepartments, positions or assignments. `GET /roles/scopes` omits disabled departments; submitting their IDs returns 404.
+
 In `Resource::scope`, return `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)` to include only reports whose owner shares at least one department with the current user. Users without assignments see no rows. Positions grant no action permissions. On creation, check eligibility and set a trusted owner in `creating`.
 
 ## Excel imports and exports {#excel}

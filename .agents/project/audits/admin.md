@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U08／U06 部门启停、任职与指定范围保护
+
+迁移 `000016_add_admin_department_status` 默认启用历史部门。`PUT /organization/departments/{record}/status` 复用组织授权、部门行锁和启停审计。存在下级、负责人、任职或指定范围引用时拒绝停用；停用后保留原岗位，不允许新增下级、绑定岗位、增加任职或保存为指定部门。部门管理支持按状态筛选并显示完整路径。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含下级与任职冲突、停用后写入拒绝、指定范围双向保护、恢复启用、撤权和审计。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端及三语检查通过。18889 副本 1440px／390px 启停、刷新、状态筛选、重复迁移、单步回滚及重迁通过。18888 备份部署 `app-C-f-JacL.js`，36 表原字段逐行一致，新增一条迁移记录，原部门全部启用。未验跨库并发和超大组织树。
+
 ## 2026-12-19 U08 部门负责人交接和排序
 
 新增迁移 `000015_add_admin_department_management`。部门按排序值、名称、编号稳定排列。通过直属名册指定或解除负责人，`PUT /organization/departments/{record}/leader` 要求 `admin.organization.manage` 和原负责人快照。与调岗共用部门行锁，禁止撤销负责人最后一个直属岗位。交接审计记录部门与人员编号，不授予角色或额外数据范围。

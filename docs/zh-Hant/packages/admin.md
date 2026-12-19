@@ -218,6 +218,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 在部門列點選「設為負責人」，從直屬成員中選擇。`GET /organization` 傳回 `leader_id` 和 `leader_name`。向 `PUT /organization/departments/2/leader` 提交 `{"original":0,"leader_id":7}`，`original` 是目前負責人編號，0 代表未指定。解除時傳 `{"original":7,"leader_id":0}`。需要 `admin.organization.manage`，非直屬成員傳回 422，負責人已變更或移除其最後一個直屬職位傳回 409。負責人身分不授予角色或資料權限。
 
+部門預設啟用。依部門狀態篩選時，清單顯示相符部門的完整路徑。向 `PUT /organization/departments/2/status` 提交 `{"enabled":false}` 停用，提交 `true` 可恢復。需要 `admin.organization.manage`。仍有下級部門、負責人、任職或指定部門資料權限引用時傳回 409，請先完成遷移和交接。停用後保留職位定義，禁止新增下級、綁定職位或分配成員。`GET /roles/scopes` 不列出已停用部門，直接提交其編號傳回 404。
+
 在 `Resource::scope` 使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查詢擁有者與目前使用者至少共有一個部門的報表。未任職時結果為空。職位不授予操作權限，新增時仍須在 `creating` 設定可信任的擁有者並驗證任職資格。
 
 ## Excel 匯入匯出 {#excel}

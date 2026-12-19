@@ -218,6 +218,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 在部门行点击“设为负责人”，从直属成员中选择。`GET /organization` 返回 `leader_id` 和 `leader_name`。向 `PUT /organization/departments/2/leader` 提交 `{"original":0,"leader_id":7}`，`original` 是当前负责人编号，0 代表未指定。解除时传 `{"original":7,"leader_id":0}`。需要 `admin.organization.manage`，非直属成员返回 422，负责人已变化或移除其最后一个直属岗位返回 409。负责人身份不授予角色或数据权限。
 
+部门默认启用。按部门状态筛选时，列表显示匹配部门的完整路径。向 `PUT /organization/departments/2/status` 提交 `{"enabled":false}` 停用，提交 `true` 可恢复。需要 `admin.organization.manage`。仍有下级部门、负责人、任职或指定部门数据权限引用时返回 409，先完成迁移和交接。停用后保留岗位定义，禁止新增下级、绑定岗位或分配成员。`GET /roles/scopes` 不列出已停用部门，直接提交其编号返回 404。
+
 在 `Resource::scope` 中使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查询所有者与当前用户至少共有一个部门的报表。没有任职时结果为空。岗位不授予操作权限，新增时仍需在 `creating` 中设置可信的所有者并校验任职资格。
 
 ## Excel 导入导出 {#excel}
