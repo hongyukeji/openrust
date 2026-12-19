@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 资源页面区块 {#resource-slots}
+
+基线 `f3f911d3f`，macOS，按[动作验收](#action-input)启动 SQLite 预览和独立客户端。`Resource::blocks` 在资源 Schema 请求通过列表授权后复用已有 `Block`。页头与工具栏可按当前账号定制。新增需要创建权限，详情需要查看权限，编辑同时需要查看和更新。只传账号，不传原始记录或未授权字段。
+
+- `admin-resource-hooks` 通过 `--package openrust-admin --all-features`、`--package openrust-admin --no-default-features` 和 `--final-checks`，退出 0。包测试分别 51 与 39 项通过，手工入口忽略 3 与 2 项。商品目录实测撤掉查看和新增后仅返回页头和工具栏，角色未获准的区块从响应中消失。
+- 前端类型检查、打包、`tests/admin_browser.py`、`tests/admin_articles.py`、独立 TypeScript 客户端和 OpenAPI 消费验证退出 0。WebKit、Chromium、Firefox 验证页头组件拿到当前账号，工具栏说明、新增及编辑提示、详情纯文本显示，标签未作为 HTML 解析。
+- 三语 VitePress 构建、桌面与移动端浏览及导航检查退出 0，两个基址各 6885 条章节锚点。当前为资源级位置，未提供携带具体记录的版本时间线和任意运行脚本。
+
 ## 2026-12-19 安装器与模块生命周期 {#module-roundtrip}
 
 macOS，通过 `python3 -B tests/build_guard.py --workflow admin-lifecycle --source target/tmp/admin-lifecycle/src -- python3 -B tests/extension_management_acceptance.py --feature admin-api --feature admin --feature blog --feature forum` 在隔离源码、临时 SQLite 上实测。重跑的后台包与 `a93a5efce` 一致，其余应用代码沿用 `036fc0da2`，不含后续资源插槽。工作流 `retry.log` 退出 0，四个 `extension-management-*.log` 记录实际命令及退出码。安装器逻辑未改动。

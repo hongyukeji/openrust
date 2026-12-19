@@ -113,6 +113,17 @@ pub enum Operation {
     Action(&'static str),
 }
 
+/// 资源级的展示位置。详情和表单只在对应操作获准后组装。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceSlot {
+    Header,
+    Toolbar,
+    Create,
+    Edit,
+    Detail,
+}
+
 /// 动作接收已限定数据范围及主键的查询，由应用处理状态转换。
 pub struct Action {
     pub name: &'static str,
@@ -184,6 +195,10 @@ pub trait Resource: Send + Sync + 'static {
     /// 仅登记能在同一数据库事务中逐条执行的动作。
     const BULK_ACTIONS: &'static [&'static str] = &[];
     const BELONGS_TO: &'static [crate::BelongsTo] = &[];
+    /// 仅返回可向当前账号公开的资源级说明或组件，记录数据仍由详情接口授权。
+    fn blocks(_slot: ResourceSlot, _actor: &Value) -> Vec<crate::Block> {
+        Vec::new()
+    }
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS.iter().collect()
     }
@@ -1003,6 +1018,23 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 }
             }
         }
+        let user = actor(request).await?;
+        let view = actions.contains(&"view");
+        let mut slots = BTreeMap::new();
+        for (slot, allowed) in [
+            (ResourceSlot::Header, true),
+            (ResourceSlot::Toolbar, true),
+            (ResourceSlot::Create, actions.contains(&"create")),
+            (ResourceSlot::Edit, view && actions.contains(&"update")),
+            (ResourceSlot::Detail, view),
+        ] {
+            if allowed {
+                let blocks = R::blocks(slot, &user);
+                if !blocks.is_empty() {
+                    slots.insert(slot, blocks);
+                }
+            }
+        }
         let mut fields = json!(R::FIELDS);
         let mut form = super::openapi::fields::<R>(selection, true, false);
         crate::dictionary::project::<R>(&mut fields, &mut form).await?;
@@ -1018,13 +1050,13 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":fields,"actions":actions,
                 "tree":R::TREE,
-                "version_column":R::VERSION_COLUMN,
+                "version_column":R::VERSION_COLUMN,"slots":slots,
                 "form":form,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "writable":writable,"searchable":R::SEARCH.is_some_and(|name|!access.hidden.contains(name)),"custom":custom
             })),
-        )
+        ).map(|response| response.with_header("cache-control","private, no-store"))
     })
 }
 

@@ -123,9 +123,18 @@ def check(browser, base, device):
     page.goto(base + '/shelves?locale=en')
     shelf = page.locator('tr[data-row-key="1"]')
     expect(shelf).to_contain_text('展示柜')
+    expect(page.locator('[data-slot="header"] admin-editor')).to_have_text('编辑账号 1')
+    expect(page.locator('[data-slot="toolbar"]')).to_contain_text('可批量改名')
+    shelf.get_by_role('button', name='View', exact=True).click()
+    detail = page.locator('[data-slot="detail"]')
+    expect(detail).to_contain_text('<em>只读</em>')
+    expect(detail.locator('em')).to_have_count(0)
+    page.keyboard.press('Escape')
+    expect(detail).to_be_hidden()
     shelf.get_by_role('button', name='Add subcategory').click()
     drawer = page.get_by_role('dialog')
     expect(drawer).to_contain_text('展示柜')
+    expect(drawer.locator('[data-slot="create"]')).to_contain_text('请确认上级目录')
     title = '子类-' + browser.browser_type.name
     drawer.locator('input#title').fill(title)
     with page.expect_response('**/service/admin/v1/shelves') as created:
@@ -162,6 +171,7 @@ def check(browser, base, device):
     record = changed.value.json()['data']['ids'][0]
     page.locator(f'tr[data-row-key="{record}"]').get_by_role('button', name='Edit', exact=True).click()
     pending = drawer.locator('input#title')
+    expect(drawer.locator('[data-slot="edit"]')).to_contain_text('修改仅对当前目录生效')
     pending.fill('尚未提交')
     api = page.evaluate('location.origin') + '/service/admin/v1'
     url = f'{api}/shelves/{record}'

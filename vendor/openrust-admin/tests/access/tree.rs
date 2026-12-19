@@ -1,5 +1,5 @@
 use super::*;
-use openrust_admin::Tree;
+use openrust_admin::{Block, ResourceSlot, Tree};
 
 pub(super) struct Shelves;
 impl Resource for Shelves {
@@ -33,6 +33,31 @@ impl Resource for Shelves {
             .kind(FieldType::Integer)
             .writable("sometimes|integer|min:0"),
     ];
+    fn blocks(slot: ResourceSlot, actor: &Value) -> Vec<Block> {
+        match slot {
+            ResourceSlot::Header => vec![Block::Component {
+                title: "负责人".into(),
+                name: "admin-editor",
+                data: json!({"id":actor}),
+            }],
+            ResourceSlot::Toolbar => vec![Block::Text {
+                title: "目录".into(),
+                body: "可批量改名".into(),
+            }],
+            ResourceSlot::Create => vec![Block::Text {
+                title: "新增提示".into(),
+                body: "请确认上级目录".into(),
+            }],
+            ResourceSlot::Edit => vec![Block::Text {
+                title: "编辑提示".into(),
+                body: "修改仅对当前目录生效".into(),
+            }],
+            ResourceSlot::Detail => vec![Block::Text {
+                title: "目录详情".into(),
+                body: "<em>只读</em>".into(),
+            }],
+        }
+    }
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
         Ok(
             openrust::support::facades::Db::table("shop_shelves")?.r#where(
@@ -95,6 +120,10 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
     app.get("/service/admin/v1/schemas/shelves?7")
         .await
         .unwrap()
+        .assert_json_path("data.slots.header.0.data.id", 7)
+        .assert_json_path("data.slots.create.0.title", "新增提示")
+        .assert_json_path("data.slots.edit.0.title", "编辑提示")
+        .assert_json_path("data.slots.detail.0.title", "目录详情")
         .assert_json_path("data.tree", json!({"parent":"above","label":"title"}));
     app.call(write("POST", "", json!({"above":3,"title":"不可见"})))
         .await
@@ -237,6 +266,21 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .await
         .unwrap()
         .assert_ok();
+    let gate = app.app().make::<GateRegistry>().await.unwrap();
+    for ability in ["category.view", "category.create"] {
+        gate.define(ability, |_, _| Box::pin(async { Ok(false.into()) }));
+    }
+    let response = app
+        .get("/service/admin/v1/schemas/shelves?7")
+        .await
+        .unwrap();
+    response.assert_ok().assert_json_path(
+        "data.slots",
+        json!({
+            "header":[{"type":"component","title":"负责人","name":"admin-editor","data":{"id":7}}],
+            "toolbar":[{"type":"text","title":"目录","body":"可批量改名"}]
+        }),
+    );
     let export = app.artisan(["admin:openapi"]).await;
     export.assert_successful();
     let spec: Value = serde_json::from_str(export.output()).unwrap();

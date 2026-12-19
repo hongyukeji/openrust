@@ -312,6 +312,27 @@ customElements.define('admin-editor', class extends HTMLElement {
 })
 ```
 
+## Add blocks to a resource page {#resource-slots}
+
+Implement this method inside `impl Resource` to add a note at the bottom of the create form. Other slots default to empty. Use `Header` above the list, `Toolbar` in the toolbar, `Edit` on the edit form and `Detail` after the record details. The server omits slots for operations the current actor cannot perform. Editing also requires permission to view details.
+
+These blocks apply to the entire resource. `GET /schemas/{resource}` returns them in `slots`. Use plain text, statistics or the same-origin components above. Only include data the current actor may see. Fetch record-specific information through the authorized detail endpoint.
+
+```rust
+fn blocks(
+    slot: openrust_admin::ResourceSlot,
+    _actor: &serde_json::Value,
+) -> Vec<openrust_admin::Block> {
+    match slot {
+        openrust_admin::ResourceSlot::Create => vec![openrust_admin::Block::Text {
+            title: "Catalog".into(),
+            body: "Check the parent before saving.".into(),
+        }],
+        _ => Vec::new(),
+    }
+}
+```
+
 ## Field dictionaries {#options}
 
 After upgrading, run `./artisan migrate` and sync `admin.dictionaries.manage` for your chosen administrator with `./artisan admin:user 42`. Under Dictionaries → Dictionary types, select `todo_priority`, name it and save. Edit the labels, colors, availability and order in Dictionary entries. Reopen the task form or filters to see the changes. Disabled keys remain visible and filterable. Omit unchanged disabled fields when patching existing records.

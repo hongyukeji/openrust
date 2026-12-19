@@ -26,7 +26,9 @@ import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
+type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 type Schema = {
+    slots?:Partial<Record<SlotName,PageBlock[]>>
     version_column?:string|null
     tree?:{parent:string;label:string}
     form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
@@ -233,6 +235,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
+    const slot = (name:SlotName)=>{
+        const blocks = schema.slots?.[name]
+        return blocks?.length ? <section key={name} data-slot={name} className="resource-slot">
+            <WidgetBoundary label={title}><PageContent blocks={blocks}/></WidgetBoundary>
+        </section> : null
+    }
     const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??(tree?{[tree.parent]:panel.parent??0,...(resource==='categories'?{status:'enabled'}:{})}:undefined)}
         onFinish={values => {
             const changes={...values}
@@ -242,6 +250,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
         </Form.Item>:fieldInput(f,schema.form))}
+        {panel.mode!=='view'&&slot(panel.mode)}
         <div className={standalone?'editor-actions':undefined}>
             <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
             {standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}
@@ -271,6 +280,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         </Popconfirm>}
     </Space> })
     return <>
+        {slot('header')}
         <ProTable<Row> className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:(_,rows) => setSelection(rows)} : false}
             onChange={() => setSelection([])}
@@ -283,6 +293,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(pageUrl(resource))}}
             options={{fullScreen:true,density:true,reload:true,setting:true}}
             toolBarRender={()=>[
+                slot('toolbar'),
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
                 bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
                     key:action.name,label:action.label,onClick:()=>action.fields?.length
@@ -348,7 +359,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             else discard()
         }}
             title={panel && rowText[panel.mode]}>
-            {panel?.mode === 'view' ? <Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/> :
+            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{slot('detail')}</> :
                 fields}
         </Drawer>
     </>
@@ -1577,7 +1588,7 @@ function HostComponent({name,data}: {name:string; data:unknown}) {
     return error ? <Alert type="error" title={`${notice.component} ${name}`}/> : <div ref={host}/>
 }
 
-function PageContent({blocks}: CustomPage) {
+function PageContent({blocks}: Pick<CustomPage,'blocks'>) {
     return <Space orientation="vertical" style={{width:'100%'}} size="middle">
         {blocks.map((block, index) => <Card key={index}>
             {block.type === 'component' ? <><Typography.Title level={4}>{block.title}</Typography.Title><HostComponent name={block.name} data={block.data}/></> :
@@ -1588,7 +1599,7 @@ function PageContent({blocks}: CustomPage) {
     </Space>
 }
 
-// 单个模块的渲染错误只影响这个工作台区块。
+// 单个模块的渲染错误只影响当前区块。
 class WidgetBoundary extends React.Component<{children:React.ReactNode;label:string}> {
     state={failed:false}
     static getDerivedStateFromError(){return {failed:true}}

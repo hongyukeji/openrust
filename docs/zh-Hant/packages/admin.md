@@ -312,6 +312,27 @@ customElements.define('admin-editor', class extends HTMLElement {
 })
 ```
 
+## 在資源頁面插入區塊 {#resource-slots}
+
+在 `impl Resource` 中實作以下方法，即可在新增表單底部加入說明。其他位置預設留空。`Header` 與 `Toolbar` 顯示在清單上方及工具列，`Edit` 和 `Detail` 分別用於編輯表單與詳細資料。當前帳號沒有對應操作權限時，伺服器會省略相應區塊，編輯還需詳細資料權限。
+
+區塊屬於整個資源，隨 `GET /schemas/{resource}` 傳回，適合說明文字、統計和上文的同源元件。只提供當前帳號可以看到的內容。請勿在此讀取特定記錄的私密欄位，存取記錄仍須使用已授權的詳細資料介面。
+
+```rust
+fn blocks(
+    slot: openrust_admin::ResourceSlot,
+    _actor: &serde_json::Value,
+) -> Vec<openrust_admin::Block> {
+    match slot {
+        openrust_admin::ResourceSlot::Create => vec![openrust_admin::Block::Text {
+            title: "Catalog".into(),
+            body: "Check the parent before saving.".into(),
+        }],
+        _ => Vec::new(),
+    }
+}
+```
+
 ## 欄位字典 {#options}
 
 升級後執行 `./artisan migrate`，用 `./artisan admin:user 42` 為指定管理員同步 `admin.dictionaries.manage`。在「系統管理 → 資料字典 → 字典類型」點選已登記的 `todo_priority`，填寫名稱並儲存，進入項目調整標籤、顏色、啟停與順序。重新開啟待辦表單或篩選即可查看變更。停用項目仍可顯示及篩選，不能作為新值提交；編輯舊紀錄時省略未變的停用欄位。
