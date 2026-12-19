@@ -246,6 +246,8 @@ def run(root, args):
         api = '/api/admin/v1/'
         request(api + 'me', 401)
         request(api + 'me/devices', 401)
+        actors=api+'roles/scopes/users'
+        request(actors,401)
         session = json.loads(request(api + 'session'))['data']
         token = session['csrf_token']
         credentials = {'email': 'admin@example.test', 'password': 'admin-session-fixture'}
@@ -412,6 +414,10 @@ def run(root, args):
             position=connection.execute("INSERT INTO admin_positions(name,department_id) VALUES ('Desk',?)",(department,)).lastrowid
         scope_path=api+f'roles/{role}/scopes'
         effective=api+'roles/scopes/effective/'
+        assert json.loads(request(actors+'?search=Reader'))['data']==[{'id':2,'name':'Reader'}]
+        assert json.loads(request(actors+'?search=1'))['data'][0]['id']==1
+        assert json.loads(request(actors+'?page=2&per_page=1'))['data']==[{'id':2,'name':'Reader'}]
+        request(actors+'?search=%20',422)
         request(effective+'1',422,dict(operation='read',resource='todos'),token)
         request(scope_path,422,dict(operation='read',resource='todos',mode='own',departments=[]),login['csrf_token'],'PUT')
         request(directory+'/unknown',404)
@@ -1162,7 +1168,19 @@ def run(root, args):
                 page.goto(base+'/admin?tab=page-U06')
                 expect(page.locator('.data-scopes')).to_be_visible()
                 if args.module:
+                    page.get_by_role('button',name='Choose user to check').click()
+                    actor_input=page.get_by_placeholder('Name or user ID',exact=True)
+                    actor_input.fill('Reader')
+                    with page.expect_response(lambda r:'/roles/scopes/users?' in r.url and 'search=Reader' in r.url):
+                        actor_input.press('Enter')
+                    page.locator('.scope-actors').get_by_role('button',name='Reader #2').click()
+                    expect(page.get_by_label('User ID',exact=True)).to_have_value('2')
+                    page.get_by_role('button',name='Preview saved scope').click()
+                    with page.expect_response(lambda r:r.url.endswith('/roles/scopes/effective/2')) as checked:
+                        page.get_by_role('button',name='Check record counts').click()
+                    assert checked.value.status==200
                     page.get_by_label('User ID',exact=True).fill('1')
+                    expect(page.get_by_role('button',name='Check record counts')).not_to_be_visible()
                     page.get_by_role('button',name='Preview saved scope').click()
                     expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
                     page.get_by_role('button',name='Check record counts').click()
@@ -1742,6 +1760,14 @@ def run(root, args):
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_security.update'")
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_uploads.update'")
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_mail.update'")
+            connection.execute("DELETE FROM admin_role_permissions WHERE role_id=? AND ability='admin.roles.manage'",(admin_role,))
+        request(actors,403)
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,'admin.roles.manage')",(admin_role,))
+            connection.execute("UPDATE admin_roles SET name='delegated-manager' WHERE id=?",(admin_role,))
+        request(actors,403)
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute("UPDATE admin_roles SET name='administrator' WHERE id=?",(admin_role,))
         request(mail,403,dict(snapshot(saved_mail),values=sender),token,'PATCH')
         request(uploads+'/test',403,draft,login['csrf_token'])
         request(uploads,403,draft,login['csrf_token'],'PATCH')

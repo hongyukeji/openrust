@@ -61,6 +61,8 @@ cargo build --locked
 
 资源可声明 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。该列必须是只读的宿主用户编号，新增和导入时由服务器写入当前用户。先运行 `./artisan migrate`。具有 `admin.roles.manage` 的内置管理员可在“数据权限”按普通角色、资源、读写分别配置。`GET /roles/scopes` 返回已登记资源、角色、部门及规则；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 为 `read` 或 `write`；`mode` 可选 `all`、`department_tree`、`selected`（指定部门）、`own`（本人）、`department`（同部门，无任职为空）或 `inherit`（删除本条限制），非指定模式传空数组。多角色取匹配策略的并集，无匹配时沿用业务规则。策略始终与 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 仅预览角色策略允许的所有者，不授予业务访问权限。
 
+在数据权限中点击“选择核验用户”，按姓名或编号搜索，也可直接输入用户 ID。`GET /roles/scopes/users?search=2&page=1` 需要 `admin.roles.manage` 和内置管理员身份。结果只含编号和姓名，包括本人及无后台准入的账号。选择用户仅指定核验对象，不切换身份；更换对象后需重新预览。
+
 在“预览已保存范围”中选择所有者任职组织，或按姓名、用户编号检索。`GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` 只列出策略允许且在组织 3 下任一部门任职的匹配所有者。同一人多岗只计一次；不传 `organization_id` 时也可看到没有任职的所有者。筛选不改写策略，也不影响实际记录统计。
 
 选择“直属部门（不含下级）”可进一步核对任职。`department_id=5` 仅匹配在部门 5 直接任职的所有者；与 `organization_id=3` 同时传入时，部门 5 必须属于组织 3。切换组织会清空部门选择。筛选不修改已保存策略，也不改变“核验记录数”的结果。

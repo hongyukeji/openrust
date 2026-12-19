@@ -27,6 +27,10 @@ pub(super) fn routes(router: &mut Router) {
         .name("admin.api.scopes.save")
         .can(MANAGE, &[]);
     router
+        .get("/roles/scopes/users", users)
+        .name("admin.api.scopes.users")
+        .can(MANAGE, &[]);
+    router
         .get("/roles/scopes/preview/{user}", preview)
         .name("admin.api.scopes.preview")
         .can(MANAGE, &[]);
@@ -325,6 +329,16 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 ids.into_iter().collect(),
             ));
         Ok(Response::no_content())
+    })
+}
+
+// 核验对象可以是本人或无后台准入的用户，不能按当前编辑的单个角色缩小名单。
+fn users(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        authorized(request).await?.commit().await?;
+        Ok(user_page(request, Db::table("users")?)
+            .await?
+            .with_header("cache-control", "private, no-store"))
     })
 }
 

@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {Alert,App,Button,Card,Empty,Form,Input,InputNumber,Popconfirm,Segmented,Select,Space,Table,Tag,TreeSelect} from 'antd'
+import {Alert,App,Button,Card,Drawer,Empty,Form,Input,InputNumber,Popconfirm,Segmented,Select,Space,Table,Tag,TreeSelect} from 'antd'
 import {language,text,treeText} from './languages'
 import type {Request} from './roles'
 
@@ -85,6 +85,29 @@ export function DataScopes({request}:{request:Request}){
     </Card>
 }
 
+const [chooseActor,actorSearch]=language==='zh-Hans'?['选择核验用户','姓名或用户编号']:language==='zh-Hant'?['選擇核驗使用者','姓名或使用者編號']:['Choose user to check','Name or user ID']
+function ActorPicker({request,onSelect,onClose}:{request:Request;onSelect:(item:Named)=>void;onClose:()=>void}){
+    const [query,setQuery]=useState({search:'',page:1})
+    const [result,setResult]=useState<{items:Named[];total:number}>()
+    const [error,setError]=useState('')
+    useEffect(()=>{
+        let active=true
+        setResult(undefined);setError('')
+        const params=new URLSearchParams({page:String(query.page)})
+        if(query.search)params.set('search',query.search)
+        request<Named[]>(`roles/scopes/users?${params}`).then(r=>{
+            if(active)setResult({items:r.data,total:r.meta?.total??0})
+        }).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[query])
+    return <Drawer open className="scope-actors" title={chooseActor} onClose={onClose}>
+        <Input.Search allowClear placeholder={actorSearch} onSearch={value=>setQuery({search:value.trim(),page:1})}/>
+        {error?<Alert type="error" title={error}/>:<Table<Named> rowKey="id" loading={!result} showHeader={false} dataSource={result?.items??[]}
+            pagination={{pageSize:20,showSizeChanger:false,current:query.page,total:result?.total,onChange:page=>setQuery({...query,page})}}
+            columns={[{render:(_,item)=><Button type="link" style={{whiteSpace:'normal',height:'auto',overflowWrap:'anywhere'}} onClick={()=>onSelect(item)}>{item.name} #{item.id}</Button>}]}/>}
+    </Drawer>
+}
+
 function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;directory:Directory;refresh:()=>void}){
     const {departments}=directory
     const {message}=App.useApp()
@@ -95,6 +118,8 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
     const [ids,select]=useState(rule.departments)
     const [busy,setBusy]=useState(false)
     const [actor,setActor]=useState<number|null>(null)
+    const [actorName,setActorName]=useState('')
+    const [picking,setPicking]=useState(false)
     const [organization,setOrganization]=useState<number>()
     const [departmentId,setDepartmentId]=useState<number>()
     const [search,setSearch]=useState('')
@@ -131,13 +156,18 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         </Form>
         <Alert type="info" title={note}/>
         <Space wrap style={{marginBlock:16}}>
-            <InputNumber min={1} precision={0} placeholder={user} aria-label={user} value={actor} onChange={v=>{setActor(v);setQuery(undefined)}}/>
+            <Space.Compact>
+                <InputNumber min={1} precision={0} placeholder={user} aria-label={user} value={actor} onChange={v=>{setActor(v);setActorName('');setQuery(undefined)}}/>
+                <Button onClick={()=>setPicking(true)}>{chooseActor}</Button>
+            </Space.Compact>
+            {actorName&&<Tag>{actorName}</Tag>}
             <Select className="scope-organization" allowClear aria-label={ownerOrg} placeholder={ownerOrg} style={{width:210}} showSearch={{optionFilterProp:'label'}} value={organization} options={Array.from(organizations,([value,name])=>({value,label:`${name} #${value}`}))} onChange={v=>{setOrganization(v);setDepartmentId(undefined);setQuery(undefined)}}/>
             <TreeSelect className="scope-department" allowClear aria-label={directDepartment} placeholder={directDepartment} style={{width:230}} treeDataSimpleMode treeDefaultExpandAll showSearch={{treeNodeFilterProp:'title'}} treeData={departmentNodes(departments.filter(d=>!organization||d.organization===organization))} value={departmentId} onChange={v=>{setDepartmentId(v);setQuery(undefined)}}/>
             <Input allowClear aria-label={ownerSearch} placeholder={ownerSearch} value={search} onChange={e=>{setSearch(e.target.value);setQuery(undefined)}}/>
             <Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1,organization,departmentId,search:search.trim()})}>{preview}</Button>
             <small>{filterNote}</small>
         </Space>
+        {picking&&<ActorPicker request={request} onClose={()=>setPicking(false)} onSelect={item=>{setActor(item.id);setActorName(item.name);setQuery(undefined);setPicking(false)}}/>}
         {query&&rows&&<RecordCounts key={query.actor} actor={query.actor} request={request} rule={rule}/>}
         {query&&(error?<Alert type="error" title={error}/>:<Table rowKey="id" loading={!rows} dataSource={rows?.items??[]} pagination={{pageSize:20,showSizeChanger:false,current:query.page,total:rows?.total,onChange:page=>setQuery({...query,page})}} columns={[{title:user,dataIndex:'id'},{title:scope,render:(_,row:Named)=><Tag>{row.name}</Tag>}]}/>)}
     </>

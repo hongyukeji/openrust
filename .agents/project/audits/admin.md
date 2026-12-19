@@ -4,7 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U06 选择核验用户
+
+`GET /roles/scopes/users` 复用 `authorized` 和 `user_page`，只返回编号和姓名，包含本人和无后台准入的核验对象。按姓名或编号分页检索，保留直接输入编号；切换对象清除上次结果。名单读取遵循普通 GET 策略，核验记录数仍走已审计的 `scopes.effective`，不切换身份。
+
+macOS SQLite：`admin-api --api-only` 和 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含访客 401、缺管理能力或内置管理员身份 403、空查询 422、分页、选择 Reader、核验并切换到本人。模块全特性 35 通过 3 忽略、包严格 Clippy、格式、前端及三语检查通过。18889 副本 1440px／390px 搜索用户 7 并预览成功，18888 `app-R14A71A4.js`、36 表核对通过。未验跨库及大用户目录性能。
+
 ## 2026-12-19 S03／S06 内置登录方式
+
+旧宿主与主仓宏版本不同，改用独占 `admin-demo-host` 构建目录。18889 副本 1440px 限制仅邮箱后用户名被拒、邮箱成功，390px 恢复部署配置后用户名登录成功；18888 `app-BTLZcUwm.js`、36 表核对通过。
 
 沿用 S03 的 Settings、Guard、限流与审计链。参考 [Fortify 的登录管线](https://github.com/laravel/fortify/blob/1.x/src/Http/Controllers/AuthenticatedSessionController.php)，宿主接管仍关闭独立密码入口。`login_mode` 只能缩小 `admin.login_fields`，保留邮箱，默认跟随部署。`SettingsPage::context()` 仅提供只读环境说明，设置页预览有效标识，参数页共用选项；保存和恢复回传修订。
 
