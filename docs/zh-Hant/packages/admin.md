@@ -694,6 +694,12 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 擴充時為父資源宣告版本欄位，目標資源使用未受保護的文字清單欄位。外鍵允許空值。中介表僅含兩個正整數鍵，需組合唯一約束與反向索引。寫入須共用資料庫連線，只同步差集。包含價格等欄位的明細請用[有序子表](#child-rows)。
 
+### 在其他模組重用資源 {#cross-module-select}
+
+要在 Shop 重用部落格標籤，在 `modules/shop/Cargo.toml` 的 `[dependencies]` 中加入 `module-blog = { path = "../blog" }`。根清單的 `shop` 功能保留 `"admin-api"` 和 `"dep:module-shop"`，加入 `"blog"`。部落格無須依賴商城。在商品資源中使用 `RelationSelect::new::<module_blog::TagResource>`，欄位名稱為 `tag_ids`，顯示欄為 `name`，關聯類型為 `Link::BelongsToMany`。選擇器沿用部落格的作者範圍與 `blog.tag.view_any` 權限，標籤資源只由部落格註冊一次。
+
+先遷移商品和標籤，再由 Shop 建立 `shop_product_tag`。用 `product_id` 和 `tag_id` 分別參照 `products.id` 和 `blog_tags.id`。啟用即時檢查的外鍵，禁止串聯刪除，建立組合唯一約束與反向索引。刪除仍被商品參照的標籤會傳回 409，請先解除關聯再重試。刪除商品只移除相應關聯，保留標籤。實體刪除失敗時，同一交易中的子項和關聯清理一併回復。
+
 ## 多欄搜尋 {#column-search}
 
 在 `impl Resource` 中設定 `const SEARCH: &'static [&'static str] = &["title", "summary"];`。預設為空，關閉關鍵字搜尋。每欄只能宣告一次，須是列表中的文字欄位。樹狀目錄只能按名稱欄搜尋，關聯顯示欄不可用作搜尋欄。

@@ -21,6 +21,11 @@ def shop_http(root, binary, env, db, call):
         connection.execute("INSERT INTO products(author_id,title,stock) VALUES (2,'其他商户',1)")
         connection.execute("CREATE TABLE shop_variants(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, owner_type TEXT COLLATE NOCASE NOT NULL, sort_order INTEGER NOT NULL, sku TEXT NOT NULL, price INTEGER NOT NULL)")
         connection.execute("INSERT INTO shop_variants VALUES(1,2,'other',0,'Private',1)")
+        connection.execute("CREATE TABLE shop_product_tag(product_id INTEGER NOT NULL REFERENCES products(id), "
+                           "tag_id INTEGER NOT NULL REFERENCES blog_tags(id), "
+                           "PRIMARY KEY(product_id,tag_id))")
+        connection.execute("CREATE INDEX shop_tag_product ON shop_product_tag(tag_id,product_id)")
+        other = connection.execute("INSERT INTO blog_tags(author_id,name) VALUES(2,'External')").lastrowid
     call('admin:user', '1')
     with replica(binary, root, dict(env, APP_HOST='127.0.0.1')) as port:
         client = Client(port, 'admin', '/api')
@@ -41,7 +46,12 @@ def shop_http(root, binary, env, db, call):
         client.call('products', 'POST', {'title':'B', 'stock':-1}, 422)
         client.call('products', 'POST', {'title':'B', 'stock':1, 'author_id':2}, 422)
         assert client.call('products')['meta']['total'] == 0
-        cup = dict(title='  茶杯  ',stock=2,variants=[dict(sku='Blue',price=990)])
+        tag = client.call('blog-tags','POST',dict(name='Kitchen'),201)['data']['id']
+        options = 'products/options/tag_ids'
+        labels = [dict(id=tag,label='Kitchen')]
+        assert client.call(options)['data'] == labels
+        cup = dict(title='  茶杯  ',stock=2,variants=[dict(sku='Blue',price=990)],tag_ids=[tag])
+        client.call('products','POST',dict(cup,tag_ids=[other]),422)
         client.call('products','POST',dict(cup,variants=cup['variants']+[dict(sku='Red',price=0)]),422)
         assert client.call('products')['meta']['total']==0
         record = client.call('products', 'POST', cup, 201)['data']['id']
@@ -55,6 +65,22 @@ def shop_http(root, binary, env, db, call):
         assert [a['name'] for a in client.call('schemas/products')['data']['custom']]==['approve']
         client.call(path+'/actions/approve','POST',{'versions':{str(record):1}},403)
         assert client.call(path)['data']==item
+        client.call(f'blog-tags/{tag}','DELETE',dict(versions={str(tag):1}),409)
+        assert client.call(path)['data'] == item
+        assert item['tag_ids'] == [tag] and client.call(path)['related']['tag_ids'] == labels
+        client.call(path,'PATCH',dict(versions={'2':1},tag_ids=[other],stock=99,variants=[]),422)
+        assert client.call(path)['data'] == item
+        with sqlite3.connect(db) as connection:
+            role, = connection.execute("SELECT id FROM admin_roles WHERE name='administrator'").fetchone()
+            connection.execute("DELETE FROM admin_role_permissions WHERE role_id=? AND ability='blog.tag.view_any'",(role,))
+        client.call(options,expected=403)
+        hidden = client.call(path)
+        assert 'tag_ids' not in hidden['data'] and 'related' not in hidden
+        assert not client.call('schemas/products')['data'].get('selects')
+        client.call(path,'PATCH',dict(versions={'2':1},tag_ids=[],variants=[]),403)
+        with sqlite3.connect(db) as connection:
+            connection.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES(?,'blog.tag.view_any')",(role,))
+        assert client.call(path)['data']==item
         assert record==2 and item['variants']==[dict(id=2,sku='Blue',price=990)]
         client.call(path,'PATCH',dict(stock=999,versions={'2':1},variants=[dict(id=1,sku='Private',price=2)]),422)
         client.call(path,'PATCH',dict(stock=999,versions={'2':1},variants=[dict(id=3,sku='Case',price=2)]),422)
@@ -66,8 +92,11 @@ def shop_http(root, binary, env, db, call):
         client.call(path, 'DELETE', {'versions':{str(record):2}})
         assert client.call('products')['meta']['total'] == 0
     with sqlite3.connect(db) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM shop_product_tag").fetchone() == (0,)
+        assert connection.execute("SELECT name FROM blog_tags ORDER BY id").fetchall() == [('External',),('Kitchen',)]
         assert connection.execute('SELECT owner_type,sku FROM shop_variants ORDER BY id').fetchall()==[('other','Private'),('Product','Case')]
         assert connection.execute('SELECT author_id,title FROM products').fetchall() == [(2,'其他商户')]
+    print('Shop using Blog tag options, scopes, revocation and detach PASS')
     print('Shop generated CRUD, ownership, hooks, inventory dashboard PASS')
 
 
@@ -202,6 +231,13 @@ async fn seed_shop() -> openrust::support::ProviderResult {
     Ok(())
 }
 ''')
+        # 明确启用依赖模块，使其同时参与应用级发现。Shop 单独持有中间表。
+        shop_manifest = src.parent / 'Cargo.toml'
+        shop_manifest.write_text(shop_manifest.read_text().replace(
+            '[dependencies]', '[dependencies]\nmodule-blog = { path = "../blog" }'))
+        assert manifest.read_text().count('"dep:module-shop"') == 1
+        manifest.write_text(manifest.read_text().replace('"dep:module-shop"', '"dep:module-shop", "blog"'))
+        assert 'blog' in tomllib.loads(manifest.read_text())['features']['shop']
         build = ['cargo', 'build', '-q', '--offline', '-p', 'openrust', '--features', 'shop']
         subprocess.run(build, cwd=root, check=True)
         binary = Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / ('main.exe' if os.name == 'nt' else 'main')

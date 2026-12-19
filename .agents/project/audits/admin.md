@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 跨模块选择和外键保护 {#cross-module-select}
+
+- 基线 `03c99b414`，隔离源码树 `7777afc4b7b6de296ae26d91557e9a8e7e35d70a`（源码及测试），macOS。参照 [Laravel Modules](https://github.com/nWidart/laravel-modules) 模块边界和 [Filament 的多选关联](https://filamentphp.com/docs/4.x/forms/select)，仅公开博客的 `module_blog::TagResource`。Shop 显式依赖 Blog，复用 `RelationSelect` 及目标权限和范围，保留各自的注册、迁移和数据。
+- 经构建守卫 `cargo build --locked --features admin,blog,forum`，`python3 -B tests/admin_modules.py <制品> --compile`。隔离骨架生成 Shop，安装 Admin、重编并迁移，实际 HTTP 验证标签候选隔离、拒绝伪造、商品与规格整单保护、引用中禁止删除标签、撤权和恢复、删除商品解绑且保留两位作者的标签。初次断言错误地要求空的 `related`，按服务端契约改为断言撤掉唯一可见关联后整个键缺席，保留候选和写入 403 断言。
+- 修复前 SQLite、PostgreSQL 的受引用文章强删返回 500。现在仅将物理删除语句中的即时外键冲突映射到 409。`python3 -B tests/admin_databases.py --binary <制品> --driver <驱动> --require-modules`，SQLite 43.07 秒、MySQL 51.02 秒、PostgreSQL 55.33 秒，均为隔离夹具。三库均核对 409 不暴露引用表名、文章版本 8 与标签、参考资料原样保留，解除引用后原版本可重试。已有写历史失败的 500 及整单回滚仍通过。
+- 管理包 `--all-features` 通过 56 项、忽略 3 项手工预览，`--no-default-features` 通过 44 项、忽略 2 项手工预览、工作区 `--final-checks`、三语构建和 6921 个锚点检查。最终退出 0，`target/tmp/admin-relations/{combined48b,shop48b,db48b-*,b48-*,docs48}.log`。冷构建前触发 32 GB 停线，守卫持锁清理后重跑。完整 Shop 只验 SQLite，其他两库单独验证关联和外键回滚。未覆盖延迟到提交才检查的约束，未改外键关闭或级联删除的行为。
+
 ## 2026-12-20 中文输入法选词保护 {#ime-edit}
 
 - 从 `314824822` 复现。按 [Chromium 输入协议](https://chromedevtools.github.io/devtools-protocol/tot/Input/) 用 `Input.imeSetComposition` 启动中文候选输入。原行内编辑器在 `isComposing` 为真时响应 Escape 退出、Enter 提交。资源、行内及动作表单在捕获阶段隔离这两个组合按键，只阻止 Enter 的默认提交。

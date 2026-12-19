@@ -694,6 +694,12 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 二开时为父资源声明版本列，为目标资源选择未受保护的文本列表列。外键允许为空。中间表仅含两列正整数键，需要组合唯一约束和反向索引。写入要求同一数据库连接，只同步差集。带价格等业务字段的明细使用[有序子表](#child-rows)。
 
+### 在其他模块复用资源 {#cross-module-select}
+
+要在 Shop 复用博客标签，在 `modules/shop/Cargo.toml` 的 `[dependencies]` 中添加 `module-blog = { path = "../blog" }`。根清单的 `shop` 功能保留 `"admin-api"` 和 `"dep:module-shop"`，追加 `"blog"`。博客无需依赖商城。在商品资源中使用 `RelationSelect::new::<module_blog::TagResource>`，字段名为 `tag_ids`，显示列为 `name`，关联类型为 `Link::BelongsToMany`。选择器复用博客的作者范围和 `blog.tag.view_any` 权限，标签资源只由博客注册一次。
+
+先迁移商品和标签，再由 Shop 创建 `shop_product_tag`。用 `product_id` 和 `tag_id` 分别引用 `products.id` 和 `blog_tags.id`。启用即时检查的外键，禁止级联删除，建立组合唯一约束和反向索引。删除仍被商品引用的标签返回 409，应先解除关联再重试。删除商品只移除相应关联，保留标签。物理删除失败时，同一事务中的子项和关联清理一并回滚。
+
 ## 多列搜索 {#column-search}
 
 在 `impl Resource` 中设置 `const SEARCH: &'static [&'static str] = &["title", "summary"];`。默认为空，关闭关键词搜索。每列只能声明一次，须是列表中的文本字段。树形目录只能按名称列搜索，关联显示列不可用作搜索列。

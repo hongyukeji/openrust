@@ -2,7 +2,7 @@ use openrust::{database::query::Builder, http::HttpError, support::facades::Db};
 use openrust_admin::{Field, FieldType, Operation, Resource};
 use serde_json::Value;
 
-pub(super) struct Tags;
+pub struct Tags;
 impl Resource for Tags {
     const PATH: &'static str = "blog-tags";
     const ABILITY: &'static str = "blog.tag";

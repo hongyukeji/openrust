@@ -700,6 +700,12 @@ Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-arti
 
 Declare a version column on the parent and use an unprotected text column from the target grid. The foreign key must be nullable. A pivot holds two positive integer keys with a unique pair and a reverse index. Writes share one connection and apply only the differences. Use [ordered child rows](#child-rows) for line items carrying prices or other attributes.
 
+### Use a resource from another module {#cross-module-select}
+
+To reuse Blog tags in Shop, add `module-blog = { path = "../blog" }` to `[dependencies]` in `modules/shop/Cargo.toml`. Include `"blog"` in the root `shop` feature alongside `"admin-api"` and `"dep:module-shop"`. Keep the dependency in that direction. In the product resource, use `RelationSelect::new::<module_blog::TagResource>` with `tag_ids`, the display column `name` and `Link::BelongsToMany`. The selector uses the Blog owner scope and `blog.tag.view_any`. Register the resource only once in Blog.
+
+Let Shop own the `shop_product_tag` migration. Migrate products and tags first. Reference `products.id` and `blog_tags.id` through `product_id` and `tag_id` with immediate foreign keys and no cascading deletes. Make the pair unique and index the reverse order. Keep foreign key enforcement enabled. Deleting a referenced tag returns 409. Remove the link before retrying. Deleting a product removes its links and keeps the tags. A failed physical delete rolls back changes to child rows and links in the same transaction.
+
 ## Search multiple columns {#column-search}
 
 Use `const SEARCH: &'static [&'static str] = &["title", "summary"];` inside `impl Resource`. The default empty slice disables keyword search. Declare each text column once and include it in the grid. Trees can only search their label. Relation display names cannot be search columns.

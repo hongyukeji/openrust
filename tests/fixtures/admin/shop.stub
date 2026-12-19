@@ -1,3 +1,16 @@
+    const SELECTS: &'static [openrust_admin::RelationSelect] = &[
+        openrust_admin::RelationSelect::new::<module_blog::TagResource>(
+            "tag_ids",
+            "博客标签",
+            "name",
+            openrust_admin::Link::BelongsToMany {
+                table: "shop_product_tag",
+                parent: "product_id",
+                related: "tag_id",
+                max: 8,
+            },
+        ),
+    ];
     const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
         name: "variants",
         label: "商品规格",

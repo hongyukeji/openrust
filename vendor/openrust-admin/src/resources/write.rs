@@ -281,12 +281,15 @@ async fn apply<R: Resource>(
         R::before_delete(user, id).await?;
         super::children::save::<R>(tx.get_connection(), id, None).await?;
         super::select::detach::<R>(tx.get_connection(), id).await?;
-        if query.delete().await? == 0 {
-            return Err(if version.is_some() {
-                version::conflict()
-            } else {
-                bad_record()
-            });
+        match query.delete().await {
+            Ok(0) if version.is_some() => return Err(version::conflict()),
+            Ok(0) => return Err(bad_record()),
+            Ok(_) => {}
+            // 其他模块可通过外键保护引用，无需让目标资源反向依赖调用方。
+            Err(error) if error.is_foreign_key_violation() => {
+                return Err(openrust::abort_with(409, "记录仍有关联，请先解除引用").into());
+            }
+            Err(error) => return Err(error.into()),
         }
     }
     written::<R>(tx, user, id, operation).await

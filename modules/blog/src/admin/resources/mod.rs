@@ -1,6 +1,9 @@
 mod articles;
 mod categories;
 mod tags;
+
+pub use tags::Tags as TagResource;
+
 openrust_admin::register_resource!(categories::Categories);
 openrust_admin::register_resource!(tags::Tags);
 

@@ -437,6 +437,20 @@ def check_selects(client,peer,sql,driver):
     peer.call(item+'/restore','POST',change(6))
     assert client.call(item)['data']['tag_ids']==[b]
     peer.call(item,'DELETE',change(7))
+    # 独立模块仍引用该记录。物理删除受阻时，前面的明细和关联清理必须一起回滚。
+    column_type = 'BIGINT UNSIGNED' if driver == 'mysql' else 'BIGINT'
+    sql(f'CREATE TABLE external_links (article_id {column_type} NOT NULL, '
+        'FOREIGN KEY (article_id) REFERENCES blog_articles(id))')
+    try:
+        sql(f'INSERT INTO external_links VALUES ({key})')
+        response = client.call(item+'/force','DELETE',change(8),409)
+        assert 'external_links' not in json.dumps(response)
+        assert sql(f'SELECT revision FROM blog_articles WHERE id={key}') == ['8']
+        assert sql(f'SELECT tag_id FROM blog_article_tag WHERE article_id={key}') == [str(b)]
+        assert sql(f'SELECT title FROM blog_references WHERE article_id={key}') == ['Guide']
+    finally:
+        sql('DROP TABLE external_links')
+    print('External foreign key returns 409 and restores links and child rows PASS',flush=True)
     client.call(item+'/force','DELETE',change(8))
     assert not sql(f'SELECT tag_id FROM blog_article_tag WHERE article_id={key}')
     drop(tags,b)
