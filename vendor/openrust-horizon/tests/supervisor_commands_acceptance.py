@@ -161,6 +161,34 @@ def main():
                         process.communicate()
         print('PASS: initial Supervisor state, separate failed Worker start reports and next-loop continuation')
 
+        # Occupy every slot, let an idle poll shrink the pool while jobs run,
+        # then bring demand back before the draining workers can exit.
+        busy = [dispatch(9000) for _ in range(3)]
+        auto = [binary, 'artisan', 'horizon:supervisor', name, 'redis', '--queue=first',
+                '--balance=auto', '--max-processes=3', '--balance-cooldown=1',
+                '--balance-max-shift=1', '--sleep=1', '--timeout=15', '--force']
+        with subprocess.Popen(auto, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) as process:
+            try:
+                until(lambda: all(recorded(started, job) for job in busy))
+                until(lambda: any(w['terminating'] for w in state().get('workers', [])))
+                queued = [dispatch(100) for _ in range(4)]
+
+                def drained():
+                    workers = state().get('workers', [])
+                    assert len(workers) <= 3, workers
+                    return all(recorded(completed, job) for job in busy + queued)
+
+                until(drained)
+                push('Terminate', [])
+                stdout, stderr = process.communicate(timeout=15)
+                assert process.returncode == 0, (process.returncode, stdout, stderr)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    process.communicate(timeout=22)
+        print('PASS: draining workers retain slots when demand returns')
+
 
 if __name__ == '__main__':
     main()

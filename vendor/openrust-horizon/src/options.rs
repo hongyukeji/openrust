@@ -339,6 +339,27 @@ impl AutoScaler {
             .collect())
     }
 
+    /// 按活跃进程调整目标；尚未退出的进程只占用监督器预算。
+    pub fn scale_active_pool(
+        options: &SupervisorOptions,
+        active: usize,
+        supervisor_total: usize,
+        workers: f64,
+    ) -> Result<Option<usize>> {
+        if !workers.is_finite() || workers < 0. {
+            return Err(Error::InvalidConfiguration);
+        }
+        let target = Self::scale_pool(
+            options,
+            active,
+            supervisor_total,
+            workers.max(options.min_processes as f64),
+        )?;
+        Ok(target
+            .map(|count| count.max(active.saturating_sub(options.balance_max_shift)))
+            .filter(|count| *count != active))
+    }
+
     /// Return the active pool size requested by scalePool, if changed.
     /// Both counts include terminating workers; ProcessPool scales active workers.
     pub fn scale_pool(
