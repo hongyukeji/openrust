@@ -266,6 +266,10 @@ Provide a host `categories` table with auto-incrementing `id`, `name` (80 charac
 
 ### Assignments and data access
 
+In Users or Assignments, select **Transfer** next to an existing position. Choose the destination organization, department and position and review both paths before confirming. A transfer replaces only that assignment. Other positions and roles remain in place. Subsequent requests use the new department access. To keep both positions, use **Assign position** instead.
+
+Send `{"organization":1,"department":4,"position":5}` to `PATCH /organization/members/7/2/3` to move user 7 from position 3 in department 2 to position 5 in department 4 of organization 1. This requires `admin.organization.manage`. You cannot transfer yourself. A successful transfer commits in one transaction and returns 204. An incompatible or identical position returns 422. A removed assignment, a duplicate destination, a changed organization, a disabled destination or loss of a required lead position returns 409 without a partial transfer. Read `GET /organization?user=7` again before retrying. In `admin.api.organization.transfer` audit events, `department` and `position` identify the source. On success, `ids` lists the destination organization, department and position IDs in that order.
+
 After upgrading, run `./artisan migrate` to create `admin_departments`, `admin_positions` and `admin_assignments`. Run `./artisan admin:user 42` with an actual administrator ID to refresh permissions. Grant `admin.organization.manage` only to trusted administrators. They can manage all departments and positions and change other users’ assignments, which can affect access to business data.
 
 Create a department and a position, then search for members by name or ID. Users can hold multiple positions across departments. `GET /organization?user=7` returns the directory and that user’s assignments. Send `PUT` or `DELETE` to `/organization/members/7/2/3` to assign or remove position 3 in department 2 for user 7. You cannot change your own assignments. Deleting a department or position in use returns 409.

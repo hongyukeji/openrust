@@ -587,6 +587,19 @@ def run(root, args):
         request(org+'/companies/999999/members',404)
         request(extra_job,204,{},csrf,'DELETE')
         request(jobs,409,{},csrf,'DELETE')
+        replacement=dict(organization=company,department=leaf,position=second_position)
+        old=dict(replacement,position=reporter_position)
+        new_job=dict(organization=company,department=newsroom,position=editor_position)
+        for invalid in ({},old,dict(replacement,position=0),dict(replacement,organization=True),dict(replacement,user=1)):
+            request(jobs,422,invalid,csrf,'PATCH')
+        request(org+f'/members/1/{leaf}/{reporter_position}',403,replacement,csrf,'PATCH')
+        request(jobs,409,new_job,csrf,'PATCH')
+        request(jobs,204,replacement,csrf,'PATCH')
+        request(jobs,409,replacement,csrf,'PATCH')
+        assert json.loads(request(org+'?user=2'))['data']['assignments']==[dict(department=leaf,position=second_position)]
+        request(extra_job,204,old,csrf,'PATCH')
+        history=json.loads(request(api+'audit?event=admin.api.organization.transfer'))['data']['items']
+        assert any(r.get('action')=='transfer_assignment' and r['user']==2 and r['department']==leaf and r['position']==reporter_position and r['ids']==[company,leaf,second_position] for r in history)
         request(leader,204,dict(leader_id=0,original=2),csrf,'PUT')
         request(jobs,409,{},csrf,'DELETE')
         events=json.loads(request(api+'audit?event=admin.api.organization.leader'))['data']['items']
@@ -1261,6 +1274,23 @@ def run(root, args):
                     editor.get_by_role('button',name='Assign position').click()
                 assert linked.value.status==204
                 expect(grid.locator('tbody')).to_contain_text('Reporter')
+                def transfer_position(dept,position):
+                    if not editor.is_visible():
+                        page.locator('.member-assignments .ant-collapse-header').click()
+                    editor.locator('tbody').get_by_role('button',name='Transfer').click()
+                    editor.locator('.ant-select').nth(1).click()
+                    page.locator('.ant-select-dropdown:visible').get_by_text(dept,exact=True).click()
+                    editor.locator('.ant-select').nth(2).click()
+                    page.locator('.ant-select-item-option:visible').filter(has_text=position).first.click()
+                    editor.locator('form').get_by_role('button',name='Transfer',exact=True).click()
+                    expect(page.locator('.ant-modal-confirm-body')).to_contain_text('Department access is recalculated')
+                    with page.expect_response(lambda r:'/organization/members/' in r.url and r.request.method=='PATCH') as moved:
+                        page.locator('.ant-modal-confirm .ant-btn-primary').click()
+                    assert moved.value.status==204
+                    expect(grid.locator('tbody')).to_contain_text(position)
+                    expect(page.locator('.ant-modal-confirm')).to_have_count(0)
+                transfer_position('Publishing / Newsroom','Editor')
+                transfer_position('Publishing / Newsroom / Local / Desk','Reporter')
                 page.locator('.ant-drawer-close').click()
                 page.locator('.member-org-filter').click()
                 page.locator('.ant-select-tree-title').filter(has_text='Publishing').click()
@@ -1905,6 +1935,10 @@ def run(root, args):
             stale['original']=dict(mode='selected',departments=[newsroom])
             request(scope_path,409,stale,login['csrf_token'],'PUT')
             assert owners()==[2]
+            request(assignment,204,new_job,token,'PATCH')
+            assert owners()==[] and not json.loads(request(by_leaf))['data']
+            request(additional,204,dict(organization=company,department=leaf,position=reporter_position),token,'PATCH')
+            assert owners()==[2]
             policy('read','department_tree')
             with closing(sqlite3.connect(db)) as connection, connection:
                 table=resource.replace('-','_')
@@ -2070,6 +2104,7 @@ def run(root, args):
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(company_leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(company_roster,403)
+        request(jobs,403,new_job,login['csrf_token'],'PATCH')
         request(dept_status,403,{'enabled':False},login['csrf_token'],'PUT')
         request(switch,403,{'original':first_company},login['csrf_token'],'PUT')
         for url in (company_status,position_status):

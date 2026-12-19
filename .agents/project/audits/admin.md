@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01／U10 调岗与部门权限重新计算
+
+基线 `4a777a2c3`。沿用下节事务锁基线，按原组织、部门、岗位、成员锁定，同类按编号升序。用原任职组合键条件更新，在同一事务内校验变更后的组织和部门负责人资格，失败整体回滚。[调岗与审计协议](../../../docs/zh-Hans/packages/admin.md#organization)由用户管理和成员任职共用。原任职已撤销和目标已兼任返回 409，组合键不区分撤销后又重新创建的相同任职。
+
+macOS、Rust 1.100.0：[三库双进程](../../../tests/admin_databases.py) `--require-modules` 验证并发调同一岗位一次 204 一次 409、部门名册更新、错配 422、越权 403、跨组织转移与负责人交接前拒绝、重复目标无部分写入。[安装回归](../../../tests/admin_install.py) 的 `admin-api --api-only` 含 `000022` 旧组织回滚重迁、共享岗位与通知保留；`admin,blog,forum` 的文件会话及 `--database-sessions --database-queue --browser --module blog --module forum --create-admin` 通过。含本人拒绝、同部门负责人换岗、审计、Chromium 阅读确认并往返调岗、博客论坛指定部门核验名单随调岗移除和恢复。模块全特性 42 通过、3 忽略，工作区格式与严格 Clippy、前端构建、三语站点构建、桌面和手机、两挂载点各 6831 个锚点通过。
+
+18889 副本从成员任职将 7 号从内容中心专栏作者调至技术部主编，两个岗位均为旧版共享岗位，调岗后目录和 API 一致。18888 同步 `app-j_e6n5Mj.js`，80 表核对一致，5 个账号和原 4 条任职保留。备份 `before-job-transfer.sqlite`、`demo-before-job-transfer`。
+
 ## 2026-12-19 U07 组织名册、负责人交接与最后任职保护
 
 基线 `e0f70ef2e`。核对 Laravel Rust v0.3.0 的[事务锁语义](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queries.md#pessimistic-locking)、[构建器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder.rs#L606)和[数据库写入回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_writes.rs)。复用部门负责人、授权、审计、分页及 `begin_access_change`。迁移 `000022` 不把旧的部门负责人提升为组织负责人。[组织名册与交接协议](../../../docs/zh-Hans/packages/admin.md#organization)按组织汇总多层部门去重，部门名册仍限定直属任职，任命不授权。

@@ -266,6 +266,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ### 成員任職與資料範圍
 
+在「使用者管理」或「成員任職」中，點選現有任職旁的「調職」，選擇目標組織、部門和職位，核對變更前後的完整路徑再確認。調職只取代所選任職。其他兼任和角色保留，後續請求依新任職計算部門資料範圍。若需要兼任，請用「指派職位」。
+
+獨立用戶端向 `PATCH /organization/members/7/2/3` 提交 `{"organization":1,"department":4,"position":5}`，將使用者 7 在部門 2 的職位 3 調到組織 1、部門 4 的職位 5。需要 `admin.organization.manage`，禁止為自己調職。成功回傳 204，原任職和目標任職在同一交易內變更。職位不符或原地調職回傳 422；原任職已移除、目標已兼任、組織歸屬變更、目標停用或會使負責人失去必要任職時回傳 409，操作不會部分生效。請重新讀取 `GET /organization?user=7` 後再決定是否重試。稽核事件 `admin.api.organization.transfer` 的 `department`、`position` 為原任職，成功時 `ids` 依序為目標組織、部門、職位編號。
+
 升級後執行 `./artisan migrate` 建立 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理員權限。將 `42` 換成實際管理員編號。`admin.organization.manage` 允許管理所有部門、職位及其他使用者的任職。它能改變業務資料的可見範圍，只授予可信任的組織管理員。
 
 新增部門和職位，再依姓名或編號尋找成員。一人可以跨部門兼任多個職位。`GET /organization?user=7` 傳回目錄和該使用者的任職。向 `/organization/members/7/2/3` 傳送 `PUT` 或 `DELETE`，即可新增或解除使用者 7 在部門 2 的職位 3。無法自行指派或解除任職，刪除仍有人任職的部門或職位會傳回 409。

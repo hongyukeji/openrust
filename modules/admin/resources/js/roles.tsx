@@ -3,7 +3,7 @@ import { ui } from './workspace'
 import { accountText } from './navigation'
 import { listTitles, passwordHint, type PasswordPolicy } from './languages'
 import { inspectionLabels } from './inspection'
-import { AssignmentEditor, companyLabel, organizationPaths, type Catalog, type Assignment } from './organization'
+import { AssignmentEditor, companyLabel, organizationPaths, transferConflict, type Catalog, type Assignment } from './organization'
 import { Collapse, TreeSelect } from 'antd'
 import { useEffect, useState, useRef } from 'react'
 import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag } from 'antd'
@@ -258,10 +258,10 @@ export function MemberDirectory({request,download,policy}:{policy:PasswordPolicy
     const title=assignableLabels[language]
     const org=result?.organization
     const {departmentPath}=organizationPaths(org??undefined)
-    async function saveAssignment(path:string,method:string){
+    async function saveAssignment(path:string,method:string,body?:unknown){
         setSaving(true)
-        try{await request(`organization/${path}`,method);message.success(rowText.success)}
-        catch(e){message.error((e as Error).message)}finally{setSaving(false);reload()}
+        try{await request(`organization/${path}`,method,body);message.success(rowText.success)}
+        catch(e){message.error((e as {status:number}).status===409?transferConflict:(e as Error).message)}finally{setSaving(false);reload()}
     }
     const initialRoles=result?.roles.filter(role=>result.initial_roles.includes(role.id))??[]
     async function saveAccount(values:Record<string,unknown>){

@@ -2,14 +2,17 @@
 use crate::role_api::{begin_access_change, conflict, id};
 use openrust::{
     contracts::validation::Validator as _,
-    database::query::{Builder, Values},
+    database::{
+        Transaction,
+        query::{Builder, Values},
+    },
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::{Db, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const MANAGE: &str = "admin.organization.manage";
 const ASSIGNMENTS: &str = "admin_assignments";
@@ -59,6 +62,10 @@ pub(super) fn routes(router: &mut Router) {
     router
         .put(path, assign)
         .name("admin.api.organization.assign")
+        .can(MANAGE, &[]);
+    router
+        .patch(path, assign)
+        .name("admin.api.organization.transfer")
         .can(MANAGE, &[]);
     router
         .delete(path, assign)
@@ -862,6 +869,35 @@ fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     })
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Destination {
+    organization: i64,
+    department: i64,
+    position: i64,
+}
+
+// 同一成员的任职变更按组织、部门、岗位、用户顺序锁定。双向调岗也按主键升序取锁。
+async fn lock_assignment_nodes(
+    tx: &mut Transaction,
+    table: &'static str,
+    first: i64,
+    second: i64,
+) -> Result<BTreeMap<i64, openrust::database::Row>, HttpError> {
+    let mut rows = BTreeMap::new();
+    for key in BTreeSet::from([first, second]) {
+        let row = tx
+            .table(table)
+            .r#where("id", "=", key)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        rows.insert(key, row);
+    }
+    Ok(rows)
+}
+
 fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = id(request, "user")?;
@@ -874,9 +910,25 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         if actor == user {
             return Err(openrust::abort(403).into());
         }
-        // 先定位再按组织、部门顺序加锁。锁内复核归属，避免与跨组织移动形成反向锁序。
-        let deleting = request.method() == "DELETE";
-        let company = if deleting {
+        let transfer = request.method() == "PATCH";
+        let removing = request.method() != "PUT";
+        let destination = if transfer {
+            let next: Destination =
+                serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
+                    .map_err(|_| openrust::abort(422))?;
+            if next.organization <= 0
+                || next.department <= 0
+                || next.position <= 0
+                || (next.department, next.position) == (department, position)
+            {
+                return Err(openrust::abort(422).into());
+            }
+            Some(next)
+        } else {
+            None
+        };
+        // 先定位原组织，取得部门锁后复核，避免与跨组织移动形成反向锁序。
+        let company = if removing {
             Some(
                 Db::table("admin_departments")?
                     .use_write_pdo()
@@ -902,52 +954,65 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         } else {
             false
         };
-        let mut organization = 0;
-        let mut is_leader = false;
-        for (table, record) in [
-            ("admin_departments", department),
-            ("admin_positions", position),
-            ("users", user),
-        ] {
-            let row = tx
-                .table(table)
-                .r#where("id", "=", record)
-                .lock_for_update()
-                .first_row()
-                .await?
-                .ok_or(HttpError::NotFound)?;
-            if table != "users" && request.method() == "PUT" && row.try_get::<i64>("enabled")? == 0
+        let next_department = destination.as_ref().map_or(department, |v| v.department);
+        let next_position = destination.as_ref().map_or(position, |v| v.position);
+        let departments =
+            lock_assignment_nodes(&mut tx, "admin_departments", department, next_department)
+                .await?;
+        let positions =
+            lock_assignment_nodes(&mut tx, "admin_positions", position, next_position).await?;
+        tx.table("users")
+            .r#where("id", "=", user)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        let organization = departments[&department].try_get::<i64>("organization_id")?;
+        let is_leader = departments[&department].try_get::<i64>("leader_id")? == user;
+        if company.is_some_and(|key| key != organization) {
+            return Err(openrust::abort(409).into());
+        }
+        if request.method() != "DELETE" {
+            let department_row = &departments[&next_department];
+            let position_row = &positions[&next_position];
+            let target_company = department_row.try_get::<i64>("organization_id")?;
+            if department_row.try_get::<i64>("enabled")? == 0
+                || position_row.try_get::<i64>("enabled")? == 0
+                || destination
+                    .as_ref()
+                    .is_some_and(|v| v.organization != target_company)
             {
                 return Err(openrust::abort(409).into());
             }
-            if table == "admin_departments" {
-                organization = row.try_get::<i64>("organization_id")?;
-                if company.is_some_and(|key| key != organization) {
-                    return Err(openrust::abort(409).into());
-                }
-                is_leader = row.try_get::<i64>("leader_id")? == user;
-            }
-            if table == "admin_positions" && request.method() == "PUT" {
-                let bound = row.try_get::<i64>("department_id")?;
-                if (bound == 0 && row.try_get::<i64>("shared_organization_id")? != organization)
-                    || (bound != 0 && bound != department)
-                {
-                    return Err(openrust::abort(422).into());
-                }
+            let bound = position_row.try_get::<i64>("department_id")?;
+            if (bound == 0
+                && position_row.try_get::<i64>("shared_organization_id")? != target_company)
+                || (bound != 0 && bound != next_department)
+            {
+                return Err(openrust::abort(422).into());
             }
         }
-        if deleting {
+        if removing {
+            let source = tx
+                .table(ASSIGNMENTS)
+                .r#where("user_id", "=", user)
+                .r#where("department_id", "=", department)
+                .r#where("position_id", "=", position);
+            if transfer {
+                let changes = Values::new()
+                    .set("department_id", next_department)
+                    .set("position_id", next_position);
+                if source.update(changes).await.map_err(conflict)? != 1 {
+                    return Err(openrust::abort(409).into());
+                }
+            } else {
+                source.delete().await?;
+            }
+            // 用变更后的事务视图核对负责人，允许留在原组织或部门的调岗。
             if company_leader
                 && !with_departments(tx.table(ASSIGNMENTS))
                     .r#where("admin_departments.organization_id", "=", organization)
                     .r#where("user_id", "=", user)
-                    .where_nested(|jobs| {
-                        jobs.r#where("department_id", "<>", department).or_where(
-                            "position_id",
-                            "<>",
-                            position,
-                        )
-                    })
                     .exists()
                     .await?
             {
@@ -958,18 +1023,11 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                     .table(ASSIGNMENTS)
                     .r#where("user_id", "=", user)
                     .r#where("department_id", "=", department)
-                    .r#where("position_id", "<>", position)
                     .exists()
                     .await?
             {
                 return Err(openrust::abort(409).into());
             }
-            tx.table(ASSIGNMENTS)
-                .r#where("user_id", "=", user)
-                .r#where("department_id", "=", department)
-                .r#where("position_id", "=", position)
-                .delete()
-                .await?;
         } else {
             tx.table(ASSIGNMENTS)
                 .insert_or_ignore(&[BTreeMap::from([
@@ -980,6 +1038,16 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 .await?;
         }
         tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        if let Some(next) = destination {
+            request
+                .parts_mut()
+                .extensions
+                .insert(crate::panel::ActionInfo(
+                    "transfer_assignment",
+                    vec![next.organization, next.department, next.position],
+                ));
+        }
         Ok(Response::no_content())
     })
 }

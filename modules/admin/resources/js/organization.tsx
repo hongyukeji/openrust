@@ -71,7 +71,14 @@ export function organizationPaths(directory?:Catalog){
     }
     return {companyName,chain,departmentPath}
 }
-export function AssignmentEditor({user,directory,saving,save}:{user:Item;directory:Directory;saving:boolean;save:(path:string,method:string)=>Promise<void>}){
+const [transferLabel,cancelTransfer,transferImpact,transferConflict]=language==='zh-Hans'?
+    ['调岗','取消调岗','将替换这项任职，其他任职保留。依赖部门的访问权限会立即重新计算。','请核对原任职、目标岗位和负责人交接情况。']:language==='zh-Hant'?
+    ['調職','取消調職','將取代這項任職，保留其他任職。依部門判定的存取權限會立即重新計算。','請核對原任職、目標職位和負責人交接情況。']:
+    ['Transfer','Cancel transfer','This replaces one position and keeps all others. Department access is recalculated immediately.','Check the original assignment, destination and any lead handover.']
+export { transferConflict }
+export function AssignmentEditor({user,directory,saving,save}:{user:Item;directory:Directory;saving:boolean;save:(path:string,method:string,body?:unknown)=>Promise<void>}){
+    const {modal}=App.useApp()
+    const [moving,setMoving]=useState<Assignment>()
     const {departmentPath}=organizationPaths(directory)
     const [assignmentForm]=Form.useForm()
     const companies=directory.companies.filter(c=>c.enabled)
@@ -79,19 +86,42 @@ export function AssignmentEditor({user,directory,saving,save}:{user:Item;directo
     const company=Form.useWatch('company',assignmentForm)
     const department=Form.useWatch('department',assignmentForm)
     const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
+    const describe=(row:Assignment)=>`${departmentPath(row.department)} · ${directory.positions.find(p=>p.id===row.position)?.name??'#'+row.position}`
+    function choose(row?:Assignment){
+        assignmentForm.resetFields()
+        setMoving(row)
+        if(row)assignmentForm.setFieldsValue({company:directory.departments.find(d=>d.id===row.department)?.organization_id,department:row.department})
+    }
+    function submit(row:Assignment & {company:number}){
+        if(!moving)return save(assignment(row),'PUT')
+        modal.confirm({title:`${transferLabel} · ${user.name}`,okText:transferLabel,
+            content:<><p>{describe(moving)} → {describe(row)}</p><p>{transferImpact}</p></>,
+            onOk:async()=>{
+                await save(assignment(moving),'PATCH',{organization:row.company,department:row.department,position:row.position})
+                choose()
+            },
+        })
+    }
     return <div className="assignment-editor">
         {directory.companies.some(c=>c.leader_id===user.id)&&<Alert type="info" title={companyLeadHint}/>}
         {directory.departments.some(d=>d.leader_id===user.id)&&<Alert type="info" title={leaderHint}/>}
-        <Form form={assignmentForm} clearOnDestroy initialValues={{company:preferred?.id}} layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
+        {moving&&<Alert type="info" title={`${transferLabel} · ${describe(moving)}`} />}
+        <Form form={assignmentForm} clearOnDestroy initialValues={{company:preferred?.id}} layout="vertical" onFinish={submit}>
             <Form.Item name="company" hidden={companies.length===1&&!!preferred} label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={options(companies)}/></Form.Item>
             <Form.Item name="department" label={labels.departments} rules={[{required:true}]}><Select disabled={company==null} onChange={()=>assignmentForm.resetFields(['position'])} options={directory.departments.filter(d=>d.enabled!==false&&(d.organization_id??0)===company).map(d=>({value:d.id,label:departmentPath(d.id)}))}/></Form.Item>
-            <Form.Item name="position" label={labels.positions} rules={[{required:true}]}><Select disabled={!department} showSearch optionFilterProp="label" options={directory.positions.filter(p=>p.enabled&&(p.department_id===department||(!p.department_id&&p.shared_organization_id===company))).map(p=>({value:p.id,label:`${p.name} · ${p.code}`}))}/></Form.Item>
-            <Button type="primary" htmlType="submit" loading={saving}>{directoryLabels.assign}</Button>
+            <Form.Item name="position" label={labels.positions} rules={[{required:true}]}><Select disabled={!department} showSearch optionFilterProp="label" options={directory.positions.filter(p=>p.enabled&&(p.department_id===department||(!p.department_id&&p.shared_organization_id===company))).map(p=>({value:p.id,label:`${p.name} · ${p.code}`,disabled:directory.assignments.some(a=>a.department===department&&a.position===p.id)}))}/></Form.Item>
+            <Space wrap>
+                <Button type="primary" htmlType="submit" loading={saving}>{moving?transferLabel:directoryLabels.assign}</Button>
+                {moving&&<Button disabled={saving} onClick={()=>choose()}>{cancelTransfer}</Button>}
+            </Space>
         </Form>
         <Table<Assignment> scroll={{x:'max-content'}} rowKey={assignment} dataSource={directory.assignments} columns={[
             {title:`${labels.companies} / ${labels.departments}`,render:(_,r) => departmentPath(r.department)},
             {title:directoryLabels.position,render:(_,r) => directory.positions.find(p => p.id === r.position)?.name},
-            {title:rowText.actions,render:(_,r) => <Popconfirm title={`${directoryLabels.detach} · ${directoryLabels.assignments}`} onConfirm={() => save(assignment(r),'DELETE')}><Button type="link" danger disabled={saving}>{directoryLabels.detach}</Button></Popconfirm>},
+            {title:rowText.actions,render:(_,r) => <Space>
+                <Button type="link" disabled={saving||!!moving} onClick={()=>choose(r)}>{transferLabel}</Button>
+                <Popconfirm title={`${directoryLabels.detach} · ${directoryLabels.assignments}`} onConfirm={() => save(assignment(r),'DELETE')}><Button type="link" danger disabled={saving||!!moving}>{directoryLabels.detach}</Button></Popconfirm>
+            </Space>},
         ]}/>
     </div>
 }
@@ -139,7 +169,8 @@ export function Organization({ request, initial, navigate }: { request: Request;
             refresh(v => v + 1)
             message.success(rowText.success)
         } catch (e) {
-            if(path.endsWith('/default')&&(e as {status:number}).status===409){message.error(defaultConflict);refresh(v=>v+1)}
+            if(path.startsWith('members/')&&(e as {status:number}).status===409){message.error(transferConflict);refresh(v=>v+1)}
+            else if(path.endsWith('/default')&&(e as {status:number}).status===409){message.error(defaultConflict);refresh(v=>v+1)}
             else if(editing?.kind==='departments'&&(e as {status:number}).status===409){message.error(departmentConflict);refresh(v=>v+1)}
             else if(editing?.kind==='positions'&&(e as {status:number}).status===409){message.error(positionConflict);refresh(v=>v+1)}
             else message.error(path.endsWith('/status')&&(e as {status:number}).status===409?disableHints[path.split('/')[0] as Kind]:(e as Error).message)

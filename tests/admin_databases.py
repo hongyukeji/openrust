@@ -448,13 +448,31 @@ def run(root, binary, driver, require_modules=False):
         other_job=f'organization/members/2/{branch}/{secondary}'
         client.call(outside,'PUT',{},204)
         peer.call(main_job,'DELETE',expected=409)
-        client.call(other_job,'PUT',{},204)
+        target=dict(organization=first,department=branch,position=secondary)
+        original_job=dict(organization=first,department=dept,position=job)
+        writer.call(main_job,'PATCH',target,403)
+        client.call(main_job,'PATCH',dict(target,organization=second),409)
+        client.call(main_job,'PATCH',dict(target,position=job),422)
+        race_updates(client,peer,main_job,[target,target],204,'PATCH')
+        assert not client.call(f'organization/departments/{dept}/members')['data']
+        assert peer.call(f'organization/departments/{branch}/members')['data']==[{'id':2,'name':'Writer'}]
+        client.call(outside,'DELETE',expected=204)
+        peer.call(other_job,'PATCH',dict(organization=second,department=other,position=alternative),409)
+        assert client.call(company_roster)['data']==[{'id':2,'name':'Writer'}]
+        client.call(outside,'PUT',{},204)
+        client.call(main_job,'PUT',{},204)
+        peer.call(other_job,'PATCH',original_job,409)
+        assert len(client.call('organization?user=2')['data']['assignments'])==3
         race_updates(client,peer,[main_job,other_job],[{},{}],204,'DELETE')
         assert sql(f'SELECT COUNT(*) FROM admin_assignments WHERE user_id=2 AND department_id IN ({dept},{branch})')==['1']
         assert next(c for c in client.call('organization')['data']['companies'] if c['id']==first)['leader_id']==2
         client.call(lead,'PUT',dict(leader_id=0,original=2),204)
         client.call(main_job,'PUT',{},204)
-        for endpoint in (outside,other_job,f'{positions}/{alternative}',f'{positions}/{secondary}'):
+        client.call(outside,'DELETE',expected=204)
+        client.call(main_job,'PATCH',dict(organization=second,department=other,position=alternative),204)
+        assert peer.call(f'organization/companies/{second}/members')['data']==[{'id':2,'name':'Writer'}]
+        peer.call(outside,'PATCH',original_job,204)
+        for endpoint in (other_job,f'{positions}/{alternative}',f'{positions}/{secondary}'):
             client.call(endpoint,'DELETE',expected=204)
         client.call(current,'PUT',dict(name='开发主管',department_id=other,code='changed'),409)
         client.call(f'organization/companies/{first}','DELETE',expected=409)

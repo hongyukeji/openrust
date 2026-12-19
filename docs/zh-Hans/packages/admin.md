@@ -266,6 +266,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ### 成员任职与数据范围
 
+在“用户管理”或“成员任职”中，点击现有任职旁的“调岗”，选择目标组织、部门和岗位，核对变更前后的完整路径再确认。调岗只替换所选任职。其他兼任和角色保留，后续请求按新任职计算部门数据范围。如果需要兼任，请用“分配岗位”。
+
+独立客户端向 `PATCH /organization/members/7/2/3` 提交 `{"organization":1,"department":4,"position":5}`，将用户 7 在部门 2 的岗位 3 调到组织 1、部门 4 的岗位 5。需要 `admin.organization.manage`，禁止给自己调岗。成功返回 204，原任职和目标任职在同一事务内变更。岗位错配或原地调岗返回 422；原任职已撤销、目标已兼任、组织归属变化、目标停用或会使负责人失去必要任职时返回 409，原操作不会部分生效。请重新读取 `GET /organization?user=7` 后再决定是否重试。审计事件 `admin.api.organization.transfer` 的 `department`、`position` 为原任职，成功时 `ids` 依次为目标组织、部门、岗位编号。
+
 升级后运行 `./artisan migrate` 创建 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理员权限。将 `42` 换成实际管理员编号。`admin.organization.manage` 允许管理所有部门、岗位和其他用户的任职。它可以改变业务数据的可见范围，只授予可信的组织管理员。
 
 在“部门岗位”中新增部门和岗位，再到“成员任职”按姓名或编号查找用户。一个人可以跨部门兼任多个岗位。`GET /organization?user=7` 返回目录和该用户的任职。向 `/organization/members/7/2/3` 发送 `PUT` 或 `DELETE`，可以添加或解除用户 7 在部门 2 的岗位 3。不能给自己分配或解除任职，删除仍有人任职的部门或岗位会返回 409。
