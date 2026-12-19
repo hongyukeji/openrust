@@ -205,6 +205,12 @@ pub(crate) async fn session_expired(actor: Value) {
     }
 }
 
+const PASSWORD_RESET: &str = "admin.console.password.reset";
+
+pub(crate) async fn password_reset(user: i64) -> openrust_activitylog::Result<()> {
+    record(PASSWORD_RESET, None, json!({"user":user,"status":200})).await
+}
+
 async fn record(
     route: &str,
     actor: Option<String>,
@@ -273,7 +279,7 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             let event = value
                 .as_str()
                 .filter(|name| {
-                    name.starts_with("admin.api.")
+                    (name.starts_with("admin.api.") || *name == PASSWORD_RESET)
                         && name.len() <= 160
                         && name
                             .bytes()

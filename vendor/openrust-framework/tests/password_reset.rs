@@ -348,6 +348,17 @@ async fn database_reset_tokens(configured: serde_json::Value) {
         _ => panic!("exactly one callback may claim the token"),
     };
     assert!(!store.exists(&user, &second).await.unwrap());
+    let mut tx = db.begin_transaction().await.unwrap();
+    assert!(
+        !DatabaseTokenRepository::revoke_pending(
+            &mut tx,
+            "password_reset_tokens",
+            user.get_email_for_password_reset()
+        )
+        .await
+        .unwrap()
+    );
+    tx.rollback().await.unwrap();
     store
         .finish(user.get_email_for_password_reset(), claim, false)
         .await
@@ -361,6 +372,26 @@ async fn database_reset_tokens(configured: serde_json::Value) {
         .unwrap();
     assert!(!store.exists(&user, &second).await.unwrap());
     assert!(store.exists(&user, &third).await.unwrap());
+    let unrelated = store.create(&other).await.unwrap();
+    for commit in [false, true] {
+        let mut tx = db.begin_transaction().await.unwrap();
+        assert!(
+            DatabaseTokenRepository::revoke_pending(
+                &mut tx,
+                "password_reset_tokens",
+                other.get_email_for_password_reset()
+            )
+            .await
+            .unwrap()
+        );
+        if commit {
+            tx.commit().await.unwrap()
+        } else {
+            tx.rollback().await.unwrap()
+        }
+        assert_eq!(store.exists(&other, &unrelated).await.unwrap(), !commit);
+        assert!(store.exists(&user, &third).await.unwrap());
+    }
     db.table("password_reset_tokens")
         .update(openrust::database::query::Record::from([(
             "created_at".into(),

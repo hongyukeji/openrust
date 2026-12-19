@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 内置管理员密码恢复 {#admin-recovery}
+
+基于 `3f27e24ba`。核对固定框架 `e67594d1f` 的 `docs/passwords.md`、`src/auth/passwords.rs` 和 `tests/authentication.rs`，以及 [OWASP 密码恢复建议](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)。上游个人邮箱重置与此处有终端权限的运维恢复分开。复用既有管理员授权、凭据版本和密码规则。同库撤销在框架的 `DatabaseTokenRepository::revoke_pending` 内实现，已经领取时拒绝重置。审计失败发生在提交之后，明确提示运维人员。
+
+- 构建守卫隔离源码，`cargo build --locked --features admin,blog,forum` 后通过 `tests/admin_password.py <制品> --driver sqlite|mysql|pgsql`。MySQL 8.4.13 与 PostgreSQL 18.7 使用仓库临时容器。真实 PTY 验证正整数编号、隐藏输入、错误确认、弱密码、取消、拒绝相同密码、参数与管道限制、普通成员、未知账户、停用、非默认找回表和并发改密。先撤销令牌后用数据库触发器拒绝用户更新，三库均保留原令牌和密码。正常提交后两个进程旧会话均为 401，旧密码被拒，新密码可用，记住登录令牌已清空。活动日志按精确事件回读一条，其他控制台事件被拒绝。`AUTH_GUARD=external` 的 SQLite `--host` 测试拒绝恢复。在独立源码执行 `fortify:install` 后设 `views=false`、开启邮箱验证，重编后复跑 `--host`，拒绝本地改密且原哈希不变，见 `fort45-install.log`、`build-fort45.log`、`fort45-sqlite.log`。
+- 首版用连接创建查询导致 SQLite 单连接超时、另两库在回滚后丢令牌。改用 `tx.table` 后在同一隔离运行中注入 MySQL、PostgreSQL、Redis 夹具，`cargo test --locked -p openrust-framework --features redis --test password_reset` 8 通过，含已领取拒绝、跨邮箱隔离、提交及回滚。审计初次按事件查询返回 422，精确允许该事件后复验。终端夹具补上 macOS EOF 处理。
+- `tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue` 237.44 秒通过。Admin 包全功能 55、最小功能 43 通过，另 3 和 2 个手工预览忽略。全仓格式、严格 Clippy 和三语文档双基址验证通过。最终退出 0，日志 `target/tmp/admin-relations/{combined45e,pw45e-*,host45-sqlite,reset45b,install45,b45-*,docs45}.log`。未验 Windows 终端、外部身份服务和审计存储故障注入，未撤销其他系统的访问令牌。
+
 ## 2026-12-20 多来源联动、子表详情与移动端编辑 {#child-detail}
 
 基于 `9c588bc38`，复用框架 `Rule::required_if_parameters`、`RuleCondition::callback`、`Rule::prohibited_unless` 及锁内投影。多条文本条件按任一命中判断。创建请求的 OpenAPI 用 `anyOf` 组合不同来源，保留同一来源多值的 `enum`。PATCH 不把数据库旧值伪装成客户端提交。子表使用[行列标题](https://www.w3.org/WAI/tutorials/tables/two-headers/)和[现有分页组件](https://ant.design/components/pagination)，详情只对已经授权并加载的行本地分页。新增时聚焦第一个可见输入。

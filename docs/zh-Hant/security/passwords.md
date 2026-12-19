@@ -68,3 +68,5 @@ fn customize_reset_mail() -> AuthResult<()> {
 資料庫權杖依 `CanResetPassword::get_email_for_password_reset` 回傳的電子郵件地址逐字比對。若業務忽略大小寫，請在使用者提供者中統一回傳已儲存的標準地址。如果唯一索引將兩個不同地址視為相同，儲存庫會拒絕覆寫既有權杖。
 
 用 `Password::broker(Some("users"))` 選擇代理，或設定 `auth.defaults.passwords`。預設資料表為 `password_reset_tokens`。`expire` 的單位為分鐘，`throttle` 的單位為秒。多執行個體使用快取權杖時，設定 `cache` 驅動和共用儲存。可執行 `./artisan auth:clear-resets` 清除過期的資料庫權杖，命令接受選用的代理名稱。
+
+在同一資料庫的其他已授權密碼變更流程中，可在變更密碼的交易內呼叫 `openrust::auth::passwords::DatabaseTokenRepository::revoke_pending(&mut tx, "password_reset_tokens", email).await?`。傳入實際設定的資料表名稱和正規化的重設信箱。沒有權杖或已撤銷待用權杖時回傳 `true`；回傳 `false` 或發生錯誤時應復原整筆交易。已領取的權杖由進行中的重設流程使用。請勿在密碼重設服務自身的回呼中呼叫此方法，也不適用於快取權杖。

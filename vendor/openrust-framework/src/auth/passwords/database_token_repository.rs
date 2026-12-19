@@ -47,10 +47,38 @@ impl DatabaseTokenRepository {
         })
     }
 
+    /// 随业务改密事务撤销此邮箱尚未使用的找回链接。返回 false 时已有流程
+    /// 领取令牌，调用者应回滚改密，不能在另一条流程提交前覆盖凭据。
+    pub async fn revoke_pending(
+        tx: &mut crate::database::Transaction,
+        table: &str,
+        email: &str,
+    ) -> crate::database::DatabaseResult<bool> {
+        if let Some(row) = Self::for_email(tx.table(table), email)
+            .select(["token"])
+            .lock_for_update()
+            .first_row()
+            .await?
+        {
+            let value = row.try_get::<String>("token")?;
+            if value.starts_with('!') {
+                return Ok(false);
+            }
+            return Ok(Self::for_email(tx.table(table), email)
+                .where_exact_text("token", &value)
+                .delete()
+                .await?
+                == 1);
+        }
+        Ok(true)
+    }
+
     fn query(&self, email: &str) -> Builder<'static> {
-        self.database
-            .table(&self.table)
-            .use_write_pdo()
+        Self::for_email(self.database.table(&self.table).use_write_pdo(), email)
+    }
+
+    fn for_email<'a>(query: Builder<'a>, email: &str) -> Builder<'a> {
+        query
             .r#where("email", "=", email)
             .where_exact_text("email", email)
     }

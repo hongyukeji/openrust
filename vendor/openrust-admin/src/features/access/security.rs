@@ -1,6 +1,6 @@
 use openrust::http::{HttpError, HttpFuture};
 
-#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PasswordComposition {
     #[default]

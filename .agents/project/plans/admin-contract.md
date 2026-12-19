@@ -86,7 +86,7 @@
 | 04.02 | 部分。[BelongsTo、BelongsToMany 授权选择及事务写入](../audits/admin.md#relation-selects)、[HasMany 嵌套编辑、关联类型隔离及逐行联动](../audits/admin.md#child-rows)已验。[子表类型精确匹配、列表和导出搜索范围](../audits/admin.md#column-search)已验，[多级分类浏览和跨层检索](../audits/admin.md#tree-lookup)已验。[整单并发和跨进程消费者](../audits/admin.md#two-clients)已验。[子项拖动与键盘排序](../audits/admin.md#child-drag)、[超限与唯一位置换位](../audits/admin.md#child-limits)已验。继续核对跨模块消费者和多层写入边界。 |
 | 04.03 | 部分。[动作状态、详情与批量](../audits/admin.md#action-states)已验，包含重复发布和非法批次回滚。继续补顶部、表单动作，图标、确认文案及异步任务反馈。 |
 | 05.01 | 部分。`make:admin-resource Article --generate` 已验[模型生成、字段排除、预览与定制保护](../audits/admin.md#generator-preview)。关联、软删、模型范围及非默认连接应显式声明，继续核对生成边界。早期 `make:admin-controller` 由资源方案替代。 |
-| 05.02 | 部分。[页面、区块与动作生成](../audits/admin.md#component-generators)已验。对话 2750、2873 的`admin:reset-password`、`uninstall:admin`、发布标签和在线生成需给出实际对应入口并验收；建号以定稿 `admin:user` 为准。 |
+| 05.02 | 部分。[页面、区块与动作生成](../audits/admin.md#component-generators)已验。[内置管理员密码恢复](../audits/admin.md#admin-recovery)已验。`uninstall:admin`、发布标签和在线生成需给出实际对应入口并验收；建号以定稿 `admin:user` 为准。 |
 
 ### 第三里程碑：通用管理和可选集成
 

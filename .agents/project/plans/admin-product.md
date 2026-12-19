@@ -323,7 +323,7 @@ B01  文章列表 → 独立编辑页：标题、正文、字数、保存状态 
 
 **两个消费者。** 第一组用文章声明作者、分类、标签、封面、评论、审核及版本。第二组用不同表名的商品目录和商品声明树、金额、商品图片、规格子表、批量上下架。第二组只作为隔离测试应用，不进入默认导航。代码审查搜索资源路径和类型特判；通用能力不能依赖 `categories`、`articles` 等专名。逐组记录手写 Rust、手写前端、生成代码、查询次数与是否新增 CRUD 路由。
 
-**命令对照。** 已有 `install:admin`、`admin:user`、`make:admin-resource Article --generate`、`admin:openapi`。[已验](../audits/admin.md#component-generators) `make:admin-page`、`make:admin-widget`、`make:admin-action`。继续验证或补齐权限差异同步、`admin:reset-password`、`uninstall:admin` 和配置/资产/视图/语言发布入口；名称及等效替代以最终命令清单为准。密码恢复须尊重宿主认证接管。发布资产和源码定制不成为普通使用的前提。
+**命令对照。** 已有 `install:admin`、`admin:user`、`make:admin-resource Article --generate`、`admin:openapi`。[已验](../audits/admin.md#component-generators) `make:admin-page`、`make:admin-widget`、`make:admin-action`。[`admin:reset-password`](../audits/admin.md#admin-recovery)已验。继续验证或补齐权限差异同步、`uninstall:admin` 和配置/资产/视图/语言发布入口；名称及等效替代以最终命令清单为准。密码恢复须尊重宿主认证接管。发布资产和源码定制不成为普通使用的前提。
 
 <a id="api"></a>
 ## 6. 技术架构与接口设计

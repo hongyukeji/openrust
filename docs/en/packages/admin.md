@@ -27,6 +27,14 @@ If the application has no users yet, replace the last command with `./artisan ad
 
 Run `./artisan admin:user` in a terminal to enter an existing user ID and confirm the grant. For automated deployments use `./artisan admin:user 42 --no-interaction`. Omitting the ID in this mode fails.
 
+### Recover an administrator password {#password-recovery}
+
+An operator with application shell access can run `./artisan admin:reset-password 42`. Replace 42 with the user ID of an active built-in administrator. Enter the new password twice and confirm. The default is to cancel. Input is hidden. The password must meet the panel policy, fit in 72 bytes and differ from the previous one. The command rejects password arguments, pipes and non-interactive use.
+
+Sign in again after a reset. Existing local sessions fail on their next request. The reset clears the remember token and revokes pending reset links for that email in the default table. If a reset is in progress or the account or password changes before confirmation, check its state before retrying. With activity logging enabled, look for `admin.console.password.reset`. A log failure emits a warning after the password change has committed.
+
+Sites using host authentication such as Fortify, a custom password broker or an external identity provider should use that provider’s recovery process. This command does not revoke external tokens.
+
 ## Interface language {#language}
 
 Built-in admin screens, including roles, assignments, settings, media, notifications and the activity log, use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Application data and messages returned by the server may use a different language.

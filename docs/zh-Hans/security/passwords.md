@@ -68,3 +68,5 @@ fn customize_reset_mail() -> AuthResult<()> {
 数据库令牌按 `CanResetPassword::get_email_for_password_reset` 返回的邮箱原文匹配。若业务忽略邮箱大小写，请在用户提供器中统一返回持久化的规范地址。如果唯一索引把两个不同地址判为相同，仓库会拒绝覆盖已有令牌。
 
 用 `Password::broker(Some("users"))` 选择代理，或配置 `auth.defaults.passwords`。默认数据库表为 `password_reset_tokens`。`expire` 的单位为分钟，`throttle` 的单位为秒。多实例使用缓存令牌时，配置 `cache` 驱动和共享存储。可运行 `./artisan auth:clear-resets` 清理过期数据库令牌，命令接受可选代理名称。
+
+在同库的其他已授权改密流程中，可在改密事务内调用 `openrust::auth::passwords::DatabaseTokenRepository::revoke_pending(&mut tx, "password_reset_tokens", email).await?`。传入实际配置的表名和规范化后的找回邮箱。没有令牌或已撤销待用令牌时返回 `true`；返回 `false` 或报错时应回滚整个事务。已领取的令牌归正在处理的重置流程使用。不要在密码重置服务自身的回调中调用此方法，也不适用于缓存令牌。
