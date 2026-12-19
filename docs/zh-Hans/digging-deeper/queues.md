@@ -721,6 +721,10 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 ## 编排后台任务 {#workflow-orchestration}
 
+用 `./artisan workflow:retry <id> <id> --dry-run --json` 预演批量重试。每个 ID 只检查一次，不删除失败步骤，也不派发。移除 `--dry-run` 后执行重试。`accepted_ids` 在预演时列出符合条件的运行，执行时列出派发成功的运行。`pending_ids` 表示已恢复为待执行但派发失败，请修复路由后使用 `workflow:recover`。出现待补派、被拒绝或无效的 ID 时退出码为 1。
+
+升级工作流时，在 `handle` 的第一项操作调用 `let version = run.definition_version(1, 2).await?;`，按返回版本选择业务分支。参数分别是最低支持版本和当前版本。空日志首次推进固定为 2，已有日志但尚未固定版本的运行按 1 处理。版本写入步骤日志，重放时不会随部署改变。超出支持范围、遗漏确认或替换保留步骤 `__openrust_definition_version_v1` 会使运行失败。先升级全部 Worker，再启用新版本；旧版本运行结束前保留相应分支。输入反序列化发生在版本选择之前，仍须兼容旧输入。
+
 默认恢复链接和自定义 `Resume<T>` 处理器都校验绝对 URL 签名。重复的 `signature` 或 `expires` 参数、无效签名及过期链接会返回 403，不会消耗等待令牌。
 
 即使 `app.signed_url_ignore` 列出了 `workflow_token` 和 `workflow_value`，恢复处理器也会校验它们。配置中其他追踪参数仍可在签名后追加。

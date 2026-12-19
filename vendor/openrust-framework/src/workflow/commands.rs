@@ -155,24 +155,49 @@ async fn retry_runs(
     args: &ArgMatches,
     output: &mut Output,
 ) -> Result<i32, ConsoleError> {
-    let mut failed = false;
+    let dry_run = args.get_flag("dry-run");
+    let json = args.get_flag("json");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut accepted = Vec::new();
+    let mut rejected = Vec::new();
+    let mut pending = Vec::new();
+    let mut invalid = 0usize;
     for given in args.get_many::<String>("ids").expect("必填运行 ID") {
-        let run = match given.parse::<RunId>() {
-            Ok(id) => store.find(id).await.map_err(error)?,
-            Err(_) => None,
+        let Ok(id) = given.parse::<RunId>() else {
+            invalid += 1;
+            if !json {
+                output.error("工作流运行 ID 无效。");
+            }
+            continue;
         };
-        let Some(run) = run else {
-            output.error(&format!("未找到工作流运行 {given}。"));
-            failed = true;
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(run) = store.find(id).await.map_err(error)? else {
+            if !json {
+                output.error(&format!("未找到工作流运行 {id}。"));
+            }
+            rejected.push(id);
             continue;
         };
         let retry_at = crate::time::clock_timestamp();
-        if !store.retry(run.id, retry_at).await.map_err(error)? {
-            output.error(&format!("工作流运行 {} 尚未失败或数据已清除。", run.id));
-            failed = true;
+        let eligible = if dry_run {
+            run.status == Status::Failed && !run.purge
+        } else {
+            store.retry(id, retry_at).await.map_err(error)?
+        };
+        if !eligible {
+            if !json {
+                output.error(&format!("工作流运行 {id} 尚未失败或数据已清除。"));
+            }
+            rejected.push(id);
             continue;
         }
-        super::advance::schedule(
+        if dry_run {
+            if !json {
+                output.info(&format!("待重试工作流运行 {id}。"));
+            }
+        } else if let Err(cause) = super::advance::schedule(
             run.id,
             &run.workflow,
             &run.connection,
@@ -180,10 +205,33 @@ async fn retry_runs(
             Some(retry_at),
         )
         .await
-        .map_err(error)?;
-        output.info(&format!("已重试工作流运行 {}。", run.id));
+        {
+            tracing::error!(run_id = %id, error = %cause, "工作流重试派发失败");
+            if !json {
+                output.error(&format!(
+                    "工作流运行 {id} 已待执行，派发失败，请使用 workflow:recover。"
+                ));
+            }
+            pending.push(id);
+            continue;
+        } else if !json {
+            output.info(&format!("已重试工作流运行 {id}。"));
+        }
+        accepted.push(id);
     }
-    Ok(i32::from(failed))
+    if json {
+        output.stdout.push_str(
+            &serde_json::json!({
+                "dry_run":dry_run, "accepted_ids":accepted, "rejected_ids":rejected,
+                "pending_ids":pending, "invalid_count":invalid,
+            })
+            .to_string(),
+        );
+        output.stdout.push('\n');
+    }
+    Ok(i32::from(
+        invalid != 0 || !pending.is_empty() || !rejected.is_empty(),
+    ))
 }
 
 fn error(error: impl std::fmt::Display) -> ConsoleError {
@@ -482,6 +530,13 @@ pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
         (
             Syntax::new("workflow:retry")
                 .about("重试失败的工作流运行")
+                .arg(
+                    Arg::new("dry-run")
+                        .long("dry-run")
+                        .action(ArgAction::SetTrue)
+                        .help("仅检查运行状态，不清理日志或派发"),
+                )
+                .arg(Arg::new("json").long("json").action(ArgAction::SetTrue))
                 .arg(Arg::new("ids").required(true).num_args(1..)),
             Action::Retry,
         ),

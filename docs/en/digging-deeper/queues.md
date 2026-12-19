@@ -721,6 +721,10 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 ## Coordinating background jobs {#workflow-orchestration}
 
+Preview a batch with `./artisan workflow:retry <id> <id> --dry-run --json`. Each distinct ID is checked once without deleting failed steps or dispatching. Remove `--dry-run` to retry. `accepted_ids` lists eligible runs in preview and successfully scheduled retries in execution. `pending_ids` lists runs reset to pending whose dispatch failed. Repair their routes and run `workflow:recover`. Any pending or rejected ID or invalid input yields exit code 1.
+
+When upgrading a workflow, make `let version = run.definition_version(1, 2).await?;` the first operation in `handle` and branch on its result. The arguments are the minimum supported and current versions. An empty journal pins version 2 on first execution. An existing unversioned journal selects version 1. The step journal preserves this choice across deployments. Unsupported versions, missing confirmation or replacement of the reserved `__openrust_definition_version_v1` step fail the run. Upgrade all workers before enabling a new version and retain old branches until their runs finish. Input deserialization precedes version selection, so continue accepting existing inputs.
+
 Default resume links and custom `Resume<T>` handlers both verify the absolute URL signature. Duplicate `signature` or `expires` parameters, invalid signatures, and expired links return 403 without consuming the wait token.
 
 Resume handlers verify `workflow_token` and `workflow_value` even when listed in `app.signed_url_ignore`. You can still append other configured tracking parameters after signing.

@@ -721,6 +721,10 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 ## 編排背景工作 {#workflow-orchestration}
 
+用 `./artisan workflow:retry <id> <id> --dry-run --json` 預演批次重試。每個 ID 只檢查一次，不刪除失敗步驟，也不派送。移除 `--dry-run` 後執行重試。`accepted_ids` 在預演時列出符合條件的執行個體，執行時列出派送成功的執行個體。`pending_ids` 表示已恢復為待執行但派送失敗，請修復路由後使用 `workflow:recover`。出現待補派、遭拒或無效的 ID 時結束碼為 1。
+
+升級工作流程時，在 `handle` 的第一項操作呼叫 `let version = run.definition_version(1, 2).await?;`，依回傳版本選擇業務分支。參數分別是最低支援版本與目前版本。空白日誌首次推進固定為 2，已有日誌但尚未固定版本的執行個體以 1 處理。版本寫入步驟日誌，重放時不隨部署改變。超出支援範圍、遺漏確認或替換保留步驟 `__openrust_definition_version_v1` 會使執行失敗。先升級全部 Worker，再啟用新版本；舊版本執行結束前保留對應分支。輸入反序列化發生在版本選擇之前，仍須相容舊輸入。
+
 預設恢復連結和自訂 `Resume<T>` 處理器都驗證絕對網址簽章。重複的 `signature` 或 `expires` 參數、無效簽章及過期連結會回傳 403，不會消耗等待權杖。
 
 即使 `app.signed_url_ignore` 列出 `workflow_token` 和 `workflow_value`，恢復處理器也會驗證這兩個參數。設定中其他追蹤參數仍可在簽章後附加。
