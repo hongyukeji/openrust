@@ -14,6 +14,10 @@ use std::collections::BTreeSet;
 /// 仅公开列出的标量设置，沿用宿主设置组的校验和持久化策略。
 pub trait SettingsPage: SettingsGroup {
     const LABEL: &'static str;
+    /// 在读取页面时提供只读的运行环境信息，不参与保存和恢复。
+    fn context() -> Result<Option<Value>, HttpError> {
+        Ok(None)
+    }
     /// 仅恢复页面声明的可写字段，宿主分组须显式开启。
     const RESETTABLE: bool = false;
     /// 显式允许参数页展示已登记字段的默认值，并说明其生效范围。
@@ -165,6 +169,9 @@ fn show<T: SettingsPage>(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         let settings = App::make::<Settings<T>>().await?;
         let values = project(settings.get().await)?;
         let mut data = json!({"fields":T::FIELDS,"values":values,"resettable":T::RESETTABLE,"public_images":T::PUBLIC_IMAGES});
+        if let Some(context) = T::context()? {
+            data["context"] = context;
+        }
         if let Some(scope) = T::PARAMETER_SCOPE {
             data["scope"] = json!(scope);
             data["revision"] = json!(settings.revision().await);

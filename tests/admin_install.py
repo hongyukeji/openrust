@@ -845,19 +845,23 @@ def run(root, args):
         assert not smtp.messages
         if not args.browser:
             request(send,502 if args.api_only else 204,test_message,token)
-        defaults=json.loads(request(security))['data']['values']
-        assert defaults==dict(password_min=12,attempts=5,decay_seconds=60)
-        first=json.loads(request(security))['data']
+        security_data=json.loads(request(security))['data']
+        defaults=security_data['values']
+        assert defaults==dict(password_min=12,attempts=5,decay_seconds=60,login_mode='configured')
+        assert security_data['context']['host_login']==bool(args.fortify)
+        first=security_data
         assert first['parameters']['attempts']==dict(default=5,overridden=False,locked=False)
         request(security,204,dict(snapshot(first),values={'attempts':5}),token,'PATCH')
         same=json.loads(request(security))['data']
         assert same['values']==defaults and same['parameters']['attempts']['overridden']
+        request(security,409,dict(snapshot(first),values={'login_mode':'email'}),token,'PATCH')
         request(security+'/reset/attempts',409,snapshot(first),token)
         request(security+'/reset/attempts',204,snapshot(same),token)
-        for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901)]:
+        for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none')]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
-        strict=dict(password_min=20,attempts=2,decay_seconds=120)
+        strict=dict(password_min=20,attempts=2,decay_seconds=120,login_mode='email_username')
         request(security,204,dict(original=defaults,values=strict),token,'PATCH')
+        assert json.loads(request(api+'session'))['data']['login_fields']==session['login_fields']
         assert json.loads(request(api+'me'))['data']['password_min']==20
         if not args.fortify:
             short=dict(password='Example-123456',password_confirmation='Example-123456')
@@ -1420,12 +1424,19 @@ def run(root, args):
                 page.reload()
                 expect(page.locator('.upload-settings #directory')).to_have_value('reports')
                 page.goto(base+'/admin?tab=page-S03')
+                if not args.fortify:
+                    page.locator('.security-settings .ant-form-item:has(#login_mode) .ant-select').click()
+                    page.locator('.ant-select-item-option:visible').filter(has_text='Email only').click()
+                    expect(page.locator('.login-impact')).to_contain_text('After saving: Email')
                 page.locator('.security-settings #password_min').fill('16')
                 expect(page.locator('.security-settings .ant-alert')).to_contain_text('16 characters')
                 page.locator('.security-settings button[type=submit]').click()
                 expect(page.locator('.ant-message-success')).to_be_visible()
                 page.reload()
                 expect(page.locator('.security-settings #password_min')).to_have_value('16')
+                if not args.fortify:
+                    expect(page.locator('.security-settings .ant-form-item:has(#login_mode)')).to_contain_text('Email only')
+                    assert json.loads(request(security))['data']['values']['login_mode']=='email'
                 assert json.loads(request(api+'me'))['data']['password_min']==16
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
@@ -1735,6 +1746,8 @@ def run(root, args):
         request(uploads+'/test',403,draft,login['csrf_token'])
         request(uploads,403,draft,login['csrf_token'],'PATCH')
         current_policy=json.loads(request(security))['data']['values']
+        request(security,403,dict(original=current_policy,values={'login_mode':'configured'}),login['csrf_token'],'PATCH')
+        assert json.loads(request(security))['data']['values']==current_policy
         request(security+'/reset/attempts',403,snapshot(same),login['csrf_token'])
         request(security+'/reset',403,dict(original=current_policy),login['csrf_token'])
         current_site=json.loads(request(website))['data']['values']

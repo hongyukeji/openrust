@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03／S06 内置登录方式
+
+沿用 S03 的 Settings、Guard、限流与审计链。参考 [Fortify 的登录管线](https://github.com/laravel/fortify/blob/1.x/src/Http/Controllers/AuthenticatedSessionController.php)，宿主接管仍关闭独立密码入口。`login_mode` 只能缩小 `admin.login_fields`，保留邮箱，默认跟随部署。`SettingsPage::context()` 仅提供只读环境说明，设置页预览有效标识，参数页共用选项；保存和恢复回传修订。
+
+macOS SQLite：`admin-api --api-only`、`admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含保存刷新、过期修订、非法模式、撤权与审计。`module-admin --all-features` 35 通过 3 忽略，含用户名、手机号、仅邮箱正反登录、恢复、部署收窄和 Fortify 配置接管 404。两包全特性严格 Clippy、格式、前端及三语检查通过。本轮未重新安装完整 Fortify 双因素宿主，注册、验证码、会话期限与维护模式仍待验。
+
 ## 2026-12-19 U07／U08／U09／U10 真实默认组织
 
 采纳默认组织方案后，迁移 `000018_default_admin_organization` 取代仅显示缺省名称的方案。新装初始化一个启用组织，无示例部门和岗位。已有未归属部门时使用独立组织，名称冲突自动加序号。历史共用岗位记录所属组织，不改任职或拆分岗位。单组织自动选择，多组织可切换；`PUT /organization/companies/{record}/default` 要求组织管理权限，按编号加锁、校验旧默认编号并审计。禁止停用或删除当前默认组织，切换不搬迁成员或扩大角色范围。

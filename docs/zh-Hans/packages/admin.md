@@ -98,6 +98,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在“注册与安全”管理后台内置登录的失败次数与限流窗口，以及新密码的最小长度。升级后按上文同步管理员权限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改和恢复还需 `admin.settings.ui_security.update`。PATCH 时提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。长度允许 12～32 个字符（仍有 72 字节上限），失败次数 2～5 次，窗口 60～900 秒。默认值为 12、5、60。
 
+在「注册与安全」选择内置登录方式。`GET /settings/ui_security` 的 `context.configured_fields` 是部署允许的标识。提交 `values` 为 `{"login_mode":"email"}` 可限制为仅邮箱；`email_username`、`email_phone` 分别保留邮箱及已配置的用户名或手机号。默认值 `configured` 跟随部署。保存后影响下次登录，不修改账号资料或已有会话。`context.host_login` 为真时由宿主管理登录，内置策略不生效。
+
 在“邮件与短信”启用后台 SMTP 并保存发件邮箱和名称。先在宿主配置 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 和凭据），按部署流程刷新配置缓存并重启。此渠道默认关闭，发件人默认取 `mail.from`，不改宿主默认邮件器。后台不接收或返回 SMTP 密码、连接串或主机。
 
 `GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，保存、恢复和试发还需要 `admin.settings.ui_mail.update`。按设置协议提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。试发时向 `POST /settings/ui_mail/send-test` 只传 `revision`，使用已保存配置和当前登录者的邮箱。每人每分钟最多 3 次请求。204 表示 SMTP 接受了邮件，不保证收件箱送达；409 表示未启用或版本过期，502 或 503 表示投递或配置失败，429 表示限流。业务模块依赖启用 `settings` 的 `module-admin` 后可调用 `module_admin::send_admin_mail(to, subject, body).await?` 发送纯文本邮件。

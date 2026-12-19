@@ -606,7 +606,8 @@ const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
 type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:string[]}
 type SettingsValues = Record<string,string | number | boolean>
-type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
+type LoginContext={host_login:boolean;configured_fields:string[]}
+type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
 const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
 const storageText=language==='zh-Hans'?['测试读写','写入、回读和清理成功，草稿尚未保存。','仅影响新上传。目录限 1–48 位英文字母、数字、短横线和下划线。至少保留一种格式。保存前自动测试私有盘。']:language==='zh-Hant'?['測試讀寫','寫入、讀取與清理成功，草稿尚未儲存。','只影響新上傳。目錄限 1–48 位英文字母、數字、短橫線和底線。至少保留一種格式。儲存前自動測試私有磁碟。']:['Test storage','Write, read and cleanup succeeded. Draft not saved.','New uploads only. Use 1–48 letters (A–Z, a–z), digits, hyphens or underscores. Keep at least one format. Saving automatically tests the private disk.']
@@ -650,8 +651,9 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
                 await request(`${path}/test`,'POST',{original:page.values,values})
                 message.success(storageText[1]);return
             }
-            if(reset)await request(`${path}/reset`,'POST',{original:page.values})
-            else await request(path,'PATCH',{original:page.values,values:changes})
+            const snapshot={original:page.values,revision:page.revision}
+            if(reset)await request(`${path}/reset`,'POST',snapshot)
+            else await request(path,'PATCH',{...snapshot,values:changes})
             message.success(rowText.success)
             await load()
         } catch(e) {
@@ -664,10 +666,10 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
             {group==='ui_mail'&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMTP" description={mailHint}/>}
             {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`local · admin/${draft?.directory??page.values.directory}/…`} description={storageText[2]}/>}
-            {group==='ui_security'&&page&&<SecurityImpact values={draft??page.values}/>}
+            {group==='ui_security'&&page&&<SecurityImpact values={{...page.values,...draft}} context={page.context}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
-            {page?.fields.map(f=>page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(group==='ui_brand'?brandField(f):f))}
+            {page?.fields.map(f=>group==='ui_security'&&f.name==='login_mode'?loginModeInput(f,page.context,!editable||busy):page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(group==='ui_brand'?brandField(f):f))}
             {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 {group==='ui_uploads'&&<Button onClick={()=>save(form.getFieldsValue(),false,true)}>{storageText[0]}</Button>}
                 {group==='ui_mail'&&<Popconfirm title={mailConfirm} onConfirm={sendMail}><Button disabled={busy||!page.values.enabled||page.fields.some(f=>draft?.[f.name]!==page.values[f.name])}>{testMail}</Button></Popconfirm>}
@@ -679,10 +681,21 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     </>
 }
 
-function SecurityImpact({values}:{values:SettingsValues}){
+const [modeLabel,configured,emailOnly,modeNote,hostNote,effectiveLabel]=language==='zh-Hans'?
+    ['内置登录方式','跟随部署配置','仅邮箱','邮箱始终可用。只能使用部署时已开放的标识，保存后从下次登录生效。','当前由宿主管理登录，内置登录方式不生效。','保存后可使用']:language==='zh-Hant'?
+    ['內建登入方式','跟隨部署設定','僅電子郵件','電子郵件始終可用。只能使用部署時已開放的識別欄位，儲存後從下次登入生效。','目前由宿主管理登入，內建登入方式不生效。','儲存後可使用']:
+    ['Built-in sign-in methods','Use deployment settings','Email only','Email stays available. Only identifiers enabled by the deployment can be used. Changes apply at the next sign-in.','The host manages sign-in. Built-in methods do not apply.','After saving']
+const modeNames:Record<string,string>={configured,email:emailOnly,email_username:loginLabel(['email','username']),email_phone:loginLabel(['email','phone'])}
+function loginModeInput(field:Field,context:LoginContext|undefined,disabled:boolean){
+    return <Form.Item key={field.name} label={modeLabel} name={field.name} extra={context?.host_login?hostNote:modeNote}>
+        <Select disabled={disabled||context?.host_login} options={field.options?.map(([value])=>({value,label:modeNames[value],disabled:value.startsWith('email_')&&!context?.configured_fields.includes(value.slice(6))}))}/>
+    </Form.Item>
+}
+function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginContext}){
     const {password_min:min,attempts,decay_seconds:seconds}=values
     const impact=language==='zh-Hans'?`后台新密码至少 ${min} 个字符，已有密码继续有效。内置登录按账号和 IP 在 ${seconds} 秒内最多允许 ${attempts} 次失败。宿主接管登录时使用宿主的限流规则。`:language==='zh-Hant'?`後台新密碼至少 ${min} 個字元，已有密碼繼續有效。內建登入依帳號與 IP 在 ${seconds} 秒內最多允許 ${attempts} 次失敗。宿主接管登入時使用宿主的限流規則。`:`New Admin passwords require ${min} characters. Existing passwords remain valid. Built-in login allows ${attempts} failures per account and IP in ${seconds} seconds. Host login uses its own limits.`
-    return <Alert type="info" showIcon style={{marginBottom:18}} title={impact}/>
+    const fields=context?.configured_fields.filter(field=>field==='email'||values.login_mode==='configured'||values.login_mode===`email_${field}`)
+    return <Alert type="info" showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<strong className="login-impact">{effectiveLabel}: {loginLabel(fields)}</strong>}/>
 }
 
 const [layoutLabel,markLabel,brandHint]=language==='zh-Hans'?['默认布局','工作区账号水印','刷新后生效。桌面布局可由个人偏好覆盖；水印显示当前账号编号。']:language==='zh-Hant'?['預設版面配置','工作區帳號浮水印','重新整理後生效。個人偏好可覆寫桌面配置；浮水印顯示目前帳號編號。']:['Default layout','Workspace account watermark','Reload to apply. Personal preferences override the desktop layout. The watermark shows the signed-in account ID.']
@@ -814,7 +827,7 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
                 {page?.parameters?.[f.name]?.overridden&&<Tag color="blue">{paramCustom}</Tag>}{page?.parameters?.[f.name]?.locked&&<Tag>{paramLocked}</Tag>}</>},
             {title:paramValue,width:190,render:(_,f)=>display(page?.values[f.name])},
             {title:paramDefault,width:190,render:(_,f)=>display(page?.parameters?.[f.name]?.default)},
-            {title:rowText.actions,render:(_,f)=>editable&&!page?.parameters?.[f.name]?.locked&&<Space wrap>
+            {title:rowText.actions,render:(_,f)=>group==='ui_security'&&f.name==='login_mode'&&page?.context?.host_login?hostNote:editable&&!page?.parameters?.[f.name]?.locked&&<Space wrap>
                 <Button disabled={busy} onClick={()=>{setError('');edit(f)}}>{rowText.edit}</Button>
                 {page?.resettable&&page.parameters?.[f.name]?.overridden&&<Popconfirm title={`${paramRestore} · ${f.label}`} description={display(page.parameters[f.name].default)} onConfirm={()=>change(f)}>
                     <Button disabled={busy}>{paramRestore}</Button></Popconfirm>}
@@ -823,7 +836,7 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
         {page&&editing&&<Drawer open title={`${group}.${editing.name}`} onClose={()=>{if(!busy)edit(undefined)}}>
             {error&&<Alert type="error" title={error}/>}
             <Form layout="vertical" disabled={busy} initialValues={{[editing.name]:page.values[editing.name]}} onFinish={values=>change(editing,values)}>
-                {page.public_images.includes(editing.name)?<Form.Item name={editing.name} label={editing.label} extra={publishNote}><PublicImage abilities={abilities} editable={!busy}/></Form.Item>:fieldInput(editing)}
+                {group==='ui_security'&&editing.name==='login_mode'?loginModeInput(editing,page.context,busy):page.public_images.includes(editing.name)?<Form.Item name={editing.name} label={editing.label} extra={publishNote}><PublicImage abilities={abilities} editable={!busy}/></Form.Item>:fieldInput(editing)}
                 <p>{paramDefault} · {display(page.parameters?.[editing.name]?.default)}</p>
                 <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
             </Form>

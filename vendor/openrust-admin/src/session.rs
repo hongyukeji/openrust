@@ -89,15 +89,37 @@ pub fn login_fields() -> Result<Vec<&'static str>, HttpError> {
     Ok(fields)
 }
 
+pub(super) fn host_login() -> Result<bool, HttpError> {
+    Ok(Config::get_facade_root()?.get("fortify").is_some()
+        || Url::route("login.store", &[], false).is_ok())
+}
+
+// 管理页只可缩减部署方开放的标识，用户资料仍按部署字段维护。
+fn effective_fields(mode: &str) -> Result<Vec<&'static str>, HttpError> {
+    let mut fields = login_fields()?;
+    fields.retain(|field| {
+        *field == "email"
+            || mode == "configured"
+            || matches!(
+                (mode, *field),
+                ("email_username", "username") | ("email_phone", "phone")
+            )
+    });
+    Ok(fields)
+}
+
 fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let authenticated = Auth::user(request).await?.is_some();
         let allowed = authenticated && allowed(request).await?;
         let login = Url::route("login.store", &[], false).ok();
-        let fields = if login.is_some() {
+        let fields = if host_login()? {
             vec![Config::string_or("fortify.username", "email")]
         } else {
-            login_fields()?.into_iter().map(str::to_owned).collect()
+            effective_fields(&super::security::current().await?.login_mode)?
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
         };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
             "login":login,"login_fields":fields,
@@ -111,9 +133,7 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         // 由宿主登录管线执行双因素验证等附加步骤，不能再提供直接密码入口。
-        if Config::get_facade_root()?.get("fortify").is_some()
-            || Url::route("login.store", &[], false).is_ok()
-        {
+        if host_login()? {
             return Err(HttpError::NotFound);
         }
         if Auth::user(request).await?.is_some() {
@@ -131,7 +151,8 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 4096)
             .ok_or_else(|| openrust::abort(422))?;
-        let fields = login_fields()?;
+        let policy = super::security::current().await?;
+        let fields = effective_fields(&policy.login_mode)?;
         // 始终交给宿主 Guard 校验密码；同一账号的多个入口共享失败次数。
         let email = if fields.len() > 1 {
             let mut query = Db::table("users")?.r#where("email", "=", identifier.to_owned());
@@ -148,7 +169,6 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         };
         let key = format!("admin:{}:{}", request.ip(), email.to_lowercase());
         let credentials = Credentials::new([("email", Value::Text(email))], password);
-        let policy = super::security::current().await?;
         if !Auth::session_guard(request, None)?
             .attempt_throttled(
                 &credentials,

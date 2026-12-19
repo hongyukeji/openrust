@@ -62,6 +62,114 @@ async fn settings_preview() {
 }
 
 #[tokio::test]
+async fn login_modes_restrict_configured_identifiers_without_changing_accounts() {
+    let mut app = host(true).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    for sql in [
+        "ALTER TABLE users ADD COLUMN username TEXT",
+        "ALTER TABLE users ADD COLUMN phone TEXT",
+        "UPDATE users SET username='editor',phone='13800000001' WHERE id=1",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    let config = app
+        .app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap();
+    config
+        .set("admin.login_fields", json!(["username", "phone"]))
+        .unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "settings/ui_security";
+    for (mode, fields, blocked, allowed) in [
+        (
+            "email_username",
+            json!(["email", "username"]),
+            "13800000001",
+            "editor",
+        ),
+        (
+            "email_phone",
+            json!(["email", "phone"]),
+            "editor",
+            "13800000001",
+        ),
+        ("email", json!(["email"]), "editor", "admin@example.test"),
+    ] {
+        let page = app
+            .call(admin.request("GET", path, json!({})))
+            .await
+            .unwrap();
+        page.assert_json_path(
+            "data.context.configured_fields",
+            json!(["email", "username", "phone"]),
+        );
+        let payload =
+            json!({"original":page.json()["data"]["values"],"values":{"login_mode":mode}});
+        app.call(admin.request("PATCH", path, payload))
+            .await
+            .unwrap()
+            .assert_status(204);
+        for (login, status) in [(blocked, 401), (allowed, 200)] {
+            let session = app.get("/api/admin/v1/session").await.unwrap();
+            session.assert_json_path("data.login_fields", &fields);
+            let guest = Client::from(&session);
+            app.call(guest.request(
+                "POST",
+                "login",
+                json!({"login":login,"password":"session-fixture"}),
+            ))
+            .await
+            .unwrap()
+            .assert_status(status);
+        }
+    }
+    let page = app
+        .call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap();
+    app.call(admin.request(
+        "POST",
+        "settings/ui_security/reset",
+        json!({"original":page.json()["data"]["values"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(204);
+    app.get("/api/admin/v1/session")
+        .await
+        .unwrap()
+        .assert_json_path("data.login_fields", json!(["email", "username", "phone"]));
+    config.set("admin.login_fields", json!([])).unwrap();
+    app.get("/api/admin/v1/session")
+        .await
+        .unwrap()
+        .assert_json_path("data.login_fields", json!(["email"]));
+    config.set("fortify", json!({"username":"phone"})).unwrap();
+    app.call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.context.host_login", true);
+    let session = app.get("/api/admin/v1/session").await.unwrap();
+    session.assert_json_path("data.login_fields", json!(["phone"]));
+    app.call(Client::from(&session).request(
+        "POST",
+        "login",
+        json!({"email":"admin@example.test","password":"session-fixture"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(404);
+}
+
+#[tokio::test]
 async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
     let mut app = host(true).await;
     let admin = Client::login(&mut app, "admin@example.test").await;

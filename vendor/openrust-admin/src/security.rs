@@ -2,7 +2,9 @@ use openrust::http::HttpError;
 
 /// 仅收紧后台内置登录和密码写入。宿主认证管线仍自行控制其登录策略。
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Security {
+    pub login_mode: String,
     pub password_min: usize,
     pub attempts: u64,
     pub decay_seconds: u64,
@@ -11,6 +13,7 @@ pub struct Security {
 impl Default for Security {
     fn default() -> Self {
         Self {
+            login_mode: "configured".into(),
             password_min: 12,
             attempts: 5,
             decay_seconds: 60,
@@ -29,7 +32,10 @@ impl openrust_settings::SettingsGroup for Security {
         Ok(Self::default())
     }
     fn validate(&self) -> openrust_settings::SettingsResult<()> {
-        if !(12..=32).contains(&self.password_min)
+        if !matches!(
+            self.login_mode.as_str(),
+            "configured" | "email" | "email_username" | "email_phone"
+        ) || !(12..=32).contains(&self.password_min)
             || !(2..=5).contains(&self.attempts)
             || !(60..=900).contains(&self.decay_seconds)
         {
@@ -44,7 +50,20 @@ impl crate::SettingsPage for Security {
     const LABEL: &'static str = "注册与安全";
     const RESETTABLE: bool = true;
     const PARAMETER_SCOPE: Option<&'static str> = Some("后台新密码与内置登录，宿主认证除外");
+    fn context() -> Result<Option<serde_json::Value>, HttpError> {
+        Ok(Some(
+            serde_json::json!({"host_login":super::session::host_login()?,"configured_fields":super::session::login_fields()?}),
+        ))
+    }
     const FIELDS: &'static [crate::Field] = &[
+        crate::Field::new("login_mode", "内置登录方式")
+            .writable("required|string")
+            .options(&[
+                ("configured", "跟随部署配置"),
+                ("email", "仅邮箱"),
+                ("email_username", "邮箱及已配置的用户名"),
+                ("email_phone", "邮箱及已配置的手机号"),
+            ]),
         crate::Field::new("password_min", "密码最少字符数（12–32）")
             .kind(crate::FieldType::Integer)
             .writable("required|integer|min:12|max:32"),
