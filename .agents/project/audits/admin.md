@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U06 博客与论坛按读取范围导出 Excel
+
+两模块声明 `Resource::EXPORT`，复用资源列表、查询筛选、作者隔离、读取范围、独立导出能力和审计。`admin,admin-excel,blog,forum` 的 `tests/admin_databases.py --require-modules` 在 SQLite、独立 MySQL、PostgreSQL 的双 HTTP 进程上检查两个真实工作簿：仅有列表权限 403、关键字过滤、移出分组后原记录消失、恢复成员后重新可见、正文及作者编号未导出、审计 200／403。`tests/admin_install.py --database-sessions --database-queue --browser --module blog --module forum` 在启用和关闭 `admin-excel` 两种构建通过，Chromium 创建后下载并解包核对，关闭时隐藏入口。四包严格 Clippy、工作区格式和三语内容检查通过。
+
+18889 宿主副本新增两个独立模块并执行迁移和 `admin:user 1`，浏览器创建、下载、核对正文排除后同步至 18888。`before-scopexlsx.sqlite`、`demo-before-scopexlsx`、`before-scopexlsx-src` 可回滚。原 36 张表记录无删除或修改，仅增加 2 条迁移、12 项 administrator 权限，新增 `blog_articles`、`forum_topics` 两表；开发站现有 38 张业务及框架表。博客和论坛仍为首批作者资源，未完成全部内容业务。
+
 ## 2026-12-19 U02／U06 双进程并发编辑和真实记录撤权
 
 复现 SQLite 两个进程基于同一 `original` 编辑分组时返回 200、500，原因是延迟事务先读再升级写锁。分组变更与数据范围写入在 SQLite 上先用零行更新取得写锁，再读取快照；MySQL、PostgreSQL 仍使用行锁。读取范围不占用额外写锁。

@@ -1588,6 +1588,17 @@ def run(root, args):
                         page.locator('.ant-select-item-option').filter(has_text='讨论').click()
                     page.get_by_role('button',name='Save',exact=True).click()
                     expect(page.get_by_text('界面创建 '+module,exact=True).first).to_be_visible()
+                    export_button = page.get_by_role('button',name='Export Excel',exact=True)
+                    if 'admin.users.export' in json.loads(request(api+'me'))['data']['abilities']:
+                        from zipfile import ZipFile
+                        with page.expect_download() as download:
+                            export_button.click()
+                        assert download.value.suggested_filename == resource+'.xlsx'
+                        with ZipFile(download.value.path()) as book:
+                            strings = book.read('xl/sharedStrings.xml').decode()
+                            assert '界面创建 '+module in strings and '独立模块内容' not in strings
+                    else:
+                        expect(export_button).to_have_count(0)
                     result = json.loads(request(api+resource))['data']
                     assert result[0]['title']=='界面创建 '+module
                     request(api+resource+'/'+str(result[0]['id']),200,{},login['csrf_token'],'DELETE')

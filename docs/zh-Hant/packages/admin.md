@@ -256,6 +256,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## Excel 匯入匯出 {#excel}
 
+使用 `admin,admin-excel,blog,forum` 建置並執行 `./artisan migrate`。部落格需同時授予 `blog.article.view_any` 和 `blog.article.export`，論壇需同時授予 `forum.topic.view_any` 和 `forum.topic.export`。既有管理員可用 `./artisan admin:user 1` 同步權限（將 `1` 換成管理員編號）。在草稿或主題清單按「匯出 Excel」，或攜帶 CSRF 權杖和清單查詢參數請求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下載重新核對作者和讀取範圍。活頁簿只含清單欄位，不包含正文和作者編號。啟用匯出不會開放匯入。
+
 純 API 啟用 `admin-api,admin-excel`，使用內建介面時啟用 `admin,admin-excel`。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。
 
 以文章為例，`POST /articles/export?filter[status]=draft&sort=-title` 需要 `article.view_any` 和 `article.export`。回應是 XLSX 檔案。匯出沿用清單的資料範圍、搜尋、篩選、排序和 `grid()` 欄位，忽略分頁。超過 1000 筆時傳回 422，請縮小範圍。數字以文字寫入，以保留長編號。

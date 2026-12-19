@@ -17,6 +17,7 @@ impl Resource for Articles {
     const ABILITY: &'static str = "blog.article";
     const SEARCH: Option<&'static str> = Some("title");
     const DASHBOARD_COUNT: bool = true;
+    const EXPORT: bool = true;
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("title", "标题")

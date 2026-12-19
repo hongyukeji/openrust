@@ -256,6 +256,8 @@ In `Resource::scope`, return `openrust_admin::organization::same_department(Db::
 
 ## Excel imports and exports {#excel}
 
+Build with `admin,admin-excel,blog,forum`, run `./artisan migrate`, and grant `blog.article.view_any` plus `blog.article.export` or `forum.topic.view_any` plus `forum.topic.export`. Existing administrators can refresh their grants with `./artisan admin:user 1` (replace `1` with the administrator ID). Choose **Export Excel** on the draft or topic list, or send a CSRF-protected `POST /blog-articles/export` or `POST /forum-topics/export` with the list query string. Each download checks the current author and read scope again. The workbook contains only grid columns, excluding body text and author IDs. Export does not enable import.
+
 Enable `admin-api,admin-excel` for API access or `admin,admin-excel` for the built-in UI. Add `const EXPORT: bool = true;` or `const IMPORT: bool = true;` to the resource’s `impl Resource` as needed. Rebuild and grant the corresponding permissions. Send a CSRF token with both requests.
 
 For example, `POST /articles/export?filter[status]=draft&sort=-title` requires `article.view_any` and `article.export`. The response is an XLSX file. Exports use the list scope, search, filters, sort order and `grid()` columns, ignoring pagination. Narrow the filters if the result exceeds 1,000 rows and returns 422. Numbers are written as text to preserve long IDs.

@@ -102,6 +102,16 @@ def race_updates(client, peer, path, changes, success):
     return changes[statuses.index(success)]
 
 
+def exported_grid(client, resource, query=''):
+    request = urllib.request.Request(client.base + resource + '/export' + query, b'{}',
+        {'Content-Type':'application/json', 'X-CSRF-TOKEN':client.token})
+    with client.http.open(request, timeout=10) as response:
+        assert response.headers.get_filename() == resource + '.xlsx'
+        assert 'no-store' in response.headers['Cache-Control']
+        with ZipFile(BytesIO(response.read())) as book:
+            return book.read('xl/sharedStrings.xml').decode()
+
+
 def groups_and_scopes(client, peer, member, role, sql, require_modules):
     groups = 'roles/groups'
     original = dict(name='Editorial', code='editorial', description='Team', enabled=True)
@@ -133,6 +143,7 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
     events = peer.call('audit?event=admin.api.groups.transfer')['data']['items']
     assert sorted(row['status'] for row in events) == [204, 409]
     scopes = peer.call('roles/scopes')['data']
+    excel = 'admin.users.export' in client.call('me')['data']['abilities']
     if require_modules:
         assert {'blog-articles','forum-topics'}.issubset(scopes['custom'])
     for resource in ('blog-articles','forum-topics'):
@@ -154,11 +165,25 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
         record = client.call(resource, 'POST', payload, 201)['data']['id']
         link = f'{resource}/{record}'
         peer.call(link, 'PATCH', {'title':'Before removal'})
+        if excel:
+            ability = 'blog.article' if resource == 'blog-articles' else 'forum.topic'
+            sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'{ability}.view_any')")
+            member.call(resource)
+            member.call(resource + '/export', 'POST', {}, 403)
+            sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{ability}.view_any'")
+            sheet = exported_grid(peer, resource)
+            assert 'Before removal' in sheet and 'Fixture' not in sheet and 'author_id' not in sheet
+            assert 'Before removal' not in exported_grid(peer, resource, '?search=Other')
         preview = 'roles/scopes/preview/1?operation=read&resource=' + resource
         assert sorted(row['id'] for row in peer.call(preview)['data']) == [1, 2]
         client.call(archive + '/members', 'DELETE', {'ids':[1]}, 204)
         assert not peer.call(preview)['data']
         assert peer.call(resource)['meta']['total'] == 0
+        if excel:
+            assert 'Before removal' not in exported_grid(peer, resource)
+            log = client.call('audit?event=admin.api.' + resource + '.export')['data']['items']
+            assert sorted(row['status'] for row in log) == [200, 200, 200, 403]
+            assert 'Before removal' not in json.dumps(log)
         peer.call(link, expected=404)
         peer.call(link, 'PATCH', {'title':'Denied'}, 404)
         peer.call(link, 'DELETE', expected=404)
@@ -167,6 +192,9 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
             assert result['data']['counts'] == expected
         client.call(archive + '/members', 'PUT', {'ids':[1]}, 204)
         assert peer.call(link)['data']['title'] == 'Before removal'
+        if excel:
+            assert 'Before removal' in exported_grid(peer, resource)
+            print('Scoped Excel PASS', resource)
         for operation in ('read','write'):
             peer.call(path, 'PUT', dict(policy, operation=operation, mode='inherit', original=dict(mode='custom:group', departments=[])), 204)
         sql(f'DELETE FROM admin_role_users WHERE role_id={role} AND user_id=1')

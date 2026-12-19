@@ -256,6 +256,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## Excel 导入导出 {#excel}
 
+使用 `admin,admin-excel,blog,forum` 构建并执行 `./artisan migrate`。博客需同时授予 `blog.article.view_any` 和 `blog.article.export`，论坛需同时授予 `forum.topic.view_any` 和 `forum.topic.export`。已有管理员可用 `./artisan admin:user 1` 同步权限（将 `1` 换成管理员编号）。在草稿或主题列表点击“导出 Excel”，或携带 CSRF 令牌和列表查询参数请求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下载重新核验作者和读取范围。工作簿只含列表列，不包含正文和作者编号。开启导出不会开放导入。
+
 纯 API 启用 `admin-api,admin-excel`，使用内置界面时启用 `admin,admin-excel`。在资源的 `impl Resource` 中按需加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新编译并授予对应权限。两个接口均需发送 CSRF 令牌。
 
 以文章为例，`POST /articles/export?filter[status]=draft&sort=-title` 需要 `article.view_any` 和 `article.export`。响应是 XLSX 文件。导出沿用列表的数据范围、搜索、筛选、排序和 `grid()` 列，忽略分页。超过 1000 条时返回 422，请缩小范围。数字按文本写入，以保留长编号。
