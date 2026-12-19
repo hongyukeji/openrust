@@ -52,7 +52,7 @@ pub(super) fn unavailable(_: impl std::fmt::Display) -> HttpError {
 
 fn restart(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        openrust::queue::manager()
+        openrust::queue::QueueFacade::manager()
             .map_err(unavailable)?
             .restart_workers()
             .await
@@ -75,12 +75,12 @@ async fn selected_queue(
     request: &mut Request,
     change: Option<bool>,
 ) -> Result<Response, HttpError> {
-    let manager = openrust::queue::manager().map_err(unavailable)?;
+    let manager = openrust::queue::QueueFacade::manager().map_err(unavailable)?;
     let default = manager.default_connection();
     let mut targets = vec![(
-        default.clone(),
+        default.to_owned(),
         manager
-            .connection(Some(&default))
+            .connection(Some(default))
             .map_err(unavailable)?
             .default_queue()
             .to_owned(),

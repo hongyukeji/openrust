@@ -807,12 +807,32 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
         "endpoint":format!("http://{address}"), "region":"us-east-1",
         "key":"test", "secret":"test"
     });
+    cfg["connections"]["fallback"] = json!({"driver":"failover","connections":["cloud","sync"]});
     let mut app = app("1", cfg).await;
+    let manager = app.app().container().make::<QueueManager>().unwrap();
+    for (connection, queue) in [
+        ("fifo", "https://sqs.test/account/events.fifo"),
+        ("cloud", "default"),
+        ("fallback", "priority"),
+    ] {
+        let sizes = manager.sizes(connection, queue).await.unwrap().unwrap();
+        assert!(sizes.approximate, "{connection}: {sizes:?}");
+        assert_eq!((sizes.pending, sizes.delayed, sizes.reserved), (3, 2, 1));
+        assert_eq!(sizes.total(), 6);
+        assert_eq!(sizes.oldest_pending, None);
+    }
+    let monitor = app
+        .artisan(["queue:monitor", "cloud:default,fallback:priority", "--json"])
+        .await;
+    monitor.assert_successful();
+    let rows: Vec<Value> = serde_json::from_str(&monitor.stdout).unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row["size"], 6);
+        assert_eq!(row["approximate"], true);
+    }
     let seen = Arc::new(AtomicUsize::new(0));
-    app.app()
-        .container()
-        .make::<QueueManager>()
-        .unwrap()
+    manager
         .register("cloud-marker", Arc::new(Handler(seen.clone())))
         .unwrap();
     App::set_facade_application(Some(app.app()), async {
@@ -857,7 +877,6 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
         .await
         .assert_successful();
     assert_eq!(seen.load(Ordering::SeqCst), 2);
-    let manager = app.app().container().make::<QueueManager>().unwrap();
     manager
         .register_deduplicator("business-key", |body, queue| {
             assert_eq!(queue, "https://sqs.test/account/events.fifo");

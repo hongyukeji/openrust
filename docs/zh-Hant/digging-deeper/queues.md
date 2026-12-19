@@ -304,7 +304,7 @@ SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，
 
 提交連線中斷後，用 `route.receipt(key, &data).await?` 從獨立寫入連線核對。收據只說明來源交易已提交，不代表下游處理成功。未查到時原交易可能仍在進行，使用原鍵重試 `stage_once`。保留收據涵蓋全部重試期間。`route.backlog().await?` 回傳整個中繼佇列的待執行、延遲、已領取數量及最早等待時間。
 
-若程序在交易提交後、派送前退出會遺失訊息，可用資料庫佇列作為寄件匣。在生產端和中繼程序啟動時註冊固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在業務交易內呼叫 `let id = route.stage(&mut tx, data).await?;`，將訊息 ID 與業務鍵一併儲存，出錯時回滾。來源佇列須使用相同資料庫連線及 `jobs` 表；即使啟用 `after_commit` 也會在交易內寫入。提交結果未知時先依業務鍵查詢寫入端，每次呼叫 `stage` 都會產生新 ID。
+若程序在交易提交後、派送前退出會遺失訊息，可用資料庫佇列作為寄件匣。在生產端和中繼程序啟動時註冊固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::QueueFacade::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在業務交易內呼叫 `let id = route.stage(&mut tx, data).await?;`，將訊息 ID 與業務鍵一併儲存，出錯時回滾。來源佇列須使用相同資料庫連線及 `jobs` 表；即使啟用 `after_commit` 也會在交易內寫入。提交結果未知時先依業務鍵查詢寫入端，每次呼叫 `stage` 都會產生新 ID。
 
 執行 `./artisan queue:work database --queue=relay` 轉送，再以 `./artisan queue:work redis --queue=orders` 執行已註冊的 `order.created` 處理器。中繼最多嘗試 12 次，失敗後可用 `queue:failed` 查詢及 `queue:retry` 重試。切換路由前排空舊工作。重送沿用下游 UUID，可能重複抵達。消費端註冊 `openrust::queue::outbox::InboxTable` 遷移後，在業務寫入的同一交易中呼叫 `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?`，僅回傳 `true` 時寫入。消費名稱限小寫 ASCII 字母、數字和 `._:-`，最多 128 位元組。保留去重紀錄直到不再重播；外部副作用仍需獨立冪等鍵。
 
@@ -1310,14 +1310,15 @@ Worker 預設依優先順序檢查佇列。使用 `./artisan queue:work --queue=
 
 命令輸出總數、待執行、延遲和已預約數量。JSON 中最早待執行工作使用 Unix 時間戳記，文字輸出顯示等待時間。升級前缺少建立時間的 Redis 工作，可能使 `oldest_pending` 傳回 `null`。
 
-`queue::manager()?.connection_names()` 依名稱排序列出已設定的連線。驅動程式無法分別計數時，`sizes` 回傳 `None`。資料庫和 Redis 佇列將延遲已到期或預約已過期的任務計入待執行數。SQS 提供估計值（`approximate`）。
+`queue::manager().connection_names()` 依名稱排序列出已設定的連線。驅動程式無法分別計數時，`sizes` 回傳 `None`。資料庫和 Redis 佇列將延遲已到期或預約已過期的工作計入待執行數。Redis 從就緒清單的第一筆工作讀取 `oldest_pending`。在 Worker 將到期工作移入該清單前，即使 `pending` 大於零，時間戳記也可能是 `None`。
+
+`sizes` 和 `queue:monitor --json` 以 `approximate: true` 標記 SQS 估計值。透過 Cloud 或以 SQS 為主要後端的容錯移轉連線讀取時，也會保留此標記。
 
 ```rust
 use openrust::queue;
 
-let manager = queue::manager()?;
-let connection = manager.default_connection();
-if let Some(sizes) = manager.sizes(&connection, "emails").await? {
+let manager = queue::manager();
+if let Some(sizes) = manager.sizes(manager.default_connection(), "emails").await? {
     println!("{}/{}", sizes.pending, sizes.total());
 }
 ```

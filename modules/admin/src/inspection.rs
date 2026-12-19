@@ -67,20 +67,20 @@ fn system(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     .is_ok()
             }),
             check(async {
-                let Ok(manager) = openrust::queue::manager() else {
+                let Ok(manager) = openrust::queue::QueueFacade::manager() else {
                     return false;
                 };
                 let name = manager.default_connection();
-                let Ok(connection) = manager.connection(Some(&name)) else {
+                let Ok(connection) = manager.connection(Some(name)) else {
                     return false;
                 };
-                match manager.connection_is_direct_worker_queue(&name) {
+                match manager.connection_is_direct_worker_queue(name) {
                     Ok(true) => manager
-                        .sizes(&name, connection.default_queue())
+                        .sizes(name, connection.default_queue())
                         .await
                         .is_ok(),
                     Ok(false) => manager
-                        .connection_is_synchronous(Some(&name))
+                        .connection_is_synchronous(Some(name))
                         .unwrap_or(false),
                     Err(_) => false,
                 }

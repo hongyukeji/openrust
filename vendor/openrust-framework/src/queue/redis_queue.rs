@@ -615,6 +615,7 @@ impl Contract for RedisQueue {
                 delayed: Some(delayed),
                 reserved: Some(reserved),
                 oldest_pending,
+                approximate: false,
             })
         })
     }

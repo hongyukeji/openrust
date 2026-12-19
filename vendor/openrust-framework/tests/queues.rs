@@ -389,6 +389,9 @@ async fn custom_queue_connections_resolve_per_application_and_dispatch_over_http
         }))
     });
     let first = manager.connection(Some("extension")).unwrap();
+    // 驱动只提供总数，不能将未知的分项当成零。
+    assert_eq!(first.size(None).await.unwrap(), 0);
+    assert_eq!(manager.sizes("extension", "emails").await.unwrap(), None);
     manager.extend("custom", |_, _, _| Err(QueueError::InvalidConfiguration));
     assert!(Arc::ptr_eq(
         &first,

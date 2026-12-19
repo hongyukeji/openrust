@@ -79,7 +79,7 @@ impl<J: Job> TestJob<J> {
             payload.batch_id = batch.map(|id| id.to_string());
             let manager = QueueFacade::manager().expect("测试应用队列不可用");
             // 单次执行只需要调度元数据，不解析实际投递驱动。
-            let connection = manager.default_connection();
+            let connection = manager.default_connection().to_owned();
             let queue = payload
                 .options()
                 .queue

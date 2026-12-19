@@ -480,7 +480,7 @@ pub(super) async fn dispatch_payload(
     if immediate {
         super::debounce::dispatch(payload, options).await?;
     } else {
-        let (connection, queue) = super::manager()?.route_chain_step(&options)?;
+        let (connection, queue) = super::QueueFacade::manager()?.route_chain_step(&options)?;
         options.connection = Some(connection);
         options.queue = Some(queue);
         after_commit(move || async move {

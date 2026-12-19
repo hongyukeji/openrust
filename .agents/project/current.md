@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 队列深度在 Windows x64 四后端复验通过。应用内 `queue::manager()` 直接返回 `Inject<QueueManager>`，需处理解析错误或取得 Arc 时使用 `queue::QueueFacade::manager()`。Cloud 与 failover 转发 SQS 时保留估算标记。托管服务与最终制品待验。[队列统计账本](audits/06-04/lr-04-queue-sizes.md)
+
 2026-12-19 LR-02／LR-04 复验工作流恢复链接，内存与三库均通过真实 HTTP 来源校验及拒绝后恢复。[路由账本](audits/00-02/lr-02-routing.md#工作流恢复链接)。前一批验收变量调整 `37c2c853e` 已推送。
 
 2026-12-19 工作流租约修复 `e4e67dbb3` 已推送至 `origin/main`。Windows x64 已验证启动、搜索跨进程测试与 Webhook 拓扑开关，历史验收命令请仅使用 `TEST_WEBHOOK_TOPOLOGY_*`，多余前缀会报错。见[验收变量记录](audits/branding-windows-database.md#启动搜索与-webhook-验收变量)。

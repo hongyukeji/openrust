@@ -121,7 +121,7 @@ fn batches(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                     .ok_or_else(|| openrust::abort(422))
             })
             .transpose()?;
-        let repository = queue::manager()
+        let repository = queue::QueueFacade::manager()
             .and_then(|m| m.batch_repository())
             .map_err(unavailable)?;
         let batches = repository.get(51, before).await.map_err(unavailable)?;
@@ -168,7 +168,7 @@ async fn operate(
     batch: Option<&str>,
 ) -> Result<Response, HttpError> {
     let storage = provider().await?;
-    let manager = queue::manager().map_err(unavailable)?;
+    let manager = queue::QueueFacade::manager().map_err(unavailable)?;
     let mut items = Vec::new();
     for id in ids {
         let mut lock = Cache::lock(
@@ -239,7 +239,7 @@ fn batch_id(request: &Request) -> Result<&str, HttpError> {
 fn cancel(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = batch_id(request)?;
-        let b = queue::manager()
+        let b = queue::QueueFacade::manager()
             .and_then(|m| m.batch_repository())
             .map_err(unavailable)?
             .find(id)
@@ -267,7 +267,7 @@ fn cancel(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 fn retry_batch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = batch_id(request)?;
-        let b = queue::manager()
+        let b = queue::QueueFacade::manager()
             .and_then(|m| m.batch_repository())
             .map_err(unavailable)?
             .find(id)

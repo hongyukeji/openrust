@@ -304,7 +304,7 @@ SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，
 
 提交连接断开后，用 `route.receipt(key, &data).await?` 从独立写库会话核对。收据只说明源事务已提交，不代表下游处理成功。未查到时原事务可能仍在进行，使用原键重试 `stage_once`。保留收据覆盖全部重试窗口。`route.backlog().await?` 返回整个中继队列的待执行、延迟、已领取数量及最早等待时间。
 
-若进程在业务提交后、派发前退出会丢失消息，可将数据库队列用作发件箱。生产端与中继进程启动时都注册固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在业务事务内调用 `let id = route.stage(&mut tx, data).await?;`，将返回的消息 ID 和业务键一起保存，出错时回滚。源队列必须使用同一数据库连接及 `jobs` 表；即使开启 `after_commit`，中继任务也在事务内写入。提交结果未知时按业务键查询写库，不要直接重新调用 `stage`，每次调用都会生成新 ID。
+若进程在业务提交后、派发前退出会丢失消息，可将数据库队列用作发件箱。生产端与中继进程启动时都注册固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::QueueFacade::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在业务事务内调用 `let id = route.stage(&mut tx, data).await?;`，将返回的消息 ID 和业务键一起保存，出错时回滚。源队列必须使用同一数据库连接及 `jobs` 表；即使开启 `after_commit`，中继任务也在事务内写入。提交结果未知时按业务键查询写库，不要直接重新调用 `stage`，每次调用都会生成新 ID。
 
 运行 `./artisan queue:work database --queue=relay` 转发到目标队列，再用 `./artisan queue:work redis --queue=orders` 执行已注册的 `order.created` 处理器。中继最多尝试 12 次，失败后用 `queue:failed` 查看并用 `queue:retry` 重试。切换路由前排空旧任务。中继重投沿用下游 UUID，可能重复到达。消费者注册 `openrust::queue::outbox::InboxTable` 迁移后，在业务写入的同一事务中调用 `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?`，仅返回 `true` 时写入。消费名称使用小写 ASCII 字母、数字和 `._:-`，最多 128 字节。保留去重记录直到不再重放；外部副作用仍需独立幂等键。
 
@@ -1310,14 +1310,15 @@ Worker 默认按优先顺序检查队列。使用 `./artisan queue:work --queue=
 
 命令输出总数、待执行、延迟和已预约数量。JSON 中最早待执行任务使用 Unix 时间戳，文本输出显示等待时长。升级前缺少创建时间的 Redis 任务，可能使 `oldest_pending` 返回 `null`。
 
-`queue::manager()?.connection_names()` 按名称排序列出已配置连接。驱动无法分别计数时，`sizes` 返回 `None`。数据库和 Redis 队列将延迟已到期或预约已过期的任务计入待执行数。SQS 提供估算值（`approximate`）。
+`queue::manager().connection_names()` 按名称排序列出已配置连接。驱动无法分别计数时，`sizes` 返回 `None`。数据库和 Redis 队列将延迟已到期或预约已过期的任务计入待执行数。Redis 从就绪列表的首项读取 `oldest_pending`。在 Worker 将到期任务移入该列表前，即使 `pending` 大于零，时间戳也可能是 `None`。
+
+`sizes` 和 `queue:monitor --json` 用 `approximate: true` 标记 SQS 估算值。通过 Cloud 或首选后端为 SQS 的故障转移连接读取时也会保留此标记。
 
 ```rust
 use openrust::queue;
 
-let manager = queue::manager()?;
-let connection = manager.default_connection();
-if let Some(sizes) = manager.sizes(&connection, "emails").await? {
+let manager = queue::manager();
+if let Some(sizes) = manager.sizes(manager.default_connection(), "emails").await? {
     println!("{}/{}", sizes.pending, sizes.total());
 }
 ```

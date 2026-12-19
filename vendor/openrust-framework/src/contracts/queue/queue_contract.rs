@@ -12,6 +12,8 @@ pub struct QueueMetrics {
     pub delayed: Option<u64>,
     pub reserved: Option<u64>,
     pub oldest_pending: Option<u64>,
+    /// 由实际读取计数的驱动标记，经过托管或故障转移连接时仍保留。
+    pub approximate: bool,
 }
 
 /// Dispatches and reserves jobs on a queue connection.

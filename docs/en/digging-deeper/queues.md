@@ -304,7 +304,7 @@ To retry ambiguous commits, register the `openrust::queue::outbox::ReceiptTable`
 
 After a lost commit response, `route.receipt(key, &data).await?` checks the writer on a separate session. A receipt confirms the source commit, not downstream processing. If absent, the original transaction might still be running. Retry `stage_once` with the same key. Retain receipts throughout the retry window. `route.backlog().await?` reports pending, delayed and reserved counts and the oldest pending timestamp for the entire relay queue.
 
-To survive a process exit between commit and dispatch, use the database queue as an outbox. Register the same route at startup in the producer and relay: `let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`. Call `let id = route.stage(&mut tx, data).await?;` in the business transaction, persist the ID alongside the business key and roll back on error. The source queue must use the same database connection and a `jobs` table. It writes inside the transaction even with `after_commit` enabled. If commit is uncertain, check the business key on the writer before staging again. Each call creates a new ID.
+To survive a process exit between commit and dispatch, use the database queue as an outbox. Register the same route at startup in the producer and relay: `let route = openrust::queue::outbox::Outbox::register(&openrust::queue::QueueFacade::manager()?, "database", "relay", "redis", "orders", "order.created")?;`. Call `let id = route.stage(&mut tx, data).await?;` in the business transaction, persist the ID alongside the business key and roll back on error. The source queue must use the same database connection and a `jobs` table. It writes inside the transaction even with `after_commit` enabled. If commit is uncertain, check the business key on the writer before staging again. Each call creates a new ID.
 
 Run `./artisan queue:work database --queue=relay` to forward messages and `./artisan queue:work redis --queue=orders` to run the registered `order.created` handler. The relay allows 12 attempts. Use `queue:failed` and `queue:retry` for failures. Drain old jobs before changing routes. Redelivery preserves the downstream UUID and may produce duplicates. Register the `openrust::queue::outbox::InboxTable` migration on the consumer. Call `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?` in the same transaction as the business write and write only if it returns `true`. Consumer names allow lowercase ASCII letters, digits and `._:-` up to 128 bytes. Keep receipts throughout the replay window. External effects still require their own idempotency keys.
 
@@ -1310,14 +1310,15 @@ Run `queue:monitor` with a comma-separated list of queue names or `connection:qu
 
 The command reports total, pending, delayed, and reserved jobs, and the oldest pending job's Unix timestamp in JSON. The text view shows its age. Redis jobs written before creation timestamps were added can return `null` for `oldest_pending`.
 
-`queue::manager()?.connection_names()` lists configured connections in sorted order. `sizes` returns `None` if the driver cannot break down counts. Database and Redis queues count due jobs and expired reservations as pending. SQS counts are estimates (`approximate`).
+`queue::manager().connection_names()` lists configured connections in sorted order. `sizes` returns `None` if the driver cannot break down counts. Database and Redis queues count due jobs and expired reservations as pending. Redis reads the head of the ready list for `oldest_pending`. Until a worker moves due jobs to that list, the timestamp may be `None` even when `pending` is positive.
+
+`sizes` and `queue:monitor --json` report `approximate: true` for SQS estimates, including reads through Cloud or a failover connection whose primary is SQS.
 
 ```rust
 use openrust::queue;
 
-let manager = queue::manager()?;
-let connection = manager.default_connection();
-if let Some(sizes) = manager.sizes(&connection, "emails").await? {
+let manager = queue::manager();
+if let Some(sizes) = manager.sizes(manager.default_connection(), "emails").await? {
     println!("{}/{}", sizes.pending, sizes.total());
 }
 ```

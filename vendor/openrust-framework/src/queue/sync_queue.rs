@@ -277,6 +277,7 @@ impl Contract for SyncQueue {
                 delayed: Some(0),
                 reserved: Some(0),
                 oldest_pending: None,
+                approximate: false,
             })
         })
     }

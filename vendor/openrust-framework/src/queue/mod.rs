@@ -124,8 +124,17 @@ pub use worker::{WorkResult, Worker};
 pub use worker_options::WorkerOptions;
 pub use worker_stop_reason::WorkerStopReason;
 
-pub fn manager() -> QueueResult<std::sync::Arc<QueueManager>> {
+/// 获取当前应用的队列管理器。需要处理解析错误时使用 [QueueFacade::manager]。
+///
+/// # Panics
+///
+/// 当前没有注册队列服务的应用作用域时会触发 panic。
+#[must_use]
+#[track_caller]
+pub fn manager() -> crate::container::Inject<QueueManager> {
     QueueFacade::manager()
+        .expect("queue::manager 需要已注册队列服务的应用作用域")
+        .into()
 }
 
 /// An asynchronous queue operation.

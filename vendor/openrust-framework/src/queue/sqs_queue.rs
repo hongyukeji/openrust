@@ -534,6 +534,7 @@ impl Contract for SqsQueue {
                 delayed: Some(delayed),
                 reserved: Some(reserved),
                 oldest_pending: None,
+                approximate: true,
             })
         })
     }
