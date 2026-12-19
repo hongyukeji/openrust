@@ -24,6 +24,7 @@ pub use chain_edit::ChainJob;
 pub(crate) use chain_edit::ChainUpdate;
 mod database_queue;
 mod debounce;
+pub use debounce::recover_debounce_owner;
 pub mod delivery;
 pub(crate) use debounce::retention as debounce_retention;
 pub use delivery::Placement;

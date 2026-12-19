@@ -1353,17 +1353,15 @@ impl Worker {
                 let result = job
                     .advance_chain_to(&next, options.queue.as_deref(), options.delay)
                     .await;
+                if let Some(claim) = claim {
+                    application_scope(self.app.clone(), claim.finish(result.is_ok())).await;
+                }
                 if let Some(guard) = unique {
                     if result.is_ok() {
                         guard.hand_off();
                     } else {
                         guard.release().await.map_err(super::backend)?;
                     }
-                }
-                if result.is_err()
-                    && let Some(claim) = claim
-                {
-                    application_scope(self.app.clone(), claim.release()).await;
                 }
                 return result;
             }
