@@ -747,7 +747,8 @@ def run(root, args):
                 return json.load(result)['data']['id']
         uploads=api+'settings/ui_uploads'
         baseline=json.loads(request(uploads))['data']['values']
-        for invalid in [dict(directory='../public'),dict(max_kib=5121),dict(jpeg=False,png=False,webp=False,pdf=False)]:
+        assert baseline['disk']=='local'
+        for invalid in [dict(disk='public'),dict(disk='other'),dict(directory='../public'),dict(max_kib=5121),dict(jpeg=False,png=False,webp=False,pdf=False)]:
             request(uploads,422,dict(original=baseline,values=invalid),token,'PATCH')
         target=root/'storage/app/private/admin'
         target.mkdir(parents=True,exist_ok=True)
@@ -1746,10 +1747,19 @@ def run(root, args):
                 pdf=uploaded.value.json()['data']['id']
                 assert library('usage=unused&type=pdf&user_id=1&search=library')==1
                 pdf_meta=json.loads(request(api+'media?type=pdf'))['data'][0]
-                assert pdf_meta['width'] is None and pdf_meta['height'] is None
+                assert pdf_meta['width'] is None and pdf_meta['height'] is None and pdf_meta['disk']=='local'
+                request(api+'media?disk=public',422)
                 files=page.locator('.media-library')
                 expect(files.locator('tbody')).to_contain_text('library-check.pdf')
                 filters=page.locator('.page-body form')
+                disk=filters.locator('.ant-form-item').filter(has_text='Disk').locator('.ant-select')
+                disk.click()
+                page.locator('.ant-select-item-option').filter(has_text='S3').click()
+                with page.expect_response(lambda r:'/media?' in r.url and 'disk=s3' in r.url) as remote:
+                    filters.locator('button.ant-btn-primary').click()
+                assert not remote.value.json()['data']
+                disk.click()
+                page.locator('.ant-select-item-option').filter(has_text='local').click()
                 filename=filters.locator('input.ant-input').first
                 filename.fill('absent-file',timeout=5000)
                 filters.locator('button.ant-btn-primary').click(timeout=5000)
@@ -1918,6 +1928,13 @@ def run(root, args):
                 assert restored.value.status==204 and json.loads(request(api+'me'))['data']['password_min']==12
                 expect(param).to_have_count(0)
                 page.goto(base+'/admin?tab=page-S04')
+                storage=page.locator('.upload-settings')
+                storage.locator('.ant-select').click()
+                page.get_by_text('Private S3-compatible bucket',exact=True).last.click()
+                expect(storage).to_contain_text('s3 · admin/media/')
+                expect(storage).to_contain_text('Keep previous disks available')
+                storage.locator('.ant-select').click()
+                page.locator('.ant-select-item-option').filter(has_text='Private local disk').click()
                 page.locator('.upload-settings #directory').fill('reports')
                 page.get_by_role('button',name='Test storage').click()
                 expect(page.locator('.ant-message-success')).to_contain_text('Draft not saved')

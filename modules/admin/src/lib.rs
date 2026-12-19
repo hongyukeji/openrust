@@ -119,6 +119,8 @@ mod jobs;
 mod media;
 #[path = "../database/migrations/2026_12_19_000013_create_admin_media_cleanup.rs"]
 mod media_cleanup_migration;
+#[path = "../database/migrations/2026_12_19_000025_add_admin_media_disk.rs"]
+mod media_disk_migration;
 mod media_folders;
 #[path = "../database/migrations/2026_12_19_000012_create_admin_media_folders.rs"]
 mod media_folders_migration;
@@ -235,6 +237,8 @@ impl ServiceProvider for AdminServiceProvider {
             self.load_migrations_from(app, primary_assignment_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, role_details_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, media_disk_migration::ENTRIES)
                 .await?;
             // 宿主已用 make:notifications-table 生成迁移时，沿用其时间戳和表定义。
             let host_notifications = app

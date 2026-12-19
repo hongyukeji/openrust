@@ -2,6 +2,8 @@ use openrust::http::{ApiResult, HttpError, HttpFuture, Request, Response, Status
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Uploads {
+    #[serde(default = "local_disk")]
+    pub disk: String,
     pub directory: String,
     pub max_kib: u64,
     jpeg: bool,
@@ -10,9 +12,37 @@ pub(super) struct Uploads {
     pdf: bool,
 }
 
+fn local_disk() -> String {
+    "local".into()
+}
+
+/// 只使用宿主登记的私有盘，配置缺失或改为公开时不回退到其他盘。
+pub(super) fn private_disk(
+    name: &str,
+) -> Result<std::sync::Arc<openrust::filesystem::FilesystemAdapter>, HttpError> {
+    use openrust::support::facades::{Config, Storage};
+    let unavailable = || openrust::abort_with(503, "私有存储不可用，请检查磁盘配置");
+    if !matches!(name, "local" | "s3") {
+        return Err(unavailable().into());
+    }
+    let config = Config::get(&format!("filesystems.disks.{name}"))?.ok_or_else(unavailable)?;
+    if config["driver"] != name
+        || config["public"] == true
+        || config["visibility"] == "public"
+        || (name == "s3"
+            && config["bucket"]
+                .as_str()
+                .is_none_or(|s| s.trim().is_empty()))
+    {
+        return Err(unavailable().into());
+    }
+    Ok(Storage::disk(Some(name)).map_err(|_| unavailable())?)
+}
+
 impl Default for Uploads {
     fn default() -> Self {
         Self {
+            disk: local_disk(),
             directory: "media".into(),
             max_kib: 5120,
             jpeg: true,
@@ -48,7 +78,7 @@ pub(super) async fn current() -> Result<Uploads, HttpError> {
         use openrust::{contracts::container::Container as _, support::facades::App};
         use openrust_settings::Settings;
         if App::get_container()?.bound::<Settings<Uploads>>() {
-            return Ok(App::make::<Settings<Uploads>>().await?.get().await);
+            return Ok(crate::settings::fresh::<Uploads>().await?.get().await);
         }
     }
     Ok(Uploads::default())
@@ -70,7 +100,7 @@ pub(super) fn policy(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
 mod settings {
     use super::*;
     use crate::{Field, FieldType, SettingsPage};
-    use openrust::support::{Str, facades::Storage};
+    use openrust::support::Str;
     use openrust_settings::{SettingsError, SettingsGroup, SettingsResult};
 
     impl SettingsGroup for Uploads {
@@ -81,7 +111,8 @@ mod settings {
             Ok(Self::default())
         }
         fn validate(&self) -> SettingsResult<()> {
-            if !(1..=5120).contains(&self.max_kib)
+            if !matches!(self.disk.as_str(), "local" | "s3")
+                || !(1..=5120).contains(&self.max_kib)
                 || self.extensions().is_empty()
                 || !(1..=48).contains(&self.directory.len())
                 || !self
@@ -101,6 +132,9 @@ mod settings {
         const PARAMETER_SCOPE: Option<&'static str> = Some("私有媒体库的新上传文件");
         const PREFLIGHT: bool = true;
         const FIELDS: &'static [Field] = &[
+            Field::new("disk", "私有磁盘")
+                .writable("required|string")
+                .options(&[("local", "本地私有盘"), ("s3", "S3 兼容私有桶")]),
             Field::new("directory", "私有目录")
                 .writable("required|string|max:48|regex:/^[a-zA-Z0-9_-]+$/"),
             Field::new("max_kib", "单文件上限（1–5120 KiB）")
@@ -123,7 +157,7 @@ mod settings {
             Box::pin(async move {
                 let failed =
                     || openrust::abort_with(503, "私有存储读写检查失败，请检查磁盘和目录权限");
-                let disk = Storage::disk(Some("local")).map_err(|_| failed())?;
+                let disk = private_disk(&self.disk)?;
                 let path = format!("admin/{}/{}.probe", self.directory, Str::random(40));
                 let content = Str::random(32);
                 let written = disk.put(&path, content.as_bytes()).await.unwrap_or(false);

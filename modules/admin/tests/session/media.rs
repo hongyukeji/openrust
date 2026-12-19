@@ -21,6 +21,46 @@ fn upload(client: &Client, name: &str, bytes: &[u8]) -> http::Request<Body> {
 }
 
 #[tokio::test]
+async fn unavailable_disk_never_reads_or_deletes_a_matching_local_path() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    app.call(upload(&admin, "local.png", PNG))
+        .await
+        .unwrap()
+        .assert_status(201);
+    db.statement("INSERT INTO admin_media_cleanup(media_id,user_id,path,disk) SELECT 42,user_id,path,'s3' FROM admin_media WHERE id=1", &[]).await.unwrap();
+    app.call(admin.request("POST", "media/cleanup", json!({"ids":[42]})))
+        .await
+        .unwrap()
+        .assert_status(202)
+        .assert_json_path("data.pending", json!([42]));
+    app.call(admin.request("GET", "media/1", json!({})))
+        .await
+        .unwrap()
+        .assert_download("local.png");
+    db.statement("UPDATE admin_media SET disk='s3' WHERE id=1", &[])
+        .await
+        .unwrap();
+    for path in ["media/1", "media/1/thumbnail"] {
+        app.call(admin.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .assert_status(503);
+    }
+    app.call(admin.request("GET", "media?disk=s3", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.0.disk", "s3");
+}
+
+#[tokio::test]
 async fn private_media_checks_content_ownership_and_revocation() {
     let mut app = application().await;
     let db = app

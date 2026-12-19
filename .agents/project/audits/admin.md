@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S04／S09 私有磁盘切换与跨盘清理
+
+基线 `e5a36c982`。核对固定 Laravel Rust `e67594d1` 的存储文档、`crates/http/src/storage.rs::disk`、`tests/storage_s3.rs` 以及本仓 `Storage::disk`、`Settings::refresh` 和 [S04、S09 规格](../plans/admin-product.md#framework-coverage)。`000025_add_admin_media_disk` 给媒体和清理任务补 `local` 默认值，回滚前先检查两张表是否仍有非本地记录。[切换说明](../../../docs/zh-Hans/packages/admin.md#media-disks)列出宿主私有桶前提；不通过页面接收端点或密钥。
+
+macOS 模块全特性 49 通过、3 个手工预览忽略，含原盘不可用时不读删同路径本地文件。`tests/admin_databases.py --require-modules` 在 SQLite、MySQL、PostgreSQL 双进程验证迁移、回滚、无权访问、拒绝公开盘、跨节点立即调整和恢复格式。`tests/admin_storage.py --binary …` 使用独立 SQLite、三个应用进程和本机 Docker SeaweedFS，验证草稿探测、无桶保存失败、跨进程切盘、匿名读 403、原盘下载与缩略图、头像、裁剪写回当前盘、混合删除 202、恢复重试及两种回滚保护。未验证外部云账户或公网 TLS。格式、严格 Clippy、TypeScript、嵌入构建、纯 API、三语正文及双挂载点各 6873 个章节锚点通过。18889 定制宿主 `app-B598SzCi.js` 迁移保留 80 张表的原列数据，390px 切换到未配置的 S3 测试返回 503，重载后仍为本地盘且测试成功。
+
+数据库会话＋队列 Chromium 通过。文件会话首次进入 U02 超时，使用相同二进制和相配的嵌入资产，补充页面异常及 HTTP 失败诊断后重跑全程通过，未复现原超时。18888 随下一项界面变更同步，原媒体记录标为 `local`，迁移已登记。
+
 ## 2026-12-19 U02／U06 按任职选择分组成员与解除下线资源引用
 
 基线 `d96e6481b`。沿用[组织与授权方案](../plans/admin-product.md#benchmarks)、U01 的 `organization_api::filter_members` 和 [Laravel Rust 固定版本查询锁](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queries.md)（`crates/database/src/db/builder.rs::lock_for_update`、`tests/database_writes.rs`）。分组的[成员与候选](../../../docs/zh-Hans/packages/admin.md#group-assignments)按组织、部门树或岗位筛选，沿用分页、增减与迁移接口。原先角色有范围就禁止删除，但资源下线后目录不再显示这条引用；现在可从[数据权限](../../../docs/zh-Hans/packages/admin.md#retired-scopes)查看和显式解除。节点注册表只能反映当前部署，临时停用模块应保留规则。

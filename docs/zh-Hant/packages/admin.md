@@ -410,7 +410,7 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 `GET /me/profile` 與使用者目錄在已設定時傳回 `avatar_id`。向 `PUT /me/avatar` 提交 CSRF 權杖與 `{"original":null,"media_id":7}`，更換或移除時將 `original` 設為原編號，移除用 `media_id:null`。舊快照傳回 409。本人或有 `admin.users.manage` 的使用者透過 `GET /avatars/{user}/{record}` 讀取目前頭像的 PNG 縮圖。未登入、無權限或已替換的舊連結無法讀取。頭像引用不會公開發佈原檔，使用中的檔案不能刪除。依 `admin.api.avatar.update` 查詢操作記錄。
 
-升級後執行 `./artisan migrate` 建立 `admin_media`，使用 `./artisan admin:user 1` 同步內建管理員權限，將 `1` 換成實際管理員編號。附件寫入 `local` 磁碟，預設位於 `storage/app/private/admin/media`。請保持此目錄私有，多副本部署需共用此目錄。
+升級後執行 `./artisan migrate` 建立 `admin_media`，使用 `./artisan admin:user 1` 同步內建管理員權限，將 `1` 換成實際管理員編號。附件預設寫入 `local` 磁碟的 `storage/app/private/admin/media`。請保持此目錄私有，多副本部署需共用此目錄。
 
 授予 `admin.media.view` 後，可用 `GET /media?page=1` 每頁列出 20 筆附件，用 `GET /media/{id}` 下載。`admin.media.upload` 允許向 `POST /media` 提交 `multipart/form-data` 的 `file` 欄位，預設支援不超過 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功傳回 201 和 `data.id`。`admin.media.delete` 允許呼叫 `DELETE /media/{id}`，成功傳回 204。預設只能操作自己的附件，另授予 `admin.media.manage_all` 可跨帳號操作。
 
@@ -434,7 +434,15 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 在檔案列按「臨時連結」，選取有效期後產生並複製。獨立用戶端向 `POST /media/{id}/link` 提交 `{"minutes":15}`（整數 1～60）。回應 `data.url` 為本站相對簽章位址，`data.expires_at` 為 Unix 秒。請依原樣存取該位址。連結不提供匿名存取：產生與下載均要求登入、`admin.media.view` 及目前檔案可見性。簽章無效或過期回傳 403，檔案刪除或超出存取範圍回傳 404。移動目錄不改變連結。
 
-「上傳與儲存」只管理 `local` 私有磁碟的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。測試、儲存和還原還需 `admin.settings.ui_uploads.update`。以完整 `original` 與 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）呼叫 `POST /settings/ui_uploads/test`。測試寫入、讀取並刪除暫存檔，成功回傳 204，不儲存草稿。以相同請求內容 `PATCH /settings/ui_uploads` 儲存；儲存及還原時都會重新測試，失敗回傳 503 並保留舊設定。
+### 切換附件儲存磁碟 {#media-disks}
+
+媒體庫的「磁碟」欄顯示附件所屬磁碟。`GET /media?disk=s3&type=image` 可依磁碟組合篩選；`disk` 只允許 `local` 或 `s3`。仍依目前帳號的媒體權限傳回結果，不公開實際儲存路徑。
+
+「上傳與儲存」可為新上傳和裁剪副本選擇 `local` 或 `s3`。使用 S3 相容私有儲存桶前，在每個節點設定宿主的 `filesystems.disks.s3`，包括 `AWS_BUCKET`、`AWS_DEFAULT_REGION` 和憑證。依服務商要求設定 `AWS_ENDPOINT`、`AWS_USE_PATH_STYLE_ENDPOINT`。憑證由宿主管理，後台不接收或傳回金鑰。請在物件儲存端禁止匿名存取；讀寫測試不檢查儲存桶政策。
+
+`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。測試、儲存和還原還需 `admin.settings.ui_uploads.update`。以完整 `original` 與 `values`（例如 `{"disk":"s3","directory":"news","max_kib":1024,"pdf":false}`）呼叫 `POST /settings/ui_uploads/test`。測試寫入、讀取並刪除暫存檔，成功回傳 204，不儲存草稿。以相同請求內容 `PATCH /settings/ui_uploads` 儲存；儲存及還原時都會重新測試，失敗回傳 503 並保留舊設定。
+
+升級時舊附件和待清理工作歸入 `local`。切換後，下載、頭像、縮圖、品牌圖片和清理仍使用各檔案的原始磁碟。請保留原磁碟的目錄、儲存桶及存取權限。清理失敗傳回 202，恢復存取後依原編號重試。回復磁碟遷移前先切回本機磁碟，移轉或刪除遠端附件並完成待處理的清理工作。
 
 目錄名稱限 1～48 位英文字母、數字、短橫線或底線。檔案寫入 `admin/{directory}/{user}`，不移動歷史檔案。上限為 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少啟用一種。具有上傳權限的用戶端用 `GET /media/policy` 取得 `extensions` 與 `max_kib`。
 

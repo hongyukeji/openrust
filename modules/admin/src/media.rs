@@ -7,7 +7,7 @@ use openrust::{
     http::{ApiResult, HeaderMap, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
     image::{Format, Limits},
     routing::{RouteParameter, Router, SignatureMode},
-    support::facades::{Db, Gate, Storage, Url, Validator},
+    support::facades::{Db, Gate, Url, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
@@ -141,6 +141,13 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         if let Some(folder) = crate::media_folders::filter(request)? {
             query = query.r#where("folder_id", "=", folder);
         }
+        if let Some(value) = request.query(Some("disk"))? {
+            let disk = value
+                .as_str()
+                .filter(|s| matches!(*s, "local" | "s3"))
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query.r#where("disk", "=", disk);
+        }
         if let Some(filter) = request.query(Some("type"))? {
             query = match filter.as_str() {
                 Some("image") => query.where_in(
@@ -180,6 +187,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 "id",
                 "name",
                 "mime",
+                "disk",
                 "bytes",
                 "user_id",
                 "folder_id",
@@ -217,6 +225,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             let id = row.try_get::<i64>("id")?;
             items.push(json!({
                 "id":id,"folder_id":row.try_get::<i64>("folder_id")?,
+                "disk":row.try_get::<String>("disk")?,
                 "references":refs.remove(&id).unwrap_or_default(),
                 "name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,
                 "bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?,
@@ -254,7 +263,7 @@ fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .validate()
             .await?;
         let file = input.file("file").ok_or_else(|| openrust::abort(422))?;
-        store(request, user, folder, &policy.directory, file, "upload").await
+        store(request, user, folder, &policy, file, "upload").await
     })
 }
 
@@ -262,7 +271,7 @@ async fn store(
     request: &mut Request,
     user: i64,
     folder: i64,
-    directory: &str,
+    policy: &crate::uploads::Uploads,
     file: &openrust::http::UploadedFile,
     action: &'static str,
 ) -> Result<Response, HttpError> {
@@ -288,13 +297,13 @@ async fn store(
     } else {
         None
     };
-    let disk = Storage::disk(Some("local"))?;
+    let disk = crate::uploads::private_disk(&policy.disk)?;
     let mut tx = Db::begin_transaction().await?;
     if folder != 0 {
         crate::media_folders::lock(&mut tx, folder, Some(user)).await?;
     }
     let path = disk
-        .put_file(&format!("admin/{directory}/{user}"), file)
+        .put_file(&format!("admin/{}/{user}", policy.directory), file)
         .await?;
     let mut values = Values::new()
         .set(
@@ -307,6 +316,7 @@ async fn store(
         .set("user_id", user)
         .set("folder_id", folder)
         .set("name", name)
+        .set("disk", policy.disk.clone())
         .set("path", path.clone())
         .set("mime", mime)
         .set("bytes", file.size());
@@ -350,7 +360,7 @@ async fn image_source(row: &Row) -> Result<openrust::image::Image, HttpError> {
     ) {
         return Err(openrust::abort(422).into());
     }
-    let bytes = Storage::disk(Some("local"))?
+    let bytes = crate::uploads::private_disk(&row.try_get::<String>("disk")?)?
         .get(&row.try_get::<String>("path")?)
         .await?
         .ok_or(HttpError::NotFound)?;
@@ -565,7 +575,7 @@ fn crop(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         if file.size() > policy.max_kib * 1024 || file.content_type() != Some("image/png") {
             return Err(openrust::abort(422).into());
         }
-        store(request, user, 0, &policy.directory, &file, "crop").await
+        store(request, user, 0, &policy, &file, "crop").await
     })
 }
 
@@ -623,11 +633,13 @@ fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let (_, row) = find(request).await?;
         let name = row.try_get::<String>("name")?;
         let path = row.try_get::<String>("path")?;
-        Ok(Storage::disk(Some("local"))?
-            .download(&path, Some(&name), HeaderMap::new())
-            .await?
-            .with_header("cache-control", "private, no-store")
-            .with_header("x-content-type-options", "nosniff"))
+        Ok(
+            crate::uploads::private_disk(&row.try_get::<String>("disk")?)?
+                .download(&path, Some(&name), HeaderMap::new())
+                .await?
+                .with_header("cache-control", "private, no-store")
+                .with_header("x-content-type-options", "nosniff"),
+        )
     })
 }
 
@@ -652,7 +664,7 @@ pub(super) fn published(request: &mut Request) -> HttpFuture<'_, Result<Response
         if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
             return Err(HttpError::NotFound);
         }
-        let bytes = Storage::disk(Some("local"))?
+        let bytes = crate::uploads::private_disk(&row.try_get::<String>("disk")?)?
             .get(&row.try_get::<String>("path")?)
             .await?
             .ok_or(HttpError::NotFound)?;
@@ -701,6 +713,7 @@ fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             pending.push(BTreeMap::from([
                 ("media_id".to_owned(), row.try_get::<i64>("id")?.into()),
                 ("user_id".to_owned(), row.try_get::<i64>("user_id")?.into()),
+                ("disk".to_owned(), row.try_get::<String>("disk")?.into()),
                 ("path".to_owned(), row.try_get::<String>("path")?.into()),
             ]));
         }
@@ -776,12 +789,14 @@ async fn cleanup(
         .insert(crate::panel::ActionInfo(action, ids.into_iter().collect()));
     #[cfg(not(feature = "activitylog"))]
     let _ = request;
-    let disk = Storage::disk(Some("local"))?;
     let mut remaining = Vec::new();
     for row in rows {
         let id = row.try_get::<i64>("media_id")?;
         let path = row.try_get::<String>("path")?;
-        if matches!(disk.delete(&path).await, Ok(true)) {
+        let disk = crate::uploads::private_disk(&row.try_get::<String>("disk")?);
+        if let Ok(disk) = disk
+            && matches!(disk.delete(&path).await, Ok(true))
+        {
             tx.table("admin_media_cleanup")
                 .r#where("media_id", "=", id)
                 .delete()

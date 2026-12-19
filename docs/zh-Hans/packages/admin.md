@@ -410,7 +410,7 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 `GET /me/profile` 和用户目录在已设置时返回 `avatar_id`。向 `PUT /me/avatar` 提交 CSRF 令牌与 `{"original":null,"media_id":7}`，更换或移除时将 `original` 设为原编号，移除用 `media_id:null`。旧快照返回 409。本人或有 `admin.users.manage` 的用户通过 `GET /avatars/{user}/{record}` 读取当前头像的 PNG 缩略图。未登录、无权限或已替换的旧链接不能读取。头像引用不会公开发布原文件，在用文件禁止删除。按 `admin.api.avatar.update` 查询操作日志。
 
-升级后运行 `./artisan migrate` 创建 `admin_media`，使用 `./artisan admin:user 1` 同步内置管理员权限，将 `1` 换成实际管理员编号。附件写入 `local` 磁盘，默认位于 `storage/app/private/admin/media`。请保持此目录私有，多副本部署需共享该目录。
+升级后运行 `./artisan migrate` 创建 `admin_media`，使用 `./artisan admin:user 1` 同步内置管理员权限，将 `1` 换成实际管理员编号。附件默认写入 `local` 磁盘的 `storage/app/private/admin/media`。请保持此目录私有，多副本部署需共享该目录。
 
 授予 `admin.media.view` 后，可用 `GET /media?page=1` 每页列出 20 条附件，用 `GET /media/{id}` 下载。`admin.media.upload` 允许向 `POST /media` 提交 `multipart/form-data` 的 `file` 字段，默认支持不超过 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功返回 201 和 `data.id`。`admin.media.delete` 允许调用 `DELETE /media/{id}`，成功返回 204。默认只能操作自己的附件，另授予 `admin.media.manage_all` 可跨账号操作。
 
@@ -434,7 +434,15 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 在文件行点击“临时链接”，选择有效期后生成并复制。独立客户端向 `POST /media/{id}/link` 提交 `{"minutes":15}`（整数 1～60）。响应 `data.url` 为本站相对签名地址，`data.expires_at` 为 Unix 秒。请按原样访问该地址。链接不提供匿名访问：生成和下载均要求登录、`admin.media.view` 及当前文件可见性。签名无效或过期返回 403，文件删除或超出访问范围返回 404。移动目录不改变链接。
 
-“上传与存储”仅管理 `local` 私有盘的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。测试、保存和恢复还需 `admin.settings.ui_uploads.update`。以完整 `original` 和 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）调用 `POST /settings/ui_uploads/test`。测试写入、回读并删除临时文件，成功返回 204，不保存草稿。以相同请求体 `PATCH /settings/ui_uploads` 保存；保存和恢复时都会重新测试，失败返回 503 并保留旧设置。
+### 切换附件存储盘 {#media-disks}
+
+媒体库的“磁盘”列显示附件所属盘。`GET /media?disk=s3&type=image` 可按磁盘组合筛选；`disk` 只允许 `local` 或 `s3`。仍按当前账号的媒体权限返回结果，不暴露实际存储路径。
+
+“上传与存储”可为新上传和裁剪副本选择 `local` 或 `s3`。使用 S3 兼容私有桶前，在每个节点配置宿主的 `filesystems.disks.s3`，包括 `AWS_BUCKET`、`AWS_DEFAULT_REGION` 和凭据。按服务商要求设置 `AWS_ENDPOINT`、`AWS_USE_PATH_STYLE_ENDPOINT`。凭据由宿主管理，后台不接收或返回密钥。请在对象存储端禁止匿名访问；读写测试不检查桶策略。
+
+`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。测试、保存和恢复还需 `admin.settings.ui_uploads.update`。以完整 `original` 和 `values`（例如 `{"disk":"s3","directory":"news","max_kib":1024,"pdf":false}`）调用 `POST /settings/ui_uploads/test`。测试写入、回读并删除临时文件，成功返回 204，不保存草稿。以相同请求体 `PATCH /settings/ui_uploads` 保存；保存和恢复时都会重新测试，失败返回 503 并保留旧设置。
+
+升级时旧附件和待清理任务归入 `local`。切换后，下载、头像、缩略图、品牌图片和清理仍使用各文件的原盘。请保留原盘的目录、桶及访问权限。清理失败返回 202，恢复访问后按原编号重试。回滚磁盘迁移前先切回本地盘，迁移或删除远端附件并完成待处理的清理任务。
 
 目录名限 1～48 位英文字母、数字、短横线或下划线。文件写入 `admin/{directory}/{user}`，不移动历史文件。上限为 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少启用一种。具有上传权限的客户端用 `GET /media/policy` 获取 `extensions` 和 `max_kib`。
 

@@ -434,7 +434,15 @@ Send `{"ids":[1,2]}` to `POST /media/folders/3/move` with 1–100 distinct IDs. 
 
 Choose **Temporary link** on a file, select a lifetime, then generate and copy the link. Clients can send `{"minutes":15}` (an integer from 1 to 60) to `POST /media/{id}/link`. Use the signed relative URL in `data.url` unchanged on the same origin. `data.expires_at` is a Unix timestamp in seconds. Both issuance and download require a signed-in account with `admin.media.view` and current access to the file. Invalid or expired signatures return 403; deleted or inaccessible files return 404. Moving a file preserves the link.
 
-Storage settings apply to new files on the private `local` disk. `GET /settings/ui_uploads` requires `admin.settings.ui_uploads.view`. Testing, saving and resetting also require `admin.settings.ui_uploads.update`. Send the complete `original` snapshot and `values` such as `{"directory":"news","max_kib":1024,"pdf":false}` to `POST /settings/ui_uploads/test`. It writes, reads and deletes a temporary file and returns 204 without saving the draft. Send the same body to `PATCH /settings/ui_uploads` to save. Saving and resetting repeat the check. Failure returns 503 and preserves the previous settings.
+### Switch media disks {#media-disks}
+
+The media library shows the disk for each file. Combine filters with `GET /media?disk=s3&type=image`. The `disk` filter accepts `local` or `s3`. Results respect the current account's media permissions and omit storage paths.
+
+Choose `local` or `s3` for new uploads and cropped copies. To use a private S3-compatible bucket, configure the host's `filesystems.disks.s3` on every node, including `AWS_BUCKET`, `AWS_DEFAULT_REGION` and credentials. Set `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT` as required by the provider. The host manages credentials; Admin never accepts or returns the keys. Block anonymous access at the storage provider. The read/write test does not check the bucket policy.
+
+`GET /settings/ui_uploads` requires `admin.settings.ui_uploads.view`. Testing, saving and resetting also require `admin.settings.ui_uploads.update`. Send the complete `original` snapshot and `values` such as `{"disk":"s3","directory":"news","max_kib":1024,"pdf":false}` to `POST /settings/ui_uploads/test`. It writes, reads and deletes a temporary file and returns 204 without saving the draft. Send the same body to `PATCH /settings/ui_uploads` to save. Saving and resetting repeat the check. Failure returns 503 and preserves the previous settings.
+
+Upgrades assign `local` to existing files and pending deletions. Downloads, avatars, thumbnails, branding images and cleanup keep using each file's original disk. Keep its directory, bucket and permissions available. Failed cleanup returns 202; retry with the original IDs after restoring access. Before rolling back the disk migration, switch back to local storage, move or delete remote files and complete pending deletions.
 
 Use 1–48 ASCII letters, digits, hyphens or underscores for the directory. New files go to `admin/{directory}/{user}`. Existing files stay in place. Set a limit of 1–5120 KiB and enable at least one of `jpeg`, `png`, `webp` or `pdf`. Clients with upload permission can fetch `extensions` and `max_kib` from `GET /media/policy`.
 

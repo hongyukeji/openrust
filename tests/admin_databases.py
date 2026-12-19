@@ -897,11 +897,22 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             assert preserved['id']==role and preserved['description'] in ('Reviewer','Editor')
         writer.call('media', expected=403)
         png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+        uploads='settings/ui_uploads'
+        policy=peer.call(uploads)['data']
+        assert policy['values']['disk']=='local'
+        writer.call(uploads,expected=403)
+        client.call(uploads,'PATCH',dict(original=policy['values'],values=dict(disk='public')),422)
+        client.call(uploads,'PATCH',dict(original=policy['values'],values=dict(png=False)),204)
+        assert 'png' not in peer.call('media/policy')['data']['extensions']
+        latest=peer.call(uploads)['data']
+        peer.call(uploads+'/reset','POST',dict(original=latest['values']),204)
+        assert 'png' in client.call('media/policy')['data']['extensions']
         payload = b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="file.png"\r\nContent-Type: image/png\r\n\r\n'+png+b'\r\n--fixture--\r\n'
         headers = {'Content-Type':'multipart/form-data; boundary=fixture','X-CSRF-TOKEN':client.token,'Accept':'application/json'}
         with client.http.open(urllib.request.Request(client.base+'media',payload,headers),timeout=5) as response:
             assert response.status == 201
         assert client.call('media')['data'][0]['name']=='file.png'
+        assert sql('SELECT disk FROM admin_media')==['local']
         avatar='me/avatar'
         link='avatars/1/1'
         change=dict(original=None,media_id=1)

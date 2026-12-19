@@ -758,6 +758,7 @@ type SettingsValues = Record<string,string | number | boolean>
 type LoginContext={host_login:boolean;configured_fields:string[];registration_routes?:string[]}
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
 function settingsField(group:string,field:Field):Field{
+    if(group==='ui_uploads'&&field.name==='disk')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'私有磁碟':'Private disk',options:field.options?.map(([key,label])=>[key,language==='zh-Hans'?label:language==='zh-Hant'?(key==='s3'?'S3 相容私有儲存桶':'本機私有磁碟'):(key==='s3'?'Private S3-compatible bucket':'Private local disk')])}
     if(group==='ui_security'&&field.name==='allow_registration')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'允許宿主開放註冊':'Allow public registration on the host'}
     if(group==='ui_security'&&field.name==='session_minutes')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'內建登入最長工作階段（分鐘，0 或 5–1440）':'Maximum session length (minutes, 0 or 5–1440)'}
     if(group==='ui_security'&&field.name==='password_composition')return {...field,label:compositionLabel,options:field.options?.map(([key,label])=>[key,passwordComposition[key]??label])}
@@ -820,7 +821,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         {error && <Alert type="error" title={error}/>}
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
             {group==='ui_mail'&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMTP" description={mailHint}/>}
-            {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`local · admin/${draft?.directory??page.values.directory}/…`} description={storageText[2]}/>}
+            {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`${draft?.disk??page.values.disk} · admin/${draft?.directory??page.values.directory}/…`} description={<>{storageText[2]}{(draft?.disk??page.values.disk)==='s3'&&<p>{language==='zh-Hans'?'请在各节点配置同一私有 S3 桶。历史附件仍从原磁盘读取，请保留原配置。':language==='zh-Hant'?'請在各節點設定相同的私有 S3 儲存桶。舊附件仍從原磁碟讀取，請保留原設定。':'Configure the same private S3 bucket on every node. Keep previous disks available for existing files.'}</p>}</>}/>}
             {group==='ui_security'&&page&&<SecurityImpact values={{...page.values,...draft}} context={page.context}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
@@ -1169,7 +1170,7 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
     </Card>
 }
 
-type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number; folder_id:number; references:string[];uploaded_at:number|null;width:number|null;height:number|null }
+type Attachment = { id:number; name:string; bytes:number; mime:string; disk:string; user_id:number; folder_id:number; references:string[];uploaded_at:number|null;width:number|null;height:number|null }
 const [dimensionsLabel,uploadedAt,firstDay,lastDay]=language==='zh-Hans'?['图片尺寸','上传时间','上传起日','上传止日']:language==='zh-Hant'?['圖片尺寸','上傳時間','上傳起日','上傳迄日']:['Image dimensions','Upload time','Uploaded from','Uploaded through']
 function dayBoundary(value:string,next=false){
     const day=new Date(`${value}T00:00:00`)
@@ -1414,15 +1415,16 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
         <Select style={{width:'100%'}} aria-label={moveFiles} value={destination} onChange={target} options={[unfiled,...choices.filter((_,i)=>selected.every(f=>f.user_id===folders[i].user_id))].filter(o=>selected.some(f=>f.folder_id!==o.value))}/>
         <p>{moveNote}</p>
     </Modal>
-    <ProTable<Attachment,{name?:string;type?:string;user_id?:number;usage?:string;start?:string;end?:string}> key={folder} className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
+    <ProTable<Attachment,{name?:string;type?:string;disk?:string;user_id?:number;usage?:string;start?:string;end?:string}> key={folder} className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
         rowSelection={organize||canDelete?{selectedRowKeys:selected.map(f=>f.id),onChange:(_,rows)=>select(rows)}:false}
         onChange={()=>select([])} onSubmit={()=>select([])} onReset={()=>select([])}
         scroll={{x:'max-content'}} aria-label={listTitles.files} onRequestError={e => message.error(e.message)}
-        request={async ({current,name,type,user_id,usage,start,end}) => {
+        request={async ({current,name,type,disk,user_id,usage,start,end}) => {
             const query=new URLSearchParams({page:String(current??1)})
             if(folder>=0)query.set('folder_id',String(folder))
             if(name?.trim())query.set('search',name.trim())
             if(type)query.set('type',type)
+            if(disk)query.set('disk',disk)
             if(user_id!=null)query.set('user_id',String(user_id))
             if(usage)query.set('usage',usage)
             if(start)query.set('uploaded_from',dayBoundary(start))
@@ -1454,6 +1456,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             {title:lastDay,dataIndex:'end',hideInTable:true,fieldProps:{type:'date','aria-label':lastDay}},
             {title:dimensionsLabel,dataIndex:'width',search:false,render:(_,row)=>row.width&&row.height?`${row.width} × ${row.height} px`:'—'},
             {title:uploadedAt,dataIndex:'uploaded_at',search:false,render:(_,row)=>row.uploaded_at==null?'—':new Date(row.uploaded_at*1000).toLocaleString()},
+            {title:language==='zh-Hans'?'磁盘':language==='zh-Hant'?'磁碟':'Disk',dataIndex:'disk',valueType:'select',valueEnum:{local:'local',s3:'S3'}},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
                 <Button type="link" onClick={()=>share(row)}>{linkLabel}</Button>
