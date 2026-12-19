@@ -16,6 +16,20 @@
           "source_revision": "來源版本"
         }
       }
+    },
+    "references": {
+      "label": "參考資料",
+      "fields": {
+        "title": "名稱",
+        "kind": "來源",
+        "url": "網址"
+      },
+      "options": {
+        "kind": {
+          "web": "網頁",
+          "book": "書籍"
+        }
+      }
     }
   }
 }

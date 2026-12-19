@@ -8,6 +8,7 @@ import { inspectors, Inspector } from './inspection'
 import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
+import { Children, ChildDetails, type ChildTable } from './children'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -28,6 +29,7 @@ type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 type Schema = {
+    children?: ChildTable[]
     slots?:Partial<Record<SlotName,PageBlock[]>>
     version_column?:string|null
     tree?:{parent:string;label:string}
@@ -223,7 +225,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         } catch (error) {
             if (error instanceof RequestError && error.fields && (panel || command)) {
                 const active = command ? argumentsForm : form
-                active.setFields(Object.entries(error.fields).map(([name, errors]) => ({ name, errors })))
+                const issues=Object.entries(error.fields).map(([key, errors]) => ({
+                    name:key.split('.').map(part=>/^\d+$/.test(part)?Number(part):part),errors,
+                }))
+                active.setFields(issues)
+                const first=issues[0]?.name
+                if (first && active.getFieldInstance(first)) active.scrollToField(first,{block:'center',focus:true})
+                else message.error(issues[0]?.errors[0]??error.message)
             } else message.error((error as Error).message)
         } finally { setSaving(false) }
     }
@@ -244,12 +252,17 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??(tree?{[tree.parent]:panel.parent??0,...(resource==='categories'?{status:'enabled'}:{})}:undefined)}
         onFinish={values => {
             const changes={...values}
+            for (const table of schema.children??[]) {
+                if (!table.writable || changes[table.name]===undefined) delete changes[table.name]
+            }
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
             return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes)
         }}>
         {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
         </Form.Item>:fieldInput(f,schema.form))}
+        {schema.children?.map(table=>table.writable?<Children key={table.name} table={table}/>:
+            <ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}
         {panel.mode!=='view'&&slot(panel.mode)}
         <div className={standalone?'editor-actions':undefined}>
             <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
@@ -359,7 +372,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             else discard()
         }}
             title={panel && rowText[panel.mode]}>
-            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{slot('detail')}
+            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{schema.children?.map(table=><ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}{slot('detail')}
                 {!!panel.blocks?.length&&<section data-slot="record" className="resource-slot">
                     <WidgetBoundary label={title}><PageContent blocks={panel.blocks}/></WidgetBoundary>
                 </section>}</> :

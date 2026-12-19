@@ -1,3 +1,17 @@
+    const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
+        name: "variants",
+        label: "商品规格",
+        table: "shop_variants",
+        foreign_key: "owner_id",
+        morph: Some(("owner_type", "product")),
+        position: "sort_order",
+        max: 12,
+        fields: &[
+            openrust_admin::Field::new("sku", "货号").writable("required|string|max:40"),
+            openrust_admin::Field::new("price", "单价").kind(openrust_admin::FieldType::Integer)
+                .writable("required|integer|min:1"),
+        ],
+    }];
     const MENU_GROUP: Option<&'static str> = Some("商城");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");

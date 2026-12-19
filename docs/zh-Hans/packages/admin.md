@@ -636,6 +636,44 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 每个关联按页收集整数外键，去重后查询一次。作者不存在或不可见时，`author` 为 `null`，文章仍会显示。关联字段只读，不支持搜索、排序或筛选。按应用权限调整关联的 `scope`。
 
+## 在同一表单编辑子项 {#child-rows}
+
+在启用版本检查的资源中声明 `HAS_MANY`，适合完全由父记录授权的小型有序子表。博客启用后执行 `./artisan module:migrate Blog --force`，再打开草稿编辑页。下面的声明与请求分别展示资源配置和 `PATCH /blog-articles/7`。
+
+```rust
+const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
+    name: "references",
+    label: "References",
+    table: "blog_references",
+    foreign_key: "article_id",
+    position: "position",
+    morph: None,
+    max: 20,
+    fields: &[
+        openrust_admin::Field::new("title", "Name").writable("required|string|max:160"),
+        openrust_admin::Field::new("kind", "Source")
+            .writable("required|string")
+            .options(&[("web", "Web"), ("book", "Book")]),
+        openrust_admin::Field::new("url", "URL")
+            .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+    ],
+}];
+```
+
+```json
+{
+  "versions": { "7": 3 },
+  "references": [
+    { "id": 9, "title": "Handbook", "kind": "book" },
+    { "title": "Manual", "kind": "web", "url": "https://example.test/guide" }
+  ]
+}
+```
+
+列表不加载子表。详情按顺序返回子项。提交时省略 `references` 保持原样，传空数组清空，传数组则替换整个集合。保留已有行的 `id`，新增行不传编号。服务端填写父键和序号，拒绝重复编号、跨父记录编号和额外字段。每行提交完整字段。网页来源必填 HTTP 或 HTTPS 网址，第二行的网址错误会标记 `references.1.url`。任一行失败，主记录、修订和子项一起回滚。
+
+`max` 取 1 到 100。固定多态归属可用 `morph: Some(("owner_type", "product"))`，所有查询和写入均限定该类型。将集合名加入 `PROTECTED_FIELDS` 可以单独授权整组读写。只为没有独立权限的子项使用此机制，删除父记录也会删除所属子项。博客的正文修订不包含参考资料，恢复正文会保留当前参考资料。
+
 ## 防止覆盖其他人的修改 {#record-version}
 
 在表中增加默认值为 1 的非空整数列 `revision`。在 `Resource` 中声明 `const VERSION_COLUMN: Option<&'static str> = Some("revision");`，并在 `FIELDS` 中加入 `Field::new("revision", "版本").kind(FieldType::Integer)`。列表和详情都要返回该字段，不能设为可写或按权限隐藏。所有其他写入路径也要在同一事务中递增版本。

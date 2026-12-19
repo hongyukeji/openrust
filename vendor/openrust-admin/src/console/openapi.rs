@@ -58,6 +58,15 @@ fn choices(field: &Field, schema: &mut Value) {
 }
 
 pub(crate) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
+    field_schema::<R>(selection, write, patch, true)
+}
+
+pub(crate) fn field_schema<R: Resource>(
+    selection: Vec<&Field>,
+    write: bool,
+    patch: bool,
+    parent: bool,
+) -> Value {
     let mut schema = json!({"type":"object","additionalProperties":false,"properties":{}});
     let mut required = Vec::new();
     for f in selection {
@@ -68,7 +77,7 @@ pub(crate) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bo
             FieldType::Text | FieldType::Textarea => "string",
         };
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
-        if R::PROTECTED_FIELDS.contains(&f.name) {
+        if parent && R::PROTECTED_FIELDS.contains(&f.name) {
             let prefix = format!("{}.fields.{}", R::ABILITY, f.name);
             schema["properties"][f.name]["x-admin-read"] = json!(format!("{prefix}.read"));
             if write {
@@ -77,11 +86,13 @@ pub(crate) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bo
         }
         if write {
             choices(f, &mut schema["properties"][f.name]);
-            if let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == f.name) {
+            if parent
+                && let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == f.name)
+            {
                 schema["properties"][f.name]["x-admin-dictionary"] = json!(code);
             }
         }
-        if R::BELONGS_TO.iter().any(|r| r.field == f.name) {
+        if parent && R::BELONGS_TO.iter().any(|r| r.field == f.name) {
             schema["properties"][f.name]["type"] = json!(["string", "null"]);
         } else if f.allows_null() {
             let property = &mut schema["properties"][f.name];
@@ -100,7 +111,7 @@ pub(crate) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bo
         {
             schema["properties"][f.name]["maxLength"] = json!(max);
         }
-        if (!write && !R::PROTECTED_FIELDS.contains(&f.name))
+        if (!write && (!parent || !R::PROTECTED_FIELDS.contains(&f.name)))
             || (write
                 && !patch
                 && f.write_rules
@@ -212,6 +223,11 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         false,
     );
     let show = &mut paths[&item]["get"];
+    crate::resources::children::describe::<R>(
+        &mut show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"],
+        false,
+        false,
+    );
     show["parameters"] = json!([query("blocks", json!({"type":"integer","enum":[1]}))]);
     show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["blocks"] = json!({
         "type":"array","description":"仅在 blocks=1 时返回当前记录获准显示的区块",
@@ -265,6 +281,11 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         ] {
             let mut op = write(name, status);
             op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":fields::<R>(R::form(),true,method=="patch")}}});
+            crate::resources::children::describe::<R>(
+                &mut op["requestBody"]["content"]["application/json"]["schema"],
+                true,
+                method == "post",
+            );
             if method == "patch" {
                 versioned::<R>(&mut op, false);
             }

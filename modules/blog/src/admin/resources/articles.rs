@@ -27,6 +27,23 @@ impl Resource for Articles {
         handle: |query, input| Box::pin(revisions::restore(query, input)),
     }];
     const EDIT_ACTIONS: &'static [&'static str] = &["restore"];
+    const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
+        name: "references",
+        label: "参考资料",
+        table: "blog_references",
+        foreign_key: "article_id",
+        position: "position",
+        morph: None,
+        max: 20,
+        fields: &[
+            Field::new("title", "名称").writable("required|string|max:160"),
+            Field::new("kind", "来源")
+                .writable("required|string")
+                .options(&[("web", "网页"), ("book", "书籍")]),
+            Field::new("url", "网址")
+                .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+        ],
+    }];
     const SEARCH: Option<&'static str> = Some("title");
     const DASHBOARD_COUNT: bool = true;
     const EXPORT: bool = true;

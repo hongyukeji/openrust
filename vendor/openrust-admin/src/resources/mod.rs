@@ -13,8 +13,10 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+pub(crate) mod children;
 #[cfg(feature = "excel")]
 pub(super) mod excel;
+pub use children::HasMany;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -205,6 +207,8 @@ pub trait Resource: Send + Sync + 'static {
     const EDIT_ACTIONS: &'static [&'static str] = &[];
     /// 仅登记能在同一数据库事务中逐条执行的动作。
     const BULK_ACTIONS: &'static [&'static str] = &[];
+    /// 完全随主表授权、保存和删除的有序子表。
+    const HAS_MANY: &'static [HasMany] = &[];
     const BELONGS_TO: &'static [crate::BelongsTo] = &[];
     /// 仅返回可向当前账号公开的资源级说明或组件，记录数据仍由详情接口授权。
     fn blocks(_slot: ResourceSlot, _actor: &Value) -> Vec<crate::Block> {
@@ -708,12 +712,16 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let mut protected = Vec::new();
     for &name in R::PROTECTED_FIELDS {
         for action in ["read", "write"] {
-            if action == "write" && !form.iter().any(|f| f.name == name) {
+            if action == "write"
+                && !form.iter().any(|f| f.name == name)
+                && !R::HAS_MANY.iter().any(|r| r.name == name)
+            {
                 continue;
             }
             let key = format!("{}.fields.{name}.{action}", R::ABILITY);
             if name == "id"
-                || !R::FIELDS.iter().any(|f| f.name == name)
+                || (!R::FIELDS.iter().any(|f| f.name == name)
+                    && !R::HAS_MANY.iter().any(|r| r.name == name))
                 || key.len() > 150
                 || protected.contains(&key)
             {
@@ -740,6 +748,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     }
     if !valid_path(R::PATH)
         || !valid_menu_group(R::MENU_GROUP)
+        || !children::valid::<R>(valid)
         || !version::valid::<R>(&grid, &detail)
         || R::TREE.is_some_and(|tree| !tree.valid::<R>(&grid, &form, &detail))
         || R::OWNER_SCOPES.iter().any(|s| {
@@ -987,7 +996,8 @@ impl FieldAccess {
                 access.hidden.insert(name);
             }
             if writing
-                && form.iter().any(|f| f.name == name)
+                && (form.iter().any(|f| f.name == name)
+                    || R::HAS_MANY.iter().any(|r| r.name == name))
                 && (access.hidden.contains(name)
                     || !gate.allows(&format!("{prefix}.write"), &[]).await?)
             {
@@ -1148,7 +1158,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":fields,"actions":actions,
                 "tree":R::TREE,
-                "version_column":R::VERSION_COLUMN,"slots":slots,
+                "version_column":R::VERSION_COLUMN,"slots":slots,"children":children::metadata::<R>(&access)?,
                 "form":form,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
@@ -1322,18 +1332,31 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 
 fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let detail = FieldAccess::for_request::<R>(request, false)
-            .await?
-            .readable(R::detail());
+        let access = FieldAccess::for_request::<R>(request, false).await?;
+        let detail = access.readable(R::detail());
         let user = actor(request).await?;
-        let row = scoped::<R>(&user, Operation::Show)?
+        let query = scoped::<R>(&user, Operation::Show)?;
+        let db = query.get_connection()?;
+        let row = query
             .select(crate::relation::columns::<R>(&detail))
             .r#where("id", "=", record(request)?)
             .first_row()
             .await?
             .ok_or_else(bad_record)?;
         let mut data = crate::relation::project::<R>(&user, vec![row], &detail).await?;
-        let record = data.pop().ok_or_else(bad_record)?;
+        let mut record = data.pop().ok_or_else(bad_record)?;
+        children::load::<R>(&db, &access, &mut record).await?;
+        // 避免多条查询之间出现新修订，导致详情混入另一版本的子项。
+        if !R::HAS_MANY.is_empty()
+            && let Some(column) = R::VERSION_COLUMN
+            && !scoped::<R>(&user, Operation::Show)?
+                .r#where("id", "=", record["id"].as_i64().ok_or_else(bad_record)?)
+                .r#where(column, "=", record[column].as_i64().ok_or_else(bad_record)?)
+                .exists()
+                .await?
+        {
+            return Err(version::conflict());
+        }
         let response = if request
             .query(None)?
             .as_ref()
@@ -1359,7 +1382,20 @@ async fn input<R: Resource>(
     FieldAccess::for_request::<R>(request, true)
         .await?
         .check(&data, patch)?;
-    prepare::<R>(user, data, patch).await
+    let mut data = data;
+    let nested = children::extract::<R>(&mut data, patch).await?;
+    let mut result = if patch && data == json!({}) && nested != json!({}) {
+        Prepared {
+            input: data,
+            values: Values::new(),
+        }
+    } else {
+        prepare::<R>(user, data, patch).await?
+    };
+    if let (Some(out), Value::Object(values)) = (result.input.as_object_mut(), nested) {
+        out.extend(values);
+    }
+    Ok(result)
 }
 
 struct Prepared {

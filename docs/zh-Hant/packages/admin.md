@@ -636,6 +636,44 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 每個關聯按頁收集整數外鍵，去除重複值後查詢一次。作者不存在或不可見時，`author` 為 `null`，文章仍會顯示。關聯欄位唯讀，不支援搜尋、排序或篩選。依應用程式權限調整關聯的 `scope`。
 
+## 在同一表單編輯子項 {#child-rows}
+
+在啟用版本檢查的資源宣告 `HAS_MANY`，適合完全由父記錄授權的小型有序子表。啟用部落格後執行 `./artisan module:migrate Blog --force`，再開啟草稿編輯頁。下方分別展示資源設定和 `PATCH /blog-articles/7`。
+
+```rust
+const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
+    name: "references",
+    label: "References",
+    table: "blog_references",
+    foreign_key: "article_id",
+    position: "position",
+    morph: None,
+    max: 20,
+    fields: &[
+        openrust_admin::Field::new("title", "Name").writable("required|string|max:160"),
+        openrust_admin::Field::new("kind", "Source")
+            .writable("required|string")
+            .options(&[("web", "Web"), ("book", "Book")]),
+        openrust_admin::Field::new("url", "URL")
+            .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+    ],
+}];
+```
+
+```json
+{
+  "versions": { "7": 3 },
+  "references": [
+    { "id": 9, "title": "Handbook", "kind": "book" },
+    { "title": "Manual", "kind": "web", "url": "https://example.test/guide" }
+  ]
+}
+```
+
+清單不載入子表。詳細資料依序傳回子項。送出時省略 `references` 保持原狀，傳空陣列清空，傳陣列則取代整個集合。保留既有列的 `id`，新增列不傳編號。伺服器填入父鍵和順序，拒絕重複編號、跨父記錄編號和額外欄位。每列提交完整欄位。網頁來源必填 HTTP 或 HTTPS 網址，第二列的網址錯誤會標記 `references.1.url`。任一列失敗，主記錄、修訂與子項一併回滾。
+
+`max` 為 1 到 100。固定多型歸屬可用 `morph: Some(("owner_type", "product"))`，所有查詢與寫入皆限定該類型。將集合名稱加入 `PROTECTED_FIELDS` 可以分別授權整組讀寫。僅用於沒有獨立權限的子項，刪除父記錄也會刪除所屬子項。部落格的內文修訂不含參考資料，還原內文會保留目前參考資料。
+
 ## 防止覆蓋他人的修改 {#record-version}
 
 在資料表新增預設值為 1 的非空整數欄位 `revision`。在 `Resource` 宣告 `const VERSION_COLUMN: Option<&'static str> = Some("revision");`，並在 `FIELDS` 加入 `Field::new("revision", "版本").kind(FieldType::Integer)`。清單與詳細資料都要傳回此欄位，不可設為可寫或依權限隱藏。所有其他寫入途徑也要在同一交易內遞增版本。

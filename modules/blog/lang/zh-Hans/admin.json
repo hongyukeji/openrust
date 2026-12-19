@@ -16,6 +16,20 @@
           "source_revision": "来源版本"
         }
       }
+    },
+    "references": {
+      "label": "参考资料",
+      "fields": {
+        "title": "名称",
+        "kind": "来源",
+        "url": "网址"
+      },
+      "options": {
+        "kind": {
+          "web": "网页",
+          "book": "书籍"
+        }
+      }
     }
   }
 }

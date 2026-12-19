@@ -132,6 +132,47 @@ def exported_grid(client, resource, query=''):
             return book.read('xl/sharedStrings.xml').decode()
 
 
+def check_children(client,peer,sql):
+    resource='blog-articles'
+    book=dict(title='First',kind='book')
+    web=dict(title='Second',kind='web',url='https://example.test/reference')
+    body=dict(title='Original',content='Parent content',references=[book,web])
+    count=sql('SELECT COUNT(*) FROM blog_articles')
+    bad=client.call(resource,'POST',dict(body,references=[book,dict(title='Missing',kind='web')]),422)
+    assert 'references.1.url' in bad['errors'],bad
+    for bad in [None,{},[dict(book,article_id=7)],[dict(web,id=1)],[dict(web,url='file:///tmp')],[book]*21]:
+        client.call(resource,'POST',dict(body,references=bad),422)
+    assert count==sql('SELECT COUNT(*) FROM blog_articles')
+    one,two=[str(client.call(resource,'POST',body,201)['data']['id']) for _ in range(2)]
+    item=resource+'/'+one
+    other=resource+'/'+two
+    before=peer.call(item)['data']
+    first,second=before['references']
+    assert first['url'] is None and second['url']==web['url']
+    assert not any('references' in row for row in peer.call(resource)['data'])
+    foreign=peer.call(other)['data']['references'][0]
+    def changes(items,n=1):return dict(references=items,versions={one:n})
+    for refs in [[first,foreign],[first,first],[first,dict(web,id=999999)]]:
+        peer.call(item,'PATCH',dict(changes(refs),title='Rejected'),422)
+        assert client.call(item)['data']==before
+    assert sql(f'SELECT COUNT(*) FROM blog_article_revisions WHERE article_id={one}')==['1']
+    client.call(item,'PATCH',changes([second,dict(first,title='Changed'),book]))
+    rows=peer.call(item)['data']['references']
+    assert rows[:2]==[second,dict(first,title='Changed')] and rows[-1]['id']!=first['id']
+    client.call(item,'PATCH',changes([]),409)
+    client.call(item,'PATCH',dict(versions={one:2},title='Kept'))
+    assert peer.call(item)['data']['references']==rows
+    peer.call(item,'PATCH',changes([second],3))
+    assert client.call(item)['data']['references']==[second]
+    peer.call(item,'PATCH',changes([],4))
+    assert client.call(item)['data']['references']==[]
+    client.call(item,'DELETE',dict(versions={one:5}))
+    assert peer.call(other)['data']['references'][0]==foreign
+    peer.call(other,'DELETE',dict(versions={two:1}))
+    assert sql(f'SELECT COUNT(*) FROM blog_references WHERE article_id IN ({one},{two})')==['0']
+    print('HasMany identity, ordering, dependent rules and atomic rollback PASS',flush=True)
+
+
 def check_draft_history(client, peer, sql):
     original = dict(title='Initial', content='private-old-body', summary=None)
     key = str(client.call('blog-articles', 'POST', original, 201)['data']['id'])
@@ -156,7 +197,7 @@ def check_draft_history(client, peer, sql):
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     race_updates(client,peer,action,[restore(2),restore(2)],200,'POST')
     restored=client.call(path+'?blocks=1')
-    assert restored['data']==dict(original,id=int(key),revision=3),restored
+    assert restored['data']==dict(original,id=int(key),revision=3,references=[]),restored
     assert restored['blocks'][0]['items'][0][0]=='#3 ← #1'
     assert sql(f'SELECT COUNT(*) FROM {history}')==['3']
     # 同版本号在别的文章存在时也不能跨记录恢复。缺少来源不能推进版本。
@@ -679,7 +720,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
                 'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos', 'admin_organizations'}
     expected.update({'admin_user_groups','admin_group_members','admin_data_scopes','admin_scope_departments'})
-    if require_modules:expected.update({'blog_articles','blog_article_revisions','forum_topics'})
+    if require_modules:expected.update({'blog_articles','blog_references','blog_article_revisions','forum_topics'})
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')
@@ -1022,7 +1063,9 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         peer.call(link,expected=404)
         events=client.call('audit?event=admin.api.avatar.update')['data']['items']
         assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
-        if require_modules:check_draft_history(client,peer,sql)
+        if require_modules:
+            check_children(client,peer,sql)
+            check_draft_history(client,peer,sql)
         if protected_summary:check_summary_fields(client,peer,sql)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
         writer.call('me', expected=403)

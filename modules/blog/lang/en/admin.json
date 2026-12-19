@@ -16,6 +16,20 @@
           "source_revision": "Source revision"
         }
       }
+    },
+    "references": {
+      "label": "References",
+      "fields": {
+        "title": "Name",
+        "kind": "Source",
+        "url": "URL"
+      },
+      "options": {
+        "kind": {
+          "web": "Web",
+          "book": "Book"
+        }
+      }
     }
   }
 }

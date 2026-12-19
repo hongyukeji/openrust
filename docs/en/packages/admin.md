@@ -636,6 +636,44 @@ const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::Belon
 
 Each relationship loads distinct integer foreign keys in one query per page. If an author is missing or out of scope, the article remains visible with `author` set to `null`. Related fields are read-only and cannot be searched, sorted, or filtered. Adapt the relationship's `scope` to your application's permissions.
 
+## Edit child rows in the parent form {#child-rows}
+
+Declare `HAS_MANY` on a versioned resource for a small ordered set of rows owned entirely by the parent. After enabling Blog, run `./artisan module:migrate Blog --force` and open the draft editor. The examples show the resource declaration and a `PATCH /blog-articles/7` payload.
+
+```rust
+const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
+    name: "references",
+    label: "References",
+    table: "blog_references",
+    foreign_key: "article_id",
+    position: "position",
+    morph: None,
+    max: 20,
+    fields: &[
+        openrust_admin::Field::new("title", "Name").writable("required|string|max:160"),
+        openrust_admin::Field::new("kind", "Source")
+            .writable("required|string")
+            .options(&[("web", "Web"), ("book", "Book")]),
+        openrust_admin::Field::new("url", "URL")
+            .writable("nullable|required_if:kind,web|string|url:http,https|max:1024"),
+    ],
+}];
+```
+
+```json
+{
+  "versions": { "7": 3 },
+  "references": [
+    { "id": 9, "title": "Handbook", "kind": "book" },
+    { "title": "Manual", "kind": "web", "url": "https://example.test/guide" }
+  ]
+}
+```
+
+The list omits children. The detail endpoint returns them in order. Omit `references` to keep the collection, send an empty array to clear it, or submit the full replacement. Keep the `id` on existing rows and omit it on new ones. The server assigns the parent and order and rejects duplicate IDs, foreign rows and undeclared fields. Send complete rows. A web source requires an HTTP or HTTPS URL. Errors on the second URL use `references.1.url`. Any failed row rolls back the parent, revision and children together.
+
+Set `max` between 1 and 100. For a fixed polymorphic owner, use `morph: Some(("owner_type", "product"))` to scope every read and write. Add the collection name to `PROTECTED_FIELDS` for separate collection read and write permissions. Use only for children without independent authorization. Deleting the parent also removes its children. Restoring a blog draft keeps the current references because text snapshots exclude them.
+
 ## Prevent overwriting another editor’s changes {#record-version}
 
 Add a non-null integer column named `revision` with a default of 1. Set `const VERSION_COLUMN: Option<&'static str> = Some("revision");` on the resource and declare `Field::new("revision", "Version").kind(FieldType::Integer)` in `FIELDS`. Include the read-only column in both grid and detail for every authorized reader. Other writers must also increment this column in the same transaction as their changes.

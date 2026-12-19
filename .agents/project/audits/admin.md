@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 主子表与逐行联动 {#child-rows}
+
+在 `0407d00de` 上验收 R1/R2，macOS ARM，隔离工作流 `admin-relations`。核对固定版框架 `e67594d1f` 的 `docs/model-relationships.md`、`crates/database/src/model/relation.rs` 与 `tests/model_relations.rs`，参考 [Filament 子表](https://filamentphp.com/docs/4.x/forms/repeater) 和 [Form.List](https://ant.design/components/form/)。复用现有验证、记录授权、事务、版本与前端表单。`Resource::HAS_MANY` 只编辑有上限的完整明细，不能把分页结果当全集提交。
+
+- `cargo build --locked --features admin,blog,forum` 后以双进程执行 `tests/admin_databases.py --require-modules`，SQLite、隔离 MySQL 和 PostgreSQL 均退出 0。`check_children` 验文章、修订与资料行同事务，异主或重复编号不改原文，旧版本 409，缺少网址定位 `references.1.url`，省略保留，空数组清空，排序保留编号，删除不影响另一篇。
+- `tests/admin_modules.py <binary> --compile` 从隔离源码生成 Shop，编译后在 SQLite 用真实 HTTP 验证规格、价格、归属、库存提醒和删除。同编号不同类型的行保留，跨类型更新被拒，退出 0。商品资源拥有子表声明，提醒页面仅展示。
+- `npm run build` 与 `tests/admin_relations.py` 退出 0。Chromium 在 1440、1024、768、390 检查编辑器，实测创建、联动、重排与详情。初测排序时丢失编号，已将编号注册为隐藏表单字段并复验原编号。`artisan admin:openapi` → `openapi-typescript` → `tsc --strict` → Node 执行 `tests/admin_relations_client.mts` 退出 0，客户端不依赖 UI 描述。
+- `--package openrust-admin` 的 `--all-features` 51 通过、3 忽略，`--no-default-features` 39 通过、2 忽略，`--final-checks` 格式与严格 Clippy 通过。三语 `packages/admin#child-rows` 的内容、构建、浏览器、链接检查退出 0。未覆盖真实用户现场、无限明细与跨库写入。
+
 ## 2026-12-19 博客草稿修订与恢复 {#blog-history}
 
 基线 `c4062f1bf`，macOS。`modules/blog` 新增迁移 `2026_12_19_010001_create_blog_article_revisions`，以文章编号和版本唯一定位修订。包内资源、服务和仓储复用 Admin 详情区块、写入事务、版本检查及行操作。`EDIT_ACTIONS` 要求动作权限、更新权限、两种记录范围和完整表单授权。只恢复标题、摘要、正文，当前作者保持不变。开发库需运行博客迁移并核对角色授权，不回填历史。论坛只做并发校验。

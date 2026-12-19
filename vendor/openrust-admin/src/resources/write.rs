@@ -109,6 +109,7 @@ async fn insert<R: Resource>(
         }
         R::before_save(user, None, &row.input).await?;
         let id = query.insert_get_id(values, "id").await?;
+        super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
         written::<R>(tx, user, id, Operation::Create).await?;
         ids.push(id);
     }
@@ -217,11 +218,13 @@ async fn apply<R: Resource>(
                 return Err(bad_record());
             }
         }
+        super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
     } else {
         if let Some(dir) = directory {
             dir.check_delete(id)?;
         }
         R::before_delete(user, id).await?;
+        super::children::save::<R>(tx.get_connection(), id, None).await?;
         if query.delete().await? == 0 {
             return Err(if version.is_some() {
                 version::conflict()

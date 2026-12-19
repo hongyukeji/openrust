@@ -19,6 +19,8 @@ def shop_http(root, binary, env, db, call):
         connection.execute("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test',"
                            "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
         connection.execute("INSERT INTO products(author_id,title,stock) VALUES (2,'其他商户',1)")
+        connection.execute("CREATE TABLE shop_variants(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, owner_type TEXT NOT NULL, sort_order INTEGER NOT NULL, sku TEXT NOT NULL, price INTEGER NOT NULL)")
+        connection.execute("INSERT INTO shop_variants VALUES(1,2,'other',0,'Private',1)")
     call('admin:user', '1')
     with replica(binary, root, dict(env, APP_HOST='127.0.0.1')) as port:
         client = Client(port, 'admin', '/api')
@@ -34,10 +36,16 @@ def shop_http(root, binary, env, db, call):
         client.call('products', 'POST', {'title':'B', 'stock':-1}, 422)
         client.call('products', 'POST', {'title':'B', 'stock':1, 'author_id':2}, 422)
         assert client.call('products')['meta']['total'] == 0
-        record = client.call('products', 'POST', {'title':'  茶杯  ', 'stock':2}, 201)['data']['id']
+        cup = dict(title='  茶杯  ',stock=2,variants=[dict(sku='Blue',price=990)])
+        client.call('products','POST',dict(cup,variants=cup['variants']+[dict(sku='Red',price=0)]),422)
+        assert client.call('products')['meta']['total']==0
+        record = client.call('products', 'POST', cup, 201)['data']['id']
         path = f'products/{record}'
         item = client.call(path)['data']
         assert item['title'] == '茶杯' and item['revision'] == 1
+        assert record==2 and item['variants']==[dict(id=2,sku='Blue',price=990)]
+        client.call(path,'PATCH',dict(stock=999,versions={'2':1},variants=[dict(id=1,sku='Private',price=2)]),422)
+        assert client.call(path)['data']==item
         assert low_stock() == '1'
         client.call(path, 'PATCH', {'stock':20, 'versions':{str(record):1}})
         client.call(path, 'DELETE', {'versions':{str(record):1}}, 409)
@@ -45,6 +53,7 @@ def shop_http(root, binary, env, db, call):
         client.call(path, 'DELETE', {'versions':{str(record):2}})
         assert client.call('products')['meta']['total'] == 0
     with sqlite3.connect(db) as connection:
+        assert connection.execute('SELECT owner_type,sku FROM shop_variants').fetchall()==[('other','Private')]
         assert connection.execute('SELECT author_id,title FROM products').fetchall() == [(2,'其他商户')]
     print('Shop generated CRUD, ownership, hooks, inventory dashboard PASS')
 
