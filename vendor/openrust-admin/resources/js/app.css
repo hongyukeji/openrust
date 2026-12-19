@@ -168,6 +168,11 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .message-link {display:grid;gap:6px;padding:12px 4px;color:var(--ink)}
 .message-link small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .account-header {margin-bottom:24px}.account-header strong,.account-header small {display:block}
+.member-layout {display:grid;grid-template-columns:clamp(205px,18vw,285px) minmax(0,1fr);align-items:start;gap:16px}
+.member-layout>.ant-card {min-width:0}
+.member-tree .ant-tree {margin-top:14px;max-height:calc(100dvh - 296px);overflow:auto}
+.member-tree .ant-tree-title {overflow-wrap:anywhere}
+.member-tree .ant-tree-node-content-wrapper {min-width:0}
 .member-tools,.member-name,.member-role {display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
 .member-tools,.member-role {justify-content:space-between}
 .member-tools {margin-bottom:18px;flex-wrap:wrap}.member-name small {display:block;font-size:12px}
@@ -175,6 +180,10 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .member-search-mode .ant-segmented-item-label {white-space:normal;overflow-wrap:anywhere}
 .member-tools .ant-input-search {flex:1 1 200px;min-width:0}
 .member-tools .ant-select {flex:0 1 150px;min-width:0}
+.member-layout .member-tools .ant-select {flex-basis:128px}
+.member-buttons {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-inline-start:auto}
+.page-body .member-layout .member-tools {margin-bottom:0}
+.page-body .member-layout .member-grid .ant-pro-table-list-toolbar-container {padding-block:10px}
 .member-compact-status {display:none}
 .member-tools #member-choices {display:contents}
 .member-tools .member-expand {display:none}
@@ -183,6 +192,7 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
     .member-tools #member-choices:not(.expanded) {display:none}
     .member-tools .ant-input-group-wrapper,.member-tools .ant-input-search {width:100%}
     .member-tools {justify-content:flex-start;margin-bottom:0;gap:8px}
+    .member-buttons {width:100%}
     .member-tools .ant-btn-primary {margin-inline-start:auto}
     .page-body .member-grid .ant-pro-table-list-toolbar-container {gap:0;padding-block:10px}
 }

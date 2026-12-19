@@ -26,6 +26,13 @@ def capture(browser, base, output, width):
     assert ring and abs(ring["width"] - ring["height"]) < 1, ring
     page.goto(base + "/roles?tab=members")
     expect(page.locator(".member-grid tr[data-row-key]").first).to_be_visible()
+    if width >= 1200:
+        expect(page.locator(".member-tree")).to_be_visible()
+        buttons = page.locator(".member-buttons button").all()
+        assert len(buttons) >= 2
+        assert len({round(b.bounding_box()["y"]) for b in buttons}) == 1
+    else:
+        expect(page.locator(".member-tree")).to_be_hidden()
     snapshot("users")
     toggle = page.locator(".member-expand")
     if width < 768:

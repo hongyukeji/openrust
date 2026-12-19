@@ -4,7 +4,7 @@ import { accountText } from './navigation'
 import { listTitles, passwordHint, type PasswordPolicy } from './languages'
 import { inspectionLabels } from './inspection'
 import { AssignmentEditor, AssignmentLabel, assignmentNodes, assignmentConflict, organizationPaths, type Catalog, type Assignment } from './organization'
-import { Collapse, TreeSelect } from 'antd'
+import { Collapse, Grid, Tree, TreeSelect, type TreeDataNode } from 'antd'
 import { useEffect, useState, useRef } from 'react'
 import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag } from 'antd'
 import { ReloadOutlined, UserOutlined } from '@ant-design/icons'
@@ -328,6 +328,46 @@ function memberQuery():MemberQuery {
 }
 type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
+// 树和窄屏选择器共用任职标识，数据范围、总数与分页均由服务端决定。
+function MemberTree({org,value,onChange}:{org:Catalog;value?:string;onChange:(key?:string)=>void}) {
+    const [search,setSearch]=useState('')
+    const entries=assignmentNodes(org)
+    const nodes=new Map<string,TreeDataNode>()
+    const query=search.trim().toLocaleLowerCase()
+    for(const {id,title} of entries)nodes.set(id,{key:id,title,children:[]})
+    const roots:TreeDataNode[]=[]
+    const parents=new Map<string,string>()
+    for(const {id,pId} of entries){
+        const parent=pId&&nodes.get(pId)
+        const item=nodes.get(id)!
+        if(parent&&pId){parent.children!.push(item);parents.set(id,pId)}
+        else roots.push(item)
+    }
+    // 在多个组织的同名部门之间保留完整的父级路径。
+    const visible=new Set<string>()
+    for(const {id,title} of entries){
+        if(!query||!title.toLocaleLowerCase().includes(query))continue
+        let current:string|undefined=id
+        while(current&&!visible.has(current)){
+            visible.add(current)
+            current=parents.get(current)
+        }
+    }
+    const include=(node:TreeDataNode)=>!query||visible.has(String(node.key))
+    if(query)for(const node of nodes.values())node.children=node.children?.filter(include)
+    return <Card className="member-tree" title={directoryLabels.assignments}
+        extra={<Button type="link" onClick={()=>{setSearch('');onChange()}}>{ui.all}</Button>}>
+        <Input allowClear aria-label={directoryLabels.assignments} placeholder={directoryLabels.assignments}
+            value={search} onChange={e=>setSearch(e.target.value)}/>
+        {query&&!visible.size ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/> :
+            <Tree key={query?'search':'browse'} blockNode showLine
+                treeData={roots.filter(include)} selectedKeys={value?[value]:[]}
+                defaultExpandedKeys={value?[...roots.map(n=>n.key),value]:roots.map(n=>n.key)} defaultExpandParent
+                {...(query?{expandedKeys:[...visible]}:{})}
+                onSelect={keys=>onChange(keys.length?String(keys[0]):undefined)}/>}
+    </Card>
+}
+
 export function MemberDirectory({request,download,policy,devices,avatarUrl}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>;devices:(user:User)=>React.ReactNode;avatarUrl:(user:User)=>string|undefined}) {
     const {message}=App.useApp()
     const [query,setQuery]=useState(memberQuery)
@@ -395,6 +435,9 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
     }
     const title=assignableLabels[language]
     const org=result?.organization
+    const wide=Grid.useBreakpoint().xl
+    const showTree=wide && org && !error && (org.companies.length+org.departments.length+org.positions.length)>0
+    const chooseAssignment=(assignment?:string)=>setQuery({...query,assignment,page:1})
     const {departmentPath}=organizationPaths(org??undefined)
     async function saveAssignment(path:string,method:string,body?:unknown){
         setSaving(true)
@@ -451,7 +494,9 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
         finally{setSaving(false);reload()}
     }
     const placeholder=byLogin?identifiers:directoryLabels.lookup
-    return <Card>
+    return <div className={showTree?'member-layout':undefined}>
+        {showTree&&<MemberTree org={org} value={query.assignment} onChange={chooseAssignment}/>}
+        <Card>
         {result?.manage_accounts&&<Segmented className="member-search-mode" value={byLogin?'login':'name'}
             options={[{label:directoryLabels.lookup,value:'name'},{label:identifiers,value:'login'}]}
             onChange={value=>{setByLogin(value==='login');setSearch('');if(query.login||query.search)setQuery({...query,page:1,search:'',login:undefined})}}/>}
@@ -465,18 +510,20 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
             <Select allowClear aria-label={moduleText.status} placeholder={moduleText.status} value={query.status} options={Object.entries(statuses).map(([value,label])=>({value,label}))} onChange={status=>setQuery({...query,status,page:1})}/>
             <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
             <Select className="member-group-filter" allowClear showSearch={{optionFilterProp:'label'}} aria-label={groupLabel} placeholder={groupLabel} value={query.group} options={[{value:'0',label:ungrouped},...(result?.groups??[]).map(g=>({value:String(g.id),label:groupName(g)}))]} onChange={group=>setQuery({...query,group,page:1})}/>
-            {org&&<TreeSelect className="member-org-filter" allowClear showSearch={{treeNodeFilterProp:'title'}} treeDataSimpleMode treeData={assignmentNodes(org)} aria-label={directoryLabels.assignments} placeholder={directoryLabels.assignments} value={query.assignment} onChange={assignment=>setQuery({...query,assignment,page:1})}/>}
+            {org&&!showTree&&<TreeSelect className="member-org-filter" allowClear showSearch={{treeNodeFilterProp:'title'}} treeDataSimpleMode treeData={assignmentNodes(org)} aria-label={directoryLabels.assignments} placeholder={directoryLabels.assignments} value={query.assignment} onChange={chooseAssignment}/>}
             {(result?.has_created_at||query.from||query.through)&&<Space wrap>
                 <label>{createdFrom}<Input type="date" max={query.through} value={query.from??''} onChange={e=>setQuery({...query,page:1,from:e.target.value})}/></label>
                 <label>{createdThrough}<Input type="date" min={query.from} value={query.through??''} onChange={e=>setQuery({...query,page:1,through:e.target.value})}/></label>
             </Space>}
             </div>
-            <Button onClick={()=>{setChecked([]);setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
-            {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
-            <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
+            <div className="member-buttons">
+                <Button onClick={()=>{setChecked([]);setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
+                {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
+                <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
+            </div>
         </div>
         {error?<Alert type="error" title={error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
-        <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
+        <ProTable<Member> className="member-grid" scroll={showTree?{x:"max-content"}:undefined} rowKey="id" dataSource={result?.items??[]} loading={loading}
             search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
             aria-label={listTitles.users}
             rowSelection={canSuspend||canExport||checked.length?{
@@ -562,7 +609,8 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
                 </div>
             })}</>}
         </Drawer>
-    </Card>
+        </Card>
+    </div>
 }
 
 function Members({ role, request }: { role: Role; request: Request }) {

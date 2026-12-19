@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 组织树和业务模块编辑页 {#member-tree}
+
+基线 `58f4b5878`，macOS，隔离应用 `cargo build --locked --features admin,blog,forum`。按[并发编辑](#module-versions)相同参数运行 `tests/admin_install.py`，使用 `versions-app/member-admin` 和独立 SQLite。`admin-member-browser` 退出 0。见 `target/tmp/admin-lifecycle/member-install.log`。
+
+- U01 在组织管理授权返回组织数据后，宽屏使用现有任职目录组成左侧树，搜索保留同名部门的上级路径。搜索 Local、选中后刷新、回显深层节点均通过。切换 Publishing 后真实成员接口只返回 Reader，包含 Newsroom、Local、Desk 的完整路径。缩到 390 像素后切换任职选择器，条件保留，未放宽服务端筛选。
+- `tests/admin_layout.py` 在 1440、1024、768、390 四种宽度核对工作台、用户列表和预览文章。初版发现宽屏刷新按钮单独换行，调整后检查操作同行、组织树显隐、窄屏筛选和整页无横向溢出。`tests/admin_install.py` 登录后在相同四种宽度打开真实博客草稿及论坛发帖表单，保留标题、保存按钮完整可见，检查整页宽度，继续提交并验证冲突。两组截图分别在各自隔离源码的 `target/tmp/admin-layout/`。
+- 前端 `npm run build`、`tests/admin_browser.py` 的 WebKit、Chromium 与 Firefox、守卫 `--final-checks`、三语 VitePress 构建与双基址导航验收均退出 0。双基址各 6885 条锚点。英文界面仍有模块标题和字段来自简中声明，待按模块语言包修正。仍需不同角色、空站、完整编辑流程和用户现场复验。
+
 ## 2026-12-19 博客与论坛并发编辑 {#module-versions}
 
 基线 `f6aeaaca2`，macOS，从根经过构建守卫运行。`admin-lifecycle` 隔离源码 `cargo build --locked --features admin,blog,forum`，复制本轮独立二进制到 `versions-app/serialized-admin`。博客与论坛的建表基线各加一列 `revision`，初值 1。已有开发库先按三语教程补列，未修改用户库。此列只做并发校验，不保存历史正文。
