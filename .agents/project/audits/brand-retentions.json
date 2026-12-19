@@ -258,7 +258,7 @@
     "files": {
       "AGENTS.md": [
         {
-          "line": "- 设计前按[调研与复用](.agents/project/conventions.md#方案调研与复用)核对成熟实践、`main` 上的相邻代码和回归测试。应用与框架优先对齐[固定版本 Laravel Rust](.agents/project/plans/laravel-rebuild-baseline.md)，先查对应文档、源码和测试，再查本仓实现与消费者。Laravel PHP 仅作补充。"
+          "line": "- 设计与实现前按[方案调研与复用](.agents/project/conventions.md#方案调研与复用)核对[固定版本 Laravel Rust](.agents/project/plans/laravel-rebuild-baseline.md) 和本仓 `main`，按需联网调研 GitHub 热门项目及相关生态。优先复用框架能力和经实践验证的组件，遵循本项目的命名、目录结构和使用习惯。Laravel PHP 仅作补充。"
         }
       ]
     }
