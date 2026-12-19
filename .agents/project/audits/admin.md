@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U07 组织名册、负责人交接与最后任职保护
+
+基线 `e0f70ef2e`。核对 Laravel Rust v0.3.0 的[事务锁语义](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queries.md#pessimistic-locking)、[构建器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder.rs#L606)和[数据库写入回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_writes.rs)。复用部门负责人、授权、审计、分页及 `begin_access_change`。迁移 `000022` 不把旧的部门负责人提升为组织负责人。[组织名册与交接协议](../../../docs/zh-Hans/packages/admin.md#organization)按组织汇总多层部门去重，部门名册仍限定直属任职，任命不授权。
+
+macOS、Rust 1.100.0、`admin,blog,forum`：[三库独立双进程](../../../tests/admin_databases.py) `--require-modules` 通过。SQLite、MySQL 和 PostgreSQL 上同时任命同一人、同时撤销两部门不同岗位均一次 204 一次 409，另有外部组织任职仍保护本组织最后一岗。覆盖迁移回滚、越权 403、跨组织候选 422、名册及持久化。[安装回归](../../../tests/admin_install.py) `--database-sessions --database-queue --browser --module blog --module forum --create-admin` 通过，含禁用、过期快照、无角色自动添加、审计、Chromium 任命、刷新、解除及撤权。模块全特性 42 通过、3 忽略；工作区格式和严格 Clippy、前端构建、三语站点构建、桌面及手机、两挂载点各 6831 个锚点通过。
+
+18889 副本升级：4 条任职统计为 3 人，7 号交接给 10 号、390px 刷新和解除、过期交接与撤销最后一岗 409，定制资源与文件会话通过。18888 同步 `app-BGdk0tIu.js`，原 80 表逐列数据核对一致，5 个账号、3 部门、3 岗位、4 任职，现任编号 0，备份 `before-company-lead.sqlite`、`demo-before-company-lead`。旧版共享岗位单独回滚重迁断言随下一轮纯 API 验收。
+
 ## 2026-12-19 S03／S06 新密码字符要求、策略跨进程生效与防自锁
 
 基线 `6d5531c21`。按 Laravel Rust v0.3.0 [密码策略](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/passwords.rs)、[验证文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)和[请求回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/validation.rs)核对。复用框架 `PasswordRule`、`Settings::refresh()`、Guard Provider 与写入审计。[管理页和独立客户端](../../../docs/zh-Hans/packages/admin.md#login-methods)支持四档字符要求；新建成员、个人改密和 `admin:user --create` 共用规则。保存、整组和单项恢复须保留本人可唯一匹配的密码标识或验证码收件地址。此检查不试登，不阻止宿主后来变更用户或部署配置。

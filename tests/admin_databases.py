@@ -86,8 +86,8 @@ def race_updates(client, peer, path, changes, success, method='PUT', rejected=40
     start = Barrier(2)
 
     def submit(pair):
-        session, body = pair
-        request = urllib.request.Request(session.base + path, json.dumps(body).encode(),
+        session, endpoint, body = pair
+        request = urllib.request.Request(session.base + endpoint, json.dumps(body).encode(),
             {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN':session.token}, method=method)
         start.wait(timeout=5)
         try:
@@ -98,7 +98,8 @@ def race_updates(client, peer, path, changes, success, method='PUT', rejected=40
             return response.status
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        statuses = list(pool.map(submit, zip((client, peer), changes, strict=True)))
+        endpoints = [path, path] if isinstance(path, str) else path
+        statuses = list(pool.map(submit, zip((client, peer), endpoints, changes, strict=True)))
     assert sorted(statuses) == [success, rejected], (path, statuses)
     return changes[statuses.index(success)]
 
@@ -430,9 +431,31 @@ def run(root, binary, driver, require_modules=False):
         assert by_id()[job]['code']==f'pos-{job}'
         client.call(current,'PUT',dict(name='开发主管',code='lead_it'))
         assert any(e.get('action')=='update_position' and e['ids']==[job] for e in peer.call('audit?event=admin.api.organization.rename')['data']['items'])
-        client.call(f'{positions}/{alternative}','DELETE',expected=204)
         client.call(f'organization/members/2/{other}/{job}','PUT',{},422)
         client.call(f'organization/members/2/{dept}/{job}','PUT',{},204)
+        lead=f'organization/companies/{first}/leader'
+        company_roster=f'organization/companies/{first}/members'
+        nominate=dict(leader_id=2,original=0)
+        writer.call(lead,'PUT',nominate,403)
+        writer.call(company_roster,expected=403)
+        client.call(f'organization/companies/{second}/leader','PUT',nominate,422)
+        race_updates(client,peer,lead,[nominate,nominate],204)
+        assert peer.call(company_roster)['data']==[{'id':2,'name':'Writer'}]
+        # 跨组织任职不能替代本组织最后一岗；两个进程同时撤销不同部门的任职只能成功一次。
+        outside=f'organization/members/2/{other}/{alternative}'
+        main_job=f'organization/members/2/{dept}/{job}'
+        secondary=create('positions',name='服务主管',department_id=branch)
+        other_job=f'organization/members/2/{branch}/{secondary}'
+        client.call(outside,'PUT',{},204)
+        peer.call(main_job,'DELETE',expected=409)
+        client.call(other_job,'PUT',{},204)
+        race_updates(client,peer,[main_job,other_job],[{},{}],204,'DELETE')
+        assert sql(f'SELECT COUNT(*) FROM admin_assignments WHERE user_id=2 AND department_id IN ({dept},{branch})')==['1']
+        assert next(c for c in client.call('organization')['data']['companies'] if c['id']==first)['leader_id']==2
+        client.call(lead,'PUT',dict(leader_id=0,original=2),204)
+        client.call(main_job,'PUT',{},204)
+        for endpoint in (outside,other_job,f'{positions}/{alternative}',f'{positions}/{secondary}'):
+            client.call(endpoint,'DELETE',expected=204)
         client.call(current,'PUT',dict(name='开发主管',department_id=other,code='changed'),409)
         client.call(f'organization/companies/{first}','DELETE',expected=409)
         client.call(f'organization/departments/{dept}','DELETE',expected=409)

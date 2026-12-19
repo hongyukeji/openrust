@@ -18,6 +18,10 @@ const [leaderLabel,setLeaderLabel,clearLeader,sortLabel,leaderHint,changed]=lang
     ['負責人','設為負責人','解除負責人','排序','負責人須在本部門任職。移除最後一個職位前請先交接。','負責人已變更，請核對後重試。']:
     ['Department lead','Make lead','Remove lead','Sort order','The lead must hold a position here. Reassign or remove the lead before removing their last position.','The lead changed. Review the latest assignment and retry.']
 const rosterLabel=language==='zh-Hans'?'直属成员':language==='zh-Hant'?'直屬成員':'Direct members'
+const [companyLead,companyRoster,companyLeadHint]=language==='zh-Hans'?
+    ['组织负责人','组织成员','负责人须在本组织任一部门任职。撤销本组织最后一项任职前请先交接。']:language==='zh-Hant'?
+    ['組織負責人','組織成員','負責人須在本組織任一部門任職。移除本組織最後一項任職前請先交接。']:
+    ['Organization lead','Organization members','Choose a member from any department here. Hand over the lead before removing their last position in this organization.']
 const superior=language==='zh-Hans'?'上级部门':language==='zh-Hant'?'上級部門':'Parent department'
 const topLevel=language==='zh-Hans'?'顶级部门':language==='zh-Hant'?'頂層部門':'Top level'
 const addChild=language==='zh-Hans'?'添加子部门':language==='zh-Hant'?'新增子部門':'Add subdepartment'
@@ -76,6 +80,7 @@ export function AssignmentEditor({user,directory,saving,save}:{user:Item;directo
     const department=Form.useWatch('department',assignmentForm)
     const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
     return <div className="assignment-editor">
+        {directory.companies.some(c=>c.leader_id===user.id)&&<Alert type="info" title={companyLeadHint}/>}
         {directory.departments.some(d=>d.leader_id===user.id)&&<Alert type="info" title={leaderHint}/>}
         <Form form={assignmentForm} clearOnDestroy initialValues={{company:preferred?.id}} layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
             <Form.Item name="company" hidden={companies.length===1&&!!preferred} label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={options(companies)}/></Form.Item>
@@ -106,14 +111,14 @@ export function Organization({ request, initial, navigate }: { request: Request;
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
     const [version, refresh] = useState(0)
-    async function appoint(item:Item,leader_id:number){
+    async function appoint(kind:Kind,item:Item,leader_id:number){
         setSaving(true)
         try {
-            await request(`organization/departments/${item.id}/leader`,'PUT',{leader_id,original:item.leader_id})
+            await request(`organization/${kind}/${item.id}/leader`,'PUT',{leader_id,original:item.leader_id})
             message.success(rowText.success)
         }catch(e){
             const status=(e as {status:number}).status
-            message.error(status===409?changed:status===422?leaderHint:(e as Error).message)
+            message.error(status===409?changed:status===422?(kind==='companies'?companyLeadHint:leaderHint):(e as Error).message)
         }finally{setRoster(undefined);refresh(v=>v+1);setSaving(false)}
     }
     const {companyName,chain,departmentPath}=organizationPaths(directory)
@@ -166,15 +171,15 @@ export function Organization({ request, initial, navigate }: { request: Request;
                     <Popconfirm title={`${item.enabled?disable:enable} · ${item.name}`} description={item.enabled?disableHints[kind]:undefined} onConfirm={()=>save(`${kind}/${item.id}/status`,'PUT',{enabled:!item.enabled})}>
                         <Button className={kind==='departments'?'dept-status':'org-status'} type="link" danger={item.enabled} disabled={saving||item.is_default}>{item.enabled?disable:enable}</Button>
                     </Popconfirm></Space>},
-                ...(kind==='departments'?[
-                    {title:sortLabel,dataIndex:'sort_order'},
-                    {title:leaderLabel,render:(_:unknown,item:Item)=>!item.enabled?'—':<Space>
-                        <Button type="link" className="department-leader" onClick={()=>setRoster({kind,item})}>{item.leader_id?`${item.leader_name??'—'} #${item.leader_id}`:setLeaderLabel}</Button>
-                        {!!item.leader_id&&<Popconfirm title={`${clearLeader} · ${item.name}`} onConfirm={()=>appoint(item,0)}><Button type="link" danger disabled={saving}>{clearLeader}</Button></Popconfirm>}
+                ...(kind==='departments'?[{title:sortLabel,dataIndex:'sort_order'}]:[]),
+                ...(kind!=='positions'?[
+                    {title:kind==='companies'?companyLead:leaderLabel,render:(_:unknown,item:Item)=>!item.enabled?'—':<Space>
+                        <Button type="link" className={kind==='companies'?'company-leader':'department-leader'} onClick={()=>setRoster({kind,item})}>{item.leader_id?`${item.leader_name??'—'} #${item.leader_id}`:setLeaderLabel}</Button>
+                        {!!item.leader_id&&<Popconfirm title={`${clearLeader} · ${item.name}`} onConfirm={()=>appoint(kind,item,0)}><Button type="link" danger disabled={saving}>{clearLeader}</Button></Popconfirm>}
                     </Space>},
                 ]:[]),
                 ...(parent||kind==='companies'?[]:[{title:kind==='departments'&&!flat?labels.companies:`${labels.companies} / ${labels.departments}`,render:(_:unknown,item:Item)=>flat?departmentPath(item.id):kind==='departments'?companyName(item.organization_id):item.shared_organization_id?`${companyName(item.shared_organization_id)} / ${sharedPosition}`:departmentPath(item.department_id)}]),
-                ...(kind==='companies'?[]:[{title:rosterLabel,render:(_:unknown,item:Item)=><Button type="link" className="org-roster-count" onClick={()=>setRoster({kind,item})}>{item.members??0}</Button>}]),
+                {title:kind==='companies'?companyRoster:rosterLabel,render:(_,item)=><Button type="link" className="org-roster-count" onClick={()=>setRoster({kind,item})}>{item.members??0}</Button>},
                 {title:rowText.actions,render:(_, item) => <Space>
                     {kind==='companies'&&item.enabled&&!item.is_default&&preferred&&<Popconfirm title={`${makeDefault} · ${item.name}`} description={defaultNote} onConfirm={()=>save(`companies/${item.id}/default`,'PUT',{original:preferred.id})}><Button className="make-default" type="link" disabled={saving}>{makeDefault}</Button></Popconfirm>}
                     {kind==='departments'&&item.enabled&&item.organization_id&&<Button type="link" onClick={()=>setEditing({kind,parent:item.organization_id,superior:item.id})}>{addChild}</Button>}
@@ -225,8 +230,8 @@ export function Organization({ request, initial, navigate }: { request: Request;
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
             </Form>}
         </Drawer>
-        {roster&&<Drawer open title={`${roster.kind==='departments'?departmentPath(roster.item.id):roster.item.name} · ${rosterLabel}`} onClose={()=>setRoster(undefined)}>
-            {roster.kind==='departments'&&<Alert type="info" title={leaderHint}/>}
+        {roster&&<Drawer open title={`${roster.kind==='departments'?departmentPath(roster.item.id):roster.item.name} · ${roster.kind==='companies'?companyRoster:rosterLabel}`} onClose={()=>setRoster(undefined)}>
+            {roster.kind!=='positions'&&<Alert type="info" title={roster.kind==='companies'?companyLeadHint:leaderHint}/>}
             <ProTable<Item> className="org-roster" rowKey="id" pagination={{pageSize:20,showSizeChanger:false}} options={false} search={{labelWidth:'auto',span:24}}
                 request={async ({current,name})=>{
                     const params=new URLSearchParams({page:String(current??1)})
@@ -234,8 +239,8 @@ export function Organization({ request, initial, navigate }: { request: Request;
                     const result=await request<Item[]>(`organization/${roster.kind}/${roster.item.id}/members?${params}`)
                     return {data:result.data,total:result.meta?.total,success:true}
                 }} onRequestError={e=>message.error(e.message)} columns={[{title:'ID',dataIndex:'id',search:false},{title:directoryLabels.lookup,dataIndex:'name'},
-                    {title:leaderLabel,search:false,hideInTable:roster.kind!=='departments',render:(_,row)=>row.id===roster.item.leader_id?leaderLabel:
-                        <Popconfirm title={`${setLeaderLabel} · ${row.name} #${row.id}`} onConfirm={()=>appoint(roster.item,row.id)}><Button type="link" disabled={saving}>{setLeaderLabel}</Button></Popconfirm>}
+                    {title:roster.kind==='companies'?companyLead:leaderLabel,search:false,hideInTable:roster.kind==='positions',render:(_,row)=>row.id===roster.item.leader_id?(roster.kind==='companies'?companyLead:leaderLabel):
+                        <Popconfirm title={`${setLeaderLabel} · ${row.name} #${row.id}`} onConfirm={()=>appoint(roster.kind,roster.item,row.id)}><Button type="link" disabled={saving}>{setLeaderLabel}</Button></Popconfirm>}
                 ]}/>
         </Drawer>}
         <Drawer open={!!user} title={`${user?.name} · ${directoryLabels.assignments}`} onClose={() => setUser(undefined)} destroyOnHidden loading={!directory}>

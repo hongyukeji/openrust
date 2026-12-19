@@ -2,7 +2,7 @@
 use crate::role_api::{begin_access_change, conflict, id};
 use openrust::{
     contracts::validation::Validator as _,
-    database::query::Values,
+    database::query::{Builder, Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::{Db, Validator},
@@ -24,8 +24,12 @@ pub(super) fn routes(router: &mut Router) {
         .name("admin.api.organization.status")
         .can(MANAGE, &[]);
     router
-        .put("/organization/departments/{record}/leader", leader)
+        .put("/organization/departments/{record}/leader", leader::<false>)
         .name("admin.api.organization.leader")
+        .can(MANAGE, &[]);
+    router
+        .put("/organization/companies/{record}/leader", leader::<true>)
+        .name("admin.api.organization.company_leader")
         .can(MANAGE, &[]);
     router
         .get("/organization/{kind}/{record}/members", roster)
@@ -106,6 +110,8 @@ async fn names(table: &str) -> Result<Vec<Value>, HttpError> {
         if table == "admin_departments" {
             item["parent_id"] = json!(row.try_get::<i64>("parent_id")?);
             item["sort_order"] = json!(row.try_get::<i64>("sort_order")?);
+        }
+        if table != "admin_positions" {
             item["leader_id"] = json!(row.try_get::<i64>("leader_id")?);
         }
         item["enabled"] = json!(row.try_get::<i64>("enabled")? != 0);
@@ -216,22 +222,33 @@ pub(super) async fn assignments(ids: Vec<i64>) -> Result<BTreeMap<i64, Vec<Value
     Ok(result)
 }
 
+fn with_departments(jobs: Builder<'_>) -> Builder<'_> {
+    jobs.join_columns(
+        "admin_departments",
+        "admin_departments.id",
+        "=",
+        "admin_assignments.department_id",
+    )
+}
+
 fn roster(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let (table, column) = table(request)?;
         let record = id(request, "record")?;
-        if table == "admin_organizations"
-            || !Db::table(table)?
-                .r#where("id", "=", record)
-                .exists()
-                .await?
+        if !Db::table(table)?
+            .r#where("id", "=", record)
+            .exists()
+            .await?
         {
             return Err(HttpError::NotFound);
         }
         // 只读名册包含操作人本人，用子查询避免同部门多岗重复。
-        let mut jobs = Db::table(ASSIGNMENTS)?
-            .select(["user_id"])
-            .r#where(column, "=", record);
+        let mut jobs = Db::table(ASSIGNMENTS)?.select(["user_id"]);
+        jobs = if table == "admin_organizations" {
+            with_departments(jobs).r#where("admin_departments.organization_id", "=", record)
+        } else {
+            jobs.r#where(column, "=", record)
+        };
         let members = Db::table("users")?.where_in_sub("id", &mut jobs)?;
         crate::role_api::user_page(request, members).await
     })
@@ -240,7 +257,11 @@ fn roster(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 async fn member_counts(data: &mut Value, kind: &str, column: &str) -> Result<(), HttpError> {
     let mut counts = BTreeMap::new();
     let mut users = Db::table("users")?.select(["id"]);
-    for row in Db::table(ASSIGNMENTS)?
+    let mut jobs = Db::table(ASSIGNMENTS)?;
+    if kind == "companies" {
+        jobs = with_departments(jobs);
+    }
+    for row in jobs
         .where_in_sub("user_id", &mut users)?
         .select([column])
         .select_raw("COUNT(DISTINCT user_id) AS members", vec![])
@@ -335,7 +356,7 @@ fn status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             if target == "admin_organizations" && row.try_get::<i64>("is_default")? != 0 {
                 return Err(openrust::abort(409).into());
             }
-            if target == "admin_departments" && row.try_get::<i64>("leader_id")? != 0 {
+            if target != "admin_positions" && row.try_get::<i64>("leader_id")? != 0 {
                 return Err(openrust::abort(409).into());
             }
             let references: &[(&str, &str)] = match target {
@@ -385,9 +406,16 @@ fn status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     })
 }
 
-fn leader(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+fn leader<const COMPANY: bool>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let department = id(request, "record")?;
+        let table = if COMPANY {
+            "admin_organizations"
+        } else {
+            "admin_departments"
+        };
+        let record = id(request, "record")?;
         let data = request.json_field(None).await?.unwrap_or_default();
         let number = |key: &str| {
             data[key]
@@ -401,10 +429,10 @@ fn leader(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             return Err(openrust::abort(422).into());
         }
         let mut tx = begin_access_change().await?;
-        // 与任职增减共用部门行锁，禁止在交接期间移除最后的直属岗位。
+        // 与撤销任职共用组织或部门行锁，避免交接期间失去最后的任职。
         let current = tx
-            .table("admin_departments")
-            .r#where("id", "=", department)
+            .table(table)
+            .r#where("id", "=", record)
             .lock_for_update()
             .first_row()
             .await?
@@ -415,23 +443,22 @@ fn leader(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         if target != 0 && current.try_get::<i64>("enabled")? == 0 {
             return Err(openrust::abort(409).into());
         }
-        if target != 0
-            && (!tx
-                .table("users")
-                .r#where("id", "=", target)
-                .exists()
-                .await?
-                || !tx
-                    .table(ASSIGNMENTS)
-                    .r#where("department_id", "=", department)
-                    .r#where("user_id", "=", target)
-                    .exists()
-                    .await?)
-        {
-            return Err(openrust::abort(422).into());
+        if target != 0 {
+            let jobs = tx
+                .table(ASSIGNMENTS)
+                .join_columns("users", "users.id", "=", "admin_assignments.user_id")
+                .r#where("users.id", "=", target);
+            let jobs = if COMPANY {
+                with_departments(jobs).r#where("admin_departments.organization_id", "=", record)
+            } else {
+                jobs.r#where("admin_assignments.department_id", "=", record)
+            };
+            if !jobs.exists().await? {
+                return Err(openrust::abort(422).into());
+            }
         }
-        tx.table("admin_departments")
-            .r#where("id", "=", department)
+        tx.table(table)
+            .r#where("id", "=", record)
             .update(Values::new().set("leader_id", target))
             .await?;
         tx.commit().await?;
@@ -460,20 +487,25 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let mut ids = Db::table("admin_departments")?
             .select(["leader_id"])
             .r#where("leader_id", ">", 0_i64);
+        let mut company_ids = Db::table("admin_organizations")?
+            .select(["leader_id"])
+            .r#where("leader_id", ">", 0_i64);
         let mut leaders = BTreeMap::new();
         for row in Db::table("users")?
             .select(["id", "name"])
             .where_in_sub("id", &mut ids)?
+            .or_where_in_sub("id", &mut company_ids)?
             .get_rows()
             .await?
         {
             leaders.insert(row.try_get::<i64>("id")?, row.try_get::<String>("name")?);
         }
-        if let Some(departments) = data["departments"].as_array_mut() {
-            for d in departments {
+        for kind in ["companies", "departments"] {
+            for d in data[kind].as_array_mut().into_iter().flatten() {
                 d["leader_name"] = json!(d["leader_id"].as_i64().and_then(|id| leaders.get(&id)));
             }
         }
+        member_counts(&mut data, "companies", "organization_id").await?;
         member_counts(&mut data, "departments", "department_id").await?;
         member_counts(&mut data, "positions", "position_id").await?;
         data["assignments"] = json!([]);
@@ -783,6 +815,9 @@ fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .first_row()
             .await?
             .ok_or(HttpError::NotFound)?;
+        if table != "admin_positions" && row.try_get::<i64>("leader_id")? != 0 {
+            return Err(openrust::abort(409).into());
+        }
         if table == "admin_organizations"
             && (row.try_get::<i64>("is_default")? != 0
                 || tx
@@ -839,7 +874,34 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         if actor == user {
             return Err(openrust::abort(403).into());
         }
+        // 先定位再按组织、部门顺序加锁。锁内复核归属，避免与跨组织移动形成反向锁序。
+        let deleting = request.method() == "DELETE";
+        let company = if deleting {
+            Some(
+                Db::table("admin_departments")?
+                    .use_write_pdo()
+                    .r#where("id", "=", department)
+                    .first_row()
+                    .await?
+                    .ok_or(HttpError::NotFound)?
+                    .try_get::<i64>("organization_id")?,
+            )
+        } else {
+            None
+        };
         let mut tx = begin_access_change().await?;
+        let company_leader = if let Some(company) = company {
+            tx.table("admin_organizations")
+                .r#where("id", "=", company)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .ok_or(HttpError::NotFound)?
+                .try_get::<i64>("leader_id")?
+                == user
+        } else {
+            false
+        };
         let mut organization = 0;
         let mut is_leader = false;
         for (table, record) in [
@@ -860,6 +922,9 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             }
             if table == "admin_departments" {
                 organization = row.try_get::<i64>("organization_id")?;
+                if company.is_some_and(|key| key != organization) {
+                    return Err(openrust::abort(409).into());
+                }
                 is_leader = row.try_get::<i64>("leader_id")? == user;
             }
             if table == "admin_positions" && request.method() == "PUT" {
@@ -871,7 +936,23 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 }
             }
         }
-        if request.method() == "DELETE" {
+        if deleting {
+            if company_leader
+                && !with_departments(tx.table(ASSIGNMENTS))
+                    .r#where("admin_departments.organization_id", "=", organization)
+                    .r#where("user_id", "=", user)
+                    .where_nested(|jobs| {
+                        jobs.r#where("department_id", "<>", department).or_where(
+                            "position_id",
+                            "<>",
+                            position,
+                        )
+                    })
+                    .exists()
+                    .await?
+            {
+                return Err(openrust::abort(409).into());
+            }
             if is_leader
                 && !tx
                     .table(ASSIGNMENTS)

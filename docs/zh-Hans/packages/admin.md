@@ -236,6 +236,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 组织、部门、岗位与数据范围 {#organization}
 
+升级后运行 `./artisan migrate`，已有组织默认没有负责人。拥有 `admin.organization.manage` 的管理员可以在“组织管理”点击成员人数，按姓名或用户编号搜索，并从该组织任一层级的部门成员中选择负责人。任命不授予角色或后台访问权。兼任多个部门或岗位的成员只统计一次。
+
+`GET /organization` 的 `companies` 返回 `members`、`leader_id` 和 `leader_name`。用 `GET /organization/companies/2/members?search=7&page=1&per_page=20` 读取候选人，向 `PUT /organization/companies/2/leader` 提交 `{"original":0,"leader_id":7}` 任命用户 7。交接时将 `original` 设为现任编号，解除时将 `leader_id` 设为 0。非本组织成员返回 422；现任已变化、向停用组织任命或撤销负责人在本组织的最后一项任职返回 409。其他组织的任职不计入。可在操作日志按 `admin.api.organization.company_leader` 查询交接。
+
 岗位管理可以按名称或编码搜索。执行 `./artisan migrate` 后，已有岗位和新建时省略编码的岗位显示 `pos-岗位编号`，任职关系不变。向 `/organization/positions` POST `{"name":"编辑","department_id":3,"code":"desk_editor"}` 可指定编码。不同部门可用相同岗位名，编码全站唯一，包括已停用岗位。编码限 1～64 个英文字母、数字、下划线或短横线，去除首尾空格并保存为小写。`pos-` 前缀保留给系统。格式错误返回 422，重名或编码冲突返回 409。
 
 向 `/organization/positions/7` PUT `{"name":"主编"}` 保留原编码，传 `"code":null` 恢复自动编码。任职仍按岗位编号关联，改编码不授予角色。跨部门调动岗位前须先调整冲突任职，否则名称和编码都不会保存。回滚岗位编码迁移前请备份自定义编码。

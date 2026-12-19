@@ -231,6 +231,7 @@ def run(root, args):
         assert steps >= 2
         upgrade('migrate:rollback',f'--step={steps}')
         with closing(sqlite3.connect(legacy)) as old,old:
+            assert 'leader_id' not in [row[1] for row in old.execute('PRAGMA table_info(admin_organizations)')]
             old.execute("INSERT INTO admin_departments(name) VALUES ('Support'),('Review')")
             old.execute("INSERT INTO admin_positions(name) VALUES ('Assistant')")
             old.execute('INSERT INTO admin_assignments VALUES (2,1,1),(2,2,1)')
@@ -238,6 +239,7 @@ def run(root, args):
         upgrade('migrate')
         with closing(sqlite3.connect(legacy)) as old:
             assert old.execute('SELECT type FROM notifications').fetchall()==[('host',)]
+            assert old.execute('SELECT DISTINCT leader_id FROM admin_organizations').fetchall()==[(0,)]
             seeded,=old.execute('SELECT id FROM admin_organizations WHERE is_default=1').fetchall()
             assert seeded[0]!=1 and old.execute('SELECT DISTINCT organization_id FROM admin_departments').fetchall()==[seeded]
             assert old.execute('SELECT shared_organization_id FROM admin_positions').fetchall()==[seeded]
@@ -403,6 +405,8 @@ def run(root, args):
         shared=create_node('positions','Legacy position')
         company=create_node('companies','Publishing')
         other_company=create_node('companies','External')
+        company_leader=f'{org}/companies/{company}/leader'
+        company_roster=f'{org}/companies/{company}/members'
         switch=f'{org}/companies/{company}/default'
         request(switch,422,{},token,'PUT')
         request(switch,204,{'original':first_company},token,'PUT')
@@ -452,6 +456,7 @@ def run(root, args):
             request(url,204,{'enabled':False},token,'PUT')
         org_data=json.loads(request(org))['data']
         request(f'{org}/companies/{other_company}/default',409,{'original':first_company},token,'PUT')
+        request(f'{org}/companies/{other_company}/leader',409,dict(original=0,leader_id=2),token,'PUT')
         assert [c['name'] for c in org_data['companies'] if not c['enabled']]==['External']
         assert [p['name'] for p in org_data['positions'] if not p['enabled']]==['Reporter']
         request(org+'/departments',409,dict(name='Blocked',organization_id=other_company),token)
@@ -465,6 +470,7 @@ def run(root, args):
                 assert any(e.get('action')==f'{action}_{kind}' and e['record']==record for e in events)
         for bad in ({'leader_id':2},{'leader_id':-1,'original':0},{'leader_id':2,'original':0}):
             request(leader,422,bad,token,'PUT')
+            request(company_leader,422,bad,token,'PUT')
         for bad in (-1,1000000,1.5):
             request(leaf_path,422,dict(name='Desk',sort_order=bad),token,'PUT')
         request(leaf_path,200,dict(name='Desk',sort_order=90),token,'PUT')
@@ -557,6 +563,9 @@ def run(root, args):
         extra_job=org+f'/members/2/{leaf}/{second_position}'
         request(extra_job,204,{},csrf,'PUT')
         request(leader,204,dict(leader_id=2,original=0),csrf,'PUT')
+        request(f'{org}/companies/{other_company}/leader',422,dict(leader_id=2,original=0),csrf,'PUT')
+        request(company_leader,204,dict(leader_id=2,original=0),csrf,'PUT')
+        request(company_leader,409,dict(leader_id=0,original=0),csrf,'PUT')
         request(leader,409,dict(leader_id=0,original=0),csrf,'PUT')
         request(parent_path+'/leader',422,dict(leader_id=2,original=0),csrf,'PUT')
         lead=next(d for d in json.loads(request(org))['data']['departments'] if d['id']==leaf)
@@ -565,7 +574,8 @@ def run(root, args):
             assert not connection.execute('SELECT 1 FROM admin_role_users WHERE user_id=2').fetchone()
         roster=org+f'/departments/{leaf}/members'
         nodes=json.loads(request(org))['data']
-        for kind,node,count in [('departments',leaf,1),('departments',branch,0),('positions',reporter_position,1),('positions',second_position,1)]:
+        assert next(c['leader_name'] for c in nodes['companies'] if c['id']==company)=='Reader'
+        for kind,node,count in [('companies',company,1),('companies',other_company,0),('departments',leaf,1),('departments',branch,0),('positions',reporter_position,1),('positions',second_position,1)]:
             assert next(i['members'] for i in nodes[kind] if i['id']==node)==count
             listed=json.loads(request(f'{org}/{kind}/{node}/members?per_page=1'))
             assert listed['meta']['total']==count and listed['data']==([{'id':2,'name':'Reader'}] if count else [])
@@ -573,14 +583,17 @@ def run(root, args):
         assert json.loads(request(roster+'?search=Reader'))['meta']['total']==1
         request(roster+'?page=0',422)
         request(org+'/positions/999999/members',404)
-        request(org+f'/companies/{company}/members',404)
+        assert json.loads(request(company_roster+'?search=Reader'))['meta']['total']==1
+        request(org+'/companies/999999/members',404)
         request(extra_job,204,{},csrf,'DELETE')
         request(jobs,409,{},csrf,'DELETE')
         request(leader,204,dict(leader_id=0,original=2),csrf,'PUT')
+        request(jobs,409,{},csrf,'DELETE')
         events=json.loads(request(api+'audit?event=admin.api.organization.leader'))['data']['items']
         assert all(any(e.get('action')==action and e['record']==leaf and e['ids']==[2] for e in events) for action in ('set_leader','clear_leader'))
         request(org+f'/positions/{second_position}',204,{},csrf,'DELETE')
         request(org+f'/members/2/{newsroom}/{editor_position}',204,{},csrf,'PUT')
+        assert json.loads(request(company_roster))['meta']['total']==1
         assigned=directory_path+str(dest)+'&assignment='
         for filt in (f'companies:{company}',f'departments:{newsroom}',f'departments:{branch}',f'positions:{reporter_position}'):
             result=json.loads(request(assigned+filt))
@@ -591,6 +604,10 @@ def run(root, args):
         request(jobs,204,{},csrf,'DELETE')
         assert not json.loads(request(roster))['data']
         assert json.loads(request(assigned+f'departments:{branch}'))['meta']['total']==0
+        request(org+f'/members/2/{newsroom}/{editor_position}',409,{},csrf,'DELETE')
+        request(company_leader,204,dict(leader_id=0,original=2),csrf,'PUT')
+        entries=json.loads(request(api+'audit?event=admin.api.organization.company_leader'))['data']['items']
+        assert all(any(e.get('action')==action and e['record']==company and e['ids']==[2] for e in entries) for action in ('set_leader','clear_leader'))
         request(org+f'/members/2/{newsroom}/{editor_position}',204,{},csrf,'DELETE')
         request(move,409,{'ids':[1,2]},csrf)
         assert len(json.loads(request(members))['data'])==2
@@ -1250,6 +1267,19 @@ def run(root, args):
                 expect(page.locator('.member-org-filter')).to_contain_text('Publishing')
                 page.reload()
                 expect(grid.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
+                page.goto(base+'/admin?tab=page-U07')
+                publishing=page.locator('tr.ant-table-row').filter(has_text='Publishing')
+                expect(publishing.locator('.org-roster-count')).to_have_text('1')
+                publishing.locator('.company-leader').click()
+                expect(page.locator('.ant-drawer-title')).to_have_text('Publishing · Organization members')
+                page.locator('.org-roster').get_by_role('button',name='Make lead').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(publishing.locator('.company-leader')).to_have_text('Reader #2')
+                page.reload()
+                expect(publishing.locator('.company-leader')).to_have_text('Reader #2')
+                publishing.get_by_role('button',name='Remove lead').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(publishing.locator('.company-leader')).to_have_text('Make lead')
                 page.goto(base+'/admin?tab=page-U08')
                 search_department=page.locator('.org-filters input.ant-input').first
                 def child_form(parent):
@@ -2038,6 +2068,8 @@ def run(root, args):
         request(api + 'me/devices',403,{},login['csrf_token'],'DELETE')
         request(roster,403)
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
+        request(company_leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
+        request(company_roster,403)
         request(dept_status,403,{'enabled':False},login['csrf_token'],'PUT')
         request(switch,403,{'original':first_company},login['csrf_token'],'PUT')
         for url in (company_status,position_status):

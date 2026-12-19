@@ -236,6 +236,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 組織、部門、職位與資料範圍 {#organization}
 
+升級後執行 `./artisan migrate`，既有組織預設沒有負責人。擁有 `admin.organization.manage` 的管理員可以在「組織管理」點選成員人數，依姓名或使用者編號搜尋，並從該組織任一層級的部門成員中選擇負責人。任命不授予角色或後台存取權。兼任多個部門或職位的成員只計算一次。
+
+`GET /organization` 的 `companies` 回傳 `members`、`leader_id` 和 `leader_name`。用 `GET /organization/companies/2/members?search=7&page=1&per_page=20` 讀取候選人，向 `PUT /organization/companies/2/leader` 提交 `{"original":0,"leader_id":7}` 任命使用者 7。交接時將 `original` 設為現任編號，解除時將 `leader_id` 設為 0。非本組織成員回傳 422；現任已變更、向停用組織任命或移除負責人在本組織的最後一項任職回傳 409。其他組織的任職不計入。可在操作記錄依 `admin.api.organization.company_leader` 查詢交接。
+
 職位管理可依名稱或編碼搜尋。執行 `./artisan migrate` 後，既有職位和新增時省略編碼的職位顯示 `pos-職位編號`，任職關係不變。向 `/organization/positions` POST `{"name":"編輯","department_id":3,"code":"desk_editor"}` 可指定編碼。不同部門可使用相同職位名稱，編碼全站唯一，包括已停用職位。編碼限 1～64 個英文字母、數字、底線或連字號，去除首尾空格並儲存為小寫。`pos-` 前綴保留給系統。格式錯誤回傳 422，重名或編碼衝突回傳 409。
 
 向 `/organization/positions/7` PUT `{"name":"主編"}` 保留原編碼，傳 `"code":null` 恢復自動編碼。任職仍依職位編號關聯，改編碼不授予角色。跨部門調動職位前須先調整衝突任職，否則名稱和編碼都不會儲存。回復職位編碼遷移前請備份自訂編碼。
