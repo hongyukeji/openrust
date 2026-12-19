@@ -296,6 +296,10 @@ SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，
 
 ### 事务发件箱 {#transactional-outbox}
 
+需要在提交结果不明时安全重试，可在源库注册 `openrust::queue::outbox::ReceiptTable` 迁移。在业务写入前调用 `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?`。仅在返回 `Staged::New(id)` 时执行本次业务写入，然后一起提交；出错时回滚。`Staged::Existing(id)` 返回首次写入的 ID。业务键在同一收据表内全局唯一，包含租户、资源及事件标识，最长 1024 字节。相同键的路由或 JSON 内容不同会返回 `QueueError::OutboxKeyConflict`。
+
+提交连接断开后，用 `route.receipt(key, &data).await?` 从独立写库会话核对。收据只说明源事务已提交，不代表下游处理成功。未查到时原事务可能仍在进行，使用原键重试 `stage_once`。保留收据覆盖全部重试窗口。`route.backlog().await?` 返回整个中继队列的待执行、延迟、已领取数量及最早等待时间。
+
 若进程在业务提交后、派发前退出会丢失消息，可将数据库队列用作发件箱。生产端与中继进程启动时都注册固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在业务事务内调用 `let id = route.stage(&mut tx, data).await?;`，将返回的消息 ID 和业务键一起保存，出错时回滚。源队列必须使用同一数据库连接及 `jobs` 表；即使开启 `after_commit`，中继任务也在事务内写入。提交结果未知时按业务键查询写库，不要直接重新调用 `stage`，每次调用都会生成新 ID。
 
 运行 `./artisan queue:work database --queue=relay` 转发到目标队列，再用 `./artisan queue:work redis --queue=orders` 执行已注册的 `order.created` 处理器。中继最多尝试 12 次，失败后用 `queue:failed` 查看并用 `queue:retry` 重试。切换路由前排空旧任务。中继重投沿用下游 UUID，可能重复到达。消费者注册 `openrust::queue::outbox::InboxTable` 迁移后，在业务写入的同一事务中调用 `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?`，仅返回 `true` 时写入。消费名称使用小写 ASCII 字母、数字和 `._:-`，最多 128 字节。保留去重记录直到不再重放；外部副作用仍需独立幂等键。

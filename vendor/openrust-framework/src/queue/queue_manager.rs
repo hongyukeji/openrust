@@ -917,6 +917,13 @@ impl QueueManager {
         Box::pin(self.dispatch_inner(payload, options, transaction, false)).await
     }
 
+    pub(super) fn outbox_connection(&self, source: &str) -> QueueResult<Connection> {
+        match &self.resolve(Some(source))?.batch_backend {
+            BatchBackend::Database(connection) => Ok(connection.clone()),
+            _ => Err(QueueError::InvalidConfiguration),
+        }
+    }
+
     /// 仅允许当前事务所属的数据库队列连接，拒绝事务外派发及提交后回调。
     pub async fn dispatch_in_database_transaction(
         &self,

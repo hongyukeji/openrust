@@ -296,6 +296,10 @@ SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，
 
 ### 交易寄件匣 {#transactional-outbox}
 
+若要在提交結果不明時安全重試，可在來源資料庫註冊 `openrust::queue::outbox::ReceiptTable` 遷移。在業務寫入前呼叫 `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?`。僅在回傳 `Staged::New(id)` 時執行本次業務寫入，然後一起提交；出錯時回復交易。`Staged::Existing(id)` 回傳首次寫入的 ID。業務鍵在同一收據表內全域唯一，包含租戶、資源及事件識別碼，最長 1024 位元組。相同鍵的路由或 JSON 內容不同會回傳 `QueueError::OutboxKeyConflict`。
+
+提交連線中斷後，用 `route.receipt(key, &data).await?` 從獨立寫入連線核對。收據只說明來源交易已提交，不代表下游處理成功。未查到時原交易可能仍在進行，使用原鍵重試 `stage_once`。保留收據涵蓋全部重試期間。`route.backlog().await?` 回傳整個中繼佇列的待執行、延遲、已領取數量及最早等待時間。
+
 若程序在交易提交後、派送前退出會遺失訊息，可用資料庫佇列作為寄件匣。在生產端和中繼程序啟動時註冊固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在業務交易內呼叫 `let id = route.stage(&mut tx, data).await?;`，將訊息 ID 與業務鍵一併儲存，出錯時回滾。來源佇列須使用相同資料庫連線及 `jobs` 表；即使啟用 `after_commit` 也會在交易內寫入。提交結果未知時先依業務鍵查詢寫入端，每次呼叫 `stage` 都會產生新 ID。
 
 執行 `./artisan queue:work database --queue=relay` 轉送，再以 `./artisan queue:work redis --queue=orders` 執行已註冊的 `order.created` 處理器。中繼最多嘗試 12 次，失敗後可用 `queue:failed` 查詢及 `queue:retry` 重試。切換路由前排空舊工作。重送沿用下游 UUID，可能重複抵達。消費端註冊 `openrust::queue::outbox::InboxTable` 遷移後，在業務寫入的同一交易中呼叫 `openrust::queue::outbox::claim(&mut tx, "orders", payload).await?`，僅回傳 `true` 時寫入。消費名稱限小寫 ASCII 字母、數字和 `._:-`，最多 128 位元組。保留去重紀錄直到不再重播；外部副作用仍需獨立冪等鍵。

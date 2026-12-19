@@ -145,6 +145,7 @@ pub enum QueueError {
         name: String,
     },
     InvalidPayload,
+    OutboxKeyConflict,
     MissingModel(String),
     /// 类型化任务恢复失败，保留缺失模型和全部主键。
     MissingModels(MissingModels),
@@ -219,6 +220,7 @@ impl std::fmt::Display for QueueError {
                 f.write_str("queue connection does not support job batches")
             }
             Self::InvalidPayload => f.write_str("invalid queue payload"),
+            Self::OutboxKeyConflict => f.write_str("发件箱业务键已用于其他路由或消息内容"),
             Self::MissingModel(table) => write!(f, "queued model in {table:?} was not found"),
             Self::MissingModels(missing) => std::fmt::Display::fmt(missing, f),
             Self::Debounced => f.write_str("任务已被后续派发取代"),
