@@ -27,6 +27,10 @@ pub(super) fn routes(router: &mut Router) {
         .name("admin.api.scopes.save")
         .can(MANAGE, &[]);
     router
+        .delete("/roles/{role}/scopes/retired", clear_retired)
+        .name("admin.api.scopes.retired")
+        .can(MANAGE, &[]);
+    router
         .get("/roles/scopes/users", users)
         .name("admin.api.scopes.users")
         .can(MANAGE, &[]);
@@ -65,7 +69,7 @@ fn effective(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
 
 async fn authorized(request: &mut Request) -> Result<Transaction, HttpError> {
     let actor = actor_id(request).await?;
-    let mut tx = if request.method() == "PUT" {
+    let mut tx = if request.method() == "PUT" || request.method() == "DELETE" {
         crate::role_api::begin_access_change().await?
     } else {
         Db::begin_transaction().await?
@@ -138,21 +142,32 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .push(row.try_get("department_id")?);
         }
         let mut rules = Vec::new();
-        for row in tx.table(RULES).get_rows().await? {
+        let mut retired = Vec::new();
+        for row in tx
+            .table(RULES)
+            .order_by_column("role_id", "asc")
+            .order_by_column("resource", "asc")
+            .order_by_column("operation", "asc")
+            .get_rows()
+            .await?
+        {
             let key = (
                 row.try_get::<i64>("role_id")?,
                 row.try_get::<String>("resource")?,
                 row.try_get::<String>("operation")?,
             );
+            let rule = json!({"role":key.0,"resource":key.1,"operation":key.2,"mode":row.try_get::<String>("mode")?,"departments":links.remove(&key).unwrap_or_default()});
             if resources.contains_key(key.1.as_str()) {
-                rules.push(json!({"role":key.0,"resource":key.1,"operation":key.2,"mode":row.try_get::<String>("mode")?,"departments":links.remove(&key).unwrap_or_default()}));
+                rules.push(rule)
+            } else {
+                retired.push(rule)
             }
         }
         tx.commit().await?;
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"roles":roles,"resources":resources,"custom":custom,"departments":departments,"rules":rules,"department_tree":supports_department_tree()?,"can_filter_groups":can_filter_groups(request).await?}),
+                json!({"roles":roles,"resources":resources,"custom":custom,"departments":departments,"rules":rules,"retired":retired,"department_tree":supports_department_tree()?,"can_filter_groups":can_filter_groups(request).await?}),
             ),
         )
     })
@@ -177,16 +192,25 @@ struct Snapshot {
 
 // 角色行已锁定。使用当前读，避免可重复读事务拿到等待锁之前的快照。
 async fn check_original(tx: &mut Transaction, role: i64, policy: &Policy) -> Result<(), HttpError> {
-    let mode = tx
+    let current = tx
         .table(RULES)
         .r#where("role_id", "=", role)
         .r#where("resource", "=", policy.resource.as_str())
         .r#where("operation", "=", policy.operation.as_str())
         .lock_for_update()
         .first_row()
-        .await?
-        .map(|row| row.try_get::<String>("mode"))
-        .transpose()?;
+        .await?;
+    // 数据库排序规则可能忽略大小写，注册表按原始路径区分资源。
+    let mode = if let Some(row) = current {
+        if row.try_get::<String>("resource")? != policy.resource
+            || row.try_get::<String>("operation")? != policy.operation
+        {
+            return Err(openrust::abort(409).into());
+        }
+        Some(row.try_get::<String>("mode")?)
+    } else {
+        None
+    };
     let Some(original) = &policy.original else {
         if mode.as_deref().is_some_and(|m| m.starts_with("custom:")) {
             return Err(openrust::abort(409).into());
@@ -225,6 +249,101 @@ async fn validate(resource: &str, operation: &str) -> Result<(), HttpError> {
     Ok(())
 }
 
+async fn lock_role(tx: &mut Transaction, role: i64) -> Result<(), HttpError> {
+    let record = tx
+        .table("admin_roles")
+        .r#where("id", "=", role)
+        .lock_for_update()
+        .first_row()
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    if record.try_get::<String>("name")? == "administrator" {
+        return Err(openrust::abort(403).into());
+    }
+    Ok(())
+}
+
+async fn remove_rule(tx: &mut Transaction, role: i64, p: &Policy) -> Result<(), HttpError> {
+    check_original(tx, role, p).await?;
+    for table in [LINKS, RULES] {
+        tx.table(table)
+            .r#where("role_id", "=", role)
+            .r#where("resource", "=", p.resource.as_str())
+            .r#where("operation", "=", p.operation.as_str())
+            .delete()
+            .await?;
+    }
+    Ok(())
+}
+
+/// 模块暂时停用时保留规则。只有空角色才能显式解除永久下线资源的引用。
+fn clear_retired(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Retired {
+            resource: String,
+            operation: String,
+            original: Snapshot,
+        }
+        let role = id(request, "role")?;
+        let input: Retired =
+            serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
+                .map_err(|_| openrust::abort(422))?;
+        // 旧资源路径可能已成为新版的保留路由，保留对其原始标识的清理能力。
+        if input.resource.is_empty()
+            || input.resource.len() > 100
+            || !input
+                .resource
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            || !matches!(input.operation.as_str(), "read" | "write")
+            || input.original.mode == "inherit"
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let mut tx = authorized(request).await?;
+        lock_role(&mut tx, role).await?;
+        if App::make::<Registry>()
+            .await?
+            .scoped_resources()
+            .contains_key(input.resource.as_str())
+            || tx
+                .table("admin_role_users")
+                .r#where("role_id", "=", role)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .is_some()
+        {
+            return Err(openrust::abort(409).into());
+        }
+        let p = Policy {
+            resource: input.resource,
+            operation: input.operation,
+            mode: "inherit".into(),
+            departments: vec![],
+            original: Some(input.original),
+        };
+        remove_rule(&mut tx, role, &p).await?;
+        tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        {
+            let extensions = &mut request.parts_mut().extensions;
+            extensions.insert(crate::panel::ScopeInfo(p.resource, p.mode));
+            extensions.insert(crate::panel::ActionInfo(
+                if p.operation == "read" {
+                    "read.retired"
+                } else {
+                    "write.retired"
+                },
+                vec![role],
+            ));
+        }
+        Ok(Response::no_content())
+    })
+}
+
 fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let role = id(request, "role")?;
@@ -252,16 +371,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         {
             return Err(openrust::abort(422).into());
         }
-        let record = tx
-            .table("admin_roles")
-            .r#where("id", "=", role)
-            .lock_for_update()
-            .first_row()
-            .await?
-            .ok_or(HttpError::NotFound)?;
-        if record.try_get::<String>("name")? == "administrator" {
-            return Err(openrust::abort(403).into());
-        }
+        lock_role(&mut tx, role).await?;
         if !ids.is_empty()
             && tx
                 .table("admin_departments")
@@ -277,15 +387,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         {
             return Err(HttpError::NotFound);
         }
-        check_original(&mut tx, role, &p).await?;
-        for table in [LINKS, RULES] {
-            tx.table(table)
-                .r#where("role_id", "=", role)
-                .r#where("resource", "=", p.resource.as_str())
-                .r#where("operation", "=", p.operation.as_str())
-                .delete()
-                .await?;
-        }
+        remove_rule(&mut tx, role, &p).await?;
         if p.mode != "inherit" {
             tx.table(RULES)
                 .insert(&[BTreeMap::from([

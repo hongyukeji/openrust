@@ -1491,6 +1491,60 @@ async fn bulk_access_rejects_protected_targets_and_rolls_back_failed_writes() {
 }
 
 #[tokio::test]
+async fn releasing_a_retired_scope_rolls_back_department_links_on_error() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "roles/2/scopes/retired";
+    let body = json!({"resource":"old-reports","operation":"write","original":{"mode":"selected","departments":[5]}});
+    for statement in [
+        "INSERT INTO admin_roles(name) VALUES('旧报表')",
+        "INSERT INTO admin_data_scopes(role_id,resource,operation,mode) VALUES(2,'old-reports','write','selected')",
+        "INSERT INTO admin_scope_departments(role_id,resource,operation,department_id) VALUES(2,'old-reports','write',5)",
+        "CREATE TRIGGER prevent_release BEFORE DELETE ON admin_data_scopes BEGIN SELECT RAISE(ABORT,'fixture'); END",
+    ] {
+        db.statement(statement, &[]).await.unwrap();
+    }
+    app.call(admin.request("DELETE", "roles/1/scopes/retired", body.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request(
+        "DELETE",
+        path,
+        json!({"operation":"write","resource":"old-reports"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    app.call(admin.request("DELETE", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_status(500);
+    app.call(admin.request("GET", "roles/scopes", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.retired.0.departments", json!([5]));
+    db.statement("DROP TRIGGER prevent_release", &[])
+        .await
+        .unwrap();
+    app.call(admin.request("DELETE", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(admin.request("DELETE", path, body))
+        .await
+        .unwrap()
+        .assert_status(409);
+}
+
+#[tokio::test]
 async fn synchronizing_permissions_protects_builtin_and_unassignable_roles() {
     let mut app = application().await;
     let db = app

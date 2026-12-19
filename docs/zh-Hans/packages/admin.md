@@ -152,6 +152,18 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“用户管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
+### 按任职选择分组成员 {#group-assignments}
+
+打开分组的成员名单或“加入成员”。同时具有 `admin.users.manage` 和 `admin.organization.manage` 时，可组合姓名或用户编号与组织、部门（含下级）或岗位筛选。跨页最多勾选 100 人，更换筛选或切换名单会清空勾选。迁移时可按名称或标识搜索启用的目标分组。
+
+例如 `GET /roles/groups/{record}/members?assignment=departments:5&search=Lee` 或 `/roles/groups/{record}/candidates?assignment=positions:7&page=1`。`companies:1` 表示组织。多岗用户只计一次，筛选项无效返回 422。没有组织权限时应省略 `assignment`，传入将返回 403。筛选只改变名单，分组变更不授予角色，但可能影响使用 `custom:group` 的资源范围。
+
+### 解除下线资源的数据范围引用 {#retired-scopes}
+
+如果角色已没有成员却仍被数据范围引用，在“数据权限”展开“未登记资源的数据范围”。`GET /roles/scopes` 的 `retired` 列出当前节点未登记所有者范围的资源、角色、读写操作、原策略和指定部门。停用模块时保留原规则，重新启用后继续生效。只有确认所有节点都已永久下线该资源时才点击“解除引用”。
+
+具有 `admin.roles.manage` 的内置管理员可向 `DELETE /roles/{role}/scopes/retired` 发送 `{"resource":"old-reports","operation":"read","original":{"mode":"selected","departments":[5]}}`。成功返回 204，事务仅删除匹配的范围和部门引用，记录 `admin.api.scopes.retired`。角色仍有成员、资源已恢复、快照已过期或重复提交均返回 409。内置角色不能修改。若只有自定义策略下线，仍在原资源下选择替代策略。
+
 ### 维护和复制角色 {#role-details}
 
 在“角色管理”按名称、标识或内置／自定义筛选。打开角色可查看成员数、说明和授权，保存前核对新增和撤销的能力。角色标识留空时显示 `role-{id}`。自定义标识全站唯一，去除首尾空格并转小写，限 1～64 个英文字母、数字、短横线或下划线。`administrator` 和 `role-` 前缀保留。说明最多 500 个字符。回滚 `000024` 迁移会删除自定义标识和说明，请先备份。

@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U02／U06 按任职选择分组成员与解除下线资源引用
+
+基线 `d96e6481b`。沿用[组织与授权方案](../plans/admin-product.md#benchmarks)、U01 的 `organization_api::filter_members` 和 [Laravel Rust 固定版本查询锁](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queries.md)（`crates/database/src/db/builder.rs::lock_for_update`、`tests/database_writes.rs`）。分组的[成员与候选](../../../docs/zh-Hans/packages/admin.md#group-assignments)按组织、部门树或岗位筛选，沿用分页、增减与迁移接口。原先角色有范围就禁止删除，但资源下线后目录不再显示这条引用；现在可从[数据权限](../../../docs/zh-Hans/packages/admin.md#retired-scopes)查看和显式解除。节点注册表只能反映当前部署，临时停用模块应保留规则。
+
+macOS 模块全特性 48 通过、3 个手工预览忽略，含 SQLite 删除范围时故障注入回滚部门引用、内置角色保护及重复清理拒绝。`tests/admin_databases.py --require-modules` 在 SQLite、MySQL、PostgreSQL 双进程通过：分组候选与成员互斥、任职变更立即生效、有用户权限但无组织权限时筛选返回 403；下线引用的角色成员保护、原路径大小写、部门快照、并发一次 204 一次 409、审计和解除后删除。格式、工作区严格 Clippy、TypeScript、嵌入构建、三语正文和双挂载点各 6870 个章节锚点通过。
+
+纯 API 通过。首次完整浏览器回归中，分组抽屉的定位器覆盖同名部门名册 URL，导致测试末尾无法发送撤权请求。区分两者后，数据库会话＋队列和文件会话两套 Chromium 全程通过，覆盖 21 人候选跨页选第 1、21 人、清除筛选、迁移、解除下线规则、删除空角色与撤权。18889 定制宿主隔离副本 `app-BJva_oMF.js` 验证 390px 组织筛选和解除指定部门引用、登录、消息、独立资源及维护恢复。开发站随下一次界面升级统一同步。
+
 ## 2026-12-19 U04／U06 能力同步、失效授权清理与资源字段读写
 
 基线 `e6d6e488e`。对照固定 Laravel Rust `e67594d1` 的 `docs/authorization.md`、`crates/http/src/auth/policy.rs` `Authorizable::can`／`authorize` 和 `tests/authorization.rs` 的拒绝用例。沿用本仓请求 Gate、资源注册表及[权限矩阵](../plans/admin-product.md#benchmarks)，`GET /permissions` 按当前进程和操作者投影，刷新不授予新能力。内置管理员显式清理普通角色的未登记授权时，核对其余授权可委派、角色锁、原始完整能力集合及服务端重新计算的未登记集合。停用和永久删除模块对单节点的注册表表现相同，清理须先核对全部部署。见[同步目录](../../../docs/zh-Hans/packages/admin.md#permission-sync)。

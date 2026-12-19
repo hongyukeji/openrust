@@ -4,7 +4,7 @@ use openrust::{
     database::query::Values,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
-    support::facades::Db,
+    support::facades::{Db, Gate},
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -287,8 +287,18 @@ fn users<const CANDIDATES: bool>(
         let mut ids = Db::table(MEMBERS)?
             .select(["user_id"])
             .r#where("group_id", "=", key);
-        let query = Db::table("users")?;
-        user_page(
+        let mut query = Db::table("users")?;
+        if let Some(filter) = request.query(Some("assignment"))? {
+            if !Gate::allows(request, crate::organization_api::MANAGE, &[]).await? {
+                return Err(openrust::abort(403).into());
+            }
+            query = crate::organization_api::filter_members(
+                query,
+                &crate::organization_api::catalog().await?,
+                &filter,
+            )?;
+        }
+        Ok(user_page(
             request,
             if CANDIDATES {
                 query.where_not_in_sub("users.id", &mut ids)?
@@ -296,7 +306,8 @@ fn users<const CANDIDATES: bool>(
                 query.where_in_sub("users.id", &mut ids)?
             },
         )
-        .await
+        .await?
+        .with_header("cache-control", "private, no-store"))
     })
 }
 

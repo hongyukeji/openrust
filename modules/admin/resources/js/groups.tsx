@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
-import {Alert,App,Button,Card,Drawer,Form,Input,Modal,Popconfirm,Segmented,Select,Space,Switch,Table,Tag} from 'antd'
-import {language,rowText,sections,text} from './languages'
+import {Alert,App,Button,Card,Drawer,Form,Input,Modal,Popconfirm,Segmented,Select,Space,Switch,Table,Tag,TreeSelect} from 'antd'
+import {directoryText,language,rowText,sections,text} from './languages'
+import {assignmentNodes,type Catalog} from './organization'
 import type {Request} from './roles'
 
 type Group={id:number;name:string;code:string;description:string;enabled:boolean;members:number}
@@ -14,7 +15,9 @@ const [name,code,description,enabled,disabled,attach,detach,search,conflict,all,
 const failure=(e:unknown)=>(e as {status:number}).status===409?conflict:(e as Error).message
 const stale=language==='zh-Hans'?'分组已变更或标识重复，请核对后重试。':language==='zh-Hant'?'分組已變更或識別碼重複，請核對後重試。':'Group changed or duplicate code. Check the latest values and retry.'
 
-export function UserGroups({request}:{request:Request}){
+const [clearSelection,selectionLimit]=language==='zh-Hans'?['清空勾选','跨页最多勾选 100 人，更换筛选将清空勾选。']:language==='zh-Hant'?['清除勾選','跨頁最多勾選 100 人，變更篩選會清除勾選。']:['Clear selection','Select up to 100 people across pages. Changing filters clears the selection.']
+
+export function UserGroups({request,organization}:{request:Request;organization:boolean}){
     const {message}=App.useApp()
     const [groups,setGroups]=useState<Group[]>()
     const [revision,refresh]=useState(0)
@@ -82,17 +85,24 @@ export function UserGroups({request}:{request:Request}){
                 <Form.Item label={enabled} name="enabled" valuePropName="checked"><Switch/></Form.Item>
             </Form>
         </Modal>}
-        {group&&<Members group={group} request={request} close={()=>open(undefined)} changed={()=>refresh(n=>n+1)}/>}
+        {group&&<Members group={group} request={request} organization={organization} close={()=>open(undefined)} changed={()=>refresh(n=>n+1)}/>}
     </Card>
 }
 
-function Members({group,request,close,changed}:{group:Group;request:Request;close:()=>void;changed:()=>void}){
+function Members({group,request,organization,close,changed}:{group:Group;request:Request;organization:boolean;close:()=>void;changed:()=>void}){
+    const {message}=App.useApp()
+    const [org,setOrg]=useState<Catalog>()
+    const [assignment,setAssignment]=useState<string>()
     const [targets,setTargets]=useState<Group[]>([])
     const [destination,setDestination]=useState<number>()
     const [adding,setAdding]=useState(false)
     const [term,setTerm]=useState('')
     const [page,setPage]=useState(1)
     const [checked,check]=useState<number[]>([])
+    function select(ids:number[]){
+        if(ids.length>100){message.warning(selectionLimit);return}
+        check(ids)
+    }
     const [data,setData]=useState<{rows:User[];total:number}>()
     const [busy,setBusy]=useState(false)
     const [error,setError]=useState('')
@@ -101,14 +111,24 @@ function Members({group,request,close,changed}:{group:Group;request:Request;clos
     const path=`${base}/${group.id}`
     useEffect(()=>{
         let active=true
-        setData(undefined);setError('');check([])
+        if(organization)request<Catalog>('organization').then(r=>{if(active)setOrg(r.data)}).catch(e=>{if(active)setError(failure(e))})
+        return ()=>{active=false}
+    },[organization,revision])
+    useEffect(()=>check([]),[assignment,term,adding,revision])
+    useEffect(()=>{
+        let active=true
+        setData(undefined);setError('')
         const params=new URLSearchParams({page:String(page),per_page:'20'})
         if(term)params.set('search',term)
+        if(assignment)params.set('assignment',assignment)
         request<User[]>(`${path}/${adding?'candidates':'members'}?${params}`).then(r=>{
-            if(active)setData({rows:r.data,total:r.meta?.total??0})
+            if(!active)return
+            const total=r.meta?.total??0
+            if(page>1&&!r.data.length){setPage(Math.max(1,Math.ceil(total/20)));return}
+            setData({rows:r.data,total})
         }).catch(e=>{if(active)setError(failure(e))})
         return ()=>{active=false}
-    },[page,term,adding,revision])
+    },[page,term,adding,assignment,revision])
     useEffect(()=>{
         let active=true
         setDestination(undefined);setTargets([])
@@ -126,15 +146,17 @@ function Members({group,request,close,changed}:{group:Group;request:Request;clos
     return <Drawer open title={group.name} size={560} onClose={close}>
         <Space wrap style={{marginBottom:16}}>
             <Segmented disabled={busy} value={adding?attach:sections.members} options={group.enabled?[sections.members,attach]:[sections.members]} onChange={v=>{setAdding(v===attach);setPage(1);setTerm('')}}/>
-            <Input.Search key={action} allowClear placeholder={search} onSearch={v=>{setTerm(v.trim());setPage(1)}}/>
+            <Input.Search key={action} disabled={busy} allowClear placeholder={search} onSearch={v=>{setTerm(v.trim());setPage(1)}}/>
+            {organization&&org&&<TreeSelect className="group-org-filter" style={{width:220}} disabled={busy} allowClear showSearch={{treeNodeFilterProp:'title'}} treeDataSimpleMode treeData={assignmentNodes(org)} aria-label={directoryText.assignments} placeholder={directoryText.assignments} value={assignment} onChange={v=>{setAssignment(v);setPage(1)}}/>}
             <Popconfirm title={`${action} (${checked.length})`} onConfirm={()=>apply()}><Button type="primary" danger={!adding} disabled={!checked.length} loading={busy}>{action} ({checked.length})</Button></Popconfirm>
             {!adding&&targets.length>0&&<>
-                <Select aria-label={target} placeholder={target} style={{width:210}} disabled={busy} value={destination} onChange={setDestination} options={targets.map(g=>({value:g.id,label:`${g.name} (${g.code})`}))}/>
+                <Select className="group-destination" showSearch={{optionFilterProp:'label'}} aria-label={target} placeholder={target} style={{width:210}} disabled={busy} value={destination} onChange={setDestination} options={targets.map(g=>({value:g.id,label:`${g.name} (${g.code})`}))}/>
                 <Popconfirm title={`${group.name} → ${targets.find(g=>g.id===destination)?.name} (${checked.length})`} description={moveNote} onConfirm={()=>apply(true)}><Button disabled={!destination||!checked.length||busy}>{move}</Button></Popconfirm>
             </>}
         </Space>
+        <div><small>{selectionLimit}</small> {!!checked.length&&<Button type="link" disabled={busy} onClick={()=>check([])}>{clearSelection}</Button>}</div>
         {error&&<Alert type="error" title={error} action={<Button onClick={()=>refresh(n=>n+1)}>{text.retry}</Button>}/>}
         <Table<User> rowKey="id" loading={busy||(!data&&!error)} dataSource={data?.rows??[]} pagination={{current:page,pageSize:20,total:data?.total,showSizeChanger:false,onChange:setPage}}
-            rowSelection={{selectedRowKeys:checked,onChange:keys=>check(keys.map(Number))}} columns={[{title:'ID',dataIndex:'id'},{title:sections.members,dataIndex:'name'}]}/>
+            rowSelection={{preserveSelectedRowKeys:true,selectedRowKeys:checked,onChange:keys=>select(keys.map(Number))}} columns={[{title:'ID',dataIndex:'id'},{title:sections.members,dataIndex:'name'}]}/>
     </Drawer>
 }

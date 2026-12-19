@@ -7,7 +7,11 @@ type Named={id:number;name:string}
 const [ownerOrg,ownerSearch,filterNote]=language==='zh-Hans'?['所有者任职组织','所有者姓名','仅筛选预览名单，不影响实际记录统计。']:language==='zh-Hant'?['擁有者任職組織','擁有者姓名','僅篩選預覽名單，不影響實際記錄統計。']:['Owner organization','Owner name','Filters only the preview list. Record counts use the full saved scope.']
 type Rule={role:number;resource:string;operation:string;mode:string;departments:number[]}
 type Department=Named&{organization:number;organization_name?:string;parent_id:number}
-type Directory={roles:Named[];resources:Record<string,string>;departments:Department[];rules:Rule[];department_tree:boolean;can_filter_groups:boolean;custom:Record<string,Record<string,string>>}
+type Directory={roles:Named[];resources:Record<string,string>;departments:Department[];rules:Rule[];retired:Rule[];department_tree:boolean;can_filter_groups:boolean;custom:Record<string,Record<string,string>>}
+const [retiredTitle,retiredHint,release,retiredConflict]=language==='zh-Hans'?
+    ['未登记资源的数据范围','仅在所有节点已永久移除该资源且角色没有成员时解除。临时停用模块请保留原规则。','解除引用','角色仍有成员、资源已恢复或范围已变化，请刷新核对。']:language==='zh-Hant'?
+    ['未登記資源的資料範圍','僅在所有節點已永久移除該資源且角色沒有成員時解除。暫時停用模組請保留原規則。','解除參照','角色仍有成員、資源已恢復或範圍已變更，請重新整理後確認。']:
+    ['Scopes for unregistered resources','Remove a scope only if the resource was retired on every node and the role has no members. Keep rules for temporarily disabled modules.','Release reference','The role has members, the resource is registered again or the scope changed. Refresh and check.']
 const [customLabel,sharedGroup,sharedNote,missingRule]=language==='zh-Hans'?
     ['业务自定义','同一启用分组','只匹配与用户共享至少一个启用分组的成员。无启用分组时不匹配任何人。','原策略已下线，不再匹配任何成员。请选择替代策略。']:language==='zh-Hant'?
     ['業務自訂','同一啟用分組','只符合與使用者共享至少一個啟用分組的成員。無啟用分組時不符合任何人。','原規則已下線，不再符合任何成員。請選取替代規則。']:
@@ -55,6 +59,7 @@ function RecordCounts({request,actor,rule}:{request:Request;actor:number;rule:Ru
 }
 
 export function DataScopes({request}:{request:Request}){
+    const {message}=App.useApp()
     const [data,setData]=useState<Directory>()
     const [error,setError]=useState('')
     const [revision,reload]=useState(0)
@@ -68,12 +73,29 @@ export function DataScopes({request}:{request:Request}){
         return ()=>{active=false}
     },[revision])
     const refresh=()=>reload(n=>n+1)
+    async function clearRetired({role,resource,operation,mode,departments}:Rule){
+        try {
+            await request(`roles/${role}/scopes/retired`,'DELETE',{resource,operation,original:{mode,departments}})
+            message.success(success);refresh()
+        }catch(e){message.error((e as {status?:number}).status===409?retiredConflict:(e as Error).message)}
+    }
     if(error)return <Alert type="error" title={error} action={<Button onClick={refresh}>{text.retry}</Button>}/>
     if(!data)return <Card loading/>
     const current=data.roles.find(v=>v.id===id)??data.roles[0]
     const key=path&&Object.hasOwn(data.resources,path)?path:Object.keys(data.resources)[0]
     const rule=data.rules.find(v=>v.role===current?.id&&v.resource===key&&v.operation===operation)
     return <Card className="data-scopes">
+        {!!data.retired?.length&&<details className="retired-scopes" style={{marginBottom:16,overflowWrap:'anywhere'}}>
+            <summary style={{cursor:'pointer'}}>{retiredTitle} · {data.retired.length}</summary>
+            <Alert type="warning" description={retiredHint}/>
+            {data.retired.map(rule=><div key={JSON.stringify([rule.role,rule.resource,rule.operation])} style={{marginBlock:12}}>
+                <strong>{data.roles.find(r=>r.id===rule.role)?.name} #{rule.role}</strong> · <code>{rule.resource}</code> · {rule.operation==='read'?read:write} · {modes.find(m=>m.value===rule.mode)?.label??rule.mode}
+                {rule.departments.map(id=><Tag key={id}>{data.departments.find(d=>d.id===id)?.name} #{id}</Tag>)}
+                <Popconfirm title={`${release} · ${rule.resource}`} description={retiredHint} onConfirm={()=>clearRetired(rule)}>
+                    <Button type="link" danger>{release}</Button>
+                </Popconfirm>
+            </div>)}
+        </details>}
         {!key||!current?<Empty description={empty}><Button onClick={refresh}>{text.refresh}</Button></Empty>:<>
             <Space wrap>
                 <Select aria-label={role} style={{width:210}} showSearch={{optionFilterProp:'label'}} options={named(data.roles)} value={current.id} onChange={setId}/>

@@ -152,6 +152,18 @@ Menu settings control labels, order, and one level of grouping. Each user sees o
 
 For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open User management or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
+### Select group members by assignment {#group-assignments}
+
+Open a group's member list or **Add members**. With both `admin.users.manage` and `admin.organization.manage`, you can combine a name or user ID with an organization, department (including descendants) or position. Select up to 100 people across pages. Changing filters or switching lists clears the selection. Search for an enabled destination by name or code when moving people.
+
+Use `GET /roles/groups/{record}/members?assignment=departments:5&search=Lee` or `/roles/groups/{record}/candidates?assignment=positions:7&page=1`. `companies:1` selects an organization. Each user counts once, even with multiple assignments. An invalid selection returns 422. Without organization permission, omit `assignment`; supplying it returns 403. This filter changes the list only. Group membership never assigns a role, but can affect resources using `custom:group`.
+
+### Release references to retired resources {#retired-scopes}
+
+If you cannot delete an empty role because it still has scopes, open **Scopes for unregistered resources** in Data scopes. The `retired` list from `GET /roles/scopes` shows the resource, role, operation, mode and department IDs for resources without an owner scope on this node. Keep rules for temporarily disabled modules so they take effect again when enabled. Choose **Release reference** only when every node has permanently retired the resource.
+
+Built-in administrators with `admin.roles.manage` may send `DELETE /roles/{role}/scopes/retired` with `{"resource":"old-reports","operation":"read","original":{"mode":"selected","departments":[5]}}`. Success returns 204, removes only that rule and its department links in one transaction and logs `admin.api.scopes.retired`. A role with members, a restored resource, a stale snapshot or a replay returns 409. Built-in roles are protected. If only a custom mode was retired, choose another mode under the existing resource instead.
+
 ### Manage and copy roles {#role-details}
 
 Filter roles by name, code or type. Check the member count and description, then review granted and revoked permissions before saving. Leave the code blank for `role-{id}`. Custom codes are unique across the site, trimmed and lowercased. Use 1–64 ASCII letters, digits, hyphens or underscores. The name `administrator` and the prefix `role-` are reserved. Descriptions accept up to 500 characters. Back up custom codes and descriptions before rolling back migration `000024`, which drops both columns.

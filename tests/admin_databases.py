@@ -377,6 +377,32 @@ def check_role_copy(client,peer,writer,role,policy):
     print('Role details, stale edits, scoped copy, deletion protection and audit PASS')
 
 
+def retired_scope(client,peer,writer,department,sql):
+    role=client.call('roles','POST',dict(name='停用资源',abilities=['admin.access']),201)['data']['id']
+    path=f'roles/{role}'
+    clear=path+'/scopes/retired'
+    data=dict(resource='legacy-reports',operation='read',original=dict(mode='selected',departments=[department]))
+    sql(f"INSERT INTO admin_data_scopes(role_id,resource,operation,mode) VALUES ({role},'legacy-reports','read','selected')")
+    sql(f"INSERT INTO admin_scope_departments(role_id,resource,operation,department_id) VALUES ({role},'legacy-reports','read',{department})")
+    stale,=peer.call('roles/scopes')['data']['retired']
+    assert stale==dict(role=role,resource='legacy-reports',operation='read',**data['original'])
+    peer.call(path,'DELETE',expected=409)
+    writer.call(clear,'DELETE',data,403)
+    peer.call(clear,'DELETE',dict(data,resource='blog-articles'),409)
+    peer.call(clear,'DELETE',dict(data,resource='LEGACY-REPORTS'),409)
+    peer.call(clear,'DELETE',dict(data,original=dict(mode='selected',departments=[])),409)
+    client.call(path+'/users/2','PUT',{},204)
+    peer.call(clear,'DELETE',data,409)
+    client.call(path+'/users/2','DELETE',expected=204)
+    race_updates(client,peer,clear,[data,data],204,'DELETE')
+    assert not client.call('roles/scopes')['data']['retired']
+    assert not sql(f'SELECT role_id FROM admin_scope_departments WHERE role_id={role}')
+    peer.call(path,'DELETE',expected=204)
+    logs=client.call('audit?event=admin.api.scopes.retired')['data']['items']
+    assert any(row.get('resource')=='legacy-reports' and row['role']==role and row['action']=='read.retired' and row['status']==204 for row in logs)
+    print('Retired scopes, locked cleanup, member and live resource protection PASS')
+
+
 def sync_permissions(client,peer,writer,role,sql):
     path=f'roles/{role}/permissions/sync'
     catalog=client.call('permissions')['data']
@@ -744,6 +770,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             client.call(f'roles/{role}/scopes', 'PUT', policy, 204)
             check_role_copy(client,peer,writer,role,policy)
             sync_permissions(client,peer,writer,role,sql)
+            retired_scope(client,peer,writer,right,sql)
             client.call(item, 'PUT', move, 409)
             assert sql(f'SELECT organization_id FROM admin_departments WHERE id={right}') == [str(first)]
             assert sql(f'SELECT department_id FROM admin_scope_departments WHERE role_id={role}') == [str(right)]
@@ -802,7 +829,21 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         if require_modules:
             active_group=dict(name='支持分组',code='support-members',description='Team',enabled=True)
             group=client.call('roles/groups','POST',active_group,201)['data']['id']
+            members=f'roles/groups/{group}/members'
+            candidates=f'roles/groups/{group}/candidates'
+            staff=[{'id':2,'name':'Writer'}]
+            assert peer.call(candidates+f'?assignment=companies:{first}&search=2')['data']==staff
+            peer.call(candidates+'?assignment=positions:0',expected=422)
             client.call(f'roles/groups/{group}/members','PUT',{'ids':[2]},204)
+            assert not peer.call(candidates+f'?assignment=companies:{first}&search=2')['data']
+            assert peer.call(members+f'?assignment=positions:{job}&per_page=1')['data']==staff
+            assert not peer.call(members+f'?assignment=departments:{branch}')['data']
+            sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'admin.users.manage')")
+            try:
+                assert writer.call(members)['data']==staff
+                for endpoint in [members,candidates]:writer.call(endpoint+f'?assignment=companies:{first}',expected=403)
+            finally:
+                sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='admin.users.manage'")
             check=f'roles/scopes/preview/1?operation=read&resource=blog-articles&group_id={group}&primary=1&search=2'
             assert peer.call(check+f'&organization_id={first}&department_id={dept}')['meta']['total']==1
             assert not peer.call(check+f'&organization_id={second}')['data']
@@ -816,6 +857,9 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         assert sql('SELECT position_id FROM admin_assignments WHERE user_id=2 AND is_primary=1')==[str(secondary)]
         if require_modules:
             assert not client.call(check+f'&department_id={dept}')['data']
+            assert not peer.call(members+f'?assignment=positions:{job}')['data']
+            assert peer.call(members+f'?assignment=departments:{branch}')['data']==staff
+            print('Group membership and candidate assignment filters, stale positions and authorization PASS')
             assert peer.call(check+f'&department_id={branch}')['meta']['total']==1
             client.call(f'roles/groups/{group}','PUT',dict(active_group,enabled=False))
             assert not peer.call(check)['data']

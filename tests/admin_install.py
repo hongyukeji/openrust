@@ -608,16 +608,16 @@ def run(root, args):
         assert lead['leader_id']==2 and lead['leader_name']=='Reader'
         with closing(sqlite3.connect(db)) as connection:
             assert not connection.execute('SELECT 1 FROM admin_role_users WHERE user_id=2').fetchone()
-        roster=org+f'/departments/{leaf}/members'
+        roster_url=org+f'/departments/{leaf}/members'
         nodes=json.loads(request(org))['data']
         assert next(c['leader_name'] for c in nodes['companies'] if c['id']==company)=='Reader'
         for kind,node,count in [('companies',company,1),('companies',other_company,0),('departments',leaf,1),('departments',branch,0),('positions',reporter_position,1),('positions',second_position,1)]:
             assert next(i['members'] for i in nodes[kind] if i['id']==node)==count
             listed=json.loads(request(f'{org}/{kind}/{node}/members?per_page=1'))
             assert listed['meta']['total']==count and listed['data']==([{'id':2,'name':'Reader'}] if count else [])
-        assert not json.loads(request(roster+'?search=1'))['data']
-        assert json.loads(request(roster+'?search=Reader'))['meta']['total']==1
-        request(roster+'?page=0',422)
+        assert not json.loads(request(roster_url+'?search=1'))['data']
+        assert json.loads(request(roster_url+'?search=Reader'))['meta']['total']==1
+        request(roster_url+'?page=0',422)
         request(org+'/positions/999999/members',404)
         assert json.loads(request(company_roster+'?search=Reader'))['meta']['total']==1
         request(org+'/companies/999999/members',404)
@@ -651,7 +651,7 @@ def run(root, args):
         for bad in ('positions:999999','departments:0','users:1','1'):
             request(assigned+bad,422)
         request(jobs,204,{},csrf,'DELETE')
-        assert not json.loads(request(roster))['data']
+        assert not json.loads(request(roster_url))['data']
         assert json.loads(request(assigned+f'departments:{branch}'))['meta']['total']==0
         request(org+f'/members/2/{newsroom}/{editor_position}',409,{},csrf,'DELETE')
         request(company_leader,204,dict(leader_id=0,original=2),csrf,'PUT')
@@ -1354,7 +1354,7 @@ def run(root, args):
                 expect(page.locator('.user-groups')).not_to_contain_text('Review team')
                 page.locator('.user-groups tbody tr').filter(has_text='Archive').get_by_role('button').first.click()
                 page.locator('.ant-drawer tbody tr').filter(has_text='Reader').locator('input[type=checkbox]').check()
-                page.locator('.ant-drawer .ant-select').click()
+                page.locator('.group-destination').click()
                 page.get_by_text('Review team (review)',exact=True).last.click()
                 page.get_by_role('button',name='Move members',exact=True).click()
                 with page.expect_response(lambda r:'/transfer/' in r.url) as moved:
@@ -1494,6 +1494,35 @@ def run(root, args):
                 expect(page.locator('.member-org-filter')).to_contain_text('Publishing')
                 page.reload()
                 expect(grid.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
+                page.goto(base+'/admin?tab=page-U02')
+                page.locator('.user-groups tbody tr').filter(has_text='Review team').get_by_role('button').first.click()
+                roster=page.locator('.ant-drawer')
+                roster.locator('.group-org-filter').click()
+                with page.expect_response(lambda r:'/members?' in r.url and 'assignment=companies' in r.url) as filtered_members:
+                    page.locator('.ant-select-tree-title').filter(has_text='Publishing').click()
+                assert filtered_members.value.json()['data']==[{'id':2,'name':'Reader'}]
+                with closing(sqlite3.connect(db)) as connection,connection:
+                    connection.executemany("INSERT INTO users(name,email,password) VALUES (?,?,'disabled')",[(f'Batch {n:02}',f'batch-{n}@example.test') for n in range(21)])
+                roster.locator('.ant-segmented-item').filter(has_text='Add members').click()
+                expect(roster.locator('.ant-empty')).to_be_visible()
+                roster.locator('.group-org-filter').hover()
+                roster.locator('.group-org-filter .ant-select-clear').click()
+                find=roster.get_by_placeholder('Name or ID',exact=True)
+                find.fill('Batch ')
+                find.press('Enter')
+                expect(roster.locator('tbody')).to_contain_text('Batch 00')
+                roster.locator('tbody tr').filter(has_text='Batch 00').locator('input[type=checkbox]').check()
+                roster.locator('.ant-pagination-item-2').click()
+                roster.locator('tbody tr').filter(has_text='Batch 20').locator('input[type=checkbox]').check()
+                roster.get_by_role('button',name='Add members (2)',exact=True).click()
+                with page.expect_response(lambda r:r.url.endswith(review_path+'/members') and r.request.method=='PUT') as attached:
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                assert attached.value.status==204
+                batch=json.loads(request(review_path+'/members?search=Batch'))['data']
+                assert [u['name'] for u in batch]==['Batch 00','Batch 20']
+                request(review_path+'/members',204,{'ids':[u['id'] for u in batch]},csrf,'DELETE')
+                with closing(sqlite3.connect(db)) as connection,connection:
+                    connection.execute("DELETE FROM users WHERE email LIKE 'batch-%@example.test'")
                 page.goto(base+'/admin?tab=page-U07')
                 publishing=page.locator('tr.ant-table-row').filter(has_text='Publishing')
                 expect(publishing.locator('.org-roster-count')).to_have_text('1')
@@ -1573,8 +1602,21 @@ def run(root, args):
                 expect(page.locator('.org-roster tbody')).to_contain_text('Reader')
                 request(jobs,204,{},csrf,'DELETE')
                 assert any(e['status']==204 for e in json.loads(request(api+'audit?event=admin.api.organization.assign'))['data']['items'])
+                with closing(sqlite3.connect(db)) as connection,connection:
+                    retired_role=connection.execute("INSERT INTO admin_roles(name) VALUES ('Retired role')").lastrowid
+                    connection.execute("INSERT INTO admin_data_scopes(role_id,resource,operation,mode) VALUES(?,'old-reports','write','own')",(retired_role,))
                 page.goto(base+'/admin?tab=page-U06')
                 expect(page.locator('.data-scopes')).to_be_visible()
+                retired=page.locator('.retired-scopes')
+                retired.locator('summary').click()
+                expect(retired).to_contain_text('old-reports')
+                retired.get_by_role('button',name='Release reference').click()
+                with page.expect_response(lambda r:r.url.endswith('/scopes/retired')) as released:
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                assert released.value.status==204
+                expect(retired).to_have_count(0)
+                request(api+f'roles/{retired_role}',204,{},csrf,'DELETE')
+                page.reload()
                 if args.module:
                     page.get_by_role('button',name='Choose user to check').click()
                     actor_input=page.get_by_placeholder('Name or user ID',exact=True)
@@ -2408,7 +2450,7 @@ def run(root, args):
         request(api + 'me', 403)
         request(api + 'me/devices', 403)
         request(api + 'me/devices',403,{},login['csrf_token'],'DELETE')
-        request(roster,403)
+        request(roster_url,403)
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(company_leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(company_roster,403)
