@@ -914,6 +914,11 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             maintenance(executable,root,dict(env,REDIS_URL=url),sql,'cache','redis')
     with replica(executable, root, env) as port, replica(executable, root, env) as second:
         client = Client(port, 'admin', '/api')
+        logins = client.call('audit?actor=1&event=admin.api.login')['data']['items']
+        assert logins and all(row['actor']=='1' and row['event']=='admin.api.login' for row in logins)
+        assert logins[0]['status']==200
+        assert not client.call('audit?actor=999999&event=admin.api.login')['data']['items']
+        print('Actor and event audit filter on numeric IDs PASS')
         client.call('me/devices','DELETE',dict(device='0'*64,current_password='admin-session-fixture'),404)
         assert client.call('notifications')['data'] == []
         other = Client(second, 'admin', '/api')

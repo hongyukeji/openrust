@@ -329,7 +329,23 @@ impl ActivityQuery {
             query = query.where_json_contains(&key, value);
         }
         for (column, value) in self.filters {
-            query = query.where_exact_text(column, &value);
+            // 默认多态键是整数，应用也可使用文本或 UUID。PostgreSQL 不允许对整数使用 COLLATE。
+            if self.connection.get_driver_name() == "pgsql"
+                && matches!(column, "subject_id" | "causer_id")
+            {
+                // 保留默认数值索引的等值条件，再按文本精确匹配，避免自定义列的排序规则合并不同标识。
+                if value.parse::<i64>().is_ok_and(|id| id.to_string() == value) {
+                    query = query.r#where(column, "=", value.clone());
+                }
+                let exact = if column == "subject_id" {
+                    r#"cast("subject_id" as text) collate "C" = ?"#
+                } else {
+                    r#"cast("causer_id" as text) collate "C" = ?"#
+                };
+                query = query.where_raw(exact, vec![value.into()]);
+            } else {
+                query = query.where_exact_text(column, &value);
+            }
         }
         for names in self.log_groups {
             query = query.where_in("log_name", names.into_iter().map(Value::from).collect());

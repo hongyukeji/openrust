@@ -147,10 +147,13 @@ fn application(root: &std::path::Path) -> Application {
                 }
                 _ => panic!("unsupported isolated driver"),
             };
-            Ok(BTreeMap::from([(
-                "database".into(),
-                json!({"default":"testing","connections":{"testing":connection}}),
-            )]))
+            Ok(BTreeMap::from([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                (
+                    "database".into(),
+                    json!({"default":"testing","connections":{"testing":connection}}),
+                ),
+            ]))
         })
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
         .with_route_files(Routing::default().api(routes).commands(commands))

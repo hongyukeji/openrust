@@ -80,9 +80,12 @@ connection.transaction(async move |tx| {
 ```rust
 let page = repository.query().in_log("settings")
     .for_subject(&Subject::new("settings", "1")?)
+    .caused_by(&Subject::new("user", "42")?)
     .limit(50).get().await?;
 // Pass the final record's id to .before(id) for the next page.
 ```
+
+此查询只返回用户 42 对设置 1 的操作。默认数值主键用十进制字符串表示。自定义文本主键区分大小写。
 
 支持 `in_log`、`in_logs`、`for_event`、`for_subject`、`caused_by`、`for_request`，身份使用精确文本匹配。每页1–1000条，默认50条。包不自动暴露后台或 HTTP 接口。
 

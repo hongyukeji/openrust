@@ -23,6 +23,9 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::migrated(true).await
+    }
+    async fn migrated(text_ids: bool) -> Self {
         let guard = DATABASE_TEST.lock().await;
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("test.sqlite");
@@ -50,16 +53,17 @@ impl Fixture {
                 .len(),
             1
         );
-        // These models use string keys; customize the package's numeric morph columns
-        // exactly as applications with non-numeric primary keys must do.
-        connection
-            .get_schema_builder()
-            .table("activity_log", |t| {
-                t.string("subject_id", 255).nullable().change();
-                t.string("causer_id", 255).nullable().change();
-            })
-            .await
-            .unwrap();
+        // 字符串主键的应用需要定制两列，默认迁移场景则原样验收。
+        if text_ids {
+            connection
+                .get_schema_builder()
+                .table("activity_log", |t| {
+                    t.string("subject_id", 255).nullable().change();
+                    t.string("causer_id", 255).nullable().change();
+                })
+                .await
+                .unwrap();
+        }
         connection
             .get_schema_builder()
             .create("business", |t| {
@@ -122,6 +126,43 @@ fn activity(id: &str) -> Activity {
 }
 
 #[tokio::test]
+async fn actor_and_subject_filters_use_the_default_numeric_migration() {
+    let f = Fixture::migrated(false).await;
+    let repo = logger(f.connection.clone());
+    for (object, actor) in [("11", "42"), ("12", "42"), ("11", "43")] {
+        repo.log(activity(object).caused_by(Subject::new("user", actor).unwrap()))
+            .await
+            .unwrap();
+    }
+    let actor = Subject::new("user", "42").unwrap();
+    let object = Subject::new("account", "11").unwrap();
+    let query = repo.query().for_event("updated");
+    assert_eq!(
+        query.clone().caused_by(&actor).get().await.unwrap().len(),
+        2
+    );
+    assert_eq!(
+        query
+            .clone()
+            .for_subject(&object)
+            .get()
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+    let both = query
+        .caused_by(&actor)
+        .for_subject(&object)
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(both.len(), 1);
+    assert_eq!(both[0].id, Some(1));
+    f.close().await;
+}
+
+#[tokio::test]
 async fn property_and_time_filters_precede_the_cursor_limit() {
     let f = Fixture::new().await;
     let repo = ActivityRepository::new(f.connection.clone());
@@ -155,6 +196,7 @@ async fn property_and_time_filters_precede_the_cursor_limit() {
             .where_property_contains("nested->key", json!(1))
             .is_err()
     );
+    f.close().await;
 }
 
 #[tokio::test]
@@ -195,6 +237,7 @@ async fn latest_per_causer_filters_before_grouping_and_limiting() {
         .unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, Some(2));
+    f.close().await;
 }
 
 #[tokio::test]

@@ -80,9 +80,12 @@ The default migration uses an auto-increment key, nullable numeric subject/cause
 ```rust
 let page = repository.query().in_log("settings")
     .for_subject(&Subject::new("settings", "1")?)
+    .caused_by(&Subject::new("user", "42")?)
     .limit(50).get().await?;
 // Pass the final record's id to .before(id) for the next page.
 ```
+
+This query returns only actions by user 42 on settings record 1. Pass a decimal string for a default numeric key. Custom text keys are case-sensitive.
 
 Filters include `in_log`, `in_logs`, `for_event`, `for_subject`, `caused_by`, and `for_request`, with exact identity matching. Page size is 1–1000, default 50. The package exposes no automatic admin or HTTP interface.
 

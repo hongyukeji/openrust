@@ -83,7 +83,7 @@ fn handler(
 fn application() -> openrust::testing::TestApp {
     let app=openrust::testing::TestApp::create(|builder|builder
         .with_config(|base,_|Ok(std::collections::BTreeMap::from([
-            ("app".into(),json!({"env":"testing"})),
+            ("app".into(),json!({"env":"testing","locale":"en","fallback_locale":"en"})),
             ("database".into(),json!({"default":"testing","connections":{"testing":{"driver":"sqlite","database":base.join("activity.sqlite")}}})),
         ])))
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
@@ -350,7 +350,7 @@ async fn default_auth_causer_uses_configured_guard_real_morph_and_request_isolat
     use openrust::database::eloquent::relations::{MorphMap, MorphMapEntry};
     let mut app = openrust::testing::TestApp::create(|builder| builder
         .with_config(|base, _| Ok(std::collections::BTreeMap::from([
-            ("app".into(), json!({"env":"testing"})),
+            ("app".into(), json!({"env":"testing","locale":"en","fallback_locale":"en"})),
             ("database".into(), json!({"default":"testing","connections":{"testing":{"driver":"sqlite","database":base.join("activity.sqlite")}}})),
             ("activitylog".into(), json!({"default_auth_driver":"second"})),
             ("auth".into(), json!({"defaults":{"guard":"first"},"guards":{"first":{"driver":"cached"},"second":{"driver":"cached","provider":"actors"}},"providers":{"actors":{"driver":"eloquent","model":"actors"}}})),

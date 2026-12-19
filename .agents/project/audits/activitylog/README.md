@@ -1,5 +1,13 @@
 # Activitylog 操作审计扩展
 
+## 2026-12-20 默认数值主键的审计检索 {#numeric-actor}
+
+基于 `1d1e08e3b`，macOS ARM 隔离源码。真实后台最近登录链接在 PostgreSQL 18.7 返回 500，数据库报告 `collations are not supported by type bigint`。默认迁移的 `causer_id` 和 `subject_id` 为数值；原夹具每次都改为字符串，未覆盖默认列。按 [PostgreSQL 排序规则](https://www.postgresql.org/docs/18/collation.html) 与 [上游迁移说明](https://spatie.be/docs/laravel-activitylog/v4/installation-and-setup)，仅 PostgreSQL 的这两个键用文本投影做精确比较，规范整数另保留原列等值条件。未变更迁移和公开接口。
+
+- 根 `tests/build_guard.py --workflow admin-relations --source target/tmp/admin-relations/src`，`--package openrust-activitylog` 通过 28 项。独立配置补齐合法语言标签，两个查询用例补齐迁移回滚，消除共享临时数据库按顺序运行造成的测试污染。
+- 经 `tests/postgres_acceptance.py`、`tests/mysql_acceptance.py` 分别执行 `env ACTIVITYLOG_TEST_DRIVER=pgsql|mysql cargo test --locked -p openrust-activitylog --test activitylog --test preparation`，各 14 项通过。覆盖默认数值键按操作人和对象分别筛选各两条、交集一条，以及定制文本键、事务、分页、HTTP 和 Artisan。
+- `cargo build --locked --features admin,blog,forum`，经 `tests/admin_databases.py --binary <程序> --driver <驱动> --require-modules` 用 SQLite、MySQL 和 PostgreSQL 独立双进程实测 `audit?actor=1&event=admin.api.login` 只返回匹配操作人及事件，首条为成功登录；无此操作人返回空。上述命令、`--final-checks`、三语文档构建、浏览器及链接检查退出码均为 0。未验原生 UUID 列、自定义数据库类型、生产库和实际索引计划。
+
 ## 当前范围与来源
 
 2026-11-21 按完整固定 Spatie 源码补齐先前子集。扩展负责人直接实现并验收必要的核心接口；仅实际并行文件冲突需要协调，不再遵循早期“不得修改核心／等待转交”的分工。本轮未暂存、提交或推送。其他扩展的状态见[交付计划](../08-04/README.md)，本页不表示整个生态计划完成。
