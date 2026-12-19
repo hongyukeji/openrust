@@ -11,7 +11,7 @@ import { ReloadOutlined, UserOutlined } from '@ant-design/icons'
 import { ProTable, type ActionType } from '@ant-design/pro-components'
 
 type Role = { id: number; name: string; abilities: string[] }
-type User = { id: number; name: string }
+type User = { id: number; name: string; avatar_id?:number }
 const [teamDevices,revokeDevices]=language==='zh-Hans'?['成员登录设备','强退成员设备']:language==='zh-Hant'?['成員登入裝置','強制登出成員裝置']:['Member devices','Revoke member sessions']
 const [resetTitle,resetNote,resetConflict]=language==='zh-Hans'?
     ['重置成员密码','输入你本人的当前密码，并为该成员设置新密码。该成员需要重新登录后台，记住登录凭据会失效。','成员凭据或登录会话已变化，请关闭后重新打开。']:language==='zh-Hant'?
@@ -229,7 +229,7 @@ function memberQuery():MemberQuery {
 }
 type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
-export function MemberDirectory({request,download,policy,devices}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>;devices:(user:User)=>React.ReactNode}) {
+export function MemberDirectory({request,download,policy,devices,avatarUrl}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>;devices:(user:User)=>React.ReactNode;avatarUrl:(user:User)=>string|undefined}) {
     const {message}=App.useApp()
     const [query,setQuery]=useState(memberQuery)
     const [result,setResult]=useState<Directory & {total:number}>()
@@ -395,7 +395,7 @@ export function MemberDirectory({request,download,policy,devices}:{policy:Passwo
                 showTotal:(total,[start,end])=>`${start}–${end} / ${total}`,
                 onChange:(page,size)=>setQuery({...query,page:size===query.size?page:1,size})}}
             columns={[
-                {title:directoryLabels.user,dataIndex:'name',render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}<small>ID {row.id}{row.email&&` · ${row.email}`}</small><div className="member-compact-status">{badge(row)}</div></div></div>},
+                {title:directoryLabels.user,dataIndex:'name',render:(_,row)=><div className="member-name"><Avatar src={avatarUrl(row)} icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}<small>ID {row.id}{row.email&&` · ${row.email}`}</small><div className="member-compact-status">{badge(row)}</div></div></div>},
                 {title,dataIndex:'role_ids',render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
                 {title:groupLabel,dataIndex:'group_ids',responsive:['md'],render:(_,row)=>row.group_ids.length?<Space wrap size={[2,4]}>{result?.groups.filter(g=>row.group_ids.includes(g.id)).map(g=><Tag key={g.id} title={groupName(g)}>{g.name}{!g.enabled&&` · ${inactive}`}</Tag>)}</Space>:ungrouped},
                 {title:directoryLabels.assignments,dataIndex:'assignments',responsive:['lg'],hideInTable:!org,render:(_,row)=>row.assignments?.length?row.assignments.map(a=><div key={`${a.department}:${a.position}`}><AssignmentLabel job={a} jobs={row.assignments!}/>{departmentPath(a.department)} · {org?.positions.find(p=>p.id===a.position)?.name}</div>):'—'},
@@ -420,7 +420,7 @@ export function MemberDirectory({request,download,policy,devices}:{policy:Passwo
                 </>}
                 <Form.Item><Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button></Form.Item>
             </Form>}
-            {user&&<><div className="account-header"><Avatar size={46} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small>{result?.has_created_at&&<small>{createdLabels[language]} · {user.created_at||'—'}</small>}</div></div>
+            {user&&<><div className="account-header"><Avatar size={46} src={avatarUrl(user)} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small>{result?.has_created_at&&<small>{createdLabels[language]} · {user.created_at||'—'}</small>}</div></div>
             {user.can_suspend&&<div className="member-role">
                 <span>{directoryLabels.access}</span>
                 <Popconfirm title={user.suspended?resume:suspend} description={`${user.name} · ID ${user.id}`} okButtonProps={{danger:!user.suspended}} onConfirm={()=>toggleAccess(user)}>

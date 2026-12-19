@@ -18,7 +18,7 @@ fn standard_provider() -> bool {
         && Config::string_or("auth.providers.users.table", "users") == "users"
 }
 
-async fn account(request: &mut Request) -> Result<i64, HttpError> {
+pub(super) async fn account(request: &mut Request) -> Result<i64, HttpError> {
     if !standard_provider() {
         return Err(HttpError::NotFound);
     }
@@ -549,7 +549,10 @@ pub fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .order_by_column("admin_roles.id", "asc")
             .pluck::<String>("name")
             .await?;
-        let data = json!({"id":id,"name":user.try_get::<String>("name")?,"email":user.try_get::<String>("email")?,"roles":roles,"editable":editable()?});
+        let mut data = json!({"id":id,"name":user.try_get::<String>("name")?,"email":user.try_get::<String>("email")?,"roles":roles,"editable":editable()?});
+        if let Some(id) = crate::media::avatars(&[id]).await?.get(&id) {
+            data["avatar_id"] = json!(id);
+        }
         Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
             .with_header("cache-control", "private, no-store"))
     })

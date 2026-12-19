@@ -4,6 +4,18 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 P01／U01／S09 个人头像与私有媒体引用
+
+基线 `ef6c35b2e`。固定 Laravel Rust `e67594d1` [文件存储](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/filesystem.md) 区分公开和私有磁盘；对照 `crates/http/src/storage/disk.rs` 的 `get` 与 `tests/storage_http.rs` 私有文件访问及 `private, no-store` 断言。后台成员照片选用私有存储，沿用媒体库上传、裁剪、解码限制和引用保护。`@avatar` 不能注册为公开设置组，品牌图片查询排除该引用。个人资料、顶栏、分页成员目录和详情共用[头像接口](../../../docs/zh-Hans/packages/admin.md#avatar)，头像只读端点按本人或用户管理权限验证，更新只允许本人选择自己的文件。解除引用不删除原件。
+
+macOS `cargo test --locked -p module-admin --all-features` 43 通过，3 个手工预览忽略。`tests/session/media.rs` 用真实 PNG 和仅有文件头的坏图验证内容校验、禁止将他人文件设为头像、宿主接管、用户管理员只能查看缩略图、撤销文件权限仍可解除自己的引用。`tests/admin_databases.py --require-modules` 在 SQLite、MySQL、PostgreSQL 双进程验证同一快照仅一次 204、另一请求 409，越权 403、跨用户文件 404、私有 PNG 响应、公开地址 404、在用禁止删除、清空后旧链接失效、审计及撤权。格式、前端构建和三语正文检查通过。
+
+工作区严格 Clippy、`admin-api` 的 `--api-only` HTTP 通过，覆盖同一图片兼作公开图标和头像、取消最后一个公开引用、384×128 图片替换为 192×64 缩略图、旧链接和过期快照拒绝。定制宿主 18889 用独立存储与数据库副本，390px 中文 Chromium 从个人资料上传、保存、重载、移除，另一账号设置后验证用户目录和抽屉实际图片，移除后原 URL 404。上传的两份文件均落在副本目录。
+
+18888 同步 `app-B7QNknOp.js`，备份 `before-avatar.sqlite`、`demo-before-avatar`。迁移检查 80 表一致，再次对照原账号、凭据、权限、任职和媒体引用均一致。
+
+`tests/admin_install.py --module blog --module forum --browser` 文件会话和 `--database-sessions --database-queue --create-admin` 两套 Chromium 验证选择图片、另存裁剪副本、保存、顶栏刷新、重新加载和解除头像。三语站点构建、桌面和手机、`/` 与 `/docs/` 各 6855 个导航章节锚点通过。
+
 ## 2026-12-19 U01 成员密码重置与旧会话失效
 
 基线 `b7f8d0d94`。核对固定 Laravel Rust `e67594d1` [认证测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/authentication.rs) 的 `changing_a_password_logs_out_every_other_session_and_remember_cookie`、`a_password_changed_elsewhere_logs_the_session_out`。沿用本仓 `auth.session`、`current_password`、密码规则、哈希、成员锁和审计。[成员重置](../../../docs/zh-Hans/packages/admin.md#member-password)仅开放给可分配目标全部角色、持有成员管理和独立重置权限的内置管理员。版本凭据绑定当前会话、双方账号和密码版本。成功后清空记住凭据；独立 API 令牌不在本入口撤销范围内。

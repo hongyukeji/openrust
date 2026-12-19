@@ -106,7 +106,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 运行 `./artisan migrate` 后，可在网站设置的 Logo、图标及后台外观的 Logo、登录背景中选择或上传图片。未设置后台 Logo 时使用网站 Logo。选择后先预览，保存后访客才可读取图片。上传需要 `admin.media.upload`；绑定需要 `admin.media.view` 和该设置组的查看、更新权限。没有 `admin.media.manage_all` 时仅可绑定本人附件。
 
-客户端从 `GET /media?type=image&search=logo` 读取图片和 `references`。在 `GET /settings/{group}` 的 `public_images` 字段中选择目标，按原快照协议提交，例如 `values` 为 `{"logo":"media:42"}`。仅支持 PNG、JPEG 和 WebP。通过设置 API 维护引用，避免直接改写存储。公开地址为 API 前缀下的 `/branding/42`，原下载接口仍需登录。引用未解除时删除返回 409；清空、替换或恢复默认值解除最后一个引用后，公开地址返回 404。
+客户端从 `GET /media?type=image&search=logo` 读取图片和 `references`。在 `GET /settings/{group}` 的 `public_images` 字段中选择目标，按原快照协议提交，例如 `values` 为 `{"logo":"media:42"}`。仅支持 PNG、JPEG 和 WebP。通过设置 API 维护引用，避免直接改写存储。公开地址为 API 前缀下的 `/branding/42`，原下载接口仍需登录。引用未解除时删除返回 409；清空、替换或恢复默认值解除最后一个公开引用后，公开地址返回 404。
 
 网站设置与后台外观均支持恢复应用默认值。“撤销更改”仅丢弃表单草稿；“恢复默认值”确认后清除当前页面字段的持久化覆盖，刷新页面即可看到默认品牌和图标。读取 `GET /settings/{group}` 的 `data.resettable`，为真且具有该组查看与更新权限时，向 `POST /settings/{group}/reset` 仅提交 `original`（完整 `data.values`）。字段已锁定或快照过期返回 409。自定义 `SettingsPage` 默认关闭此功能，可声明 `const RESETTABLE: bool = true;`，仅 `FIELDS` 列出的字段会恢复。
 
@@ -369,6 +369,12 @@ customElements.define('admin-editor', class extends HTMLElement {
 `GET /notifications?page=1` 每页列出本人的 20 条后台消息，追加 `&unread=1` 只看未读。向 `/notifications/{uuid}/read` 发送 `PUT` 标为已读，发送 `DELETE` 恢复未读。两者均返回 204。
 
 ## 附件管理 {#media}
+
+### 使用个人头像 {#avatar}
+
+在头像菜单的“个人资料”中点击“更换头像”，选择自己上传的图片。需要 `admin.media.view`，上传和裁剪另需 `admin.media.upload`。裁剪会生成 PNG 副本。核对预览再保存，顶栏和用户管理将显示新头像。移除只解除引用，原图和裁剪副本仍保留在媒体库。宿主管理个人资料时，此入口只读。
+
+`GET /me/profile` 和用户目录在已设置时返回 `avatar_id`。向 `PUT /me/avatar` 提交 CSRF 令牌与 `{"original":null,"media_id":7}`，更换或移除时将 `original` 设为原编号，移除用 `media_id:null`。旧快照返回 409。本人或有 `admin.users.manage` 的用户通过 `GET /avatars/{user}/{record}` 读取当前头像的 PNG 缩略图。未登录、无权限或已替换的旧链接不能读取。头像引用不会公开发布原文件，在用文件禁止删除。按 `admin.api.avatar.update` 查询操作日志。
 
 升级后运行 `./artisan migrate` 创建 `admin_media`，使用 `./artisan admin:user 1` 同步内置管理员权限，将 `1` 换成实际管理员编号。附件写入 `local` 磁盘，默认位于 `storage/app/private/admin/media`。请保持此目录私有，多副本部署需共享该目录。
 

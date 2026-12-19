@@ -1,6 +1,11 @@
 use super::*;
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfixture";
+// 一像素 PNG，用于实际解码和缩略图响应。
+const PNG: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 4, 0,
+    0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15, 0, 1, 5, 1, 1,
+    39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
 
 fn upload(client: &Client, name: &str, bytes: &[u8]) -> http::Request<Body> {
     let mut body=format!("--admin-test\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n").into_bytes();
@@ -43,8 +48,11 @@ async fn private_media_checks_content_ownership_and_revocation() {
             .unwrap()
             .assert_status(422);
     }
-    for client in [&admin, &writer] {
-        app.call(upload(client, "test.png", PNG))
+    for (client, bytes) in [
+        (&admin, b"\x89PNG\r\n\x1a\nfixture".as_slice()),
+        (&writer, PNG),
+    ] {
+        app.call(upload(client, "test.png", bytes))
             .await
             .unwrap()
             .assert_status(201);
@@ -57,6 +65,31 @@ async fn private_media_checks_content_ownership_and_revocation() {
         .assert_json_path("meta.total", 1)
         .assert_json_path("data.0.user_id", 2);
     assert!(list.json()["data"][0].get("path").is_none());
+    let selection = json!({"original":null,"media_id":2});
+    app.call(admin.request("PUT", "me/avatar", json!({"original":null,"media_id":1})))
+        .await
+        .unwrap()
+        .assert_status(422);
+    app.call(admin.request("PUT", "me/avatar", selection.clone()))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(writer.request("PUT", "me/avatar", selection))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(admin.request("GET", "roles/members?search=2", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.items.0.avatar_id", 2);
+    app.call(writer.request("DELETE", "media/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    app.call(writer.request("GET", "branding/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(404);
     for client in [&admin, &writer] {
         app.call(client.request("POST", "media/folders", json!({"name":"Editorial"})))
             .await
@@ -169,6 +202,30 @@ async fn private_media_checks_content_ownership_and_revocation() {
         .unwrap()
         .assert_status(403);
     app.call(admin.request("GET", "media/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    // 账号管理员可以查看当前头像缩略图，但不能据此下载原文件。
+    app.call(admin.request("GET", "avatars/2/2", json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_header("cache-control", "private, no-store");
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE role_id=2 AND ability='admin.media.view'",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(writer.request("PUT", "me/avatar", json!({"original":2,"media_id":2})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(writer.request("PUT", "me/avatar", json!({"original":2,"media_id":null})))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(admin.request("GET", "avatars/2/2", json!({})))
         .await
         .unwrap()
         .assert_status(404);

@@ -313,6 +313,7 @@ def run(root, args):
         api = '/api/admin/v1/'
         request(api + 'me', 401)
         request(api + 'me/devices', 401)
+        request(api + 'avatars/1/1',401)
         request(api + 'maintenance',401)
         request(api + 'roles/members/2/devices',401)
         request(api + 'roles/members/2/password',401)
@@ -951,7 +952,21 @@ def run(root, args):
         assert json.loads(request(path))['data']['values']==original
         assert request(public)==png
         request(private,409,{},login['csrf_token'],'DELETE')
+        # 同一文件可以同时是公开图标和私有头像，移除最后一个公开引用应立即撤销公开链接。
+        avatar_path=api+'me/avatar'
+        request(avatar_path,404 if args.fortify else 204,dict(original=None,media_id=image_id),token,'PUT')
+        assert request(public)==png
         request(website,204,{'original':dict(current_site,icon=image),'values':{'icon':''}},login['csrf_token'],'PATCH')
+        request(public,404)
+        if not args.fortify:
+            assert dimensions(request(api+f'avatars/1/{image_id}'))==(1,1)
+            replacement=upload_image(wide)
+            request(avatar_path,204,dict(original=image_id,media_id=replacement),token,'PUT')
+            request(api+f'avatars/1/{image_id}',404)
+            assert dimensions(request(api+f'avatars/1/{replacement}'))==(192,64)
+            request(avatar_path,409,dict(original=image_id,media_id=None),token,'PUT')
+            request(avatar_path,204,dict(original=replacement,media_id=None),token,'PUT')
+            request(api+f'media/{replacement}',204,{},token,'DELETE')
         assert library('usage=unused')==1 and library('usage=used')==0
         request(public,404)
         assert request(private)==png
@@ -1579,6 +1594,32 @@ def run(root, args):
                 expect(page.locator('.website-settings input#name')).to_have_value(initial['name'])
                 assert json.loads(request(website))['data']['values']==initial
                 request(public,404)
+                if not args.fortify:
+                    page.goto(base+'/admin?tab=profile')
+                    editor=page.locator('.avatar-editor')
+                    editor.get_by_role('button',name='Change avatar').click()
+                    page.get_by_role('button',name='brand-test.png').click()
+                    editor.get_by_role('button',name='Crop',exact=True).click()
+                    cropper=page.locator('.media-crop')
+                    with page.expect_response(lambda r:r.url.endswith(f'/media/{image_id}/crop')) as cropped:
+                        cropper.locator('button.ant-btn-primary').click()
+                    avatar=cropped.value.json()['data']['id']
+                    with page.expect_response(lambda r:r.url.endswith('/me/avatar')) as saved:
+                        editor.get_by_role('button',name='Save',exact=True).click()
+                    assert saved.value.status==204
+                    url=api+f'avatars/1/{avatar}'
+                    expect(page.locator('button.personal img')).to_have_attribute('src',url)
+                    page.reload()
+                    expect(page.locator('.account-header img')).to_have_attribute('src',url)
+                    assert request(url).startswith(b'\x89PNG')
+                    request(api+f'branding/{avatar}',404)
+                    editor.get_by_role('button',name='Remove avatar').click()
+                    with page.expect_response(lambda r:r.url.endswith('/me/avatar')) as cleared:
+                        page.locator('.ant-popconfirm .ant-btn-primary').click()
+                    assert cleared.value.status==204
+                    expect(page.locator('button.personal img')).to_have_count(0)
+                    request(url,404)
+                    request(api+f'media/{avatar}',204,{},login['csrf_token'],'DELETE')
                 request(private,204,{},login['csrf_token'],'DELETE')
                 page.goto(base+'/admin?tab=page-S09')
                 drop=page.get_by_role('button',name='Click or drop files to upload')

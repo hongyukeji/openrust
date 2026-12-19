@@ -963,6 +963,10 @@ async fn host_profile_management_disables_direct_updates() {
         .await
         .unwrap()
         .assert_status(404);
+    app.call(admin.request("PUT", "me/avatar", json!({"original":null,"media_id":null})))
+        .await
+        .unwrap()
+        .assert_status(404);
     app.call(admin.request("PUT", "me/password", json!({})))
         .await
         .unwrap()

@@ -106,7 +106,7 @@ The built-in Website page uses the `website` group independently of custom `site
 
 Run `./artisan migrate` before selecting or uploading a website logo, favicon, admin logo or login background. The admin logo falls back to the website logo. Picking an image previews it privately. Saving publishes it. Upload requires `admin.media.upload`; binding requires `admin.media.view` and both settings group permissions. Without `admin.media.manage_all`, you can bind only your own files.
 
-Use `GET /media?type=image&search=logo` to retrieve images and `references`. Choose a field from `public_images` in `GET /settings/{group}` and submit the snapshot plus `values` such as `{"logo":"media:42"}`. Only PNG, JPEG and WebP are supported. Use the settings API to maintain references rather than writing to storage directly. The public URL is `/branding/42` under the API prefix; the original download still requires authentication. Deleting a referenced file returns 409. Clearing, replacing or resetting the last reference makes the public URL return 404.
+Use `GET /media?type=image&search=logo` to retrieve images and `references`. Choose a field from `public_images` in `GET /settings/{group}` and submit the snapshot plus `values` such as `{"logo":"media:42"}`. Only PNG, JPEG and WebP are supported. Use the settings API to maintain references rather than writing to storage directly. The public URL is `/branding/42` under the API prefix; the original download still requires authentication. Deleting a referenced file returns 409. Clearing, replacing or resetting the last public reference makes the public URL return 404.
 
 Website and Appearance support application defaults. **Discard changes** drops the draft. **Restore defaults** removes stored overrides for this page after confirmation. Reload to see the default brand and icon. Check `data.resettable` on `GET /settings/{group}`. If true, users with both view and update permissions can send `POST /settings/{group}/reset` with only `original` (the full `data.values`). Locked properties or stale snapshots return 409. Custom `SettingsPage` implementations opt in with `const RESETTABLE: bool = true;`. Only properties listed in `FIELDS` are reset.
 
@@ -369,6 +369,12 @@ Return the `database` channel from `via`. In `to_database`, set `title` and `bod
 `GET /notifications?page=1` returns up to 20 Admin messages for the current user. Append `&unread=1` to show only unread messages. Send `PUT` to `/notifications/{uuid}/read` to mark a message as read or `DELETE` to mark it as unread. Both return 204.
 
 ## Attachments {#media}
+
+### Use a profile avatar {#avatar}
+
+Open your profile from the account menu and choose **Change avatar**. Select one of your own images with `admin.media.view`. Uploads and cropping also require `admin.media.upload`. Cropping saves a PNG copy. Review the preview and save to update the toolbar and member directory. Removing an avatar leaves the original and cropped copy in the library. Profiles managed by the host are read-only here.
+
+`GET /me/profile` and the member directory include `avatar_id` when set. Send `PUT /me/avatar` with a CSRF token and `{"original":null,"media_id":7}`. Use the previous ID for `original` when replacing or removing an avatar. Set `media_id` to `null` to remove it. A stale snapshot returns 409. Only the owner and users with `admin.users.manage` can fetch the current PNG thumbnail at `GET /avatars/{user}/{record}`. Older links stop working after replacement. An avatar reference prevents deletion without publishing the original. Filter the audit log by `admin.api.avatar.update`.
 
 After upgrading, run `./artisan migrate` to create `admin_media`. Run `./artisan admin:user 1` with an actual administrator ID to synchronize the built-in role. Attachments use the `local` disk under `storage/app/private/admin/media` by default. Keep this directory private and share it across application replicas.
 

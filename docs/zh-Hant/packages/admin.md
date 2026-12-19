@@ -106,7 +106,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 執行 `./artisan migrate` 後，可在網站設定的 Logo、圖示及後台外觀的 Logo、登入背景中選擇或上傳圖片。未設定後台 Logo 時使用網站 Logo。選擇後先預覽，儲存後訪客才可讀取圖片。上傳需要 `admin.media.upload`；綁定需要 `admin.media.view` 和該設定群組的檢視、更新權限。沒有 `admin.media.manage_all` 時僅可綁定自己的附件。
 
-用戶端從 `GET /media?type=image&search=logo` 讀取圖片與 `references`。從 `GET /settings/{group}` 的 `public_images` 選取目標欄位，依原快照協定提交，例如 `values` 為 `{"logo":"media:42"}`。只支援 PNG、JPEG 與 WebP。透過設定 API 維護引用，避免直接改寫儲存。公開網址為 API 前綴下的 `/branding/42`，原下載介面仍須登入。引用未解除時刪除回傳 409；清空、替換或還原預設值解除最後一個引用後，公開網址回傳 404。
+用戶端從 `GET /media?type=image&search=logo` 讀取圖片與 `references`。從 `GET /settings/{group}` 的 `public_images` 選取目標欄位，依原快照協定提交，例如 `values` 為 `{"logo":"media:42"}`。只支援 PNG、JPEG 與 WebP。透過設定 API 維護引用，避免直接改寫儲存。公開網址為 API 前綴下的 `/branding/42`，原下載介面仍須登入。引用未解除時刪除回傳 409；清空、替換或還原預設值解除最後一個公開引用後，公開網址回傳 404。
 
 網站設定與後台外觀均支援還原應用程式預設值。「撤銷變更」只捨棄表單草稿；「還原預設值」確認後清除目前頁面欄位的持久化覆寫，重新整理後即可看到預設品牌與圖示。讀取 `GET /settings/{group}` 的 `data.resettable`，為真且具有該組檢視與更新權限時，向 `POST /settings/{group}/reset` 僅提交 `original`（完整 `data.values`）。欄位已鎖定或快照過期回傳 409。自訂 `SettingsPage` 預設關閉此功能，可宣告 `const RESETTABLE: bool = true;`，僅還原 `FIELDS` 列出的欄位。
 
@@ -369,6 +369,12 @@ customElements.define('admin-editor', class extends HTMLElement {
 `GET /notifications?page=1` 每頁列出本人的 20 筆後台訊息，附加 `&unread=1` 只看未讀。向 `/notifications/{uuid}/read` 傳送 `PUT` 標為已讀，傳送 `DELETE` 恢復未讀。兩者均傳回 204。
 
 ## 附件管理 {#media}
+
+### 使用個人頭像 {#avatar}
+
+在頭像選單的「個人資料」中按「更換頭像」，選取自己上傳的圖片。需要 `admin.media.view`，上傳和裁剪另需 `admin.media.upload`。裁剪會產生 PNG 副本。確認預覽再儲存，頂欄與使用者管理將顯示新頭像。移除只解除引用，原圖和裁剪副本仍保留在媒體庫。宿主管理個人資料時，此入口唯讀。
+
+`GET /me/profile` 與使用者目錄在已設定時傳回 `avatar_id`。向 `PUT /me/avatar` 提交 CSRF 權杖與 `{"original":null,"media_id":7}`，更換或移除時將 `original` 設為原編號，移除用 `media_id:null`。舊快照傳回 409。本人或有 `admin.users.manage` 的使用者透過 `GET /avatars/{user}/{record}` 讀取目前頭像的 PNG 縮圖。未登入、無權限或已替換的舊連結無法讀取。頭像引用不會公開發佈原檔，使用中的檔案不能刪除。依 `admin.api.avatar.update` 查詢操作記錄。
 
 升級後執行 `./artisan migrate` 建立 `admin_media`，使用 `./artisan admin:user 1` 同步內建管理員權限，將 `1` 換成實際管理員編號。附件寫入 `local` 磁碟，預設位於 `storage/app/private/admin/media`。請保持此目錄私有，多副本部署需共用此目錄。
 

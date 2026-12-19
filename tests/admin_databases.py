@@ -738,14 +738,35 @@ def run(root, binary, driver, require_modules=False, redis_cache=False):
         assert directory['assignments']==[dict(department=dept,position=job,primary=False)]
         client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access']})
         writer.call('media', expected=403)
-        client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
-        writer.call('me', expected=403)
         png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
         payload = b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="file.png"\r\nContent-Type: image/png\r\n\r\n'+png+b'\r\n--fixture--\r\n'
         headers = {'Content-Type':'multipart/form-data; boundary=fixture','X-CSRF-TOKEN':client.token,'Accept':'application/json'}
         with client.http.open(urllib.request.Request(client.base+'media',payload,headers),timeout=5) as response:
             assert response.status == 201
         assert client.call('media')['data'][0]['name']=='file.png'
+        avatar='me/avatar'
+        link='avatars/1/1'
+        change=dict(original=None,media_id=1)
+        client.call(avatar,'PUT',dict(media_id=1),422)
+        writer.call(avatar,'PUT',change,403)
+        client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access','admin.media.view']})
+        writer.call(avatar,'PUT',change,404)
+        race_updates(client,peer,avatar,[change,change],204)
+        assert peer.call('me/profile')['data']['avatar_id']==1
+        assert peer.call('media?user_id=1&usage=used')['data'][0]['references']==['@avatar.1']
+        assert writer.call('media?user_id=2')['data']==[]
+        peer.call('branding/1',expected=404)
+        writer.call(link,expected=403)
+        with peer.http.open(peer.base+link,timeout=5) as response:
+            assert response.headers['Content-Type']=='image/png' and 'no-store' in response.headers['Cache-Control']
+            assert response.read().startswith(b'\x89PNG')
+        peer.call('media/1','DELETE',expected=409)
+        client.call(avatar,'PUT',dict(original=1,media_id=None),204)
+        peer.call(link,expected=404)
+        events=client.call('audit?event=admin.api.avatar.update')['data']['items']
+        assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
+        client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
+        writer.call('me', expected=403)
         client.call('media/1','DELETE',expected=204)
         assert sql('SELECT COUNT(*) FROM admin_media')==['0']
         sql('DELETE FROM admin_role_users')

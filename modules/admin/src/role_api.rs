@@ -971,6 +971,8 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 accounts.insert(row.try_get::<i64>("id")?, account);
             }
         }
+        let avatars =
+            crate::media::avatars(&users.iter().map(|user| user.id).collect::<Vec<_>>()).await?;
         let items: Vec<_> = users.into_iter().map(|MemberRow{id,name,created_at}|{
             let status=access.status(id);
             let mut item=json!({
@@ -980,6 +982,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 "suspended":access.suspended.contains(&id),"can_export":export && !admins.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
             if timestamps {item["created_at"]=json!(created_at);}
+            if let Some(avatar)=avatars.get(&id) {item["avatar_id"]=json!(avatar);}
             if reset_password && accounts.contains_key(&id) && !access.protected.contains(&id) {item["can_reset_password"]=json!(true);}
             if view_devices && id != actor && !admins.contains(&id) {item["can_view_devices"]=json!(true);}
             #[cfg(feature="activitylog")]

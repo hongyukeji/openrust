@@ -335,7 +335,43 @@ function SignOut() {
     }}>{text.signOut}</Button>
 }
 
-type Account = { id: number; name: string; email: string; roles: string[]; editable: boolean }
+type Account = { id: number; avatar_id?:number; name: string; email: string; roles: string[]; editable: boolean }
+const avatarUrl=(user?:{id:number;avatar_id?:number})=>user?.avatar_id?`${api}/avatars/${user.id}/${user.avatar_id}`:undefined
+const [avatarTitle,avatarRemove,avatarNote,avatarConflict]=language==='zh-Hans'?
+    ['更换头像','移除头像','请选择自己上传的图片。头像仅供本人和后台用户管理员查看。','头像已更改，请重新选择。']:language==='zh-Hant'?
+    ['更換頭像','移除頭像','請選擇自己上傳的圖片。頭像僅供本人與後台使用者管理員檢視。','頭像已變更，請重新選擇。']:
+    ['Change avatar','Remove avatar','Choose your own image. Only you and user managers can view this avatar.','The avatar changed. Please select again.']
+
+function AvatarEditor({account,abilities,refresh}:{account:Account;abilities:string[];refresh:()=>void}){
+    const {message}=App.useApp()
+    const [selected,select]=useState<number>()
+    const [busy,setBusy]=useState(false)
+    const [crop,setCrop]=useState(false)
+    const policy=useUploadPolicy(!!selected&&abilities.includes('admin.media.upload'),true)
+    async function save(media_id:number|null){
+        if(busy)return
+        setBusy(true)
+        try{
+            await request('me/avatar','PUT',{original:account.avatar_id??null,media_id})
+            message.success(rowText.success);select(undefined);refresh()
+        }catch(e){
+            if(e instanceof RequestError&&e.status===409){message.warning(avatarConflict);select(undefined);refresh()}
+            else message.error((e as Error).message)
+        }finally{setBusy(false)}
+    }
+    return <div className="avatar-editor" style={{marginBottom:16}}>
+        <Space wrap>
+            {abilities.includes('admin.media.view')&&<PublicImage avatar={account.id} editable={!busy} abilities={abilities} onChange={v=>select(Number(v.slice(6)))}/>}
+            {account.avatar_id&&<Popconfirm title={avatarRemove} onConfirm={()=>save(null)}><Button disabled={busy}>{avatarRemove}</Button></Popconfirm>}
+        </Space>
+        {selected&&<div style={{marginTop:12}}><Space wrap>
+            <Avatar size={72} src={`${api}/media/${selected}/thumbnail`}/>
+            {abilities.includes('admin.media.upload')&&policy.accept?.includes('.png')&&<Button disabled={busy} onClick={()=>setCrop(true)}>{cropLabel}</Button>}
+            <Button type="primary" loading={busy} onClick={()=>save(selected)}>{rowText.save}</Button>
+        </Space></div>}
+        {selected&&crop&&<MediaCrop file={{id:selected,name:avatarTitle}} close={id=>{setCrop(false);if(id)select(id)}}/>}
+    </div>
+}
 
 function Profile({refresh,metadata}:{refresh:()=>void;metadata:PermissionLabels}) {
     const { message } = App.useApp()
@@ -367,7 +403,8 @@ function Profile({refresh,metadata}:{refresh:()=>void;metadata:PermissionLabels}
     useEffect(()=>{open()},[])
     const content=account ? <>
 
-                <div className="account-header"><Avatar size={52}>{account.name[0]}</Avatar><div><strong>{account.name}</strong><small>{account.email}</small></div></div>
+                <div className="account-header"><Avatar size={52} src={avatarUrl(account)}>{account.name[0]}</Avatar><div><strong>{account.name}</strong><small>{account.email}</small></div></div>
+                {account.editable&&<AvatarEditor account={account} abilities={abilities} refresh={()=>{void open();refresh()}}/>}
                 <Descriptions column={1} items={[
                     {key:'id' , label:'ID', children:account.id},
                     {key:'email', label:text.email, children:account.email},
@@ -536,7 +573,7 @@ function AccountMenu({user,passwordPath,items}:{user?:Account;passwordPath?:stri
             try {await request('logout','POST',{}); location.reload()} catch(e){message.error((e as Error).message)}
         }},
     ]}}><Button className="personal" type="text" aria-label={text.profile}>
-        <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span className="personal-name" title={user?.name}>{user?.name??text.profile}</span><DownOutlined/>
+        <Avatar size={30} src={avatarUrl(user)}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span className="personal-name" title={user?.name}>{user?.name??text.profile}</span><DownOutlined/>
     </Button></Dropdown>
 }
 
@@ -1139,7 +1176,7 @@ function dayBoundary(value:string,next=false){
     if(next)day.setDate(day.getDate()+1)
     return String(day.getTime()/1000)
 }
-const [pickImage,publishNote,references]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有引用后停止公开。','引用位置']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有引用後停止公開。','引用位置']:['Choose image','Saving publishes the image until the last reference is removed.','Used by']
+const [pickImage,publishNote,references,avatarLabel]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有公开引用后停止公开。','引用位置','头像']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有公開引用後停止公開。','引用位置','頭像']:['Choose image','Saving publishes the image until the last public reference is removed.','Used by','Avatar']
 
 function useUploadPolicy(enabled:boolean,images=false){
     const [policy,setPolicy]=useState<{extensions:string[];max_kib:number}>()
@@ -1153,7 +1190,7 @@ function useUploadPolicy(enabled:boolean,images=false){
     const hint=policy?`${accept} · ≤ ${policy.max_kib} KiB`:''
     return {accept,hint,check:(file:File)=>{if(policy&&file.size>policy.max_kib*1024)throw new Error(hint)}}
 }
-function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;onChange?:(v:string)=>void;abilities:string[];editable:boolean;id?:string}){
+function PublicImage({value='',onChange,abilities,editable,id,avatar}:{value?:string;onChange?:(v:string)=>void;abilities:string[];editable:boolean;id?:string;avatar?:number}){
     const [open,setOpen]=useState(false)
     const [search,setSearch]=useState('')
     const [result,setResult]=useState<Result<Attachment[]>>()
@@ -1169,10 +1206,11 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
         let active=true
         setError('');setResult(undefined)
         const params=new URLSearchParams({type:'image',page:String(page)})
+        if(avatar)params.set('user_id',String(avatar))
         if(search.trim())params.set('search',search.trim())
         request<Attachment[]>(`media?${params}`).then(r=>{if(active)setResult(r)}).catch(e=>{if(active)setError(e.message)})
         return ()=>{active=false}
-    },[open,page,search])
+    },[open,page,search,avatar])
     function choose(key:number){onChange?.(`media:${key}`);setOpen(false)}
     async function upload(file:File){
         setBusy(true);setError('')
@@ -1184,10 +1222,11 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
     }
     return <div className="public-image"><Space wrap>
         {key&&<Image width={54} height={40} style={{objectFit:'contain'}} src={`${api}/${canView?'media':'branding'}/${key}`}/>}
-        <Input id={id} value={value} allowClear placeholder="/images/logo.png" onChange={e=>onChange?.(e.target.value)}/>
-        {editable&&canView&&<Button onClick={()=>setOpen(true)}>{pickImage}</Button>}
+        {!avatar&&<Input id={id} value={value} allowClear placeholder="/images/logo.png" onChange={e=>onChange?.(e.target.value)}/>}
+        {editable&&canView&&<Button onClick={()=>setOpen(true)}>{avatar?avatarTitle:pickImage}</Button>}
     </Space>
     <Drawer open={open} title={pickImage} onClose={()=>setOpen(false)} closable={!busy}>
+        {avatar&&<p>{avatarNote}</p>}
         <Space wrap><Input.Search allowClear placeholder={moduleText.file} onSearch={s=>{setPage(1);setSearch(s)}}/>
             {abilities.includes('admin.media.upload')&&<><input hidden type="file" ref={input} accept={uploadPolicy.accept} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void upload(f)}}/><Button disabled={!uploadPolicy.accept} loading={busy} onClick={()=>input.current?.click()}>{moduleText.uploadFile}</Button><small>{uploadPolicy.hint}</small></>}
         </Space>
@@ -1208,7 +1247,7 @@ const [cropLabel,cropNote,saveCopy,widthLabel,heightLabel,cropError]=language===
     ['裁剪','拖动选区或输入像素坐标。副本保存到你的未归档文件。','另存为 PNG','宽度','高度','无法处理图片，请检查选区、图片尺寸及 PNG 上传限制。']:language==='zh-Hant'?
     ['裁剪','拖曳選區或輸入像素座標。副本儲存至你的未歸檔檔案。','另存為 PNG','寬度','高度','無法處理圖片，請檢查選區、圖片尺寸及 PNG 上傳限制。']:
     ['Crop','Drag to select or enter pixel coordinates. The copy goes to your unfiled files.','Save PNG copy','Width','Height','Check the selection, image dimensions and PNG upload limits.']
-function MediaCrop({file,close}:{file:Attachment;close:(id?:number)=>void}){
+function MediaCrop({file,close}:{file:Pick<Attachment,'id'|'name'>;close:(id?:number)=>void}){
     const [size,resize]=useState({width:0,height:0})
     const [box,select]=useState({x:0,y:0,width:0,height:0})
     const [busy,setBusy]=useState(false)
@@ -1410,7 +1449,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             {title:moduleText.type,dataIndex:'mime',search:false}, {title:moduleText.bytes,dataIndex:'bytes',search:false},
             {title:moduleText.uploader,dataIndex:'user_id',search:abilities.includes('admin.media.manage_all')?undefined:false,valueType:'digit',fieldProps:{min:1,precision:0,placeholder:'ID'}},
             {title:references,dataIndex:'usage',hideInTable:true,valueType:'select',valueEnum:{used,unused}},
-            {title:references,search:false,render:(_,row)=>row.references?.length?row.references.map(ref=><Tag key={ref}>{ref}</Tag>):<Tag>{unused}</Tag>},
+            {title:references,search:false,render:(_,row)=>row.references?.length?row.references.map(ref=><Tag key={ref}>{ref.replace(/^@avatar\./,`${avatarLabel} #`)}</Tag>):<Tag>{unused}</Tag>},
             {title:firstDay,dataIndex:'start',hideInTable:true,fieldProps:{type:'date','aria-label':firstDay}},
             {title:lastDay,dataIndex:'end',hideInTable:true,fieldProps:{type:'date','aria-label':lastDay}},
             {title:dimensionsLabel,dataIndex:'width',search:false,render:(_,row)=>row.width&&row.height?`${row.width} × ${row.height} px`:'—'},
@@ -1740,7 +1779,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@devices' && passwordPath==='me/password' ? <DeviceList/> :
                 resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
-                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory avatarUrl={avatarUrl} devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
                 menus && abilities && user!==undefined ? <Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={live} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}

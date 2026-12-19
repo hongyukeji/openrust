@@ -18,6 +18,12 @@ use std::{
 
 pub fn routes(router: &mut Router) {
     router
+        .get("/avatars/{user}/{record}", avatar)
+        .name("admin.api.avatar");
+    router
+        .put("/me/avatar", update_avatar)
+        .name("admin.api.avatar.update");
+    router
         .get("/media/{record}/thumbnail", thumbnail)
         .name("admin.api.media.thumbnail")
         .can("admin.media.view", &[]);
@@ -334,6 +340,10 @@ async fn store(
 
 async fn source(request: &mut Request) -> Result<openrust::image::Image, HttpError> {
     let (_, row) = find(request).await?;
+    image_source(&row).await
+}
+
+async fn image_source(row: &Row) -> Result<openrust::image::Image, HttpError> {
     if !matches!(
         row.try_get::<String>("mime")?.as_str(),
         "image/jpeg" | "image/png" | "image/webp"
@@ -356,18 +366,159 @@ async fn source(request: &mut Request) -> Result<openrust::image::Image, HttpErr
 }
 
 fn thumbnail(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let bytes = source(request)
+    Box::pin(async move { preview(source(request).await?).await })
+}
+
+async fn preview(image: openrust::image::Image) -> Result<Response, HttpError> {
+    let bytes = image
+        .scale(Some(192), Some(192))
+        .map_err(|_| openrust::abort(422))?
+        .to_bytes()
+        .await
+        .map_err(|_| openrust::abort(422))?;
+    Ok(Response::new(bytes)
+        .with_header("content-type", "image/png")
+        .with_header("cache-control", "private, no-store")
+        .with_header("x-content-type-options", "nosniff"))
+}
+
+// 设置分组的登记语法不允许 @。私有引用沿用媒体占用与删除保护，但绝不发布原文件。
+const AVATAR: &str = "@avatar";
+
+pub(super) async fn avatars(ids: &[i64]) -> Result<BTreeMap<i64, i64>, HttpError> {
+    let mut result = BTreeMap::new();
+    if !ids.is_empty() {
+        for row in Db::table("admin_media_references")?
+            .r#where("settings_group", "=", AVATAR)
+            .where_in(
+                "field_name",
+                ids.iter().map(|id| id.to_string().into()).collect(),
+            )
+            .get_rows()
             .await?
-            .scale(Some(192), Some(192))
-            .map_err(|_| openrust::abort(422))?
-            .to_bytes()
-            .await
-            .map_err(|_| openrust::abort(422))?;
-        Ok(Response::new(bytes)
-            .with_header("content-type", "image/png")
-            .with_header("cache-control", "private, no-store")
-            .with_header("x-content-type-options", "nosniff"))
+        {
+            if let Ok(id) = row.try_get::<String>("field_name")?.parse() {
+                result.insert(id, row.try_get("media_id")?);
+            }
+        }
+    }
+    Ok(result)
+}
+
+fn avatar(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = crate::role_api::id(request, "user")?;
+        if crate::profile::account(request).await? != user {
+            Gate::authorize(request, "admin.users.manage", &[]).await?;
+        }
+        let id = crate::role_api::id(request, "record")?;
+        if avatars(&[user]).await?.get(&user) != Some(&id) {
+            return Err(HttpError::NotFound);
+        }
+        let row = Db::table("admin_media")?
+            .r#where("user_id", "=", user)
+            .r#where("id", "=", id)
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        preview(image_source(&row).await?).await
+    })
+}
+
+fn update_avatar(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if !crate::profile::editable()? {
+            return Err(HttpError::NotFound);
+        }
+        let user = crate::profile::account(request).await?;
+        let body = request.json_field(None).await?.unwrap_or_default();
+        let field = |key: &str| match body.get(key) {
+            Some(serde_json::Value::Null) => Ok(None),
+            Some(value) => value
+                .as_i64()
+                .filter(|n| *n > 0)
+                .map(Some)
+                .ok_or_else(|| openrust::abort(422)),
+            None => Err(openrust::abort(422)),
+        };
+        if body.as_object().is_none_or(|m| m.len() != 2) {
+            return Err(openrust::abort(422).into());
+        }
+        let original = field("original")?;
+        let next = field("media_id")?;
+        if let Some(id) = next {
+            Gate::authorize(request, "admin.media.view", &[]).await?;
+            let row = Db::table("admin_media")?
+                .r#where("id", "=", id)
+                .r#where("user_id", "=", user)
+                .first_row()
+                .await?
+                .ok_or(HttpError::NotFound)?;
+            // 先验证实际内容可按缩略图限制解码，避免用坏图覆盖旧头像。
+            preview(image_source(&row).await?).await?;
+        }
+        let mut tx = crate::role_api::begin_access_change().await?;
+        tx.table("users")
+            .select(["id"])
+            .r#where("id", "=", user)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        if let Some(id) = next {
+            tx.table("admin_media")
+                .r#where("id", "=", id)
+                .r#where("user_id", "=", user)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .ok_or(HttpError::NotFound)?;
+        }
+        let key = user.to_string();
+        let current = tx
+            .table("admin_media_references")
+            .r#where("settings_group", "=", AVATAR)
+            .r#where("field_name", "=", key.as_str())
+            .lock_for_update()
+            .first_row()
+            .await?
+            .map(|row| row.try_get::<i64>("media_id"))
+            .transpose()?;
+        if current != original {
+            return Err(openrust::abort(409).into());
+        }
+        if current != next {
+            if current.is_some() {
+                tx.table("admin_media_references")
+                    .r#where("settings_group", "=", AVATAR)
+                    .r#where("field_name", "=", key.as_str())
+                    .delete()
+                    .await?;
+            }
+            if let Some(id) = next {
+                tx.table("admin_media_references")
+                    .insert(&[BTreeMap::from([
+                        ("settings_group".into(), AVATAR.into()),
+                        ("field_name".into(), key.into()),
+                        ("media_id".into(), id.into()),
+                    ])])
+                    .await?;
+            }
+        }
+        tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(crate::panel::ActionInfo(
+                if next.is_some() {
+                    "set_avatar"
+                } else {
+                    "clear_avatar"
+                },
+                next.or(original).into_iter().collect(),
+            ));
+        Ok(Response::no_content())
     })
 }
 
@@ -490,6 +641,7 @@ pub(super) fn published(request: &mut Request) -> HttpFuture<'_, Result<Response
             .ok_or(HttpError::NotFound)?;
         let mut refs = Db::table("admin_media_references")?
             .select(["media_id"])
+            .r#where("settings_group", "!=", AVATAR)
             .r#where("media_id", "=", id);
         let row = Db::table("admin_media")?
             .where_in_sub("id", &mut refs)?
@@ -519,7 +671,7 @@ fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             crate::panel::bulk_ids(request).await?
         };
         let user = restriction(request).await?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = crate::role_api::begin_access_change().await?;
         let keys = || ids.iter().copied().map(Into::into).collect();
         let mut files = tx.table("admin_media").where_in("id", keys());
         if let Some(user) = user {
@@ -541,7 +693,7 @@ fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .await?
             .is_some()
         {
-            return Err(openrust::abort_with(409, "图片仍被设置引用，请先替换或移除引用").into());
+            return Err(openrust::abort_with(409, "图片仍在使用，请先替换或移除引用").into());
         }
         // 在同一事务内撤销可见性并登记清理。提交前不触碰磁盘，回滚时原件仍可下载。
         let mut pending = Vec::new();
