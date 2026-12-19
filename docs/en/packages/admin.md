@@ -608,6 +608,26 @@ Run `./artisan make:admin-resource Article --generate --exclude=author_id,status
 
 Remove `--dry-run` to write the files. If the resource exists, the preview reports identical content or the first differing line without printing your existing source. Generation refuses to overwrite it. Merge the proposed changes into your customized resource manually.
 
+### Generate pages, dashboard widgets and actions {#generate-components}
+
+Use one PascalCase name with or without the Page, Widget or Action suffix. Each command works in the application or a business module.
+
+```sh
+./artisan make:admin-page Warehouse
+./artisan make:admin-widget Restock --module=Shop
+./artisan make:admin-action Approve --module=Shop --dry-run
+```
+
+The first command writes to `app/admin/pages/`. Module pages, widgets and actions live under `modules/shop/src/admin/{pages,widgets,actions}/`. Pages and widgets both use `Page::blocks`. Scope the data to the current request. After compiling, grant `admin.pages.warehouse-page.view` and `admin.pages.restock-widget.view` separately. A widget starts at position 100. Change `DASHBOARD_ORDER` to move it.
+
+Remove `--dry-run` after reviewing conflicts. The generated action denies execution by default. Implement the handler and add the action to the target Shop resource as shown, keeping existing actions. Recompile and grant the resource’s `approve` permission where appropriate. For application actions the path starts at `crate::app::admin`.
+
+```rust
+const ACTIONS: &'static [openrust_admin::Action] = &[
+    crate::admin::actions::approve_action::ACTION,
+];
+```
+
 ### Resource write hooks {#write-hooks}
 
 Implement only the hooks you need on `Resource`. For creates, partial updates and Excel imports, the panel checks form fields and permissions before calling `before_validate` once per submitted field in form order. You can change only the current value. Validation and dictionary checks still apply. The blog trims article titles this way.

@@ -608,6 +608,26 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 去掉 `--dry-run` 才写入。目标已存在时，预览报告内容相同或首次差异所在行，不输出原文件。实际生成拒绝覆盖，请将需要的字段手动合并到定制资源。
 
+### 生成页面、工作台区块与动作 {#generate-components}
+
+应用和业务模块都可以使用以下命令。使用单个 PascalCase 名称，可带或省略末尾的 Page、Widget、Action。
+
+```sh
+./artisan make:admin-page Warehouse
+./artisan make:admin-widget Restock --module=Shop
+./artisan make:admin-action Approve --module=Shop --dry-run
+```
+
+第一条在应用的 `app/admin/pages/` 生成页面。模块的页面、区块与动作分别放在 `modules/shop/src/admin/{pages,widgets,actions}/`。页面和区块复用 `Page::blocks`。按当前请求限定数据范围，编译后分别授予 `admin.pages.warehouse-page.view` 和 `admin.pages.restock-widget.view`。区块默认顺序为 100，可调整 `DASHBOARD_ORDER`。
+
+预览无冲突后去掉 `--dry-run`。动作模板默认拒绝执行。实现业务逻辑后，在 Shop 的目标资源中显式加入下面的动作，保留其他已有动作。重新编译并按需授予该资源的 `approve` 权限。应用内的路径从 `crate::app::admin` 开始。
+
+```rust
+const ACTIONS: &'static [openrust_admin::Action] = &[
+    crate::admin::actions::approve_action::ACTION,
+];
+```
+
 ### 资源写入钩子 {#write-hooks}
 
 在 `impl Resource` 中只实现需要的步骤。普通创建、局部更新和 Excel 导入先检查表单字段和字段权限，再按表单顺序把本次提交的字段逐个交给 `before_validate`。只能修改当前值，修改后仍要通过规则和字典校验。例如博客会去掉标题两端空白。

@@ -608,6 +608,26 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 移除 `--dry-run` 才會寫入。若目標已存在，預覽會指出內容相同或首次差異所在行，不輸出原檔。實際產生時拒絕覆蓋，請將需要的欄位手動合併到自訂資源。
 
+### 產生頁面、工作台區塊與動作 {#generate-components}
+
+應用程式和業務模組都可以使用以下指令。使用單一 PascalCase 名稱，可加上或省略結尾的 Page、Widget、Action。
+
+```sh
+./artisan make:admin-page Warehouse
+./artisan make:admin-widget Restock --module=Shop
+./artisan make:admin-action Approve --module=Shop --dry-run
+```
+
+第一條在應用程式的 `app/admin/pages/` 產生頁面。模組的頁面、區塊與動作分別放在 `modules/shop/src/admin/{pages,widgets,actions}/`。頁面和區塊共用 `Page::blocks`。依目前請求限定資料範圍，編譯後分別授予 `admin.pages.warehouse-page.view` 和 `admin.pages.restock-widget.view`。區塊預設順序為 100，可調整 `DASHBOARD_ORDER`。
+
+預覽無衝突後移除 `--dry-run`。動作範本預設拒絕執行。實作業務邏輯後，在 Shop 的目標資源中明確加入以下動作，保留其他現有動作。重新編譯並視需要授予該資源的 `approve` 權限。應用程式內的路徑從 `crate::app::admin` 開始。
+
+```rust
+const ACTIONS: &'static [openrust_admin::Action] = &[
+    crate::admin::actions::approve_action::ACTION,
+];
+```
+
 ### 資源寫入掛鉤 {#write-hooks}
 
 在 `impl Resource` 中只實作需要的步驟。一般新增、局部更新和 Excel 匯入先檢查表單欄位及權限，再依表單順序將這次提交的欄位逐一交給 `before_validate`。只能修改目前的值，修改後仍須通過規則和字典驗證。例如部落格會去掉標題兩端空白。

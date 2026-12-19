@@ -476,6 +476,14 @@ struct Entry {
     actions: &'static [Action],
 }
 
+const STANDARD_ACTIONS: [&str; 5] = ["view_any", "view", "create", "update", "delete"];
+
+pub(crate) fn reserved_action(key: &str) -> bool {
+    STANDARD_ACTIONS.contains(&key)
+        || TRASH_ACTIONS.contains(&key)
+        || matches!(key, "export" | "import")
+}
+
 const TRASH_ACTIONS: [&str; 3] = ["view_trashed", "restore_deleted", "force_delete"];
 
 impl Entry {
@@ -487,7 +495,7 @@ impl Entry {
     }
 
     fn names(&self) -> impl Iterator<Item = String> + '_ {
-        ["view_any", "view", "create", "update", "delete"]
+        STANDARD_ACTIONS
             .into_iter()
             .filter(|op| self.writable || !matches!(*op, "create" | "update"))
             .chain(TRASH_ACTIONS.into_iter().filter(|_| self.trash))
@@ -871,8 +879,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             protected.push(key);
         }
     }
-    let mut actions =
-        std::collections::BTreeSet::from(["view_any", "view", "create", "update", "delete"]);
+    let mut actions = std::collections::BTreeSet::from(STANDARD_ACTIONS);
     let valid_selection = |fields: &[&Field]| {
         let mut selected = std::collections::BTreeSet::new();
         fields

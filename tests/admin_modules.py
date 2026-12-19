@@ -26,6 +26,11 @@ def shop_http(root, binary, env, db, call):
         client = Client(port, 'admin', '/api')
         menu = {r['resource']:r for r in client.call('menus')['data']}
         assert menu['low-stock']['dashboard_order'] == 20
+        assert 'warehouse-page' in menu and 'inventory-page' in menu
+        assert menu['restock-widget']['dashboard_order']==100
+        for key,title in [('inventory-page','Inventory'),('restock-widget','Restock')]:
+            block,=client.call('schemas/'+key)['data']['blocks']
+            assert block==dict(type='text',title=title,body=title+' custom content'),block
         assert menu['low-stock']['group'] == menu['products']['group'] == '商城'
 
         def low_stock():
@@ -47,6 +52,9 @@ def shop_http(root, binary, env, db, call):
         path = f'products/{record}'
         item = client.call(path)['data']
         assert item['title'] == '茶杯' and item['revision'] == 1
+        assert [a['name'] for a in client.call('schemas/products')['data']['custom']]==['approve']
+        client.call(path+'/actions/approve','POST',{'versions':{str(record):1}},403)
+        assert client.call(path)['data']==item
         assert record==2 and item['variants']==[dict(id=2,sku='Blue',price=990)]
         client.call(path,'PATCH',dict(stock=999,versions={'2':1},variants=[dict(id=1,sku='Private',price=2)]),422)
         client.call(path,'PATCH',dict(stock=999,versions={'2':1},variants=[dict(id=3,sku='Case',price=2)]),422)
@@ -61,6 +69,40 @@ def shop_http(root, binary, env, db, call):
         assert connection.execute('SELECT owner_type,sku FROM shop_variants ORDER BY id').fetchall()==[('other','Private'),('Product','Case')]
         assert connection.execute('SELECT author_id,title FROM products').fetchall() == [(2,'其他商户')]
     print('Shop generated CRUD, ownership, hooks, inventory dashboard PASS')
+
+
+def make_components(root,src,call):
+    for reserved in ('Update','ViewAnyAction','ForceDelete','Import','Export'):
+        call('make:admin-action',reserved,'--module=Shop',fail=True)
+    for kind,directory,name,slug in [
+        ('page','pages','Inventory','inventory_page'),
+        ('widget','widgets','Restock','restock_widget'),
+        ('action','actions','Approve','approve_action'),
+    ]:
+        command='make:admin-'+kind
+        assert '--module' in call('help',command) and '--dry-run' in call('help',command)
+        call(command,'../Bad',fail=True)
+        call(command,'Other/Nested',fail=True)
+        call(command,name,'--module=Unknown',fail=True)
+        args=(command,name,'--module=Shop')
+        file=src/'admin'/directory/(slug+'.rs')
+        prior={p:p.read_bytes() for p in src.rglob('*.rs')}
+        preview=call(*args,'--dry-run')
+        assert file.name in preview and prior=={p:p.read_bytes() for p in src.rglob('*.rs')}
+        call(*args)
+        assert file.is_file() and '内容相同' in call(*args,'--dry-run')
+        assert file.name in call(command,name+kind.title(),'--module=Shop','--dry-run')
+        source=file.read_text()
+        if kind!='action':
+            source=source.replace('请按当前用户的数据范围加载区块内容。',name+' custom content')
+        file.write_text(source+'\n// 商城保留定制\n')
+        after={p:p.read_bytes() for p in src.rglob('*.rs')}
+        conflict=call(*args,'--dry-run')
+        assert '冲突' in conflict and '商城保留定制' not in conflict
+        call(*args,fail=True)
+        assert after=={p:p.read_bytes() for p in src.rglob('*.rs')}
+    call('make:admin-page','Warehouse')
+    assert (root/'app/admin/pages/warehouse_page.rs').is_file()
 
 
 def run(root, binary):
@@ -193,7 +235,8 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         prefix = product.read_text().split('    // 授权前', 1)[0]
         assert 'Field::new("stock"' in prefix and 'Field::new("summary"' not in prefix
         extension = Path(__file__).parent / 'fixtures/admin/shop.stub'
-        product.write_text(prefix + extension.read_text())
+        make_components(root,src,call)
+        product.write_text(prefix + "    const ACTIONS: &'static [openrust_admin::Action] = &[crate::admin::actions::approve_action::ACTION];\n" + extension.read_text())
         customized = {p:p.read_bytes() for p in src.rglob('*.rs')}
         preview = call(*make,'--dry-run')
         assert '冲突' in preview and 'LowStock' not in preview

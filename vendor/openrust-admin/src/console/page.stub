@@ -1,0 +1,20 @@
+use openrust::http::{HttpError, HttpFuture, Request};
+use openrust_admin::{Block, Page};
+
+pub struct {{class}};
+
+openrust_admin::register_page!({{class}});
+
+impl Page for {{class}} {
+    const PATH: &'static str = "{{path}}";
+    const LABEL: &'static str = "{{name}}";
+{{order}}
+    fn blocks(_request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async {
+            Ok(vec![Block::Text {
+                title: Self::LABEL.into(),
+                body: "请按当前用户的数据范围加载区块内容。".into(),
+            }])
+        })
+    }
+}

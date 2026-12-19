@@ -1,0 +1,9 @@
+use openrust_admin::Action;
+
+// 在目标资源的 ACTIONS 中显式绑定。实现前拒绝执行，避免空操作返回成功。
+pub const ACTION: Action = Action {
+    name: "{{key}}",
+    label: "{{name}}",
+    fields: &[],
+    handle: |_query, _input| Box::pin(async { Err(openrust::abort(403).into()) }),
+};

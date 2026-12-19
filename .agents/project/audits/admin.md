@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 页面、区块和动作生成 {#component-generators}
+
+基于 `fd7f6822f`。对照 [Filament 页面](https://filamentphp.com/docs/4.x/navigation/custom-pages)、[工作台](https://filamentphp.com/docs/4.x/widgets/overview)和[模块命令](https://laravelmodules.com/docs/12/advanced/artisan-commands)，共用现有资源生成器的源码锁、登记与冲突检查，没有第二套发现或授权机制。应用用 `register_extension!`，Shop 在本模块登记。工作台复用页面和 `DASHBOARD_ORDER`。动作需要显式绑定，默认返回 403。
+
+- 守卫 `cargo build --locked --features admin,blog,forum`，随后 `tests/admin_modules.py <制品> --compile`，源码来自独立索引 `857ac3e9f`。真实 `make:admin-page Warehouse` 和 Shop 下的 `make:admin-page Inventory`、`make:admin-widget Restock`、`make:admin-action Approve` 均写入预定目录。核对帮助、带后缀、未知模块、越界名、内置动作名、预览无写入、冲突不泄露且重跑不覆盖。重编后在 SQLite HTTP 检查菜单、顺序、定制文本、产品动作注册、403 及原版本不变。沿用原有生成模型、模块迁移和主子表回归。
+- `--package openrust-admin --all-features`、`--no-default-features` 和 `--final-checks`。两种组合分别通过 54 和 42 项，显式忽略手工预览 3 和 2 项。`tests/admin_relations.py` 真实 Chromium 四种宽度回归通过。三语内容、构建、浏览器及双基址各 6912 链接通过。上述命令均为退出 0。证据 `target/tmp/admin-relations/{combined42,quick42,shop42,b42-*,browser42,docs42}.log`。未验 Windows、在线生成、任意业务处理器和第三方宿主。
+
 ## 2026-12-20 内置页面和纯 API 双进程往返 {#two-clients}
 
 `97e619124` 后只增加消费者回归。复用同批 `cargo build --locked --features admin,blog,forum` 和 `--features blog,forum` 两份制品。使用不同端口、独立会话和同一隔离应用目录。命令均从构建守卫传入，MySQL 和 PostgreSQL 分别由 `tests/mysql_acceptance.py --` 和 `tests/postgres_acceptance.py --` 创建临时容器。没有连接用户数据库。

@@ -16,17 +16,32 @@ use std::{fs, path::Path};
 
 struct Make(CommandDefinition);
 
-pub fn commands() -> Result<(), ConsoleError> {
-    let syntax = clap::Command::new("make:admin-resource")
-        .about("根据已编译的模型创建管理资源")
-        .arg(clap::Arg::new("model").required(true))
-        .arg(clap::Arg::new("module").long("module"))
+struct Component {
+    definition: CommandDefinition,
+    directory: &'static str,
+    suffix: &'static str,
+    template: &'static str,
+}
+
+fn options(command: clap::Command) -> clap::Command {
+    command
+        .arg(
+            clap::Arg::new("module")
+                .long("module")
+                .help("生成到指定业务模块"),
+        )
         .arg(
             clap::Arg::new("dry-run")
                 .long("dry-run")
                 .action(clap::ArgAction::SetTrue)
-                .help("预览资源源码、模块登记与冲突，不写入文件"),
+                .help("预览源码、模块登记与冲突，不写入文件"),
         )
+}
+
+pub fn commands() -> Result<(), ConsoleError> {
+    let syntax = clap::Command::new("make:admin-resource")
+        .about("根据已编译的模型创建管理资源")
+        .arg(clap::Arg::new("model").required(true))
         .arg(
             clap::Arg::new("exclude")
                 .long("exclude")
@@ -47,7 +62,117 @@ pub fn commands() -> Result<(), ConsoleError> {
                 .action(clap::ArgAction::SetTrue)
                 .help("结合实际数据库列生成字段和表单规则"),
         );
-    Artisan::add(Box::new(Make(CommandDefinition::new(syntax))))
+    Artisan::add(Box::new(Make(CommandDefinition::new(options(syntax)))))?;
+    for (command, about, directory, suffix, template) in [
+        (
+            "make:admin-page",
+            "创建管理页面",
+            "pages",
+            "Page",
+            include_str!("page.stub"),
+        ),
+        (
+            "make:admin-widget",
+            "创建工作台区块",
+            "widgets",
+            "Widget",
+            include_str!("page.stub"),
+        ),
+        (
+            "make:admin-action",
+            "创建待绑定的资源动作",
+            "actions",
+            "Action",
+            include_str!("action.stub"),
+        ),
+    ] {
+        let syntax = options(
+            clap::Command::new(command).about(about).arg(
+                clap::Arg::new("name")
+                    .required(true)
+                    .help("顶层 PascalCase 名称"),
+            ),
+        );
+        Artisan::add(Box::new(Component {
+            definition: CommandDefinition::new(syntax),
+            directory,
+            suffix,
+            template,
+        }))?;
+    }
+    Ok(())
+}
+
+impl ArtisanCommand for Component {
+    fn definition(&self) -> &CommandDefinition {
+        &self.definition
+    }
+
+    fn handle<'a>(
+        &'a self,
+        app: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let raw = input.matches().get_one::<String>("name").expect("必填名称");
+            let name = raw.strip_suffix(self.suffix).unwrap_or(raw);
+            let mut parts = source_name_parts(name, "请使用 PascalCase 名称")?;
+            if parts.next() != Some(name) || parts.next().is_some() {
+                return Err(ConsoleError::new("请提供单个顶层名称"));
+            }
+            let class = format!("{name}{}", self.suffix);
+            let module = snake_case(&class);
+            let key = snake_case(name);
+            if self.directory == "actions" && crate::resources::reserved_action(&key) {
+                return Err(ConsoleError::new("请更换名称，不能使用资源内置动作名"));
+            }
+            let slug = module.replace('_', "-");
+            if slug.len() > 100 || !crate::resources::valid_path(&slug) {
+                return Err(ConsoleError::new(
+                    "请检查后台组件名称，生成路径不能超过 100 个字符",
+                ));
+            }
+            let order = if self.directory == "widgets" {
+                "    const DASHBOARD_ORDER: Option<u16> = Some(100);\n"
+            } else {
+                ""
+            };
+            let source = self
+                .template
+                .replace("{{order}}", order)
+                .replace("{{class}}", &class)
+                .replace("{{name}}", name)
+                .replace("{{path}}", &slug)
+                .replace("{{key}}", &key);
+            let preview = input.matches().get_flag("dry-run");
+            let path = install(
+                app.base_path(),
+                input.matches().get_one::<String>("module"),
+                self.directory,
+                &module,
+                &source,
+                preview,
+                output,
+            )?;
+            if !preview {
+                let next = if self.directory == "actions" {
+                    format!(
+                        "请实现处理逻辑并将 actions::{module}::ACTION 加入目标 Resource::ACTIONS，重新编译后授权。"
+                    )
+                } else {
+                    format!("请定制区块内容，重新编译后授予 admin.pages.{slug}.view 权限。")
+                };
+                output.info(&format!(
+                    "已生成 {}。{next}",
+                    path.strip_prefix(app.base_path())
+                        .unwrap_or(&path)
+                        .display()
+                ));
+            }
+            Ok(0)
+        })
+    }
 }
 
 impl ArtisanCommand for Make {
@@ -141,6 +266,7 @@ impl ArtisanCommand for Make {
             let path = install(
                 app.base_path(),
                 input.matches().get_one::<String>("module"),
+                "resources",
                 &format!("{name}_resource"),
                 &source,
                 preview,
@@ -242,6 +368,7 @@ fn field(meta: &Value, column: &Column) -> Option<String> {
 fn install(
     root: &Path,
     target: Option<&String>,
+    directory: &str,
     module: &str,
     source: &str,
     preview: bool,
@@ -255,13 +382,13 @@ fn install(
         None => root.join("app"),
     };
     let admin = app.join("admin");
-    let resources = admin.join("resources");
-    let path = resources.join(format!("{module}.rs"));
+    let folder = admin.join(directory);
+    let path = folder.join(format!("{module}.rs"));
     let mut changes = Vec::new();
     for (dir, name, feature) in [
         (&app, "admin", target.is_none().then_some("admin-api")),
-        (&admin, "resources", None),
-        (&resources, module, None),
+        (&admin, directory, None),
+        (&folder, module, None),
     ] {
         let file = dir.join(if target.is_some() && dir == &app {
             "lib.rs"
