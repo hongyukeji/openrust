@@ -55,6 +55,8 @@ Cargo 套件名為 `openrust-admin`，Rust 中使用 `openrust_admin`。從 `mod
 
 在「使用者管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。
 
+手機上點擊篩選按鈕即可展開或收合狀態、角色、群組和可用的任職與日期條件。收合後保留條件，按鈕會顯示生效的條件數。點擊重設清除條件。獨立編輯頁的儲存與返回清單按鈕在捲動時保留在頁面底部。
+
 「使用者分組」與使用者管理共用 `admin.users.manage`。執行 `./artisan migrate` 後，向 `POST /roles/groups` 提交 `{"name":"編輯部","code":"editors","enabled":true}`，可附加 `description`。識別碼僅接受 1～64 位英文字母、數字、底線或短橫線，統一儲存為小寫。用 `GET /roles/groups` 查看人數，向 `/roles/groups/{record}` 傳送 `PUT` 更新或 `DELETE` 刪除空組。查詢組內成員與候選人用 `GET /roles/groups/{record}/members` 與 `GET /roles/groups/{record}/candidates`，支援 `search`、`page` 和 `per_page`。向成員位址傳送 `PUT` 加入或 `DELETE` 移出，本文 `{"ids":[1,2]}`，每批最多 100 個不重複的使用者編號，整批成功或回滾。停用後只可移出。分組不授予角色或後台存取權。
 
 用 `GET /roles/groups?member_id=2` 查詢成員所屬分組，人數仍為各組總人數。向 `POST /roles/groups/{record}/transfer/{destination}` 提交 `{"ids":[1,2]}` 可整批遷移成員。來源組可停用，目標必須是另一個啟用組。成員已移出、已在目標組或目標已停用時回傳 409，整批回滾。稽核記錄來源 `record`、目標 `destination` 和遷移成功的 `ids`。

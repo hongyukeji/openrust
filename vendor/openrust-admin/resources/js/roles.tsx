@@ -313,6 +313,10 @@ const createdLabels:Record<typeof language,string>={
 }
 type MemberQuery={page:number;size:number;search:string;login?:string;role?:string;group?:string;assignment?:string;status?:string;sort?:string;from?:string;through?:string}
 const [createdFrom,createdThrough]=language==='zh-Hans'?['创建起日','创建止日']:language==='zh-Hant'?['建立起日','建立迄日']:['Created from','Created through']
+const filterLabels:Record<typeof language,string>={
+    'zh-Hans':'筛选','zh-Hant':'篩選',en:'Filters',ja:'絞り込み',ko:'필터',fr:'Filtres',de:'Filter',es:'Filtros',pt:'Filtros',
+    it:'Filtri',ru:'Фильтры',ar:'تصفية',hi:'फ़िल्टर',id:'Filter',vi:'Bộ lọc',th:'ตัวกรอง',tr:'Filtreler',nl:'Filters',
+}
 const resetLabels:Record<typeof language,string>={
     'zh-Hans':'重置','zh-Hant':'重設',en:'Reset',ja:'リセット',ko:'초기화',fr:'Réinitialiser',de:'Zurücksetzen',es:'Restablecer',pt:'Redefinir',
     it:'Reimposta',ru:'Сбросить',ar:'إعادة ضبط',hi:'रीसेट',id:'Atur ulang',vi:'Đặt lại',th:'รีเซ็ต',tr:'Sıfırla',nl:'Herstellen',
@@ -327,6 +331,8 @@ type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];
 export function MemberDirectory({request,download,policy,devices,avatarUrl}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>;devices:(user:User)=>React.ReactNode;avatarUrl:(user:User)=>string|undefined}) {
     const {message}=App.useApp()
     const [query,setQuery]=useState(memberQuery)
+    const [filters,showFilters]=useState(false)
+    const activeFilters=[query.status,query.role,query.group,query.assignment,query.from,query.through].filter(Boolean).length
     const [result,setResult]=useState<Directory & {total:number}>()
     const [error,setError]=useState('')
     const [selected,setSelected]=useState<number>()
@@ -452,6 +458,10 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
         <div className="member-tools">
             <Input.Search allowClear autoComplete="off" value={search} onChange={e=>setSearch(e.target.value)} aria-label={placeholder} placeholder={placeholder}
                 onSearch={v=>setQuery({...query,page:1,search:byLogin?'':v.trim(),login:byLogin?v.trim():undefined})}/>
+            <Button className="member-expand" aria-expanded={filters} aria-controls="member-choices" onClick={()=>showFilters(!filters)}>
+                <span>{filterLabels[language]}{activeFilters>0&&" ("+activeFilters+")"}</span>
+            </Button>
+            <div id="member-choices" className={filters?'expanded':''}>
             <Select allowClear aria-label={moduleText.status} placeholder={moduleText.status} value={query.status} options={Object.entries(statuses).map(([value,label])=>({value,label}))} onChange={status=>setQuery({...query,status,page:1})}/>
             <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
             <Select className="member-group-filter" allowClear showSearch={{optionFilterProp:'label'}} aria-label={groupLabel} placeholder={groupLabel} value={query.group} options={[{value:'0',label:ungrouped},...(result?.groups??[]).map(g=>({value:String(g.id),label:groupName(g)}))]} onChange={group=>setQuery({...query,group,page:1})}/>
@@ -460,6 +470,7 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
                 <label>{createdFrom}<Input type="date" max={query.through} value={query.from??''} onChange={e=>setQuery({...query,page:1,from:e.target.value})}/></label>
                 <label>{createdThrough}<Input type="date" min={query.from} value={query.through??''} onChange={e=>setQuery({...query,page:1,through:e.target.value})}/></label>
             </Space>}
+            </div>
             <Button onClick={()=>{setChecked([]);setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
             {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>

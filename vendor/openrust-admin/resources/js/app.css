@@ -107,6 +107,15 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .overview {display:grid;gap:20px}
 .greeting {min-height:62px}
 .greeting small {display:block;margin-top:5px}
+.last-login {display:flex;align-items:baseline;gap:8px;margin-inline-start:auto;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}
+.editor-actions {display:flex;align-items:center;gap:12px;background:var(--paper);border-top:1px solid var(--line);padding-block:12px;position:sticky;bottom:0;z-index:2}
+@media(max-width:767px){
+    .greeting {flex-wrap:wrap;justify-content:space-between}
+    .last-login {order:1;width:100%;gap:6px}
+    .last-login small {margin-top:0}
+    .editor-actions {padding-bottom:max(12px,env(safe-area-inset-bottom))}
+    .editor-actions .ant-btn {flex:1;height:40px}
+}
 .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:18px}
 .metrics>a {display:flex;justify-content:space-between;align-items:center;padding:20px 22px;color:var(--ink);transition:box-shadow .2s,transform .2s}
 .metrics>a:hover {transform:translateY(-2px);box-shadow:0 6px 18px #1129410d}
@@ -127,7 +136,7 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .task-row button:hover {color:var(--accent)}
 .task-row:has(input:checked) button {text-decoration:line-through;color:var(--muted)}
 .task-row .ant-tag {flex:none}
-.shortcuts {display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:6px}
+.shortcuts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .shortcuts a {display:flex;flex-direction:column;gap:9px;align-items:center;text-align:center;color:var(--ink);font-size:13px;padding:12px 3px;border-radius:10px}
 .shortcuts a:hover,.legend a:hover,.message-link:hover {background:var(--soft);color:var(--accent)}
 .shortcuts .tile-icon {width:39px;height:39px;border-radius:10px;font-size:19px}
@@ -163,6 +172,16 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .member-tools .ant-input-search {flex:1 1 200px;min-width:0}
 .member-tools .ant-select {flex:0 1 150px;min-width:0}
 .member-compact-status {display:none}
+.member-tools #member-choices {display:contents}
+.member-tools .member-expand {display:none}
+@media(max-width:767px){
+    .member-tools .member-expand {display:inline-flex}
+    .member-tools #member-choices:not(.expanded) {display:none}
+    .member-tools .ant-input-group-wrapper,.member-tools .ant-input-search {width:100%}
+    .member-tools {justify-content:flex-start;margin-bottom:0;gap:8px}
+    .member-tools .ant-btn-primary {margin-inline-start:auto}
+    .page-body .member-grid .ant-pro-table-list-toolbar-container {gap:0;padding-block:10px}
+}
 @media(max-width:600px){
     .page-body .member-grid .ant-pagination {justify-content:center;row-gap:8px;width:100%}
     .page-body .member-grid .ant-pagination .ant-pagination-options {display:flex;justify-content:center;flex-basis:100%;margin-inline:0}

@@ -242,11 +242,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
         </Form.Item>:fieldInput(f,schema.form))}
-        <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
+        <div className={standalone?'editor-actions':undefined}>
+            <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
+            {standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}
+        </div>
     </Form>
-    if (standalone) return <Card title={editor === 'new' ? rowText.create : rowText.edit}
-        extra={<Button onClick={close} disabled={saving}>{rowText.records}</Button>}>
-        {loadError ? <Alert type="error" title={loadError}/> : fields ?? <Spin/>}
+    if (standalone) return <Card title={editor === 'new' ? rowText.create : rowText.edit}>
+        {loadError ? <Alert type="error" title={loadError} action={<Button onClick={close}>{rowText.records}</Button>}/> : fields ?? <Spin/>}
     </Card>
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,

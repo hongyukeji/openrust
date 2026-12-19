@@ -35,7 +35,7 @@ function Breakdown({parts,path,scope,navigate}:{parts:Part[];path:string}&Pick<P
     return <><div className="chart-tools"><Segmented size="small" value={mode} onChange={setMode} options={[
         {value:'ring',icon:<PieChartOutlined aria-label={chartLabels[language][0]}/>,title:chartLabels[language][0]},
         {value:'bars',icon:<BarChartOutlined aria-label={chartLabels[language][1]}/>,title:chartLabels[language][1]},
-    ]}/></div><div className={`distribution-body ${mode}`}>
+    ]}/></div><div className={`distribution-body ${mode==='bars'?'bars':'donut'}`}>
         {mode!=='bars'&&<div className="ring" style={{background:sum?`conic-gradient(${stops.join(',')})`:'var(--line)'}}>
             <div><b>{number.format(sum)}</b><small>{rowText.records}</small></div>
         </div>}
@@ -69,11 +69,17 @@ function ActivityWidget({request,navigation,user,statsOnly,link}:Pick<Props,'req
     const counts=new Map<string,number>()
     for(const row of rows??[])counts.set(row.event,(counts.get(row.event)??0)+1)
     const ranking=[...counts].sort((a,b)=>b[1]-a[1])
-    return <Card className="activity-widget" title={statsOnly?(cn?'近期操作排行':'Recent activity by event'):(cn?'最近成功登录':'Last successful login')} extra={<Button type="text" icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>retry(n=>n+1)}/> }>
-        {statsOnly&&<Segmented value={mine?'mine':'all'} options={[{label:ui.all,value:'all'},{label:cn?'我的':'Mine',value:'mine'}]} onChange={v=>setMine(v==='mine')}/>}
-        {error?<Alert type="error" title={error}/>:!rows?<Skeleton active/>:!statsOnly?<Space wrap>
-            <strong>{login?new Date(login.created_at).toLocaleString(language):'—'}</strong>{login?.ip&&<bdi style={{overflowWrap:'anywhere'}}>{login.ip}</bdi>}<a href={link('@recent')}>{ui.recent}</a>
-        </Space>:!rows.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>:<>
+    if (!statsOnly) return <div className="last-login">
+        {error ? <Button size="small" type="link" onClick={()=>retry(n=>n+1)}>{text.retry}</Button>
+            : !rows ? <Skeleton.Input size="small" active/> : <>
+                <small>{cn?(language==='zh-Hant'?'最近成功登入':'最近成功登录'):'Last successful login'}</small>
+                <a href={link('@recent')}>{login?new Date(login.created_at).toLocaleString(language):ui.recent}</a>
+                {login?.ip&&<bdi>{login.ip}</bdi>}
+            </>}
+    </div>
+    return <Card className="activity-widget" title={cn?'近期操作排行':'Recent activity by event'} extra={<Button type="text" icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>retry(n=>n+1)}/> }>
+        <Segmented value={mine?'mine':'all'} options={[{label:ui.all,value:'all'},{label:cn?'我的':'Mine',value:'mine'}]} onChange={v=>setMine(v==='mine')}/>
+        {error?<Alert type="error" title={error}/>:!rows?<Skeleton active/>:!rows.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>:<>
             <p><small>{cn?'最近记录数':'Latest records'}: {rows.length} · {updated?.toLocaleString(language)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small></p>
             {ranking.map(([key,count])=><div key={key}><Button type={event===key?'primary':'link'} onClick={()=>selectEvent(event===key?'':key)}>{eventTitle(key,navigation)} · {count}</Button><Progress percent={100*count/rows.length} showInfo={false}/></div>)}
             {event&&rows.filter(r=>r.event===event).map(r=><p key={r.id}><Tag>{r.status}</Tag>{new Date(r.created_at).toLocaleString(language)} · {r.actor??moduleText.anonymous}</p>)}
@@ -131,7 +137,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
             return {name,url:url.href,count:result.meta.total}
         })).then(rows=>{if(active)setParts(rows)}).catch(e=>{if(active)setChartError(e.message)})
         return ()=>{active=false}
-    },[field])
+    },[field,version])
     useEffect(()=>{
         let active=true
         async function load(){
@@ -164,6 +170,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
     const more=(key:string)=><a className="more" href={link(key)}>{ui.all} <ArrowRightOutlined/></a>
     return <div className="overview">
         <div className="greeting"><div><h1>{ui.welcome}{name && ` · ${name}`}</h1><small>{new Date().toLocaleDateString(language,{dateStyle:'full'})}</small></div>
+            {!statsOnly&&has('audit')&&<ActivityWidget key={version} user={user} request={request} navigation={navigation} statsOnly={statsOnly} link={link}/>}
             <Button icon={<ReloadOutlined/>} aria-label={text.refresh} title={text.refresh} loading={loading} onClick={refresh}/>
         </div>
         {error&&<Alert type="error" title={error} action={<Button onClick={refresh}>{text.retry}</Button>}/>}
@@ -175,7 +182,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         {!loading&&!error&&!cards.length&&(statsOnly||!quick.length)&&!has('notifications')&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}><Button href={link(statsOnly?'':'@profile')}>{statsOnly?text.home:text.profile}</Button></Empty></Card>}
         {statsOnly&&inbox.error&&<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>}
         <div className="overview-grid">
-            {has('audit')&&<ActivityWidget key={version} user={user} request={request} navigation={navigation} statsOnly={statsOnly} link={link}/>}
+            {statsOnly&&has('audit')&&<ActivityWidget key={version} user={user} request={request} navigation={navigation} statsOnly={statsOnly} link={link}/>}
             {!statsOnly&&personalTasks&&<TaskCard label={personalTasks.label} abilities={abilities} request={request} url={link(personalTasks.resource)} changed={()=>setVersion(v=>v+1)}/>}
             {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label},i)=><a key={key} href={link(key)}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}

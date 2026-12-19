@@ -55,6 +55,8 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 在“用户管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
 
+手机上点筛选按钮可展开或收起状态、角色、分组和可用的任职与日期条件。收起后保留条件，按钮会显示生效的条件数。点击重置清除条件。独立编辑页的保存与返回列表按钮在滚动时保留在页面底部。
+
 “用户分组”与用户管理共用 `admin.users.manage`。运行 `./artisan migrate` 后，向 `POST /roles/groups` 提交 `{"name":"编辑部","code":"editors","enabled":true}`，可附加 `description`。标识仅接受 1～64 位英文字母、数字、下划线或短横线，统一存为小写。用 `GET /roles/groups` 查看人数，向 `/roles/groups/{record}` 发送 `PUT` 更新或 `DELETE` 删除空组。查询组内成员和候选人用 `GET /roles/groups/{record}/members` 与 `GET /roles/groups/{record}/candidates`，支持 `search`、`page` 和 `per_page`。向成员地址发送 `PUT` 加入或 `DELETE` 移出，正文 `{"ids":[1,2]}`，每批最多 100 个不重复的用户编号，整批成功或回滚。停用后只可移出。分组不授予角色或后台准入。
 
 用 `GET /roles/groups?member_id=2` 查询该成员所在的分组，人数仍为各组总人数。向 `POST /roles/groups/{record}/transfer/{destination}` 提交 `{"ids":[1,2]}` 可以整批迁移成员。来源组可停用，目标必须是另一个启用组。成员已移出、已在目标组或目标已停用时返回 409，整批回滚。审计记录来源 `record`、目标 `destination` 和迁移成功的 `ids`。

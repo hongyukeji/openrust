@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-19 Admin 已按用户指令开工。[模块化计划](plans/admin.md)按独立批次交付，[三包验收](audits/admin.md#module-layout)记录发现、迁移、生成器和导航。[资源写入钩子](audits/admin.md#resource-hooks)已覆盖通用 CRUD 和 Excel，生成资源必须显式选择数据范围。[三包模式与工作台](audits/admin.md#dashboard-extensions)已验证单开、同装、重新编译恢复和菜单覆盖。[通用树](audits/admin.md#resource-tree)已接入通用写入流程，独立客户端读取 Schema 的 tree 字段。[资源动作](audits/admin.md#action-input)使用 fields 和 ActionInput，批量操作在回调前检查全部记录。[可选版本](audits/admin.md#record-version)已验证旧页面冲突保留输入和批量回滚。后续按 [R0～R7](plans/admin-product.md#acceptance) 复核首装、二次开发和实际业务页面，保留现场验收阻塞。其他工作线的暂停安排不变。
+2026-12-19 Admin 已按用户指令开工。[模块化计划](plans/admin.md)按独立批次交付，[三包验收](audits/admin.md#module-layout)记录发现、迁移、生成器和导航。[资源写入钩子](audits/admin.md#resource-hooks)已覆盖通用 CRUD 和 Excel，生成资源必须显式选择数据范围。[三包模式与工作台](audits/admin.md#dashboard-extensions)已验证单开、同装、重新编译恢复和菜单覆盖。[通用树](audits/admin.md#resource-tree)已接入通用写入流程，独立客户端读取 Schema 的 tree 字段。[资源动作](audits/admin.md#action-input)使用 fields 和 ActionInput，批量操作在回调前检查全部记录。[可选版本](audits/admin.md#record-version)已验证旧页面冲突保留输入和批量回滚。[布局抽查](audits/admin.md#screen-review)已覆盖 4 种宽度的工作台、成员和通用文章编辑器。后续按 [R0～R7](plans/admin-product.md#acceptance) 复核首装、二次开发和实际业务页面，保留现场验收阻塞。其他工作线的暂停安排不变。
 
 2026-12-19 WH-00 已在 `cf5c8990d` 基础上修复批量清理验收程序的事务错误类型，补齐人工重放与自动补派确认迟到的竞争回归。Windows x64 三库均通过[事务回滚](audits/webhooks/retention.md#mass-prunable)，数据库和 Redis 队列共通过[六组恢复验收](audits/webhooks/manual-replay.md#2026-12-19-自动补派确认迟到与人工重放)。上批队列修复 `762151ba3` 已推送至 origin/main。本批提交推送后按用户要求暂停持续开发，收到明确恢复指令后再接续。跨主机、托管服务和最终候选制品仍待验。
 

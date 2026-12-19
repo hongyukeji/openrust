@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 首轮页面布局抽查 {#screen-review}
+
+基线 `12b6443e8`，macOS，沿用[预览入口](#dashboard-extensions)和隔离工作流。内置管理员登录独立的 SQLite 预览站点，使用测试站点品牌和主题。`python3 -B tests/admin_layout.py --port <端口>` 从 Chromium 实页生成 1440、1024、768、390 四种宽度的 12 张截图，位于验收宿主 `target/tmp/admin-layout/`。原图发现环形图样式污染图例、最近登录卡片留白和手机筛选按钮空白，修正后复跑四组均通过。
+
+- W01 最近登录随欢迎栏展示，保留最近操作入口，环形图与图例分开布局，验证图形等宽高。
+- U01 手机筛选区可以展开和收起，桌面默认展示，实测按钮可访问名称和分组控件显隐。左侧组织树、实际按部门授权和停用差异仍待核对。
+- 编辑页底部保留提交与返回操作。验证新建标题、正文和提交按钮可见，来自 `articles` 资源夹具，未替代 B01 博客审核、标签、封面、历史与真实用户评审。
+- `npm run build --prefix vendor/openrust-admin/resources/js`、`tests/admin_browser.py` 三浏览器、全工作区 `--final-checks`、三语 VitePress 构建与两组浏览器检查退出 0，两个基址各 6882 条章节锚点。尚缺全角色、暗色、空态与故障对照、连续录屏及现场验收。
+
 ## 2026-12-19 可选版本检查 {#record-version}
 
 基线 `036fc0da2`，macOS 隔离源码，沿用[动作验收](#action-input)的工作流和命令。`Resource::VERSION_COLUMN` 默认关闭。开启时检查列表与详情授权投影，修改时按作用域锁定记录并将版本作为实际 SQL 写条件，更新和动作在事务内递增，创建和导入从 1 开始。`versions` 仅作协议元数据。业务处理函数与其他写入方也须遵守版本约定。
