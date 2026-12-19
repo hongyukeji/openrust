@@ -406,6 +406,12 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 个人中心 {#profile}
 
+设备管理沿用[内置登录配置](#login-methods)。逐台退出使用[按条件删除数据库会话](../the-basics/session.md#conditional-session-removal)，批量退出使用[使其他设备的会话失效](../security/authentication.md#invalidating-sessions-on-other-devices)。
+
+使用原生数据库会话时，可从头像菜单的“登录设备”逐台退出。在目标卡片上点“退出此设备”，输入当前账号密码确认。当前设备及其他未选中的设备保持登录。与其他 Guard 共用的会话不提供单独退出按钮。
+
+独立客户端从 `GET /me/devices` 读取目标项的 `device`，向 `DELETE /me/devices` 提交 `{"device":"返回的设备标识","current_password":"…"}` 和 CSRF 令牌。标识仅对获取列表的当前会话有效，不是会话 ID。成功返回 204，密码或格式错误返回 422，目标已失效、标识不匹配或不支持逐台退出时返回 404。出现 404 请刷新列表。此操作结束选中的数据库会话，不撤销独立 API 令牌或宿主签发的记住登录凭据。
+
 点击右上角头像，分别选择“个人资料”或“修改密码”。登录后读取 `GET /session` 的 `data.password_update`。值为 `me/password` 时，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密码须与当前密码不同，至少 12 个字符且不超过 72 字节。成功返回 204，当前会话失效，请重新登录。若返回以 `/` 开头的同源路径，请使用宿主的 `user-password.update` 路由并遵循其验证流程。值为空时隐藏修改密码入口。
 
 使用内置改密入口时，点右上角头像 → 登录设备。`GET /me/devices` 仅返回本人信息，`items` 首项是当前请求的 IP 和浏览器标识（`agent`）。原生数据库会话下 `listed=true`，其余记录按最近活动时间 `last_activity`（Unix 秒）降序排列，逐条验证 Guard 身份及凭据指纹。其他驱动 `listed=false`，只能查看当前设备，仍可退出其他设备。浏览器标识由客户端提供，不能作为身份凭证。

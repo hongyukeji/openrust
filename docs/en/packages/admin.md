@@ -406,6 +406,12 @@ Build with `admin,blog,forum`, migrate and grant permissions to manage your own 
 
 ## Personal profile {#profile}
 
+Device management uses the [built-in sign-in settings](#login-methods). Signing out one device uses [conditional database session removal](../the-basics/session.md#conditional-session-removal). Signing out all other devices uses [session invalidation](../security/authentication.md#invalidating-sessions-on-other-devices).
+
+With native database sessions, open the avatar menu → Signed-in devices. Choose **Sign out this device** on the target card and confirm your current password. Your current session and other unselected devices stay signed in. Sessions shared with another Guard have no individual sign-out button.
+
+An independent client reads `device` from the target item in `GET /me/devices` and submits `{"device":"returned handle","current_password":"…"}` with a CSRF token to `DELETE /me/devices`. The handle is valid only in the session that fetched the list. It is not a session ID. Success returns 204, invalid input or password returns 422, and a missing target, mismatched handle or unsupported driver returns 404. Refresh the list after a 404. This operation ends the selected database session. It does not revoke separate API tokens or remember credentials issued by the host.
+
 Select **Personal information** or **Change password** from the avatar menu. After login, read `data.password_update` from `GET /session`. If the value is `me/password`, send `current_password`, `password` and `password_confirmation` to `PUT /me/password` under the admin API prefix. The new password must differ from the current password, contain at least 12 characters and fit in 72 bytes. A 204 response invalidates the current session. Sign in again. For a same-origin path starting with `/`, follow the host’s `user-password.update` flow instead. Hide the action when the value is null.
 
 With the built-in password form, open the avatar menu → Signed-in devices. `GET /me/devices` returns only your own sessions. The first entry in `items` shows the current request IP and browser string (`agent`). With native database sessions, `listed=true` and other sessions appear in descending `last_activity` order (Unix seconds) after Guard identity and credential fingerprint checks. Other drivers return `listed=false` and only the current device. You can still sign out other devices. Browser strings are client-supplied, not proof of identity.

@@ -136,6 +136,22 @@ impl DatabaseSessionHandler {
             .where_exact_text("id", id)
     }
 
+    pub(super) async fn destroy_snapshot(
+        &self,
+        id: &str,
+        user_id: Value,
+        payload: &[u8],
+    ) -> SessionResult<bool> {
+        self.by_id(id)
+            .r#where("user_id", "=", user_id)
+            .r#where("last_activity", ">=", cutoff(self.lifetime)?)
+            .where_exact_text("payload", &STANDARD.encode(payload))
+            .delete()
+            .await
+            .map(|count| count == 1)
+            .map_err(|_| SessionError::Storage)
+    }
+
     fn record(&self, id: &str, payload: &[u8]) -> SessionResult<Record> {
         if payload.len() > MAX_PAYLOAD_BYTES {
             return Err(SessionError::PayloadTooLarge);

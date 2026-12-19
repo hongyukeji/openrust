@@ -2,6 +2,7 @@
 import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from threading import Barrier
 from io import BytesIO
 from zipfile import ZipFile
@@ -204,6 +205,33 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
     peer.call(archive, 'DELETE', expected=204)
 
 
+def revoke_one_device(executable, root, env, sql):
+    sessions = dict(env, SESSION_DRIVER='database', SESSION_ENCRYPT='true', CACHE_STORE='array')
+    path = 'me/devices'
+    with replica(executable, root, sessions) as port, replica(executable, root, sessions) as second:
+        owner = Client(port, 'admin', '/api')
+        target = Client(second, 'admin', '/api')
+        current, device = owner.call(path)['data']['items']
+        assert current['current'] and 'device' not in current and not device['current']
+        assert len(device['device'])==64 and device['device'] not in sql('SELECT id FROM sessions')
+        proof = dict(device=device['device'],current_password='admin-session-fixture')
+        survivor = Client(second, 'admin', '/api')
+        survivor.call(path,'DELETE',proof,404)
+        owner.call(path,'DELETE',dict(proof,current_password='invalid'),422)
+        target.call('me')
+        # 同一个选择句柄跨进程提交，两次删除只能成功一次。
+        other_process = copy(owner)
+        other_process.base = survivor.base
+        race_updates(owner, other_process, path, [proof,proof], 204, 'DELETE', 404)
+        target.call('me',expected=401)
+        owner.call(path,'DELETE',proof,404)
+        survivor.call('me')
+        assert len(owner.call(path)['data']['items'])==2
+        events = owner.call('audit?event=admin.api.devices.destroy')['data']['items']
+        assert sorted(e['status'] for e in events)==[204,404,404,404,422]
+        assert all(secret not in json.dumps(events) for secret in proof.values())
+
+
 def run(root, binary, driver, require_modules=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
@@ -232,8 +260,10 @@ def run(root, binary, driver, require_modules=False):
     sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
     artisan('admin:user','1')
     sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
+    revoke_one_device(executable, root, env, sql)
     with replica(executable, root, env) as port, replica(executable, root, env) as second:
         client = Client(port, 'admin', '/api')
+        client.call('me/devices','DELETE',dict(device='0'*64,current_password='admin-session-fixture'),404)
         assert client.call('notifications')['data'] == []
         other = Client(second, 'admin', '/api')
         client.call('me/other-sessions', 'DELETE', {'current_password':'wrong'}, 422)

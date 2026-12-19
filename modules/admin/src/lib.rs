@@ -287,6 +287,10 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .get("/me/devices", panel::devices)
             .name("admin.api.devices");
         router
+            .delete("/me/devices", profile::logout_device)
+            .name("admin.api.devices.destroy")
+            .middleware_name("throttle:5,1");
+        router
             .delete("/me/other-sessions", panel::logout_others)
             .name("admin.api.other-sessions.destroy")
             .middleware_name("throttle:5,1");

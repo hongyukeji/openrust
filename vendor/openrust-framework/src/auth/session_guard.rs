@@ -295,6 +295,18 @@ impl<'a> SessionGuard<'a> {
         SessionFingerprint::for_guard(config, guard)?.matches_session(user, guard, stored)
     }
 
+    /// 多个守卫共用一条会话时，退出单个守卫不能删除整条记录。
+    pub fn session_has_other_guard(
+        guard: &str,
+        attributes: &std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> bool {
+        let key = Self::storage_key(guard);
+        (guard != "web" && crate::session::get_attribute(attributes, super::USER_ID_KEY).is_some())
+            || attributes
+                .keys()
+                .any(|name| name != &key && name.starts_with("login_"))
+    }
+
     /// 返回指定守卫在会话中使用的身份路径。
     pub fn storage_key(guard: &str) -> String {
         if guard == "web" {
@@ -1093,7 +1105,8 @@ impl<'a> SessionGuard<'a> {
         previous_fingerprint: Vec<Vec<u8>>,
     ) -> AuthResult<()> {
         let login_key = Self::storage_key(guard);
-        let fingerprint_key = SessionFingerprint::session_key(guard);
+        let guard = guard.to_owned();
+        let fingerprint_key = SessionFingerprint::session_key(&guard);
         let web = guard == "web";
         let identity_value = serde_json::to_value(identity)?;
         let previous_fingerprints = previous_fingerprint
@@ -1109,14 +1122,11 @@ impl<'a> SessionGuard<'a> {
                     return false;
                 };
                 crate::session::get_attribute(&data, &login_key) == Some(&identity_value)
-                    && (web || crate::session::get_attribute(&data, super::USER_ID_KEY).is_none())
+                    && !Self::session_has_other_guard(&guard, &data)
                     && data
                         .get(&fingerprint_key)
                         .or_else(|| if web { data.get(WEB_CLEANUP_KEY) } else { None })
                         .is_some_and(|stored| previous_fingerprints.contains(stored))
-                    && !data
-                        .keys()
-                        .any(|key| key != &login_key && key.starts_with("login_"))
             },
         );
         Ok(())

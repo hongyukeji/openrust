@@ -209,6 +209,12 @@ Route::get("/visits", || async {
 
 這些底層入口將敏感內部 ID 與屬性交給受信任的伺服器程式。公開裝置回應須另做授權並使用不透明識別碼，禁止序列化整份工作階段或洩漏原始 ID、CSRF 權杖與登入指紋。裝置撤銷與帳戶管理路由屬於另外的生命週期操作。
 
+## 依條件刪除資料庫工作階段 {#conditional-session-removal}
+
+授權並排除目前裝置後，用 `SessionManager::destroy_database_session_if(&id, user_id, matches).await?` 撤銷一筆原生資料庫工作階段。`user_id` 是資料庫值，`matches` 是接收解密後屬性表參照並回傳布林值的同步閉包。在閉包中用 `SessionGuard::session_belongs_to_user` 核對守衛身分和指紋，遇到 `SessionGuard::session_has_other_guard(guard, attributes)` 為真時拒絕刪除，以免影響共用工作階段的其他守衛。不要把原始工作階段 ID 交給用戶端。
+
+僅實際刪除回傳 `true`。過期、缺失、歸屬驗證未通過、使用者索引不符或驗證後內容已變更時回傳 `false`。此操作不取消已經執行中的請求，也不輪替記住登入權杖。
+
 ## 附加工作階段身分策略 {#session-identity-policies}
 
 透過 `Auth::add_session_validator("device-policy", callback)?` 註冊所屬應用的非同步策略。回呼接收實際 Guard 名稱、已解析使用者與唯讀原生 Store，回傳 `AuthFuture<AuthResult<bool>>`，原生密碼／憑證檢查仍須通過。回傳 `false` 會拒絕認證並以401清除已解析裝置狀態；錯誤向外傳遞，不回退放行。remember 恢復也會在重新產生工作階段 ID 前執行策略，可核對原始工作階段。

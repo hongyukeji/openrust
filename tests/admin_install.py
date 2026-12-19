@@ -196,7 +196,7 @@ def run(root, args):
     env = dict(os.environ, PATH=str(root), APP_BASE_PATH=str(root), APP_ENV='testing',
                APP_KEY='a' * 32, APP_URL=base, APP_HOST='127.0.0.1', APP_PORT=str(port),
                DB_CONNECTION='sqlite', DB_DATABASE=str(db), DB_URL='', DB_PREFIX='',
-               SESSION_DRIVER='database' if args.database_sessions else 'file', CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4',
+               SESSION_DRIVER='database' if args.database_sessions else 'file', SESSION_ENCRYPT='false', CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4',
                INERTIA_HOME='true' if args.inertia_build else 'false')
     if args.inbox or args.database_queue:
         env['QUEUE_CONNECTION'] = 'database'
@@ -315,6 +315,7 @@ def run(root, args):
         request(actors,401)
         session = json.loads(request(api + 'session'))['data']
         token = session['csrf_token']
+        request(api + 'me/devices',401,{},token,'DELETE')
         credentials = {'email': 'admin@example.test', 'password': 'admin-session-fixture'}
         request(api + 'login', 403, credentials)
         if args.fortify:
@@ -1102,6 +1103,28 @@ def run(root, args):
                     page.get_by_role('link',name='Signed-in devices',exact=True).click()
                     expect(page.locator('.my-devices')).to_contain_text('This device')
                     expect(page.locator('.my-devices .ant-card')).to_have_count(2 if args.database_sessions else 1)
+                    if args.database_sessions:
+                        previous_client=client
+                        client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                        client.addheaders=[('User-Agent','Device to revoke')]
+                        try:
+                            guest=json.loads(request(api+'session'))['data']
+                            request(api+'login',200,credentials,guest['csrf_token'])
+                            page.reload()
+                            expect(page.locator('.my-devices .ant-card')).to_have_count(3)
+                            device=page.locator('.my-devices .ant-card').filter(has_text='Device to revoke')
+                            device.get_by_role('button',name='Sign out this device').click()
+                            dialog=page.get_by_role('dialog')
+                            dialog.locator('input[type=password]').fill(credentials['password'])
+                            with page.expect_response(lambda r:r.url.endswith('/me/devices') and r.request.method=='DELETE') as revoked:
+                                dialog.locator('button.ant-btn-primary').click()
+                            assert revoked.value.status==204
+                            expect(page.locator('.my-devices .ant-card')).to_have_count(2)
+                            expect(device).to_have_count(0)
+                            request(api+'me',401)
+                        finally:
+                            client=previous_client
+                        request(api+'me')
                     page.goto(base+'/admin?tab=page-J01')
                     logform=page.locator('.audit-filters')
                     logform.get_by_label('Logged from',exact=True).fill('2020-01-01')
@@ -1963,6 +1986,7 @@ def run(root, args):
         if not args.fortify:
             previous_client=client
             client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            client.addheaders=[('User-Agent','Shared guard fixture')]
             guest=json.loads(request(api+'session'))['data']
             request(api+'login',200,credentials,guest['csrf_token'])
             second=client
@@ -1970,10 +1994,25 @@ def run(root, args):
             devices=api+'me/devices'
             data=json.loads(request(devices))['data']
             assert data['listed']==args.database_sessions and data['items'][0]['current']
-            assert all(set(i)=={'current','ip','agent','last_activity'} for i in data['items'])
+            fields={'current','ip','agent','last_activity'}
+            assert set(data['items'][0])==fields
+            assert all(set(i)==fields|{'device'} and len(i['device'])==64 for i in data['items'][1:])
             assert sum(i['current'] for i in data['items'])==1
             if args.database_sessions:
                 assert len(data['items'])>=2 and all(i['last_activity'] for i in data['items'][1:])
+                selected=next(i['device'] for i in data['items'] if i['agent']=='Shared guard fixture')
+                # 列表返回后另一守卫登录同一会话，旧选择也不能删除共用会话。
+                with closing(sqlite3.connect(db)) as conn, conn:
+                    raw,original=conn.execute("SELECT id,payload FROM sessions WHERE user_agent='Shared guard fixture' AND user_id=1").fetchone()
+                    assert raw not in json.dumps(data)
+                    attrs=json.loads(base64.b64decode(original))
+                    mixed=base64.b64encode(json.dumps(dict(attrs, login_secondary=2)).encode()).decode()
+                    conn.execute('UPDATE sessions SET payload=? WHERE id=?',(mixed,raw))
+                request(devices,404,dict(device=selected,current_password=credentials['password']),login['csrf_token'],'DELETE')
+                shared=next(i for i in json.loads(request(devices))['data']['items'] if i['agent']=='Shared guard fixture')
+                assert 'device' not in shared
+                with closing(sqlite3.connect(db)) as conn, conn:
+                    assert conn.execute('UPDATE sessions SET payload=? WHERE id=? AND payload=?',(original,raw,mixed)).rowcount==1
             else:
                 assert len(data['items'])==1
             proof={'current_password':credentials['password']}
@@ -1988,6 +2027,7 @@ def run(root, args):
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)
         request(api + 'me/devices', 403)
+        request(api + 'me/devices',403,{},login['csrf_token'],'DELETE')
         request(roster,403)
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(dept_status,403,{'enabled':False},login['csrf_token'],'PUT')

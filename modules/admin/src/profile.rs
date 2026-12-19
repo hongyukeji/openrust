@@ -1,9 +1,11 @@
+use aws_lc_rs::hmac;
 use openrust::{
+    auth::SessionGuard,
     contracts::session::Session as _,
     contracts::validation::Validator as _,
     database::query::Values,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
-    support::facades::{Config, Db, Facade, Hash, Url, Validator},
+    support::facades::{App, Config, Db, Facade, Hash, Url, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
@@ -47,6 +49,21 @@ pub fn password_path() -> Result<Option<String>, HttpError> {
     Ok(Some("me/password".into()))
 }
 
+// 句柄仅用于当前登录会话内选择设备，不能作为会话凭据或跨账号复用。
+fn device_handle(key: &hmac::Key, user: i64, current: &str, target: &str) -> String {
+    let input = format!("admin:device:v1:{user}:{current}:{target}");
+    hmac::sign(key, input.as_bytes())
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+async fn device_key() -> Result<hmac::Key, HttpError> {
+    let encrypter = App::make::<openrust::encryption::Encrypter>().await?;
+    Ok(hmac::Key::new(hmac::HMAC_SHA256, encrypter.get_key()))
+}
+
 pub fn devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         if password_path()?.as_deref() != Some("me/password") {
@@ -60,9 +77,8 @@ pub fn devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             let user = openrust::auth::Auth::user(request)
                 .await?
                 .ok_or(HttpError::NotFound)?;
-            let manager =
-                openrust::support::facades::App::make::<openrust::session::SessionManager>()
-                    .await?;
+            let manager = App::make::<openrust::session::SessionManager>().await?;
+            let key = device_key().await?;
             let guard = Config::string_or("auth.defaults.guard", "web");
             let config = Config::get_facade_root()?;
             let current = request.session()?.get_id();
@@ -72,16 +88,18 @@ pub fn devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
                 }
                 // 索引只用于定位候选，还须核对守卫身份与当前凭据指纹。
                 let attributes = manager.read_database_session(&row.id).await?;
-                if openrust::auth::SessionGuard::session_belongs_to_user(
+                if SessionGuard::session_belongs_to_user(
                     config.as_ref(),
                     &guard,
                     user.as_ref(),
                     &attributes,
                 )? {
-                    items.push(
-                        json!({"current":false,"ip":row.ip_address,"agent":row.user_agent,
-                        "last_activity":row.last_activity}),
-                    );
+                    let mut item = json!({"current":false,"ip":row.ip_address,"agent":row.user_agent,
+                        "last_activity":row.last_activity});
+                    if !SessionGuard::session_has_other_guard(&guard, &attributes) {
+                        item["device"] = json!(device_handle(&key, id, current, &row.id));
+                    }
+                    items.push(item);
                 }
             }
         }
@@ -90,6 +108,67 @@ pub fn devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
             ApiResult::success(json!({"listed":listed,"items":items})),
         )?
         .with_header("cache-control", "private, no-store"))
+    })
+}
+
+pub fn logout_device(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if password_path()?.as_deref() != Some("me/password")
+            || Config::string_or("session.driver", "") != "database"
+        {
+            return Err(HttpError::NotFound);
+        }
+        let id = account(request).await?;
+        let body = request.json_field(None).await?.unwrap_or_default();
+        let device = body["device"]
+            .as_str()
+            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or_else(|| openrust::abort(422))?
+            .to_owned();
+        if body.as_object().is_none_or(|fields| fields.len() != 2)
+            || body["current_password"]
+                .as_str()
+                .is_none_or(|s| s.is_empty() || s.len() > 4096)
+        {
+            return Err(openrust::abort(422).into());
+        }
+        Validator::make(
+            Data::new(body)?,
+            RuleSet::parse([("current_password", "required|string|current_password")])?,
+        )?
+        .validate_request(request)
+        .await?;
+        let user = openrust::auth::Auth::user(request)
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        let current = request.session()?.get_id();
+        let manager = App::make::<openrust::session::SessionManager>().await?;
+        let key = device_key().await?;
+        let target = manager
+            .database_handler()?
+            .sessions_for(id.into())
+            .await?
+            .into_iter()
+            .find(|row| row.id != current && device_handle(&key, id, current, &row.id) == device)
+            .ok_or(HttpError::NotFound)?;
+        let guard = Config::string_or("auth.defaults.guard", "web");
+        let config = Config::get_facade_root()?;
+        let deleted = manager
+            .destroy_database_session_if(&target.id, id.into(), |attributes| {
+                !SessionGuard::session_has_other_guard(&guard, attributes)
+                    && SessionGuard::session_belongs_to_user(
+                        config.as_ref(),
+                        &guard,
+                        user.as_ref(),
+                        attributes,
+                    )
+                    .unwrap_or(false)
+            })
+            .await?;
+        if !deleted {
+            return Err(HttpError::NotFound);
+        }
+        Ok(Response::no_content())
     })
 }
 

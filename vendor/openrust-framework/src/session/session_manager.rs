@@ -173,6 +173,50 @@ impl SessionManager {
             .await
     }
 
+    /// 只删除通过调用方归属校验、仍未过期且正文及用户索引未变化的原生数据库会话。
+    /// 调用方必须验证守卫及登录指纹，并自行排除当前会话。
+    pub async fn destroy_database_session_if(
+        &self,
+        id: &str,
+        user_id: crate::database::Value,
+        matches: impl FnOnce(&std::collections::BTreeMap<String, Value>) -> bool + Send,
+    ) -> SessionResult<bool> {
+        if !super::store::valid_id(id) {
+            return Err(SessionError::InvalidValue);
+        }
+        let mut handler = self.database_handler()?;
+        let Some(payload) = handler.read(id).await? else {
+            return Ok(false);
+        };
+        let decoded;
+        let bytes = if self.settings.encrypt {
+            let Ok(text) = std::str::from_utf8(&payload) else {
+                return Ok(false);
+            };
+            let Ok(plain) = Self::encrypter()?.decrypt(text, true) else {
+                return Ok(false);
+            };
+            decoded = plain;
+            decoded.as_slice()
+        } else {
+            payload.as_slice()
+        };
+        let Ok(attributes) = serde_json::from_slice(bytes) else {
+            return Ok(false);
+        };
+        if !matches(&attributes) {
+            return Ok(false);
+        }
+        handler.destroy_snapshot(id, user_id, &payload).await
+    }
+
+    fn encrypter() -> SessionResult<Arc<dyn Encrypter>> {
+        facades::current_container()
+            .ok_or(SessionError::Configuration)?
+            .get::<dyn Encrypter>(crate::container::ServiceKey::typed::<dyn Encrypter>())
+            .map_err(|_| SessionError::Configuration)
+    }
+
     /// 校验设备索引所需的原生会话能力，不读取会话或连接数据库。
     pub fn validate_device_session_driver(&self) -> SessionResult<()> {
         self.device_session_handler().map(drop)
@@ -212,11 +256,7 @@ impl SessionManager {
         handler: Box<dyn SessionHandler>,
     ) -> SessionResult<std::collections::BTreeMap<String, Value>> {
         let handler = if self.settings.encrypt {
-            let encrypter = facades::current_container()
-                .ok_or(SessionError::Configuration)?
-                .get::<dyn Encrypter>(crate::container::ServiceKey::typed::<dyn Encrypter>())
-                .map_err(|_| SessionError::Configuration)?;
-            Box::new(EncryptedStore::new(handler, encrypter)) as Box<dyn SessionHandler>
+            Box::new(EncryptedStore::new(handler, Self::encrypter()?)) as Box<dyn SessionHandler>
         } else {
             handler
         };
@@ -442,11 +482,7 @@ impl SessionManager {
             }
         };
         let handler = if self.settings.encrypt && cookie_payload.is_none() {
-            let encrypter = facades::current_container()
-                .ok_or(SessionError::Configuration)?
-                .get::<dyn Encrypter>(crate::container::ServiceKey::typed::<dyn Encrypter>())
-                .map_err(|_| SessionError::Configuration)?;
-            Box::new(EncryptedStore::new(handler, encrypter))
+            Box::new(EncryptedStore::new(handler, Self::encrypter()?))
         } else {
             handler
         };

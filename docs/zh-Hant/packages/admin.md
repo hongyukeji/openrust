@@ -408,6 +408,12 @@ openrust_admin::register_settings!(SiteSettings);
 
 點選右上角頭像，分別選擇「個人資料」或「修改密碼」。登入後讀取 `GET /session` 的 `data.password_update`。值為 `me/password` 時，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密碼須與目前密碼不同，至少 12 個字元且不超過 72 位元組。成功傳回 204，目前工作階段失效，請重新登入。若傳回以 `/` 開頭的同源路徑，請使用應用程式的 `user-password.update` 路由並遵循其驗證流程。值為空時隱藏修改密碼入口。
 
+裝置管理沿用[內建登入設定](#login-methods)。逐台登出使用[依條件刪除資料庫工作階段](../the-basics/session.md#conditional-session-removal)，批次登出使用[使其他裝置的工作階段失效](../security/authentication.md#invalidating-sessions-on-other-devices)。
+
+使用原生資料庫工作階段時，可從頭像選單的「登入裝置」逐台登出。在目標卡片點「登出此裝置」，輸入目前帳號密碼確認。目前裝置及其他未選取的裝置保持登入。與其他 Guard 共用的工作階段不提供單獨登出按鈕。
+
+獨立用戶端從 `GET /me/devices` 讀取目標項目的 `device`，向 `DELETE /me/devices` 提交 `{"device":"傳回的裝置識別碼","current_password":"…"}` 和 CSRF 權杖。識別碼只對取得清單的目前工作階段有效，不是工作階段 ID。成功回傳 204，密碼或格式錯誤回傳 422，目標已失效、識別碼不符或不支援逐台登出時回傳 404。遇到 404 請重新整理清單。此操作結束選取的資料庫工作階段，不撤銷獨立 API 權杖或宿主簽發的記住登入憑證。
+
 使用內建改密入口時，點右上角頭像 → 登入裝置。`GET /me/devices` 僅傳回本人資訊，`items` 首項是目前請求的 IP 和瀏覽器識別字串（`agent`）。原生資料庫工作階段下 `listed=true`，其餘記錄依最近活動時間 `last_activity`（Unix 秒）遞減排列，逐筆驗證 Guard 身分及憑證指紋。其他驅動程式 `listed=false`，只能查看目前裝置，仍可登出其他裝置。瀏覽器識別字串由用戶端提供，不能作為身分憑證。
 
 使用內建改密入口時，可在同一頁選擇「登出其他裝置」。向 `DELETE /me/other-sessions` 提交 JSON `{"current_password":"…"}`，密碼錯誤傳回 422，成功傳回 204 並保留目前工作階段。後台透過 `auth.session` 拒絕舊憑證指紋。使用預設骨架的 `with_auth` 工作階段設定，或在登入前啟用 `auth.session_fingerprint_on_login`，以涵蓋登入後尚未造訪後台的裝置。此操作不撤銷 API 權杖，也不保證實際刪除工作階段檔案。

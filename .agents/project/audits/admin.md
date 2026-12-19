@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 P03 逐台退出本人登录设备
+
+对照 Laravel Rust v0.3.0 [退出其他设备](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md#logging-out-other-devices)、[数据库处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/session/database.rs)及[回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/session_database.rs)。逐台撤销是本仓扩展。[个人中心](../../../docs/zh-Hans/packages/admin.md#profile)沿用宿主 Guard、密码确认、限流和审计；[条件删除](../../../docs/zh-Hans/the-basics/session.md#conditional-session-removal)复核原生数据库会话正文、用户索引和有效期。保留其他 Guard 共用的会话。文件驱动仅可查看本机和批量退出，独立令牌与宿主记住登录凭据另管。
+
+macOS、Rust 1.100.0、`13b61e7db` 加本批修改：`cargo test --locked -p openrust-framework --test session_devices` 4 通过，含明文、加密、过期及并发迟到写回。`admin,blog,forum` 的 [三库 HTTP](../../../tests/admin_databases.py) `--require-modules` 验证加密会话、两进程同一选择一次 204 一次 404、旧 Cookie 401、其余两端存活、错误密码 422、跨会话句柄拒绝与审计脱敏。[完整安装](../../../tests/admin_install.py) `--database-sessions --database-queue --browser --module blog --module forum` Chromium 三端撤销、共享 Guard、索引误归属及撤权通过。前端生产构建通过。
+
+合入 `df150eaa9` 后的 `569b41647` 加本批修改，工作区 `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。三语指南构建、两个挂载点桌面和手机、每个挂载点 6828 个锚点链接通过。开发站使用文件驱动，逐台撤销以隔离数据库会话实测为准。
+
 ## 2026-12-19 U09 岗位编码与按编码分配任职
 
 基线 `900c9949e`。岗位使用全站唯一的可空自定义编码，沿用字典标识规则，保留 `pos-` 命名空间给按原主键生成的编码。列表和任职选择同时支持名称与编码。复用 `admin.organization.manage`、任职检查和审计，改码不改岗位编号；省略保留，传 null 恢复自动编码。`000021` 回滚删除编码列，文档提示备份；同级部门索引专项改为按路径回滚，核对保留岗位自定义编码。

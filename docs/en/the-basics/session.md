@@ -209,6 +209,12 @@ Load each candidate with `SessionManager::read_database_session(&id).await?`. Th
 
 These lower-level APIs return sensitive internal IDs and attributes to trusted server code. A public device response needs its own authorization and opaque identifiers; never serialize a complete session or expose its raw ID, CSRF token or login fingerprint. Device revocation and account-management routes are separate lifecycle operations.
 
+## Conditional database session removal {#conditional-session-removal}
+
+After authorization and excluding the current device, call `SessionManager::destroy_database_session_if(&id, user_id, matches).await?` to revoke one native database session. Pass a database value for `user_id` and a synchronous predicate that takes a reference to the decoded attributes. Check the Guard identity and fingerprint with `SessionGuard::session_belongs_to_user` and reject removal when `SessionGuard::session_has_other_guard(guard, attributes)` is true. Keep raw session IDs on the server.
+
+Only a successful deletion returns `true`. An expired or missing session, a rejected predicate, a mismatched user index or a payload changed after verification returns `false`. This operation does not cancel requests already running or rotate remember tokens.
+
 ## Additional session identity policies {#session-identity-policies}
 
 Register an application-owned asynchronous policy through `Auth::add_session_validator("device-policy", callback)?`. The callback receives the actual Guard name, resolved user and read-only native Store, and returns `AuthFuture<AuthResult<bool>>`. The normal password/credential checks still run. `false` rejects authentication with 401 and clears the resolved device state; an error propagates without a permissive fallback. The callback also runs for remember recovery before the session ID is regenerated, so it can inspect the original session.

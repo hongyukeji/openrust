@@ -386,26 +386,33 @@ const logoutOthers:Record<typeof language,string>={
     id:'Keluar dari perangkat lain',vi:'Đăng xuất khỏi thiết bị khác',th:'ออกจากระบบในอุปกรณ์อื่น',tr:'Diğer cihazlardan çıkış yap',nl:'Andere apparaten afmelden',
 }
 
-function OtherSessions({refresh}:{refresh?:()=>void}){
+function OtherSessions({refresh,device}:{refresh?:()=>void;device?:string}){
     const {message}=App.useApp()
-    const title=logoutOthers[language]
+    const title=device?(language==='zh-Hans'?'退出此设备':language==='zh-Hant'?'登出此裝置':'Sign out this device'):logoutOthers[language]
     return <ModalForm<{current_password:string}> title={title} width={440}
         trigger={<Button icon={<LogoutOutlined/>}>{title}</Button>}
         modalProps={{destroyOnHidden:true,okText:title}}
         onFinish={async values=>{
             try{
-                await request('me/other-sessions','DELETE',values)
+                if(device)await request('me/devices','DELETE',{...values,device})
+                else await request('me/other-sessions','DELETE',values)
                 refresh?.()
                 message.success(rowText.success)
                 return true
-            }catch(e){message.error((e as Error).message);return false}
+            }catch(e){
+                if(device&&e instanceof RequestError&&e.status===404){
+                    message.warning(language==='zh-Hans'?'设备状态已变化，请重新核对。':language==='zh-Hant'?'裝置狀態已變更，請重新確認。':'The device changed. Review the updated list.')
+                    refresh?.();return true
+                }
+                message.error((e as Error).message);return false
+            }
         }}>
         <ProFormText.Password name="current_password" label={accountText.currentPassword}
             fieldProps={{autoComplete:'current-password'}} rules={[{required:true}]}/>
     </ModalForm>
 }
 
-type Devices={listed:boolean;items:{current:boolean;agent:string|null;ip:string|null;last_activity:number|null}[]}
+type Devices={listed:boolean;items:{current:boolean;agent:string|null;ip:string|null;last_activity:number|null;device?:string}[]}
 function MyDevices(){
     const [data,setData]=useState<Devices>()
     const [error,setError]=useState('')
@@ -422,9 +429,10 @@ function MyDevices(){
         <Space wrap style={{marginBottom:16}}><Button loading={!data&&!error} onClick={refresh}>{text.refresh}</Button><OtherSessions refresh={refresh}/></Space>
         {error&&<Alert type="error" title={error}/>}
         {data&&!data.listed&&<Alert type="info" showIcon title={limited}/>}
-        {data?.items.map((item,index)=><Card key={index} size="small" style={{marginTop:12,overflowWrap:'anywhere'}}>
+        {data?.items.map((item,index)=><Card key={item.device??index} size="small" style={{marginTop:12,overflowWrap:'anywhere'}}>
             <Space wrap>{item.current?<Tag color="green">{current}</Tag>:<span>{last}: {item.last_activity?new Date(item.last_activity*1000).toLocaleString(language):'—'}</span>}<bdi>{item.ip??'—'}</bdi></Space>
             <div><bdi>{item.agent??'—'}</bdi></div>
+            {!item.current&&item.device&&<OtherSessions device={item.device} refresh={refresh}/>}
         </Card>)}
     </div>
 }

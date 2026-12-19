@@ -209,6 +209,12 @@ Route::get("/visits", || async {
 
 这些底层入口把敏感内部 ID 和属性交给受信任的服务端代码。公开设备响应须另做授权并使用不透明标识，禁止序列化整份会话或泄露原始 ID、CSRF 令牌及登录指纹。设备撤销和账户管理路由属于另外的生命周期操作。
 
+## 按条件删除数据库会话 {#conditional-session-removal}
+
+在授权并排除当前设备后，用 `SessionManager::destroy_database_session_if(&id, user_id, matches).await?` 撤销一条原生数据库会话。`user_id` 是数据库值，`matches` 是接收解密后属性表引用并返回布尔值的同步闭包。在闭包中用 `SessionGuard::session_belongs_to_user` 核对守卫身份和指纹，遇到 `SessionGuard::session_has_other_guard(guard, attributes)` 为真时拒绝删除，以免影响共用会话的其他守卫。不要把原始会话 ID 交给客户端。
+
+仅实际删除返回 `true`。过期、缺失、归属校验未通过、用户索引不匹配或校验后正文已变更时返回 `false`。此操作不取消已经执行中的请求，也不轮换记住登录令牌。
+
 ## 附加会话身份策略 {#session-identity-policies}
 
 通过 `Auth::add_session_validator("device-policy", callback)?` 注册所属应用的异步策略。回调接收实际 Guard 名称、已解析用户和只读的原生 Store，返回 `AuthFuture<AuthResult<bool>>`，原生密码／凭据检查仍须通过。返回 `false` 会拒绝认证并以401清除已解析设备状态；错误向外传播，不回退放行。remember 恢复也会在重新生成会话 ID 前执行策略，可核对原始会话。

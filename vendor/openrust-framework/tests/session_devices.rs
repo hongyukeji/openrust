@@ -407,8 +407,25 @@ async fn verify(encrypt: bool) {
             before,
             "只读加载不能保存、刷新时间或回收其他会话"
         );
+        assert!(!SessionGuard::session_has_other_guard("web", &attributes));
+        assert!(SessionGuard::session_has_other_guard("admin", &attributes));
+        let mut shared = attributes.clone();
+        shared.insert("login_admin".into(), json!(9));
+        assert!(SessionGuard::session_has_other_guard("web", &shared));
+        assert!(
+            !manager
+                .destroy_database_session_if(&id, 8_i64.into(), |_| true)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !manager
+                .destroy_database_session_if(&id, 7_i64.into(), |_| false)
+                .await
+                .unwrap()
+        );
         db.table(&table)
-            .r#where("id", "=", id)
+            .r#where("id", "=", id.as_str())
             .update(openrust::database::query::Record::from([(
                 "last_activity".into(),
                 Value::Integer(0),
@@ -430,6 +447,33 @@ async fn verify(encrypt: bool) {
                 .await
                 .unwrap()
                 .contains_key("_auth")
+        );
+        assert!(
+            !manager
+                .destroy_database_session_if(&id, 7_i64.into(), |_| true)
+                .await
+                .unwrap()
+        );
+        request.session_mut().unwrap().save().await.unwrap();
+        user.set_attribute("credential_version", Value::Integer(0));
+        assert!(
+            manager
+                .destroy_database_session_if(&id, 7_i64.into(), |snapshot| {
+                    SessionGuard::session_belongs_to_user(config.as_ref(), "web", &user, snapshot)
+                        .unwrap()
+                })
+                .await
+                .unwrap()
+        );
+        // 已读请求的迟到写回应使用 Existing，不得复活已退出设备。
+        request.session_mut().unwrap().save().await.unwrap();
+        assert!(
+            !manager
+                .database_handler()
+                .unwrap()
+                .validate_id(&id)
+                .await
+                .unwrap()
         );
         manager
             .extend("database", |_, _| {
