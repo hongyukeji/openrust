@@ -95,7 +95,7 @@ async fn seed_shop() -> openrust::support::ProviderResult {
 ''')
         build = ['cargo', 'build', '-q', '--offline', '-p', 'openrust', '--features', 'shop']
         subprocess.run(build, cwd=root, check=True)
-        binary = Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / binary.name
+        binary = Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / ('main.exe' if os.name == 'nt' else 'main')
         assert call('package:discover').split().count('openrust-admin') == 1
         status = call('install:list')
         for feature in capabilities - {'admin-excel'}:
