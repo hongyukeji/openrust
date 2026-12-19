@@ -16,7 +16,8 @@ from admin_modes import install
 
 def queries(port):
     client = Client(port, "admin", "/api")
-    for path in ["blog-articles", "forum-topics", "roles/members"]:
+    for path in ["blog-articles", "forum-topics", "roles/members",
+                 "blog-articles/options/category_id", "blog-articles/options/tag_ids"]:
         counts = []
         for size in [1, 20, 100]:
             elapsed = []
@@ -32,6 +33,22 @@ def queries(port):
             assert min(samples) > 0 and len(set(samples[1:])) == 1, samples
             counts.append(samples[-1])
         assert len(set(counts)) == 1, (path, counts)
+
+    # 已关联记录的数量可以增加，读取语句数不能随子行或中间表记录线性增加。
+    counts = []
+    for key, tags, references in [(1, 1, 1), (2, 12, 20)]:
+        samples = []
+        for _ in range(6):
+            with client.http.open(client.base + f"blog-articles/{key}", timeout=10) as response:
+                detail = json.load(response)
+                samples.append(int(response.headers["X-Test-Sql"]))
+            assert len(detail["related"]["tag_ids"]) == tags
+            assert detail["related"]["category_id"] == [dict(id=key, label=f"分类 {key}")]
+            assert len(detail["data"]["references"]) == references
+        print("detail", key, tags, references, samples, flush=True)
+        assert min(samples) > 0 and len(set(samples[1:])) == 1, samples
+        counts.append(samples[-1])
+    assert counts[0] == counts[1], counts
 
 
 def browser_steps(port):
@@ -77,6 +94,16 @@ def run(binary, probe):
             sql(f"INSERT INTO users(name,email,password) VALUES ('Reader {i}','u{i}@example.test','disabled')")
             sql(f"INSERT INTO blog_articles(author_id,title,content) VALUES (1,'文章 {i}','正文')")
             sql(f"INSERT INTO forum_topics(author_id,title,content,kind) VALUES (1,'帖子 {i}','回复','discussion')")
+            key = i + 1
+            sql(f"INSERT INTO blog_categories(author_id,name) VALUES (1,'分类 {key}')")
+            sql(f"INSERT INTO blog_tags(author_id,name) VALUES (1,'标签 {key}')")
+            sql(f"UPDATE blog_articles SET category_id={key} WHERE id={key}")
+            sql(f"INSERT INTO blog_article_tag(article_id,tag_id) VALUES ({key},{key})")
+            sql(f"INSERT INTO blog_references(article_id,position,title,kind) VALUES ({key},1,'书名','book')")
+        for i in range(3, 14):
+            sql(f"INSERT INTO blog_article_tag(article_id,tag_id) VALUES (2,{i})")
+        for i in range(2, 21):
+            sql(f"INSERT INTO blog_references(article_id,position,title,kind) VALUES (2,{i},'附录 {i}','book')")
         with replica(probe, root, env) as port:
             queries(port)
         with replica(binary, root, env) as port:

@@ -1118,7 +1118,8 @@ def run(root, args):
             run = monitor('schedule')['heartbeat']
             assert run['status'] == 'recent' and run['exit_code'] == 0 and run['duration_ms'] >= 0, run
             assert set(run) == {'status', 'window_seconds', 'at', 'exit_code', 'duration_ms'}
-            artisan('queue:work', 'database', '--queue=other', '--stop-when-empty')
+            # 全业务调试制品的常驻内存可能超过默认的 128 MiB。保留内存检查并验证正常清空退出。
+            artisan('queue:work', 'database', '--queue=other', '--stop-when-empty', '--memory=256')
             assert monitor('queue')['heartbeat']['status'] == 'unknown'
             other = monitor('queue?connection=database&queue=other&minutes=60')
             assert other['workers'][0]['queues'] == ['other'] and len(other['trend']) == 60, other
@@ -1141,7 +1142,7 @@ def run(root, args):
                 now = int(time.time()) - 90
                 connection.execute('INSERT INTO jobs(queue,payload,attempts,available_at,created_at) VALUES(?,?,0,?,?)',
                                    (state['queue'], 'private-pending-fixture', now, now))
-            artisan('queue:work', 'database', '--queue=other,' + state['queue'], '--stop-when-empty')
+            artisan('queue:work', 'database', '--queue=other,' + state['queue'], '--stop-when-empty', '--memory=256')
             state = monitor('queue')
             assert state['heartbeat']['status'] == 'recent', state
             assert state['sizes']['oldest_pending_seconds'] >= 90 and state['sizes']['pending'] == 1
@@ -1187,7 +1188,7 @@ def run(root, args):
             assert monitor('batches')['items'][0]['cancelled_at']
             action(f'batches/{batch}/cancel',{},409)
             assert not monitor('failures')['items']
-            artisan('queue:work','database','--queue=other','--stop-when-empty','--tries=1')
+            artisan('queue:work','database','--queue=other','--stop-when-empty','--tries=1','--memory=256')
             failed=monitor('failures')['items']
             assert len(failed)==3 and all(row['attempts']==1 for row in failed), failed
             trend=monitor('queue?connection=database&queue=other')['trend']
@@ -2130,7 +2131,7 @@ def run(root, args):
                 if args.database_queue:
                     # 长浏览器流程可能超过心跳窗口，在展示前让真实调度器和 Worker 再运行一次。
                     artisan('schedule:run')
-                    artisan('queue:work','database','--queue=default','--stop-when-empty','--tries=1')
+                    artisan('queue:work','database','--queue=default','--stop-when-empty','--tries=1','--memory=256')
                     page.clock.install()
                 for kind in ['schedule','queue']:
                     page.goto(base+'/admin?tab='+kind)
@@ -2248,6 +2249,13 @@ def run(root, args):
                         page.goto(base+'/admin/'+resource)
                         print('Blog draft restore and history PASS',flush=True)
                     request(item_url,200,{'versions':{key:revision}},login['csrf_token'],'DELETE')
+                    request(item_url,404)
+                    with closing(sqlite3.connect(db)) as connection:
+                        table = resource.replace('-','_')
+                        archived = connection.execute(
+                            f'SELECT author_id,revision,deleted_at FROM {table} WHERE id=?',(int(key),)
+                        ).fetchone()
+                        assert archived[:2] == (1,revision+1) and archived[2] is not None, archived
                     expect(page.get_by_role('button',name='Create',exact=True)).to_be_visible()
                     print('Versioned editor PASS', resource, flush=True)
                 browser.close()
@@ -2485,7 +2493,16 @@ def run(root, args):
             policy('write','inherit')
             with closing(sqlite3.connect(db)) as connection, connection:
                 table = resource.replace('-','_')
-                assert connection.execute(f'UPDATE {table} SET author_id=2 WHERE author_id=1').rowcount==1
+                # 编辑器的删除样本仍留在回收站，归属变更只针对当前唯一的正常记录。
+                archived = f'SELECT id,author_id,revision,deleted_at FROM {table} WHERE deleted_at IS NOT NULL ORDER BY id'
+                before = connection.execute(archived).fetchall()
+                active = connection.execute(f'SELECT id FROM {table} WHERE author_id=1 AND deleted_at IS NULL').fetchall()
+                assert active == [(record,)], (resource,active)
+                assert connection.execute(
+                    f'UPDATE {table} SET author_id=2 WHERE id=? AND author_id=1 AND deleted_at IS NULL',
+                    (record,),
+                ).rowcount == 1
+                assert connection.execute(archived).fetchall() == before
             request(item,404)
             assert json.loads(request(path))['meta']['total']==0
         if args.site_settings:

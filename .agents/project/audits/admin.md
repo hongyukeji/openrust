@@ -4,6 +4,26 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 空站模式、编译与关联查询基线 {#build-matrix}
+
+`780b4cf47` 加 `tests/admin_modes.py` 和 `tests/admin_profile.py` 的本批测试。macOS ARM，项目守卫 `admin-relations`，隔离源码及 SQLite。首次运行触及 32 GB 停线，守卫持锁清理 67,714,662,400 字节后重新开始。`python3 -B tests/admin_modes.py` 在同一空 Cargo 目标目录依次执行 `cargo build --locked -p openrust` 及下列 feature 组合，共 415.30 秒（含验收）。表中只有第一行是空目标目录冷编译，均使用已有依赖下载，dev 制品含调试信息。后续行在前序缓存上测量，不代表各模式独立冷编译成本。
+
+| 模式 | 编译秒数 | 可执行文件字节数 | 实际行为 |
+| --- | ---: | ---: | --- |
+| 默认 | 144.58 | 238550440 | 无后台命令、API、页面、脚本及模块表 |
+| admin-api | 202.84 | 637513096 | 完整业务依赖、后台 API 可用，无内嵌页面和脚本 |
+| blog | 10.25 | 642878632 | 只加载博客业务模块，后台 API 可用 |
+| forum | 9.45 | 639646232 | 只加载论坛业务模块，后台 API 可用 |
+| admin | 24.23 | 640367016 | 独立空站加载后台和页面，不加载业务模块 |
+| admin,blog,forum | 10.27 | 647848520 | 同站新增两类稿件 |
+| admin | 0.49 | 640367016 | 两模块停用，路由和菜单撤下，旧表及数据保留 |
+| admin,blog,forum | 0.47 | 647848520 | 重新启用，按原编号读回草稿、正文和博客修订 |
+
+- `admin-page-profile` 用上次[计数探针](#page-baseline)，只在隔离副本重编计数制品，恢复源码后与原文件核对。`tests/admin_profile.py --binary <正常制品> --probe <计数制品>` 在 100 篇文章、主题和 100 名其他成员基础上补分类、标签及参考资料。博客、论坛、成员、分类候选、标签候选每页 1、20、100 条各请求 6 次，分别稳定为 5、5、19、5、5 条 SQL。详情从一个标签和一份参考资料增加到 12 个标签和 20 份资料，含所属分类，两组各六次均为 9 条 SQL，已核对返回条数。
+- 普通制品的五个独立 Chromium 153.0.8010.12 上下文 1440 × 900，回车至六张卡 816、818、821、817、824 ms，中位 818 ms；点击博客卡至首行 265、283、293、270、271 ms，中位 271 ms。相对上一轮中位数分别 +18 和 -2 ms。主脚本 1,421,596 字节，CSS 24,031 字节。计时含浏览器等待，和其他测试有并行时段，不能据此推断生产性能或认定差异显著。
+- `admin-version-browser` 用同一普通制品执行 `tests/admin_install.py --binary <程序> --module blog --module forum --browser --create-admin --database-sessions --database-queue`，验证首位管理员、头像、成员组织树、会话、队列监控、失败任务重试、博客历史恢复、两模块并发编辑冲突和撤权。初次测试按作者笼统转移记录，把已进回收站的浏览器样本也算入。改为先断言该作者仅有指定的一条正常记录，再按编号与未删除条件变更，仍断言仅更新一行，并核对已删除样本作者、版本和删除时间不变。两次重跑在 `fixture.missing` 失败任务回放时因调试制品触及 Worker 默认 128 MiB 上限退出 12；安装夹具显式 `--memory=256`，保留内存检查，要求正常清空退出。框架默认值未改，不宣称 128 MiB 可稳定跑完整调试制品。
+- `--final-checks` 和上述复验均退出 0。原始日志 `target/tmp/admin-relations/{modes28,cold28,probe28,profile28,install28*,strict28}.log`。未测 Windows、Linux 发布制品、独立冷编每个功能组合和生产吞吐。
+
 ## 2026-12-20 新增分步、编辑标签页与离开确认 {#form-flow}
 
 `b98617b5d` 后的 macOS ARM 隔离源码，参照 [Filament Tabs](https://filamentphp.com/docs/4.x/schemas/tabs) 和 [Wizard](https://filamentphp.com/docs/4.x/schemas/wizards)，复用现有 Ant Design Form、Tabs、Steps 和 Divider。配置只改变已授权分区的显示和前进校验，不增加接口或写入阶段。编辑布局默认继承新增布局，论坛使用分隔线，生成的文章资源演示两种布局。

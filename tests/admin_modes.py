@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from time import perf_counter
 import urllib.error
 import urllib.request
 
@@ -37,6 +38,20 @@ def check(binary, host, features, retained):
     before = sql("SELECT migration FROM migrations ORDER BY id")
     artisan("migrate", "--force")
     assert before == sql("SELECT migration FROM migrations ORDER BY id")
+    if not features:
+        routes = artisan("route:list")
+        commands = artisan("list")
+        assert "/admin/v1/" not in routes and "admin:user" not in commands
+        assert not any(table.startswith(("admin_", "blog_", "forum_")) for table in sql(tables))
+        with replica(binary, root, env) as port:
+            for path in ("/admin", "/vendor/admin/admin.js", "/api/admin/v1/session"):
+                try:
+                    with urllib.request.urlopen(f"http://localhost:{port}{path}", timeout=10):
+                        raise AssertionError(path)
+                except urllib.error.HTTPError as error:
+                    assert error.code == 404, (path, error)
+        print("Disabled routes, commands, assets and migrations PASS", flush=True)
+        return
     if not sql("SELECT id FROM users"):
         sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test',"
             "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
@@ -85,12 +100,18 @@ def run():
         root = Path(work)
         shared = install(root / "shared")
         retained = {}
-        for mode in ["admin-api", "blog", "forum", "admin,blog,forum", "admin", "admin,blog,forum"]:
-            subprocess.run(["cargo", "build", "--locked", "-p", "openrust", "--features", mode],
-                           check=True)
-            features = mode.split(",")
-            if mode in ("admin-api", "blog", "forum"):
-                check(binary, install(root / mode), features, {})
+        # 同一源码与增量目录，先装空站各模式，再对同一站点停用与恢复业务模块。
+        for mode in ["", "admin-api", "blog", "forum", "admin", "admin,blog,forum", "admin", "admin,blog,forum"]:
+            command = ["cargo", "build", "--locked", "-p", "openrust"]
+            if mode:
+                command.extend(["--features", mode])
+            started = perf_counter()
+            subprocess.run(command, check=True)
+            print("Build", mode or "default", round(perf_counter()-started, 2), "s",
+                  binary.stat().st_size, "bytes", flush=True)
+            features = mode.split(",") if mode else []
+            if not retained and mode != "admin,blog,forum":
+                check(binary, install(root / (mode or "default")), features, {})
             else:
                 check(binary, shared, features, retained)
 
