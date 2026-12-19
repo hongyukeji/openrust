@@ -823,6 +823,33 @@ async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
 }
 
 #[tokio::test]
+async fn personal_password_checks_share_one_limit_independent_of_member_creation() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    for _ in 0..3 {
+        app.call(admin.request("POST", "roles/members", json!({})))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    for (method, path, status) in [
+        ("PUT", "me/password", 422),
+        ("DELETE", "me/devices", 404),
+        ("DELETE", "me/other-sessions", 422),
+        ("PUT", "me/password", 422),
+        ("DELETE", "me/other-sessions", 422),
+        ("DELETE", "me/devices", 429),
+        ("PUT", "me/password", 429),
+        ("POST", "roles/members", 422),
+    ] {
+        app.call(admin.request(method, path, json!({})))
+            .await
+            .unwrap()
+            .assert_status(status);
+    }
+}
+
+#[tokio::test]
 async fn logout_other_sessions_checks_password_and_preserves_current_device() {
     let mut app = application().await;
     let first = Client::login(&mut app, "admin@example.test").await;

@@ -24,6 +24,16 @@ const selected = document.documentElement.lang
 export const language: Language = Object.hasOwn(locales,selected) ? selected as Language : 'en'
 export const locale = locales[language]
 
+export const passwordComposition:Record<string,string>=language==='zh-Hans'?
+    {length:'仅限制长度',alphanumeric:'字母和数字',mixed:'大小写字母和数字',strong:'大小写字母、数字和符号'}:language==='zh-Hant'?
+    {length:'僅限制長度',alphanumeric:'字母和數字',mixed:'大小寫字母和數字',strong:'大小寫字母、數字和符號'}:
+    {length:'Length only',alphanumeric:'Letters and numbers',mixed:'Uppercase, lowercase and numbers',strong:'Uppercase, lowercase, numbers and symbols'}
+export const compositionLabel=language==='zh-Hans'?'新密码字符要求':language==='zh-Hant'?'新密碼字元要求':'New password requirements'
+export type PasswordPolicy={password_min:number;password_composition:string}
+export function passwordHint(policy:PasswordPolicy){
+    return `≥ ${policy.password_min} · UTF-8 ≤ 72 B · ${passwordComposition[policy.password_composition]}`
+}
+
 type Labels = [email:string,password:string,signIn:string,signOut:string,verify:string,code:string,recovery:string,
     retry:string,denied:string,home:string,profile:string,dark:string,light:string,overview:string,refresh:string,monitoring:string]
 const labels: Record<Language,Labels> = {

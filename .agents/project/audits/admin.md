@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03／S06 新密码字符要求、策略跨进程生效与防自锁
+
+基线 `6d5531c21`。按 Laravel Rust v0.3.0 [密码策略](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/passwords.rs)、[验证文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)和[请求回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/validation.rs)核对。复用框架 `PasswordRule`、`Settings::refresh()`、Guard Provider 与写入审计。[管理页和独立客户端](../../../docs/zh-Hans/packages/admin.md#login-methods)支持四档字符要求；新建成员、个人改密和 `admin:user --create` 共用规则。保存、整组和单项恢复须保留本人可唯一匹配的密码标识或验证码收件地址。此检查不试登，不阻止宿主后来变更用户或部署配置。
+
+首轮 SQLite 双进程读到旧密码策略，改为管理页显式读写、内置登录及密码写入、后台邮件读取持久快照。文件驱动验收另暴露新建成员共用本人密码复核限额，已拆分前缀，三个本人密码入口仍共用每分钟 5 次。macOS、Rust 1.100.0、构建守卫：`cargo test -p module-admin --all-features --locked` 42 通过、3 项预览忽略；[安全设置回归](../../../modules/admin/tests/session/settings.rs)覆盖空标识、同列及跨列重复、恢复冲突、可用替代项、新旧密码与 Artisan。工作区格式与严格 Clippy、前端生产构建、三语站点构建、桌面和手机浏览器及两挂载点各 6831 个导航锚点通过。
+
+`admin,blog,forum` 制品：[三库双进程](../../../tests/admin_databases.py) `--require-modules` 在 SQLite、MySQL、PostgreSQL 上验证另一进程立即拒绝弱密码、无残留账号、旧快照 409、恢复后直接建号。[安装回归](../../../tests/admin_install.py) 文件会话及 `--database-sessions --database-queue --browser --module blog --module forum --create-admin` 通过，含 Chromium 策略预览、刷新、弱密码 422、SMTP 验证码、审计与撤权。18889 原站副本移除管理员手机号后仅手机号保存 422，加入用户名并收紧字符要求后旧密码重登、390px 回读、文件会话设备和定制资源通过。18888 同步 `app-oEXzI6c8.js`，80 表数据一致，5 个账号、4 条任职保留，备份 `before-security03.sqlite`、`demo-before-security03`。注册开关、会话期限和维护模式仍待单独验收。
+
 ## 2026-12-19 P03 逐台退出本人登录设备
 
 对照 Laravel Rust v0.3.0 [退出其他设备](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md#logging-out-other-devices)、[数据库处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/session/database.rs)及[回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/session_database.rs)。逐台撤销是本仓扩展。[个人中心](../../../docs/zh-Hans/packages/admin.md#profile)沿用宿主 Guard、密码确认、限流和审计；[条件删除](../../../docs/zh-Hans/the-basics/session.md#conditional-session-removal)复核原生数据库会话正文、用户索引和有效期。保留其他 Guard 共用的会话。文件驱动仅可查看本机和批量退出，独立令牌与宿主记住登录凭据另管。

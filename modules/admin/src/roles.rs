@@ -164,13 +164,30 @@ async fn create_account(input: &Input, output: &mut Output) -> Result<Account, C
         .await
         .map_err(|_| ConsoleError::new("请输入有效的姓名和邮箱"))?;
     let password = io.password("密码").required(true).await?;
-    let minimum = super::security::current()
+    let policy = super::security::current()
         .await
-        .map_err(|_| ConsoleError::new("无法读取后台密码策略"))?
-        .password_min;
-    if password.chars().count() < minimum || password.len() > 72 {
+        .map_err(|_| ConsoleError::new("无法读取后台密码策略"))?;
+    let minimum = policy.password_min;
+    let rules = RuleSet::new()
+        .field("password", [policy.password_rule()])
+        .map_err(|e| ConsoleError::new(e.to_string()))?;
+    let input = Data::new(serde_json::json!({"password":password}))
+        .map_err(|_| ConsoleError::new("无法读取密码"))?;
+    if password.len() > 72
+        || Validator::make(input, rules)
+            .map_err(|e| ConsoleError::new(e.to_string()))?
+            .validate()
+            .await
+            .is_err()
+    {
+        let required = match policy.password_composition {
+            super::security::PasswordComposition::Length => "",
+            super::security::PasswordComposition::Alphanumeric => "，须含字母和数字",
+            super::security::PasswordComposition::Mixed => "，须含大小写字母和数字",
+            super::security::PasswordComposition::Strong => "，须含大小写字母、数字和符号",
+        };
         return Err(ConsoleError::new(format!(
-            "密码至少 {minimum} 个字符，最多 72 字节"
+            "密码至少 {minimum} 个字符，最多 72 字节{required}"
         )));
     }
     if password != io.password("确认密码").required(true).await? {

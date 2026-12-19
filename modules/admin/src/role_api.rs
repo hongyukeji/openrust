@@ -41,7 +41,7 @@ pub fn routes(router: &mut Router) {
         .post("/roles/members", create_member)
         .name("admin.api.members.store")
         .can("admin.users.manage", &[])
-        .middleware_name("throttle:10,1");
+        .middleware_name("throttle:10,1,admin-create-member");
     router
         .patch("/roles/members/{user}", rename_member)
         .name("admin.api.members.update")
@@ -313,15 +313,10 @@ async fn member_input(
         .await?
         .ok_or_else(|| openrust::abort(422))?;
     let mut rules = vec![("name", "required|string|max:100")];
-    let password_rule;
     if creating {
-        password_rule = format!(
-            "required|string|min:{}|confirmed",
-            crate::security::current().await?.password_min
-        );
         rules.extend([
             ("email", "required|string|email|max:254"),
-            ("password", password_rule.as_str()),
+            ("password", "required|string|confirmed"),
             ("password_confirmation", "required|string"),
             ("role_id", "required|integer|min:1"),
         ]);
@@ -344,7 +339,14 @@ async fn member_input(
     {
         return Err(openrust::abort(422).into());
     }
-    Ok(Validator::make(Data::new(body)?, RuleSet::parse(rules)?)?
+    let mut rules = RuleSet::parse(rules)?;
+    if creating {
+        rules = rules.append_field(
+            "password",
+            [crate::security::current().await?.password_rule()],
+        )?;
+    }
+    Ok(Validator::make(Data::new(body)?, rules)?
         .validate_request(request)
         .await?
         .into_value())

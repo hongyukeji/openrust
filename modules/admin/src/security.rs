@@ -1,5 +1,15 @@
 use openrust::http::{HttpError, HttpFuture};
 
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PasswordComposition {
+    #[default]
+    Length,
+    Alphanumeric,
+    Mixed,
+    Strong,
+}
+
 /// 使用产品已配置的邮件通道，禁止回退到日志邮件器。
 pub trait LoginMailer: Send + Sync {
     fn ready(&self) -> HttpFuture<'_, Result<bool, HttpError>>;
@@ -19,6 +29,7 @@ pub struct Security {
     pub code_attempts: u64,
     pub login_mode: String,
     pub password_min: usize,
+    pub password_composition: PasswordComposition,
     pub attempts: u64,
     pub decay_seconds: u64,
 }
@@ -35,9 +46,23 @@ impl Default for Security {
             code_attempts: 5,
             login_mode: "configured".into(),
             password_min: 12,
+            password_composition: PasswordComposition::Length,
             attempts: 5,
             decay_seconds: 60,
         }
+    }
+}
+
+impl Security {
+    pub(crate) fn password_rule(&self) -> openrust::validation::Rule {
+        let rule = openrust::validation::PasswordRule::min(self.password_min);
+        match self.password_composition {
+            PasswordComposition::Length => rule,
+            PasswordComposition::Alphanumeric => rule.letters().numbers(),
+            PasswordComposition::Mixed => rule.mixed_case().numbers(),
+            PasswordComposition::Strong => rule.mixed_case().numbers().symbols(),
+        }
+        .into()
     }
 }
 
@@ -110,13 +135,14 @@ impl crate::SettingsPage for Security {
         request: &'a mut openrust::http::Request,
     ) -> HttpFuture<'a, Result<(), HttpError>> {
         Box::pin(async move {
-            if !self.password_login
-                && !super::session::host_login()?
-                && !super::login_code::has_destination(request, self).await?
+            if super::session::host_login()?
+                || (self.password_login
+                    && super::session::has_password_identifier(request, &self.login_mode).await?)
+                || super::login_code::has_destination(request, self).await?
             {
-                return Err(openrust::abort_with(422,"关闭密码登录前，请为当前账号绑定唯一的可用邮箱或国际格式手机号，并启用对应验证码登录").into());
+                return Ok(());
             }
-            Ok(())
+            Err(openrust::abort_with(422,"当前账号无法使用所选登录方式。请保留能唯一匹配本人的密码登录标识，或绑定唯一的收件地址并启用对应验证码登录。").into())
         })
     }
     const FIELDS: &'static [crate::Field] = &[
@@ -156,6 +182,14 @@ impl crate::SettingsPage for Security {
         crate::Field::new("password_min", "密码最少字符数（12–32）")
             .kind(crate::FieldType::Integer)
             .writable("required|integer|min:12|max:32"),
+        crate::Field::new("password_composition", "新密码字符要求")
+            .writable("required|string")
+            .options(&[
+                ("length", "仅限制长度"),
+                ("alphanumeric", "字母和数字"),
+                ("mixed", "大小写字母和数字"),
+                ("strong", "大小写字母、数字和符号"),
+            ]),
         crate::Field::new("attempts", "登录失败次数上限（2–5）")
             .kind(crate::FieldType::Integer)
             .writable("required|integer|min:2|max:5"),
@@ -171,7 +205,7 @@ pub async fn current() -> Result<Security, HttpError> {
         use openrust::{contracts::container::Container as _, support::facades::App};
         use openrust_settings::Settings;
         if App::get_container()?.bound::<Settings<Security>>() {
-            return Ok(App::make::<Settings<Security>>().await?.get().await);
+            return Ok(super::settings::fresh::<Security>().await?.get().await);
         }
     }
     Ok(Security::default())

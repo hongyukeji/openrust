@@ -175,9 +175,17 @@ fn project<T: SettingsPage>(settings: T) -> Result<Value, HttpError> {
     Ok(values)
 }
 
+// 管理页的显式读取、提交前快照及登录安全决策不能等待其他进程的定期对账。
+// refresh 会丢弃作用域内的草稿，只在填充候选值之前调用。
+pub(super) async fn fresh<T: SettingsPage>() -> Result<std::sync::Arc<Settings<T>>, HttpError> {
+    let settings = App::make::<Settings<T>>().await?;
+    settings.refresh().await.map_err(|_| openrust::abort(503))?;
+    Ok(settings)
+}
+
 fn show<T: SettingsPage>(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let settings = App::make::<Settings<T>>().await?;
+        let settings = fresh::<T>().await?;
         let values = project(settings.get().await)?;
         let mut data = json!({"fields":T::FIELDS,"values":values,"resettable":T::RESETTABLE,"public_images":T::PUBLIC_IMAGES});
         if let Some(context) = T::context()? {
@@ -326,7 +334,7 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
         {
             return Err(openrust::abort(422).into());
         }
-        let settings = App::make::<Settings<T>>().await?;
+        let settings = fresh::<T>().await?;
         if let Some(revision) = revision
             && *revision != json!(settings.revision().await)
         {

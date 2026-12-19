@@ -13,6 +13,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
+import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
@@ -464,7 +465,7 @@ function RegisterPasskey({routes}:{routes:KeyRoutes&{confirm:string}}){
         <Button htmlType="submit" loading={busy}>{keyRegister}</Button>
     </Form>
 }
-function ChangePassword({path,minimum,register}:{path:string;minimum:number;register?:HostMethods['register']}) {
+function ChangePassword({path,policy,register}:{path:string;policy:PasswordPolicy;register?:HostMethods['register']}) {
     const [form]=Form.useForm()
     const [busy,setBusy]=useState(false)
     const [error,setError]=useState('')
@@ -490,8 +491,8 @@ function ChangePassword({path,minimum,register}:{path:string;minimum:number;regi
             <Form.Item name="current_password" label={accountText.currentPassword} rules={[{required:true}]}>
                 <Input.Password autoComplete="current-password"/>
             </Form.Item>
-            <Form.Item name="password" label={accountText.newPassword} rules={[{required:true},...(direct?[{min:minimum}]:[])]}
-                extra={direct?(language==='zh-Hans'?`至少 ${minimum} 个字符，最多 72 字节。保存后请重新登录。`:`≥ ${minimum} · UTF-8 ≤ 72 B · `+text.signIn):undefined}>
+            <Form.Item name="password" label={accountText.newPassword} rules={[{required:true},...(direct?[{min:policy.password_min}]:[])]}
+                extra={direct?`${passwordHint(policy)} · ${language==='zh-Hans'?'保存后请重新登录。':language==='zh-Hant'?'儲存後請重新登入。':'Sign in again after saving.'}`:undefined}>
                 <Input.Password autoComplete="new-password"/>
             </Form.Item>
             <Form.Item name="password_confirmation" label={accountText.confirmPassword} rules={[{required:true}]}>
@@ -690,6 +691,10 @@ type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:st
 type SettingsValues = Record<string,string | number | boolean>
 type LoginContext={host_login:boolean;configured_fields:string[]}
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
+function settingsField(group:string,field:Field):Field{
+    if(group==='ui_security'&&field.name==='password_composition')return {...field,label:compositionLabel,options:field.options?.map(([key,label])=>[key,passwordComposition[key]??label])}
+    return field
+}
 const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
 const storageText=language==='zh-Hans'?['测试读写','写入、回读和清理成功，草稿尚未保存。','仅影响新上传。目录限 1–48 位英文字母、数字、短横线和下划线。至少保留一种格式。保存前自动测试私有盘。']:language==='zh-Hant'?['測試讀寫','寫入、讀取與清理成功，草稿尚未儲存。','只影響新上傳。目錄限 1–48 位英文字母、數字、短橫線和底線。至少保留一種格式。儲存前自動測試私有磁碟。']:['Test storage','Write, read and cleanup succeeded. Draft not saved.','New uploads only. Use 1–48 letters (A–Z, a–z), digits, hyphens or underscores. Keep at least one format. Saving automatically tests the private disk.']
@@ -751,7 +756,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
             {group==='ui_security'&&page&&<SecurityImpact values={{...page.values,...draft}} context={page.context}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
-            {page?.fields.map(f=>group==='ui_security'&&f.name==='login_mode'?loginModeInput(f,page.context,!editable||busy):page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(group==='ui_brand'?brandField(f):f))}
+            {page?.fields.map(f=>group==='ui_security'&&f.name==='login_mode'?loginModeInput(f,page.context,!editable||busy):page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(group==='ui_brand'?brandField(f):settingsField(group,f)))}
             {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 {group==='ui_uploads'&&<Button onClick={()=>save(form.getFieldsValue(),false,true)}>{storageText[0]}</Button>}
                 {group==='ui_mail'&&<Popconfirm title={mailConfirm} onConfirm={sendMail}><Button disabled={busy||!page.values.enabled||page.fields.some(f=>draft?.[f.name]!==page.values[f.name])}>{testMail}</Button></Popconfirm>}
@@ -790,7 +795,10 @@ function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginCo
     const enabled=[values.password_login&&fields?.length&&loginLabel(fields),values.sms_code&&smsMethod,values.email_code&&emailMethod].filter(Boolean)
     const codeOnly=!values.password_login&&!context?.host_login
     const reminder=language==='zh-Hans'?'关闭密码登录前，请确认当前账号已绑定唯一的收件地址，并已实际收到验证码。':language==='zh-Hant'?'關閉密碼登入前，請確認目前帳號已綁定唯一的收件地址，且已實際收到驗證碼。':'Before disabling passwords, check that your account has a unique destination and that you have received a code.'
-    return <Alert type={codeOnly||(!enabled.length&&!context?.host_login)?'warning':'info'} showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<><strong className="login-impact">{effectiveLabel}: {enabled.join(' · ')||chooseMethod}</strong>{codeOnly&&<div>{reminder}</div>}</>}/>
+    return <Alert type={codeOnly||(!enabled.length&&!context?.host_login)?'warning':'info'} showIcon style={{marginBottom:18}} title={impact} description={<>
+        <div>{compositionLabel}: {passwordComposition[String(values.password_composition)]}</div>
+        {fields&&!context?.host_login&&<><strong className="login-impact">{effectiveLabel}: {enabled.join(' · ')||chooseMethod}</strong>{codeOnly&&<div>{reminder}</div>}</>}
+    </>}/>
 }
 
 const [layoutLabel,markLabel,brandHint]=language==='zh-Hans'?['默认布局','工作区账号水印','刷新后生效。桌面布局可由个人偏好覆盖；水印显示当前账号编号。']:language==='zh-Hant'?['預設版面配置','工作區帳號浮水印','重新整理後生效。個人偏好可覆寫桌面配置；浮水印顯示目前帳號編號。']:['Default layout','Workspace account watermark','Reload to apply. Personal preferences override the desktop layout. The watermark shows the signed-in account ID.']
@@ -903,7 +911,7 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
             message.success(rowText.success);edit(undefined);reload(n=>n+1)
         }catch(e){setError(e instanceof RequestError?e.fields?.[field.name]?.[0]??e.message:(e as Error).message)}finally{setBusy(false)}
     }
-    const rows=page?.fields.filter(f=>{
+    const rows=page?.fields.map(f=>settingsField(group,f)).filter(f=>{
         const meta=page.parameters?.[f.name]
         return `${group}.${f.name} ${f.label}`.toLowerCase().includes(keyword.trim().toLowerCase())&&
             (filter===paramAll||meta?.overridden===(filter===paramCustom))
@@ -1485,7 +1493,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     },[layoutKey])
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
-    const [minimum,setMinimum]=useState(12)
+    const [policy,setPolicy]=useState<PasswordPolicy>({password_min:12,password_composition:'length'})
     const [managesScopes,setManagesScopes]=useState(false)
     const [metadata,setMetadata]=useState<PermissionLabels>({})
     const [error, setError] = useState('')
@@ -1495,11 +1503,11 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     useEffect(() => {
         let active=true
         // 切页时后台复核权限，未返回前保持导航稳定。
-        Promise.all([request<MenuItem[]>('menus'),request<{id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean;password_min:number}>('me')])
+        Promise.all([request<MenuItem[]>('menus'),request<PasswordPolicy & {id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean}>('me')])
             .then(([list,{data}])=>{
                 if(!active)return
                 if(user!==undefined && user!==data.id)return location.reload()
-                setManagesScopes(data.manages_scopes);setMinimum(data.password_min??12)
+                setManagesScopes(data.manages_scopes);setPolicy({password_min:data.password_min??12,password_composition:data.password_composition??'length'})
                 const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes)
                 for(const key of pages.current.keys())if(key&&!allowed.some(item=>item.resource===key))pages.current.delete(key)
                 setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
@@ -1630,9 +1638,9 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={{...prefs,layout:override,setLayout}} primary={primary} siteLayout={siteLayout}/> :
                 resource === '@devices' && passwordPath==='me/password' ? <MyDevices/> :
-                resource === '@password' ? passwordPath ? <ChangePassword minimum={minimum} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
-                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory minimum={minimum} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
                 menus && abilities && user!==undefined ? <Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={live} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}

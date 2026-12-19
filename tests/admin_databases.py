@@ -277,7 +277,20 @@ def run(root, binary, driver, require_modules=False):
         role = client.call('roles', 'POST', {'name':'验收角色','abilities':['admin.access','admin.media.view']}, 201)['data']['id']
         account = dict(name='新成员', email='new@example.test', role_id=role,
                        password='admin-session-fixture', password_confirmation='admin-session-fixture')
+        security = 'settings/ui_security'
+        peer = Client(second, 'admin', '/api')
+        policy = client.call(security)['data']
+        assert policy['values']['password_composition']=='length'
+        assert peer.call('me')['data']['password_composition']=='length'
+        client.call(security,'PATCH',dict(original=policy['values'],revision=policy['revision'],values={'password_composition':'strong'}),204)
+        peer.call('roles/members','POST',account,422)
+        assert peer.call('me')['data']['password_composition']=='strong'
+        peer.call(security,'PATCH',dict(original=policy['values'],revision=policy['revision'],values={'attempts':3}),409)
+        assert sql("SELECT COUNT(*) FROM users WHERE email='new@example.test'")==['0']
+        changed=peer.call(security)['data']
+        peer.call(security+'/reset/password_composition','POST',dict(original=changed['values'],revision=changed['revision']),204)
         member = client.call('roles/members', 'POST', account, 201)['data']['id']
+        assert client.call('me')['data']['password_composition']=='length'
         assert sql('SELECT COUNT(*) FROM users WHERE created_at IS NOT NULL AND updated_at IS NOT NULL') == ['1']
         for sort in ['created_at', '-created_at']:
             directory = client.call('roles/members?sort=' + sort)['data']

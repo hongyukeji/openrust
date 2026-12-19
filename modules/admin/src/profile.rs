@@ -230,17 +230,18 @@ pub fn password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
             .get_auth_password()
             .ok_or(HttpError::NotFound)?
             .to_owned();
-        let password_rule = format!(
-            "required|string|min:{}|confirmed|different:current_password",
-            super::security::current().await?.password_min
-        );
+        let policy = super::security::current().await?;
         let data = Validator::make(
             Data::new(body)?,
             RuleSet::parse([
                 ("current_password", "required|string|current_password"),
-                ("password", password_rule.as_str()),
+                (
+                    "password",
+                    "required|string|confirmed|different:current_password",
+                ),
                 ("password_confirmation", "required|string"),
-            ])?,
+            ])?
+            .append_field("password", [policy.password_rule()])?,
         )?
         .validate_request(request)
         .await?

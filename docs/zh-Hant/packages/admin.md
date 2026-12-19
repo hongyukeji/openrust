@@ -122,7 +122,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 `GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，儲存、還原及試寄還需要 `admin.settings.ui_mail.update`。依設定協定提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。試寄時向 `POST /settings/ui_mail/send-test` 只傳 `revision`，使用已儲存設定與目前登入者的信箱。每人每分鐘最多 3 次請求。204 表示 SMTP 已接受郵件，不保證送達收件匣；409 表示未啟用或版本過期，502 或 503 表示投遞或設定失敗，429 表示限流。業務模組依賴啟用 `settings` 的 `module-admin` 後可呼叫 `openrust_admin::send_admin_mail(to, subject, body).await?` 傳送純文字郵件。
 
-密碼規則用於後台建立使用者、內建個人改密及 `admin:user` 建立帳號。`GET /me` 回傳 `password_min`，現有密碼不失效。內建 Guard 依帳號和 IP 限流，達到上限繼續登入回傳 429；原路由限流仍生效。Fortify 或宿主登入、改密及前台註冊由對應服務管理。
+`password_min` 和 `password_composition` 見[密碼與免密登入](#login-methods)。內建 Guard 依帳號和 IP 限流，達到上限繼續登入回傳 429；原路由限流仍生效。本人變更密碼、逐台登出和登出其他裝置共用每個帳號每分鐘 5 次的額度，建立成員獨立限制為每分鐘 10 次。Fortify 或宿主登入、改密及前台註冊由對應服務管理。
 
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
@@ -151,6 +151,14 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「使用者管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
 
 ### 密碼與免密登入 {#login-methods}
+
+多程序部署時，管理頁讀取及提交前、內建登入驗證、密碼寫入與後台郵件傳送會透過[設定擴充套件](settings.md)的 `refresh()` 讀取已儲存的策略。各程序應連線到同一設定資料庫。提交成功後，新請求無須等待定期核對；策略重新整理失敗時請求會失敗，不會依舊策略放行。已在執行的請求不會被追溯取消。
+
+在「註冊與安全」設定新密碼字元要求。`password_composition` 可選 `length`（預設，僅限制長度）、`alphanumeric`（字母和數字）、`mixed`（大小寫字母和數字）或 `strong`（另須符號）。例如向 `PATCH /settings/ui_security` 提交最新的 `original`、`revision`，並將 `values` 設為 `{"password_min":16,"password_composition":"strong"}`。獨立用戶端從 `GET /me` 讀取這兩項，在提交前提示使用者。
+
+建立成員、`PUT /me/password` 本人變更密碼及 `./artisan admin:user --create` 共用框架的[密碼策略](../the-basics/validation.md#native-password-policy)，最多 72 個 UTF-8 位元組。未滿足字元要求時，HTTP 回傳 422，錯誤位於 `password` 欄位。現有密碼繼續有效，宿主接管的變更密碼表單使用宿主策略。
+
+儲存或還原安全設定時，目前操作者必須保留至少一個可用入口。系統依[登入識別欄位設定](#login-fields)及實際登入使用的查詢檢查帳號。例如，甲的手機號碼與乙的使用者名稱相同，同時啟用兩種識別欄位時，該號碼無法唯一識別甲。若甲沒有其他可用識別欄位或驗證碼收件地址，變更回傳 422，原設定繼續生效。可以先補綁識別欄位，或只啟用沒有衝突的方式。檢查不會嘗試密碼或傳送驗證碼。[宿主接管登入](#fortify)時由宿主決定帳號存取權。
 
 儲存僅驗證碼登入的策略時，後台會檢查目前操作者在已啟用通道中是否至少有一個格式有效且唯一綁定的收件地址。缺少、格式錯誤或多人共用的地址不能作為唯一登入方式。回傳 422 時原設定繼續生效。這項檢查不會傳送訊息，切換前請在獨立瀏覽器工作階段實測收碼。
 

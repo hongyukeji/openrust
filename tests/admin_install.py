@@ -927,7 +927,7 @@ def run(root, args):
             request(send,502 if args.api_only else 204,test_message,token)
         security_data=json.loads(request(security))['data']
         defaults=security_data['values']
-        assert defaults==dict(password_min=12,attempts=5,decay_seconds=60,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        assert defaults==dict(password_min=12,password_composition='length',attempts=5,decay_seconds=60,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
         for invalid in [dict(password_login=False),dict(sms_code=True),dict(code_interval=15),dict(code_ttl=601),dict(code_attempts=6),dict(code_ttl=60,code_interval=120),dict(code_daily=21)]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
         assert security_data['context']['host_login']==bool(args.fortify)
@@ -939,17 +939,18 @@ def run(root, args):
         request(security,409,dict(snapshot(first),values={'login_mode':'email'}),token,'PATCH')
         request(security+'/reset/attempts',409,snapshot(first),token)
         request(security+'/reset/attempts',204,snapshot(same),token)
-        for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none'),dict(login_mode=''),dict(login_mode='username_phone')]:
+        for invalid in [dict(password_min=11),dict(password_composition='unknown'),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none'),dict(login_mode=''),dict(login_mode='username_phone')]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
-        strict=dict(defaults,password_min=20,attempts=2,decay_seconds=120,login_mode='email_username')
+        strict=dict(defaults,password_min=20,password_composition='strong',attempts=2,decay_seconds=120,login_mode='email_username')
         request(security,204,dict(original=defaults,values=strict),token,'PATCH')
         assert json.loads(request(api+'session'))['data']['login_fields']==session['login_fields']
         assert json.loads(request(api+'me'))['data']['password_min']==20
+        assert json.loads(request(api+'me'))['data']['password_composition']=='strong'
         if not args.fortify:
-            short=dict(password='Example-123456',password_confirmation='Example-123456')
             for endpoint,method,fields in [('me/password','PUT',dict(current_password=credentials['password'])),('roles/members','POST',dict(name='Example',email='short@example.test',role_id=role))]:
-                rejected=json.loads(request(api+endpoint,422,dict(short,**fields),token,method))
-                assert 'password' in rejected['errors'],rejected
+                for weak in ['Example-123456','ExampleWithoutSymbols1234']:
+                    rejected=json.loads(request(api+endpoint,422,dict(fields,password=weak,password_confirmation=weak),token,method))
+                    assert 'password' in rejected['errors'] and weak not in json.dumps(rejected),rejected
             previous_client=client
             client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             try:
@@ -975,6 +976,7 @@ def run(root, args):
         assert any(r['status']==204 for r in json.loads(request(api+'audit?event=admin.api.settings.ui_security.update'))['data']['items'])
         request(security+'/reset',204,dict(original=strict),token)
         assert json.loads(request(api+'me'))['data']['password_min']==12
+        assert json.loads(request(api+'me'))['data']['password_composition']=='length'
         if args.database_queue:
             def monitor(kind):
                 return json.loads(request(api + 'dashboard/' + kind))['data']
@@ -1600,11 +1602,17 @@ def run(root, args):
                     email_method.check()
                     expect(page.locator('.login-impact')).to_contain_text('After saving: Email')
                 page.locator('.security-settings #password_min').fill('16')
+                page.locator('.security-settings .ant-select:has(#password_composition)').click()
+                composition='Uppercase, lowercase, numbers and symbols'
+                page.locator('.ant-select-item-option:visible').filter(has_text=composition).click()
+                expect(page.locator('.security-settings .ant-alert')).to_contain_text(composition)
                 expect(page.locator('.security-settings .ant-alert')).to_contain_text('16 characters')
                 page.locator('.security-settings button[type=submit]').click()
                 expect(page.locator('.ant-message-success')).to_be_visible()
                 page.reload()
                 expect(page.locator('.security-settings #password_min')).to_have_value('16')
+                expect(page.locator('.security-settings .ant-alert')).to_contain_text(composition)
+                assert json.loads(request(api+'me'))['data']['password_composition']=='strong'
                 if not args.fortify:
                     expect(email_method).to_be_checked()
                     expect(methods.get_by_role('switch')).not_to_be_checked()

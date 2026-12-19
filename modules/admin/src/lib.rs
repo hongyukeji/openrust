@@ -286,18 +286,20 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         router
             .get("/me/devices", panel::devices)
             .name("admin.api.devices");
+        // 三个入口均校验本人密码，共享限额，避免切换入口绕过限制。
+        let proof_limit = "throttle:5,1,admin-password-proof";
         router
             .delete("/me/devices", profile::logout_device)
             .name("admin.api.devices.destroy")
-            .middleware_name("throttle:5,1");
+            .middleware_name(proof_limit);
         router
             .delete("/me/other-sessions", panel::logout_others)
             .name("admin.api.other-sessions.destroy")
-            .middleware_name("throttle:5,1");
+            .middleware_name(proof_limit);
         router
             .put("/me/password", panel::password)
             .name("admin.api.password.update")
-            .middleware_name("throttle:5,1");
+            .middleware_name(proof_limit);
         router
             .get("/me/profile", panel::show)
             .name("admin.api.profile");
@@ -354,13 +356,14 @@ pub fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         };
         let abilities = resource::abilities(request).await?;
         let manages_scopes = organization::manages_scopes(&id, &abilities).await?;
+        let policy = security::current().await?;
         let labels = openrust::support::facades::App::make::<resource::Registry>()
             .await?
             .permission_labels(&abilities);
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"id": id,"abilities":abilities,"permission_labels":labels,"manages_scopes":manages_scopes,"password_min":security::current().await?.password_min}),
+                json!({"id": id,"abilities":abilities,"permission_labels":labels,"manages_scopes":manages_scopes,"password_min":policy.password_min,"password_composition":policy.password_composition}),
             ),
         )
     })

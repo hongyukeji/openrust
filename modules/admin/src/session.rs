@@ -106,6 +106,86 @@ pub(super) fn effective_fields(mode: &str) -> Result<Vec<&'static str>, HttpErro
     Ok(fields)
 }
 
+// 保存策略和实际登录必须在同一组字段中排除跨账号歧义。
+async fn resolve_identifier(
+    fields: &[&str],
+    login: &str,
+) -> Result<Option<(i64, String)>, HttpError> {
+    let Some((&first, rest)) = fields.split_first() else {
+        return Ok(None);
+    };
+    let mut query =
+        Db::table("users")?
+            .select(["id", "email"])
+            .r#where(first, "=", login.to_owned());
+    for field in rest {
+        query = query.or_where(field, "=", login.to_owned());
+    }
+    let rows = query.limit(2).get_rows().await?;
+    let [row] = rows.as_slice() else {
+        return Ok(None);
+    };
+    let Some(email) = row
+        .try_get::<Option<String>>("email")?
+        .filter(|value| !value.trim().is_empty())
+    else {
+        return Ok(None);
+    };
+    Ok(Some((row.try_get("id")?, email)))
+}
+
+#[cfg(feature = "settings")]
+pub(super) async fn has_password_identifier(
+    request: &mut Request,
+    mode: &str,
+) -> Result<bool, HttpError> {
+    let Some(actor) = Auth::user(request).await? else {
+        return Ok(false);
+    };
+    let identity = actor.get_auth_identifier();
+    let Some(id) = json!(identity).as_i64() else {
+        return Ok(false);
+    };
+    let fields = effective_fields(mode)?;
+    let Some(row) = Db::table("users")?
+        .select(fields.iter().copied())
+        .r#where("id", "=", id)
+        .first_row()
+        .await?
+    else {
+        return Ok(false);
+    };
+    for &field in &fields {
+        let Some(value) = row.try_get::<Option<String>>(field)? else {
+            continue;
+        };
+        let login = value.trim();
+        if login.is_empty()
+            || login.len() > 254
+            || (fields == ["email"] && !openrust::validation::valid_email(login))
+        {
+            continue;
+        }
+        if let Some((owner, email)) = resolve_identifier(&fields, login).await?
+            && owner == id
+        {
+            // 与登录相同的 Provider 查找，不试登、不刷新会话、不占用失败次数。
+            let credentials = Credentials::new([("email", Value::Text(email))], "");
+            let provider = Auth::session_guard(request, None)?.get_provider();
+            return Ok(provider
+                .retrieve_by_credentials(&credentials)
+                .await?
+                .is_some_and(|user| {
+                    user.get_auth_identifier() == identity
+                        && user
+                            .get_auth_password()
+                            .is_some_and(|hash| !hash.trim().is_empty())
+                }));
+        }
+    }
+    Ok(false)
+}
+
 // 仅暴露宿主已注册的同源命名路由，尊重 Fortify 前缀与 Socialite 提供方清单。
 fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value, HttpError> {
     let path = |name: &str, params: &[openrust::routing::RouteParameter]| {
@@ -212,9 +292,9 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             return Err(HttpError::NotFound);
         }
         let fields = effective_fields(&policy.login_mode)?;
-        let Some((&first, rest)) = fields.split_first() else {
+        if fields.is_empty() {
             return Err(openrust::auth::unauthenticated().into());
-        };
+        }
         let identifier = body
             .get("login")
             .or_else(|| fields.iter().find_map(|field| body.get(*field)));
@@ -235,16 +315,11 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .filter(|s| !s.is_empty() && s.len() <= 4096)
             .ok_or_else(|| openrust::abort(422))?;
         // 始终交给宿主 Guard 校验密码；同一账号的多个入口共享失败次数。
-        let email = if first != "email" || !rest.is_empty() {
-            let mut query = Db::table("users")?.r#where(first, "=", identifier.to_owned());
-            for field in rest {
-                query = query.or_where(field, "=", identifier.to_owned());
-            }
-            let mut matches = query.limit(2).pluck::<String>("email").await?;
-            if matches.len() != 1 {
-                return Err(openrust::auth::unauthenticated().into());
-            }
-            matches.remove(0)
+        let email = if fields != ["email"] {
+            resolve_identifier(&fields, identifier)
+                .await?
+                .ok_or_else(openrust::auth::unauthenticated)?
+                .1
         } else {
             identifier.to_owned()
         };

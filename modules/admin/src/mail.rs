@@ -6,9 +6,9 @@ use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     mail::Message,
     routing::Router,
-    support::facades::{App, Config, Mail},
+    support::facades::{Config, Mail},
 };
-use openrust_settings::{Settings, SettingsError, SettingsGroup, SettingsResult};
+use openrust_settings::{SettingsError, SettingsGroup, SettingsResult};
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Channel {
@@ -67,7 +67,11 @@ pub(super) struct LoginMail;
 impl crate::security::LoginMailer for LoginMail {
     fn ready(&self) -> HttpFuture<'_, Result<bool, HttpError>> {
         Box::pin(async {
-            Ok(App::make::<Settings<Channel>>().await?.get().await.enabled
+            Ok(super::settings::fresh::<Channel>()
+                .await?
+                .get()
+                .await
+                .enabled
                 && Config::string_or("mail.mailers.smtp.transport", "") == "smtp"
                 && Mail::mailer(Some("smtp")).is_ok())
         })
@@ -124,7 +128,7 @@ impl Channel {
 
 /// 使用已保存的后台发件人和启停策略，同步提交纯文本邮件至宿主 SMTP。
 pub async fn send_admin_mail(to: &str, subject: &str, body: &str) -> Result<(), HttpError> {
-    App::make::<Settings<Channel>>()
+    super::settings::fresh::<Channel>()
         .await?
         .get()
         .await
@@ -144,7 +148,7 @@ fn send_test(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         {
             return Err(openrust::abort(422).into());
         }
-        let settings = App::make::<Settings<Channel>>().await?;
+        let settings = super::settings::fresh::<Channel>().await?;
         if input["revision"] != serde_json::json!(settings.revision().await) {
             return Err(openrust::abort_with(409, "邮件设置已变更，请刷新后重试").into());
         }

@@ -1,7 +1,7 @@
 import { directoryText as directoryLabels, language, loginLabel, moduleText, rowText, sections, sheetText, text } from './languages'
 import { ui } from './workspace'
 import { accountText } from './navigation'
-import { listTitles } from './languages'
+import { listTitles, passwordHint, type PasswordPolicy } from './languages'
 import { inspectionLabels } from './inspection'
 import { AssignmentEditor, companyLabel, organizationPaths, type Catalog, type Assignment } from './organization'
 import { Collapse, TreeSelect } from 'antd'
@@ -192,7 +192,7 @@ function memberQuery():MemberQuery {
 }
 type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
-export function MemberDirectory({request,download,minimum}:{minimum:number;request:Request;download:(ids:number[])=>Promise<void>}) {
+export function MemberDirectory({request,download,policy}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>}) {
     const {message}=App.useApp()
     const [query,setQuery]=useState(memberQuery)
     const [result,setResult]=useState<Directory & {total:number}>()
@@ -378,7 +378,7 @@ export function MemberDirectory({request,download,minimum}:{minimum:number;reque
                 {creating&&<>
                     <Form.Item name="email" label={text.email} rules={[{required:true,type:'email'}]}><Input autoComplete="off" maxLength={255}/></Form.Item>
                     <Form.Item name="role_id" label={directoryLabels.role} rules={[{required:true}]}><Select options={initialRoles.map(r=>({value:r.id,label:r.name}))}/></Form.Item>
-                    <Form.Item name="password" label={accountText.newPassword} extra={`≥ ${minimum} · UTF-8 ≤ 72 B`} rules={[{required:true,min:minimum}]}><Input.Password autoComplete="new-password"/></Form.Item>
+                    <Form.Item name="password" label={accountText.newPassword} extra={passwordHint(policy)} rules={[{required:true,min:policy.password_min}]}><Input.Password autoComplete="new-password"/></Form.Item>
                     <Form.Item name="password_confirmation" label={accountText.confirmPassword} rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>
                 </>}
                 <Form.Item><Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button></Form.Item>

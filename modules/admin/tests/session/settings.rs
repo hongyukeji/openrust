@@ -232,6 +232,176 @@ async fn settings_preview() {
 }
 
 #[tokio::test]
+async fn password_policy_applies_to_new_members_personal_changes_and_artisan() {
+    let mut app = host(true).await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "settings/ui_security";
+    app.call(admin.request(
+        "POST",
+        "roles",
+        json!({"name":"成员","abilities":["admin.access"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(201);
+    let member = |password: &str| {
+        json!({
+            "role_id":2,"name":"成员","email":"new@example.test",
+            "password":password,"password_confirmation":password
+        })
+    };
+    for (mode, weak) in [
+        ("alphanumeric", "notanumberhere"),
+        ("mixed", "lowercaseonly123"),
+        ("strong", "NoSymbolsHere123"),
+    ] {
+        let page = app
+            .call(admin.request("GET", path, json!({})))
+            .await
+            .unwrap();
+        let change = json!({"original":page.json()["data"]["values"],"values":{"password_composition":mode}});
+        app.call(admin.request("PATCH", path, change))
+            .await
+            .unwrap()
+            .assert_status(204);
+        app.call(admin.request("POST", "roles/members", member(weak)))
+            .await
+            .unwrap()
+            .assert_status(422);
+        app.app()
+            .command("admin:user --create")
+            .expects_question("姓名", "编辑")
+            .expects_question("邮箱", "editor@example.test")
+            .expects_password("密码", weak)
+            .await
+            .assert_failed();
+    }
+    let strong = "Robust-Example123";
+    app.call(admin.request("POST", "roles/members", member(strong)))
+        .await
+        .unwrap()
+        .assert_status(201);
+    let update = json!({"current_password":"session-fixture","password":strong,"password_confirmation":strong});
+    app.call(admin.request("PUT", "me/password", update))
+        .await
+        .unwrap()
+        .assert_status(204);
+    for email in ["admin@example.test", "new@example.test"] {
+        let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+        app.call(guest.request("POST", "login", json!({"email":email,"password":strong})))
+            .await
+            .unwrap()
+            .assert_status(200);
+    }
+}
+
+#[tokio::test]
+async fn settings_cannot_remove_the_actors_last_unambiguous_sign_in() {
+    let mut app = host(true).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    for sql in [
+        "ALTER TABLE users ADD COLUMN username TEXT",
+        "ALTER TABLE users ADD COLUMN phone TEXT",
+        "INSERT INTO users(id,email,username,phone) VALUES(2,'other@example.test','13800000001','13800000002')",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    let config = app
+        .app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap();
+    config
+        .set("admin.login_fields", json!(["email", "username", "phone"]))
+        .unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "settings/ui_security";
+    let page = app
+        .call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap();
+    let original = &page.json()["data"]["values"];
+    let change = json!({"original":original,"values":{"login_mode":"username_phone"}});
+    for sql in [
+        "UPDATE users SET username=NULL,phone=NULL WHERE id=1",
+        "UPDATE users SET username='   ',phone='13800000002' WHERE id=1",
+        "UPDATE users SET username=NULL,phone='13800000001' WHERE id=1",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+        app.call(admin.request("PATCH", path, change.clone()))
+            .await
+            .unwrap()
+            .assert_status(422);
+        app.call(admin.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .assert_json_path("data.values", original);
+    }
+    // 只启用手机号可排除另一账号的同值用户名，恢复默认组合则重新产生歧义。
+    app.call(admin.request(
+        "PATCH",
+        path,
+        json!({"original":original,"values":{"login_mode":"phone"}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(204);
+    db.statement(
+        "UPDATE users SET username='admin@example.test' WHERE id=2",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement("UPDATE users SET username='13800000002' WHERE id=1", &[])
+        .await
+        .unwrap();
+    db.statement(
+        "INSERT INTO users(id,email,username) VALUES(3,'third@example.test','13800000001')",
+        &[],
+    )
+    .await
+    .unwrap();
+    let page = app
+        .call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap();
+    let data = &page.json()["data"];
+    let snapshot = json!({"original":data["values"],"revision":data["revision"]});
+    for reset in [
+        "settings/ui_security/reset",
+        "settings/ui_security/reset/login_mode",
+    ] {
+        app.call(admin.request("POST", reset, snapshot.clone()))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    let session = app.get("/api/admin/v1/session").await.unwrap();
+    session.assert_json_path("data.login_fields", json!(["phone"]));
+    app.call(Client::from(&session).request(
+        "POST",
+        "login",
+        json!({"phone":"13800000001","password":"session-fixture"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(200);
+    db.statement("UPDATE users SET username='owner' WHERE id=1", &[])
+        .await
+        .unwrap();
+    app.call(admin.request("POST", "settings/ui_security/reset", snapshot))
+        .await
+        .unwrap()
+        .assert_status(204);
+}
+
+#[tokio::test]
 async fn login_modes_restrict_configured_identifiers_without_changing_accounts() {
     check_login_modes(true).await;
 }

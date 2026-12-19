@@ -122,7 +122,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 `GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，保存、恢复和试发还需要 `admin.settings.ui_mail.update`。按设置协议提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。试发时向 `POST /settings/ui_mail/send-test` 只传 `revision`，使用已保存配置和当前登录者的邮箱。每人每分钟最多 3 次请求。204 表示 SMTP 接受了邮件，不保证收件箱送达；409 表示未启用或版本过期，502 或 503 表示投递或配置失败，429 表示限流。业务模块依赖启用 `settings` 的 `module-admin` 后可调用 `openrust_admin::send_admin_mail(to, subject, body).await?` 发送纯文本邮件。
 
-密码规则用于后台创建用户、内置个人改密及 `admin:user` 新建账号。`GET /me` 返回 `password_min`，现有密码不失效。内置 Guard 按账号和 IP 限流，达到上限继续登录返回 429；原路由限流仍生效。Fortify 或宿主登录、改密及前台注册由对应服务管理。
+`password_min` 和 `password_composition` 见[密码与免密登录](#login-methods)。内置 Guard 按账号和 IP 限流，达到上限继续登录返回 429；原路由限流仍生效。本人改密、逐台退出和退出其他设备共用每个账号每分钟 5 次的限额，新建成员单独限每分钟 10 次。Fortify 或宿主登录、改密及前台注册由对应服务管理。
 
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
@@ -151,6 +151,14 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“用户管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
 ### 密码与免密登录 {#login-methods}
+
+多进程部署时，管理页读取及提交前、内置登录校验、密码写入与后台邮件投递会通过[设置扩展](settings.md)的 `refresh()` 读取已保存的策略。各进程应连接同一设置库。提交成功后，新请求无需等待定期对账；策略刷新失败时请求失败，不能按旧策略放行。已在执行的请求不会被追溯取消。
+
+在“注册与安全”设置新密码字符要求。`password_composition` 可选 `length`（默认，仅限制长度）、`alphanumeric`（字母和数字）、`mixed`（大小写字母和数字）或 `strong`（再要求符号）。例如向 `PATCH /settings/ui_security` 提交最新的 `original`、`revision`，并将 `values` 设为 `{"password_min":16,"password_composition":"strong"}`。独立客户端从 `GET /me` 读取这两项，在提交前提示用户。
+
+新建成员、`PUT /me/password` 本人改密和 `./artisan admin:user --create` 共用框架的[密码策略](../the-basics/validation.md#native-password-policy)，最多 72 个 UTF-8 字节。字符要求未满足时，HTTP 返回 422，错误位于 `password` 字段。已有密码继续有效，宿主接管的改密表单使用宿主策略。
+
+保存或恢复安全设置时，当前操作人必须保留至少一个可用入口。系统按[登录标识配置](#login-fields)和实际登录使用的查询检查账号。比如，甲的手机号与乙的用户名相同，同时启用两种标识时，这个号码不能唯一定位甲。若甲没有其他可用标识或验证码收件地址，更改返回 422，原设置继续生效。可以先补绑标识，或仅启用没有冲突的方式。检查不会尝试密码或发送验证码。[宿主接管登录](#fortify)时由宿主决定账号准入。
 
 保存仅验证码登录的策略时，后台检查当前操作者在已启用渠道中是否至少有一个格式有效且唯一绑定的收件地址。缺失、格式错误或多人共用的地址不能作为唯一登录方式。返回 422 时原设置继续生效。此检查不会发送消息，切换前请在独立浏览器会话中实测收码。
 
