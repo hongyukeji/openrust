@@ -1,10 +1,10 @@
-import { Checkbox, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
+import { Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
 import type { ReactNode } from 'react'
 
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'radio'|'checkbox'|'code'|'json'|'rating'|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -81,7 +81,20 @@ function Stars({value,onChange,id,label}:IntegerProps){
     return <Rate id={id} aria-label={label} value={value??0} onChange={stars=>onChange?.(stars||null)}/>
 }
 
+const rgb=/^#[0-9a-f]{6}$/i
+
+function ColorInput({value,onChange,label,...props}:TextInputProps & {label:string}) {
+    const color=value&&rgb.test(value)?value:null
+    return <div style={{display:'flex',gap:8}}>
+        <ColorPicker aria-label={label} disabledAlpha format="hex" value={color}
+            onChange={v=>onChange?.(v.toHexString())}/>
+        <Input {...props} placeholder="#1677ff" dir="ltr" allowClear value={value??''}
+            onChange={event=>onChange?.(event.target.value||null)}/>
+    </div>
+}
+
 export function controlInput(field:ChoiceField) {
+    if(field.control==='color')return <ColorInput label={field.label}/>
     if(field.control==='rating')return <Stars label={field.label}/>
     if(typeof field.control==='object'&&'slider' in field.control)return <RangeInput label={field.label} {...field.control.slider}/>
     if(field.control==='code'||field.control==='json')return <CodeInput/>
@@ -123,6 +136,10 @@ export function fieldValue(field:ValueField,value:string|number,content:ReactNod
         const source=field.control==='json'?jsonPreview(value):value
         const copy=field.copyable&&<Typography.Text copyable={{text:value}}/>
         return <div>{copy}<pre dir="ltr" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:320,overflow:'auto',margin:0}}><code>{source}</code></pre></div>
+    }
+    if(field.control==='color'&&typeof value==='string'&&rgb.test(value)){
+        content=<bdi dir="ltr"><span aria-hidden="true" style={{display:'inline-block',width:'1em',height:'1em',verticalAlign:'middle',
+            borderRadius:3,border:'1px solid currentColor',backgroundColor:value}}/> {content}</bdi>
     }
     const unit=decimalUnit(field)
     if(unit&&value!=='')content=<bdi dir="ltr">{content}{unit==='%'?'':' '}{unit}</bdi>

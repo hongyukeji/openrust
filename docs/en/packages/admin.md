@@ -841,6 +841,8 @@ const FIELDS: &[Field] = &[
 ];
 ```
 
+Use `Field::new("shade", "Color").color().writable("nullable")` for an RGB color in a seven-character column. Choose a color or type a value such as `#fF12ab`. The text keeps its original case. Clearing an optional color sends `null`. A required brand color cannot be cleared. The API rejects short codes and alpha channels.
+
 ## Integer sliders and ratings {#integer-controls}
 
 `slider(-10, 10)` accepts integers from −10 through 10. Set the lower bound below the upper one. Use the number input for an exact value, including zero. A blank input means no selection even when the slider rests at its lower bound. `rating()` accepts one through five stars. Select the same rating again to clear it. Set `nullable` to allow clearing or `required` to require a selection. Both controls use integer columns and reject strings, fractions and out-of-range numbers.

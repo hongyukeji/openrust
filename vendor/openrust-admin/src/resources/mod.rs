@@ -49,6 +49,7 @@ pub enum FieldControl {
     Checkbox,
     Code,
     Json,
+    Color,
     Decimal(u8),
     Money { currency: &'static str, places: u8 },
     Percent(u8),
@@ -71,6 +72,7 @@ impl FieldControl {
             Self::Checkbox
             | Self::Radio
             | Self::Code
+            | Self::Color
             | Self::Json
             | Self::Slider { .. }
             | Self::Rating => None,
@@ -171,6 +173,12 @@ impl Field {
     pub const fn rating(mut self) -> Self {
         self.kind = FieldType::Integer;
         self.control = Some(FieldControl::Rating);
+        self
+    }
+
+    /// 六位 RGB 颜色，保留井号和输入的大小写。
+    pub const fn color(mut self) -> Self {
+        self.control = Some(FieldControl::Color);
         self
     }
 
@@ -277,6 +285,17 @@ impl Field {
             return Ok(rules);
         }
         match self.control {
+            Some(FieldControl::Color) => {
+                return Ok(rules.append_field(
+                    self.name,
+                    [
+                        Rule::string(),
+                        Rule::min_length(7),
+                        Rule::max_length(7),
+                        Rule::hex_color(),
+                    ],
+                )?);
+            }
             Some(FieldControl::Json) => {
                 return Ok(rules.append_field(self.name, [Rule::string(), Rule::json()])?);
             }

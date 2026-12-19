@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 表单选色与品牌复用 {#color-input}
+
+- 03.02 基线 `4e52e38c3`。核对 [Filament 颜色输入](https://filamentphp.com/docs/4.x/forms/color-picker)、[Ant Design ColorPicker](https://ant.design/components/color-picker/) 和固定上游 `e67594d1f` 的 `crates/http/src/validation/{rules,text}.rs`、`tests/validation_catalog.rs` 及 `docs/validation.md`。品牌设置沿用六位 RGB 约束，`Field::color()` 复用框架字符串、长度和十六进制规则，OpenAPI 同步。保留键盘手输、混合大小写和可空字段清除。
+- [三库隔离源码流程](#typed-editors)通过。`admin-relations` 编译 `cargo build --locked --features admin,blog,forum`，`admin-rel-dbs` 调用 `tests/admin_typed.py <制品> <驱动>`。初测色相和整数滑块同时匹配测试定位，限定权重容器后重跑 SQLite、MySQL、PostgreSQL 均退出 0。390px Chromium 选色、输入、刷新读回、清空，拒绝短码、透明通道、缺前缀、非法字符和数字。
+- 恢复正式模块重编。`tests/admin_relations.py` 四种宽度及 `tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue` 的品牌色修改、发布与恢复通过。`--package openrust-admin` 全功能 59 通过 3 忽略、最小模式 47 通过 2 忽略，`--final-checks` 格式和全仓严格 Clippy 通过。`admin-rel-ui` 类型检查及打包、`admin-modules-docs` 内容、构建和双基址各 6942 条锚点通过。见 `target/tmp/admin-relations/{typed65-*,slider65,linked65,combined65,browser65,install65,ui65,docs65,b65-*}.log`。未验系统取色器和真实移动设备。
+
 ## 2026-12-20 版本化列表开关 {#inline-switch}
 
 - 03.01，代码基线 `8527da3f7`，`e1a3c1030` 仅更新 R1 记录。对照 [Filament 表格开关](https://filamentphp.com/docs/4.x/tables/columns/toggle) 和 [Ant Design Switch](https://ant.design/components/switch/)。显式将 `.checkbox()` 字段加入 `Resource::INLINE_EDIT` 后复用[原有授权、局部更新与版本入口](#inline-edit)。无新增路由或写权限。

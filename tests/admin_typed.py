@@ -42,6 +42,7 @@ def prepare():
             Field::new("source_revision",''')
     sub(p,'Field::new("summary", "摘要").writable("nullable|string|max:500"),','''Field::new("priority", "加急").checkbox().writable("sometimes|boolean:strict"),
         Field::new("weighting","权重").slider(-10,10).writable("nullable"),
+        Field::new("shade","颜色").color().writable("nullable"),
         Field::new("settings_text","附加信息").json().writable("nullable|max:3000"),
         Field::new("cost","费用").money("CNY",2).writable("nullable"),
         Field::new("weight","重量").decimal(5).writable("nullable"),
@@ -60,6 +61,7 @@ def prepare():
     p=next(Path('modules/blog/database/migrations').glob('*_create_blog_articles.rs'))
     sub(p,'table.string("title", 160);','''table.string("title", 160);
                     table.big_integer("weighting").nullable();
+                    table.string("shade",7).nullable();
                     table.text("settings_text").nullable();
                     table.string("cost",64).nullable();
                     table.string("weight",64).nullable();
@@ -94,6 +96,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['weighting']['minimum']==-10 and form['weighting']['maximum']==10
     rating=form['references']['items']['properties']['stars']
     assert rating['minimum']==1 and rating['maximum']==5 and rating['type']==['integer','null']
+    assert form['shade']['pattern']=='^#[a-fA-F0-9]{6}$'
     cost=form['cost']
     assert cost['x-currency']=='CNY' and cost['x-decimal-places']==2 and 'string' in cost['type']
     assert form['weight']['x-decimal-places']==5
@@ -128,6 +131,8 @@ with tempfile.TemporaryDirectory() as tmp:
         for invalid in ['{"key":}', '[0,]', {'name':'admin'}, 100]:
             update(422,settings_text=invalid)
         update(422,references=[dict(ref,proof='test',snippet=['no'])])
+        for invalid in ['#abc','#aabbccff','1234567','#ghijkl',42]:
+            update(422,shade=invalid)
         for value in [-11,11,1.5,'2',False]:
             update(422,weighting=value)
         for value in [0,6,2.5,'3',True]:
@@ -166,7 +171,15 @@ with tempfile.TemporaryDirectory() as tmp:
             markup='<img src=x onerror="window.injected=true">\n# example'
             exact_json='{"big":900719925474099312345,"unit":"two  spaces"}'
             page.locator('#settings_text').fill(exact_json)
-            slider=page.get_by_role('slider')
+            tone=page.locator('#shade')
+            page.locator('.ant-color-picker-trigger').click()
+            swatch=page.locator('.ant-color-picker-select:visible').first
+            expect(swatch).to_be_visible()
+            swatch.click(position=dict(x=72,y=64))
+            expect(tone).to_have_value(re.compile(r'^#[0-9a-fA-F]{6}$'))
+            page.locator('#title').click()
+            tone.fill('#fF12ab')
+            slider=page.locator('.ant-form-item:has(#weighting)').get_by_role('slider')
             slider.press('End')
             expect(page.locator('#weighting')).to_have_value('10')
             page.locator('#visited_on').fill('2024-02-29')
@@ -210,6 +223,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert created['references'][0]['proof']=='Review' and created['summary']=='memo'
             assert created['references'][0]['verified_at']=='2024-03-10T02:30:05Z'
             assert created['settings_text']==exact_json
+            assert created['shade']=='#fF12ab'
             assert created['references'][0]['commendation']=='useful'
             assert created['weighting']==10 and created['references'][0]['stars']==5
             assert created['references'][0]['snippet']==markup
@@ -261,6 +275,8 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.locator('.ant-rate-star-full')).to_have_count(0)
             expect(reason_for_rating).not_to_be_visible()
             page.locator('#weighting').fill('0')
+            expect(tone).to_have_value('#fF12ab')
+            tone.clear()
             page.locator('#cost').clear()
             expect(page.locator('#visited_on')).to_have_value('2024-02-29')
             expect(page.locator('#alert_time')).to_have_value('08:45:00')
@@ -278,6 +294,8 @@ with tempfile.TemporaryDirectory() as tmp:
             row=item()
             assert row['references'][0]['commendation'] is None
             assert row['weighting']==0 and row['references'][0]['stars'] is None
+            assert row['shade'] is None
+            print('Mobile color picker, raw RGB input, reload and clear PASS',flush=True)
             assert row['pieces']==0 and row['summary'] is None
             assert row['references'][0]['verified'] is False and row['references'][0]['proof'] is None
             assert row['cost'] is None and row['weight']=='-0.12340'

@@ -84,7 +84,7 @@ impl SettingsPage for Brand {
     const LABEL: &'static str = "后台外观";
     const FIELDS: &'static [Field] = &[
         Field::new("title", "后台名称").writable("required|string|max:60"),
-        Field::new("primary", "品牌色").writable("required|string|size:7|hex_color"),
+        Field::new("primary", "品牌色").color().writable("required"),
         Field::new("logo", "后台 Logo").writable("string|max:255"),
         Field::new("background", "登录背景").writable("string|max:255"),
         Field::new("layout", "默认布局")

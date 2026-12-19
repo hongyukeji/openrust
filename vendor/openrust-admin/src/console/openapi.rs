@@ -160,6 +160,9 @@ pub(crate) fn field_schema<R: Resource>(
             schema["properties"][f.name]["minimum"] = json!(min);
             schema["properties"][f.name]["maximum"] = json!(max);
         }
+        if f.control == Some(FieldControl::Color) {
+            schema["properties"][f.name]["pattern"] = json!("^#[a-fA-F0-9]{6}$");
+        }
         if f.control == Some(FieldControl::Json) {
             schema["properties"][f.name]["contentMediaType"] = json!("application/json");
         }
