@@ -261,7 +261,7 @@ fn redis_connection(
     database_key: &str,
     database: impl Into<Value>,
 ) -> Result<Value, ConfigError> {
-    Ok(json!({
+    let mut connection = json!({
         "url": get(env, "REDIS_URL", Value::Null)?,
         "host": get(env, "REDIS_HOST", "127.0.0.1")?,
         "username": get(env, "REDIS_USERNAME", Value::Null)?,
@@ -273,5 +273,9 @@ fn redis_connection(
         "backoff_base": get(env, "REDIS_BACKOFF_BASE", 100)?,
         "backoff_cap": get(env, "REDIS_BACKOFF_CAP", 1000)?,
         "command_retries": get(env, "REDIS_COMMAND_RETRIES", 0)?,
-    }))
+    });
+    if let Some((service, urls)) = openrust::config::redis::Redis::sentinel_from_env(env)? {
+        connection["sentinel"] = json!({"service":service,"urls":urls});
+    }
+    Ok(connection)
 }

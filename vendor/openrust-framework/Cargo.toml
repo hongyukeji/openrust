@@ -129,7 +129,7 @@ pcre2 = "=0.2.11"
 regex-syntax = "0.8"
 syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing", "extra-traits"] }
 ravif = { optional = true, version = "=0.13.0", default-features = false }
-redis = { optional = true, version = "=1.8.0", default-features = false, features = ["cluster-async", "connection-manager", "script", "tokio-rustls-comp"] }
+redis = { optional = true, version = "=1.8.0", default-features = false, features = ["cluster-async", "connection-manager", "script", "sentinel", "tokio-rustls-comp"] }
 rustls = { version = "0.23", default-features = false, features = ["prefer-post-quantum", "std"] }
 rustls-native-certs = "0.8"
 serde = { version = "1.0", features = ["derive", "rc"] }

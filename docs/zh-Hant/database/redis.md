@@ -12,6 +12,12 @@
 
 可透過 `REDIS_URL` 設定端點。URL 內的資料庫編號優先於設定的編號。若要讓兩個連線使用同一 Redis 執行個體的不同邏輯資料庫，請省略 URL 中的資料庫路徑。
 
+### Sentinel 主節點探索 {#sentinel}
+
+同時設定 `REDIS_SENTINEL_SERVICE=orders` 與 `REDIS_SENTINEL_URLS=redis://s1:26379,redis://s2:26379,redis://s3:26379`，讓預設與快取連線自動探索主節點。哨兵憑證分別放入哨兵 URL，資料節點沿用原連線的憑證、邏輯資料庫與 TLS 模式。僅為指定連線啟用時可用 `ConnectionConfig::sentinel("redis://data/4", "orders", ["redis://s1:26379"])`。應用程式須能連線至哨兵回傳的位址。此模式不支援自訂 TLS 憑證檔案。
+
+共用連線最多快取探索結果一秒，位址變更後更換連線。建立阻塞連線、訂閱或重新訂閱時也會探索主節點。探索失敗不會退回靜態主機。容錯移轉仍可能遺失已確認的非同步複寫寫入，訂閱中斷期間的訊息不會補送。結果不明的寫入須依業務鍵核對。
+
 可用 `openrust::config::redis::Redis::from_env(env)?.into_value()?` 建立 `database.redis`。與骨架不同，型別化設定預設讓 `default` 使用資料庫 0，`cache` 使用資料庫 1。URL 中的資料庫編號對兩者生效，明確呼叫 `.database(2)` 可覆寫 URL。連線與回應逾時預設為 1 秒和 5 秒。
 
 執行時可透過 `Redis::add_connection` 註冊具名連線。替換或移除定義不會使已取得的連線失效。`purge` 只清除快取的連線，保留定義。

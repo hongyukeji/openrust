@@ -1,5 +1,9 @@
 # Webhook 单机与双节点验收
 
+## 2026-12-19 Redis Sentinel 自动发现
+
+框架启用 `redis` 构建 `--test redis_sentinel`，由 `tests/redis_sentinel_acceptance.py <binary>` 调用独立测试。Docker 单容器三个 Redis 8 进程（主、副本、单哨兵，仲裁数 1），应用静态端口设为不可用的 1。类型化和配置仓储两种连接在逻辑库 4 建立检查点，确认复制后关停主节点，哨兵自动提升副本。原进程原句柄读回检查点并向新主写入，直接查询新主确认库 4 有记录、库 0 没有。此项是连接层验收，未覆盖多哨兵多数派、跨主机分区、TLS 或托管服务。
+
 ## 2026-12-19 网络分区、Redis 副本提升与分机交接
 
 macOS arm64、Docker Desktop、Redis 8.12.2。开启 `webhook-client,webhook-server,redis,s3` 构建 `webhooks_app`。使用 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 隔离包装 `tests/webhooks_topology_acceptance.py <binary>`，将 `TEST_WEBHOOK_TOPOLOGY_{REDIS,OUTAGE,FAILOVER,S3,SCALING}` 五项分别设为 `1`。MySQL 8.4.13 与 PostgreSQL 18.7 两组均通过：

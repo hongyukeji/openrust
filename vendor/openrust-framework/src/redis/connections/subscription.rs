@@ -15,6 +15,7 @@ pub struct Subscription(Pin<Box<dyn Stream<Item = Msg> + Send>>);
 
 struct Listener {
     client: Client,
+    discovery: Option<super::discovery::Discovery>,
     timeout: Duration,
     names: Vec<Vec<u8>>,
     pattern: bool,
@@ -23,7 +24,11 @@ struct Listener {
 impl Listener {
     async fn connect(&self) -> RedisResult<PubSubStream> {
         time::timeout(self.timeout, async {
-            let mut subscription = self.client.get_async_pubsub().await?;
+            let client = match &self.discovery {
+                Some(d) => d.primary().await?,
+                None => self.client.clone(),
+            };
+            let mut subscription = client.get_async_pubsub().await?;
             if self.pattern {
                 subscription.psubscribe(&self.names).await?;
             } else {
@@ -59,12 +64,14 @@ impl Listener {
 impl Subscription {
     pub(super) async fn open(
         client: Client,
+        discovery: Option<super::discovery::Discovery>,
         timeout: Duration,
         names: Vec<Vec<u8>>,
         pattern: bool,
     ) -> RedisResult<Self> {
         let listener = Listener {
             client,
+            discovery,
             timeout,
             names,
             pattern,

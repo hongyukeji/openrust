@@ -12,6 +12,12 @@
 
 可通过 `REDIS_URL` 配置端点。URL 内的库号优先于配置库号。要让两个连接使用同一 Redis 实例的不同逻辑库，请使用省略库号的 URL。
 
+### Sentinel 主节点发现 {#sentinel}
+
+同时设置 `REDIS_SENTINEL_SERVICE=orders` 和 `REDIS_SENTINEL_URLS=redis://s1:26379,redis://s2:26379,redis://s3:26379`，让默认和缓存连接自动发现主节点。哨兵凭据分别放入哨兵 URL，数据节点仍使用原连接的凭据、逻辑库和 TLS 模式。仅为指定连接启用时可用 `ConnectionConfig::sentinel("redis://data/4", "orders", ["redis://s1:26379"])`。哨兵返回的地址须能从应用访问。此模式不支持自定义 TLS 证书文件。
+
+共享连接最多缓存发现结果一秒，地址变化后更换连接。建立阻塞连接、订阅或重新订阅时也会发现主节点。发现失败不会回退到静态主机。故障转移仍可能丢失已确认的异步复制写入，订阅断开期间的消息不会补发。结果不明的写入须按业务键核对。
+
 可用 `openrust::config::redis::Redis::from_env(env)?.into_value()?` 构建 `database.redis`。与骨架不同，类型化配置默认让 `default` 使用库 0，`cache` 使用库 1。URL 中的库号对两者生效，显式调用 `.database(2)` 可覆盖 URL。连接与响应超时默认为 1 秒和 5 秒。
 
 运行时可通过 `Redis::add_connection` 注册命名连接。替换或移除定义不会使已取得的连接失效。`purge` 只清除缓存的连接，保留定义。

@@ -349,7 +349,7 @@ impl RedisManager {
         } else if let Some(value) = direct {
             let settings: Settings = serde_json::from_value(value.clone())
                 .map_err(|_| RedisError::InvalidConfiguration)?;
-            settings.connect(&config, prefix)?
+            settings.connect(&config, value.get("sentinel"), prefix)?
         } else if let Some(seeds) = seeds {
             cluster_connection(&config, seeds, prefix)?
         } else {
@@ -371,7 +371,12 @@ impl Factory for RedisManager {
 }
 
 impl Settings {
-    fn connect(self, settings: &serde_json::Value, prefix: String) -> RedisResult<Connection> {
+    fn connect(
+        self,
+        settings: &serde_json::Value,
+        sentinel: Option<&serde_json::Value>,
+        prefix: String,
+    ) -> RedisResult<Connection> {
         let config = ConnectionManagerConfig::new()
             .set_number_of_retries(self.max_retries)
             .set_min_delay(Duration::from_millis(self.backoff_base))
@@ -388,7 +393,27 @@ impl Settings {
             _ => Client::open(info),
         }
         .map_err(|_| RedisError::InvalidConfiguration)?;
-        Ok(Connection::new(client, config, prefix).with_connect_timeout(connect_timeout))
+        let connection =
+            Connection::new(client, config, prefix).with_connect_timeout(connect_timeout);
+        match sentinel.filter(|v| !v.is_null()) {
+            None => Ok(connection),
+            Some(value) => {
+                if settings
+                    .pointer("/options/tls")
+                    .is_some_and(|v| !v.is_null())
+                {
+                    return Err(RedisError::InvalidConfiguration);
+                }
+                #[derive(Deserialize)]
+                struct Discovery {
+                    service: String,
+                    urls: Vec<String>,
+                }
+                let discovery: Discovery = serde_json::from_value(value.clone())
+                    .map_err(|_| RedisError::InvalidConfiguration)?;
+                connection.with_sentinel(discovery.service, discovery.urls)
+            }
+        }
     }
 
     fn connection_info(self) -> RedisResult<ConnectionInfo> {
