@@ -40,7 +40,7 @@ function BrandMark(){
 }
 const tab = '@'+new URLSearchParams(location.search).get('tab')
 const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
-type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; password_update?:string; challenge?: string }
+type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];code_interval?:number;password_update?:string; challenge?: string }
 let csrf = ''
 
 class RequestError extends Error {
@@ -482,9 +482,41 @@ function AccountMenu({user,passwordPath,items}:{user?:Account;passwordPath?:stri
     </Button></Dropdown>
 }
 
+const [passwordMethod,smsMethod,emailMethod,sendCode,codeHint,codePrompt]=language==='zh-Hans'?
+    ['密码登录','短信登录','邮件登录','获取验证码','如账号符合条件，验证码将发送至绑定的联系方式。','请输入六位验证码']:language==='zh-Hant'?
+    ['密碼登入','簡訊登入','郵件登入','取得驗證碼','若帳號符合條件，驗證碼將傳送至綁定的聯絡方式。','請輸入六位驗證碼']:
+    ['Password','SMS code','Email code','Send code','If your account is eligible, a code will be sent to your registered address.','Enter the six-digit code']
+const methodNames:Record<string,string>={password:passwordMethod,sms_code:smsMethod,email_code:emailMethod}
+function CodeFields({method,interval}:{method:string;interval:number}){
+    const form=Form.useFormInstance()
+    const [wait,setWait]=useState(0)
+    const [sending,setSending]=useState(false)
+    const [error,setError]=useState('')
+    useEffect(()=>{if(!wait)return;const timer=setTimeout(()=>setWait(wait-1),1000);return ()=>clearTimeout(timer)},[wait])
+    async function send(){
+        if(wait||sending)return
+        setSending(true);setError('')
+        try{
+            const {login}=await form.validateFields(['login'])
+            await request('login/code','POST',{method,login});setWait(interval)
+        }catch(e){if(e instanceof Error)setError(e.message)}finally{setSending(false)}
+    }
+    const phone=method==='sms_code'
+    return <>
+        <Form.Item name="login" label={loginLabel([phone?'phone':'email'])} rules={[{required:true,type:phone?'string':'email',pattern:phone?/^\+[1-9]\d{6,14}$/:undefined}]}>
+            <Input dir="auto" autoComplete={phone?'tel':'email'} inputMode={phone?'tel':'email'} placeholder={phone?'+8613800000000':undefined}/>
+        </Form.Item>
+        <Form.Item label={text.code} extra={error|| (wait?codeHint:undefined)} validateStatus={error?'error':undefined}>
+            <Space.Compact block><Form.Item name="code" noStyle rules={[{required:true,pattern:/^\d{6}$/,message:codePrompt}]}><Input inputMode="numeric" autoComplete="one-time-code" maxLength={6}/></Form.Item>
+            <Button loading={sending} disabled={!!wait} onClick={send}>{wait?`${wait}s`:sendCode}</Button></Space.Compact>
+        </Form.Item>
+    </>
+}
+
 function Admin({prefs}:{prefs:PreferencesState}) {
     const [session, setSession] = useState<Session>()
     const [challenge, setChallenge] = useState(false)
+    const [choice,choose]=useState('password')
     const [recovery, setRecovery] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
@@ -496,6 +528,8 @@ function Admin({prefs}:{prefs:PreferencesState}) {
     useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
     if (session?.allowed) return <Dashboard prefs={prefs} passwordPath={session.password_update} refreshSession={refresh}/>
     const identifiers = session?.login_fields ?? ['email']
+    const methods=session?.login?['password']:session?.login_methods??['password']
+    const method=methods.includes(choice)?choice:methods[0]
     const field = identifiers.length === 1 ? identifiers[0] : 'login'
     async function login(values: Record<string, string>) {
         setBusy(true)
@@ -503,7 +537,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         try {
             const path = challenge ? session?.challenge : session?.login ?? 'login'
             if (!path) throw new Error(notice.factor)
-            const result = await request<{ two_factor?: boolean }>(path, 'POST', values)
+            const result = await request<{ two_factor?: boolean }>(path, 'POST', challenge||method==='password'?values:{...values,method})
             setChallenge(!!result.data?.two_factor)
         } catch (e) {
             const error = e as RequestError
@@ -530,15 +564,16 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         <Typography.Title level={2}>{challenge?text.verify:ui.welcome}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
         {session.authenticated ?
-            <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> : !identifiers.length ? <Alert type="error" title={noLoginMethod}/> :
-            <Form key={challenge ? (recovery ? 'recovery' : 'code') : 'login'} size="large" requiredMark={false} layout="vertical" onFinish={login}>
+            <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> : !methods.length ? <Alert type="error" title={noLoginMethod}/> :
+            <Form key={challenge ? (recovery ? 'recovery' : 'code') : method} size="large" requiredMark={false} layout="vertical" onFinish={login}>
+                {!challenge&&methods.length>1&&<Tabs className="sign-in-methods" activeKey={method} onChange={key=>{choose(key);setError('')}} items={methods.map(key=>({key,label:methodNames[key],disabled:busy}))}/>}
                 {challenge ? <>
                     {recovery ? <Form.Item label={text.recovery} name="recovery_code" rules={[{required:true}]}><Input.Password autoComplete="off"/></Form.Item> :
                         <Form.Item label={text.code} name="code" rules={[{ required: true }]}><Input inputMode="numeric" autoComplete="one-time-code"/></Form.Item>}
                     <Button type="link" disabled={busy} onClick={() => { setRecovery(!recovery); setError('') }}>
                         {recovery ? text.code : text.recovery}
                     </Button>
-                </> : <>
+                </> : method!=='password'?<CodeFields method={method} interval={session.code_interval??60}/> : <>
                     <Form.Item name={field} label={loginLabel(identifiers)} rules={[{ required: true, whitespace: true, type: field === 'email' ? 'email' : 'string' }]}>
                         <Input prefix={<UserOutlined/>} dir="auto" autoCapitalize="none" spellCheck={false} autoComplete="username"/>
                     </Form.Item>
@@ -705,7 +740,8 @@ function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginCo
     const {password_min:min,attempts,decay_seconds:seconds}=values
     const impact=language==='zh-Hans'?`后台新密码至少 ${min} 个字符，已有密码继续有效。内置登录按账号和 IP 在 ${seconds} 秒内最多允许 ${attempts} 次失败。宿主接管登录时使用宿主的限流规则。`:language==='zh-Hant'?`後台新密碼至少 ${min} 個字元，已有密碼繼續有效。內建登入依帳號與 IP 在 ${seconds} 秒內最多允許 ${attempts} 次失敗。宿主接管登入時使用宿主的限流規則。`:`New Admin passwords require ${min} characters. Existing passwords remain valid. Built-in login allows ${attempts} failures per account and IP in ${seconds} seconds. Host login uses its own limits.`
     const fields=context&&selectedMethods(context,String(values.login_mode))
-    return <Alert type="info" showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<strong className="login-impact">{effectiveLabel}: {fields.length?loginLabel(fields):chooseMethod}</strong>}/>
+    const enabled=[values.password_login&&fields?.length&&loginLabel(fields),values.sms_code&&smsMethod,values.email_code&&emailMethod].filter(Boolean)
+    return <Alert type={enabled.length||context?.host_login?'info':'warning'} showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<strong className="login-impact">{effectiveLabel}: {enabled.join(' · ')||chooseMethod}</strong>}/>
 }
 
 const [layoutLabel,markLabel,brandHint]=language==='zh-Hans'?['默认布局','工作区账号水印','刷新后生效。桌面布局可由个人偏好覆盖；水印显示当前账号编号。']:language==='zh-Hant'?['預設版面配置','工作區帳號浮水印','重新整理後生效。個人偏好可覆寫桌面配置；浮水印顯示目前帳號編號。']:['Default layout','Workspace account watermark','Reload to apply. Personal preferences override the desktop layout. The watermark shows the signed-in account ID.']

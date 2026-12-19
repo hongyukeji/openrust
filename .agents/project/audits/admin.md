@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 L01／S03／S05 密码、短信和邮件验证码
+
+密码标识与独立免密通道分离。复用本仓 Fortify 两步认证的 Guard 登录与会话轮换、`RateLimiter::reserve`、Cache 原子占位、现有后台 SMTP 和官方短信通知通道。短信 `log` 不可作为凭据来源。`POST /login/code` 仅向唯一绑定且有后台准入的账号投递；`POST /login` 复核会话、绑定、Gate、停用状态、有效期和消费标记。缓存使用应用密钥签名，不保存明文验证码。默认关闭免密方式，保留宿主登录接管边界。
+
+macOS SQLite：`admin-api --api-only`、`admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，390px 实收本地 SMTP 邮件进入工作区，含审计、邮件配置保护、无可用方式、无驱动与阈值拒绝。模块全特性 37 通过、3 忽略，覆盖短信仅登录、跨会话、发送限流、停用复核和会话轮换。两包严格 Clippy、格式、前端与三语检查通过。18889 隔离启用官方 `sms`，Telnyx 驱动请求本地 `/v2/messages`，核对发件人、收件人、认证头、幂等键和接收回执；390px 收码登录及仅短信隐藏密码和切换项通过。18888 `app-Dyg-1I1v.js`，36 表核对一致，仍为密码登录，未开启未配置的短信或邮件。未实发公网短信或外部邮件，未验跨节点并发、真实供应商模板和过期计时。第三方、Passkey、图形验证码、异常提醒及完整多因素策略仍待验。
+
 ## 2026-12-19 S03／S06 登录方式自由组合
 
 按用户要求取代先前的邮箱必选限制。参考 [django-allauth 的 LOGIN_METHODS 集合](https://github.com/pennersr/django-allauth/blob/main/allauth/account/app_settings.py) 和 [authentik 的多字段识别](https://github.com/goauthentik/authentik/blob/main/authentik/stages/identification/models.py)，设置和参数页共用复选框，登录时使用单一输入框和宿主 Guard。显式 `admin.login_fields` 不再自动追加邮箱，旧站若仍需邮箱登录须在列表中列出。选择与部署取交集，空交集拒绝保存；后续部署移除所有选项时拒绝登录，不回退到邮箱。账号邮箱仍作内部账号键，保留冲突检查和共享限流。

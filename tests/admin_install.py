@@ -8,6 +8,7 @@ import hashlib
 import http.cookiejar
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -853,7 +854,10 @@ def run(root, args):
             request(send,502 if args.api_only else 204,test_message,token)
         security_data=json.loads(request(security))['data']
         defaults=security_data['values']
-        assert defaults==dict(password_min=12,attempts=5,decay_seconds=60,login_mode='configured')
+        assert defaults==dict(password_min=12,attempts=5,decay_seconds=60,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        if not args.fortify:
+            for invalid in [dict(password_login=False),dict(sms_code=True),dict(code_interval=15),dict(code_ttl=601),dict(code_attempts=6),dict(code_ttl=60,code_interval=120),dict(code_daily=21)]:
+                request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
         assert security_data['context']['host_login']==bool(args.fortify)
         first=security_data
         assert first['parameters']['attempts']==dict(default=5,overridden=False,locked=False)
@@ -865,7 +869,7 @@ def run(root, args):
         request(security+'/reset/attempts',204,snapshot(same),token)
         for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none'),dict(login_mode=''),dict(login_mode='username_phone')]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
-        strict=dict(password_min=20,attempts=2,decay_seconds=120,login_mode='email_username')
+        strict=dict(defaults,password_min=20,attempts=2,decay_seconds=120,login_mode='email_username')
         request(security,204,dict(original=defaults,values=strict),token,'PATCH')
         assert json.loads(request(api+'session'))['data']['login_fields']==session['login_fields']
         assert json.loads(request(api+'me'))['data']['password_min']==20
@@ -1461,6 +1465,31 @@ def run(root, args):
                     expect(methods.get_by_role('switch')).not_to_be_checked()
                     assert json.loads(request(security))['data']['values']['login_mode']=='email'
                 assert json.loads(request(api+'me'))['data']['password_min']==16
+                if not args.fortify:
+                    page.locator('.security-settings #email_code').click()
+                    with page.expect_response(lambda r:r.url.endswith('/settings/ui_security') and r.request.method=='PATCH') as updated:
+                        page.locator('.security-settings button[type=submit]').click()
+                    assert updated.value.status==204,updated.value.text()
+                    request(mail+'/reset',409,snapshot(saved_mail),token)
+                    guest_page=browser.new_page(locale='en-US',viewport={'width':390,'height':810})
+                    guest_page.goto(base+'/admin')
+                    guest_page.get_by_role('tab',name='Email code').click()
+                    guest_page.locator('[autocomplete=email]').fill('admin@example.test')
+                    with guest_page.expect_response(lambda r:r.url.endswith('/login/code')) as issued:
+                        guest_page.get_by_role('button',name='Send code').click()
+                    assert issued.value.status==204,issued.value.text()
+                    letter=message_from_bytes(smtp.messages.pop(),policy=email_policy.default)
+                    assert letter['Subject']=='OpenRust Admin Login'
+                    code=re.search(r'\d{6}',letter.get_body().get_content()).group()
+                    guest_page.locator('[autocomplete=one-time-code]').fill(code)
+                    guest_page.get_by_role('button',name='Sign in').click()
+                    expect(guest_page.locator('.workspace')).to_be_visible()
+                    guest_page.close()
+                    events=json.loads(request(api+'audit?event=admin.api.login'))['data']['items']
+                    assert any(e.get('action')=='email_code' and e['actor']=='1' for e in events)
+                    assert code not in json.dumps(events[0].get('action'))
+                    policy=json.loads(request(security))['data']
+                    request(security,204,dict(snapshot(policy),values={'email_code':False}),token,'PATCH')
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
                 page.goto(base+'/admin?tab=page-M02')

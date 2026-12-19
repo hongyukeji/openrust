@@ -7,6 +7,145 @@ use openrust::{
 use openrust_admin::{Field, FieldType, SettingsPage};
 use openrust_settings::{SettingsGroup, SettingsResult, SettingsServiceProvider};
 
+#[tokio::test]
+async fn sms_login_binds_the_code_to_the_session_and_checks_access_again() {
+    use openrust::notifications::{
+        ChannelManager, Notifiable, Notification, NotificationFuture, NotificationResult,
+        NotificationRoute,
+        channels::{Channel, ChannelResponse},
+        sms::{SmsSubmission, SmsSubmissionStatus},
+    };
+    #[derive(Default)]
+    struct Phone(std::sync::Mutex<String>);
+    impl Channel for Phone {
+        fn send<'a>(
+            &'a self,
+            recipient: &'a dyn Notifiable,
+            notice: &'a dyn Notification,
+        ) -> NotificationFuture<'a, NotificationResult<Option<ChannelResponse>>> {
+            Box::pin(async move {
+                let Some(NotificationRoute::Sms(to)) =
+                    recipient.route_notification_for("sms", notice)?
+                else {
+                    panic!()
+                };
+                assert_eq!(to, "+8613800000001");
+                let sms = notice.to_sms(recipient, to)?.unwrap();
+                *self.0.lock().unwrap() = sms.content().split_whitespace().last().unwrap().into();
+                Ok(Some(ChannelResponse::Sms(SmsSubmission::new(
+                    "fixture".into(),
+                    SmsSubmissionStatus::Accepted,
+                    vec![],
+                ))))
+            })
+        }
+    }
+    let mut app = host(true).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("ALTER TABLE users ADD COLUMN phone TEXT", &[])
+        .await
+        .unwrap();
+    db.statement("UPDATE users SET phone='+8613800000001' WHERE id=1", &[])
+        .await
+        .unwrap();
+    let config = app
+        .app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap();
+    config
+        .set("admin.login_fields", json!(["email", "phone"]))
+        .unwrap();
+    let phone = std::sync::Arc::new(Phone::default());
+    app.app()
+        .make::<ChannelManager>()
+        .await
+        .unwrap()
+        .extend("sms", phone.clone());
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "settings/ui_security";
+    let original = app
+        .call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .json()["data"]["values"]
+        .clone();
+    let change = json!({"original":original,"values":{"sms_code":true,"password_login":false}});
+    for (driver, status) in [("log", 422), ("fixture", 204)] {
+        config
+            .set(
+                "sms",
+                json!({"default":"main","drivers":{"main":{"driver":driver}}}),
+            )
+            .unwrap();
+        app.call(admin.request("PATCH", path, change.clone()))
+            .await
+            .unwrap()
+            .assert_status(status);
+    }
+    let session = app.get("/api/admin/v1/session").await.unwrap();
+    session.assert_json_path("data.login_methods", json!(["sms_code"]));
+    let guest = Client::from(&session);
+    app.call(guest.request(
+        "POST",
+        "login",
+        json!({"email":"admin@example.test","password":"session-fixture"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(404);
+    let mut payload = json!({"login":"+8613800000001","method":"sms_code"});
+    for status in [204, 429] {
+        app.call(guest.request("POST", "login/code", payload.clone()))
+            .await
+            .unwrap()
+            .assert_status(status);
+    }
+    let code = phone.0.lock().unwrap().clone();
+    assert_eq!(code.len(), 6);
+    payload["code"] = json!(code);
+    let other = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+    app.call(other.request("POST", "login", payload.clone()))
+        .await
+        .unwrap()
+        .assert_status(401);
+    db.statement("INSERT INTO admin_suspensions(user_id) VALUES (1)", &[])
+        .await
+        .unwrap();
+    app.call(guest.request("POST", "login", payload.clone()))
+        .await
+        .unwrap()
+        .assert_status(401);
+    db.statement("DELETE FROM admin_suspensions WHERE user_id=1", &[])
+        .await
+        .unwrap();
+    let signed = app
+        .call(guest.request("POST", "login", payload.clone()))
+        .await
+        .unwrap();
+    signed.assert_json_path("data.allowed", true);
+    let account = Client::from(&signed);
+    assert_ne!(account.token, guest.token);
+    app.call(account.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.id", 1);
+    app.call(guest.request("POST", "login", payload.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(other.request("POST", "login", payload))
+        .await
+        .unwrap()
+        .assert_status(401);
+}
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Site {
     title: String,

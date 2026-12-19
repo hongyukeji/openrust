@@ -1,9 +1,22 @@
-use openrust::http::HttpError;
+use openrust::http::{HttpError, HttpFuture};
+
+/// 使用产品已配置的邮件通道，禁止回退到日志邮件器。
+pub trait LoginMailer: Send + Sync {
+    fn ready(&self) -> HttpFuture<'_, Result<bool, HttpError>>;
+    fn send<'a>(&'a self, to: &'a str, code: &'a str) -> HttpFuture<'a, Result<(), HttpError>>;
+}
 
 /// 仅收紧后台内置登录和密码写入。宿主认证管线仍自行控制其登录策略。
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Security {
+    pub password_login: bool,
+    pub email_code: bool,
+    pub sms_code: bool,
+    pub code_ttl: u64,
+    pub code_interval: u64,
+    pub code_daily: u64,
+    pub code_attempts: u64,
     pub login_mode: String,
     pub password_min: usize,
     pub attempts: u64,
@@ -13,6 +26,13 @@ pub struct Security {
 impl Default for Security {
     fn default() -> Self {
         Self {
+            password_login: true,
+            email_code: false,
+            sms_code: false,
+            code_ttl: 300,
+            code_interval: 60,
+            code_daily: 10,
+            code_attempts: 5,
             login_mode: "configured".into(),
             password_min: 12,
             attempts: 5,
@@ -42,7 +62,12 @@ impl openrust_settings::SettingsGroup for Security {
                 | "email_username"
                 | "email_phone"
                 | "email_username_phone"
-        ) || !(12..=32).contains(&self.password_min)
+        ) || !(self.password_login || self.email_code || self.sms_code)
+            || !(60..=600).contains(&self.code_ttl)
+            || !(30..=self.code_ttl).contains(&self.code_interval)
+            || !(1..=20).contains(&self.code_daily)
+            || !(1..=5).contains(&self.code_attempts)
+            || !(12..=32).contains(&self.password_min)
             || !(2..=5).contains(&self.attempts)
             || !(60..=900).contains(&self.decay_seconds)
         {
@@ -62,15 +87,30 @@ impl crate::SettingsPage for Security {
             serde_json::json!({"host_login":super::session::host_login()?,"configured_fields":super::session::effective_fields("configured")?}),
         ))
     }
-    fn validate_changes(&self) -> Result<(), HttpError> {
-        if !super::session::host_login()?
-            && super::session::effective_fields(&self.login_mode)?.is_empty()
-        {
-            return Err(openrust::abort_with(422, "请至少选择一种部署已开放的登录方式").into());
-        }
-        Ok(())
+    fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
+        Box::pin(async move {
+            if super::session::host_login()? {
+                return Ok(());
+            }
+            if self.password_login && super::session::effective_fields(&self.login_mode)?.is_empty()
+            {
+                return Err(
+                    openrust::abort_with(422, "请至少选择一种部署已开放的密码登录标识").into(),
+                );
+            }
+            if self.email_code && !super::login_code::ready("email_code").await? {
+                return Err(openrust::abort_with(422, "请先配置并启用后台 SMTP 邮件").into());
+            }
+            if self.sms_code && !super::login_code::ready("sms_code").await? {
+                return Err(openrust::abort_with(422, "请先启用手机号并配置真实短信通道").into());
+            }
+            Ok(())
+        })
     }
     const FIELDS: &'static [crate::Field] = &[
+        crate::Field::new("password_login", "密码登录")
+            .kind(crate::FieldType::Boolean)
+            .writable("required|boolean"),
         crate::Field::new("login_mode", "内置登录方式")
             .writable("required|string")
             .options(&[
@@ -83,6 +123,24 @@ impl crate::SettingsPage for Security {
                 ("email_phone", "邮箱及已配置的手机号"),
                 ("email_username_phone", "用户名、手机号或邮箱"),
             ]),
+        crate::Field::new("sms_code", "手机号＋短信验证码")
+            .kind(crate::FieldType::Boolean)
+            .writable("required|boolean"),
+        crate::Field::new("email_code", "邮箱＋邮件验证码")
+            .kind(crate::FieldType::Boolean)
+            .writable("required|boolean"),
+        crate::Field::new("code_ttl", "验证码有效期（秒，60–600）")
+            .kind(crate::FieldType::Integer)
+            .writable("required|integer|min:60|max:600"),
+        crate::Field::new("code_interval", "重发间隔（秒，至少 30）")
+            .kind(crate::FieldType::Integer)
+            .writable("required|integer|min:30|max:600"),
+        crate::Field::new("code_daily", "每个收件地址 24 小时发送上限（1–20）")
+            .kind(crate::FieldType::Integer)
+            .writable("required|integer|min:1|max:20"),
+        crate::Field::new("code_attempts", "单个验证码尝试上限（1–5）")
+            .kind(crate::FieldType::Integer)
+            .writable("required|integer|min:1|max:5"),
         crate::Field::new("password_min", "密码最少字符数（12–32）")
             .kind(crate::FieldType::Integer)
             .writable("required|integer|min:12|max:32"),

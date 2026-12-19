@@ -43,6 +43,14 @@ impl SettingsGroup for Channel {
 }
 
 impl SettingsPage for Channel {
+    fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
+        Box::pin(async move {
+            if !self.enabled && openrust_admin::security::current().await?.email_code {
+                return Err(openrust::abort_with(409, "请先关闭邮件验证码登录").into());
+            }
+            Ok(())
+        })
+    }
     const LABEL: &'static str = "邮件与短信";
     const PARAMETER_SCOPE: Option<&'static str> = Some("后台 SMTP 邮件，不改变宿主默认邮件器");
     const RESETTABLE: bool = true;
@@ -53,6 +61,27 @@ impl SettingsPage for Channel {
         Field::new("from_address", "发件邮箱").writable("required|string|email|max:254"),
         Field::new("from_name", "发件人名称").writable("required|string|max:100"),
     ];
+}
+
+pub(super) struct LoginMail;
+impl openrust_admin::security::LoginMailer for LoginMail {
+    fn ready(&self) -> HttpFuture<'_, Result<bool, HttpError>> {
+        Box::pin(async {
+            Ok(App::make::<Settings<Channel>>().await?.get().await.enabled
+                && Config::string_or("mail.mailers.smtp.transport", "") == "smtp"
+                && Mail::mailer(Some("smtp")).is_ok())
+        })
+    }
+    fn send<'a>(&'a self, to: &'a str, code: &'a str) -> HttpFuture<'a, Result<(), HttpError>> {
+        Box::pin(async move {
+            send_admin_mail(
+                to,
+                "OpenRust Admin Login",
+                &format!("登录验证码：{code}。请勿转发。"),
+            )
+            .await
+        })
+    }
 }
 
 pub(super) fn routes(router: &mut Router) {

@@ -18,6 +18,10 @@ pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .delete("/session/locale", clear_locale)
             .name("admin.api.session.locale.clear");
         router
+            .post("/login/code", super::login_code::issue)
+            .name("admin.api.login.code")
+            .middleware_name("throttle:5,1,admin-send-code");
+        router
             .post("/login", login)
             .name("admin.api.login")
             .middleware_name("throttle:10,1");
@@ -105,16 +109,26 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let authenticated = Auth::user(request).await?.is_some();
         let allowed = authenticated && allowed(request).await?;
         let login = Url::route("login.store", &[], false).ok();
+        let mut methods = Vec::new();
+        let mut interval = 0;
         let fields = if host_login()? {
             vec![Config::string_or("fortify.username", "email")]
         } else {
-            effective_fields(&super::security::current().await?.login_mode)?
-                .into_iter()
-                .map(str::to_owned)
-                .collect()
+            let policy = super::security::current().await?;
+            interval = policy.code_interval;
+            let fields = effective_fields(&policy.login_mode)?;
+            if policy.password_login && !fields.is_empty() {
+                methods.push("password");
+            }
+            for method in ["sms_code", "email_code"] {
+                if super::login_code::enabled(&policy, method).await? {
+                    methods.push(method);
+                }
+            }
+            fields.into_iter().map(str::to_owned).collect()
         };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
-            "login":login,"login_fields":fields,
+            "login":login,"login_fields":fields,"login_methods":methods,"code_interval":interval,
             "password_update":if allowed {super::profile::password_path()?} else {None},
             "challenge":Url::route("two-factor.login.store",&[],false).ok()});
         Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
@@ -133,6 +147,15 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }
         let body = request.json_field(None).await?.unwrap_or_default();
         let policy = super::security::current().await?;
+        if let Some(method) = body.get("method")
+            && method != "password"
+        {
+            super::login_code::verify(request, &policy, body).await?;
+            return session(request).await;
+        }
+        if !policy.password_login {
+            return Err(HttpError::NotFound);
+        }
         let fields = effective_fields(&policy.login_mode)?;
         let Some((&first, rest)) = fields.split_first() else {
             return Err(openrust::auth::unauthenticated().into());

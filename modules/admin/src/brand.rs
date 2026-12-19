@@ -101,6 +101,10 @@ pub(super) async fn boot(
 ) -> openrust::support::ProviderResult {
     // 手动装配的宿主可能没有加载设置服务。
     if app.container().bound::<SettingsManager>() {
+        app.container()
+            .singleton::<dyn openrust_admin::security::LoginMailer, _>(|_| {
+                Ok(std::sync::Arc::new(crate::mail::LoginMail))
+            })?;
         SettingsServiceProvider::register_settings::<crate::uploads::Uploads>(app).await?;
         SettingsServiceProvider::register_settings::<Brand>(app).await?;
         SettingsServiceProvider::register_settings::<crate::mail::Channel>(app).await?;

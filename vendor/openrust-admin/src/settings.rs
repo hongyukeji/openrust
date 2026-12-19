@@ -19,8 +19,8 @@ pub trait SettingsPage: SettingsGroup {
         Ok(None)
     }
     /// 写入前校验当前部署条件，允许读取和修复部署变更前保存的设置。
-    fn validate_changes(&self) -> Result<(), HttpError> {
-        Ok(())
+    fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
+        Box::pin(async { Ok(()) })
     }
     /// 仅恢复页面声明的可写字段，宿主分组须显式开启。
     const RESETTABLE: bool = false;
@@ -345,6 +345,7 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
                     settings.reset(field.name).await.map_err(failure)?;
                 }
             }
+            settings.get().await.validate_changes().await?;
             if T::PREFLIGHT {
                 settings.get().await.preflight().await?;
             }
@@ -377,7 +378,7 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
             .await?
             .into_value();
         settings.fill(input).await.map_err(failure)?;
-        settings.get().await.validate_changes()?;
+        settings.get().await.validate_changes().await?;
         #[cfg(feature = "activitylog")]
         if !TEST
             && changes.len() == 1

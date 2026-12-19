@@ -6906,6 +6906,7 @@ dependencies = [
 name = "openrust-admin"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
  "calamine",
  "clap",
  "openrust-activitylog",

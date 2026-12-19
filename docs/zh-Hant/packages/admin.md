@@ -136,6 +136,16 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「使用者管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
 
+### 密碼與免密登入 {#login-methods}
+
+「註冊與安全」的 `password_login`、`sms_code` 與 `email_code` 分別控制密碼、簡訊驗證碼與郵件驗證碼登入。預設僅啟用密碼，`login_mode` 只限制密碼識別欄位。可複選，單一方式隱藏切換頁籤。請先為管理員綁定唯一且可信的收件地址並實測收碼，再關閉密碼登入。驗證碼是獨立登入憑證，不是密碼後的第二因素。宿主接管時沿用宿主認證流程。
+
+請先在「郵件與簡訊」啟用並測試後台 SMTP。停用或還原郵件設定前先關閉郵件驗證碼登入。簡訊需啟用[簡訊擴充套件](../digging-deeper/sms.md)，設定非 `log` 驅動，`admin.login_fields` 包含 `phone`，帳號儲存帶 `+` 與國碼的完整號碼。文字通道直接傳送；具名範本可在 `admin.sms_template` 設定範本 ID，參數為 `code`。
+
+獨立用戶端讀取 `GET /session` 的 `login_methods`。攜帶相同工作階段與 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 僅表示請求已處理，不透露帳號是否存在。向 `POST /login` 提交相同欄位及六位字串 `code`，保留前導零。簡訊改用 `sms_code` 與手機號碼。成功後更新工作階段權杖。驗證碼限定原工作階段，驗證時重新檢查綁定、後台權限與停用狀態。
+
+`code_ttl` 預設 300 秒（60–600），`code_interval` 預設 60 秒（30 至有效期），`code_daily` 預設每個地址 24 小時 10 次（1–20），`code_attempts` 預設單碼 5 次（1–5）。多執行個體須共用快取與工作階段。限流回傳 429，傳送失敗不會核發有效驗證碼。
+
 ## 頁面導覽與主題 {#navigation}
 
 右上角鈴鐺開啟個人訊息，頭像選單提供個人資料、修改密碼、本人最近操作、介面偏好與登出。入口依可用功能和權限顯示。宿主可在 `admin` 設定中加入 `"personal_pages": ["todos"]`，將已登記的個人待辦放入頭像選單。`GET /menus` 僅對可見的個人入口標記 `personal: true`，位置由宿主決定。此設定不授權，也不限制資料範圍；請在資源中依目前使用者限制查詢和寫入。

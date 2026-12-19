@@ -16,6 +16,7 @@ telescope = ["dep:openrust-telescope"]
 excel = ["dep:calamine", "dep:rust_xlsxwriter", "dep:zip", "dep:tokio"]
 
 [dependencies]
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["alloc", "non-fips"] }
 calamine = { version = "0.40", optional = true }
 rust_xlsxwriter = { version = "0.106", optional = true }
 tokio = { version = "1.54.1", features = ["rt"], optional = true }

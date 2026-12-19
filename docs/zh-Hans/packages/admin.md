@@ -136,6 +136,16 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“用户管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
+### 密码与免密登录 {#login-methods}
+
+“注册与安全”的 `password_login`、`sms_code` 和 `email_code` 分别控制密码、短信验证码和邮件验证码登录。默认仅启用密码，`login_mode` 只限制密码登录标识。可同时启用多种方式；只启用一种时隐藏切换标签。先为管理员绑定唯一且可信的收件地址并实测收码，再关闭密码登录。验证码是独立登录凭据，不是密码后的第二因素。宿主接管登录时仍走宿主认证流程。
+
+邮件需先在“邮件与短信”启用并测试后台 SMTP。关闭或恢复邮件设置前先关闭邮件验证码登录。短信需启用[短信扩展](../digging-deeper/sms.md)，配置非 `log` 驱动，`admin.login_fields` 包含 `phone`，账号保存带 `+` 和国家代码的完整号码。文本通道直接发送；具名模板可在 `admin.sms_template` 配置模板 ID，参数为 `code`。不使用日志驱动接收验证码。
+
+独立客户端读取 `GET /session` 的 `login_methods`。携带同一会话和 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 仅表示请求已处理，不披露账号是否存在。向 `POST /login` 提交相同字段及字符串 `code`（六位，保留前导零）。短信改用 `sms_code` 和手机号。成功后更新会话令牌。验证码限定原会话，核验时重新检查绑定、后台准入和停用状态。
+
+`code_ttl` 默认 300 秒（60–600），`code_interval` 默认 60 秒（30 至有效期），`code_daily` 默认每个地址 24 小时 10 次（1–20），`code_attempts` 默认单码 5 次（1–5）。多实例须共享缓存和会话。限流返回 429；发送失败不会签发有效验证码。
+
 ## 页面导航和主题 {#navigation}
 
 右上角铃铛打开本人的消息，头像菜单提供个人资料、修改密码、本人最近操作、界面偏好与退出。入口按可用功能和权限显示。宿主可在 `admin` 配置中设置 `"personal_pages": ["todos"]`，将已登记的个人待办放入头像菜单。`GET /menus` 仅对可见的个人入口标记 `personal: true`，位置由宿主决定。该选项不授权，也不限制记录范围；请在资源中按当前用户限定查询和写入。

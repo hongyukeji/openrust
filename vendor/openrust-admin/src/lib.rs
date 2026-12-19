@@ -13,6 +13,7 @@ mod audit;
 mod categories;
 pub mod dictionary;
 mod generator;
+mod login_code;
 pub use categories::Categories;
 #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
 mod monitoring;

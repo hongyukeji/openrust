@@ -136,6 +136,16 @@ Menu settings control labels, order, and one level of grouping. Each user sees o
 
 For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open User management or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
+### Password and passwordless sign-in {#login-methods}
+
+In Registration & security, enable `password_login`, `sms_code` and `email_code` independently. Only passwords are enabled by default. `login_mode` limits password identifiers only. The UI hides tabs for a single method. Bind unique, trusted destinations and test delivery before disabling passwords. A code is a standalone credential, not a second factor. Host-managed sign-in continues to use the host pipeline.
+
+Enable and test Admin SMTP in Mail & SMS before enabling email codes. Disable email codes before disabling or resetting SMTP. For SMS, enable the [SMS extension](../digging-deeper/sms.md), select a non-`log` driver, include `phone` in `admin.login_fields`, and store international numbers starting with `+` and a country code. Use text delivery or set `admin.sms_template` to an approved template ID accepting a named `code` parameter.
+
+Read `login_methods` from `GET /session`. Keep the session cookie and CSRF token. Send `{"method":"email_code","login":"admin@example.test"}` to `POST /login/code`. A 204 acknowledges processing without confirming account existence. Repeat the fields with a six-digit string `code` at `POST /login`. Preserve leading zeros. For SMS use `sms_code` and the phone number. Refresh the session token on success. Verification requires the original session and rechecks account binding, Admin access and suspensions.
+
+`code_ttl` defaults to 300 seconds (60–600), `code_interval` to 60 seconds (30 through the lifetime), `code_daily` to 10 per destination per 24 hours (1–20), and `code_attempts` to 5 per code (1–5). Share sessions and cache across instances. Rate limits return 429. Failed delivery does not issue a valid code.
+
 ## Navigation and theme {#navigation}
 
 The bell opens your inbox. The account menu contains your profile, password, recent activity, preferences and sign-out, subject to availability and permissions. Set `"personal_pages": ["todos"]` in the `admin` configuration to put a registered personal task resource in this menu. `GET /menus` marks visible personal items with `personal: true`. The host controls placement. This setting neither grants access nor scopes records. Restrict reads and writes to the current user in the resource.
