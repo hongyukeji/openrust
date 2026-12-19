@@ -1,6 +1,7 @@
 """验收预览站或隔离安装的工作台、用户目录和业务编辑器。"""
 
 import argparse
+import base64
 import os
 import re
 import subprocess
@@ -141,6 +142,63 @@ def fresh_install(browser, binary, output):
             author.call("blog-articles", expected=403)
             assert sql("SELECT count(*) FROM blog_articles") == ["0"]
             print("Fresh site, author navigation, editor, revocation PASS", flush=True)
+
+            logo = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+            (root / "public").mkdir(exist_ok=True)
+            (root / "public/logo.png").write_bytes(logo)
+            for group, changes in [
+                ("website", {"name":"山海书局", "logo":"/logo.png"}),
+                ("ui_brand", {"title":"山海编辑部", "logo":"/logo.png"}),
+            ]:
+                path = "settings/" + group
+                original = admin.call(path)["data"]["values"]
+                admin.call(path, "PATCH", {"original":original, "values":changes}, 204)
+
+            new_password = "Temporary-Admin9!"
+            admin.call("me/password", "PUT", {
+                "current_password":"admin-session-fixture", "password":new_password,
+                "password_confirmation":new_password,
+            }, 204)
+            admin.call("me", expected=401)
+            admin.token = admin.call("session")["data"]["csrf_token"]
+            result = admin.call("login", "POST", {"email":"admin@example.test","password":new_password})
+            admin.token = result["data"]["csrf_token"]
+            todo = {"title":"复核站点标识","priority":"urgent","status":"pending"}
+            record = admin.call("todos", "POST", todo, 201)["data"]["id"]
+            ledger = sql("SELECT migration FROM migrations ORDER BY id")
+
+        # 使用同一宿主根目录与数据库，换端口重启，重新登录后从服务端读取。
+        artisan("migrate", "--force")
+        assert ledger == sql("SELECT migration FROM migrations ORDER BY id")
+        with replica(binary, root, env) as port:
+            base = f"http://localhost:{port}/admin"
+            page = browser.new_page(viewport={"width":1440, "height":900}, locale="zh-CN")
+            page.set_default_timeout(10000)
+            page.goto(base + "?locale=zh-Hans")
+            expect(page.locator("#admin")).to_have_attribute("data-logo","/logo.png")
+            assert page.request.get(f"http://localhost:{port}/logo.png").body() == logo
+            page.locator("[autocomplete=username]").fill("admin@example.test")
+            page.locator("[autocomplete=current-password]").fill(new_password)
+            page.keyboard.press("Enter")
+            expect(page.locator(".workspace")).to_be_visible()
+            expect(page.get_by_text(todo["title"], exact=True).first).to_be_visible()
+
+            def read(path):
+                response = page.request.get(f"http://localhost:{port}/api/admin/v1/{path}",
+                                            headers={"Accept":"application/json"})
+                assert response.status == 200, (path, response.status)
+                return response.json()["data"]
+
+            assert read("settings/website")["values"]["name"] == "山海书局"
+            assert read("settings/ui_brand")["values"]["title"] == "山海编辑部"
+            assert read(f"todos/{record}")["title"] == todo["title"]
+            for event in ["admin.api.settings.website.update", "admin.api.settings.ui_brand.update",
+                          "admin.api.password.update"]:
+                rows = read("audit?event=" + event)["items"]
+                assert any(r["event"] == event and r["status"] == 204 for r in rows), (event, rows)
+                assert new_password not in str(rows) and "admin-session-fixture" not in str(rows)
+            page.close()
+            print("Re-login, branding, task and audit after restart PASS", flush=True)
 
 
 if __name__ == "__main__":

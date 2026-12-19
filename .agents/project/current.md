@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-19 Admin 正按[模块化计划](plans/admin.md)分批交付。三包与资源钩子、[Shop 消费者](audits/admin.md#shop-consumer)、[三语模块](audits/admin.md#module-locales)、[空站与作者界面](audits/admin.md#first-site)已做专项验收。已有开发库切换前先给已启用的博客、论坛表[补 revision 列](audits/admin.md#module-versions)。当前列只做并发校验。下批补首装重启闭环、记录恢复与时间线，再按[待办](todo.md#管理后台与应用分支计划)推进团队权限、完整博客和论坛流程。用户现场验收仍未通过，其他工作线的暂停安排不变。
+2026-12-19 Admin 正按[模块化计划](plans/admin.md)分批交付。三包与资源钩子、[Shop 消费者](audits/admin.md#shop-consumer)、[三语模块](audits/admin.md#module-locales)、[空站与作者界面](audits/admin.md#first-site)已做专项验收。已有开发库切换前先给已启用的博客、论坛表[补 revision 列](audits/admin.md#module-versions)。当前列只做并发校验。[同一新站重启](audits/admin.md#first-restart)已验改标、改密、待办与审计。下批补记录恢复与时间线，再按[待办](todo.md#管理后台与应用分支计划)推进团队权限、完整博客和论坛流程。用户现场验收仍未通过，其他工作线的暂停安排不变。
 
 2026-12-19 WH-00 已在 `cf5c8990d` 基础上修复批量清理验收程序的事务错误类型，补齐人工重放与自动补派确认迟到的竞争回归。Windows x64 三库均通过[事务回滚](audits/webhooks/retention.md#mass-prunable)，数据库和 Redis 队列共通过[六组恢复验收](audits/webhooks/manual-replay.md#2026-12-19-自动补派确认迟到与人工重放)。上批队列修复 `762151ba3` 已推送至 origin/main。本批提交推送后按用户要求暂停持续开发，收到明确恢复指令后再接续。跨主机、托管服务和最终候选制品仍待验。
 

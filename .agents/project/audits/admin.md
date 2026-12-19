@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 同一新站的重启复验 {#first-restart}
+
+基线 `2bd48e44d`。在 macOS 上沿用[新站](#first-site)编译产物和 Chromium 入口，独立临时 SQLite。`admin-fresh-ui` 再跑 `python3 -B tests/admin_layout.py --binary <versions-app/first-admin>` 退出 0。`admin-lifecycle` 守卫 `--final-checks` 退出 0，日志在 `target/tmp/admin-lifecycle/restart-{layout,strict}.log`。
+
+- 同一管理员走 HTTP 修改站名、后台标题与 Logo，修改自己的密码后旧会话访问 `me` 返回 401。使用新密码重新登录，创建紧急待办，记录迁移账本后停止应用。
+- 同一目录与数据库再次执行 `migrate --force`，迁移编号及顺序不变。换端口启动新进程，校验登录页 Logo 路径和图片字节，使用新密码登录，工作台和详情读取原待办，设置读回站名和后台标题。两个配置事件和改密事件均有 204，审计响应不包含新旧口令。
+- 本例使用临时宿主自有的本地图片和预置用户，首位管理员由 `admin:user 1` 授权。交互建号另见[安装与三语切换](#module-locales)。未覆盖远程存储、机器重启或跨版本升级。
+
 ## 2026-12-19 新站和作者工作台 {#first-site}
 
 基线 `f11fd6e52`，macOS，`admin-modules-ui` 的 `npm run build`、`admin-lifecycle` 的 `cargo build --locked --features admin,blog,forum` 退出 0。先前空站 1440 宽度的第六张卡单独换行，作者需要先进入空列表才能新增。现在按可用宽度排列六张卡。工作台只在当前计数为零、无图表字段、可创建且有独立编辑页时给出创建入口。切换资源时校验 Schema 对应资源，保留服务端授权。
