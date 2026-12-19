@@ -566,7 +566,7 @@ Build with `admin,blog,forum`, migrate and grant permissions to manage your own 
 
 Blog drafts and forum topics use [version checks](#record-version). Keep the `revision` returned by the detail endpoint. For example, to edit the first revision of article 7, send `{"title":"New title","versions":{"7":1}}` to `PATCH /blog-articles/7`. Read the record again before deleting it or editing it further. Forum topics use the counter for concurrency checks. Blog drafts also keep snapshots. If a development database already ran the initial migrations, add a non-null `BIGINT` column named `revision` with a default of 1 to each enabled table (`blog_articles` or `forum_topics`) before switching builds.
 
-After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog_article_revisions`. Admin saves the title, summary, body, editor and timestamp in the same transaction as the draft. Existing articles start accumulating history on their next save. Request `?blocks=1` to see the numbers, timestamps and restore sources of the latest 20 revisions. Deleting an article also deletes its revisions.
+After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog_article_revisions`. Admin saves the title, summary, body, editor and timestamp in the same transaction as the draft. Existing articles start accumulating history on their next save. Request `?blocks=1` to see the numbers, timestamps and restore sources of the latest 20 revisions. Only permanent deletion removes the revisions.
 
 For example, at revision 3, choose **Restore draft** and enter 1 as the source revision. API clients can send `{"source_revision":1,"versions":{"7":3}}` to `POST /blog-articles/7/actions/restore`. The result is revision 4. Revisions 2 and 3 and the original author stay intact. The source must be an earlier saved revision of this article. A stale current revision returns 409. Grant both `blog.article.restore` and `blog.article.update` along with full form access. Review the new permission for existing roles.
 
@@ -696,7 +696,7 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 The list omits children. The detail endpoint returns them in order. Omit `references` to keep the collection, send an empty array to clear it, or submit the full replacement. Keep the `id` on existing rows and omit it on new ones. The server assigns the parent and order and rejects duplicate IDs, foreign rows and undeclared fields. Send complete rows. A web source requires an HTTP or HTTPS URL. Errors on the second URL use `references.1.url`. Any failed row rolls back the parent, revision and children together.
 
-Set `max` between 1 and 100. For a fixed polymorphic owner, use `morph: Some(("owner_type", "product"))` to scope every read and write. Add the collection name to `PROTECTED_FIELDS` for separate collection read and write permissions. Use only for children without independent authorization. Deleting the parent also removes its children. Restoring a blog draft keeps the current references because text snapshots exclude them.
+Set `max` between 1 and 100. For a fixed polymorphic owner, use `morph: Some(("owner_type", "product"))` to scope every read and write. Add the collection name to `PROTECTED_FIELDS` for separate collection read and write permissions. Use only for children without independent authorization. Only permanent deletion of the parent removes its children. Restoring a blog draft keeps the current references because text snapshots exclude them.
 
 Use `Field::new("status", "Status").writable("required|string").options(&[("enabled", "Enabled"), ("disabled", "Disabled")]).initial_option("enabled")` to preselect a fixed option on a new form or child row. Existing rows keep stored values. An API client must still supply required fields. Read `x-admin-initial` in the create contract.
 
@@ -711,6 +711,14 @@ Add a non-null integer column named `revision` with a default of 1. Set `const V
 The UI submits the version seen when reading the record. Independent clients read the column name from `version_column` and include `versions` in the JSON body for updates, deletes and actions. For example, to delete record 5 at revision 3 send `{"versions":{"5":3}}`. For updates put the changed fields alongside `versions`. Bulk actions require one entry per selected ID. Reserve `versions` for this purpose.
 
 New records start at 1. Read again after a successful update or action, which increments the version. Missing or extra versions return 422. A stale version returns 409 and rolls back the entire batch. The editor keeps the input so you can compare and merge before submitting again.
+
+## Restore a deleted record {#resource-trash}
+
+Blog drafts and forum topics support trash. After upgrading, run `./artisan module:migrate Blog --force` and `./artisan module:migrate Forum --force` for the modules you use. Grant the new permissions to the appropriate roles. Open **Trash** from a list to restore records or confirm permanent deletion. Drafts keep their tags, references and revision history until permanent deletion. Restoring a record and restoring a previous text revision are separate actions.
+
+For a flat resource with a version column, declare `const DELETED_AT: Option<&'static str> = Some("deleted_at");` and provide a nullable integer column for Unix seconds. Omit this declaration to keep physical deletion. Use `before_delete` for checks on both removal steps, `before_restore` to veto a restore, and `after_write` to handle each operation in the transaction.
+
+For article 7 at revision 3, `DELETE /blog-articles/7` with `{"versions":{"7":3}}` moves the record to trash. Read the new version from `GET /blog-articles/trash`. Use it with either `POST /blog-articles/7/restore` or `DELETE /blog-articles/7/force`. Each transition checks the version. Trash requires `view_any` and `view_trashed` on the resource. Restoration also requires `restore_deleted`. Permanent deletion additionally requires `delete` and `force_delete`. A stale version returns 409 and an inaccessible record or invalid state returns 404.
 
 ## Bulk actions {#bulk}
 

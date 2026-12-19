@@ -348,6 +348,31 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     }
     paths[&item]["delete"] = write("delete", "200");
     versioned::<R>(&mut paths[&item]["delete"], false);
+    if R::DELETED_AT.is_some() {
+        paths[&item]["delete"]["x-admin-soft-delete"] = json!(true);
+        let mut list = paths[&path]["get"].clone();
+        list["x-ability"] = json!(ability("view_trashed"));
+        list["x-required-abilities"] = json!([ability("view_any"), ability("view_trashed")]);
+        paths[format!("{path}/trash")]["get"] = list;
+        for (suffix, method, name) in [
+            ("restore", "post", "restore_deleted"),
+            ("force", "delete", "force_delete"),
+        ] {
+            let mut op = write(name, "200");
+            op["x-required-abilities"] = if method == "delete" {
+                json!([
+                    ability("view_any"),
+                    ability("view_trashed"),
+                    ability("delete"),
+                    ability(name)
+                ])
+            } else {
+                json!([ability("view_any"), ability("view_trashed"), ability(name)])
+            };
+            versioned::<R>(&mut op, false);
+            paths[format!("{item}/{suffix}")] = json!({"parameters":[record],(method):op});
+        }
+    }
     for action in R::ACTIONS {
         let mut single = write(action.name, "200");
         let mut body = action.form::<R>();

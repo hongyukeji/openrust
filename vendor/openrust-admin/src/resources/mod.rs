@@ -125,6 +125,10 @@ pub enum Operation {
     Create,
     Update,
     Delete,
+    ViewTrashed,
+    MoveToTrash,
+    RestoreDeleted,
+    ForceDelete,
     Action(&'static str),
 }
 
@@ -221,6 +225,8 @@ pub trait Resource: Send + Sync + 'static {
     /// 仅登记能在同一数据库事务中逐条执行的动作。
     const BULK_ACTIONS: &'static [&'static str] = &[];
     /// 完全随主表授权、保存和删除的有序子表。
+    /// 可空的 Unix 秒时间列。启用回收站必须同时提供版本列。
+    const DELETED_AT: Option<&'static str> = None;
     const SELECTS: &'static [RelationSelect] = &[];
     const HAS_MANY: &'static [HasMany] = &[];
     const BELONGS_TO: &'static [crate::BelongsTo] = &[];
@@ -272,7 +278,14 @@ pub trait Resource: Send + Sync + 'static {
         Ok(values)
     }
 
-    /// 删除前在同一事务中检查关联等约束。
+    /// 在已锁定的回收站记录上复查恢复条件。
+    fn before_restore(
+        _actor: &Value,
+        _id: i64,
+    ) -> impl Future<Output = Result<(), HttpError>> + Send {
+        std::future::ready(Ok(()))
+    }
+    /// 移入回收站及最终删除前均在事务中复查关联等约束。
     fn before_delete(
         _actor: &Value,
         _id: i64,
@@ -295,7 +308,20 @@ type DashboardScope = fn(&Value) -> Result<Builder<'static>, HttpError>;
 type RecordScope = fn(&Value, Operation) -> Result<Builder<'static>, HttpError>;
 
 fn scoped<R: Resource>(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError> {
-    let query = R::scope(actor, operation)?;
+    let mut query = R::scope(actor, operation)?;
+    if let Some(column) = R::DELETED_AT
+        && operation != Operation::Create
+    {
+        query = query.group_predicates();
+        query = if matches!(
+            operation,
+            Operation::ViewTrashed | Operation::RestoreDeleted | Operation::ForceDelete
+        ) {
+            query.where_not_null(column)
+        } else {
+            query.where_null(column)
+        };
+    }
     let Some(owner) = R::OWNER_COLUMN else {
         return Ok(query);
     };
@@ -306,7 +332,10 @@ fn scoped<R: Resource>(actor: &Value, operation: Operation) -> Result<Builder<'s
         .as_i64()
         .filter(|v| *v > 0)
         .ok_or_else(|| openrust::abort(403))?;
-    let mode = if matches!(operation, Operation::Index | Operation::Show) {
+    let mode = if matches!(
+        operation,
+        Operation::Index | Operation::Show | Operation::ViewTrashed
+    ) {
         "read"
     } else {
         "write"
@@ -350,11 +379,14 @@ struct Entry {
     translations: Option<&'static str>,
     menu_group: Option<&'static str>,
     ability: &'static str,
+    trash: bool,
     writable: bool,
     export: bool,
     import: bool,
     actions: &'static [Action],
 }
+
+const TRASH_ACTIONS: [&str; 3] = ["view_trashed", "restore_deleted", "force_delete"];
 
 impl Entry {
     fn display_label(&self) -> Result<String, HttpError> {
@@ -368,6 +400,7 @@ impl Entry {
         ["view_any", "view", "create", "update", "delete"]
             .into_iter()
             .filter(|op| self.writable || !matches!(*op, "create" | "update"))
+            .chain(TRASH_ACTIONS.into_iter().filter(|_| self.trash))
             .chain(self.export.then_some("export"))
             .chain(self.import.then_some("import"))
             .chain(self.actions.iter().map(|a| a.name))
@@ -756,6 +789,9 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .iter()
             .all(|f| R::FIELDS.contains(f) && selected.insert(f.name))
     };
+    if R::DELETED_AT.is_some() {
+        actions.extend(TRASH_ACTIONS);
+    }
     if R::EXPORT {
         actions.insert("export");
     }
@@ -764,6 +800,17 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     }
     if !valid_path(R::PATH)
         || !valid_menu_group(R::MENU_GROUP)
+        || R::DELETED_AT.is_some_and(|key| {
+            !valid(key)
+                || key == "id"
+                || R::TREE.is_some()
+                || R::VERSION_COLUMN.is_none()
+                || Some(key) == R::OWNER_COLUMN
+                || Some(key) == R::VERSION_COLUMN
+                || R::FIELDS.iter().any(|f| f.name == key)
+                || R::SELECTS.iter().any(|s| s.name == key)
+                || R::HAS_MANY.iter().any(|s| s.name == key)
+        })
         || !children::valid::<R>(valid)
         || !select::valid::<R>(valid)
         || !version::valid::<R>(&grid, &detail)
@@ -882,6 +929,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         translations: R::TRANSLATIONS,
         menu_group: R::MENU_GROUP,
         ability: R::ABILITY,
+        trash: R::DELETED_AT.is_some(),
         writable: !form.is_empty(),
         export: cfg!(feature = "excel") && R::EXPORT,
         import: cfg!(feature = "excel") && R::IMPORT && !form.is_empty(),
@@ -924,6 +972,26 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             router
                 .post(&format!("{item}/actions/{{action}}"), action::<R>)
                 .name(&name("action"));
+        }
+        if R::DELETED_AT.is_some() {
+            router
+                .get(&format!("{path}/trash"), trash::<R>)
+                .name(&name("trash"))
+                .can(&ability("view_any"), &[])
+                .can(&ability("view_trashed"), &[]);
+            router
+                .post(&format!("{item}/restore"), write::restore::<R>)
+                .name(&name("restore_deleted"))
+                .can(&ability("view_any"), &[])
+                .can(&ability("view_trashed"), &[])
+                .can(&ability("restore_deleted"), &[]);
+            router
+                .delete(&format!("{item}/force"), write::force::<R>)
+                .name(&name("force_delete"))
+                .can(&ability("view_any"), &[])
+                .can(&ability("view_trashed"), &[])
+                .can(&ability("delete"), &[])
+                .can(&ability("force_delete"), &[]);
         }
         if !R::SELECTS.is_empty() {
             router
@@ -1121,6 +1189,23 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 custom.push(item);
             }
         }
+        if R::DELETED_AT.is_some()
+            && gate
+                .allows(&format!("{}.view_trashed", R::ABILITY), &[])
+                .await?
+        {
+            actions.push("view_trashed");
+            for action in ["restore_deleted", "force_delete"] {
+                if gate
+                    .allows(&format!("{}.{action}", R::ABILITY), &[])
+                    .await?
+                    && (action != "force_delete"
+                        || gate.allows(&format!("{}.delete", R::ABILITY), &[]).await?)
+                {
+                    actions.push(action);
+                }
+            }
+        }
         let mut selection = R::form();
         selection.retain(|f| !access.readonly.contains(f.name));
         let writable: Vec<_> = selection.iter().map(|f| f.name).collect();
@@ -1181,7 +1266,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
-                "version":1,"resource":R::PATH,"fields":fields,"actions":actions,
+                "version":1,"resource":R::PATH,"soft_deletes":R::DELETED_AT.is_some(),"fields":fields,"actions":actions,
                 "tree":R::TREE,
                 "version_column":R::VERSION_COLUMN,"slots":slots,"children":children::metadata::<R>(&access)?,"selects":select::metadata::<R>(&access)?,
                 "form":form,
@@ -1308,9 +1393,18 @@ pub fn pagination(params: &Value) -> Result<(u64, u64, u64), HttpError> {
 }
 
 fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    list::<R>(request, Operation::Index)
+}
+fn trash<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    list::<R>(request, Operation::ViewTrashed)
+}
+fn list<R: Resource>(
+    request: &mut Request,
+    operation: Operation,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
-        let query = scoped::<R>(&user, Operation::Index)?;
+        let query = scoped::<R>(&user, operation)?;
         let grid = FieldAccess::for_request::<R>(request, false)
             .await?
             .readable(R::grid());

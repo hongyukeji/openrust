@@ -146,7 +146,24 @@ pub(super) fn update<R: Resource>(
 pub(super) fn destroy<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(modify::<R>(request, Operation::Delete))
+    Box::pin(modify::<R>(
+        request,
+        if R::DELETED_AT.is_some() {
+            Operation::MoveToTrash
+        } else {
+            Operation::Delete
+        },
+    ))
+}
+pub(super) fn restore<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(modify::<R>(request, Operation::RestoreDeleted))
+}
+pub(super) fn force<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(modify::<R>(request, Operation::ForceDelete))
 }
 
 async fn modify<R: Resource>(
@@ -225,6 +242,32 @@ async fn apply<R: Resource>(
         }
         super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
         super::select::save(tx.get_connection(), id, links).await?;
+    } else if matches!(
+        operation,
+        Operation::MoveToTrash | Operation::RestoreDeleted
+    ) {
+        let column = R::DELETED_AT.ok_or_else(bad_record)?;
+        let (revision, n) = version.ok_or_else(bad_record)?;
+        let at = if operation == Operation::MoveToTrash {
+            R::before_delete(user, id).await?;
+            Some(
+                openrust::support::Date::now(None)
+                    .map_err(|_| openrust::abort(500))?
+                    .as_date_time()
+                    .timestamp()
+                    .as_second(),
+            )
+        } else {
+            R::before_restore(user, id).await?;
+            None
+        };
+        if query
+            .update(Values::new().set(column, at).set(revision, n + 1))
+            .await?
+            != 1
+        {
+            return Err(version::conflict());
+        }
     } else {
         if let Some(dir) = directory {
             dir.check_delete(id)?;

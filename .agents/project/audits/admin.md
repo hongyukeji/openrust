@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 资源回收站 {#resource-trash}
+
+基线 `766dcf0e2`。核对固定框架 `e67594d1f` 的 `docs/models.md`、`crates/database/src/model/{query,lifecycle}.rs`、`tests/models.rs` 中删除和查询生命周期。参考 [Filament 删除权限](https://filamentphp.com/docs/4.x/resources/deleting-records) 与[模型软删除](https://laravel.com/docs/12.x/eloquent#soft-deleting)。本项为 Admin 的 Builder 资源能力，未声称上游具有同名 Admin API。
+
+- `Resource::DELETED_AT` 限有版本的非树形资源。启用博客或论坛后分别运行 `module:migrate Blog --force`、`module:migrate Forum --force`，核对角色的 `view_trashed`、`restore_deleted`、`force_delete`。普通 DELETE 移入，`before_restore` 可拒绝恢复，永久删除才清理子项、中间表和历史。权限、版本锁、事务和提交后事件沿用资源管道。正文版本恢复和恢复删除分开。
+- macOS ARM，隔离工作流 `admin-relations`，`cargo build --locked --features admin,blog,forum` 成功。`tests/admin_databases.py --require-modules` 在 SQLite、临时 MySQL 和 PostgreSQL 均退出 0。`check_trash` 验两个模块两个进程竞争，移入、恢复和永久删除各仅一次成功，越权不可见、撤权 403、旧版 409。`check_children`、`check_selects` 和 `check_draft_history` 分别核对保留与清理。三库测后只修正接口描述、界面及注释，数据库路径相同。
+- 类型客户端发现 OpenAPI 漏了操作路径的 `record` 参数，修正后 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict` 和 `node` 实际操作全部通过。`npm run build`、`tests/admin_relations.py` 退出 0。Chromium 验证文章移入、刷新、恢复、二次确认永久删除。`--package openrust-admin` 完整 51 通过、3 忽略，最小 39 通过、2 忽略。`--final-checks`、三语内容、构建、浏览器和链接检查通过。未验树形回收、批量永久删除、论坛专属界面和用户现场。
+
 ## 2026-12-20 详情直达与连续编辑 {#editor-navigation}
 
 在 `4718c0fdb` 上更新资源编辑器，沿用既有增改、详情 API 与版本协议。详情使用 `record` 参数，关闭时保留原筛选。保存下拉菜单按查看、修改和新增权限生成。新建后继续编辑会重新读回服务端编号、版本、授权字段和子项，继续新增会清空上一条的输入。

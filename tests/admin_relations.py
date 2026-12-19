@@ -72,6 +72,28 @@ def editor(page, port, api, out):
     first=created['references']
     assert [r['title'] for r in first]==['Handbook','Research']
     page.wait_for_url(lambda url: '/blog-articles' in url and 'edit=' not in url)
+    page.goto(base+'/blog-articles?locale=en&search=Research')
+    def move():
+        row=page.get_by_role('row').filter(has_text='Research draft')
+        row.get_by_role('button',name='Move to trash').click()
+        with page.expect_response('**/'+path) as result:
+            page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
+        assert result.value.status==200
+        expect(row).to_have_count(0)
+        page.get_by_role('button',name='Trash',exact=True).click()
+        expect(row).to_be_visible()
+        assert 'trash=1' in page.url
+        expect(row.get_by_role('button',name='Edit')).to_have_count(0)
+        expect(page.get_by_role('button',name='Create',exact=True)).to_have_count(0)
+        return row
+    row=move()
+    page.reload()
+    row.get_by_role('button',name='Restore record').click()
+    expect(row).to_have_count(0)
+    page.get_by_role('button',name='Records',exact=True).click()
+    expect(row).to_be_visible()
+    assert api.call(path)['data']['references']==first
+    print('Trash, refresh, restore including child rows PASS',flush=True)
     page.goto(base+'/blog-articles?locale=en&edit='+key)
     expect(page.locator('#references_1_title')).to_have_value('Research')
     expect(refs.locator('.ant-select').first).to_contain_text('Book')
@@ -128,7 +150,7 @@ def editor(page, port, api, out):
     with page.expect_navigation():
         save_as('Save and keep editing')
     expect(page.locator('input#title')).to_have_value('Research saved')
-    assert api.call(path)['data']['revision']==3
+    assert api.call(path)['data']['revision']==5
     expect(page.locator('#references_1_title')).to_have_value('Handbook')
     page.locator('input#title').fill('Research final')
     save_as('Save and add another')
@@ -136,7 +158,7 @@ def editor(page, port, api, out):
     expect(page.locator('input#title')).to_have_value('')
     expect(page.locator('#references_1_title')).to_have_count(0)
     assert 'search=Research' in page.url
-    assert api.call(path)['data']['revision']==4
+    assert api.call(path)['data']['revision']==6
     page.locator('input#title').fill('Research followup')
     page.locator('textarea:visible').first.fill('Second draft')
     save_as('Save and keep editing')
@@ -146,6 +168,19 @@ def editor(page, port, api, out):
     expect(page.get_by_role('row').filter(has_text='Research followup')).to_be_visible()
     assert 'search=Research' in page.url and 'edit=' not in page.url
     page.set_viewport_size(dict(width=1280,height=900))
+    row=page.get_by_role('row').filter(has_text='Research followup')
+    row.get_by_role('button',name='Move to trash').click()
+    page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
+    expect(row).to_have_count(0)
+    page.get_by_role('button',name='Trash',exact=True).click()
+    row.get_by_role('button',name='Delete permanently').click()
+    expect(page.get_by_text('The record and its details cannot be recovered.')).to_be_visible()
+    with page.expect_response('**/force') as result:
+        page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
+    assert result.value.status==200
+    expect(row).to_have_count(0)
+    assert not api.call('blog-articles/trash?search=followup')['data']
+    print('Permanent delete with explicit confirmation PASS',flush=True)
     page.goto(base+'/blog-tags?locale=en')
     page.get_by_role('button', name='Create', exact=True).click()
     name=dialog.locator('input#name')
@@ -166,7 +201,7 @@ def editor(page, port, api, out):
     page.goto(base+'/blog-articles?locale=en&edit='+key)
     expect(page.locator('#references_1_title')).to_have_value('Handbook')
     page.locator('#title').fill('Unsaved draft')
-    api.call(path,'PATCH',dict(title='Published by peer',versions={key:4}))
+    api.call(path,'PATCH',dict(title='Published by peer',versions={key:6}))
     with page.expect_response('**/'+path) as stale:
         save_as('Save and add another')
     assert stale.value.status==409

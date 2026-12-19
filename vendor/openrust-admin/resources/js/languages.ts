@@ -289,3 +289,26 @@ const editorLabels:Record<Language,[string,string,string,string,string]>={
 }
 const [keepEditing,addNext,addRow,noRows,loadMore]=editorLabels[language]
 export const editorText={keepEditing,addNext,addRow,noRows,loadMore}
+
+const trashLabels:Record<Language,[string,string,string,string,string]>={
+    'zh-Hans':['回收站','移入回收站','恢复记录','永久删除','永久删除后，记录和明细无法恢复。'],
+    'zh-Hant':['資源回收筒','移至回收筒','還原紀錄','永久刪除','永久刪除後，紀錄和明細無法還原。'],
+    en:['Trash','Move to trash','Restore record','Delete permanently','The record and its details cannot be recovered.'],
+    ja:['ごみ箱','ごみ箱へ移動','復元','完全に削除','レコードと詳細は復元できません。'],
+    ko:['휴지통','휴지통으로 이동','복원','영구 삭제','기록과 세부 정보를 복구할 수 없습니다.'],
+    fr:['Corbeille','Mettre à la corbeille','Restaurer','Supprimer définitivement','La fiche et ses détails seront irrécupérables.'],
+    de:['Papierkorb','In den Papierkorb','Wiederherstellen','Endgültig löschen','Eintrag und Details können nicht wiederhergestellt werden.'],
+    es:['Papelera','Mover a la papelera','Restaurar','Eliminar definitivamente','El registro y sus detalles no se podrán recuperar.'],
+    pt:['Lixo','Mover para o lixo','Restaurar','Eliminar definitivamente','O registo e os seus detalhes não poderão ser recuperados.'],
+    it:['Cestino','Sposta nel cestino','Ripristina','Elimina definitivamente','I dati eliminati non sono recuperabili.'],
+    ru:['Корзина','В корзину','Восстановить','Удалить навсегда','Запись и её данные нельзя будет восстановить.'],
+    ar:['المهملات','نقل إلى المهملات','استعادة السجل','حذف نهائي','لن تتمكن من استعادة السجل وتفاصيله.'],
+    hi:['ट्रैश','ट्रैश में ले जाएँ','बहाल करें','स्थायी रूप से हटाएँ','रिकॉर्ड और उसका विवरण वापस नहीं मिलेगा।'],
+    id:['Sampah','Pindahkan ke sampah','Pulihkan','Hapus permanen','Catatan dan detail tidak dapat dipulihkan.'],
+    vi:['Thùng rác','Chuyển vào thùng rác','Khôi phục','Xóa vĩnh viễn','Không thể khôi phục bản ghi và chi tiết.'],
+    th:['ถังขยะ','ย้ายไปถังขยะ','กู้คืน','ลบถาวร','ไม่สามารถกู้คืนรายการและรายละเอียดได้'],
+    tr:['Çöp kutusu','Çöpe taşı','Geri yükle','Kalıcı olarak sil','Kayıt ve ayrıntıları kurtarılamaz.'],
+    nl:['Prullenbak','Naar prullenbak','Herstellen','Permanent verwijderen','De gegevens zijn niet te herstellen.'],
+}
+const [trash,discard,restore,purge,warning]=trashLabels[language]
+export const trashText={trash,discard,restore,purge,warning}

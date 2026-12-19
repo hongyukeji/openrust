@@ -566,7 +566,7 @@ openrust_admin::register_settings!(SiteSettings);
 
 博客草稿和论坛主题已启用[版本检查](#record-version)。打开详情时保存 `revision`。例如更新编号 7 的首版标题，向 `PATCH /blog-articles/7` 提交 `{"title":"新标题","versions":{"7":1}}`。再次读取后才使用新版本删除或编辑。论坛的 `revision` 只检查并发，博客另存修订。开发期间若已执行旧版建表迁移，请给 `blog_articles` 和 `forum_topics` 中实际启用的表添加默认值为 1 的非空 `BIGINT` 列 `revision`，再切换应用。
 
-启用博客后执行 `./artisan module:migrate Blog --force` 创建 `blog_article_revisions`。通过后台新增和保存草稿时，同一事务会保存标题、摘要、正文、编辑者和时间。已有文章从下一次保存开始积累历史。详情 `?blocks=1` 只列最近 20 次修订的编号、时间和恢复来源。删除文章会同时删除这些修订。
+启用博客后执行 `./artisan module:migrate Blog --force` 创建 `blog_article_revisions`。通过后台新增和保存草稿时，同一事务会保存标题、摘要、正文、编辑者和时间。已有文章从下一次保存开始积累历史。详情 `?blocks=1` 只列最近 20 次修订的编号、时间和恢复来源。只有永久删除文章才会同时删除这些修订。
 
 例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
 
@@ -696,7 +696,7 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 列表不加载子表。详情按顺序返回子项。提交时省略 `references` 保持原样，传空数组清空，传数组则替换整个集合。保留已有行的 `id`，新增行不传编号。服务端填写父键和序号，拒绝重复编号、跨父记录编号和额外字段。每行提交完整字段。网页来源必填 HTTP 或 HTTPS 网址，第二行的网址错误会标记 `references.1.url`。任一行失败，主记录、修订和子项一起回滚。
 
-`max` 取 1 到 100。固定多态归属可用 `morph: Some(("owner_type", "product"))`，所有查询和写入均限定该类型。将集合名加入 `PROTECTED_FIELDS` 可以单独授权整组读写。只为没有独立权限的子项使用此机制，删除父记录也会删除所属子项。博客的正文修订不包含参考资料，恢复正文会保留当前参考资料。
+`max` 取 1 到 100。固定多态归属可用 `morph: Some(("owner_type", "product"))`，所有查询和写入均限定该类型。将集合名加入 `PROTECTED_FIELDS` 可以单独授权整组读写。只为没有独立权限的子项使用此机制，只有永久删除父记录才会删除所属子项。博客的正文修订不包含参考资料，恢复正文会保留当前参考资料。
 
 可以通过 `Field::new("status", "状态").writable("required|string").options(&[("enabled", "启用"), ("disabled", "停用")]).initial_option("enabled")` 为新表单或新增子行预选固定选项。编辑已有记录时保留原值。API 仍须提交必填字段，创建契约用 `x-admin-initial` 描述预选值。
 
@@ -711,6 +711,14 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 后台根据读取时的版本提交表单。独立客户端从 Schema 的 `version_column` 读取列名，更新、删除和动作请求的 JSON 正文要附带 `versions`。例如第 5 条记录的版本是 3，删除时发送 `{"versions":{"5":3}}`，编辑时把修改的字段放在 `versions` 同级。批量操作须提供所有选中主键的版本。不要把 `versions` 用作业务字段。
 
 创建时版本为 1。更新或动作成功后版本加一，重新读取后再操作。版本缺失或多余返回 422，版本过期返回 409 并回滚整批。编辑器保留输入，核对新内容再合并，避免直接用最新版本覆盖他人的修改。
+
+## 从回收站恢复记录 {#resource-trash}
+
+博客草稿和论坛主题支持回收站。更新后按启用的模块分别执行 `./artisan module:migrate Blog --force`、`./artisan module:migrate Forum --force`，再为角色授予所需的新权限。在列表打开“回收站”，可以恢复记录，也可确认永久删除。永久删除前文章的标签、资料和修订历史均保留。恢复整条记录与恢复历史正文是两个独立操作。
+
+有版本列的非树形资源可声明 `const DELETED_AT: Option<&'static str> = Some("deleted_at");`，对应可空的整数列，保存 Unix 秒。未声明时仍直接删除。移入和永久删除都会调用 `before_delete`，`before_restore` 可阻止恢复，`after_write` 能在同一事务内按操作处理关联数据。
+
+例如文章 7 的当前版本为 3，向 `DELETE /blog-articles/7` 提交 `{"versions":{"7":3}}` 将其移入回收站。从 `GET /blog-articles/trash` 获取最新版本后，再提交给 `POST /blog-articles/7/restore` 或 `DELETE /blog-articles/7/force`。每次变更都校验版本。回收站需要资源的 `view_any` 和 `view_trashed`，恢复还需 `restore_deleted`，永久删除还需 `delete` 和 `force_delete`。版本过期返回 409，记录不可见或状态不符返回 404。
 
 ## 批量操作 {#bulk}
 

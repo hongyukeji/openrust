@@ -11,6 +11,7 @@ pub(super) struct Topics;
 impl Resource for Topics {
     const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
         &[openrust_admin::organization::SHARED_GROUP];
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const PATH: &'static str = "forum-topics";

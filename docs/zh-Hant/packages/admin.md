@@ -566,7 +566,7 @@ openrust_admin::register_settings!(SiteSettings);
 
 部落格草稿和論壇主題已啟用[版本檢查](#record-version)。開啟詳細資料時保留 `revision`。例如更新編號 7 的首版標題，向 `PATCH /blog-articles/7` 提交 `{"title":"新標題","versions":{"7":1}}`。再次讀取後才使用新版本刪除或編輯。論壇的 `revision` 僅檢查並行修改，部落格另存修訂。開發期間若已執行舊版建表遷移，請為 `blog_articles` 和 `forum_topics` 中實際啟用的資料表新增預設值為 1 的非空 `BIGINT` 欄位 `revision`，再切換應用程式。
 
-啟用部落格後執行 `./artisan module:migrate Blog --force` 建立 `blog_article_revisions`。透過後台新增與儲存草稿時，同一交易會保存標題、摘要、內文、編輯者和時間。既有文章從下次儲存起累積歷史。詳細資料 `?blocks=1` 只列最近 20 次修訂的編號、時間和還原來源。刪除文章會一併刪除這些修訂。
+啟用部落格後執行 `./artisan module:migrate Blog --force` 建立 `blog_article_revisions`。透過後台新增與儲存草稿時，同一交易會保存標題、摘要、內文、編輯者和時間。既有文章從下次儲存起累積歷史。詳細資料 `?blocks=1` 只列最近 20 次修訂的編號、時間和還原來源。只有永久刪除文章才會一併刪除這些修訂。
 
 例如，目前版本為 3，在清單點「還原草稿」，填寫來源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 傳送 `{"source_revision":1,"versions":{"7":3}}`。還原成功產生第 4 版，保留第 2、3 版，作者不變。來源必須是本文章已儲存的更早版本。目前版本過期會傳回 409。請同時授予角色 `blog.article.restore` 和 `blog.article.update`，並允許編輯完整表單。既有角色需另行核對新增的操作權限。
 
@@ -696,7 +696,7 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 清單不載入子表。詳細資料依序傳回子項。送出時省略 `references` 保持原狀，傳空陣列清空，傳陣列則取代整個集合。保留既有列的 `id`，新增列不傳編號。伺服器填入父鍵和順序，拒絕重複編號、跨父記錄編號和額外欄位。每列提交完整欄位。網頁來源必填 HTTP 或 HTTPS 網址，第二列的網址錯誤會標記 `references.1.url`。任一列失敗，主記錄、修訂與子項一併回滾。
 
-`max` 為 1 到 100。固定多型歸屬可用 `morph: Some(("owner_type", "product"))`，所有查詢與寫入皆限定該類型。將集合名稱加入 `PROTECTED_FIELDS` 可以分別授權整組讀寫。僅用於沒有獨立權限的子項，刪除父記錄也會刪除所屬子項。部落格的內文修訂不含參考資料，還原內文會保留目前參考資料。
+`max` 為 1 到 100。固定多型歸屬可用 `morph: Some(("owner_type", "product"))`，所有查詢與寫入皆限定該類型。將集合名稱加入 `PROTECTED_FIELDS` 可以分別授權整組讀寫。僅用於沒有獨立權限的子項，只有永久刪除父記錄才會刪除所屬子項。部落格的內文修訂不含參考資料，還原內文會保留目前參考資料。
 
 可用 `Field::new("status", "狀態").writable("required|string").options(&[("enabled", "啟用"), ("disabled", "停用")]).initial_option("enabled")` 為新表單或新增子列預選固定選項。編輯既有紀錄時保留原值。API 仍須提交必填欄位，建立契約用 `x-admin-initial` 描述預選值。
 
@@ -711,6 +711,14 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 後台依讀取時的版本送出表單。獨立用戶端從 Schema 的 `version_column` 讀取欄位名稱，更新、刪除及動作請求的 JSON 本文要附帶 `versions`。例如第 5 筆記錄的版本為 3，刪除時送出 `{"versions":{"5":3}}`，編輯時將修改的欄位放在 `versions` 同一層。批次操作須提供所有選取主鍵的版本。請勿將 `versions` 用作業務欄位。
 
 新增時版本為 1。更新或動作成功後版本加一，再次操作前請重新讀取。版本缺漏或多餘時回傳 422，版本過期時回傳 409 並復原整批變更。編輯器保留輸入，請核對新內容再合併，避免直接用最新版本覆蓋他人的修改。
+
+## 從資源回收筒還原紀錄 {#resource-trash}
+
+部落格草稿與論壇主題支援資源回收筒。更新後依啟用的模組分別執行 `./artisan module:migrate Blog --force`、`./artisan module:migrate Forum --force`，再授予角色所需的新權限。從清單開啟「資源回收筒」，可以還原紀錄，也可確認永久刪除。永久刪除前保留文章標籤、參考資料和修訂歷程。還原整筆紀錄與還原歷史內文是兩種獨立操作。
+
+有版本欄位的非樹狀資源可宣告 `const DELETED_AT: Option<&'static str> = Some("deleted_at");`，對應允許空值的整數欄位，儲存 Unix 秒。未宣告時仍直接刪除。移入和永久刪除都會呼叫 `before_delete`，`before_restore` 可阻止還原，`after_write` 能在同一交易內依操作處理關聯資料。
+
+例如文章 7 的目前版本為 3，向 `DELETE /blog-articles/7` 提交 `{"versions":{"7":3}}` 移入回收筒。從 `GET /blog-articles/trash` 取得最新版本後，再提交給 `POST /blog-articles/7/restore` 或 `DELETE /blog-articles/7/force`。每次變更都驗證版本。回收筒需要資源的 `view_any` 和 `view_trashed`，還原另需 `restore_deleted`，永久刪除另需 `delete` 和 `force_delete`。版本過期回傳 409，紀錄不可見或狀態不符回傳 404。
 
 ## 批次操作 {#bulk}
 

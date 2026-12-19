@@ -132,6 +132,56 @@ def exported_grid(client, resource, query=''):
             return book.read('xl/sharedStrings.xml').decode()
 
 
+def check_trash(client,peer,sql):
+    role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    for resource,ability,extra in [('blog-articles','blog.article',{}),('forum-topics','forum.topic',dict(kind='discussion'))]:
+        table=resource.replace('-','_')
+        data=dict(title='TrashedRecord',content='Still here',**extra)
+        key=str(client.call(resource,'POST',data,201)['data']['id'])
+        item=f'{resource}/{key}'
+        trash=resource+'/trash?search=TrashedRecord'
+        def version(n):return dict(versions={key:n})
+        def revoked(name,path,method,body):
+            grant=f'{ability}.{name}'
+            sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{grant}'")
+            try:
+                peer.call(path,method,body,403)
+                assert name not in peer.call('schemas/'+resource)['data']['actions']
+            finally:
+                sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{grant}')")
+        assert not peer.call(trash)['data']
+        peer.call(item+'/force','DELETE',version(1),404)
+        client.call(item+'/restore','POST',version(1),404)
+        race_updates(client,peer,item,[version(1)]*2,200,'DELETE',404)
+        client.call(item,expected=404)
+        peer.call(item,'PATCH',dict(version(2),title='Changed'),404)
+        assert not client.call(resource+'?search=TrashedRecord')['data']
+        record,=peer.call(trash)['data']
+        assert record['revision']==2 and record['id']==int(key)
+        if resource=='blog-articles':
+            assert 'TrashedRecord' not in exported_grid(client,resource)
+            peer.call(item+'/actions/restore','POST',dict(version(2),source_revision=1),404)
+        revoked('view_trashed',trash,'GET',None)
+        revoked('restore_deleted',item+'/restore','POST',version(2))
+        revoked('force_delete',item+'/force','DELETE',version(2))
+        sql(f'UPDATE {table} SET author_id=2 WHERE id={key}')
+        try:
+            assert peer.call(trash)['meta']['total']==0
+            peer.call(item+'/restore','POST',version(2),404)
+            client.call(item+'/force','DELETE',version(2),404)
+        finally:
+            sql(f'UPDATE {table} SET author_id=1 WHERE id={key}')
+        peer.call(item+'/restore','POST',version(1),409)
+        race_updates(client,peer,item+'/restore',[version(2)]*2,200,'POST',404)
+        assert not client.call(trash)['data']
+        assert peer.call(item)['data']['revision']==3
+        client.call(item,'DELETE',version(3))
+        peer.call(item+'/force','DELETE',version(3),409)
+        race_updates(client,peer,item+'/force',[version(4)]*2,200,'DELETE',404)
+        assert not sql(f'SELECT id FROM {table} WHERE id={key}')
+        print(resource,'trash, restore, purge, visibility, revocation and races PASS',flush=True)
+
+
 def check_children(client,peer,sql):
     resource='blog-articles'
     book=dict(title='First',kind='book')
@@ -169,6 +219,12 @@ def check_children(client,peer,sql):
     client.call(item,'DELETE',dict(versions={one:5}))
     assert peer.call(other)['data']['references'][0]==foreign
     peer.call(other,'DELETE',dict(versions={two:1}))
+    assert sql(f'SELECT COUNT(*) FROM blog_references WHERE article_id={two}')==['2']
+    client.call(other+'/restore','POST',dict(versions={two:2}))
+    assert peer.call(other)['data']['references'][0]==foreign
+    peer.call(other,'DELETE',dict(versions={two:3}))
+    peer.call(other+'/force','DELETE',dict(versions={two:4}))
+    peer.call(item+'/force','DELETE',dict(versions={one:6}))
     assert sql(f'SELECT COUNT(*) FROM blog_references WHERE article_id IN ({one},{two})')==['0']
     print('HasMany identity, ordering, dependent rules and atomic rollback PASS',flush=True)
 
@@ -244,6 +300,11 @@ def check_selects(client,peer,sql):
     assert not sql(f'SELECT tag_id FROM blog_article_tag WHERE article_id={key}')
     peer.call(item,'PATCH',change(4,tag_ids=[b]))
     client.call(item,'DELETE',change(5))
+    drop(tags,b,409)
+    peer.call(item+'/restore','POST',change(6))
+    assert client.call(item)['data']['tag_ids']==[b]
+    peer.call(item,'DELETE',change(7))
+    client.call(item+'/force','DELETE',change(8))
     assert not sql(f'SELECT tag_id FROM blog_article_tag WHERE article_id={key}')
     drop(tags,b)
     drop(tags,c)
@@ -293,6 +354,8 @@ def check_draft_history(client, peer, sql):
     peer.call(action,'POST',restore(23,2))
     assert client.call(path)['data']['title']=='Second'
     peer.call(path,'DELETE',dict(versions={key:24}))
+    assert int(sql(f'SELECT COUNT(*) FROM {history}')[0])>=23
+    peer.call(path+'/force','DELETE',dict(versions={key:25}))
     assert sql(f'SELECT COUNT(*) FROM {history}')==['0']
     assert sql(f'SELECT COUNT(*) FROM blog_article_revisions WHERE article_id={other}')==['1']
     client.call('blog-articles/'+other,'DELETE',dict(versions={other:1}))
@@ -1143,6 +1206,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         events=client.call('audit?event=admin.api.avatar.update')['data']['items']
         assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
         if require_modules:
+            check_trash(client,peer,sql)
             check_children(client,peer,sql)
             check_selects(client,peer,sql)
             check_draft_history(client,peer,sql)

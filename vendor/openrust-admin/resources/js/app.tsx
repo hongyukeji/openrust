@@ -23,13 +23,14 @@ import { Organization } from './organization'
 import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
-import { treeText, editorText } from './languages'
+import { treeText, editorText, trashText } from './languages'
 import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 type Schema = {
+    soft_deletes?:boolean
     selects?: Relation[]
     children?: ChildTable[]
     slots?:Partial<Record<SlotName,PageBlock[]>>
@@ -145,7 +146,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         const column = schema.version_column
         return column ? {versions:Object.fromEntries(rows.map(row=>[row.id,row[column]]))} : {}
     }
-    const bulk = schema.custom.filter(action => action.bulk)
+    const trashAccess=schema.actions.includes('view_trashed')
+    const trashed=new URLSearchParams(location.search).get('trash')==='1'
+    const bulk = trashed?[]:schema.custom.filter(action => action.bulk)
     const [command,setCommand]=useState<{action:Schema['custom'][number];path:string;rows:Row[];ids?:React.Key[]}>()
     const [argumentsForm]=Form.useForm()
     const [form] = Form.useForm()
@@ -167,7 +170,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         return [{id:0,value:0,title:treeText.rootCategory,pId:-1},...categories.filter(row=>!excluded.has(row.id)).map(row=>({id:row.id,pId:Number(row[tree.parent]),value:row.id,title:String(row[tree.label])}))]
     }
     const [saving, setSaving] = useState(false)
-    const can = (name: string) => schema.actions.includes(name)
+    const can = (name: string) => schema.actions.includes(name)&&(!trashed||['restore_deleted','force_delete'].includes(name))
     const field = (name: string) => schema.fields.find(f => f.name === name)!
     const grid = schema.grid.map(field)
     const [initial] = useState(() => listState(schema,grid))
@@ -185,6 +188,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     function listUrl() {
         const url=new URL(pageUrl(resource),location.origin)
         const record=new URL(location.href).searchParams.get('record')
+        if(trashed)url.searchParams.set('trash','1')
         if(record&&can('view'))url.searchParams.set('record',record)
         return url
     }
@@ -330,6 +334,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     if (standalone) return <Card title={editor === 'new' ? rowText.create : rowText.edit}>
         {loadError ? <Alert type="error" title={loadError} action={<Button onClick={close}>{rowText.records}</Button>}/> : fields ?? <Spin/>}
     </Card>
+    const switchList=()=>{
+        const url=new URL(location.href)
+        for(const key of ['page','record','edit','trash'])url.searchParams.delete(key)
+        if(!trashed)url.searchParams.set('trash','1')
+        location.assign(url)
+    }
+    if(trashed&&!trashAccess)return <Alert type="error" title={text.denied} action={<Button onClick={switchList}>{rowText.records}</Button>}/>
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
@@ -337,7 +348,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         render: (_, row) => display(f, row),
     }))
     if(schema.searchable)columns.unshift({title:grid.find(f=>f.name==='title')?.label??grid.find(f=>f.kind==='text'&&!f.options)?.label??rowText.records,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
-    columns.push({ title: rowText.actions, valueType: 'option', fixed: tree?undefined:'end', render: (_, row) => <Space>
+    columns.push({ title: rowText.actions, valueType: 'option', fixed: tree?undefined:'end', render: (_, row) => trashed?<Space>
+        {can('restore_deleted')&&<Button type="link" disabled={saving} onClick={()=>mutate(resource+'/'+row.id+'/restore','POST',versions([row]))}>{trashText.restore}</Button>}
+        {can('force_delete')&&<Popconfirm title={trashText.purge+' · #'+row.id} description={trashText.warning}
+            okText={trashText.purge} okButtonProps={{danger:true}} onConfirm={()=>mutate(resource+'/'+row.id+'/force','DELETE',versions([row]))}>
+            <Button type="link" danger disabled={saving}>{trashText.purge}</Button>
+        </Popconfirm>}
+    </Space>:<Space>
         {tree&&can('create')&&<Button type="link" onClick={()=>setPanel({mode:'create',parent:row.id})}>{treeText.addChild}</Button>}
         {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
@@ -346,13 +363,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
             <Button type="link">{a.label}</Button>
         </Popconfirm>)}
-        {can('delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE',schema.version_column?versions([row]):undefined)}>
-            <Button type="link" danger>{rowText.remove}</Button>
+        {can('delete') && <Popconfirm title={schema.soft_deletes?trashText.discard+' · #'+row.id:rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE',schema.version_column?versions([row]):undefined)}>
+            <Button type="link" danger>{schema.soft_deletes?trashText.discard:rowText.remove}</Button>
         </Popconfirm>}
     </Space> })
     return <>
-        {slot('header')}
-        <ProTable<Row> className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+        {!trashed&&slot('header')}
+        <ProTable<Row> headerTitle={trashed?trashText.trash:undefined} className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:(_,rows) => setSelection(rows)} : false}
             onChange={() => setSelection([])}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
@@ -361,10 +378,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             expandable={tree?{expandedRowKeys:expanded,onExpandedRowsChange:keys=>setExpanded([...keys])}:undefined}
             search={schema.searchable||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
             form={{initialValues:{...initial.filters,searchTerm:initial.keyword}}}
-            onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(pageUrl(resource))}}
+            onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(trashed?listUrl():pageUrl(resource))}}
             options={{fullScreen:true,density:true,reload:true,setting:true}}
             toolBarRender={()=>[
-                slot('toolbar'),
+                !trashed&&slot('toolbar'),
+                trashAccess&&<Button key="trash" disabled={saving} onClick={switchList}>{trashed?rowText.records:trashText.trash}</Button>,
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
                 bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
                     key:action.name,label:action.label,onClick:()=>action.fields?.length
@@ -405,7 +423,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     }
                     return {data:treeRows(data,tree,String(searchTerm??'').trim(),query),success:true}
                 }
-                const result = await request<Row[]>(`${resource}?${query}`)
+                const result = await request<Row[]>(resource+(trashed?'/trash':'')+'?'+query)
                 if (serial === sequence.current) {
                     const url = listUrl()
                     query.forEach((value,key) => url.searchParams.set(key,value))

@@ -44,7 +44,7 @@ async fn capture(id: i64, actor: &Value, source: Option<i64>) -> Result<(), Http
 }
 
 pub(crate) async fn save(change: &Change) -> Result<(), HttpError> {
-    if change.operation == Operation::Delete {
+    if matches!(change.operation, Operation::Delete | Operation::ForceDelete) {
         revisions::remove(change.id).await?;
         Ok(())
     } else {
