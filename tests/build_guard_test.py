@@ -296,6 +296,89 @@ class BuildGuardTest(unittest.TestCase):
                         patch('build_guard.signal.signal'):
                     self.assertEqual(main(), 0)
 
+    def preset(self, *options, results=(0, 0)):
+        source = self.root / 'target/tmp/snapshot'
+        source.mkdir(exist_ok=True)
+        (source / 'Cargo.toml').touch()
+        argv = ['build_guard.py', '--workflow', 'workflow', '--source', str(source), *options]
+        output = io.StringIO()
+        with patch('sys.argv', argv), patch('build_guard.Project', return_value=self.project), \
+                patch('build_guard.signal.signal'), patch('build_guard.run', side_effect=results) as execute, \
+                contextlib.redirect_stderr(output):
+            status = main()
+        for call in execute.call_args_list:
+            self.assertEqual(call.kwargs['cwd'], source)
+            for key in ('CARGO_TARGET_DIR', 'CARGO_BUILD_BUILD_DIR'):
+                self.assertEqual(Path(call.args[2][key]), self.profile.parent)
+        return status, [call.args[1] for call in execute.call_args_list], output.getvalue()
+
+    def test_daily_checks_share_package_features_and_keep_strict_lints(self):
+        status, commands, output = self.preset(
+            '--package', 'demo', '--features', 'one,two', '--no-default-features', '--test', 'http')
+        self.assertEqual(status, 0)
+        scope = ['--locked', '-p', 'demo', '--features', 'one,two', '--no-default-features']
+        self.assertEqual(commands, [
+            ['cargo', 'clippy', *scope, '--all-targets', '--', '-D', 'warnings'],
+            ['cargo', 'test', *scope, '--test', 'http'],
+        ])
+        self.assertEqual(output.count('耗时'), 2)
+        status, commands, _ = self.preset('--package', 'demo', '--all-features', results=(0, 101))
+        self.assertEqual(status, 101)
+        self.assertEqual(commands[1], ['cargo', 'test', '--locked', '-p', 'demo', '--all-features'])
+
+    def test_final_checks_never_narrow_workspace_or_mask_failure(self):
+        status, commands, _ = self.preset('--final-checks')
+        self.assertEqual(status, 0)
+        self.assertEqual(commands, [
+            ['cargo', 'fmt', '--all', '--check'],
+            ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings'],
+        ])
+        for mode in [('--final-checks',), ('--package', 'demo')]:
+            for code in (1, 75, 130):
+                status, commands, _ = self.preset(*mode, results=(code,))
+                self.assertEqual(status, code)
+                self.assertEqual(len(commands), 1)
+
+    def test_presets_reject_conflicting_options_and_preserve_raw_commands(self):
+        for options in [('--package', 'demo', '--final-checks'), ('--final-checks', '--test', 'http'),
+                        ('--final-checks', '--', 'cargo', 'check'), ('--features', 'demo')]:
+            with self.subTest(options=options), self.assertRaises(SystemExit) as failure:
+                self.preset(*options)
+            self.assertEqual(failure.exception.code, 2)
+        raw = ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings']
+        self.assertEqual(self.preset('--', *raw)[1], [raw])
+
+    def test_switching_sources_reuses_target_without_skipping_the_command(self):
+        target = self.profile.parent
+        marker = target / 'previous-source'
+        for previous, current in [('', 'first'), ('first', 'second')]:
+            source = self.root / 'target/tmp' / current
+            source.mkdir()
+            script = (
+                'import os,sys; from pathlib import Path; '
+                'p = Path(os.environ["CARGO_TARGET_DIR"]) / "previous-source"; '
+                'assert (p.read_text() if p.exists() else "") == sys.argv[1]; '
+                'p.write_text(Path.cwd().name)'
+            )
+            argv = ['build_guard.py', '--workflow', 'workflow', '--source', str(source),
+                    '--', *self.command(script), previous]
+            with patch('sys.argv', argv), patch('build_guard.Project', return_value=self.project), \
+                    patch('build_guard.signal.signal'):
+                self.assertEqual(main(), 0)
+            self.assertEqual(marker.read_text(), current)
+
+    def test_checks_require_an_isolated_manifest(self):
+        for path in (None, self.root, self.profile):
+            args = ['build_guard.py', '--workflow', 'workflow', '--final-checks']
+            if path is not None:
+                args.extend(['--source', str(path)])
+            with self.subTest(path=path), patch('sys.argv', args), \
+                    patch('build_guard.Project', return_value=self.project), patch('build_guard.run') as execute, \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as failure:
+                main()
+            self.assertEqual(failure.exception.code, 2)
+            execute.assert_not_called()
+
     def test_cli_system_error_preserves_stop_code_and_origin(self):
         args = ['build_guard.py', '--workflow', 'build-guard-tests', '--target-dir', str(self.profile.parent), '--tmp-dir', str(self.root / 'tmp'), '--', 'ignored']
         output = io.StringIO()

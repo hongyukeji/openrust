@@ -309,7 +309,7 @@ def launch(command, env, cwd, **stdio):
         yield child, lambda signum: stop(child, signum)
 
 
-def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporary=None):
+def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporary=None, cwd=None):
     if project.free() <= STOP_BYTES:
         project.cleanup()
     triggered = False
@@ -319,7 +319,7 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
             env = dict(env, TMPDIR=str(scratch))
             if os.name == 'nt':
                 env.update(TMP=str(scratch), TEMP=str(scratch))
-        with launch(command, env, project.root) as (child, stop_child):
+        with launch(command, env, cwd or project.root) as (child, stop_child):
             while child.poll() is None:
                 if cancelled():
                     stop_child(cancelled())
@@ -329,7 +329,11 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
                     print('磁盘触及32 GB停线，正在安全停止当前验收构建', flush=True)
                     stop_child(signal.SIGINT)
                     break
-                time.sleep(interval)
+                # 短命令退出即返回，长命令仍按原间隔检查停线与取消。
+                try:
+                    child.wait(timeout=interval)
+                except subprocess.TimeoutExpired:
+                    pass
             code = child.wait()
     # Windows Job 中的后代须先退出，之后才能核对构建占用和获取锁。
     if triggered or project.free() <= STOP_BYTES:
@@ -339,19 +343,63 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
     return 75 if triggered else (code if code >= 0 else 128 - code)
 
 
+def checks(parser, args):
+    command = args.command[1:] if args.command[:1] == ['--'] else args.command
+    if args.command and (args.package or args.final_checks):
+        parser.error('自定义命令不能与预设检查混用')
+    if not args.package and (args.features or args.all_features or args.no_default_features or args.test):
+        parser.error('功能和测试筛选仅用于 --package')
+    if command:
+        return [('command', command)]
+    if not args.package and not args.final_checks:
+        parser.error('请选择 --package、--final-checks 或在 -- 后提供验收命令')
+    if not args.source:
+        parser.error('预设检查须用 --source 指定项目 target/tmp/ 内的隔离源码')
+    if args.final_checks:
+        return [
+            ('fmt', ['cargo', 'fmt', '--all', '--check']),
+            ('clippy', ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings']),
+        ]
+    scope = ['--locked', '-p', args.package]
+    if args.features:
+        scope.extend(['--features', args.features])
+    if args.all_features:
+        scope.append('--all-features')
+    if args.no_default_features:
+        scope.append('--no-default-features')
+    tests = ['--test', args.test] if args.test else []
+    return [
+        ('clippy', ['cargo', 'clippy', *scope, '--all-targets', '--', '-D', 'warnings']),
+        ('test', ['cargo', 'test', *scope, *tests]),
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workflow', required=True)
     parser.add_argument('--target-dir')
     parser.add_argument('--tmp-dir')
+    parser.add_argument('--source', help='隔离源码目录，切换快照仍复用同一工作流缓存')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--package', help='日常检查指定包的严格 Clippy 和测试')
+    mode.add_argument('--final-checks', action='store_true', help='交付前全仓格式及严格 Clippy，另跑相关测试')
+    features = parser.add_mutually_exclusive_group()
+    features.add_argument('--features')
+    features.add_argument('--all-features', action='store_true')
+    parser.add_argument('--no-default-features', action='store_true')
+    parser.add_argument('--test', help='仅筛选包测试目标，Clippy 仍检查整个包')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', args.workflow):
         parser.error('工作流名称只允许小写字母、数字、横线和下划线')
-    command = args.command[1:] if args.command[:1] == ['--'] else args.command
-    if not command:
-        parser.error('请在 -- 后提供验收命令')
+    stages = checks(parser, args)
     project = Project(Path(__file__).resolve().parents[1])
+    try:
+        cwd = project.local(args.source) if args.source else project.root
+    except ValueError as error:
+        parser.error(str(error))
+    if not cwd.is_dir() or ((args.package or args.final_checks) and not (cwd / 'Cargo.toml').is_file()):
+        parser.error('找不到隔离源码目录或 Cargo.toml')
     base = project.root / 'target' / 'tmp' / args.workflow
     target = project.local(args.target_dir or base / 'cargo-target')
     temporary = project.local(args.tmp_dir or base / 'tmp')
@@ -369,7 +417,19 @@ def main():
             continue
         signal.signal(signum, cancel)
     try:
-        return run(project, command, env, lambda: received, temporary=temporary)
+        for stage, command in stages:
+            if received:
+                return 128 + received
+            started = time.monotonic()
+            if args.source:
+                print(f'[{args.workflow}] {stage} 开始，缓存目录 {target}', file=sys.stderr, flush=True)
+            code = run(project, command, env, lambda: received, temporary=temporary, cwd=cwd)
+            if args.source:
+                print(f'[{args.workflow}] {stage} 耗时 {time.monotonic() - started:.2f}s，退出码 {code}',
+                      file=sys.stderr, flush=True)
+            if code:
+                return code
+        return 0
     except (OSError, ValueError, RuntimeError) as error:
         print(f'验收守卫停止：{error}', file=sys.stderr)
         # 保留系统错误发生位置；不放宽停止、归属或锁检查。
