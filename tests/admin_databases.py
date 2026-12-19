@@ -178,7 +178,11 @@ def groups_and_scopes(client, peer, member, role, sql, require_modules):
             assert 'Before removal' not in exported_grid(peer, resource, '?search=Other')
         preview = 'roles/scopes/preview/1?operation=read&resource=' + resource
         assert sorted(row['id'] for row in peer.call(preview)['data']) == [1, 2]
+        assert peer.call(preview+f'&group_id={target}&search=2')['data']==[{'id':2,'name':'Writer'}]
+        assert not peer.call(preview+f'&group_id={source}')['data']
+        assert not peer.call(preview+f'&group_id={target}&primary=1')['data']
         client.call(archive + '/members', 'DELETE', {'ids':[1]}, 204)
+        assert not peer.call(preview+f'&group_id={target}')['data']
         assert not peer.call(preview)['data']
         assert peer.call(resource)['meta']['total'] == 0
         if excel:
@@ -456,6 +460,13 @@ def run(root, binary, driver, require_modules=False):
         assert sql('SELECT COUNT(*) FROM admin_assignments WHERE user_id=2 AND is_primary=1')==['1']
         if winner['primary']!=first_post:
             peer.call(primary,'PUT',dict(original=alternate_post,primary=first_post),204)
+        if require_modules:
+            active_group=dict(name='支持分组',code='support-members',description='Team',enabled=True)
+            group=client.call('roles/groups','POST',active_group,201)['data']['id']
+            client.call(f'roles/groups/{group}/members','PUT',{'ids':[2]},204)
+            check=f'roles/scopes/preview/1?operation=read&resource=blog-articles&group_id={group}&primary=1&search=2'
+            assert peer.call(check+f'&organization_id={first}&department_id={dept}')['meta']['total']==1
+            assert not peer.call(check+f'&organization_id={second}')['data']
         peer.call(main_job,'DELETE',expected=409)
         target=dict(organization=first,department=branch,position=secondary)
         original_job=dict(organization=first,department=dept,position=job)
@@ -464,6 +475,11 @@ def run(root, binary, driver, require_modules=False):
         client.call(main_job,'PATCH',dict(target,position=job),422)
         race_updates(client,peer,main_job,[target,target],204,'PATCH')
         assert sql('SELECT position_id FROM admin_assignments WHERE user_id=2 AND is_primary=1')==[str(secondary)]
+        if require_modules:
+            assert not client.call(check+f'&department_id={dept}')['data']
+            assert peer.call(check+f'&department_id={branch}')['meta']['total']==1
+            client.call(f'roles/groups/{group}','PUT',dict(active_group,enabled=False))
+            assert not peer.call(check)['data']
         client.call(primary,'PUT',dict(original=first_post,primary=None),409)
         client.call(primary,'PUT',dict(original=dict(department=branch,position=secondary),primary=None),204)
         assert not client.call(f'organization/departments/{dept}/members')['data']

@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U02／U06 分组与主职交叉核验
+
+基线 `cab7fb6ef`。沿用 [U06 所有者预览](../../../docs/zh-Hans/packages/admin.md#organization)、U02 启用分组查询、U10 任职和 [Laravel Rust v0.3.0 查询指南](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queries.md)。`group_id` 要求 `admin.users.manage`，`primary=1` 与组织和直属部门在同一条任职上求交。筛选只影响预览名单，不改变实际数据权限和记录统计。列表响应禁止缓存。
+
+macOS、`admin,blog,forum`：[三库双进程](../../../tests/admin_databases.py) `--require-modules` 的 SQLite、MySQL、PostgreSQL 均通过。核对博客和论坛共享分组、移出分组、按编号筛选、跨组织兼任、主职调岗后原部门消失和新部门出现、停用分组后名单清空。[安装验证](../../../tests/admin_install.py) 文件会话及 `--database-sessions --database-queue --browser --module blog --module forum --create-admin` 通过。Chromium 选择分组和仅主职，验证旧结果清空、指定主职后重新预览；非法参数 422，撤权后同一请求 403。前端构建、全特性模块 42 通过 3 忽略、格式、三语正文和站点、桌面手机、`/` 和 `/docs/` 各 6831 个锚点通过。
+
+隔离暂存树 `0a2aef466d05721ae114d68fa795bf162a1bae30` 复验 `admin-api --api-only` 和工作区严格 Clippy 通过。18889 定制宿主副本给 7、9 号加同一分组，7 号指定主职并调岗后，浏览器预览仅返回 7 号；停用分组后清空。18888 同步 `app-B-NON4Nr.js`，80 表数据一致，备份 `before-owner-filter.sqlite`、`demo-before-owner-filter`。
+
 ## 2026-12-19 U01／U10 主职与兼任、组织树筛选
 
 基线 `0562fbea6`。核对 Laravel Rust v0.3.0 [迁移指南](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/migrations.md)、[索引与可空列](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/schema/blueprint.rs)和[模式回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_schema.rs)。`000023` 用 `(user_id,is_primary)` 唯一索引，主职写 1，其余为 NULL；旧站不推断主职。沿用用户行锁、任职组合键、原值比较和操作审计。调岗保留标记，取消主职不撤销岗位，所有任职仍参与部门范围计算。[主职和名册接口](../../../docs/zh-Hans/packages/admin.md#organization)复用 U01 组织树筛选。

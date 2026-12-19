@@ -81,6 +81,8 @@ Cargo 套件名為 `module-admin`，Rust 中使用 `openrust_admin`。從舊版�
 
 選取「直屬部門（不含下級）」可進一步核對任職。`department_id=5` 僅符合在部門 5 直接任職的擁有者；與 `organization_id=3` 同時傳入時，部門 5 必須屬於組織 3。切換組織會清空部門選擇。篩選不修改已儲存的規則，也不影響「核驗記錄數」的結果。
 
+點選「擁有者分組」選擇已啟用分組，或在預覽請求加上 `group_id=7`。除範圍管理權限外還需 `admin.users.manage`，可透過 `GET /roles/scopes` 的 `can_filter_groups` 判斷。分組不存在或已停用時不符合任何人。勾選「僅主職」（`primary=1`）時，[主職](#organization)必須同時符合選取的組織與直屬部門，僅在該部門兼任的使用者不會入選。兩項篩選都只縮小已儲存的範圍。
+
 在具有 `OWNER_COLUMN` 的 `Resource` 實作中登記業務範圍。例如，部落格草稿與論壇主題使用以下宣告：
 
 ```rust

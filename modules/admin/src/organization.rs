@@ -20,17 +20,10 @@ pub const SHARED_GROUP: OwnerScope = OwnerScope {
     mode: "custom:group",
     label: "同一启用分组",
     owners: |actor, _| {
-        let mut groups = Db::table("admin_group_members")?
-            .join_columns(
-                "admin_user_groups",
-                "admin_group_members.group_id",
-                "=",
-                "admin_user_groups.id",
-            )
+        let mut groups = crate::groups::active_memberships()?
             .select(["admin_group_members.group_id"])
-            .r#where("admin_group_members.user_id", "=", actor)
-            .r#where("admin_user_groups.enabled", "=", 1_i64);
-        Ok(Db::table("admin_group_members")?
+            .r#where("admin_group_members.user_id", "=", actor);
+        Ok(Db::table(crate::groups::MEMBERS)?
             .select(["user_id"])
             .where_in_sub("group_id", &mut groups)?)
     },

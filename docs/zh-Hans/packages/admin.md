@@ -81,6 +81,8 @@ Cargo 包名为 `module-admin`，Rust 中使用 `openrust_admin`。从旧版升�
 
 选择“直属部门（不含下级）”可进一步核对任职。`department_id=5` 仅匹配在部门 5 直接任职的所有者；与 `organization_id=3` 同时传入时，部门 5 必须属于组织 3。切换组织会清空部门选择。筛选不修改已保存策略，也不改变“核验记录数”的结果。
 
+点击“所有者分组”选择已启用分组，或给预览请求加上 `group_id=7`。除范围管理权限外还需 `admin.users.manage`，可通过 `GET /roles/scopes` 的 `can_filter_groups` 判断。分组不存在或已停用时不匹配任何人。勾选“仅主职”（`primary=1`）时，[主职](#organization)必须同时符合选定的组织与直属部门，仅在该部门兼任的用户不会入选。两项筛选都只收窄已保存范围。
+
 在带有 `OWNER_COLUMN` 的 `Resource` 实现中登记业务范围。例如，博客草稿和论坛主题使用以下声明：
 
 ```rust

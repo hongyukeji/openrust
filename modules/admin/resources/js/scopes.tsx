@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {Alert,App,Button,Card,Drawer,Empty,Form,Input,InputNumber,Popconfirm,Segmented,Select,Space,Table,Tag,TreeSelect} from 'antd'
+import {Alert,App,Button,Card,Checkbox,Drawer,Empty,Form,Input,InputNumber,Popconfirm,Segmented,Select,Space,Table,Tag,TreeSelect} from 'antd'
 import {language,text,treeText} from './languages'
 import type {Request} from './roles'
 
@@ -7,7 +7,7 @@ type Named={id:number;name:string}
 const [ownerOrg,ownerSearch,filterNote]=language==='zh-Hans'?['所有者任职组织','所有者姓名','仅筛选预览名单，不影响实际记录统计。']:language==='zh-Hant'?['擁有者任職組織','擁有者姓名','僅篩選預覽名單，不影響實際記錄統計。']:['Owner organization','Owner name','Filters only the preview list. Record counts use the full saved scope.']
 type Rule={role:number;resource:string;operation:string;mode:string;departments:number[]}
 type Department=Named&{organization:number;organization_name?:string;parent_id:number}
-type Directory={roles:Named[];resources:Record<string,string>;departments:Department[];rules:Rule[];department_tree:boolean;custom:Record<string,Record<string,string>>}
+type Directory={roles:Named[];resources:Record<string,string>;departments:Department[];rules:Rule[];department_tree:boolean;can_filter_groups:boolean;custom:Record<string,Record<string,string>>}
 const [customLabel,sharedGroup,sharedNote,missingRule]=language==='zh-Hans'?
     ['业务自定义','同一启用分组','只匹配与用户共享至少一个启用分组的成员。无启用分组时不匹配任何人。','原策略已下线，不再匹配任何成员。请选择替代策略。']:language==='zh-Hant'?
     ['業務自訂','同一啟用分組','只符合與使用者共享至少一個啟用分組的成員。無啟用分組時不符合任何人。','原規則已下線，不再符合任何成員。請選取替代規則。']:
@@ -86,7 +86,8 @@ export function DataScopes({request}:{request:Request}){
 }
 
 const [chooseActor,actorSearch]=language==='zh-Hans'?['选择核验用户','姓名或用户编号']:language==='zh-Hant'?['選擇核驗使用者','姓名或使用者編號']:['Choose user to check','Name or user ID']
-function ActorPicker({request,onSelect,onClose}:{request:Request;onSelect:(item:Named)=>void;onClose:()=>void}){
+const [ownerGroup,groupSearch,primaryOnly]=language==='zh-Hans'?['所有者分组','分组名或标识','仅主职']:language==='zh-Hant'?['擁有者分組','分組名稱或識別碼','僅主職']:['Owner group','Group name or code','Primary positions only']
+function ScopePicker({request,group,onSelect,onClose}:{request:Request;group:boolean;onSelect:(item:Named)=>void;onClose:()=>void}){
     const [query,setQuery]=useState({search:'',page:1})
     const [result,setResult]=useState<{items:Named[];total:number}>()
     const [error,setError]=useState('')
@@ -95,13 +96,14 @@ function ActorPicker({request,onSelect,onClose}:{request:Request;onSelect:(item:
         setResult(undefined);setError('')
         const params=new URLSearchParams({page:String(query.page)})
         if(query.search)params.set('search',query.search)
-        request<Named[]>(`roles/scopes/users?${params}`).then(r=>{
+        if(group)params.set('enabled','1')
+        request<Named[]>(`${group?'roles/groups':'roles/scopes/users'}?${params}`).then(r=>{
             if(active)setResult({items:r.data,total:r.meta?.total??0})
         }).catch(e=>{if(active)setError(e.message)})
         return ()=>{active=false}
-    },[query])
-    return <Drawer open className="scope-actors" title={chooseActor} onClose={onClose}>
-        <Input.Search allowClear placeholder={actorSearch} onSearch={value=>setQuery({search:value.trim(),page:1})}/>
+    },[query,group])
+    return <Drawer open className={group?'scope-groups':'scope-actors'} title={group?ownerGroup:chooseActor} onClose={onClose}>
+        <Input.Search allowClear placeholder={group?groupSearch:actorSearch} onSearch={value=>setQuery({search:value.trim(),page:1})}/>
         {error?<Alert type="error" title={error}/>:<Table<Named> rowKey="id" loading={!result} showHeader={false} dataSource={result?.items??[]}
             pagination={{pageSize:20,showSizeChanger:false,current:query.page,total:result?.total,onChange:page=>setQuery({...query,page})}}
             columns={[{render:(_,item)=><Button type="link" style={{whiteSpace:'normal',height:'auto',overflowWrap:'anywhere'}} onClick={()=>onSelect(item)}>{item.name} #{item.id}</Button>}]}/>}
@@ -119,12 +121,14 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
     const [busy,setBusy]=useState(false)
     const [actor,setActor]=useState<number|null>(null)
     const [actorName,setActorName]=useState('')
-    const [picking,setPicking]=useState(false)
+    const [picking,setPicking]=useState<'actor'|'group'>()
+    const [group,setGroup]=useState<Named>()
+    const [primary,setPrimary]=useState(false)
     const [organization,setOrganization]=useState<number>()
     const [departmentId,setDepartmentId]=useState<number>()
     const [search,setSearch]=useState('')
     const organizations=new Map(departments.filter(d=>d.organization>0).map(d=>[d.organization,organizationName(d)]))
-    const [query,setQuery]=useState<{actor:number;page:number;organization?:number;departmentId?:number;search:string}>()
+    const [query,setQuery]=useState<{actor:number;page:number;organization?:number;departmentId?:number;groupId?:number;primary:boolean;search:string}>()
     const [rows,setRows]=useState<{items:Named[];total:number}>()
     const [error,setError]=useState('')
     useEffect(()=>{
@@ -134,6 +138,8 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         const params=new URLSearchParams({resource:rule.resource,operation:rule.operation,page:String(query.page)})
         if(query.organization)params.set('organization_id',String(query.organization))
         if(query.departmentId)params.set('department_id',String(query.departmentId))
+        if(query.groupId)params.set('group_id',String(query.groupId))
+        if(query.primary)params.set('primary','1')
         if(query.search)params.set('search',query.search)
         request<Named[]>(`roles/scopes/preview/${query.actor}?${params}`).then(r=>{
             if(active)setRows({items:r.data,total:r.meta?.total??0})
@@ -158,16 +164,23 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         <Space wrap style={{marginBlock:16}}>
             <Space.Compact>
                 <InputNumber min={1} precision={0} placeholder={user} aria-label={user} value={actor} onChange={v=>{setActor(v);setActorName('');setQuery(undefined)}}/>
-                <Button onClick={()=>setPicking(true)}>{chooseActor}</Button>
+                <Button onClick={()=>setPicking('actor')}>{chooseActor}</Button>
             </Space.Compact>
             {actorName&&<Tag>{actorName}</Tag>}
+            {directory.can_filter_groups&&<Button onClick={()=>setPicking('group')}>{ownerGroup}</Button>}
+            {group&&<Tag closable onClose={()=>{setGroup(undefined);setQuery(undefined)}}>{group.name} #{group.id}</Tag>}
             <Select className="scope-organization" allowClear aria-label={ownerOrg} placeholder={ownerOrg} style={{width:210}} showSearch={{optionFilterProp:'label'}} value={organization} options={Array.from(organizations,([value,name])=>({value,label:`${name} #${value}`}))} onChange={v=>{setOrganization(v);setDepartmentId(undefined);setQuery(undefined)}}/>
             <TreeSelect className="scope-department" allowClear aria-label={directDepartment} placeholder={directDepartment} style={{width:230}} treeDataSimpleMode treeDefaultExpandAll showSearch={{treeNodeFilterProp:'title'}} treeData={departmentNodes(departments.filter(d=>!organization||d.organization===organization))} value={departmentId} onChange={v=>{setDepartmentId(v);setQuery(undefined)}}/>
             <Input allowClear aria-label={ownerSearch} placeholder={ownerSearch} value={search} onChange={e=>{setSearch(e.target.value);setQuery(undefined)}}/>
-            <Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1,organization,departmentId,search:search.trim()})}>{preview}</Button>
+            <Checkbox checked={primary} onChange={e=>{setPrimary(e.target.checked);setQuery(undefined)}}>{primaryOnly}</Checkbox>
+            <Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1,organization,departmentId,primary,groupId:group?.id,search:search.trim()})}>{preview}</Button>
             <small>{filterNote}</small>
         </Space>
-        {picking&&<ActorPicker request={request} onClose={()=>setPicking(false)} onSelect={item=>{setActor(item.id);setActorName(item.name);setQuery(undefined);setPicking(false)}}/>}
+        {picking&&<ScopePicker request={request} group={picking==='group'} onClose={()=>setPicking(undefined)} onSelect={item=>{
+            if(picking==='group')setGroup(item)
+            else{setActor(item.id);setActorName(item.name)}
+            setQuery(undefined);setPicking(undefined)
+        }}/>}
         {query&&rows&&<RecordCounts key={query.actor} actor={query.actor} request={request} rule={rule}/>}
         {query&&(error?<Alert type="error" title={error}/>:<Table rowKey="id" loading={!rows} dataSource={rows?.items??[]} pagination={{pageSize:20,showSizeChanger:false,current:query.page,total:rows?.total,onChange:page=>setQuery({...query,page})}} columns={[{title:user,dataIndex:'id'},{title:scope,render:(_,row:Named)=><Tag>{row.name}</Tag>}]}/>)}
     </>

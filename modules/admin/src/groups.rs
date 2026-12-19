@@ -10,9 +10,22 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-const MANAGE: &str = "admin.users.manage";
+pub(super) const MANAGE: &str = "admin.users.manage";
 pub(super) const GROUPS: &str = "admin_user_groups";
 pub(super) const MEMBERS: &str = "admin_group_members";
+
+pub(super) fn active_memberships() -> Result<openrust::database::query::Builder<'static>, HttpError>
+{
+    Ok(Db::table(MEMBERS)?
+        .join_columns(
+            GROUPS,
+            "admin_group_members.group_id",
+            "=",
+            "admin_user_groups.id",
+        )
+        .r#where("admin_user_groups.enabled", "=", 1_i64))
+}
+
 pub(super) fn routes(r: &mut Router) {
     let base = "/roles/groups";
     let item = "/roles/groups/{record}";

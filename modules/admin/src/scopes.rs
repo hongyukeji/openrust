@@ -8,7 +8,7 @@ use openrust::{
     database::Transaction,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
-    support::facades::{App, Db},
+    support::facades::{App, Db, Gate},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -74,6 +74,13 @@ async fn authorized(request: &mut Request) -> Result<Transaction, HttpError> {
         return Err(openrust::abort(403).into());
     }
     Ok(tx)
+}
+
+async fn can_filter_groups(request: &mut Request) -> Result<bool, HttpError> {
+    Ok(Gate::for_request(request)
+        .await?
+        .allows(crate::groups::MANAGE, &[])
+        .await?)
 }
 
 fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -145,7 +152,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"roles":roles,"resources":resources,"custom":custom,"departments":departments,"rules":rules,"department_tree":supports_department_tree()?}),
+                json!({"roles":roles,"resources":resources,"custom":custom,"departments":departments,"rules":rules,"department_tree":supports_department_tree()?,"can_filter_groups":can_filter_groups(request).await?}),
             ),
         )
     })
@@ -383,8 +390,22 @@ fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         };
         let organization = filter_id("organization_id")?;
         let department = filter_id("department_id")?;
-        if organization.is_some() || department.is_some() {
-            // 两项条件必须落在同一条任职上，避免跨组织兼职造成误匹配。
+        if let Some(group) = filter_id("group_id")? {
+            if !can_filter_groups(request).await? {
+                return Err(openrust::abort(403).into());
+            }
+            let mut memberships = crate::groups::active_memberships()?
+                .select(["user_id"])
+                .r#where("admin_group_members.group_id", "=", group);
+            users = users.where_in_sub("users.id", &mut memberships)?;
+        }
+        let primary = match params.get("primary") {
+            None => false,
+            Some(v) if v == "1" => true,
+            _ => return Err(openrust::abort(422).into()),
+        };
+        if organization.is_some() || department.is_some() || primary {
+            // 组织、直属部门和主职必须落在同一条任职上，避免跨组织兼职造成误匹配。
             let mut departments = Db::table("admin_departments")?.select(["id"]);
             if let Some(id) = organization {
                 departments = departments.r#where("organization_id", "=", id);
@@ -396,8 +417,13 @@ fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             let mut members = Db::table("admin_assignments")?
                 .select(["user_id"])
                 .where_in_sub("department_id", &mut departments)?;
+            if primary {
+                members = members.r#where("is_primary", "=", 1_i64);
+            }
             users = users.where_in_sub("users.id", &mut members)?;
         }
-        user_page(request, users).await
+        Ok(user_page(request, users)
+            .await?
+            .with_header("cache-control", "private, no-store"))
     })
 }

@@ -81,6 +81,8 @@ In **Preview saved scope**, filter owners by organization, name or user ID. `GET
 
 Choose **Direct department only** or pass `department_id=5` to match owners assigned directly to department 5, excluding its descendants. If you also pass `organization_id=3`, department 5 must belong to organization 3. Changing the organization clears the department selection. Filtering leaves saved policies and **Check record counts** results unchanged.
 
+To check members of an active **Owner group**, add `group_id=7` to the preview. This requires `admin.users.manage` in addition to scope access. `GET /roles/scopes` returns `can_filter_groups` for this control. A disabled or missing group matches nobody. Add `primary=1` to require a [primary position](#organization) in the selected organization and department. A secondary assignment there does not match. Both filters narrow the saved scope without granting access.
+
 Register custom data scopes in a `Resource` implementation with `OWNER_COLUMN`. Blog drafts and forum topics use this declaration:
 
 ```rust

@@ -1448,6 +1448,16 @@ def run(root, args):
                     with page.expect_response(lambda r:'/scopes/preview/' in r.url and f'department_id={leaf}' in r.url) as scoped:
                         page.get_by_role('button',name='Preview saved scope').click()
                     assert scoped.value.json()['data']==[dict(id=2,name='Reader')]
+                    page.get_by_role('button',name='Owner group').click()
+                    page.locator('.scope-groups').get_by_role('button',name='Review team',exact=False).click()
+                    page.get_by_label('Primary positions only',exact=True).check()
+                    expect(page.locator('.scope-counts')).not_to_be_visible()
+                    with page.expect_response(lambda r:'/scopes/preview/' in r.url and 'group_id=' in r.url and 'primary=1' in r.url) as filtered:
+                        page.get_by_role('button',name='Preview saved scope').click()
+                    assert filtered.value.json()['meta']['total']==0
+                    request(primary,204,select_post,csrf,'PUT')
+                    page.get_by_role('button',name='Preview saved scope').click()
+                    expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
                     request(jobs,204,{},csrf,'DELETE')
                     for choice in ['Custom · Shared active group','Inherit resource rules']:
                         page.locator('.data-scopes .ant-form-item .ant-select').first.click()
@@ -1876,6 +1886,7 @@ def run(root, args):
                 return sorted(row['id'] for row in json.loads(request(group_preview))['data'])
             request(archive,200,dict(team,enabled=False),csrf,'PUT')
             assert group_owners()==[]
+            assert not json.loads(request(group_preview+f'&group_id={dest}'))['data']
             request(item,404)
             request(item,404,{'title':'denied'},csrf,'PATCH')
             request(path,403,payload,csrf)
@@ -1883,6 +1894,9 @@ def run(root, args):
             if args.browser:
                 request(archive+'/members',204,dict(ids=[2]),csrf,'PUT')
             assert group_owners()==[1,2]
+            assert json.loads(request(group_preview+f'&group_id={dest}&search=Reader'))['data']==[dict(id=2,name='Reader')]
+            for invalid in ('group_id=0','group_id=bad','primary=2','primary=false'):
+                request(group_preview+'&'+invalid,422)
             request(item,200,{'title':'更新标题'},csrf,'PATCH')
             assert json.loads(request(path))['meta']['total']==1
             request(archive+'/members',204,dict(ids=[1]),csrf,'DELETE')
@@ -1954,6 +1968,7 @@ def run(root, args):
             for invalid in ('0','-1','bad'):
                 request(preview+'&department_id='+invalid,422)
             assert json.loads(request(by_leaf))['data']==[dict(id=2,name='Reader')]
+            assert json.loads(request(by_leaf+'&primary=1'))['meta']['total']==0
             assert json.loads(request(by_leaf+f'&organization_id={other_company}'))['meta']['total']==0
             assert json.loads(request(by_newsroom+'&search=Reader'))['meta']['total']==0
             request(preview+'&organization_id=0',422)
@@ -1962,6 +1977,9 @@ def run(root, args):
             assert json.loads(request(by_company+'&search=Reader'))['data']==[dict(id=2,name='Reader')]
             additional=org+f'/members/2/{newsroom}/{editor_position}'
             request(additional,204,{},login['csrf_token'],'PUT')
+            request(primary,204,select_post,csrf,'PUT')
+            assert json.loads(request(by_leaf+'&primary=1'))['data']==[dict(id=2,name='Reader')]
+            assert not json.loads(request(by_newsroom+'&primary=1&search=Reader'))['data']
             assert json.loads(request(by_newsroom+'&search=Reader'))['meta']['total']==1
             assert json.loads(request(by_company))['meta']['total']==2
             request(additional,204,{},login['csrf_token'],'DELETE')
@@ -1976,8 +1994,10 @@ def run(root, args):
             assert owners()==[2]
             request(assignment,204,new_job,token,'PATCH')
             assert owners()==[] and not json.loads(request(by_leaf))['data']
+            assert not json.loads(request(by_newsroom+'&primary=1'))['data']
             request(additional,204,dict(organization=company,department=leaf,position=reporter_position),token,'PATCH')
             assert owners()==[2]
+            assert json.loads(request(by_leaf+'&primary=1'))['meta']['total']==1
             policy('read','department_tree')
             with closing(sqlite3.connect(db)) as connection, connection:
                 table=resource.replace('-','_')
@@ -2064,6 +2084,9 @@ def run(root, args):
         request(dictionaries,403)
         request(dictionaries,403,labels,login['csrf_token'])
         request(groups,403)
+        assert not json.loads(request(api+'roles/scopes'))['data']['can_filter_groups']
+        if args.module:
+            request(group_preview+f'&group_id={dest}',403)
         request(groups,403,payload,csrf)
         request(move,403,{'ids':[1]},csrf)
         assert not json.loads(request(directory+'/U02'))['data']['connected']
