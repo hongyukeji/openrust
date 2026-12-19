@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 现场回归：父菜单标题消失与切页闪屏
+
+开发站隔离副本实测：深色侧栏选中父标题为黑字，连续点击用户分组、用户管理、角色管理、权限管理触发 4 次 document 请求。Ant Design 将叶项前景色复用于深底父标题，菜单分组又截断了 Layout 的冒泡处理。改由 Menu 接管普通激活并单独指定父标题颜色，保留原生修饰键链接及独立编辑页离开确认。
+
+正式 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 验收通过，新增标题颜色、文字和整行切换、前进后退、工作区节点不变及零文档请求断言。18889 副本 1440px／390px 深浅主题与两种侧栏组合验证，含键盘 Enter 和移动抽屉，切页 0 次 document 请求，深底父标题为白色。18888 备份部署 `app-Uc2Appqt.js`，36 表逐行一致。
+
 ## 2026-12-19 U08／U06 部门启停、任职与指定范围保护
 
 迁移 `000016_add_admin_department_status` 默认启用历史部门。`PUT /organization/departments/{record}/status` 复用组织授权、部门行锁和启停审计。存在下级、负责人、任职或指定范围引用时拒绝停用；停用后保留原岗位，不允许新增下级、绑定岗位、增加任职或保存为指定部门。部门管理支持按状态筛选并显示完整路径。

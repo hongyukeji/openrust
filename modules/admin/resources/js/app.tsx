@@ -21,7 +21,7 @@ import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
 import { treeText, categoryText } from './languages'
-import { Modal, TreeSelect, Watermark } from 'antd'
+import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
@@ -1473,12 +1473,20 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const siteLayout=root.dataset.layout||'side'
     const mixed=desktop&&(override||siteLayout)==='mixed'
     const top=desktop&&(override||siteLayout)==='top'
+    // Menu.ItemGroup 会阻止点击冒泡到 Layout。直接处理菜单选项，也覆盖整行和键盘激活。
+    const selectMenu:MenuProps['onClick']=({key,domEvent:e})=>{
+        if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||('button' in e&&e.button!==0))return
+        const destination=key===homeTab?'':key.startsWith('group:')?items.find(item=>item.key===key)?.first:key
+        if(destination===undefined)return
+        e.preventDefault()
+        navigate(destination)
+    }
     const light=prefs.rail==='light'
     const brand=<a className="brand" href={pageUrl('')}><BrandMark/><span>{document.title}</span></a>
     const sidebar=<>
         {brand}
         <ConfigProvider theme={{components:{Menu:{iconSize:token.fontSizeLG,iconMarginInlineEnd:token.marginXS}}}}>
-            <Menu theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} openKeys={desktop&&compact?undefined:expanded} onOpenChange={keys=>{if(!desktop||!compact)setExpanded(keys)}} selectedKeys={[resource||homeTab]} items={mixed?items.find(item=>item.label===activeGroup)?.children:items}/>
+            <Menu onClick={selectMenu} theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} openKeys={desktop&&compact?undefined:expanded} onOpenChange={keys=>{if(!desktop||!compact)setExpanded(keys)}} selectedKeys={[resource||homeTab]} items={mixed?items.find(item=>item.label===activeGroup)?.children:items}/>
         </ConfigProvider>
         <div className="side-footer"><span/> OpenRust Admin</div>
     </>
@@ -1493,7 +1501,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             </div>}
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
-                {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
+                {top||mixed?<Menu onClick={selectMenu} mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
                 ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(slot&&resource ? [{title:slot.section}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     {user!==undefined&&<Toolbar scope={`${adminHome}.${user}`} current={resource} onFavorites={setFavorites} navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>}

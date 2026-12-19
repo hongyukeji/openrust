@@ -39,6 +39,9 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .brand,.brand:hover {color:white;min-height:56px;padding:0 16px;overflow:hidden;border-bottom:1px solid #ffffff12;margin-bottom:8px}
 .brand svg,.login-brand svg {flex-shrink:0}
 .rail .ant-menu,.nav-drawer .ant-menu {padding-inline:8px}
+/* 父菜单仍在深色底上，不能沿用高亮叶页的前景色。 */
+:is(.rail,.nav-drawer) .ant-menu-dark :is(.ant-menu-submenu-open,.ant-menu-submenu-selected)>.ant-menu-submenu-title {color:#fff}
+:is(.rail,.nav-drawer) .ant-menu-light :is(.ant-menu-submenu-open,.ant-menu-submenu-selected)>.ant-menu-submenu-title {color:var(--accent-text,var(--ink,inherit))}
 .shell .rail .ant-menu-sub .ant-menu-item>.anticon,.nav-drawer .ant-menu-sub .ant-menu-item>.anticon {display:none}
 .shell .rail .ant-menu-sub .ant-menu-item>.ant-menu-title-content,.nav-drawer .ant-menu-sub .ant-menu-item>.ant-menu-title-content {margin-inline-start:0}
 .rail .ant-menu-item-selected {box-shadow:0 4px 12px #0001}
