@@ -353,12 +353,26 @@ def run(root, args):
         with closing(sqlite3.connect(db)) as connection:
             assert not connection.execute('SELECT 1 FROM admin_role_users WHERE user_id=2').fetchone()
         request(item,409,None,csrf,'DELETE')
-        request(item,200,dict(payload,enabled=False),csrf,'PUT')
+        snapshot_group=dict(payload,code='editorial')
+        request(item,200,dict(payload,enabled=False,original=snapshot_group),csrf,'PUT')
+        request(item,409,dict(payload,name='Stale',original=snapshot_group),csrf,'PUT')
+        assert json.loads(request(api+'audit?event=admin.api.groups.update'))['data']['items'][0]['status']==409
+        request(item,422,dict(payload,original=None),csrf,'PUT')
         request(members,409,{'ids':[2,999999]},csrf,'DELETE')
         assert json.loads(request(groups))['data'][0]['members']==2
         team=dict(payload,name='Archive',code='archive',enabled=False)
         dest=json.loads(request(groups,201,team,csrf))['data']['id']
         archive=f'{groups}/{dest}'
+        for bad in ('page=0','per_page=101','enabled=2','search='+'a'*101):
+            request(groups+'?'+bad,422)
+        for page,ids in [(1,[dest]),(2,[key]),(3,[])]:
+            result=json.loads(request(groups+f'?page={page}&per_page=1&enabled=0'))
+            assert result['meta']['total']==2 and [r['id'] for r in result['data']]==ids
+        for term in ('EDITORIAL','ditors'):
+            result=json.loads(request(groups+f'?page=1&member_id=2&enabled=0&search={term}'))
+            assert result['meta']['total']==1 and result['data'][0]==dict(snapshot_group,id=key,enabled=False,members=2)
+        for term in ('_', '%25', '!'):
+            assert not json.loads(request(groups+'?search='+term))['data']
         move=f'{item}/transfer/{dest}'
         request(groups+'?member_id=0',422)
         request(f'{item}/transfer/{key}',422,{'ids':[1]},csrf)
@@ -890,6 +904,26 @@ def run(root, args):
                 expect(page.locator('.user-groups')).to_contain_text('Review team')
                 page.reload()
                 expect(page.locator('.user-groups')).to_contain_text('Review team')
+                group_search=page.get_by_placeholder('Group name / Code',exact=True)
+                group_search.fill('REVIEW')
+                with page.expect_response(lambda r:'roles/groups?' in r.url and 'search=REVIEW' in r.url) as filtered:
+                    group_search.press('Enter')
+                assert filtered.value.json()['meta']['total']==1
+                expect(page.locator('.user-groups tbody')).not_to_contain_text('Archive')
+                review=filtered.value.json()['data'][0]
+                review_path=groups+'/'+str(review['id'])
+                page.locator('.user-groups tbody tr').filter(has_text='Review team').get_by_role('button').nth(1).click()
+                page.locator('#group-form').get_by_label('Description').fill('Draft')
+                request(review_path,200,dict(name='Review team',code='review',description='Concurrent edit',enabled=True),csrf,'PUT')
+                with page.expect_response(lambda r:r.url.endswith(review_path) and r.request.method=='PUT') as stale:
+                    page.locator('.ant-modal-footer .ant-btn-primary').click()
+                assert stale.value.status==409,(stale.value.status,stale.value.request.post_data,stale.value.text()[:200])
+                expect(page.locator('#group-form').get_by_label('Description')).to_have_value('Draft')
+                page.locator('.ant-modal-close').click()
+                expect(page.locator('.user-groups tbody')).to_contain_text('Concurrent edit')
+                group_search.fill('')
+                group_search.press('Enter')
+                expect(page.locator('.user-groups tbody')).to_contain_text('Archive')
                 page.get_by_placeholder('Member ID',exact=True).fill('2')
                 page.get_by_placeholder('Member ID',exact=True).press('Enter')
                 expect(page.locator('.user-groups')).not_to_contain_text('Review team')

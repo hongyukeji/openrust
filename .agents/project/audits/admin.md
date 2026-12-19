@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U02 分组组合查询、分页与编辑冲突
+
+`roles/groups` 在数据库按名称或标识、启停、成员组合筛选，复用资源分页参数并仅汇总当前页人数；未传分页参数保留原列表契约。表单提交四字段 `original`，沿用分组事务行锁比对，拒绝覆盖其他人的修改。实测发现宿主将空说明转为 null，已统一还原为空字符串。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 及 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过。验证字面通配符、空页、组合条件、总人数、无效参数、旧快照 409 与审计、另一客户端编辑后 Chromium 保留草稿。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端及三语检查通过。18889 副本 25 组，1440px／390px 翻页、检索、筛选和受限账号 403 通过。18888 备份部署 `app-dJQBHiXj.js`，36 表逐行一致。未验跨库排序规则和高并发写入。
+
 ## 2026-12-19 U01 用户创建日期筛选
 
 用户目录和精确标识查询接受 `created_from`、`created_through`，按库中日期从起日零时至止日次日零时之前过滤，保留原角色及组织等条件。无创建列时隐藏控件并拒绝筛选；历史空时间不补写。

@@ -47,6 +47,10 @@ cargo build --locked
 
 用 `GET /roles/groups?member_id=2` 查询该成员所在的分组，人数仍为各组总人数。向 `POST /roles/groups/{record}/transfer/{destination}` 提交 `{"ids":[1,2]}` 可以整批迁移成员。来源组可停用，目标必须是另一个启用组。成员已移出、已在目标组或目标已停用时返回 409，整批回滚。审计记录来源 `record`、目标 `destination` 和迁移成功的 `ids`。
 
+`GET /roles/groups?search=edit&enabled=1&member_id=2&page=1&per_page=20` 可按名称或标识、启停和成员组合筛选。`enabled` 取 `1` 或 `0`，搜索中的 `%` 和 `_` 按字面匹配。提供 `page` 或 `per_page` 时按编号倒序分页并返回 `meta`，每页默认 20、最多 100；两者均省略时返回全部匹配项。
+
+编辑分组时，`PUT /roles/groups/{record}` 可附带 `original` 对象，包含打开表单时的 `name`、`code`、`description` 和 `enabled`。后台表单自动提交这四项。如果已有其他人修改，返回 409，保留草稿。核对最新内容后重新打开表单。
+
 在“用户管理”按分组、姓名或编号、角色和状态组合筛选，点击“编辑”即可加入或移出分组。停用分组仍可筛选和移出，不可加入。分组不会授予后台角色，但可能改变共享分组策略允许访问的记录。
 
 `GET /roles/members?group_id=3` 和 `POST /roles/members/lookup?group_id=3` 均支持按分组筛选。传 `0` 只返回未加入任何分组的用户，省略则返回全部可见用户。响应的 `data.groups` 提供分组编号、名称、标识和启用状态，`data.items[].group_ids` 列出该用户的全部分组。

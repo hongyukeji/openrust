@@ -47,6 +47,10 @@ User groups require `admin.users.manage`. Run `./artisan migrate`, then send `{"
 
 Use `GET /roles/groups?member_id=2` to find a user’s groups with their full member counts. Send `{"ids":[1,2]}` to `POST /roles/groups/{record}/transfer/{destination}` to move members as a batch. The source may be disabled. The destination must be a different, enabled group. A missing source membership, an existing destination membership or a disabled destination returns 409 and rolls back the batch. Audit entries include `record`, `destination` and the successfully moved `ids`.
 
+`GET /roles/groups?search=edit&enabled=1&member_id=2&page=1&per_page=20` combines name or code, status and member filters. `enabled` accepts `1` or `0`. Search treats `%` and `_` literally. Supply `page` or `per_page` for descending ID order and pagination `meta` (20 per page by default, maximum 100). Omit both for all matches.
+
+When editing a group, `PUT /roles/groups/{record}` accepts an optional `original` object containing the initial `name`, `code`, `description` and `enabled`. The built-in form sends all four fields. An intervening change returns 409 and keeps the draft open. Review the latest values and reopen the form.
+
 In **User management**, combine group, name or ID, role and status filters. Choose **Edit** to add or remove memberships. Disabled groups remain searchable and allow removals only. Membership grants no Admin roles but can affect access through shared group policies.
 
 Both `GET /roles/members?group_id=3` and `POST /roles/members/lookup?group_id=3` filter by group. Use `0` for users with no memberships, or omit the parameter for all visible users. `data.groups` supplies each group’s ID, name, code and enabled state. `data.items[].group_ids` includes all memberships for that user.

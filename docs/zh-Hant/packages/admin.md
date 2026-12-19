@@ -47,6 +47,10 @@ cargo build --locked
 
 用 `GET /roles/groups?member_id=2` 查詢成員所屬分組，人數仍為各組總人數。向 `POST /roles/groups/{record}/transfer/{destination}` 提交 `{"ids":[1,2]}` 可整批遷移成員。來源組可停用，目標必須是另一個啟用組。成員已移出、已在目標組或目標已停用時回傳 409，整批回滾。稽核記錄來源 `record`、目標 `destination` 和遷移成功的 `ids`。
 
+`GET /roles/groups?search=edit&enabled=1&member_id=2&page=1&per_page=20` 可依名稱或識別碼、啟停和成員組合篩選。`enabled` 為 `1` 或 `0`，搜尋中的 `%` 和 `_` 按字面比對。提供 `page` 或 `per_page` 時依編號遞減分頁並傳回 `meta`，每頁預設 20、最多 100；兩者均省略時傳回全部相符項目。
+
+編輯分組時，`PUT /roles/groups/{record}` 可附帶 `original` 物件，包含開啟表單時的 `name`、`code`、`description` 和 `enabled`。後台表單自動提交這四項。若已有其他人修改，傳回 409，保留草稿。核對最新內容後重新開啟表單。
+
 在「使用者管理」依分組、姓名或編號、角色和狀態組合篩選，按「編輯」即可加入或移出分組。停用分組仍可篩選和移出，不可加入。分組不會授予後台角色，但可能改變共享分組規則允許存取的記錄。
 
 `GET /roles/members?group_id=3` 和 `POST /roles/members/lookup?group_id=3` 均支援依分組篩選。傳入 `0` 只回傳未加入任何分組的使用者，省略則回傳全部可見使用者。回應的 `data.groups` 提供分組編號、名稱、識別碼和啟用狀態，`data.items[].group_ids` 列出該使用者的全部分組。

@@ -12,6 +12,7 @@ const [name,code,description,enabled,disabled,attach,detach,search,conflict,all,
     ['分組名稱','識別碼','說明','啟用','停用','加入成員','移出成員','姓名或 ID','識別碼衝突或成員已變更，請重新整理','全部','分組不授予後台權限。停用後仍可移出成員，清空成員後可刪除分組。']:
     ['Group name','Code','Description','Enabled','Disabled','Add members','Remove members','Name or ID','Duplicate code or membership changed. Refresh and retry.','All','Groups grant no access. Disabled groups allow removals. Empty a group before deleting it.']
 const failure=(e:unknown)=>(e as {status:number}).status===409?conflict:(e as Error).message
+const stale=language==='zh-Hans'?'分组已变更或标识重复，请核对后重试。':language==='zh-Hant'?'分組已變更或識別碼重複，請核對後重試。':'Group changed or duplicate code. Check the latest values and retry.'
 
 export function UserGroups({request}:{request:Request}){
     const {message}=App.useApp()
@@ -24,31 +25,48 @@ export function UserGroups({request}:{request:Request}){
     const [query,filter]=useState('')
     const [member,setMember]=useState('')
     const [status,setStatus]=useState(all)
+    const [page,setPage]=useState(1)
+    const [size,setSize]=useState(20)
+    const [total,setTotal]=useState(0)
     useEffect(()=>{
         let active=true
         setError('')
         setGroups(undefined)
-        request<Group[]>(member?`${base}?member_id=${encodeURIComponent(member)}`:base).then(r=>{if(active)setGroups(r.data)}).catch(e=>{if(active)setError(failure(e))})
+        const params=new URLSearchParams({page:String(page),per_page:String(size)})
+        if(member)params.set('member_id',member)
+        if(query)params.set('search',query)
+        if(status!==all)params.set('enabled',status===enabled?'1':'0')
+        request<Group[]>(`${base}?${params}`).then(r=>{
+            if(!active)return
+            const count=r.meta?.total??0
+            setTotal(count)
+            if(!r.data.length&&page>1){setPage(Math.max(1,Math.ceil(count/size)));return}
+            setGroups(r.data)
+        }).catch(e=>{if(active)setError(failure(e))})
         return ()=>{active=false}
-    },[revision,member])
+    },[revision,member,query,status,page,size])
     async function save(id?:number,values?:Partial<Group>){
         setBusy(true)
         try{
-            await request(id?`${base}/${id}`:base,!values?'DELETE':id?'PUT':'POST',values)
+            const original=id&&values&&editing?{name:editing.name,code:editing.code,description:editing.description,enabled:editing.enabled}:undefined
+            await request(id?`${base}/${id}`:base,!values?'DELETE':id?'PUT':'POST',original?{...values,original}:values)
+            if(!id)setPage(1)
             edit(undefined);refresh(n=>n+1)
-        }catch(e){message.error(failure(e))}finally{setBusy(false)}
+        }catch(e){
+            if((e as {status:number}).status===409){message.error(stale);refresh(n=>n+1)}
+            else message.error(failure(e))
+        }finally{setBusy(false)}
     }
-    const rows=groups?.filter(g=>(status===all||g.enabled===(status===enabled))&&`${g.name} ${g.code}`.toLowerCase().includes(query.trim().toLowerCase()))
     return <Card className="user-groups">
         <Space wrap style={{marginBottom:16}}>
-            <Input allowClear placeholder={`${name} / ${code}`} onChange={e=>filter(e.target.value)}/>
-            <Input.Search allowClear inputMode="numeric" maxLength={19} placeholder={memberId} onSearch={v=>setMember(v.trim())}/>
-            <Segmented options={[all,enabled,disabled]} value={status} onChange={setStatus}/>
+            <Input.Search allowClear maxLength={100} placeholder={`${name} / ${code}`} onSearch={v=>{filter(v.trim());setPage(1)}}/>
+            <Input.Search allowClear inputMode="numeric" maxLength={19} placeholder={memberId} onSearch={v=>{setMember(v.trim());setPage(1)}}/>
+            <Segmented options={[all,enabled,disabled]} value={status} onChange={v=>{setStatus(v);setPage(1)}}/>
             <Button type="primary" onClick={()=>edit({enabled:true})}>{rowText.create}</Button>
             <Button onClick={()=>refresh(n=>n+1)}>{text.refresh}</Button>
         </Space>
         {error&&<Alert type="error" title={error}/>}
-        <Table<Group> rowKey="id" loading={!groups&&!error} dataSource={rows} scroll={{x:'max-content'}} columns={[
+        <Table<Group> rowKey="id" loading={!groups&&!error} dataSource={groups} scroll={{x:'max-content'}} pagination={{current:page,pageSize:size,total,showSizeChanger:true,pageSizeOptions:[10,20,50,100],onChange:(p,s)=>{setPage(s===size?p:1);setSize(s)}}} columns={[
             {title:name,dataIndex:'name'},{title:code,dataIndex:'code'},{title:description,dataIndex:'description',width:260,ellipsis:true},
             {title:enabled,render:(_,g)=><Tag color={g.enabled?'success':'default'}>{g.enabled?enabled:disabled}</Tag>},
             {title:sections.members,render:(_,g)=><Button type="link" onClick={()=>open(g)}>{sections.members} ({g.members})</Button>},
@@ -94,7 +112,7 @@ function Members({group,request,close,changed}:{group:Group;request:Request;clos
     useEffect(()=>{
         let active=true
         setDestination(undefined);setTargets([])
-        if(!adding)request<Group[]>(base).then(r=>{if(active)setTargets(r.data.filter(g=>g.enabled&&g.id!==group.id))}).catch(e=>{if(active)setError(failure(e))})
+        if(!adding)request<Group[]>(`${base}?enabled=1`).then(r=>{if(active)setTargets(r.data.filter(g=>g.id!==group.id))}).catch(e=>{if(active)setError(failure(e))})
         return ()=>{active=false}
     },[adding,revision,group.id])
     async function apply(transfer=false){

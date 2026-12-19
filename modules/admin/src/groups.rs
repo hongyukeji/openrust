@@ -94,6 +94,33 @@ fn transfer(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut groups = Db::table(GROUPS)?;
+        let params = request.query(None)?.unwrap_or_default();
+        if let Some(search) = params.get("search") {
+            let term = search
+                .as_str()
+                .map(str::trim)
+                .filter(|v| !v.is_empty() && v.chars().count() <= 100)
+                .ok_or_else(|| openrust::abort(422))?;
+            // 分组标识常含下划线，按字面值匹配，不让它变成单字符通配符。
+            let term = term
+                .replace('!', "!!")
+                .replace('_', "!_")
+                .replace('%', "!%")
+                .replace('[', "![");
+            let pattern = format!("%{term}%");
+            groups = groups.where_raw(
+                "(LOWER(name) LIKE LOWER(?) ESCAPE '!' OR LOWER(code) LIKE LOWER(?) ESCAPE '!')",
+                vec![pattern.clone().into(), pattern.into()],
+            );
+        }
+        if let Some(enabled) = params.get("enabled") {
+            let flag = match enabled.as_str() {
+                Some("1") => 1_i64,
+                Some("0") => 0_i64,
+                _ => return Err(openrust::abort(422).into()),
+            };
+            groups = groups.r#where("enabled", "=", flag);
+        }
         if let Some(member) = request.query(Some("member_id"))? {
             let user = member
                 .as_str()
@@ -105,8 +132,30 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .r#where("user_id", "=", user);
             groups = groups.where_in_sub("id", &mut memberships)?;
         }
+        // 不带分页参数时兼容已有选项列表；分页时仅汇总当前页的成员数。
+        let mut meta = None;
+        if params.get("page").is_some() || params.get("per_page").is_some() {
+            let (page, per_page, offset) = openrust_admin::panel::pagination(&params)?;
+            let total = groups.clone_query().count_column("*").await?;
+            meta = Some(openrust::http::PageMeta {
+                page,
+                per_page,
+                total,
+                total_pages: total.div_ceil(per_page),
+            });
+            groups = groups.offset(offset).limit(per_page);
+        }
+        let rows = groups.order_by_desc("id").get_rows().await?;
         let mut counts = BTreeMap::new();
-        for row in Db::table(MEMBERS)?
+        let mut members = Db::table(MEMBERS)?;
+        if meta.is_some() {
+            let ids = rows
+                .iter()
+                .map(|row| row.try_get::<i64>("id").map(Into::into))
+                .collect::<Result<Vec<_>, _>>()?;
+            members = members.where_in("group_id", ids);
+        }
+        for row in members
             .select(["group_id"])
             .select_raw("COUNT(*) AS members", vec![])
             .group_by(["group_id"])
@@ -119,11 +168,19 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             );
         }
         let mut items = vec![];
-        for row in groups.order_by_desc("id").get_rows().await? {
+        for row in rows {
             let key = row.try_get::<i64>("id")?;
             items.push(json!({"id":key,"name":row.try_get::<String>("name")?,"code":row.try_get::<String>("code")?,"description":row.try_get::<String>("description")?,"enabled":row.try_get::<i64>("enabled")?!=0,"members":counts.get(&key).copied().unwrap_or_default()}));
         }
-        Response::json(StatusCode::OK, ApiResult::success(items))
+        let result = ApiResult::success(items);
+        Response::json(
+            StatusCode::OK,
+            if let Some(meta) = meta {
+                result.with_meta(meta)
+            } else {
+                result
+            },
+        )
     })
 }
 
@@ -132,8 +189,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 struct Group {
     name: String,
     code: String,
-    #[serde(default)]
-    description: String,
+    description: Option<String>,
     enabled: bool,
 }
 fn conflict(e: DatabaseError) -> HttpError {
@@ -145,14 +201,24 @@ fn conflict(e: DatabaseError) -> HttpError {
 }
 fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let data: Group =
-            serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
-                .map_err(|_| openrust::abort(422))?;
+        let mut body = request.json_field(None).await?.unwrap_or_default();
+        let original: Option<Group> = if request.method() == "PUT" {
+            body.as_object_mut()
+                .and_then(|v| v.remove("original"))
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|_| openrust::abort(422))?
+        } else {
+            None
+        };
+        let data: Group = serde_json::from_value(body).map_err(|_| openrust::abort(422))?;
         let name = data.name.trim();
+        // 空说明经宿主输入中间件归一为 null，数据库统一保存空字符串。
+        let description = data.description.unwrap_or_default();
         let code = data.code.trim().to_ascii_lowercase();
         if name.is_empty()
             || name.chars().count() > 100
-            || data.description.chars().count() > 500
+            || description.chars().count() > 500
             || !(1..=64).contains(&code.len())
             || !code
                 .bytes()
@@ -163,7 +229,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let values = Values::new()
             .set("name", name.to_owned())
             .set("code", code)
-            .set("description", data.description)
+            .set("description", description)
             .set("enabled", i64::from(data.enabled));
         let mut tx = Db::begin_transaction().await?;
         let (status, key) = if request.method() == "POST" {
@@ -176,12 +242,22 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             )
         } else {
             let key = id(request, "record")?;
-            tx.table(GROUPS)
+            let current = tx
+                .table(GROUPS)
                 .r#where("id", "=", key)
                 .lock_for_update()
                 .first_row()
                 .await?
                 .ok_or(HttpError::NotFound)?;
+            if let Some(old) = original
+                && (old.name != current.try_get::<String>("name")?
+                    || old.code != current.try_get::<String>("code")?
+                    || old.description.unwrap_or_default()
+                        != current.try_get::<String>("description")?
+                    || old.enabled != (current.try_get::<i64>("enabled")? != 0))
+            {
+                return Err(openrust::abort(409).into());
+            }
             tx.table(GROUPS)
                 .r#where("id", "=", key)
                 .update(values)
