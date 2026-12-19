@@ -946,8 +946,18 @@ def run(root, args):
                 expect(page.locator('.workspace')).to_be_visible()
                 expect(page.locator('aside .ant-menu-root > li.ant-menu-submenu')).to_have_count(7)
                 expect(page.get_by_role('button',name='All menus',exact=True)).to_have_count(0)
+                page.locator('button.personal').click()
+                account_menu=page.locator('.account-menu .ant-dropdown-menu:visible')
+                expect(account_menu).to_be_visible()
+                expect(account_menu.locator('a[href*="tab=preferences"]')).to_be_visible()
+                geometry=account_menu.evaluate('''menu=>Array.from(menu.querySelectorAll('[role=menuitem]'),row=>{
+                    const icon=row.querySelector('.anticon').getBoundingClientRect()
+                    const label=row.querySelector('.ant-dropdown-menu-title-content').getBoundingClientRect()
+                    return [icon.left,label.left,label.left-icon.right,row.offsetHeight]
+                })''')
+                assert len(geometry)>=3 and len({tuple(row[:2]) for row in geometry})==1,geometry
+                assert all(gap>=10 and height>=40 for _,_,gap,height in geometry),geometry
                 if not args.fortify:
-                    page.locator('button.personal').click()
                     page.get_by_role('link',name='Signed-in devices',exact=True).click()
                     expect(page.locator('.my-devices')).to_contain_text('This device')
                     expect(page.locator('.my-devices .ant-card')).to_have_count(2 if args.database_sessions else 1)
@@ -961,6 +971,8 @@ def run(root, args):
                     expect(page.locator('.page-body tbody tr.ant-table-row')).to_have_count(1)
                     logform.get_by_role('button',name='Clear filters').click()
                     expect(page.locator('.page-body tbody')).to_contain_text('401')
+                else:
+                    page.locator('button.personal').click()
                 page.goto(base+'/admin?tab=page-U02')
                 expect(page.locator('.user-groups')).to_be_visible()
                 rail=page.locator('aside.rail')

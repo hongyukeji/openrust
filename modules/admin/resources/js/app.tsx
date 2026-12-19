@@ -5,7 +5,7 @@ import { DataScopes } from './scopes'
 import {PageFrame,pagePanels,pageSlots,resolveCatalog,pending} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, layoutOptions, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
-import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Editor, Preview } from './editor'
@@ -468,17 +468,17 @@ function ChangePassword({path,minimum}:{path:string;minimum:number}) {
 
 function AccountMenu({user,passwordPath,items}:{user?:Account;passwordPath?:string;items:MenuItem[]}) {
     const {message}=App.useApp()
-    return <Dropdown trigger={['click']} menu={{items:[
+    return <Dropdown classNames={{root:'account-menu'}} trigger={['click']} menu={{items:[
         {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{accountText.personalInfo}</a>},
         passwordPath?{key:'password',icon:<LockOutlined/>,label:<a href={pageUrl('@password')}>{accountText.changePassword}</a>}:null,
-        ...items.map(item=>({key:`personal:${item.resource}`,icon:<Icon name={item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})),
+        ...items.map(item=>({key:`personal:${item.resource}`,icon:item.resource==='@devices'?<DesktopOutlined/>:<Icon name={item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})),
         {key:'preferences',icon:<SettingOutlined/>,label:<a href={pageUrl('@preferences')}>{nav.preferences}</a>},
         {type:'divider'},
         {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
             try {await request('logout','POST',{}); location.reload()} catch(e){message.error((e as Error).message)}
         }},
     ]}}><Button className="personal" type="text" aria-label={text.profile}>
-        <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span>{user?.name??text.profile}</span><DownOutlined/>
+        <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span className="personal-name" title={user?.name}>{user?.name??text.profile}</span><DownOutlined/>
     </Button></Dropdown>
 }
 
