@@ -156,6 +156,13 @@ pub(crate) fn field_schema<R: Resource>(
                 _ => {}
             }
         }
+        if let Some((min, max)) = f.control.and_then(FieldControl::integer_range) {
+            schema["properties"][f.name]["minimum"] = json!(min);
+            schema["properties"][f.name]["maximum"] = json!(max);
+        }
+        if f.control == Some(FieldControl::Json) {
+            schema["properties"][f.name]["contentMediaType"] = json!("application/json");
+        }
         if parent && R::PROTECTED_FIELDS.contains(&f.name) {
             let prefix = format!("{}.fields.{}", R::ABILITY, f.name);
             schema["properties"][f.name]["x-admin-read"] = json!(format!("{prefix}.read"));

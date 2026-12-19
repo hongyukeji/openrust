@@ -105,9 +105,14 @@ pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
                 }
                 // 触发值、请求载荷和锁内读回的值要有相同类型。前端用 JS Number 比较。
                 FieldType::Integer => {
-                    has_rule("integer:strict")
+                    let range = source.control.and_then(super::FieldControl::integer_range);
+                    (range.is_some() || has_rule("integer:strict"))
                         && value.parse::<i64>().is_ok_and(|n| {
-                            n.unsigned_abs() <= 9_007_199_254_740_991 && n.to_string() == *value
+                            n.unsigned_abs() <= 9_007_199_254_740_991
+                                && n.to_string() == *value
+                                && range.is_none_or(|(min, max)| {
+                                    (i64::from(min)..=i64::from(max)).contains(&n)
+                                })
                         })
                 }
                 FieldType::Boolean => {

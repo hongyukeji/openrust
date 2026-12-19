@@ -135,9 +135,13 @@ fn incompatible_controls_fail_during_registration() {
                     .writable("nullable|boolean"),
                 2 => Field::new("price", "价格").money("???", 2),
                 3 => Field::new("price", "价格").decimal(3).sortable(),
-                _ => Field::new("rate", "占比")
+                4 => Field::new("rate", "占比")
                     .percent(2)
                     .kind(FieldType::Integer),
+                5 => Field::new("data", "内容").json().sortable(),
+                6 => Field::new("size", "尺寸").slider(5, 5),
+                7 => Field::new("score", "评分").rating().kind(FieldType::Text),
+                _ => Field::new("body", "代码").code().kind(FieldType::Boolean),
             },
         ];
         fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
@@ -151,6 +155,10 @@ fn incompatible_controls_fail_during_registration() {
         openrust_admin::register::<Invalid<2>>(&mut router),
         openrust_admin::register::<Invalid<3>>(&mut router),
         openrust_admin::register::<Invalid<4>>(&mut router),
+        openrust_admin::register::<Invalid<5>>(&mut router),
+        openrust_admin::register::<Invalid<6>>(&mut router),
+        openrust_admin::register::<Invalid<7>>(&mut router),
+        openrust_admin::register::<Invalid<8>>(&mut router),
     ] {
         assert!(matches!(
             result,

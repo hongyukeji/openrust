@@ -594,6 +594,8 @@ After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog
 
 For example, at revision 3, choose **Restore draft** and enter 1 as the source revision. API clients can send `{"source_revision":1,"versions":{"7":3}}` to `POST /blog-articles/7/actions/restore`. The result is revision 4. Revisions 2 and 3 and the original author stay intact. The source must be an earlier saved revision of this article. A stale current revision returns 409. Grant both `blog.article.restore` and `blog.article.update` along with full form access. Review the new permission for existing roles.
 
+Each time you open an action, the form uses the same defaults as a new record or child row. `.initial_option("local")` selects the available option and `.checkbox()` starts at `false`. Cancel discards edits. If you hide a field with `.only_when_required()`, the form clears its payload value to `null`. API clients must send required parameters themselves, including a required `false`.
+
 For actions that rewrite the entire form, include their names in `Resource::EDIT_ACTIONS`. Admin checks action permission, update permission and scope, and read and write grants for all editable form fields. The module handles business validation and saves revisions inside the action. Localize the action and input with `actions.restore.label` and `actions.restore.fields.source_revision` under the module translation prefix.
 
 The generated Shop module exports `package_providers()` from `src/lib.rs`. Its provider in `src/providers/mod.rs` collects migrations from `database/migrations/` in filename order. Each file defines a `Definition` visible to the parent module. When you add or remove a file, rebuild and restart. The generated `build.rs` tracks the directory. The prefix gives the migrator a path relative to the host, so `module:migrate Shop` selects only Shop entries.
@@ -819,6 +821,34 @@ Field::new("address", "Address").writable("nullable|required_if:delivery,ship,co
 When `PATCH` includes only `delivery`, Admin reads the stored address while locking the record. If the new method requires an address and the stored value is empty, the response is 422 with `errors.address`. Clearing only the address also checks the stored method. Values read for validation stay out of the write and save callbacks. Both fields must belong to the same form and neither can be a protected column. Child rows evaluate their own conditions.
 
 Independent clients can read `x-admin-required-if` on write properties. Each pair names a field and one matching value. Any match makes the input mandatory. Create schemas also include `allOf`. Partial updates depend on the current record on the server.
+
+## JSON and plain code {#code-controls}
+
+Use a text column. Send JSON as a string containing the document, including its quotes where applicable. An object or array passed directly as the field value is rejected. The server checks syntax without interpreting the document. Code is displayed as text. The editor has no execution, template or HTML preview step.
+
+The editor keeps the source text. The read view only indents small JSON documents if the formatter can preserve their tokens. Long documents, duplicate keys, large numbers that would round and malformed stored text fall back to the source. Set length limits and field permissions explicitly. Do not put credentials in these fields.
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("settings_text", "Settings").json().writable("nullable|max:3000"),
+    Field::new("snippet", "Snippet").code().writable("nullable|max:2000"),
+];
+```
+
+## Integer sliders and ratings {#integer-controls}
+
+`slider(-10, 10)` accepts integers from −10 through 10. Set the lower bound below the upper one. Use the number input for an exact value, including zero. A blank input means no selection even when the slider rests at its lower bound. `rating()` accepts one through five stars. Select the same rating again to clear it. Set `nullable` to allow clearing or `required` to require a selection. Both controls use integer columns and reject strings, fractions and out-of-range numbers.
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("weighting", "Weighting").slider(-10, 10).writable("nullable"),
+    Field::new("stars", "Rating").rating().writable("nullable"),
+];
+```
 
 ## Exact amounts and percentages {#decimal-controls}
 

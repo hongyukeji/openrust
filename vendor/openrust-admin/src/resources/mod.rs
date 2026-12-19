@@ -47,16 +47,33 @@ pub enum FieldType {
 pub enum FieldControl {
     Radio,
     Checkbox,
+    Code,
+    Json,
     Decimal(u8),
     Money { currency: &'static str, places: u8 },
     Percent(u8),
+    Slider { min: i32, max: i32 },
+    Rating,
 }
 
 impl FieldControl {
+    pub(crate) fn integer_range(self) -> Option<(i32, i32)> {
+        match self {
+            Self::Slider { min, max } => Some((min, max)),
+            Self::Rating => Some((1, 5)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn decimal_places(self) -> Option<u8> {
         match self {
             Self::Decimal(n) | Self::Percent(n) | Self::Money { places: n, .. } => Some(n),
-            Self::Checkbox | Self::Radio => None,
+            Self::Checkbox
+            | Self::Radio
+            | Self::Code
+            | Self::Json
+            | Self::Slider { .. }
+            | Self::Rating => None,
         }
     }
 }
@@ -143,6 +160,32 @@ impl Field {
         self
     }
 
+    /// 指定包含两端的整数范围，可用滑块或键盘精确输入。
+    pub const fn slider(mut self, min: i32, max: i32) -> Self {
+        self.kind = FieldType::Integer;
+        self.control = Some(FieldControl::Slider { min, max });
+        self
+    }
+
+    /// 一至五星。未评分的可空字段保存为空值。
+    pub const fn rating(mut self) -> Self {
+        self.kind = FieldType::Integer;
+        self.control = Some(FieldControl::Rating);
+        self
+    }
+
+    /// 用等宽纯文本编辑和展示，不执行内容或渲染 HTML。
+    pub const fn code(mut self) -> Self {
+        self.control = Some(FieldControl::Code);
+        self
+    }
+
+    /// 保存原始 JSON 字符串，提交时检查语法，详情仅在不改变数据时缩进。
+    pub const fn json(mut self) -> Self {
+        self.control = Some(FieldControl::Json);
+        self
+    }
+
     /// 固定小数位的精确文本。使用字符串列，避免在浏览器或 SQLite 中经过浮点转换。
     pub const fn decimal(mut self, places: u8) -> Self {
         self.control = Some(FieldControl::Decimal(places));
@@ -163,6 +206,13 @@ impl Field {
 
     pub(crate) fn valid_options(&self) -> bool {
         if let Some(control) = self.control {
+            if let Some((min, max)) = control.integer_range() {
+                return min < max
+                    && self.kind == FieldType::Integer
+                    && self.name != "id"
+                    && self.initial.is_none()
+                    && self.options.is_none();
+            }
             match control {
                 FieldControl::Radio if self.write_rules.is_none() || self.options.is_none() => {
                     return false;
@@ -211,6 +261,11 @@ impl Field {
         if let Some(rule) = self.inactive_rule(partial) {
             rules = rules.append_field(self.name, [rule])?;
         }
+        if let Some((min, max)) = self.control.and_then(FieldControl::integer_range) {
+            return Ok(
+                rules.append_field(self.name, [Rule::integer_strict(), Rule::between(min, max)])?
+            );
+        }
         if let Some(places) = self.control.and_then(FieldControl::decimal_places) {
             rules = rules.append_field(
                 self.name,
@@ -220,6 +275,13 @@ impl Field {
                 rules = rules.append_field(self.name, [Rule::between(0, 100)])?;
             }
             return Ok(rules);
+        }
+        match self.control {
+            Some(FieldControl::Json) => {
+                return Ok(rules.append_field(self.name, [Rule::string(), Rule::json()])?);
+            }
+            Some(FieldControl::Code) => return Ok(rules.append_field(self.name, [Rule::string()])?),
+            _ => {}
         }
         let format = match self.kind {
             FieldType::Date => Some(Rule::calendar_date()),

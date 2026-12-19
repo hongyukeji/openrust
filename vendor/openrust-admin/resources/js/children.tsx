@@ -5,7 +5,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities'
 import { HolderOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, Card, ConfigProvider, Pagination, Form, Input, InputNumber, Space, Switch, Typography } from 'antd'
-import { controlInput, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
+import { controlInput, fieldDefaults, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
 import { language, editorText, moduleText, rowText } from './languages'
 
 export type Conditions = [string,string][]
@@ -105,8 +105,7 @@ export function Children({ table }: { table: ChildTable }) {
                     <Typography.Text type="secondary">{rows.length} / {table.max}</Typography.Text></Space>
                 <Button icon={<PlusOutlined/>} disabled={busy||rows.length>=table.max} onClick={()=>{
                     const index=rows.length
-                    add(Object.fromEntries(table.fields.filter(f=>f.initial||f.control==='checkbox')
-                        .map(f=>[f.name,f.initial??false])))
+                    add(fieldDefaults(table.fields))
                     requestAnimationFrame(()=>{
                         const row=form.getFieldValue([table.name,index])
                         const field=table.fields.find(f=>(!f.only_when_required||isRequired(f.required_if,row))

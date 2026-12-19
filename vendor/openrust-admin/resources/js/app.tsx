@@ -20,7 +20,7 @@ import { type ButtonProps, Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Se
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
-import { controlInput, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
+import { controlInput, fieldDefaults, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
 import { ResourceHeader, useColumnWidths } from './column-widths'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
@@ -446,8 +446,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             <WidgetBoundary label={title}><PageContent blocks={blocks}/></WidgetBoundary>
         </section> : null
     }
-    const defaults:Record<string,unknown>=Object.fromEntries(schema.writable.map(field).filter(f=>f.initial&&!f.disabled_options?.includes(f.initial)).map(f=>[f.name,f.initial]))
-    for(const f of schema.writable.map(field))if(f.control==='checkbox')defaults[f.name]=false
+    const defaults=fieldDefaults(schema.writable.map(field))
     if(tree)defaults[tree.parent]=panel?.parent??0
     function details(row?:Row,related?:Related) {
         return <>
@@ -482,7 +481,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             <Button icon={a.icon&&<span aria-hidden="true"><Icon name={a.icon}/></span>} disabled={saving||(editing&&edited)} type="link">{a.label}</Button>
         </Popconfirm>)
     const actionDrawer=<Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
-            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy onKeyDownCapture={protectComposition}
+            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy disabled={saving}
+                initialValues={fieldDefaults(command.action.fields??[])} onKeyDownCapture={protectComposition}
                 onFinish={values=>mutate(command.path,'POST',{...formPayload(values,command.action.fields,command.action.form),...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
                 {command.action.confirmation&&<Alert type="warning" showIcon title={command.action.confirmation}/>}
                 {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}

@@ -1,16 +1,26 @@
-import { Checkbox, Input, Radio, Select, Typography, type InputProps } from 'antd'
+import { Checkbox, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
 import type { ReactNode } from 'react'
 
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'radio'|'checkbox'|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'radio'|'checkbox'|'code'|'json'|'rating'|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
     label:string
     options?:[string,string][]
     disabled_options?:string[]
+}
+
+// 新增主记录、子项和打开动作表单时共用初值。编辑已有记录优先保留实际值。
+export function fieldDefaults(fields: (ValueField & {name:string; initial?:string; disabled_options?:string[]})[]) {
+    const values:Record<string,unknown>={}
+    for(const f of fields){
+        if(f.control==='checkbox')values[f.name]=false
+        else if(f.initial&&!f.disabled_options?.includes(f.initial))values[f.name]=f.initial
+    }
+    return values
 }
 
 // 显式区分标量类型，必填复选框允许提交 false，整数允许提交 0。
@@ -51,7 +61,30 @@ function DecimalInput({value,onChange,...props}:TextInputProps) {
         onChange={event=>onChange?.(event.target.value||null)}/>
 }
 
+function CodeInput({value,onChange,...props}: Omit<React.ComponentProps<typeof Input.TextArea>,'value'|'onChange'> & {
+    value?:string|null; onChange?:(value:string|null)=>void
+}){
+    return <Input.TextArea {...props} dir="ltr" style={{fontFamily:'monospace'}} spellCheck={false}
+        autoSize={{minRows:4,maxRows:14}} value={value??''} onChange={event=>onChange?.(event.target.value||null)}/>
+}
+
+type IntegerProps={value?:number|null;onChange?:(value:number|null)=>void;id?:string;label:string}
+
+function RangeInput({value,onChange,id,label,min,max}:IntegerProps & {min:number;max:number}) {
+    return <div style={{display:'flex',alignItems:'center',gap:12}}>
+        <Slider aria-label={label} min={min} max={max} style={{flex:1}} value={value??min} onChange={onChange}/>
+        <InputNumber id={id} aria-label={label} value={value} min={min} max={max} precision={0} onChange={onChange}/>
+    </div>
+}
+
+function Stars({value,onChange,id,label}:IntegerProps){
+    return <Rate id={id} aria-label={label} value={value??0} onChange={stars=>onChange?.(stars||null)}/>
+}
+
 export function controlInput(field:ChoiceField) {
+    if(field.control==='rating')return <Stars label={field.label}/>
+    if(typeof field.control==='object'&&'slider' in field.control)return <RangeInput label={field.label} {...field.control.slider}/>
+    if(field.control==='code'||field.control==='json')return <CodeInput/>
     if(typeof field.control==='object')return <DecimalInput suffix={decimalUnit(field)}/>
     if(field.kind==='date'||field.kind==='time'||field.kind==='utc_date_time')return <TemporalInput kind={field.kind}/>
     if(field.control==='checkbox')return <Checkbox aria-label={field.label}/>
@@ -75,9 +108,30 @@ function webAddress(value:string) {
     } catch {return}
 }
 
+// 只对小文档做展示缩进。数值精度、重复键、转义或键顺序变化时保留原文。
+function jsonPreview(source:string) {
+    if(source.length>8192)return source
+    try {
+        const pretty=JSON.stringify(JSON.parse(source),null,2)
+        const compact=(text:string)=>text.replace(/"(?:[^"\\]|\\.)*"|\s+/g,token=>token.startsWith('"')?token:'')
+        return compact(pretty)===compact(source)?pretty:source
+    } catch {return source}
+}
+
 export function fieldValue(field:ValueField,value:string|number,content:ReactNode=value) {
+    if(typeof value==='string'&&(field.control==='code'||field.control==='json')){
+        const source=field.control==='json'?jsonPreview(value):value
+        const copy=field.copyable&&<Typography.Text copyable={{text:value}}/>
+        return <div>{copy}<pre dir="ltr" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:320,overflow:'auto',margin:0}}><code>{source}</code></pre></div>
+    }
     const unit=decimalUnit(field)
     if(unit&&value!=='')content=<bdi dir="ltr">{content}{unit==='%'?'':' '}{unit}</bdi>
+    if(unit==='%'&&value!==''&&Number(value)>=0&&Number(value)<=100){
+        content=<div>{content}<Progress aria-hidden="true" size="small" showInfo={false} percent={Number(value)}/></div>
+    }
+    if(field.control==='rating'&&/^[1-5]$/.test(String(value))){
+        content=<span>{content}/5 <span aria-hidden="true">★</span></span>
+    }
     const url=field.kind==='url'&&typeof value==='string'?webAddress(value):undefined
     const body=url?<a href={url} target="_blank" rel="noopener noreferrer">{content}</a>:content
     if(!field.copyable||value==='')return body

@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 主子表输入、联动评分及动作表单初值 {#typed-editors}
+
+- `38da0d6f2` 上的 03.01～03.03、04.03。核对[固定版校验规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/rules.rs)、`tests/validation_catalog.rs`，参考 [Filament 代码编辑器](https://filamentphp.com/docs/4.x/forms/code-editor)、[Ant Design 表单初值](https://ant.design/components/form/)、[评分](https://ant.design/components/rate/)及 [JSON 数值精度](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse)。`openrust_admin::Field` 新增 `json()`、`code()`、`slider(-10,10)`、`rating()`。复用框架规则、原有字段投影及 Ant Design。前两种存储原始文本，后两种存储整数。`percent` 的进度条只用于展示，提交保留精确文本。
+- 守卫 `admin-relations`，隔离源码 `target/tmp/admin-relations/prepare45` 运行 `tests/admin_typed.py --prepare`，`cargo build --locked --features admin,blog,forum`。首次触及 32 GB 停线，守卫持锁清理 65,501,003,776 字节，复核源码后重编。沿用[三库命令](#temporal-controls)运行 `tests/admin_typed.py <制品> <驱动>`，SQLite、MySQL、PostgreSQL 退出 0。真实 HTTP、OpenAPI 与 Chromium 验证滑块键盘选上限、精确输入 0、五星显示必填推荐理由、清空评分同时清空理由。非法类型、越界、伪造隐藏值或缺少理由均 422，版本不前进。JSON 错误拒绝，超出安全整数的 `900719925474099312345` 原文读回，小文档缩进，含 HTML 的代码不生成元素。
+- 隔离博客的恢复草稿动作临时加参数，正式博客无此改动。初次打开与取消再打开均选中站内渠道，通知为 `false`，缺失来源版本返回 422。激活的必填理由由客户端拦截，隐藏后请求传 `null`。验证实际请求体、服务端联动和恢复后版本加一，无真实通知。该例为行级编辑动作，未单测批量动作附加参数。
+- 恢复隔离博客三份源码并重编。`tests/admin_relations.py <制品>` 浏览器验证主子表联动、嵌套报错、排序、四种宽度与恢复草稿。`tests/admin_layout.py --binary <制品>` 验证首登、作者与只读角色、修改密码与品牌、重启后待办与审计。`tests/admin_navigation.py <制品>` 逐项验 36 个菜单的 1440 站内切换与 390 直达。`tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue` 验首装和数据库队列。以上均退出 0。未覆盖所有规划页面、其他浏览器和真实移动设备。
+- `--package openrust-admin` 全功能 59 通过 3 忽略、最小模式 47 通过 2 忽略，`--final-checks` 格式与全仓严格 Clippy 通过。`admin-rel-ui` 类型与打包、`admin-modules-docs` 三语检查、构建与两个基址各 6942 条锚点通过。现有大包警告保留。见 `target/tmp/admin-relations/{ui60,docs60,stop60,linked60,typed60-*,combined60,browser60,layout60,nav60,install60,b60-*}.log`。
+
 ## 2026-12-20 生成资源前检查实际主键 {#generator-keys}
 
 - 基线 `e65bb1bd7`。对照[固定版 Schema](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/schema.md)、`docs/models.md`、`crates/database/src/db/schema/sqlite.rs`、`tests/database_schema.rs` 及 [Filament 生成资源](https://filamentphp.com/docs/4.x/resources/overview)。改动前以 `base55-app` 对 `PRIMARY KEY(id,tenant)` 执行 `make:admin-resource User --generate --global --dry-run` 仍返回 0。统一用 `Schema::get_columns` 核对真实主键，任一 `--generate` 或 `--global` 都要求先迁移，单个自增整数 `id` 才允许继续。无这两项仍可离线生成拒绝访问的骨架。未自动推断业务归属、其他主键或跨库关系。

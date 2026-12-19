@@ -31,7 +31,15 @@ def prepare():
     p='modules/blog/src/admin/resources/articles.rs'
     sub(p,'RANGE_FILTERS: &\'static [&\'static str] = &["id"]','RANGE_FILTERS: &\'static [&\'static str] = &["visited_on","id"]')
     sub(p,'&["title", "summary"]).columns(2)','&["title", "priority", "pieces", "summary"]).columns(2)')
+    sub(p,'fields: &[Field::new("source_revision",','''fields: &[
+            Field::new("notify","通知").checkbox().writable("required|boolean:strict"),
+            Field::new("reason","说明").only_when_required().writable("nullable|required_if:notify,true|string|max:120"),
+            Field::new("channel","渠道").radio().writable("required|string")
+                .options(&[("local","站内"),("mail","邮件")]).initial_option("local"),
+            Field::new("source_revision",''')
     sub(p,'Field::new("summary", "摘要").writable("nullable|string|max:500"),','''Field::new("priority", "加急").checkbox().writable("sometimes|boolean:strict"),
+        Field::new("weighting","权重").slider(-10,10).writable("nullable"),
+        Field::new("settings_text","附加信息").json().writable("nullable|max:3000"),
         Field::new("cost","费用").money("CNY",2).writable("nullable"),
         Field::new("weight","重量").decimal(5).writable("nullable"),
         Field::new("visited_on","访问日").kind(FieldType::Date).writable("nullable"),
@@ -39,12 +47,17 @@ def prepare():
         Field::new("pieces", "件数").kind(FieldType::Integer).writable("sometimes|integer:strict"),
         Field::new("summary", "摘要").only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string|max:500"),''')
     sub(p,'Field::new("url",','''Field::new("verified","已核对").checkbox().writable("required|boolean:strict"),
+            Field::new("snippet","片段").code().writable("nullable|max:2000"),
+            Field::new("commendation","推荐理由").only_when_required().writable("nullable|required_if:stars,5|string|max:100"),
+            Field::new("stars","评分").rating().writable("nullable"),
             Field::new("progress","进度").percent(2).writable("nullable"),
             Field::new("verified_at","核对时间").kind(FieldType::UtcDateTime).writable("nullable"),
             Field::new("proof","依据").only_when_required().writable("nullable|required_if:verified,true|string|max:60"),
             Field::new("url",''')
     p=next(Path('modules/blog/database/migrations').glob('*_create_blog_articles.rs'))
     sub(p,'table.string("title", 160);','''table.string("title", 160);
+                    table.big_integer("weighting").nullable();
+                    table.text("settings_text").nullable();
                     table.string("cost",64).nullable();
                     table.string("weight",64).nullable();
                     table.string("visited_on",10).nullable();
@@ -53,6 +66,9 @@ def prepare():
                     table.big_integer("pieces").default(1_i64);''')
     p=next(Path('modules/blog/database/migrations').glob('*_create_blog_references.rs'))
     sub(p,'table.id();','''table.id();
+                    table.text("snippet").nullable();
+                    table.string("commendation",100).nullable();
+                    table.big_integer("stars").nullable();
                     table.string("progress",16).nullable();
                     table.string("verified_at",20).nullable();
                     table.boolean("verified").default(false);
@@ -71,6 +87,10 @@ with tempfile.TemporaryDirectory() as tmp:
     spec=json.loads(subprocess.check_output([binary,'artisan','admin:openapi'],cwd=root,env=env))
     form=spec['paths']['/blog-articles']['post']['requestBody']['content']['application/json']['schema']['properties']
     assert form['visited_on']['format']=='date'
+    assert form['settings_text']['contentMediaType']=='application/json'
+    assert form['weighting']['minimum']==-10 and form['weighting']['maximum']==10
+    rating=form['references']['items']['properties']['stars']
+    assert rating['minimum']==1 and rating['maximum']==5 and rating['type']==['integer','null']
     cost=form['cost']
     assert cost['x-currency']=='CNY' and cost['x-decimal-places']==2 and 'string' in cost['type']
     assert form['weight']['x-decimal-places']==5
@@ -102,12 +122,22 @@ with tempfile.TemporaryDirectory() as tmp:
         for invalid in ['2024-02-29T09:10:00','2024-02-29T09:10:00+01:00',
                         '2024-02-29T09:10:00.010Z','2025-02-29T09:10:00Z']:
             update(422,references=[dict(ref,proof='test',verified_at=invalid)])
+        for invalid in ['{"key":}', '[0,]', {'name':'admin'}, 100]:
+            update(422,settings_text=invalid)
+        update(422,references=[dict(ref,proof='test',snippet=['no'])])
+        for value in [-11,11,1.5,'2',False]:
+            update(422,weighting=value)
+        for value in [0,6,2.5,'3',True]:
+            update(422,references=[dict(ref,proof='test',stars=value)])
+        update(422,references=[dict(ref,proof='test',stars=5)])
+        update(422,references=[dict(ref,proof='test',stars=1,commendation='inactive')])
         for amount in ['12.345','12','1e3','12.5',123,0.5]:
             update(422,cost=amount)
         for percent in ['100.01','-0.01','50',90]:
             update(422,references=[dict(ref,proof='test',progress=percent)])
         assert item()['revision']==1
-        update(200,references=[dict(ref,proof='test',progress='0.00')])
+        update(200,weighting=-10,references=[dict(ref,proof='test',progress='0.00',stars=1)])
+        assert item()['weighting']==-10 and item()['references'][0]['stars']==1
         assert item()['references'][0]['progress']=='0.00'
         update(422,priority=False)
         update(422,summary=None)
@@ -129,7 +159,13 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.locator('.last-login a').first).to_be_visible()
             page.goto(base+'/blog-articles?locale=en&edit=new')
             page.locator('#title').fill('Typed browser')
-            page.locator('textarea:visible').first.fill('Content')
+            page.locator('.editor textarea:visible').fill('Content')
+            markup='<img src=x onerror="window.injected=true">\n# example'
+            exact_json='{"big":900719925474099312345,"unit":"two  spaces"}'
+            page.locator('#settings_text').fill(exact_json)
+            slider=page.get_by_role('slider')
+            slider.press('End')
+            expect(page.locator('#weighting')).to_have_value('10')
             page.locator('#visited_on').fill('2024-02-29')
             page.locator('#alert_time').fill('08:45')
             amount='900719925474099312345.60'
@@ -149,6 +185,13 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#references_0_verified').check()
             page.locator('#references_0_proof').fill('Review')
             page.locator('#references_0_progress').fill('100.00')
+            page.locator('#references_0_snippet').fill(markup)
+            stars=page.locator('.ant-rate-star')
+            expect(stars).to_have_count(5)
+            reason_for_rating=page.locator('#references_0_commendation')
+            expect(reason_for_rating).not_to_be_visible()
+            stars.last.click()
+            reason_for_rating.fill('useful')
             # 纽约夏令时跳过本地 02:30，这个值在 UTC 中仍然合法。
             when=page.locator('#references_0_verified_at')
             when.fill('2024-03-10T02:30:05')
@@ -163,6 +206,10 @@ with tempfile.TemporaryDirectory() as tmp:
             created=item()
             assert created['references'][0]['proof']=='Review' and created['summary']=='memo'
             assert created['references'][0]['verified_at']=='2024-03-10T02:30:05Z'
+            assert created['settings_text']==exact_json
+            assert created['references'][0]['commendation']=='useful'
+            assert created['weighting']==10 and created['references'][0]['stars']==5
+            assert created['references'][0]['snippet']==markup
             assert created['cost']==amount and created['weight']=='-0.12340'
             assert created['references'][0]['progress']=='100.00'
             assert created['visited_on']=='2024-02-29' and created['alert_time']=='08:45:00'
@@ -196,11 +243,21 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(low).to_have_value('2024-02-29')
             expect(high).to_have_value('2024-02-29')
             expect(rows).to_have_count(1)
+            assert rows.first.locator('pre code').text_content()==exact_json
             page.set_viewport_size(dict(width=390,height=844))
             page.goto(base+f'/blog-articles?locale=en&edit={key}')
             expect(page.locator('#references_0_verified')).to_be_checked()
+            expect(page.locator('#settings_text')).to_have_value(exact_json)
+            expect(page.locator('#references_0_snippet')).to_have_value(markup)
+            page.locator('#settings_text').fill('{"enabled":true,"labels":["One","Two"]}')
             expect(page.locator('#cost')).to_have_value(amount)
             expect(page.locator('#references_0_progress')).to_have_value('100.00')
+            expect(page.locator('#weighting')).to_have_value('10')
+            expect(page.locator('.ant-rate-star-full')).to_have_count(5)
+            stars.last.click()
+            expect(page.locator('.ant-rate-star-full')).to_have_count(0)
+            expect(reason_for_rating).not_to_be_visible()
+            page.locator('#weighting').fill('0')
             page.locator('#cost').clear()
             expect(page.locator('#visited_on')).to_have_value('2024-02-29')
             expect(page.locator('#alert_time')).to_have_value('08:45:00')
@@ -216,13 +273,73 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.locator('.editor-actions button[type=submit]').click()
             assert response.value.status==200, response.value.status
             row=item()
+            assert row['references'][0]['commendation'] is None
+            assert row['weighting']==0 and row['references'][0]['stars'] is None
             assert row['pieces']==0 and row['summary'] is None
             assert row['references'][0]['verified'] is False and row['references'][0]['proof'] is None
             assert row['cost'] is None and row['weight']=='-0.12340'
             assert row['references'][0]['progress']=='100.00'
             assert row['visited_on'] is None and row['alert_time']=='00:00:01'
             assert row['references'][0]['verified_at']=='2024-11-03T01:30:00Z'
+            page.wait_for_url(lambda url:'edit=' not in url)
+            page.goto(base+f'/blog-articles?locale=en&record={key}')
+            dialog=page.get_by_role('dialog')
+            expect(dialog.locator('.child-records pre code')).to_be_visible()
+            expect(dialog.locator('.child-records .ant-progress')).to_be_visible()
+            expect(dialog.locator('.child-records')).to_contain_text('100.00%')
+            print('Integer range, rating reset, exact percent and progress PASS',flush=True)
+            assert dialog.locator('.child-records pre code').text_content()==markup
+            assert dialog.locator('img[src="x"]').count()==0 and not page.evaluate('window.injected')
+            assert dialog.locator('.ant-descriptions pre code').first.text_content()==json.dumps(
+                {'enabled':True,'labels':['One','Two']},indent=2)
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            print('JSON roundtrip, raw large integer, formatting and plain code PASS',flush=True)
             print('Mobile UI typed form and calendar, clock and UTC roundtrip PASS',zone,flush=True)
+            # 只在隔离模块给动作加测试参数，不会触发实际通知。
+            action=path+'/actions/restore'
+            rev=item()['revision']
+            payload=dict(versions={str(key):rev},source_revision=1,channel='local')
+            for extra in [{},dict(notify=True),dict(notify=False,reason='hidden'),dict(notify=0)]:
+                api.call(action,'POST',dict(payload,**extra),422)
+            assert item()['revision']==rev
+            page.goto(base+f'/blog-articles?locale=en&edit={key}')
+            restore=page.locator('.editor-actions').get_by_role('button',name='Restore draft',exact=True)
+            restore.click()
+            local=dialog.locator('input[value=local]')
+            reason=dialog.locator('#reason')
+            notify=dialog.locator('#notify')
+            expect(local).to_be_checked()
+            expect(reason).not_to_be_visible()
+            dialog.locator('input[value=mail]').check()
+            notify.check()
+            reason.fill('discard')
+            page.keyboard.press('Escape')
+            expect(dialog).not_to_be_visible()
+            restore.click()
+            expect(local).to_be_checked()
+            expect(notify).not_to_be_checked()
+            submit=dialog.locator('button[type=submit]')
+            with page.expect_response('**/actions/restore') as invalid:
+                submit.click()
+            assert invalid.value.status==422
+            params=invalid.value.request.post_data_json
+            assert params['notify'] is False and params['channel']=='local'
+            assert 'source_revision' in invalid.value.json()['errors']
+            dialog.locator('#source_revision').fill('1')
+            notify.check()
+            expect(reason).to_have_value('')
+            submit.click()
+            expect(dialog.locator('.ant-form-item-has-error #reason')).to_be_visible()
+            reason.fill('discard on hide')
+            notify.uncheck()
+            expect(reason).not_to_be_visible()
+            with page.expect_response('**/actions/restore') as restored:
+                submit.click()
+            assert restored.value.status==200, restored.value.text()
+            sent=restored.value.request.post_data_json
+            assert sent==dict(payload,notify=False,reason=None),sent
+            assert item()['revision']==rev+1
+            print('Action defaults, cancel and re-open, dependent validation and hidden value reset PASS',flush=True)
         except Exception:
             page.screenshot(path=Path.cwd()/'target/tmp/admin-typed-failure.png')
             raise

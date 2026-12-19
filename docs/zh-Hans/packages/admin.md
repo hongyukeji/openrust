@@ -594,6 +594,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
 
+每次打开动作表单，都按新增记录和子项的规则填入初值。`.initial_option("local")` 选中可用选项，`.checkbox()` 初始为 `false`。取消后不会保留刚才的输入。`.only_when_required()` 隐藏已填写的字段时，提交值变为 `null`。直接调用 API 要自行传入必填参数，包括必填复选框的 `false`。
+
 二次开发时，将改写完整表单的动作名列入 `Resource::EDIT_ACTIONS`。除了动作授权，框架还会核对更新权限、更新范围和可写表单字段的读写授权。动作内仍由模块负责业务校验和修订写入。动作及其参数使用模块翻译前缀下的 `actions.restore.label` 和 `actions.restore.fields.source_revision`。
 
 新建的 Shop 模块在 `src/lib.rs` 导出 `package_providers()`。`src/providers/mod.rs` 按文件名顺序发现模块 `database/migrations/` 中的迁移。每个文件提供父模块可见的 `Definition`。生成的 `build.rs` 跟踪目录变化，增删文件后重新编译并重启。前缀给迁移器提供相对宿主的路径，让 `module:migrate Shop` 只选中 Shop 的迁移。
@@ -809,6 +811,34 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 `PATCH` 只提交 `delivery` 时，后台在锁定记录时读取原地址。原地址为空且新方式需要地址，返回 422 和 `errors.address`。仅清空地址时，也会核对原配送方式。补读值只参与校验，不写回，也不传给保存回调。触发字段和目标字段须在同一表单且不能使用受保护列。子表按行判定。
 
 独立客户端读取写入属性的 `x-admin-required-if`。每项为字段名和匹配值，任一命中即必填。创建时还可参考 `allOf`。局部更新以服务端当前记录为准。
+
+## JSON 与纯文本代码 {#code-controls}
+
+使用文本列。JSON 字段传入包含整份文档的字符串，直接传对象或数组会被拒绝。服务端校验语法，业务含义由应用处理。代码片段按原文展示，不执行代码、不解析模板或 HTML。
+
+编辑器保留原始文本。只读视图仅在不改变内容时为小型 JSON 文档缩进。较长文档、含重复键或可能被舍入的大数、已存储的非法文本均回退到原文。请显式配置长度限制和字段权限，不要在其中存放凭据。
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("settings_text", "配置").json().writable("nullable|max:3000"),
+    Field::new("snippet", "代码片段").code().writable("nullable|max:2000"),
+];
+```
+
+## 整数滑块和星级评分 {#integer-controls}
+
+`slider(-10, 10)` 接受 −10 到 10 的整数，最小值必须小于最大值。精确输入可以使用旁边的数字框，包括填入 0。初始滑块在左端，数字框为空代表未选择。`rating()` 接受一到五星，再点同一颗星可清空。用 `nullable` 允许清空，或用 `required` 要求必填。两者使用整数列，接口会拒绝字符串、小数和越界值。
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("weighting", "权重").slider(-10, 10).writable("nullable"),
+    Field::new("stars", "评分").rating().writable("nullable"),
+];
+```
 
 ## 精确小数、金额和百分比 {#decimal-controls}
 
