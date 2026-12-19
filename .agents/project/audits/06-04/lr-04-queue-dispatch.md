@@ -1,5 +1,9 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-19 队列早于缓存恢复
+
+`QUEUE_DEBOUNCE_FAIL_CLOSED=true` 在缓存缺失、标识不可解析或读取失败时按异常路径处理，默认关闭以保留上游行为。`strict_debounce_retries_until_the_cache_owner_is_known` 验证第一次未写业务表，恢复 UUID 后仅第二次执行。框架 `--lib`、`typed_queue_job`、`cache_facade` 共 127 项通过，4 项忽略。`tests/queue_debounce_recovery.py <new_relic_app>` 使用 SQLite、文件缓存及普通和硬超时模式的 8 次独立 Worker，确认缓存目录缺失期间两条任务均保留，恢复后只执行最新任务。不能替代业务幂等或识别复制滞后造成的旧 UUID。
+
 ## 2026-12-19 入队失败恢复前一代防抖记录
 
 `typed_job_debounce_keeps_latest_per_key` 连续派发两条同键任务，再重命名 SQLite 队列表制造真实写入失败。修复前最新 UUID 变为 `None`。改为比较交换取得前值，在窗口内及达到 `max_wait` 后失败均条件恢复原值，10 次独立 Worker 验证旧消息没有复活，前一条有效消息仅处理一次。`typed_queue_job`、`cache_facade`、框架 `--lib` 共 126 项通过，4 项忽略。未覆盖缓存与队列同时失联或跨服务原子提交。

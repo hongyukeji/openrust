@@ -162,7 +162,7 @@ impl DatabaseWebhookStore {
         }
         Ok(self
             .ordered_due_dispatches()?
-            .select(["call_id", "route", "processing_retry_after"])
+            .select(["call_id", "route", "processing_retry_after", "enqueued_at"])
             .limit(u64::from(limit))
             .get_rows()
             .await?)
@@ -196,6 +196,27 @@ impl DatabaseWebhookStore {
             .use_write_pdo()
             .order_by_column("available_at", "asc")
             .order_by_column("call_id", "asc"))
+    }
+
+    /// 尚未调用派发，保留补派额度并让后续扫描能越过失联队列。
+    pub(crate) async fn defer_unreachable(&self, id: &str, generation: u32) -> Result<bool> {
+        let changed = self
+            .due_dispatches(Some(generation))?
+            .r#where("call_id", "=", id)
+            .where_not_null("enqueued_at")
+            .update_with(
+                [
+                    assignment("claim_token", Value::Null),
+                    assignment(
+                        "available_at",
+                        Expression::new(format!("{} + {LEASE_SECONDS}", self.clock())),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+            )
+            .await?;
+        Ok(changed == 1)
     }
 
     pub(crate) async fn claim_dispatch(&self, id: &str, generation: u32) -> Result<Option<String>> {

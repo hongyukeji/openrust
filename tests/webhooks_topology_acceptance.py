@@ -115,6 +115,28 @@ def redis_backend(enabled):
 
 
 @contextmanager
+def redis_replica(primary):
+    # 专用复制网络可独立分区，不中断主库对应用的服务。
+    network = primary + "-link"
+    replica = primary + "-replica"
+    with ExitStack() as stack:
+        docker_command("network", "create", network)
+        stack.callback(docker_command, "network", "rm", network)
+        docker_command("network", "connect", network, primary)
+        stack.callback(docker_command, "network", "disconnect", network, primary)
+        image = docker_command("inspect", primary, "--format", "{{.Image}}")
+        docker_command("run", "-d", "--rm", "--name", replica, "--network", network,
+                       "--tmpfs", "/data", "--publish", "127.0.0.1::6379", image,
+                       "redis-server", "--save", "", "--appendonly", "no", "--replicaof", primary, "6379")
+        stack.callback(docker_command, "rm", "-f", replica)
+        yield replica
+
+
+def redis_cli(container, *args):
+    return docker_command("exec", container, "redis-cli", "--raw", *args)
+
+
+@contextmanager
 def object_storage_process(docker_env):
     native_binary = os.environ.get("TEST_WEBHOOK_SEAWEEDFS_BINARY")
     if native_binary:
@@ -284,6 +306,9 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
             common.pop("DB_URL", None)
         if redis:
             common |= {"REDIS_URL": redis_url, "REDIS_PREFIX": root.name + ":", "REDIS_CACHE_DB": "0"}
+        partition = topology_flag("FAILOVER")
+        if partition:
+            node_gate, node_url = interruptible_backend(stack, url)
         nodes = []
         processes = {}
         for index, port in enumerate(lb.ports):
@@ -294,6 +319,8 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
                 "APP_CONFIG_CACHE": str(directory / "config.json"),
                 "APP_ROUTES_CACHE": str(directory / "routes.json"),
             })
+            if partition and index == 0:
+                nodes[-1]["DB_URL"] = node_url
 
         def artisan(node, *tokens, **extra):
             return routes["command"](binary, nodes[node] | extra, *tokens)
@@ -777,6 +804,78 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
 
         check_interruption()
 
+        if partition:
+            # 只切断节点 0，节点 1 用相同业务标识接管，原进程恢复后的重投必须幂等。
+            lb.cursor = 0
+            body = b"partition-retry"
+            sweep = ("webhook-client:recover", "--scope=" + RECOVERY_SCOPE)
+            with node_gate.interrupted():
+                assert post("package/recovery", body, 500)[0] == 0
+                assert post("package/recovery", body, 200)[0] == 1
+                accepted = receipt("recovery", body)
+                artisan(1, *sweep)
+                assert ready_jobs(queue, "webhook-recovery") == 1
+            assert post("package/recovery", body, 200)[0] == 0
+            assert receipt("recovery", body) == accepted
+            marker = root / "partition.json"
+            work(0, "webhook-recovery", marker=marker)
+            assert json.loads(marker.read_text())["id"] == accepted
+            assert sql("SELECT COUNT(*) FROM webhook_dispatch_intents") == "0"
+            print(f"{driver}: 单节点写库分区、健康节点接管及原进程重投去重通过", flush=True)
+
+            replica = stack.enter_context(redis_replica(redis))
+            checkpoint = common["REDIS_PREFIX"] + "replicated"
+            assert redis_cli(redis, "SET", checkpoint, "1") == "OK"
+            deadline = time.monotonic() + 25
+            while redis_cli(replica, "GET", checkpoint) != "1":
+                assert time.monotonic() < deadline, "Redis 副本未完成同步"
+                time.sleep(.2)
+            # 中断复制后旧主仍确认入队，模拟异步复制丢失最后一笔写入。
+            docker_command("network", "disconnect", redis + "-link", redis)
+            try:
+                redis_cli(replica, "CLIENT", "KILL", "TYPE", "master")
+                assert "master_link_status:down" in redis_cli(replica, "INFO", "replication")
+                lost_body = b"ack-before-failover"
+                post("package/processing-recovery", lost_body, 200)
+                lost = receipt("processing-recovery", lost_body)
+                artisan(0, *sweep)
+                assert ready_jobs(queue, "webhook-recovery") == 1
+                key = common["REDIS_PREFIX"] + "queues:webhook-recovery"
+                assert redis_cli(replica, "LLEN", key) == "0"
+                intent = f"webhook_dispatch_intents WHERE call_id='{lost}'"
+                with redis_gate.interrupted():
+                    sql(f"UPDATE webhook_dispatch_intents SET available_at=0 WHERE call_id='{lost}'")
+                    result = subprocess.run([str(binary), "artisan", *sweep], env=nodes[1],
+                                            capture_output=True, text=True, timeout=35)
+                    assert result.returncode != 0 and "1 条待重试" in result.stdout, result.stdout
+                    remaining = sql(f"SELECT processing_requeues_left FROM {intent}")
+                    assert remaining == "2", f"队列不可达却扣除了补派预算：{remaining}"
+                    assert redis_cli(replica, "REPLICAOF", "NO", "ONE") == "OK"
+                    assert redis_cli(replica, "ROLE").splitlines()[0] == "master"
+                    port = int(docker_command("port", replica, "6379/tcp").rsplit(":", 1)[1])
+                    redis_gate.upstream = ("127.0.0.1", port)
+            finally:
+                docker_command("network", "connect", redis + "-link", redis)
+            old_primary, redis = redis, replica
+            assert ready_jobs(queue, "webhook-recovery") == 0
+            sql(f"UPDATE webhook_dispatch_intents SET available_at=0 WHERE call_id='{lost}'")
+            parallel(lambda node: artisan(node, *sweep))
+            assert ready_jobs(queue, "webhook-recovery") == 1
+            assert sql(f"SELECT processing_requeues_left FROM {intent}") == "1"
+            marker = root / "promoted.json"
+            work(1, "webhook-recovery", marker=marker)
+            assert json.loads(marker.read_text())["id"] == lost
+            # 旧主残留的任务迟到时，数据库终态阻止第二次进入处理器。
+            old_job = redis_cli(old_primary, "LPOP", key)
+            assert old_job and redis_cli(redis, "RPUSH", key, old_job) == "1"
+            late = root / "old-primary.json"
+            work(0, "webhook-recovery", marker=late)
+            assert not late.exists() and ready_jobs(queue, "webhook-recovery") == 0
+            assert sql(f"SELECT COUNT(*) FROM webhook_processing_attempts WHERE call_id='{lost}'") == "1"
+            artisan(1, *sweep)
+            assert sql(f"SELECT COUNT(*) FROM {intent}") == "0"
+            print(f"{driver}: Redis 主从分区、已确认任务丢失、缓存与队列中断、提升副本、补派及旧主迟到通过", flush=True)
+
         def deliver(node, identifier, scope=send["SCOPE"]):
             return artisan(node, "webhook-server:send", identifier, "--scope=" + scope,
                            FIXTURE_SEND_LIMITS="1")
@@ -887,6 +986,8 @@ if __name__ == "__main__":
     database, database_url = helpers["database_settings"]()
     use_redis = topology_flag("REDIS")
     interruption = topology_flag("OUTAGE")
+    if topology_flag("FAILOVER") and not (use_redis and interruption):
+        raise SystemExit("FAILOVER 需要 REDIS=1 和 OUTAGE=1")
     use_storage = topology_flag("S3")
     ownership = topology_flag("OWNERSHIP")
     local_file_cache = topology_flag("FILE_CACHE")

@@ -27,6 +27,8 @@ pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigE
         "kill_on_timeout": get(env, "QUEUE_WORKER_KILL_ON_TIMEOUT", true)?,
         "timed_out_exit_code": optional_integer(env, "QUEUE_WORKER_TIMED_OUT_EXIT_CODE")?,
         "stop_on_lost_connection": get(env, "QUEUE_WORKER_STOP_ON_LOST_CONNECTION", true)?,
+        // 缓存失联或丢失最新任务标识时，严格模式交由队列重试。
+        "debounce_fail_closed": get(env, "QUEUE_DEBOUNCE_FAIL_CLOSED", false)?,
 
         /*
         |--------------------------------------------------------------------------

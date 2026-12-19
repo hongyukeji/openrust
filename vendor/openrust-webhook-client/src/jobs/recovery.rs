@@ -124,6 +124,7 @@ impl QueuedWebhookJob {
         }
         store.expire_deferred_dispatches(limit).await?;
         store.prune_settled_dispatches(limit).await?;
+        let mut unavailable = std::collections::HashSet::new();
         for row in rows {
             let id = text(&row, "call_id")?;
             let retry_after = match row.get("processing_retry_after") {
@@ -134,6 +135,32 @@ impl QueuedWebhookJob {
             let Some(metadata) = store.dispatch_metadata(id).await? else {
                 continue;
             };
+            let route = text(&row, "route").and_then(QueueRoute::decode);
+            // 仅在已确认入列的有限次补派前探测。实际派发一旦开始，即使确认丢失也不能退还预算。
+            if !matches!(row.get("enqueued_at"), None | Some(Value::Null))
+                && let Ok(route) = &route
+            {
+                let key = (route.connection.clone(), route.queue.clone());
+                if unavailable.contains(&key)
+                    || !matches!(
+                        tokio::time::timeout(
+                            Duration::from_secs(3),
+                            queue.probe_recovery_queue(&route.connection, &route.queue)
+                        )
+                        .await,
+                        Ok(Ok(()))
+                    )
+                {
+                    unavailable.insert(key);
+                    if store
+                        .defer_unreachable(id, metadata.replay_generation)
+                        .await?
+                    {
+                        failures.enqueue += 1;
+                    }
+                    continue;
+                }
+            }
             let Some(token) = store.claim_dispatch(id, metadata.replay_generation).await? else {
                 continue;
             };
@@ -150,7 +177,7 @@ impl QueuedWebhookJob {
                 failures.authorization += 1;
                 continue;
             };
-            let Ok(route) = text(&row, "route").and_then(QueueRoute::decode) else {
+            let Ok(route) = route else {
                 failures.route += 1;
                 continue;
             };
