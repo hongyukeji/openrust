@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S09 上传时间、日期筛选及图片尺寸
+
+迁移 `2026_12_19_000014_add_admin_media_metadata` 保存新上传时间和像素尺寸。复用 `openrust::image::encoded_dimensions` 读取文件头，不解码像素。旧附件未知值保留 NULL。列表按浏览器本地起止日换算 Unix 秒，后端在授权范围内应用 `uploaded_from`（含）、`uploaded_before`（不含）后统计和分页。移动目录保留上传时间，沿用上传审计。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。含 PNG 1×1、PDF 无尺寸、秒级边界、非法区间、撤权与浏览器同日起止筛选。module-admin 全特性 34 通过 3 忽略，严格 Clippy、格式、前端和三语检查通过。18889 副本重复迁移、旧记录空值、1440px 与 390px 上传日期筛选及作者隔离通过。18888 备份部署 `app-DX1oH7eS.js`，36 表逐行核对，仅新增迁移记录及附件三个空字段。未验跨库、夏令时切换、全部图片格式及 EXIF 方向；尚待图片裁剪、缩略图和外部盘。
+
 ## 2026-12-19 S09 批量上传、批删与磁盘清理重试
 
 选择或拖放 1～20 个文件后逐个复用上传接口，显示逐项结果并只重试失败文件。`DELETE /media` 复用 `bulk_ids`，逐项检查范围并按编号加锁，缺失、越权或仍有引用时整批保留。迁移 `2026_12_19_000013_create_admin_media_cleanup` 支持单删和批删在同一事务内移除附件并登记清理，提交后删除原件。磁盘清理失败返回 202，`GET/POST /media/cleanup` 仅按授权编号查询或重试，不向客户端返回路径。

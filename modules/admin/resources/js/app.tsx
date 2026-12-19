@@ -878,7 +878,13 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
     </Card>
 }
 
-type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number; folder_id:number; references:string[] }
+type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number; folder_id:number; references:string[];uploaded_at:number|null;width:number|null;height:number|null }
+const [dimensionsLabel,uploadedAt,firstDay,lastDay]=language==='zh-Hans'?['图片尺寸','上传时间','上传起日','上传止日']:language==='zh-Hant'?['圖片尺寸','上傳時間','上傳起日','上傳迄日']:['Image dimensions','Upload time','Uploaded from','Uploaded through']
+function dayBoundary(value:string,next=false){
+    const day=new Date(`${value}T00:00:00`)
+    if(next)day.setDate(day.getDate()+1)
+    return String(day.getTime()/1000)
+}
 const [pickImage,publishNote,references]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有引用后停止公开。','引用位置']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有引用後停止公開。','引用位置']:['Choose image','Saving publishes the image until the last reference is removed.','Used by']
 
 function useUploadPolicy(enabled:boolean,images=false){
@@ -1077,17 +1083,19 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
         <Select style={{width:'100%'}} aria-label={moveFiles} value={destination} onChange={target} options={[unfiled,...choices.filter((_,i)=>selected.every(f=>f.user_id===folders[i].user_id))].filter(o=>selected.some(f=>f.folder_id!==o.value))}/>
         <p>{moveNote}</p>
     </Modal>
-    <ProTable<Attachment,{name?:string;type?:string;user_id?:number;usage?:string}> key={folder} className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
+    <ProTable<Attachment,{name?:string;type?:string;user_id?:number;usage?:string;start?:string;end?:string}> key={folder} className="media-library" rowKey="id" actionRef={table} search={{labelWidth:'auto',defaultCollapsed:false}} pagination={{pageSize:20,showSizeChanger:false}}
         rowSelection={organize||canDelete?{selectedRowKeys:selected.map(f=>f.id),onChange:(_,rows)=>select(rows)}:false}
         onChange={()=>select([])} onSubmit={()=>select([])} onReset={()=>select([])}
         scroll={{x:'max-content'}} aria-label={listTitles.files} onRequestError={e => message.error(e.message)}
-        request={async ({current,name,type,user_id,usage}) => {
+        request={async ({current,name,type,user_id,usage,start,end}) => {
             const query=new URLSearchParams({page:String(current??1)})
             if(folder>=0)query.set('folder_id',String(folder))
             if(name?.trim())query.set('search',name.trim())
             if(type)query.set('type',type)
             if(user_id!=null)query.set('user_id',String(user_id))
             if(usage)query.set('usage',usage)
+            if(start)query.set('uploaded_from',dayBoundary(start))
+            if(end)query.set('uploaded_before',dayBoundary(end,true))
             const result = await request<Attachment[]>(`media?${query}`)
             return {data:result.data,total:result.meta?.total,success:true}
         }} toolBarRender={() => canUpload ? [
@@ -1111,6 +1119,10 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             {title:moduleText.uploader,dataIndex:'user_id',search:abilities.includes('admin.media.manage_all')?undefined:false,valueType:'digit',fieldProps:{min:1,precision:0,placeholder:'ID'}},
             {title:references,dataIndex:'usage',hideInTable:true,valueType:'select',valueEnum:{used,unused}},
             {title:references,search:false,render:(_,row)=>row.references?.length?row.references.map(ref=><Tag key={ref}>{ref}</Tag>):<Tag>{unused}</Tag>},
+            {title:firstDay,dataIndex:'start',hideInTable:true,fieldProps:{type:'date','aria-label':firstDay}},
+            {title:lastDay,dataIndex:'end',hideInTable:true,fieldProps:{type:'date','aria-label':lastDay}},
+            {title:dimensionsLabel,dataIndex:'width',search:false,render:(_,row)=>row.width&&row.height?`${row.width} × ${row.height} px`:'—'},
+            {title:uploadedAt,dataIndex:'uploaded_at',search:false,render:(_,row)=>row.uploaded_at==null?'—':new Date(row.uploaded_at*1000).toLocaleString()},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
                 <Button type="link" onClick={()=>share(row)}>{linkLabel}</Button>

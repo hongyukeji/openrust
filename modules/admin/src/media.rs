@@ -86,6 +86,18 @@ async fn scope(request: &mut Request) -> Result<Builder<'static>, HttpError> {
     })
 }
 
+fn time_bound(request: &Request, key: &str) -> Result<Option<i64>, HttpError> {
+    request
+        .query(Some(key))?
+        .map(|v| {
+            v.as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|n| (0..=253_402_300_800).contains(n))
+                .ok_or_else(|| openrust::abort(422).into())
+        })
+        .transpose()
+}
+
 fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let page = match request.query(Some("page"))? {
@@ -97,6 +109,19 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .ok_or_else(|| openrust::abort(422))? as u64,
         };
         let mut query = scope(request).await?;
+        let from = time_bound(request, "uploaded_from")?;
+        let before = time_bound(request, "uploaded_before")?;
+        if let (Some(start), Some(end)) = (from, before)
+            && start >= end
+        {
+            return Err(openrust::abort(422).into());
+        }
+        if let Some(start) = from {
+            query = query.r#where("uploaded_at", ">=", start);
+        }
+        if let Some(end) = before {
+            query = query.r#where("uploaded_at", "<", end);
+        }
         if let Some(folder) = crate::media_folders::filter(request)? {
             query = query.r#where("folder_id", "=", folder);
         }
@@ -135,7 +160,17 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }
         let total = query.clone_query().count_column("*").await?;
         let rows = query
-            .select(["id", "name", "mime", "bytes", "user_id", "folder_id"])
+            .select([
+                "id",
+                "name",
+                "mime",
+                "bytes",
+                "user_id",
+                "folder_id",
+                "uploaded_at",
+                "width",
+                "height",
+            ])
             .order_by_desc("id")
             .offset((page - 1) * 20)
             .limit(20)
@@ -164,7 +199,14 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let mut items = Vec::new();
         for row in rows {
             let id = row.try_get::<i64>("id")?;
-            items.push(json!({"id":id,"folder_id":row.try_get::<i64>("folder_id")?,"references":refs.remove(&id).unwrap_or_default(),"name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,"bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?}));
+            items.push(json!({
+                "id":id,"folder_id":row.try_get::<i64>("folder_id")?,
+                "references":refs.remove(&id).unwrap_or_default(),
+                "name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,
+                "bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?,
+                "uploaded_at":row.try_get::<Option<i64>>("uploaded_at")?,
+                "width":row.try_get::<Option<i64>>("width")?,"height":row.try_get::<Option<i64>>("height")?
+            }));
         }
         Response::json(
             StatusCode::OK,
@@ -211,6 +253,11 @@ fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         {
             return Err(openrust::abort(422).into());
         }
+        let dimensions = if mime.starts_with("image/") {
+            openrust::image::encoded_dimensions(&file.get())
+        } else {
+            None
+        };
         let disk = Storage::disk(Some("local"))?;
         let mut tx = Db::begin_transaction().await?;
         if folder != 0 {
@@ -219,13 +266,25 @@ fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let path = disk
             .put_file(&format!("admin/{}/{user}", policy.directory), file)
             .await?;
-        let values = Values::new()
+        let mut values = Values::new()
+            .set(
+                "uploaded_at",
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs() as i64,
+            )
             .set("user_id", user)
             .set("folder_id", folder)
             .set("name", name)
             .set("path", path.clone())
             .set("mime", mime)
             .set("bytes", file.size());
+        if let Some((width, height)) = dimensions {
+            values = values
+                .set("width", i64::from(width))
+                .set("height", i64::from(height));
+        }
         let inserted = async {
             let id = tx.table("admin_media").insert_get_id(values, "id").await?;
             tx.commit().await?;

@@ -438,6 +438,7 @@ def run(root, args):
         current=dict(baseline,**draft['values'])
         request(uploads,204,dict(original=current,values={'png':True}),token,'PATCH')
         upload_image(png+b'x'*1024,422)
+        upload_started=int(time.time())
         image_id=upload_image()
         assert len(list((target/'news/1').iterdir()))==1
         request(uploads+'/reset',204,dict(original=dict(current,png=True)),token)
@@ -466,6 +467,14 @@ def run(root, args):
         assert 'signature' not in json.dumps(issued)
         def library(filters):
             return json.loads(request(api+'media?'+filters))['meta']['total']
+        attachment=json.loads(request(api+'media'))['data'][0]
+        assert (attachment['width'],attachment['height'])==(1,1)
+        stamp=attachment['uploaded_at']
+        assert upload_started<=stamp<=int(time.time())
+        assert library(f'uploaded_from={stamp}&uploaded_before={stamp+1}&type=image')==1
+        assert library(f'uploaded_before={stamp}')==library(f'uploaded_from={stamp+1}')==0
+        for invalid in ['uploaded_from=-1','uploaded_before=bad','uploaded_from=5&uploaded_before=5','uploaded_from=6&uploaded_before=5']:
+            request(api+'media?'+invalid,422)
         for invalid in ['user_id=0','user_id=abc','usage=unknown','type=html']:
             request(api+'media?'+invalid,422)
         assert library('user_id=1&type=image&usage=unused&search=brand-test')==1
@@ -477,6 +486,7 @@ def run(root, args):
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.media.manage_all'")
         bind={'original':original,'values':{'logo':image}}
         assert library('user_id=2&usage=unused')==0
+        assert library(f'uploaded_from={stamp}')==0
         request(signed,404)
         request(private+'/link',404,dict(minutes=1),token)
         request(path,404,bind,login['csrf_token'],'PATCH')
@@ -520,6 +530,7 @@ def run(root, args):
         assert library('folder_id=0')==1
         request(folder_path+'/move',204,dict(ids=[image_id,second]),token)
         assert library(f'folder_id={fid}')==2 and library(f'folder_id={fid}&usage=used')==1
+        assert json.loads(request(api+f'media?folder_id={fid}&usage=used'))['data'][0]['uploaded_at']==stamp
         assert request(public)==request(private)==request(signed)==png
         request(folder_path,409,{},token,'DELETE')
         events=json.loads(request(api+'audit?event=admin.api.media.folders.move'))['data']['items']
@@ -847,6 +858,8 @@ def run(root, args):
                 assert uploaded.value.status==201,uploaded.value.text()
                 pdf=uploaded.value.json()['data']['id']
                 assert library('usage=unused&type=pdf&user_id=1&search=library')==1
+                pdf_meta=json.loads(request(api+'media?type=pdf'))['data'][0]
+                assert pdf_meta['width'] is None and pdf_meta['height'] is None
                 files=page.locator('.media-library')
                 expect(files.locator('tbody')).to_contain_text('library-check.pdf')
                 filters=page.locator('.page-body form')
@@ -893,6 +906,19 @@ def run(root, args):
                 expect(report).not_to_be_visible()
                 expect(files.locator('tbody tr.ant-table-row')).to_have_count(3)
                 assert library('search=batch-')==2
+                expect(files.locator('tbody')).to_contain_text('1 × 1 px')
+                start=filters.get_by_label('Uploaded from',exact=True)
+                end=filters.get_by_label('Uploaded through',exact=True)
+                end.fill('2001-01-01')
+                filters.locator('button.ant-btn-primary').click()
+                expect(files.locator('tbody tr.ant-table-row')).to_have_count(0)
+                today=page.evaluate('''() => {const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}''')
+                start.fill(today)
+                end.fill(today)
+                with page.expect_response(lambda r:'uploaded_from=' in r.url and 'uploaded_before=' in r.url) as filtered:
+                    filters.locator('button.ant-btn-primary').click()
+                assert filtered.value.json()['meta']['total']==3
+                expect(files.locator('tbody tr.ant-table-row')).to_have_count(3)
                 files.locator('thead input[type=checkbox]').first.check()
                 page.get_by_role('button',name='Delete selected (3)').click()
                 expect(page.locator('.delete-media')).to_contain_text('library-check.pdf')

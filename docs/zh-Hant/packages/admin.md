@@ -242,6 +242,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 媒體庫支援依檔名、圖片或 PDF、上傳者編號及引用狀態組合篩選。例：`GET /media?page=1&search=logo&type=image&user_id=2&usage=used`。`type` 接受 `image` 或 `pdf`，`usage` 接受 `used` 或 `unused`，`user_id` 為正整數。先依檔案權限限制範圍，再計算分頁總數。引用狀態只計入後台登記的媒體引用，未引用不代表其他業務沒有使用。選取或拖放 1～20 個檔案即可上傳。後台逐一呼叫原上傳介面並顯示結果，重試只提交失敗項目。每個檔案分別驗證權限、格式、大小及目標目錄。
 
+執行 `./artisan migrate` 後，新上傳附件儲存 `uploaded_at`（Unix 秒）。圖片的 `width` 和 `height` 是檔頭記錄的像素尺寸，不依 EXIF 方向旋轉。舊記錄缺少的中繼資料、PDF 及無法辨識的圖片尺寸回傳 `null`。媒體庫依瀏覽器本地日期篩選，包含選取的起迄日。API 可單獨或組合傳入 `uploaded_from`（含）與 `uploaded_before`（不含），單位為 Unix 秒。例如 `GET /media?uploaded_from=1767225600&uploaded_before=1767312000` 查詢 UTC 2026 年 1 月 1 日的上傳記錄。有日期條件時排除未知時間，區間為空或倒置回傳 422。
+
 執行 `./artisan migrate` 後，可勾選檔案批次刪除。`DELETE /media` 接受 `{"ids":[1,2]}`，要求 1～100 個不重複的正整數。批次刪除與清理均需要 `admin.media.view` 和 `admin.media.delete`。範圍外或缺少的檔案回傳 404，仍有後台引用時回傳 409，整批保留。
 
 單筆與批次刪除先在交易內移除附件並登記磁碟清理，再刪除實際檔案。204 表示清理完成；202 的 `data.pending` 列出尚未清理的編號，此時附件已不可下載。修復儲存問題後在媒體庫按「重試清理」，或用 `GET /media/cleanup` 取得目前可處理的前 100 個編號，向 `POST /media/cleanup` 提交 `{"ids":[2]}`。重試不接受儲存路徑。

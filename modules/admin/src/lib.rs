@@ -35,6 +35,8 @@ mod media_cleanup_migration;
 mod media_folders;
 #[path = "../database/migrations/2026_12_19_000012_create_admin_media_folders.rs"]
 mod media_folders_migration;
+#[path = "../database/migrations/2026_12_19_000014_add_admin_media_metadata.rs"]
+mod media_metadata_migration;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
 mod media_migration;
 #[path = "../database/migrations/2026_12_19_000011_create_admin_media_references.rs"]
@@ -89,6 +91,8 @@ impl ServiceProvider for AdminModuleProvider {
             self.load_migrations_from(app, media_folders_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, media_cleanup_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, media_metadata_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, organization_migration::ENTRIES)
                 .await?;
