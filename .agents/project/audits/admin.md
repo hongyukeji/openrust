@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 管理包、博客和论坛停用与原位重装 {#admin-reinstall}
+
+- 基线 `b456045e0` 加本批测试与三语说明。复用框架安装器及[上次往返](#module-roundtrip)，未新增命令。守卫 `admin-relations` 在 `target/tmp/admin-relations/roundtrip53` 隔离快照逐个运行 `python3 -B tests/extension_management_acceptance.py --feature <名称>`。`admin`、`admin-api`、`blog`、`forum` 的退出码均为 0。每组使用独立 SQLite，安装、构建、迁移、`admin:user 1` 授权、停用、重编、原位重装及再构建，核对实际 HTTP 和 `install:list`。界面仅完整后台可用，启用时会话端点返回 CSRF，停用重编后对应入口 404。重装后角色关联、迁移账本、夹具行以及自定义配置、路由、迁移和锁文件仍在。
+- 核对 `uninstall:admin --api-only`、管理包和模块各自的停用预览不写清单，实际非交互停用及重复停用。完整后台、博客、论坛各自启用时，预览和实际停用底层 API 都返回 1，提示 `default → 当前依赖方 → admin-api`，清单逐字节未变。首轮重复传 `--no-interaction` 得到参数错误 2，移除夹具重复参数后复验，未放宽退出码。
+- `admin-modules-docs` 内容、VitePress 构建、浏览器和范围检查退出 0，两种基址各 6927 条锚点。日志 `target/tmp/admin-relations/{ext53-*,extension-management-*,docs53}.log`。此前碰到空间停线，守卫在锁释放后清理约 63.88 GB 构建产物并恢复。未对业务库、生产 Worker 或外部服务操作。本轮停用矩阵仅 SQLite，不代替三库业务回归或用户现场验收。
+
 ## 2026-12-20 博客、论坛只读作者关联 {#resource-author}
 
 - 起点 `7d8913000`。参照 [Filament 关联列](https://filamentphp.com/docs/4.x/tables/columns/overview) 和框架现有 `BelongsTo`，两模块在列表、详情和导出读取 `users.name`，当前资源和关联查询均限本人。作者仅由服务端创建时写入，提交 `author` 或 `author_id` 被拒绝，关联只返回姓名。独立接口的 `author` 是可空字符串。此项没有扩大跨作者审稿权限，也没有提供作者筛选。

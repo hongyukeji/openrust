@@ -27,6 +27,14 @@ If the application has no users yet, replace the last command with `./artisan ad
 
 Run `./artisan admin:user` in a terminal to enter an existing user ID and confirm the grant. For automated deployments use `./artisan admin:user 42 --no-interaction`. Omitting the ID in this mode fails.
 
+### Disable and reinstall {#disable-reinstall}
+
+Run `./artisan install:list` to compare the manifest with the running binary. Preview with `./artisan uninstall:admin --dry-run` for the full panel or `./artisan uninstall:admin --api-only --dry-run` for an explicit API-only installation. Blog, Forum and the full panel all need `admin-api`. Stop each dependent feature first if you want to remove the API. Disabling just `admin` keeps the API available if another feature still needs it.
+
+Drain outstanding jobs and stop all application instances, producers, schedulers and workers before confirming `--offline`. Follow the [package instructions](../digging-deeper/packages.md) to include additional queue connections. For the full panel run `./artisan uninstall:admin --offline --no-interaction`. For API-only mode add `--api-only`. Run `cargo build --locked`, check `install:list` and restart your services. The command keeps role assignments, migration history, data and published files. Remove any obsolete public assets from your deployment separately.
+
+To restore the panel, repeat the original installation, rebuild and run pending migrations. Existing administrators keep their assignments. Check permissions before granting any new capabilities.
+
 ### Recover an administrator password {#password-recovery}
 
 An operator with application shell access can run `./artisan admin:reset-password 42`. Replace 42 with the user ID of an active built-in administrator. Enter the new password twice and confirm. The default is to cancel. Input is hidden. The password must meet the panel policy, fit in 72 bytes and differ from the previous one. The command rejects password arguments, pipes and non-interactive use.

@@ -27,6 +27,14 @@ Cargo 套件名為 `openrust-admin`，Rust 中使用 `openrust_admin`。從 `mod
 
 在終端機執行 `./artisan admin:user` 可依提示輸入現有使用者編號並確認授權。自動化部署時使用 `./artisan admin:user 42 --no-interaction`，省略編號會失敗。
 
+### 停用與原位重新安裝 {#disable-reinstall}
+
+用 `./artisan install:list` 比對清單和目前的執行檔。完整後台用 `./artisan uninstall:admin --dry-run` 預覽，單獨安裝的純 API 用 `./artisan uninstall:admin --api-only --dry-run`。部落格、論壇和完整後台都依賴 `admin-api`。若要完全停用 API，先逐一停用依賴它的功能。僅停用 `admin` 時，如果還有依賴方，管理 API 仍然可用。
+
+等候待處理工作全部完成，停止所有應用程式副本、產生工作的一方、排程器和 Worker 後才能確認 `--offline`。使用其他佇列連線時按[擴充套件管理說明](../digging-deeper/packages.md)補齊。完整後台執行 `./artisan uninstall:admin --offline --no-interaction`，純 API 另加 `--api-only`。執行 `cargo build --locked`，核對 `install:list` 後重新啟動服務。角色指派、遷移紀錄、資料和已發布檔案均保留。部署時另行移除不再需要的公開檔案。
+
+恢復時用原安裝命令重新啟用，重新編譯並執行待處理的遷移。已有管理員保留原角色，新增能力按需核對授權。
+
 ### 管理員忘記密碼怎麼辦？ {#password-recovery}
 
 具應用程式終端機權限的維護人員可執行 `./artisan admin:reset-password 42`，將 42 換成未停用的內建管理員使用者編號。輸入兩次新密碼後確認，預設取消。輸入不回顯，遵循後台密碼原則、最多 72 位元組且須與原密碼不同。指令拒絕從參數、管線或非互動模式接收密碼。

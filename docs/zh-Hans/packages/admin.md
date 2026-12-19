@@ -27,6 +27,14 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 在终端运行 `./artisan admin:user` 可按提示输入已有用户编号并确认授权。自动化部署时使用 `./artisan admin:user 42 --no-interaction`，省略编号会失败。
 
+### 停用与原位重装 {#disable-reinstall}
+
+用 `./artisan install:list` 对比清单和当前二进制。完整后台用 `./artisan uninstall:admin --dry-run` 预览，单独安装的纯 API 用 `./artisan uninstall:admin --api-only --dry-run`。博客、论坛和完整后台都依赖 `admin-api`。要完全停用 API，先逐个停用依赖它的功能。仅停用 `admin` 时，如果还有依赖方，管理 API 继续可用。
+
+排空任务，停止所有应用副本、生产者、调度器和 Worker 后才能确认 `--offline`。使用其他队列连接时按[扩展管理说明](../digging-deeper/packages.md)补齐。完整后台执行 `./artisan uninstall:admin --offline --no-interaction`，纯 API 另加 `--api-only`。执行 `cargo build --locked`，核对 `install:list` 后重启服务。角色分配、迁移账本、数据和已发布文件均保留。部署时另行移除不再需要的公开文件。
+
+恢复时用原安装命令重新启用，重编并执行待运行的迁移。已有管理员保留原角色，新增能力按需核对授权。
+
 ### 管理员忘记密码怎么办？ {#password-recovery}
 
 有应用终端权限的维护人员可运行 `./artisan admin:reset-password 42`，将 42 换成未停用的内置管理员用户编号。两次输入新密码后确认，默认取消。输入不回显，遵循后台密码策略、最多 72 字节且必须与原密码不同。命令拒绝从参数、管道或非交互模式接收密码。

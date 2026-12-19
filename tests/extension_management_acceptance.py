@@ -268,6 +268,15 @@ def check_extension(root, feature):
         if feature == "admin":
             assert "完整后台已启用" in artisan(old, "install:admin", "--api-only", expected=1)
             assert installed == manifest.read_bytes()
+        if feature in {"admin", "blog", "forum"}:
+            # 管理 API 仍由界面或业务模块启用。预览和实际停用都应给出依赖路径。
+            for arguments in [
+                ("uninstall:admin", "--api-only", "--dry-run"),
+                ("uninstall:admin-api", "--offline"),
+            ]:
+                denial = artisan(old, *arguments, expected=1)
+                assert f"default → {feature} → admin-api" in denial, denial
+                assert manifest.read_bytes() == installed
         assert f"{feature}: 已启用，待重编译" in artisan(old, "install:list")
 
         build()
@@ -363,7 +372,13 @@ def check_extension(root, feature):
                     if worker.poll() is None:
                         worker.terminate()
                         worker.wait(timeout=15)
-        artisan(binary, f"uninstall:{feature}", *dependency_flags)
+        if admin_host:
+            command = ("uninstall:admin", "--api-only") if feature == "admin-api" else (f"uninstall:{feature}",)
+            artisan(binary, *command, "--dry-run")
+            assert installed == manifest.read_bytes()
+            artisan(binary, *command, *dependency_flags)
+        else:
+            artisan(binary, f"uninstall:{feature}", *dependency_flags)
         disabled = manifest.read_bytes()
         if feature in {"blog", "forum"}:
             artisan(binary, "module:disable", feature, *dependency_flags)
