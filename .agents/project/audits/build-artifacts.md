@@ -1,5 +1,15 @@
 # 构建产物增长排查与约束
 
+## 2026-12-19 分阶段验收与缓存复用
+
+macOS arm64、Rust 1.100.0，在 `8d19be52a` 隔离快照叠加本次守卫改动。下列 Cargo 实测均设 `CARGO_PROFILE_DEV_DEBUG=0`，同组两轮保持源码、工作流和编译参数一致。数值是本机两轮墙钟耗时，包含并行负载和启动开销，不代表其他项目或变更后的耗时。
+
+- 复跑入口为 `python3 -B tests/build_guard.py --workflow <固定工作流> --source <项目内隔离快照> <选项>`。使用 `--final-checks` 两轮全仓格式与严格 Clippy 均通过，格式分别为 8.24、14.53 秒，Clippy 分别为 258.10、5.63 秒。
+- `--package openrust-blade-compiler --all-features --test blocks` 两轮均通过 3 项测试，Clippy 与测试阶段合计 2.17、0.43 秒。第二轮无重新编译，仍执行全部选定测试。
+- 另在本地 Admin 迁移后快照 `d4cc38060` 叠加守卫，用独立工作流执行 `--package openrust-admin --all-features`。首轮 Clippy 134.83 秒、测试含编译 186.11 秒，复跑分别为 1.36 和 2.86 秒。两轮均通过 49 项，原有后台、消息中心和设置页手工预览 3 项忽略。该比较不含 API 构建和 HTTP 验收，不能据此推算修改源码后的提速。
+- 独立双包夹具仅选正常包时通过，全仓严格检查捕获另一包的未使用函数并返回 101，修正后通过。将已验包改成失败测试后，复用同一缓存仍返回 101。守卫调用空 Python 子进程各 5 次，等待耗时中位数从 0.507 降至 0.021 秒。
+- `-- python3 -B tests/build_guard_test.py` 通过 32 项，跳过 Windows Job 专项 1 项。隔离模拟验证 32 GB 停线、退出码、协作锁和清理边界。未在 Windows 原生环境复验。实现沿用 [Cargo 构建缓存](https://doc.rust-lang.org/cargo/reference/build-cache.html)和[包与测试选择](https://doc.rust-lang.org/cargo/commands/cargo-test.html)，不缓存通过结论。
+
 2026-11-21，用户要求查明编译产物持续增长、既有清理规定为何没有阻止，并落实预防。
 
 ## 停线自动清理的长期授权（2026-11-21）
