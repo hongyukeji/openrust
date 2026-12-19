@@ -331,6 +331,24 @@ def run(root, args):
         assert not next(d for d in json.loads(request(org))['data']['departments'] if d['id']==leaf)['enabled']
         request(dept_status,204,{'enabled':True},token,'PUT')
         assert {e.get('action') for e in json.loads(request(api+'audit?event=admin.api.organization.status'))['data']['items'] if e['status']==204}=={'enable','disable'}
+        company_status=f'{org}/companies/{other_company}/status'
+        position_status=f'{org}/positions/{reporter_position}/status'
+        request(f'{org}/companies/{company}/status',409,{'enabled':False},token,'PUT')
+        for url in (company_status,position_status):
+            request(url,422,{'enabled':False,'name':'Changed'},token,'PUT')
+            request(url,204,{'enabled':False},token,'PUT')
+        org_data=json.loads(request(org))['data']
+        assert [c['name'] for c in org_data['companies'] if not c['enabled']]==['External']
+        assert [p['name'] for p in org_data['positions'] if not p['enabled']]==['Reporter']
+        request(org+'/departments',409,dict(name='Blocked',organization_id=other_company),token)
+        request(leaf_path,409,dict(name='Desk',organization_id=other_company,parent_id=0),token,'PUT')
+        request(org+f'/members/2/{leaf}/{reporter_position}',409,{},token,'PUT')
+        for url in (company_status,position_status):
+            request(url,204,{'enabled':True},token,'PUT')
+        events=json.loads(request(api+'audit?event=admin.api.organization.status'))['data']['items']
+        for kind,record in [('company',other_company),('position',reporter_position)]:
+            for action in ('enable','disable'):
+                assert any(e.get('action')==f'{action}_{kind}' and e['record']==record for e in events)
         for bad in ({'leader_id':2},{'leader_id':-1,'original':0},{'leader_id':2,'original':0}):
             request(leader,422,bad,token,'PUT')
         for bad in (-1,1000000,1.5):
@@ -415,6 +433,7 @@ def run(root, args):
         assert not matching['data']['items'][0]['role_ids']
         jobs=org+f'/members/2/{leaf}/{reporter_position}'
         request(jobs,204,{},csrf,'PUT')
+        request(position_status,409,{'enabled':False},csrf,'PUT')
         request(dept_status,409,{'enabled':False},csrf,'PUT')
         second_position=create_node('positions','Proofreader',department_id=leaf)
         extra_job=org+f'/members/2/{leaf}/{second_position}'
@@ -1278,6 +1297,19 @@ def run(root, args):
                 page.locator('.dept-status').click()
                 page.locator('.ant-popconfirm .ant-btn-primary').click()
                 expect(page.locator('.dept-status')).to_have_count(0)
+                for tab,name in [('U07','External'),('U09','Reporter')]:
+                    page.goto(base+'/admin?tab=page-'+tab)
+                    page.locator('.org-filters input.ant-input').first.fill(name)
+                    page.locator('.org-status').click()
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                    expect(page.locator('.org-status')).to_have_text('Enable')
+                    page.reload()
+                    page.locator('.org-status-filter').click()
+                    page.locator('.ant-select-item-option:visible').filter(has_text='Disabled').click()
+                    expect(page.locator('tbody')).to_contain_text(name)
+                    page.locator('.org-status').click()
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                    expect(page.locator('.org-status')).to_have_count(0)
                 page.goto(base+'/admin?tab=page-S05')
                 expect(page.locator('.mail-settings #from_address')).to_have_value('team@example.test')
                 page.locator('.mail-settings #from_name').fill('Draft')
@@ -1658,6 +1690,8 @@ def run(root, args):
         request(roster,403)
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(dept_status,403,{'enabled':False},login['csrf_token'],'PUT')
+        for url in (company_status,position_status):
+            request(url,403,{'enabled':False},login['csrf_token'],'PUT')
         request(api + 'todos', 403)
         request(api + 'audit', 403)
         request(api + 'settings/ui_brand', 403)

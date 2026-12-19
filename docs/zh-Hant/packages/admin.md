@@ -220,6 +220,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 部門預設啟用。依部門狀態篩選時，清單顯示相符部門的完整路徑。向 `PUT /organization/departments/2/status` 提交 `{"enabled":false}` 停用，提交 `true` 可恢復。需要 `admin.organization.manage`。仍有下級部門、負責人、任職或指定部門資料權限引用時傳回 409，請先完成遷移和交接。停用後保留職位定義，禁止新增下級、綁定職位或分配成員。`GET /roles/scopes` 不列出已停用部門，直接提交其編號傳回 404。
 
+組織和職位也支援依狀態篩選。升級後執行 `./artisan migrate`，原記錄預設啟用。使用 `admin.organization.manage` 向 `PUT /organization/companies/1/status` 或 `PUT /organization/positions/3/status` 提交 `{"enabled":false}` 停用，改為 `true` 恢復。組織仍有部門（含已停用部門）或職位仍有任職時傳回 409。停用後無法向該組織新增或遷入部門，也無法向該職位分配人員。操作保留原編號，不修改角色或資料範圍。
+
 在 `Resource::scope` 使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查詢擁有者與目前使用者至少共有一個部門的報表。未任職時結果為空。職位不授予操作權限，新增時仍須在 `creating` 設定可信任的擁有者並驗證任職資格。
 
 ## Excel 匯入匯出 {#excel}

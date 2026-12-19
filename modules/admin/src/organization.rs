@@ -16,10 +16,7 @@ const ASSIGNMENTS: &str = "admin_assignments";
 
 pub(super) fn routes(router: &mut Router) {
     router
-        .put(
-            "/organization/departments/{record}/status",
-            department_status,
-        )
+        .put("/organization/{kind}/{record}/status", status)
         .name("admin.api.organization.status")
         .can(MANAGE, &[]);
     router
@@ -106,8 +103,8 @@ async fn names(table: &str) -> Result<Vec<Value>, HttpError> {
             item["parent_id"] = json!(row.try_get::<i64>("parent_id")?);
             item["sort_order"] = json!(row.try_get::<i64>("sort_order")?);
             item["leader_id"] = json!(row.try_get::<i64>("leader_id")?);
-            item["enabled"] = json!(row.try_get::<i64>("enabled")? != 0);
         }
+        item["enabled"] = json!(row.try_get::<i64>("enabled")? != 0);
         if let Some((_, key)) = parent(table) {
             let id = row.try_get::<i64>(key)?;
             if id > 0 {
@@ -246,9 +243,10 @@ async fn member_counts(data: &mut Value, kind: &str, column: &str) -> Result<(),
     Ok(())
 }
 
-fn department_status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+fn status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let department = id(request, "record")?;
+        let (target, key) = table(request)?;
+        let record = id(request, "record")?;
         let body = request.json_field(None).await?.unwrap_or_default();
         let enabled = body["enabled"]
             .as_bool()
@@ -256,25 +254,30 @@ fn department_status(request: &mut Request) -> HttpFuture<'_, Result<Response, H
             .ok_or_else(|| openrust::abort(422))?;
         let mut tx = Db::begin_transaction().await?;
         let row = tx
-            .table("admin_departments")
-            .r#where("id", "=", department)
+            .table(target)
+            .r#where("id", "=", record)
             .lock_for_update()
             .first_row()
             .await?
             .ok_or(HttpError::NotFound)?;
         // 禁止静默撤销任职或改变角色范围。岗位定义保留，重新启用后可继续分配。
         if !enabled {
-            if row.try_get::<i64>("leader_id")? != 0 {
+            if target == "admin_departments" && row.try_get::<i64>("leader_id")? != 0 {
                 return Err(openrust::abort(409).into());
             }
-            for (table, column) in [
-                ("admin_departments", "parent_id"),
-                (ASSIGNMENTS, "department_id"),
-                ("admin_scope_departments", "department_id"),
-            ] {
+            let references: &[(&str, &str)] = match target {
+                "admin_organizations" => &[("admin_departments", key)],
+                "admin_positions" => &[(ASSIGNMENTS, key)],
+                _ => &[
+                    ("admin_departments", "parent_id"),
+                    (ASSIGNMENTS, "department_id"),
+                    ("admin_scope_departments", "department_id"),
+                ],
+            };
+            for &(table, column) in references {
                 if tx
                     .table(table)
-                    .r#where(column, "=", department)
+                    .r#where(column, "=", record)
                     .exists()
                     .await?
                 {
@@ -282,8 +285,8 @@ fn department_status(request: &mut Request) -> HttpFuture<'_, Result<Response, H
                 }
             }
         }
-        tx.table("admin_departments")
-            .r#where("id", "=", department)
+        tx.table(target)
+            .r#where("id", "=", record)
             .update(Values::new().set("enabled", i64::from(enabled)))
             .await?;
         tx.commit().await?;
@@ -292,8 +295,15 @@ fn department_status(request: &mut Request) -> HttpFuture<'_, Result<Response, H
             .parts_mut()
             .extensions
             .insert(openrust_admin::panel::ActionInfo(
-                if enabled { "enable" } else { "disable" },
-                vec![department],
+                match (target, enabled) {
+                    ("admin_organizations", true) => "enable_company",
+                    ("admin_organizations", false) => "disable_company",
+                    ("admin_positions", true) => "enable_position",
+                    ("admin_positions", false) => "disable_position",
+                    (_, true) => "enable",
+                    (_, false) => "disable",
+                },
+                vec![record],
             ));
         Ok(Response::no_content())
     })
@@ -477,7 +487,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .first_row()
                 .await?
                 .ok_or(HttpError::NotFound)?;
-            if parent_table == "admin_departments" && parent.try_get::<i64>("enabled")? == 0 {
+            if parent.try_get::<i64>("enabled")? == 0 {
                 return Err(openrust::abort(409).into());
             }
         }
@@ -686,12 +696,13 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 .first_row()
                 .await?
                 .ok_or(HttpError::NotFound)?;
+            if table != "users" && request.method() == "PUT" && row.try_get::<i64>("enabled")? == 0
+            {
+                return Err(openrust::abort(409).into());
+            }
             if table == "admin_departments" {
                 grouped = row.try_get::<i64>("organization_id")? > 0;
                 is_leader = row.try_get::<i64>("leader_id")? == user;
-                if request.method() == "PUT" && row.try_get::<i64>("enabled")? == 0 {
-                    return Err(openrust::abort(409).into());
-                }
             }
             if table == "admin_positions" && request.method() == "PUT" {
                 let bound = row.try_get::<i64>("department_id")?;

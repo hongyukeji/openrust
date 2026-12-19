@@ -220,6 +220,8 @@ Choose Make lead on a department and select a direct member. `GET /organization`
 
 Departments start enabled. Filtering by status shows the full paths of matching departments. Send `{"enabled":false}` to `PUT /organization/departments/2/status` to disable one, or set `enabled` to `true` to restore it. This requires `admin.organization.manage`. Move child departments and clear the lead, assignments and explicit data scope references first or the request returns 409. Disabled departments retain existing position definitions but cannot receive new subdepartments, positions or assignments. `GET /roles/scopes` omits disabled departments; submitting their IDs returns 404.
 
+Filter organizations and positions by status. Run `./artisan migrate` after upgrading. Existing records start enabled. With `admin.organization.manage`, send `{"enabled":false}` to `PUT /organization/companies/1/status` or `PUT /organization/positions/3/status` to disable a record. Set `enabled` to `true` to restore it. Organizations with any departments (even disabled ones) and positions with assignments return 409 on disable. You cannot create or move departments into a disabled organization or assign people to a disabled position. IDs, roles and data scopes are preserved.
+
 In `Resource::scope`, return `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)` to include only reports whose owner shares at least one department with the current user. Users without assignments see no rows. Positions grant no action permissions. On creation, check eligibility and set a trusted owner in `creating`.
 
 ## Excel imports and exports {#excel}

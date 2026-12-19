@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U07／U09 组织、岗位启停与任职保护
+
+迁移 `000017_add_admin_organization_position_status` 默认启用旧组织与岗位。复用 `PUT /organization/{kind}/{record}/status`、组织授权和行锁。仍有部门的组织、仍有任职的岗位不能停用；停用后禁止新增或迁入部门、分配任职。管理页按状态筛选，任职选择器排除已停用项，审计区分组织与岗位。
+
+macOS SQLite：纯 API 及 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含冲突、非法字段、撤权、恢复、审计、筛选、刷新及原菜单无整页重载回归。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端及三语检查通过。18889 副本 1440px／390px、重复迁移、回滚与重迁通过。18888 已备份部署 `app-CnolcZ-Y.js`，36 表原字段按行及重复次数比对一致，仅新增迁移记录。岗位旧列查询改用覆盖索引，未排序结果顺序不同。未验跨库并发。
+
 ## 2026-12-19 现场回归：父菜单标题消失与切页闪屏
 
 开发站隔离副本实测：深色侧栏选中父标题为黑字，连续点击用户分组、用户管理、角色管理、权限管理触发 4 次 document 请求。Ant Design 将叶项前景色复用于深底父标题，菜单分组又截断了 Layout 的冒泡处理。改由 Menu 接管普通激活并单独指定父标题颜色，保留原生修饰键链接及独立编辑页离开确认。

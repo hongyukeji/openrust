@@ -52,6 +52,8 @@ mod operations;
 mod organization;
 #[path = "../database/migrations/2026_12_18_000002_create_admin_organization.rs"]
 mod organization_migration;
+#[path = "../database/migrations/2026_12_19_000017_add_admin_organization_position_status.rs"]
+mod organization_position_status_migration;
 #[path = "../database/migrations/2026_12_18_000005_create_admin_organizations.rs"]
 mod organizations_migration;
 mod role_api;
@@ -111,6 +113,8 @@ impl ServiceProvider for AdminModuleProvider {
             self.load_migrations_from(app, department_management_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, department_status_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, organization_position_status_migration::ENTRIES)
                 .await?;
             #[cfg(feature = "settings")]
             brand::boot(app).await?;
