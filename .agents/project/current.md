@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 已验 SQS 单独启用时的类型化派发，FIFO 和标准队列分组、去重与延迟拒绝通过本机协议检查。三库普通超时验收 `5d17baaa5` 已推送。继续隔离进程硬超时，AWS 托管服务另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)
+
 2026-12-19 P0-04／LR-04 普通超时在 SQLite、MySQL、PostgreSQL 均已验重试、终态回调和嵌套批次恢复。独立 Worker 退出后等待原租约到期，父批次保留 150 毫秒时限。硬超时与 SQS 去重仍待验。启动校验 `bb6c3f8be`、调度与 S3 夹具 `e57650ad6` 已推送 origin/main。[超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)
 
 2026-12-19 P0-04／LR-04 队列启动校验。公开 `queue::validate` 使用类型化配置，应用缺省保留隐式 sync。最终回调注册的驱动可用，错误连接、表名与重名会阻止启动。Windows x64 已验 HTTP、Artisan、独立 Worker 及 SQLite 限定表名。默认事务修复 `6e2afef4a` 已在 origin/main。剩余超时回调、独立扩展及候选制品按[派发账本](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)接续。

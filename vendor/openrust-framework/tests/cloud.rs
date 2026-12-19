@@ -759,6 +759,16 @@ mod agent {
     }
 }
 
+#[derive(openrust::queue::Queueable)]
+struct OrderSubmitted;
+
+#[openrust::queue::job(name = "test.orders.submitted")]
+impl OrderSubmitted {
+    async fn handle(self) -> openrust::Result<()> {
+        panic!("派发到远程队列时不应在本进程执行任务")
+    }
+}
+
 #[tokio::test]
 async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement() {
     use axum::{body::Bytes, extract::State};
@@ -916,6 +926,30 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
     fifo.push(&missing, Some("https://sqs.test/account/standard"))
         .await
         .unwrap();
+    const TYPED_FIFO: &str = "https://sqs.test/account/orders.fifo";
+    const STANDARD: &str = "https://sqs.test/account/standard";
+    app.app()
+        .scope(async {
+            use openrust::{queue, time::ToSpan};
+            let order = |url| {
+                queue::dispatch(OrderSubmitted)
+                    .on_connection("fifo")
+                    .on_queue(url)
+                    .on_group("orders")
+            };
+            for _ in 0..2 {
+                order(TYPED_FIFO)
+                    .deduplication_id("order-42")
+                    .await
+                    .unwrap();
+            }
+            order(TYPED_FIFO).await.unwrap();
+            order(TYPED_FIFO).await.unwrap();
+            order(TYPED_FIFO).deduplication_id("").await.unwrap();
+            order(STANDARD).deduplication_id("order-42").await.unwrap();
+            assert!(order(TYPED_FIFO).delay(1.seconds()).await.is_err());
+        })
+        .await;
     let calls = &state.lock().unwrap().calls;
     let sends: Vec<_> = calls
         .iter()
@@ -938,6 +972,29 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
     assert_eq!(fifo_sends[0].1["MessageDeduplicationId"], "order-17");
     assert_eq!(fifo_sends[1].1["MessageDeduplicationId"], "order-17");
     assert!(fifo_sends[2].1.get("MessageDeduplicationId").is_none());
+    let orders: Vec<_> = calls
+        .iter()
+        .filter(|(action, body)| action == "SendMessage" && body["MessageGroupId"] == "orders")
+        .map(|(_, body)| body)
+        .collect();
+    assert_eq!(orders.len(), 6);
+    assert!(
+        orders[..5]
+            .iter()
+            .all(|body| body["QueueUrl"] == TYPED_FIFO)
+    );
+    assert_eq!(orders[0]["MessageDeduplicationId"], "order-42");
+    assert_eq!(orders[1]["MessageDeduplicationId"], "order-42");
+    for body in &orders[2..4] {
+        assert!(!body["MessageDeduplicationId"].as_str().unwrap().is_empty());
+    }
+    assert_ne!(
+        orders[2]["MessageDeduplicationId"],
+        orders[3]["MessageDeduplicationId"]
+    );
+    assert!(orders[4].get("MessageDeduplicationId").is_none());
+    assert_eq!(orders[5]["QueueUrl"], STANDARD);
+    assert!(orders[5].get("MessageDeduplicationId").is_none());
     assert!(calls.iter().any(|(name, _)| name == "SendMessage"));
     assert!(calls.iter().any(|(name, _)| name == "ReceiveMessage"));
     assert_eq!(
@@ -952,6 +1009,7 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
             q == "https://sqs.test/account/default-env"
                 || q == "https://sqs.test/account/priority-env"
                 || q == "https://sqs.test/account/events.fifo"
+                || q == TYPED_FIFO
                 || q == "https://sqs.test/account/standard"
         })
     }));
