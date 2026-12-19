@@ -724,7 +724,10 @@ async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
         .make::<dyn openrust::contracts::config::Repository>()
         .await
         .unwrap()
-        .set("admin.login_fields", json!(["username", "phone", "name"]))
+        .set(
+            "admin.login_fields",
+            json!(["email", "username", "phone", "name"]),
+        )
         .unwrap();
     for (login, password, status) in [
         ("root", "wrong", 401),
@@ -1055,7 +1058,7 @@ async fn member_identifiers_require_opt_in_and_remain_unambiguous() {
         .await
         .unwrap();
     config
-        .set("admin.login_fields", json!(["username", "phone"]))
+        .set("admin.login_fields", json!(["email", "username", "phone"]))
         .unwrap();
     let admin = Client::login(&mut app, "admin@example.test").await;
     app.call(admin.request(

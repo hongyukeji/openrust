@@ -11,7 +11,7 @@ import { Overview } from './overview'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
+import { Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
@@ -530,7 +530,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         <Typography.Title level={2}>{challenge?text.verify:ui.welcome}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
         {session.authenticated ?
-            <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> :
+            <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> : !identifiers.length ? <Alert type="error" title={noLoginMethod}/> :
             <Form key={challenge ? (recovery ? 'recovery' : 'code') : 'login'} size="large" requiredMark={false} layout="vertical" onFinish={login}>
                 {challenge ? <>
                     {recovery ? <Form.Item label={text.recovery} name="recovery_code" rules={[{required:true}]}><Input.Password autoComplete="off"/></Form.Item> :
@@ -681,21 +681,31 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     </>
 }
 
-const [modeLabel,configured,emailOnly,modeNote,hostNote,effectiveLabel]=language==='zh-Hans'?
-    ['内置登录方式','跟随部署配置','仅邮箱','邮箱始终可用。只能使用部署时已开放的标识，保存后从下次登录生效。','当前由宿主管理登录，内置登录方式不生效。','保存后可使用']:language==='zh-Hant'?
-    ['內建登入方式','跟隨部署設定','僅電子郵件','電子郵件始終可用。只能使用部署時已開放的識別欄位，儲存後從下次登入生效。','目前由宿主管理登入，內建登入方式不生效。','儲存後可使用']:
-    ['Built-in sign-in methods','Use deployment settings','Email only','Email stays available. Only identifiers enabled by the deployment can be used. Changes apply at the next sign-in.','The host manages sign-in. Built-in methods do not apply.','After saving']
-const modeNames:Record<string,string>={configured,email:emailOnly,email_username:loginLabel(['email','username']),email_phone:loginLabel(['email','phone'])}
+const [modeLabel,configured,modeNote,hostNote,effectiveLabel,noLoginMethod,chooseMethod]=language==='zh-Hans'?
+    ['内置登录方式','跟随部署配置','可多选。请确认管理员已绑定所选的登录标识，保存后从下次登录生效。','当前由宿主管理登录，内置登录方式不生效。','保存后可使用','没有可用的登录方式，请联系管理员。','请至少选择一种登录方式']:language==='zh-Hant'?
+    ['內建登入方式','跟隨部署設定','可複選。請確認管理員已綁定所選的登入識別欄位，儲存後從下次登入生效。','目前由宿主管理登入，內建登入方式不生效。','儲存後可使用','沒有可用的登入方式，請聯絡管理員。','請至少選擇一種登入方式']:
+    ['Built-in sign-in methods','Use deployment settings','Choose one or more methods. Check that administrators have a selected identifier. Changes apply at the next sign-in.','The host manages sign-in. Built-in methods do not apply.','After saving','No sign-in method is available. Contact your administrator.','Select at least one sign-in method']
+function selectedMethods(context:LoginContext,mode:string){
+    return context.configured_fields.filter(field=>mode==='configured'||mode.split('_').includes(field))
+}
+function LoginMethods({context,disabled,value='configured',onChange,id}:{context:LoginContext;disabled:boolean;value?:string;onChange?:(value:string)=>void;id?:string}){
+    const selected=selectedMethods(context,value)
+    const encode=(keys:string[])=>['email','username','phone'].filter(key=>keys.includes(key)).join('_')
+    return <Space id={id} orientation="vertical" className="login-methods">
+        <Space><Switch aria-label={configured} checked={value==='configured'} disabled={disabled} onChange={useDefaults=>onChange?.(useDefaults?'configured':encode(selected))}/>{configured}</Space>
+        <Checkbox.Group value={selected} onChange={keys=>onChange?.(encode(keys))} options={['username','phone','email'].map(key=>({label:loginLabel([key]),value:key,disabled:disabled||!context.configured_fields.includes(key)}))}/>
+    </Space>
+}
 function loginModeInput(field:Field,context:LoginContext|undefined,disabled:boolean){
-    return <Form.Item key={field.name} label={modeLabel} name={field.name} extra={context?.host_login?hostNote:modeNote}>
-        <Select disabled={disabled||context?.host_login} options={field.options?.map(([value])=>({value,label:modeNames[value],disabled:value.startsWith('email_')&&!context?.configured_fields.includes(value.slice(6))}))}/>
+    return <Form.Item key={field.name} label={modeLabel} name={field.name} extra={context?.host_login?hostNote:modeNote} rules={[{required:true,message:chooseMethod}]}>
+        <LoginMethods disabled={disabled||!context||context.host_login} context={context??{host_login:false,configured_fields:[]}}/>
     </Form.Item>
 }
 function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginContext}){
     const {password_min:min,attempts,decay_seconds:seconds}=values
     const impact=language==='zh-Hans'?`后台新密码至少 ${min} 个字符，已有密码继续有效。内置登录按账号和 IP 在 ${seconds} 秒内最多允许 ${attempts} 次失败。宿主接管登录时使用宿主的限流规则。`:language==='zh-Hant'?`後台新密碼至少 ${min} 個字元，已有密碼繼續有效。內建登入依帳號與 IP 在 ${seconds} 秒內最多允許 ${attempts} 次失敗。宿主接管登入時使用宿主的限流規則。`:`New Admin passwords require ${min} characters. Existing passwords remain valid. Built-in login allows ${attempts} failures per account and IP in ${seconds} seconds. Host login uses its own limits.`
-    const fields=context?.configured_fields.filter(field=>field==='email'||values.login_mode==='configured'||values.login_mode===`email_${field}`)
-    return <Alert type="info" showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<strong className="login-impact">{effectiveLabel}: {loginLabel(fields)}</strong>}/>
+    const fields=context&&selectedMethods(context,String(values.login_mode))
+    return <Alert type="info" showIcon style={{marginBottom:18}} title={impact} description={fields&&!context?.host_login&&<strong className="login-impact">{effectiveLabel}: {fields.length?loginLabel(fields):chooseMethod}</strong>}/>
 }
 
 const [layoutLabel,markLabel,brandHint]=language==='zh-Hans'?['默认布局','工作区账号水印','刷新后生效。桌面布局可由个人偏好覆盖；水印显示当前账号编号。']:language==='zh-Hant'?['預設版面配置','工作區帳號浮水印','重新整理後生效。個人偏好可覆寫桌面配置；浮水印顯示目前帳號編號。']:['Default layout','Workspace account watermark','Reload to apply. Personal preferences override the desktop layout. The watermark shows the signed-in account ID.']

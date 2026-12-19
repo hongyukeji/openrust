@@ -31,7 +31,7 @@ cargo build --locked
 
 如果还要允许内置管理员维护登录标识，在同一配置中显式加入 `"member_fields": ["username", "phone"]`。仅 `login_fields` 同时启用的用户名和手机号可维护。使用宿主验证手机号或找回密码时，请由宿主维护该字段。`GET /roles/members` 的 `data.member_fields` 列出可写标识。新增或修改成员时随 `name` 提交，省略保留原值。用户名为 1～64 个字符，以字母（含汉字）或下划线开头，后续还可用数字、点和连字符；手机号为 7～15 位数字，可带前导 `+`。与其他账号的登录标识冲突返回 409。
 
-直接登录时，`GET /session` 的 `data.login_fields` 列出可用标识。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，也可沿用 `email` 和 `password`。邮箱始终可用。若同一输入匹配多个用户，登录返回 401。同一账号的三种登录方式共享密码失败限流。
+直接登录时，`GET /session` 的 `data.login_fields` 列出可用标识。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，只有启用邮箱登录时才可沿用 `email` 和 `password`。若同一输入匹配多个用户，登录返回 401。同一账号的三种登录方式共享密码失败限流。
 
 ## 使用 Fortify 登录 {#fortify}
 
@@ -100,7 +100,9 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在“注册与安全”管理后台内置登录的失败次数与限流窗口，以及新密码的最小长度。升级后按上文同步管理员权限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改和恢复还需 `admin.settings.ui_security.update`。PATCH 时提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。长度允许 12～32 个字符（仍有 72 字节上限），失败次数 2～5 次，窗口 60～900 秒。默认值为 12、5、60。
 
-在「注册与安全」选择内置登录方式。`GET /settings/ui_security` 的 `context.configured_fields` 是部署允许的标识。提交 `values` 为 `{"login_mode":"email"}` 可限制为仅邮箱；`email_username`、`email_phone` 分别保留邮箱及已配置的用户名或手机号。默认值 `configured` 跟随部署。保存后影响下次登录，不修改账号资料或已有会话。`context.host_login` 为真时由宿主管理登录，内置策略不生效。
+在“注册与安全”勾选用户名、手机号、邮箱中的一项或多项。三个标识共支持七种非空组合，登录页共用一个输入框。手机号配合密码使用。关闭邮箱登录不会移除账号邮箱。`admin.login_fields` 未设置或为空列表时默认仅邮箱；显式配置 `["username","phone"]` 时不再自动加入邮箱。升级时如需保留邮箱登录，请把 `email` 加入列表。
+
+`GET /settings/ui_security` 返回部署允许的 `context.configured_fields`。提交 `values` 如 `{"login_mode":"username_phone"}`；可选 `username`、`phone`、`email`、`username_phone`、`email_username`、`email_phone`、`email_username_phone`，默认 `configured` 跟随部署。生效方式取所选项与部署配置的交集；没有可用方式时保存返回 422。变更从下次登录生效，先确认管理员已绑定相应标识。若后续部署移除所有已选方式，需恢复配置，不会自动开放邮箱。`context.host_login` 为真时由宿主管理登录。
 
 在“邮件与短信”启用后台 SMTP 并保存发件邮箱和名称。先在宿主配置 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 和凭据），按部署流程刷新配置缓存并重启。此渠道默认关闭，发件人默认取 `mail.from`，不改宿主默认邮件器。后台不接收或返回 SMTP 密码、连接串或主机。
 

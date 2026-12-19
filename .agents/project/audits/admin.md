@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03／S06 登录方式自由组合
+
+按用户要求取代先前的邮箱必选限制。参考 [django-allauth 的 LOGIN_METHODS 集合](https://github.com/pennersr/django-allauth/blob/main/allauth/account/app_settings.py) 和 [authentik 的多字段识别](https://github.com/goauthentik/authentik/blob/main/authentik/stages/identification/models.py)，设置和参数页共用复选框，登录时使用单一输入框和宿主 Guard。显式 `admin.login_fields` 不再自动追加邮箱，旧站若仍需邮箱登录须在列表中列出。选择与部署取交集，空交集拒绝保存；后续部署移除所有选项时拒绝登录，不回退到邮箱。账号邮箱仍作内部账号键，保留冲突检查和共享限流。
+
+macOS SQLite：纯 API 和完整 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含空选、部署限制、刷新、修订冲突、撤权及审计。单夹具超过真实登录限流后按含邮箱与不含邮箱分开验证，模块全特性 36 通过、3 忽略，含单标识、两两组合、旧邮箱字段拒绝和宿主接管。两包严格 Clippy、格式、前端、三语检查通过。18889 副本 1440px／390px 交替验证七种组合保存、刷新、登录标签，实登仅用户名、仅手机、用户名或手机和三者全开。18888 `app-BdJxk0aA.js`，36 表核对通过，当前跟随部署开放三项。未验外部认证服务或短信验证码。
+
 ## 2026-12-19 U06 选择核验用户
 
 `GET /roles/scopes/users` 复用 `authorized` 和 `user_page`，只返回编号和姓名，包含本人和无后台准入的核验对象。按姓名或编号分页检索，保留直接输入编号；切换对象清除上次结果。名单读取遵循普通 GET 策略，核验记录数仍走已审计的 `scopes.effective`，不切换身份。

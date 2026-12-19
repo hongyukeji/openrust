@@ -63,6 +63,15 @@ async fn settings_preview() {
 
 #[tokio::test]
 async fn login_modes_restrict_configured_identifiers_without_changing_accounts() {
+    check_login_modes(true).await;
+}
+
+#[tokio::test]
+async fn username_and_phone_can_replace_email_sign_in() {
+    check_login_modes(false).await;
+}
+
+async fn check_login_modes(with_email: bool) {
     let mut app = host(true).await;
     let db = app
         .app()
@@ -84,7 +93,7 @@ async fn login_modes_restrict_configured_identifiers_without_changing_accounts()
         .await
         .unwrap();
     config
-        .set("admin.login_fields", json!(["username", "phone"]))
+        .set("admin.login_fields", json!(["email", "username", "phone"]))
         .unwrap();
     let admin = Client::login(&mut app, "admin@example.test").await;
     let path = "settings/ui_security";
@@ -102,7 +111,28 @@ async fn login_modes_restrict_configured_identifiers_without_changing_accounts()
             "13800000001",
         ),
         ("email", json!(["email"]), "editor", "admin@example.test"),
+        (
+            "username",
+            json!(["username"]),
+            "admin@example.test",
+            "editor",
+        ),
+        (
+            "phone",
+            json!(["phone"]),
+            "admin@example.test",
+            "13800000001",
+        ),
+        (
+            "username_phone",
+            json!(["username", "phone"]),
+            "admin@example.test",
+            "editor",
+        ),
     ] {
+        if mode.starts_with("email") != with_email {
+            continue;
+        }
         let page = app
             .call(admin.request("GET", path, json!({})))
             .await
@@ -121,10 +151,15 @@ async fn login_modes_restrict_configured_identifiers_without_changing_accounts()
             let session = app.get("/api/admin/v1/session").await.unwrap();
             session.assert_json_path("data.login_fields", &fields);
             let guest = Client::from(&session);
+            let key = if status == 200 && matches!(mode, "phone" | "username") {
+                mode
+            } else {
+                "login"
+            };
             app.call(guest.request(
                 "POST",
                 "login",
-                json!({"login":login,"password":"session-fixture"}),
+                json!({(key):login,"password":"session-fixture"}),
             ))
             .await
             .unwrap()
@@ -147,6 +182,19 @@ async fn login_modes_restrict_configured_identifiers_without_changing_accounts()
         .await
         .unwrap()
         .assert_json_path("data.login_fields", json!(["email", "username", "phone"]));
+    config
+        .set("admin.login_fields", json!(["username", "phone"]))
+        .unwrap();
+    let session = app.get("/api/admin/v1/session").await.unwrap();
+    session.assert_json_path("data.login_fields", json!(["username", "phone"]));
+    app.call(Client::from(&session).request(
+        "POST",
+        "login",
+        json!({"email":"admin@example.test","password":"session-fixture"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(401);
     config.set("admin.login_fields", json!([])).unwrap();
     app.get("/api/admin/v1/session")
         .await

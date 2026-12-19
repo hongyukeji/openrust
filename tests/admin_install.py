@@ -863,7 +863,7 @@ def run(root, args):
         request(security,409,dict(snapshot(first),values={'login_mode':'email'}),token,'PATCH')
         request(security+'/reset/attempts',409,snapshot(first),token)
         request(security+'/reset/attempts',204,snapshot(same),token)
-        for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none')]:
+        for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901),dict(login_mode='phone'),dict(login_mode='none'),dict(login_mode=''),dict(login_mode='username_phone')]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
         strict=dict(password_min=20,attempts=2,decay_seconds=120,login_mode='email_username')
         request(security,204,dict(original=defaults,values=strict),token,'PATCH')
@@ -1443,8 +1443,12 @@ def run(root, args):
                 expect(page.locator('.upload-settings #directory')).to_have_value('reports')
                 page.goto(base+'/admin?tab=page-S03')
                 if not args.fortify:
-                    page.locator('.security-settings .ant-form-item:has(#login_mode) .ant-select').click()
-                    page.locator('.ant-select-item-option:visible').filter(has_text='Email only').click()
+                    methods=page.locator('.security-settings .login-methods')
+                    expect(methods.get_by_label('Username',exact=True)).to_be_disabled()
+                    email_method=methods.get_by_label('Email',exact=True)
+                    email_method.uncheck()
+                    expect(page.locator('.security-settings .ant-form-item-explain-error')).to_contain_text('Select at least one sign-in method')
+                    email_method.check()
                     expect(page.locator('.login-impact')).to_contain_text('After saving: Email')
                 page.locator('.security-settings #password_min').fill('16')
                 expect(page.locator('.security-settings .ant-alert')).to_contain_text('16 characters')
@@ -1453,7 +1457,8 @@ def run(root, args):
                 page.reload()
                 expect(page.locator('.security-settings #password_min')).to_have_value('16')
                 if not args.fortify:
-                    expect(page.locator('.security-settings .ant-form-item:has(#login_mode)')).to_contain_text('Email only')
+                    expect(email_method).to_be_checked()
+                    expect(methods.get_by_role('switch')).not_to_be_checked()
                     assert json.loads(request(security))['data']['values']['login_mode']=='email'
                 assert json.loads(request(api+'me'))['data']['password_min']==16
                 page.goto(base+'/admin?tab=page-W02')

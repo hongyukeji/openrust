@@ -336,7 +336,11 @@ async fn account_values(
     input: &serde_json::Value,
     mut values: Values,
 ) -> Result<Values, HttpError> {
-    let fields = openrust_admin::panel::login_fields()?;
+    // 邮箱仍是宿主账号键，即使关闭邮箱登录也要检查重复。
+    let mut fields = openrust_admin::panel::login_fields()?;
+    if !fields.contains(&"email") {
+        fields.insert(0, "email");
+    }
     for &key in &fields {
         let Some(value) = input[key].as_str() else {
             continue;

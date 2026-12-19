@@ -34,7 +34,14 @@ impl openrust_settings::SettingsGroup for Security {
     fn validate(&self) -> openrust_settings::SettingsResult<()> {
         if !matches!(
             self.login_mode.as_str(),
-            "configured" | "email" | "email_username" | "email_phone"
+            "configured"
+                | "email"
+                | "username"
+                | "phone"
+                | "username_phone"
+                | "email_username"
+                | "email_phone"
+                | "email_username_phone"
         ) || !(12..=32).contains(&self.password_min)
             || !(2..=5).contains(&self.attempts)
             || !(60..=900).contains(&self.decay_seconds)
@@ -52,8 +59,16 @@ impl crate::SettingsPage for Security {
     const PARAMETER_SCOPE: Option<&'static str> = Some("后台新密码与内置登录，宿主认证除外");
     fn context() -> Result<Option<serde_json::Value>, HttpError> {
         Ok(Some(
-            serde_json::json!({"host_login":super::session::host_login()?,"configured_fields":super::session::login_fields()?}),
+            serde_json::json!({"host_login":super::session::host_login()?,"configured_fields":super::session::effective_fields("configured")?}),
         ))
+    }
+    fn validate_changes(&self) -> Result<(), HttpError> {
+        if !super::session::host_login()?
+            && super::session::effective_fields(&self.login_mode)?.is_empty()
+        {
+            return Err(openrust::abort_with(422, "请至少选择一种部署已开放的登录方式").into());
+        }
+        Ok(())
     }
     const FIELDS: &'static [crate::Field] = &[
         crate::Field::new("login_mode", "内置登录方式")
@@ -61,8 +76,12 @@ impl crate::SettingsPage for Security {
             .options(&[
                 ("configured", "跟随部署配置"),
                 ("email", "仅邮箱"),
+                ("username", "仅用户名"),
+                ("phone", "仅手机号"),
+                ("username_phone", "用户名或手机号"),
                 ("email_username", "邮箱及已配置的用户名"),
                 ("email_phone", "邮箱及已配置的手机号"),
+                ("email_username_phone", "用户名、手机号或邮箱"),
             ]),
         crate::Field::new("password_min", "密码最少字符数（12–32）")
             .kind(crate::FieldType::Integer)

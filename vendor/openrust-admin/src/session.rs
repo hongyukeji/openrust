@@ -77,16 +77,13 @@ pub async fn allowed(request: &mut Request) -> Result<bool, HttpError> {
 
 pub fn login_fields() -> Result<Vec<&'static str>, HttpError> {
     let configured = Config::get("admin.login_fields")?.unwrap_or_default();
-    let mut fields = vec!["email"];
-    for field in ["username", "phone"] {
-        if configured
-            .as_array()
-            .is_some_and(|items| items.iter().any(|item| item == field))
-        {
-            fields.push(field);
-        }
-    }
-    Ok(fields)
+    let Some(items) = configured.as_array().filter(|items| !items.is_empty()) else {
+        return Ok(vec!["email"]);
+    };
+    Ok(["email", "username", "phone"]
+        .into_iter()
+        .filter(|field| items.iter().any(|item| item == field))
+        .collect())
 }
 
 pub(super) fn host_login() -> Result<bool, HttpError> {
@@ -94,17 +91,12 @@ pub(super) fn host_login() -> Result<bool, HttpError> {
         || Url::route("login.store", &[], false).is_ok())
 }
 
-// 管理页只可缩减部署方开放的标识，用户资料仍按部署字段维护。
-fn effective_fields(mode: &str) -> Result<Vec<&'static str>, HttpError> {
+// 账号仍使用邮箱作为 Guard 凭据，登录入口则只匹配部署和管理页共同启用的字段。
+pub(super) fn effective_fields(mode: &str) -> Result<Vec<&'static str>, HttpError> {
     let mut fields = login_fields()?;
-    fields.retain(|field| {
-        *field == "email"
-            || mode == "configured"
-            || matches!(
-                (mode, *field),
-                ("email_username", "username") | ("email_phone", "phone")
-            )
-    });
+    if mode != "configured" {
+        fields.retain(|field| mode.split('_').any(|part| part == *field));
+    }
     Ok(fields)
 }
 
@@ -140,10 +132,23 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             return Err(openrust::abort(409).into());
         }
         let body = request.json_field(None).await?.unwrap_or_default();
+        let policy = super::security::current().await?;
+        let fields = effective_fields(&policy.login_mode)?;
+        let Some((&first, rest)) = fields.split_first() else {
+            return Err(openrust::auth::unauthenticated().into());
+        };
         let identifier = body
             .get("login")
-            .unwrap_or(&body["email"])
-            .as_str()
+            .or_else(|| fields.iter().find_map(|field| body.get(*field)));
+        if identifier.is_none()
+            && ["email", "username", "phone"]
+                .iter()
+                .any(|key| body.get(*key).is_some())
+        {
+            return Err(openrust::auth::unauthenticated().into());
+        }
+        let identifier = identifier
+            .and_then(serde_json::Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty() && s.len() <= 254)
             .ok_or_else(|| openrust::abort(422))?;
@@ -151,12 +156,10 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 4096)
             .ok_or_else(|| openrust::abort(422))?;
-        let policy = super::security::current().await?;
-        let fields = effective_fields(&policy.login_mode)?;
         // 始终交给宿主 Guard 校验密码；同一账号的多个入口共享失败次数。
-        let email = if fields.len() > 1 {
-            let mut query = Db::table("users")?.r#where("email", "=", identifier.to_owned());
-            for field in &fields[1..] {
+        let email = if first != "email" || !rest.is_empty() {
+            let mut query = Db::table("users")?.r#where(first, "=", identifier.to_owned());
+            for field in rest {
                 query = query.or_where(field, "=", identifier.to_owned());
             }
             let mut matches = query.limit(2).pluck::<String>("email").await?;

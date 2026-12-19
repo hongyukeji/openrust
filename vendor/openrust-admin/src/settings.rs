@@ -18,6 +18,10 @@ pub trait SettingsPage: SettingsGroup {
     fn context() -> Result<Option<Value>, HttpError> {
         Ok(None)
     }
+    /// 写入前校验当前部署条件，允许读取和修复部署变更前保存的设置。
+    fn validate_changes(&self) -> Result<(), HttpError> {
+        Ok(())
+    }
     /// 仅恢复页面声明的可写字段，宿主分组须显式开启。
     const RESETTABLE: bool = false;
     /// 显式允许参数页展示已登记字段的默认值，并说明其生效范围。
@@ -373,6 +377,7 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
             .await?
             .into_value();
         settings.fill(input).await.map_err(failure)?;
+        settings.get().await.validate_changes()?;
         #[cfg(feature = "activitylog")]
         if !TEST
             && changes.len() == 1

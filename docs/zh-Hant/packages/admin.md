@@ -31,7 +31,7 @@ cargo build --locked
 
 若要允許內建管理員維護登入識別資料，請在相同設定中明確加入 `"member_fields": ["username", "phone"]`。只可維護 `login_fields` 同時啟用的使用者名稱與手機號碼。若應用程式使用手機驗證或找回密碼，請由應用程式維護該欄位。`GET /roles/members` 的 `data.member_fields` 列出可寫欄位。新增或修改成員時隨 `name` 提交，省略保留原值。使用者名稱為 1～64 個字元，以字母（含漢字）或底線開頭，後續還可用數字、點和連字號；手機號碼為 7～15 位數字，可帶前導 `+`。與其他帳號的登入識別資料衝突時傳回 409。
 
-直接登入時，`GET /session` 的 `data.login_fields` 列出可用識別方式。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，也可沿用 `email` 和 `password`。電子郵件始終可用。若同一輸入符合多個使用者，登入會回傳 401。同一帳號的三種登入方式共用密碼錯誤次數限制。
+直接登入時，`GET /session` 的 `data.login_fields` 列出可用識別方式。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，只有啟用電子郵件登入時才可沿用 `email` 和 `password`。若同一輸入符合多個使用者，登入會回傳 401。同一帳號的三種登入方式共用密碼錯誤次數限制。
 
 ## 使用 Fortify 登入 {#fortify}
 
@@ -100,7 +100,9 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在「註冊與安全」管理後台內建登入的失敗次數與限流視窗，以及新密碼的最小長度。升級後按上文同步管理員權限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改與還原還需 `admin.settings.ui_security.update`。PATCH 時提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。長度允許 12～32 個字元（仍有 72 位元組上限），失敗次數 2～5 次，視窗 60～900 秒。預設值為 12、5、60。
 
-在「註冊與安全」選擇內建登入方式。`GET /settings/ui_security` 的 `context.configured_fields` 是部署允許的識別欄位。提交 `values` 為 `{"login_mode":"email"}` 可限制為僅電子郵件；`email_username`、`email_phone` 分別保留電子郵件及已設定的使用者名稱或手機號碼。預設值 `configured` 跟隨部署。儲存後影響下次登入，不修改帳號資料或現有工作階段。`context.host_login` 為真時由宿主管理登入，內建策略不生效。
+在「註冊與安全」勾選使用者名稱、手機號碼、電子郵件中的一項或多項。三種識別方式支援七種非空組合，登入頁共用一個輸入框。手機號碼搭配密碼使用。關閉電子郵件登入不會移除帳號信箱。未設定 `admin.login_fields` 或清單為空時預設僅電子郵件；明確設定 `["username","phone"]` 時不再自動加入電子郵件。升級時若需保留電子郵件登入，請加入 `email`。
+
+`GET /settings/ui_security` 回傳部署允許的 `context.configured_fields`。提交 `values` 例如 `{"login_mode":"username_phone"}`；可選 `username`、`phone`、`email`、`username_phone`、`email_username`、`email_phone`、`email_username_phone`，預設 `configured` 跟隨部署。生效方式取所選項與部署設定的交集；無可用方式時儲存回傳 422。變更從下次登入生效，請先確認管理員已綁定對應欄位。若後續部署移除所有已選方式，須還原設定，不會自動開放電子郵件。`context.host_login` 為真時由宿主管理登入。
 
 在「郵件與簡訊」啟用後台 SMTP 並儲存寄件信箱與名稱。先在宿主設定 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 與憑證），依部署流程重新整理設定快取並重啟。此管道預設關閉，寄件人預設取 `mail.from`，不改變宿主預設郵件器。後台不接收或回傳 SMTP 密碼、連線字串或主機。
 
