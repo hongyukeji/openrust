@@ -3,17 +3,15 @@ use super::{Data, Field, HttpError, Resource, Row, Rule, RuleSet, Validator, Val
 use openrust::contracts::validation::Validator as _;
 
 impl Field {
-    fn conditional_rules(&self) -> impl Iterator<Item = Rule> {
+    fn conditional_rules(&self) -> impl Iterator<Item = (&str, Rule)> {
         self.write_rules
             .into_iter()
             .flat_map(|rules| rules.split('|'))
             .filter_map(|spec| {
-                if !spec.contains(':') {
-                    return None;
-                }
+                let (_, parameters) = spec.split_once(':')?;
                 let rule = Rule::parse(spec).ok()?;
                 rule.required_if_parameters()?;
-                Some(rule)
+                Some((parameters, rule))
             })
     }
 
@@ -21,14 +19,20 @@ impl Field {
         if !self.only_when_required {
             return None;
         }
-        let (source, value) = self.conditions().pop()?;
-        let rule = Rule::prohibited_unless_value(source.clone(), value);
-        Some((source, rule))
+        // 复用同一条规则的原始参数，由框架处理引号、逗号和多值比较。
+        let mut rules = self.conditional_rules();
+        let (parameters, required) = rules.next()?;
+        if rules.next().is_some() {
+            return None;
+        }
+        let (source, _) = required.required_if_parameters()?;
+        let rule = Rule::parse(&format!("prohibited_unless:{parameters}")).ok()?;
+        Some((source.to_owned(), rule))
     }
 
     pub(crate) fn conditions(&self) -> Vec<(String, String)> {
         let mut conditions = Vec::new();
-        for rule in self.conditional_rules() {
+        for (_, rule) in self.conditional_rules() {
             if let Some((other, values)) = rule.required_if_parameters() {
                 conditions.extend(values.iter().map(|v| (other.to_owned(), v.clone())));
             }
@@ -41,7 +45,14 @@ pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
     fields.iter().all(|field| {
         let conditions = field.conditions();
         if field.only_when_required
-            && (!field.allows_null() || conditions.len() != 1 || field.initial.is_some())
+            && (!field.allows_null()
+                || field.initial.is_some()
+                || field.inactive_rule().is_none()
+                || conditions
+                    .iter()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    != conditions.len())
         {
             return false;
         }
@@ -87,7 +98,7 @@ impl PartialForm {
         let form = R::form();
         for target in &form {
             let mut rules = Vec::new();
-            for rule in target.conditional_rules() {
+            for (_, rule) in target.conditional_rules() {
                 let Some((other, _)) = rule.required_if_parameters() else {
                     continue;
                 };

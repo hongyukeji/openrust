@@ -81,7 +81,7 @@ impl Field {
         self
     }
 
-    /// 仅在单个文本条件 required_if 成立时显示。条件不成立时字段必须为空。
+    /// 仅在一条 required_if 的文本条件命中任一候选值时显示。条件不成立时字段必须为空。
     pub const fn only_when_required(mut self) -> Self {
         self.only_when_required = true;
         self

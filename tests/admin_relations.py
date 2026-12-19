@@ -34,7 +34,7 @@ def exchange(binary,root,env,client,article,topic):
 
 
 def conditional_summary(page,api):
-    # 隔离应用声明摘要只在标题为 Special 时出现，其他博客不附加这条业务约束。
+    # 隔离应用声明摘要只在标题为 Special 或 Priority 时出现，其他博客不附加这条业务约束。
     resource='blog-articles'
     item=api.call(resource,'POST',dict(title='Normal',content='Original'),201)['data']
     key=str(item['id'])
@@ -43,11 +43,13 @@ def conditional_summary(page,api):
         return api.call(path,'PATCH',dict(versions={key:version},**values),status)
     assert 'summary' in patch(1,422,summary='Hidden')['errors']
     assert 'summary' in patch(1,422,title='Special')['errors']
+    assert 'summary' in patch(1,422,title='Priority')['errors']
     patch(1,title='Special',summary='First')
     patch(2,summary='Second')
-    assert 'summary' in patch(3,422,title='Ordinary')['errors']
+    patch(3,title='Priority')
+    assert 'summary' in patch(4,422,title='Ordinary')['errors']
     assert api.call(path)['data']['summary']=='Second'
-    patch(3,title='Ordinary',summary=None)
+    patch(4,title='Ordinary',summary=None)
     assert api.call(path)['data']['summary'] is None
     title=page.locator('#title')
     summary=page.locator('#summary')
@@ -55,6 +57,9 @@ def conditional_summary(page,api):
     expect(summary).not_to_be_visible()
     title.fill('Special')
     summary.fill('Draft')
+    title.fill('Priority')
+    expect(summary).to_be_visible()
+    expect(summary).to_have_value('Draft')
     title.fill('Ordinary')
     expect(summary).not_to_be_visible()
     title.fill('Special')

@@ -12,6 +12,14 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 多值联动与局部更新 {#conditional-values}
+
+基于 `e49aada05` 与[已有固定版验证规则核对](#linked-fields)。复用框架的参数解析、`required_if` 和 `prohibited_unless`，保留引号和逗号。`.only_when_required()` 限定同一文本来源的一条规则，拒绝重复值、多规则及受保护来源。按 [JSON Schema enum](https://json-schema.org/understanding-json-schema/reference/enum) 合并到一个条件分支，避免命中一个值却被其余条件要求清空。主表 PATCH 依然按行锁内状态校验。
+
+- 构建守卫下 `cargo build --locked --features admin,blog,forum` 与 `--features blog,forum`，两种模式 `admin:openapi`、TypeScript 严格检查和独立客户端通过。`tests/admin_relations.py` 正常博客、论坛、主子表通过。Admin 全特性 54、无默认特性 42 通过，分别忽略 3、2 个手工预览。`conditional_display_uses_one_branch_for_all_matching_values` 实测 SQLite HTTP、带逗号的值、拒绝隐藏字段、只提交一侧、整条失败及 OpenAPI 条件分支。
+- 在隔离源码将文章摘要改为 `.only_when_required().writable("nullable|required_if:title,Special,Priority|string|max:500")`，重编后恢复源码。`tests/admin_relations.py <制品> --conditional-summary --driver sqlite|mysql|pgsql` 使用真实 Chromium 与隔离数据库。两值都触发必填，切换保留草稿，失活时显式清空，局部更新补读、422 和版本检查通过。未给实际文章强加摘要约束，未单独验多值动作表单与多值子项。
+- `--final-checks`、三语内容、VitePress、浏览器及两个基址各 6909 个链接通过。最终命令退出 0，详见 `target/tmp/admin-relations/{combined39,linked39,cond39b-*,browser39,ts39,ts-api39,b39-*,docs39}.log`。
+
 ## 2026-12-20 列表按行展开已授权关联 {#row-preview}
 
 基于 `05b723359`，核对 [Ant Design Table 展开行](https://ant.design/components/table/#expandable)和 [Datagrid 展开](https://marmelab.com/react-admin/Datagrid.html#expand)。沿用 `GET /{resource}/{id}`、字段投影与详情组件，不附带扩展区块。普通资源要求 `view`，树形列表继续展开分支，回收站无入口。只保留一个展开项，收起即卸载，翻页和重新加载列表关闭预览。

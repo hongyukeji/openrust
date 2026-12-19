@@ -764,7 +764,7 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 博客参考资料用 `.only_when_required()` 将显示条件绑定到已有的 `required_if:kind,web`。选择网页才显示网址。临时切到书籍再切回，未保存的网址仍在；以书籍保存时内置表单提交 `url: null`。独立客户端切换类型也应显式清空旧值，直接提交不适用的网址会得到 422。主表只提交一项时，后端会锁定同一记录并补读另一项做校验，不会自动擦除旧值。单独使用 `required_if` 仍允许在其他情况下选填。
 
-用于主表、子表和动作表单。目标字段须允许为空且没有初值，条件只支持一个可写文本字段的单个匹配值。隐藏条件不能替代读写授权。
+用于主表、子表和动作表单。目标字段须允许为空且没有初值，使用一条 `required_if` 引用同表单的可写文本字段。例如 `nullable|required_if:delivery,ship,courier|string` 可配合 `.only_when_required()`，在配送方式为 `ship` 或 `courier` 时显示并要求填写地址。候选值不能重复。隐藏条件不能替代读写授权。
 
 表单和子表可以用 `FieldType::Email` 或 `FieldType::Url` 指定输入类型。`.writable("required|max:254")` 仍负责必填和长度，类型会自动追加服务端字符串及格式校验。网址只允许 HTTP 和 HTTPS 的绝对地址。选择 `.copyable()` 让列表和详情提供复制按钮，例如 `Field::new("title", "标题").copyable()`。复制只使用已授权的显示值，未声明网址类型的普通文本不会自动变成链接。
 

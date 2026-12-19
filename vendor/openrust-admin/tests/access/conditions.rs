@@ -145,3 +145,79 @@ async fn actions_check_the_entire_batch_before_the_first_callback() {
     app.call(submit()).await.unwrap().assert_ok();
     assert_eq!(CALLS.load(Ordering::SeqCst), 2);
 }
+
+struct Destinations;
+
+impl Resource for Destinations {
+    const PATH: &'static str = "destinations";
+    const LABEL: &'static str = "收件地址";
+    const ABILITY: &'static str = "article";
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "编号"),
+        Field::new("delivery", "方式").writable("required|string"),
+        Field::new("address", "地址")
+            .only_when_required()
+            .writable(r#"nullable|required_if:delivery,ship,"same,day"|string"#),
+    ];
+    fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        Ok(openrust::support::facades::Db::table("destinations")?)
+    }
+    fn creating(_: &Value, values: Values) -> Result<Values, HttpError> {
+        Ok(values)
+    }
+}
+
+#[tokio::test]
+async fn conditional_display_uses_one_branch_for_all_matching_values() {
+    let mut app = resource_app::<Destinations, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let spec: Value = serde_json::from_str(app.artisan(["admin:openapi"]).await.output()).unwrap();
+    let schema = &spec["paths"]["/destinations"]["post"]["requestBody"]["content"]["application/json"]
+        ["schema"];
+    assert_eq!(
+        schema["allOf"],
+        json!([{
+            "if":{"properties":{"delivery":{"enum":["ship","same,day"]}},"required":["delivery"]},
+            "then":{"required":["address"],"properties":{"address":{"not":{"type":"null"}}}},
+            "else":{"properties":{"address":{"type":"null"}}}
+        }])
+    );
+    assert_eq!(
+        schema["properties"]["address"]["x-admin-required-if"],
+        json!([["delivery", "ship"], ["delivery", "same,day"]])
+    );
+    app.app().make::<DatabaseManager>().await.unwrap().connection(None).unwrap().statement(
+        "CREATE TABLE destinations(id INTEGER PRIMARY KEY, delivery TEXT NOT NULL, address TEXT)", &[],
+    ).await.unwrap();
+    for (path, body, status) in [
+        ("", json!({"delivery":"ship"}), 422),
+        ("", json!({"delivery":"same,day"}), 422),
+        ("", json!({"delivery":"pickup","address":"上海"}), 422),
+        ("", json!({"delivery":"ship","address":"上海"}), 201),
+        ("/1", json!({"delivery":"same,day"}), 200),
+        ("/1", json!({"address":"成都"}), 200),
+        ("/1", json!({"address":null}), 422),
+        ("/1", json!({"delivery":"pickup"}), 422),
+        ("/1", json!({"delivery":"pickup","address":null}), 200),
+        ("/1", json!({"address":"北京"}), 422),
+    ] {
+        let request = http::Request::builder()
+            .method(if path.is_empty() { "POST" } else { "PATCH" })
+            .uri(format!("/service/admin/v1/destinations{path}?7"))
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        response.assert_status(status);
+        if status == 422 {
+            assert!(response.json()["errors"]["address"].is_array());
+        }
+    }
+    let result = app.get("/service/admin/v1/destinations/1?7").await.unwrap();
+    result.assert_json_path("data.delivery", "pickup");
+    result.assert_json_path("data.address", Value::Null);
+}
