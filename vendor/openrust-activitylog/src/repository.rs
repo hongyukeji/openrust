@@ -271,6 +271,22 @@ impl ActivityQuery {
         self
     }
     pub async fn get(self) -> Result<Vec<ActivityRecord>> {
+        self.fetch(None).await
+    }
+
+    /// 按操作人取筛选范围内编号最大的记录，按编号倒序应用查询上限。
+    pub async fn latest_per_causer(self, kind: &str, ids: &[i64]) -> Result<Vec<ActivityRecord>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        if ids.len() > 1000 || ids.iter().any(|id| *id <= 0) {
+            return Err(Error::InvalidActivity);
+        }
+        Subject::new(kind, ids[0].to_string())?;
+        self.fetch(Some((kind, ids))).await
+    }
+
+    async fn fetch(self, causers: Option<(&str, &[i64])>) -> Result<Vec<ActivityRecord>> {
         if !(1..=1000).contains(&self.limit) {
             return Err(Error::InvalidActivity);
         }
@@ -286,6 +302,20 @@ impl ActivityQuery {
                 return Err(Error::InvalidActivity);
             }
             query = query.r#where("id", "<", id);
+        }
+        if let Some((kind, ids)) = causers {
+            let mut latest = query
+                .where_exact_text("causer_type", kind)
+                .where_in(
+                    "causer_id",
+                    ids.iter().map(|id| Value::from(id.to_string())).collect(),
+                )
+                .select_raw("MAX(id)", vec![])
+                .group_by(["causer_id"]);
+            query = self
+                .connection
+                .table(self.table)
+                .where_in_sub("id", &mut latest)?;
         }
         query
             .order_by_desc("id")

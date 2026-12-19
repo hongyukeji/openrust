@@ -122,6 +122,46 @@ fn activity(id: &str) -> Activity {
 }
 
 #[tokio::test]
+async fn latest_per_causer_filters_before_grouping_and_limiting() {
+    let f = Fixture::new().await;
+    let repo = logger(f.connection.clone());
+    for (kind, id, event) in [
+        ("user", "1", "view"),
+        ("user", "2", "view"),
+        ("user", "1", "view"),
+        ("user", "2", "edit"),
+        ("service", "1", "view"),
+        ("user", "3", "view"),
+    ] {
+        repo.log(
+            activity("A")
+                .event(event)
+                .caused_by(Subject::new(kind, id).unwrap()),
+        )
+        .await
+        .unwrap();
+    }
+    let query = repo.query().in_log("accounts").for_event("view");
+    let rows = query
+        .clone()
+        .latest_per_causer("user", &[1, 2])
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [Some(3), Some(2)]
+    );
+    let rows = query
+        .before(3)
+        .limit(1)
+        .latest_per_causer("user", &[1, 2])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, Some(2));
+}
+
+#[tokio::test]
 async fn persistence_atomicity_identity_concurrency_pagination_and_retention() {
     let f = Fixture::new().await;
     let logger = Arc::new(logger(f.connection.clone()));
@@ -470,10 +510,13 @@ fn fixture_config(
         }
         _ => panic!("unsupported isolated driver"),
     };
-    Ok(BTreeMap::from([(
-        "database".into(),
-        json!({"default":"testing","connections":{"testing":db}}),
-    )]))
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+        (
+            "database".into(),
+            json!({"default":"testing","connections":{"testing":db}}),
+        ),
+    ]))
 }
 
 #[derive(Clone)]

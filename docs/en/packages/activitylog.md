@@ -86,6 +86,8 @@ let page = repository.query().in_log("settings")
 
 Filters include `in_log`, `in_logs`, `for_event`, `for_subject`, `caused_by`, and `for_request`, with exact identity matching. Page size is 1–1000, default 50. The package exposes no automatic admin or HTTP interface.
 
+For positive integer causer IDs, `repository.query().in_log("admin").for_event("admin.api.login").limit(100).latest_per_causer("user", &[1, 2]).await?` returns the highest matching record ID per causer as a full record. Pass at most 1000 IDs. An empty list returns no rows. Filters and `before` apply before grouping; `limit` applies to the results in descending record ID order.
+
 `./artisan activitylog:clean accounts --days=365` deletes expired records in the optional log group; omit `accounts` to clean all groups. Omitted days use `clean_after_days`; days must be a positive integer. Production commands require interactive confirmation or `--force`. `clean_before(utc_milliseconds, limit)` rejects future cutoffs. The package does not provide tamper-proof storage.
 
 Enable `activitylog.buffer.enabled` to share one buffer across helpers and model events in each HTTP request, Artisan command or queue attempt. It flushes the captured buffer after the lifecycle completes, including failed responses, commands and attempts. Buffered records have no ID until persistence. Flush is an atomic bulk insert and bypasses individual Activity model save events. Model-event logs enter the buffer only after the business transaction commits; rolled-back transactions or savepoints discard their entries and nested commits preserve logging order. Explicit logger calls without a transaction handle remain independent. Use `PreparedActivity::log_in` for explicit writes that must join the business transaction.
