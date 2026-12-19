@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 R1 骨架与首装工程复核 {#r1-start}
+
+- 基线 `8527da3f7`（程序源码同 `43c3006be`），隔离源码 `target/tmp/admin-relations/prepare45`，`python3 -B tests/build_guard.py --workflow admin-relations --source target/tmp/admin-relations/prepare45 -- python3 -B tests/admin_modes.py`，日志 `target/tmp/admin-relations/modes63.log`。macOS ARM、临时 SQLite、开发制品，沿用本批增量目录，210.61 秒，退出 0。
+- 依次 `cargo build --locked -p openrust` 及对应 `--features`。默认应用无后台路由、命令与表，后台、JS 和会话接口均 404。`admin-api`、`blog`、`forum` 三次各自启用，能认证和查询，UI 与 JS 均 404，仅启用的业务模块有菜单、路由和表。`admin` 单开可访问界面和资源。最后在同一站点 `admin,blog,forum` → `admin` → `admin,blog,forum`，核对重复迁移不新增账本，模块停用后原表与正文保留，重启用后读回相同 ID、内容及博客修订。
+- [模块结构](#module-layout)、[生成模板和保护](#component-generators)、[安装、停用和原位重装四组](#admin-reinstall)、[应用发布与覆盖](#admin-publish)及[空站首登和重启](#first-restart)沿用各自登记的候选版本。[主子表批次](#typed-editors)重验资料头像和设置，[最新外观批次](#account-appearance)重验首位管理员、站点品牌、改密、待办、重启与审计，以及管理员 36 个真实菜单，未发现预览入口。R1 骨架与新站首次使用工程检查通过。未覆盖完整产品页面清单、跨平台发布制品、R7 同一候选版本终验或用户现场签收。
+
 ## 2026-12-20 批量动作的自定义说明、参数与回滚 {#batch-edit-rollback}
 
 - 04.03。基线 `43c3006be`，仅在 `tests/admin_typed.py --prepare` 的隔离博客将已有 `restore` 声明为 `Resource::BULK_ACTIONS`。正式模块的稿件恢复维持逐篇处理，未给作者额外授权。
