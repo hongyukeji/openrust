@@ -271,7 +271,7 @@ async fn transaction_retries_stop_at_savepoints_and_successful_commits() -> Data
     let mut lock = holder.begin_transaction().await?;
     lock.query("INSERT INTO locks VALUES (1)").insert().await?;
     let mut failures = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..5 {
         let error = writer
             .query("INSERT INTO locks VALUES (2)")
             .insert()
@@ -323,6 +323,46 @@ async fn transaction_retries_stop_at_savepoints_and_successful_commits() -> Data
     assert!(matches!(result, Err(DatabaseError::AfterCommit { .. })));
     assert_eq!(nested.load(Ordering::SeqCst), 1);
     assert_eq!(starts.load(Ordering::SeqCst), 3);
+    let mut app = Application::configure_at(root.path().to_path_buf())
+        .with_config(settings)
+        .create();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let attempts = AtomicUsize::new(0);
+        let value = database::transaction_with_attempts(2, async |_| {
+            if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                return Err(busy().into());
+            }
+            Ok(42)
+        })
+        .await
+        .unwrap();
+        assert_eq!(value, 42);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+
+        let after = AtomicUsize::new(0);
+        let error = database::transaction_with_attempts(3, async |tx| {
+            after.fetch_add(1, Ordering::SeqCst);
+            let failure = busy();
+            tx.after_commit(move || async move { Err(failure) }).await?;
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<DatabaseError>(),
+            Some(DatabaseError::AfterCommit { .. })
+        ));
+        assert_eq!(after.load(Ordering::SeqCst), 1);
+        let error = database::transaction_with_attempts(0, async |_| Ok(()))
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<DatabaseError>(),
+            Some(DatabaseError::InvalidTransactionAttempts)
+        ));
+    })
+    .await;
     assert_eq!(
         db.query("SELECT COUNT(*) FROM attempts")
             .scalar::<i64>()
@@ -1416,7 +1456,7 @@ async fn mariadb_template_reuses_the_vector_statement_for_present_and_null() -> 
 
 #[tokio::test]
 async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
--> DatabaseResult<()> {
+-> openrust::Result<()> {
     let outside = database::query!("SELECT 1");
     let directory = tempfile::tempdir().unwrap();
     let mut app = Application::configure_at(directory.path().to_path_buf())
@@ -1621,17 +1661,17 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
                 Ok(())
             })
             .await?;
-            let result: DatabaseResult<()> =
+            let result: openrust::Result<()> =
                 database::transaction_with_attempts(2, async |inner| {
                     assert_eq!(inner.level(), 2);
                     inner.query("DELETE FROM template_records").delete().await?;
                     assert_eq!(load_note(1).await?, None);
-                    Err(DatabaseError::InvalidQuery("取消本层修改"))
+                    Err(DatabaseError::InvalidQuery("取消本层修改").into())
                 })
                 .await;
             assert!(matches!(
-                result,
-                Err(DatabaseError::InvalidQuery("取消本层修改"))
+                result.unwrap_err().downcast_ref::<DatabaseError>(),
+                Some(DatabaseError::InvalidQuery("取消本层修改"))
             ));
             assert_eq!(load_note(1).await?.as_deref(), Some("首库"));
             assert!(matches!(

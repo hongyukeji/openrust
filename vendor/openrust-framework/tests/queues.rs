@@ -286,6 +286,9 @@ impl QueueContract for ExtensionQueue {
         payload: &'a Payload,
         queue: Option<&'a str>,
     ) -> QueueFuture<'a, QueueResult<Option<String>>> {
+        if payload.name() == "test.extension.reject" {
+            return Box::pin(async { Err(QueueError::InvalidPayload) });
+        }
         self.inner.push(payload, queue)
     }
 
@@ -356,6 +359,50 @@ async fn queue_driver_validation_follows_provider_registration_and_is_scoped_to_
         matches!(missing.boot().await, Err(BootstrapError::Queue(reason))
         if reason.contains("extension") && reason.contains("custom"))
     );
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    let mut late = configure()
+        .booted(move |container| async move {
+            container.make::<QueueManager>().unwrap().extend(
+                "custom",
+                move |container, name, _| {
+                    observed.fetch_add(1, Ordering::SeqCst);
+                    let manager = container.make::<QueueManager>().map_err(QueueError::from)?;
+                    Ok(Arc::new(ExtensionQueue {
+                        name: name.into(),
+                        inner: manager.connection(Some("sync"))?,
+                    }))
+                },
+            );
+        })
+        .try_create()
+        .unwrap();
+    late.boot().await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let manager = late.make::<QueueManager>().await.unwrap();
+    let handler = Arc::new(Handler::default());
+    manager.register(JOB, handler.clone()).unwrap();
+    let queue = manager.connection(None).unwrap();
+    assert_eq!(queue.get_connection_name(), "extension");
+    queue.push(&payload(), None).await.unwrap();
+    assert_eq!(
+        handler.0.lock().unwrap().as_slice(),
+        &[("default".into(), 1, u64::MAX)]
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+fn register_extension(manager: &QueueManager) {
+    manager.extend("custom", |container, name, settings| {
+        let manager = container.make::<QueueManager>().map_err(QueueError::from)?;
+        let inner = manager.connection(settings["delegate"].as_str())?;
+        Ok(Arc::new(ExtensionQueue {
+            name: name.into(),
+            inner,
+        }))
+    });
 }
 
 #[tokio::test]
@@ -380,14 +427,7 @@ async fn custom_queue_connections_resolve_per_application_and_dispatch_over_http
             Err(QueueError::UnsupportedDriver(driver)) if driver == "custom"
         ));
     }
-    manager.extend("custom", |container, name, settings| {
-        let manager = container.make::<QueueManager>().map_err(QueueError::from)?;
-        let inner = manager.connection(settings["delegate"].as_str())?;
-        Ok(Arc::new(ExtensionQueue {
-            name: name.into(),
-            inner,
-        }))
-    });
+    register_extension(&manager);
     let first = manager.connection(Some("extension")).unwrap();
     // 驱动只提供总数，不能将未知的分项当成零。
     assert_eq!(first.size(None).await.unwrap(), 0);
@@ -503,6 +543,198 @@ async fn create_batch_table(app: &Application, db: &Connection, batch_table: &st
         .unwrap();
 }
 
+async fn create_queue_table(db: &Connection, table: &str) {
+    db.get_schema_builder()
+        .create(table, |table| {
+            table.id();
+            table.string("queue", 255);
+            table.index(&["queue", "id"], None);
+            table.long_text("payload");
+            table.unsigned_integer("attempts");
+            table.unsigned_big_integer("reserved_at").nullable();
+            table.unsigned_big_integer("available_at");
+            table.unsigned_big_integer("created_at");
+        })
+        .await
+        .unwrap();
+}
+
+#[derive(openrust::queue::Queueable)]
+struct Deliver(u32);
+
+#[openrust::queue::job(name = "test.extension.deliver")]
+impl Deliver {
+    async fn handle(self) -> openrust::Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(openrust::queue::Queueable)]
+struct Reject;
+
+#[openrust::queue::job(name = "test.extension.reject")]
+impl Reject {
+    async fn handle(self) -> openrust::Result<()> {
+        unreachable!("驱动拒绝的任务不能执行")
+    }
+}
+
+#[tokio::test]
+async fn custom_bulk_preserves_accepted_jobs_when_observers_fail() {
+    use openrust::{
+        contracts::events::{Dispatcher as _, Event, Listener},
+        events::{
+            Delivery, Dispatcher, EventContext, EventError, EventFuture, EventResult,
+            ListenerResponse,
+        },
+        queue::{
+            bulk,
+            events::{JobQueued, JobQueueing},
+        },
+    };
+
+    #[derive(Default)]
+    struct Observer(Mutex<Vec<(String, Option<String>)>>);
+
+    impl Listener for Observer {
+        fn handle<'a>(
+            &'a self,
+            event: &'a dyn Event,
+            _: &'a mut EventContext<'_>,
+        ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+            Box::pin(async move {
+                if let Some(event) = event.downcast_ref::<JobQueueing>() {
+                    assert_eq!(event.connection_name, "extension");
+                    self.0.lock().unwrap().push((event.job.uuid().into(), None));
+                    if event.queue == "pre-error" {
+                        return Err(EventError::InvalidPayload);
+                    }
+                } else {
+                    let event = event.downcast_ref::<JobQueued>().unwrap();
+                    assert_eq!(event.connection_name, "database");
+                    self.0
+                        .lock()
+                        .unwrap()
+                        .push((event.job.uuid().into(), Some(event.id.clone())));
+                    if event.queue == "post-error" {
+                        return Err(EventError::InvalidPayload);
+                    }
+                }
+                Ok(None)
+            })
+        }
+    }
+
+    let config = match std::env::var("TEST_BULK_DATABASE_URL") {
+        Ok(url) => json!({"url":url}),
+        Err(_) => json!({"driver":"sqlite","database":":memory:"}),
+    };
+    let table = format!("queue_bulk_{:016x}", fastrand::u64(..));
+    let (app, manager, db, _) = application(config, None, &table).await;
+    create_queue_table(&db, &table).await;
+    let config = app.config().unwrap();
+    config
+        .set(
+            "queue.connections.extension",
+            json!({"driver":"custom","delegate":"database"}),
+        )
+        .unwrap();
+    config
+        .set(
+            "queue.connections.backup",
+            json!({"driver":"failover","connections":["database","after"]}),
+        )
+        .unwrap();
+    register_extension(&manager);
+    let observer = Arc::new(Observer::default());
+    let dispatcher = app.container().make::<Dispatcher>().unwrap();
+    for name in [JobQueueing::NAME, JobQueued::NAME] {
+        dispatcher
+            .listen(name, observer.clone(), Delivery::Sync)
+            .unwrap();
+    }
+    app.scope(async {
+        let queue = manager.connection(Some("extension")).unwrap();
+        let send = |name| {
+            bulk([Deliver(1), Deliver(2)])
+                .on_connection("extension")
+                .on_queue(name)
+        };
+        assert!(send("pre-error").await.is_err());
+        assert_eq!(queue.size(Some("pre-error")).await.unwrap(), 0);
+        let events = std::mem::take(&mut *observer.0.lock().unwrap());
+        assert!(matches!(events.as_slice(), [(_, None)]));
+
+        assert!(
+            bulk((Deliver(1), Reject, Deliver(3)))
+                .on_connection("extension")
+                .on_queue("partial")
+                .await
+                .is_err()
+        );
+        let events = std::mem::take(&mut *observer.0.lock().unwrap());
+        let [(first, None), (_, None), (_, None), (confirmed, Some(id))] = events.as_slice() else {
+            panic!("部分写入事件异常 {events:?}");
+        };
+        assert_eq!(first, confirmed);
+        let mut job = queue.pop(Some("partial")).await.unwrap().unwrap();
+        assert_eq!(job.get_job_id(), id);
+        assert_eq!(job.uuid(), first);
+        job.delete().await.unwrap();
+        assert_eq!(queue.size(Some("partial")).await.unwrap(), 0);
+
+        let ids = send("post-error").await.unwrap();
+        assert_eq!(ids.len(), 2);
+        let events = std::mem::take(&mut *observer.0.lock().unwrap());
+        assert_eq!(events.len(), 4);
+        for (index, id) in ids.iter().enumerate() {
+            let mut job = queue.pop(Some("post-error")).await.unwrap().unwrap();
+            assert_eq!(job.uuid(), id.to_string());
+            assert_eq!(events[index], (id.to_string(), None));
+            assert_eq!(
+                events[index + 2],
+                (id.to_string(), Some(job.get_job_id().into()))
+            );
+            job.delete().await.unwrap();
+        }
+        // 监听器报错不能将同一个任务再发送到备用连接。
+        let backup = manager.connection(Some("backup")).unwrap();
+        let id = backup
+            .push(&payload(), Some("post-error"))
+            .await
+            .unwrap()
+            .unwrap();
+        let mut job = queue.pop(Some("post-error")).await.unwrap().unwrap();
+        assert_eq!(job.get_job_id(), id);
+        job.delete().await.unwrap();
+        assert_eq!(queue.size(Some("post-error")).await.unwrap(), 0);
+
+        // 监听器观察的是写入，事务仍由调用方决定是否提交。
+        let mut transaction = db.begin_transaction().await.unwrap();
+        let delayed = backup
+            .push_in_transaction(
+                &payload(),
+                Some("post-error"),
+                Some(Delay::For(Duration::from_secs(60))),
+                &mut transaction,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        transaction.roll_back(None).await.unwrap();
+        assert_eq!(queue.size(Some("post-error")).await.unwrap(), 0);
+        let events = observer.0.lock().unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].1.as_deref(), Some(id.as_str()));
+        assert_eq!(events[1].1.as_deref(), Some(delayed.as_str()));
+    })
+    .await;
+    db.get_schema_builder()
+        .drop_if_exists(&table)
+        .await
+        .unwrap();
+}
+
 async fn verify_database(db_config: Value) {
     let table = format!("queue_test_{:016x}", fastrand::u64(..));
     let (app, manager, db, handler) = application(db_config, None, &table).await;
@@ -528,19 +760,7 @@ async fn verify_database(db_config: Value) {
         })
         .await
         .unwrap();
-    db.get_schema_builder()
-        .create(&table, |table| {
-            table.id();
-            table.string("queue", 255);
-            table.index(&["queue", "id"], None);
-            table.long_text("payload");
-            table.unsigned_integer("attempts");
-            table.unsigned_big_integer("reserved_at").nullable();
-            table.unsigned_big_integer("available_at");
-            table.unsigned_big_integer("created_at");
-        })
-        .await
-        .unwrap();
+    create_queue_table(&db, &table).await;
     app.scope(async {
         use openrust::time::{Timestamp, ToSpan};
         let deadline = Timestamp::from_second(Timestamp::now().as_second() + 600).unwrap();

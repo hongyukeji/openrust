@@ -1,5 +1,19 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-19 绝对重试期限与失败结算
+
+从 `1394ed757` 接续。固定版 [Worker::retry_or_fail 与 expires_within](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/worker.rs#L259-L284) 在重试前检查相对期限，保留本次错误。本仓另有 `JobOptions::retry_until` 及生成任务的绝对期限。修复前 HTTP 派发、独立 Artisan Worker 退避恰好触及绝对期限仍返回 `released_after_exception`，下次领取才失败，丢失本次原因（`target/tmp/rel-win-flow-86f9/abs-before.log`）。调整范围为当前尝试的退避、限流等待与主动释放，触及任一期限即结算失败。两种期限同时设置时延续领取时较早者生效的规则。保留公开签名、载荷和手工重试时重算期限的入口。
+
+- `queue_worker::absolute_deadline_settles_unreachable_retries_with_the_original_cause` 通过真实 HTTP 派发 6 条任务并启动 7 个独立 Worker。退避、主动释放恰好到期，限流等待超过期限，以及两种期限分别先到的 5 条任务均在首次尝试写失败表并调用一次失败处理器，按 UUID 和原因核对。最后一条退避结束时仍差一个时钟刻度，仅把隔离库的 `available_at` 调到 `created_at` 模拟可领取，冻结应用时钟重领，原 UUID 的第二次尝试成功。
+- Windows 的 `SystemTime` 不能表示相隔 1 纳秒的两个派发时间。绝对期限和既有相对期限回拨测试分别复现了这个边界（`abs-after.log`、`abs-bud.log`）。Windows 使用 100 纳秒，其他平台沿用 1 纳秒，均核对到期前成功和恰好到期失败。
+- 对照固定版[异常次数与重试窗口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md#L546-L565)，`typed_queue_job::exception_budget_settles_a_batch_chain_once_across_independent_workers` 用正式迁移、文件缓存和三个独立进程验证 `tries=1`、`retry_for=5.minutes()`、`max_errors=2`。首次异常、主动释放均不结算，第二次异常后任务失败记录与失败回调 UUID 一致。链和批次各执行一次 catch，批次执行一次 finally，链尾跳过，成功回调未执行。允许失败的批次未取消，已结束，待处理与失败计数均为 1，队列为空。
+
+Windows x64，构建守卫 `rel-win-flow-86f9`，隔离快照与工作树受影响文件逐一核对。Rust 1.99.0，Cargo.lock SHA-256 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`。日志位于 `target/tmp/rel-win-flow-86f9/`。
+
+- `cargo test --locked --offline -p openrust-framework --no-default-features --test queue_worker --test typed_queue_job --test queues --no-fail-fast -- absolute_deadline_settles http_dispatch_preserves_retry_deadline artisan_worker_uses_database_time worker_checks_the_dispatch_clock exception_budget_settles typed_jobs_restore_models_in_an_independent_worker typed_worker_timeout_only_reaches_failure_hooks typed_batch_tracks_skipped database_queue_over_http_on_sqlite artisan_worker_database_retries_failures_and_hydrates_context custom_reservations_isolate --nocapture` 通过 5 + 5 + 1 项。见 `deadline-regress.log`。
+- 使用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 分别为上述两项新增测试启动独占数据库，依次将测试地址映射为 `TEST_WORKER_DEADLINE_URL`、`TEST_TYPED_JOB_URL`，运行对应测试程序的 `--exact <测试名> --nocapture`。MySQL 8.4.13 与 PostgreSQL 18.7 各 2 项通过，临时容器已回收。见 `dispatch-mysql-deadline.log`、`dispatch-postgres-deadline.log`。本批覆盖数据库队列与文件缓存，跨主机、外部队列确认丢失和最终制品另验。
+- 稳定版工作区严格 Clippy、分组 rustfmt（41 个成员、866 个目标）及品牌检查通过，见 `deadline-clippy.log`、`deadline-fmt.log`、`deadline-brand.log`。三语 `npm.cmd --prefix docs run build`、Edge 浏览器 12 组、`/` 和 `/docs/` 各 6,828 个章节锚点通过，见 `docs-abs.log`、`browser-abs.log`、`scope-abs.log`。
+
 ## 2026-12-19 队列早于缓存恢复
 
 `QUEUE_DEBOUNCE_FAIL_CLOSED=true` 在缓存缺失、标识不可解析或读取失败时按异常路径处理，默认关闭以保留上游行为。`strict_debounce_retries_until_the_cache_owner_is_known` 验证第一次未写业务表，恢复 UUID 后仅第二次执行。框架 `--lib`、`typed_queue_job`、`cache_facade` 共 127 项通过，4 项忽略。`tests/queue_debounce_recovery.py <new_relic_app>` 使用 SQLite、文件缓存及普通和硬超时模式的 8 次独立 Worker，确认缓存目录缺失期间两条任务均保留，恢复后只执行最新任务。不能替代业务幂等或识别复制滞后造成的旧 UUID。
@@ -110,10 +124,63 @@ Registrar::queue 和 Drivers::extend 已接入应用服务注册。保留同步�
 
 固定版 queue.rs 和 queue/dispatch.rs 的 after_commit 与 dispatch_borrowed：合并类型化任务、批量、批次和链首批次的事务回调入口。普通派发在登记回调前解析目标，dispatch_sync 保持立即执行。Schedule::job 记录调用位置，每轮借用任务并立即编码。待集中验收：三库事务提交、回滚与保存点，未知目标报错时机，QueueFake 可见性，独立 Worker 和 schedule:run 多轮执行及错误位置。
 
-启动校验（开发中）：对照固定框架 queue.rs 的 validate、job.rs 的 duplicate_names、callback.rs 的 check_names 和 db/identifier.rs。QueueServiceProvider::boot 在注册处理器前校验默认连接、数据库队列与批次表、数据库失败任务表及类型化任务和回调的各自名称。保留本地隐式 sync，沿用 Repository 读取配置。原本在执行时才显示的无效表名和重复回调会提前阻止启动。待集中验收 HTTP 和 Artisan 正常启动、未配置队列、重复名称、错误默认连接、合法限定表名及无效表名。
+### 借用任务的派发时机与事务边界
+
+2026-12-19，基线 `df150eaa9`。固定框架 [dispatch_borrowed](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/dispatch.rs#L173-L192) 在返回 Future 前取得应用、选择连接与队列并编码任务。[队列事务指南](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md#L437-L465) 区分提交后入队及立即执行。本仓原先仅提前编码，切换默认连接后首次轮询错误地发往 alternate，回归 `borrowed_dispatch_captures_route_payload_and_call_site_before_polling` 复现（退出 101）。影响调度器的借用入口，需固定本次派发的应用及目标，下一轮仍读取新配置。公开签名、普通任务等待派发的时机、持久化格式不变。
+
+复用 `CapturedScope` 绑定原应用和事务，借用时按任务声明及显式覆盖解析目标，沿用单任务与链任务的提交后派发逻辑。测试将 Future 交给另一应用轮询，分别检查两端的 QueueFake、输入快照、两次派发的 ID、队列与连接及错误的调用位置。另用 `schedule:list --json` 和两轮 `schedule:run` 核对默认与具名目标、失败退出码及重复调度。链首批次使用 `queue::chain(queue::batch(...)).then(...)`，与[固定版 IntoJobs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/chain.rs#L91-L157) 一致，普通元组只接受 Job。
+
+队列统计、Admin 和 SQS 估算标记前批 `df150eaa9` 已正常推送并核实远端。其后快进到 `6d5531c21`，Admin 合并为单模块，重新从该提交归档源码并叠加本次改动。Windows x64 MSVC 使用 Rust 1.99.0，Cargo.lock SHA-256 为 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`。日志位于 `target/tmp/rel-win-flow-86f9/`。
+
+在新快照中，以稳定版按 Cargo 元数据中的 edition 分组运行 `rustfmt --check`，41 个成员、863 个目标入口通过。品牌脚本使用 `git ls-files`，在 Git 归档子目录执行时未取得发行文件清单，改由守卫在实际工作树运行 `py -3 -B .agents/project/tools/check_branding.py`，65 行例外核对通过。三语站点 `npm run build` 的 4 个测试、每种语言 118 个导航章节与 120 份 Markdown 均通过。Vite 提示部分文件超过 500 kB。Edge 的 `check_browser.mjs` 在两个路径前缀共通过 12 组检查，`check_scope.mjs` 在 `/` 和 `/docs/` 各通过 6828 个章节锚点。日志为 `dispatch-main-{fmt,brand}.log` 和 `{docs,browser,scope}-dispatch-main.log`。
+
+Rust 1.99.0 通过 `cargo test --locked --offline -p openrust-framework --no-default-features --test typed_queue_job -- borrowed_dispatch_captures_route_payload_and_call_site_before_polling scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue typed_dispatch_only_publishes_surviving_savepoints_to_an_independent_worker typed_queue_fake_preserves_models_and_transaction_boundary typed_batch_dispatches_callbacks_and_waits_for_commit worker_checks_the_dispatch_clock_at_the_retry_deadline_and_after_rollback typed_chain_waits_for_chained_batches typed_chained_batches_inherit_routing_without_leaking_overrides typed_jobs_restore_models_in_an_independent_worker typed_job_dispatches_through_the_actual_http_queue`，10 项均执行。稳定版 1.100.0 的 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。见 `dispatch-main.log`、`dispatch-main-clippy.log`。首次复现的连接差异见 `dispatch-borrowed-red.log`。编译过程中发现批次元组约束和闭包捕获位置的生命周期错误，分别按固定版调用方式和显式 move 修正。
+
+经 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 每次新建临时库，显式将对应测试 URL 传给 `TEST_TYPED_JOB_URL`，逐项以同一二进制 `--exact` 执行保存点、QueueFake、批次回调、重试时钟、链中批次、独立 Worker 模型恢复六项。MySQL 8.4.13 和 PostgreSQL 18.7 各 6 项通过，标签容器已回收。见 `dispatch-{mysql,postgres}-main.log`。
+
+三库均确认未知目标在单条和批量派发时立即报错。保存点内同步写入立即可见，回滚后消失。普通、借用、批量、批次和链首批次随该层回滚，另一保存点释放后仍无任务。最外层提交后独立 Worker 只写入 outer、first、second 各一次，队列及失败表均为空。另验已提交的写入在同步连接的提交后回调失败时保留，返回 `DatabaseError::AfterCommit`。本次为 Windows x64 定向验收，最终候选及跨平台验收仍开放。
+
+**LR-03 接续。** 独立消费者在 `db::transaction(async |_| { job.dispatch().await?; Ok(()) })` 的问号处编译失败（E0277，`dispatch-probe.log`）。[固定版事务入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs#L516-L550) 允许传播应用错误，本仓回调限定 DatabaseResult。上面的运行时测试使用显式断言，未覆盖此签名。需核对默认事务与重试回调、缓存及模板查询调用方，保留数据库错误分类、回滚和已提交状态。
+
+后续已修复上述 E0277。默认事务直接传播 `dispatch().await?` 的独立编译与三库消费者通过，底层连接继续使用 DatabaseResult。见[默认事务的应用错误](../02-04/README.md#2026-12-19-默认事务的应用错误)。
+
+### 队列启动配置与重复注册
+
+基线 `6e2afef4a`。按固定版 [validate](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue.rs#L589-L618)、[重复名称测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/job.rs#L401-L446) 与 [表名边界](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/identifier.rs#L80-L103) 调整。公开 `queue::validate` 参数由 `&dyn Repository` 改为 `&config::queue::Queue`，返回值不变。源码内原调用方只有 QueueServiceProvider。直接调用者改传类型化配置，默认连接必须显式存在。保留应用仓储未配置时的隐式 sync 和自定义驱动，内部检查复用表名与任务、回调各自的重名规则。Provider 注册前检查后仍须覆盖最终启动回调修改的配置。无持久化格式变化。
+
+Windows x64，Rust/Cargo 1.99.0，锁文件 SHA-256 `e119aa14cdd4361a004da2f48b11dca1239fbd91a36ea76d3d4d25b2d8659167`。在守卫 `rel-win-flow-86f9` 的隔离快照中运行以下命令，均从仓库根通过 `py -3 -B tests/build_guard.py --workflow rel-win-flow-86f9 --` 调用，在 Cargo 子命令后传 `--manifest-path <快照>/Cargo.toml`。
+
+- `cargo test --locked --offline -p openrust-framework --no-default-features --no-fail-fast --test queue_boot --test queue_duplicate_jobs --test queue_duplicate_callbacks --test queue_sizes --test alignment_services` 通过 26 项。类型化函数指针、合法与非法表名、隐式 sync、任务和回调同名但分属不同注册表均已验。两个独立二进制制造静态重名，分别检查类型名与改名提示。12 种错误配置分别在 booting 和 booted_sync 写入，HTTP 内核拒绝启动，Artisan list 与 queue:work --once 退出 1 且报告原因。SQLite 的 main.jobs 经过迁移、回环 HTTP、queue:monitor 和独立 Worker 两次领取及过期租约保护。
+- `cargo test --locked --offline -p openrust-framework --no-default-features --test queues -- queue_driver_validation_follows_provider_registration_and_is_scoped_to_the_app custom_queue_connections_resolve_per_application_and_dispatch_over_http --exact` 通过 2 项，过滤 5 项。初次自定义驱动夹具直接返回 sync，被连接名校验拒绝。改为复用具名 ExtensionQueue，确认 booted 注册有效，启动未连接，首次派发只建一次连接并执行一次。覆盖另一应用缺少驱动与 HTTP 自定义派发。
+- 守卫检测到 32 GB 停线，三条在途命令均退出 75。安全退出后持锁清理 12 个构建目录、192 个测试输出和 2 个文档目录，保留锁文件。实测 44.76 GB（41.69 GiB）至 101.83 GB（94.84 GiB），释放 57.07 GB（53.15 GiB）。核对隔离源码与锁文件后重跑中断命令。日志见 `target/tmp/rel-win-flow-86f9/` 的 `qb-*`、`docs-qb-*` 及守卫事件记录。
+
+- 三语队列与升级说明已同步。守卫执行 `npm --prefix docs run build`（4 项测试、每语 118 章及 120 个 Markdown 文件），Vite 提示部分分块大于 500 kB。Edge 执行 `node docs/tests/check_browser.mjs` 与 `node docs/tests/check_scope.mjs`，根路径和 /docs/ 共 12 组浏览器场景、每路径 6,828 个章节锚点通过。品牌检查 65 行保留项通过。稳定版按 Cargo metadata 和 edition 分批 rustfmt --check，41 个成员、866 个入口通过。
+
+- Rust 1.100.0 执行 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。相邻测试初次失败及修复后两种功能组合的实测见[调度与 S3 回归](README.md#windows-调度与-s3-开关回归)，对应提交 `e57650ad6`。以上为本机定向证据，未验托管服务与最终候选制品。
+
+### 类型化超时与嵌套批次恢复
 
 对照固定框架 7837d40d8 的 queue/dispatch.rs、sqs.rs 和 job.rs。PendingDispatch 新增 deduplication_id，原 with_deduplication_id 委托新方法，沿用 FIFO 请求构造。普通队列忽略去重 ID。Worker 终态失败时将生效的 timeout 传入类型化 failed 和直接任务链 catch，公开 queue::JobTimedOut::after()。保留原始 QueueError::Timeout 与独立的 events::JobTimedOut。
 
 对照固定版 worker.rs 和 batch.rs，终态超时在成员结算时转换为类型化错误。批次回调和子批次续跑记录通过可选 failure_timeout 持久化实际时限，恢复时重建 JobTimedOut，普通失败仍沿用原错误处理。使用既有 JSON 字段，不新增迁移。
 
-尚未编译和验收。集中验证 SQS FIFO 与标准队列请求、Worker 默认时限和任务覆盖、硬超时与普通超时、重试与最终失败、三库独立 Worker 重启后批次 catch 和嵌套父批次传播、非超时错误和三语文档。
+2026-12-19，`bb6c3f8be`，Windows x64、Rust 1.99.0、锁文件同上。复核固定版 [Worker 超时](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/worker.rs#L227) 和 [批次回调](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/batch.rs#L809)。本批补真实消费者，三语 queues.md 已说明类型化错误与续行恢复，未改公开用法。
+
+- `typed_worker_timeout_only_reaches_failure_hooks_after_the_last_attempt` 用 Artisan queue:work --once --timeout=1 执行两次。首次仅保留重试，第二次才写一条失败记录，任务 failed 和链 catch 各收到一次 1 秒的 JobTimedOut，链尾未执行。
+- `typed_nested_batch_preserves_timeout_after_worker_exit` 用任务声明的 150 毫秒覆盖 Worker 时限。子批次 catch 核对类型及实际时限，独立 Worker 在 finally 退出 77。保留原始领取记录，等待 31 秒跨过 30 秒租约。恢复后父批次 catch 仍取得 150 毫秒，已确认的回调未重复，未确认的 finally 重试一次。核对失败表、队列、批次状态及续行清理。
+- 通过构建守卫在隔离快照执行 `cargo test --locked --offline -p openrust-framework --no-default-features --features s3 --test typed_queue_job -- --exact typed_worker_timeout_only_reaches_failure_hooks_after_the_last_attempt typed_nested_batch_preserves_timeout_after_worker_exit typed_nested_batch_resumes_terminal_continuation_after_worker_exit typed_nested_batch_resumes_failed_continuation_after_worker_exit typed_nested_batch_resumes_cancelled_continuation_after_worker_exit`。复用已构建的 S3 组合，队列只使用数据库。SQLite 5 项通过，过滤 59 项。另经 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 分别将夹具 URL 映射为 TEST_TYPED_JOB_URL，逐项使用全新实例运行同一二进制的两条超时用例，MySQL 8.4.13、PostgreSQL 18.7 各 2 项通过，未遗留批次容器。日志 `qt-all.log`、`dispatch-{mysql,postgres}-timeout-final.log`。
+- Rust 1.100.0 工作区分批格式检查、`cargo clippy --workspace --all-targets --locked -- -D warnings` 和品牌检查通过。本次未覆盖硬超时隔离执行、SQS 请求和最终候选制品。
+
+### 类型化任务硬超时与重启
+
+2026-12-19，Windows x64，`9d4147594`，Rust/Cargo 1.99.0，锁文件同上。复用 tests/queue_hard_timeout.rs 独立进程和三语 queues.md 已说明的 `JobOptions::hard_timeout`。在专用进程内写入 PID 后阻塞 7 秒，任务时限 2 秒，覆盖 Artisan --timeout=5。类型化 failed 回调在另一进程取得 `queue::JobTimedOut`，`after()` 为 2 秒。回调和超时事件均核对执行进程已回收，未写完成标记。Worker JSON 原因为 timed_out，退出码 124。按 UUID 查到一条超时失败记录，重启 --once 退出 0、无任务、无新增失败。
+
+- 通过 `py -3 -B tests/build_guard.py --workflow rel-win-flow-86f9 --` 在隔离快照设置 `TEST_TYPED_TIMEOUT_ONLY=1`、`TEST_WORKER_BACKEND=sqlite`，运行 `cargo test --locked --offline -p openrust --features redis --test queue_hard_timeout`，通过。另使用同一二进制、SQLite 和 `TEST_OUTCOMES_ONLY=1` 单独复验普通及隔离 Worker 的删除和防抖结果，退出 0。
+- 同一二进制逐库使用 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py`，分别传入 `mysql` 和 `pgsql`，将隔离 URL 传给 TEST_WORKER_MYSQL_URL 或 TEST_WORKER_POSTGRES_URL。MySQL 8.4.13、PostgreSQL 18.7 均通过。专属 tmpfs Redis 8.12.0 核对 PING 和 INFO server，后端 `redis` 通过 TEST_REDIS_PORT 使用独立回环端口、SQLite 存储失败记录。重启后 SCAN 为空，临时容器均已回收。
+- Rust 1.100.0 执行工作区全目标严格 Clippy 及 `cargo clippy --locked --offline -p openrust --features redis --test queue_hard_timeout -- -D warnings`，分批格式检查和品牌检查通过。日志在 `target/tmp/rel-win-flow-86f9/hard-*.log`。本批仅验 Windows x64 的指定场景，未代替其他平台、跨主机和最终制品复验。
+
+### SQS 类型化派发
+
+2026-12-19，Windows x64，基线 `5d17baaa5`，锁文件同上。按固定版 [PendingDispatch](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/dispatch.rs#L107-L128) 与 [SQS 请求](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/sqs.rs#L189-L220) 复核现有三语 queues.md 的分组与去重示例。通过公开 `queue::dispatch` 显式选择连接和队列。复用 cloud 测试的回环端点，由 aws-sdk-sqs 1.123.0 发送实际 HTTP 请求。FIFO 的两次派发保留相同业务 ID，未指定时生成两个不同的 ID，显式空值沿用本地内容去重设置。标准队列保留分组并省略去重字段，FIFO 延迟请求失败且未多发。
+
+守卫 `rel-win-flow-86f9` 隔离快照执行 Rust 1.99.0 `cargo test --locked --offline -p openrust-framework --no-default-features --features sqs --test cloud`，8 项通过，包含部分拒绝的批量发送。Rust 1.100.0 同一功能组合 `cargo clippy --test cloud` 加 `-D warnings`、工作区全目标严格 Clippy、分批格式和品牌检查通过。日志 `sqs-typed*.log`、`hard-sqs-workspace.log`。未连接 AWS，不据此判定托管队列去重窗口或 Unix 代理已验。

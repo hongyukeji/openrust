@@ -182,6 +182,56 @@ async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
 }
 
 #[tokio::test]
+async fn borrowed_dispatch_captures_route_payload_and_call_site_before_polling() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    app.boot().await.unwrap();
+    let mut other = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    other.boot().await.unwrap();
+    let config = app.app().config().unwrap();
+    app.app()
+        .scope(async {
+            let fake = queue::fake();
+            let mut job = ChainRecord("before".into());
+            let caller = std::panic::Location::caller();
+            let pending = queue::dispatch_borrowed(&job, None, None, caller);
+            job.0 = "after".into();
+            config.set("queue.default", json!("alternate")).unwrap();
+            let id = other
+                .app()
+                .scope(async {
+                    let other_fake = queue::fake();
+                    let id = pending.await.unwrap();
+                    other_fake.assert_nothing_pushed();
+                    id
+                })
+                .await;
+            let next = queue::dispatch_borrowed(&job, None, Some("other"), caller)
+                .await
+                .unwrap();
+            assert_ne!(id, next);
+            let records = fake.pushed::<ChainRecord>();
+            assert_eq!(records.len(), 2);
+            assert_eq!(records[0].id(), id);
+            assert_eq!(records[0].job().0, "before");
+            assert_eq!(records[0].queue(), "people");
+            assert_eq!(records[0].connection(), "database");
+            assert_eq!(records[1].id(), next);
+            assert_eq!(records[1].job().0, "after");
+            assert_eq!(records[1].queue(), "other");
+            assert_eq!(records[1].connection(), "alternate");
+            let error = queue::dispatch_borrowed(&job, Some("missing"), None, caller)
+                .await
+                .unwrap_err();
+            assert_eq!(error.location(), Some(caller));
+            assert!(error.to_string().contains("missing"), "{error}");
+            fake.assert_pushed_times::<ChainRecord>(2);
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue() {
     let mut app = TestApp::create(|builder| {
         builder
@@ -2038,6 +2088,177 @@ async fn typed_queue_fake_records_batches_and_callback_snapshots() {
         assert!(queue::find_batch(id).await.unwrap().is_none());
         connection.unprepared("DROP TABLE typed_job_people").await.unwrap();
     }).await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn typed_dispatch_only_publishes_surviving_savepoints_to_an_independent_worker() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let connection = Db::connection(None).unwrap();
+            connection
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                let error = ChainRecord("invalid".into())
+                    .dispatch()
+                    .on_connection("missing")
+                    .await
+                    .unwrap_err();
+                assert!(error.to_string().contains("missing"), "{error}");
+                let error = queue::bulk(ChainRecord("invalid".into()))
+                    .on_connection("missing")
+                    .await
+                    .unwrap_err();
+                assert!(error.to_string().contains("missing"), "{error}");
+                ChainRecord("outer".into()).dispatch().await.unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                ChainRecord("immediate".into())
+                    .dispatch_sync()
+                    .await
+                    .unwrap();
+                assert_eq!(Db::table("typed_job_records")?.count().await?, 1);
+                ChainRecord("discard".into()).dispatch().await.unwrap();
+                queue::dispatch_borrowed(
+                    &ChainRecord("discard scheduled".into()),
+                    None,
+                    None,
+                    std::panic::Location::caller(),
+                )
+                .await
+                .unwrap();
+                queue::bulk(ChainRecord("discard bulk".into()))
+                    .await
+                    .unwrap();
+                queue::batch(ChainRecord("discard batch".into()))
+                    .await
+                    .unwrap();
+                queue::chain(queue::batch(ChainRecord("discard head".into())))
+                    .then(ChainRecord("discard tail".into()))
+                    .await
+                    .unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.roll_back(Some(1)).await.unwrap();
+            tx.begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                assert_eq!(Db::table("typed_job_records")?.count().await?, 0);
+                let ids = queue::bulk([ChainRecord("first".into()), ChainRecord("second".into())])
+                    .await
+                    .unwrap();
+                assert_eq!(ids.len(), 2);
+                assert_ne!(ids[0], ids[1]);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            tx.scope(async |_| {
+                assert_eq!(Db::table("jobs")?.count().await?, 0);
+                assert_eq!(Db::table("job_batches")?.count().await?, 0);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 3);
+            assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 0);
+        })
+        .await;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(45),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_MAX_JOBS", "3")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            let records = Db::table("typed_job_records")
+                .unwrap()
+                .order_by("name")
+                .pluck_values("name")
+                .await
+                .unwrap();
+            assert_eq!(records, ["first".into(), "outer".into(), "second".into()]);
+            let error = openrust::db::transaction(async |_| {
+                ChainRecord("rolled back".into()).dispatch_sync().await?;
+                ChainRecord("unpublished".into()).dispatch().await?;
+                ChainRecord("unknown".into()).dispatch().on_connection("missing").await?;
+                Ok(())
+            })
+            .await
+            .unwrap_err();
+            assert!(matches!(error.downcast_ref::<queue::QueueError>(), Some(queue::QueueError::UnknownConnection { name }) if name == "missing"), "{error:?}");
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("typed_job_records").unwrap().count().await.unwrap(), 3);
+            let error = openrust::db::transaction_with_attempts(3, async |_| {
+                ChainRecord("committed".into()).dispatch_sync().await?;
+                FailingChainRecord.dispatch().on_connection("sync").await?;
+                Ok(())
+            }).await.unwrap_err();
+            assert!(
+                matches!(error.downcast_ref::<openrust::db::DatabaseError>(), Some(openrust::db::DatabaseError::AfterCommit { .. })),
+                "{error:?}"
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
@@ -3927,6 +4148,294 @@ async fn typed_nested_batch_resumes_failed_continuation_after_worker_exit() {
     verify_nested_terminal_recovery(NestedTerminalOutcome::Failed).await;
 }
 
+#[derive(queue::Queueable)]
+struct BudgetedChainHead;
+
+#[queue::job(queue = "people", tries = 1, retry_for = 5.minutes(), max_errors = 2)]
+impl BudgetedChainHead {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        ChainRecord(format!("attempt:{}", attempt.number()))
+            .handle()
+            .await?;
+        if attempt.number() == 2 {
+            attempt.release(std::time::Duration::ZERO);
+            return Ok(());
+        }
+        Err(openrust::fail("chain failure fixture"))
+    }
+
+    async fn failed(self, error: &openrust::Error, attempt: &Attempt) -> openrust::Result<()> {
+        assert_eq!(error.to_string(), "chain failure fixture");
+        assert_eq!(attempt.number(), 3);
+        ChainRecord(format!("failed:{}", attempt.id()))
+            .handle()
+            .await
+    }
+}
+
+#[tokio::test]
+async fn exception_budget_settles_a_batch_chain_once_across_independent_workers() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let id = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(
+                queue::chain((BudgetedChainHead, ChainRecord("unexpected-tail".into())))
+                    .catch(record_exact_chain_failure("chain:catch".into())),
+            )
+            .allow_failures()
+            .then(BatchRecord("unexpected".into()))
+            .catch(BatchRecord("batch".into()))
+            .finally(BatchRecord("batch".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    // 首次异常、主动释放、第二次异常分别由三个进程消费，期限优先于 tries。
+    for number in 1..=3 {
+        run_typed_worker_once(app.root(), Some(1)).await;
+        app.app()
+            .scope(async {
+                let batch = queue::find_batch(id).await.unwrap().unwrap();
+                assert_eq!(batch.total_jobs(), 2);
+                assert!(!batch.is_cancelled());
+                let records = || Db::table("typed_job_records").unwrap();
+                assert_eq!(
+                    records()
+                        .r#where("name", "=", format!("attempt:{number}"))
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+                if number < 3 {
+                    assert!(!batch.is_finished());
+                    assert_eq!((batch.pending_jobs(), batch.failed_jobs()), (2, 0));
+                    assert_eq!(records().count().await.unwrap(), number);
+                    assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+                    assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+                    return;
+                }
+                assert!(batch.is_finished());
+                assert_eq!((batch.pending_jobs(), batch.failed_jobs()), (1, 1));
+                assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+                assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+                let db = Db::connection(None).unwrap();
+                let failure = db
+                    .scalar(
+                        "SELECT uuid FROM failed_jobs WHERE exception LIKE '%chain failure fixture%'",
+                        &[],
+                    )
+                    .await
+                    .unwrap();
+                let openrust::database::Value::Text(uuid) = failure else {
+                    panic!("失败记录缺少原始错误或任务标识");
+                };
+                for status in ["failed", "skipped"] {
+                    assert_eq!(
+                        Db::table("job_batch_jobs")
+                            .unwrap()
+                            .r#where("status", "=", status)
+                            .count()
+                            .await
+                            .unwrap(),
+                        1
+                    );
+                }
+                assert_eq!(records().count().await.unwrap(), 7);
+                for name in [
+                    "chain:catch",
+                    "batch:catch",
+                    "batch:finally",
+                    &format!("failed:{uuid}"),
+                ] {
+                    assert_eq!(
+                        records().r#where("name", "=", name).count().await.unwrap(),
+                        1,
+                        "{name}"
+                    );
+                }
+                db.unprepared("DROP TABLE typed_job_records").await.unwrap();
+            })
+            .await;
+    }
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[derive(queue::Queueable)]
+struct SlowBatchMember;
+
+#[queue::job(name = "test.typed.slow-batch-member", queue = "people", tries = 1, timeout = 150.milliseconds())]
+impl SlowBatchMember {
+    async fn handle(self) -> openrust::Result<()> {
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        ChainRecord("unexpected-completion".into()).handle().await
+    }
+}
+
+#[derive(queue::Queueable)]
+struct SlowChainHead;
+
+#[queue::job(name = "test.typed.slow-chain-head", queue = "people", tries = 2)]
+impl SlowChainHead {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        ChainRecord(format!("attempt:{}", attempt.number()))
+            .handle()
+            .await?;
+        std::future::pending().await
+    }
+
+    async fn failed(self, error: &openrust::Error) -> openrust::Result<()> {
+        record_worker_timeout(error, "job").await
+    }
+}
+
+async fn record_worker_timeout(error: &openrust::Error, phase: &str) -> openrust::Result<()> {
+    let timeout = error
+        .downcast_ref::<queue::JobTimedOut>()
+        .expect("终态回调应收到类型化超时原因");
+    assert_eq!(timeout.after(), std::time::Duration::from_secs(1));
+    ChainRecord(format!("timeout:{phase}")).handle().await
+}
+
+#[queue::callback]
+async fn record_chain_timeout(error: &openrust::Error) -> openrust::Result<()> {
+    record_worker_timeout(error, "chain").await
+}
+
+#[tokio::test]
+async fn typed_worker_timeout_only_reaches_failure_hooks_after_the_last_attempt() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::chain(SlowChainHead)
+                .then(ChainRecord("must-not-run".into()))
+                .catch(record_chain_timeout())
+                .await
+                .unwrap();
+        })
+        .await;
+    for finished in [false, true] {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--timeout=1",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+        app.app()
+            .scope(async {
+                assert_eq!(
+                    Db::table("jobs").unwrap().count().await.unwrap(),
+                    u64::from(!finished)
+                );
+                assert_eq!(
+                    Db::table("failed_jobs").unwrap().count().await.unwrap(),
+                    u64::from(finished)
+                );
+                let mut expected = vec!["attempt:1"];
+                if finished {
+                    expected.extend(["attempt:2", "timeout:job", "timeout:chain"]);
+                }
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .count()
+                        .await
+                        .unwrap(),
+                    expected.len() as u64
+                );
+                for name in expected {
+                    assert_eq!(
+                        Db::table("typed_job_records")
+                            .unwrap()
+                            .r#where("name", "=", name)
+                            .count()
+                            .await
+                            .unwrap(),
+                        1,
+                        "{name}"
+                    );
+                }
+            })
+            .await;
+    }
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[derive(queue::Queueable)]
+struct BatchTimeoutRecord(String);
+
+#[queue::callback]
+impl BatchTimeoutRecord {
+    async fn catch(self, error: &openrust::Error, batch: &queue::Batch) -> openrust::Result<()> {
+        assert!(batch.has_failures());
+        let timeout = error
+            .downcast_ref::<queue::JobTimedOut>()
+            .expect("批次应保留类型化超时原因");
+        assert_eq!(timeout.after(), std::time::Duration::from_millis(150));
+        ChainRecord(format!("{}:timeout", self.0)).handle().await
+    }
+}
+
+#[tokio::test]
+async fn typed_nested_batch_preserves_timeout_after_worker_exit() {
+    verify_nested_terminal_recovery(NestedTerminalOutcome::TimedOut).await;
+}
+
 #[tokio::test]
 async fn typed_nested_batch_resumes_cancelled_continuation_after_worker_exit() {
     verify_nested_terminal_recovery(NestedTerminalOutcome::Cancelled).await;
@@ -3936,6 +4445,7 @@ async fn typed_nested_batch_resumes_cancelled_continuation_after_worker_exit() {
 enum NestedTerminalOutcome {
     Succeeded,
     Failed,
+    TimedOut,
     Cancelled,
 }
 
@@ -3954,42 +4464,46 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
-    let parent = app
-        .app()
-        .scope(async {
-            Db::connection(None)
-                .unwrap()
-                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
-                .await
-                .unwrap();
-            let child = match outcome {
-                NestedTerminalOutcome::Failed => {
-                    queue::batch(FailingChainRecord).catch(BatchRecord("child-terminal".into()))
+    let parent =
+        app.app()
+            .scope(async {
+                Db::connection(None)
+                    .unwrap()
+                    .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                    .await
+                    .unwrap();
+                let child = match outcome {
+                    NestedTerminalOutcome::Failed => {
+                        queue::batch(FailingChainRecord).catch(BatchRecord("child-terminal".into()))
+                    }
+                    NestedTerminalOutcome::TimedOut => queue::batch(SlowBatchMember)
+                        .catch(BatchTimeoutRecord("child-terminal".into())),
+                    _ => queue::batch(ChainRecord("child-job".into())),
                 }
-                _ => queue::batch(ChainRecord("child-job".into())),
-            }
-            .name("child-terminal")
-            .then(BatchRecord("child-terminal".into()))
-            .finally(BatchRecord("child-checkpointed".into()))
-            .finally(BatchRecord("child-terminal".into()));
-            let parent = queue::batch(
-                queue::chain(ChainRecord("parent-head".into()))
-                    .then(child)
-                    .then(ChainRecord("parent-tail".into())),
-            )
-            .name("parent-terminal")
-            .then(BatchRecord("parent-terminal".into()))
-            .finally(BatchRecord("parent-terminal".into()));
-            let parent = if outcome == NestedTerminalOutcome::Failed {
-                parent
-                    .allow_failures()
-                    .catch(BatchRecord("parent-terminal".into()))
-            } else {
-                parent
-            };
-            parent.await.unwrap()
-        })
-        .await;
+                .name("child-terminal")
+                .then(BatchRecord("child-terminal".into()))
+                .finally(BatchRecord("child-checkpointed".into()))
+                .finally(BatchRecord("child-terminal".into()));
+                let parent = queue::batch(
+                    queue::chain(ChainRecord("parent-head".into()))
+                        .then(child)
+                        .then(ChainRecord("parent-tail".into())),
+                )
+                .name("parent-terminal")
+                .then(BatchRecord("parent-terminal".into()))
+                .finally(BatchRecord("parent-terminal".into()));
+                let parent = match outcome {
+                    NestedTerminalOutcome::Failed => parent
+                        .allow_failures()
+                        .catch(BatchRecord("parent-terminal".into())),
+                    NestedTerminalOutcome::TimedOut => parent
+                        .allow_failures()
+                        .catch(BatchTimeoutRecord("parent-terminal".into())),
+                    _ => parent,
+                };
+                parent.await.unwrap()
+            })
+            .await;
     app.artisan([
         "queue:work",
         "database",
@@ -4070,6 +4584,20 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
                 1
             );
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+            if outcome == NestedTerminalOutcome::TimedOut {
+                // 等待真实租约到期，恢复时从存储读取子批次超时信息。
+                assert_eq!(
+                    Db::table("jobs")
+                        .unwrap()
+                        .where_not_null("reserved_at")
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+                tokio::time::sleep(std::time::Duration::from_secs(31)).await;
+                return;
+            }
             assert_eq!(
                 Db::table("jobs")
                     .unwrap()
@@ -4140,7 +4668,10 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(
                 Db::table("failed_jobs").unwrap().count().await.unwrap(),
-                u64::from(outcome == NestedTerminalOutcome::Failed)
+                u64::from(matches!(
+                    outcome,
+                    NestedTerminalOutcome::Failed | NestedTerminalOutcome::TimedOut
+                ))
             );
             let mut expected = vec![
                 "parent-head",
@@ -4156,6 +4687,9 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
                 ]),
                 NestedTerminalOutcome::Failed => {
                     expected.extend(["child-terminal:catch", "parent-terminal:catch"])
+                }
+                NestedTerminalOutcome::TimedOut => {
+                    expected.extend(["child-terminal:timeout", "parent-terminal:timeout"])
                 }
                 NestedTerminalOutcome::Cancelled => {}
             }
@@ -5909,6 +6443,142 @@ async fn typed_chain_edits_join_only_successful_attempts() {
         .assert_successful();
 }
 
+#[derive(queue::Queueable)]
+struct ProtectedRecord(String);
+
+fn protected_database_config(
+    root: &std::path::Path,
+    env: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
+    let mut config = database_config(root, env)?;
+    config.insert(
+        "app".into(),
+        json!({"locale":"en","key":"a".repeat(32),"cipher":"AES-256-CBC"}),
+    );
+    Ok(config)
+}
+
+#[queue::job(name = "test.typed.protected-record", queue = "people")]
+impl ProtectedRecord {
+    async fn handle(self) -> openrust::Result<()> {
+        use openrust::{encryption::Crypt, log::context::Context};
+        assert_eq!(Context::get("stage")?, Some(json!("dispatch")));
+        assert_eq!(Context::get_hidden("private")?, None);
+        let value = String::from_utf8(Crypt::decrypt_string(&self.0)?)?;
+        ChainRecord(value).handle().await
+    }
+}
+
+#[tokio::test]
+async fn bulk_keeps_unique_and_debounced_jobs_between_encrypted_deliveries() -> openrust::Result<()>
+{
+    use openrust::{
+        database::migrations::MigrationEntry, encryption::Crypt, log::context::Context,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(protected_database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let connection = Db::connection(None)?;
+            connection
+                .unprepared("CREATE TABLE unique_records (id INTEGER)")
+                .await?;
+            connection
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await?;
+            Context::dehydrating(|context| context.forget_hidden("private"))?;
+            Context::add_hidden("private", json!("private-marker"))?;
+            Context::add("stage", json!("dispatch"))?;
+            let ids = openrust::db::transaction(async |_| {
+                let ids = queue::bulk((
+                    ProtectedRecord(Crypt::encrypt_string("protected-first")?),
+                    DebouncedRecord {
+                        key: "bulk".into(),
+                        message: "superseded".into(),
+                    },
+                    UniqueRecord(9),
+                    UniqueRecord(9),
+                    DebouncedRecord {
+                        key: "bulk".into(),
+                        message: "latest".into(),
+                    },
+                    ProtectedRecord(Crypt::encrypt_string("protected-last")?),
+                ))
+                .await?;
+                assert_eq!(Db::table("jobs")?.count().await?, 0);
+                Context::add("stage", json!("commit"))?;
+                Ok(ids)
+            })
+            .await?;
+            assert_eq!(ids.len(), 6);
+            assert_eq!(Context::get("stage")?, Some(json!("commit")));
+            assert_eq!(
+                Context::get_hidden("private")?,
+                Some(json!("private-marker"))
+            );
+            assert_eq!(Db::table("jobs")?.count().await?, 5);
+            for marker in ["%protected-first%", "%protected-last%", "%private-marker%"] {
+                assert_eq!(
+                    Db::table("jobs")?
+                        .r#where("payload", "like", marker)
+                        .count()
+                        .await?,
+                    0
+                );
+            }
+            Ok::<_, openrust::Error>(())
+        })
+        .await?;
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    // 独立进程只计算 Worker 自身的内存，同时验证密钥及防抖记录可跨进程读取。
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(45),
+        tokio::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_PROTECTED", "1")
+            .env("TYPED_WORKER_DRAIN", "1")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await??;
+    assert!(output.status.success(), "{output:?}");
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs")?.count().await?, 0);
+            assert_eq!(Db::table("failed_jobs")?.count().await?, 0);
+            assert_eq!(Db::table("unique_records")?.count().await?, 1);
+            assert_eq!(Db::table("typed_job_records")?.count().await?, 3);
+            for name in ["protected-first", "latest", "protected-last"] {
+                assert_eq!(
+                    Db::table("typed_job_records")?
+                        .r#where("name", "=", name)
+                        .count()
+                        .await?,
+                    1
+                );
+            }
+            Ok(())
+        })
+        .await
+}
+
 #[tokio::test]
 async fn typed_chain_dispatches_each_debounced_step_at_its_turn() {
     use openrust::database::migrations::MigrationEntry;
@@ -6832,6 +7502,35 @@ async fn typed_job_debounce_keeps_latest_per_key() {
         .assert_successful();
 }
 
+async fn run_typed_worker_once(root: &std::path::Path, tries: Option<u32>) {
+    let mut worker = tokio::process::Command::new(std::env::current_exe().unwrap());
+    if let Some(tries) = tries {
+        worker.env("TYPED_WORKER_TRIES", tries.to_string());
+    }
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        worker
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", root)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[tokio::test]
 #[ignore = "由独立类型化 Worker 消费者启动"]
 async fn typed_worker_fixture() {
@@ -6839,6 +7538,8 @@ async fn typed_worker_fixture() {
     let builder = openrust::Application::configure_at(root);
     let mut builder = if std::env::var_os("TYPED_WORKER_TENANT").is_some() {
         builder.with_config(tenant_database_config)
+    } else if std::env::var_os("TYPED_WORKER_PROTECTED").is_some() {
+        builder.with_config(protected_database_config)
     } else {
         builder.with_config(database_config)
     };
@@ -6867,6 +7568,8 @@ async fn typed_worker_fixture() {
     .collect::<Vec<_>>();
     if let Ok(jobs) = std::env::var("TYPED_WORKER_MAX_JOBS") {
         args.push(format!("--max-jobs={jobs}").into());
+    } else if std::env::var_os("TYPED_WORKER_DRAIN").is_some() {
+        args.push("--stop-when-empty".into());
     } else {
         args.push("--once".into());
     }
@@ -7071,36 +7774,8 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
         connection.unprepared("DELETE FROM typed_job_people WHERE id=2").await.unwrap();
         assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 4);
     }).await;
-    let run_once = async |tries: Option<u32>| {
-        let mut worker = tokio::process::Command::new(std::env::current_exe().unwrap());
-        if let Some(tries) = tries {
-            worker.env("TYPED_WORKER_TRIES", tries.to_string());
-        }
-        let output = tokio::time::timeout(
-            std::time::Duration::from_secs(20),
-            worker
-                .args([
-                    "--exact",
-                    "typed_worker_fixture",
-                    "--ignored",
-                    "--nocapture",
-                ])
-                .env("TYPED_WORKER_ROOT", app.root())
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-    };
     for _ in 0..4 {
-        run_once(None).await;
+        run_typed_worker_once(app.root(), None).await;
     }
     let uuid = application
         .scope(async {
@@ -7125,7 +7800,7 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
             payload["uuid"].as_str().unwrap().to_owned()
         })
         .await;
-    run_once(Some(3)).await;
+    run_typed_worker_once(app.root(), Some(3)).await;
     app.app()
         .scope(async {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);

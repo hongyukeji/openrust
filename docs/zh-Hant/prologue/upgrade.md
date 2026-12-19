@@ -20,7 +20,11 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 ## 從 v0.x 原始碼遷移
 
+將[預設交易](../database/getting-started.md)回呼及傳回值的明確型別標註從 `DatabaseResult<T>` 改為 `openrust::Result<T>`。明確傳回資料庫錯誤時使用 `Err(error.into())`，透過 `error.downcast_ref::<DatabaseError>()` 檢查具體錯誤。`Connection::transaction` 仍傳回 `DatabaseResult<T>`。
+
 在應用程式作用域內，使用 `queue::manager()` 直接取得 `Inject<QueueManager>`，移除呼叫後的 `?`。需要 `Arc` 或處理解析錯誤時，使用 `queue::QueueFacade::manager()?`。`default_connection()` 現在回傳 `&str`，若要在管理器釋放後保留名稱，可呼叫 `.to_owned()`。自訂[佇列](../digging-deeper/queues.md)驅動程式建立 `QueueMetrics` 時須填寫 `approximate`，精確計數可使用 `..Default::default()`。
+
+原先向 `queue::validate` 傳入設定儲存庫的程式碼，請改傳 `openrust::config::queue::Queue` 的參考。依賴自動啟動檢查的應用程式無須明確呼叫。請核對 `booted` 中的修改，確保預設連線存在、驅動程式已註冊且資料表名稱有效。
 
 將 Artisan 測試結果的明確型別標註從 `TestCommand` 改為 `TestCommandResult`。`TestCommand` 現在用於在執行前設定測試命令、應答和訊號。 [主控台測試](../testing/console-tests.md)
 

@@ -1,5 +1,11 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## Windows 调度与 S3 开关回归
+
+2026-12-19，Windows x64，`6e2afef4a` 上的队列启动校验快照。最初 `alignment_services` 通过 16 项、失败 2 项。调度测试依赖 Unix 程序 true，Windows 改用系统 cmd.exe 的成功退出命令，仍通过 Artisan schedule:run 检查实际进程、延迟注册和时长事件。S3 关闭时的磁盘解析应返回 UnsupportedOperation，启用时继续运行原复制、移动、对象键编码、ACL 和拒绝复制后不删除的断言。
+
+守卫 `rel-win-flow-86f9`，Rust 1.99.0，隔离快照执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test alignment_services`（与队列目标合跑）以及追加 `--features s3` 的独立复验，两组各 18 项通过。S3 使用本机回环协议服务，未访问托管对象存储。Rust 1.100.0 工作区分批格式、严格 Clippy 通过。见 `qb-def.log`、`qb-s3-retry.log` 和 `qb-clippy-retry.log`。
+
 ## 2026-12-18 HTTP 客户端
 
 macOS、Rust 1.100.0，默认 `openrust-framework --test http_client` 共 43 项通过，独立追踪夹具由父测试执行。新增消费者在两个应用各注册一个 `Client` 并并发请求同一模拟 URL，分别获得各自响应和 User-Agent；只有显式放行的应用能连接回环服务。单请求 User-Agent 覆盖后，下一请求仍使用应用默认值。现有钩子、克隆传输复用、请求级传输变更和供应商 307 禁止跳转专项同期通过。

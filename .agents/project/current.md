@@ -1,5 +1,27 @@
 # 当前交接
 
+2026-12-19 P0-04／LR-04 修复 Worker 退避、主动释放和限流等待未检查绝对重试期限的问题。Windows x64 三库已验双期限、异常次数、独立 Worker 与链和批次失败回调。工作流回归 `1394ed757` 已推送 origin/main。下一项按 WH-00 核对接收端手动重放与自动补派的并发竞争，保留跨主机、外部队列和最终制品验收。[重试验收](audits/06-04/lr-04-queue-dispatch.md#2026-12-19-绝对重试期限与失败结算)
+
+2026-12-19 P0-04／LR-04 三库已验工作流存储故障阻断租约释放、到期后独立 Worker 接管及后续投递被拒绝后的恢复扫描。原通知重试修复 `ded38ed2e` 已推送 origin/main。继续按待办核对队列重试期限和异常预算下的失败记录、回调、链与批次结果。跨主机、托管服务与最终制品仍待验。[工作流验收](audits/06-04/lr-04-workflows.md#租约释放失败与新排期丢失投递)
+
+2026-12-19 P0-04／LR-04 已修复工作流存储故障后原定时通知被误判为过期的问题。Windows x64 三库通过等待表中断、独立 Worker 重试、重复唤醒、改期、取消及进程中断接管回归。队列监听器修复 `8fb853087` 已推送 origin/main。下一步核对存储故障期间无法释放租约和后续唤醒派发失败的恢复行为。跨主机与最终制品另验。[工作流验收](audits/06-04/lr-04-workflows.md#定时推进在领取后发生存储故障)
+
+2026-12-19 P0-04／LR-04 修复数据库及 Redis 写入后监听器报错导致派发误判失败的问题。Windows x64 已验三库自定义驱动部分写入、故障转移与回滚，Horizon、Beanstalkd 和 SQS 回环回归通过。上一批 `c32cbbdca` 已推送 origin/main。继续核对持久化工作流重放、重复唤醒和租约竞争，跨主机、托管 SQS 与最终制品另验。[验收记录](audits/06-04/lr-04-queue-bulk.md#默认批量写入与入队事件)
+
+2026-12-19 P0-04／LR-04 已修复事务提交前后单条与批量派发的上下文串用。Windows x64 已验三库、Redis、独立 Worker、混合派发、保存点及 SQS 回环部分拒绝。硬超时回归 `052ccfccd` 已推送 origin/main。继续核对自定义驱动默认批量写入与事件，跨主机、托管 SQS 和最终制品另验。[批量派发](audits/06-04/lr-04-queue-bulk.md)
+
+2026-12-19 P0-04／LR-04 Windows x64 SQLite、MySQL、PostgreSQL、Redis 的类型化任务硬超时与重启已验，失败回调保留实际时限，隔离进程回收后无重复消费。SQS 协议回归 `9d4147594` 已推送 origin/main。剩余跨主机、其他平台和最终制品按 P0-04、REL-V01 接续。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)
+
+2026-12-19 P0-04／LR-04 已验 SQS 单独启用时的类型化派发，FIFO 和标准队列分组、去重与延迟拒绝通过本机协议检查。三库普通超时验收 `5d17baaa5` 已推送。继续隔离进程硬超时，AWS 托管服务另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)
+
+2026-12-19 P0-04／LR-04 普通超时在 SQLite、MySQL、PostgreSQL 均已验重试、终态回调和嵌套批次恢复。独立 Worker 退出后等待原租约到期，父批次保留 150 毫秒时限。硬超时与 SQS 去重仍待验。启动校验 `bb6c3f8be`、调度与 S3 夹具 `e57650ad6` 已推送 origin/main。[超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)
+
+2026-12-19 P0-04／LR-04 队列启动校验。公开 `queue::validate` 使用类型化配置，应用缺省保留隐式 sync。最终回调注册的驱动可用，错误连接、表名与重名会阻止启动。Windows x64 已验 HTTP、Artisan、独立 Worker 及 SQLite 限定表名。默认事务修复 `6e2afef4a` 已在 origin/main。剩余超时回调、独立扩展及候选制品按[派发账本](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)接续。
+
+2026-12-19 LR-03／LR-04 默认事务已修复下述 E0277。`db::transaction` 和 `db::transaction_with_attempts` 使用 `openrust::Result<T>`，连接及手动事务仍使用 DatabaseResult。Windows x64 最低工具链已验独立消费者、三库任务派发、重试边界和隔离 Redis 缓存组合。前批调度修复 `b81deef77` 已推送。完整发布矩阵仍待验。[数据库账本](audits/02-04/README.md#2026-12-19-默认事务的应用错误)
+
+2026-12-19 P0-04／LR-04 已修复借用任务在首次轮询时误用新默认连接或其他应用的问题。基线 `6d5531c21`，Windows x64 通过 SQLite、MySQL、PostgreSQL 保存点与独立 Worker 复验，调度器两轮和跨应用测试通过。LR-03 尚需处理 `db::transaction` 内 `dispatch().await?` 的 E0277。[派发与事务记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
+
 2026-12-19 P0-04／LR-04 队列深度在 Windows x64 四后端复验通过。应用内 `queue::manager()` 直接返回 `Inject<QueueManager>`，需处理解析错误或取得 Arc 时使用 `queue::QueueFacade::manager()`。Cloud 与 failover 转发 SQS 时保留估算标记。托管服务与最终制品待验。[队列统计账本](audits/06-04/lr-04-queue-sizes.md)
 
 2026-12-19 LR-02／LR-04 复验工作流恢复链接，内存与三库均通过真实 HTTP 来源校验及拒绝后恢复。[路由账本](audits/00-02/lr-02-routing.md#工作流恢复链接)。前一批验收变量调整 `37c2c853e` 已推送。

@@ -82,8 +82,7 @@ impl DatabaseQueue {
     ) -> QueueResult<Option<String>> {
         let queue = queue_name(queue, &self.queue)?;
         let manager = self.registry.manager()?;
-        let dispatched = payload.for_dispatch();
-        let payload = dispatched.as_ref();
+        let payload = payload.for_dispatch();
         let (mut sql, bindings) = self.insert(queue, payload.encode()?, 0, delay)?;
         if self.connection.is_postgres() {
             sql.push_str(" returning id");
@@ -98,16 +97,9 @@ impl DatabaseQueue {
             }
             .map_err(backend)?;
         let id = number(&id)?.to_string();
-        if manager.observes_worker_event(JobQueued::NAME)? {
-            manager
-                .emit_control_event(JobQueued {
-                    connection_name: self.name.clone(),
-                    queue: queue.into(),
-                    id: id.clone(),
-                    job: payload.clone(),
-                })
-                .await?;
-        }
+        manager
+            .observe_queued(&self.name, queue, &id, payload)
+            .await;
         Ok(Some(id))
     }
 

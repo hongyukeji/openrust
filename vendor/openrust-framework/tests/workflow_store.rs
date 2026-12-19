@@ -458,11 +458,15 @@ impl CrashWorkflow {
     async fn handle(self, run: &openrust::workflow::Run) -> openrust::Result<u32> {
         let first = run
             .step("persist-before-crash", async {
-                Ok(if std::env::var_os("WORKFLOW_CRASH_MARKER").is_some() {
-                    41u32
-                } else {
-                    99
-                })
+                Ok(
+                    if std::env::var_os("WORKFLOW_CRASH_MARKER").is_some()
+                        || std::env::var_os("WORKFLOW_STORAGE_OUTAGE").is_some()
+                    {
+                        41u32
+                    } else {
+                        99
+                    },
+                )
             })
             .await?;
         let next = run
@@ -470,6 +474,13 @@ impl CrashWorkflow {
                 if let Some(marker) = std::env::var_os("WORKFLOW_CRASH_MARKER") {
                     std::fs::write(marker, b"running")?;
                     std::future::pending::<()>().await;
+                }
+                if std::env::var_os("WORKFLOW_STORAGE_OUTAGE").is_some() {
+                    // 让写入第二步和随后归还租约都访问不到运行表，队列表仍可用。
+                    openrust::database::Db::connection(None)?
+                        .get_schema_builder()
+                        .rename("workflow_runs", "unavailable_runs")
+                        .await?;
                 }
                 Ok(1u32)
             })
@@ -1242,6 +1253,319 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
                 .await;
         }
     }
+}
+
+async fn migrated_workflow_queue_app() -> TestApp {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app
+}
+
+async fn recovery_preview(app: &mut TestApp) -> Vec<RunId> {
+    let result = app
+        .artisan(["workflow:recover", "--dry-run", "--json"])
+        .await;
+    result.assert_successful();
+    let row: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(row["scheduled"], 0);
+    serde_json::from_value(row["preview_ids"].clone()).unwrap()
+}
+
+async fn only_queued_advance(db: &openrust::database::Connection) -> openrust::queue::Payload {
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    let encoded = db
+        .table("jobs")
+        .value::<String>("payload")
+        .await
+        .unwrap()
+        .unwrap();
+    let payload: openrust::queue::Payload = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(payload.name(), "workflow.advance.v1");
+    payload
+}
+
+#[tokio::test]
+async fn workflow_reclaims_after_store_outage_prevents_lease_release() {
+    use openrust::{database::Db, workflow};
+    let mut app = migrated_workflow_queue_app().await;
+    let (id, db, store) = app
+        .app()
+        .scope(async {
+            (
+                CrashWorkflow.start().await.unwrap(),
+                Db::connection(None).unwrap(),
+                workflow::store().await.unwrap(),
+            )
+        })
+        .await;
+    let mut first = worker_process(app.root());
+    first.env("WORKFLOW_STORAGE_OUTAGE", "1");
+    run_worker(&mut first).await;
+    db.get_schema_builder()
+        .rename("unavailable_runs", "workflow_runs")
+        .await
+        .unwrap();
+    let run = store.find(id).await.unwrap().unwrap();
+    assert_eq!(run.status, Status::Running);
+    let journal = store.entries(id).await.unwrap();
+    assert_eq!(journal.len(), 1);
+    assert_eq!(journal[0].output.as_deref(), Some("41"));
+    let retry = only_queued_advance(&db).await;
+    assert_eq!(retry.data()["run_id"], json!(id));
+    assert_eq!(retry.data()["wake_at"], json!(run.wake_at.unwrap()));
+    assert!(recovery_preview(&mut app).await.is_empty());
+
+    // 原通知重试时租约仍有效，只能延后领取，不能执行下一步。
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    independent_worker(app.root()).await;
+    assert_eq!(store.entries(id).await.unwrap(), journal);
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Running
+    );
+    let deferred = only_queued_advance(&db).await;
+    assert_ne!(deferred.uuid(), retry.uuid());
+    assert_eq!(deferred.data(), retry.data());
+    assert!(recovery_preview(&mut app).await.is_empty());
+
+    // 实时等待数据库租约到期。预演不派发，接管只依赖原队列的延后通知。
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(recovery_preview(&mut app).await, [id]);
+    assert_eq!(only_queued_advance(&db).await.uuid(), deferred.uuid());
+    independent_worker(app.root()).await;
+    let recovered = store.find(id).await.unwrap().unwrap();
+    assert_eq!(recovered.status, Status::Completed);
+    assert_eq!(recovered.output.as_deref(), Some("42"));
+    let finished = store.entries(id).await.unwrap();
+    assert_eq!(finished.len(), 2);
+    assert_eq!(finished[0], journal[0]);
+    assert!(recovery_preview(&mut app).await.is_empty());
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn workflow_recover_requeues_only_due_runs_after_wakeup_dispatch_fails() {
+    use openrust::{
+        contracts::events::{Dispatcher as _, Event, Listener},
+        database::Db,
+        events::{
+            Delivery, Dispatcher, EventContext, EventError, EventFuture, EventResult,
+            ListenerResponse,
+        },
+        queue::events::JobQueueing,
+        workflow,
+    };
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct RejectFirstWakeup(Mutex<Option<Timestamp>>);
+    impl Listener for RejectFirstWakeup {
+        fn handle<'a>(
+            &'a self,
+            event: &'a dyn Event,
+            _: &'a mut EventContext<'_>,
+        ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+            Box::pin(async move {
+                let event = event.downcast_ref::<JobQueueing>().unwrap();
+                let mut rejected = self.0.lock().unwrap();
+                if event.job.name() == "workflow.advance.v1" && rejected.is_none() {
+                    *rejected =
+                        Some(serde_json::from_value(event.job.data()["wake_at"].clone()).unwrap());
+                    return Err(EventError::InvalidPayload);
+                }
+                Ok(None)
+            })
+        }
+    }
+
+    let mut app = migrated_workflow_queue_app().await;
+    app.freeze_time().await.unwrap();
+    let (id, db, store) = app
+        .app()
+        .scope(async {
+            (
+                DelayedWorkflow.start().await.unwrap(),
+                Db::connection(None).unwrap(),
+                workflow::store().await.unwrap(),
+            )
+        })
+        .await;
+    let rejected = Arc::new(RejectFirstWakeup::default());
+    let original = only_queued_advance(&db).await;
+    app.app()
+        .make::<Dispatcher>()
+        .await
+        .unwrap()
+        .listen(JobQueueing::NAME, rejected.clone(), Delivery::Sync)
+        .unwrap();
+    let worker = [
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--force",
+        "--json",
+    ];
+    let first = app.artisan(worker).await;
+    first.assert_successful();
+    assert!(
+        first.stdout.contains("released_after_exception"),
+        "{}",
+        first.stdout
+    );
+    let waiting = store.find(id).await.unwrap().unwrap();
+    assert_eq!(waiting.status, Status::Waiting);
+    assert_eq!(
+        waiting.wake_at.unwrap(),
+        rejected.0.lock().unwrap().unwrap()
+    );
+    let journal = store.entries(id).await.unwrap();
+    assert_eq!(journal.len(), 1);
+    let retry = only_queued_advance(&db).await;
+    assert_eq!(retry.uuid(), original.uuid());
+    assert_eq!(retry.data(), original.data());
+
+    // 原通知携带旧排期，重试时不得提前执行或覆盖新的定时点。
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    app.artisan(worker).await.assert_successful();
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(store.entries(id).await.unwrap(), journal);
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().wake_at,
+        waiting.wake_at
+    );
+    app.travel(1).second().await.unwrap();
+    assert!(recovery_preview(&mut app).await.is_empty());
+    app.travel(1).second().await.unwrap();
+    assert_eq!(recovery_preview(&mut app).await, [id]);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    let recovered = only_queued_advance(&db).await;
+    assert_eq!(recovered.data()["run_id"], json!(id));
+    assert_eq!(recovered.data()["wake_at"], json!(waiting.wake_at.unwrap()));
+    assert_ne!(recovered.uuid(), original.uuid());
+    app.artisan(worker).await.assert_successful();
+    let finished = store.find(id).await.unwrap().unwrap();
+    assert_eq!(finished.status, Status::Completed);
+    assert_eq!(finished.output.as_deref(), Some("42"));
+    assert!(recovery_preview(&mut app).await.is_empty());
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn scheduled_workflow_retries_after_losing_wait_storage_during_replay() {
+    use openrust::{database::Db, workflow};
+    let mut app = migrated_workflow_queue_app().await;
+    let (id, db, store) = app
+        .app()
+        .scope(async {
+            (
+                ReplayWorkflow.start().await.unwrap(),
+                Db::connection(None).unwrap(),
+                workflow::store().await.unwrap(),
+            )
+        })
+        .await;
+    let scheduled = store.find(id).await.unwrap().unwrap().wake_at.unwrap();
+    // 领取及首步骤写入正常，只让等待登记失败。恢复表后不运行恢复扫描。
+    let mut schema = db.get_schema_builder();
+    schema
+        .rename("workflow_waits", "unavailable_waits")
+        .await
+        .unwrap();
+    let first = app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=workflow",
+            "--once",
+            "--force",
+            "--json",
+        ])
+        .await;
+    schema
+        .rename("unavailable_waits", "workflow_waits")
+        .await
+        .unwrap();
+    first.assert_successful();
+    assert!(
+        first.stdout.contains("released_after_exception"),
+        "{}",
+        first.stdout
+    );
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    let entries = store.entries(id).await.unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].status, EntryStatus::Completed);
+    assert_eq!(entries[1].status, EntryStatus::Pending);
+    let released = store.find(id).await.unwrap().unwrap();
+    assert_eq!(released.status, Status::Waiting);
+
+    // 等待真实队列退避，由另一个进程直接领取原重试。
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    independent_worker(app.root()).await;
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    app.app()
+        .scope(async {
+            assert!(
+                workflow::waiting_for("replay-approval")
+                    .await
+                    .unwrap()
+                    .is_some(),
+                "重试未恢复等待，原排期 {scheduled}，释放后排期 {:?}",
+                released.wake_at
+            );
+            assert_eq!(
+                workflow::resume("replay-approval", 2u32).await.unwrap(),
+                workflow::Resumed::Delivered
+            );
+        })
+        .await;
+    assert_eq!(released.wake_at, Some(scheduled));
+    // 恢复通知和扫描各派发一次，第二次消费不能重放已完成的步骤。
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    assert_eq!(db.table("jobs").count().await.unwrap(), 2);
+    independent_worker(app.root()).await;
+    let completed = store.find(id).await.unwrap().unwrap();
+    assert_eq!(completed.status, Status::Completed);
+    assert_eq!(completed.output.as_deref(), Some("42"));
+    let finished = store.entries(id).await.unwrap();
+    assert_eq!(finished.len(), 2);
+    assert_eq!(finished[0], entries[0]);
+    assert_eq!(finished[1].status, EntryStatus::Completed);
+    independent_worker(app.root()).await;
+    assert_eq!(store.entries(id).await.unwrap(), finished);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
 
 #[tokio::test]

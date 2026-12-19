@@ -759,6 +759,16 @@ mod agent {
     }
 }
 
+#[derive(openrust::queue::Queueable)]
+struct OrderSubmitted;
+
+#[openrust::queue::job(name = "test.orders.submitted")]
+impl OrderSubmitted {
+    async fn handle(self) -> openrust::Result<()> {
+        panic!("派发到远程队列时不应在本进程执行任务")
+    }
+}
+
 #[tokio::test]
 async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement() {
     use axum::{body::Bytes, extract::State};
@@ -916,6 +926,30 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
     fifo.push(&missing, Some("https://sqs.test/account/standard"))
         .await
         .unwrap();
+    const TYPED_FIFO: &str = "https://sqs.test/account/orders.fifo";
+    const STANDARD: &str = "https://sqs.test/account/standard";
+    app.app()
+        .scope(async {
+            use openrust::{queue, time::ToSpan};
+            let order = |url| {
+                queue::dispatch(OrderSubmitted)
+                    .on_connection("fifo")
+                    .on_queue(url)
+                    .on_group("orders")
+            };
+            for _ in 0..2 {
+                order(TYPED_FIFO)
+                    .deduplication_id("order-42")
+                    .await
+                    .unwrap();
+            }
+            order(TYPED_FIFO).await.unwrap();
+            order(TYPED_FIFO).await.unwrap();
+            order(TYPED_FIFO).deduplication_id("").await.unwrap();
+            order(STANDARD).deduplication_id("order-42").await.unwrap();
+            assert!(order(TYPED_FIFO).delay(1.seconds()).await.is_err());
+        })
+        .await;
     let calls = &state.lock().unwrap().calls;
     let sends: Vec<_> = calls
         .iter()
@@ -938,6 +972,29 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
     assert_eq!(fifo_sends[0].1["MessageDeduplicationId"], "order-17");
     assert_eq!(fifo_sends[1].1["MessageDeduplicationId"], "order-17");
     assert!(fifo_sends[2].1.get("MessageDeduplicationId").is_none());
+    let orders: Vec<_> = calls
+        .iter()
+        .filter(|(action, body)| action == "SendMessage" && body["MessageGroupId"] == "orders")
+        .map(|(_, body)| body)
+        .collect();
+    assert_eq!(orders.len(), 6);
+    assert!(
+        orders[..5]
+            .iter()
+            .all(|body| body["QueueUrl"] == TYPED_FIFO)
+    );
+    assert_eq!(orders[0]["MessageDeduplicationId"], "order-42");
+    assert_eq!(orders[1]["MessageDeduplicationId"], "order-42");
+    for body in &orders[2..4] {
+        assert!(!body["MessageDeduplicationId"].as_str().unwrap().is_empty());
+    }
+    assert_ne!(
+        orders[2]["MessageDeduplicationId"],
+        orders[3]["MessageDeduplicationId"]
+    );
+    assert!(orders[4].get("MessageDeduplicationId").is_none());
+    assert_eq!(orders[5]["QueueUrl"], STANDARD);
+    assert!(orders[5].get("MessageDeduplicationId").is_none());
     assert!(calls.iter().any(|(name, _)| name == "SendMessage"));
     assert!(calls.iter().any(|(name, _)| name == "ReceiveMessage"));
     assert_eq!(
@@ -952,6 +1009,7 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
             q == "https://sqs.test/account/default-env"
                 || q == "https://sqs.test/account/priority-env"
                 || q == "https://sqs.test/account/events.fifo"
+                || q == TYPED_FIFO
                 || q == "https://sqs.test/account/standard"
         })
     }));
@@ -991,12 +1049,39 @@ async fn sqs_partial_batch_emits_only_confirmed_entries_before_reporting_rejecti
         }
     }
 
-    async fn endpoint(headers: http::HeaderMap, body: Bytes) -> impl axum::response::IntoResponse {
+    async fn endpoint(
+        axum::extract::State(sent): axum::extract::State<Arc<Mutex<Vec<String>>>>,
+        headers: http::HeaderMap,
+        body: Bytes,
+    ) -> impl axum::response::IntoResponse {
         assert_eq!(headers["x-amz-target"], "AmazonSQS.SendMessageBatch");
         let body: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["Entries"].as_array().unwrap().len(), 3);
+        let entries = body["Entries"].as_array().unwrap();
+        let content_type = [("content-type", "application/x-amz-json-1.0")];
+        if body["QueueUrl"] == "https://sqs.test/account/bulk.fifo" {
+            let mut sent = sent.lock().unwrap();
+            for (index, entry) in entries.iter().enumerate() {
+                assert_eq!(entry["Id"], index.to_string());
+                assert_eq!(entry["MessageGroupId"], "bulk.fifo");
+                assert_eq!(entry["MessageDeduplicationId"].as_str().unwrap().len(), 64);
+                let payload: Value =
+                    serde_json::from_str(entry["MessageBody"].as_str().unwrap()).unwrap();
+                assert_eq!(payload["name"], "test.orders.submitted");
+                sent.push(payload["uuid"].as_str().unwrap().to_owned());
+            }
+            if entries.len() == 10 {
+                let accepted: Vec<_> = (0..10).map(|id| json!({
+                    "Id":id.to_string(), "MessageId":format!("first-{id}"), "MD5OfMessageBody":"hash"
+                })).collect();
+                return (
+                    content_type,
+                    json!({"Successful":accepted,"Failed":[]}).to_string(),
+                );
+            }
+        }
+        assert_eq!(entries.len(), 3);
         (
-            [("content-type", "application/x-amz-json-1.0")],
+            content_type,
             json!({
                 "Successful":[
                     {"Id":"0","MessageId":"accepted-0","MD5OfMessageBody":"hash"},
@@ -1010,14 +1095,11 @@ async fn sqs_partial_batch_emits_only_confirmed_entries_before_reporting_rejecti
 
     let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = server.local_addr().unwrap();
-    let task = tokio::spawn(async move {
-        axum::serve(
-            server,
-            axum::Router::new().route("/", axum::routing::post(endpoint)),
-        )
-        .await
-        .unwrap();
-    });
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let router = axum::Router::new()
+        .route("/", axum::routing::post(endpoint))
+        .with_state(sent.clone());
+    let task = tokio::spawn(async move { axum::serve(server, router).await.unwrap() });
     let mut app = TestApp::create(|builder| builder.with_config(|root, _| Ok([
         ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:","max_connections":1}}})),
         ("queue".into(), json!({
@@ -1054,6 +1136,46 @@ async fn sqs_partial_batch_emits_only_confirmed_entries_before_reporting_rejecti
     dispatcher
         .listen(JobQueued::NAME, seen.clone(), Delivery::Sync)
         .unwrap();
+    // 首组全部成功，第二组部分失败。监听器自身的异常不应吞掉后续确认。
+    const FIFO: &str = "https://sqs.test/account/bulk.fifo";
+    let error = app
+        .app()
+        .scope(async {
+            openrust::queue::bulk((0..13).map(|_| OrderSubmitted))
+                .on_connection("sqs")
+                .on_queue(FIFO)
+                .await
+                .unwrap_err()
+        })
+        .await;
+    assert!(
+        error
+            .chain()
+            .any(|cause| cause.to_string().contains("Rejected")),
+        "{error:?}"
+    );
+    {
+        let mut sent = sent.lock().unwrap();
+        assert_eq!(sent.len(), 13);
+        assert_eq!(
+            sent.iter().collect::<std::collections::HashSet<_>>().len(),
+            13
+        );
+        sent.remove(11);
+        let events = std::mem::take(&mut *seen.0.lock().unwrap());
+        assert_eq!(
+            events
+                .iter()
+                .map(|event| event.job.uuid())
+                .collect::<Vec<_>>(),
+            *sent
+        );
+        assert!(
+            events
+                .iter()
+                .all(|event| event.connection_name == "sqs" && event.queue == FIFO)
+        );
+    }
     let jobs = [0, 1, 2].map(|index| Payload::new("probe", index).unwrap());
     let expected = [jobs[0].uuid().to_owned(), jobs[2].uuid().to_owned()];
     let error = App::set_facade_application(Some(app.app()), async {

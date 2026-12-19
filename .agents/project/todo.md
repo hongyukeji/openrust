@@ -316,6 +316,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 模型、迁移与驱动
 
+- [x] LR-03：默认事务回调支持直接传播类型化任务派发错误，Windows x64 已验独立编译、三库回滚、提交后错误、缓存锁及 SQLite 并发重试。[验收记录](audits/02-04/README.md#2026-12-19-默认事务的应用错误)
+
 - [ ] **数据库物理挂起**。在独立主机验证当前原生连接池的实际挂起与唤醒。 [验收记录](audits/laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算)
 - [ ] 应用构建已接入多组迁移和重名检查，待验收三库 Artisan、路径筛选及扩展迁移覆盖，继续对齐启动错误分类。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] LR-03：实测 model::Unique 的跨入口共享历史、重置、耗尽和用户工厂生成，见 [查询账本](audits/02-04/README.md)。
@@ -558,10 +560,15 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 类型化缓存读写、计数器、flexible、锁及取消时等待事务提交、cache:prune、数据库自动清理及毫秒过期已接入，待集中验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] Queue 总入口、数据库、Redis、批次、失败任务、SQS 与 Cloud 设置已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 队列自定义连接设置、异步工厂、启动检查、清空与类型投影已接入，待验收独立扩展与 Horizon。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
-- [ ] 队列提交后派发和调度器借用任务入口已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
-- [ ] 队列启动配置和重复注册校验已开发，待集中验收 HTTP、Artisan 和 Worker。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
-- [ ] SQS 去重入口与类型化超时错误已开发，待集中验收批次回调、嵌套传播和重启恢复。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
-- [ ] 独立任务批量派发已接入，待集中验收。 [开发记录](audits/06-04/lr-04-queue-bulk.md)
+- [x] Windows x64 三库提交后派发、保存点、独立 Worker 与调度器借用任务的目标及调用位置通过定向验收。事务回调的错误签名单列于 LR-03。[验收记录](audits/06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)
+- [x] 队列启动配置与重复注册在 Windows x64 已通过类型化入口、HTTP、Artisan 和独立 Worker 定向验收，含 booted 最终配置和自定义驱动。[验收记录](audits/06-04/lr-04-queue-dispatch.md#队列启动配置与重复注册)
+- [x] 三库已验普通超时的重试、任务与链终态回调、独立 Worker 退出后嵌套批次的超时类型及时限恢复。[超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化超时与嵌套批次恢复)
+- [x] Windows x64 三库已验绝对与相对重试期限、限流等待、主动释放、异常次数，以及失败记录、任务回调、链尾跳过和批次结果。[重试验收](audits/06-04/lr-04-queue-dispatch.md#2026-12-19-绝对重试期限与失败结算)
+- [x] 类型化派发的 SQS FIFO 与标准队列请求通过本机协议验收，托管服务按外部组合另验。[SQS 请求](audits/06-04/lr-04-queue-dispatch.md#sqs-类型化派发)
+- [x] Windows x64 三库及 Redis 已验类型化任务硬超时的执行进程回收、失败回调和重启无重复消费。[硬超时验收](audits/06-04/lr-04-queue-dispatch.md#类型化任务硬超时与重启)
+- [x] Windows x64 独立任务批量派发已验 HTTP、QueueFake、三库、Redis、独立 Worker 和 SQS 回环部分拒绝。事务内单条与批量派发均保留派发时的上下文。[验收记录](audits/06-04/lr-04-queue-bulk.md)
+- [x] Windows x64 三库已验自定义驱动默认 `bulk` 的部分写入、事件顺序和确认后监听器失败，Horizon 已验 Redis 批量写入与任务链。[验收记录](audits/06-04/lr-04-queue-bulk.md#默认批量写入与入队事件)
+- [ ] 托管 SQS、跨主机及最终制品按交付组合复验批量派发。[接续范围](audits/06-04/lr-04-queue-bulk.md)
 - [x] 队列状态计数及过期租约分类已在 Windows x64 通过三库和 Redis 的 HTTP、Artisan 及独立 Worker 验收，SQS 估算标记通过本机协议夹具。[验收记录](audits/06-04/lr-04-queue-sizes.md)
 - [ ] 追踪跨度。托管监控摄取与最终制品转 LOG-S01，复用本地字段及协议证据。 [阶段证据](audits/todo-2026-12-16.md#记录-1127)
 
@@ -569,7 +576,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] macOS 与候选制品复验 Strings、Decimal、Lottery，短信真实账号转 P3-01、驱动组合转 P0-06。见[服务实测](audits/todo-2026-12-16.md#服务与平台复验)。
 
 - [ ] Time。核对其余时间参数与外部缓存驱动，补适用平台回归。 [阶段证据](audits/todo-2026-12-16.md#记录-1153)
-- [ ] 持久化 Workflow。核对三库 Store、步骤重放、等待与签名恢复、Artisan 运维和替身。补剩余队列公开契约、进程与平台行为，复验重启、重复唤醒和租约竞争。 [阶段证据](audits/todo-2026-12-16.md#记录-1154)
+- [x] Windows x64 三库已验定时工作流领取后存储报错、原通知自动重试、已完成步骤重放、重复唤醒及进程中断后双 Worker 接管。[验收记录](audits/06-04/lr-04-workflows.md#定时推进在领取后发生存储故障)
+- [x] Windows x64 三库实测存储故障阻断租约释放、持有期延后投递、到期接管和新排期丢失投递后的恢复扫描。[验收记录](audits/06-04/lr-04-workflows.md#租约释放失败与新排期丢失投递)
+- [ ] 持久化 Workflow。按交付组合补签名恢复、Artisan 运维、替身、剩余队列公开契约及跨主机与最终平台复验。[阶段证据](audits/todo-2026-12-16.md#记录-1154)
 
 ### 5. LR-05 可选扩展
 

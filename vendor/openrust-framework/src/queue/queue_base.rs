@@ -12,7 +12,7 @@ use crate::{
     support::facades::application_scope,
 };
 
-use super::{JobContext, Payload, QueueError, QueueManager, QueueResult, events::JobQueued};
+use super::{JobContext, Payload, QueueError, QueueManager, QueueResult};
 
 pub type Deduplicator = fn(&str, &str) -> QueueResult<Option<String>>;
 
@@ -32,20 +32,9 @@ impl Queue {
         payload: &Payload,
     ) {
         let Ok(manager) = self.manager() else { return };
-        match manager.observes_worker_event(JobQueued::NAME) {
-            Ok(true) => {
-                manager
-                    .observe_confirmed_event(JobQueued {
-                        connection_name: connection.into(),
-                        queue: queue.into(),
-                        id: id.into(),
-                        job: payload.clone(),
-                    })
-                    .await
-            }
-            Ok(false) => {}
-            Err(error) => manager.report_confirmed_event_error(&error).await,
-        }
+        manager
+            .observe_queued(connection, queue, id, std::borrow::Cow::Borrowed(payload))
+            .await;
     }
 
     pub(super) fn new(owner: Weak<Container>) -> Self {

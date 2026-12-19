@@ -286,16 +286,9 @@ impl RedisQueue {
             .query::<u32>(&command)
             .await
             .map_err(backend)?;
-        if manager.observes_worker_event(JobQueued::NAME)? {
-            manager
-                .emit_control_event(JobQueued {
-                    connection_name: self.name.clone(),
-                    queue: queue.into(),
-                    id: job.id.clone(),
-                    job: payload.into_owned(),
-                })
-                .await?;
-        }
+        manager
+            .observe_queued(&self.name, queue, &job.id, payload)
+            .await;
         Ok(Some(job.id))
     }
 
@@ -813,16 +806,9 @@ impl Reservation for RedisReservation {
                     .await?;
             }
             self.run(command).await?;
-            if let Some(manager) = manager
-                && matches!(manager.observes_worker_event(JobQueued::NAME), Ok(true))
-            {
+            if let Some(manager) = manager {
                 manager
-                    .observe_confirmed_event(JobQueued {
-                        connection_name: self.connection_name.clone(),
-                        queue: target.into(),
-                        id,
-                        job: next.into_owned(),
-                    })
+                    .observe_queued(&self.connection_name, target, &id, next)
                     .await;
             }
             Ok(())

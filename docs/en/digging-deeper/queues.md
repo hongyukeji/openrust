@@ -22,9 +22,15 @@ Strict producers mark a dispatch as pending until the queue accepts it. Other pr
 
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
 
-Typed job dispatch resolves the destination before registering an after-commit callback. Inside a transaction, receiving a job ID does not mean the job has been pushed yet. A rollback leaves no job for the worker or queue fake. `queue::dispatch_sync` runs immediately. Scheduled typed jobs borrow the registered job and encode it on each run, without requiring `Clone`.
+To check a typed configuration before startup, pass `&openrust::config::queue::Queue` to `openrust::queue::validate`. The default must appear in `connections`, even for `sync`. An application with no queue configuration still uses `sync`. You may register a custom driver in `booted`. After the hooks run, the application checks the final settings and driver registrations without opening connections. Invalid settings stop HTTP, Artisan and Worker startup.
 
-Use `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` to dispatch independent jobs and get their IDs in input order. Without `on_queue`, each job keeps its own queue. A bulk dispatch accepts a single job, a tuple or an iterator of jobs, but not a batch. It creates no batch record. Dispatch waits for transaction commit and is skipped on rollback. Earlier groups may already be queued if a later group fails.
+Typed job dispatch resolves the connection and queue before registering an after-commit callback. An unknown connection fails at dispatch time. Inside a transaction, you receive a job ID immediately. The worker and queue fake only see the job after the outermost transaction commits. Rolling back to a savepoint discards jobs registered after that savepoint. `queue::dispatch_sync` runs immediately, and writes on the same database connection participate in the transaction.
+
+On each run the scheduler borrows the registered job, encodes its input and selects the destination. The job does not need to implement `Clone`. Changing the default connection affects the next run. A pending dispatch keeps the application and destination selected for that run.
+
+Use `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` to dispatch independent jobs and get their IDs in input order. Without `on_queue`, each job keeps its own queue. A bulk dispatch accepts a single job, a tuple or an iterator of jobs, but not a batch. It creates no batch record. Dispatch waits for transaction commit and is skipped on rollback. A failure can leave earlier jobs queued, even within the same group. Check which jobs were accepted before retrying.
+
+For database and Redis queues, awaiting a typed job dispatch or `queue::bulk` inside a transaction captures the current public and hidden log context. Changes made later in the transaction do not reach those jobs. Hidden fields travel with the job, so keep credentials out of them.
 
 Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain. Each job may be supplied individually, in a tuple, or as an iterator of jobs of the same type. The chain supports `on_connection`, `on_queue` and `delay` for the initial job. A debounced successor registers its waiting window when the previous job succeeds. A superseded job stops its chain.
 
@@ -254,6 +260,10 @@ In a service provider, register a connector with `Queue::extend("custom", connec
 
 Connections are cached per application. Concurrent first resolution may construct more than one candidate, so factories must tolerate retries. Custom queue drivers support dispatch and reservation. Batches use the built-in database, Redis, Beanstalkd, or SQS drivers.
 
+For consecutive jobs on the same connection and queue, `queue::bulk` emits `JobQueueing` for each job before handing the group to the driver. The default `bulk` calls `push` in order and stops at the first error. An intent event alone does not prove that a job was stored.
+
+The database and Redis drivers emit `JobQueued` after a successful write, with the transport ID. A failing listener at this point is logged and does not trigger a retry or failover. A database write in an open transaction can still roll back.
+
 ## Additional queue connections {#additional-queue-connections}
 
 The `null` connection discards jobs. The `deferred` connection executes after a successful HTTP response or Artisan command in the same process. The `background` connection uses that lifecycle to invoke a separate Artisan process. These connections hold no durable reservations and do not wait for a dispatch delay. The originating process returns after launch. The background process can finish after the originating process exits. Deferred and background dispatch require an active HTTP or Artisan lifecycle and accept unique jobs. A skipped lifecycle or failed launch releases the lock. A detached worker releases its lock after the handler finishes. Set a finite `for_seconds` to recover the lock if the process dies before cleanup. A successful worker attempt can also schedule lifecycle jobs. Deploy compatible handler names and JSON fields across producers and workers. PHP serialized objects and closures are a separate wire format.
@@ -314,7 +324,7 @@ Use `./artisan queue:work database --stop-when-empty` to process pending jobs an
 
 With a frozen application clock, `queue::fake()` records the time left until an absolute dispatch deadline. Past deadlines produce zero delay. Relative delays keep their original duration.
 
-Dispatch and worker retry checks use the application clock. A retry scheduled exactly at the end of `retry_for` is already too late, including a wait requested by a rate limiter.
+Dispatch and worker retry checks use the application clock. `retry_for` measures time from dispatch, while `JobOptions::retry_until` sets an absolute deadline. If you set both, the earlier deadline applies. When backoff, an explicit release, or a rate limiter would delay the next attempt until or beyond that deadline, the worker fails the job immediately. For a failed attempt, the failure handler receives the original error.
 
 ### Queue workers and deployment {#queue-workers-and-deployment}
 
@@ -581,7 +591,7 @@ Use `queue::delivery::settle(attempt, result)` in a delivery job to fail immedia
 
 For `queue:work --json`, change filters for explicit releases from `status: "success"` to `status: "released"`. The `result` remains `released`. A pending member skipped because its batch was cancelled reports `deleted`.
 
-When a job returns `rate_limit::TooManyAttempts` and retries are allowed, the worker releases it for `retry_after()` instead of applying the job’s backoff. This does not consume the exception budget. If the wait reaches the `retry_for` deadline or the job explicitly requests failure, the original rate-limit error goes to the failure handler.
+When a job returns `rate_limit::TooManyAttempts` and retries are allowed, the worker releases it for `retry_after()` instead of applying the job’s backoff. This does not consume the exception budget. If the wait reaches the retry deadline or the job explicitly requests failure, the original rate-limit error goes to the failure handler.
 
 When a workflow has already recorded its run as failed, the worker shows a failed advance and removes the job without retrying, adding a `failed_jobs` entry or invoking the job’s failure hook. The chain stops and the batch counts a failure. Errors that prevent the workflow from recording its result still follow the queue’s failure policy.
 
@@ -606,6 +616,10 @@ Workflow names, attribute names and values match exactly, including case and tra
 Input restoration and execution share the same lease deadline. After a pause the worker checks overdue renewals before polling the operation. A renewal error or timeout stops the advance and follows the queue error path. Schedule `workflow:recover` for expired leases. Stopping a future cannot undo an external effect.
 
 `workflow:recover` carries the scanned deadline for overdue pending and waiting runs. `workflow:retry` carries the time recorded for that retry. A worker skips the queued advance if its deadline has since changed. A received notification or expired lease can still wake a run immediately without waiting for a future timer.
+
+If a scheduled advance hits a storage error while recording a step or registering a wait, a successful lease release preserves the original deadline. The queue can then retry the same job and replay completed steps from the journal. Make external writes idempotent in case a step ran but its result was never saved.
+
+If the store is still unavailable when the worker tries to release the lease, another worker must wait for the lease to expire. If a run saves a new deadline but its wake-up cannot be queued, retrying the old job does not replace the missing wake-up. Schedule `workflow:recover` to requeue the run when it is due. Use `./artisan workflow:recover --dry-run --json` to preview eligible runs without sending jobs.
 
 Run `./artisan workflow:recover --dry-run --limit=100 --json` to inspect `preview_ids`. Remove `--dry-run` to dispatch. `--limit` caps the number scanned (1 to 10000); the default scans all runs. Pass a non-null `next_cursor` from the dispatch result to `--after=<ID>` on the next invocation. A failed dispatch does not block later runs. The command exits with code 1 and lists failures in `failed_ids`. After repairing a connection, scan from the beginning to pick up failures and newly due runs before the cursor.
 

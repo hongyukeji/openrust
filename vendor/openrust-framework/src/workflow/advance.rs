@@ -346,8 +346,10 @@ async fn advance_claimed(
     }
     match (ending, driven) {
         (Some(Ending::Store(error)), _) => {
+            // 队列会重试原通知。保留它的到期时间，避免领取时误判为已改期。
+            let wake_at = Some(scheduled_for.unwrap_or(now));
             let _ = store
-                .release(id, &lease, Outcome::Waiting { wake_at: Some(now) }, now)
+                .release(id, &lease, Outcome::Waiting { wake_at }, now)
                 .await;
             Err(error)
         }
