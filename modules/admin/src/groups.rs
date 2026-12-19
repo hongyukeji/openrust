@@ -54,7 +54,7 @@ fn transfer(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             return Err(openrust::abort(422).into());
         }
         let ids = openrust_admin::panel::bulk_ids(request).await?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = crate::role_api::begin_access_change().await?;
         // 双向迁移按同一顺序锁定两组，复用增减成员、停用和删除的锁。
         for key in [source.min(destination), source.max(destination)] {
             let group = tx
@@ -231,7 +231,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .set("code", code)
             .set("description", description)
             .set("enabled", i64::from(data.enabled));
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = crate::role_api::begin_access_change().await?;
         let (status, key) = if request.method() == "POST" {
             (
                 StatusCode::CREATED,
@@ -303,7 +303,7 @@ fn change(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         } else {
             Some(openrust_admin::panel::bulk_ids(request).await?)
         };
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = crate::role_api::begin_access_change().await?;
         // 增减成员、停用和删除共用分组行锁，整批提交。
         let group = tx
             .table(GROUPS)

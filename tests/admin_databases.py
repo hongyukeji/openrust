@@ -1,5 +1,8 @@
 """使用独立 SQLite 或仓库的 MySQL、PostgreSQL 临时容器验证后台迁移与 HTTP。"""
 import argparse
+import base64
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from io import BytesIO
 from zipfile import ZipFile
 from contextlib import closing, contextmanager
@@ -78,7 +81,102 @@ def replica(executable, root, env):
             server.wait(timeout=15)
 
 
-def run(root, binary, driver):
+def race_updates(client, peer, path, changes, success):
+    start = Barrier(2)
+
+    def submit(pair):
+        session, body = pair
+        request = urllib.request.Request(session.base + path, json.dumps(body).encode(),
+            {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN':session.token}, method='PUT')
+        start.wait(timeout=5)
+        try:
+            response = session.http.open(request, timeout=10)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            return response.status
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(submit, zip((client, peer), changes, strict=True)))
+    assert sorted(statuses) == [success, 409], (path, statuses)
+    return changes[statuses.index(success)]
+
+
+def groups_and_scopes(client, peer, member, role, sql, require_modules):
+    groups = 'roles/groups'
+    original = dict(name='Editorial', code='editorial', description='Team', enabled=True)
+    source = client.call(groups, 'POST', original, 201)['data']['id']
+    target = peer.call(groups, 'POST', dict(original, name='Archive', code='archive'), 201)['data']['id']
+    item, archive = [f'{groups}/{key}' for key in (source, target)]
+    members = {'ids': [1, 2]}
+    client.call(item + '/members', 'PUT', members, 204)
+    member.call(groups, expected=403)
+    member.call(item + '/members', 'PUT', members, 403)
+    member.call('roles/scopes/users', expected=403)
+    assert not sql('SELECT role_id FROM admin_role_users WHERE user_id=2')
+    result = peer.call(groups + '?page=1&member_id=2&enabled=1&search=EDITORIAL')
+    assert result['meta']['total'] == 1 and result['data'] == [dict(original, id=source, members=2)]
+    for term in ('_', '%25', '!'):
+        assert not peer.call(groups + '?search=' + term)['data']
+    winner = race_updates(client, peer, item, [dict(original, original=original, name=name)
+                                             for name in ('Revised', 'Edited')], 200)
+    assert client.call(groups + '?member_id=2')['data'][0]['name'] == winner['name']
+    client.call(item, 'PUT', dict(original, original=original, enabled=False), 409)
+    peer.call(archive + '/members', 'PUT', {'ids':[2]}, 204)
+    move = item + f'/transfer/{target}'
+    client.call(move, 'POST', members, 409)
+    assert sorted(row['id'] for row in peer.call(item + '/members')['data']) == [1, 2]
+    peer.call(archive + '/members', 'DELETE', {'ids':[2]}, 204)
+    client.call(move, 'POST', members, 204)
+    assert not peer.call(item + '/members')['data']
+    assert peer.call('roles/members?group_id=' + str(target))['meta']['total'] == 1
+    events = peer.call('audit?event=admin.api.groups.transfer')['data']['items']
+    assert sorted(row['status'] for row in events) == [204, 409]
+    scopes = peer.call('roles/scopes')['data']
+    if require_modules:
+        assert {'blog-articles','forum-topics'}.issubset(scopes['custom'])
+    for resource in ('blog-articles','forum-topics'):
+        if resource not in scopes['custom']:
+            continue
+        assert 'custom:group' in scopes['custom'][resource]
+        sql(f'INSERT INTO admin_role_users(role_id,user_id) VALUES ({role},1)')
+        path = f'roles/{role}/scopes'
+        policy = dict(operation='read', resource=resource, mode='custom:group', departments=[],
+                      original=dict(mode='inherit', departments=[]))
+        winner = race_updates(client, peer, path, [policy, dict(policy, mode='own')], 204)
+        if winner['mode'] == 'own':
+            client.call(path, 'PUT', dict(policy, original=dict(mode='own', departments=[])), 204)
+        peer.call(path, 'PUT', dict(policy, mode='own'), 409)
+        client.call(path, 'PUT', dict(policy, operation='write'), 204)
+        payload = dict(title='Group access', content='Fixture')
+        if resource == 'forum-topics':
+            payload['kind'] = 'discussion'
+        record = client.call(resource, 'POST', payload, 201)['data']['id']
+        link = f'{resource}/{record}'
+        peer.call(link, 'PATCH', {'title':'Before removal'})
+        preview = 'roles/scopes/preview/1?operation=read&resource=' + resource
+        assert sorted(row['id'] for row in peer.call(preview)['data']) == [1, 2]
+        client.call(archive + '/members', 'DELETE', {'ids':[1]}, 204)
+        assert not peer.call(preview)['data']
+        assert peer.call(resource)['meta']['total'] == 0
+        peer.call(link, expected=404)
+        peer.call(link, 'PATCH', {'title':'Denied'}, 404)
+        peer.call(link, 'DELETE', expected=404)
+        for operation, expected in [('read', dict(view_any=0,view=0)), ('write',dict(update=0,delete=0))]:
+            result = peer.call('roles/scopes/effective/1', 'POST', dict(resource=resource,operation=operation))
+            assert result['data']['counts'] == expected
+        client.call(archive + '/members', 'PUT', {'ids':[1]}, 204)
+        assert peer.call(link)['data']['title'] == 'Before removal'
+        for operation in ('read','write'):
+            peer.call(path, 'PUT', dict(policy, operation=operation, mode='inherit', original=dict(mode='custom:group', departments=[])), 204)
+        sql(f'DELETE FROM admin_role_users WHERE role_id={role} AND user_id=1')
+    client.call(item, 'DELETE', expected=204)
+    client.call(archive, 'DELETE', expected=409)
+    client.call(archive + '/members', 'DELETE', members, 204)
+    peer.call(archive, 'DELETE', expected=204)
+
+
+def run(root, binary, driver, require_modules=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
     shutil.copy2(binary, executable)
@@ -92,6 +190,7 @@ def run(root, binary, driver):
 
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
                 'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos', 'admin_organizations'}
+    expected.update({'admin_user_groups','admin_group_members','admin_data_scopes','admin_scope_departments'})
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')
@@ -139,6 +238,7 @@ def run(root, binary, driver):
             client.call('roles/members?per_page=' + invalid, expected=422)
         client.call('roles/members', 'POST', account, 409)
         created = Client(second, 'new', '/api')
+        groups_and_scopes(client, Client(second, 'admin', '/api'), created, role, sql, require_modules)
         batch = 'roles/members/suspensions'
         targets = {'ids':[member,2]}
         for _ in range(2):
@@ -216,7 +316,8 @@ def run(root, binary, driver):
         writer.call('media', expected=403)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
         writer.call('me', expected=403)
-        payload = b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="file.png"\r\nContent-Type: image/png\r\n\r\n\x89PNG\r\n\x1a\nfixture\r\n--fixture--\r\n'
+        png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+        payload = b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="file.png"\r\nContent-Type: image/png\r\n\r\n'+png+b'\r\n--fixture--\r\n'
         headers = {'Content-Type':'multipart/form-data; boundary=fixture','X-CSRF-TOKEN':client.token,'Accept':'application/json'}
         with client.http.open(urllib.request.Request(client.base+'media',payload,headers),timeout=5) as response:
             assert response.status == 201
@@ -232,6 +333,7 @@ if __name__ == '__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--binary',type=Path,required=True)
     parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],required=True)
+    parser.add_argument('--require-modules',action='store_true',help='强制验收博客、论坛的自定义分组数据权限')
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='admin-database-') as directory:
-        run(Path(directory),args.binary,args.driver)
+        run(Path(directory),args.binary,args.driver,args.require_modules)

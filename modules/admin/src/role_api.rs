@@ -10,6 +10,19 @@ use openrust_admin::panel::{Registry, abilities};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// SQLite 的延迟事务无法用 FOR UPDATE 锁行。先执行不命中记录的写语句，
+/// 让并发写入者在读取权限或编辑快照前排队，避免从旧读快照升级写锁。
+pub(super) async fn begin_access_change() -> Result<Transaction, HttpError> {
+    let mut tx = Db::begin_transaction().await?;
+    if tx.get_connection().get_driver_name() == "sqlite" {
+        tx.table("admin_roles")
+            .where_raw("1 = 0", vec![])
+            .update(Values::new().set("id", 0_i64))
+            .await?;
+    }
+    Ok(tx)
+}
+
 pub fn routes(router: &mut Router) {
     #[cfg(feature = "excel")]
     router

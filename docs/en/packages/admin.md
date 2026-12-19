@@ -57,6 +57,8 @@ Use `GET /roles/groups?member_id=2` to find a user’s groups with their full me
 
 When editing a group, `PUT /roles/groups/{record}` accepts an optional `original` object containing the initial `name`, `code`, `description` and `enabled`. The built-in form sends all four fields. An intervening change returns 409 and keeps the draft open. Review the latest values and reopen the form.
 
+Keep the original snapshot when editing groups or role scopes from an independent client. If two administrators submit different changes against the same snapshot, the first save wins and the other returns 409. Fetch the current values and reconcile the changes before submitting again. With `custom:group`, opening an old link after membership removal checks the scope again. If no other rule grants access, the record disappears from lists and read, update and delete requests return 404.
+
 In **User management**, combine group, name or ID, role and status filters. Choose **Edit** to add or remove memberships. Disabled groups remain searchable and allow removals only. Membership grants no Admin roles but can affect access through shared group policies.
 
 Both `GET /roles/members?group_id=3` and `POST /roles/members/lookup?group_id=3` filter by group. Use `0` for users with no memberships, or omit the parameter for all visible users. `data.groups` supplies each group’s ID, name, code and enabled state. `data.items[].group_ids` includes all memberships for that user.

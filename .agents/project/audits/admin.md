@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U02／U06 双进程并发编辑和真实记录撤权
+
+复现 SQLite 两个进程基于同一 `original` 编辑分组时返回 200、500，原因是延迟事务先读再升级写锁。分组变更与数据范围写入在 SQLite 上先用零行更新取得写锁，再读取快照；MySQL、PostgreSQL 仍使用行锁。读取范围不占用额外写锁。
+
+macOS，`admin,admin-excel,blog,forum` 制品运行 `tests/admin_databases.py --binary <制品> --driver sqlite --require-modules`，再经 `tests/mysql_acceptance.py --` 和 `tests/postgres_acceptance.py --` 换用 `mysql`、`pgsql`，三库均通过。每库两个独立 HTTP 进程、两个管理员会话同步提交，分组及两种业务资源数据范围均为一次成功、一次 409。验证成员权限 403、分组不授予角色、迁移冲突整批回滚与审计、组合搜索；移出分组后另一进程博客和论坛列表为空，旧链接详情、更新、删除 404，读写有效计数均为零，恢复成员后原内容保留。含重复迁移、回滚、重装及用户 Excel 导出；未测业务资源 Excel 数据范围或长时间高负载。
+
+纯 API、完整制品数据库会话与队列 Chromium、模块全特性 38 通过 3 忽略、双包严格 Clippy、工作区格式、三语检查通过。18889 隔离副本 Chromium 登录、U02 同快照并发 200／409 后同步开发站，`before-accessrace.sqlite` 和 `demo-before-accessrace` 可回滚；18888 原 36 表一致，仍开放三种密码标识。
+
 ## 2026-12-19 L01 Socialite 浏览器回调与准入审计
 
 `python3 -B tests/admin_socialite.py` 在隔离归档中装入后台模块与 Activitylog，复用 Fortify 用户套件的 SQLite 迁移、Google 协议模拟端点和 Socialite PKCE。390px Chromium 从后台点击 Google，完成授权、回调和会话轮换；首次无准入时 `/me` 403 且无成功登录审计，授予 `admin.access` 后全新浏览器再次通过同一身份登录，`/me` 200、账号 ID 1，数据库保持一条绑定及一条成功审计，未写入授权码或 state。GitHub 仅验链接，未连接公网。回跳服从宿主配置。`module-admin --all-features` 38 通过、3 忽略，双包严格 Clippy、格式与三语检查通过。18889 回归密码和模拟短信登录后同步 18888，`before-sociallogin.sqlite` 36 表核对一致；开发站未启用第三方提供方。

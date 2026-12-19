@@ -65,7 +65,11 @@ fn effective(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
 
 async fn authorized(request: &mut Request) -> Result<Transaction, HttpError> {
     let actor = actor_id(request).await?;
-    let mut tx = Db::begin_transaction().await?;
+    let mut tx = if request.method() == "PUT" {
+        crate::role_api::begin_access_change().await?
+    } else {
+        Db::begin_transaction().await?
+    };
     if !administrator(&mut tx, actor).await? {
         return Err(openrust::abort(403).into());
     }
