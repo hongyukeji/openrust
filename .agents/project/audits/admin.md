@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S03 内置登录最长会话时间
+
+基线 `940680233`。沿用 [P03](#2026-12-19-p03-逐台退出本人登录设备) 的会话与 Guard 调研，固定上游 `e67594d1` 的 `src/session/database.rs` 以存储时间判定空闲过期；[后台绝对期限](../../../docs/zh-Hans/packages/admin.md#login-methods) 独立使用框架 Date、Session、`logout_current_device` 与 Settings 刷新。值为 0 或 5–1440 分钟，宿主接管登录时不介入。到期触发 `admin.api.session.expired`，当前设备默认 Guard 退出，保留其他 Guard 和设备，并刷新 CSRF。
+
+macOS：`cargo test --locked -p module-admin --all-features` 43 通过、3 忽略，时间旅行验证 299 秒成功、300 秒拒绝、旧起点、独立设备和重登。`admin,blog,forum` 三库双进程 `tests/admin_databases.py --require-modules` 验证缩短期限后跨进程写入 401 且未落库、第二 Guard 保留、单项恢复和审计。`tests/admin_install.py` 纯 API、文件会话 Chromium 和数据库会话＋队列 Chromium 通过；后者追加 390px 邮件验证码登录、修改隔离会话起点、队列刷新 401、工作区关闭和密码重登通过。格式、工作区严格 Clippy、前端构建、文档三语正文、桌面手机双挂载点及各 6834 个锚点通过。
+
+18889 副本已验中文影响提示、保存 5 分钟、重载和单项恢复。18888 同步 `app-CeTbRq_3.js`，80 表数据一致，保留默认 0，备份 `before-absolute-session.sqlite`、`demo-before-absolute-session`。会话到期由下次后台请求判定，无独立定时器。
+
 ## 2026-12-19 U01 成员设备查询与逐台、批量强退
 
 基线 `b230ad7ca`。复用本页 [P03 调研](#2026-12-19-p03-逐台退出本人登录设备)、框架 SessionManager、默认 Guard Provider、凭据指纹、条件删除和密码复核限流。[成员设备](../../../docs/zh-Hans/packages/admin.md#member-devices) 除用户管理外分开授权 `admin.sessions.view` 和 `admin.sessions.revoke`，禁止本人及内置管理员目标。管理人员确认自己的密码，只删除本次提交的有效会话，单批至多 100 个。审计仅附目标和结果计数。针对原生数据库驱动和内置认证；M01 全局在线用户查询另验。

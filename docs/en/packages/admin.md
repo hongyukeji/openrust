@@ -162,6 +162,10 @@ Revocation ends the selected website sessions, including access outside Admin. N
 
 ### Password and passwordless sign-in {#login-methods}
 
+In **Registration & security**, set a maximum session length for built-in sign-in. The default `session_minutes=0` leaves expiry to the host. A value of `5`–`1440` sets a fixed limit in minutes from sign-in on each device. Activity does not extend it. The host's `SESSION_LIFETIME` still limits idle time. Sessions predating the upgrade start the clock on their first authorized Admin visit. Shortening the limit keeps the original start time, so you may need to sign in again yourself. Fortify and other `login.store` hosts enforce their own policy.
+
+After expiry, the next protected Admin request returns 401 before executing any write. `GET /session` reports a signed-out state and a fresh CSRF token. Expiry signs this device out of the default website Guard, preserving other Guards and devices. Filter the audit log by `admin.api.session.expired`. Signing in again starts a new interval.
+
 In a multi-process deployment, point every process at the same settings database. Admin uses `refresh()` from the [settings package](settings.md) when opening or submitting settings, checking built-in sign-in, writing passwords, or sending Admin mail. New requests after a successful save need not wait for periodic reconciliation. Requests fail if the policy cannot be refreshed. Requests already in progress are not cancelled.
 
 Set `password_composition` in `PATCH /settings/ui_security` alongside `password_min`. Choose `length` (default, no extra character requirements), `alphanumeric` (letters and numbers), `mixed` (uppercase and lowercase letters plus numbers), or `strong` (also requires a symbol). For example, send `{"password_min":16,"password_composition":"strong"}` in `values` with the latest `original` and `revision`. `GET /me` exposes both requirements so clients can display them before submission.

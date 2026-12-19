@@ -55,9 +55,50 @@ impl openrust::contracts::http::Middleware for CheckSuspension {
             if suspended(request).await? {
                 return Err(openrust::abort(403).into());
             }
+            if !host_login()?
+                && expired(request, super::security::current().await?.session_minutes).await?
+            {
+                return Err(HttpError::Unauthenticated);
+            }
             Ok(next.run(request).await)
         })
     }
+}
+
+const START: &str = "admin.session_start";
+
+// 绝对期限不随请求续期。旧会话从升级后首次获准访问起计，缩短期限使用原起点。
+async fn expired(request: &mut Request, minutes: u64) -> Result<bool, HttpError> {
+    let Some((actor, _)) = openrust::auth::user_id(request).await? else {
+        return Ok(false);
+    };
+    let now = openrust::support::Date::now(None)
+        .map_err(|_| openrust::abort(500))?
+        .as_date_time()
+        .timestamp()
+        .as_second();
+    let session = request.session_mut()?;
+    let started = session
+        .get(START)
+        .filter(|v| v["user"] == actor)
+        .and_then(|v| v["at"].as_i64());
+    let Some(started) = started else {
+        session.put(START, json!({"user":actor,"at":now}))?;
+        return Ok(false);
+    };
+    if minutes == 0 || now.saturating_sub(started) < (minutes * 60) as i64 {
+        return Ok(false);
+    }
+    // 只清除本设备默认 Guard，不能冲掉其他 Guard 或轮换其他设备的记住登录凭据。
+    Auth::session_guard(request, None)?
+        .logout_current_device()
+        .await?;
+    let session = request.session_mut()?;
+    session.forget(&[START]);
+    session.regenerate_token()?;
+    #[cfg(feature = "activitylog")]
+    super::audit::session_expired(actor).await;
+    Ok(true)
 }
 
 async fn suspended(request: &mut Request) -> Result<bool, HttpError> {
@@ -240,8 +281,8 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
 
 fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let authenticated = Auth::user(request).await?.is_some();
-        let allowed = authenticated && allowed(request).await?;
+        let mut authenticated = Auth::user(request).await?.is_some();
+        let mut allowed = authenticated && allowed(request).await?;
         let login = Url::route("login.store", &[], false).ok();
         let mut methods = Vec::new();
         let mut interval = 0;
@@ -249,6 +290,10 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             vec![Config::string_or("fortify.username", "email")]
         } else {
             let policy = super::security::current().await?;
+            if allowed && expired(request, policy.session_minutes).await? {
+                authenticated = false;
+                allowed = false;
+            }
             interval = policy.code_interval;
             let fields = effective_fields(&policy.login_mode)?;
             if policy.password_login && !fields.is_empty() {
@@ -286,6 +331,7 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             && method != "password"
         {
             super::login_code::verify(request, &policy, body).await?;
+            request.session_mut()?.forget(&[START]);
             return session(request).await;
         }
         if !policy.password_login {
@@ -341,6 +387,7 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             clear(request).await?;
             return Err(openrust::abort(403).into());
         }
+        request.session_mut()?.forget(&[START]);
         session(request).await
     })
 }

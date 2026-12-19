@@ -162,6 +162,10 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 ### 密码与免密登录 {#login-methods}
 
+在“注册与安全”设置内置登录的最长会话时间。`session_minutes` 默认 `0`，仅遵守宿主会话策略；设为 `5`–`1440` 时，从本设备登录起计时，持续操作也不会延长。宿主的 `SESSION_LIFETIME` 仍限制空闲时间。升级前已登录的会话从首次获准访问后台开始计时。缩短期限沿用原起点，因此保存者也可能需要重新登录。Fortify 或 `login.store` 接管时使用宿主策略。
+
+到期后，下次受保护的后台请求返回 401，写操作不会执行。`GET /session` 返回未登录状态和新的 CSRF 令牌。此操作结束当前设备默认 Guard 的网站登录，保留其他 Guard 和其他设备。操作日志可按 `admin.api.session.expired` 筛选。重新登录后重新计时。
+
 多进程部署时，管理页读取及提交前、内置登录校验、密码写入与后台邮件投递会通过[设置扩展](settings.md)的 `refresh()` 读取已保存的策略。各进程应连接同一设置库。提交成功后，新请求无需等待定期对账；策略刷新失败时请求失败，不能按旧策略放行。已在执行的请求不会被追溯取消。
 
 在“注册与安全”设置新密码字符要求。`password_composition` 可选 `length`（默认，仅限制长度）、`alphanumeric`（字母和数字）、`mixed`（大小写字母和数字）或 `strong`（再要求符号）。例如向 `PATCH /settings/ui_security` 提交最新的 `original`、`revision`，并将 `values` 设为 `{"password_min":16,"password_composition":"strong"}`。独立客户端从 `GET /me` 读取这两项，在提交前提示用户。

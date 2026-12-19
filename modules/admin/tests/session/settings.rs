@@ -8,6 +8,64 @@ use openrust_admin::{Field, FieldType, SettingsPage};
 use openrust_settings::{SettingsGroup, SettingsResult, SettingsServiceProvider};
 
 #[tokio::test]
+async fn absolute_session_deadline_is_per_device_and_never_slides() {
+    let mut app = host(true).await;
+    app.freeze_second().await.unwrap();
+    let first = Client::login(&mut app, "admin@example.test").await;
+    let second = Client::login(&mut app, "admin@example.test").await;
+    let path = "settings/ui_security";
+    let original = app
+        .call(first.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .json()["data"]["values"]
+        .clone();
+    assert_eq!(original["session_minutes"], 0);
+    app.travel(3).minutes().await.unwrap();
+    let later = Client::login(&mut app, "admin@example.test").await;
+    app.call(later.request(
+        "PATCH",
+        path,
+        json!({"original":original,"values":{"session_minutes":5}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(204);
+    app.travel(119).seconds().await.unwrap();
+    app.call(first.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.travel(1).second().await.unwrap();
+    app.call(first.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(401);
+    let expired = app
+        .call(second.request("GET", "session", json!({})))
+        .await
+        .unwrap();
+    expired
+        .assert_ok()
+        .assert_json_path("data.authenticated", json!(false))
+        .assert_json_path("data.allowed", json!(false));
+    assert_ne!(expired.json()["data"]["csrf_token"], second.token);
+    app.call(second.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(401);
+    app.call(later.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    let again = Client::login(&mut app, "admin@example.test").await;
+    app.call(again.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+}
+
+#[tokio::test]
 async fn sms_login_binds_the_code_to_the_session_and_checks_access_again() {
     use openrust::notifications::{
         ChannelManager, Notifiable, Notification, NotificationFuture, NotificationResult,

@@ -60,6 +60,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     })
     if (response.status === 204) return { data: undefined as T, message: '' }
     const result = await response.json() as Result<T>
+    if (response.status===401 && path!=='session' && path!=='login')window.dispatchEvent(new Event('admin-session-ended'))
     if (!response.ok) throw new RequestError(result.message, result.errors, response.status)
     return result
 }
@@ -71,6 +72,7 @@ async function downloadSheet(path:string,name:string,body?:unknown){
         method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf,...(body?{'Content-Type':'application/json'}:{})},
         body:JSON.stringify(body),
     })
+    if(response.status===401)window.dispatchEvent(new Event('admin-session-ended'))
     if(!response.ok)throw new Error((await response.json()).message)
     const link=document.createElement('a')
     link.href=URL.createObjectURL(await response.blob())
@@ -582,6 +584,16 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         setSession(data)
     }
     useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
+    useEffect(()=>{
+        if(!session?.allowed)return
+        const ended=()=>{
+            setSession(undefined)
+            setError(language==='zh-Hans'?'会话已结束，请重新登录。':language==='zh-Hant'?'工作階段已結束，請重新登入。':'Your session ended. Sign in again.')
+            refresh().catch(e=>setError(e.message))
+        }
+        window.addEventListener('admin-session-ended',ended,{once:true})
+        return ()=>window.removeEventListener('admin-session-ended',ended)
+    },[session?.allowed])
     if (session?.allowed) return <Dashboard prefs={prefs} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
     const keyRoutes=session?.host_methods?.passkey
     async function verifyKey(){
@@ -709,6 +721,7 @@ type SettingsValues = Record<string,string | number | boolean>
 type LoginContext={host_login:boolean;configured_fields:string[]}
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
 function settingsField(group:string,field:Field):Field{
+    if(group==='ui_security'&&field.name==='session_minutes')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'內建登入最長工作階段（分鐘，0 或 5–1440）':'Maximum session length (minutes, 0 or 5–1440)'}
     if(group==='ui_security'&&field.name==='password_composition')return {...field,label:compositionLabel,options:field.options?.map(([key,label])=>[key,passwordComposition[key]??label])}
     return field
 }
@@ -806,6 +819,8 @@ function loginModeInput(field:Field,context:LoginContext|undefined,disabled:bool
     </Form.Item>
 }
 function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginContext}){
+    const limit=values.session_minutes
+    const lifetime=language==='zh-Hans'?(limit?`内置登录满 ${limit} 分钟后，下次访问后台时会退出本设备的网站登录。活动不会续期。`:'仅使用宿主的会话期限。'):language==='zh-Hant'?(limit?`內建登入滿 ${limit} 分鐘後，下次存取後台時會登出本裝置的網站登入。活動不會續期。`:'僅使用宿主的工作階段期限。'):(limit?`After ${limit} minutes, the next Admin request signs this device out of the website. Activity does not extend this limit.`:'Only the host session lifetime applies.')
     const {password_min:min,attempts,decay_seconds:seconds}=values
     const impact=language==='zh-Hans'?`后台新密码至少 ${min} 个字符，已有密码继续有效。内置登录按账号和 IP 在 ${seconds} 秒内最多允许 ${attempts} 次失败。宿主接管登录时使用宿主的限流规则。`:language==='zh-Hant'?`後台新密碼至少 ${min} 個字元，已有密碼繼續有效。內建登入依帳號與 IP 在 ${seconds} 秒內最多允許 ${attempts} 次失敗。宿主接管登入時使用宿主的限流規則。`:`New Admin passwords require ${min} characters. Existing passwords remain valid. Built-in login allows ${attempts} failures per account and IP in ${seconds} seconds. Host login uses its own limits.`
     const fields=context&&selectedMethods(context,String(values.login_mode))
@@ -814,6 +829,7 @@ function SecurityImpact({values,context}:{values:SettingsValues;context?:LoginCo
     const reminder=language==='zh-Hans'?'关闭密码登录前，请确认当前账号已绑定唯一的收件地址，并已实际收到验证码。':language==='zh-Hant'?'關閉密碼登入前，請確認目前帳號已綁定唯一的收件地址，且已實際收到驗證碼。':'Before disabling passwords, check that your account has a unique destination and that you have received a code.'
     return <Alert type={codeOnly||(!enabled.length&&!context?.host_login)?'warning':'info'} showIcon style={{marginBottom:18}} title={impact} description={<>
         <div>{compositionLabel}: {passwordComposition[String(values.password_composition)]}</div>
+        <div className="session-impact">{context?.host_login?hostNote:lifetime}</div>
         {fields&&!context?.host_login&&<><strong className="login-impact">{effectiveLabel}: {enabled.join(' · ')||chooseMethod}</strong>{codeOnly&&<div>{reminder}</div>}</>}
     </>}/>
 }
@@ -1534,7 +1550,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
             }).catch(e=>{
                 if(!active)return
                 setError(e.message)
-                if(e.status===401||e.status===403)refreshSession().catch(err=>{if(active)setError(err.message)})
+                if(e.status===403)refreshSession().catch(err=>{if(active)setError(err.message)})
             })
         return ()=>{active=false}
     },[resource,revision])

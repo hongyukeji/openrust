@@ -188,6 +188,23 @@ impl Middleware for Audit {
     }
 }
 
+pub(super) async fn session_expired(actor: Value) {
+    let actor = actor
+        .as_str()
+        .map(str::to_owned)
+        .unwrap_or_else(|| actor.to_string());
+    if record(
+        "admin.api.session.expired",
+        Some(actor),
+        json!({"action":"session_timeout","status":401}),
+    )
+    .await
+    .is_err()
+    {
+        openrust::report(std::io::Error::other("后台会话到期审计写入失败"));
+    }
+}
+
 async fn record(
     route: &str,
     actor: Option<String>,

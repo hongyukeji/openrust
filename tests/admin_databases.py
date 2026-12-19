@@ -297,6 +297,35 @@ def revoke_team_devices(executable, root, env, sql):
         assert all(s not in json.dumps(events) for s in [*handles,row['device'],proof['current_password']])
 
 
+def session_deadline(executable, root, env, sql):
+    sessions = dict(env, SESSION_DRIVER='database', SESSION_ENCRYPT='false', CACHE_STORE='array')
+    path='settings/ui_security'
+    with replica(executable, root, sessions) as first, replica(executable, root, sessions) as second:
+        manager = Client(first,'admin','/api')
+        older = Client(second,'admin','/api')
+        older.http.addheaders=[('User-Agent','Admin deadline fixture')]
+        older.call('me')
+        original,=sql("SELECT payload FROM sessions WHERE user_id=1 AND user_agent='Admin deadline fixture'")
+        attrs=json.loads(base64.b64decode(original))
+        attrs['admin']['session_start']['at']-=301
+        attrs['login_secondary']=2
+        payload=base64.b64encode(json.dumps(attrs).encode()).decode()
+        sql(f"UPDATE sessions SET payload='{payload}' WHERE user_agent='Admin deadline fixture'")
+        older.call('me')
+        current=manager.call(path)['data']
+        manager.call(path,'PATCH',dict(original=current['values'],revision=current['revision'],values={'session_minutes':5}),204)
+        older.call('roles/groups','POST',dict(name='拒绝写入',code='expired',enabled=True),401)
+        assert not sql("SELECT id FROM admin_user_groups WHERE code='expired'")
+        assert not older.call('session')['data']['authenticated']
+        after,=sql("SELECT payload FROM sessions WHERE user_agent='Admin deadline fixture'")
+        assert json.loads(base64.b64decode(after))['login_secondary']==2
+        event,=manager.call('audit?event=admin.api.session.expired')['data']['items']
+        assert event['status']==401 and event['actor']=='1'
+        refreshed=manager.call(path)['data']
+        manager.call(path+'/reset/session_minutes','POST',dict(original=refreshed['values'],revision=refreshed['revision']),204)
+        assert Client(second,'admin','/api').call(path)['data']['values']['session_minutes']==0
+
+
 def run(root, binary, driver, require_modules=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
@@ -326,6 +355,7 @@ def run(root, binary, driver, require_modules=False):
     artisan('admin:user','1')
     sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
     revoke_one_device(executable, root, env, sql)
+    session_deadline(executable, root, env, sql)
     with replica(executable, root, env) as port, replica(executable, root, env) as second:
         client = Client(port, 'admin', '/api')
         client.call('me/devices','DELETE',dict(device='0'*64,current_password='admin-session-fixture'),404)

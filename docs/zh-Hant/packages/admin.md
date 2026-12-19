@@ -162,6 +162,10 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 ### 密碼與免密登入 {#login-methods}
 
+在「註冊與安全」設定內建登入的最長工作階段。`session_minutes` 預設 `0`，僅遵守宿主工作階段規則；設為 `5`–`1440` 時，從本裝置登入起計時，持續操作也不會延長。宿主的 `SESSION_LIFETIME` 仍限制閒置時間。升級前已登入的工作階段從首次獲准存取後台開始計時。縮短期限沿用原起點，因此儲存者也可能需要重新登入。Fortify 或 `login.store` 接管時使用宿主規則。
+
+到期後，下次受保護的後台請求回傳 401，寫入操作不會執行。`GET /session` 回傳未登入狀態和新的 CSRF 權杖。此操作結束目前裝置預設 Guard 的網站登入，保留其他 Guard 和其他裝置。操作記錄可依 `admin.api.session.expired` 篩選。重新登入後重新計時。
+
 多程序部署時，管理頁讀取及提交前、內建登入驗證、密碼寫入與後台郵件傳送會透過[設定擴充套件](settings.md)的 `refresh()` 讀取已儲存的策略。各程序應連線到同一設定資料庫。提交成功後，新請求無須等待定期核對；策略重新整理失敗時請求會失敗，不會依舊策略放行。已在執行的請求不會被追溯取消。
 
 在「註冊與安全」設定新密碼字元要求。`password_composition` 可選 `length`（預設，僅限制長度）、`alphanumeric`（字母和數字）、`mixed`（大小寫字母和數字）或 `strong`（另須符號）。例如向 `PATCH /settings/ui_security` 提交最新的 `original`、`revision`，並將 `values` 設為 `{"password_min":16,"password_composition":"strong"}`。獨立用戶端從 `GET /me` 讀取這兩項，在提交前提示使用者。

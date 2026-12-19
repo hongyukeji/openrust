@@ -981,7 +981,9 @@ def run(root, args):
             request(send,502 if args.api_only else 204,test_message,token)
         security_data=json.loads(request(security))['data']
         defaults=security_data['values']
-        assert defaults==dict(password_min=12,password_composition='length',attempts=5,decay_seconds=60,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        assert defaults==dict(password_min=12,password_composition='length',attempts=5,decay_seconds=60,session_minutes=0,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        for minutes in [-1,1,4,1441,True]:
+            request(security,422,dict(original=defaults,values={'session_minutes':minutes}),token,'PATCH')
         for invalid in [dict(password_login=False),dict(sms_code=True),dict(code_interval=15),dict(code_ttl=601),dict(code_attempts=6),dict(code_ttl=60,code_interval=120),dict(code_daily=21)]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
         assert security_data['context']['host_login']==bool(args.fortify)
@@ -1741,6 +1743,9 @@ def run(root, args):
                     email_method.check()
                     expect(page.locator('.login-impact')).to_contain_text('After saving: Email')
                 page.locator('.security-settings #password_min').fill('16')
+                if not args.fortify:
+                    page.locator('.security-settings #session_minutes').fill('60')
+                    expect(page.locator('.session-impact')).to_contain_text('After 60 minutes')
                 page.locator('.security-settings .ant-select:has(#password_composition)').click()
                 composition='Uppercase, lowercase, numbers and symbols'
                 page.locator('.ant-select-item-option:visible').filter(has_text=composition).click()
@@ -1750,6 +1755,8 @@ def run(root, args):
                 expect(page.locator('.ant-message-success')).to_be_visible()
                 page.reload()
                 expect(page.locator('.security-settings #password_min')).to_have_value('16')
+                if not args.fortify:
+                    expect(page.locator('.security-settings #session_minutes')).to_have_value('60')
                 expect(page.locator('.security-settings .ant-alert')).to_contain_text(composition)
                 assert json.loads(request(api+'me'))['data']['password_composition']=='strong'
                 if not args.fortify:
@@ -1763,7 +1770,7 @@ def run(root, args):
                         page.locator('.security-settings button[type=submit]').click()
                     assert updated.value.status==204,updated.value.text()
                     request(mail+'/reset',409,snapshot(saved_mail),token)
-                    guest_page=browser.new_page(locale='en-US',viewport={'width':390,'height':810})
+                    guest_page=browser.new_page(locale='en-US',viewport={'width':390,'height':810},user_agent='Deadline browser')
                     guest_page.goto(base+'/admin')
                     guest_page.get_by_role('tab',name='Email code').click()
                     guest_page.locator('[autocomplete=email]').fill('admin@example.test')
@@ -1776,6 +1783,21 @@ def run(root, args):
                     guest_page.locator('[autocomplete=one-time-code]').fill(code)
                     guest_page.get_by_role('button',name='Sign in').click()
                     expect(guest_page.locator('.workspace')).to_be_visible()
+                    if args.database_sessions:
+                        guest_page.goto(base+'/admin?tab=queue',wait_until='networkidle')
+                        with closing(sqlite3.connect(db)) as conn, conn:
+                            sid,body=conn.execute("SELECT id,payload FROM sessions WHERE user_id=1 AND user_agent='Deadline browser'").fetchone()
+                            attrs=json.loads(base64.b64decode(body))
+                            attrs['admin']['session_start']['at']-=3601
+                            conn.execute('UPDATE sessions SET payload=? WHERE id=?',(base64.b64encode(json.dumps(attrs).encode()).decode(),sid))
+                        with guest_page.expect_response(lambda r:'/dashboard/queue' in r.url and r.status==401):
+                            guest_page.get_by_role('button',name='Refresh',exact=True).click()
+                        expect(guest_page.locator('.login .ant-alert')).to_contain_text('Your session ended')
+                        expect(guest_page.locator('.workspace')).to_have_count(0)
+                        guest_page.locator('[autocomplete=username]').fill(credentials['email'])
+                        guest_page.locator('[autocomplete=current-password]').fill(credentials['password'])
+                        guest_page.get_by_role('button',name='Sign in').click()
+                        expect(guest_page.locator('.workspace')).to_be_visible()
                     guest_page.close()
                     events=json.loads(request(api+'audit?event=admin.api.login'))['data']['items']
                     assert any(e.get('action')=='email_code' and e['actor']=='1' for e in events)

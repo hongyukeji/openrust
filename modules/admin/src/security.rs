@@ -32,6 +32,7 @@ pub struct Security {
     pub password_composition: PasswordComposition,
     pub attempts: u64,
     pub decay_seconds: u64,
+    pub session_minutes: u64,
 }
 
 impl Default for Security {
@@ -49,6 +50,7 @@ impl Default for Security {
             password_composition: PasswordComposition::Length,
             attempts: 5,
             decay_seconds: 60,
+            session_minutes: 0,
         }
     }
 }
@@ -95,6 +97,7 @@ impl openrust_settings::SettingsGroup for Security {
             || !(12..=32).contains(&self.password_min)
             || !(2..=5).contains(&self.attempts)
             || !(60..=900).contains(&self.decay_seconds)
+            || !matches!(self.session_minutes, 0 | 5..=1440)
         {
             return Err(openrust_settings::SettingsError::InvalidValue);
         }
@@ -196,6 +199,9 @@ impl crate::SettingsPage for Security {
         crate::Field::new("decay_seconds", "登录限流窗口（60–900 秒）")
             .kind(crate::FieldType::Integer)
             .writable("required|integer|min:60|max:900"),
+        crate::Field::new("session_minutes", "内置登录最长会话（分钟，0 或 5–1440）")
+            .kind(crate::FieldType::Integer)
+            .writable("required|integer|min:0|max:1440"),
     ];
 }
 
