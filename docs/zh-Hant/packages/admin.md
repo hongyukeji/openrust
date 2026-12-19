@@ -700,6 +700,10 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 可用 `Field::new("status", "狀態").writable("required|string").options(&[("enabled", "啟用"), ("disabled", "停用")]).initial_option("enabled")` 為新表單或新增子列預選固定選項。編輯既有紀錄時保留原值。API 仍須提交必填欄位，建立契約用 `x-admin-initial` 描述預選值。
 
+## 儲存後繼續編輯或新增 {#editor-navigation}
+
+在資源清單中按「檢視」或連按兩下資料列。網址中的 `record` 可用於重新整理詳細資料，或分享連結給有權限的同事。關閉詳細資料會保留清單篩選條件。在編輯器按「儲存」返回清單，旁邊的下拉選單可繼續編輯剛儲存的版本，或開啟空白表單繼續新增。選項依帳號權限顯示，驗證失敗時保留輸入。
+
 ## 防止覆蓋他人的修改 {#record-version}
 
 在資料表新增預設值為 1 的非空整數欄位 `revision`。在 `Resource` 宣告 `const VERSION_COLUMN: Option<&'static str> = Some("revision");`，並在 `FIELDS` 加入 `Field::new("revision", "版本").kind(FieldType::Integer)`。清單與詳細資料都要傳回此欄位，不可設為可寫或依權限隱藏。所有其他寫入途徑也要在同一交易內遞增版本。

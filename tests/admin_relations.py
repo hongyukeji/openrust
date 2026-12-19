@@ -96,6 +96,85 @@ def editor(page, port, api, out):
     expect(page.get_by_role('dialog')).to_contain_text('Revised')
     expect(page.get_by_role('dialog')).to_contain_text('Label 20')
     expect(page.get_by_role('dialog')).to_contain_text('Reading')
+    assert 'record='+key in page.url,page.url
+    page.reload()
+    dialog=page.get_by_role('dialog')
+    expect(dialog).to_contain_text('Revised')
+    page.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+    assert 'record=' not in page.url
+    page.set_viewport_size(dict(width=1440,height=900))
+    page.goto(base+'/blog-articles?locale=en&search=Research')
+    row=page.get_by_role('row').filter(has_text='Research draft')
+    row.get_by_text('Research draft',exact=True).dblclick()
+    expect(dialog).to_contain_text('Revised')
+    assert 'record='+key in page.url and 'search=Research' in page.url,page.url
+    page.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+    assert 'record=' not in page.url and 'search=Research' in page.url
+    row.get_by_role('button',name='Edit',exact=True).click()
+    expect(page.locator('input#title')).to_have_value('Research draft')
+    page.emulate_media(color_scheme='dark')
+    page.set_viewport_size(dict(width=390,height=900))
+    expect(page.locator('.ant-app.dark')).to_be_visible()
+    page.locator('input#title').fill('Research saved')
+    def save_as(label):
+        page.locator('.editor-actions .ant-dropdown-trigger').click()
+        page.get_by_text(label,exact=True).click()
+    page.locator('#tag_ids').scroll_into_view_if_needed()
+    page.screenshot(path=out/'editor-dark-390.png',animations='disabled')
+    expect(save).to_be_in_viewport(ratio=1)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    with page.expect_navigation():
+        save_as('Save and keep editing')
+    expect(page.locator('input#title')).to_have_value('Research saved')
+    assert api.call(path)['data']['revision']==3
+    expect(page.locator('#references_1_title')).to_have_value('Handbook')
+    page.locator('input#title').fill('Research final')
+    save_as('Save and add another')
+    page.wait_for_url('**edit=new*')
+    expect(page.locator('input#title')).to_have_value('')
+    expect(page.locator('#references_1_title')).to_have_count(0)
+    assert 'search=Research' in page.url
+    assert api.call(path)['data']['revision']==4
+    page.locator('input#title').fill('Research followup')
+    page.locator('textarea:visible').first.fill('Second draft')
+    save_as('Save and keep editing')
+    page.wait_for_url(lambda url: 'edit=' in url and 'edit=new' not in url)
+    expect(page.locator('input#title')).to_have_value('Research followup')
+    page.locator('.editor-actions').get_by_text('Records',exact=True).click()
+    expect(page.get_by_role('row').filter(has_text='Research followup')).to_be_visible()
+    assert 'search=Research' in page.url and 'edit=' not in page.url
+    page.set_viewport_size(dict(width=1280,height=900))
+    page.goto(base+'/blog-tags?locale=en')
+    page.get_by_role('button', name='Create', exact=True).click()
+    name=dialog.locator('input#name')
+    name.fill('Drawer tag')
+    dialog.locator('.drawer-actions .ant-dropdown-trigger').click()
+    page.get_by_text('Save and keep editing',exact=True).click()
+    expect(dialog.get_by_text('Edit',exact=True)).to_be_visible()
+    expect(name).to_have_value('Drawer tag')
+    name.fill('Renamed tag')
+    dialog.locator('.drawer-actions .ant-dropdown-trigger').click()
+    page.get_by_text('Save and add another',exact=True).click()
+    expect(dialog.get_by_text('Create',exact=True)).to_be_visible()
+    expect(name).to_have_value('')
+    renamed,=api.call('blog-tags?search=Renamed')['data']
+    assert renamed['revision']==2
+    page.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+    page.goto(base+'/blog-articles?locale=en&edit='+key)
+    expect(page.locator('#references_1_title')).to_have_value('Handbook')
+    page.locator('#title').fill('Unsaved draft')
+    api.call(path,'PATCH',dict(title='Published by peer',versions={key:4}))
+    with page.expect_response('**/'+path) as stale:
+        save_as('Save and add another')
+    assert stale.value.status==409
+    expect(page.locator('input#title')).to_have_value('Unsaved draft')
+    expect(page.locator('#references_1_title')).to_have_value('Handbook')
+    assert api.call(path)['data']['title']=='Published by peer'
+    print('Drawer re-edit, clean next form and stale input retention PASS',flush=True)
+    print('Detail deep link, refresh, dark mode, save and continue PASS',flush=True)
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
 
 

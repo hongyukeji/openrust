@@ -700,6 +700,10 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 可以通过 `Field::new("status", "状态").writable("required|string").options(&[("enabled", "启用"), ("disabled", "停用")]).initial_option("enabled")` 为新表单或新增子行预选固定选项。编辑已有记录时保留原值。API 仍须提交必填字段，创建契约用 `x-admin-initial` 描述预选值。
 
+## 保存后继续编辑或新增 {#editor-navigation}
+
+在资源列表中点“查看”或双击行。地址中的 `record` 可用于刷新详情，或将链接发给有权限的同事。关闭详情保留列表筛选。编辑器中点“保存”返回列表，点旁边的下拉菜单可继续编辑刚保存的版本，或打开空白表单继续新增。选项随账号权限显示，验证失败保留输入。
+
 ## 防止覆盖其他人的修改 {#record-version}
 
 在表中增加默认值为 1 的非空整数列 `revision`。在 `Resource` 中声明 `const VERSION_COLUMN: Option<&'static str> = Some("revision");`，并在 `FIELDS` 中加入 `Field::new("revision", "版本").kind(FieldType::Integer)`。列表和详情都要返回该字段，不能设为可写或按权限隐藏。所有其他写入路径也要在同一事务中递增版本。

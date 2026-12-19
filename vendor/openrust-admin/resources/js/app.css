@@ -253,3 +253,6 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .child-fields .ant-form-item {min-width:0;margin-bottom:10px}
 .child-fields .ant-input-number {width:100%}
 .child-table .ant-descriptions-view {overflow-wrap:anywhere}
+
+.drawer-actions {display:flex;align-items:center;gap:8px}
+.editor-actions .ant-btn-icon-only {flex:0 0 40px}

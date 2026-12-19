@@ -266,3 +266,26 @@ const notices: Record<Language,[origin:string,profile:string,factor:string,limit
 }
 const [origin,profileSettings,factor,limit,component] = notices[language]
 export const notice = {origin,profileSettings,factor,limit,component}
+
+const editorLabels:Record<Language,[string,string,string,string,string]>={
+    'zh-Hans':['保存并继续编辑','保存并新增','添加一行','暂无记录','加载更多'],
+    'zh-Hant':['儲存並繼續編輯','儲存並新增','新增一列','尚無記錄','載入更多'],
+    en:['Save and keep editing','Save and add another','Add row','No records','Load more'],
+    ja:['保存して編集を続ける','保存して次を追加','行を追加','データなし','さらに読み込む'],
+    ko:['저장 후 계속 편집','저장 후 새로 추가','행 추가','기록 없음','더 보기'],
+    fr:['Enregistrer et continuer','Enregistrer et ajouter','Ajouter une ligne','Aucun résultat','Charger plus'],
+    de:['Speichern und weiter bearbeiten','Speichern und neu anlegen','Zeile hinzufügen','Keine Einträge','Mehr laden'],
+    es:['Guardar y seguir editando','Guardar y añadir otro','Añadir fila','Sin registros','Cargar más'],
+    pt:['Guardar e continuar a editar','Guardar e adicionar outro','Adicionar linha','Sem registos','Carregar mais'],
+    it:['Salva e continua a modificare','Salva e aggiungi altro','Aggiungi riga','Nessun dato','Carica altro'],
+    ru:['Сохранить и продолжить','Сохранить и добавить ещё','Добавить строку','Нет записей','Загрузить ещё'],
+    ar:['حفظ ومتابعة التحرير','حفظ وإضافة سجل آخر','إضافة صف','لا توجد سجلات','تحميل المزيد'],
+    hi:['सहेजें और संपादन जारी रखें','सहेजें और अगला जोड़ें','पंक्ति जोड़ें','कोई रिकॉर्ड नहीं','और लोड करें'],
+    id:['Simpan dan lanjutkan mengedit','Simpan dan tambah lagi','Tambah baris','Tidak ada data','Muat lagi'],
+    vi:['Lưu và tiếp tục sửa','Lưu và thêm mới','Thêm dòng','Không có dữ liệu','Tải thêm'],
+    th:['บันทึกและแก้ไขต่อ','บันทึกและเพิ่มใหม่','เพิ่มแถว','ไม่มีข้อมูล','โหลดเพิ่มเติม'],
+    tr:['Kaydet ve düzenlemeye devam et','Kaydet ve yenisini ekle','Satır ekle','Kayıt yok','Daha fazla yükle'],
+    nl:['Opslaan en verder bewerken','Opslaan en nog een toevoegen','Rij toevoegen','Geen gegevens','Meer laden'],
+}
+const [keepEditing,addNext,addRow,noRows,loadMore]=editorLabels[language]
+export const editorText={keepEditing,addNext,addRow,noRows,loadMore}

@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 详情直达与连续编辑 {#editor-navigation}
+
+在 `4718c0fdb` 上更新资源编辑器，沿用既有增改、详情 API 与版本协议。详情使用 `record` 参数，关闭时保留原筛选。保存下拉菜单按查看、修改和新增权限生成。新建后继续编辑会重新读回服务端编号、版本、授权字段和子项，继续新增会清空上一条的输入。
+
+- macOS ARM，隔离 `admin-rel-ui` 的 `npm run build`、`admin-relations` 的 `cargo build --locked --features admin,blog,forum` 和 `--final-checks` 退出 0。`admin-rel-ui-web` 的 `tests/admin_relations.py` 用真实 Chromium 和 SQLite 站点验证查看按钮、双击、刷新、返回带搜索条件的列表、博客独立页与标签抽屉的连续操作。并行客户端改稿后，旧表单点「保存并新增」收到 409，仍保留原输入、子项和另一端已提交的标题。覆盖 1440、1024、768、390，另验暗色 390。未覆盖真实移动设备及每种语言的逐屏交互。
+- 三语 `packages/admin#editor-navigation` 内容检查、VitePress 构建、浏览器与范围检查退出 0，两个部署路径各通过 6894 个链接。全功能和最小功能 Rust 套件复用上批结果，本批无 Rust 接口或数据库改动。
+
 ## 2026-12-20 分类、标签及关联选择 {#relation-selects}
 
 以 `20e88252f` 为基线，沿用上一批固定版关系源码。现有 `BelongsTo` 负责只读投影，写入使用资源级 `RelationSelect`。授权候选复用目标资源的列表权限、查询范围与分页，变更在父记录版本锁内同时复查新旧目标。分类采用可空外键，标签用有唯一约束的双键中间表，只增删差集。多态子项沿用 [Shop 验收](#child-rows)。已有站点先执行 `./artisan module:migrate Blog --force`，按角色授予分类和标签列表权限。恢复旧正文不回滚当前关系。

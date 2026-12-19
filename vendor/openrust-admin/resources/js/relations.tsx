@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Descriptions, Form, Select, Tag } from 'antd'
-import { language } from './languages'
+import { editorText, text } from './languages'
 
 type Choice = {id:number; label:string}
 export type Related = Record<string, Choice[]>
 export type Relation = {name:string; label:string; many:boolean; max:number; writable:boolean}
 type Request = (path:string)=>Promise<{data:Choice[]; meta?:{total:number}}>
-const [more,retry] = language==='zh-Hans'?['加载更多','重试']:language==='zh-Hant'?['載入更多','重試']:['Load more','Retry']
+
 
 function Lookup({field, path, request, initial, value, onChange, id}:{
     field:Relation; path:string; request:Request; initial?:Choice[]
@@ -63,8 +63,8 @@ function Lookup({field, path, request, initial, value, onChange, id}:{
         loading={loading}
         popupRender={menu=><div onMouseDown={e=>e.preventDefault()}>
             {menu}
-            {error?<Alert type="error" title={error} action={<Button onClick={()=>setAttempt(n=>n+1)}>{retry}</Button>}/>:
-                rows.length<total&&<Button block type="link" loading={loading} onClick={()=>setPage(n=>n+1)}>{more}</Button>}
+            {error?<Alert type="error" title={error} action={<Button onClick={()=>setAttempt(n=>n+1)}>{text.retry}</Button>}/>:
+                rows.length<total&&<Button block type="link" loading={loading} onClick={()=>setPage(n=>n+1)}>{editorText.loadMore}</Button>}
         </div>}/>
 }
 

@@ -23,7 +23,7 @@ import { Organization } from './organization'
 import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
-import { treeText } from './languages'
+import { treeText, editorText } from './languages'
 import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
@@ -172,13 +172,29 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const grid = schema.grid.map(field)
     const [initial] = useState(() => listState(schema,grid))
     const sequence = useRef(0)
+    const opening = useRef(0)
+    const submitTo = useRef<'return'|'edit'|'create'>('return')
+    const [formRevision,setFormRevision]=useState(0)
+    const {keepEditing,addNext}=editorText
+    function showRecord(id?:number) {
+        const url=new URL(location.href)
+        if(id)url.searchParams.set('record',String(id))
+        else url.searchParams.delete('record')
+        history.replaceState(history.state,'',url)
+    }
+    function listUrl() {
+        const url=new URL(pageUrl(resource),location.origin)
+        const record=new URL(location.href).searchParams.get('record')
+        if(record&&can('view'))url.searchParams.set('record',record)
+        return url
+    }
     const editor = new URLSearchParams(location.search).get('edit')
     const standalone = !tree && (editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update'))
     const dirty=useRef(false)
     useEffect(()=>{
         function warn(e:BeforeUnloadEvent){if(dirty.current){e.preventDefault();e.returnValue=true}}
         window.addEventListener('beforeunload',warn)
-        return ()=>{sequence.current++;window.removeEventListener('beforeunload',warn)}
+        return ()=>{sequence.current++;opening.current++;window.removeEventListener('beforeunload',warn)}
     },[])
     const [loadError,setLoadError] = useState('')
     function close() {
@@ -188,7 +204,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         location.replace(url)
     }
     useEffect(() => {
-        if (!standalone) return
+        if(!standalone){
+            const id=new URL(location.href).searchParams.get('record')
+            if(id&&Number.isSafeInteger(Number(id))&&Number(id)>0&&can('view'))void open('view',{id:Number(id)})
+            else if(id)showRecord()
+            return
+        }
         if (editor === 'new') setPanel({mode:'create'})
         else request<Row>(`${resource}/${editor}`).then(({data,related}) => setPanel({mode:'edit',row:data,related})).catch(e => setLoadError(e.message))
     }, [])
@@ -202,28 +223,49 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         return option ? <Tag color={f.colors?.[option[0]]||(f.options?.indexOf(option) ? 'success' : 'processing')}>{option[1]}</Tag> : value
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
+        const serial=++opening.current
         if (!tree && mode !== 'view' && (schema.writable.some(name => field(name).kind === 'textarea') || matchMedia('(max-width: 767px)').matches)) {
             const url = new URL(location.href)
+            url.searchParams.delete('record')
             url.searchParams.set('edit',item ? String(item.id) : 'new')
             location.assign(url)
             return
         }
         try {
             const result = item && await request<Row>(`${resource}/${item.id}${mode==='view'?'?blocks=1':''}`)
+            if(serial!==opening.current)return
+            showRecord(mode==='view'?item?.id:undefined)
+            setFormRevision(v=>v+1)
             setPanel({mode,row:result?.data,related:result?.related,blocks:result?.blocks})
-        } catch (error) { message.error((error as Error).message) }
+        } catch (error) {
+            if(serial!==opening.current)return
+            showRecord()
+            message.error((error as Error).message)
+        }
     }
-    async function mutate(path: string, method: string, values?: unknown) {
+    async function mutate(path: string, method: string, values?: unknown, next:'return'|'create'|'edit'='return') {
+        if(saving)return
         setSaving(true)
         try {
-            await request(path, method, values)
+            const saved=await request<{id?:number}>(path, method, values)
             dirty.current=false
-            if (standalone) return close()
+            const target=next==='create'?'new':next==='edit'?saved.data?.id:undefined
+            if (standalone) {
+                if (!target)return close()
+                const url=new URL(location.href)
+                url.searchParams.set('edit',String(target))
+                location.replace(url)
+                return
+            }
             setSelection([])
             setCommand(undefined)
             setPanel(undefined)
             await table.current?.reload()
             message.success(rowText.success)
+            if(target==='new'){
+                setFormRevision(v=>v+1)
+                setPanel({mode:'create',parent:panel?.parent})
+            }else if(target)await open('edit',{id:target})
         } catch (error) {
             if (error instanceof RequestError && error.fields && (panel || command)) {
                 const active = command ? argumentsForm : form
@@ -254,14 +296,19 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const defaults:Record<string,unknown>=Object.fromEntries(schema.writable.map(field).filter(f=>f.initial&&!f.disabled_options?.includes(f.initial)).map(f=>[f.name,f.initial]))
     if(tree)defaults[tree.parent]=panel?.parent??0
     const relations=panel&&<Relations fields={schema.selects} related={panel.related} resource={resource} request={request} mode={panel.mode}/>
-    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
+    const fields = panel && <Form key={formRevision} onFinishFailed={({errorFields})=>{
+        submitTo.current='return'
+        if(errorFields.length)form.scrollToField(errorFields[0].name,{block:'center',focus:true})
+    }} onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
         onFinish={values => {
+            const next=submitTo.current
+            submitTo.current='return'
             const changes={...values}
             for (const table of schema.children??[]) {
                 if (!table.writable || changes[table.name]===undefined) delete changes[table.name]
             }
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
-            return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes)
+            return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes,next)
         }}>
         {schema.writable.map(field).map(f=>tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
@@ -269,8 +316,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {relations}{schema.children?.map(table=>table.writable?<Children key={table.name} table={table}/>:
             <ChildDetails key={table.name} table={table} data={panel.row?.[table.name]}/>)}
         {panel.mode!=='view'&&slot(panel.mode)}
-        <div className={standalone?'editor-actions':undefined}>
+        <div className={standalone?'editor-actions':'drawer-actions'}>
             <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
+            {(can('create')||(can('update')&&can('view')))&&<Dropdown disabled={saving} trigger={['click']} menu={{
+                items:[...(can('update')&&can('view')?[{key:'edit',label:keepEditing}]:[]),...(can('create')?[{key:'create',label:addNext}]:[])],
+                onClick:({key})=>{submitTo.current=key==='edit'?'edit':'create';form.submit()}
+            }}>
+                <Button aria-label={rowText.actions} icon={<DownOutlined/>}/>
+            </Dropdown>}
             {standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}
         </div>
     </Form>
@@ -346,7 +399,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     if(serial===sequence.current){
                         setCategories(data)
                         setExpanded(data.map(row=>row.id))
-                        const url=new URL(pageUrl(resource),location.origin)
+                        const url=listUrl()
                         query.forEach((value,key)=>{if(key!=='page'&&key!=='per_page')url.searchParams.set(key,value)})
                         history.replaceState(history.state,'',url)
                     }
@@ -354,7 +407,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 }
                 const result = await request<Row[]>(`${resource}?${query}`)
                 if (serial === sequence.current) {
-                    const url = new URL(pageUrl(resource),location.origin)
+                    const url = listUrl()
                     query.forEach((value,key) => url.searchParams.set(key,value))
                     history.replaceState(history.state,'',url)
                     query.delete('page')
@@ -372,7 +425,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             </Form>}
         </Drawer>
         <Drawer open={!!panel} destroyOnHidden onClose={() => {
-            const discard=()=>{dirty.current=false;setPanel(undefined)}
+            if(saving)return
+            const discard=()=>{opening.current++;dirty.current=false;showRecord();setPanel(undefined)}
             if(dirty.current)modal.confirm({title:rowText.confirm,onOk:discard})
             else discard()
         }}

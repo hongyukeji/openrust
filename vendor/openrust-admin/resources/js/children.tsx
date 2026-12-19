@@ -1,6 +1,6 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, Card, Descriptions, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd'
-import { language, rowText } from './languages'
+import { editorText, moduleText, rowText } from './languages'
 
 type Column = {
     name: string
@@ -12,9 +12,6 @@ type Column = {
     options?: [string,string][]
 }
 export type ChildTable = { name: string; label: string; fields: Column[]; writable: boolean; max: number }
-
-const labels = language === 'zh-Hans' ? ['添加一行','上移','下移','暂无记录'] :
-    language === 'zh-Hant' ? ['新增一列','上移','下移','尚無記錄'] : ['Add row','Move up','Move down','No records']
 
 function Cell({ table, index, column }: { table: string; index: number; column: Column }) {
     const condition = column.required_if
@@ -36,14 +33,14 @@ export function Children({ table }: { table: ChildTable }) {
             <div className="child-heading">
                 <Space><Typography.Text strong>{table.label}</Typography.Text>
                     <Typography.Text type="secondary">{rows.length} / {table.max}</Typography.Text></Space>
-                <Button icon={<PlusOutlined/>} disabled={rows.length>=table.max} onClick={()=>add(Object.fromEntries(table.fields.filter(f=>f.initial).map(f=>[f.name,f.initial])))}>{labels[0]}</Button>
+                <Button icon={<PlusOutlined/>} disabled={rows.length>=table.max} onClick={()=>add(Object.fromEntries(table.fields.filter(f=>f.initial).map(f=>[f.name,f.initial])))}>{editorText.addRow}</Button>
             </div>
             {rows.map(({key,name})=><Card size="small" key={key}>
                 <div className="child-heading">
                     <Typography.Text type="secondary">#{name+1}</Typography.Text>
                     <Space size={2}>
-                        <Button type="text" aria-label={labels[1]} icon={<ArrowUpOutlined/>} disabled={!name} onClick={()=>move(name,name-1)}/>
-                        <Button type="text" aria-label={labels[2]} icon={<ArrowDownOutlined/>} disabled={name===rows.length-1} onClick={()=>move(name,name+1)}/>
+                        <Button type="text" aria-label={moduleText.up} icon={<ArrowUpOutlined/>} disabled={!name} onClick={()=>move(name,name-1)}/>
+                        <Button type="text" aria-label={moduleText.down} icon={<ArrowDownOutlined/>} disabled={name===rows.length-1} onClick={()=>move(name,name+1)}/>
                         <Button type="text" danger aria-label={rowText.remove} icon={<DeleteOutlined/>} onClick={()=>remove(name)}/>
                     </Space>
                 </div>
@@ -61,7 +58,7 @@ export function ChildDetails({table, data}:{table:ChildTable;data:unknown}) {
     if (!Array.isArray(data)) return null
     return <section className="child-table">
         <Typography.Text strong>{table.label}</Typography.Text>
-        {!data.length && <Typography.Text type="secondary">{labels[3]}</Typography.Text>}
+        {!data.length && <Typography.Text type="secondary">{editorText.noRows}</Typography.Text>}
         {data.map(row=><Descriptions key={row.id} bordered size="small" column={1}
             items={table.fields.map(f=>({key:f.name,label:f.label,children:
                 f.options?.find(([v])=>v===row[f.name])?.[1] ?? (row[f.name] == null ? '—' : String(row[f.name]))}))}/>)}

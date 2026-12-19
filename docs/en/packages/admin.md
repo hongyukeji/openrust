@@ -700,6 +700,10 @@ Set `max` between 1 and 100. For a fixed polymorphic owner, use `morph: Some(("o
 
 Use `Field::new("status", "Status").writable("required|string").options(&[("enabled", "Enabled"), ("disabled", "Disabled")]).initial_option("enabled")` to preselect a fixed option on a new form or child row. Existing rows keep stored values. An API client must still supply required fields. Read `x-admin-initial` in the create contract.
 
+## Keep editing or start another record {#editor-navigation}
+
+In a resource list, select **View** or double-click a row. The address includes `record` so you can refresh the details or share the link with another authorized user. Closing details keeps the list filters. In the editor, **Save** returns to the list. Use the adjacent menu to keep editing the saved version or start a blank record. These choices require the corresponding permissions. Failed validation keeps your input.
+
 ## Prevent overwriting another editor’s changes {#record-version}
 
 Add a non-null integer column named `revision` with a default of 1. Set `const VERSION_COLUMN: Option<&'static str> = Some("revision");` on the resource and declare `Field::new("revision", "Version").kind(FieldType::Integer)` in `FIELDS`. Include the read-only column in both grid and detail for every authorized reader. Other writers must also increment this column in the same transaction as their changes.
