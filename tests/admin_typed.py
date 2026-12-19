@@ -31,6 +31,8 @@ def prepare():
     p='modules/blog/src/admin/resources/articles.rs'
     sub(p,'RANGE_FILTERS: &\'static [&\'static str] = &["id"]','RANGE_FILTERS: &\'static [&\'static str] = &["visited_on","id"]')
     sub(p,'&["title", "summary"]).columns(2)','&["title", "priority", "pieces", "summary"]).columns(2)')
+    sub(p,"    const EDIT_ACTIONS:", """    const BULK_ACTIONS: &'static [&'static str] = &["restore"];
+    const EDIT_ACTIONS:""")
     sub(p,'fields: &[Field::new("source_revision",','''fields: &[
             Field::new("notify","通知").checkbox().writable("required|boolean:strict"),
             Field::new("reason","说明").only_when_required().writable("nullable|required_if:notify,true|string|max:120"),
@@ -340,6 +342,48 @@ with tempfile.TemporaryDirectory() as tmp:
             assert sent==dict(payload,notify=False,reason=None),sent
             assert item()['revision']==rev+1
             print('Action defaults, cancel and re-open, dependent validation and hidden value reset PASS',flush=True)
+            # 只有夹具开放批量恢复，用两个不同的历史长度验证事务内后一个回调失败。
+            records=[]
+            for name in ['First','Second']:
+                original=dict(title=name,content='Version one')
+                new=api.call(resource,'POST',original,201)['data']['id']
+                records.append(new)
+                api.call(f'{resource}/{new}','PATCH',dict(title=name+' edited',versions={str(new):1}))
+            first,second=records
+            api.call(f'{resource}/{first}','PATCH',dict(title='First again',versions={str(first):2}))
+            def pair():
+                return [(x['title'],x['revision']) for x in
+                        [api.call(f'{resource}/{i}')['data'] for i in records]]
+            before=[('First again',3),('Second edited',2)]
+            expected={str(first):3,str(second):2}
+            bulk=f'{resource}/bulk/restore'
+            values=dict(notify=False,channel='local',ids=records,versions=expected)
+            api.call(bulk,'POST',dict(values,source_revision=2),422)
+            assert pair()==before
+            stale={**expected,str(second):1}
+            api.call(bulk,'POST',dict(values,source_revision=1,versions=stale),409)
+            assert pair()==before
+            page.set_viewport_size(dict(width=1440,height=900))
+            page.goto(base+'/blog-articles?locale=en')
+            for i in records:
+                page.locator(f'tr[data-row-key="{i}"] .ant-table-selection-column input').check()
+            button=page.get_by_role('button',name='Selected records')
+            expect(button).to_contain_text('2 / 100')
+            button.click()
+            page.get_by_role('menuitem',name='Restore draft').click()
+            expect(dialog).to_contain_text('The category, tags and references stay unchanged.')
+            expect(dialog.locator('input[value=local]')).to_be_checked()
+            expect(dialog.locator('#notify')).not_to_be_checked()
+            dialog.locator('#source_revision').fill('1')
+            with page.expect_response('**/bulk/restore') as batch:
+                submit.click()
+            assert batch.value.status==200,batch.value.text()
+            request=batch.value.request.post_data_json
+            assert request['versions']==expected and request['notify'] is False
+            assert sorted(batch.value.json()['data']['ids'])==sorted(records)
+            expect(button).to_be_disabled()
+            assert pair()==[('First',4),('Second',3)]
+            print('Bulk action arguments, confirmation, stale version and second callback rollback PASS',flush=True)
         except Exception:
             page.screenshot(path=Path.cwd()/'target/tmp/admin-typed-failure.png')
             raise

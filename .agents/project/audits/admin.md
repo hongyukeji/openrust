@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 批量动作的自定义说明、参数与回滚 {#batch-edit-rollback}
+
+- 04.03。基线 `43c3006be`，仅在 `tests/admin_typed.py --prepare` 的隔离博客将已有 `restore` 声明为 `Resource::BULK_ACTIONS`。正式模块的稿件恢复维持逐篇处理，未给作者额外授权。
+- `admin-relations` 守卫下 `cargo build --locked --features admin,blog,forum`，沿用[三库命令](#temporal-controls)。`admin-rel-dbs` 分别使用临时 SQLite、MySQL、PostgreSQL，`python3 -B tests/admin_typed.py <制品> <驱动>` 全部退出 0，见 `target/tmp/admin-relations/{prepare62,linked62,typed62-*}.log`。构建和测试后从主仓还原隔离副本的三个博客夹具文件。实际变更只有 Python 用例和内部记录，复用[同版本两种包模式、格式、Clippy、三语构建与页面回归](#account-appearance)。
+- 两篇草稿分别在版本 3 和 2。第二篇无法恢复到自身当前版本时返回 422，第一篇先执行的恢复与两个版本均回滚。第二篇版本过期返回 409，内容和版本仍未变。Chromium 从工具栏选择两条，检查自定义说明、默认参数、所有版本及响应 ID，恢复至版本 1 后两篇分别升至版本 4 和 3，选中状态清空。只验同步原子动作，未验异步作业反馈。
+
 ## 2026-12-20 共享浏览器的个人外观偏好 {#account-appearance}
 
 - 01.03、P06，基线 `e197ce58a`。核对 [React 状态与渲染](https://react.dev/reference/react/useState)、[React-admin 用户偏好](https://marmelab.com/react-admin/Store.html)及本仓标签固定与布局。沿用 `usePreference`，以当前后台路径和已授权 `me.id` 限定主题、强调色、侧栏样式与折叠、布局、标签栏、面包屑。未确认身份不读写个人键，不将旧全局设置转给第一个登录者。恢复默认只移除本账号的外观覆盖。未实现跨设备同步。
