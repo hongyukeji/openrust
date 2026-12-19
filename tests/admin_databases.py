@@ -366,14 +366,35 @@ def run(root, binary, driver, require_modules=False):
         audit = client.call('audit?event=admin.api.organization.rename')['data']['items']
         assert sum(e.get('action')=='move_department' and e['ids']==[right] for e in audit)==2
         assert any(e['status']==409 for e in audit)
-        job = create('positions',name='开发主管',department_id=dept)
+        positions = 'organization/positions'
+        job = create('positions',name='开发主管',department_id=dept,code=' Lead_IT ')
+        current = f'{positions}/{job}'
+        writer.call(current, 'PUT', dict(name='开发主管',code='override'), 403)
+        for invalid in ['pos-1','POS-custom','a'*65,'bad code','开发',123,True]:
+            client.call(current,'PUT',dict(name='开发主管',code=invalid),422)
+        client.call(path, 'POST', dict(sibling, name='非法编码', code='lead_it'), 422)
+        client.call(positions,'POST',dict(name='开发主管',department_id=other,code='LEAD_IT'),409)
+        alternative = create('positions',name='开发主管',department_id=other)
+        def by_id():
+            return {p['id']:p for p in peer.call('organization')['data']['positions']}
+        assert by_id()[alternative]['code']==f'pos-{alternative}'
+        client.call(current,'PUT',dict(name='开发主管'))
+        assert by_id()[job]['code']=='lead_it'
+        client.call(current,'PUT',dict(name='开发主管',code='team-lead'))
+        client.call(f'{positions}/{alternative}','PUT',dict(name='新岗位',code='TEAM-LEAD'),409)
+        assert by_id()[alternative]['name']=='开发主管'
+        client.call(current,'PUT',dict(name='开发主管',code=None))
+        assert by_id()[job]['code']==f'pos-{job}'
+        client.call(current,'PUT',dict(name='开发主管',code='lead_it'))
+        assert any(e.get('action')=='update_position' and e['ids']==[job] for e in peer.call('audit?event=admin.api.organization.rename')['data']['items'])
+        client.call(f'{positions}/{alternative}','DELETE',expected=204)
         client.call(f'organization/members/2/{other}/{job}','PUT',{},422)
         client.call(f'organization/members/2/{dept}/{job}','PUT',{},204)
-        client.call(f'organization/positions/{job}','PUT',dict(name='开发主管',department_id=other),409)
+        client.call(current,'PUT',dict(name='开发主管',department_id=other,code='changed'),409)
         client.call(f'organization/companies/{first}','DELETE',expected=409)
         client.call(f'organization/departments/{dept}','DELETE',expected=409)
         directory=client.call('organization?user=2')['data']
-        assert directory['positions'][0]['department_id']==dept
+        assert directory['positions'][0]['department_id']==dept and directory['positions'][0]['code']=='lead_it'
         assert directory['assignments']==[dict(department=dept,position=job)]
         client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access']})
         writer.call('media', expected=403)
@@ -393,17 +414,18 @@ def run(root, binary, driver, require_modules=False):
     migration = '2026_12_19_000020_unique_admin_department_siblings'
     steps, = sql(f"SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')")
     assert int(steps)>0
-    rollback = ['migrate:rollback','--force',f'--step={steps}']
+    rollback = ['migrate:rollback','--force',f'--step={steps}',f'--path=modules/admin/database/migrations/{migration}.rs']
     result = subprocess.run([executable, 'artisan', *rollback], cwd=root, env=env, capture_output=True, timeout=45)
     assert result.returncode != 0 and sql(f"SELECT migration FROM migrations WHERE migration='{migration}'")==[migration]
     preserved = sql("SELECT id FROM admin_departments WHERE name='支持组' ORDER BY id")
     assert preserved==[str(left),str(right)], (preserved, left, right, sql('SELECT name FROM admin_departments'))
+    assert sql(f'SELECT code FROM admin_positions WHERE id={job}')==['lead_it']
     with replica(executable, root, env) as port:
         artisan('admin:user','1')
         admin = Client(port, 'admin', '/api')
         admin.call(path, 'POST', sibling, 409)
         admin.call(item, 'PUT', dict(name='客户支持组'))
-    artisan('migrate:rollback','--force','--step=1')
+    artisan(*rollback)
     assert not sql(f"SELECT migration FROM migrations WHERE migration='{migration}'")
     artisan('migrate','--force')
     assert sql(f'SELECT parent_id FROM admin_departments WHERE id={right}') == [str(branch)]

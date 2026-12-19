@@ -118,8 +118,13 @@ async fn names(table: &str) -> Result<Vec<Value>, HttpError> {
                 code
             });
         }
-        if table == "admin_positions" && row.try_get::<i64>("department_id")? == 0 {
-            item["shared_organization_id"] = json!(row.try_get::<i64>("shared_organization_id")?);
+        if table == "admin_positions" {
+            let code = row.try_get::<Option<String>>("code")?;
+            item["code"] = json!(code.unwrap_or_else(|| format!("pos-{}", item["id"])));
+            if row.try_get::<i64>("department_id")? == 0 {
+                item["shared_organization_id"] =
+                    json!(row.try_get::<i64>("shared_organization_id")?);
+            }
         }
         if let Some((_, key)) = parent(table) {
             let id = row.try_get::<i64>(key)?;
@@ -489,6 +494,28 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
+fn position_code(
+    value: &Value,
+    record: Option<i64>,
+) -> Result<openrust::database::Value, HttpError> {
+    use openrust::database::Value as DbValue;
+    if value.is_null() {
+        return Ok(DbValue::Null);
+    }
+    let code = value
+        .as_str()
+        .ok_or_else(|| openrust::abort(422))?
+        .trim()
+        .to_ascii_lowercase();
+    if code.is_empty() || record.is_some_and(|id| code == format!("pos-{id}")) {
+        return Ok(DbValue::Null);
+    }
+    if code.starts_with("pos-") || !crate::dictionary::valid_code(&code) {
+        return Err(openrust::abort(422).into());
+    }
+    Ok(code.into())
+}
+
 fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let (table, _) = table(request)?;
@@ -504,6 +531,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         if data.as_object().is_none_or(|obj| {
             obj.keys().any(|k| {
                 k != "name"
+                    && !(table == "admin_positions" && k == "code")
                     && !(table == "admin_departments"
                         && matches!(k.as_str(), "parent_id" | "sort_order"))
                     && relation.is_none_or(|(_, key)| key != k)
@@ -511,6 +539,10 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }) {
             return Err(openrust::abort(422).into());
         }
+        let code = data
+            .get("code")
+            .map(|value| position_code(value, record))
+            .transpose()?;
         let sort = data
             .get("sort_order")
             .map(|value| {
@@ -551,6 +583,9 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .ok_or_else(|| openrust::abort(422))?;
         let mut tx = begin_access_change().await?;
         let mut values = Values::new().set("name", name.to_owned());
+        if let Some(code) = code {
+            values = values.set("code", code);
+        }
         if record.is_none() && requested.is_none() && relation.is_some() {
             let default = tx
                 .table("admin_organizations")
@@ -706,7 +741,17 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         };
         tx.commit().await?;
         #[cfg(feature = "activitylog")]
-        if table == "admin_departments" {
+        if table == "admin_positions" {
+            let action = if existing.is_some() {
+                "update_position"
+            } else {
+                "create_position"
+            };
+            request
+                .parts_mut()
+                .extensions
+                .insert(crate::panel::ActionInfo(action, vec![record]));
+        } else if table == "admin_departments" {
             let action = match departments.get(&record) {
                 None => "create_department",
                 Some((org, parent, _))

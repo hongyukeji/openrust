@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U09 岗位编码与按编码分配任职
+
+基线 `900c9949e`。岗位使用全站唯一的可空自定义编码，沿用字典标识规则，保留 `pos-` 命名空间给按原主键生成的编码。列表和任职选择同时支持名称与编码。复用 `admin.organization.manage`、任职检查和审计，改码不改岗位编号；省略保留，传 null 恢复自动编码。`000021` 回滚删除编码列，文档提示备份；同级部门索引专项改为按路径回滚，核对保留岗位自定义编码。
+
+macOS、Rust 1.100.0、构建守卫、隔离 `codes-check`：`admin,blog,forum` 的 `tests/admin_databases.py --require-modules` 三库通过，覆盖重复迁移与回滚、无权 403、格式 422、跨部门同名、大小写冲突 409、编辑回读、恢复自动编码、调动冲突保留岗位与任职、审计。`tests/admin_install.py --database-sessions --database-queue --browser --module blog --module forum` Chromium 实测表单校验、编辑、刷新后按编码搜索、名册和任职。模块全特性测试 38 通过、3 项预览忽略；工作区格式、严格 Clippy、前端生产构建、三语文档构建、浏览器和锚点两种挂载路径通过。
+
+18889 在原站副本验证三个旧岗位自动编码、改码搜索及定制业务入口后部署 18888。按原列核对 80 表数据，仅追加迁移；5 个账号、3 个岗位、4 条任职保留。回滚备份 `before-positioncodes.sqlite`、`demo-before-positioncodes`，入口 `app-BmCYxbjH.js`。
+
 ## 2026-12-19 U08 同级部门唯一与跨组织授权保护
 
 从 `2094a361e` 接续[逐页规格](../plans/admin-product.md)。按组织、上级编号和名称建立唯一索引，先建后删；根节点按组织判重。复用框架 `KeySelector::Columns`、`DatabaseError::is_unique_violation` 和后台权限变更事务。跨组织移动核对下级、任职与指定部门数据范围；成功创建、更新、移动在原审计事件中附动作和部门编号。搜索与名册使用完整路径。首轮浏览器打开名册后删除空部门出现 SQLite 500，组织写入统一在读快照前取得写锁；MySQL 夹具显式使用 UTF-8 查询中文记录。

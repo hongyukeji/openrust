@@ -228,6 +228,10 @@ Lists and details show labels and fall back to the stored key for legacy values.
 
 ## Organizations, departments, positions and data access {#organization}
 
+Search positions by name or code. After `./artisan migrate`, existing positions and new positions without a custom code show `pos-<id>`. Assignments stay intact. POST `{"name":"Editor","department_id":3,"code":"desk_editor"}` to `/organization/positions` to assign a custom code. Different departments can use the same position name. Codes must be unique across the site, including disabled positions. Use 1–64 ASCII letters, digits, underscores or hyphens. Codes are trimmed and stored in lowercase. The `pos-` prefix is reserved. Invalid codes return 422. Duplicate codes or names in the same department return 409.
+
+PUT `{"name":"Senior editor"}` to `/organization/positions/7` to keep the existing code. Send `"code":null` to restore the automatic code. Assignments use position IDs. Changing a code grants no roles. Resolve conflicting assignments before moving a position across departments, or neither the name nor the code will change. Back up custom codes before rolling back the position code migration.
+
 Department names must be unique under the same parent within an organization. For example, `East / Support` and `South / Support` can coexist. Top-level departments share parent `0`. Disabled departments still reserve their names. Creating, renaming or moving a department to a conflicting name returns 409 and leaves the original records intact. Filter by name and check the full path before opening the direct member list.
 
 Before moving a department to another organization, move its children, reassign its members and remove explicit role data scopes referencing it. Otherwise the request returns 409. Filter the activity log by `admin.api.organization.rename` for the `move_department` action and department ID. Resolve duplicate names across branches in each organization before rolling back to the old version. If duplicates remain, rollback stops and preserves the records and sibling constraint.

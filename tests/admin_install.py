@@ -1273,7 +1273,21 @@ def run(root, args):
                 assert sorted_department.value.status==200
                 expect(page.locator('tr.ant-table-row').filter(has_text='Desk').get_by_text('12',exact=True)).to_be_visible()
                 page.goto(base+'/admin?tab=page-U09')
-                page.locator('tr.ant-table-row').filter(has_text='Reporter').locator('.org-roster-count').click()
+                reporter=page.locator('tr.ant-table-row').filter(has_text='Reporter')
+                expect(reporter).to_contain_text(f'pos-{reporter_position}')
+                reporter.get_by_role('button',name='Edit',exact=True).click()
+                code_input=page.get_by_label('Position code',exact=True)
+                code_input.fill('POS-other')
+                expect(page.locator('.ant-form-item-explain-error')).to_contain_text('prefix is reserved')
+                code_input.fill('Desk_Reporter')
+                with page.expect_response(lambda r:r.url.endswith(f'/organization/positions/{reporter_position}') and r.request.method=='PUT') as updated_position:
+                    page.locator('.ant-drawer button.ant-btn-primary').click()
+                assert updated_position.value.status==200
+                expect(reporter).to_contain_text('desk_reporter')
+                page.reload()
+                page.locator('.org-filters input.ant-input').first.fill('DESK_REPORTER')
+                expect(page.locator('.org-roster-count')).to_have_count(1)
+                reporter.locator('.org-roster-count').click()
                 expect(page.locator('.org-roster tbody')).to_contain_text('Reader')
                 request(jobs,204,{},csrf,'DELETE')
                 assert any(e['status']==204 for e in json.loads(request(api+'audit?event=admin.api.organization.assign'))['data']['items'])
