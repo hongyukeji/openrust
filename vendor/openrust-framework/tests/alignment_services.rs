@@ -1008,6 +1008,12 @@ async fn builder_schedule_registers_lazily_and_long_task_thresholds_cover_succes
                     Ok(())
                 })
                 .map_err(|error| openrust::console::ConsoleError::new(error.to_string()))?;
+            #[cfg(windows)]
+            schedule
+                .exec("cmd.exe")
+                .args(["/D", "/C", "exit", "0"])
+                .every_minute();
+            #[cfg(not(windows))]
             schedule.exec("true").every_minute();
             Ok(())
         })
@@ -1376,6 +1382,27 @@ async fn log_boot_context_is_inherited_and_request_context_is_isolated_even_with
     assert_eq!(requests, [1, 2]);
     assert!(!records[2].contains_key("request"));
 }
+
+#[cfg(not(feature = "s3"))]
+#[test]
+fn disabled_s3_rejects_the_disk_before_accessing_a_backend() {
+    use openrust::filesystem::{FilesystemError, FilesystemManager};
+
+    let config = openrust::config::Repository::new(
+        [(
+            "filesystems".into(),
+            json!({"default":"remote","disks":{"remote":{"driver":"s3"}}}),
+        )]
+        .into(),
+    );
+    let manager = FilesystemManager::new(Arc::new(config), ".".into());
+    assert!(matches!(
+        manager.disk(None),
+        Err(FilesystemError::UnsupportedOperation)
+    ));
+}
+
+#[cfg(feature = "s3")]
 #[tokio::test]
 async fn s3_copy_and_move_use_encoded_source_preserve_acl_and_do_not_delete_on_copy_failure() {
     use axum::{
