@@ -1491,6 +1491,80 @@ async fn bulk_access_rejects_protected_targets_and_rolls_back_failed_writes() {
 }
 
 #[tokio::test]
+async fn copying_roles_requires_delegable_permissions_and_preserves_scope_protection() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,email,password) SELECT 2,'manager@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    for (name, ability) in [
+        ("角色专员", "admin.roles.manage"),
+        ("活动编辑", "admin.media.upload"),
+    ] {
+        app.call(admin.request(
+            "POST",
+            "roles",
+            json!({"name":name,"abilities":["admin.access",ability]}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(201);
+    }
+    app.call(admin.request("PUT", "roles/2/users/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(204);
+    let manager = Client::login(&mut app, "manager@example.test").await;
+    let original = json!({"name":"活动编辑","code":"role-3","description":"","abilities":["admin.access","admin.media.upload"]});
+    let payload = json!({"name":"复核编辑","original":original});
+    app.call(manager.request("GET", "roles?search=role-3", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.0.editable", false);
+    app.call(manager.request("POST", "roles/3/copy", payload.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request("POST", "roles/1/copy", payload.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    db.statement(
+        "INSERT INTO admin_role_permissions(role_id,ability) VALUES(2,'admin.media.upload')",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement("INSERT INTO admin_data_scopes(role_id,resource,operation,mode) VALUES(3,'articles','read','own')",&[]).await.unwrap();
+    app.call(manager.request("POST", "roles/3/copy", payload.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    db.statement("CREATE TRIGGER refuse_scope BEFORE INSERT ON admin_data_scopes BEGIN SELECT RAISE(ABORT,'fixture'); END",&[]).await.unwrap();
+    app.call(admin.request("POST", "roles/3/copy", payload.clone()))
+        .await
+        .unwrap()
+        .assert_status(500);
+    assert_eq!(db.table("admin_roles").count_column("*").await.unwrap(), 3);
+    db.statement("DROP TRIGGER refuse_scope", &[])
+        .await
+        .unwrap();
+    app.call(admin.request("POST", "roles/3/copy", payload))
+        .await
+        .unwrap()
+        .assert_status(201);
+    app.call(admin.request("GET", "roles?kind=invalid", json!({})))
+        .await
+        .unwrap()
+        .assert_status(422);
+}
+
+#[tokio::test]
 async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
     let mut app = application().await;
     let db = app

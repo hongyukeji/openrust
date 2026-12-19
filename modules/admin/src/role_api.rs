@@ -83,6 +83,10 @@ pub fn routes(router: &mut Router) {
         .name("admin.api.roles.store")
         .can("admin.roles.manage", &[]);
     router
+        .post("/roles/{role}/copy", copy_role)
+        .name("admin.api.roles.copy")
+        .can("admin.roles.manage", &[]);
+    router
         .put("/roles/{role}", save)
         .name("admin.api.roles.update")
         .can("admin.roles.manage", &[]);
@@ -428,7 +432,7 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             .await?
             .set("name", name.to_owned());
         // 先检查内置管理员身份，避免委派成员专员触发高成本哈希。
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         if !administrator(&mut tx, actor).await? {
             return Err(openrust::abort(403).into());
         }
@@ -998,9 +1002,39 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
     })
 }
 
-fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+fn role_code(row: &openrust::database::Row) -> Result<String, HttpError> {
+    let id = row.try_get::<i64>("id")?;
+    Ok(if row.try_get::<String>("name")? == "administrator" {
+        "administrator".to_owned()
+    } else {
+        row.try_get::<Option<String>>("code")?
+            .unwrap_or_else(|| format!("role-{id}"))
+    })
+}
+
+fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        let search = match request.query(Some("search"))? {
+            None => String::new(),
+            Some(v) => v
+                .as_str()
+                .map(str::trim)
+                .filter(|s| s.chars().count() <= 100)
+                .ok_or_else(|| openrust::abort(422))?
+                .to_lowercase(),
+        };
+        let mut query = Db::table("admin_roles")?;
+        if let Some(kind) = request.query(Some("kind"))? {
+            let op = match kind.as_str() {
+                Some("builtin") => "=",
+                Some("custom") => "<>",
+                _ => return Err(openrust::abort(422).into()),
+            };
+            query = query.r#where("name", op, "administrator");
+        }
+        let allowed: BTreeSet<_> = abilities(request).await?.into_iter().collect();
         let registered = App::make::<Registry>().await?.names();
+        let mut protected = BTreeSet::new();
         let mut permissions: BTreeMap<i64, Vec<String>> = BTreeMap::new();
         for row in Db::table("admin_role_permissions")?
             .order_by_column("ability", "asc")
@@ -1008,6 +1042,9 @@ fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .await?
         {
             let ability = row.try_get::<String>("ability")?;
+            if !allowed.contains(&ability) {
+                protected.insert(row.try_get::<i64>("role_id")?);
+            }
             if registered.contains(&ability) {
                 permissions
                     .entry(row.try_get("role_id")?)
@@ -1015,21 +1052,46 @@ fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     .push(ability);
             }
         }
-        let mut roles = Vec::new();
-        for row in Db::table("admin_roles")?
-            .order_by_column("id", "asc")
+        let mut members = BTreeMap::new();
+        for row in Db::table("admin_role_users")?
+            .select(["role_id"])
+            .select_raw("COUNT(*) AS total", vec![])
+            .group_by(["role_id"])
             .get_rows()
             .await?
         {
+            members.insert(row.try_get::<i64>("role_id")?, row.try_get::<i64>("total")?);
+        }
+        let scoped = Db::table("admin_data_scopes")?
+            .group_by(["role_id"])
+            .pluck::<i64>("role_id")
+            .await?
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+        let mut roles = Vec::new();
+        for row in query.order_by_column("id", "asc").get_rows().await? {
             let id = row.try_get::<i64>("id")?;
-            roles.push(json!({"id":id,"name":row.try_get::<String>("name")?,"abilities":permissions.remove(&id).unwrap_or_default()}));
+            let name = row.try_get::<String>("name")?;
+            let code = role_code(&row)?;
+            if !search.is_empty()
+                && !name.to_lowercase().contains(&search)
+                && !code.contains(&search)
+            {
+                continue;
+            }
+            let editable = name != "administrator" && !protected.contains(&id);
+            roles.push(json!({"id":id,"name":name,"code":code,"description":row.try_get::<String>("description")?,"members":members.get(&id).copied().unwrap_or_default(),"scoped":scoped.contains(&id),"editable":editable,"abilities":permissions.remove(&id).unwrap_or_default()}));
         }
         Response::json(StatusCode::OK, ApiResult::success(roles))
     })
 }
 
 // 修改、分配和删除共用角色锁，防止检查后替换权限。
-async fn editable(tx: &mut Transaction, role: i64, allowed: &[String]) -> Result<(), HttpError> {
+async fn editable(
+    tx: &mut Transaction,
+    role: i64,
+    allowed: &[String],
+) -> Result<(openrust::database::Row, Vec<String>), HttpError> {
     let row = tx
         .table("admin_roles")
         .r#where("id", "=", role)
@@ -1043,12 +1105,139 @@ async fn editable(tx: &mut Transaction, role: i64, allowed: &[String]) -> Result
     let current = tx
         .table("admin_role_permissions")
         .r#where("role_id", "=", role)
+        .order_by_column("ability", "asc")
+        .lock_for_update()
         .pluck::<String>("ability")
         .await?;
     if current.iter().any(|name| !allowed.contains(name)) {
         return Err(openrust::abort(403).into());
     }
-    Ok(())
+    Ok((row, current))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoleSnapshot {
+    name: String,
+    code: String,
+    description: Option<String>,
+    abilities: BTreeSet<String>,
+}
+
+impl RoleSnapshot {
+    fn check(self, row: &openrust::database::Row, current: Vec<String>) -> Result<(), HttpError> {
+        if self.name != row.try_get::<String>("name")?
+            || self.code != role_code(row)?
+            || self.description.unwrap_or_default() != row.try_get::<String>("description")?
+            || self.abilities != current.into_iter().collect()
+        {
+            return Err(openrust::abort(409).into());
+        }
+        Ok(())
+    }
+}
+
+// 复制时锁定源角色。能力和数据范围都在库内复制，绝不复制成员或接受客户端替换授权。
+fn copy_role(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let role = id(request, "role")?;
+        let mut body = request.json_field(None).await?.unwrap_or_default();
+        let values = details(&mut body, None)?;
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct CopyInput {
+            name: String,
+            original: RoleSnapshot,
+        }
+        let input: CopyInput = serde_json::from_value(body).map_err(|_| openrust::abort(422))?;
+        let name = input.name.trim();
+        if name.is_empty()
+            || name.chars().count() > 100
+            || name.eq_ignore_ascii_case("administrator")
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let allowed = abilities(request).await?;
+        let actor = actor_id(request).await?;
+        let mut tx = begin_access_change().await?;
+        let (row, current) = editable(&mut tx, role, &allowed).await?;
+        input.original.check(&row, current)?;
+        let scoped = tx
+            .table("admin_data_scopes")
+            .r#where("role_id", "=", role)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .is_some();
+        if scoped && !administrator(&mut tx, actor).await? {
+            return Err(openrust::abort(403).into());
+        }
+        let target = tx
+            .table("admin_roles")
+            .insert_get_id(values.set("name", name.to_owned()), "id")
+            .await
+            .map_err(conflict)?;
+        for (table, columns) in [
+            ("admin_role_permissions", &["ability"][..]),
+            ("admin_data_scopes", &["resource", "operation", "mode"][..]),
+            (
+                "admin_scope_departments",
+                &["resource", "operation", "department_id"][..],
+            ),
+        ] {
+            let source = Db::table(table)?
+                .select(columns.iter().copied())
+                .select_raw("?", vec![target.into()])
+                .r#where("role_id", "=", role);
+            tx.table(table)
+                .insert_using(columns.iter().copied().chain(["role_id"]), source)
+                .await?;
+        }
+        tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(crate::panel::ActionInfo("copy_role", vec![target]));
+        Response::json(
+            StatusCode::CREATED,
+            ApiResult::success(json!({"id":target})),
+        )
+    })
+}
+
+fn details(body: &mut serde_json::Value, role: Option<i64>) -> Result<Values, HttpError> {
+    let fields = body.as_object_mut().ok_or_else(|| openrust::abort(422))?;
+    let mut values = Values::new();
+    if let Some(raw) = fields.remove("code") {
+        let code = match raw {
+            serde_json::Value::Null => String::new(),
+            serde_json::Value::String(s) => s.trim().to_ascii_lowercase(),
+            _ => return Err(openrust::abort(422).into()),
+        };
+        if code.is_empty() || role.is_some_and(|id| code == format!("role-{id}")) {
+            values = values.set("code", openrust::database::Value::Null);
+        } else if code == "administrator"
+            || code.starts_with("role-")
+            || !crate::dictionary::valid_code(&code)
+        {
+            return Err(openrust::abort(422).into());
+        } else {
+            values = values.set("code", code);
+        }
+    }
+    if let Some(raw) = fields.remove("description") {
+        let text = match raw {
+            serde_json::Value::Null => String::new(),
+            serde_json::Value::String(s) => s.trim().to_owned(),
+            _ => return Err(openrust::abort(422).into()),
+        };
+        if text.chars().count() > 500 {
+            return Err(openrust::abort(422).into());
+        }
+        values = values.set("description", text);
+    }
+    Ok(values)
 }
 
 fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1057,10 +1246,20 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .route("role")
             .map(|_| id(request, "role"))
             .transpose()?;
-        let body = request
+        let mut body = request
             .json_field(None)
             .await?
             .ok_or_else(|| openrust::abort(422))?;
+        let values = details(&mut body, role)?;
+        let original: Option<RoleSnapshot> = body
+            .as_object_mut()
+            .and_then(|m| m.remove("original"))
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| openrust::abort(422))?;
+        if role.is_none() && original.is_some() {
+            return Err(openrust::abort(422).into());
+        }
         let rules = RuleSet::parse([
             ("name", "required|string|max:100"),
             ("abilities", "required|array|max:500"),
@@ -1080,9 +1279,12 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         if requested.iter().any(|key| !allowed.contains(key)) {
             return Err(openrust::abort(403).into());
         }
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         if let Some(role) = role {
-            editable(&mut tx, role, &allowed).await?;
+            let (row, current) = editable(&mut tx, role, &allowed).await?;
+            if let Some(old) = original {
+                old.check(&row, current)?;
+            }
         }
         let mut conflicts = tx.table("admin_roles").r#where("name", "=", name);
         if let Some(role) = role {
@@ -1091,19 +1293,23 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         if conflicts.exists().await? {
             return Err(openrust::abort(409).into());
         }
-        let values = Values::new().set("name", name.to_owned());
+        let values = values.set("name", name.to_owned());
         let id = if let Some(role) = role {
             tx.table("admin_roles")
                 .r#where("id", "=", role)
                 .update(values)
-                .await?;
+                .await
+                .map_err(conflict)?;
             tx.table("admin_role_permissions")
                 .r#where("role_id", "=", role)
                 .delete()
                 .await?;
             role
         } else {
-            tx.table("admin_roles").insert_get_id(values, "id").await?
+            tx.table("admin_roles")
+                .insert_get_id(values, "id")
+                .await
+                .map_err(conflict)?
         };
         let rows: Vec<_> = requested
             .into_iter()
@@ -1144,7 +1350,7 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             return Err(openrust::abort(403).into());
         }
         let allowed = abilities(request).await?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         editable(&mut tx, role, &allowed).await?;
         if tx
             .table("users")
@@ -1181,21 +1387,23 @@ fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     Box::pin(async move {
         let role = id(request, "role")?;
         let allowed = abilities(request).await?;
-        let mut tx = Db::begin_transaction().await?;
+        let mut tx = begin_access_change().await?;
         editable(&mut tx, role, &allowed).await?;
-        for table in ["admin_scope_departments", "admin_data_scopes"] {
-            tx.table(table)
+        for table in [
+            "admin_role_users",
+            "admin_data_scopes",
+            "admin_scope_departments",
+        ] {
+            if tx
+                .table(table)
                 .r#where("role_id", "=", role)
-                .delete()
-                .await?;
-        }
-        if tx
-            .table("admin_role_users")
-            .r#where("role_id", "=", role)
-            .exists()
-            .await?
-        {
-            return Err(openrust::abort(409).into());
+                .lock_for_update()
+                .first_row()
+                .await?
+                .is_some()
+            {
+                return Err(openrust::abort(409).into());
+            }
         }
         tx.table("admin_role_permissions")
             .r#where("role_id", "=", role)

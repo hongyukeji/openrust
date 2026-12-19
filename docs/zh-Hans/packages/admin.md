@@ -152,6 +152,16 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“用户管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
+### 维护和复制角色 {#role-details}
+
+在“角色管理”按名称、标识或内置／自定义筛选。打开角色可查看成员数、说明和授权，保存前核对新增和撤销的能力。角色标识留空时显示 `role-{id}`。自定义标识全站唯一，去除首尾空格并转小写，限 1～64 个英文字母、数字、短横线或下划线。`administrator` 和 `role-` 前缀保留。说明最多 500 个字符。回滚 `000024` 迁移会删除自定义标识和说明，请先备份。
+
+`GET /roles?kind=custom&search=review` 返回匹配的角色，`kind` 还可设为 `builtin`。从响应中取 `name`、`code`、`description`、`abilities` 作为 `original`。编辑时向 `PUT /roles/{role}` 提交新名称、能力、标识和说明及 `original`；不传标识或说明则保留原值。旧快照或重名、标识冲突返回 409。
+
+点击“复制角色”并填写新名称，或向 `POST /roles/{role}/copy` 提交 `name`、可选的 `code` 和 `description` 以及 `original`。服务器复制源角色的当前能力、读写数据范围和指定部门，不复制成员，返回 201 和 `data.id`。复制带数据范围的角色还须是内置管理员。内置角色和超出本人授权的角色不可复制。审计事件 `admin.api.roles.copy` 记录源角色和新编号。先移除所有成员并把所有数据范围恢复为继承，再删除角色。
+
+权限矩阵可按资源、操作名称或能力键过滤。“已授权”保留至少一个匹配角色拥有的能力，“未授权”保留至少一个匹配角色缺少的能力。只查看单个角色时，可先输入完整标识并核对匹配的角色。
+
 ### 重置成员密码 {#member-password}
 
 在“用户管理”编辑有角色的成员，展开“重置成员密码”。核对姓名和编号，输入**操作者本人的当前密码**，再输入并确认成员的新密码。只有同时拥有 `admin.users.manage` 和 `admin.users.reset_password` 的内置管理员可操作。不能重置自己、其他内置管理员或没有后台角色的账号。宿主接管登录或账号维护时，请使用宿主的凭据管理流程。

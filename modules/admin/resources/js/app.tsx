@@ -1780,7 +1780,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory avatarUrl={avatarUrl} devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
+                resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata} managesScopes={managesScopes}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
                 menus && abilities && user!==undefined ? <Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={live} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}
             </main>

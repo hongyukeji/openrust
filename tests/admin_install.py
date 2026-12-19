@@ -232,6 +232,9 @@ def run(root, args):
         upgrade('migrate:rollback',f'--step={steps}')
         with closing(sqlite3.connect(legacy)) as old,old:
             assert 'leader_id' not in [row[1] for row in old.execute('PRAGMA table_info(admin_organizations)')]
+            assert 'code' not in [row[1] for row in old.execute('PRAGMA table_info(admin_roles)')]
+            old.execute("INSERT INTO admin_roles(name) VALUES ('Legacy')")
+            old.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES(1,'admin.access')")
             old.execute("INSERT INTO admin_departments(name) VALUES ('Support'),('Review')")
             old.execute("INSERT INTO admin_positions(name) VALUES ('Assistant')")
             old.execute('INSERT INTO admin_assignments VALUES (2,1,1),(2,2,1)')
@@ -239,6 +242,7 @@ def run(root, args):
         upgrade('migrate')
         with closing(sqlite3.connect(legacy)) as old:
             assert old.execute('SELECT type FROM notifications').fetchall()==[('host',)]
+            assert old.execute('SELECT name,code,description,ability FROM admin_roles JOIN admin_role_permissions ON role_id=id').fetchall()==[('Legacy',None,'','admin.access')]
             assert old.execute('SELECT DISTINCT leader_id FROM admin_organizations').fetchall()==[(0,)]
             seeded,=old.execute('SELECT id FROM admin_organizations WHERE is_default=1').fetchall()
             assert seeded[0]!=1 and old.execute('SELECT DISTINCT organization_id FROM admin_departments').fetchall()==[seeded]
@@ -1233,6 +1237,52 @@ def run(root, args):
                     expect(page.locator('.page-body tbody')).to_contain_text('401')
                 else:
                     page.locator('button.personal').click()
+                page.goto(base+'/admin/roles')
+                grid=page.locator('.role-grid')
+                expect(grid.locator('tbody')).to_contain_text('administrator')
+                page.locator('.role-filters').get_by_text('Custom',exact=True).click()
+                expect(grid.locator('tbody')).not_to_contain_text('administrator')
+                grid.locator('button.ant-btn-primary').click()
+                editor=page.locator('.role-editor')
+                editor.locator('#name').fill('First reviewer')
+                editor.locator('#code').fill('Review_Team')
+                editor.locator('#description').fill('News desk')
+                with page.expect_response(lambda r:r.url.endswith('/roles') and r.request.method=='POST') as created:
+                    editor.locator('button[type=submit]').click()
+                assert created.value.status==201,created.value.text()
+                role_id=created.value.json()['data']['id']
+                search=page.get_by_placeholder('Role name or code')
+                search.fill('REVIEW_TEAM');search.press('Enter')
+                expect(grid.locator('tbody tr.ant-table-row')).to_have_count(1)
+                expect(grid).to_contain_text('review_team')
+                grid.get_by_role('button',name='Copy role').click()
+                expect(editor.locator('#description')).to_have_value('News desk')
+                editor.locator('#name').fill('Second reviewer')
+                with page.expect_response(lambda r:r.url.endswith(f'/roles/{role_id}/copy')) as duplicated:
+                    editor.locator('button[type=submit]').click()
+                assert duplicated.value.status==201,duplicated.value.text()
+                copied_id=duplicated.value.json()['data']['id']
+                page.reload()
+                copied=grid.locator('tbody tr').filter(has_text='Second reviewer')
+                expect(copied).to_contain_text(f'role-{copied_id}')
+                copied.get_by_role('button',name='Edit',exact=True).click()
+                editor.locator('.permissions .ant-checkbox-group label').filter(has=page.locator('span[title="admin.media.view"]')).click()
+                expect(editor.locator('.permission-changes span[title="admin.media.view"]')).to_be_visible()
+                with page.expect_response(lambda r:r.url.endswith(f'/roles/{copied_id}') and r.request.method=='PUT') as updated:
+                    editor.locator('button[type=submit]').click()
+                assert updated.value.status==200,updated.value.text()
+                expect(copied.locator('span[title="admin.media.view"]')).to_be_visible()
+                page.goto(base+'/admin/roles?tab=permissions')
+                page.get_by_placeholder('Role name or code').fill('Second reviewer')
+                page.get_by_placeholder('Role name or code').press('Enter')
+                expect(page.locator('.page-body tbody tr.ant-table-row')).to_have_count(1)
+                page.get_by_placeholder('Resource, action or permission key').fill('admin.media.')
+                page.locator('.role-filters .ant-select').click()
+                page.locator('.ant-select-item-option').filter(has_text='Granted only').click()
+                expect(page.locator('thead span[title="admin.media.view"]').first).to_be_visible()
+                expect(page.locator('thead span[title="admin.media.delete"]')).to_have_count(0)
+                expect(page.locator('.page-body tbody input[type=checkbox]').first).to_be_checked()
+                for key in [copied_id,role_id]:request(api+f'roles/{key}',204,{},csrf,'DELETE')
                 page.goto(base+'/admin?tab=page-U02')
                 expect(page.locator('.user-groups')).to_be_visible()
                 rail=page.locator('aside.rail')

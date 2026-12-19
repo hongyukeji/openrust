@@ -152,6 +152,16 @@ Menu settings control labels, order, and one level of grouping. Each user sees o
 
 For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open User management or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
+### Manage and copy roles {#role-details}
+
+Filter roles by name, code or type. Check the member count and description, then review granted and revoked permissions before saving. Leave the code blank for `role-{id}`. Custom codes are unique across the site, trimmed and lowercased. Use 1–64 ASCII letters, digits, hyphens or underscores. The name `administrator` and the prefix `role-` are reserved. Descriptions accept up to 500 characters. Back up custom codes and descriptions before rolling back migration `000024`, which drops both columns.
+
+`GET /roles?kind=custom&search=review` returns matching roles. Use `kind=builtin` for built-in roles. Keep `name`, `code`, `description` and `abilities` from a result as `original`. To edit, send `PUT /roles/{role}` with the new name, permissions, code and description alongside `original`. Omitted codes and descriptions are preserved. A stale snapshot or duplicate name or code returns 409.
+
+Choose **Copy role** and enter a new name, or send `POST /roles/{role}/copy` with `name`, optional `code` and `description`, and `original`. The server copies current permissions, read and write scopes and selected departments without assigning members. It returns 201 and `data.id`. Only built-in administrators can copy scoped roles. Built-in roles and roles beyond your own grants cannot be copied. Audit event `admin.api.roles.copy` identifies the source and new role. Remove all members and restore inherited scopes before deleting a role.
+
+Filter the permission matrix by resource, action or permission key. **Granted only** shows permissions that at least one matching role has. **Not granted** shows permissions that at least one matching role lacks. To inspect one role, enter its full code and check which roles matched.
+
 ### Reset a member's password {#member-password}
 
 Edit a member with an assigned role and expand **Reset member password**. Check the name and ID, enter **your own current password**, then enter and confirm the member's new password. Only built-in administrators with both `admin.users.manage` and `admin.users.reset_password` can do this. You cannot target yourself, another built-in administrator or an account without an Admin role. Use the host's credential workflow if it manages sign-in or profile updates.

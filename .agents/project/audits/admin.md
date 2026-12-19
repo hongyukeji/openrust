@@ -4,6 +4,18 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U03／U04／U06 角色标识、授权差异及数据范围复制
+
+基线 `1f00af337`。固定 Laravel Rust `e67594d1` 的 `docs/migrations.md`、`docs/schema.md`、`crates/database/src/db/schema/blueprint.rs`、`tests/database_schema.rs` 和 `tests/database_query_aggregates.rs`：可空唯一列、按角色分组统计。本仓沿用岗位标识迁移与 `valid_code`，使用现有可回滚迁移和 `Builder::insert_using`，在同一事务锁定来源、复核能力及快照后复制，不复制成员。复用[列表与授权方案](../plans/admin-product.md#benchmarks)，[角色维护](../../../docs/zh-Hans/packages/admin.md#role-details)按名称、标识和内置状态过滤，编辑显示授予和撤销差异。原删除逻辑在角色无人时会顺带删除其数据范围，现有成员或范围引用均拒绝。带数据范围的角色仅允许内置管理员复制。
+
+macOS `cargo test --locked -p module-admin --all-features` 44 通过、3 个手工预览忽略，验证内置角色、委派边界、范围写入故障后整笔回滚。格式、TypeScript、嵌入界面构建和三语正文通过。能力同步及字段权限另验。
+
+SQLite、MySQL、PostgreSQL `tests/admin_databases.py --require-modules` 双进程通过：同快照修改一次 200、一次 409；相同标识大小写并发复制一次 201、一次 409；保留指定部门读范围和分组写策略，成员数为零；过期请求、伪造能力、只恢复一项范围时删除均拒绝。撤销媒体查看后原会话 403，恢复后可读；旧客户端未传说明和标识时保留原值。复制审计含源角色和目标编号。三语站点、桌面和手机、`/` 与 `/docs/` 各 6858 个导航章节锚点通过。
+
+工作区严格 Clippy、纯 API HTTP、SQLite 旧角色及权限迁移、回滚再升级通过。浏览器复现新建角色后立刻搜索会取消 ProTable 的防抖刷新，导致下一次保存按钮一直忙碌；改为写操作结束即释放保存状态。18889 定制宿主 390px 中文验证旧角色、名称和内置状态筛选、复制后能力相同、成员数为零及页面宽度。18888 备份 `before-role-details.sqlite`、`demo-before-role-details`，执行 `000024`，80 表旧列数据核对通过；再次比对用户、密码、权限、组织任职、分组、数据范围与媒体引用均保留，入口 `app-BSGjnb-z.js`。
+
+修复后 `tests/admin_install.py --module blog --module forum --browser` 文件会话和 `--database-sessions --database-queue --create-admin` 两套完整 Chromium 通过：新建后立即按标识检索、复制、重载、编辑并核对权限变化、按角色和授权状态筛选矩阵、清理测试角色。两套均保持列表无重复标题、无「全部菜单」入口。
+
 ## 2026-12-19 P01／U01／S09 个人头像与私有媒体引用
 
 基线 `ef6c35b2e`。固定 Laravel Rust `e67594d1` [文件存储](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/filesystem.md) 区分公开和私有磁盘；对照 `crates/http/src/storage/disk.rs` 的 `get` 与 `tests/storage_http.rs` 私有文件访问及 `private, no-store` 断言。后台成员照片选用私有存储，沿用媒体库上传、裁剪、解码限制和引用保护。`@avatar` 不能注册为公开设置组，品牌图片查询排除该引用。个人资料、顶栏、分页成员目录和详情共用[头像接口](../../../docs/zh-Hans/packages/admin.md#avatar)，头像只读端点按本人或用户管理权限验证，更新只允许本人选择自己的文件。解除引用不删除原件。

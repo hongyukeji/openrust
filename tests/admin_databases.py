@@ -298,6 +298,51 @@ def revoke_team_devices(executable, root, env, sql):
         assert all(s not in json.dumps(events) for s in [*handles,row['device'],proof['current_password']])
 
 
+def check_role_copy(client,peer,writer,role,policy):
+    def snapshot(row):return {key:row[key] for key in ['name','code','description','abilities']}
+    def current():return next(row for row in peer.call('roles?kind=custom')['data'] if row['id']==role)
+    old=current()
+    assert old['members']==1 and old['scoped'] and old['code']==f'role-{role}'
+    path=f'roles/{role}'
+    base=dict(name=old['name'],abilities=old['abilities'],original=snapshot(old),code='Review_QA')
+    winner=race_updates(client,peer,path,[dict(base,description=note) for note in ('Reviewer','Editor')],200)
+    changed,=peer.call('roles?search=REVIEW_QA&kind=custom')['data']
+    assert changed['code']=='review_qa' and changed['description']==winner['description']
+    assert not peer.call('roles?search=review_qa&kind=builtin')['data']
+    revoked=dict(snapshot(changed),original=snapshot(changed),abilities=['admin.access'])
+    client.call(path,'PUT',revoked)
+    writer.call('media',expected=403)
+    peer.call(path,'PUT',dict(snapshot(changed),original=snapshot(changed)),409)
+    client.call(path,'PUT',dict(snapshot(changed),original=snapshot(current())))
+    writer.call('media')
+    group_scope=dict(resource='forum-topics',operation='write',mode='custom:group',departments=[])
+    client.call(path+'/scopes','PUT',dict(group_scope,original=dict(mode='inherit',departments=[])),204)
+    copy_path=path+'/copy'
+    payload=dict(name='二审员',code='second_review',description='仅复核',original=snapshot(old))
+    peer.call(copy_path,'POST',payload,409)
+    payload['original']=snapshot(changed)
+    writer.call(copy_path,'POST',payload,403)
+    peer.call(copy_path,'POST',dict(payload,abilities=['admin.access']),422)
+    peer.call(copy_path,'POST',dict(payload,code='REVIEW_QA'),409)
+    peer.call(copy_path,'POST',dict(payload,code='role-108'),422)
+    peer.call(copy_path,'POST',dict(payload,description='x'*501),422)
+    winner=race_updates(client,peer,copy_path,[payload,dict(payload,name='另一复核员',code='SECOND_REVIEW')],201,'POST')
+    copied,=peer.call('roles?search=second_review')['data']
+    target=copied['id']
+    assert copied['name']==winner['name'] and not copied['members'] and copied['abilities']==old['abilities'] and copied['scoped']
+    rules=client.call('roles/scopes')['data']['rules']
+    for scope in [policy,group_scope]:assert dict(role=target,**scope) in rules
+    peer.call(f'roles/{target}','DELETE',expected=409)
+    client.call(f'roles/{target}/scopes','PUT',dict(policy,mode='inherit',departments=[]),204)
+    peer.call(f'roles/{target}','DELETE',expected=409)
+    for key in (role,target):
+        client.call(f'roles/{key}/scopes','PUT',dict(group_scope,mode='inherit',original=dict(mode='custom:group',departments=[])),204)
+    peer.call(f'roles/{target}','DELETE',expected=204)
+    rows=peer.call('audit?event=admin.api.roles.copy')['data']['items']
+    assert any(row['status']==201 and row['role']==role and row['ids']==[target] for row in rows)
+    print('Role details, stale edits, scoped copy, deletion protection and audit PASS')
+
+
 def reset_member_password(executable, root, env, sql, member):
     config=dict(env,SESSION_DRIVER='database',SESSION_ENCRYPT='true',CACHE_STORE='array')
     path=f'roles/members/{member}/password'
@@ -633,6 +678,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False):
         if require_modules:
             policy = dict(resource='blog-articles', operation='read', mode='selected', departments=[right])
             client.call(f'roles/{role}/scopes', 'PUT', policy, 204)
+            check_role_copy(client,peer,writer,role,policy)
             client.call(item, 'PUT', move, 409)
             assert sql(f'SELECT organization_id FROM admin_departments WHERE id={right}') == [str(first)]
             assert sql(f'SELECT department_id FROM admin_scope_departments WHERE role_id={role}') == [str(right)]
@@ -737,6 +783,9 @@ def run(root, binary, driver, require_modules=False, redis_cache=False):
         assert directory['positions'][0]['department_id']==dept and directory['positions'][0]['code']=='lead_it'
         assert directory['assignments']==[dict(department=dept,position=job,primary=False)]
         client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access']})
+        if require_modules:
+            preserved,=peer.call('roles?search=review_qa')['data']
+            assert preserved['id']==role and preserved['description'] in ('Reviewer','Editor')
         writer.call('media', expected=403)
         png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
         payload = b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="file.png"\r\nContent-Type: image/png\r\n\r\n'+png+b'\r\n--fixture--\r\n'

@@ -10,7 +10,16 @@ import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input,
 import { ReloadOutlined, UserOutlined } from '@ant-design/icons'
 import { ProTable, type ActionType } from '@ant-design/pro-components'
 
-type Role = { id: number; name: string; abilities: string[] }
+type Role = { id: number; name: string; abilities: string[]; code:string; description:string; editable:boolean; members:number; scoped:boolean }
+const [roleCode,roleNote,roleCount,copyLabel,copyNote,scopeNote,roleSearch,allKinds,builtin,customRole,added,removed,roleConflict,autoCode]=language==='zh-Hans'?
+    ['角色标识','角色说明','成员数','复制角色','复制当前能力和数据范围，不复制成员。','已设置数据范围，请先在数据权限中恢复继承再删除。','角色名或标识','全部角色','内置','自定义','新增授权','撤销授权','角色已变化、仍被引用或名称与标识冲突。请刷新核对。','留空自动生成，保留 role- 前缀']:language==='zh-Hant'?
+    ['角色識別碼','角色說明','成員數','複製角色','複製目前能力與資料範圍，不複製成員。','已設定資料範圍，請先在資料權限中恢復繼承再刪除。','角色名稱或識別碼','全部角色','內建','自訂','新增授權','撤銷授權','角色已變更、仍被引用或名稱與識別碼衝突。請重新整理並確認。','留空自動產生，保留 role- 前綴']:
+    ['Role code','Description','Member count','Copy role','Copies current permissions and data scopes, without members.','Restore inherited data scopes before deleting this role.','Role name or code','All roles','Built-in','Custom','Granted','Revoked','The role changed, is still in use or has a duplicate name or code. Reload and check the role.','Leave blank to generate. The role- prefix is reserved.']
+const roleSnapshot=({name,code,description,abilities}:Role)=>({name,code,description,abilities})
+const [abilitySearch,grantFilter,grantedOnly,missingOnly]=language==='zh-Hans'?
+    ['资源、操作或能力键','全部授权状态','已授权','未授权']:language==='zh-Hant'?
+    ['資源、操作或能力鍵','全部授權狀態','已授權','未授權']:
+    ['Resource, action or permission key','All permissions','Granted only','Not granted']
 type User = { id: number; name: string; avatar_id?:number }
 const [teamDevices,revokeDevices]=language==='zh-Hans'?['成员登录设备','强退成员设备']:language==='zh-Hant'?['成員登入裝置','強制登出成員裝置']:['Member devices','Revoke member sessions']
 const [resetTitle,resetNote,resetConflict]=language==='zh-Hans'?
@@ -58,61 +67,99 @@ function Permissions({abilities,metadata,value=[],onChange}:{abilities:string[];
     })}</div>
 }
 
-export function Roles({ abilities, request, metadata, matrix=false }: { abilities: string[]; request: Request; metadata:PermissionLabels; matrix?:boolean }) {
+export function Roles({ abilities, request, metadata, matrix=false,managesScopes=false }: { abilities: string[]; request: Request; metadata:PermissionLabels; matrix?:boolean;managesScopes?:boolean }) {
     const { message } = App.useApp()
     const table = useRef<ActionType>(undefined)
-    const [editing, setEditing] = useState<Partial<Role>>()
+    const [editing, setEditing] = useState<{source?:Role;copy?:boolean}>()
+    const [search,setSearch]=useState('')
+    const [kind,setKind]=useState('')
+    const [filter,setFilter]=useState('')
+    const [grant,setGrant]=useState('all')
+    const [rows,setRows]=useState<Role[]>([])
+    const params=new URLSearchParams()
+    if(search)params.set('search',search)
+    if(kind)params.set('kind',kind)
+    const listPath=`roles${params.size?'?'+params:''}`
+    const source=editing?.source
+    const copying=!!editing?.copy
+    const [form]=Form.useForm()
+    const selected=Form.useWatch('abilities',form) as string[]|undefined
+    const gains=selected?.filter(k=>!source?.abilities.includes(k))??[]
+    const losses=source?.abilities.filter(k=>!selected?.includes(k))??[]
     const [members, setMembers] = useState<Role>()
     const [saving, setSaving] = useState(false)
     const canEdit = abilities.includes('admin.roles.manage')
     const canAssign = abilities.includes('admin.users.manage')
+    const columns=matrix?abilities.filter(key=>{
+        const {group,action}=permission(key,metadata)
+        if(!`${group??''} ${action} ${key}`.toLowerCase().includes(filter.trim().toLowerCase()))return false
+        return grant==='all'||rows.some(role=>role.abilities.includes(key)===(grant==='granted'))
+    }):[]
     if (!canEdit && (!canAssign || matrix)) return <Alert type="warning" title={directoryLabels.noAccess}/>
     async function mutate(path: string, method: string, values?: unknown) {
         setSaving(true)
         try {
             await request(path, method, values)
             setEditing(undefined)
-            await table.current?.reload()
+            // 切换筛选会取消表格的防抖刷新，保存状态只跟随写请求。
+            void table.current?.reload()
             message.success(rowText.success)
-        } catch (e) { message.error((e as Error).message) }
+        } catch (e) { message.error((e as {status?:number}).status===409?roleConflict:(e as Error).message) }
         finally { setSaving(false) }
     }
     return <>
-        {matrix ? <ProTable<Role> rowKey="id" actionRef={table} search={false} pagination={false}
+        {canEdit&&<Space wrap className="role-filters" style={{marginBottom:12}}>
+            <Input.Search allowClear placeholder={roleSearch} maxLength={100} onSearch={v=>setSearch(v.trim())}/>
+            <Segmented options={[{label:allKinds,value:''},{label:builtin,value:'builtin'},{label:customRole,value:'custom'}]} value={kind} onChange={setKind}/>
+            {matrix&&<><Input allowClear value={filter} onChange={e=>setFilter(e.target.value)} placeholder={abilitySearch}/>
+                <Select aria-label={grantFilter} style={{minWidth:160}} value={grant} onChange={setGrant} options={[{label:grantFilter,value:'all'},{label:grantedOnly,value:'granted'},{label:missingOnly,value:'missing'}]}/>
+                <small>{columns.length} / {abilities.length}</small></>}
+        </Space>}
+        {matrix ? <ProTable<Role> rowKey="id" actionRef={table} search={false} pagination={false} params={{listPath}}
             aria-label={listTitles.matrix} scroll={{x:'max-content'}}
-            request={async()=>({data:(await request<Role[]>('roles')).data,success:true})}
+            request={async()=>{const {data}=await request<Role[]>(listPath);setRows(data);return {data,success:true}}}
             onRequestError={e=>message.error(e.message)}
             columns={[
-                {title:directoryLabels.role,dataIndex:'name',fixed:'start',width:150,render:(_,row)=>row.name==='administrator'?directoryLabels.administrator:<Button type="link" onClick={()=>setEditing(row)}>{row.name}</Button>},
-                ...abilities.map(key=>{
+                {title:directoryLabels.role,dataIndex:'name',fixed:'start',width:150,render:(_,row)=>row.name==='administrator'?directoryLabels.administrator:row.editable?<Button type="link" onClick={()=>setEditing({source:row})}>{row.name}</Button>:row.name},
+                ...columns.map(key=>{
                     const {group,action}=permission(key,metadata)
                     return {title:<span title={key}>{group||'OpenRust Admin'}<br/>{action}</span>,key,render:(_:unknown,row:Role)=><Checkbox disabled checked={row.abilities.includes(key)} aria-label={`${row.name} · ${action}`}/>}
                 }),
-            ]}/> : <ProTable<Role> rowKey="id" actionRef={table} search={false} scroll={{ x: 600 }}
-            aria-label={canEdit ? listTitles.roles : listTitles.users} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>{rowText.create} · {directoryLabels.role}</Button>] : false}
-            request={async () => ({ data: (await request<Role[]>(canEdit ? 'roles' : 'assignable-roles')).data, success: true })}
+            ]}/> : <ProTable<Role> className="role-grid" rowKey="id" actionRef={table} search={false} scroll={{ x: 850 }} params={{listPath}}
+            aria-label={canEdit ? listTitles.roles : listTitles.users} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({})}>{rowText.create} · {directoryLabels.role}</Button>] : false}
+            request={async () => ({ data: (await request<Role[]>(canEdit ? listPath : 'assignable-roles')).data, success: true })}
             onRequestError={e => message.error(e.message)} pagination={false}
             columns={[
-                {title:directoryLabels.role, dataIndex:'name',width:145,render:(_,row)=><strong>{row.name}</strong>},
-                {title:directoryLabels.permissions, hideInTable:!canEdit, render:(_, row) => <Grants keys={row.abilities??[]} metadata={metadata}/>},
-                {title:rowText.actions, valueType:'option', render:(_, row) => row.name === 'administrator' ? directoryLabels.administrator : <Space>
-                    {canEdit && <Button type="link" onClick={() => setEditing(row)}>{rowText.edit}</Button>}
+                {title:directoryLabels.role, dataIndex:'name',width:190,render:(_,row)=><div style={{overflowWrap:'anywhere'}}><strong>{row.name}</strong>{canEdit&&<><div><code>{row.code}</code></div><small>{row.description}</small></>}</div>},
+                {title:roleCount,dataIndex:'members',width:96,hideInTable:!canEdit},
+                {title:directoryLabels.permissions, hideInTable:!canEdit, render:(_, row) => row.abilities?.length>6?
+                    <details><summary style={{cursor:'pointer'}}>{directoryLabels.permissions} · {row.abilities.length}</summary><Grants keys={row.abilities} metadata={metadata}/></details>:
+                    <Grants keys={row.abilities??[]} metadata={metadata}/>},
+                {title:rowText.actions, valueType:'option',width:230, render:(_, row) => row.name === 'administrator' ? directoryLabels.administrator : row.editable===false ? directoryLabels.noAccess : <Space wrap>
+                    {canEdit && <Button type="link" onClick={() => setEditing({source:row})}>{rowText.edit}</Button>}
+                    {canEdit&&(!row.scoped||managesScopes)&&<Button type="link" onClick={()=>setEditing({source:row,copy:true})}>{copyLabel}</Button>}
                     {canAssign && <Button type="link" onClick={() => setMembers(row)}>{sections.members}</Button>}
                     {canEdit && <Popconfirm title={`${rowText.remove} · ${row.name}`} description={directoryLabels.removeMembers} onConfirm={() => mutate(`roles/${row.id}`, 'DELETE')}>
-                        <Button type="link" danger>{rowText.remove}</Button>
+                        <Button type="link" disabled={row.scoped||row.members>0} title={row.scoped?scopeNote:row.members?directoryLabels.removeMembers:undefined} danger>{rowText.remove}</Button>
                     </Popconfirm>}
                 </Space>},
             ]}/>}
-        <Drawer size={580} open={!!editing} title={`${editing?.id ? rowText.edit : rowText.create} · ${directoryLabels.role}`} onClose={() => setEditing(undefined)} destroyOnHidden>
-            {editing && <Form layout="vertical" initialValues={editing} onFinish={values => mutate(editing.id ? `roles/${editing.id}` : 'roles', editing.id ? 'PUT' : 'POST', values)}>
+        <Drawer size={580} open={!!editing} title={copying?`${copyLabel} · ${source?.name}`:`${source ? rowText.edit : rowText.create} · ${directoryLabels.role}`} onClose={() => setEditing(undefined)} destroyOnHidden>
+            {editing && <Form className="role-editor" layout="vertical" form={form} clearOnDestroy initialValues={copying?{description:source?.description}:source??{abilities:['admin.access']}} onFinish={values => mutate(source?`roles/${source.id}${copying?'/copy':''}`:'roles',source&&!copying?'PUT':'POST',source?{...values,original:roleSnapshot(source)}:values)}>
                 <Form.Item label={directoryLabels.role} name="name" rules={[{required:true, whitespace:true}]}><Input maxLength={100}/></Form.Item>
-                <Form.Item label={directoryLabels.permissions} name="abilities" rules={[{required:true, type:'array', min:1}]}>
+                <Form.Item label={roleCode} name="code" extra={autoCode}><Input allowClear maxLength={64} dir="ltr"/></Form.Item>
+                <Form.Item label={roleNote} name="description"><Input.TextArea maxLength={500} autoSize={{minRows:2,maxRows:5}}/></Form.Item>
+                {copying&&source?<><Alert type="info" title={copyNote}/><Grants keys={source.abilities} metadata={metadata}/></>:<Form.Item label={directoryLabels.permissions} name="abilities" rules={[{required:true, type:'array', min:1}]}>
                     <Permissions abilities={abilities} metadata={metadata}/>
-                </Form.Item>
+                </Form.Item>}
+                {!copying&&source&&selected&&<div className="permission-changes" style={{marginBottom:12}}>
+                    <div><strong>{added} · {gains.length}</strong> <Grants keys={gains} metadata={metadata}/></div>
+                    <div><strong>{removed} · {losses.length}</strong> <Grants keys={losses} metadata={metadata}/></div>
+                </div>}
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
             </Form>}
         </Drawer>
-        <Drawer open={!!members} title={`${members?.name} · ${sections.members}`} onClose={() => setMembers(undefined)} destroyOnHidden>
+        <Drawer open={!!members} title={`${members?.name} · ${sections.members}`} onClose={() => {setMembers(undefined);void table.current?.reload()}} destroyOnHidden>
             {members && <Members role={members} request={request}/>}
         </Drawer>
     </>
