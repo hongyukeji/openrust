@@ -373,6 +373,19 @@ def run(root, args):
         assert matching['meta']['total']==1 and matching['data']['items'][0]['group_ids']==[key,dest]
         assert not next(g for g in matching['data']['groups'] if g['id']==key)['enabled']
         assert not matching['data']['items'][0]['role_ids']
+        jobs=org+f'/members/2/{leaf}/{reporter_position}'
+        request(jobs,204,{},csrf,'PUT')
+        request(org+f'/members/2/{newsroom}/{editor_position}',204,{},csrf,'PUT')
+        assigned=directory_path+str(dest)+'&assignment='
+        for filt in (f'companies:{company}',f'departments:{newsroom}',f'departments:{branch}',f'positions:{reporter_position}'):
+            result=json.loads(request(assigned+filt))
+            assert result['meta']['total']==1 and len(result['data']['items'][0]['assignments'])==2
+        assert json.loads(request(assigned+f'companies:{other_company}'))['meta']['total']==0
+        for bad in ('positions:999999','departments:0','users:1','1'):
+            request(assigned+bad,422)
+        request(jobs,204,{},csrf,'DELETE')
+        assert json.loads(request(assigned+f'departments:{branch}'))['meta']['total']==0
+        request(org+f'/members/2/{newsroom}/{editor_position}',204,{},csrf,'DELETE')
         request(move,409,{'ids':[1,2]},csrf)
         assert len(json.loads(request(members))['data'])==2
         assert len(json.loads(request(groups+'?member_id=1'))['data'])==1
@@ -845,6 +858,25 @@ def run(root, args):
                         expect(grid.locator('tbody')).to_contain_text('Reader')
                 assert json.loads(request(groups+'?member_id=2'))['data'][0]['code']=='review'
                 assert json.loads(request(api+'audit?event=admin.api.groups.attach'))['data']['items'][0]['ids']==[2]
+                page.goto(base+'/admin?tab=page-U01')
+                grid.locator('tbody tr').filter(has_text='Reader').get_by_role('button').last.click()
+                page.locator('.member-assignments .ant-collapse-header').click()
+                editor=page.locator('.assignment-editor')
+                for i,label in enumerate(['Publishing','Publishing / Newsroom / Local / Desk','Reporter']):
+                    editor.locator('.ant-select').nth(i).click()
+                    page.locator('.ant-select-item-option:visible').filter(has_text=label).first.click()
+                with page.expect_response(lambda r:'/organization/members/' in r.url and r.request.method=='PUT') as linked:
+                    editor.get_by_role('button',name='Assign position').click()
+                assert linked.value.status==204
+                expect(grid.locator('tbody')).to_contain_text('Reporter')
+                page.locator('.ant-drawer-close').click()
+                page.locator('.member-org-filter').click()
+                page.locator('.ant-select-tree-title').filter(has_text='Publishing').click()
+                expect(page.locator('.member-org-filter')).to_contain_text('Publishing')
+                page.reload()
+                expect(grid.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
+                request(jobs,204,{},csrf,'DELETE')
+                assert any(e['status']==204 for e in json.loads(request(api+'audit?event=admin.api.organization.assign'))['data']['items'])
                 page.goto(base+'/admin?tab=page-U06')
                 expect(page.locator('.data-scopes')).to_be_visible()
                 if args.module:

@@ -694,6 +694,21 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         let actor = actor_id(request).await?;
         let roles = assignable_roles(request).await?;
         let mut query = Db::table("users")?.r#where("users.id", "<>", actor);
+        let organization =
+            if openrust::support::facades::Gate::allows(request, crate::organization::MANAGE, &[])
+                .await?
+            {
+                Some(crate::organization::catalog().await?)
+            } else {
+                None
+            };
+        if let Some(filter) = request.query(Some("assignment"))? {
+            query = crate::organization::filter_members(
+                query,
+                organization.as_ref().ok_or_else(|| openrust::abort(403))?,
+                &filter,
+            )?;
+        }
         let mut groups = Vec::new();
         for row in Db::table(crate::groups::GROUPS)?
             .select(["id", "name", "code", "enabled"])
@@ -788,6 +803,11 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .order_by_column("users.created_at", direction);
         }
         let (users, meta) = page_users(request, query, timestamps).await?;
+        let mut assignments = if organization.is_some() {
+            crate::organization::assignments(users.iter().map(|u| u.id).collect()).await?
+        } else {
+            BTreeMap::new()
+        };
         let mut memberships = BTreeMap::<i64, Vec<i64>>::new();
         if !users.is_empty() && !groups.is_empty() {
             for row in Db::table(crate::groups::MEMBERS)?
@@ -861,12 +881,13 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 "suspended":access.suspended.contains(&id),"can_export":export && !admins.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
             if timestamps {item["created_at"]=json!(created_at);}
+            if organization.is_some(){item["assignments"]=json!(assignments.remove(&id).unwrap_or_default());}
             if let Some(account)=accounts.remove(&id){item["email"]=account["email"].clone();for &field in &fields {item[field]=account[field].clone();}}
             item
         }).collect();
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"items":items,"groups":groups,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields,"has_created_at":timestamps})).with_meta(meta),
+            ApiResult::success(json!({"items":items,"organization":organization,"groups":groups,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields,"has_created_at":timestamps})).with_meta(meta),
         )
     })
 }

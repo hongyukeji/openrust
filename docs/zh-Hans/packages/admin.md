@@ -51,6 +51,10 @@ cargo build --locked
 
 `GET /roles/members?group_id=3` 和 `POST /roles/members/lookup?group_id=3` 均支持按分组筛选。传 `0` 只返回未加入任何分组的用户，省略则返回全部可见用户。响应的 `data.groups` 提供分组编号、名称、标识和启用状态，`data.items[].group_ids` 列出该用户的全部分组。
 
+同时具有 `admin.organization.manage` 时，可在用户管理选择组织、部门（含同组织下级）或岗位，并展开编辑抽屉中的任职面板分配和移除岗位。任职变更复用 `PUT` 或 `DELETE /organization/members/{user}/{department}/{position}`，会影响按部门授权的资源。
+
+例如 `GET /roles/members?assignment=departments:5&group_id=3` 按部门和分组交叉筛选。`assignment` 也可为 `companies:1` 或 `positions:7`。每个账号只计一次，`data.items[].assignments` 列出其全部任职，按 `data.organization` 解析名称。没有组织管理权限时目录返回 `organization: null`，省略任职字段，尝试按任职筛选返回 403。
+
 资源可声明 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。该列必须是只读的宿主用户编号，新增和导入时由服务器写入当前用户。先运行 `./artisan migrate`。具有 `admin.roles.manage` 的内置管理员可在“数据权限”按普通角色、资源、读写分别配置。`GET /roles/scopes` 返回已登记资源、角色、部门及规则；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 为 `read` 或 `write`；`mode` 可选 `all`、`department_tree`、`selected`（指定部门）、`own`（本人）、`department`（同部门，无任职为空）或 `inherit`（删除本条限制），非指定模式传空数组。多角色取匹配策略的并集，无匹配时沿用业务规则。策略始终与 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 仅预览角色策略允许的所有者，不授予业务访问权限。
 
 在“预览已保存范围”中选择所有者任职组织，或按姓名、用户编号检索。`GET /roles/scopes/preview/1?resource=blog-articles&operation=read&organization_id=3&search=Reader` 只列出策略允许且在组织 3 下任一部门任职的匹配所有者。同一人多岗只计一次；不传 `organization_id` 时也可看到没有任职的所有者。筛选不改写策略，也不影响实际记录统计。

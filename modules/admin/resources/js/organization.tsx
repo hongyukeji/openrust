@@ -8,22 +8,13 @@ type Item = { id: number; name: string; organization_id?:number; department_id?:
 const superior=language==='zh-Hans'?'上级部门':language==='zh-Hant'?'上級部門':'Parent department'
 const topLevel=language==='zh-Hans'?'顶级部门':language==='zh-Hant'?'頂層部門':'Top level'
 const addChild=language==='zh-Hans'?'添加子部门':language==='zh-Hant'?'新增子部門':'Add subdepartment'
-type Assignment = { department: number; position: number }
-type Directory = { companies:Item[]; departments: Item[]; positions: Item[]; assignments: Assignment[] }
+export type Assignment = { department: number; position: number }
+export type Catalog = { companies:Item[]; departments: Item[]; positions: Item[] }
+type Directory = Catalog & { assignments: Assignment[] }
 const labels = { companies:treeText.company, departments: directoryLabels.department, positions: directoryLabels.position }
 type Kind = keyof typeof labels
 
-export function Organization({ request, initial, navigate }: { request: Request; initial:string; navigate:(key:string)=>void }) {
-    const { message } = App.useApp()
-    const [user, setUser] = useState<Item>()
-    const [editing, setEditing] = useState<{ kind: Kind; item?: Item; parent?:number; superior?:number }>()
-    const [directory, setDirectory] = useState<Directory>()
-    const [error, setError] = useState('')
-    const [saving, setSaving] = useState(false)
-    const [version, refresh] = useState(0)
-    const [assignmentForm]=Form.useForm()
-    const company=Form.useWatch('company',assignmentForm)
-    const department=Form.useWatch('department',assignmentForm)
+export function organizationPaths(directory?:Catalog){
     const companyName=(id?:number)=>directory?.companies.find(i=>i.id===id)?.name??treeText.unassigned
     const byId=new Map(directory?.departments.map(d=>[d.id,d]))
     const chain=(id?:number)=>{
@@ -40,6 +31,39 @@ export function Organization({ request, initial, navigate }: { request: Request;
         const path=chain(id)
         return [companyName(path[0]?.organization_id),...path.map(d=>d.name)].join(' / ')
     }
+    return {companyName,chain,departmentPath}
+}
+export function AssignmentEditor({user,directory,saving,save}:{user:Item;directory:Directory;saving:boolean;save:(path:string,method:string)=>Promise<void>}){
+    const {departmentPath}=organizationPaths(directory)
+    const [assignmentForm]=Form.useForm()
+    const company=Form.useWatch('company',assignmentForm)
+    const department=Form.useWatch('department',assignmentForm)
+    const options=(items:Item[])=>items.map(i=>({value:i.id,label:i.name}))
+    const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
+    return <div className="assignment-editor">
+        <Form form={assignmentForm} clearOnDestroy layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
+            <Form.Item name="company" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={[...options(directory.companies),...(directory.departments.some(d=>!d.organization_id)?[{value:0,label:treeText.unassigned}]:[])]}/></Form.Item>
+            <Form.Item name="department" label={labels.departments} rules={[{required:true}]}><Select disabled={company==null} onChange={()=>assignmentForm.resetFields(['position'])} options={directory.departments.filter(d=>(d.organization_id??0)===company).map(d=>({value:d.id,label:departmentPath(d.id)}))}/></Form.Item>
+            <Form.Item name="position" label={labels.positions} rules={[{required:true}]}><Select disabled={!department} options={options(directory.positions.filter(p=>p.department_id===department||(!p.department_id&&company===0)))}/></Form.Item>
+            <Button type="primary" htmlType="submit" loading={saving}>{directoryLabels.assign}</Button>
+        </Form>
+        <Table<Assignment> scroll={{x:'max-content'}} rowKey={assignment} dataSource={directory.assignments} columns={[
+            {title:`${labels.companies} / ${labels.departments}`,render:(_,r) => departmentPath(r.department)},
+            {title:directoryLabels.position,render:(_,r) => directory.positions.find(p => p.id === r.position)?.name},
+            {title:rowText.actions,render:(_,r) => <Popconfirm title={`${directoryLabels.detach} · ${directoryLabels.assignments}`} onConfirm={() => save(assignment(r),'DELETE')}><Button type="link" danger disabled={saving}>{directoryLabels.detach}</Button></Popconfirm>},
+        ]}/>
+    </div>
+}
+
+export function Organization({ request, initial, navigate }: { request: Request; initial:string; navigate:(key:string)=>void }) {
+    const { message } = App.useApp()
+    const [user, setUser] = useState<Item>()
+    const [editing, setEditing] = useState<{ kind: Kind; item?: Item; parent?:number; superior?:number }>()
+    const [directory, setDirectory] = useState<Directory>()
+    const [error, setError] = useState('')
+    const [saving, setSaving] = useState(false)
+    const [version, refresh] = useState(0)
+    const {companyName,chain,departmentPath}=organizationPaths(directory)
     const options=(items:Item[])=>items.map(i=>({value:i.id,label:i.name}))
     useEffect(() => {
         let active = true
@@ -80,7 +104,6 @@ export function Organization({ request, initial, navigate }: { request: Request;
                 </Space>},
             ]}/>
     }
-    const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
     if (error) return <Alert type="error" title={error} action={<Button onClick={() => refresh(v => v + 1)}>{text.retry}</Button>}/>
     return <Card>
         <Tabs activeKey={initial} onChange={key=>navigate(key==='departments'?'organization':key==='users'?'@assignments':`@${key}`)} items={[
@@ -112,17 +135,7 @@ export function Organization({ request, initial, navigate }: { request: Request;
         </Drawer>
         <Drawer open={!!user} title={`${user?.name} · ${directoryLabels.assignments}`} onClose={() => setUser(undefined)} destroyOnHidden loading={!directory}>
             {directory && user && <>
-                <Form form={assignmentForm} clearOnDestroy layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
-                    <Form.Item name="company" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={[...options(directory.companies),...(directory.departments.some(d=>!d.organization_id)?[{value:0,label:treeText.unassigned}]:[])]}/></Form.Item>
-                    <Form.Item name="department" label={labels.departments} rules={[{required:true}]}><Select disabled={company==null} onChange={()=>assignmentForm.resetFields(['position'])} options={directory.departments.filter(d=>(d.organization_id??0)===company).map(d=>({value:d.id,label:departmentPath(d.id)}))}/></Form.Item>
-                    <Form.Item name="position" label={labels.positions} rules={[{required:true}]}><Select disabled={!department} options={options(directory.positions.filter(p=>p.department_id===department||(!p.department_id&&company===0)))}/></Form.Item>
-                    <Button type="primary" htmlType="submit" loading={saving}>{directoryLabels.assign}</Button>
-                </Form>
-                <Table<Assignment> scroll={{x:'max-content'}} rowKey={assignment} dataSource={directory.assignments} columns={[
-                    {title:`${labels.companies} / ${labels.departments}`,render:(_,r) => departmentPath(r.department)},
-                    {title:directoryLabels.position,render:(_,r) => directory.positions.find(p => p.id === r.position)?.name},
-                    {title:rowText.actions,render:(_,r) => <Popconfirm title={`${directoryLabels.detach} · ${directoryLabels.assignments}`} onConfirm={() => save(assignment(r),'DELETE')}><Button type="link" danger disabled={saving}>{directoryLabels.detach}</Button></Popconfirm>},
-                ]}/>
+                <AssignmentEditor user={user} directory={directory} saving={saving} save={save}/>
             </>}
         </Drawer>
     </Card>

@@ -984,6 +984,7 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
         .unwrap();
     directory
         .assert_ok()
+        .assert_json_path("data.organization", json!(null))
         .assert_json_path(
             "data.roles",
             json!([{"id":2,"name":"成员专员"},{"id":3,"name":"准入"}]),
@@ -991,6 +992,15 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
         .assert_json_path("data.items.0.role_ids", json!([]))
         .assert_json_path("data.items.1.id", 3)
         .assert_json_path("data.items.1.role_ids", json!([3]));
+    assert!(
+        directory.json()["data"]["items"][0]
+            .get("assignments")
+            .is_none()
+    );
+    app.call(manager.request("GET", "roles/members?assignment=departments:1", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(admin.request(
         "PUT",
         "roles/3",
@@ -1415,7 +1425,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .assert_json_path("data.groups", json!([]))
         .assert_json_path(
             "data.items",
-            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")}]),
+            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"assignments":[],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")}]),
         )
         .assert_json_path("meta.total", 1);
     app.call(admin.request("GET", "roles/members?page=2", json!({})))

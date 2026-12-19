@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01／U07～U10 组织树筛选及用户任职维护
+
+用户目录与标识查询增加 `assignment=companies:1`、`departments:5` 或 `positions:7`，部门包含同组织下级，按任职子查询限制后再分页，批量读取当页全部任职。另查 `admin.organization.manage`，无权时不返回组织数据或用户任职，传筛选条件直接 403。用户编辑和成员任职共用任职表单、接口和审计，列表显示组织及部门完整路径。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。覆盖多岗位不重复、分组和任职交集、分支筛选、非法节点、跨组织空集、移出后重查、Chromium 任职与刷新、审计。module-admin 全特性 34 通过 3 忽略，含仅用户管理权限的账号不可查看任职或按其筛选。包严格 Clippy、格式、前端和三语检查通过。18889 副本 1440px 分配岗位、390px 组织筛选后移除、角色保持及受限作者 403 通过。18888 备份部署 `app-DA2111bh.js`，36 表逐行一致。未验大树参数上限、跨库及并发调岗。
+
 ## 2026-12-19 U01／U02 用户目录分组联动
 
 用户管理及精确标识查询支持 `group_id`，0 表示无任何分组，停用组仍计入。先限制范围再统计、分页，批量读取当前页的成员关系。用户抽屉复用分组增减接口、`admin.users.manage` 和原审计，明确提示共享分组策略影响；不授予角色。切换筛选清空跨页勾选，刷新保留分组条件。

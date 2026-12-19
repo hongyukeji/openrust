@@ -11,7 +11,7 @@ use openrust::{
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-const MANAGE: &str = "admin.organization.manage";
+pub(super) const MANAGE: &str = "admin.organization.manage";
 const ASSIGNMENTS: &str = "admin_assignments";
 
 pub(super) fn routes(router: &mut Router) {
@@ -96,32 +96,103 @@ async fn names(table: &str) -> Result<Vec<Value>, HttpError> {
     Ok(items)
 }
 
+pub(super) async fn catalog() -> Result<Value, HttpError> {
+    Ok(
+        json!({"companies":names("admin_organizations").await?,"departments":names("admin_departments").await?,"positions":names("admin_positions").await?}),
+    )
+}
+
+pub(super) fn filter_members(
+    mut users: openrust::database::query::Builder<'static>,
+    catalog: &Value,
+    filter: &Value,
+) -> Result<openrust::database::query::Builder<'static>, HttpError> {
+    let (kind, value) = filter
+        .as_str()
+        .and_then(|s| s.split_once(':'))
+        .ok_or_else(|| openrust::abort(422))?;
+    let key = value
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| openrust::abort(422))?;
+    let items = catalog[kind]
+        .as_array()
+        .ok_or_else(|| openrust::abort(422))?;
+    let node = items
+        .iter()
+        .find(|item| item["id"] == key)
+        .ok_or_else(|| openrust::abort(422))?;
+    let mut jobs = Db::table(ASSIGNMENTS)?.select(["user_id"]);
+    match kind {
+        "positions" => jobs = jobs.r#where("position_id", "=", key),
+        "companies" => {
+            let mut departments =
+                Db::table("admin_departments")?
+                    .select(["id"])
+                    .r#where("organization_id", "=", key);
+            jobs = jobs.where_in_sub("department_id", &mut departments)?;
+        }
+        "departments" => {
+            let mut children = BTreeMap::<i64, Vec<i64>>::new();
+            for item in items
+                .iter()
+                .filter(|d| d["organization_id"] == node["organization_id"])
+            {
+                if let (Some(parent), Some(id)) = (item["parent_id"].as_i64(), item["id"].as_i64())
+                {
+                    children.entry(parent).or_default().push(id);
+                }
+            }
+            let mut pending = vec![key];
+            let mut ids = std::collections::BTreeSet::new();
+            while let Some(id) = pending.pop() {
+                if ids.insert(id) {
+                    pending.extend(children.remove(&id).unwrap_or_default());
+                }
+            }
+            jobs = jobs.where_in("department_id", ids.into_iter().map(Into::into).collect());
+        }
+        _ => return Err(openrust::abort(422).into()),
+    }
+    users = users.where_in_sub("users.id", &mut jobs)?;
+    Ok(users)
+}
+
+pub(super) async fn assignments(ids: Vec<i64>) -> Result<BTreeMap<i64, Vec<Value>>, HttpError> {
+    let mut result = BTreeMap::<i64, Vec<Value>>::new();
+    if !ids.is_empty() {
+        for row in Db::table(ASSIGNMENTS)?
+            .where_in("user_id", ids.into_iter().map(Into::into).collect())
+            .order_by_column("department_id", "asc")
+            .order_by_column("position_id", "asc")
+            .get_rows()
+            .await?
+        {
+            result.entry(row.try_get("user_id")?).or_default().push(json!({"department":row.try_get::<i64>("department_id")?,"position":row.try_get::<i64>("position_id")?}));
+        }
+    }
+    Ok(result)
+}
+
 fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let mut assignments = vec![];
+        let mut data = catalog().await?;
+        data["assignments"] = json!([]);
         if let Some(value) = request.query(Some("user"))? {
             let user = value
                 .as_str()
                 .and_then(|s| s.parse::<i64>().ok())
                 .filter(|n| *n > 0)
                 .ok_or_else(|| openrust::abort(422))?;
-            for row in Db::table(ASSIGNMENTS)?
-                .r#where("user_id", "=", user)
-                .order_by_column("department_id", "asc")
-                .order_by_column("position_id", "asc")
-                .get_rows()
-                .await?
-            {
-                assignments.push(json!({"department":row.try_get::<i64>("department_id")?,"position":row.try_get::<i64>("position_id")?}));
-            }
+            data["assignments"] = json!(
+                assignments(vec![user])
+                    .await?
+                    .remove(&user)
+                    .unwrap_or_default()
+            );
         }
-        Response::json(
-            StatusCode::OK,
-            ApiResult::success(json!({
-                "companies":names("admin_organizations").await?,
-                "departments":names("admin_departments").await?,"positions":names("admin_positions").await?,"assignments":assignments,
-            })),
-        )
+        Response::json(StatusCode::OK, ApiResult::success(data))
     })
 }
 
