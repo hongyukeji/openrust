@@ -87,16 +87,16 @@ const paths = ['roles','roles','menus','media','organization','audit','notificat
 const [roles,members,menu,media,organization,audit,notifications,settings] = menus[language]
 export const sections = {roles,members,menu,media,organization,audit,notifications,settings}
 const hierarchy:Record<Language,[string,string,string,string,string,string]>={
-    'zh-Hans':['组织管理','组织','未归类','顶级分类','新增子分类','上级分类'],
-    'zh-Hant':['組織管理','組織','未分類','頂層分類','新增子分類','上層分類'],
-    en:['Organizations','Organization','Unassigned','Top level','Add subcategory','Parent category'],
-    ja:['組織管理','組織','未分類','最上位','子カテゴリを追加','親カテゴリ'],ko:['조직 관리','조직','미분류','최상위','하위 분류 추가','상위 분류'],
-    fr:['Organisations','Organisation','Non affecté','Racine','Ajouter une sous-catégorie','Catégorie parente'],de:['Organisationen','Organisation','Nicht zugeordnet','Oberste Ebene','Unterkategorie hinzufügen','Übergeordnete Kategorie'],
-    es:['Organizaciones','Organización','Sin asignar','Nivel superior','Añadir subcategoría','Categoría superior'],pt:['Organizações','Organização','Sem atribuição','Raiz','Adicionar subcategoria','Categoria superior'],
-    it:['Organizzazioni','Organizzazione','Non assegnato','Radice','Aggiungi sottocategoria','Categoria superiore'],ru:['Организации','Организация','Без привязки','Верхний уровень','Добавить подкатегорию','Родительская категория'],
-    ar:['إدارة المؤسسات','المؤسسة','غير معين','المستوى الأعلى','إضافة فئة فرعية','الفئة الأصلية'],hi:['संगठन प्रबंधन','संगठन','अनिर्धारित','शीर्ष स्तर','उपश्रेणी जोड़ें','मूल श्रेणी'],
-    id:['Organisasi','Organisasi','Belum ditetapkan','Tingkat atas','Tambah subkategori','Kategori induk'],vi:['Quản lý tổ chức','Tổ chức','Chưa gán','Cấp cao nhất','Thêm danh mục con','Danh mục cha'],
-    th:['จัดการองค์กร','องค์กร','ยังไม่กำหนด','ระดับบนสุด','เพิ่มหมวดหมู่ย่อย','หมวดหมู่หลัก'],tr:['Kuruluşlar','Kuruluş','Atanmamış','Üst düzey','Alt kategori ekle','Üst kategori'],nl:['Organisaties','Organisatie','Niet toegewezen','Hoofdniveau','Subcategorie toevoegen','Bovenliggende categorie'],
+    'zh-Hans':['组织管理','组织','默认组织','顶级分类','新增子分类','上级分类'],
+    'zh-Hant':['組織管理','組織','預設組織','頂層分類','新增子分類','上層分類'],
+    en:['Organizations','Organization','Default organization','Top level','Add subcategory','Parent category'],
+    ja:['組織管理','組織','既定の組織','最上位','子カテゴリを追加','親カテゴリ'],ko:['조직 관리','조직','기본 조직','최상위','하위 분류 추가','상위 분류'],
+    fr:['Organisations','Organisation','Organisation par défaut','Racine','Ajouter une sous-catégorie','Catégorie parente'],de:['Organisationen','Organisation','Standardorganisation','Oberste Ebene','Unterkategorie hinzufügen','Übergeordnete Kategorie'],
+    es:['Organizaciones','Organización','Organización predeterminada','Nivel superior','Añadir subcategoría','Categoría superior'],pt:['Organizações','Organização','Organização padrão','Raiz','Adicionar subcategoria','Categoria superior'],
+    it:['Organizzazioni','Organizzazione','Organizzazione predefinita','Radice','Aggiungi sottocategoria','Categoria superiore'],ru:['Организации','Организация','Организация по умолчанию','Верхний уровень','Добавить подкатегорию','Родительская категория'],
+    ar:['إدارة المؤسسات','المؤسسة','المؤسسة الافتراضية','المستوى الأعلى','إضافة فئة فرعية','الفئة الأصلية'],hi:['संगठन प्रबंधन','संगठन','डिफ़ॉल्ट संगठन','शीर्ष स्तर','उपश्रेणी जोड़ें','मूल श्रेणी'],
+    id:['Organisasi','Organisasi','Organisasi default','Tingkat atas','Tambah subkategori','Kategori induk'],vi:['Quản lý tổ chức','Tổ chức','Tổ chức mặc định','Cấp cao nhất','Thêm danh mục con','Danh mục cha'],
+    th:['จัดการองค์กร','องค์กร','องค์กรเริ่มต้น','ระดับบนสุด','เพิ่มหมวดหมู่ย่อย','หมวดหมู่หลัก'],tr:['Kuruluşlar','Kuruluş','Varsayılan kuruluş','Üst düzey','Alt kategori ekle','Üst kategori'],nl:['Organisaties','Organisatie','Standaardorganisatie','Hoofdniveau','Subcategorie toevoegen','Bovenliggende categorie'],
 }
 const [companies,company,unassigned,rootCategory,addChild,parentCategory]=hierarchy[language]
 export const treeText={companies,company,unassigned,rootCategory,addChild,parentCategory}

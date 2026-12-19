@@ -198,7 +198,7 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 多级部门升级先运行 `./artisan migrate`，原部门保持顶级。向 `/organization/departments` POST `{"name":"平台组","organization_id":1,"parent_id":2}` 创建子部门。向 `/organization/departments/3` PUT `{"name":"平台组","parent_id":0}` 移回顶级；改名时省略 `parent_id` 保持原层级。上级必须属于同一组织，不允许挂到自身或后代。存在下级时不能删除或跨组织移动。任职使用完整部门路径，同部门权限仍按直接任职判断。
 
-迁移会创建 `admin_organizations`。从“用户与权限 → 组织管理”创建某某公司，再创建归属于该公司的科技部和该部门的开发主管岗位。成员任职依次选择组织、部门和岗位。旧记录保留在“未归类”，可编辑归属。跨部门共用的旧岗位要先解除其他部门的任职，再按部门分别建立岗位。
+迁移会创建 `admin_organizations`。从“用户与权限 → 组织管理”创建某某公司，再创建归属于该公司的科技部和该部门的开发主管岗位。成员任职依次选择组织、部门和岗位。未指定组织时显示“默认组织”。这是显示名称，不会创建组织记录；可编辑部门指定实际归属。跨部门共用的旧岗位要先解除其他部门的任职，再按部门分别建立岗位。
 
 独立客户端先向 `/organization/companies` POST `{"name":"某某公司"}`，用返回的 `data.id` 作为 `/organization/departments` 的 `organization_id`，再用部门编号作为 `/organization/positions` 的 `department_id`。三步均提供 `name`。不同组织可有同名部门。岗位与部门不匹配返回 422，删除仍有下级的组织返回 409。回滚前需消除跨上级重名并备份归属关系。
 
