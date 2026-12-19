@@ -1,14 +1,14 @@
 //! 每个字典的条目按显示顺序整体保存，使用修订号保护并发编辑和重排。
 use crate::role_api::id;
+use crate::{
+    dictionary::{Binding, Entry, valid_code},
+    panel::Registry,
+};
 use openrust::{
     database::query::Values,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::{App, Db},
-};
-use openrust_admin::{
-    dictionary::{Binding, Entry, valid_code},
-    panel::Registry,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};

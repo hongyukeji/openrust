@@ -1,6 +1,6 @@
 # 管理後台與管理 API
 
-`modules/admin` 提供後台產品、遷移與管理 API，`vendor/openrust-admin` 提供 Rust 資源開發框架。完整模式提供 `/admin`，介面資源嵌入程式。使用獨立前端時，純 API 模式提供相同的資料與授權介面。目前使用應用程式的 `users` 資料表、整數主鍵與 Web 工作階段。
+`modules/admin` 同時提供管理後台、Rust 資源開發框架、遷移與管理 API。完整模式提供 `/admin`，介面資源嵌入程式。使用獨立前端時，純 API 模式提供相同的資料與授權介面。目前使用應用程式的 `users` 資料表、整數主鍵與 Web 工作階段。
 
 用 `./artisan module:list` 比較預設啟用與實際編譯的模組。`install:blog` 和 `install:forum` 分別啟用對應資源及管理 API，介面另啟用 `admin`。建立本機模組時先執行 `./artisan make:module Shop`，再以 `cargo tree --features shop` 更新鎖定檔。`module:install Shop` 與 `module:enable Shop` 均啟用模組，停止所有副本、生產者、排程器和 Worker 後，執行 `module:disable Shop --offline` 停用並保留資料表。變更後重新編譯並重新啟動。在原始碼宿主中，`module:migrate Shop` 僅執行已登記的模組遷移，`module:seed Shop` 呼叫模組內的 `#[openrust::database::seeder(default)]` 函式。首次安裝先執行全域遷移以滿足相依性。`make:model`、`make:controller` 和 `make:admin-resource` 可用 `--module=Shop` 指定產生位置。
 
@@ -14,6 +14,12 @@ cargo build --locked
 ./artisan migrate
 ./artisan admin:user 42
 ```
+
+安裝後即可用 `./artisan make:module Shop` 開始業務開發。兩種模式都編譯框架驅動和官方擴充套件，包含設定、稽核、站內訊息、Excel 和資源產生器。快取、佇列和儲存沿用應用程式設定。使用外部服務時再設定連線和憑證，宿主登入路由仍由宿主發布。部落格和論壇獨立啟用。
+
+後台預設關閉 Telescope 請求收集，避免向業務佇列寫入診斷工作。需要收集時設定 `TELESCOPE_ENABLED=true`，更新設定快取並重新啟動常駐程序。應用程式明確設定優先。
+
+Cargo 套件名為 `module-admin`，Rust 中使用 `openrust_admin`。從舊版升級時，同層業務模組改用 `module-admin = { path = "../admin", default-features = false }`，將 `module_admin::` 改成 `openrust_admin::`。保留原有 `openrust_admin::Resource` 和註冊巨集，更新鎖定檔、重新編譯並執行遷移。
 
 重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions`、`admin_menus` 和 `admin_media`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
 
@@ -94,7 +100,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 `department_tree`（本部門及下級）從使用者目前的所有任職部門向下展開，限同一組織，調職和分支移動後重新查詢即生效。無任職時此規則不符合任何人。`GET /roles/scopes` 的 `department_tree` 表示驅動程式是否支援（SQL Server 不支援）。`selected` 僅含明確勾選的部門。`all` 明確允許資源自身範圍內的全部擁有者，在多角色聯集中覆蓋其他角色限制；`inherit` 則只移除目前規則。兩者都不會繞過資源授權。儲存時建議附上 `"original":{"mode":"selected","departments":[3]}`（無規則時用 `inherit` 和空陣列）；若模式或部門集合已變更則回傳 409，重新整理核對後再儲存。
 
-內建「網站設定」使用獨立的 `website` 群組，與自訂 `site` 群組共存。升級後用 `./artisan admin:user 1` 為指定內建管理員同步權限（將 `1` 換為實際使用者編號）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。將上次回應的 `data.values` 完整物件放入 `original`，變更欄位放入 `values`；過期回傳 409。圖示與 Logo 也接受本站公開圖片路徑，例如 `/images/icon.png`。重新整理後，站名與圖示用於 HTML 的 `application-name` 與 `icon`。宿主可透過 `openrust_settings::Settings<module_admin::Website>` 讀取公開資料；時區、語言等資訊由宿主按需使用，不改寫程序設定。
+內建「網站設定」使用獨立的 `website` 群組，與自訂 `site` 群組共存。升級後用 `./artisan admin:user 1` 為指定內建管理員同步權限（將 `1` 換為實際使用者編號）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。將上次回應的 `data.values` 完整物件放入 `original`，變更欄位放入 `values`；過期回傳 409。圖示與 Logo 也接受本站公開圖片路徑，例如 `/images/icon.png`。重新整理後，站名與圖示用於 HTML 的 `application-name` 與 `icon`。宿主可透過 `openrust_settings::Settings<openrust_admin::Website>` 讀取公開資料；時區、語言等資訊由宿主按需使用，不改寫程序設定。
 
 執行 `./artisan migrate` 後，可在網站設定的 Logo、圖示及後台外觀的 Logo、登入背景中選擇或上傳圖片。未設定後台 Logo 時使用網站 Logo。選擇後先預覽，儲存後訪客才可讀取圖片。上傳需要 `admin.media.upload`；綁定需要 `admin.media.view` 和該設定群組的檢視、更新權限。沒有 `admin.media.manage_all` 時僅可綁定自己的附件。
 
@@ -114,7 +120,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在「郵件與簡訊」啟用後台 SMTP 並儲存寄件信箱與名稱。先在宿主設定 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 與憑證），依部署流程重新整理設定快取並重啟。此管道預設關閉，寄件人預設取 `mail.from`，不改變宿主預設郵件器。後台不接收或回傳 SMTP 密碼、連線字串或主機。
 
-`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，儲存、還原及試寄還需要 `admin.settings.ui_mail.update`。依設定協定提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。試寄時向 `POST /settings/ui_mail/send-test` 只傳 `revision`，使用已儲存設定與目前登入者的信箱。每人每分鐘最多 3 次請求。204 表示 SMTP 已接受郵件，不保證送達收件匣；409 表示未啟用或版本過期，502 或 503 表示投遞或設定失敗，429 表示限流。業務模組依賴啟用 `settings` 的 `module-admin` 後可呼叫 `module_admin::send_admin_mail(to, subject, body).await?` 傳送純文字郵件。
+`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，儲存、還原及試寄還需要 `admin.settings.ui_mail.update`。依設定協定提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。試寄時向 `POST /settings/ui_mail/send-test` 只傳 `revision`，使用已儲存設定與目前登入者的信箱。每人每分鐘最多 3 次請求。204 表示 SMTP 已接受郵件，不保證送達收件匣；409 表示未啟用或版本過期，502 或 503 表示投遞或設定失敗，429 表示限流。業務模組依賴啟用 `settings` 的 `module-admin` 後可呼叫 `openrust_admin::send_admin_mail(to, subject, body).await?` 傳送純文字郵件。
 
 密碼規則用於後台建立使用者、內建個人改密及 `admin:user` 建立帳號。`GET /me` 回傳 `password_min`，現有密碼不失效。內建 Guard 依帳號和 IP 限流，達到上限繼續登入回傳 429；原路由限流仍生效。Fortify 或宿主登入、改密及前台註冊由對應服務管理。
 
@@ -134,7 +140,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在成員清單跨頁勾選帳號，確認編號後批次停用或恢復後台存取。向 `/roles/members/suspensions` 傳送 `PUT`（停用）或 `DELETE`（恢復），JSON 請求內容為 `{"ids":[7,9]}`。一次提交 1～100 個不重複的正整數。成功傳回 204，重複操作結果相同。包含本人或其他內建管理員時傳回 403，目標不存在傳回 404，格式錯誤傳回 422，失敗時整批不生效。恢復只解除停用，不授予角色。
 
-啟用 `admin-excel` 後，具備 `admin.users.manage` 和 `admin.users.export` 的成員可跨頁勾選並匯出。升級後可執行 `./artisan admin:user 1` 同步內建管理員權限（請將 1 換成既有管理員編號）。向 `POST /roles/members/export` 提交 `{"ids":[7,9]}` 與 CSRF 標頭，最多 100 個不重複的正整數。本人或內建管理員傳回 403，缺少目標傳回 404。`members.xlsx` 僅含編號、姓名、可指派的角色名稱及存取狀態，角色以換行分隔。
+具備 `admin.users.manage` 和 `admin.users.export` 的成員可跨頁勾選並匯出。升級後可執行 `./artisan admin:user 1` 同步內建管理員權限（請將 1 換成既有管理員編號）。向 `POST /roles/members/export` 提交 `{"ids":[7,9]}` 與 CSRF 標頭，最多 100 個不重複的正整數。本人或內建管理員傳回 403，缺少目標傳回 404。`members.xlsx` 僅含編號、姓名、可指派的角色名稱及存取狀態，角色以換行分隔。
 
 在角色管理頁建立角色，為需要登入後台的使用者選取 `admin.access`，再勾選需要的資源權限。開啟成員抽屜，依姓名或使用者編號搜尋，核對編號後確認加入。移除成員後，下次請求會重新檢查權限。移除所有成員後才能刪除角色。內建管理員角色由命令管理。
 
@@ -150,7 +156,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 「註冊與安全」的 `password_login`、`sms_code` 與 `email_code` 分別控制密碼、簡訊驗證碼與郵件驗證碼登入。預設僅啟用密碼，`login_mode` 只限制密碼識別欄位。可複選，單一方式隱藏切換頁籤。請先為管理員綁定唯一且可信的收件地址並實測收碼，再關閉密碼登入。驗證碼是獨立登入憑證，不是密碼後的第二因素。宿主接管時沿用宿主認證流程。
 
-請先在「郵件與簡訊」啟用並測試後台 SMTP。停用或還原郵件設定前先關閉郵件驗證碼登入。簡訊需啟用[簡訊擴充套件](../digging-deeper/sms.md)，設定非 `log` 驅動，`admin.login_fields` 包含 `phone`，帳號儲存帶 `+` 與國碼的完整號碼。文字通道直接傳送；具名範本可在 `admin.sms_template` 設定範本 ID，參數為 `code`。
+請先在「郵件與簡訊」啟用並測試後台 SMTP。停用或還原郵件設定前先關閉郵件驗證碼登入。簡訊使用隨後台編譯的[簡訊擴充套件](../digging-deeper/sms.md)，設定非 `log` 驅動，`admin.login_fields` 包含 `phone`，帳號儲存帶 `+` 與國碼的完整號碼。文字通道直接傳送；具名範本可在 `admin.sms_template` 設定範本 ID，參數為 `code`。
 
 獨立用戶端讀取 `GET /session` 的 `login_methods`。攜帶相同工作階段與 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 僅表示請求已處理，不透露帳號是否存在。向 `POST /login` 提交相同欄位及六位字串 `code`，保留前導零。簡訊改用 `sms_code` 與手機號碼。成功後更新工作階段權杖。驗證碼限定原工作階段，驗證時重新檢查綁定、後台權限與停用狀態。
 
@@ -258,9 +264,9 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## Excel 匯入匯出 {#excel}
 
-使用 `admin,admin-excel,blog,forum` 建置並執行 `./artisan migrate`。部落格需同時授予 `blog.article.view_any` 和 `blog.article.export`，論壇需同時授予 `forum.topic.view_any` 和 `forum.topic.export`。既有管理員可用 `./artisan admin:user 1` 同步權限（將 `1` 換成管理員編號）。在草稿或主題清單按「匯出 Excel」，或攜帶 CSRF 權杖和清單查詢參數請求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下載重新核對作者和讀取範圍。活頁簿只含清單欄位，不包含正文和作者編號。啟用匯出不會開放匯入。
+使用 `admin,blog,forum` 建置並執行 `./artisan migrate`。部落格需同時授予 `blog.article.view_any` 和 `blog.article.export`，論壇需同時授予 `forum.topic.view_any` 和 `forum.topic.export`。既有管理員可用 `./artisan admin:user 1` 同步權限（將 `1` 換成管理員編號）。在草稿或主題清單按「匯出 Excel」，或攜帶 CSRF 權杖和清單查詢參數請求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下載重新核對作者和讀取範圍。活頁簿只含清單欄位，不包含正文和作者編號。啟用匯出不會開放匯入。
 
-純 API 啟用 `admin-api,admin-excel`，使用內建介面時啟用 `admin,admin-excel`。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。
+完整和純 API 安裝均已包含 Excel。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。
 
 以文章為例，`POST /articles/export?filter[status]=draft&sort=-title` 需要 `article.view_any` 和 `article.export`。回應是 XLSX 檔案。匯出沿用清單的資料範圍、搜尋、篩選、排序和 `grid()` 欄位，忽略分頁。超過 1000 筆時傳回 422，請縮小範圍。數字以文字寫入，以保留長編號。
 
@@ -288,7 +294,7 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 訊息中心 {#notifications}
 
-依照[資料庫通知](../digging-deeper/notifications.md)建立並遷移 `notifications` 資料表，在應用程式模組頂層寫入 `openrust_admin::register_notifications!();`，重新編譯後即可使用訊息中心。未登記時沒有訊息路由和選單。
+兩種安裝模式都自動提供個人收件匣。`./artisan migrate` 沿用既有的[資料庫通知](../digging-deeper/notifications.md)遷移或 `notifications` 資料表，缺少時自動建表。回復後台遷移會保留這張共用資料表。
 
 讓通知的 `via` 傳回 `database` 通道，在 `to_database` 的 `DatabaseMessage.data` 中提供字串 `title` 和 `body`。匯入 `use openrust::notifications::Notifiable;`，在請求或工作中呼叫 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 為使用者的 `i64` 編號。
 

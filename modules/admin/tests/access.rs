@@ -285,7 +285,7 @@ fn build_app<const SESSION: bool>() -> TestApp {
 
 fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
     TestApp::create(move |b| {
-        let mut providers = module_admin::package_providers();
+        let mut providers = openrust_admin::package_providers();
         #[cfg(feature="activitylog")]
         providers.extend(openrust_activitylog::package_providers());
         if !SESSION {providers.push(Box::new(Fixture));}
@@ -396,7 +396,10 @@ async fn identity_obeys_custom_api_prefix_and_admission() {
     app.get("/service/admin/v1/menus?7")
         .await
         .unwrap()
-        .assert_json_path("data", json!([]));
+        .assert_json_path(
+            "data",
+            json!([{"resource":"notifications","label":"消息中心","personal":true}]),
+        );
     app.get("/service/admin/v1/articles?7")
         .await
         .unwrap()

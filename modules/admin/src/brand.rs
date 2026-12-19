@@ -1,3 +1,4 @@
+use crate::{Field, SettingsPage, register_settings};
 #[cfg(feature = "ui")]
 use openrust::http::HttpError;
 use openrust::{
@@ -5,7 +6,6 @@ use openrust::{
     routing::{Router, RoutingError},
     support::facades::App,
 };
-use openrust_admin::{Field, SettingsPage, register_settings};
 use openrust_settings::{
     Settings, SettingsError, SettingsGroup, SettingsManager, SettingsResult,
     SettingsServiceProvider,
@@ -91,7 +91,7 @@ impl SettingsPage for Brand {
                 ("mixed", "混合布局"),
             ]),
         Field::new("watermark", "工作区账号水印")
-            .kind(openrust_admin::FieldType::Boolean)
+            .kind(crate::FieldType::Boolean)
             .writable("required|boolean"),
     ];
 }
@@ -102,14 +102,13 @@ pub(super) async fn boot(
     // 手动装配的宿主可能没有加载设置服务。
     if app.container().bound::<SettingsManager>() {
         app.container()
-            .singleton::<dyn openrust_admin::security::LoginMailer, _>(|_| {
+            .singleton::<dyn crate::security::LoginMailer, _>(|_| {
                 Ok(std::sync::Arc::new(crate::mail::LoginMail))
             })?;
         SettingsServiceProvider::register_settings::<crate::uploads::Uploads>(app).await?;
         SettingsServiceProvider::register_settings::<Brand>(app).await?;
         SettingsServiceProvider::register_settings::<crate::mail::Channel>(app).await?;
-        SettingsServiceProvider::register_settings::<openrust_admin::security::Security>(app)
-            .await?;
+        SettingsServiceProvider::register_settings::<crate::security::Security>(app).await?;
         SettingsServiceProvider::register_settings::<crate::Website>(app).await?;
     }
     Ok(())
@@ -120,11 +119,11 @@ pub(super) fn register_brand(router: &mut Router) -> Result<(), RoutingError> {
         register_settings::<crate::uploads::Uploads>(router)?;
         register_settings::<Brand>(router)?;
         register_settings::<crate::mail::Channel>(router)?;
-        router.group_with(openrust_admin::panel::api_group(), |router| {
+        router.group_with(crate::panel::api_group(), |router| {
             crate::mail::routes(router);
             Ok(())
         })?;
-        register_settings::<openrust_admin::security::Security>(router)?;
+        register_settings::<crate::security::Security>(router)?;
         register_settings::<crate::Website>(router)?;
     }
     Ok(())

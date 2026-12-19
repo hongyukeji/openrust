@@ -135,7 +135,7 @@ fn run(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             request
                 .parts_mut()
                 .extensions
-                .insert(openrust_admin::panel::OperationResults(vec![result]));
+                .insert(crate::panel::OperationResults(vec![result]));
         }
         match code {
             0 => Ok(Response::no_content()),

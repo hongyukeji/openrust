@@ -69,8 +69,8 @@ pub(super) fn policy(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
 #[cfg(feature = "settings")]
 mod settings {
     use super::*;
+    use crate::{Field, FieldType, SettingsPage};
     use openrust::support::{Str, facades::Storage};
-    use openrust_admin::{Field, FieldType, SettingsPage};
     use openrust_settings::{SettingsError, SettingsGroup, SettingsResult};
 
     impl SettingsGroup for Uploads {

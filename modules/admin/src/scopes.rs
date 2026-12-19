@@ -1,14 +1,14 @@
 //! 角色数据范围。管理端只接受已登记资源和固定策略，不接受表名、字段或 SQL。
 use crate::role_api::{actor_id, administrator, id, user_page};
+use crate::{
+    organization::{permitted_owners, supports_department_tree},
+    panel::Registry,
+};
 use openrust::{
     database::Transaction,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::{App, Db},
-};
-use openrust_admin::{
-    organization::{permitted_owners, supports_department_tree},
-    panel::Registry,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -308,12 +308,12 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         request
             .parts_mut()
             .extensions
-            .insert(openrust_admin::panel::ScopeInfo(p.resource, p.mode.clone()));
+            .insert(crate::panel::ScopeInfo(p.resource, p.mode.clone()));
         #[cfg(feature = "activitylog")]
         request
             .parts_mut()
             .extensions
-            .insert(openrust_admin::panel::ActionInfo(
+            .insert(crate::panel::ActionInfo(
                 match (p.operation.as_str(), p.mode.as_str()) {
                     ("read", "own") => "read.own",
                     ("read", "all") => "read.all",

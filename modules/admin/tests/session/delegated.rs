@@ -37,7 +37,7 @@ async fn member_managers_only_see_and_assign_grantable_roles() {
     app.call(manager.request("GET", "menus", json!({})))
         .await
         .unwrap()
-        .assert_json_path("data", json!([{"resource":"roles","label":"成员管理"}]));
+        .assert_json_path("data", json!([{"resource":"notifications","label":"消息中心","personal":true},{"resource":"roles","label":"成员管理"}]));
     app.call(manager.request("GET", "assignable-roles", json!({})))
         .await
         .unwrap()

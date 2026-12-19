@@ -352,7 +352,7 @@ def main():
     installed = manifest.read_bytes()
     manifest_data = tomllib.loads(before.decode())
     preset_features = {
-        "sms", "search",
+        "admin", "sms", "search",
         "redis",
         "s3",
         "sqs",

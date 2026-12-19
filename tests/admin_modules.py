@@ -22,7 +22,7 @@ def run(root, binary):
 
     def call(*args, fail=False):
         proc = subprocess.run([binary, 'artisan', *args], env=env, cwd=root, capture_output=True,
-                              text=True, timeout=30)
+                              text=True, timeout=900 if args[0]=='install:admin' else 30)
         assert (proc.returncode != 0) == fail, (args, proc.stdout, proc.stderr)
         return proc.stdout
 
@@ -30,7 +30,12 @@ def run(root, binary):
     initial = manifest.read_bytes()
     for feature in ['admin', 'blog', 'forum']:
         assert feature in call('install:' + feature, '--dry-run')
-    assert 'admin-api' in call('install:admin', '--api-only', '--dry-run')
+    capabilities = set(tomllib.loads(initial.decode())['features']) - {'default', 'standalone', 'blog', 'forum'}
+    for mode in [[], ['--api-only']]:
+        plan = call('install:admin', *mode, '--dry-run')
+        planned = set(plan.strip().removesuffix('。').split()[-1].split('、'))
+        expected = capabilities - {'admin'} if mode else capabilities
+        assert planned == expected, (expected ^ planned, plan)
     call('make:module', '../Bad', fail=True)
     call('make:module', 'Default', fail=True)
     call('make:module', 'Admin', fail=True)
@@ -65,6 +70,13 @@ def run(root, binary):
                 snapshot.extractall(root, filter='data')
             assert archive.wait() == 0
         assert manifest.read_bytes() == updated
+        assert not (root / 'vendor/openrust-admin').exists()
+        subprocess.run(['cargo', 'tree', '-q', '--offline', '--features', 'shop'], cwd=root,
+                       stdout=subprocess.DEVNULL, check=True)
+        assert 'make:module' in call('install:admin')
+        installed = manifest.read_bytes()
+        call('install:admin')
+        assert manifest.read_bytes() == installed
         with (src / 'lib.rs').open('a') as lib:
             lib.write('''
 pub mod models { pub mod product; }
@@ -79,6 +91,11 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         build = ['cargo', 'build', '-q', '--offline', '-p', 'openrust', '--features', 'shop']
         subprocess.run(build, cwd=root, check=True)
         binary = Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / binary.name
+        assert call('package:discover').split().count('module-admin') == 1
+        status = call('install:list')
+        for feature in capabilities - {'admin-excel'}:
+            assert f'{feature}: 已启用，当前二进制已编译' in status, (feature, status)
+        assert 'admin.api.session' in call('route:list')
         call('module:seed', 'Shop', '--force')
         with sqlite3.connect(db) as connection:
             connection.execute('SELECT id FROM shop_marker')

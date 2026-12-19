@@ -14,7 +14,8 @@ from admin_page import customize
 def snapshot(root, revision, *paths):
     with subprocess.Popen(['git', 'archive', revision, *paths], stdout=subprocess.PIPE) as archive:
         with tarfile.open(fileobj=archive.stdout, mode='r|') as source:
-            source.extractall(root, filter='data')
+            # git archive 使用提交时间。覆盖旧源码时让 Cargo 看见这次写入，避免沿用旧框架。
+            source.extractall(root, filter=lambda item, dest: tarfile.data_filter(item, dest).replace(mtime=None))
         assert archive.wait() == 0
 
 
@@ -54,7 +55,9 @@ def run(tmp):
             asset = source / 'modules/admin/resources/assets/admin.js'
             assert all(path.read_bytes() == data for path, data in custom.items())
             assert asset.read_bytes() != original_script
-        subprocess.run(['cargo', 'build', '-q', '--locked', '-p', 'openrust', '--features', 'admin'],
+        # 旧版本模型宏不包含新框架的版本写入接口，使用独立的过程宏构建指纹。
+        macro_profile = [] if upgrade else ['--config', 'profile.dev.package.openrust-routing-macros.opt-level=1']
+        subprocess.run(['cargo', 'build', *macro_profile, '-q', '--locked', '-p', 'openrust', '--features', 'admin'],
                        cwd=source, check=True)
         staged = binary.with_suffix('.new')
         shutil.copy2(Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / binary.name, staged)

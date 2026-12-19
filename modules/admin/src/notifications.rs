@@ -34,7 +34,7 @@ impl Notifiable for AdminRecipient {
     }
 }
 
-/// 宿主完成通知表迁移后启用个人消息中心。
+/// 保留已有应用的显式登记；新应用由后台自动装配个人消息中心。
 #[macro_export]
 macro_rules! register_notifications {
     () => {

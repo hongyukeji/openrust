@@ -81,7 +81,7 @@ def run(root):
         with tarfile.open(fileobj=archive.stdout, mode='r|') as files:
             files.extractall(root, filter='data')
     assert archive.returncode == 0
-    for package_dir in ('vendor/openrust-admin/src', 'modules/admin/resources/assets'):
+    for package_dir in ('modules/admin/src', 'modules/admin/resources/assets'):
         shutil.copytree(package_dir, root / package_dir, dirs_exist_ok=True)
     package = root / 'vendor/openrust-fortify'
     def replace(path, old, new):
@@ -92,7 +92,7 @@ def run(root):
 openrust-activitylog = { path = "../openrust-activitylog" }
 module-admin = { path = "../../modules/admin", default-features = false, features = ["ui", "activitylog"] }''')
     replace(package / 'tests/starter_ui.rs', '.with_providers(vec![',
-            '.with_providers(openrust_activitylog::package_providers()).with_providers(module_admin::package_providers()).with_providers(vec![')
+            '.with_providers(openrust_activitylog::package_providers()).with_providers(openrust_admin::package_providers()).with_providers(vec![')
     with (package / 'tests/starter_ui/socialite.rs').open('a') as test:
         test.write(CHECK)
     subprocess.run(['cargo', 'test', '-q', '--offline', '-p', 'openrust-fortify', '--features', 'socialite',

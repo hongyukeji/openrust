@@ -1,6 +1,6 @@
 # 用独立模块扩展 OpenRust Admin
 
-`admin/` 是官方管理后台产品，包含管理路由、迁移、前端源码、嵌入资产与整合测试。`vendor/openrust-admin` 提供 Resource、Page、表单、权限、会话、OpenAPI 和生成器。只有产品包参与后台服务发现，由它依次装配核心和产品 Provider。业务包只依赖开发框架，不引用后台产品源码。
+[admin/](admin/README.md) 是后台和资源开发框架的唯一位置。运行 `./artisan install:admin`、重新编译、迁移并授权后，即可在自己的模块中使用 Resource、Page、表单、权限、会话、OpenAPI 和生成器。`make:module` 自动写入同级 `module-admin` 依赖；Rust 中统一使用 `openrust_admin`。
 
 `blog/` 和 `forum/` 均可单独启用。博客演示作者隔离与摘要，论坛演示类型筛选和选项校验。当前提供管理端资源，公开站点和审核流程仍在开发。
 

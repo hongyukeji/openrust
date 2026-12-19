@@ -95,7 +95,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
                     clap::Arg::new("api-only")
                         .long("api-only")
                         .action(clap::ArgAction::SetTrue)
-                        .help("仅管理后台 API 特性"),
+                        .help("保留相同的框架能力和管理 API，不包含后台界面"),
                 );
             }
             if operation == Operation::Install && feature == "grpc" {
@@ -246,6 +246,7 @@ impl Command for Manage {
             }?;
             let Some(updated) = change else {
                 output.info(&format!("清单已{} {}。\n", self.verb, feature));
+                self.admin_next_steps(feature, output);
                 return Ok(0);
             };
             if self.operation == Operation::Uninstall {
@@ -273,6 +274,7 @@ impl Command for Manage {
                     "已在清单{} {}。重新编译并按需调整配置，然后重启应用和常驻 Worker。\n",
                     self.verb, feature
                 ));
+                self.admin_next_steps(feature, output);
             }
             Ok(0)
         })
@@ -280,6 +282,13 @@ impl Command for Manage {
 }
 
 impl Manage {
+    fn admin_next_steps(&self, feature: &str, output: &mut Output) {
+        if self.operation == Operation::Install && matches!(feature, "admin" | "admin-api") {
+            output.info("后台和资源框架位于 modules/admin。依次运行 cargo build --locked、./artisan migrate、./artisan admin:user --create（已有用户请改用 ./artisan admin:user 用户编号）。\n");
+            output.info("业务开发：./artisan make:module Shop。外部服务按需配置连接和凭据。\n");
+        }
+    }
+
     fn report_plan(
         &self,
         source: &str,

@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 Admin 单模块和完整开发预设
+
+用户确认后台和开发框架只保留 `modules/admin`。沿用[产品基线](../plans/admin-product.md)的声明式资源、包发现与官方扩展，合并为 Cargo 包 `module-admin`、Rust 库 `openrust_admin` 和单个 `AdminServiceProvider`。新模块、博客、论坛都依赖同一个包。完整预设包含框架驱动和官方扩展；纯 API 只省略后台 UI，独立打包与业务包另选。空应用的普通依赖树不含 Admin。收件箱自动登记，优先复用宿主迁移，回滚保留共享通知表。实测 Telescope 默认记录会在业务队列留下诊断任务，后台预设改为显式开启采集，应用配置优先。
+
+macOS、构建守卫：`tests/admin_modules.py --compile` 隔离安装、重复安装、生成 Shop、包发现、填充、资源和 OpenAPI 通过；追加核对两种 `--dry-run` 计划覆盖 46／45 项特性。纯 API HTTP 通过，`admin,blog,forum` 数据库会话和队列 Chromium 实测铃铛、标为已读、后台登录、邮件、分组、范围和 Excel 下载通过。`tests/admin_databases.py --require-modules` 在 SQLite、MySQL、PostgreSQL 上验证迁移、回滚、通知记录保留、双进程访问及撤权。`tests/admin_upgrade.py` 从 `a431df246` 升级保留应用定制、账号会话、任职、菜单和撤权；使用独立旧模型宏构建指纹避免缓存混用。模块全特性 38 通过、3 忽略，应用骨架 2 通过，工作区严格 Clippy、格式和三语检查通过。未重跑 `install:full` 全套外部服务验收；编译扩展不代表每个扩展的可视化管理已完成。
+
+开发站按新模块结构在 `target/tmp/admin-demo/one-host` 编译，使用旧站原有应用定制。18889 副本实测登录、收件箱、定制页面、文章、博客、论坛、分组和权限后切换 18888。原 38 张表记录保留，仅追加迁移记录及 42 张表，备份 `before-adminone.sqlite`、`demo-before-adminone`，入口 `app-BZto4pWz.js`。
+
 ## 2026-12-19 S03 仅验证码登录的操作者绑定检查
 
 设置保存和恢复增加默认空实现的 `SettingsPage::validate_actor`。内置登录关闭密码时，使用验证码认证本身的地址格式、唯一账号、Provider、停用和 Gate 检查，至少一个启用渠道须匹配当前操作者。检查不发送消息，不能替代真实投递测试。宿主登录仍由宿主接管。

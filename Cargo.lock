@@ -6356,12 +6356,13 @@ dependencies = [
 name = "module-admin"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "calamine",
+ "clap",
  "http",
  "jiff 0.2.46",
  "openrust-activitylog",
- "openrust-admin",
  "openrust-framework",
  "openrust-horizon",
  "openrust-pulse",
@@ -6373,13 +6374,14 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "tokio",
+ "zip 9.9.0",
 ]
 
 [[package]]
 name = "module-blog"
 version = "0.0.0"
 dependencies = [
- "openrust-admin",
+ "module-admin",
  "openrust-framework",
  "serde_json",
 ]
@@ -6388,7 +6390,7 @@ dependencies = [
 name = "module-forum"
 version = "0.0.0"
 dependencies = [
- "openrust-admin",
+ "module-admin",
  "openrust-framework",
  "serde_json",
 ]
@@ -6850,7 +6852,6 @@ dependencies = [
  "module-blog",
  "module-forum",
  "openrust-activitylog",
- "openrust-admin",
  "openrust-ai",
  "openrust-ai-gateway",
  "openrust-cashier",
@@ -6900,26 +6901,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
-]
-
-[[package]]
-name = "openrust-admin"
-version = "0.0.0"
-dependencies = [
- "aws-lc-rs",
- "calamine",
- "clap",
- "openrust-activitylog",
- "openrust-framework",
- "openrust-horizon",
- "openrust-pulse",
- "openrust-settings",
- "openrust-telescope",
- "rust_xlsxwriter",
- "serde",
- "serde_json",
- "tokio",
- "zip 9.9.0",
 ]
 
 [[package]]

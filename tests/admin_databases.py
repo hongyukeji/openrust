@@ -223,15 +223,18 @@ def run(root, binary, driver, require_modules=False):
     artisan('migrate','--force')
     artisan('migrate','--force')
     assert expected.issubset(sql(tables))
+    sql("INSERT INTO notifications(id,type,notifiable_type,notifiable_id,data) VALUES ('00000000-0000-4000-8000-000000000001','host','users',1,'{}')")
     artisan('migrate:rollback','--force')
     assert expected.isdisjoint(sql(tables))
     artisan('migrate','--force')
     assert expected.issubset(sql(tables))
+    assert sql('SELECT type FROM notifications') == ['host']
     sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
     artisan('admin:user','1')
     sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
     with replica(executable, root, env) as port, replica(executable, root, env) as second:
         client = Client(port, 'admin', '/api')
+        assert client.call('notifications')['data'] == []
         other = Client(second, 'admin', '/api')
         client.call('me/other-sessions', 'DELETE', {'current_password':'wrong'}, 422)
         other.call('me')

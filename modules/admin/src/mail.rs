@@ -1,4 +1,5 @@
 //! 后台邮件复用宿主命名邮件器。凭据和网络目的地只由宿主配置。
+use crate::{Field, FieldType, SettingsPage};
 use openrust::{
     auth::Auth,
     database::Value,
@@ -7,7 +8,6 @@ use openrust::{
     routing::Router,
     support::facades::{App, Config, Mail},
 };
-use openrust_admin::{Field, FieldType, SettingsPage};
 use openrust_settings::{Settings, SettingsError, SettingsGroup, SettingsResult};
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -45,7 +45,7 @@ impl SettingsGroup for Channel {
 impl SettingsPage for Channel {
     fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
         Box::pin(async move {
-            if !self.enabled && openrust_admin::security::current().await?.email_code {
+            if !self.enabled && crate::security::current().await?.email_code {
                 return Err(openrust::abort_with(409, "请先关闭邮件验证码登录").into());
             }
             Ok(())
@@ -64,7 +64,7 @@ impl SettingsPage for Channel {
 }
 
 pub(super) struct LoginMail;
-impl openrust_admin::security::LoginMailer for LoginMail {
+impl crate::security::LoginMailer for LoginMail {
     fn ready(&self) -> HttpFuture<'_, Result<bool, HttpError>> {
         Box::pin(async {
             Ok(App::make::<Settings<Channel>>().await?.get().await.enabled

@@ -222,7 +222,7 @@ async fn operate(
     _request
         .parts_mut()
         .extensions
-        .insert(openrust_admin::panel::OperationResults(items.clone()));
+        .insert(crate::panel::OperationResults(items.clone()));
     let items: Vec<_> = items
         .into_iter()
         .map(|(id, status)| json!({"id":id,"status":status}))
@@ -257,10 +257,7 @@ fn cancel(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         request
             .parts_mut()
             .extensions
-            .insert(openrust_admin::panel::OperationResults(vec![(
-                b.id,
-                "cancelled",
-            )]));
+            .insert(crate::panel::OperationResults(vec![(b.id, "cancelled")]));
         Ok(Response::no_content())
     })
 }

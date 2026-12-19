@@ -144,7 +144,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         request
             .parts_mut()
             .extensions
-            .insert(openrust_admin::panel::ActionInfo("folder", vec![key]));
+            .insert(crate::panel::ActionInfo("folder", vec![key]));
         Response::json(status, ApiResult::success(json!({"id":key})))
     })
 }
@@ -178,7 +178,7 @@ fn move_files(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
         } else {
             id(request, "destination")?
         };
-        let ids = openrust_admin::panel::bulk_ids(request).await?;
+        let ids = crate::panel::bulk_ids(request).await?;
         let mut user = restriction(request).await?;
         let mut tx = Db::begin_transaction().await?;
         if destination != 0 {
@@ -208,10 +208,7 @@ fn move_files(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
         request
             .parts_mut()
             .extensions
-            .insert(openrust_admin::panel::ActionInfo(
-                "move",
-                ids.into_iter().collect(),
-            ));
+            .insert(crate::panel::ActionInfo("move", ids.into_iter().collect()));
         Ok(Response::no_content())
     })
 }

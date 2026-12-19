@@ -101,5 +101,5 @@ async fn page_scope_and_menu_follow_permission_changes() {
     app.get("/service/admin/v1/menus?7")
         .await
         .unwrap()
-        .assert_json_path("data", json!([{"resource":"articles","label":"文章"}]));
+        .assert_json_path("data", json!([{"resource":"articles","label":"文章"},{"resource":"notifications","label":"消息中心","personal":true}]));
 }

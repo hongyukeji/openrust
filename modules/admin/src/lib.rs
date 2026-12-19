@@ -1,11 +1,87 @@
-//! OpenRust 官方后台产品：业务页面、管理路由、迁移和嵌入资产。
+//! OpenRust Admin：声明式业务资源、管理 API、后台页面和安装迁移。
+
 use openrust::{
+    database::migrations::Migrator,
     foundation::Application,
-    http::HttpFuture,
-    routing::{Router, RoutingError},
+    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::{RouteGroup, Router, RoutingError},
     support::{ProviderResult, ServiceProvider},
 };
-use openrust_admin::panel;
+use serde_json::json;
+
+#[cfg(feature = "activitylog")]
+mod audit;
+mod categories;
+pub mod dictionary;
+mod generator;
+mod login_code;
+pub use categories::Categories;
+#[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
+mod monitoring;
+mod notifications;
+#[path = "../database/migrations/2026_12_19_000019_ensure_admin_notifications.rs"]
+mod notifications_migration;
+pub use notifications::{AdminRecipient, register_notifications};
+mod openapi;
+mod page;
+pub use page::{Block, Page, register_page};
+pub mod organization;
+mod profile;
+mod relation;
+pub use relation::BelongsTo;
+mod resource;
+mod roles;
+pub mod security;
+mod session;
+#[cfg(feature = "settings")]
+mod settings;
+#[cfg(feature = "settings")]
+pub use settings::{SettingsPage, register_settings};
+
+pub use resource::{Action, Field, FieldType, Operation, Resource, register};
+mod todos;
+pub use todos::PersonalTodos;
+
+/// 管理面板装配接口。业务资源只需使用包根的 Resource 和注册宏。
+pub mod panel {
+    #[cfg(feature = "activitylog")]
+    pub use super::audit::{
+        ActionInfo, OperationResults, ScopeInfo, index as audit_index, latest_logins,
+    };
+    pub use super::profile::{
+        devices, editable, logout_others, password, password_path, show, update,
+    };
+    #[cfg(feature = "excel")]
+    pub use super::resource::excel::download;
+    pub use super::resource::{
+        Registry, abilities, bulk_ids, dashboard, pagination, valid_path, visible,
+    };
+    pub use super::roles::new_user_values;
+    pub use super::session::{allowed, login_fields};
+    #[cfg(feature = "settings")]
+    pub use super::settings::index as settings_index;
+    pub use super::{api_group, me, register_resources};
+}
+
+#[doc(hidden)]
+pub use openrust::foundation::starter::__inventory;
+#[doc(hidden)]
+pub struct Registration(
+    pub &'static str,
+    pub fn(&mut Router) -> Result<(), RoutingError>,
+);
+__inventory::collect!(Registration);
+
+/// 将应用资源交给后台 Provider 在登记 API 路由时装配。
+#[macro_export]
+macro_rules! register_resource {
+    ($resource:ty) => {
+        $crate::__inventory::submit! {
+            $crate::Registration(<$resource as $crate::Resource>::PATH, $crate::register::<$resource>)
+        }
+    };
+}
+
 #[cfg(feature = "settings")]
 mod brand;
 #[cfg(feature = "settings")]
@@ -51,7 +127,7 @@ mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
 mod operations;
-mod organization;
+mod organization_api;
 #[path = "../database/migrations/2026_12_18_000002_create_admin_organization.rs"]
 mod organization_migration;
 #[path = "../database/migrations/2026_12_19_000017_add_admin_organization_position_status.rs"]
@@ -71,17 +147,34 @@ mod todos_migration;
 #[cfg(feature = "ui")]
 mod ui;
 mod uploads;
-pub struct AdminModuleProvider;
+
+pub struct AdminServiceProvider;
 
 pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
-    let mut providers = openrust_admin::package_providers();
-    providers.push(Box::new(AdminModuleProvider));
-    providers
+    vec![Box::new(AdminServiceProvider)]
 }
 
-impl ServiceProvider for AdminModuleProvider {
+impl ServiceProvider for AdminServiceProvider {
+    #[cfg(feature = "telescope")]
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        // 安装后台会编译 Telescope，但不应自动记录请求或向业务队列派发诊断任务。
+        if env.get_utf8("TELESCOPE_ENABLED")?.is_none() && config.get("telescope.enabled").is_none()
+        {
+            self.merge_startup_config(config, json!({"enabled": false}), "telescope")?;
+        }
+        Ok(())
+    }
+
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            self.commands(app, roles::commands);
+            self.commands(app, openapi::commands);
+            self.commands(app, generator::commands);
+            roles::register(app).await?;
             heartbeat::register(app).await?;
             self.load_migrations_from(app, dictionaries_migration::ENTRIES)
                 .await?;
@@ -120,6 +213,18 @@ impl ServiceProvider for AdminModuleProvider {
                 .await?;
             self.load_migrations_from(app, default_organization_migration::ENTRIES)
                 .await?;
+            // 宿主已用 make:notifications-table 生成迁移时，沿用其时间戳和表定义。
+            let host_notifications = app
+                .make::<Migrator>()
+                .await?
+                .application_entries()
+                .any(|entry| entry.path.ends_with("_create_notifications_table.rs"));
+            self.load_conditional_package_migrations(
+                app,
+                notifications_migration::ENTRIES,
+                !host_notifications,
+            )
+            .await?;
             #[cfg(feature = "settings")]
             brand::boot(app).await?;
             Ok(())
@@ -128,7 +233,8 @@ impl ServiceProvider for AdminModuleProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.register_services(|services| {
-                services.routing().api(routes);
+                services.instance(resource::Registry::default());
+                services.routing().api(session::routes).api(routes);
                 #[cfg(feature = "ui")]
                 services
                     .routing()
@@ -155,7 +261,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         dictionaries::routes(router);
         media_folders::routes(router);
         media::routes(router);
-        organization::routes(router);
+        organization_api::routes(router);
         router
             .get("/dashboard", panel::dashboard)
             .name("admin.api.dashboard");
@@ -192,5 +298,58 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .name("admin.api.menus.update")
             .can("admin.menus.manage", &[]);
         Ok(())
+    })
+}
+
+fn web_group() -> RouteGroup {
+    let group = RouteGroup::new().prefix("admin/v1").middleware_name("web");
+    #[cfg(feature = "activitylog")]
+    let group = group.middleware(audit::Audit);
+    group
+}
+
+pub fn api_group() -> RouteGroup {
+    web_group()
+        .middleware_name("auth")
+        .middleware_name("auth.session")
+        .middleware_name("can:admin.access")
+        .middleware(session::CheckSuspension)
+}
+
+pub fn register_resources(router: &mut Router) -> Result<(), RoutingError> {
+    let mut resources: Vec<_> = __inventory::iter::<Registration>.into_iter().collect();
+    resources.sort_by_key(|entry| entry.0);
+    if !resources.iter().any(|entry| entry.0 == "notifications") {
+        register_notifications(router)?;
+    }
+    if !resources
+        .iter()
+        .any(|entry| entry.0 == todos::BuiltinTodos::PATH)
+        && openrust::support::facades::Config::get("admin.personal_todos")? != Some(json!(false))
+    {
+        register::<todos::BuiltinTodos>(router)?;
+    }
+    for Registration(_, register) in resources {
+        register(router)?;
+    }
+    Ok(())
+}
+
+pub fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let Some((id, _)) = openrust::auth::user_id(request).await? else {
+            return Err(openrust::auth::unauthenticated().into());
+        };
+        let abilities = resource::abilities(request).await?;
+        let manages_scopes = organization::manages_scopes(&id, &abilities).await?;
+        let labels = openrust::support::facades::App::make::<resource::Registry>()
+            .await?
+            .permission_labels(&abilities);
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(
+                json!({"id": id,"abilities":abilities,"permission_labels":labels,"manages_scopes":manages_scopes,"password_min":security::current().await?.password_min}),
+            ),
+        )
     })
 }

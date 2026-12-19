@@ -1,9 +1,9 @@
 //! 标准页面目录只负责绑定当前会话已获准使用的入口，资源数据仍由原路由鉴权。
+use crate::panel::{abilities, visible};
 use openrust::{
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
 };
-use openrust_admin::panel::{abilities, visible};
 use serde::Deserialize;
 use serde_json::json;
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -48,7 +48,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let grants = abilities(request).await?;
         let mut allowed: BTreeSet<_> = visible(request).await?.into_keys().collect();
         if let Some((actor, _)) = openrust::auth::user_id(request).await?
-            && openrust_admin::organization::manages_scopes(&actor, &grants).await?
+            && crate::organization::manages_scopes(&actor, &grants).await?
         {
             allowed.insert("@scopes".into());
         }

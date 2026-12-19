@@ -53,7 +53,7 @@ fn transfer(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         if source == destination {
             return Err(openrust::abort(422).into());
         }
-        let ids = openrust_admin::panel::bulk_ids(request).await?;
+        let ids = crate::panel::bulk_ids(request).await?;
         let mut tx = crate::role_api::begin_access_change().await?;
         // 双向迁移按同一顺序锁定两组，复用增减成员、停用和删除的锁。
         for key in [source.min(destination), source.max(destination)] {
@@ -83,7 +83,7 @@ fn transfer(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         request
             .parts_mut()
             .extensions
-            .insert(openrust_admin::panel::ActionInfo(
+            .insert(crate::panel::ActionInfo(
                 "transfer",
                 ids.into_iter().collect(),
             ));
@@ -135,7 +135,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         // 不带分页参数时兼容已有选项列表；分页时仅汇总当前页的成员数。
         let mut meta = None;
         if params.get("page").is_some() || params.get("per_page").is_some() {
-            let (page, per_page, offset) = openrust_admin::panel::pagination(&params)?;
+            let (page, per_page, offset) = crate::panel::pagination(&params)?;
             let total = groups.clone_query().count_column("*").await?;
             meta = Some(openrust::http::PageMeta {
                 page,
@@ -301,7 +301,7 @@ fn change(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let ids = if delete {
             None
         } else {
-            Some(openrust_admin::panel::bulk_ids(request).await?)
+            Some(crate::panel::bulk_ids(request).await?)
         };
         let mut tx = crate::role_api::begin_access_change().await?;
         // 增减成员、停用和删除共用分组行锁，整批提交。
@@ -356,7 +356,7 @@ fn change(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             request
                 .parts_mut()
                 .extensions
-                .insert(openrust_admin::panel::ActionInfo(
+                .insert(crate::panel::ActionInfo(
                     if attach { "attach" } else { "detach" },
                     ids.into_iter().collect(),
                 ));

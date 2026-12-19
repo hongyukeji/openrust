@@ -78,7 +78,7 @@ async fn host_with_providers(
     inbox: bool,
     extra: Vec<Box<dyn openrust::support::ServiceProvider>>,
 ) -> TestApp {
-    let mut providers = module_admin::package_providers();
+    let mut providers = openrust_admin::package_providers();
     providers.extend(extra);
     #[cfg(feature = "activitylog")]
     let providers = providers
@@ -459,9 +459,9 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .assert_ok()
         .assert_json_path(
             if cfg!(feature = "activitylog") {
-                "data.4.resource"
+                "data.5.resource"
             } else {
-                "data.3.resource"
+                "data.4.resource"
             },
             "reports",
         );
@@ -548,6 +548,10 @@ fn expected_menus(mut menus: serde_json::Value, position: usize) -> serde_json::
     menus.as_array_mut().unwrap().insert(
         if position == 0 { 1 } else { position },
         json!({"resource":"organization","label":"部门岗位"}),
+    );
+    menus.as_array_mut().unwrap().insert(
+        if position == 0 { 1 } else { position },
+        json!({"resource":"notifications","label":"消息中心","personal":true}),
     );
     menus
         .as_array_mut()
@@ -1623,7 +1627,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
     app.call(reader.request("GET", "menus", json!({})))
         .await
         .unwrap()
-        .assert_json_path("data", json!([{"resource":"reports","label":"月报"}]));
+        .assert_json_path("data", json!([{"resource":"reports","label":"月报"},{"resource":"notifications","label":"消息中心","personal":true}]));
     app.call(reader.request("PUT", "roles/1/users/2", json!({})))
         .await
         .unwrap()
@@ -1648,7 +1652,10 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("data", json!([]));
+        .assert_json_path(
+            "data",
+            json!([{"resource":"notifications","label":"消息中心","personal":true}]),
+        );
     app.call(admin.request("DELETE", "roles/2/users/2", json!({})))
         .await
         .unwrap()

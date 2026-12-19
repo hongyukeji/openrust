@@ -91,7 +91,16 @@ passport = ["dep:openrust-passport"]
 fortify = ["dep:openrust-fortify"]
 socialite = ["dep:openrust-socialite", "openrust-fortify?/socialite"]
 oidc = ["dep:openrust-oidc"]
-admin-api = ["dep:openrust-admin", "dep:module-admin", "settings", "activitylog"]
+# 两种后台共用业务开发能力；业务模块、独立打包方式和运行时服务配置由宿主选择。
+admin-api = [
+    "dep:module-admin", "admin-excel", "settings", "activitylog",
+    "sanctum", "passport", "fortify", "socialite", "oidc",
+    "grpc", "inertia", "minijinja", "reverb", "chat", "sms",
+    "search", "scout", "redis", "s3", "sqs", "ses", "sesv2", "dynamodb", "image", "avif",
+    "horizon", "pulse", "telescope", "opentelemetry", "new-relic", "pail", "tinker",
+    "localization-database", "translate", "pennant", "webhook-client", "webhook-server",
+    "ai", "bedrock", "ai-gateway", "content-moderation", "pay", "cashier", "web3", "evm-wallet-vanity",
+]
 admin = ["admin-api", "module-admin/ui"]
 admin-excel = ["module-admin?/excel"]
 blog = ["admin-api", "dep:module-blog"]
@@ -111,11 +120,11 @@ webhook-client = ["dep:openrust-webhook-client", "openrust-content-moderation?/w
 webhook-server = ["dep:openrust-webhook-server"]
 cashier = ["dep:openrust-cashier"]
 activitylog = ["dep:openrust-activitylog", "module-admin?/activitylog"]
-horizon = ["dep:openrust-horizon", "openrust-admin?/horizon"]
+horizon = ["dep:openrust-horizon", "module-admin?/horizon"]
 pennant = ["dep:openrust-pennant"]
-pulse = ["dep:openrust-pulse", "openrust-admin?/pulse"]
+pulse = ["dep:openrust-pulse", "module-admin?/pulse"]
 scout = ["dep:openrust-scout"]
-telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "openrust-admin?/telescope"]
+telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "module-admin?/telescope"]
 
 [dependencies]
 module-admin = { path = "modules/admin", optional = true, default-features = false }
@@ -133,7 +142,6 @@ openrust-passport = { path = "vendor/openrust-passport", optional = true }
 openrust-fortify = { path = "vendor/openrust-fortify", optional = true }
 openrust-socialite = { path = "vendor/openrust-socialite", optional = true }
 openrust-oidc = { path = "vendor/openrust-oidc", optional = true }
-openrust-admin = { path = "vendor/openrust-admin", optional = true, default-features = false }
 openrust-settings = { path = "vendor/openrust-settings", optional = true }
 openrust-localization-database = { path = "vendor/openrust-localization-database", optional = true }
 openrust-translate = { path = "vendor/openrust-translate", optional = true }

@@ -225,7 +225,11 @@ def run(root, args):
             source.backup(dest)
         def upgrade(*command):
             subprocess.run([binary,'artisan',*command,'--force'],cwd=root,env=dict(env,DB_DATABASE=str(legacy)),check=True,timeout=30)
-        upgrade('migrate:rollback','--step=1')
+        with closing(sqlite3.connect(legacy)) as old,old:
+            old.execute("INSERT INTO notifications(id,type,notifiable_type,notifiable_id,data) VALUES ('00000000-0000-4000-8000-000000000001','host','users',1,'{}')")
+            steps,=old.execute("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='2026_12_19_000018_default_admin_organization')").fetchone()
+        assert steps >= 2
+        upgrade('migrate:rollback',f'--step={steps}')
         with closing(sqlite3.connect(legacy)) as old,old:
             old.execute("INSERT INTO admin_departments(name) VALUES ('Support'),('Review')")
             old.execute("INSERT INTO admin_positions(name) VALUES ('Assistant')")
@@ -233,6 +237,7 @@ def run(root, args):
         upgrade('migrate')
         upgrade('migrate')
         with closing(sqlite3.connect(legacy)) as old:
+            assert old.execute('SELECT type FROM notifications').fetchall()==[('host',)]
             seeded,=old.execute('SELECT id FROM admin_organizations WHERE is_default=1').fetchall()
             assert seeded[0]!=1 and old.execute('SELECT DISTINCT organization_id FROM admin_departments').fetchall()==[seeded]
             assert old.execute('SELECT shared_organization_id FROM admin_positions').fetchall()==[seeded]
@@ -260,7 +265,8 @@ def run(root, args):
             result = error
         with result:
             data = result.read()
-            assert result.status == status, (path, result.status, data[:300])
+            allowed = status if isinstance(status, tuple) else (status,)
+            assert result.status in allowed, (path, result.status, data[:300])
             return data
 
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
@@ -613,6 +619,12 @@ def run(root, args):
                 connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.pages.briefing.view'")
             request(api + 'schemas/briefing', 403)
             assert all(item['resource'] != 'briefing' for item in json.loads(request(api + 'menus'))['data'])
+        assert 'admin.users.export' in json.loads(request(api+'me'))['data']['abilities']
+        packages=[p['name'] for p in json.loads(request(api+'dashboard/packages'))['data']]
+        assert packages.count('module-admin')==1 and 'openrust-admin' not in packages, packages
+        assert {'openrust-settings','openrust-activitylog','openrust-sms','openrust-horizon','openrust-pulse','openrust-telescope'} <= set(packages), packages
+        if not args.inbox:
+            assert json.loads(request(api+'notifications'))['data']==[]
         if args.inbox:
             messages = json.loads(request(api + 'notifications?unread=1'))['data']
             assert len(messages) == 1 and messages[0]['title'] == '后台任务完成' and 'internal' not in messages[0]
@@ -1053,6 +1065,9 @@ def run(root, args):
             assert monitor('failures')['items'][-1]['id']==failed[-1]['id']
         if args.browser:
             from playwright.sync_api import expect, sync_playwright
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute("INSERT INTO notifications(id,type,notifiable_type,notifiable_id,data,created_at) VALUES (?, 'fixture', 'openrust.admin', 1, ?, CURRENT_TIMESTAMP)",
+                                   ('00000000-0000-4000-8000-000000000002',json.dumps({'title':'First inbox message','body':'Inbox fixture'})))
             with sync_playwright() as driver:
                 browser = driver.chromium.launch()
                 page = browser.new_page(locale='en-US')
@@ -1063,6 +1078,14 @@ def run(root, args):
                 expect(page.locator('.workspace')).to_be_visible()
                 expect(page.locator('aside .ant-menu-root > li.ant-menu-submenu')).to_have_count(7)
                 expect(page.get_by_role('button',name='All menus',exact=True)).to_have_count(0)
+                bell=page.locator('a[aria-label="Notifications"]')
+                expect(bell.locator('.ant-badge-count')).to_have_attribute('title','1')
+                bell.click()
+                message=page.get_by_role('row').filter(has_text='First inbox message')
+                message.get_by_role('button',name='Mark as read',exact=True).click(timeout=5000)
+                expect(message.get_by_role('button',name='Mark as unread',exact=True)).to_be_visible()
+                expect(bell.locator('.ant-badge-count')).to_have_count(0)
+                assert json.loads(request(api+'notifications?unread=1'))['data']==[]
                 page.locator('button.personal').click()
                 account_menu=page.locator('.account-menu .ant-dropdown-menu:visible')
                 expect(account_menu).to_be_visible()
@@ -1560,6 +1583,9 @@ def run(root, args):
                 page.goto(base+'/admin?tab=page-M02')
                 expect(page).to_have_url(base+'/admin?tab=queue')
                 if args.database_queue:
+                    # 长浏览器流程可能超过心跳窗口，在展示前让真实调度器和 Worker 再运行一次。
+                    artisan('schedule:run')
+                    artisan('queue:work','database','--queue=default','--stop-when-empty','--tries=1')
                     page.clock.install()
                 for kind in ['schedule','queue']:
                     page.goto(base+'/admin?tab='+kind)
@@ -1629,6 +1655,10 @@ def run(root, args):
                 connection.execute('DELETE FROM admin_role_permissions WHERE ability=?',(f'admin.{kind}.control',))
             request(endpoint)
             request(endpoint + '/pause',403,{},login['csrf_token'])
+        # 浏览器操作可能跨过上一个限流窗口。用不会投递邮件的无效请求消耗剩余名额。
+        if args.browser:
+            for _ in range(3):
+                request(send,(422,429),dict(test_message,to='reader@example.test'),token)
         request(send,429,test_message,token)
         if args.api_only:
             assert not smtp.messages

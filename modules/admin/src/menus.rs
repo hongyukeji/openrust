@@ -1,3 +1,4 @@
+use crate::panel::visible;
 use openrust::{
     contracts::validation::Validator as _,
     database::{Value, query::Values},
@@ -5,7 +6,6 @@ use openrust::{
     support::facades::{App, Config, Db, Validator},
     validation::{Data, RuleSet},
 };
-use openrust_admin::panel::visible;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,14 +62,14 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         }));
         // 位置由宿主指定，只标记已经获准显示的页面，保存菜单时不采纳客户端的位置声明。
         let configured = Config::get("admin.personal_pages")?.unwrap_or_default();
-        let tasks = App::make::<openrust_admin::panel::Registry>()
+        let tasks = App::make::<crate::panel::Registry>()
             .await?
             .personal_tasks();
         for item in &mut items {
             item.personal_tasks = tasks && item.resource == "todos";
             item.personal = item.resource == "notifications"
                 || item.personal_tasks
-                || (openrust_admin::panel::valid_path(&item.resource)
+                || (crate::panel::valid_path(&item.resource)
                     && configured
                         .as_array()
                         .is_some_and(|keys| keys.iter().any(|key| key == &item.resource)));

@@ -328,7 +328,7 @@ async fn store(
     request
         .parts_mut()
         .extensions
-        .insert(openrust_admin::panel::ActionInfo(action, vec![id]));
+        .insert(crate::panel::ActionInfo(action, vec![id]));
     Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
 }
 
@@ -516,7 +516,7 @@ fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let ids = if request.route("record").is_some() {
             BTreeSet::from([crate::role_api::id(request, "record")?])
         } else {
-            openrust_admin::panel::bulk_ids(request).await?
+            crate::panel::bulk_ids(request).await?
         };
         let user = restriction(request).await?;
         let mut tx = Db::begin_transaction().await?;
@@ -590,7 +590,7 @@ fn pending(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 
 fn retry(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let ids = openrust_admin::panel::bulk_ids(request).await?;
+        let ids = crate::panel::bulk_ids(request).await?;
         let user = restriction(request).await?;
         cleanup(request, ids, user, "cleanup").await
     })
@@ -621,10 +621,7 @@ async fn cleanup(
     request
         .parts_mut()
         .extensions
-        .insert(openrust_admin::panel::ActionInfo(
-            action,
-            ids.into_iter().collect(),
-        ));
+        .insert(crate::panel::ActionInfo(action, ids.into_iter().collect()));
     #[cfg(not(feature = "activitylog"))]
     let _ = request;
     let disk = Storage::disk(Some("local"))?;

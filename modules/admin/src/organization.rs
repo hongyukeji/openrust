@@ -1,843 +1,167 @@
-//! 组织、部门、岗位和成员分配。应用在资源查询中显式选用部门范围。
-use crate::role_api::id;
 use openrust::{
-    contracts::validation::Validator as _,
-    database::query::Values,
-    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
-    routing::Router,
-    support::facades::{Db, Validator},
-    validation::{Data, RuleSet},
+    contracts::container::Container as _,
+    database::query::Builder,
+    http::HttpError,
+    support::facades::{App, Db},
 };
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
-
-pub(super) const MANAGE: &str = "admin.organization.manage";
+use serde_json::Value;
 const ASSIGNMENTS: &str = "admin_assignments";
 
-pub(super) fn routes(router: &mut Router) {
-    router
-        .put("/organization/companies/{record}/default", set_default)
-        .name("admin.api.organization.default")
-        .can(MANAGE, &[]);
-    router
-        .put("/organization/{kind}/{record}/status", status)
-        .name("admin.api.organization.status")
-        .can(MANAGE, &[]);
-    router
-        .put("/organization/departments/{record}/leader", leader)
-        .name("admin.api.organization.leader")
-        .can(MANAGE, &[]);
-    router
-        .get("/organization/{kind}/{record}/members", roster)
-        .name("admin.api.organization.roster")
-        .can(MANAGE, &[]);
-    router
-        .get("/organization/users", users)
-        .name("admin.api.organization.users")
-        .can(MANAGE, &[]);
-    router
-        .get("/organization", index)
-        .name("admin.api.organization.index")
-        .can(MANAGE, &[]);
-    router
-        .post("/organization/{kind}", save)
-        .name("admin.api.organization.create")
-        .can(MANAGE, &[]);
-    router
-        .put("/organization/{kind}/{record}", save)
-        .name("admin.api.organization.rename")
-        .can(MANAGE, &[]);
-    router
-        .delete("/organization/{kind}/{record}", remove)
-        .name("admin.api.organization.delete")
-        .can(MANAGE, &[]);
-    let path = "/organization/members/{user}/{department}/{position}";
-    router
-        .put(path, assign)
-        .name("admin.api.organization.assign")
-        .can(MANAGE, &[]);
-    router
-        .delete(path, assign)
-        .name("admin.api.organization.detach")
-        .can(MANAGE, &[]);
+/// 业务声明的所有者子查询。仅选择一列用户编号，不在此处执行查询。
+#[derive(Clone, Copy)]
+pub struct OwnerScope {
+    pub mode: &'static str,
+    pub label: &'static str,
+    pub owners: fn(i64, &str) -> Result<Builder<'static>, HttpError>,
 }
 
-fn users(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let actor = openrust::auth::user_id(request)
-            .await?
-            .and_then(|(id, _)| id.as_i64())
-            .ok_or_else(|| openrust::abort(403))?;
-        crate::role_api::user_page(request, Db::table("users")?.r#where("id", "<>", actor)).await
-    })
-}
-
-fn table(request: &Request) -> Result<(&'static str, &'static str), HttpError> {
-    match request.route("kind") {
-        Some("companies") => Ok(("admin_organizations", "organization_id")),
-        Some("departments") => Ok(("admin_departments", "department_id")),
-        Some("positions") => Ok(("admin_positions", "position_id")),
-        _ => Err(HttpError::NotFound),
-    }
-}
-
-fn parent(table: &str) -> Option<(&'static str, &'static str)> {
-    match table {
-        "admin_departments" => Some(("admin_organizations", "organization_id")),
-        "admin_positions" => Some(("admin_departments", "department_id")),
-        _ => None,
-    }
-}
-
-async fn names(table: &str) -> Result<Vec<Value>, HttpError> {
-    let mut items = vec![];
-    let mut query = Db::table(table)?;
-    if table == "admin_departments" {
-        query = query.order_by_column("sort_order", "asc");
-    }
-    for row in query
-        .order_by_column("name", "asc")
-        .order_by_column("id", "asc")
-        .get_rows()
-        .await?
-    {
-        let mut item =
-            json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?});
-        if table == "admin_departments" {
-            item["parent_id"] = json!(row.try_get::<i64>("parent_id")?);
-            item["sort_order"] = json!(row.try_get::<i64>("sort_order")?);
-            item["leader_id"] = json!(row.try_get::<i64>("leader_id")?);
-        }
-        item["enabled"] = json!(row.try_get::<i64>("enabled")? != 0);
-        if table == "admin_organizations" {
-            item["is_default"] = json!(row.try_get::<i64>("is_default")? != 0);
-            let code = row.try_get::<String>("code")?;
-            item["code"] = json!(if code.is_empty() {
-                format!("org-{}", item["id"])
-            } else {
-                code
-            });
-        }
-        if table == "admin_positions" && row.try_get::<i64>("department_id")? == 0 {
-            item["shared_organization_id"] = json!(row.try_get::<i64>("shared_organization_id")?);
-        }
-        if let Some((_, key)) = parent(table) {
-            let id = row.try_get::<i64>(key)?;
-            if id > 0 {
-                item[key] = json!(id);
-            }
-        }
-        items.push(item);
-    }
-    Ok(items)
-}
-
-pub(super) async fn catalog() -> Result<Value, HttpError> {
-    Ok(
-        json!({"companies":names("admin_organizations").await?,"departments":names("admin_departments").await?,"positions":names("admin_positions").await?}),
-    )
-}
-
-pub(super) fn filter_members(
-    mut users: openrust::database::query::Builder<'static>,
-    catalog: &Value,
-    filter: &Value,
-) -> Result<openrust::database::query::Builder<'static>, HttpError> {
-    let (kind, value) = filter
-        .as_str()
-        .and_then(|s| s.split_once(':'))
-        .ok_or_else(|| openrust::abort(422))?;
-    let key = value
-        .parse::<i64>()
-        .ok()
-        .filter(|n| *n > 0)
-        .ok_or_else(|| openrust::abort(422))?;
-    let items = catalog[kind]
-        .as_array()
-        .ok_or_else(|| openrust::abort(422))?;
-    let node = items
-        .iter()
-        .find(|item| item["id"] == key)
-        .ok_or_else(|| openrust::abort(422))?;
-    let mut jobs = Db::table(ASSIGNMENTS)?.select(["user_id"]);
-    match kind {
-        "positions" => jobs = jobs.r#where("position_id", "=", key),
-        "companies" => {
-            let mut departments =
-                Db::table("admin_departments")?
-                    .select(["id"])
-                    .r#where("organization_id", "=", key);
-            jobs = jobs.where_in_sub("department_id", &mut departments)?;
-        }
-        "departments" => {
-            let mut children = BTreeMap::<i64, Vec<i64>>::new();
-            for item in items
-                .iter()
-                .filter(|d| d["organization_id"] == node["organization_id"])
-            {
-                if let (Some(parent), Some(id)) = (item["parent_id"].as_i64(), item["id"].as_i64())
-                {
-                    children.entry(parent).or_default().push(id);
-                }
-            }
-            let mut pending = vec![key];
-            let mut ids = std::collections::BTreeSet::new();
-            while let Some(id) = pending.pop() {
-                if ids.insert(id) {
-                    pending.extend(children.remove(&id).unwrap_or_default());
-                }
-            }
-            jobs = jobs.where_in("department_id", ids.into_iter().map(Into::into).collect());
-        }
-        _ => return Err(openrust::abort(422).into()),
-    }
-    users = users.where_in_sub("users.id", &mut jobs)?;
-    Ok(users)
-}
-
-pub(super) async fn assignments(ids: Vec<i64>) -> Result<BTreeMap<i64, Vec<Value>>, HttpError> {
-    let mut result = BTreeMap::<i64, Vec<Value>>::new();
-    if !ids.is_empty() {
-        for row in Db::table(ASSIGNMENTS)?
-            .where_in("user_id", ids.into_iter().map(Into::into).collect())
-            .order_by_column("department_id", "asc")
-            .order_by_column("position_id", "asc")
-            .get_rows()
-            .await?
-        {
-            result.entry(row.try_get("user_id")?).or_default().push(json!({"department":row.try_get::<i64>("department_id")?,"position":row.try_get::<i64>("position_id")?}));
-        }
-    }
-    Ok(result)
-}
-
-fn roster(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let (table, column) = table(request)?;
-        let record = id(request, "record")?;
-        if table == "admin_organizations"
-            || !Db::table(table)?
-                .r#where("id", "=", record)
-                .exists()
-                .await?
-        {
-            return Err(HttpError::NotFound);
-        }
-        // 只读名册包含操作人本人，用子查询避免同部门多岗重复。
-        let mut jobs = Db::table(ASSIGNMENTS)?
+/// 仅匹配与操作者至少共享一个启用分组的用户。未分组时不匹配任何人。
+pub const SHARED_GROUP: OwnerScope = OwnerScope {
+    mode: "custom:group",
+    label: "同一启用分组",
+    owners: |actor, _| {
+        let mut groups = Db::table("admin_group_members")?
+            .join_columns(
+                "admin_user_groups",
+                "admin_group_members.group_id",
+                "=",
+                "admin_user_groups.id",
+            )
+            .select(["admin_group_members.group_id"])
+            .r#where("admin_group_members.user_id", "=", actor)
+            .r#where("admin_user_groups.enabled", "=", 1_i64);
+        Ok(Db::table("admin_group_members")?
             .select(["user_id"])
-            .r#where(column, "=", record);
-        let members = Db::table("users")?.where_in_sub("id", &mut jobs)?;
-        crate::role_api::user_page(request, members).await
-    })
-}
+            .where_in_sub("group_id", &mut groups)?)
+    },
+};
 
-async fn member_counts(data: &mut Value, kind: &str, column: &str) -> Result<(), HttpError> {
-    let mut counts = BTreeMap::new();
-    let mut users = Db::table("users")?.select(["id"]);
-    for row in Db::table(ASSIGNMENTS)?
-        .where_in_sub("user_id", &mut users)?
-        .select([column])
-        .select_raw("COUNT(DISTINCT user_id) AS members", vec![])
-        .group_by([column])
-        .get_rows()
-        .await?
-    {
-        counts.insert(row.try_get::<i64>(column)?, row.try_get::<i64>("members")?);
+pub async fn manages_scopes(actor: &Value, abilities: &[String]) -> Result<bool, HttpError> {
+    if !abilities.iter().any(|v| v == "admin.roles.manage") {
+        return Ok(false);
     }
-    if let Some(items) = data[kind].as_array_mut() {
-        for item in items {
-            item["members"] = json!(
-                item["id"]
-                    .as_i64()
-                    .and_then(|id| counts.get(&id))
-                    .copied()
-                    .unwrap_or_default()
-            );
-        }
+    let Some(id) = actor.as_i64() else {
+        return Ok(false);
+    };
+    Ok(Db::table("admin_role_users")?
+        .join_columns(
+            "admin_roles",
+            "admin_roles.id",
+            "=",
+            "admin_role_users.role_id",
+        )
+        .r#where("admin_role_users.user_id", "=", id)
+        .r#where("admin_roles.name", "=", "administrator")
+        .exists()
+        .await?)
+}
+
+/// 返回角色策略允许的所有者编号查询。只用于收窄资源本身的范围。
+pub fn permitted_owners(
+    actor: i64,
+    path: &str,
+    operation: &str,
+) -> Result<Builder<'static>, HttpError> {
+    let mut roles = Db::table("admin_role_users")?
+        .select(["role_id"])
+        .r#where("user_id", "=", actor);
+    let mut rules = Db::table("admin_data_scopes")?
+        .select(["role_id"])
+        .r#where("resource", "=", path)
+        .r#where("operation", "=", operation)
+        .where_in_sub("role_id", &mut roles)?;
+    let mut own = rules.clone_query().r#where("mode", "=", "own");
+    let mut own_users = Db::table("users")?
+        .select(["id"])
+        .r#where("id", "=", actor)
+        .where_exists(&mut own)?;
+    let mut department = rules.clone_query().r#where("mode", "=", "department");
+    let mut peers = same_department(
+        Db::table("users")?.select(["id"]),
+        "id",
+        &Value::from(actor),
+    )?
+    .where_exists(&mut department)?;
+    let mut tree = rules.clone_query().r#where("mode", "=", "department_tree");
+    let mut descendants = department_tree(actor)?.where_exists(&mut tree)?;
+    let mut selected = rules.clone_query().r#where("mode", "=", "selected");
+    let mut departments = Db::table("admin_scope_departments")?
+        .select(["department_id"])
+        .r#where("resource", "=", path)
+        .r#where("operation", "=", operation)
+        .where_in_sub("role_id", &mut selected)?;
+    let mut assigned = Db::table(ASSIGNMENTS)?
+        .select(["user_id"])
+        .where_in_sub("department_id", &mut departments)?;
+    // 多角色取显式范围并集；无策略时沿用业务资源原先的授权。
+    let mut owners = Db::table("users")?
+        .select(["id"])
+        .where_not_exists(&mut rules)?;
+    // 只枚举当前资源登记的策略。策略下线后保留原规则，不回退到无规则状态。
+    let registry = App::get_container()?.make::<crate::resource::Registry>()?;
+    for custom in registry.owner_scopes(path) {
+        let mut enabled = rules.clone_query().r#where("mode", "=", custom.mode);
+        let mut candidates = (custom.owners)(actor, operation)?;
+        let mut matching = Db::table("users")?
+            .select(["id"])
+            .where_exists(&mut enabled)?
+            .where_in_sub("id", &mut candidates)?;
+        owners = owners.or_where_in_sub("id", &mut matching)?;
     }
-    Ok(())
+    let mut all = rules.r#where("mode", "=", "all");
+    Ok(owners
+        .or_where_exists(&mut all)?
+        .or_where_in_sub("id", &mut own_users)?
+        .or_where_in_sub("id", &mut peers)?
+        .or_where_in_sub("id", &mut descendants)?
+        .or_where_in_sub("id", &mut assigned)?)
 }
 
-fn set_default(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let target = id(request, "record")?;
-        let body = request.json_field(None).await?.unwrap_or_default();
-        let original = body["original"]
-            .as_i64()
-            .filter(|v| *v > 0 && body.as_object().is_some_and(|o| o.len() == 1))
-            .ok_or_else(|| openrust::abort(422))?;
-        let mut tx = Db::begin_transaction().await?;
-        let rows = tx
-            .table("admin_organizations")
-            .where_in("id", vec![original.into(), target.into()])
-            .order_by_column("id", "asc")
-            .lock_for_update()
-            .get_rows()
-            .await?;
-        let mut valid = false;
-        let mut enabled = None;
-        for row in rows {
-            let key = row.try_get::<i64>("id")?;
-            if key == original {
-                valid = row.try_get::<i64>("is_default")? == 1;
-            }
-            if key == target {
-                enabled = Some(row.try_get::<i64>("enabled")? == 1);
-            }
-        }
-        if !enabled.ok_or(HttpError::NotFound)? || !valid {
-            return Err(openrust::abort(409).into());
-        }
-        for (key, value) in [(original, 0_i64), (target, 1_i64)] {
-            tx.table("admin_organizations")
-                .r#where("id", "=", key)
-                .update(Values::new().set("is_default", value))
-                .await?;
-        }
-        tx.commit().await?;
-        #[cfg(feature = "activitylog")]
-        request
-            .parts_mut()
-            .extensions
-            .insert(openrust_admin::panel::ActionInfo(
-                "set_default",
-                vec![original, target],
-            ));
-        Ok(Response::no_content())
-    })
+/// SQL Server 不支持在 IN 子查询内声明递归公用表表达式。
+pub fn supports_department_tree() -> Result<bool, HttpError> {
+    Ok(Db::connection(None)?.driver() != openrust::database::Driver::SqlServer)
 }
 
-fn status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let (target, key) = table(request)?;
-        let record = id(request, "record")?;
-        let body = request.json_field(None).await?.unwrap_or_default();
-        let enabled = body["enabled"]
-            .as_bool()
-            .filter(|_| body.as_object().is_some_and(|v| v.len() == 1))
-            .ok_or_else(|| openrust::abort(422))?;
-        let mut tx = Db::begin_transaction().await?;
-        let row = tx
-            .table(target)
-            .r#where("id", "=", record)
-            .lock_for_update()
-            .first_row()
-            .await?
-            .ok_or(HttpError::NotFound)?;
-        // 禁止静默撤销任职或改变角色范围。岗位定义保留，重新启用后可继续分配。
-        if !enabled {
-            if target == "admin_organizations" && row.try_get::<i64>("is_default")? != 0 {
-                return Err(openrust::abort(409).into());
-            }
-            if target == "admin_departments" && row.try_get::<i64>("leader_id")? != 0 {
-                return Err(openrust::abort(409).into());
-            }
-            let references: &[(&str, &str)] = match target {
-                "admin_organizations" => &[
-                    ("admin_departments", key),
-                    ("admin_positions", "shared_organization_id"),
-                ],
-                "admin_positions" => &[(ASSIGNMENTS, key)],
-                _ => &[
-                    ("admin_departments", "parent_id"),
-                    (ASSIGNMENTS, "department_id"),
-                    ("admin_scope_departments", "department_id"),
-                ],
-            };
-            for &(table, column) in references {
-                if tx
-                    .table(table)
-                    .r#where(column, "=", record)
-                    .exists()
-                    .await?
-                {
-                    return Err(openrust::abort(409).into());
-                }
-            }
-        }
-        tx.table(target)
-            .r#where("id", "=", record)
-            .update(Values::new().set("enabled", i64::from(enabled)))
-            .await?;
-        tx.commit().await?;
-        #[cfg(feature = "activitylog")]
-        request
-            .parts_mut()
-            .extensions
-            .insert(openrust_admin::panel::ActionInfo(
-                match (target, enabled) {
-                    ("admin_organizations", true) => "enable_company",
-                    ("admin_organizations", false) => "disable_company",
-                    ("admin_positions", true) => "enable_position",
-                    ("admin_positions", false) => "disable_position",
-                    (_, true) => "enable",
-                    (_, false) => "disable",
-                },
-                vec![record],
-            ));
-        Ok(Response::no_content())
-    })
+/// 在资源语句内按当前任职展开，不缓存用户或下级编号。多岗重叠时按部门去重。
+fn department_tree(actor: i64) -> Result<Builder<'static>, HttpError> {
+    let members = Db::table(ASSIGNMENTS)?.select(["user_id"]);
+    if !supports_department_tree()? {
+        return Ok(members.where_raw("1 = 0", vec![]));
+    }
+    let grammar = members.get_grammar()?;
+    let departments = grammar.table("admin_departments")?;
+    let assignments = grammar.table(ASSIGNMENTS)?;
+    Ok(members.where_raw(
+        &format!(
+            "department_id IN (
+            WITH RECURSIVE branch(id, organization_id) AS (
+                SELECT d.id, d.organization_id FROM {departments} d
+                JOIN {assignments} a ON a.department_id = d.id WHERE a.user_id = ?
+                UNION
+                SELECT d.id, d.organization_id FROM {departments} d
+                JOIN branch b ON d.parent_id = b.id AND d.organization_id = b.organization_id
+                WHERE b.organization_id > 0
+            ) SELECT id FROM branch
+        )"
+        ),
+        vec![actor.into()],
+    ))
 }
-
-fn leader(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let department = id(request, "record")?;
-        let data = request.json_field(None).await?.unwrap_or_default();
-        let number = |key: &str| {
-            data[key]
-                .as_i64()
-                .filter(|v| *v >= 0)
-                .ok_or_else(|| openrust::abort(422))
-        };
-        let target = number("leader_id")?;
-        let original = number("original")?;
-        if data.as_object().is_none_or(|obj| obj.len() != 2) {
-            return Err(openrust::abort(422).into());
-        }
-        let mut tx = Db::begin_transaction().await?;
-        // 与任职增减共用部门行锁，禁止在交接期间移除最后的直属岗位。
-        let current = tx
-            .table("admin_departments")
-            .r#where("id", "=", department)
-            .lock_for_update()
-            .first_row()
-            .await?
-            .ok_or(HttpError::NotFound)?;
-        if current.try_get::<i64>("leader_id")? != original {
-            return Err(openrust::abort(409).into());
-        }
-        if target != 0 && current.try_get::<i64>("enabled")? == 0 {
-            return Err(openrust::abort(409).into());
-        }
-        if target != 0
-            && (!tx
-                .table("users")
-                .r#where("id", "=", target)
-                .exists()
-                .await?
-                || !tx
-                    .table(ASSIGNMENTS)
-                    .r#where("department_id", "=", department)
-                    .r#where("user_id", "=", target)
-                    .exists()
-                    .await?)
-        {
-            return Err(openrust::abort(422).into());
-        }
-        tx.table("admin_departments")
-            .r#where("id", "=", department)
-            .update(Values::new().set("leader_id", target))
-            .await?;
-        tx.commit().await?;
-        #[cfg(feature = "activitylog")]
-        request
-            .parts_mut()
-            .extensions
-            .insert(openrust_admin::panel::ActionInfo(
-                if target == 0 {
-                    "clear_leader"
-                } else {
-                    "set_leader"
-                },
-                vec![original, target]
-                    .into_iter()
-                    .filter(|id| *id > 0)
-                    .collect(),
-            ));
-        Ok(Response::no_content())
-    })
-}
-
-fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let mut data = catalog().await?;
-        let mut ids = Db::table("admin_departments")?
-            .select(["leader_id"])
-            .r#where("leader_id", ">", 0_i64);
-        let mut leaders = BTreeMap::new();
-        for row in Db::table("users")?
-            .select(["id", "name"])
-            .where_in_sub("id", &mut ids)?
-            .get_rows()
-            .await?
-        {
-            leaders.insert(row.try_get::<i64>("id")?, row.try_get::<String>("name")?);
-        }
-        if let Some(departments) = data["departments"].as_array_mut() {
-            for d in departments {
-                d["leader_name"] = json!(d["leader_id"].as_i64().and_then(|id| leaders.get(&id)));
-            }
-        }
-        member_counts(&mut data, "departments", "department_id").await?;
-        member_counts(&mut data, "positions", "position_id").await?;
-        data["assignments"] = json!([]);
-        if let Some(value) = request.query(Some("user"))? {
-            let user = value
-                .as_str()
-                .and_then(|s| s.parse::<i64>().ok())
-                .filter(|n| *n > 0)
-                .ok_or_else(|| openrust::abort(422))?;
-            data["assignments"] = json!(
-                assignments(vec![user])
-                    .await?
-                    .remove(&user)
-                    .unwrap_or_default()
-            );
-        }
-        Response::json(StatusCode::OK, ApiResult::success(data))
-    })
-}
-
-fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let (table, _) = table(request)?;
-        let record = request
-            .route("record")
-            .map(|_| id(request, "record"))
-            .transpose()?;
-        let data = request
-            .json_field(None)
-            .await?
-            .ok_or_else(|| openrust::abort(422))?;
-        let relation = parent(table);
-        if data.as_object().is_none_or(|obj| {
-            obj.keys().any(|k| {
-                k != "name"
-                    && !(table == "admin_departments"
-                        && matches!(k.as_str(), "parent_id" | "sort_order"))
-                    && relation.is_none_or(|(_, key)| key != k)
-            })
-        }) {
-            return Err(openrust::abort(422).into());
-        }
-        let sort = data
-            .get("sort_order")
-            .map(|value| {
-                value
-                    .as_i64()
-                    .filter(|v| (0..=999999).contains(v))
-                    .ok_or_else(|| openrust::abort(422))
-            })
-            .transpose()?;
-        let superior = data
-            .get("parent_id")
-            .map(|v| {
-                v.as_i64()
-                    .filter(|id| *id >= 0)
-                    .ok_or_else(|| openrust::abort(422))
-            })
-            .transpose()?;
-        let mut requested = relation
-            .and_then(|(_, key)| data.get(key))
-            .map(|value| {
-                value
-                    .as_i64()
-                    .filter(|v| *v > 0)
-                    .ok_or_else(|| openrust::abort(422))
-            })
-            .transpose()?;
-        let values = Validator::make(
-            Data::new(data)?,
-            RuleSet::parse([("name", "required|string|max:100")])?,
-        )?
-        .validate()
-        .await?
-        .into_value();
-        let name = values["name"]
-            .as_str()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| openrust::abort(422))?;
-        let mut tx = Db::begin_transaction().await?;
-        let mut values = Values::new().set("name", name.to_owned());
-        if record.is_none() && requested.is_none() && relation.is_some() {
-            let default = tx
-                .table("admin_organizations")
-                .r#where("is_default", "=", 1_i64)
-                .r#where("enabled", "=", 1_i64)
-                .lock_for_update()
-                .first_row()
-                .await?
-                .ok_or_else(|| openrust::abort(409))?
-                .try_get::<i64>("id")?;
-            if table == "admin_departments" {
-                requested = Some(default);
-            } else {
-                // 旧客户端创建无部门岗位时，限定在创建时的默认组织内共享。
-                values = values.set("shared_organization_id", default);
-            }
-        } else if let (Some((parent_table, _)), Some(id)) = (relation, requested) {
-            let parent = tx
-                .table(parent_table)
-                .r#where("id", "=", id)
-                .lock_for_update()
-                .first_row()
-                .await?
-                .ok_or(HttpError::NotFound)?;
-            if parent.try_get::<i64>("enabled")? == 0 {
-                return Err(openrust::abort(409).into());
-            }
-        }
-        // 与多级分类相同，按主键顺序锁定拓扑，再校验移动后的祖先链。
-        let mut departments = BTreeMap::new();
-        if table == "admin_departments" {
-            for row in tx
-                .table(table)
-                .select(["id", "organization_id", "parent_id", "enabled"])
-                .order_by_column("id", "asc")
-                .lock_for_update()
-                .get_rows()
-                .await?
-            {
-                departments.insert(
-                    row.try_get::<i64>("id")?,
-                    (
-                        row.try_get::<i64>("organization_id")?,
-                        row.try_get::<i64>("parent_id")?,
-                        row.try_get::<i64>("enabled")? != 0,
-                    ),
-                );
-            }
-        }
-        let existing = if let Some(id) = record {
-            Some(
-                tx.table(table)
-                    .r#where("id", "=", id)
-                    .lock_for_update()
-                    .first_row()
-                    .await?
-                    .ok_or(HttpError::NotFound)?,
-            )
-        } else {
-            None
-        };
-        let mut scope = None;
-        if let Some(sort) = sort {
-            values = values.set("sort_order", sort);
-        }
-        if let Some((_, key)) = relation {
-            let previous = existing
-                .as_ref()
-                .map(|row| row.try_get::<i64>(key))
-                .transpose()?
-                .unwrap_or(0);
-            let target = requested.unwrap_or(previous);
-            if table == "admin_positions" && target != 0 {
-                values = values.set("shared_organization_id", 0_i64);
-            }
-            if table == "admin_departments" {
-                let parent_id = superior
-                    .or_else(|| record.and_then(|id| departments.get(&id).map(|d| d.1)))
-                    .unwrap_or(0);
-                let mut cursor = parent_id;
-                let mut visited = std::collections::BTreeSet::new();
-                while cursor != 0 {
-                    let &(organization, next, enabled) = departments
-                        .get(&cursor)
-                        .ok_or_else(|| openrust::abort(422))?;
-                    if !enabled {
-                        return Err(openrust::abort(409).into());
-                    }
-                    if target == 0
-                        || organization != target
-                        || Some(cursor) == record
-                        || !visited.insert(cursor)
-                    {
-                        return Err(openrust::abort(422).into());
-                    }
-                    cursor = next;
-                }
-                if previous != target
-                    && record.is_some_and(|id| departments.values().any(|d| d.1 == id))
-                {
-                    return Err(openrust::abort(409).into());
-                }
-                values = values.set("parent_id", parent_id);
-            }
-            if let Some(id) = record
-                && previous != target
-            {
-                let conflict = if table == "admin_positions" {
-                    tx.table(ASSIGNMENTS)
-                        .r#where("position_id", "=", id)
-                        .r#where("department_id", "<>", target)
-                        .lock_for_update()
-                        .first_row()
-                        .await?
-                        .is_some()
-                } else {
-                    previous != 0
-                        && tx
-                            .table(ASSIGNMENTS)
-                            .r#where("department_id", "=", id)
-                            .lock_for_update()
-                            .first_row()
-                            .await?
-                            .is_some()
-                };
-                if conflict {
-                    return Err(openrust::abort(409).into());
-                }
-            }
-            scope = Some((key, target));
-            values = values.set(key, target);
-        }
-        let mut duplicate = tx.table(table).r#where("name", "=", name);
-        if let Some((key, target)) = scope {
-            duplicate = duplicate.r#where(key, "=", target);
-        }
-        if let Some(record) = record {
-            duplicate = duplicate.r#where("id", "!=", record);
-        }
-        if duplicate.exists().await? {
-            return Err(openrust::abort(409).into());
-        }
-        let (status, record) = if let Some(record) = record {
-            tx.table(table)
-                .r#where("id", "=", record)
-                .update(values)
-                .await?;
-            (StatusCode::OK, record)
-        } else {
-            (
-                StatusCode::CREATED,
-                tx.table(table).insert_get_id(values, "id").await?,
-            )
-        };
-        tx.commit().await?;
-        Response::json(status, ApiResult::success(json!({"id":record})))
-    })
-}
-
-fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let (table, key) = table(request)?;
-        let record = id(request, "record")?;
-        let mut tx = Db::begin_transaction().await?;
-        let row = tx
-            .table(table)
-            .r#where("id", "=", record)
-            .lock_for_update()
-            .first_row()
-            .await?
-            .ok_or(HttpError::NotFound)?;
-        if table == "admin_organizations"
-            && (row.try_get::<i64>("is_default")? != 0
-                || tx
-                    .table("admin_positions")
-                    .r#where("shared_organization_id", "=", record)
-                    .exists()
-                    .await?)
-        {
-            return Err(openrust::abort(409).into());
-        }
-        if table == "admin_departments"
-            && tx
-                .table(table)
-                .r#where("parent_id", "=", record)
-                .lock_for_update()
-                .first_row()
-                .await?
-                .is_some()
-        {
-            return Err(openrust::abort(409).into());
-        }
-        let references: &[&str] = match table {
-            "admin_organizations" => &["admin_departments"],
-            "admin_departments" => &["admin_positions", ASSIGNMENTS, "admin_scope_departments"],
-            _ => &[ASSIGNMENTS],
-        };
-        for child in references {
-            if tx
-                .table(child)
-                .r#where(key, "=", record)
-                .lock_for_update()
-                .first_row()
-                .await?
-                .is_some()
-            {
-                return Err(openrust::abort(409).into());
-            }
-        }
-        tx.table(table).r#where("id", "=", record).delete().await?;
-        tx.commit().await?;
-        Ok(Response::no_content())
-    })
-}
-
-fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let user = id(request, "user")?;
-        let department = id(request, "department")?;
-        let position = id(request, "position")?;
-        let actor = openrust::auth::user_id(request)
-            .await?
-            .and_then(|(id, _)| id.as_i64())
-            .ok_or_else(|| openrust::abort(403))?;
-        if actor == user {
-            return Err(openrust::abort(403).into());
-        }
-        let mut tx = Db::begin_transaction().await?;
-        let mut organization = 0;
-        let mut is_leader = false;
-        for (table, record) in [
-            ("admin_departments", department),
-            ("admin_positions", position),
-            ("users", user),
-        ] {
-            let row = tx
-                .table(table)
-                .r#where("id", "=", record)
-                .lock_for_update()
-                .first_row()
-                .await?
-                .ok_or(HttpError::NotFound)?;
-            if table != "users" && request.method() == "PUT" && row.try_get::<i64>("enabled")? == 0
-            {
-                return Err(openrust::abort(409).into());
-            }
-            if table == "admin_departments" {
-                organization = row.try_get::<i64>("organization_id")?;
-                is_leader = row.try_get::<i64>("leader_id")? == user;
-            }
-            if table == "admin_positions" && request.method() == "PUT" {
-                let bound = row.try_get::<i64>("department_id")?;
-                if (bound == 0 && row.try_get::<i64>("shared_organization_id")? != organization)
-                    || (bound != 0 && bound != department)
-                {
-                    return Err(openrust::abort(422).into());
-                }
-            }
-        }
-        if request.method() == "DELETE" {
-            if is_leader
-                && !tx
-                    .table(ASSIGNMENTS)
-                    .r#where("user_id", "=", user)
-                    .r#where("department_id", "=", department)
-                    .r#where("position_id", "<>", position)
-                    .exists()
-                    .await?
-            {
-                return Err(openrust::abort(409).into());
-            }
-            tx.table(ASSIGNMENTS)
-                .r#where("user_id", "=", user)
-                .r#where("department_id", "=", department)
-                .r#where("position_id", "=", position)
-                .delete()
-                .await?;
-        } else {
-            tx.table(ASSIGNMENTS)
-                .insert_or_ignore(&[BTreeMap::from([
-                    ("user_id".into(), user.into()),
-                    ("department_id".into(), department.into()),
-                    ("position_id".into(), position.into()),
-                ])])
-                .await?;
-        }
-        tx.commit().await?;
-        Ok(Response::no_content())
-    })
+/// 按数据所有者列过滤，只返回与当前用户至少同属一个部门的成员记录。
+pub fn same_department(
+    query: Builder<'static>,
+    owner: &str,
+    actor: &Value,
+) -> Result<Builder<'static>, HttpError> {
+    let actor = actor
+        .as_i64()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| openrust::abort(403))?;
+    let mut departments = Db::table(ASSIGNMENTS)?
+        .select(["department_id"])
+        .r#where("user_id", "=", actor);
+    let mut users = Db::table(ASSIGNMENTS)?
+        .select(["user_id"])
+        .where_in_sub("department_id", &mut departments)?;
+    Ok(query.where_in_sub(owner, &mut users)?)
 }

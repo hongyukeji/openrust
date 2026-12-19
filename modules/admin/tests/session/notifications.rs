@@ -2,7 +2,7 @@ use super::*;
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     notifications::{
-        DatabaseNotification, Notifiable, Notification, NotificationResult,
+        Notifiable, Notification, NotificationResult,
         channels::{Channel, DatabaseChannel},
         messages::DatabaseMessage,
     },
@@ -49,7 +49,6 @@ fn deliver(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 
 pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    openrust_admin::register_notifications(router)?;
     router.get("/fixture-send", deliver);
     Ok(())
 }
@@ -62,14 +61,6 @@ async fn inbox() -> TestApp {
         .await
         .unwrap()
         .connection(None)
-        .unwrap();
-    db.get_schema_builder()
-        .create("notifications", |table| {
-            DatabaseNotification::schema(table, |table| {
-                table.unsigned_big_integer("notifiable_id");
-            })
-        })
-        .await
         .unwrap();
     app.get("/api/fixture-send")
         .await
@@ -86,13 +77,13 @@ async fn inbox_preview() {
 }
 
 #[tokio::test]
-async fn notifications_are_opt_in_and_scoped_to_the_recipient() {
-    let mut disabled = application().await;
-    disabled
+async fn notifications_are_built_in_and_scoped_to_the_recipient() {
+    let mut guest = application().await;
+    guest
         .get("/api/admin/v1/notifications")
         .await
         .unwrap()
-        .assert_status(404);
+        .assert_status(401);
     let mut app = inbox().await;
     let admin = Client::login(&mut app, "admin@example.test").await;
     let get = || admin.request("GET", "notifications?unread=1", json!({}));

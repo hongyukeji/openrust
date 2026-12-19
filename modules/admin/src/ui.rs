@@ -27,7 +27,7 @@ fn attribute(value: &str) -> String {
 fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         // 访客使用同一个页面登录，资源接口仍逐次验证身份和权限。
-        if Auth::user(request).await?.is_some() && !openrust_admin::panel::allowed(request).await? {
+        if Auth::user(request).await?.is_some() && !crate::panel::allowed(request).await? {
             return Err(openrust::abort(403).into());
         }
         let resource = request.route("resource").unwrap_or_default();
