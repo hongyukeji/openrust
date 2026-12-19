@@ -19,6 +19,57 @@ use crate::{
 };
 
 const PREFIX: &str = "queue.outbox.v1:";
+const RECEIPTS: &str = "queue_outbox_receipts";
+
+/// 业务事务已提交的证据，不代表中继或下游已完成。
+pub struct ReceiptTable;
+
+impl Migration for ReceiptTable {
+    fn up<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            context
+                .get_schema_builder()
+                .create(RECEIPTS, |table| {
+                    table.string("event_key", 64).primary();
+                    table.string("fingerprint", 64);
+                    table.string("message_id", 36);
+                    table.timestamp("staged_at", None).use_current();
+                })
+                .await
+        })
+    }
+    fn down<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            if let Some(query) = context.query_table(RECEIPTS)
+                && query.exists().await?
+            {
+                return Err(DatabaseError::InvalidMigration("仍有发件箱业务收据"));
+            }
+            context.get_schema_builder().drop_if_exists(RECEIPTS).await
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Staged {
+    New(JobId),
+    Existing(JobId),
+}
+
+fn digest(bytes: &[u8]) -> String {
+    use aws_lc_rs::digest::{SHA256, digest};
+    digest(&SHA256, bytes)
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 /// 生产端和中继 Worker 注册相同的固定路由。消息正文不能选择处理器或目标队列。
 pub struct Outbox {
@@ -73,24 +124,147 @@ impl Outbox {
         tx: &mut Transaction,
         data: impl serde::Serialize,
     ) -> QueueResult<JobId> {
+        self.enqueue(
+            tx,
+            super::new_id()?,
+            serde_json::to_value(data).map_err(backend)?,
+        )
+        .await
+    }
+
+    fn identity(
+        &self,
+        key: &str,
+        data: impl serde::Serialize,
+    ) -> QueueResult<(String, String, serde_json::Value)> {
+        if key.trim().is_empty() || key.len() > 1024 || key.chars().any(char::is_control) {
+            return Err(QueueError::InvalidConfiguration);
+        }
+        let mut data = serde_json::to_value(data).map_err(backend)?;
+        data.sort_all_objects();
+        let fingerprint = digest(&serde_json::to_vec(&(&self.name, &data)).map_err(backend)?);
+        Ok((digest(key.as_bytes()), fingerprint, data))
+    }
+
+    /// 提交结果未知时，从独立写库会话核对已提交收据，不发布任务。
+    pub async fn receipt(
+        &self,
+        key: &str,
+        data: impl serde::Serialize,
+    ) -> QueueResult<Option<JobId>> {
+        let (key, fingerprint, _) = self.identity(key, data)?;
         let manager = self
             .manager
             .upgrade()
             .ok_or(QueueError::InvalidConfiguration)?;
+        let row = manager
+            .outbox_connection(&self.source)?
+            .outside_transaction()
+            .table(RECEIPTS)
+            .use_write_pdo()
+            .r#where("event_key", "=", key.as_str())
+            .first_row()
+            .await
+            .map_err(backend)?;
+        row.map(|row| Self::read_receipt(&row, &fingerprint))
+            .transpose()
+    }
+
+    fn read_receipt(row: &crate::database::Row, fingerprint: &str) -> QueueResult<JobId> {
+        use crate::database::Value;
+        let (Some(Value::Text(saved)), Some(Value::Text(original))) =
+            (row.get("fingerprint"), row.get("message_id"))
+        else {
+            return Err(QueueError::InvalidPayload);
+        };
+        if saved != fingerprint {
+            return Err(QueueError::OutboxKeyConflict);
+        }
+        original.parse().map_err(backend)
+    }
+
+    /// 同库全局业务键。先领取再写业务数据，已有收据时跳过业务操作。
+    pub async fn stage_once(
+        &self,
+        tx: &mut Transaction,
+        key: &str,
+        data: impl serde::Serialize,
+    ) -> QueueResult<Staged> {
+        let manager = self
+            .manager
+            .upgrade()
+            .ok_or(QueueError::InvalidConfiguration)?;
+        if tx.transaction_level() == 0 || !tx.belongs_to(&manager.outbox_connection(&self.source)?)
+        {
+            return Err(QueueError::InvalidConfiguration);
+        }
+        let (key, fingerprint, data) = self.identity(key, data)?;
         let id = super::new_id()?;
-        let payload = Payload::new(
-            &self.name,
-            serde_json::json!({"id":id,"data":serde_json::to_value(data).map_err(backend)?}),
-        )?
-        .with_options(JobOptions {
-            max_tries: Some(12),
-            backoff: vec![
-                Duration::from_secs(1),
-                Duration::from_secs(10),
-                Duration::from_secs(60),
-            ],
-            ..Default::default()
-        });
+        let mut inner = tx.begin().await.map_err(backend)?;
+        let row = Record::from([
+            ("event_key".into(), key.as_str().into()),
+            ("fingerprint".into(), fingerprint.as_str().into()),
+            ("message_id".into(), id.as_str().into()),
+        ]);
+        // 只更新主键以串行化竞争者，保留首个事务的消息标识与内容摘要。
+        inner
+            .table(RECEIPTS)
+            .upsert(&[row], &["event_key"], Some(&["event_key"]))
+            .await
+            .map_err(backend)?;
+        let receipt = inner
+            .table(RECEIPTS)
+            .r#where("event_key", "=", key.as_str())
+            .lock_for_update()
+            .first_row()
+            .await
+            .map_err(backend)?
+            .ok_or(QueueError::InvalidPayload)?;
+        let original = match Self::read_receipt(&receipt, &fingerprint) {
+            Ok(original) => original,
+            Err(error) => {
+                inner.rollback().await.map_err(backend)?;
+                return Err(error);
+            }
+        };
+        let result = if original.to_string() == id {
+            Staged::New(self.enqueue(&mut inner, id, data).await?)
+        } else {
+            Staged::Existing(original)
+        };
+        inner.commit().await.map_err(backend)?;
+        Ok(result)
+    }
+
+    /// 中继队列的待执行、延迟、已领取及最早等待时间；多个路由共享队列时返回合计。
+    pub async fn backlog(&self) -> QueueResult<Option<super::QueueSizes>> {
+        self.manager
+            .upgrade()
+            .ok_or(QueueError::InvalidConfiguration)?
+            .sizes(&self.source, &self.relay)
+            .await
+    }
+
+    async fn enqueue(
+        &self,
+        tx: &mut Transaction,
+        id: String,
+        data: serde_json::Value,
+    ) -> QueueResult<JobId> {
+        let manager = self
+            .manager
+            .upgrade()
+            .ok_or(QueueError::InvalidConfiguration)?;
+        let payload = Payload::new(&self.name, serde_json::json!({"id":id,"data":data}))?
+            .with_options(JobOptions {
+                max_tries: Some(12),
+                backoff: vec![
+                    Duration::from_secs(1),
+                    Duration::from_secs(10),
+                    Duration::from_secs(60),
+                ],
+                ..Default::default()
+            });
         let options = DispatchOptions {
             connection: Some(self.source.clone()),
             queue: Some(self.relay.clone()),

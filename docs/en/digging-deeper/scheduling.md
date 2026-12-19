@@ -134,6 +134,8 @@ Nested groups inherit the outer settings. A nested group or individual task can 
 
 ## Preventing overlaps and selecting one server
 
+For a named foreground async callback, `event.without_overlapping_renewing(30.seconds())?` checks ownership before the hooks and renews the lease every ten seconds. A timeout, cache error or lost lease stops polling the callback and fails the task. This cannot interrupt blocking code, detached work or effects already sent. Use a database fence for writes that must reject stale owners. This option does not cover commands, background processes or queued jobs.
+
 `without_overlapping()` holds a cache lock during execution and releases it on completion, including task errors. Its default lease is 24 hours. Import `openrust::time::ToSpan` and call `without_overlapping_for(10.minutes())?` to set a different lease. Standard durations and integer minutes are also accepted. The lease must be positive. `on_one_runner()` elects one runner for an event in each minute. Give a callback or job a stable, distinct `name` before enabling either mutex.
 
 `on_one_server()` remains an alias. Use `environments(["production", "staging"])` on a task or a group to restrict where it runs. An empty list allows all environments.

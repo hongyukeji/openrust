@@ -4390,6 +4390,48 @@ async fn clock_fixture() -> (
 }
 
 #[tokio::test]
+async fn artisan_worker_round_robin_rotates_after_a_claim_and_skips_paused_queues() {
+    for (fair, paused, remaining_low) in [(false, false, 1), (true, false, 0), (true, true, 1)] {
+        let (root, app, db) = clock_fixture().await;
+        let (address, server) = serve_dispatch(app).await;
+        for name in ["control_default", "control_default", "control_low"] {
+            request(address, name).await;
+        }
+        if paused {
+            run(root.path(), &["queue:pause", "low"]).await;
+        }
+        let mut args = vec![
+            "queue:work",
+            "--queue=empty,default,low",
+            "--max-jobs=2",
+            "--stop-when-empty",
+        ];
+        if fair {
+            args.push("--round-robin");
+        }
+        run(root.path(), &args).await;
+        assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+        assert_eq!(
+            db.table("jobs")
+                .r#where("queue", "=", "low")
+                .count()
+                .await
+                .unwrap(),
+            remaining_low
+        );
+        assert_eq!(
+            db.table("receipts")
+                .r#where("name", "=", "control_low")
+                .count()
+                .await
+                .unwrap(),
+            1 - remaining_low
+        );
+        server.abort();
+    }
+}
+
+#[tokio::test]
 async fn http_dispatch_preserves_retry_deadline_across_worker_clock_rollback() {
     use openrust::support::{Date, DateFactory, DateTimezone};
     let (root, app, db) = clock_fixture().await;
@@ -4632,23 +4674,20 @@ async fn verify_database_claim_during_shutdown(root: &Path, database: Json, driv
     verify_worker_claim_during_shutdown(root, &app, "QUEUE_WORKER_HOLD_DATABASE_CLAIM").await;
 }
 
-#[cfg(unix)]
-#[tokio::test]
 #[cfg(feature = "redis")]
-async fn artisan_worker_finishes_a_redis_claim_during_shutdown() {
-    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
-        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
-        return;
-    };
-    let port: u16 = port.parse().unwrap();
+async fn redis_worker_fixture(port: u16) -> (tempfile::TempDir, Application, String) {
     let root = tempfile::tempdir().unwrap();
     let prefix = format!("worker-claim:{:016x}:", fastrand::u64(..));
+    let database = std::env::var("TEST_FAILED_RETRY_URL").map_or_else(
+        |_| json!({"driver":"sqlite","database":"fixture.sqlite"}),
+        |url| json!({"url":url, "prefix":"retry_race_"}),
+    );
     std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
     std::fs::write(
         root.path().join("queue-fixture.json"),
         json!({
             "app": {"locale":"en"},
-            "database": {"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}},
+            "database": {"default":"worker","connections":{"worker":database},
                 "redis":{"options":{"prefix":prefix},"default":{"port":port}}},
             "cache": {"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
             "queue": {"default":"redis","connections":{"redis":{"driver":"redis","retry_after":30,"block_for":0}},
@@ -4664,6 +4703,77 @@ async fn artisan_worker_finishes_a_redis_claim_during_shutdown() {
         .connection(None)
         .unwrap();
     prepare_worker_tables(&db).await;
+    (root, app, prefix)
+}
+
+#[cfg(feature = "redis")]
+#[tokio::test]
+async fn competing_redis_retries_claim_the_database_failure_before_publishing() {
+    use openrust::queue::failed::{FailedJob, FailedJobProviderInterface};
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
+        return;
+    };
+    let (_root, app, _prefix) = redis_worker_fixture(port.parse().unwrap()).await;
+    let failures = app
+        .container()
+        .get::<dyn FailedJobProviderInterface>("queue.failer")
+        .unwrap();
+    let manager = app.container().make::<QueueManager>().unwrap();
+    let queue = manager.connection(None).unwrap();
+    let payload = Payload::new("control_default", ()).unwrap();
+    let job = FailedJob {
+        id: payload.uuid().into(),
+        connection: "redis".into(),
+        queue: "default".into(),
+        payload,
+        exception: "temporary".into(),
+        failed_at: "2026-12-19 00:00:00".into(),
+    };
+    failures.log(&job).await.unwrap();
+    let stale = FailedJob {
+        exception: "TEMPORARY".into(),
+        ..job.clone()
+    };
+    assert!(
+        !manager
+            .retry_failed(&*failures, &stale.id, &stale)
+            .await
+            .unwrap()
+    );
+    assert!(failures.ids(Some("DEFAULT")).await.unwrap().is_empty());
+    assert_eq!(queue.size(None).await.unwrap(), 0);
+    let retry = || manager.retry_failed(&*failures, &job.id, &job);
+    let (first, second) = tokio::join!(retry(), retry());
+    assert_ne!(first.unwrap(), second.unwrap());
+    assert!(!retry().await.unwrap());
+    assert!(failures.find(&job.id).await.unwrap().is_none());
+    assert_eq!(queue.size(None).await.unwrap(), 1);
+    queue.clearable().unwrap().clear("default").await.unwrap();
+    let bad = FailedJob {
+        queue: String::new(),
+        ..job
+    };
+    failures.log(&bad).await.unwrap();
+    assert!(
+        manager
+            .retry_failed(&*failures, &bad.id, &bad)
+            .await
+            .is_err()
+    );
+    assert!(failures.find(&bad.id).await.unwrap().is_some());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[cfg(feature = "redis")]
+async fn artisan_worker_finishes_a_redis_claim_during_shutdown() {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
+        return;
+    };
+    let port: u16 = port.parse().unwrap();
+    let (root, app, prefix) = redis_worker_fixture(port).await;
     verify_worker_claim_during_shutdown(root.path(), &app, "QUEUE_WORKER_HOLD_REDIS_CLAIM").await;
     let manager = app.container().make::<QueueManager>().unwrap();
     let queue = manager.connection(None).unwrap();

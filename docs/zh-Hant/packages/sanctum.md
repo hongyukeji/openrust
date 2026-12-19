@@ -58,6 +58,8 @@ SQLite、MySQL 與 PostgreSQL 均支援與遷移、模型中繼資料相符的�
 
 ## 保護路由與檢查能力 {#protecting-routes}
 
+`TokenAuthenticated` 事件後，Guard 在將權杖附加到請求前透過寫入端複核。權杖已刪除，或歸屬、摘要、名稱、能力、建立時間、到期時間發生變化時拒絕驗證，即使 `sanctum.last_used_at` 為 `false` 也會檢查。不能僅憑該事件判定請求已通過驗證。複核不會中止已通過檢查的請求。
+
 在受保護的路由加上 `auth:sanctum`，以 `Authorization: Bearer <token>` 傳送憑證。憑證無效、到期或已撤銷時回傳 HTTP 401。`abilities:reports:read,reports:write` 要求具備兩項能力，`ability:reports:read,reports:write` 要求具備任一項。權杖已通過驗證但缺少能力時回傳 HTTP 403。
 
 ```rust

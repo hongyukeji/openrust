@@ -838,6 +838,71 @@ async fn workflow_recovery_pages_skip_broken_routes_and_preview_without_writes()
         tail.iter().map(|r| r.id).collect::<Vec<_>>(),
         vec![notified]
     );
+    let [broken, healthy] = std::array::from_fn(|_| RunId::generate());
+    for id in [broken, healthy] {
+        let mut input = run(id, now);
+        if id == broken {
+            input.connection = "removed-connection".into();
+        }
+        store.create(input).await.unwrap();
+        let Claim::Claimed { lease, .. } = store.claim(id, Duration::from_secs(60)).await.unwrap()
+        else {
+            panic!("无法领取")
+        };
+        let mut step = Entry::pending(Kind::Step, "private-step", now);
+        step.status = EntryStatus::Failed;
+        assert!(store.record(id, &lease, step).await.unwrap());
+        store
+            .release(
+                id,
+                &lease,
+                Outcome::Failed {
+                    error: "private-error".into(),
+                },
+                now,
+            )
+            .await
+            .unwrap();
+    }
+    let ids = [
+        broken.to_string(),
+        healthy.to_string(),
+        healthy.to_string(),
+        good.to_string(),
+    ];
+    let preview = app
+        .artisan([
+            "workflow:retry",
+            "--json",
+            "--dry-run",
+            &ids[0],
+            &ids[1],
+            &ids[2],
+            &ids[3],
+            "private-invalid",
+        ])
+        .await;
+    preview.assert_exit_code(1);
+    assert!(!preview.stdout.contains("private"));
+    let row: serde_json::Value = serde_json::from_str(&preview.stdout).unwrap();
+    assert_eq!(row["accepted_ids"], json!([broken, healthy]));
+    assert_eq!(row["invalid_count"], 1);
+    assert_eq!(row["rejected_ids"], json!([good]));
+    assert_eq!(store.entries(healthy).await.unwrap().len(), 1);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 3);
+    let result = app
+        .artisan(["workflow:retry", "--json", &ids[0], &ids[1], &ids[2]])
+        .await;
+    result.assert_exit_code(1);
+    let row: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(row["accepted_ids"], json!([healthy]));
+    assert_eq!(row["pending_ids"], json!([broken]));
+    assert_eq!(
+        store.find(broken).await.unwrap().unwrap().status,
+        Status::Pending
+    );
+    assert!(store.entries(healthy).await.unwrap().is_empty());
+    assert_eq!(db.table("jobs").count().await.unwrap(), 4);
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
@@ -2386,6 +2451,153 @@ async fn verify_workflow_unique_start_automatic_tokens_and_purge<const DATABASE:
             .await
             .assert_successful();
     }
+}
+
+#[tokio::test]
+async fn workflow_compensation_survives_retries_without_repeating_forward_effects() {
+    use openrust::{
+        database::migrations::MigrationEntry, testing::RunsWorkflows, time::ToSpan, workflow,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    static FORWARD: AtomicUsize = AtomicUsize::new(0);
+    static UNDO: AtomicUsize = AtomicUsize::new(0);
+    #[derive(openrust::queue::Queueable)]
+    struct Purchase;
+    #[openrust::workflow::workflow(name = "test.workflow.compensate")]
+    impl Purchase {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<()> {
+            run.definition_version(1, 1).await?;
+            run.compensate_on_failure(
+                async {
+                    run.step("charge", async { Ok(123u32) }).await?;
+                    run.step("ship", async {
+                        FORWARD.fetch_add(1, SeqCst);
+                        Err(openrust::fail("shipping failed"))
+                    })
+                    .tries(1)
+                    .await
+                },
+                async {
+                    assert_eq!(run.completed_step::<u32>("charge")?, Some(123));
+                    assert_eq!(run.completed_step::<()>("ship")?, None);
+                    if UNDO.fetch_add(1, SeqCst) == 0 {
+                        return Err(openrust::fail("refund unavailable"));
+                    }
+                    Ok(())
+                },
+            )
+            .await
+        }
+    }
+    static TABLES: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(TABLES)
+    })
+    .unwrap();
+    fixture
+        .artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let app = fixture.app();
+    app.freeze_time();
+    let purchase = app.workflow(Purchase).await;
+    purchase.assert_retrying("__openrust_compensation_v1");
+    app.travel(10.seconds());
+    purchase
+        .advance()
+        .await
+        .assert_failed_with("shipping failed");
+    app.scope(async {
+        assert!(
+            workflow::store()
+                .await
+                .unwrap()
+                .retry(purchase.id(), workflow::now())
+                .await
+                .unwrap()
+        );
+    })
+    .await;
+    purchase
+        .advance()
+        .await
+        .assert_failed_with("shipping failed");
+    assert_eq!(FORWARD.load(SeqCst), 1);
+    assert_eq!(UNDO.load(SeqCst), 2);
+    fixture
+        .artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn workflow_pins_the_definition_before_side_effects_and_rejects_incompatible_replay() {
+    use openrust::{testing::RunsWorkflows, time::ToSpan, workflow};
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    static RELEASE: AtomicU32 = AtomicU32::new(1);
+    #[derive(openrust::queue::Queueable)]
+    struct Versioned;
+    #[openrust::workflow::workflow(name = "test.workflow.versioned")]
+    impl Versioned {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<u32> {
+            let release = RELEASE.load(SeqCst);
+            if release == 0 {
+                return Ok(0);
+            }
+            let version = run
+                .definition_version(if release == 3 { 3 } else { 1 }, release)
+                .await?;
+            run.sleep(1.seconds()).named("pause").await?;
+            run.step("publish", async { Ok(version) }).await
+        }
+    }
+    use openrust::database::migrations::MigrationEntry;
+    static TABLES: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(TABLES)
+    })
+    .unwrap();
+    fixture
+        .artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let app = fixture.app();
+    app.freeze_time();
+    let old = app.workflow(Versioned).await;
+    old.assert_sleeping();
+    RELEASE.store(2, SeqCst);
+    app.travel(1.seconds());
+    old.advance().await.assert_completed_with(1);
+    let removed = app.workflow(Versioned).await;
+    let incompatible = app.workflow(Versioned).await;
+    let new = app.workflow(Versioned).await;
+    app.travel(1.seconds());
+    new.advance().await.assert_completed_with(2);
+    RELEASE.store(3, SeqCst);
+    incompatible
+        .advance()
+        .await
+        .assert_failed_with("定义版本超出支持范围")
+        .assert_step_not_ran("publish");
+    RELEASE.store(0, SeqCst);
+    removed
+        .advance()
+        .await
+        .assert_failed_with("未确认已记录的定义版本");
+    fixture
+        .artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
 
 #[tokio::test]

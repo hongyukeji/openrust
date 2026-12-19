@@ -18,6 +18,8 @@ Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作�
 
 若佇列早於快取恢復時不能執行歸屬不明的工作，請在所有 Worker 設定 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`。一般與隔離 Worker 在去抖識別碼缺失、無效或無法讀取時均依例外重試，不執行處理器或推進工作鏈。重試會消耗嘗試次數；若快取已永久遺失或鍵已過期，須先依業務紀錄核對最新工作，再處理失敗工作。此選項無法辨識副本回傳的過時但格式有效的 UUID。
 
+派送端也開啟嚴格模式後，入列前先寫入待確認標記，成功後才公布 UUID。相同鍵的派送端與 Worker 遇到待確認標記會短暫等待，約兩秒仍未確認則回報錯誤。升級時先更新全部 Worker，再更新派送端。程序中斷後，請暫停該鍵的派送，依權威業務紀錄與佇列核對最新工作，再呼叫 `openrust::queue::recover_debounce_owner(&job, id).await?`。它只補回缺失的識別碼或確認同一工作的待定標記；已有相同識別碼也回傳 `true`。回傳 `false` 時重新核對，不要覆寫其他工作。此操作不派送工作，也不還原已遺失的等待視窗。
+
 佇列服務啟動時會檢查預設連線、資料庫佇列表名、批次表名，以及使用 `database-uuids` 時的失敗任務表名。表名支援 `table` 或 `schema.table`。任務名稱在任務中必須唯一，回呼名稱在回呼中必須唯一。遇到衝突可透過 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名稱。
 
 型別化任務派送先解析目標連線與佇列，再登記提交後回呼。交易內取得任務 ID 不代表任務已經入列。回滾後，Worker 和佇列替身都不會收到任務。`queue::dispatch_sync` 會立即執行。排程器每次執行時借用並編碼已註冊的型別化任務，無需任務實作 `Clone`。
@@ -295,6 +297,10 @@ SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，
 在 `DispatchOptions` 或 `Payload` 上呼叫 `after_commit()` 或 `before_commit()` 可設定派送時機。明確的派送選項優先於酬載設定。派送工作鏈時，將交易傳給 `PendingChain::dispatch_in_transaction`。首項工作可覆寫鏈設定。
 
 ### 交易寄件匣 {#transactional-outbox}
+
+若要在提交結果不明時安全重試，可在來源資料庫註冊 `openrust::queue::outbox::ReceiptTable` 遷移。在業務寫入前呼叫 `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?`。僅在回傳 `Staged::New(id)` 時執行本次業務寫入，然後一起提交；出錯時回復交易。`Staged::Existing(id)` 回傳首次寫入的 ID。業務鍵在同一收據表內全域唯一，包含租戶、資源及事件識別碼，最長 1024 位元組。相同鍵的路由或 JSON 內容不同會回傳 `QueueError::OutboxKeyConflict`。
+
+提交連線中斷後，用 `route.receipt(key, &data).await?` 從獨立寫入連線核對。收據只說明來源交易已提交，不代表下游處理成功。未查到時原交易可能仍在進行，使用原鍵重試 `stage_once`。保留收據涵蓋全部重試期間。`route.backlog().await?` 回傳整個中繼佇列的待執行、延遲、已領取數量及最早等待時間。
 
 若程序在交易提交後、派送前退出會遺失訊息，可用資料庫佇列作為寄件匣。在生產端和中繼程序啟動時註冊固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在業務交易內呼叫 `let id = route.stage(&mut tx, data).await?;`，將訊息 ID 與業務鍵一併儲存，出錯時回滾。來源佇列須使用相同資料庫連線及 `jobs` 表；即使啟用 `after_commit` 也會在交易內寫入。提交結果未知時先依業務鍵查詢寫入端，每次呼叫 `stage` 都會產生新 ID。
 
@@ -714,6 +720,12 @@ async fn pause_default_queue() -> QueueResult<()> {
 `QueuePaused`、`QueueResumed`、`QueuesPaused` 和 `QueuesResumed` 對應應用程式碼或 Artisan 發起的狀態變更。`WorkerQueuePaused` 和 `WorkerQueueResumed` 對應執行中的 Worker 觀察到的狀態變化。例如限時暫停到期後，Worker 下次檢查時會派發 `WorkerQueueResumed`。
 
 ## 編排背景工作 {#workflow-orchestration}
+
+循序流程可在選擇性版本確認後，從 `handle` 回傳 `run.compensate_on_failure(forward, undo).await`，傳入兩個非同步區塊。具名步驟用盡重試並向上傳遞 `StepFailed` 時，先記錄補償決定，再將 `undo` 作為一個可重試步驟執行。例如用 `run.completed_step::<u64>("charge")?` 讀取已記錄的扣款收據，沒有收據時跳過退款。外部操作仍須使用冪等鍵。補償成功後仍回報原始失敗；手動重試只恢復補償，不再進入正向流程。取消、失去租約與步驟外的一般錯誤不會觸發補償。
+
+用 `./artisan workflow:retry <id> <id> --dry-run --json` 預演批次重試。每個 ID 只檢查一次，不刪除失敗步驟，也不派送。移除 `--dry-run` 後執行重試。`accepted_ids` 在預演時列出符合條件的執行個體，執行時列出派送成功的執行個體。`pending_ids` 表示已恢復為待執行但派送失敗，請修復路由後使用 `workflow:recover`。出現待補派、遭拒或無效的 ID 時結束碼為 1。
+
+升級工作流程時，在 `handle` 的第一項操作呼叫 `let version = run.definition_version(1, 2).await?;`，依回傳版本選擇業務分支。參數分別是最低支援版本與目前版本。空白日誌首次推進固定為 2，已有日誌但尚未固定版本的執行個體以 1 處理。版本寫入步驟日誌，重放時不隨部署改變。超出支援範圍、遺漏確認或替換保留步驟 `__openrust_definition_version_v1` 會使執行失敗。先升級全部 Worker，再啟用新版本；舊版本執行結束前保留對應分支。輸入反序列化發生在版本選擇之前，仍須相容舊輸入。
 
 預設恢復連結和自訂 `Resume<T>` 處理器都驗證絕對網址簽章。重複的 `signature` 或 `expires` 參數、無效簽章及過期連結會回傳 403，不會消耗等待權杖。
 
@@ -1208,6 +1220,8 @@ Worker 回呼在新的應用程式作用域中執行，並還原分派時的日�
 
 ### 重試失敗工作 {#retrying-failed-jobs}
 
+使用 `database-uuids` 時，並行重試到 Redis、Beanstalkd 或 SQS 會先在資料庫交易中領取未變更的失敗紀錄，再投遞。投遞遭拒時回滾領取。若佇列已接受訊息但確認遺失，或資料庫提交結果未知，請先依原工作 UUID 核對再重試。外部佇列與資料庫不共用交易。依佇列篩選失敗工作時區分大小寫。
+
 用 `queue:failed` 查看失敗 ID。向 `queue:retry` 傳入一個或多個 ID，或依佇列名稱選擇失敗工作。用 `all` 重試所有佇列的失敗工作。儲存驅動程式提供數字 ID 時，可重複使用 `--range` 指定包含兩端的區間。預設資料庫驅動程式提供 UUID。
 
 ```sh
@@ -1275,6 +1289,8 @@ fn retry_entries<'a>(
 正式環境需要在終端機確認，或為明確的非互動操作傳入 `--force`。應用程式可以在服務提供者中呼叫 `ClearCommand::prohibit(true)` 禁用此命令，禁用時 `--force` 也無法執行。
 
 ## 監控佇列 {#monitoring-your-queues}
+
+Worker 預設依優先順序檢查佇列。使用 `./artisan queue:work --queue=high,default,low --round-robin`，每次從上次成功領取的下一個佇列開始掃描，跳過空佇列與暫停的佇列。每個 Worker 獨立記錄位置，結束後重設。輪替分配的是領取機會，不保證執行時間相等。自訂 `pop_using` 回呼自行決定順序。
 
 執行 `queue:monitor` 並傳入逗號分隔的佇列名稱或 `connection:queue`。省略連線名稱時使用應用程式預設連線。`--max` 預設為 1000。達到或超過門檻時輸出 `ALERT` 並派發 `QueueBusy`，其餘佇列輸出 `OK`。
 

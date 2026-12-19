@@ -31,6 +31,7 @@ impl WorkCommand {
                 .about("Run a queue worker")
                 .arg(Arg::new("connection"))
                 .arg(Arg::new("queue").long("queue"))
+                .arg(flag("round-robin").help("每次领取成功后从下一队列开始扫描"))
                 .arg(flag("once"))
                 .arg(flag("listen-once").hide(true).requires("once"))
                 .arg(flag("force"))
@@ -110,6 +111,7 @@ impl Command for WorkCommand {
                 .map_err(error)?;
             let worker = Worker::new(container.clone())
                 .map_err(error)?
+                .with_round_robin(args.get_flag("round-robin"))
                 .with_reservation_guard(self.1.clone());
             let queues = args
                 .get_one::<String>("queue")

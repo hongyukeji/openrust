@@ -1,6 +1,60 @@
 use super::*;
 
 #[tokio::test]
+async fn strict_failed_replacements_never_supersede_the_committed_owner() {
+    let mut app = crate::testing::TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            Ok([
+                ("app".into(), serde_json::json!({"locale":"en"})),
+                (
+                    "cache".into(),
+                    serde_json::json!({"default":"array","stores":{"array":{"driver":"array"}}}),
+                ),
+                (
+                    "queue".into(),
+                    serde_json::json!({"debounce_fail_closed":true}),
+                ),
+            ]
+            .into())
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let candidate = || {
+                let mut job = Payload::new("race", ())
+                    .unwrap()
+                    .with_options(JobOptions::default().debounce_for(Duration::from_secs(1)));
+                job.debounce_id = Some("record".into());
+                job
+            };
+            let claim = async |payload: &mut Payload| {
+                debounce::claim(payload, &mut DispatchOptions::default())
+                    .await
+                    .unwrap()
+                    .unwrap()
+            };
+            let mut original = candidate();
+            claim(&mut original).await.finish(true).await;
+            let pending = claim(&mut candidate()).await;
+            let ((), (), superseded) = tokio::join!(
+                async {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    pending.finish(false).await;
+                },
+                async {
+                    claim(&mut candidate()).await.finish(false).await;
+                },
+                debounce::superseded(&original),
+            );
+            assert!(!superseded.unwrap());
+            assert!(!debounce::superseded(&original).await.unwrap());
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn failed_dispatch_cannot_forget_the_replacement_written_during_cleanup() {
     use crate::{
         cache::{Cache, Value, events::ForgettingKey},
@@ -63,7 +117,7 @@ async fn failed_dispatch_cannot_forget_the_replacement_written_during_cleanup() 
                 Delivery::Sync,
             )
             .unwrap();
-            claim.release().await;
+            claim.finish(false).await;
             assert_eq!(
                 Cache::get(key).await.unwrap(),
                 Some(Value::from(replacement.uuid()))

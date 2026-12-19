@@ -375,6 +375,8 @@ let providers = serde_json::json!({
 
 令牌守卫通过 Eloquent 提供器读取 `storage_key` 指定的列，包括用户模型未声明的列。默认列为 `api_token`。提供器在序列化已认证的模型时隐藏该列。
 
+读写分离时，令牌守卫使用内建数据库或 Eloquent 提供器从写库读取凭据，避免滞后的副本继续接受已撤销的令牌。Sanctum 也从写库加载令牌所属用户。自定义提供器自行选择读取连接。
+
 对于通过 `AuthManager::register_model` 注册的身份，`manager.user_morph_class(user)?` 返回真实 Eloquent 多态标识，遵循模型连接及自定义 `get_morph_class`。此 Rust 适配入口保留多态映射错误，未注册身份返回 `None`；非模型操作者应显式配置，不猜测表名或类型名。
 
 同步回调可用 `manager.resolved_user(None)` 或 `Auth::resolved_user(None)?` 读取当前 HTTP 请求中已解析的身份，无需启用日志监听。`None` 遵循 `should_use` 和默认 Guard，`Some("web")` 显式选择指定 Guard。这些 Rust 适配入口不会触发异步认证或查询用户提供器；尚未解析、访客或处于所属请求作用域之外时返回 `None`。需要惰性认证的回调应先在异步中间件中解析 Guard。

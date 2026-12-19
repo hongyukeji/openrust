@@ -193,11 +193,35 @@ impl ModelEventListener<DefaultPersonalAccessToken> for TokenEvents {
     fn handle<'a>(
         &'a self,
         event: ModelEvent,
-        _: &'a mut DefaultPersonalAccessToken,
-        _: &'a Connection,
+        token: &'a mut DefaultPersonalAccessToken,
+        connection: &'a Connection,
     ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
         Box::pin(async move {
             self.0.lock().unwrap().push(event);
+            if event == ModelEvent::Retrieved {
+                match token.get_attribute("name").and_then(|value| match value {
+                    SqlValue::Text(name) => Some(name.as_str()),
+                    _ => None,
+                }) {
+                    Some("race-scope") => {
+                        connection
+                            .statement(
+                                "UPDATE personal_access_tokens SET abilities = ? WHERE name = ?",
+                                &["[\"READ\"]".into(), "race-scope".into()],
+                            )
+                            .await?;
+                    }
+                    Some("race-revoke") => {
+                        connection
+                            .statement(
+                                "DELETE FROM personal_access_tokens WHERE name = ?",
+                                &["race-revoke".into()],
+                            )
+                            .await?;
+                    }
+                    _ => {}
+                }
+            }
             Ok(ModelEventResponse::Continue)
         })
     }
@@ -1292,6 +1316,27 @@ async fn verify_with_fingerprints<const KEY: u8>(
     let first = first[0].downcast_ref::<TokenAuthenticated>().unwrap();
     assert_eq!(first.token.id, read.access_token.id.clone());
     assert!(first.token.last_used_at.is_none());
+
+    if !custom_csrf {
+        for (track, name) in [(true, "race-scope"), (false, "race-revoke")] {
+            config.set("sanctum.last_used_at", json!(track)).unwrap();
+            let raced = tokens
+                .create_token("users_alias", owner(1), name, &["read"], None)
+                .await
+                .unwrap();
+            assert_eq!(
+                get("/api/user")
+                    .bearer_auth(raced.plain_text_token.as_str())
+                    .send()
+                    .await
+                    .unwrap()
+                    .status(),
+                401,
+                "{name}"
+            );
+        }
+        config.set("sanctum.last_used_at", json!(true)).unwrap();
+    }
 
     if custom_csrf {
         if KEY == 0 {

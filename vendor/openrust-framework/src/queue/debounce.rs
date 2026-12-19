@@ -11,6 +11,64 @@ use crate::{
 use super::{DispatchOptions, DispatchResult, JobId, Payload, QueueFacade, QueueResult, backend};
 
 const MINIMUM_TTL: Duration = Duration::from_secs(300);
+const PENDING: &str = "pending:";
+
+// 在生产端确认入队前，不得把候选 UUID 当作已入队的替代者，也不能将它保存为回滚目标。
+async fn settled(repository: &Repository, key: &str) -> CacheResult<Option<Value>> {
+    let until = tokio::time::Instant::now() + Duration::from_secs(2);
+    let mut delay = Duration::from_millis(5);
+    loop {
+        let value = repository.get(key).await?;
+        if !value
+            .as_ref()
+            .and_then(Value::as_str)
+            .is_some_and(|id| id.starts_with(PENDING))
+        {
+            return Ok(value);
+        }
+        if tokio::time::Instant::now() >= until {
+            return Err(CacheError::LimiterTimeout);
+        }
+        tokio::time::sleep(delay).await;
+        delay = (delay * 2).min(Duration::from_millis(100));
+    }
+}
+
+/// 仅在已从权威记录核对最新任务后调用，不能覆盖其他生产者或已确认的不同任务。
+pub async fn recover_debounce_owner<J: super::Job>(job: &J, id: JobId) -> QueueResult<bool> {
+    let options = J::options();
+    let delay = options
+        .debounce_for
+        .ok_or(super::QueueError::InvalidConfiguration)?;
+    let manager = QueueFacade::manager()?;
+    if !manager.debounce_fail_closed()? {
+        return Err(super::QueueError::InvalidConfiguration);
+    }
+    let repository = manager.debounce_store()?;
+    let key = format!(
+        "queue:debounce:{}:{}:{}",
+        J::NAME.len(),
+        J::NAME,
+        job.debounce_id()
+    );
+    let previous = repository.get(&key).await.map_err(backend)?;
+    let owner = Value::from(id.to_string().as_str());
+    if let Some(value) = &previous
+        && value != &Value::from(format!("{PENDING}{id}").as_str())
+    {
+        return Ok(value == &owner);
+    }
+    repository
+        .get_store()
+        .compare_and_swap(
+            &key,
+            previous.as_ref(),
+            &owner,
+            retention(delay, options.max_wait),
+        )
+        .await
+        .map_err(backend)
+}
 
 pub(crate) fn retention(delay: Duration, max_wait: Option<Duration>) -> Duration {
     delay
@@ -42,10 +100,10 @@ pub(super) async fn dispatch(
     }
     let claim = claim(&mut payload, &mut options).await?;
     let result = QueueFacade::dispatch(payload, options, None).await;
-    if result.is_err()
-        && let Some(claim) = claim
-    {
-        claim.release().await;
+    if let Some(claim) = claim {
+        claim
+            .finish(matches!(result, Ok(DispatchResult::Queued(_))))
+            .await;
     }
     result
 }
@@ -54,6 +112,7 @@ pub(super) struct Claim {
     repository: std::sync::Arc<Repository>,
     latest: String,
     owner: Value,
+    confirmed: Value,
     previous: Option<Value>,
     ttl: Duration,
     window: Option<WindowChange>,
@@ -66,7 +125,7 @@ struct WindowChange {
 }
 
 async fn latest_id(repository: &Repository, key: &str) -> Option<JobId> {
-    match repository.get(key).await {
+    match settled(repository, key).await {
         Ok(Some(value)) => match value.as_str().and_then(|id| id.parse().ok()) {
             Some(id) => Some(id),
             None => {
@@ -83,7 +142,27 @@ async fn latest_id(repository: &Repository, key: &str) -> Option<JobId> {
 }
 
 impl Claim {
-    pub(super) async fn release(self) {
+    pub(super) async fn finish(self, queued: bool) {
+        if queued {
+            if self.owner != self.confirmed {
+                // 已经入队，确认失败不能诱导调用方重发。保留待确认标记，严格 Worker 会暂停处理。
+                match self
+                    .repository
+                    .get_store()
+                    .compare_and_swap(&self.latest, Some(&self.owner), &self.confirmed, self.ttl)
+                    .await
+                {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        tracing::warn!(job_id=?self.confirmed,"防抖任务已入队但候选归属已改变")
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error,job_id=?self.confirmed,"防抖任务已入队但归属确认失败")
+                    }
+                }
+            }
+            return;
+        }
         if let Err(error) = self.restore().await {
             tracing::warn!(%error, "任务派发失败后清理防抖记录失败");
         }
@@ -160,7 +239,7 @@ impl Claim {
             } else {
                 // 保留首次派发时间，每次换代都更新持有者，避免旧处理器删除同一窗口的新记录。
                 let window = Value::Json(
-                    serde_json::json!({"start":start.unwrap_or(now), "owner":self.owner.as_str()}),
+                    serde_json::json!({"start":start.unwrap_or(now), "owner":self.confirmed.as_str()}),
                 );
                 if self
                     .repository
@@ -193,12 +272,18 @@ pub(super) async fn claim(
     let max_wait = payload.options().max_wait;
     let ttl = retention(delay, max_wait);
     payload.uuid().parse::<JobId>().map_err(backend)?;
-    let owner = Value::from(payload.uuid());
-    let repository = QueueFacade::manager()?.debounce_store()?;
+    let manager = QueueFacade::manager()?;
+    let confirmed = Value::from(payload.uuid());
+    let owner = if manager.debounce_fail_closed()? {
+        Value::from(format!("{PENDING}{}", payload.uuid()).as_str())
+    } else {
+        confirmed.clone()
+    };
+    let repository = manager.debounce_store()?;
     let store = repository.get_store();
     let mut attempts = 0;
     let previous = loop {
-        let previous = repository.get(&latest).await.map_err(backend)?;
+        let previous = settled(&repository, &latest).await.map_err(backend)?;
         if store
             .compare_and_swap(&latest, previous.as_ref(), &owner, ttl)
             .await
@@ -216,6 +301,7 @@ pub(super) async fn claim(
         repository,
         latest,
         owner,
+        confirmed,
         previous,
         ttl,
         window: None,
@@ -227,7 +313,7 @@ pub(super) async fn claim(
     let waited = match waited {
         Ok(waited) => waited,
         Err(error) => {
-            claim.release().await;
+            claim.finish(false).await;
             return Err(error);
         }
     };

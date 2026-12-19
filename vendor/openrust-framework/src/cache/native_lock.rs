@@ -63,7 +63,12 @@ impl fmt::Debug for TypedLock {
 }
 
 impl TypedLock {
-    fn new(repository: Arc<Repository>, name: &str, ttl: Duration, owner: String) -> Self {
+    pub(crate) fn new(
+        repository: Arc<Repository>,
+        name: &str,
+        ttl: Duration,
+        owner: String,
+    ) -> Self {
         Self {
             repository,
             name: name.into(),
@@ -133,29 +138,62 @@ impl TypedLock {
             return Ok(None);
         };
         run(guard, || async move {
-            let mut last = start;
-            let work = async move { callback().await };
-            tokio::pin!(work);
-            loop {
-                let deadline = last.checked_add(lease.ttl).ok_or(CacheError::InvalidValue)?;
-                tokio::select! {
-                    biased;
-                    _ = tokio::time::sleep_until(last + interval) => {
-                        last = tokio::time::Instant::now();
-                        if last >= deadline || !tokio::time::timeout_at(deadline, lease.refresh()).await.map_err(|_| CacheError::LockTimeout)?? {
-                            return Err(CacheError::InvalidOwner.into());
-                        }
-                    }
-                    value = &mut work => {
-                        let result = value?;
-                        if tokio::time::Instant::now() >= deadline || !tokio::time::timeout_at(deadline, lease.is_owned()).await.map_err(|_| CacheError::LockTimeout)?? {
-                            return Err(CacheError::InvalidOwner.into());
-                        }
-                        return Ok(result);
-                    }
+            lease
+                .renew_while(start, async move { callback().await })
+                .await?
+        })
+        .await
+        .map(Some)
+    }
+
+    pub(crate) async fn renew_while<F: Future>(
+        &self,
+        mut last: tokio::time::Instant,
+        work: F,
+    ) -> Result<F::Output> {
+        use std::{future::poll_fn, task::Poll};
+        use tokio::time::{Instant, sleep_until, timeout_at};
+        let interval = self.ttl / 3;
+        if interval.is_zero() {
+            return Err(CacheError::InvalidValue.into());
+        }
+        tokio::pin!(work);
+        loop {
+            let deadline = last.checked_add(self.ttl).ok_or(CacheError::InvalidValue)?;
+            let renew_at = last + interval;
+            let timer = sleep_until(renew_at);
+            tokio::pin!(timer);
+            // 暂停后定时器可能尚未被运行时唤醒，直接比较时间后再轮询业务代码。
+            let result = poll_fn(|cx| {
+                if Instant::now() >= renew_at || timer.as_mut().poll(cx).is_ready() {
+                    Poll::Ready(None)
+                } else {
+                    work.as_mut().poll(cx).map(Some)
                 }
+            })
+            .await;
+            last = Instant::now();
+            if last >= deadline {
+                return Err(CacheError::InvalidOwner.into());
             }
-        }).await.map(Some)
+            if let Some(value) = result {
+                if !timeout_at(deadline, self.is_owned())
+                    .await
+                    .map_err(|_| CacheError::LockTimeout)??
+                    || Instant::now() >= deadline
+                {
+                    return Err(CacheError::InvalidOwner.into());
+                }
+                return Ok(value);
+            }
+            if !timeout_at(deadline, self.refresh())
+                .await
+                .map_err(|_| CacheError::LockTimeout)??
+                || Instant::now() >= deadline
+            {
+                return Err(CacheError::InvalidOwner.into());
+            }
+        }
     }
 
     pub fn block(&self, wait: impl Into<ExactDuration>) -> Block<'_> {

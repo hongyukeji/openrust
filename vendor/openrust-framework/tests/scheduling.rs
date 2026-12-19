@@ -144,7 +144,11 @@ fn routes() -> Result<(), ConsoleError> {
     Queue::register("fixture.job", Arc::new(ScheduledJob))
         .map_err(|error| ConsoleError::new(error.to_string()))?;
     let profile = std::env::var("SCHEDULING_PROFILE").unwrap();
-    if profile.starts_with("pause") || matches!(profile.as_str(), "basic" | "election" | "overlap")
+    if profile.starts_with("pause")
+        || matches!(
+            profile.as_str(),
+            "basic" | "election" | "overlap" | "renewing"
+        )
     {
         for name in [
             SchedulePaused.name(),
@@ -672,6 +676,9 @@ fn routes() -> Result<(), ConsoleError> {
             .name("shared")
             .when_app(|_| true);
         match std::env::var("SCHEDULING_PROFILE").unwrap().as_str() {
+            "renewing" => {
+                event.without_overlapping_renewing(Duration::from_millis(600))?;
+            }
             "overlap" => {
                 use openrust::time::ToSpan;
                 assert!(event.without_overlapping_for(0u32).is_err());
@@ -1099,10 +1106,13 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
         return;
     };
     let port = port.parse().unwrap();
-    for profile in ["overlap", "election"] {
+    for profile in ["overlap", "election", "renewing"] {
         let root = root(Some(port));
         let winner = RunningScheduler::start(artisan(&root, profile, MONDAY, &["schedule:run"]));
         wait_for_receipts(&root, 1).await;
+        if profile == "renewing" {
+            sleep(Duration::from_millis(1500)).await;
+        }
         if profile == "overlap" {
             let config: Value =
                 serde_json::from_slice(&std::fs::read(root.join("config.json")).unwrap()).unwrap();
@@ -1142,13 +1152,13 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
 
         let after = run_with_code(&root, profile, MONDAY, &["schedule:run"], code).await;
         let stdout = String::from_utf8(after.stdout).unwrap();
-        assert_eq!(stdout.contains("lock winner"), profile == "overlap");
+        assert_eq!(stdout.contains("lock winner"), profile != "election");
         assert_eq!(
             stdout.contains("No scheduled commands"),
             profile == "election"
         );
         run_with_code(&root, profile, MONDAY + 60, &["schedule:run"], code).await;
-        let count = if profile == "overlap" { 3 } else { 2 };
+        let count = if profile == "election" { 2 } else { 3 };
         assert_eq!(
             std::fs::read_to_string(root.join("receipts"))
                 .unwrap()
@@ -1158,6 +1168,25 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
         );
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    let takeover = root(Some(port));
+    let holder = RunningScheduler::start(artisan(&takeover, "renewing", MONDAY, &["schedule:run"]));
+    wait_for_receipts(&takeover, 1).await;
+    run(&takeover, "renewing", MONDAY, &["schedule:clear-cache"]).await;
+    let successor =
+        RunningScheduler::start(artisan(&takeover, "renewing", MONDAY, &["schedule:run"]));
+    wait_for_receipts(&takeover, 2).await;
+    let lost = timeout(Duration::from_secs(3), holder.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(lost.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&lost.stdout).contains("lock winner"));
+    let contender = run(&takeover, "renewing", MONDAY, &["schedule:run"]).await;
+    assert!(String::from_utf8_lossy(&contender.stdout).contains("skipped shared"));
+    std::fs::write(takeover.join("release"), "").unwrap();
+    assert_success(&successor.wait_with_output().await.unwrap());
+    std::fs::remove_dir_all(takeover).unwrap();
 
     let root = root(Some(port));
     let winner = RunningScheduler::start(artisan(&root, "repeat", MONDAY + 54, &["schedule:run"]));

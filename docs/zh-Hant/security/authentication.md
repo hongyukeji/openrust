@@ -375,6 +375,8 @@ let providers = serde_json::json!({
 
 權杖 Guard 透過 Eloquent 提供器讀取 `storage_key` 指定的欄位，包括使用者模型未宣告的欄位。預設欄位為 `api_token`。提供器在序列化已驗證的模型時隱藏該欄位。
 
+讀寫分離時，權杖 Guard 使用內建資料庫或 Eloquent 提供器從寫入端讀取憑證，避免落後的副本繼續接受已撤銷的權杖。Sanctum 也從寫入端載入權杖所屬使用者。自訂提供器自行選擇讀取連線。
+
 對於透過 `AuthManager::register_model` 註冊的身分，`manager.user_morph_class(user)?` 回傳真實 Eloquent 多型識別，遵循模型連線及自訂 `get_morph_class`。此 Rust 適配入口保留多型對應錯誤，未註冊身分回傳 `None`；非模型操作者應明確設定，不猜測資料表或型別名稱。
 
 同步回呼可用 `manager.resolved_user(None)` 或 `Auth::resolved_user(None)?` 讀取目前 HTTP 請求中已解析的身分，無需啟用日誌監聽。`None` 遵循 `should_use` 和預設 Guard，`Some("web")` 明確選擇指定 Guard。這些 Rust 適配入口不會觸發非同步驗證或查詢使用者提供器；尚未解析、訪客或處於所屬請求作用域之外時回傳 `None`。需要惰性驗證的回呼應先在非同步中介軟體中解析 Guard。

@@ -18,6 +18,8 @@ If a default Redis replica might return stale IDs, migrate the database cache ta
 
 Set `QUEUE_DEBOUNCE_FAIL_CLOSED=true` on all workers if the queue may recover before the cache and ownership must be known. Regular and isolated workers treat missing, invalid or unreadable debounce IDs as exceptions without entering the handler or advancing the chain. Retries consume attempts. If the key expired or was lost permanently, reconcile the latest job against business records before retrying failed jobs. This option cannot detect a stale but valid UUID returned by a replica.
 
+Strict producers mark a dispatch as pending until the queue accepts it. Other producers and workers for that key wait briefly and report an error after about two seconds without confirmation. Upgrade all workers before producers. After a crash, pause dispatches for the key and reconcile the latest job against authoritative business records and the queue. Call `openrust::queue::recover_debounce_owner(&job, id).await?` to restore a missing ID or confirm the same pending job. An already matching ID also returns `true`. On `false`, recheck ownership rather than overwriting another job. Recovery neither dispatches jobs nor recreates a lost wait window.
+
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
 
 Typed job dispatch resolves the destination before registering an after-commit callback. Inside a transaction, receiving a job ID does not mean the job has been pushed yet. A rollback leaves no job for the worker or queue fake. `queue::dispatch_sync` runs immediately. Scheduled typed jobs borrow the registered job and encode it on each run, without requiring `Clone`.
@@ -295,6 +297,10 @@ Pass the active transaction as the last argument of `Queue::dispatch`. A connect
 Use `after_commit()` and `before_commit()` on `DispatchOptions` or a `Payload` to select when a job is dispatched. Explicit dispatch options take precedence over the payload. For a chain, pass the transaction to `PendingChain::dispatch_in_transaction`. The head job can override the chain setting.
 
 ### Transactional outbox {#transactional-outbox}
+
+To retry ambiguous commits, register the `openrust::queue::outbox::ReceiptTable` migration on the source database. Call `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?` before business writes. Perform those writes only for `Staged::New(id)` and commit both together. Roll back on failure. `Staged::Existing(id)` returns the original ID. Keys are global within the receipt table. Include the tenant, resource and event identity in at most 1024 bytes. Reusing a key with a different route or JSON value returns `QueueError::OutboxKeyConflict`.
+
+After a lost commit response, `route.receipt(key, &data).await?` checks the writer on a separate session. A receipt confirms the source commit, not downstream processing. If absent, the original transaction might still be running. Retry `stage_once` with the same key. Retain receipts throughout the retry window. `route.backlog().await?` reports pending, delayed and reserved counts and the oldest pending timestamp for the entire relay queue.
 
 To survive a process exit between commit and dispatch, use the database queue as an outbox. Register the same route at startup in the producer and relay: `let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`. Call `let id = route.stage(&mut tx, data).await?;` in the business transaction, persist the ID alongside the business key and roll back on error. The source queue must use the same database connection and a `jobs` table. It writes inside the transaction even with `after_commit` enabled. If commit is uncertain, check the business key on the writer before staging again. Each call creates a new ID.
 
@@ -714,6 +720,12 @@ async fn pause_default_queue() -> QueueResult<()> {
 `QueuePaused`, `QueueResumed`, `QueuesPaused`, and `QueuesResumed` describe changes made through the application or Artisan. `WorkerQueuePaused` and `WorkerQueueResumed` describe the state a running worker observes. For example, a timed pause emits `WorkerQueueResumed` when a worker next checks after expiry.
 
 ## Coordinating background jobs {#workflow-orchestration}
+
+For sequential work, return `run.compensate_on_failure(forward, undo).await` from `handle` after optional version selection. Pass two async blocks. When a named step exhausts its retries and propagates `StepFailed`, the run records the decision before executing `undo` as one retryable step. Use `run.completed_step::<u64>("charge")?` to retrieve a recorded receipt and skip a refund when it is absent. Use an idempotency key for external effects. After compensation the run reports the original failure. Manual retries resume compensation without running the forward block again. Cancellation, lost leases and arbitrary errors outside steps do not trigger compensation.
+
+Preview a batch with `./artisan workflow:retry <id> <id> --dry-run --json`. Each distinct ID is checked once without deleting failed steps or dispatching. Remove `--dry-run` to retry. `accepted_ids` lists eligible runs in preview and successfully scheduled retries in execution. `pending_ids` lists runs reset to pending whose dispatch failed. Repair their routes and run `workflow:recover`. Any pending or rejected ID or invalid input yields exit code 1.
+
+When upgrading a workflow, make `let version = run.definition_version(1, 2).await?;` the first operation in `handle` and branch on its result. The arguments are the minimum supported and current versions. An empty journal pins version 2 on first execution. An existing unversioned journal selects version 1. The step journal preserves this choice across deployments. Unsupported versions, missing confirmation or replacement of the reserved `__openrust_definition_version_v1` step fail the run. Upgrade all workers before enabling a new version and retain old branches until their runs finish. Input deserialization precedes version selection, so continue accepting existing inputs.
 
 Default resume links and custom `Resume<T>` handlers both verify the absolute URL signature. Duplicate `signature` or `expires` parameters, invalid signatures, and expired links return 403 without consuming the wait token.
 
@@ -1208,6 +1220,8 @@ For a job generated with `make:job`, put the cleanup in the job’s `failed` met
 
 ### Retrying failed jobs {#retrying-failed-jobs}
 
+With `database-uuids`, concurrent retries to Redis, Beanstalkd or SQS claim the unchanged failure in a database transaction before publishing. A rejected push rolls back the claim. If the broker accepted the message but the acknowledgement or database commit was lost, check the original job UUID before retrying. The broker and database do not share a transaction. Queue filters match case exactly.
+
 Run `queue:failed` for the failure IDs. Pass one or more IDs to `queue:retry`, or select all failures for a named queue. Use `all` to retry across queues. Repeat `--range` for inclusive ranges on providers that expose numeric IDs. The default database provider exposes UUIDs.
 
 ```sh
@@ -1275,6 +1289,8 @@ The command reports the number of removed jobs. An already running handler can c
 In production, approve the interactive prompt or pass `--force` for an intentional non-interactive run. An application may prohibit the command from a service provider with `ClearCommand::prohibit(true)`. Prohibition takes precedence over `--force`.
 
 ## Monitoring your queues {#monitoring-your-queues}
+
+By default, workers check queues in priority order. Use `./artisan queue:work --queue=high,default,low --round-robin` to start each scan after the last successful reservation, skipping empty or paused queues. Each worker keeps its own position until it exits. This balances reservation opportunities, not execution time. Custom `pop_using` callbacks control their own order.
 
 Run `queue:monitor` with a comma-separated list of queue names or `connection:queue` targets. A queue without a connection uses the application's default connection. `--max` defaults to 1000. At or above this count, the command marks the queue `ALERT` and dispatches `QueueBusy`; otherwise it reports `OK`.
 

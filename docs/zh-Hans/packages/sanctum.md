@@ -58,6 +58,8 @@ SQLite、MySQL 和 PostgreSQL 均支持与迁移、模型元数据匹配的整�
 
 ## 保护路由与检查能力 {#protecting-routes}
 
+`TokenAuthenticated` 事件后，Guard 在将令牌附加到请求前通过写库复核。令牌已删除，或归属、摘要、名称、能力、创建时间、过期时间发生变化时拒绝认证，即使 `sanctum.last_used_at` 为 `false` 也会检查。不能仅凭该事件判定请求已通过认证。复核不会中止已经通过检查的请求。
+
 在受保护的路由上加上 `auth:sanctum`，用 `Authorization: Bearer <token>` 传入凭据。凭据无效、过期或已撤销时返回 HTTP 401。`abilities:reports:read,reports:write` 要求具备两项能力，`ability:reports:read,reports:write` 要求具备任意一项。令牌已通过认证但缺少能力时返回 HTTP 403。
 
 ```rust

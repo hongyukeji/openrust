@@ -13,6 +13,10 @@ fn application() -> TestApp {
     static TABLES: &[MigrationEntry] = &[
         MigrationEntry::new("database/migrations/0001_queue.rs", &queue::QueueTables),
         MigrationEntry::new("database/migrations/0002_inbox.rs", &outbox::InboxTable),
+        MigrationEntry::new(
+            "database/migrations/0003_receipts.rs",
+            &outbox::ReceiptTable,
+        ),
     ];
     TestApp::create(|builder| builder.with_config(|root,_| {
     let path = std::env::var_os("RELAY_DB").map(std::path::PathBuf::from).unwrap_or_else(|| root.join("relay.sqlite"));
@@ -92,8 +96,55 @@ async fn transaction_rollback_restart_and_duplicate_delivery() {
             tx.rollback().await.unwrap();
             assert_eq!(queue.size(Some("relay")).await.unwrap(), 0);
             let mut tx = db.begin_transaction().await.unwrap();
-            let id = outbox.stage(&mut tx, 43).await.unwrap();
+            use outbox::Staged;
+            let key = "tenant:1:order:43:created";
+            assert!(matches!(
+                outbox.stage_once(&mut tx, key, 43).await.unwrap(),
+                Staged::New(_)
+            ));
+            tx.rollback().await.unwrap();
+            assert_eq!(outbox.receipt(key, 43).await.unwrap(), None);
+            let stage = || async {
+                let mut tx = db.begin_transaction().await.unwrap();
+                let result = outbox.stage_once(&mut tx, key, 43).await.unwrap();
+                tx.commit().await.unwrap();
+                result
+            };
+            let id = match tokio::join!(stage(), stage()) {
+                (Staged::New(a), Staged::Existing(b)) | (Staged::Existing(b), Staged::New(a))
+                    if a == b =>
+                {
+                    a
+                }
+                pair => panic!("重复提交未收敛到同一收据：{pair:?}"),
+            };
+            let mut tx = db.begin_transaction().await.unwrap();
+            assert!(matches!(
+                outbox.stage_once(&mut tx, key, 44).await,
+                Err(queue::QueueError::OutboxKeyConflict)
+            ));
             tx.commit().await.unwrap();
+            assert_eq!(outbox.receipt(key, 43).await.unwrap(), Some(id));
+            assert!(matches!(
+                outbox.receipt(key, 44).await,
+                Err(queue::QueueError::OutboxKeyConflict)
+            ));
+            let changed = Outbox::register(
+                &manager,
+                "database",
+                "relay",
+                "database",
+                "other",
+                "order.created",
+            )
+            .unwrap();
+            assert!(matches!(
+                changed.receipt(key, 43).await,
+                Err(queue::QueueError::OutboxKeyConflict)
+            ));
+            let backlog = outbox.backlog().await.unwrap().unwrap();
+            assert_eq!(backlog.pending, 1);
+            assert!(backlog.oldest_pending.is_some());
             let mut first = queue.pop(Some("relay")).await.unwrap().unwrap();
             queue.push(first.payload(), Some("relay")).await.unwrap();
             first.release(std::time::Duration::ZERO).await.unwrap();
@@ -111,6 +162,7 @@ async fn transaction_rollback_restart_and_duplicate_delivery() {
         );
     }
     assert_eq!(queue.size(Some("relay")).await.unwrap(), 0);
+    assert_eq!(db.table("queue_outbox_receipts").count().await.unwrap(), 1);
     for expected in [true, false] {
         let mut job = queue.pop(Some("orders")).await.unwrap().unwrap();
         let message = job.payload();
@@ -131,6 +183,10 @@ async fn transaction_rollback_restart_and_duplicate_delivery() {
     }
     assert_eq!(db.table("queue_inbox").count().await.unwrap(), 1);
     db.table("queue_inbox").delete().await.unwrap();
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_failed();
+    db.table("queue_outbox_receipts").delete().await.unwrap();
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();

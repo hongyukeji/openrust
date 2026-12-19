@@ -18,6 +18,8 @@ Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务�
 
 若队列先于缓存恢复时不能执行归属不明的任务，请在所有 Worker 设置 `QUEUE_DEBOUNCE_FAIL_CLOSED=true`。普通与隔离 Worker 在防抖标识缺失、无效或不可读时均按异常重试，不执行处理器或推进任务链。重试会消耗尝试次数；如果缓存已永久丢失或键已过期，须先按业务记录核对最新任务，再处置失败任务。此选项不能识别副本返回的过时但格式有效的 UUID。
 
+派发端也开启严格模式后，入队前先写待确认标记，成功后才公布 UUID。相同键的派发者和 Worker 遇到待确认标记会短暂等待，约两秒仍未确认则报错。升级时先更新全部 Worker，再更新派发端。进程中断后，请暂停该键的派发，按权威业务记录和队列核对最新任务，再调用 `openrust::queue::recover_debounce_owner(&job, id).await?`。它只补回缺失的标识或确认同一任务的待定标记；已有相同标识也返回 `true`。返回 `false` 时重新核对，不要覆盖其他任务。此操作不派发任务，也不恢复已丢失的等待窗口。
+
 队列服务启动时会检查默认连接、数据库队列表名、批次表名，以及使用 `database-uuids` 时的失败任务表名。表名支持 `table` 或 `schema.table`。任务名称在任务中必须唯一，回调名称在回调中必须唯一。遇到冲突可通过 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名称。
 
 类型化任务派发先解析目标连接和队列，再登记提交后回调。事务内取得任务 ID 不代表任务已经入队。回滚后，Worker 和队列替身都不会收到任务。`queue::dispatch_sync` 会立即执行。调度器每次运行时借用并编码已注册的类型化任务，无需任务实现 `Clone`。
@@ -295,6 +297,10 @@ SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，
 在 `DispatchOptions` 或 `Payload` 上调用 `after_commit()` 或 `before_commit()` 可设置派发时机。显式派发选项优先于载荷设置。派发任务链时，将事务传给 `PendingChain::dispatch_in_transaction`。首任务可覆盖链设置。
 
 ### 事务发件箱 {#transactional-outbox}
+
+需要在提交结果不明时安全重试，可在源库注册 `openrust::queue::outbox::ReceiptTable` 迁移。在业务写入前调用 `route.stage_once(&mut tx, "tenant:1:order:43:created", &data).await?`。仅在返回 `Staged::New(id)` 时执行本次业务写入，然后一起提交；出错时回滚。`Staged::Existing(id)` 返回首次写入的 ID。业务键在同一收据表内全局唯一，包含租户、资源及事件标识，最长 1024 字节。相同键的路由或 JSON 内容不同会返回 `QueueError::OutboxKeyConflict`。
+
+提交连接断开后，用 `route.receipt(key, &data).await?` 从独立写库会话核对。收据只说明源事务已提交，不代表下游处理成功。未查到时原事务可能仍在进行，使用原键重试 `stage_once`。保留收据覆盖全部重试窗口。`route.backlog().await?` 返回整个中继队列的待执行、延迟、已领取数量及最早等待时间。
 
 若进程在业务提交后、派发前退出会丢失消息，可将数据库队列用作发件箱。生产端与中继进程启动时都注册固定路由：`let route = openrust::queue::outbox::Outbox::register(&openrust::queue::manager()?, "database", "relay", "redis", "orders", "order.created")?;`。在业务事务内调用 `let id = route.stage(&mut tx, data).await?;`，将返回的消息 ID 和业务键一起保存，出错时回滚。源队列必须使用同一数据库连接及 `jobs` 表；即使开启 `after_commit`，中继任务也在事务内写入。提交结果未知时按业务键查询写库，不要直接重新调用 `stage`，每次调用都会生成新 ID。
 
@@ -714,6 +720,12 @@ async fn pause_default_queue() -> QueueResult<()> {
 `QueuePaused`、`QueueResumed`、`QueuesPaused` 和 `QueuesResumed` 对应应用代码或 Artisan 发起的状态修改。`WorkerQueuePaused` 和 `WorkerQueueResumed` 对应运行中的 Worker 观察到的状态变化。例如限时暂停到期后，Worker 下次检查时会派发 `WorkerQueueResumed`。
 
 ## 编排后台任务 {#workflow-orchestration}
+
+串行流程可在可选的版本确认后，从 `handle` 返回 `run.compensate_on_failure(forward, undo).await`，传入两个异步块。具名步骤用尽重试并向上传递 `StepFailed` 时，先记录补偿决定，再将 `undo` 作为一个可重试步骤执行。例如用 `run.completed_step::<u64>("charge")?` 读取已记录的扣款回执，没有回执时跳过退款。外部操作仍须使用幂等键。补偿成功后运行仍报告原始失败；人工重试只恢复补偿，不再进入正向流程。取消、丢失租约及步骤外的一般错误不会触发补偿。
+
+用 `./artisan workflow:retry <id> <id> --dry-run --json` 预演批量重试。每个 ID 只检查一次，不删除失败步骤，也不派发。移除 `--dry-run` 后执行重试。`accepted_ids` 在预演时列出符合条件的运行，执行时列出派发成功的运行。`pending_ids` 表示已恢复为待执行但派发失败，请修复路由后使用 `workflow:recover`。出现待补派、被拒绝或无效的 ID 时退出码为 1。
+
+升级工作流时，在 `handle` 的第一项操作调用 `let version = run.definition_version(1, 2).await?;`，按返回版本选择业务分支。参数分别是最低支持版本和当前版本。空日志首次推进固定为 2，已有日志但尚未固定版本的运行按 1 处理。版本写入步骤日志，重放时不会随部署改变。超出支持范围、遗漏确认或替换保留步骤 `__openrust_definition_version_v1` 会使运行失败。先升级全部 Worker，再启用新版本；旧版本运行结束前保留相应分支。输入反序列化发生在版本选择之前，仍须兼容旧输入。
 
 默认恢复链接和自定义 `Resume<T>` 处理器都校验绝对 URL 签名。重复的 `signature` 或 `expires` 参数、无效签名及过期链接会返回 403，不会消耗等待令牌。
 
@@ -1208,6 +1220,8 @@ Worker 回调在新的应用作用域中运行，并恢复分发时的日志上�
 
 ### 重试失败任务 {#retrying-failed-jobs}
 
+使用 `database-uuids` 时，并发重试到 Redis、Beanstalkd 或 SQS 会先在数据库事务中领取未变更的失败记录，再投递。投递被拒绝时回滚领取。若队列已接受消息但确认丢失，或数据库提交结果未知，请先按原任务 UUID 核对再重试。外部队列和数据库不共享事务。按队列筛选失败任务时区分大小写。
+
 用 `queue:failed` 查看失败 ID。向 `queue:retry` 传入一个或多个 ID，或按队列名选择失败任务。用 `all` 重试所有队列的失败任务。存储驱动提供数字 ID 时，可重复使用 `--range` 指定包含两端的区间。默认数据库驱动提供 UUID。
 
 ```sh
@@ -1275,6 +1289,8 @@ fn retry_entries<'a>(
 生产环境需要在终端确认，或为明确的非交互操作传入 `--force`。应用可以在服务提供者中调用 `ClearCommand::prohibit(true)` 禁用该命令，禁用时 `--force` 也无法执行。
 
 ## 监控队列 {#monitoring-your-queues}
+
+Worker 默认按优先顺序检查队列。使用 `./artisan queue:work --queue=high,default,low --round-robin`，每次从上次成功领取的下一队列开始扫描，跳过空队列和暂停的队列。每个 Worker 独立记录位置，退出后重置。轮转分配的是领取机会，不保证执行时间相等。自定义 `pop_using` 回调自行决定顺序。
 
 运行 `queue:monitor` 并传入逗号分隔的队列名或 `connection:queue`。省略连接名时使用应用默认连接。`--max` 默认为 1000。达到或超过阈值时输出 `ALERT` 并派发 `QueueBusy`，其余队列输出 `OK`。
 

@@ -329,6 +329,16 @@ impl FailedJobProviderInterface for FailedJobProvider {
             self.parent.forget_retry(job)
         }
     }
+    fn begin_retry<'a>(
+        &'a self,
+        job: &'a FailedJob,
+    ) -> QueueFuture<'a, QueueResult<Option<crate::database::Transaction>>> {
+        if job.id.starts_with("https://") {
+            Box::pin(async { Ok(None) })
+        } else {
+            self.parent.begin_retry(job)
+        }
+    }
     fn forget_retry_in_transaction<'a>(
         &'a self,
         job: &'a FailedJob,

@@ -134,6 +134,8 @@ schedule
 
 ## 防止重疊與單機執行
 
+具名前景非同步回呼可用 `event.without_overlapping_renewing(30.seconds())?`，在前置掛鉤前複核擁有權，每十秒續租。逾時、快取出錯或失去租約時停止輪詢回呼，並將任務標記為失敗。阻塞程式碼、獨立啟動的任務和已送出的外部操作無法隨之停止。需要拒絕舊持有者寫入時請搭配資料庫柵欄。此選項不適用於命令、背景程序或佇列任務。
+
 `without_overlapping()` 在執行期間持有快取鎖，任務完成或發生錯誤後釋放。預設租期為 24 小時。匯入 `openrust::time::ToSpan` 後可用 `without_overlapping_for(10.minutes())?` 調整。也支援標準函式庫時長與整數分鐘，租期必須大於零。`on_one_runner()` 為每個事件在每分鐘選出一個執行者。回呼或佇列任務啟用互斥前，需要用 `name` 設定穩定且唯一的名稱。
 
 `on_one_server()` 仍可作為別名使用。任務和任務群組都可以透過 `environments(["production", "staging"])` 限定執行環境，空清單表示不限制。

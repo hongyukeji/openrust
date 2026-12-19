@@ -75,6 +75,7 @@ pub(super) trait ModelStore: Send + Sync {
 }
 
 pub(super) trait ModelToken: Send + Sync {
+    fn still_valid(&self) -> DatabaseFuture<'_, DatabaseResult<bool>>;
     fn record_use(&mut self, now: Timestamp) -> DatabaseFuture<'_, DatabaseResult<bool>>;
     fn serialized_model(&self) -> SerializedModel;
     fn attribute_values(&self) -> AttributeValues;
@@ -408,12 +409,26 @@ struct LoadedModel<M> {
 }
 
 impl<M: PersonalAccessTokenModel> ModelToken for LoadedModel<M> {
+    fn still_valid(&self) -> DatabaseFuture<'_, DatabaseResult<bool>> {
+        Box::pin(check_snapshot(
+            self.connection
+                .table(self.model.get_table())
+                .use_write_pdo(),
+            &self.model,
+        ))
+    }
+
     fn record_use(&mut self, now: Timestamp) -> DatabaseFuture<'_, DatabaseResult<bool>> {
         Box::pin(async move {
             let modified = self.connection.has_modified_records();
             let result = async {
                 let mut transaction = self.connection.begin_transaction().await?;
-                if !lock_token(&mut transaction, &self.model).await? {
+                if !check_snapshot(
+                    transaction.table(self.model.get_table()).lock_for_update(),
+                    &self.model,
+                )
+                .await?
+                {
                     transaction.roll_back(None).await?;
                     return Ok(false);
                 }
@@ -452,6 +467,38 @@ impl<M: PersonalAccessTokenModel> ModelToken for LoadedModel<M> {
     fn updated_at(&self) -> DatabaseResult<Option<Timestamp>> {
         date(&self.model, "updated_at")
     }
+}
+
+// 认证事件可并发撤销或收窄权限；比较写库原值，避免数据库排序规则忽略大小写。
+async fn check_snapshot<M: Model>(
+    query: crate::database::query::Builder<'_>,
+    model: &M,
+) -> DatabaseResult<bool> {
+    let key = model.get_key_name();
+    let columns = [
+        key,
+        "tokenable_type",
+        "tokenable_id",
+        "token",
+        "name",
+        "abilities",
+        "created_at",
+        "expires_at",
+    ];
+    let id = model.get_raw_original(key).ok_or_else(invalid_row)?;
+    let Some(row) = query
+        .r#where(key, "=", id.clone())
+        .select(columns)
+        .first_row()
+        .await?
+    else {
+        return Ok(false);
+    };
+    Ok(columns.into_iter().all(|column| {
+        model
+            .get_raw_original(column)
+            .is_some_and(|original| row.get(column) == Some(original))
+    }))
 }
 
 async fn lock_token<M: Model>(transaction: &mut Transaction, model: &M) -> DatabaseResult<bool> {

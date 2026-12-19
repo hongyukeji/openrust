@@ -153,6 +153,7 @@ pub struct Event {
     pub(super) zone: Option<TimeZone>,
     pub(super) interval: Option<Duration>,
     pub(super) overlap: Option<Duration>,
+    pub(super) renew_overlap: bool,
     pub(super) one_server: bool,
     pub(super) description: Option<String>,
     pub(super) command_line: Option<String>,
@@ -183,6 +184,7 @@ impl Event {
             zone: None,
             interval: None,
             overlap: None,
+            renew_overlap: false,
             one_server: false,
             description: None,
             command_line: None,
@@ -481,6 +483,9 @@ impl Event {
     }
 
     pub fn run_in_background(&mut self) -> &mut Self {
+        if self.renew_overlap {
+            self.invalid_configuration = Some(ConsoleError::new("自动续租只支持前台回调"));
+        }
         self.background = true;
         self
     }
@@ -1091,6 +1096,7 @@ impl Event {
     }
 
     pub fn without_overlapping(&mut self) -> &mut Self {
+        self.renew_overlap = false;
         self.overlap = Some(Duration::from_secs(1440 * 60));
         self
     }
@@ -1100,6 +1106,23 @@ impl Event {
         duration: impl IntoOverlapDuration,
     ) -> Result<&mut Self, ConsoleError> {
         self.overlap = Some(overlap_duration(duration)?);
+        self.renew_overlap = false;
+        Ok(self)
+    }
+
+    /// 前台异步回调按租期的三分之一续租。无法确认所有权时停止轮询回调。
+    pub fn without_overlapping_renewing(
+        &mut self,
+        duration: impl IntoOverlapDuration,
+    ) -> Result<&mut Self, ConsoleError> {
+        let ttl = overlap_duration(duration)?;
+        if !matches!(self.action, Action::Callback(..)) || self.background || (ttl / 3).is_zero() {
+            return Err(ConsoleError::new(
+                "自动续租需要前台回调和可分为三段的正租期",
+            ));
+        }
+        self.overlap = Some(ttl);
+        self.renew_overlap = true;
         Ok(self)
     }
 

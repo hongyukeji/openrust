@@ -6363,9 +6363,32 @@ async fn strict_debounce_retries_until_the_cache_owner_is_known() {
     assert_eq!(db.table("jobs").count().await.unwrap(), 1);
     app.app()
         .scope(async {
-            Cache::put(&key, &owner, std::time::Duration::from_secs(60))
+            let job = RetriedRecord {
+                message: "restored".into(),
+                retry: false,
+            };
+            let id: JobId = owner.as_str().unwrap().parse().unwrap();
+            let other: JobId = "00000000-0000-4000-8000-000000000001".parse().unwrap();
+            assert!(queue::recover_debounce_owner(&job, id).await.unwrap());
+            assert!(!queue::recover_debounce_owner(&job, other).await.unwrap());
+            assert_eq!(Cache::get(&key).await.unwrap(), Some(owner.clone()));
+            let pending = openrust::cache::Value::from(format!("pending:{id}").as_str());
+            Cache::put(&key, &pending, std::time::Duration::from_secs(60))
                 .await
-                .unwrap()
+                .unwrap();
+            assert!(!queue::recover_debounce_owner(&job, other).await.unwrap());
+            assert!(
+                RetriedRecord {
+                    message: "competing".into(),
+                    retry: false
+                }
+                .dispatch()
+                .await
+                .is_err()
+            );
+            assert_eq!(Cache::get(&key).await.unwrap(), Some(pending));
+            assert!(queue::recover_debounce_owner(&job, id).await.unwrap());
+            assert_eq!(Cache::get(&key).await.unwrap(), Some(owner));
         })
         .await;
     app.artisan(worker).await.assert_successful();
