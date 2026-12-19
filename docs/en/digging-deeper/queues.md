@@ -737,6 +737,8 @@ Default resume links and custom `Resume<T>` handlers both verify the absolute UR
 
 Resume handlers verify `workflow_token` and `workflow_value` even when listed in `app.signed_url_ignore`. You can still append other configured tracking parameters after signing.
 
+Both default and custom resume links verify the origin. Host names are case-insensitive, and you can omit port `80` for HTTP. Changing the host or switching to a non-default port returns `403` and leaves the original link available to resume the waiting workflow.
+
 Resume links preserve the target query string and append form-encoded resume parameters. A space becomes `+` and a literal plus becomes `%2B`. Do not re-encode the URL after signing.
 
 Use [job chaining](#job-chaining) for a sequence such as preparing, generating and publishing a report. A worker dispatches the next job after the current job succeeds. Use [job batching](#job-batching) for jobs that can run independently and share progress and completion callbacks. For a job that should become eligible at a later time, set its queue delay or use the [scheduler](scheduling.md).

@@ -58,6 +58,56 @@ async fn database_workflow_signed_resume_links_deliver_to_waiting_runs() {
     verify_signed_resume_links::<true>().await;
 }
 
+async fn verify_resume_origin_over_http(app: &TestApp) {
+    use openrust::contracts::http::Kernel as _;
+    use std::sync::Arc;
+
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+
+    for (target, accepted) in [("link", 202), ("custom", 200)] {
+        let started: serde_json::Value = client
+            .get(format!("{base}/start-link"))
+            .header("host", "resume.example")
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let link: http::Uri = started[target].as_str().unwrap().parse().unwrap();
+        assert_eq!(link.host(), Some("resume.example"));
+        let url = format!("{base}{}", link.path_and_query().unwrap());
+        let request = |host| client.get(&url).header("host", host).send();
+        for host in ["other.example", "resume.example:8080"] {
+            assert_eq!(request(host).await.unwrap().status(), 403);
+        }
+        let response = request("RESUME.Example:80").await.unwrap();
+        assert_eq!(response.status(), accepted);
+        let repeated = request("resume.example").await.unwrap();
+        if target == "custom" {
+            assert_eq!(response.text().await.unwrap(), "2:Delivered");
+            assert_eq!(repeated.text().await.unwrap(), "2:NotFound");
+        } else {
+            assert_eq!(repeated.status(), 404);
+        }
+    }
+    server.abort();
+}
+
 async fn verify_signed_resume_links<const DATABASE: bool>() {
     use openrust::{
         database::migrations::MigrationEntry,
@@ -160,6 +210,7 @@ async fn verify_signed_resume_links<const DATABASE: bool>() {
             .await
             .assert_successful();
     }
+    verify_resume_origin_over_http(&app).await;
     app.travel_to(Date::from_utc(deadline(), DateTimezone::UTC));
     let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let link = started["link"].as_str().unwrap();
