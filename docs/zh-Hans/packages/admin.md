@@ -763,6 +763,25 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 
 独立客户端读取写入属性的 `x-admin-required-if`。每项为字段名和匹配值，任一命中即必填。创建时还可参考 `allOf`。局部更新以服务端当前记录为准。
 
+## 单选按钮和复选框 {#field-controls}
+
+固定文本选项较少时，用 `radio()` 并列显示翻译后的标签。提交的仍是选项键，字典停用的选项不能重新选择。用 `checkbox()` 表示是或否。新记录和新增子项默认不勾选，保存表单时未勾选的值为 `false`。
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("kind", "Source")
+        .options(&[("web", "Web"), ("book", "Book")])
+        .radio()
+        .initial_option("web")
+        .writable("required|string"),
+    Field::new("visible", "Visible").checkbox().writable("required|boolean"),
+];
+```
+
+默认仍用下拉框和开关。选项列表为空、单选按钮缺少选项、复选框允许空值时，字段注册失败。控件只改变显示方式，独立客户端继续按原 JSON 契约发送选项键和布尔值。可参考博客参考资料的来源和后台外观设置。
+
 ## 在同一表单编辑子项 {#child-rows}
 
 新增子项时，编辑器将光标移到新行的第一个可见控件。详情和列表展开区按保存顺序显示子表，窄屏按行显示字段名和值。超过 10 行时在当前详情内分页，翻页不请求额外数据，也不截断编辑器提交的内容。

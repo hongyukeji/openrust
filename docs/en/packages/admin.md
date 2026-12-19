@@ -773,6 +773,25 @@ When `PATCH` includes only `delivery`, Admin reads the stored address while lock
 
 Independent clients can read `x-admin-required-if` on write properties. Each pair names a field and one matching value. Any match makes the input mandatory. Create schemas also include `allOf`. Partial updates depend on the current record on the server.
 
+## Radio buttons and checkboxes {#field-controls}
+
+Use `radio()` for a short set of fixed text choices. The form shows their translated labels and submits the original keys. Existing dictionaries can disable a choice without changing its stored value. Use `checkbox()` for a two-state boolean. A new record or child row starts unchecked. An unchecked box submits `false` when the form is saved.
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("kind", "Source")
+        .options(&[("web", "Web"), ("book", "Book")])
+        .radio()
+        .initial_option("web")
+        .writable("required|string"),
+    Field::new("visible", "Visible").checkbox().writable("required|boolean"),
+];
+```
+
+The default controls remain a dropdown for choices and a switch for booleans. An empty option list, a radio group without choices or a nullable checkbox fails registration. The control changes presentation only. Independent clients can keep sending the same JSON keys and booleans. See the Blog reference source and the Admin appearance settings for examples.
+
 ## Edit child rows in the parent form {#child-rows}
 
 Adding a row moves focus to its first visible control. Details and expanded rows show child records in saved order, with labels beside each value on narrow screens. More than ten records are paged locally. Paging makes no extra requests and does not limit the rows submitted by the editor.

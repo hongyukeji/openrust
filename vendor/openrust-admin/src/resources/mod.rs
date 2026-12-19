@@ -35,8 +35,18 @@ pub enum FieldType {
     Boolean,
 }
 
+/// 编辑控件只改变呈现，存储类型、可选值和写入权限仍由字段定义决定。
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldControl {
+    Radio,
+    Checkbox,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Field {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control: Option<FieldControl>,
     pub name: &'static str,
     pub label: &'static str,
     pub sortable: bool,
@@ -68,6 +78,7 @@ impl Field {
             sortable: false,
             copyable: false,
             only_when_required: false,
+            control: None,
             filterable: false,
             kind: FieldType::Text,
             initial: None,
@@ -101,7 +112,29 @@ impl Field {
         self.initial = Some(value);
         self
     }
+    /// 为固定文本选项提供单选按钮组。
+    pub const fn radio(mut self) -> Self {
+        self.control = Some(FieldControl::Radio);
+        self
+    }
+
+    /// 显式勾选的布尔值，不能表示空值。
+    pub const fn checkbox(mut self) -> Self {
+        self.control = Some(FieldControl::Checkbox);
+        self.kind = FieldType::Boolean;
+        self
+    }
+
     pub(crate) fn valid_options(&self) -> bool {
+        if let Some(control) = self.control
+            && (self.write_rules.is_none()
+                || match control {
+                    FieldControl::Radio => self.options.is_none(),
+                    FieldControl::Checkbox => self.kind != FieldType::Boolean || self.allows_null(),
+                })
+        {
+            return false;
+        }
         let Some(options) = self.options else {
             return self.initial.is_none();
         };

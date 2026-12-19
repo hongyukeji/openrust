@@ -20,7 +20,7 @@ import { Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, Ap
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
-import { fieldValue, inputType, type ValueField } from './field-value'
+import { choiceInput, fieldValue, inputType, type ValueField } from './field-value'
 import { ResourceHeader, useColumnWidths } from './column-widths'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
@@ -118,9 +118,9 @@ function fieldInput(f: Field, form?:Schema['form'], step=false) {
     const conditions = property?.['x-admin-required-if']
     const item = (linked:boolean) => <Form.Item key={f.name} hidden={f.only_when_required&&!linked} name={f.name} label={f.label}
         required={linked || form?.required?.includes(f.name)} rules={linked||(step&&form?.required?.includes(f.name))?[{required:true,whitespace:f.kind==='text'}]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
-        {f.options ? <Select options={f.options.map(([value,label]) => ({value,label,disabled:f.disabled_options?.includes(value)}))}/> :
+        {choiceInput(f) ?? (
          f.kind === 'textarea' ? <Editor max={max}/> :
-         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input type={inputType(f)} count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>}
+         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input type={inputType(f)} count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>)}
     </Form.Item>
     if(!conditions?.length)return item(false)
     return <Form.Item key={f.name} noStyle dependencies={conditions.map(([name])=>name)}>
@@ -422,6 +422,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         </section> : null
     }
     const defaults:Record<string,unknown>=Object.fromEntries(schema.writable.map(field).filter(f=>f.initial&&!f.disabled_options?.includes(f.initial)).map(f=>[f.name,f.initial]))
+    for(const f of schema.writable.map(field))if(f.control==='checkbox')defaults[f.name]=false
     if(tree)defaults[tree.parent]=panel?.parent??0
     function details(row?:Row,related?:Related) {
         return <>

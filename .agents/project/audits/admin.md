@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 字段控件和关联整单回滚 {#choice-controls}
+
+基于 `794bfe6e9`。复用已锁定 Ant Design 6.7.4 的[单选按钮](https://ant.design/components/radio/)和[复选框](https://ant.design/components/checkbox/)，参考 [Filament 4.x Radio](https://filamentphp.com/docs/4.x/forms/radio)。`Field::radio()` 和 `checkbox()` 共用字段的类型校验、翻译、禁用选项与权限，默认不附加控件信息。直接构造 `Field` 字面量需补 `control: None`，推荐用 `Field::new`。
+
+- 守卫隔离 `npm run build`、`cargo build --locked --features admin,blog,forum`、`tests/admin_relations.py <制品>`。首次回读仍寻找下拉框，改为直接断言首行已选书籍，并验证键盘换选、保存中禁用、联动恢复、移动后 ID 和四种屏宽。生成的 TypeScript 客户端严格类型检查与 HTTP 回读通过。Admin 包全功能 56 通过、另 3 手动预览忽略，最小功能 44 通过、另 2 忽略；含控件错配拒绝注册、布尔值往返和原选项键验证。全仓格式、严格 Clippy 及三语双基址构建和 6918 个锚点链接通过。
+- `tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules`。在每个临时库令版本历史插入失败，两个进程经真实 HTTP 验证新建与修改返回 500，四表行数、主表与版本、外键、中间表、子项及显示标签保持原值。移除夹具后正常读写。拒绝给参考资料传嵌套对象或子数组，当前只接受声明的一层子项。
+- `tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue`。外观设置单选切换、键盘勾选、保存与刷新回读。首跑论坛 1024 宽度断言失败，独立重现 3 次，收起动画期间旧浮层右边界 1397，收起后为 1024。验证选项生效并等浮层收起后，保留四档宽度原断言，完整重跑 227.51 秒通过。未改变组件退出动画，动画中立即跨屏缩放仍可能短时超宽。
+- 最终退出 0，`target/tmp/admin-relations/{ui46,combined46,browser46b,ts46,b46-*,db46-*,docs46,probe46b,install46b}.log`。另复现中文输入法组合时行内编辑提前提交或关闭，下一批单独处理。未验真机触控、其他浏览器和跨模块依赖。
+
 ## 2026-12-20 内置管理员密码恢复 {#admin-recovery}
 
 基于 `3f27e24ba`。核对固定框架 `e67594d1f` 的 `docs/passwords.md`、`src/auth/passwords.rs` 和 `tests/authentication.rs`，以及 [OWASP 密码恢复建议](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)。上游个人邮箱重置与此处有终端权限的运维恢复分开。复用既有管理员授权、凭据版本和密码规则。同库撤销在框架的 `DatabaseTokenRepository::revoke_pending` 内实现，已经领取时拒绝重置。审计失败发生在提交之后，明确提示运维人员。

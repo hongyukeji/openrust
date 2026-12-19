@@ -58,6 +58,7 @@ impl Resource for Articles {
         fields: &[
             Field::new("title", "名称").writable("required|string|max:160"),
             Field::new("kind", "来源")
+                .radio()
                 .writable("required|string")
                 .options(&[("web", "网页"), ("book", "书籍")])
                 .initial_option("web"),

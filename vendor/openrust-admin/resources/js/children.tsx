@@ -4,8 +4,8 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { HolderOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
-import { Button, Card, ConfigProvider, Pagination, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd'
-import { fieldValue, inputType, type ValueField } from './field-value'
+import { Button, Card, ConfigProvider, Pagination, Form, Input, InputNumber, Space, Switch, Typography } from 'antd'
+import { choiceInput, fieldValue, inputType, type ValueField } from './field-value'
 import { language, editorText, moduleText, rowText } from './languages'
 
 export type Conditions = [string,string][]
@@ -34,9 +34,9 @@ function Cell({ table, index, column }: { table: string; index: number; column: 
     return <Form.Item hidden={column.only_when_required&&!linked} label={column.label} name={[index,column.name]} required={required}
         rules={required ? [{required: true, whitespace: column.kind==='text'}] : []}
         valuePropName={column.kind==='boolean'?'checked':'value'}>
-        {column.options ? <Select options={column.options.map(([value,label])=>({value,label}))}/> :
+        {choiceInput(column) ?? (
             column.kind==='boolean' ? <Switch/> : column.kind==='integer' ? <InputNumber precision={0}/> :
-            column.kind==='textarea' ? <Input.TextArea autoSize={{minRows:2,maxRows:6}}/> : <Input type={inputType(column)}/>}
+            column.kind==='textarea' ? <Input.TextArea autoSize={{minRows:2,maxRows:6}}/> : <Input type={inputType(column)}/>)}
     </Form.Item>
 }
 
@@ -105,9 +105,12 @@ export function Children({ table }: { table: ChildTable }) {
                     <Typography.Text type="secondary">{rows.length} / {table.max}</Typography.Text></Space>
                 <Button icon={<PlusOutlined/>} disabled={busy||rows.length>=table.max} onClick={()=>{
                     const index=rows.length
-                    add(Object.fromEntries(table.fields.filter(f=>f.initial).map(f=>[f.name,f.initial])))
+                    add(Object.fromEntries(table.fields.filter(f=>f.initial||f.control==='checkbox')
+                        .map(f=>[f.name,f.initial??false])))
                     requestAnimationFrame(()=>{
-                        const field=table.fields.find(f=>form.getFieldInstance([table.name,index,f.name]))
+                        const row=form.getFieldValue([table.name,index])
+                        const field=table.fields.find(f=>(!f.only_when_required||isRequired(f.required_if,row))
+                            &&form.getFieldInstance([table.name,index,f.name]))
                         if(field)form.scrollToField([table.name,index,field.name],{block:'center',focus:true})
                     })
                 }}>{editorText.addRow}</Button>

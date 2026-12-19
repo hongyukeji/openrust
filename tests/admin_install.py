@@ -1921,9 +1921,14 @@ def run(root, args):
                 page.locator('form:has(.brand-preview) input#primary').fill('#192435')
                 expect(page.locator('.contrast-sample').last).to_contain_text('1.00:1 →')
                 page.get_by_role('button',name='Discard changes').click()
-                page.locator('.ant-form-item:has(#layout) .ant-select').click()
-                page.locator('.ant-select-item-option').filter(has_text='Top menu').click()
-                page.locator('#watermark').click()
+                layout = page.locator('#layout').get_by_role('radio',name='Top menu')
+                layout.check()
+                expect(layout).to_be_checked()
+                watermark = page.locator('#watermark')
+                expect(watermark).to_have_attribute('type','checkbox')
+                expect(watermark).not_to_be_checked()
+                watermark.press('Space')
+                expect(watermark).to_be_checked()
                 expect(page.locator('.brand-preview')).to_contain_text('Top menu')
                 expect(page.locator('.account-watermark')).to_have_count(0)
                 with page.expect_response(lambda r:r.url.endswith('/settings/ui_brand') and r.request.method=='PATCH') as published:
@@ -2187,6 +2192,9 @@ def run(root, args):
                     if module=='forum':
                         page.locator('.ant-form-item').filter(has_text='Topic type').locator('.ant-select').last.click()
                         page.locator('.ant-select-item-option').filter(has_text='Community discussion').click()
+                        # 关闭动画期间浮层仍锚定在选择时的视口，确认已经收起再测各宽度。
+                        expect(page.locator('.ant-select-dropdown:visible')).to_have_count(0)
+                        expect(page.locator('.ant-form-item:has(#kind) .ant-select')).to_contain_text('Community discussion')
                     expect(page.locator('label[for=title]')).to_have_text('Title')
                     screen = page.viewport_size
                     screenshots = Path(__file__).resolve().parents[1] / 'target/tmp/admin-layout'

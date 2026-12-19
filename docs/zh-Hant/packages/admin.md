@@ -763,6 +763,25 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 
 獨立用戶端可讀取寫入屬性的 `x-admin-required-if`。每項為欄位名稱和比對值，任一命中即必填。建立時還可參考 `allOf`。局部更新以伺服器目前記錄為準。
 
+## 單選按鈕和核取方塊 {#field-controls}
+
+固定文字選項較少時，用 `radio()` 並列顯示翻譯後的標籤。送出的仍是選項鍵，字典停用的選項無法重新選取。用 `checkbox()` 表示是或否。新紀錄和新增子項預設未勾選，儲存表單時未勾選的值為 `false`。
+
+```rust
+use openrust_admin::Field;
+
+const FIELDS: &[Field] = &[
+    Field::new("kind", "Source")
+        .options(&[("web", "Web"), ("book", "Book")])
+        .radio()
+        .initial_option("web")
+        .writable("required|string"),
+    Field::new("visible", "Visible").checkbox().writable("required|boolean"),
+];
+```
+
+預設仍使用下拉式選單和開關。選項清單為空、單選按鈕缺少選項、核取方塊允許空值時，欄位註冊失敗。控制項僅改變顯示方式，獨立用戶端仍依原 JSON 契約送出選項鍵和布林值。可參考部落格參考資料的來源與後台外觀設定。
+
 ## 在同一表單編輯子項 {#child-rows}
 
 新增子項時，編輯器會將游標移到新列的第一個可見控制項。詳情與清單展開區依儲存順序顯示子表，窄螢幕逐列顯示欄位名稱與值。超過 10 列時在目前詳情內分頁，翻頁不會請求額外資料，也不會截斷編輯器送出的內容。

@@ -1,9 +1,25 @@
-import { Typography } from 'antd'
+import { Checkbox, Radio, Select, Typography } from 'antd'
 import type { ReactNode } from 'react'
 
 export type ValueField = {
     kind:'text'|'email'|'url'|'textarea'|'integer'|'boolean'
     copyable?:boolean
+    control?:'radio'|'checkbox'
+}
+
+type ChoiceField = ValueField & {
+    label:string
+    options?:[string,string][]
+    disabled_options?:string[]
+}
+
+export function choiceInput(field:ChoiceField) {
+    if(field.control==='checkbox')return <Checkbox aria-label={field.label}/>
+    if(!field.options)return null
+    const options=field.options.map(([value,label])=>({value,label,disabled:field.disabled_options?.includes(value)}))
+    return field.control==='radio'
+        ? <Radio.Group aria-label={field.label} options={options}/>
+        : <Select options={options}/>
 }
 
 export function inputType(field:ValueField) {

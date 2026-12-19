@@ -7,9 +7,13 @@ impl Resource for Categories {
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号"),
         Field::new("kind", "分类")
+            .radio()
             .options(&[("news", "新闻"), ("rust,web", "开发")])
             .writable("required"),
         Field::new("title", "标题").writable("required|string"),
+        Field::new("visible", "展示")
+            .checkbox()
+            .writable("required|boolean"),
     ];
     fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
         Ok(openrust::support::facades::Db::table("categories")?)
@@ -38,7 +42,7 @@ async fn dictionary_validates_writes_and_preserves_stored_keys() {
         .connection(None)
         .unwrap();
     db.statement(
-        "CREATE TABLE categories(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL)",
+        "CREATE TABLE categories(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, visible BOOLEAN NOT NULL)",
         &[],
     )
     .await
@@ -53,10 +57,42 @@ async fn dictionary_validates_writes_and_preserves_stored_keys() {
             .body(Body::from(body.to_string()))
             .unwrap()
     };
-    app.call(write("POST", "", json!({"kind":"rust,web","title":"示例"})))
+    app.call(write(
+        "POST",
+        "",
+        json!({"kind":"rust,web","title":"示例","visible":false}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(201);
+    let data = app
+        .get("/service/admin/v1/schemas/categories?7")
         .await
         .unwrap()
-        .assert_status(201);
+        .json();
+    let find = |name: &str| {
+        data["data"]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == name)
+            .unwrap()
+    };
+    assert_eq!(find("kind")["control"], "radio");
+    assert_eq!(find("visible")["control"], "checkbox");
+    assert!(find("title").get("control").is_none());
+    app.get("/service/admin/v1/categories/1?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.visible", false);
+    app.call(write("PATCH", "/1", json!({"visible":true})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(write("PATCH", "/1", json!({"visible":null})))
+        .await
+        .unwrap()
+        .assert_status(422);
     for value in [
         json!(null),
         json!(1),
@@ -78,5 +114,40 @@ async fn dictionary_validates_writes_and_preserves_stored_keys() {
     app.get("/service/admin/v1/categories/1?7")
         .await
         .unwrap()
+        .assert_json_path("data.visible", true)
         .assert_json_path("data.kind", "rust,web");
+}
+
+#[test]
+fn incompatible_controls_fail_during_registration() {
+    struct Invalid<const RADIO: bool>;
+    impl<const RADIO: bool> Resource for Invalid<RADIO> {
+        const PATH: &'static str = "invalid-controls";
+        const ABILITY: &'static str = "article";
+        const FIELDS: &'static [Field] = &[
+            Field::new("id", "编号"),
+            if RADIO {
+                Field::new("mode", "模式")
+                    .radio()
+                    .writable("required|string")
+            } else {
+                Field::new("show", "展示")
+                    .checkbox()
+                    .writable("nullable|boolean")
+            },
+        ];
+        fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+            unreachable!()
+        }
+    }
+    let mut router = openrust::routing::Router::new();
+    for result in [
+        openrust_admin::register::<Invalid<true>>(&mut router),
+        openrust_admin::register::<Invalid<false>>(&mut router),
+    ] {
+        assert!(matches!(
+            result,
+            Err(openrust::routing::RoutingError::ExtensionRegistration { .. })
+        ));
+    }
 }

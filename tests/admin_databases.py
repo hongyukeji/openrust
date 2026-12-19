@@ -235,7 +235,7 @@ def check_children(client,peer,sql):
     for invalid in ('//example.test/', 'javascript:alert(1)', 'ftp://example.test/', 'data:text/plain,test', 'https://'):
         failure=client.call(resource,'POST',dict(body,references=[book,dict(web,url=invalid)]),422)
         assert 'references.1.url' in failure['errors'],failure
-    for bad in [None,{},[dict(book,article_id=7)],[dict(web,id=1)],[dict(web,url='file:///tmp')],[book]*21]:
+    for bad in [None,{},[dict(book,children=[book])],[dict(book,title={"nested":True})],[dict(book,article_id=7)],[dict(web,id=1)],[dict(web,url='file:///tmp')],[book]*21]:
         client.call(resource,'POST',dict(body,references=bad),422)
     assert count==sql('SELECT COUNT(*) FROM blog_articles')
     one,two=[str(client.call(resource,'POST',body,201)['data']['id']) for _ in range(2)]
@@ -274,7 +274,7 @@ def check_children(client,peer,sql):
     print('HasMany identity, ordering, dependent rules and atomic rollback PASS',flush=True)
 
 
-def check_selects(client,peer,sql):
+def check_selects(client,peer,sql,driver):
     def create(resource,**data):
         return client.call(resource,'POST',data,201)['data']['id']
 
@@ -360,6 +360,38 @@ def check_selects(client,peer,sql):
     assert initial['related']['category_id']==[dict(id=category,label='Books')]
     assert initial['related']['tag_ids']==[dict(id=a,label='Lookup A'),dict(id=b,label='Lookup B')]
     assert initial['data']['tag_ids']==[a,b] and initial['data']['category_id']==category
+    # 版本历史在主记录、子项和中间表之后落库。故意使最后一步失败，验证整单一起回滚。
+    history = 'blog_article_revisions'
+    if driver == 'sqlite':
+        sql(f"CREATE TRIGGER reject_history BEFORE INSERT ON {history} "
+            "BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+    elif driver == 'mysql':
+        sql(f"CREATE TRIGGER reject_history BEFORE INSERT ON {history} FOR EACH ROW "
+            "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture'")
+    else:
+        sql("CREATE FUNCTION history_failure() RETURNS trigger LANGUAGE plpgsql "
+            "AS $$ BEGIN RAISE EXCEPTION 'fixture'; END; $$")
+        sql(f"CREATE TRIGGER reject_history BEFORE INSERT ON {history} "
+            "FOR EACH ROW EXECUTE FUNCTION history_failure()")
+    try:
+        def counts():
+            return [sql(f'SELECT COUNT(*) FROM {table}') for table in
+                    ('blog_articles','blog_references','blog_article_tag',history)]
+
+        baseline=counts()
+        attempt=dict(title='Rejected history',category_id=parent,tag_ids=[c],
+                     references=[dict(kind='book',title='Replacement')])
+        peer.call(resource,'POST',dict(content='Rollback',**attempt),500)
+        assert counts()==baseline
+        peer.call(item,'PATCH',change(1,**attempt),500)
+        assert counts()==baseline
+        restored=client.call(item)
+        assert restored['data']==initial['data'] and restored['related']==initial['related']
+    finally:
+        sql('DROP TRIGGER reject_history' + (f' ON {history}' if driver=='pgsql' else ''))
+        if driver=='pgsql':
+            sql('DROP FUNCTION history_failure()')
+    print('Late history failure rolls back create, parent, version, links and children PASS',flush=True)
     drop(tags,b,409)
     drop(categories,category,409)
     peer.call(item,'PATCH',change(1,title='Another',tag_ids=[c],references=[dict(id=999999,kind='book',title='Invalid')]),422)
@@ -1372,7 +1404,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             check_trash(client,peer,sql)
             check_child_limits(client,peer,sql)
             check_children(client,peer,sql)
-            check_selects(client,peer,sql)
+            check_selects(client,peer,sql,driver)
             check_draft_history(client,peer,sql)
             check_search_columns(client,peer,sql)
         if linked_summary:check_linked_summary(client,peer)

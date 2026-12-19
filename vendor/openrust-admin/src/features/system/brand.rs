@@ -84,6 +84,7 @@ impl SettingsPage for Brand {
         Field::new("logo", "后台 Logo").writable("string|max:255"),
         Field::new("background", "登录背景").writable("string|max:255"),
         Field::new("layout", "默认布局")
+            .radio()
             .writable("required|string")
             .options(&[
                 ("side", "左侧菜单"),
@@ -91,7 +92,7 @@ impl SettingsPage for Brand {
                 ("mixed", "混合布局"),
             ]),
         Field::new("watermark", "工作区账号水印")
-            .kind(crate::FieldType::Boolean)
+            .checkbox()
             .writable("required|boolean"),
     ];
 }
