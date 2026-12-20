@@ -225,3 +225,8 @@ mod receiver;
 pub mod redis_service;
 #[path = "webhook_protocol/verified.rs"]
 mod verified;
+
+#[path = "webhook_protocol/peer.rs"]
+mod peer;
+#[path = "../../support/object_storage.rs"]
+pub mod storage;

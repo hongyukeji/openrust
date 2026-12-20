@@ -381,3 +381,9 @@ macOS arm64，SQLite、MySQL 8.4.13、PostgreSQL 18.7。旧入口 7/7，Rust 含
 [verified](../../../tests/acceptance/tests/webhook_protocol/verified.rs) 使用四个独立 HTTP 进程与相同的临时数据库，验证配置修订共享配额、范围和接收配置隔离、未通过验签和忽略请求不占用额度，以及缓存不可用时的失败路径。并发 9 次有效请求，初始请求已占 1 个名额，余 2 个成功、7 个返回 429，核对 Retry-After、23 个观测结果和 5 条收件记录。每组通过 5 次接收 Worker 和 6 次限流及互斥 Worker，检查释放后的尝试次数、可用时间、处理租约和唤醒收尾。
 
 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的数据库队列分别组合数据库缓存与 Redis 8。原 verified_rate_acceptance.py 6/6，Rust 6/6，移除旧入口后 webhook_protocol 全部 15/15。macOS arm64，Rust 1.99.0 独立锁定全功能编译、格式、严格 Clippy、全仓最终检查通过。原清单余 65 个。多进程均在本机，不含跨主机部署。
+
+### Webhook 跨进程接管与私有附件（2026-12-21）
+
+[peer](../../../tests/acceptance/tests/webhook_protocol/peer.rs) 使用不同应用目录与独立进程。收到附件后，第二个请求在事务提交后强制退出，断言连接中断、退出码 80、接管后精确补派一次，数据库与 Redis Worker 回读原始字节，匿名访问私有对象返回 403，预演积压为零且无本地 multipart 残留。保留分主机 produce / takeover 和一次性环境保护，解析器复用原锁文件内 url 2.5.9。
+
+MySQL 8.4.13 与 PostgreSQL 18.7 分别搭配独立 Redis 8、私有 S3 兼容临时桶。两阶段旧入口及 Rust 各 2/2，另验拒绝不安全的对象存储入口。移除 peer_acceptance.py 后 webhook_protocol 18/18，Rust 1.99.0 独立套件全功能锁定编译、格式、严格 Clippy 与全仓最终检查通过。原清单余 64 个。macOS arm64 本机多进程，保留分主机入口，未连接第二台物理主机或外部存储。
