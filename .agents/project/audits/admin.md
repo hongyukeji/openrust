@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 收件箱、个人活动与全局审计 {#typed-inbox}
+
+- API.03、API.05，`98bbd91d1`。`admin:openapi` 会话契约描述收件箱、全部已读、逐条已读和未读。Activitylog 打开时增加个人活动与按账号查询审计。收件箱筛选是 UTC 日期，活动筛选用秒，返回毫秒。单条操作的路径参数统一声明，个人活动没有全局的账号条件或批量明细。
+- 首轮实际导出发现参数数组越界，已将通知编号声明于公用路径。独立客户端省略全部已读的请求体时返回 422，现声明要求空 JSON 对象并使用生成类型复验。
+- 构建守卫下，`cargo build --locked --features blog,forum` 和 `--features admin,blog,forum` 成功。`tests/admin/role_contract.py` 在 SQLite、MySQL 8.4 和 PostgreSQL 18 各启动两个进程，通过 `admin:openapi` 生成严格 TypeScript 客户端，验证收件人隔离、读写和撤回、全部已读不改他人记录、个人明细与全局审计对照、游标和错误区间。`tests/admin/relations.py` 双端四档宽度、`--package openrust-admin --all-features`（64 通过、3 忽略）、`--final-checks` 和三语站点构建、两前缀浏览器巡检退出 0。日志 `target/tmp/admin-relations/{pure134c,base134c,roles134c-*,dual134c,admin134c,b134c-strict,docs134}.log`。本轮无真实外部消息渠道与用户现场验证。
+
 ## 2026-12-20 业务模块验收边界与令牌隔离 {#blog-token}
 
 - 以 `95d452003` 的宿主和资源为基线。通用场景以 Blog 和 Forum 为准。`tests/admin/relations.py`、`relations_client.mts` 已覆盖浏览器增、另一个进程读改、内置页读回、版本冲突和子项 ID。补查软删除立即 404、回收站主键、恢复后引用编号不变。原 [Shop 双端](#shop-clients) 和[令牌](#shop-token)记录保留作历史。

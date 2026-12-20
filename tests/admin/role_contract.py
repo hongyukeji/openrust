@@ -22,6 +22,13 @@ def run(binary, driver, root):
         role = admin.call('roles', 'POST', dict(name='Review desk', abilities=['admin.access']), 201)['data']['id']
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'old.review')")
         spec = subprocess.check_output([binary, 'artisan', 'admin:openapi'], cwd=root, env=env, timeout=30)
+        for account in (1,2):
+            sql("INSERT INTO notifications(id,type,notifiable_type,notifiable_id,data,created_at) "
+                f"""VALUES ('00000000-0000-4000-8000-{account:012d}','client.fixture','openrust.admin',{account},'{{"title":"Inbox"}}','2026-12-20 00:00:00')""")
+        verify(client, second, spec, 'inbox_client.mts')
+        assert not admin.call('notifications?unread=1&type=client.fixture')['data']
+        assert sql("SELECT notifiable_id FROM notifications WHERE type='client.fixture' AND read_at IS NULL") == ['2']
+        admin.call('me/activity?actor=2',expected=422)
         verify(client, second, spec, 'dictionary_client.mts')
         dictionary, = admin.call('dashboard/dictionaries')['data']['items']
         discussion, question = dictionary['entries']

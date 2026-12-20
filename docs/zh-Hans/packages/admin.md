@@ -550,6 +550,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 让通知的 `via` 返回 `database` 渠道，在 `to_database` 的 `DatabaseMessage.data` 中提供字符串 `title` 和 `body`。导入 `use openrust::notifications::Notifiable;`，在请求或作业中调用 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 为用户的 `i64` 编号。
 
+运行 `./artisan admin:openapi` 生成会话客户端契约，包含收件箱和三项已读状态操作。启用 Activitylog 后也包含 `GET /me/activity` 和 `GET /audit`。消息筛选使用 UTC 日期，活动记录筛选使用 Unix 秒，记录时间返回毫秒。个人记录不接受账号参数，全局审计需要 `admin.audit.view`。个人令牌契约不包含以上操作。
+
 `GET /notifications?page=1` 每页列出本人的 20 条后台消息，追加 `&unread=1` 只看未读。向 `/notifications/{uuid}/read` 发送 `PUT` 标为已读，发送 `DELETE` 恢复未读。两者均返回 204。
 
 可组合查询 `GET /notifications?type=admin.bulk&created_from=2026-12-01&created_through=2026-12-31`。日期按 UTC 计算，含首尾两天。点标题查看全文和可选的 `sender` 文字。通知数据可带已登记的 `resource` 键，例如 `blog-articles`。列表按当前账号的权限返回资源键，详情只链接当前菜单可达的模块，目标接口再次鉴权。不会直接打开消息提供的网址。浏览器恢复联网后会刷新未读数和已打开的收件箱。全部已读覆盖本人的全部消息，包含筛选范围外的消息。

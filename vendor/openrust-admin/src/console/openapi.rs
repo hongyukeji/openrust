@@ -8,6 +8,7 @@ use openrust::{
 use serde_json::{Value, json};
 
 mod dictionaries;
+mod inbox;
 mod media;
 mod navigation;
 mod organization;
@@ -92,6 +93,7 @@ impl ArtisanCommand for Export {
                 roles::describe(&mut document);
                 organization::describe(&mut document);
                 dictionaries::describe(&mut document);
+                inbox::describe(&mut document["paths"]);
             }
             describe_errors(&mut document);
             output
