@@ -1,6 +1,6 @@
 //! 通过真实 Artisan、浏览器和 SQLite 检查安装与诊断边界。
 #[path = "../../../../tests/support/docker_service.rs"]
-mod service;
+pub mod service;
 mod worker;
 use acceptance::{
     Scratch,

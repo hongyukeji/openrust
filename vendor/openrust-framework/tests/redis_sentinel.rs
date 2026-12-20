@@ -20,7 +20,7 @@ fn missing_discovery_never_selects_the_static_host() {
 }
 
 #[tokio::test]
-#[ignore = "由 tests/cache/redis_sentinel_acceptance.py 提供专用哨兵和主从实例"]
+#[ignore = "由 tests/acceptance/tests/redis_topology.rs 提供专用哨兵和主从实例"]
 async fn sentinel_takeover() {
     use openrust::config::redis::{ConnectionConfig, Redis};
     let urls = std::env::var("TEST_SENTINEL_URL").unwrap();

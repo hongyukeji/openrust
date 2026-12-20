@@ -142,3 +142,11 @@
 ```
 
 单独复跑时选 `--test pulse` 或 `--test telescope`。后者用 `worker::` 过滤四组真实 Worker 回归，覆盖 SQLite、MySQL 与 database、Redis 队列的交叉组合。服务和 Worker 日志保存在该快照的 `target/tmp/telescope/`。
+
+### Redis 恢复与 Sentinel
+
+守卫中使用隔离源码。先在本机 Docker 准备 `redis:8` 及 [恢复测试的固定镜像](acceptance/tests/redis_topology.rs)。以下入口一次构建两个框架测试目标，创建临时容器，在回环端口实测读写恢复、单哨兵切换和三哨兵多数派。无需开发 Redis 的地址或密码。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test redis_topology -- --test-threads=1 --nocapture
+```

@@ -67,6 +67,13 @@ pub struct Service {
 }
 impl Service {
     pub fn start(image: &str, ports: &[u16], args: &[&str]) -> Self {
+        Self::create(image, ports, args, false)
+    }
+    /// Sentinel 将网络地址写入发现结果，本地映射必须与容器端口一致。
+    pub fn mirrored(image: &str, ports: &[u16], args: &[&str]) -> Self {
+        Self::create(image, ports, args, true)
+    }
+    fn create(image: &str, ports: &[u16], args: &[&str], mirrored: bool) -> Self {
         let volumes = inspect(image, "Config.Volumes");
         assert!(
             volumes.is_null()
@@ -87,7 +94,13 @@ impl Service {
         };
         let publish = ports
             .iter()
-            .map(|port| format!("127.0.0.1::{port}"))
+            .map(|port| {
+                if mirrored {
+                    format!("127.0.0.1:{port}:{port}")
+                } else {
+                    format!("127.0.0.1::{port}")
+                }
+            })
             .collect::<Vec<_>>();
         let mut argv = vec![
             "run",
@@ -96,7 +109,7 @@ impl Service {
             "--label",
             &service.label,
             "--tmpfs",
-            "/data:rw,size=64m",
+            "/data:rw,size=128m",
         ];
         for port in &publish {
             argv.extend(["-p", port]);
@@ -113,6 +126,21 @@ impl Service {
     }
     pub fn evidence(&self) -> Value {
         serde_json::json!({"image":inspect(&self.id,"Image"),"id":self.id,"label":self.label})
+    }
+    pub fn exec(&self, args: &[&str]) -> String {
+        let mut command = vec!["exec", self.id.as_str()];
+        command.extend_from_slice(args);
+        docker(&command)
+    }
+    pub fn launch(&self, args: &[&str]) {
+        let mut command = vec!["exec", "-d", self.id.as_str()];
+        command.extend_from_slice(args);
+        docker(&command);
+    }
+    pub fn cli(&self, port: &str, args: &[&str]) -> String {
+        let mut command = vec!["redis-cli", "--raw", "-p", port];
+        command.extend_from_slice(args);
+        self.exec(&command)
     }
     fn containers(&self) -> String {
         docker(&[

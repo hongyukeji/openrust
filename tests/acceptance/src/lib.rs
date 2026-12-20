@@ -166,3 +166,19 @@ pub fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str
     assert!(run(&mut command, 600).success(), "{package}: {features:?}");
 }
 pub mod example;
+
+/// 继承守卫选定的 Cargo、工作流目录和工具链。不要把外层测试 crate 的包信息
+/// 传到内层 Cargo，否则 ring 等原生构建脚本会在切换入口时反复失效。
+pub fn cargo() -> Command {
+    let mut command = Command::new(env!("CARGO"));
+    for name in [
+        "CARGO_MANIFEST_DIR",
+        "CARGO_PKG_NAME",
+        "CARGO_PKG_VERSION_MAJOR",
+        "CARGO_PKG_VERSION_MINOR",
+        "CARGO_PKG_VERSION_PATCH",
+    ] {
+        command.env_remove(name);
+    }
+    command
+}
