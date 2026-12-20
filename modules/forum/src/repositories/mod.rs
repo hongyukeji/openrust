@@ -1,4 +1,6 @@
 pub(crate) mod directory;
+pub(crate) mod inbox;
+pub(crate) mod marks;
 pub(crate) mod merge;
 pub(crate) mod replies;
 pub(crate) mod reports;

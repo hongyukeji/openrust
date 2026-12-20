@@ -59,15 +59,15 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 ## 四模块进度 {#module-progress}
 
-基于 `af5b6aa8c` 首次拆分。最新计入[版块处分与申诉](audits/admin.md#forum-appeals)。每个独立操作只归一个模块，分母不含父任务、引用、原型复验、横向门槛或 R7。已验项数除以全部独立子项数，合计使用四模块的分子、分母分别相加。功能通过仅覆盖账本标出的路径，不能推定整个页面、真实设备或发布通过。
+基于 `af5b6aa8c` 首次拆分。最新计入[提及、关注、收藏和未读通知](audits/admin.md#forum-inbox)。每个独立操作只归一个模块，分母不含父任务、引用、原型复验、横向门槛或 R7。已验项数除以全部独立子项数，合计使用四模块的分子、分母分别相加。功能通过仅覆盖账本标出的路径，不能推定整个页面、真实设备或发布通过。
 
 | 模块 | 子项 | 功能通过 | 待验 | 开发中 | 待开发 | 阻塞 | 完成率 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Admin | 364 | 220 | 117 | 0 | 27 | 0 | 60.4% |
 | Blog | 57 | 57 | 0 | 0 | 0 | 0 | 100.0% |
-| Forum | 49 | 37 | 0 | 0 | 12 | 0 | 75.5% |
+| Forum | 49 | 41 | 0 | 0 | 8 | 0 | 83.7% |
 | CMS | 50 | 25 | 25 | 0 | 0 | 0 | 50.0% |
-| 合计 | 520 | 339 | 142 | 0 | 39 | 0 | 65.2% |
+| 合计 | 520 | 343 | 142 | 0 | 35 | 0 | 66.0% |
 
 用 `python3 -B scripts/audit/module_progress.py` 只读复算。每批一起改计划、勾选、账本证据和汇总。待验含已有部分实现、缺少范围证据或尚未逐项核实的能力。待开发表示仍欠相应的产品操作，可能已有底层组件。阻塞仅指有明确外部障碍。下列[模块子项](#module-items)保留原需求编号，CMS 见[原清单](#cms)。
 
@@ -198,7 +198,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 - [ ] [ADMIN-00～10 管理后台扩展](plans/admin.md#当前交付清单) 用户现场验收未通过。R0～R2 按博客文章和论坛主题的实际消费继续验证完整业务流程。复核暗色、错误状态、不同角色和窄屏操作。
 - [ ] R3～R6 按[逐页规格](plans/admin-product.md#pages)补足团队授权、运营、审计、监控与工具。复核 32 个通用已有目标，补齐 14 个缺口。R7 用同一候选版本验六组空站操作、66 项规格、13 个原型场景和框架接入矩阵，回填[实测证据](audits/admin.md)。
 - [ ] [BLOG-01～05 博客模块](plans/blog.md) 已验[批量审核和重试](audits/admin.md#review-retry)、[草稿修订](audits/admin.md#blog-history)。[送审、退回与重提](audits/admin.md#blog-submission)、[发布与撤稿](audits/admin.md#blog-publication)、[关联快照](audits/admin.md#blog-labels)、[定时发布](audits/admin.md#blog-schedule)、[访客 API](audits/admin.md#blog-visitor)、[审核站内信](audits/admin.md#blog-notices)已验。[迁入与恢复](audits/admin.md#blog-archives)通过，独立功能 57/57。R4 保留整合后的博客单开、组合、停用、重装及与论坛联验。
-- [ ] [FORUM-01～05 论坛模块](plans/forum.md) [版块树、授权、撤权、跨版移动与锁帖](audits/admin.md#forum-moderation)已验。[并发回复、引用和隐藏](audits/admin.md#forum-replies)已验。[分区、锁版与公开阅读](audits/admin.md#forum-directory)通过。[举报、转处置和内容结案](audits/admin.md#forum-reports)通过。[置顶、精华与搜索](audits/admin.md#forum-highlights)、[合并与计数修复](audits/admin.md#forum-merge)通过。B07～08 [编辑历史](audits/admin.md#forum-edits)、[附件](audits/admin.md#forum-files)和[人工审核](audits/admin.md#forum-review)通过。[发帖限流和反垃圾](audits/admin.md#forum-posting)通过。[异步审核与人工冲突](audits/admin.md#forum-screening)通过。[B10 处分、申诉和恢复](audits/admin.md#forum-appeals)通过。[B06 按版主筛选](audits/admin.md#forum-board-filter)通过。R4 继续验证 FORUM-04～05。两模块分别单开、共存、停用重启用均需复验。
+- [ ] [FORUM-01～05 论坛模块](plans/forum.md) [版块树、授权、撤权、跨版移动与锁帖](audits/admin.md#forum-moderation)已验。[并发回复、引用和隐藏](audits/admin.md#forum-replies)已验。[分区、锁版与公开阅读](audits/admin.md#forum-directory)通过。[举报、转处置和内容结案](audits/admin.md#forum-reports)通过。[置顶、精华与搜索](audits/admin.md#forum-highlights)、[合并与计数修复](audits/admin.md#forum-merge)通过。B07～08 [编辑历史](audits/admin.md#forum-edits)、[附件](audits/admin.md#forum-files)和[人工审核](audits/admin.md#forum-review)通过。[发帖限流和反垃圾](audits/admin.md#forum-posting)通过。[异步审核与人工冲突](audits/admin.md#forum-screening)通过。[B10 处分、申诉和恢复](audits/admin.md#forum-appeals)通过。[B06 按版主筛选](audits/admin.md#forum-board-filter)通过。[提及、关注、收藏和未读通知](audits/admin.md#forum-inbox)通过。R4 继续验证 FORUM-04.05～07 和 FORUM-05。两模块分别单开、共存、停用重启用均需复验。
 
 ## 三模块逐项核验 {#module-items}
 
@@ -993,10 +993,10 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 **[FORUM-04 前台](plans/forum.md#forum-04-01)**
 
-- [ ] FORUM-04.01 提及 · P1 · 待开发 · R4
-- [ ] FORUM-04.02 关注 · P1 · 待开发 · R4
-- [ ] FORUM-04.03 收藏 · P1 · 待开发 · R4
-- [ ] FORUM-04.04 未读通知 · P1 · 待开发 · R4
+- [x] FORUM-04.01 提及 · P1 · 功能通过 · R4
+- [x] FORUM-04.02 关注 · P1 · 功能通过 · R4
+- [x] FORUM-04.03 收藏 · P1 · 功能通过 · R4
+- [x] FORUM-04.04 未读通知 · P1 · 功能通过 · R4
 - [ ] FORUM-04.05 私信与屏蔽 · P1 · 待开发 · R4
 - [ ] FORUM-04.06 实时私有频道 · P1 · 待开发 · R4
 - [ ] FORUM-04.07 断线补偿和去重 · P1 · 待开发 · R4

@@ -32,5 +32,20 @@
   "until": "截止时间",
   "no_cases": "暂无处分记录",
   "decision": "复核说明",
-  "release_reason": "解除说明"
+  "release_reason": "解除说明",
+  "follow": "关注主题",
+  "unfollow": "取消关注",
+  "bookmark": "收藏",
+  "unbookmark": "取消收藏",
+  "following": "我的关注",
+  "bookmarks": "我的收藏",
+  "no_marks": "本页暂无可查看的主题。",
+  "inbox": "论坛通知",
+  "no_activity": "暂无通知。",
+  "mention": "有人提及了你",
+  "activity": "关注的主题有新回复",
+  "read": "标为已读",
+  "unread": "未读",
+  "all": "全部通知",
+  "syntax": "提及作者请使用"
 }

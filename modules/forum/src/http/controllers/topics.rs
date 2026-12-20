@@ -6,7 +6,7 @@ use openrust::{
     view::view,
 };
 
-fn cursor(request: &Request, key: &str) -> Result<i64, HttpError> {
+pub(super) fn cursor(request: &Request, key: &str) -> Result<i64, HttpError> {
     match request.query(Some(key))? {
         None => Ok(0),
         Some(v) => v

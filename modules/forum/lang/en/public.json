@@ -32,5 +32,20 @@
   "until": "Until",
   "no_cases": "No restrictions on record.",
   "decision": "Review decision",
-  "release_reason": "Release reason"
+  "release_reason": "Release reason",
+  "follow": "Follow topic",
+  "unfollow": "Unfollow topic",
+  "bookmark": "Bookmark",
+  "unbookmark": "Remove bookmark",
+  "following": "Following",
+  "bookmarks": "Bookmarks",
+  "no_marks": "No topics available on this page.",
+  "inbox": "Forum inbox",
+  "no_activity": "No notifications here.",
+  "mention": "Someone mentioned you",
+  "activity": "New reply to a followed topic",
+  "read": "Mark as read",
+  "unread": "Unread",
+  "all": "All notifications",
+  "syntax": "Mention the author with"
 }

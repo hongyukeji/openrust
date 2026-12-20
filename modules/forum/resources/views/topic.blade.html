@@ -4,7 +4,29 @@
     @if ($reported)<p role="status">{{ $labels['received'] }}</p>@endif
     @if ($pinned)<small>{{ $labels['pinned'] }}</small>@endif
     @if ($featured)<small>{{ $labels['featured'] }}</small>@endif
+    @if ($signed_in)
+    <div class="library">
+        <form method="post" action="{{ request()->getBaseUrl() }}{{ route('forum.marks.store', ['topic' => $id, 'kind' => 'follow'], false) }}">
+            @csrf
+            @if ($following)
+                <button name="enabled" value="0">{{ $labels['unfollow'] }}</button>
+            @else
+                <button name="enabled" value="1">{{ $labels['follow'] }}</button>
+            @endif
+        </form>
+        <form method="post" action="{{ request()->getBaseUrl() }}{{ route('forum.marks.store', ['topic' => $id, 'kind' => 'bookmark'], false) }}">
+            @csrf
+            @if ($saved)
+                <button name="enabled" value="0">{{ $labels['unbookmark'] }}</button>
+            @else
+                <button name="enabled" value="1">{{ $labels['bookmark'] }}</button>
+            @endif
+        </form>
+        @include('forum::library')
+    </div>
+    @endif
     <article>
+        @if ($signed_in)<small>{{ $labels['syntax'] }} <code>&#64;#{{ $author }}</code></small>@endif
         <p>{{ $content }}</p>
         @include('forum::files', ['number' => 0, 'files' => $attachments])
         @if ($reportable)
@@ -17,6 +39,7 @@
         <article id="floor-{{ $reply['floor'] }}">
             <a class="floor" href="#floor-{{ $reply['floor'] }}">#{{ $reply['floor'] }}</a>
             @if ($reply['quoted_floor'])<span>{{ $labels['quote'] }} #{{ $reply['quoted_floor'] }}</span>@endif
+            @if ($signed_in)<small><code>&#64;#{{ $reply['author'] }}</code></small>@endif
             <p>{{ $reply['content'] }}</p>
             @include('forum::files', ['number' => $reply['floor'], 'files' => $reply['attachments']])
             <time>{{ $reply['created_at'] }}</time>

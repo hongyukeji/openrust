@@ -77,6 +77,7 @@ pub(super) async fn entries(
         });
         if let Some(id) = reader {
             let own = id == row.try_get::<i64>("author_id")?;
+            item["author"] = row.try_get::<i64>("author_id")?.into();
             item["reportable"] = (!own).into();
             item["editable"] = own.into();
             if own {
@@ -175,6 +176,7 @@ async fn append(
         .checked_add(1)
         .ok_or_else(|| openrust::abort(409))?;
     let review = super::posting::review(author, "", reply.content).await? || review;
+    let content = reply.content;
     let files = reply.attachments;
     let (record, updated) = replies::insert(tx, id, author, floor, reply, review).await?;
     if updated != 1 {
@@ -184,6 +186,9 @@ async fn append(
         FILES
             .attach_files::<Replies>(tx, record, author, files)
             .await?;
+    }
+    if !review {
+        super::inbox::published(id, board, Some(record), author, content).await?;
     }
     Ok((floor, true, review))
 }
@@ -195,7 +200,7 @@ pub(crate) async fn moderate(
 ) -> Result<(), HttpError> {
     let row = query
         .clone_query()
-        .select(["topic_id", "author_id", "state"])
+        .select(["topic_id", "author_id", "state", "content"])
         .first_row()
         .await?
         .ok_or(HttpError::NotFound)?;
@@ -228,6 +233,19 @@ pub(crate) async fn moderate(
         != 1
     {
         return Err(openrust::abort(409).into());
+    }
+    if state == "visible"
+        && row.try_get::<String>("state")? == "pending"
+        && !replies::history(input.id)?.exists().await?
+    {
+        super::inbox::published(
+            topic,
+            board,
+            Some(input.id),
+            row.try_get("author_id")?,
+            &row.try_get::<String>("content")?,
+        )
+        .await?;
     }
     Ok(())
 }

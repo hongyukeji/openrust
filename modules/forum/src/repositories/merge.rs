@@ -62,6 +62,7 @@ pub(crate) async fn transfer(
         return Err(e.into());
     }
     Db::table("forum_replies")?.insert(root).await?;
+    super::marks::transfer(source, target).await?;
     super::reports::reports()?
         .r#where("topic_id", "=", source)
         .update(

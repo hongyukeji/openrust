@@ -1,0 +1,5 @@
+<div class="library">
+    <a href="{{ request()->getBaseUrl() }}{{ route('forum.marks', ['kind' => 'follow'], false) }}">{{ $labels['following'] }}</a>
+    <a href="{{ request()->getBaseUrl() }}{{ route('forum.marks', ['kind' => 'bookmark'], false) }}">{{ $labels['bookmarks'] }}</a>
+    <a href="{{ request()->getBaseUrl() }}{{ route('forum.inbox', [], false) }}">{{ $labels['inbox'] }}</a>
+</div>

@@ -3,6 +3,33 @@ use openrust::routing::Router;
 
 pub(crate) fn web(route: &mut Router) {
     route
+        .get("/forum/inbox", crate::http::controllers::inbox::index)
+        .name("forum.inbox");
+    route
+        .get(
+            "/forum/inbox/{notification}",
+            crate::http::controllers::inbox::open,
+        )
+        .name("forum.inbox.open");
+    route
+        .post(
+            "/forum/inbox/{notification}/read",
+            crate::http::controllers::inbox::mark,
+        )
+        .name("forum.inbox.read");
+    route
+        .get(
+            "/forum/marks/{kind}",
+            crate::http::controllers::marks::index,
+        )
+        .name("forum.marks");
+    route
+        .post(
+            "/forum/topics/{topic}/marks/{kind}",
+            crate::http::controllers::marks::store,
+        )
+        .name("forum.marks.store");
+    route
         .get("/forum/appeals", crate::http::controllers::appeals::index)
         .name("forum.appeals");
     route

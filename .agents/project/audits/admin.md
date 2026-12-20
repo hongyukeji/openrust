@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-04.01～04 提及、关注、收藏和未读通知 {#forum-inbox}
+
+基线 `91b0098aa` 加本批。对照 Discourse 的[个人收藏](https://github.com/discourse/discourse/blob/main/app/models/bookmark.rb)和[主题通知级别](https://github.com/discourse/discourse/blob/main/app/models/topic_user.rb)。本批仅按主题区分收藏及关注，采用唯一关系和反向索引。与 Blog 共用框架通知和 AdminRecipient，提醒与发布在同一事务内保存，提交后可见，不在事务内向外部发送。关注者分批读取，每次最多 100 人。接收者多时仍有逐人写入成本，热点容量另验。
+
+- 通过守卫 `admin-forum-final` 在 `target/tmp/admin-relations/host143` 执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL、PostgreSQL 分别运行两个应用节点。首次 SQLite 回滚断言发现新增用例遗留审核开关。经真实 PATCH 还原该测试版块并确认关闭，保留原回滚断言，三库重跑 5/5 退出 0。用真实 Artisan 执行 Forum 迁移、空表回滚、重建，存在收藏时拒绝回滚且记录仍在。
+- 04.02、03，浏览器实测两节点重复收藏、关注按钮、分别取消、个人隔离、21 条游标分页。关闭祖先版块或封禁后不返回标题，恢复版块后原收藏可见。连续两次合并仅保留目标一份关注和收藏。访客读私有列表 401，草稿和未知类型 404，错误参数 422。
+- 04.01、04，发帖正文重复提及、自己和不存在的账号、关注与提及重叠、审核前后请求重放。仅在首次通过后送达。后台与论坛分别标为已读，两端同步。其他人冒读及隐藏楼层旧链接 404。数据库复核接收者 1、1、3，已读两条，未在通知里复制正文。
+- 全仓及验收工作区格式和严格 Clippy、三语内容和站点、两种部署路径五章宽窄屏检查均通过。日志 `target/tmp/admin-relations/{dev246,nested-merged246,strict-merged246,matrix246,docs246b}.log`。未验真实移动设备、跨主机，以及后续私信、屏蔽和实时投递。
+
 ## 2026-12-21 B06 按在任版主筛选 {#forum-board-filter}
 
 基线 `89beba4c2` 加本批。Admin 复用多对多候选、查询和字段权限，`RelationSelect::filter_only()` 只允许筛选，不参与普通资源写入和删除解绑。Forum 以独立动作校验版主任免。B06 的树查询保留整棵授权范围内的目录，另取一次符合条件的主键，供客户端定位匹配项。横向联验不增加独立子项。

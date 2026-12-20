@@ -307,6 +307,7 @@ fn verify(driver: &'static str) {
     host.artisan(&binary, &["migrate", "--force"]);
     host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
     for name in [
+        "2026_12_21_020016_create_forum_topic_marks",
         "2026_12_21_020015_create_forum_sanctions",
         "2026_12_21_020014_add_forum_replies_screening",
         "2026_12_21_020013_add_forum_topics_screening",
@@ -838,6 +839,28 @@ fn verify(driver: &'static str) {
         "release",
         409,
         json!({"reason":"Expired"}),
+    );
+    assert_eq!(host.db.column("SELECT notifiable_id FROM notifications WHERE type='forum.interaction' ORDER BY notifiable_id"),["1","1","3"]);
+    assert_eq!(host.db.column("SELECT COUNT(*) FROM notifications WHERE type='forum.interaction' AND read_at IS NOT NULL"),["2"]);
+    let migration = "2026_12_21_020016_create_forum_topic_marks";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')"));
+    assert!(
+        !run(
+            host.command(&binary).args([
+                "artisan",
+                "migrate:rollback",
+                "--force",
+                &format!("--step={}", steps[0]),
+                &format!("--path=modules/forum/database/migrations/{migration}.rs")
+            ]),
+            60
+        )
+        .success()
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT COUNT(*) FROM forum_topic_marks WHERE user_id=4"),
+        ["3"]
     );
     let migration = "2026_12_21_020015_create_forum_sanctions";
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')"));

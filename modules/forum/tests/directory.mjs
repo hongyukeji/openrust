@@ -1,3 +1,5 @@
+import {inbox} from './inbox.mjs'
+import {marks,mark,list} from './marks.mjs'
 // 现场复用两个 HTTP 进程中的成员、管理员及跨版迁移后的主题。
 import {posting} from './posting.mjs'
 import {reviews} from './reviews.mjs'
@@ -108,11 +110,17 @@ try{
     await post(other)
     await find(guest,origin,url)
     assert.equal(await guest.locator('#floor-1 p').innerText(),'Reply after unlocking')
+    await marks({writer,reader,guest,origin,replica,url,find,text})
     await patch(child,2,{visibility:'closed'})
+    await list(writer,origin,find,'bookmark',[])
+    await mark(writer,replica,url,'follow','1',404)
     await find(writer.page,replica,url,404)
     await find(guest,origin,url+'/replies',404)
     await reply(404)
     await patch(child,3,{visibility:'public'})
+    await list(writer,replica,find,'bookmark',[text])
+    await mark(writer,origin,url,'bookmark','0')
+    console.log('Locked topic marks, duplicate creation, independent cancellation, private list, ancestor closed and restored PASS')
     await find(guest,origin,url)
     await find(guest,origin,url+'?after=-1',422)
     await find(guest,origin,'?page=0',422)
@@ -123,6 +131,7 @@ try{
     const file=await attachments({alice,bob,origin,replica,writer,reader,guest,find,draft})
     await reviews({file,alice,bob,origin,replica,writer,send,guest,find,draft})
     await posting({reader,writer,alice,draft,guest,find,origin})
+    await inbox({reader,writer,alice,bob,guest,find,origin,replica})
     await sanctions({reader,writer,alice,bob,draft,guest,find,origin,replica})
     assert.deepEqual(errors,[])
     console.log('Nested boards, membership, moved and locked topics, closure, two replicas and script-free reading PASS')

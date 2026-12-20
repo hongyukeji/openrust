@@ -1,5 +1,7 @@
 pub(crate) mod attachments;
 pub(crate) mod directory;
+pub(crate) mod inbox;
+pub(crate) mod marks;
 pub(crate) mod merge;
 pub(crate) mod posting;
 pub(crate) mod replies;
@@ -113,6 +115,16 @@ pub(crate) async fn post(mut query: Builder<'static>, input: ActionInput) -> Res
     {
         return Err(openrust::abort(409).into());
     }
+    if !review {
+        inbox::published(
+            input.id,
+            target,
+            None,
+            actor,
+            &draft.try_get::<String>("content")?,
+        )
+        .await?;
+    }
     Ok(())
 }
 
@@ -123,7 +135,7 @@ pub(crate) async fn moderate(
 ) -> Result<(), HttpError> {
     let row = query
         .clone_query()
-        .select(["board_id", "author_id"])
+        .select(["board_id", "author_id", "content"])
         .first_row()
         .await?
         .ok_or_else(|| openrust::abort(404))?;
@@ -192,6 +204,16 @@ pub(crate) async fn moderate(
         != 1
     {
         return Err(openrust::abort(409).into());
+    }
+    if action == "approve" {
+        inbox::published(
+            input.id,
+            current,
+            None,
+            row.try_get("author_id")?,
+            &row.try_get::<String>("content")?,
+        )
+        .await?;
     }
     Ok(())
 }

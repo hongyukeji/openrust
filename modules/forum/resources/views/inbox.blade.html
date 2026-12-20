@@ -1,0 +1,25 @@
+@include('forum::header')
+<main>
+    <div class="library">
+        <a href="?unread=0">{{ $labels['all'] }}</a>
+        <a href="?unread=1">{{ $labels['unread'] }}</a>
+    </div>
+    @if ($empty)<p>{{ $labels['no_activity'] }}</p>@endif
+    @foreach ($items as $item)
+    <article>
+        <a href="{{ request()->getBaseUrl() }}{{ route('forum.inbox.open', ['notification' => $item['id']], false) }}">
+            @if ($item['mentioned']){{ $labels['mention'] }}@else{{ $labels['activity'] }}@endif
+        </a>
+        @if (!$item['read'])
+        <form method="post" action="{{ request()->getBaseUrl() }}{{ route('forum.inbox.read', ['notification' => $item['id']], false) }}">
+            @csrf
+            <button>{{ $labels['read'] }}</button>
+        </form>
+        @endif
+    </article>
+    @endforeach
+    @if ($previous)<a rel="prev" href="?page={{ $previous }}&amp;unread={{ $unread }}">{{ $labels['previous'] }}</a>@endif
+    @if ($next)<a rel="next" href="?page={{ $next }}&amp;unread={{ $unread }}">{{ $labels['more'] }}</a>@endif
+</main>
+</body>
+</html>

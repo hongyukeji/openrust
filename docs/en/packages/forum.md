@@ -18,6 +18,18 @@ Guests can read a thread only when the board and every ancestor are `public`. A 
 
 Enable `locked` in the board editor to keep the board readable while rejecting new topics, incoming moves and new replies with 409. Child boards have their own locks. Unlocking a board leaves individually locked topics locked.
 
+## Follow and bookmark topics {#marks}
+
+Run `./artisan module:migrate Forum --force` after rebuilding. Signed-in members can follow a discussion or save a bookmark from the topic page. Open `/forum/marks/follow` or `/forum/marks/bookmark` to review your own lists. Removing a bookmark leaves the follow intact.
+
+Submit a session form with CSRF protection to `POST /forum/topics/{topic}/marks/{kind}`, where `kind` is `follow` or `bookmark`. Set `enabled` to `1` to add or `0` to remove. Repeating the request keeps that state. A successful request redirects to the topic. Each page checks up to 20 records in reverse insertion order and hides inaccessible topics. Follow the next link even if a page has no visible results. Merging discussions transfers both lists to the destination and combines duplicate entries.
+
+## Mentions and notifications {#inbox}
+
+Mention a member in a topic body or reply with the handle shown next to their post, such as `@#2`. Separate the handle from words with spaces. The first ten distinct positive member IDs are considered. Authors do not notify themselves. A mention and a follow produce one notification for the same reply. Bookmarking alone sends no alerts.
+
+Notifications are saved when content becomes visible for the first time. Pending, rejected or replayed submissions do not send alerts. Edits and restoring a hidden reply do not repeat the notification. The message contains no copy of the post. Open `/forum/inbox?unread=1` to see unread messages. Opening a link checks current access. Marking it as read updates the same `forum.interaction` entry in the [Admin inbox](admin.md).
+
 ## Topic replies {#replies}
 
 The Web endpoints `GET /forum/topics/{topic}/replies?after=0` and `POST /forum/topics/{topic}/replies` share the application session. Public boards accept guest reads. Members can read members-only boards and post with a CSRF token. Send `content`, a stable `request_id` of 16 to 64 lowercase ASCII letters, digits or hyphens, and an optional `quoted_floor`. The first write returns 201. Repeating the same request as the same author in the same topic returns 200 with the original floor. Reusing the ID with different content returns 409. Read up to 30 visible replies per page. Continue after the last floor. Moderators with `forum.reply.hide` or `forum.reply.show_reply` can hide or restore a reply within their assigned boards. Hidden floors stay reserved.

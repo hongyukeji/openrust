@@ -1,3 +1,4 @@
+import {mark,list} from './marks.mjs'
 import assert from 'node:assert/strict'
 
 export async function merge({alice,bob,origin,replica,writer,guest,find,draft}){
@@ -25,6 +26,9 @@ export async function merge({alice,bob,origin,replica,writer,guest,find,draft}){
     await action(alice,1001,6,'recount')
     const from=await topic('Old question')
     const to=await topic('Destination',2)
+    await mark(writer,origin,url(from),'follow')
+    await mark(writer,replica,url(from),'bookmark')
+    await mark(writer,origin,url(to),'bookmark')
     await combine(alice,from,to,404)
     await combine(bob,from,to,409,2,99)
     await combine(bob,from,from,422)
@@ -69,6 +73,9 @@ export async function merge({alice,bob,origin,replica,writer,guest,find,draft}){
     const third=await topic('Final',2)
     await combine(bob,to,third,200,5,2)
     await redirect(third,3)
+    for(const kind of ['follow','bookmark'])await list(writer,replica,find,kind,['Final'])
+    await mark(writer,origin,url(from),'follow','1',404)
+    console.log('Follow transfer and bookmark deduplication through two merges PASS')
     assert.equal((await detail(bob,third)).reply_count,7)
     const src=await topic('Conflict source')
     const dest=await topic('Conflict target')

@@ -61,6 +61,21 @@ pub(crate) fn labels() -> Result<Value, HttpError> {
         "save",
         "pending",
         "sanctions",
+        "follow",
+        "unfollow",
+        "bookmark",
+        "unbookmark",
+        "bookmarks",
+        "following",
+        "no_marks",
+        "inbox",
+        "no_activity",
+        "mention",
+        "activity",
+        "read",
+        "unread",
+        "all",
+        "syntax",
     ] {
         data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
     }
@@ -121,6 +136,11 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
         .ok_or(HttpError::NotFound)?;
     let (trail, locked, _) = path(row.try_get("board_id")?, member, false).await?;
     let muted = super::sanctions::read(row.try_get("board_id")?, reader).await?;
+    let marks = if let Some(user) = reader {
+        crate::repositories::marks::flags(id, user).await?
+    } else {
+        vec![]
+    };
     let files = crate::admin::FILES
         .linked_files::<crate::TopicResource>(&[(id, row.try_get("author_id")?)])
         .await?;
@@ -135,7 +155,7 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
     };
     Ok(
         json!({"labels":labels()?,"trail":trail,"id":id,"heading":row.try_get::<String>("title")?,
-        "attachments":super::attachments::links(files.get(&id)), "content":row.try_get::<String>("content")?,"locked":muted||locked||row.try_get::<String>("state")?=="locked",
+        "author":row.try_get::<i64>("author_id")?,"following":marks.iter().any(|v|v=="follow"),"saved":marks.iter().any(|v|v=="bookmark"),"attachments":super::attachments::links(files.get(&id)), "content":row.try_get::<String>("content")?,"locked":muted||locked||row.try_get::<String>("state")?=="locked",
         "pinned":row.try_get::<bool>("pinned")?,"featured":row.try_get::<bool>("featured")?,"signed_in":member,"reportable":member && reader!=Some(row.try_get::<i64>("author_id")?),"replies":items,"next":next,"after":after}),
     )
 }
