@@ -426,3 +426,10 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - 旧夹具引用未定义的 command_entry，迁移定位依赖过期缩进，路由回调又在无 Facade 上下文时注册，复现 no active route registration scope。隔离副本移除失效的格式化路径、修正定位，使用稳定版 rustfmt。共享夹具改用传入的 Router 和 WebhookRouter，新旧均跑原断言。旧 12/12，Rust 含两项夹具保护 14/14（227.44 秒），删除旧脚本后 14/14（215.50 秒）。
 - 覆盖 install:init 预演与重跑、配置和路由缓存、保留用户定制、17 条迁移原账本不重跑、包路径回滚和应用覆盖重建。真实 Artisan、HTTP、独立数据库 Worker 验证 Spatie / Standard 缓存前后收发，拒绝无效签名、敏感凭据不落库、回调排空、空闲连接关闭与收据一致。仅回环夹具，未验原生 Windows。独立清单格式、严格 Clippy、全功能测试编译与全仓最终检查通过。原清单余 55 个。
 - 修整模板尾部空白后，单独复验依赖模板的三库收发 3/3，再次通过独立清单和全仓最终检查。
+
+### install:init 与启动时的 Reverb 凭据（2026-12-21）
+
+- macOS、Rust 1.99.0、MySQL 8.4.13，旧 `tests/installation/init_acceptance.py` 在独立源码实跑 API 单选和 Redis 8、交互、SMTP、Reverb 组合。重现缺少驱动及已编译驱动却在凭据生成前校验失败。仅用于定位的 log 广播分步试验不计验收。修复后恢复原脚本，预编译 Redis、Reverb 的初始程序直接用 reverb 连接完成单步安装，WebSocket 101、connection_established、SMTP 探测通过。
+- 迁至 [install_init](../../../tests/acceptance/tests/install_init.rs)，按原环境在独立数据库分别验证默认及自定义 API 前缀、令牌和访客、首页三语、真实 cargo run 与 SIGINT、重跑不换密钥或迁移、迁移失败保留文件、指定生产环境、Redis Worker 和伪终端。新增缺凭据时普通命令拒绝、预演和数据库失败不写入。仅对本应用启动补齐缺失的 Reverb 凭据，仍由真实驱动校验，不自动启用未编译驱动。详见[安装记录](00-03/init.md)。
+- 纠正 macOS 连接继承非阻塞模式的 SMTP 夹具后，独立组合通过，移除旧入口前后 Cargo 5/5（53.85、54.40 秒）。另跑 init 31、local_startup_callbacks 3、startup 27，全部通过。独立清单格式、严格 Clippy、1.99 全功能锁定测试编译和全仓最终检查通过。保留完整安装仍在用的 Python 辅助函数。未验原生 Windows 及真实邮件服务。
+- 期间并行工作流触及 32 GB 停线，守卫持锁回收 43.52 GB（31.93 → 75.45 GB），保留源码与日志。复用同一工作流，另持锁回收已验的一次性编译组合和测试产物约 4.14 GB。初始 142 个文件余 54 个，另有并行新增的 Admin 用例。

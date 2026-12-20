@@ -1,4 +1,16 @@
-# Artisan init（基础流程已验收，完整扩展范围仍在开发）
+# Artisan 引导初始化
+
+## install:init · 2026-12-21
+
+当前入口为 [install_init](../../../../tests/acceptance/tests/install_init.rs)。在本项目隔离的干净快照中用 Rust 1.99.0 执行以下命令。测试会使用 Docker 临时 MySQL 8.4、Redis 8 和本地 SMTP 夹具，不向外发送邮件。
+
+```sh
+./scripts/check --workflow install-init --source target/tmp/install-init/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test install_init -- --test-threads=1
+```
+
+macOS 5/5 通过。仅 API 场景从无默认功能的二进制开始。预先在环境文件中启用 Redis 和 Reverb 的场景从已编译这两个驱动的程序开始，应用清单保持干净。首次安装选择 Reverb 并将其用作默认广播时，启动阶段仅在内存中补齐缺少的凭据，仍由广播驱动校验。连接预检通过后安装器保存同一组凭据。普通命令缺少凭据仍失败，预演和数据库预检失败都不改环境文件。重跑保留密钥和迁移文件，并验证实际握手、伪终端交互、指定环境和 HTTP。详见[测试迁移记录](../testing-rust.md)。
+
+## 早期验收记录
 
 2026-11-19，按最新用户授权以 `artisan init` 替代旧入口，不保留旧命令或别名。单项安装命令继续保留。计划见 [初始化](../../plans/archive/laravel-php-delivery.md#artisan-init)；旧只读命令的证据仅保留为 [历史记录](install-full.md)。本批未暂存、未提交、未推送。
 

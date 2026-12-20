@@ -25,8 +25,8 @@ use std::{
     process::Command as Process,
 };
 
-/// 在路由装配前检查会使网页和 API 路由冲突的安装配置。
-pub(super) fn api_prefix_startup_error(
+/// 在路由装配前检查 API 前缀，按需准备首次启动使用的广播凭据。
+pub(super) fn prepare_startup(
     app: &Application,
     arguments: &[OsString],
     selected_env: Option<&str>,
@@ -57,7 +57,57 @@ pub(super) fn api_prefix_startup_error(
     let source = read_init_environment(root, &env_path).ok()?;
     let mut values = parse_environment(&source).ok()?;
     full::process_overrides(&mut values).ok()?;
-    extensions.validate_api_prefix(&values).err()
+    if let Err(error) = extensions.validate_api_prefix(&values) {
+        return Some(error);
+    }
+    if !full
+        && extensions.has("reverb")
+        && reverb_enabled(&values)
+        && value(&values, "BROADCAST_CONNECTION", "") == "reverb"
+        && !app.booting_started()
+    {
+        let missing = REVERB_CREDENTIALS
+            .into_iter()
+            .filter(|(key, _)| credential_missing(&values, key))
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            if let Err(error) = prepare_reverb(&mut values) {
+                return Some(error);
+            }
+            let generated = missing
+                .into_iter()
+                .map(|(key, field)| (key, field, values[key].clone()))
+                .collect::<Vec<_>>();
+            // 只在本应用的 booting 阶段补齐空值，仍通过真正的广播驱动校验。
+            // 安装预检通过后才把同一组凭据写入所选环境文件。
+            use super::super::application::LifecycleCallback;
+            app.shared.lifecycle.lock().expect("应用生命周期锁中毒")[1].push(
+                LifecycleCallback::Sync(Box::new(move |app| {
+                    let config = app.configuration_repository()?;
+                    let mut pending = BTreeMap::new();
+                    if config.get("broadcasting.default") == Some("reverb".into())
+                        && config.get("broadcasting.connections.reverb.driver")
+                            == Some("reverb".into())
+                    {
+                        for (key, field, secret) in generated {
+                            let path = format!("broadcasting.connections.reverb.{field}");
+                            if config
+                                .get(&path)
+                                .is_none_or(|v| v.is_null() || v.as_str() == Some(""))
+                            {
+                                config.set(&path, secret.clone().into())?;
+                                pending.insert(key, secret);
+                            }
+                        }
+                        app.container()
+                            .instance(std::sync::Arc::new(PendingReverb(pending)))?;
+                    }
+                    Ok(())
+                })),
+            );
+        }
+    }
+    None
 }
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
@@ -376,6 +426,17 @@ impl Command for InitCommand {
                 }
             };
             if extensions.has("reverb") {
+                if reverb_enabled(&values) && app.container().bound::<PendingReverb>() {
+                    let pending = app
+                        .container()
+                        .make::<PendingReverb>()
+                        .map_err(|error| ConsoleError::new(error.to_string()))?;
+                    for (&key, secret) in &pending.0 {
+                        if credential_missing(&values, key) {
+                            values.insert(key.to_owned(), secret.clone());
+                        }
+                    }
+                }
                 prepare_reverb(&mut values)?;
             }
             if extensions.has("passkeys") && !values.contains_key("APP_URL") {
@@ -1160,6 +1221,18 @@ fn reverb_enabled(env: &BTreeMap<String, String>) -> bool {
         "true" | "(true)" | "1"
     )
 }
+struct PendingReverb(BTreeMap<&'static str, String>);
+const REVERB_CREDENTIALS: [(&str, &str); 3] = [
+    ("REVERB_APP_ID", "app_id"),
+    ("REVERB_APP_KEY", "key"),
+    ("REVERB_APP_SECRET", "secret"),
+];
+fn credential_missing(env: &BTreeMap<String, String>, key: &str) -> bool {
+    matches!(
+        value(env, key, "").to_ascii_lowercase().as_str(),
+        "" | "null" | "(null)"
+    )
+}
 fn prepare_reverb(env: &mut BTreeMap<String, String>) -> Result<(), ConsoleError> {
     if reverb_enabled(env) {
         for (key, default) in [
@@ -1173,13 +1246,8 @@ fn prepare_reverb(env: &mut BTreeMap<String, String>) -> Result<(), ConsoleError
             env.entry(key.to_owned())
                 .or_insert_with(|| default.to_owned());
         }
-        for key in ["REVERB_APP_ID", "REVERB_APP_KEY", "REVERB_APP_SECRET"] {
-            if value(env, key, "").is_empty()
-                || matches!(
-                    value(env, key, "").to_ascii_lowercase().as_str(),
-                    "null" | "(null)"
-                )
-            {
+        for (key, _) in REVERB_CREDENTIALS {
+            if credential_missing(env, key) {
                 let bytes = crate::encryption::Encrypter::generate_key(
                     crate::encryption::Cipher::Aes256Cbc,
                 )

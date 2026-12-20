@@ -696,11 +696,8 @@ impl console::Kernel for Kernel {
                     }
                 };
                 if self.register_planned
-                    && let Some(error) = init_command::api_prefix_startup_error(
-                        &self.application,
-                        arguments,
-                        selected,
-                    )
+                    && let Some(error) =
+                        init_command::prepare_startup(&self.application, arguments, selected)
                 {
                     if !arguments
                         .iter()
