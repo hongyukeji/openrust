@@ -719,3 +719,116 @@ async fn review_is_bound_to_the_submitted_snapshot_and_cannot_be_self_approved()
         .unwrap()
         .assert_status(404);
 }
+
+#[tokio::test]
+async fn schedule_rejects_early_publication_and_clears_authorization_on_cancel() {
+    let mut app = Box::pin(site()).await;
+    let author = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,name,email,password) SELECT 2,'Reviewer','review@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    app.artisan(["admin:user", "2"]).await.assert_successful();
+    let reviewer = Client::login(&mut app, "review@example.test").await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"Stories","handle":"story"}),
+    )
+    .await;
+    let id = create(
+        &mut app,
+        &author,
+        "cms-entries",
+        json!({"model_id":model,"title":"Story","content":"Original"}),
+    )
+    .await;
+    let submit = |version: i64| {
+        author.request(
+            "POST",
+            &format!("cms-entries/{id}/actions/submit"),
+            json!({"versions":{id.to_string():version}}),
+        )
+    };
+    app.call(submit(1)).await.unwrap().assert_ok();
+    let key = app
+        .call(reviewer.request("GET", "cms-reviews", json!({})))
+        .await
+        .unwrap()
+        .json()["data"][0]["id"]
+        .as_i64()
+        .unwrap();
+    let action = |name: &str, v: i64, mut body: Value| {
+        body["versions"] = json!({key.to_string():v});
+        reviewer.request("POST", &format!("cms-reviews/{key}/actions/{name}"), body)
+    };
+    let later = json!({"publish_at":"2099-01-01T00:00:00Z"});
+    app.call(action(
+        "schedule",
+        1,
+        json!({"publish_at":"2000-01-01T00:00:00Z"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    app.call(action("schedule", 1, later.clone()))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(submit(2)).await.unwrap().assert_status(409);
+    app.call(action("publish", 2, json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    app.call(action(
+        "schedule",
+        2,
+        json!({"publish_at":"2099-03-01T00:00:00Z"}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.call(action("cancel", 2, json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    app.call(action("cancel", 3, json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    let row = db
+        .table("cms_entry_revisions")
+        .r#where("id", "=", key)
+        .first_row()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.try_get::<String>("review_state").unwrap(), "pending");
+    assert!(
+        row.try_get::<Option<String>>("publication_context")
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        row.try_get::<Option<String>>("publish_at")
+            .unwrap()
+            .is_none()
+    );
+    app.call(action("publish", 3, json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    app.call(action("schedule", 4, later))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(action("publish", 5, json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+}

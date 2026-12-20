@@ -119,6 +119,25 @@ Content-Type: application/json
 
 默认关闭公开接口。显式设置 `CMS_PUBLIC_API=true`，使用配置缓存时重新运行 `./artisan config:cache` 并重启常驻进程。访客通过 `GET /api/v1/cms/entries/12` 读取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。请按纯文本展示正文。改稿或再次送审期间仍返回上次发布的版本，下一次发布会替换它。未发布或已撤稿返回 404。自定义字段、附件、作者和审核信息保持私有。
 
+## 定时发布 {#schedule}
+
+在「内容审核」中选择预约或改期。预约人同时需要 `cms.review.schedule` 和 `cms.review.publish`，取消需要 `cms.review.cancel`。预约期间作者可以编辑草稿，不能再次送审。取消后该版本回到待审核状态。
+
+提交未来的 UTC 整秒时间。改期沿用同一接口，每次操作都使用最新的 `review_version`。例如下列请求先预约审核记录 25，再取消。
+
+| HTTP | JSON |
+| --- | --- |
+| `POST /cms-reviews/25/actions/schedule` | `{"versions":{"25":1},"publish_at":"2099-04-05T12:22:00Z"}` |
+| `POST /cms-reviews/25/actions/cancel` | `{"versions":{"25":2}}` |
+
+部署时先运行应用和 CMS 迁移，确保审核、队列及通知表可用。每分钟运行一次 `./artisan schedule:run`。使用数据库队列时设置 `QUEUE_CONNECTION=database`，并在另一进程持续运行下列命令。Web、调度器和 Worker 使用相同代码、配置及共享数据库。更新后重启常驻进程。
+
+```sh
+./artisan queue:work database --memory=256
+```
+
+到期后，调度器把审核编号和版本交给队列。Worker 重新核对预约人的权限、状态和时间。改期或取消后旧任务失效。成功发布和作者的站内通知一起提交。队列丢失任务时，后续调度仍可从数据库发现预约。若持续处于预约状态，请核对审核权限、调度日志、队列和通知表。
+
 ## 新建与移动 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 和 `delete`，每项均以 `cms.section.` 开头。每个账号只能管理自己的栏目。向 `POST /cms-sections` 提交以下内容。名称必填，最多 100 个字符。简介可留空，最多 500 个字符。

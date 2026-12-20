@@ -119,6 +119,25 @@ For example, submit revision 3 of draft 12. Read the review record’s `id` and 
 
 The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached configuration with `./artisan config:cache` if used, and restart long-running processes. Visitors can read `id`, `revision`, `title`, `content` and `published_at` under `data` via `GET /api/v1/cms/entries/12`. Render the body as plain text. Edits and submissions leave the previous publication live until the next approval. Unpublished or withdrawn entries return 404. Custom fields, attachments, authors and review details stay private.
 
+## Schedule publication {#schedule}
+
+In **Entry reviews**, choose **Schedule or reschedule**. Reviewers need both `cms.review.schedule` and `cms.review.publish`. Cancellation requires `cms.review.cancel`. Authors may edit a scheduled draft but cannot submit it again. Cancellation returns the submitted revision to pending review.
+
+Provide a future UTC timestamp with whole seconds. Reschedule through the same endpoint. Use the latest `review_version` for each action. These requests schedule review 25 and then cancel it.
+
+| HTTP | JSON |
+| --- | --- |
+| `POST /cms-reviews/25/actions/schedule` | `{"versions":{"25":1},"publish_at":"2099-04-05T12:22:00Z"}` |
+| `POST /cms-reviews/25/actions/cancel` | `{"versions":{"25":2}}` |
+
+Run the application and CMS migrations so that the reviews, queue and notifications have storage. Run `./artisan schedule:run` every minute. For a database queue, set `QUEUE_CONNECTION=database` and keep the following command running separately. Use the same code, configuration and shared database across the web server, scheduler and workers. Restart long-running processes after deployment.
+
+```sh
+./artisan queue:work database --memory=256
+```
+
+When publication is due, the scheduler queues the review ID and version. The worker checks the reviewer’s permissions, the state and the time again. Rescheduling or cancellation invalidates older jobs. Publication and the author’s inbox notification commit together. Future scheduler runs can rediscover due reviews in the database if jobs are lost. If publication stalls, check reviewer permissions, scheduler logs, the queue and the notifications table.
+
 ## Create and move sections {#sections}
 
 Grant `cms.section.view_any`, `view`, `create`, `update` and `delete` as needed, prefixing each with `cms.section.`. Accounts manage only their own sections. Send the following to `POST /cms-sections`. A title is required and may contain up to 100 characters. The optional description accepts up to 500 characters.

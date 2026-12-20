@@ -105,7 +105,8 @@
       "entry_id": "Entry ID",
       "review_title": "Submitted title",
       "withdrawn_by": "Withdrawn by",
-      "withdrawn_at": "Withdrawn at"
+      "withdrawn_at": "Withdrawn at",
+      "publish_at": "Scheduled for"
     },
     "options": {
       "review_state": {
@@ -113,7 +114,8 @@
         "rejected": "Returned",
         "published": "Published",
         "withdrawn": "Withdrawn",
-        "archived": "Superseded"
+        "archived": "Superseded",
+        "scheduled": "Scheduled"
       }
     },
     "actions": {
@@ -128,6 +130,15 @@
       },
       "withdraw": {
         "label": "Withdraw"
+      },
+      "schedule": {
+        "label": "Schedule or reschedule",
+        "fields": {
+          "publish_at": "Scheduled for"
+        }
+      },
+      "cancel": {
+        "label": "Cancel schedule"
       }
     }
   }

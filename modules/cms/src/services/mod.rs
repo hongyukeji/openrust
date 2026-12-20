@@ -1,5 +1,7 @@
 pub(crate) mod models;
+pub(crate) mod publication;
 pub(crate) mod relations;
+pub(crate) mod schedules;
 pub(crate) mod validation;
 pub(crate) mod versions;
 
@@ -18,4 +20,3 @@ fn invalid(resource: &str, field: &str, reason: &str) -> HttpError {
     errors.add(field, message);
     HttpError::Validation(Box::new(ValidationException::new(errors)))
 }
-pub(crate) mod publication;

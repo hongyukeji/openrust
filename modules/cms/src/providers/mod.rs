@@ -24,6 +24,19 @@ impl ServiceProvider for CmsServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.register_services(|services| {
+                services
+                    .schedule()
+                    .call_with_output(|_, output| {
+                        Box::pin(async move {
+                            let total = crate::services::schedules::dispatch_due().await?;
+                            output.stdout.push_str(&format!(
+                                "已检查 {total} 条到期内容预约，发布结果请查看审核记录\n"
+                            ));
+                            Ok(())
+                        })
+                    })
+                    .name("cms.publish")
+                    .every_minute();
                 if services.config().get("cms.public_api") == Some(serde_json::Value::Bool(true)) {
                     services.routing().api(crate::routes::api);
                 }

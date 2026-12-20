@@ -20,7 +20,7 @@ pub(crate) fn assigned(actor: i64) -> DatabaseResult<Builder<'static>> {
 pub(crate) async fn pending(entry: i64) -> DatabaseResult<bool> {
     Ok(history()?
         .r#where("entry_id", "=", entry)
-        .r#where("review_state", "=", "pending")
+        .where_in("review_state", vec!["pending".into(), "scheduled".into()])
         .select(["id"])
         .lock_for_update()
         .first_row()
@@ -79,6 +79,39 @@ pub(crate) async fn snapshot(actor: i64, id: i64) -> DatabaseResult<Option<Row>>
     assigned(actor)?
         .r#where("id", "=", id)
         .select(["snapshot"])
+        .first_row()
+        .await
+}
+
+pub(crate) async fn outcome(id: i64) -> DatabaseResult<Option<Row>> {
+    history()?
+        .r#where("id", "=", id)
+        .select(["editor_id", "entry_id", "revision"])
+        .first_row()
+        .await
+}
+
+fn scheduled(at: &str) -> DatabaseResult<Builder<'static>> {
+    Ok(history()?
+        .r#where("review_state", "=", "scheduled")
+        .r#where("publish_at", "<=", at))
+}
+
+pub(crate) async fn due(at: &str, after: i64) -> DatabaseResult<Vec<Row>> {
+    scheduled(at)?
+        .select(["id", "review_version"])
+        .r#where("id", ">", after)
+        .order_by("id")
+        .limit(100)
+        .get_rows()
+        .await
+}
+
+pub(crate) async fn context(id: i64, version: i64, at: &str) -> DatabaseResult<Option<Row>> {
+    scheduled(at)?
+        .r#where("id", "=", id)
+        .r#where("review_version", "=", version)
+        .select(["publication_context"])
         .first_row()
         .await
 }

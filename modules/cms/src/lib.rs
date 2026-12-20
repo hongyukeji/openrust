@@ -2,6 +2,7 @@ mod admin;
 #[path = "../config/cms.rs"]
 mod configuration;
 mod http;
+mod jobs;
 mod providers;
 mod repositories;
 mod routes;

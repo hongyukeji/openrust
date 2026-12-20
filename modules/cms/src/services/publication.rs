@@ -81,18 +81,37 @@ pub(crate) async fn decide(
     let mut data = Values::new()
         .set("reviewer_id", actor)
         .set("reviewed_at", openrust::now().timestamp().to_string());
+    let mut expected = "pending";
     if publish {
         let row = query
             .clone_query()
-            .select(["entry_id", "snapshot"])
+            .select([
+                "entry_id",
+                "snapshot",
+                "review_state",
+                "publish_at",
+                "reviewer_id",
+            ])
             .first_row()
             .await?
             .ok_or(HttpError::NotFound)?;
+        if row.try_get::<String>("review_state")? == "scheduled" {
+            let at = row
+                .try_get::<String>("publish_at")?
+                .parse::<openrust::time::Timestamp>()
+                .map_err(|_| openrust::abort(409))?;
+            if at > openrust::now().timestamp() || row.try_get::<i64>("reviewer_id")? != actor {
+                return Err(openrust::abort(409).into());
+            }
+            expected = "scheduled";
+        }
         projection(&row)?;
         if !reviews::archive(row.try_get::<i64>("entry_id")?).await? {
             return Err(openrust::abort(409).into());
         }
-        data = data.set("review_state", "published");
+        data = data
+            .set("review_state", "published")
+            .set("publication_context", openrust::database::Value::Null);
     } else {
         let reason = input.values["reason"]
             .as_str()
@@ -104,7 +123,7 @@ pub(crate) async fn decide(
             .set("review_reason", reason);
     }
     if query
-        .r#where("review_state", "=", "pending")
+        .r#where("review_state", "=", expected)
         .update(data)
         .await?
         != 1

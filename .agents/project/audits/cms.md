@@ -56,7 +56,7 @@
 | CMS-10.04 | 301 跳转 | 待验 | 拒外站、环和多跳链，需补正常与失败实测。 |
 | CMS-11.01 | 草稿 | 功能通过 | [草稿实测](#drafts)覆盖模型版本、子项回滚、越权、并发、撤权及重启。 |
 | CMS-11.02 | 审核 | 功能通过 | [审核实测](#review)覆盖送审、拒绝、重提、防自审、发布、换版、撤稿及角色记录。 |
-| CMS-11.03 | 定时发布 | 待验 | 旧任务和中断重试不覆盖，需补正常与失败实测。 |
+| CMS-11.03 | 定时发布 | 功能通过 | [定时发布实测](#schedule)覆盖改期、撤销、撤权、重试、强杀、重领和事务通知。 |
 | CMS-11.04 | 版本恢复 | 功能通过 | [恢复实测](#restore)覆盖跨账号、撤权、关联、附件和修订一致性。 |
 | CMS-12.01 | 多语言内容 | 待验 | 未知语言拒写，未发布译文不参与回落，需补正常与失败实测。 |
 | CMS-12.02 | 独立语言版本 | 待验 | 语言权限与缓存互不串用，需补正常与失败实测。 |
@@ -144,3 +144,15 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - `artisan route:list` 核对默认关闭和 `CMS_PUBLIC_API=true`。访客 `GET /api/v1/cms/entries/{entry}` 只见 id、revision、title、content、published_at，no-store。待审、已关闭、已撤回 404。重启、`artisan config:cache`、撤回记录与撤回后再次访问通过。见 `publish157-*.log`、`single157-sqlite.log`。
 - Chromium 390、1280 两种宽度打开审核详情，核对送审正文，退回附理由，作者重提后通过界面发布。复验 `tests/admin/relations.py <combined> --cms --api-binary <api>`、三语内容、站点构建、根和子路径、导航与模块页。见 `ui157-sqlite.log`、`forms157.log`、`docs157.log`。保留分块体积提示。
 - 当前是单级审核，审核人能看到其他作者的全部送审记录。审计范围为修订上的操作者、时间、状态和原因。未验外部审计系统、真实设备、定时队列、站点前台及多语言联验。此处的公开详情不抵扣 CMS-13 的完整验收。
+
+## 2026-12-20 定时发布和双副本争用 {#schedule}
+
+基于 `01d947789` 加本批，并同步 `77cbb0e07` 的 TLS 验收变化后复验全仓检查（`strict161.log`），macOS ARM64，独立源码及日志在 `target/tmp/admin-relations/`。最终命令退出 0，数据库、私有文件和缓存均为隔离夹具。
+
+- `cargo test --locked -p module-cms` 8 项通过，包括 `schedule_rejects_early_publication_and_clears_authorization_on_cancel`。首次严格检查发现两个多余 trait 导入，删除后 `--final-checks` 通过。分别以 `cargo build --locked -p openrust` 启用 `blog,cms,forum` 和 `admin,blog,cms,forum`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 执行 `artisan module:migrate Cms --force`，11 条迁移、6 张业务表，重跑保留数据、全批回滚重装通过。见 `imports160.log`、`strict160.log`、`package160.log`、`api160.log`、`app160.log`、`migrate160-*.log`。
+- 三库两 HTTP 进程，审核员通过 `cms-reviews/{id}/actions/schedule` 预约，过去时间 422、提前发布或重复送审 409。两个 `artisan schedule:run` 对未来预约不派发。仅对过期任务测试在隔离库把预约时间调回过去，任务入库后改期或取消，独立 `artisan queue:work database --stop-when-empty --timeout=3 --sleep=0 --memory=256` 不发布旧版。再次预约使用真实未来 3 秒时间，作者另存草稿。到期两个调度器、两个 Worker 仅发布送审版本。重放已完成的原始队列载荷，再次调度后仍只有一条作者站内信、一个公开版本、零残留或失败任务。见 `due160-*.log`。同步队列单独执行两轮调度也只发一条，见 `sync160-sqlite.log`。
+- 仅 API 组合 SQLite。撤销发布权无法预约，入队后撤权导致 Worker 重试，无公开记录。恢复权限后用临时数据库触发器拒绝通知写入，发布和通知均回滚，审核版本仍为 2。移除触发器后第 3 次成功，作者只收到一条。见 `rollback160-sqlite.log`。
+- PostgreSQL 数据库队列、文件缓存，两个 HTTP 实例。通过接口创建 100 篇、逐条送审与预约，初次脚本只取审核列表第一页，随后按 entry_id 筛选。夹具将时间调至已到期，两个调度器合计留下 100 条任务。持有审核行锁，观察到任务已预留且 attempts=1 后对该独立 Worker 发 SIGKILL，释放行锁后无部分发布。测试专用 DB_QUEUE_RETRY_AFTER=5 到期后两个 Worker 重领。逐条 GET 确认 100 篇均为送审第 2 版，数据库 100 个不同内容、审核版本均为 3、100 条不同的通知、失败及剩余任务均为零。见 `kill160-pgsql.log`。
+- 争用专项首次并发登录触发 429，保留安全限制，用同一作者已登录的两个会话各建立 16 个独立 HTTP 客户端，每组用屏障同时 PATCH 同一草稿同一版本。100 组得到 100 次 200、3100 次 409、无 5xx，每组回读胜者标题，101 个不同修订含初始版。记录首轮 46.62 秒、客户端请求 p95 426.42 ms（含冲突）。此为本地开发构建的正确性测试，不能外推生产吞吐。见 `race160-pgsql.log`。
+- Chromium 390、1280 预约、改期、取消并通过另一进程回读。首次输入控件脚本使用浏览器不接受的零秒尾缀，改用标准化分钟值并断言 API 返回 UTC 整秒。复验 `tests/admin/relations.py <combined> --cms --api-binary <api>`、三语内容、站点构建、根与子路径桌面和移动浏览器及导航。见 `ui160-sqlite.log`、`forms160.log`、`docs160.log`。保留已有大分块提示。
+- 未验异地主机、Redis 队列、外部通知、真实移动设备或发布构建。CMS-11 子项通过，模板、区块、国际化及完整公开端联验仍开放，CMS-PERF 未全部完成。

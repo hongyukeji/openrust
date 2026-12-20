@@ -1,4 +1,7 @@
-use crate::{repositories::reviews, services::publication};
+use crate::{
+    repositories::reviews,
+    services::{publication, schedules},
+};
 use openrust::{database::query::Builder, http::HttpError};
 use openrust_admin::{Action, ActionState, Block, Field, FieldType, Operation, Resource};
 use serde_json::Value;
@@ -29,11 +32,15 @@ impl Resource for Reviews {
             .filterable()
             .options(&[
                 ("pending", "待审核"),
+                ("scheduled", "已预约"),
                 ("rejected", "已退回"),
                 ("published", "已发布"),
                 ("withdrawn", "已撤回"),
                 ("archived", "已换版"),
             ]),
+        Field::new("publish_at", "预约时间")
+            .kind(FieldType::UtcDateTime)
+            .sortable(),
         Field::new("review_reason", "退回原因"),
         Field::new("reviewer_id", "审核人").kind(FieldType::Integer),
         Field::new("reviewed_at", "审核时间"),
@@ -41,6 +48,20 @@ impl Resource for Reviews {
         Field::new("withdrawn_at", "撤回时间"),
     ];
     const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "schedule",
+            label: "预约或改期",
+            fields: &[Field::new("publish_at", "预约时间")
+                .kind(FieldType::UtcDateTime)
+                .writable("required|string")],
+            handle: |query, input| Box::pin(schedules::schedule(query, input)),
+        },
+        Action {
+            name: "cancel",
+            label: "取消预约",
+            fields: &[],
+            handle: |query, _| Box::pin(schedules::cancel(query)),
+        },
         Action {
             name: "publish",
             label: "审核发布",
@@ -66,7 +87,17 @@ impl Resource for Reviews {
         ActionState {
             action: "publish",
             field: "review_state",
-            values: &["pending"],
+            values: &["pending", "scheduled"],
+        },
+        ActionState {
+            action: "schedule",
+            field: "review_state",
+            values: &["pending", "scheduled"],
+        },
+        ActionState {
+            action: "cancel",
+            field: "review_state",
+            values: &["scheduled"],
         },
         ActionState {
             action: "reject",
@@ -79,6 +110,9 @@ impl Resource for Reviews {
             values: &["published"],
         },
     ];
+    async fn after_write(change: &openrust_admin::Change) -> Result<(), HttpError> {
+        super::super::outcomes::notify_author(change).await
+    }
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
         Ok(reviews::assigned(
             actor.as_i64().ok_or_else(|| openrust::abort(403))?,

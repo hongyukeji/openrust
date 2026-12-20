@@ -119,6 +119,25 @@ Content-Type: application/json
 
 預設關閉公開介面。明確設定 `CMS_PUBLIC_API=true`，使用設定快取時重新執行 `./artisan config:cache` 並重新啟動常駐程序。訪客透過 `GET /api/v1/cms/entries/12` 讀取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。請以純文字顯示正文。改稿或再次送審期間仍回傳上次發佈的版本，下一次發佈會替換它。未發佈或已撤稿回傳 404。自訂欄位、附件、作者和審核資訊保持私有。
 
+## 定時發佈 {#schedule}
+
+在「內容審核」中選擇預約或改期。預約人同時需要 `cms.review.schedule` 和 `cms.review.publish`，取消需要 `cms.review.cancel`。預約期間作者可以編輯草稿，不能再次送審。取消後該版本回到待審核狀態。
+
+提交未來的 UTC 整秒時間。改期沿用同一介面，每次操作都使用最新的 `review_version`。例如下列請求先預約審核記錄 25，再取消。
+
+| HTTP | JSON |
+| --- | --- |
+| `POST /cms-reviews/25/actions/schedule` | `{"versions":{"25":1},"publish_at":"2099-04-05T12:22:00Z"}` |
+| `POST /cms-reviews/25/actions/cancel` | `{"versions":{"25":2}}` |
+
+部署時先執行應用程式與 CMS 遷移，確保審核、佇列和通知資料表可用。每分鐘執行一次 `./artisan schedule:run`。使用資料庫佇列時設定 `QUEUE_CONNECTION=database`，並在另一程序持續執行下列命令。Web、排程器和 Worker 使用相同程式碼、設定及共用資料庫。更新後重新啟動常駐程序。
+
+```sh
+./artisan queue:work database --memory=256
+```
+
+到期後，排程器將審核編號和版本交給佇列。Worker 重新核對預約人的權限、狀態和時間。改期或取消後舊任務失效。成功發佈與作者的站內通知一起提交。佇列遺失任務時，後續排程仍可從資料庫找到預約。若持續處於預約狀態，請核對審核權限、排程紀錄、佇列和通知資料表。
+
 ## 新增與移動 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 與 `delete`，每項均以 `cms.section.` 開頭。每個帳號只能管理自己的欄目。向 `POST /cms-sections` 提交以下內容。名稱必填，最多 100 個字元。簡介可留空，最多 500 個字元。

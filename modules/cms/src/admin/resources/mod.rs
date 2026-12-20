@@ -2,6 +2,7 @@ mod entries;
 pub(crate) use entries::Entries;
 mod models;
 mod reviews;
+pub(crate) use reviews::Reviews;
 mod sections;
 openrust_admin::register_resource!(reviews::Reviews);
 

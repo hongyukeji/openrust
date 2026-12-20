@@ -105,7 +105,8 @@
       "entry_id": "內容編號",
       "review_title": "送審標題",
       "withdrawn_by": "撤回人",
-      "withdrawn_at": "撤回時間"
+      "withdrawn_at": "撤回時間",
+      "publish_at": "預約時間"
     },
     "options": {
       "review_state": {
@@ -113,7 +114,8 @@
         "rejected": "已退回",
         "published": "已發佈",
         "withdrawn": "已撤稿",
-        "archived": "已換版"
+        "archived": "已換版",
+        "scheduled": "已預約"
       }
     },
     "actions": {
@@ -128,6 +130,15 @@
       },
       "withdraw": {
         "label": "撤稿"
+      },
+      "schedule": {
+        "label": "預約或改期",
+        "fields": {
+          "publish_at": "預約時間"
+        }
+      },
+      "cancel": {
+        "label": "取消預約"
       }
     }
   }
