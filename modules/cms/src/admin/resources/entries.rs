@@ -23,9 +23,13 @@ impl Resource for Entries {
             .writable("required|string|max:160")
             .sortable(),
         Field::new("page_slug", "单页标识").writable("nullable|string|max:80"),
-        Field::new("page_layout", "单页版式")
-            .writable("nullable|string|in:standard,contact")
-            .options(&[("standard", "常规"), ("contact", "公开联系方式")]),
+        Field::new("page_layout", "内容版式")
+            .writable("nullable|string|in:standard,contact,job")
+            .options(&[
+                ("standard", "常规"),
+                ("contact", "公开联系方式"),
+                ("job", "公开招聘"),
+            ]),
         Field::new("content", "正文")
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),

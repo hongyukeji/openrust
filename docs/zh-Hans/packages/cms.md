@@ -117,7 +117,7 @@ Content-Type: application/json
 | `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
 | `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
 
-默认关闭公开接口。显式设置 `CMS_PUBLIC_API=true`，使用配置缓存时重新运行 `./artisan config:cache` 并重启常驻进程。访客通过 `GET /api/v1/cms/entries/12` 读取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。请按纯文本展示正文。改稿或再次送审期间仍返回上次发布的版本，下一次发布会替换它。未发布或已撤稿返回 404。自定义字段、附件、作者和审核信息保持私有。
+默认关闭公开接口。显式设置 `CMS_PUBLIC_API=true`，使用配置缓存时重新运行 `./artisan config:cache` 并重启常驻进程。访客通过 `GET /api/v1/cms/entries/12` 读取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。请按纯文本展示正文。改稿或再次送审期间仍返回上次发布的版本，下一次发布会替换它。未发布或已撤稿返回 404。[招聘版式](#jobs)另提供公开的 `job` 对象。其他自定义字段、附件、作者和审核信息保持私有。
 
 ## 定时发布 {#schedule}
 
@@ -174,6 +174,28 @@ Content-Type: application/json
 至少填写一项。邮箱限单个地址，不带查询参数。电话使用 3 至 15 位数字，开头可用 `+`。地址限一行，最多 500 个字符。请直接输入值，无需填写协议前缀。其他自定义字段保持私有。
 
 保存后在草稿详情和送审修订中核对公开联系方式预览。审核通过后打开 `/cms/pages/contact`。内置模板生成 `mailto:` 和 `tel:` 链接，地址按纯文本转义。公开只读接口不返回联系方式。覆盖过单页模板的应用需要核对自定义模板的显示。切回 `standard` 并重新发布即可从页面移除联系方式。
+
+## 发布招聘信息 {#jobs}
+
+执行 `./artisan module:migrate Cms --force`。在模型里添加文本字段 `location` 和日期时间字段 `opens_at`、`closes_at`。用标题填写岗位，正文说明职责，内容版式选择公开招聘，单页标识留空。工作地区限一行、最多 160 个字符。以下请求使用模型 3，时间按 UTC 填写。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "job",
+  "title": "Designer",
+  "content": "Design new sites",
+  "attributes": [
+    { "handle": "location", "field_value": "Shanghai" },
+    { "handle": "opens_at", "field_value": "2030-07-01T00:00:00Z" },
+    { "handle": "closes_at", "field_value": "2030-07-31T16:00:00Z" }
+  ]
+}
+```
+
+工作地区和起止时间会在作者与审核人的详情中预览。审核发布后，从开放时刻起，岗位出现在网站列表及所属栏目中。到达截止时刻立即隐藏，详情页和公开接口均返回 404。两个时间必须精确到秒且截止晚于开放。有效期内，公开接口的 `data.job` 只包含以上三个字段。请勿让反向代理缓存这些响应。
 
 ## 新建与移动 {#sections}
 

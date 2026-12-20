@@ -73,6 +73,9 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
     {
         return Err(invalid("page_layout", "page"));
     }
+    if layout.as_deref() == Some("job") && draft.try_get::<Option<String>>("page_slug")?.is_some() {
+        return Err(invalid("page_layout", "article"));
+    }
     let snapshot = json!({
         "page_layout":layout,
         "attachment_ids":attachments,
@@ -84,6 +87,7 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
         "attributes":attributes
     });
     super::contact::projection(&snapshot)?;
+    let job = super::vacancy::Vacancy::read(&snapshot)?;
     entries::append(
         Values::new()
             .set("entry_id", change.id)
@@ -92,6 +96,8 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
             .set("revision", draft.try_get::<i64>("revision")?)
             .set("model_revision", model.try_get::<i64>("revision")?)
             .set("restored_from", restored_from)
+            .set("opens_at", job.as_ref().map(|j| j.opens.as_second()))
+            .set("closes_at", job.as_ref().map(|j| j.closes.as_second()))
             .set("snapshot", snapshot.to_string())
             .set("saved_at", openrust::now().timestamp().to_string()),
     )
@@ -121,12 +127,14 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
     if let Some(status) = super::publication::status(id, through).await? {
         blocks.push(status);
     }
-    if record["page_layout"] == "contact" {
+    if matches!(record["page_layout"].as_str(), Some("contact" | "job")) {
         let snapshot = entries::revision(id, through)
             .await?
             .ok_or_else(|| openrust::abort(409))?;
-        if let Some(contact) = super::contact::preview(&super::publication::parse(&snapshot)?)? {
-            blocks.push(contact);
+        if let Some(block) =
+            super::publication::layout_preview(&super::publication::parse(&snapshot)?)?
+        {
+            blocks.push(block);
         }
     }
     Ok(blocks)

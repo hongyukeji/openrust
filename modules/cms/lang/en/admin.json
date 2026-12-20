@@ -65,7 +65,7 @@
       "section_id": "Site section",
       "attachment_ids": "Private attachments",
       "page_slug": "Page slug",
-      "page_layout": "Page layout"
+      "page_layout": "Content layout"
     },
     "attributes": {
       "label": "Field values",
@@ -92,7 +92,11 @@
       "phone": "Use 3–15 digits with an optional leading +.",
       "address": "Enter up to 500 characters on one line.",
       "contact": "Add an email, phone or address field.",
-      "page": "Choose a standalone page to publish contact details."
+      "page": "Choose a standalone page to publish contact details.",
+      "job": "Add location, opens_at and closes_at to the job listing.",
+      "location": "Enter a single-line location of up to 160 characters.",
+      "window": "The closing time must be after the opening time.",
+      "article": "Leave the page slug empty for a job listing."
     },
     "actions": {
       "restore": {
@@ -109,7 +113,8 @@
     "options": {
       "page_layout": {
         "standard": "Standard",
-        "contact": "Public contact details"
+        "contact": "Public contact details",
+        "job": "Public job listing"
       }
     },
     "contact": {
@@ -117,6 +122,12 @@
       "email": "Email",
       "phone": "Phone",
       "address": "Address"
+    },
+    "job": {
+      "title": "Job opening",
+      "location": "Location",
+      "opens_at": "Opens (UTC)",
+      "closes_at": "Closes (UTC)"
     }
   },
   "reviews": {

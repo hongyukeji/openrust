@@ -117,7 +117,7 @@ For example, submit revision 3 of draft 12. Read the review record’s `id` and 
 | `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
 | `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
 
-The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached configuration with `./artisan config:cache` if used, and restart long-running processes. Visitors can read `id`, `revision`, `title`, `content` and `published_at` under `data` via `GET /api/v1/cms/entries/12`. Render the body as plain text. Edits and submissions leave the previous publication live until the next approval. Unpublished or withdrawn entries return 404. Custom fields, attachments, authors and review details stay private.
+The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached configuration with `./artisan config:cache` if used, and restart long-running processes. Visitors can read `id`, `revision`, `title`, `content` and `published_at` under `data` via `GET /api/v1/cms/entries/12`. Render the body as plain text. Edits and submissions leave the previous publication live until the next approval. Unpublished or withdrawn entries return 404. The [job layout](#jobs) also exposes a `job` object. Other custom fields, attachments, authors and review details stay private.
 
 ## Schedule publication {#schedule}
 
@@ -174,6 +174,28 @@ Pages show only published revisions and escape body text. Override a single view
 Include at least one contact field. Use a single email address without query parameters, a phone number with 3–15 digits and an optional leading `+`, and a single-line address of up to 500 characters. Enter the values without URL schemes. Other custom fields stay private.
 
 Check the public contact preview on the saved draft and on the submitted revision. After approval open `/cms/pages/contact`. The bundled view creates `mailto:` and `tel:` links and escapes the postal address. The read-only public API omits contact details. If you override the page template, check how it displays these values. Switch to `standard` and publish again to remove the contact information from the page.
+
+## Publish job openings {#jobs}
+
+Run `./artisan module:migrate Cms --force`. Add a text field named `location` and two datetime fields named `opens_at` and `closes_at` to your model. Use the title for the position and the body for responsibilities. Select the public job layout and leave the page slug blank. Use a single line of up to 160 characters for the location. This example uses model 3 and UTC times.
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "job",
+  "title": "Designer",
+  "content": "Design new sites",
+  "attributes": [
+    { "handle": "location", "field_value": "Shanghai" },
+    { "handle": "opens_at", "field_value": "2030-07-01T00:00:00Z" },
+    { "handle": "closes_at", "field_value": "2030-07-31T16:00:00Z" }
+  ]
+}
+```
+
+Authors and reviewers can preview the location and both times on the record. Once approved and published, the job appears in the site and section lists at the opening time. At the closing time it disappears and both the detail page and public endpoint return 404. Use second precision and set the closing time after the opening time. While the listing is active, `data.job` exposes only the three fields above. Keep these responses out of reverse proxy caches.
 
 ## Create and move sections {#sections}
 

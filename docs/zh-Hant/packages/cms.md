@@ -117,7 +117,7 @@ Content-Type: application/json
 | `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
 | `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
 
-預設關閉公開介面。明確設定 `CMS_PUBLIC_API=true`，使用設定快取時重新執行 `./artisan config:cache` 並重新啟動常駐程序。訪客透過 `GET /api/v1/cms/entries/12` 讀取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。請以純文字顯示正文。改稿或再次送審期間仍回傳上次發佈的版本，下一次發佈會替換它。未發佈或已撤稿回傳 404。自訂欄位、附件、作者和審核資訊保持私有。
+預設關閉公開介面。明確設定 `CMS_PUBLIC_API=true`，使用設定快取時重新執行 `./artisan config:cache` 並重新啟動常駐程序。訪客透過 `GET /api/v1/cms/entries/12` 讀取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。請以純文字顯示正文。改稿或再次送審期間仍回傳上次發佈的版本，下一次發佈會替換它。未發佈或已撤稿回傳 404。[徵才版式](#jobs)另提供公開的 `job` 物件。其他自訂欄位、附件、作者和審核資訊保持私有。
 
 ## 定時發佈 {#schedule}
 
@@ -174,6 +174,28 @@ Content-Type: application/json
 至少填寫一項。電子郵件限單個地址，不帶查詢參數。電話使用 3 至 15 位數字，開頭可用 `+`。地址限一行，最多 500 個字元。請直接輸入值，無需填寫通訊協定前綴。其他自訂欄位保持私有。
 
 儲存後在草稿詳情和送審修訂中核對公開聯絡方式預覽。審核通過後開啟 `/cms/pages/contact`。內建範本產生 `mailto:` 和 `tel:` 連結，地址以純文字跳脫。公開唯讀介面不回傳聯絡方式。覆寫過單頁範本的應用程式需要核對自訂範本的顯示。切回 `standard` 並重新發佈即可從頁面移除聯絡方式。
+
+## 發佈徵才資訊 {#jobs}
+
+執行 `./artisan module:migrate Cms --force`。在模型裡新增文字欄位 `location` 和日期時間欄位 `opens_at`、`closes_at`。以標題填寫職務，正文說明職責，內容版式選擇公開徵才，單頁識別碼留空。工作地區限一行、最多 160 個字元。以下請求使用模型 3，時間以 UTC 填寫。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "job",
+  "title": "Designer",
+  "content": "Design new sites",
+  "attributes": [
+    { "handle": "location", "field_value": "Shanghai" },
+    { "handle": "opens_at", "field_value": "2030-07-01T00:00:00Z" },
+    { "handle": "closes_at", "field_value": "2030-07-31T16:00:00Z" }
+  ]
+}
+```
+
+工作地區和起訖時間會在作者與審核人的詳細資料中預覽。審核發佈後，從開放時刻起，職缺顯示於網站清單及所屬欄目中。到達截止時刻立即隱藏，詳細頁和公開介面均回傳 404。兩個時間必須精確到秒且截止晚於開放。有效期內，公開介面的 `data.job` 只包含以上三個欄位。請勿讓反向代理快取這些回應。
 
 ## 新增與移動 {#sections}
 

@@ -9,6 +9,16 @@
 <main class="reading">
     <h1>{{ $title }}</h1>
     <time datetime="{{ $published_at }}">{{ $published_at }}</time>
+    @if ($job)
+        <dl>
+            <dt>{{ $job_location }}</dt>
+            <dd>{{ $job['location'] }}</dd>
+            <dt>{{ $job_opens }}</dt>
+            <dd><time datetime="{{ $job['opens_at'] }}">{{ $job['opens_at'] }}</time></dd>
+            <dt>{{ $job_closes }}</dt>
+            <dd><time datetime="{{ $job['closes_at'] }}">{{ $job['closes_at'] }}</time></dd>
+        </dl>
+    @endif
     <div class="copy">{{ $content }}</div>
 </main>
 </body>

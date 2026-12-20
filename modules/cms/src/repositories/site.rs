@@ -26,9 +26,11 @@ fn visible(slug: Option<&str>) -> DatabaseResult<Builder<'static>> {
         Some(value) => entries.r#where("page_slug", "=", value),
         None => entries.where_null("page_slug"),
     };
-    Db::table("cms_entry_revisions")?
-        .r#where("review_state", "=", "published")
-        .where_in_sub("entry_id", &mut ids)
+    Ok(super::reviews::current(
+        Db::table("cms_entry_revisions")?
+            .r#where("review_state", "=", "published")
+            .where_in_sub("entry_id", &mut ids)?,
+    ))
 }
 pub(crate) async fn listing(
     section: Option<i64>,

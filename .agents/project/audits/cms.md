@@ -28,7 +28,7 @@
 | CMS-03.01 | 新闻 | 功能通过 | [前台实测](#site)新闻列表与详情、21 条翻页及跨进程审核可见性。 |
 | CMS-03.02 | 产品 | 待验 | 拒非授权媒体，不涉及交易订单，需补正常与失败实测。 |
 | CMS-03.03 | 案例 | 待验 | 产品撤下后不泄露旧链接，需补正常与失败实测。 |
-| CMS-03.04 | 招聘 | 待验 | 错误区间拒写，过期状态在缓存后仍准确，需补正常与失败实测。 |
+| CMS-03.04 | 招聘 | 功能通过 | [招聘信息](#jobs)核对地区、起止时间、审核、公开时间、缓存与分页前过滤。 |
 | CMS-03.05 | 下载等 | 待验 | 拒越界文件、撤稿后旧下载地址及未发布附件，需补正常与失败实测。 |
 | CMS-04.01 | 关于我们 | 功能通过 | [前台实测](#site)独立单页、草稿隔离、重复路径及三库并发创建。 |
 | CMS-04.02 | 联系方式 | 功能通过 | [联系方式](#contact)核对草稿与审核预览、公开页面、输入拒绝与隐私。 |
@@ -180,3 +180,10 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - 三库双实例。两账号分别编辑和审核，`CMS_WEB=true`、`CMS_PUBLIC_API=true`。在联系方式版式下提交带 email、phone、address 和私有 note 的单页。无单页键、越界版式、邮件参数、编码控制字符、伪电话协议、多行地址、无联系方式均为 422，跨账号改址 404。未发布单页 404，送审后改电话不影响审核快照，非法编辑回滚。发布后 `/cms/pages/contact` 仅显示已审核的三项，私有备注未输出，公开 API 同样未输出备注与联系方式。只保留电话发布、恢复旧修订再发布、改常规版式重新审核均符合预期。见 `conlive167-*.log`。
 - Chromium 390、1280 宽度核对 `cms-entries` 和 `cms-reviews` 的详情预览、公开链接、转义及无整页横向溢出。使用 `tests/admin/relations.py <combined> --cms --api-binary <api>` 复验后台、两模块与独立客户端。三语内容、`npm --prefix docs run build` 和根与子路径浏览器检查通过，每路径 7089 个锚点，保留既有分块提示。见 `preview167-sqlite.log`、`forms167.log`、`docs166.log`。
 - 预览范围为已保存修订的公开联系方式。未点击拨号和邮件客户端，未连接外部服务，未验实体手机和 CMS-05.03 的整页预览。
+
+## 2026-12-20 招聘开放与截止 {#jobs}
+
+- `61bc2507f` 上的 CMS 候选。实现见 `services/{vacancy,versions,publication}.rs`、`repositories/{reviews,site}.rs` 和文章模板。迁移 `2026_12_20_030015_add_cms_revision_window` 为修订增加可空的起止秒数，保留现有表。升级在重启 Web、Worker 前执行 `./artisan module:migrate Cms --force`。生产回滚不得在继续提供招聘页面时删除时间字段。
+- 守卫 `admin-forum-final`，隔离源码 `cargo fmt -p module-cms`、单独格式化宏发现的迁移、`cargo test --locked -p module-cms` 集成 11/11、`cargo build --locked -p openrust --features admin,blog,cms,forum`、`--final-checks` 退出 0。新增 `jobs_filter_the_approved_window_before_listing_and_keep_notes_private`，覆盖未审、未开放、截止、同刻、反向、非法日期、缺项、与单页冲突、审核预览及 HTML 转义。
+- `admin-rel-pages`，双实例、临时 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7，后两者经 `scripts/fixtures/{mysql,postgres}_acceptance.py`。网站与 API 同时开启，作者录入 Designer、工作地区、两个 UTC 时间和内部备注，另一人直接读取草稿 404。送审发布后改标题不改公开版。开放前和截止后栏目、详情、公开 API 均 404，索引排除岗位。实时时钟跨过开放时刻，两实例读回已审核标题、转义地区和起止值，私有备注不可见，200 响应带 no-store。SQLite 另用 390、1280 宽 Chromium 及 `config:cache`，截止后原页面重新加载 404。首次两进程共用缓存端口导致第二进程启动失败，改为先启普通实例再为第二实例生成配置缓存，两个端口复测通过。
+- `admin-forms-final` 三库各验 CMS 单独迁移 16 项、6 张表，写入栏目后重跑保留数据，隔离库回滚至空再迁移，联系方式审批、恢复与版式切换通过。`admin-modules-docs` 三语内容、构建、两基址各 7095 个链接与模块页面 60 次检查通过。最终命令退出 0，分块体积提示仍在。日志在 `target/tmp/admin-relations/` 下 `cases174`、`compile174`、`window174-*`、`warmFixed174-sqlite`、`migrate174-*`、`contact174-*`、`strict174`、`docs174`。未验外部 CDN、跨机时钟差、实体手机或真实搜索引擎收录。

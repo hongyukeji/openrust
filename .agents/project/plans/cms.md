@@ -134,6 +134,10 @@ OpenRust Framework
 
 [Wagtail 8.1.1 预览契约](https://docs.wagtail.org/en/stable/reference/models.html#previewablemixin)与 [Statamic 6 预览](https://statamic.dev/control-panel/live-preview)都区分编辑中的内容和已发布内容。联系方式沿用草稿与审核详情的授权范围，在两个详情区块分别展示对应修订的公开值。[链接规则](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a)采用固定的电话和邮箱协议，不接受任意链接。复用模型文本字段、框架邮箱校验、Admin 详情区块与 Blade，仅新增一列可选版式，无第三方依赖。见[实测](../audits/cms.md#contact)。
 
+### 招聘开放与截止
+
+参考 [Statamic 6 集合日期行为](https://statamic.dev/content-modeling/collections)、[Wagtail 页面源码](https://github.com/wagtail/wagtail/blob/main/wagtail/models/pages.py)及 [Google 职位过期指引](https://developers.google.com/search/docs/appearance/structured-data/job-posting#remove-job-postings)。本仓复用已验证的自定义字段、审核修订、UTC 时间与查询条件分组。沿用框架数据库和模板，未引入第三方依赖。每份修订记录独立的起止秒数，在访客查询分页前过滤，普通修订两列留空。审核状态和访客可见时间彼此独立，不引入额外调度或重复发布流程。只公开明确选择招聘版式的地点和时间。岗位申请表和搜索引擎结构化数据不属于此项。
+
 ## 十四项完整版本验收 {#acceptance}
 
 每项须对表内所有子功能分别关联源码与断言、候选提交、命令及退出码、用户角色、操作前后持久化、正常与失败路径、浏览器或独立客户端、实际消费者、未验范围。下列目录相对 `modules/cms/src`，资源、语言、数据库和测试相对模块根，均为目标位置。已核实证据见[专项账本](../audits/cms.md)。未通过的子项逐项保留在[待办](../todo.md#cms)。
@@ -172,7 +176,7 @@ OpenRust Framework
 | CMS-03.01 | 新闻 | P1 | 01.04 02.01 09.01 11.02 | 02 05 08 10 11 12 13 | `admin/resources/entries、repositories/site` | 作者创建两条新闻并指定栏目，审核后列表和详情按发布时间一致。未审内容对访客不可见。 |
 | CMS-03.02 | 产品 | P1 | 01.04 11.01 | 02 05 08 10 11 12 13 | `admin/resources/entries` | 编辑维护产品规格、图库和详情，访客只见已发布产品。拒非授权媒体，不涉及交易订单。 |
 | CMS-03.03 | 案例 | P1 | 01.03 11.01 | 02 05 08 10 11 12 13 | `admin/resources/entries` | 编辑录入案例并引用产品，前台展示可见关联。产品撤下后不泄露旧链接。 |
-| CMS-03.04 | 招聘 | P1 | 01.04 11.01 | 02 05 08 10 11 12 13 | `admin/resources/entries` | 编辑保存岗位、地区和截止日，访客查看有效岗位。错误区间拒写，过期状态在缓存后仍准确。 |
+| CMS-03.04 | 招聘 | P1 | 01.04 11.01 | 02 05 08 10 11 12 13 | `services/vacancy、repositories/reviews、resources/views/article.blade.html` | 编辑保存岗位、地区和截止日，访客查看有效岗位。错误区间拒写，过期状态在缓存后仍准确。 |
 | CMS-03.05 | 下载等 | P1 | 01.04 11.01 | 02 05 08 10 11 12 13 | `http/downloads` | 编辑上传附件并发布下载项，访客下载核对字节摘要。拒越界文件、撤稿后旧下载地址及未发布附件。 |
 | CMS-04.01 | 关于我们 | P1 | 09.01 11.02 | 05 06 09 10 11 12 13 | `admin/resources/entries、services/site` | 编辑创建关于我们并发布，固定路径跨进程读回。拒重复路径，更新草稿不改在线页。 |
 | CMS-04.02 | 联系方式 | P1 | 04.01 01.04 | 05 06 09 10 11 12 13 | `services/contact、admin/resources/entries、resources/views/page.blade.html` | 编辑维护联系方式并预览，线上核对展示与链接。拒危险链接、未授权地址修改与注入。 |

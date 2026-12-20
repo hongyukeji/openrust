@@ -1082,3 +1082,117 @@ async fn contact_pages_only_publish_reviewed_safe_links_and_keep_other_fields_pr
         .assert_dont_see_html("mailto:")
         .assert_dont_see_html("Street");
 }
+
+#[tokio::test]
+async fn jobs_filter_the_approved_window_before_listing_and_keep_notes_private() {
+    let mut app = Box::pin(configured_site::<true>()).await;
+    let author = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,name,email,password) SELECT 2,'Reviewer','jobs@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    app.artisan(["admin:user", "2"]).await.assert_successful();
+    let reviewer = Client::login(&mut app, "jobs@example.test").await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({
+            "title":"Careers","handle":"careers","attributes":[
+                {"handle":"location","label":"Office","kind":"text"},
+                {"handle":"opens_at","label":"From","kind":"datetime"},
+                {"handle":"closes_at","label":"Until","kind":"datetime"},
+                {"handle":"notes","label":"Notes","kind":"text"}
+            ]
+        }),
+    )
+    .await;
+    let job = |opens: &str, closes: &str| {
+        json!({
+            "model_id":model,"page_layout":"job","title":"Developer","content":"Join us",
+            "attributes":[{"handle":"location","field_value":"West <Team>"},
+                          {"handle":"opens_at","field_value":opens},{"handle":"closes_at","field_value":closes},
+                          {"handle":"notes","field_value":"HR ONLY"}]
+        })
+    };
+    let past = "2000-01-01T00:00:00Z";
+    let future = "2099-12-31T23:59:59Z";
+    let mut page = job(past, future);
+    page["page_slug"] = json!("careers");
+    let mut missing = job(past, future);
+    missing["attributes"].as_array_mut().unwrap().remove(0);
+    for invalid in [
+        job(future, past),
+        job(past, past),
+        job("2000-02-30T00:00:00Z", future),
+        page,
+        missing,
+    ] {
+        app.call(author.request("POST", "cms-entries", invalid))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    for (from, until, visible) in [
+        (past, future, true),
+        (past, "2001-01-01T00:00:00Z", false),
+        ("2090-01-01T00:00:00Z", future, false),
+    ] {
+        let key = create(&mut app, &author, "cms-entries", job(from, until)).await;
+        let url = format!("/cms/entries/{key}");
+        app.get(&url).await.unwrap().assert_status(404);
+        app.call(author.request(
+            "POST",
+            &format!("cms-entries/{key}/actions/submit"),
+            json!({"versions":{key.to_string():1}}),
+        ))
+        .await
+        .unwrap()
+        .assert_ok();
+        let rows = app
+            .call(reviewer.request("GET", "cms-reviews?filter[review_state]=pending", json!({})))
+            .await
+            .unwrap()
+            .json();
+        let id = rows["data"][0]["id"].as_i64().unwrap();
+        let preview = app
+            .call(reviewer.request("GET", &format!("cms-reviews/{id}?blocks=1"), json!({})))
+            .await
+            .unwrap()
+            .json();
+        assert!(preview["blocks"].to_string().contains(until));
+        assert!(!preview.to_string().contains("HR ONLY"));
+        app.call(reviewer.request(
+            "POST",
+            &format!("cms-reviews/{id}/actions/publish"),
+            json!({"versions":{id.to_string():1}}),
+        ))
+        .await
+        .unwrap()
+        .assert_ok();
+        let response = app.get(&url).await.unwrap();
+        if visible {
+            response
+                .assert_ok()
+                .assert_see_html("West &lt;Team&gt;")
+                .assert_see_html(until)
+                .assert_dont_see_html("HR ONLY");
+        } else {
+            response.assert_status(404);
+            app.get("/cms")
+                .await
+                .unwrap()
+                .assert_ok()
+                .assert_dont_see_html(&url);
+        }
+    }
+    app.get("/cms")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("Developer");
+}

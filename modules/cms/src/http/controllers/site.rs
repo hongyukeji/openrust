@@ -51,7 +51,20 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
 pub(crate) fn article(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = number(request.route("entry").ok_or(HttpError::NotFound)?)?;
-        let data = site::article(id).await?;
+        let mut data = site::article(id).await?;
+        if !data["job"].is_null() {
+            for (name, key) in [
+                ("job_location", "location"),
+                ("job_opens", "opens_at"),
+                ("job_closes", "closes_at"),
+            ] {
+                data[name] = Value::String(Lang::get(
+                    &format!("cms::admin.entries.job.{key}"),
+                    &Default::default(),
+                    None,
+                )?);
+            }
+        }
         render(request, "cms::article", data).await
     })
 }

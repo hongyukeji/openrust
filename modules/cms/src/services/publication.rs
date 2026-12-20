@@ -51,6 +51,13 @@ pub(super) fn parse(row: &Row) -> Result<Value, HttpError> {
         .map_err(|_| openrust::abort(409).into())
 }
 
+pub(super) fn layout_preview(snapshot: &Value) -> Result<Option<Block>, HttpError> {
+    match super::vacancy::Vacancy::read(snapshot)? {
+        Some(job) => job.preview().map(Some),
+        None => super::contact::preview(snapshot),
+    }
+}
+
 pub(crate) async fn preview(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError> {
     let row = reviews::snapshot(
         actor.as_i64().ok_or_else(|| openrust::abort(403))?,
@@ -69,8 +76,8 @@ pub(crate) async fn preview(actor: &Value, record: &Value) -> Result<Vec<Block>,
         .ok_or_else(|| openrust::abort(409))?
         .to_owned();
     let mut blocks = vec![Block::Text { title, body }];
-    if let Some(contact) = super::contact::preview(&data)? {
-        blocks.push(contact);
+    if let Some(block) = layout_preview(&data)? {
+        blocks.push(block);
     }
     Ok(blocks)
 }
@@ -157,13 +164,17 @@ pub(crate) async fn withdraw(query: Builder<'static>, input: ActionInput) -> Res
     Ok(())
 }
 
-// 对访客只投影已审核的标题和正文，严禁将完整修订或后台字段直接序列化。
+// 对访客仅投影已审核的公开字段，严禁将完整修订或后台字段直接序列化。
 pub(super) fn projection(data: &Value) -> Result<Value, HttpError> {
     let title = data["title"].as_str().ok_or_else(|| openrust::abort(409))?;
     let content = data["content"]
         .as_str()
         .ok_or_else(|| openrust::abort(409))?;
-    Ok(json!({"title":title,"content":content}))
+    let mut item = json!({"title":title,"content":content});
+    if let Some(job) = super::vacancy::Vacancy::read(data)? {
+        item["job"] = job.public();
+    }
+    Ok(item)
 }
 pub(crate) async fn detail(entry: i64) -> Result<Value, HttpError> {
     let row = reviews::visible(entry).await?.ok_or(HttpError::NotFound)?;

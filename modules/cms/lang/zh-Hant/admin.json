@@ -65,7 +65,7 @@
       "section_id": "所屬欄目",
       "attachment_ids": "私人附件",
       "page_slug": "單頁識別碼",
-      "page_layout": "單頁版面"
+      "page_layout": "內容版式"
     },
     "attributes": {
       "label": "欄位值",
@@ -92,7 +92,11 @@
       "phone": "請輸入 3 至 15 位數字，開頭可用 +。",
       "address": "請輸入一行不超過 500 個字元的地址。",
       "contact": "請填寫 email、phone 或 address 中的至少一項。",
-      "page": "請在單頁中使用聯絡方式版面。"
+      "page": "請在單頁中使用聯絡方式版面。",
+      "job": "請填寫工作地區 location、開放時間 opens_at 和截止時間 closes_at。",
+      "location": "工作地區請填寫不超過 160 個字元的單行文字。",
+      "window": "截止時間必須晚於開放時間。",
+      "article": "徵才資訊請將單頁識別碼留空。"
     },
     "actions": {
       "restore": {
@@ -109,7 +113,8 @@
     "options": {
       "page_layout": {
         "standard": "一般",
-        "contact": "公開聯絡方式"
+        "contact": "公開聯絡方式",
+        "job": "公開徵才"
       }
     },
     "contact": {
@@ -117,6 +122,12 @@
       "email": "電子郵件",
       "phone": "電話",
       "address": "地址"
+    },
+    "job": {
+      "title": "徵才資訊",
+      "location": "工作地區",
+      "opens_at": "開放時間（UTC）",
+      "closes_at": "截止時間（UTC）"
     }
   },
   "reviews": {

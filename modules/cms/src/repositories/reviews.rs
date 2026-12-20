@@ -69,8 +69,22 @@ pub(crate) async fn archive(entry: i64) -> DatabaseResult<bool> {
         .await?
         <= 1)
 }
+// 先限定可见区间再排序、分页，栏目、详情与公开 API 共用同一 UTC 边界。
+pub(super) fn current(query: Builder<'static>) -> Builder<'static> {
+    let now = openrust::now().timestamp().as_second();
+    query.where_nested(|window| {
+        window
+            .where_nested(|plain| plain.where_null("opens_at").where_null("closes_at"))
+            .or_where_nested(|active| {
+                active
+                    .r#where("opens_at", "<=", now)
+                    .r#where("closes_at", ">", now)
+            })
+    })
+}
+
 pub(crate) async fn visible(entry: i64) -> DatabaseResult<Option<Row>> {
-    published(entry)?
+    current(published(entry)?)
         .select(["revision", "snapshot", "reviewed_at"])
         .first_row()
         .await
