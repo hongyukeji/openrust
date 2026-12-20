@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 编辑预览和字典刷新 {#editor-refresh}
+
+应用基线 `dd741f1b1`，回归使用 `068b1655f` 加本批改动。macOS ARM，隔离源码和构建守卫 `admin-rel-pages`、`admin-forum-final`、`admin-modules-docs`。复用现有 [react-markdown](https://github.com/remarkjs/react-markdown)、[remark-gfm](https://github.com/remarkjs/remark-gfm) 和 ProTable 刷新回调，按 [React Effect 清理约定](https://react.dev/reference/react/useEffect) 丢弃过期响应。
+
+- ADM-FD.07。管理员在 Chromium 博客 1280 和论坛 390 选中文字加粗，预览、切回、保存、详情和 API 重读。表格两格、链接新窗口和 rel、替代文字、未渲染原始 HTML、图片外部请求为零、原文和版本断言通过。撤回查看、创建和更新权限后深链不再打开抽屉，直接读写返回 403。
+- ADM-IN.08。修复前已打开的论坛列表刷新只重读记录，等待 Community 超时。修复后管理员通过列表外的 API 写入字典，刷新保留 Link 筛选和新标签，创建表单禁用 Questions，提交停用值 422。阻断一次字段请求后旧表格消失，重试后恢复。仅绑定字典的列表额外重读定义，未提供实时推送。
+- `npm --prefix vendor/openrust-admin/resources/js run build` 退出 0。设置 ADMIN_PLAYWRIGHT_MODULE 后执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture`。首次撤权遇到 SQLite 写锁退出 101，测试连接等待上限调为 5 秒，保留逐行撤销断言，整组复跑退出 0。纯 API 沿用同一业务源码的 blog、forum 组合。设置 ADMIN_CLIENT_DIR 后执行 `python3 -B tests/admin/role_contract.py <binary> <driver>`，SQLite、临时 MySQL 和 PostgreSQL 均退出 0，生成独立客户端验证绑定、排序、修订、删除和撤权。
+- Admin 全功能包测试 67 通过，3 个手工预览未跑。最小构建检查、全仓格式及严格 Clippy、三语内容检查和构建、两种基址各 7110 条锚点、60 个模块页面组合通过。见 `target/tmp/admin-relations/{ui199,links199b,links199c,dictionary199*-sqlite,role199-*,admin199,noexcel199,strict199,docs199}.log`。浏览器仅 SQLite，未验真机和生产发布。
+
 ## 2026-12-20 多态子表、嵌套编辑和独立客户端 {#typed-morph}
 
 基于 `328e5b66c` 加本批改动，macOS ARM。复核[固定版多态关系](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/model-relationships.md#declaring-polymorphic-relationships)和 [Filament Repeater 排序](https://filamentphp.com/docs/5.x/forms/repeater)。保留 HasMany 的固定类型和父键、版本锁、位置列与精确文本比较，未引入通用关系存储或模块互相依赖。使用构建守卫 `admin-forum-final` 和 `admin-rel-pages`，隔离 SQLite 与 `scripts/fixtures/{mysql,postgres}_acceptance.py` 临时 MySQL 8.4.13、PostgreSQL 18.7。
@@ -1982,7 +1991,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-FD.04 | 邮箱链接与复制 | 功能通过 | [`0419799b8` 实测](#field-formats) |
 | ADM-FD.05 | 密码不回显 | 功能通过 | [`ad0a3200a` 实测](#resource-password) |
 | ADM-FD.06 | 富文本过滤 | 功能通过 | [`2f7e8f8b4` 实测](#rich-text) |
-| ADM-FD.07 | Markdown预览 | 待验 | 待核对实现和运行证据。 |
+| ADM-FD.07 | Markdown预览 | 功能通过 | [`068b1655f` 实测](#editor-refresh) |
 | ADM-FD.08 | 颜色输入 | 功能通过 | [`4e52e38c3` 实测](#color-input) |
 | ADM-FD.09 | 日期时区 | 功能通过 | [`ff88efe06` 实测](#temporal-controls) |
 
@@ -1997,7 +2006,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-IN.05 | 远程选项与撤权 | 功能通过 | [`a9ff8721e` 实测](#relation-picker) |
 | ADM-IN.06 | 图片附件选择 | 功能通过 | [`9375e6dcc` 实测](#resource-media) |
 | ADM-IN.07 | 集合字段 | 功能通过 | [`670c8f101` 实测](#collection-fields) |
-| ADM-IN.08 | 字典选项刷新 | 待验 | 待核对实现和运行证据。 |
+| ADM-IN.08 | 字典选项刷新 | 功能通过 | [`068b1655f` 实测](#editor-refresh) |
 | ADM-IN.09 | 自定义字段注册 | 待验 | 待核对实现和运行证据。 |
 
 ### [FM 03.03 表单与详情](../plans/admin.md#adm-fm-01)

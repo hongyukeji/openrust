@@ -551,7 +551,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-FD.04 | 邮箱链接与复制 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-FD.05 | 密码不回显 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-FD.06 | 富文本过滤 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-FD.07 | Markdown预览 | P0 | 待验 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-FD.07 | Markdown预览 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-FD.08 | 颜色输入 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-FD.09 | 日期时区 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 
@@ -568,7 +568,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-IN.05 | 远程选项与撤权 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-IN.06 | 图片附件选择 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-IN.07 | 集合字段 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-IN.08 | 字典选项刷新 | P0 | 待验 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-IN.08 | 字典选项刷新 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-IN.09 | 自定义字段注册 | P0 | 待验 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 
 ### FM 03.03 表单与详情 {#adm-fm-01}

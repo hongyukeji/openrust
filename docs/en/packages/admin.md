@@ -308,7 +308,7 @@ Search by name, group or resource key. Clear the search to reorder items. Search
 
 Press `Ctrl+K` or `⌘K` to search authorized menus and use the arrow keys and Enter to select a page. Use the star to add or remove favorites. The browser stores only menu keys for favorites and up to eight recent pages per account and admin path. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
 
-Long text fields support Markdown editing and preview. Saving preserves the source. `data.form` from `GET /schemas/articles` reuses the OpenAPI create schema. Use `required` and `properties.title.maxLength` for field hints. The server enforces validation.
+Long text fields support Markdown editing and preview. Saving preserves the source. Select text and use the toolbar to make it bold. Preview and detail views support tables and open links in a new tab. They skip raw HTML and show alt text without fetching external images. `data.form` from `GET /schemas/articles` reuses the OpenAPI create schema. Use `required` and `properties.title.maxLength` for field hints. The server enforces validation.
 
 Resource lists keep the search term, filters, sort order, page and page size in the URL. For an article resource that supports filtering by status and sorting by title, try `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`. The server checks your permissions and data scope each time you open the link.
 
@@ -428,6 +428,8 @@ Generate a session client with `./artisan admin:openapi`. The four dictionary op
 After upgrading, run `./artisan migrate` and sync `admin.dictionaries.manage` for your chosen administrator with `./artisan admin:user 42`. Under Dictionaries → Dictionary types, select `todo_priority`, name it and save. Edit the labels, colors, availability and order in Dictionary entries. Reopen the task form or filters to see the changes. Disabled keys remain visible and filterable. Omit unchanged disabled fields when patching existing records.
 
 Inside `impl Resource`, declare `const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];` to bind a writable text field. Fixed `options` seed the dictionary and prevent adding or removing business keys. Without fixed options, create the type and entries before accepting writes. Disable bound entries instead of deleting them. Each request reads the database directly.
+
+After changing a dictionary, click Refresh in the toolbar of a resource bound to it. The list keeps its filters and reloads labels and disabled options. If the field definitions fail to load, click Retry.
 
 `GET /dashboard/dictionaries` returns `items` and field `bindings`. POST `{"code":"channels","label":"Channels","enabled":true,"entries":[{"value":"web","label":"Web","enabled":true}]}` to the same path. PUT the complete object without `id` to its `/{id}` subpath, including `revision` and ordered `entries` (up to 500). DELETE takes `{"revision":1}`. Stale revisions, duplicate codes and attempts to delete bound or nonempty types return 409. Clients can read `options`, `disabled_options` and `colors` from the resource schema and writable keys from the field’s `enum` under `form.properties`. Static OpenAPI exposes `x-admin-dictionary`.
 

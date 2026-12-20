@@ -9,7 +9,7 @@ const {chromium} = createRequire(import.meta.url)(process.env.ADMIN_PLAYWRIGHT_M
 const [, , origin, database] = process.argv
 assert.equal(new URL(origin).hostname, '127.0.0.1')
 const browser = await chromium.launch()
-const db = new DatabaseSync(database)
+const db = new DatabaseSync(database,{timeout:5000})
 try {
     const context = await browser.newContext({locale:'en-US',hasTouch:true})
     await verifyEntry(context)
@@ -104,7 +104,9 @@ try {
         await page.goto(list+'edit='+id)
         await page.locator('input#title').waitFor()
         assert.equal(await page.locator('input#title').inputValue(),'Link test')
+        await checkPreview(page,context,api,resource,id,list,data)
         await checkPages(context,page,api,resource,headers,data,origin)
+        if (resource==='forum-topics') await checkDictionary(context,page,api,headers,origin)
         const drop = db.prepare("DELETE FROM admin_role_permissions WHERE role_id=(SELECT id FROM admin_roles WHERE name='administrator') AND ability=?")
         for (const permission of ['update','create','view']) {
             assert.equal(drop.run(ability+'.'+permission).changes,1)
@@ -202,4 +204,105 @@ async function verifyEntry(context) {
     }
     await page.close()
     console.log('18 种登录语言、方向、资源版本和缓存复验通过')
+}
+
+// 编辑预览与详情都读取相同的 Markdown 原文，禁止渲染原生 HTML 或加载外部图片。
+async function checkPreview(page,context,api,resource,id,list,original) {
+    const field = page.locator('.editor textarea#content')
+    const editor = page.locator('.editor').filter({has:page.locator('textarea#content')})
+    const content = [
+        '## Editor preview','',
+        'Selected text','',
+        '| First | Second |','| --- | --- |','| A | B |','',
+        '[Open guide](https://example.test/guide)','',
+        '![Cover title](https://example.test/cover.png)','',
+        '<span data-raw="true">Untrusted HTML</span>',
+    ].join('\n')
+    const requested = []
+    const observe = request => {
+        if (new URL(request.url()).hostname === 'example.test') requested.push(request.url())
+    }
+    page.on('request',observe)
+    const response = await context.request.get(api+resource+'/'+id)
+    const before = (await response.json()).data
+    assert.equal(before.content, original.content)
+    await field.fill(content)
+    await field.evaluate(input => {
+        const start = input.value.indexOf('Selected text')
+        input.setSelectionRange(start,start+'Selected text'.length)
+    })
+    await editor.getByRole('button',{name:'**…**',exact:true}).click()
+    const expected = content.replace('Selected text','**Selected text**')
+    assert.equal(await field.inputValue(),expected)
+    await editor.getByText('Preview',{exact:true}).click()
+    async function verify(scope) {
+        const article = scope.locator('article.markdown').filter({hasText:'Editor preview'})
+        await article.getByRole('heading',{name:'Editor preview'}).waitFor()
+        assert.equal(await article.locator('strong').textContent(),'Selected text')
+        assert.equal(await article.locator('td').count(),2)
+        assert.equal(await article.locator('[data-raw],img').count(),0)
+        assert.match(await article.innerText(),/Cover title/)
+        const link = article.getByRole('link',{name:'Open guide'})
+        assert.equal(await link.getAttribute('href'),'https://example.test/guide')
+        assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
+        assert.equal(await link.getAttribute('target'),'_blank')
+    }
+    await verify(page.locator('.editor'))
+    await page.locator('.editor').getByText('Write',{exact:true}).click()
+    assert.equal(await field.inputValue(),expected)
+    const saved = page.waitForResponse(r=>r.url().split('?')[0]===api+resource+'/'+id && r.request().method()==='PATCH')
+    await page.locator('.editor-actions button[type=submit]').click()
+    assert.equal((await saved).status(),200)
+    await page.locator('input#title').waitFor({state:'hidden'})
+    const after = (await (await context.request.get(api+resource+'/'+id)).json()).data
+    assert.equal(after.content,expected)
+    assert.equal(after.revision,before.revision+1)
+    await page.goto(list+'record='+id)
+    await verify(page.getByRole('dialog'))
+    page.off('request',observe)
+    assert.deepEqual(requested,[])
+    console.log(resource,'Markdown 编辑、表格、链接、原文保存和详情预览通过')
+}
+
+// 在已有列表中修改字典，刷新时需要同时读取记录和最新的字段定义。
+async function checkDictionary(context,page,api,headers,origin) {
+    const path=api+'dashboard/dictionaries'
+    const form={code:'forum_kind',label:'主题类型',enabled:true}
+    const url=origin+'/admin/forum-topics?locale=en&search=Link'
+    await page.goto(url,{waitUntil:'networkidle'})
+    const row=page.locator('tr[data-row-key]').filter({hasText:'Link test'})
+    await row.getByText('Discussion',{exact:true}).first().waitFor()
+    const res=await context.request.post(path,{headers,data:form})
+    assert.equal(res.status(),201)
+    const {id}= (await res.json()).data
+    const {entries}= (await (await context.request.get(path)).json()).data.items.find(d=>d.id===id)
+    const update=await context.request.put(path+'/'+id,{headers,data:{
+        ...form,revision:1,entries:entries.map(e=>({...e,enabled:e.value==='discussion',
+            en:e.value==='discussion'?'Community':'Questions'})),
+    }})
+    assert.equal(update.status(),200)
+    const response=page.waitForResponse(r=>r.url().startsWith(api+'forum-topics?'))
+    await page.locator('.resource-grid .anticon-reload').first().click()
+    assert.equal((await response).status(),200)
+    await row.getByText('Community',{exact:true}).first().waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('search'),'Link')
+    await page.getByRole('button',{name:'Create',exact:true}).click()
+    await page.locator('.ant-form-item:has(#kind) .ant-select').click()
+    const option = title => page.locator('.ant-select-item-option:visible').filter({hasText:title})
+    await option('Community').waitFor()
+    assert.match(await option('Questions').getAttribute('class'),/option-disabled/)
+    const invalid=await context.request.post(api+'forum-topics',{headers,data:{
+        title:'Disabled option',content:'Text',kind:'question',
+    }})
+    assert.equal(invalid.status(),422)
+    await page.goto(url,{waitUntil:'networkidle'})
+    await page.route(api+'schemas/forum-topics*',route=>route.abort(),{times:1})
+    await page.locator('.resource-grid .anticon-reload').first().click()
+    const retry=page.locator('.ant-alert .ant-btn')
+    await retry.waitFor()
+    assert.equal(await page.locator('.resource-grid').count(),0)
+    await retry.click()
+    await row.getByText('Community',{exact:true}).first().waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('search'),'Link')
+    console.log('论坛字典刷新保留筛选、禁用项、新标签和失败重试通过')
 }

@@ -308,7 +308,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 按 `Ctrl+K` 或 `⌘K` 搜索已授权的菜单，用上下方向键选择，回车打开。点击星标收藏或取消收藏，最近访问最多保留八个页面。收藏与最近访问按账号和后台路径保存在本机，只记录菜单键。点击头像查看个人中心或退出。`GET /me` 的 `permission_labels` 以当前账号的权限名为键，提供已登记资源、页面和设置组的名称及自定义操作标签。
 
-长文本支持 Markdown 编辑与预览，保存的是原文。`GET /schemas/articles` 的 `data.form` 复用新增操作的 OpenAPI 对象定义，可读取 `required` 和 `properties.title.maxLength` 渲染字段提示。最终校验由服务端执行。
+长文本支持 Markdown 编辑与预览，保存的是原文。选中文字后可用工具栏加粗。预览和详情支持表格，链接在新标签页打开。外部图片只显示替代文字，不请求图片，也不渲染原始 HTML。`GET /schemas/articles` 的 `data.form` 复用新增操作的 OpenAPI 对象定义，可读取 `required` 和 `properties.title.maxLength` 渲染字段提示。最终校验由服务端执行。
 
 资源列表把搜索词、筛选条件、排序、页码和每页数量保存在网址中。例如，支持按状态筛选和按标题排序的文章列表可以打开 `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`。重新打开链接时，服务器仍会检查当前账号的权限和数据范围。
 
@@ -428,6 +428,8 @@ fn blocks(
 升级后运行 `./artisan migrate`，用 `./artisan admin:user 42` 为指定管理员同步 `admin.dictionaries.manage`。在“系统管理 → 数据字典 → 字典类型”点击已登记的 `todo_priority`，填写名称并保存，进入项目调整标签、颜色、启停和顺序。重新打开待办表单或筛选即可查看变化。停用项仍能显示和筛选，不能作为新值提交；编辑旧记录时省略未变的停用字段。
 
 在 `impl Resource` 中声明 `const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];`，绑定可写文本字段。若字段有固定 `options`，创建类型时自动载入全部键，后台不能增删业务键。无固定选项时请先建立类型和项目，否则没有可写选项。已绑定项目只能停用，不能删除。每次请求读取数据库，无须清缓存。
+
+字典变更后，在绑定该字典的资源列表点击工具栏的刷新按钮。列表保留当前筛选，并重新读取标签和禁用状态。字段定义读取失败时，点击重试即可重新加载。
 
 `GET /dashboard/dictionaries` 返回 `items` 和字段引用 `bindings`。向同一路径 POST `{"code":"channels","label":"渠道","enabled":true,"entries":[{"value":"web","label":"网页","enabled":true}]}` 创建类型。对 `/{id}` 子路径 PUT 时提交去掉 `id` 的完整对象，包含 `revision` 和排好序的 `entries`（最多 500 项）；DELETE 传 `{"revision":1}`。旧版本、重名、删除非空或被引用类型返回 409。独立客户端从资源 Schema 的 `options`、`disabled_options`、`colors` 读取显示信息，从 `form.properties` 的 `enum` 读取可写值。静态 OpenAPI 标记 `x-admin-dictionary`。
 

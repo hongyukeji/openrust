@@ -35,7 +35,7 @@ import { EditOutlined } from '@ant-design/icons'
 import { type FormInstance, Modal, Popover, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number; $display?:Record<string,string> } & Record<string, string | number | boolean | null | ListValue>
-type Field = ValueField & { only_when_required?:boolean; name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
+type Field = ValueField & { dictionary?:string; only_when_required?:boolean; name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
 type Schema = {
@@ -329,7 +329,7 @@ const batchLabels:Record<typeof language,[string,string,string,string,string]>={
 const [background,pendingBatch,failedBatch,cancelledBatch,completedBatch]=batchLabels[language]
 const batchStatus={pending:pendingBatch,failed:failedBatch,cancelled:cancelledBatch,completed:completedBatch}
 
-function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
+function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;user:number;title:string;refreshSchema:()=>void }) {
     const resource = schema.resource
     const sizing=useColumnWidths([adminHome,user,resource].join('.'))
     const { message, modal } = App.useApp()
@@ -929,7 +929,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             }:false}
             form={{ignoreRules:false,initialValues:{...initial.filters,searchTerm:initial.keyword}}}
             onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(trashed?listUrl():pageUrl(resource))}}
-            options={{fullScreen:true,density:true,reload:true,setting:true}}
+            options={{fullScreen:true,density:true,setting:true,reload:()=>{
+                // 字典标签和禁用状态来自字段定义，单独重读列表无法更新它们。
+                if(schema.fields.some(f=>f.dictionary))refreshSchema()
+                void table.current?.reload()
+            }}}
             toolBarRender={()=>[
                 !trashed&&slot('toolbar'),
                 (schema.searchable||!!schema.range_filters?.length||grid.some(f=>f.filterable||f.sortable))&&
@@ -2433,15 +2437,24 @@ function ToolPage({schema}:{schema:CustomPage}) {
 function ResourcePage({resource,user,item}:{resource:string;user:number;item?:MenuItem}) {
     const [schema,setSchema]=useState<Schema|CustomPage>()
     const [error,setError]=useState('')
+    const [revision,reload]=useState(0)
+    function refreshSchema() {
+        setError('')
+        reload(n=>n+1)
+    }
     useEffect(()=>{
         let active=true
-        request<Schema|CustomPage>(`schemas/${resource}`).then(({data})=>{if(active)setSchema(data)}).catch(e=>{if(active)setError(e.message)})
+        request<Schema|CustomPage>(`schemas/${resource}`).then(({data})=>{
+            if(active)setSchema(data)
+        }).catch(e=>{
+            if(active){setSchema(undefined);setError(e.message)}
+        })
         return ()=>{active=false}
-    },[resource])
-    if(error)return <Alert type="error" title={error}/>
+    },[resource,revision])
+    if(error)return <Alert type="error" title={error} action={<Button onClick={refreshSchema}>{text.retry}</Button>}/>
     if(!schema)return <Spin delay={200}/>
     if('blocks' in schema)return <ToolPage key={schema.resource} schema={schema}/>
-    return <ResourceTable key={user+'.'+schema.resource} schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
+    return <ResourceTable refreshSchema={refreshSchema} key={user+'.'+schema.resource} schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 
@@ -2690,7 +2703,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
                 resource === '@profile' ? <><Profile refresh={fetchAccount} metadata={metadata}/>{factors&&<TwoFactor routes={factors} send={request}/>}</> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory avatarUrl={avatarUrl} devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata} managesScopes={managesScopes}/> :
-                resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
+                resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage key={user+'.'+resource} resource={resource} user={user} item={current}/> :
                 menus && abilities && user!==undefined ? <><Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/>{!resource&&<DashboardWidgets user={user} menus={menus.filter(m=>navigation.some(i=>i.resource===m.resource))}/>}</> : <Skeleton active/>}
             </main>
             </PendingForms.Provider>
