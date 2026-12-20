@@ -1187,7 +1187,9 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 ## 匯出資源介面 {#openapi}
 
-`./artisan admin:openapi > admin.json` 將已註冊業務資源的 CRUD 與自訂動作匯出為 OpenAPI 3.1。沒有註冊資源時 `paths` 為空。內建工作階段、角色與選單介面見下一節。
+`./artisan admin:openapi > admin.json` 將已註冊資源、動作及 Web 工作階段介面匯出為 OpenAPI 3.1。未註冊業務資源時仍能取得工作階段與本人權限入口。
+
+先請求 `GET /session`，保留工作階段 Cookie，寫入請求將 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登入時依 `data.login` 進入宿主流程，匯出中不提供直接登入的 `POST /login` 和 `POST /login/code`。否則依 `login_methods` 選擇已啟用的方式。登入後使用更新的 Cookie 和權杖，透過 `GET /me` 讀取本人權限，透過 `POST /logout` 登出，成功回傳 204。每次請求仍由伺服器授權。
 
 在前端專案中執行 `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts`，安裝 `openapi-fetch@0.17.0`。已登入的同源頁面可以用產生的型別查詢文章。將 `baseUrl` 換成匯出檔中的 `servers[0].url`。
 

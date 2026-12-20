@@ -7,6 +7,8 @@ use openrust::{
 };
 use serde_json::{Value, json};
 
+mod session;
+
 struct Export(CommandDefinition);
 
 pub fn commands() -> Result<(), ConsoleError> {
@@ -33,7 +35,7 @@ impl ArtisanCommand for Export {
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             let me = Url::route("admin.api.me", &[], false)
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
-            let document = json!({
+            let mut document = json!({
                 "openapi":"3.1.0", "info":{"title":"OpenRust Admin", "version":"1"},
                 "servers":[{"url":me.trim_end_matches("/me")}], "paths":registry.paths(),
                 "components":{"schemas":{"PageMeta":{
@@ -42,6 +44,9 @@ impl ArtisanCommand for Export {
                         "total":{"type":"integer"},"total_pages":{"type":"integer"}}
                 }}}
             });
+            let host =
+                crate::session::host_login().map_err(|e| ConsoleError::new(e.to_string()))?;
+            session::describe(&mut document, host);
             output
                 .write_raw(&format!("{document}\n"))
                 .map_err(|e| ConsoleError::new(e.to_string()))?;

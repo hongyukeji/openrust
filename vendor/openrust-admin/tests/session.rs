@@ -737,7 +737,7 @@ async fn host_login_exposes_only_registered_provider_routes() {
         Box::pin(async { Ok(Response::no_content()) })
     }
     let mut app=TestApp::create(|b|b.with_config(|_,_|Ok([
-        ("app".into(),json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
+        ("app".into(),json!({"url":"http://localhost","locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
         ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:"}}})),
         ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
         ("session".into(),json!({"driver":"array","cookie":"admin_session"})),
@@ -751,6 +751,20 @@ async fn host_login_exposes_only_registered_provider_routes() {
     })).with_providers(openrust_admin::package_providers())).unwrap();
     app.boot().await.unwrap();
     let guest = app.get("/api/admin/v1/session").await.unwrap();
+    let export = app.artisan(["admin:openapi"]).await;
+    export.assert_successful();
+    let spec: serde_json::Value = serde_json::from_str(export.output()).unwrap();
+    let cookie = &spec["components"]["securitySchemes"]["session"];
+    assert_eq!(cookie["name"], "admin_session");
+    assert_eq!(cookie["in"], "cookie");
+    let paths = &spec["paths"];
+    assert!(paths.get("/login").is_none() && paths.get("/login/code").is_none());
+    assert_eq!(paths["/session"]["get"]["security"], json!([]));
+    assert_eq!(
+        paths["/logout"]["post"]["parameters"][0]["name"],
+        "X-CSRF-TOKEN"
+    );
+    assert_eq!(paths["/me"]["get"]["x-ability"], "admin.access");
     guest
         .assert_ok()
         .assert_json_path("data.login", "/account/sign-in")

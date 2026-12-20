@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 独立客户端会话与权限 {#typed-session}
+
+- API.02、API.05，基线 `7f0a0e4dc`。参照 [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0.html#security-scheme-object) 和 [openapi-fetch](https://openapi-ts.dev/openapi-fetch/)，复用原有导出器和测试客户端。Cookie 名跟随 `session.cookie`。访客可获取会话；宿主接管时不导出内置密码及验证码登录路径。`GET /me` 的权限清单由当前用户授权生成。
+- 构建守卫在隔离源码以 `cargo build --locked --features admin,blog,forum` 和 `--features blog,forum` 重编。`tests/admin/relations.py <ui> --api-binary <api>` 本地双应用通过，`openapi-typescript`、`tsc --strict`、Node、Chromium 实测登录、读取本人授权、关联编辑冲突、CSRF 错误 403、退出 204 和退出后会话失效，不请求 UI Schema。`--package openrust-admin` 61 通过、3 个手动预览未执行。实际注册 `login.store` 时测试用例补齐 URL 配置，验证自定义 Cookie、直登入口缺席。`--final-checks` 格式与严格 Clippy 以及三语站点两种基路径均退出 0。日志 `target/tmp/admin-relations/*117*.log`。
+- 只验证本地同源 Web 会话。没有发送实际短信、邮件，未覆盖跨子域、Bearer、服务凭据和外部 OAuth 服务。登录策略运行时可调整，不能据静态文档推断账号是否能登录。
+
 ## 2026-12-20 双实例并发回复与引用 {#forum-replies}
 
 - B08、FORUM-01/02，基线 `905da28f9`。`module:migrate Forum --force` 新增 `forum_replies` 与主题回复计数、最后回复时间。楼层与请求唯一键由数据库保护。POST 使用宿主身份与 CSRF，重复匹配返回原楼层 200，首次写入 201，同键异文或锁帖拒绝 409。隐藏保留原楼层，不重排计数。仅引用本主题可见楼层号。

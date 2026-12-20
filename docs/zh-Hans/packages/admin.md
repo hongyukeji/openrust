@@ -1187,7 +1187,9 @@ Worker 记录成功或失败后，提交人离开页面仍可从消息中心查�
 
 ## 导出资源接口 {#openapi}
 
-`./artisan admin:openapi > admin.json` 将已登记业务资源的 CRUD 和自定义动作导出为 OpenAPI 3.1。没有登记资源时 `paths` 为空。内置会话、角色和菜单接口见下一节。
+`./artisan admin:openapi > admin.json` 将已登记资源、动作及 Web 会话接口导出为 OpenAPI 3.1。未登记业务资源时仍可发现会话和本人权限入口。
+
+先请求 `GET /session`，保留会话 Cookie，写请求将 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登录时按 `data.login` 进入宿主流程，导出中不提供直登的 `POST /login` 和 `POST /login/code`。否则按 `login_methods` 选择已启用的方式。登录后使用更新的 Cookie 和令牌，通过 `GET /me` 读取本人权限，通过 `POST /logout` 退出，成功返回 204。每次请求仍由服务端授权。
 
 在前端项目中运行 `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts`，安装 `openapi-fetch@0.17.0`。已登录的同源页面可以用生成的类型查询文章。将 `baseUrl` 换成导出文件中的 `servers[0].url`。
 

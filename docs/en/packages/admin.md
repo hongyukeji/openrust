@@ -1206,7 +1206,9 @@ One job processes up to 100 records in one transaction. Submission and execution
 
 ## Export resource endpoints {#openapi}
 
-Run `./artisan admin:openapi > admin.json` to export CRUD endpoints and custom actions for registered business resources as OpenAPI 3.1. With no registered resources, `paths` is empty. The next section covers the built-in session, role, and menu endpoints.
+Run `./artisan admin:openapi > admin.json` to export registered resources, actions and the Web session endpoints as OpenAPI 3.1. Even with no resources registered, clients can discover the session and current permissions.
+
+Read `GET /session` first. Keep the session cookie, then send `data.csrf_token` in `X-CSRF-TOKEN` for writes. If the host handles login, follow `data.login`. The export omits direct `POST /login` and `POST /login/code` routes in this mode. Otherwise use `login_methods` to choose an enabled method. After login, use the renewed cookie and token to fetch `GET /me` and call `POST /logout`. A successful logout returns 204. Check access on the server for every request.
 
 In your frontend project, run `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts` and install `openapi-fetch@0.17.0`. A signed-in user on a same-origin page can query articles using the generated types. Set `baseUrl` to `servers[0].url` from the exported document.
 
