@@ -444,3 +444,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-profile --source target/tmp/admin-profile/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_query_profile -- --test-threads=1 --nocapture
 ```
+
+## Admin 授权与生成客户端
+
+在根 `target/tmp/` 内的独立目录准备 `openapi-typescript@7.13.0`、`openapi-fetch@0.17.0`、`typescript@5.9.3`，将 `ADMIN_CLIENT_DIR` 指向该目录。使用支持直接执行 TypeScript 的 Node。Rust 在 SQLite、MySQL、PostgreSQL 上分别启动双实例，导出实际 OpenAPI，并为收件箱、字典、组织、角色四个消费者进行严格类型检查与真实 HTTP 调用。审核任务复用同一工具链。
+
+```sh
+./scripts/check --workflow admin-roles --source target/tmp/admin-roles/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --features admin-client --test admin_roles --test admin_reviews -- --test-threads=1
+```

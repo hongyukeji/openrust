@@ -487,3 +487,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - `cd10135cb` 的查询验收占用了已有的 admin_profile 目标。恢复 `df2698ba9` 的 [Fortify 资料测试](../../../tests/acceptance/tests/admin_profile.rs)，保持原有默认发现方式。查询测试原样移至 [admin_query_profile](../../../tests/acceptance/tests/admin_query_profile.rs)，仅该目标要求 admin-spa。两份源码分别与对应 Git 版本逐字节核对。
 - 实测 Rust 1.99 下原入口 1/1（123.48 秒，隔离宿主关闭 activitylog 时 team_tasks.rs:317 报已有的 action 未使用警告），包含隔离宿主内 openrust-fortify starter_ui 的真实 admin_profile_verification 测试及完成标记。新入口 3/3，102 次查询计数再次逐项对照通过。独立验收包格式、全功能严格 Clippy、锁定测试编译及全仓最终检查通过。复核本轮涉及的既有 Rust 测试名，另一处 parse_request 是已迁移的模型解析命令入口，实际语法断言保留在 comments_and_quoted_chars 及分层验收中。
+
+### 第 70 批 · Admin 双节点角色与客户端（2026-12-21）
+
+- 原 `tests/admin/role_contract.py` 在隔离 SQLite、MySQL、PostgreSQL 逐库通过。Rust 1.99 锁定依赖复跑 `admin_roles` 5/5、`admin_reviews` 1/1。两节点实际验证授权与撤销、成员、停用、导出、最后管理员保护、Blog / Forum 署名保留。基于真实 OpenAPI 的四组 TypeScript 客户端执行类型检查和请求，审核入口共用工具链。
+- 命令见 `tests/README.md`。独立验收包格式、全功能严格 Clippy 和全目标测试编译、工作区守卫 `--final-checks` 通过。

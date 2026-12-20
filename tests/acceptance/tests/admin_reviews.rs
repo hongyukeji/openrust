@@ -2,7 +2,7 @@
 #[path = "../../support/live_http.rs"]
 pub mod http;
 use acceptance::{Scratch, build, run, source};
-use std::{fs, path::Path, process::Command};
+use std::{path::Path, process::Command};
 
 use serde_json::{Value, json};
 #[path = "admin/session.rs"]
@@ -176,7 +176,13 @@ fn scenario(binary: &Path, client: Option<&Path>) {
         let second = extra["id"].as_str().unwrap();
         let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
         assert!(spec.status.success());
-        generated_client(client, server.address.port(), &spec.stdout, id, second);
+        typescript::verify(
+            client,
+            server.address.port(),
+            &spec.stdout,
+            include_str!("../../fixtures/admin/jobs.mts"),
+            &[id, second],
+        );
         Some(second.to_owned())
     } else {
         assert!(run(app().args(["artisan", "queue:retry-batch", id]), 30).success());
@@ -245,62 +251,5 @@ fn scenario(binary: &Path, client: Option<&Path>) {
 }
 
 // 与其他独立客户端共用隔离的 Node 依赖和登录夹具，生成文件只写入本次临时子目录。
-fn generated_client(client: &Path, port: u16, spec: &[u8], batch: &str, cancelled: &str) {
-    let client = client.canonicalize().unwrap();
-    assert!(
-        client.starts_with(
-            acceptance::target_dir()
-                .canonicalize()
-                .unwrap()
-                .ancestors()
-                .nth(2)
-                .unwrap()
-        )
-    );
-    let dir = client.join(format!("reviews-{batch}"));
-    fs::create_dir(&dir).unwrap();
-    fs::write(dir.join("admin.json"), spec).unwrap();
-    fs::write(
-        dir.join("session.mts"),
-        include_str!("../../fixtures/admin/session.mts").replace("18754", &port.to_string()),
-    )
-    .unwrap();
-    fs::write(
-        dir.join("jobs.mts"),
-        include_str!("../../fixtures/admin/jobs.mts"),
-    )
-    .unwrap();
-    let tools = client.join("node_modules");
-    let node = || {
-        let mut cmd = Command::new("node");
-        cmd.current_dir(&dir);
-        cmd
-    };
-    assert!(
-        run(
-            node()
-                .arg(tools.join("openapi-typescript/bin/cli.js"))
-                .args(["admin.json", "-o", "schema.d.ts"]),
-            90
-        )
-        .success()
-    );
-    assert!(
-        run(
-            node().arg(tools.join("typescript/bin/tsc")).args([
-                "--strict",
-                "--noEmit",
-                "--allowImportingTsExtensions",
-                "--module",
-                "nodenext",
-                "--target",
-                "es2022",
-                "jobs.mts"
-            ]),
-            90
-        )
-        .success()
-    );
-    assert!(run(node().args(["jobs.mts", batch, cancelled]), 90).success());
-    fs::remove_dir_all(dir).unwrap();
-}
+#[path = "admin/typescript.rs"]
+mod typescript;
