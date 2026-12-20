@@ -745,6 +745,7 @@ async fn host_login_exposes_only_registered_provider_routes() {
         ("user".into(),json!({"socialite":{"providers":["github","../invalid","https://example.test"]}})),
     ].into())).with_route_files(openrust::foundation::configuration::Routing::default().web(|router:&mut openrust::routing::Router|{
         router.post("/account/sign-in",endpoint).name("login.store");
+        router.get("/account/recover",endpoint).name("password.request");
         router.get("/account/oauth/{provider}",endpoint).name("user.providers.redirect");
         router.get("/account/options",endpoint).name("passkey.login-options");
         Ok(())
@@ -770,7 +771,7 @@ async fn host_login_exposes_only_registered_provider_routes() {
         .assert_json_path("data.login", "/account/sign-in")
         .assert_json_path(
             "data.host_methods",
-            json!({"providers":[{"name":"github","url":"/account/oauth/github?from_admin=1"}]}),
+            json!({"forgot_password":"/account/recover","providers":[{"name":"github","url":"/account/oauth/github?from_admin=1"}]}),
         );
 }
 

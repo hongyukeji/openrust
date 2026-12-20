@@ -236,6 +236,9 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
     };
     let mut result = json!({});
     if !authenticated {
+        if let Some(url) = path("password.request", &[]) {
+            result["forgot_password"] = json!(url);
+        }
         if let (Some(options), Some(submit)) = (
             path("passkey.login-options", &[]),
             path("passkey.login", &[]),

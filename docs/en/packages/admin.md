@@ -73,6 +73,8 @@ For direct sign-in, `GET /session` lists the available identifiers in `data.logi
 
 ## Sign in with Fortify {#fortify}
 
+When the host registers both `login.store` and `password.request`, guests can choose **Forgot password?** on the password form. The link follows the host route prefix. It stays hidden during a two-factor challenge and when the host does not register a recovery page, for example when Fortify views are off. Independent clients can read `data.host_methods.forgot_password` from `GET /session` instead of hard-coding a URL.
+
 When Fortify is enabled, the dashboard uses the host application's login flow. If you have two-factor authentication enabled, enter your password and then use an authenticator code or a single-use recovery code.
 
 For a separate frontend, start with `GET /session`. If `login` is set, post the email and password to that same-origin URL. If the response contains `data.two_factor` set to `true`, fetch the session again and post either `code` or `recovery_code` to the `challenge` URL. Set `X-CSRF-TOKEN` to the latest `csrf_token` on each submission. After a successful challenge returns 204, fetch the session again and check that `allowed` is `true` before opening the dashboard.

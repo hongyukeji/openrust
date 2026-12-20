@@ -30,6 +30,8 @@ INSERT INTO users(name,email,password) SELECT 'Reader','guest@example.test',pass
 INSERT INTO admin_role_users(role_id,user_id) SELECT role_id,2 FROM admin_role_users WHERE user_id=1;`)
     const list=origin+'/admin/blog-tags?locale=en&search=signin'
     await page.goto(list,{waitUntil:'networkidle'})
+    await page.locator('[autocomplete=username]').waitFor()
+    assert.equal(await page.getByRole('link',{name:'Forgot password?',exact:true}).count(),0)
     assert.equal(await page.locator('.sign-in-methods').count(),0)
     for(let n=0;n<5;n++)assert.equal(await enter('guest@example.test','bad-password'),401)
     assert.equal(await enter('guest@example.test'),429)

@@ -71,7 +71,7 @@ function BrandMark(){
 const tab = '@'+new URLSearchParams(location.search).get('tab')
 const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
 type KeyRoutes={options:string;submit:string}
-type HostMethods={two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
+type HostMethods={forgot_password?:string;two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }
 let csrf = ''
 
@@ -1467,6 +1467,10 @@ function Admin({prefs}:{prefs:PreferencesState}) {
                 </>}
                 <Button block loading={busy} type="primary" htmlType="submit">{challenge ? text.verify : text.signIn}</Button>
                 {!challenge&&keyRoutes&&window.isSecureContext&&!!window.PublicKeyCredential&&<Button block className="passkey-login" disabled={busy} style={{marginTop:12}} onClick={verifyKey}>{keyLogin}</Button>}
+                {!challenge&&method==='password'&&session.host_methods?.forgot_password&&
+                    <Button block type="link" disabled={busy} href={session.host_methods.forgot_password}>
+                        {language==='zh-Hans'?'忘记密码？':language==='zh-Hant'?'忘記密碼？':'Forgot password?'}
+                    </Button>}
                 {!challenge&&session.host_methods?.providers?.map(p=><Button block style={{marginTop:12}} key={p.name} href={p.url} disabled={busy}>{text.signIn} · {p.name}</Button>)}
             </Form>}
     </section></div></main>

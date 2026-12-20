@@ -124,6 +124,8 @@ def passkey_login(base,credentials,db,manage):
         def session():return context.request.get(api+'session').json()['data']
         page.goto(base+'/admin?tab=password')
         expect(page.locator('.passkey-login')).to_be_visible()
+        assert 'forgot_password' not in session()['host_methods']
+        expect(page.locator('a[href*="forgot-password"]')).to_have_count(0)
         page.locator('[autocomplete=username]').fill(credentials['email'])
         page.locator('[autocomplete=current-password]').fill(credentials['password'])
         page.keyboard.press('Enter')

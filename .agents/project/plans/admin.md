@@ -771,8 +771,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-L01.02 | 短信验证码 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/login_code.rs` | 访客 |
 | ADM-L01.03 | 邮箱验证码 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/login_code.rs` | 访客 |
 | ADM-L01.04 | 登录方式组合与单选隐藏 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
-| ADM-L01.05 | 宿主第三方登录 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
-| ADM-L01.06 | 通行密钥与二次挑战隔离 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
+| ADM-L01.05 | 宿主第三方登录 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
+| ADM-L01.06 | 通行密钥与二次挑战隔离 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.07 | 忘记密码与图形验证 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.08 | 会话轮换与异常提醒 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.09 | 获准深链回跳 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |

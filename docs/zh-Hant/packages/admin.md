@@ -73,6 +73,8 @@ Cargo 套件名稱為 `openrust-admin`，Rust 中使用 `openrust_admin`。
 
 ## 使用 Fortify 登入 {#fortify}
 
+宿主同時註冊 `login.store` 與 `password.request` 時，訪客在密碼登入框下可點選**忘記密碼？**，進入宿主的密碼重設頁面。入口遵循宿主路由前綴。關閉宿主檢視、未註冊重設頁面或正在進行雙因素驗證時，後台隱藏該連結。獨立用戶端可從 `GET /session` 的 `data.host_methods.forgot_password` 讀取可用路徑，請勿自行組合網址。
+
 啟用 Fortify 後，後台使用宿主的登入流程。已開啟雙因素驗證的使用者輸入密碼後，再輸入動態驗證碼，或選擇使用復原碼。每組復原碼只能成功使用一次。
 
 獨立前端先讀取 `GET /session`。當 `login` 有值時，向該同源網址提交電子郵件和密碼。若回應中 `data.two_factor` 為 `true`，重新讀取工作階段，向 `challenge` 網址提交 `code` 或 `recovery_code`。每次提交都使用最新的 `csrf_token` 設定 `X-CSRF-TOKEN`。驗證成功傳回 204，再讀取工作階段，確認 `allowed` 為 `true` 後進入後台。

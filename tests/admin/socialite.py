@@ -23,6 +23,10 @@ def browser(origin, admitted):
             return page.request.get(api + '/session').json()['data']
         before = session()
         assert not before['authenticated']
+        recovery = before['host_methods']['forgot_password']
+        assert recovery == '/forgot-password'
+        expect(page.locator('a[href="/forgot-password"]')).to_be_visible()
+        assert page.request.get(origin + recovery).status == 200
         with page.expect_response(lambda r: '/auth/google/callback?' in r.url) as callback:
             login.click()
         assert callback.value.status == 302
@@ -127,12 +131,15 @@ async fn admin_browser_socialite() {
 
 
 def run(root):
-    with subprocess.Popen(['git', 'archive', 'HEAD'], stdout=subprocess.PIPE) as archive:
+    # 受守卫管理的源码可位于仓库子目录。在该目录直接归档会得到空文件。
+    repository = subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip()
+    with subprocess.Popen(['git', '-C', repository, 'archive', 'HEAD'], stdout=subprocess.PIPE) as archive:
         with tarfile.open(fileobj=archive.stdout, mode='r|') as files:
             files.extractall(root, filter='data')
     assert archive.returncode == 0
     for package_dir in ('vendor/openrust-admin/src', 'vendor/openrust-admin/resources/assets','vendor/openrust-fortify/src','vendor/openrust-fortify/stubs'):
-        shutil.copytree(package_dir, root / package_dir, dirs_exist_ok=True)
+        shutil.rmtree(root / package_dir)
+        shutil.copytree(package_dir, root / package_dir)
     package = root / 'vendor/openrust-fortify'
     def replace(path, old, new):
         text = path.read_text()

@@ -73,6 +73,8 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。
 
 ## 使用 Fortify 登录 {#fortify}
 
+宿主同时注册 `login.store` 和 `password.request` 时，访客在密码登录框下可点击**忘记密码？**，进入宿主的密码找回页面。入口遵循宿主路由前缀。关闭宿主视图、未注册找回页面或正在进行双因素挑战时，后台隐藏该链接。独立客户端从 `GET /session` 的 `data.host_methods.forgot_password` 读取可用路径，切勿自行拼接地址。
+
 启用 Fortify 后，后台使用宿主的登录流程。已开启双因素认证的用户输入密码后，再输入动态验证码，或选择“恢复码”。每枚恢复码只能成功使用一次。
 
 独立前端先读取 `GET /session`。当 `login` 有值时，向该同源地址提交邮箱和密码。若响应中 `data.two_factor` 为 `true`，重新读取会话，向 `challenge` 地址提交 `code` 或 `recovery_code`。每次提交都使用最新的 `csrf_token` 设置 `X-CSRF-TOKEN`。验证成功返回 204，再读取会话，确认 `allowed` 为 `true` 后进入后台。

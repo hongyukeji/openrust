@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 宿主登录和找回密码入口 {#host-recovery}
+
+基线 `d242b6ec0` 加本批改动。复核[固定版认证](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)和 `vendor/openrust-fortify/src/http/routes.rs`。沿用宿主访客命名路由、会话与限流。只展示可解析的站内 `password.request`，入口继承路由前缀。无宿主视图、内置认证和二次挑战不显示找回链接。未增加密码重置接口或账号数据。
+
+- L01.05。macOS 守卫 `admin-forum-final` 隔离源码，`--disposable -- python3 -B tests/admin/socialite.py`，退出 0。原脚本在仓库子目录归档到空文件，改为从 Git 根归档，再替换受测包源码与资产。SQLite、390px Chromium 访问本地模拟 OAuth 服务，Google 回调 302 后按账号准入区分访问，GitHub 入口可见。关闭注册时新建账号被拒，原有绑定可继续登录。找回链接指向宿主 `/forgot-password` 且 GET 200。首次编译触发磁盘停线，守卫清理后重跑成功。没有连接真实第三方账号。
+- L01.06。隔离应用 `cargo build --locked --no-default-features --features admin,fortify --bin main`，`artisan fortify:install --no-interaction` 后仅在临时配置关闭视图、启用邮箱验证，重编再运行 `python3 -B tests/admin/install.py --binary <制品> --fortify --passkey` 退出 0。Chromium 虚拟认证器注册、退出后通行密钥登录、账号停用后管理准入拒绝与认证审计。错误密码确认 422，二次校验未完成时业务入口 401，旧恢复码重放 422。关闭视图时 JSON 和登录页均无找回链接。未验实体密钥及真实邮件服务。
+- `cargo test --locked -p openrust-admin --all-features --test session`、独立验收包 `admin_links login_restores`、前端 `npm run build`、守卫 `--final-checks`、三语内容和站点构建、根路径与子路径的链接及桌面/移动端浏览均退出 0。日志 `target/tmp/admin-relations/{soc,fortify,session,signin,ui,strict,docs}211.log`。L01.07 仅覆盖找回入口，图形验证及完整联验另计。
+
 ## 2026-12-21 读取故障、验证码与设备 {#read-recovery}
 
 基线 `6cfdc8716` 加本批修改，macOS 隔离源码和 SQLite。参照[固定版错误响应](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/errors.md)和[组件库异常页](https://ant.design/components/result/)，沿用框架 `RequestId`、工作区历史及现有 Alert。浏览器不显示 5xx 正文，保留校验错误和 401 处理。下列命令从构建守卫运行，日志在 `target/tmp/admin-relations/`。
@@ -2269,9 +2277,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-L01.02 | 短信验证码 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-L01.03 | 邮箱验证码 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-L01.04 | 登录方式组合与单选隐藏 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
-| ADM-L01.05 | 宿主第三方登录 | 待验 | 待核对实现和运行证据。 |
-| ADM-L01.06 | 通行密钥与二次挑战隔离 | 待验 | 待核对实现和运行证据。 |
-| ADM-L01.07 | 忘记密码与图形验证 | 待验 | 待核对实现和运行证据。 |
+| ADM-L01.05 | 宿主第三方登录 | 功能通过 | [`d242b6ec0` 实测](#host-recovery) |
+| ADM-L01.06 | 通行密钥与二次挑战隔离 | 功能通过 | [`d242b6ec0` 实测](#host-recovery) |
+| ADM-L01.07 | 忘记密码与图形验证 | 待验 | [宿主找回入口](#host-recovery)已验，图形验证与完整流程待验。 |
 | ADM-L01.08 | 会话轮换与异常提醒 | 待验 | 待核对实现和运行证据。 |
 | ADM-L01.09 | 获准深链回跳 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
 
