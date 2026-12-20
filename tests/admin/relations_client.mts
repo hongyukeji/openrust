@@ -55,6 +55,40 @@ const result = await client.POST('/blog-articles', {params:{header}, body:{
 }})
 if (!result.data) throw Error('创建失败')
 const path = {record:result.data.data.id}
+// 通过变量传递额外属性，检验服务端同样拒绝未声明的写入。
+const forged = { title:'Forged owner', content:'Draft', author_id:2 }
+const deniedCreate = await client.POST('/blog-articles',{params:{header},body:forged})
+if (deniedCreate.response.status!==422 || !deniedCreate.error?.code || deniedCreate.error.success!==false)
+    throw Error('创建时未拒绝指定文章所有者')
+for (const extra of [{author_id:2},{author:'Someone'},{id:path.record+1},{unexpected:'value'}]) {
+    const body = {versions:{[path.record]:1}, title:'Invalid update', ...extra}
+    const deniedWrite = await client.PATCH('/blog-articles/{record}',{params:{path,header},body})
+    if (deniedWrite.response.status!==422 || !deniedWrite.error?.message || deniedWrite.error.success!==false)
+        throw Error('更新时未拒绝只读或未声明字段 '+JSON.stringify(extra))
+}
+const articleDetail=(await client.GET('/blog-articles/{record}',{params:{path}})).data?.data
+if (!articleDetail || articleDetail.revision!==1 || articleDetail.title!=='Typed client' ||
+    !articleDetail.author || articleDetail.content!=='Draft' || 'author_id' in articleDetail)
+    throw Error('文章详情泄露内部字段或拒绝写入后原文发生变化')
+const secondArticle=await client.POST('/blog-articles',{params:{header},body:{title:'Typed second',content:'Body'}})
+if (!secondArticle.data) throw Error('分页样本创建失败')
+for (const [page, expectedId] of [[1,secondArticle.data.data.id],[2,path.record]]) {
+    const listing=await client.GET('/blog-articles',{params:{query:{
+        'min[id]':path.record, search:'Typed', sort:'-title', page, per_page:1,
+    }}})
+    const row=listing.data?.data[0]
+    if (!row || listing.data?.meta.total!==2 || listing.data.data.length!==1 || row.id!==expectedId ||
+        'content' in row || 'author_id' in row || row.author!==articleDetail.author)
+        throw Error('文章列表字段、排序或分页错误')
+}
+// 生成的类型已限定排序列，模拟收到未通过客户端类型检查的查询字符串。
+for (const query of ['sort=author_id','sort=summary','page=0','per_page=0']) {
+    const invalidPage=await client.GET('/blog-articles',{params:{query:{}},querySerializer:()=>query})
+    if (invalidPage.response.status!==422 || !invalidPage.error?.code ||
+        invalidPage.error.success!==false || !invalidPage.error.message)
+        throw Error('列表非法参数错误契约不一致 '+JSON.stringify(query))
+}
+console.log('Article field permissions, paging, sorting and invalid parameters PASS')
 const lookup=await client.GET('/blog-articles/options/tag_ids',{params:{query:{id:choice.id,filter:1}}})
 if(lookup.data?.data[0]?.label!=='Manuals')throw Error('未能恢复已选标签')
 const exact=await client.GET('/blog-articles',{params:{query:{search:'Typed','related[category_id]':topic.data.data.id,'related[tag_ids]':choice.id,'match[title]':'client','match[summary]':'over','min[id]':path.record,'max[id]':path.record}}})

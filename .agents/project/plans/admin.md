@@ -648,7 +648,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-GN.02 | 非标准键 | P0 | 功能通过 | GN 05.01 | R2 | ADM-BOOT.01 | B01、B07 | `console/generator.rs` | 开发者 |
 | ADM-GN.03 | 生成预览 | P0 | 功能通过 | GN 05.01 | R2 | ADM-BOOT.01 | B01、B07 | `console/generator.rs` | 开发者 |
 | ADM-GN.04 | 可搜索字段 | P0 | 功能通过 | GN 05.01 | R2 | ADM-BOOT.01 | B01、B07 | `console/generator.rs` | 开发者 |
-| ADM-GN.05 | 宿主定制保护 | P0 | 待验 | GN 05.01 | R2 | ADM-BOOT.01 | B01、B07 | `console/generator.rs` | 开发者 |
+| ADM-GN.05 | 宿主定制保护 | P0 | 功能通过 | GN 05.01 | R2 | ADM-BOOT.01 | B01、B07 | `console/generator.rs` | 开发者 |
 
 ### EX 05.02 组件生成 {#adm-ex-01}
 
@@ -682,8 +682,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-API1.01 | 免Schema双端互读 | P0 | 功能通过 | API1 API.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 客户端 |
-| ADM-API1.02 | 字段读写白名单 | P0 | 待验 | API1 API.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 客户端 |
-| ADM-API1.03 | 列表查询与错误契约 | P0 | 待验 | API1 API.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 客户端 |
+| ADM-API1.02 | 字段读写白名单 | P0 | 功能通过 | API1 API.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 客户端 |
+| ADM-API1.03 | 列表查询与错误契约 | P0 | 功能通过 | API1 API.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 客户端 |
 | ADM-API1.04 | 版本冲突 | P0 | 功能通过 | API1 API.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 客户端 |
 
 ### API2 API.02 认证协议 {#adm-api2-01}

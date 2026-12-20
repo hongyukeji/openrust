@@ -28,7 +28,8 @@ def check(root, binary, driver):
     column = 'name VARCHAR(34)'
     if driver == 'mysql':
         column += """ COMMENT '显示名称'"""
-    sql(f'CREATE TABLE users(id INTEGER PRIMARY KEY, {column}, email VARCHAR(240) NOT NULL, password TEXT, remember_token TEXT)')
+    identity = {'sqlite': 'INTEGER', 'mysql': 'BIGINT AUTO_INCREMENT', 'pgsql': 'BIGSERIAL'}[driver]
+    sql(f'CREATE TABLE users(id {identity} PRIMARY KEY, {column}, email VARCHAR(240) NOT NULL, password TEXT, remember_token TEXT)')
     if driver == 'pgsql':
         sql("COMMENT ON COLUMN users.name IS '显示名称'")
     sql("INSERT INTO users(id,name,email) VALUES (7,'Before','owner@example.test')")

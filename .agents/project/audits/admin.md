@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 字段权限、查询和定制保护 {#fields-and-customization}
+
+macOS ARM，基于 `9bfd6cc16` 加本轮公开限流。守卫 admin-rel-pages，使用隔离的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。各库均运行以下三组，最终全部退出 0。两种服务库由 scripts/fixtures 对应夹具按次提供，不连接用户库。
+
+- ADM-API1.02。纯 API 应用 `cargo build --locked --no-default-features --features blog,forum,cms --bin main` 迁移并授予测试账号管理员角色。真实 HTTP 登录。用 `artisan admin:openapi` 导出、openapi-typescript 7.13.0 生成、tsc --strict 编译并用 Node 执行 `tests/admin/relations_client.mts`。创建伪造 author_id、更新作者编号或展示名、主键和未知字段全部 422。重新读取仍为版本 1 及原文，正文只在详情可读，列表与详情都没有作者外键。
+- ADM-API1.03。两篇同前缀文章按标题降序，每页一篇，核对两个编号和总数。作者外键和摘要不在可排序枚举中。客户端使用查询序列化器发送非法列，另验零页码和零页大小，服务端均返回 422、失败标志、错误码及消息。既有范围、交并集、关联、嵌套字段错误、404、版本冲突、CSRF、删除与恢复断言继续通过。
+- ADM-GN.05。复跑 `tests/admin/resource_preview.py --binary <应用> --driver <驱动>`。旧夹具在 MySQL 先被主键检查拒绝，补齐自增建表语法。定制后预览报告冲突，不回显定制内容，拒绝实际覆盖和符号链接，原文件字节与业务数据保留。另跑 `tests/admin/generator_keys.py <应用> <驱动>`，复合、非自增和字符主键仍被拒绝，普通与复合外键保留只读。参见[生成预览](#generator-preview)。
+- 日志 `target/tmp/admin-relations/{typed203,preview203,keys203}-*.log`。客户端由 `tests/admin/typescript.py` 的 verify 函数运行。本次仅测独立接口和命令行，未重复浏览器互改、原生 Windows 和物理移动设备。
+
 ## 2026-12-21 公开接口开关与双进程限流 {#public-throttle}
 
 在 `9bfd6cc16` 上复验。按[固定版限流中间件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/rate-limiting.md)及本仓 `Throttle` 的客户端身份、命名额度和默认缓存契约，复现博客列表无额度头（before202 退出 101）。模块仅挂载中间件，无新依赖或自建计数器。
@@ -2103,7 +2112,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-GN.02 | 非标准键 | 功能通过 | [`e65bb1bd7` 实测](#generator-keys) |
 | ADM-GN.03 | 生成预览 | 功能通过 | [`8a69827f2` 实测](#generator-preview) |
 | ADM-GN.04 | 可搜索字段 | 功能通过 | [`a8130ffc5` 实测](#generated-search) |
-| ADM-GN.05 | 宿主定制保护 | 待验 | 待核对实现和运行证据。 |
+| ADM-GN.05 | 宿主定制保护 | 功能通过 | [`9bfd6cc16` 实测](#fields-and-customization) |
 
 ### [EX 05.02 组件生成](../plans/admin.md#adm-ex-01)
 
@@ -2131,8 +2140,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-API1.01 | 免Schema双端互读 | 功能通过 | [`97e619124` 实测](#two-clients) |
-| ADM-API1.02 | 字段读写白名单 | 待验 | 待核对实现和运行证据。 |
-| ADM-API1.03 | 列表查询与错误契约 | 待验 | 待核对实现和运行证据。 |
+| ADM-API1.02 | 字段读写白名单 | 功能通过 | [`9bfd6cc16` 实测](#fields-and-customization) |
+| ADM-API1.03 | 列表查询与错误契约 | 功能通过 | [`9bfd6cc16` 实测](#fields-and-customization) |
 | ADM-API1.04 | 版本冲突 | 功能通过 | [`036fc0da2` 实测](#record-version) |
 
 ### [API2 API.02 认证协议](../plans/admin.md#adm-api2-01)
