@@ -1,9 +1,5 @@
 use crate::repositories::models;
-use openrust::{
-    http::HttpError,
-    support::{MessageBag, facades::Lang},
-    validation::ValidationException,
-};
+use openrust::http::HttpError;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,16 +28,8 @@ fn valid_handle(key: &str) -> bool {
 }
 
 fn invalid(field: &str, reason: &str) -> HttpError {
-    let mut errors = MessageBag::default();
-    let key = format!("cms::admin.models.errors.{reason}");
-    let message = match Lang::get(&key, &Default::default(), None) {
-        Ok(text) => text,
-        Err(error) => return error.into(),
-    };
-    errors.add(field, message);
-    HttpError::Validation(Box::new(ValidationException::new(errors)))
+    super::invalid("models", field, reason)
 }
-
 pub(crate) async fn validate(owner: i64, id: Option<i64>, input: &Value) -> Result<(), HttpError> {
     if let Some(handle) = input["handle"].as_str() {
         if !valid_handle(handle) {

@@ -39,5 +39,31 @@
       "unknown": "該欄位不屬於目前模型，請重新整理。",
       "remove": "請保留所有已儲存欄位及其原始編號。"
     }
+  },
+  "entries": {
+    "label": "內容草稿",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "標題",
+      "content": "正文",
+      "model_id": "內容模型"
+    },
+    "attributes": {
+      "label": "欄位值",
+      "fields": {
+        "handle": "欄位識別碼",
+        "field_value": "值"
+      }
+    },
+    "history": "草稿版本 · 模型版本",
+    "errors": {
+      "required": "請選擇內容模型。",
+      "immutable": "已儲存的草稿不能更換模型。",
+      "unknown": "所選模型沒有這個欄位。",
+      "duplicate": "同一欄位只能填寫一次。",
+      "integer": "請輸入 64 位元有號整數。",
+      "datetime": "請輸入 UTC 時間，例如 2026-12-20T09:00:00Z。"
+    }
   }
 }

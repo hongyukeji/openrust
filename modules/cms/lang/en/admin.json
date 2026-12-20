@@ -39,5 +39,31 @@
       "unknown": "This field does not belong to this model. Reload the model.",
       "remove": "Keep all saved fields and their original IDs."
     }
+  },
+  "entries": {
+    "label": "Draft entries",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "title": "Title",
+      "content": "Body",
+      "model_id": "Content model"
+    },
+    "attributes": {
+      "label": "Field values",
+      "fields": {
+        "handle": "Field handle",
+        "field_value": "Value"
+      }
+    },
+    "history": "Draft revision · Model version",
+    "errors": {
+      "required": "Select a content model.",
+      "immutable": "A saved draft cannot switch models.",
+      "unknown": "This field is not in the selected model.",
+      "duplicate": "Each field can be supplied only once.",
+      "integer": "Enter a signed 64-bit integer.",
+      "datetime": "Enter a UTC date and time such as 2026-12-20T09:00:00Z."
+    }
   }
 }

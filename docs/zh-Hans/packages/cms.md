@@ -1,6 +1,6 @@
-# CMS 内容模型与栏目
+# CMS 模型、草稿与栏目
 
-启用 `cms` 可以在后台定义内容模型、管理网站栏目。模块登记管理资源和迁移。访客网页和公开内容 API 需要由应用另行提供。
+启用 `cms` 可以在后台定义内容模型、保存草稿和管理网站栏目。模块登记管理资源和迁移。访客网页和公开内容 API 需要由应用另行提供。
 
 ## 安装 {#installation}
 
@@ -25,6 +25,28 @@
 同一账号内的模型标识、同一模型内的字段标识分别唯一。标识以小写英文字母开头，只能用小写英文字母、数字和下划线，最多 48 个字符。不能使用 `id`、`owner_id`、`revision` 等保留键。每个模型最多添加 100 个字段，支持文本 `text`、整数 `integer` 和日期时间 `datetime`。
 
 用 `GET /cms-models/7` 读取有序字段。向 `PATCH /cms-models/7` 发送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名称，请换成实际编号和当前版本。省略 `attributes` 保留所有字段。调整顺序、修改显示名称或追加字段时，提交完整数组并保留已有字段的编号。保存后不能修改标识、改型、删除字段或模型。422 标明输入错误，409 时先刷新再编辑。
+
+## 保存内容草稿 {#drafts}
+
+打开 `/admin/cms-entries`，选择自己的内容模型并填写标题和正文。每个账号只能管理自己的草稿。按需授予 `cms.entry.view_any`、`cms.entry.view`、`cms.entry.create` 和 `cms.entry.update`。选择模型时还需要 `cms.model.view_any`。将示例中的 7 换成上方模型的实际 ID，向 `POST /cms-entries` 提交。
+
+```json
+{
+  "model_id": 7,
+  "title": "Updates",
+  "content": "Newsroom",
+  "attributes": [
+    {"handle": "weight", "field_value": "3"},
+    {"handle": "starts", "field_value": "2026-12-20T23:00:00Z"}
+  ]
+}
+```
+
+每行使用模型中的字段标识，值按字符串提交。整数须在 64 位有符号范围内，时间使用精确到秒的 UTC 格式。未定义的标识、重复行或类型错误返回 422，例如 `errors["attributes.0.field_value"]` 指向第一行的值。
+
+草稿保存后不能更换模型。假设草稿 ID 为 12，当前版本为 1，向 `PATCH /cms-entries/12` 提交 `{"content":"Revised","versions":{"12":1}}`。省略 `attributes` 时保留原值，传入数组时按整组替换，保留的行带上原 ID。遇到 409 请重新读取并比对改动。
+
+每次保存都记录当时的模型定义和字段值。使用 `GET /cms-entries/12?blocks=1` 查看最近 20 次草稿版本和对应的模型版本。保存草稿不会公开内容。
 
 ## 新建与移动 {#sections}
 

@@ -116,7 +116,8 @@ OpenRust Framework
 
 - **CMS-00 / P0**。保持 `vendor/openrust-admin` 为官方可选扩展。CMS 跟随 Blog 和 Forum 的 `modules/<name>` 目录，包名 `module-cms`，根 feature `cms` 选择 `admin-api` 与 `dep:module-cms`，需要内置 UI 时再加 `admin`。独立安装指三个业务模块彼此独立。复用 `module:install/enable/disable/list/migrate`，不在应用层写条件分支或新增平行安装器。默认无业务模块。各模块保留迁移前缀与表前缀、配置、三语、权限和命名路由。CMS 使用 `cms.*`、`cms_*`、后台 `cms-*`，门户和 API 预留 `/cms`、`/api/cms/v1`，不接管首页或全局 fallback。
 - **共享机制**。Admin 负责 Resource、Form、Table、Page、认证授权、组织、菜单、媒体、审计、动作和 OpenAPI。CMS 对模型声明做白名单解释，复用表单验证和关系候选，不允许运行时提交 SQL、Rust 或 Blade。字段定义持久化为有修订的结构，常用过滤列、归属、语言、URL 与上线版本可索引。发布修订不可变，草稿指针与已发布指针分离，按语言在事务内做版本检查。启用跨模块复用前先用第二个真实消费者验证。分类标签、版本、审核、SEO 的业务规则先留在所属模块。
-- **模型和字段**。参考 [Statamic 蓝图](https://statamic.dev/content-modeling/blueprints)的有序字段与独立标识，以及 [Wagtail 结构变更](https://docs.wagtail.org/en/stable/advanced_topics/streamfield_migrations.html)对重命名和存量内容的处理。复用 Admin 的 `Resource`、`HasMany` 和版本锁，定义只写 `cms_models`、`cms_model_fields`。模型标识按所有者唯一，字段标识和位置按模型唯一。已保存的标识、类型和字段编号固定，可改显示名、换位和追加。当前修订号只防覆盖，内容保存和历史修订绑定另由 CMS-11 验证。见[实测](../audits/cms.md#models)。
+- **模型和字段**。参考 [Statamic 蓝图](https://statamic.dev/content-modeling/blueprints)的有序字段与独立标识，以及 [Wagtail 结构变更](https://docs.wagtail.org/en/stable/advanced_topics/streamfield_migrations.html)对重命名和存量内容的处理。复用 Admin 的 `Resource`、`HasMany` 和版本锁，定义只写 `cms_models`、`cms_model_fields`。模型标识按所有者唯一，字段标识和位置按模型唯一。已保存的标识、类型和字段编号固定，可改显示名、换位和追加。见[模型实测](../audits/cms.md#models)。
+- **内容草稿**。核对 [Wagtail 8.1.1 Revision](https://docs.wagtail.org/en/stable/reference/models.html#revision) 的可序列化内容和[文章修订](https://developer.wordpress.org/reference/functions/wp_save_post_revision/)的历史边界。复用博客版本时间线、Admin 的关联选择、主子表和事务回调。每次成功保存都生成修订，连同模型有序字段和显示名一并封存，不依赖之后的定义。保留私有编辑与公开发布的边界，不增加第三方依赖。见[草稿实测](../audits/cms.md#drafts)。
 - **跨模块消费**。Blog 管理创作投稿，Forum 管理讨论、版主和可见性。CMS 聚合只调用启用模块登记的公开内容投影，来源返回公开标识、标题、摘要、规范链接和发布时间，分别测试最新文章与热门主题。由宿主或模块 Provider 在启动时登记，使用框架容器，模块停用则不显示该源。拒绝重复键，不跨模块直接查询私表，不回退到管理 API。未登记、已撤稿、越权、链接失效、来源停用和重新安装均需回归。
 - **扩展点**。通过 Admin 的字段、动作、详情和表单钩子以及 CMS 模块的字段与区块注册点扩展。请求依次执行权限与范围、输入验证、事务内再验和持久化、提交后事件；失败回滚，外部副作用通过现有 Queue、通知与幂等处理。定时任务复用框架调度，文件放 Storage，缓存与队列驱动独立，Redis 缺失不能丢失发布状态。搜索按需使用框架和 Scout。无可选服务凭据时验证本地基础路径。
 - **CMS-00 验收**。默认、单开三种、两两组合三种、同时开启三种，各在有无内置 UI 下核对普通依赖树、编译、实际 `module:list`、`route:list`、迁移清单、菜单、会话/API 和授权范围。实际安装、停用、重编、重装保留配置、内容与应用定制，关闭后不得访问对应表、注册处理器或开放旧路由。数据库用隔离 SQLite、MySQL、PostgreSQL。对工作进程按需补充退出重启、并发及撤权。不能用路由清单代替 HTTP 请求。
@@ -186,7 +187,7 @@ OpenRust Framework
 | CMS-10.02 | 元信息 | P1 | 09.01 11.01 | 02 03 04 06 11 12 13 | `views/meta` | 编辑设置标题、描述和规范地址，访客检查源码转义与回落。草稿元信息不外泄。 |
 | CMS-10.03 | Sitemap | P1 | 10.01 11.02 | 02 03 04 06 11 12 13 | `http/sitemap` | 爬虫拉取并解析 Sitemap，核对分页、域名与已发布 URL。撤稿和私有内容不出现。 |
 | CMS-10.04 | 301 跳转 | P1 | 10.01 | 02 03 04 06 11 12 13 | `http/redirects` | 编辑改址后旧地址一次 301 到新地址，直接路由正常。拒外站、环和多跳链。 |
-| CMS-11.01 | 草稿 | P1 | 00A | 01 03 04 05 07 10 12 13 14 | `services/versions` | 作者保存草稿和新修订，重启后版本递增。旧标签修改冲突，匿名和其他作者不可读。 |
+| CMS-11.01 | 草稿 | P1 | 01.02 | 01 03 04 05 07 10 12 13 14 | `admin/resources/entries、services/versions、repositories/entries` | 作者保存草稿和新修订，重启后版本递增。旧标签修改冲突，匿名和其他作者不可读。 |
 | CMS-11.02 | 审核 | P1 | 11.01 | 01 03 04 05 07 10 12 13 14 | `services/publication` | 审核人退回附理由，作者重提后通过，核对审计及公开快照。拒自审和重复批准。 |
 | CMS-11.03 | 定时发布 | P1 | 11.02 | 01 03 04 05 07 10 12 13 14 | `providers/schedule` | 编辑预约、改期和撤销，运行两个调度及独立 Worker，核对最终版本与一次通知。旧任务和中断重试不覆盖。 |
 | CMS-11.04 | 版本恢复 | P1 | 11.01 | 01 03 04 05 07 10 12 13 14 | `services/versions` | 编辑恢复指定版本为新草稿，核对引用、附件与原历史。拒跨内容恢复和权限已失效的引用。 |

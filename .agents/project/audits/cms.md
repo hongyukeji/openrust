@@ -54,7 +54,7 @@
 | CMS-10.02 | 元信息 | 待验 | 草稿元信息不外泄，需补正常与失败实测。 |
 | CMS-10.03 | Sitemap | 待验 | 撤稿和私有内容不出现，需补正常与失败实测。 |
 | CMS-10.04 | 301 跳转 | 待验 | 拒外站、环和多跳链，需补正常与失败实测。 |
-| CMS-11.01 | 草稿 | 待验 | 旧标签修改冲突，匿名和其他作者不可读，需补正常与失败实测。 |
+| CMS-11.01 | 草稿 | 功能通过 | [草稿实测](#drafts)覆盖模型版本、子项回滚、越权、并发、撤权及重启。 |
 | CMS-11.02 | 审核 | 待验 | 拒自审和重复批准，需补正常与失败实测。 |
 | CMS-11.03 | 定时发布 | 待验 | 旧任务和中断重试不覆盖，需补正常与失败实测。 |
 | CMS-11.04 | 版本恢复 | 待验 | 拒跨内容恢复和权限已失效的引用，需补正常与失败实测。 |
@@ -92,3 +92,13 @@
 - 预检阶段 `cargo build --locked -p openrust --features cms` 单开纯 API，在隔离 SQLite 上复跑相同模型、角色和双进程请求，未加载 Blog、Forum、管理界面及其静态资源。组合应用另在三库独立空站依次执行 `module:migrate Cms --force`、写入模型与字段、重复迁移、`migrate:rollback --force`、再迁移，账本精确 3 项，重跑保留字段，回滚按字段、模型、栏目顺序移除且未创建其他模块或管理表。单开日志 `api145.log`、`apiModels145-sqlite.log`，最终回滚检查 `migrate147-{sqlite,mysql,pgsql}.log`，全部退出 0。另以 `cargo tree --locked --offline -p openrust -e normal` 核对默认、cms、admin、admin+cms、admin+blog+forum 和四者组合，日志 `trees145.log` 退出 0。单开 cms 不引入 ui 和其他业务包，但仍有 admin-api 预设依赖。装卸全组合沿用上批基线，本批未重跑全部组合。
 - **生成客户端**。收窄唯一键冲突映射后，最终组合应用配对 `--features blog,cms,forum` 纯 API 应用。三库分别使用 `tests/admin/relations.py` 的 `model_editor` 和 `model_client`，以浏览器创建 news，在另一进程导出 `admin:openapi`，由 `openapi-typescript` 7.13.0、`tsc --strict --noEmit` 和 Node 运行 [独立消费者](../../../tests/admin/cms_client.mts)。只使用导出的契约访问，不读取后台界面 Schema。拒整组删除、类型变更及旧版本，定位 `attributes.0.kind`。调整顺序、更名并追加后，界面重开显示新值，三个原 ID 不变。无外部客户端的网页路径另在 SQLite 通过。日志 `api147.log`、`quick147-{sqlite,mysql,pgsql}.log`、`noTs147-sqlite.log` 均退出 0。
 - 全仓格式和严格 Clippy 通过。验收期间主分支前进至 `619e1070d`，Horizon、Pulse 与 Telescope 的独立测试及示例目标等 28 个文件与本批无重叠。同步到隔离快照重跑 `--final-checks` 通过。日志 `strict147.log`、`strict148.log` 均退出 0，未替代上述业务实测。
+
+## 2026-12-20 内容草稿与修订 {#drafts}
+
+以 `705467481` 加本批模块改动为候选，macOS ARM64。隔离源码 `target/tmp/admin-relations/host143`，守卫 `scripts/build_guard.py`，工作流 `admin-forum-final` 和各自独立的数据库、界面及文档工作流。以下最终命令均退出 0，日志相对 `target/tmp/admin-relations/`。
+
+- `cargo test --locked -p module-cms` 三项通过，新增 `draft_revisions_are_atomic_and_preserve_the_original_field_definition`。匿名请求 401，OpenAPI 无删除入口。错误行返回 422 和字段路径，主表、子项、修订均回滚。修改模型后原修订保留原标签。见 `package149.log`。`--final-checks` 全工作区格式与严格 Clippy 通过，见 `strict149.log`。
+- `cargo build --locked -p openrust --features blog,cms,forum` 与 `--features admin,blog,cms,forum` 分别构建纯 API 和带界面组合，见 `api149.log`、`app149.log`。临时 SQLite、MySQL 8.4.13、PostgreSQL 18.7 中 `artisan module:migrate Cms --force` 只安装六张业务表，写数据后重跑保留字段，`migrate:rollback --force` 和再迁移通过，见 `migrate149-*.log`。
+- 三库实际进程执行 `package:discover`、`migrate --force` 两轮、`admin:openapi`。用角色授予第二账号模型与草稿读取、新增、更新权限。在两个 HTTP 进程向 `/api/admin/v1/cms-entries` 提交文本、整数、UTC 时间，拒绝空模型、跨账号模型、未知键、重复键、无效日期和小数整数。其他账号列表空且记录 404。改模型标签、排序和新增字段后仅更新正文，两次快照分别指向模型 1、2 版。并发同版本 PATCH 一次 200、一次 409，只有三份修订。撤权后两旧会话写入 403，重启后读取一致，见 `drafts149-{sqlite,mysql,pgsql}.log`。纯 API SQLite 另验重启后恢复权限连续保存至第 23 版，返回最近 20 条，库内仍保留 23 条，见 `draftapi149-sqlite.log`。
+- SQLite 实际 Chromium 在 390 和 1280 宽度分别使用三语模型选择、填写字段、保存、重新编辑及另一进程读回。首次脚本跳转后读取已释放的响应体失败，改从另一进程检索新 ID 后六组通过，错误 `attributes.0.field_value` 正确定位并按语言展示，见 `ui149-sqlite.log`。
+- 三语内容、VitePress 构建、根与子路径浏览器和模块导航见 `docs149.log`。保留现有大分块告警。未重复全部安装组合，未验 Windows、Linux 发布、真实移动设备。当前逐行填写字段标识与字符串值，尚未验自定义规则、跨内容关联、审核发布、历史恢复及跨功能联验，CMS-11 父项继续开放。

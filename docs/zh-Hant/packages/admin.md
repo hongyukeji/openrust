@@ -668,7 +668,7 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 業務模組 {#business-modules}
 
-按需安裝業務模組。使用指南見[CMS 內容模型與欄目](cms.md)、[部落格](blog.md)、[論壇](forum.md)。
+按需安裝業務模組。使用指南見[CMS 模型、草稿與欄目](cms.md)、[部落格](blog.md)、[論壇](forum.md)。
 
 ### 動作表單與權限 {#action-forms}
 

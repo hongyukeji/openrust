@@ -668,7 +668,7 @@ Optional refresh updates visible pages every 15 seconds. `heartbeat` reports the
 
 ## Business modules {#business-modules}
 
-Install business modules on demand. See [CMS models and sections](cms.md), [Blog](blog.md), [Forum](forum.md).
+Install business modules on demand. See [CMS models, drafts and sections](cms.md), [Blog](blog.md), [Forum](forum.md).
 
 ### Action forms and permissions {#action-forms}
 

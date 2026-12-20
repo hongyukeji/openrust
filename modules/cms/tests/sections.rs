@@ -78,7 +78,12 @@ async fn resources_are_installed_once_and_private() {
     );
     assert!(paths["/cms-models/{record}"]["patch"].is_object());
     assert!(paths["/cms-models/{record}"].get("delete").is_none());
-    for resource in ["cms-sections", "cms-models"] {
+    assert_eq!(
+        paths["/cms-entries"]["post"]["x-ability"],
+        "cms.entry.create"
+    );
+    assert!(paths["/cms-entries/{record}"].get("delete").is_none());
+    for resource in ["cms-sections", "cms-models", "cms-entries"] {
         let request = http::Request::get(format!("/api/admin/v1/{resource}"))
             .header("accept", "application/json")
             .body(Body::empty())
@@ -138,9 +143,7 @@ impl Client {
     }
 }
 
-#[tokio::test]
-async fn model_edits_preserve_saved_field_identity_and_rollback_invalid_changes() {
-    let mut app = Box::pin(site()).await;
+async fn editor(app: &mut TestApp) -> Client {
     let db = app
         .app()
         .make::<DatabaseManager>()
@@ -151,7 +154,13 @@ async fn model_edits_preserve_saved_field_identity_and_rollback_invalid_changes(
     db.statement("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,email TEXT,password TEXT,remember_token TEXT)",&[]).await.unwrap();
     db.statement("INSERT INTO users(id,name,email,password) VALUES (1,'Editor','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')",&[]).await.unwrap();
     app.artisan(["admin:user", "1"]).await.assert_successful();
-    let session = Client::login(&mut app, "admin@example.test").await;
+    Client::login(app, "admin@example.test").await
+}
+
+#[tokio::test]
+async fn model_edits_preserve_saved_field_identity_and_rollback_invalid_changes() {
+    let mut app = Box::pin(site()).await;
+    let session = editor(&mut app).await;
     let news = json!({"handle":"news","title":"News","attributes":[
         {"handle":"title","label":"Title","kind":"text"},
         {"handle":"weight","label":"Order","kind":"integer"}
@@ -198,4 +207,101 @@ async fn model_edits_preserve_saved_field_identity_and_rollback_invalid_changes(
     assert_eq!(updated["attributes"][0], *weight);
     assert_eq!(updated["attributes"][1], *title);
     assert_eq!(updated["attributes"][2]["kind"], "datetime");
+}
+
+#[tokio::test]
+async fn draft_revisions_are_atomic_and_preserve_the_original_field_definition() {
+    let mut app = Box::pin(site()).await;
+    let editor = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let spec = json!({"title":"News","handle":"news","attributes":[
+        {"handle":"rank","label":"Rank","kind":"integer"}
+    ]});
+    let response = app
+        .call(editor.request("POST", "cms-models", spec))
+        .await
+        .unwrap();
+    response.assert_status(201);
+    let model = response.json()["data"]["id"].as_i64().unwrap();
+    let draft = json!({"model_id":model,"title":"Draft","content":"Body","attributes":[
+        {"handle":"rank","field_value":"42"}
+    ]});
+    let mut bad = draft.clone();
+    bad["attributes"][0]["handle"] = json!("other");
+    app.call(editor.request("POST", "cms-entries", bad))
+        .await
+        .unwrap()
+        .assert_status(422);
+    assert_eq!(db.table("cms_entries").count().await.unwrap(), 0);
+    let response = app
+        .call(editor.request("POST", "cms-entries", draft))
+        .await
+        .unwrap();
+    response.assert_status(201);
+    let entry = response.json()["data"]["id"].as_i64().unwrap();
+    let path = format!("cms-entries/{entry}");
+    let get = || editor.request("GET", &path, json!({}));
+    let first = app.call(get()).await.unwrap().json()["data"].clone();
+    let patch = |attributes: Value| {
+        editor.request(
+            "PATCH",
+            &path,
+            json!({"title":"Updated","versions":{entry.to_string():1},"attributes":attributes}),
+        )
+    };
+    let value = &first["attributes"][0];
+    let bad = app
+        .call(patch(json!([{"handle":"rank","field_value":"2.5"}])))
+        .await
+        .unwrap();
+    bad.assert_status(422);
+    assert!(bad.json()["errors"]["attributes.0.field_value"].is_array());
+    app.call(patch(json!([value,{"handle":"rank","field_value":"3"}])))
+        .await
+        .unwrap()
+        .assert_status(422);
+    assert_eq!(app.call(get()).await.unwrap().json()["data"], first);
+    assert_eq!(db.table("cms_entry_revisions").count().await.unwrap(), 1);
+    let m = format!("cms-models/{model}");
+    let mut fields = app
+        .call(editor.request("GET", &m, json!({})))
+        .await
+        .unwrap()
+        .json()["data"]["attributes"]
+        .clone();
+    fields[0]["label"] = json!("Order");
+    app.call(editor.request(
+        "PATCH",
+        &m,
+        json!({"attributes":fields,"versions":{model.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.call(patch(json!([value]))).await.unwrap().assert_ok();
+    app.call(patch(json!([value])))
+        .await
+        .unwrap()
+        .assert_status(409);
+    let revisions = db
+        .table("cms_entry_revisions")
+        .order_by("revision")
+        .get_rows()
+        .await
+        .unwrap();
+    assert_eq!(revisions.len(), 2);
+    for (row, (revision, label)) in revisions.iter().zip([(1, "Rank"), (2, "Order")]) {
+        assert_eq!(row.try_get::<i64>("revision").unwrap(), revision);
+        assert_eq!(row.try_get::<i64>("model_revision").unwrap(), revision);
+        let body: Value =
+            serde_json::from_str(&row.try_get::<String>("snapshot").unwrap()).unwrap();
+        assert_eq!(body["model"]["fields"][0]["label"], label);
+        assert_eq!(body["attributes"][0]["field_value"], "42");
+    }
 }

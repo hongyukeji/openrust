@@ -1,1 +1,18 @@
 pub(crate) mod models;
+pub(crate) mod versions;
+
+use openrust::{
+    http::HttpError,
+    support::{MessageBag, facades::Lang},
+    validation::ValidationException,
+};
+fn invalid(resource: &str, field: &str, reason: &str) -> HttpError {
+    let mut errors = MessageBag::default();
+    let key = format!("cms::admin.{resource}.errors.{reason}");
+    let message = match Lang::get(&key, &Default::default(), None) {
+        Ok(text) => text,
+        Err(error) => return error.into(),
+    };
+    errors.add(field, message);
+    HttpError::Validation(Box::new(ValidationException::new(errors)))
+}

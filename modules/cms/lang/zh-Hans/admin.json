@@ -39,5 +39,31 @@
       "unknown": "该字段不属于当前模型，请刷新后重试。",
       "remove": "请保留全部已保存字段及其原始编号。"
     }
+  },
+  "entries": {
+    "label": "内容草稿",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "标题",
+      "content": "正文",
+      "model_id": "内容模型"
+    },
+    "attributes": {
+      "label": "字段值",
+      "fields": {
+        "handle": "字段标识",
+        "field_value": "值"
+      }
+    },
+    "history": "草稿版本 · 模型版本",
+    "errors": {
+      "required": "请选择内容模型。",
+      "immutable": "已保存的草稿不能更换模型。",
+      "unknown": "所选模型没有这个字段。",
+      "duplicate": "同一字段只能填写一次。",
+      "integer": "请输入 64 位有符号整数。",
+      "datetime": "请输入 UTC 时间，例如 2026-12-20T09:00:00Z。"
+    }
   }
 }

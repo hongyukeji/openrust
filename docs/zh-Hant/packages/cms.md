@@ -1,6 +1,6 @@
-# CMS 內容模型與欄目
+# CMS 模型、草稿與欄目
 
-啟用 `cms` 可在後台定義內容模型、管理網站欄目。模組登記管理資源與遷移。訪客網頁和公開內容 API 需要由應用程式另行提供。
+啟用 `cms` 可在後台定義內容模型、儲存草稿和管理網站欄目。模組登記管理資源與遷移。訪客網頁和公開內容 API 需要由應用程式另行提供。
 
 ## 安裝 {#installation}
 
@@ -25,6 +25,28 @@
 同一帳號內的模型識別碼、同一模型內的欄位識別碼分別唯一。識別碼以小寫英文字母開頭，只能用小寫英文字母、數字和底線，最多 48 個字元。不能使用 `id`、`owner_id`、`revision` 等保留鍵。每個模型最多新增 100 個欄位，支援文字 `text`、整數 `integer` 和日期時間 `datetime`。
 
 用 `GET /cms-models/7` 讀取依序排列的欄位。向 `PATCH /cms-models/7` 傳送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名稱，請換成實際編號與目前版本。省略 `attributes` 保留所有欄位。調整順序、修改顯示名稱或新增欄位時，提交完整陣列並保留既有欄位的編號。儲存後不能變更識別碼、改型、刪除欄位或模型。422 標明輸入錯誤，409 時先重新整理再編輯。
+
+## 儲存內容草稿 {#drafts}
+
+開啟 `/admin/cms-entries`，選擇自己的內容模型並填寫標題和正文。每個帳號只能管理自己的草稿。按需授予 `cms.entry.view_any`、`cms.entry.view`、`cms.entry.create` 和 `cms.entry.update`。選擇模型時還需要 `cms.model.view_any`。將範例中的 7 換成上方模型的實際 ID，向 `POST /cms-entries` 提交。
+
+```json
+{
+  "model_id": 7,
+  "title": "Updates",
+  "content": "Newsroom",
+  "attributes": [
+    {"handle": "weight", "field_value": "3"},
+    {"handle": "starts", "field_value": "2026-12-20T23:00:00Z"}
+  ]
+}
+```
+
+每列使用模型中的欄位識別碼，值以字串提交。整數須在 64 位元有號範圍內，時間使用精確到秒的 UTC 格式。未定義的識別碼、重複列或型別錯誤會回傳 422，例如 `errors["attributes.0.field_value"]` 指向第一列的值。
+
+草稿儲存後不能更換模型。假設草稿 ID 為 12，目前版本為 1，向 `PATCH /cms-entries/12` 提交 `{"content":"Revised","versions":{"12":1}}`。省略 `attributes` 時保留原值，傳入陣列時會整組替換，保留的列帶上原 ID。遇到 409 請重新讀取並比對變更。
+
+每次儲存都記錄當時的模型定義和欄位值。使用 `GET /cms-entries/12?blocks=1` 查看最近 20 次草稿版本和對應的模型版本。儲存草稿不會公開內容。
 
 ## 新增與移動 {#sections}
 

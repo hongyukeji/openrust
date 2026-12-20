@@ -1,6 +1,6 @@
-# CMS models and sections
+# CMS models, drafts and sections
 
-Enable `cms` to define content models and organize site sections. The module provides management resources and migrations. Provide visitor pages and public content endpoints separately in the application.
+Enable `cms` to define content models, save drafts and organize site sections. The module provides management resources and migrations. Provide visitor pages and public content endpoints separately in the application.
 
 ## Installation {#installation}
 
@@ -25,6 +25,28 @@ Open `/admin/cms-models` or send the following to `POST /cms-models`. Grant `cms
 Use a unique handle per account for models and per model for fields. Start with a lowercase ASCII letter and use only lowercase ASCII letters, digits and underscores, up to 48 characters. System keys such as `id`, `owner_id` and `revision` are reserved. Add up to 100 fields of type `text`, `integer` or `datetime`.
 
 Read the ordered fields with `GET /cms-models/7`. To rename the model, send `{"title":"Updates","versions":{"7":1}}` to `PATCH /cms-models/7`, substituting the current ID and revision. Omit `attributes` to leave fields intact. To reorder, relabel or append fields, send the full array with the existing field IDs. Saved handles and field types are fixed. Deleting saved fields or the model is unavailable. A 422 identifies invalid input. After a 409, reload before editing.
+
+## Save a draft {#drafts}
+
+Open `/admin/cms-entries`, choose one of your models and enter a title and body. Each account manages its own drafts. Grant `cms.entry.view_any`, `cms.entry.view`, `cms.entry.create` and `cms.entry.update` as needed. The model picker also requires `cms.model.view_any`. Replace 7 with the model ID from the previous example and send the following to `POST /cms-entries`.
+
+```json
+{
+  "model_id": 7,
+  "title": "Updates",
+  "content": "Newsroom",
+  "attributes": [
+    {"handle": "weight", "field_value": "3"},
+    {"handle": "starts", "field_value": "2026-12-20T23:00:00Z"}
+  ]
+}
+```
+
+Use the model’s field handles and submit values as strings. Integers must fit a signed 64-bit number. Use UTC timestamps with second precision. Unknown handles, duplicate rows and invalid types return 422. For example, `errors["attributes.0.field_value"]` identifies the first row’s value.
+
+Once saved, a draft keeps its model. To update draft 12 at revision 1, send `{"content":"Revised","versions":{"12":1}}` to `PATCH /cms-entries/12`. Omit `attributes` to keep existing values. Sending an array replaces all rows, so include the original IDs for rows you keep. On a 409, reload and compare changes before saving.
+
+Each save captures the model definition and field values at the time. Use `GET /cms-entries/12?blocks=1` to see the last 20 draft revisions and their model versions. Saving a draft keeps it private.
 
 ## Create and move sections {#sections}
 

@@ -668,7 +668,7 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 业务模块 {#business-modules}
 
-按需安装业务模块。使用指南见[CMS 内容模型与栏目](cms.md)、[博客](blog.md)、[论坛](forum.md)。
+按需安装业务模块。使用指南见[CMS 模型、草稿与栏目](cms.md)、[博客](blog.md)、[论坛](forum.md)。
 
 ### 动作表单与权限 {#action-forms}
 
