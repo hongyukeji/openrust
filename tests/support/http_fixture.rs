@@ -74,6 +74,15 @@ impl Fixture {
         format!("http://{}", self.0.local_addr().unwrap())
     }
     pub fn exchange<T>(&self, replies: &[Reply], invoke: impl FnOnce() -> T) -> (T, Vec<Request>) {
+        self.respond(replies.len(), |i, _| replies[i].clone(), invoke)
+    }
+    /// 视频提交需要原样返回本次请求生成的关联 ID。
+    pub fn respond<T>(
+        &self,
+        count: usize,
+        reply: impl Fn(usize, &Request) -> Reply + Sync,
+        invoke: impl FnOnce() -> T,
+    ) -> (T, Vec<Request>) {
         let done = AtomicBool::new(false);
         thread::scope(|scope| {
             let worker=scope.spawn(||{
@@ -85,7 +94,7 @@ impl Fixture {
                             socket.set_nonblocking(false).unwrap();
                             let i=requests.len();
                             requests.push(Request::read(&mut socket));
-                            if let Some(reply)=replies.get(i){
+                            if i<count{let reply=reply(i,&requests[i]);
                                 scope.spawn(move||reply.write(socket));
                             }else{
                                 let _=socket.write_all(b"HTTP/1.1 500 Extra\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -104,7 +113,7 @@ impl Fixture {
             done.store(true, Ordering::Release);
             let requests = worker.join().unwrap();
             let value = output.unwrap_or_else(|e| std::panic::resume_unwind(e));
-            assert_eq!(requests.len(), replies.len(), "上游请求次数");
+            assert_eq!(requests.len(), count, "上游请求次数");
             (value, requests)
         })
     }

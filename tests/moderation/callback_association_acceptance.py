@@ -103,7 +103,7 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
     version, _, original, _ = VIDEO["versioned_clips"](root, storage)
     tencent, aliyun = mode == "tencent", mode == "aliyun"
     cloud = tencent or aliyun
-    vendor = runpy.run_path(str(ROOT / f"tests/moderation_{mode}_video_acceptance.py")) if cloud else None
+    vendor = runpy.run_path(str(ROOT / f"tests/moderation/{mode}_video_acceptance.py")) if cloud else None
     supplier = http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), vendor["Supplier"] if cloud else SUBMISSION["PausedSupplier"])
     supplier.lock, supplier.mode = threading.Lock(), "accepted"

@@ -21,34 +21,46 @@ struct Version {
     is_latest: bool,
 }
 
-struct Images<'a> {
+struct Media<'a> {
     bucket: &'a Bucket,
     ca: Option<&'a std::path::Path>,
     verified: std::cell::Cell<bool>,
+    key: &'static str,
     versions: [String; 2],
     files: [&'a [u8]; 2],
 }
-impl<'a> Images<'a> {
-    fn new(bucket: &'a Bucket, ca: Option<&'a std::path::Path>, files: [&'a [u8]; 2]) -> Self {
+impl<'a> Media<'a> {
+    fn new(
+        bucket: &'a Bucket,
+        ca: Option<&'a std::path::Path>,
+        key: &'static str,
+        files: [&'a [u8]; 2],
+    ) -> Self {
         bucket.put("?versioning=",br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#);
         for bytes in files {
-            bucket.put(KEY, bytes);
+            bucket.put(key, bytes);
         }
-        let xml = bucket.request("?versions=&prefix=versions%2Fimage.png", None, true, 200);
+        let xml = bucket.request(
+            &format!("?versions=&prefix={}", key[1..].replace('/', "%2F")),
+            None,
+            true,
+            200,
+        );
         let result: Versions = quick_xml::de::from_reader(&xml[..]).unwrap();
         let versions = [false, true].map(|latest| {
             let mut matches = result
                 .items
                 .iter()
-                .filter(|v| v.key == KEY[1..] && v.is_latest == latest);
+                .filter(|v| v.key == key[1..] && v.is_latest == latest);
             let id = matches.next().unwrap().version_id.clone();
             assert!(matches.next().is_none() && !id.is_empty() && id != "null");
             id
         });
         assert_ne!(versions[0], versions[1]);
-        bucket.request(KEY, None, false, 403);
+        bucket.request(key, None, false, 403);
         Self {
             bucket,
+            key,
             versions,
             files,
             ca,
@@ -58,7 +70,7 @@ impl<'a> Images<'a> {
     fn check_download(&self, url: &str, version: &str) {
         let suffix = url.strip_prefix(ORIGIN).unwrap();
         let (path, query) = suffix.split_once('?').unwrap();
-        assert_eq!(path, format!("/{}{KEY}", self.bucket.name));
+        assert_eq!(path, format!("/{}{}", self.bucket.name, self.key));
         let fields = form(query.as_bytes());
         assert_eq!(fields["versionId"], version);
         assert_eq!(fields["X-Amz-Algorithm"], "AWS4-HMAC-SHA256");
@@ -69,7 +81,7 @@ impl<'a> Images<'a> {
             tls::download(self, url, &fields, ca, status)
         } else {
             self.bucket
-                .request(&format!("{KEY}?{query}"), None, false, status)
+                .request(&format!("{}?{query}", self.key), None, false, status)
         };
         if status == 200 {
             let index = self.versions.iter().position(|v| v == version).unwrap();
@@ -122,7 +134,7 @@ struct ImageDriver {
     reply: fn(&str) -> Reply,
 }
 impl ImageDriver {
-    fn verify(&self, images: &Images<'_>, req: &Request, version: Option<&str>, body: &[u8]) {
+    fn verify(&self, images: &Media<'_>, req: &Request, version: Option<&str>, body: &[u8]) {
         assert_eq!(req.method, "POST");
         assert_eq!(req.uri, self.uri);
         if self.name == "aliyun-image" {
@@ -172,7 +184,7 @@ impl ImageDriver {
     }
     fn exercise(&self, first: &Value, calls: usize, test: impl FnOnce(&mut ImageSession<'_>)) {
         tls::storage(self.name, |bucket, ca| {
-            let images = Images::new(bucket, ca, self.files);
+            let images = Media::new(bucket, ca, KEY, self.files);
             let root = Scratch::new(self.name);
             let dir = root.path();
             let supplier = Fixture::new();
@@ -271,7 +283,7 @@ impl ImageDriver {
 }
 struct ImageSession<'a> {
     app: http::Server,
-    images: Images<'a>,
+    images: Media<'a>,
     driver: &'a ImageDriver,
     supplier: &'a Fixture,
     calls: usize,
@@ -344,3 +356,5 @@ mod ims;
 mod ocr;
 mod sightengine;
 mod tls;
+
+mod video;

@@ -323,3 +323,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 可单独为 Hive 视觉或 Sightengine 图片设置 `TEST_MODERATION_MEDIA_CA`、`AWS_ENDPOINT`、`AWS_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，仅使用独占临时验收桶，每次运行使用空桶。HTTPS 代理使用 `moderation-media.fixture.invalid` 证书，将请求原样转发到签名时的存储 Host。如代理绑定本机动态端口，设置 `TEST_MODERATION_MEDIA_HTTPS_PORT` 将 TLS 连接指向回环端口，仍校验证书和主机名。分别用 `media::hive::`、`media::sightengine::` 筛选目标。OCR 使用独立临时桶。
 
 阿里云与腾讯云文本和图片同样通过 `moderation_protocol` 运行，核对 ACS3 或 TC3 签名、临时令牌及响应契约。图片私有 CA 模式使用相同的独占临时桶要求，筛选 `media::aliyun::` 或 `media::ims::`。点播仍引用的 Python 辅助文件不作为文本或图片入口。
+
+点播用 `media::video::` 运行腾讯云及阿里云协议，需 FFmpeg 与 ffprobe 生成和核对有声与无声 MP4。也可设置 `TEST_MODERATION_VIDEO_DIR` 指向预先核对过的 `video-with-audio.mp4`、`video-visual-only.mp4`。私有 CA 入口与图片相同，每次只筛选一个供应商并使用独立空桶。该目标实际执行 HTTP、Artisan 和 SQLite 队列 Worker。两家点播的 Python 供应商夹具暂供回调关联验收复用。

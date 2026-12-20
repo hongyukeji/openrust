@@ -66,7 +66,7 @@ fn fetch(url: &str, ca: &Path, range: bool, expected: u16) -> Vec<u8> {
     data
 }
 pub(super) fn download(
-    images: &Images<'_>,
+    images: &Media<'_>,
     url: &str,
     fields: &Form,
     ca: &Path,

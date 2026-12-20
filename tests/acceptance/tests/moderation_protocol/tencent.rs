@@ -20,7 +20,7 @@ fn sign(key: &[u8], value: &str) -> Vec<u8> {
     mac.update(value.as_bytes());
     mac.finalize().into_bytes().to_vec()
 }
-fn verify(req: &Request, action: &str, service: &str, rotated: bool) -> Value {
+pub(super) fn verify(req: &Request, action: &str, service: &str, rotated: bool) -> Value {
     assert_eq!(req.method, "POST");
     assert_eq!(req.uri, "/");
     let [(_, id), (_, secret), (_, token)] = if rotated { ROTATED } else { CURRENT };
