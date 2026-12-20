@@ -293,6 +293,26 @@ fn verify(driver: &'static str) {
     std::fs::copy(&app, &binary).unwrap();
     host.artisan(&binary, &["migrate", "--force"]);
     host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    let history = "2026_12_21_020011_create_forum_reply_revisions";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{history}')"));
+    host.artisan(
+        &binary,
+        &[
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{history}.rs"),
+        ],
+    );
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{history}'"
+        )),
+        ["0"]
+    );
+    for _ in 0..2 {
+        host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    }
     let redirects = "2026_12_21_020010_add_forum_topic_redirects";
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{redirects}')"));
     host.artisan(

@@ -63,7 +63,12 @@ pub(super) async fn entries(
             "created_at":row.try_get::<String>("created_at")?,
         });
         if let Some(id) = reader {
-            item["reportable"] = (id != row.try_get::<i64>("author_id")?).into();
+            let own = id == row.try_get::<i64>("author_id")?;
+            item["reportable"] = (!own).into();
+            item["editable"] = own.into();
+            if own {
+                item["version"] = row.try_get::<i64>("revision")?.into();
+            }
         }
         items.push(item);
     }
@@ -97,9 +102,18 @@ async fn append(
         .first_row()
         .await?
     {
-        if row.try_get::<String>("content")? != reply.content
-            || row.try_get::<Option<i64>>("quoted_floor")? != reply.quote
+        // 重试匹配最初提交的正文，编辑不会使旧请求失去幂等性，也不能用新正文冒充原请求。
+        let original = if let Some(first) = replies::history(row.try_get("id")?)?
+            .select(["content"])
+            .order_by("revision")
+            .first_row()
+            .await?
         {
+            first.try_get::<String>("content")?
+        } else {
+            row.try_get::<String>("content")?
+        };
+        if original != reply.content || row.try_get::<Option<i64>>("quoted_floor")? != reply.quote {
             return Err(openrust::abort(409).into());
         }
         return Ok((row.try_get::<i64>("floor")?, false));
@@ -156,4 +170,68 @@ pub(crate) async fn moderate(
         return Err(openrust::abort(409).into());
     }
     Ok(())
+}
+
+pub(crate) async fn edit(
+    topic: i64,
+    floor: i64,
+    author: i64,
+    version: i64,
+    content: &str,
+) -> Result<(), HttpError> {
+    let content = content.trim();
+    if content.is_empty() || content.chars().count() > 20000 || content.contains('\0') {
+        return Err(openrust::abort(422).into());
+    }
+    super::write(async |tx| {
+        // 与版主管理保持相同锁序，先锁具体回复，再核对所属主题和当前版块。
+        let row = tx
+            .table("forum_replies")
+            .r#where("topic_id", "=", topic)
+            .r#where("floor", "=", floor)
+            .r#where("author_id", "=", author)
+            .r#where("state", "=", "visible")
+            .select(["id", "revision", "content"])
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        let current = replies::lock(tx, topic).await?.ok_or(HttpError::NotFound)?;
+        super::available(current.try_get("board_id")?).await?;
+        if current.try_get::<String>("state")? != "open"
+            || row.try_get::<i64>("revision")? != version
+        {
+            return Err(openrust::abort(409).into());
+        }
+        let previous = row.try_get::<String>("content")?;
+        if previous == content {
+            return Ok(());
+        }
+        let id = row.try_get::<i64>("id")?;
+        tx.table("forum_reply_revisions")
+            .insert(
+                Values::new()
+                    .set("reply_id", id)
+                    .set("revision", version)
+                    .set("editor_id", author)
+                    .set("content", previous)
+                    .set("edited_at", openrust::now().timestamp().to_string()),
+            )
+            .await?;
+        if tx
+            .table("forum_replies")
+            .r#where("id", "=", id)
+            .r#where("revision", "=", version)
+            .update(Values::new().set("content", content).set(
+                "revision",
+                version.checked_add(1).ok_or_else(|| openrust::abort(409))?,
+            ))
+            .await?
+            != 1
+        {
+            return Err(openrust::abort(409).into());
+        }
+        Ok(())
+    })
+    .await
 }

@@ -36,6 +36,7 @@ pub(crate) async fn page(id: i64, member: bool, after: i64) -> DatabaseResult<Ve
             "content",
             "created_at",
             "author_id",
+            "revision",
         ])
         .r#where("topic_id", "=", id)
         .where_in_sub("topic_id", &mut topics)?
@@ -88,4 +89,10 @@ pub(crate) async fn insert(
                 .set("last_reply_at", now),
         )
         .await
+}
+
+pub(crate) fn history(id: i64) -> DatabaseResult<Builder<'static>> {
+    Ok(Db::table("forum_reply_revisions")?
+        .use_write_connection()
+        .r#where("reply_id", "=", id))
 }

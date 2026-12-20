@@ -154,7 +154,8 @@
       "show_reply": {
         "label": "恢復顯示"
       }
-    }
+    },
+    "history": "最近十次編輯前的內文"
   },
   "reports": {
     "label": "檢舉處理",

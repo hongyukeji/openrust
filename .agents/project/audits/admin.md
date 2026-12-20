@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-02.10 回复编辑与历史 {#forum-edits}
+
+基线 `eeb45152b` 加本批。参考 [Discourse 历史记录和展示上限](https://github.com/discourse/discourse/blob/main/app/models/post_revision.rb)。复用会话、CSRF、回复写事务、当前版块鉴权和 Admin 时间线。执行 `./artisan module:migrate Forum --force` 创建 `forum_reply_revisions`，每次实际编辑保留旧正文，版主详情展示最近十条。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 双进程与两条夹具保护共 5 项通过。空表回滚后重跑两次成功。
+- Chromium 作者页面回填原文，保存并定位楼层，正文标签转义。越权 404、空白 422、锁定 409、隐藏后 404。原提交重试 200 且保留编辑，使用新正文重放原请求标识 409。两个进程同时提交同一版本只有一个 303，另一个 409。访客只读当前正文，版主详情时间线按倒序核对两条原文，迁版后旧版主 404，新版主仍可核对。
+- 嵌套验收工作区格式、严格 Clippy、守卫 `--final-checks`、三语内容、VitePress 及站点根路径和子路径锚点、五章宽窄屏通过。日志 `target/tmp/admin-relations/{dev238,matrix238,nested-merged238,strict-merged238,docs238}.log`。未验十条以上的历史、实体手机及跨机器。
+
 ## 2026-12-21 FORUM-02.04、05 合并与楼层统计 {#forum-merge}
 
 基线 `5bfff41bf` 加本批。参考 [Discourse 移帖合并和原入口](https://meta.discourse.org/t/is-it-possible-to-join-merge-topics/132445/2)。复用 Admin 单条动作事务、来源版本、版主权限和原有楼层索引。新映射只在主题表添加目标及起始楼层，升级执行 `./artisan module:migrate Forum --force`。

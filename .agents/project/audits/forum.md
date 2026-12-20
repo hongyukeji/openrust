@@ -69,7 +69,7 @@
 | FORUM-02.07 | 引用与上下文 | 功能通过 | [`905da28f9` 实测](admin.md#forum-replies) |
 | FORUM-02.08 | 隐藏和恢复 | 功能通过 | [`905da28f9` 实测](admin.md#forum-replies) |
 | FORUM-02.09 | 楼层审核 | 待开发 | 待实现后验证。 |
-| FORUM-02.10 | 编辑历史与版本冲突 | 待开发 | 待实现后验证。 |
+| FORUM-02.10 | 编辑历史与版本冲突 | 功能通过 | [`eeb45152b` 实测](admin.md#forum-edits) |
 
 ### [FORUM-02 前台](../plans/forum.md#forum-02-11)
 

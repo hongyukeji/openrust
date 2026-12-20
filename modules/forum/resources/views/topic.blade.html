@@ -18,6 +18,17 @@
             <p>{{ $reply['content'] }}</p>
             <time>{{ $reply['created_at'] }}</time>
             @if ($signed_in)
+                @if ($reply['editable'] && !$locked)
+                    <details class="edit">
+                        <summary>{{ $labels['edit'] }}</summary>
+                        <form method="post" action="{{ request()->getBaseUrl() }}{{ route('forum.replies.edit', ['topic' => $id, 'floor' => $reply['floor']], false) }}">
+                            @csrf
+                            <input type="hidden" name="version" value="{{ $reply['version'] }}">
+                            <label>{{ $labels['edit'] }}<textarea name="content" maxlength="20000" required>{{ $reply['content'] }}</textarea></label>
+                            <button type="submit">{{ $labels['save'] }}</button>
+                        </form>
+                    </details>
+                @endif
                 @if ($reply['reportable'])
                     @include('forum::report', ['floor' => $reply['floor']])
                 @endif

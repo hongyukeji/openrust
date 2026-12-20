@@ -154,7 +154,8 @@
       "show_reply": {
         "label": "恢复显示"
       }
-    }
+    },
+    "history": "最近十次编辑前的正文"
   },
   "reports": {
     "label": "举报处理",

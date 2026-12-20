@@ -73,3 +73,48 @@ pub(crate) fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         .with_header("Cache-Control", "no-store"))
     })
 }
+
+pub(crate) fn edit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        use openrust::{
+            routing::{RedirectOptions, RouteParameter},
+            support::facades::{Redirect, Url},
+        };
+        let user = super::reports::reader(request)
+            .await?
+            .ok_or_else(|| openrust::abort(401))?;
+        let id = topic(request)?;
+        let floor = request
+            .route("floor")
+            .and_then(|s| s.parse::<i64>().ok())
+            .filter(|n| *n > 0)
+            .ok_or(HttpError::NotFound)?;
+        let version = request
+            .post("version")
+            .await?
+            .and_then(|v| v.as_str()?.parse::<i64>().ok())
+            .filter(|n| *n > 0)
+            .ok_or_else(|| openrust::abort(422))?;
+        let body = request
+            .post("content")
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        replies::edit(
+            id,
+            floor,
+            user,
+            version,
+            body.as_str().ok_or_else(|| openrust::abort(422))?,
+        )
+        .await?;
+        let url = Url::route("forum.topic", &[RouteParameter::named("topic", id)], false)?;
+        Ok(Redirect::to(
+            &format!("{url}?after={}#floor-{floor}", floor - 1),
+            RedirectOptions {
+                status: StatusCode::SEE_OTHER,
+                ..Default::default()
+            },
+        )?
+        .into())
+    })
+}

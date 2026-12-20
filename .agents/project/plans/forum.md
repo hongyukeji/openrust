@@ -2,7 +2,7 @@
 
 [独立子项与验收条件](#items) · [四模块进度](../todo.md#module-progress)
 
-2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，继续 FORUM-02 的审核、编辑与附件及 03～05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，[回复编辑与历史](../audits/admin.md#forum-edits)通过，继续 FORUM-02 的审核与附件及 03～05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
 
 ## 模块交付
 
@@ -108,7 +108,7 @@
 | FORUM-02.07 | 引用与上下文 | P1 | 功能通过 | FORUM-02 B08 | R4 | FORUM-01.06 | B06～08、S09 | `services/replies.rs` | 版主 |
 | FORUM-02.08 | 隐藏和恢复 | P1 | 功能通过 | FORUM-02 B08 | R4 | FORUM-01.06 | B06～08、S09 | `services/replies.rs` | 版主 |
 | FORUM-02.09 | 楼层审核 | P1 | 待开发 | FORUM-02 B08 | R4 | FORUM-01.06 | B06～08、S09 | `services/replies.rs` | 版主 |
-| FORUM-02.10 | 编辑历史与版本冲突 | P1 | 待开发 | FORUM-02 B08 | R4 | FORUM-01.06 | B06～08、S09 | `services/replies.rs` | 版主 |
+| FORUM-02.10 | 编辑历史与版本冲突 | P1 | 功能通过 | FORUM-02 B08 | R4 | FORUM-01.09 FORUM-01.16 | B06～08、迁版和撤权 | `services/replies.rs`、`admin/resources/replies.rs` | 作者、版主 |
 
 ### FORUM-02 前台 {#forum-02-11}
 

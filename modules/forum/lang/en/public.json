@@ -16,5 +16,7 @@
   "featured": "Featured",
   "search": "Search this board",
   "find": "Search",
-  "no_topics": "No matching topics."
+  "no_topics": "No matching topics.",
+  "edit": "Edit reply",
+  "save": "Save"
 }

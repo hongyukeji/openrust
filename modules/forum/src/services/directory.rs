@@ -55,6 +55,8 @@ fn labels() -> Result<Value, HttpError> {
         "search",
         "find",
         "no_topics",
+        "edit",
+        "save",
     ] {
         data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
     }

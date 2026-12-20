@@ -57,6 +57,38 @@ impl Resource for Replies {
             values: &["hidden"],
         },
     ];
+    async fn record_blocks(
+        _: &Value,
+        record: &Value,
+    ) -> Result<Vec<openrust_admin::Block>, HttpError> {
+        let id = record["id"].as_i64().ok_or(HttpError::NotFound)?;
+        let history = crate::repositories::replies::history(id)?
+            .order_by_desc("revision")
+            .limit(10)
+            .get_rows()
+            .await?;
+        if history.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut items = Vec::new();
+        for row in history {
+            items.push((
+                format!(
+                    "v{} · #{} · {}",
+                    row.try_get::<i64>("revision")?,
+                    row.try_get::<i64>("editor_id")?,
+                    row.try_get::<String>("edited_at")?
+                ),
+                row.try_get::<String>("content")?,
+            ));
+        }
+        let title = openrust::support::facades::Lang::get(
+            "forum::admin.replies.history",
+            &Default::default(),
+            None,
+        )?;
+        Ok(vec![openrust_admin::Block::Timeline { title, items }])
+    }
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
         crate::policies::moderated_replies(actor)
     }

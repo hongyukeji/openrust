@@ -154,7 +154,8 @@
       "show_reply": {
         "label": "Show reply"
       }
-    }
+    },
+    "history": "Content before the last ten edits"
   },
   "reports": {
     "label": "Reports",

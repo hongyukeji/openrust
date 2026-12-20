@@ -8,6 +8,9 @@ pub(crate) fn web(route: &mut Router) {
             crate::http::controllers::reports::store,
         )
         .name("forum.reports");
+    route
+        .post("/forum/topics/{topic}/replies/{floor}/edit", replies::edit)
+        .name("forum.replies.edit");
     route.get("/forum", topics::index).name("forum.index");
     route
         .get("/forum/boards/{board}", topics::index)

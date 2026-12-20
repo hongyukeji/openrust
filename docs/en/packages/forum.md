@@ -41,3 +41,9 @@ Run `./artisan module:migrate Forum --force` after upgrading. In Moderation, use
 The original title and body become a reply, followed by the original replies with their authors, quotes and hidden states preserved. Old web links redirect when the destination is readable and return 404 otherwise. There is no undo action. A locked destination, unresolved source reports, stale revisions or duplicate request IDs from the same author return 409. Rolling back the redirect migration fails when merged topics exist to protect their mappings.
 
 Grant `forum.moderation.recount` to run `recount` and rebuild the allocated floor count and the timestamp of the final reply. Hidden replies keep their floor numbers. Board search reads current records, so searching for the original text finds the destination topic.
+
+## Edit replies and inspect history {#edits}
+
+Run `./artisan module:migrate Forum --force` after upgrading. Authors can expand Edit reply under their own visible replies on an unlocked board and topic. The form posts the CSRF token, current `version` and `content` of 1–20,000 characters to `POST /forum/topics/{topic}/replies/{floor}/edit`. Saving returns you to the same floor. A stale version returns 409. Reload and check the current text before editing again. Locks prevent edits. Hidden replies and attempts to edit another member's reply return 404.
+
+In the Replies detail view, moderators can inspect the contents before the last ten edits. Access follows the current board when a topic moves. Public pages and the replies endpoint show only current text. Retrying the original post requires the original content and quote and preserves subsequent edits.

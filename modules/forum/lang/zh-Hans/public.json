@@ -16,5 +16,7 @@
   "featured": "精华",
   "search": "搜索本版",
   "find": "查询",
-  "no_topics": "没有符合条件的主题。"
+  "no_topics": "没有符合条件的主题。",
+  "edit": "编辑回复",
+  "save": "保存"
 }
