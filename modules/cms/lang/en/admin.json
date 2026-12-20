@@ -200,6 +200,35 @@
     "news": "News",
     "empty": "No publications yet.",
     "previous_page": "Newer",
-    "next_page": "Older"
+    "next_page": "Older",
+    "header_label": "Header navigation",
+    "footer_label": "Footer navigation"
+  },
+  "header": {
+    "label": "Header navigation",
+    "fields": {
+      "id": "ID",
+      "revision": "Version",
+      "title": "Link text",
+      "parent_id": "Parent item",
+      "entry_id": "Destination",
+      "visible": "Show on site"
+    }
+  },
+  "footer": {
+    "label": "Footer navigation",
+    "fields": {
+      "id": "ID",
+      "revision": "Version",
+      "title": "Link text",
+      "parent_id": "Parent item",
+      "entry_id": "Destination",
+      "visible": "Show on site"
+    }
+  },
+  "navigation": {
+    "errors": {
+      "unavailable": "Choose your own published content that is currently available."
+    }
   }
 }

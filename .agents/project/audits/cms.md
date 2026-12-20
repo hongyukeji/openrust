@@ -36,9 +36,9 @@
 | CMS-05.01 | 可复用区块 | 待验 | 拒未知块、循环引用和超限嵌套，需补正常与失败实测。 |
 | CMS-05.02 | 拖拽排序 | 待验 | 取消不写入，旧版重排冲突，需补正常与失败实测。 |
 | CMS-05.03 | 页面预览 | 待验 | 拒过期或越权预览地址，访客缓存无草稿，需补正常与失败实测。 |
-| CMS-06.01 | 多级导航 | 待验 | 拒成环、未获准目标和危险协议，需补正常与失败实测。 |
-| CMS-06.02 | 页头 | 待验 | 撤下目标后页头不再链接，需补正常与失败实测。 |
-| CMS-06.03 | 页脚 | 待验 | 失效链接被隐藏，拒跨区改写，需补正常与失败实测。 |
+| CMS-06.01 | 多级导航 | 功能通过 | [导航实测](#navigation)核对三层移动、排序、旧版本冲突、越权、循环和地址白名单。 |
+| CMS-06.02 | 页头 | 功能通过 | [导航实测](#navigation)核对移动与桌面键盘操作、单页和文章路由、撤回清空分组。 |
+| CMS-06.03 | 页脚 | 功能通过 | [导航实测](#navigation)核对协议单页、独立授权、跨区拒绝和撤下隐藏。 |
 | CMS-07.01 | Banner | 待验 | 前台核对响应式展示，拒私有图和危险链接，需补正常与失败实测。 |
 | CMS-07.02 | 轮播图 | 待验 | 无效项不展示，单项可读，需补正常与失败实测。 |
 | CMS-07.03 | 广告位 | 待验 | 拒重复标识和跨站修改，需补正常与失败实测。 |
@@ -202,3 +202,11 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - `admin-rel-pages`、`admin-forms-final` 分别跑产品案例与原下载。隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7，后两者由 `scripts/fixtures/{mysql,postgres}_acceptance.py` 创建。实际 Artisan 装配两个 HTTP 进程，作者上传两张图片，将两个公开规格逆序录入并附内部备注，审核人发布，访客按模型顺序读到转义规格，内部备注、原图名称与未审修改不可见。图库返回 no-store PNG。2048×512 测试图片返回 1024×256，原自定义注释未透出。私有附件重叠、无规格、越权文件、空图库及单页标识返回 422。跨图库与下载访问、非规范编号、他人图片、旧版本 404。线上的图片从草稿移除后删除原件 409。
 - 作者引用未审产品或其他案例 422。产品发布后可提交案例。另一次送审后产品撤稿，发布案例 422，访客仍 404。已发布案例继续可读且不再包含旧标题和链接。恢复产品历史并重审后链接恢复，图库使用新修订。产品换为普通文章后隐藏链接、规格与图库。SQLite 下 Chromium 在 390 和 1280 宽均实际点击案例链接，核对两图加载、转义和无横向溢出。
 - `admin-modules-docs` 三语内容检查、构建、根与子路径各 7107 个导航锚点和 60 次模块页面检查通过。以上命令退出 0。见 `target/tmp/admin-relations/` 下 `compile178`、`product178-*`、`scale178-*`、`catalogUI178-sqlite`、`downloads178-*`、`suite179`、`strict179`、`docs179`。保留分块大小提示，未验实体手机、远程磁盘和图库高并发。
+
+## 2026-12-20 多级导航与两个区域 {#navigation}
+
+- `ee8bc8bc7` 的隔离候选，补入独立测试变更至 `a25bcd3e2`。Admin 资源、查询和服务见 `modules/cms/src/{admin/resources,repositories,services}/navigation.rs`，前台共用页头、页脚和展开模板。常规页面有导航时一次读取可见节点、一次批量核对目标，空树省略目标查询，无递归请求。未对高并发站点作吞吐承诺。
+- 守卫 `admin-forum-final` 执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked -p module-cms` 14 项通过，回归 `navigation_is_area_scoped_and_prunes_branches_when_publication_ends`。Admin access 和 session 63 项通过，3 个手动预览跳过，全仓 `--final-checks` 通过。
+- 守卫 `admin-forms-final`，隔离 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，以 `artisan package:discover`、`module:migrate Cms --force`、`migrate:rollback --force` 验 17 条迁移、7 张 CMS 表、重跑保留导航、整批回滚。旧二进制写入 16 条迁移后插入栏目，新版只增 `030016_create_cms_navigation`，单批回滚只撤销导航，重装保留栏目。回滚删除导航表，仅对临时库执行。
+- 守卫 `admin-rel-pages`，三库均跑同一二进制与两个 HTTP 实例。作者提交单页与新闻，审核账号发布，作者创建三级导航，页脚独立分组直达协议页，页头不变。同级调序后旧版本 409，移动后核对父键，隐藏分支后兄弟仍可访问。撤销页脚更新权限 403，跨区修改、其他作者读取 404，跨区挂载、循环、任意 URL、他人目标、撤稿后再次绑定 422。撤稿后另一实例首页不含失效链接和空分组，原页面 404。
+- SQLite Chromium 390 和 1440 宽使用 Enter、空格展开、进入页头单页和页脚协议、点击新闻，无横向溢出。登录后台核对两个区域的英文 Schema、名称和记录。未验真机。三语文档 `admin-modules-docs` 内容、构建、两基址各 7110 个导航锚点、60 次模块页面检查通过。以上命令退出 0，保留构建分块体积提示。见 `target/tmp/admin-relations/` 下 `cases184`、`compile184`、`migrate184-*`、`nav184-*`、`suite184`、`strict184`、`docs184`。与自定义 URL、国际化及无头输出联验待后续批次。

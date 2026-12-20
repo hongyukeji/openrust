@@ -7,7 +7,18 @@ body{margin:0 auto;max-width:68rem;padding:clamp(1.2rem,5vw,4rem);font:1.05rem/1
 header,nav{display:flex;gap:2rem;align-items:center;padding:.85rem 0;border-top:1px solid var(--line)}
 header{border-top:4px solid var(--ink);font-weight:650}
 a{color:var(--accent);text-underline-offset:.25em}
-a:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+header{flex-wrap:wrap;align-items:baseline;gap:.75rem 2rem}
+.site-menu{display:block;border:0;padding:0;min-width:0}
+footer{border-top:1px solid var(--line);padding-top:1.5rem;margin-top:3rem}
+.site-menu ul{list-style:none;margin:0;padding:0}
+.site-menu>ul{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem}
+.site-menu li{min-width:0}
+.site-menu ul ul{border-inline-start:2px solid var(--line);padding-inline-start:min(1rem,4%)}
+.site-menu a,.site-menu summary{padding-block:.45rem;cursor:pointer}
+.site-menu a{display:inline-block}
+.site-menu summary::marker{color:var(--accent)}
+@media(max-width:38rem){.site-menu,.site-menu>ul{display:block;width:100%}}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
 h1,h2{font-family:Georgia,serif;line-height:1.2;text-wrap:balance}
 h1{font-size:clamp(2rem,5vw,3.7rem);margin:.65em 0}
 h2{font-size:clamp(1.3rem,3vw,1.8rem);margin:.4em 0}

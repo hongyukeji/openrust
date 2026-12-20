@@ -1,0 +1,21 @@
+<ul>
+@foreach ($nodes as $node)
+    @if ($node['end'])
+        </ul></details></li>
+    @else
+        <li>
+        @if ($node['branch'])
+            <details><summary>{{ $node['title'] }}</summary><ul>
+        @endif
+        @if ($node['entry'])
+            @if ($node['branch'])<li>@endif
+            @if ($node['slug'])
+                <a href="{{ request()->getBaseUrl() }}{{ route('cms.page', ['slug' => $node['slug']], false) }}">{{ $node['title'] }}</a>
+            @else
+                <a href="{{ request()->getBaseUrl() }}{{ route('cms.article', ['entry' => $node['entry']], false) }}">{{ $node['title'] }}</a>
+            @endif
+            </li>
+        @endif
+    @endif
+@endforeach
+</ul>

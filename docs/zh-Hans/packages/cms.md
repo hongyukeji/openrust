@@ -249,6 +249,18 @@ Content-Type: application/json
 
 作者和审核人在详情预览中核对文件名和编号。审核通过后，访客从文章页下载。地址 `/cms/entries/{entry}/revisions/{revision}/downloads/{file}` 只接受当前公开修订中获批的编号。公开 API 不列出文件。修改草稿不改变已发布的下载，仍被线上引用的文件删除时返回 409。撤稿或换版后旧地址返回 404。恢复历史修订需要保留原件并重新审核。已下载的副本无法撤回。
 
+## 页头与页脚导航 {#navigation}
+
+先[发布内容](#review)并[启用网页](#site)。在 `/admin/cms-header` 和 `/admin/cms-footer` 分别管理两棵树。按需授予 `cms.header.*` 和 `cms.footer.*` 下的具体操作权限。选择内容还需要 `cms.entry.view_any`。允许修改导航就能直接改变网站链接，建议只授予站点编辑。
+
+例如先向 `POST /cms-header` 发送 `{"title":"公司","visible":true}` 创建分组。再向同一接口提交下面的链接，把 7 换成分组编号，12 换成自己当前已发布的内容编号。页脚用 `POST /cms-footer` 单独创建，不能跨区域指定上级。
+
+```json
+{"title":"About","parent_id":7,"entry_id":12,"visible":true}
+```
+
+目标只能选站内内容。框架用命名路由生成单页或文章地址。没有可见链接的分组自动隐藏。隐藏父项或撤下父项指向的内容会隐藏整个分支。按[同级排序](#ordering)提交完整的同级编号和版本，分别使用 `/cms-header/reorder` 和 `/cms-footer/reorder`。切换分组时可用键盘 Enter 或空格。
+
 ## 新建与移动 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 和 `delete`，每项均以 `cms.section.` 开头。每个账号只能管理自己的栏目。向 `POST /cms-sections` 提交以下内容。名称必填，最多 100 个字符。简介可留空，最多 500 个字符。

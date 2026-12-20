@@ -89,7 +89,21 @@ async fn resources_are_installed_once_and_private() {
         "cms.entry.create"
     );
     assert!(paths["/cms-entries/{record}"].get("delete").is_none());
-    for resource in ["cms-sections", "cms-models", "cms-entries", "cms-reviews"] {
+    for area in ["header", "footer"] {
+        assert_eq!(
+            paths[&format!("/cms-{area}")]["post"]["x-ability"],
+            format!("cms.{area}.create")
+        );
+        assert!(paths[&format!("/cms-{area}/reorder")]["post"].is_object());
+    }
+    for resource in [
+        "cms-header",
+        "cms-footer",
+        "cms-sections",
+        "cms-models",
+        "cms-entries",
+        "cms-reviews",
+    ] {
         let request = http::Request::get(format!("/api/admin/v1/{resource}"))
             .header("accept", "application/json")
             .body(Body::empty())
@@ -1288,39 +1302,40 @@ async fn downloads_require_a_live_approved_revision_and_exclude_private_files() 
     app.get(&url).await.unwrap().assert_status(404);
 }
 
+async fn publish(app: &mut TestApp, author: &Client, reviewer: &Client, key: i64) -> i64 {
+    app.call(author.request(
+        "POST",
+        &format!("cms-entries/{key}/actions/submit"),
+        json!({"versions":{key.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    let list = app
+        .call(reviewer.request("GET", "cms-reviews?filter[review_state]=pending", json!({})))
+        .await
+        .unwrap();
+    let review = list.json()["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["review_state"] == "pending")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    app.call(reviewer.request(
+        "POST",
+        &format!("cms-reviews/{review}/actions/publish"),
+        json!({"versions":{review.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    review
+}
+
 #[tokio::test]
 async fn public_cases_resolve_only_live_products_and_never_show_private_specs() {
-    async fn publish(app: &mut TestApp, author: &Client, reviewer: &Client, key: i64) -> i64 {
-        app.call(author.request(
-            "POST",
-            &format!("cms-entries/{key}/actions/submit"),
-            json!({"versions":{key.to_string():1}}),
-        ))
-        .await
-        .unwrap()
-        .assert_ok();
-        let list = app
-            .call(reviewer.request("GET", "cms-reviews?filter[review_state]=pending", json!({})))
-            .await
-            .unwrap();
-        let review = list.json()["data"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["review_state"] == "pending")
-            .unwrap()["id"]
-            .as_i64()
-            .unwrap();
-        app.call(reviewer.request(
-            "POST",
-            &format!("cms-reviews/{review}/actions/publish"),
-            json!({"versions":{review.to_string():1}}),
-        ))
-        .await
-        .unwrap()
-        .assert_ok();
-        review
-    }
     let (mut app, author, reviewer) = media_site().await;
     let model = create(
         &mut app,
@@ -1390,4 +1405,121 @@ async fn public_cases_resolve_only_live_products_and_never_show_private_specs() 
         .assert_ok()
         .assert_dont_see_html(&url)
         .assert_dont_see_html("North");
+}
+
+#[tokio::test]
+async fn navigation_is_area_scoped_and_prunes_branches_when_publication_ends() {
+    let (mut app, author, reviewer) = media_site().await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"About","handle":"about"}),
+    )
+    .await;
+    let entry = create(
+        &mut app,
+        &author,
+        "cms-entries",
+        json!({"model_id":model,"title":"Information","page_slug":"about","content":"New site"}),
+    )
+    .await;
+    let item = json!({"title":"Meet <team>","entry_id":entry,"visible":true});
+    app.call(author.request("POST", "cms-header", item.clone()))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let review = publish(&mut app, &author, &reviewer, entry).await;
+    app.call(reviewer.request("POST", "cms-header", item.clone()))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let root = create(
+        &mut app,
+        &author,
+        "cms-header",
+        json!({"title":"Company","visible":true}),
+    )
+    .await;
+    let group = create(
+        &mut app,
+        &author,
+        "cms-header",
+        json!({"title":"Profiles","visible":true,"parent_id":root}),
+    )
+    .await;
+    let mut link = item;
+    link["parent_id"] = json!(group);
+    app.call(author.request("POST", "cms-footer", link.clone()))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let leaf = create(&mut app, &author, "cms-header", link).await;
+    let footer = create(
+        &mut app,
+        &author,
+        "cms-footer",
+        json!({"title":"Contact link","entry_id":entry,"visible":true}),
+    )
+    .await;
+    app.call(author.request(
+        "PATCH",
+        &format!("cms-header/{root}"),
+        json!({"parent_id":leaf,"versions":{root.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    app.call(author.request(
+        "PATCH",
+        &format!("cms-footer/{leaf}"),
+        json!({"visible":false,"versions":{leaf.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(404);
+    app.call(author.request(
+        "POST",
+        "cms-footer",
+        json!({"title":"Wrong","visible":true,"url":"javascript:void(0)"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    app.get("/cms")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("Meet &lt;team&gt;")
+        .assert_see_html("Contact link")
+        .assert_see_html("/cms/pages/about")
+        .assert_see_html("<summary>Profiles</summary>");
+    app.call(author.request(
+        "PATCH",
+        &format!("cms-footer/{footer}"),
+        json!({"visible":false,"versions":{footer.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.get("/cms/pages/about")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("Company")
+        .assert_dont_see_html("Contact link");
+    app.call(reviewer.request(
+        "POST",
+        &format!("cms-reviews/{review}/actions/withdraw"),
+        json!({"versions":{review.to_string():2}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.get("/cms")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_dont_see_html("Company")
+        .assert_dont_see_html("/cms/pages/about");
 }

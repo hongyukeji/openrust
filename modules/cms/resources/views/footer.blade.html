@@ -1,0 +1,7 @@
+@if ($footer_menu)
+<footer>
+    <nav class="site-menu" aria-label="{{ $footer_label }}">
+        @include('cms::navigation', ['nodes' => $footer_menu])
+    </nav>
+</footer>
+@endif

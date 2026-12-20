@@ -200,6 +200,35 @@
     "news": "新闻动态",
     "empty": "暂无已发布的内容。",
     "previous_page": "上一页",
-    "next_page": "下一页"
+    "next_page": "下一页",
+    "header_label": "页头导航",
+    "footer_label": "页脚导航"
+  },
+  "header": {
+    "label": "页头导航",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "导航文字",
+      "parent_id": "上级导航",
+      "entry_id": "目标内容",
+      "visible": "在网站显示"
+    }
+  },
+  "footer": {
+    "label": "页脚导航",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "导航文字",
+      "parent_id": "上级导航",
+      "entry_id": "目标内容",
+      "visible": "在网站显示"
+    }
+  },
+  "navigation": {
+    "errors": {
+      "unavailable": "请选择已发布且当前可访问的自有内容。"
+    }
   }
 }

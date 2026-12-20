@@ -1,0 +1,7 @@
+<header><a href="{{ request()->getBaseUrl() }}{{ route('cms.index', [], false) }}">{{ $news }}</a>
+    @if ($header_menu)
+    <nav class="site-menu" aria-label="{{ $header_label }}">
+        @include('cms::navigation', ['nodes' => $header_menu])
+    </nav>
+    @endif
+</header>

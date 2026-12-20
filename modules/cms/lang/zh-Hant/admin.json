@@ -200,6 +200,35 @@
     "news": "新聞動態",
     "empty": "目前沒有已發佈的內容。",
     "previous_page": "上一頁",
-    "next_page": "下一頁"
+    "next_page": "下一頁",
+    "header_label": "頁首導覽",
+    "footer_label": "頁尾導覽"
+  },
+  "header": {
+    "label": "頁首導覽",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "導覽文字",
+      "parent_id": "上層導覽",
+      "entry_id": "目標內容",
+      "visible": "在網站顯示"
+    }
+  },
+  "footer": {
+    "label": "頁尾導覽",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "導覽文字",
+      "parent_id": "上層導覽",
+      "entry_id": "目標內容",
+      "visible": "在網站顯示"
+    }
+  },
+  "navigation": {
+    "errors": {
+      "unavailable": "請選擇已發佈且目前可存取的自有內容。"
+    }
   }
 }

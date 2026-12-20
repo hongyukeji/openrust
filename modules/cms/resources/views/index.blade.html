@@ -5,7 +5,7 @@
     <title>{{ $news }}</title>
 </head>
 <body>
-<header><a href="{{ request()->getBaseUrl() }}{{ route('cms.index', [], false) }}">{{ $news }}</a></header>
+@include('cms::header')
 <main>
     <h1>{{ $news }}</h1>
     <div class="index">
@@ -13,5 +13,6 @@
     </div>
     @include('cms::pager')
 </main>
+@include('cms::footer')
 </body>
 </html>

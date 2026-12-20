@@ -249,6 +249,18 @@ Set `CMS_WEB=true`. Upload files to the [media library](./admin.md), select the 
 
 The author and reviewer can check file names and IDs in the preview. After approval, visitors can download files from the article. The URL `/cms/entries/{entry}/revisions/{revision}/downloads/{file}` accepts only approved files on the current public revision. The public API omits the files. Draft edits leave published downloads intact. Deleting a file used by a live revision returns 409. Replacing or withdrawing that revision makes old URLs return 404. Restoring a previous revision requires the originals and a new review. Copies already downloaded cannot be recalled.
 
+## Header and footer navigation {#navigation}
+
+[Publish an entry](#review) and [enable public pages](#site). Manage the two trees at `/admin/cms-header` and `/admin/cms-footer`. Grant individual abilities under `cms.header.*` and `cms.footer.*`. Selecting an entry also requires `cms.entry.view_any`. Navigation changes affect public links immediately, so reserve write access for site editors.
+
+Send `{"title":"Company","visible":true}` to `POST /cms-header` to create a group. Send the following link to the same endpoint, replacing 7 with the group ID and 12 with one of your currently published entries. Create footer items separately with `POST /cms-footer`. Parents must belong to the same area.
+
+```json
+{"title":"About","parent_id":7,"entry_id":12,"visible":true}
+```
+
+Only internal entries are supported. Named routes generate the page or article URL. Groups without visible links disappear. Hiding a parent or withdrawing its destination hides the whole branch. Follow [sibling ordering](#ordering) and send all sibling IDs and versions to `/cms-header/reorder` or `/cms-footer/reorder`. Use Enter or Space to toggle a group.
+
 ## Create and move sections {#sections}
 
 Grant `cms.section.view_any`, `view`, `create`, `update` and `delete` as needed, prefixing each with `cms.section.`. Accounts manage only their own sections. Send the following to `POST /cms-sections`. A title is required and may contain up to 100 characters. The optional description accepts up to 500 characters.

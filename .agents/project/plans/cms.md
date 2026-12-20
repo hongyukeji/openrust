@@ -146,6 +146,10 @@ OpenRust Framework
 
 对照 [Statamic 6 资产](https://statamic.dev/fieldtypes/assets)、[内容选择](https://statamic.dev/fieldtypes/entries)、[Wagtail 8.1.1 模板图片](https://docs.wagtail.org/en/stable/topics/images.html)及 [Bakery 示例的内容模型](https://github.com/wagtail/bakerydemo/blob/main/bakerydemo/breads/models.py)。示例用于核对结构，不作为生产规模证据。采用有范围的媒体选择与图片衍生输出。沿用 Admin 关联、私有磁盘、图像解码限制、CMS 字段定义与修订，原文件不直接作为图库响应，不添加新库、表或交易功能。产品只公开显式标记的规格，案例引用同一作者的已发布产品，公开页面实时核对关联的目标版式与可见性。
 
+### 页头与页脚的数据边界
+
+对照 [Statamic 6 导航](https://statamic.dev/tags/nav)、[导航结构](https://github.com/statamic/cms/blob/6.x/src/Structures/Nav.php)、[Wagtail Bakery 的公开内容筛选](https://github.com/wagtail/bakerydemo/blob/main/bakerydemo/base/templatetags/navigation_tags.py)和 [W3C 折叠导航交互](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/)。示例用于核对交互和筛选。沿用 Admin 的 Tree、范围、选择、版本及权限，复用 CMS 已发布修订与开放窗口。一个导航表允许单独编排站点两个区域，避免为相同内容复制修订。授权编辑的导航调整立即生效。只允许站内目标，前台批量复核，原生 details 和 summary 实现键盘展开，无新增前端依赖。见[导航实测](../audits/cms.md#navigation)。
+
 ## 十四项完整版本验收 {#acceptance}
 
 每项须对表内所有子功能分别关联源码与断言、候选提交、命令及退出码、用户角色、操作前后持久化、正常与失败路径、浏览器或独立客户端、实际消费者、未验范围。下列目录相对 `modules/cms/src`，资源、语言、数据库和测试相对模块根，均为目标位置。已核实证据见[专项账本](../audits/cms.md)。未通过的子项逐项保留在[待办](../todo.md#cms)。
@@ -192,9 +196,9 @@ OpenRust Framework
 | CMS-05.01 | 可复用区块 | P2 | 04.01 14.05 | 03 04 07 09 12 13 14 | `admin/blocks` | 设计师将同一图文块放入两个页面，复用更新遵守发布版本。拒未知块、循环引用和超限嵌套。 |
 | CMS-05.02 | 拖拽排序 | P2 | 05.01 | 03 04 07 09 12 13 14 | `admin/blocks` | 编辑鼠标拖拽及键盘调整顺序，保存重开核对块 ID 与顺序。取消不写入，旧版重排冲突。 |
 | CMS-05.03 | 页面预览 | P2 | 05.01 | 03 04 07 09 12 13 14 | `http/preview` | 编辑预览未发布页面，对比桌面和窄屏实际结果。拒过期或越权预览地址，访客缓存无草稿。 |
-| CMS-06.01 | 多级导航 | P1 | 02.01 04.01 | 02 04 09 10 12 13 | `admin/resources/navigation` | 编辑建三级导航，移动节点后前台顺序持久化。拒成环、未获准目标和危险协议。 |
-| CMS-06.02 | 页头 | P1 | 06.01 | 02 04 09 10 12 13 | `views/header` | 编辑绑定页头导航，访客展开二级并直达，移动端键盘可用。撤下目标后页头不再链接。 |
-| CMS-06.03 | 页脚 | P1 | 06.01 | 02 04 09 10 12 13 | `views/footer` | 编辑单独发布页脚分组和协议链接，核对页头未改变。失效链接被隐藏，拒跨区改写。 |
+| CMS-06.01 | 多级导航 | P1 | 02.01 04.01 | 02 04 09 10 12 13 | `admin/resources/navigation、services/navigation` | 编辑建三级导航，移动节点后前台顺序持久化。拒成环、未获准目标和危险协议。 |
+| CMS-06.02 | 页头 | P1 | 06.01 | 02 04 09 10 12 13 | `resources/views/header` | 编辑绑定页头导航，访客展开二级并直达，移动端键盘可用。撤下目标后页头不再链接。 |
+| CMS-06.03 | 页脚 | P1 | 06.01 | 02 04 09 10 12 13 | `resources/views/footer` | 编辑单独发布页脚分组和协议链接，核对页头未改变。失效链接被隐藏，拒跨区改写。 |
 | CMS-07.01 | Banner | P2 | 07.03 | 05 09 11 12 13 | `admin/resources/banners` | 运营绑定图、替代文本与目标地址。前台核对响应式展示，拒私有图和危险链接。 |
 | CMS-07.02 | 轮播图 | P2 | 07.01 | 05 09 11 12 13 | `views/carousel` | 运营排序三张图，访客键盘切换、暂停和窄屏查看。无效项不展示，单项可读。 |
 | CMS-07.03 | 广告位 | P2 | 05.01 | 05 09 11 12 13 | `admin/resources/placements` | 运营创建不同位置并绑定页面，核对各自素材和无素材状态。拒重复标识和跨站修改。 |

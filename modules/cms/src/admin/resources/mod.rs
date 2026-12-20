@@ -3,7 +3,10 @@ pub(crate) use entries::Entries;
 mod models;
 mod reviews;
 pub(crate) use reviews::Reviews;
+mod navigation;
 mod sections;
+openrust_admin::register_resource!(navigation::Navigation<true>);
+openrust_admin::register_resource!(navigation::Navigation<false>);
 openrust_admin::register_resource!(reviews::Reviews);
 
 openrust_admin::register_resource!(entries::Entries);

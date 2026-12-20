@@ -249,6 +249,18 @@ Content-Type: application/json
 
 作者與審核者在詳細資料預覽中核對檔名和編號。審核通過後，訪客從文章頁下載。網址 `/cms/entries/{entry}/revisions/{revision}/downloads/{file}` 只接受目前公開修訂中核准的編號。公開 API 不列出檔案。修改草稿不影響已發佈的下載，刪除仍被線上引用的檔案會回傳 409。撤稿或換版後舊網址回傳 404。還原歷史修訂需要保留原檔並重新審核。已下載的副本無法撤回。
 
+## 頁首與頁尾導覽 {#navigation}
+
+先[發佈內容](#review)並[啟用網頁](#site)。在 `/admin/cms-header` 和 `/admin/cms-footer` 分別管理兩棵樹。按需授予 `cms.header.*` 和 `cms.footer.*` 下的個別操作權限。選取內容還需要 `cms.entry.view_any`。修改導覽可直接變更網站連結，建議只授權網站編輯。
+
+例如先向 `POST /cms-header` 傳送 `{"title":"公司","visible":true}` 建立群組。再向同一介面提交以下連結，將 7 換成群組編號，12 換成自己目前已發佈的內容編號。頁尾用 `POST /cms-footer` 單獨建立，不能跨區指定上層。
+
+```json
+{"title":"About","parent_id":7,"entry_id":12,"visible":true}
+```
+
+目標只能選站內內容。框架用具名路由產生單頁或文章網址。沒有可見連結的群組自動隱藏。隱藏父項或撤下父項指向的內容會隱藏整個分支。依[同層排序](#ordering)提交完整的同層編號與版本，分別使用 `/cms-header/reorder` 和 `/cms-footer/reorder`。切換群組可按 Enter 或空白鍵。
+
 ## 新增與移動 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 與 `delete`，每項均以 `cms.section.` 開頭。每個帳號只能管理自己的欄目。向 `POST /cms-sections` 提交以下內容。名稱必填，最多 100 個字元。簡介可留空，最多 500 個字元。

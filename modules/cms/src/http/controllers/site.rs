@@ -18,7 +18,17 @@ async fn render(
     name: &'static str,
     mut data: Value,
 ) -> Result<Response, HttpError> {
-    for label in ["news", "empty", "previous_page", "next_page"] {
+    let (header, footer) = crate::services::navigation::menus().await?;
+    data["header_menu"] = Value::Array(header);
+    data["footer_menu"] = Value::Array(footer);
+    for label in [
+        "news",
+        "empty",
+        "previous_page",
+        "next_page",
+        "header_label",
+        "footer_label",
+    ] {
         data[label] = Value::String(Lang::get(
             &format!("cms::admin.site.{label}"),
             &Default::default(),
