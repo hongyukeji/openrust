@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 资源操作钩子、时段与授权表单 {#action-lifecycle}
+
+- 03.02、04.03，基线 `903b4db29`。记录锁、操作状态与版本检查完成后，按主键顺序调用 `Resource::before_action`。全部允许后逐条执行处理器及事务内 `after_write`，最外层提交才派发 `after_commit`。博客恢复由原服务记录来源版本，跳过重复修订。自定义资源若已在动作内做相同处理，应按 `Operation::Action` 区分，事务外操作不能由数据库回滚。
+- 对照固定版日期规则、[浏览器时间输入](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/time)和 [Ant Design Cascader](https://ant.design/components/cascader/)。纯时刻按同日比较，沿用秒精度格式和局部更新锁内快照。`Field::region` 限定末级代码，复用选项树，应用负责数据来源、许可和更新。未引入[停止更新的区划数据](https://github.com/modood/Administrative-divisions-of-China)。
+- `Field::mobile` 沿用账号的数字长度，`Field::id_card` 校验 [GB 11643 数字与校验位](https://zjw.beijing.gov.cn/Portals/0/zhuanti/fazhan/%E8%BA%AB%E4%BB%BD%E8%AF%81GB11643-1999.pdf)。`FieldControl` 新增 `Mobile`、`IdCard`、`Region`，穷举匹配需补分支。使用合成号码检查授权表单、详情和撤权。未接入实名、号码归属、行政区划核验或自动存储加密。
+- `admin-relations` 守卫在隔离快照执行 `tests/admin_typed.py --prepare`、`cargo build --locked --features admin,blog,forum` 和 `tests/admin_typed.py <制品> <驱动>`。SQLite、隔离 MySQL 8.4.13 及 PostgreSQL 18.7 实测逆序、零点、单端 PATCH、不同子行、选项父级与末级筛选、无权写入、证件日期与校验位、Chromium 新增和编辑。批量恢复第二条失败，首条修订与版本一起回滚。
+- 还原业务夹具后重新构建 UI 版与 `--features blog,forum` 纯 API 版。`tests/admin_databases.py --require-modules` 三库、`tests/admin_relations.py --api-binary` 两个进程和 TypeScript、`tests/admin_install.py` SQLite 数据库会话与队列、`openrust-admin` 全功能 62 通过 3 忽略、最小模式 49 通过 2 忽略、全仓 `--final-checks`、前端类型及构建、三语文档两基址各 6942 条链接检查。首次编译的 `end_rule` 可见性错误限定在资源父模块内修正，重跑通过。日志 `target/tmp/admin-relations/{b85-*,fixture85,typed85-*,combined85,pure85,db85-*,install85,dual85,ui84,docs84}.log`。未覆盖其他浏览器、Windows 和生产部署。
+
 ## 2026-12-20 自定义分类树与本地生成预览 {#shop-generator}
 
 - 基线 `ce0bafd7c`。04.02、05.01～02、T01。参照 [Blueprint](https://github.com/laravel-shift/blueprint) 和 [Filament 资源生成](https://filamentphp.com/docs/4.x/resources/overview)。复用模型元数据、资源 CLI 和现有模块注册机制。`APP_ENV=local` 且有 `admin.generator.view` 才可见，`POST /dashboard/generator` 只允许固定的预览命令。服务器不在线写入源码，冲突只报告首个不同的行号。下载候选文件后须审查数据范围、授权、注册和重编。

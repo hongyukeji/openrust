@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 pub(crate) mod children;
 mod collections;
 mod conditions;
+mod identity;
 mod layout;
 pub use layout::{FormLayout, FormSection};
 #[cfg(feature = "excel")]
@@ -48,8 +49,11 @@ pub enum FieldType {
 pub enum FieldControl {
     Radio,
     IconPicker,
+    Mobile,
+    IdCard,
     TreeSelect(&'static [(&'static str, &'static str)]),
     Cascader(&'static [(&'static str, &'static str)]),
+    Region(&'static [(&'static str, &'static str)]),
     Checkbox,
     Code,
     Json,
@@ -96,6 +100,7 @@ impl FieldControl {
             | Self::IconPicker
             | Self::TreeSelect(_)
             | Self::Cascader(_)
+            | Self::Region(_)
             | Self::Code
             | Self::AfterOrEqual(_)
             | Self::Tags(_)
@@ -103,6 +108,8 @@ impl FieldControl {
             | Self::KeyValue(_)
             | Self::Transfer { .. }
             | Self::MultiSelect { .. }
+            | Self::Mobile
+            | Self::IdCard
             | Self::Color
             | Self::Json
             | Self::Slider { .. }
@@ -204,6 +211,29 @@ impl Field {
         self
     }
 
+    /// 地区使用应用维护的代码和父级关系。只允许保存最末级代码。
+    pub const fn region(mut self, parents: &'static [(&'static str, &'static str)]) -> Self {
+        self.control = Some(FieldControl::Region(parents));
+        self
+    }
+
+    pub(crate) fn selectable_options(
+        &self,
+    ) -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+        let parents: std::collections::BTreeSet<_> = match self.control {
+            Some(FieldControl::Region(edges)) => edges.iter().map(|&(_, parent)| parent).collect(),
+            _ => Default::default(),
+        };
+        self.options
+            .unwrap_or_default()
+            .iter()
+            .filter(move |(key, _)| !parents.contains(key))
+    }
+
+    fn allows_option(&self, key: &str) -> bool {
+        self.options.is_none() || self.selectable_options().any(|(k, _)| *k == key)
+    }
+
     /// 显式勾选的布尔值，不能表示空值。
     pub const fn checkbox(mut self) -> Self {
         self.control = Some(FieldControl::Checkbox);
@@ -225,7 +255,7 @@ impl Field {
         self
     }
 
-    /// 结束日期或 UTC 时间点须与同一表单中的开始字段配对，允许相等。
+    /// 结束日期、同日时刻或 UTC 时间点须与同一表单中的开始字段配对，允许相等。
     pub const fn after_or_equal(mut self, start: &'static str) -> Self {
         self.control = Some(FieldControl::AfterOrEqual(start));
         self
@@ -284,6 +314,16 @@ impl Field {
                     && self.options.is_none();
             }
             match control {
+                FieldControl::Mobile | FieldControl::IdCard => {
+                    return self.kind == FieldType::Text
+                        && self.write_rules.is_some()
+                        && self.options.is_none()
+                        && self.initial.is_none()
+                        && !self.copyable
+                        && !self.filterable
+                        && !self.sortable
+                        && !self.only_when_required;
+                }
                 FieldControl::Tags(_)
                 | FieldControl::Repeater(_)
                 | FieldControl::KeyValue(_)
@@ -291,12 +331,17 @@ impl Field {
                 | FieldControl::MultiSelect { .. } => return self.valid_collection(),
                 FieldControl::AfterOrEqual(_) => {
                     return self.write_rules.is_some()
-                        && matches!(self.kind, FieldType::Date | FieldType::UtcDateTime)
+                        && matches!(
+                            self.kind,
+                            FieldType::Date | FieldType::Time | FieldType::UtcDateTime
+                        )
                         && self.options.is_none()
                         && self.initial.is_none()
                         && !self.only_when_required;
                 }
-                FieldControl::TreeSelect(parents) | FieldControl::Cascader(parents) => {
+                FieldControl::TreeSelect(parents)
+                | FieldControl::Cascader(parents)
+                | FieldControl::Region(parents) => {
                     let Some(options) = self.options else {
                         return false;
                     };
@@ -362,9 +407,9 @@ impl Field {
         self.name != "id"
             && self.kind == FieldType::Text
             && !options.is_empty()
-            && self.initial.is_none_or(|key| {
-                self.write_rules.is_some() && options.iter().any(|(name, _)| *name == key)
-            })
+            && self
+                .initial
+                .is_none_or(|key| self.write_rules.is_some() && self.allows_option(key))
             && options.iter().all(|(value, label)| {
                 !value.trim().is_empty() && !label.trim().is_empty() && keys.insert(value)
             })
@@ -387,7 +432,7 @@ impl Field {
         if let Some(start) = self.range_start()
             && partial.is_none_or(|fields| fields.contains_key(start))
         {
-            rules = rules.append_field(self.name, [Rule::after_or_equal(start)])?;
+            rules = rules.append_field(self.name, [self.end_rule(start)])?;
         }
         if let Some(rule) = self.inactive_rule(partial) {
             rules = rules.append_field(self.name, [rule])?;
@@ -408,6 +453,9 @@ impl Field {
             return Ok(rules);
         }
         match self.control {
+            Some(FieldControl::Mobile | FieldControl::IdCard) => {
+                return Ok(rules.append_field(self.name, [Rule::string(), self.identity_rule()])?);
+            }
             Some(FieldControl::Color) => {
                 return Ok(rules.append_field(
                     self.name,
@@ -439,14 +487,14 @@ impl Field {
         if let Some(rule) = format {
             return Ok(rules.append_field(self.name, [Rule::string(), rule])?);
         }
-        let Some(options) = self.options else {
+        if self.options.is_none() {
             return Ok(rules);
-        };
+        }
         Ok(rules.append_field(
             self.name,
             [
                 Rule::string(),
-                Rule::r#in(options.iter().map(|(key, _)| *key)).into(),
+                Rule::r#in(self.selectable_options().map(|(key, _)| *key)).into(),
             ],
         )?)
     }
@@ -519,8 +567,7 @@ impl ActionState {
                         && s.values.iter().all(|value| {
                             !value.trim().is_empty()
                                 && values.insert(value)
-                                && f.options
-                                    .is_none_or(|options| options.iter().any(|(k, _)| k == value))
+                                && f.allows_option(value)
                         })
                 })
         })
@@ -594,6 +641,7 @@ impl Action {
                     && (R::VERSION_COLUMN.is_none() || f.name != "versions")
                     && names.insert(f.name)
                     && f.write_rules.is_some()
+                    && !f.identity()
                     && f.valid_options()
                     && !R::PROTECTED_FIELDS.contains(&f.name)
                     && !R::BELONGS_TO.iter().any(|item| item.field == f.name)
@@ -667,7 +715,7 @@ pub trait Resource: Send + Sync + 'static {
         std::future::ready(Ok(Vec::new()))
     }
     fn grid() -> Vec<&'static Field> {
-        Self::FIELDS.iter().collect()
+        Self::FIELDS.iter().filter(|f| !f.identity()).collect()
     }
     fn form() -> Vec<&'static Field> {
         Self::FIELDS
@@ -714,6 +762,16 @@ pub trait Resource: Send + Sync + 'static {
     fn before_delete(
         _actor: &Value,
         _id: i64,
+    ) -> impl Future<Output = Result<(), HttpError>> + Send {
+        std::future::ready(Ok(()))
+    }
+
+    /// 所有记录通过范围、状态和版本检查后，按主键顺序复核动作。拒绝任意一条都不会执行处理器。
+    fn before_action(
+        _actor: &Value,
+        _id: i64,
+        _action: &'static str,
+        _values: &Value,
     ) -> impl Future<Output = Result<(), HttpError>> + Send {
         std::future::ready(Ok(()))
     }
@@ -1251,6 +1309,14 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         || R::FIELDS
             .iter()
             .any(|f| f.only_when_required && !form.contains(&f))
+        || R::FIELDS.iter().any(|field| {
+            field.identity()
+                && (!R::PROTECTED_FIELDS.contains(&field.name)
+                    || !form.contains(&field)
+                    || grid.contains(&field)
+                    || !detail.contains(&field)
+                    || R::DICTIONARIES.iter().any(|(key, _)| *key == field.name))
+        })
         || !conditions::valid(&form, R::PROTECTED_FIELDS)
         || !children::valid::<R>(valid)
         || !select::valid::<R>(valid)
@@ -1276,7 +1342,11 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                         && field.kind == FieldType::Text
                         && !matches!(
                             field.control,
-                            Some(FieldControl::TreeSelect(_) | FieldControl::Cascader(_))
+                            Some(
+                                FieldControl::TreeSelect(_)
+                                    | FieldControl::Cascader(_)
+                                    | FieldControl::Region(_)
+                            )
                         )
                         && field.collection_limit().is_none()
                         && field.write_rules.is_some()
@@ -1930,10 +2000,7 @@ fn listing<R: Resource>(
                 .find(|f| f.name == name && f.filterable)
                 .ok_or_else(|| invalid("filter"))?;
             let value = value.as_str().ok_or_else(|| invalid("filter"))?;
-            if field
-                .options
-                .is_some_and(|choices| !choices.iter().any(|(key, _)| *key == value))
-            {
+            if !field.allows_option(value) {
                 return Err(invalid("filter"));
             }
             query = query.r#where(field.name, "=", value);

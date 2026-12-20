@@ -137,6 +137,13 @@ function fieldInput(f: Field, form?:Schema['form'], step=false) {
 }
 
 // 单列列表使用已有的全局搜索，避免渲染两个相同的输入框。
+function filterChoices(field:Field){
+    const control=field.control
+    if(!control||typeof control!=='object'||!('region' in control))return field.options
+    const parents=new Set(control.region.map(([,parent])=>parent))
+    return field.options?.filter(([key])=>!parents.has(key))
+}
+
 function individualKeys(schema:Schema) {
     if(schema.tree || !schema.search_columns || schema.search_columns.length<2)return []
     return schema.search_columns.map(name=>'match['+name+']')
@@ -182,7 +189,7 @@ function listState(schema:Schema, grid:Field[]) {
     const filters:Record<string,string> = {}
     for (const field of grid) {
         const value = query.get(`filter[${field.name}]`)
-        if (field.filterable && value && (!field.options || field.options.some(([key]) => key === value))) filters[field.name] = value
+        if (field.filterable && value && (!field.options || filterChoices(field)?.some(([key]) => key === value))) filters[field.name] = value
     }
     for(const key of individualKeys(schema)) {
         const value=query.get(key)?.trim()
@@ -347,7 +354,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 if(!grid.some(f=>f.sortable && (value===f.name || value==='-'+f.name)))return
             } else {
                 const field=grid.find(f=>f.filterable && key==='filter['+f.name+']')
-                if(!field || (field.options && !field.options.some(([v])=>v===value)))return
+                if(!field || (field.options && !filterChoices(field)?.some(([v])=>v===value)))return
             }
             url.searchParams.set(key,value)
         }
@@ -633,7 +640,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, ...sizing(f.name,f.label), sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name===tree.parent,
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
-        ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
+        ...(f.options && {valueType:'select' as const,fieldProps:{options:filterChoices(f)?.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => cell(f, row),
     }))
     const searchLabel=schema.search_columns?.map(key=>field(key).label).join(' / ') || rowText.records

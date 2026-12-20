@@ -163,6 +163,13 @@ fn incompatible_controls_fail_during_registration() {
                 14 => Field::new("glyph", "图标")
                     .icon_picker()
                     .writable("nullable"),
+                17 => Field::new("phone", "手机").mobile().writable("nullable"),
+                18 => Field::new("citizen", "证件").id_card().writable("nullable"),
+                16 => Field::new("region", "地区")
+                    .options(&[("01", "北区"), ("0101", "一街")])
+                    .region(&[("0101", "01")])
+                    .writable("nullable")
+                    .initial_option("01"),
                 15 => Field::new("glyph", "图标")
                     .options(&[("roles", "角色")])
                     .icon_picker(),
@@ -191,6 +198,9 @@ fn incompatible_controls_fail_during_registration() {
         openrust_admin::register::<Invalid<13>>(&mut router),
         openrust_admin::register::<Invalid<14>>(&mut router),
         openrust_admin::register::<Invalid<15>>(&mut router),
+        openrust_admin::register::<Invalid<16>>(&mut router),
+        openrust_admin::register::<Invalid<17>>(&mut router),
+        openrust_admin::register::<Invalid<18>>(&mut router),
     ] {
         assert!(matches!(
             result,

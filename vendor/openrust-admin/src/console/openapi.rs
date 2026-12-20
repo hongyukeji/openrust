@@ -55,11 +55,18 @@ fn choices(field: &Field, schema: &mut Value) {
         if matches!(
             field.control,
             Some(
-                FieldControl::TreeSelect(_) | FieldControl::Cascader(_) | FieldControl::IconPicker
+                FieldControl::TreeSelect(_)
+                    | FieldControl::Cascader(_)
+                    | FieldControl::Region(_)
+                    | FieldControl::IconPicker
             )
         ) {
             schema["x-admin-control"] = json!(field.control);
         }
+        if matches!(field.control, Some(FieldControl::Region(_))) {
+            schema["x-admin-region-options"] = json!(options);
+        }
+        let options = field.selectable_options().copied().collect::<Vec<_>>();
         schema["enum"] = json!(options.iter().map(|(key, _)| key).collect::<Vec<_>>());
         schema["x-enum-labels"] = json!(options.iter().map(|(_, label)| label).collect::<Vec<_>>());
     }
@@ -168,6 +175,15 @@ pub(crate) fn field_schema<R: Resource>(
         if let Some((min, max)) = f.control.and_then(FieldControl::integer_range) {
             schema["properties"][f.name]["minimum"] = json!(min);
             schema["properties"][f.name]["maximum"] = json!(max);
+        }
+        if f.identity() {
+            let property = &mut schema["properties"][f.name];
+            property["x-admin-control"] = json!(f.control);
+            property["pattern"] = json!(if f.control == Some(FieldControl::Mobile) {
+                r"^[+]?[0-9]{7,15}$"
+            } else {
+                r"^[1-9][0-9]{16}[0-9X]$"
+            });
         }
         if f.control == Some(FieldControl::Color) {
             schema["properties"][f.name]["pattern"] = json!("^#[a-fA-F0-9]{6}$");

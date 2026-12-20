@@ -44,6 +44,10 @@ async fn capture(id: i64, actor: &Value, source: Option<i64>) -> Result<(), Http
 }
 
 pub(crate) async fn save(change: &Change) -> Result<(), HttpError> {
+    // 恢复动作在处理器内记录了来源版本，不能在通用回调再次追加修订。
+    if matches!(change.operation, Operation::Action("restore")) {
+        return Ok(());
+    }
     if matches!(change.operation, Operation::Delete | Operation::ForceDelete) {
         revisions::remove(change.id).await?;
         Ok(())

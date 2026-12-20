@@ -16,7 +16,7 @@ pub struct Change {
     pub operation: Operation,
 }
 
-async fn written<R: Resource>(
+pub(super) async fn written<R: Resource>(
     tx: &Transaction,
     actor: &Value,
     id: i64,

@@ -50,6 +50,10 @@ def prepare():
             .icon_picker().writable("nullable").initial_option("roles"),
         Field::new("catalog","目录").options(&[("journal","期刊"),("book","出版物"),("art","艺术"),("design","设计")])
             .tree_select(&[("art","book"),("design","art")]).writable("nullable").initial_option("journal"),
+        Field::new("cellphone","手机").mobile().writable("nullable"),
+        Field::new("citizen","证件").id_card().writable("nullable"),
+        Field::new("region_code","配送地区").options(&[("01","北区"),("0101","一街"),("02","南区"),("0202","二街")])
+            .region(&[("0101","01"),("0202","02")]).writable("nullable").filterable(),
         Field::new("market","区域").options(&[("hz","杭州"),("cn","中国"),("zj","浙江")])
             .cascader(&[("hz","zj"),("zj","cn")]).writable("nullable"),
         Field::new("shade","颜色").color().writable("nullable"),
@@ -59,8 +63,12 @@ def prepare():
         Field::new("visited_on","访问日").kind(FieldType::Date).writable("nullable"),
         Field::new("leaving_on","离开日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable"),
         Field::new("alert_time","提醒时刻").kind(FieldType::Time).writable("nullable"),
+        Field::new("alert_until","提醒截止").kind(FieldType::Time).after_or_equal("alert_time").writable("nullable"),
         Field::new("pieces", "件数").kind(FieldType::Integer).writable("sometimes|integer:strict"),
         Field::new("summary", "摘要").only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string|max:500"),''')
+    sub(p,'    const EXPORT:',"""    const PROTECTED_FIELDS: &'static [&'static str] = &["cellphone","citizen"];
+    const EXPORT:""")
+    sub(p,'f.name != "content"','!matches!(f.name,"content"|"cellphone"|"citizen")')
     sub(p,'Field::new("url",','''Field::new("verified","已核对").checkbox().writable("required|boolean:strict"),
             Field::new("formats","格式").multi_select(2,&[("pdf","PDF"),("epub","EPUB"),("txt","TXT")]).writable("nullable"),
             Field::new("snippet","片段").code().writable("nullable|max:2000"),
@@ -68,6 +76,8 @@ def prepare():
             Field::new("stars","评分").rating().writable("nullable"),
             Field::new("progress","进度").percent(2).writable("nullable"),
             Field::new("expires_at","到期时间").kind(FieldType::UtcDateTime).after_or_equal("verified_at").writable("nullable"),
+            Field::new("from_time","开始").kind(FieldType::Time).writable("nullable"),
+            Field::new("until_time","截止").kind(FieldType::Time).after_or_equal("from_time").writable("nullable"),
             Field::new("verified_at","核对时间").kind(FieldType::UtcDateTime).writable("nullable"),
             Field::new("proof","依据").only_when_required().writable("nullable|required_if:verified,true|string|max:60"),
             Field::new("url",''')
@@ -80,6 +90,9 @@ def prepare():
                     table.text("formats").nullable();
                     table.string("glyph",30).nullable();
                     table.string("catalog",30).nullable();
+                    table.string("cellphone",16).nullable();
+                    table.string("citizen",18).nullable();
+                    table.string("region_code",30).nullable();
                     table.string("market",30).nullable();
                     table.string("shade",7).nullable();
                     table.text("settings_text").nullable();
@@ -88,6 +101,7 @@ def prepare():
                     table.string("visited_on",10).nullable();
                     table.string("leaving_on",10).nullable();
                     table.string("alert_time",8).nullable();
+                    table.string("alert_until",8).nullable();
                     table.boolean("priority").default(false);
                     table.big_integer("pieces").default(1_i64);''')
     p=next(Path('modules/blog/database/migrations').glob('*_create_blog_references.rs'))
@@ -99,6 +113,8 @@ def prepare():
                     table.string("progress",16).nullable();
                     table.string("verified_at",20).nullable();
                     table.string("expires_at",20).nullable();
+                    table.string("from_time",8).nullable();
+                    table.string("until_time",8).nullable();
                     table.boolean("verified").default(false);
                     table.string("proof",60).nullable();''')
 
@@ -131,12 +147,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['catalog']['x-admin-control']['tree_select']==[['art','book'],['design','art']]
     assert form['market']['x-admin-control']['cascader']==[['hz','zj'],['zj','cn']]
     assert form['glyph']['x-admin-control']=='icon_picker' and form['glyph']['enum']==['roles','settings','articles',None]
+    for name,kind in [('cellphone','mobile'),('citizen','id_card')]:
+        assert form[name]['x-admin-control']==kind
+        for op in ['read','write']:
+            assert form[name]['x-admin-'+op]==f'blog.article.fields.{name}.{op}'
+    assert form['region_code']['enum']==['0101','0202',None]
+    assert form['region_code']['x-enum-labels']==['一街','二街']
+    assert form['region_code']['x-admin-region-options'][0]==['01','北区']
+    assert form['region_code']['x-admin-control']['region']==[['0101','01'],['0202','02']]
     assert form['market']['enum']==['hz','cn','zj',None]
     assert form['shade']['pattern']=='^#[a-fA-F0-9]{6}$'
     cost=form['cost']
     assert cost['x-currency']=='CNY' and cost['x-decimal-places']==2 and 'string' in cost['type']
     assert form['weight']['x-decimal-places']==5
     assert form['references']['items']['properties']['progress']['x-percent']=={'minimum':0,'maximum':100}
+    assert form['alert_until']['x-admin-after-or-equal']=='alert_time'
+    assert form['references']['items']['properties']['until_time']['x-admin-after-or-equal']=='from_time'
     clock=form['alert_time']['pattern']
     assert re.fullmatch(clock,'23:59:59') and not re.fullmatch(clock,'24:00:00')
     instant=form['references']['items']['properties']['verified_at']
@@ -167,6 +193,13 @@ with tempfile.TemporaryDirectory() as tmp:
         for invalid in ['{"key":}', '[0,]', {'name':'admin'}, 100]:
             update(422,settings_text=invalid)
         update(422,references=[dict(ref,proof='test',snippet=['no'])])
+        for invalid in ['+123456','1234567890123456','+12-34567','１２３４５６７',1234567]:
+            update(422,cellphone=invalid)
+        for invalid in ['990000200002290010','99000020010229005X','99000020000229001x',1234567,'X'*18,'测'*6]:
+            update(422,citizen=invalid)
+        for invalid in ['01','02','0103',101,['01','0101']]:
+            update(422,region_code=invalid)
+        api.call(resource+'?filter[region_code]=01',expected=422)
         for bad in ['unknown', ['cn','zj','hz'], 1, {'id':'cn'}]:
             update(422,market=bad)
             update(422,catalog=bad)
@@ -194,6 +227,9 @@ with tempfile.TemporaryDirectory() as tmp:
             update(422,formats=invalid)
             update(422,references=[dict(ref,proof='test',formats=invalid)])
         update(422,formats=[])
+        update(422,alert_until='09:00:00')
+        update(422,alert_time='23:59:59',alert_until='00:00:00')
+        update(422,references=[dict(ref,proof='ok',from_time='08:00:00'),dict(ref,proof='later',until_time='09:00:00')])
         update(422,leaving_on='2024-02-29')
         update(422,visited_on='2024-03-01',leaving_on='2024-02-29')
         ref1=dict(ref,proof='test',verified_at='2024-02-29T09:00:00Z')
@@ -207,6 +243,27 @@ with tempfile.TemporaryDirectory() as tmp:
         update(422,visited_on=None)
         update(422,visited_on='2024-03-01')
         assert item()['visited_on']==item()['leaving_on']=='2024-02-29' and item()['revision']==3
+        update(200,cellphone='+12025550121',citizen='99000020000229001X')
+        assert item()['citizen']=='99000020000229001X' and item()['cellphone']=='+12025550121'
+        assert not {'citizen','cellphone'}.intersection(api.call(resource)['data'][0])
+        for name in ('cellphone','citizen'):
+            api.call(resource+f'?filter[{name}]=1234567',expected=422)
+        update(200,cellphone=None,citizen=None)
+        assert item()['cellphone'] is None and item()['citizen'] is None
+        update(200,region_code='0101')
+        assert item()['region_code']=='0101'
+        assert [row['id'] for row in api.call(resource+'?filter[region_code]=0101')['data']]==[key]
+        assert not api.call(resource+'?filter[region_code]=0202')['data']
+        update(200,region_code=None)
+        print('Region leaf codes, ancestors, filters and reset PASS',flush=True)
+        update(200,alert_time='08:59:59',alert_until='09:00:00')
+        update(422,alert_time='09:00:01')
+        update(422,alert_time=None)
+        update(422,alert_until='08:59:58')
+        update(200,alert_until='08:59:59')
+        assert item()['alert_time']==item()['alert_until']=='08:59:59'
+        update(200,alert_time=None,alert_until=None)
+        print('Clock ranges including midnight, locked patches and independent child rows PASS',flush=True)
         update(200,leaving_on=None)
         assert item()['instructions']==['z'*500,'a']
         update(200,visited_on=None,keywords=None,attributes=[],instructions=[])
@@ -262,6 +319,15 @@ with tempfile.TemporaryDirectory() as tmp:
             tree.locator('#catalog').click()
             tree.locator('#catalog').fill('设计')
             page.locator('.ant-select-tree-title:visible').filter(has_text='设计').click()
+            expect(page.locator('#cellphone')).to_have_attribute('type','tel')
+            page.locator('#cellphone').fill('+12025550121')
+            page.locator('#citizen').fill('99000020000229001X')
+            district=page.locator('.ant-form-item:has(#region_code)').last
+            district.locator('#region_code').click()
+            page.locator('.ant-cascader-menu-item:visible').filter(has_text='北区').click()
+            expect(district.locator('.ant-select-selection-item')).to_have_count(0)
+            page.locator('.ant-cascader-menu-item:visible').filter(has_text='一街').click()
+            expect(district).to_contain_text('一街')
             region=page.locator('.ant-form-item:has(#market)').last
             region.locator('#market').click()
             for label in ['中国','浙江','杭州']:
@@ -283,6 +349,8 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(end).to_have_attribute('min','2024-02-29')
             end.fill('2024-03-01')
             page.locator('#alert_time').fill('08:45')
+            expect(page.locator('#alert_until')).to_have_attribute('min','08:45:00')
+            page.locator('#alert_until').fill('08:45:01')
             amount='900719925474099312345.60'
             page.locator('#cost').fill(amount)
             page.locator('#weight').fill('-0.12340')
@@ -341,6 +409,9 @@ with tempfile.TemporaryDirectory() as tmp:
             # 纽约夏令时跳过本地 02:30，这个值在 UTC 中仍然合法。
             when=page.locator('#references_0_verified_at')
             when.fill('2024-03-10T02:30:05')
+            page.locator('#references_0_from_time').fill('00:00')
+            expect(page.locator('#references_0_until_time')).to_have_attribute('min','00:00:00')
+            page.locator('#references_0_until_time').fill('23:59:59')
             until=page.locator('#references_0_expires_at')
             expect(until).to_have_attribute('min','2024-03-10T02:30:05')
             until.fill('2024-03-10T02:30:05')
@@ -370,6 +441,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert created['references'][0]['formats']==['pdf','epub']
             assert sorted(created['formats'])==['epub','pdf']
             assert created['glyph']=='settings'
+            assert created['citizen']=='99000020000229001X' and created['cellphone']=='+12025550121'
+            assert created['region_code']=='0101'
             assert created['market']=='hz' and created['catalog']=='design'
             assert created['shade']=='#fF12ab'
             assert created['references'][0]['commendation']=='useful'
@@ -442,6 +515,13 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(icon).to_contain_text('系统设置')
             icon.locator('.ant-select').hover()
             icon.locator('.ant-select-clear').click()
+            expect(page.locator('#cellphone')).to_have_value('+12025550121')
+            expect(page.locator('#citizen')).to_have_value('99000020000229001X')
+            expect(district).to_contain_text('北区')
+            expect(district).to_contain_text('一街')
+            district.locator('#region_code').click()
+            for label in ['南区','二街']:
+                page.locator('.ant-cascader-menu-item:visible').filter(has_text=label).click()
             expect(region).to_contain_text('中国')
             expect(region).to_contain_text('杭州')
             expect(tree).to_contain_text('设计')
@@ -455,6 +535,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#cost').clear()
             expect(page.locator('#visited_on')).to_have_value('2024-02-29')
             expect(page.locator('#alert_time')).to_have_value('08:45:00')
+            expect(page.locator('#alert_until')).to_have_value('08:45:01')
+            expect(page.locator('#references_0_until_time')).to_have_value('23:59:59')
             expect(when).to_have_value('2024-03-10T02:30:05')
             expect(end).to_have_value('2024-03-01')
             expect(until).to_have_value('2024-03-10T02:30:05')
@@ -486,6 +568,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert row['formats']==['pdf']
             assert row['glyph'] is None
             print('Icon picker initial option, search, glyph, reload and clear PASS',flush=True)
+            assert row['region_code']=='0202'
             assert row['market']=='zj' and row['catalog']=='journal'
             print('Tree select, cascader, initial value, reload and parent change PASS',flush=True)
             assert row['pieces']==0 and row['summary'] is None
@@ -678,7 +761,17 @@ with tempfile.TemporaryDirectory() as tmp:
             api.call(f'roles/{role}/users/{reader_id}','PUT',{},204)
             reader=Client(port,'reader','/api')
             mine=reader.call(resource,'POST',dict(title='Read only',content='Body',priority=False,formats=['pdf']),201)['data']['id']
+            endpoint=f'{resource}/{mine}'
+            sql(f"UPDATE blog_articles SET citizen='99000020000229001X',cellphone='+12025550121' WHERE id={mine}")
+            assert not {'citizen','cellphone'}.intersection(reader.call(endpoint)['data'])
+            extra=['blog.article.update','blog.article.fields.citizen.read']
+            api.call(f'roles/{role}','PUT',dict(name='Reader',abilities=read+extra))
+            visible=reader.call(endpoint)['data']
+            assert visible['citizen']=='99000020000229001X' and 'cellphone' not in visible
+            reader.call(endpoint,'PATCH',dict(citizen=None,versions={str(mine):1}),403)
             api.call(f'roles/{role}','PUT',dict(name='Reader',abilities=read))
+            assert 'citizen' not in reader.call(endpoint)['data']
+            print('Restricted identity fields, formats, read-only role and live revocation PASS',flush=True)
             reader.call(f'{resource}/{mine}','PATCH',dict(priority=True,versions={str(mine):1}),403)
             limited=browser.new_page(locale='en-US')
             limited.goto(url)

@@ -162,6 +162,9 @@ async fn execute<R: Resource>(
         }
         pending.push((id, query));
     }
+    for (id, _) in &pending {
+        R::before_action(user, *id, action.name, values).await?;
+    }
     for (id, query) in pending {
         let input = ActionInput {
             actor: user.clone(),
@@ -169,6 +172,7 @@ async fn execute<R: Resource>(
             values: values.clone(),
         };
         (action.handle)(query, input).await?;
+        write::written::<R>(tx, user, id, Operation::Action(action.name)).await?;
     }
     Ok(())
 }

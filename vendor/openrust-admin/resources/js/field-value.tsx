@@ -12,7 +12,7 @@ export type ListValue = string[] | Pair[]
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -184,8 +184,8 @@ function IconChoice({field,value,onChange,id}:{
         labelRender={({value,label})=>optionLabel(field,value,label??value)}/>
 }
 
-function NestedChoice({field,parents,cascade,value,onChange,id}:{
-    field:ChoiceField;parents:Parents;cascade:boolean;value?:string|null;id?:string;onChange?:(key:string|null)=>void
+function NestedChoice({field,parents,cascade,leafOnly,value,onChange,id}:{
+    field:ChoiceField;parents:Parents;cascade:boolean;leafOnly?:boolean;value?:string|null;id?:string;onChange?:(key:string|null)=>void
 }) {
     const nodes=new Map<string,OptionNode>()
     for(const [key,label] of field.options??[])nodes.set(key,{
@@ -204,7 +204,7 @@ function NestedChoice({field,parents,cascade,value,onChange,id}:{
     // UI 用路径回显，服务端、初始值和条件规则始终使用同一个选项键。
     const path:string[]=[]
     for(let key=value;key&&path.length<nodes.size;key=links.get(key))path.unshift(key)
-    return <Cascader id={id} aria-label={field.label} options={roots} changeOnSelect showSearch
+    return <Cascader id={id} aria-label={field.label} options={roots} changeOnSelect={!leafOnly} showSearch
         value={path} onChange={keys=>onChange?.(keys?.at(-1)??null)}/>
 }
 
@@ -234,6 +234,7 @@ export function controlInput(field:ChoiceField,row?:[string,number]) {
     const control=field.control
     if(typeof control==='object'){
         if('tree_select' in control)return <NestedChoice field={field} parents={control.tree_select} cascade={false}/>
+        if('region' in control)return <NestedChoice field={field} parents={control.region} cascade leafOnly/>
         if('cascader' in control)return <NestedChoice field={field} parents={control.cascader} cascade/>
         if('repeater' in control)return <Repeater label={field.label} max={control.repeater}/>
         if('tags' in control)return <Select mode="tags" maxCount={control.tags} allowClear/>
@@ -242,8 +243,10 @@ export function controlInput(field:ChoiceField,row?:[string,number]) {
             options={control.multi_select.choices.map(([value,label])=>({value,label}))}/>
         if('key_value' in control)return <PairInput label={field.label} max={control.key_value}/>
     }
-    if(typeof field.control==='object'&&'after_or_equal' in field.control&&(field.kind==='date'||field.kind==='utc_date_time'))
+    if(typeof field.control==='object'&&'after_or_equal' in field.control&&(field.kind==='date'||field.kind==='time'||field.kind==='utc_date_time'))
         return <EndInput kind={field.kind} row={row} start={field.control.after_or_equal}/>
+    if(field.control==='mobile')return <Input aria-label={field.label} type="tel" autoComplete="off" maxLength={16}/>
+    if(field.control==='id_card')return <Input aria-label={field.label} autoComplete="off" maxLength={18}/>
     if(field.control==='color')return <ColorInput label={field.label}/>
     if(field.control==='rating')return <Stars label={field.label}/>
     if(typeof field.control==='object'&&'slider' in field.control)return <RangeInput label={field.label} {...field.control.slider}/>

@@ -50,6 +50,7 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
             && r.fields.iter().all(|f| {
                 column(f.name)
                     && f.write_rules.is_some()
+                    && !f.identity()
                     && f.valid_options()
                     && !f.sortable
                     && !f.filterable

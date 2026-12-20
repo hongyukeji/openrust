@@ -22,6 +22,8 @@ impl Resource for Drafts {
     const ABILITY: &'static str = Articles::ABILITY;
     const FIELDS: &'static [Field] = Articles::FIELDS;
     const IMPORT: bool = true;
+    const ACTIONS: &'static [openrust_admin::Action] = Articles::ACTIONS;
+    const BULK_ACTIONS: &'static [&'static str] = Articles::BULK_ACTIONS;
 
     fn scope(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError> {
         Articles::scope(actor, operation)
@@ -57,6 +59,29 @@ impl Resource for Drafts {
         }
         Ok(())
     }
+    async fn before_action(
+        actor: &Value,
+        id: i64,
+        action: &'static str,
+        _: &Value,
+    ) -> Result<(), HttpError> {
+        assert_eq!(actor, &json!(10));
+        assert_eq!(action, "publish");
+        step(if id == 1 {
+            "check first"
+        } else {
+            "check second"
+        });
+        if Db::table("articles")?
+            .r#where("id", "=", id)
+            .r#where("title", "=", "hold")
+            .exists()
+            .await?
+        {
+            return Err(openrust::abort(409).into());
+        }
+        Ok(())
+    }
     async fn after_write(change: &Change) -> Result<(), HttpError> {
         step("written");
         if Db::table("articles")?
@@ -70,6 +95,15 @@ impl Resource for Drafts {
         Ok(())
     }
     async fn after_commit(change: Change) {
+        if matches!(change.operation, Operation::Action("publish")) {
+            assert_eq!(change.actor, 10);
+            step(if change.id == 1 {
+                "first committed"
+            } else {
+                "second committed"
+            });
+            return;
+        }
         assert_eq!(change.actor, 7);
         step("committed");
     }
@@ -196,4 +230,63 @@ async fn authorized_writes_validate_before_save_and_defer_effects_until_commit()
         .assert_ok();
     expect_steps(&["delete", "written", "committed"]);
     assert_eq!(db.table("articles").count().await.unwrap(), 1);
+    db.statement(
+        "INSERT INTO articles(id,title,status,author_id) VALUES (2,'hold','draft',7)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let batch = || write("POST", "/bulk/publish?10", json!({"ids":[2,1]}));
+    app.call(write("POST", "/1/actions/publish?7", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(write("POST", "/bulk/publish?10", json!({"ids":[1,99]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    expect_steps(&[]);
+    app.call(batch()).await.unwrap().assert_status(409);
+    expect_steps(&["check first", "check second"]);
+    db.statement("UPDATE articles SET title='rollback' WHERE id=2", &[])
+        .await
+        .unwrap();
+    app.call(batch()).await.unwrap().assert_status(409);
+    expect_steps(&["check first", "check second", "written", "written"]);
+    assert_eq!(
+        db.table("articles")
+            .r#where("status", "=", "draft")
+            .count()
+            .await
+            .unwrap(),
+        2
+    );
+    db.statement("UPDATE articles SET title='reviewed' WHERE id=2", &[])
+        .await
+        .unwrap();
+    app.call(batch()).await.unwrap().assert_ok();
+    expect_steps(&[
+        "check first",
+        "check second",
+        "written",
+        "written",
+        "first committed",
+        "second committed",
+    ]);
+    assert_eq!(
+        db.table("articles")
+            .r#where("status", "=", "published")
+            .count()
+            .await
+            .unwrap(),
+        2
+    );
+    db.statement("UPDATE articles SET status='draft' WHERE id=1", &[])
+        .await
+        .unwrap();
+    app.call(write("POST", "/1/actions/publish?10", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    expect_steps(&["check first", "written", "first committed"]);
 }

@@ -685,6 +685,10 @@ The resource connection owns the transaction. On creation, `creating` can set se
 
 Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions use a separate transaction managed by the resource dispatcher.
 
+Row and bulk actions also run the write hooks. After checking every target’s scope, state and version, Admin calls `before_action(actor, id, action, values)` in ID order with the validated parameters. A rejection prevents all handlers from starting. After each successful handler, `after_write` receives `Operation::Action(name)` in the transaction. If a later write fails, the whole batch rolls back and `after_commit` does not run. On success, commit hooks run in the same order.
+
+Keep external effects out of validation and transaction hooks. Capture one revision in one place. Blog’s `restore` handler records its source revision and skips the generic revision capture for that action.
+
 ## Display related fields {#relations}
 
 Blog drafts and forum topics use this read-only relationship. Lists, detail pages and exports show the permitted author name. Requests that supply `author` or `author_id` on create or update fail with 422. Changes to a user name apply on the next read without creating a new content revision.
@@ -875,7 +879,7 @@ const FIELDS: &[Field] = &[
 ];
 ```
 
-For two date columns, use `Field::new("leaving_on", "Departure").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")` on the end. Both fields must be writable dates or both UTC timestamps (`UtcDateTime`) in the same form or child row. Use a plain, always visible start field. Neither field can be permission-restricted individually. The end picker follows the start without changing existing input. An end requires a start and can equal it. Clear a nullable end before clearing the start, or submit both as `null` when allowed. A single-field PATCH checks the other column under lock. OpenAPI exposes the start key as `x-admin-after-or-equal`.
+For two date columns, use `Field::new("leaving_on", "Departure").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")` on the end. Choose two writable fields of the same type within a form or child row. Use `Date` for dates, `Time` for clocks on the same day (`HH:mm:ss`), or `UtcDateTime` for UTC instants. Use UTC instants for periods spanning midnight. Use a plain, always visible start field. Neither field can be permission-restricted individually. The end picker follows the start without changing existing input. An end requires a start and can equal it. Clear a nullable end before clearing the start, or submit both as `null` when allowed. A single-field PATCH checks the other column under lock. OpenAPI exposes the start key as `x-admin-after-or-equal`.
 
 Use `Field::new("keywords", "Keywords").tags(8).writable("nullable")` for free tags or `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])` for fixed choices. Both use an ordered array of unique strings. Use `.key_value(8)` for ordered pairs such as `[["lang","en"],["note",""]]`. Repeated keys fail validation even if their values differ. Use a related resource for database records.
 
@@ -884,6 +888,8 @@ For a sequence of short instructions, use `Field::new("instructions", "Steps").r
 For two searchable lists, use `Field::new("formats", "Formats").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`. Move up to two items to the selected side. The API accepts the same array of unique keys as `multi_select()` and rejects unknown or duplicate keys.
 
 Choose a limit from 1 to 100. By default HTTP input is trimmed before validation and empty strings become `null`. Keys and tags must be non-empty, case-sensitive and at most 100 characters without surrounding whitespace or control characters. Pair values accept `null` or up to 500 characters. Use a text column. Compact JSON is limited to 16,000 bytes. HTTP and hooks use arrays directly. Excel cells hold JSON text. Omit a field to keep it, send `[]` to empty it, or `null` for a nullable column. Keep search, sorting and scalar filters off these fields.
+
+Use `Field::new("mobile", "Mobile").mobile().writable("nullable")` for a telephone number and `.id_card()` for an 18-character Chinese resident ID. Declare both in `PROTECTED_FIELDS` and keep them in the form and detail view. The default grid and export exclude these fields. Custom `grid()` implementations must exclude them too. Grant read and write access separately. Users without read access receive no detail value. A phone number takes an optional `+` and 7 to 15 digits. The ID control checks syntax, birth date and check digit (uppercase `X`). It does not verify geography or identity. These controls do not encrypt stored values. Collect only what you need and review storage, history, logging and backups.
 
 Use `Field::new("shade", "Color").color().writable("nullable")` for an RGB color in a seven-character column. Choose a color or type a value such as `#fF12ab`. The text keeps its original case. Clearing an optional color sends `null`. A required brand color cannot be cleared. The API rejects short codes and alpha channels.
 
@@ -937,6 +943,8 @@ const FIELDS: &[Field] = &[
 Use `Field::new("glyph", "Icon").options(&[("roles", "Roles"), ("settings", "Settings")]).icon_picker().writable("nullable")` to pick a workspace icon. Users search by label. The form submits the option key or `null` when cleared. Declared keys without a matching icon use a generic symbol. The server rejects undeclared keys.
 
 Use `tree_select()` for a searchable tree or `cascader()` to choose one level at a time. Declare the fixed text options first, then pass pairs of child and parent keys. Every key without a parent is a root. The tree can have up to 32 levels. The registry rejects unknown keys, repeated parents for a child, cycles and dynamic dictionary bindings. Users can choose any node. Requests and stored records contain one option key, such as `design`. Use `RelationSelect` for choices that require record permissions.
+
+For a service region, replace `.cascader(...)` below with `.region(...)`. Supply a maintained list of codes, labels and child-to-parent pairs. Only leaf codes are valid for initial values, submissions and exact filters. Keep leading zeroes by using strings. OpenAPI lists accepted codes in `enum` and includes the full hierarchy in `x-admin-region-options` and `x-admin-control.region`. The package ships no geography dataset.
 
 ```rust
 use openrust_admin::Field;

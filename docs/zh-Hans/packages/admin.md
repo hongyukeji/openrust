@@ -685,6 +685,10 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 异步 `after_write(&Change)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。树形资源使用相同的写入钩子。自定义动作由框架另外开启事务。
 
+行操作和批量操作也会调用写入钩子。所有目标通过范围、状态和版本检查后，Admin 按编号顺序调用 `before_action(actor, id, action, values)`，传入已验证的参数。任一条拒绝时，所有处理器都不会启动。每条处理器成功后，事务内的 `after_write` 收到 `Operation::Action(name)`。后续写入失败时整批回滚，`after_commit` 不会执行。提交成功后，回调按写入顺序执行。
+
+请勿在校验或事务钩子中触发外部副作用。同一份修订只记录一次。例如博客的 `restore` 在处理器中保存来源版本，通用修订钩子会跳过这个动作。
+
 ## 显示关联字段 {#relations}
 
 博客草稿和论坛主题使用这项只读关联。列表、详情和导出展示有权限查看的作者姓名。新建和更新时传入 `author` 或 `author_id` 都会返回 422。用户改名后，下次读取即显示新姓名，文章和主题的版本号保持不变。
@@ -865,7 +869,7 @@ const FIELDS: &[Field] = &[
 ];
 ```
 
-成对日期的结束列可写成 `Field::new("leaving_on", "离开日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")`。两端在同一表单或同一子行中，必须都是可写日期或都是 UTC 时间点（`UtcDateTime`）。起点用常显的普通字段，两端均不能单独受字段权限保护。终点控件随起点调整下限，保留已有输入。填终点时必须有起点，两者可以相等。先清空可空终点再清起点，或在允许时同时传 `null`。仅更新一端时，服务端加锁读取另一列再校验。OpenAPI 的 `x-admin-after-or-equal` 标明起点列名。
+成对日期的结束列可写成 `Field::new("leaving_on", "离开日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")`。两端在同一表单或同一子行中，必须可写且类型一致。日期用 `Date`，同一天的时刻用 `Time`（`HH:mm:ss`），跨午夜用 UTC 时间点 `UtcDateTime`。起点用常显的普通字段，两端均不能单独受字段权限保护。终点控件随起点调整下限，保留已有输入。填终点时必须有起点，两者可以相等。先清空可空终点再清起点，或在允许时同时传 `null`。仅更新一端时，服务端加锁读取另一列再校验。OpenAPI 的 `x-admin-after-or-equal` 标明起点列名。
 
 用 `Field::new("keywords", "关键词").tags(8).writable("nullable")` 自由添加标签，固定选项用 `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])`。两者接收有序且不重复的字符串数组。`.key_value(8)` 接收 `[["lang","zh"],["note",""]]` 这样的有序键值对。同名键即使值不同也拒绝。数据库实体仍用关联选择。
 
@@ -874,6 +878,8 @@ const FIELDS: &[Field] = &[
 需要双栏穿梭框时，使用 `Field::new("formats", "格式").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`。两侧都可搜索，最多移入两项。接口沿用 `multi_select()` 的键数组，拒绝未知键或重复键。
 
 数量上限可设 1 至 100。默认 HTTP 中间件先去除首尾空白，将空字符串转为 `null`。处理后的键和标签不能为空，区分大小写，最多 100 个字符，禁止首尾空白及控制字符。值可为 `null` 或最多 500 个字符。使用文本列，紧凑 JSON 不超过 16000 字节。HTTP 和钩子直接使用数组，Excel 单元格使用 JSON 文本。局部更新省略字段保留原值，传 `[]` 清空，可空列另可传 `null`。这些字段不参与标量筛选、排序或关键词搜索。
+
+手机号用 `Field::new("mobile", "手机").mobile().writable("nullable")`，18 位中国居民身份证号码用 `.id_card()`。把两列加入 `PROTECTED_FIELDS`，保留在表单和详情中。默认列表和导出排除它们，自定义 `grid()` 也必须排除。分别授予字段读写权限，未获读权限时详情省略整项。手机号接受可选的 `+` 和 7 至 15 位数字。证件号检查数字格式、出生日期与校验位（大写 `X`），不校验行政区划或身份归属。控件不加密存储。仅在确有用途时收集，并审查日志、历史、备份与存储策略。
 
 在长度为 7 的字符串列上使用 `Field::new("shade", "颜色").color().writable("nullable")`。可从色板选择，或手输 `#fF12ab` 这样的 RGB 值，保存时保留大小写。清空可选颜色提交 `null`，后台品牌色必填。接口不接受三位缩写或透明度。
 
@@ -927,6 +933,8 @@ const FIELDS: &[Field] = &[
 用 `Field::new("glyph", "图标").options(&[("roles", "角色"), ("settings", "设置")]).icon_picker().writable("nullable")` 提供可搜索的工作区图标。按名称搜索，保存选项键，清空时提交 `null`。选项键没有对应图标时显示通用图标。服务端拒绝未声明的值。
 
 固定选项可用 `tree_select()` 在树中搜索，或用 `cascader()` 逐层选取。先声明文本选项，再传入成对的子键和父键。没有父键的节点在根层，最多支持 32 层。未知键、一个子项重复指定父项、循环和绑定动态字典都会导致注册失败。每一层都可选，请求和数据库只保存当前节点的键，例如 `design`。需要按记录授权的选项使用 `RelationSelect`。
+
+配送地区如果要求选到末级，把下面的 `.cascader(...)` 换成 `.region(...)`。应用提供并维护代码、名称和父子关系，扩展不内置行政区划数据。初值、提交与等值筛选只接受末级代码。用字符串保留前导零。OpenAPI 的 `enum` 给出可提交的值，`x-admin-region-options` 和 `x-admin-control.region` 给出完整选项与层级。
 
 ```rust
 use openrust_admin::Field;

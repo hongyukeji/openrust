@@ -4,7 +4,40 @@ use super::{
 };
 use openrust::contracts::validation::Validator as _;
 
+use openrust::validation::{RuleContext, RuleFailure};
+
 impl Field {
+    pub(super) fn end_rule(&self, start: &'static str) -> Rule {
+        if self.kind != FieldType::Time {
+            return Rule::after_or_equal(start);
+        }
+        // 纯时刻没有日期或时区，按同一天比较。主表和子行分别使用自己的校验上下文。
+        fn clock(value: &Value) -> Option<jiff::civil::Time> {
+            let s = value.as_str()?;
+            let t = jiff::civil::Time::strptime("%H:%M:%S", s).ok()?;
+            (t.to_string() == s).then_some(t)
+        }
+        Rule::custom(
+            move |context: &RuleContext<'_>, _: &str, value: Option<&Value>| {
+                let Some(end) = value.filter(|v| !v.is_null()) else {
+                    return Ok(vec![]);
+                };
+                let pair = context
+                    .data
+                    .as_value()
+                    .get(start)
+                    .and_then(clock)
+                    .zip(clock(end));
+                if pair.is_some_and(|(from, to)| from <= to) {
+                    return Ok(vec![]);
+                }
+                let mut error = RuleFailure::new("validation.after_or_equal");
+                error.replacements.insert("date".into(), start.into());
+                Ok(vec![error])
+            },
+        )
+    }
+
     fn conditional_rules(&self) -> impl Iterator<Item = Rule> {
         self.write_rules
             .into_iter()
@@ -113,9 +146,7 @@ pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
                             value.to_ascii_lowercase().as_str(),
                             "null" | "true" | "false"
                         )
-                        && source
-                            .options
-                            .is_none_or(|options| options.iter().any(|(key, _)| key == value))
+                        && source.allows_option(value)
                 }
                 // 触发值、请求载荷和锁内读回的值要有相同类型。前端用 JS Number 比较。
                 FieldType::Integer => {
@@ -165,7 +196,7 @@ impl PartialForm {
                 if target.allows_null() {
                     rules.push(Rule::nullable());
                 }
-                rules.push(Rule::after_or_equal(start));
+                rules.push(target.end_rule(start));
             }
             for rule in target.conditional_rules() {
                 let Some((other, _)) = rule.required_if_parameters() else {
