@@ -238,7 +238,7 @@ Docker 方案调研区分开发环境与发布运行环境：Sail／Laradock用�
 
 临时数据库验收使用 `python3 -B scripts/fixtures/postgres_acceptance.py -- <验收命令>`，本地 Docker 须已有 `postgres:18`。入口核对镜像数据目录 `/var/lib/postgresql`（包含 18 的版本化 PGDATA），以 1 GiB tmpfs 承载数据，使用随机回环端口、临时凭据和批次标签。通过同一账号／数据库的 `SHOW server_version_num` 确认 18.x 后，向命令提供 `TEST_POSTGRES_URL`、`REQUIRE_POSTGRES=1` 和 `ACCEPTANCE_POSTGRES_CONTAINER`。不把开发库连接传给会建表／删表的测试。
 
-TLS 真实连接专项使用构建守卫运行 `tests/database/postgres_tls_smoke.py` 或 `tests/database/mysql_tls_smoke.py`。两者默认使用 Rust 1.99.0，可通过 `--toolchain stable` 切换日常工具链。专项测试须显式运行且要求对应 URL，普通测试输出中的 ignored 不计为数据库实测。MySQL 提供 `--client-bin` 后另验双向 TLS 和 Artisan 快照。PostgreSQL 始终验双向 TLS，提供 `--client-bin` 后另验快照恢复。
+TLS 真实连接专项通过构建守卫运行独立验收目标 [database_tls](../../tests/README.md#数据库-tls-与快照)，最低工具链用 Cargo +1.99.0，日常可用 +stable。按文档指定两套原生客户端目录，实际核对 MySQL 两项与 PostgreSQL 三项测试。未指定客户端的基础模式、普通套件的 ignored 或缺少环境变量而提前返回均不能记为完整实测。
 
 现有定向测试读取各自的 URL／REQUIRE 变量，调用时显式映射并精确筛选；未适配 PostgreSQL 的 MySQL 专项不能只改变量后声称通过，也不能将缺变量导致的跳过计作成功。例如：
 

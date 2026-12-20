@@ -17,11 +17,15 @@ pub const MAILPIT: &str =
     "axllent/mailpit@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a";
 const LABEL: &str = "org.openrust.acceptance.run";
 fn docker(args: &[&str]) -> String {
+    docker_env(args, &[])
+}
+fn docker_env(args: &[&str], env: &[(&str, &str)]) -> String {
     let tmp = Scratch::new("docker-output");
     let file = tmp.path().join("result");
     assert!(
         run(
             Command::new("docker")
+                .envs(env.iter().copied())
                 .args(args)
                 .stdout(fs::File::create_new(&file).unwrap()),
             30
@@ -67,22 +71,32 @@ pub struct Service {
 }
 impl Service {
     pub fn start(image: &str, ports: &[u16], args: &[&str]) -> Self {
-        Self::create(image, ports, args, false)
+        Self::create(image, ports, args, false, &[])
     }
     /// Sentinel 将网络地址写入发现结果，本地映射必须与容器端口一致。
     pub fn mirrored(image: &str, ports: &[u16], args: &[&str]) -> Self {
-        Self::create(image, ports, args, true)
+        Self::create(image, ports, args, true, &[])
     }
-    fn create(image: &str, ports: &[u16], args: &[&str], mirrored: bool) -> Self {
+    pub fn configured(image: &str, ports: &[u16], env: &[(&str, &str)]) -> Self {
+        Self::create(image, ports, &[], false, env)
+    }
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+    fn create(
+        image: &str,
+        ports: &[u16],
+        args: &[&str],
+        mirrored: bool,
+        env: &[(&str, &str)],
+    ) -> Self {
+        let (data, mount) = match image {
+            "mysql:8.4" => ("/var/lib/mysql", "/var/lib/mysql:rw,size=1g"),
+            "postgres:18" => ("/var/lib/postgresql", "/var/lib/postgresql:rw,size=1g"),
+            _ => ("/data", "/data:rw,size=128m"),
+        };
         let volumes = inspect(image, "Config.Volumes");
-        assert!(
-            volumes.is_null()
-                || volumes
-                    .as_object()
-                    .unwrap()
-                    .keys()
-                    .all(|key| key == "/data")
-        );
+        assert!(volumes.is_null() || volumes.as_object().unwrap().keys().all(|key| key == data));
         let image = docker(&["image", "inspect", image, "--format", "{{.Id}}"]);
         // 收到终止信号后先按随机标签回收本次实例，再报告中断。
         let interrupted = Arc::new(AtomicBool::new(false));
@@ -109,14 +123,17 @@ impl Service {
             "--label",
             &service.label,
             "--tmpfs",
-            "/data:rw,size=128m",
+            mount,
         ];
         for port in &publish {
             argv.extend(["-p", port]);
         }
+        for (name, _) in env {
+            argv.extend(["--env", *name]);
+        }
         argv.push(&image);
         argv.extend_from_slice(args);
-        service.id = docker(&argv);
+        service.id = docker_env(&argv, env);
         assert_eq!(service.containers(), service.id);
         check_tmpfs(&service.id);
         service

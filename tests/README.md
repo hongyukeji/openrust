@@ -186,3 +186,14 @@
 ```
 
 默认和启用 `package` 两种宿主均由测试构建。还可通过 `PACKAGE_PROBE_EXCLUDED` 传入其他关闭模式的宿主，使用平台 PATH 分隔符。每个关闭模式都要检查残留包清单下路由、命令和资源不可用，再核对重新发现结果为空。
+
+### 数据库 TLS 与快照
+
+[database_tls](acceptance/tests/database_tls.rs) 共用同一个框架测试程序，使用本地 Docker 的 `mysql:8.4` 和 `postgres:18`，分别启动回环端口及独占内存数据目录。在隔离源码中执行，两个变量换成包含 MySQL 8.4 的 mysql、mysqldump 和 PostgreSQL 18 的 pg_dump、pg_restore、psql 的目录。MySQL 需要支持 `--ssl-mode` 的原生客户端。
+
+```sh
+TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postgresql/bin \
+  ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test database_tls -- --test-threads=1 --nocapture
+```
+
+按需在 `--` 后追加 `mysql` 或 `postgres` 单独筛选。完整检查应有五个实际通过的框架用例。未指定客户端目录时仅验 MySQL 证书链与服务器身份、PostgreSQL 传输模式和双向 TLS。完整模式另验 MySQL 双向 TLS 与 Artisan 快照、PostgreSQL 的 SQL 和归档恢复。拒连端点用于验证失败和切换行为，预期失败的转储不能留下快照文件。

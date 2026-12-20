@@ -345,6 +345,7 @@ dependencies = [
 name = "openrust-acceptance"
 version = "0.0.0"
 dependencies = [
+ "form_urlencoded",
  "getrandom",
  "hostname",
  "redis",
@@ -352,6 +353,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "signal-hook",
+ "socket2",
  "tokio",
  "uuid",
 ]
