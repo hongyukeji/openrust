@@ -46,3 +46,4 @@
 本轮从 165 个 Python 文件起算，按各批实际删除或新增单列。上表保留首轮交接基线。
 
 - 环境文件（2 个）。macOS 隔离快照上对照旧入口和 `--test environment`，独立消费者均通过原 30 项，含多进程锁测试。两版均实跑 `install:init --extensions=grpc --without-migration --no-interaction`，核对原始变量引用、注释、单个应用密钥和锁文件。新入口每次另建应用副本。对比 `--prepare-only` 生成的清单、4 个正式模块及测试文件一致。独立清单格式、严格 Clippy 通过，Rust 1.99.0 编译该测试通过，未复验原生 Windows。参见[跨平台入口](environment-file/README.md)。
+- Settings（2 个 Rust 迁移、1 个工程夹具归位）。旧版安装开关、SQLite 教程基线通过。新版应用两种构建验证包发现、按需建表、字段、回滚和数据保留，缓存配置后实测 HTTP 健康检查及关停。共 2 次应用测试与关联的 13 项 HTTP 回归通过。直接从三语教程提取的消费者分别通过 SQLite、隔离 MySQL 8.4 和 PostgreSQL 18，共 9 项。MySQL 路径同时实测 Redis 8 的创建、就绪与回收，不据此推断全部 Redis 协调场景已复验。容器和信号编排保留在 `scripts/fixtures/settings_coordination.py`，参见 [Settings 入口](../../../tests/README.md#settings)。

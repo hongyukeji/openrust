@@ -56,3 +56,13 @@
 新增行为回归采用 Rust。通用工程脚本放在根 [scripts/](../scripts/)，守卫及交付检查的自测与脚本放在一起。包内部测试归所属 crate。功能目录下的独立 Rust 测试在根 [Cargo.toml](../Cargo.toml) 注册 `[[test]]`，以文件名去掉 `.rs` 为目标名，沿用 `cargo test --test <名称>`。上面的 `rust_naming.py` 会核对 Cargo 是否发现了这些目标及其路径。不要把独立测试直接并入一个进程。自动发现的 `unit/main.rs` 和 `feature/main.rs`、库内 `unit/mod.rs` 分别保留原入口。
 
 历史账本中的命令对应当时提交。当前版本将 `tests/build_guard.py` 和原 `tests/tooling/build_guard.py` 换成 `scripts/build_guard.py`，数据库夹具放在 `tests/database/`。`admin_*`、`moderation_*`、`webhooks_*` 分别移入对应目录并去掉前缀。后台个人资料脚本为 `admin/account_profile.py`。
+
+### Settings
+
+分别运行应用测试的开关模式。三语教程从当前候选快照提取，默认使用 SQLite。将下面的 `mysql` 换成 `pgsql` 或 `sqlite` 可切换数据库，`--redis` 按需添加。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test settings_install
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test settings_install --features settings
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B scripts/fixtures/settings_coordination.py --driver mysql --redis -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test tutorials settings -- --nocapture
+```

@@ -277,3 +277,62 @@ fn request_kernel_and_database_validation() {
     }
     verify(&source, "openrust-framework", &[], &[("request", code)]);
 }
+
+/// 保留带 ignore 等属性的 Rust 示例。缺失和重复都应中止验收。
+fn rust_snippet<'a>(text: &'a str, token: &str) -> &'a str {
+    let mut found = text
+        .split("```rust")
+        .skip(1)
+        .map(|example| {
+            example
+                .split_once('\n')
+                .unwrap()
+                .1
+                .split_once("```")
+                .expect("未闭合的 Rust 示例")
+                .0
+        })
+        .filter(|body| body.contains(token));
+    let code = found.next().unwrap_or_else(|| panic!("缺少示例 {token}"));
+    assert!(found.next().is_none(), "重复示例 {token}");
+    code
+}
+
+#[test]
+fn settings() {
+    let source = source();
+    let chapter_for = |locale| chapter(&source, locale, "packages/settings");
+    let text = chapter_for("en");
+    let site_token = "pub(crate) struct SiteSettings";
+    let boot_token = "fn boot<'a>";
+    let site = rust_snippet(&text, site_token);
+    let provider = rust_snippet(&text, boot_token);
+    let (imports, method) = provider.split_at(provider.find(boot_token).unwrap());
+    let mut code = include_str!("tutorials/settings.rs")
+        .replace("// DOC site", site)
+        .replace("// DOC imports", imports)
+        .replace("// DOC boot", method);
+    for (locale, module) in LANGUAGES {
+        let text = chapter_for(locale);
+        assert_eq!(rust_snippet(&text, site_token), site, "{locale}");
+        assert_eq!(rust_snippet(&text, boot_token), provider, "{locale}");
+        let operations = [
+            "let current = settings.get().await;",
+            r#"settings.lock("title").await?;"#,
+            "let mut transaction =",
+            "let handler = manager.on_change",
+        ]
+        .map(|token| rust_snippet(&text, token))
+        .concat();
+        code.push_str(
+            &include_str!("tutorials/settings_consumer.rs")
+                .replace("tutorial_LOCALE", &format!("tutorial_{module}"))
+                .replace("// DOC operations", &operations)
+                .replace(
+                    "// DOC forget",
+                    rust_snippet(&text, r#"manager.forget_handler("site", handler).await;"#),
+                ),
+        );
+    }
+    verify(&source, "openrust-settings", &[], &[("settings", code)]);
+}

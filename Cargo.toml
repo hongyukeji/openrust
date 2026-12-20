@@ -289,6 +289,10 @@ name = "environment_file"
 path = "tests/configuration/environment_file.rs"
 
 [[test]]
+name = "settings_install"
+path = "tests/configuration/settings_install.rs"
+
+[[test]]
 name = "environment_lifecycle"
 path = "tests/configuration/environment_lifecycle.rs"
 

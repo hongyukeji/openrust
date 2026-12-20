@@ -7,13 +7,19 @@ use std::{
 };
 
 pub struct Server {
-    child: Child,
+    pub(super) child: Child,
     pub address: SocketAddr,
 }
 
 impl Server {
     pub fn launch(command: &mut Command) -> Self {
-        let address = TcpListener::bind("127.0.0.1:0")
+        // 预先缓存过配置时，必须使用写入缓存的同一个端口。
+        let port = command
+            .get_envs()
+            .find(|(name, _)| *name == "APP_PORT")
+            .and_then(|(_, port)| port)
+            .map_or(0, |value| value.to_str().unwrap().parse::<u16>().unwrap());
+        let address = TcpListener::bind(("127.0.0.1", port))
             .unwrap()
             .local_addr()
             .unwrap();
