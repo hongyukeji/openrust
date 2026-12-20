@@ -6,6 +6,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 授权菜单暗色全页 {#dark-pages}
+
+macOS ARM，基于 `968662ecc` 加本批测试。守卫 admin-forum-final，隔离 host143 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture`。管理员在 Admin + Blog + Forum 临时 SQLite 站点实际登录、切换暗色并枚举已授权菜单。1440×900 和 390×900 各打开 40 页。逐一核对 HTTP 200、无异常子请求、主区名称和非空正文、暗色样式、加载结束、无错误面板、文档不横向溢出，未收集到浏览器异常。浅色入口见[工作区导航](#workspace-progress)。另验三种布局、18 种登录语言、抽屉、博客和论坛操作、失败重试及撤权。验收包格式及相关目标严格 Clippy、根 --final-checks 均退出 0。日志见 target/tmp/admin-relations 的 links206.log、nested206.log、strict206.log。范围仅限此组合的可见页面，未覆盖另装模块、物理设备、其他浏览器和人工视觉评审，仍须 R7 联验。
+
 ## 2026-12-21 快速创建与主题覆盖 {#quick-create}
 
 macOS ARM，基于 `93c467b33` 和本批修改。构建守卫 admin-forum-final，隔离源码 host143，临时 SQLite、文件会话和 Chromium。命令均退出 0。
@@ -2031,7 +2035,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-UI.04 | 刷新恢复标签 | 功能通过 | [`17b3af502` 实测](#tab-restoration) |
 | ADM-UI.05 | 页面进度及滚动还原 | 功能通过 | [`47d5667b2` 实测](#workspace-progress) |
 | ADM-UI.06 | 键盘与触屏详情 | 功能通过 | [`3dbe94cb1` 实测](#record-grid) |
-| ADM-UI.07 | 移动端与暗色全页 | 待验 | 待核对实现和运行证据。 |
+| ADM-UI.07 | 移动端与暗色全页 | 功能通过 | [`968662ecc` 实测](#dark-pages) |
 
 ### [FD 03.01 基础字段](../plans/admin.md#adm-fd-01)
 

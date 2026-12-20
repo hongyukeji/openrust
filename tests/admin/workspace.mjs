@@ -126,7 +126,40 @@ try {
     await grid.waitFor()
     await progress.waitFor({state:'detached'})
     console.log('并发请求、失败及重试时页面加载指示通过')
+    await darkPages(page)
     assert.deepEqual(errors,[])
 } finally {
     await browser.close()
+}
+
+// 以授权菜单为准，新模块加入后也要经过窄屏与桌面暗色检查。
+async function darkPages(page) {
+    const failures=[]
+    page.on('response',r=>{if(r.status()>=400) failures.push([r.status(),r.url()])})
+    const rail=page.locator('.rail')
+    const groups=rail.locator('.ant-menu-submenu-title')
+    await groups.first().waitFor()
+    for(const group of await groups.all()) {
+        if(await group.getAttribute('aria-expanded')!=='true') await group.click()
+    }
+    const links=await rail.locator('.ant-menu-item a').evaluateAll(nodes=>nodes.map(a=>[a.getAttribute('href'),a.textContent]))
+    assert.equal(new Set(links.map(([url])=>url)).size,links.length)
+    assert(links.length>=40)
+    for(const name of ['blog-articles','forum-topics','settings','roles']) assert(links.some(([url])=>url.split('?')[0]==='/admin/'+name))
+    for(const width of [1440,390]) {
+        await page.setViewportSize({width,height:900})
+        for(const [href,label] of links) {
+            assert(href.startsWith('/admin'))
+            const response=await page.goto(origin+href,{waitUntil:'networkidle'})
+            assert.equal(response.status(),200,href)
+            const main=page.locator('.ant-app.dark main.page-body')
+            await main.waitFor()
+            assert.equal(await main.getAttribute('aria-label'),label,href)
+            assert((await main.innerText()).trim(),href)
+            assert.equal(await main.locator('.ant-skeleton:visible,.ant-spin-spinning:visible,.ant-alert-error,.ant-result-error,.ant-result-403').count(),0,href)
+            assert(await main.evaluate(node=>getComputedStyle(node).colorScheme==='dark'&&document.documentElement.scrollWidth<=innerWidth),href)
+            assert.deepEqual(failures,[])
+        }
+        console.log(width,links.length,'个暗色菜单页面标题、正文、请求和视口通过')
+    }
 }

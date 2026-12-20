@@ -537,7 +537,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-UI.04 | 刷新恢复标签 | P0 | 功能通过 | UI 01.03 | R2 | ADM-BOOT.01 | B01、B07 | `panel/` | 成员 |
 | ADM-UI.05 | 页面进度及滚动还原 | P0 | 功能通过 | UI 01.03 | R2 | ADM-BOOT.01 | B01、B07 | `panel/` | 成员 |
 | ADM-UI.06 | 键盘与触屏详情 | P0 | 功能通过 | UI 01.03 | R2 | ADM-BOOT.01 | B01、B07 | `panel/` | 成员 |
-| ADM-UI.07 | 移动端与暗色全页 | P0 | 待验 | UI 01.03 | R2 | ADM-BOOT.01 | B01、B07 | `panel/` | 成员 |
+| ADM-UI.07 | 移动端与暗色全页 | P0 | 功能通过 | UI 01.03 | R2 | ADM-BOOT.01 | B01、B07 | `panel/` | 成员 |
 
 ### FD 03.01 基础字段 {#adm-fd-01}
 

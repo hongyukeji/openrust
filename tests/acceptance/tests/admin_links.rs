@@ -19,7 +19,8 @@ fn resource_links_respect_identity_and_current_permissions() {
         .current_dir(&source)
         .arg("tests/admin/workspace.mjs")
         .arg(format!("http://{}", server.address));
-    assert!(run(&mut workspace, 60).success());
+    // 暗色模式在两种视口下逐页等待真实接口和资产加载。
+    assert!(run(&mut workspace, 240).success());
 
     let mut check = Command::new("node");
     check
