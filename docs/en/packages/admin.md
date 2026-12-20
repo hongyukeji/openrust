@@ -298,6 +298,8 @@ POST only the latest `revision` to `/settings/ui_sms/send-test`, up to three req
 
 ## Navigation and theme {#navigation}
 
+If a resource definition fails to load, the panel identifies the resource and shows the HTTP status when available. Use the request ID from the response (`X-Request-Id`) to find the related log entries. For a missing page, return to the dashboard or go back if you navigated within the panel. Once the connection or service recovers, choose **Retry** to reload the resource definition. This does not resubmit a form.
+
 Choose **Create** in the blog tag or forum board list. If you submit an empty form, the drawer highlights required fields. Saving refreshes the list with its current filters. The new record appears only if it matches those filters.
 
 The bell opens your inbox. The account menu contains your profile, password, recent activity, preferences and sign-out, subject to availability and permissions. Set `"personal_pages": ["todos"]` in the `admin` configuration to put a registered personal task resource in this menu. `GET /menus` marks visible personal items with `personal: true`. The host controls placement. This setting neither grants access nor scopes records. Restrict reads and writes to the current user in the resource.

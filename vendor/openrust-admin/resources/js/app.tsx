@@ -19,7 +19,7 @@ import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { type ButtonProps, Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Timeline, Typography, theme } from 'antd'
-import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
+import { failureText, loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import { controlInput, fieldDefaults, fieldValue, optionLabel, inputType, requiredRule, type ValueField, type ListValue } from './field-value'
@@ -76,7 +76,7 @@ type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; l
 let csrf = ''
 
 class RequestError extends Error {
-    constructor(message: string, public fields?: Result<unknown>['errors'], public status?:number) { super(message) }
+    constructor(message: string, public fields?: Result<unknown>['errors'], public status?:number, public requestId?:string) { super(message) }
 }
 
 // 宿主密码确认要写入会话。先前的并发读取若在其后保存旧会话，会覆盖确认时间。
@@ -147,9 +147,15 @@ async function sendRequest<T>(path: string, method: string, body?: unknown): Pro
         body: body instanceof FormData ? body : JSON.stringify(body),
     })
     if (response.status === 204) return { data: undefined as T, message: '' }
-    const result = await response.json() as Result<T>
     if (response.status===401 && path!=='session' && path!=='login')window.dispatchEvent(new Event('admin-session-ended'))
-    if (!response.ok) throw new RequestError(result.message, result.errors, response.status)
+    // 沿用框架请求编号。网关错误和调试响应可能包含内部信息，禁止将正文带入提示。
+    const id = response.headers.get('x-request-id') ?? ''
+    const requestId = /^[a-zA-Z0-9._:-]{1,128}$/.test(id) ? id : undefined
+    const failure = () => new RequestError(failureText.failed, undefined, response.status, requestId)
+    if (response.status >= 500) throw failure()
+    let result:Result<T>
+    try { result = await response.json() } catch { throw failure() }
+    if (!response.ok) throw new RequestError(result?.message || failureText.failed, result?.errors, response.status, requestId)
     return result
 }
 
@@ -2447,12 +2453,29 @@ function ToolPage({schema}:{schema:CustomPage}) {
     </Space>
 }
 
+function ReadFailure({error,area,retry}:{error:Error;area:string;retry:()=>void}) {
+    const {status,requestId}=error instanceof RequestError?error:{status:undefined,requestId:undefined}
+    const missing=status===404
+    const back=history.state?.adminPosition>0
+    return <Alert className="read-failure" type={missing?'warning':'error'}
+        title={missing?failureText.missing:status?error.message:failureText.offline}
+        description={<Space orientation="vertical">
+            <span>{area}{status && ` · HTTP ${status}`}</span>
+            {requestId && <Typography.Text copyable={{text:requestId}}>{failureText.id} {requestId}</Typography.Text>}
+            <Space wrap>
+                {back&&<Button onClick={()=>history.back()}>{failureText.back}</Button>}
+                <Button href={pageUrl('')}>{text.home}</Button>
+                {!missing && status!==403 && <Button type="primary" onClick={retry}>{text.retry}</Button>}
+            </Space>
+        </Space>}/>
+}
+
 function ResourcePage({resource,user,item}:{resource:string;user:number;item?:MenuItem}) {
     const [schema,setSchema]=useState<Schema|CustomPage>()
-    const [error,setError]=useState('')
+    const [error,setError]=useState<Error>()
     const [revision,reload]=useState(0)
     function refreshSchema() {
-        setError('')
+        setError(undefined)
         reload(n=>n+1)
     }
     useEffect(()=>{
@@ -2460,11 +2483,11 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
         request<Schema|CustomPage>(`schemas/${resource}`).then(({data})=>{
             if(active)setSchema(data)
         }).catch(e=>{
-            if(active){setSchema(undefined);setError(e.message)}
+            if(active){setSchema(undefined);setError(e)}
         })
         return ()=>{active=false}
     },[resource,revision])
-    if(error)return <Alert type="error" title={error} action={<Button onClick={refreshSchema}>{text.retry}</Button>}/>
+    if(error)return <ReadFailure error={error} area={item?.label??resource} retry={refreshSchema}/>
     if(!schema)return <Spin delay={200}/>
     if('blocks' in schema)return <ToolPage key={schema.resource} schema={schema}/>
     return <ResourceTable refreshSchema={refreshSchema} key={user+'.'+schema.resource} schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
@@ -2550,7 +2573,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
     const [personalActivity,setPersonalActivity]=useState(false)
     const [managesScopes,setManagesScopes]=useState(false)
     const [metadata,setMetadata]=useState<PermissionLabels>({})
-    const [error, setError] = useState('')
+    const [error, setError] = useState<Error>()
     useEffect(()=>{
         const connected=()=>{void refreshInbox()}
         connected()
@@ -2575,11 +2598,11 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
                 }
                 for(const key of pages.current.keys())if(key&&!keys.has(key))pages.current.delete(key)
                 persistPages(pageStorage.current,pages.current)
-                setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
+                setError(undefined);setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
             }).catch(e=>{
                 if(!active)return
-                setError(e.message)
-                if(e.status===403)refreshSession().catch(err=>{if(active)setError(err.message)})
+                setError(e)
+                if(e.status===403)refreshSession().catch(err=>{if(active)setError(err)})
             })
         return ()=>{active=false}
     },[resource,revision])
@@ -2701,7 +2724,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={forget}/>}</div>}
             <PendingForms.Provider value={pending}>
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
-            {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+            {error ? <ReadFailure area={nav.consoleLabel} error={error} retry={()=>setRevision(n=>n+1)}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox} menus={navigation}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :

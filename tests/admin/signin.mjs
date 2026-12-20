@@ -95,9 +95,66 @@ INSERT INTO admin_role_users(role_id,user_id) SELECT role_id,2 FROM admin_role_u
     await grid.waitFor()
     assert.equal((await (await context.request.get(api+'me')).json()).data.id,2)
     assert.deepEqual(writes,[status])
+    await checkFailures(page,origin)
     assert.deepEqual(errors,[])
     console.log('菜单撤权清标签、拒绝页退出和切换账号通过')
 } finally {
     await browser.close()
     db.close()
+}
+
+// 404 使用真实未注册资源。服务故障与断网仅拦截一条只读请求。
+async function checkFailures(page,origin) {
+    const issue=page.locator('.read-failure')
+    const dashboard=issue.getByRole('link',{name:'Dashboard',exact:true})
+    const missing=page.waitForResponse(r=>r.url().includes('/schemas/missing-page'))
+    await page.goto(origin+'/admin/missing-page?locale=en&return=https://example.invalid')
+    const response=await missing
+    assert.equal(response.status(),404)
+    await issue.getByText('Page not found').waitFor()
+    const requestId=response.headers()['x-request-id']
+    assert(requestId)
+    assert((await issue.innerText()).includes(requestId))
+    assert.equal(await issue.getByRole('button',{name:'Retry'}).count(),0)
+    await dashboard.click()
+    await page.waitForURL(url=>url.origin===origin && url.pathname==='/admin')
+    await page.locator('.workspace').waitFor()
+    const url='**/api/admin/v1/schemas/forum-topics*'
+    let attempt=0
+    await page.route(url,route=>{
+        assert.equal(route.request().method(),'GET')
+        attempt++
+        if(attempt===1)return route.fulfill({status:503,headers:{'X-Request-Id':'fixture:read-503'},json:{message:'STACK_PRIVATE',trace:['hidden']}})
+        if(attempt===2)return route.abort('internetdisconnected')
+        if(attempt===3)return route.fulfill({status:502,contentType:'text/html',body:'STACK_PRIVATE'})
+        return route.continue()
+    })
+    await page.goto(origin+'/admin/forum-topics?locale=en',{waitUntil:'networkidle'})
+    await issue.getByText('Service temporarily unavailable').waitFor()
+    assert.match(await issue.innerText(),/HTTP 503/)
+    assert.match(await issue.innerText(),/fixture:read-503/)
+    const retry=issue.getByRole('button',{name:'Retry',exact:true})
+    const layout=await page.locator('.workspace').elementHandle()
+    assert(!((await page.locator('body').innerText()).includes('STACK_PRIVATE')))
+    await retry.click()
+    await issue.getByText('Cannot reach the server. Check your connection.').waitFor()
+    assert(!(await issue.innerText()).includes('fixture:read-503'))
+    await retry.click()
+    await issue.getByText(/HTTP 502/).waitFor()
+    assert(!((await page.locator('body').innerText()).includes('STACK_PRIVATE')))
+    await retry.click()
+    await page.locator('.resource-grid').waitFor()
+    assert.equal(attempt,4)
+    assert(await layout.evaluate(el=>el.isConnected))
+    await page.unroute(url)
+    await page.setViewportSize({width:1280,height:800})
+    const home=page.locator('aside a[href^="/admin?"]').first()
+    await page.route('**/api/admin/v1/menus*',route=>route.abort('internetdisconnected'),{times:1})
+    await home.click()
+    await issue.getByText('Cannot reach the server. Check your connection.').waitFor()
+    await issue.getByRole('button',{name:'Go back',exact:true}).click()
+    await page.waitForURL(u=>u.pathname==='/admin/forum-topics')
+    await page.locator('.resource-grid').waitFor()
+    assert(await layout.evaluate(el=>el.isConnected))
+    console.log('未知资源安全返回、故障编号、断网和局部重试通过')
 }

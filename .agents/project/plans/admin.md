@@ -768,9 +768,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-L01.01 | 密码与限流 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
-| ADM-L01.02 | 短信验证码 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
-| ADM-L01.03 | 邮箱验证码 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
-| ADM-L01.04 | 登录方式组合与单选隐藏 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
+| ADM-L01.02 | 短信验证码 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/login_code.rs` | 访客 |
+| ADM-L01.03 | 邮箱验证码 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/login_code.rs` | 访客 |
+| ADM-L01.04 | 登录方式组合与单选隐藏 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.05 | 宿主第三方登录 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.06 | 通行密钥与二次挑战隔离 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.07 | 忘记密码与图形验证 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
@@ -793,9 +793,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-L03.01 | 404与安全返回 | P1 | 待验 | L03 01.03 | R3 | ADM-L01.01 | U06、跨账号 | `panel/` | 成员 |
-| ADM-L03.02 | 故障编号及堆栈隐藏 | P1 | 待验 | L03 01.03 | R3 | ADM-L01.01 | U06、跨账号 | `panel/` | 成员 |
-| ADM-L03.03 | 断网后局部重试 | P1 | 待验 | L03 01.03 | R3 | ADM-L01.01 | U06、跨账号 | `panel/` | 成员 |
+| ADM-L03.01 | 404与安全返回 | P1 | 功能通过 | L03 01.03 | R3 | ADM-L01.01 | U06、跨账号 | `../resources/js/app.tsx` | 成员 |
+| ADM-L03.02 | 故障编号及堆栈隐藏 | P1 | 功能通过 | L03 01.03 | R3 | ADM-L01.01 | U06、跨账号 | `../resources/js/app.tsx` | 成员 |
+| ADM-L03.03 | 断网后局部重试 | P1 | 功能通过 | L03 01.03 | R3 | ADM-L01.01 | U06、跨账号 | `../resources/js/app.tsx` | 成员 |
 
 ### W01 07.01 · 控制台 {#adm-w01-01}
 
@@ -826,7 +826,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-P01.01 | 头像裁剪 | P1 | 待验 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
+| ADM-P01.01 | 头像裁剪 | P1 | 功能通过 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/media.rs` | 成员 |
 | ADM-P01.02 | 资料保存与宿主只读 | P1 | 待验 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
 | ADM-P01.03 | 修改标识后重新验证 | P1 | 待验 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
 
@@ -837,7 +837,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-P02.01 | 校验当前密码与更新 | P1 | 待验 | P02 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/security.rs` | 成员 |
-| ADM-P02.02 | 保留本会话退出其他设备 | P1 | 待验 | P02 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/security.rs` | 成员 |
+| ADM-P02.02 | 保留本会话退出其他设备 | P1 | 功能通过 | P02 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
 
 ### P03 06.04 · 设备与安全 {#adm-p03-01}
 
@@ -845,7 +845,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-P03.01 | 本人设备逐台撤销 | P1 | 待验 | P03 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/security.rs` | 成员 |
+| ADM-P03.01 | 本人设备逐台撤销 | P1 | 功能通过 | P03 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
 | ADM-P03.02 | 二次验证启停 | P1 | 功能通过 | P03 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/security.rs` | 成员 |
 | ADM-P03.03 | 恢复码轮换 | P1 | 功能通过 | P03 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/security.rs` | 成员 |
 
@@ -902,7 +902,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-U01.02 | 详情和标识维护 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.03 | 组织树与多条件查询 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.04 | 重置密码 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
-| ADM-U01.05 | 设备与强退 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
+| ADM-U01.05 | 设备与强退 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 管理员 |
 | ADM-U01.06 | 跨页启禁 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.07 | 授权导出 | P1 | 待开发 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.08 | 撤销后台身份保留内容 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |

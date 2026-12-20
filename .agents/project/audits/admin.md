@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 读取故障、验证码与设备 {#read-recovery}
+
+基线 `6cfdc8716` 加本批修改，macOS 隔离源码和 SQLite。参照[固定版错误响应](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/errors.md)和[组件库异常页](https://ant.design/components/result/)，沿用框架 `RequestId`、工作区历史及现有 Alert。浏览器不显示 5xx 正文，保留校验错误和 401 处理。下列命令从构建守卫运行，日志在 `target/tmp/admin-relations/`。
+
+- L03.01～03。`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links login_restores -- --nocapture` 成功退出 0（`signin210.log`）。`signin.mjs` 第二个管理员打开不存在的资源，页面外壳加载，实际 schema 请求 404，显示响应中的编号、没有重试按钮，忽略外部返回参数，回到本站工作台。390px 下仅拦截论坛定义的 GET，依次注入带内部堆栈的 503、断网和 HTML 502。显示模块、状态与合法请求编号，未泄露正文，断网后无旧编号，第四次读取恢复，原工作区 DOM 仍连接。1280px 站内切页阻断菜单读取，返回上页还原论坛。网络故障和网关错误为浏览器拦截，未在生产环境停机。
+- L01.02。在未改动的后端 `f2c54471b` 上，`cargo test --locked -p openrust-admin --all-features --test session` 退出 0（`session209.log`，36 通过，2 手工预览忽略）。`settings::sms_login_binds_the_code_to_the_session_and_checks_access_again` 仅短信模式屏蔽密码，隔离通知通道接收六位码，重复发码 429、跨会话和停用后提交均 401，恢复后登录并轮换令牌，旧会话重放拒绝。未发真实短信。
+- L01.03、04。构建 `cargo build --locked --no-default-features --features admin,blog,forum --bin main` 后 `python3 -B tests/admin/install.py --binary "$CARGO_TARGET_DIR/debug/main" --module blog --module forum --database-sessions --database-queue --browser` 退出 0（`otp-final210.log`）。安全设置启用邮件后 390px 从密码切至邮件，实际接收本地 SMTP 六位码进入后台，核对审计不含验证码、依赖保护、仅邮件登录方式与密码恢复。单密码不显示切换见 `signin210.log`，仅短信、标识组合与操作者最后可用方式保护见 `session209.log`。未连接外部 SMTP。
+- 同一安装套件实测 P01.01 裁剪私有媒体、保存头像 204、个人菜单和资料显示 PNG，品牌接口 404，移除后旧地址 404。P02.02 错密退出其他设备 422、正确凭据 204，保留本人单一会话，旧客户端 401 并有审计。P03.01 三台会话中按名称确认密码撤销一台，余两台、目标 401，混合 Guard 设备拒绝操作。U01.05 管理员确认后强退 Reader，返回撤销一台、其他变化零，列表更新，Reader 再请求 401；匿名访问设备 401。未将个人改密、找回密码或双因素流程计入上述设备项。
+- `npm --prefix vendor/openrust-admin/resources/js run build`、全仓 `--final-checks` 退出 0，`ui210.log`、`strict210.log`。安装套件验证上传出错不回显 503 内容，仅重试失败文件。守卫内先编译 `blog,forum` 保存为独立 API 制品，再编译 `admin,blog,forum`，`python3 -B tests/admin/relations.py <UI制品> --driver sqlite --api-binary <API制品>` 退出 0（`joint210.log`），行展开 503 时无内部消息、无旧详情，重试恢复原关联数据。三语正文、站点、每个基址 7122 个链接与桌面和移动视口均通过（`docs210.log`）。同步 `ae063a452` 的独立 Webhook 测试后，复跑登录恢复及全仓检查仍退出 0（`rebase210.log`、`strict-final210.log`）。未重测生产代理、实体终端或多库。
+
 ## 2026-12-21 登录与撤权恢复 {#signin-recovery}
 
 基线 `f2c54471b` 加本批改动。复核[固定版会话认证](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[面板准入](https://filamentphp.com/docs/5.x/users/overview)与[认证限流](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)。原先已登录但失去准入的用户刷新后只收到纯文本 403。现在 `panel/ui.rs` 以 403 交付公开登录页、禁止缓存，仍由服务端校验资源请求，JSON 维持 403。页面提供退出与站内首页入口。
@@ -2256,9 +2266,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-L01.01 | 密码与限流 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
-| ADM-L01.02 | 短信验证码 | 待验 | 待核对实现和运行证据。 |
-| ADM-L01.03 | 邮箱验证码 | 待验 | 待核对实现和运行证据。 |
-| ADM-L01.04 | 登录方式组合与单选隐藏 | 待验 | 待核对实现和运行证据。 |
+| ADM-L01.02 | 短信验证码 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
+| ADM-L01.03 | 邮箱验证码 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
+| ADM-L01.04 | 登录方式组合与单选隐藏 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-L01.05 | 宿主第三方登录 | 待验 | 待核对实现和运行证据。 |
 | ADM-L01.06 | 通行密钥与二次挑战隔离 | 待验 | 待核对实现和运行证据。 |
 | ADM-L01.07 | 忘记密码与图形验证 | 待验 | 待核对实现和运行证据。 |
@@ -2277,9 +2287,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-L03.01 | 404与安全返回 | 待验 | 待核对实现和运行证据。 |
-| ADM-L03.02 | 故障编号及堆栈隐藏 | 待验 | 待核对实现和运行证据。 |
-| ADM-L03.03 | 断网后局部重试 | 待验 | 待核对实现和运行证据。 |
+| ADM-L03.01 | 404与安全返回 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
+| ADM-L03.02 | 故障编号及堆栈隐藏 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
+| ADM-L03.03 | 断网后局部重试 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 
 ### [W01 07.01 · 控制台](../plans/admin.md#adm-w01-01)
 
@@ -2304,7 +2314,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-P01.01 | 头像裁剪 | 待验 | 待核对实现和运行证据。 |
+| ADM-P01.01 | 头像裁剪 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-P01.02 | 资料保存与宿主只读 | 待验 | 待核对实现和运行证据。 |
 | ADM-P01.03 | 修改标识后重新验证 | 待验 | 待核对实现和运行证据。 |
 
@@ -2313,13 +2323,13 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-P02.01 | 校验当前密码与更新 | 待验 | 待核对实现和运行证据。 |
-| ADM-P02.02 | 保留本会话退出其他设备 | 待验 | 待核对实现和运行证据。 |
+| ADM-P02.02 | 保留本会话退出其他设备 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 
 ### [P03 06.04 · 设备与安全](../plans/admin.md#adm-p03-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-P03.01 | 本人设备逐台撤销 | 待验 | 待核对实现和运行证据。 |
+| ADM-P03.01 | 本人设备逐台撤销 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-P03.02 | 二次验证启停 | 功能通过 | [`bae8d23ae` 实测](#factor-management) |
 | ADM-P03.03 | 恢复码轮换 | 功能通过 | [`bae8d23ae` 实测](#factor-management) |
 
@@ -2366,7 +2376,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-U01.02 | 详情和标识维护 | 待验 | 待核对实现和运行证据。 |
 | ADM-U01.03 | 组织树与多条件查询 | 待验 | 待核对实现和运行证据。 |
 | ADM-U01.04 | 重置密码 | 待验 | 待核对实现和运行证据。 |
-| ADM-U01.05 | 设备与强退 | 待验 | 待核对实现和运行证据。 |
+| ADM-U01.05 | 设备与强退 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-U01.06 | 跨页启禁 | 待验 | 待核对实现和运行证据。 |
 | ADM-U01.07 | 授权导出 | 待开发 | 待实现后验证。 |
 | ADM-U01.08 | 撤销后台身份保留内容 | 待验 | 待核对实现和运行证据。 |

@@ -57,6 +57,11 @@ const labels: Record<Language,Labels> = {
     nl:['E-mailadres','Wachtwoord','Aanmelden','Afmelden','Verifiëren','Eenmalige code','Herstelcode','Opnieuw proberen','Dit account heeft geen toegang tot het beheerpaneel.','Dashboard','Profiel','Donkere modus','Lichte modus','Overzicht','Vernieuwen','Bewaking'],
 }
 const [email,password,signIn,signOut,verify,code,recovery,retry,denied,home,profile,dark,light,overview,refresh,monitoring] = labels[language]
+export const failureText = language==='zh-Hans'
+    ? {missing:'页面不存在',failed:'服务暂时不可用',offline:'无法连接服务器，请检查网络',id:'请求编号',back:'返回上页'}
+    : language==='zh-Hant'
+    ? {missing:'頁面不存在',failed:'服務暫時無法使用',offline:'無法連線到伺服器，請檢查網路',id:'請求編號',back:'返回上頁'}
+    : {missing:'Page not found',failed:'Service temporarily unavailable',offline:'Cannot reach the server. Check your connection.',id:'Request ID',back:'Go back'}
 export const text = {email,password,signIn,signOut,verify,code,recovery,retry,denied,home,profile,dark,light,overview,refresh,monitoring}
 
 const identifiers: Record<Language, [username:string, phone:string]> = {
