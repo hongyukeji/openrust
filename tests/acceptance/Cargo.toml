@@ -19,6 +19,7 @@ non_upper_case_globals = "deny"
 # 需要本机已安装的浏览器，独立运行以免影响其他应用构建。
 [features]
 admin-spa = []
+admin-excel = ["dep:zip"]
 admin-client = []
 delivery = ["dep:clap", "dep:toml_edit", "dep:zip", "dep:hex", "dep:serde_json", "dep:sha2"]
 
@@ -38,6 +39,10 @@ required-features = ["admin-spa"]
 [[test]]
 name = "admin_query_profile"
 required-features = ["admin-spa"]
+
+[[test]]
+name = "forum_moderation"
+required-features = ["admin-spa", "admin-excel"]
 
 [[test]]
 name = "admin_navigation"

@@ -502,3 +502,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - 原 `tests/admin/modes.py` 19 次构建与启动通过。Rust 首轮 5/6，误在无源码的临时站点读取 `module:list`。改从本次编译的隔离源码读取模块清单，保留运行站点的独立性，重跑 19 次通过。覆盖默认关闭、纯 API、Blog/CMS/Forum 各组合和同站停用再启用。余下浏览器与类型验收还引用 `modes.py` 的宿主准备和检查函数，暂时保留这部分。
 - 原 `consumer_modes.py` 与 Rust 1.99 `admin_modes` 分别在 SQLite、MySQL、PostgreSQL 执行完整界面与纯 API 进程对照。校验验证错误、分页、数据范围、编辑、恢复、审计记录、撤权和可选界面 Schema。Rust 目标 6/6（含数据库夹具保护），独立包格式、严格 Clippy、全功能测试编译、根 `--final-checks` 通过。命令见 `tests/README.md`。
+
+### 第 73 批 · Forum 双节点审核与回帖（2026-12-21）
+
+- 原 `modules/forum/tests/moderation.py --browser` 与 Rust 1.99 `forum_moderation` 在隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 均通过，Rust 5/5（含两条夹具保护）。同步 `5131e0988` 后在相同三库再次执行 Rust 目标。两应用进程验证跨版隔离、授权与撤权、转移与锁定、真实 XLSX 导出、窄屏 Chromium、CSRF、并发楼层、重复请求、引用和隐藏。SQLite 注入统计更新故障验证事务回滚。
+- 复用 Admin 测试宿主。真实下载用 curl，请求头在独占临时目录，Rust 读回工作簿并校验授权范围。命令见 `tests/README.md`。验收包格式、严格 Clippy、全功能测试编译和根 `--final-checks` 通过。

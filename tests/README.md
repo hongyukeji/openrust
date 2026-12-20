@@ -475,3 +475,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-modes --source target/tmp/admin-modes/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --test admin_modes -- --test-threads=1 --nocapture
 ```
+
+## Forum 双节点审核
+
+准备 Docker、curl、Playwright 和 Chromium。独立验收包的 `admin-excel` 用于读取真实 XLSX，`admin-spa` 验证窄屏版主界面。三库各启动两个共享数据的应用，验证回复并发、重试、引用、隐藏和跨版授权。SQLite 额外用触发器验证统计失败时回滚。
+
+```sh
+./scripts/check --workflow forum-moderation --source target/tmp/forum-moderation/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture
+```

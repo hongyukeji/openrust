@@ -1,0 +1,538 @@
+//! 隔离三库中双节点审核、回复并发、撤权与楼层统计。
+#[path = "../../support/database_session.rs"]
+pub mod db;
+#[path = "../../support/live_http.rs"]
+pub mod http;
+#[path = "admin/modes.rs"]
+pub mod modes;
+#[path = "../../support/docker_service.rs"]
+pub mod service;
+#[path = "admin/session.rs"]
+mod session;
+#[path = "admin/site.rs"]
+pub mod site;
+use acceptance::{Scratch, build, source};
+use modes::Host;
+use session::Session;
+#[path = "admin/export.rs"]
+mod export;
+use acceptance::run;
+use serde_json::{Value, Value::Null, json};
+use std::{
+    collections::BTreeSet,
+    process::Command,
+    sync::{Barrier, Mutex},
+    thread,
+    time::Duration,
+};
+const TOPICS: &str = "forum-topics";
+const BOARDS: &str = "forum-boards";
+const DESK: &str = "forum-moderation";
+const REPLIES: &str = "forum-replies";
+fn version(key: u64, n: u64) -> Value {
+    json!({"versions":{(key.to_string()):n}})
+}
+fn act(
+    client: &mut Session,
+    resource: &str,
+    key: u64,
+    n: u64,
+    action: &str,
+    status: u16,
+    mut body: Value,
+) {
+    body["versions"] = version(key, n)["versions"].take();
+    client.call(
+        "POST",
+        &format!("{resource}/{key}/actions/{action}"),
+        body,
+        status,
+    );
+}
+fn grant(admin: &mut Session, name: &str, prefix: &str, actions: &[&str], ids: &[u64]) {
+    let mut abilities = vec!["admin.access".to_owned()];
+    abilities.extend(actions.iter().map(|action| format!("{prefix}.{action}")));
+    let role = admin.call(
+        "POST",
+        "roles",
+        json!({"name":name,"abilities":abilities}),
+        201,
+    )["id"]
+        .as_u64()
+        .unwrap();
+    for id in ids {
+        admin.call("PUT", &format!("roles/{role}/users/{id}"), json!({}), 204);
+    }
+}
+
+struct Topic<'a> {
+    first: &'a http::Server,
+    second: &'a http::Server,
+    id: u64,
+}
+impl Topic<'_> {
+    fn replies(
+        &self,
+        api: Option<&Session>,
+        server: &http::Server,
+        body: &Value,
+        query: &str,
+        csrf: bool,
+        statuses: &[u16],
+    ) -> (u16, Value) {
+        let mut headers = vec![("Content-Type", "application/json")];
+        let cookie;
+        if let Some(session) = api {
+            cookie = session
+                .cookies
+                .values()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("; ");
+            headers.push(("Cookie", cookie.as_str()));
+            if csrf {
+                headers.push(("X-CSRF-TOKEN", session.token.as_str()));
+            }
+        }
+        let method = if body.is_null() { "GET" } else { "POST" };
+        let request = if body.is_null() {
+            String::new()
+        } else {
+            body.to_string()
+        };
+        let response = http::request(
+            server.address,
+            method,
+            &format!("/forum/topics/{}/replies{query}", self.id),
+            "application/json",
+            headers,
+            &request,
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        let status = response.status();
+        assert!(
+            statuses.contains(&status),
+            "{status} {statuses:?} {}",
+            response.body
+        );
+        let data = if matches!(status, 200 | 201) {
+            assert!(
+                response
+                    .header("cache-control")
+                    .unwrap()
+                    .contains("no-store")
+            );
+            serde_json::from_str::<Value>(&response.body).unwrap()["data"].take()
+        } else {
+            Null
+        };
+        (status, data)
+    }
+    fn guest(&self, status: u16) -> Value {
+        self.replies(None, self.first, &Null, "", false, &[status])
+            .1
+    }
+    fn post(&self, session: &Session, body: &Value, status: u16) -> Value {
+        self.replies(Some(session), session.server, body, "", true, &[status])
+            .1
+    }
+    fn concurrent(
+        &self,
+        a: &Session,
+        b: &Session,
+        first: &Value,
+        second: &Value,
+    ) -> [(u16, Value); 2] {
+        let barrier = Barrier::new(2);
+        let send = |session: &Session, server: &http::Server, payload: &Value| {
+            barrier.wait();
+            self.replies(Some(session), server, payload, "", true, &[200, 201])
+        };
+        thread::scope(|scope| {
+            let first = scope.spawn(|| send(a, self.first, first));
+            let other = send(b, self.second, second);
+            [first.join().unwrap(), other]
+        })
+    }
+}
+fn replies(
+    topic: &Topic<'_>,
+    db: &db::Database,
+    alice: &mut Session,
+    bob: &mut Session,
+    writer: &Session,
+) -> u64 {
+    let first = topic.first;
+    let second = topic.second;
+    let x = topic.id;
+    let payload = json!({"content":"First reply","request_id":"0123456789abcdef"});
+    let peer = json!({"content":"Peer reply","request_id":"fedcba9876543210"});
+    assert_eq!(topic.guest(200), json!([]));
+    topic.replies(Some(writer), second, &payload, "", false, &[403]);
+    let mut guest = Session {
+        server: first,
+        cookies: Default::default(),
+        token: String::new(),
+    };
+    guest.call("GET", "session", Null, 200);
+    topic.post(&guest, &payload, 401);
+    assert_eq!(db.column("SELECT COUNT(*) FROM forum_replies"), ["0"]);
+    if db.driver == "sqlite" {
+        db.fixture_schema("CREATE TRIGGER reject_stats BEFORE UPDATE OF reply_count ON forum_topics BEGIN SELECT RAISE(ABORT,'stats fault'); END");
+        topic.post(writer, &payload, 500);
+        db.fixture_schema("DROP TRIGGER reject_stats");
+        assert_eq!(db.column("SELECT COUNT(*) FROM forum_replies"), ["0"]);
+        assert_eq!(
+            db.column(&format!(
+                "SELECT reply_count FROM forum_topics WHERE id={x} AND last_reply_at IS NULL"
+            )),
+            ["0"]
+        );
+    }
+    for (key, value) in [("author_id", 1), ("quoted_floor", 8)] {
+        let mut invalid = payload.clone();
+        invalid[key] = json!(value);
+        topic.post(writer, &invalid, 422);
+    }
+    let results = topic.concurrent(alice, writer, &payload, &peer);
+    let mut floors = results.each_ref().map(|(status, row)| {
+        assert_eq!(*status, 201);
+        row["floor"].as_u64().unwrap()
+    });
+    floors.sort_unstable();
+    assert_eq!(floors, [1, 2]);
+    assert_eq!(topic.post(alice, &payload, 200), results[0].1);
+    let mut changed = payload.clone();
+    changed["content"] = json!("Changed");
+    topic.post(alice, &changed, 409);
+    let mut duplicate =
+        json!({"request_id":"duplicate-post-02","content":"Quote","quoted_floor":1});
+    let also_alice = Session::login(second, "alice");
+    let mut pair = topic.concurrent(alice, &also_alice, &duplicate, &duplicate);
+    pair.sort_by_key(|r| r.0);
+    assert_eq!(pair, [(200, json!({"floor":3})), (201, json!({"floor":3}))]);
+    let items = topic.guest(200);
+    let rows = items.as_array().unwrap();
+    assert_eq!(
+        rows.iter().map(|v| v["floor"].clone()).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    for row in rows {
+        assert_eq!(
+            row.as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>(),
+            BTreeSet::from(["floor", "quoted_floor", "content", "created_at"])
+        );
+    }
+    assert_eq!(items[2]["quoted_floor"], 1);
+    assert_eq!(
+        topic
+            .replies(None, first, &Null, "?after=2", false, &[200])
+            .1,
+        json!(rows[2..])
+    );
+    assert_eq!(
+        db.column(&format!(
+            "SELECT reply_count FROM forum_topics WHERE id={x} AND last_reply_at IS NOT NULL"
+        )),
+        ["3"]
+    );
+    let list = alice.call("GET", REPLIES, Null, 200);
+    let rid = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["floor"] == 1)
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    act(bob, REPLIES, rid, 1, "hide", 404, json!({}));
+    act(alice, REPLIES, rid, 1, "hide", 200, json!({}));
+    let visible = topic.replies(None, second, &Null, "", false, &[200]).1;
+    assert_eq!(
+        visible
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["floor"].clone())
+            .collect::<Vec<_>>(),
+        [2, 3]
+    );
+    duplicate["request_id"] = json!("invalid-quote-0001");
+    topic.post(writer, &duplicate, 422);
+    act(alice, REPLIES, rid, 2, "show_reply", 200, json!({}));
+    act(alice, DESK, x, 2, "lock", 200, json!({}));
+    changed = payload.clone();
+    changed["request_id"] = json!("locked-topic-0001");
+    topic.post(writer, &changed, 409);
+    assert_eq!(topic.post(alice, &payload, 200), results[0].1);
+    assert_eq!(
+        topic
+            .replies(None, second, &Null, "", false, &[200])
+            .1
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    act(alice, DESK, x, 2, "lock", 409, json!({}));
+    rid
+}
+fn verify(driver: &'static str) {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    let tmp = Scratch::new("forum-moderation");
+    let host = Host::new(tmp.path().join("site"), driver);
+    let app = build(&source(), &["admin", "blog", "cms", "forum"]);
+    let binary = host.root.join(app.file_name().unwrap());
+    std::fs::copy(&app, &binary).unwrap();
+    host.artisan(&binary, &["migrate", "--force"]);
+    host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    let spec: Value = serde_json::from_str(&host.artisan(&binary, &["admin:openapi"])).unwrap();
+    let spec = &spec["paths"];
+    assert!(
+        spec["/forum-topics/{record}/actions/post"]
+            .get("post")
+            .is_some()
+    );
+    assert!(
+        spec["/forum-moderation/{record}"]
+            .as_object()
+            .unwrap()
+            .get("delete")
+            .is_none()
+    );
+    assert!(spec["/forum-moderation/bulk/lock"].get("post").is_some());
+    host.db
+        .fixture_write(&site::ACCOUNT.replace("'Fixture'", "'Admin'"));
+    for name in ["alice", "bob", "editor"] {
+        host.db.fixture_write(&format!("INSERT INTO users(name,email,password) SELECT '{name}','{name}@example.test',password FROM users WHERE id=1"));
+    }
+    host.artisan(&binary, &["admin:user", "1"]);
+    let first = host.launch(&binary);
+    let second = host.launch(&binary);
+    let mut admin = Session::login(&first, "admin");
+    grant(
+        &mut admin,
+        "Authors",
+        "forum.topic",
+        &["create", "view", "view_any", "delete", "update", "post"],
+        &[4],
+    );
+    grant(
+        &mut admin,
+        "Moderators",
+        "forum.moderation",
+        &["view_any", "view", "lock", "unlock", "move", "export"],
+        &[2, 3],
+    );
+    grant(
+        &mut admin,
+        "Reply access",
+        "forum.reply",
+        &["view_any", "view", "hide", "show_reply"],
+        &[2, 3],
+    );
+    let mut alice = Session::login(&first, "alice");
+    let mut bob = Session::login(&second, "bob");
+    let mut writer = Session::login(&second, "editor");
+    let mut board = |body| {
+        admin.call("POST", BOARDS, body, 201)["id"]
+            .as_u64()
+            .unwrap()
+    };
+    let from = board(json!({"name":"Design","visibility":"public"}));
+    let target = board(json!({"name":"UX","parent_id":from,"visibility":"members"}));
+    let closed = board(json!({"name":"Archive","visibility":"closed"}));
+    for (id, v, who, status) in [
+        (from, 1, 1, 403),
+        (from, 1, 9999, 404),
+        (from, 1, 2, 200),
+        (from, 2, 2, 409),
+        (target, 1, 3, 200),
+    ] {
+        act(
+            &mut admin,
+            BOARDS,
+            id,
+            v,
+            "assign",
+            status,
+            json!({"user_id":who}),
+        );
+    }
+    assert!(
+        admin.envelope("GET", &format!("{BOARDS}/{from}?blocks=1"), Null, 200)["blocks"]
+            .to_string()
+            .contains("#2")
+    );
+    alice.call("GET", BOARDS, Null, 403);
+    act(
+        &mut alice,
+        BOARDS,
+        target,
+        2,
+        "assign",
+        403,
+        json!({"user_id":2}),
+    );
+    let [x, y, z] = ["Theme", "Detail", "Draft"].map(|title| {
+        writer.call(
+            "POST",
+            TOPICS,
+            json!({"title":title,"kind":"discussion","content":"Discussion"}),
+            201,
+        )["id"]
+            .as_u64()
+            .unwrap()
+    });
+    for (id, board, status) in [
+        (x, closed, 404),
+        (x, from, 200),
+        (y, target, 200),
+        (x, from, 409),
+    ] {
+        act(
+            &mut writer,
+            TOPICS,
+            id,
+            1,
+            "post",
+            status,
+            json!({"board_id":board}),
+        );
+    }
+    let mut change = version(x, 2);
+    change["title"] = json!("Bypass");
+    writer.call("PATCH", &format!("{TOPICS}/{x}"), change, 409);
+    writer.call("DELETE", &format!("{TOPICS}/{x}"), version(x, 2), 409);
+    let bulk =
+        |revision| json!({"ids":[x,y],"versions":{(x.to_string()):revision,(y.to_string()):2}});
+    for (who, visible, hidden) in [(&mut alice, x, y), (&mut bob, y, x)] {
+        let list = who.call("GET", DESK, Null, 200);
+        assert_eq!(
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["id"].clone())
+                .collect::<Vec<_>>(),
+            [visible]
+        );
+        for key in [hidden, z] {
+            who.call("GET", &format!("{DESK}/{key}"), Null, 404);
+        }
+        act(who, DESK, hidden, 2, "lock", 404, json!({}));
+        who.call("POST", "forum-moderation/bulk/lock", bulk(2), 404);
+    }
+    let states = "SELECT state FROM forum_topics ORDER BY id";
+    assert_eq!(host.db.column(states), ["open", "open", "draft"]);
+    let report = export::grid(&alice, DESK, "");
+    assert!(report.contains("Theme") && !report.contains("Detail"));
+    assert_eq!(
+        alice.call(
+            "GET",
+            &format!("{DESK}?filter[board_id]={target}"),
+            Null,
+            200
+        ),
+        json!([])
+    );
+    assert!(
+        run(
+            Command::new("node")
+                .current_dir(source())
+                .arg("modules/forum/tests/moderation.mjs")
+                .arg(format!("http://localhost:{}/admin", first.address.port()))
+                .arg(x.to_string()),
+            90
+        )
+        .success()
+    );
+    act(
+        &mut alice,
+        DESK,
+        x,
+        2,
+        "move",
+        404,
+        json!({"board_id":target}),
+    );
+    let topic = Topic {
+        first: &first,
+        second: &second,
+        id: x,
+    };
+    for id in [z, y] {
+        Topic { id, ..topic }.guest(404);
+    }
+    let rid = replies(&topic, &host.db, &mut alice, &mut bob, &writer);
+    act(
+        &mut admin,
+        BOARDS,
+        target,
+        2,
+        "assign",
+        200,
+        json!({"user_id":2}),
+    );
+    act(
+        &mut alice,
+        DESK,
+        x,
+        3,
+        "move",
+        200,
+        json!({"board_id":target}),
+    );
+    assert_eq!(
+        bob.call("GET", &format!("{DESK}/{x}"), Null, 200)["state"],
+        "locked"
+    );
+    act(
+        &mut admin,
+        BOARDS,
+        target,
+        3,
+        "remove",
+        200,
+        json!({"user_id":2}),
+    );
+    act(&mut alice, DESK, x, 4, "unlock", 404, json!({}));
+    assert_eq!(alice.call("GET", DESK, Null, 200), json!([]));
+    topic.guest(404);
+    assert_eq!(topic.post(&writer, &Null, 200).as_array().unwrap().len(), 3);
+    act(&mut alice, REPLIES, rid, 3, "hide", 404, json!({}));
+    act(&mut bob, REPLIES, rid, 3, "hide", 200, json!({}));
+    assert_eq!(topic.post(&writer, &Null, 200).as_array().unwrap().len(), 2);
+    act(&mut bob, DESK, x, 4, "unlock", 200, json!({}));
+    bob.call("POST", "forum-moderation/bulk/lock", bulk(5), 200);
+    assert_eq!(host.db.column(states), ["locked", "locked", "draft"]);
+    assert_eq!(
+        host.db
+            .column("SELECT revision FROM forum_topics ORDER BY id"),
+        ["6", "3", "1"]
+    );
+    admin.call(
+        "DELETE",
+        &format!("{BOARDS}/{target}"),
+        version(target, 4),
+        409,
+    );
+    println!("{driver} 双节点审核、分版撤权、并发楼层、导出及窄屏通过");
+}
+#[test]
+fn sqlite() {
+    verify("sqlite")
+}
+#[test]
+fn mysql() {
+    db::isolated("mysql", "mysql", || verify("mysql"))
+}
+#[test]
+fn postgres() {
+    db::isolated("postgres", "postgres", || verify("pgsql"))
+}
