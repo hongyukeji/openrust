@@ -37,6 +37,10 @@ name = "admin_socialite"
 required-features = ["admin-spa"]
 
 [[test]]
+name = "admin_typed"
+required-features = ["admin-spa", "admin-excel", "admin-client"]
+
+[[test]]
 name = "admin_roles"
 required-features = ["admin-client"]
 
@@ -118,7 +122,7 @@ sha1 = "=0.11.0"
 toml_edit = "=0.25.19"
 url = "=2.5.9"
 base64 = "=0.22.1"
-time = { version = "=0.3.55", default-features = false }
+time = { version = "=0.3.55", default-features = false, features = ["parsing"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
 multer = "=4.0.0-rc.1"
 quick-xml = { version = "=0.42.0", features = ["serialize"] }

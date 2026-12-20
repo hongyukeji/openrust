@@ -535,3 +535,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ## Admin 布局
 
 `admin_preview` 的 `layout::dashboard` 使用与文章预览相同的 Playwright 配置。预览覆盖 1440、390、1024、768 四种宽度，两个独立安装的 SQLite 宿主分别验收切换账号的外观隔离、作者菜单与撤权、改密及品牌和审计的重启读取。
+
+## Admin 数据类型与批量队列
+
+沿用文章预览的 `ADMIN_PLAYWRIGHT_TEST` 和角色测试的 `ADMIN_CLIENT_DIR`。在隔离应用副本注入文档示例和测试列，同一构建运行三套独立数据库。需要 Chromium、独占临时 MySQL、PostgreSQL 与 Redis 镜像。包含级联关联、工具页真实 TypeScript 消费、非同步批处理、通知故障、三时区表单、导出及权限撤销。
+
+```sh
+./scripts/check --workflow admin-typed --source target/tmp/admin-typed/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client,admin-excel --test admin_typed -- --test-threads=1 --nocapture
+```

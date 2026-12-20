@@ -17,6 +17,7 @@ const RESOURCES: [(&str, &str); 3] = [
 pub struct Host {
     pub root: PathBuf,
     pub db: Database,
+    pub database_queue: bool,
     retained: BTreeMap<String, i64>,
 }
 impl Host {
@@ -25,6 +26,7 @@ impl Host {
         let host = Self {
             db: Database::new(driver, &root),
             root,
+            database_queue: false,
             retained: BTreeMap::new(),
         };
         assert!(host.tables().is_empty(), "请使用空白隔离库");
@@ -41,8 +43,16 @@ impl Host {
     pub fn command(&self, binary: &Path) -> Command {
         let mut cmd = site::command(binary, &self.root);
         self.db.configure(&mut cmd);
-        cmd.env("APP_HOST", "127.0.0.1")
-            .env("APP_URL", "http://localhost");
+        cmd.env(
+            "QUEUE_CONNECTION",
+            if self.database_queue {
+                "database"
+            } else {
+                "sync"
+            },
+        )
+        .env("APP_HOST", "127.0.0.1")
+        .env("APP_URL", "http://localhost");
         cmd
     }
     pub fn artisan(&self, binary: &Path, args: &[&str]) -> String {
