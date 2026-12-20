@@ -50,7 +50,7 @@
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_components --test admin_hooks -- --nocapture
 ```
 
-`admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。两个站点场景共用一次组合构建和临时 SQLite 数据库。
+`admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。同一组合制品另验登录与失效恢复、工作台和个人待办。每个测试使用独立的临时 SQLite，两个同角色管理员核对本人待办的编辑、预览和跨账号拒绝。
 
 `admin_components` 从三语文档提取页面、同源组件、表单和插槽示例，重编临时应用，验证浏览器、宿主定制、字段权限、送审跳转与撤权。`admin_hooks` 逐次重编错误配置并用 Artisan 验证启动失败。两个目标都会修改隔离源码，按上面的命令依次运行。
 

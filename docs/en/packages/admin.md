@@ -623,6 +623,8 @@ To use host storage instead, provide a `todos` table with an auto-incrementing `
 
 Open tasks from the account menu. Create or edit a task with up to 20,000 characters of Markdown and preview it. The list omits the body; open details to read it. Send `{"title":"Review topics","content":"- [ ] Confirm dates","priority":"urgent","status":"pending"}` to `POST /todos`. Priorities are `normal` and `urgent`; statuses are `pending` and `done`. Omit `content` in `PATCH /todos/1` to keep it or send `null` to clear it. The server sets ownership and scopes reads, counts and writes to the current user.
 
+Use `GET /todos?filter[priority]=urgent&filter[status]=pending` to find your urgent open tasks. Add `search` to filter by title. Checking a task on the dashboard moves it to Completed. Uncheck it there to reopen it. Even accounts with the same role cannot read, change or delete each other’s tasks. Requests for another user’s task ID return 404.
+
 ## Inbox {#notifications}
 
 With admin login auditing enabled, a successful sign-in is compared with the previous successful sign-in for that account. A change in IP address or device platform sends an `admin.login.changed` inbox message to that user if the signal was available on both occasions. Read it with `GET /notifications?type=admin.login.changed`. First sign-ins, failed attempts and pending two-factor challenges do not trigger alerts. The message omits raw addresses, user agents and credentials. Switching networks can also trigger this advisory. Authorization is independent of these signals.

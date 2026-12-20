@@ -623,6 +623,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 从头像菜单进入待办，新增或编辑时可以写最多 20,000 字符的 Markdown 内容并预览。列表只显示摘要字段，查看详情可读正文。向 `POST /todos` 发送 `{"title":"复核选题","content":"- [ ] 确认日期","priority":"urgent","status":"pending"}`。优先级可选 `normal`、`urgent`，状态可选 `pending`、`done`。`PATCH /todos/1` 省略 `content` 会保留原文，传 `null` 可清空。归属由服务器设置，查询、统计和写入仅限本人。
 
+用 `GET /todos?filter[priority]=urgent&filter[status]=pending` 查看本人的紧急未完成项，`search` 按标题搜索。工作台勾选后记录会移至「已完成」，切换到该列表取消勾选即可重开。两个账号即使角色相同，也不能读取、修改或删除彼此的待办，直接访问他人的编号返回 404。
+
 ## 消息中心 {#notifications}
 
 启用后台登录审计后，成功登录时会与该账号上一次成功登录比较。若两次都能识别的网络地址或设备平台发生变化，本人会在收件箱收到 `admin.login.changed`。可通过 `GET /notifications?type=admin.login.changed` 查看。首次登录、密码错误或还在等待二次验证时不提醒。通知不包含原始地址、浏览器标识或凭据。移动网络切换也可能触发提醒，登录环境仅用于提示，不参与授权。

@@ -1,4 +1,4 @@
-//! 资源深链接须根据当前授权和唯一的记录标识恢复，不能意外打开另一条记录。
+//! 登录、资源深链接和个人待办均须按当前身份及授权访问。
 mod admin;
 #[path = "../../support/live_http.rs"]
 pub mod http;
@@ -33,17 +33,26 @@ fn resource_links_respect_identity_and_current_permissions() {
 
 #[test]
 fn login_restores_only_authorized_pages_without_replaying_writes() {
+    browser_case("admin-login", "tests/admin/signin.mjs", 90);
+}
+
+#[test]
+fn personal_tasks_remain_private_across_browser_and_api() {
+    browser_case("admin-tasks", "tests/admin/tasks.mjs", 120);
+}
+
+fn browser_case(name: &str, script: &str, timeout: u64) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);
-    let scratch = Scratch::new("admin-login");
+    let scratch = Scratch::new(name);
     let root = scratch.path();
     let app = admin::application(&binary, root);
     let server = http::Server::launch(&mut app());
     let mut check = Command::new("node");
     check
         .current_dir(source)
-        .arg("tests/admin/signin.mjs")
+        .arg(script)
         .arg(format!("http://{}", server.address))
         .arg(root.join("links.sqlite"));
-    assert!(run(&mut check, 90).success());
+    assert!(run(&mut check, timeout).success());
 }

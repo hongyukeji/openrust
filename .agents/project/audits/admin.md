@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 个人待办、重试与账号隔离 {#personal-tasks}
+
+基线 `f9f465f75` 加本批回归，三项浏览器场景退出 0。复核并行安装器提交 `093f5ce6b` 后在同步源码上执行全仓检查。沿用内置 `admin_todos` 和显式登记的 `PersonalTodos`，工作台及完整编辑均消费同一套资源服务。没有修改待办协议或数据表。
+
+- macOS 隔离应用，守卫 `admin-forum-final` 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture --test-threads=1`。真实 `admin,blog,forum` 制品执行迁移、授权、启动 HTTP，独立 SQLite，两个同角色管理员。Chromium 工作台拒绝空标题，创建返回 201，核对归属。另一账号列表为零，详情、更新和删除均 404。本人完成和重开后经 API 和表记录回读。Markdown 预览有粗体、忽略原始标签，详情抽屉同样可读。普通和紧急、已完成和未完成、标题搜索分别核对命中与空结果。390px 清空后持久化为 NULL，删除后查表无记录且再次 GET 404。
+- 首轮核对写接口，更新与删除均按资源协议返回 200。预览切换会卸载输入框，保存后页面会跳转，改为定位编辑器并用独立 GET 回读。完整套件发现工作台和论坛在错误卡片上按所有按钮定位重试会命中三个操作，改为引用具名重试按钮。复验并发进度、失败恢复、博客论坛深链、两个宽度 40 个暗色菜单、登录和待办。
+- `cargo test --locked -p openrust-admin --all-features --test access personal_todos` 单项通过，显式登记拒绝伪造归属与超长内容。独立验收包格式与严格 Clippy、全仓 `--final-checks`、三语内容、站点构建与根目录和子路径桌面及手机视口检查均退出 0。日志 `target/tmp/admin-relations/{access,nested,retry,strict,docs}213.log`。未验证真机，P04.05 团队任务派发与个人范围联验仍待开发。
+
 ## 2026-12-21 登录环境提醒与成员授权 {#login-change}
 
 基线 `54a49d904` 加本批。参考[登录历史与环境变化提醒](https://github.com/rappasoft/laravel-authentication-log)和[固定版通知](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/notifications.md)。使用现有登录审计和数据库通知，不引入设备指纹库或新表。仅在已识别本人、登录成功且本次审计已写入时发提醒。比较两次均已知的 IP 或设备平台类别，网络变化可能误报，提醒不参与认证。未覆盖同时登录的提醒条数保证、外部通知渠道或实体设备。
@@ -2353,10 +2361,10 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-P04.01 | 个人事项创建与预览 | 待验 | 待核对实现和运行证据。 |
-| ADM-P04.02 | 编辑清空及删除 | 待验 | 待核对实现和运行证据。 |
-| ADM-P04.03 | 完成与重开 | 待验 | 待核对实现和运行证据。 |
-| ADM-P04.04 | 优先级与状态筛选 | 待验 | 待核对实现和运行证据。 |
+| ADM-P04.01 | 个人事项创建与预览 | 功能通过 | [`f9f465f75` 实测](#personal-tasks) |
+| ADM-P04.02 | 编辑清空及删除 | 功能通过 | [`f9f465f75` 实测](#personal-tasks) |
+| ADM-P04.03 | 完成与重开 | 功能通过 | [`f9f465f75` 实测](#personal-tasks) |
+| ADM-P04.04 | 优先级与状态筛选 | 功能通过 | [`f9f465f75` 实测](#personal-tasks) |
 | ADM-P04.05 | 私人和派发隔离 | 待开发 | 待实现后验证。 |
 
 ### [P05 06.04 · 本人最近操作](../plans/admin.md#adm-p05-01)

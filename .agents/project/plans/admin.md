@@ -855,10 +855,10 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-P04.01 | 个人事项创建与预览 | P1 | 待验 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
-| ADM-P04.02 | 编辑清空及删除 | P1 | 待验 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
-| ADM-P04.03 | 完成与重开 | P1 | 待验 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
-| ADM-P04.04 | 优先级与状态筛选 | P1 | 待验 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
+| ADM-P04.01 | 个人事项创建与预览 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
+| ADM-P04.02 | 编辑清空及删除 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
+| ADM-P04.03 | 完成与重开 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
+| ADM-P04.04 | 优先级与状态筛选 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
 | ADM-P04.05 | 私人和派发隔离 | P1 | 待开发 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
 
 ### P05 06.04 · 本人最近操作 {#adm-p05-01}

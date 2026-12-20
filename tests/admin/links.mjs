@@ -300,7 +300,7 @@ async function checkDictionary(context,page,api,headers,origin) {
     await page.goto(url,{waitUntil:'networkidle'})
     await page.route(api+'schemas/forum-topics*',route=>route.abort(),{times:1})
     await page.locator('.resource-grid .anticon-reload').first().click()
-    const retry=page.locator('.ant-alert .ant-btn')
+    const retry=page.locator('.ant-alert').getByRole('button',{name:'Retry',exact:true})
     await retry.waitFor()
     assert.equal(await page.locator('.resource-grid').count(),0)
     await retry.click()

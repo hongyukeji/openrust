@@ -117,7 +117,7 @@ try {
     await grid.locator('.ant-spin-spinning').waitFor({state:'hidden'})
     assert(await progress.isVisible())
     fields('abort')
-    const retry=page.locator('.ant-alert .ant-btn')
+    const retry=page.locator('.ant-alert').getByRole('button',{name:'Retry',exact:true})
     await retry.waitFor()
     await progress.waitFor({state:'detached'})
     await page.unroute(schema)
