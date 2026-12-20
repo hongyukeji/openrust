@@ -6,13 +6,13 @@ use openrust::{
     contracts::http::Middleware,
     database::DatabaseManager,
     foundation::Application,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     queue::{JobContext, JobOptions, QueueManager},
-    routing::RoutingError,
-    support::{ProviderResult, ServiceProvider, facades::Route},
+    routing::{Router, RoutingError},
+    support::{ProviderResult, ServiceProvider},
 };
 use openrust_webhook_client::{
-    DatabaseWebhookStore, WebhookRouteOptions, WebhookRoutes, WebhookRuntime, WebhookStore,
+    DatabaseWebhookStore, WebhookRouteOptions, WebhookRouter, WebhookRuntime, WebhookStore,
     jobs::{ProcessWebhookJob, QueuedWebhookJob},
     models::WebhookCall as Receipt,
 };
@@ -167,9 +167,9 @@ impl ServiceProvider for InstalledWebhookProvider {
     }
 }
 
-pub(crate) fn routes() -> Result<(), RoutingError> {
+pub(crate) fn routes(route: &mut Router) -> Result<(), RoutingError> {
     for protocol in ["spatie", "standard"] {
-        Route::webhooks(
+        route.webhooks(
             &format!("/installed-webhooks/{protocol}"),
             WebhookRouteOptions::new().name(protocol),
         )?;

@@ -364,3 +364,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 [Passport 重定向参考](../vendor/openrust-passport/tests/reference/redirect/README.md) 使用独立清单的 `passport-redirect` 工具准备固定 PHP 参考源。生成过程在断网 Docker 容器内运行，普通 Cargo 测试只读仓库中的固定结果。
 
 `extension_configuration` 从独立清单验证关闭与开启 OIDC、Reverb、Settings 和 Pay 的发现、配置缓存、发布及重复发布。认证用例在独立副本安装 Fortify 并重编，以无效环境值验证 Fortify、Passkeys 和 Passport 读取已有缓存。也可将 `TEST_EXTENSION_AUTHENTICATION_ROOT` 指向同一隔离目录下已安装 Fortify 的干净源码副本。
+
+`webhook_install` 在 SQLite、MySQL 和 PostgreSQL 的临时库中实跑接收端、发送端、联合发布迁移和安装后双协议收发。每组使用独立源码，串行复用编译目录。`-- --test-threads=1 --nocapture` 跑完整矩阵，`-- --exact roundtrip_install::mysql` 单跑一组。需有 Rustfmt，最低工具链未安装该组件时可通过 `RUSTFMT` 指定稳定版可执行文件。

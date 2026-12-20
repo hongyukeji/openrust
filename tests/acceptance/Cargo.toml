@@ -61,6 +61,7 @@ getrandom = "=0.4.3"
 signal-hook = { version = "=0.3.18", default-features = false }
 
 [dev-dependencies]
+toml_edit = "=0.25.19"
 url = "=2.5.9"
 base64 = "=0.22.1"
 time = { version = "=0.3.55", default-features = false }

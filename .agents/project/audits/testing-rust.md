@@ -419,3 +419,10 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - `extension_configuration` 取代 `tests/extensions/extension_configuration.py`。同一份隔离源码、同一 1.99.0 工具链，新旧分别实跑关闭、OIDC / Reverb / Settings / Pay 开启、安装 Fortify 并配合 Passport 三组。Passkeys 随 Fortify 启用。核对包发现、定向发布、保留自定义、缓存命中和清理后无效端口失败。认证三项用非法环境字符复核缓存逐字节不变。
 - 旧入口三组通过。Rust 自动安装三组 3/3，另传已安装应用 1/1。移除旧文件后复跑 3/3，复用缓存从 225.20 秒降至 12.11 秒，同步 main 的 Admin 更新 54fc88e7b 后在新快照再次 3/3（12.06 秒）。独立清单格式、全目标全功能严格 Clippy、最低工具链全功能测试编译及工作区最终检查通过。macOS 本机，未验 Windows 非法宽字符。
 - 认证组中途并行工作流触及 32 GB 停线，停止本批，项目守卫持锁回收 44.71 GB，可用空间恢复至 76.63 GB。保留日志和源码，从认证组继续。多组一次性应用变体仅在本次子构建停用增量，复用同一目标目录。原清单余 56 个。
+
+### Webhook 安装、发布与关停排空（2026-12-21）
+
+- `webhook_install` 取代 `tests/webhooks/install_acceptance.py`。独立清单复用已锁定的 toml_edit 解析默认功能，不修改应用依赖。用同一目录的 Rust 1.99.0 编译缓存串行处理隔离应用，分别在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 实跑接收、发送、两个包的迁移发布、完整安装后收发。
+- 旧夹具引用未定义的 command_entry，迁移定位依赖过期缩进，路由回调又在无 Facade 上下文时注册，复现 no active route registration scope。隔离副本移除失效的格式化路径、修正定位，使用稳定版 rustfmt。共享夹具改用传入的 Router 和 WebhookRouter，新旧均跑原断言。旧 12/12，Rust 含两项夹具保护 14/14（227.44 秒），删除旧脚本后 14/14（215.50 秒）。
+- 覆盖 install:init 预演与重跑、配置和路由缓存、保留用户定制、17 条迁移原账本不重跑、包路径回滚和应用覆盖重建。真实 Artisan、HTTP、独立数据库 Worker 验证 Spatie / Standard 缓存前后收发，拒绝无效签名、敏感凭据不落库、回调排空、空闲连接关闭与收据一致。仅回环夹具，未验原生 Windows。独立清单格式、严格 Clippy、全功能测试编译与全仓最终检查通过。原清单余 55 个。
+- 修整模板尾部空白后，单独复验依赖模板的三库收发 3/3，再次通过独立清单和全仓最终检查。

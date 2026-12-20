@@ -1,0 +1,20 @@
+
+pub(crate) fn installed_fixture(env: &Environment) -> Result<Value, ConfigError> {
+    let mut value = load(env)?;
+    let template = value["configs"][0].clone();
+    value["configs"] = Value::Array(["spatie", "standard"].into_iter().map(|protocol| {
+        let mut profile = template.clone();
+        profile["name"] = protocol.into();
+        profile["signing_secret"]["env"] = if protocol == "spatie" {
+            "FIXTURE_INSTALLED_SPATIE_SECRET"
+        } else {
+            "FIXTURE_INSTALLED_STANDARD_SECRET"
+        }.into();
+        profile["signature_validator"] = if protocol == "spatie" { "default" } else { "standard" }.into();
+        profile["scope"] = "installed-webhooks".into();
+        profile["process_webhook_job"] = "installed-handler".into();
+        profile["atomic_database_queue"] = true.into();
+        profile
+    }).collect());
+    Ok(value)
+}
