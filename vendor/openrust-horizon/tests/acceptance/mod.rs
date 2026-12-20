@@ -6,6 +6,9 @@ mod custom;
 mod master;
 #[cfg(unix)]
 mod ownership;
+#[cfg(unix)]
+mod process;
+mod promotion;
 mod supervisor;
 use app::{App, Process, capture, isolated, until};
 #[cfg(unix)]

@@ -121,3 +121,11 @@ Redis 直连分支使用同一启动器新建的独占实例，单独复跑轮�
 补验记录。以上两批 `55ad58d9a` 与 `ca3da47df` 在推送前只跑了相关严格检查，推送后按各自 Git 源码分别完成守卫 `--final-checks`，全仓格式、工作区全部目标严格 Clippy 均通过。前者首次全仓检查在接近 32 GB 停线时主动中断，取得锁后只清理本工作流已结束的增量会话，保留依赖和应用，重跑通过。三语站点重建后 `/` 与 `/docs/` 在桌面和移动端共 12 项浏览器检查通过。
 
 在并行合入 CMS 和后台资源后的 `c318f0e82` 叠加本批改动，守卫 `--final-checks` 全仓格式和工作区严格 Clippy 通过。运行时对照的候选仍为本节开头记录的版本。
+
+### Horizon 进程树和故障切换（2026-12-20）
+
+基于 `6b79c093c` 加本批修改。旧 `process_acceptance.py` 和 `metadata_recovery_acceptance.py` 分别完成真实浏览器与进程验收、四组主从故障验收。删除两份脚本，在独立清单运行 [Horizon 全套](../../../tests/README.md#horizon-进程验收) 17 项通过。新入口为 `process::lifecycle` 和 `promotion::{short,missing_owner,replacement_owner,prolonged}`。
+
+- macOS arm64、Redis 8.12.2、Chrome 桌面和移动视口。验证真实 Master、Supervisor、Worker、授权及监控写入、维护模式、信号、队列拆分顺序和前导空格、内存、60 秒冷却、重启及断连后进程树回收。使用有序 JSON 映射以免客户端重排实际队列键。
+- 两个一次性 Redis 节点、真实复制、可断开的 TCP 代理和实际提升。短断连保留有效所有权。令牌缺失、被替换或持续失联时拒绝过期进程，核对任务未被提前领取、继任者完成、无遗留子进程。未执行 Linux 和 Windows 分支。
+- 独立清单格式、全目标全特性严格 Clippy、Rust 1.99 锁定编译、项目守卫 `--final-checks` 均通过。初次全套复跑触及 32 GB 停线，按锁协调清理后复查可用约 87 GB。未把中断当作通过。重跑时合并构建 Horizon、Pulse 和 Telescope 的示例，Horizon 测试在本批独立源码运行。

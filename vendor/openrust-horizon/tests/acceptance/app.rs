@@ -263,7 +263,6 @@ pub fn ps(pid: u32, field: &str) -> String {
     capture(cmd, &[0, 1], 5).trim().to_owned()
 }
 
-#[cfg(unix)]
 pub fn wait_status(child: &mut Child, seconds: u64) -> std::process::ExitStatus {
     child::wait(child, seconds)
 }

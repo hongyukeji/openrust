@@ -130,3 +130,5 @@
 `horizon` 还包含普通和快速 Master 重启、轮询及阻塞领取时的所有权变更、Redis 和文件命令队列、Supervisor 控制与扩缩容。可在测试命令的 `--` 后追加 `master::`、`ownership::`、`custom::` 或 `supervisor::` 分组筛选。Master 进程树、暂停接管与自定义队列使用 Unix 信号。独立清单的 Redis 客户端和 UUID 仅用于测试。
 
 默认由启动器分配实例。在无 Docker 套接字的 Linux 隔离网络中，可为单个场景提供专用的一次性 Redis 8，将 `HORIZON_REQUIRE_REDIS=1`、`HORIZON_ACCEPTANCE_REDIS_DIRECT=1` 与 `HORIZON_TEST_REDIS_URL` 一起传给该场景。每次只运行一个场景，结束后由外层夹具回收实例。禁止传入业务或开发用 Redis。
+
+`promotion::` 四个场景会另外创建隔离的 Docker 网络和主从节点，不使用外部 Redis。测试通过 TCP 代理切断已有连接，覆盖原令牌恢复、令牌丢失或替换及长时间故障。`process::lifecycle` 在 Unix 上启动实际仪表盘和进程树，验证一分钟重启冷却，最后停止本组 Redis。直连此场景时只允许可丢弃且关闭持久化的独立实例，验收会发送 `SHUTDOWN NOSAVE`。完整浏览器验收需使用 Node.js、Playwright 和 Chromium，将 `HORIZON_TEST_BROWSER=1` 传给上述命令。可用 `DOCS_PLAYWRIGHT_MODULE` 和 `DOCS_BROWSER_PATH` 指定本地路径。
