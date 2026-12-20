@@ -12,7 +12,8 @@ use serde_json::json;
 pub struct AdminRecipient(pub i64);
 
 impl AdminRecipient {
-    pub(crate) fn route(&self) -> DatabaseRoute {
+    /// 获取同一站内信收件箱。业务模块应从已认证会话取用户编号，并限定自己的通知类型。
+    pub fn route(&self) -> DatabaseRoute {
         DatabaseRoute {
             connection: None,
             model_type: "openrust.admin".into(),

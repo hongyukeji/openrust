@@ -139,9 +139,9 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | BLOG-03.05 | 收藏 | P1 | 功能通过 | BLOG-03 前台 | R4 | BLOG-01.10 | 会话、双副本、检索与撤稿 | `http/controllers/reactions.rs`、`services/reactions.rs`、`repositories/reactions.rs` | 读者 |
 | BLOG-03.06 | 点赞 | P1 | 功能通过 | BLOG-03 前台 | R4 | BLOG-01.10 | 会话、双副本、检索与撤稿 | `http/controllers/reactions.rs`、`services/reactions.rs`、`repositories/reactions.rs` | 读者 |
-| BLOG-03.07 | 订阅偏好 | P1 | 待开发 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `routes/` | 读者 |
+| BLOG-03.07 | 订阅偏好 | P1 | 功能通过 | BLOG-03 前台 | R4 | BLOG-03.01 BLOG-03.05 | P07、双副本、会话 | `http/controllers/inbox.rs`、`services/inbox.rs`、`repositories/inbox.rs` | 读者 |
 | BLOG-03.08 | 中文检索与私有隔离 | P1 | 功能通过 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `http/controllers/articles.rs`、`repositories/publications.rs` | 读者 |
-| BLOG-03.09 | 互动通知幂等 | P1 | 待开发 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `routes/` | 读者 |
+| BLOG-03.09 | 互动通知幂等 | P1 | 功能通过 | BLOG-03 前台 | R4 | BLOG-03.07 BLOG-03.03 | P07、双副本、会话 | `http/controllers/inbox.rs`、`services/inbox.rs`、`repositories/inbox.rs` | 读者 |
 
 ### BLOG-04 前台 {#blog-04-01}
 

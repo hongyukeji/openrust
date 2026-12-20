@@ -6,6 +6,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-03.07、03.09 文章订阅与互动通知 {#blog-inbox}
+
+基线 `bd6cf2468` 加本批。核对 [Flarum 通知](https://docs.flarum.org/extend/notifications/)及[数据库通知](https://laravel.com/docs/12.x/notifications)。沿用 blog_reactions 按文章订阅和 P07 的数据库通知。首次审核通过的事务内，向已订阅的文章作者和直接上级评论作者投递，排除本人和重复身份，消息仅展示编号。无需新表或 Worker。
+
+- 隔离源码 `target/tmp/admin-relations/host143`，守卫 `admin-forum-final` 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_subscriptions_deliver_once_and_share_read_state -- --exact --nocapture`，另用 `scripts/fixtures/{mysql,postgres}_acceptance.py` 包装同一命令。SQLite、MySQL、PostgreSQL 均退出 0。真实 HTTP 双副本并发审核 200/409，收件人分别 3 和 1 条。Chromium 覆盖按篇订阅与取消、恢复不重发、跨用户和类型拒绝、前台标读同步 P07，撤销后台权限后仍可访问个人前台，隐藏评论定位 404。SQLite 另注入通知失败验证事务回滚。
+- 同入口 SQLite `blog_ -- --test-threads=1 --nocapture` 15 项通过，含关闭 JS 的 30+1 评论分页、双副本定位 #33。Admin 包 68 通过、3 项忽略。验收 crate 格式和严格 Clippy、工作区 `--final-checks`、三语内容、站点构建和五篇模块文档桌面与窄屏均退出 0，根及 /docs/ 各检查 7164 个锚点链接。日志 `target/tmp/admin-relations/{inbox231b-*,allBlog231-sqlite,admin231,nested-merged231,strict-merged231,docs231}.log`。未验跨主机和实体手机，订阅仅覆盖站内互动提醒。
+
 ## 2026-12-21 BLOG-03.02 举报与处置 {#blog-reports}
 
 基线 `f437d8d18` 加本批。同步 `a680e57f5` 的验收工具后，复跑 SQLite 两个举报用例、验收 crate 格式与严格 Clippy、全仓严格检查，均退出 0。参考 [Discourse 的举报处置动作](https://github.com/discourse/discourse/blob/main/app/models/reviewable_flagged_post.rb)。使用 Admin 资源、附加动作权限、会话、记录范围、版本和审计。每个举报人对一条评论只有一个案件。举报和公开状态分开保存，采纳时检查评论隐藏权限，写入说明和分支计数共用事务。升级执行 `./artisan module:migrate Blog --force`。

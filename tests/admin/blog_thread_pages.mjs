@@ -15,6 +15,8 @@ try{
         await page.locator('#comments a[rel=next]').click()
         assert.deepEqual(await page.locator('.comment p').allInnerTexts(),['Message 33'])
         assert.equal(await page.locator('#comments a[rel=next]').count(),0)
+        await page.goto(site+'/blog/1?comment=33#comment-33')
+        assert.equal(await page.locator('#comment-33 p').innerText(),'Message 33')
         await page.locator('#comments a[rel=prev]').click()
         assert.equal(await page.locator('.comment').count(),30)
         assert.equal((await page.request.get(site+'/blog/1?page=0')).status(),422)

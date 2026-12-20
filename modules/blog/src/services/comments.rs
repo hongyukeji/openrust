@@ -7,8 +7,17 @@ use openrust::{
 use openrust_admin::ActionInput;
 use serde_json::{Value, json};
 
+const PER_PAGE: u64 = 30;
+
+pub(crate) async fn locate(article: i64, id: i64) -> Result<u64, HttpError> {
+    let offset = comments::position(article, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    Ok(offset / PER_PAGE + 1)
+}
+
 pub(crate) async fn page(article: i64, page: u64, user: Option<i64>) -> Result<Value, HttpError> {
-    let (count, rows) = comments::page(article, (page - 1) * 30, 30).await?;
+    let (count, rows) = comments::page(article, (page - 1) * PER_PAGE, PER_PAGE).await?;
     let mut items = Vec::new();
     for row in rows {
         let path = row.try_get::<String>("thread_path")?;
@@ -20,7 +29,7 @@ pub(crate) async fn page(article: i64, page: u64, user: Option<i64>) -> Result<V
         );
     }
     Ok(
-        json!({"count":count,"items":items,"previous":page-1,"next":if count>page*30{page+1}else{0}}),
+        json!({"count":count,"items":items,"previous":page-1,"next":if count>page*PER_PAGE{page+1}else{0}}),
     )
 }
 
@@ -92,7 +101,13 @@ pub(crate) async fn moderate(
 ) -> Result<(), HttpError> {
     let row = query
         .clone_query()
-        .select(["article_id", "thread_path", "hidden_parents", "author_id"])
+        .select([
+            "article_id",
+            "thread_path",
+            "hidden_parents",
+            "author_id",
+            "parent_id",
+        ])
         .first_row()
         .await?
         .ok_or(HttpError::NotFound)?;
@@ -113,6 +128,9 @@ pub(crate) async fn moderate(
     }
     if query.r#where("state", "=", from).update(changes).await? != 1 {
         return Err(openrust::abort(409).into());
+    }
+    if from == "pending" && to == "visible" {
+        super::inbox::approved(input.id, &row).await?;
     }
     if matches!(from, "visible" | "hidden") {
         comments::descendants(

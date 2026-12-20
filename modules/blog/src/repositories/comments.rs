@@ -146,3 +146,20 @@ pub(crate) async fn remove(article: i64) -> DatabaseResult<()> {
     all()?.r#where("article_id", "=", article).delete().await?;
     Ok(())
 }
+
+pub(crate) async fn position(article: i64, id: i64) -> DatabaseResult<Option<u64>> {
+    let Some(row) = visible(article)?
+        .r#where("id", "=", id)
+        .select(["thread_path"])
+        .first_row()
+        .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(
+        visible(article)?
+            .r#where("thread_path", "<", row.try_get::<String>("thread_path")?)
+            .count()
+            .await?,
+    ))
+}

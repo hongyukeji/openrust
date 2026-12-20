@@ -96,3 +96,9 @@ Custom forms submit a CSRF token, `content` and a 32-character alphanumeric `req
 Run `./artisan module:migrate Blog --force` to create `blog_comment_reports`. Signed-in readers can report a visible comment written by someone else. Reasons allow up to 500 characters. Only the first report per reader and comment is stored. Repeating a submission cannot reopen a closed case.
 
 Review cases at `/admin/blog-comment-reports`. Neither the reporter nor the comment author can access the case. Grant reviewers `blog.report.view_any`, `blog.report.view`, `blog.comment.view_any` and `blog.comment.view`. Grant `blog.report.dismiss` to dismiss reports, or both `blog.report.uphold` and `blog.comment.hide` to uphold them. A decision requires an explanation. Upholding hides the comment and its replies. Dismissing leaves the comment unchanged.
+
+### Subscribe to replies and read notifications {#notifications}
+
+Sign in and select **Subscribe** on an article. When a new comment first passes review, you receive a notification if you wrote the article or the comment replies directly to you. You receive only one notification if both apply. Your own comments and restored comments do not trigger new alerts. Select **Unsubscribe** to stop future alerts.
+
+Visit `/blog/reading/notifications` to read your notifications and mark them as read. Each entry shows only the article and comment numbers. Its link opens the correct page of the thread. Hidden comments and withdrawn articles return 404. Readers do not need Admin access. Readers with Admin access share read status between the two inboxes.

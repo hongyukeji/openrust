@@ -94,9 +94,9 @@
 | --- | --- | --- | --- |
 | BLOG-03.05 | 收藏 | 功能通过 | [`b900431b7` 实测](admin.md#blog-reactions) |
 | BLOG-03.06 | 点赞 | 功能通过 | [`b900431b7` 实测](admin.md#blog-reactions) |
-| BLOG-03.07 | 订阅偏好 | 待开发 | 待实现后验证。 |
+| BLOG-03.07 | 订阅偏好 | 功能通过 | [`bd6cf2468` 实测](admin.md#blog-inbox) |
 | BLOG-03.08 | 中文检索与私有隔离 | 功能通过 | [`d734b8b3d` 实测](admin.md#blog-search) |
-| BLOG-03.09 | 互动通知幂等 | 待开发 | 待实现后验证。 |
+| BLOG-03.09 | 互动通知幂等 | 功能通过 | [`bd6cf2468` 实测](admin.md#blog-inbox) |
 
 ### [BLOG-04 前台](../plans/blog.md#blog-04-01)
 

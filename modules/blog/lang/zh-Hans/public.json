@@ -17,5 +17,13 @@
   "previous": "上一页",
   "report": "举报",
   "reported": "已收到举报。",
-  "reason": "举报理由"
+  "reason": "举报理由",
+  "subscribe": "订阅",
+  "unsubscribe": "取消订阅",
+  "inbox": "我的通知",
+  "preference": "接收本篇文章下对我的回复。文章作者还会收到新评论通知。",
+  "article": "文章",
+  "comment": "评论",
+  "read": "标为已读",
+  "no_activity": "暂无互动通知。"
 }

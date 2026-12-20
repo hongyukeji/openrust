@@ -13,7 +13,14 @@ pub(super) fn bookmarks(user: i64) -> DatabaseResult<Builder<'static>> {
         .r#where("kind", "=", "bookmark"))
 }
 
-pub(crate) async fn summary(article: i64, user: Option<i64>) -> DatabaseResult<(u64, bool, bool)> {
+#[derive(Default)]
+pub(crate) struct ReaderState {
+    pub likes: u64,
+    pub liked: bool,
+    pub saved: bool,
+    pub subscribed: bool,
+}
+pub(crate) async fn summary(article: i64, user: Option<i64>) -> DatabaseResult<ReaderState> {
     let mut query =
         Db::table("blog_reactions")?
             .use_write_connection()
@@ -23,7 +30,10 @@ pub(crate) async fn summary(article: i64, user: Option<i64>) -> DatabaseResult<(
         .r#where("kind", "=", "like")
         .count()
         .await?;
-    let (mut liked, mut saved) = (false, false);
+    let mut state = ReaderState {
+        likes,
+        ..Default::default()
+    };
     if let Some(user) = user {
         for row in query
             .select(["kind"])
@@ -32,13 +42,14 @@ pub(crate) async fn summary(article: i64, user: Option<i64>) -> DatabaseResult<(
             .await?
         {
             match row.try_get::<String>("kind")?.as_str() {
-                "like" => liked = true,
-                "bookmark" => saved = true,
+                "like" => state.liked = true,
+                "bookmark" => state.saved = true,
+                "subscribe" => state.subscribed = true,
                 _ => {}
             }
         }
     }
-    Ok((likes, liked, saved))
+    Ok(state)
 }
 
 pub(crate) async fn set(

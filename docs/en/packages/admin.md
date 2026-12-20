@@ -677,6 +677,8 @@ Both installation modes register the personal inbox automatically. `./artisan mi
 
 Return the `database` channel from `via`. In `to_database`, set `title` and `body` to strings in `DatabaseMessage.data`. Import `use openrust::notifications::Notifiable;` and call `openrust_admin::AdminRecipient(user_id).notify(&notice).await?` from a request or job. Use the recipient’s `i64` user ID.
 
+Modules can use `AdminRecipient(user_id).route()` to obtain a framework `DatabaseRoute` for the same inbox as Admin. Take the recipient ID from the authenticated session. Restrict both queries and read actions to your notification type. See [Blog subscriptions](blog.md#notifications).
+
 Generate a session client with `./artisan admin:openapi`. It covers the inbox and all three read-state operations. With Activitylog, it also describes `GET /me/activity` and `GET /audit`. Use UTC dates for inbox filters. Activity filters take Unix seconds and the response returns milliseconds. The personal endpoint does not accept an actor ID. The audit endpoint requires `admin.audit.view`. None of these operations are in the personal token document.
 
 `GET /notifications?page=1` returns up to 20 Admin messages for the current user. Append `&unread=1` to show only unread messages. Send `PUT` to `/notifications/{uuid}/read` to mark a message as read or `DELETE` to mark it as unread. Both return 204.

@@ -17,5 +17,13 @@
   "previous": "上一頁",
   "report": "檢舉",
   "reported": "已收到檢舉。",
-  "reason": "檢舉理由"
+  "reason": "檢舉理由",
+  "subscribe": "訂閱",
+  "unsubscribe": "取消訂閱",
+  "inbox": "我的通知",
+  "preference": "接收這篇文章中給我的回覆。文章作者還會收到新留言通知。",
+  "article": "文章",
+  "comment": "留言",
+  "read": "標記為已讀",
+  "no_activity": "尚無互動通知。"
 }

@@ -96,3 +96,9 @@ v1 清單與詳情按用戶端共用額度，最多可連續請求 60 次，每�
 執行 `./artisan module:migrate Blog --force` 建立 `blog_comment_reports`。已登入的讀者可檢舉他人可見的留言。理由限 500 個字元。同一帳號對同一留言只保留首次檢舉，重複送出不會重開已結案的紀錄。
 
 在 `/admin/blog-comment-reports` 查看檢舉。檢舉人及留言作者看不到這筆檢舉。授予審核人員 `blog.report.view_any`、`blog.report.view`、`blog.comment.view_any` 和 `blog.comment.view`，再依需求授予 `blog.report.dismiss`（駁回）或 `blog.report.uphold` 與 `blog.comment.hide`（採納並隱藏）。處理時填寫說明。採納會隱藏留言及其下層回覆，駁回不改變留言。
+
+### 訂閱回覆與查看通知 {#notifications}
+
+登入後在文章頁選擇「訂閱」。這篇文章下有人直接回覆你，或你是文章作者且有新留言時，留言首次通過審核會送出一則站內通知。兩種身分重疊只通知一次。自己的發言、隱藏後恢復的內容不會觸發新提醒。選擇「取消訂閱」停止後續提醒。
+
+前往 `/blog/reading/notifications` 查看自己的通知並標記為已讀。這裡只顯示文章及留言編號。按一下連結可前往留言所在頁，已隱藏或撤稿的內容回傳 404。讀者不需要後台存取權。具備後台權限時，兩處共用已讀狀態。

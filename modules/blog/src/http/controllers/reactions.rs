@@ -15,7 +15,18 @@ pub(super) async fn reader(request: &mut Request) -> Result<Option<i64>, HttpErr
 
 pub(super) async fn details(id: i64, user: Option<i64>) -> Result<Value, HttpError> {
     let mut data = reactions::details(id, user).await?;
-    for key in ["like", "unlike", "bookmark", "remove", "bookmarks", "likes"] {
+    for key in [
+        "like",
+        "unlike",
+        "bookmark",
+        "remove",
+        "bookmarks",
+        "likes",
+        "subscribe",
+        "unsubscribe",
+        "inbox",
+        "preference",
+    ] {
         data["labels"][key] =
             Lang::get(&format!("blog::public.{key}"), &Default::default(), None)?.into();
     }

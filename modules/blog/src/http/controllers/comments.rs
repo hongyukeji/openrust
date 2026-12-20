@@ -14,7 +14,18 @@ pub(super) async fn discussion(
     id: i64,
     user: Option<i64>,
 ) -> Result<Value, HttpError> {
-    let mut data = comments::page(id, super::articles::page(request)?, user).await?;
+    let page = match request.query(Some("comment"))? {
+        Some(value) => {
+            let target = value
+                .as_str()
+                .and_then(|v| v.parse::<i64>().ok())
+                .filter(|&id| id > 0)
+                .ok_or_else(|| openrust::abort(422))?;
+            comments::locate(id, target).await?
+        }
+        None => super::articles::page(request)?,
+    };
+    let mut data = comments::page(id, page, user).await?;
     for label in [
         "comments", "reply", "post", "sent", "parent", "message", "next", "previous", "report",
         "reported", "reason",

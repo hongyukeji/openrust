@@ -208,6 +208,38 @@ fn blog_tag_merge_rolls_back_a_failed_pivot_write() {
 }
 
 #[test]
+fn blog_subscriptions_deliver_once_and_share_read_state() {
+    two_replicas(
+        "blog-alerts",
+        "tests/admin/blog_alerts.mjs",
+        |db| {
+            db.fixture_write(
+                "INSERT INTO blog_articles(id,author_id,title,content) VALUES (1,1,'Draft','Body')",
+            );
+            db.fixture_write("INSERT INTO blog_article_revisions(article_id,editor_id,revision,saved_at,title,content,review_state,reviewed_at) VALUES (1,1,1,'1','First','Body','published','1')");
+            let rows=[(1,2,None,"visible"),(2,3,Some(1),"pending"),(3,2,Some(4),"pending"),(4,1,None,"visible"),(5,3,Some(1),"pending"),(6,3,Some(1),"pending")].into_iter().map(|(id,author,parent,state)|{
+                let stem=parent.map(|p|format!("{p:016x}")).unwrap_or_default();
+                let ancestor=parent.map(|p|p.to_string()).unwrap_or_else(||"NULL".into());
+                format!("({id},1,{author},{ancestor},'{stem}{id:016x}','{id:032x}','Secret {id}','{state}','2026-12-20T00:00:00Z')")
+            }).collect::<Vec<_>>().join(",");
+            db.fixture_write(&format!("INSERT INTO blog_comments(id,article_id,author_id,parent_id,thread_path,request_id,content,state,created_at) VALUES {rows}"));
+            db.fixture_write("INSERT INTO notifications(id,type,notifiable_type,notifiable_id,data,created_at) VALUES ('00000000-0000-4000-8000-000000000001','other.fixture','openrust.admin',1,'{}','2026-12-20 00:00:00')");
+            if database_driver() == "sqlite" {
+                db.fixture_schema(r#"CREATE TRIGGER reject_delivery BEFORE INSERT ON notifications WHEN NEW.notifiable_id=2 AND NEW.data LIKE '%"comment":6%' BEGIN SELECT RAISE(ABORT,'fixture failure'); END"#);
+            }
+        },
+        |db| {
+            assert_eq!(db.column("SELECT notifiable_id FROM notifications WHERE type='blog.interaction' ORDER BY notifiable_id"),["1","1","1","2"]);
+            assert_eq!(db.column("SELECT COUNT(*) FROM notifications WHERE type='blog.interaction' AND read_at IS NOT NULL"),["1"]);
+            assert_eq!(
+                db.column("SELECT state FROM blog_comments WHERE id=6"),
+                ["pending"]
+            );
+        },
+    );
+}
+
+#[test]
 fn blog_reports_migrate_and_rollback() {
     rollback_blog_migration("2026_12_21_010015_create_blog_comment_reports");
 }

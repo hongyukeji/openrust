@@ -677,6 +677,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 讓通知的 `via` 傳回 `database` 通道，在 `to_database` 的 `DatabaseMessage.data` 中提供字串 `title` 和 `body`。匯入 `use openrust::notifications::Notifiable;`，在請求或工作中呼叫 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 為使用者的 `i64` 編號。
 
+業務模組可用 `AdminRecipient(user_id).route()` 取得框架的 `DatabaseRoute`，與後台共用同一份站內信。請只從已驗證的工作階段取得收件人，查詢與標記已讀都要限制通知類型。可參考[部落格訂閱](blog.md#notifications)。
+
 執行 `./artisan admin:openapi` 產生工作階段用戶端契約，包含收件匣和三項已讀狀態操作。啟用 Activitylog 後也包含 `GET /me/activity` 和 `GET /audit`。訊息篩選使用 UTC 日期，活動記錄篩選使用 Unix 秒，記錄時間回傳毫秒。個人記錄不接受帳號參數，全域稽核需要 `admin.audit.view`。個人權杖契約不包含以上操作。
 
 `GET /notifications?page=1` 每頁列出本人的 20 筆後台訊息，附加 `&unread=1` 只看未讀。向 `/notifications/{uuid}/read` 傳送 `PUT` 標為已讀，傳送 `DELETE` 恢復未讀。兩者均傳回 204。

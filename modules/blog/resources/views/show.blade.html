@@ -4,24 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>{{ $title }} · Blog</title>
-    <style>
-        body{margin:0 auto;max-width:43rem;padding:clamp(1.2rem,5vw,4rem);font:1.1rem/1.8 system-ui,sans-serif;color:#192c35;background:#fffefa;overflow-wrap:anywhere}
-        header,nav{display:flex;align-items:center;gap:2rem;border-bottom:1px solid #cad7db;padding:.7rem 0;letter-spacing:.04em}
-        a{color:#156353;text-decoration-thickness:.08em;text-underline-offset:.23em}
-        h1,h2{font-family:Georgia,serif;line-height:1.25;margin:.9em 0 .5em}
-        h1{font-size:clamp(2rem,6vw,3.2rem)}
-        article{padding:1rem 0 2rem}
-        article+article{border-top:1px solid #d4ddda}
-        p{white-space:pre-wrap}
-        .summary{color:#536769}
-        .reactions{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;border-top:1px solid #cad7db;padding:1rem 0}
-        button{font:inherit;background:#156353;color:white;border:none;border-radius:.35rem;padding:.3rem .85rem;cursor:pointer}
-        #comments{margin-block:2rem}
-        .comment{border-inline-start:2px solid #cad7db;padding:.5rem 1rem;margin:1rem 0;margin-inline-start:min(calc(var(--depth)*1.1rem),16%)}
-        .comment p{margin:.4rem 0}
-        summary{cursor:pointer;color:#156353}
-        textarea{display:block;box-sizing:border-box;width:100%;min-height:5rem;font:inherit;padding:.5rem;border:1px solid #59716c;border-radius:.35rem;margin:.5rem 0}
-    </style>
+    @include('blog::styles')
 </head>
 <body>
 <header><a href="{{ request()->getBaseUrl() }}{{ route('blog.index', [], false) }}">Blog</a></header>
@@ -54,6 +37,17 @@
         <button name="enabled" value="1">{{ $reactions['labels']['bookmark'] }}</button>
         @endif
     </form>
+    <form class="subscription" method="post" action="{{ request()->getBaseUrl() }}{{ route('blog.reactions', ['article' => $id], false) }}">
+        @csrf
+        <input type="hidden" name="kind" value="subscribe">
+        @if ($reactions['subscribed'])
+        <button name="enabled" value="0">{{ $reactions['labels']['unsubscribe'] }}</button>
+        @else
+        <button name="enabled" value="1">{{ $reactions['labels']['subscribe'] }}</button>
+        @endif
+    </form>
+    <a href="{{ request()->getBaseUrl() }}{{ route('blog.inbox', [], false) }}">{{ $reactions['labels']['inbox'] }}</a>
+    <small>{{ $reactions['labels']['preference'] }}</small>
     <a href="{{ request()->getBaseUrl() }}{{ route('blog.bookmarks', [], false) }}">{{ $reactions['labels']['bookmarks'] }}</a>
     @endif
 </div>

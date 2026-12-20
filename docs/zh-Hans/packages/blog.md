@@ -96,3 +96,9 @@ v1 列表与详情按客户端共用额度，最多可连续请求 60 次，每�
 执行 `./artisan module:migrate Blog --force` 创建 `blog_comment_reports`。登录读者可举报他人可见的评论。理由限 500 个字符。同一账号对同一评论只保留首次举报，重复提交不会重开已结案的记录。
 
 在 `/admin/blog-comment-reports` 查看举报。举报人和评论作者看不到这条举报。给审核员授予 `blog.report.view_any`、`blog.report.view`、`blog.comment.view_any` 和 `blog.comment.view`，再按需授予 `blog.report.dismiss`（驳回）或 `blog.report.uphold` 与 `blog.comment.hide`（采纳并隐藏）。处置时填写说明。采纳会隐藏评论及其子回复，驳回不改变评论。
+
+### 订阅回复和查看通知 {#notifications}
+
+登录后在文章页选择“订阅”。这篇文章下有人直接回复你，或你是文章作者且有新评论时，评论首次通过审核会发一条站内通知。两种身份重合只通知一次。自己的发言、隐藏后恢复的内容不触发新提醒。选择“取消订阅”停止后续提醒。
+
+访问 `/blog/reading/notifications` 查看自己的通知并标为已读。这里仅显示文章和评论编号。点击链接可定位到评论所在页，已隐藏或撤稿的内容返回 404。读者不需要后台访问权限。具备后台权限时，两处共享已读状态。

@@ -17,5 +17,13 @@
   "previous": "Previous",
   "report": "Report",
   "reported": "Report received.",
-  "reason": "Reason for reporting"
+  "reason": "Reason for reporting",
+  "subscribe": "Subscribe",
+  "unsubscribe": "Unsubscribe",
+  "inbox": "My notifications",
+  "preference": "Notify me about comments on my article and direct replies to me here.",
+  "article": "Article",
+  "comment": "Comment",
+  "read": "Mark as read",
+  "no_activity": "No notifications yet."
 }
