@@ -926,7 +926,11 @@ def department_access(client, peer, writer, role, department, child, alternate, 
     links = {}
     for resource in resources:
         preview = 'roles/scopes/preview/2?resource=' + resource + '&operation=read'
-        for mode, expected in [('department', [2]), ('department_tree', [2, member])]:
+        # 预览的是数据范围允许的所有者。资源层还要按实际业务条件取交集。
+        owners = [int(row) for row in sql('SELECT id FROM users ORDER BY id')]
+        assert len(owners) > 2
+        writer.call(preview, expected=403)
+        for mode, expected in [('all', owners), ('own', [2]), ('department', [2]), ('department_tree', [2, member])]:
             scope(resource, 'read', mode)
             assert sorted(row['id'] for row in peer.call(preview)['data']) == expected
         for operation in ['read', 'write']:
@@ -939,6 +943,11 @@ def department_access(client, peer, writer, role, department, child, alternate, 
         links[resource] = (link, key, payload)
         assert writer.call(link)['data']['revision'] == 1
         check(resource, True)
+        for mode in ('own', 'all'):
+            scope(resource, 'read', mode)
+            check(resource, True)
+        scope(resource, 'read', 'selected', [department])
+        print('All, own, department, subtree and selected owners PASS', resource, flush=True)
     client.call(subordinate, 'DELETE', expected=204)
     client.call(f'organization/positions/{post}', 'DELETE', expected=204)
 

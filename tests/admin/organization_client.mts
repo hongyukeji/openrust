@@ -9,7 +9,7 @@ if (!first || !person || person.name!=='Peer') throw Error('缺省组织或候�
 const user = person.id
 type Kind = 'companies'|'departments'|'positions'
 const node = '/organization/{kind}/{record}'
-const create = async (kind:Kind,name:string,fields:{organization_id?:number,department_id?:number}={}) => {
+const create = async (kind:Kind,name:string,fields:{organization_id?:number,department_id?:number,parent_id?:number}={}) => {
     const response = await client.POST('/organization/{kind}',{params:{path:{kind},header},body:{name,...fields}})
     if (!response.data?.data.id) throw Error('节点创建失败 '+kind)
     return response.data.data.id
@@ -26,16 +26,33 @@ if ((await choose(first.id,company)).response.status!==204) throw Error('无法�
 const params = (kind:Kind,record:number)=>({header,path:{kind,record}})
 const edit = await client.PUT(node,{params:params('departments',department),body:{name:'Desk',sort_order:31}})
 if (edit.data?.data.id!==department) throw Error('部门调整失败')
+const remove = (kind:Kind,record:number)=>client.DELETE(node,{params:params(kind,record)})
+const branch = await create('departments','Branch',{organization_id:company,parent_id:department})
+const duplicate = await client.POST('/organization/{kind}',{params:{header,path:{kind:'departments'}},
+    body:{name:'Branch',organization_id:company,parent_id:department}})
+if (duplicate.response.status!==409) throw Error('同一父节点下重复部门未被拒绝')
+for(const parent_id of [department,branch]) {
+    const cycle = await client.PUT(node,{params:params('departments',department),body:{name:'Desk',parent_id}})
+    if(cycle.response.status!==422) throw Error('未拒绝部门自指或循环')
+}
+if((await remove('companies',company)).response.status!==409 ||
+    (await remove('departments',department)).response.status!==409) throw Error('允许删除有下级的节点')
 const position = await create('positions','Writer',{department_id:department})
+const otherPosition = await create('positions','Writer',{department_id:other})
 const next = await create('positions','Editor',{department_id:department})
 const set = (enabled:boolean)=>client.PUT('/organization/{kind}/{record}/status',{
     params:params('positions',position),body:{enabled},
 })
 const link = '/organization/members/{user}/{department}/{position}'
 const job = (position:number)=>({params:{header,path:{user,department,position}}})
+if ((await client.PUT(link,job(otherPosition))).response.status!==422 ||
+    (await index(user))?.assignments.length!==0) throw Error('其他部门同名岗位错误写入任职')
 if ((await set(false)).response.status!==204 || (await client.PUT(link,job(position))).response.status!==409 ||
     (await set(true)).response.status!==204 || (await client.PUT(link,job(position))).response.status!==204 ||
     (await client.PUT(link,job(next))).response.status!==204) throw Error('启停或兼任校验错误')
+if ((await choose(company,first.id)).response.status!==204 ||
+    (await index(user))?.assignments.length!==2 ||
+    (await choose(first.id,company)).response.status!==204) throw Error('切换默认组织后任职丢失')
 const primary = () => client.PUT('/organization/users/{user}/primary',{
     params:{header,path:{user}},body:{original:null,primary:{department,position}},
 })
@@ -70,8 +87,7 @@ if ((await move()).response.status!==204 || (await move()).response.status!==409
     (await index(user))?.assignments[0]?.position!==next) throw Error('调岗丢失或重复执行')
 await leader(false)
 if ((await client.DELETE(link,job(next))).response.status!==204) throw Error('解除任职失败')
-const remove = (kind:Kind,record:number)=>client.DELETE(node,{params:params(kind,record)})
-for (const [kind,id] of [['positions',position],['positions',next],['departments',department],
+for (const [kind,id] of [['positions',otherPosition],['departments',branch],['positions',position],['positions',next],['departments',department],
     ['departments',other],['companies',company]] as const) {
     if ((await remove(kind,id)).response.status!==204) throw Error('节点清理失败 '+kind)
 }

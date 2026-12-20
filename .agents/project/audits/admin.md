@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 组织任职与撤权保护 {#role-ownership}
+
+在 `316f6a2ce` 隔离源码加本批断言。复用守卫 `admin-forum-final` 构建的 `cargo build --locked --no-default-features --features blog,forum --bin main`，以 `admin-rel-pages --disposable` 依次跑 `python3 -B tests/admin/role_contract.py <binary> <driver>` 和 `python3 -B tests/admin/databases.py --binary <binary> --driver <driver> --require-modules --require-member-export`。独立客户端按 `ADMIN_CLIENT_DIR` 加载依赖，实机 Artisan 导出 OpenAPI，生成类型并请求另一 HTTP 进程。sqlite 用临时库，mysql、pgsql 分别通过 `scripts/fixtures/{mysql,postgres}_acceptance.py --`。六次退出均为 0，模块进度复算与同一源码全仓 `--final-checks` 格式和严格 Clippy 通过。日志在 `target/tmp/admin-relations/{repeat,db}215-{sqlite,mysql,pgsql}.log`。
+
+- U01.03/.08/.09。沿用[组织树](#member-tree)及本轮 `otp-final210.log` 的 Chromium 条件筛选。内置管理员仅一人，本人及受限账号尝试移除其授权或删除内置角色均 403，本人停用 403，查库仍有原授权且本人可访问。以 SQL 写入被授予角色用户的博客草稿和论坛主题，撤销其唯一角色 204，另一进程原会话 403，后台成员检索归零，原账号邮箱、两条记录作者、标题和正文原样保留。这里只核对撤权效果，未用这组夹具证明前台发布。
+- U02.03、U03.02/.04/.05、U04.01/.03、U05.05。独立客户端对分组非空、角色引用、过期快照验证 409，重复授权不增加记录。三库核对角色复制保留范围、权限清单同步与并发清理、直接访问及旧会话撤权，隐藏入口不收回已授能力，缺少菜单管理权不能靠页面显隐越权。越级委派另见 `session214.log` 的 `copying_roles_requires_delegable_permissions_and_preserves_scope_protection`。U04.02 复核同一界面制品的 `tests/admin/install.py` 与 `otp-final210.log`。Chromium 在复制角色后勾选 `admin.media.view`，授权与撤销筛选分别显示和排除该变更，保存 200。按角色名、能力前缀和已授权过滤矩阵，保留查看、排除删除。只同步移除一项失效授权，查库两项有效授权仍在。菜单编辑另验。
+- U07.01～03、U08.01～03、U09.01～02、U10.02/.04。初装单一默认组织且无虚构任职。管理员建第二组织、同名部门与同名岗位，调整排序、增子部门、设置负责人，重复兄弟 409，自指与循环 422，存在下级删除 409。跨部门错配 422 且任职为空。主职与兼任切换默认组织仍有两条，名册去重为一人，过期主职变更 409，解除负责人任职 409，调岗、解除负责人再解除任职成功，SQL 确认未获角色。跨组织检查、停用及重启用沿用 `tests/admin/install.py` 的 `Admin HTTP PASS` 和[调岗回归](#member-transfer)。展开行就地新增和联动界面另验。
+
 ## 2026-12-21 本人资料、宿主验证与改密 {#profile-verification}
 
 基线 `b2c1e3779` 加本批。核对[固定 Laravel Rust 邮箱验证](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/verification.md)、[OWASP 账号标识变更](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#changing-a-users-registered-email-address)、本仓 Fortify 资料动作及用户套件。后台展示本人资料，已配置的用户名和电话仅供读取。验证状态来自宿主 `MustVerifyEmail`，仅在当前邮箱相符时投影，页面链接来自同源命名路由。没有新增验证凭据或邮件通道。
@@ -2406,13 +2414,13 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | --- | --- | --- | --- |
 | ADM-U01.01 | 建号初始授权 | 功能通过 | [`17a8fba0b` 实测](#member-identifiers) |
 | ADM-U01.02 | 详情和标识维护 | 待验 | 待核对实现和运行证据。 |
-| ADM-U01.03 | 组织树与多条件查询 | 待验 | 待核对实现和运行证据。 |
+| ADM-U01.03 | 组织树与多条件查询 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U01.04 | 重置密码 | 功能通过 | [`54a49d904` 实测](#login-change) |
 | ADM-U01.05 | 设备与强退 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-U01.06 | 跨页启禁 | 功能通过 | [`54a49d904` 实测](#login-change) |
 | ADM-U01.07 | 授权导出 | 功能通过 | [`54a49d904` 实测](#login-change) |
-| ADM-U01.08 | 撤销后台身份保留内容 | 待验 | 待核对实现和运行证据。 |
-| ADM-U01.09 | 本人及末位管理员保护 | 待验 | 待核对实现和运行证据。 |
+| ADM-U01.08 | 撤销后台身份保留内容 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U01.09 | 本人及末位管理员保护 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U02 02.01 · 用户分组](../plans/admin.md#adm-u02-01)
 
@@ -2420,25 +2428,25 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | --- | --- | --- | --- |
 | ADM-U02.01 | 分组维护 | 功能通过 | [`787f44666` 实测](#group-client) |
 | ADM-U02.02 | 批量移入移出 | 功能通过 | [`787f44666` 实测](#group-client) |
-| ADM-U02.03 | 在用组删除保护 | 待验 | 待核对实现和运行证据。 |
+| ADM-U02.03 | 在用组删除保护 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U03 02.02 · 角色管理](../plans/admin.md#adm-u03-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-U03.01 | 角色增改删 | 功能通过 | [`b4355ad2e` 实测](#typed-roles) |
-| ADM-U03.02 | 复制及防越级委派 | 待验 | 待核对实现和运行证据。 |
+| ADM-U03.02 | 复制及防越级委派 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U03.03 | 成员分页与禁止自授 | 功能通过 | [`b4355ad2e` 实测](#typed-roles) |
-| ADM-U03.04 | 授权成员分配 | 待验 | 待核对实现和运行证据。 |
-| ADM-U03.05 | 内置和被引用保护 | 待验 | 待核对实现和运行证据。 |
+| ADM-U03.04 | 授权成员分配 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U03.05 | 内置和被引用保护 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U04 02.02 · 权限管理](../plans/admin.md#adm-u04-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U04.01 | 代码能力同步 | 待验 | 待核对实现和运行证据。 |
-| ADM-U04.02 | 权限矩阵与差异预览 | 待验 | 待核对实现和运行证据。 |
-| ADM-U04.03 | 保存并在旧会话撤权 | 待验 | 待核对实现和运行证据。 |
+| ADM-U04.01 | 代码能力同步 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U04.02 | 权限矩阵与差异预览 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U04.03 | 保存并在旧会话撤权 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U05 02.03 · 菜单管理](../plans/admin.md#adm-u05-01)
 
@@ -2448,7 +2456,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-U05.02 | 目录防环与权限 | 功能通过 | [`b1fb164cf` 实测](#personal-navigation) |
 | ADM-U05.03 | 菜单拖动排序 | 待验 | 待核对实现和运行证据。 |
 | ADM-U05.04 | 多语预览与安全外链 | 待验 | 待核对实现和运行证据。 |
-| ADM-U05.05 | 显隐不改变授权 | 待验 | 待核对实现和运行证据。 |
+| ADM-U05.05 | 显隐不改变授权 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U06 08.01 · 数据权限](../plans/admin.md#adm-u06-01)
 
@@ -2465,34 +2473,34 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U07.01 | 默认组织初始化 | 待验 | 待核对实现和运行证据。 |
-| ADM-U07.02 | 多组织切换与任职隔离 | 待验 | 待核对实现和运行证据。 |
-| ADM-U07.03 | 维护及下级删除保护 | 待验 | 待核对实现和运行证据。 |
+| ADM-U07.01 | 默认组织初始化 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U07.02 | 多组织切换与任职隔离 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U07.03 | 维护及下级删除保护 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U07.04 | 展开与就地新增 | 待验 | 待核对实现和运行证据。 |
 
 ### [U08 08.01 · 部门管理](../plans/admin.md#adm-u08-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U08.01 | 子部门和同名保护 | 待验 | 待核对实现和运行证据。 |
-| ADM-U08.02 | 移动防环与跨组织检查 | 待验 | 待核对实现和运行证据。 |
-| ADM-U08.03 | 排序停用与删除 | 待验 | 待核对实现和运行证据。 |
+| ADM-U08.01 | 子部门和同名保护 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U08.02 | 移动防环与跨组织检查 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U08.03 | 排序停用与删除 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U09 08.01 · 岗位管理](../plans/admin.md#adm-u09-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U09.01 | 岗位维护与跨部门同名 | 待验 | 待核对实现和运行证据。 |
-| ADM-U09.02 | 任职查询及角色隔离 | 待验 | 待核对实现和运行证据。 |
+| ADM-U09.01 | 岗位维护与跨部门同名 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
+| ADM-U09.02 | 任职查询及角色隔离 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U10 08.01 · 成员任职](../plans/admin.md#adm-u10-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-U10.01 | 任职联动防错配 | 待验 | 待核对实现和运行证据。 |
-| ADM-U10.02 | 分配主职与兼任 | 待验 | 待核对实现和运行证据。 |
+| ADM-U10.02 | 分配主职与兼任 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U10.03 | 原子调岗 | 功能通过 | [`ab9f0168e` 实测](#member-transfer) |
-| ADM-U10.04 | 解除及禁止提权 | 待验 | 待核对实现和运行证据。 |
+| ADM-U10.04 | 解除及禁止提权 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [S01 06.01 · 网站设置](../plans/admin.md#adm-s01-01)
 

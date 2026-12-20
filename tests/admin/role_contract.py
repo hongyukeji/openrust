@@ -43,6 +43,9 @@ def run(binary, driver, root):
         assert len(directory['companies']) == 1 and directory['companies'][0]['is_default']
         assert not directory['departments'] and not directory['positions']
         assert not sql('SELECT user_id FROM admin_assignments')
+        assert not sql('SELECT role_id FROM admin_role_users WHERE user_id=2')
+        builtin, = sql("SELECT id FROM admin_roles WHERE name='administrator'")
+        assert sql(f'SELECT user_id FROM admin_role_users WHERE role_id={builtin}') == ['1']
         verify(client, second, spec, 'role_client.mts')
         assert sql(f'SELECT ability FROM admin_role_permissions WHERE role_id={role}') == ['admin.access']
         added = Client(second, 'added', '/api')
@@ -50,10 +53,23 @@ def run(binary, driver, root):
         record, = admin.call('roles/members/lookup', 'POST', dict(login='added@example.test'))['data']['items']
         assert record['name'] == 'Added' and record['status'] == 'granted'
         member = record['id']
+        # 只有一名内置管理员。本人和受限账号都不能撤掉其最后一项授权。
+        for actor in (admin, added):
+            actor.call(f'roles/{builtin}/users/1', 'DELETE', expected=403)
+            actor.call(f'roles/{builtin}', 'DELETE', expected=403)
+        admin.call('roles/members/1/suspension','PUT',expected=403)
+        assert sql(f'SELECT user_id FROM admin_role_users WHERE role_id={builtin}') == ['1']
+        admin.call('me')
+        sql(f"INSERT INTO blog_articles(author_id,title,content) VALUES({member},'Author draft','Note')")
+        sql(f"INSERT INTO forum_topics(author_id,title,content,kind) VALUES({member},'My topic','Reply','discussion')")
         admin.call(f'roles/{role}/users/{member}', 'DELETE', expected=204)
         added.call('me', expected=403)
         assert not admin.call('roles/members/lookup', 'POST', dict(login='added@example.test'))['meta']['total']
         assert not sql(f'SELECT user_id FROM admin_role_users WHERE role_id={role}')
+        assert sql(f'SELECT email FROM users WHERE id={member}') == ['added@example.test']
+        for table,title,content in [('blog_articles','Author draft','Note'),('forum_topics','My topic','Reply')]:
+            assert sql(f"SELECT title FROM {table} WHERE author_id={member} AND content='{content}'") == [title]
+        print('Last administrator protection and retained Blog and Forum authorship PASS', driver)
         assert admin.call('permissions')['data']['stale'] == []
         admin.call(f'roles/{role}', 'DELETE', expected=204)
         print('Peer verification PASS', driver)
