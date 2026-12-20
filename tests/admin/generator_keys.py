@@ -35,6 +35,20 @@ def run(binary, driver):
                 assert proc.returncode==1 and "自增整数" in proc.stdout+proc.stderr, (pk,proc)
                 assert not (root/"app/admin").exists() and module.read_text()=="// 保留\n"
             sql("DROP TABLE users")
+        # 不依赖命名约定。只读保护要覆盖复合外键的每一列，不能误伤其他可写列。
+        sql("CREATE TABLE directory_entries (name VARCHAR(80), email VARCHAR(80), PRIMARY KEY(name,email), UNIQUE(email))")
+        for local in ["email", "name,email"]:
+            sql(f"CREATE TABLE users (id {identity} PRIMARY KEY, name VARCHAR(80), email VARCHAR(80), "
+                f"FOREIGN KEY ({local}) REFERENCES directory_entries({local}))")
+            candidate = generate("--generate", "--dry-run")
+            assert candidate.returncode == 0, candidate
+            for key in ["email", "name"]:
+                fields = [line for line in candidate.stdout.splitlines() if f'Field::new("{key}"' in line]
+                assert len(fields) == 1, candidate.stdout
+                assert (".writable(" in fields[0]) == (key not in local.split(",")), fields[0]
+            assert not (root/"app/admin").exists() and module.read_text()=="// 保留\n"
+            sql("DROP TABLE users")
+        print("Admin natural and composite foreign keys read-only PASS", driver)
         sql(f"CREATE TABLE users (id {identity} PRIMARY KEY, name VARCHAR(128), password TEXT)")
         preview=generate("--global","--generate","--dry-run")
         assert preview.returncode==0 and 'Field::new("name"' in preview.stdout, preview

@@ -293,10 +293,18 @@ impl ArtisanCommand for Make {
                             "请检查 --exclude 中的列名，不能排除主键或指定不存在的列",
                         ));
                     }
+                    // 关系可能用自然键或复合键，不一定以 _id 结尾。
+                    let foreign_columns = Schema::get_foreign_keys(table)
+                        .await
+                        .map_err(|e| ConsoleError::new(e.to_string()))?
+                        .into_iter()
+                        .flat_map(|key| key.columns)
+                        .map(|column| column.to_ascii_lowercase())
+                        .collect::<std::collections::BTreeSet<_>>();
                     let mut text_columns = std::collections::BTreeSet::new();
                     for column in &columns {
                         let name = column.name.as_str();
-                        if let Some((source, searchable)) = field(&meta, column) {
+                        if let Some((source, searchable)) = field(&meta, column, &foreign_columns) {
                             if structured {
                                 mapped.push(serde_json::json!({"name":name,"searchable":searchable,"excluded":excluded.contains(name)}));
                             }
@@ -401,7 +409,11 @@ impl ArtisanCommand for Make {
     }
 }
 
-fn field(meta: &Value, column: &Column) -> Option<(String, bool)> {
+fn field(
+    meta: &Value,
+    column: &Column,
+    foreign_columns: &std::collections::BTreeSet<String>,
+) -> Option<(String, bool)> {
     let name = column.name.as_str();
     let key = name.to_ascii_lowercase();
     let listed = |list: &str| {
@@ -455,6 +467,7 @@ fn field(meta: &Value, column: &Column) -> Option<(String, bool)> {
     let mut field = format!("Field::new({name:?}, {label:?}).kind(FieldType::{kind})");
     if listed("fillable")
         && !listed("guarded")
+        && !foreign_columns.contains(&key)
         && !key.ends_with("_id")
         && !matches!(
             key.as_str(),

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 资源生成器的外键识别 {#foreign-columns}
+
+- 05.01，基线 `c55a1bc5a`。参照[数据库结构检查](https://laravel.com/docs/12.x/database#inspecting-your-databases)，复用本仓 `Schema::get_foreign_keys`，仅在 `--generate` 读取目录一次。按本表外键列判定，保留 `_id` 命名保护。没有根据字段名推断目标表、权限或可写关联。
+- 修复前的真实 Artisan 在 SQLite 为 `email` 外键生成 `.writable(...)`，断言失败。首轮共享缓存只重编根应用，未把该结果计为通过。刷新隔离快照中改动源文件的时间戳，核对 `cargo build --locked --features admin,blog,forum` 重新编译 `openrust-admin`，`tests/admin/generator_keys.py <binary> <driver>` 在 SQLite、MySQL、PostgreSQL 验普通外键、双列外键全部只读，普通字段可写，主键拒绝、搜索白名单、结构化预览、无写入和定制冲突保护均通过。`--package openrust-admin` 61 通过、3 项手动预览忽略。`--final-checks` 和三语站点两种基路径均退出 0。日志 `target/tmp/admin-relations/{keys-before119-sqlite,keys119-*,base119,admin119,b119-strict,docs119}.log`。
+- 仅验证默认连接的三种驱动。无约束且无命名约定的逻辑关联仍需开发者明确指定。自定义连接、软删与全局作用域不由生成器推断。
+
 ## 2026-12-20 独立客户端私有文件 {#typed-media}
 
 - API.05，基线 `15d07a7e5`。从 `admin:openapi` 取得私有媒体策略、列表、上传、下载、缩略图、裁剪、链接、批量删除和待清理重试。复用既有上传、授权、签名和清理事务，下载不要求泄露实际存储路径。

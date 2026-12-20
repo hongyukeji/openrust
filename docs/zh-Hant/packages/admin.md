@@ -706,7 +706,7 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 在商城模組中，先編譯 Product 模型並執行 Shop 遷移，再執行 `./artisan make:admin-resource Product --module=Shop --generate`。編輯 `modules/shop/src/admin/resources/product_resource.rs`，讓 `scope` 依擁有者篩選並宣告 `OWNER_COLUMN`。透過 `before_validate` 去掉商品名頭尾空白，用 `before_save` 拒絕負庫存。在模組中註冊帶有 `DASHBOARD_ORDER` 的 `Page`，庫存提醒計數沿用清單的擁有者範圍，提醒頁面單獨授權。重新編譯並重新啟動應用程式。重複產生時會拒絕覆寫自訂檔案。
 
-產生器支援預設連線、使用自動遞增 `id` 的頂層模型。有全域作用域或軟刪除的模型需要手寫資源。產生器比對模型和資料表結構，略過隱藏欄位、常見憑證和無法辨識的型別。可寫欄位來自 `fillable`，外鍵和狀態預設唯讀。檢查 `FIELDS` 和驗證規則，依業務調整 `scope()` 和 `creating()`。產生的 `scope()` 預設回傳 403。實作業務範圍後再授權。若確實允許有對應操作權限的帳號存取整張資料表，可在產生時明確加上 `--global`。空表單會關閉新增和更新，刪除權限單獨控制。
+產生器支援預設連線、使用自動遞增 `id` 的頂層模型。有全域作用域或軟刪除的模型需要手寫資源。產生器比對模型和資料表結構，略過隱藏欄位、常見憑證和無法辨識的型別。可寫欄位來自 `fillable`，以 `_id` 結尾的欄位、資料庫外鍵（含複合外鍵的每一欄）和狀態預設唯讀。未宣告約束的關聯請手動核對，依授權範圍設定關聯選擇。檢查 `FIELDS` 和驗證規則，依業務調整 `scope()` 和 `creating()`。產生的 `scope()` 預設回傳 403。實作業務範圍後再授權。若確實允許有對應操作權限的帳號存取整張資料表，可在產生時明確加上 `--global`。空表單會關閉新增和更新，刪除權限單獨控制。
 
 重新編譯後，執行 `./artisan admin:openapi` 檢查 `/articles`，再為角色分配所需的 `article.*` 權限。產生的檔案透過 `openrust_admin::register_resource!` 登記一次。停用後台後，應用程式會略過該模組。
 
