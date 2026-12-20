@@ -57,6 +57,10 @@ name = "admin_bulk"
 required-features = ["admin-spa"]
 
 [[test]]
+name = "admin_modules"
+required-features = ["admin-spa","admin-client"]
+
+[[test]]
 name = "admin_navigation"
 required-features = ["admin-spa"]
 

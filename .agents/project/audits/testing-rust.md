@@ -522,3 +522,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - 原 `modules/blog/tests/reviews.py` 启用浏览器和 TypeScript，SQLite、MySQL、PostgreSQL 三库均通过。Rust 1.99 目标 `blog_reviews` 首轮、同步评论举报及订阅通知改动后三轮各 5/5，包含两条数据库夹具保护。每库实测双节点、移动投稿和桌面复审、访客页面和 API、配置缓存、拒绝自审、版本冲突与批次事务回滚、撤权和每作者一份通知。显式覆盖权限被撤销时定时任务失败，复测 UTC 改期、取消及并发调度。
 - 使用真实 OpenAPI 导出、严格 TypeScript 消费者及 Chromium。独立验收包全特性格式、严格 Clippy、1.99 测试编译和工作区最终检查通过。未覆盖多物理主机和其他浏览器。
+
+### 第 77 批 · Shop 生成与文章令牌（2026-12-21）
+
+- `tests/admin/{modules,blog_tokens}.py` → `admin_modules::shop`，浏览器步骤用 `tests/admin/blog_tokens.mjs`，复用现有 TypeScript 消费者。隔离 SQLite、真实 Artisan、两个应用进程，覆盖安装预检及重跑、独立迁移、生成冲突、嵌套资源、作用域、附件、软删除与彻底删除、令牌限制、撤销与移动 Chromium。
+- macOS Rust 1.99，原脚本 `--compile --typescript` 全流程通过。Rust 首轮发现应用已生成 storage 目录，改为合并目录、校验重名文件内容，复跑 1/1（175.06 秒），核对临时应用和预检缓存已回收。同步 `f21ca4cbc` 的 Blog、锁文件后再跑 1/1。独立验收包格式、全目标全功能严格 Clippy、最低工具链全功能测试编译和全仓 `--final-checks` 通过。未在 Windows 上运行本批。

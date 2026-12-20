@@ -507,3 +507,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow blog-reviews --source target/tmp/blog-reviews/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test blog_reviews -- --test-threads=1 --nocapture
 ```
+
+## Shop 模块生成与访问控制
+
+使用 `ADMIN_CLIENT_DIR`、`ADMIN_PLAYWRIGHT_MODULE` 及离线可用的完整依赖缓存。在独立源码中生成 Shop，验证安装计划、重复安装、模块迁移和种子、资源和组件、作用域、媒体归属及软删除。用两个应用进程、生成的客户端、独立服务和触屏浏览器验证文章令牌。仅隔离快照主动开放文章令牌。
+
+```sh
+./scripts/check --workflow admin-modules --source target/tmp/admin-modules/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_modules -- --nocapture
+```
