@@ -47,7 +47,10 @@
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo clippy --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --all-targets -- -D warnings
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_spa -- --nocapture
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_components -- --nocapture
 ```
+
+`admin_components` 在隔离快照中临时装配指南的页面、组件和博客标题输入框，核对三语字段示例、缓存配置、OpenAPI、加载失败、撤权以及论坛枚举、CMS 导航开关。测试还原宿主文件，须与修改相同快照或构建目录的验收串行。
 
 `admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。两个站点场景共用一次组合构建和临时 SQLite 数据库。
 
@@ -322,9 +325,9 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 
 可单独为 Hive 视觉或 Sightengine 图片设置 `TEST_MODERATION_MEDIA_CA`、`AWS_ENDPOINT`、`AWS_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，仅使用独占临时验收桶，每次运行使用空桶。HTTPS 代理使用 `moderation-media.fixture.invalid` 证书，将请求原样转发到签名时的存储 Host。如代理绑定本机动态端口，设置 `TEST_MODERATION_MEDIA_HTTPS_PORT` 将 TLS 连接指向回环端口，仍校验证书和主机名。分别用 `media::hive::`、`media::sightengine::` 筛选目标。OCR 使用独立临时桶。
 
-阿里云与腾讯云文本和图片同样通过 `moderation_protocol` 运行，核对 ACS3 或 TC3 签名、临时令牌及响应契约。图片私有 CA 模式使用相同的独占临时桶要求，筛选 `media::aliyun::` 或 `media::ims::`。点播仍引用的 Python 辅助文件不作为文本或图片入口。
+阿里云与腾讯云文本和图片同样通过 `moderation_protocol` 运行，核对 ACS3 或 TC3 签名、临时令牌及响应契约。图片私有 CA 模式使用相同的独占临时桶要求，筛选 `media::aliyun::` 或 `media::ims::`。
 
-点播用 `media::video::` 运行腾讯云及阿里云协议，需 FFmpeg 与 ffprobe 生成和核对有声与无声 MP4。也可设置 `TEST_MODERATION_VIDEO_DIR` 指向预先核对过的 `video-with-audio.mp4`、`video-visual-only.mp4`。私有 CA 入口与图片相同，每次只筛选一个供应商并使用独立空桶。该目标实际执行 HTTP、Artisan 和 SQLite 队列 Worker。两家点播的 Python 供应商夹具暂供回调关联验收复用。
+点播用 `media::video::` 运行腾讯云及阿里云协议，需 FFmpeg 与 ffprobe 生成和核对有声与无声 MP4。也可设置 `TEST_MODERATION_VIDEO_DIR` 指向预先核对过的 `video-with-audio.mp4`、`video-visual-only.mp4`。私有 CA 入口与图片相同，每次只筛选一个供应商并使用独立空桶。该目标实际执行 HTTP、Artisan 和 SQLite 队列 Worker。
 
 `callback::` 使用独占 SQLite、MySQL 和 PostgreSQL，从账户验签、配置缓存、旧密钥退役到实际 Webhook Worker 处理，逐库核对签名重复、跨账户、请求体上限、队列去重与日志隐私。
 
@@ -332,7 +335,7 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 
 `media::video::review::speech::` 在三库分别运行短视频和长视频分段。需要 Docker、FFmpeg 和 ffprobe。短视频使用有声、无声和双音轨版本，长视频生成 70 秒源文件和两个重叠片段。核对实际签名下载、Worker 投递、撤销竞争、原片时间线、发布权限及拒绝危险回滚。单独运行分段可筛选 `speech::segments::`。
 
-`media::video::review::remote::submit::` 在三库分别启动真实进程，验证提交与查单租约、进程强杀、配置更换、迟到回执、查询预算和 `Retry-After`。只运行在途更换配置，可在筛选名后加 `replace_`。Python 文件仅保留取消与回调关联仍需的辅助代码。
+`media::video::review::remote::submit::` 在三库分别启动真实进程，验证提交与查单租约、进程强杀、配置更换、迟到回执、查询预算和 `Retry-After`。只运行在途更换配置，可在筛选名后加 `replace_`。
 
 `media::video::review::remote::cancel::` 在 SQLite、MySQL 和 PostgreSQL 验证取消和查单并发、迟到响应、进程中断及账户在途限制。单独运行限制场景可筛选 `cancel::slots_`。使用 Docker、FFmpeg 和独立 Worker，按每次请求核对调用顺序。
 
@@ -343,3 +346,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `media::video::review::hive::hint::` 用三库分别运行 9 个场景，包含过期、重号、墓碑和写入闸门。默认使用回环 HTTP。可设置 `TEST_MODERATION_CALLBACK_NGINX` 指向测试用 Nginx，`TEST_MODERATION_CALLBACK_CERTS` 指向临时证书目录（`ca.pem`、`server.pem` 和 `server.key`，服务名 `callback.example.test`）复跑 HTTPS。测试只监听回环端口，先核对不信任私有 CA 时的失败。筛选 `hint::default_hint::` 可单独执行三库的正常、错误输入和限流路径。
 
 `media::video::review::remote::association::` 检查签名回调与在途查单竞争、取消后的迟到通知及清理后的延迟消费。可加 `during_query::`、`late_notice::` 或 `purged::`。可用上述 Nginx 夹具；如需用本机 SQL 客户端访问本次隔离容器，设置 `TEST_ACCEPTANCE_MYSQL` 或 `TEST_ACCEPTANCE_PSQL` 为客户端可执行文件。仍要求守卫创建的回环地址、临时卷和验收标签。
+
+`media::video::review::remote::association::early::` 逐库运行 20 种提前回调场景，三家供应商共 60 项。覆盖自动唤醒、Redis 恢复、本地退避和进度通知中断的全部有效开关组合。支持筛选 `sightengine_redis::`、`tencent_fragment::`、`aliyun_auto::` 等。Redis 队列由临时 Redis 8 提供，也可设置 `TEST_MODERATION_REDIS_SERVER` 为 Redis 8 可执行文件启动无持久化的临时服务。默认数据库队列不启动 Redis。回调可选上面的私有 CA 入口，所有测试均使用本机供应商夹具。

@@ -379,3 +379,7 @@ fn submission_requires_length() {
 fn reject_chunked_lookup() {
     read_fixture_request("GET /lookup HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
 }
+#[path = "../../support/backend_gate.rs"]
+mod gate;
+#[path = "../../support/redis_service.rs"]
+mod redis_service;

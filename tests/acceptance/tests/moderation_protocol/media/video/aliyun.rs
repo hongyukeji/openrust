@@ -1,14 +1,28 @@
 use super::*;
 use crate::aliyun::{CURRENT, verify};
 const PRIVATE: &str = "private-ocr-or-transcript-marker";
-const TASK: &str = "clip-fixture";
+pub(super) const TASK: &str = "clip-fixture";
 fn envelope(code: Value, data: Value) -> Reply {
     Reply::json(
         json!({"Code":code,"Data":data,"RequestId":"aliyun-video-reference","Message":PRIVATE}),
     )
 }
 fn submit(req: &Request, mode: &str) -> (String, Option<String>, Reply) {
-    let params = verify(req, "VideoModeration", "videoDetection", false);
+    submit_with_callback(req, mode, None)
+}
+pub(super) fn submit_with_callback(
+    req: &Request,
+    mode: &str,
+    callback: Option<(&str, &str)>,
+) -> (String, Option<String>, Reply) {
+    let mut params = verify(req, "VideoModeration", "videoDetection", false);
+    if let Some((url, seed)) = callback {
+        let values = params.as_object_mut().unwrap();
+        assert_eq!(values.remove("callback"), Some(json!(url)));
+        assert_eq!(values.remove("seed"), Some(json!(seed)));
+        assert_eq!(values.remove("cryptType"), Some(json!("SHA256")));
+    }
+
     assert_eq!(params.as_object().unwrap().len(), 1);
     let code = match mode {
         "accepted" | "lost-response" | "unknown" => 200,
@@ -29,7 +43,7 @@ fn submit(req: &Request, mode: &str) -> (String, Option<String>, Reply) {
     }
     (params["url"].as_str().unwrap().into(), None, reply)
 }
-fn query(task: &str, _: &str, cancel: bool) -> Reply {
+pub(super) fn query(task: &str, _: &str, cancel: bool) -> Reply {
     assert!(!cancel);
     let code = match task {
         "pending" => json!("288"),

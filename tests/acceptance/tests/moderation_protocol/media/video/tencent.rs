@@ -1,12 +1,25 @@
 use super::*;
 use crate::tencent::{CURRENT, PRIVATE, verify};
-const TASK: &str = "vm-review-result";
+pub(super) const TASK: &str = "vm-review-result";
 const BIZ: &str = "video_profile";
 fn response(value: Value) -> Reply {
     Reply::json(json!({"Response":value}))
 }
 fn submit(req: &Request, mode: &str) -> (String, Option<String>, Reply) {
-    let body = verify(req, "CreateVideoModerationTask", "vm", false);
+    submit_with_callback(req, mode, None)
+}
+pub(super) fn submit_with_callback(
+    req: &Request,
+    mode: &str,
+    callback: Option<(&str, &str)>,
+) -> (String, Option<String>, Reply) {
+    let mut body = verify(req, "CreateVideoModerationTask", "vm", false);
+    if let Some((url, seed)) = callback {
+        let values = body.as_object_mut().unwrap();
+        assert_eq!(values.remove("CallbackUrl"), Some(json!(url)));
+        assert_eq!(values.remove("Seed"), Some(json!(seed)));
+    }
+
     let task = &body["Tasks"][0];
     let id = task["DataId"].as_str().unwrap();
     let reference = uuid::Uuid::parse_str(id).unwrap();
@@ -34,7 +47,7 @@ fn submit(req: &Request, mode: &str) -> (String, Option<String>, Reply) {
     )
 }
 
-fn query(task: &str, origin: &str, cancelled: bool) -> Reply {
+pub(super) fn query(task: &str, origin: &str, cancelled: bool) -> Reply {
     let status = match task {
         "pending" if cancelled => "CANCELLED",
         "pending" | "pending-race" | "foreigner" => "PENDING",
@@ -72,7 +85,7 @@ fn query(task: &str, origin: &str, cancelled: bool) -> Reply {
     response(data)
 }
 
-fn check(req: &Request, task: &str, cancel: bool) {
+pub(super) fn check(req: &Request, task: &str, cancel: bool) {
     assert_eq!(
         verify(req, "DescribeTaskDetail", "vm", false),
         json!({"TaskId":task,"ShowAllSegments":!cancel})

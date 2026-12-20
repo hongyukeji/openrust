@@ -363,3 +363,9 @@ SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口 3/3，Rust 普通桶 3/3、HTT
 [association](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/mod.rs) 与 [purge](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/purge.rs) 验证独立 Worker 处理有签名的真实 HTTP 回调。查单响应暂停时关联通知，只提前一次调度，旧响应不能改写替换后的任务与租约。核对错误签名、迟到诊断和终态、清理权限、范围大小写、旧作业、墓碑阻止回滚、过期及限量清理。
 
 SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧、新各 9/9。私有 CA 的 Nginx 查单竞争旧入口用本机 mysql 和 psql 2/2，新入口含 SQLite 3/3；本机 SQL 客户端仅访问经标签、tmpfs、独立回环端口和 URL 核对的隔离容器。精简后再跑 9/9 和 SQLite 提前回调 1/1。原清单仍余 78 个，提前回调依赖的 Python 代码暂留。macOS arm64、Rust 1.99.0 独立套件全功能锁定编译、格式、严格 Clippy 与全仓最终检查通过。未验远程数据库与真实供应商。
+
+### 提前回调、延期唤醒与 Redis 恢复（2026-12-20 至 21）
+
+[early](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/early/mod.rs)、[wire](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/early/wire.rs) 和 [dispatch](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/early/dispatch.rs) 用实际 HTTP、Artisan 和独立 Worker 核对签名、重复与错误关联、任务提交前回调、手动补派和自动唤醒、限流退避、片段进度中断及终态。阿里云单独校验 cryptType=SHA256。SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别运行 Sightengine 8 组、腾讯云和阿里云各 6 组，覆盖旧脚本的全部有效业务开关组合。供应商为本机协议夹具，未访问真实账户。
+
+旧、新入口各 39/39，追加组合各 21/21。Nginx 私有 CA 与本机 Redis 8.12.2 的 SQLite 对照各 1/1。移除 tests/moderation 下剩余 9 个 Python 文件和 support/moderation_callback_ingress.py。完整 moderation_protocol 120/120 后仅增加 21 项并实测 21/21，按测试全名核对最终 Cargo 清单 141/141。macOS arm64，Rust 1.99.0 锁定全功能编译、独立套件格式、严格 Clippy 与全仓最终检查通过。原清单余 68 个，另有后续新增的 Admin 用例。
