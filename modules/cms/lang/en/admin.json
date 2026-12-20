@@ -55,7 +55,8 @@
       "content": "Body",
       "model_id": "Content model",
       "related_id": "Related entry",
-      "section_id": "Site section"
+      "section_id": "Site section",
+      "attachment_ids": "Private attachments"
     },
     "attributes": {
       "label": "Field values",
@@ -75,6 +76,15 @@
       "length": "The value for :field exceeds its character limit.",
       "missing": "Add a value for :field.",
       "cycle": "An entry cannot link to itself, directly or indirectly."
+    },
+    "actions": {
+      "restore": {
+        "label": "Restore draft",
+        "confirmation": "Create a new draft revision with the selected title, body, fields, links and attachments.",
+        "fields": {
+          "source_revision": "Source revision"
+        }
+      }
     }
   }
 }

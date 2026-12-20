@@ -84,6 +84,23 @@ Use `GET /cms-entries/12` to read the IDs and their labels under `related`. Use 
 
 Omit a link to keep it or pass `null` to remove it. Direct and indirect self-references are rejected. Deleting a section with linked drafts returns 409. Move those drafts first.
 
+## Restore a draft {#restore}
+
+Select up to eight of your own private files with `attachment_ids`. Revisions keep media IDs only. Removing the last reference and deleting a file prevents restoration of a revision that uses it. Back up private files separately.
+
+Open a saved draft, save or discard pending edits, choose **Restore draft** and enter an earlier revision number from the same draft. Along with draft read and write permissions, grant `cms.entry.restore`, `cms.model.view_any`, `cms.section.view_any`, `cms.entry.view_any` and `admin.media.view`.
+
+For example, restore revision 1 of draft 12 as revision 3 while the current revision is 2.
+
+```http
+POST /cms-entries/12/actions/restore
+Content-Type: application/json
+
+{"source_revision":1,"versions":{"12":2}}
+```
+
+The service checks the title, body and fields against current rules and verifies the section, linked entry and attachments. Success appends a revision with a source marker such as `← #1` on the timeline. Earlier revisions stay intact. Expect 403 for missing permissions, 404 for a source outside this account’s draft history, 409 for a stale revision or incomplete snapshot, and 422 for invalid references or values.
+
 ## Create and move sections {#sections}
 
 Grant `cms.section.view_any`, `view`, `create`, `update` and `delete` as needed, prefixing each with `cms.section.`. Accounts manage only their own sections. Send the following to `POST /cms-sections`. A title is required and may contain up to 100 characters. The optional description accepts up to 500 characters.

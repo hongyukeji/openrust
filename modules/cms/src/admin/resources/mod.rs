@@ -1,4 +1,5 @@
 mod entries;
+pub(crate) use entries::Entries;
 mod models;
 mod sections;
 

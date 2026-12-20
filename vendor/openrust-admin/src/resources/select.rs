@@ -220,6 +220,23 @@ impl RelationSelect {
         Ok(())
     }
 
+    /// 保存回调读取本资源的媒体引用，供修订快照使用。只返回编号，不生成下载地址。
+    pub async fn media_ids<R: Resource>(
+        change: &super::Change,
+        field: &str,
+    ) -> Result<BTreeSet<i64>, HttpError> {
+        let link = R::SELECTS
+            .iter()
+            .find(|s| s.name == field && matches!(s.link, Link::Media { .. }))
+            .ok_or_else(|| error("media"))?;
+        let query = scoped::<R>(&change.actor, change.operation)?.r#where("id", "=", change.id);
+        let db = query.get_connection()?;
+        if !query.exists().await? {
+            return Err(bad_record());
+        }
+        link.existing::<R>(&db, change.id).await
+    }
+
     async fn existing<R: Resource>(
         &self,
         db: &Connection,

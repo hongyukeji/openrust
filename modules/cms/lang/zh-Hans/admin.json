@@ -55,7 +55,8 @@
       "content": "正文",
       "model_id": "内容模型",
       "related_id": "关联内容",
-      "section_id": "所属栏目"
+      "section_id": "所属栏目",
+      "attachment_ids": "私有附件"
     },
     "attributes": {
       "label": "字段值",
@@ -75,6 +76,15 @@
       "length": "字段 :field 超出字符数上限。",
       "missing": "请添加字段 :field 并填写值。",
       "cycle": "内容不能直接或间接引用自身。"
+    },
+    "actions": {
+      "restore": {
+        "label": "恢复草稿",
+        "confirmation": "用所选版本的标题、正文、字段、关联和附件创建新的草稿版本。",
+        "fields": {
+          "source_revision": "来源版本"
+        }
+      }
     }
   }
 }

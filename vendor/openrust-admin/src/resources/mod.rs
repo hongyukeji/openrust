@@ -806,6 +806,17 @@ pub trait Resource: Send + Sync + 'static {
         Ok(())
     }
 
+    /// 从不可变数据生成单条编辑动作的更新内容。事务前调用，只读取当前账号可见的数据。
+    /// 返回的字段仍经表单验证、权限、版本、关联和保存钩子检查，不接受树资源。
+    fn action_patch(
+        _actor: &Value,
+        _id: i64,
+        _action: &'static str,
+        _parameters: &Value,
+    ) -> impl Future<Output = Result<Option<Value>, HttpError>> + Send {
+        std::future::ready(Ok(None))
+    }
+
     /// 单条更新时在事务内协调资源间的锁顺序。此时还未锁定或确认目标行，不能据此授权。
     fn before_update_lock(
         _actor: &Value,

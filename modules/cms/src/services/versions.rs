@@ -31,7 +31,7 @@ pub(crate) async fn check_model(
 }
 
 // 在资源写事务内检查实际保存的子项，局部更新也不能跳过类型检查。
-pub(crate) async fn capture(change: &Change) -> Result<(), HttpError> {
+pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Result<(), HttpError> {
     let owner = change.actor.as_i64().ok_or_else(|| openrust::abort(403))?;
     let draft = entries::owned(owner)?
         .r#where("id", "=", change.id)
@@ -60,7 +60,13 @@ pub(crate) async fn capture(change: &Change) -> Result<(), HttpError> {
         entries::attributes(change.id).await?,
     )
     .await?;
+    let attachments = openrust_admin::RelationSelect::media_ids::<crate::admin::Entries>(
+        change,
+        "attachment_ids",
+    )
+    .await?;
     let snapshot = json!({
+        "attachment_ids":attachments,
         "section_id":draft.try_get::<Option<i64>>("section_id")?,
         "related_id":draft.try_get::<Option<i64>>("related_id")?,
         "title":draft.try_get::<String>("title")?,
@@ -74,6 +80,7 @@ pub(crate) async fn capture(change: &Change) -> Result<(), HttpError> {
             .set("editor_id", owner)
             .set("revision", draft.try_get::<i64>("revision")?)
             .set("model_revision", model.try_get::<i64>("revision")?)
+            .set("restored_from", restored_from)
             .set("snapshot", snapshot.to_string())
             .set("saved_at", openrust::now().timestamp().to_string()),
     )
@@ -90,13 +97,54 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
     for row in entries::recent(id, through).await? {
         let revision = row.try_get::<i64>("revision")?;
         let model = row.try_get::<i64>("model_revision")?;
-        items.push((
-            format!("#{revision} · v{model}"),
-            row.try_get::<String>("saved_at")?,
-        ));
+        let mut label = format!("#{revision} · v{model}");
+        if let Some(old) = row.try_get::<Option<i64>>("restored_from")? {
+            label.push_str(&format!(" ← #{old}"));
+        }
+        items.push((label, row.try_get::<String>("saved_at")?));
     }
     Ok(vec![Block::Timeline {
         title: Lang::get("cms::admin.entries.history", &Default::default(), None)?,
         items,
     }])
+}
+
+pub(crate) fn source(values: &Value) -> Result<i64, HttpError> {
+    values["source_revision"]
+        .as_i64()
+        .filter(|v| *v > 0)
+        .ok_or_else(|| openrust::abort(422).into())
+}
+
+// 仅重建持久化字段，不复制旧主键、权限、版本、审核状态或旧模型规则。
+pub(crate) async fn restore(actor: &Value, id: i64, values: &Value) -> Result<Value, HttpError> {
+    let owner = actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+    let raw = entries::previous(owner, id, source(values)?)
+        .await?
+        .ok_or_else(|| openrust::abort(404))?;
+    let mut saved: Value = serde_json::from_str(&raw).map_err(|_| openrust::abort(409))?;
+    let mut update = json!({});
+    for name in [
+        "title",
+        "content",
+        "attributes",
+        "section_id",
+        "related_id",
+        "attachment_ids",
+    ] {
+        update[name] = saved
+            .get_mut(name)
+            .ok_or_else(|| openrust::abort(409))?
+            .take();
+    }
+    let model = saved
+        .pointer("/model/id")
+        .and_then(Value::as_i64)
+        .filter(|id| *id > 0)
+        .ok_or_else(|| openrust::abort(409))?;
+    if !update["attributes"].is_array() || !update["attachment_ids"].is_array() {
+        return Err(openrust::abort(409).into());
+    }
+    update["model_id"] = json!(model);
+    Ok(update)
 }

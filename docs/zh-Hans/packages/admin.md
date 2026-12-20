@@ -751,7 +751,9 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 写入使用资源连接的事务。创建时 `creating` 可补充服务端初始值，框架最后设置所有者。异步 `before_save(actor, id, input)` 收到只读的已验证输入，新增时编号为 `None`。修改与删除会在范围内重新查找并锁定记录。异步 `before_delete(actor, id)` 可以拒绝删除。
 
-若多个记录需要协调加锁顺序，可实现异步 `Resource::before_update_lock(actor, input)`。单条更新时，它在事务内接收已验证的输入，先于目标行锁和版本检查。此时尚未确认目标行权限，请只锁定当前账号范围内的共用资源。返回错误会回滚，创建、删除和资源动作不会调用该钩子。参见 [CMS 关联](cms.md#relations)。
+若多个记录需要协调加锁顺序，可实现异步 `Resource::before_update_lock(actor, input)`。单条更新时，它在事务内接收已验证的输入，先于目标行锁和版本检查。此时尚未确认目标行权限，请只锁定当前账号范围内的共用资源。返回错误会回滚，创建、删除和未提供更新内容的动作会跳过该钩子。参见 [CMS 关联](cms.md#relations)。
+
+单条同步编辑动作可在异步 `Resource::action_patch(actor, id, action, parameters)` 中从当前账号可读的不可变快照构造更新字段。事务前返回 `Ok(Some(json))` 会复用字段校验和更新锁。通过范围、版本检查和 `before_action` 后，在动作处理器之前保存关联和子行。处理器报错会一起回滚。默认 `Ok(None)` 沿用动作自己的处理逻辑。树资源不支持返回更新字段。参见 [CMS 草稿恢复](cms.md#restore)。
 
 覆盖 `Resource::insert_error(error: openrust::database::DatabaseError) -> openrust::http::HttpError` 可以转换主表插入失败时的数据库错误。默认保留原错误。CMS 模型在并发创建触发唯一约束时返回 409。该钩子不拦截验证、更新或子表写入，事务仍会回滚，包括同次导入的前面各行。不要向客户端返回数据库错误原文。
 

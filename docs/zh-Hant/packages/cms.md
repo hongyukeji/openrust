@@ -84,6 +84,23 @@
 
 省略關聯欄位會保留原值，明確傳入 `null` 可解除。內容不能直接或間接引用自身。刪除仍有關聯內容的欄目會回傳 409，請先移出內容。
 
+## 還原草稿 {#restore}
+
+草稿可透過 `attachment_ids` 選擇最多 8 個自己的私有附件。快照只記錄媒體編號。若檔案已解除引用並刪除，還原會失敗。請另行備份私有檔案。
+
+開啟已儲存的草稿，先儲存或放棄尚未提交的變更，再按「還原草稿」並輸入同一篇草稿較早的版本號。除草稿讀寫權限外，還需 `cms.entry.restore`、`cms.model.view_any`、`cms.section.view_any`、`cms.entry.view_any` 和 `admin.media.view`。
+
+例如，將草稿 12 的第 1 版還原為第 3 版，提交時目前版本為 2。
+
+```http
+POST /cms-entries/12/actions/restore
+Content-Type: application/json
+
+{"source_revision":1,"versions":{"12":2}}
+```
+
+還原時會依目前模型重新驗證標題、正文和欄位，重新檢查欄目、關聯內容及附件。成功後新增修訂，時間軸上的 `← #1` 表示來源。舊版本保持不變。缺少授權回傳 403，來源不屬於目前帳號及草稿的歷史版本回傳 404，版本衝突或快照不完整回傳 409，引用失效或驗證失敗回傳 422。
+
 ## 新增與移動 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 與 `delete`，每項均以 `cms.section.` 開頭。每個帳號只能管理自己的欄目。向 `POST /cms-sections` 提交以下內容。名稱必填，最多 100 個字元。簡介可留空，最多 500 個字元。

@@ -751,7 +751,9 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 寫入使用資源連線的交易。新增時 `creating` 可補上伺服器初始值，框架最後設定擁有者。非同步 `before_save(actor, id, input)` 收到唯讀的已驗證輸入，新增時編號為 `None`。修改與刪除會在範圍內重新查詢並鎖定記錄。非同步 `before_delete(actor, id)` 可以拒絕刪除。
 
-若多筆記錄需要協調加鎖順序，可實作非同步 `Resource::before_update_lock(actor, input)`。單筆更新時，它在交易內接收已驗證的輸入，先於目標列鎖和版本檢查。此時尚未確認目標記錄的權限，請只鎖定目前帳號範圍內的共用資源。回傳錯誤會回滾，新增、刪除和資源動作不會呼叫此鉤子。參見 [CMS 關聯](cms.md#relations)。
+若多筆記錄需要協調加鎖順序，可實作非同步 `Resource::before_update_lock(actor, input)`。單筆更新時，它在交易內接收已驗證的輸入，先於目標列鎖和版本檢查。此時尚未確認目標記錄的權限，請只鎖定目前帳號範圍內的共用資源。回傳錯誤會回滾，新增、刪除和未提供更新內容的動作會略過此鉤子。參見 [CMS 關聯](cms.md#relations)。
+
+單筆同步編輯動作可在非同步 `Resource::action_patch(actor, id, action, parameters)` 中從目前帳號可讀的不可變快照建立更新欄位。交易前回傳 `Ok(Some(json))` 會沿用欄位驗證和更新鎖。通過範圍、版本檢查和 `before_action` 後，在動作處理器之前儲存關聯和子列。處理器出錯會一起回滾。預設 `Ok(None)` 沿用動作自己的處理邏輯。樹狀資源不支援回傳更新欄位。參見 [CMS 草稿還原](cms.md#restore)。
 
 覆寫 `Resource::insert_error(error: openrust::database::DatabaseError) -> openrust::http::HttpError` 可轉換主表插入失敗時的資料庫錯誤。預設保留原錯誤。CMS 模型在並行建立觸發唯一限制時回傳 409。該掛鉤不攔截驗證、更新或子表寫入，交易仍會回滾，包括同次匯入的前面各列。請勿向用戶端回傳資料庫錯誤原文。
 

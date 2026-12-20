@@ -520,3 +520,84 @@ async fn entry_associations_are_queryable_and_cannot_form_cycles_or_dangling_ref
     assert_eq!(record.json()["data"]["related_id"], third);
     assert_eq!(record.json()["data"]["revision"], 2);
 }
+
+#[tokio::test]
+async fn restore_revalidates_references_and_appends_a_new_revision_atomically() {
+    let mut app = Box::pin(site()).await;
+    let session = editor(&mut app).await;
+    let model = create(&mut app, &session,"cms-models",json!({
+        "title":"Stories","handle":"story","attributes":[{"handle":"rank","label":"Rank","kind":"integer"}]
+    })).await;
+    let folder = create(
+        &mut app,
+        &session,
+        "cms-sections",
+        json!({"title":"Stories","parent_id":0}),
+    )
+    .await;
+    let id = create(
+        &mut app,
+        &session,
+        "cms-entries",
+        json!({
+            "model_id":model,"title":"A","content":"First","section_id":folder,
+            "attributes":[{"handle":"rank","field_value":"42"}]
+        }),
+    )
+    .await;
+    let path = format!("cms-entries/{id}");
+    let restore = |source: i64, current: i64| {
+        session.request(
+            "POST",
+            &format!("{path}/actions/restore"),
+            json!({"source_revision":source,"versions":{id.to_string():current}}),
+        )
+    };
+    let detach = |version: i64| {
+        session.request("PATCH",&path,json!({"title":"B","section_id":null,"attributes":[],"versions":{id.to_string():version}}))
+    };
+    app.call(detach(1)).await.unwrap().assert_ok();
+    app.call(restore(2, 2)).await.unwrap().assert_status(404);
+    app.call(restore(1, 1)).await.unwrap().assert_status(409);
+    app.call(restore(1, 2)).await.unwrap().assert_ok();
+    let read = || session.request("GET", &path, json!({}));
+    let restored = app.call(read()).await.unwrap().json()["data"].clone();
+    assert_eq!(restored["revision"], 3);
+    assert_eq!(restored["title"], "A");
+    assert_eq!(restored["section_id"], folder);
+    assert_eq!(restored["attributes"][0]["field_value"], "42");
+    app.call(detach(3)).await.unwrap().assert_ok();
+    app.call(session.request(
+        "DELETE",
+        &format!("cms-sections/{folder}"),
+        json!({"versions":{folder.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.call(restore(1, 4)).await.unwrap().assert_status(422);
+    let current = app.call(read()).await.unwrap().json()["data"].clone();
+    assert_eq!(current["revision"], 4);
+    assert_eq!(current["title"], "B");
+    assert_eq!(current["attributes"], json!([]));
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let revisions = db
+        .table("cms_entry_revisions")
+        .r#where("entry_id", "=", id)
+        .order_by("revision")
+        .get_rows()
+        .await
+        .unwrap();
+    assert_eq!(revisions.len(), 4);
+    assert_eq!(revisions[2].try_get::<i64>("restored_from").unwrap(), 1);
+    assert_eq!(
+        revisions[0].try_get::<String>("snapshot").unwrap(),
+        revisions[2].try_get::<String>("snapshot").unwrap()
+    );
+}

@@ -84,6 +84,23 @@
 
 省略关联字段会保留原值，显式传入 `null` 可解除。内容不能直接或间接引用自身。删除仍有关联内容的栏目会返回 409，请先移出内容。
 
+## 恢复草稿 {#restore}
+
+草稿可通过 `attachment_ids` 选择最多 8 个自己的私有附件。快照只记录媒体编号。若文件已经解除引用并删除，恢复会失败。请另行备份私有文件。
+
+打开已保存的草稿，先保存或放弃未提交的修改，再点「恢复草稿」并输入同一篇草稿较早的版本号。除草稿读写权限外，还需 `cms.entry.restore`、`cms.model.view_any`、`cms.section.view_any`、`cms.entry.view_any` 和 `admin.media.view`。
+
+例如，将草稿 12 的第 1 版恢复为第 3 版，提交时当前版本为 2。
+
+```http
+POST /cms-entries/12/actions/restore
+Content-Type: application/json
+
+{"source_revision":1,"versions":{"12":2}}
+```
+
+恢复会按当前模型重新校验标题、正文和字段，重新检查栏目、关联内容及附件。成功后新增修订，时间线中的 `← #1` 表示来源。旧版本保持不变。缺少授权返回 403，来源不属于当前账号及草稿的历史版本返回 404，版本冲突或快照不完整返回 409，引用失效或校验失败返回 422。
+
 ## 新建与移动 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 和 `delete`，每项均以 `cms.section.` 开头。每个账号只能管理自己的栏目。向 `POST /cms-sections` 提交以下内容。名称必填，最多 100 个字符。简介可留空，最多 500 个字符。

@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 编辑动作复用资源写入 {#action-patch}
+
+`Resource::action_patch` 仅在单条同步编辑动作生成更新输入，默认不提供。权限和参数校验后、事务前读取不可变来源。事务内运行更新前锁、范围和版本检查、动作前回调、复用更新保存、动作处理器及写入回调。树资源拒绝提供补丁。媒体快照由 `RelationSelect::media_ids` 读取本资源关联编号。三库双进程、撤权、处理器失败回滚、原博客恢复行为及后台 62 项回归见 [CMS 恢复](cms.md#restore)。
+
 ## 2026-12-20 关联编辑的加锁顺序 {#update-lock}
 
 在 `cf446b0ad` 上增加默认空实现的 `Resource::before_update_lock`。单条更新在资源连接事务和 SQLite 写入预留后、目标行锁与版本检查前调用。仅接收当前身份和已验证输入，不能假定已获得目标记录。CMS 作为外部消费者只在提交 `related_id` 时在同一账号范围内协调加锁，不对没有采用该钩子的资源增加查询。三库两进程并发互指、越权、删除竞态和 62 项后台回归见 [CMS 关联](cms.md#links)。

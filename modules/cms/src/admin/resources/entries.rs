@@ -1,11 +1,12 @@
 use crate::{repositories, services::versions};
 use openrust::{database::query::Builder, http::HttpError};
 use openrust_admin::{
-    Block, Change, Field, FieldType, HasMany, Link, Operation, RelationSelect, Resource,
+    Action, ActionDisplay, Block, Change, Field, FieldType, HasMany, Link, MediaKind, Operation,
+    RelationSelect, Resource,
 };
 use serde_json::Value;
 
-pub(super) struct Entries;
+pub(crate) struct Entries;
 impl Resource for Entries {
     const PATH: &'static str = "cms-entries";
     const ABILITY: &'static str = "cms.entry";
@@ -25,6 +26,43 @@ impl Resource for Entries {
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
     ];
+    const ACTIONS: &'static [Action] = &[Action {
+        name: "restore",
+        label: "恢复草稿",
+        fields: &[Field::new("source_revision", "来源版本")
+            .kind(FieldType::Integer)
+            .writable("required|integer|min:1")],
+        handle: |_, input| {
+            Box::pin(async move {
+                let source = versions::source(&input.values)?;
+                let change = Change {
+                    actor: input.actor,
+                    id: input.id,
+                    operation: Operation::Action("restore"),
+                };
+                versions::capture(&change, Some(source)).await
+            })
+        },
+    }];
+    const EDIT_ACTIONS: &'static [&'static str] = &["restore"];
+    const ACTION_DISPLAY: &'static [ActionDisplay] = &[ActionDisplay {
+        action: "restore",
+        icon: Some("history"),
+        confirmation: Some("用所选版本的正文、字段和关联创建新草稿。"),
+        on_edit: true,
+    }];
+
+    async fn action_patch(
+        actor: &Value,
+        id: i64,
+        action: &'static str,
+        parameters: &Value,
+    ) -> Result<Option<Value>, HttpError> {
+        if action != "restore" {
+            return Ok(None);
+        }
+        Ok(Some(versions::restore(actor, id, parameters).await?))
+    }
     const SELECTS: &'static [RelationSelect] = &[
         RelationSelect::new::<Self>("related_id", "关联内容", "title", Link::BelongsTo)
             .filterable(),
@@ -42,6 +80,7 @@ impl Resource for Entries {
             Link::BelongsTo,
         )
         .filterable(),
+        RelationSelect::media("attachment_ids", "私有附件", MediaKind::File, 8),
     ];
     const HAS_MANY: &'static [HasMany] = &[HasMany {
         name: "attributes",
@@ -69,7 +108,10 @@ impl Resource for Entries {
         crate::services::relations::validate(actor, id, input).await
     }
     async fn after_write(change: &Change) -> Result<(), HttpError> {
-        versions::capture(change).await
+        if matches!(change.operation, Operation::Action("restore")) {
+            return Ok(());
+        }
+        versions::capture(change, None).await
     }
     async fn record_blocks(_: &Value, record: &Value) -> Result<Vec<Block>, HttpError> {
         versions::timeline(record).await

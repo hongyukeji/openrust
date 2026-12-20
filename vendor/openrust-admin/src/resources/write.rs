@@ -287,19 +287,7 @@ async fn apply<R: Resource>(
             dir.check_parent::<R>(tx, user, Some(id), &row.input)
                 .await?;
         }
-        let (values, links) =
-            super::select::prepare::<R>(tx, user, Some(id), &row.input, row.values).await?;
-        R::before_save(user, Some(id), &row.input).await?;
-        if query.update(values).await? == 0 {
-            if version.is_some() {
-                return Err(version::conflict());
-            }
-            if !query.exists().await? {
-                return Err(bad_record());
-            }
-        }
-        super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
-        super::select::save(tx.get_connection(), id, links).await?;
+        save_row::<R>(tx, user, id, query, row, version.is_some()).await?;
     } else if matches!(
         operation,
         Operation::MoveToTrash | Operation::RestoreDeleted
@@ -345,4 +333,29 @@ async fn apply<R: Resource>(
         }
     }
     written::<R>(tx, user, id, operation).await
+}
+
+// 编辑动作已在动作分派中预增版本，字段与原值相同时允许数据库报告零行变化。
+pub(super) async fn save_row<R: Resource>(
+    tx: &Transaction,
+    user: &Value,
+    id: i64,
+    query: Builder<'_>,
+    row: Prepared,
+    expect_change: bool,
+) -> Result<(), HttpError> {
+    let (values, links) =
+        super::select::prepare::<R>(tx, user, Some(id), &row.input, row.values).await?;
+    R::before_save(user, Some(id), &row.input).await?;
+    if query.update(values).await? == 0 {
+        if expect_change {
+            return Err(version::conflict());
+        }
+        if !query.exists().await? {
+            return Err(bad_record());
+        }
+    }
+    super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
+    super::select::save(tx.get_connection(), id, links).await?;
+    Ok(())
 }

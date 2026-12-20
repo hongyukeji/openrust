@@ -28,7 +28,7 @@ pub(crate) async fn recent(entry: i64, through: i64) -> DatabaseResult<Vec<Row>>
     Db::table("cms_entry_revisions")?
         .r#where("entry_id", "=", entry)
         .r#where("revision", "<=", through)
-        .select(["revision", "model_revision", "saved_at"])
+        .select(["revision", "model_revision", "saved_at", "restored_from"])
         .order_by_desc("revision")
         .limit(20)
         .get_rows()
@@ -56,4 +56,23 @@ pub(crate) async fn links(owner: i64) -> DatabaseResult<Vec<Row>> {
 
 pub(crate) async fn in_section(owner: i64, id: i64) -> DatabaseResult<bool> {
     owned(owner)?.r#where("section_id", "=", id).exists().await
+}
+
+pub(crate) async fn previous(
+    owner: i64,
+    entry: i64,
+    revision: i64,
+) -> DatabaseResult<Option<String>> {
+    let mut allowed = owned(owner)?
+        .r#where("id", "=", entry)
+        .r#where("revision", ">", revision)
+        .select(["id"]);
+    Db::table("cms_entry_revisions")?
+        .where_in_sub("entry_id", &mut allowed)?
+        .r#where("revision", "=", revision)
+        .select(["snapshot"])
+        .first_row()
+        .await?
+        .map(|row| row.try_get::<String>("snapshot"))
+        .transpose()
 }

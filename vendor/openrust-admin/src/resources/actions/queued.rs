@@ -269,6 +269,7 @@ async fn run<R: Resource>(work: Work) -> Result<(), HttpError> {
         action,
         &json!(actor),
         Selection {
+            patch: None,
             ids,
             versions,
             values,
@@ -382,6 +383,7 @@ impl ScheduledAction {
             action,
             &json!(self.actor),
             Selection {
+                patch: None,
                 ids: [record].into(),
                 versions: [(record, version)].into(),
                 values: json!({}),

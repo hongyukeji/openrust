@@ -116,7 +116,19 @@ async fn dispatch<R: Resource>(
         ));
     #[cfg(feature = "activitylog")]
     crate::audit::targets::<R>(request, ids.iter().copied());
+    let mut patch = None;
+    if !multiple
+        && !enqueue
+        && R::EDIT_ACTIONS.contains(&action.name)
+        && let Some(data) = R::action_patch(&user, record(request)?, action.name, &values).await?
+    {
+        if R::TREE.is_some() {
+            return Err(invalid("action"));
+        }
+        patch = Some(super::input::<R>(request, &user, data, true).await?);
+    }
     let input = Selection {
+        patch,
         ids,
         values,
         versions,
@@ -129,6 +141,7 @@ async fn dispatch<R: Resource>(
 }
 
 struct Selection {
+    patch: Option<super::Prepared>,
     ids: BTreeSet<i64>,
     versions: std::collections::BTreeMap<i64, i64>,
     values: Value,
@@ -158,6 +171,7 @@ async fn execute<R: Resource>(
     check_only: bool,
 ) -> Result<(), HttpError> {
     let Selection {
+        mut patch,
         ids,
         versions,
         values,
@@ -168,6 +182,9 @@ async fn execute<R: Resource>(
         let mut query = scoped::<R>(user, Operation::Action(action.name))?.r#where("id", "=", id);
         if pending.is_empty() {
             write::reserve(tx, &mut query).await?;
+            if let Some(row) = &patch {
+                R::before_update_lock(user, &row.input).await?;
+            }
         } else if !tx.belongs_to(&query.get_connection()?) {
             return Err(invalid("connection"));
         }
@@ -185,7 +202,7 @@ async fn execute<R: Resource>(
         if let Some((column, n)) = version::lock::<R>(
             &mut query,
             versions.get(&id).copied(),
-            None,
+            patch.as_ref().map(|row| &row.input),
             super::ActionState::for_action::<R>(action.name),
         )
         .await?
@@ -208,12 +225,15 @@ async fn execute<R: Resource>(
     for (id, _) in &pending {
         R::before_action(user, *id, action.name, &values).await?;
     }
-    for (id, query) in pending {
+    for (id, mut query) in pending {
         let input = ActionInput {
             actor: user.clone(),
             id,
             values: values.clone(),
         };
+        if let Some(row) = patch.take() {
+            write::save_row::<R>(tx, user, id, query.clone_query(), row, false).await?;
+        }
         (action.handle)(query, input).await?;
         write::written::<R>(tx, user, id, Operation::Action(action.name)).await?;
     }

@@ -55,7 +55,8 @@
       "content": "正文",
       "model_id": "內容模型",
       "related_id": "關聯內容",
-      "section_id": "所屬欄目"
+      "section_id": "所屬欄目",
+      "attachment_ids": "私人附件"
     },
     "attributes": {
       "label": "欄位值",
@@ -75,6 +76,15 @@
       "length": "欄位 :field 超出字元數上限。",
       "missing": "請新增欄位 :field 並填寫值。",
       "cycle": "內容不能直接或間接引用自身。"
+    },
+    "actions": {
+      "restore": {
+        "label": "還原草稿",
+        "confirmation": "使用所選版本的標題、正文、欄位、關聯和附件建立新的草稿版本。",
+        "fields": {
+          "source_revision": "來源版本"
+        }
+      }
     }
   }
 }
