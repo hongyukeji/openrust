@@ -735,6 +735,8 @@ pub trait Resource: Send + Sync + 'static {
     const EDIT_ACTIONS: &'static [&'static str] = &[];
     /// 仅登记能在同一数据库事务中逐条执行的动作。
     const BULK_ACTIONS: &'static [&'static str] = &[];
+    /// 允许追加排队执行的批量操作。要求版本列，且不能复用编辑表单操作。
+    const QUEUED_ACTIONS: &'static [&'static str] = &[];
     /// 完全随主表授权、保存和删除的有序子表。
     /// 可空的 Unix 秒时间列。启用回收站必须同时提供版本列。
     const DELETED_AT: Option<&'static str> = None;
@@ -1439,6 +1441,13 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         })
         || !ActionState::valid::<R>(&grid)
         || !ActionDisplay::valid::<R>()
+        || R::QUEUED_ACTIONS.iter().enumerate().any(|(index, name)| {
+            R::VERSION_COLUMN.is_none()
+                || !R::BULK_ACTIONS.contains(name)
+                || R::EDIT_ACTIONS.contains(name)
+                || R::PATH.len() + name.len() > 208
+                || R::QUEUED_ACTIONS[..index].contains(name)
+        })
         || R::BULK_ACTIONS
             .iter()
             .chain(R::EDIT_ACTIONS)
@@ -1575,6 +1584,23 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 .name(&name("import"))
                 .can(&ability("create"), &[])
                 .can(&ability("import"), &[]);
+        }
+        if !R::QUEUED_ACTIONS.is_empty() {
+            actions::register::<R>()?;
+            router
+                .post(
+                    &format!("{path}/bulk/{{action}}/batches"),
+                    actions::enqueue::<R>,
+                )
+                .name(&name("enqueue"))
+                .can(&ability("view_any"), &[]);
+            router
+                .get(
+                    &format!("{path}/bulk/{{action}}/batches/{{batch}}"),
+                    actions::status::<R>,
+                )
+                .name(&name("batch_status"))
+                .can(&ability("view_any"), &[]);
         }
         if !R::BULK_ACTIONS.is_empty() {
             router
@@ -1787,6 +1813,13 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .await?
             {
                 let mut item = json!({"name":action.name,"label":action.translated_label(R::TRANSLATIONS)?,"bulk":R::BULK_ACTIONS.contains(&action.name)});
+                if R::QUEUED_ACTIONS.contains(&action.name)
+                    && gate
+                        .allows(&format!("{}.view_any", R::ABILITY), &[])
+                        .await?
+                {
+                    item["queued"] = json!(true);
+                }
                 if let Some(display) = R::ACTION_DISPLAY.iter().find(|d| d.action == action.name) {
                     item["on_edit"] = json!(display.on_edit);
                     if let Some(icon) = display.icon {

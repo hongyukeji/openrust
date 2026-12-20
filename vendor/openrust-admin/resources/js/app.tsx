@@ -52,7 +52,7 @@ type Schema = {
     tree?:{parent:string;label:string}
     form?: {required?:string[];properties:Record<string,{maxLength?:number;'x-admin-required-if'?:Conditions}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
-    custom: { name: string; label: string; bulk?: boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
+    custom: { name: string; label: string; bulk?: boolean; queued?:boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
 type Result<T> = { data: T; related?:Related; blocks?:PageBlock[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
@@ -253,6 +253,30 @@ function RowPreview({path,render}:{path:string;render:(row:Row,related?:Related)
     return result?<section className="row-preview">{render(result.data,result.related)}</section>:<Skeleton active paragraph={{rows:2}}/>
 }
 
+type BatchReceipt={id:string;status:'pending'|'failed'|'cancelled'|'completed'}
+const batchLabels:Record<typeof language,[string,string,string,string,string]>={
+    'zh-Hans':['后台执行','等待执行','执行失败','已取消','执行完成'],
+    'zh-Hant':['背景執行','等待執行','執行失敗','已取消','執行完成'],
+    en:['Run in background','Pending','Failed','Cancelled','Completed'],
+    ja:['バックグラウンドで実行','待機中','失敗','キャンセル済み','完了'],
+    ko:['백그라운드 실행','대기 중','실패','취소됨','완료'],
+    fr:['Exécuter en arrière-plan','En attente','Échec','Annulé','Terminé'],
+    de:['Im Hintergrund ausführen','Ausstehend','Fehlgeschlagen','Abgebrochen','Abgeschlossen'],
+    es:['Ejecutar en segundo plano','Pendiente','Error','Cancelado','Completado'],
+    pt:['Executar em segundo plano','Pendente','Falha','Cancelado','Concluído'],
+    it:['Esegui in background','In attesa','Non riuscito','Annullato','Completato'],
+    ru:['Выполнить в фоне','В ожидании','Ошибка','Отменено','Выполнено'],
+    ar:['تشغيل في الخلفية','قيد الانتظار','فشل','ملغى','اكتمل'],
+    hi:['पृष्ठभूमि में चलाएँ','लंबित','विफल','रद्द','पूर्ण'],
+    id:['Jalankan di latar belakang','Menunggu','Gagal','Dibatalkan','Selesai'],
+    vi:['Chạy nền','Đang chờ','Thất bại','Đã hủy','Hoàn tất'],
+    th:['ทำงานเบื้องหลัง','รอดำเนินการ','ล้มเหลว','ยกเลิกแล้ว','เสร็จสิ้น'],
+    tr:['Arka planda çalıştır','Bekliyor','Başarısız','İptal edildi','Tamamlandı'],
+    nl:['Op de achtergrond uitvoeren','In afwachting','Mislukt','Geannuleerd','Voltooid'],
+}
+const [background,pendingBatch,failedBatch,cancelledBatch,completedBatch]=batchLabels[language]
+const batchStatus={pending:pendingBatch,failed:failedBatch,cancelled:cancelledBatch,completed:completedBatch}
+
 function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
     const resource = schema.resource
     const sizing=useColumnWidths([adminHome,user,resource].join('.'))
@@ -287,6 +311,27 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const trashAccess=schema.actions.includes('view_trashed')
     const trashed=new URLSearchParams(location.search).get('trash')==='1'
     const bulk = trashed?[]:schema.custom.filter(action => action.bulk)
+    const [batch,setBatch]=useState<(BatchReceipt&{path:string})>()
+    const [batchError,setBatchError]=useState('')
+    const [checkBatch,checkAgain]=useState(0)
+    useEffect(()=>{
+        if(!batch||batch.status!=='pending')return
+        let active=true
+        let timer:number
+        const poll=async()=>{
+            try{
+                const {data}=await request<BatchReceipt>(batch.path+'/'+batch.id)
+                if(!active)return
+                if(data.status==='pending')timer=window.setTimeout(poll,3000)
+                else{
+                    setBatch({...data,path:batch.path})
+                    if(data.status==='completed')void table.current?.reload()
+                }
+            }catch(error){if(active)setBatchError((error as Error).message)}
+        }
+        timer=window.setTimeout(poll,500)
+        return ()=>{active=false;clearTimeout(timer)}
+    },[batch,checkBatch])
     const [command,setCommand]=useState<{action:Schema['custom'][number];path:string;rows:Row[];ids?:React.Key[]}>()
     // 弹层退出动画可能与下一行重叠。每次打开都绑定独立的表单实例。
     const [inline,setInline]=useState<{field:string; row:Row; editor:React.RefObject<FormInstance|null>}>()
@@ -438,6 +483,16 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         if(saving)return
         setSaving(true)
         try {
+            if(path.endsWith('/batches')&&method==='POST'){
+                const {data}=await request<BatchReceipt>(path, method, values)
+                actionDirty.current=false
+                setCommand(undefined)
+                setSelection([])
+                setBatchError('')
+                setBatch({...data,path})
+                if(data.status==='completed')void table.current?.reload()
+                return
+            }
             const saved=await request<{id?:number}>(path, method, values)
             actionDirty.current=false
             markEdited(false)
@@ -708,6 +763,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     </Space> })
     return <>
         {!trashed&&slot('header')}
+        {batch&&<Alert className="batch-receipt" showIcon type={batchError?'warning':batch.status==='pending'?'info':batch.status==='completed'?'success':'error'}
+            title={batchError||batchStatus[batch.status]} description={<code>{batch.id}</code>}
+            closable={batch.status!=='pending'||!!batchError} onClose={()=>setBatch(undefined)}
+            action={batchError&&<Button onClick={()=>{setBatchError('');checkAgain(n=>n+1)}}>{text.retry}</Button>}/>}
         <ProTable<Row> headerTitle={trashed?trashText.trash:undefined} className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             components={{header:{cell:ResourceHeader}}}
             rowSelection={bulk.length ? {selectedRowKeys:selection,preserveSelectedRowKeys:true,onChange:selectRows,
@@ -738,8 +797,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     <SavedFilters key="filters" scope={[adminHome,user,resource,trashed].join('.')} query={exportQuery} destination={savedUrl}/>,
                 trashAccess&&<Button key="trash" disabled={saving} onClick={switchList}>{trashed?rowText.records:trashText.trash}</Button>,
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
-                bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
-                    key:action.name,label:action.label,icon:action.icon&&<span aria-hidden="true"><Icon name={action.icon}/></span>,disabled:!selectedRows.every(row=>applicable(action,row)),onClick:()=>action.fields?.length
+                bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.flatMap(a=>a.queued?[a,{...a,name:a.name+'/batches',label:background+' · '+a.label}]:[a]).map(action=>({
+                    key:action.name,label:action.label,icon:action.icon&&<span aria-hidden="true"><Icon name={action.icon}/></span>,disabled:(batch?.status==='pending'&&action.name.endsWith('/batches'))||!selectedRows.every(row=>applicable(action,row)),onClick:()=>action.fields?.length
                         ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:selection,rows:selectedRows})
                         :modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
                     content:<>{action.confirmation&&<p>{action.confirmation}</p>}{rowText.rollback}</>,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),

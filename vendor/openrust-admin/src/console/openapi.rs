@@ -611,6 +611,26 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
                 op["x-admin-action-state"] = json!(state);
             }
             versioned::<R>(&mut op, true);
+            if R::QUEUED_ACTIONS.contains(&action.name) {
+                let url = format!("{path}/bulk/{}/batches", action.name);
+                let receipt = json!({"type":"object","required":["id","status"],"properties":{
+                    "id":{"type":"string","format":"uuid"},
+                    "status":{"type":"string","enum":["pending","completed","failed","cancelled"]}}});
+                let mut submit = operation(&ability(action.name), "202", receipt.clone(), false);
+                submit["parameters"] = csrf.clone();
+                submit["requestBody"] = op["requestBody"].clone();
+                if let Some(state) = state {
+                    submit["x-admin-action-state"] = json!(state);
+                }
+                let mut status = operation(&ability(action.name), "200", receipt, false);
+                status["parameters"] = json!([{"in":"path","name":"batch","required":true,"schema":{"type":"string","format":"uuid"}}]);
+                for entry in [&mut status, &mut submit] {
+                    entry["x-required-abilities"] =
+                        json!([ability("view_any"), ability(action.name)]);
+                }
+                paths[format!("{url}/{{batch}}")] = json!({"get":status});
+                paths[url] = json!({"post":submit});
+            }
             paths[format!("{path}/bulk/{}", action.name)] = json!({"post":op});
         }
         versioned::<R>(&mut single, false);

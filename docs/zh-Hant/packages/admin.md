@@ -1080,6 +1080,14 @@ openrust_admin::Action {
 
 每次提交 1 至 100 個不重複的正整數編號。伺服器檢查 `article.publish`，依編號逐筆套用 `scope()` 並執行原動作。任一筆失敗時，同一連線上的資料庫變更會整批復原。將郵件、通知和其他外部操作安排在交易提交後執行。
 
+### 將批次操作交給 Worker {#queued-actions}
+
+資源宣告版本欄位 `VERSION_COLUMN` 後，可將已支援批次操作的動作加入 `const QUEUED_ACTIONS: &'static [&'static str] = &["publish"];`。不要把相同動作列入 `EDIT_ACTIONS`。清單保留同步入口，增加「背景執行」。設定可直接消費的非同步佇列，例如資料庫佇列。完成佇列及批次遷移，啟動 `./artisan queue:work`。Worker 和 Web 應用程式要使用相同程式碼、守衛、連線及批次儲存。變更後重啟常駐程序，停用模組前排空佇列。
+
+向 `POST /api/admin/v1/articles/bulk/publish/batches` 提交原批次參數、`ids` 及每個編號對應的 `versions`。受理回傳 202，`data.id` 是批次編號。原提交人以 `GET /api/admin/v1/articles/bulk/publish/batches/{batch}` 查詢 `data.status`，值為 `pending`、`completed`、`failed` 或 `cancelled`。停留在頁面期間自動更新，查詢失敗時「重試」只重新讀取狀態。同步佇列回傳 503。變更 API 前綴及資源路徑時請調整位址。
+
+一次提交產生一個工作，最多 100 筆。受理及執行都檢查清單與動作權限、記錄範圍、狀態及版本。執行前重新取得帳號並檢查停用狀態，所有記錄使用相同交易。提交後重放原版本不能再次寫入。工作參數可能存入佇列和失敗記錄，請勿夾帶憑證。業務端應確保外部操作可安全重試，回條遺失時先核對批次及實際資料。
+
 ## 匯出資源介面 {#openapi}
 
 `./artisan admin:openapi > admin.json` 將已註冊業務資源的 CRUD 與自訂動作匯出為 OpenAPI 3.1。沒有註冊資源時 `paths` 為空。內建工作階段、角色與選單介面見下一節。

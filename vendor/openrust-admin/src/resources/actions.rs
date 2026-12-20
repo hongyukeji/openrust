@@ -12,16 +12,19 @@ use openrust::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+mod queued;
+pub(super) use queued::{enqueue, register, status};
+
 pub(super) fn bulk<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(dispatch::<R>(request, true))
+    Box::pin(dispatch::<R>(request, true, false))
 }
 
 pub(super) fn action<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(dispatch::<R>(request, false))
+    Box::pin(dispatch::<R>(request, false, false))
 }
 
 async fn parameters(action: &Action, data: Value) -> Result<Value, HttpError> {
@@ -55,12 +58,14 @@ async fn parameters(action: &Action, data: Value) -> Result<Value, HttpError> {
 async fn dispatch<R: Resource>(
     request: &mut Request,
     multiple: bool,
+    enqueue: bool,
 ) -> Result<Response, HttpError> {
     let action = R::ACTIONS
         .iter()
         .find(|a| {
             Some(a.name) == request.route("action")
                 && (!multiple || R::BULK_ACTIONS.contains(&a.name))
+                && (!enqueue || R::QUEUED_ACTIONS.contains(&a.name))
         })
         .ok_or_else(bad_record)?;
     Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
@@ -83,6 +88,7 @@ async fn dispatch<R: Resource>(
             .await?
             .ok_or_else(|| invalid("body"))?
     };
+    let queued_data = enqueue.then(|| data.clone());
     let (ids, result) = if multiple {
         let ids = ids_from(
             data.as_object_mut()
@@ -105,25 +111,52 @@ async fn dispatch<R: Resource>(
             action.name,
             ids.iter().copied().collect(),
         ));
-    let mut tx = scoped::<R>(&user, Operation::Action(action.name))?
+    let input = Selection {
+        ids,
+        values,
+        versions,
+    };
+    transact::<R>(action, &user, input, enqueue).await?;
+    if let Some(data) = queued_data {
+        return queued::submit::<R>(request, action.name, &user, data).await;
+    }
+    Response::json(StatusCode::OK, ApiResult::success(result))
+}
+
+struct Selection {
+    ids: BTreeSet<i64>,
+    versions: std::collections::BTreeMap<i64, i64>,
+    values: Value,
+}
+
+async fn transact<R: Resource>(
+    action: &Action,
+    user: &Value,
+    input: Selection,
+    check_only: bool,
+) -> Result<(), HttpError> {
+    let mut tx = scoped::<R>(user, Operation::Action(action.name))?
         .get_connection()?
         .begin()
         .await?;
     let outcome = tx
-        .scope(async |tx| Ok(execute::<R>(tx, action, &user, ids, &values, &versions).await))
+        .scope(async |tx| Ok(execute::<R>(tx, action, user, input, check_only).await))
         .await?;
-    write::finish(tx, outcome).await?;
-    Response::json(StatusCode::OK, ApiResult::success(result))
+    write::finish(tx, outcome).await
 }
 
 async fn execute<R: Resource>(
     tx: &Transaction,
     action: &Action,
     user: &Value,
-    ids: BTreeSet<i64>,
-    values: &Value,
-    versions: &std::collections::BTreeMap<i64, i64>,
+    input: Selection,
+    check_only: bool,
 ) -> Result<(), HttpError> {
+    let Selection {
+        ids,
+        versions,
+        values,
+    } = input;
     // 先按主键顺序确认全部记录，再允许应用代码产生副作用。
     let mut pending = Vec::with_capacity(ids.len());
     for id in ids {
@@ -151,6 +184,7 @@ async fn execute<R: Resource>(
             super::ActionState::for_action::<R>(action.name),
         )
         .await?
+            && !check_only
             && query
                 .clone_query()
                 .r#where(column, "=", n)
@@ -162,8 +196,12 @@ async fn execute<R: Resource>(
         }
         pending.push((id, query));
     }
+    // 入队前仅核对权限、记录、状态和版本。业务钩子在实际执行的事务中运行。
+    if check_only {
+        return Ok(());
+    }
     for (id, _) in &pending {
-        R::before_action(user, *id, action.name, values).await?;
+        R::before_action(user, *id, action.name, &values).await?;
     }
     for (id, query) in pending {
         let input = ActionInput {

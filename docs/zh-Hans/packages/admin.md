@@ -1080,6 +1080,14 @@ openrust_admin::Action {
 
 每次提交 1 至 100 个互不重复的正整数编号。服务端检查 `article.publish`，按编号逐条应用 `scope()` 并执行原动作。同一连接上的数据库变更在任何一条失败时整批回滚。将邮件、通知和其他外部操作安排在事务提交后执行。
 
+### 把批量操作交给 Worker {#queued-actions}
+
+资源声明版本列 `VERSION_COLUMN` 后，可将已经支持批量操作的动作加入 `const QUEUED_ACTIONS: &'static [&'static str] = &["publish"];`。不要把同一个操作列入 `EDIT_ACTIONS`。列表保留同步入口，增加「后台执行」。配置可直接消费的异步队列，例如数据库队列。完成队列及批次迁移，启动 `./artisan queue:work`。Worker 和 Web 应用需要使用相同代码、守卫、连接和批次存储。变更后重启常驻进程，停用模块前排空队列。
+
+向 `POST /api/admin/v1/articles/bulk/publish/batches` 提交原批量参数、`ids` 和每个编号对应的 `versions`。成功受理返回 202，`data.id` 为批次编号。原提交人用 `GET /api/admin/v1/articles/bulk/publish/batches/{batch}` 查询 `data.status`，值为 `pending`、`completed`、`failed` 或 `cancelled`。页面停留期间自动刷新，查询失败时「重试」只重新读取状态。同步队列返回 503。更换 API 前缀和资源路径时相应调整地址。
+
+一次提交产生一个任务，最多 100 条记录。受理和执行都检查列表与动作权限、记录范围、状态和版本。执行前重新读取账号并检查停用状态，所有记录使用同一个事务。提交后重放原版本不能再次写入。任务参数可能落入队列和失败记录，请勿携带凭据。外部副作用由业务保证幂等，回执丢失时先核对批次与实际数据。
+
 ## 导出资源接口 {#openapi}
 
 `./artisan admin:openapi > admin.json` 将已登记业务资源的 CRUD 和自定义动作导出为 OpenAPI 3.1。没有登记资源时 `paths` 为空。内置会话、角色和菜单接口见下一节。

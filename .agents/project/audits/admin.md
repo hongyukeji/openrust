@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 批量动作异步执行与回执 {#action-batches}
+
+- 04.03，基线 `ee94a7e22`。对照固定版 [batch.rs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/batch.rs)、[队列测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/queue_batches.rs) 和 [队列文档](https://laravel.com/rust/docs/queues)。Admin 的资源动作是本项目扩展，使用现有 `Bus::batch`、`Queue`、`Gate` 和同一资源事务。每批一个任务，最多 100 条记录，不建新表。只有具备版本列且显式登记 `QUEUED_ACTIONS` 的批量动作提供入口，不支持 `EDIT_ACTIONS`。页面保留同步入口。
+- 在隔离源码运行 `tests/admin_typed.py --prepare`，以 `cargo build --locked --features admin,blog,forum` 编译文章批量标注夹具。`tests/admin_typed.py <制品> <驱动> --batches` 分别用 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 的 database 队列及独立 `artisan queue:work database --queue=default --stop-when-empty --tries=1 --memory=256`。SQLite 另加 `redis` feature 及 `--redis`，通过一次性 Redis 容器重复 Worker 验收。同步队列拒绝 503，缺版本和无效参数 422，过期 409，其他管理员查询或提交他人记录 404。入队后撤权、停用、第二条回调否决、改动版本及同版本重复提交分别验证。预期失败的任务记录失败，整批无部分更新，同版本双提交只落一次。浏览器在三种数据库队列中实测 202、等待、失败、完成与读回，查询失败重试只读状态。
+- 三库还执行不带 `--batches` 的表单与同步动作回归。还原夹具后重新构建完整 UI 与 `--features blog,forum` 纯 API，`tests/admin_databases.py --require-modules` 三库、`tests/admin_relations.py --api-binary` 双进程与 TypeScript、`tests/admin_install.py` SQLite 通过。包测试全功能 62 通过 3 忽略、最小 49 通过 2 忽略。首次格式检查发现 OpenAPI 一处换行，修正后全仓 `--final-checks`、前端类型及构建、文档两基址各 6945 条链接通过。最终命令均退出 0，日志 `target/tmp/admin-relations/{b89-*,fixture89,redis89,queue89-*,typed89-*,combined89,pure89,db89-*,install89,dual89,ui89,docs89}.log`。
+- 版本保护数据库内提交，不承诺外部副作用只发生一次。未测进程强杀、网络分区、手工取消和跨集群容灾。当前为页内回执，持久通知与分批导入另验。
+
 ## 2026-12-20 列表私有缩略图 {#grid-thumbnail}
 
 - 03.01、04.02，基线 `e58a357bf`。参考 [Filament 图片列](https://filamentphp.com/docs/5.x/tables/columns/image)和 [Ant Design Image](https://ant.design/components/image/)，`RelationSelect::media(..., MediaKind::Image, 1).thumbnail()` 复用单图或头像的私有权限、引用表和预览入口。普通列表与回收站返回可见编号，单页每列按引用、本人可见图片两步取数，无引用时省略第二步。类型不符、他人的图片或无权时省略字段。附件、树表、多选禁止登记此选项。未增加依赖或迁移。

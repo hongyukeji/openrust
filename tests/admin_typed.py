@@ -32,7 +32,20 @@ def prepare():
     sub(p,'RANGE_FILTERS: &\'static [&\'static str] = &["id"]','RANGE_FILTERS: &\'static [&\'static str] = &["visited_on","id"]')
     sub(p,'&["title", "summary"]).columns(2)','&["title", "priority", "pieces", "summary"]).columns(2)')
     sub(p,'&["title"];','&["title","priority"];')
-    sub(p,"    const EDIT_ACTIONS:", """    const BULK_ACTIONS: &'static [&'static str] = &["restore"];
+    sub(p,'    const ACTIONS:', """    const QUEUED_ACTIONS: &'static [&'static str]=&["annotate"];
+    const ACTIONS:""")
+    sub(p,'        name: "restore",',"""        name:"annotate",
+        label:"Annotate",
+        fields:&[Field::new("note","Note").writable("required|string|max:60")],
+        handle:|query,input|Box::pin(async move{
+            if input.values["note"].as_str().and_then(|s|s.parse::<i64>().ok())==Some(input.id){return Err(openrust::abort(422).into())}
+            let note=input.values["note"].as_str().ok_or_else(||openrust::abort(422))?;
+            query.update(Values::new().set("summary",note.to_owned())).await?;
+            Ok(())
+        }),
+    },Action{
+        name: "restore",""")
+    sub(p,"    const EDIT_ACTIONS:", """    const BULK_ACTIONS: &'static [&'static str] = &["restore","annotate"];
     const EDIT_ACTIONS:""")
     sub(p,'fields: &[Field::new("source_revision",','''fields: &[
             Field::new("notify","通知").checkbox().writable("required|boolean:strict"),
@@ -123,6 +136,109 @@ def prepare():
                     table.string("proof",60).nullable();''')
 
 
+def batches(binary,host,kind):
+    root,env,sql,_=host
+    resource='blog-articles'
+    target=resource+'/bulk/annotate/batches'
+    def work():
+        subprocess.run([binary,'artisan','queue:work',kind,'--queue=default','--stop-when-empty',
+                        '--tries=1','--memory=256'],cwd=root,env=env,check=True,timeout=60)
+    with replica(binary,root,env) as port:
+        api=Client(port,'admin','/api')
+        keys=[api.call(resource,'POST',dict(title=kind+' '+str(i),content='Batch',formats=['pdf']),201)['data']['id'] for i in (1,2)]
+        def read():
+            return [(r['revision'],r.get('summary')) for r in [api.call(f'{resource}/{k}')['data'] for k in keys]]
+        before=read()
+        payload=dict(ids=keys,note='Worker',versions={str(k):1 for k in keys})
+        if kind=='sync':
+            api.call(target,'POST',payload,503)
+            assert read()==before
+            print('Synchronous queue rejected before action PASS',flush=True)
+            return
+        def queue(data):
+            result=api.call(target,'POST',data,202)['data']
+            assert result['status']=='pending',result
+            path=target+'/'+result['id']
+            assert api.call(path)['data']==result
+            return path
+        api.call(target,'POST',dict(payload,versions={}),422)
+        api.call(target,'POST',dict(payload,note=''),422)
+        api.call(target,'POST',dict(payload,versions={str(k):2 for k in keys}),409)
+        api.call(resource+'/bulk/restore/batches','POST',payload,404)
+        path=queue(payload)
+        assert read()==before
+        role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+        sql(f"INSERT INTO users(name,email,password) SELECT 'Peer','peer-{kind}@example.test',password FROM users WHERE id=1")
+        other=int(sql(f"SELECT id FROM users WHERE email='peer-{kind}@example.test'")[0])
+        sql(f"INSERT INTO admin_role_users(role_id,user_id) VALUES({role},{other})")
+        peer=Client(port,'peer-'+kind,'/api')
+        peer.call(path,expected=404)
+        peer.call(target,'POST',payload,404)
+        sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='blog.article.annotate'")
+        try:
+            api.call(path,expected=403)
+            work()
+        finally:
+            sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'blog.article.annotate')")
+        assert api.call(path)['data']['status']=='failed',api.call(path)
+        assert read()==before
+        path=queue(payload)
+        sql("INSERT INTO admin_suspensions(user_id) VALUES (1)")
+        try:
+            work()
+        finally:
+            sql("DELETE FROM admin_suspensions WHERE user_id=1")
+        assert api.call(path)['data']['status']=='failed' and read()==before
+        path=queue(dict(payload,note=str(keys[1])))
+        work()
+        assert api.call(path)['data']['status']=='failed',api.call(path)
+        assert read()==before
+        stale=queue(payload)
+        api.call(f'{resource}/{keys[1]}','PATCH',dict(title='Changed',versions={str(keys[1]):1}))
+        changed=read()
+        work()
+        assert api.call(stale)['data']['status']=='failed',api.call(stale)
+        assert read()==changed
+        payload['versions'][str(keys[1])]=2
+        first=queue(payload)
+        duplicate=queue(payload)
+        work()
+        assert api.call(first)['data']['status']=='completed',api.call(first)
+        assert api.call(duplicate)['data']['status']=='failed',api.call(duplicate)
+        assert read()==[(2,'Worker'),(3,'Worker')],read()
+        if kind=='database':
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch()
+                try:
+                    page=browser.new_page(locale='en-US',viewport=dict(width=1440,height=900))
+                    base=f'http://localhost:{port}/admin'
+                    page.goto(base+'?locale=en')
+                    page.locator('[autocomplete=username]').fill('admin@example.test')
+                    page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
+                    page.keyboard.press('Enter')
+                    expect(page.locator('.last-login a').first).to_be_visible()
+                    page.goto(base+'/blog-articles?locale=en')
+                    for note,status in [(str(keys[1]),'Failed'),('Browser','Completed')]:
+                        for key in keys:
+                            page.locator(f'tr[data-row-key="{key}"] .ant-table-selection-column input').check()
+                        page.get_by_role('button',name='Selected records').click()
+                        page.get_by_role('menuitem',name='Run in background · Annotate').click()
+                        page.locator('#note').fill(note)
+                        with page.expect_response('**/bulk/annotate/batches') as queued:
+                            page.get_by_role('dialog').locator('button[type=submit]').click()
+                        assert queued.value.status==202
+                        receipt=page.locator('.batch-receipt')
+                        expect(receipt).to_contain_text('Pending')
+                        expect(receipt).to_contain_text(queued.value.json()['data']['id'])
+                        work()
+                        expect(receipt).to_contain_text(status,timeout=10000)
+                    assert read()==[(3,'Browser'),(4,'Browser')]
+                    print('Browser batch submission, pending, failed rollback and completed PASS',flush=True)
+                finally:
+                    browser.close()
+        print('Worker ACL, rollback, stale version, replay and completion PASS',kind,flush=True)
+
+
 if sys.argv[1:] == ['--prepare']:
     prepare()
     sys.exit(0)
@@ -130,9 +246,27 @@ if sys.argv[1:] == ['--prepare']:
 binary=Path(sys.argv[1])
 with tempfile.TemporaryDirectory() as tmp:
     host=install(Path(tmp)/'site',sys.argv[2])
+    if '--batches' in sys.argv:
+        host[1]['QUEUE_CONNECTION']='database'
     check(binary,host,['admin','blog','forum'],{},extra_fields={'blog':{'formats':['pdf']}})
     root,env,sql,_=host
     spec=json.loads(subprocess.check_output([binary,'artisan','admin:openapi'],cwd=root,env=env))
+    if '--batches' in sys.argv:
+        path='/blog-articles/bulk/annotate/batches'
+        assert '202' in spec['paths'][path]['post']['responses']
+        assert '200' in spec['paths'][path+'/{batch}']['get']['responses']
+        assert '/blog-articles/bulk/restore/batches' not in spec['paths']
+        env['QUEUE_CONNECTION']='sync'
+        batches(binary,host,'sync')
+        env['QUEUE_CONNECTION']='database'
+        batches(binary,host,'database')
+        if '--redis' in sys.argv:
+            from redis_cache_acceptance import redis
+            from urllib.parse import urlparse
+            with redis() as url:
+                env.update(QUEUE_CONNECTION='redis',REDIS_URL=url,REDIS_HOST='127.0.0.1',REDIS_PORT=str(urlparse(url).port),REDIS_DB='0')
+                batches(binary,host,'redis')
+        sys.exit(0)
     form=spec['paths']['/blog-articles']['post']['requestBody']['content']['application/json']['schema']['properties']
     assert form['visited_on']['format']=='date'
     assert form['leaving_on']['x-admin-after-or-equal']=='visited_on'

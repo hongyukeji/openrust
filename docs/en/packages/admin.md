@@ -1099,6 +1099,14 @@ After registering `publish` in `ACTIONS`, add `const BULK_ACTIONS: &'static [&'s
 
 Send 1 to 100 distinct positive integer IDs. The server checks `article.publish`, applies `scope()` to each ID, and runs the original action. If any record fails, the database rolls back all changes on the same connection. Schedule email, notifications, and other external effects after the transaction commits.
 
+### Run bulk actions in a Worker {#queued-actions}
+
+On a resource with a `VERSION_COLUMN`, opt an existing bulk action into background execution with `const QUEUED_ACTIONS: &'static [&'static str] = &["publish"];`. Keep it out of `EDIT_ACTIONS`. The grid offers both synchronous execution and **Run in background**. Configure a directly consumable asynchronous queue such as the database driver, migrate the queue and batch tables, and start `./artisan queue:work`. Use the same application code, guard, connections and batch store for HTTP and Workers. Restart long-running processes after changes and drain work before disabling modules.
+
+Send the bulk parameters, `ids` and a `versions` map to `POST /api/admin/v1/articles/bulk/publish/batches`. HTTP 202 acknowledges submission with a batch ID in `data.id`. Only the submitter can check `data.status` at `GET /api/admin/v1/articles/bulk/publish/batches/{batch}`. Values are `pending`, `completed`, `failed` and `cancelled`. The page polls while open. Retry after a polling error only reads the status again. A synchronous queue returns 503. Adapt the API prefix and resource path to your application.
+
+One job processes up to 100 records in one transaction. Submission and execution both check list and action permissions, record scope, state and versions. The Worker reloads the account and checks for suspension. Replaying committed versions cannot apply the changes again. Keep credentials out of parameters because jobs and failures may persist them. Make external effects idempotent. If you lose a receipt, check the batch and the records before resubmitting.
+
 ## Export resource endpoints {#openapi}
 
 Run `./artisan admin:openapi > admin.json` to export CRUD endpoints and custom actions for registered business resources as OpenAPI 3.1. With no registered resources, `paths` is empty. The next section covers the built-in session, role, and menu endpoints.
