@@ -650,6 +650,19 @@ const TREE: Option<openrust_admin::Tree> =
 
 使用 `GET /todos?filter[priority]=urgent&filter[status]=pending` 查看自己的緊急待處理項目，`search` 依標題搜尋。在工作台勾選後，項目會移至「已完成」，切換到該清單取消勾選即可重新開啟。即使兩個帳號的角色相同，也不能讀取、修改或刪除彼此的待辦，直接存取他人的編號會回傳 404。
 
+## 團隊待辦 {#team-tasks}
+
+執行 `./artisan migrate` 建立 `admin_team_tasks`。透過組織管理讓派發人和負責人在同一部門任職，雙方都要能進入後台。授予主管角色 `admin.tasks.dispatch`。管理員可用 `./artisan admin:user 1` 更新管理權限，請把 1 換成實際編號。
+
+在「團隊待辦」選擇「我派發的」，依姓名尋找同部門成員，填寫標題、內文、優先順序及本地截止時間。主管只能查看自己派發的紀錄，可依負責人、狀態和逾期篩選。成員在「分配給我」依派發人篩選並提交結果。改派後原負責人失去存取權。雙方不再同部門時保留紀錄，雙方都無法繼續存取。團隊派發不會授予個人待辦的存取權。
+
+獨立用戶端請使用以下工作階段介面。寫入請求需要 CSRF 權杖。
+
+- `GET /team-tasks/members?name=Lin` 搜尋人選。向 `POST /team-tasks` 提交 `{"title":"複核文章","content":"檢查引用","assignee_id":3,"priority":"urgent","due_at":2145916800}`。期限使用未來的 Unix 秒，優先順序為 `normal` 或 `urgent`。
+- `GET /team-tasks?assignee_id=3` 查看本人派發項目，`GET /me/team-tasks?issuer_id=2` 查看分配給本人的項目。支援 `page` 和 `status`（`pending`、`done`、`revoked`、`overdue`）。
+- 主管向 `PATCH /team-tasks/1` 提交 `{"action":"reassign","assignee_id":4,"revision":1}`。催辦和撤銷使用 `remind`、`revoke`，省略負責人。派發、改派和催辦提交後會嘗試傳送不含任務內容的站內提醒，提醒傳送失敗不撤銷已儲存的任務。
+- 負責人向 `PATCH /me/team-tasks/1` 提交 `{"action":"complete","revision":2,"result":"引用已確認"}`。只有待處理項目能操作。版本過期或狀態衝突回傳 409，重新整理後再決定如何處理。
+
 ## 訊息中心 {#notifications}
 
 啟用後台登入稽核後，成功登入時會與該帳號上一次成功登入比較。若兩次皆可辨識的網路位址或裝置平台發生變化，本人會在收件匣收到 `admin.login.changed`。可透過 `GET /notifications?type=admin.login.changed` 查看。首次登入、密碼錯誤或仍在等待雙因素驗證時不提醒。通知不含原始位址、瀏覽器識別資訊或憑證。切換行動網路也可能觸發提醒，登入環境僅用於提示，不參與授權。

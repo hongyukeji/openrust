@@ -859,7 +859,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-P04.02 | 编辑清空及删除 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
 | ADM-P04.03 | 完成与重开 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
 | ADM-P04.04 | 优先级与状态筛选 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
-| ADM-P04.05 | 私人和派发隔离 | P1 | 待开发 | P04 07.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/todos.rs` | 成员 |
+| ADM-P04.05 | 私人和派发隔离 | P1 | 功能通过 | P04 07.02 | R3 | ADM-L01.01 | ADM-S14.01、U06、跨账号 | `features/system/{todos,team_tasks}.rs` | 成员 |
 
 ### P05 06.04 · 本人最近操作 {#adm-p05-01}
 
@@ -1147,9 +1147,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S14.01 | 团队任务派发 | P1 | 待开发 | S14 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/todos.rs` | 主管 |
-| ADM-S14.02 | 改派催办 | P1 | 待开发 | S14 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/todos.rs` | 主管 |
-| ADM-S14.03 | 撤销和查看结果 | P1 | 待开发 | S14 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/todos.rs` | 主管 |
+| ADM-S14.01 | 团队任务派发 | P1 | 功能通过 | S14 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/team_tasks.rs` | 主管 |
+| ADM-S14.02 | 改派催办 | P1 | 功能通过 | S14 07.02 | R5 | ADM-S14.01 | R4、权限审计 | `features/system/team_tasks.rs` | 主管 |
+| ADM-S14.03 | 撤销和查看结果 | P1 | 功能通过 | S14 07.02 | R5 | ADM-S14.01 | R4、权限审计 | `features/system/team_tasks.rs` | 主管 |
 
 ### S15 07.03 · 导入导出任务 {#adm-s15-01}
 

@@ -13,6 +13,7 @@ pub(crate) mod notifications;
 pub(crate) mod settings;
 #[cfg(all(feature = "sms", feature = "settings"))]
 pub(crate) mod sms;
+pub(crate) mod team_tasks;
 pub(crate) mod todos;
 pub(crate) mod uploads;
 #[cfg(feature = "settings")]

@@ -46,9 +46,21 @@ async fn member_managers_only_see_and_assign_grantable_roles() {
             json!([
                 {"resource":"@groups","label":"用户分组"},
                 {"resource":"@members","label":"用户管理"},
-                {"resource":"notifications","label":"消息中心","personal":true}
+                {"resource":"notifications","label":"消息中心","personal":true},
+                {"resource":"team-tasks","label":"团队待办"}
             ]),
         );
+    // 仅可查看自己的收件列表。管理成员不能自动取得派发权或成员候选目录。
+    app.call(manager.request("GET", "me/team-tasks", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("meta.total", 0);
+    for path in ["team-tasks", "team-tasks/members"] {
+        app.call(manager.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .assert_status(403);
+    }
     app.call(manager.request("GET", "assignable-roles", json!({})))
         .await
         .unwrap()

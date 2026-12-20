@@ -650,6 +650,19 @@ const TREE: Option<openrust_admin::Tree> =
 
 用 `GET /todos?filter[priority]=urgent&filter[status]=pending` 查看本人的紧急未完成项，`search` 按标题搜索。工作台勾选后记录会移至「已完成」，切换到该列表取消勾选即可重开。两个账号即使角色相同，也不能读取、修改或删除彼此的待办，直接访问他人的编号返回 404。
 
+## 团队待办 {#team-tasks}
+
+运行 `./artisan migrate` 创建 `admin_team_tasks`。用组织管理给派发人和负责人安排同一部门的任职，双方都要能进入后台。向主管角色授予 `admin.tasks.dispatch`。管理员可以用 `./artisan admin:user 1` 刷新自己的管理权限，请把 1 换成实际编号。
+
+在「团队待办」选择「我派发的」，按姓名查找同部门成员，填写标题、正文、优先级和本地截止时间。主管只能查看本人派发的记录，可以按负责人、状态和逾期筛选。成员在「分配给我」中按派发人筛选并提交结果。改派后原负责人失去访问权限。双方不再同部门时记录保留，双方都无法继续访问。团队派发不会授予个人待办的访问权。
+
+独立客户端使用以下会话接口。写请求需要 CSRF 令牌。
+
+- `GET /team-tasks/members?name=Lin` 查找人选。向 `POST /team-tasks` 提交 `{"title":"复核文章","content":"检查引用","assignee_id":3,"priority":"urgent","due_at":2145916800}`。期限使用未来的 Unix 秒，优先级为 `normal` 或 `urgent`。
+- `GET /team-tasks?assignee_id=3` 查看本人派发项，`GET /me/team-tasks?issuer_id=2` 查看分配给本人项。支持 `page` 和 `status`（`pending`、`done`、`revoked`、`overdue`）。
+- 主管向 `PATCH /team-tasks/1` 提交 `{"action":"reassign","assignee_id":4,"revision":1}`。催办和撤销使用 `remind`、`revoke`，省略负责人。派发、改派和催办提交后会尝试发送不含任务内容的站内提醒，提醒投递失败不撤销已保存的任务。
+- 负责人向 `PATCH /me/team-tasks/1` 提交 `{"action":"complete","revision":2,"result":"引用已确认"}`。只有待处理项可以操作。版本过期或状态冲突返回 409，刷新后再决定如何处理。
+
 ## 消息中心 {#notifications}
 
 启用后台登录审计后，成功登录时会与该账号上一次成功登录比较。若两次都能识别的网络地址或设备平台发生变化，本人会在收件箱收到 `admin.login.changed`。可通过 `GET /notifications?type=admin.login.changed` 查看。首次登录、密码错误或还在等待二次验证时不提醒。通知不包含原始地址、浏览器标识或凭据。移动网络切换也可能触发提醒，登录环境仅用于提示，不参与授权。

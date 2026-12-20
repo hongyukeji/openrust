@@ -416,7 +416,10 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .await?;
         let items = serde_json::from_value::<Vec<Item>>(body["items"].clone())
             .map_err(|_| openrust::abort(422))?;
-        let mut allowed = if items.iter().any(|i| i.resource.starts_with('@')) {
+        let mut allowed = if items
+            .iter()
+            .any(|i| i.resource.starts_with('@') || i.resource == "team-tasks")
+        {
             catalog::entries(request).await?
         } else {
             crate::panel::visible(request).await?

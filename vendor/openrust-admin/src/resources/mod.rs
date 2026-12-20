@@ -1392,6 +1392,7 @@ pub fn valid_path(path: &str) -> bool {
                 | "roles"
                 | "settings"
                 | "permissions"
+                | "team-tasks"
                 | "assignable-roles"
                 | "menus"
                 | "login"

@@ -26,6 +26,8 @@ mod preview;
 #[cfg(feature = "settings")]
 #[path = "session/settings.rs"]
 mod settings;
+#[path = "session/team_tasks.rs"]
+mod team_tasks;
 
 struct Reports;
 impl openrust_admin::Resource for Reports {

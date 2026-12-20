@@ -1,5 +1,5 @@
 //! Admin 浏览器验收共用独立数据库、临时应用根和初始管理员。
-mod site;
+pub(super) mod site;
 use acceptance::run;
 use std::{path::Path, process::Command};
 

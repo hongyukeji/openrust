@@ -59,6 +59,7 @@ pub(super) async fn entries(request: &mut Request) -> Result<BTreeMap<String, St
     for (ability, keys) in [
         ("admin.users.manage", &["@members", "@groups"][..]),
         ("admin.roles.manage", &["@permissions"]),
+        ("admin.access", &["team-tasks"]),
         (
             "admin.dictionaries.manage",
             &["@dictionary-types", "@dictionary-items"],

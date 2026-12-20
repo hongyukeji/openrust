@@ -6,6 +6,21 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 个人待办隔离与团队派发 {#team-assignments}
+
+基线 `f485ecf02` 加本批。参考 [Vikunja 任务与负责人](https://github.com/go-vikunja/vikunja/blob/main/pkg/models/tasks.go) 的处理边界，沿用后台能力目录、当前部门范围、框架事务和数据库通知，无新运行库。个人 `todos` 支持宿主替换，不能假定其字段；派发另用 `admin_team_tasks`，不向个人表写共享行。运行 `artisan migrate`，主管授予 `admin.tasks.dispatch` 并与成员设置共同部门。业务 API 复用后台会话、CSRF 与访问检查，写入按派发方或接收方复查记录、部门、待处理状态及版本。
+
+- ADM-P04.05。隔离 SQLite 的主管、两位同部门作者、另一部门作者、管理员五个账号。作者私人记录可读写，主管无权 403，另一管理员访问非本人记录 404。派发记录不含私人正文。改派后原成员列表归零，旧页面提交 404。移除任职后列表及直接提交均重新检查。
+- ADM-S14.01。主管只见同部门且有后台权限的可用人选，普通成员派发及跨部门、自己、不存在的目标均为 403。首轮浏览器发现空姓名筛选返回 422，界面省略空值，接口将空筛选当作未提供。复验空筛选、姓名筛选和派发人、负责人、状态、逾期筛选。
+- ADM-S14.02。首次派发和催办在事务后发送通用站内提醒。检查两条通知、无任务标题、催办时间非零。旧版本完成 409，跨部门改派 403，成功改派重置催办标记。附加通知失败由框架报告，不撤销任务，未注入通知库故障。
+- ADM-S14.03。新负责人提交结果，派发人按已完成查询并读到同一结果，已完成项撤销和已撤销项完成均为 409。
+
+macOS 上的守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。以下实测均退出 0。
+
+- `cargo test --locked -p openrust-admin --test session team_tasks` 及完整包 68 项，3 项手工预览未运行。修正派生页面目录的精确预期，保留原菜单和普通列表，新增仅有成员管理权不能看主管页和人选的 403 断言。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links team_tasks -- --nocapture`。SQLite 直接执行，MySQL 8.4.13、PostgreSQL 18.7 分别经 `scripts/fixtures/mysql_acceptance.py --` 与 `scripts/fixtures/postgres_acceptance.py --`。三库实际 `migrate --force` 两次、`admin:user 1`、两个独立 HTTP 进程。Chromium 1280px 主管派发、催办和改派，390px 旧成员提交 404，另一成员完成，主管刷新后看到结果，末尾直接查询任务和私人待办。移除测试夹具重复模块引用，整合 `83b6a8c62` 和 `7a0492a42` 后分别复跑三库。
+- 独立验收包 `admin_links` 11 项（1440px、390px 各 41 个暗色菜单页面）、嵌套包格式与严格 Clippy、全仓 `--final-checks`、前端 `npm run build`、三语文档内容、站点、根路径与子路径各 7125 个锚点及模块页面浏览器复验。日志见 `target/tmp/admin-relations/{ui,filter,pack,links,nestedMerged,strictMerged,docs}222.log`、`teams222-{sqlite,mysql,postgres}.log`。未验实体移动设备、跨主机传输或真实用户现场。这里只计入四个独立子项，R4 联验与 R7 发布仍独立。
+
 ## 2026-12-21 内置登录图形验证、语音和刷新 {#image-code}
 
 基线 `912938b5a` 加本批。ADM-L01.07 的找回入口沿用[宿主密码流程](#host-recovery)，内置密码验证和邮件、短信发码在登录限流外增加可选挑战。参照 [OWASP 验证建议](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)保留速率限制、CSRF 和宿主二次认证。复用框架会话、缓存原子新增及容器。选用 [captcha-rs 1.1.0](https://github.com/samirdjelal/captcha-rs) 的文本、PNG、WAV 与可覆盖的 `LoginCaptcha`。保留 MIT 与内置字体 OFL。锁文件增加 35 个版本条目、18 个新包名。隔离源码 `target/tmp/admin-relations/host143` 下用守卫 `admin-forum-final` 执行以下命令。
@@ -2430,7 +2445,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-P04.02 | 编辑清空及删除 | 功能通过 | [`f9f465f75` 实测](#personal-tasks) |
 | ADM-P04.03 | 完成与重开 | 功能通过 | [`f9f465f75` 实测](#personal-tasks) |
 | ADM-P04.04 | 优先级与状态筛选 | 功能通过 | [`f9f465f75` 实测](#personal-tasks) |
-| ADM-P04.05 | 私人和派发隔离 | 待开发 | 待实现后验证。 |
+| ADM-P04.05 | 私人和派发隔离 | 功能通过 | [`f485ecf02` 实测](#team-assignments) |
 
 ### [P05 06.04 · 本人最近操作](../plans/admin.md#adm-p05-01)
 
@@ -2664,9 +2679,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S14.01 | 团队任务派发 | 待开发 | 待实现后验证。 |
-| ADM-S14.02 | 改派催办 | 待开发 | 待实现后验证。 |
-| ADM-S14.03 | 撤销和查看结果 | 待开发 | 待实现后验证。 |
+| ADM-S14.01 | 团队任务派发 | 功能通过 | [`f485ecf02` 实测](#team-assignments) |
+| ADM-S14.02 | 改派催办 | 功能通过 | [`f485ecf02` 实测](#team-assignments) |
+| ADM-S14.03 | 撤销和查看结果 | 功能通过 | [`f485ecf02` 实测](#team-assignments) |
 
 ### [S15 07.03 · 导入导出任务](../plans/admin.md#adm-s15-01)
 

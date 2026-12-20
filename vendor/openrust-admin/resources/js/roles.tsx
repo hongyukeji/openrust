@@ -42,6 +42,7 @@ const labels: Record<string, string> = {
     'admin.dictionaries.manage':language==='zh-Hans'?'字典管理':language==='zh-Hant'?'字典管理':'Manage dictionaries',
     'admin.sessions.view':teamDevices,'admin.sessions.revoke':revokeDevices,
     'admin.maintenance.control':language==='zh-Hans'?'切换维护模式':language==='zh-Hant'?'切換維護模式':'Control maintenance mode',
+    'admin.tasks.dispatch': language==='zh-Hans'?'派发团队待办':language==='zh-Hant'?'派發團隊待辦':'Assign team tasks',
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
 }
 export type PermissionLabels = Record<string,{group:string;action?:string}>

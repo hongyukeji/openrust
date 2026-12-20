@@ -15,6 +15,7 @@ mod navigation;
 mod organization;
 mod roles;
 mod session;
+mod team_tasks;
 #[cfg(feature = "excel")]
 mod transfers;
 
@@ -94,6 +95,7 @@ impl ArtisanCommand for Export {
                 media::describe(&mut document["paths"]);
                 navigation::describe(&mut document);
                 roles::describe(&mut document);
+                team_tasks::describe(&mut document["paths"]);
                 organization::describe(&mut document);
                 dictionaries::describe(&mut document);
                 inbox::describe(&mut document["paths"]);

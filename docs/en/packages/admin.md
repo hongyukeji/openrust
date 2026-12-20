@@ -650,6 +650,19 @@ Open tasks from the account menu. Create or edit a task with up to 20,000 charac
 
 Use `GET /todos?filter[priority]=urgent&filter[status]=pending` to find your urgent open tasks. Add `search` to filter by title. Checking a task on the dashboard moves it to Completed. Uncheck it there to reopen it. Even accounts with the same role cannot read, change or delete each other’s tasks. Requests for another user’s task ID return 404.
 
+## Team tasks {#team-tasks}
+
+Run `./artisan migrate` to create `admin_team_tasks`. Assign both people to the same department and give them access to Admin. Grant supervisors `admin.tasks.dispatch`. To refresh an administrator's grants, run `./artisan admin:user 1` with the actual account ID.
+
+In **Team tasks**, choose **Sent by me**, find a colleague by name and enter a title, description, priority and local deadline. Supervisors see only tasks they assigned and can filter by assignee, status or overdue work. Recipients can filter **Assigned to me** by sender and submit results. Reassignment immediately removes the previous assignee's access. If the two people no longer share a department, the record stays in storage and neither can access it. Dispatch permission grants no access to anyone's personal tasks.
+
+Independent clients can use the following session endpoints. Include a CSRF token on writes.
+
+- Find candidates with `GET /team-tasks/members?name=Lin`. Send `{"title":"Review article","content":"Check references","assignee_id":3,"priority":"urgent","due_at":2145916800}` to `POST /team-tasks`. Use a future Unix timestamp in seconds and priority `normal` or `urgent`.
+- Use `GET /team-tasks?assignee_id=3` for tasks you assigned and `GET /me/team-tasks?issuer_id=2` for tasks assigned to you. Both support `page` and `status` (`pending`, `done`, `revoked`, `overdue`).
+- Supervisors can send `{"action":"reassign","assignee_id":4,"revision":1}` to `PATCH /team-tasks/1`. For `remind` or `revoke`, omit the assignee. Assignments, reassignments and reminders also try to notify the recipient through the inbox after commit. Notices omit task content. A delivery failure leaves the saved task intact.
+- Recipients can send `{"action":"complete","revision":2,"result":"References verified"}` to `PATCH /me/team-tasks/1`. Only pending tasks accept actions. Refresh before deciding how to proceed after a 409 due to a stale revision or a status conflict.
+
 ## Inbox {#notifications}
 
 With admin login auditing enabled, a successful sign-in is compared with the previous successful sign-in for that account. A change in IP address or device platform sends an `admin.login.changed` inbox message to that user if the signal was available on both occasions. Read it with `GET /notifications?type=admin.login.changed`. First sign-ins, failed attempts and pending two-factor challenges do not trigger alerts. The message omits raw addresses, user agents and credentials. Switching networks can also trigger this advisory. Authorization is independent of these signals.

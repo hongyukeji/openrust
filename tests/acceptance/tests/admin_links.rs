@@ -2,9 +2,14 @@
 mod admin;
 #[path = "admin/configured.rs"]
 mod configured;
+#[path = "../../support/database_session.rs"]
+pub mod db;
 #[path = "../../support/live_http.rs"]
 pub mod http;
+#[path = "../../support/docker_service.rs"]
+pub mod service;
 use acceptance::{Scratch, build, run, source};
+use admin::site;
 use std::process::Command;
 
 #[test]
@@ -36,6 +41,54 @@ fn resource_links_respect_identity_and_current_permissions() {
 #[test]
 fn login_restores_only_authorized_pages_without_replaying_writes() {
     browser_case("admin-login", "tests/admin/signin.mjs", 90);
+}
+
+#[test]
+fn team_tasks_follow_the_current_assignee_only() {
+    let source = source();
+    let binary = build(&source, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-team");
+    let root = scratch.path();
+    let driver = match (
+        std::env::var_os("REQUIRE_MYSQL"),
+        std::env::var_os("REQUIRE_POSTGRES"),
+    ) {
+        (Some(_), None) => "mysql",
+        (None, Some(_)) => "pgsql",
+        (None, None) => "sqlite",
+        _ => panic!("一次只能选择一个隔离数据库"),
+    };
+    let db = db::Database::new(driver, root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd
+    };
+    for _ in 0..2 {
+        assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    }
+    db.fixture_write(site::ACCOUNT);
+    for id in 2..=5 {
+        db.fixture_write(&format!("INSERT INTO users(name,email,password) SELECT 'Member{id}','m{id}@example.test',password FROM users WHERE id=1"));
+    }
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let first = http::Server::launch(&mut app());
+    let second = http::Server::launch(&mut app());
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(source)
+        .arg("tests/admin/team_tasks.mjs")
+        .arg(format!("http://{}", first.address))
+        .arg(format!("http://{}", second.address));
+    assert!(run(&mut browser, 120).success());
+    assert_eq!(
+        db.column("SELECT result FROM admin_team_tasks WHERE id=1"),
+        ["Reviewed successfully"]
+    );
+    assert_eq!(
+        db.column("SELECT content FROM admin_todos WHERE id=1"),
+        ["Do not share"]
+    );
 }
 
 #[test]

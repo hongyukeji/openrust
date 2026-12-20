@@ -29,7 +29,7 @@ export function taskFields<T extends TaskField>(fields:T[]):T[]{
 type Task={id:number;title:string;content?:string|null;priority:'normal'|'urgent';status:'pending'|'done'}
 type Props={request:Request;abilities:string[];url:string;label:string;changed:()=>void}
 
-export function TaskCard({request,abilities,url,label,changed}:Props){
+export function TaskCard({request,abilities,url,label,changed,team}:Props&{team?:string}){
     const [status,setStatus]=useState('pending')
     const [rows,setRows]=useState<Task[]>()
     const [priorities,setPriorities]=useState<TaskField>()
@@ -74,7 +74,10 @@ export function TaskCard({request,abilities,url,label,changed}:Props){
         full.searchParams.set('edit',String(id))
         return full.href
     }
-    return <Card className="task-card" title={label} extra={<a className="more" href={url}>{rowText.records} <ArrowRightOutlined/></a>}>
+    return <Card className="task-card" title={label} extra={<Space>
+            {team&&<a href={team}>{language==='zh-Hans'?'分配给我':language==='zh-Hant'?'分配給我':'Assigned to me'}</a>}
+            <a className="more" href={url}>{rowText.records} <ArrowRightOutlined/></a>
+        </Space>}>
         <div className="task-filter"><Segmented disabled={busy} value={status} onChange={setStatus} options={[
             {value:'pending',label:pending},{value:'done',label:done},
         ]}/>{rows&&<strong>{total}</strong>}</div>
