@@ -11,6 +11,12 @@ pub(crate) fn web(route: &mut Router) {
     route
         .post("/forum/topics/{topic}/replies/{floor}/edit", replies::edit)
         .name("forum.replies.edit");
+    route
+        .get(
+            "/forum/topics/{topic}/files/{floor}/{media}",
+            topics::download,
+        )
+        .name("forum.files");
     route.get("/forum", topics::index).name("forum.index");
     route
         .get("/forum/boards/{board}", topics::index)

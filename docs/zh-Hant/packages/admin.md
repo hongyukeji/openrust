@@ -1013,6 +1013,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 發佈檔案時，在儲存交易中使用 `RelationSelect::media_snapshot::<R>` 記錄作者的檔案編號和名稱。審核時鎖定內容，在同一交易中用 `sync_publication::<R>` 同步線上引用，撤稿傳入空集合。公開控制器須先驗證內容可見性、目前修訂與核准的檔案編號，再以原作者編號呼叫 `download_published::<R>`。參見 [CMS 下載](./cms.md#downloads)。
 
+[論壇附件](./forum.md#attachments)直接使用目前的紀錄。自訂寫入時，先授權業務操作和媒體選取，再於新增紀錄的同一交易內呼叫檔案選擇器的 `attach_files::<R>`。將已授權的紀錄與作者編號配對後傳給 `linked_files::<R>`，每次最多 100 筆紀錄。下載時重新檢查業務權限後呼叫 `download_linked::<R>`。有獨立草稿和已發佈版本的資源仍應使用發佈快照。
+
 圖庫使用 `MediaKind::Image`，透過 `RelationSelect::published_image::<R>` 回傳最長邊不超過 1024 像素的 PNG。圖庫與檔案下載分開授權，同樣需要先驗證公開修訂。參見 [CMS 產品圖庫](./cms.md#catalog)。
 
 授予 `admin.media.view` 後可選用本人的檔案。新增上傳還需要 `admin.media.upload`。上傳後檔案立即進入私有媒體庫，取消草稿也會保留。儲存草稿時在同一交易內更新參照，移入資源回收筒仍保留參照。解除關聯或永久刪除草稿只釋放相關參照，檔案仍在媒體庫中。僅由草稿參照的圖片無法透過公開品牌網址存取。若選用已公開的品牌圖片，它仍然公開。

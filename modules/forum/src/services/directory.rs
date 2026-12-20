@@ -114,6 +114,9 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
         .await?
         .ok_or(HttpError::NotFound)?;
     let (trail, locked) = path(row.try_get("board_id")?, member, false).await?;
+    let files = crate::admin::FILES
+        .linked_files::<crate::TopicResource>(&[(id, row.try_get("author_id")?)])
+        .await?;
     let mut items = super::replies::entries(id, member, after, reader).await?;
     let next = if items.len() > 30 {
         items.truncate(30);
@@ -125,7 +128,7 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
     };
     Ok(
         json!({"labels":labels()?,"trail":trail,"id":id,"heading":row.try_get::<String>("title")?,
-        "content":row.try_get::<String>("content")?,"locked":locked||row.try_get::<String>("state")?=="locked",
+        "attachments":super::attachments::links(files.get(&id)), "content":row.try_get::<String>("content")?,"locked":locked||row.try_get::<String>("state")?=="locked",
         "pinned":row.try_get::<bool>("pinned")?,"featured":row.try_get::<bool>("featured")?,"signed_in":member,"reportable":member && reader!=Some(row.try_get::<i64>("author_id")?),"replies":items,"next":next,"after":after}),
     )
 }

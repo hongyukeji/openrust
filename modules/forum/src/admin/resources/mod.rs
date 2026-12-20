@@ -1,6 +1,7 @@
 mod reports;
 openrust_admin::register_resource!(reports::Reports);
 mod replies;
+pub(crate) use replies::Replies;
 openrust_admin::register_resource!(replies::Replies);
 mod boards;
 mod moderation;

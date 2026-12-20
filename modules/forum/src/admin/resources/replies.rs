@@ -2,7 +2,7 @@ use openrust::{database::query::Builder, http::HttpError};
 use openrust_admin::{Action, ActionState, Field, FieldType, Operation, Resource};
 use serde_json::Value;
 
-pub(super) struct Replies;
+pub(crate) struct Replies;
 impl Resource for Replies {
     const PATH: &'static str = "forum-replies";
     const ABILITY: &'static str = "forum.reply";

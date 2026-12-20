@@ -47,3 +47,11 @@ Grant `forum.moderation.recount` to run `recount` and rebuild the allocated floo
 Run `./artisan module:migrate Forum --force` after upgrading. Authors can expand Edit reply under their own visible replies on an unlocked board and topic. The form posts the CSRF token, current `version` and `content` of 1–20,000 characters to `POST /forum/topics/{topic}/replies/{floor}/edit`. Saving returns you to the same floor. A stale version returns 409. Reload and check the current text before editing again. Locks prevent edits. Hidden replies and attempts to edit another member's reply return 404.
 
 In the Replies detail view, moderators can inspect the contents before the last ten edits. Access follows the current board when a topic moves. Public pages and the replies endpoint show only current text. Retrying the original post requires the original content and quote and preserves subsequent edits.
+
+## Topic and reply attachments {#attachments}
+
+Select up to eight files from your own media library in a topic draft. Selecting files requires `admin.media.view`. Uploading also requires `admin.media.upload`. Check the audience before posting or moving a topic. Guests can download attachments on public boards.
+
+When posting a reply, optionally include `"attachment_ids": [12, 23]`. Each ID must be unique and belong to you. Retrying requires the same set of attachments. Changing the set returns 409. The `attachments` array on each listed reply contains only IDs and names. Editing the text preserves the attachments.
+
+Select a file name under a post to download it. `GET /forum/topics/{topic}/files/{floor}/{media}` uses floor 0 for the topic. Each download checks access to the current board and its ancestors. Hiding a reply disables downloads until it is restored. After a merge, use the new link on the destination floor. Linked files cannot be deleted from the media library.

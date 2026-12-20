@@ -43,10 +43,17 @@ pub(crate) fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
             .await?
             .ok_or_else(|| openrust::abort(422))?;
         if !data.as_object().is_some_and(|m| {
-            m.keys()
-                .all(|key| matches!(key.as_str(), "content" | "request_id" | "quoted_floor"))
+            m.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "content" | "request_id" | "quoted_floor" | "attachment_ids"
+                )
+            })
         }) {
             return Err(openrust::abort(422).into());
+        }
+        if data.get("attachment_ids").is_some() {
+            openrust::support::facades::Gate::authorize(request, "admin.media.view", &[]).await?;
         }
         let input = Validator::make(
             Data::new(data)?,
@@ -54,6 +61,7 @@ pub(crate) fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 ("content", "required|string|max:20000"),
                 ("request_id", "required|string|min:16|max:64"),
                 ("quoted_floor", "sometimes|integer|min:1"),
+                ("attachment_ids", "sometimes|array|max:8"),
             ])?,
         )?
         .validate()

@@ -31,6 +31,7 @@ impl Resource for Topics {
     const LABEL: &'static str = "论坛主题";
     const ABILITY: &'static str = "forum.topic";
     const TRANSLATIONS: Option<&'static str> = Some("forum::admin.topics");
+    const SELECTS: &'static [openrust_admin::RelationSelect] = &[crate::admin::FILES];
     const SEARCH: &'static [&'static str] = &["title"];
     const DASHBOARD_COUNT: bool = true;
     const INLINE_EDIT: &'static [&'static str] = &["kind"];

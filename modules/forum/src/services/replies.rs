@@ -1,4 +1,7 @@
-use crate::repositories::replies;
+use crate::{
+    admin::{FILES, Replies},
+    repositories::replies,
+};
 use openrust::{
     database::{Transaction, query::Values},
     http::HttpError,
@@ -31,6 +34,7 @@ impl<'a> Reply<'a> {
             content,
             key,
             quote,
+            attachments: input.get("attachment_ids"),
         })
     }
 }
@@ -55,8 +59,11 @@ pub(super) async fn entries(
     reader: Option<i64>,
 ) -> Result<Vec<Value>, HttpError> {
     let mut items = vec![];
-    for row in replies::page(id, member, after).await? {
+    let rows = replies::page(id, member, after).await?;
+    let links = super::attachments::for_page(&rows).await?;
+    for (row, files) in rows.into_iter().zip(links) {
         let mut item = json!({
+            "attachments":files,
             "floor":row.try_get::<i64>("floor")?,
             "quoted_floor":row.try_get::<Option<i64>>("quoted_floor")?,
             "content":row.try_get::<String>("content")?,
@@ -113,7 +120,25 @@ async fn append(
         } else {
             row.try_get::<String>("content")?
         };
-        if original != reply.content || row.try_get::<Option<i64>>("quoted_floor")? != reply.quote {
+        let record = row.try_get::<i64>("id")?;
+        let links = FILES.linked_files::<Replies>(&[(record, author)]).await?;
+        let existing = links
+            .get(&record)
+            .into_iter()
+            .flat_map(|m| m.keys().copied())
+            .collect::<Vec<_>>();
+        let mut incoming = reply
+            .attachments
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|v| v.as_i64().unwrap_or_default())
+            .collect::<Vec<_>>();
+        incoming.sort_unstable();
+        if existing != incoming
+            || original != reply.content
+            || row.try_get::<Option<i64>>("quoted_floor")? != reply.quote
+        {
             return Err(openrust::abort(409).into());
         }
         return Ok((row.try_get::<i64>("floor")?, false));
@@ -138,8 +163,15 @@ async fn append(
         .try_get::<i64>("reply_count")?
         .checked_add(1)
         .ok_or_else(|| openrust::abort(409))?;
-    if replies::insert(tx, id, author, floor, reply).await? != 1 {
+    let files = reply.attachments;
+    let (record, updated) = replies::insert(tx, id, author, floor, reply).await?;
+    if updated != 1 {
         return Err(openrust::abort(409).into());
+    }
+    if let Some(files) = files {
+        FILES
+            .attach_files::<Replies>(tx, record, author, files)
+            .await?;
     }
     Ok((floor, true))
 }

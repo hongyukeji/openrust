@@ -1,3 +1,4 @@
+pub(crate) mod attachments;
 pub(crate) mod directory;
 pub(crate) mod merge;
 pub(crate) mod replies;

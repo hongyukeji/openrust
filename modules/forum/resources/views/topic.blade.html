@@ -5,6 +5,7 @@
     @if ($featured)<small>{{ $labels['featured'] }}</small>@endif
     <article>
         <p>{{ $content }}</p>
+        @include('forum::files', ['number' => 0, 'files' => $attachments])
         @if ($reportable)
             @include('forum::report', ['floor' => 0])
         @endif
@@ -16,6 +17,7 @@
             <a class="floor" href="#floor-{{ $reply['floor'] }}">#{{ $reply['floor'] }}</a>
             @if ($reply['quoted_floor'])<span>{{ $labels['quote'] }} #{{ $reply['quoted_floor'] }}</span>@endif
             <p>{{ $reply['content'] }}</p>
+            @include('forum::files', ['number' => $reply['floor'], 'files' => $reply['attachments']])
             <time>{{ $reply['created_at'] }}</time>
             @if ($signed_in)
                 @if ($reply['editable'] && !$locked)

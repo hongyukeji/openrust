@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-02.11 附件与迁版鉴权 {#forum-files}
+
+基线 `cc7ae1a9d` 加本批。Admin 通用回归基线 `c9bc9f086`，合入并行验收夹具后重跑论坛三库和严格检查。参考 [Discourse Secure Uploads](https://meta.discourse.org/t/secure-uploads/140017) 的帖子授权边界。本仓复用 Admin 私有媒体、表单选择器和引用表，不引入文件表或上传器。按页批量取文件名，原主题合并为楼层时保持原引用，下载要经当前可读主题、祖先、可见楼层、原作者和文件引用校验。已公开的其他副本不随论坛撤权。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。执行 `cargo build --locked -p openrust --features admin,blog,cms,forum` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 双进程与两条夹具保护共 5 项通过。新增测试在 `modules/forum/tests/attachments.mjs`。
+- Chromium 会话上传三个真实 PNG。草稿不可下载，越权选取 403、他人文件及重复编号 422，失败未占楼，原集合重试 200、换文件 409。在用文件删除 409。楼层 JSON 仅列编号和文件名。访客读取公开附件，核对原始字节、下载头、禁止缓存和嗅探，串楼和隐藏 404。恢复后可读，移到会员版后原链接对访客 404、会员 200。合并后原链接 404，新主题前两楼各自读回对应文件，仍受会员限制，库内正好两条论坛引用。
+- `cargo test --locked -p openrust-admin` 68 项通过、3 项人工预览忽略，同一验收清单 `--test admin_links` 30 项通过（44 个页面暗色宽窄屏）、嵌套工作区格式及严格 Clippy、全仓 `--final-checks`、三语内容和站点构建、根及子路径锚点及五章宽窄屏通过，退出码 0。日志 `target/tmp/admin-relations/{dev239,matrix239,nested-merged239,strict-merged239,admin239,links239,docs239}.log`。未验远程对象存储、实体移动设备或跨主机下载。
+
 ## 2026-12-21 FORUM-02.10 回复编辑与历史 {#forum-edits}
 
 基线 `eeb45152b` 加本批。参考 [Discourse 历史记录和展示上限](https://github.com/discourse/discourse/blob/main/app/models/post_revision.rb)。复用会话、CSRF、回复写事务、当前版块鉴权和 Admin 时间线。执行 `./artisan module:migrate Forum --force` 创建 `forum_reply_revisions`，每次实际编辑保留旧正文，版主详情展示最近十条。

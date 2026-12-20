@@ -1,0 +1,3 @@
+@foreach ($files as $file)
+    <a download href="{{ request()->getBaseUrl() }}{{ route('forum.files', ['topic' => $id, 'floor' => $number, 'media' => $file['id']], false) }}">{{ $file['name'] }}</a>
+@endforeach

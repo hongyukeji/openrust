@@ -1013,6 +1013,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 发布文件时，在保存事务中用 `RelationSelect::media_snapshot::<R>` 记录作者的文件编号和名称。审核时锁定内容，在同一事务用 `sync_publication::<R>` 同步线上引用，撤稿传空集合。公开控制器须先校验内容可见性、当前修订和获批的文件编号，再以原作者编号调用 `download_published::<R>`。参见 [CMS 下载](./cms.md#downloads)。
 
+[论坛附件](./forum.md#attachments)直接使用当前记录。对自定义写入，先授权业务操作和媒体选择，再在新建记录的同一事务内调用文件选择器的 `attach_files::<R>`。按已授权的记录和作者编号对调用 `linked_files::<R>`，一次最多 100 条记录。下载时重新检查业务权限后调用 `download_linked::<R>`。有独立草稿和已发布版本的资源仍应使用发布快照。
+
 图库使用 `MediaKind::Image`，通过 `RelationSelect::published_image::<R>` 返回最长边不超过 1024 像素的 PNG。它与文件下载分开授权，同样需要先校验公开修订。参见 [CMS 产品图库](./cms.md#catalog)。
 
 授予 `admin.media.view` 后可选用本人的文件。新增上传还需要 `admin.media.upload`。上传后文件立即进入私有媒体库，取消草稿也会保留。保存草稿时在同一事务内更新引用，移入回收站仍保留引用。解除关联或彻底删除草稿只释放相应引用，文件仍在媒体库里。仅被草稿引用的图片不能通过公开品牌地址访问。若选用已公开的品牌图片，它仍然公开。

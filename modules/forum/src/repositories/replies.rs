@@ -9,6 +9,7 @@ use openrust::{
 pub(crate) struct Reply<'a> {
     pub(crate) content: &'a str,
     pub(crate) key: &'a str,
+    pub(crate) attachments: Option<&'a serde_json::Value>,
     pub(crate) quote: Option<i64>,
 }
 
@@ -31,6 +32,8 @@ pub(crate) async fn page(id: i64, member: bool, after: i64) -> DatabaseResult<Ve
     Db::table("forum_replies")?
         .use_write_connection()
         .select([
+            "id",
+            "request_id",
             "floor",
             "quoted_floor",
             "content",
@@ -66,7 +69,7 @@ pub(crate) async fn insert(
     author: i64,
     floor: i64,
     reply: Reply<'_>,
-) -> DatabaseResult<u64> {
+) -> DatabaseResult<(i64, u64)> {
     let now = openrust::now().timestamp().to_string();
     let mut fields = Values::new()
         .set("topic_id", id)
@@ -78,8 +81,12 @@ pub(crate) async fn insert(
     if let Some(n) = reply.quote {
         fields = fields.set("quoted_floor", n);
     }
-    tx.table("forum_replies").insert(fields).await?;
-    tx.table("forum_topics")
+    let record = tx
+        .table("forum_replies")
+        .insert_get_id(fields, "id")
+        .await?;
+    let updated = tx
+        .table("forum_topics")
         .r#where("id", "=", id)
         .r#where("state", "=", "open")
         .r#where("reply_count", "=", floor - 1)
@@ -88,7 +95,8 @@ pub(crate) async fn insert(
                 .set("reply_count", floor)
                 .set("last_reply_at", now),
         )
-        .await
+        .await?;
+    Ok((record, updated))
 }
 
 pub(crate) fn history(id: i64) -> DatabaseResult<Builder<'static>> {

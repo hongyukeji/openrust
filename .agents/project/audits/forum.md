@@ -75,7 +75,7 @@
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| FORUM-02.11 | 附件与迁版后鉴权 | 待开发 | 待实现后验证。 |
+| FORUM-02.11 | 附件与迁版后鉴权 | 功能通过 | [`cc7ae1a9d` 实测](admin.md#forum-files) |
 | FORUM-02.12 | 中文搜索与过滤 | 功能通过 | [`02e0f903c` 实测](admin.md#forum-highlights) |
 
 ### [FORUM-03 B07 · 主题管理](../plans/forum.md#forum-03-01)

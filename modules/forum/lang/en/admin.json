@@ -2,6 +2,7 @@
   "topics": {
     "label": "Forum topics",
     "fields": {
+      "attachment_ids": "Attachments",
       "id": "ID",
       "author": "Author",
       "revision": "Revision",

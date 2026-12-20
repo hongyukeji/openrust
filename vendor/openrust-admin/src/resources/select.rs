@@ -220,6 +220,118 @@ impl RelationSelect {
         Ok(())
     }
 
+    fn file_slot<R: Resource>(&self, id: i64) -> Result<String, HttpError> {
+        let key = slot(R::PATH, self.name, id);
+        if !matches!(
+            self.link,
+            Link::Media {
+                kind: MediaKind::File,
+                max: 1..=100
+            }
+        ) || id <= 0
+            || key.len() > 100
+            || self.name.contains(':')
+            || R::PATH.contains(':')
+        {
+            return Err(error(self.name));
+        }
+        Ok(key)
+    }
+
+    /// 在新建业务记录的事务内关联本人的私有文件。调用方先授权业务写入和媒体选择。
+    pub async fn attach_files<R: Resource>(
+        &self,
+        tx: &openrust::database::Transaction,
+        record: i64,
+        owner: i64,
+        input: &Value,
+    ) -> Result<(), HttpError> {
+        self.file_slot::<R>(record)?;
+        let ids = self.parse(input)?;
+        self.authorize(tx, &json!(owner), &ids).await?;
+        if !self
+            .existing::<R>(tx.get_connection(), record)
+            .await?
+            .is_empty()
+        {
+            return Err(openrust::abort(409).into());
+        }
+        save(
+            tx.get_connection(),
+            record,
+            vec![Pivot {
+                target: Destination::Media {
+                    path: R::PATH,
+                    field: self.name,
+                },
+                add: ids.into_iter().collect(),
+                remove: vec![],
+            }],
+        )
+        .await
+    }
+
+    /// 调用方传入已授权阅读的记录编号和作者编号。按页取附件名称，不暴露磁盘路径。
+    pub async fn linked_files<R: Resource>(
+        &self,
+        records: &[(i64, i64)],
+    ) -> Result<BTreeMap<i64, BTreeMap<i64, String>>, HttpError> {
+        let mut result = BTreeMap::<i64, BTreeMap<i64, String>>::new();
+        if records.is_empty() {
+            return Ok(result);
+        }
+        if records.len() > 100 {
+            return Err(error(self.name));
+        }
+        let mut slots = BTreeMap::new();
+        for &(id, owner) in records {
+            slots.insert(self.file_slot::<R>(id)?, (id, owner));
+        }
+        let rows = openrust::support::facades::Db::table(MEDIA_REFS)?
+            .use_write_connection()
+            .join_columns(
+                "admin_media",
+                "admin_media.id",
+                "=",
+                "admin_media_references.media_id",
+            )
+            .select([
+                "settings_group",
+                "media_id",
+                "admin_media.user_id",
+                "admin_media.name",
+            ])
+            .where_in(
+                "settings_group",
+                slots.keys().cloned().map(Into::into).collect(),
+            )
+            .limit((records.len() * self.max() + 1) as u64)
+            .get_rows()
+            .await?;
+        for row in rows {
+            let key = row.try_get::<String>("settings_group")?;
+            let &(id, owner) = slots.get(&key).ok_or_else(bad_record)?;
+            let files = result.entry(id).or_default();
+            if row.try_get::<i64>("user_id")? != owner || files.len() >= self.max() {
+                return Err(bad_record());
+            }
+            files.insert(row.try_get("media_id")?, row.try_get("name")?);
+        }
+        Ok(result)
+    }
+
+    /// 仅供直接以当前记录为发布依据的资源。调用方须先检查记录及其父级的实时阅读权限。
+    pub async fn download_linked<R: Resource>(
+        &self,
+        record: i64,
+        owner: i64,
+        media: i64,
+    ) -> Result<Response, HttpError> {
+        let key = self.file_slot::<R>(record)?;
+        let row = self.referenced_row(key, owner, media).await?;
+        crate::media::attachment(&row).await
+    }
+
     /// 保存回调读取本资源的媒体引用，供修订快照使用。只返回编号，不生成下载地址。
     pub async fn media_ids<R: Resource>(
         change: &super::Change,
@@ -373,10 +485,19 @@ impl RelationSelect {
         {
             return Err(HttpError::NotFound);
         }
+        link.referenced_row(key, owner, media).await
+    }
+
+    async fn referenced_row(
+        &self,
+        key: String,
+        owner: i64,
+        media: i64,
+    ) -> Result<openrust::database::Row, HttpError> {
         let mut refs = openrust::support::facades::Db::table(MEDIA_REFS)?
             .r#where("settings_group", "=", key)
             .select(["media_id"]);
-        (link.scope)(&json!(owner))?
+        (self.scope)(&json!(owner))?
             .use_write_pdo()
             .r#where("id", "=", media)
             .where_in_sub("id", &mut refs)?

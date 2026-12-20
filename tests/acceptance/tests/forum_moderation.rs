@@ -220,13 +220,20 @@ fn replies(
         [1, 2, 3]
     );
     for row in rows {
+        assert_eq!(row["attachments"], json!([]));
         assert_eq!(
             row.as_object()
                 .unwrap()
                 .keys()
                 .map(String::as_str)
                 .collect::<BTreeSet<_>>(),
-            BTreeSet::from(["floor", "quoted_floor", "content", "created_at"])
+            BTreeSet::from([
+                "floor",
+                "quoted_floor",
+                "content",
+                "created_at",
+                "attachments"
+            ])
         );
     }
     assert_eq!(items[2]["quoted_floor"], 1);
@@ -395,6 +402,13 @@ fn verify(driver: &'static str) {
             "close_reply",
         ],
         &[2, 3, 4],
+    );
+    grant(
+        &mut admin,
+        "Authors media",
+        "admin.media",
+        &["view", "upload", "delete"],
+        &[4],
     );
     let mut alice = Session::login(&first, "alice");
     let mut bob = Session::login(&second, "bob");
@@ -653,6 +667,12 @@ fn verify(driver: &'static str) {
     assert_eq!(
         host.db
             .column("SELECT COUNT(*) FROM forum_topics WHERE state='merged'"),
+        ["3"]
+    );
+    assert_eq!(
+        host.db.column(
+            "SELECT COUNT(*) FROM admin_media_references WHERE settings_group LIKE '@r:forum-%'"
+        ),
         ["2"]
     );
     // 真实合并后不允许直接撤掉旧链接映射。确认失败没有改写账本。
@@ -677,7 +697,7 @@ fn verify(driver: &'static str) {
     assert_eq!(
         host.db
             .column("SELECT COUNT(*) FROM forum_topics WHERE merged_into IS NOT NULL"),
-        ["2"]
+        ["3"]
     );
     let highlights = "2026_12_21_020009_add_forum_topic_highlights";
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{highlights}')"));

@@ -109,3 +109,23 @@ pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         .with_header("Cache-Control", "no-store"))
     })
 }
+
+pub(crate) fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let member = super::reports::reader(request).await?.is_some();
+        let param = |name: &str, min: i64| {
+            request
+                .route(name)
+                .and_then(|v| v.parse::<i64>().ok())
+                .filter(|v| *v >= min)
+                .ok_or(HttpError::NotFound)
+        };
+        crate::services::attachments::download(
+            super::replies::topic(request)?,
+            member,
+            param("floor", 0)?,
+            param("media", 1)?,
+        )
+        .await
+    })
+}

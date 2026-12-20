@@ -2,6 +2,7 @@
   "topics": {
     "label": "論壇主題",
     "fields": {
+      "attachment_ids": "附件",
       "id": "ID",
       "author": "作者",
       "revision": "版本",
