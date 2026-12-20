@@ -713,6 +713,8 @@ pub trait Resource: Send + Sync + 'static {
     const DASHBOARD_COUNT: bool = false;
     /// 仅由业务动作维护的资源可关闭通用删除。不能与回收站一起使用。
     const DELETABLE: bool = true;
+    /// 显式允许批量删除。要求启用版本列和单条删除，软删资源只移入回收站。
+    const BULK_DELETE: bool = false;
     /// 启用分支移动、叶节点删除及完整树查询。
     const TREE: Option<Tree> = None;
     /// 可选的只读正整数版本列。修改、删除、动作须提交所见版本。
@@ -857,10 +859,12 @@ type RecordScope = fn(&Value, Operation) -> Result<Builder<'static>, HttpError>;
 
 fn scoped<R: Resource>(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError> {
     let mut query = R::scope(actor, operation)?;
-    if let Some(column) = R::DELETED_AT
-        && operation != Operation::Create
-    {
-        query = query.group_predicates();
+    if operation == Operation::Create {
+        return Ok(query);
+    }
+    // 自定义范围可以含 OR。主键、版本及软删除条件必须作用于整个范围。
+    query = query.group_predicates();
+    if let Some(column) = R::DELETED_AT {
         query = if matches!(
             operation,
             Operation::ViewTrashed | Operation::RestoreDeleted | Operation::ForceDelete
@@ -873,9 +877,6 @@ fn scoped<R: Resource>(actor: &Value, operation: Operation) -> Result<Builder<'s
     let Some(owner) = R::OWNER_COLUMN else {
         return Ok(query);
     };
-    if operation == Operation::Create {
-        return Ok(query);
-    }
     let user = actor
         .as_i64()
         .filter(|v| *v > 0)
@@ -889,7 +890,7 @@ fn scoped<R: Resource>(actor: &Value, operation: Operation) -> Result<Builder<'s
         "write"
     };
     let mut allowed = crate::organization::permitted_owners(user, R::PATH, mode)?;
-    Ok(query.group_predicates().where_in_sub(owner, &mut allowed)?)
+    Ok(query.where_in_sub(owner, &mut allowed)?)
 }
 
 async fn creating<R: Resource>(actor: &Value, values: Values) -> Result<Values, HttpError> {
@@ -1370,6 +1371,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     }
     if !valid_path(R::PATH)
         || !valid_menu_group(R::MENU_GROUP)
+        || (R::BULK_DELETE && (!R::DELETABLE || R::VERSION_COLUMN.is_none()))
         || R::DELETED_AT.is_some_and(|key| {
             !R::DELETABLE
                 || !valid(key)
@@ -1700,6 +1702,12 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 .name(&name("update"))
                 .can(&ability("update"), &[]);
         }
+        if R::BULK_DELETE {
+            router
+                .post(&format!("{path}/bulk/delete"), write::destroy_many::<R>)
+                .name(&name("bulk_delete"))
+                .can(&ability("delete"), &[]);
+        }
         if R::DELETABLE {
             router
                 .delete(&item, destroy::<R>)
@@ -1998,7 +2006,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
-                "version":1,"resource":R::PATH,"soft_deletes":R::DELETED_AT.is_some(),"fields":fields,"actions":actions,
+                "version":1,"resource":R::PATH,"soft_deletes":R::DELETED_AT.is_some(),"bulk_delete":R::BULK_DELETE && actions.contains(&"delete"),"fields":fields,"actions":actions,
                 "tree":R::TREE,"reorder":R::TREE.and_then(|t|t.position).is_some(),
                 "version_column":R::VERSION_COLUMN,"slots":slots,"children":children::metadata::<R>(&access)?,"selects":select::metadata::<R>(&access)?,
                 "form":form,"sections":layout::sections::<R>(R::FORM_SECTIONS,&writable,&access)?,

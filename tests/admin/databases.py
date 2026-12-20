@@ -210,12 +210,41 @@ def check_trash(client,peer,sql):
                 peer.call(path,method,body,403)
                 schema=peer.call('schemas/'+resource)['data']
                 assert name not in schema['actions']
+                if name=='delete':
+                    assert not schema['bulk_delete']
                 if name in ('view','update'):
                     assert schema['inline_edit']==[],schema
             finally:
                 sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{grant}')")
         inline=['title' if resource=='blog-articles' else 'kind']
         assert peer.call('schemas/'+resource)['data']['inline_edit']==inline
+        assert peer.call('schemas/'+resource)['data']['bulk_delete']
+        bulk=resource+'/bulk/delete'
+        other=client.call(resource,'POST',dict(data,title='OtherDraft'),201)['data']['id']
+        ids=[other,int(key)]
+        batch=dict(ids=ids,versions={key:1,str(other):1})
+        revoked('delete',bulk,'POST',batch)
+        for invalid in [dict(batch,ids=[other,other]),dict(batch,versions={key:1}),
+                        dict(batch,force=True),dict(batch,ids=list(range(1,102)))]:
+            peer.call(bulk,'POST',invalid,422)
+        peer.call(bulk,'POST',dict(batch,versions={key:1,str(other):2}),409)
+        assert client.call(item)['data']['revision']==1
+        sql(f'UPDATE {table} SET author_id=2 WHERE id={other}')
+        try:
+            peer.call(bulk,'POST',batch,404)
+            assert client.call(item)['data']['revision']==1
+        finally:
+            sql(f'UPDATE {table} SET author_id=1 WHERE id={other}')
+        # 现有单条删除及恢复竞态仍用原始版本，另建一条检查整批成功。
+        last=client.call(resource,'POST',dict(data,title='LastDraft'),201)['data']['id']
+        valid=dict(ids=[last,other],versions={str(last):1,str(other):1})
+        moved=peer.call(bulk,'POST',valid)['data']
+        assert moved['ids']==[other,last]
+        client.call(bulk,'POST',valid,404)
+        for removed in moved['ids']:
+            client.call(f'{resource}/{removed}',expected=404)
+            peer.call(f'{resource}/{removed}/force','DELETE',dict(versions={str(removed):2}))
+        print(resource,'bulk delete scope, stale rollback, authorization and replay PASS',flush=True)
         revoked('view',item,'GET',None)
         revoked('update',item,'PATCH',dict(version(1),title='No access'))
         assert client.call(item)['data']['title']==data['title']

@@ -1157,6 +1157,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 ## 批次操作 {#bulk}
 
+允許刪除且有版本欄位的資源可宣告 `const BULK_DELETE: bool = true;`。部落格文章與論壇主題已啟用。向 `POST /blog-articles/bulk/delete` 提交 `{"ids":[3,7],"versions":{"3":1,"7":4}}`，傳入 1～100 個不重複的編號及勾選時對應的版本。伺服器沿用單筆刪除權限，逐筆檢查範圍並執行刪除鉤子。任一筆衝突會回復整批變更。軟刪除只會移入資源回收筒，未設定 `DELETED_AT` 時會永久刪除。
+
 單筆與批次操作共用 `openrust_admin::Action`。在資源的 `ACTIONS` 清單宣告參數和處理函式。沒有參數時使用 `fields: &[]`。處理函式接收已授權且限定主鍵的查詢和 `ActionInput`，後者提供目前身分 `actor`、記錄編號 `id` 與驗證後的 `values`。以下範例要求呼叫者有重新命名權限。
 
 向 `POST /shelves/1/actions/rename` 傳送 `{"new_title":"辦公用品"}`。開啟批次操作後向 `POST /shelves/bulk/rename` 傳送 `{"ids":[1,2],"new_title":"辦公用品"}`。操作參數需獨立宣告，不能以 `id` 或 `ids` 命名，不接受未宣告欄位。表單驗證失敗後可以直接在原表單修改。批次操作先依主鍵順序鎖定並核對所有記錄，全部通過才呼叫第一個處理函式。

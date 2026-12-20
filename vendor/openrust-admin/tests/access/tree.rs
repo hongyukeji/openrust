@@ -5,6 +5,7 @@ pub(super) struct Shelves;
 impl Resource for Shelves {
     const PATH: &'static str = "shelves";
     const ABILITY: &'static str = "category";
+    const BULK_DELETE: bool = true;
     const BULK_ACTIONS: &'static [&'static str] = &["rename"];
     const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
         name: "rename",
@@ -69,13 +70,9 @@ impl Resource for Shelves {
         }
     }
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
-        Ok(
-            openrust::support::facades::Db::table("shop_shelves")?.r#where(
-                "owner",
-                "=",
-                actor.as_i64().unwrap(),
-            ),
-        )
+        Ok(openrust::support::facades::Db::table("shop_shelves")?
+            .r#where("owner", "=", actor.as_i64().unwrap())
+            .or_where("owner", "=", 0_i64))
     }
     fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {
         Ok(values
@@ -276,6 +273,42 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
         .await
         .unwrap()
         .assert_ok();
+    // 编号 6 仍有不可见子节点，必须整批拒绝，不能删除排在前面的叶节点。
+    db.statement(
+        "INSERT INTO shop_shelves(id,above,title,owner) VALUES(5,0,'丁',7),(6,0,'戊',7),(7,6,'子',9),(8,0,'己',7)",
+        &[],
+    ).await.unwrap();
+    app.call(write(
+        "POST",
+        "/bulk/delete",
+        json!({"ids":[6,5],"versions":{"5":1,"6":1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(409);
+    app.get("/service/admin/v1/shelves/5?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.title", "丁");
+    app.call(write(
+        "POST",
+        "/bulk/delete",
+        json!({"ids":[8,5],"versions":{"5":1,"8":1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok()
+    .assert_json_path("data.ids", json!([5, 8]));
+    for id in [5, 8] {
+        app.get(&format!("/service/admin/v1/shelves/{id}?7"))
+            .await
+            .unwrap()
+            .assert_status(404);
+    }
+    app.get("/service/admin/v1/shelves/6?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.title", "戊");
     let gate = app.app().make::<GateRegistry>().await.unwrap();
     for ability in ["category.view", "category.create"] {
         gate.define(ability, |_, _| Box::pin(async { Ok(false.into()) }));
@@ -295,6 +328,12 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
     export.assert_successful();
     let spec: Value = serde_json::from_str(export.output()).unwrap();
     let paths = &spec["paths"];
+    let bulk = &paths["/shelves/bulk/delete"]["post"];
+    assert_eq!(bulk["x-admin-soft-delete"], false);
+    assert_eq!(
+        bulk["requestBody"]["content"]["application/json"]["schema"]["required"],
+        json!(["ids", "versions"])
+    );
     let show = &paths["/shelves/{record}"]["get"];
     assert_eq!(show["parameters"][0]["name"], "blocks");
     assert_eq!(

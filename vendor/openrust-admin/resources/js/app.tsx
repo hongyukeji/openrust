@@ -46,6 +46,7 @@ type Schema = {
     range_filters?:string[]
     inline_edit?:string[]
     soft_deletes?:boolean
+    bulk_delete?:boolean
     selects?: Relation[]
     children?: ChildTable[]
     slots?:Partial<Record<SlotName,PageBlock[]>>
@@ -338,6 +339,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const trashAccess=schema.actions.includes('view_trashed')
     const trashed=new URLSearchParams(location.search).get('trash')==='1'
     const bulk = trashed?[]:schema.custom.filter(action => action.bulk)
+    if (!trashed && schema.bulk_delete && schema.actions.includes('delete')) {
+        bulk.push({name:'delete',label:schema.soft_deletes?trashText.discard:trashText.purge})
+    }
     const [batch,setBatch]=useState<(BatchReceipt&{path:string})>()
     const [batchError,setBatchError]=useState('')
     const [checkBatch,checkAgain]=useState(0)
@@ -848,9 +852,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 trashAccess&&<Button key="trash" disabled={saving} onClick={switchList}>{trashed?rowText.records:trashText.trash}</Button>,
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
                 bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.flatMap(a=>a.queued?[a,{...a,name:a.name+'/batches',label:background+' · '+a.label}]:[a]).map(action=>({
-                    key:action.name,label:action.label,icon:action.icon&&<span aria-hidden="true"><Icon name={action.icon}/></span>,disabled:(batch?.status==='pending'&&action.name.endsWith('/batches'))||!selectedRows.every(row=>applicable(action,row)),onClick:()=>action.fields?.length
+                    key:action.name,label:action.label,danger:action.name==='delete',icon:action.icon&&<span aria-hidden="true"><Icon name={action.icon}/></span>,disabled:(batch?.status==='pending'&&action.name.endsWith('/batches'))||!selectedRows.every(row=>applicable(action,row)),onClick:()=>action.fields?.length
                         ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:selection,rows:selectedRows})
                         :modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
+                    okButtonProps:{danger:action.name==='delete'},autoFocusButton:action.name==='delete'?'cancel':'ok',
                     content:<>{action.confirmation&&<p>{action.confirmation}</p>}{rowText.rollback}</>,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),
                 }))}}><Button>{rowText.bulk}{selection.length>0&&(' · '+selection.length+' / '+selectionLimit)}<DownOutlined aria-hidden/></Button></Dropdown>,
                 can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,

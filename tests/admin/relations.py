@@ -613,6 +613,26 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(cover).to_have_js_property('complete',True)
     assert cover.evaluate('image=>image.naturalWidth>0')
     print('Private image in article list PASS',flush=True)
+    ids=[api.call('blog-articles','POST',dict(title='SelectedDraft'+n,content='Draft'),201)['data']['id'] for n in ('A','B')]
+    page.goto(base+'/blog-articles?locale=en&search=SelectedDraft')
+    for suffix in ('A','B'):
+        page.get_by_role('row').filter(has_text='SelectedDraft'+suffix).get_by_role('checkbox').check()
+    def choose_delete():
+        page.get_by_role('button',name='Selected records').click()
+        page.get_by_role('menuitem',name='Move to trash').click()
+        modal=page.locator('.ant-modal-confirm:visible')
+        expect(modal).to_contain_text('Move to trash (2)')
+        return modal
+    choose_delete().locator('.ant-btn-default').click()
+    assert api.call('blog-articles?search=SelectedDraft')['meta']['total']==2
+    with page.expect_response('**/blog-articles/bulk/delete') as moved:
+        choose_delete().locator('.ant-btn-primary').click()
+    assert moved.value.status==200 and moved.value.json()['data']['ids']==ids
+    expect(page.get_by_role('row').filter(has_text='SelectedDraft')).to_have_count(0)
+    for removed in ids:
+        api.call(f'blog-articles/{removed}/force','DELETE',dict(versions={str(removed):2}))
+    print('Bulk trash confirmation, cancellation and deletion PASS',flush=True)
+    page.goto(base+'/blog-articles?locale=en&search=Research')
     def move():
         row=page.get_by_role('row').filter(has_text='Research draft')
         expect(row.get_by_role('cell',name='Fixture',exact=True)).to_be_visible()

@@ -65,7 +65,7 @@
 | API.01 | 已有 `resource.rs` 显式登记、`grid/form/detail`、白名单、CRUD、`search/filter/sort/page/per_page`、`ApiResult` 和独立 Schema。[博客与论坛跨进程双客户端往返](../audits/admin.md#two-clients)已验。[Shop 商品二开、双进程分页、错误、动作和 Schema 版本](../audits/admin.md#shop-clients)已验。 |
 | API.02 | 部分。`session.rs`、`lib.rs` 用 Web Session、CSRF、Gate。同源客户端与[跨子域第一方会话、可信来源和 CORS](../audits/admin.md#admin-spa)已验。Bearer 能力与用户权限取交集、过期撤销、移动端和服务凭据缺 Admin 真实联调。不能以框架有 Sanctum 代替。 |
 | API.03 | 部分。3237 的示例与实际路径对照：`users` 目前仅 `roles/members` 目录，`permissions` 提供当前授权目录和失效授权预览，`departments/positions` 位于 `organization` 下，`files` 为 `media`，登录和操作日志共用 `audit`，设置、消息、角色、菜单和 `dashboard/dictionaries` 已有。独立客户端须能完成所有通用操作。[独立客户端菜单快照和页面目录](../audits/admin.md#typed-navigation)、[角色授权客户端](../audits/admin.md#typed-roles)和[分组成员转移](../audits/admin.md#group-client)已验，继续核对前端派生入口、按钮权限和路由恢复。 |
-| API.04 | 部分。单行动作为 `/{id}/actions/{action}`，批量为 `/bulk/{action}`，导入导出为 `/import`、`/export`，不照抄示例别名。需覆盖拒审、批删、批量审核、启停、带参数动作和失败回滚，服务端逐项校验，单次提交不重复产生通知。 |
+| API.04 | 部分。单行动作为 `/{id}/actions/{action}`，批量为 `/bulk/{action}`，导入导出为 `/import`、`/export`，不照抄示例别名。[批量拒审](../audits/admin.md#typed-errors)、[批量删除及范围隔离](../audits/admin.md#bulk-delete)、[启停](../audits/admin.md#member-client)与[带参数批量动作回滚](../audits/admin.md#batch-edit-rollback)已验。继续核对批量审核、异步重试及单次提交不重复通知。 |
 | API.05 | 部分。`openapi.rs` 导出登记资源，[独立客户端登录、授权、退出和宿主接管](../audits/admin.md#typed-session)已验。[生成客户端上传下载与清理](../audits/admin.md#typed-media)已验。[字段错误、冲突与批量退回](../audits/admin.md#typed-errors)已验。补其他内置模块、其余批量动作契约和文档调试入口，验证生成客户端覆盖上述场景。Swagger UI、Scalar、Apifox、Orval 等为候选工具，不要求全部捆绑。 |
 | API.06 | [独立启用、字段及可见性已验](../audits/admin.md#blog-visitor)。按 [博客](blog.md) 独立启用 `/api/v1/articles` 列表、详情，复用服务及投影。未发布、撤回、未授权字段、缓存与总数隔离；公开路由默认无管理写操作。 |
 

@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 分组查询范围与批量删除 {#bulk-delete}
+
+- R2、04.02、04.03、API.04、API.05。基线 `bd4acd082`。`Resource::BULK_DELETE` 默认关闭，要求允许删除且声明版本列。博客文章和论坛主题显式开启。批量和单条删除共用事务内的范围、版本锁、关联处理、树保护、资源钩子和提交后回调；只开放普通删除，不增加批量强制删除。内置表格复用跨页勾选和确认对话框，独立客户端直接按契约提交 `ids`、`versions`。
+- 真实回归：`tests/access/tree.rs` 将自定义可见范围改为两个 OR 条件后，选择范围外父节点实际返回 201，原断言要求 422。`scoped` 统一对自定义条件分组，再附加主键、版本、组织与软删条件。同一 `cargo test -p openrust-admin --all-features --locked --test access tree_uses_declared_columns_and_preserves_visibility_and_hooks` 先退出 101、后退出 0。两条硬删中后者有不可见子节点时 409，前者仍在；另选两个叶节点成功，未选父节点仍在。检查动态批量改名和静态批量删除并存。日志 `tree-{red,green}127.log`。
+- 守卫隔离源码。`npm ci`、`npm run build` 通过，沿用锁文件、许可清单和延迟加载，构建仍有大块提示。`cargo build --locked --features blog,forum` 与 `--features admin,blog,forum`、`--package openrust-admin`（62 通过，3 手工预览忽略）、`--final-checks` 通过。`tests/admin/relations.py <ui> --api-binary <api>` 实测 Chromium 两条勾选、取消无变更、确认回执、四种宽度和纯 API 生成 TypeScript 客户端。`tests/admin/databases.py --binary <ui> --driver <driver> --require-modules` 在 SQLite、MySQL 8.4、PostgreSQL 18 双进程验证两种资源，撤权后入口消失且请求 403，重复、缺失、额外字段和超限 422，后条过期 409、范围外 404 均回滚；成功后重放 404，逐条版本为 2。范围修正后同组复验见 `*127b*.log`。三语构建、桌面和移动端、两种基路径各 6954 条锚点检查通过（`docs127.log`）。
+- 本批只验证本机隔离夹具、受测浏览器与实际 HTTP，不覆盖生产大数据量、外部通知渠道或用户现场。全部日志在 `target/tmp/admin-relations/`。验收用的旧二进制可清理。
+
 ## 2026-12-20 用户分组客户端 {#group-client}
 
 - API.03、API.05、02.01。`787f44666`。`admin:openapi` 导出分组及成员的九个操作，区分下拉选项与分页、提交字段与回读字段。沿用 `admin.users.manage` 和现有事务，不引入新的分组授权入口。

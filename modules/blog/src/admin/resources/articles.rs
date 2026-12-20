@@ -12,6 +12,7 @@ pub(super) struct Articles;
 impl Resource for Articles {
     const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
         &[openrust_admin::organization::SHARED_GROUP];
+    const BULK_DELETE: bool = true;
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");

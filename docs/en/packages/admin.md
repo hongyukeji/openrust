@@ -1176,6 +1176,8 @@ For article 7 at revision 3, `DELETE /blog-articles/7` with `{"versions":{"7":3}
 
 ## Bulk actions {#bulk}
 
+For versioned resources that allow deletion, opt in with `const BULK_DELETE: bool = true;`. Blog articles and forum topics enable this. Submit `{"ids":[3,7],"versions":{"3":1,"7":4}}` to `POST /blog-articles/bulk/delete`. Send 1–100 unique IDs with exactly the versions shown at selection. The server uses the single-record delete permission, scope and hooks for each item. One conflict rolls back the entire transaction. Soft deletes only move records to trash. Without `DELETED_AT`, deletion is permanent.
+
 Row and bulk actions share `openrust_admin::Action`. Declare parameters and a handler in the resource's `ACTIONS` list. Use `fields: &[]` for a parameterless action. The handler receives the authorized query scoped to one ID and an `ActionInput` containing the current `actor`, the record `id` and validated `values`. This example requires the rename permission.
 
 Send `{"new_title":"Supplies"}` to `POST /shelves/1/actions/rename`. With bulk support enabled, send `{"ids":[1,2],"new_title":"Supplies"}` to `POST /shelves/bulk/rename`. Declare action fields separately. The names `id` and `ids` are reserved. Undeclared fields are rejected. The form stays open on validation errors. The first handler runs only after all records have been locked and checked in primary key order.

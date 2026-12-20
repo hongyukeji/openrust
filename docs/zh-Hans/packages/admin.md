@@ -1157,6 +1157,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 ## 批量操作 {#bulk}
 
+允许删除且有版本列的资源可声明 `const BULK_DELETE: bool = true;`。博客文章和论坛主题已开启。向 `POST /blog-articles/bulk/delete` 提交 `{"ids":[3,7],"versions":{"3":1,"7":4}}`，传入 1～100 个不重复的编号及勾选时对应的版本。服务端复用单条删除权限，逐条校验范围并执行删除钩子。一条冲突会回滚整批。软删资源只移入回收站，未配置 `DELETED_AT` 时会永久删除。
+
 行操作和批量操作共用 `openrust_admin::Action`。在资源的 `ACTIONS` 列表中声明参数和处理函数。没有参数时使用 `fields: &[]`。处理函数接收已授权且限定主键的查询和 `ActionInput`，后者提供当前身份 `actor`、记录编号 `id` 与验证后的 `values`。下面的示例要求调用者有改名权限。
 
 向 `POST /shelves/1/actions/rename` 发送 `{"new_title":"办公用品"}`。批量启用后向 `POST /shelves/bulk/rename` 发送 `{"ids":[1,2],"new_title":"办公用品"}`。动作参数单独声明，不能用 `id` 或 `ids` 命名，不接受未声明字段。表单验证失败后可以直接在原表单修改。批量先按主键顺序锁定并核对所有记录，全部通过才调用第一个处理函数。

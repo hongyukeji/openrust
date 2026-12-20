@@ -452,6 +452,10 @@ fn query(name: &str, schema: Value) -> Value {
     json!({"in":"query","name":name,"schema":schema})
 }
 
+fn batch_ids() -> Value {
+    json!({"type":"object","required":["ids"],"additionalProperties":false,"properties":{"ids":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"integer","minimum":1,"format":"int64"}}}})
+}
+
 fn versioned<R: Resource>(op: &mut Value, multiple: bool) {
     let Some(column) = R::VERSION_COLUMN else {
         return;
@@ -700,6 +704,15 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     if R::DELETABLE {
         paths[&item]["delete"] = write("delete", "200");
         versioned::<R>(&mut paths[&item]["delete"], false);
+        if R::BULK_DELETE {
+            let mut op = operation(&ability("delete"), "200", batch_ids(), false);
+            op["parameters"] = csrf.clone();
+            op["requestBody"] =
+                json!({"required":true,"content":{"application/json":{"schema":batch_ids()}}});
+            op["x-admin-soft-delete"] = json!(R::DELETED_AT.is_some());
+            versioned::<R>(&mut op, true);
+            paths[format!("{path}/bulk/delete")]["post"] = op;
+        }
     }
     if R::TREE.and_then(|tree| tree.position).is_some() {
         let ids = json!({"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"integer","minimum":1}});
@@ -754,7 +767,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             single["requestBody"] = json!({"required":body.get("required").is_some(),"content":{"application/json":{"schema":body}}});
         }
         if R::BULK_ACTIONS.contains(&action.name) {
-            let ids = json!({"type":"object","required":["ids"],"additionalProperties":false,"properties":{"ids":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"integer","minimum":1,"format":"int64"}}}});
+            let ids = batch_ids();
             let mut op = operation(&ability(action.name), "200", ids.clone(), false);
             op["parameters"] = csrf.clone();
             body["properties"]["ids"] = ids["properties"]["ids"].clone();

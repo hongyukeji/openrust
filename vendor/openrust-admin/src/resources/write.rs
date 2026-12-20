@@ -148,15 +148,57 @@ pub(super) fn update<R: Resource>(
 pub(super) fn destroy<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(modify::<R>(
-        request,
-        if R::DELETED_AT.is_some() {
-            Operation::MoveToTrash
-        } else {
-            Operation::Delete
-        },
-    ))
+    Box::pin(modify::<R>(request, deletion::<R>()))
 }
+
+/// 与单条删除共用范围、版本检查、资源钩子和关联维护。只在整批提交后派发通知。
+pub(super) fn destroy_many<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = actor(request).await?;
+        let mut body = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| invalid("body"))?;
+        let ids = super::ids_from(body.as_object_mut().and_then(|o| o.remove("ids")).as_ref())?;
+        let versions = version::take::<R>(&mut body, ids.iter().copied())?;
+        if body != json!({}) {
+            return Err(invalid("body"));
+        }
+        let operation = deletion::<R>();
+        let mut tx = scoped::<R>(&user, operation)?
+            .get_connection()?
+            .begin()
+            .await?;
+        // ids_from 已按主键排序，反向勾选也按相同顺序取得行锁。
+        let result = tx
+            .scope(async |tx| {
+                for &id in &ids {
+                    if let Err(error) =
+                        apply::<R>(tx, &user, id, operation, None, versions.get(&id).copied()).await
+                    {
+                        return Ok(Err(error));
+                    }
+                }
+                Ok(Ok(()))
+            })
+            .await?;
+        finish(tx, result).await?;
+        #[cfg(feature = "activitylog")]
+        crate::audit::targets::<R>(request, ids.iter().copied());
+        Response::json(StatusCode::OK, ApiResult::success(json!({"ids":ids})))
+    })
+}
+
+fn deletion<R: Resource>() -> Operation {
+    if R::DELETED_AT.is_some() {
+        Operation::MoveToTrash
+    } else {
+        Operation::Delete
+    }
+}
+
 pub(super) fn restore<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {

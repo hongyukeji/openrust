@@ -97,6 +97,26 @@ const purged=await client.DELETE('/blog-articles/{record}/force',{params,body:{v
 if(!purged.response.ok)throw Error('永久删除失败')
 console.log('Admin typed relation and trash client PASS')
 
+async function verifyBulkTrash() {
+    const ids:number[]=[]
+    for(const title of ['Backup A','Backup B']){
+        const r=await client.POST('/blog-articles',{params:{header},body:{title,content:'Draft'}})
+        if(!r.data?.data.id)throw Error('批量删除夹具创建失败')
+        ids.push(r.data.data.id)
+    }
+    const move=(last:number)=>client.POST('/blog-articles/bulk/delete',{params:{header},
+        body:{ids,versions:{[ids[0]]:1,[ids[1]]:last}}})
+    if((await move(2)).response.status!==409)throw Error('未拒绝旧版本')
+    const moved=await move(1)
+    if(moved.data?.data.ids.join(',')!==ids.join(','))throw Error('批量删除未完整回滚或回执不符')
+    for(const record of ids){
+        const r=await client.DELETE('/blog-articles/{record}/force',{params:{header,path:{record}},body:{versions:{[record]:2}}})
+        if(!r.response.ok)throw Error('批量移入回收站后的版本不符')
+    }
+    console.log('Typed bulk trash, rollback and versioned purge PASS')
+}
+await verifyBulkTrash()
+
 // 按生成的 multipart 类型传文件名，序列化时附带对应的文件内容。
 const policy = (await client.GET('/media/policy')).data?.data
 if (!policy?.extensions.includes('png') || !policy.max_kib) throw Error('上传策略缺失')
