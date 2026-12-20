@@ -6,6 +6,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 资源表格密度、偏好和本人操作来源 {#table-preferences}
+
+- 基线 `8739d5daf` 加本批。沿用 [Ant Design Table](https://ant.design/components/table/) 与已装 ProComponents 3.0.0 的受控 size 和 onSizeChange，沿用当前后台路径和账号的外观存储。独立浏览器间不承诺同步。无新依赖。
+- 隔离源码，守卫 admin-forum-final 执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links account_preferences -- --nocapture`，退出 0，1 项。见 `tests/admin/preferences.mjs`。SQLite 真实迁移、授权及登录，Chromium 1440 下切换全屏、三语、主题、页签和面包屑。紧凑模式刷新后仍生效，新增博客文章 201，论坛列表共享密度。从本人操作详情返回博客列表，经表格工具栏反向改为宽松。换账号恢复标准密度、页签与独立历史，切回原账号保留宽松，恢复默认再刷新。撤销文章列表权限后 390 下仍见本人日志，不再显示来源入口，直接读列表 403。
+- 同参数换 `--test admin_menus menu_links` 单测 1 项通过，退出 0。先前过滤到 0 的命令未计。前端类型检查与打包、独立验收包格式及相关目标严格 Clippy、全仓 `--final-checks` 均退出 0。三语文档两种基址各检查 7122 个锚点，三语 390/1440 共 60 页通过。日志在 `target/tmp/admin-relations/{prefFinal218,menu218fixed,ui218,nested218,strict218,docs218}.log`。未覆盖实体手机、其他浏览器及多设备同步。
+
 ## 2026-12-21 菜单拖动、命名路由与安全外链 {#menu-links}
 
 在 `ca3c8fa65` 隔离快照上核对[Filament 导航项](https://filamentphp.com/docs/5.x/navigation/overview)、[Ant Design Tree](https://ant.design/components/tree/) 和 [OWASP 跳转目标建议](https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html)。沿用本仓命名路由生成器、HTTP Uri、Gate、菜单行、目录事务和原始快照。固定上游没有要求引入新的后台菜单服务。没有新增表或依赖。
@@ -2407,15 +2413,15 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-P05.01 | 本人活动查询 | 功能通过 | [`b1fb164cf` 实测](#personal-navigation) |
-| ADM-P05.02 | 详情和来源跳转 | 待验 | 待核对实现和运行证据。 |
+| ADM-P05.02 | 详情和来源跳转 | 功能通过 | [`8739d5daf` 实测](#table-preferences) |
 
 ### [P06 01.03 · 界面偏好](../plans/admin.md#adm-p06-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-P06.01 | 外观按账号保存 | 功能通过 | [`e197ce58a` 实测](#account-appearance) |
-| ADM-P06.02 | 即时预览与恢复 | 待验 | 待核对实现和运行证据。 |
-| ADM-P06.03 | 导航和表格偏好 | 待验 | 待核对实现和运行证据。 |
+| ADM-P06.02 | 即时预览与恢复 | 功能通过 | [`8739d5daf` 实测](#table-preferences) |
+| ADM-P06.03 | 导航和表格偏好 | 功能通过 | [`8739d5daf` 实测](#table-preferences) |
 
 ### [P07 07.02 · 个人收件箱](../plans/admin.md#adm-p07-01)
 

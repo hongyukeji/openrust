@@ -51,6 +51,11 @@ fn organization_tree_and_assignments_follow_current_parents() {
     browser_case("admin-organization", "tests/admin/organization.mjs", 120);
 }
 
+#[test]
+fn account_preferences_and_activity_follow_the_signed_in_member() {
+    browser_case("admin-preferences", "tests/admin/preferences.mjs", 120);
+}
+
 fn browser_case(name: &str, script: &str, timeout: u64) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);

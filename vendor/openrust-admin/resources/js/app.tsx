@@ -8,7 +8,7 @@ import { UserGroups } from './groups'
 import { Dictionaries } from './dictionaries'
 import { DataScopes } from './scopes'
 import {pagePanels,resolveCatalog} from './catalog'
-import { accountText, nav, panels, navigationFor, branches, branchKey, Preferences, useAppearancePreference, usePreference, layoutOptions, type PreferencesState } from './navigation'
+import { accountText, nav, panels, navigationFor, branches, branchKey, Preferences, useTableDensity, useAppearancePreference, usePreference, layoutOptions, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { CheckCircleOutlined, FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
@@ -361,6 +361,7 @@ const batchStatus={pending:pendingBatch,failed:failedBatch,cancelled:cancelledBa
 
 function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;user:number;title:string;refreshSchema:()=>void }) {
     const resource = schema.resource
+    const [density,setDensity]=useTableDensity(`${adminHome}.${user}`)
     const sizing=useColumnWidths([adminHome,user,resource].join('.'))
     const { message, modal } = App.useApp()
     const [selectedRows, setSelection] = useState<Row[]>([])
@@ -936,7 +937,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
             title={batchError||batchStatus[batch.status]} description={<code>{batch.id}</code>}
             closable={batch.status!=='pending'||!!batchError} onClose={()=>setBatch(undefined)}
             action={batchError&&<Button onClick={()=>{setBatchError('');checkAgain(n=>n+1)}}>{text.retry}</Button>}/>}
-        <ProTable<Row> headerTitle={trashed?trashText.trash:undefined} className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+        <ProTable<Row> size={density} onSizeChange={setDensity} headerTitle={trashed?trashText.trash:undefined} className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             components={{header:{cell:ResourceHeader}}}
             rowSelection={bulk.length ? {selectedRowKeys:selection,preserveSelectedRowKeys:true,onChange:selectRows,
                 getCheckboxProps:row=>({disabled:saving||(!selection.includes(row.id)&&!bulk.some(a=>applicable(a,row)))||(selection.length>=selectionLimit&&!selection.includes(row.id))})} : false}
@@ -2748,7 +2749,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
                 resource === '@groups' && abilities ? abilities.includes('admin.users.manage') ? <UserGroups request={request} organization={abilities.includes('admin.organization.manage')}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
-                resource === '@preferences' && user!==undefined ? <Preferences prefs={{...prefs,layout:override,setLayout,expand:()=>setCollapsed('0')}} primary={primary} siteLayout={siteLayout}/> :
+                resource === '@preferences' && user!==undefined ? <Preferences scope={`${adminHome}.${user}`} prefs={{...prefs,layout:override,setLayout,expand:()=>setCollapsed('0')}} primary={primary} siteLayout={siteLayout}/> :
                 resource === '@devices' && passwordPath==='me/password' ? <DeviceList/> :
                 resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <><Profile refresh={fetchAccount} metadata={metadata}/>{factors&&<TwoFactor routes={factors} send={request}/>}</> :

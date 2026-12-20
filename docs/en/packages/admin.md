@@ -333,6 +333,8 @@ API clients identify a link by a key such as `link:docs`. Keep the server-provid
 
 Press `Ctrl+K` or `⌘K` to search authorized menus and use the arrow keys and Enter to select a page. Use the star to add or remove favorites. The browser stores only menu keys for favorites and up to eight recent pages per account and admin path. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
 
+Open **Preferences** from the account menu to choose resource table density and toggle the tab bar and breadcrumbs. Changing density in a resource toolbar updates the same preference for the next visit to Blog articles or Forum topics. The browser stores these choices separately for each Admin path and account. **Restore defaults** restores standard density, the tab bar and breadcrumbs and leaves site branding intact.
+
 Long text fields support Markdown editing and preview. Saving preserves the source. Select text and use the toolbar to make it bold. Preview and detail views support tables and open links in a new tab. They skip raw HTML and show alt text without fetching external images. `data.form` from `GET /schemas/articles` reuses the OpenAPI create schema. Use `required` and `properties.title.maxLength` for field hints. The server enforces validation.
 
 Resource lists keep the search term, filters, sort order, page and page size in the URL. For an article resource that supports filtering by status and sorting by title, try `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`. The server checks your permissions and data scope each time you open the link.

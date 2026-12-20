@@ -178,15 +178,30 @@ export function useAppearancePreference(name:string,scope:string|undefined,initi
     return usePreference(scope&&`${name}.${scope}`,initial)
 }
 
+const [densityLabel,spacious,standard,dense]=language==='zh-Hans'?
+    ['资源表格密度','宽松','标准','紧凑']:language==='zh-Hant'?
+    ['資源表格密度','寬鬆','標準','緊湊']:['Resource table density','Spacious','Standard','Compact']
+
+export function useTableDensity(scope:string){
+    const [saved,set]=useAppearancePreference('density',scope,'middle')
+    const value=saved==='large'||saved==='small'?saved:'middle'
+    return [value,(next?:string)=>set(next==='large'||next==='small'?next:'middle')] as const
+}
+
 export type PreferencesState={mode:string;setMode:(v:string)=>void;accent:string;setAccent:(v:string)=>void;rail:string;setRail:(v:string)=>void;tabs:string;setTabs:(v:string)=>void;crumbs:string;setCrumbs:(v:string)=>void}
-export function Preferences({prefs,primary,siteLayout}:{prefs:PreferencesState&{layout:string;setLayout:(v:string)=>void;expand:()=>void};primary:string;siteLayout:string}) {
+export function Preferences({scope,prefs,primary,siteLayout}:{scope:string;prefs:PreferencesState&{layout:string;setLayout:(v:string)=>void;expand:()=>void};primary:string;siteLayout:string}) {
+    const [density,setDensity]=useTableDensity(scope)
     return <Card title={preferences}><Form layout="vertical">
         <Form.Item label={preferences}><Radio.Group optionType="button" buttonStyle="solid" value={prefs.mode} onChange={e=>prefs.setMode(e.target.value)} options={[{value:'light',label:text.light},{value:'dark',label:text.dark},{value:'system',label:auto}]}/></Form.Item>
         <Form.Item label={color}><ColorPicker disabledAlpha showText value={prefs.accent} onChangeComplete={v=>prefs.setAccent(v.toHexString())} presets={[{label:color,colors:['#1677ff','#00a870','#6c52df','#ee6b27','#c43e6e','#00796b']}]}/></Form.Item>
         <Form.Item label={lightRail}><Switch checked={prefs.rail==='light'} onChange={v=>prefs.setRail(v?'light':'dark')}/></Form.Item>
         <Form.Item label={layout}><Radio.Group className="personal-layout" value={prefs.layout} onChange={e=>prefs.setLayout(e.target.value)} options={[{value:'',label:`${followLayout} (${layoutOptions.find(([key])=>key===siteLayout)?.[1]})`},...layoutOptions.map(([value,label])=>({value,label}))]}/></Form.Item>
+        <Form.Item label={densityLabel}>
+            <Radio.Group className="table-density" value={density} onChange={e=>setDensity(e.target.value)}
+                options={[{value:'large',label:spacious},{value:'middle',label:standard},{value:'small',label:dense}]}/>
+        </Form.Item>
         <Form.Item label={shortcuts.tabs}><Switch aria-label={shortcuts.tabs} checked={prefs.tabs==='1'} onChange={v=>prefs.setTabs(v?'1':'0')}/></Form.Item>
         <Form.Item label={shortcuts.crumbs}><Switch aria-label={shortcuts.crumbs} checked={prefs.crumbs==='1'} onChange={v=>prefs.setCrumbs(v?'1':'0')}/></Form.Item>
-        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('');prefs.setTabs('1');prefs.setCrumbs('1');prefs.expand()}}>{reset}</Button>
+        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('');prefs.setTabs('1');prefs.setCrumbs('1');setDensity();prefs.expand()}}>{reset}</Button>
     </Form></Card>
 }
