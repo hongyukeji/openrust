@@ -241,3 +241,10 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 - 旧版 13/13。旧安装对照先在 Sanctum 处失败，查明安装器已采用 `#[openrust::extension(...)]`，Fortify 还会在声明式 User 开头写入三个带 `#[serde(skip)]` 的可空字段。密码更新现委托给 Fortify 的 `starter::save_password`。仅在隔离对照中校正上述预期。磁盘接近停线时中止了首轮重编，保留已验证的 Passport 产物，后续分段使用新 MySQL 夹具完成 Fortify、无效源码拒绝、真实入口、严格 Clippy 与回滚。
 - Rust 版在 `61bc2507f` 叠加本批，macOS arm64、Rust 1.99.0、Docker MySQL 8.4.13。一次从全新应用运行 15/15，494.52 秒。原 13 组断言外增加对字段暴露、改名和类型变化的拒绝。生成应用验证默认首页、生成器表字段及自定义模板、三种安装器首装和重跑、定制保留、错误后无部分写入、Action 与共享密码实现、匿名 401、真实 HTTP 和 Artisan 邮箱验证及敏感字段序列化、SIGINT 零退出、迁移与回滚。构建中间态的定制标记在接入探针前有未使用警告，最终应用调用该标记，stable 的格式化和严格 Clippy 通过。
 - 更新到 `57f535270` 的隔离源码后移除三份 Python，框架解析器 2/2、独立契约 14/14、独立清单格式和全功能严格 Clippy、1.99.0 锁定测试编译、守卫全仓格式和严格 Clippy 通过。磁盘接近 32 GB 时暂停，锁定后回收已结束的增量会话再复验。未验证 Windows、Linux 和可选的已安装副本复验模式。原清单余 101 个，另有并行新增的 Admin 用例。
+
+### Linux 运行镜像语言资源（2026-12-20）
+
+[复跑说明](../../../tests/README.md#linux-镜像中的语言资源)。`localization/localization_18_docker.py` 迁至 [localization_image](../../../tests/acceptance/tests/localization_image.rs)。输入仍是 `LOCALE_DOCKER_BASE` 指定的本地运行镜像。资源镜像使用随机标签并在测试后移除，保留两份镜像 ID 记录。
+
+- macOS arm64、Docker Linux arm64、Rust 1.99.0。旧版仅在隔离副本校正语言目录、回环 APP_URL 和专用镜像名，18 个首页与 162 个 JSON 和 NOTICE 字节比对通过。Rust 在 `c4fc0c6a5` 叠加本批，使用同一基础镜像 `sha256:3acf3eb7259c8fa2c8cccadf5891bf6dd7cdc9a84a7549fa811d13491c6a5d99`，删除旧入口前后各 1/1 通过。检查未挂载 lang 时的真实 HTTP、语种响应头、首页标题和文档链接，执行 Artisan 发布并精确比对全部 180 个 JSON 和 NOTICE，补验旧版遗漏的 18 个 response.json。独立清单格式、严格 Clippy、全功能锁定编译和全仓最终检查通过。
+- 本项验证运行镜像行为。约 8 GB Docker 环境使用默认 Dockerfile 构建以及单任务重试均遭内存不足并被终止。验证用镜像在隔离 Dockerfile 副本中仅调整框架包的 Release 编译参数（opt-level=1、codegen-units=256），APP_BUILD_JOBS=1。未改仓库构建参数，未验证标准优化级别的交付制品、其他架构或平台。原清单余 100 个。

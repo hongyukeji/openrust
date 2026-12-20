@@ -259,3 +259,14 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 - 检查默认模型、表字段生成、应用模板覆盖和已有定制。Sanctum、Passport 和 Fortify 各做首装、重跑和修改范围核对。无效元数据和语法错误必须在写文件前被拒绝。
 - 实测真实 HTTP、Artisan、匿名访问拒绝、邮箱验证、敏感字段序列化正反例、数据库迁移与回滚，生成应用执行格式化和严格 Clippy。在 Unix 另验 SIGINT 后正常退出。
 - 仅诊断已安装副本时可将 `MODEL_LAYERING_INSTALLED` 指向快照同一工作目录下、含测试标记的 `generated` 目录。测试仍会复制到独占临时目录，复验结果不能替代首装。
+
+### Linux 镜像中的语言资源
+
+[localization_image](acceptance/tests/localization_image.rs) 需要 Docker 和 curl。先在同一份干净快照上构建运行镜像，`LOCALE_DOCKER_BASE` 可指定已构建的本地镜像。测试会创建独立资源镜像，仅向回环地址发布端口，完成后移除测试容器和资源镜像，保留输入镜像。
+
+```sh
+./scripts/check --workflow locale-image --source target/tmp/locale-image/src -- docker build --pull=false -f docker/Dockerfile -t openrust:localization-18-final .
+./scripts/check --workflow locale-image --source target/tmp/locale-image/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test localization_image -- --nocapture
+```
+
+验证未挂载语言目录时的 18 语首页、响应头、帮助链接，以及独立应用根执行 `lang:publish` 后的文件清单和内容。两份镜像的 ID 记录在快照内的 `target/tmp/localization-18-locales/docker/images.json`。
