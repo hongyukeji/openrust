@@ -107,7 +107,7 @@ Windows x64 候选 `d50065ec2` 使用独占 Redis 8.12.0 作为队列和缓存�
 
 框架修复了 Worker 轮询缓存中的重启信号时绕过断连策略的问题。以 `d50065ec2` 加本批框架改动构建 Windows x64 Release，在两个独占 Redis 8.12.0 实例上分别验收两种策略。启用断连退出时，原 Worker 以状态 0 报告 `lost_connection`，处理计数为 0，替代进程接手。禁用断连退出时，同一个 Worker 在 Redis 恢复连接后继续处理。两种策略均只推进一次审核，待领与预留集合及失败表均为空，完成任务的进程响应 `queue:restart` 正常退出。旧制品在禁用断连退出的同一用例中仍提前退出。日志见 `target/tmp/native-win-d50065ec2/worker-redis-restart-check/`。
 
-仓库内的 `tests/queue_worker_redis_disconnect.py` 可用独占 Redis 夹具重跑两种断连策略。Windows x64 下，原候选制品复现了重启轮询的存储错误退出，带修复的 Release 在两种配置下均通过，分别报告 `lost_connection` 和 `restart_signal`。验收输出见 `target/tmp/native-win-d50065ec2/worker-redis-restart-check/committed-fixture.log`。
+[现行 worker_disconnect 入口](../../../tests/acceptance/tests/queue.rs) 可用独占 Redis 夹具重跑两种断连策略。Windows x64 下，原候选制品复现了重启轮询的存储错误退出，带修复的 Release 在两种配置下均通过，分别报告 `lost_connection` 和 `restart_signal`。验收输出见 `target/tmp/native-win-d50065ec2/worker-redis-restart-check/committed-fixture.log`。
 
 Windows x64 候选 `d50065ec2` 使用隔离 ElasticMQ 1.6.15 的标准和 FIFO 队列复验内容审核持久任务恢复。独立 Artisan 派发后，在 SQLite 暂缓业务写入，待消息变为不可见时结束 Worker。8 秒可见性期限到期后，替代 Worker 领取消息并按任务的一次尝试上限记录失败。领域派发租约到期后，Artisan 重派，审核只推进一次至 Expired、版本 2。两种队列均清空，SQLite 待处理表为空、失败表各一条。首轮夹具使用了容器内部返回的队列地址，按宿主回环映射修正后复验通过。脚本和日志位于 `target/tmp/native-win-d50065ec2/worker-sqs/`。托管 SQS 和最终交付组合待目标环境复验。
 

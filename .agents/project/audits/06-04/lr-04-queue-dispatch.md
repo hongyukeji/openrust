@@ -16,7 +16,7 @@ Windows x64，构建守卫 `rel-win-flow-86f9`，隔离快照与工作树受影�
 
 ## 2026-12-19 队列早于缓存恢复
 
-`QUEUE_DEBOUNCE_FAIL_CLOSED=true` 在缓存缺失、标识不可解析或读取失败时按异常路径处理，默认关闭以保留上游行为。`strict_debounce_retries_until_the_cache_owner_is_known` 验证第一次未写业务表，恢复 UUID 后仅第二次执行。框架 `--lib`、`typed_queue_job`、`cache_facade` 共 127 项通过，4 项忽略。`tests/queue_debounce_recovery.py <new_relic_app>` 使用 SQLite、文件缓存及普通和硬超时模式的 8 次独立 Worker，确认缓存目录缺失期间两条任务均保留，恢复后只执行最新任务。不能替代业务幂等或识别复制滞后造成的旧 UUID。
+`QUEUE_DEBOUNCE_FAIL_CLOSED=true` 在缓存缺失、标识不可解析或读取失败时按异常路径处理，默认关闭以保留上游行为。`strict_debounce_retries_until_the_cache_owner_is_known` 验证第一次未写业务表，恢复 UUID 后仅第二次执行。框架 `--lib`、`typed_queue_job`、`cache_facade` 共 127 项通过，4 项忽略。[现行 debounce_recovery 入口](../../../../tests/acceptance/tests/queue.rs) 使用 SQLite、文件缓存及普通和硬超时模式的 8 次独立 Worker，确认缓存目录缺失期间两条任务均保留，恢复后只执行最新任务。不能替代业务幂等或识别复制滞后造成的旧 UUID。
 
 ## 2026-12-19 入队失败恢复前一代防抖记录
 
@@ -62,7 +62,7 @@ macOS arm64、SQLite，`queue_worker::http_dispatch_preserves_retry_deadline_acr
 
 ## 2026-12-18 监听器生成与消费
 
-构建守卫内运行 `python3 -B tests/queued_listener_acceptance.py`。Artisan 生成事件和两种队列监听器，Rust 1.100.0 以 `-Dwarnings` 编译后执行 `ListenerRegistry` 注册。脚本按 Cargo 报告的框架编译配置选择 Serde，并从本次产物收集依赖搜索路径。
+[现行 listener_consumer 入口](../../../../tests/acceptance/tests/queue.rs)在隔离源码复跑。Artisan 生成事件和两种队列监听器，Rust 1.100.0 以 `-Dwarnings` 编译后执行 `ListenerRegistry` 注册。脚本按 Cargo 报告的框架编译配置选择 Serde，并从本次产物收集依赖搜索路径。
 
 Horizon 的 `runtime` 目标经 `redis_acceptance.py` 在 Redis 8.12.2 上运行 `redis_job_types_and_silencing_follow_native_producers_and_raw_retry` 通过。三库 `queue_worker` 的 `declared_model_updates_dispatch_through_http_and_independent_worker` 删除模型后，创建监听器返回 `missing_models`，更新监听器显式要求失败后返回 `failed`，只有后者增加失败记录。
 

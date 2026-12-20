@@ -150,3 +150,11 @@
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test redis_topology -- --test-threads=1 --nocapture
 ```
+
+### 队列监听器、防抖恢复和 Redis 断连
+
+使用隔离源码、本机 Docker 的 `redis:8` 和守卫工作流。下列入口生成事件和监听器并以严格警告编译外部消费者，使用临时 SQLite 和文件缓存运行两种队列恢复流程，再用独占容器验证 Redis 断连后的两种退出策略。测试自行构建所需的应用和测试目标，按 Cargo 报告选择同一批次的可执行文件和依赖。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test queue -- --test-threads=1 --nocapture
+```
