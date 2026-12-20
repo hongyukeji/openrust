@@ -2094,6 +2094,15 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
 
 
 
+const readAll:Record<typeof language,string>={
+    'zh-Hans':'全部标为已读','zh-Hant':'全部標為已讀',en:'Mark all as read',
+    ja:'すべて既読にする',ko:'모두 읽음으로 표시',fr:'Tout marquer comme lu',
+    de:'Alle als gelesen markieren',es:'Marcar todo como leído',pt:'Marcar tudo como lido',
+    it:'Segna tutto come letto',ru:'Отметить все как прочитанные',ar:'تحديد الكل كمقروء',
+    hi:'सभी को पढ़ा हुआ चिह्नित करें',id:'Tandai semua telah dibaca',vi:'Đánh dấu tất cả là đã đọc',
+    th:'ทำเครื่องหมายว่าอ่านแล้วทั้งหมด',tr:'Tümünü okundu olarak işaretle',nl:'Alles als gelezen markeren',
+}
+
 function Inbox({refresh}:{refresh:()=>void}) {
     const [unread,setUnread] = useState(()=>new URLSearchParams(location.search).get('unread')==='1')
     function filter(value:boolean){
@@ -2106,10 +2115,11 @@ function Inbox({refresh}:{refresh:()=>void}) {
     const [busy,setBusy] = useState(false)
     const table = useRef<ActionType>(null)
     const {message} = App.useApp()
-    async function mark(row:Notice) {
+    async function mark(row?:Notice) {
         setBusy(true)
         try {
-            await request(`notifications/${row.id}/read`,row.unread ? 'PUT' : 'DELETE')
+            if(row)await request(`notifications/${row.id}/read`,row.unread ? 'PUT' : 'DELETE')
+            else await request('notifications/read','PUT',{})
             await table.current?.reload(unread)
             refresh()
         } catch(e) { message.error((e as Error).message) }
@@ -2120,7 +2130,9 @@ function Inbox({refresh}:{refresh:()=>void}) {
         params={{unread:Number(unread)}} request={async ({current,unread}) => {
             const result = await request<Notice[]>(`notifications?page=${current ?? 1}&unread=${unread}`)
             return {data:result.data,total:result.meta?.total,success:true}
-        }} toolBarRender={() => [<Space key="filter">{moduleText.unreadOnly}<Switch aria-label={moduleText.unreadOnly} checked={unread} onChange={filter}/></Space>]}
+        }} toolBarRender={() => [
+            <Button key="read-all" disabled={busy} onClick={()=>mark()}>{readAll[language]}</Button>,
+            <Space key="filter">{moduleText.unreadOnly}<Switch aria-label={moduleText.unreadOnly} checked={unread} onChange={filter}/></Space>]}
         columns={[
             {title:moduleText.status,render:(_,row) => row.unread ? <Tag color="blue">{moduleText.unread}</Tag> : moduleText.read},
             {title:moduleText.title,dataIndex:'title',width:200,ellipsis:true},
@@ -2134,7 +2146,7 @@ type PageBlock = {title:string} & (
     {type:'text'; body:string} | {type:'statistic'; value:string} | {type:'details'; items:[string,string][]} | {type:'timeline'; items:[string,string][]} |
     {type:'component'; name:string; data:unknown}
 )
-type CustomPage = {version:1; resource:string; blocks:PageBlock[]}
+type CustomPage = {version:1; resource:string; blocks:PageBlock[];tool?:{fields:Field[];form:Schema['form']}}
 
 function HostComponent({name,data}: {name:string; data:unknown}) {
     const host = useRef<HTMLDivElement>(null)
@@ -2196,6 +2208,50 @@ function DashboardWidgets({menus,user}:{menus:MenuItem[];user:number}){
     </section>)
 }
 
+// 独立工具页与记录动作共用输入控件和规则，结果始终由服务端生成。
+function ToolPage({schema}:{schema:CustomPage}) {
+    const [form]=Form.useForm()
+    const [result,setResult]=useState<PageBlock[]>()
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    const tool=schema.tool
+    if(!tool)return <PageContent blocks={schema.blocks}/>
+    async function submit(values:Record<string,unknown>) {
+        if(!tool||busy)return
+        setBusy(true)
+        setError('')
+        setResult(undefined)
+        try {
+            const response=await request<PageBlock[]>(`pages/${schema.resource}/submit`,'POST',
+                formPayload(values,tool.fields,tool.form))
+            setResult(response.data)
+        } catch(e) {
+            if(e instanceof RequestError&&e.fields) {
+                const errors=Object.entries(e.fields).map(([name,errors])=>({name,errors}))
+                form.setFields(errors)
+                if(errors.length&&form.getFieldInstance(errors[0].name)) {
+                    form.scrollToField(errors[0].name,{block:'center',focus:true})
+                    return
+                }
+            }
+            setError((e as Error).message)
+        } finally {setBusy(false)}
+    }
+    return <Space orientation="vertical" style={{width:'100%'}}>
+        <PageContent blocks={schema.blocks}/>
+        <Card>
+            <Form form={form} name="tool" layout="vertical" disabled={busy} initialValues={fieldDefaults(tool.fields)}
+                onKeyDownCapture={protectComposition} onFinish={submit}
+                onValuesChange={()=>{setResult(undefined);setError('')}}>
+                {tool.fields.map(f=>fieldInput(f,tool.form))}
+                <Button htmlType="submit" type="primary" loading={busy}>{rowText.confirm}</Button>
+            </Form>
+            {error&&<Alert type="error" title={error}/>}
+        </Card>
+        {result&&<div role="status"><PageContent blocks={result}/></div>}
+    </Space>
+}
+
 function ResourcePage({resource,user,item}:{resource:string;user:number;item?:MenuItem}) {
     const [schema,setSchema]=useState<Schema|CustomPage>()
     const [error,setError]=useState('')
@@ -2206,7 +2262,7 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
     },[resource])
     if(error)return <Alert type="error" title={error}/>
     if(!schema)return <Spin delay={200}/>
-    if('blocks' in schema)return <PageContent {...schema}/>
+    if('blocks' in schema)return <ToolPage key={schema.resource} schema={schema}/>
     return <ResourceTable key={user+'.'+schema.resource} schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }

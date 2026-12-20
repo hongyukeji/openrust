@@ -1,8 +1,10 @@
 """仅在隔离源码用 --prepare 增加测试列。构建后传入制品和数据库驱动验证完整联动。"""
 import json
+import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 import tempfile
 from pathlib import Path
 
@@ -29,6 +31,10 @@ def prepare():
         path.write_text(text.replace(before, after))
 
     p='modules/blog/src/admin/resources/articles.rs'
+    # 编译文档原例，避免页面示例和包的公开接口偏离。
+    example=(root/'docs/zh-Hans/packages/admin.md').read_text().split('{#tool-forms}',1)[1]
+    snippet=example.split('```rust',1)[1].split('```',1)[0]
+    sub(p, 'pub(super) struct Articles;', 'pub(super) struct Articles;\nmod tool_fixture {\n'+snippet+'\n}\n')
     sub(p,'    fn grid()', """    fn display(field:&Field,value:&Value)->Option<String>{
         match field.name {
             "pieces"=>Some(format!("<b>Units {value}</b>")),
@@ -230,6 +236,73 @@ def dependent(binary,host):
             browser.close()
 
 
+def check_tool(binary,host,spec):
+    root,env,sql,_=host
+    path='pages/estimate/submit'
+    schema='schemas/estimate'
+    op=spec['paths']['/'+path]['post']
+    permissions=['admin.pages.estimate.'+action for action in ('view','submit')]
+    assert op['x-required-abilities']==permissions
+    form=op['requestBody']['content']['application/json']['schema']
+    assert form['required']==['units'] and form['properties']['units']['type']=='integer'
+    role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    with replica(binary,root,env) as port, sync_playwright() as pw:
+        api=Client(port,'admin','/api')
+        if '--typescript' in sys.argv:
+            from admin_typescript import verify
+            verify(Path(os.environ['ADMIN_CLIENT_DIR']),port,json.dumps(spec).encode(),'admin_tool_client.mts')
+        assert api.call(schema)['data']['tool']['form']==form
+        for bad in [{},{'units':0},{'units':100},{'units':2,'actor_id':1}]:
+            api.call(path,'POST',bad,422)
+        result=api.call(path,'POST',dict(units=100,note='estimate'))['data']
+        assert result==[dict(type='statistic',title='预计用量',value='500')],result
+        browser=pw.chromium.launch()
+        try:
+            page=browser.new_page(locale='en-US',viewport=dict(width=390,height=844))
+            base=f'http://localhost:{port}/admin'
+            page.goto(base+'?locale=en')
+            page.locator('[autocomplete=username]').fill('admin@example.test')
+            page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
+            page.keyboard.press('Enter')
+            expect(page.locator('.last-login a').first).to_be_visible()
+            page.goto(base+'/estimate?locale=en')
+            units=page.locator('#tool_units')
+            note=page.locator('#tool_note')
+            submit=page.locator('form#tool button[type=submit]')
+            units.fill('100')
+            submit.click()
+            expect(page.locator('.ant-form-item-explain-error').first).to_be_visible()
+            note.fill('preserved')
+            units.fill('101')
+            with page.expect_response('**/'+path) as rejected:
+                submit.click()
+            assert rejected.value.status==422
+            expect(note).to_have_value('preserved')
+            units.fill('12')
+            submit.click()
+            expect(page.locator('[role=status]').filter(has_text='预计用量')).to_contain_text('60')
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            for permission in reversed(permissions):
+                sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{permission}'")
+                try:
+                    api.call(path,'POST',dict(units=2),403)
+                    if permission.endswith('.submit'):
+                        assert 'tool' not in api.call(schema)['data']
+                        with page.expect_response('**/'+path) as rejected:
+                            submit.click()
+                        assert rejected.value.status==403
+                        expect(note).to_have_value('preserved')
+                        expect(page.get_by_text('预计用量')).to_have_count(0)
+                    else:
+                        api.call(schema,expected=403)
+                finally:
+                    sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{permission}')")
+        finally:
+            browser.close()
+        assert api.call(path,'POST',dict(units=2))['data'][0]['value']=='10'
+        print('Standalone tool form, schema, validation, retry, live permissions and narrow viewport PASS',flush=True)
+
+
 def batches(binary,host,kind):
     root,env,sql,_=host
     resource='blog-articles'
@@ -249,12 +322,14 @@ def batches(binary,host,kind):
             assert read()==before
             print('Synchronous queue rejected before action PASS',flush=True)
             return
+        submitted=[]
         def queue(data):
             result=api.call(target,'POST',data,202)['data']
             for key in data['ids']:
                 entry=api.call(f'{resource}/{key}?blocks=1')['history'][0]
                 assert entry['status']==202 and entry['action']=='annotate' and 'ids' not in entry
             assert result['status']=='pending',result
+            submitted.append(result['id'])
             path=target+'/'+result['id']
             assert api.call(path)['data']==result
             return path
@@ -303,6 +378,20 @@ def batches(binary,host,kind):
         assert api.call(first)['data']['status']=='completed',api.call(first)
         assert api.call(duplicate)['data']['status']=='failed',api.call(duplicate)
         assert read()==[(2,'Worker'),(3,'Worker')],read()
+        def notices():
+            return [i for i in api.call('notifications')['data'] if i['id'] in submitted]
+        inbox=notices()
+        assert len(inbox)==len(submitted)==6,inbox
+        for item in inbox:
+            success=item['id']==first.rsplit('/',1)[1]
+            assert item['title']==('批量操作已完成' if success else '批量操作失败'),item
+            assert item['body']==item['id'] and item['unread']
+            datetime.fromisoformat(item['created_at'])
+        assert not any(i['id'] in submitted for i in peer.call('notifications')['data'])
+        api.call('notifications/'+inbox[0]['id']+'/read','PUT',{},204)
+        work()
+        assert len(notices())==6 and sum(i['unread'] for i in notices())==5
+        print('Persistent batch receipts, failed and successful, private and read once PASS',kind,flush=True)
         if kind=='database':
             with sync_playwright() as pw:
                 browser=pw.chromium.launch()
@@ -330,9 +419,32 @@ def batches(binary,host,kind):
                         work()
                         expect(receipt).to_contain_text(status,timeout=10000)
                     assert read()==[(3,'Browser'),(4,'Browser')]
+                    reference=queued.value.json()['data']['id']
+                    page.reload()
+                    page.locator('a[aria-label="Notifications"]').click()
+                    row=page.get_by_role('row').filter(has_text=reference)
+                    expect(row).to_contain_text('批量操作已完成')
+                    with page.expect_response('**/notifications/read') as all_read:
+                        page.get_by_role('button',name='Mark all as read').click()
+                    assert all_read.value.status==204,all_read.value.text()
+                    assert api.call('notifications?unread=1')['meta']['total']==0
+                    assert all(not item['unread'] for item in notices())
+                    print('Batch notice after reload and mark all read PASS',flush=True)
                     print('Browser batch submission, pending, failed rollback and completed PASS',flush=True)
                 finally:
                     browser.close()
+        if kind=='database' and sys.argv[2]=='sqlite':
+            sql("CREATE TRIGGER block_notice BEFORE INSERT ON notifications BEGIN SELECT RAISE(ABORT,'notification fault'); END")
+            try:
+                path=queue(dict(payload,versions={str(keys[0]):3,str(keys[1]):4}))
+                work()
+                work()
+                assert api.call(path)['data']['status']=='completed'
+                assert read()==[(4,'Worker'),(5,'Worker')],read()
+                assert not any(i['id']==submitted[-1] for i in notices())
+            finally:
+                sql('DROP TRIGGER block_notice')
+            print('Notification failure never replays the action PASS',flush=True)
         print('Worker ACL, rollback, stale version, replay and completion PASS',kind,flush=True)
 
 
@@ -369,6 +481,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 env.update(QUEUE_CONNECTION='redis',REDIS_URL=url,REDIS_HOST='127.0.0.1',REDIS_PORT=str(urlparse(url).port),REDIS_DB='0')
                 batches(binary,host,'redis')
         sys.exit(0)
+    check_tool(binary,host,spec)
     form=spec['paths']['/blog-articles']['post']['requestBody']['content']['application/json']['schema']['properties']
     assert form['visited_on']['format']=='date'
     assert form['leaving_on']['x-admin-after-or-equal']=='visited_on'
@@ -721,7 +834,39 @@ with tempfile.TemporaryDirectory() as tmp:
             reason_for_rating.fill('useful')
             # 纽约夏令时跳过本地 02:30，这个值在 UTC 中仍然合法。
             when=page.locator('#references_0_verified_at')
-            when.fill('2024-03-10T02:30:05')
+            launch=page.locator('.ant-form-item').filter(has=when).get_by_role('button',name='Time · '+zone)
+            launch.click()
+            picker=page.locator('[data-zone]')
+            local=picker.locator('input[type=datetime-local]')
+            confirm=page.locator('.ant-modal-footer .ant-btn-primary')
+            if zone=='America/New_York':
+                local.fill('2024-03-10T02:30')
+                expect(picker.locator('.ant-alert')).to_be_visible()
+                expect(confirm).to_be_disabled()
+                local.fill('2024-11-03T01:30')
+                expect(picker.get_by_role('radio')).to_have_count(2)
+                expect(confirm).to_be_disabled()
+                expect(picker).to_contain_text('2024-11-03T05:30:00Z')
+                expect(picker).to_contain_text('2024-11-03T06:30:00Z')
+                picker.get_by_role('radio').last.check()
+                confirm.click()
+                expect(when).to_have_value('2024-11-03T06:30')
+                launch.click()
+                expect(picker.get_by_role('radio').last).to_be_checked()
+            # 三个地区的输入应转换为相同的 UTC 秒。
+            wall={'America/New_York':'2024-03-09T21:30:05','Asia/Shanghai':'2024-03-10T10:30:05',
+                  'Pacific/Auckland':'2024-03-10T15:30:05'}[zone]
+            local.fill(wall)
+            expect(picker).to_contain_text('2024-03-10T02:30:05Z')
+            confirm.click()
+            expect(when).to_have_value('2024-03-10T02:30:05')
+            launch.click()
+            expect(local).to_have_value(wall)
+            local.fill('2023-12-31T01:15')
+            page.keyboard.press('Escape')
+            expect(picker).to_have_count(0)
+            expect(when).to_have_value('2024-03-10T02:30:05')
+            print('UTC conversion, preserved instant and cancellation PASS',zone,flush=True)
             page.locator('#references_0_from_time').fill('00:00')
             expect(page.locator('#references_0_until_time')).to_have_attribute('min','00:00:00')
             page.locator('#references_0_until_time').fill('23:59:59')

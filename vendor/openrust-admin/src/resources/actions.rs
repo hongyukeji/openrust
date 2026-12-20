@@ -27,24 +27,26 @@ pub(super) fn action<R: Resource>(
     Box::pin(dispatch::<R>(request, false, false))
 }
 
-async fn parameters(action: &Action, data: Value) -> Result<Value, HttpError> {
+pub(super) async fn parameters(
+    definition: &'static [super::Field],
+    data: Value,
+) -> Result<Value, HttpError> {
     let fields = data.as_object().ok_or_else(|| invalid("body"))?;
     if fields
         .keys()
-        .any(|name| !action.fields.iter().any(|f| f.name == name))
+        .any(|name| !definition.iter().any(|f| f.name == name))
     {
         return Err(invalid("body"));
     }
-    if action.fields.is_empty() {
+    if definition.is_empty() {
         return Ok(data);
     }
     let mut rules = RuleSet::parse(
-        action
-            .fields
+        definition
             .iter()
             .filter_map(|field| field.write_rules.map(|rule| (field.name, rule))),
     )?;
-    for field in action.fields {
+    for field in definition {
         if fields.contains_key(field.name) {
             rules = field.with_constraints(rules, None)?;
         }
@@ -102,7 +104,7 @@ async fn dispatch<R: Resource>(
         (BTreeSet::from([id]), json!({"id":id}))
     };
     let versions = version::take::<R>(&mut data, ids.iter().copied())?;
-    let values = parameters(action, data).await?;
+    let values = parameters(action.fields, data).await?;
     #[cfg(feature = "activitylog")]
     request
         .parts_mut()

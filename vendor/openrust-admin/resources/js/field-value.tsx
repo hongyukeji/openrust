@@ -1,4 +1,5 @@
 import { Icon } from './workspace'
+import { ZonePicker } from './zone'
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined } from '@ant-design/icons'
 import { editorText, language, moduleText, rowText } from './languages'
 import { Button, Transfer, Cascader, TreeSelect, Tag, Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
@@ -55,7 +56,7 @@ type TextInputProps=Omit<InputProps,'value'|'onChange'> & {
 // 原生控件会省略为零的秒。时间点直接编辑 UTC 墙钟值，避开本机时区和夏令时转换。
 function TemporalInput({kind,value,onChange,...props}: TextInputProps & {kind:TemporalKind}) {
     const utc=kind==='utc_date_time'
-    return <Input {...props} type={utc?'datetime-local':kind} suffix={utc?'UTC':undefined}
+    return <Input {...props} type={utc?'datetime-local':kind} suffix={utc?<ZonePicker value={value} onChange={onChange} min={props.min}/>:undefined}
         step={1} value={utc?value?.replace(/Z$/,'')??'':value??''}
         onChange={event=>{
             const raw=event.target.value

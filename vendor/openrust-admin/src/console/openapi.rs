@@ -82,6 +82,41 @@ pub(crate) fn field_schema<R: Resource>(
     patch: bool,
     parent: bool,
 ) -> Value {
+    schema_for(
+        selection,
+        write,
+        patch,
+        parent.then_some(ResourceFields {
+            ability: R::ABILITY,
+            protected: R::PROTECTED_FIELDS,
+            dictionaries: R::DICTIONARIES,
+            relations: R::BELONGS_TO,
+        }),
+    )
+}
+
+struct ResourceFields {
+    ability: &'static str,
+    protected: &'static [&'static str],
+    dictionaries: &'static [(&'static str, &'static str)],
+    relations: &'static [crate::BelongsTo],
+}
+
+pub(crate) fn tool_form(fields: &[Field]) -> Value {
+    let mut schema = schema_for(fields.iter().collect(), true, false, None);
+    if let Some(obj) = schema.as_object_mut() {
+        obj.remove("minProperties");
+    }
+    schema
+}
+
+fn schema_for(
+    selection: Vec<&Field>,
+    write: bool,
+    patch: bool,
+    resource: Option<ResourceFields>,
+) -> Value {
+    let parent = resource.is_some();
     let mut schema = json!({"type":"object","additionalProperties":false,"properties":{}});
     let mut required = Vec::new();
     let mut cases = Vec::new();
@@ -235,8 +270,9 @@ pub(crate) fn field_schema<R: Resource>(
         if matches!(f.control, Some(FieldControl::Json | FieldControl::RichText)) {
             schema["properties"][f.name]["contentMediaType"] = json!("application/json");
         }
-        if parent && R::PROTECTED_FIELDS.contains(&f.name) {
-            let prefix = format!("{}.fields.{}", R::ABILITY, f.name);
+        let protected = resource.as_ref().filter(|r| r.protected.contains(&f.name));
+        if let Some(r) = protected {
+            let prefix = format!("{}.fields.{}", r.ability, f.name);
             schema["properties"][f.name]["x-admin-read"] = json!(format!("{prefix}.read"));
             if write {
                 schema["properties"][f.name]["x-admin-write"] = json!(format!("{prefix}.write"));
@@ -253,13 +289,16 @@ pub(crate) fn field_schema<R: Resource>(
             if !patch && let Some(initial) = f.initial {
                 schema["properties"][f.name]["x-admin-initial"] = json!(initial);
             }
-            if parent
-                && let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == f.name)
+            if let Some(r) = &resource
+                && let Some((_, code)) = r.dictionaries.iter().find(|(name, _)| *name == f.name)
             {
                 schema["properties"][f.name]["x-admin-dictionary"] = json!(code);
             }
         }
-        if parent && R::BELONGS_TO.iter().any(|r| r.field == f.name) {
+        if resource
+            .as_ref()
+            .is_some_and(|r| r.relations.iter().any(|item| item.field == f.name))
+        {
             schema["properties"][f.name]["type"] = json!(["string", "null"]);
         } else if f.allows_null() {
             let property = &mut schema["properties"][f.name];
@@ -278,7 +317,7 @@ pub(crate) fn field_schema<R: Resource>(
         {
             schema["properties"][f.name]["maxLength"] = json!(max);
         }
-        if (!write && (!parent || !R::PROTECTED_FIELDS.contains(&f.name)))
+        if (!write && protected.is_none())
             || (write
                 && !patch
                 && f.write_rules
@@ -339,6 +378,25 @@ fn operation(ability: &str, status: &str, data: Value, paged: bool) -> Value {
         "401":{"description":"请先登录"},"403":{"description":"无权操作或 CSRF 校验失败"},
         "404":{"description":"记录不存在或不可见"},"422":{"description":"参数校验失败"}
     }})
+}
+
+fn csrf_header() -> Value {
+    json!([{"in":"header","name":"X-CSRF-TOKEN","required":true,"schema":{"type":"string"}}])
+}
+
+pub(crate) fn describe_tool(paths: &mut Value, path: &str, fields: &[Field]) {
+    let ability = crate::page::submit_ability(path);
+    let mut op = operation(
+        &ability,
+        "200",
+        json!({"type":"array","items":{"type":"object","required":["type","title"],"properties":{"type":{"type":"string"},"title":{"type":"string"}},"additionalProperties":true}}),
+        false,
+    );
+    op["parameters"] = csrf_header();
+    op["x-required-abilities"] = json!([crate::page::ability(path), ability]);
+    op["requestBody"] =
+        json!({"required":true,"content":{"application/json":{"schema":tool_form(fields)}}});
+    paths[format!("/pages/{path}/submit")]["post"] = op;
 }
 
 fn query(name: &str, schema: Value) -> Value {
@@ -533,8 +591,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             }}
         }}
     });
-    let csrf =
-        json!([{"in":"header","name":"X-CSRF-TOKEN","required":true,"schema":{"type":"string"}}]);
+    let csrf = csrf_header();
     #[cfg(feature = "excel")]
     {
         if R::EXPORT {

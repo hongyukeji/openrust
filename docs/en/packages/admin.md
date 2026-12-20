@@ -344,6 +344,44 @@ customElements.define('admin-editor', class extends HTMLElement {
 })
 ```
 
+### Standalone tool forms {#tool-forms}
+
+Add this example to a page included by your application or module. No model or migration is needed. Grant `admin.pages.estimate.view` and `admin.pages.estimate.submit` separately. A viewer without submit access sees only the page blocks. Send a session-authenticated request with a CSRF token to `POST /pages/estimate/submit` to get an array of result blocks. Editing clears the last result. Validation errors preserve other inputs. Use the validated arguments in the callback and authorize access to specific records separately.
+
+```rust
+use openrust::http::{HttpError, HttpFuture, Request};
+use openrust_admin::{Block, Field, FieldType, Page, ToolForm};
+
+struct Estimate;
+
+impl Page for Estimate {
+    const PATH: &'static str = "estimate";
+    const LABEL: &'static str = "Estimate";
+    const FORM: Option<ToolForm> = Some(ToolForm {
+        fields: &[
+            Field::new("units", "Units")
+                .kind(FieldType::Integer)
+                .writable("required|integer|min:1|max:100"),
+            Field::new("note", "Note")
+                .writable("required_if:units,100|nullable|string|max:40"),
+        ],
+        handle: |_, values| Box::pin(async move {
+            let units = values["units"].as_i64().ok_or_else(|| openrust::abort(422))?;
+            Ok(vec![Block::Statistic {
+                title: "Estimated units".into(),
+                value: (units * 5).to_string(),
+            }])
+        }),
+    });
+
+    fn blocks(_: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+openrust_admin::register_page!(Estimate);
+```
+
 ## Add blocks to a resource page {#resource-slots}
 
 Implement this method inside `impl Resource` to add a note at the bottom of the create form. Other slots default to empty. Use `Header` above the list, `Toolbar` in the toolbar, `Edit` on the edit form and `Detail` after the record details. The server omits slots for operations the current actor cannot perform. Editing also requires permission to view details.
@@ -487,6 +525,8 @@ Both installation modes register the personal inbox automatically. `./artisan mi
 Return the `database` channel from `via`. In `to_database`, set `title` and `body` to strings in `DatabaseMessage.data`. Import `use openrust::notifications::Notifiable;` and call `openrust_admin::AdminRecipient(user_id).notify(&notice).await?` from a request or job. Use the recipient’s `i64` user ID.
 
 `GET /notifications?page=1` returns up to 20 Admin messages for the current user. Append `&unread=1` to show only unread messages. Send `PUT` to `/notifications/{uuid}/read` to mark a message as read or `DELETE` to mark it as unread. Both return 204.
+
+Use **Mark all as read** in Notifications to mark your unread Admin messages across all pages. Send an empty object to `PUT /notifications/read`. A repeated call returns 204 and leaves other recipients and application messages untouched.
 
 ## Attachments {#media}
 
@@ -953,7 +993,9 @@ const FIELDS: &[Field] = &[
 
 Pick the field type by meaning. `Date` stores a calendar day (`2024-02-29`), `Time` a clock reading (`09:30:00`) and `UtcDateTime` an instant in UTC (`2024-02-29T09:30:00Z`). The UTC editor shows UTC explicitly. Changing the browser time zone never shifts the entered value. For this control, supply seconds and a literal `Z`. Convert other offsets before submitting. Fractional seconds are rejected.
 
-Use string columns of lengths 10, 8 and 20 respectively. The same controls work in child rows. Clearing a nullable field sends `null`. These controls validate their formats on the server. Scheduling in a user-selected time zone requires separate conversion and a policy for ambiguous times.
+In a browser with native Temporal support, choose the globe beside UTC to enter a date and time in your local zone or another IANA zone. Confirm the UTC preview or cancel without changing the field. A skipped time cannot be confirmed. Choose an offset for a repeated time. Direct UTC input remains available. The field stores only the UTC instant. Store the zone separately for recurring schedules.
+
+Use string columns of lengths 10, 8 and 20 respectively. The same controls work in child rows. Clearing a nullable field sends `null`. These controls validate their formats on the server.
 
 ```rust
 use openrust_admin::{Field, FieldType};
@@ -1125,6 +1167,8 @@ Send 1 to 100 distinct positive integer IDs. The server checks `article.publish`
 On a resource with a `VERSION_COLUMN`, opt an existing bulk action into background execution with `const QUEUED_ACTIONS: &'static [&'static str] = &["publish"];`. Keep it out of `EDIT_ACTIONS`. The grid offers both synchronous execution and **Run in background**. Configure a directly consumable asynchronous queue such as the database driver, migrate the queue and batch tables, and start `./artisan queue:work`. Use the same application code, guard, connections and batch store for HTTP and Workers. Restart long-running processes after changes and drain work before disabling modules.
 
 Send the bulk parameters, `ids` and a `versions` map to `POST /api/admin/v1/articles/bulk/publish/batches`. HTTP 202 acknowledges submission with a batch ID in `data.id`. Only the submitter can check `data.status` at `GET /api/admin/v1/articles/bulk/publish/batches/{batch}`. Values are `pending`, `completed`, `failed` and `cancelled`. The page polls while open. Retry after a polling error only reads the status again. A synchronous queue returns 503. Adapt the API prefix and resource path to your application.
+
+After the Worker records success or failure, the submitter can open Notifications to see the outcome and batch ID, even after leaving the page. This uses database notifications. The message omits record IDs, input and failure details. If delivery fails, check the batch ID and Worker log before taking further action. A notification failure does not roll back or repeat the operation.
 
 One job processes up to 100 records in one transaction. Submission and execution both check list and action permissions, record scope, state and versions. The Worker reloads the account and checks for suspension. Replaying committed versions cannot apply the changes again. Keep credentials out of parameters because jobs and failures may persist them. Make external effects idempotent. If you lose a receipt, check the batch and the records before resubmitting.
 

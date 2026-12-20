@@ -50,6 +50,9 @@ pub fn register_notifications(router: &mut Router) -> Result<(), RoutingError> {
             .get("/notifications", index)
             .name("admin.api.notifications");
         router
+            .put("/notifications/read", mark_all)
+            .name("admin.api.notifications.read_all");
+        router
             .put("/notifications/{notification}/read", mark)
             .name("admin.api.notifications.read");
         router
@@ -106,11 +109,15 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         for row in rows {
             let data: serde_json::Value = serde_json::from_str(&row.try_get::<String>("data")?)
                 .map_err(|_| openrust::abort(500))?;
+            // PostgreSQL 的 timestamp 不是文字列，先由驱动按实际列类型解码。
+            let Value::Text(created_at) = row.try_get::<Value>("created_at")? else {
+                return Err(openrust::abort(500).into());
+            };
             items.push(json!({
                 "id":row.try_get::<String>("id")?,
                 "title":data["title"].as_str(),
                 "body":data["body"].as_str(),
-                "created_at":row.try_get::<String>("created_at")?,
+                "created_at":created_at,
                 "unread":matches!(row.get("read_at"),Some(Value::Null)),
             }));
         }
@@ -123,6 +130,34 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 total_pages: total.div_ceil(20),
             }),
         )
+    })
+}
+
+// 使用接收者的数据库路由，同时限定类型和账号，不受当前页码影响。
+fn mark_all(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let route = recipient(request).await?;
+        if request
+            .json_field(None)
+            .await?
+            .is_some_and(|data| data.as_object().is_none_or(|obj| !obj.is_empty()))
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let now = openrust::time::Timestamp::now()
+            .strftime("%Y-%m-%d %H:%M:%S")
+            .to_string();
+        route
+            .query()
+            .map_err(|_| openrust::abort(500))?
+            .where_null("read_at")
+            .update(
+                openrust::database::query::Values::new()
+                    .set("read_at", now.clone())
+                    .set("updated_at", now),
+            )
+            .await?;
+        Ok(Response::no_content())
     })
 }
 

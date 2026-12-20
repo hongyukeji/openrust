@@ -111,4 +111,36 @@ async fn notifications_are_built_in_and_scoped_to_the_recipient() {
             .unwrap()
             .assert_json_path("meta.total", usize::from(method == "DELETE"));
     }
+    app.call(admin.request("PUT", "notifications/read", json!({"user_id":2})))
+        .await
+        .unwrap()
+        .assert_status(422);
+    app.call(get())
+        .await
+        .unwrap()
+        .assert_json_path("meta.total", 1);
+    for _ in 0..2 {
+        app.call(admin.request("PUT", "notifications/read", json!({})))
+            .await
+            .unwrap()
+            .assert_status(204);
+        app.call(get())
+            .await
+            .unwrap()
+            .assert_json_path("meta.total", 0);
+    }
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let unread = db
+        .table("notifications")
+        .where_null("read_at")
+        .count_column("*")
+        .await
+        .unwrap();
+    assert_eq!(unread, 2, "其他接收者和同编号宿主账号的消息仍应未读");
 }

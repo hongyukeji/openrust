@@ -658,6 +658,19 @@ pub struct ActionInput {
     pub values: Value,
 }
 
+fn valid_inputs(fields: &[Field], valid: impl Fn(&str) -> bool) -> bool {
+    let mut names = std::collections::BTreeSet::new();
+    conditions::valid(&fields.iter().collect::<Vec<_>>(), &[])
+        && fields.iter().all(|f| {
+            valid(f.name)
+                && names.insert(f.name)
+                && f.write_rules.is_some()
+                && !f.identity()
+                && !f.hidden_input()
+                && f.valid_options()
+        })
+}
+
 impl Action {
     fn translated_label(&self, prefix: Option<&str>) -> Result<String, HttpError> {
         match prefix {
@@ -676,17 +689,10 @@ impl Action {
     }
 
     fn valid_fields<R: Resource>(&self, valid: impl Fn(&str) -> bool) -> bool {
-        let mut names = std::collections::BTreeSet::new();
-        conditions::valid(&self.fields.iter().collect::<Vec<_>>(), &[])
+        valid_inputs(self.fields, valid)
             && self.fields.iter().all(|f| {
-                valid(f.name)
-                    && !matches!(f.name, "id" | "ids")
+                !matches!(f.name, "id" | "ids")
                     && (R::VERSION_COLUMN.is_none() || f.name != "versions")
-                    && names.insert(f.name)
-                    && f.write_rules.is_some()
-                    && !f.identity()
-                    && !f.hidden_input()
-                    && f.valid_options()
                     && !R::PROTECTED_FIELDS.contains(&f.name)
                     && !R::BELONGS_TO.iter().any(|item| item.field == f.name)
                     && !R::DICTIONARIES.iter().any(|(name, _)| *name == f.name)
@@ -1126,6 +1132,9 @@ impl Registry {
         }
         for (path, info) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
             add(super::page::ability(path), info.label, None);
+            if info.form.is_some() {
+                add(page::submit_ability(path), info.label, None);
+            }
         }
         #[cfg(feature = "settings")]
         for (group, label) in self.settings.read().expect("后台设置注册表锁中毒").iter() {
@@ -1140,6 +1149,11 @@ impl Registry {
         let mut paths = json!({});
         for entry in self.entries().values() {
             (entry.describe)(&mut paths);
+        }
+        for (path, info) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
+            if let Some(form) = info.form {
+                super::openapi::describe_tool(&mut paths, path, form.fields);
+            }
         }
         paths
     }
@@ -1167,13 +1181,12 @@ impl Registry {
         for entry in self.entries().values() {
             names.extend(entry.names());
         }
-        names.extend(
-            self.pages
-                .read()
-                .expect("后台页面注册表锁中毒")
-                .keys()
-                .map(|key| super::page::ability(key)),
-        );
+        for (path, info) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
+            names.insert(page::ability(path));
+            if info.form.is_some() {
+                names.insert(page::submit_ability(path));
+            }
+        }
         #[cfg(feature = "settings")]
         for group in self.settings.read().expect("后台设置注册表锁中毒").keys() {
             names.extend(super::settings::abilities(group));

@@ -7,6 +7,7 @@ use openrust::{
     bus::Batch,
     contracts::queue::JobHandler,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
+    notifications::{Notifiable, Notification, NotificationResult, messages::DatabaseMessage},
     queue::{BatchId, JobContext, JobOptions, Payload, QueueError, QueueFuture, QueueResult},
     routing::RoutingError,
     support::facades::{Bus, Config, Gate, Queue},
@@ -33,6 +34,8 @@ fn name<R: Resource>(actor: i64, action: &str) -> String {
 }
 
 pub(in crate::resources) fn register<R: Resource>() -> Result<(), RoutingError> {
+    Bus::register_batch_callback(handler::<R>(), finished::<R>)
+        .map_err(|e| RoutingError::ExtensionRegistration { source: e.into() })?;
     Queue::register(&handler::<R>(), Arc::new(Worker::<R>(PhantomData)))
         .map_err(|e| RoutingError::ExtensionRegistration { source: e.into() })
 }
@@ -66,8 +69,8 @@ fn identity() -> Result<(String, String), HttpError> {
     Ok((guard, provider.to_owned()))
 }
 
-fn receipt(batch: &Batch) -> Value {
-    let status = if batch.has_failures() {
+fn status_label(batch: &Batch) -> &'static str {
+    if batch.has_failures() {
         "failed"
     } else if batch.is_cancelled() {
         "cancelled"
@@ -75,8 +78,69 @@ fn receipt(batch: &Batch) -> Value {
         "completed"
     } else {
         "pending"
-    };
-    json!({"id":batch.id,"status":status})
+    }
+}
+
+fn receipt(batch: &Batch) -> Value {
+    json!({"id":batch.id,"status":status_label(batch)})
+}
+
+// 终态回调在框架写入批次结果后执行。通知写入失败不应引起业务动作重放。
+struct Outcome {
+    batch: String,
+    title: &'static str,
+}
+
+impl Notification for Outcome {
+    fn id(&self) -> Option<&str> {
+        Some(&self.batch)
+    }
+
+    fn via(&self, _: &dyn Notifiable) -> NotificationResult<Vec<String>> {
+        Ok(vec!["database".into()])
+    }
+
+    fn to_database(&self, _: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
+        Ok(Some(DatabaseMessage {
+            kind: Some("admin.bulk".into()),
+            data: json!({"title":self.title, "body":self.batch}),
+            read_at: None,
+        }))
+    }
+}
+
+fn finished<'a, R: Resource>(
+    batch: &'a Batch,
+    _: Option<&'a str>,
+) -> QueueFuture<'a, QueueResult<()>> {
+    Box::pin(async move {
+        // 操作期间权限可能已经变更，个人消息中只给出提交时已知的编号与处理结果。
+        let actor = batch
+            .name
+            .rsplit_once(':')
+            .and_then(|(_, id)| id.parse::<i64>().ok())
+            .filter(|&id| {
+                id > 0
+                    && R::QUEUED_ACTIONS
+                        .iter()
+                        .any(|action| batch.name == name::<R>(id, action))
+            })
+            .ok_or(QueueError::InvalidPayload)?;
+        let title = match status_label(batch) {
+            "completed" => "批量操作已完成",
+            "failed" => "批量操作失败",
+            "cancelled" => "批量操作已取消",
+            _ => return Err(QueueError::InvalidPayload),
+        };
+        crate::AdminRecipient(actor)
+            .notify(&Outcome {
+                batch: batch.id.clone(),
+                title,
+            })
+            .await
+            .map_err(QueueError::execution)?;
+        Ok(())
+    })
 }
 
 pub(super) async fn submit<R: Resource>(
@@ -113,6 +177,7 @@ pub(super) async fn submit<R: Resource>(
         });
     let batch = Bus::batch([payload])
         .name(name::<R>(actor, action))
+        .finally(handler::<R>())
         .dispatch()
         .await
         .map_err(unavailable)?;
@@ -222,7 +287,7 @@ async fn run<R: Resource>(work: Work) -> Result<(), HttpError> {
             .as_ref(),
     )?;
     let versions = version::take::<R>(&mut data, ids.iter().copied())?;
-    let values = parameters(action, data).await?;
+    let values = parameters(action.fields, data).await?;
     transact::<R>(
         action,
         &json!(actor),

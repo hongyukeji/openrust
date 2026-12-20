@@ -4,10 +4,10 @@ use openrust::{
     contracts::container::Container as _,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Router, RoutingError},
-    support::facades::App,
+    support::facades::{App, Gate},
 };
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// 页面由应用在通过页面授权后按当前请求生成。
 pub trait Page: Send + Sync + 'static {
@@ -17,11 +17,24 @@ pub trait Page: Send + Sync + 'static {
     const MENU_GROUP: Option<&'static str> = None;
     /// 设为 Some 后在工作台复用已授权的页面区块，数字小的排在前面。
     const DASHBOARD_ORDER: Option<u16> = None;
+    /// 可选工具表单。提交需要单独的 submit 权限。
+    const FORM: Option<ToolForm> = None;
     fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>>;
+}
+
+/// 处理通过校验的输入，返回供页面展示的区块。
+pub type ToolHandler = fn(&mut Request, Value) -> HttpFuture<'_, Result<Vec<Block>, HttpError>>;
+
+/// 独立工具使用动作字段和验证器。回调只接收已通过校验的参数及当前请求。
+#[derive(Clone, Copy)]
+pub struct ToolForm {
+    pub fields: &'static [crate::Field],
+    pub handle: ToolHandler,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct PageInfo {
+    pub form: Option<ToolForm>,
     pub label: &'static str,
     pub group: Option<&'static str>,
     pub dashboard_order: Option<u16>,
@@ -69,6 +82,10 @@ pub(crate) fn ability(path: &str) -> String {
     format!("admin.pages.{path}.view")
 }
 
+pub(crate) fn submit_ability(path: &str) -> String {
+    format!("admin.pages.{path}.submit")
+}
+
 pub fn register_page<P: Page>(router: &mut Router) -> Result<(), RoutingError> {
     let registry = App::get_container()?.make::<Registry>()?;
     let mut pages = registry.pages.write().expect("后台页面注册表锁中毒");
@@ -77,6 +94,12 @@ pub fn register_page<P: Page>(router: &mut Router) -> Result<(), RoutingError> {
         || P::LABEL.chars().count() > 100
         || P::LABEL.trim().is_empty()
         || !super::valid_menu_group(P::MENU_GROUP)
+        || P::FORM.is_some_and(|form| {
+            form.fields.is_empty()
+                || !super::valid_inputs(form.fields, |name| {
+                    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                })
+        })
         || pages.contains_key(P::PATH)
         || registry.has_resource(P::PATH)
     {
@@ -88,6 +111,7 @@ pub fn register_page<P: Page>(router: &mut Router) -> Result<(), RoutingError> {
         P::PATH,
         PageInfo {
             label: P::LABEL,
+            form: P::FORM,
             group: P::MENU_GROUP,
             dashboard_order: P::DASHBOARD_ORDER,
         },
@@ -101,6 +125,14 @@ pub fn register_page<P: Page>(router: &mut Router) -> Result<(), RoutingError> {
             .get(&format!("/schemas/{}", P::PATH), show::<P>)
             .name(&format!("admin.api.pages.{}", P::PATH))
             .can(&permission, &[]);
+        if P::FORM.is_some() {
+            let submit = submit_ability(P::PATH);
+            crate::roles::define(&gate, [submit.clone()]);
+            router
+                .post(&format!("/pages/{}/submit", P::PATH), run::<P>)
+                .name(&format!("admin.api.pages.{}.submit", P::PATH))
+                .can(&submit, &[]);
+        }
         Ok(())
     })
 }
@@ -108,10 +140,29 @@ pub fn register_page<P: Page>(router: &mut Router) -> Result<(), RoutingError> {
 fn show<P: Page>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let blocks = P::blocks(request).await?;
-        Ok(Response::json(
-            StatusCode::OK,
-            ApiResult::success(json!({"version":1,"resource":P::PATH,"blocks":blocks})),
-        )?
-        .with_header("cache-control", "private, no-store"))
+        let mut data = json!({"version":1,"resource":P::PATH,"blocks":blocks});
+        if let Some(form) = P::FORM
+            && Gate::allows(request, &submit_ability(P::PATH), &[]).await?
+        {
+            data["tool"] =
+                json!({"fields":form.fields,"form":crate::openapi::tool_form(form.fields)});
+        }
+        Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
+            .with_header("cache-control", "private, no-store"))
+    })
+}
+
+fn run<P: Page>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Gate::authorize(request, &ability(P::PATH), &[]).await?;
+        let form = P::FORM.ok_or(HttpError::NotFound)?;
+        let data = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| super::invalid("body"))?;
+        let values = super::actions::parameters(form.fields, data).await?;
+        let blocks = (form.handle)(request, values).await?;
+        Ok(Response::json(StatusCode::OK, ApiResult::success(blocks))?
+            .with_header("cache-control", "private, no-store"))
     })
 }

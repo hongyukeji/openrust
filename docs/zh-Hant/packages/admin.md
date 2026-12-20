@@ -344,6 +344,44 @@ customElements.define('admin-editor', class extends HTMLElement {
 })
 ```
 
+### 獨立工具表單 {#tool-forms}
+
+無需建立模型或遷移。把本例放在應用程式或模組已引入的頁面檔案中。檢視權 `admin.pages.estimate.view` 與提交權 `admin.pages.estimate.submit` 需分別授予。只有檢視權時僅顯示靜態區塊。提交至 `POST /pages/estimate/submit`，回傳區塊陣列。變更輸入後清除舊結果，驗證失敗時保留其他輸入。請求沿用登入工作階段與 CSRF 保護。回呼只使用驗證後的參數，涉及特定物件時仍需自行授權。
+
+```rust
+use openrust::http::{HttpError, HttpFuture, Request};
+use openrust_admin::{Block, Field, FieldType, Page, ToolForm};
+
+struct Estimate;
+
+impl Page for Estimate {
+    const PATH: &'static str = "estimate";
+    const LABEL: &'static str = "用量估算";
+    const FORM: Option<ToolForm> = Some(ToolForm {
+        fields: &[
+            Field::new("units", "數量")
+                .kind(FieldType::Integer)
+                .writable("required|integer|min:1|max:100"),
+            Field::new("note", "說明")
+                .writable("required_if:units,100|nullable|string|max:40"),
+        ],
+        handle: |_, values| Box::pin(async move {
+            let units = values["units"].as_i64().ok_or_else(|| openrust::abort(422))?;
+            Ok(vec![Block::Statistic {
+                title: "預計用量".into(),
+                value: (units * 5).to_string(),
+            }])
+        }),
+    });
+
+    fn blocks(_: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+openrust_admin::register_page!(Estimate);
+```
+
 ## 在資源頁面插入區塊 {#resource-slots}
 
 在 `impl Resource` 中實作以下方法，即可在新增表單底部加入說明。其他位置預設留空。`Header` 與 `Toolbar` 顯示在清單上方及工具列，`Edit` 和 `Detail` 分別用於編輯表單與詳細資料。當前帳號沒有對應操作權限時，伺服器會省略相應區塊，編輯還需詳細資料權限。
@@ -487,6 +525,8 @@ const TREE: Option<openrust_admin::Tree> =
 讓通知的 `via` 傳回 `database` 通道，在 `to_database` 的 `DatabaseMessage.data` 中提供字串 `title` 和 `body`。匯入 `use openrust::notifications::Notifiable;`，在請求或工作中呼叫 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 為使用者的 `i64` 編號。
 
 `GET /notifications?page=1` 每頁列出本人的 20 筆後台訊息，附加 `&unread=1` 只看未讀。向 `/notifications/{uuid}/read` 傳送 `PUT` 標為已讀，傳送 `DELETE` 恢復未讀。兩者均傳回 204。
+
+在訊息中心點選「全部標為已讀」，或向 `PUT /notifications/read` 傳送空物件。操作涵蓋本人所有分頁中的後台未讀訊息，重複請求仍回傳 204。其他接收人與宿主應用程式的訊息不受影響。
 
 ## 附件管理 {#media}
 
@@ -943,7 +983,9 @@ const FIELDS: &[Field] = &[
 
 依含義選擇欄位。`Date` 儲存日曆日期（`2024-02-29`），`Time` 儲存獨立時刻（`09:30:00`），`UtcDateTime` 儲存 UTC 時間點（`2024-02-29T09:30:00Z`）。編輯器會明確標出 UTC，瀏覽器切換時區不會改變輸入值。此控制項要求精確到秒且以 `Z` 結尾。帶偏移的時間請先換算為 UTC，帶小數秒的輸入會被拒絕。
 
-對應的字串欄位長度分別為 10、8、20。子表可以使用相同控制項。清空允許為空的欄位會送出 `null`。伺服器會檢查格式。按使用者指定時區預約發布時，須另行轉換時區並處理日光節約時間造成的重複或缺失時刻。
+支援原生 Temporal 的瀏覽器可點選 UTC 旁的地球圖示，以本機時區或其他 IANA 時區輸入日期及時間。預覽 UTC 後確認，取消不會修改表單。日光節約時間跳過的時刻無法確認，重複出現的時刻須選擇偏移量。仍可直接輸入 UTC。儲存後只保留 UTC 時間點，週期性預約請另存時區。
+
+對應的字串欄位長度分別為 10、8、20。子表可以使用相同控制項。清空允許為空的欄位會送出 `null`。伺服器會檢查格式。
 
 ```rust
 use openrust_admin::{Field, FieldType};
@@ -1106,6 +1148,8 @@ openrust_admin::Action {
 資源宣告版本欄位 `VERSION_COLUMN` 後，可將已支援批次操作的動作加入 `const QUEUED_ACTIONS: &'static [&'static str] = &["publish"];`。不要把相同動作列入 `EDIT_ACTIONS`。清單保留同步入口，增加「背景執行」。設定可直接消費的非同步佇列，例如資料庫佇列。完成佇列及批次遷移，啟動 `./artisan queue:work`。Worker 和 Web 應用程式要使用相同程式碼、守衛、連線及批次儲存。變更後重啟常駐程序，停用模組前排空佇列。
 
 向 `POST /api/admin/v1/articles/bulk/publish/batches` 提交原批次參數、`ids` 及每個編號對應的 `versions`。受理回傳 202，`data.id` 是批次編號。原提交人以 `GET /api/admin/v1/articles/bulk/publish/batches/{batch}` 查詢 `data.status`，值為 `pending`、`completed`、`failed` 或 `cancelled`。停留在頁面期間自動更新，查詢失敗時「重試」只重新讀取狀態。同步佇列回傳 503。變更 API 前綴及資源路徑時請調整位址。
+
+Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查看結果與批次編號。站內通知使用資料庫通道，只顯示處理結果與批次編號，省略記錄編號、輸入及錯誤詳情。通知寫入失敗時請用批次編號查詢狀態並核對 Worker 日誌。通知失敗不會回滾或重做業務操作。
 
 一次提交產生一個工作，最多 100 筆。受理及執行都檢查清單與動作權限、記錄範圍、狀態及版本。執行前重新取得帳號並檢查停用狀態，所有記錄使用相同交易。提交後重放原版本不能再次寫入。工作參數可能存入佇列和失敗記錄，請勿夾帶憑證。業務端應確保外部操作可安全重試，回條遺失時先核對批次及實際資料。
 

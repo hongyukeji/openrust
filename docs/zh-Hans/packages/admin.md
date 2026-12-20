@@ -344,6 +344,44 @@ customElements.define('admin-editor', class extends HTMLElement {
 })
 ```
 
+### 独立工具表单 {#tool-forms}
+
+无需创建模型或迁移。把本例放在应用或模块已引入的页面文件中。查看权 `admin.pages.estimate.view` 和提交权 `admin.pages.estimate.submit` 需要分别授予。只有查看权时仅显示静态区块。提交到 `POST /pages/estimate/submit`，返回区块数组。修改任何输入后旧结果清空，校验失败时保留其他输入。请求沿用登录会话和 CSRF 保护。回调只使用验证后的参数，涉及具体对象时仍需自行授权。
+
+```rust
+use openrust::http::{HttpError, HttpFuture, Request};
+use openrust_admin::{Block, Field, FieldType, Page, ToolForm};
+
+struct Estimate;
+
+impl Page for Estimate {
+    const PATH: &'static str = "estimate";
+    const LABEL: &'static str = "用量估算";
+    const FORM: Option<ToolForm> = Some(ToolForm {
+        fields: &[
+            Field::new("units", "数量")
+                .kind(FieldType::Integer)
+                .writable("required|integer|min:1|max:100"),
+            Field::new("note", "说明")
+                .writable("required_if:units,100|nullable|string|max:40"),
+        ],
+        handle: |_, values| Box::pin(async move {
+            let units = values["units"].as_i64().ok_or_else(|| openrust::abort(422))?;
+            Ok(vec![Block::Statistic {
+                title: "预计用量".into(),
+                value: (units * 5).to_string(),
+            }])
+        }),
+    });
+
+    fn blocks(_: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+openrust_admin::register_page!(Estimate);
+```
+
 ## 在资源页面插入区块 {#resource-slots}
 
 在 `impl Resource` 中实现以下方法，就能在新增表单底部添加说明。其余位置默认留空。`Header` 和 `Toolbar` 显示在列表上方和工具栏，`Edit` 与 `Detail` 分别用于编辑表单和详情。当前账号没有对应操作权限时，服务端省略相应的区块，编辑还要求详情权限。
@@ -487,6 +525,8 @@ const TREE: Option<openrust_admin::Tree> =
 让通知的 `via` 返回 `database` 渠道，在 `to_database` 的 `DatabaseMessage.data` 中提供字符串 `title` 和 `body`。导入 `use openrust::notifications::Notifiable;`，在请求或作业中调用 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 为用户的 `i64` 编号。
 
 `GET /notifications?page=1` 每页列出本人的 20 条后台消息，追加 `&unread=1` 只看未读。向 `/notifications/{uuid}/read` 发送 `PUT` 标为已读，发送 `DELETE` 恢复未读。两者均返回 204。
+
+在消息中心点击「全部标为已读」，或向 `PUT /notifications/read` 发送空对象。操作覆盖本人所有分页中的后台未读消息，重复请求仍返回 204。其他接收人和宿主应用的消息不受影响。
 
 ## 附件管理 {#media}
 
@@ -943,7 +983,9 @@ const FIELDS: &[Field] = &[
 
 按含义选择字段。`Date` 保存日历日期（`2024-02-29`），`Time` 保存独立时刻（`09:30:00`），`UtcDateTime` 保存 UTC 时间点（`2024-02-29T09:30:00Z`）。编辑器会明确标出 UTC，浏览器切换时区不会改变输入值。此控件要求精确到秒且以 `Z` 结尾。带偏移的时间请先换算为 UTC，带小数秒的输入会被拒绝。
 
-对应的字符串列长度分别为 10、8、20。子表可以使用相同控件。清空允许为空的字段会提交 `null`。服务端会校验格式。按用户指定时区预约发布时，需另行转换时区并处理夏令时造成的重复或缺失时刻。
+支持原生 Temporal 的浏览器可点击 UTC 旁的地球图标，用本机时区或其他 IANA 时区输入日期和时间。预览 UTC 后确认，取消不会修改表单。夏令时跳过的时间无法确认，重复出现的时间须选择偏移量。仍可直接填写 UTC。保存后只保留 UTC 时间点，周期性预约请另存时区。
+
+对应的字符串列长度分别为 10、8、20。子表可以使用相同控件。清空允许为空的字段会提交 `null`。服务端会校验格式。
 
 ```rust
 use openrust_admin::{Field, FieldType};
@@ -1106,6 +1148,8 @@ openrust_admin::Action {
 资源声明版本列 `VERSION_COLUMN` 后，可将已经支持批量操作的动作加入 `const QUEUED_ACTIONS: &'static [&'static str] = &["publish"];`。不要把同一个操作列入 `EDIT_ACTIONS`。列表保留同步入口，增加「后台执行」。配置可直接消费的异步队列，例如数据库队列。完成队列及批次迁移，启动 `./artisan queue:work`。Worker 和 Web 应用需要使用相同代码、守卫、连接和批次存储。变更后重启常驻进程，停用模块前排空队列。
 
 向 `POST /api/admin/v1/articles/bulk/publish/batches` 提交原批量参数、`ids` 和每个编号对应的 `versions`。成功受理返回 202，`data.id` 为批次编号。原提交人用 `GET /api/admin/v1/articles/bulk/publish/batches/{batch}` 查询 `data.status`，值为 `pending`、`completed`、`failed` 或 `cancelled`。页面停留期间自动刷新，查询失败时「重试」只重新读取状态。同步队列返回 503。更换 API 前缀和资源路径时相应调整地址。
+
+Worker 记录成功或失败后，提交人离开页面仍可从消息中心查看结果和批次编号。站内通知使用数据库通道，仅显示处理结果和批次编号，省略记录编号、输入和错误详情。通知写入失败时请用批次编号查状态并核对 Worker 日志。通知失败不会回滚或重做业务操作。
 
 一次提交产生一个任务，最多 100 条记录。受理和执行都检查列表与动作权限、记录范围、状态和版本。执行前重新读取账号并检查停用状态，所有记录使用同一个事务。提交后重放原版本不能再次写入。任务参数可能落入队列和失败记录，请勿携带凭据。外部副作用由业务保证幂等，回执丢失时先核对批次与实际数据。
 

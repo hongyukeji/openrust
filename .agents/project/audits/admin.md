@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 独立工具表单、时区与批次通知 {#tool-notices}
+
+- 03.02、04.03、P07，基线 `4459a9b9f`。参考 [Filament 自定义页面](https://filamentphp.com/docs/5.x/navigation/custom-pages)、[表单组件](https://github.com/z-song/laravel-admin/blob/master/src/Widgets/Form.php)、[数据库通知](https://filamentphp.com/docs/5.x/notifications/database-notifications)和[框架的通知契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/notification.rs)。公开的 `Page::FORM` 复用动作的输入、校验器和页面区块。只读页面无提交接口。工具需查看及独立提交权，不建模型、表或新鉴权机制。
+- 从简中文档原样提取独立工具示例。`tests/admin_typed.py --prepare` 后 `cargo build --locked --features admin,blog,forum`，`tests/admin_typed.py <制品> <驱动> --typescript` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证 390px、条件必填、输入保留、非法键、页面开启后撤权、恢复、OpenAPI 3.1、独立类型化客户端。浏览器原生 Temporal 在纽约跳时拒绝、重复时刻双偏移选择，与上海、奥克兰相同 UTC 秒往返。未提供 Temporal 的环境仍可直接输入 UTC，未测真实系统输入法。
+- 修复通知后重编的制品 `--batches` 实测三库的 database 队列及 SQLite 搭配 `--redis` 隔离容器。独立 Worker 在框架批次终态回调内通知提交者，成功、失败、页面重载、收件人隔离、重复提交同一版本时拒绝过期写入、全部已读及 SQLite 插入通知失败后业务不重做。首次 PostgreSQL 消息列表报 500。`created_at` 是时间戳，`try_get::<String>` 仅接受文字列。改为经框架 `Value` 按驱动解码，三库对每条通知解析时间。只保存结果和批次编号，不发送外部消息。通知失败由框架记录，未验手动取消、强杀或主动补发。
+- 还原后重新构建 UI 与纯 API，三库 `tests/admin_databases.py --require-modules`，SQLite `tests/admin_install.py` 和 `tests/admin_relations.py --api-binary`。守卫 `--package openrust-admin` 全功能 62 通过 3 忽略，最小 49 通过 2 忽略，`--final-checks`、前端类型与构建、文档两基址各 6948 链接通过。首次纯 API 构建触及 32 GB 停线，守卫持锁清理 60658855936 字节，受影响的安装、三库与纯 API 构建重新执行。日志 `target/tmp/admin-relations/{b98-*,fixture98b,retry98-*,typed98-*,combined98,pure98,db98-*,install98,dual98,ui98,docs98}.log`。
+
 ## 2026-12-20 Shop 商品与两种宿主的消费者验收 {#shop-clients}
 
 - API.01、03～05，基线 `873d42181`，仅扩充隔离测试及实际消费示例。商品属于本次生成的 Shop 夹具，未向默认应用添加示例业务。商品和文章共享 `tests/admin_typescript.py`、`tests/fixtures/admin/session.mts`，使用 `admin:openapi`、`openapi-typescript`、严格 `tsc`、`openapi-fetch` 和 Node。设置 `ADMIN_CLIENT_DIR` 指向项目验收目录下已安装这些工具的客户端目录。
