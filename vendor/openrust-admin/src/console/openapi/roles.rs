@@ -2,7 +2,13 @@
 use super::{csrf_header, operation, query};
 use serde_json::{Value, json};
 
+mod groups;
 mod members;
+
+fn selection(id: &Value) -> Value {
+    json!({"type":"object","required":["ids"],"additionalProperties":false,
+        "properties":{"ids":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":id}}})
+}
 
 const ROLES: &str = "admin.roles.manage";
 const USERS: &str = "admin.users.manage";
@@ -108,4 +114,5 @@ pub(super) fn describe(doc: &mut Value) {
         "put":no_content(USERS),"delete":no_content(USERS)
     });
     members::describe(doc, &id, &pairs);
+    groups::describe(doc, &id, &pairs);
 }

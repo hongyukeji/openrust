@@ -103,8 +103,7 @@ pub(super) fn describe(doc: &mut Value, id: &Value, pairs: &Value) {
     let mut rename = no_content(USERS);
     rename["responses"]["409"] = json!({"description":"登录标识已存在"});
     paths["/roles/members/{user}"] = json!({"parameters":[user],"patch":body(rename,update)});
-    let bulk = json!({"type":"object","required":["ids"],"additionalProperties":false,
-        "properties":{"ids":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":id}}});
+    let bulk = super::selection(id);
     paths["/roles/members/{user}/suspension"]["parameters"] = json!([user]);
     for method in ["put", "delete"] {
         let mut op = no_content(USERS);

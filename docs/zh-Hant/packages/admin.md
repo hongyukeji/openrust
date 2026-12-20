@@ -105,6 +105,8 @@ Cargo 套件名為 `openrust-admin`，Rust 中使用 `openrust_admin`。從 `mod
 
 產生的用戶端從 `GET /roles/members` 的 `data.items` 取得成員，從 `meta` 取得分頁資訊。登入識別資料是選用欄位。未指派角色的前台帳號可能只顯示姓名，不傳回電子郵件。`POST /roles/members/lookup` 精確查詢只傳回操作者可維護的帳號。授予或撤銷角色後，重新讀取目錄和已選成員。建立帳號時從 `initial_roles` 選取初始角色，傳送額外登入識別資料前先檢查 `member_fields`。
 
+產生的用戶端包含分組管理與成員移轉介面。從 `data` 讀取分組陣列，先檢查 `meta` 是否存在再使用分頁。編輯時，請從提交內容及 `original` 快照中排除唯讀的 `id` 和 `members`。
+
 同時具有 `admin.organization.manage` 時，可在使用者管理選取組織、部門（含同組織下級）或職位，並展開編輯抽屜中的任職面板分配和移除職位。任職變更沿用 `PUT` 或 `DELETE /organization/members/{user}/{department}/{position}`，會影響依部門授權的資源。
 
 例如 `GET /roles/members?assignment=departments:5&group_id=3` 依部門和分組交叉篩選。`assignment` 也可為 `companies:1` 或 `positions:7`。每個帳號只計一次，`data.items[].assignments` 列出其全部任職，依 `data.organization` 解析名稱。沒有組織管理權限時目錄回傳 `organization: null`，省略任職欄位，嘗試依任職篩選回傳 403。

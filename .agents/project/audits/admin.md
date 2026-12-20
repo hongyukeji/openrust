@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 用户分组客户端 {#group-client}
+
+- API.03、API.05、02.01。`787f44666`。`admin:openapi` 导出分组及成员的九个操作，区分下拉选项与分页、提交字段与回读字段。沿用 `admin.users.manage` 和现有事务，不引入新的分组授权入口。
+- 在 `062783c86` 隔离源码通过 `scripts/build_guard.py` 运行 `cargo build --locked --features blog,forum` 及 `--features admin,blog,forum`。`tests/admin/role_contract.py <api> <driver>` 在 SQLite、MySQL 和 PostgreSQL 分别起两进程，用实际导出契约编译和执行 `role_client.mts`。三库均通过新建和重名拒绝、过期修改 409、选项无分页、候选与已选分页、加入分组后仍无角色且邮箱不可见、非空组删除拒绝、冲突转移双方保留及移出后转移成功、成员筛选和删除空组。`relations.py <ui> --api-binary <api>`、生成客户端联动、`--package openrust-admin`（62 通过、3 手动预览忽略）、`--final-checks`、三语文档构建及双路径检查均退出 0。并行 `787f44666` 只调整 Settings 测试及夹具，未计入本轮运行。见 `target/tmp/admin-relations/*126*.log`。
+- 这里验证默认邮箱身份和本地双进程，组织组合过滤、外部身份提供商和移动端令牌不计为本次验收。
+
 ## 2026-12-20 成员目录与前台账号 {#member-client}
 
 - API.03、API.05、02.01。基线 `ff3dc4d6d`。通过既有成员路由导出分页、精确账号查询、创建、更新、单个和批量启停；Excel 启用时导出勾选下载。目录字段与主机配置、可分配角色和当前权限相关，未开放新的账号查询入口。
