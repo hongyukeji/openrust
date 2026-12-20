@@ -178,7 +178,7 @@ Create a role in the dashboard. Select `admin.access` for users who need access 
 
 `GET /roles/{role}/candidates` returns IDs and names, excluding yourself and current members. This endpoint and `GET /roles/{role}/users` are relative to the admin API prefix. Both require `admin.users.manage` and accept `page` and `search` with the same `per_page` range and default as the member directory and `GET /organization/users`. Numeric input matches an exact ID. Other input searches names.
 
-Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
+Menu settings control labels, order, and up to four folder levels. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
 
 For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open User management or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
@@ -291,6 +291,10 @@ The bell opens your inbox. The account menu contains your profile, password, rec
 On a shared browser, each account has its own theme, accent color, sidebar style, collapsed state, layout, tab bar and breadcrumbs for each admin path. Choose **Restore defaults** in Preferences to reset your appearance and follow the site color and layout again. This does not change the site settings or another account. Without browser storage, changes last only for the current page.
 
 Drag groups or resources in the menu tree to reorder them. You can also select a resource and move it with the arrow buttons. Save after changing a label or group. Clear the group to restore the default grouping. Child pages such as Permissions and Positions follow their parent resource. Choose a sidebar, top menu or mixed layout in Preferences. The tab menu lets you pin the current page or close other unpinned tabs.
+
+Choose a resource and enter its group, then press Enter after each subfolder name. For example, `"group":"Operations","subgroups":["Content","Articles"]` places the entry under Operations → Content → Articles. A name can appear in separate branches, but only once along a path. Folders appear where their first visible member occurs. Empty folders are omitted. Child pages follow their resource. Saving a partial menu preserves the paths of omitted resources, including entries restricted to other roles.
+
+Run `./artisan migrate` to enable icons, labels by locale, visibility and an additional registered menu permission. For example, set `options` to `{"labels":{"en":"Library"},"icon":"tags","ability":"admin.media.view"}`. Other languages keep the default label. Both `hidden` and `disabled` remove an entry from normal navigation while preserving its settings. Menu managers can restore entries and clear their options in the editor. The editor itself stays available. Enforce access on the destination separately. Authorized users can still open a direct link. Clear display options before rolling back this migration.
 
 Search by name, group or resource key. Clear the search to reorder items. Search only filters the tree; saving still submits the entire draft. For `PUT /menus`, send the selected entries from `GET /menus` in their original order as `original`, and the edited order and labels as `items`. Both arrays must cover the same resource keys. Concurrent label, group or order changes return 409. Review the draft before discarding it and loading the latest menu. Older clients omitting `original` skip the conflict check.
 
@@ -603,6 +607,8 @@ Rebuild and migrate. Grant `admin.settings.site.view` to allow reading settings 
 `GET /settings` lists visible groups. After reading `GET /settings/site`, send the complete `data.values` as `original` and changed fields as `values` to `PATCH /settings/site`. Success returns 204. Changed or locked settings return 409. Reload and review the current values before saving again. Validation errors return 422.
 
 ## Activity log {#audit}
+
+With Activitylog enabled, open **Recent activity** from the account menu. `GET /me` reports availability in `personal_activity`. `GET /me/activity` always uses the signed-in member and rejects `actor` with 422. Members can read their own entries without the site-wide audit permission. Filter by module and status with `?module=blog-articles&status=200`. Date bounds and cursors work as in the activity log. Details link only to visible menu entries. The destination checks access again. The log stores a self-reported platform hint, never the complete user agent. Older entries may lack a platform or module. Module filters only match tagged entries.
 
 Select **Sign-in log** to see direct admin sign-ins. `GET /audit?event=admin.api.login&actor=1` filters by event name and actor ID. Both filters are optional. Keep them when requesting the next page. An actor ID filter excludes failed attempts with no identified actor.
 
