@@ -24,11 +24,12 @@ impl Resource for Entries {
             .sortable(),
         Field::new("page_slug", "单页标识").writable("nullable|string|max:80"),
         Field::new("page_layout", "内容版式")
-            .writable("nullable|string|in:standard,contact,job")
+            .writable("nullable|string|in:standard,contact,job,download")
             .options(&[
                 ("standard", "常规"),
                 ("contact", "公开联系方式"),
                 ("job", "公开招聘"),
+                ("download", "公开下载"),
             ]),
         Field::new("content", "正文")
             .kind(FieldType::Textarea)
@@ -97,6 +98,7 @@ impl Resource for Entries {
         )
         .filterable(),
         RelationSelect::media("attachment_ids", "私有附件", MediaKind::File, 8),
+        RelationSelect::media("download_ids", "审核后公开下载", MediaKind::File, 8),
     ];
     const HAS_MANY: &'static [HasMany] = &[HasMany {
         name: "attributes",

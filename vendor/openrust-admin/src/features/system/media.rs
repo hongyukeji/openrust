@@ -646,16 +646,20 @@ fn temporary_link(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let (_, row) = find(request).await?;
-        let name = row.try_get::<String>("name")?;
-        let path = row.try_get::<String>("path")?;
-        Ok(
-            crate::uploads::private_disk(&row.try_get::<String>("disk")?)?
-                .download(&path, Some(&name), HeaderMap::new())
-                .await?
-                .with_header("cache-control", "private, no-store")
-                .with_header("x-content-type-options", "nosniff"),
-        )
+        attachment(&row).await
     })
+}
+
+pub(crate) async fn attachment(row: &Row) -> Result<Response, HttpError> {
+    let name = row.try_get::<String>("name")?;
+    let path = row.try_get::<String>("path")?;
+    Ok(
+        crate::uploads::private_disk(&row.try_get::<String>("disk")?)?
+            .download(&path, Some(&name), HeaderMap::new())
+            .await?
+            .with_header("cache-control", "private, no-store")
+            .with_header("x-content-type-options", "nosniff"),
+    )
 }
 
 /// 只公开仍有发布引用的图片，不公开文件名、存储地址和其他附件。

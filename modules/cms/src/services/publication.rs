@@ -52,6 +52,9 @@ pub(super) fn parse(row: &Row) -> Result<Value, HttpError> {
 }
 
 pub(super) fn layout_preview(snapshot: &Value) -> Result<Option<Block>, HttpError> {
+    if snapshot["page_layout"] == "download" {
+        return super::downloads::preview(snapshot);
+    }
     match super::vacancy::Vacancy::read(snapshot)? {
         Some(job) => job.preview().map(Some),
         None => super::contact::preview(snapshot),
@@ -98,6 +101,7 @@ pub(crate) async fn decide(
             .clone_query()
             .select([
                 "entry_id",
+                "editor_id",
                 "snapshot",
                 "review_state",
                 "publish_at",
@@ -122,6 +126,12 @@ pub(crate) async fn decide(
         if !reviews::archive(row.try_get::<i64>("entry_id")?).await? {
             return Err(openrust::abort(409).into());
         }
+        super::downloads::sync(
+            row.try_get::<i64>("entry_id")?,
+            row.try_get::<i64>("editor_id")?,
+            &super::downloads::files(&snapshot)?,
+        )
+        .await?;
         data = data
             .set("review_state", "published")
             .set("publication_context", openrust::database::Value::Null);
@@ -146,8 +156,17 @@ pub(crate) async fn decide(
     Ok(())
 }
 
-pub(crate) async fn withdraw(query: Builder<'static>, input: ActionInput) -> Result<(), HttpError> {
+pub(crate) async fn withdraw(
+    mut query: Builder<'static>,
+    input: ActionInput,
+) -> Result<(), HttpError> {
     let actor = input.actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+    let row = query
+        .clone_query()
+        .select(["entry_id", "editor_id"])
+        .first_row()
+        .await?
+        .ok_or(HttpError::NotFound)?;
     if query
         .r#where("review_state", "=", "published")
         .update(
@@ -161,7 +180,12 @@ pub(crate) async fn withdraw(query: Builder<'static>, input: ActionInput) -> Res
     {
         return Err(openrust::abort(409).into());
     }
-    Ok(())
+    super::downloads::sync(
+        row.try_get::<i64>("entry_id")?,
+        row.try_get::<i64>("editor_id")?,
+        &Default::default(),
+    )
+    .await
 }
 
 // 对访客仅投影已审核的公开字段，严禁将完整修订或后台字段直接序列化。

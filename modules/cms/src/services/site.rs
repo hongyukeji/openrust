@@ -89,6 +89,14 @@ fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     if data.get("job").is_none() {
         data["job"] = Value::Null;
     }
+    data["downloads"] = json!(
+        super::downloads::files(&snapshot)?
+            .into_iter()
+            .map(|(id, name)| json!({"id":id,"name":name}))
+            .collect::<Vec<_>>()
+    );
+    data["entry_id"] = json!(row.try_get::<i64>("entry_id")?);
+    data["revision"] = json!(row.try_get::<i64>("revision")?);
     data["contact"] = super::contact::projection(&snapshot)?;
     data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);
     Ok(data)

@@ -65,7 +65,8 @@
       "section_id": "Site section",
       "attachment_ids": "Private attachments",
       "page_slug": "Page slug",
-      "page_layout": "Content layout"
+      "page_layout": "Content layout",
+      "download_ids": "Files available for download after approval"
     },
     "attributes": {
       "label": "Field values",
@@ -96,7 +97,9 @@
       "job": "Add location, opens_at and closes_at to the job listing.",
       "location": "Enter a single-line location of up to 160 characters.",
       "window": "The closing time must be after the opening time.",
-      "article": "Leave the page slug empty for a job listing."
+      "article": "Leave the page slug empty for a job listing.",
+      "downloads": "For public downloads, select the download layout, leave the page slug blank and choose at least one file.",
+      "private": "Remove private attachments from the download list."
     },
     "actions": {
       "restore": {
@@ -114,7 +117,8 @@
       "page_layout": {
         "standard": "Standard",
         "contact": "Public contact details",
-        "job": "Public job listing"
+        "job": "Public job listing",
+        "download": "Public downloads"
       }
     },
     "contact": {

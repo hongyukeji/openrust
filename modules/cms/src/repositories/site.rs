@@ -60,13 +60,27 @@ pub(crate) async fn layout(id: i64) -> DatabaseResult<Option<Row>> {
 pub(crate) async fn article(id: i64) -> DatabaseResult<Option<Row>> {
     visible(None)?
         .r#where("entry_id", "=", id)
-        .select(["entry_id", "snapshot", "reviewed_at"])
+        .use_write_pdo()
+        .select([
+            "entry_id",
+            "editor_id",
+            "revision",
+            "snapshot",
+            "reviewed_at",
+        ])
         .first_row()
         .await
 }
 pub(crate) async fn page(slug: &str) -> DatabaseResult<Option<Row>> {
     visible(Some(slug))?
-        .select(["entry_id", "snapshot", "reviewed_at"])
+        .use_write_pdo()
+        .select([
+            "entry_id",
+            "editor_id",
+            "revision",
+            "snapshot",
+            "reviewed_at",
+        ])
         .first_row()
         .await
 }

@@ -824,6 +824,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 用 `RelationSelect::media` 關聯媒體庫中的圖片 `MediaKind::Image`、圓形單頭像 `Avatar` 或檔案 `File`。上例中，API 用一個編號或 `null` 表示 `cover_id`，用最多八個不重複的編號表示 `attachment_ids`，按編號升冪回傳。上限為 1 時單選，2 至 100 時多選。關聯儲存在媒體參照表中，文章表無需新增欄位。資源路徑與欄位名稱合計最多 76 個字元，使用後請保持穩定。
 
+發佈檔案時，在儲存交易中使用 `RelationSelect::media_snapshot::<R>` 記錄作者的檔案編號和名稱。審核時鎖定內容，在同一交易中用 `sync_publication::<R>` 同步線上引用，撤稿傳入空集合。公開控制器須先驗證內容可見性、目前修訂與核准的檔案編號，再以原作者編號呼叫 `download_published::<R>`。參見 [CMS 下載](./cms.md#downloads)。
+
 授予 `admin.media.view` 後可選用本人的檔案。新增上傳還需要 `admin.media.upload`。上傳後檔案立即進入私有媒體庫，取消草稿也會保留。儲存草稿時在同一交易內更新參照，移入資源回收筒仍保留參照。解除關聯或永久刪除草稿只釋放相關參照，檔案仍在媒體庫中。僅由草稿參照的圖片無法透過公開品牌網址存取。若選用已公開的品牌圖片，它仍然公開。
 
 目標資源宣告 `Tree` 後，分類選擇器會逐層載入。`GET /blog-articles/options/category_id?parent=0` 取得根節點，將 `parent` 換成有權查看的分類編號即可取得下一層。點名稱選取分類，點右側箭頭展開下層，透過路徑返回上層。`has_children` 僅計可見子項。輸入關鍵字可跨層搜尋。獨立用戶端省略 `parent` 時仍是平面分頁，指定時 `search` 只篩選當層。父項不存在或不可見回傳 404，向一般標籤傳入 `parent` 回傳 422。

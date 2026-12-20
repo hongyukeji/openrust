@@ -1196,3 +1196,88 @@ async fn jobs_filter_the_approved_window_before_listing_and_keep_notes_private()
         .assert_ok()
         .assert_see_html("Developer");
 }
+
+#[tokio::test]
+async fn downloads_require_a_live_approved_revision_and_exclude_private_files() {
+    let mut app = Box::pin(configured_site::<true>()).await;
+    let author = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,name,email,password) SELECT 2,'Reviewer','contact@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    app.artisan(["admin:user", "2"]).await.assert_successful();
+    let reviewer = Client::login(&mut app, "contact@example.test").await;
+
+    db.statement("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) VALUES (1,1,'guide.pdf','one.pdf','application/pdf',20),(2,1,'note.pdf','two.pdf','application/pdf',10),(3,2,'other.pdf','three.pdf','application/pdf',30)",&[]).await.unwrap();
+    let model = create(&mut app,&author,"cms-models",json!({"title":"Documents","handle":"documents","attributes":[{"handle":"note","label":"Note","kind":"text"}]})).await;
+    let draft = |id: i64| json!({"title":"Guide","model_id":model,"page_layout":"download","content":"Files","attachment_ids":[2],"download_ids":[id]});
+    for invalid in [2, 3] {
+        app.call(author.request("POST", "cms-entries", draft(invalid)))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    let key = create(&mut app, &author, "cms-entries", draft(1)).await;
+    let entry = format!("cms-entries/{key}");
+    let url = format!("/cms/entries/{key}");
+    let link = format!("{url}/revisions/2/downloads/1");
+    app.call(author.request(
+        "POST",
+        &format!("{entry}/actions/submit"),
+        json!({"versions":{key.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.get(&link).await.unwrap().assert_status(404);
+    let list = app
+        .call(reviewer.request("GET", "cms-reviews", json!({})))
+        .await
+        .unwrap();
+    let review = list.json()["data"][0]["id"].as_i64().unwrap();
+    let action = |name: &str, version: i64| {
+        reviewer.request(
+            "POST",
+            &format!("cms-reviews/{review}/actions/{name}"),
+            json!({"versions":{review.to_string():version}}),
+        )
+    };
+    app.call(action("publish", 1)).await.unwrap().assert_ok();
+    app.call(author.request(
+        "PATCH",
+        &entry,
+        json!({"versions":{key.to_string():2},"page_layout":"standard","download_ids":[]}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.get(&url)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html(&link)
+        .assert_see_html("guide.pdf")
+        .assert_dont_see_html("note.pdf");
+    for denied in [
+        "2/downloads/2",
+        "2/downloads/3",
+        "1/downloads/1",
+        "2/downloads/01",
+    ] {
+        app.get(&format!("{url}/revisions/{denied}"))
+            .await
+            .unwrap()
+            .assert_status(404);
+    }
+    app.call(author.request("DELETE", "media/1", json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    app.call(action("withdraw", 2)).await.unwrap().assert_ok();
+    app.get(&link).await.unwrap().assert_status(404);
+    app.get(&url).await.unwrap().assert_status(404);
+}

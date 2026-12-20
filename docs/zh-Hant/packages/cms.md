@@ -197,6 +197,25 @@ Content-Type: application/json
 
 工作地區和起訖時間會在作者與審核人的詳細資料中預覽。審核發佈後，從開放時刻起，職缺顯示於網站清單及所屬欄目中。到達截止時刻立即隱藏，詳細頁和公開介面均回傳 404。兩個時間必須精確到秒且截止晚於開放。有效期內，公開介面的 `data.job` 只包含以上三個欄位。請勿讓反向代理快取這些回應。
 
+## 發佈下載檔案 {#downloads}
+
+開啟 `CMS_WEB=true`。作者在[媒體庫](./admin.md)上傳檔案，在內容中選擇公開下載，單頁識別碼留空。選擇自己的 1 至 8 個檔案放入 `download_ids`。內部資料放入 `attachment_ids`。兩組不能重疊。以下範例使用模型 3 和作者自己的檔案編號。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "download",
+  "title": "Release notes",
+  "content": "Documentation",
+  "download_ids": [21],
+  "attachment_ids": [22]
+}
+```
+
+作者與審核者在詳細資料預覽中核對檔名和編號。審核通過後，訪客從文章頁下載。網址 `/cms/entries/{entry}/revisions/{revision}/downloads/{file}` 只接受目前公開修訂中核准的編號。公開 API 不列出檔案。修改草稿不影響已發佈的下載，刪除仍被線上引用的檔案會回傳 409。撤稿或換版後舊網址回傳 404。還原歷史修訂需要保留原檔並重新審核。已下載的副本無法撤回。
+
 ## 新增與移動 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 與 `delete`，每項均以 `cms.section.` 開頭。每個帳號只能管理自己的欄目。向 `POST /cms-sections` 提交以下內容。名稱必填，最多 100 個字元。簡介可留空，最多 500 個字元。

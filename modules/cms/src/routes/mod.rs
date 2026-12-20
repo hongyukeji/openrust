@@ -18,5 +18,11 @@ pub(crate) fn web(route: &mut Router) {
     route
         .get("/cms/entries/{entry}", site::article)
         .name("cms.article");
+    route
+        .get(
+            "/cms/entries/{entry}/revisions/{revision}/downloads/{file}",
+            site::download,
+        )
+        .name("cms.download");
     route.get("/cms/pages/{slug}", site::page).name("cms.page");
 }

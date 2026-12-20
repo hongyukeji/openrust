@@ -74,3 +74,17 @@ pub(crate) fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         render(request, "cms::page", data).await
     })
 }
+
+pub(crate) fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let id = |name: &str| -> Result<i64, HttpError> {
+            let raw = request.route(name).ok_or(HttpError::NotFound)?;
+            let id = number(raw)?;
+            if id.to_string() != raw {
+                return Err(HttpError::NotFound);
+            }
+            Ok(id)
+        };
+        crate::services::downloads::download(id("entry")?, id("revision")?, id("file")?).await
+    })
+}

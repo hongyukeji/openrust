@@ -1,4 +1,5 @@
 mod contact;
+pub(crate) mod downloads;
 pub(crate) mod models;
 pub(crate) mod publication;
 pub(crate) mod relations;

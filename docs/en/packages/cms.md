@@ -197,6 +197,25 @@ Run `./artisan module:migrate Cms --force`. Add a text field named `location` an
 
 Authors and reviewers can preview the location and both times on the record. Once approved and published, the job appears in the site and section lists at the opening time. At the closing time it disappears and both the detail page and public endpoint return 404. Use second precision and set the closing time after the opening time. While the listing is active, `data.job` exposes only the three fields above. Keep these responses out of reverse proxy caches.
 
+## Publish downloadable files {#downloads}
+
+Set `CMS_WEB=true`. Upload files to the [media library](./admin.md), select the download layout and leave the page slug blank. Select one to eight of your files in `download_ids`. Keep internal documents in `attachment_ids`. The two selections must be disjoint. This example uses model 3 and files owned by the author.
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "download",
+  "title": "Release notes",
+  "content": "Documentation",
+  "download_ids": [21],
+  "attachment_ids": [22]
+}
+```
+
+The author and reviewer can check file names and IDs in the preview. After approval, visitors can download files from the article. The URL `/cms/entries/{entry}/revisions/{revision}/downloads/{file}` accepts only approved files on the current public revision. The public API omits the files. Draft edits leave published downloads intact. Deleting a file used by a live revision returns 409. Replacing or withdrawing that revision makes old URLs return 404. Restoring a previous revision requires the originals and a new review. Copies already downloaded cannot be recalled.
+
 ## Create and move sections {#sections}
 
 Grant `cms.section.view_any`, `view`, `create`, `update` and `delete` as needed, prefixing each with `cms.section.`. Accounts manage only their own sections. Send the following to `POST /cms-sections`. A title is required and may contain up to 100 characters. The optional description accepts up to 500 characters.

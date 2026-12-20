@@ -20,6 +20,13 @@
         </dl>
     @endif
     <div class="copy">{{ $content }}</div>
+    @if ($downloads)
+    <ul>
+        @foreach ($downloads as $download)
+        <li><a download href="{{ request()->getBaseUrl() }}{{ route('cms.download', ['entry' => $entry_id, 'revision' => $revision, 'file' => $download['id']], false) }}">{{ $download['name'] }}</a></li>
+        @endforeach
+    </ul>
+    @endif
 </main>
 </body>
 </html>

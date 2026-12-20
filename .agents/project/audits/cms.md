@@ -29,7 +29,7 @@
 | CMS-03.02 | 产品 | 待验 | 拒非授权媒体，不涉及交易订单，需补正常与失败实测。 |
 | CMS-03.03 | 案例 | 待验 | 产品撤下后不泄露旧链接，需补正常与失败实测。 |
 | CMS-03.04 | 招聘 | 功能通过 | [招聘信息](#jobs)核对地区、起止时间、审核、公开时间、缓存与分页前过滤。 |
-| CMS-03.05 | 下载等 | 待验 | 拒越界文件、撤稿后旧下载地址及未发布附件，需补正常与失败实测。 |
+| CMS-03.05 | 下载等 | 功能通过 | [下载与撤回](#downloads)核验白名单、附件摘要、权限、修订切换、丢失文件回滚和恢复。 |
 | CMS-04.01 | 关于我们 | 功能通过 | [前台实测](#site)独立单页、草稿隔离、重复路径及三库并发创建。 |
 | CMS-04.02 | 联系方式 | 功能通过 | [联系方式](#contact)核对草稿与审核预览、公开页面、输入拒绝与隐私。 |
 | CMS-04.03 | 服务协议 | 功能通过 | [前台实测](#site)服务协议三次发布，越权及过期写拒绝，历史内容与恢复结果回读。 |
@@ -187,3 +187,10 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - 守卫 `admin-forum-final`，隔离源码 `cargo fmt -p module-cms`、单独格式化宏发现的迁移、`cargo test --locked -p module-cms` 集成 11/11、`cargo build --locked -p openrust --features admin,blog,cms,forum`、`--final-checks` 退出 0。新增 `jobs_filter_the_approved_window_before_listing_and_keep_notes_private`，覆盖未审、未开放、截止、同刻、反向、非法日期、缺项、与单页冲突、审核预览及 HTML 转义。
 - `admin-rel-pages`，双实例、临时 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7，后两者经 `scripts/fixtures/{mysql,postgres}_acceptance.py`。网站与 API 同时开启，作者录入 Designer、工作地区、两个 UTC 时间和内部备注，另一人直接读取草稿 404。送审发布后改标题不改公开版。开放前和截止后栏目、详情、公开 API 均 404，索引排除岗位。实时时钟跨过开放时刻，两实例读回已审核标题、转义地区和起止值，私有备注不可见，200 响应带 no-store。SQLite 另用 390、1280 宽 Chromium 及 `config:cache`，截止后原页面重新加载 404。首次两进程共用缓存端口导致第二进程启动失败，改为先启普通实例再为第二实例生成配置缓存，两个端口复测通过。
 - `admin-forms-final` 三库各验 CMS 单独迁移 16 项、6 张表，写入栏目后重跑保留数据，隔离库回滚至空再迁移，联系方式审批、恢复与版式切换通过。`admin-modules-docs` 三语内容、构建、两基址各 7095 个链接与模块页面 60 次检查通过。最终命令退出 0，分块体积提示仍在。日志在 `target/tmp/admin-relations/` 下 `cases174`、`compile174`、`window174-*`、`warmFixed174-sqlite`、`migrate174-*`、`contact174-*`、`strict174`、`docs174`。未验外部 CDN、跨机时钟差、实体手机或真实搜索引擎收录。
+
+## 2026-12-20 下载与撤回 {#downloads}
+
+- 基线 `57f535270`，隔离源码。CMS 的 `services/{versions,publication,downloads}.rs` 和 Admin 的 `RelationSelect` 共用现有私有媒体库。审核通过才在同一事务写入独立的线上引用。内部附件和公开文件不允许重叠。无需新增迁移或依赖。
+- `admin-forum-final` 守卫运行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked -p module-cms` 12/12、`cargo test --locked -p openrust-admin --test access --test session` 62 通过，3 个手工预览未执行。新增 `downloads_require_a_live_approved_revision_and_exclude_private_files` 覆盖作者、审核人、匿名访客及撤回。全仓 `--final-checks` 格式与严格 Clippy 通过。合入独立数据库测试提交 `c4fc0c6a5` 后在隔离快照复跑通过，见 `strict177.log`。
+- `admin-rel-pages` 双实例 HTTP，临时 SQLite、`scripts/fixtures/mysql_acceptance.py` MySQL 8.4.13、`postgres_acceptance.py` PostgreSQL 18.7。真实 Artisan 迁移、授权。作者上传两个文件，另一人上传一个。无选择、重叠、单页、错误版式及他人文件 422。访客未审、私有、他人、前导零、未知和非当前修订均 404。审核后修订 2 以附件返回 avatar.png，SHA-256 为 `431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460`，带 no-store、nosniff，公开 API 未列出文件名。作者改草稿后仍可下载，删原件 409。换版后旧链接 404。恢复并发布修订 6，摘要相同，撤稿后 404，无残余线上引用。另测待审新文件解除草稿引用后删除，发布 404，审核仍待处理且旧下载有效，三库均通过。
+- SQLite Chromium 390、1280 宽均实点下载并核对文件名与字节，无横向溢出。品牌图入口 404。`admin-modules-docs` 三语内容、构建、两基址各 7101 个导航锚点及 60 次模块页检查通过。以上命令退出 0，构建保留分块体积提示。日志在 `target/tmp/admin-relations/` 下 `compile175`、`download175-*`、`downRollback175-*`、`downUI175-sqlite`、`test176`、`suite176`、`strict176`、`docs176`。未验实体手机、CDN 和远程对象存储。

@@ -237,6 +237,122 @@ impl RelationSelect {
         link.existing::<R>(&db, change.id).await
     }
 
+    /// 在资源写事务内冻结本人的文件编号和原文件名，不产生对外地址。
+    pub async fn media_snapshot<R: Resource>(
+        change: &super::Change,
+        field: &str,
+    ) -> Result<BTreeMap<i64, String>, HttpError> {
+        let ids = Self::media_ids::<R>(change, field).await?;
+        let (link, _) = Self::publication::<R>(field, change.id)?;
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let rows = (link.scope)(&change.actor)?
+            .where_in("id", bindings(&ids))
+            .order_by("id")
+            .select(["id", "name"])
+            .lock_for_update()
+            .get_rows()
+            .await?;
+        if rows.len() != ids.len() {
+            return Err(error(field));
+        }
+        rows.into_iter()
+            .map(|row| Ok((row.try_get::<i64>("id")?, row.try_get::<String>("name")?)))
+            .collect()
+    }
+
+    fn publication<R: Resource>(
+        field: &str,
+        record: i64,
+    ) -> Result<(&'static Self, String), HttpError> {
+        let link = R::SELECTS
+            .iter()
+            .find(|s| s.name == field && matches!(s.link, Link::Media { .. }))
+            .ok_or_else(|| error("media"))?;
+        // 独立于可变草稿和设置图片。@ 前缀不会被品牌图片入口读取。
+        let key = format!("@p:{}:{}:{record}", R::PATH, link.name);
+        if record <= 0 || key.len() > 100 {
+            return Err(error("media"));
+        }
+        Ok((link, key))
+    }
+
+    /// 在持有发布记录锁的事务内替换线上引用。撤稿传空集合，不影响草稿引用。
+    pub async fn sync_publication<R: Resource>(
+        field: &str,
+        record: i64,
+        owner: i64,
+        files: &BTreeMap<i64, String>,
+    ) -> Result<(), HttpError> {
+        use openrust::support::facades::Db;
+        let (link, key) = Self::publication::<R>(field, record)?;
+        if !files.is_empty() {
+            let Link::Media { max, .. } = link.link else {
+                return Err(error("media"));
+            };
+            if files.len() > max {
+                return Err(error("media"));
+            }
+            let rows = (link.scope)(&json!(owner))?
+                .where_in(
+                    "id",
+                    files.keys().copied().map(Into::into).collect::<Vec<_>>(),
+                )
+                .select(["id", "name"])
+                .order_by("id")
+                .lock_for_update()
+                .get_rows()
+                .await?;
+            if rows.len() != files.len() {
+                return Err(bad_record());
+            }
+            for row in rows {
+                if files.get(&row.try_get::<i64>("id")?) != Some(&row.try_get::<String>("name")?) {
+                    return Err(bad_record());
+                }
+            }
+        }
+        Db::table(MEDIA_REFS)?
+            .r#where("settings_group", "=", key.as_str())
+            .delete()
+            .await?;
+        if !files.is_empty() {
+            let refs = files
+                .keys()
+                .map(|id| {
+                    Values::new()
+                        .set("settings_group", key.as_str())
+                        .set("field_name", id.to_string())
+                        .set("media_id", *id)
+                })
+                .collect::<Vec<_>>();
+            Db::table(MEDIA_REFS)?.insert_values(&refs).await?;
+        }
+        Ok(())
+    }
+
+    /// 调用方先验证当前发布版本与可见范围。这里只返回属于发布人且仍有线上引用的文件。
+    pub async fn download_published<R: Resource>(
+        field: &str,
+        record: i64,
+        owner: i64,
+        media: i64,
+    ) -> Result<Response, HttpError> {
+        let (link, key) = Self::publication::<R>(field, record)?;
+        let mut refs = openrust::support::facades::Db::table(MEDIA_REFS)?
+            .r#where("settings_group", "=", key)
+            .select(["media_id"]);
+        let row = (link.scope)(&json!(owner))?
+            .use_write_pdo()
+            .r#where("id", "=", media)
+            .where_in_sub("id", &mut refs)?
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        crate::media::attachment(&row).await
+    }
+
     async fn existing<R: Resource>(
         &self,
         db: &Connection,

@@ -1854,3 +1854,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 在 `1f40929d8` 后使用 macOS 和独立 SQLite，按 `admin,activitylog` 构建宿主。`tests/admin_install.py --binary target/tmp/admin-core/cargo-target/debug/main --activitylog --preview 18759` 验证迁移和直接登录。浏览器进入 `/admin/audit`，配合独立 HTTP 客户端产生 24 条记录，分页 20 和 4 条，末页下一页禁用。纯 `admin-api` 制品通过 `--api-only` 验收，审计接口 404，无审计迁移。
 
 `cargo test -q --locked -p openrust-admin --features activitylog` 及追加 `--no-default-features` 各通过 13 项，手动预览各跳过 1 项。验证匿名失败、登录和退出身份、拒绝写入的状态码、分页、其他日志组隔离、敏感字段排除和撤权 403。删除测试日志表后仍可更新并回读资料。操作日志在业务响应生成后写入，存储故障交由异常报告器处理。未验 MySQL、PostgreSQL 和缓冲落盘。普通依赖默认 441，单开后台或审计各 442，同时启用 443。工作区格式、严格 Clippy、审计组合严格 Clippy、前端生产构建和三语正文通过。
+
+## 2026-12-20 发布修订的媒体引用
+
+在 `57f535270` 上扩展 `openrust_admin::RelationSelect` 的文件快照、线上引用和下载。调用方锁定记录、决定可见范围，框架核验原主、文件和引用并复用私有磁盘。Admin access 与 session 62 项通过，手工预览 3 项保留。见 [CMS 实际消费者及三库验证](cms.md#downloads)。

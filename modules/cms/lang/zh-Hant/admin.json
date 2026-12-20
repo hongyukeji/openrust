@@ -65,7 +65,8 @@
       "section_id": "所屬欄目",
       "attachment_ids": "私人附件",
       "page_slug": "單頁識別碼",
-      "page_layout": "內容版式"
+      "page_layout": "內容版式",
+      "download_ids": "審核後公開下載"
     },
     "attributes": {
       "label": "欄位值",
@@ -96,7 +97,9 @@
       "job": "請填寫工作地區 location、開放時間 opens_at 和截止時間 closes_at。",
       "location": "工作地區請填寫不超過 160 個字元的單行文字。",
       "window": "截止時間必須晚於開放時間。",
-      "article": "徵才資訊請將單頁識別碼留空。"
+      "article": "徵才資訊請將單頁識別碼留空。",
+      "downloads": "請選擇公開下載版式，將單頁識別碼留空並至少選擇一個公開檔案。",
+      "private": "私有附件不能同時作為公開下載。"
     },
     "actions": {
       "restore": {
@@ -114,7 +117,8 @@
       "page_layout": {
         "standard": "一般",
         "contact": "公開聯絡方式",
-        "job": "公開徵才"
+        "job": "公開徵才",
+        "download": "公開下載"
       }
     },
     "contact": {

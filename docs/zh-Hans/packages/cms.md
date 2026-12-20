@@ -197,6 +197,25 @@ Content-Type: application/json
 
 工作地区和起止时间会在作者与审核人的详情中预览。审核发布后，从开放时刻起，岗位出现在网站列表及所属栏目中。到达截止时刻立即隐藏，详情页和公开接口均返回 404。两个时间必须精确到秒且截止晚于开放。有效期内，公开接口的 `data.job` 只包含以上三个字段。请勿让反向代理缓存这些响应。
 
+## 发布下载文件 {#downloads}
+
+开启 `CMS_WEB=true`。作者在[媒体库](./admin.md)上传文件，在内容里选择公开下载，单页标识留空。选择本人 1 至 8 个文件放入 `download_ids`。内部资料放入 `attachment_ids`。两组不能重叠。以下示例使用模型 3 和作者自己的文件编号。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "download",
+  "title": "Release notes",
+  "content": "Documentation",
+  "download_ids": [21],
+  "attachment_ids": [22]
+}
+```
+
+作者和审核人在详情预览中核对文件名和编号。审核通过后，访客从文章页下载。地址 `/cms/entries/{entry}/revisions/{revision}/downloads/{file}` 只接受当前公开修订中获批的编号。公开 API 不列出文件。修改草稿不改变已发布的下载，仍被线上引用的文件删除时返回 409。撤稿或换版后旧地址返回 404。恢复历史修订需要保留原件并重新审核。已下载的副本无法撤回。
+
 ## 新建与移动 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 和 `delete`，每项均以 `cms.section.` 开头。每个账号只能管理自己的栏目。向 `POST /cms-sections` 提交以下内容。名称必填，最多 100 个字符。简介可留空，最多 500 个字符。
