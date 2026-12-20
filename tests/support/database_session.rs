@@ -1,0 +1,134 @@
+//! 为真实进程验收分配独立数据库。只接受本次夹具的 URL，不读取开发环境的数据库连接。
+use super::service;
+use acceptance::{Scratch, run, source};
+use std::{env, fs, path::Path, process::Command};
+
+pub fn isolated(test: &str, engine: &str, body: impl FnOnce()) {
+    assert!(matches!(engine, "mysql" | "postgres"));
+    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(test) {
+        body();
+        return;
+    }
+    let log = Scratch::new("fixture");
+    let output = log.path().join("result");
+    let mut cmd = if cfg!(windows) {
+        let mut c = Command::new("py");
+        c.arg("-3");
+        c
+    } else {
+        Command::new("python3")
+    };
+    let status = run(
+        cmd.current_dir(source())
+            .args([
+                "-B",
+                &format!("scripts/fixtures/{engine}_acceptance.py"),
+                "--",
+            ])
+            .arg(env::current_exe().unwrap())
+            .args(["--exact", test, "--nocapture"])
+            .env("OPENRUST_FIXTURE_CASE", test)
+            .stdout(fs::File::create_new(&output).unwrap()),
+        900,
+    );
+    let result = fs::read_to_string(output).unwrap();
+    print!("{result}");
+    assert!(status.success() && result.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"));
+}
+
+pub struct Database {
+    pub driver: &'static str,
+    database: String,
+    external: Option<(String, String)>,
+}
+impl Database {
+    pub fn new(driver: &'static str, root: &Path) -> Self {
+        let (key, port, prefix) = match driver {
+            "sqlite" => {
+                let path = root.join("db.sqlite");
+                fs::File::create_new(&path).unwrap();
+                return Self {
+                    driver,
+                    database: path.to_str().unwrap().to_owned(),
+                    external: None,
+                };
+            }
+            "mysql" => ("MYSQL", 3306, "mysql://root:"),
+            "pgsql" => ("POSTGRES", 5432, "postgresql://acceptance:"),
+            _ => unreachable!(),
+        };
+        assert_eq!(env::var(format!("REQUIRE_{key}")).as_deref(), Ok("1"));
+        let id = env::var(format!("ACCEPTANCE_{key}_CONTAINER")).unwrap();
+        assert!(
+            service::inspect(&id, "Config.Labels")["org.openrust.acceptance.run"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty())
+        );
+        service::check_tmpfs(&id);
+        let address = service::address(&id, port);
+        let url = env::var(format!("TEST_{key}_URL")).unwrap();
+        assert!(
+            url.starts_with(prefix) && url.ends_with(&format!("@{address}/acceptance_fixture"))
+        );
+        Self {
+            driver,
+            database: "acceptance_fixture".into(),
+            external: Some((id, url)),
+        }
+    }
+    pub fn configure(&self, cmd: &mut Command) {
+        cmd.env_remove("DATABASE_URL")
+            .env_remove("DB_URL")
+            .env("DB_CONNECTION", self.driver)
+            .env("DB_DATABASE", &self.database);
+        if let Some((_, url)) = &self.external {
+            cmd.env("DB_URL", url);
+        }
+    }
+    /// 单列只读查询，返回每一行的原始文本，供队列载荷与持久化状态核对。
+    pub fn column(&self, sql: &str) -> Vec<String> {
+        assert!(sql.starts_with("SELECT ") && !sql.contains(';'));
+        let Some((id, _)) = &self.external else {
+            let db = rusqlite::Connection::open_with_flags(
+                &self.database,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            return db
+                .prepare(sql)
+                .unwrap()
+                .query_map([], |row| {
+                    use rusqlite::types::ValueRef;
+                    Ok(match row.get_ref(0)? {
+                        ValueRef::Integer(i) => i.to_string(),
+                        ValueRef::Text(s) => str::from_utf8(s).unwrap().to_owned(),
+                        _ => panic!("预期文本或整数列"),
+                    })
+                })
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+        };
+        let script = if self.driver == "pgsql" {
+            r#"PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1""#
+        } else {
+            r#"MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4 --batch --raw --skip-column-names "$MYSQL_DATABASE" -e "$1""#
+        };
+        let tmp = Scratch::new("db-column");
+        let out = tmp.path().join("output");
+        assert!(
+            run(
+                Command::new("docker")
+                    .args(["exec", id, "sh", "-ec", script, "sh", sql])
+                    .stdout(fs::File::create_new(&out).unwrap()),
+                45
+            )
+            .success()
+        );
+        fs::read_to_string(out)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}

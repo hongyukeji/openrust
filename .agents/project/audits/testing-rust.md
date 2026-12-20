@@ -217,3 +217,12 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 - macOS arm64，在 `f61ab4e43` 叠加本批。原脚本 a/b/c 逐组通过，Rust 独立 3/3，删除原脚本后连同 SQLite、MySQL、PostgreSQL 和翻译 Worker 复跑 7/7，耗时 27.06 秒。逐次核对 Artisan 退出码、请求数量、事件顺序和错误脱敏，并比对旧入口 40、70、46 行完整事件日志的 SHA-256。
 - DeepL、LibreTranslate、腾讯、阿里云、百度、Azure、Google 使用本机回环夹具。覆盖语言映射、表单、签名、业务错误、307、超时、凭据不写入配置缓存、OAuth 失败、刷新与复用。没有向供应商发请求，未实测外部账户或其他平台。
 - 独立格式、全功能严格 Clippy、Rust 1.99 锁定全目标测试编译及守卫全仓最终检查通过。原清单余 108 个，另有新增的 Admin 用例。
+
+### 扩展停用、自定义驱动和短信跨进程验收（2026-12-20）
+
+[复跑步骤](../../../tests/README.md#自定义驱动与扩展停用)。macOS arm64，Rust 1.99，锁文件构建。旧的三个 Python 入口均使用同一隔离源码和本机 Docker 夹具对照。未向真实短信服务发请求。
+
+- `extensions/extension_queue_redis.py` → `extension_queue`。先独立构建 main，再用 Cargo 测试清单产出的 main 复跑。三种未完任务都阻止 `uninstall:sms`，任务内容与分值、SQLite 业务行、清单和环境配置不变。只剩通知令牌时进入故障注入的依赖树预检，令牌仍在。
+- `extensions/driver_extensions_acceptance.py` → `custom_providers`。四次独立进程在配置缓存前后各走 HTTP 和 Artisan，存储计数连续、URL 与短信单次收据一致，缓存后的错误端点未生效。
+- `extensions/driver_extensions_workers.py` → `provider_workers`。SQLite 文件缓存、MySQL 8.4.13 Redis 缓存、PostgreSQL 18.7 数据库缓存，分别走 database 和 Redis 8 队列。每组两次即时发送、四次派发和四个独立 Worker，核对消息 UUIDv7、凭据隔离、队列清空、没有短信专用表。共享的 sms_worker.py 和 mock.py 仍有其他调用方，未计入本批。
+- 在 `a9728fc48` 叠加本批，移除原调用入口后 5/5 通过，复用缓存 22.00 秒。独立格式、全功能严格 Clippy、最低工具链锁定测试编译和守卫全仓最终检查通过。并发构建期间触及 32 GB，守卫清理后重新构建。未实测其他平台。原清单余 105 个。

@@ -219,3 +219,15 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 可按 `sqlite`、`mysql`、`postgres`、`translate` 过滤。完整验收须包含 HTTP 刷新失败及恢复、文件回退、配置缓存、独立 Artisan 和真实数据库队列 Worker 回执。
 
 追加过滤器 `protocol::` 可单跑[翻译协议](acceptance/tests/localization/protocol/mod.rs)三组测试，无需外部凭据或数据库服务。Artisan 连接临时回环服务器，逐次检查七家请求、签名或凭据、语言映射、限流、超时、禁止重定向与重复发送、错误脱敏和事件顺序。Google 还检查同一进程内令牌复用及到期前刷新。该专项不访问付费服务。
+
+### 自定义驱动与扩展停用
+
+在隔离快照中依次运行[存储与短信](acceptance/tests/custom_providers.rs)、[队列保护](acceptance/tests/extension_queue.rs)和[独立 Worker](acceptance/tests/provider_workers.rs)。三个入口都用 `sms,redis`，由 Cargo 返回本次宿主的实际路径。需要本机 Docker 的 `redis:8`、`mysql:8.4` 和 `postgres:18`。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test custom_providers --test extension_queue --test provider_workers -- --test-threads=1 --nocapture
+```
+
+- 缓存前后分别走 Artisan 和 HTTP，核对存储计数、URL、供应商真实请求和收据。缓存后故意设置无效端点。
+- 非默认 Redis 队列分别放入待消费、延迟和在途任务，检查停用失败后键值、清单、环境配置及业务数据。仅剩唤醒令牌时应进入编译预检。
+- Worker 覆盖 SQLite 文件缓存、MySQL Redis 缓存和 PostgreSQL 数据库缓存，每种均使用 database 与 Redis 队列。只访问本机回环短信夹具。可用 `--test provider_workers -- sqlite` 单跑 SQLite 组合，仍需 Redis。
