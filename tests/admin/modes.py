@@ -1,10 +1,6 @@
-"""在隔离源码中重编后台各预设，验证模块单开和同一宿主的停用、恢复。"""
-import itertools
+"""仅供未迁移的 Admin 场景创建宿主，模式组合由 admin_modes.rs 验证。"""
 import os
-from pathlib import Path
 import subprocess
-import tempfile
-from time import perf_counter
 import urllib.error
 import urllib.request
 
@@ -95,38 +91,3 @@ def check(binary, host, features, retained, *, extra_fields=None):
             if module in retained:
                 assert sql(f"SELECT title FROM {table}") == [module]
     print(root.name, features, "PASS", flush=True)
-
-
-def run():
-    target = Path(os.environ["CARGO_TARGET_DIR"])
-    binary = target / "debug" / ("main.exe" if os.name == "nt" else "main")
-    with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as work:
-        root = Path(work)
-        shared = install(root / "shared")
-        retained = {}
-        # 同一源码与增量目录，先装空站各模式，再对同一站点停用与恢复业务模块。
-        combinations = [list(c) for n in range(len(RESOURCES)+1)
-                        for c in itertools.combinations(RESOURCES, n)]
-        all_modules = ["admin", *RESOURCES]
-        # 空站覆盖所有业务组合，独立验证关闭业务模块时的纯 API。
-        matrix = [[], ["admin-api"], *combinations[1:], *[["admin", *c] for c in combinations]]
-        for features in [*matrix, ["admin"], all_modules]:
-            mode = ",".join(features)
-            command = ["cargo", "build", "--locked", "-p", "openrust"]
-            if mode:
-                command.extend(["--features", mode])
-            started = perf_counter()
-            subprocess.run(command, check=True)
-            print("Build", mode or "default", round(perf_counter()-started, 2), "s",
-                  binary.stat().st_size, "bytes", flush=True)
-            catalog = subprocess.check_output([binary, "artisan", "module:list"], text=True, timeout=60)
-            for module in RESOURCES:
-                assert f"{module}: 默认启用=false 已编译={str(module in features).lower()}" in catalog, catalog
-            if not retained and features != all_modules:
-                check(binary, install(root / (mode or "default")), features, {})
-            else:
-                check(binary, shared, features, retained)
-
-
-if __name__ == "__main__":
-    run()

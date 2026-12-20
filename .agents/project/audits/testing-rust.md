@@ -497,3 +497,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - 合入最新 Blog 与后台资源的隔离快照 `ec553d266`，原 `tests/admin/navigation.py` 与 Rust 1.99 `admin_navigation` 各跑一次真实 Chromium。桌面 1440 像素站内切换和窄屏 390 像素直达各 41 项，82 行宽度、地址、标题与结果逐行相同。同步 `21b13129d` 后重跑 Rust 入口并再次核对上述 82 行。校验错误响应、页面异常、水平溢出、抽屉和浏览器后退、过滤参数、滚动恢复和关闭标签。
 - Rust 管理隔离 SQLite、生成记录和真实应用，Playwright 使用 Node 驱动。目标 3/3（含夹具拒绝用例），命令见 `tests/README.md`。独立包格式、严格 Clippy、全功能测试编译与根 `--final-checks` 通过。
+
+### 第 72 批 · 模块开关与交付模式（2026-12-21）
+
+- 原 `tests/admin/modes.py` 19 次构建与启动通过。Rust 首轮 5/6，误在无源码的临时站点读取 `module:list`。改从本次编译的隔离源码读取模块清单，保留运行站点的独立性，重跑 19 次通过。覆盖默认关闭、纯 API、Blog/CMS/Forum 各组合和同站停用再启用。余下浏览器与类型验收还引用 `modes.py` 的宿主准备和检查函数，暂时保留这部分。
+- 原 `consumer_modes.py` 与 Rust 1.99 `admin_modes` 分别在 SQLite、MySQL、PostgreSQL 执行完整界面与纯 API 进程对照。校验验证错误、分页、数据范围、编辑、恢复、审计记录、撤权和可选界面 Schema。Rust 目标 6/6（含数据库夹具保护），独立包格式、严格 Clippy、全功能测试编译、根 `--final-checks` 通过。命令见 `tests/README.md`。

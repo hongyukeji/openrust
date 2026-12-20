@@ -467,3 +467,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-navigation --source target/tmp/admin-navigation/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_navigation -- --nocapture
 ```
+
+## Admin 模块组合
+
+在同一隔离源码和缓存内实测默认应用、纯 API、管理界面与 Blog、CMS、Forum 的独立或组合装配。全量业务模块的站点先关闭模块再恢复，检查原始数据、权限、表和版本记录仍在。另用 SQLite、MySQL、PostgreSQL 对照纯 API 与内置界面的两个应用进程。该目标在切换功能组合时会重新链接，运行前核对磁盘余量。
+
+```sh
+./scripts/check --workflow admin-modes --source target/tmp/admin-modes/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --test admin_modes -- --test-threads=1 --nocapture
+```
