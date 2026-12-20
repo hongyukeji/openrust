@@ -79,3 +79,14 @@
 主題管理 `forum-moderation` 和回覆管理 `forum-replies` 都支援 Admin 的批次動作 `approve` 和 `reject`。例如，向 `POST /api/admin/v1/forum-moderation/bulk/approve/batches` 提交 `{"ids":[11,12],"versions":{"11":2,"12":3}}`。加入佇列的是版主作出的決定，不會將內容傳送給第三方。
 
 請設定非同步佇列並執行批次遷移。使用資料庫佇列時啟動 `./artisan queue:work database --queue=default`。同步連線呼叫此端點會回傳 503。收到 202 表示已排入佇列，在相同路徑末尾加上 `/{batch}`，用 GET 查詢結果。Worker 重新檢查目前權限、版面、待審狀態與版本。已有決定、權限撤銷或內文修改都會使整批失敗。請先重新整理並複核目前內容，再作出新決定。
+
+## 送審待發佈文字 {#screening}
+
+根應用啟用 Forum 時會透過後台 API 引入[內容審核](./content-moderation.md)。配置支援文字的預設驅動，重新編譯並執行 `./artisan module:migrate Forum --force`。在版主工作台或回覆管理中確認記錄編號和版本。僅在允許向該驅動提供原文時執行命令。主題傳送標題與正文，回覆只傳送正文。附件不在送審範圍內。
+
+```sh
+./artisan forum:screen topic 11 2
+./artisan forum:screen reply 35 1
+```
+
+命令等待驅動回傳。版主可在「機審建議」查看建議通過、需複核或建議拒絕，仍由版主[決定是否公開](#review)。人工決定會清除建議。版本不符、已有建議或人工已處理時命令失敗，重新讀取最新狀態再決定下一步。驅動失敗或只檢查了部分文字時不會憑放行結果發佈內容。並行呼叫可能重複產生供應商費用，同一版本最多保留一條建議。

@@ -85,7 +85,8 @@
       "featured": "精华",
       "author_id": "作者编号",
       "reply_count": "已分配楼层",
-      "last_reply_at": "最后回复时间"
+      "last_reply_at": "最后回复时间",
+      "screening": "机审建议"
     },
     "options": {
       "state": {
@@ -95,6 +96,11 @@
         "merged": "已合并",
         "pending": "待审核",
         "rejected": "已拒绝"
+      },
+      "screening": {
+        "allow": "建议通过",
+        "review": "需复核",
+        "block": "建议拒绝"
       }
     },
     "actions": {
@@ -151,7 +157,8 @@
       "quoted_floor": "引用楼层",
       "state": "状态",
       "content": "正文",
-      "created_at": "回复时间"
+      "created_at": "回复时间",
+      "screening": "机审建议"
     },
     "options": {
       "state": {
@@ -159,6 +166,11 @@
         "hidden": "隐藏",
         "pending": "待审核",
         "rejected": "已拒绝"
+      },
+      "screening": {
+        "allow": "建议通过",
+        "review": "需复核",
+        "block": "建议拒绝"
       }
     },
     "actions": {

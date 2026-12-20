@@ -2,6 +2,8 @@ pub(crate) mod directory;
 pub(crate) mod merge;
 pub(crate) mod replies;
 pub(crate) mod reports;
+#[cfg(feature = "content-moderation")]
+pub(crate) mod screening;
 use openrust::{
     database::{DatabaseResult, query::Builder},
     support::facades::Db,

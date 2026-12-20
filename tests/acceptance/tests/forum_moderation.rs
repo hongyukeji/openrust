@@ -1,12 +1,16 @@
 //! 隔离三库中双节点审核、回复并发、撤权与楼层统计。
 #[path = "../../support/database_session.rs"]
 pub mod db;
+#[path = "admin/host.rs"]
+mod host;
 #[path = "../../support/live_http.rs"]
 pub mod http;
 #[path = "admin/modes.rs"]
 pub mod modes;
 #[path = "forum/review_queue.rs"]
 mod review_queue;
+#[path = "forum/screening.rs"]
+mod screening;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
 #[path = "admin/session.rs"]
@@ -301,6 +305,28 @@ fn verify(driver: &'static str) {
     let binary = host.root.join(app.file_name().unwrap());
     std::fs::copy(&app, &binary).unwrap();
     host.artisan(&binary, &["migrate", "--force"]);
+    host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    for name in [
+        "2026_12_21_020014_add_forum_replies_screening",
+        "2026_12_21_020013_add_forum_topics_screening",
+    ] {
+        let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{name}')"));
+        host.artisan(
+            &binary,
+            &[
+                "migrate:rollback",
+                "--force",
+                &format!("--step={}", steps[0]),
+                &format!("--path=modules/forum/database/migrations/{name}.rs"),
+            ],
+        );
+        assert_eq!(
+            host.db.column(&format!(
+                "SELECT COUNT(*) FROM migrations WHERE migration='{name}'"
+            )),
+            ["0"]
+        );
+    }
     host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
     let review = "2026_12_21_020012_add_forum_board_review";
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{review}')"));

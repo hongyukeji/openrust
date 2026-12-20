@@ -32,6 +32,7 @@ impl Resource for Replies {
                 ("rejected", "已拒绝"),
             ])
             .filterable(),
+        super::moderation::SCREENING,
         Field::new("content", "正文").kind(FieldType::Textarea),
         Field::new("created_at", "回复时间").sortable(),
     ];

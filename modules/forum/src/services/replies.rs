@@ -211,7 +211,15 @@ pub(crate) async fn moderate(
         }
         query = query.r#where("state", "=", "pending");
     }
-    if query.update(Values::new().set("state", state)).await? != 1 {
+    if query
+        .update(
+            Values::new()
+                .set("screening", openrust::database::Value::Null)
+                .set("state", state),
+        )
+        .await?
+        != 1
+    {
         return Err(openrust::abort(409).into());
     }
     Ok(())

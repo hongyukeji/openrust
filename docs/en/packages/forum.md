@@ -79,3 +79,14 @@ The rate limiter uses the configured cache. Replicas need a common store with at
 Use the standard Admin batch endpoints on `forum-moderation` and `forum-replies`. Choose `approve` or `reject`. For example, send `{"ids":[11,12],"versions":{"11":2,"12":3}}` to `POST /api/admin/v1/forum-moderation/bulk/approve/batches`. This queues the moderator’s decision. It does not send the content to another service.
 
 Use an asynchronous queue with the batch migrations applied. With the database queue, start `./artisan queue:work database --queue=default`. The sync connection returns 503 for this endpoint. A 202 response means the job was queued. Append `/{batch}` to the same endpoint and use GET to check the result. The worker checks the current permissions, board, pending status and versions again. A stale decision, a lost permission or an intervening edit fails the whole batch. Refresh and review the current text before submitting a new decision.
+
+## Screen pending text {#screening}
+
+In the root application, Forum includes [content moderation](./content-moderation.md) through the Admin API. Configure a default driver that supports text, rebuild and run `./artisan module:migrate Forum --force`. Use the record ID and revision from the moderation desk or reply manager. Run the command only if you can share the original text with that driver. It sends the title and body for topics and the body for replies. Attachments are excluded.
+
+```sh
+./artisan forum:screen topic 11 2
+./artisan forum:screen reply 35 1
+```
+
+The command waits for a response. The screening advice column suggests approval, review or rejection. A moderator [decides whether to publish](#review) and the decision clears the advice. The command fails if the revision changed, advice already exists or a moderator acted first. Refresh the record before retrying. Driver failures and partial text coverage never authorize publication. Concurrent calls may incur multiple charges even though only one suggestion is stored per revision.

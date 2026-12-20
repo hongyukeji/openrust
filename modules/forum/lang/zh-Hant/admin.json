@@ -85,7 +85,8 @@
       "featured": "精華",
       "author_id": "作者編號",
       "reply_count": "已分配樓層",
-      "last_reply_at": "最後回覆時間"
+      "last_reply_at": "最後回覆時間",
+      "screening": "機審建議"
     },
     "options": {
       "state": {
@@ -95,6 +96,11 @@
         "merged": "已合併",
         "pending": "待審核",
         "rejected": "已拒絕"
+      },
+      "screening": {
+        "allow": "建議通過",
+        "review": "需複核",
+        "block": "建議拒絕"
       }
     },
     "actions": {
@@ -151,7 +157,8 @@
       "quoted_floor": "引用樓層",
       "state": "狀態",
       "content": "內文",
-      "created_at": "回覆時間"
+      "created_at": "回覆時間",
+      "screening": "機審建議"
     },
     "options": {
       "state": {
@@ -159,6 +166,11 @@
         "hidden": "隱藏",
         "pending": "待審核",
         "rejected": "已拒絕"
+      },
+      "screening": {
+        "allow": "建議通過",
+        "review": "需複核",
+        "block": "建議拒絕"
       }
     },
     "actions": {

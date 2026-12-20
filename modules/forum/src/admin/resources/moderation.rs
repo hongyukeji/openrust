@@ -16,6 +16,11 @@ pub(super) const STATE: Field = Field::new("state", "状态").filterable().optio
     ("open", "讨论中"),
     ("locked", "已锁定"),
 ]);
+pub(super) const SCREENING: Field = Field::new("screening", "机审建议").options(&[
+    ("allow", "建议通过"),
+    ("review", "需复核"),
+    ("block", "建议拒绝"),
+]);
 impl Resource for Moderation {
     const PATH: &'static str = "forum-moderation";
     const ABILITY: &'static str = "forum.moderation";
@@ -33,6 +38,7 @@ impl Resource for Moderation {
             .filterable(),
         Field::new("title", "标题"),
         STATE,
+        SCREENING,
         Field::new("pinned", "置顶")
             .kind(FieldType::Boolean)
             .filterable(),

@@ -4,6 +4,8 @@ pub(crate) mod merge;
 pub(crate) mod posting;
 pub(crate) mod replies;
 pub(crate) mod reports;
+#[cfg(feature = "content-moderation")]
+pub(crate) mod screening;
 use crate::{policies, repositories};
 use openrust::{
     database::query::{Builder, Values},
@@ -133,14 +135,16 @@ pub(crate) async fn moderate(
                 available(current).await?;
             }
             query = query.r#where("state", "=", "pending");
-            Values::new().set(
-                "state",
-                if action == "approve" {
-                    "open"
-                } else {
-                    "rejected"
-                },
-            )
+            Values::new()
+                .set("screening", openrust::database::Value::Null)
+                .set(
+                    "state",
+                    if action == "approve" {
+                        "open"
+                    } else {
+                        "rejected"
+                    },
+                )
         }
         "move" => {
             let target = number(&input, "board_id")?;

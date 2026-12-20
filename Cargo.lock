@@ -6574,6 +6574,7 @@ name = "module-forum"
 version = "0.0.0"
 dependencies = [
  "openrust-admin",
+ "openrust-content-moderation",
  "openrust-framework",
  "serde_json",
 ]

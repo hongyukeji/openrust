@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-03.03 待发布文本审核 {#forum-screening}
+
+基线 `fd4d00c9d` 加本批，连同[版主批次任务](#forum-review-queue)核验。参考 [Discourse 待审帖子](https://github.com/discourse/discourse/blob/main/app/models/reviewable_queued_post.rb)区分待审资料和最终决定。沿用本仓 `Moderation::text`、`Assessment::decision`、Artisan、Admin 和论坛已有版本。显式执行 `artisan forum:screen topic 记录编号 版本` 或 `reply`。正文在事务外送审，驱动返回后只条件更新建议，版主操作独立核对当前授权、清除建议并递增版本。并发调用可能产生多笔外部费用，数据库只接受当前待审版本的第一条建议。
+
+- 通过 `admin-forum-final` 守卫在 `target/tmp/admin-relations/host143` 执行 `cargo tree --locked --no-default-features -e normal -p 包名`。独立 `module-forum` 默认无内容审核，单开同名能力后引入。根应用默认无两包，单开内容审核不拉入 Forum。根应用 `forum` 经 `admin-api` 已带内容审核，最初预期命令不存在不成立。改验缺驱动拒绝，普通发帖及人工审核仍可用。
+- `cargo build --locked -p openrust --features admin,blog,cms,forum,content-moderation`，`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 及两项隔离保护共五项通过。020013、020014 空表撤销、重新迁移与重跑通过。
+- `tests/acceptance/tests/forum/{screening,screening_provider,review_queue}.rs` 在隔离宿主挂载本地文本驱动，实际 Artisan 与 HTTP 双进程同步。校验标题、正文和回复的精确输入。覆盖不全的放行结果被拒绝。版主先拒绝的主题和已改版回复收到迟到结果，命令均非零，后台无旧建议。已保存建议不能被重复提交替换。建议拒绝的新回复由版主批次通过，独立 Worker 执行，访客看到新正文。
+- 全仓 `--final-checks`、嵌套验收格式和严格 Clippy、三语内容、VitePress、根和子路径各 7209 条章内链接及五章桌面和移动视口退出 0。日志 `target/tmp/admin-relations/{dev243,trees243,nested-merged243,strict-merged243,matrix243,docs243}.log`。本地驱动覆盖文本异步结果，不代表真实供应商、附件机审、回调签名或计费验收。没有发送付费请求。
+
 ## 2026-12-21 FORUM-03.03 版主异步决定 {#forum-review-queue}
 
 基线 `0c19f8bc0` 加本批。主题和回复复用 Admin 的 `BULK_ACTIONS`、`QUEUED_ACTIONS`、队列批次与版本锁。只登记 `approve`、`reject`，不重复实现任务队列。异步执行版主的决定与供应商异步结果分开核对。

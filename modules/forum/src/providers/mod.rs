@@ -33,6 +33,8 @@ impl ServiceProvider for ForumServiceProvider {
     }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            #[cfg(feature = "content-moderation")]
+            self.commands(app, crate::services::screening::register);
             self.publishes(
                 app,
                 &[("config/forum.rs", include_bytes!("../../config/forum.rs"))],

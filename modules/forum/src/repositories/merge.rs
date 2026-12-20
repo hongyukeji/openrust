@@ -50,6 +50,7 @@ pub(crate) async fn transfer(
     // offset 是服务端从目标最后楼层计算出的正整数。使用集合更新保留回复主键及隐藏状态。
     let plus = |field: &str| Expression::new(format!("{field} + {offset}"));
     let shifted = Values::new()
+        .set("screening", Value::Null)
         .set("topic_id", target)
         .set("quoted_floor", plus("quoted_floor"))
         .set("floor", plus("floor"))

@@ -2,7 +2,7 @@
 
 [独立子项与验收条件](#items) · [四模块进度](../todo.md#module-progress)
 
-2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，[回复编辑与历史](../audits/admin.md#forum-edits)通过，[附件](../audits/admin.md#forum-files)通过，[主题与楼层审核](../audits/admin.md#forum-review)通过。[发帖保护](../audits/admin.md#forum-posting)通过。[异步版主决定](../audits/admin.md#forum-review-queue)通过，继续核对外部审核结果与处罚申诉及 03～05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，[回复编辑与历史](../audits/admin.md#forum-edits)通过，[附件](../audits/admin.md#forum-files)通过，[主题与楼层审核](../audits/admin.md#forum-review)通过。[发帖保护](../audits/admin.md#forum-posting)通过。[异步版主决定](../audits/admin.md#forum-review-queue)通过，[机审建议与人工决定冲突](../audits/admin.md#forum-screening)通过，继续处罚申诉、04～05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
 
 ## 模块交付
 
@@ -127,7 +127,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | FORUM-03.01 | 发帖限流 | P1 | 功能通过 | FORUM-03 B07 | R4 | FORUM-02.06 FORUM-02.09 | 共享缓存、重复请求和人工复核 | `services/posting.rs` | 成员 |
 | FORUM-03.02 | 反垃圾策略 | P1 | 功能通过 | FORUM-03 B07 | R4 | FORUM-02.06 FORUM-02.09 | 共享缓存、重复请求和人工复核 | `services/posting.rs` | 成员 |
-| FORUM-03.03 | 异步审核与人工冲突 | P1 | 开发中 | FORUM-03 B07 | R4 | FORUM-02.06 FORUM-02.09 | B09、B10、M04、独立 Worker、内容审核消费者 | `admin/resources/{moderation,replies}.rs` | 版主、复核人 |
+| FORUM-03.03 | 异步审核与人工冲突 | P1 | 功能通过 | FORUM-03 B07 | R4 | FORUM-02.06 FORUM-02.09 | B09、B10、M04、独立 Worker、内容审核消费者 | `admin/resources/{moderation,replies}.rs`、`services/screening.rs` | 版主、复核人 |
 
 ### FORUM-03 B10 · 违规与申诉 {#forum-03-04}
 

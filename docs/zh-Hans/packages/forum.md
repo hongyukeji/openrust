@@ -79,3 +79,14 @@
 主题管理 `forum-moderation` 和回复管理 `forum-replies` 都支持 Admin 的批量动作 `approve` 和 `reject`。例如，向 `POST /api/admin/v1/forum-moderation/bulk/approve/batches` 提交 `{"ids":[11,12],"versions":{"11":2,"12":3}}`。入队的是版主作出的决定，不会把内容发送给第三方。
 
 请配置异步队列并运行批次迁移。使用数据库队列时启动 `./artisan queue:work database --queue=default`。同步连接调用此接口返回 503。返回 202 表示已排队，在同一路径末尾加上 `/{batch}`，用 GET 查询结果。Worker 重新检查当前权限、版块、待审状态与版本。有人已作出决定、权限撤销或正文修改，都会使整批失败。请先刷新并复核当前内容，再作出新决定。
+
+## 送审待发布文本 {#screening}
+
+根应用启用 Forum 时会通过后台 API 引入[内容审核](./content-moderation.md)。配置支持文本的默认驱动，重新编译并执行 `./artisan module:migrate Forum --force`。在版主工作台或回复管理中确认记录编号和版本。仅在允许向该驱动提供原文时执行命令。主题发送标题与正文，回复只发送正文。附件不在送审范围内。
+
+```sh
+./artisan forum:screen topic 11 2
+./artisan forum:screen reply 35 1
+```
+
+命令等待驱动返回。版主可在「机审建议」查看建议通过、需复核或建议拒绝，仍由版主[决定是否公开](#review)。人工决定会清除建议。版本不符、已有建议或人工已处理时命令失败，重新读取最新状态再决定下一步。驱动失败或只检查了部分文本时不会凭放行结果发布内容。并发调用可能重复产生供应商费用，同一版本最多保留一条建议。

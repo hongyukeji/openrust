@@ -98,10 +98,26 @@ pub(super) fn verify(
         json!({"ids":[a],"versions":{(a.to_string()):2}}),
         503,
     );
+    // 根应用的 admin-api 已启用内容审核。未配置驱动时也不允许给出建议。
+    let missing = host
+        .command(binary)
+        .env("MODERATION_DRIVER", "not-configured")
+        .args(["artisan", "forum:screen", "topic", &a.to_string(), "2"])
+        .output()
+        .unwrap();
+    assert!(!missing.status.success(), "{missing:?}");
+    let screening = super::screening::Fixture::build(host, binary);
+    let late = screening.waiting("topic", b, 2, "Second\nQueue review");
+    screening.check("topic", a, 2, "First\nQueue review", "partial", false);
+    screening.check("topic", a, 2, "First\nQueue review", "allow", true);
+    screening.check("topic", a, 2, "First\nQueue review", "block", false);
+    screening.advice(alice, DESK, a, json!("allow"));
     let stale = enqueue(&mut queued, DESK, "approve", &[a, b], 2);
     inspect(alice, DESK, a, 2, "pending");
     // 执行前人工拒绝第二条，旧批次必须整批回滚。
     act(alice, DESK, b, 2, "reject", 200, json!({}));
+    late.discard();
+    screening.advice(alice, DESK, b, Null);
     work();
     check(&mut queued, &stale, "failed");
     inspect(alice, DESK, a, 2, "pending");
@@ -112,6 +128,7 @@ pub(super) fn verify(
     check(&mut queued, &delivered, "completed");
     check(&mut queued, &duplicate, "failed");
     inspect(alice, DESK, a, 3, "open");
+    screening.advice(alice, DESK, a, Null);
     let topic = Topic {
         first: alice.server,
         second: &server,
@@ -128,6 +145,7 @@ pub(super) fn verify(
     let post = alice.call("GET", &format!("{REPLIES}?filter[topic_id]={a}"), Null, 200)[0]["id"]
         .as_u64()
         .unwrap();
+    let late = screening.waiting("reply", post, 1, "Queued reply");
     let earlier = enqueue(&mut queued, REPLIES, "reject", &[post], 1);
     act(alice, REPLIES, post, 1, "approve", 200, json!({}));
     let cookie = writer
@@ -151,6 +169,10 @@ pub(super) fn verify(
     )
     .unwrap();
     assert_eq!(response.status(), 303);
+    late.discard();
+    screening.advice(alice, REPLIES, post, Null);
+    screening.check("reply", post, 3, "Revised", "block", true);
+    screening.advice(alice, REPLIES, post, json!("block"));
     work();
     check(&mut queued, &earlier, "failed");
     inspect(alice, REPLIES, post, 3, "pending");
@@ -158,6 +180,10 @@ pub(super) fn verify(
     let revised = enqueue(&mut queued, REPLIES, "approve", &[post], 3);
     work();
     check(&mut queued, &revised, "completed");
+    screening.advice(alice, REPLIES, post, Null);
+    println!(
+        "Forum text screening: partial, duplicate, late rejection, new revision and human override PASS"
+    );
     assert_eq!(topic.guest(200)[0]["content"], "Revised");
     let revoked = enqueue(&mut queued, DESK, "approve", &[c], 2);
     act(admin, BOARDS, board, 2, "remove", 200, json!({"user_id":2}));

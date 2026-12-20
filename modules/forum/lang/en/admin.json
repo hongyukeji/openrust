@@ -85,7 +85,8 @@
       "featured": "Featured",
       "author_id": "Author ID",
       "reply_count": "Allocated floors",
-      "last_reply_at": "Last reply"
+      "last_reply_at": "Last reply",
+      "screening": "Screening advice"
     },
     "options": {
       "state": {
@@ -95,6 +96,11 @@
         "merged": "Merged",
         "pending": "Pending review",
         "rejected": "Rejected"
+      },
+      "screening": {
+        "allow": "Suggest approval",
+        "review": "Needs review",
+        "block": "Suggest rejection"
       }
     },
     "actions": {
@@ -151,7 +157,8 @@
       "quoted_floor": "Quoted floor",
       "state": "Status",
       "content": "Body",
-      "created_at": "Replied at"
+      "created_at": "Replied at",
+      "screening": "Screening advice"
     },
     "options": {
       "state": {
@@ -159,6 +166,11 @@
         "hidden": "Hidden",
         "pending": "Pending review",
         "rejected": "Rejected"
+      },
+      "screening": {
+        "allow": "Suggest approval",
+        "review": "Needs review",
+        "block": "Suggest rejection"
       }
     },
     "actions": {
