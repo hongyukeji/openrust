@@ -74,6 +74,8 @@ try {
     assert.deepEqual(await detail(a),before)
     await page.goto(origin+'/admin/'+articles+'?locale=en&search=Batch')
     for(const id of [a,b])await row(id).getByRole('checkbox').check()
+    // 操作列不能盖住标题调整手柄。使用真实命中测试，检查鼠标事件能否到达。
+    await page.getByRole('separator',{name:'Title',exact:true}).hover({trial:true})
     await page.getByRole('button',{name:'Selected records'}).click()
     await page.getByRole('menuitem',{name:'Move to category'}).click()
     const drawer=page.getByRole('dialog')
@@ -122,7 +124,17 @@ try {
     const article=await visitor.locator('article').textContent()
     for(const part of ['Original','Reliable','Internal preview'])assert(article.includes(part))
     assert(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    async function searchCount(total){
+        const response=await visitor.request.get(replica+'/api/v1/articles?search=internal')
+        assert.equal(response.status(),200)
+        const listing=await response.json()
+        assert.equal(listing.meta.total,total)
+        assert.deepEqual(listing.data.map(item=>item.id),total?[review]:[])
+        assert.match(response.headers()['cache-control'],/no-store/)
+    }
+    await searchCount(1)
     await editor.send('POST',base+'withdraw',{versions:{[entry.id]:entry.review_version+1}},200)
+    await searchCount(0)
     assert.equal((await visitor.reload()).status(),404)
     await visitor.goto(replica+'/blog')
     assert.equal(await visitor.locator('article').count(),0)

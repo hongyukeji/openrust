@@ -49,3 +49,9 @@ The v1 list and detail endpoints share a quota per client. A burst of 60 request
 Visitors use `/blog` and `/blog/7` or, with the default API prefix, `/api/v1/articles?page=1` and `/api/v1/articles/7`. The list shows 20 excerpts per page. The public version remains unchanged while the author edits or resubmits. Publishing a replacement retires the previous version. Withdrawal removes the article from the list and returns 404 on both detail endpoints. These responses use `no-store`. Review notes, account IDs and private attachments stay out of public responses.
 
 Submission records the current category and tag names. Reviewers can request `?blocks=1` to inspect them. The public list and detail return `category` (nullable) and `tags` (an array of names). Renaming a term does not alter an existing submission or the live article. Save and submit a new revision to publish those changes.
+
+### Search published articles {#search}
+
+Enter a phrase on `/blog` or request `/blog?search=camera&page=1`. With the public API enabled, `/api/v1/articles?search=camera&page=1` uses the same filter and pagination. Results match a substring of the title, summary or body and appear newest first. A blank term clears the filter. Both `%` and `_` match literally. Arrays and terms longer than 100 characters return 422.
+
+Search reads the published revision from the primary database. Results contain summary fields only. Unpublished edits remain private and withdrawn articles disappear on the next request. No separate indexing service is required. For large sites, benchmark substring searches with representative content and traffic.

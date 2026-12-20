@@ -314,10 +314,14 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .relation-trail {padding:4px 8px;overflow-wrap:anywhere}
 .relation-trail .ant-btn {height:auto;white-space:normal;text-align:start}
 
+.resource-grid .resizable-column {position:relative}
+/* 操作多时换行，为数据列和调整宽度的手柄保留空间。 */
+.resource-grid .record-actions {max-inline-size:clamp(15rem,24vw,23rem)}
+.resource-grid .record-actions .ant-space-item {min-width:0;max-width:100%}
+.shell .page-body .resource-grid .record-actions .ant-btn-link {height:auto;min-height:28px;white-space:normal;overflow-wrap:anywhere}
 @media (max-width:767px) {
     .shell .page-body .resource-grid .ant-table-row .ant-btn-link {min-height:44px;min-width:44px}
 }
-.resource-grid .resizable-column {position:relative}
 .column-grip {position:absolute;inset-block:0;inset-inline-end:0;width:10px;cursor:col-resize;touch-action:none;user-select:none;z-index:2}
 .column-grip::before {content:'';position:absolute;inset-block:26%;inset-inline-end:2px;border-inline-end:2px solid var(--line)}
 .column-grip:hover::before,.column-grip:focus-visible::before,.column-grip.dragging::before {inset-block:0;border-color:var(--accent)}

@@ -749,7 +749,7 @@ def check_draft_history(client, peer, sql):
     for ability in ['blog.article.update','blog.article.restore']:
         sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{ability}'")
         names = [item['name'] for item in peer.call('schemas/blog-articles')['data']['custom']]
-        assert names==([] if ability=='blog.article.update' else ['submit']), names
+        assert names==([] if ability=='blog.article.update' else ['move_category','submit']), names
         peer.call(action,'POST',restore(2),403)
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     race_updates(client,peer,action,[restore(2),restore(2)],200,'POST')

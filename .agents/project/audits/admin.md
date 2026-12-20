@@ -6,6 +6,22 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 公开检索、撤稿、私有附件与通知 {#blog-search}
+
+基线 `d734b8b3d` 加本批。参考 [WordPress 文章检索](https://developer.wordpress.org/reference/classes/wp_query/parse_search/)，对照当前框架查询构建器和先前发布路径。网页和 JSON 列表只查主库的当前公开修订，保留原分页顺序和 `no-store`。关键词用绑定参数，在同一组中匹配标题、摘要或正文，通过显式转义统一处理字面通配符。使用框架查询编码、翻译和 Blade，无独立索引服务、缓存副本或新依赖。
+
+- BLOG-03.08。23 条数据中含 1 篇撤稿、22 篇已发布，21 篇正文匹配。三库验证中文标题、摘要和正文，草稿正文零命中，公开列表不含正文，字面 `%`、`_`、`!` 和带空格、`&` 的检索词。关闭脚本的 390px Chromium 实测两页 20+1、不重号、前后翻页保留条件、空结果和文本转义。首次空白筛选 422，改用 `query_or`。原始 NUL 会被中间件裁掉，在列表入口先行拒绝。空白和空串清除筛选，数组、超长、NUL 均 422。
+- BLOG-01.23。双进程分别关闭和开启公开 API。编辑发布后查询正文得一条，撤稿后再查总数与列表都归零，网页列表为空、原详情 404。另复验配置缓存和发布替换。未用外部索引、CDN 和真实延迟读副本，未做大数据量性能承诺。
+- BLOG-02.01、02.02。作者实传 PNG，绑定封面和附件，重开详情检查缩略图和下载字节，品牌公开路径 404。三库验证媒体归属、错误类型、候选过滤、撤权 403、隐藏字段、引用保护 409、替换和清除。另验签名下载撤权、其他账号缩略图隔离。范围限后台私有媒体。
+- BLOG-02.12。作者送审、编辑预约改期和取消，撤权后到期拒绝，恢复授权后两个调度进程竞争再重跑，审核版本从 5 到 6，作者的通知总数从 3 到 4。SQLite 另注入通知写入失败验证回滚。此前浏览器在送审跳转期间读取视口偶发失败，现核对提交前和有权限跳转后的页面宽度，保留原断言。
+
+隔离源码 `target/tmp/admin-relations/host143`，macOS 上构建守卫工作流 `admin-forum-final` 和 `admin-rel-pages`。以下命令退出 0，日志位于 `target/tmp/admin-relations/`。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_ -- --nocapture`。首次 MySQL 同一空库并行迁移发生冲突，改为每次分配独立数据库。MySQL 8.4.13 和 PostgreSQL 18.7 使用 [逐用例命令](../../../tests/README.md) 中的 `--exact` 分别跑 `blog_search_pages_use_only_visible_revisions` 和 `blog_categories_move_only_visible_editable_drafts`。整合 `df2698ba9` 后复验，见 `final-search224-*.log`、`final-withdraw224-*.log`。
+- `cargo build --locked --no-default-features --features admin,blog,forum --bin main`。以该制品运行 `tests/admin/install.py --binary <制品> --module blog --module forum --database-sessions --database-queue --browser`、`tests/admin/relations.py <制品> --driver sqlite`；三库分别运行 `tests/admin/databases.py --binary <制品> --driver <驱动> --require-modules --require-member-export` 与 `modules/blog/tests/reviews.py <制品> <驱动> --browser`。同步两处旧用例的准确动作项和顺序，撤权断言仍有效。见 `otp-final224.log`、`relFinal224-sqlite.log`、`db224-*.log`、`schedule224-*.log`。
+- 批量移类增加了行操作。原 1280px 固定列遮住标题拖拽手柄，拉宽 100px 后仍只有 167px。限制操作列宽度并允许按钮换行，窄屏保留触控高度。`blog_categories.mjs` 额外核实手柄可命中，`relations.py` 保留原宽度、刷新、键盘和复位断言。两组浏览器并发时分别超时等待编辑页与暗色页，原超时和断言不变，按顺序复测。同步 `cd10135cb` 后重跑最终样式和 `admin_links resource_links`，见 `relFinal224-sqlite.log`、`links224.log`。
+- 嵌套包格式与严格 Clippy、全仓 `--final-checks`、三语内容、VitePress 构建、根路径和子路径各 7134 个锚点以及五章桌面与移动浏览器通过。见 `nested-merged224.log`、`strict-merged224.log`、`docs224.log`。未验真机及外部消息服务。
+
 ## 2026-12-21 博客批量移动分类与访客阅读 {#blog-bulk-category}
 
 基线 `fec16149c` 加本批，整合 `bd278f35e` 的测试夹具后复跑三库和严格检查。参考 [Filament 批量动作](https://filamentphp.com/docs/5.x/actions/overview) 和 [WordPress 文章分类](https://developer.wordpress.org/reference/functions/wp_set_post_categories/)。复用现有 Admin 同步编辑、角色范围、树选择和批次事务，无新增依赖。每个主键单独构造补丁，批量校验后写入，保留原修订回调。队列动作仍不接受编辑补丁。

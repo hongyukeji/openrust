@@ -39,10 +39,16 @@ def review_browser(first, second, alice, editor):
         draft = alice.call('blog-articles', 'POST', dict(title='Mobile review',content='Text for peer'), 201)['data']['id']
         path = f'{site}/blog-articles?locale=en&record={draft}'
         author.goto(path)
-        author.locator('.ant-drawer-footer').get_by_text('Submit for review', exact=True).click()
+        submit_action = author.locator('.ant-drawer-footer').get_by_text('Submit for review', exact=True)
+        expect(submit_action).to_be_visible()
+        assert author.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        submit_action.click()
         with author.expect_response(lambda r:r.url.endswith('/actions/submit')) as response:
             author.locator('.ant-popconfirm:visible .ant-btn-primary').click()
         assert response.value.status == 200
+        # 此处作者也有审核列表权限。等动作跳转并装入新列表后再检查移动端布局。
+        author.wait_for_url('**/admin/blog-reviews*')
+        expect(author.locator('.workspace')).to_be_visible()
         assert author.evaluate('document.documentElement.scrollWidth <= innerWidth')
         entry, = editor.call('blog-reviews?search=Mobile')['data']
         reviewer.goto(f"{desk}/blog-reviews?locale=en&record={entry['id']}")

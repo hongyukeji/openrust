@@ -55,14 +55,14 @@
 | BLOG-01.20 | 公开列表和详情 | 功能通过 | [`1e9768631` 实测](admin.md#blog-visitor) |
 | BLOG-01.21 | 独立网页阅读 | 功能通过 | [`fec16149c` 实测](admin.md#blog-bulk-category) |
 | BLOG-01.22 | 公开版本隔离 | 功能通过 | [`1e9768631` 实测](admin.md#blog-publication) |
-| BLOG-01.23 | 撤稿清搜索与缓存 | 待开发 | 待实现后验证。 |
+| BLOG-01.23 | 撤稿清搜索与缓存 | 功能通过 | [`d734b8b3d` 实测](admin.md#blog-search) |
 
 ### [BLOG-02 B01 · 文章管理](../plans/blog.md#blog-02-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| BLOG-02.01 | 图片封面及权限 | 待验 | 待核对实现和运行证据。 |
-| BLOG-02.02 | 附件下载保护 | 待验 | 待核对实现和运行证据。 |
+| BLOG-02.01 | 图片封面及权限 | 功能通过 | [`d734b8b3d` 实测](admin.md#blog-search) |
+| BLOG-02.02 | 附件下载保护 | 功能通过 | [`d734b8b3d` 实测](admin.md#blog-search) |
 | BLOG-02.03 | 历史窗口读取 | 功能通过 | [`c4062f1bf` 实测](admin.md#blog-history) |
 | BLOG-02.04 | 历史分页 | 待验 | 待核对实现和运行证据。 |
 | BLOG-02.05 | 恢复旧版本 | 功能通过 | [`c4062f1bf` 实测](admin.md#blog-history) |
@@ -77,7 +77,7 @@
 | BLOG-02.09 | 预约及改期 | 功能通过 | [`1e9768631` 实测](admin.md#blog-schedule) |
 | BLOG-02.10 | 取消预约 | 功能通过 | [`1e9768631` 实测](admin.md#blog-schedule) |
 | BLOG-02.11 | 双副本到期发布 | 功能通过 | [`1e9768631` 实测](admin.md#blog-schedule) |
-| BLOG-02.12 | 通知不重复 | 待验 | 待核对实现和运行证据。 |
+| BLOG-02.12 | 通知不重复 | 功能通过 | [`d734b8b3d` 实测](admin.md#blog-search) |
 
 ### [BLOG-03 B03 · 评论管理](../plans/blog.md#blog-03-01)
 
@@ -95,7 +95,7 @@
 | BLOG-03.05 | 收藏 | 待开发 | 待实现后验证。 |
 | BLOG-03.06 | 点赞 | 待开发 | 待实现后验证。 |
 | BLOG-03.07 | 订阅偏好 | 待开发 | 待实现后验证。 |
-| BLOG-03.08 | 中文检索与私有隔离 | 待开发 | 待实现后验证。 |
+| BLOG-03.08 | 中文检索与私有隔离 | 功能通过 | [`d734b8b3d` 实测](admin.md#blog-search) |
 | BLOG-03.09 | 互动通知幂等 | 待开发 | 待实现后验证。 |
 
 ### [BLOG-04 前台](../plans/blog.md#blog-04-01)

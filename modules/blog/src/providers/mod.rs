@@ -59,6 +59,15 @@ impl ServiceProvider for BlogServiceProvider {
             self.load_bundled_translations_from(
                 app,
                 &[
+                    ("en/public.json", include_str!("../../lang/en/public.json")),
+                    (
+                        "zh-Hans/public.json",
+                        include_str!("../../lang/zh-Hans/public.json"),
+                    ),
+                    (
+                        "zh-Hant/public.json",
+                        include_str!("../../lang/zh-Hant/public.json"),
+                    ),
                     ("en/admin.json", include_str!("../../lang/en/admin.json")),
                     (
                         "zh-Hans/admin.json",

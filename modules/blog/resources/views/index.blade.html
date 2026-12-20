@@ -14,11 +14,20 @@
         article+article{border-top:1px solid #d4ddda}
         p{white-space:pre-wrap}
         .summary{color:#536769}
+        form{display:flex;gap:.6rem;margin:1.5rem 0}
+        input,button{font:inherit;border:1px solid #59716c;border-radius:.35rem;padding:.3rem .75rem}
+        input{flex:1;min-width:0}
+        button{background:#156353;color:white;cursor:pointer}
     </style>
 </head>
 <body>
 <header><a href="{{ request()->getBaseUrl() }}{{ route('blog.index', [], false) }}">Blog</a></header>
 <main>
+<form role="search" method="get">
+    <input type="search" name="search" value="{{ $search }}" aria-label="{{ $label }}" maxlength="100">
+    <button type="submit">{{ $label }}</button>
+</form>
+@if ($noResults)<p>{{ $empty }}</p>@endif
 @foreach ($items as $item)
 <article>
     @if ($item['category'])<strong>{{ $item['category'] }}</strong>@endif
@@ -28,8 +37,8 @@
 </article>
 @endforeach
 <nav>
-    @if ($previous)<a href="?page={{ $previous }}" rel="prev">←</a>@endif
-    @if ($next)<a href="?page={{ $next }}" rel="next">→</a>@endif
+    @if ($previous)<a href="?page={{ $previous }}{{ $suffix }}" rel="prev">←</a>@endif
+    @if ($next)<a href="?page={{ $next }}{{ $suffix }}" rel="next">→</a>@endif
 </nav>
 </main>
 </body>

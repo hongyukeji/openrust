@@ -913,13 +913,13 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
         })
     }
     const detailActions = panel?.mode==='view'&&panel.row ? recordActions(panel.row) : []
-    columns.push({ title: rowText.actions, valueType: 'option', fixed: tree?undefined:'end', render: (_, row) => trashed?<Space>
+    columns.push({ title: rowText.actions, valueType: 'option', fixed: tree||compactDetail?undefined:'end', render: (_, row) => trashed?<Space wrap className="record-actions" size={[6,0]}>
         {can('restore_deleted')&&<Button type="link" disabled={saving} onClick={()=>mutate(resource+'/'+row.id+'/restore','POST',versions([row]))}>{trashText.restore}</Button>}
         {can('force_delete')&&<Popconfirm title={trashText.purge+' · #'+row.id} description={trashText.warning}
             okText={trashText.purge} okButtonProps={{danger:true}} onConfirm={()=>mutate(resource+'/'+row.id+'/force','DELETE',versions([row]))}>
             <Button type="link" danger disabled={saving}>{trashText.purge}</Button>
         </Popconfirm>}
-    </Space>:<Space>
+    </Space>:<Space wrap className="record-actions" size={[6,0]}>
         {tree&&schema.reorder&&can('update')&&<Button type="link" disabled={saving} onClick={()=>{
             const items=categories.filter(item=>item[tree.parent]===row[tree.parent])
             if(items.length>100){message.error(reorder+' · '+items.length+' / 100');return}

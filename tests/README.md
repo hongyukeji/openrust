@@ -52,6 +52,13 @@
 
 `admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。同一组合制品另验登录与失效恢复、工作台和个人待办。每个测试使用独立的临时 SQLite，两个同角色管理员核对本人待办的编辑、预览和跨账号拒绝。另验 390px 个人资料保存、本人改密和重新登录。
 
+`admin_links` 的 `team_tasks_follow_the_current_assignee_only`、`blog_categories_move_only_visible_editable_drafts` 和 `blog_search_pages_use_only_visible_revisions` 分别验证团队任务改派、博客移类及发布撤稿、中文检索与翻页。每例启动两个独立应用进程。SQLite 直接用上面的命令。MySQL 和 PostgreSQL 的容器各自只有一个临时数据库，每次仅对一个用例运行夹具，勿在同一夹具内并发迁移。设置 `ADMIN_PLAYWRIGHT_MODULE` 指向本机 Playwright 包。以下示例替换末尾用例名可复跑其余路径。
+
+```sh
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_search_pages_use_only_visible_revisions -- --exact --nocapture
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- python3 -B scripts/fixtures/postgres_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_categories_move_only_visible_editable_drafts -- --exact --nocapture
+```
+
 `admin_menus` 在独立站点执行迁移、授权和配置缓存，使用真实浏览器调整菜单并在本地应答外链。默认使用临时 SQLite。将 `python3 -B scripts/fixtures/mysql_acceptance.py --` 或 `python3 -B scripts/fixtures/postgres_acceptance.py --` 放在守卫与 Cargo 之间，单独运行 `--test admin_menus` 可复验两种服务器数据库。测试检查菜单排序、移除、重新添加、旧快照和当前会话撤权。
 
 `admin_profile` 使用独立源码副本临时装配 Fortify 的用户套件和纯 API 后台，验证未授权、宿主只读、修改邮箱和重新验证。测试复用套件的 SQLite、实际 HTTP 与内存邮件，`admin/profile.fixture.rs` 只追加到该副本的 `starter_ui`，不改变宿主依赖。先准备好依赖缓存，再执行以下命令。

@@ -11,7 +11,9 @@ fn published() -> DatabaseResult<Builder<'static>> {
     let mut visible = Db::table("blog_articles")?
         .select(["id"])
         .where_null("deleted_at");
+    // 撤稿完成后，列表、总数和详情均不能继续从延迟的副本读取旧版本。
     Db::table("blog_article_revisions")?
+        .use_write_connection()
         .r#where("review_state", "=", "published")
         .where_in_sub("article_id", &mut visible)
 }
@@ -22,8 +24,27 @@ pub(crate) async fn exists(article: i64) -> DatabaseResult<bool> {
         .await
 }
 
-pub(crate) async fn page(offset: u64, limit: u64) -> DatabaseResult<Vec<Row>> {
-    published()?
+fn matching(search: &str) -> DatabaseResult<Builder<'static>> {
+    let query = published()?;
+    if search.is_empty() {
+        return Ok(query);
+    }
+    // 绑定字面子串。三个数据库共用显式转义符，括号保证正文命中也受发布范围限制。
+    let pattern = format!(
+        "%{}%",
+        search
+            .replace('!', "!!")
+            .replace('%', "!%")
+            .replace('_', "!_")
+    );
+    Ok(query.where_raw(
+        "(lower(title) like lower(?) escape '!' or lower(summary) like lower(?) escape '!' or lower(content) like lower(?) escape '!')",
+        vec![pattern.clone().into(),pattern.clone().into(),pattern.into()],
+    ))
+}
+
+pub(crate) async fn page(search: &str, offset: u64, limit: u64) -> DatabaseResult<Vec<Row>> {
+    matching(search)?
         .select([
             "article_id",
             "title",
@@ -67,8 +88,8 @@ pub(crate) async fn archive(article: i64) -> DatabaseResult<u64> {
         .await
 }
 
-pub(crate) async fn count() -> DatabaseResult<u64> {
-    published()?.count().await
+pub(crate) async fn count(search: &str) -> DatabaseResult<u64> {
+    matching(search)?.count().await
 }
 
 // 每轮按主键推进，撤权或版本冲突的预约不能阻挡后面的稿件。

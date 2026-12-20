@@ -1,6 +1,7 @@
 use crate::services::publications;
 use openrust::{
     http::{ApiResult, HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
+    support::{Arr, facades::Lang},
     view::view,
 };
 use serde_json::json;
@@ -17,6 +18,19 @@ fn page(request: &Request) -> Result<u64, HttpError> {
     }
 }
 
+fn search(request: &Request) -> Result<String, HttpError> {
+    // 输入中间件会裁掉首尾 NUL，避免无效查询被当成清空搜索。
+    if request.uri().query().is_some_and(|q| q.contains("%00")) {
+        return Err(openrust::abort(422).into());
+    }
+    request
+        .query_or("search", "")?
+        .as_str()
+        .filter(|s| s.chars().count() <= 100 && !s.chars().any(char::is_control))
+        .map(|s| s.trim().to_owned())
+        .ok_or_else(|| openrust::abort(422).into())
+}
+
 fn article(request: &Request) -> Result<i64, HttpError> {
     request
         .route("article")
@@ -31,7 +45,8 @@ fn fresh(response: Response) -> Response {
 
 pub(crate) fn list(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let (items, meta) = publications::page(page(request)?).await?;
+        let search = search(request)?;
+        let (items, meta) = publications::page(page(request)?, &search).await?;
         Ok(fresh(Response::json(
             StatusCode::OK,
             ApiResult::success(items).with_meta(meta),
@@ -51,8 +66,20 @@ pub(crate) fn read(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 
 pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let (items, meta) = publications::page(page(request)?).await?;
-        let data = json!({"items":items,"previous":meta.page-1,"next": if meta.page<meta.total_pages {meta.page+1} else {0}});
+        let search = search(request)?;
+        let (items, meta) = publications::page(page(request)?, &search).await?;
+        let suffix = if search.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "&{}",
+                Arr::query(&json!({"search":search})).map_err(|_| openrust::abort(422))?
+            )
+        };
+        let label = Lang::get("blog::public.search", &Default::default(), None)?;
+        let empty = Lang::get("blog::public.empty", &Default::default(), None)?;
+        let data = json!({"items":items,"previous":meta.page-1,"next": if meta.page<meta.total_pages {meta.page+1} else {0},
+            "search":search,"suffix":suffix,"label":label,"empty":empty,"noResults":items.is_empty()});
         Ok(fresh(
             Response::view(
                 StatusCode::OK,

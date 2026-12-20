@@ -92,7 +92,7 @@
 | BLOG-01.20 | 公开列表和详情 | P1 | 功能通过 | BLOG-01 前台 | R4 | BLOG-01.10 | B01～05、API.06 | `routes/` | 访客 |
 | BLOG-01.21 | 独立网页阅读 | P1 | 功能通过 | BLOG-01 前台 | R4 | BLOG-01.10 | B01～05、API.06 | `routes/` | 访客 |
 | BLOG-01.22 | 公开版本隔离 | P1 | 功能通过 | BLOG-01 前台 | R4 | BLOG-01.10 | B01～05、API.06 | `routes/` | 访客 |
-| BLOG-01.23 | 撤稿清搜索与缓存 | P1 | 待开发 | BLOG-01 前台 | R4 | BLOG-01.01 | B01～05、API.06 | `routes/` | 访客 |
+| BLOG-01.23 | 撤稿清搜索与缓存 | P1 | 功能通过 | BLOG-01 前台 | R4 | BLOG-01.10 BLOG-03.08 | B01～05、API.06 | `http/controllers/articles.rs`、`repositories/publications.rs` | 访客 |
 
 ### BLOG-02 B01 · 文章管理 {#blog-02-01}
 
@@ -100,8 +100,8 @@
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BLOG-02.01 | 图片封面及权限 | P1 | 待验 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
-| BLOG-02.02 | 附件下载保护 | P1 | 待验 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
+| BLOG-02.01 | 图片封面及权限 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
+| BLOG-02.02 | 附件下载保护 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
 | BLOG-02.03 | 历史窗口读取 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
 | BLOG-02.04 | 历史分页 | P1 | 待验 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
 | BLOG-02.05 | 恢复旧版本 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
@@ -118,7 +118,7 @@
 | BLOG-02.09 | 预约及改期 | P1 | 功能通过 | BLOG-02 B02 | R4 | BLOG-01.10 | B01、S09、M05 | `services/publications.rs` | 编辑 |
 | BLOG-02.10 | 取消预约 | P1 | 功能通过 | BLOG-02 B02 | R4 | BLOG-01.10 | B01、S09、M05 | `services/publications.rs` | 编辑 |
 | BLOG-02.11 | 双副本到期发布 | P1 | 功能通过 | BLOG-02 B02 | R4 | BLOG-01.10 | B01、S09、M05 | `services/publications.rs` | 编辑 |
-| BLOG-02.12 | 通知不重复 | P1 | 待验 | BLOG-02 B02 | R4 | BLOG-01.10 | B01、S09、M05 | `services/publications.rs` | 编辑 |
+| BLOG-02.12 | 通知不重复 | P1 | 功能通过 | BLOG-02 B02 | R4 | BLOG-01.10 | B01、S09、M05 | `services/outcomes.rs`、`services/reviews.rs` | 编辑 |
 
 ### BLOG-03 B03 · 评论管理 {#blog-03-01}
 
@@ -140,7 +140,7 @@
 | BLOG-03.05 | 收藏 | P1 | 待开发 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `routes/` | 读者 |
 | BLOG-03.06 | 点赞 | P1 | 待开发 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `routes/` | 读者 |
 | BLOG-03.07 | 订阅偏好 | P1 | 待开发 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `routes/` | 读者 |
-| BLOG-03.08 | 中文检索与私有隔离 | P1 | 待开发 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `routes/` | 读者 |
+| BLOG-03.08 | 中文检索与私有隔离 | P1 | 功能通过 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `http/controllers/articles.rs`、`repositories/publications.rs` | 读者 |
 | BLOG-03.09 | 互动通知幂等 | P1 | 待开发 | BLOG-03 前台 | R4 | BLOG-01.10 | B03、P07、搜索 | `routes/` | 读者 |
 
 ### BLOG-04 前台 {#blog-04-01}

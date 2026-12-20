@@ -12,10 +12,10 @@ fn excerpt(row: &Row) -> Result<Value, HttpError> {
     )
 }
 
-pub(crate) async fn page(page: u64) -> Result<(Vec<Value>, PageMeta), HttpError> {
+pub(crate) async fn page(page: u64, search: &str) -> Result<(Vec<Value>, PageMeta), HttpError> {
     let per_page = 20;
-    let total = publications::count().await?;
-    let items = publications::page((page - 1) * per_page, per_page)
+    let total = publications::count(search).await?;
+    let items = publications::page(search, (page - 1) * per_page, per_page)
         .await?
         .iter()
         .map(excerpt)

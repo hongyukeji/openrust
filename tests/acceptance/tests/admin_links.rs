@@ -82,6 +82,44 @@ fn blog_categories_move_only_visible_editable_drafts() {
     );
 }
 
+#[test]
+fn blog_search_pages_use_only_visible_revisions() {
+    two_replicas(
+        "blog-search",
+        "tests/admin/blog_search.mjs",
+        |db| {
+            let rows = (1..=23)
+                .map(|id| format!("({id},1,'Draft {id}','草稿正文')"))
+                .collect::<Vec<_>>()
+                .join(",");
+            db.fixture_write(&format!(
+                "INSERT INTO blog_articles(id,author_id,title,content) VALUES {rows}"
+            ));
+            let rows = (1..=23)
+                .map(|id| {
+                    let state = if id == 23 { "withdrawn" } else { "published" };
+                    let summary = if id == 1 { "仅摘要" } else { "介绍" };
+                    let title = if id == 2 { "标题检索" } else { "新文章" };
+                    let content = if id == 22 {
+                        "其他正文"
+                    } else {
+                        "中文 & 100%_!"
+                    };
+                    format!("({id},1,1,'1','{title}{id}','{summary}','{content}','{state}','1')")
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            db.fixture_write(&format!("INSERT INTO blog_article_revisions(article_id,editor_id,revision,saved_at,title,summary,content,review_state,reviewed_at) VALUES {rows}"));
+        },
+        |db| {
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM blog_article_revisions"),
+                ["23"]
+            )
+        },
+    );
+}
+
 fn two_replicas(
     name: &str,
     script: &str,
@@ -117,7 +155,7 @@ fn two_replicas(
     assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
     setup(&db);
     let first = http::Server::launch(&mut app());
-    let second = http::Server::launch(&mut app());
+    let second = http::Server::launch(app().env("BLOG_PUBLIC_API", "true"));
     let mut browser = Command::new("node");
     browser
         .current_dir(source)
