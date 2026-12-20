@@ -4,7 +4,7 @@ mod artifacts;
 #[path = "../../support/redis_service.rs"]
 mod cache;
 #[path = "../../support/database_session.rs"]
-mod db;
+pub mod db;
 #[path = "../../support/http_fixture.rs"]
 mod fixture;
 #[path = "../../support/docker_service.rs"]

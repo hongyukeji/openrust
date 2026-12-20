@@ -40,6 +40,18 @@ pub fn isolated_with_timeout(test: &str, engine: &str, seconds: u64, body: impl 
     assert!(status.success() && result.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"));
 }
 
+/// 资源生成器验收仅能创建预先定义的表结构。
+pub enum GeneratorSchema {
+    Preview,
+    CompositeKey,
+    StringKey,
+    ManualKey,
+    Directory,
+    ForeignKey { composite: bool },
+    Search,
+    DropUsers,
+}
+
 pub struct Database {
     pub driver: &'static str,
     database: String,
@@ -129,7 +141,7 @@ impl Database {
         self.write(sql)
     }
 
-    /// SQLite 使用触发器，其余数据库使用约束。只在独占夹具中构造写入失败。
+    /// 在独占夹具中构造指定表结构或注入写入故障。
     pub fn fixture_schema(&self, sql: &str) {
         if matches!(
             sql,
@@ -169,6 +181,33 @@ impl Database {
         }
         self.write(sql)
     }
+    pub fn generator_schema(&self, schema: GeneratorSchema) {
+        use GeneratorSchema::*;
+        let identity = match self.driver {
+            "sqlite" => "INTEGER",
+            "mysql" => "BIGINT AUTO_INCREMENT",
+            "pgsql" => "BIGSERIAL",
+            _ => unreachable!(),
+        };
+        match schema {
+            Preview => {
+                let comment=if self.driver=="mysql"{" COMMENT '显示名称'"}else{""};
+                self.write(&format!("CREATE TABLE users(id {identity} PRIMARY KEY, name VARCHAR(34){comment}, email VARCHAR(240) NOT NULL, password TEXT, remember_token TEXT)"));
+                if self.driver=="pgsql"{self.write("COMMENT ON COLUMN users.name IS '显示名称'");}
+            }
+            CompositeKey => self.write(&format!("CREATE TABLE users (name VARCHAR(128), id {identity}, tenant INTEGER, PRIMARY KEY(id,tenant))")),
+            StringKey => self.write("CREATE TABLE users (name VARCHAR(128), id VARCHAR(80) PRIMARY KEY)"),
+            ManualKey => self.write("CREATE TABLE users (name VARCHAR(128), id BIGINT NOT NULL PRIMARY KEY)"),
+            Directory => self.write("CREATE TABLE directory_entries (name VARCHAR(80), email VARCHAR(80), PRIMARY KEY(name,email), UNIQUE(email))"),
+            ForeignKey { composite } => {
+                let cols = if composite { "name,email" } else { "email" };
+                self.write(&format!("CREATE TABLE users (id {identity} PRIMARY KEY, name VARCHAR(80), email VARCHAR(80), FOREIGN KEY ({cols}) REFERENCES directory_entries({cols}))"));
+            }
+            Search => self.write(&format!("CREATE TABLE users (id {identity} PRIMARY KEY, name VARCHAR(128), password TEXT)")),
+            DropUsers => self.write("DROP TABLE users"),
+        }
+    }
+
     fn write(&self, sql: &str) {
         if let Some((id, _)) = &self.external {
             self.execute_external(id, sql);

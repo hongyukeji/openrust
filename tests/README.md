@@ -400,3 +400,11 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 ```sh
 ./scripts/check --workflow reverb --source target/tmp/reverb/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test reverb_runtime --test reverb_tls -- --test-threads=1 --nocapture
 ```
+
+### Admin 资源发布与生成器
+
+在未初始化的独占快照中运行。发布用例在纯 API、带 UI 和自定义宿主间切换，自动生成临时应用和配置缓存，检查资源目录、语言与视图覆盖、重复发布和真实 HTTP 响应。只在隔离快照中临时装配已发布的配置，退出用例时恢复。生成器用例自动分配 SQLite、MySQL、PostgreSQL 空库，逐一验证键约束、字段筛选、预览、冲突和保留应用代码。
+
+```sh
+./scripts/check --workflow admin-publish --source target/tmp/admin-publish/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --test admin_generator_keys --test admin_publish -- --test-threads=1 --nocapture
+```
