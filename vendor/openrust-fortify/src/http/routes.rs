@@ -420,6 +420,16 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                     }
                 };
             }
+            // 仅向具备近期密码确认的网页管理端提供状态入口。
+            if confirm {
+                management_route!(
+                    Method::GET,
+                    "two-factor.status",
+                    "/user/two-factor-status",
+                    TwoFactorAuthenticationController::status,
+                    "two-factor.status"
+                );
+            }
             management_route!(
                 Method::POST,
                 "two-factor.enable",

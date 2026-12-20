@@ -276,6 +276,24 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
     {
         result["register"] = json!({"options":options,"submit":submit,"confirm":confirm});
     }
+    if authenticated
+        && allowed
+        && let Some(routes) = [
+            ("password", "password.confirm.store"),
+            ("status", "two-factor.status"),
+            ("enable", "two-factor.enable"),
+            ("confirm", "two-factor.confirm"),
+            ("disable", "two-factor.disable"),
+            ("secret", "two-factor.secret-key"),
+            ("codes", "two-factor.recovery-codes"),
+            ("regenerate", "two-factor.regenerate-recovery-codes"),
+        ]
+        .into_iter()
+        .map(|(key, name)| path(name, &[]).map(|url| (key, url)))
+        .collect::<Option<std::collections::BTreeMap<_, _>>>()
+    {
+        result["two_factor"] = json!(routes);
+    }
     Ok(result)
 }
 

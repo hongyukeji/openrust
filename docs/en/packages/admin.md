@@ -75,6 +75,8 @@ Enable [Fortify Passkeys](fortify.md#passkeys), run its migrations and configure
 
 For independent clients, `GET /session` exposes `host_methods.passkey` to guests and `host_methods.register` to admitted users when the corresponding routes exist. Pass `options` and `submit` to the official Passkeys client. Confirm the password at `confirm` before enrollment. Send `X-OpenRust-Admin: 1` on host authentication requests for Admin activity logging. For Socialite, use `host_methods.providers` links. They require `user.socialite.providers` and the host's named `user.providers.redirect` route. The host controls callbacks, challenges and the final redirect.
 
+The panel appears only when `GET /session` returns `host_methods.two_factor` for an authorized member. It uses the [Fortify](fortify.md) web routes with `confirmPassword` enabled. In your profile, select **Two-factor authentication** and verify your password. Set up an authenticator with the key and enter its current code. If setup is interrupted, verify your password and resume. Store the eight recovery codes offline. Closing the panel, navigating away or waiting two minutes clears the displayed values. Regenerating the codes invalidates the previous set. You can also disable the factor here.
+
 Use the provider URL as returned, including `from_admin=1`. This marks the initiating session for auditing only. With Activitylog, a successful callback with Admin access records `admin.api.login` with action `socialite` and the redirect status. A provider identity alone grants no Admin access. For an Admin-only host, set `fortify.redirects.login` to `/admin`; this changes the destination for all host sign-ins.
 
 ## Roles and menus {#roles}

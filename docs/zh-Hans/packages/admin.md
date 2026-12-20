@@ -75,6 +75,8 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 独立客户端读取 `GET /session`：宿主路由齐全时，访客使用 `host_methods.passkey`，获准用户使用 `host_methods.register`。将 `options` 和 `submit` 传给官方 Passkeys 客户端，注册前先向 `confirm` 提交当前密码。宿主认证请求携带 `X-OpenRust-Admin: 1` 以记录后台操作审计。第三方登录使用 `host_methods.providers` 中的链接，须配置 `user.socialite.providers` 并注册宿主命名路由 `user.providers.redirect`。回调、二次挑战与最终跳转由宿主管理。
 
+入口仅当获准成员的 `GET /session` 提供 `host_methods.two_factor` 时可见，使用已开启 `confirmPassword` 的 [Fortify](fortify.md) 网页路由。在个人资料的“双因素认证”区验证当前密码，用验证器添加密钥并输入动态验证码。中断后可重新验证密码继续设置。请离线保存八个一次性恢复码。关闭面板、离开页面或等待两分钟后，页面会清除展示的内容。重新生成会立即作废全部旧码，也可在此停用双因素认证。
+
 请完整使用返回的第三方登录链接，保留 `from_admin=1`。它仅用于关联发起登录的会话。启用 Activitylog 后，回调成功且具备后台准入时记录 `admin.api.login`，操作为 `socialite`，状态为实际跳转状态码。第三方身份本身不授予后台权限。专用后台可将 `fortify.redirects.login` 设为 `/admin`，这会影响宿主所有登录的跳转目标。
 
 ## 角色与菜单 {#roles}

@@ -48,6 +48,8 @@ Fortify 管理註冊、Session 登入與憑證變更。[Sanctum](sanctum.md) 的
 
 確認密碼後，`POST /user/two-factor-authentication` 建立加密的 TOTP 金鑰與八個復原碼。透過 `GET /user/two-factor-qr-code` 讀取 QR SVG，透過 `GET /user/two-factor-secret-key` 讀取金鑰；啟用確認時，將 TOTP `code` 提交至 `POST /user/confirmed-two-factor-authentication`。
 
+開啟雙因素驗證及 `confirmPassword` 後，`GET /user/two-factor-status`（命名路由 `two-factor.status`）要求登入且近期已確認密碼。僅傳回 `data.enabled` 與 `data.confirmation_required`，後者表示等待驗證碼確認。未確認密碼的已登入 JSON 請求傳回 423。
+
 `GET /user/two-factor-recovery-codes` 列出復原碼，同一路徑的 `POST` 重新產生復原碼。`DELETE /user/two-factor-authentication` 關閉該能力。預設模型在序列化時隱藏加密金鑰與復原碼。
 
 登入進入挑戰後，使用相同 Session 將 `code` 或 `recovery_code` 提交至 `POST /two-factor-challenge`。兌換復原碼會替換該碼。挑戰狀態、重放檢查、具名限流與原生認證守衛均保留在請求流程。應用可替換 `TwoFactorAuthenticationProvider` 契約。

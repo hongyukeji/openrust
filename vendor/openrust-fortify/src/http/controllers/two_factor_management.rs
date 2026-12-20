@@ -45,8 +45,31 @@ async fn mutate(request: &mut Request, mutation: Mutation<'_>) -> Result<(), Htt
     Auth::session_guard(request, fortify.guard().as_deref())?.set_user(user.into_user());
     Ok(())
 }
+// 认证器密钥和恢复码不允许由浏览器或中间缓存复用。
+fn private_data(data: impl serde::Serialize) -> Result<Response, HttpError> {
+    Ok(
+        Response::json(StatusCode::OK, ApiResult::success(data))?.header(
+            "cache-control".parse().map_err(internal)?,
+            "no-store".parse().map_err(internal)?,
+        ),
+    )
+}
 pub struct TwoFactorAuthenticationController;
 impl TwoFactorAuthenticationController {
+    pub fn status<'a>(
+        &'a self,
+        request: &'a mut Request,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let fortify = Resolver::<Fortify>::get_facade_root().map_err(internal)?;
+            let user = account(request, &fortify).await?;
+            let enabled = user.enabled(&fortify).map_err(internal)?;
+            let pending =
+                !enabled && present(user.attribute("two_factor_secret").map_err(internal)?);
+            private_data(serde_json::json!({"enabled":enabled,"confirmation_required":pending}))
+        })
+    }
+
     pub fn store<'a>(
         &'a self,
         request: &'a mut Request,
@@ -134,7 +157,7 @@ impl RecoveryCodeController {
             );
             let codes: serde_json::Value =
                 serde_json::from_slice(&clear).unwrap_or(serde_json::Value::Null);
-            Response::json(StatusCode::OK, ApiResult::success(codes))
+            private_data(codes)
         })
     }
 }
@@ -174,10 +197,7 @@ impl TwoFactorSecretKeyController {
                     .map_err(internal)?,
             );
             let secret = std::str::from_utf8(&clear).map_err(internal)?;
-            Response::json(
-                StatusCode::OK,
-                ApiResult::success(serde_json::json!({"secretKey":secret})),
-            )
+            private_data(serde_json::json!({"secretKey":secret}))
         })
     }
 }
@@ -206,10 +226,7 @@ impl TwoFactorQrCodeController {
                     .map_err(internal)?;
             let svg = user.qr_svg(&fortify, provider.as_ref()).map_err(internal)?;
             let url = user.qr_url(&fortify, provider.as_ref()).map_err(internal)?;
-            Response::json(
-                StatusCode::OK,
-                ApiResult::success(serde_json::json!({"svg":svg,"url":url})),
-            )
+            private_data(serde_json::json!({"svg":svg,"url":url}))
         })
     }
 }

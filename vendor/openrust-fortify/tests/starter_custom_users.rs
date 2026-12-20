@@ -241,21 +241,19 @@ async fn call(
     )
 }
 async fn verify<const K: u8>(mut database: Json) {
-    let root = Root(std::env::temp_dir().join(format!(
-        "userkit-custom-{K}-{}-{}",
-        std::process::id(),
-        jiff::Timestamp::now().as_microsecond()
-    )));
-    std::fs::create_dir_all(&root.0).unwrap();
+    // 同一种模型的三种驱动可以在同一微秒启动。配置文件和临时表都按调用隔离。
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let key = format!("{K}_{}_{id}", std::process::id());
+    let path = std::env::temp_dir().join(format!("userkit-custom-{key}"));
+    std::fs::create_dir(&path).unwrap();
+    let root = Root(path);
     if database["driver"] == "sqlite" {
         let file = root.0.join("db.sqlite");
         std::fs::File::create(&file).unwrap();
         database["database"] = json!(file);
     }
-    database["prefix"] = json!(format!(
-        "custom_{K}_{}_",
-        jiff::Timestamp::now().as_microsecond()
-    ));
+    database["prefix"] = json!(format!("custom_{key}_"));
     std::fs::write(root.0.join("database.json"), database.to_string()).unwrap();
     let app = app::<K>(&root).await;
     let db = app.make::<DatabaseManager>().await.unwrap();

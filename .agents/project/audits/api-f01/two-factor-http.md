@@ -2,6 +2,8 @@
 
 本批接通 Fortify 正式双因素 HTTP 路由、原生 SessionGuard 登录管线、显式 Eloquent 模型装配及本地 QR SVG。此前账户动作和加密恢复码见 [账户动作验收](two-factor-model.md)。API-F01 尚缺注册、密码重置、邮件验证、资料／密码更新和安装；三语产品正文仍为空白占位。
 
+2026-12-20 补验 [Admin 与宿主双因素管理](../admin.md#factor-management)。启用密码确认的双因素管理新增状态查询，敏感响应禁止缓存。
+
 ## 固定来源与复用
 
 - 固定 Fortify 1.43.0，`3db382a3d5d6a0d537de32a190ce3b945e621713`。逐项核对 Actions/RedirectIfTwoFactorAuthenticatable、TwoFactorLoginRequest、五个管理控制器、TwoFactorAuthenticatedSessionController、响应和 routes/routes.php。

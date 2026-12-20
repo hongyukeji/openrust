@@ -48,6 +48,8 @@ Fortify 管理注册、Session 登录和凭据变更。[Sanctum](sanctum.md) 的
 
 确认密码后，`POST /user/two-factor-authentication` 创建加密的 TOTP 密钥和八个恢复码。通过 `GET /user/two-factor-qr-code` 读取二维码 SVG，通过 `GET /user/two-factor-secret-key` 读取密钥；启用确认时，将 TOTP `code` 提交到 `POST /user/confirmed-two-factor-authentication`。
 
+开启双因素认证及 `confirmPassword` 后，`GET /user/two-factor-status`（命名路由 `two-factor.status`）要求登录且近期已确认密码。仅返回 `data.enabled` 和 `data.confirmation_required`，后者表示等待验证码确认。未确认密码的已登录 JSON 请求返回 423。
+
 `GET /user/two-factor-recovery-codes` 列出恢复码，同一路径的 `POST` 重新生成恢复码。`DELETE /user/two-factor-authentication` 关闭该能力。默认模型在序列化时隐藏加密密钥和恢复码。
 
 登录进入挑战后，使用同一 Session 将 `code` 或 `recovery_code` 提交到 `POST /two-factor-challenge`。兑换恢复码会替换该码。挑战状态、重放检查、命名限流和原生认证守卫均保留在请求流程中。应用可替换 `TwoFactorAuthenticationProvider` 契约。

@@ -48,6 +48,8 @@ The installed `login` limiter allows five requests per minute per transliterated
 
 After password confirmation, `POST /user/two-factor-authentication` creates an encrypted TOTP secret and eight recovery codes. Read the QR SVG from `GET /user/two-factor-qr-code`, the secret from `GET /user/two-factor-secret-key`, and submit a TOTP `code` to `POST /user/confirmed-two-factor-authentication` when confirmation is enabled.
 
+With two-factor authentication and `confirmPassword` enabled, `GET /user/two-factor-status` (route `two-factor.status`) requires authentication and a recent password confirmation. It returns only `data.enabled` and `data.confirmation_required`. The latter means setup is waiting for a code. A missing confirmation returns HTTP 423 for JSON requests.
+
 `GET /user/two-factor-recovery-codes` lists codes; `POST` on the same path regenerates them. `DELETE /user/two-factor-authentication` disables the capability. The default model hides encrypted secrets and codes from serialization.
 
 After a challenged login, submit `code` or `recovery_code` to `POST /two-factor-challenge` using the same session. Recovery code redemption replaces that code. Challenge state, replay checks, named throttling and the native authentication guard remain part of the request flow. Applications can replace the `TwoFactorAuthenticationProvider` contract.

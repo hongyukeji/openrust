@@ -1,6 +1,7 @@
 import {DetailSections,FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
 import { persistPages, restorePages } from './tab-state'
 import { SavedFilters, columnMatch, matchAll, matchAny } from './filters'
+import {TwoFactor, type FactorRoutes} from './two-factor'
 import { MenuEditor } from './menu-editor'
 import { UserGroups } from './groups'
 import { Dictionaries } from './dictionaries'
@@ -65,7 +66,7 @@ function BrandMark(){
 const tab = '@'+new URLSearchParams(location.search).get('tab')
 const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
 type KeyRoutes={options:string;submit:string}
-type HostMethods={passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
+type HostMethods={two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }
 let csrf = ''
 
@@ -73,7 +74,32 @@ class RequestError extends Error {
     constructor(message: string, public fields?: Result<unknown>['errors'], public status?:number) { super(message) }
 }
 
+// 宿主密码确认要写入会话。先前的并发读取若在其后保存旧会话，会覆盖确认时间。
+// 仅在宿主写入期间串行，普通列表、菜单和通知请求仍可并行。
+const pendingRequests = new Set<Promise<unknown>>()
+let hostWrite: Promise<unknown> | undefined
+
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<Result<T>> {
+    const exclusive = path.startsWith('/') && method !== 'GET'
+    const before = exclusive ? [...pendingRequests] : hostWrite ? [hostWrite] : []
+    const token = csrf
+    const send = async () => {
+        if (before.length) await Promise.allSettled(before)
+        if (token !== csrf) throw new RequestError(text.retry, undefined, 401)
+        return sendRequest<T>(path, method, body)
+    }
+    const pending = send()
+    pendingRequests.add(pending)
+    if (exclusive) hostWrite = pending
+    try {
+        return await pending
+    } finally {
+        pendingRequests.delete(pending)
+        if (hostWrite === pending) hostWrite = undefined
+    }
+}
+
+async function sendRequest<T>(path: string, method: string, body?: unknown): Promise<Result<T>> {
     const url = new URL(path.startsWith('/') ? path : `${api}/${path}`, location.origin)
     if (url.origin !== location.origin) throw new Error(notice.origin)
     const response = await fetch(url, {
@@ -1234,7 +1260,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         window.addEventListener('admin-session-ended',ended,{once:true})
         return ()=>window.removeEventListener('admin-session-ended',ended)
     },[session?.allowed])
-    if (session?.allowed) return <Dashboard prefs={prefs} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
+    if (session?.allowed) return <Dashboard prefs={prefs} factors={session.host_methods?.two_factor} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
     const keyRoutes=session?.host_methods?.passkey
     async function verifyKey(){
         if(!keyRoutes||busy)return
@@ -2319,7 +2345,7 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 
-function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>;register?:HostMethods['register']}) {
+function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors?:FactorRoutes;prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>;register?:HostMethods['register']}) {
     const [resource,setResource]=useState<string>(()=>history.state?.adminPage??initialResource)
     const [revision,setRevision]=useState(0)
     const [favorites,setFavorites]=useState<string[]>([])
@@ -2561,7 +2587,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@preferences' && user!==undefined ? <Preferences prefs={{...prefs,layout:override,setLayout,expand:()=>setCollapsed('0')}} primary={primary} siteLayout={siteLayout}/> :
                 resource === '@devices' && passwordPath==='me/password' ? <DeviceList/> :
                 resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
+                resource === '@profile' ? <><Profile refresh={fetchAccount} metadata={metadata}/>{factors&&<TwoFactor routes={factors} send={request}/>}</> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory avatarUrl={avatarUrl} devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata} managesScopes={managesScopes}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :

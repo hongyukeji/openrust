@@ -58,6 +58,7 @@ pub(crate) trait Account: Send + Sync {
     fn into_user(self: Box<Self>) -> Box<dyn Authenticatable>;
     fn key(&self) -> FortifyResult<serde_json::Value>;
     fn attribute(&self, name: &str) -> FortifyResult<Option<Value>>;
+    fn enabled(&self, fortify: &Fortify) -> FortifyResult<bool>;
     fn recovery_codes(&self, fortify: &Fortify) -> FortifyResult<Vec<String>>;
     fn qr_url(
         &self,
@@ -87,6 +88,9 @@ impl<T: TwoFactorAuthenticatable> Account for TypedAccount<T> {
     }
     fn attribute(&self, name: &str) -> FortifyResult<Option<Value>> {
         Ok(self.0.get_attribute_value(name)?)
+    }
+    fn enabled(&self, fortify: &Fortify) -> FortifyResult<bool> {
+        self.0.has_enabled_two_factor_authentication(fortify)
     }
     fn recovery_codes(&self, fortify: &Fortify) -> FortifyResult<Vec<String>> {
         self.0.recovery_codes(fortify)

@@ -26,7 +26,93 @@ import urllib.error
 import urllib.request
 
 
-def passkey_login(base,credentials,db):
+def manage_factor(page,base,api,credentials,session):
+    from playwright.sync_api import expect
+    from installation.init_full_acceptance import totp
+    http=page.context.request
+    def post(path,data,status):
+        r=http.post(base+path,headers={'X-CSRF-TOKEN':session()['csrf_token'],'Accept':'application/json'},data=data)
+        assert r.status==status,(path,r.status)
+        return r
+
+    routes=session()['host_methods']['two_factor']
+    assert len(routes)==8 and all(value.startswith('/user/') for value in routes.values())
+    def status(enabled, pending):
+        response=http.get(base+routes['status'],headers={'Accept':'application/json'})
+        assert response.status==200 and response.headers['cache-control']=='no-store, private'
+        assert response.json()['data']=={'enabled':enabled,'confirmation_required':pending}
+
+    def open_panel(width):
+        page.set_viewport_size({'width':width,'height':850})
+        page.goto(base+'/admin?tab=profile')
+        panel=page.locator('.two-factor')
+        expect(panel).to_be_visible()
+        return panel
+    panel=open_panel(390)
+    def unlock(password):
+        panel.locator('[autocomplete=current-password]').fill(password)
+        panel.locator('button[type=submit]').click()
+    unlock('incorrect')
+    expect(panel.locator('.ant-alert-error')).to_be_visible()
+    expect(panel.locator('code')).to_have_count(0)
+    unlock(credentials['password'])
+    def action(label):
+        panel.get_by_role('button',name=label,exact=True).click()
+    def confirm(label):
+        action(label)
+        page.locator('.ant-popconfirm').get_by_role('button',name=label,exact=True).click()
+    def codes():
+        items=panel.locator('li code')
+        expect(items).to_have_count(8)
+        rows=items.all_text_contents()
+        assert len(set(rows))==8
+        return rows
+    expect(panel.get_by_role('button',name='Set up authenticator',exact=True)).to_be_visible()
+    status(False, False)
+    with page.expect_response(lambda r:r.url==base+routes['secret']) as read:
+        action('Set up authenticator')
+    assert read.value.status==200 and read.value.headers['cache-control']=='no-store, private'
+    secret=panel.locator('code').inner_text()
+    assert secret==read.value.json()['data']['secretKey']
+    status(False, True)
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    # 刷新后不保留密钥。重新确认密码后，继续原来的配置。
+    panel=open_panel(1440)
+    expect(panel.locator('code')).to_have_count(0)
+    unlock(credentials['password'])
+    action('Resume setup')
+    assert panel.locator('code').inner_text()==secret
+    panel.locator('[autocomplete=one-time-code]').fill(totp(secret,int(time.time())//30))
+    with page.expect_response(lambda r:r.url==base+routes['codes'] and r.request.method=='GET') as received:
+        panel.locator('button[type=submit]').click()
+    assert received.value.status==200 and received.value.headers['cache-control']=='no-store, private'
+    previous=codes()
+    status(True, False)
+    assert secret not in panel.inner_text()
+    action('Close')
+    expect(panel.locator('code')).to_have_count(0)
+    unlock(credentials['password'])
+    confirm('Regenerate recovery codes')
+    fresh=codes()
+    assert set(previous).isdisjoint(fresh)
+    assert page.evaluate("parts=>parts.every(p=>![location.href,JSON.stringify(sessionStorage),JSON.stringify(localStorage)].some(x=>x.includes(p)))",[secret,*previous,*fresh])
+    post(api.removeprefix(base)+'logout',{},204)
+    assert post('/login',credentials,200).json()['data']['two_factor']
+    post('/two-factor-challenge',{'recovery_code':previous[0]},422)
+    assert not session()['authenticated']
+    post('/two-factor-challenge',{'recovery_code':fresh[0]},204)
+    assert session()['allowed']
+    panel=open_panel(390)
+    unlock(credentials['password'])
+    confirm('Disable two-factor authentication')
+    expect(panel.get_by_text('Disabled',exact=True)).to_be_visible()
+    status(False, False)
+    expect(panel.locator('code')).to_have_count(0)
+    page.set_viewport_size({'width':1280,'height':900})
+    print('Browser two-factor setup, resume, recovery rotation, invalidation and disable PASS',flush=True)
+
+
+def passkey_login(base,credentials,db,manage):
     from playwright.sync_api import sync_playwright,expect
     with sync_playwright() as pw,pw.chromium.launch() as browser:
         context=browser.new_context(locale='en-US')
@@ -47,16 +133,23 @@ def passkey_login(base,credentials,db):
         with page.expect_response(lambda r:r.url.endswith('/user/confirm-password')) as rejected:
             panel.locator('button[type=submit]').click()
         assert rejected.value.status==422
+        if manage:
+            # 注册通行密钥前，错误的密码不能解锁认证器信息。
+            url = session()['host_methods']['two_factor']['status']
+            locked = context.request.get(base+url,headers={'Accept':'application/json'})
+            assert locked.status==423,locked.status
         expect(panel.locator('.ant-alert-error')).to_be_visible()
         panel.locator('[autocomplete=current-password]').fill(credentials['password'])
         with page.expect_response(lambda r:r.url.endswith('/user/passkeys') and r.request.method=='POST') as saved:
             panel.locator('button[type=submit]').click()
         assert saved.value.ok,saved.value.text()
         assert saved.value.json()['name']=='Admin browser'
+        if manage:
+            manage_factor(page,base,api,credentials,session)
         assert context.request.post(api+'logout',headers={'X-CSRF-TOKEN':session()['csrf_token'],'Accept':'application/json'},data={}).status==204
         page.reload(wait_until='networkidle')
         before=session()
-        assert not before['authenticated'] and 'register' not in before['host_methods']
+        assert not before['authenticated'] and not {'register','two_factor'}.intersection(before['host_methods'])
         with page.expect_response(lambda r:r.url.endswith('/passkeys/login')) as signed:
             page.locator('.passkey-login').click()
         assert signed.value.ok,signed.value.text()
@@ -75,7 +168,7 @@ def passkey_login(base,credentials,db):
             page.locator('.passkey-login').click()
         assert signed.value.ok
         denied=session()
-        assert denied['authenticated'] and not denied['allowed'] and 'register' not in denied['host_methods']
+        assert denied['authenticated'] and not denied['allowed'] and not {'register','two_factor'}.intersection(denied['host_methods'])
         assert context.request.get(api+'me',headers={'Accept':'application/json'}).status==403
         expect(page.locator('.workspace')).to_have_count(0)
         assert context.request.post(api+'logout',headers={'X-CSRF-TOKEN':denied['csrf_token'],'Accept':'application/json'},data={}).status==204
@@ -179,7 +272,7 @@ def create_admin(binary, root, env):
         os.close(master)
 
 
-def run(root, args):
+def run(root, args, *, manage=False):
     from auth.fortify_install import MailServer, Smtp
     class Channel(Smtp):
         def handle(self):
@@ -335,11 +428,14 @@ def run(root, args):
         request(api + 'login', 403, credentials)
         if args.fortify:
             if args.passkey:
-                passkey_login(base,credentials,db)
+                passkey_login(base,credentials,db,manage)
+                if manage:
+                    return
             login = fortify_login(request, api, session, credentials)
         else:
             login = json.loads(request(api + 'login', 200, credentials, token))['data']
         assert login['allowed'] and login['csrf_token'] != token
+        assert ('two_factor' in (login.get('host_methods') or {}))==bool(args.fortify)
         if args.fortify:
             request(api+'roles/members/2/password',404)
         else:
@@ -2196,7 +2292,7 @@ def run(root, args):
                             request(api+'dashboard/queue/'+label.lower(),409,{},csrf)
                         continue
                     if args.database_queue:
-                        expect(page.get_by_text('Recent activity', exact=True)).to_be_visible()
+                        expect(page.get_by_role('main').get_by_text('Recent activity', exact=True)).to_be_visible()
                         page.get_by_role('switch', name='Refresh every 15 seconds').click()
                         if kind == 'queue':
                             artisan('queue:pause', '--all')
@@ -2717,5 +2813,10 @@ if __name__ == '__main__':
     parser.add_argument('--passkey', action='store_true', help='配合 --fortify 验证 Chromium 虚拟认证器注册和登录')
     parser.add_argument('--preview', type=int)
     parser.add_argument('--inertia-build', type=Path, help='使用已构建的 Inertia public/build 目录验证首页')
+    args = parser.parse_args()
+    # 各自使用真实的宿主限流策略。管理和登录两组挑战使用独立账号库、会话与缓存。
+    if args.fortify and args.passkey:
+        with tempfile.TemporaryDirectory(prefix='admin-factor-') as directory:
+            run(Path(directory), args, manage=True)
     with tempfile.TemporaryDirectory(prefix='admin-host-') as directory:
-        run(Path(directory), parser.parse_args())
+        run(Path(directory), args)
