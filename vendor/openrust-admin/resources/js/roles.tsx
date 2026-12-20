@@ -562,6 +562,7 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
                 {title:rowText.actions,key:'actions',valueType:'option',width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
             ]}/>}
         <Drawer open={creating||selected!==undefined} title={creating?`${rowText.create} · ${directoryLabels.user}`:directoryLabels.user} onClose={()=>{if(!saving){setCreating(false);setSelected(undefined)}}} loading={loading} destroyOnHidden>
+            {user&&<div className="account-header member-detail"><Avatar size={46} src={avatarUrl(user)} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small>{user.email&&<small><bdi>{user.email}</bdi></small>}{result?.has_created_at&&<small>{createdLabels[language]} · {user.created_at||'—'}</small>}</div></div>}
             {requiredLogins?.length===0?<Alert type="warning" title={hostRequired}/>:
             creating&&!initialRoles.length?<Alert type="info" title={`${rowText.create} · ${directoryLabels.role}`} description={<a href="roles">{sections.roles} → {directoryLabels.permissions} → {directoryLabels.access}</a>}/>:
             (creating||(result?.manage_accounts&&user?.can_suspend&&user.role_ids.length>0))&&<Form form={form} key={user?.id??'new'} layout="vertical" clearOnDestroy initialValues={{name:user?.name,username:user?.username??'',phone:user?.phone??''}} onFinish={saveAccount} disabled={saving}>
@@ -585,7 +586,7 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
                 </>}
                 <Form.Item><Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button></Form.Item>
             </Form>}
-            {user&&<><div className="account-header"><Avatar size={46} src={avatarUrl(user)} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small>{result?.has_created_at&&<small>{createdLabels[language]} · {user.created_at||'—'}</small>}</div></div>
+            {user&&<>
             {user.can_suspend&&<div className="member-role">
                 <span>{directoryLabels.access}</span>
                 <Popconfirm title={user.suspended?resume:suspend} description={`${user.name} · ID ${user.id}`} okButtonProps={{danger:!user.suspended}} onConfirm={()=>toggleAccess(user)}>

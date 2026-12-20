@@ -1,5 +1,7 @@
 //! 登录、资源深链接和个人待办均须按当前身份及授权访问。
 mod admin;
+#[path = "admin/configured.rs"]
+mod configured;
 #[path = "../../support/live_http.rs"]
 pub mod http;
 use acceptance::{Scratch, build, run, source};
@@ -56,16 +58,34 @@ fn account_preferences_and_activity_follow_the_signed_in_member() {
     browser_case("admin-preferences", "tests/admin/preferences.mjs", 120);
 }
 
+#[test]
+fn member_identifiers_are_editable_only_for_authorized_accounts() {
+    let source = source();
+    let binary = build(&source, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-members");
+    let root = scratch.path();
+    let app = admin::application(&binary, root);
+    let command = configured::application(root, app, |admin| {
+        admin["login_fields"] = serde_json::json!(["email", "username", "phone"]);
+        admin["member_fields"] = serde_json::json!(["username", "phone"]);
+    });
+    run_browser(root, command, "tests/admin/members.mjs", 90);
+}
+
 fn browser_case(name: &str, script: &str, timeout: u64) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);
     let scratch = Scratch::new(name);
     let root = scratch.path();
     let app = admin::application(&binary, root);
-    let server = http::Server::launch(&mut app());
+    run_browser(root, app(), script, timeout);
+}
+
+fn run_browser(root: &std::path::Path, mut app: Command, script: &str, timeout: u64) {
+    let server = http::Server::launch(&mut app);
     let mut check = Command::new("node");
     check
-        .current_dir(source)
+        .current_dir(source())
         .arg(script)
         .arg(format!("http://{}", server.address))
         .arg(root.join("links.sqlite"));

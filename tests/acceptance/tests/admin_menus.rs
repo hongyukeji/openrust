@@ -1,4 +1,6 @@
 //! 菜单链接只接受宿主目标，在独占数据库上验证排序、移除、重装和撤权。
+#[path = "admin/configured.rs"]
+mod configured;
 #[path = "../../support/database_session.rs"]
 pub mod db;
 #[path = "../../support/live_http.rs"]
@@ -37,33 +39,20 @@ fn menu_links_follow_the_host_and_current_permissions() {
     assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
     db.fixture_write(site::ACCOUNT);
     assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
-    let address = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap();
-    let command = || {
-        let mut cmd = app();
-        cmd.env("APP_PORT", address.port().to_string())
-            .env("APP_URL", format!("http://{address}"));
-        cmd
-    };
-    assert!(run(command().args(["artisan", "config:cache"]), 30).success());
-    let path = root.join("storage/framework/config.json");
-    let mut config: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    config["admin"]["menu_links"] = serde_json::json!({
-        "docs":{"label":"Reference","url":"https://docs.example.test/manual","ability":"admin.media.view"},
-        "site":{"label":"Visit site","route":"home"},
-        "old":{"label":"Disabled","route":"retired.module"},
-        "ambiguous":{"label":"Conflict","route":"home","url":"https://docs.example.test/"},
-        "unsafe":{"label":"Unsafe","url":"javascript:void(0)"},
-        "schemeless":{"label":"Invalid","url":"//example.test/path"},
-        "user":{"label":"Invalid","url":"https://docs.example.test@untrusted.example.test"},
-        "plain":{"label":"Invalid","url":"http://docs.example.test/"},
-        "invalid":{"label":"Invalid","url":"https://docs.example.test\\@untrusted.example.test"}
+    let mut command = configured::application(root, app, |admin| {
+        admin["menu_links"] = json!({
+            "docs":{"label":"Reference","url":"https://docs.example.test/manual","ability":"admin.media.view"},
+            "site":{"label":"Visit site","route":"home"},
+            "old":{"label":"Disabled","route":"retired.module"},
+            "ambiguous":{"label":"Conflict","route":"home","url":"https://docs.example.test/"},
+            "unsafe":{"label":"Unsafe","url":"javascript:void(0)"},
+            "schemeless":{"label":"Invalid","url":"//example.test/path"},
+            "user":{"label":"Invalid","url":"https://docs.example.test@untrusted.example.test"},
+            "plain":{"label":"Invalid","url":"http://docs.example.test/"},
+            "invalid":{"label":"Invalid","url":"https://docs.example.test\\@untrusted.example.test"}
+        });
     });
-    std::fs::write(path, serde_json::to_vec(&config).unwrap()).unwrap();
-    let server = http::Server::launch(&mut command());
+    let server = http::Server::launch(&mut command);
     let mut browser = Command::new("node");
     browser
         .current_dir(source)

@@ -899,7 +899,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-U01.01 | 建号初始授权 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
-| ADM-U01.02 | 详情和标识维护 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
+| ADM-U01.02 | 详情和标识维护 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.03 | 组织树与多条件查询 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.04 | 重置密码 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.05 | 设备与强退 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 管理员 |

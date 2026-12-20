@@ -6,6 +6,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 成员详情与登录标识变更 {#member-detail}
+
+- `20bfe2633` 加本批，宿主维护用户名和手机号，沿用 `MemberDirectory` 已授权字段。编辑前显示姓名、编号和有权读取的邮箱，长邮箱断行。与 [多标识建号](#member-identifiers)、[委派范围](#member-client) 互补。
+- 守卫 admin-forum-final 隔离源码运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links member_identifiers -- --nocapture`，1 项退出 0。真实 Artisan 迁移、授权、配置缓存，SQLite 独立标识唯一索引。390 CSS px Chromium 管理员建号后编辑，用户名和手机号分别冲突 409，保留输入且整行无变化。有效 PATCH 204，重载详情及数据库一致。两种旧标识均查无结果且登录 401，两种新标识均精确命中并登录到原 ID，普通成员访问目录 403。自改和打开抽屉后撤去目标最后一个角色再保存均 403，原记录不变。
+- 复用隔离配置夹具后用相同参数执行 `--test admin_menus menu_links`，1 项通过。前端类型检查及打包、验收包格式和相关目标严格 Clippy、全仓守卫 `--final-checks` 退出 0。见 `target/tmp/admin-relations/{memberFinal,menuFinal,ui,nested,strict}219.log`。本批新浏览器路径未跑其他数据库或实体手机。
+
 ## 2026-12-21 资源表格密度、偏好和本人操作来源 {#table-preferences}
 
 - 基线 `8739d5daf` 加本批。沿用 [Ant Design Table](https://ant.design/components/table/) 与已装 ProComponents 3.0.0 的受控 size 和 onSizeChange，沿用当前后台路径和账号的外观存储。独立浏览器间不承诺同步。无新依赖。
@@ -2438,7 +2444,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-U01.01 | 建号初始授权 | 功能通过 | [`17a8fba0b` 实测](#member-identifiers) |
-| ADM-U01.02 | 详情和标识维护 | 待验 | 待核对实现和运行证据。 |
+| ADM-U01.02 | 详情和标识维护 | 功能通过 | [`20bfe2633` 实测](#member-detail) |
 | ADM-U01.03 | 组织树与多条件查询 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U01.04 | 重置密码 | 功能通过 | [`54a49d904` 实测](#login-change) |
 | ADM-U01.05 | 设备与强退 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
