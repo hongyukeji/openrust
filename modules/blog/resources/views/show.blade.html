@@ -16,6 +16,11 @@
         .summary{color:#536769}
         .reactions{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;border-top:1px solid #cad7db;padding:1rem 0}
         button{font:inherit;background:#156353;color:white;border:none;border-radius:.35rem;padding:.3rem .85rem;cursor:pointer}
+        #comments{margin-block:2rem}
+        .comment{border-inline-start:2px solid #cad7db;padding:.5rem 1rem;margin:1rem 0;margin-inline-start:min(calc(var(--depth)*1.1rem),16%)}
+        .comment p{margin:.4rem 0}
+        summary{cursor:pointer;color:#156353}
+        textarea{display:block;box-sizing:border-box;width:100%;min-height:5rem;font:inherit;padding:.5rem;border:1px solid #59716c;border-radius:.35rem;margin:.5rem 0}
     </style>
 </head>
 <body>
@@ -52,6 +57,40 @@
     <a href="{{ request()->getBaseUrl() }}{{ route('blog.bookmarks', [], false) }}">{{ $reactions['labels']['bookmarks'] }}</a>
     @endif
 </div>
+<section id="comments">
+    <h2>{{ $discussion['labels']['comments'] }} ({{ $discussion['count'] }})</h2>
+    @if ($reactions['member'])
+    @if ($discussion['submitted'])<p role="status">{{ $discussion['labels']['sent'] }}</p>@endif
+    <form method="post" action="{{ request()->getBaseUrl() }}{{ route('blog.comments', ['article' => $id], false) }}">
+        @csrf
+        <input type="hidden" name="request_id" value="{{ $discussion['key'] }}">
+        <label>{{ $discussion['labels']['message'] }}<textarea required maxlength="4000" name="content"></textarea></label>
+        <button type="submit">{{ $discussion['labels']['post'] }}</button>
+    </form>
+    @endif
+    @foreach ($discussion['items'] as $comment)
+    <div class="comment" id="comment-{{ $comment['id'] }}" style="--depth:{{ $comment['depth'] }}">
+        <strong>#{{ $comment['id'] }}</strong>
+        @if ($comment['parent'])<small>{{ $discussion['labels']['parent'] }} #{{ $comment['parent'] }}</small>@endif
+        <small><time datetime="{{ $comment['time'] }}">{{ $comment['time'] }}</time></small>
+        <p>{{ $comment['body'] }}</p>
+        @if ($reactions['member'] && $comment['replyable'])
+        <details>
+            <summary>{{ $discussion['labels']['reply'] }}</summary>
+            <form method="post" action="{{ request()->getBaseUrl() }}{{ route('blog.comments', ['article' => $id], false) }}">
+                @csrf
+                <input type="hidden" name="request_id" value="{{ $comment['key'] }}">
+                <input type="hidden" name="parent_id" value="{{ $comment['id'] }}">
+                <label>{{ $discussion['labels']['message'] }}<textarea required maxlength="4000" name="content"></textarea></label>
+                <button type="submit">{{ $discussion['labels']['post'] }}</button>
+            </form>
+        </details>
+        @endif
+    </div>
+    @endforeach
+    @if ($discussion['previous'])<a rel="prev" href="?page={{ $discussion['previous'] }}#comments">{{ $discussion['labels']['previous'] }}</a>@endif
+    @if ($discussion['next'])<a rel="next" href="?page={{ $discussion['next'] }}#comments">{{ $discussion['labels']['next'] }}</a>@endif
+</section>
 </main>
 </body>
 </html>

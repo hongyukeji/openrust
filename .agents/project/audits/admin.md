@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-03.01、03.03、03.04 回复树与审核 {#blog-comments}
+
+基线 `568289e75` 加本批。核对 [WordPress 评论状态与父评论](https://developer.wordpress.org/rest-api/reference/comments/)和[控制器](https://github.com/WordPress/wordpress-develop/blob/trunk/src/wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php)。复用 Admin Resource 的授权、版本锁、动作和审计。Blog 自有可见范围与 Forum 楼层不同，共用宿主会话和数据库能力，未引入额外包。执行 `./artisan module:migrate Blog --force` 创建 `blog_comments`。每条路径由主键组成，最多 16 层。隐藏上级更新分支上的隐藏祖先数，公开分页与计数共用条件。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links <用例> -- --exact --nocapture`。MySQL、PostgreSQL 依次用独立的 `scripts/fixtures/{mysql,postgres}_acceptance.py` 启动每例，三例均退出 0。曾把多个用例放入同一 MySQL 夹具导致重复用户 1062，改为一例一库。SQLite 同目标 `blog_ -- --test-threads=1` 12 项通过。三例为 `blog_comments_migrate_and_rollback`、`blog_comments_page_public_threads_without_drafts` 和 `blog_comments_preserve_tree_and_check_moderation`。
+- 定向迁移回滚、两次模块重跑和旁表记录通过。两个独立应用进程、窄屏 Chromium、禁脚本访客，33 条排除待审与隐藏后 30+1 分页。账号 1 在两个会话同时提交同一内容仅落一条，改内容重放 409。访客提交 401、空白和超长 422、未公开或跨文章父项 404。自审 403、过期操作 409、前台回复、后台回复、驳回必填和理由持久化、撤权后读写 403 通过。三层分支逐级隐藏并恢复，公开计数 3→1→0→1→3，内容转义且未泄漏驳回理由。
+- SQLite 另验 `modules/blog/tests/reviews.py <binary> sqlite --browser` 及 `--test admin_navigation`（1440、390 各 42 页）。验收 crate 格式与严格 Clippy、全仓 `--final-checks`、三语站点构建与根及 /docs/ 下 7155 个锚点、390/1440 模块页复验退出 0。日志 `target/tmp/admin-relations/{comments229d*,allBlog229-sqlite,nav229-sqlite,schedule229-sqlite,docs229,strict-merged229}.log`。未验 16 层边界、超大评论树、跨主机和真实移动设备，举报与订阅通知单列。
+
 ## 2026-12-21 BLOG-03.05、03.06 读者收藏与点赞 {#blog-reactions}
 
 基线 `b900431b7` 加本批。核对 [Mastodon 收藏](https://github.com/mastodon/mastodon/blob/main/app/controllers/api/v1/statuses/bookmarks_controller.rb)和[点赞](https://github.com/mastodon/mastodon/blob/main/app/controllers/api/v1/statuses/favourites_controller.rb)的独立操作。使用应用会话、CSRF、Throttle、Blade 与主库发布范围查询。收藏可私下检索，点赞公开合计，唯一约束覆盖文章、动作、账号。显式添加或取消，写入事务重查公开状态。升级时执行 `./artisan module:migrate Blog --force` 创建 `blog_reactions`。

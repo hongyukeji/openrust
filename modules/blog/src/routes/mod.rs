@@ -1,7 +1,11 @@
-use crate::http::controllers::{articles, reactions};
+use crate::http::controllers::{articles, comments, reactions};
 use openrust::{http::middleware::Throttle, routing::Router};
 
 pub(crate) fn web(route: &mut Router) {
+    route
+        .post("/blog/{article}/comments", comments::store)
+        .name("blog.comments")
+        .middleware(Throttle::per_minute(15).bucket("blog.comments"));
     route.get("/blog", articles::index).name("blog.index");
     route
         .get("/blog/reading/bookmarks", articles::bookmarks)

@@ -6,5 +6,13 @@
   "bookmark": "Bookmark",
   "remove": "Remove bookmark",
   "bookmarks": "My bookmarks",
-  "likes": "Likes"
+  "likes": "Likes",
+  "comments": "Comments",
+  "reply": "Reply",
+  "post": "Submit for review",
+  "sent": "Your comment is awaiting review.",
+  "parent": "In reply to",
+  "message": "Comment",
+  "next": "Next",
+  "previous": "Previous"
 }

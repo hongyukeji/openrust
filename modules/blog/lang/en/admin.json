@@ -139,5 +139,51 @@
         "label": "Cancel schedule"
       }
     }
+  },
+  "comments": {
+    "label": "Blog comments",
+    "fields": {
+      "id": "ID",
+      "revision": "Version",
+      "article_id": "Article ID",
+      "author_id": "User ID",
+      "parent_id": "Parent comment",
+      "content": "Comment",
+      "state": "Status",
+      "hidden_parents": "Hidden ancestors",
+      "reason": "Reason",
+      "created_at": "Submitted at"
+    },
+    "options": {
+      "state": {
+        "pending": "Pending",
+        "visible": "Approved",
+        "rejected": "Rejected",
+        "hidden": "Hidden"
+      }
+    },
+    "actions": {
+      "approve": {
+        "label": "Approve"
+      },
+      "reject": {
+        "label": "Reject",
+        "fields": {
+          "reason": "Reason"
+        }
+      },
+      "reply": {
+        "label": "Reply",
+        "fields": {
+          "body": "Comment"
+        }
+      },
+      "hide": {
+        "label": "Hide"
+      },
+      "show_comment": {
+        "label": "Show again"
+      }
+    }
   }
 }

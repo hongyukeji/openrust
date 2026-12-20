@@ -82,3 +82,11 @@ v1 列表与详情按客户端共用额度，最多可连续请求 60 次，每�
 启用博客后运行 `./artisan module:migrate Blog --force` 创建 `blog_reactions`。已用应用默认会话登录的读者可以在文章页收藏、点赞或取消，访客只看到点赞总数。访问 `/blog/reading/bookmarks` 可分页查看和搜索自己的收藏。撤稿后文章从收藏列表消失。
 
 自定义网页可向 `POST /blog/7/reactions` 提交带 CSRF 令牌的表单。`kind` 用 `bookmark` 或 `like`，`enabled` 用 `1` 添加、`0` 取消。账号取自会话。重复请求不切换状态，成功返回 303 并跳转到文章，未公开的文章返回 404。该网页功能不依赖只读 API。
+
+### 评论与回复 {#comments}
+
+运行 `./artisan module:migrate Blog --force` 创建 `blog_comments`。登录读者可在公开文章页评论或回复。提交的文字先进入待审核列表。每条最多 4000 个字符，回复树最多 16 层。访客只能看到已通过且上级均可见的评论，每页 30 条。隐藏上级会同时隐藏下级并更新公开计数。恢复上级时，单独隐藏的下级仍不可见。
+
+在后台打开 `/admin/blog-comments`，按文章、用户或状态筛选。授予 `blog.comment.view_any` 和所需的 `view`、`approve`、`reject`、`reply`、`hide`、`show_comment` 权限，均使用 `blog.comment.` 前缀。驳回须填写理由。后台回复也要审核，不能自行通过或驳回自己的评论。
+
+自定义表单向 `POST /blog/7/comments` 提交 CSRF 令牌、`content` 及 32 位英文字母与数字组成的 `request_id`。回复再传 `parent_id`。同一账号在同一文章重试时复用原标识，不区分大小写。换内容或父评论复用标识会返回 409。

@@ -1,3 +1,4 @@
+pub(crate) mod comments;
 pub(crate) mod publications;
 pub(crate) mod reactions;
 pub(crate) mod revisions;

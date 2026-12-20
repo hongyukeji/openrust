@@ -208,6 +208,57 @@ fn blog_tag_merge_rolls_back_a_failed_pivot_write() {
 }
 
 #[test]
+fn blog_comments_page_public_threads_without_drafts() {
+    two_replicas(
+        "blog-pages",
+        "tests/admin/blog_thread_pages.mjs",
+        |db| {
+            db.fixture_write(
+                "INSERT INTO blog_articles(id,author_id,title,content) VALUES (1,1,'Draft','Body')",
+            );
+            db.fixture_write("INSERT INTO blog_article_revisions(article_id,editor_id,revision,saved_at,title,content,review_state,reviewed_at) VALUES (1,1,1,'1','First','Body','published','1')");
+            let rows=(1..=33).map(|id|{
+                let state=match id{10=>"pending",20=>"hidden",_=>"visible"};
+                format!("({id},1,1,'{id:016x}','{id:032x}','Message {id}','{state}','2026-12-20T00:00:00Z')")
+            }).collect::<Vec<_>>().join(",");
+            db.fixture_write(&format!("INSERT INTO blog_comments(id,article_id,author_id,thread_path,request_id,content,state,created_at) VALUES {rows}"));
+        },
+        |db| assert_eq!(db.column("SELECT COUNT(*) FROM blog_comments"), ["33"]),
+    );
+}
+
+#[test]
+fn blog_comments_migrate_and_rollback() {
+    rollback_blog_migration("2026_12_21_010014_create_blog_comments");
+}
+
+#[test]
+fn blog_comments_preserve_tree_and_check_moderation() {
+    two_replicas(
+        "blog-comments",
+        "tests/admin/blog_comments.mjs",
+        |db| {
+            db.fixture_write("INSERT INTO blog_articles(id,author_id,title,content) VALUES (1,1,'Draft','Body'),(2,1,'Other','Body'),(3,1,'Hidden','Body')");
+            db.fixture_write("INSERT INTO blog_article_revisions(article_id,editor_id,revision,saved_at,title,content,review_state,reviewed_at) VALUES (1,1,1,'1','First','Body','published','1'),(2,1,1,'1','Second','Body','published','1')");
+        },
+        |db| {
+            assert_eq!(
+                db.column("SELECT state FROM blog_comments ORDER BY id"),
+                ["visible", "visible", "visible", "rejected"]
+            );
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM blog_comments WHERE hidden_parents<>0"),
+                ["0"]
+            );
+            assert_eq!(
+                db.column("SELECT reason FROM blog_comments WHERE state='rejected'"),
+                ["Off topic"]
+            );
+        },
+    );
+}
+
+#[test]
 fn blog_reactions_only_on_published_articles() {
     two_replicas(
         "blog-reactions",

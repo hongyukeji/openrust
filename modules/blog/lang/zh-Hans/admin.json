@@ -139,5 +139,51 @@
         "label": "取消预约"
       }
     }
+  },
+  "comments": {
+    "label": "评论管理",
+    "fields": {
+      "id": "编号",
+      "revision": "版本",
+      "article_id": "文章编号",
+      "author_id": "用户编号",
+      "parent_id": "父评论",
+      "content": "评论",
+      "state": "状态",
+      "hidden_parents": "隐藏的上级数",
+      "reason": "驳回理由",
+      "created_at": "提交时间"
+    },
+    "options": {
+      "state": {
+        "pending": "待审核",
+        "visible": "已通过",
+        "rejected": "已驳回",
+        "hidden": "已隐藏"
+      }
+    },
+    "actions": {
+      "approve": {
+        "label": "通过"
+      },
+      "reject": {
+        "label": "驳回",
+        "fields": {
+          "reason": "驳回理由"
+        }
+      },
+      "reply": {
+        "label": "回复",
+        "fields": {
+          "body": "评论内容"
+        }
+      },
+      "hide": {
+        "label": "隐藏"
+      },
+      "show_comment": {
+        "label": "恢复显示"
+      }
+    }
   }
 }

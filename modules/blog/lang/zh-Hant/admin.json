@@ -139,5 +139,51 @@
         "label": "取消預約"
       }
     }
+  },
+  "comments": {
+    "label": "留言管理",
+    "fields": {
+      "id": "編號",
+      "revision": "版本",
+      "article_id": "文章編號",
+      "author_id": "使用者編號",
+      "parent_id": "上層留言",
+      "content": "留言",
+      "state": "狀態",
+      "hidden_parents": "隱藏的上層數",
+      "reason": "駁回理由",
+      "created_at": "送出時間"
+    },
+    "options": {
+      "state": {
+        "pending": "待審核",
+        "visible": "已通過",
+        "rejected": "已駁回",
+        "hidden": "已隱藏"
+      }
+    },
+    "actions": {
+      "approve": {
+        "label": "通過"
+      },
+      "reject": {
+        "label": "駁回",
+        "fields": {
+          "reason": "駁回理由"
+        }
+      },
+      "reply": {
+        "label": "回覆",
+        "fields": {
+          "body": "留言內容"
+        }
+      },
+      "hide": {
+        "label": "隱藏"
+      },
+      "show_comment": {
+        "label": "恢復顯示"
+      }
+    }
   }
 }

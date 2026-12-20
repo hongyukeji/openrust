@@ -82,3 +82,11 @@ v1 清單與詳情按用戶端共用額度，最多可連續請求 60 次，每�
 啟用部落格後執行 `./artisan module:migrate Blog --force` 建立 `blog_reactions`。已用應用程式預設工作階段登入的讀者可以在文章頁收藏、按讚或取消，訪客只看到讚數。前往 `/blog/reading/bookmarks` 可分頁查看及搜尋自己的收藏。撤稿後文章會從收藏清單消失。
 
 自訂網頁可向 `POST /blog/7/reactions` 送出含 CSRF 權杖的表單。`kind` 使用 `bookmark` 或 `like`，`enabled` 使用 `1` 新增、`0` 取消。帳號取自工作階段。重複請求不會切換狀態，成功回傳 303 並重新導向文章，未公開的文章回傳 404。此網頁功能不依賴唯讀 API。
+
+### 留言與回覆 {#comments}
+
+執行 `./artisan module:migrate Blog --force` 建立 `blog_comments`。已登入的讀者可在公開文章頁留言或回覆。送出的文字先進入待審核清單。每則最多 4000 個字元，回覆樹最多 16 層。訪客只能看到已通過且上層均可見的留言，每頁 30 則。隱藏上層會一併隱藏下層並更新公開數量。恢復上層時，個別隱藏的下層仍不可見。
+
+在後台開啟 `/admin/blog-comments`，按文章、使用者或狀態篩選。授予 `blog.comment.view_any` 及所需的 `view`、`approve`、`reject`、`reply`、`hide`、`show_comment` 權限，均使用 `blog.comment.` 前綴。駁回時須填寫理由。後台回覆也需審核，不能自行通過或駁回自己的留言。
+
+自訂表單向 `POST /blog/7/comments` 送出 CSRF 權杖、`content` 及由 32 個英文字母與數字組成的 `request_id`。回覆另傳 `parent_id`。同一帳號在同一文章重試時沿用識別碼，不區分大小寫。更換內容或上層留言卻沿用識別碼會回傳 409。

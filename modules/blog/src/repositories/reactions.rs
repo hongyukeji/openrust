@@ -50,32 +50,7 @@ pub(crate) async fn set(
     let db = Db::connection(None)?;
     let sqlite = db.get_driver_name() == "sqlite";
     db.transaction(async |tx| {
-        // 与发布和删除共用业务行锁。SQLite 在首次读取前先取得写事务。
-        if sqlite {
-            tx.table("blog_reactions")
-                .where_raw("1 = 0", vec![])
-                .update(Values::new().set("user_id", user))
-                .await?;
-        }
-        if tx
-            .table("blog_articles")
-            .r#where("id", "=", article)
-            .where_null("deleted_at")
-            .select(["id"])
-            .lock_for_update()
-            .first_row()
-            .await?
-            .is_none()
-            || tx
-                .table("blog_article_revisions")
-                .r#where("article_id", "=", article)
-                .r#where("review_state", "=", "published")
-                .select(["id"])
-                .shared_lock()
-                .first_row()
-                .await?
-                .is_none()
-        {
+        if !super::publications::lock_visible(tx, article, sqlite).await? {
             return Ok(false);
         }
         let current = tx

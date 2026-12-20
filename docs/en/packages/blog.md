@@ -82,3 +82,11 @@ Search reads the published revision from the primary database. Results contain s
 After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog_reactions`. Readers signed in through the default application session can bookmark or like a published article and undo either action. Guests see only the like count. Readers can browse and search their own bookmarks at `/blog/reading/bookmarks`. Withdrawing an article hides it from that list.
 
 Custom pages can submit a form with a CSRF token to `POST /blog/7/reactions`. Set `kind` to `bookmark` or `like`, and `enabled` to `1` to add or `0` to remove. The session identifies the reader. Repeating the request keeps the same state. Success redirects to the article with 303. Unpublished articles return 404. These web routes work with the read-only API disabled.
+
+### Comments and replies {#comments}
+
+Run `./artisan module:migrate Blog --force` to create `blog_comments`. Signed-in readers can comment on published articles and reply to visible comments. Submissions await moderation. Each comment allows up to 4,000 characters. Threads allow up to 16 levels. Guests see 30 approved comments per page. Hiding a comment removes its entire branch from public counts and pages. Restoring it leaves individually hidden replies hidden.
+
+Open `/admin/blog-comments` to filter by article, user or status. Grant `blog.comment.view_any` and the required `view`, `approve`, `reject`, `reply`, `hide` and `show_comment` permissions under the `blog.comment.` prefix. Rejection requires a reason. Replies from Admin also await review. Users cannot approve or reject their own submissions.
+
+Custom forms submit a CSRF token, `content` and a 32-character alphanumeric `request_id` to `POST /blog/7/comments`. Include `parent_id` for replies. Reuse the same case-insensitive identifier for retries by the same user on that article. Changing the content or parent while reusing it returns 409.

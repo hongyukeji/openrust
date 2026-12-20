@@ -1,13 +1,13 @@
 use openrust::{
     database::{
         DatabaseResult, Row,
-        query::{Builder, Record},
+        query::{Builder, Record, Values},
     },
     support::facades::Db,
 };
 
 // 公开入口只投影公开修订。草稿、审核意见和用户主键不随记录下发。
-fn published() -> DatabaseResult<Builder<'static>> {
+pub(super) fn published() -> DatabaseResult<Builder<'static>> {
     let mut visible = Db::table("blog_articles")?
         .select(["id"])
         .where_null("deleted_at");
@@ -129,4 +129,39 @@ pub(crate) async fn outcome(id: i64) -> DatabaseResult<Option<Row>> {
         .r#where("id", "=", id)
         .first_row()
         .await
+}
+
+pub(super) async fn lock_visible(
+    tx: &mut openrust::database::Transaction,
+    article: i64,
+    sqlite: bool,
+) -> DatabaseResult<bool> {
+    // 与发布和删除共用业务行锁。SQLite 在首次读取前先取得写事务。
+    if sqlite {
+        tx.table("blog_articles")
+            .where_raw("1 = 0", vec![])
+            .update(Values::new().set("id", article))
+            .await?;
+    }
+    if tx
+        .table("blog_articles")
+        .r#where("id", "=", article)
+        .where_null("deleted_at")
+        .select(["id"])
+        .lock_for_update()
+        .first_row()
+        .await?
+        .is_none()
+    {
+        return Ok(false);
+    }
+    Ok(tx
+        .table("blog_article_revisions")
+        .r#where("article_id", "=", article)
+        .r#where("review_state", "=", "published")
+        .select(["id"])
+        .shared_lock()
+        .first_row()
+        .await?
+        .is_some())
 }
