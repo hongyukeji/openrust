@@ -1,3 +1,4 @@
 pub(crate) mod publications;
 pub(crate) mod revisions;
+pub(crate) mod tags;
 pub(crate) mod taxonomy;

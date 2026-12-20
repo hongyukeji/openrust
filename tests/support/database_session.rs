@@ -150,6 +150,7 @@ impl Database {
                 | "ALTER TABLE users ADD COLUMN phone VARCHAR(64)"
                 | "CREATE UNIQUE INDEX users_username_index ON users (username)"
                 | "CREATE UNIQUE INDEX users_phone_index ON users (phone)"
+                | "CREATE UNIQUE INDEX tag_write_failure ON blog_article_tag (tag_id)"
                 | "ALTER TABLE blog_article_revisions RENAME TO missing_revisions"
                 | "ALTER TABLE missing_revisions RENAME TO blog_article_revisions"
                 | "ALTER TABLE jobs RENAME TO missing_jobs"

@@ -480,6 +480,8 @@ fn blocks(
 
 有大量记录时改用 `record_block_page(actor, record, cursor)`。前两个参数同 `record_blocks`，第三个是 `Option<openrust::pagination::Cursor>`。异步返回 `Result<(Vec<Block>, Option<String>), HttpError>`，末页的游标为 `None`。每次都按当前权限和记录限制查询范围，游标只用于定位。见[博客修订](blog.md#drafts)。
 
+可用 `Resource::BLOCK_ABILITIES` 声明查看记录区块所需的附加权限。`Resource::action_abilities(action)` 指定动作依赖的已有权限，动作列表、执行和队列消费均会检查。`Resource::selectable(query)` 用于在已授权的关联查询上追加条件，候选、已选值和写入校验共用。见[博客标签](blog.md#tags)。
+
 ### 从宿主扩展资源插槽 {#resource-hooks}
 
 启用博客后，把以下声明放到应用已加载的模块中。第一项追加说明，第二项由宿主替换这条说明，最终只调用第二个回调。论坛可用 `module_forum::TopicResource`。引用资源的模块应声明对应依赖。

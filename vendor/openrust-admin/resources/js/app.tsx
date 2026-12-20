@@ -862,22 +862,28 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
             return <Switch aria-label={label+' · #'+row.id} checked={checked} disabled={saving}
                 onChange={next=>mutate(resource+'/'+row.id,'PATCH',{[f.name]:next,...versions([row])},'inline')}/>
         }
+        function toggle(open:boolean){
+            if(!saving)setInline(previous=>open?{field:f.name,row,editor:React.createRef<FormInstance>()}:previous?.field===f.name&&previous.row.id===row.id?undefined:previous)
+        }
+        const editor=active&&<Form ref={inline?.editor} name={`inline_${active.id}_${f.name}`} className="inline-editor" layout="vertical" clearOnDestroy onKeyDownCapture={protectComposition}
+            initialValues={{[f.name]:active[f.name]}} disabled={saving}
+            onDoubleClick={e=>e.stopPropagation()}
+            onKeyDown={e=>{if(e.key==='Escape'&&!saving){e.stopPropagation();setInline(undefined)}}}
+            onFinish={input=>mutate(resource+'/'+active.id,'PATCH',{[f.name]:input[f.name],...versions([active])},'inline')}>
+            {fieldInput(f,schema.form)}
+            <Button type="primary" htmlType="submit" aria-label={rowText.save} aria-busy={saving} loading={saving}>{rowText.save}</Button>
+        </Form>
+        const trigger=<Button type="text" size="small" icon={<EditOutlined/>} aria-label={label} title={label} disabled={saving} onClick={compactDetail?()=>toggle(true):undefined}/>
+        // 窄屏底部的行没有足够的弹出空间，用居中对话框保证输入和保存都可见。
         return <div className="inline-field">
             <span>{value}</span>
-            <Popover trigger="click" title={label} destroyOnHidden open={!!active} fresh
-                onOpenChange={open=>{
-                    if(!saving)setInline(previous=>open?{field:f.name,row,editor:React.createRef<FormInstance>()}:previous?.field===f.name&&previous.row.id===row.id?undefined:previous)
-                }}
-                content={active&&<Form ref={inline?.editor} name={`inline_${active.id}_${f.name}`} className="inline-editor" layout="vertical" clearOnDestroy onKeyDownCapture={protectComposition}
-                    initialValues={{[f.name]:active[f.name]}} disabled={saving}
-                    onDoubleClick={e=>e.stopPropagation()}
-                    onKeyDown={e=>{if(e.key==='Escape'&&!saving){e.stopPropagation();setInline(undefined)}}}
-                    onFinish={input=>mutate(resource+'/'+active.id,'PATCH',{[f.name]:input[f.name],...versions([active])},'inline')}>
-                    {fieldInput(f,schema.form)}
-                    <Button type="primary" htmlType="submit" aria-label={rowText.save} aria-busy={saving} loading={saving}>{rowText.save}</Button>
-                </Form>}>
-                <Button type="text" size="small" icon={<EditOutlined/>} aria-label={label} title={label} disabled={saving}/>
-            </Popover>
+            {compactDetail?<>{trigger}
+                {active&&<Modal title={label} open centered footer={null} onCancel={()=>toggle(false)} keyboard={!saving} closable={!saving}>
+                    {editor}
+                </Modal>}
+            </>:<Popover trigger="click" title={label} destroyOnHidden open={!!active} fresh onOpenChange={toggle} content={editor}>
+                {trigger}
+            </Popover>}
         </div>
     }
     const columns: ProColumns<Row>[] = grid.map(f => ({

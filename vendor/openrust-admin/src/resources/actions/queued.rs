@@ -261,6 +261,9 @@ pub(in crate::resources) fn status<R: Resource>(
             .find(|&a| request.route("action") == Some(a))
             .ok_or_else(bad_record)?;
         Gate::authorize(request, &format!("{}.{}", R::ABILITY, action), &[]).await?;
+        for ability in R::action_abilities(action) {
+            Gate::authorize(request, ability, &[]).await?;
+        }
         let id = request
             .route("batch")
             .and_then(|s| s.parse::<BatchId>().ok())
@@ -390,6 +393,9 @@ pub(in crate::resources) async fn authorize<R: Resource>(
         if !gate.allows(&ability, &[]).await? {
             return Err(openrust::abort(403).into());
         }
+    }
+    if !super::super::permits_all(&gate, R::action_abilities(action)).await? {
+        return Err(openrust::abort(403).into());
     }
     Ok(gate)
 }

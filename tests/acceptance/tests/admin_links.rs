@@ -147,6 +147,120 @@ fn blog_revisions_follow_authorized_cursor_across_replicas() {
     );
 }
 
+#[test]
+fn blog_tag_merge_is_scoped_and_atomic() {
+    two_replicas(
+        "blog-tag-merge",
+        "tests/admin/blog_tags.mjs",
+        |_| {},
+        |db| {
+            assert_eq!(
+                db.column("SELECT status FROM blog_tags WHERE author_id=1 ORDER BY id"),
+                ["disabled", "active", "active", "active"]
+            );
+            assert_eq!(
+                db.column("SELECT revision FROM blog_articles WHERE author_id=1 ORDER BY id"),
+                ["3", "2", "1", "2"]
+            );
+            assert_eq!(db.column("SELECT COUNT(*) FROM blog_article_revisions WHERE article_id IN (SELECT id FROM blog_articles WHERE author_id=1)"),["8"]);
+            assert_eq!(db.column("SELECT COUNT(*) FROM blog_article_tag WHERE tag_id IN (SELECT id FROM blog_tags WHERE slug='dest' AND author_id=1)"),["2"]);
+        },
+    );
+}
+
+#[test]
+fn blog_tag_merge_rolls_back_a_failed_pivot_write() {
+    two_replicas(
+        "tag-write-failure",
+        "tests/admin/blog_tag_failure.mjs",
+        |db| {
+            db.fixture_write(
+                "INSERT INTO blog_tags(id,author_id,name) VALUES (1,1,'Source'),(2,1,'Target')",
+            );
+            db.fixture_write("INSERT INTO blog_articles(id,author_id,title,content) VALUES (1,1,'First','Body'),(2,1,'Second','Body')");
+            db.fixture_write("INSERT INTO blog_article_tag(article_id,tag_id) VALUES (1,1),(2,2)");
+            // 此临时库额外限制一个标签只能关联一篇文章，迫使改写关联的 SQL 失败。
+            db.fixture_schema("CREATE UNIQUE INDEX tag_write_failure ON blog_article_tag (tag_id)");
+        },
+        |db| {
+            assert_eq!(
+                db.column("SELECT tag_id FROM blog_article_tag ORDER BY article_id"),
+                ["1", "2"]
+            );
+            assert_eq!(
+                db.column("SELECT revision FROM blog_tags ORDER BY id"),
+                ["1", "1"]
+            );
+            assert_eq!(
+                db.column("SELECT status FROM blog_tags ORDER BY id"),
+                ["active", "active"]
+            );
+            assert_eq!(
+                db.column("SELECT revision FROM blog_articles ORDER BY id"),
+                ["1", "1"]
+            );
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM blog_article_revisions"),
+                ["0"]
+            );
+        },
+    );
+}
+
+fn database_driver() -> &'static str {
+    match (
+        std::env::var_os("REQUIRE_MYSQL"),
+        std::env::var_os("REQUIRE_POSTGRES"),
+    ) {
+        (Some(_), None) => "mysql",
+        (None, Some(_)) => "pgsql",
+        (None, None) => "sqlite",
+        _ => panic!("一次只能选择一个隔离数据库"),
+    }
+}
+
+#[test]
+fn blog_tag_details_migrate_and_rollback() {
+    const MIGRATION: &str = "2026_12_21_010012_add_blog_tag_details";
+    let source = source();
+    let binary = build(&source, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("tag-migration");
+    let root = scratch.path();
+    let db = db::Database::new(database_driver(), root);
+    let artisan = |args: &[&str]| {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        assert!(run(cmd.arg("artisan").args(args), 60).success());
+    };
+    artisan(&["migrate", "--force"]);
+    db.fixture_write("INSERT INTO blog_tags(author_id,name) VALUES (1,'Example')");
+    let steps=db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{MIGRATION}')"));
+    artisan(&[
+        "migrate:rollback",
+        "--force",
+        &format!("--step={}", steps[0]),
+        &format!("--path=modules/blog/database/migrations/{MIGRATION}.rs"),
+    ]);
+    assert_eq!(
+        db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{MIGRATION}'"
+        )),
+        ["0"]
+    );
+    assert_eq!(db.column("SELECT name FROM blog_tags"), ["Example"]);
+    db.fixture_write("INSERT INTO blog_tags(author_id,name) VALUES (2,'Second')");
+    for _ in 0..2 {
+        artisan(&["module:migrate", "Blog", "--force"]);
+    }
+    assert_eq!(db.column("SELECT name FROM blog_tags WHERE status='active' AND slug IS NULL AND description IS NULL ORDER BY id"),["Example","Second"]);
+    assert_eq!(
+        db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{MIGRATION}'"
+        )),
+        ["1"]
+    );
+}
+
 fn two_replicas(
     name: &str,
     script: &str,
@@ -157,15 +271,7 @@ fn two_replicas(
     let binary = build(&source, &["admin", "blog", "forum"]);
     let scratch = Scratch::new(name);
     let root = scratch.path();
-    let driver = match (
-        std::env::var_os("REQUIRE_MYSQL"),
-        std::env::var_os("REQUIRE_POSTGRES"),
-    ) {
-        (Some(_), None) => "mysql",
-        (None, Some(_)) => "pgsql",
-        (None, None) => "sqlite",
-        _ => panic!("一次只能选择一个隔离数据库"),
-    };
+    let driver = database_driver();
     let db = db::Database::new(driver, root);
     let app = || {
         let mut cmd = site::command(&binary, root);

@@ -83,7 +83,7 @@ impl RelationSelect {
                         .any(|f| f.name == key && f.kind == super::FieldType::Integer)
                     && !T::BELONGS_TO.iter().any(|r| r.field == key)
             },
-            scope: |user| scoped::<T>(user, Operation::Index),
+            scope: |user| scoped::<T>(user, Operation::Index).map(T::selectable),
             valid: |field| {
                 T::grid()
                     .iter()

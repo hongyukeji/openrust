@@ -72,6 +72,9 @@ async fn dispatch<R: Resource>(
         })
         .ok_or_else(bad_record)?;
     Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
+    for ability in R::action_abilities(action.name) {
+        Gate::authorize(request, ability, &[]).await?;
+    }
     if R::EDIT_ACTIONS.contains(&action.name) {
         Gate::authorize(request, &format!("{}.update", R::ABILITY), &[]).await?;
         if !super::FieldAccess::for_request::<R>(request, true)

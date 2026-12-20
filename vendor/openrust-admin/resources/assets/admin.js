@@ -1,1 +1,1 @@
-import"./assets/app-BKgiTDlm.js";
+import"./assets/app-CDu_Ox0z.js";

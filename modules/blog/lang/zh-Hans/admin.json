@@ -66,7 +66,26 @@
     "fields": {
       "id": "ID",
       "revision": "版本",
-      "name": "名称"
+      "name": "名称",
+      "slug": "标识",
+      "description": "说明",
+      "status": "状态"
+    },
+    "options": {
+      "status": {
+        "active": "启用",
+        "disabled": "停用"
+      }
+    },
+    "references": "关联文章",
+    "actions": {
+      "merge": {
+        "label": "合并标签",
+        "fields": {
+          "target_id": "目标标签编号",
+          "target_revision": "目标标签版本"
+        }
+      }
     }
   },
   "reviews": {

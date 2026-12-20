@@ -6,6 +6,19 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 B05 标签维护、引用和合并 {#blog-tags}
+
+基线 `21b13129d`，合入 `e0af84590` 的独立导航验收。参考 [WordPress 分类项与对象的重新关联](https://developer.wordpress.org/reference/functions/wp_delete_term/)。本仓保留标签并停用来源，沿用 Admin 动作事务、行级范围、版本锁、选择器、授权和详情区块，沿用 Blog 的文章修订与审核快照。无新运行依赖。
+
+- BLOG-01.18。新增 `2026_12_21_010012_add_blog_tag_details`，已存在和新标签均默认启用。以带旧标签的独立库回滚该迁移、再插入标签、两次 `module:migrate Blog --force`，两条名称保留、说明和标识为空，迁移登记一条。验证同作者重名标识 409、非法标识 422、不同作者可复用，关联中禁止停用，停用不出现在选择器且写入拒绝，重新启用恢复。验证名称、状态过滤、390px 查看文章数量与引用，无文章权限不返回区块。
+- BLOG-01.19。桌面触发真实合并，保留来源资料，两个标签均前进一版，已有双重引用去重、单独引用转移。已发布文章前台 API 仍显示发布时的两个标签。作者再次编辑须用新版本。自合并 422、过期和停用目标 409、跨作者 404。只有标签授权的账号既无合并入口也不能直接调用。第二篇待审时整批回滚。独立测试给中间表注入唯一约束，关联改写实际触发冲突，HTTP 409，另一进程重新读取，核对两张主表、关联及修订均未部分提交。
+
+验证在 macOS 的 `target/tmp/admin-relations/host143`，守卫 `admin-forum-final` 和 `admin-rel-pages`。日志在 `target/tmp/admin-relations/`，以下退出 0。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links <用例> -- --exact --nocapture`。按[三库入口](../../../tests/README.md)在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 每例各用一个隔离库，逐项执行 `blog_tag_details_migrate_and_rollback`、`blog_tag_merge_is_scoped_and_atomic`、`blog_tag_merge_rolls_back_a_failed_pivot_write`。见 `mig226-*.log`、`tags226-*.log`、`final-tags226-*.log`、`fault226-*.log`。两项 HTTP 用例各启动两个独立进程。
+- 论坛窄屏行内编辑的原浮层只露出约 65%，保存按钮在视口外。窄屏改用居中对话框，复用同一表单。桌面保留行内浮层。保留 `relations.py` 的 95% 可见性、保存回读和冲突保稿断言。
+- `cargo test --locked -p openrust-admin` 68 通过、3 个手工预览忽略。SQLite 的 `tests/admin/relations.py <制品> --driver sqlite` 实测创建、改名、主子表和论坛表单。全仓 `--final-checks`、独立验收包格式和严格 Clippy、三语内容和站点构建、两种根路径各 7143 个锚点及五章桌面和移动视口通过。见 `admin226.log`、`relFixed226-sqlite.log`、`nested-merged226.log`、`strict-merged226.log`、`docs226.log`。未验大批量标签汇聚、同时反向合并死锁重试、移动真机。标签合并仅同步执行，不提供后台排队。
+
 ## 2026-12-21 BLOG-02.04 修订历史分页 {#blog-history-pages}
 
 基线 `ec553d266` 加本批。参考 [WordPress 修订集合](https://developer.wordpress.org/rest-api/reference/post-revisions/)和[游标分页](https://laravel.com/docs/12.x/pagination)，使用框架 `Cursor`、`cursor_paginate_with` 与现有文章和版本联合唯一索引。Admin 的 `Resource::record_block_page` 在当前账号行级鉴权和字段投影后执行，未启用的资源继续使用 `record_blocks`，传入续读游标返回 422。OpenAPI 与内置客户端已同步。

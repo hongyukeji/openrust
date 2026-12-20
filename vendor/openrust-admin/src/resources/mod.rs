@@ -807,6 +807,16 @@ pub trait Resource: Send + Sync + 'static {
     const SELECTS: &'static [RelationSelect] = &[];
     const HAS_MANY: &'static [HasMany] = &[];
     const BELONGS_TO: &'static [crate::BelongsTo] = &[];
+    /// 详情区块引用其他资源时，对当前请求追加权限检查。
+    const BLOCK_ABILITIES: &'static [&'static str] = &[];
+    /// 跨资源动作所需的已有权限。表单、执行入口和队列消费共用。
+    fn action_abilities(_action: &str) -> &'static [&'static str] {
+        &[]
+    }
+    /// 在已授权的候选范围内继续筛选。提交关联时在同一范围内加锁复查。
+    fn selectable(query: Builder<'static>) -> Builder<'static> {
+        query
+    }
     /// 仅返回可向当前账号公开的资源级说明或组件，记录数据仍由详情接口授权。
     fn blocks(_slot: ResourceSlot, _actor: &Value) -> Vec<crate::Block> {
         Vec::new()
@@ -2034,6 +2044,18 @@ fn translate_fields<R: Resource>(
     Ok(())
 }
 
+async fn permits_all(
+    gate: &openrust::auth::access::Gate,
+    abilities: &[&str],
+) -> Result<bool, HttpError> {
+    for ability in abilities {
+        if !gate.allows(ability, &[]).await? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let access = FieldAccess::for_request::<R>(request, true).await?;
@@ -2053,6 +2075,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             if gate
                 .allows(&format!("{}.{}", R::ABILITY, action.name), &[])
                 .await?
+                && permits_all(&gate, R::action_abilities(action.name)).await?
             {
                 let mut item = json!({"name":action.name,"label":action.translated_label(R::TRANSLATIONS)?,"bulk":R::BULK_ACTIONS.contains(&action.name)});
                 if session
@@ -2575,7 +2598,15 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
             })
             .transpose()?;
         let response = if blocks {
-            let (blocks, next) = R::record_block_page(&user, &record, cursor).await?;
+            let (blocks, next) = if R::BLOCK_ABILITIES.is_empty()
+                || permits_all(&Gate::for_request(request).await?, R::BLOCK_ABILITIES).await?
+            {
+                R::record_block_page(&user, &record, cursor).await?
+            } else if cursor.is_some() {
+                return Err(openrust::abort(403).into());
+            } else {
+                (Vec::new(), None)
+            };
             let mut response = ApiResult::success(record).with_field("blocks", json!(blocks));
             if let Some(next) = next {
                 response = response.with_field("next_block_cursor", json!(next));

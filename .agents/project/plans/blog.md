@@ -80,8 +80,8 @@
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BLOG-01.18 | 标签维护与引用 | P1 | 待验 | BLOG-01 B05 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/tags.rs` | 编辑 |
-| BLOG-01.19 | 合并去重与回滚 | P1 | 待开发 | BLOG-01 B05 | R4 | BLOG-01.10 | B01～05、API.06 | `admin/resources/tags.rs` | 编辑 |
+| BLOG-01.18 | 标签维护与引用 | P1 | 功能通过 | BLOG-01 B05 | R4 | ADM-MODULE.01 BLOG-02.04 | B01、B05、API.06 | `admin/resources/tags.rs`、`services/tags.rs`、`repositories/tags.rs` | 编辑 |
+| BLOG-01.19 | 合并去重与回滚 | P1 | 功能通过 | BLOG-01 B05 | R4 | BLOG-01.10 BLOG-01.18 | B01、B02、B05、API.06 | `admin/resources/tags.rs`、`services/tags.rs`、`repositories/tags.rs` | 编辑 |
 
 ### BLOG-01 前台 {#blog-01-20}
 

@@ -480,6 +480,8 @@ Use `Block::Timeline { title, items }` for revisions or activity. Each item is a
 
 For long histories, implement `record_block_page(actor, record, cursor)`. It takes the same first two arguments as `record_blocks` plus an `Option<openrust::pagination::Cursor>`. The async result is `Result<(Vec<Block>, Option<String>), HttpError>`. Return `None` for the last cursor. Scope every query to the authorized record. The cursor only determines where to continue. See [Blog revisions](blog.md#drafts).
 
+Use `Resource::BLOCK_ABILITIES` to require additional permissions for record blocks. Declare existing permissions in `Resource::action_abilities(action)` for the action list, execution and queued jobs. Narrow the authorized relation query with `Resource::selectable(query)` to apply the same conditions to options, selected values and write validation. See [Blog tags](blog.md#tags).
+
 ### Extend a resource slot from the host {#resource-hooks}
 
 With Blog enabled, put these declarations in a module the application loads. The first hook adds a note. The host replaces that note, so only the second callback runs in this example. Use `module_forum::TopicResource` for Forum. Declare the corresponding dependency in the consuming module.

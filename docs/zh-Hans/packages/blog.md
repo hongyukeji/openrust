@@ -10,6 +10,21 @@
 
 例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
 
+### 标签维护与合并 {#tags}
+
+执行 `./artisan module:migrate Blog --force` 后，在 `/admin/blog-tags` 按名称搜索、按启停状态筛选。标识 `slug` 在同一作者内唯一，可以留空，填写时限 80 个小写英文字母、数字、下划线或短横线。说明最多 500 字。新标签默认启用。有关联时不能直接停用或删除，停用项不能再选入草稿。
+
+有 `blog.article.view_any` 和 `blog.article.view` 的标签查看者可在详情查看本人可见的文章数、编号和标题，按页加载。合并还要求 `blog.tag.view_any`、`blog.tag.view`、`blog.tag.update`、`blog.tag.merge` 和 `blog.article.update`。在来源标签上选择“合并标签”，填入已启用的目标编号和版本。
+
+```http
+POST /api/admin/v1/blog-tags/7/actions/merge
+Content-Type: application/json
+
+{"target_id":8,"target_revision":3,"versions":{"7":2}}
+```
+
+成功后来源停用，目标版本递增，已经同时关联两者的文章只保留目标。每篇受影响草稿新增一个修订，已发布标签快照保持原样。版本过期、待审、预约中或有不可修改的引用时，整批回滚。重新启用来源不会自动恢复旧关联。
+
 ### 批量移动分类 {#move-category}
 
 先为作者授予 `blog.article.move_category`、`blog.article.update` 和完整表单的读写权限，包括分类、标签等关联的查看权限。在草稿列表勾选文章，从已选记录菜单选择“移动分类”，展开分类树选择目标。

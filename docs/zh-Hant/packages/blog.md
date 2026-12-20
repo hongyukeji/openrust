@@ -10,6 +10,21 @@
 
 例如，目前版本為 3，在清單點「還原草稿」，填寫來源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 傳送 `{"source_revision":1,"versions":{"7":3}}`。還原成功產生第 4 版，保留第 2、3 版，作者不變。來源必須是本文章已儲存的更早版本。目前版本過期會傳回 409。請同時授予角色 `blog.article.restore` 和 `blog.article.update`，並允許編輯完整表單。既有角色需另行核對新增的操作權限。
 
+### 標籤維護與合併 {#tags}
+
+執行 `./artisan module:migrate Blog --force` 後，在 `/admin/blog-tags` 按名稱搜尋、按啟用狀態篩選。識別碼 `slug` 在同一作者內唯一，可以留空，填寫時限 80 個小寫英文字母、數字、底線或連字號。說明最多 500 字。新標籤預設啟用。有關聯時不能直接停用或刪除，停用項不能再選入草稿。
+
+有 `blog.article.view_any` 和 `blog.article.view` 的標籤檢視者可在詳細資料檢視本人可見的文章數、編號和標題，按頁載入。合併還要求 `blog.tag.view_any`、`blog.tag.view`、`blog.tag.update`、`blog.tag.merge` 和 `blog.article.update`。在來源標籤上選擇「合併標籤」，填入已啟用的目標編號和版本。
+
+```http
+POST /api/admin/v1/blog-tags/7/actions/merge
+Content-Type: application/json
+
+{"target_id":8,"target_revision":3,"versions":{"7":2}}
+```
+
+成功後來源停用，目標版本遞增，已經同時關聯兩者的文章只保留目標。每篇受影響草稿新增一個修訂，已發佈標籤快照保持原樣。版本過期、待審、預約中或有不可修改的引用時，整批回滾。重新啟用來源不會自動恢復舊關聯。
+
 ### 批次移動分類 {#move-category}
 
 先授予作者 `blog.article.move_category`、`blog.article.update` 和完整表單的讀寫權限，包含分類、標籤等關聯的檢視權限。在草稿清單勾選文章，從已選記錄選單選擇「移動分類」，展開分類樹選擇目標。

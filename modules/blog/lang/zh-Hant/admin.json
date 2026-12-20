@@ -66,7 +66,26 @@
     "fields": {
       "id": "ID",
       "revision": "版本",
-      "name": "名稱"
+      "name": "名稱",
+      "slug": "識別碼",
+      "description": "說明",
+      "status": "狀態"
+    },
+    "options": {
+      "status": {
+        "active": "啟用",
+        "disabled": "停用"
+      }
+    },
+    "references": "關聯文章",
+    "actions": {
+      "merge": {
+        "label": "合併標籤",
+        "fields": {
+          "target_id": "目標標籤編號",
+          "target_revision": "目標標籤版本"
+        }
+      }
     }
   },
   "reviews": {

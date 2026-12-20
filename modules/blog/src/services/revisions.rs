@@ -64,7 +64,7 @@ pub(crate) async fn timeline(
     Ok((blocks, page.next_cursor()))
 }
 
-async fn capture(id: i64, actor: &Value, source: Option<i64>) -> Result<(), HttpError> {
+pub(super) async fn capture(id: i64, actor: &Value, source: Option<i64>) -> Result<(), HttpError> {
     let editor = actor.as_i64().ok_or_else(|| openrust::abort(403))?;
     let at = Date::now(None)
         .map_err(|_| openrust::abort(500))?

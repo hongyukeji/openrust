@@ -10,6 +10,21 @@ After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog
 
 For example, at revision 3, choose **Restore draft** and enter 1 as the source revision. API clients can send `{"source_revision":1,"versions":{"7":3}}` to `POST /blog-articles/7/actions/restore`. The result is revision 4. Revisions 2 and 3 and the original author stay intact. The source must be an earlier saved revision of this article. A stale current revision returns 409. Grant both `blog.article.restore` and `blog.article.update` along with full form access. Review the new permission for existing roles.
 
+### Maintain and merge tags {#tags}
+
+Run `./artisan module:migrate Blog --force`, then visit `/admin/blog-tags` to search by name and filter by status. The optional `slug` is unique per author. Use up to 80 lowercase English letters, digits, underscores or hyphens. Descriptions accept up to 500 characters. New tags are active. A referenced tag cannot be disabled or deleted directly. Disabled tags cannot be assigned to drafts.
+
+Tag viewers with `blog.article.view_any` and `blog.article.view` can see the count, IDs and titles of their visible articles on the detail page. Load more references as needed. Merging also requires `blog.tag.view_any`, `blog.tag.view`, `blog.tag.update`, `blog.tag.merge` and `blog.article.update`. Choose **Merge tags** on the source and enter the active target ID and revision.
+
+```http
+POST /api/admin/v1/blog-tags/7/actions/merge
+Content-Type: application/json
+
+{"target_id":8,"target_revision":3,"versions":{"7":2}}
+```
+
+The merge disables the source, advances the target revision and keeps one target link on each affected article. Each affected draft gets a new revision. Published tag snapshots stay unchanged. A stale revision, a pending or scheduled review, or a reference outside the write scope rolls back the entire merge. Reactivating the source does not restore old links.
+
 ### Move drafts to a category {#move-category}
 
 Grant the author `blog.article.move_category`, `blog.article.update` and full form access, including read access to related categories and tags. Select drafts and choose **Move to category** under **Selected records**. Expand the category tree to select a destination.
