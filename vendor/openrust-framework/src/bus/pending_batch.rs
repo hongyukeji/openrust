@@ -113,6 +113,13 @@ impl PendingBatch {
         self
     }
 
+    /// 为每个任务保存成员状态，重复投递同一 UUID 时复用已结算结果。
+    /// 需要批次成员表。业务提交与队列确认之间仍须由处理器保证幂等。
+    pub fn track_members(mut self) -> Self {
+        self.options.insert("member_tracking".into(), true.into());
+        self
+    }
+
     pub fn allow_failures(mut self) -> Self {
         self.options.insert("allowFailures".into(), true.into());
         self

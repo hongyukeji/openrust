@@ -15,6 +15,8 @@ mod navigation;
 mod organization;
 mod roles;
 mod session;
+#[cfg(feature = "excel")]
+mod transfers;
 
 fn bearer_document(doc: &mut Value, me: &str) -> Result<(), ConsoleError> {
     let base = me
@@ -760,6 +762,9 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
             paths[format!("{path}/import/failures")]["post"] = failures;
             paths[format!("{path}/import/template")]["post"] = template;
             paths[format!("{path}/import/preview")]["post"] = preview;
+            if !bearer && R::QUEUED_IMPORT {
+                transfers::describe::<R>(paths, &op["requestBody"], &record);
+            }
             paths[format!("{path}/import")]["post"] = op;
         }
     }

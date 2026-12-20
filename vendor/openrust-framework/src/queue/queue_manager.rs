@@ -1660,7 +1660,7 @@ impl QueueManager {
         repository
             .store_in_transaction(&mut transaction, &batch)
             .await?;
-        if id.is_some() {
+        if batch.tracks_members() {
             let members: Vec<String> = jobs
                 .iter_mut()
                 .flat_map(BatchJob::members)

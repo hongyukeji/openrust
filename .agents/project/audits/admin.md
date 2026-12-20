@@ -4,6 +4,20 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 博客后台导入与重复投递 {#sheet-worker}
+
+- S15、07.03、API.04。在 `fc4b1af1d` 隔离源码实现，复验合入的独立测试支持至 `913a84004`。保留同步接口和文件上限。借鉴[导入操作](https://filamentphp.com/docs/5.x/actions/import)的队列和进度设计，复用本仓 `Bus`、队列、私有上传盘、授权和资源事务。回执表随 Excel 迁移。源文件仅写私有盘，队列仅传账号、回执与尝试编号，执行时重读账号、角色、字段权限和文件摘要。每次重试使用原回执和新尝试号。整批一次提交，只有整批成功或失败计数，无逐行进度。
+- 首版重复入队同一 UUID，草稿只写一次，但第二次确认已结算的批次会返回存储错误。给载荷批次增加显式 `track_members()`，复用类型化批次已有的成员表和 Worker 终态检查，其他批次默认行为不变。个人取消先以尝试号和状态做条件更新。全局在领取前取消时，批次结束回调对齐个人状态。业务提交点仍由回执和文章版本同一事务内的条件更新保护。
+- `admin-forum-final` 经构建守卫运行 `cargo build --locked -p openrust --features admin,blog,cms,forum`。中途触及 32 GB 停线，守卫清理后重建。隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别走真实 Artisan 迁移、重跑、回滚及重建。同步队列提交返回 503，无任务和回执。数据库队列运行双 HTTP 进程和独立 `artisan queue:work database --stop-when-empty --tries=1`。无效输入 422，跨账号列表为空、取消 404。个人和全局取消无失败任务。撤销创建权限后执行失败，重试 403。恢复授权重试 202，旧尝试取消 409。替换私有源文件不写草稿，到期重试 409，`admin:transfers:prune` 清除文件。第二行唯一冲突验证整批回滚。解除冲突后复制同一队列载荷，两次消费只新增两篇草稿和两个版本，批次结清、队列为空。
+- 固化 SQLite 回归在 `tests/acceptance/tests/admin_reviews/imports.rs`。从根目录设置隔离的 `ADMIN_CLIENT_DIR` 后运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_reviews -- --nocapture`。真实 `admin:openapi` 生成客户端实测四个导入接口。首次缺少测试子模块路径，补路径后改正空数组取首项的测试错误，复跑通过。独立工作区格式和严格 Clippy 通过。三库临时夹具串联执行 `cargo test --locked -p openrust --test job_batches -- --test-threads=1`，3 通过，1 个子进程入口由集成测试调用。Admin 的 access 和 session 共 63 通过、3 个手工预览未跑，另验 Sanctum 令牌隔离。
+- `admin-rel-pages` 验证前端类型和构建，Chromium 1440 预检后后台执行、撤权失败、恢复权限、刷新与重试，390 取消后消费无写入。`admin-modules-docs` 三语检查、构建、根路径和子路径各 7110 条导航链接、60 个模块页面检查通过。保留前端指令及文档分块提示。未做移动真机、跨主机文件共享、后台导出和结果下载撤权。日志在 `target/tmp/admin-relations/` 下的 `ui187b`、`recompile188`、`import188-*`、`importui188-sqlite`、`sync188-*`、`reviews188c`、`resynced188`、`jobbatches188`、`docs188b`。
+
+### 进程中断复验 {#sheet-reserve}
+
+- 复验基线 `9bc3fe6dd`。隔离 PostgreSQL 容器，临时函数 `pg_sleep(9)` 分别挂在 `blog_articles` 的插入前和 `job_batch_jobs` 的更新前。以 `DB_QUEUE_RETRY_AFTER=4`、禁用内置队列和调度运行器启动双副本，登录账号 2 分别提交一行。启动独立 `artisan queue:work database --once --tries=1 --memory=256`，在 `pg_stat_activity` 确认对应请求处于 PgSleep、队列已领取且草稿计数符合事务阶段后，对该测试 Worker 发 SIGKILL，移除临时触发器。租约到期后启动新的 `queue:work database --stop-when-empty --tries=1`。
+- 初次复现提交后中断，回执已完成但批次错误计为失败。任务现允许最多三次领取，校验错误仍由处理器立即结束。两次独立强杀后均以原回执、原尝试号 1 和原批次完成，各新增一篇。批次待处理与失败均为 0，失败队列为空。SQLite Rust 回归在两次领取过期的状态下再投递同一成员，成功结算一次。未模拟连续三次进程退出、Redis 队列、异机切换或源文件写入阶段中断。
+- 最终以相同组合重编，三库分别复跑上述上传、取消、退回、人工再试、重复投递、同步队列拒绝与回滚，SQLite 复验浏览器，独立测试工作区运行 `admin_reviews`、格式及严格 Clippy，Admin 无默认功能检查、`--final-checks` 和三语文档复验。最终命令退出 0。日志为 `compile190`、`resynced190`、`import190-*`、`crash190-pgsql`、`sync190-*`、`importui190-sqlite`、`noexcel190`、`strict190` 和 `docs190`。
+
 ## 2026-12-20 预检失败清单和撤权 {#sheet-report}
 
 - S15 同步部分。基于 `352c5c74e`，严格检查前合入独立回归至 `a30e88dd8`。参考 [Filament 5 导入操作](https://filamentphp.com/docs/5.x/actions/import)和[导出操作](https://filamentphp.com/docs/5.x/actions/export)。复用已有上传限制、字段授权、表单校验与 CSV、XLSX 编码。提交原文件到资源的 `POST /import/failures`，服务端重新检查，不接受客户端拼出的错误数据。仅导出记录号和字段，空清单只含表头。异步任务文件持久化、取消、重试与过期另验。

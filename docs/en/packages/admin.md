@@ -518,6 +518,18 @@ Blog supports draft imports with both `blog.article.create` and `blog.article.im
 
 If the preview reports errors, select **Download errors** and choose CSV or XLSX. A separate client can resubmit the same file as `file` to `POST /blog-articles/import/failures?format=csv`. Omit the format for XLSX. The server checks create, import and field permissions again and validates the file. The report contains only `row` and `fields`. A newline inside a cell does not start a new record. A valid file produces just the header. The report omits cell values and creates no drafts.
 
+**Import blog drafts in the background**
+
+Configure a queue a worker can consume directly, such as `QUEUE_CONNECTION=database`. Web and worker processes need the same database and a shared private upload disk. Run `./artisan migrate --force` to create the `admin_transfers` receipts and queue batch tables. Start `./artisan queue:work` and restart existing workers. The sync connection supports immediate imports only.
+
+Select a file in the article list and check **Run in background** after a successful preview. Open **Import history** to check your progress, cancel pending imports or retry after correcting permissions or data constraints. The worker checks the account, permissions, file digest and each record again. A single transaction creates all drafts. One failed row rolls back the entire file. The same size and row limits apply as for immediate imports.
+
+Session clients need list, import and create permissions. Upload `file` to `POST /blog-articles/import/queue`. A 202 response includes `id`, `batch` and `attempt`. Read up to 25 of your entries with `GET /blog-articles/transfers`. Pass the last ID as `before` for the next page. Send the current attempt number, for example `{"attempt":1}`, to `POST /blog-articles/transfers/{id}/cancel` or `/retry`. Cancellation returns 204. A retry returns 202 with a new attempt number. Refresh the list after a 409. Include a CSRF token on all writes.
+
+A worker can reserve the job up to three times. If it exits unexpectedly, the queue can redeliver the job after the reservation expires. The next worker checks the receipt and skips drafts already committed. Authorization, file and data validation failures require manual attention.
+
+Success removes the source file. Failed imports retain it for up to 24 hours from the original submission. Retries do not extend the deadline. Schedule `./artisan admin:transfers:prune` to delete expired files while retaining receipts. Custom resources must enable both `IMPORT` and `QUEUED_IMPORT`, use the same database connection as receipts and exclude password fields from the form.
+
 Build with `admin,blog,forum`, run `./artisan migrate`, and grant `blog.article.view_any` plus `blog.article.export` or `forum.topic.view_any` plus `forum.topic.export`. Existing administrators can refresh their grants with `./artisan admin:user 1` (replace `1` with the administrator ID). Choose **Export Excel** on the draft or topic list, or send a CSRF-protected `POST /blog-articles/export` or `POST /forum-topics/export` with the list query string. Each download checks the current author and read scope again. The workbook contains only grid columns, excluding body text and author IDs. Export does not enable import.
 
 Both Admin modes include Excel. Add `const EXPORT: bool = true;` or `const IMPORT: bool = true;` to the resource’s `impl Resource` as needed. Rebuild and grant the corresponding permissions. Send a CSRF token with both requests.

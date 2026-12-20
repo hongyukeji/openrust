@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::io::{Cursor, Read};
 
 mod delimited;
+pub(crate) mod transfers;
 
 const EXPORT_LIMIT: u64 = 1000;
 const IMPORT_LIMIT: u32 = 100;
@@ -241,8 +242,7 @@ enum Import {
     Report { csv: bool },
 }
 
-async fn process<R: Resource>(request: &mut Request, mode: Import) -> Result<Response, HttpError> {
-    let user = actor(request).await?;
+async fn upload(request: &mut Request) -> Result<(bool, Vec<u8>), HttpError> {
     let file = request
         .file("file")
         .await?
@@ -257,7 +257,14 @@ async fn process<R: Resource>(request: &mut Request, mode: Import) -> Result<Res
         .client_extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
     let bytes = file.bytes().await?;
-    let rows = tokio::task::spawn_blocking(move || {
+    Ok((csv, bytes))
+}
+
+async fn parse<R: Resource>(csv: bool, bytes: Vec<u8>) -> Result<Vec<Value>, HttpError> {
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err(invalid("file"));
+    }
+    tokio::task::spawn_blocking(move || {
         if csv {
             delimited::records::<R>(bytes)
         } else {
@@ -267,7 +274,13 @@ async fn process<R: Resource>(request: &mut Request, mode: Import) -> Result<Res
     .await
     .ok()
     .flatten()
-    .ok_or_else(|| invalid("file"))?;
+    .ok_or_else(|| invalid("file"))
+}
+
+async fn process<R: Resource>(request: &mut Request, mode: Import) -> Result<Response, HttpError> {
+    let user = actor(request).await?;
+    let (csv, bytes) = upload(request).await?;
+    let rows = parse::<R>(csv, bytes).await?;
     let mut values = Vec::new();
     let access = super::FieldAccess::for_request::<R>(request, true).await?;
     let mut failures = Vec::new();

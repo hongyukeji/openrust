@@ -170,6 +170,8 @@ impl ServiceProvider for AdminServiceProvider {
             }
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
+            #[cfg(feature = "excel")]
+            self.commands(app, resources::excel::transfers::prune::commands);
             self.commands(app, generator::commands);
             roles::register(app).await?;
             heartbeat::register(app).await?;
@@ -181,7 +183,10 @@ impl ServiceProvider for AdminServiceProvider {
                 .any(|entry| entry.path.ends_with("_create_notifications_table.rs"));
             for entry in migrations() {
                 let entries = std::slice::from_ref(entry);
-                if entry.path.ends_with("_ensure_admin_notifications.rs") {
+                if entry.path.ends_with("_create_admin_transfers.rs") {
+                    self.load_conditional_package_migrations(app, entries, cfg!(feature = "excel"))
+                        .await?;
+                } else if entry.path.ends_with("_ensure_admin_notifications.rs") {
                     self.load_conditional_package_migrations(app, entries, !host_notifications)
                         .await?;
                 } else {

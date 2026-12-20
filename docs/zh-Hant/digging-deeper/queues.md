@@ -889,6 +889,8 @@ ALTER TABLE job_batches
 
 執行 `./artisan migrate` 建立 `job_batches` 批次資料表。在應用程式啟動時註冊工作處理器，再透過 `Bus::batch` 一起派送這些工作。
 
+手動建立的承載資料批次可使用 `Bus::batch(jobs).track_members().dispatch().await?`。請先遷移 `job_batch_jobs`。每個工作都需要獨立的 UUID。再次投遞同一批次已結算的工作時，Worker 會略過處理器，不會重複扣減剩餘數量。如果工作在業務提交後、批次結算前中斷，處理器仍須確保業務寫入具備冪等性。
+
 ```rust
 use openrust::{
     bus::Batch,

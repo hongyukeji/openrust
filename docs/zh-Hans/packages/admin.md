@@ -518,6 +518,18 @@ const TREE: Option<openrust_admin::Tree> =
 
 预检有错误时，点击「下载错误清单」选择 CSV 或 XLSX。独立客户端可将同一文件再次作为 `file` 提交到 `POST /blog-articles/import/failures?format=csv`。省略格式时返回 XLSX。服务端重新核验创建和导入权限、字段访问权及文件内容，只输出 `row` 和 `fields` 两列。逻辑记录中的换行不另计一行。无错误时只有表头。清单不含单元格原值，也不写入草稿。
 
+**后台导入博客草稿**
+
+配置可由 Worker 直接消费的队列，例如 `QUEUE_CONNECTION=database`。让 Web 和 Worker 使用同一个数据库和可共享的私有上传盘。运行 `./artisan migrate --force` 创建回执表 `admin_transfers` 及队列批次表，再启动 `./artisan queue:work`。已有常驻进程需要重启。同步队列仍可直接导入，不能提交后台任务。
+
+在博客文章列表选择文件，预检通过后勾选「后台执行」。打开「导入记录」查看本人的进度、取消排队任务或在修复权限和数据约束后重试。Worker 会重新验证账号、权限、文件摘要和每条记录。整个文件在同一事务内创建草稿，任一行失败则全部回滚。后台执行沿用同步导入的文件和行数限制。
+
+会话客户端需具备查看列表、导入及创建权限。上传 `file` 到 `POST /blog-articles/import/queue`，202 返回 `id`、`batch` 和 `attempt`。通过 `GET /blog-articles/transfers` 每次读取最多 25 条本人的记录，下一页传 `before=末条编号`。将当前尝试编号（例如 `{"attempt":1}`）提交到 `POST /blog-articles/transfers/{id}/cancel` 或 `/retry`。取消返回 204，重试返回 202 并更新尝试编号。收到 409 时先刷新记录。所有写操作携带 CSRF 令牌。
+
+后台任务最多允许领取三次。Worker 意外退出后，队列可在租约到期后重新投递。接手的 Worker 先核对回执，已完成的草稿不会再次创建。权限、文件或数据校验失败时需要人工处理。
+
+成功后删除源文件。失败的文件自首次提交起可保留 24 小时，重试不延长时限。定时执行 `./artisan admin:transfers:prune` 清除到期文件，保留回执。自定义资源要同时设置 `IMPORT` 和 `QUEUED_IMPORT` 为 `true`，使用与回执相同的数据库连接，表单中不可包含密码字段。
+
 使用 `admin,blog,forum` 构建并执行 `./artisan migrate`。博客需同时授予 `blog.article.view_any` 和 `blog.article.export`，论坛需同时授予 `forum.topic.view_any` 和 `forum.topic.export`。已有管理员可用 `./artisan admin:user 1` 同步权限（将 `1` 换成管理员编号）。在草稿或主题列表点击“导出 Excel”，或携带 CSRF 令牌和列表查询参数请求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下载重新核验作者和读取范围。工作簿只含列表列，不包含正文和作者编号。开启导出不会开放导入。
 
 完整和纯 API 安装均已包含 Excel。在资源的 `impl Resource` 中按需加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新编译并授予对应权限。两个接口均需发送 CSRF 令牌。

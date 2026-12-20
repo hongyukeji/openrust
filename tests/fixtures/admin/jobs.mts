@@ -25,3 +25,22 @@ const retry=await client.POST('/dashboard/batches/{batch}/retry',{params:{header
 const result=retry.data?.data.items[0]
 if (result?.status!=='queued' || result.id!==failure.id) throw Error('重试未入队')
 console.log('Batch cursor, failure list, validation, cancel and retry PASS')
+
+const start=await client.POST('/blog-articles/import/queue',{
+    params:{header},body:{file:'articles.csv'},bodySerializer({file}){
+        const form=new FormData()
+        form.set('file',new Blob(['title,content\r\nCancel me,Body\r\n'],{type:'text/csv'}),file)
+        return form
+    }
+})
+const receipt=start.data?.data
+if (!receipt?.batch || receipt.attempt!==1) throw Error('导入未入队')
+const history=await client.GET('/blog-articles/transfers')
+const current=history.data?.data[0]
+if (!current || current.id!==receipt.id || current.status!=='queued') throw Error('导入记录缺失')
+const command={params:{header,path:{record:receipt.id}},body:{attempt:receipt.attempt}}
+const stopped=await client.POST('/blog-articles/transfers/{record}/cancel',command)
+if (stopped.response.status!==204) throw Error('导入取消失败')
+const repeat=await client.POST('/blog-articles/transfers/{record}/retry',command)
+if (repeat.response.status!==409) throw Error('不应重试已取消的导入')
+console.log('Typed import, history, cancellation and retry conflict PASS')

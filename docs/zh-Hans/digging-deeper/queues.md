@@ -889,6 +889,8 @@ ALTER TABLE job_batches
 
 运行 `./artisan migrate` 创建 `job_batches` 批次表。在应用启动时注册任务处理器，再通过 `Bus::batch` 一起派发这些任务。
 
+对于手动创建的载荷批次，可以使用 `Bus::batch(jobs).track_members().dispatch().await?`。先迁移 `job_batch_jobs`。每个任务需要独立的 UUID。再次投递同一批次中已经结算的任务时，Worker 跳过处理器，不重复扣减剩余数量。如果任务在业务提交后、批次结算前中断，处理器仍须保证业务写入幂等。
+
 ```rust
 use openrust::{
     bus::Batch,

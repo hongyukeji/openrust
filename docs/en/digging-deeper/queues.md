@@ -889,6 +889,8 @@ Check the batch count and JSON values after the upgrade. You can keep the wider 
 
 Run `./artisan migrate` to create the `job_batches` table. Register the job handler during application boot, then dispatch the jobs together with `Bus::batch`.
 
+For batches of manually constructed payloads, use `Bus::batch(jobs).track_members().dispatch().await?` after migrating `job_batch_jobs`. Give each job a distinct UUID. When the queue redelivers a settled member of the same batch, the worker skips the handler and leaves the pending count unchanged. Keep application writes idempotent to cover interruptions between committing those writes and settling the job.
+
 ```rust
 use openrust::{
     bus::Batch,

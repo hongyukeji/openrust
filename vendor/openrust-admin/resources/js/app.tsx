@@ -1,5 +1,6 @@
 import {DetailSections,FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
 import { persistPages, restorePages } from './tab-state'
+import { ImportHistory, transferText } from './transfers'
 import { SavedFilters, columnMatch, matchAll, matchAny } from './filters'
 import {TwoFactor, type FactorRoutes} from './two-factor'
 import { MenuEditor } from './menu-editor'
@@ -38,6 +39,8 @@ type Field = ValueField & { only_when_required?:boolean; name: string; initial?:
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
 type Schema = {
+    queued_import?:boolean
+    import_history?:boolean
     sections?:FormSection[]
     detail_sections?:FormSection[]
     create_layout?:FormLayout
@@ -391,6 +394,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const [form] = Form.useForm()
     const table = useRef<ActionType>(undefined)
     const importPicker = useRef<HTMLInputElement>(null)
+    const [showImports,setShowImports]=useState(false)
     const [exportQuery,setExportQuery] = useState<string>()
     const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; related?:Related; blocks?:PageBlock[]; history?:AuditEntry[] }>()
     const [siblings,setSiblings]=useState<Row[]>()
@@ -618,8 +622,17 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 ).catch(error=>message.error(error.message))}>{sheetText.failures} {format.toUpperCase()}</Button>)}</Space></>})
                 return
             }
-            modal.confirm({title, content:`${sheetText.rows} ${rowText.rollback}`,
-                okText:sheetText.formats,onOk:() => mutate(`${resource}/import`,'POST',data)})
+            let queued=false
+            modal.confirm({title,content:<>
+                <p>{sheetText.rows} {rowText.rollback}</p>
+                {schema.queued_import&&<Checkbox onChange={e=>{queued=e.target.checked}}>{background}</Checkbox>}
+            </>,okText:sheetText.formats,onOk:async()=>{
+                if(!queued)return mutate(`${resource}/import`,'POST',data)
+                try {
+                    await request(`${resource}/import/queue`,'POST',data)
+                    setShowImports(true)
+                } catch(error) {message.error((error as Error).message)}
+            }})
         } catch(error) {message.error((error as Error).message)}
         finally {setSaving(false)}
     }
@@ -869,6 +882,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     </Space> })
     return <>
         {!trashed&&slot('header')}
+        {schema.import_history&&showImports&&<ImportHistory key={resource} resource={resource} request={request}
+            canRetry={!!schema.queued_import} status={batchStatus}
+            close={()=>{setShowImports(false);void table.current?.reload()}}/>}
         {batch&&<Alert className="batch-receipt" showIcon type={batchError?'warning':batch.status==='pending'?'info':batch.status==='completed'?'success':'error'}
             title={batchError||batchStatus[batch.status]} description={<code>{batch.id}</code>}
             closable={batch.status!=='pending'||!!batchError} onClose={()=>setBatch(undefined)}
@@ -914,6 +930,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     <Button icon={<DownloadOutlined aria-hidden/>} disabled={saving || exportQuery === undefined} onClick={()=>exportSheet('xlsx')}>{sheetText.download}</Button>
                     <Button aria-label={sheetText.csv} title={sheetText.csv} disabled={saving || exportQuery === undefined} onClick={()=>exportSheet('csv')}>CSV</Button>
                 </Space.Compact>,
+                !trashed&&schema.import_history&&<Button key="imports" onClick={()=>setShowImports(true)}>{transferText.history}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx,.csv" onChange={e => {
                     const file = e.target.files?.[0]
                     e.target.value = ''

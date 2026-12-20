@@ -518,6 +518,18 @@ const TREE: Option<openrust_admin::Tree> =
 
 預檢有錯誤時，按「下載錯誤清單」選擇 CSV 或 XLSX。獨立用戶端可將同一檔案再次以 `file` 提交到 `POST /blog-articles/import/failures?format=csv`。省略格式時傳回 XLSX。伺服器重新檢查建立與匯入權限、欄位存取權及檔案內容，僅輸出 `row` 和 `fields` 兩欄。邏輯記錄中的換行不另計一列。沒有錯誤時只有欄名。清單不含儲存格原值，也不寫入草稿。
 
+**在背景匯入部落格草稿**
+
+設定可讓 Worker 直接處理的佇列，例如 `QUEUE_CONNECTION=database`。Web 和 Worker 必須使用相同的資料庫和共用的私有上傳磁碟。執行 `./artisan migrate --force` 建立回執表 `admin_transfers` 及佇列批次資料表，再啟動 `./artisan queue:work`。請重新啟動既有常駐程序。同步佇列仍可直接匯入，無法提交背景工作。
+
+在文章清單選擇檔案，預檢通過後勾選「背景執行」。開啟「匯入記錄」查看個人進度、取消排程中的工作，或在修正權限與資料限制後重試。Worker 會重新驗證帳號、權限、檔案摘要和每筆記錄。整份檔案在同一交易中建立草稿，任一列失敗即全部復原。背景執行沿用同步匯入的檔案和筆數限制。
+
+工作階段用戶端須具備檢視清單、匯入與建立權限。將 `file` 上傳至 `POST /blog-articles/import/queue`，202 傳回 `id`、`batch` 和 `attempt`。透過 `GET /blog-articles/transfers` 每次讀取最多 25 筆個人記錄，下一頁傳入 `before=最後一筆編號`。將目前的嘗試編號（例如 `{"attempt":1}`）提交至 `POST /blog-articles/transfers/{id}/cancel` 或 `/retry`。取消傳回 204，重試傳回 202 並更新嘗試編號。收到 409 時先重新整理記錄。所有寫入操作都要附上 CSRF 權杖。
+
+背景工作最多允許領取三次。Worker 意外退出後，佇列可在租約到期後重新投遞。接手的 Worker 會先核對回執，不會再次建立已完成的草稿。權限、檔案或資料驗證失敗時需要人工處理。
+
+成功後刪除來源檔案。失敗的檔案自首次提交起可保留 24 小時，重試不延長期限。定時執行 `./artisan admin:transfers:prune` 清除過期檔案並保留回執。自訂資源需同時將 `IMPORT` 和 `QUEUED_IMPORT` 設為 `true`，使用與回執相同的資料庫連線，表單不可包含密碼欄位。
+
 使用 `admin,blog,forum` 建置並執行 `./artisan migrate`。部落格需同時授予 `blog.article.view_any` 和 `blog.article.export`，論壇需同時授予 `forum.topic.view_any` 和 `forum.topic.export`。既有管理員可用 `./artisan admin:user 1` 同步權限（將 `1` 換成管理員編號）。在草稿或主題清單按「匯出 Excel」，或攜帶 CSRF 權杖和清單查詢參數請求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下載重新核對作者和讀取範圍。活頁簿只含清單欄位，不包含正文和作者編號。啟用匯出不會開放匯入。
 
 完整和純 API 安裝均已包含 Excel。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。

@@ -7,6 +7,9 @@ use std::{fs, path::Path, process::Command};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+#[path = "admin_reviews/imports.rs"]
+mod imports;
+
 struct Session<'a> {
     server: &'a http::Server,
     cookies: BTreeMap<String, String>,
@@ -301,6 +304,9 @@ fn scenario(binary: &Path, client: Option<&Path>) {
         missing["items"],
         json!([{"id":failed_id,"status":"missing"}])
     );
+    if client.is_none() {
+        imports::verify(&mut author, &mut editor, &db, worker, app);
+    }
 }
 
 // 与其他独立客户端共用隔离的 Node 依赖和登录夹具，生成文件只写入本次临时子目录。

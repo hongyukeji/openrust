@@ -46,17 +46,17 @@ pub(in crate::resources) fn enqueue<R: Resource>(
     Box::pin(super::dispatch::<R>(request, true, true))
 }
 
-fn unavailable(_: QueueError) -> HttpError {
+pub(in crate::resources) fn unavailable(_: QueueError) -> HttpError {
     openrust::abort_with(503, "请检查异步队列连接和批次迁移").into()
 }
 
-fn account(user: &Value) -> Result<i64, HttpError> {
+pub(in crate::resources) fn account(user: &Value) -> Result<i64, HttpError> {
     user.as_i64()
         .filter(|id| *id > 0)
         .ok_or_else(|| openrust::abort(403).into())
 }
 
-fn identity() -> Result<(String, String), HttpError> {
+pub(in crate::resources) fn identity() -> Result<(String, String), HttpError> {
     let guard = Config::get("auth.defaults.guard")?
         .and_then(|v| v.as_str().map(str::to_owned))
         .ok_or_else(bad_record)?;
@@ -198,13 +198,9 @@ fn finished<'a, R: Resource>(
     })
 }
 
-pub(super) async fn submit<R: Resource>(
+pub(in crate::resources) fn queue_identity(
     request: &Request,
-    action: &str,
-    user: &Value,
-    data: Value,
-) -> Result<Response, HttpError> {
-    let actor = account(user)?;
+) -> Result<(String, String), HttpError> {
     let (guard, provider) = identity()?;
     if Auth::guard_name(request, None)? != guard {
         return Err(openrust::abort(403).into());
@@ -216,6 +212,17 @@ pub(super) async fn submit<R: Resource>(
     {
         return Err(openrust::abort_with(503, "请配置可由 Worker 直接消费的异步队列").into());
     }
+    Ok((guard, provider))
+}
+
+pub(super) async fn submit<R: Resource>(
+    request: &Request,
+    action: &str,
+    user: &Value,
+    data: Value,
+) -> Result<Response, HttpError> {
+    let actor = account(user)?;
+    let (guard, provider) = queue_identity(request)?;
     let work = Work {
         actor,
         guard,
@@ -350,12 +357,12 @@ async fn run<R: Resource>(work: Work) -> Result<(), HttpError> {
 }
 
 // 后台任务只保存身份来源。每次执行必须重新加载账号和权限。
-async fn authorize<R: Resource>(
+pub(in crate::resources) async fn authorize<R: Resource>(
     actor: i64,
     guard: &str,
     provider: &str,
     action: &str,
-) -> Result<(), HttpError> {
+) -> Result<openrust::auth::access::Gate, HttpError> {
     if actor <= 0
         || identity()? != (guard.to_owned(), provider.to_owned())
         || crate::session::suspended_id(actor).await?
@@ -384,7 +391,7 @@ async fn authorize<R: Resource>(
             return Err(openrust::abort(403).into());
         }
     }
-    Ok(())
+    Ok(gate)
 }
 
 /// 模块可在自己的事务内保存预约。此上下文只允许存入服务端受保护字段。

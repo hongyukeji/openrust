@@ -729,6 +729,8 @@ pub trait Resource: Send + Sync + 'static {
     const DICTIONARIES: &'static [(&'static str, &'static str)] = &[];
     const EXPORT: bool = false;
     const IMPORT: bool = false;
+    /// 仅为可暂存源文件、与后台使用同一数据库的资源启用后台导入。
+    const QUEUED_IMPORT: bool = false;
     const FIELDS: &'static [Field];
     /// 组织表单分区，不改变可写字段、验证顺序和权限。未分组的控件自动追加。
     const FORM_SECTIONS: &'static [FormSection] = &[];
@@ -1512,6 +1514,12 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         })
         || !ActionState::valid::<R>(&grid)
         || !ActionDisplay::valid::<R>()
+        || (R::QUEUED_IMPORT
+            && (!R::IMPORT
+                || form.is_empty()
+                || form
+                    .iter()
+                    .any(|f| f.control == Some(FieldControl::Password))))
         || R::QUEUED_ACTIONS.iter().enumerate().any(|(index, name)| {
             R::VERSION_COLUMN.is_none()
                 || !R::BULK_ACTIONS.contains(name)
@@ -1667,6 +1675,9 @@ fn resource_routes<R: Resource>(
         }
         #[cfg(feature = "excel")]
         if R::IMPORT && !form.is_empty() {
+            if !bearer && R::QUEUED_IMPORT {
+                excel::transfers::register::<R>(router)?;
+            }
             router
                 .post(&format!("{path}/import"), excel::import::<R>)
                 .name(&name("import"))
@@ -1835,12 +1846,21 @@ impl FieldAccess {
         request: &mut Request,
         writing: bool,
     ) -> Result<Self, HttpError> {
+        if R::PROTECTED_FIELDS.is_empty() && R::SELECTS.is_empty() {
+            return Ok(Self::default());
+        }
+        Self::for_gate::<R>(&Gate::for_request(request).await?, writing).await
+    }
+
+    async fn for_gate<R: Resource>(
+        gate: &openrust::auth::access::Gate,
+        writing: bool,
+    ) -> Result<Self, HttpError> {
         let mut access = Self::default();
-        select::restrict::<R>(request, &mut access).await?;
+        select::restrict::<R>(gate, &mut access).await?;
         if R::PROTECTED_FIELDS.is_empty() {
             return Ok(access);
         }
-        let gate = Gate::for_request(request).await?;
         let form = R::form();
         for &name in R::PROTECTED_FIELDS {
             let prefix = format!("{}.fields.{name}", R::ABILITY);
@@ -1919,6 +1939,9 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
     Box::pin(async move {
         let access = FieldAccess::for_request::<R>(request, true).await?;
         let gate = Gate::for_request(request).await?;
+        let session = !request
+            .route_name()
+            .is_some_and(|name| name.starts_with("admin.token."));
         let mut actions = Vec::new();
         let mut custom = Vec::new();
         for action in R::ACTIONS {
@@ -1933,9 +1956,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .await?
             {
                 let mut item = json!({"name":action.name,"label":action.translated_label(R::TRANSLATIONS)?,"bulk":R::BULK_ACTIONS.contains(&action.name)});
-                if !request
-                    .route_name()
-                    .is_some_and(|name| name.starts_with("admin.token."))
+                if session
                     && R::QUEUED_ACTIONS.contains(&action.name)
                     && gate
                         .allows(&format!("{}.view_any", R::ABILITY), &[])
@@ -2038,6 +2059,16 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         } else {
             Vec::new()
         };
+        let import_history = session
+            && R::QUEUED_IMPORT
+            && cfg!(feature = "excel")
+            && gate
+                .allows(&format!("{}.view_any", R::ABILITY), &[])
+                .await?
+            && gate.allows(&format!("{}.import", R::ABILITY), &[]).await?;
+        let queued_import = import_history
+            && actions.contains(&"import")
+            && actions::queued::queue_identity(request).is_ok();
         let inline_edit: Vec<_> = R::INLINE_EDIT
             .iter()
             .copied()
@@ -2085,7 +2116,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":detail,"detail_sections":detail_sections,
-                "inline_edit":inline_edit,
+                "inline_edit":inline_edit,"queued_import":queued_import,"import_history":import_history,
                 "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom,
                 "search_columns":R::SEARCH.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>(),
                 "range_filters":R::RANGE_FILTERS.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>()

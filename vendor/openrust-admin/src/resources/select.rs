@@ -497,13 +497,9 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
 }
 
 pub(super) async fn restrict<R: Resource>(
-    request: &mut Request,
+    gate: &openrust::auth::access::Gate,
     access: &mut FieldAccess,
 ) -> Result<(), HttpError> {
-    if R::SELECTS.is_empty() {
-        return Ok(());
-    }
-    let gate = Gate::for_request(request).await?;
     if R::SELECTS
         .iter()
         .any(|s| matches!(s.link, Link::Media { .. }))

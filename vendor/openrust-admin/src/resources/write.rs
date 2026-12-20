@@ -85,7 +85,7 @@ pub(super) async fn create<R: Resource>(
     finish(tx, result).await
 }
 
-async fn insert<R: Resource>(
+pub(super) async fn insert<R: Resource>(
     tx: &mut Transaction,
     user: &Value,
     rows: Vec<Prepared>,

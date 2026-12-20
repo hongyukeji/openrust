@@ -12,7 +12,7 @@ use openrust::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-mod queued;
+pub(super) mod queued;
 pub use queued::ScheduledAction;
 pub(super) use queued::{enqueue, register, status};
 
