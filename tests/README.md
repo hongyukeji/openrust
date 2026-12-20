@@ -13,13 +13,14 @@
 
 ## 隔离验收
 
-需要再次构建应用或生成示例消费者的测试使用 [独立清单](acceptance/Cargo.toml)。它只依赖 Rust 标准库，避免普通应用测试重复安装或重编不同特性。先准备当前候选源码的干净快照，包含三语文档，不含 `.git`、`.env`、构建缓存和业务数据。下面以 `target/tmp/test-matrix/src` 为例。同一工作流串行执行，保留守卫分配的缓存目录。
+需要再次构建应用或生成示例消费者的测试使用 [独立清单](acceptance/Cargo.toml)。该清单独立锁定测试所需的 JSON、SQLite 和系统调用依赖，避免普通应用测试重复安装或重编不同特性。先准备当前候选源码的干净快照，包含三语文档，不含 `.git`、`.env`、构建缓存和业务数据。下面以 `target/tmp/test-matrix/src` 为例。同一工作流串行执行，保留守卫分配的缓存目录。
 
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test optional_features --test localization_resources --test maintenance_http
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test environment -- --test-threads=1
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo fmt --manifest-path tests/acceptance/Cargo.toml --check
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo clippy --locked --manifest-path tests/acceptance/Cargo.toml --all-targets -- -D warnings
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo build --locked -p openrust-horizon --example horizon-acceptance
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml -- --test-threads=1
 ```
 
@@ -115,3 +116,13 @@
 ```
 
 每库核对框架搜索、模型写入及 Scout 的实际通过数，分别为 3、1、3 项和 6、1、3 项。Scout 串行执行，避免共享表的生命周期相互干扰。
+
+### Horizon 进程验收
+
+在同一工作流中先构建真实应用再运行独立清单。需要本地 Docker 的 `redis:8`，每个场景使用独立的临时实例和应用目录。只改测试时可复用同一源码对应的应用二进制。完整独立套件也要先构建这个示例。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src --batch -- cargo build --locked -p openrust-horizon --example horizon-acceptance --next cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test horizon -- --test-threads=1 --nocapture
+```
+
+安装与定制保护、命令处理器和输出回调使用真实子进程。监控循环、Worker 信号和孤儿清理依赖 Unix 进程语义。Windows 进程验收保留包内 PowerShell 入口。

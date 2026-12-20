@@ -90,3 +90,10 @@ macOS 隔离源码使用守卫 `--final-checks` 通过工作区格式及 `cargo 
 
 - 正式扫描 81 行通过，16 个正反例通过。隔离 Git 样例中的分类输出与命名盘点逐项相同，两个工具均拒绝越界输出。未重跑全仓语法树盘点。
 - 固定清单的 14 份来源均经摘要校验，迁移前后文件逐字节一致。扩展参考脚本核对了命令行帮助和缺参拒绝。仓库未跟踪历史 PHP 脚本，本批未复验 PHP 对照及篡改矩阵。
+
+### Horizon 进程与安装（2026-12-20）
+
+以 `b10efcfa0` 和本批改动在隔离源码中预构建一次应用。包内 `{install,monitor_cadence,command_handler,output,work,purge}_acceptance.py` 对应独立清单的 `horizon` 目标六项。旧用例实跑暴露了独立 Supervisor 身份缺失和无效参数退出码预期过时，见 [Horizon 账本](horizon/README.md)。修复后对照通过，旧 work 只在临时副本调整了参数错误码，Rust 还验证了出错选项与输入。删除脚本后 Redis 8.12.2 再跑六项通过（42.70 秒），包含实际进程信号与孤儿回收。
+
+- 包 configuration、installation、options 常规 20 项及隔离 Redis 配置和 runtime 同机控制各 1 项通过。包及独立清单严格 Clippy、工作区及独立清单格式、三语站点构建和正式标识检查通过。最低版本 Rust 1.99.0 编译独立清单全部特性测试，运行平台为 macOS arm64，未在 Linux 和 Windows 实测。
+- 原 142 个中余 136 个。并行新增的 `tests/admin/blog_tokens.py` 另计，当前共 137 个。Redis 容器启动器仍是下一批待迁移入口。

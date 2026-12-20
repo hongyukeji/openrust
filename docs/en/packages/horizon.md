@@ -134,6 +134,8 @@ Pause, continue, terminate, monitoring changes and retries require the authoriza
 ./artisan horizon:purge
 ```
 
+Standalone supervisors include the application’s name prefix in their heartbeats. Run `horizon:supervisor-status`, `horizon:pause-supervisor`, and `horizon:continue-supervisor` on the same host with the same prefix. Applications with a different prefix cannot control the supervisor through these commands.
+
 `horizon:status` exits with code 0 when running, 1 when any active master is paused, and 2 when no master is active. Run `horizon:pause`, `horizon:continue`, and `horizon:terminate` on each host you want to control. Pause stops new reservations while running jobs finish. Continue resumes reservations. Terminate shuts down the local masters and broadcasts the native queue restart notification through the application cache. With `fast_termination` enabled, pass `--wait` to wait for the workers to drain. Named supervisor commands also select targets on the current host. Restart masters and supervisors left from an earlier version so they publish their host in Redis.
 
 If an earlier version left a shared pause in Redis, use **Continue** in the authorized dashboard to clear it for that metadata prefix.

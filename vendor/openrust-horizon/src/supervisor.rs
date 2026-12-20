@@ -656,10 +656,15 @@ impl Supervisor {
             })
             .collect::<BTreeMap<_, _>>();
         let master = self.master_name();
+        // 独立进程没有 Master 令牌，仍须按应用自身的名称解析器隔离同机控制命令。
+        let basename = match &self.ownership {
+            Some(owner) => crate::master_names::basename_from_name(&owner.name).map(str::to_owned),
+            None => Some(self.repository.master_names.basename(&self.host)?),
+        };
         let status = serde_json::json!({
             "name": self.id,
             "master": master,
-            "basename": master.and_then(crate::master_names::basename_from_name),
+            "basename": basename,
             "host": self.host,
             "pid": std::process::id(),
             "status": if paused { "paused" } else { "running" },

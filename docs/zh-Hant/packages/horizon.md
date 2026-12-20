@@ -134,6 +134,8 @@ Master 也會清理過期的工作索引。最近、待處理、已完成、靜�
 ./artisan horizon:purge
 ```
 
+獨立啟動的 Supervisor 也會在心跳中寫入目前應用程式的名稱前綴。使用 `horizon:supervisor-status`、`horizon:pause-supervisor` 和 `horizon:continue-supervisor` 時，請在同一主機上使用相同的名稱前綴。前綴不同的應用程式無法透過這些命令控制該程序。
+
 `horizon:status` 根據所有活躍 Master 的心跳傳回狀態。執行時傳回 0，任一 Master 暫停時傳回 1，無存活 Master 時傳回 2。請在每台需要控制的主機上執行 `horizon:pause`、`horizon:continue` 和 `horizon:terminate`。暫停阻止領取新工作，已執行工作可以完成。繼續恢復領取。終止關閉本機 Master，並透過應用程式快取發佈原生佇列重新啟動通知。啟用 `fast_termination` 時，可傳入 `--wait` 等待 Worker 排空。具名監督器命令也只選目前主機。升級後重新啟動舊 Master 和監督器，以便在 Redis 發佈主機資訊。
 
 如果舊版本在 Redis 留下共用暫停狀態，可在已授權的面板選擇「繼續」，解除該元資料前綴上的暫停。

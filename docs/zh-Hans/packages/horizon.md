@@ -134,6 +134,8 @@ Master 也会清理过期的任务索引。最近、待处理、已完成、静�
 ./artisan horizon:purge
 ```
 
+独立启动的 Supervisor 也会在心跳中写入当前应用的名称前缀。使用 `horizon:supervisor-status`、`horizon:pause-supervisor` 和 `horizon:continue-supervisor` 时，请在同一主机上使用相同的名称前缀。前缀不同的应用无法通过这些命令控制该进程。
+
 `horizon:status` 根据所有活跃 Master 的心跳返回状态。运行时返回 0，任一 Master 暂停时返回 1，无存活 Master 时返回 2。请在每台需要控制的主机上运行 `horizon:pause`、`horizon:continue` 和 `horizon:terminate`。暂停阻止领取新任务，已运行任务可以完成。继续恢复领取。终止关闭本机 Master，并通过应用缓存发布原生队列重启通知。启用 `fast_termination` 时，可传入 `--wait` 等待 Worker 排空。具名监督器命令也只选当前主机。升级后重启旧 Master 和监督器，以便在 Redis 发布主机信息。
 
 如果旧版本在 Redis 留下共享暂停状态，可在已授权的面板选择「继续」，解除该元数据前缀上的暂停。

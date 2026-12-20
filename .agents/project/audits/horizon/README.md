@@ -371,3 +371,7 @@ Windows x64 上通过实际 `horizon-acceptance` Artisan 进程验证 Redis Clus
 从 Git 归档 `fdf736df267ae0fd9d9a054cf7cc70205026f8d2` 用 Rust 1.95.0 构建 Windows x64 `horizon-acceptance` Release，保留默认 Release 优化并将可执行文件栈预留设为 16 MiB。两次构建因触及 32 GB 磁盘停线而退出。第三次将本次构建并行数限定为 2，生成 SHA-256 为 `f193eb987e38086582b4cfd34dd4cc4cad85e6ff3ca8a33fe50114e33a71b2c6` 的制品。用同一 Redis 8.12.0 明文夹具复验独立队列与共槽队列，两组均在自动选主后保留原 Master PID 和租约，切换前后的任务各完成一次。共槽组由重启后的 Worker 处理新任务。日志见 `target/tmp/eloquent-raw/horizon-cluster-release-{source,build-jobs2,hash,test}.log` 和 `horizon-release-failover-master-{split,shared}.log`。最终交付制品、目标部署端点及 SCM 继续按平台矩阵验收。
 
 复用上述 Windows x64 Release 制品，在隔离 Redis 8.12.0 上补跑原生进程矩阵。空闲关停、等待排空、快速终止、快速重启、Master 退出、命令处理器、Redis 命令队列和文件命令队列八组通过。双输出流、Worker 冷却与重启、监督器命令和独立监控退出策略也通过。同一制品另外通过四组 Redis 单主单副本验收，覆盖短时切换后原 Master 恢复、租约缺失或被替换时保留待办，以及持续中断时回收原进程树并由独立 Worker 接手。首轮进程夹具导入了要求命令行参数的 Webhook 脚本，改用 Horizon 的 Redis 夹具后通过。日志见 `target/tmp/eloquent-raw/horizon-release-process-matrix-retry.log` 和 `horizon-release-standalone-promotion.log`。当前会话复查仍无管理员令牌，SCM 需在具备服务管理权限的隔离 Windows 环境验证。
+
+## 2026-12-20 独立 Supervisor 身份与进程回归
+
+在 `b10efcfa0` 上发现独立 Supervisor 进程存活，但状态命令返回 1。无 Master 令牌时心跳缺少 basename，因而无法匹配本机控制命令。独立进程改用当前应用的名称解析器，托管进程仍从所属 Master 取名。实测本应用查询、暂停和恢复正常，其他组无法控制。命令处理器退出码 23 和原始日志均保留。无效 backoff 属于命令行解析错误，断言退出码 2 及具体诊断。详见[独立验收记录](../testing-rust.md#horizon-进程与安装2026-12-20)和[复跑入口](../../../../tests/README.md#horizon-进程验收)。
