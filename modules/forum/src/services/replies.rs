@@ -167,6 +167,7 @@ async fn append(
         .try_get::<i64>("reply_count")?
         .checked_add(1)
         .ok_or_else(|| openrust::abort(409))?;
+    let review = super::posting::review(author, "", reply.content).await? || review;
     let files = reply.attachments;
     let (record, updated) = replies::insert(tx, id, author, floor, reply, review).await?;
     if updated != 1 {
@@ -251,6 +252,7 @@ pub(crate) async fn edit(
         if previous == content {
             return Ok(false);
         }
+        let review = super::posting::review(author, "", content).await? || review;
         let id = row.try_get::<i64>("id")?;
         tx.table("forum_reply_revisions")
             .insert(

@@ -1,4 +1,6 @@
 mod admin;
+#[path = "../config/forum.rs"]
+mod configuration;
 mod http;
 mod policies;
 mod providers;

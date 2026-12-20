@@ -13,6 +13,16 @@ pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
 }
 
 impl ServiceProvider for ForumServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, crate::configuration::load(env)?, "forum")?;
+        crate::services::posting::validate(&config.get("forum").unwrap_or_default())?;
+        Ok(())
+    }
+
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(app.register_services(|services| {
             services
@@ -23,6 +33,11 @@ impl ServiceProvider for ForumServiceProvider {
     }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            self.publishes(
+                app,
+                &[("config/forum.rs", include_bytes!("../../config/forum.rs"))],
+                "forum-config",
+            )?;
             self.load_bundled_translations_from(
                 app,
                 &[

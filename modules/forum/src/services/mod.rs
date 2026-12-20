@@ -1,6 +1,7 @@
 pub(crate) mod attachments;
 pub(crate) mod directory;
 pub(crate) mod merge;
+pub(crate) mod posting;
 pub(crate) mod replies;
 pub(crate) mod reports;
 use crate::{policies, repositories};
@@ -76,10 +77,25 @@ async fn available(board: i64) -> Result<bool, HttpError> {
     Ok(review)
 }
 
-pub(crate) async fn post(query: Builder<'static>, input: ActionInput) -> Result<(), HttpError> {
+pub(crate) async fn post(mut query: Builder<'static>, input: ActionInput) -> Result<(), HttpError> {
     let target = number(&input, "board_id")?;
-    let review = available(target).await?;
+    let required = available(target).await?;
     let actor = policies::user(&input.actor)?;
+    let draft = query
+        .clone_query()
+        .r#where("state", "=", "draft")
+        .r#where("author_id", "=", actor)
+        .select(["title", "content"])
+        .first_row()
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    let review = posting::review(
+        actor,
+        &draft.try_get::<String>("title")?,
+        &draft.try_get::<String>("content")?,
+    )
+    .await?
+        || required;
     if query
         .r#where("author_id", "=", actor)
         .r#where("state", "=", "draft")

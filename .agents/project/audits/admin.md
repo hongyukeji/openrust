@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-03.01、03.02 发帖限流和反垃圾 {#forum-posting}
+
+基线 `3d9dc7ad3` 加本批。参考 [Discourse 链接阈值和关键词送审](https://meta.discourse.org/t/approving-a-new-user-posts-that-contains-links/314597)，复用 `RateLimiter::reserve` 和待审状态。默认每账号每分钟 60 次，超过 8 个 HTTP(S) 链接送审，关键词默认空。按站点调整，不是吞吐量承诺。
+
+- 守卫 `admin-forum-final`，源码 `target/tmp/admin-relations/host143`，执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 与两项夹具保护共 5 项通过。非法负限额在 Artisan 启动时拒绝。
+- `modules/forum/tests/posting.mjs` 复用浏览器会话，在同一站点加两个共享文件缓存的 HTTP 进程，限额 3 次，允许一个链接。第一楼可见，跨进程重试返回 200，第二楼两个链接进入待审。两个含关键词主题竞争最后一次，200 的主题转审，429 的主题保留草稿。再次回复或修改已有楼层返回 429，原请求仍可幂等重放。访客只见原第一楼，版主确认只有两楼。
+- 嵌套验收格式和严格 Clippy、全仓 `--final-checks`、三语内容与 VitePress、根与子路径的锚点和五章宽窄屏通过，退出码 0。日志 `target/tmp/admin-relations/{dev241,matrix241,nested-merged241,strict-merged241,docs241}.log`。未验跨主机、计数过期、远程缓存故障、第三方服务和真实设备。
+
 ## 2026-12-21 FORUM-02.06、02.09 主题和楼层审核 {#forum-review}
 
 基线 `3c5ced784` 加本批。参考 [Discourse 帖子复核](https://github.com/discourse/discourse/blob/main/app/models/reviewable_queued_post.rb) 的审核决定。使用现有版主授权、Admin 单行动作、版本锁、状态约束、审计和可读范围。版块的 `review_required` 默认关闭，只在本版生效。启用后新增主题和回复、改变正文的编辑先审核，拒绝与隐藏分开，禁止自审。升级用 `./artisan module:migrate Forum --force`。

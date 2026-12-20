@@ -63,3 +63,13 @@ Run `./artisan module:migrate Forum --force`. Enable **Review before publishing*
 Filter the moderation desk or the replies list by **Pending review**. Assign moderators to the current board and grant the relevant `forum.moderation.approve`, `forum.moderation.reject`, `forum.reply.approve` or `forum.reply.reject` permission. A moderator cannot review their own post. A decision requires the current revision. Refresh after a 409 and inspect the latest content before retrying.
 
 Pending and rejected posts are excluded from public reading, search and downloads. A pending reply reserves its floor and returns `state: "pending"` alongside `floor`. Editing a visible reply on a moderated board hides it until another approval. Restoring a hidden reply cannot bypass review.
+
+## Post limits and spam review {#posting}
+
+Set these values in the application environment. To customize the configuration, run `./artisan vendor:publish --tag=forum-config` and edit `config/forum.rs`. Rebuild after changing Rust configuration, refresh the configuration cache and restart workers and HTTP processes.
+
+- `FORUM_POSTS_PER_MINUTE` defaults to 60 per account across boards. Topic submissions, new replies and edits that change a reply share the allowance. Set 0 to turn off the limit. A full allowance returns 429. Identical reply retries do not consume another slot. Once reserved, a slot can remain in use even if the database write later fails.
+- `FORUM_MAX_LINKS` defaults to 8. More occurrences of `http://` or `https://` in the title and text send the post to [review](#review). With 0, any such link triggers review.
+- `FORUM_REVIEW_TERMS` defaults to empty. Separate up to 100 literal phrases with commas. Each phrase can take up to 256 bytes. Matching ignores case. A match requests review even on a board with automatic publishing.
+
+The rate limiter uses the configured cache. Replicas need a common store with atomic locks to enforce a shared limit. Cache failures during reservation return 503. Clearing counters resets the allowance.

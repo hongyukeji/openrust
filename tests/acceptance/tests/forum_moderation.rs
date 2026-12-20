@@ -381,6 +381,23 @@ fn verify(driver: &'static str) {
         host.db.fixture_write(&format!("INSERT INTO users(name,email,password) SELECT '{name}','{name}@example.test',password FROM users WHERE id=1"));
     }
     host.artisan(&binary, &["admin:user", "1"]);
+    let bad = run(
+        host.command(&binary)
+            .env("FORUM_POSTS_PER_MINUTE", "-1")
+            .args(["artisan", "route:list"]),
+        60,
+    );
+    assert!(!bad.success());
+    let screens = || {
+        http::Server::launch(
+            host.command(&binary)
+                .env("FORUM_POSTS_PER_MINUTE", "3")
+                .env("FORUM_MAX_LINKS", "1")
+                .env("FORUM_REVIEW_TERMS", "Promotion,广告测试"),
+        )
+    };
+    let limited_a = screens();
+    let limited_b = screens();
     let first = host.launch(&binary);
     let second = host.launch(&binary);
     let mut admin = Session::login(&first, "admin");
@@ -679,6 +696,8 @@ fn verify(driver: &'static str) {
             Command::new("node")
                 .current_dir(source())
                 .env("FORUM_TEST_DRIVER", driver)
+                .env("FORUM_LIMIT_A", format!("http://{}", limited_a.address))
+                .env("FORUM_LIMIT_B", format!("http://{}", limited_b.address))
                 .arg("modules/forum/tests/directory.mjs")
                 .arg(format!("http://{}", first.address))
                 .arg(format!("http://{}", second.address)),

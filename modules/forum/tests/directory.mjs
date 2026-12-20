@@ -1,4 +1,5 @@
 // 现场复用两个 HTTP 进程中的成员、管理员及跨版迁移后的主题。
+import {posting} from './posting.mjs'
 import {reviews} from './reviews.mjs'
 import {attachments} from './attachments.mjs'
 import {edits} from './edits.mjs'
@@ -120,6 +121,7 @@ try{
     await edits({alice,bob,origin,replica,writer,guest,find,draft})
     const file=await attachments({alice,bob,origin,replica,writer,reader,guest,find,draft})
     await reviews({file,alice,bob,origin,replica,writer,send,guest,find,draft})
+    await posting({reader,writer,alice,draft,guest,find,origin})
     assert.deepEqual(errors,[])
     console.log('Nested boards, membership, moved and locked topics, closure, two replicas and script-free reading PASS')
 }finally{await browser.close()}
