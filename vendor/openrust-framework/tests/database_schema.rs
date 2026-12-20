@@ -870,14 +870,14 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(keys[0].on_update, "cascade");
     assert_eq!(keys[0].name.as_deref(), mysql.then_some("post_author_fk"));
 
-    assert!(matches!(
-        db.insert(
+    let error = db
+        .insert(
             "insert into app_posts (writer_id) values (?)",
-            &[900.into()]
+            &[900.into()],
         )
-        .await,
-        Err(DatabaseError::Driver { .. })
-    ));
+        .await
+        .unwrap_err();
+    assert!(error.is_foreign_key_violation(), "{error:?}");
     db.insert(
         "insert into app_writers (id, name) values (1, 'writer')",
         &[],
@@ -1119,7 +1119,10 @@ async fn sqlite_ddl_rolls_back_and_invalid_blueprint_has_no_effect() {
             table.index(&["id"], Some("same"));
         })
         .await;
-    assert!(matches!(result, Err(DatabaseError::Driver { .. })));
+    assert!(matches!(
+        result.unwrap_err().original(),
+        DatabaseError::Sqlite { .. }
+    ));
     assert!(!schema.has_table("partial").await.unwrap());
 
     let mut transaction = db.begin_transaction().await.unwrap();
@@ -1213,20 +1216,22 @@ async fn sqlite_rebuild_preserves_children_catalog_objects_and_sequence() {
             .unwrap(),
         3.into()
     );
-    assert!(matches!(
-        db.insert("insert into children (parent_id) values (900)", &[])
-            .await,
-        Err(DatabaseError::Driver { .. })
-    ));
+    let error = db
+        .insert("insert into children (parent_id) values (900)", &[])
+        .await
+        .unwrap_err();
+    assert!(error.is_foreign_key_violation(), "{error:?}");
 
-    assert!(matches!(
-        schema
-            .table("parents", |table| {
-                table.text("label").change();
-            })
-            .await,
-        Err(DatabaseError::Driver { .. })
-    ));
+    let error = schema
+        .table("parents", |table| {
+            table.text("label").change();
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error.original(), DatabaseError::Sqlite { .. }),
+        "{error:?}"
+    );
     assert!(
         schema
             .get_columns("parents")

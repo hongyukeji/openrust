@@ -436,16 +436,13 @@ impl Drop for Server {
 
 struct Settings(Json);
 impl openrust::support::ServiceProvider for Settings {
-    fn register<'a>(
-        &'a mut self,
-        app: &'a Application,
-    ) -> HttpFuture<'a, openrust::support::ProviderResult> {
-        Box::pin(async move {
-            app.container()
-                .get::<dyn openrust::contracts::config::Repository>("config")?
-                .set("fortify", self.0.clone())?;
-            Ok(())
-        })
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        _: &openrust::config::Environment,
+    ) -> openrust::support::ProviderResult {
+        config.set("fortify", self.0.clone())?;
+        Ok(())
     }
 }
 struct Observe(Arc<Mutex<Vec<String>>>);

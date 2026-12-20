@@ -11,7 +11,9 @@ try {
  assert.equal((await context.request.post(base+'/login',{data:{email:'alice@test',password:'password',_token:session.csrf}})).status(),200);
  const callback=base+'/session?existing=1';
  const query=new URLSearchParams({response_type:'token',client_id:process.env.BROWSER_IMPLICIT_ID,redirect_uri:callback,scope:'read',state:'browser & optional',prompt:'consent'});
- await page.goto(base+'/oauth/authorize?'+query);
+ const consent=await page.goto(base+'/oauth/authorize?'+query);
+ assert.equal(consent.status(),200);
+ assert.match(consent.headers()['content-type'],/^text\/html(?:;|$)/i);
  await page.getByRole('button',{name:'Approve',exact:true}).click();
  await page.waitForURL(url=>url.pathname==='/session'&&url.hash.includes('access_token='));
  const result=await page.evaluate(async()=>{

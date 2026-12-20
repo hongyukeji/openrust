@@ -35,6 +35,9 @@ impl Root {
     fn application(&self) -> Application {
         Application::configure_at(self.0.clone())
             .with_config(configuration)
+            .with_middleware(|middleware, _| {
+                middleware.alias("custom", std::sync::Arc::new(CustomMiddleware));
+            })
             .with_providers(vec![Box::new(PassportServiceProvider)])
             .create()
     }
@@ -55,7 +58,7 @@ fn configuration(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, C
         ),
         (
             "app".into(),
-            json!({"env":"testing","host":"127.0.0.1","port":0,"key":"k".repeat(32)}),
+            json!({"env":"testing","locale":"en","url":"http://127.0.0.1","host":"127.0.0.1","port":0,"key":"k".repeat(32)}),
         ),
         (
             "passport".into(),
@@ -161,6 +164,9 @@ async fn publication_is_explicit_preserves_overrides_and_only_implemented_comman
     let mut app = openrust::testing::TestApp::create(|builder| {
         builder
             .with_config(configuration)
+            .with_middleware(|middleware, _| {
+                middleware.alias("custom", std::sync::Arc::new(CustomMiddleware));
+            })
             .with_providers(vec![Box::new(PassportServiceProvider)])
     })
     .unwrap();

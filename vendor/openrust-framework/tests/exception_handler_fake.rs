@@ -689,6 +689,8 @@ async fn worker_fake(
         "queue:work",
         driver,
         "--queue=isolated-fake",
+        // Worker 与整套测试共用进程，避免将测试进程常驻内存当作任务泄漏。
+        "--memory=512",
         "--stop-when-empty",
         "--sleep=0",
         "--timeout=0",

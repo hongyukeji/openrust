@@ -5096,10 +5096,23 @@ async fn verify_cursor(db: Connection) {
     let mut unused = db.cursor("SELECT * FROM no_such_cursor_table", &[]);
     assert_eq!(db.scalar("SELECT 2", &[]).await.unwrap(), Value::Integer(2));
     // Errors are delivered by polling, never by creating the cursor.
-    assert!(matches!(
-        unused.next().await,
-        Some(Err(DatabaseError::Driver { .. }))
-    ));
+    let error = unused.next().await.unwrap().unwrap_err();
+    assert!(
+        matches!(
+            (db.driver(), error.original()),
+            (
+                openrust::database::Driver::Sqlite,
+                DatabaseError::Sqlite { .. }
+            ) | (
+                openrust::database::Driver::MySql,
+                DatabaseError::Mysql { .. }
+            ) | (
+                openrust::database::Driver::Postgres,
+                DatabaseError::Postgres { .. }
+            )
+        ),
+        "{error:?}"
+    );
     assert!(unused.next().await.is_none());
 
     let mut invalid = db.cursor("SELECT ?", &[]);
@@ -5225,10 +5238,11 @@ async fn sqlite_cursor_delivers_rows_before_a_later_query_error() {
         rows.try_next().await.unwrap().unwrap().get_at(0),
         Some(&Value::Integer(1))
     );
-    assert!(matches!(
-        rows.next().await,
-        Some(Err(DatabaseError::Driver { .. }))
-    ));
+    let error = rows.next().await.unwrap().unwrap_err();
+    assert!(
+        matches!(error.original(), DatabaseError::Sqlite { .. }),
+        "{error:?}"
+    );
     assert!(rows.next().await.is_none());
     assert_eq!(db.scalar("SELECT 2", &[]).await.unwrap(), Value::Integer(2));
 }
@@ -5251,7 +5265,10 @@ async fn prepared_mysql_rowsets_preserve_boundaries_and_connection_selection() {
         );
         return;
     };
-    let db = connection(json!({"url":url,"max_connections":1,"read":{"max_connections":1}}));
+    // 预先执行了建过程的写操作。显式关闭粘滞读取才能观察两个不同的物理连接。
+    let db = connection(
+        json!({"url":url,"max_connections":1,"read":{"max_connections":1},"sticky":false}),
+    );
     db.unprepared("DROP PROCEDURE IF EXISTS query_rowsets")
         .await
         .unwrap();

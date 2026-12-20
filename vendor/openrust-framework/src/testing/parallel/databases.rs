@@ -167,18 +167,11 @@ impl Databases {
         let created = match exists {
             Ok(_) => false,
             Err(error)
-                if match &error {
-                    crate::database::DatabaseError::Postgres { source, .. } => {
-                        source.code()
-                            == Some(&tokio_postgres::error::SqlState::INVALID_CATALOG_NAME)
-                    }
-                    crate::database::DatabaseError::Driver { .. }
-                    | crate::database::DatabaseError::SqlServer { .. } => true,
-                    _ => false,
-                } =>
+                if crate::database::migrations::is_missing_database(&error)
+                    || matches!(error.original(), crate::database::DatabaseError::SqlServer { source, .. } if source.code() == Some(4060)) =>
             {
+                // 仅处理缺库错误。探测失败时不能先删除可能已有的目标库。
                 let mut schema = state.original.get_schema_builder();
-                schema.drop_database_if_exists(&target).await?;
                 schema.create_database(&target).await?;
                 true
             }

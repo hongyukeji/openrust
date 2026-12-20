@@ -259,11 +259,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
         });
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get("id"), Some(&4.into()));
-    let postgres = std::env::var("TEST_QUERY_URL").is_ok_and(|url| url.starts_with("postgres"));
-    assert_eq!(
-        rows[0].get("marker"),
-        Some(&if postgres { "9".into() } else { 9.into() })
-    );
+    assert_eq!(rows[0].get("marker"), Some(&9.into()));
     assert_eq!(
         db.table("parity_items")
             .join_where("parity_groups", "parity_groups.flag", "=", Value::Null)
@@ -659,14 +655,29 @@ async fn postgres_inferred_text_parameters_encode_scalars_without_binary_numeric
     let url = std::env::var("TEST_QUERY_URL").expect("必须提供隔离 PostgreSQL 连接");
     assert!(url.starts_with("postgres"), "此专项必须使用 PostgreSQL");
     let db = connection(json!({"url":url}));
+    // 原生驱动为基础类型发送具体 OID，保留返回类型，同时验证显式文本转换。
+    for (value, sql, text) in [
+        (Value::Integer(9), "select ?::text", "9"),
+        (Value::Real(1.25), "select ?::text", "1.25"),
+        (Value::Bool(true), "select ?::int::text", "1"),
+        (Value::Bool(false), "select ?::int::text", "0"),
+        (
+            Value::Bytes(b"hello".to_vec()),
+            "select convert_from(?, 'UTF8')",
+            "hello",
+        ),
+    ] {
+        assert_eq!(
+            db.scalar("select ?", std::slice::from_ref(&value))
+                .await
+                .unwrap(),
+            value
+        );
+        assert_eq!(db.scalar(sql, &[value]).await.unwrap(), Value::from(text));
+    }
     for (value, expected) in [
-        (Value::Integer(9), "9"),
         (Value::Unsigned(u64::MAX), "18446744073709551615"),
-        (Value::Real(1.25), "1.25"),
-        (Value::Bool(true), "1"),
-        (Value::Bool(false), "0"),
-        (Value::Bytes(b"hello".to_vec()), "hello"),
-        (Value::Json(json!({"a":1})), "{\"a\":1}"),
+        (Value::Json(json!({"a":1})), r#"{"a":1}"#),
     ] {
         assert_eq!(
             db.scalar("select ?", &[value]).await.unwrap(),
@@ -674,13 +685,19 @@ async fn postgres_inferred_text_parameters_encode_scalars_without_binary_numeric
         );
     }
     assert_eq!(
+        db.scalar("select ?::numeric::text", &[Value::Unsigned(u64::MAX)])
+            .await
+            .unwrap(),
+        Value::from("18446744073709551615")
+    );
+    assert_eq!(
         db.scalar("select cast(? as text)", &[Value::Null])
             .await
             .unwrap(),
         Value::Null
     );
     assert!(
-        db.scalar("select cast(? as text)", &[Value::Bytes(vec![255])])
+        db.scalar("select convert_from(?, 'UTF8')", &[Value::Bytes(vec![255])])
             .await
             .is_err()
     );

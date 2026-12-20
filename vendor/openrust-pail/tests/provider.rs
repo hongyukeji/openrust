@@ -67,7 +67,7 @@ fn config(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, Config
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":env.get_utf8("APP_ENV")?.unwrap_or("production"),"host":"127.0.0.1","port":0,"observed_storage":openrust::support::storage_path("").unwrap()}),
+            json!({"env":env.get_utf8("APP_ENV")?.unwrap_or("production"),"host":"127.0.0.1","port":0,"locale":"en","observed_storage":openrust::support::storage_path("").unwrap()}),
         ),
         (
             "logging".into(),
@@ -173,6 +173,18 @@ async fn artisan(root: &Root, args: &[&str], overrides: &[(&str, &str)]) {
     );
     assert!(String::from_utf8_lossy(&output.stdout).contains("provider command passed"));
 }
+fn assert_http_records(records: &[Value]) {
+    assert_eq!(records.len(), 2, "{records:?}");
+    assert_eq!(records[0]["message"], "provider HTTP probe");
+    assert_eq!(records[0]["context"]["__pail"]["origin"]["type"], "http");
+    let access = &records[1]["context"];
+    assert_eq!(access["method"], "GET");
+    assert_eq!(access["path"], "/probe");
+    assert_eq!(access["status"], 200);
+    assert!(access["request_id"].is_string());
+    assert_eq!(access["request_id"], records[0]["context"]["request_id"]);
+}
+
 async fn http(root: &Root, enabled: bool, environment: &str) {
     let mut app = application(root.0.clone()).unwrap();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -271,9 +283,10 @@ async fn http(root: &Root, enabled: bool, environment: &str) {
     server.abort();
     let _ = server.await;
     let captured = root.records();
-    assert_eq!(captured.len(), usize::from(enabled));
     if enabled {
-        assert_eq!(captured[0]["context"]["__pail"]["origin"]["type"], "http");
+        assert_http_records(&captured);
+    } else {
+        assert!(captured.is_empty());
     }
 }
 async fn storage_http(root: &Root, directory: &Path, late: bool) {
@@ -324,7 +337,13 @@ async fn storage_http(root: &Root, directory: &Path, late: bool) {
     let _ = server.await;
     artisan(root, &["provider:emit"], &[]).await;
     let rows = std::fs::read_to_string(directory.join("pail/session.pail")).unwrap();
-    assert_eq!(rows.lines().count(), 2);
+    let records: Vec<Value> = rows
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(records.len(), 3);
+    assert_http_records(&records[..2]);
+    assert_eq!(records[2]["message"], "provider Artisan probe");
     assert!(root.records().is_empty());
     let state: Value =
         serde_json::from_slice(&std::fs::read(root.0.join("state.json")).unwrap()).unwrap();
@@ -445,7 +464,7 @@ async fn storage_paths() {
             .unwrap()
             .lines()
             .count(),
-        3
+        4
     );
     println!(
         "Application storage paths, native joining, overrides and Pail HTTP/Artisan isolation passed"
@@ -484,7 +503,7 @@ async fn verify() {
         artisan(&root, &["provider:emit"], &[]).await;
         assert_eq!(
             root.records().len(),
-            2 * usize::from(enabled),
+            3 * usize::from(enabled),
             "{environment} {pail:?} {vapor:?}"
         );
         let original = std::fs::read_to_string(root.0.join("original.log")).unwrap();
@@ -494,7 +513,7 @@ async fn verify() {
         roots.push(root);
     }
     for (root, (_, _, _, enabled)) in roots.iter().zip(cases) {
-        assert_eq!(root.records().len(), 2 * usize::from(enabled));
+        assert_eq!(root.records().len(), 3 * usize::from(enabled));
     }
     let parallel_disabled = Root::new("testing", None, None);
     let parallel_enabled = Root::new("testing", Some("true"), None);
@@ -503,7 +522,7 @@ async fn verify() {
         http(&parallel_enabled, true, "testing")
     );
     assert!(parallel_disabled.records().is_empty());
-    assert_eq!(parallel_enabled.records().len(), 1);
+    assert_http_records(&parallel_enabled.records());
     let broken = Root::new("local", None, None);
     let mut app = application(broken.0.clone()).unwrap();
     app.boot().await.unwrap();
@@ -554,7 +573,7 @@ async fn verify() {
     assert_eq!(selected.records().len(), 2);
     let cached = Root::new("local", Some("true"), None);
     std::fs::create_dir_all(cached.0.join("storage/framework")).unwrap();
-    let values = json!({"app":{"env":"testing","host":"127.0.0.1","port":0},"logging":{"default":"single","channels":{"single":{"driver":"single","path":"original.log"}}}});
+    let values = json!({"app":{"env":"testing","host":"127.0.0.1","port":0,"locale":"en"},"logging":{"default":"single","channels":{"single":{"driver":"single","path":"original.log"}}}});
     std::fs::write(
         cached.0.join("storage/framework/config.json"),
         values.to_string(),

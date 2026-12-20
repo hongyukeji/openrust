@@ -1,6 +1,10 @@
 //! Migration discovery, execution, and history.
 
 mod database_creation;
+
+pub(crate) fn is_missing_database(error: &super::DatabaseError) -> bool {
+    database_creation::MissingDatabase::from_error(error).is_some()
+}
 mod database_migration_repository;
 mod migration;
 mod migration_creator;

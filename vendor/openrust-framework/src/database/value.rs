@@ -599,6 +599,10 @@ pub(super) fn postgres_temporal(
         return Ok(date.to_string());
     }
     let micros = i64::from_be_bytes(raw.try_into()?);
+    // PostgreSQL 将两个端点保留给无穷时间戳，即使启用了 time 的大日期范围也不能当作有限值。
+    if matches!(micros, i64::MIN | i64::MAX) {
+        return Err(invalid.into());
+    }
     if kind == "TIME" {
         if !(0..86_400_000_000).contains(&micros) {
             return Err(invalid.into());

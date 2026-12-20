@@ -80,7 +80,7 @@ fn app(root: &Path) -> Application {
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
-                json!({"locale":"en","url":"http://localhost"}),
+                json!({"locale":"en","url":"http://127.0.0.1"}),
             )]
             .into())
         })

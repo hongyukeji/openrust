@@ -14,7 +14,7 @@ fn config(
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":"production","key":"a".repeat(32)}),
+            json!({"env":"production","locale":"en","key":"a".repeat(32)}),
         ),
         (
             "session".into(),
@@ -110,7 +110,12 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 http::header::CONTENT_TYPE,
                 http::HeaderValue::from_static("text/html"),
             )),
-            _ => Ok(Response::from(format!("<html><body>{id}</body></html>"))),
+            _ => Ok(
+                Response::from(format!("<html><body>{id}</body></html>")).header(
+                    http::header::CONTENT_TYPE,
+                    http::HeaderValue::from_static("text/html; charset=utf-8"),
+                ),
+            ),
         }
     })
 }
@@ -223,7 +228,7 @@ async fn actual_http_console_is_request_isolated_and_skips_json_head_and_cli() {
         .text()
         .await
         .unwrap();
-    assert!(typed.contains("typed public handler"));
+    assert!(typed.contains("typed public handler"), "{typed}");
     if let Ok(path) = std::env::var("BROWSER_LOG_TYPED_FIXTURE") {
         std::fs::write(path, &typed).unwrap();
     }

@@ -96,7 +96,7 @@ async fn model_query_uses_execution_scope_and_loaded_models_keep_their_connectio
 
     let outside = Probe::query()?;
     let runtime = RuntimeProbe::query()?;
-    app.scope(async {
+    app.scope(Box::pin(async {
         let primary = Db::connection(Some("primary"))?;
         let reporting = Db::connection(Some("reporting"))?;
         for (connection, marker) in [(&primary, 11), (&reporting, 22)] {
@@ -154,5 +154,5 @@ async fn model_query_uses_execution_scope_and_loaded_models_keep_their_connectio
             connection.get_schema_builder().drop("model_connection_probes").await?;
         }
         result
-    }).await
+    })).await
 }

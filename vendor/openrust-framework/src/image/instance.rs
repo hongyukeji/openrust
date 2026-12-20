@@ -428,8 +428,9 @@ impl Image {
     }
 
     async fn load(&self) -> Result<Bytes> {
+        // 仅在首次读取时装箱，避免网络和存储驱动的异步状态嵌入每个图片操作。
         self.loaded
-            .get_or_try_init(|| self.read_source())
+            .get_or_try_init(|| Box::pin(self.read_source()))
             .await
             .cloned()
     }

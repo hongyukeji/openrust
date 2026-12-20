@@ -150,13 +150,13 @@ impl IdleSession {
         if self.session.client.is_closed() || self.is_expired(now, lifetime) {
             return None;
         }
-        if now.elapsed_since(self.idle_since) >= Duration::from_secs(60)
-            && !tokio::time::timeout(
-                CHECKOUT_PING_TIMEOUT,
-                self.session.client.check_connection(),
-            )
-            .await
-            .is_ok_and(|result| result.is_ok())
+        // 即使刚归还连接，网络也可能已中断。探测受单次和整个获取期限共同约束。
+        if !tokio::time::timeout(
+            CHECKOUT_PING_TIMEOUT,
+            self.session.client.check_connection(),
+        )
+        .await
+        .is_ok_and(|result| result.is_ok())
         {
             return None;
         }
@@ -718,6 +718,9 @@ fn encode<'a>(
                 .unwrap_or_else(|| match value {
                     Value::Bool(_) => Type::BOOL,
                     Value::Bytes(_) => Type::BYTEA,
+                    // 动态绑定可以保留超出 BIGINT 的无符号值，由目标列推断 numeric 或文本。
+                    // 类型化参数已经在绑定入口校验了范围，并带有显式 OID。
+                    Value::Unsigned(n) if *n > i64::MAX as u64 => inferred.clone(),
                     Value::Integer(_) | Value::Unsigned(_) => Type::INT8,
                     Value::Real(_) => Type::FLOAT8,
                     // PostgreSQL 按 SQL 上下文解析文本格式的数值、枚举和域。

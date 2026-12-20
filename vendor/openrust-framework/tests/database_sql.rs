@@ -79,10 +79,11 @@ fn manager(root: &Root, config: serde_json::Value) -> DatabaseManager {
 
 #[tokio::test]
 async fn refused_database_connections_report_the_endpoint_before_pool_timeout() {
-    // 已绑定而未开始监听，因此不会抢占其他服务的端口。
+    // macOS 对已绑定但未监听的端口可能只丢弃 SYN。先释放临时端口，实际验证拒绝连接。
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let endpoint = socket.local_addr().unwrap();
+    drop(socket);
     let root = Root::new();
     let manager = manager(
         &root,

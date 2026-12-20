@@ -190,7 +190,8 @@ async fn type_methods_run_on_the_real_exception_before_global_callbacks_and_keep
     assert_eq!(state.global_render.load(Ordering::SeqCst), 3);
     assert_eq!(state.contexts.load(Ordering::SeqCst), 3);
     let log = std::fs::read_to_string(root.path().join("storage/logs/app.log")).unwrap();
-    assert_eq!(log.lines().count(), 3);
+    assert_eq!(log.lines().count(), 8, "{log}");
+    assert_eq!(log.matches("GET /api/failure/").count(), 5, "{log}");
     assert_eq!(log.matches("\"order_id\":7").count(), 3, "{log}");
     assert_eq!(log.matches("\"scope\":\"global\"").count(), 3, "{log}");
     server.abort();

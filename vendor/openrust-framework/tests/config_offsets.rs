@@ -15,6 +15,8 @@ async fn public_array_access_and_empty_literal_paths_match_original_facade_and_r
     let mut app = TestApp::create(|b| b.with_config(|_, _| Ok(initial()))).unwrap();
     app.boot().await.unwrap();
     App::set_facade_application(Some(app.app()), async {
+        // 与独立仓库使用相同的初值，不把启动时合入的包配置混入固定样本。
+        Config::swap(std::sync::Arc::new(Repository::new(initial()))).unwrap();
         let repository = Repository::new(initial());
         for row in expected.as_array().unwrap() {
             let key = row["key"].as_str().unwrap();

@@ -60,7 +60,7 @@ fn named_factory() -> Application {
 fn config_values(name: &str) -> std::collections::BTreeMap<String, serde_json::Value> {
     [(
         "app".into(),
-        json!({"locale":"en","name":name,"url":"http://localhost"}),
+        json!({"locale":"en","name":name,"url":"http://127.0.0.1"}),
     )]
     .into()
 }

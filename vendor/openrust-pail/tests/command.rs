@@ -64,7 +64,7 @@ fn config(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, Config
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":env.get_utf8("APP_ENV")?.unwrap_or("production"),"host":"127.0.0.1","port":0}),
+            json!({"env":env.get_utf8("APP_ENV")?.unwrap_or("production"),"host":"127.0.0.1","port":0,"locale":"en"}),
         ),
         (
             "logging".into(),
@@ -217,7 +217,11 @@ async fn captured() {
     let artisan = Artisan::new();
     let mut kernel = Kernel::new(app, artisan);
     let mut output = Output::default();
-    let args: Vec<OsString> = ["pail", "--timeout=0", "-vv", "--quiet"]
+    // 全局 quiet 和 verbose 互斥，冲突必须在创建监听会话前报错。
+    let invalid = ["pail", "--timeout=0", "-vv", "--quiet"].map(OsString::from);
+    assert_ne!(kernel.handle(&invalid, &mut output).await, 0);
+    wait_sessions(&root, 0).await;
+    let args: Vec<OsString> = ["pail", "--timeout=0", "--quiet"]
         .into_iter()
         .map(Into::into)
         .collect();

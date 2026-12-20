@@ -242,10 +242,14 @@ async fn actual_http_and_independent_artisan_use_the_registered_capability() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(
-        std::fs::read_to_string(root.path().join("actual.log")).unwrap(),
-        "OWN:http\nOWN:artisan\n"
-    );
+    let log = std::fs::read_to_string(root.path().join("actual.log")).unwrap();
+    let elapsed = log
+        .strip_prefix("OWN:http\nOWN:GET /log 200 ")
+        .and_then(|rest| rest.strip_suffix("ms\nOWN:artisan\n"))
+        .unwrap_or_else(|| panic!("{log}"))
+        .parse::<f64>()
+        .unwrap();
+    assert!(elapsed.is_finite() && elapsed >= 0.0);
     assert!(!root.path().join("storage/logs/app.log").exists());
     server.abort();
 }

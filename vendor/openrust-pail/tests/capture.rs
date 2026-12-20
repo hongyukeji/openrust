@@ -74,7 +74,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigEr
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":"testing","host":"127.0.0.1","port":0}),
+            json!({"env":"testing","host":"127.0.0.1","port":0,"locale":"en"}),
         ),
         (
             "logging".into(),
@@ -416,6 +416,10 @@ async fn run_acceptance() {
     tokio::join!(http(left_address, "left"), http(right_address, "right"));
     for (root, id) in [(&left, "left"), (&right, "right")] {
         let records = root.records("one");
+        let (access, records) = records.split_last().unwrap();
+        assert_eq!(access["context"]["method"], "GET");
+        assert_eq!(access["context"]["path"], format!("/capture/{id}"));
+        assert_eq!(access["context"]["status"], 200);
         assert_eq!(records.len(), 7);
         let first = &records[0]["context"];
         assert_eq!(
@@ -448,7 +452,7 @@ async fn run_acceptance() {
                 .iter()
                 .any(|record| record["context"].get("exception").is_some())
         );
-        assert_eq!(root.records("two").len(), records.len());
+        assert_eq!(root.records("two").len(), records.len() + 1);
     }
     for (root, id) in [(&left, "left"), (&right, "right")] {
         artisan(
@@ -517,25 +521,25 @@ async fn run_acceptance() {
     println!("Pail actual HTTP capture and independent Artisan option filtering passed");
     artisan(&left, &["capture:log"]).await;
     let records = left.records("one");
-    assert_eq!(records.len(), 10);
-    for record in &records[7..] {
+    assert_eq!(records.len(), 11);
+    for record in &records[8..] {
         assert_eq!(record["context"]["__pail"]["origin"]["type"], "console");
         assert_eq!(
             record["context"]["__pail"]["origin"]["command"],
             "capture:log"
         );
     }
-    assert_eq!(right.records("one").len(), 7);
+    assert_eq!(right.records("one").len(), 8);
     File::new(left.0.join("storage/pail/one.pail"))
         .destroy()
         .unwrap();
     artisan(&left, &["capture:log"]).await;
     assert!(!left.0.join("storage/pail/one.pail").exists());
-    assert_eq!(left.records("two").len(), 13);
+    assert_eq!(left.records("two").len(), 14);
     artisan(&right, &["capture:parallel"]).await;
     let concurrent = right.records("one");
-    assert_eq!(concurrent.len(), 10);
-    for record in &concurrent[7..] {
+    assert_eq!(concurrent.len(), 11);
+    for record in &concurrent[8..] {
         assert_eq!(
             record["context"]["__pail"]["origin"]["command"],
             record["message"]
@@ -543,8 +547,8 @@ async fn run_acceptance() {
     }
     artisan(&right, &["capture:parallel-jobs"]).await;
     let jobs = right.records("one");
-    assert_eq!(jobs.len(), 13);
-    for record in &jobs[10..12] {
+    assert_eq!(jobs.len(), 14);
+    for record in &jobs[11..13] {
         assert_eq!(record["message"], "job captured");
         assert_eq!(
             record["context"]["__pail"]["origin"]["job"],
@@ -555,7 +559,7 @@ async fn run_acceptance() {
             "capture:parallel-jobs"
         );
     }
-    assert_eq!(jobs[12]["context"]["__pail"]["origin"]["type"], "console");
+    assert_eq!(jobs[13]["context"]["__pail"]["origin"]["type"], "console");
     println!(
         "Pail real HTTP, independent Artisan, concurrent jobs, identity and session isolation passed"
     );

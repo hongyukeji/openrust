@@ -1707,6 +1707,15 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap();
     db.statement("INSERT INTO users(id,email,password) SELECT 2,'reader@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
     let admin = Client::login(&mut app, "admin@example.test").await;
+    // 各阶段共享登录态，分开轮询以限制调试构建的栈占用。
+    Box::pin(assign_reader_role(&mut app, &admin)).await;
+    let reader = Client::login(&mut app, "reader@example.test").await;
+    Box::pin(verify_member_access(&mut app, &admin, &reader)).await;
+    Box::pin(verify_role_menus(&mut app, &db, &admin, &reader)).await;
+    Box::pin(verify_role_revocation(&mut app, &admin, &reader)).await;
+}
+
+async fn assign_reader_role(app: &mut TestApp, admin: &Client) {
     let role = json!({"name":"读者","abilities":["admin.access","report.view_any"]});
     app.call(admin.request("POST", "roles", json!({"name":"","abilities":[]})))
         .await
@@ -1763,7 +1772,9 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_status(409);
-    let reader = Client::login(&mut app, "reader@example.test").await;
+}
+
+async fn verify_member_access(app: &mut TestApp, admin: &Client, reader: &Client) {
     let suspension = "roles/members/2/suspension";
     app.call(admin.request("PUT", "roles/members/1/suspension", json!({})))
         .await
@@ -1882,6 +1893,14 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_status(403);
+}
+
+async fn verify_role_menus(
+    app: &mut TestApp,
+    db: &openrust::database::Connection,
+    admin: &Client,
+    reader: &Client,
+) {
     let layout = json!({"items":[{"resource":"reports","label":"报表","group":"统计"},{"resource":"roles","label":"角色","group":"系统"},{"resource":"menus","label":"导航","group":"系统"}]});
     app.call(reader.request("PUT", "menus", layout.clone()))
         .await
@@ -1967,6 +1986,10 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
             .unwrap(),
         1
     );
+}
+
+async fn verify_role_revocation(app: &mut TestApp, admin: &Client, reader: &Client) {
+    let profile = "me/profile";
     let members = app
         .call(admin.request("GET", "roles/2/users?page=1", json!({})))
         .await

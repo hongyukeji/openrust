@@ -169,9 +169,12 @@ async fn request(kernel: Arc<Kernel>, path: &str, header: Option<(&str, &str)>) 
 }
 
 async fn verify(database: serde_json::Value) {
+    // 三种数据库可同时启动，不能依赖系统时钟精度隔离连接配置。
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let root = std::env::temp_dir().join(format!(
-        "starter-credentials-{}-{}",
+        "starter-credentials-{}-{}-{}",
         std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         jiff::Timestamp::now().as_microsecond()
     ));
     std::fs::create_dir_all(&root).unwrap();

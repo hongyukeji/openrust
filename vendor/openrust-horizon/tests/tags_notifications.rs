@@ -251,7 +251,10 @@ fn named_notification_response(_: &mut Request) -> HttpFuture<'_, Result<Respons
             content
         );
 
-        Http::fake(|_| {
+        let destinations = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let outgoing = destinations.clone();
+        Http::fake(move |request| {
+            outgoing.lock().unwrap().push(request.url().to_string());
             Some(openrust::http::client::Response::from_json(
                 StatusCode::OK,
                 &json!({"ok":true}),
@@ -279,7 +282,18 @@ fn named_notification_response(_: &mut Request) -> HttpFuture<'_, Result<Respons
         else {
             panic!("expected three webhook requests and one Bot API request")
         };
-        assert_eq!(webhook.url.as_str(), "https://example.test/webhook");
+        // 在替身收到请求时核对真实目标，留存的请求记录必须隐藏 Webhook 路径。
+        assert_eq!(
+            destinations.lock().unwrap().as_slice(),
+            [
+                "https://example.test/webhook",
+                "https://example.test/webhook",
+                "https://example.test/webhook",
+                "https://example.test/bot",
+            ]
+        );
+        assert_eq!(webhook.url.as_str(), "https://example.test/");
+        assert_eq!(empty_channel.url, webhook.url);
         assert!(!webhook.headers.contains_key(http::header::AUTHORIZATION));
         let payload: serde_json::Value =
             serde_json::from_slice(webhook.body.as_deref().unwrap()).unwrap();

@@ -59,7 +59,11 @@ try{
  }
  await control('');console.log('PASS other-tenant issuer and stale auth_time fail without replacing local accounts');
 
- let before=await who(a);assert.equal((await post(a,'/logout/local','wrong')).status(),419);assert.equal((await who(a)).user,'101');
+ let before=await who(a);
+ const rejected=await post(a,'/logout/local','wrong');
+ assert.equal(rejected.status(),403);
+ assert.equal(rejected.headers()['x-csrf-error'],'token-mismatch');
+ assert.equal((await who(a)).user,'101');
  assert.equal((await post(a,'/logout/local',before.csrf)).status(),200);assert.equal((await who(a)).user,null);assert.equal((await who(b)).user,'201');
  await signIn(a);assert.equal((await control()).signins,2);
  console.log('PASS CSRF and local logout: RP B and OP Session remain valid');

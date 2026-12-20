@@ -190,7 +190,7 @@ async fn app<const K: u8>(root: &Root) -> Application {
     let mut app=Application::configure_at(root.0.clone()).with_config(|root,_|{
         let database:Json=serde_json::from_slice(&std::fs::read(root.join("database.json")).unwrap()).unwrap();
         Ok([
-            ("app".into(),json!({"key":"a".repeat(32),"debug":true,"url":"http://localhost","timezone":"Asia/Shanghai"})),
+            ("app".into(),json!({"key":"a".repeat(32),"debug":true,"url":"http://localhost","timezone":"Asia/Shanghai","locale":"en","fallback_locale":"en"})),
             ("database".into(),json!({"default":"unselected","connections":{"accounts":database,"unselected":{"driver":"sqlite","database":":memory:"}}})),
             ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
             ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),

@@ -1524,7 +1524,7 @@ fn fixture(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) -> Root {
     .unwrap();
     let db = mysql.map_or_else(
         || json!({"driver":"sqlite","database":"fixture.sqlite"}),
-        |url| json!({"url":url}),
+        |url| json!({"url":url,"prefix":format!("mail_{id}_")}),
     );
     let config = json!({
         "app":{"locale":"en","key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
@@ -4092,14 +4092,23 @@ async fn advance_delivery_retry(db: &openrust::database::Connection, queue: &str
         "queue = ? AND attempts = ? AND reserved_at IS NULL AND available_at > created_at";
     let args = [Value::Text(queue.into()), Value::Integer(attempt)];
     assert_eq!(
-        db.select(&format!("SELECT id FROM jobs WHERE {released}"), &args)
-            .await
-            .unwrap()
-            .len(),
+        db.select(
+            &format!(
+                "SELECT id FROM {}jobs WHERE {released}",
+                db.get_table_prefix()
+            ),
+            &args
+        )
+        .await
+        .unwrap()
+        .len(),
         1
     );
     db.statement(
-        &format!("UPDATE jobs SET available_at = 0 WHERE {released}"),
+        &format!(
+            "UPDATE {}jobs SET available_at = 0 WHERE {released}",
+            db.get_table_prefix()
+        ),
         &args,
     )
     .await
@@ -4515,7 +4524,10 @@ async fn slack_worker_retries_rate_limits_and_redirects_but_fails_forbidden_once
         .unwrap();
     for attempt in 0..5 {
         db.statement(
-            "UPDATE jobs SET available_at = 0 WHERE reserved_at IS NULL",
+            &format!(
+                "UPDATE {}jobs SET available_at = 0 WHERE reserved_at IS NULL",
+                db.get_table_prefix()
+            ),
             &[],
         )
         .await

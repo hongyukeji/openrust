@@ -479,7 +479,17 @@ async fn real_http_and_artisan_write_the_default_stack_to_live_webhook_udp_and_f
             .iter()
             .find(|packet| packet["attachments"][0]["text"] == "critical clean")
             .unwrap();
-        assert!(!clean.to_string().contains("Request_id"));
+        // 未覆盖上下文时应保留本次请求自动生成的标识，不能串入前面请求的业务标识。
+        let request_ids = clean["attachments"][0]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|field| field["title"] == "Request_id")
+            .map(|field| field["value"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(request_ids.len(), 1);
+        assert_eq!(request_ids[0].len(), 32);
+        assert!(request_ids[0].bytes().all(|b| b.is_ascii_hexdigit()));
         assert!(
             records
                 .iter()
@@ -487,7 +497,7 @@ async fn real_http_and_artisan_write_the_default_stack_to_live_webhook_udp_and_f
         );
     }
     let mut buffer = vec![0; 65536];
-    for _ in 0..35 {
+    for _ in 0..52 {
         let n = udp.recv(&mut buffer).unwrap();
         let text = String::from_utf8_lossy(&buffer[..n]);
         assert!(
@@ -495,12 +505,13 @@ async fn real_http_and_artisan_write_the_default_stack_to_live_webhook_udp_and_f
             "{text}"
         );
     }
+    let log = std::fs::read_to_string(root.path().join("http.log")).unwrap();
+    assert_eq!(log.lines().count(), 52);
     assert_eq!(
-        std::fs::read_to_string(root.path().join("http.log"))
-            .unwrap()
-            .lines()
+        log.lines()
+            .filter(|line| line.contains("GET /write/"))
             .count(),
-        35
+        17
     );
     assert!(!root.path().join("emergency.log").exists());
     server.abort();

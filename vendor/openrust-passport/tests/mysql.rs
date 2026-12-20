@@ -54,7 +54,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigEr
     );
     let url = std::env::var("TEST_MYSQL_URL").unwrap();
     Ok(BTreeMap::from([
-        ("app".into(), json!({"env":"testing"})),
+        ("app".into(), json!({"env":"testing","locale":"en"})),
         (
             "database".into(),
             json!({"default":"main","connections":{
@@ -118,7 +118,13 @@ async fn mysql_published_schema_matches_fixed_php_and_migration_connections_are_
         .select("SELECT VERSION() AS version", &[])
         .await
         .unwrap();
-    assert!(format!("{version:?}").contains("8.4."));
+    assert_eq!(version.len(), 1);
+    assert!(
+        version[0]
+            .try_get::<String>("version")
+            .unwrap()
+            .starts_with("8.4.")
+    );
     for table in TABLES {
         assert!(!oauth.get_schema_builder().has_table(table).await.unwrap());
     }

@@ -236,9 +236,9 @@ async fn native_signatures_share_wire_query_rules_and_typed_failures_over_http()
     assert_eq!((status, data["valid"].as_bool()), (200, Some(true)));
     let (status, data, _) = send(address, "GET", &format!("{native}&manual=mail"), "", "").await;
     assert_eq!((status, data["valid"].as_bool()), (200, Some(false)));
-    assert!(native.contains("a%20b"));
+    assert!(native.contains("tag=a+b&tag=second"), "{native}");
     for target in [
-        native.replace("a%20b", "a+b"),
+        native.replace("a+b", "a%20b"),
         format!("{native}&signature=duplicate"),
         format!("{guarded}&expires=123"),
         format!("{default}&campaign=mail"),

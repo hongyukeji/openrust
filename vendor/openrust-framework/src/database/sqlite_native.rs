@@ -374,11 +374,15 @@ impl Lease {
         let params = encode(values)?;
         self.call(move |connection| {
             let mut statement = prepare(connection, &sql, &params)?;
-            let columns = columns(&statement);
+            // schema 变化时 SQLite 在首次 step 才重新编译缓存语句，列信息必须从新行读取。
+            let mut projection = None;
             let mut rows = statement.raw_query();
             let mut result = Vec::new();
             while let Some(row) = rows.next().map_err(sqlite_error("select"))? {
-                result.push(decode_row(row, &columns)?);
+                result.push(decode_row(
+                    row,
+                    projection.get_or_insert_with(|| columns(row.as_ref())),
+                )?);
             }
             Ok(result)
         })
@@ -394,11 +398,10 @@ impl Lease {
         let params = encode(values)?;
         self.call(move |connection| {
             let mut statement = prepare(connection, &sql, &params)?;
-            let columns = columns(&statement);
             let mut rows = statement.raw_query();
             rows.next()
                 .map_err(sqlite_error("select"))?
-                .map(|row| decode_row(row, &columns))
+                .map(|row| decode_row(row, &columns(row.as_ref())))
                 .transpose()
         })
         .await
@@ -492,11 +495,11 @@ impl Lease {
             session.jobs.send(Box::new(move |connection, state| {
                 let result: DatabaseResult<()> = (|| {
                     let mut statement = prepare(connection, &sql, &params)?;
-                    let columns = columns(&statement);
+                    let mut projection = None;
                     let mut rows = statement.raw_query();
                     while !out.is_closed() {
                         let Some(row) = rows.next().map_err(sqlite_error("cursor"))? else { break };
-                        if out.blocking_send(Ok(decode_row(row, &columns)?)).is_err() {
+                        if out.blocking_send(Ok(decode_row(row, projection.get_or_insert_with(|| columns(row.as_ref())))?)).is_err() {
                             break;
                         }
                     }

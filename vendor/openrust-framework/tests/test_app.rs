@@ -296,7 +296,12 @@ async fn artisan_publishes_registered_package_assets_and_migrations()
 
     let listed = test.artisan(["config:publish"]).await;
     listed.assert_successful();
-    assert_eq!(listed.stdout.trim(), "fixture");
+    let expected = if cfg!(feature = "sanctum") {
+        vec!["fixture", "sanctum"]
+    } else {
+        vec!["fixture"]
+    };
+    assert_eq!(listed.stdout.lines().collect::<Vec<_>>(), expected);
     assert!(!config.exists());
     test.artisan(["config:publish", "missing"])
         .await

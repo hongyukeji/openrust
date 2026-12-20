@@ -5897,7 +5897,10 @@ async fn verify_first_and_update_or_create(db: &Connection) {
     let rejected = relation
         .update_or_create(&parent, title("unlinked"), score(73), label("ignored"))
         .await;
-    assert!(matches!(rejected, Err(DatabaseError::Driver { .. })));
+    let Err(error) = rejected else {
+        panic!("不得覆盖另一条记录的唯一分数")
+    };
+    assert!(error.is_unique_violation(), "{error:?}");
     assert_eq!(
         Post::query_on(db)
             .find_or_fail(100)
@@ -6764,14 +6767,26 @@ async fn verify_create_or_first(db: &Connection, mysql: bool, split: bool) {
             .get_attribute("label"),
         Some(&"existing pivot".into())
     );
-    assert!(matches!(
-        create("unrelated conflict", 10, "unused".into()).await,
-        Err(DatabaseError::Driver { .. })
-    ));
-    assert!(matches!(
-        create("rollback", 50, Value::Null).await,
-        Err(DatabaseError::Driver { .. })
-    ));
+    let Err(error) = create("unrelated conflict", 10, "unused".into()).await else {
+        panic!("必须传播其他唯一键冲突");
+    };
+    assert!(error.is_unique_violation(), "{error:?}");
+    let Err(error) = create("rollback", 50, Value::Null).await else {
+        panic!("关联记录缺少必填值时必须回滚");
+    };
+    assert!(
+        matches!(
+            (db.driver(), error.original()),
+            (
+                openrust::database::Driver::Sqlite,
+                DatabaseError::Sqlite { .. }
+            ) | (
+                openrust::database::Driver::MySql,
+                DatabaseError::Mysql { .. }
+            )
+        ),
+        "{error:?}"
+    );
     let mut rolled_back = Post::query_on(db).use_write_pdo();
     rolled_back.r#where("title", "=", "rollback");
     assert!(rolled_back.first().await.unwrap().is_none());

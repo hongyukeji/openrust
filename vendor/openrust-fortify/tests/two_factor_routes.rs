@@ -149,23 +149,19 @@ impl Drop for Server {
 
 struct Settings(Json, Json);
 impl openrust::support::ServiceProvider for Settings {
-    fn register<'a>(
-        &'a mut self,
-        app: &'a Application,
-    ) -> HttpFuture<'a, openrust::support::ProviderResult> {
-        Box::pin(async move {
-            let config = app
-                .container()
-                .get::<dyn openrust::contracts::config::Repository>("config")?;
-            let mut fortify = json!({"features":["two-factor-authentication"],"views":true});
-            fortify
-                .as_object_mut()
-                .unwrap()
-                .extend(self.1.as_object().unwrap().clone());
-            config.set("fortify", fortify)?;
-            config.set("fortify-options.two-factor-authentication", self.0.clone())?;
-            Ok(())
-        })
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        _: &openrust::config::Environment,
+    ) -> openrust::support::ProviderResult {
+        let mut fortify = json!({"features":["two-factor-authentication"],"views":true});
+        fortify
+            .as_object_mut()
+            .unwrap()
+            .extend(self.1.as_object().unwrap().clone());
+        config.set("fortify", fortify)?;
+        config.set("fortify-options.two-factor-authentication", self.0.clone())?;
+        Ok(())
     }
 }
 struct Observe(Arc<Mutex<Vec<String>>>);
@@ -214,7 +210,7 @@ async fn start_configured(
 ) -> Server {
     let mut app = Application::configure_at(std::env::temp_dir()).with_config(|_,_| {
         Ok([
-            ("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","url":"http://localhost","name":"Example Site"})),
+            ("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","url":"http://localhost","name":"Example Site","locale":"en"})),
             ("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}})),
             ("session".into(),json!({"driver":"database","table":"fortify_challenge_sessions","cookie":"fortify_session","lottery":[0,100]})),
             ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
@@ -340,7 +336,7 @@ impl Client {
    let mut socket=TcpStream::connect(self.address).await.unwrap();
    let cookies=self.cookies.iter().map(|(k,v)|format!("{k}={v}")).collect::<Vec<_>>().join("; ");
    let accept=if self.html {"text/html"} else {"application/json"};let fetch=if self.fetch {"Sec-Fetch-Site: same-origin\r\n"}else{""};
-   let wire=format!("{method} {path} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCookie: {cookies}\r\n{fetch}\r\n{body}",self.address,body.len());
+   let wire=format!("{method} {path} HTTP/1.1\r\nHost: localhost:{}\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCookie: {cookies}\r\n{fetch}\r\n{body}",self.address.port(),body.len());
    socket.write_all(wire.as_bytes()).await.unwrap();let mut response=String::new();socket.read_to_string(&mut response).await.unwrap();assert!(response.starts_with(&format!("HTTP/1.1 {status} ")),"{method} {path}: {response}");
    let (headers,body)=response.split_once("\r\n\r\n").unwrap();
    for line in headers.lines() {if let Some(cookie)=line.strip_prefix("set-cookie: ") {let (name,value)=cookie.split(';').next().unwrap().split_once('=').unwrap();self.cookies.insert(name.into(),value.into());}}

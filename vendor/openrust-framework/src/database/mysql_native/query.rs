@@ -213,6 +213,10 @@ fn decode_value(
         Parameter::Int(value) if kind == ColumnType::MYSQL_TYPE_TINY && length == 1 => {
             Value::Bool(value != 0)
         }
+        // mysql_common 对可放入 i64 的无符号整数也返回 Int，以服务端列元数据还原符号。
+        Parameter::Int(value) if flags.contains(ColumnFlags::UNSIGNED_FLAG) => {
+            Value::Unsigned(u64::try_from(value).map_err(|_| invalid())?)
+        }
         Parameter::Int(value) => Value::Integer(value),
         Parameter::UInt(value) => Value::Unsigned(value),
         Parameter::Float(value) => Value::Real(f64::from(value)),

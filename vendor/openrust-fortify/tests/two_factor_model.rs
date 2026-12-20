@@ -306,7 +306,7 @@ async fn two_factor_model_actions_persist_encrypted_state_and_events_on_mysql() 
             Ok([
                 (
                     "app".into(),
-                    json!({"key":"a".repeat(32),"timezone":"Asia/Shanghai","name":"Example Site"}),
+                    json!({"key":"a".repeat(32),"timezone":"Asia/Shanghai","name":"Example Site","locale":"en"}),
                 ),
                 (
                     "cache".into(),

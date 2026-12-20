@@ -67,6 +67,8 @@ impl RequestSpan {
                 "sentry.name",
                 tracing::field::display(format_args!("{method} {route}")),
             );
+            // 路由匹配后才写入模板，避免将令牌、用户标识和未匹配路径发送到追踪后端。
+            span.0.record("url.path", route);
             span.0.record("http.route", route);
             span.0.record(
                 "otel.name",
@@ -444,7 +446,7 @@ impl Kernel {
             otel.name = method,
             http.request.method = if original.is_some() { "_OTHER" } else { method },
             http.request.method_original = original,
-            url.path = %request.get_path_info(),
+            url.path = tracing::field::Empty,
             url.scheme = request.get_scheme(),
             http.route = tracing::field::Empty,
             http.response.status_code = tracing::field::Empty,

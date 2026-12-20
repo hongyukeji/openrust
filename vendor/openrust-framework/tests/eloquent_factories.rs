@@ -838,7 +838,22 @@ async fn verify_async_callbacks(connection: &Connection) {
         )
         .create_on(connection)
         .await;
-    assert!(matches!(result, Err(DatabaseError::Driver { .. })));
+    let Err(error) = result else {
+        panic!("缺少必填属性时应回滚父模型")
+    };
+    assert!(
+        matches!(
+            (connection.driver(), error.original()),
+            (
+                openrust::database::Driver::Sqlite,
+                DatabaseError::Sqlite { .. }
+            ) | (
+                openrust::database::Driver::MySql,
+                DatabaseError::Mysql { .. }
+            )
+        ),
+        "{error:?}"
+    );
     assert_eq!(
         connection.table("factory_authors").count().await.unwrap(),
         0

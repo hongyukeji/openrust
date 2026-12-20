@@ -50,9 +50,10 @@ async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
     };
     let first = build();
     let second = build();
+    // 请求先抽取两次，保存会话后才抽取第三次决定是否清理。第二次请求必须从第四项开始。
     first
         .app()
-        .scope(async { Draw::fix([false, true, true]) })
+        .scope(async { Draw::fix([true, true, true, false, false]) })
         .await;
     second.app().scope(async { Draw::always_lose() }).await;
     let (left, right) = tokio::join!(
@@ -76,6 +77,7 @@ async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
             .json(),
         json!([true, true])
     );
+    // 请求先抽取两次，保存会话后才抽取第三次决定是否清理。第二次请求必须从第四项开始。
     first
         .app()
         .scope(async { Draw::determine_results_normally() })

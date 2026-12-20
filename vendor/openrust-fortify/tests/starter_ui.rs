@@ -344,6 +344,12 @@ async fn start_custom_resource(
             }
             table.remember_token();
             table.big_integer("credential_version").default(0);
+            // Sanctum 场景由下方的真实头像迁移负责建列及重跑验收。
+            #[cfg(not(feature = "sanctum"))]
+            {
+                table.string("profile_photo_path", 2048).nullable();
+                table.string("profile_photo_disk", 255).nullable();
+            }
             table.text("two_factor_secret").nullable();
             table.text("two_factor_recovery_codes").nullable();
             table.timestamp("two_factor_confirmed_at", 0).nullable();

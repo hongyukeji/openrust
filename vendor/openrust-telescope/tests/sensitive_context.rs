@@ -98,7 +98,7 @@ async fn context_protects_errors_and_cancellation_then_releases_the_next_executi
         let mut telescope=telescope_config::load(env)?;
         telescope["watchers"]["QueryWatcher"]["ignore_packages"]=false.into();
         Ok(std::collections::BTreeMap::from([
-            ("app".into(),json!({"env":"testing","key":"01234567890123456789012345678901"})),
+            ("app".into(),json!({"env":"testing","locale":"en","key":"01234567890123456789012345678901"})),
             ("database".into(),json!({"default":"testing","connections":{"testing":{"driver":"sqlite","database":base.join("telescope.sqlite")}}})),
             ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
             ("telescope".into(),telescope),

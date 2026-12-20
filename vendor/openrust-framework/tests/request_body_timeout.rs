@@ -195,19 +195,24 @@ async fn real_http_accumulates_body_wait_and_refreshes_after_upload_progress() {
             )
             .await
             .unwrap();
-        for (index, chunk) in chunks.iter().enumerate() {
-            if index != 0 {
-                tokio::time::sleep(Duration::from_millis(600)).await;
+        // 超时响应可能在最后一块写入前关闭连接，避免对端已关闭后继续写入触发 TCP RST。
+        let (mut reader, mut writer) = socket.split();
+        let upload = async {
+            for (index, chunk) in chunks.iter().enumerate() {
+                if index != 0 {
+                    tokio::time::sleep(Duration::from_millis(600)).await;
+                }
+                if writer.write_all(chunk).await.is_err() {
+                    break;
+                }
             }
-            if socket.write_all(chunk).await.is_err() {
-                break;
-            }
-        }
+            std::future::pending::<()>().await;
+        };
         let mut response = String::new();
-        tokio::time::timeout(Duration::from_secs(4), socket.read_to_string(&mut response))
-            .await
-            .unwrap()
-            .unwrap();
+        tokio::select! {
+            () = upload => unreachable!(),
+            read = tokio::time::timeout(Duration::from_secs(4), reader.read_to_string(&mut response)) => {read.unwrap().unwrap();}
+        }
         response
     }
 

@@ -158,7 +158,7 @@ pub(super) struct ApplicationState {
 
 struct PreparedConfiguration {
     path: PathBuf,
-    environment: Environment,
+    environment: Arc<Environment>,
     repository: Repository,
     testing: bool,
     cached: bool,
@@ -327,7 +327,13 @@ impl Application {
             values,
         } = self.read_boot_configuration(selected, use_cache, testing, input)?;
         let cached = values.is_some();
-        let repository = self.load_repository(&environment, values)?;
+        // 同步装配（如 Artisan --env）也必须在当前应用和所选环境下解析配置路径。
+        let environment = Arc::new(environment);
+        self.shared.paths.environment(environment.clone());
+        let repository =
+            crate::support::facades::application_scope_sync(self.container_handle(), || {
+                self.load_repository(&environment, values)
+            })?;
         Ok(PreparedConfiguration {
             path,
             environment,
@@ -1693,9 +1699,8 @@ impl Application {
                 } = self
                     .read_boot_configuration(selected, use_cache, testing, environment_input)
                     .map_err(configuration_failed)?;
-                (path, environment, values.is_some(), values, None)
+                (path, Arc::new(environment), values.is_some(), values, None)
             };
-        let environment = Arc::new(environment);
         self.shared.paths.environment(environment.clone());
         let package_cache = self.shared.base_path.join(
             environment

@@ -195,6 +195,7 @@ async fn direct_facade_validate_custom_options_passes_and_file_encoding_run_over
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
         Application::configure_at(root.path().into())
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
             .with_route_files(Routing::new(|_| {
                 let mut router = openrust::routing::Router::new();
                 router.post("/direct/{mode}", direct);

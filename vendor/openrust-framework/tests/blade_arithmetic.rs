@@ -305,7 +305,16 @@ async fn deprecations_continue_rendering_log_per_application_and_respect_testing
         if *expected {
             assert_eq!(log.contains("exception"), *trace, "{log}");
             if *trace {
-                let record: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+                let record: Value = serde_json::from_str(
+                    log.lines()
+                        .find(|line| {
+                            line.contains(
+                                "Implicit conversion from float 5.5 to int loses precision",
+                            )
+                        })
+                        .unwrap(),
+                )
+                .unwrap();
                 assert!(
                     record["context"]["trace"]
                         .as_str()
@@ -421,6 +430,10 @@ async fn named_deprecations_channel_overrides_selection_without_affecting_render
     assert_eq!(response.text().await.unwrap(), "1");
     let records = fs::read_to_string(root.0.join("deprecations.log")).unwrap();
     assert!(records.contains("Implicit conversion from float 5.5 to int loses precision"));
-    assert!(!root.0.join("storage/logs/http.log").exists());
+    let http = fs::read_to_string(root.0.join("storage/logs/http.log")).unwrap();
+    let access: Value = serde_json::from_str(&http).unwrap();
+    assert_eq!(access["context"]["method"], "GET");
+    assert_eq!(access["context"]["status"], 200);
+    assert!(!http.contains("Implicit conversion"));
     server.abort();
 }

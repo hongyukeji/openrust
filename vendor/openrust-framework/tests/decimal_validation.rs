@@ -608,7 +608,7 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
         }
         for (body, expected) in [
             (r#"{"charge":1e1001,"approximate":1.25}"#, 422),
-            (r#"{"charge":1e400,"approximate":1e400}"#, 400),
+            (r#"{"charge":1e400,"approximate":1e400}"#, 422),
             (r#"{"charge":01e400,"approximate":1.25}"#, 400),
             (r#"{"charge":1e400,"approximate":1.25} extra"#, 400),
         ] {
@@ -624,7 +624,14 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             let errors: Value = response.json().await.unwrap();
             assert_eq!(status, expected, "{endpoint} {body}: {errors}");
             if expected == 422 {
-                assert!(errors["errors"]["charge"].is_array(), "{errors}");
+                // 合法 JSON 的浮点溢出应定位到字段，精确小数类型仍能接收 1e400。
+                let field = if body.contains("1e1001") {
+                    "charge"
+                } else {
+                    "approximate"
+                };
+                assert_eq!(errors["errors"].as_object().unwrap().len(), 1);
+                assert!(errors["errors"][field].is_array(), "{errors}");
             }
         }
         for body in [

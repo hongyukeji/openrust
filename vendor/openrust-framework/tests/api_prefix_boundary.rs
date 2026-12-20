@@ -249,6 +249,7 @@ async fn request_span_subscriber_fixture() {
         assert_eq!(fields["sentry.name"], name);
         assert_eq!(fields["http.response.status_code"], status.to_string());
         assert_eq!(fields.get("http.route").map(String::as_str), route);
+        assert_eq!(fields.get("url.path").map(String::as_str), route);
         assert!(fields.values().all(|value| !value.contains("sensitive-")));
     }
 }

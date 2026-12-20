@@ -254,9 +254,10 @@ async fn minimal_applications_use_the_configured_locale_on_the_first_request() {
 }
 
 #[tokio::test]
-async fn minimal_applications_without_locale_report_a_configuration_error() {
+async fn explicit_locale_negotiation_requires_a_default_locale() {
     let root = Root::new();
     let app = Application::configure_at(root.0.clone())
+        .with_middleware(|middleware, _| browser(middleware))
         .with_exceptions(|exceptions| {
             exceptions.render::<ConfigError>(|error, _| {
                 Some(Response::new((

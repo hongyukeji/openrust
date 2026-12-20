@@ -15,7 +15,7 @@ use openrust::{
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::RoutingError,
     support::{
-        ProviderResult, ServiceProvider,
+        ServiceProvider,
         facades::{Redirect, Route},
     },
 };
@@ -168,16 +168,27 @@ impl UserProvider for Accounts {
     }
 }
 
-struct Settings(Json);
+struct Settings(Json, Option<String>);
 impl ServiceProvider for Settings {
-    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-        Box::pin(async move {
-            let config = app
-                .container()
-                .get::<dyn openrust::contracts::config::Repository>("config")?;
-            config.set("fortify", self.0.clone())?;
-            Ok(())
-        })
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        _: &openrust::config::Environment,
+    ) -> openrust::support::ProviderResult {
+        config.set("fortify", self.0.clone())?;
+        if let Some(driver) = &self.1 {
+            let url = std::env::var("TEST_MYSQL_URL").expect("MySQL acceptance URL");
+            config.set("database.default", json!("fortify_mysql"))?;
+            config.set("database.connections.fortify_mysql", json!({"url":url}))?;
+            config.set("auth.providers.users", if driver == "eloquent" {
+                json!({"driver":"eloquent","model":"FortifyUser"})
+            } else {
+                json!({"driver":"database","table":"fortify_auth_mysql_users","identifier":"identity"})
+            })?;
+            config.set("session.driver", json!("database"))?;
+            config.set("session.table", json!("fortify_auth_mysql_sessions"))?;
+        }
+        Ok(())
     }
 }
 fn current(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -248,7 +259,7 @@ async fn start_with_store(
   ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
   ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
   ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"test-user"}},"password_timeout":900})),
- ].into())).with_providers(vec![Box::new(Settings(settings)),Box::new(FortifyServiceProvider)]).with_route_files(Routing::default().web(routes)).create();
+ ].into())).with_providers(vec![Box::new(Settings(settings, mysql.map(str::to_owned))),Box::new(FortifyServiceProvider)]).with_route_files(Routing::default().web(routes)).create();
     app.boot().await.unwrap();
     let hasher = app.container().make::<dyn Hasher>().unwrap();
     let hash = hasher
@@ -264,23 +275,7 @@ async fn start_with_store(
         .unwrap()
         .provider("test-user", move |_, _| Ok(provider.clone()));
     let mut database = None;
-    if let Some(driver) = mysql {
-        let config = app
-            .container()
-            .get::<dyn openrust::contracts::config::Repository>("config")
-            .unwrap();
-        let url = std::env::var("TEST_MYSQL_URL").expect("MySQL acceptance URL");
-        config
-            .set("database.default", json!("fortify_mysql"))
-            .unwrap();
-        config
-            .set("database.connections.fortify_mysql", json!({"url":url}))
-            .unwrap();
-        config.set("auth.providers.users",if driver=="eloquent" {json!({"driver":"eloquent","model":"FortifyUser"})}else{json!({"driver":"database","table":"fortify_auth_mysql_users","identifier":"identity"})}).unwrap();
-        config.set("session.driver", json!("database")).unwrap();
-        config
-            .set("session.table", json!("fortify_auth_mysql_sessions"))
-            .unwrap();
+    if mysql.is_some() {
         let connection = app
             .container()
             .make::<openrust::database::DatabaseManager>()
@@ -351,7 +346,7 @@ impl Client {
    let mut socket=TcpStream::connect(self.address).await.unwrap();
    let cookies=self.cookies.iter().map(|(k,v)|format!("{k}={v}")).collect::<Vec<_>>().join("; ");
    let accept=if self.html {"text/html"} else {"application/json"};let fetch=if self.fetch {"Sec-Fetch-Site: same-origin\r\n"}else{""};
-   let wire=format!("{method} {path} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCookie: {cookies}\r\n{fetch}\r\n{body}",self.address,body.len());
+   let wire=format!("{method} {path} HTTP/1.1\r\nHost: localhost:{}\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCookie: {cookies}\r\n{fetch}\r\n{body}",self.address.port(),body.len());
    socket.write_all(wire.as_bytes()).await.unwrap();let mut response=String::new();socket.read_to_string(&mut response).await.unwrap();assert!(response.starts_with(&format!("HTTP/1.1 {status} ")),"{method} {path}: {response}");
    let (headers,body)=response.split_once("\r\n\r\n").unwrap();
    for line in headers.lines() {if let Some(cookie)=line.strip_prefix("set-cookie: ") {let (name,value)=cookie.split(';').next().unwrap().split_once('=').unwrap();self.cookies.insert(name.into(),value.into());}}

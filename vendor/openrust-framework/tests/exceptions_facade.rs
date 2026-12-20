@@ -353,7 +353,6 @@ async fn is_reporting_tracks_the_same_error_only_while_its_callback_runs() {
 
 #[tokio::test]
 async fn shared_error_identity_is_retained_and_reporting_scope_restores_after_panic() {
-    use futures_util::FutureExt as _;
     let app = fixture().await;
     App::set_facade_application(Some(app.app()), async {
         let seen = Arc::new(AtomicUsize::new(0));
@@ -367,12 +366,9 @@ async fn shared_error_identity_is_retained_and_reporting_scope_restores_after_pa
         })
         .unwrap();
         let shared = openrust::contracts::debug::SharedException::new(DomainFailure("shared"));
-        assert!(
-            std::panic::AssertUnwindSafe(Exceptions::report(shared.clone()))
-                .catch_unwind()
-                .await
-                .is_err()
-        );
+        // 报告回调的 panic 应被隔离，不能中断原始错误的处理或污染下一次报告。
+        Exceptions::report(shared.clone()).await.unwrap();
+        assert_eq!(seen.load(Ordering::SeqCst), 1);
         assert!(!Exceptions::is_reporting(&Exception::Error(&shared)).unwrap());
         Exceptions::report(shared.clone()).await.unwrap();
         assert!(!Exceptions::is_reporting(&Exception::Error(&shared)).unwrap());

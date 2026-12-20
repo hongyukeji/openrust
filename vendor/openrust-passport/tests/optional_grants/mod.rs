@@ -726,10 +726,14 @@ fn browser_view(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let csrf = request.session()?.token().unwrap();
-        Ok(Response::from(format!(
+        let html = format!(
             "<!doctype html><html><body><h1>Authorize optional client</h1><form method='post' action='/oauth/authorize'><input type='hidden' name='_token' value='{csrf}'><input type='hidden' name='auth_token' value='{}'><button>Approve</button></form></body></html>",
             params.auth_token
-        )))
+        );
+        Ok(Response::from(html).header(
+            axum::http::header::CONTENT_TYPE,
+            axum::http::HeaderValue::from_static("text/html; charset=utf-8"),
+        ))
     })
 }
 #[tokio::test]

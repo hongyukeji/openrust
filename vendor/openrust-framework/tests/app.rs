@@ -95,10 +95,10 @@ async fn app_discovery_runs_between_providers_and_builder_hooks_once_per_applica
             *registrations.0.lock().unwrap(),
             [
                 "provider register",
-                "provider boot",
                 "discovered app",
                 "builder first",
-                "builder second"
+                "builder second",
+                "provider boot"
             ]
         );
     }
