@@ -4,6 +4,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 博客后台审核与人工重试 {#review-retry}
+
+- API.04、API.05、BLOG-01，基线 `6fb1d0870`。续[框架批次对照](#action-batches)，参考 [Laravel 的失败批次重试](https://laravel.com/docs/12.x/queues#retrying-failed-batch-jobs)。复用 `Bus::batch`、原失败队列、批次记录和数据库通知，不改核心队列，不新增表或依赖。仅向博客审核登记原有退回、发布、撤稿批量动作。数据库消息在审核事务内写给作者，提交人回执由批次结果回调单独处理。
+- 加入博客入口后，在未改动的 Admin 上，作者送审两篇、审核人入队、执行前撤销退回权限，恢复后 `queue:retry-batch` 退出 0，Worker 仍失败，文章均保持待审。原因是原批次首次失败即取消，且最终回调不因重试成功再次执行。改为允许批次保留失败项，一个任务内仍整批事务回滚。区分用户取消和执行失败。只允许核心重投的相同失败任务重新校验身份、权限、状态和版本。按尚未恢复的失败编号判定结果。使用首次失败与成功回调，按原接收者、通知类型和批次编号更新同一回执。保留原始创建时间，成功修正重新标为未读。
+- 守卫 `admin-forum-final` 在隔离源码 `cargo build --locked -p openrust --features admin,blog,cms,forum`。用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_reviews -- --nocapture` 在独立 Admin + Blog 应用复跑。空库迁移、两个真实登录会话、非提交人 404、撤权查询 403、独立 `queue:work database --stop-when-empty --tries=1 --memory=256`、人工重试及第二次重试退出 1 都符合预期。两篇文章退回、两条作者消息、原失败回执读后更新为完成且未读，未新增任务。
+- `admin-rel-pages` 使用两个 HTTP 进程、独立 Worker，SQLite 临时库、`scripts/fixtures/{mysql,postgres}_acceptance.py` 隔离 MySQL 8.4.13、PostgreSQL 18.7。三库均验上述流程和同版本双发布只生效一次、批量撤稿、第二条被提前退回时整批失败，最终作者 7 条消息、审核人 5 条回执。SQLite 另验管理员取消后两篇不变，连续撤权失败后恢复成功，三种动作 OpenAPI 202/200，Chromium 1440 勾选两篇后台退回、从等待到完成与收件箱。由 `admin:openapi` 生成独立 TypeScript 客户端，严格编译后实跑发布、回执及撤稿。
+- `admin-forms-final` 执行 `modules/blog/tests/reviews.py <制品> sqlite --browser --typescript`，同步审核、越权、通知故障回滚、预约、访客、浏览器及客户端通过。独立验收清单格式与严格 Clippy、Admin access/session 62 通过 3 手工忽略、`cargo test --locked -p module-blog` 退出 0（未发现包内 Rust 用例，实际覆盖见独立验收）、全仓 `--final-checks` 通过。`admin-modules-docs` 内容、构建、两基址各 7092 个链接和 60 次模块页面检查通过。前端分块提示仍在。最终验证命令退出 0。
+- 日志 `target/tmp/admin-relations/` 下 `red170-sqlite`、`compile171`、`matrix171-*`、`extra171-sqlite`、`reviewsUi171-sqlite`、`typedFinal171-sqlite`、`reviews172`、`blog172`、`test172`、`strict172`、`docs172`。本批未复验 Redis 等外部队列、跨主机故障、强杀后回执补偿或第三方副作用。任务提交或重投成功不担保通知送达，回执异常需对账。
+
 ## 2026-12-20 资源详情与编辑链接 {#resource-links}
 
 - API.03，基线 `433325d55`。本文的后台资源链接属于扩展契约。按 [URLSearchParams.getAll](https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams/getAll) 读取全部同名参数，复用 `validTarget` 和已有页面授权。一个链接只能打开一个明确的目标。保留列表筛选，验证失败不发起详情请求。

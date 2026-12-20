@@ -12,7 +12,7 @@ use serde_json::json;
 pub struct AdminRecipient(pub i64);
 
 impl AdminRecipient {
-    fn route(&self) -> DatabaseRoute {
+    pub(crate) fn route(&self) -> DatabaseRoute {
         DatabaseRoute {
             connection: None,
             model_type: "openrust.admin".into(),

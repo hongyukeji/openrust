@@ -1,6 +1,6 @@
 # 博客业务模块计划
 
-2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/blog` 已有 `blog-articles` 本人草稿管理与[修订及恢复](../audits/admin.md#blog-history)，[跨作者送审](../audits/admin.md#blog-submission)、[定时发布及撤稿](../audits/admin.md#blog-schedule)、[访客 API](../audits/admin.md#blog-visitor)与[审核通知](../audits/admin.md#blog-notices)已验。按[统一模块结构](admin.md#目录和装配)与[Ghost 和 WordPress 对照](admin-product.md#benchmarks)重构，BLOG-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/blog` 已有 `blog-articles` 本人草稿管理与[修订及恢复](../audits/admin.md#blog-history)，[跨作者送审](../audits/admin.md#blog-submission)、[批量审核和人工重试](../audits/admin.md#review-retry)、[定时发布及撤稿](../audits/admin.md#blog-schedule)、[访客 API](../audits/admin.md#blog-visitor)与[审核通知](../audits/admin.md#blog-notices)已验。按[统一模块结构](admin.md#目录和装配)与[Ghost 和 WordPress 对照](admin-product.md#benchmarks)重构，BLOG-01～05 均需真实验收。
 
 以多作者博客为目标，作为 [OpenRust Admin](admin.md) 的首个业务验证场景。参考 [WordPress](https://wordpress.org/)、[Ghost](https://ghost.org/) 和 [Typecho](https://typecho.org/) 的编辑与发布体验。见[项目计划](../plan.md)和[待办](../todo.md)。
 
@@ -24,6 +24,6 @@
 
 前台优先 Blade，后台使用文章、分类和标签资源。先复用[安全 Markdown 渲染](../../../docs/zh-Hans/digging-deeper/strings.md#markdown-and-inflection)，富文本编辑器另评估 Tiptap、粘贴清洗和服务端 HTML 过滤。搜索先验证[数据库与搜索扩展](../../../docs/zh-Hans/digging-deeper/search.md)，再根据中文分词和排序需求选择引擎。
 
-文章状态转换和版本写入由应用服务在事务内完成，提交后再处理索引、通知与缓存。用文章关联作者、标签多选、封面上传、审核动作及软删除验证 Admin 的实际开发体验。记录自定义代码量和框架缺口。
+文章状态转换、版本写入及作者数据库消息在事务内完成，批次结果回执在队列记录结果后发送。外部通知、索引与缓存应在提交后处理。用文章关联作者、标签多选、封面上传、审核动作及软删除验证 Admin 的实际开发体验。记录自定义代码量和框架缺口。
 
 与[论坛](forum.md)共用宿主身份、媒体和通知接口，各自拥有业务数据、权限、路由与迁移。博客单开、纯 API、两模块共存与停用论坛后均应可用。

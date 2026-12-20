@@ -70,10 +70,11 @@ fn identity() -> Result<(String, String), HttpError> {
 }
 
 fn status_label(batch: &Batch) -> &'static str {
-    if batch.has_failures() {
-        "failed"
-    } else if batch.is_cancelled() {
+    // failed_jobs 可能保留历史失败次数。重试成功后以仍待处理的失败编号为准。
+    if batch.is_cancelled() {
         "cancelled"
+    } else if !batch.failed_job_ids.is_empty() {
+        "failed"
     } else if batch.is_finished() {
         "completed"
     } else {
@@ -92,6 +93,59 @@ struct Outcome {
     title: &'static str,
 }
 
+impl Outcome {
+    fn data(&self) -> Value {
+        json!({"title":self.title, "body":self.batch, "resource":self.resource})
+    }
+
+    async fn deliver(&self, actor: i64, completed: bool) -> QueueResult<()> {
+        let recipient = crate::AdminRecipient(actor);
+        // 人工重试成功时更新原回执。重复回调不得覆盖已读状态或把成功改回失败。
+        let mut query = recipient
+            .route()
+            .query()
+            .map_err(QueueError::execution)?
+            .use_write_pdo()
+            .r#where("type", "=", "admin.bulk")
+            .r#where("id", "=", self.batch.as_str());
+        let Some(row) = query
+            .clone_query()
+            .select(["data"])
+            .first_row()
+            .await
+            .map_err(QueueError::execution)?
+        else {
+            recipient
+                .notify(self)
+                .await
+                .map_err(QueueError::execution)?;
+            return Ok(());
+        };
+        let previous = row
+            .try_get::<String>("data")
+            .map_err(QueueError::execution)?;
+        let data = self.data().to_string();
+        if completed && previous != data {
+            query
+                .r#where("data", "=", previous)
+                .update(
+                    openrust::database::query::Values::new()
+                        .set("data", data)
+                        .set("read_at", openrust::database::Value::Null)
+                        .set(
+                            "updated_at",
+                            openrust::time::Timestamp::now()
+                                .strftime("%Y-%m-%d %H:%M:%S")
+                                .to_string(),
+                        ),
+                )
+                .await
+                .map_err(QueueError::execution)?;
+        }
+        Ok(())
+    }
+}
+
 impl Notification for Outcome {
     fn id(&self) -> Option<&str> {
         Some(&self.batch)
@@ -104,7 +158,7 @@ impl Notification for Outcome {
     fn to_database(&self, _: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
         Ok(Some(DatabaseMessage {
             kind: Some("admin.bulk".into()),
-            data: json!({"title":self.title, "body":self.batch, "resource":self.resource}),
+            data: self.data(),
             read_at: None,
         }))
     }
@@ -127,21 +181,20 @@ fn finished<'a, R: Resource>(
                         .any(|action| batch.name == name::<R>(id, action))
             })
             .ok_or(QueueError::InvalidPayload)?;
-        let title = match status_label(batch) {
+        let status = status_label(batch);
+        let title = match status {
             "completed" => "批量操作已完成",
             "failed" => "批量操作失败",
             "cancelled" => "批量操作已取消",
             _ => return Err(QueueError::InvalidPayload),
         };
-        crate::AdminRecipient(actor)
-            .notify(&Outcome {
-                batch: batch.id.clone(),
-                resource: R::PATH,
-                title,
-            })
-            .await
-            .map_err(QueueError::execution)?;
-        Ok(())
+        Outcome {
+            batch: batch.id.clone(),
+            resource: R::PATH,
+            title,
+        }
+        .deliver(actor, status == "completed")
+        .await
     })
 }
 
@@ -179,7 +232,10 @@ pub(super) async fn submit<R: Resource>(
         });
     let batch = Bus::batch([payload])
         .name(name::<R>(actor, action))
-        .finally(handler::<R>())
+        // 每个批次只有一个原子任务。首次失败不能等同管理员取消，否则无法人工重试。
+        .allow_failures()
+        .catch(handler::<R>())
+        .then(handler::<R>())
         .dispatch()
         .await
         .map_err(unavailable)?;
@@ -229,7 +285,13 @@ impl<R: Resource> JobHandler for Worker<R> {
                 .await?
                 .filter(|b| !b.is_cancelled() && b.name == name::<R>(work.actor, &work.action))
                 .ok_or(QueueError::InvalidPayload)?;
-            if batch.is_finished() {
+            if !batch.failed_job_ids.is_empty() {
+                if !payload.is_retry_delivery()
+                    || !batch.failed_job_ids.iter().any(|id| id == payload.uuid())
+                {
+                    return Err(QueueError::InvalidPayload);
+                }
+            } else if batch.is_finished() {
                 return Ok(());
             }
             run::<R>(work).await.map_err(|_| {

@@ -26,6 +26,8 @@
 
 退回、发布或撤稿时，送审人收到一条 `blog.review` 站内信。只列出文章和版本编号，审核意见在有权查看的详情中读取。审核动作和消息在同一数据库事务中提交，预约、改期和重复执行不额外发信。
 
+退回、发布或撤稿也可以[交给 Worker](admin.md#queued-actions)。使用审核人会话，向 `POST /blog-reviews/bulk/reject/batches` 提交 `{"ids":[81,82],"versions":{"81":1,"82":1},"reason":"请补充来源"}`。发布和撤稿将 `reject` 换成 `publish`、`withdraw` 并省略 `reason`。编号和版本来自送审记录。任一篇已被处理或超出审核范围，整批不生效。作者按篇收到审核消息，提交人按批次收到回执。
+
 ## 访客网页与只读 API {#public}
 
 只读 API 默认关闭。设置 `BLOG_PUBLIC_API=true` 并刷新配置缓存即可开启。运行 `./artisan vendor:publish --tag=blog-config` 可定制 `blog.public_api`，不影响访客网页和后台审核。

@@ -26,6 +26,8 @@ Run `./artisan module:migrate Blog --force` on deployment and `./artisan schedul
 
 Authors receive a private `blog.review` database notification when a submission is returned, published or withdrawn. It contains the article and revision numbers. The review and message commit together. Schedule changes and repeated runs do not send extra messages.
 
+To [run a review in a Worker](admin.md#queued-actions), use a reviewer session and send `{"ids":[81,82],"versions":{"81":1,"82":1},"reason":"Please cite sources"}` to `POST /blog-reviews/bulk/reject/batches`. For publication or withdrawal, replace `reject` with `publish` or `withdraw` and omit `reason`. Use the review IDs and versions. If any submission has changed or is outside the reviewer’s scope, the entire batch rolls back. Authors receive one message per review and the submitter receives one receipt per batch.
+
 ## Visitor pages and read-only API {#public}
 
 Enable the read-only API explicitly with `BLOG_PUBLIC_API=true` and refresh cached configuration. It is off by default. Publish the settings with `./artisan vendor:publish --tag=blog-config` to customize `blog.public_api` independently of the web pages and review workflow.

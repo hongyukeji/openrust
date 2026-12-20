@@ -26,6 +26,8 @@
 
 退回、發佈或撤稿時，送審人收到一則 `blog.review` 站內訊息。只列出文章和版本編號，審核意見在有權查看的詳情中讀取。審核動作和訊息在同一資料庫交易中提交，預約、改期和重複執行不額外發信。
 
+退回、發佈或撤稿也可以[交給 Worker](admin.md#queued-actions)。使用審核人工作階段，向 `POST /blog-reviews/bulk/reject/batches` 提交 `{"ids":[81,82],"versions":{"81":1,"82":1},"reason":"請補充來源"}`。發佈和撤稿將 `reject` 換成 `publish`、`withdraw` 並省略 `reason`。編號和版本來自送審記錄。任一篇已被處理或超出審核範圍，整批不生效。作者按篇收到審核訊息，提交人按批次收到回執。
+
 ## 訪客網頁與唯讀 API {#public}
 
 唯讀 API 預設關閉。設定 `BLOG_PUBLIC_API=true` 並重新整理設定快取即可開啟。執行 `./artisan vendor:publish --tag=blog-config` 可自訂 `blog.public_api`，不影響訪客網頁和後台審核。

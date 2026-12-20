@@ -57,6 +57,17 @@ impl Server {
         accept: &str,
         headers: impl IntoIterator<Item = (&'a str, &'a str)>,
     ) -> Reply {
+        self.send_body(method, path, accept, headers, "")
+    }
+
+    pub fn send_body<'a>(
+        &self,
+        method: &str,
+        path: &str,
+        accept: &str,
+        headers: impl IntoIterator<Item = (&'a str, &'a str)>,
+        body: &str,
+    ) -> Reply {
         let mut stream = TcpStream::connect_timeout(&self.address, Duration::from_secs(5)).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))
@@ -73,7 +84,10 @@ impl Server {
         for (name, value) in headers {
             write!(stream, "{name}: {value}\r\n").unwrap();
         }
-        write!(stream, "\r\n").unwrap();
+        if !body.is_empty() {
+            write!(stream, "Content-Length: {}\r\n", body.len()).unwrap();
+        }
+        write!(stream, "\r\n{body}").unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
         let (headers, body) = response.split_once("\r\n\r\n").unwrap();

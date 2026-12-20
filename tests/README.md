@@ -26,6 +26,14 @@
 
 `optional_features` 检查未安装扩展时的根依赖图。独立套件中 `--test webhook_features` 实际构建四种组合并执行 Artisan，`--test tutorials` 从三语正文提取示例并交给应用或框架编译运行。请求教程中的数据库规则要求隔离 MySQL。上述命令通过既有 Docker 夹具注入独立实例，缺少该夹具会报错。两个清单都要检查。其余 Python 专项在完成逐项迁移前继续按原验收要求运行。
 
+### 博客批量审核与人工重试
+
+`admin_reviews` 构建 Admin 与博客，在临时 SQLite 中启动 HTTP 和独立数据库 Worker。作者送审两篇文章，管理员提交批量退回，入队后撤权，恢复权限后通过 Artisan 重试。核对失败回滚、原回执更新、作者消息和重复重试。无需浏览器。
+
+```sh
+./scripts/check --workflow admin-reviews --source target/tmp/admin-reviews/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_reviews -- --nocapture
+```
+
 ### Admin 第一方跨子域登录
 
 在独占的干净源码快照中单独执行。需要 Node.js 24 与已安装 Chromium 的 Playwright。Node 无法直接解析 `playwright` 时，可将 `ADMIN_PLAYWRIGHT_MODULE` 指向本机 Playwright 包的绝对路径。沿用前面的独占工作流，将快照路径替换为本次路径。
