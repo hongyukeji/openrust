@@ -104,9 +104,13 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
     for(const item of items){
         const key=item.resource
         const opts=item.options
-        if(opts?.disabled||opts?.hidden||(opts?.ability&&!abilities.includes(opts.ability)))continue
+        if(item.unplaced||opts?.disabled||opts?.hidden||(opts?.ability&&!abilities.includes(opts.ability)))continue
         const localized=opts?.labels?.[language]
         const group=groupOf(item)
+        if(item.href){
+            list.push({...item,label:localized??item.label,group})
+            continue
+        }
         const add=(resource:string,label:string)=>list.push({resource,label:resource===key?localized??label:label,group,subgroups:item.subgroups,options:resource===key?opts:undefined})
         const label=item.personal_tasks&&item.label==='待办事项'?taskText.name:menuLabel(key,item.label)
         if(item.personal||key==='notifications'){

@@ -11,6 +11,7 @@ fn entry() -> Value {
         "properties":{
             "resource":label, "label":label, "group":label,
             "subgroups":{"type":"array","maxItems":3,"uniqueItems":true,"items":label},
+            "href":{"type":"string"},"unplaced":{"type":"boolean"},
             "personal":{"type":"boolean"},"personal_tasks":{"type":"boolean"},
             "dashboard_order":{"type":"integer","minimum":0,"maximum":65535},
             "options":{"type":"object","additionalProperties":false,"properties":{

@@ -31,6 +31,10 @@ name = "admin_spa"
 required-features = ["admin-spa"]
 
 [[test]]
+name = "admin_menus"
+required-features = ["admin-spa"]
+
+[[test]]
 name = "admin_links"
 required-features = ["admin-spa"]
 

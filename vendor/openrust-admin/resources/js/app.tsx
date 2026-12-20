@@ -1338,7 +1338,7 @@ function AccountMenu({user,passwordPath,items}:{user?:Account;passwordPath?:stri
     return <Dropdown classNames={{root:'account-menu'}} trigger={['click']} menu={{items:[
         {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{accountText.personalInfo}</a>},
         passwordPath?{key:'password',icon:<LockOutlined/>,label:<a href={pageUrl('@password')}>{accountText.changePassword}</a>}:null,
-        ...items.map(item=>({key:`personal:${item.resource}`,icon:item.resource==='@devices'?<DesktopOutlined/>:<Icon name={item.options?.icon??item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})),
+        ...items.map(item=>({key:`personal:${item.resource}`,icon:item.resource==='@devices'?<DesktopOutlined/>:<Icon name={item.options?.icon??item.resource}/>,label:<a href={item.href??pageUrl(item.resource)} target={item.href?"_blank":undefined} rel={item.href?"noopener noreferrer":undefined}>{item.label}</a>})),
         {key:'preferences',icon:<SettingOutlined/>,label:<a href={pageUrl('@preferences')}>{nav.preferences}</a>},
         {type:'divider'},
         {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
@@ -2640,6 +2640,12 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
         setResource(target)
     },[target])
     function navigate(key:string,target?:string){
+        const href=navigation.find(item=>item.resource===key)?.href
+        if(href){
+            window.open(href,'_blank','noopener,noreferrer')
+            setShow(false)
+            return
+        }
         // 独立编辑页交给浏览器处理未保存内容的离开确认。
         if(new URLSearchParams(location.search).has('edit'))return location.assign(pageUrl(key))
         setShow(false)
@@ -2680,7 +2686,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
         if(!groups.has(group))groups.set(group,[])
         groups.get(group)!.push(item)
     }
-    const link=(item:MenuItem)=>({key:item.resource||homeTab,icon:<Icon name={item.options?.icon??item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})
+    const link=(item:MenuItem)=>({key:item.resource||homeTab,icon:<Icon name={item.options?.icon??item.resource}/>,label:<a href={item.href??pageUrl(item.resource)} target={item.href?"_blank":undefined} rel={item.href?"noopener noreferrer":undefined}>{item.label}</a>})
     type Entry=NonNullable<MenuProps['items']>[number]
     const nested=(group:string,rows:MenuItem[])=>branches<Entry>(group,rows,link,(key,label,children)=>({key,label,children}))
     const items=directory.map(g=>{

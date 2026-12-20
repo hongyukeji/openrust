@@ -193,7 +193,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         <div className="overview-grid">
             {statsOnly&&has('audit')&&<ActivityWidget key={version} user={user} request={request} navigation={navigation} statsOnly={statsOnly} link={link}/>}
             {!statsOnly&&personalTasks&&<TaskCard label={personalTasks.label} abilities={abilities} request={request} url={link(personalTasks.resource)} changed={()=>setVersion(v=>v+1)}/>}
-            {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label},i)=><a key={key} href={link(key)}>
+            {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label,href},i)=><a key={key} href={href??link(key)} target={href?"_blank":undefined} rel={href?"noopener noreferrer":undefined}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}
             </a>)}</div></Card>}
             {metric&&<Card className="distribution" title={<Space wrap>

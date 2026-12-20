@@ -46,11 +46,13 @@
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo fmt --manifest-path tests/acceptance/Cargo.toml --check
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo clippy --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --all-targets -- -D warnings
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_spa -- --nocapture
-./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links --test admin_menus -- --nocapture
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_components --test admin_hooks -- --nocapture
 ```
 
 `admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。同一组合制品另验登录与失效恢复、工作台和个人待办。每个测试使用独立的临时 SQLite，两个同角色管理员核对本人待办的编辑、预览和跨账号拒绝。另验 390px 个人资料保存、本人改密和重新登录。
+
+`admin_menus` 在独立站点执行迁移、授权和配置缓存，使用真实浏览器调整菜单并在本地应答外链。默认使用临时 SQLite。将 `python3 -B scripts/fixtures/mysql_acceptance.py --` 或 `python3 -B scripts/fixtures/postgres_acceptance.py --` 放在守卫与 Cargo 之间，单独运行 `--test admin_menus` 可复验两种服务器数据库。测试检查菜单排序、移除、重新添加、旧快照和当前会话撤权。
 
 `admin_profile` 使用独立源码副本临时装配 Fortify 的用户套件和纯 API 后台，验证未授权、宿主只读、修改邮箱和重新验证。测试复用套件的 SQLite、实际 HTTP 与内存邮件，`admin/profile.fixture.rs` 只追加到该副本的 `starter_ui`，不改变宿主依赖。先准备好依赖缓存，再执行以下命令。
 

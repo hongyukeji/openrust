@@ -314,7 +314,22 @@ Choose a resource and enter its group, then press Enter after each subfolder nam
 
 Run `./artisan migrate` to enable icons, labels by locale, visibility and an additional registered menu permission. For example, set `options` to `{"labels":{"en":"Library"},"icon":"tags","ability":"admin.media.view"}`. Other languages keep the default label. Both `hidden` and `disabled` remove an entry from normal navigation while preserving its settings. Menu managers can restore entries and clear their options in the editor. The editor itself stays available. Enforce access on the destination separately. Authorized users can still open a direct link. Clear display options before rolling back this migration.
 
-Search by name, group or resource key. Clear the search to reorder items. Search only filters the tree; saving still submits the entire draft. For `PUT /menus`, send the selected entries from `GET /menus` in their original order as `original`, and the edited order and labels as `items`. Both arrays must cover the same resource keys. Concurrent label, group or order changes return 409. Review the draft before discarding it and loading the latest menu. Older clients omitting `original` skip the conflict check.
+Filter by name, group, resource key, node type or status. Clear filters to drag entries into order. Switch languages to preview a label. Saving submits the full draft. When calling `PUT /menus`, put the edited entries in `original` in their original `GET /menus` order and their edited copies in `items`. Both arrays must cover the same keys. On a 409, review the retained draft before reloading.
+
+Register destinations in the configuration returned by `config/admin.rs`. Use stable keys of up to 95 ASCII letters, digits, underscores or hyphens. Replace the example URL with a trusted destination.
+
+```json
+{
+    "menu_links": {
+        "site": { "label": "Visit site", "route": "home" },
+        "docs": { "label": "Reference", "url": "https://docs.example.test/manual", "ability": "admin.media.view" }
+    }
+}
+```
+
+Choose either a named `route` that requires no parameters or an absolute HTTPS `url` with a domain name and no credentials or port. Rebuild the application, refresh any configuration cache and restart long-running processes. Menu managers can choose **Add link**, select a destination and save. The navigation entry opens a new tab. Removing the entry deletes its menu settings and leaves the registration available for reuse. Missing routes and unauthorized destinations stay out of the menu. The optional `ability` controls visibility. Check authorization again at the destination.
+
+API clients identify a link by a key such as `link:docs`. Keep the server-provided `href` and original snapshot. In `items`, set `unplaced` to `false` to add the link or `true` to remove it. Altering the target or omitting the snapshot returns 422.
 
 Press `Ctrl+K` or `⌘K` to search authorized menus and use the arrow keys and Enter to select a page. Use the star to add or remove favorites. The browser stores only menu keys for favorites and up to eight recent pages per account and admin path. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
 

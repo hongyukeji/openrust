@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 菜单拖动、命名路由与安全外链 {#menu-links}
+
+在 `ca3c8fa65` 隔离快照上核对[Filament 导航项](https://filamentphp.com/docs/5.x/navigation/overview)、[Ant Design Tree](https://ant.design/components/tree/) 和 [OWASP 跳转目标建议](https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html)。沿用本仓命名路由生成器、HTTP Uri、Gate、菜单行、目录事务和原始快照。固定上游没有要求引入新的后台菜单服务。没有新增表或依赖。
+
+- U05.03/.04。管理员从宿主登记清单挑选命名路由与固定 HTTPS 目标，按类型筛选、预览英文译名、真实拖动顺序后重新请求核对。新标签页访问首页与本地拦截的外链，检查地址、`opener` 和 `rel`。未对示例域名发出真实外部请求。非法协议、带凭据地址、路由失效和双目标不入选，客户端篡改目标或缺少链接快照 422，未登记键 403，旧快照 409。
+- U05.01 部分。删除只移除菜单行，查库只剩站内链接，原配置可重新添加。移除目标能力后同一会话不能列出或写回该链接，恢复权限可重新添加。撤销菜单管理权后拒绝编辑，撤权不删配置。仍需复验派生页独立配置与同步，现有目录四级边界未变。
+- 守卫 `admin-forum-final` 下 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_menus menu_links -- --nocapture`，SQLite 临时文件和 `scripts/fixtures/{mysql,postgres}_acceptance.py --` 分别执行，全部退出 0。每库独立 Artisan 迁移、管理员授权、生成配置缓存、注入本次隔离宿主清单、真实 HTTP、Chromium 及 SQL。未替开发者实际部署外站、生产配置或现场浏览器验收。
+- 前端 `npm --prefix vendor/openrust-admin/resources/js run build`、验收工程格式与严格 Clippy、根 `--final-checks` 通过。三语站点内容、VitePress、根和子路径分别 7122 个锚点、390 与 1440 像素模块页面通过。日志 `target/tmp/admin-relations/*217*.log`。
+- 同一隔离源码运行 `cargo test --locked -p openrust-admin` 66 通过、3 项人工预览忽略，独立验收工程 `--features admin-spa --test admin_links` 5 通过。真实桌面及窄屏暗色 40 页、登录语言、博客与论坛详情和编辑、权限失效、个人及任职回归通过。
+
 ## 2026-12-21 组织展开、任职联动与范围预览 {#assignment-linkage}
 
 在 `dcf079238` 的隔离快照补 `tests/admin/organization.mjs`，由 `tests/acceptance/tests/admin_links.rs` 的 `organization_tree_and_assignments_follow_current_parents` 启动真实服务。守卫 `admin-forum-final` 下运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links organization_tree -- --nocapture`。自动构建 admin、blog、forum，独立 SQLite 执行 `artisan migrate --force`、`artisan admin:user 1`。Chromium 经会话及 CSRF 登录，390×840，1 通过，退出 0。初次夹具未提供其他账号，候选接口会排除本人，已补普通成员并断言自己不出现在名单中。
@@ -2461,10 +2471,10 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U05.01 | 菜单同步与维护 | 待验 | 待核对实现和运行证据。 |
+| ADM-U05.01 | 菜单同步与维护 | 待验 | [资源及链接维护](#menu-links)已验。派生页独立编排与更深目录待验。 |
 | ADM-U05.02 | 目录防环与权限 | 功能通过 | [`b1fb164cf` 实测](#personal-navigation) |
-| ADM-U05.03 | 菜单拖动排序 | 待验 | 待核对实现和运行证据。 |
-| ADM-U05.04 | 多语预览与安全外链 | 待验 | 待核对实现和运行证据。 |
+| ADM-U05.03 | 菜单拖动排序 | 功能通过 | [`ca3c8fa65` 实测](#menu-links) |
+| ADM-U05.04 | 多语预览与安全外链 | 功能通过 | [`ca3c8fa65` 实测](#menu-links) |
 | ADM-U05.05 | 显隐不改变授权 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 
 ### [U06 08.01 · 数据权限](../plans/admin.md#adm-u06-01)

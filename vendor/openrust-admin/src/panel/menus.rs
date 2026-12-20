@@ -12,6 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Item {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    href: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unplaced: bool,
     resource: String,
     label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,10 +105,95 @@ impl Options {
     }
 }
 
+// 跳转目标只来自宿主配置。数据库存放菜单位置和显示选项，不接受编辑者指定任意 URL。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Link {
+    label: String,
+    ability: Option<String>,
+    route: Option<String>,
+    url: Option<String>,
+}
+
+impl Link {
+    fn destination(&self) -> Option<String> {
+        let href = match (&self.route, &self.url) {
+            (Some(name), None) => openrust::support::facades::Url::route(name, &[], false).ok()?,
+            (None, Some(url)) => url.clone(),
+            _ => return None,
+        };
+        if href
+            .bytes()
+            .any(|b| b.is_ascii_control() || matches!(b, b'\\' | b' '))
+        {
+            return None;
+        }
+        if self.route.is_some() {
+            return (href.starts_with('/') && !href.starts_with("//")).then_some(href);
+        }
+        let uri = href.parse::<openrust::http::Uri>().ok()?;
+        let host = uri.host()?;
+        // 仅允许显式 HTTPS 域名，禁止用户信息、端口和浏览器会重新解释的主机名。
+        (href.starts_with("https://")
+            && !host.is_empty()
+            && uri.authority()?.as_str() == host
+            && host.split('.').all(|part| {
+                !part.is_empty()
+                    && !part.starts_with('-')
+                    && !part.ends_with('-')
+                    && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            }))
+        .then_some(href)
+    }
+}
+
+async fn destinations(
+    request: &mut Request,
+    allowed: &mut BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, HttpError> {
+    let mut links = BTreeMap::new();
+    let Some(config) = Config::get("admin.menu_links")? else {
+        return Ok(links);
+    };
+    let gate = openrust::support::facades::Gate::for_request(request).await?;
+    for (key, value) in config
+        .as_object()
+        .ok_or_else(|| openrust::abort_with(500, "后台菜单链接配置必须是对象"))?
+    {
+        if key.is_empty()
+            || key.len() > 95
+            || !key
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        {
+            continue;
+        }
+        let Ok(link) = serde_json::from_value::<Link>(value.clone()) else {
+            continue;
+        };
+        if link.label.trim().is_empty() || link.label.chars().count() > 100 {
+            continue;
+        }
+        if let Some(ref ability) = link.ability
+            && !gate.allows(ability, &[]).await?
+        {
+            continue;
+        }
+        if let Some(href) = link.destination() {
+            let resource = format!("link:{key}");
+            allowed.insert(resource.clone(), link.label);
+            links.insert(resource, href);
+        }
+    }
+    Ok(links)
+}
+
 const MAX_DEPTH: usize = 4;
 
 #[derive(PartialEq)]
 struct Placement<'a> {
+    href: Option<&'a str>,
+    unplaced: bool,
     resource: &'a str,
     label: &'a str,
     group: Option<&'a str>,
@@ -115,6 +204,8 @@ struct Placement<'a> {
 impl Item {
     fn placement(&self) -> Placement<'_> {
         Placement {
+            href: self.href.as_deref(),
+            unplaced: self.unplaced,
             resource: &self.resource,
             label: &self.label,
             group: self.group.as_deref(),
@@ -185,6 +276,7 @@ fn paths(rows: &[openrust::database::Row]) -> Result<BTreeMap<i64, Vec<String>>,
 fn project(
     registry: &crate::panel::Registry,
     mut remaining: BTreeMap<String, String>,
+    destinations: &BTreeMap<String, String>,
     rows: &[openrust::database::Row],
 ) -> Result<Vec<Item>, HttpError> {
     let folders = paths(rows)?;
@@ -201,6 +293,8 @@ fn project(
                     .as_slice(),
             };
             items.push(Item {
+                href: destinations.get(&resource).cloned(),
+                unplaced: false,
                 dashboard_order: registry.menu_defaults(&resource).1,
                 resource,
                 label: row.try_get::<String>("name")?,
@@ -220,6 +314,8 @@ fn project(
     items.extend(remaining.into_iter().map(|(resource, label)| {
         let (group, dashboard_order) = registry.menu_defaults(&resource);
         Item {
+            href: destinations.get(&resource).cloned(),
+            unplaced: destinations.contains_key(&resource),
             resource,
             label,
             group: group.map(str::to_owned),
@@ -235,14 +331,15 @@ fn project(
 
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let remaining = visible(request).await?;
+        let mut remaining = visible(request).await?;
+        let links = destinations(request, &mut remaining).await?;
         let rows = Db::table("admin_menus")?
             .order_by_column("position", "asc")
             .order_by_column("id", "asc")
             .get_rows()
             .await?;
         let registry = App::make::<crate::panel::Registry>().await?;
-        let mut items = project(&registry, remaining, &rows)?;
+        let mut items = project(&registry, remaining, &links, &rows)?;
         // 位置由宿主指定，只标记已经获准显示的页面，保存菜单时不采纳客户端的位置声明。
         let configured = Config::get("admin.personal_pages")?.unwrap_or_default();
         let tasks = registry.personal_tasks();
@@ -256,12 +353,12 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                         .is_some_and(|keys| keys.iter().any(|key| key == &item.resource)));
         }
         // 管理者须能找回已停用的入口。额外能力只缩小菜单范围，目标请求仍独立授权。
-        if items.iter().any(|i| !i.options.empty()) {
+        if items.iter().any(|i| i.unplaced || !i.options.empty()) {
             let gate = openrust::support::facades::Gate::for_request(request).await?;
             if !gate.allows("admin.menus.manage", &[]).await? {
                 let mut filtered = Vec::new();
                 for item in items {
-                    if item.options.disabled || item.options.hidden {
+                    if item.unplaced || item.options.disabled || item.options.hidden {
                         continue;
                     }
                     if let Some(key) = &item.options.ability
@@ -295,13 +392,19 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .await?;
         let items = serde_json::from_value::<Vec<Item>>(body["items"].clone())
             .map_err(|_| openrust::abort(422))?;
-        let allowed = visible(request).await?;
+        let mut allowed = visible(request).await?;
+        let links = destinations(request, &mut allowed).await?;
         let registry = App::make::<crate::panel::Registry>().await?;
         let names = registry.names();
         let mut seen = BTreeSet::new();
         for item in &items {
             if !allowed.contains_key(&item.resource) {
                 return Err(openrust::abort(403).into());
+            }
+            if item.href.as_ref() != links.get(&item.resource)
+                || (item.unplaced && item.href.is_none())
+            {
+                return Err(openrust::abort_with(422, "菜单目标必须与宿主登记的链接一致").into());
             }
             item.validate_path()?;
             item.options.check(&item.resource, &names)?;
@@ -314,6 +417,9 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .map(|v| serde_json::from_value::<Vec<Item>>(v.clone()))
             .transpose()
             .map_err(|_| openrust::abort(422))?;
+        if original.is_none() && items.iter().any(|item| item.href.is_some()) {
+            return Err(openrust::abort_with(422, "编辑链接需要原菜单快照").into());
+        }
         if let Some(before) = &original
             && (before.len() != seen.len()
                 || before
@@ -341,7 +447,7 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .get_rows()
             .await?;
         if let Some(before) = original {
-            let current = project(&registry, allowed, &existing)?;
+            let current = project(&registry, allowed, &links, &existing)?;
             let visible = current
                 .iter()
                 .filter(|item| seen.contains(item.resource.as_str()));
@@ -388,7 +494,7 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 .await?;
         }
         let mut rows = Vec::new();
-        for (index, item) in items.iter().enumerate() {
+        for (index, item) in items.iter().filter(|item| !item.unplaced).enumerate() {
             let mut parent_id = Value::Null;
             let mut path = Vec::new();
             for group in item.path() {

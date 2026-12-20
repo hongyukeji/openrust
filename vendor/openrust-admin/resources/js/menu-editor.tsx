@@ -26,19 +26,35 @@ const [displayIcon,translation,requireAbility,hideLink,disableItem,resetOptions]
     ['图标','多语名称','额外显示权限','隐藏入口','停用入口','清空显示选项']:language==='zh-Hant'?
     ['圖示','多語名稱','額外顯示權限','隱藏入口','停用入口','清空顯示選項']:
     ['Icon','Localized label','Additional menu permission','Hide entry','Disable entry','Clear display options']
+const [addLink,removeLink,preview,byKind,byStatus,resourceLabel,routeLabel,externalLabel,enabled,disabled]=language==='zh-Hans'?
+    ['添加链接','移除链接','名称预览','节点类型','启停状态','资源与页面','命名路由','外部链接','启用','停用']:language==='zh-Hant'?
+    ['新增連結','移除連結','名稱預覽','節點類型','啟停狀態','資源與頁面','命名路由','外部連結','啟用','停用']:
+    ['Add link','Remove link','Label preview','Node type','Entry status','Resources and pages','Named route','External link','Enabled','Disabled']
+const kindOf=(item:MenuItem)=>!item.href?resourceLabel:item.href.startsWith('/')?routeLabel:externalLabel
 const icons=['articles','media','menus','settings','todos','tags','roles','audit','organization','notifications','briefing','history']
 const locales=['en','zh-Hans','zh-Hant','ja','ko','fr','de','es','pt','it','ru','ar','hi','id','vi','th','tr','nl']
 export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];abilities:string[];request:Request;reload:()=>Promise<void>}) {
     const {message}=App.useApp()
-    const [items,setItems]=useState(menus)
-    const [selected,select]=useState(menus[0].resource)
+    const [initial]=useState(()=>menus.filter(item=>!item.unplaced))
+    const [items,setItems]=useState(initial)
+    const [selected,select]=useState(initial[0].resource)
+    const [kind,setKind]=useState<string>()
+    const [status,setStatus]=useState<string>()
+    const available=menus.filter(m=>m.href&&!items.some(i=>i.resource===m.resource))
+    function reset(){
+        setItems(initial)
+        select(initial[0].resource)
+    }
     const [saving,setSaving]=useState(false)
     const [query,search]=useState('')
     const [stale,conflict]=useState(false)
     const [locale,setLocale]=useState<string>(language)
     const groups=grouped(items)
     const keyword=query.trim().toLowerCase()
-    const matches=keyword?grouped(items.filter(i=>[i.label,i.resource,groupOf(i),...i.subgroups??[],...Object.values(i.options?.labels??{})].some(s=>s.toLowerCase().includes(keyword)))):groups
+    const filtered=!!(keyword||kind||status)
+    const matches=filtered?grouped(items.filter(i=>
+        (!kind||kindOf(i)===kind)&&(!status||(i.options?.disabled?disabled:enabled)===status)&&
+        [i.label,i.resource,groupOf(i),...i.subgroups??[],...Object.values(i.options?.labels??{})].some(s=>s.toLowerCase().includes(keyword)))):groups
     const item=items.find(i=>i.resource===selected)!
     const siblings=groups.find(([name])=>name===groupOf(item))![1].filter(i=>JSON.stringify(i.subgroups??[])===JSON.stringify(item.subgroups??[]))
     const folders=new Map<string,MenuItem[]>()
@@ -102,7 +118,7 @@ export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];ab
     async function save(){
         setSaving(true)
         try{
-            await request('menus','PUT',{items:groups.flatMap(g=>g[1]),original:menus})
+            await request('menus','PUT',{items:[...groups.flatMap(g=>g[1]),...available.map(i=>({...i,unplaced:true}))],original:menus})
             await reload()
             conflict(false)
             message.success(rowText.success)
@@ -110,12 +126,25 @@ export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];ab
     }
     async function recover(){
         setSaving(true)
-        try{await reload();setItems(menus);conflict(false)}catch(e){message.error((e as Error).message)}finally{setSaving(false)}
+        try{await reload();reset();conflict(false)}catch(e){message.error((e as Error).message)}finally{setSaving(false)}
     }
     return <div className="menu-editor">
         <Card title={sections.menu}>
             <Input allowClear value={query} placeholder={find} onChange={e=>search(e.target.value)} style={{marginBottom:12}}/>
-            {!matches.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>:<Tree<TreeDataNode> key={keyword?'filtered':'all'} blockNode showIcon defaultExpandAll draggable={!saving&&!keyword} onDrop={drop}
+            <Space wrap style={{marginBottom:12}}>
+                <Select aria-label={byKind} placeholder={byKind} allowClear value={kind} onChange={setKind} style={{width:164}}
+                    options={[resourceLabel,routeLabel,externalLabel].map(value=>({value}))}/>
+                <Select aria-label={byStatus} placeholder={byStatus} allowClear value={status} onChange={setStatus} style={{width:144}}
+                    options={[enabled,disabled].map(value=>({value}))}/>
+                {!!available.length&&<Select aria-label={addLink} placeholder={addLink} value={null} disabled={saving} style={{width:200}}
+                    options={available.map(m=>({value:m.resource,label:m.label}))} onChange={(key:string)=>{
+                        const entry=available.find(i=>i.resource===key)
+                        if(!entry)return
+                        setItems([...items,{...entry,unplaced:false}])
+                        select(key);search('');setKind(undefined);setStatus(undefined)
+                    }}/>}
+            </Space>
+            {!matches.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>:<Tree<TreeDataNode> key={filtered?'filtered':'all'} blockNode showIcon defaultExpandAll draggable={!saving&&!filtered} onDrop={drop}
             onDragStart={({node})=>{dragging.current=String(node.key)}} onDragEnd={()=>{dragging.current=''}}
             allowDrop={({dragNode,dropNode,dropPosition})=>{
                 if(!dragNode.isLeaf)return String(dragNode.key).startsWith("group:")&&String(dropNode.key).startsWith("group:")
@@ -124,9 +153,17 @@ export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];ab
             selectedKeys={[selected]} onSelect={keys=>{if(keys.length)select(String(keys[0]))}}
             treeData={nodes}/>}</Card>
         <Card title={<Space><Icon name={item.options?.icon??selected}/>{item.label||selected}</Space>} extra={<Space>
-            <Button disabled={saving||!!keyword||index===0} aria-label={moduleText.up} onClick={()=>move(item,siblings[index-1],false)} icon={<ArrowUpOutlined/>}/>
-            <Button disabled={saving||!!keyword||index===siblings.length-1} aria-label={moduleText.down} onClick={()=>move(item,siblings[index+1],true)} icon={<ArrowDownOutlined/>}/>
+            <Button disabled={saving||filtered||index===0} aria-label={moduleText.up} onClick={()=>move(item,siblings[index-1],false)} icon={<ArrowUpOutlined/>}/>
+            <Button disabled={saving||filtered||index===siblings.length-1} aria-label={moduleText.down} onClick={()=>move(item,siblings[index+1],true)} icon={<ArrowDownOutlined/>}/>
         </Space>}><Form layout="vertical" disabled={saving} onFinish={save}>
+            {item.href&&<Form.Item label={kindOf(item)}>
+                <Space wrap><a target="_blank" rel="noopener noreferrer" href={item.href}>{item.href}</a>
+                    <Button danger onClick={()=>{
+                        const next=items.filter(i=>i!==item)
+                        setItems(next);select(next[0].resource)
+                    }}>{removeLink}</Button>
+                </Space>
+            </Form.Item>}
             <Form.Item label={moduleText.resource}><Input value={selected} readOnly/></Form.Item>
             <Form.Item label={directoryText.name} required><Input maxLength={100} value={item.label} onChange={e=>change({label:e.target.value})}/></Form.Item>
             <Form.Item label={moduleText.group}><AutoComplete key={selected} value={item.group??''} placeholder={groupOf({...item,group:undefined})} allowClear
@@ -138,6 +175,7 @@ export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];ab
                 <Select aria-label={translation+' · locale'} value={locale} options={locales.map(value=>({value}))} onChange={setLocale} style={{width:128}}/>
                 <Input aria-label={translation} maxLength={100} placeholder={item.label} value={item.options?.labels?.[locale]??''} onChange={event=>translate(event.target.value)}/>
             </Space.Compact></Form.Item>
+            <Form.Item label={preview}><output>{item.options?.labels?.[locale]||item.label}</output></Form.Item>
             <Form.Item label={displayIcon}><Select aria-label={displayIcon} allowClear value={item.options?.icon} onChange={icon=>customize({icon})}
                 options={icons.map(value=>({value,label:<Space><Icon name={value}/>{value}</Space>}))}/></Form.Item>
             {selected!=='menus'&&<>
@@ -151,7 +189,7 @@ export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];ab
             <Form.Item><Button disabled={!item.options} onClick={()=>change({options:undefined})}>{resetOptions}</Button></Form.Item>
             {stale?<Alert type="warning" title={changed} description={<Button onClick={recover}>{readAgain}</Button>}/>:
                 <Space wrap><Button type="primary" htmlType="submit" loading={saving} disabled={items.some(i=>!i.label.trim())}>{rowText.save}</Button>
-                    <Button onClick={()=>setItems(menus)} disabled={items===menus}>{discard}</Button></Space>}
+                    <Button onClick={()=>reset()} disabled={items===initial}>{discard}</Button></Space>}
         </Form></Card>
     </div>
 }
