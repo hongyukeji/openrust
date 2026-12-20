@@ -7,8 +7,10 @@ use openrust::{
 };
 use serde_json::{Value, json};
 
+mod dictionaries;
 mod media;
 mod navigation;
+mod organization;
 mod roles;
 mod session;
 
@@ -88,6 +90,8 @@ impl ArtisanCommand for Export {
                 media::describe(&mut document["paths"]);
                 navigation::describe(&mut document);
                 roles::describe(&mut document);
+                organization::describe(&mut document);
+                dictionaries::describe(&mut document);
             }
             describe_errors(&mut document);
             output
@@ -458,11 +462,25 @@ fn operation(ability: &str, status: &str, data: Value, paged: bool) -> Value {
         body["required"] = json!(["data", "meta"]);
         body["properties"]["meta"] = json!({"$ref":"#/components/schemas/PageMeta"});
     }
+    let success = if status == "204" {
+        json!({"description":"成功"})
+    } else {
+        json!({"description":"成功","content":{"application/json":{"schema":body}}})
+    };
     json!({"x-ability":ability,"responses":{
-        (status):{"description":"成功","content":{"application/json":{"schema":body}}},
+        (status):success,
         "401":{"description":"请先登录"},"403":{"description":"无权操作或 CSRF 校验失败"},
         "404":{"description":"记录不存在或不可见"},"422":{"description":"参数校验失败"}
     }})
+}
+
+fn write(mut op: Value, body: Value, conflict: &str) -> Value {
+    op["parameters"] = csrf_header();
+    if !body.is_null() {
+        op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":body}}});
+    }
+    op["responses"]["409"] = json!({"description":conflict});
+    op
 }
 
 fn csrf_header() -> Value {

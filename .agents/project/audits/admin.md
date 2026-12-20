@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 组织与动态字典独立客户端 {#typed-dictionaries}
+
+- API.03、API.05、08.02，`f02b4c629`。沿用 S07～S08 的 `dashboard/dictionaries`、修订号和 `admin.dictionaries.manage`。按 [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0.html#operation-object) 区分读写字段，DELETE 沿用 JSON 修订号，部署须保证中间层能转发请求体。个人令牌导出不含字典管理。动态表单仍按请求读取，无跨请求缓存。
+- macOS 上通过 `scripts/build_guard.py` 运行 `cargo build --locked --features blog,forum` 和 `admin,blog,forum`，两制品执行 `tests/admin/relations.py <界面> --api-binary <纯 API>`，四宽度浏览器、独立客户端和双向读写通过。`role_contract.py` 在独立 SQLite、`scripts/fixtures/mysql_acceptance.py` 的 MySQL 8.4 和 `scripts/fixtures/postgres_acceptance.py` 的 PostgreSQL 18 通过。另跑 `--package openrust-admin --all-features`（严格 Clippy、64 项通过、3 项手工预览忽略）、`--final-checks`、三语内容、VitePress、桌面与手机、两前缀站内链接巡检，退出 0。日志在 `target/tmp/admin-relations/{roles131-*,admin131,b131-strict,dual131,quick131,docs131final}.log`。
+- 用 `tests/admin/role_contract.py <纯 API 制品> <驱动>` 调用 `admin:openapi`，由 `openapi-typescript` 生成声明，`tsc --strict --noEmit` 核对 `dictionary_client.mts`。两个应用进程分别写入和读取。覆盖重复键 422、非空删除 409、过期写入和删除 409、清空后删除 204、固定键删除保护、颜色、多语、重排、禁用后另一进程即时更新英文表单和拒绝写入 422。界面既有证据见 2026-12-19 S07～S08。
+- 同一次角色验收下额外调用 `organization_client.mts`，验证 `organization_api.rs` 的 14 个会话操作。覆盖组织切换与旧快照、同名部门、岗位启停、兼任去重、跨组织筛选、设置负责人、主岗、非法离岗和调岗、撤销和按依赖顺序清理。另一进程核对默认公司、清空部门和岗位，SQL 核对任职无残留。未测试生产代理或现场数据库。
+
 ## 2026-12-20 个人令牌访问资源 {#resource-token}
 
 - API.02、API.05，`d96ed612a`。默认资源关闭。以 `940a902be` 隔离源码核对固定框架 `e67594d1f` 的认证入口，并参考 [Sanctum Guard](https://github.com/laravel/sanctum/blob/4.x/src/Guard.php) 的会话和令牌选择顺序。沿用框架 `auth:sanctum`、个人令牌存储和有效期。`Resource::BEARER`、`Gate::restrict_to_personal_token` 和 `admin:openapi --bearer` 是本项目扩展。令牌与会话复用资源处理器。验证宿主默认会话提供器的模型类型并复核停用状态。请求 Gate 先检查令牌能力，再检查原授权。没有更改 Web 的 CSRF 要求。

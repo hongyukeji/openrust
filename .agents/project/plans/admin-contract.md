@@ -64,7 +64,7 @@
 | 00.01～11 | 已有原型证据。逐项沿用[原型任务](admin.md#admin-00-原型任务与验收清单)：复用核查、骨架、双编译、字段、CRUD、隔离、前端、文章页面、独立客户端、嵌入、版本锁定。复跑未启用依赖、真实 HTTP、纯 API 无页面资产、登录退出、增查改删、搜索筛选排序分页、字段错误、作者隔离、编辑发布、撤权、两端互读、免 Node、独立制品。 |
 | API.01 | 已有 `resource.rs` 显式登记、`grid/form/detail`、白名单、CRUD、`search/filter/sort/page/per_page`、`ApiResult` 和独立 Schema。[博客与论坛跨进程双客户端往返](../audits/admin.md#two-clients)已验。[Shop 商品二开、双进程分页、错误、动作和 Schema 版本](../audits/admin.md#shop-clients)已验。 |
 | API.02 | 部分。`session.rs`、`lib.rs` 用 Web Session、CSRF、Gate。同源客户端与[跨子域第一方会话、可信来源和 CORS](../audits/admin.md#admin-spa)已验。[资源个人令牌、权限交集、过期及撤销](../audits/admin.md#resource-token)已验。队列批次仍限会话入口。继续验证移动端与独立服务账号的实际调用。 |
-| API.03 | 部分。3237 的示例与实际路径对照：`users` 目前仅 `roles/members` 目录，`permissions` 提供当前授权目录和失效授权预览，`departments/positions` 位于 `organization` 下，`files` 为 `media`，登录和操作日志共用 `audit`，设置、消息、角色、菜单和 `dashboard/dictionaries` 已有。独立客户端须能完成所有通用操作。[独立客户端菜单快照和页面目录](../audits/admin.md#typed-navigation)、[角色授权客户端](../audits/admin.md#typed-roles)和[分组成员转移](../audits/admin.md#group-client)已验，继续核对前端派生入口、按钮权限和路由恢复。 |
+| API.03 | 部分。3237 的示例与实际路径对照：`users` 目前仅 `roles/members` 目录，`permissions` 提供当前授权目录和失效授权预览，`departments/positions` 位于 `organization` 下，`files` 为 `media`，登录和操作日志共用 `audit`，设置、消息、角色、菜单和 `dashboard/dictionaries` 已有。独立客户端须能完成所有通用操作。[独立客户端菜单快照和页面目录](../audits/admin.md#typed-navigation)、[角色授权客户端](../audits/admin.md#typed-roles)、[分组成员转移](../audits/admin.md#group-client)和[组织及动态字典](../audits/admin.md#typed-dictionaries)已验，继续核对前端派生入口、按钮权限和路由恢复。 |
 | API.04 | 部分。单行动作为 `/{id}/actions/{action}`，批量为 `/bulk/{action}`，导入导出为 `/import`、`/export`，不照抄示例别名。[批量拒审](../audits/admin.md#typed-errors)、[批量删除及范围隔离](../audits/admin.md#bulk-delete)、[启停](../audits/admin.md#member-client)与[带参数批量动作回滚](../audits/admin.md#batch-edit-rollback)已验。继续核对批量审核、异步重试及单次提交不重复通知。 |
 | API.05 | 部分。`openapi.rs` 导出登记资源，[独立客户端登录、授权、退出和宿主接管](../audits/admin.md#typed-session)已验。[生成客户端上传下载与清理](../audits/admin.md#typed-media)已验。[字段错误、冲突与批量退回](../audits/admin.md#typed-errors)已验。补其他内置模块、其余批量动作契约和文档调试入口，验证生成客户端覆盖上述场景。Swagger UI、Scalar、Apifox、Orval 等为候选工具，不要求全部捆绑。 |
 | API.06 | [独立启用、字段及可见性已验](../audits/admin.md#blog-visitor)。按 [博客](blog.md) 独立启用 `/api/v1/articles` 列表、详情，复用服务及投影。未发布、撤回、未授权字段、缓存与总数隔离；公开路由默认无管理写操作。 |
@@ -100,7 +100,7 @@
 | 07.02 | 部分。个人待办默认迁移 `admin_todos`，兼容显式登记 `PersonalTodos` 使用宿主表。支持标题、多行 Markdown 内容、预览、详情、优先级、状态、本人读写范围、工作台快捷添加、完成与重开。[按账号过滤消息、模块跳转和断线补读](../audits/admin.md#notification-filter)已验。补公告发布、接收范围、通用待办派发、发布通知、实时更新及消息默认安装接入。 |
 | 07.03 | 部分。`excel.rs` 同步 XLSX 有记录上限。补 CSV 编码、异步 Excel/CSV、任务进度、重试、失败清单与下载授权；验证 Worker 重启和撤权。 |
 | 08.01 | 部分。已有组织 → 部门 → 岗位分层目录、兼任、同部门查询。同名部门按组织区分。[下级、指定部门、调岗与另一进程旧链接](../audits/admin.md#member-transfer)已验，继续核对全部/本人/自定义范围组合及关联、批量。 |
-| 08.02 | 缺动态字典类型和项目管理。固定 `Field::options` 保留，动态字典需颜色、排序、启用、多语、缓存失效和筛选表单复用，不能放宽 Rust 状态机。 |
+| 08.02 | [动态字典类型、条目和独立客户端](../audits/admin.md#typed-dictionaries)已验。保留 `Field::options` 的业务值约束，支持颜色、排序、分别启停、多语和筛选表单复用，逐请求查询。 |
 | 09.01 | 部分。`Page`、结构化块与同源 Web Component 已有。补组件注册、应用覆盖翻译、主题与品牌配置、构建定制和升级保留；不执行数据库任意脚本。 |
 | 09.02 | 部分。`inspection.rs` 有系统信息、配置/路由缓存、路由和扩展清单。补在线用户、队列、失败任务、批次、定时任务、运行指标、服务状态、数据表结构、接口文档、调试与生成。Horizon/Pulse/Telescope 仅在启用且授权后显示，不能以外链代替基础功能。 |
 | 09.03 | 按需接入。2864 列出的 Scout、内容审核、Socialite、Passport、Sanctum、Pay、Billing、Reverb、Webhook 等需在对应扩展启用时核对入口、权限、依赖和停用；不是默认打包全部服务。多面板、多租户、通用工作流、拖拽页面设计为 2750 明列 P2，保留独立后续范围，不替代当前审核场景。 |

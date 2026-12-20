@@ -421,6 +421,8 @@ Use `Block::Timeline { title, items }` for revisions or activity. Each item is a
 
 ## Field dictionaries {#options}
 
+Generate a session client with `./artisan admin:openapi`. The four dictionary operations use `/dashboard/dictionaries` and `/dashboard/dictionaries/{record}`. After a 409, fetch the latest entries and compare the changes before saving. Make sure the proxy forwards the JSON body on DELETE. Personal tokens cannot manage dictionaries.
+
 After upgrading, run `./artisan migrate` and sync `admin.dictionaries.manage` for your chosen administrator with `./artisan admin:user 42`. Under Dictionaries → Dictionary types, select `todo_priority`, name it and save. Edit the labels, colors, availability and order in Dictionary entries. Reopen the task form or filters to see the changes. Disabled keys remain visible and filterable. Omit unchanged disabled fields when patching existing records.
 
 Inside `impl Resource`, declare `const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];` to bind a writable text field. Fixed `options` seed the dictionary and prevent adding or removing business keys. Without fixed options, create the type and entries before accepting writes. Disable bound entries instead of deleting them. Each request reads the database directly.
@@ -432,6 +434,8 @@ Declare fixed choices in `FIELDS` with `Field::new("kind", "Category").options(&
 Lists and details show labels and fall back to the stored key for legacy values. Forms, filters and Excel imports use stored keys such as `news`. Invalid writes return 422 with `errors.kind`. Independent clients can read `fields[].options` from the UI schema or use `enum` and `x-enum-labels` on OpenAPI write properties and filter parameters.
 
 ## Organizations, departments, positions and data access {#organization}
+
+Use `./artisan admin:openapi` for the 14 session operations under `/organization`. Use the numeric IDs from the directory to tell departments with identical names apart. Pass `with_assignments=1` to `GET /organization/users` to load assignments. To transfer a user, PATCH `/organization/members/{user}/{department}/{position}` with the current IDs in the URL and the destination `organization`, `department` and `position` in the JSON body. Refresh the directory on 409.
 
 Run `./artisan migrate` after upgrading. Existing organizations start without a lead. With `admin.organization.manage`, click the member count in the organization list and search by name or user ID. You can appoint a member from any department in that organization, including nested departments. Each member counts once across all positions. Appointing a lead grants no roles or Admin access.
 

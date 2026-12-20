@@ -421,6 +421,8 @@ fn blocks(
 
 ## 欄位字典 {#options}
 
+用 `./artisan admin:openapi` 產生工作階段用戶端。四個字典操作使用 `/dashboard/dictionaries` 和 `/dashboard/dictionaries/{record}`。遇到 409 時重新取得項目，比對變更後再儲存。請確認代理會轉送 DELETE 的 JSON 請求本文。個人權杖不能管理字典。
+
 升級後執行 `./artisan migrate`，用 `./artisan admin:user 42` 為指定管理員同步 `admin.dictionaries.manage`。在「系統管理 → 資料字典 → 字典類型」點選已登記的 `todo_priority`，填寫名稱並儲存，進入項目調整標籤、顏色、啟停與順序。重新開啟待辦表單或篩選即可查看變更。停用項目仍可顯示及篩選，不能作為新值提交；編輯舊紀錄時省略未變的停用欄位。
 
 在 `impl Resource` 中宣告 `const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];`，綁定可寫文字欄位。若欄位有固定 `options`，建立類型時自動載入所有鍵，後台不能增刪業務鍵。無固定選項時請先建立類型與項目，否則沒有可寫選項。已綁定項目只能停用，不能刪除。每次請求讀取資料庫，無須清除快取。
@@ -432,6 +434,8 @@ fn blocks(
 清單與詳情顯示名稱，遇到舊值時顯示原值。表單、篩選與 Excel 匯入使用儲存鍵，例如 `news`。無效寫入傳回 422 和 `errors.kind`。獨立用戶端可讀取 Schema 的 `fields[].options`，或從 OpenAPI 寫入欄位與篩選參數讀取 `enum` 和 `x-enum-labels`。
 
 ## 組織、部門、職位與資料範圍 {#organization}
+
+執行 `./artisan admin:openapi` 匯出 `/organization` 下的 14 個工作階段操作。使用目錄中的數字 ID 區分同名部門。請求 `GET /organization/users` 時傳入 `with_assignments=1` 讀取任職。調職使用 PATCH `/organization/members/{user}/{department}/{position}`，路徑填寫原任職，JSON 中傳入目標 `organization`、`department` 和 `position`。遇到 409 時重新整理目錄。
 
 升級後執行 `./artisan migrate`，既有組織預設沒有負責人。擁有 `admin.organization.manage` 的管理員可以在「組織管理」點選成員人數，依姓名或使用者編號搜尋，並從該組織任一層級的部門成員中選擇負責人。任命不授予角色或後台存取權。兼任多個部門或職位的成員只計算一次。
 

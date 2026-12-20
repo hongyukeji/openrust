@@ -22,6 +22,20 @@ def run(binary, driver, root):
         role = admin.call('roles', 'POST', dict(name='Review desk', abilities=['admin.access']), 201)['data']['id']
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'old.review')")
         spec = subprocess.check_output([binary, 'artisan', 'admin:openapi'], cwd=root, env=env, timeout=30)
+        verify(client, second, spec, 'dictionary_client.mts')
+        dictionary, = admin.call('dashboard/dictionaries')['data']['items']
+        discussion, question = dictionary['entries']
+        assert dictionary['revision'] == 2 and discussion['value'] == 'discussion'
+        assert not question['enabled'] and question['hant'] == '問答' and question['color'] == '#006688'
+        schema = admin.call('schemas/forum-topics?locale=en')['data']
+        assert schema['form']['properties']['kind']['enum'] == ['discussion']
+        assert schema['form']['properties']['kind']['x-enum-labels'] == ['Community']
+        admin.call('forum-topics', 'POST', dict(title='Rejected', content='Example', kind='question'), 422)
+        verify(client, second, spec, 'organization_client.mts')
+        directory = admin.call('organization')['data']
+        assert len(directory['companies']) == 1 and directory['companies'][0]['is_default']
+        assert not directory['departments'] and not directory['positions']
+        assert not sql('SELECT user_id FROM admin_assignments')
         verify(client, second, spec, 'role_client.mts')
         assert sql(f'SELECT ability FROM admin_role_permissions WHERE role_id={role}') == ['admin.access']
         added = Client(second, 'added', '/api')

@@ -421,6 +421,8 @@ fn blocks(
 
 ## 字段字典 {#options}
 
+用 `./artisan admin:openapi` 生成会话客户端。四个字典操作使用 `/dashboard/dictionaries` 和 `/dashboard/dictionaries/{record}`。遇到 409 时重新获取条目，对比改动后再保存。请确认代理会转发 DELETE 的 JSON 请求体。个人令牌不能管理字典。
+
 升级后运行 `./artisan migrate`，用 `./artisan admin:user 42` 为指定管理员同步 `admin.dictionaries.manage`。在“系统管理 → 数据字典 → 字典类型”点击已登记的 `todo_priority`，填写名称并保存，进入项目调整标签、颜色、启停和顺序。重新打开待办表单或筛选即可查看变化。停用项仍能显示和筛选，不能作为新值提交；编辑旧记录时省略未变的停用字段。
 
 在 `impl Resource` 中声明 `const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];`，绑定可写文本字段。若字段有固定 `options`，创建类型时自动载入全部键，后台不能增删业务键。无固定选项时请先建立类型和项目，否则没有可写选项。已绑定项目只能停用，不能删除。每次请求读取数据库，无须清缓存。
@@ -432,6 +434,8 @@ fn blocks(
 列表和详情显示名称，遇到旧值时显示原值。表单、筛选和 Excel 导入使用存储键，例如 `news`。无效写入返回 422 和 `errors.kind`。独立客户端可读取 Schema 的 `fields[].options`，或从 OpenAPI 写入字段和筛选参数中读取 `enum` 与 `x-enum-labels`。
 
 ## 组织、部门、岗位与数据范围 {#organization}
+
+执行 `./artisan admin:openapi` 导出 `/organization` 下的 14 个会话操作。使用目录中的数字 ID 区分同名部门。请求 `GET /organization/users` 时传入 `with_assignments=1` 读取任职。调岗用 PATCH `/organization/members/{user}/{department}/{position}`，路径填写原任职，JSON 中传入目标 `organization`、`department` 和 `position`。遇到 409 时刷新目录。
 
 升级后运行 `./artisan migrate`，已有组织默认没有负责人。拥有 `admin.organization.manage` 的管理员可以在“组织管理”点击成员人数，按姓名或用户编号搜索，并从该组织任一层级的部门成员中选择负责人。任命不授予角色或后台访问权。兼任多个部门或岗位的成员只统计一次。
 
