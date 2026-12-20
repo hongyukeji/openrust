@@ -870,10 +870,13 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 use openrust_admin::Field;
 
 const FIELDS: &[Field] = &[
+    Field::new("formatted", "介紹").rich_text().writable("nullable"),
     Field::new("settings_text", "設定").json().writable("nullable|max:3000"),
     Field::new("snippet", "程式碼片段").code().writable("nullable|max:2000"),
 ];
 ```
+
+用文字欄位儲存 `.rich_text()`。編輯器按需載入，介面傳完整的 Quill Delta JSON 字串，例如 `{"ops":[{"insert":"OpenRust","attributes":{"bold":true}},{"insert":"\n"}]}`。支援文字、粗體、斜體、底線和刪除線，以無格式換行結束。貼上時只插入純文字，附件用媒體選擇器。伺服器拒絕空白文件、嵌入物件、連結格式及增量編輯指令。每份文件最多 65,535 個 UTF-8 位元組和 1,024 個操作。可空欄位傳 `null` 清除。
 
 成對日期的結束欄可寫成 `Field::new("leaving_on", "離開日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")`。兩端在同一表單或同一子列中，必須可寫且型別一致。日期用 `Date`，同一天的時刻用 `Time`（`HH:mm:ss`），跨午夜用 UTC 時間點 `UtcDateTime`。起點用常顯的一般欄位，兩端均不能單獨受欄位權限保護。終點控制項隨起點調整下限，保留既有輸入。填終點時必須有起點，兩者可以相等。先清空可空終點再清起點，或在允許時同時傳入 `null`。僅更新一端時，伺服器鎖定並讀取另一欄再驗證。OpenAPI 的 `x-admin-after-or-equal` 標明起點欄名。
 

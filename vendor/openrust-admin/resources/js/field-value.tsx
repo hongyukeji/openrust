@@ -2,7 +2,13 @@ import { Icon } from './workspace'
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined } from '@ant-design/icons'
 import { editorText, language, moduleText, rowText } from './languages'
 import { Button, Transfer, Cascader, TreeSelect, Tag, Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
+
+const RichText = lazy(()=>import('./rich-text'))
+
+function RichField(props:React.ComponentProps<typeof RichText>) {
+    return <Suspense fallback={<span>…</span>}><RichText {...props}/></Suspense>
+}
 
 type FixedChoices = {max:number;choices:[string,string][]}
 type Parents = [string,string][]
@@ -12,7 +18,7 @@ export type ListValue = string[] | Pair[]
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'hidden'|'password'|'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'hidden'|'password'|'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'rich_text'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -251,6 +257,7 @@ export function controlInput(field:ChoiceField,row?:[string,number]) {
     if(field.control==='color')return <ColorInput label={field.label}/>
     if(field.control==='rating')return <Stars label={field.label}/>
     if(typeof field.control==='object'&&'slider' in field.control)return <RangeInput label={field.label} {...field.control.slider}/>
+    if(field.control==='rich_text')return <RichField label={field.label}/>
     if(field.control==='code'||field.control==='json')return <CodeInput/>
     if(typeof field.control==='object')return <DecimalInput suffix={decimalUnit(field)}/>
     if(field.kind==='date'||field.kind==='time'||field.kind==='utc_date_time')return <TemporalInput kind={field.kind}/>
@@ -304,6 +311,8 @@ export function fieldValue(field:ValueField,value:string|number|ListValue,conten
         })
         return field.copyable?<Typography.Text copyable={{text:JSON.stringify(value)}}>{tags}</Typography.Text>:tags
     }
+    if(typeof value==='string'&&field.control==='rich_text')
+        return <RichField value={value} preview copy={field.copyable}/>
     if(typeof value==='string'&&(field.control==='code'||field.control==='json')){
         const source=field.control==='json'?jsonPreview(value):value
         const copy=field.copyable&&<Typography.Text copyable={{text:value}}/>

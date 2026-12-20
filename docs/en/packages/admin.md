@@ -880,10 +880,13 @@ The editor keeps the source text. The read view only indents small JSON document
 use openrust_admin::Field;
 
 const FIELDS: &[Field] = &[
+    Field::new("formatted", "Description").rich_text().writable("nullable"),
     Field::new("settings_text", "Settings").json().writable("nullable|max:3000"),
     Field::new("snippet", "Snippet").code().writable("nullable|max:2000"),
 ];
 ```
+
+Use a text column for `.rich_text()`. The editor loads on demand. Store a JSON string containing a complete Quill Delta such as `{"ops":[{"insert":"OpenRust","attributes":{"bold":true}},{"insert":"\n"}]}`. Only text, bold, italic, underline and strike are supported. End with an unformatted newline. Paste inserts plain text. Use the media picker for files. The server rejects blank documents, embeds, links and edit instructions. The limits are 65,535 UTF-8 bytes and 1,024 operations. Send `null` to clear a nullable field.
 
 For two date columns, use `Field::new("leaving_on", "Departure").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")` on the end. Choose two writable fields of the same type within a form or child row. Use `Date` for dates, `Time` for clocks on the same day (`HH:mm:ss`), or `UtcDateTime` for UTC instants. Use UTC instants for periods spanning midnight. Use a plain, always visible start field. Neither field can be permission-restricted individually. The end picker follows the start without changing existing input. An end requires a start and can equal it. Clear a nullable end before clearing the start, or submit both as `null` when allowed. A single-field PATCH checks the other column under lock. OpenAPI exposes the start key as `x-admin-after-or-equal`.
 

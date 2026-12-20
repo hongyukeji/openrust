@@ -225,7 +225,14 @@ pub(crate) fn field_schema<R: Resource>(
         if let Some(start) = f.range_start() {
             schema["properties"][f.name]["x-admin-after-or-equal"] = json!(start);
         }
-        if f.control == Some(FieldControl::Json) {
+        if f.control == Some(FieldControl::RichText) {
+            schema["properties"][f.name]["x-admin-delta"] = json!({
+                "maxBytes":crate::resources::rich_text::MAX_BYTES,
+                "maxOps":crate::resources::rich_text::MAX_OPS,
+                "formats":["bold","italic","underline","strike"]
+            });
+        }
+        if matches!(f.control, Some(FieldControl::Json | FieldControl::RichText)) {
             schema["properties"][f.name]["contentMediaType"] = json!("application/json");
         }
         if parent && R::PROTECTED_FIELDS.contains(&f.name) {

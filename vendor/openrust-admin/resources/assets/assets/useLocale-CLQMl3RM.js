@@ -1,0 +1,1 @@
+import{l as e}from"./parseValueToMoment-DXdGNc7X.js";import{gn as t,p as n}from"./jsx-runtime-BZVrv3B4.js";import{n as r,t as i}from"./context-yPFS8v5s.js";var a=e(t()),o=(e,t)=>{let o=a.useContext(i);return[a.useMemo(()=>{let i=t||r[e],a=o?.[e]??{};return{...n(i)?i():i,...a||{}}},[e,t,o]),a.useMemo(()=>{let e=o?.locale;return o?.exist&&!e?r.locale:e},[o])]};export{o as t};

@@ -870,10 +870,13 @@ Field::new("address", "地址").writable("nullable|required_if:delivery,ship,cou
 use openrust_admin::Field;
 
 const FIELDS: &[Field] = &[
+    Field::new("formatted", "介绍").rich_text().writable("nullable"),
     Field::new("settings_text", "配置").json().writable("nullable|max:3000"),
     Field::new("snippet", "代码片段").code().writable("nullable|max:2000"),
 ];
 ```
+
+用文本列保存 `.rich_text()`。编辑器按需加载，接口传完整的 Quill Delta JSON 字符串，例如 `{"ops":[{"insert":"OpenRust","attributes":{"bold":true}},{"insert":"\n"}]}`。支持文字、加粗、斜体、下划线和删除线，以无格式换行结束。粘贴时只插入纯文本，附件用媒体选择器。服务器拒绝空白文档、嵌入对象、链接格式和增量编辑指令。每份文档最多 65,535 个 UTF-8 字节和 1,024 个操作。可空字段传 `null` 清除。
 
 成对日期的结束列可写成 `Field::new("leaving_on", "离开日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")`。两端在同一表单或同一子行中，必须可写且类型一致。日期用 `Date`，同一天的时刻用 `Time`（`HH:mm:ss`），跨午夜用 UTC 时间点 `UtcDateTime`。起点用常显的普通字段，两端均不能单独受字段权限保护。终点控件随起点调整下限，保留已有输入。填终点时必须有起点，两者可以相等。先清空可空终点再清起点，或在允许时同时传 `null`。仅更新一端时，服务端加锁读取另一列再校验。OpenAPI 的 `x-admin-after-or-equal` 标明起点列名。
 

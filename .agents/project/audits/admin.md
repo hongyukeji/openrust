@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 受限富文本 {#rich-text}
+
+- 03.02，基线 `2f7e8f8b4`。对照 [Quill Delta](https://quilljs.com/docs/delta)、[Quill](https://github.com/slab/quill) 与 [Tiptap 文档存储](https://tiptap.dev/docs/editor/core-concepts/persistence)。`Field::rich_text()` 选用 Quill 2.0.3 核心和四个行内格式。使用 text 列保存完整 Delta 的 JSON 字符串。禁止未知属性、增量操作、嵌入对象、空白文档和带格式的换行，最多 65,535 UTF-8 字节、1,024 个操作。仅接收纯文本粘贴，详情由 React 输出文本。
+- 经守卫执行 `tests/admin_typed.py --prepare`、`cargo build --locked --features admin,blog,forum`、`tests/admin_typed.py <制品> <驱动>`。SQLite 直跑，MySQL 8.4.13、PostgreSQL 18.7 分别经 `tests/mysql_acceptance.py --` 和 `tests/postgres_acceptance.py --`。HTTP 验证 OpenAPI、正常读写、重复键、数组伪造对象、超出字节和操作数限制、非法格式返回 422 且原值不变、置空。Chromium 390 像素验证首页不加载编辑器、按钮加粗、粘贴 HTML 只插入纯文本、创建、再次编辑、详情无图片执行。首次新增写入使原测试版本号提前增加，调整用例顺序后保留原断言，三库均通过。
+- 还原夹具后守卫触发 32 GB 停线，持锁释放 63,847,915,520 字节。核对源码后重跑 UI 制品和 `--features blog,forum` 独立 API。`tests/admin_databases.py --require-modules` 三库、`tests/admin_relations.py --api-binary` 双进程与 TypeScript、`tests/admin_install.py` SQLite 安装浏览器通过。包测试全功能 62 通过 3 忽略、最小 49 通过 2 忽略。全仓 `--final-checks`、前端类型与构建、三语文档两基址各 6945 条链接通过。最终命令退出 0，日志 `target/tmp/admin-relations/{b91-*,fixture91,typed91-*,combined91,pure91,db91-*,install91,dual91,npm91,ui91,docs91}.log`。
+- 编辑器脚本 gzip 47.15 kB，样式 gzip 1.71 kB，许可收录于 `THIRD_PARTY_LICENSES.json`。npm 提示经 quill-delta 引入的 lodash.isequal 4.5.0 已弃用，未替换上游内部依赖。未测原生手机、系统输入法和超长文档交互性能。原文章 Markdown 字段保持原样。
+
 ## 2026-12-20 远程选择器联动 {#dependent-options}
 
 - 04.02，基线 `5d438ea04`。参考 [Form 依赖刷新](https://ant.design/components/form/) 和 [动态表单](https://filamentphp.com/docs/5.x/forms/overview)，复用资源授权、远程选项和写事务。`RelationSelect::depends_on("category_id","parent_id")` 只允许已登记的上级单选与候选的公开整数列。OpenAPI 描述必传的 `source` 与 `x-admin-depends-on`。表单变更上级时清空下级并重建候选控件。

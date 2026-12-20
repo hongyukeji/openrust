@@ -77,6 +77,7 @@ def prepare():
         Field::new("market","区域").options(&[("hz","杭州"),("cn","中国"),("zj","浙江")])
             .cascader(&[("hz","zj"),("zj","cn")]).writable("nullable"),
         Field::new("shade","颜色").color().writable("nullable"),
+        Field::new("formatted","富文本").rich_text().writable("nullable"),
         Field::new("settings_text","附加信息").json().writable("nullable|max:3000"),
         Field::new("cost","费用").money("CNY",2).writable("nullable"),
         Field::new("weight","重量").decimal(5).writable("nullable"),
@@ -118,6 +119,7 @@ def prepare():
                     table.string("region_code",30).nullable();
                     table.string("market",30).nullable();
                     table.string("shade",7).nullable();
+                    table.text("formatted").nullable();
                     table.text("settings_text").nullable();
                     table.string("cost",64).nullable();
                     table.string("weight",64).nullable();
@@ -360,6 +362,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['visited_on']['format']=='date'
     assert form['leaving_on']['x-admin-after-or-equal']=='visited_on'
     assert form['references']['items']['properties']['expires_at']['x-admin-after-or-equal']=='verified_at'
+    assert form['formatted']['x-admin-delta']==dict(maxBytes=65535,maxOps=1024,
+        formats=['bold','italic','underline','strike'])
     assert form['settings_text']['contentMediaType']=='application/json'
     steps=form['instructions']
     assert steps['type']==['array','null'] and steps['maxItems']==2 and steps['uniqueItems']
@@ -531,6 +535,24 @@ with tempfile.TemporaryDirectory() as tmp:
         update(422,pieces=1)
         update(200,pieces=1,summary=None)
         assert item()['priority'] is False and item()['summary'] is None
+        valid=json.dumps(dict(ops=[dict(insert='测试',attributes=dict(italic=True,underline=True)),dict(insert='\n')]))
+        update(200,formatted=valid)
+        for bad in [[], [dict(insert=' ')], [dict(insert=' \n')], [dict(insert='missing newline')],
+                    [dict(insert='invalid\n',attributes=dict(bold=True))],
+                    [dict(insert='invalid\n',attributes=dict(link='https://example.org'))],
+                    [dict(insert='invalid\n',attributes=dict(bold='true'))],
+                    [dict(insert='invalid\n',attributes=[])], [dict(insert='a\x00\n')],
+                    [dict(insert='invalid\n',retain=1)], [dict(insert='invalid\n',delete=1)],
+                    [dict(insert=dict(image='x')),dict(insert='\n')], [dict(insert='ab\n')]*1025,
+                    [dict(insert='字'*22000+'\n')]]:
+            update(422,formatted=json.dumps(dict(ops=bad),ensure_ascii=False))
+        for bad in ['{"ops":[{"insert":"1","insert":"2\\n"}]}','{"ops":[],"ops":[{"insert":"ok\\n"}]}',
+                    '[[{"insert":"ok\\n"}]]','{"ops":[{"insert":"ok\\n"}],"extra":true}',{'ops':[]}]:
+            update(422,formatted=bad)
+        assert item()['formatted']==valid
+        update(200,formatted=None)
+        assert item()['formatted'] is None
+        print('Restricted rich text, duplicate keys, size and clearing PASS',flush=True)
         print('Parent and child typed validation and locked state PASS',flush=True)
         browser=pw.chromium.launch()
         zone={'sqlite':'America/New_York','mysql':'Asia/Shanghai','pgsql':'Pacific/Auckland'}[sys.argv[2]]
@@ -542,10 +564,27 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
             page.keyboard.press('Enter')
             expect(page.locator('.last-login a').first).to_be_visible()
+            assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('rich-text'))")
             page.goto(base+'/blog-articles?locale=en&edit=new')
             page.locator('#title').fill('Typed browser')
             page.locator('.editor textarea:visible').fill('Content')
             markup='<img src=x onerror="window.injected=true">\n# example'
+            rich=page.locator('#formatted.ql-editor')
+            rich.click()
+            page.keyboard.insert_text('Test')
+            page.keyboard.press('ControlOrMeta+a')
+            page.locator('button[aria-label=bold]').click()
+            expect(rich.locator('strong')).to_have_text('Test')
+            page.keyboard.press('ArrowRight')
+            page.keyboard.press('Enter')
+            rich.evaluate("""el=>{
+                const data=new DataTransfer()
+                data.setData('text/html','<img src=x onerror="window.injected=true">')
+                data.setData('text/plain','<img src=x>')
+                el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
+            }""")
+            expect(rich).to_contain_text('<img src=x>')
+            assert rich.locator('img').count()==0
             exact_json='{"big":900719925474099312345,"unit":"two  spaces"}'
             page.locator('#settings_text').fill(exact_json)
             transfer=page.locator('#formats')
@@ -698,6 +737,9 @@ with tempfile.TemporaryDirectory() as tmp:
             password_source=key
             assert created['references'][0]['proof']=='Review' and created['summary']=='memo'
             assert created['references'][0]['verified_at']=='2024-03-10T02:30:05Z'
+            ops=json.loads(created['formatted'])['ops']
+            assert ops[0]==dict(insert='Test',attributes=dict(bold=True)),ops
+            assert ''.join(op['insert'] for op in ops)=='Test\n<img src=x>\n',ops
             assert created['settings_text']==exact_json
             assert created['instructions']==['Review, check','发布']
             assert created['keywords']==['OpenRust','foo,bar']
@@ -751,6 +793,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.goto(base+f'/blog-articles?locale=en&edit={key}')
             expect(page.locator('#references_0_verified')).to_be_checked()
             expect(page.locator('#settings_text')).to_have_value(exact_json)
+            expect(rich.locator('strong')).to_have_text('Test')
+            expect(rich).to_contain_text('<img src=x>')
             expect(page.locator('#references_0_snippet')).to_have_value(markup)
             page.locator('#settings_text').fill('{"enabled":true,"labels":["One","Two"]}')
             expect(page.locator('#cost')).to_have_value(amount)
@@ -853,6 +897,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.wait_for_url(lambda url:'edit=' not in url)
             page.goto(base+f'/blog-articles?locale=en&record={key}')
             dialog=page.get_by_role('dialog')
+            expect(dialog).to_contain_text('<img src=x>')
+            print('Rich text toolbar, plain paste, re-open and safe detail PASS',flush=True)
             expect(dialog.locator('ol li').filter(has_text='发布')).to_be_visible()
             print('Ordered repeater limits, reorder, edit and detail PASS',flush=True)
             expect(dialog.locator('.child-records pre code')).to_be_visible()

@@ -18,6 +18,7 @@ mod collections;
 mod conditions;
 mod identity;
 mod layout;
+pub(crate) mod rich_text;
 pub use layout::{FormLayout, FormSection};
 #[cfg(feature = "excel")]
 pub(super) mod excel;
@@ -59,6 +60,7 @@ pub enum FieldControl {
     Checkbox,
     Code,
     Json,
+    RichText,
     Color,
     Tags(u8),
     Repeater(u8),
@@ -115,6 +117,7 @@ impl FieldControl {
             | Self::Password
             | Self::Hidden
             | Self::Color
+            | Self::RichText
             | Self::Json
             | Self::Slider { .. }
             | Self::Rating => None,
@@ -503,6 +506,9 @@ impl Field {
                         Rule::hex_color(),
                     ],
                 )?);
+            }
+            Some(FieldControl::RichText) => {
+                return Ok(rules.append_field(self.name, [Rule::string(), rich_text::rule()])?);
             }
             Some(FieldControl::Json) => {
                 return Ok(rules.append_field(self.name, [Rule::string(), Rule::json()])?);
