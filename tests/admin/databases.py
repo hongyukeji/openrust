@@ -853,6 +853,86 @@ def check_summary_fields(client,peer,sql):
     print('Field grants, Excel projection, stale JSON and cross-node changes PASS')
 
 
+def department_access(client, peer, writer, role, department, child, alternate, member, sql):
+    """同名部门兼任不能维持原岗位权限。调岗前后复用登录会话和记录链接。"""
+    path = f'roles/{role}'
+    current, = client.call('roles?search=review_qa')['data']
+    original = {key: current[key] for key in ('name', 'code', 'description', 'abilities')}
+    resources = {'blog-articles': 'blog.article', 'forum-topics': 'forum.topic'}
+    excel = 'admin.users.export' in client.call('me')['data']['abilities']
+    actions = ['view_any', 'view', 'update', 'delete', 'create']
+    if excel:
+        actions.append('export')
+    granted = [f'{prefix}.{action}' for prefix in resources.values() for action in actions]
+    changed = dict(original, abilities=sorted(original['abilities'] + granted))
+    client.call(path, 'PUT', dict(changed, original=original))
+    assert set(granted) <= set(writer.call('me')['data']['abilities'])
+
+    def scope(name, op, mode, ids=()):
+        client.call(path + '/scopes', 'PUT', dict(
+            operation=op, resource=name, mode=mode, departments=list(ids)), 204)
+
+    def check(name, available):
+        for operation, actions in [('read', ['view_any', 'view']), ('write', ['update', 'delete'])]:
+            result = peer.call('roles/scopes/effective/2', 'POST', dict(resource=name, operation=operation))
+            assert result['data']['counts'] == dict.fromkeys(actions, int(available)), result
+        assert writer.call(name)['meta']['total'] == int(available)
+        assert writer.call('dashboard')['data']['counts'][name] == int(available)
+        if excel:
+            assert ('Team transfer' in exported_grid(writer, name)) == available
+
+    post = client.call('organization/positions', 'POST',
+                       dict(name='下级协作岗', department_id=child), 201)['data']['id']
+    client.call(f'organization/members/1/{child}/{post}', 'PUT', {}, 403)
+    subordinate = f'organization/members/{member}/{child}/{post}'
+    client.call(subordinate, 'PUT', {}, 204)
+    links = {}
+    for resource in resources:
+        preview = 'roles/scopes/preview/2?resource=' + resource + '&operation=read'
+        for mode, expected in [('department', [2]), ('department_tree', [2, member])]:
+            scope(resource, 'read', mode)
+            assert sorted(row['id'] for row in peer.call(preview)['data']) == expected
+        for operation in ['read', 'write']:
+            scope(resource, operation, 'selected', [department])
+        payload = dict(title='Team transfer', content='Department fixture')
+        if resource == 'forum-topics':
+            payload['kind'] = 'discussion'
+        key = writer.call(resource, 'POST', payload, 201)['data']['id']
+        link = f'{resource}/{key}'
+        links[resource] = (link, key, payload)
+        assert writer.call(link)['data']['revision'] == 1
+        check(resource, True)
+    client.call(subordinate, 'DELETE', expected=204)
+    client.call(f'organization/positions/{post}', 'DELETE', expected=204)
+
+    def after_move():
+        for name, (link, key, payload) in links.items():
+            assert sql(f'SELECT COUNT(*) FROM admin_assignments WHERE user_id=2 AND department_id={alternate}') == ['1']
+            check(name, False)
+            writer.call(link, expected=404)
+            stamp = {'versions': {str(key): 1}}
+            writer.call(link, 'PATCH', dict(stamp, title='Stale tab'), 404)
+            writer.call(link, 'DELETE', stamp, 404)
+            writer.call(name, 'POST', payload, 403)
+            for operation in ['read', 'write']:
+                scope(name, operation, 'selected', [alternate])
+            check(name, True)
+            saved = writer.call(link)['data']
+            assert saved['revision'] == 1 and saved['title'] == payload['title']
+            writer.call(link, 'PATCH', dict(stamp, title='Transferred'))
+            assert writer.call(link)['data']['revision'] == 2
+            for operation in ['read', 'write']:
+                scope(name, operation, 'inherit')
+        client.call(path, 'PUT', dict(original, original=changed))
+        for name, (link, _, _) in links.items():
+            writer.call(link, expected=403)
+            writer.call(name, expected=403)
+            assert name not in writer.call('dashboard')['data']['counts']
+        print('Department tree, same-name transfer, dashboard, exports and stale links PASS', flush=True)
+
+    return after_move
+
+
 def groups_and_scopes(client, peer, member, role, sql, require_modules):
     groups = 'roles/groups'
     original = dict(name='Editorial', code='editorial', description='Team', enabled=True)
@@ -1649,6 +1729,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             check=f'roles/scopes/preview/1?operation=read&resource=blog-articles&group_id={group}&primary=1&search=2'
             assert peer.call(check+f'&organization_id={first}&department_id={dept}')['meta']['total']==1
             assert not peer.call(check+f'&organization_id={second}')['data']
+            check_move = department_access(client, peer, writer, role, dept, left, other, member, sql)
         peer.call(main_job,'DELETE',expected=409)
         target=dict(organization=first,department=branch,position=secondary)
         original_job=dict(organization=first,department=dept,position=job)
@@ -1658,6 +1739,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         race_updates(client,peer,main_job,[target,target],204,'PATCH')
         assert sql('SELECT position_id FROM admin_assignments WHERE user_id=2 AND is_primary=1')==[str(secondary)]
         if require_modules:
+            check_move()
             assert not client.call(check+f'&department_id={dept}')['data']
             assert not peer.call(members+f'?assignment=positions:{job}')['data']
             assert peer.call(members+f'?assignment=departments:{branch}')['data']==staff

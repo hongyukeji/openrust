@@ -4,6 +4,11 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 同名部门、兼任与旧链接 {#member-transfer}
+
+- R3、U06。基线 `ab9f0168e`。对照 [Spatie 的团队权限](https://spatie.be/docs/laravel-permission/v6/basic-usage/teams-permissions)，复用实际组织接口、角色、`permitted_owners` 和各资源范围。任职变化不更新浏览器里的历史链接，必须由后续请求按当前数据裁决。即使部门授权包含下级，文章和主题的本人约束仍须保留。
+- 在 `admin,blog,forum` 制品上通过构建守卫执行 `tests/admin/databases.py --binary <制品> --driver <sqlite|mysql|pgsql> --require-modules`。实测两公司同名部门、兼任、下级范围、按部门标识授权、调岗前后两进程旧会话、预览、记录数、详情和写入、拒绝新建、看板计数、Excel、重新授权及撤权。沿用同一候选制品，三库全部退出 0，另验证用户不能给自己分配组织任职。使用临时容器和独立 SQLite，没有读写用户库。未将真实企业账号和 SQL Server 计入本轮。
+
 ## 2026-12-20 多标识建号与登录策略变更 {#member-identifiers}
 
 - U01。基线 `17a8fba0b`。对照 [Fortify 建号](https://github.com/laravel/fortify/blob/1.x/stubs/CreateNewUser.php)、[条件验证](https://laravel.com/docs/13.x/validation#rule-required-without-all)，复用登录标识解析、现有成员目录、Validation 和事务。服务端在建号时按当前登录策略复核，表单使用 `initial_identifiers` 联动提示。保留邮箱与初始角色约束，不给新账号自动添加不可用的登录途径。
