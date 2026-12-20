@@ -499,3 +499,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-bulk --source target/tmp/admin-bulk/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_bulk -- --nocapture
 ```
+
+## Blog 审核与发布
+
+在三库隔离宿主上分别运行两份应用进程。包含审核与预约迁移回滚和补跑、关停和缓存公开 API、通知故障、撤权、两个调度器竞争、访客 HTML 与 JSON、独立客户端与浏览器。沿用 `ADMIN_CLIENT_DIR`、`ADMIN_PLAYWRIGHT_MODULE` 和 Docker 数据库夹具。
+
+```sh
+./scripts/check --workflow blog-reviews --source target/tmp/blog-reviews/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test blog_reviews -- --test-threads=1 --nocapture
+```

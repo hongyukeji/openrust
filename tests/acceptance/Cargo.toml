@@ -45,6 +45,10 @@ name = "admin_query_profile"
 required-features = ["admin-spa"]
 
 [[test]]
+name = "blog_reviews"
+required-features = ["admin-spa", "admin-client"]
+
+[[test]]
 name = "forum_moderation"
 required-features = ["admin-spa", "admin-excel"]
 
