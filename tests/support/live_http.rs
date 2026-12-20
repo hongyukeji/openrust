@@ -47,6 +47,16 @@ impl Server {
         accept: &str,
         header: Option<(&str, &str)>,
     ) -> Reply {
+        self.send_headers(method, path, accept, header)
+    }
+
+    pub fn send_headers<'a>(
+        &self,
+        method: &str,
+        path: &str,
+        accept: &str,
+        headers: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Reply {
         let mut stream = TcpStream::connect_timeout(&self.address, Duration::from_secs(5)).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))
@@ -60,7 +70,7 @@ impl Server {
             self.address
         )
         .unwrap();
-        if let Some((name, value)) = header {
+        for (name, value) in headers {
             write!(stream, "{name}: {value}\r\n").unwrap();
         }
         write!(stream, "\r\n").unwrap();

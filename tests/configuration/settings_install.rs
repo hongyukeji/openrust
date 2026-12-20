@@ -12,26 +12,13 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     net::TcpListener,
-    process::{Child, Command},
+    process::Command,
     sync::Arc,
-    thread,
-    time::{Duration, Instant},
 };
 
-fn wait(child: &mut Child, seconds: u64) -> std::process::ExitStatus {
-    let until = Instant::now() + Duration::from_secs(seconds);
-    loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            return status;
-        }
-        if Instant::now() >= until {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!("等待子进程超时");
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-}
+#[path = "../support/child.rs"]
+mod child;
+use child::wait;
 
 #[tokio::test]
 async fn discovery_migrations_cached_http_and_rollback() {

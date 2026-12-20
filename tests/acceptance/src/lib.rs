@@ -1,5 +1,6 @@
 use std::{
-    env,
+    env, fs,
+    io::Write as _,
     path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
     thread,
@@ -128,4 +129,39 @@ impl Drop for Scratch {
             eprintln!("清理 {} 失败：{e}", self.0.display());
         }
     }
+}
+
+struct Consumer(PathBuf);
+impl Drop for Consumer {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// 在空闲的隔离源码中创建短期集成测试，只删除本次成功创建的文件。
+pub fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str, String)]) {
+    let tests = if package == "openrust" {
+        source.join("tests")
+    } else {
+        source.join("vendor").join(package).join("tests")
+    };
+    let tests = tests.canonicalize().unwrap();
+    assert!(tests.starts_with(source));
+    let mut targets = Vec::new();
+    let mut command = Command::new(env!("CARGO"));
+    command
+        .current_dir(source)
+        .args(["test", "--locked", "--no-fail-fast", "-p", package]);
+    if !features.is_empty() {
+        command.args(["--features", &features.join(",")]);
+    }
+    for (name, code) in examples {
+        let target = format!("{name}_docs_generated");
+        let path = tests.join(format!("{target}.rs"));
+        let mut file = fs::File::create_new(&path).unwrap();
+        targets.push(Consumer(path));
+        file.write_all(code.as_bytes()).unwrap();
+        command.args(["--test", &target]);
+    }
+    assert!(run(&mut command, 600).success(), "{package}: {features:?}");
 }

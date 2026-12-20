@@ -3,19 +3,9 @@ use super::{live_http::Server, root};
 use openrust::testing::TestApp;
 use std::{fs, path::Path, process::Command};
 
-fn copy_directory(source: &Path, destination: &Path) {
-    fs::create_dir_all(destination).unwrap();
-    for entry in fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        let path = destination.join(entry.file_name());
-        let kind = entry.file_type().unwrap();
-        if kind.is_dir() {
-            copy_directory(&entry.path(), &path);
-        } else if kind.is_file() {
-            fs::copy(entry.path(), path).unwrap();
-        }
-    }
-}
+#[path = "../../support/copy_directory.rs"]
+mod directory;
+use directory::copy_directory;
 
 #[test]
 fn welcome_negotiates_bundled_and_application_languages_over_http() {

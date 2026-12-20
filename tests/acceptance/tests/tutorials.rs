@@ -1,11 +1,9 @@
 //! 直接提取三语 Markdown 中的示例，在真实消费者的依赖和特性下编译并运行。
-use openrust_acceptance::{run, source};
+use openrust_acceptance::{source, verify};
 use std::{
     fmt::Write as _,
     fs,
-    io::Write as _,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 const LANGUAGES: [(&str, &str); 3] = [("en", "en"), ("zh-Hans", "zh_hans"), ("zh-Hant", "zh_hant")];
@@ -35,40 +33,6 @@ fn blocks<'a>(text: &'a str, language: &str) -> Vec<&'a str> {
 
 fn example<'a>(text: &'a str, anchor: &str) -> &'a str {
     blocks(after(text, anchor), "rust")[0]
-}
-
-struct Consumer(PathBuf);
-impl Drop for Consumer {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
-fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str, String)]) {
-    let tests = if package == "openrust" {
-        source.join("tests")
-    } else {
-        source.join("vendor").join(package).join("tests")
-    };
-    let tests = tests.canonicalize().unwrap();
-    assert!(tests.starts_with(source));
-    let mut targets = Vec::new();
-    let mut command = Command::new(env!("CARGO"));
-    command
-        .current_dir(source)
-        .args(["test", "--locked", "--no-fail-fast", "-p", package]);
-    if !features.is_empty() {
-        command.args(["--features", &features.join(",")]);
-    }
-    for (name, code) in examples {
-        let target = format!("{name}_docs_generated");
-        let path = tests.join(format!("{target}.rs"));
-        let mut file = fs::File::create_new(&path).unwrap();
-        targets.push(Consumer(path));
-        file.write_all(code.as_bytes()).unwrap();
-        command.args(["--test", &target]);
-    }
-    assert!(run(&mut command, 600).success(), "{package}: {features:?}");
 }
 
 #[test]
