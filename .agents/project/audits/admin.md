@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 跨模块资源变更与缺依赖保护 {#resource-changed}
+
+ADM-MODULE.06。基于 `8ff3b4f63` 加本批源码。复用[固定上游事件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/events.md)对应的框架 Event 和事务提交回调。实现见 `vendor/openrust-admin/src/resources/write.rs`，消费者见 `tests/access/hooks.rs`（同包）。按记录顺序先执行资源本地回调，再派发带资源路径和 Change 的事件，不传请求与表单字段。
+
+- 隔离工作流 `admin-forum-final` 的 `cargo test --locked -p openrust-admin --all-features --test access authorized_writes` 退出 0。单次和批量写入顺序正确，拒绝和回滚无通知。更新监听器返回错误时报告异常，写入仍成功。进程内监听不保证进程中断恢复，ADM-HK.07 的可靠任务失败记录和重试仍待验。
+- 隔离宿主在 Forum Provider 的 boot 注册同步 Listener，按 blog-articles 路径记录编号和用户。以 `cargo build --locked -p openrust --features admin,blog,cms,forum` 构建，SQLite 上运行 `./artisan migrate --force` 和 `./artisan admin:user 1` 退出 0。管理员 HTTP 新建、修改博客共收两条记录，论坛发帖不计入，非法输入 422、旧版本 409、撤销创建权限 403 均无额外通知。移除夹具，改为 `--features admin,blog` 重编重启，同一库仍可编辑文章，论坛 404，监听日志未增长。
+- 只在临时宿主清单加入 default → forum → blog。执行 `./artisan module:disable Blog --dry-run` 和 `--offline` 都退出 1 并指出依赖链，`./artisan module:enable Absent --dry-run` 退出 1 并提示模块声明错误，均未修改清单。正式模块间不加依赖。
+- 守卫 `--package openrust-admin --all-features` 通过 66 项，3 个手工预览未跑，关闭默认功能检查及 `--final-checks` 退出 0。三语站点、双基址各 7110 个章节链接、三语两种屏宽共 60 个模块页面组合通过。日志 `target/tmp/admin-relations/{conflict197,live197,admin197,noexcel197,strict197,docs197}.log`。未以该夹具复验其他数据库或设备。
+
 ## 2026-12-20 模块资源冲突 {#module-keys}
 
 ADM-MODULE.03。基于 `24cec92cb` 加本批源码，守卫工作流 `admin-forum-final`，隔离应用及 SQLite。参照[固定路由注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/router.rs)、[模块命名](https://laravelmodules.com/docs/12/basic-usage/creating-a-module)及[资源授权](https://filamentphp.com/docs/5.x/resources/overview)，复用资源登记表。生成器为模块资源分配独立前缀。升级已有定制资源时若冲突，需分别修正声明及用户授权，不自动迁移权限。
@@ -2142,7 +2151,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-MODULE.03 | 跨模块接口冲突 | 功能通过 | [`24cec92cb` 实测](#module-keys) |
 | ADM-MODULE.04 | 多语言资源 | 功能通过 | [`1ce2f65c4` 实测](#module-locales) |
 | ADM-MODULE.05 | 第三方范围与规范化钩子 | 功能通过 | [`58f4b5878` 实测](#shop-consumer) |
-| ADM-MODULE.06 | 跨模块事件及缺依赖保护 | 待验 | 待核对实现和运行证据。 |
+| ADM-MODULE.06 | 跨模块事件及缺依赖保护 | 功能通过 | [`8ff3b4f63` 实测](#resource-changed) |
 
 ### [L01 01.02 · 登录验证](../plans/admin.md#adm-l01-01)
 

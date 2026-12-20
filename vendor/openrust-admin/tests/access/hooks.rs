@@ -1,9 +1,47 @@
 use super::*;
-use openrust::support::facades::Db;
-use openrust_admin::Change;
+use openrust::{
+    contracts::events::{Event, Listener},
+    events::{Delivery, EventContext, EventError, EventFuture, EventResult, ListenerResponse},
+    support::facades::{Db, Event as Events},
+};
+use openrust_admin::{Change, ResourceChanged};
 use std::sync::Mutex;
 
 struct Drafts;
+
+struct AuditConsumer;
+
+impl Listener for AuditConsumer {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            let event = event.downcast_ref::<ResourceChanged>().unwrap();
+            assert_eq!(event.resource, Drafts::PATH);
+            let change = &event.change;
+            assert!(change.id > 0);
+            if matches!(change.operation, Operation::Action("publish")) {
+                assert_eq!(change.actor, 10);
+                step(if change.id == 1 {
+                    "first event"
+                } else {
+                    "second event"
+                });
+            } else {
+                assert_eq!(change.actor, 7);
+                step("event");
+            }
+            if change.operation == Operation::Update {
+                return Err(EventError::Listener {
+                    source: "模拟提交后监听失败".into(),
+                });
+            }
+            Ok(None)
+        })
+    }
+}
 
 // 本夹具只由下方一个测试使用，事务外观察回调顺序和回滚后的行为。
 static STEPS: Mutex<Vec<&str>> = Mutex::new(Vec::new());
@@ -115,6 +153,16 @@ async fn authorized_writes_validate_before_save_and_defer_effects_until_commit()
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
+    app.app()
+        .scope(async {
+            Events::listen(
+                ResourceChanged::NAME,
+                std::sync::Arc::new(AuditConsumer),
+                Delivery::Sync,
+            )
+            .unwrap();
+        })
+        .await;
     let db = app
         .app()
         .make::<DatabaseManager>()
@@ -161,7 +209,7 @@ async fn authorized_writes_validate_before_save_and_defer_effects_until_commit()
         .await
         .unwrap()
         .assert_status(201);
-    expect_steps(&["normalize", "save", "written", "committed"]);
+    expect_steps(&["normalize", "save", "written", "committed", "event"]);
     app.call(write("PATCH", "/1?9", draft("hidden")))
         .await
         .unwrap()
@@ -192,7 +240,7 @@ async fn authorized_writes_validate_before_save_and_defer_effects_until_commit()
         .await
         .unwrap()
         .assert_ok();
-    expect_steps(&["normalize", "save", "written", "committed"]);
+    expect_steps(&["normalize", "save", "written", "committed", "event"]);
     assert!(
         db.table("articles")
             .r#where("title", "=", "two")
@@ -223,12 +271,12 @@ async fn authorized_writes_validate_before_save_and_defer_effects_until_commit()
         .await
         .unwrap()
         .assert_status(201);
-    expect_steps(&["normalize", "save", "written", "committed"]);
+    expect_steps(&["normalize", "save", "written", "committed", "event"]);
     app.call(write("DELETE", "/2?7", json!({})))
         .await
         .unwrap()
         .assert_ok();
-    expect_steps(&["delete", "written", "committed"]);
+    expect_steps(&["delete", "written", "committed", "event"]);
     assert_eq!(db.table("articles").count().await.unwrap(), 1);
     db.statement(
         "INSERT INTO articles(id,title,status,author_id) VALUES (2,'hold','draft',7)",
@@ -271,7 +319,9 @@ async fn authorized_writes_validate_before_save_and_defer_effects_until_commit()
         "written",
         "written",
         "first committed",
+        "first event",
         "second committed",
+        "second event",
     ]);
     assert_eq!(
         db.table("articles")
@@ -288,5 +338,5 @@ async fn authorized_writes_validate_before_save_and_defer_effects_until_commit()
         .await
         .unwrap()
         .assert_ok();
-    expect_steps(&["check first", "written", "first committed"]);
+    expect_steps(&["check first", "written", "first committed", "first event"]);
 }

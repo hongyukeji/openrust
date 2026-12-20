@@ -789,6 +789,10 @@ Override `Resource::insert_error(error: openrust::database::DatabaseError) -> op
 
 Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions use a separate transaction managed by the resource dispatcher.
 
+In your provider’s `boot` method, call `openrust::support::facades::Event::listen` with `openrust_admin::ResourceChanged::NAME`, your listener and `openrust::events::Delivery::Sync`. Use `event.downcast_ref::<openrust_admin::ResourceChanged>()` in the listener. Match `resource` against the resource path (for example, `blog-articles`) before reading `change.actor`, `change.id` and `change.operation`. Check authorization when reading the record again.
+
+Admin dispatches each event after that record’s `after_commit` finishes. A rollback emits no event. The framework reports listener errors and keeps the successful response. Slow listeners delay the response and interrupted processes cannot replay these events. For durable work, record the job within the transaction and make retries idempotent.
+
 Row and bulk actions also run the write hooks. After checking every target’s scope, state and version, Admin calls `before_action(actor, id, action, values)` in ID order with the validated parameters. A rejection prevents all handlers from starting. After each successful handler, `after_write` receives `Operation::Action(name)` in the transaction. If a later write fails, the whole batch rolls back and `after_commit` does not run. On success, commit hooks run in the same order.
 
 Keep external effects out of validation and transaction hooks. Capture one revision in one place. Blog’s `restore` handler records its source revision and skips the generic revision capture for that action.

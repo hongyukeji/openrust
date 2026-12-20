@@ -789,6 +789,10 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 异步 `after_write(&Change)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。树形资源使用相同的写入钩子。自定义动作由框架另外开启事务。
 
+模块可在 Provider 的 `boot` 中用 `openrust::support::facades::Event::listen` 订阅 `openrust_admin::ResourceChanged::NAME`，传入监听器和 `openrust::events::Delivery::Sync`。在监听器中用 `event.downcast_ref::<openrust_admin::ResourceChanged>()` 取出事件。先按 `resource` 匹配资源路径（如 `blog-articles`），再读 `change.actor`、`change.id` 和 `change.operation`。重新查询业务数据时仍需校验权限。
+
+每条变更的 `after_commit` 完成后才派发该事件。回滚时不派发。监听器返回错误时框架报告异常，已提交的请求仍然成功。进程中断不会补发，耗时操作会延长请求。必须可靠执行的任务请在事务内记录，并让消费者支持幂等重试。
+
 行操作和批量操作也会调用写入钩子。所有目标通过范围、状态和版本检查后，Admin 按编号顺序调用 `before_action(actor, id, action, values)`，传入已验证的参数。任一条拒绝时，所有处理器都不会启动。每条处理器成功后，事务内的 `after_write` 收到 `Operation::Action(name)`。后续写入失败时整批回滚，`after_commit` 不会执行。提交成功后，回调按写入顺序执行。
 
 请勿在校验或事务钩子中触发外部副作用。同一份修订只记录一次。例如博客的 `restore` 在处理器中保存来源版本，通用修订钩子会跳过这个动作。

@@ -16,6 +16,23 @@ pub struct Change {
     pub operation: Operation,
 }
 
+/// 资源事务提交并完成本地钩子后，向其他模块通知本次写入。
+#[derive(Clone)]
+pub struct ResourceChanged {
+    pub resource: &'static str,
+    pub change: Change,
+}
+
+impl ResourceChanged {
+    pub const NAME: &'static str = "openrust_admin::ResourceChanged";
+}
+
+impl openrust::contracts::events::Event for ResourceChanged {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+}
+
 pub(super) async fn written<R: Resource>(
     tx: &Transaction,
     actor: &Value,
@@ -29,7 +46,16 @@ pub(super) async fn written<R: Resource>(
     };
     R::after_write(&change).await?;
     tx.after_commit(move || async move {
-        R::after_commit(change).await;
+        R::after_commit(change.clone()).await;
+        // 事务已经提交。观察者失败不能把成功写入变成客户端可重试的请求。
+        if let Err(error) = openrust::support::facades::Event::dispatch(ResourceChanged {
+            resource: R::PATH,
+            change,
+        })
+        .await
+        {
+            openrust::report(error);
+        }
         Ok(())
     })
     .await?;

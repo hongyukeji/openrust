@@ -789,6 +789,10 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 非同步 `after_write(&Change)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。樹狀資源使用相同的寫入掛鉤。自訂動作由框架另外開啟交易。
 
+模組可在 Provider 的 `boot` 中使用 `openrust::support::facades::Event::listen` 訂閱 `openrust_admin::ResourceChanged::NAME`，傳入監聽器和 `openrust::events::Delivery::Sync`。在監聽器中以 `event.downcast_ref::<openrust_admin::ResourceChanged>()` 取出事件。先用 `resource` 比對資源路徑（例如 `blog-articles`），再讀取 `change.actor`、`change.id` 和 `change.operation`。重新查詢業務資料時仍須檢查權限。
+
+每筆變更的 `after_commit` 完成後才派發事件。交易回滾時不派發。監聽器回傳錯誤時框架會回報例外，已提交的請求仍然成功。程序中斷後不會補發，耗時操作會延長請求。必須可靠執行的任務請在交易內記錄，並讓消費者支援冪等重試。
+
 單筆和批次操作也會呼叫寫入鉤子。所有目標通過範圍、狀態與版本檢查後，Admin 依編號順序呼叫 `before_action(actor, id, action, values)`，傳入已驗證的參數。任一筆拒絕時，所有處理器都不會啟動。每筆處理器成功後，交易內的 `after_write` 收到 `Operation::Action(name)`。後續寫入失敗時整批回滾，`after_commit` 不會執行。提交成功後，回呼依寫入順序執行。
 
 請勿在驗證或交易鉤子內觸發外部副作用。同一份修訂只記錄一次。例如部落格的 `restore` 在處理器中儲存來源版本，通用修訂鉤子會略過這個動作。

@@ -76,6 +76,8 @@ Once the table exists, [generate a resource](admin.md#generate) with `./artisan 
 
 Communicate through public types and services. When [sharing resources across modules](admin.md#cross-module-select), declare a direct package dependency, enable both modules in the host and check permissions. Keep optional integrations in the consuming module and avoid cycles.
 
+To refresh local state after another module writes a record, subscribe to [resource changes](admin.md#write-hooks). Depend only on the Admin event type and filter by path. A disabled producer sends no events.
+
 ## Disable and restore {#disable}
 
 Check dependencies with `./artisan module:disable Catalog --dry-run`. Stop producers and schedulers, drain pending and in-flight jobs, then stop all replicas and workers before running `./artisan module:disable Catalog --offline`. Source files and tables remain available. Verify existing data after reactivation. Rebuild, restart and check `module:list` after each change.

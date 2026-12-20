@@ -2659,7 +2659,7 @@ mod tree;
 mod version;
 pub use tree::Tree;
 mod write;
-pub use write::Change;
+pub use write::{Change, ResourceChanged};
 use write::{destroy, store, update};
 
 pub(crate) mod categories;

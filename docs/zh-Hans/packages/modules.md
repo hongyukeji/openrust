@@ -76,6 +76,8 @@ pub mod http { pub mod controllers { pub mod product_controller; } }
 
 模块之间通过公开类型和服务协作。若直接[复用另一模块的资源](admin.md#cross-module-select)，显式声明包依赖，在宿主同时启用两个模块并检查权限。可选集成放在组合方，避免互相依赖。
 
+若只需在另一个模块完成写入后刷新本地状态，订阅[资源变更事件](admin.md#write-hooks)。只依赖 Admin 的事件类型，按路径过滤。未启用发布方时不会收到相关事件。
+
 ## 停用与恢复 {#disable}
 
 用 `./artisan module:disable Catalog --dry-run` 检查依赖。先停止生产者、调度器，处理完积压和在途任务，停掉所有副本及 Worker，再执行 `./artisan module:disable Catalog --offline`。保留源码和表。重新启用后核对已存数据。每次切换都要重编、重启并检查 `module:list`。

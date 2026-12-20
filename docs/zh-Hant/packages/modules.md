@@ -76,6 +76,8 @@ pub mod http { pub mod controllers { pub mod product_controller; } }
 
 模組之間透過公開型別與服務協作。若直接[重用另一模組的資源](admin.md#cross-module-select)，明確宣告套件依賴，在宿主同時啟用兩個模組並檢查權限。選用整合放在組合方，避免互相依賴。
 
+若只需在另一個模組完成寫入後重新整理本機狀態，訂閱[資源變更事件](admin.md#write-hooks)。只依賴 Admin 的事件型別，依路徑篩選。未啟用發布方時不會收到相關事件。
+
 ## 停用與恢復 {#disable}
 
 用 `./artisan module:disable Catalog --dry-run` 檢查依賴。先停止生產者、排程器，處理完積壓和執行中的工作，停止所有副本及 Worker，再執行 `./artisan module:disable Catalog --offline`。保留原始碼與資料表。重新啟用後核對已存資料。每次切換都要重新編譯、重啟並檢查 `module:list`。
