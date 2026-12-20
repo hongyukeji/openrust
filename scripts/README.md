@@ -35,3 +35,7 @@
 ## API 文档导出
 
 [docs/build_api.py](docs/build_api.py) 从干净源码导出 Rustdoc 和可追溯清单。[导出流程与独立 CLI 验收](../.agents/project/guides/documentation.md#可追溯-api-快照)分别覆盖完整工作区和临时消费者。
+
+## 固定时区数据
+
+按[PHP 时区规则](../vendor/openrust-framework/src/support/calendar/SOURCES.md)生成历史规则、标识符和缩写，再按[IANA 数据](../vendor/openrust-framework/resources/calendar/SOURCES.md)生成 TZif。两份生成器位于 `scripts/calendar/`，仍将产物、来源及许可保留在框架内。只在更新或验证固定基线时运行。

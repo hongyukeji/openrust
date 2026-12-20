@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build pinned IANA vanguard TZif with upstream zic; no Cargo/build.rs or system TZ.
 
-Usage: python3 generate_tzdb.py /path/to/tzdata2025b.tar.gz /path/to/tzcode2025b.tar.gz
+Usage: python3 -B scripts/calendar/generate_tzdb.py /path/to/tzdata2025b.tar.gz /path/to/tzcode2025b.tar.gz
 Requires a C compiler, make and awk. Inputs are verified before extraction.
 """
 
@@ -76,4 +76,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     generate([pathlib.Path(arg).resolve() for arg in sys.argv[1:]],
-             pathlib.Path(__file__).resolve().parent)
+             pathlib.Path(__file__).resolve().parents[2] / "vendor/openrust-framework/resources/calendar")

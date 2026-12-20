@@ -16,14 +16,15 @@ from OpenRust v0.x commit `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`, under
 - PHP date output reuses the OpenRust v0.x renderer from commit `44632383`.
   The token behavior is checked against PHP 8.5.0's `ext/date/php_date.c`.
 - The checked-in zone data comes from PHP 8.5.0's IANA 2025b snapshot.
-  `generate_tzdata.py` verifies the source checksums before regeneration.
+  `scripts/calendar/generate_tzdata.py` verifies the source checksums before regeneration.
 
-From this directory, run the following against the extracted PHP 8.5.0 sources.
+From the repository root, run the following against the extracted PHP 8.5.0 sources.
 
 ```sh
-python3 generate_tzdata.py /path/to/php-8.5.0/ext/date/lib/timezonedb.h tail_rules.rs \
-  /path/to/php-8.5.0/ext/date/lib/timezonemap.h abbreviations.rs
-rustfmt --edition 2024 tail_rules.rs abbreviations.rs
+calendar=vendor/openrust-framework/src/support/calendar
+python3 -B scripts/calendar/generate_tzdata.py /path/to/php-8.5.0/ext/date/lib/timezonedb.h "$calendar/tail_rules.rs" \
+  /path/to/php-8.5.0/ext/date/lib/timezonemap.h "$calendar/abbreviations.rs"
+rustfmt --edition 2024 "$calendar/tail_rules.rs" "$calendar/abbreviations.rs"
 ```
 
 The same generator also writes `identifiers.rs` with each identifier's canonical

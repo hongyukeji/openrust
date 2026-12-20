@@ -2,8 +2,8 @@
 """从固定官方 PHP 8.5.0 timezonedb.h 提取 POSIX 尾规则/历史起点。
 
 不运行PHP、不读取系统TZ，不使用Cargo/build.rs；仅标准库。输入SHA固定，
-升级基线时显式更新SHA并重新差分。许可证见同目录LICENSE.timelib及SOURCES.md。
-用法：python3 generate_tzdata.py /path/to/php-8.5.0/ext/date/lib/timezonedb.h /path/to/tail_rules.rs
+升级基线时显式更新SHA并重新差分。许可证见 vendor/openrust-framework/src/support/calendar/ 下的 LICENSE.timelib 和 SOURCES.md。
+用法：python3 -B scripts/calendar/generate_tzdata.py /path/to/php-8.5.0/ext/date/lib/timezonedb.h /path/to/tail_rules.rs
 """
 import pathlib,re,struct,hashlib,sys
 EXPECTED_SHA256='01d9a2097154f96ae320204d1dad3157652216bd4a81cda2e2ad9100f076dbc1'

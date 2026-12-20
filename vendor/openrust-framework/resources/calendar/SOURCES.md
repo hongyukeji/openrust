@@ -19,10 +19,10 @@ The files are public domain; see [LICENSE.iana](LICENSE.iana), copied unchanged
 from the official archive. The upstream build uses only `zic.c` and its headers;
 the BSD-licensed optional files listed in that license are not used or shipped.
 
-From this directory, regenerate with Python 3.12+, make, awk and a C compiler:
+From the repository root, regenerate with Python 3.12+, make, awk and a C compiler:
 
 ```sh
-python3 generate_tzdb.py /path/to/tzdata2025b.tar.gz /path/to/tzcode2025b.tar.gz
+python3 -B scripts/calendar/generate_tzdb.py /path/to/tzdata2025b.tar.gz /path/to/tzcode2025b.tar.gz
 ```
 
 The generator verifies both archive hashes and the version before extracting
