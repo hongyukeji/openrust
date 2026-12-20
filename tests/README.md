@@ -362,3 +362,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `passport_install` 使用空白应用副本和 MySQL 独占夹具，验证密钥权限与覆盖、迁移发布、重编与配置缓存、回滚重建、实际 HTTP 及默认关闭和按需启用模式。涉及密钥的验收仅使用临时生成的材料。
 
 [Passport 重定向参考](../vendor/openrust-passport/tests/reference/redirect/README.md) 使用独立清单的 `passport-redirect` 工具准备固定 PHP 参考源。生成过程在断网 Docker 容器内运行，普通 Cargo 测试只读仓库中的固定结果。
+
+`extension_configuration` 从独立清单验证关闭与开启 OIDC、Reverb、Settings 和 Pay 的发现、配置缓存、发布及重复发布。认证用例在独立副本安装 Fortify 并重编，以无效环境值验证 Fortify、Passkeys 和 Passport 读取已有缓存。也可将 `TEST_EXTENSION_AUTHENTICATION_ROOT` 指向同一隔离目录下已安装 Fortify 的干净源码副本。
