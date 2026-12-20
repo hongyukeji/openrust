@@ -19,7 +19,8 @@ import xml.etree.ElementTree as XML
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = runpy.run_path(str(ROOT / "tests/moderation/sightengine_image_acceptance.py"))
 MEDIA = IMAGES["IMAGES"]
-TEXT = runpy.run_path(str(ROOT / "tests/moderation/hive_text_acceptance.py"))
+TEXT = json.loads((ROOT / "tests/moderation/text.json").read_text(encoding="utf-8"))["hive"]
+TEXT["HTTP"] = runpy.run_path(str(ROOT / "tests/webhooks/acceptance.py"))
 ORIGIN, KEY = IMAGES["ORIGIN"], IMAGES["KEY"]
 TEXT_TOKEN = TEXT["CURRENT"]
 IMAGE_TOKEN = "private-hive-visual-project-token"

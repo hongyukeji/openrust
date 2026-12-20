@@ -1,0 +1,251 @@
+//! 通过真实应用缓存、命令行和 HTTP 请求验证内容审核协议，不使用供应商凭据。
+#[path = "../../support/cargo_artifacts.rs"]
+mod artifacts;
+#[path = "moderation_protocol/hive.rs"]
+mod hive;
+#[path = "../../support/live_http.rs"]
+pub mod http;
+#[path = "moderation_protocol/sightengine.rs"]
+mod sightengine;
+#[path = "../../support/http_fixture.rs"]
+mod supplier;
+
+use acceptance::{Scratch, run, source};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap, fs, net::TcpListener, path::PathBuf, process::Command, sync::LazyLock,
+    time::Duration,
+};
+use supplier::{Fixture, Reply, Request};
+
+static BINARY: LazyLock<PathBuf> = LazyLock::new(|| {
+    artifacts::binary(
+        &artifacts::build(&[
+            "test",
+            "--no-run",
+            "--test",
+            "driver_extensions_app",
+            "--features",
+            "sms,pay,s3,content-moderation,webhook-client,redis",
+        ]),
+        "driver_extensions_app",
+    )
+});
+static VALUES: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../moderation/text.json")).unwrap());
+
+type Form = BTreeMap<String, String>;
+struct Driver {
+    name: &'static str,
+    key: &'static str,
+    secret: &'static str,
+    rotated: &'static str,
+    private: &'static str,
+    original: &'static str,
+    id: &'static str,
+    uri: &'static str,
+    reply: fn(&str, &str, &str) -> Reply,
+    verify: fn(&Request, Form, &str, &str, &str),
+}
+impl Driver {
+    fn allowed(&self) -> Value {
+        json!({"decision":"Allow","request_id":self.id,"labels":[]})
+    }
+    fn check(&self, req: &Request, text: &str, language: &str, profile: &str, secret: &str) {
+        assert_eq!(req.method, "POST");
+        assert_eq!(req.uri, self.uri);
+        assert_eq!(
+            req.header("content-type"),
+            Some("application/x-www-form-urlencoded")
+        );
+        let mut form = Form::new();
+        for part in req.body.split(|b| *b == b'&') {
+            assert!(part.contains(&b'='));
+            let (k, v) = form_urlencoded::parse(part).next().unwrap();
+            assert!(form.insert(k.into_owned(), v.into_owned()).is_none());
+        }
+        assert_eq!(
+            form.remove(if self.name == "hive" {
+                "text_data"
+            } else {
+                "text"
+            })
+            .as_deref(),
+            Some(text)
+        );
+        (self.verify)(req, form, language, profile, secret);
+    }
+    fn exercise(&self, expected: usize, cases: impl FnOnce(&mut Session<'_>)) {
+        let dir = Scratch::new(self.name);
+        let root = dir.path();
+        let supplier = Fixture::new();
+        let addr = TcpListener::bind(("127.0.0.1", 0))
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let endpoint = format!("MODERATION_FIXTURE_{}", self.name.to_ascii_uppercase());
+        let config = root.join("config.json");
+        let command = |cached: bool| {
+            let mut c = Command::new(&*BINARY);
+            c.current_dir(source())
+                .env("APP_BASE_PATH", root)
+                .env("APP_PORT", addr.port().to_string())
+                .env("APP_URL", format!("http://{addr}"))
+                .env("APP_CONFIG_CACHE", &config)
+                .env("APP_ROUTES_CACHE", root.join("routes.json"))
+                .envs([
+                    ("APP_ENV", "testing"),
+                    ("APP_DEBUG", "false"),
+                    ("APP_HOST", "127.0.0.1"),
+                    ("APP_SUPPORTED_LOCALES", ""),
+                    ("APP_DISABLED_RUNNERS", "queue,schedule"),
+                    (
+                        "APP_KEY",
+                        "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                    ),
+                    ("CACHE_STORE", "file"),
+                    ("SESSION_DRIVER", "array"),
+                    ("DRIVER_HTTP", "1"),
+                ])
+                .env(
+                    &endpoint,
+                    if cached {
+                        "http://127.0.0.1:1".to_string()
+                    } else {
+                        supplier.url()
+                    },
+                )
+                .env(self.key, if cached { self.rotated } else { self.secret });
+            if self.name == "sightengine" {
+                c.env("FIXTURE_SIGHTENGINE_USER", "local-user");
+            }
+            c
+        };
+        let artisan = |cmd: &mut Command, args: &[&str], success: bool| {
+            let out = root.join("stdout");
+            let err = root.join("stderr");
+            cmd.arg("artisan")
+                .args(args)
+                .stdout(fs::File::create(&out).unwrap())
+                .stderr(fs::File::create(&err).unwrap());
+            let status = run(cmd, 20);
+            let stdout = fs::read_to_string(out).unwrap();
+            let stderr = fs::read_to_string(err).unwrap();
+            assert!(!format!("{stdout}{stderr}").contains(self.private));
+            assert_eq!(status.success(), success, "{status} {stderr}");
+            stdout
+        };
+        let name = format!("drivers:moderation-{}", self.name);
+        let args = [name.as_str(), self.original];
+        for cached in [false, true] {
+            let (out, requests) = supplier.exchange(&[(self.reply)(self.original, "", "")], || {
+                artisan(&mut command(cached), &args, true)
+            });
+            self.check(
+                &requests[0],
+                self.original,
+                "",
+                "",
+                if cached { self.rotated } else { self.secret },
+            );
+            assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), self.allowed());
+            if !cached {
+                supplier.exchange(&[], || {
+                    for op in ["config:cache", "route:cache"] {
+                        artisan(&mut command(false), &[op], true);
+                    }
+                });
+                let cache = fs::read_to_string(&config).unwrap();
+                assert!(
+                    cache.contains(self.key)
+                        && !cache.contains(self.secret)
+                        && !cache.contains(self.rotated)
+                );
+            }
+        }
+        supplier.exchange(&[], || {
+            artisan(command(true).env(self.key, ""), &args, false)
+        });
+        let log = root.join("http.log");
+        let output = fs::File::create_new(&log).unwrap();
+        let app = http::Server::launch_with_output(
+            command(true).stderr(output.try_clone().unwrap()),
+            output.into(),
+        );
+        let mut session = Session {
+            app,
+            driver: self,
+            supplier: &supplier,
+            calls: 2,
+        };
+        cases(&mut session);
+        assert_eq!(session.calls, expected);
+        drop(session);
+        let traces = fs::read_to_string(log).unwrap();
+        for value in [self.secret, self.private, self.rotated, self.original] {
+            assert!(!traces.contains(value));
+        }
+    }
+}
+
+struct Session<'a> {
+    app: http::Server,
+    driver: &'a Driver,
+    supplier: &'a Fixture,
+    calls: usize,
+}
+impl Session<'_> {
+    fn post(
+        &mut self,
+        text: &str,
+        language: &str,
+        profile: &str,
+        status: u16,
+        send: bool,
+    ) -> Value {
+        let driver = self.driver;
+        let headers = [
+            ("X-Fixture-Language", language),
+            ("X-Fixture-Profile", profile),
+        ]
+        .into_iter()
+        .filter(|(_, v)| !v.is_empty());
+        let reply = send.then(|| (driver.reply)(text, language, profile));
+        let (response, calls) = self.supplier.exchange(reply.as_slice(), || {
+            http::request(
+                self.app.address,
+                "POST",
+                &format!("/api/drivers/moderation/{}", driver.name),
+                "application/json",
+                headers,
+                text,
+                Duration::from_secs(10),
+            )
+            .unwrap()
+        });
+        if send {
+            driver.check(&calls[0], text, language, profile, driver.rotated);
+            self.calls += 1;
+        }
+        assert!(!response.body.contains(driver.private));
+        assert_eq!(response.status(), status, "{}", response.body);
+        serde_json::from_str(&response.body).unwrap()
+    }
+    fn request(&mut self, text: &str, status: u16) -> Value {
+        self.post(text, "", "", status, true)
+    }
+    fn invalid(&mut self, text: &str, language: &str, profile: &str) {
+        let response = self.post(text, language, profile, 400, false);
+        assert!(
+            response["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("InvalidInput")
+        );
+    }
+    fn errors(&mut self, cases: &[(&str, u16, &str)]) {
+        for &(text, status, error) in cases {
+            assert_eq!(self.request(text, status), json!({"error":error}));
+        }
+    }
+}

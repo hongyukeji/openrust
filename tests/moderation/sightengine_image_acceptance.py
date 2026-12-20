@@ -21,7 +21,8 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = runpy.run_path(str(ROOT / "tests/moderation/aliyun_image_acceptance.py"))
-TEXT = runpy.run_path(str(ROOT / "tests/moderation/sightengine_text_acceptance.py"))
+TEXT = json.loads((ROOT / "tests/moderation/text.json").read_text(encoding="utf-8"))["sightengine"]
+TEXT["HTTP"] = runpy.run_path(str(ROOT / "tests/webhooks/acceptance.py"))
 ORIGIN, KEY = IMAGES["ORIGIN"], IMAGES["KEY"]
 SECRET, PRIVATE = TEXT["SECRET"], TEXT["PRIVATE"]
 MODELS = "violence,nudity-2.1,text-content-2.0"

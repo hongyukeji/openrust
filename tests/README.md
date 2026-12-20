@@ -309,3 +309,11 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 同一目标的 `recovery::` 覆盖审核任务恢复，在三种数据库上分别使用数据库队列和临时 Redis 8。运行前还需本地 `redis:8` 镜像。测试只在独占夹具中删除待处理消息、推进租约与重放载荷，保留实际调度器与独立 Worker。完整运行时不加过滤器。
 
 `reviews::` 分别在三种数据库中验证父审核和复合审核。用独占数据库的临时触发器、约束和外键模拟写入失败，实测回滚、并发幂等、人工裁决、版本撤回和清理保护。完整运行时还会执行数据库夹具拒绝非法写入与结构变更的回归。
+
+### 内容审核协议
+
+在不含开发环境配置的隔离源码中执行。文本测试使用回环供应商，检查真实 Artisan、HTTP、配置与路由缓存、密钥轮换、语言、文本长度、标签、错误和日志隐私。无需供应商账号。首次编译后同一进程复用应用，发送次数由夹具逐项核对。
+
+```sh
+./scripts/check --workflow moderation-protocol --source target/tmp/moderation-protocol/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test moderation_protocol -- --test-threads=1 --nocapture
+```

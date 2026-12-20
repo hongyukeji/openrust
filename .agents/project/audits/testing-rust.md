@@ -289,3 +289,9 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 将 `moderation/review_{storage,group}_acceptance.py` 迁至 [reviews.rs](../../../tests/acceptance/tests/external_drivers/reviews.rs) 及其 group 子模块。以 `c4d34f8bd` 为基线，macOS arm64、Rust 1.99.0，SQLite、独占 MySQL 8.4.13、PostgreSQL 18.7 同一应用，新旧各通过 6/6。覆盖九项迁移与两步回滚重跑、并发创建与记录、裁决冲突、撤回竞争、清理幂等、版本与隐私检查。通过临时触发器、约束或外键阻断写入，核对真实回滚后状态。未调用外部服务。
 
 删除旧入口后完整 external_drivers 20/20（156.01 秒），四个目标分别通过两项数据库夹具拒绝非法写入和结构变更回归。独立套件格式、全功能严格 Clippy、最低工具链锁定编译和全仓最终检查通过。原清单余 89 个，另有新增 Admin 文件。
+
+### Hive 和 Sightengine 文本审核（2026-12-20）
+
+基线 `fc4b1af1d`，两份文本脚本迁至 [moderation_protocol](../../../tests/acceptance/tests/moderation_protocol.rs)。macOS arm64、Rust 1.99.0，固定同一份含 S3 的 driver_extensions_app，新旧 2/2，删除旧入口后 2/2。真实 Artisan 和 HTTP 核对 Hive 18 次、Sightengine 19 次本机请求的表单、身份、轮换、规则和 ML、语言、UTF-16 与 Unicode 边界、风险标签和部分覆盖、拒绝跳转、限流、超时、空密钥和日志隐私。Sightengine 置信度最大值以实际返回的整数 1 做整份 JSON 比较。
+
+两个仍使用共享常量的图片脚本从 text.json 读取夹具，删除文本脚本前后分别 2/2，含隔离 SeaweedFS 的私有对象和版本，未启用外接私有 CA 或真实审核服务。独立套件格式、严格 Clippy、全功能锁定编译和全仓最终检查通过。并行构建曾触发 32 GB 停线，守卫清理后恢复并复用统一功能组合。原清单余 87 个，另有新增 Admin 文件。

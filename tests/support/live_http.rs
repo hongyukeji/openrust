@@ -13,6 +13,10 @@ pub struct Server {
 
 impl Server {
     pub fn launch(command: &mut Command) -> Self {
+        Self::launch_with_output(command, Stdio::null())
+    }
+
+    pub fn launch_with_output(command: &mut Command, output: Stdio) -> Self {
         // 预先缓存过配置时，必须使用写入缓存的同一个端口。
         let port = command
             .get_envs()
@@ -27,7 +31,7 @@ impl Server {
             .env("APP_HOST", "127.0.0.1")
             .env("APP_URL", format!("http://{address}"))
             .env("APP_PORT", address.port().to_string())
-            .stdout(Stdio::null())
+            .stdout(output)
             .spawn()
             .unwrap();
         let mut server = Self { child, address };

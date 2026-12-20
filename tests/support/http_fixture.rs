@@ -28,7 +28,9 @@ impl Reply {
     }
     fn write(&self, mut stream: TcpStream) {
         thread::sleep(self.delay);
-        let redirect = if self.code == 307 {
+        let redirect = if self.code == 302 {
+            "Location: /unexpected\r\n".to_owned()
+        } else if self.code == 307 {
             format!(
                 "Location: http://{}/never\r\n",
                 stream.local_addr().unwrap()

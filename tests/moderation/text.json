@@ -1,0 +1,16 @@
+{
+  "hive": {
+    "CURRENT": "hive-private-test-token",
+    "PRIVATE": "hive-hidden-matched-value",
+    "CLASSES": [
+      "hate",
+      "spam",
+      "violence"
+    ],
+    "PROJECT": 48172
+  },
+  "sightengine": {
+    "SECRET": "sightengine-local-only-secret+/",
+    "PRIVATE": "provider-response-private-matched-word"
+  }
+}
