@@ -347,3 +347,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `media::video::review::remote::association::early::` 逐库运行 20 种提前回调场景，三家供应商共 60 项。覆盖自动唤醒、Redis 恢复、本地退避和进度通知中断的全部有效开关组合。支持筛选 `sightengine_redis::`、`tencent_fragment::`、`aliyun_auto::` 等。Redis 队列由临时 Redis 8 提供，也可设置 `TEST_MODERATION_REDIS_SERVER` 为 Redis 8 可执行文件启动无持久化的临时服务。默认数据库队列不启动 Redis。回调可选上面的私有 CA 入口，所有测试均使用本机供应商夹具。
 
 独立套件 `webhook_protocol` 用真实 Webhook Client 与 Server 应用验证重复发布、原始字节验签、配置缓存和密钥轮换。筛选 `worker_` 运行三库独立签名任务，`receiver::` 验证原始请求头、请求大小边界、存储中断、作用域、异常记录和队列消费。MySQL 与 PostgreSQL 仅使用独立的 Docker 临时库。
+
+在 `webhook_protocol` 中筛选 `verified::` 运行多进程共享配额、队列限流及互斥锁验收。`verified::database::` 和 `verified::redis::` 分别使用数据库和独立 Redis 8 缓存，各含 SQLite、MySQL、PostgreSQL 数据库队列。

@@ -220,3 +220,8 @@ fn worker_postgres() {
 
 #[path = "webhook_protocol/receiver.rs"]
 mod receiver;
+
+#[path = "../../support/redis_service.rs"]
+pub mod redis_service;
+#[path = "webhook_protocol/verified.rs"]
+mod verified;

@@ -375,3 +375,9 @@ SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧、新各 9/9。私有 CA 的 Nginx �
 [webhook_protocol](../../../tests/acceptance/tests/webhook_protocol.rs)、[primitive](../../../tests/acceptance/tests/webhook_protocol/primitive.rs) 和 [receiver](../../../tests/acceptance/tests/webhook_protocol/receiver.rs) 复用同一份 webhooks_app（webhook-client、webhook-server、redis、s3）。检查重复发布保留定制、缓存不含密钥、轮换、原始字节验签、重复头、超时及超限、独立 Worker 凭据。三库各 28 个真实 HTTP 请求、6 个接收 Worker，覆盖非 UTF-8 头、派发和存储错误、异常记录和范围隔离。故障注入仅允许本次临时库内 webhook_calls 和指定故障表互换名称。
 
 macOS arm64，SQLite、MySQL 8.4.13、PostgreSQL 18.7。旧入口 7/7，Rust 含数据库夹具两条拒绝回归 9/9，删去 worker_acceptance.py、receiver_acceptance.py 后复跑 9/9。acceptance.py 仅保留其他入口依赖的参数解析和服务器启停。精简后 SQLite routes_acceptance.py 通过，其中公开路由及控制器执行 148 个真实 HTTP 请求和 89 个独立 Worker。原清单余 66 个。独立套件 Rust 1.99.0 全功能锁定编译、格式、严格 Clippy 与全仓最终检查通过。未向外部目标投递。
+
+### Webhook 跨进程配额与队列互斥（2026-12-21）
+
+[verified](../../../tests/acceptance/tests/webhook_protocol/verified.rs) 使用四个独立 HTTP 进程与相同的临时数据库，验证配置修订共享配额、范围和接收配置隔离、未通过验签和忽略请求不占用额度，以及缓存不可用时的失败路径。并发 9 次有效请求，初始请求已占 1 个名额，余 2 个成功、7 个返回 429，核对 Retry-After、23 个观测结果和 5 条收件记录。每组通过 5 次接收 Worker 和 6 次限流及互斥 Worker，检查释放后的尝试次数、可用时间、处理租约和唤醒收尾。
+
+SQLite、MySQL 8.4.13、PostgreSQL 18.7 的数据库队列分别组合数据库缓存与 Redis 8。原 verified_rate_acceptance.py 6/6，Rust 6/6，移除旧入口后 webhook_protocol 全部 15/15。macOS arm64，Rust 1.99.0 独立锁定全功能编译、格式、严格 Clippy、全仓最终检查通过。原清单余 65 个。多进程均在本机，不含跨主机部署。
