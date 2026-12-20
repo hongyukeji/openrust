@@ -208,6 +208,24 @@ impl Database {
         }
     }
 
+    /// 在本夹具的 users 写入点制造失败，验证重置令牌和密码处于同一事务。
+    pub fn reject_password_updates(&self, active: bool) {
+        match (self.driver, active) {
+            ("sqlite", true) => self.write("CREATE TRIGGER reject_reset BEFORE UPDATE OF password ON users BEGIN SELECT RAISE(ABORT, 'fixture'); END"),
+            ("mysql", true) => self.write("CREATE TRIGGER reject_reset BEFORE UPDATE ON users FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture'"),
+            ("pgsql", true) => {
+                self.write("CREATE FUNCTION reset_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture'; END; $$");
+                self.write("CREATE TRIGGER reject_reset BEFORE UPDATE OF password ON users FOR EACH ROW EXECUTE FUNCTION reset_failure()");
+            }
+            ("pgsql", false) => {
+                self.write("DROP TRIGGER reject_reset ON users");
+                self.write("DROP FUNCTION reset_failure()");
+            }
+            ("sqlite" | "mysql", false) => self.write("DROP TRIGGER reject_reset"),
+            _ => unreachable!()
+        }
+    }
+
     fn write(&self, sql: &str) {
         if let Some((id, _)) = &self.external {
             self.execute_external(id, sql);

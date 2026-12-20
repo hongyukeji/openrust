@@ -76,7 +76,11 @@ impl Terminal {
         }
     }
     pub fn restored(&self) {
-        assert_eq!(attributes(&self.slave), self.original, "终端属性未恢复");
+        self.restored_at(&self.slave);
+    }
+
+    pub fn restored_at(&self, end: &File) {
+        assert_eq!(attributes(end), self.original, "终端属性未恢复");
     }
 }
 

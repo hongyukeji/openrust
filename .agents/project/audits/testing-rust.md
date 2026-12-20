@@ -461,3 +461,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - 基于 `83b6a8c62`，用 [artisan_dev](../../../tests/README.md#artisan-开发终端与-pail) 替代 artisan_dev_windows、artisan_pail_dev、pail_auth_http 三个 Python 入口。原有 Windows Job 和信号用例通过。旧 Pail 在守卫启动的新进程组下继承了忽略 Ctrl+C 的标记，首次关停超时。在隔离启动器中恢复 Ctrl+C 后，原 SQLite、MySQL 访客异常与 MySQL dev 均通过。Rust 使用独立控制台与信号发送进程，沿用原超时。首轮 Worker 未暂停，改用原场景的数据库缓存跨进程共享暂停标记后通过。
 - 原生 Windows 11 x64、Rust 1.99、SQLite 与隔离 MySQL 8.4.13。核对增量同步的 SHA-256 和移除清单并刷新测试源码，重新编译后 7/7（46.99 秒，含两个夹具拒绝测试）。覆盖 Ctrl+C、Ctrl+Break、独立控制台后代回收、禁止重启退出码 9、真实 HTTP、队列、日志和恢复。Windows 严格 Clippy 通过。发布脚本不再加载测试源码，实测其 verify_http 在调试应用下静态探针、维护恢复、Ctrl+C 后退出码 0。未重新打包独立发行物，未跑 Windows ARM64 或 Linux。
 - macOS ARM64 同目标 7/7（142.02 秒，含首次编译）。独立验收包格式、严格 Clippy、Rust 1.99 全功能锁定测试编译和全仓最终检查通过。原 142 个测试文件余 43 个，另有并行新增的 Admin 测试。
+
+### Admin 管理员凭据恢复（2026-12-21）
+
+- [运行方法](../../../tests/README.md#admin-凭据恢复)。在 `7a0492a42` 下，旧 password.py 的 SQLite、隔离 MySQL 8.4.13、PostgreSQL 18.7 和外部认证接管均通过。Rust 在控制会话退出后首次通过从端读取属性遇到 macOS ENOTTY，恢复原先从主端比对完整属性的检查。输入前仍检查从端 ECHO，逐段检查凭据未泄露。
+- Rust 1.99 实测 6/6（含两个数据库夹具拒绝测试）。覆盖无交互与管道拒绝、取消、非管理员和停用、令牌占用、更新触发器故障下事务回滚、同时确认导致旧操作失效、两实例会话撤销、新旧密码登录与审计。在 pail 组合复跑 artisan_entry 的四项终端测试，artisan_dev 7/7。同步 `fec16149c` 团队任务与新迁移后再次实测 6/6。独立验收包格式、全功能严格 Clippy、Rust 1.99 锁定测试编译及全仓最终检查通过。本批 PTY 仅实测 macOS ARM64。原清单余 42 个，另有并行新增的 Admin 测试。

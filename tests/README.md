@@ -412,3 +412,11 @@ Windows 原生运行同一目标，要求 Windows 控制台、curl、Python 3 �
 ```sh
 ./scripts/check --workflow admin-publish --source target/tmp/admin-publish/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --test admin_generator_keys --test admin_publish -- --test-threads=1 --nocapture
 ```
+
+## Admin 凭据恢复
+
+Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属性和并发重置。使用独立 SQLite、MySQL 和 PostgreSQL，在撤销令牌后注入密码更新失败，再用两个 HTTP 实例核对会话失效、密码替换和审计。另验外部认证接管。
+
+```sh
+./scripts/check --workflow admin-password --source target/tmp/admin-password/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_password -- --test-threads=1
+```
