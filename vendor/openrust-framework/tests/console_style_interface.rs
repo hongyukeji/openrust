@@ -455,3 +455,13 @@ fn style_interface_live_driver() {
     }
     std::process::exit(status);
 }
+
+#[cfg(unix)]
+#[path = "support/terminal/questions.rs"]
+mod tty_questions;
+
+#[cfg(unix)]
+#[test]
+fn questions_terminal_preserves_input_and_attributes() {
+    tty_questions::exercise("style_interface_live_driver", false);
+}

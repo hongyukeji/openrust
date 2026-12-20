@@ -91,3 +91,11 @@
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test blade -- --test-threads=1 --nocapture
 ```
+
+### Artisan 真实终端
+
+在 Unix 主机的独立伪终端中检查树形输出、进度动画、分区编辑器、样式、动态接口和标准错误流。每个测试通过当前测试二进制启动原有 Artisan 子进程，保留固定样本及取消后的终端属性检查。加 `--nocapture` 可在守卫日志中读取逐例 JSON。Windows 控制台仍按原生专项验收。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust-framework --test console_tree_helpers --test console_progress_tutorial --test console_section_editors --test console_style_questions --test console_style_interface --test console_error_style --no-fail-fast -- --nocapture
+```

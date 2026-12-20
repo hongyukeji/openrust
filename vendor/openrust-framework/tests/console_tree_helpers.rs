@@ -833,3 +833,44 @@ fn rendering_validates_generator_keys_after_the_root_is_written() {
         assert_eq!(output.stdout, c["output"].as_str().unwrap());
     }
 }
+
+#[cfg(unix)]
+#[path = "support/terminal/pty.rs"]
+mod pty;
+
+#[cfg(unix)]
+#[test]
+fn tree_terminal_preserves_physical_bytes_and_attributes() {
+    use pty::{Driver, Terminal, drain};
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../.agents/project/audits/artisan-tutorial/tree-pty-oracle.json"
+    ))
+    .unwrap();
+    assert!(!cases.is_empty());
+    let mut results = Vec::new();
+    for case in cases {
+        let mut tty = Terminal::new(80);
+        let mut child = Driver(
+            tty.command("tree_console_cli_driver")
+                .env("TREE_CASE", case.to_string())
+                .stdout(tty.slave.try_clone().unwrap())
+                .stderr(tty.slave.try_clone().unwrap())
+                .spawn()
+                .unwrap(),
+        );
+        let mut data = Vec::new();
+        let status = child.finish(12, |_| drain(&mut tty.master, &mut data));
+        let text = String::from_utf8(data).unwrap();
+        assert_eq!(status, 0, "{case} {text}");
+        let (_, output) = text.split_once("TREE_BEGIN").unwrap();
+        let (body, metadata) = output.rsplit_once("TREE_META").unwrap();
+        assert_eq!(body, case["payload"], "{case}");
+        assert_eq!(
+            serde_json::from_str::<Value>(metadata).unwrap(),
+            case["meta"]
+        );
+        tty.restored();
+        results.push(serde_json::json!({"mode":case["mode"],"shape":case["shape"],"error":case["error"],"exitcode":status,"termios_restored":true,"passed":true}));
+    }
+    println!("{}", serde_json::json!({"passed":true,"cases":results}));
+}

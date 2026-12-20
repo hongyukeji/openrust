@@ -78,14 +78,26 @@ fn register_case(case: Value) -> Result<(), ConsoleError> {
 fn register() -> Result<(), ConsoleError> {
     register_case(serde_json::from_str(&std::env::var("SECTION_EDITOR_CASE").unwrap()).unwrap())
 }
+// 固定向量使用英语，独立框架应用不加载骨架的 config/app.rs。
+fn editor_application(root: std::path::PathBuf, routes: Routing) -> Application {
+    use openrust::contracts::foundation::Application as _;
+    Application::configure_at(root)
+        .with_route_files(routes)
+        .booting(|app| {
+            app.config()?.set("app.locale", serde_json::json!("en"))?;
+            Ok(())
+        })
+        .create()
+}
+
 #[test]
 #[ignore = "由真实终端编辑器验收脚本驱动"]
 fn section_editor_cli_fixture() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let mut app =
-        Application::configure_at(std::env::var_os("SECTION_EDITOR_ROOT").unwrap().into())
-            .with_route_files(Routing::default().commands(register))
-            .create();
+    let mut app = editor_application(
+        std::env::var_os("SECTION_EDITOR_ROOT").unwrap().into(),
+        Routing::default().commands(register),
+    );
     runtime.block_on(app.boot()).unwrap();
     let case: Value = serde_json::from_str(&std::env::var("SECTION_EDITOR_CASE").unwrap()).unwrap();
     let args = [
@@ -206,9 +218,10 @@ async fn real_http_multiline_default_json_failure_then_recovery() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure_at(root.path().into())
-        .with_route_files(Routing::default().commands(register_http).web(routes))
-        .create();
+    let app = editor_application(
+        root.path().into(),
+        Routing::default().commands(register_http).web(routes),
+    );
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -248,4 +261,77 @@ async fn real_http_multiline_default_json_failure_then_recovery() {
     }
     server.abort();
     let _ = server.await;
+}
+
+#[cfg(unix)]
+#[path = "support/terminal/interactive.rs"]
+mod interactive;
+
+#[cfg(unix)]
+#[test]
+fn section_editor_terminal_matches_fixed_output_and_restores_interrupts() {
+    use interactive::Session;
+    use rustix::termios::{LocalModes, tcgetattr};
+    use serde_json::json;
+    use std::{thread, time::Duration};
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../.agents/project/audits/artisan-tutorial/section-editor-oracle.json"
+    ))
+    .unwrap();
+    assert_eq!(cases.len(), 33);
+    let mut results = Vec::new();
+    for (index, case) in cases.iter().enumerate() {
+        let app = tempfile::tempdir().unwrap();
+        let mut s = Session::start("section_editor_cli_fixture", false, |cmd| {
+            cmd.env("SECTION_EDITOR_ROOT", app.path())
+                .env("SECTION_EDITOR_CASE", case.to_string())
+                .env_remove("SECTION_EDITOR_PROBE_RELEASE");
+        });
+        s.wait_for(|o| o.stdout.windows(3).any(|p| p == b" > "));
+        thread::sleep(Duration::from_millis(100));
+        s.send(case["keys"].as_str().unwrap());
+        let output = s.finish(0);
+        let err = String::from_utf8(output.stderr).unwrap();
+        let line = err
+            .split_once("SECTION_EDITOR_META:")
+            .unwrap()
+            .1
+            .lines()
+            .next()
+            .unwrap();
+        let meta: Value = serde_json::from_str(line).unwrap();
+        assert_eq!(meta, case["metadata"], "#{index}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        let stdout = text.strip_prefix("\nrunning 1 test\n").unwrap_or(&text);
+        let exact = stdout == case["output"];
+        // 多行编辑器的重绘取决于终端，沿用固定向量对选择区和最终答案的独立断言。
+        assert!(exact || case["kind"] == "multi", "#{index} {stdout:?}");
+        results.push(json!({"index":index,"kind":case["kind"],"passed":true,"exact_stdout":exact,"metadata":meta}));
+    }
+    let app = tempfile::tempdir().unwrap();
+    let release = app.path().join("release-probe");
+    let case =
+        json!({"kind":"complete","default":"Guest","values":["Ada","Adam"],"decorated":true});
+    let mut s = Session::start("section_editor_cli_fixture", false, |cmd| {
+        cmd.env("SECTION_EDITOR_ROOT", app.path())
+            .env("SECTION_EDITOR_CASE", case.to_string())
+            .env("SECTION_EDITOR_PROBE_RELEASE", &release);
+    });
+    s.wait_for(|o| o.stdout.windows(3).any(|p| p == b" > "));
+    thread::sleep(Duration::from_millis(100));
+    assert!(
+        !tcgetattr(&s.tty.slave)
+            .unwrap()
+            .local_modes
+            .contains(LocalModes::ICANON)
+    );
+    s.send("\x03");
+    s.wait_for(|o| String::from_utf8_lossy(&o.stderr).contains("SECTION_EDITOR_STATUS:130"));
+    s.tty.restored();
+    std::fs::write(release, []).unwrap();
+    s.finish(130);
+    println!(
+        "{}",
+        json!({"cases":cases.len(),"results":results,"failures":[],"native_cleanup":{"passed":true,"exitcode":130,"restored_terminal":true}})
+    );
 }

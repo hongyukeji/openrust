@@ -935,3 +935,166 @@ async fn nan_constructor_redraw_matches_fixed_source() {
     })
     .await;
 }
+
+#[cfg(unix)]
+#[path = "support/terminal/pty.rs"]
+mod pty;
+
+#[cfg(unix)]
+mod terminal {
+    use super::pty::{Driver, Terminal, drain};
+    use std::process::Stdio;
+
+    fn run(
+        width: u16,
+        arguments: &[&str],
+        term: &str,
+        color: &str,
+        no_color: bool,
+        pipe: bool,
+    ) -> (String, String) {
+        let root = tempfile::tempdir().unwrap();
+        let mut out = Terminal::new(width);
+        let mut err = Terminal::new(width);
+        let mut cmd = out.command("progress_cli_fixture");
+        cmd.env("COLUMNS", width.to_string())
+            .env("TERM", term)
+            .env("COLORTERM", color)
+            .env("PROGRESS_ROOT", root.path())
+            .env(
+                "PROGRESS_ARGUMENTS",
+                serde_json::to_string(arguments).unwrap(),
+            )
+            .stdout(out.slave.try_clone().unwrap())
+            .stderr(err.slave.try_clone().unwrap());
+        if no_color {
+            cmd.env("NO_COLOR", "1");
+        }
+        if pipe {
+            cmd.stdin(Stdio::null());
+        }
+        let mut child = Driver(cmd.spawn().unwrap());
+        let (mut table, mut progress) = (Vec::new(), Vec::new());
+        let status = child.finish(10, |_| {
+            drain(&mut out.master, &mut table);
+            drain(&mut err.master, &mut progress);
+        });
+        assert_eq!(status, 0, "{}", String::from_utf8_lossy(&progress));
+        out.restored();
+        err.restored();
+        let normalize = |bytes| String::from_utf8(bytes).unwrap().replace("\r\n", "\n");
+        let text = normalize(table);
+        (
+            text.strip_prefix("\nrunning 1 test\n")
+                .unwrap_or(&text)
+                .to_owned(),
+            normalize(progress),
+        )
+    }
+
+    #[test]
+    fn progress_and_table_use_independent_terminals() {
+        for (width, flag) in [(24, None), (80, None), (24, Some("-q")), (24, Some("-n"))] {
+            let mut args = vec!["progress:terminal"];
+            args.extend(flag);
+            let (table, progress) = run(width, &args, "xterm-256color", "", false, false);
+            if flag == Some("-q") {
+                assert!(table.is_empty() && progress.is_empty());
+                continue;
+            }
+            let cells: Vec<Vec<_>> = table
+                .lines()
+                .filter(|line| line.starts_with('│'))
+                .map(|line| {
+                    line.strip_prefix('│')
+                        .unwrap()
+                        .strip_suffix('│')
+                        .unwrap()
+                        .split('┆')
+                        .map(str::trim)
+                        .collect()
+                })
+                .collect();
+            let mut expected = vec![["Name", "Status"]];
+            if width == 24 {
+                expected.extend([["中文", "First second"], ["", "third fourth"]]);
+            } else {
+                expected.push(["中文", "First second third fourth"]);
+            }
+            expected.push(["", "Next"]);
+            assert_eq!(cells, expected, "{table}");
+            assert!(!table.contains('\x1b') && !table.contains("Import"));
+            if flag == Some("-n") {
+                assert_eq!(progress, "Import\nImport\n");
+            } else {
+                assert!(
+                    progress.contains("\x1b[2K") && progress.matches("Import").count() >= 2,
+                    "{progress}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn presentation_checks_color_levels_and_silence() {
+        let cmd = "presentation:terminal";
+        let strip = regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap();
+        let term = "xterm-256color";
+        for (args, mode, color, pipe, prefix, extra) in [
+            (
+                vec![cmd],
+                term,
+                "truecolor",
+                false,
+                "\x1b[38;2;18;52;86m",
+                "",
+            ),
+            (vec![cmd, "-v"], term, "", false, "\x1b[38;5;", "one\n"),
+            (
+                vec!["-v", cmd, "-v"],
+                "xterm",
+                "",
+                false,
+                "\x1b[3",
+                "one\ntwo\n",
+            ),
+            (
+                vec!["-v", cmd, "-vv"],
+                term,
+                "",
+                true,
+                "",
+                "one\ntwo\nthree\n",
+            ),
+        ] {
+            let (out, err) = run(80, &args, mode, color, pipe, pipe);
+            let interactive = !pipe;
+            assert!(
+                out.starts_with(&format!("interactive={interactive}\n{prefix}")),
+                "{out:?}"
+            );
+            if prefix.is_empty() {
+                assert!(!out.contains('\x1b') && !err.contains('\x1b'));
+            }
+            if mode == "xterm" {
+                assert!(!out.contains("38;") && !out.contains("48;"));
+            }
+            assert_eq!(
+                strip.replace_all(&out, ""),
+                format!("interactive={interactive}\nABC<fg=red>user</>\n")
+            );
+            assert_eq!(
+                strip.replace_all(&err, ""),
+                format!("● title\n  first\n\n  third\n■ error\n{extra}")
+            );
+        }
+        assert_eq!(
+            run(80, &[cmd, "-q"], term, "", true, false),
+            (String::new(), "■ error\n".into())
+        );
+        assert_eq!(
+            run(80, &[cmd, "--silent"], term, "", false, false),
+            (String::new(), String::new())
+        );
+    }
+}
