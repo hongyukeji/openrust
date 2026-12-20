@@ -24,8 +24,12 @@ pub(crate) async fn exists(article: i64) -> DatabaseResult<bool> {
         .await
 }
 
-fn matching(search: &str) -> DatabaseResult<Builder<'static>> {
-    let query = published()?;
+fn matching(search: &str, bookmarks: Option<i64>) -> DatabaseResult<Builder<'static>> {
+    let mut query = published()?;
+    if let Some(user) = bookmarks {
+        let mut saved = super::reactions::bookmarks(user)?;
+        query = query.where_in_sub("article_id", &mut saved)?;
+    }
     if search.is_empty() {
         return Ok(query);
     }
@@ -43,8 +47,13 @@ fn matching(search: &str) -> DatabaseResult<Builder<'static>> {
     ))
 }
 
-pub(crate) async fn page(search: &str, offset: u64, limit: u64) -> DatabaseResult<Vec<Row>> {
-    matching(search)?
+pub(crate) async fn page(
+    search: &str,
+    bookmarks: Option<i64>,
+    offset: u64,
+    limit: u64,
+) -> DatabaseResult<Vec<Row>> {
+    matching(search, bookmarks)?
         .select([
             "article_id",
             "title",
@@ -88,8 +97,8 @@ pub(crate) async fn archive(article: i64) -> DatabaseResult<u64> {
         .await
 }
 
-pub(crate) async fn count(search: &str) -> DatabaseResult<u64> {
-    matching(search)?.count().await
+pub(crate) async fn count(search: &str, bookmarks: Option<i64>) -> DatabaseResult<u64> {
+    matching(search, bookmarks)?.count().await
 }
 
 // 每轮按主键推进，撤权或版本冲突的预约不能阻挡后面的稿件。

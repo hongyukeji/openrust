@@ -31,7 +31,7 @@ fn search(request: &Request) -> Result<String, HttpError> {
         .ok_or_else(|| openrust::abort(422).into())
 }
 
-fn article(request: &Request) -> Result<i64, HttpError> {
+pub(super) fn article(request: &Request) -> Result<i64, HttpError> {
     request
         .route("article")
         .and_then(|s| s.parse::<i64>().ok())
@@ -46,7 +46,7 @@ fn fresh(response: Response) -> Response {
 pub(crate) fn list(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let search = search(request)?;
-        let (items, meta) = publications::page(page(request)?, &search).await?;
+        let (items, meta) = publications::page(page(request)?, &search, None).await?;
         Ok(fresh(Response::json(
             StatusCode::OK,
             ApiResult::success(items).with_meta(meta),
@@ -65,36 +65,55 @@ pub(crate) fn read(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 }
 
 pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(list_page(request, None))
+}
+
+pub(crate) fn bookmarks(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let search = search(request)?;
-        let (items, meta) = publications::page(page(request)?, &search).await?;
-        let suffix = if search.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "&{}",
-                Arr::query(&json!({"search":search})).map_err(|_| openrust::abort(422))?
-            )
-        };
-        let label = Lang::get("blog::public.search", &Default::default(), None)?;
-        let empty = Lang::get("blog::public.empty", &Default::default(), None)?;
-        let data = json!({"items":items,"previous":meta.page-1,"next": if meta.page<meta.total_pages {meta.page+1} else {0},
-            "search":search,"suffix":suffix,"label":label,"empty":empty,"noResults":items.is_empty()});
-        Ok(fresh(
-            Response::view(
-                StatusCode::OK,
-                view("blog::index", data),
-                HeaderMap::new(),
-                request,
-            )
-            .await?,
-        ))
+        let user = super::reactions::reader(request)
+            .await?
+            .ok_or_else(|| openrust::abort(401))?;
+        list_page(request, Some(user)).await
     })
+}
+
+async fn list_page(request: &mut Request, bookmarks: Option<i64>) -> Result<Response, HttpError> {
+    let search = search(request)?;
+    let (items, meta) = publications::page(page(request)?, &search, bookmarks).await?;
+    let heading = if bookmarks.is_some() {
+        Lang::get("blog::public.bookmarks", &Default::default(), None)?
+    } else {
+        String::new()
+    };
+    let suffix = if search.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "&{}",
+            Arr::query(&json!({"search":search})).map_err(|_| openrust::abort(422))?
+        )
+    };
+    let label = Lang::get("blog::public.search", &Default::default(), None)?;
+    let empty = Lang::get("blog::public.empty", &Default::default(), None)?;
+    let data = json!({"heading":heading,"items":items,"previous":meta.page-1,"next": if meta.page<meta.total_pages {meta.page+1} else {0},
+            "search":search,"suffix":suffix,"label":label,"empty":empty,"noResults":items.is_empty()});
+    Ok(fresh(
+        Response::view(
+            StatusCode::OK,
+            view("blog::index", data),
+            HeaderMap::new(),
+            request,
+        )
+        .await?,
+    ))
 }
 
 pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let item = publications::detail(article(request)?).await?;
+        let id = article(request)?;
+        let mut item = publications::detail(id).await?;
+        item["reactions"] =
+            super::reactions::details(id, super::reactions::reader(request).await?).await?;
         Ok(fresh(
             Response::view(
                 StatusCode::OK,

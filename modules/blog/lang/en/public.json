@@ -1,4 +1,10 @@
 {
   "search": "Search",
-  "empty": "No published articles found."
+  "empty": "No published articles found.",
+  "like": "Like",
+  "unlike": "Unlike",
+  "bookmark": "Bookmark",
+  "remove": "Remove bookmark",
+  "bookmarks": "My bookmarks",
+  "likes": "Likes"
 }

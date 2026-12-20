@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-03.05、03.06 读者收藏与点赞 {#blog-reactions}
+
+基线 `b900431b7` 加本批。核对 [Mastodon 收藏](https://github.com/mastodon/mastodon/blob/main/app/controllers/api/v1/statuses/bookmarks_controller.rb)和[点赞](https://github.com/mastodon/mastodon/blob/main/app/controllers/api/v1/statuses/favourites_controller.rb)的独立操作。使用应用会话、CSRF、Throttle、Blade 与主库发布范围查询。收藏可私下检索，点赞公开合计，唯一约束覆盖文章、动作、账号。显式添加或取消，写入事务重查公开状态。升级时执行 `./artisan module:migrate Blog --force` 创建 `blog_reactions`。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_reactions_ -- --test-threads=1 --nocapture`，另经 `scripts/fixtures/{mysql,postgres}_acceptance.py` 复跑。SQLite、MySQL、PostgreSQL 每库 2 项退出 0。真实 Artisan 迁移、定向回滚和两次模块迁移验证旁表记录保留，两个 HTTP 进程分别关闭和开启访客 API。
+- Chromium 390/1280。账号 1 创建文章，账号 2 审核。公开前后及撤稿后写入分别 404、303、404。匿名只见点赞总数，匿名写入和私人列表 401，无 CSRF 403，非法类型或状态 422。手机收藏、取消、两副本并发重复添加，另一账号看不到收藏。两人点赞后重复取消只减一人。私有改稿不替换收藏摘要，撤稿立即不可见。永久删除另一记录后数据库仅保留原文章两条互动，分别属于不同读者。
+- 同清单 `--test admin_links blog_ -- --test-threads=1` SQLite 9 项，`modules/blog/tests/reviews.py <binary> sqlite --browser` 含预约、撤权、两进程同时执行、通知、访客读与撤稿，验收 crate 格式和严格 Clippy、全仓 `--final-checks` 均退出 0。三语内容、构建、根和 /docs/ 链接导航、五篇模块页桌面和窄屏复验通过。见 `target/tmp/admin-relations/{reactions228b-*,allBlog228-sqlite,schedule228-sqlite,strict-merged228,docs228}.log`。未验跨主机、真机、热点文章压测、互动通知与订阅。
+
 ## 2026-12-21 BLOG-02.06 自动保存及冲突保稿 {#blog-autosave}
 
 基线 `01873b2e6` 加本批。参考 [WordPress 按作者暂存](https://developer.wordpress.org/reference/functions/wp_create_post_autosave/)，使用框架 Cache 和现有版本锁。仅会话端开启 `Resource::AUTOSAVE_FIELDS`，新建要求 create，编辑要求 view、update 和行范围，均需 view_any。每次重新检查字段权限。键区分资源、用户、记录和页面随机值。浏览器会话存储仅保存定位符，缓存保留上限 24 小时，正文白名单 JSON 上限 512 KiB。正式保存、主动丢弃都会清理，暂存不产生正式版本。

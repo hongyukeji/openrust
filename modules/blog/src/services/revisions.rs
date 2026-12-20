@@ -83,6 +83,7 @@ pub(crate) async fn save(change: &Change) -> Result<(), HttpError> {
         return Ok(());
     }
     if matches!(change.operation, Operation::Delete | Operation::ForceDelete) {
+        crate::repositories::reactions::remove(change.id).await?;
         revisions::remove(change.id).await?;
         Ok(())
     } else {

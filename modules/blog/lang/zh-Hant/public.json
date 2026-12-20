@@ -1,4 +1,10 @@
 {
   "search": "搜尋",
-  "empty": "找不到已發布的文章。"
+  "empty": "找不到已發布的文章。",
+  "like": "按讚",
+  "unlike": "收回讚",
+  "bookmark": "收藏",
+  "remove": "取消收藏",
+  "bookmarks": "我的收藏",
+  "likes": "讚數"
 }

@@ -14,6 +14,8 @@
         article+article{border-top:1px solid #d4ddda}
         p{white-space:pre-wrap}
         .summary{color:#536769}
+        .reactions{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;border-top:1px solid #cad7db;padding:1rem 0}
+        button{font:inherit;background:#156353;color:white;border:none;border-radius:.35rem;padding:.3rem .85rem;cursor:pointer}
     </style>
 </head>
 <body>
@@ -26,6 +28,30 @@
     @if ($summary)<p class="summary">{{ $summary }}</p>@endif
     <p>{{ $content }}</p>
 </article>
+<div class="reactions">
+    <span>{{ $reactions['labels']['likes'] }} {{ $reactions['likes'] }}</span>
+    @if ($reactions['member'])
+    <form method="post" action="{{ request()->getBaseUrl() }}{{ route('blog.reactions', ['article' => $id], false) }}">
+        @csrf
+        <input type="hidden" name="kind" value="like">
+        @if ($reactions['liked'])
+        <button name="enabled" value="0">{{ $reactions['labels']['unlike'] }}</button>
+        @else
+        <button name="enabled" value="1">{{ $reactions['labels']['like'] }}</button>
+        @endif
+    </form>
+    <form method="post" action="{{ request()->getBaseUrl() }}{{ route('blog.reactions', ['article' => $id], false) }}">
+        @csrf
+        <input type="hidden" name="kind" value="bookmark">
+        @if ($reactions['saved'])
+        <button name="enabled" value="0">{{ $reactions['labels']['remove'] }}</button>
+        @else
+        <button name="enabled" value="1">{{ $reactions['labels']['bookmark'] }}</button>
+        @endif
+    </form>
+    <a href="{{ request()->getBaseUrl() }}{{ route('blog.bookmarks', [], false) }}">{{ $reactions['labels']['bookmarks'] }}</a>
+    @endif
+</div>
 </main>
 </body>
 </html>

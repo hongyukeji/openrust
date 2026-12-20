@@ -1,4 +1,10 @@
 {
   "search": "搜索",
-  "empty": "没有找到已发布的文章。"
+  "empty": "没有找到已发布的文章。",
+  "like": "点赞",
+  "unlike": "取消点赞",
+  "bookmark": "收藏",
+  "remove": "取消收藏",
+  "bookmarks": "我的收藏",
+  "likes": "点赞数"
 }

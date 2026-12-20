@@ -208,6 +208,29 @@ fn blog_tag_merge_rolls_back_a_failed_pivot_write() {
 }
 
 #[test]
+fn blog_reactions_only_on_published_articles() {
+    two_replicas(
+        "blog-reactions",
+        "tests/admin/blog_reactions.mjs",
+        |db| {
+            db.fixture_write("INSERT INTO blog_articles(id,author_id,title,content) VALUES (50,1,'Removable','Body')");
+            db.fixture_write("INSERT INTO blog_reactions(article_id,user_id,kind) VALUES (50,1,'bookmark'),(50,2,'like')");
+        },
+        |db| {
+            assert_eq!(db.column("SELECT COUNT(*) FROM blog_reactions"), ["2"]);
+            assert_eq!(
+                db.column("SELECT user_id FROM blog_reactions WHERE kind='like'"),
+                ["2"]
+            );
+            assert_eq!(
+                db.column("SELECT user_id FROM blog_reactions WHERE kind='bookmark'"),
+                ["1"]
+            );
+        },
+    );
+}
+
+#[test]
 fn blog_autosave_protects_unsent_text_after_conflict() {
     two_replicas(
         "blog-autosave",
@@ -245,10 +268,18 @@ fn database_driver() -> &'static str {
 
 #[test]
 fn blog_tag_details_migrate_and_rollback() {
-    const MIGRATION: &str = "2026_12_21_010012_add_blog_tag_details";
+    rollback_blog_migration("2026_12_21_010012_add_blog_tag_details");
+}
+
+#[test]
+fn blog_reactions_migrate_and_rollback() {
+    rollback_blog_migration("2026_12_21_010013_create_blog_reactions");
+}
+
+fn rollback_blog_migration(migration: &str) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);
-    let scratch = Scratch::new("tag-migration");
+    let scratch = Scratch::new("blog-migration");
     let root = scratch.path();
     let db = db::Database::new(database_driver(), root);
     let artisan = |args: &[&str]| {
@@ -258,16 +289,16 @@ fn blog_tag_details_migrate_and_rollback() {
     };
     artisan(&["migrate", "--force"]);
     db.fixture_write("INSERT INTO blog_tags(author_id,name) VALUES (1,'Example')");
-    let steps=db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{MIGRATION}')"));
+    let steps=db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')"));
     artisan(&[
         "migrate:rollback",
         "--force",
         &format!("--step={}", steps[0]),
-        &format!("--path=modules/blog/database/migrations/{MIGRATION}.rs"),
+        &format!("--path=modules/blog/database/migrations/{migration}.rs"),
     ]);
     assert_eq!(
         db.column(&format!(
-            "SELECT COUNT(*) FROM migrations WHERE migration='{MIGRATION}'"
+            "SELECT COUNT(*) FROM migrations WHERE migration='{migration}'"
         )),
         ["0"]
     );
@@ -279,7 +310,7 @@ fn blog_tag_details_migrate_and_rollback() {
     assert_eq!(db.column("SELECT name FROM blog_tags WHERE status='active' AND slug IS NULL AND description IS NULL ORDER BY id"),["Example","Second"]);
     assert_eq!(
         db.column(&format!(
-            "SELECT COUNT(*) FROM migrations WHERE migration='{MIGRATION}'"
+            "SELECT COUNT(*) FROM migrations WHERE migration='{migration}'"
         )),
         ["1"]
     );

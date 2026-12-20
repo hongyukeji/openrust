@@ -23,6 +23,7 @@
 <body>
 <header><a href="{{ request()->getBaseUrl() }}{{ route('blog.index', [], false) }}">Blog</a></header>
 <main>
+@if ($heading)<h1>{{ $heading }}</h1>@endif
 <form role="search" method="get">
     <input type="search" name="search" value="{{ $search }}" aria-label="{{ $label }}" maxlength="100">
     <button type="submit">{{ $label }}</button>

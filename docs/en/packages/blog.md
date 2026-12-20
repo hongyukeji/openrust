@@ -76,3 +76,9 @@ Submission records the current category and tag names. Reviewers can request `?b
 Enter a phrase on `/blog` or request `/blog?search=camera&page=1`. With the public API enabled, `/api/v1/articles?search=camera&page=1` uses the same filter and pagination. Results match a substring of the title, summary or body and appear newest first. A blank term clears the filter. Both `%` and `_` match literally. Arrays and terms longer than 100 characters return 422.
 
 Search reads the published revision from the primary database. Results contain summary fields only. Unpublished edits remain private and withdrawn articles disappear on the next request. No separate indexing service is required. For large sites, benchmark substring searches with representative content and traffic.
+
+### Bookmarks and likes {#reactions}
+
+After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog_reactions`. Readers signed in through the default application session can bookmark or like a published article and undo either action. Guests see only the like count. Readers can browse and search their own bookmarks at `/blog/reading/bookmarks`. Withdrawing an article hides it from that list.
+
+Custom pages can submit a form with a CSRF token to `POST /blog/7/reactions`. Set `kind` to `bookmark` or `like`, and `enabled` to `1` to add or `0` to remove. The session identifies the reader. Repeating the request keeps the same state. Success redirects to the article with 303. Unpublished articles return 404. These web routes work with the read-only API disabled.
