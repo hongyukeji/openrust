@@ -226,3 +226,10 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 - `extensions/driver_extensions_acceptance.py` → `custom_providers`。四次独立进程在配置缓存前后各走 HTTP 和 Artisan，存储计数连续、URL 与短信单次收据一致，缓存后的错误端点未生效。
 - `extensions/driver_extensions_workers.py` → `provider_workers`。SQLite 文件缓存、MySQL 8.4.13 Redis 缓存、PostgreSQL 18.7 数据库缓存，分别走 database 和 Redis 8 队列。每组两次即时发送、四次派发和四个独立 Worker，核对消息 UUIDv7、凭据隔离、队列清空、没有短信专用表。共享的 sms_worker.py 和 mock.py 仍有其他调用方，未计入本批。
 - 在 `a9728fc48` 叠加本批，移除原调用入口后 5/5 通过，复用缓存 22.00 秒。独立格式、全功能严格 Clippy、最低工具链锁定测试编译和守卫全仓最终检查通过。并发构建期间触及 32 GB，守卫清理后重新构建。未实测其他平台。原清单余 105 个。
+
+### Webhook 交付许可（2026-12-20）
+
+[复跑步骤](../../../scripts/README.md#webhook-制品许可)。原 `webhooks/licenses.py` 的依赖锁定、原文与制品比对迁至独立验收清单的 `webhook-licenses`，工程入口位于 scripts，依赖仅在验收套件的 delivery 功能中启用。根 Cargo 清单和锁文件未改。
+
+- 在 `c741f0e69` 叠加本批，macOS arm64，Rust 1.99。用同一批 ZIP 和四个临时 Docker 夹具对照旧入口。未选包、只选客户端、只选服务端、双包均通过，对照工具链版权文件在内分别核对 3、7、7、11 份文件。容器使用只读根目录、非特权用户、关闭网络。夹具仅含测试文件，不代表正式发行物通过。
+- ZIP 缺失、额外许可、等长内容变更、重名条目均失败，双包镜像少声明一个包失败。删除旧脚本后复验四组 ZIP 和镜像、ZIP 失败路径、工具测试 2/2。独立套件格式、严格 Clippy、Rust 1.99 锁定测试编译、守卫全仓最终检查通过。未验原生 Windows。原清单余 104 个。

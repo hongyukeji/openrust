@@ -231,3 +231,7 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 - 缓存前后分别走 Artisan 和 HTTP，核对存储计数、URL、供应商真实请求和收据。缓存后故意设置无效端点。
 - 非默认 Redis 队列分别放入待消费、延迟和在途任务，检查停用失败后键值、清单、环境配置及业务数据。仅剩唤醒令牌时应进入编译预检。
 - Worker 覆盖 SQLite 文件缓存、MySQL Redis 缓存和 PostgreSQL 数据库缓存，每种均使用 database 与 Redis 队列。只访问本机回环短信夹具。可用 `--test provider_workers -- sqlite` 单跑 SQLite 组合，仍需 Redis。
+
+### Webhook 交付许可
+
+独立套件使用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features delivery --bin webhook-licenses` 验证固定依赖、许可和 ZIP 正反例。通过守卫指定隔离源码运行，交付前还需[核对实际镜像或归档](../scripts/README.md#webhook-制品许可)。

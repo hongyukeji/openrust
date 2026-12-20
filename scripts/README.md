@@ -61,3 +61,14 @@
 ```sh
 ./scripts/check --workflow horizon-suite --source target/tmp/horizon-suite/src -- cargo run --locked --manifest-path tests/acceptance/Cargo.toml --bin horizon-redis -- cargo test --locked -p openrust-horizon --test configuration -- --ignored
 ```
+
+### Webhook 制品许可
+
+在干净源码中运行 [webhook-licenses](webhook_licenses.rs)，不带参数时核对锁文件、依赖校验和与两个包的许可原文。需要检查本地镜像或独立部署 ZIP 时，按制品实际启用的包重复传入 `--package`。未启用的包应从制品的 `licenses/` 排除。工具不拉取镜像，不执行 ZIP 内程序。
+
+```sh
+./scripts/check --workflow delivery --source target/tmp/delivery/src -- cargo run --locked --manifest-path tests/acceptance/Cargo.toml --features delivery --bin webhook-licenses -- --image openrust:local --package webhook-client
+./scripts/check --workflow delivery --source target/tmp/delivery/src -- cargo run --locked --manifest-path tests/acceptance/Cargo.toml --features delivery --bin webhook-licenses -- --zip PATH_TO_ZIP --package webhook-client --package webhook-server --rust-copyright PATH_TO_COPYRIGHT
+```
+
+路径相对隔离源码或使用绝对路径。ZIP 必须提供构建工具链对应的 `COPYRIGHT-library.html`，镜像也可用相同参数核对。镜像检查使用其默认用户和只读、无网络容器。

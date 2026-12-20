@@ -19,6 +19,12 @@ non_upper_case_globals = "deny"
 # 需要本机已安装的浏览器，独立运行以免影响其他应用构建。
 [features]
 admin-spa = []
+delivery = ["dep:clap", "dep:toml_edit", "dep:zip", "dep:hex", "dep:serde_json", "dep:sha2"]
+
+[[bin]]
+name = "webhook-licenses"
+path = "../../scripts/webhook_licenses.rs"
+required-features = ["delivery"]
 
 [[test]]
 name = "admin_spa"
@@ -37,6 +43,12 @@ name = "horizon-redis"
 path = "../../scripts/fixtures/horizon_redis.rs"
 
 [dependencies]
+clap = { version = "=4.6.7", optional = true, default-features = false, features = ["std", "help", "usage", "error-context"] }
+hex = { version = "=0.4.3", optional = true }
+toml_edit = { version = "=0.25.19", optional = true }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"], optional = true }
+serde_json = { version = "=1.0.154", features = ["preserve_order"], optional = true }
+sha2 = { version = "=0.11.1", optional = true }
 getrandom = "=0.4.3"
 signal-hook = { version = "=0.3.18", default-features = false }
 
