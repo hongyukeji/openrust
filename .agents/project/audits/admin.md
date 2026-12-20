@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 跨子域第一方客户端 {#admin-spa}
+
+- API.02。基线 `6e28b9e55`。固定框架 `e67594d1f` 的 `docs/csrf.md`、`crates/core/src/config/cors.rs`、`crates/http/src/http/middleware/cors.rs` 及其匹配测试，文件树未发现 Sanctum。宿主沿用本仓 `stateful_api()`、Sanctum 及 Web Session，未开放默认跨域策略。
+- 独立清单见 [测试说明](../../../tests/README.md)。隔离快照 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_spa -- --nocapture` 退出 0，独立格式和全目标严格 Clippy 退出 0。先用 `blog,forum` 默认配置编译，再开启 `stateful_api()`、精确来源和凭据重编。两处宿主文件与原文逐字节比对一致。首次测试域经代理返回 502，改用 `*.admin.localhost` 和实际前端监听，拒绝用例同时要求网络层 200 且页面读不到响应。可信页面获取 CSRF Cookie 204、登录 200、本人 200、旧令牌退出 403、仍能访问 200、新令牌退出 204、再次读取 401。三语内容、构建和双路径桌面与移动检查通过，首次 `/docs/` 正文等待超时，同一生成站点复跑 `node tests/check_scope.mjs` 双路径各 6954 个章节链接通过。日志 `target/tmp/admin-relations/{spa123,spa123-fmt,docs123,scope123}.log`。
+- 范围为回环地址下的同站 HTTP、临时 SQLite、Chromium、文件会话与后台直接登录。不替代生产 HTTPS、反向代理、移动端及服务令牌、其他浏览器或用户现场验收。
+
 ## 2026-12-20 独立客户端错误与整批审核 {#typed-errors}
 
 - API.04、API.05。基线 `b6fb6b1b1`。对照 `aba84f042`，`modules/blog/tests/review_client.mts` 读取 `errors` 和 `code` 报两个 TS2339，错误类型推导成 `never`。修正导出，复用框架 `ApiResult` 失败响应，保留自定义响应体和原说明，无需改控制器。仅覆盖已声明的错误状态与默认异常渲染器。

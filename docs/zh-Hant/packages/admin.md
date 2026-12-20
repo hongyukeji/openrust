@@ -1217,6 +1217,10 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 預設前綴為 `/api/admin/v1`，其中 `/api` 跟隨主應用程式的 API 前綴。以下路徑皆相對於此前綴。用戶端傳送 `Accept: application/json`，保留工作階段 Cookie，寫入請求使用 JSON，並將目前的權杖放在 `X-CSRF-TOKEN` 標頭中。
 
+第一方前端部署在同站的另一個子網域時，在 `bootstrap/app.rs` 啟用 `middleware.stateful_api()`，在 `SANCTUM_STATEFUL_DOMAINS` 填寫前端主機和連接埠。在 `config/cors.rs` 的 `allowed_origins` 精確列出含通訊協定的前端來源，啟用 `supports_credentials`，涵蓋 `sanctum/csrf-cookie` 與實際 API 前綴。僅在所有子網域均可信時共用 `SESSION_DOMAIN`。正式環境使用 HTTPS 和安全 Cookie。
+
+每次 fetch 都傳入 `credentials: 'include'`。先請求 `GET /sanctum/csrf-cookie`，再讀取後台工作階段。登入時將 `XSRF-TOKEN` Cookie 做 URL 解碼後放入 `X-XSRF-TOKEN`。登入成功後改用新的 `data.csrf_token` 傳送 `X-CSRF-TOKEN` 寫入請求。捨棄舊權杖，寫入失敗時不要自動重送。
+
 1. 請求 `GET /session`，讀取 `data.csrf_token`。若 `data.login` 有值，使用主應用程式的登入網址與驗證流程。
 2. 預設向 `POST /login` 提交 `email` 和 `password`。登入後儲存新 Cookie，再次請求 `/session` 取得更新後的權杖與 `data.allowed`。
 3. `GET /me` 傳回使用者編號與能力，`GET /menus` 傳回可見項目。`GET /roles` 與 `GET /roles/{role}/users` 分別需要角色管理和成員分配權限。

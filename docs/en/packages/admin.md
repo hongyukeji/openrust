@@ -1236,6 +1236,10 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 The following endpoints are relative to `/api/admin/v1`. The `/api` portion follows the host application’s API prefix. Send `Accept: application/json` and keep the session cookie. Use JSON for writes and send the current token in the `X-CSRF-TOKEN` header.
 
+For a first-party SPA on a sibling subdomain, enable `middleware.stateful_api()` in `bootstrap/app.rs`. List the client host and port in `SANCTUM_STATEFUL_DOMAINS`. In `config/cors.rs`, set `allowed_origins` to the exact client origin, including its scheme, and enable `supports_credentials`. Cover `sanctum/csrf-cookie` and the actual API prefix. Share `SESSION_DOMAIN` only across trusted subdomains. Use HTTPS and secure cookies in production.
+
+Use `credentials: 'include'` on each fetch. First request `GET /sanctum/csrf-cookie`, then read the Admin session. Send the URL-decoded `XSRF-TOKEN` cookie in `X-XSRF-TOKEN` when signing in. After login, use the new `data.csrf_token` in `X-CSRF-TOKEN` for writes. Discard the old token and do not retry a failed write automatically.
+
 1. Call `GET /session` and read `data.csrf_token`. If `data.login` is set, follow the host application’s sign-in URL and verification flow.
 2. By default, send `email` and `password` to `POST /login`. Keep the new cookie and call `/session` again for the rotated token and `data.allowed`.
 3. `GET /me` returns the user ID and abilities. `GET /menus` returns visible entries. `GET /roles` requires permission to manage roles. `GET /roles/{role}/users` requires permission to assign members.

@@ -24,6 +24,18 @@
 
 `optional_features` 检查未安装扩展时的根依赖图。独立套件中 `--test webhook_features` 实际构建四种组合并执行 Artisan，`--test tutorials` 从三语正文提取示例并交给应用或框架编译运行。请求教程中的数据库规则要求隔离 MySQL。上述命令通过既有 Docker 夹具注入独立实例，缺少该夹具会报错。两个清单都要检查。其余 Python 专项在完成逐项迁移前继续按原验收要求运行。
 
+### Admin 第一方跨子域登录
+
+在独占的干净源码快照中单独执行。需要 Node.js 24 与已安装 Chromium 的 Playwright。Node 无法直接解析 `playwright` 时，可将 `ADMIN_PLAYWRIGHT_MODULE` 指向本机 Playwright 包的绝对路径。沿用前面的独占工作流，将快照路径替换为本次路径。
+
+```sh
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo fmt --manifest-path tests/acceptance/Cargo.toml --check
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo clippy --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --all-targets -- -D warnings
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_spa -- --nocapture
+```
+
+`admin_spa` 先构建应用默认跨域策略，再在快照中修改宿主中间件和 CORS 配置并重编，还原两处源码。两次均使用独立 SQLite、临时会话与真实的无界面后台。`tests/admin/spa.mjs` 使用 `*.admin.localhost` 访问回环地址。核对默认拒绝、其他来源拒绝、可信来源登录、令牌轮换及退出。不要同时运行其他改写同一快照或使用同一构建目录的任务。
+
 ## 放置位置
 
 | 目录 | 职责 |

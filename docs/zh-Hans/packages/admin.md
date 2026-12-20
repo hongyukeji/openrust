@@ -1217,6 +1217,10 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 默认前缀为 `/api/admin/v1`，其中 `/api` 跟随宿主 API 前缀。以下路径均相对此前缀。客户端发送 `Accept: application/json`，保留会话 Cookie，写入请求使用 JSON，并将当前令牌放在 `X-CSRF-TOKEN` 请求头中。
 
+第一方前端部署在同站的另一个子域时，在 `bootstrap/app.rs` 启用 `middleware.stateful_api()`，在 `SANCTUM_STATEFUL_DOMAINS` 填写前端主机和端口。在 `config/cors.rs` 的 `allowed_origins` 精确列出含协议的前端来源，启用 `supports_credentials`，覆盖 `sanctum/csrf-cookie` 与实际 API 前缀。仅在全部子域可信时共享 `SESSION_DOMAIN`。生产环境使用 HTTPS 和安全 Cookie。
+
+每次 fetch 都传 `credentials: 'include'`。先请求 `GET /sanctum/csrf-cookie`，再读取后台会话。登录时将 `XSRF-TOKEN` Cookie 做 URL 解码后放入 `X-XSRF-TOKEN`。登录成功后改用新的 `data.csrf_token` 发送 `X-CSRF-TOKEN` 写请求。丢弃旧令牌，写入失败时不要自动重放。
+
 1. 请求 `GET /session`，读取 `data.csrf_token`。若 `data.login` 有值，使用宿主的登录地址和验证流程。
 2. 默认向 `POST /login` 提交 `email` 和 `password`。登录后保存新 Cookie，重新请求 `/session` 取得轮换后的令牌和 `data.allowed`。
 3. `GET /me` 返回用户编号和能力，`GET /menus` 返回可见入口。`GET /roles` 和 `GET /roles/{role}/users` 分别要求角色管理和成员分配权限。

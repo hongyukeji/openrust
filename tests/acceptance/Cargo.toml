@@ -12,3 +12,11 @@ publish = false
 non_snake_case = "deny"
 non_camel_case_types = "deny"
 non_upper_case_globals = "deny"
+
+# 需要本机已安装的浏览器，独立运行以免影响其他应用构建。
+[features]
+admin-spa = []
+
+[[test]]
+name = "admin_spa"
+required-features = ["admin-spa"]
