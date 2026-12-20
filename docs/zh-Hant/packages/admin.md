@@ -802,6 +802,14 @@ const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
 ];
 ```
 
+詳細資料預設沿用表單分區，保留目前帳號能讀取的詳細欄位、關聯與子表。編輯表單隱藏的唯讀值仍可在詳細資料中顯示。透過 `DETAIL_SECTIONS` 單獨排列詳細資料，使用 `Some(&[])` 取消分區。只有在 `detail()` 包含 `id` 和 `title` 時才能使用下例。未分組項目仍會顯示，限制讀取請設定欄位權限。
+
+```rust
+const DETAIL_SECTIONS: Option<&'static [openrust_admin::FormSection]> = Some(&[
+    openrust_admin::FormSection::new("identity", "記錄資訊", &["id", "title"]).columns(2),
+]);
+```
+
 `columns` 接受 1 到 4，窄螢幕自動減少欄數。`collapsible()` 提供鍵盤可切換的摺疊分區。定位錯誤時會展開對應分區。分區名稱和控制項引用不可重複，也不能引用表單外欄位。權限篩選後自動隱藏空分區。宣告 `TRANSLATIONS` 後可透過 `sections.basics` 等相對鍵翻譯標題。
 
 新增和編輯可選不同的版面。預設 `Sections` 分區顯示，論壇使用 `Dividers` 分隔線。省略 `EDIT_LAYOUT` 時沿用 `CREATE_LAYOUT`。

@@ -265,6 +265,10 @@ impl Resource for PrivateArticles {
     const BELONGS_TO: &'static [openrust_admin::BelongsTo] = Articles::BELONGS_TO;
     const SEARCH: &'static [&'static str] = Articles::SEARCH;
     const PROTECTED_FIELDS: &'static [&'static str] = &["title", "author", "status"];
+    const DETAIL_SECTIONS: Option<&'static [openrust_admin::FormSection]> = Some(&[
+        openrust_admin::FormSection::new("private", "受限", &["title", "author"]),
+        openrust_admin::FormSection::new("metadata", "基本信息", &["id", "status"]).columns(2),
+    ]);
     async fn record_blocks(
         _: &Value,
         record: &Value,
@@ -371,6 +375,7 @@ async fn field_permissions_restrict_projection_search_and_writes() {
         .assert_json_path("data.create_layout","dividers")
         .assert_json_path("data.edit_layout","dividers")
         .assert_json_path("data.sections",json!([{"name":"body","label":"正文","fields":["content"],"columns":1,"collapsible":true}]))
+        .assert_json_path("data.detail_sections",json!([{"name":"metadata","label":"基本信息","fields":["id"],"columns":2,"collapsible":false}]))
         .assert_json_path("data.writable", json!(["content"]));
     assert!(
         !response.json()["data"]["actions"]

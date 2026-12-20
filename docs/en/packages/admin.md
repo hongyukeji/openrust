@@ -812,6 +812,14 @@ const FORM_SECTIONS: &'static [openrust_admin::FormSection] = &[
 ];
 ```
 
+Details reuse form sections by default, keeping fields, relations and child tables that the current account can read. Read-only values can appear in details even when absent from the editor. Override `DETAIL_SECTIONS` for a different arrangement or use `Some(&[])` for a flat view. The example requires `id` and `title` in `detail()`. Ungrouped fields remain visible. Use field permissions to restrict access.
+
+```rust
+const DETAIL_SECTIONS: Option<&'static [openrust_admin::FormSection]> = Some(&[
+    openrust_admin::FormSection::new("identity", "Record information", &["id", "title"]).columns(2),
+]);
+```
+
 `columns` accepts 1 through 4. Narrow forms use fewer columns. The `collapsible()` option provides a keyboard toggle. Focusing a validation error opens its section. Section names and control references must be unique and controls must exist on the form. Empty sections disappear after permission checks. Set `TRANSLATIONS` and use relative keys such as `sections.basics` to localize titles.
 
 Choose a layout for each operation. The default is `Sections`. For a lighter separator, use `Dividers` as in the forum. If omitted, `EDIT_LAYOUT` follows `CREATE_LAYOUT`.

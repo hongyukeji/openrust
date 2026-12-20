@@ -29,14 +29,45 @@ type BodyProps = {
     standalone:boolean
 }
 
-export function FormBody({sections,layout,controls,ref,children,submit,exit,busy,standalone}:BodyProps) {
-    const form=Form.useFormInstance()
-    const [active,change]=useState(0)
+type Controls=Map<string,React.ReactNode>
+
+function groupControls(sections:FormSection[]|undefined,controls:Controls) {
     const pending=new Map(controls)
     const groups=(sections??[]).flatMap(section=>{
         const fields=section.fields.filter(name=>pending.delete(name))
         return fields.length?[{...section,fields}]:[]
     })
+    return {groups,pending}
+}
+
+function renderSections(groups:FormSection[],controls:Controls,layout?:FormLayout,hideHeading=false) {
+    return groups.map(section=>{
+        const content=<div className="resource-form-grid" data-columns={section.columns}>
+            {section.fields.map(name=><div key={name} data-control={name}>{controls.get(name)}</div>)}
+        </div>
+        if(section.collapsible)return <details key={section.name} className="resource-section" data-section={section.name} open>
+            <summary>{section.label}</summary>{content}
+        </details>
+        return <section key={section.name} aria-label={section.label} data-section={section.name}
+            className={layout==='dividers'?'resource-divider':'resource-section'}>
+            {layout==='dividers'?<Divider titlePlacement="start">{section.label}</Divider>:!hideHeading&&<h3>{section.label}</h3>}
+            {content}
+        </section>
+    })
+}
+
+export function DetailSections({sections,controls}:{sections:FormSection[];controls:Controls}) {
+    const {groups,pending}=groupControls(sections,controls)
+    return <>
+        {renderSections(groups,controls)}
+        {[...pending.values()]}
+    </>
+}
+
+export function FormBody({sections,layout,controls,ref,children,submit,exit,busy,standalone}:BodyProps) {
+    const form=Form.useFormInstance()
+    const [active,change]=useState(0)
+    const {groups,pending}=groupControls(sections,controls)
     const current=Math.min(active,Math.max(0,groups.length-1))
     const tabs=layout==='tabs'&&groups.length>1
     const steps=layout==='steps'&&groups.length>1
@@ -67,19 +98,7 @@ export function FormBody({sections,layout,controls,ref,children,submit,exit,busy
         if(!busy)void next()
         return true
     }}))
-    const panels=groups.map(section=>{
-        const content=<div className="resource-form-grid" data-columns={section.columns}>
-            {section.fields.map(name=><div key={name} data-control={name}>{controls.get(name)}</div>)}
-        </div>
-        if(section.collapsible)return <details key={section.name} className="resource-section" data-section={section.name} open>
-            <summary>{section.label}</summary>{content}
-        </details>
-        return <section key={section.name} aria-label={section.label} data-section={section.name}
-            className={layout==='dividers'?'resource-divider':'resource-section'}>
-            {layout==='dividers'?<Divider titlePlacement="start">{section.label}</Divider>:!tabs&&!steps&&<h3>{section.label}</h3>}
-            {content}
-        </section>
-    })
+    const panels=renderSections(groups,controls,layout,tabs||steps)
     return <>
         <div ref={root}>
             {steps&&<Steps size="small" current={current} items={groups.map(group=>({title:group.label}))}/>}

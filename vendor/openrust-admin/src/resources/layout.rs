@@ -11,7 +11,7 @@ pub enum FormLayout {
     Steps,
 }
 
-/// 可折叠的表单分区。字段名引用已登记的表单项、关联或子表。
+/// 可折叠的表单或详情分区，引用对应投影的字段、关联或子表。
 pub struct FormSection {
     pub name: &'static str,
     pub label: &'static str,
@@ -46,10 +46,14 @@ impl FormSection {
     }
 }
 
-pub(super) fn valid<R: Resource>(form: &[&Field], valid: impl Fn(&str) -> bool) -> bool {
+pub(super) fn valid<R: Resource>(
+    sections: &[FormSection],
+    fields: &[&Field],
+    valid: impl Fn(&str) -> bool,
+) -> bool {
     let mut names = BTreeSet::new();
     let mut used = BTreeSet::new();
-    R::FORM_SECTIONS.iter().all(|section| {
+    sections.iter().all(|section| {
         valid(section.name)
             && names.insert(section.name)
             && !section.label.trim().is_empty()
@@ -57,7 +61,7 @@ pub(super) fn valid<R: Resource>(form: &[&Field], valid: impl Fn(&str) -> bool) 
             && (1..=4).contains(&section.columns)
             && section.fields.iter().all(|&key| {
                 used.insert(key)
-                    && (form.iter().any(|f| f.name == key)
+                    && (fields.iter().any(|f| f.name == key)
                         || R::SELECTS.iter().any(|s| s.name == key)
                         || R::HAS_MANY.iter().any(|s| s.name == key))
             })
@@ -65,17 +69,18 @@ pub(super) fn valid<R: Resource>(form: &[&Field], valid: impl Fn(&str) -> bool) 
 }
 
 pub(super) fn sections<R: Resource>(
-    writable: &[&str],
+    sections: &[FormSection],
+    visible: &[&str],
     access: &FieldAccess,
 ) -> Result<Vec<Value>, HttpError> {
     let mut out = Vec::new();
-    for section in R::FORM_SECTIONS {
+    for section in sections {
         let fields: Vec<_> = section
             .fields
             .iter()
             .copied()
             .filter(|&key| {
-                writable.contains(&key)
+                visible.contains(&key)
                     || (!access.hidden.contains(key)
                         && (R::SELECTS.iter().any(|s| s.name == key)
                             || R::HAS_MANY.iter().any(|s| s.name == key)))

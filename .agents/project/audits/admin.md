@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 详情投影与分区覆盖 {#detail-sections}
+
+- 03.03 基线 `989b67813`。对照 [Filament 只读详情](https://filamentphp.com/docs/4.x/infolists/overview)，复用当前分区、投影与翻译规则。默认详情继承 `FORM_SECTIONS`，按可读而非可写字段裁剪。`DETAIL_SECTIONS` 可独立设置，`Some(&[])` 使用平铺布局。未分组字段、关联与主子表仍可访问，既有权限决定能读的内容。`PrivateArticles` 验证身份与状态字段受限时，移除空分区，混合分区只下发可见编号。
+- `admin-relations` 在隔离源码执行 `cargo build --locked --features admin,blog,forum`、`cargo build --locked --features blog,forum`。`tests/admin_relations.py <完整制品> --api-binary <纯 API 制品>` 首轮详情断言复用了表单定位变量，后续论坛分隔线检查错误地限定在抽屉内。拆分测试变量后原断言全部通过，含窄屏详情重载、键盘展开折叠、正文保留、关联和版本、论坛表单、独立 TypeScript 客户端与真实 HTTP。`tests/admin_databases.py --binary <制品> --driver <驱动> --require-modules` 在隔离 SQLite、MySQL、PostgreSQL 全部退出 0。`tests/admin_install.py` 覆盖 SQLite、数据库队列和会话下两个业务模块的实际 HTTP 和浏览器。
+- 全仓 `--final-checks`、`openrust-admin` 全功能 62 通过 3 忽略、最小模式 49 通过 2 忽略，前端构建及三语文档两基址各 6942 条链接通过。日志 `target/tmp/admin-relations/{combined75,pure75,dual75,db75-*,b75-*,install75,ui75,docs75}.log`。本批验证 Chromium 及生成客户端，未覆盖其他浏览器内核与原生触屏。
+
 ## 2026-12-20 逐列关键词组合和记录时间线 {#column-groups}
 
 - 04.01、03.03 基线 `2f8770e10`。参考 [Filament 条件分组](https://filamentphp.com/docs/4.x/tables/filters/query-builder)与 [Ant Design Timeline](https://ant.design/components/timeline/)，沿用已有查询构造器、`record_blocks`、文章历史及授权。`match_mode=any` 将已授权的逐列关键词组合为一组 OR，其余范围仍全部生效。默认或 `all` 取交集。指定模式却没有条件、未知字段和无权字段均拒绝。新增 `Block::Timeline`，穷举匹配要补此分支。博客按当前文章所读版本倒序显示最近 20 项及恢复来源。历史内容和账号不随区块返回。

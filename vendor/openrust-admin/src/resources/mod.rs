@@ -623,8 +623,10 @@ pub trait Resource: Send + Sync + 'static {
     const EXPORT: bool = false;
     const IMPORT: bool = false;
     const FIELDS: &'static [Field];
-    /// 只组织表单，不改变可写字段、验证顺序和权限。未分组的控件自动追加。
+    /// 组织表单分区，不改变可写字段、验证顺序和权限。未分组的控件自动追加。
     const FORM_SECTIONS: &'static [FormSection] = &[];
+    /// 默认沿用表单分区，省略详情未授权或未投影的项。Some(&[]) 显式使用平铺详情。
+    const DETAIL_SECTIONS: Option<&'static [FormSection]> = None;
     const CREATE_LAYOUT: FormLayout = FormLayout::Sections;
     const EDIT_LAYOUT: FormLayout = Self::CREATE_LAYOUT;
     /// 为列出的字段单独登记读写能力；写入还要求可读。主键不可隐藏。
@@ -1238,7 +1240,8 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || R::SELECTS.iter().any(|s| s.name == key)
                 || R::HAS_MANY.iter().any(|s| s.name == key)
         })
-        || !layout::valid::<R>(&form, valid)
+        || !layout::valid::<R>(R::FORM_SECTIONS, &form, valid)
+        || R::DETAIL_SECTIONS.is_some_and(|sections| !layout::valid::<R>(sections, &detail, valid))
         || R::FIELDS
             .iter()
             .any(|f| f.only_when_required && !form.contains(&f))
@@ -1725,6 +1728,20 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         }
         let user = actor(request).await?;
         let view = actions.contains(&"view");
+        let detail: Vec<_> = access
+            .readable(R::detail())
+            .iter()
+            .map(|field| field.name)
+            .collect();
+        let detail_sections = if view {
+            layout::sections::<R>(
+                R::DETAIL_SECTIONS.unwrap_or(R::FORM_SECTIONS),
+                &detail,
+                &access,
+            )?
+        } else {
+            Vec::new()
+        };
         let inline_edit: Vec<_> = R::INLINE_EDIT
             .iter()
             .copied()
@@ -1768,10 +1785,10 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "version":1,"resource":R::PATH,"soft_deletes":R::DELETED_AT.is_some(),"fields":fields,"actions":actions,
                 "tree":R::TREE,
                 "version_column":R::VERSION_COLUMN,"slots":slots,"children":children::metadata::<R>(&access)?,"selects":select::metadata::<R>(&access)?,
-                "form":form,"sections":layout::sections::<R>(&writable,&access)?,
+                "form":form,"sections":layout::sections::<R>(R::FORM_SECTIONS,&writable,&access)?,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
-                "detail":access.readable(R::detail()).iter().map(|f|f.name).collect::<Vec<_>>(),
+                "detail":detail,"detail_sections":detail_sections,
                 "inline_edit":inline_edit,
                 "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom,
                 "search_columns":R::SEARCH.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>(),

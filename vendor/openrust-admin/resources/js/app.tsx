@@ -1,4 +1,4 @@
-import {FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
+import {DetailSections,FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
 import { persistPages, restorePages } from './tab-state'
 import { SavedFilters, columnMatch, matchAll, matchAny } from './filters'
 import { MenuEditor } from './menu-editor'
@@ -38,6 +38,7 @@ type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
 type Schema = {
     sections?:FormSection[]
+    detail_sections?:FormSection[]
     create_layout?:FormLayout
     edit_layout?:FormLayout
     search_columns?:string[]
@@ -482,11 +483,19 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const defaults=fieldDefaults(schema.writable.map(field))
     if(tree)defaults[tree.parent]=panel?.parent??0
     function details(row?:Row,related?:Related) {
-        return <>
-            <Descriptions column={1} items={schema.detail.map(field).map(f=>({key:f.name,label:f.label,children:display(f,row)}))}/>
-            <Relations fields={schema.selects} related={related} resource={resource} request={request} mode="view"/>
-            {schema.children?.map(table=><ChildDetails key={table.name} table={table} data={row?.[table.name]}/>)}
-        </>
+        const sections=schema.detail_sections??[]
+        const grouped=new Set(sections.flatMap(section=>section.fields))
+        const controls=new Map<string,React.ReactNode>()
+        const fields=schema.detail.map(field).map(f=>({key:f.name,label:f.label,children:display(f,row)}))
+        for(const item of fields)if(grouped.has(item.key))
+            controls.set(item.key,<Descriptions column={1} items={[item]}/>)
+        const remaining=fields.filter(item=>!grouped.has(item.key))
+        if(remaining.length)controls.set('remaining-fields',<Descriptions key="remaining-fields" column={1} items={remaining}/>)
+        for(const f of schema.selects??[])if(related?.[f.name])
+            controls.set(f.name,<Relations key={f.name} fields={[f]} related={related} resource={resource} request={request} mode="view"/>)
+        for(const table of schema.children??[])
+            controls.set(table.name,<ChildDetails key={table.name} table={table} data={row?.[table.name]}/>)
+        return <DetailSections sections={sections} controls={controls}/>
     }
     const layout=panel?.mode==='create'?schema.create_layout:schema.edit_layout
     function inputsFor(current:NonNullable<typeof panel>) {
