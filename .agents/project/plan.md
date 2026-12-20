@@ -6,7 +6,7 @@
 
 ## 管理后台与应用分支计划
 
-2026-12-19 [Admin 模块化与二次开发方案](plans/admin.md#本轮交付目标)待评审。官方扩展位于 `vendor/openrust-admin`，[博客](plans/blog.md)与[论坛](plans/forum.md)分别在 `modules/` 独立开发、按需启用。用三者和隔离商品模块验证开发体验，见[项目待办](todo.md)。
+2026-12-20 [Admin](plans/admin.md#本轮交付目标)、[CMS](plans/cms.md)、[博客](plans/blog.md)、[论坛](plans/forum.md)已开工。官方后台框架位于 `vendor/openrust-admin`，三个业务模块分别在 `modules/` 独立安装与组合使用。通用验收优先使用博客和论坛，第三方模块只做隔离扩展回归。见[项目待办](todo.md#cms)。
 
 ## 主线复用参考
 
