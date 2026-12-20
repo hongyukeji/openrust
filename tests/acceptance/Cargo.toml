@@ -77,6 +77,10 @@ rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["process"] }
 
+[target.'cfg(unix)'.dev-dependencies]
+libc = "=0.2.192"
+rustix = { version = "=1.1.6", features = ["fs"] }
+
 [[test]]
 name = "horizon"
 path = "../../vendor/openrust-horizon/tests/acceptance/mod.rs"

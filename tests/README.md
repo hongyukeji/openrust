@@ -285,3 +285,13 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 
 - 可用过滤器 `redis_cache`、`dynamodb_local`、`dynamodb_partial_failures`、`seaweedfs` 和 `sqs` 单独检查双 Redis、真实本地表、部分批次退避、S3 和队列重投。DynamoDB 失败夹具另查重试顺序、次数和耗尽。
 - `driver_contracts` 验证配置和缓存、gRPC、图片、邮件、队列、搜索与 Scout。gRPC 由进程测试启动唯一的 `process::grpc_entry_fixture`。驱动组合固定为 `redis,s3,sqs,ses,sesv2,dynamodb,grpc,avif,search,scout`。
+
+## Artisan 开发终端与 Pail
+
+Unix 在隔离源码中使用同一份启用 Pail 的应用二进制，运行伪终端交互、生产模式访客异常与恢复、开发进程树和日志转发。需有 curl、ps、可用伪终端及本地 MySQL 8.4 Docker 夹具。SQLite 与 MySQL 分别验证终端和 HTTP，MySQL 另验默认的三个开发进程。
+
+```sh
+./scripts/check --workflow artisan-dev --source target/tmp/artisan-dev/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test artisan_dev -- --test-threads=1 --nocapture
+```
+
+Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_windows.py`、`console/artisan_pail_dev.py`、`console/pail_auth_http.py` 验证，原生对照通过前保留。

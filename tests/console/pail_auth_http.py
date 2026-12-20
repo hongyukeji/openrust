@@ -38,6 +38,7 @@ def run():
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         env["APP_PORT"] = env["SERVER_PORT"] = str(port)
+        env["APP_URL"] = f"http://127.0.0.1:{port}"
         output = root / "pail-output.log"
         with output.open("w+") as pail_log, (root / "server.log").open("w+") as server_log:
             pail = subprocess.Popen([str(binary), "artisan", "pail", "--timeout=8"], cwd=work, env=env,

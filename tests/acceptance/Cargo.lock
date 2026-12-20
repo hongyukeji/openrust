@@ -545,6 +545,7 @@ dependencies = [
  "hmac",
  "hostname",
  "httparse",
+ "libc",
  "md-5",
  "proc-macro2",
  "redis",

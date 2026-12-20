@@ -261,3 +261,11 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 迁移 `notifications/smtp_acceptance.py` 到 [driver_runtime 的 smtp 模块](../../../tests/acceptance/tests/driver_runtime/smtp.rs)。macOS arm64 在 `1f6cd6a80` 上复用 Rust 1.99.0 的 mail_notifications，固定本地 Mailpit 镜像、临时证书与隔离收件箱。两轮新旧 results.json 的 14 项完全一致，覆盖 TLS 1.2/1.3、STARTTLS、SMTPS、错误密码与证书、发件人覆盖、明文及收件策略拒收。逐封检查原文、收件地址、主题和凭据泄漏，核对既有卷仍存在。未对外投递。
 
 删除 Python 入口后，driver_runtime 7/7（25.38 秒），保留原 76 项用例名称和次数。品牌扫描回归 16/16，独立套件格式、全功能严格 Clippy、锁定最低工具链编译及守卫全仓最终检查通过。原清单余 95 个。
+
+### Artisan 开发终端与 Pail（2026-12-20）
+
+[执行入口](../../../tests/README.md#artisan-开发终端与-pail)。在 `b0e97b959` 上用 Rust 1.99.0 编译同一份启用 Pail 的 main。macOS arm64 下原 `console/artisan_dev_terminal.py` 在 SQLite 和 MySQL 8.4.13 各三组通过。原访客脚本的生产 Host 校验先得到 400，补回匹配本机端口的 APP_URL 后两库均验证 500、匿名来源、恢复 200、退出和超时清理。原 Linux Pail 开发脚本在隔离副本中仅拓宽平台入口并用 ps 替换 /proc，JSON、标签、流式、独立命令全部通过。
+
+Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过滤、重启、回放、窗口尺寸、终端属性和端口归还，增加默认启动及显式标签页。MySQL 队列的 TLS DEBUG 消息可能在首次渲染前挤出 HTTP 异常，保留 24 行起始窗口与全部日志，必要时扩大窗口查找同一请求。改后进程树连续 4/4，通过双管道读取和子进程退出验证，移除 Unix 终端 Python 后全组 5/5。独立套件全功能严格 Clippy、锁定编译、守卫全仓格式与严格 Clippy 通过。合入并行提交 `ee8bc8bc7` 后复验五组及全部静态门槛通过。
+
+本轮只从原 142 个文件扣除 1 个，累计移除 48 个。Linux 原生、Windows 独立控制台尚未复测。保留 `artisan_dev_windows.py`、`artisan_pail_dev.py` 的 Windows 验收和 `pail_auth_http.py`，等待 Windows 原生对照。
