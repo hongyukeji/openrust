@@ -82,7 +82,7 @@ pub(crate) async fn listing(
     ))
 }
 
-fn detail(row: Option<Row>) -> Result<Value, HttpError> {
+async fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     let row = row.ok_or(HttpError::NotFound)?;
     let snapshot = super::publication::parse(&row)?;
     let mut data = super::publication::projection(&snapshot)?;
@@ -90,11 +90,25 @@ fn detail(row: Option<Row>) -> Result<Value, HttpError> {
         data["job"] = Value::Null;
     }
     data["downloads"] = json!(
-        super::downloads::files(&snapshot)?
+        super::assets::Asset::Download
+            .files(&snapshot)?
             .into_iter()
             .map(|(id, name)| json!({"id":id,"name":name}))
             .collect::<Vec<_>>()
     );
+    data["gallery"] = json!(
+        super::assets::Asset::Gallery
+            .files(&snapshot)?
+            .into_keys()
+            .collect::<Vec<_>>()
+    );
+    data["specs"] = json!(
+        super::catalog::specs(&snapshot)?
+            .into_iter()
+            .map(|(label, value)| json!({"label":label,"value":value}))
+            .collect::<Vec<_>>()
+    );
+    data["product"] = json!(super::catalog::related(&snapshot).await?);
     data["entry_id"] = json!(row.try_get::<i64>("entry_id")?);
     data["revision"] = json!(row.try_get::<i64>("revision")?);
     data["contact"] = super::contact::projection(&snapshot)?;
@@ -102,11 +116,11 @@ fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     Ok(data)
 }
 pub(crate) async fn article(id: i64) -> Result<Value, HttpError> {
-    detail(site::article(id).await?)
+    detail(site::article(id).await?).await
 }
 pub(crate) async fn page(slug: &str) -> Result<Value, HttpError> {
     if !valid(slug) {
         return Err(HttpError::NotFound);
     }
-    detail(site::page(slug).await?)
+    detail(site::page(slug).await?).await
 }

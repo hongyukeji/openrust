@@ -24,5 +24,11 @@ pub(crate) fn web(route: &mut Router) {
             site::download,
         )
         .name("cms.download");
+    route
+        .get(
+            "/cms/entries/{entry}/revisions/{revision}/gallery/{file}",
+            site::gallery,
+        )
+        .name("cms.gallery");
     route.get("/cms/pages/{slug}", site::page).name("cms.page");
 }

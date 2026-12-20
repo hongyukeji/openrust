@@ -826,6 +826,8 @@ Use `RelationSelect::media` with `MediaKind::Image`, `Avatar` (one round portrai
 
 Use `RelationSelect::media_snapshot::<R>` in the save transaction to capture the author’s file IDs and names. Lock the entry during review and call `sync_publication::<R>` in the same transaction to replace live references. Pass an empty collection on withdrawal. Check visibility, the current revision and approved file IDs before calling `download_published::<R>` with the original author’s ID. See [CMS downloads](./cms.md#downloads).
 
+For a `MediaKind::Image` gallery, `RelationSelect::published_image::<R>` returns a PNG up to 1024 pixels on the longest side. Authorize the public revision first. Gallery images and original downloads use separate fields. See [CMS product galleries](./cms.md#catalog).
+
 Grant `admin.media.view` to link the operator’s own files and `admin.media.upload` for new uploads. Uploads enter the private library immediately, even if you cancel the draft. Saving the draft updates its references in the same transaction. Moving the draft to trash preserves them. Removing a link or permanently deleting the draft releases that reference and keeps the file. The brand URL never publishes an image on the strength of a draft reference. Reusing a public branding asset does not make it private.
 
 When the target resource declares a `Tree`, the category picker loads one level at a time.

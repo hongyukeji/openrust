@@ -76,6 +76,15 @@ pub(crate) fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 }
 
 pub(crate) fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    serve(request, crate::services::assets::Asset::Download)
+}
+pub(crate) fn gallery(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    serve(request, crate::services::assets::Asset::Gallery)
+}
+fn serve(
+    request: &mut Request,
+    asset: crate::services::assets::Asset,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = |name: &str| -> Result<i64, HttpError> {
             let raw = request.route(name).ok_or(HttpError::NotFound)?;
@@ -85,6 +94,8 @@ pub(crate) fn download(request: &mut Request) -> HttpFuture<'_, Result<Response,
             }
             Ok(id)
         };
-        crate::services::downloads::download(id("entry")?, id("revision")?, id("file")?).await
+        asset
+            .serve(id("entry")?, id("revision")?, id("file")?)
+            .await
     })
 }

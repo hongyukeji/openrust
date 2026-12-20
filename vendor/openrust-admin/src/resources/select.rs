@@ -339,18 +339,50 @@ impl RelationSelect {
         owner: i64,
         media: i64,
     ) -> Result<Response, HttpError> {
+        let row = Self::published_row::<R>(field, record, owner, media, false).await?;
+        crate::media::attachment(&row).await
+    }
+
+    /// 只对图像字段生成受限尺寸的 PNG，避免通过图库端点下载原始文件。
+    pub async fn published_image<R: Resource>(
+        field: &str,
+        record: i64,
+        owner: i64,
+        media: i64,
+    ) -> Result<Response, HttpError> {
+        let row = Self::published_row::<R>(field, record, owner, media, true).await?;
+        crate::media::published_image(&row).await
+    }
+
+    async fn published_row<R: Resource>(
+        field: &str,
+        record: i64,
+        owner: i64,
+        media: i64,
+        image: bool,
+    ) -> Result<openrust::database::Row, HttpError> {
         let (link, key) = Self::publication::<R>(field, record)?;
+        if image
+            != matches!(
+                link.link,
+                Link::Media {
+                    kind: MediaKind::Image | MediaKind::Avatar,
+                    ..
+                }
+            )
+        {
+            return Err(HttpError::NotFound);
+        }
         let mut refs = openrust::support::facades::Db::table(MEDIA_REFS)?
             .r#where("settings_group", "=", key)
             .select(["media_id"]);
-        let row = (link.scope)(&json!(owner))?
+        (link.scope)(&json!(owner))?
             .use_write_pdo()
             .r#where("id", "=", media)
             .where_in_sub("id", &mut refs)?
             .first_row()
             .await?
-            .ok_or(HttpError::NotFound)?;
-        crate::media::attachment(&row).await
+            .ok_or(HttpError::NotFound)
     }
 
     async fn existing<R: Resource>(

@@ -73,26 +73,21 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
     {
         return Err(invalid("page_layout", "page"));
     }
-    if layout.as_deref() == Some("job") && draft.try_get::<Option<String>>("page_slug")?.is_some() {
+    if matches!(
+        layout.as_deref(),
+        Some("job" | "download" | "product" | "case")
+    ) && draft.try_get::<Option<String>>("page_slug")?.is_some()
+    {
         return Err(invalid("page_layout", "article"));
     }
-    let downloads = openrust_admin::RelationSelect::media_snapshot::<crate::admin::Entries>(
-        change,
-        "download_ids",
-    )
-    .await?;
-    if layout.as_deref() == Some("download") {
-        if draft.try_get::<Option<String>>("page_slug")?.is_some() || downloads.is_empty() {
-            return Err(invalid("download_ids", "downloads"));
-        }
-    } else if !downloads.is_empty() {
-        return Err(invalid("download_ids", "downloads"));
-    }
-    if downloads.keys().any(|id| attachments.contains(id)) {
-        return Err(invalid("download_ids", "private"));
-    }
+    let downloads = super::assets::Asset::Download
+        .snapshot(change, layout.as_deref(), &attachments)
+        .await?;
+    let gallery = super::assets::Asset::Gallery
+        .snapshot(change, layout.as_deref(), &attachments)
+        .await?;
     let snapshot = json!({
-        "downloads":downloads,
+        "downloads":downloads,"gallery":gallery,
         "page_layout":layout,
         "attachment_ids":attachments,
         "section_id":draft.try_get::<Option<i64>>("section_id")?,
@@ -103,6 +98,7 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
         "attributes":attributes
     });
     super::contact::projection(&snapshot)?;
+    super::catalog::validate(&snapshot).await?;
     let job = super::vacancy::Vacancy::read(&snapshot)?;
     entries::append(
         Values::new()
@@ -145,7 +141,7 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
     }
     if matches!(
         record["page_layout"].as_str(),
-        Some("contact" | "job" | "download")
+        Some("contact" | "job" | "download" | "product" | "case")
     ) {
         let snapshot = entries::revision(id, through)
             .await?
@@ -188,9 +184,16 @@ pub(crate) async fn restore(actor: &Value, id: i64, values: &Value) -> Result<Va
             .take();
     }
     update["download_ids"] = json!(
-        super::downloads::files(&saved)?
+        super::assets::Asset::Download
+            .files(&saved)?
             .keys()
             .copied()
+            .collect::<Vec<_>>()
+    );
+    update["gallery_ids"] = json!(
+        super::assets::Asset::Gallery
+            .files(&saved)?
+            .into_keys()
             .collect::<Vec<_>>()
     );
     update["page_layout"] = saved["page_layout"].take();

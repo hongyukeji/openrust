@@ -66,7 +66,8 @@
       "attachment_ids": "私人附件",
       "page_slug": "單頁識別碼",
       "page_layout": "內容版式",
-      "download_ids": "審核後公開下載"
+      "download_ids": "審核後公開下載",
+      "gallery_ids": "產品圖庫"
     },
     "attributes": {
       "label": "欄位值",
@@ -97,9 +98,12 @@
       "job": "請填寫工作地區 location、開放時間 opens_at 和截止時間 closes_at。",
       "location": "工作地區請填寫不超過 160 個字元的單行文字。",
       "window": "截止時間必須晚於開放時間。",
-      "article": "徵才資訊請將單頁識別碼留空。",
+      "article": "此版式請留空單頁識別碼。",
       "downloads": "請選擇公開下載版式，將單頁識別碼留空並至少選擇一個公開檔案。",
-      "private": "私有附件不能同時作為公開下載。"
+      "private": "私人附件不能同時選為公開檔案。",
+      "gallery": "產品須選擇自己的 1 至 8 張圖片，其他版式請清空圖庫。",
+      "specifications": "至少填寫一個以 public_spec_ 開頭的公開規格欄位。",
+      "product": "請選擇已發佈的產品。"
     },
     "actions": {
       "restore": {
@@ -118,7 +122,9 @@
         "standard": "一般",
         "contact": "公開聯絡方式",
         "job": "公開徵才",
-        "download": "公開下載"
+        "download": "公開下載",
+        "product": "產品展示",
+        "case": "案例展示"
       }
     },
     "contact": {
@@ -132,6 +138,10 @@
       "location": "工作地區",
       "opens_at": "開放時間（UTC）",
       "closes_at": "截止時間（UTC）"
+    },
+    "catalog": {
+      "product": "公開規格與圖片",
+      "case": "關聯產品"
     }
   },
   "reviews": {

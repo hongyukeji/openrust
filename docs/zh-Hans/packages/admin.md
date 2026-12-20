@@ -826,6 +826,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 发布文件时，在保存事务中用 `RelationSelect::media_snapshot::<R>` 记录作者的文件编号和名称。审核时锁定内容，在同一事务用 `sync_publication::<R>` 同步线上引用，撤稿传空集合。公开控制器须先校验内容可见性、当前修订和获批的文件编号，再以原作者编号调用 `download_published::<R>`。参见 [CMS 下载](./cms.md#downloads)。
 
+图库使用 `MediaKind::Image`，通过 `RelationSelect::published_image::<R>` 返回最长边不超过 1024 像素的 PNG。它与文件下载分开授权，同样需要先校验公开修订。参见 [CMS 产品图库](./cms.md#catalog)。
+
 授予 `admin.media.view` 后可选用本人的文件。新增上传还需要 `admin.media.upload`。上传后文件立即进入私有媒体库，取消草稿也会保留。保存草稿时在同一事务内更新引用，移入回收站仍保留引用。解除关联或彻底删除草稿只释放相应引用，文件仍在媒体库里。仅被草稿引用的图片不能通过公开品牌地址访问。若选用已公开的品牌图片，它仍然公开。
 
 对于声明了 `Tree` 的目标资源，分类选择器按层级加载。`GET /blog-articles/options/category_id?parent=0` 取根节点，将 `parent` 换成已授权分类的编号可取下一层。点击名称选择当前分类，点右侧箭头展开下级，通过路径返回上级。`has_children` 只计可见子项。输入关键词可跨层搜索。独立客户端省略 `parent` 时仍是平铺分页，带上它时 `search` 只过滤当前层。父项不存在或不可见返回 404，向普通标签传入 `parent` 返回 422。

@@ -175,6 +175,39 @@ Content-Type: application/json
 
 儲存後在草稿詳情和送審修訂中核對公開聯絡方式預覽。審核通過後開啟 `/cms/pages/contact`。內建範本產生 `mailto:` 和 `tel:` 連結，地址以純文字跳脫。公開唯讀介面不回傳聯絡方式。覆寫過單頁範本的應用程式需要核對自訂範本的顯示。切回 `standard` 並重新發佈即可從頁面移除聯絡方式。
 
+## 展示產品與關聯案例 {#catalog}
+
+開啟 `CMS_WEB=true`。產品支援規格、詳細說明與圖庫。替模型新增文字欄位 `public_spec_size`，標籤填「尺寸」。內容版式選擇產品，單頁識別碼留空。以 `public_spec_` 開頭且後綴非空的欄位會依送審時的標籤和順序公開，至少填一項。內部欄位不要使用此前綴。圖庫選擇自己的 1 至 8 張圖片，不能與私人附件重疊。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "product",
+  "title": "North",
+  "content": "Oak chair",
+  "gallery_ids": [21, 22],
+  "attributes": [{ "handle": "public_spec_size", "field_value": "65 cm" }]
+}
+```
+
+在作者與審核者的詳細資料中核對公開規格和圖片，發佈後從文章頁查看。圖庫只輸出按比例處理的 PNG，原圖檔名和其他屬性不會顯示。公開唯讀 API 不列出規格、圖庫和關聯連結。以下案例假設已發佈的產品編號為 36。選取同一作者的產品，儲存和發佈案例時都會確認該產品是否已發佈。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "case",
+  "title": "Reading room",
+  "content": "A quiet space",
+  "related_id": 36
+}
+```
+
+案例頁顯示目前公開的產品標題與連結。產品草稿的變更不會提前顯示。產品撤稿或改用其他版式後，案例保留，連結隱藏，無須逐篇更新。產品重新發佈後連結恢復。
+
 ## 發佈徵才資訊 {#jobs}
 
 執行 `./artisan module:migrate Cms --force`。在模型裡新增文字欄位 `location` 和日期時間欄位 `opens_at`、`closes_at`。以標題填寫職務，正文說明職責，內容版式選擇公開徵才，單頁識別碼留空。工作地區限一行、最多 160 個字元。以下請求使用模型 3，時間以 UTC 填寫。

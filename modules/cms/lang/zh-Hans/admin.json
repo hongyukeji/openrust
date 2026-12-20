@@ -66,7 +66,8 @@
       "attachment_ids": "私有附件",
       "page_slug": "单页标识",
       "page_layout": "内容版式",
-      "download_ids": "审核后公开下载"
+      "download_ids": "审核后公开下载",
+      "gallery_ids": "产品图库"
     },
     "attributes": {
       "label": "字段值",
@@ -97,9 +98,12 @@
       "job": "请填写工作地区 location、开放时间 opens_at 和截止时间 closes_at。",
       "location": "工作地区请填写不超过 160 个字符的单行文本。",
       "window": "截止时间必须晚于开放时间。",
-      "article": "招聘信息请留空单页标识。",
+      "article": "此版式请留空单页标识。",
       "downloads": "请选择公开下载版式，留空单页标识并至少选择一个公开文件。",
-      "private": "私有附件不能同时作为公开下载。"
+      "private": "私有附件不能同时选为公开文件。",
+      "gallery": "产品须选择本人 1 至 8 张图片，其他版式请清空图库。",
+      "specifications": "至少填写一个以 public_spec_ 开头的公开规格字段。",
+      "product": "请选择已发布的产品。"
     },
     "actions": {
       "restore": {
@@ -118,7 +122,9 @@
         "standard": "常规",
         "contact": "公开联系方式",
         "job": "公开招聘",
-        "download": "公开下载"
+        "download": "公开下载",
+        "product": "产品展示",
+        "case": "案例展示"
       }
     },
     "contact": {
@@ -132,6 +138,10 @@
       "location": "工作地区",
       "opens_at": "开放时间（UTC）",
       "closes_at": "截止时间（UTC）"
+    },
+    "catalog": {
+      "product": "公开规格和图片",
+      "case": "关联产品"
     }
   },
   "reviews": {

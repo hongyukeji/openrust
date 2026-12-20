@@ -1197,8 +1197,7 @@ async fn jobs_filter_the_approved_window_before_listing_and_keep_notes_private()
         .assert_see_html("Developer");
 }
 
-#[tokio::test]
-async fn downloads_require_a_live_approved_revision_and_exclude_private_files() {
+async fn media_site() -> (TestApp, Client, Client) {
     let mut app = Box::pin(configured_site::<true>()).await;
     let author = editor(&mut app).await;
     let db = app
@@ -1212,7 +1211,14 @@ async fn downloads_require_a_live_approved_revision_and_exclude_private_files() 
     app.artisan(["admin:user", "2"]).await.assert_successful();
     let reviewer = Client::login(&mut app, "contact@example.test").await;
 
-    db.statement("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) VALUES (1,1,'guide.pdf','one.pdf','application/pdf',20),(2,1,'note.pdf','two.pdf','application/pdf',10),(3,2,'other.pdf','three.pdf','application/pdf',30)",&[]).await.unwrap();
+    db.statement("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) VALUES (1,1,'guide.png','one.png','image/png',20),(2,1,'note.pdf','two.pdf','application/pdf',10),(3,2,'other.png','three.png','image/png',30)",&[]).await.unwrap();
+
+    (app, author, reviewer)
+}
+
+#[tokio::test]
+async fn downloads_require_a_live_approved_revision_and_exclude_private_files() {
+    let (mut app, author, reviewer) = media_site().await;
     let model = create(&mut app,&author,"cms-models",json!({"title":"Documents","handle":"documents","attributes":[{"handle":"note","label":"Note","kind":"text"}]})).await;
     let draft = |id: i64| json!({"title":"Guide","model_id":model,"page_layout":"download","content":"Files","attachment_ids":[2],"download_ids":[id]});
     for invalid in [2, 3] {
@@ -1260,7 +1266,7 @@ async fn downloads_require_a_live_approved_revision_and_exclude_private_files() 
         .unwrap()
         .assert_ok()
         .assert_see_html(&link)
-        .assert_see_html("guide.pdf")
+        .assert_see_html("guide.png")
         .assert_dont_see_html("note.pdf");
     for denied in [
         "2/downloads/2",
@@ -1280,4 +1286,108 @@ async fn downloads_require_a_live_approved_revision_and_exclude_private_files() 
     app.call(action("withdraw", 2)).await.unwrap().assert_ok();
     app.get(&link).await.unwrap().assert_status(404);
     app.get(&url).await.unwrap().assert_status(404);
+}
+
+#[tokio::test]
+async fn public_cases_resolve_only_live_products_and_never_show_private_specs() {
+    async fn publish(app: &mut TestApp, author: &Client, reviewer: &Client, key: i64) -> i64 {
+        app.call(author.request(
+            "POST",
+            &format!("cms-entries/{key}/actions/submit"),
+            json!({"versions":{key.to_string():1}}),
+        ))
+        .await
+        .unwrap()
+        .assert_ok();
+        let list = app
+            .call(reviewer.request("GET", "cms-reviews?filter[review_state]=pending", json!({})))
+            .await
+            .unwrap();
+        let review = list.json()["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["review_state"] == "pending")
+            .unwrap()["id"]
+            .as_i64()
+            .unwrap();
+        app.call(reviewer.request(
+            "POST",
+            &format!("cms-reviews/{review}/actions/publish"),
+            json!({"versions":{review.to_string():1}}),
+        ))
+        .await
+        .unwrap()
+        .assert_ok();
+        review
+    }
+    let (mut app, author, reviewer) = media_site().await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"Catalog","handle":"catalog","attributes":[
+            {"handle":"public_spec_size","label":"Size","kind":"text"},
+            {"handle":"note","label":"Note","kind":"text"}
+        ]}),
+    )
+    .await;
+    let draft = |id: i64| json!({"title":"North","model_id":model,"page_layout":"product","content":"Chair","gallery_ids":[id],"attributes":[{"handle":"public_spec_size","field_value":"<small>"},{"handle":"note","field_value":"Wholesale"}]});
+    for invalid in [2, 3] {
+        app.call(author.request("POST", "cms-entries", draft(invalid)))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    let mut empty = draft(1);
+    empty["attributes"] = json!([]);
+    app.call(author.request("POST", "cms-entries", empty))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let id = create(&mut app, &author, "cms-entries", draft(1)).await;
+    let url = format!("/cms/entries/{id}");
+    let img = format!("{url}/revisions/2/gallery/1");
+    let case = json!({"title":"Example","model_id":model,"page_layout":"case","content":"Details","related_id":id});
+    app.call(author.request("POST", "cms-entries", case.clone()))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let review = publish(&mut app, &author, &reviewer, id).await;
+    app.get(&url)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html(&img)
+        .assert_see_html("&lt;small&gt;")
+        .assert_dont_see_html("Wholesale")
+        .assert_dont_see_html("guide.png");
+    app.get(&format!("{url}/revisions/2/downloads/1"))
+        .await
+        .unwrap()
+        .assert_status(404);
+    let key = create(&mut app, &author, "cms-entries", case).await;
+    publish(&mut app, &author, &reviewer, key).await;
+    let example = format!("/cms/entries/{key}");
+    app.get(&example)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html(&url)
+        .assert_see_html("North");
+    app.call(reviewer.request(
+        "POST",
+        &format!("cms-reviews/{review}/actions/withdraw"),
+        json!({"versions":{review.to_string():2}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.get(&img).await.unwrap().assert_status(404);
+    app.get(&example)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_dont_see_html(&url)
+        .assert_dont_see_html("North");
 }

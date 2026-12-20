@@ -19,7 +19,23 @@
             <dd><time datetime="{{ $job['closes_at'] }}">{{ $job['closes_at'] }}</time></dd>
         </dl>
     @endif
+    @if ($gallery)
+    <div class="gallery">
+        @foreach ($gallery as $image)
+        <img loading="lazy" alt="{{ $title }}" src="{{ request()->getBaseUrl() }}{{ route('cms.gallery', ['entry' => $entry_id, 'revision' => $revision, 'file' => $image], false) }}">
+        @endforeach
+    </div>
+    <dl class="specifications">
+        @foreach ($specs as $spec)
+        <dt>{{ $spec['label'] }}</dt>
+        <dd>{{ $spec['value'] }}</dd>
+        @endforeach
+    </dl>
+    @endif
     <div class="copy">{{ $content }}</div>
+    @if ($product)
+        <p><a href="{{ request()->getBaseUrl() }}{{ route('cms.article', ['entry' => $product['id']], false) }}">{{ $product['title'] }}</a></p>
+    @endif
     @if ($downloads)
     <ul>
         @foreach ($downloads as $download)

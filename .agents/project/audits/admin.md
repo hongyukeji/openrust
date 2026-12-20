@@ -1858,3 +1858,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 ## 2026-12-20 发布修订的媒体引用
 
 在 `57f535270` 上扩展 `openrust_admin::RelationSelect` 的文件快照、线上引用和下载。调用方锁定记录、决定可见范围，框架核验原主、文件和引用并复用私有磁盘。Admin access 与 session 62 项通过，手工预览 3 项保留。见 [CMS 实际消费者及三库验证](cms.md#downloads)。
+
+## 2026-12-20 独立图库与下载权限
+
+`7e8738eea` 基线。图像字段经 `RelationSelect::published_image::<R>` 复用私有媒体校验与图片处理。原件下载仅匹配文件字段。Admin 自动化 62 项通过，3 项手工预览未执行。[CMS 产品与案例](cms.md#catalog)覆盖双实例、三库、缩图、跨字段拒绝和撤稿。

@@ -52,8 +52,14 @@ pub(super) fn parse(row: &Row) -> Result<Value, HttpError> {
 }
 
 pub(super) fn layout_preview(snapshot: &Value) -> Result<Option<Block>, HttpError> {
-    if snapshot["page_layout"] == "download" {
-        return super::downloads::preview(snapshot);
+    match snapshot["page_layout"].as_str() {
+        Some("download") => return super::assets::Asset::Download.preview(snapshot, Vec::new()),
+        Some("product") => {
+            return super::assets::Asset::Gallery
+                .preview(snapshot, super::catalog::specs(snapshot)?);
+        }
+        Some("case") => return super::catalog::case_preview(snapshot),
+        _ => {}
     }
     match super::vacancy::Vacancy::read(snapshot)? {
         Some(job) => job.preview().map(Some),
@@ -123,13 +129,14 @@ pub(crate) async fn decide(
         let snapshot = parse(&row)?;
         projection(&snapshot)?;
         super::contact::projection(&snapshot)?;
+        super::catalog::validate(&snapshot).await?;
         if !reviews::archive(row.try_get::<i64>("entry_id")?).await? {
             return Err(openrust::abort(409).into());
         }
-        super::downloads::sync(
+        super::assets::sync(
             row.try_get::<i64>("entry_id")?,
             row.try_get::<i64>("editor_id")?,
-            &super::downloads::files(&snapshot)?,
+            &snapshot,
         )
         .await?;
         data = data
@@ -180,10 +187,10 @@ pub(crate) async fn withdraw(
     {
         return Err(openrust::abort(409).into());
     }
-    super::downloads::sync(
+    super::assets::sync(
         row.try_get::<i64>("entry_id")?,
         row.try_get::<i64>("editor_id")?,
-        &Default::default(),
+        &Value::Null,
     )
     .await
 }

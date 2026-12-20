@@ -26,8 +26,8 @@
 | CMS-02.03 | 权限 | 功能通过 | 独立编辑角色、归属、撤权后旧会话和直达拒绝，重授后可操作。[实测与范围](#sections) |
 | CMS-02.04 | 独立模板 | 功能通过 | [前台实测](#site)两种栏目版式、路径拒绝、作者隔离与修订归属。 |
 | CMS-03.01 | 新闻 | 功能通过 | [前台实测](#site)新闻列表与详情、21 条翻页及跨进程审核可见性。 |
-| CMS-03.02 | 产品 | 待验 | 拒非授权媒体，不涉及交易订单，需补正常与失败实测。 |
-| CMS-03.03 | 案例 | 待验 | 产品撤下后不泄露旧链接，需补正常与失败实测。 |
+| CMS-03.02 | 产品 | 功能通过 | [产品及案例](#catalog)核对规格顺序、图像权限、处理后字节、私有字段和版式切换。 |
+| CMS-03.03 | 案例 | 功能通过 | [产品及案例](#catalog)核对创建、发布前复查、撤稿隐藏、恢复与目标类型变化。 |
 | CMS-03.04 | 招聘 | 功能通过 | [招聘信息](#jobs)核对地区、起止时间、审核、公开时间、缓存与分页前过滤。 |
 | CMS-03.05 | 下载等 | 功能通过 | [下载与撤回](#downloads)核验白名单、附件摘要、权限、修订切换、丢失文件回滚和恢复。 |
 | CMS-04.01 | 关于我们 | 功能通过 | [前台实测](#site)独立单页、草稿隔离、重复路径及三库并发创建。 |
@@ -194,3 +194,11 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - `admin-forum-final` 守卫运行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked -p module-cms` 12/12、`cargo test --locked -p openrust-admin --test access --test session` 62 通过，3 个手工预览未执行。新增 `downloads_require_a_live_approved_revision_and_exclude_private_files` 覆盖作者、审核人、匿名访客及撤回。全仓 `--final-checks` 格式与严格 Clippy 通过。合入独立数据库测试提交 `c4fc0c6a5` 后在隔离快照复跑通过，见 `strict177.log`。
 - `admin-rel-pages` 双实例 HTTP，临时 SQLite、`scripts/fixtures/mysql_acceptance.py` MySQL 8.4.13、`postgres_acceptance.py` PostgreSQL 18.7。真实 Artisan 迁移、授权。作者上传两个文件，另一人上传一个。无选择、重叠、单页、错误版式及他人文件 422。访客未审、私有、他人、前导零、未知和非当前修订均 404。审核后修订 2 以附件返回 avatar.png，SHA-256 为 `431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460`，带 no-store、nosniff，公开 API 未列出文件名。作者改草稿后仍可下载，删原件 409。换版后旧链接 404。恢复并发布修订 6，摘要相同，撤稿后 404，无残余线上引用。另测待审新文件解除草稿引用后删除，发布 404，审核仍待处理且旧下载有效，三库均通过。
 - SQLite Chromium 390、1280 宽均实点下载并核对文件名与字节，无横向溢出。品牌图入口 404。`admin-modules-docs` 三语内容、构建、两基址各 7101 个导航锚点及 60 次模块页检查通过。以上命令退出 0，构建保留分块体积提示。日志在 `target/tmp/admin-relations/` 下 `compile175`、`download175-*`、`downRollback175-*`、`downUI175-sqlite`、`test176`、`suite176`、`strict176`、`docs176`。未验实体手机、CDN 和远程对象存储。
+
+## 2026-12-20 产品及案例 {#catalog}
+
+- 在 `7e8738eea` 基线上使用隔离源码。CMS 新增 `services/catalog.rs`，将原下载逻辑与图库合并到 `services/assets.rs`，沿用私有媒体、发布事务、关联选择、内容模型、旧修订恢复与模板。未改迁移。案例开发依赖 CMS-03.02，联验仍需后续区块、路由、国际化等功能。
+- 工作流 `admin-forum-final` 执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked -p module-cms` 13 通过、`cargo test --locked -p openrust-admin --test access --test session` 62 通过、3 个原手工预览未执行。新增 `public_cases_resolve_only_live_products_and_never_show_private_specs`。全仓 `--final-checks` 格式和严格 Clippy 通过。
+- `admin-rel-pages`、`admin-forms-final` 分别跑产品案例与原下载。隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7，后两者由 `scripts/fixtures/{mysql,postgres}_acceptance.py` 创建。实际 Artisan 装配两个 HTTP 进程，作者上传两张图片，将两个公开规格逆序录入并附内部备注，审核人发布，访客按模型顺序读到转义规格，内部备注、原图名称与未审修改不可见。图库返回 no-store PNG。2048×512 测试图片返回 1024×256，原自定义注释未透出。私有附件重叠、无规格、越权文件、空图库及单页标识返回 422。跨图库与下载访问、非规范编号、他人图片、旧版本 404。线上的图片从草稿移除后删除原件 409。
+- 作者引用未审产品或其他案例 422。产品发布后可提交案例。另一次送审后产品撤稿，发布案例 422，访客仍 404。已发布案例继续可读且不再包含旧标题和链接。恢复产品历史并重审后链接恢复，图库使用新修订。产品换为普通文章后隐藏链接、规格与图库。SQLite 下 Chromium 在 390 和 1280 宽均实际点击案例链接，核对两图加载、转义和无横向溢出。
+- `admin-modules-docs` 三语内容检查、构建、根与子路径各 7107 个导航锚点和 60 次模块页面检查通过。以上命令退出 0。见 `target/tmp/admin-relations/` 下 `compile178`、`product178-*`、`scale178-*`、`catalogUI178-sqlite`、`downloads178-*`、`suite179`、`strict179`、`docs179`。保留分块大小提示，未验实体手机、远程磁盘和图库高并发。

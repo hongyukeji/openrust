@@ -395,8 +395,16 @@ fn thumbnail(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
 }
 
 async fn preview(image: openrust::image::Image) -> Result<Response, HttpError> {
+    rendition(image, 192).await
+}
+
+pub(crate) async fn published_image(row: &Row) -> Result<Response, HttpError> {
+    rendition(image_source(row).await?, 1024).await
+}
+
+async fn rendition(image: openrust::image::Image, edge: u32) -> Result<Response, HttpError> {
     let bytes = image
-        .scale(Some(192), Some(192))
+        .scale(Some(edge), Some(edge))
         .map_err(|_| openrust::abort(422))?
         .to_bytes()
         .await

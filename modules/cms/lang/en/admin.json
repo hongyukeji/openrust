@@ -66,7 +66,8 @@
       "attachment_ids": "Private attachments",
       "page_slug": "Page slug",
       "page_layout": "Content layout",
-      "download_ids": "Files available for download after approval"
+      "download_ids": "Files available for download after approval",
+      "gallery_ids": "Product gallery"
     },
     "attributes": {
       "label": "Field values",
@@ -97,9 +98,12 @@
       "job": "Add location, opens_at and closes_at to the job listing.",
       "location": "Enter a single-line location of up to 160 characters.",
       "window": "The closing time must be after the opening time.",
-      "article": "Leave the page slug empty for a job listing.",
+      "article": "Leave the page slug empty for this layout.",
       "downloads": "For public downloads, select the download layout, leave the page slug blank and choose at least one file.",
-      "private": "Remove private attachments from the download list."
+      "private": "Keep private attachments out of public selections.",
+      "gallery": "Select one to eight of your own images for a product. Clear the gallery for other layouts.",
+      "specifications": "Fill in at least one public_spec_ field.",
+      "product": "Select a published product."
     },
     "actions": {
       "restore": {
@@ -118,7 +122,9 @@
         "standard": "Standard",
         "contact": "Public contact details",
         "job": "Public job listing",
-        "download": "Public downloads"
+        "download": "Public downloads",
+        "product": "Product",
+        "case": "Case study"
       }
     },
     "contact": {
@@ -132,6 +138,10 @@
       "location": "Location",
       "opens_at": "Opens (UTC)",
       "closes_at": "Closes (UTC)"
+    },
+    "catalog": {
+      "product": "Public specifications and images",
+      "case": "Linked product"
     }
   },
   "reviews": {

@@ -175,6 +175,39 @@ Content-Type: application/json
 
 保存后在草稿详情和送审修订中核对公开联系方式预览。审核通过后打开 `/cms/pages/contact`。内置模板生成 `mailto:` 和 `tel:` 链接，地址按纯文本转义。公开只读接口不返回联系方式。覆盖过单页模板的应用需要核对自定义模板的显示。切回 `standard` 并重新发布即可从页面移除联系方式。
 
+## 展示产品与关联案例 {#catalog}
+
+开启 `CMS_WEB=true`。产品支持规格、详情与图库。给模型添加文本字段 `public_spec_size`，标签填「尺寸」。内容版式选产品，单页标识留空。以 `public_spec_` 开头且后缀非空的字段会按送审时的标签和顺序公开，至少填一项。内部字段不要使用此前缀。图库选择本人 1 至 8 张图片，不能与私有附件重叠。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "product",
+  "title": "North",
+  "content": "Oak chair",
+  "gallery_ids": [21, 22],
+  "attributes": [{ "handle": "public_spec_size", "field_value": "65 cm" }]
+}
+```
+
+在作者和审核人详情核对公开规格和图片，发布后从文章页查看。图库只输出按比例处理的 PNG，原图文件名和其他属性不会展示。公开只读 API 不列出规格、图库和关联链接。以下案例示例假设已发布的产品编号为 36。选择同一作者的产品，保存和发布案例时都会核对该产品是否已发布。
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "case",
+  "title": "Reading room",
+  "content": "A quiet space",
+  "related_id": 36
+}
+```
+
+案例页显示当前公开的产品标题和链接。产品草稿的修改不会提前展示。产品撤稿或换成其他版式后，案例保留，链接隐藏，无需逐篇更新。产品重新发布后链接恢复。
+
 ## 发布招聘信息 {#jobs}
 
 执行 `./artisan module:migrate Cms --force`。在模型里添加文本字段 `location` 和日期时间字段 `opens_at`、`closes_at`。用标题填写岗位，正文说明职责，内容版式选择公开招聘，单页标识留空。工作地区限一行、最多 160 个字符。以下请求使用模型 3，时间按 UTC 填写。

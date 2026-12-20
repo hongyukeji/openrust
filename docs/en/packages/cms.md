@@ -175,6 +175,39 @@ Include at least one contact field. Use a single email address without query par
 
 Check the public contact preview on the saved draft and on the submitted revision. After approval open `/cms/pages/contact`. The bundled view creates `mailto:` and `tel:` links and escapes the postal address. The read-only public API omits contact details. If you override the page template, check how it displays these values. Switch to `standard` and publish again to remove the contact information from the page.
 
+## Show products and link case studies {#catalog}
+
+Enable `CMS_WEB=true`. Add a text field called `public_spec_size` with the label “Size”. Choose the product layout and leave the page slug blank. Fields with the prefix `public_spec_` and a nonempty suffix become public in the order and with the labels submitted for review. Fill in at least one. Keep that prefix off internal fields. Select one to eight of your own images for the gallery. Exclude private attachments.
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "product",
+  "title": "North",
+  "content": "Oak chair",
+  "gallery_ids": [21, 22],
+  "attributes": [{ "handle": "public_spec_size", "field_value": "65 cm" }]
+}
+```
+
+Check the public specifications and image selection in the author and reviewer previews. Once published, the article shows resized PNG images without original file names or internal attributes. The public read API omits specifications, galleries and related links. In the next example, product 36 is already published by the same author. Both saving and publishing a case study require a published product.
+
+`POST /cms-entries`
+
+```json
+{
+  "model_id": 3,
+  "page_layout": "case",
+  "title": "Reading room",
+  "content": "A quiet space",
+  "related_id": 36
+}
+```
+
+Case studies link to the current public product title. Draft edits stay private. Withdrawing the product or changing its published layout hides the link and leaves the case study intact. Publishing the product again restores the link.
+
 ## Publish job openings {#jobs}
 
 Run `./artisan module:migrate Cms --force`. Add a text field named `location` and two datetime fields named `opens_at` and `closes_at` to your model. Use the title for the position and the body for responsibilities. Select the public job layout and leave the page slug blank. Use a single line of up to 160 characters for the location. This example uses model 3 and UTC times.
