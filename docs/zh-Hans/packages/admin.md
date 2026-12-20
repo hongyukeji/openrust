@@ -480,6 +480,8 @@ fn blocks(
 
 有大量记录时改用 `record_block_page(actor, record, cursor)`。前两个参数同 `record_blocks`，第三个是 `Option<openrust::pagination::Cursor>`。异步返回 `Result<(Vec<Block>, Option<String>), HttpError>`，末页的游标为 `None`。每次都按当前权限和记录限制查询范围，游标只用于定位。见[博客修订](blog.md#drafts)。
 
+需要给独立编辑页加上[文字暂存](blog.md#autosave)时，在有版本列的资源上声明 `const AUTOSAVE_FIELDS: &'static [&'static str] = &["title", "summary"];`。只列出允许暂存的普通文本或多行文本字段，默认关闭。
+
 可用 `Resource::BLOCK_ABILITIES` 声明查看记录区块所需的附加权限。`Resource::action_abilities(action)` 指定动作依赖的已有权限，动作列表、执行和队列消费均会检查。`Resource::selectable(query)` 用于在已授权的关联查询上追加条件，候选、已选值和写入校验共用。见[博客标签](blog.md#tags)。
 
 ### 从宿主扩展资源插槽 {#resource-hooks}

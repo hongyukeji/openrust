@@ -36,6 +36,12 @@ try {
     assert.deepEqual(schema.data.fields.find(f=>f.name==='title').control,title)
     assert.deepEqual(schema.data.form.properties.title['x-admin-control'],title)
     const def=JSON.parse(readFileSync(join(root,'schema.json'),'utf8'))
+    const draft=def.paths['/blog-articles/drafts/{draft}']
+    for(const method of ['put','delete']){
+        assert.equal(draft[method].parameters[0].name,'X-CSRF-TOKEN')
+        assert.equal(draft[method].parameters[0].required,true)
+    }
+    assert.deepEqual(draft.put.requestBody.content['application/json'].schema.properties.fields.propertyNames.enum,schema.data.autosave)
     const property=def.paths['/blog-articles'].post.requestBody.content['application/json'].schema.properties.title
     assert.deepEqual(property['x-admin-control'],title)
     assert.equal(property.maxLength,160)
@@ -52,7 +58,11 @@ try {
     const field=page.locator('admin-headline input')
     await field.waitFor()
     assert.equal(await field.inputValue(),'Initial')
+    const autosaved=page.waitForResponse(r=>r.url().includes('/drafts/')&&r.request().method()==='PUT')
     await field.fill('Revised')
+    const snapshot=await autosaved
+    assert.equal(snapshot.status(),204)
+    assert.deepEqual(snapshot.request().postDataJSON().fields,{title:'Revised'})
     const saved=page.waitForResponse(r=>r.url()===blog+'/'+id&&r.request().method()==='PATCH')
     await page.locator('.editor-actions button[type=submit]').click()
     assert.equal((await saved).status(),200)

@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-02.06 自动保存及冲突保稿 {#blog-autosave}
+
+基线 `01873b2e6` 加本批。参考 [WordPress 按作者暂存](https://developer.wordpress.org/reference/functions/wp_create_post_autosave/)，使用框架 Cache 和现有版本锁。仅会话端开启 `Resource::AUTOSAVE_FIELDS`，新建要求 create，编辑要求 view、update 和行范围，均需 view_any。每次重新检查字段权限。键区分资源、用户、记录和页面随机值。浏览器会话存储仅保存定位符，缓存保留上限 24 小时，正文白名单 JSON 上限 512 KiB。正式保存、主动丢弃都会清理，暂存不产生正式版本。
+
+- 隔离目录 `target/tmp/admin-relations/host143`，守卫 `admin-forum-final`。执行 `npm --prefix vendor/openrust-admin/resources/js run build` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_autosave_protects_unsent_text_after_conflict -- --exact --nocapture`，后者同时经 `scripts/fixtures/{mysql,postgres}_acceptance.py` 在两种隔离服务复跑。SQLite、MySQL、PostgreSQL 各 1 项退出 0。每库两轮迁移和两进程 HTTP，Chromium 1280、390。在一端只改标题，另一端保存标题和正文，前者 409、刷新核对、显式恢复后，数据库为 3 次正式修订及对端正文。新建丢弃、跨账号隔离、越权 403/404、未启用 404、非法字段与版本 422 通过。
+- 首轮发现 ApiResult 会省略空数据，读取统一返回 `data.draft`。补验自定义文本组件时修正字段准入和 CSRF 参数层级，同清单 `--test admin_components` 实编文档控件、读取 `admin:openapi`，验证只提交标题及授权。修正前同清单 `--test admin_links blog_ -- --test-threads=1` 7 项、`tests/admin/relations.py` SQLite 四宽度回归通过。修正后复跑三库冲突、`cargo test --locked -p openrust-admin`（68 通过，3 手动项忽略）、验收 crate 格式及严格 Clippy、`--final-checks` 均退出 0。
+- 三语内容检查、VitePress 构建、根及 /docs/ 导航与 7149 个锚点、五篇模块页 390/1440 均退出 0。日志 `target/tmp/admin-relations/{auto227b-*,comp227-sqlite,rel227-sqlite,docs227,admin227b,strict-merged227b}.log`。未实等 24 小时、未验缓存故障注入、跨主机、真实移动设备或关闭标签后恢复。缓存丢失可能导致暂存不可恢复，不承担长期存档。
+
 ## 2026-12-21 B05 标签维护、引用和合并 {#blog-tags}
 
 基线 `21b13129d`，合入 `e0af84590` 的独立导航验收。参考 [WordPress 分类项与对象的重新关联](https://developer.wordpress.org/reference/functions/wp_delete_term/)。本仓保留标签并停用来源，沿用 Admin 动作事务、行级范围、版本锁、选择器、授权和详情区块，沿用 Blog 的文章修订与审核快照。无新运行依赖。

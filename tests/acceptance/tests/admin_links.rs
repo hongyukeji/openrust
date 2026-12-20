@@ -207,6 +207,30 @@ fn blog_tag_merge_rolls_back_a_failed_pivot_write() {
     );
 }
 
+#[test]
+fn blog_autosave_protects_unsent_text_after_conflict() {
+    two_replicas(
+        "blog-autosave",
+        "tests/admin/blog_autosave.mjs",
+        |_| {},
+        |db| {
+            assert_eq!(
+                db.column("SELECT title FROM blog_articles ORDER BY id"),
+                ["Unsaved"]
+            );
+            assert_eq!(db.column("SELECT revision FROM blog_articles"), ["3"]);
+            assert_eq!(
+                db.column("SELECT title FROM blog_article_revisions ORDER BY revision"),
+                ["Initial", "Peer", "Unsaved"]
+            );
+            assert_eq!(
+                db.column("SELECT content FROM blog_articles"),
+                ["Peer body"]
+            );
+        },
+    );
+}
+
 fn database_driver() -> &'static str {
     match (
         std::env::var_os("REQUIRE_MYSQL"),

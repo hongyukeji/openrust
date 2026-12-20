@@ -10,6 +10,12 @@ After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog
 
 For example, at revision 3, choose **Restore draft** and enter 1 as the source revision. API clients can send `{"source_revision":1,"versions":{"7":3}}` to `POST /blog-articles/7/actions/restore`. The result is revision 4. Revisions 2 and 3 and the original author stay intact. The source must be an earlier saved revision of this article. A stale current revision returns 409. Grant both `blog.article.restore` and `blog.article.update` along with full form access. Review the new permission for existing roles.
 
+### Recover unsaved text {#autosave}
+
+On a standalone create or edit page, pause for about 900 ms after changing the title, summary or body. The editor caches only the text fields you changed. This creates no article or revision and leaves categories, attachments and tags out. If another editor saves first, submission returns 409. Wait for the autosave confirmation, reload in the same tab and review the new version. Choose **Restore text** to fill in the fields you changed or **Discard autosave**. Review the restored text and save to commit it. A successful save clears the autosave.
+
+Autosaves last up to 24 hours. Closing the tab, flushing the cache or evicting the entry can prevent recovery. Copy your text if autosave is unavailable. Use a shared cache across replicas.
+
 ### Maintain and merge tags {#tags}
 
 Run `./artisan module:migrate Blog --force`, then visit `/admin/blog-tags` to search by name and filter by status. The optional `slug` is unique per author. Use up to 80 lowercase English letters, digits, underscores or hyphens. Descriptions accept up to 500 characters. New tags are active. A referenced tag cannot be disabled or deleted directly. Disabled tags cannot be assigned to drafts.

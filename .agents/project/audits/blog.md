@@ -66,7 +66,7 @@
 | BLOG-02.03 | 历史窗口读取 | 功能通过 | [`c4062f1bf` 实测](admin.md#blog-history) |
 | BLOG-02.04 | 历史分页 | 功能通过 | [`ec553d266` 实测](admin.md#blog-history-pages) |
 | BLOG-02.05 | 恢复旧版本 | 功能通过 | [`c4062f1bf` 实测](admin.md#blog-history) |
-| BLOG-02.06 | 自动保存及冲突保稿 | 待开发 | 待实现后验证。 |
+| BLOG-02.06 | 自动保存及冲突保稿 | 功能通过 | [`01873b2e6` 实测](admin.md#blog-autosave) |
 | BLOG-02.07 | 软删除与恢复 | 功能通过 | [`766dcf0e2` 实测](admin.md#resource-trash) |
 | BLOG-02.08 | 永久删除 | 功能通过 | [`766dcf0e2` 实测](admin.md#resource-trash) |
 

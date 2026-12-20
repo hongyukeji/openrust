@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod autosave;
 pub(crate) mod children;
 mod collections;
 mod conditions;
@@ -807,6 +808,8 @@ pub trait Resource: Send + Sync + 'static {
     const SELECTS: &'static [RelationSelect] = &[];
     const HAS_MANY: &'static [HasMany] = &[];
     const BELONGS_TO: &'static [crate::BelongsTo] = &[];
+    /// 可暂存的纯文本字段。默认关闭，不接收文件、密码或关联数据。
+    const AUTOSAVE_FIELDS: &'static [&'static str] = &[];
     /// 详情区块引用其他资源时，对当前请求追加权限检查。
     const BLOCK_ABILITIES: &'static [&'static str] = &[];
     /// 跨资源动作所需的已有权限。表单、执行入口和队列消费共用。
@@ -1453,6 +1456,20 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let mut relations = std::collections::BTreeSet::new();
     let mut dictionaries = std::collections::BTreeSet::new();
     let mut scope_names = std::collections::BTreeSet::new();
+    if !R::AUTOSAVE_FIELDS.is_empty()
+        && (R::VERSION_COLUMN.is_none()
+            || R::AUTOSAVE_FIELDS.iter().any(|&key| {
+                !form.iter().any(|f| {
+                    f.name == key
+                        && matches!(f.kind, FieldType::Text | FieldType::Textarea)
+                        && matches!(f.control, None | Some(FieldControl::Component(_)))
+                })
+            }))
+    {
+        return Err(RoutingError::ExtensionRegistration {
+            source: format!("管理资源 {} 的自动保存需要版本列和可写的文本字段", R::PATH).into(),
+        });
+    }
     let mut protected = Vec::new();
     for &name in R::PROTECTED_FIELDS {
         for action in ["read", "write"] {
@@ -1881,6 +1898,21 @@ fn resource_routes<R: Resource>(
             .get(&item, show::<R>)
             .name(&name("show"))
             .can(&ability("view"), &[]);
+        if !bearer && !R::AUTOSAVE_FIELDS.is_empty() {
+            let drafts = format!("{path}/drafts/{{draft}}");
+            router
+                .get(&drafts, autosave::handle::<R>)
+                .name(&name("load_draft"))
+                .can(&ability("view_any"), &[]);
+            router
+                .put(&drafts, autosave::handle::<R>)
+                .name(&name("save_draft"))
+                .can(&ability("view_any"), &[]);
+            router
+                .delete(&drafts, autosave::handle::<R>)
+                .name(&name("discard_draft"))
+                .can(&ability("view_any"), &[]);
+        }
         if !form.is_empty() {
             router
                 .post(&path, store::<R>)
@@ -2191,6 +2223,11 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         let queued_import = import_history
             && actions.contains(&"import")
             && actions::queued::queue_identity(request).is_ok();
+        let autosave: Vec<_> = R::AUTOSAVE_FIELDS
+            .iter()
+            .copied()
+            .filter(|name| session && writable.contains(name) && !access.hidden.contains(name))
+            .collect();
         let inline_edit: Vec<_> = R::INLINE_EDIT
             .iter()
             .copied()
@@ -2239,7 +2276,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":detail,"detail_sections":detail_sections,
-                "inline_edit":inline_edit,"queued_import":queued_import,"import_history":import_history,
+                "autosave":autosave,"inline_edit":inline_edit,"queued_import":queued_import,"import_history":import_history,
                 "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom,
                 "search_columns":R::SEARCH.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>(),
                 "range_filters":R::RANGE_FILTERS.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>()

@@ -1,3 +1,4 @@
+import {useAutosave} from './autosave'
 import {DetailSections,FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
 import { persistPages, restorePages } from './tab-state'
 import { ImportHistory, transferText } from './transfers'
@@ -41,6 +42,7 @@ type Field = ValueField & { dictionary?:string; only_when_required?:boolean; nam
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
 type Schema = {
+    autosave?:string[]
     queued_import?:boolean
     import_history?:boolean
     sections?:FormSection[]
@@ -532,6 +534,10 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
         window.addEventListener('beforeunload',warn)
         return ()=>{sequence.current++;opening.current++;window.removeEventListener('beforeunload',warn)}
     },[])
+    const draft=useAutosave({
+        active:standalone&&!!panel,resource,user,fields:schema.autosave??[],id:panel?.row?.id,
+        revision:Number(panel?.row?.[schema.version_column??'']??0),request,form,edited:()=>markEdited(true)
+    })
     const [loadError,setLoadError] = useState('')
     function close() {
         if (!standalone) return setPanel(undefined)
@@ -631,6 +637,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
             const saved=await request<{id?:number;redirect_resource?:string}>(path, method, values)
             actionDirty.current=false
             markEdited(false)
+            if(standalone&&!command)await draft.clear()
             const destination=saved.data?.redirect_resource
             if(destination&&/^[a-zA-Z0-9_-]+$/.test(destination)){
                 location.assign(pageUrl(destination))
@@ -657,6 +664,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
                 setPanel({mode:'create',parent:panel?.parent})
             }else if(target)await open('edit',{id:target})
         } catch (error) {
+            if(standalone&&!command&&error instanceof RequestError&&error.status===409)draft.save(true)
             if (error instanceof RequestError && error.fields && (panel || command || next==='inline')) {
                 const active = next==='inline'?inline?.editor.current:command ? argumentsForm : form
                 const issues=Object.entries(error.fields).map(([key, errors]) => ({
@@ -802,6 +810,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
         if(errorFields.length)requestAnimationFrame(()=>form.scrollToField(errorFields[0].name,{block:'center',focus:true}))
     }} onValuesChange={changed=>{
         markEdited(true)
+        draft.save(false,changed)
         for(const item of schema.selects??[])if(item.writable&&item.depends_on&&Object.hasOwn(changed,item.depends_on)){
             form.setFieldValue(item.name,null)
         }
@@ -819,6 +828,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
             return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes,next)
         }}>
+        {draft.notice}
         {!!readOnly.length&&<Descriptions className="resource-readonly" size="small" bordered
             style={{marginBottom:16,overflowWrap:'anywhere'}} column={{xs:1,sm:2,lg:3}} items={readOnly}/>}
         {panel.mode==='create'&&schema.writable.map(field).filter(f=>f.control==='hidden').map(f=>

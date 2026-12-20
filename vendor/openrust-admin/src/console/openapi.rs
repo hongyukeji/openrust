@@ -549,6 +549,36 @@ fn versioned<R: Resource>(op: &mut Value, multiple: bool) {
 pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
     let path = format!("/{}", R::PATH);
     let item = format!("{path}/{{record}}");
+    if !bearer && !R::AUTOSAVE_FIELDS.is_empty() {
+        let url = format!("{path}/drafts/{{draft}}");
+        let draft = json!({"type":"object","required":["revision","fields"],"additionalProperties":false,"properties":{
+            "revision":{"type":"integer","minimum":0},
+            "fields":{"type":"object","minProperties":1,"propertyNames":{"enum":R::AUTOSAVE_FIELDS},"additionalProperties":{"type":["string","null"]}}
+        }});
+        paths[&url]["parameters"] = json!([
+            {"in":"path","name":"draft","required":true,"schema":{"type":"string","pattern":"^[a-fA-F0-9]{32}$"}},
+            query("record",json!({"type":"integer","minimum":1}))
+        ]);
+        for (method, status) in [("get", "200"), ("put", "204"), ("delete", "204")] {
+            let mut op = operation(
+                &format!("{}.view_any", R::ABILITY),
+                status,
+                json!({"type":"object","required":["draft"],"properties":{"draft":{"anyOf":[draft,{"type":"null"}]}}}),
+                false,
+            );
+            op["description"] =
+                json!("新稿要求创建权限。已有记录要求查看和更新权限。缓存有效期 24 小时。");
+            op["responses"]["503"] = json!({"description":"临时缓存不可用"});
+            if method != "get" {
+                op["parameters"] = csrf_header();
+            }
+            if method == "put" {
+                op["requestBody"] =
+                    json!({"required":true,"content":{"application/json":{"schema":draft}}});
+            }
+            paths[&url][method] = op;
+        }
+    }
     let record = json!({"in":"path","name":"record","required":true,"schema":{"type":"integer","minimum":1}});
     let id = json!({"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}});
     let ability = |name: &str| format!("{}.{name}", R::ABILITY);

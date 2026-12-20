@@ -480,6 +480,8 @@ Use `Block::Timeline { title, items }` for revisions or activity. Each item is a
 
 For long histories, implement `record_block_page(actor, record, cursor)`. It takes the same first two arguments as `record_blocks` plus an `Option<openrust::pagination::Cursor>`. The async result is `Result<(Vec<Block>, Option<String>), HttpError>`. Return `None` for the last cursor. Scope every query to the authorized record. The cursor only determines where to continue. See [Blog revisions](blog.md#drafts).
 
+To enable [text autosave](blog.md#autosave) on a standalone editor, declare `const AUTOSAVE_FIELDS: &'static [&'static str] = &["title", "summary"];` on a versioned resource. Only opt in plain text or textarea fields. The default is an empty list.
+
 Use `Resource::BLOCK_ABILITIES` to require additional permissions for record blocks. Declare existing permissions in `Resource::action_abilities(action)` for the action list, execution and queued jobs. Narrow the authorized relation query with `Resource::selectable(query)` to apply the same conditions to options, selected values and write validation. See [Blog tags](blog.md#tags).
 
 ### Extend a resource slot from the host {#resource-hooks}
