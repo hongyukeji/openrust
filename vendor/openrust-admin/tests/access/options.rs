@@ -176,6 +176,23 @@ fn incompatible_controls_fail_during_registration() {
                 15 => Field::new("glyph", "图标")
                     .options(&[("roles", "角色")])
                     .icon_picker(),
+                22 => Field::new("title", "标题")
+                    .component("script")
+                    .writable("string"),
+                23 => Field::new("title", "标题")
+                    .component("admin-../bad")
+                    .writable("string"),
+                24 => Field::new("title", "标题").component("admin-title"),
+                25 => Field::new("title", "标题")
+                    .component("admin-title")
+                    .writable("required|integer"),
+                26 => Field::new("title", "标题")
+                    .component("admin-title")
+                    .writable("string")
+                    .options(&[("a", "甲")]),
+                27 => Field::new("password", "密码")
+                    .component("admin-title")
+                    .writable("string"),
                 _ => Field::new("body", "代码").code().kind(FieldType::Boolean),
             },
         ];
@@ -207,6 +224,12 @@ fn incompatible_controls_fail_during_registration() {
         openrust_admin::register::<Invalid<19>>(&mut router),
         openrust_admin::register::<Invalid<20>>(&mut router),
         openrust_admin::register::<Invalid<21>>(&mut router),
+        openrust_admin::register::<Invalid<22>>(&mut router),
+        openrust_admin::register::<Invalid<23>>(&mut router),
+        openrust_admin::register::<Invalid<24>>(&mut router),
+        openrust_admin::register::<Invalid<25>>(&mut router),
+        openrust_admin::register::<Invalid<26>>(&mut router),
+        openrust_admin::register::<Invalid<27>>(&mut router),
     ] {
         assert!(matches!(
             result,

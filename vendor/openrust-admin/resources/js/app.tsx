@@ -33,6 +33,7 @@ import { listTitles, resourceTitle } from './languages'
 import { treeText, editorText, trashText } from './languages'
 import { EditOutlined } from '@ant-design/icons'
 import { type FormInstance, Modal, Popover, TreeSelect, Watermark, type MenuProps } from 'antd'
+import { HostComponent } from './host-component'
 
 type Row = { id: number; $display?:Record<string,string> } & Record<string, string | number | boolean | null | ListValue>
 type Field = ValueField & { dictionary?:string; only_when_required?:boolean; name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
@@ -2352,28 +2353,6 @@ type PageBlock = {title:string} & (
     {type:'component'; name:string; data:unknown}
 )
 type CustomPage = {version:1; resource:string; blocks:PageBlock[];tool?:{fields:Field[];form:Schema['form']}}
-
-function HostComponent({name,data}: {name:string; data:unknown}) {
-    const host = useRef<HTMLDivElement>(null)
-    const [error,setError] = useState(false)
-    useEffect(() => {
-        const target = host.current!
-        const module = root.dataset.components
-        let active = true
-        async function mount() {
-            if (!module || !/^admin-[a-z0-9-]+$/.test(name)) throw Error()
-            await import(/* @vite-ignore */ module)
-            if (!active) return
-            if (!customElements.get(name)) throw Error()
-            const element = document.createElement(name)
-            Object.assign(element, {data})
-            target.replaceChildren(element)
-        }
-        mount().catch(() => { if (active) setError(true) })
-        return () => { active = false; target.replaceChildren() }
-    }, [name,data])
-    return error ? <Alert type="error" title={`${notice.component} ${name}`}/> : <div ref={host}/>
-}
 
 function PageContent({blocks}: Pick<CustomPage,'blocks'>) {
     return <Space orientation="vertical" style={{width:'100%'}} size="middle">

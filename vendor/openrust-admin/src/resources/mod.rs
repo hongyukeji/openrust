@@ -48,6 +48,7 @@ pub enum FieldType {
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldControl {
+    Component(&'static str),
     Radio,
     IconPicker,
     Mobile,
@@ -99,7 +100,8 @@ impl FieldControl {
     pub(crate) fn decimal_places(self) -> Option<u8> {
         match self {
             Self::Decimal(n) | Self::Percent(n) | Self::Money { places: n, .. } => Some(n),
-            Self::Checkbox
+            Self::Component(_)
+            | Self::Checkbox
             | Self::Radio
             | Self::IconPicker
             | Self::TreeSelect(_)
@@ -322,6 +324,12 @@ impl Field {
         self
     }
 
+    /// 用宿主同源模块中已注册的自定义元素编辑文本，仍按字段规则验证和存储。
+    pub const fn component(mut self, name: &'static str) -> Self {
+        self.control = Some(FieldControl::Component(name));
+        self
+    }
+
     pub(crate) fn valid_options(&self) -> bool {
         if let Some(control) = self.control {
             if let Some((min, max)) = control.integer_range() {
@@ -332,6 +340,20 @@ impl Field {
                     && self.options.is_none();
             }
             match control {
+                FieldControl::Component(name) => {
+                    return name.strip_prefix("admin-").is_some_and(|key| {
+                        !key.is_empty()
+                            && key
+                                .bytes()
+                                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                    }) && self.kind == FieldType::Text
+                        && !matches!(self.name, "id" | "password")
+                        && self
+                            .write_rules
+                            .is_some_and(|r| r.split('|').any(|rule| rule == "string"))
+                        && self.options.is_none()
+                        && self.initial.is_none();
+                }
                 FieldControl::Hidden => {
                     return self.kind == FieldType::Text
                         && self.name != "id"
@@ -1484,7 +1506,8 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                         && !matches!(
                             field.control,
                             Some(
-                                FieldControl::TreeSelect(_)
+                                FieldControl::Component(_)
+                                    | FieldControl::TreeSelect(_)
                                     | FieldControl::Cascader(_)
                                     | FieldControl::Region(_)
                             )

@@ -360,6 +360,26 @@ customElements.define('admin-editor', class extends HTMLElement {
 })
 ```
 
+### 自定义文本输入 {#custom-inputs}
+
+将下面的代码加入同一个同源模块。资源中使用 `Field::new("title", "Title").component("admin-headline").writable("required|string|max:160")`。元素名以 `admin-` 开头，后接小写英文字母、数字或连字符。控件在连接前接收 `value` 和 `disabled`，用户编辑后从元素发出冒泡的 `input` 事件。原生输入框的事件已冒泡，无需再次派发。
+
+仅用于含 `string` 规则的可写文本字段，不能绑定固定选项、字典、主键或密码。资源表单和子表共用控件。加载失败时显示警告并退回文本框，服务器继续执行权限和字段规则。独立客户端从表单属性的 `x-admin-control.component` 读取名称，仍按字符串提交。
+
+```js
+customElements.define('admin-headline', class extends HTMLElement {
+    input = document.createElement('input')
+    get value() { return this.input.value }
+    set value(text) { if (text !== this.value) this.input.value = text }
+    set disabled(flag) { this.input.disabled = flag }
+    connectedCallback() {
+        this.input.setAttribute('aria-label', this.getAttribute('aria-label'))
+        this.input.placeholder = 'Headline'
+        this.replaceChildren(this.input)
+    }
+})
+```
+
 ### 独立工具表单 {#tool-forms}
 
 无需创建模型或迁移。把本例放在应用或模块已引入的页面文件中。查看权 `admin.pages.estimate.view` 和提交权 `admin.pages.estimate.submit` 需要分别授予。只有查看权时仅显示静态区块。提交到 `POST /pages/estimate/submit`，返回区块数组。修改任何输入后旧结果清空，校验失败时保留其他输入。请求沿用登录会话和 CSRF 保护。回调只使用验证后的参数，涉及具体对象时仍需自行授权。

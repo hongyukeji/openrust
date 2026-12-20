@@ -101,7 +101,7 @@
 | 07.03 | 部分。[同步 XLSX、UTF-8 CSV、模板与逐行预检](../audits/admin.md#resource-csv)有记录上限。[博客后台导入、个人回执和重试](../audits/admin.md#sheet-worker)及[失败清单](../audits/admin.md#sheet-report)已验。[导入进程中断恢复](../audits/admin.md#sheet-reserve)已验。补后台导出、下载授权与全局筛选。 |
 | 08.01 | 部分。已有组织 → 部门 → 岗位分层目录、兼任、同部门查询。同名部门按组织区分。[下级、指定部门、调岗与另一进程旧链接](../audits/admin.md#member-transfer)已验，继续核对全部/本人/自定义范围组合及关联、批量。 |
 | 08.02 | [动态字典类型、条目和独立客户端](../audits/admin.md#typed-dictionaries)已验。保留 `Field::options` 的业务值约束，支持颜色、排序、分别启停、多语和筛选表单复用，逐请求查询。 |
-| 09.01 | 部分。`Page`、结构化块与同源 Web Component 已有。补组件注册、应用覆盖翻译、主题与品牌配置、构建定制和升级保留；不执行数据库任意脚本。 |
+| 09.01 | 部分。`Page`、结构化块与同源 Web Component 已有。[同源输入框和页面组件注册](../audits/admin.md#host-controls)已验。补应用覆盖翻译、主题与品牌配置、构建定制和升级保留；不执行数据库任意脚本。 |
 | 09.02 | 部分。`inspection.rs` 有系统信息、配置/路由缓存、路由和扩展清单。补在线用户、队列、失败任务、批次、定时任务、运行指标、服务状态、数据表结构、接口文档、调试与生成。Horizon/Pulse/Telescope 仅在启用且授权后显示，不能以外链代替基础功能。 |
 | 09.03 | 按需接入。2864 列出的 Scout、内容审核、Socialite、Passport、Sanctum、Pay、Billing、Reverb、Webhook 等需在对应扩展启用时核对入口、权限、依赖和停用；不是默认打包全部服务。多面板、多租户、通用工作流、拖拽页面设计为 2750 明列 P2，保留独立后续范围，不替代当前审核场景。 |
 

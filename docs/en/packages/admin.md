@@ -360,6 +360,26 @@ customElements.define('admin-editor', class extends HTMLElement {
 })
 ```
 
+### Custom text inputs {#custom-inputs}
+
+Add the following code to the same JavaScript module on your origin. Declare `Field::new("title", "Title").component("admin-headline").writable("required|string|max:160")` in your resource. Element names start with `admin-` followed by lowercase ASCII letters, digits or hyphens. The element receives `value` and `disabled` before it connects. When the user edits a value, emit a bubbling `input` event. The native input below already does this.
+
+Use writable text fields with a `string` rule. Fixed choices, dictionaries, primary keys and passwords are excluded. Resource forms and child rows share this control. If loading fails, the form shows a warning and a text input. Server permissions and validation still apply. Independent clients can read the name from `x-admin-control.component` on the form property and submit a string.
+
+```js
+customElements.define('admin-headline', class extends HTMLElement {
+    input = document.createElement('input')
+    get value() { return this.input.value }
+    set value(text) { if (text !== this.value) this.input.value = text }
+    set disabled(flag) { this.input.disabled = flag }
+    connectedCallback() {
+        this.input.setAttribute('aria-label', this.getAttribute('aria-label'))
+        this.input.placeholder = 'Headline'
+        this.replaceChildren(this.input)
+    }
+})
+```
+
 ### Standalone tool forms {#tool-forms}
 
 Add this example to a page included by your application or module. No model or migration is needed. Grant `admin.pages.estimate.view` and `admin.pages.estimate.submit` separately. A viewer without submit access sees only the page blocks. Send a session-authenticated request with a CSRF token to `POST /pages/estimate/submit` to get an array of result blocks. Editing clears the last result. Validation errors preserve other inputs. Use the validated arguments in the callback and authorize access to specific records separately.

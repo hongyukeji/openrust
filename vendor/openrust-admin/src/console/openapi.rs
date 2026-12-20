@@ -313,6 +313,9 @@ fn schema_for(
             schema["properties"][f.name]["minimum"] = json!(min);
             schema["properties"][f.name]["maximum"] = json!(max);
         }
+        if write && matches!(f.control, Some(FieldControl::Component(_))) {
+            schema["properties"][f.name]["x-admin-control"] = json!(f.control);
+        }
         if f.control == Some(FieldControl::Password) {
             let property = &mut schema["properties"][f.name];
             property["writeOnly"] = json!(true);

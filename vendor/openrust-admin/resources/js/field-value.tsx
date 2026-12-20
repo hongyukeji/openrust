@@ -4,6 +4,7 @@ import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined } from '@ant-design/
 import { editorText, language, moduleText, rowText } from './languages'
 import { Button, Transfer, Cascader, TreeSelect, Tag, Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { HostField } from './host-component'
 
 const RichText = lazy(()=>import('./rich-text'))
 
@@ -19,7 +20,7 @@ export type ListValue = string[] | Pair[]
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'hidden'|'password'|'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'rich_text'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:{component:string}|'hidden'|'password'|'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'rich_text'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -240,6 +241,7 @@ function TransferInput({value,onChange,label,max,choices,id}:FixedChoices & {
 export function controlInput(field:ChoiceField,row?:[string,number]) {
     const control=field.control
     if(typeof control==='object'){
+        if('component' in control)return <HostField key={control.component} label={field.label} name={control.component}/>
         if('tree_select' in control)return <NestedChoice field={field} parents={control.tree_select} cascade={false}/>
         if('region' in control)return <NestedChoice field={field} parents={control.region} cascade leafOnly/>
         if('cascader' in control)return <NestedChoice field={field} parents={control.cascader} cascade/>

@@ -545,7 +545,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-FD.01 | 文本枚举与开关 | P0 | 待验 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-FD.01 | 文本枚举与开关 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-FD.02 | 数值边界 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-FD.03 | 精确小数 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-FD.04 | 邮箱链接与复制 | P0 | 功能通过 | FD 03.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
@@ -569,7 +569,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-IN.06 | 图片附件选择 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-IN.07 | 集合字段 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-IN.08 | 字典选项刷新 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-IN.09 | 自定义字段注册 | P0 | 待验 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-IN.09 | 自定义字段注册 | P0 | 功能通过 | IN 03.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 
 ### FM 03.03 表单与详情 {#adm-fm-01}
 
@@ -671,7 +671,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-HK.02 | 五处资源插槽 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.03 | 面板分组与工作台扩展 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.04 | 扩展覆盖顺序 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-HK.05 | 自定义页面组件 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-HK.05 | 自定义页面组件 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.06 | 主题和翻译覆盖 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.07 | 提交后副作用失败 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 

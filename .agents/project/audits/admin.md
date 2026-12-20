@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 宿主字段和页面组件 {#host-controls}
+
+基于 `eae95ebc9` 开发，最终产物在 `241ef80db` 上叠加本批验证。复核[固定版验证规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)、[Filament 字段](https://filamentphp.com/docs/5.x/forms/custom-fields)、[Ant Design 受控输入](https://ant.design/components/form/) 和 [React 19 自定义元素](https://react.dev/reference/react-dom/components#custom-html-elements)。沿用 Admin 的字段校验、同源组件模块和原生 input 事件，无新依赖。
+
+- ADM-IN.09。应用开发者通过 `openrust_admin::Field::component("admin-headline")` 为博客标题注册宿主输入框。限定可写文本、string 规则和静态元素名，保留原校验、版本与授权。管理员取得表单 Schema 及 `artisan admin:openapi` 的组件标识与 160 字符上限，实际编辑、保存、回读。161 字符提交 422，加载模块失败时保留旧值并显示警告和普通文本框。撤销更新后无可编辑控件，直接提交 403，原文不变。另验注册时拒绝非法名称、只读字段、非字符规则、固定选项和密码。
+- ADM-HK.05。编译简体中文指南的页面、区块和配置，三语核对输入控件示例。应用缓存配置后从公共目录加载同源模块，页面先注入当前用户编号再连接，浏览器读回账号 1。撤销独立页面权限后 Schema 返回 403。仅验证页面和普通资源表单，未单独运行自定义子表、第三方组件或真机。
+- ADM-FD.01。论坛有效枚举创建 201、未知选项 422。CMS 页头树通过行编辑抽屉修改文字，布尔开关从关闭切到开启，检查 PATCH 真实布尔值、API 回读和重新进入抽屉。非法布尔值 422。树使用抽屉，不接受独立编辑深链。
+- macOS ARM，临时 SQLite，构建守卫 `admin-forum-final`，隔离快照中配置 ADMIN_PLAYWRIGHT_MODULE 后分别执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test <name> -- --nocapture`，名称为 admin_components、admin_links、admin_spa。首次缓存配置未固定测试端口导致监听探测失败，已在缓存与 HTTP 进程使用同一回环地址。复用宿主修改守卫，测试后逐个比较应用、配置、博客源文件。各组通过，含跨子域会话与 XSRF、无组件的默认编辑。验收套件格式和三组严格 Clippy、Admin 全功能 67 项和最小构建检查、全仓格式和严格 Clippy 通过。另 3 项手工预览未跑。
+- `admin-rel-pages` 执行 `npm --prefix vendor/openrust-admin/resources/js run build`。最终产物仅重发 4 个哈希分块和入口。三语内容检查、站点构建、两基址各 7113 个锚点、60 个模块页面组合均退出 0。见 `target/tmp/admin-relations/{test201,ui201b,live201b,links201b,spa201,nested201,admin201,noexcel201,strict201b,docs201}.log`。本批无迁移或数据库层修改，未宣称生产验收。
+
 ## 2026-12-20 工作区导航和加载进度 {#workspace-progress}
 
 基于 `47d5667b2` 和本批改动。macOS ARM、临时 SQLite、真实应用 HTTP 与 Chromium。参考 [NProgress](https://github.com/rstacruz/nprogress) 的顶部提示，以 [useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore) 订阅后台已有请求集合，使用[原生不定进度条](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress)，不新增包。只覆盖内置请求层，独立下载、后台任务和外部组件自己的网络请求不参与统计。
@@ -1994,7 +2004,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-FD.01 | 文本枚举与开关 | 待验 | 待核对实现和运行证据。 |
+| ADM-FD.01 | 文本枚举与开关 | 功能通过 | [`241ef80db` 实测](#host-controls) |
 | ADM-FD.02 | 数值边界 | 功能通过 | [`9afaa6798` 实测](#integer-ranges) |
 | ADM-FD.03 | 精确小数 | 功能通过 | [`e348c32f5` 实测](#decimal-controls) |
 | ADM-FD.04 | 邮箱链接与复制 | 功能通过 | [`0419799b8` 实测](#field-formats) |
@@ -2016,7 +2026,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-IN.06 | 图片附件选择 | 功能通过 | [`9375e6dcc` 实测](#resource-media) |
 | ADM-IN.07 | 集合字段 | 功能通过 | [`670c8f101` 实测](#collection-fields) |
 | ADM-IN.08 | 字典选项刷新 | 功能通过 | [`068b1655f` 实测](#editor-refresh) |
-| ADM-IN.09 | 自定义字段注册 | 待验 | 待核对实现和运行证据。 |
+| ADM-IN.09 | 自定义字段注册 | 功能通过 | [`241ef80db` 实测](#host-controls) |
 
 ### [FM 03.03 表单与详情](../plans/admin.md#adm-fm-01)
 
@@ -2104,7 +2114,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-HK.02 | 五处资源插槽 | 功能通过 | [`f3f911d3f` 实测](#resource-slots) |
 | ADM-HK.03 | 面板分组与工作台扩展 | 功能通过 | [`b45e9c73d` 实测](#dashboard-extensions) |
 | ADM-HK.04 | 扩展覆盖顺序 | 待验 | 待核对实现和运行证据。 |
-| ADM-HK.05 | 自定义页面组件 | 待验 | 待核对实现和运行证据。 |
+| ADM-HK.05 | 自定义页面组件 | 功能通过 | [`241ef80db` 实测](#host-controls) |
 | ADM-HK.06 | 主题和翻译覆盖 | 待验 | 待核对实现和运行证据。 |
 | ADM-HK.07 | 提交后副作用失败 | 待验 | 待核对实现和运行证据。 |
 
