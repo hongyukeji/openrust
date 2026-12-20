@@ -99,3 +99,9 @@
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust-framework --test console_tree_helpers --test console_progress_tutorial --test console_section_editors --test console_style_questions --test console_style_interface --test console_error_style --no-fail-fast -- --nocapture
 ```
+
+在 Unix 上，应用自身的 `artisan_entry` 还会启动真实二进制，修改安装选项后取消并对照完整文件快照，检查邮件和通知生成、18 种语言的帮助及错误、两个语言目录的发布保护。使用守卫的临时应用目录，不读写开发数据库。应用和框架共用 [PTY 支持](support/pty.rs)。`libc`、`rustix` 仅作为应用的 Unix 测试依赖。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test artisan_entry --test localization_resources --no-fail-fast
+```

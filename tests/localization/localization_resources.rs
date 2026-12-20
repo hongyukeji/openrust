@@ -7,10 +7,9 @@ use openrust::{
     validation::{Data, RuleSet},
 };
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
-const LOCALES: &[&str] = &[
-    "en", "zh-Hans", "zh-Hant", "ja", "ko", "fr", "de", "es", "pt", "it", "ru", "ar", "hi", "id",
-    "vi", "th", "tr", "nl",
-];
+#[path = "../support/locales.rs"]
+mod locales;
+use locales::LOCALES;
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("vendor/openrust-framework/src/localization/lang")

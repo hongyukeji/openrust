@@ -287,3 +287,6 @@ fn artisan_serve_binds_only_http_retries_ports_reloads_and_drains() {
     }
     assert!(TcpListener::bind(("127.0.0.1", port)).is_ok());
 }
+
+#[path = "artisan_terminal.rs"]
+mod terminal;
