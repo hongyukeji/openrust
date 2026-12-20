@@ -71,7 +71,7 @@ if(history.data?.blocks?.[0]?.type!=='timeline'||history.data.blocks[0].items?.[
 const reference = detail.data?.data.references?.[0]
 if (!reference?.id || reference.title!=='Guide') throw Error('读取子项失败')
 const updated = await client.PATCH('/blog-articles/{record}',{params,body:{
-    versions:{[path.record]:1}, tag_ids:[],category_id:null,references:[{id:reference.id,title:'Manual',kind:'book'}],
+    versions:{[path.record]:1}, summary:'Updated',tag_ids:[],category_id:null,references:[{id:reference.id,title:'Manual',kind:'book'}],
 }})
 if (!updated.response.ok) throw Error('更新失败')
 const saved = await client.GET('/blog-articles/{record}',{params:{path}})
@@ -91,9 +91,23 @@ const restored=await client.POST('/blog-articles/{record}/restore',{params,body:
 if(!restored.response.ok)throw Error('恢复失败')
 const read=await client.GET('/blog-articles/{record}',{params:{path}})
 if(read.data?.data.references?.[0].title!=='Manual'||read.data.data.references[0].id!==reference.id||read.data.data.revision!==4)throw Error('恢复丢失子项')
-const again=await client.DELETE('/blog-articles/{record}',{params,body:{versions:{[path.record]:4}}})
+if(read.data.data.summary!=='Updated')throw Error('更新后的摘要未保留')
+const restoreDraft=(revision:number,source:number)=>client.POST('/blog-articles/{record}/actions/restore',{
+    params,body:{versions:{[path.record]:revision},source_revision:source},
+})
+if((await restoreDraft(4,4)).response.status!==422)throw Error('不能用当前版本还原自身')
+const action=await restoreDraft(4,1)
+if(action.response.status!==200)throw Error('独立客户端还原草稿失败')
+if((await restoreDraft(4,1)).response.status!==409)throw Error('动作重复提交未报告版本冲突')
+const revised=(await client.GET('/blog-articles/{record}',{params:{path}})).data?.data
+if(revised?.revision!==5||revised.summary!=='Overview'||revised.category_id!==null||
+    revised.tag_ids?.length!==0||revised.references?.length!==1||
+    revised.references[0].id!==reference.id||revised.references[0].title!=='Manual')
+    throw Error('还原草稿必须只恢复正文并保留现有关联')
+console.log('Admin typed single record action, version conflict and preserved relations PASS')
+const again=await client.DELETE('/blog-articles/{record}',{params,body:{versions:{[path.record]:5}}})
 if(!again.response.ok)throw Error('再次移入回收站失败')
-const purged=await client.DELETE('/blog-articles/{record}/force',{params,body:{versions:{[path.record]:5}}})
+const purged=await client.DELETE('/blog-articles/{record}/force',{params,body:{versions:{[path.record]:6}}})
 if(!purged.response.ok)throw Error('永久删除失败')
 console.log('Admin typed relation and trash client PASS')
 

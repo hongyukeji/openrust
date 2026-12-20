@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 多态子表、嵌套编辑和独立客户端 {#typed-morph}
+
+基于 `328e5b66c` 加本批改动，macOS ARM。复核[固定版多态关系](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/model-relationships.md#declaring-polymorphic-relationships)和 [Filament Repeater 排序](https://filamentphp.com/docs/5.x/forms/repeater)。保留 HasMany 的固定类型和父键、版本锁、位置列与精确文本比较，未引入通用关系存储或模块互相依赖。使用构建守卫 `admin-forum-final` 和 `admin-rel-pages`，隔离 SQLite 与 `scripts/fixtures/{mysql,postgres}_acceptance.py` 临时 MySQL 8.4.13、PostgreSQL 18.7。
+
+- ADM-RL.12。执行 `cargo test --locked -p openrust-admin --all-features --test access polymorphic_children`，修复前别名 PARENT_TYPE 被错误接受，退出 101。按 ASCII 忽略大小写核对保留列后退出 0。NOCASE 类型值仍精确区分 article 与 Article。另在隔离博客和论坛复用文章 references 定义，将表换为 common_sources，父键 parent_id，类型列 parent_type 分别固定为 article 和 topic，唯一键包含类型、父键和 position。以 `cargo build --locked -p openrust --features admin,blog,cms,forum` 构建，三库各启两个进程。文章和主题同为 1，各有两条子项，伪造类型、父键、跨类编号或联动失败返回 422，未改版本或另一资源。重排保留编号，旧版本 409，软删恢复及永久删除均不影响另一类型。共表只用于隔离验收。
+- ADM-RL.13。恢复原始模块，分别以 `--features admin,blog,forum` 和 `--features blog,forum` 重编，启动独立 Web 和 API。三库各两进程调用 `tests/admin/databases.py` 的 `check_children`、`check_child_limits` 和 `check_draft_history`。核对子项替换、清空和省略的差异、版本冲突、超限拒绝、唯一位置、外部编号回滚及并发恢复。Chromium 执行 `python3 -B tests/admin/relations.py <Web> --api-binary <API>`，四种宽度验证逐行校验和聚焦、拖动、键盘排序、重新编辑、详情翻页、草稿恢复与联动。范围为父表内一层声明式多行编辑，未开放任意递归的子表输入。
+- ADM-API4.01、ADM-API4.05。三库由真实 `./artisan admin:openapi` 导出，经 `tests/admin/typescript.py` 的 verify 生成类型并严格编译运行 `relations_client.mts`。独立客户端还原草稿当前版本 422、恢复首版 200、同版本重复提交 409。摘要恢复，已解绑分类和标签保持解绑，子项编号和改名保留。浏览器创建博客和论坛记录，独立客户端调整文章分类、标签、参考资料及主题类型，浏览器读回。各库再用其他作者读写 404，重启后复核持久化，分别撤回 restore 和 update 后返回 403，无新增修订。
+- 守卫 `--package openrust-admin --all-features` 通过 67 项，3 个手工预览未运行。最小模式检查、全仓 `--final-checks`、三语内容和站点构建、双基址各 7110 条锚点与三语两种宽度共 60 个模块页面组合均退出 0。日志 `target/tmp/admin-relations/{conflict198,fixed198,live198,morph198-*,buildapi198,buildweb198,nested198-*,typed198-*,restart198-*,typedUI198,admin198,noexcel198,strict198,docs198}.log`。三库均验 HTTP，浏览器组合仅 SQLite。未验真机、生产库、跨主机或最终发布候选。
+
 ## 2026-12-20 跨模块资源变更与缺依赖保护 {#resource-changed}
 
 ADM-MODULE.06。基于 `8ff3b4f63` 加本批源码。复用[固定上游事件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/events.md)对应的框架 Event 和事务提交回调。实现见 `vendor/openrust-admin/src/resources/write.rs`，消费者见 `tests/access/hooks.rs`（同包）。按记录顺序先执行资源本地回调，再派发带资源路径和 Change 的事件，不传请求与表单字段。
@@ -2034,8 +2043,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-RL.09 | 关联筛选 | 功能通过 | [`60c0d2c83` 实测](#relation-filters) |
 | ADM-RL.10 | 树形防环 | 功能通过 | [`3048c229c` 实测](#resource-tree) |
 | ADM-RL.11 | 乐观并发冲突 | 功能通过 | [`cf446b0ad` 实测](#update-lock) |
-| ADM-RL.12 | 多态关联 | 待验 | 待核对实现和运行证据。 |
-| ADM-RL.13 | 嵌套关系管理 | 待验 | 待核对实现和运行证据。 |
+| ADM-RL.12 | 多态关联 | 功能通过 | [`328e5b66c` 实测](#typed-morph) |
+| ADM-RL.13 | 嵌套关系管理 | 功能通过 | [`328e5b66c` 实测](#typed-morph) |
 
 ### [AC 04.03 业务动作](../plans/admin.md#adm-ac-01)
 
@@ -2118,11 +2127,11 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-API4.01 | 单行动作 | 待验 | 待核对实现和运行证据。 |
+| ADM-API4.01 | 单行动作 | 功能通过 | [`328e5b66c` 实测](#typed-morph) |
 | ADM-API4.02 | 批量删除 | 功能通过 | [`bd4acd082` 实测](#bulk-delete) |
 | ADM-API4.03 | 拒审错误结构 | 功能通过 | [`b6fb6b1b1` 实测](#typed-errors) |
 | ADM-API4.04 | 资源链接与撤权 | 功能通过 | [`433325d55` 实测](#resource-links) |
-| ADM-API4.05 | 关联编辑与子表 | 待验 | 待核对实现和运行证据。 |
+| ADM-API4.05 | 关联编辑与子表 | 功能通过 | [`328e5b66c` 实测](#typed-morph) |
 
 ### [API5 API.05 接口生成](../plans/admin.md#adm-api5-01)
 

@@ -28,8 +28,9 @@ pub struct HasMany {
 pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
     let mut names = BTreeSet::new();
     R::HAS_MANY.iter().all(|r| {
-        let mut cols = BTreeSet::from(["id"]);
-        let mut column = |v| valid(v) && cols.insert(v);
+        // SQLite 和 MySQL 的列名不区分大小写。普通字段不能覆盖父键、类型或排序列。
+        let mut cols = BTreeSet::from([String::from("id")]);
+        let mut column = |v| valid(v) && cols.insert(v.to_ascii_lowercase());
         R::VERSION_COLUMN.is_some()
             && !R::form().is_empty()
             && (1..=100).contains(&r.max)

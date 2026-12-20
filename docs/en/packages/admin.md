@@ -1118,6 +1118,10 @@ The default controls remain a dropdown for choices and a switch for booleans. An
 
 ## Edit child rows in the parent form {#child-rows}
 
+For articles and topics sharing a child table, set `foreign_key: "parent_id"` on both `HasMany` declarations. Set `morph: Some(("parent_type", "article"))` for articles and `morph: Some(("parent_type", "topic"))` for topics. Use stable tags that are distinct under the database collation. Include `parent_type, parent_id, position` in the unique index.
+
+The server scopes reads and writes by type and parent ID. Send only declared fields and include the child `id` when editing an existing row. The type, parent ID, position and ID columns are reserved even if the field name uses different capitalization. Soft deletes keep the rows. Permanent deletion removes only rows for that parent and type.
+
 Adding a row moves focus to its first visible control. Details and expanded rows show child records in saved order, with labels beside each value on narrow screens. More than ten records are paged locally. Paging makes no extra requests and does not limit the rows submitted by the editor.
 
 Drag the handle beside a row number to change the order. With the keyboard, focus the handle, press Space, move with Up or Down and press Space again to drop. You can also use the move buttons. The child ID, values and temporarily hidden inputs move together. The order is persisted when you save the parent.

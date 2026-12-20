@@ -605,7 +605,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 ### RL 04.02 关联 {#adm-rl-01}
 
-跨作者、旧版本和悬空引用均不得留下关联，成功后核对顺序和引用数。
+跨作者、旧版本和悬空引用均不得留下关联，成功后核对顺序和引用数。RL.12 用两种父记录同编号共表验证类型隔离。RL.13 沿用 [04.02](admin-contract.md) 的 HasMany 嵌套编辑，另验主表关联选择和子项一起提交、逐行联动错误、重排、刷新及恢复。
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -620,8 +620,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-RL.09 | 关联筛选 | P0 | 功能通过 | RL 04.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-RL.10 | 树形防环 | P0 | 功能通过 | RL 04.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-RL.11 | 乐观并发冲突 | P0 | 功能通过 | RL 04.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-RL.12 | 多态关联 | P0 | 待验 | RL 04.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-RL.13 | 嵌套关系管理 | P0 | 待验 | RL 04.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-RL.12 | 多态关联 | P0 | 功能通过 | RL 04.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-RL.13 | 嵌套关系管理 | P0 | 功能通过 | RL 04.02 | R2 | ADM-FD.01 | B01、B07 | `resources/` | 开发者 |
 
 ### AC 04.03 业务动作 {#adm-ac-01}
 
@@ -720,11 +720,11 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-API4.01 | 单行动作 | P0 | 待验 | API4 API.04 | R2 | ADM-API1.01 | B01、B07 | `console/openapi.rs` | 客户端 |
+| ADM-API4.01 | 单行动作 | P0 | 功能通过 | API4 API.04 | R2 | ADM-API1.01 | B01、B07 | `console/openapi.rs` | 客户端 |
 | ADM-API4.02 | 批量删除 | P0 | 功能通过 | API4 API.04 | R2 | ADM-API1.01 | B01、B07 | `console/openapi.rs` | 客户端 |
 | ADM-API4.03 | 拒审错误结构 | P0 | 功能通过 | API4 API.04 | R2 | ADM-API1.01 | B01、B07 | `console/openapi.rs` | 客户端 |
 | ADM-API4.04 | 资源链接与撤权 | P0 | 功能通过 | API4 API.04 | R2 | ADM-API1.01 | B01、B07 | `console/openapi.rs` | 客户端 |
-| ADM-API4.05 | 关联编辑与子表 | P0 | 待验 | API4 API.04 | R2 | ADM-API1.01 | B01、B07 | `console/openapi.rs` | 客户端 |
+| ADM-API4.05 | 关联编辑与子表 | P0 | 功能通过 | API4 API.04 | R2 | ADM-API1.01 | B01、B07 | `console/openapi.rs` | 客户端 |
 
 ### API5 API.05 接口生成 {#adm-api5-01}
 
