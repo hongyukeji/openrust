@@ -64,7 +64,8 @@
       "related_id": "關聯內容",
       "section_id": "所屬欄目",
       "attachment_ids": "私人附件",
-      "page_slug": "單頁識別碼"
+      "page_slug": "單頁識別碼",
+      "page_layout": "單頁版面"
     },
     "attributes": {
       "label": "欄位值",
@@ -86,7 +87,12 @@
       "cycle": "內容不能直接或間接引用自身。",
       "slug": "請使用小寫英文字母或數字，詞間用一個連字號。",
       "fixed": "僅在新增草稿時可以設定單頁識別碼。",
-      "taken": "單頁識別碼已被使用。"
+      "taken": "單頁識別碼已被使用。",
+      "email": "請填寫一個不含參數的電子郵件地址。",
+      "phone": "請輸入 3 至 15 位數字，開頭可用 +。",
+      "address": "請輸入一行不超過 500 個字元的地址。",
+      "contact": "請填寫 email、phone 或 address 中的至少一項。",
+      "page": "請在單頁中使用聯絡方式版面。"
     },
     "actions": {
       "restore": {
@@ -99,6 +105,18 @@
       "submit": {
         "label": "提交審核"
       }
+    },
+    "options": {
+      "page_layout": {
+        "standard": "一般",
+        "contact": "公開聯絡方式"
+      }
+    },
+    "contact": {
+      "title": "公開聯絡方式預覽",
+      "email": "電子郵件",
+      "phone": "電話",
+      "address": "地址"
     }
   },
   "reviews": {

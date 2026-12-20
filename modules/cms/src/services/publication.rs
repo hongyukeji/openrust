@@ -46,7 +46,7 @@ pub(crate) async fn status(id: i64, through: i64) -> Result<Option<Block>, HttpE
     }))
 }
 
-fn parse(row: &Row) -> Result<Value, HttpError> {
+pub(super) fn parse(row: &Row) -> Result<Value, HttpError> {
     serde_json::from_str(&row.try_get::<String>("snapshot")?)
         .map_err(|_| openrust::abort(409).into())
 }
@@ -68,7 +68,11 @@ pub(crate) async fn preview(actor: &Value, record: &Value) -> Result<Vec<Block>,
         .as_str()
         .ok_or_else(|| openrust::abort(409))?
         .to_owned();
-    Ok(vec![Block::Text { title, body }])
+    let mut blocks = vec![Block::Text { title, body }];
+    if let Some(contact) = super::contact::preview(&data)? {
+        blocks.push(contact);
+    }
+    Ok(blocks)
 }
 
 // 动作框架在同一事务内检查版本和状态，审核不读取可变草稿。
@@ -105,7 +109,9 @@ pub(crate) async fn decide(
             }
             expected = "scheduled";
         }
-        projection(&row)?;
+        let snapshot = parse(&row)?;
+        projection(&snapshot)?;
+        super::contact::projection(&snapshot)?;
         if !reviews::archive(row.try_get::<i64>("entry_id")?).await? {
             return Err(openrust::abort(409).into());
         }
@@ -152,8 +158,7 @@ pub(crate) async fn withdraw(query: Builder<'static>, input: ActionInput) -> Res
 }
 
 // 对访客只投影已审核的标题和正文，严禁将完整修订或后台字段直接序列化。
-pub(super) fn projection(row: &Row) -> Result<Value, HttpError> {
-    let data = parse(row)?;
+pub(super) fn projection(data: &Value) -> Result<Value, HttpError> {
     let title = data["title"].as_str().ok_or_else(|| openrust::abort(409))?;
     let content = data["content"]
         .as_str()
@@ -162,7 +167,7 @@ pub(super) fn projection(row: &Row) -> Result<Value, HttpError> {
 }
 pub(crate) async fn detail(entry: i64) -> Result<Value, HttpError> {
     let row = reviews::visible(entry).await?.ok_or(HttpError::NotFound)?;
-    let mut data = projection(&row)?;
+    let mut data = projection(&parse(&row)?)?;
     data["id"] = json!(entry);
     data["revision"] = json!(row.try_get::<i64>("revision")?);
     data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);

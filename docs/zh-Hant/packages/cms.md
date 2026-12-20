@@ -152,6 +152,29 @@ Content-Type: application/json
 <main>Host override {{ $title }}</main>
 ```
 
+## 發佈聯絡方式 {#contact}
+
+[定義模型](#models)時新增識別碼為 `email`、`phone`、`address` 的文字欄位。建立單頁，選擇「公開聯絡方式」版面。以下為 `POST /cms-entries` 範例，請替換實際模型編號。
+
+```json
+{
+  "model_id": 7,
+  "page_slug": "contact",
+  "page_layout": "contact",
+  "title": "Contact",
+  "content": "Office hours 09:00–17:00",
+  "attributes": [
+    {"handle":"email","field_value":"help+web@example.test"},
+    {"handle":"phone","field_value":"+12025550123"},
+    {"handle":"address","field_value":"10 Main Street"}
+  ]
+}
+```
+
+至少填寫一項。電子郵件限單個地址，不帶查詢參數。電話使用 3 至 15 位數字，開頭可用 `+`。地址限一行，最多 500 個字元。請直接輸入值，無需填寫通訊協定前綴。其他自訂欄位保持私有。
+
+儲存後在草稿詳情和送審修訂中核對公開聯絡方式預覽。審核通過後開啟 `/cms/pages/contact`。內建範本產生 `mailto:` 和 `tel:` 連結，地址以純文字跳脫。公開唯讀介面不回傳聯絡方式。覆寫過單頁範本的應用程式需要核對自訂範本的顯示。切回 `standard` 並重新發佈即可從頁面移除聯絡方式。
+
 ## 新增與移動 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 與 `delete`，每項均以 `cms.section.` 開頭。每個帳號只能管理自己的欄目。向 `POST /cms-sections` 提交以下內容。名稱必填，最多 100 個字元。簡介可留空，最多 500 個字元。

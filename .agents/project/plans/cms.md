@@ -130,7 +130,9 @@ OpenRust Framework
 
 ### 已发布内容与单页
 
-核对固定框架的视图查找与本仓 `view/file_view_finder.rs`、`package_assets.rs` 后，沿用包命名空间及宿主优先的查找方式。参考 [Zola 的栏目和单页视图](https://www.getzola.org/documentation/templates/overview/)、[WordPress 的模板层级](https://developer.wordpress.org/themes/templates/template-hierarchy/) 与 [Statamic 的视图](https://statamic.dev/views)。只采用分层选择方式，复用 Blade 和现有修订表，未复制外部代码或引入模板引擎。栏目只能选择登记名，数据库不保存可执行模板。单页共享草稿、审核、定时与恢复操作，以创建时确定的唯一标识关联已发布版本。访客网页与公开接口分别显式开启。见[前台验收](../audits/cms.md#site)。栏目面包屑、主题切换、联系方式、预览和跨功能联验继续独立跟踪。
+核对固定框架的视图查找与本仓 `view/file_view_finder.rs`、`package_assets.rs` 后，沿用包命名空间及宿主优先的查找方式。参考 [Zola 的栏目和单页视图](https://www.getzola.org/documentation/templates/overview/)、[WordPress 的模板层级](https://developer.wordpress.org/themes/templates/template-hierarchy/) 与 [Statamic 的视图](https://statamic.dev/views)。只采用分层选择方式，复用 Blade 和现有修订表，未复制外部代码或引入模板引擎。栏目只能选择登记名，数据库不保存可执行模板。单页共享草稿、审核、定时与恢复操作，以创建时确定的唯一标识关联已发布版本。访客网页与公开接口分别显式开启。见[前台验收](../audits/cms.md#site)。栏目面包屑、主题切换、完整页面预览和跨功能联验继续独立跟踪。
+
+[Wagtail 8.1.1 预览契约](https://docs.wagtail.org/en/stable/reference/models.html#previewablemixin)与 [Statamic 6 预览](https://statamic.dev/control-panel/live-preview)都区分编辑中的内容和已发布内容。联系方式沿用草稿与审核详情的授权范围，在两个详情区块分别展示对应修订的公开值。[链接规则](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a)采用固定的电话和邮箱协议，不接受任意链接。复用模型文本字段、框架邮箱校验、Admin 详情区块与 Blade，仅新增一列可选版式，无第三方依赖。见[实测](../audits/cms.md#contact)。
 
 ## 十四项完整版本验收 {#acceptance}
 
@@ -173,7 +175,7 @@ OpenRust Framework
 | CMS-03.04 | 招聘 | P1 | 01.04 11.01 | 02 05 08 10 11 12 13 | `admin/resources/entries` | 编辑保存岗位、地区和截止日，访客查看有效岗位。错误区间拒写，过期状态在缓存后仍准确。 |
 | CMS-03.05 | 下载等 | P1 | 01.04 11.01 | 02 05 08 10 11 12 13 | `http/downloads` | 编辑上传附件并发布下载项，访客下载核对字节摘要。拒越界文件、撤稿后旧下载地址及未发布附件。 |
 | CMS-04.01 | 关于我们 | P1 | 09.01 11.02 | 05 06 09 10 11 12 13 | `admin/resources/entries、services/site` | 编辑创建关于我们并发布，固定路径跨进程读回。拒重复路径，更新草稿不改在线页。 |
-| CMS-04.02 | 联系方式 | P1 | 04.01 | 05 06 09 10 11 12 13 | `admin/resources/pages` | 编辑维护联系方式并预览，线上核对展示与链接。拒危险链接、未授权地址修改与注入。 |
+| CMS-04.02 | 联系方式 | P1 | 04.01 01.04 | 05 06 09 10 11 12 13 | `services/contact、admin/resources/entries、resources/views/page.blade.html` | 编辑维护联系方式并预览，线上核对展示与链接。拒危险链接、未授权地址修改与注入。 |
 | CMS-04.03 | 服务协议 | P1 | 04.01 11.04 | 05 06 09 10 11 12 13 | `services/versions、services/publication` | 法务编辑发布新版服务协议，原版可追溯。拒过期修订覆盖，回退后正文与版本一致。 |
 | CMS-05.01 | 可复用区块 | P2 | 04.01 14.05 | 03 04 07 09 12 13 14 | `admin/blocks` | 设计师将同一图文块放入两个页面，复用更新遵守发布版本。拒未知块、循环引用和超限嵌套。 |
 | CMS-05.02 | 拖拽排序 | P2 | 05.01 | 03 04 07 09 12 13 14 | `admin/blocks` | 编辑鼠标拖拽及键盘调整顺序，保存重开核对块 ID 与顺序。取消不写入，旧版重排冲突。 |

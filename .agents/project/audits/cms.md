@@ -31,7 +31,7 @@
 | CMS-03.04 | 招聘 | 待验 | 错误区间拒写，过期状态在缓存后仍准确，需补正常与失败实测。 |
 | CMS-03.05 | 下载等 | 待验 | 拒越界文件、撤稿后旧下载地址及未发布附件，需补正常与失败实测。 |
 | CMS-04.01 | 关于我们 | 功能通过 | [前台实测](#site)独立单页、草稿隔离、重复路径及三库并发创建。 |
-| CMS-04.02 | 联系方式 | 待验 | 拒危险链接、未授权地址修改与注入，需补正常与失败实测。 |
+| CMS-04.02 | 联系方式 | 功能通过 | [联系方式](#contact)核对草稿与审核预览、公开页面、输入拒绝与隐私。 |
 | CMS-04.03 | 服务协议 | 功能通过 | [前台实测](#site)服务协议三次发布，越权及过期写拒绝，历史内容与恢复结果回读。 |
 | CMS-05.01 | 可复用区块 | 待验 | 拒未知块、循环引用和超限嵌套，需补正常与失败实测。 |
 | CMS-05.02 | 拖拽排序 | 待验 | 取消不写入，旧版重排冲突，需补正常与失败实测。 |
@@ -170,3 +170,13 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - `tests/admin/relations.py <combined> --cms --api-binary <api>` 回归博客、论坛、模型主子表、排序和并发写保护，独立 TypeScript 客户端通过。三语内容检查和 `npm --prefix docs run build` 通过，保留构建大分块提示。根和 `/docs/` 分别检查每种语言 122 章、共 7086 个锚点链接，五篇模块页在两种宽度共 60 次检查。见 `forms163.log`、`docs163.log`。
 - 模板覆盖通过 `resources/views/vendor/cms/page.blade.html`，配置缓存后重启命中宿主视图，其余视图仍用模块，移除覆盖回落。另用无环境文件的隔离源码，加入宿主单页模板后执行 `python3 -B tests/extensions/extension_management_acceptance.py --feature cms`。追加安装、重编、依赖冲突拒绝、停用、重装、迁移和 HTTP 通过，保留配置、授权和 retained-section。重装后 `shasum -a 256 -c` 核对宿主模板一致。见 `reinstall163.log`、`extension-management-cms.log` 和 `protected163.sha`。
 - 未覆盖主题切换、内容模型的全部前台投影、栏目面包屑、屏幕阅读器、实体移动设备和生产数据。单页沿用审核和定时发布入口，本次未重跑上批队列强杀。父项联验保留。
+
+## 2026-12-20 单页联系方式 {#contact}
+
+`0b2aa0a83` 加本批，复核并行提交至 `c741f0e69` 的独立测试变动。macOS ARM64，守卫隔离源码与日志在 `target/tmp/admin-relations/`。下列最终命令均退出 0。
+
+- `cargo test --locked -p module-cms` 10 项通过。真实 SQLite 服务首次仅填电话时 GET 返回 500。先扩充 `contact_pages_only_publish_reviewed_safe_links_and_keep_other_fields_private`，复现 Blade 缺键（退出 101）。修正为对三项都传入明确值或 null，重跑全部通过。用 `cargo build --locked -p openrust` 分别开启 `admin,blog,cms,forum` 与 `blog,cms,forum`，全仓 `--final-checks` 通过。见 `conlive166-sqlite.log`、`red167.log`、`compile167.log`、`strict167.log`。
+- SQLite 3.54.0、MySQL 8.4.13、PostgreSQL 18.7 隔离站点。执行 `artisan package:discover`、`artisan module:migrate Cms --force`，15 个标识，六张业务表。写入栏目后重跑原值不变。仅回滚独占夹具，执行 `artisan migrate:rollback --force` 后无 CMS 表和迁移记录，再装和重跑一致。见 `migration167-*.log`。
+- 三库双实例。两账号分别编辑和审核，`CMS_WEB=true`、`CMS_PUBLIC_API=true`。在联系方式版式下提交带 email、phone、address 和私有 note 的单页。无单页键、越界版式、邮件参数、编码控制字符、伪电话协议、多行地址、无联系方式均为 422，跨账号改址 404。未发布单页 404，送审后改电话不影响审核快照，非法编辑回滚。发布后 `/cms/pages/contact` 仅显示已审核的三项，私有备注未输出，公开 API 同样未输出备注与联系方式。只保留电话发布、恢复旧修订再发布、改常规版式重新审核均符合预期。见 `conlive167-*.log`。
+- Chromium 390、1280 宽度核对 `cms-entries` 和 `cms-reviews` 的详情预览、公开链接、转义及无整页横向溢出。使用 `tests/admin/relations.py <combined> --cms --api-binary <api>` 复验后台、两模块与独立客户端。三语内容、`npm --prefix docs run build` 和根与子路径浏览器检查通过，每路径 7089 个锚点，保留既有分块提示。见 `preview167-sqlite.log`、`forms167.log`、`docs166.log`。
+- 预览范围为已保存修订的公开联系方式。未点击拨号和邮件客户端，未连接外部服务，未验实体手机和 CMS-05.03 的整页预览。

@@ -64,7 +64,8 @@
       "related_id": "Related entry",
       "section_id": "Site section",
       "attachment_ids": "Private attachments",
-      "page_slug": "Page slug"
+      "page_slug": "Page slug",
+      "page_layout": "Page layout"
     },
     "attributes": {
       "label": "Field values",
@@ -86,7 +87,12 @@
       "cycle": "An entry cannot link to itself, directly or indirectly.",
       "slug": "Use lowercase letters and digits separated by single hyphens.",
       "fixed": "Choose the page slug when creating the draft.",
-      "taken": "This page slug is taken."
+      "taken": "This page slug is taken.",
+      "email": "Enter a single email address without parameters.",
+      "phone": "Use 3–15 digits with an optional leading +.",
+      "address": "Enter up to 500 characters on one line.",
+      "contact": "Add an email, phone or address field.",
+      "page": "Choose a standalone page to publish contact details."
     },
     "actions": {
       "restore": {
@@ -99,6 +105,18 @@
       "submit": {
         "label": "Submit for review"
       }
+    },
+    "options": {
+      "page_layout": {
+        "standard": "Standard",
+        "contact": "Public contact details"
+      }
+    },
+    "contact": {
+      "title": "Public contact preview",
+      "email": "Email",
+      "phone": "Phone",
+      "address": "Address"
     }
   },
   "reviews": {

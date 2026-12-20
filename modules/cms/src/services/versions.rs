@@ -39,6 +39,8 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
             "title",
             "content",
             "model_id",
+            "page_slug",
+            "page_layout",
             "revision",
             "section_id",
             "related_id",
@@ -65,7 +67,14 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
         "attachment_ids",
     )
     .await?;
+    let layout = draft.try_get::<Option<String>>("page_layout")?;
+    if layout.as_deref() == Some("contact")
+        && draft.try_get::<Option<String>>("page_slug")?.is_none()
+    {
+        return Err(invalid("page_layout", "page"));
+    }
     let snapshot = json!({
+        "page_layout":layout,
         "attachment_ids":attachments,
         "section_id":draft.try_get::<Option<i64>>("section_id")?,
         "related_id":draft.try_get::<Option<i64>>("related_id")?,
@@ -74,6 +83,7 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
         "model":{"id":model_id,"handle":model.try_get::<String>("handle")?,"title":model.try_get::<String>("title")?,"fields":fields},
         "attributes":attributes
     });
+    super::contact::projection(&snapshot)?;
     entries::append(
         Values::new()
             .set("entry_id", change.id)
@@ -111,6 +121,14 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
     if let Some(status) = super::publication::status(id, through).await? {
         blocks.push(status);
     }
+    if record["page_layout"] == "contact" {
+        let snapshot = entries::revision(id, through)
+            .await?
+            .ok_or_else(|| openrust::abort(409))?;
+        if let Some(contact) = super::contact::preview(&super::publication::parse(&snapshot)?)? {
+            blocks.push(contact);
+        }
+    }
     Ok(blocks)
 }
 
@@ -142,6 +160,7 @@ pub(crate) async fn restore(actor: &Value, id: i64, values: &Value) -> Result<Va
             .ok_or_else(|| openrust::abort(409))?
             .take();
     }
+    update["page_layout"] = saved["page_layout"].take();
     let model = saved
         .pointer("/model/id")
         .and_then(Value::as_i64)

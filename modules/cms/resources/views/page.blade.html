@@ -9,6 +9,13 @@
 <main class="reading">
     <h1>{{ $title }}</h1>
     <div class="copy">{{ $content }}</div>
+    @if ($contact)
+    <address>
+        @if ($contact['email'])<p><a href="mailto:{{ $contact['email'] }}">{{ $contact['email'] }}</a></p>@endif
+        @if ($contact['phone'])<p><a href="tel:{{ $contact['phone'] }}">{{ $contact['phone'] }}</a></p>@endif
+        @if ($contact['address'])<p>{{ $contact['address'] }}</p>@endif
+    </address>
+    @endif
 </main>
 </body>
 </html>

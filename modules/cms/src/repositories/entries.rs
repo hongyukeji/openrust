@@ -24,6 +24,15 @@ pub(crate) async fn append(values: Values) -> DatabaseResult<()> {
     Ok(())
 }
 
+pub(crate) async fn revision(entry: i64, revision: i64) -> DatabaseResult<Option<Row>> {
+    Db::table("cms_entry_revisions")?
+        .r#where("entry_id", "=", entry)
+        .r#where("revision", "=", revision)
+        .select(["snapshot"])
+        .first_row()
+        .await
+}
+
 pub(crate) async fn recent(entry: i64, through: i64) -> DatabaseResult<Vec<Row>> {
     Db::table("cms_entry_revisions")?
         .r#where("entry_id", "=", entry)

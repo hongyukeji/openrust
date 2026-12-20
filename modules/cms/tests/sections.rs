@@ -942,3 +942,143 @@ async fn web_pages_and_news_use_approved_plain_text_and_registered_layouts_only(
         app.get(&path).await.unwrap().assert_status(404);
     }
 }
+
+#[tokio::test]
+async fn contact_pages_only_publish_reviewed_safe_links_and_keep_other_fields_private() {
+    let mut app = Box::pin(configured_site::<true>()).await;
+    let author = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,name,email,password) SELECT 2,'Reviewer','contact@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    app.artisan(["admin:user", "2"]).await.assert_successful();
+    let reviewer = Client::login(&mut app, "contact@example.test").await;
+    let fields: Vec<_> = ["email", "phone", "address", "note"]
+        .iter()
+        .map(|key| json!({"handle":key,"kind":"text","label":key}))
+        .collect();
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"Office","handle":"office","attributes":fields}),
+    )
+    .await;
+    let draft = |email: &str| {
+        json!({
+            "model_id":model,"page_layout":"contact","page_slug":"contact","title":"Contact","content":"Visit",
+            "attributes":[{"handle":"email","field_value":email},{"handle":"phone","field_value":"+12025550123"},{"handle":"address","field_value":"<b>Street</b>"},{"handle":"note","field_value":"Private note"}]
+        })
+    };
+    for email in [
+        "javascript:alert(1)",
+        "x@example.test?cc=b@example.test",
+        "a%0Ab@example.test",
+    ] {
+        app.call(author.request("POST", "cms-entries", draft(email)))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    let mut valid = draft("help+web@example.test");
+    valid["page_slug"] = Value::Null;
+    app.call(author.request("POST", "cms-entries", valid))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let key = create(
+        &mut app,
+        &author,
+        "cms-entries",
+        draft("help+web@example.test"),
+    )
+    .await;
+    let entry = format!("cms-entries/{key}");
+    let preview = app
+        .call(author.request("GET", &format!("{entry}?blocks=1"), json!({})))
+        .await
+        .unwrap();
+    let blocks = preview.json()["blocks"].to_string();
+    assert!(blocks.contains("mailto:help+web@example.test"));
+    assert!(!blocks.contains("Private note"));
+    let url = "/cms/pages/contact";
+    app.get(url).await.unwrap().assert_status(404);
+    let versions = json!({"versions":{key.to_string():1}});
+    app.call(author.request("POST", &format!("{entry}/actions/submit"), versions))
+        .await
+        .unwrap()
+        .assert_ok();
+    let list = app
+        .call(reviewer.request("GET", "cms-reviews", json!({})))
+        .await
+        .unwrap();
+    let review = list.json()["data"][0]["id"].as_i64().unwrap();
+    let preview = app
+        .call(reviewer.request("GET", &format!("cms-reviews/{review}?blocks=1"), json!({})))
+        .await
+        .unwrap();
+    assert!(
+        preview.json()["blocks"]
+            .to_string()
+            .contains("tel:+12025550123")
+    );
+    assert!(!preview.json().to_string().contains("Private note"));
+    app.call(author.request("PATCH",&entry,json!({"versions":{key.to_string():2},"attributes":[{"handle":"phone","field_value":"javascript:alert(1)"}]}))).await.unwrap().assert_status(422);
+    app.call(author.request("PATCH",&entry,json!({"versions":{key.to_string():2},"attributes":[{"handle":"phone","field_value":"+12025550999"}]}))).await.unwrap().assert_ok();
+    app.call(reviewer.request(
+        "POST",
+        &format!("cms-reviews/{review}/actions/publish"),
+        json!({"versions":{review.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.get(url)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("href=\"mailto:help+web@example.test\"")
+        .assert_see_html("href=\"tel:+12025550123\"")
+        .assert_see_html("&lt;b&gt;Street&lt;/b&gt;")
+        .assert_dont_see_html("12025550999")
+        .assert_dont_see_html("Private note");
+
+    // 联系方式允许只填一项，模板不能读取不存在的键。
+    app.call(author.request(
+        "POST",
+        &format!("{entry}/actions/submit"),
+        json!({"versions":{key.to_string():3}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    let next = db
+        .table("cms_entry_revisions")
+        .r#where("entry_id", "=", key)
+        .r#where("review_state", "=", "pending")
+        .first_row()
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get::<i64>("id")
+        .unwrap();
+    app.call(reviewer.request(
+        "POST",
+        &format!("cms-reviews/{next}/actions/publish"),
+        json!({"versions":{next.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.get(url)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("tel:+12025550999")
+        .assert_dont_see_html("mailto:")
+        .assert_dont_see_html("Street");
+}

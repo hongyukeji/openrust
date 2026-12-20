@@ -84,7 +84,9 @@ pub(crate) async fn listing(
 
 fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     let row = row.ok_or(HttpError::NotFound)?;
-    let mut data = super::publication::projection(&row)?;
+    let snapshot = super::publication::parse(&row)?;
+    let mut data = super::publication::projection(&snapshot)?;
+    data["contact"] = super::contact::projection(&snapshot)?;
     data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);
     Ok(data)
 }

@@ -64,7 +64,8 @@
       "related_id": "关联内容",
       "section_id": "所属栏目",
       "attachment_ids": "私有附件",
-      "page_slug": "单页标识"
+      "page_slug": "单页标识",
+      "page_layout": "单页版式"
     },
     "attributes": {
       "label": "字段值",
@@ -86,7 +87,12 @@
       "cycle": "内容不能直接或间接引用自身。",
       "slug": "请使用小写英文字母或数字，词间用一个连字符。",
       "fixed": "仅在新建草稿时可以设置单页标识。",
-      "taken": "单页标识已被占用。"
+      "taken": "单页标识已被占用。",
+      "email": "请填写一个不含参数的邮箱地址。",
+      "phone": "请输入 3 至 15 位数字，开头可用 +。",
+      "address": "请输入一行不超过 500 个字符的地址。",
+      "contact": "请填写 email、phone 或 address 中的至少一项。",
+      "page": "请在单页中使用联系方式版式。"
     },
     "actions": {
       "restore": {
@@ -99,6 +105,18 @@
       "submit": {
         "label": "提交审核"
       }
+    },
+    "options": {
+      "page_layout": {
+        "standard": "常规",
+        "contact": "公开联系方式"
+      }
+    },
+    "contact": {
+      "title": "公开联系方式预览",
+      "email": "邮箱",
+      "phone": "电话",
+      "address": "地址"
     }
   },
   "reviews": {

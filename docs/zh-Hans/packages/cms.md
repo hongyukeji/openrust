@@ -152,6 +152,29 @@ Content-Type: application/json
 <main>Host override {{ $title }}</main>
 ```
 
+## 发布联系方式 {#contact}
+
+[定义模型](#models)时添加标识为 `email`、`phone`、`address` 的文本字段。创建单页，选择“公开联系方式”版式。以下为 `POST /cms-entries` 示例，请替换实际模型编号。
+
+```json
+{
+  "model_id": 7,
+  "page_slug": "contact",
+  "page_layout": "contact",
+  "title": "Contact",
+  "content": "Office hours 09:00–17:00",
+  "attributes": [
+    {"handle":"email","field_value":"help+web@example.test"},
+    {"handle":"phone","field_value":"+12025550123"},
+    {"handle":"address","field_value":"10 Main Street"}
+  ]
+}
+```
+
+至少填写一项。邮箱限单个地址，不带查询参数。电话使用 3 至 15 位数字，开头可用 `+`。地址限一行，最多 500 个字符。请直接输入值，无需填写协议前缀。其他自定义字段保持私有。
+
+保存后在草稿详情和送审修订中核对公开联系方式预览。审核通过后打开 `/cms/pages/contact`。内置模板生成 `mailto:` 和 `tel:` 链接，地址按纯文本转义。公开只读接口不返回联系方式。覆盖过单页模板的应用需要核对自定义模板的显示。切回 `standard` 并重新发布即可从页面移除联系方式。
+
 ## 新建与移动 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 和 `delete`，每项均以 `cms.section.` 开头。每个账号只能管理自己的栏目。向 `POST /cms-sections` 提交以下内容。名称必填，最多 100 个字符。简介可留空，最多 500 个字符。

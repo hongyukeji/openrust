@@ -23,6 +23,9 @@ impl Resource for Entries {
             .writable("required|string|max:160")
             .sortable(),
         Field::new("page_slug", "单页标识").writable("nullable|string|max:80"),
+        Field::new("page_layout", "单页版式")
+            .writable("nullable|string|in:standard,contact")
+            .options(&[("standard", "常规"), ("contact", "公开联系方式")]),
         Field::new("content", "正文")
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
@@ -115,7 +118,7 @@ impl Resource for Entries {
         field: &'static Field,
         value: &mut Value,
     ) -> Result<(), HttpError> {
-        if field.name == "page_slug" && value.as_str() == Some("") {
+        if matches!(field.name, "page_slug" | "page_layout") && value.as_str() == Some("") {
             *value = Value::Null;
         }
         Ok(())

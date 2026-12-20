@@ -152,6 +152,29 @@ Pages show only published revisions and escape body text. Override a single view
 <main>Host override {{ $title }}</main>
 ```
 
+## Publish contact details {#contact}
+
+[Define a model](#models) with text fields named `email`, `phone` and `address`. Create a standalone page and select **Public contact details**. For example, send this to `POST /cms-entries` using the actual model ID.
+
+```json
+{
+  "model_id": 7,
+  "page_slug": "contact",
+  "page_layout": "contact",
+  "title": "Contact",
+  "content": "Office hours 09:00–17:00",
+  "attributes": [
+    {"handle":"email","field_value":"help+web@example.test"},
+    {"handle":"phone","field_value":"+12025550123"},
+    {"handle":"address","field_value":"10 Main Street"}
+  ]
+}
+```
+
+Include at least one contact field. Use a single email address without query parameters, a phone number with 3–15 digits and an optional leading `+`, and a single-line address of up to 500 characters. Enter the values without URL schemes. Other custom fields stay private.
+
+Check the public contact preview on the saved draft and on the submitted revision. After approval open `/cms/pages/contact`. The bundled view creates `mailto:` and `tel:` links and escapes the postal address. The read-only public API omits contact details. If you override the page template, check how it displays these values. Switch to `standard` and publish again to remove the contact information from the page.
+
 ## Create and move sections {#sections}
 
 Grant `cms.section.view_any`, `view`, `create`, `update` and `delete` as needed, prefixing each with `cms.section.`. Accounts manage only their own sections. Send the following to `POST /cms-sections`. A title is required and may contain up to 100 characters. The optional description accepts up to 500 characters.
