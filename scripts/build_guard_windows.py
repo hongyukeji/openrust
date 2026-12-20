@@ -163,4 +163,8 @@ def run_command(name, command):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--job':
+        # 给 Cargo 验收提供同一套进程树管理。父进程超时关闭守卫时，Job 自动终止后代。
+        with launch(sys.argv[2:], os.environ.copy(), os.getcwd()) as (child, _):
+            sys.exit(child.wait())
     sys.exit(run_command(sys.argv[1], sys.argv[2:]))

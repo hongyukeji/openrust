@@ -4,6 +4,10 @@ use acceptance::{Scratch, run, source};
 use std::{env, fs, path::Path, process::Command};
 
 pub fn isolated(test: &str, engine: &str, body: impl FnOnce()) {
+    isolated_with_timeout(test, engine, 900, body);
+}
+
+pub fn isolated_with_timeout(test: &str, engine: &str, seconds: u64, body: impl FnOnce()) {
     assert!(matches!(engine, "mysql" | "postgres"));
     if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(test) {
         body();
@@ -29,7 +33,7 @@ pub fn isolated(test: &str, engine: &str, body: impl FnOnce()) {
             .args(["--exact", test, "--nocapture"])
             .env("OPENRUST_FIXTURE_CASE", test)
             .stdout(fs::File::create_new(&output).unwrap()),
-        900,
+        seconds,
     );
     let result = fs::read_to_string(output).unwrap();
     print!("{result}");

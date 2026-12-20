@@ -376,3 +376,11 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `webhook_install` 在 SQLite、MySQL 和 PostgreSQL 的临时库中实跑接收端、发送端、联合发布迁移和安装后双协议收发。每组使用独立源码，串行复用编译目录。`-- --test-threads=1 --nocapture` 跑完整矩阵，`-- --exact roundtrip_install::mysql` 单跑一组。需有 Rustfmt，最低工具链未安装该组件时可通过 `RUSTFMT` 指定稳定版可执行文件。
 
 `install_init` 在 Unix 伪终端和独立 MySQL 夹具上实跑引导安装。`api` 从单独 API 开始，`integrations` 同时验证 Redis、交互输入、SMTP 仅连接及 Reverb 握手。真实 `cargo run` 验证多语言、默认与自定义 API 前缀、匿名拒绝和令牌访问。
+
+`install_full` 在未初始化的隔离源码中启动完整安装验收。先准备 Docker 本地 `mysql:8.4` 和 `redis:8` 镜像、`curl` 与最低工具链，数据库和缓存由测试夹具独立创建。安装器使用夹具提供的连接，不能调用 Docker Compose。测试不可直接运行在已安装的应用里。
+
+```sh
+./scripts/check --workflow full-install --source target/tmp/full-install/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test install_full -- --test-threads=1 --nocapture
+```
+
+只检查预检失败和文件保护时，在 `--test install_full` 后加 `preflight` 过滤。单独运行 `installation` 会先做预检，再验证安装、重编译、双副本、故障恢复及重跑。单次完整安装默认超时 3600 秒，可用正整数环境变量 `TEST_INSTALL_FULL_TIMEOUT` 调整。测试共用守卫缓存，同一时间不要在该目录运行其他 Cargo 命令。

@@ -246,7 +246,7 @@ Windows x64 空库 init:full 至幂等重跑连续通过，含数据库 Worker �
 
 37913a646 后已修复完整安装注册失败；Windows 干净安装至双副本及故障恢复分段通过，详见 audits/rel-v01-msrv.md。下一步在最终快照从头连跑，另验头像及双因素实际读写。
 
-Windows init:full 的 Fortify 与应用类型布局编译阻塞已修复，隔离目录 target/tmp/ifdad/app 中断后重跑两次通过，专用容器已回收。继续使用干净源码和新库跑 tests/installation/init_full_acceptance.py 全流程。
+Windows init:full 的 Fortify 与应用类型布局编译阻塞已修复，隔离目录 target/tmp/ifdad/app 中断后重跑两次通过，专用容器已回收。继续使用干净源码和新库跑 tests/acceptance/tests/install_full.rs 全流程。
 
 init:full 在完整预设重编译时触及停线，已持锁清理并回收专用容器。守卫等待退出后再次核对进程，持续占用仍拒绝清理。下轮先重建默认 main，再从新隔离目录和空库重跑；ifde8/app 已被安装器修改。
 

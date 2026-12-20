@@ -258,3 +258,9 @@ SMTP、真实短信、支付、机器翻译和外部身份供应商按使用场�
 - Rust 1.94.0 格式检查、三语文档构建和 12 组浏览器检查通过。
 
 复现时用项目内干净源码和专属 Cargo 目录。先用 Rust 1.94.0 构建 `main`，从隔离源码运行 `python3 -B tests/mysql_acceptance.py -- python3 -B tests/init_full_acceptance.py`，外部通过 `OPENRUST_TEST_REDIS_HOST` 和 `OPENRUST_TEST_REDIS_PORT` 提供隔离 Redis 服务。运行日志集中于本批 `target/tmp/init-full/`。
+
+## 2026-12-21 · Cargo 安装验收
+
+[完整安装测试](../../../../tests/acceptance/tests/install_full.rs)和[复跑说明](../../../../tests/README.md)接替历史 Python 命令。原 `--preflight-only` 对应 `preflight`，原 `--install-timeout` 对应 `TEST_INSTALL_FULL_TIMEOUT`。Admin 尚在引用的动态口令辅助函数单独保留，完整安装不再经过旧脚本。
+
+macOS arm64、Rust 1.99.0、锁定依赖。旧入口基于 `316f6a2ce` 通过独立预检和完整流程。Rust 基于 `ca3c8fa65` 加本批改动，分别运行预检与完整安装。在不同空库与 Redis 实例上验证 44 项预设（含 Admin）、所有可选包依赖覆盖、应用条件编译检查、错误连接与生产拒绝保护。预检区分 Redis 子命令返回的连接错误和外层 Cargo 启动失败。用实际 `./artisan` 安装，重编后验证翻译、注册、跨进程登录与退出、共享会话、文件上传与异步清理、跨副本双因素验证、队列消费、迁移锁竞争退出 12、Worker 强杀重领和调度去重。缺少 Cargo 时中断，恢复后重跑保留应用定制、配置、清单和迁移，最后检查关闭默认功能。超时测试验证进程树退出且标准输出可读。未复验 Windows Job、Linux 或真实外部付费服务。

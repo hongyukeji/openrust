@@ -65,6 +65,8 @@ getrandom = "=0.4.3"
 signal-hook = { version = "=0.3.18", default-features = false }
 
 [dev-dependencies]
+data-encoding = "=2.11.1"
+sha1 = "=0.11.0"
 toml_edit = "=0.25.19"
 url = "=2.5.9"
 base64 = "=0.22.1"

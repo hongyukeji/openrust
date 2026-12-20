@@ -1687,7 +1687,7 @@ REL-V01 对应 P0-08 至 P0-12。按同一候选提交复验。开发与 WSL2 �
 | 组合 | 应用与后端 | 入口与制品 |
 | --- | --- | --- |
 | 默认轻量 | 根应用默认 feature，SQLite 迁移、数据库队列和数据库缓存。另验显式文件缓存与数据库队列组合，以及 MySQL 8.4、PostgreSQL 18 的共享持久化逻辑 | 独立源码启动、HTTP、Artisan、Worker。制品构建附加 `standalone`，验证离开源码目录和无 Rust 工具链的运行 |
-| 完整安装 | 干净源码运行 `install:full`，以[安装测试的预设断言](../../tests/installation/init_full_acceptance.py)及安装后的 Cargo 清单核对应用 feature。自备 MySQL 8.4 和 Redis 8，再按适用驱动补单开和组合测试 | 预检、首次安装、重编、跨副本、故障恢复及原位重跑。制品使用安装后清单并附加 `standalone` |
+| 完整安装 | 干净源码运行 `install:full`，以[安装测试的预设断言](../../tests/acceptance/tests/install_full.rs)及安装后的 Cargo 清单核对应用 feature。自备 MySQL 8.4 和 Redis 8，再按适用驱动补单开和组合测试 | 预检、首次安装、重编、跨副本、故障恢复及原位重跑。制品使用安装后清单并附加 `standalone` |
 
 macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release 制品及容器部署。Windows x64 和 ARM64 在对应原生环境验证独立制品、终端与服务生命周期。各平台记录运行时资源和依赖。生产 TLS、真实供应商及签名公证按专项账本补充环境、授权及范围。容量与跨主机性能、非首发供应商和暂缓的自动多平台打包工作流继续按现有计划跟踪。
 

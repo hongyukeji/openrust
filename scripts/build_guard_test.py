@@ -3,8 +3,6 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
-
 import contextlib
 import io
 import json
@@ -18,7 +16,6 @@ from unittest.mock import patch
 
 from build_guard import (CARGO_LOCKS, COLD_SECONDS, LEAN_MARKER, MIB, Project, STOP_BYTES,
                          build_environment, launch, run, main, signal_group, lock_file)
-from installation.init_full_acceptance import run_artisan
 
 
 class BuildGuardTest(unittest.TestCase):
@@ -612,8 +609,14 @@ class BuildGuardTest(unittest.TestCase):
             'time.sleep(30)'
         )
         started = time.monotonic()
-        code, output = run_artisan(self.command(script), self.root, self.env, 4)
-        self.assertIsNone(code)
+        with tempfile.TemporaryFile(mode='w+b') as transcript:
+            with launch(self.command(script), self.env, self.root, stdin=subprocess.DEVNULL,
+                        stdout=transcript, stderr=subprocess.STDOUT) as (child, stop_tree):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    child.wait(timeout=4)
+                stop_tree(signal.SIGTERM)
+            transcript.seek(0)
+            output = transcript.read().decode('utf-8')
         self.assertTrue(running.exists())
         self.assertIn('installer started', output)
         time.sleep(max(0, started + 7 - time.monotonic()))
