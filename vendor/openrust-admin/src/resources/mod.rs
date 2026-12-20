@@ -705,6 +705,21 @@ impl Action {
 
     pub(crate) fn form<R: Resource>(&self) -> Value {
         let mut schema = super::openapi::fields::<R>(self.fields.iter().collect(), true, false);
+        // 同名的简单外键沿用编辑控件和授权目录，不把多选或联动字段当作普通单选。
+        if R::EDIT_ACTIONS.contains(&self.name) {
+            for field in self.fields {
+                if field.kind == FieldType::Integer
+                    && let Some(relation) = R::SELECTS.iter().find(|s| {
+                        s.name == field.name
+                            && s.dependency.is_none()
+                            && matches!(s.link, Link::BelongsTo)
+                    })
+                {
+                    schema["properties"][field.name]["x-related-ability"] =
+                        json!(relation.ability());
+                }
+            }
+        }
         // 全为可选参数时，动作允许以空对象执行。
         if let Some(object) = schema.as_object_mut() {
             object.remove("minProperties");
@@ -836,7 +851,7 @@ pub trait Resource: Send + Sync + 'static {
         Ok(())
     }
 
-    /// 从不可变数据生成单条编辑动作的更新内容。事务前调用，只读取当前账号可见的数据。
+    /// 按主键生成编辑动作的更新内容。同步批量动作逐条调用，事务前只读取当前账号可见的数据。
     /// 返回的字段仍经表单验证、权限、版本、关联和保存钩子检查，不接受树资源。
     fn action_patch(
         _actor: &Value,

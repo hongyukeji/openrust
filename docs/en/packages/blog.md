@@ -10,6 +10,18 @@ After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog
 
 For example, at revision 3, choose **Restore draft** and enter 1 as the source revision. API clients can send `{"source_revision":1,"versions":{"7":3}}` to `POST /blog-articles/7/actions/restore`. The result is revision 4. Revisions 2 and 3 and the original author stay intact. The source must be an earlier saved revision of this article. A stale current revision returns 409. Grant both `blog.article.restore` and `blog.article.update` along with full form access. Review the new permission for existing roles.
 
+### Move drafts to a category {#move-category}
+
+Grant the author `blog.article.move_category`, `blog.article.update` and full form access, including read access to related categories and tags. Select drafts and choose **Move to category** under **Selected records**. Expand the category tree to select a destination.
+
+`POST /blog-articles/bulk/move_category`
+
+```json
+{"ids":[7,9],"versions":{"7":3,"9":1},"category_id":12}
+```
+
+Each draft gains one revision and keeps its author, tags, references and body. A stale revision or a pending review returns 409. A draft owned by another author returns 404 and an invalid destination returns 422. Any failure rolls back the batch.
+
 ## Review and publication {#review}
 
 Give authors `blog.article.submit` along with `blog.article.update` and write access to the entire form. Submit a saved draft with `POST /blog-articles/7/actions/submit` and `{"versions":{"7":3}}`. The review uses its own immutable copy of the submitted text in the revision history. Editing, restoring and deleting a pending draft are blocked.

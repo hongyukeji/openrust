@@ -10,7 +10,7 @@ use openrust::{
     validation::{Data, RuleSet},
 };
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) mod queued;
 pub use queued::ScheduledAction;
@@ -116,19 +116,19 @@ async fn dispatch<R: Resource>(
         ));
     #[cfg(feature = "activitylog")]
     crate::audit::targets::<R>(request, ids.iter().copied());
-    let mut patch = None;
-    if !multiple
-        && !enqueue
-        && R::EDIT_ACTIONS.contains(&action.name)
-        && let Some(data) = R::action_patch(&user, record(request)?, action.name, &values).await?
-    {
-        if R::TREE.is_some() {
-            return Err(invalid("action"));
+    let mut patches = BTreeMap::new();
+    if !enqueue && R::EDIT_ACTIONS.contains(&action.name) {
+        for &id in &ids {
+            if let Some(data) = R::action_patch(&user, id, action.name, &values).await? {
+                if R::TREE.is_some() {
+                    return Err(invalid("action"));
+                }
+                patches.insert(id, super::input::<R>(request, &user, data, true).await?);
+            }
         }
-        patch = Some(super::input::<R>(request, &user, data, true).await?);
     }
     let input = Selection {
-        patch,
+        patches,
         ids,
         values,
         versions,
@@ -158,7 +158,7 @@ async fn dispatch<R: Resource>(
 }
 
 struct Selection {
-    patch: Option<super::Prepared>,
+    patches: BTreeMap<i64, super::Prepared>,
     ids: BTreeSet<i64>,
     versions: std::collections::BTreeMap<i64, i64>,
     values: Value,
@@ -188,7 +188,7 @@ async fn execute<R: Resource>(
     check_only: bool,
 ) -> Result<(), HttpError> {
     let Selection {
-        mut patch,
+        mut patches,
         ids,
         versions,
         values,
@@ -199,7 +199,7 @@ async fn execute<R: Resource>(
         let mut query = scoped::<R>(user, Operation::Action(action.name))?.r#where("id", "=", id);
         if pending.is_empty() {
             write::reserve(tx, &mut query).await?;
-            if let Some(row) = &patch {
+            for row in patches.values() {
                 R::before_update_lock(user, &row.input).await?;
             }
         } else if !tx.belongs_to(&query.get_connection()?) {
@@ -219,7 +219,7 @@ async fn execute<R: Resource>(
         if let Some((column, n)) = version::lock::<R>(
             &mut query,
             versions.get(&id).copied(),
-            patch.as_ref().map(|row| &row.input),
+            patches.get(&id).map(|row| &row.input),
             super::ActionState::for_action::<R>(action.name),
         )
         .await?
@@ -248,7 +248,7 @@ async fn execute<R: Resource>(
             id,
             values: values.clone(),
         };
-        if let Some(row) = patch.take() {
+        if let Some(row) = patches.remove(&id) {
             write::save_row::<R>(tx, user, id, query.clone_query(), row, false).await?;
         }
         (action.handle)(query, input).await?;

@@ -6,6 +6,21 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 博客批量移动分类与访客阅读 {#blog-bulk-category}
+
+基线 `fec16149c` 加本批，整合 `bd278f35e` 的测试夹具后复跑三库和严格检查。参考 [Filament 批量动作](https://filamentphp.com/docs/5.x/actions/overview) 和 [WordPress 文章分类](https://developer.wordpress.org/reference/functions/wp_set_post_categories/)。复用现有 Admin 同步编辑、角色范围、树选择和批次事务，无新增依赖。每个主键单独构造补丁，批量校验后写入，保留原修订回调。队列动作仍不接受编辑补丁。
+
+- BLOG-01.03。作者通过详情深链接预览 Markdown 标题。第二个作者访问该草稿、无脚本访客直接访问未发布文章均为 404。
+- BLOG-01.06。作者在列表勾选两篇草稿，逐层选择三级目标。两条版本从 1 到 2，SQL 查得同一分类和四条修订。原标签、引用和作者未变。缺目标、空目标、其他作者分类及额外字段 422，只有动作权限没有更新权 403，跨作者混选 404，版本过期、重复提交及混入待审 409。均复查之前的记录或最终修订，无部分提交。
+- BLOG-01.15。浏览器搜索末级 Destination，父级 Tutorials 和祖先 Guides 仍显示，其他分支隐藏。树形模式由浏览器筛选，选项接口不返回其他作者分类。
+- BLOG-01.17。删除含下级的根、被引用的叶节点及移类后的目标均返回 409。其他作者的标签不可删除，已引用的标签受保护。标签完整维护、合并和分类页其他字段未在本批计入。
+- BLOG-01.21。作者无法自审（404），通过普通角色接口直接分配受保护的管理员角色被拒（403）。另设编辑角色，在另一进程发布。关闭 JavaScript 的 Chromium 390px 访客从列表进入唯一公开文章，核对标题、标签、分类、正文、视口及列表的 `no-store, private`。撤稿后刷新返回 404，另一副本列表为空。未验外部搜索索引及 CDN。
+
+macOS 隔离源码 `target/tmp/admin-relations/host143`，构建守卫工作流 `admin-forum-final`，下列命令退出 0。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_categories -- --nocapture`。设置 `ADMIN_PLAYWRIGHT_MODULE` 指向 Playwright，SQLite 直接运行，MySQL 8.4.13 和 PostgreSQL 18.7 分别经 `scripts/fixtures/mysql_acceptance.py --`、`scripts/fixtures/postgres_acceptance.py --` 运行。真实 `migrate --force` 两次、`admin:user 1`、两个 HTTP 进程、浏览器和 SQL。日志 `target/tmp/admin-relations/category223-{sqlite,mysql,postgres}.log`。
+- 同一清单 `--test admin_reviews` 的重试和回执，`cargo test --locked -p openrust-admin -p module-blog` 68 项通过、3 项手工预览未运行，嵌套验收包格式和严格 Clippy、全仓 `--final-checks`。前端 `npm run build`、文档内容检查与 VitePress 构建、根路径和子路径各 7131 个锚点及三语模块页面桌面和移动视口。日志 `{b,ui,pack,reviews,nested,strict,docs}223.log`。未验实体手机、跨主机和生产服务。
+
 ## 2026-12-21 个人待办隔离与团队派发 {#team-assignments}
 
 基线 `f485ecf02` 加本批。参考 [Vikunja 任务与负责人](https://github.com/go-vikunja/vikunja/blob/main/pkg/models/tasks.go) 的处理边界，沿用后台能力目录、当前部门范围、框架事务和数据库通知，无新运行库。个人 `todos` 支持宿主替换，不能假定其字段；派发另用 `admin_team_tasks`，不向个人表写共享行。运行 `artisan migrate`，主管授予 `admin.tasks.dispatch` 并与成员设置共同部门。业务 API 复用后台会话、CSRF 与访问检查，写入按派发方或接收方复查记录、部门、待处理状态及版本。

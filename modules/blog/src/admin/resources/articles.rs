@@ -32,7 +32,17 @@ impl Resource for Articles {
     const LABEL: &'static str = "博客草稿";
     const ABILITY: &'static str = "blog.article";
     const TRANSLATIONS: Option<&'static str> = Some("blog::admin.articles");
+    const BULK_ACTIONS: &'static [&'static str] = &["move_category"];
     const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "move_category",
+            label: "移动分类",
+            fields: &[Field::new("category_id", "目标分类")
+                .kind(FieldType::Integer)
+                .writable("required|integer|min:1")],
+            // 由资源保存管线校验分类范围并写入，修订沿用 after_write。
+            handle: |_, _| Box::pin(async { Ok(()) }),
+        },
         Action {
             name: "restore",
             label: "恢复草稿",
@@ -60,7 +70,16 @@ impl Resource for Articles {
     fn action_destination(action: &str) -> Option<&'static str> {
         (action == "submit").then_some(super::Reviews::PATH)
     }
-    const EDIT_ACTIONS: &'static [&'static str] = &["restore", "submit"];
+    const EDIT_ACTIONS: &'static [&'static str] = &["restore", "submit", "move_category"];
+    async fn action_patch(
+        _: &Value,
+        _: i64,
+        action: &'static str,
+        parameters: &Value,
+    ) -> Result<Option<Value>, HttpError> {
+        Ok((action == "move_category")
+            .then(|| serde_json::json!({"category_id":parameters["category_id"]})))
+    }
     const SELECTS: &'static [openrust_admin::RelationSelect] = &[
         openrust_admin::RelationSelect::new::<super::categories::Categories>(
             "category_id",

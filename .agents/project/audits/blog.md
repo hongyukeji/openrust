@@ -15,10 +15,10 @@
 | --- | --- | --- | --- |
 | BLOG-01.01 | 草稿版本竞争 | 功能通过 | [`f6aeaaca2` 实测](admin.md#module-versions) |
 | BLOG-01.02 | 跨作者草稿隔离 | 功能通过 | [`c83a29a12` 实测](admin.md#blog-submission) |
-| BLOG-01.03 | 预览草稿 | 待验 | 待核对实现和运行证据。 |
+| BLOG-01.03 | 预览草稿 | 功能通过 | [`fec16149c` 实测](admin.md#blog-bulk-category) |
 | BLOG-01.04 | 作者归属 | 功能通过 | [`7d8913000` 实测](admin.md#resource-author) |
 | BLOG-01.05 | 关联分类与标签快照 | 功能通过 | [`1e9768631` 实测](admin.md#blog-labels) |
-| BLOG-01.06 | 批量移类 | 待开发 | 待实现后验证。 |
+| BLOG-01.06 | 批量移类 | 功能通过 | [`fec16149c` 实测](admin.md#blog-bulk-category) |
 | BLOG-01.07 | 送审 | 功能通过 | [`c83a29a12` 实测](admin.md#blog-submission) |
 
 ### [BLOG-01 B02 · 审核中心](../plans/blog.md#blog-01-08)
@@ -37,9 +37,9 @@
 | --- | --- | --- | --- |
 | BLOG-01.13 | 分类树维护 | 功能通过 | [`3048c229c` 实测](admin.md#resource-tree) |
 | BLOG-01.14 | 多级路径与搜索 | 功能通过 | [`c3068a54a` 实测](admin.md#tree-lookup) |
-| BLOG-01.15 | 搜索保留祖先 | 待验 | 待核对实现和运行证据。 |
+| BLOG-01.15 | 搜索保留祖先 | 功能通过 | [`fec16149c` 实测](admin.md#blog-bulk-category) |
 | BLOG-01.16 | 移动与防环 | 功能通过 | [`3048c229c` 实测](admin.md#resource-tree) |
-| BLOG-01.17 | 非叶与被引用保护 | 待验 | 待核对实现和运行证据。 |
+| BLOG-01.17 | 非叶与被引用保护 | 功能通过 | [`fec16149c` 实测](admin.md#blog-bulk-category) |
 
 ### [BLOG-01 B05 · 标签管理](../plans/blog.md#blog-01-18)
 
@@ -53,7 +53,7 @@
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | BLOG-01.20 | 公开列表和详情 | 功能通过 | [`1e9768631` 实测](admin.md#blog-visitor) |
-| BLOG-01.21 | 独立网页阅读 | 待验 | 待核对实现和运行证据。 |
+| BLOG-01.21 | 独立网页阅读 | 功能通过 | [`fec16149c` 实测](admin.md#blog-bulk-category) |
 | BLOG-01.22 | 公开版本隔离 | 功能通过 | [`1e9768631` 实测](admin.md#blog-publication) |
 | BLOG-01.23 | 撤稿清搜索与缓存 | 待开发 | 待实现后验证。 |
 

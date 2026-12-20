@@ -45,9 +45,52 @@ fn login_restores_only_authorized_pages_without_replaying_writes() {
 
 #[test]
 fn team_tasks_follow_the_current_assignee_only() {
+    two_replicas(
+        "admin-team",
+        "tests/admin/team_tasks.mjs",
+        |_| {},
+        |db| {
+            assert_eq!(
+                db.column("SELECT result FROM admin_team_tasks WHERE id=1"),
+                ["Reviewed successfully"]
+            );
+            assert_eq!(
+                db.column("SELECT content FROM admin_todos WHERE id=1"),
+                ["Do not share"]
+            );
+        },
+    );
+}
+
+#[test]
+fn blog_categories_move_only_visible_editable_drafts() {
+    two_replicas(
+        "blog-categories",
+        "tests/admin/blog_categories.mjs",
+        |db| {
+            db.fixture_write("INSERT INTO blog_categories(author_id,name) VALUES(2,'Private')");
+            db.fixture_write("INSERT INTO blog_tags(author_id,name) VALUES(2,'Secret')");
+        },
+        |db| {
+            assert_eq!(db.column("SELECT revision FROM blog_articles WHERE author_id=1 AND title LIKE 'Batch%' ORDER BY id"), ["2","2"]);
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM blog_article_revisions WHERE title LIKE 'Batch%'"),
+                ["4"]
+            );
+            assert_eq!(db.column("SELECT COUNT(*) FROM blog_articles a JOIN blog_categories c ON a.category_id=c.id WHERE a.title LIKE 'Batch%' AND c.name='Destination'"), ["2"]);
+        },
+    );
+}
+
+fn two_replicas(
+    name: &str,
+    script: &str,
+    setup: impl FnOnce(&db::Database),
+    verify: impl FnOnce(&db::Database),
+) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);
-    let scratch = Scratch::new("admin-team");
+    let scratch = Scratch::new(name);
     let root = scratch.path();
     let driver = match (
         std::env::var_os("REQUIRE_MYSQL"),
@@ -72,23 +115,17 @@ fn team_tasks_follow_the_current_assignee_only() {
         db.fixture_write(&format!("INSERT INTO users(name,email,password) SELECT 'Member{id}','m{id}@example.test',password FROM users WHERE id=1"));
     }
     assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    setup(&db);
     let first = http::Server::launch(&mut app());
     let second = http::Server::launch(&mut app());
     let mut browser = Command::new("node");
     browser
         .current_dir(source)
-        .arg("tests/admin/team_tasks.mjs")
+        .arg(script)
         .arg(format!("http://{}", first.address))
         .arg(format!("http://{}", second.address));
     assert!(run(&mut browser, 120).success());
-    assert_eq!(
-        db.column("SELECT result FROM admin_team_tasks WHERE id=1"),
-        ["Reviewed successfully"]
-    );
-    assert_eq!(
-        db.column("SELECT content FROM admin_todos WHERE id=1"),
-        ["Do not share"]
-    );
+    verify(&db);
 }
 
 #[test]

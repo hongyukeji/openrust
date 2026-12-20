@@ -15,6 +15,12 @@
     },
     "history": "最近修订",
     "actions": {
+      "move_category": {
+        "label": "移动分类",
+        "fields": {
+          "category_id": "目标分类"
+        }
+      },
       "restore": {
         "label": "恢复草稿",
         "confirmation": "用所选版本的标题、摘要和正文创建新版本。分类、标签和参考资料保持不变。",

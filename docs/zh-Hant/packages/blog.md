@@ -10,6 +10,18 @@
 
 例如，目前版本為 3，在清單點「還原草稿」，填寫來源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 傳送 `{"source_revision":1,"versions":{"7":3}}`。還原成功產生第 4 版，保留第 2、3 版，作者不變。來源必須是本文章已儲存的更早版本。目前版本過期會傳回 409。請同時授予角色 `blog.article.restore` 和 `blog.article.update`，並允許編輯完整表單。既有角色需另行核對新增的操作權限。
 
+### 批次移動分類 {#move-category}
+
+先授予作者 `blog.article.move_category`、`blog.article.update` 和完整表單的讀寫權限，包含分類、標籤等關聯的檢視權限。在草稿清單勾選文章，從已選記錄選單選擇「移動分類」，展開分類樹選擇目標。
+
+`POST /blog-articles/bulk/move_category`
+
+```json
+{"ids":[7,9],"versions":{"7":3,"9":1},"category_id":12}
+```
+
+兩篇文章各增加一個版本，保留原作者、標籤、引用和內文。版本衝突或待審回傳 409，其他作者的草稿回傳 404，無效目標分類回傳 422。任一篇失敗，整批回滾。
+
 ## 送審與發布 {#review}
 
 作者需要完整表單編輯權限、`blog.article.update` 和 `blog.article.submit`。儲存後向 `POST /blog-articles/7/actions/submit` 提交 `{"versions":{"7":3}}`，送審內文保存在當次修訂中。待審期間不能改稿、還原歷史或刪除。

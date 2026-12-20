@@ -15,6 +15,12 @@
     },
     "history": "最近修訂",
     "actions": {
+      "move_category": {
+        "label": "移動分類",
+        "fields": {
+          "category_id": "目標分類"
+        }
+      },
       "restore": {
         "label": "還原草稿",
         "confirmation": "用所選版本的標題、摘要和正文建立新版本。分類、標籤和參考資料保持不變。",

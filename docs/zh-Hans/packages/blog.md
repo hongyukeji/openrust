@@ -10,6 +10,18 @@
 
 例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
 
+### 批量移动分类 {#move-category}
+
+先为作者授予 `blog.article.move_category`、`blog.article.update` 和完整表单的读写权限，包括分类、标签等关联的查看权限。在草稿列表勾选文章，从已选记录菜单选择“移动分类”，展开分类树选择目标。
+
+`POST /blog-articles/bulk/move_category`
+
+```json
+{"ids":[7,9],"versions":{"7":3,"9":1},"category_id":12}
+```
+
+两篇文章各增加一个版本，保留原作者、标签、引用和正文。版本冲突或待审返回 409，其他作者的草稿返回 404，无效目标分类返回 422。任意一篇失败，整批回滚。
+
 ## 送审与发布 {#review}
 
 作者需要完整表单编辑权限、`blog.article.update` 和 `blog.article.submit`。保存后向 `POST /blog-articles/7/actions/submit` 提交 `{"versions":{"7":3}}`，送审正文保存在当次修订中。待审期间不能改稿、恢复历史或删除。

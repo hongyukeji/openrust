@@ -44,10 +44,10 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | BLOG-01.01 | 草稿版本竞争 | P1 | 功能通过 | BLOG-01 B01 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
 | BLOG-01.02 | 跨作者草稿隔离 | P1 | 功能通过 | BLOG-01 B01 | R4 | BLOG-01.01 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
-| BLOG-01.03 | 预览草稿 | P1 | 待验 | BLOG-01 B01 | R4 | BLOG-01.01 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
+| BLOG-01.03 | 预览草稿 | P1 | 功能通过 | BLOG-01 B01 | R4 | BLOG-01.01 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
 | BLOG-01.04 | 作者归属 | P1 | 功能通过 | BLOG-01 B01 | R4 | BLOG-01.01 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
 | BLOG-01.05 | 关联分类与标签快照 | P1 | 功能通过 | BLOG-01 B01 | R4 | BLOG-01.01 BLOG-01.13 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
-| BLOG-01.06 | 批量移类 | P1 | 待开发 | BLOG-01 B01 | R4 | BLOG-01.01 BLOG-01.13 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
+| BLOG-01.06 | 批量移类 | P1 | 功能通过 | BLOG-01 B01 | R4 | BLOG-01.01 BLOG-01.13 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
 | BLOG-01.07 | 送审 | P1 | 功能通过 | BLOG-01 B01 | R4 | BLOG-01.01 | B01～05、API.06 | `admin/resources/articles.rs` | 作者 |
 
 ### BLOG-01 B02 · 审核中心 {#blog-01-08}
@@ -70,9 +70,9 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | BLOG-01.13 | 分类树维护 | P1 | 功能通过 | BLOG-01 B04 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/categories.rs` | 编辑 |
 | BLOG-01.14 | 多级路径与搜索 | P1 | 功能通过 | BLOG-01 B04 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/categories.rs` | 编辑 |
-| BLOG-01.15 | 搜索保留祖先 | P1 | 待验 | BLOG-01 B04 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/categories.rs` | 编辑 |
+| BLOG-01.15 | 搜索保留祖先 | P1 | 功能通过 | BLOG-01 B04 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/categories.rs` | 编辑 |
 | BLOG-01.16 | 移动与防环 | P1 | 功能通过 | BLOG-01 B04 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/categories.rs` | 编辑 |
-| BLOG-01.17 | 非叶与被引用保护 | P1 | 待验 | BLOG-01 B04 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/categories.rs` | 编辑 |
+| BLOG-01.17 | 非叶与被引用保护 | P1 | 功能通过 | BLOG-01 B04 | R4 | ADM-MODULE.01 | B01～05、API.06 | `admin/resources/categories.rs` | 编辑 |
 
 ### BLOG-01 B05 · 标签管理 {#blog-01-18}
 
@@ -90,7 +90,7 @@
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | BLOG-01.20 | 公开列表和详情 | P1 | 功能通过 | BLOG-01 前台 | R4 | BLOG-01.10 | B01～05、API.06 | `routes/` | 访客 |
-| BLOG-01.21 | 独立网页阅读 | P1 | 待验 | BLOG-01 前台 | R4 | BLOG-01.10 | B01～05、API.06 | `routes/` | 访客 |
+| BLOG-01.21 | 独立网页阅读 | P1 | 功能通过 | BLOG-01 前台 | R4 | BLOG-01.10 | B01～05、API.06 | `routes/` | 访客 |
 | BLOG-01.22 | 公开版本隔离 | P1 | 功能通过 | BLOG-01 前台 | R4 | BLOG-01.10 | B01～05、API.06 | `routes/` | 访客 |
 | BLOG-01.23 | 撤稿清搜索与缓存 | P1 | 待开发 | BLOG-01 前台 | R4 | BLOG-01.01 | B01～05、API.06 | `routes/` | 访客 |
 

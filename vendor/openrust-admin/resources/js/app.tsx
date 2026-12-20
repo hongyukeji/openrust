@@ -58,7 +58,7 @@ type Schema = {
     version_column?:string|null
     tree?:{parent:string;label:string}
     reorder?:boolean
-    form?: {required?:string[];properties:Record<string,{maxLength?:number;'x-admin-required-if'?:Conditions}>}
+    form?: {required?:string[];properties:Record<string,{maxLength?:number;'x-admin-required-if'?:Conditions;'x-related-ability'?:string}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; queued?:boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
@@ -756,7 +756,11 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
                 onFinish={values=>mutate(command.path,'POST',{...formPayload(values,command.action.fields,command.action.form),...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
                 {command.action.confirmation&&<Alert type="warning" showIcon title={command.action.confirmation}/>}
                 {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}
-                {command.action.fields?.map(f=>fieldInput(f,command.action.form))}
+                {command.action.fields?.map(f=>{
+                    const lookup=command.action.form?.properties[f.name]?.['x-related-ability']&&schema.selects?.find(s=>s.name===f.name&&s.writable)
+                    return lookup?<Relations key={f.name} fields={[{...lookup,label:f.label}]} resource={resource} request={request} mode="create"/>:
+                        fieldInput(f,command.action.form)
+                })}
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>
             </Form>}
         </Drawer>
