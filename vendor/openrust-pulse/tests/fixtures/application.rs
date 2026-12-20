@@ -187,7 +187,7 @@ fn interrupted_stream(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
     Ok(Application::configure_at(std::env::var("APP_BASE_PATH")?.into()).with_config(|base,env| {
         let mut config = std::collections::BTreeMap::from([
-        ("app".into(),json!({"env":"production","debug":false,"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
+        ("app".into(),json!({"env":"production","debug":false,"locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
         ("database".into(),json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":base.join("database.sqlite")}}})),
         ("cache".into(),json!({"default":"file","stores":{"file":{"driver":"file","path":base.join("cache"),"lock_path":base.join("locks")}}})),
         ("session".into(),json!({"driver":"array"})),

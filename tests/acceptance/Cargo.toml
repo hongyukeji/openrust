@@ -41,6 +41,7 @@ getrandom = "=0.4.3"
 signal-hook = { version = "=0.3.18", default-features = false }
 
 [dev-dependencies]
+hostname = "=0.4.2"
 tokio = { version = "=1.54.1", features = ["rt","io-util","macros","time","net","sync"] }
 redis = { version = "=1.8.0", default-features = false }
 uuid = { version = "=1.29.2", features = ["v4"] }
@@ -53,3 +54,11 @@ rustix = { version = "=1.1.6", features = ["process"] }
 [[test]]
 name = "horizon"
 path = "../../vendor/openrust-horizon/tests/acceptance/mod.rs"
+
+[[test]]
+name = "pulse"
+path = "../../vendor/openrust-pulse/tests/acceptance/mod.rs"
+
+[[test]]
+name = "telescope"
+path = "../../vendor/openrust-telescope/tests/acceptance/mod.rs"

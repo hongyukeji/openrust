@@ -129,3 +129,18 @@ Redis 直连分支使用同一启动器新建的独占实例，单独复跑轮�
 - macOS arm64、Redis 8.12.2、Chrome 桌面和移动视口。验证真实 Master、Supervisor、Worker、授权及监控写入、维护模式、信号、队列拆分顺序和前导空格、内存、60 秒冷却、重启及断连后进程树回收。使用有序 JSON 映射以免客户端重排实际队列键。
 - 两个一次性 Redis 节点、真实复制、可断开的 TCP 代理和实际提升。短断连保留有效所有权。令牌缺失、被替换或持续失联时拒绝过期进程，核对任务未被提前领取、继任者完成、无遗留子进程。未执行 Linux 和 Windows 分支。
 - 独立清单格式、全目标全特性严格 Clippy、Rust 1.99 锁定编译、项目守卫 `--final-checks` 均通过。初次全套复跑触及 32 GB 停线，按锁协调清理后复查可用约 87 GB。未把中断当作通过。重跑时合并构建 Horizon、Pulse 和 Telescope 的示例，Horizon 测试在本批独立源码运行。
+
+### Pulse 与 Telescope（2026-12-20）
+
+macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本批变更。原六个 Python 文件逐组对照后删除。[复跑命令](../../../tests/README.md#pulse-与-telescope) 使用独立清单，真实应用示例在外层同次构建。Pulse 2/2、Telescope 7/7，旧版测试的 SQLite 和 MySQL 两种存储、两种队列各跑一次，共四组 Worker。独立清单格式、严格 Clippy、最低工具链 1.99 全特性锁定编译、守卫全仓格式与工作区严格 Clippy 通过。
+
+| 包内原入口 | 当前测试 | 结果与修正 |
+|---|---|---|
+| Pulse 的 configuration、transport | `server_name_in_configuration_cache`、`disconnect_ends_request_once` | 补齐示例缺失的应用语言。Provider 与已发布配置的主机名、覆盖和清缓存。客户端断流前无写入，之后仅一次慢请求且至少 150 ms，两项用户计数各一次 |
+| Telescope 的 install、http | `install_and_publish_preserve_overrides`、`dashboard_and_disabled_recording` | 重复安装、发布和应用定制。自定义域名、路径、禁用零写入。Chrome 桌面与移动视口验证授权、监控、轮询、暂停、任务和页面安全。按当前 `HttpError::TokenMismatch` 核对 403 与 `x-csrf-error: token-mismatch`，旧断言为 419 |
+| sensitive_http | `redact_sensitive_requests_only` | 实际 HTTP 200、403、响应令牌不变，存储只留安全元数据。普通路由继续记录请求、SQL、邮件。补验缺失视图入队前失败且两张队列表均为空 |
+| sensitive_worker | `worker::{database,redis,mysql_database,mysql_redis}` | 注册以前未编译的验收示例，读取队列表改用 `get_rows()`。当前邮件在入队前渲染，用单独的回环 SMTP 554 拒收验证解密后失败。按通知作业高于 Worker 选项的策略显式设置一次尝试。每组 3 个作业中两个加密、一个失败，Mailpit 各收到两封。核对上下文、无敏感记录、后一普通任务正常记录、无遗留任务 |
+
+本批未访问外部邮件服务，未执行 Linux、Windows 和跨主机环境。
+
+包内现有单元和集成测试 130 项通过。默认忽略的原生 Redis 监听测试在独立 Redis 8.12.2 运行，1/1 通过。首次无旧脚本复跑误用另一快照的旧验收库，刷新隔离源码中的验收库输入后重编并复跑。原 142 个文件余 123 个，并行新增入口另计。

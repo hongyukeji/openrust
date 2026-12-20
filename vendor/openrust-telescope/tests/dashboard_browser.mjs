@@ -24,7 +24,9 @@ try {
   await page.waitForFunction(()=>document.querySelector('#json').textContent.includes('observed'));
   assert.equal(await page.locator('#entries img').count(),0);
   assert((await page.locator('meta[name="csrf-token"]').getAttribute('content')).length>0);
-  assert.equal((await context.request.post(endpoint+'/telescope-api/toggle-recording',{data:{}})).status(),419);
+  const rejected = await context.request.post(endpoint+'/telescope-api/toggle-recording',{data:{}});
+  assert.equal(rejected.status(),403);
+  assert.equal(rejected.headers()['x-csrf-error'],'token-mismatch');
   const tag='browser-'+(mobile?'mobile':'desktop');
   await page.fill('#monitor-tag',tag);await page.locator('#monitor-form button').click();
   await page.locator('#monitored button').filter({hasText:tag}).waitFor();

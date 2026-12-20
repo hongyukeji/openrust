@@ -165,3 +165,4 @@ pub fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str
     }
     assert!(run(&mut command, 600).success(), "{package}: {features:?}");
 }
+pub mod example;

@@ -1,0 +1,151 @@
+//! 每个实例只使用本地镜像、回环端口和 tmpfs。清理时同时核实容器 ID 和随机标签。
+use acceptance::{Scratch, run};
+use serde_json::Value;
+use signal_hook::{SigId, consts::SIGTERM, flag, low_level::unregister};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::{
+    fs,
+    net::{Ipv4Addr, SocketAddr},
+    process::Command,
+};
+use uuid::Uuid;
+
+pub const MAILPIT: &str =
+    "axllent/mailpit@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a";
+const LABEL: &str = "org.openrust.acceptance.run";
+fn docker(args: &[&str]) -> String {
+    let tmp = Scratch::new("docker-output");
+    let file = tmp.path().join("result");
+    assert!(
+        run(
+            Command::new("docker")
+                .args(args)
+                .stdout(fs::File::create_new(&file).unwrap()),
+            30
+        )
+        .success(),
+        "Docker {} 执行失败",
+        args[0]
+    );
+    fs::read_to_string(file).unwrap().trim().to_owned()
+}
+pub fn inspect(name: &str, field: &str) -> Value {
+    serde_json::from_str(&docker(&[
+        "inspect",
+        name,
+        "--format",
+        &format!("{{{{json .{field}}}}}"),
+    ]))
+    .unwrap()
+}
+pub fn check_tmpfs(name: &str) {
+    let mounts = inspect(name, "Mounts");
+    assert!(
+        mounts
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["Type"] != "volume")
+    );
+}
+pub fn address(id: &str, port: u16) -> SocketAddr {
+    let addr = docker(&["port", id, &format!("{port}/tcp")])
+        .parse::<SocketAddr>()
+        .unwrap();
+    assert_eq!(addr.ip(), Ipv4Addr::LOCALHOST);
+    assert_ne!(addr.port(), 0);
+    addr
+}
+pub struct Service {
+    interrupted: Arc<AtomicBool>,
+    handler: SigId,
+    label: String,
+    id: String,
+}
+impl Service {
+    pub fn start(image: &str, ports: &[u16], args: &[&str]) -> Self {
+        let volumes = inspect(image, "Config.Volumes");
+        assert!(
+            volumes.is_null()
+                || volumes
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .all(|key| key == "/data")
+        );
+        let image = docker(&["image", "inspect", image, "--format", "{{.Id}}"]);
+        // 收到终止信号后先按随机标签回收本次实例，再报告中断。
+        let interrupted = Arc::new(AtomicBool::new(false));
+        let mut service = Self {
+            handler: flag::register(SIGTERM, Arc::clone(&interrupted)).unwrap(),
+            interrupted,
+            label: format!("{LABEL}={}", Uuid::new_v4().simple()),
+            id: String::new(),
+        };
+        let publish = ports
+            .iter()
+            .map(|port| format!("127.0.0.1::{port}"))
+            .collect::<Vec<_>>();
+        let mut argv = vec![
+            "run",
+            "--rm",
+            "-d",
+            "--label",
+            &service.label,
+            "--tmpfs",
+            "/data:rw,size=64m",
+        ];
+        for port in &publish {
+            argv.extend(["-p", port]);
+        }
+        argv.push(&image);
+        argv.extend_from_slice(args);
+        service.id = docker(&argv);
+        assert_eq!(service.containers(), service.id);
+        check_tmpfs(&service.id);
+        service
+    }
+    pub fn address(&self, port: u16) -> SocketAddr {
+        address(&self.id, port)
+    }
+    pub fn evidence(&self) -> Value {
+        serde_json::json!({"image":inspect(&self.id,"Image"),"id":self.id,"label":self.label})
+    }
+    fn containers(&self) -> String {
+        docker(&[
+            "ps",
+            "-aq",
+            "--no-trunc",
+            "--filter",
+            &format!("label={}", self.label),
+        ])
+    }
+    fn cleanup(&self) {
+        for id in self.containers().lines() {
+            assert!(self.id.is_empty() || self.id == id);
+            docker(&["rm", "-f", id]);
+        }
+        assert!(self.containers().is_empty(), "测试容器未移除");
+    }
+}
+impl Drop for Service {
+    fn drop(&mut self) {
+        let result = std::panic::catch_unwind(|| self.cleanup());
+        unregister(self.handler);
+        if !std::thread::panicking() {
+            assert!(
+                !self.interrupted.load(Ordering::Relaxed),
+                "验收收到终止信号"
+            );
+        }
+        if let Err(e) = result {
+            eprintln!("无法确认容器已清理，核对 {}", self.label);
+            if !std::thread::panicking() {
+                std::panic::resume_unwind(e)
+            }
+        }
+    }
+}
