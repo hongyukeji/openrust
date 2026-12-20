@@ -1,0 +1,5 @@
+{
+  "label": "openrust-test-artifacts",
+  "filename": "openrust-test-fixture",
+  "exception": "laravel_session laravel_unique_job"
+}

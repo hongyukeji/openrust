@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import urllib.request
 
-project = Path(__file__).resolve().parents[3]
+project = Path(__file__).resolve().parents[2]
 reference = project / ".agents/project/references/framework/tests"
 manifest = json.loads((reference / "fixtures/precognition/source-manifest.json").read_text())
 output = Path(sys.argv[1]).resolve()

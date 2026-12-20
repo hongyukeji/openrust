@@ -1,0 +1,23 @@
+{
+  "legacy_contracts": "OPENRUST_\\w+|OpenRust\\\\|openrust[:.]|laravel[_:]|laravel-(?:mail|pagination|notifications)|openrust/model",
+  "observable_output": [
+    "listening on",
+    "OpenRust Foundation",
+    "OpenRust Horizon"
+  ],
+  "retired_identifiers": [
+    "\\bx-openrust-(?:token-count|ai-invocation|ai-model-turn)\\b",
+    "|\\bopenrust_(?:reasoning_replay|token|providers|locale_guard|acceptance|wipe|direct_probe|missing_ledger_replica|(?:query|named|nonexistent)_rowsets|query_no_rows)\\b",
+    "|(?-i:OPENRUST_)[A-Z0-9_]*",
+    "|\\bopenrust_(?:session|union|fixture_owner|parallel_test_case_process|process_shutdown_pipe)\\b",
+    "|\\bopenrust_test_(?:[a-f0-9]{32}\\b|<id>|\\{\\}|(?=\\x22))|\\bopenrust_(?=\\{\\})",
+    "|\\b__openrust_(?:chain|config_write|dev_child|serve_http)\\b",
+    "|\\bopenrust-(?:stream-|file-|key-probe-|mail-|test-|compact-v1\\.|bedrock-v1\\.|bedrock-chat-v1\\b)",
+    "|\\bopenrust_webhook_server\\.|\\bopenrust-webhook-client:verified:|\\bopenrust:(?:pulse|reverb):",
+    "|\\bOpenRust (?:Foundation|(?:gRPC )?listening on)\\b|\\bOpenRust-Socialite/\\d",
+    "|\\bLARAVEL_PARALLEL_TESTING(?:_|\\b)",
+    "|\\blaravel_(?:unique_job|maintenance|throttles_exceptions)\\b",
+    "|\\blaravel-(?:errors|mail|notifications|pagination|sail)\\b",
+    "|\\blaravel(?:-queue-overlap|:sqs-payloads):|\\bset_laravel_session\\b"
+  ]
+}

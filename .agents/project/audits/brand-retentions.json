@@ -1,5 +1,69 @@
 [
   {
+    "reason": "来源检查器按原文识别拼写变体和上游提交链接，正反例需要真实许可、路径、变体和示例链接。",
+    "files": {
+      "scripts/audit/check_branding.py": [
+        {
+          "line": "r'|\\b(?:larvel|laravle|l[4@]ravel)\\b|拉拉[维維威][爾尔]',"
+        },
+        {
+          "line": "r'^- \\[`([a-f0-9]{8,40})`\\]\\(https://github.com/laravel/rust-framework/tree/([a-f0-9]{40})\\)',"
+        }
+      ],
+      "scripts/audit/test_check_branding.py": [
+        {
+          "line": "self.name = 'LICENSE.laravel'"
+        },
+        {
+          "line": "self.notice = 'Copyright Laravel'"
+        },
+        {
+          "line": "self.assertTrue(self.scan(self.notice + '\\nLaravel'))"
+        },
+        {
+          "line": "self.assertTrue(self.scan(self.notice + ' Laravel'))"
+        },
+        {
+          "line": "self.assertTrue(self.scan(self.notice, 'other.lARaVel'))"
+        },
+        {
+          "line": "for word in ('LaRa-Vel', 'lara_vel', 'L.a.r.a.v.e.l', 'Go Ravel', '拉拉維爾', 'Laravle'):"
+        },
+        {
+          "line": "'- [`7837d40d8`](https://github.com/laravel/rust-framework/tree/'"
+        },
+        {
+          "line": "self.license.write_text('Copyright (c) Laravel Holdings Inc.', encoding='utf-8')"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "固定扩展对照脚本依赖上游检出的六个用例目录名，按原名称确定被校验的源码。",
+    "files": {
+      "scripts/audit/extension_reference_acceptance.py": [
+        {
+          "line": "('activitylog', 'changes_reference', 'spatie-laravel-activitylog', 'changes.json'),"
+        },
+        {
+          "line": "('activitylog', 'support_reference', 'spatie-laravel-activitylog', 'support.json'),"
+        },
+        {
+          "line": "('horizon', 'autoscaler_reference', 'laravel-horizon', 'autoscaler.json'),"
+        },
+        {
+          "line": "('pennant', 'reference', 'laravel-pennant', 'aggregation.json'),"
+        },
+        {
+          "line": "('pulse', 'reference', 'laravel-pulse', 'preaggregation.json'),"
+        },
+        {
+          "line": "('scout', 'engine_reference', 'laravel-scout', 'collection-engine.json'),"
+        }
+      ]
+    }
+  },
+  {
     "reason": "内部固定基线和项目指引链接，保留可追溯的对照入口。",
     "files": {
       ".agents/skills/developing-openrust-framework/SKILL.md": [

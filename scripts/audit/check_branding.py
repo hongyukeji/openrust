@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-root = Path(__file__).resolve().parents[3]
+root = Path(__file__).resolve().parents[2]
 audits = root / '.agents/project/audits'
 brands = re.compile(
     r'(?:l[\s._-]*a|g[\s._-]*o)[\s._-]*r[\s._-]*a[\s._-]*v[\s._-]*e[\s._-]*l'
@@ -31,22 +31,9 @@ stale_copy = re.compile(
     r'|(?:没有框架 AI agent 运行时|沒有框架 AI agent 執行環境|does not include a framework AI agent runtime)',
     re.I,
 )
-retired_names = re.compile(
-    r'\bx-openrust-(?:token-count|ai-invocation|ai-model-turn)\b'
-    r'|\bopenrust_(?:reasoning_replay|token|providers|locale_guard|acceptance|wipe|direct_probe|missing_ledger_replica|(?:query|named|nonexistent)_rowsets|query_no_rows)\b'
-    r'|(?-i:OPENRUST_)[A-Z0-9_]*'
-    r'|\bopenrust_(?:session|union|fixture_owner|parallel_test_case_process|process_shutdown_pipe)\b'
-    r'|\bopenrust_test_(?:[a-f0-9]{32}\b|<id>|\{\}|(?=\x22))|\bopenrust_(?=\{\})'
-    r'|\b__openrust_(?:chain|config_write|dev_child|serve_http)\b'
-    r'|\bopenrust-(?:stream-|file-|key-probe-|mail-|test-|compact-v1\.|bedrock-v1\.|bedrock-chat-v1\b)'
-    r'|\bopenrust_webhook_server\.|\bopenrust-webhook-client:verified:|\bopenrust:(?:pulse|reverb):'
-    r'|\bOpenRust (?:Foundation|(?:gRPC )?listening on)\b|\bOpenRust-Socialite/\d'
-    r'|\bLARAVEL_PARALLEL_TESTING(?:_|\b)'
-    r'|\blaravel_(?:unique_job|maintenance|throttles_exceptions)\b'
-    r'|\blaravel-(?:errors|mail|notifications|pagination|sail)\b'
-    r'|\blaravel(?:-queue-overlap|:sqs-payloads):|\bset_laravel_session\b',
-    re.I,
-)
+rules = json.loads((audits / 'brand-rules.json').read_text(encoding='utf-8'))
+retired_names = re.compile(''.join(rules['retired_identifiers']), re.I)
+
 
 def normalize(line):
     return ' '.join(line.split())

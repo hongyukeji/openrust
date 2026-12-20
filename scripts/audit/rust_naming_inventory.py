@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 
 def snake(name):
     name = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', name)

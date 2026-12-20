@@ -39,3 +39,17 @@
 ## 固定时区数据
 
 按[PHP 时区规则](../vendor/openrust-framework/src/support/calendar/SOURCES.md)生成历史规则、标识符和缩写，再按[IANA 数据](../vendor/openrust-framework/resources/calendar/SOURCES.md)生成 TZif。两份生成器位于 `scripts/calendar/`，仍将产物、来源及许可保留在框架内。只在更新或验证固定基线时运行。
+
+## 审计与固定来源
+
+`scripts/audit/` 统一放置可复用的工程审计入口。历史验收快照和当时的调用记录保留在项目账本。
+
+```sh
+./scripts/check --workflow project-audit -- python3 -B scripts/audit/test_check_branding.py
+./scripts/check --workflow project-audit -- python3 -B scripts/audit/check_branding.py
+./scripts/check --workflow project-audit -- python3 -B scripts/audit/audit_brand_neutrality.py --output target/tmp/project-audit/brands.json
+```
+
+- `check_branding.py` 执行强制检查，`audit_brand_neutrality.py` 只列出人工复核线索。规则、反例和逐行裁决在 `.agents/project/audits/brand-*.json` 中。
+- `rust_naming_inventory.py` 借助 rust-analyzer 输出命名清单到 `target/tmp/rust-naming/`，不改写源码。日常命名门禁仍使用 `scripts/rust_naming.py`。
+- `prepare_precognition.py` 接收 `target/tmp/` 下的输出目录，并按固定清单下载、核验对照文件。`extension_reference_acceptance.py` 需要额外提供固定源码、原始 PHP 对照脚本及相应的 Docker 镜像。详见其 `--help`。

@@ -1,4 +1,5 @@
 """只在临时目录内构造正反例，不修改实际裁决清单。"""
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -87,10 +88,11 @@ class BrandingTest(unittest.TestCase):
                 self.assertEqual(check(self.base, [name], [])[0], [])
 
     def test_retired_identifiers_are_always_rejected(self):
-        self.assertTrue(self.scan(self.notice + '\nopenrust-test-artifacts'))
-        self.assertTrue(self.scan(self.notice, 'openrust-test-fixture'))
+        cases = json.loads((root / '.agents/project/audits/brand-negative-cases.json').read_text(encoding='utf-8'))
+        self.assertTrue(self.scan(self.notice + '\n' + cases['label']))
+        self.assertTrue(self.scan(self.notice, cases['filename']))
         with self.assertRaises(ValueError):
-            approvals([{'reason': '测试', 'files': {'x': [{'line': 'laravel_session laravel_unique_job'}]}}])
+            approvals([{'reason': '测试', 'files': {'x': [{'line': cases['exception']}]}}])
 
     def test_empty_reason_or_duplicate_decision_fails(self):
         with self.assertRaises(ValueError):

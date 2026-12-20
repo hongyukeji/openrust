@@ -5,7 +5,8 @@ from pathlib import Path
 import re
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
+RULES = json.loads((ROOT / '.agents/project/audits/brand-rules.json').read_text(encoding='utf-8'))
 BRANDS = re.compile(r'open[ _-]*rust|lara[ _-]*vel|gora[ _-]*vel|\borust\b', re.I)
 
 
@@ -14,9 +15,9 @@ def classify(path, text):
         return '内部规则与历史', '内部参考和历史证据保持原貌；现行规则单独更新。'
     if re.search(r'license|notice|copyright|sources', path + ' ' + text, re.I):
         return '来源与许可', '保持分发许可、来源及版权准确，不能机械替换。'
-    if re.search(r'OPENRUST_\w+|OpenRust\\|openrust[:.]|laravel[_:]|laravel-(?:mail|pagination|notifications)|openrust/model', text):
+    if re.search(RULES['legacy_contracts'], text):
         return '既有契约', '导入、事件、配置、缓存或其他既有标识；更名先核对消费者与迁移。'
-    if any(term in text for term in ('listening on', 'OpenRust Foundation', 'OpenRust Horizon')):
+    if any(term in text for term in RULES['observable_output']):
         return '可观察输出与默认值', '已有消费者或默认展示值，本轮保留；迁移须另行确认。'
     if re.search(r'github\.com|gitee\.com|vendor/openrust-|openrust[-_]|\[package.metadata|name\s*=|APP_NAME|DB_DATABASE', text):
         return '项目与依赖身份', '保留实际坐标、导入、路径、仓库及默认配置。'
