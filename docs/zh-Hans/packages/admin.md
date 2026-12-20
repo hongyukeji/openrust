@@ -1209,3 +1209,7 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 4. 请求 `POST /logout`，成功返回 204。再次登录前重新获取会话。
 
 例如，应用登记文章资源后，独立客户端可直接调用 `GET /articles?page=1&per_page=20`。`GET /schemas/articles` 为界面提供字段及操作信息。未登录返回 401，权限不足返回 403，限定范围内找不到记录返回 404，字段验证失败返回 422。参阅[身份认证](../security/authentication.md)和[授权](../security/authorization.md)。
+
+## 版块和版主
+
+在 `forum-boards` 维护版块树。把 `forum.board.assign` 和 `forum.board.remove` 分配给版块管理员。版主需要明确的版块授权和 `forum.moderation.view_any`，父版授权不传递给子版。作者使用 `forum.topic.post`，携带 `board_id` 和草稿版本发帖。已关闭版块拒绝新帖。发帖后不能通过编辑或删除草稿绕过版主管理。在 `forum-moderation` 分别授予 `lock`、`unlock`、`move`。移动时需同时具备来源和目标版块权限，移动后保留锁定状态。勾选了无权操作的主题会整批回滚。

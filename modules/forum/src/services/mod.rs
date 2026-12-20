@@ -1,0 +1,139 @@
+use crate::{policies, repositories};
+use openrust::{
+    database::query::{Builder, Values},
+    http::HttpError,
+    support::facades::Db,
+};
+use openrust_admin::ActionInput;
+
+fn number(input: &ActionInput, key: &str) -> Result<i64, HttpError> {
+    input.values[key]
+        .as_i64()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| openrust::abort(422).into())
+}
+
+pub(crate) async fn ensure_empty(board: i64) -> Result<(), HttpError> {
+    for table in ["forum_moderators", "forum_topics"] {
+        if repositories::has_rows(table, board).await? {
+            return Err(openrust::abort_with(409, "请先移出版主和主题").into());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn ensure_draft(id: i64) -> Result<(), HttpError> {
+    if !Db::table("forum_topics")?
+        .r#where("id", "=", id)
+        .r#where("state", "=", "draft")
+        .exists()
+        .await?
+    {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn moderator(input: ActionInput, assign: bool) -> Result<(), HttpError> {
+    let user = number(&input, "user_id")?;
+    if user == policies::user(&input.actor)? {
+        return Err(openrust::abort(403).into());
+    }
+    let membership = repositories::membership(input.id, user)?;
+    if assign {
+        if Db::table("users")?
+            .r#where("id", "=", user)
+            .select(["id"])
+            .lock_for_update()
+            .first_row()
+            .await?
+            .is_none()
+        {
+            return Err(openrust::abort(404).into());
+        }
+        if membership.exists().await? {
+            return Err(openrust::abort(409).into());
+        }
+        Db::table("forum_moderators")?
+            .insert(Values::new().set("board_id", input.id).set("user_id", user))
+            .await?;
+    } else if membership.delete().await? != 1 {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+async fn available(board: i64) -> Result<(), HttpError> {
+    if !matches!(
+        repositories::board(board).await?.as_deref(),
+        Some("public" | "members")
+    ) {
+        return Err(openrust::abort(404).into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn post(query: Builder<'static>, input: ActionInput) -> Result<(), HttpError> {
+    let target = number(&input, "board_id")?;
+    available(target).await?;
+    let actor = policies::user(&input.actor)?;
+    if query
+        .r#where("author_id", "=", actor)
+        .r#where("state", "=", "draft")
+        .update(Values::new().set("board_id", target).set("state", "open"))
+        .await?
+        != 1
+    {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn moderate(
+    mut query: Builder<'static>,
+    input: ActionInput,
+    action: &str,
+) -> Result<(), HttpError> {
+    let current = query
+        .clone_query()
+        .select(["board_id"])
+        .first_row()
+        .await?
+        .ok_or_else(|| openrust::abort(404))?
+        .try_get::<i64>("board_id")?;
+    let user = policies::user(&input.actor)?;
+    let values = match action {
+        "move" => {
+            let target = number(&input, "board_id")?;
+            if current == target {
+                return Err(openrust::abort(422).into());
+            }
+            // 同一对版块的相反方向移动也按固定次序加锁。关闭版块可以移出，不能移入。
+            for board in [current.min(target), current.max(target)] {
+                if board == target {
+                    available(board).await?;
+                } else {
+                    repositories::board(board)
+                        .await?
+                        .ok_or_else(|| openrust::abort(404))?;
+                }
+                policies::require_moderator(user, board).await?;
+            }
+            Values::new().set("board_id", target)
+        }
+        "lock" | "unlock" => {
+            policies::require_moderator(user, current).await?;
+            Values::new().set("state", if action == "lock" { "locked" } else { "open" })
+        }
+        _ => return Err(openrust::abort(404).into()),
+    };
+    if query
+        .r#where("board_id", "=", current)
+        .update(values)
+        .await?
+        != 1
+    {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}

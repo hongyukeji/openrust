@@ -38,7 +38,32 @@ impl Resource for Topics {
     const CREATE_LAYOUT: FormLayout = FormLayout::Dividers;
     const FORM_SECTIONS: &'static [FormSection] =
         &[FormSection::new("basics", "主题信息", &["title", "kind"]).columns(2)];
+    const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
+        name: "post",
+        label: "发到版块",
+        fields: super::moderation::DESTINATION,
+        handle: |query, input| Box::pin(crate::services::post(query, input)),
+    }];
+    const EDIT_ACTIONS: &'static [&'static str] = &["post"];
+    const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
+        action: "post",
+        field: "state",
+        values: &["draft"],
+    }];
+    async fn before_save(_: &Value, id: Option<i64>, _: &Value) -> Result<(), HttpError> {
+        if let Some(id) = id {
+            crate::services::ensure_draft(id).await?;
+        }
+        Ok(())
+    }
+    async fn before_delete(_: &Value, id: i64) -> Result<(), HttpError> {
+        crate::services::ensure_draft(id).await
+    }
     const FIELDS: &'static [Field] = &[
+        Field::new("board_id", "版块编号")
+            .kind(FieldType::Integer)
+            .filterable(),
+        super::moderation::STATE,
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("revision", "版本").kind(FieldType::Integer),
         Field::new("author", "作者"),

@@ -1228,3 +1228,7 @@ The following endpoints are relative to `/api/admin/v1`. The `/api` portion foll
 4. Call `POST /logout` and expect 204. Start a new session before signing in again.
 
 For example, once the application registers an articles resource, clients can call `GET /articles?page=1&per_page=20` directly. `GET /schemas/articles` describes fields and actions for the UI. Expect 401 for a missing identity, 403 for insufficient permissions, 404 for a record outside the authorized scope, and 422 for invalid fields. See [authentication](../security/authentication.md) and [authorization](../security/authorization.md).
+
+## Forum boards and moderators
+
+Use `forum-boards` to manage the board tree. Grant `forum.board.assign` and `forum.board.remove` to administrators. A moderator also needs an explicit assignment on the board and `forum.moderation.view_any`. Parent assignments do not grant access to child boards. Authors use `forum.topic.post` with `board_id` and the draft version to open a discussion. Closed boards reject new topics. After posting, authors cannot bypass moderation through draft editing or deletion. In `forum-moderation`, grant `lock`, `unlock` and `move` separately. Moving a topic requires access to both boards and preserves the lock. If any selected topic is outside the current scope, the batch rolls back.

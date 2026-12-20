@@ -1209,3 +1209,7 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 4. 請求 `POST /logout`，成功傳回 204。再次登入前重新取得工作階段。
 
 例如，應用程式註冊文章資源後，獨立用戶端可直接呼叫 `GET /articles?page=1&per_page=20`。`GET /schemas/articles` 為介面提供欄位及操作資訊。未登入傳回 401，權限不足傳回 403，限定範圍內找不到記錄傳回 404，欄位驗證失敗傳回 422。參閱[身分驗證](../security/authentication.md)與[授權](../security/authorization.md)。
+
+## 版面與版主
+
+在 `forum-boards` 維護版面樹。把 `forum.board.assign` 和 `forum.board.remove` 分配給版面管理員。版主需要明確的版面授權和 `forum.moderation.view_any`，父版授權不傳遞給子版。作者使用 `forum.topic.post`，攜帶 `board_id` 和草稿版本發佈。已關閉版面拒絕新主題。發佈後不能透過編輯或刪除草稿繞過版主管理。在 `forum-moderation` 分別授予 `lock`、`unlock`、`move`。移動時需同時具備來源和目標版面權限，移動後保留鎖定狀態。勾選了無權操作的主題會整批復原。

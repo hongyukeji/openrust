@@ -7,16 +7,95 @@
       "revision": "版本",
       "title": "标题",
       "kind": "类型",
-      "content": "正文"
+      "content": "正文",
+      "board_id": "版块编号",
+      "state": "状态"
     },
     "options": {
       "kind": {
         "question": "提问",
         "discussion": "讨论"
+      },
+      "state": {
+        "draft": "草稿",
+        "open": "讨论中",
+        "locked": "已锁定"
       }
     },
     "sections": {
       "basics": "主题信息"
+    },
+    "actions": {
+      "post": {
+        "label": "发到版块",
+        "fields": {
+          "board_id": "目标版块编号"
+        }
+      }
+    }
+  },
+  "boards": {
+    "label": "版块管理",
+    "moderators": "版主",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "name": "版块",
+      "parent_id": "上级版块",
+      "visibility": "访问范围"
+    },
+    "options": {
+      "visibility": {
+        "public": "公开",
+        "members": "会员",
+        "closed": "关闭"
+      }
+    },
+    "actions": {
+      "assign": {
+        "label": "添加版主",
+        "fields": {
+          "user_id": "用户编号"
+        }
+      },
+      "remove": {
+        "label": "移除版主",
+        "fields": {
+          "user_id": "用户编号"
+        }
+      }
+    }
+  },
+  "moderation": {
+    "label": "版主工作台",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "标题",
+      "content": "正文",
+      "board_id": "版块编号",
+      "state": "状态"
+    },
+    "options": {
+      "state": {
+        "draft": "草稿",
+        "open": "讨论中",
+        "locked": "已锁定"
+      }
+    },
+    "actions": {
+      "lock": {
+        "label": "锁帖"
+      },
+      "unlock": {
+        "label": "解锁"
+      },
+      "move": {
+        "label": "移动",
+        "fields": {
+          "board_id": "目标版块编号"
+        }
+      }
     }
   }
 }

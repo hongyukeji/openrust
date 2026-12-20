@@ -7,16 +7,95 @@
       "revision": "Revision",
       "title": "Title",
       "kind": "Topic type",
-      "content": "Body"
+      "content": "Body",
+      "board_id": "Board ID",
+      "state": "Status"
     },
     "options": {
       "kind": {
         "question": "Question",
         "discussion": "Discussion"
+      },
+      "state": {
+        "draft": "Draft",
+        "open": "Open",
+        "locked": "Locked"
       }
     },
     "sections": {
       "basics": "Topic details"
+    },
+    "actions": {
+      "post": {
+        "label": "Post to board",
+        "fields": {
+          "board_id": "Destination board ID"
+        }
+      }
+    }
+  },
+  "boards": {
+    "label": "Boards",
+    "moderators": "Moderators",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "name": "Board",
+      "parent_id": "Parent board",
+      "visibility": "Visibility"
+    },
+    "options": {
+      "visibility": {
+        "public": "Public",
+        "members": "Members",
+        "closed": "Closed"
+      }
+    },
+    "actions": {
+      "assign": {
+        "label": "Assign moderator",
+        "fields": {
+          "user_id": "User ID"
+        }
+      },
+      "remove": {
+        "label": "Remove moderator",
+        "fields": {
+          "user_id": "User ID"
+        }
+      }
+    }
+  },
+  "moderation": {
+    "label": "Moderation",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "title": "Title",
+      "content": "Body",
+      "board_id": "Board ID",
+      "state": "Status"
+    },
+    "options": {
+      "state": {
+        "draft": "Draft",
+        "open": "Open",
+        "locked": "Locked"
+      }
+    },
+    "actions": {
+      "lock": {
+        "label": "Lock"
+      },
+      "unlock": {
+        "label": "Unlock"
+      },
+      "move": {
+        "label": "Move",
+        "fields": {
+          "board_id": "Destination board ID"
+        }
+      }
     }
   }
 }

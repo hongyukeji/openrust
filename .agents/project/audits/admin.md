@@ -4,6 +4,11 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 版块树、版主分区与跨版移动 {#forum-moderation}
+
+- B06、B07、FORUM-01/02。基线 `00b14577c`。参照 [Flarum 查询可见性](https://docs.flarum.org/extend/authorization/)与 [Discourse 版块授权](https://meta.discourse.org/t/understanding-groups-and-category-permissions/87678)。`module:migrate Forum --force` 增加 `forum_boards`、`forum_moderators` 和主题版块、状态及索引。复用通用 Tree 和资源动作。分配版主不能授权自己，父版权限不下传。本人草稿通过 `forum.topic.post` 发帖，已发帖禁止再走草稿改删。版主工作台独立授权，未分配目标版或源版时禁止移动，锁定状态随主题迁移。
+- 构建守卫内运行 `cargo build --locked --features admin,blog,forum` 和 `blog,forum`，各以 `python3 -B modules/forum/tests/moderation.py <binary> <driver>` 实测 SQLite、MySQL、PostgreSQL 双实例，前者加 `--browser` 验 390px 版主抽屉。单开 `forum` 复验 SQLite。跨版混合批量锁帖拒绝且数据库不变，导出只含本人版块，撤权后失去访问。`modules/blog/tests/reviews.py --browser` 与 `tests/admin/databases.py --require-modules` 三库通过，`tests/admin/install.py` 双模块首装浏览器及 `tests/admin/relations.py --api-binary` 独立 TypeScript 客户端通过。全仓格式、严格 Clippy、三语文档构建均退出 0。`--package module-forum` 的 Rust 测试数为 0，行为由上述真实入口覆盖。日志位于 `target/tmp/admin-relations/*114*.log`。这里只验证 Admin 的版主工作流和会员投稿动作，未覆盖匿名浏览、楼层回复、举报申诉、通知与搜索恢复。
+
 ## 2026-12-20 审核站内信与事务回滚 {#blog-notices}
 
 - API.04、B02。基线 `1e9768631`。`Resource::after_write` 内经 `AdminRecipient` 和框架 database 通道写入通知，与修订共用事务。只提醒送审人，不携带正文和退回意见。使用审核状态、版本检查限制重复执行，不增加投递表。

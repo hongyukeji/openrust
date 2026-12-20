@@ -1,3 +1,7 @@
+mod boards;
+mod moderation;
 mod topics;
+openrust_admin::register_resource!(boards::Boards);
+openrust_admin::register_resource!(moderation::Moderation);
 
 openrust_admin::register_resource!(topics::Topics);

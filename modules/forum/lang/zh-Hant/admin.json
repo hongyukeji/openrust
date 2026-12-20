@@ -7,16 +7,95 @@
       "revision": "版本",
       "title": "標題",
       "kind": "類型",
-      "content": "內文"
+      "content": "內文",
+      "board_id": "版面編號",
+      "state": "狀態"
     },
     "options": {
       "kind": {
         "question": "提問",
         "discussion": "討論"
+      },
+      "state": {
+        "draft": "草稿",
+        "open": "討論中",
+        "locked": "已鎖定"
       }
     },
     "sections": {
       "basics": "主題資訊"
+    },
+    "actions": {
+      "post": {
+        "label": "發佈到版面",
+        "fields": {
+          "board_id": "目標版面編號"
+        }
+      }
+    }
+  },
+  "boards": {
+    "label": "版面管理",
+    "moderators": "版主",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "name": "版面",
+      "parent_id": "上層版面",
+      "visibility": "存取範圍"
+    },
+    "options": {
+      "visibility": {
+        "public": "公開",
+        "members": "會員",
+        "closed": "關閉"
+      }
+    },
+    "actions": {
+      "assign": {
+        "label": "新增版主",
+        "fields": {
+          "user_id": "使用者編號"
+        }
+      },
+      "remove": {
+        "label": "移除版主",
+        "fields": {
+          "user_id": "使用者編號"
+        }
+      }
+    }
+  },
+  "moderation": {
+    "label": "版主工作台",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "標題",
+      "content": "內文",
+      "board_id": "版面編號",
+      "state": "狀態"
+    },
+    "options": {
+      "state": {
+        "draft": "草稿",
+        "open": "討論中",
+        "locked": "已鎖定"
+      }
+    },
+    "actions": {
+      "lock": {
+        "label": "鎖定"
+      },
+      "unlock": {
+        "label": "解鎖"
+      },
+      "move": {
+        "label": "移動",
+        "fields": {
+          "board_id": "目標版面編號"
+        }
+      }
     }
   }
 }
