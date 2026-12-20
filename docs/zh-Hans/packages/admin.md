@@ -708,6 +708,8 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 生成器支持默认连接、使用自增 `id` 的顶层模型。带全局作用域或软删除的模型需要手写资源。生成器比对模型和表结构，跳过隐藏字段、常见凭据和无法识别的类型。可写字段来自 `fillable`，以 `_id` 结尾的列、数据库外键（包括复合外键的每一列）和状态默认只读。未声明约束的关联请手动核对，按授权范围配置关系选择。检查 `FIELDS` 和验证规则，按业务调整 `scope()` 和 `creating()`。生成的 `scope()` 默认返回 403。实现业务范围后再授权。若确实允许有相应操作权限的账号访问全表，可在生成时显式加 `--global`。空表单会关闭新增和更新，删除权限单独控制。
 
+生成前可执行 `./artisan model:show Article --json`。如果 `connection` 或 `deleted_at` 有值，或者 `global_scopes` 非空，请手写 `Resource::scope`，核对查询连接、行级范围和已删除记录的处理方式。预览和 `--global` 同样拒绝自动生成，已有文件保持不变。
+
 重新编译应用后，运行 `./artisan admin:openapi` 检查 `/articles`，再给角色分配需要的 `article.*` 权限。生成文件通过 `openrust_admin::register_resource!` 登记一次。停用后台后，应用会跳过该模块。
 
 先用 `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` 核对将要登记的文件和候选源码。`--exclude` 可以重复，不能排除主键或传入不存在的列。适合显示的短列注释会作为标签，可空列允许传 `null`。

@@ -20,6 +20,8 @@ mod conditions;
 mod excel;
 #[path = "access/forum.rs"]
 mod forum;
+#[path = "access/generator.rs"]
+mod generator;
 #[path = "access/hooks.rs"]
 mod hooks;
 #[path = "access/page.rs"]

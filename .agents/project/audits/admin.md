@@ -4,6 +4,11 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 模型生成边界 {#generator-boundaries}
+
+- 05.01。基线 `b57d773d3`。在 `vendor/openrust-admin/tests/access/generator.rs` 编译三个真实应用模型，`model:show --json` 校验具名连接、自定义软删列、租户全局作用域，`make:admin-resource` 分别运行基本生成、`--generate`、`--global` 和 `--generate --global --dry-run --json`。三类共 12 次均退出 1，提示手写 `Resource::scope`，没有创建目录或改写已有入口。原实现符合预期。
+- `cargo test --locked -p openrust-admin --test access generator_rejects_models` 退出 0。构建守卫 `--package openrust-admin` 62 通过，3 手动预览忽略，`--final-checks` 格式和全仓严格 Clippy 通过。复用本批未修改的 `base122-app` 在三库隔离夹具运行 `tests/admin/generator_keys.py <ui> <driver>`，SQLite、MySQL 和 PostgreSQL 均通过复合主键、身份列、自然及复合外键、预览和冲突处理。三语双路径文档通过。日志 `target/tmp/admin-relations/*124*.log`。本批未尝试自动生成带自定义作用域的查询。
+
 ## 2026-12-20 跨子域第一方客户端 {#admin-spa}
 
 - API.02。基线 `6e28b9e55`。固定框架 `e67594d1f` 的 `docs/csrf.md`、`crates/core/src/config/cors.rs`、`crates/http/src/http/middleware/cors.rs` 及其匹配测试，文件树未发现 Sanctum。宿主沿用本仓 `stateful_api()`、Sanctum 及 Web Session，未开放默认跨域策略。

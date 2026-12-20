@@ -708,6 +708,8 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 產生器支援預設連線、使用自動遞增 `id` 的頂層模型。有全域作用域或軟刪除的模型需要手寫資源。產生器比對模型和資料表結構，略過隱藏欄位、常見憑證和無法辨識的型別。可寫欄位來自 `fillable`，以 `_id` 結尾的欄位、資料庫外鍵（含複合外鍵的每一欄）和狀態預設唯讀。未宣告約束的關聯請手動核對，依授權範圍設定關聯選擇。檢查 `FIELDS` 和驗證規則，依業務調整 `scope()` 和 `creating()`。產生的 `scope()` 預設回傳 403。實作業務範圍後再授權。若確實允許有對應操作權限的帳號存取整張資料表，可在產生時明確加上 `--global`。空表單會關閉新增和更新，刪除權限單獨控制。
 
+產生前可執行 `./artisan model:show Article --json`。如果 `connection` 或 `deleted_at` 有值，或 `global_scopes` 不為空，請手寫 `Resource::scope`，確認查詢連線、資料列範圍和已刪除記錄的處理方式。預覽和 `--global` 同樣拒絕自動產生，現有檔案保持不變。
+
 重新編譯後，執行 `./artisan admin:openapi` 檢查 `/articles`，再為角色分配所需的 `article.*` 權限。產生的檔案透過 `openrust_admin::register_resource!` 登記一次。停用後台後，應用程式會略過該模組。
 
 先用 `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` 核對即將登記的檔案和候選原始碼。`--exclude` 可以重複，不能排除主鍵或傳入不存在的欄位。適合顯示的簡短欄位註解會作為標籤，可空欄位允許傳 `null`。
