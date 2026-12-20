@@ -1208,6 +1208,8 @@ One job processes up to 100 records in one transaction. Submission and execution
 
 Run `./artisan admin:openapi > admin.json` to export registered resources, actions and the Web session endpoints as OpenAPI 3.1. Even with no resources registered, clients can discover the session and current permissions.
 
+For JSON errors, use the HTTP status and `ApiError.code` to decide how to recover. Show `message` to the user. When `errors` is present, its keys identify fields and its values are lists of messages. For example, `errors?.["references.0.url"]?.[0]` selects the first URL error on the first child row. Refresh a stale snapshot before retrying a conflicting write.
+
 Read `GET /session` first. Keep the session cookie, then send `data.csrf_token` in `X-CSRF-TOKEN` for writes. If the host handles login, follow `data.login`. The export omits direct `POST /login` and `POST /login/code` routes in this mode. Otherwise use `login_methods` to choose an enabled method. After login, use the renewed cookie and token to fetch `GET /me` and call `POST /logout`. A successful logout returns 204. Check access on the server for every request.
 
 Read `GET /menus` for the current user. To move one entry, send `PUT /menus` with the original row in `original` and its edited copy in `items`. Keep both arrays in their respective order and include the same resources in each. On 409, reload before editing again. The first folder is `group` and up to three nested folders go in `subgroups`.

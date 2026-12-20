@@ -385,6 +385,24 @@ def run(binary, root, driver):
         pages = {item['id']:item for item in admin.call('dashboard/pages')['data']}
         assert pages['B02']['connected'] and pages['B02']['target'] == 'blog-reviews'
         publications(first,second,admin,alice,editor,sql,artisan)
+        if '--typescript' in sys.argv:
+            from typescript import verify
+
+            client = Path(os.environ['ADMIN_CLIENT_DIR']).resolve()
+            assert client.is_relative_to(Path(os.environ['CARGO_TARGET_DIR']).resolve().parents[1])
+            before = [len(notices(author)) for author in (alice, bob)]
+            for author, title in [(alice, 'Contract A'), (bob, 'Contract B')]:
+                record = author.call(drafts, 'POST', dict(title=title, content='Draft'), 201)['data']['id']
+                author.call(f'{drafts}/{record}/actions/submit', 'POST', version(record, 1))
+            verify(client, second, artisan('admin:openapi'), Path(__file__).resolve().with_name('review_client.mts'))
+            records = admin.call('blog-reviews?search=Contract')['data']
+            assert len(records) == 2
+            for row in records:
+                detail = admin.call(f"{reviews}/{row['id']}")['data']
+                assert detail['review_version'] == 2 and detail['review_reason'] == 'Revise'
+                assert detail['review_state'] == 'rejected' and detail['reviewer_id'] == 1
+            assert [len(notices(author)) for author in (alice, bob)] == [count + 1 for count in before]
+            print('Peer verified exactly one new notification per author PASS', driver)
         if '--browser' in sys.argv:
             review_browser(first, second, alice, editor)
         print('Review snapshots, self-review denial, role revocation, batch rollback and resubmission PASS', driver)

@@ -478,6 +478,26 @@ async fn export_follows_host_routes_and_resource_projections() {
     let spec: Value = serde_json::from_str(export.output()).unwrap();
     assert_eq!(spec["servers"][0]["url"], "/service/admin/v1");
     let paths = &spec["paths"];
+    let error = &spec["components"]["schemas"]["ApiError"];
+    assert_eq!(error["required"], json!(["success", "code", "message"]));
+    assert_eq!(error["properties"]["success"]["const"], false);
+    assert_eq!(
+        error["properties"]["errors"]["additionalProperties"],
+        json!({"type": "array", "items": {"type": "string"}})
+    );
+    for (path, method, status) in [
+        ("/articles", "get", "401"),
+        ("/logout", "post", "403"),
+        ("/menus", "put", "409"),
+        ("/articles/bulk/publish", "post", "422"),
+    ] {
+        let response = &paths[path][method]["responses"][status];
+        assert!(response["description"].is_string());
+        assert_eq!(
+            response["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ApiError"
+        );
+    }
     let articles = &paths["/articles"];
     let status = articles["get"]["parameters"]
         .as_array()

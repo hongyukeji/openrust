@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 独立客户端错误与整批审核 {#typed-errors}
+
+- API.04、API.05。基线 `b6fb6b1b1`。对照 `aba84f042`，`modules/blog/tests/review_client.mts` 读取 `errors` 和 `code` 报两个 TS2339，错误类型推导成 `never`。修正导出，复用框架 `ApiResult` 失败响应，保留自定义响应体和原说明，无需改控制器。仅覆盖已声明的错误状态与默认异常渲染器。
+- 构建守卫内 `cargo build --locked --features blog,forum` 及 `--features admin,blog,forum`、`tests/admin/relations.py <ui> --api-binary <api>` 和独立纯 API 的 `relations_client.mts` 均退出 0。真实 HTTP 核对 `references.0.url` 消息、404、菜单旧快照 409 及 CSRF 403。`modules/blog/tests/reviews.py <api> <driver> --typescript` 在 SQLite、MySQL、PostgreSQL 各退出 0。两位作者各送审一篇，生成客户端提交空退回原因得到 422，第二项版本不符得到 409，两篇仍待审核。批量退回成功后重放 409，另一进程逐条读详情核对审核人、原因和版本，每人只新增一条通知。首次误从列表读取仅详情可见的原因，修正夹具后完整复跑。`--package openrust-admin` 61 通过、3 个手工预览忽略，`--final-checks` 及三语双基路径文档站通过，日志 `target/tmp/admin-relations/*122*.log`。
+- 另在 `aba84f042` 用该提交的源码归档和 `tests/admin/modules.py <ui> --compile --typescript` 重建 Shop，SQLite 库的商品主子表、操作、库存、跨模块标签及撤权、浏览器创建和生成客户端修改、读回都通过，退出 0，见 `target/tmp/admin-relations/shop121.log`。该次未包含本批错误类型。
+
 ## 2026-12-20 生成客户端角色与权限 {#typed-roles}
 
 - API.03、API.05，基线 `b4355ad2e`。导出角色、可分配角色、成员与候选分页、权限清单、失效授权校对和角色写入。更新、复制复用当前角色快照，权限清理单独按名称和能力数组复核。

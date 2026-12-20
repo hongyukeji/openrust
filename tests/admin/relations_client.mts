@@ -10,7 +10,13 @@ if(!topic.data||!tag.data||!choice||choice.id!==tag.data.data.id) throw Error('�
 const invalid=await client.POST('/blog-articles',{params:{header},body:{
     title:'Invalid',content:'Body',references:[{title:'Unsafe',kind:'web',url:'javascript:alert(1)'}],
 }})
-if(invalid.response.status!==422) throw Error('网址校验未生效')
+const fieldMessages: string[] | undefined = invalid.error?.errors?.['references.0.url']
+if (invalid.response.status !== 422 || invalid.error?.success !== false ||
+    invalid.error.code !== 'validation_failed' || !invalid.error.message || !fieldMessages?.[0])
+    throw Error('未返回具体子项的网址校验错误')
+const missing = await client.GET('/blog-articles/{record}',{params:{path:{record:10001}}})
+if (missing.response.status !== 404 || missing.error?.code !== 'not_found' || !missing.error.message)
+    throw Error('缺失记录错误契约不一致')
 // 可选的两个编号来自另一个进程内的浏览器创建操作。
 declare const process: {argv: string[]}
 if(process.argv.length>2) {
@@ -135,7 +141,8 @@ if (!blog || !menus?.some(item => item.resource === 'forum-topics')) throw Error
 const moved = {...blog, group:'Publishing',subgroups:['Teams','Drafts'],label:'Editorial'}
 const change = {params:{header},body:{items:[moved], original:[blog]}}
 if ((await client.PUT('/menus',change)).response.status !== 204) throw Error('保存菜单失败')
-if ((await client.PUT('/menus',change)).response.status !== 409) throw Error('旧版菜单未被拒绝')
+const conflict = await client.PUT('/menus',change)
+if (conflict.response.status !== 409 || conflict.error?.code !== 'conflict' || !conflict.error.message) throw Error('旧版菜单未被拒绝')
 const current = (await readMenus())?.find(item=>item.resource === blog.resource)
 if (current?.subgroups?.[1] !== 'Drafts' || current.group !== 'Publishing') throw Error('菜单层级丢失')
 if ((await client.PUT('/menus',{params:{header},body:{items:[blog],original:[current]}})).response.status!==204) throw Error('还原菜单失败')
@@ -172,7 +179,8 @@ async function verifyRoles() {
 await verifyRoles()
 
 const invalidLogout = await client.POST('/logout', {params: {header: {'X-CSRF-TOKEN': 'invalid'}}})
-if (invalidLogout.response.status !== 403) throw Error('未拒绝错误令牌')
+if (invalidLogout.response.status !== 403 || invalidLogout.error?.code !== 'csrf_token_mismatch') throw Error('未拒绝错误令牌')
+console.log('Typed nested validation, missing record, menu conflict and CSRF errors PASS')
 const logout = await client.POST('/logout', {params: {header}})
 if (logout.response.status !== 204) throw Error('退出失败')
 const signedOut = await client.GET('/session')

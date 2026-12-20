@@ -1189,6 +1189,8 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 `./artisan admin:openapi > admin.json` 將已註冊資源、動作及 Web 工作階段介面匯出為 OpenAPI 3.1。未註冊業務資源時仍能取得工作階段與本人權限入口。
 
+收到 JSON 錯誤時，依 HTTP 狀態和 `ApiError.code` 決定下一步，用 `message` 提示使用者。選用的 `errors` 按欄位列出多則訊息。`errors?.["references.0.url"]?.[0]` 讀取子表第一列網址的首則錯誤。寫入發生版本衝突時，先重新整理並核對快照再提交。
+
 先請求 `GET /session`，保留工作階段 Cookie，寫入請求將 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登入時依 `data.login` 進入宿主流程，匯出中不提供直接登入的 `POST /login` 和 `POST /login/code`。否則依 `login_methods` 選擇已啟用的方式。登入後使用更新的 Cookie 和權杖，透過 `GET /me` 讀取本人權限，透過 `POST /logout` 登出，成功回傳 204。每次請求仍由伺服器授權。
 
 用 `GET /menus` 讀取目前使用者的選單。移動單項時向 `PUT /menus` 提交兩個陣列，`original` 放原始列，`items` 放修改後的副本。兩組資源集合須一致，分別保留原順序和新順序。遇到 409 時重新載入再編輯。首層目錄為 `group`，最多三層子目錄放入 `subgroups`。

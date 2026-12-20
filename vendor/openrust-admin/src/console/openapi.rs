@@ -53,11 +53,49 @@ impl ArtisanCommand for Export {
             media::describe(&mut document["paths"]);
             navigation::describe(&mut document);
             roles::describe(&mut document);
+            describe_errors(&mut document);
             output
                 .write_raw(&format!("{document}\n"))
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             Ok(0)
         })
+    }
+}
+
+/// 为所有已声明的失败状态补齐框架 JSON 契约，保留端点自己的响应格式。
+fn describe_errors(document: &mut Value) {
+    document["components"]["schemas"]["ApiError"] = json!({
+        "type":"object", "required":["success","code","message"],
+        "properties":{
+            "success":{"type":"boolean","const":false},
+            "code":{"type":"string"},
+            "message":{"type":"string"},
+            "errors":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}}
+        }
+    });
+    let Some(paths) = document["paths"].as_object_mut() else {
+        return;
+    };
+    for operation in paths
+        .values_mut()
+        .filter_map(Value::as_object_mut)
+        .flat_map(|path| path.values_mut())
+    {
+        let Some(responses) = operation
+            .get_mut("responses")
+            .and_then(Value::as_object_mut)
+        else {
+            continue;
+        };
+        for (status, response) in responses {
+            if matches!(status.parse::<u16>(), Ok(400..=599))
+                && response.get("content").is_none()
+                && response.get("description").is_some()
+            {
+                response["content"] =
+                    json!({"application/json":{"schema":{"$ref":"#/components/schemas/ApiError"}}});
+            }
+        }
     }
 }
 
