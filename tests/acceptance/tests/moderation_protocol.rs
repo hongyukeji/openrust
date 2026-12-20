@@ -315,3 +315,43 @@ fn raw(bytes: Vec<u8>) -> Reply {
         ..Reply::json(Value::Null)
     }
 }
+#[path = "moderation_protocol/callback.rs"]
+mod callback;
+#[path = "../../support/database_session.rs"]
+pub mod db;
+
+fn secret_directory(mount: &std::path::Path) {
+    let mut create = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        create.mode(0o700);
+    }
+    create.create(mount).unwrap();
+}
+fn secret_file(path: &std::path::Path, credentials: Value) {
+    let mut opts = fs::OpenOptions::new();
+    opts.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o400);
+    }
+    let mut out = opts.open(path).unwrap();
+    serde_json::to_writer(&mut out, &credentials).unwrap();
+    #[cfg(windows)]
+    {
+        let mut perms = out.metadata().unwrap().permissions();
+        perms.set_readonly(true);
+        out.set_permissions(perms).unwrap();
+    }
+}
+fn remove_secret(retired: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        let mut permissions = fs::metadata(retired).unwrap().permissions();
+        permissions.set_readonly(false);
+        fs::set_permissions(retired, permissions).unwrap();
+    }
+    fs::remove_file(retired).unwrap();
+}
