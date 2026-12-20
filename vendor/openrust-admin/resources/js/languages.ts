@@ -192,7 +192,14 @@ const sheets: Record<Language,SheetLabels> = {
     nl:['Exporteren naar Excel','Importeren uit Excel','Bestand kiezen','Gebruik één werkblad met deze kolomnamen op de eerste rij','Maximale bestandsgrootte: 2 MiB','Importeer maximaal 100 rijen als nieuwe records.'],
 }
 const [download,upload,choose,headers,size,rows] = sheets[language]
-export const sheetText = {download,upload,choose,headers,size,rows}
+const templates:Record<Language,string>={
+    en:'Template','zh-Hans':'模板','zh-Hant':'範本',ja:'テンプレート',ko:'서식',fr:'Modèle',
+    de:'Vorlage',es:'Plantilla',pt:'Modelo',it:'Modello',ru:'Шаблон',ar:'قالب',hi:'टेम्पलेट',
+    id:'Templat',vi:'Mẫu',th:'แม่แบบ',tr:'Şablon',nl:'Sjabloon',
+}
+export const sheetText = {download,upload,choose,headers,size,rows,template:templates[language],
+    csv:download.replace('Excel','CSV'),formats:upload.replace('Excel','Excel / CSV'),
+}
 
 type DirectoryLabels = [name:string,user:string,lookup:string,role:string,permissions:string,administrator:string,
     add:string,detach:string,department:string,position:string,assignments:string,assign:string,denied:string,

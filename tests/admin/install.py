@@ -2356,6 +2356,7 @@ def run(root, args, *, manage=False):
                     page.get_by_role('button',name='Save',exact=True).click()
                     expect(page.get_by_text('界面创建 '+module,exact=True).first).to_be_visible()
                     export_button = page.get_by_role('button',name='Export Excel',exact=True)
+                    csv_button = page.get_by_role('button', name='Export CSV', exact=True)
                     if 'admin.users.export' in json.loads(request(api+'me'))['data']['abilities']:
                         from zipfile import ZipFile
                         with page.expect_download() as download:
@@ -2364,8 +2365,15 @@ def run(root, args, *, manage=False):
                         with ZipFile(download.value.path()) as book:
                             strings = book.read('xl/sharedStrings.xml').decode()
                             assert '界面创建 '+module in strings and '独立模块内容' not in strings
+                        with page.expect_download() as download:
+                            csv_button.click()
+                        assert download.value.suggested_filename == resource+'.csv'
+                        content = download.value.path().read_bytes()
+                        assert content.startswith(b'\xef\xbb\xbf')
+                        assert '界面创建 '+module in content.decode('utf-8-sig') and '独立模块内容' not in content.decode('utf-8-sig')
                     else:
                         expect(export_button).to_have_count(0)
+                        expect(csv_button).to_have_count(0)
                     result = json.loads(request(api+resource))['data']
                     assert result[0]['title']=='界面创建 '+module
                     if args.protected_summary and module=='blog':assert result[0]['summary']=='授权摘要'
@@ -2415,6 +2423,31 @@ def run(root, args, *, manage=False):
                         assert archived[:2] == (1,revision+1) and archived[2] is not None, archived
                     expect(page.get_by_role('button',name='Create',exact=True)).to_be_visible()
                     print('Versioned editor PASS', resource, flush=True)
+                    if module == 'blog' and 'blog.article.import' in json.loads(request(api+'me'))['data']['abilities']:
+                        page.goto(base+'/admin/'+resource+'?locale=en')
+                        label = 'Import Excel / CSV'
+                        page.get_by_role('button', name=label, exact=True).click()
+                        with page.expect_download() as template:
+                            page.get_by_role('button', name='Template CSV').click()
+                        assert template.value.suggested_filename == resource+'-template.csv'
+                        assert template.value.path().read_text('utf-8-sig').strip() == '"title","summary","content"'
+                        with page.expect_file_chooser() as choose:
+                            page.get_by_role('button', name='Choose file').click()
+                        with page.expect_response('**/import/preview') as parsed:
+                            choose.value.set_files(dict(name='draft.csv',mimeType='text/csv',buffer=b'title,content\r\nDraft CSV,body\r\n'))
+                        assert parsed.value.json()['data'] == dict(total=1,failures=[])
+                        assert not json.loads(request(api+resource+'?search=Draft%20CSV'))['data']
+                        with page.expect_response('**/blog-articles/import') as created:
+                            page.get_by_role('dialog').get_by_role('button', name=label, exact=True).click()
+                        assert created.value.status == 201, created.value.text()
+                        imported, = created.value.json()['data']['ids']
+                        url = api+resource+'/'+str(imported)
+                        draft = json.loads(request(url+'?blocks=1'))
+                        assert draft['data']['title']=='Draft CSV' and draft['data']['revision']==1
+                        assert draft['blocks'][0]['items'][0][0]=='#1'
+                        request(url,200,{'versions':{str(imported):1}},login['csrf_token'],'DELETE')
+                        request(url+'/force',200,{'versions':{str(imported):2}},login['csrf_token'],'DELETE')
+                        print('Resource CSV template, preview and Blog draft history PASS',flush=True)
                 browser.close()
         for kind in ['schedule', 'queue']:
             endpoint = api + 'dashboard/' + kind

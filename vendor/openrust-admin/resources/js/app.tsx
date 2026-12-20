@@ -126,7 +126,7 @@ async function downloadSheet(path:string,name:string,body?:unknown){
     if(!response.ok)throw new Error((await response.json()).message)
     const link=document.createElement('a')
     link.href=URL.createObjectURL(await response.blob())
-    link.download=`${name}.xlsx`
+    link.download=`${name}.${response.headers.get("content-type")?.startsWith("text/csv")?"csv":"xlsx"}`
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
@@ -573,11 +573,33 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             } else message.error((error as Error).message)
         } finally { setSaving(false) }
     }
-    async function exportExcel() {
+    async function previewSheet(file:File) {
+        if (file.size > 2 * 1024 * 1024) {message.error(sheetText.size); return}
+        const data = new FormData()
+        data.append('file',file)
+        setSaving(true)
+        try {
+            const result = await request<{total:number,failures:{row:number,fields:string[]}[]}>(`${resource}/import/preview`,'POST',data)
+            const {total,failures}=result.data
+            const title=<>{ui.preview} · <bdi>{file.name}</bdi> ({total})</>
+            if(failures.length) {
+                modal.error({title,content:<ol style={{maxHeight:'40vh',overflow:'auto'}}>
+                    {failures.map(({row,fields})=><li value={row} key={row}>{fields.join(', ')||'—'}</li>)}
+                </ol>})
+                return
+            }
+            modal.confirm({title, content:`${sheetText.rows} ${rowText.rollback}`,
+                okText:sheetText.formats,onOk:() => mutate(`${resource}/import`,'POST',data)})
+        } catch(error) {message.error((error as Error).message)}
+        finally {setSaving(false)}
+    }
+    async function exportSheet(format: "xlsx"|"csv") {
         if (exportQuery === undefined) return
         setSaving(true)
         try {
-            await downloadSheet(`${resource}/export?${exportQuery}`,resource)
+            const query=new URLSearchParams(exportQuery)
+            query.set('format',format)
+            await downloadSheet(`${resource}/export?${query}`,resource)
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
@@ -858,19 +880,21 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     okButtonProps:{danger:action.name==='delete'},autoFocusButton:action.name==='delete'?'cancel':'ok',
                     content:<>{action.confirmation&&<p>{action.confirmation}</p>}{rowText.rollback}</>,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),
                 }))}}><Button>{rowText.bulk}{selection.length>0&&(' · '+selection.length+' / '+selectionLimit)}<DownOutlined aria-hidden/></Button></Dropdown>,
-                can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
-                can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
+                can('export') && <Space.Compact key="export">
+                    <Button icon={<DownloadOutlined aria-hidden/>} disabled={saving || exportQuery === undefined} onClick={()=>exportSheet('xlsx')}>{sheetText.download}</Button>
+                    <Button aria-label={sheetText.csv} title={sheetText.csv} disabled={saving || exportQuery === undefined} onClick={()=>exportSheet('csv')}>CSV</Button>
+                </Space.Compact>,
+                can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx,.csv" onChange={e => {
                     const file = e.target.files?.[0]
                     e.target.value = ''
-                    if (!file) return
-                    if (file.size > 2 * 1024 * 1024) {message.error(sheetText.size); return}
-                    const data = new FormData()
-                    data.append('file',file)
-                    modal.confirm({title:<>{sheetText.upload} · <bdi>{file.name}</bdi></>,content:`${sheetText.rows} ${rowText.rollback}`,onOk:() => mutate(`${resource}/import`,'POST',data)})
+                    if(file)void previewSheet(file)
                 }}/>,
-                can('import') && <Button icon={<UploadOutlined aria-hidden/>} key="import" disabled={saving} onClick={() => modal.info({title:sheetText.upload,
-                    content:<>{sheetText.headers}<div dir="ltr">{schema.writable.join(', ')}</div>{sheetText.size}</>,
-                    okText:sheetText.choose,onOk:() => importPicker.current?.click()})}>{sheetText.upload}</Button>,
+                can('import') && <Button icon={<UploadOutlined aria-hidden/>} key="import" disabled={saving} onClick={() => modal.info({title:sheetText.formats,
+                    content:<>XLSX / CSV (UTF-8)<br/>{sheetText.headers}<div dir="ltr">{schema.writable.join(', ')}</div>{sheetText.size}
+                        <div><Space wrap>{(['xlsx','csv'] as const).map(format=><Button key={format} onClick={()=>downloadSheet(
+                            `${resource}/import/template?format=${format}`,`${resource}-template`
+                        ).catch(error=>message.error(error.message))}>{sheetText.template} {format.toUpperCase()}</Button>)}</Space></div></>,
+                    okText:sheetText.choose,onOk:() => importPicker.current?.click()})}>{sheetText.formats}</Button>,
             ]}
             request={async ({ current, pageSize, searchTerm, ...filters }, sort) => {
                 const serial = ++sequence.current

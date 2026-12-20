@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 资源 CSV、导入模板与预检 {#resource-csv}
+
+- API.04、07.03、S15，`2906fc758`。复用资源 `import` 和 `export`、字段与行授权、筛选排序、表单准备和整批事务。按 [rust-csv](https://github.com/BurntSushi/rust-csv) 处理 UTF-8、双引号、逗号与换行，`csv` 和 `csv-core` 仅随工作表功能引入。参照 [OWASP 表格公式风险说明](https://owasp.org/www-community/attacks/CSV_Injection) 在导出危险文本前加单引号。CSV 客户端重新保存可能改变内容，不承诺跨软件的公式保护或文本无损往返。精确保留文本使用 XLSX。
+- `POST /{resource}/import/template` 按本次授权选择列，`POST /{resource}/import/preview` 调用创建准备与校验，失败只返回逻辑行号与字段名。各次单独核对创建和导入权限，预检不保留文件或预留记录。重新提交执行全部校验和事务内写入。博客允许导入草稿，论坛仍只开放导出。
+- 构建守卫下，`0b2ec108f` 隔离候选执行 `cargo build --locked --features blog,forum` 和 `--features admin,blog,forum`。`--package openrust-admin --all-features` 64 通过、3 忽略，`cargo test --locked -p openrust-admin --no-default-features --test access export_follows_host_routes_and_resource_projections` 1 通过，`--final-checks` 格式和严格 Clippy 通过。`tests/admin/relations_client.mts` 通过真实 `admin:openapi` 生成，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 复核模板、无写入预检、隐藏错误原值、引用逗号、首版草稿、条件导出和删除。`tests/admin/relations.py` 在完整与纯 API 两进程核对博客文章和论坛主题的编辑及读回，四种宽度通过。`tests/admin/install.py --module blog --module forum --browser --create-admin --database-sessions --database-queue` 校验两个列表导出、博客 CSV 模板、预检、确认写入及版本历史。前端编译、三语内容、VitePress 和两前缀浏览器巡检通过。以上退出 0。日志 `target/tmp/admin-relations/{ui133,admin133,b133-strict,no-excel133,pure133,base133,quick133,extra133-mysql,extra133-pgsql,dual133,install133,docs133}.log`。
+- 客户端以扩展名选择导入格式。文本字段保留原始字符串，空单元格按未提供处理。仅限资源同步交换，成员目录导出仍为 XLSX。异步上传、恢复、失败行下载和下载时再次授权未在此批验收。未在用户现场或各版本电子表格软件验收。
+
 ## 2026-12-20 生成模块的服务账号与触屏客户端 {#shop-token}
 
 - API.02，`484e3118f`。在一次性宿主运行 `install:api --without-migration-prompt --no-interaction` 接入骨架用户模型，Shop 仅为商品启用个人令牌。`admin:openapi --bearer` 不含商品目录或后台角色。测试只向独立 SQLite 插入随机凭据的摘要，真实签发和过期见[个人令牌](#resource-token)。

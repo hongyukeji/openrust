@@ -20,9 +20,10 @@ sanctum = ["openrust/sanctum"]
 horizon = ["dep:openrust-horizon"]
 pulse = ["dep:openrust-pulse"]
 telescope = ["dep:openrust-telescope"]
-excel = ["dep:calamine", "dep:rust_xlsxwriter", "dep:zip"]
+excel = ["dep:csv", "dep:calamine", "dep:rust_xlsxwriter", "dep:zip"]
 
 [dependencies]
+csv = { version = "1.4.0", optional = true }
 jiff = "=0.2.46"
 sysinfo = { version = "=0.38.4", default-features = false, features = ["system", "disk"] }
 tokio = { version = "1.54.1", features = ["rt", "time"] }

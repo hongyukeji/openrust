@@ -502,7 +502,17 @@ const TREE: Option<openrust_admin::Tree> =
 
 在 `Resource::scope` 使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查詢擁有者與目前使用者至少共有一個部門的報表。未任職時結果為空。職位不授予操作權限，新增時仍須在 `creating` 設定可信任的擁有者並驗證任職資格。
 
-## Excel 匯入匯出 {#excel}
+## Excel 和 CSV 匯入匯出 {#excel}
+
+資源清單可以選擇「匯出 CSV」，也可在匯出網址加上 `format=csv`。省略格式時仍回傳 XLSX。CSV 使用帶 UTF-8 BOM 的逗號分隔檔，文字以雙引號包圍。以公式標記開頭的文字會加上單引號，避免試算表直接計算。部分軟體會在重新儲存時移除保護。需要精確保留文字時請使用 XLSX。
+
+向同一個匯入網址提交副檔名為 `.csv` 的 UTF-8 檔案，可帶 BOM。首列為可寫入欄位名稱，最多 2 MiB、100 筆紀錄，欄數必須一致。包含逗號、換行或引號的欄位用雙引號包圍，內部雙引號寫兩次。空白儲存格視為未提供。整數用十進位，布林值用 `true`、`false`、`1` 或 `0`，集合用 JSON 陣列。匯入沿用資源驗證及整批交易。此處僅說明同步資源交換，成員目錄仍使用 XLSX。
+
+部落格匯入草稿需同時授予 `blog.article.create` 和 `blog.article.import`。論壇主題只開放匯出。以下網址相對於後台 API 前綴。
+
+1. 請求 `POST /blog-articles/import/template?format=csv` 下載僅含可寫欄名的範本。省略查詢參數可下載 XLSX。列表匯出可能包含唯讀欄位，匯入請使用表單欄名。
+2. 將檔案作為 multipart 欄位 `file` 提交到 `POST /blog-articles/import/preview`，查看記錄數 `data.total` 和失敗清單 `data.failures`。每項只提供邏輯記錄序號 `row`（從 2 開始）和欄名清單 `fields`（可能為空）。檔案結構錯誤回傳 422。預檢準備資料但不寫入草稿，驗證鉤子應避免副作用。
+3. 核對後將檔案再次提交到 `POST /blog-articles/import`。各步都核驗兩項權限。提交時會重新驗證上傳內容，關聯檢查、寫入鉤子或資料庫約束仍可能拒絕整批寫入。成功後每篇草稿從第 1 版開始。
 
 使用 `admin,blog,forum` 建置並執行 `./artisan migrate`。部落格需同時授予 `blog.article.view_any` 和 `blog.article.export`，論壇需同時授予 `forum.topic.view_any` 和 `forum.topic.export`。既有管理員可用 `./artisan admin:user 1` 同步權限（將 `1` 換成管理員編號）。在草稿或主題清單按「匯出 Excel」，或攜帶 CSRF 權杖和清單查詢參數請求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下載重新核對作者和讀取範圍。活頁簿只含清單欄位，不包含正文和作者編號。啟用匯出不會開放匯入。
 

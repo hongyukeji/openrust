@@ -502,7 +502,17 @@ const TREE: Option<openrust_admin::Tree> =
 
 在 `Resource::scope` 中使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查询所有者与当前用户至少共有一个部门的报表。没有任职时结果为空。岗位不授予操作权限，新增时仍需在 `creating` 中设置可信的所有者并校验任职资格。
 
-## Excel 导入导出 {#excel}
+## Excel 和 CSV 导入导出 {#excel}
+
+资源列表可以选择「导出 CSV」，也可在导出地址追加 `format=csv`。省略格式时仍返回 XLSX。CSV 是带 UTF-8 BOM 的逗号分隔文件，文本以双引号包围。以公式标记开头的文本会增加单引号，避免被电子表格直接求值。部分软件会在重新保存时去掉保护。需要精确保留文本时使用 XLSX。
+
+向同一个导入地址提交扩展名为 `.csv` 的 UTF-8 文件，可带 BOM。首行为可写字段名，最多 2 MiB、100 条记录，列数必须一致。包含逗号、换行或引号的字段用双引号包围，内部双引号写两次。空单元格按未提供处理。整数用十进制，布尔值用 `true`、`false`、`1` 或 `0`，集合用 JSON 数组。导入复用资源校验和整批事务。此处仅讲同步资源交换，成员目录仍使用 XLSX。
+
+博客导入草稿需同时授予 `blog.article.create` 和 `blog.article.import`。论坛主题只开放导出。以下地址相对于后台 API 前缀。
+
+1. 请求 `POST /blog-articles/import/template?format=csv` 下载仅含可写列名的模板。省略查询参数可下载 XLSX。列表导出可能包含只读列，导入请使用表单列名。
+2. 将文件作为 multipart 字段 `file` 提交到 `POST /blog-articles/import/preview`，查看记录数 `data.total` 和失败列表 `data.failures`。每项只提供逻辑记录序号 `row`（从 2 开始）和字段名列表 `fields`（可能为空）。文件结构错误返回 422。预检准备数据但不写入草稿，校验钩子应避免副作用。
+3. 核对后将文件再次提交到 `POST /blog-articles/import`。各步都核验两项权限。提交时会重新校验上传内容，关联检查、写入钩子或数据库约束仍可能拒绝整批写入。成功后每篇草稿从第 1 版开始。
 
 使用 `admin,blog,forum` 构建并执行 `./artisan migrate`。博客需同时授予 `blog.article.view_any` 和 `blog.article.export`，论坛需同时授予 `forum.topic.view_any` 和 `forum.topic.export`。已有管理员可用 `./artisan admin:user 1` 同步权限（将 `1` 换成管理员编号）。在草稿或主题列表点击“导出 Excel”，或携带 CSRF 令牌和列表查询参数请求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下载重新核验作者和读取范围。工作簿只含列表列，不包含正文和作者编号。开启导出不会开放导入。
 

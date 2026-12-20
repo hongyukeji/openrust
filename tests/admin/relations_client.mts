@@ -198,6 +198,37 @@ async function verifyRoles() {
 }
 await verifyRoles()
 
+async function sheets(){
+    const params={header,query:{format:'csv' as const}}
+    const template=await client.POST('/blog-articles/import/template',{params,parseAs:'text'})
+    if (!template.data?.includes('"title"') || template.data.includes('"author_id"')) throw Error('导入模板字段错误')
+    const upload=(rows:string)=>({params:{header},body:{file:'draft.csv'},bodySerializer({file}:{file:string}){
+        const form=new FormData()
+        form.set('file',new Blob(['title,content\r\n'+rows],{type:'text/csv'}),file)
+        return form
+    }})
+    const preview=await client.POST('/blog-articles/import/preview',upload('Private title,\r\n'))
+    if (preview.data?.data.failures[0]?.row!==2 || JSON.stringify(preview.data).includes('Private title'))
+        throw Error('预检没有正确定位并隐藏错误内容')
+    const valid=upload('"Typed,CSV",body\r\n')
+    const checked=await client.POST('/blog-articles/import/preview',valid)
+    const list=()=>client.GET('/blog-articles',{params:{query:{search:'Typed,CSV'}}})
+    if (checked.data?.data.total!==1 || checked.data.data.failures.length || (await list()).data?.meta.total!==0)
+        throw Error('预检不应创建记录')
+    const saved=await client.POST('/blog-articles/import',valid)
+    const record=saved.data?.data.ids[0]
+    if (!record || (await list()).data?.data[0]?.revision!==1) throw Error('草稿导入失败')
+    const csv=await client.POST('/blog-articles/export',{params:{header,query:{...params.query,search:'Typed,CSV'}},parseAs:'text'})
+    if (!csv.data?.includes('"Typed,CSV"')) throw Error('筛选导出失败')
+    const target={header,path:{record}}
+    if ((await client.DELETE('/blog-articles/{record}',{params:target,body:{versions:{[record]:1}}})).response.status!==200 ||
+        (await client.DELETE('/blog-articles/{record}/force',{params:target,body:{versions:{[record]:2}}})).response.status!==200)
+        throw Error('草稿清理失败')
+    console.log('Typed template, preview, draft commit and filtered CSV export PASS')
+}
+await sheets()
+
+
 const invalidLogout = await client.POST('/logout', {params: {header: {'X-CSRF-TOKEN': 'invalid'}}})
 if (invalidLogout.response.status !== 403 || invalidLogout.error?.code !== 'csrf_token_mismatch') throw Error('未拒绝错误令牌')
 console.log('Typed nested validation, missing record, menu conflict and CSRF errors PASS')

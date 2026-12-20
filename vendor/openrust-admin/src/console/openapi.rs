@@ -701,6 +701,11 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
     let csrf = csrf_header();
     #[cfg(feature = "excel")]
     {
+        let file_format = query(
+            "format",
+            json!({"type":"string","enum":["xlsx","csv"],"default":"xlsx"}),
+        );
+        let file_content = json!({"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":{"schema":{"type":"string","format":"binary"}},"text/csv":{"schema":{"type":"string","format":"binary"}}});
         if R::EXPORT {
             let mut op = operation(&ability("export"), "200", Value::Null, false);
             op["x-required-abilities"] = json!([ability("view_any"), ability("export")]);
@@ -709,9 +714,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
                     .unwrap()
                     .iter()
                     .chain(params.iter().skip(2))
+                    .chain([&file_format])
                     .collect::<Vec<_>>()
             );
-            op["responses"]["200"]["content"] = json!({"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":{"schema":{"type":"string","format":"binary"}}});
+            op["responses"]["200"]["content"] = file_content.clone();
             paths[format!("{path}/export")]["post"] = op;
         }
         if R::IMPORT && !R::form().is_empty() {
@@ -723,7 +729,30 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
             );
             op["x-required-abilities"] = json!([ability("create"), ability("import")]);
             op["parameters"] = csrf.clone();
-            op["requestBody"] = json!({"required":true,"content":{"multipart/form-data":{"schema":{"type":"object","required":["file"],"properties":{"file":{"type":"string","format":"binary"}}}}}});
+            op["requestBody"] = json!({"required":true,"content":{"multipart/form-data":{"schema":{"type":"object","required":["file"],"properties":{"file":{"type":"string","format":"binary","description":"XLSX 或 UTF-8 CSV，最多 2 MiB、100 条记录"}}}}}});
+            let mut preview = operation(
+                &ability("import"),
+                "200",
+                json!({"type":"object","required":["total","failures"],"properties":{
+                    "total":{"type":"integer","minimum":1,"maximum":100},
+                    "failures":{"type":"array","items":{"type":"object","required":["row","fields"],"properties":{
+                        "row":{"type":"integer","minimum":2},"fields":{"type":"array","items":{"type":"string"}}
+                    }}}
+                }}),
+                false,
+            );
+            let mut template = operation(&ability("import"), "200", Value::Null, false);
+            for route in [&mut preview, &mut template] {
+                route["x-required-abilities"] = op["x-required-abilities"].clone();
+                route["parameters"] = csrf.clone();
+            }
+            preview["requestBody"] = op["requestBody"].clone();
+            template["responses"]["200"]["content"] = file_content;
+            if let Some(params) = template["parameters"].as_array_mut() {
+                params.push(file_format);
+            }
+            paths[format!("{path}/import/template")]["post"] = template;
+            paths[format!("{path}/import/preview")]["post"] = preview;
             paths[format!("{path}/import")]["post"] = op;
         }
     }

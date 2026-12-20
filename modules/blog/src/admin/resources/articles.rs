@@ -119,6 +119,7 @@ impl Resource for Articles {
     const INLINE_EDIT: &'static [&'static str] = &["title"];
     const RANGE_FILTERS: &'static [&'static str] = &["id"];
     const EXPORT: bool = true;
+    const IMPORT: bool = true;
     const FORM_SECTIONS: &'static [FormSection] = &[
         FormSection::new("basics", "文章信息", &["title", "summary"]).columns(2),
         FormSection::new("organize", "分类与标签", &["category_id", "tag_ids"])

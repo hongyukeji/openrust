@@ -502,7 +502,17 @@ Filter organizations and positions by status. Run `./artisan migrate` after upgr
 
 In `Resource::scope`, return `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)` to include only reports whose owner shares at least one department with the current user. Users without assignments see no rows. Positions grant no action permissions. On creation, check eligibility and set a trusted owner in `creating`.
 
-## Excel imports and exports {#excel}
+## Excel and CSV imports and exports {#excel}
+
+Choose **Export CSV** on a resource list or add `format=csv` to its export URL. The default is XLSX. CSV files use commas, a UTF-8 BOM and double-quoted fields. Text starting with a formula marker gets a leading apostrophe to discourage spreadsheet evaluation. Some editors remove that protection when saving again. Use XLSX to preserve the original text.
+
+Upload a UTF-8 `.csv` file with or without a BOM at the same import endpoint. Use writable field names in the first row and the same column count throughout. Limits are 2 MiB and 100 records. Double-quote fields containing commas, quotes or line breaks, doubling each internal quote. Empty cells count as omitted. Use decimal integers, `true`, `false`, `1` or `0` for booleans and JSON arrays for collections. Resource validation applies before the batch transaction. This section covers synchronous resource exchange. The member directory still exports XLSX.
+
+Blog supports draft imports with both `blog.article.create` and `blog.article.import`. Forum topics only support export. The following steps use the Blog endpoints relative to the Admin API prefix.
+
+1. Send `POST /blog-articles/import/template?format=csv` to download writable column names without data. Omit the query for XLSX. Use column names from the form, since the list export may include read-only fields.
+2. Upload the file as `file` in a multipart request to `POST /blog-articles/import/preview`. Check `data.total` and `data.failures`. Each failure contains a logical record number (`row`, starting at 2) and a list of field names (`fields`, possibly empty). Invalid file structure returns 422. Preview prepares the data without saving it. Keep validation hooks free of side effects.
+3. After reviewing, submit the file again to `POST /blog-articles/import`. Each step checks both permissions. Submission validates the new upload again. Association checks, write hooks and database constraints can still reject the batch. Successful drafts start at revision 1.
 
 Build with `admin,blog,forum`, run `./artisan migrate`, and grant `blog.article.view_any` plus `blog.article.export` or `forum.topic.view_any` plus `forum.topic.export`. Existing administrators can refresh their grants with `./artisan admin:user 1` (replace `1` with the administrator ID). Choose **Export Excel** on the draft or topic list, or send a CSRF-protected `POST /blog-articles/export` or `POST /forum-topics/export` with the list query string. Each download checks the current author and read scope again. The workbook contains only grid columns, excluding body text and author IDs. Export does not enable import.
 

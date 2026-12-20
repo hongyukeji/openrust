@@ -5,6 +5,8 @@ use rust_xlsxwriter::{Workbook, XlsxError};
 use serde_json::{Value, json};
 use std::io::{Cursor, Read};
 
+mod delimited;
+
 const EXPORT_LIMIT: u64 = 1000;
 const IMPORT_LIMIT: u32 = 100;
 
@@ -44,6 +46,7 @@ pub(super) fn export<R: Resource>(
         let access = super::FieldAccess::for_request::<R>(request, false).await?;
         let fields = access.readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
+        let csv = csv_format(&params)?;
         let query = listing::<R>(
             super::scoped::<R>(&user, Operation::Index)?,
             &params,
@@ -60,8 +63,57 @@ pub(super) fn export<R: Resource>(
             return Err(openrust::abort_with(422, "导出最多支持 1000 行，请先筛选记录").into());
         }
         let records = crate::relation::project::<R>(&user, rows, &fields).await?;
-        download(R::PATH, fields, records).await
+        render(R::PATH, fields, records, csv).await
     })
+}
+
+fn csv_format(params: &Value) -> Result<bool, HttpError> {
+    Ok(match params.get("format").and_then(Value::as_str) {
+        None if params.get("format").is_none() => false,
+        Some("xlsx") => false,
+        Some("csv") => true,
+        _ => return Err(invalid("format")),
+    })
+}
+
+pub(super) fn template<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let access = super::FieldAccess::for_request::<R>(request, true).await?;
+        access.check(&json!({}), false)?;
+        let fields: Vec<_> = R::form()
+            .into_iter()
+            .filter(|field| !field.hidden_input() && !access.readonly.contains(field.name))
+            .collect();
+        if fields.is_empty() {
+            return Err(openrust::abort(403).into());
+        }
+        let csv = csv_format(&request.query(None)?.unwrap_or_default())?;
+        render(&format!("{}-template", R::PATH), fields, vec![], csv).await
+    })
+}
+
+async fn render(
+    name: &str,
+    fields: Vec<&'static Field>,
+    records: Vec<Value>,
+    csv: bool,
+) -> Result<Response, HttpError> {
+    if csv {
+        let bytes = tokio::task::spawn_blocking(move || delimited::encode(fields, records))
+            .await
+            .map_err(|_| openrust::abort(500))?
+            .ok_or_else(|| openrust::abort(422))?;
+        return Ok(Response::new(bytes)
+            .with_header("content-type", "text/csv; charset=utf-8")
+            .with_header(
+                "content-disposition",
+                format!("attachment; filename=\"{}.csv\"", name),
+            )
+            .with_header("cache-control", "private, no-store"));
+    }
+    download(name, fields, records).await
 }
 
 pub async fn download(
@@ -165,33 +217,83 @@ fn records<R: Resource>(bytes: Vec<u8>) -> Option<Vec<Value>> {
 pub(super) fn import<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let user = actor(request).await?;
-        let file = request
-            .file("file")
-            .await?
-            .filter(|file| {
-                file.size() <= 2 * 1024 * 1024
-                    && file
-                        .client_extension()
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("xlsx"))
-            })
-            .ok_or_else(|| invalid("file"))?;
-        let bytes = file.bytes().await?;
-        let rows = tokio::task::spawn_blocking(move || records::<R>(bytes))
-            .await
-            .ok()
-            .flatten()
-            .ok_or_else(|| invalid("file"))?;
-        let mut values = Vec::new();
-        let access = super::FieldAccess::for_request::<R>(request, true).await?;
-        for row in rows {
-            access.check(&row, false)?;
-            values.push(super::prepare::<R>(&user, row, false).await?);
+    Box::pin(process::<R>(request, false))
+}
+
+pub(super) fn preview<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(process::<R>(request, true))
+}
+
+async fn process<R: Resource>(request: &mut Request, preview: bool) -> Result<Response, HttpError> {
+    let user = actor(request).await?;
+    let file = request
+        .file("file")
+        .await?
+        .filter(|file| {
+            file.size() <= 2 * 1024 * 1024
+                && file.client_extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("xlsx") || ext.eq_ignore_ascii_case("csv")
+                })
+        })
+        .ok_or_else(|| invalid("file"))?;
+    let csv = file
+        .client_extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
+    let bytes = file.bytes().await?;
+    let rows = tokio::task::spawn_blocking(move || {
+        if csv {
+            delimited::records::<R>(bytes)
+        } else {
+            records::<R>(bytes)
         }
-        let ids = super::write::create::<R>(&user, values).await?;
-        #[cfg(feature = "activitylog")]
-        crate::audit::targets::<R>(request, ids.iter().copied());
-        Response::json(StatusCode::CREATED, ApiResult::success(json!({"ids":ids})))
     })
+    .await
+    .ok()
+    .flatten()
+    .ok_or_else(|| invalid("file"))?;
+    let mut values = Vec::new();
+    let access = super::FieldAccess::for_request::<R>(request, true).await?;
+    let mut failures = Vec::new();
+    let total = rows.len();
+    for (index, row) in rows.into_iter().enumerate() {
+        access.check(&row, false)?;
+        let result = super::prepare::<R>(&user, row, false).await;
+        if !preview {
+            values.push(result?);
+            continue;
+        }
+        // 预检只返回逻辑记录序号和字段名，不回显单元格、口令或业务错误详情。
+        let names = match result {
+            Ok(_) => continue,
+            Err(HttpError::Validation(error))
+                if error.status_code() == StatusCode::UNPROCESSABLE_ENTITY =>
+            {
+                error
+                    .errors()
+                    .keys()
+                    .into_iter()
+                    .filter(|name| R::form().iter().any(|f| f.name == *name))
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            }
+            Err(HttpError::Aborted {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                ..
+            }) => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        failures.push(json!({"row":index+2,"fields":names}));
+    }
+    if preview {
+        return Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({"total":total,"failures":failures})),
+        );
+    }
+    let ids = super::write::create::<R>(&user, values).await?;
+    #[cfg(feature = "activitylog")]
+    crate::audit::targets::<R>(request, ids.iter().copied());
+    Response::json(StatusCode::CREATED, ApiResult::success(json!({"ids":ids})))
 }

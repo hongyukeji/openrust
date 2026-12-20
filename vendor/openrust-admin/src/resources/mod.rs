@@ -1648,6 +1648,16 @@ fn resource_routes<R: Resource>(
                 .name(&name("import"))
                 .can(&ability("create"), &[])
                 .can(&ability("import"), &[]);
+            router
+                .post(&format!("{path}/import/template"), excel::template::<R>)
+                .name(&name("import_template"))
+                .can(&ability("create"), &[])
+                .can(&ability("import"), &[]);
+            router
+                .post(&format!("{path}/import/preview"), excel::preview::<R>)
+                .name(&name("import_preview"))
+                .can(&ability("create"), &[])
+                .can(&ability("import"), &[]);
         }
         if R::TREE.and_then(|t| t.position).is_some() {
             router
