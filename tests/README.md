@@ -337,3 +337,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `media::video::review::remote::cancel::` 在 SQLite、MySQL 和 PostgreSQL 验证取消和查单并发、迟到响应、进程中断及账户在途限制。单独运行限制场景可筛选 `cancel::slots_`。使用 Docker、FFmpeg 和独立 Worker，按每次请求核对调用顺序。
 
 `media::video::review::remote::direct::` 覆盖环境凭据和文件挂载两种方式。使用独立 SQLite、私有对象、真实 HTTP、Artisan 和队列，核对查询、停止、凭据轮换及排队时绑定的修订。支持单项使用 `TEST_MODERATION_MEDIA_CA` 的 HTTPS 夹具。
+
+`media::video::review::hive::` 在三库核对 Hive 视频、OCR 和语音的送审与分页查单、查单配置修订和 Worker 落库。使用 FFmpeg、Docker 和私有桶，可在单个数据库场景额外设置 `TEST_MODERATION_MEDIA_CA` 验证 HTTPS。

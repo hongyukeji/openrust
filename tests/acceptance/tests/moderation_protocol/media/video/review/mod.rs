@@ -129,3 +129,17 @@ impl<'a> App<'a> {
         ));
     }
 }
+mod hive;
+
+// HTTP 的 JSON 序列化会把 1.0 写成 1。仅统一置信度数值类型，保留字段、数量及原值。
+fn normalize_scores(expected: &mut Value) {
+    if let Some(labels) = expected["assessment"]["labels"].as_array_mut() {
+        for label in labels {
+            if let Some(score) = label.get_mut("confidence").filter(|v| v.is_object()) {
+                for key in ["value", "maximum"] {
+                    score[key] = json!(score[key].as_f64().unwrap());
+                }
+            }
+        }
+    }
+}

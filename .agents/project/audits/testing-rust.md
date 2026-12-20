@@ -345,3 +345,9 @@ SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口与 Rust 分别 6/6。移除旧
 [direct](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/direct.rs) 比较实际 HTTP、Artisan、SQLite 队列与独立 Worker 的审核证据。保留私有版本下载、无效输入、完整 GET 和 DELETE 请求次数、观察事件脱敏、文件缺失、符号链接、命名管道、超长内容和过宽权限、目录越界、凭据轮换及入队配置修订。macOS 下以系统 mkfifo 创建真实管道。挂载异常和配置变更路径不得向供应商发起请求。
 
 旧入口 2/2，Rust 普通私有存储和临时私有 CA 各 2/2，含错误信任链、替换版本与签名、字节范围。删去独立 Python 用例后，SQLite 回调关联及 Hive 入口各 1/1，Rust 再跑 2/2。仍由它们使用的协议辅助代码暂留，原清单余 80 个。macOS arm64、Rust 1.99.0 锁定全功能独立套件编译、格式、严格 Clippy、全仓最终检查通过。未调用真实供应商，未在其他操作系统运行。
+
+### Hive 点播与分页（2026-12-20）
+
+[Hive 点播](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/mod.rs) 和 [协议响应](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/protocol.rs) 通过真实应用、独立 Worker 及私有对象验证 HTTP 与命令行提交、配置缓存、错误码、超时、可见性、版本隔离、旧配置修订以及视觉、OCR、语音证据。逐页比较任务、令牌、分页偏移及每个场景合计 38 次查单。初测三库都发现 HTTP 置信度上限写为整数 1、命令行写为浮点 1.0。两家点播复用只针对置信度的数值类型转换，再比较完整 JSON，覆盖、跨度、标签、分数及数量要求不变。
+
+SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口 3/3，Rust 普通桶 3/3、HTTPS 私有 CA 3/3。仅暂留无签名提示所需 Python 协议，原清单余 80 个。精简后 SQLite 提示 1/1，三库再跑 3/3，同时复跑 Sightengine 两种凭据 2/2。macOS arm64、Rust 1.99.0 全功能独立套件锁定编译、格式与严格 Clippy、全仓最终检查通过。供应商为本机协议夹具。

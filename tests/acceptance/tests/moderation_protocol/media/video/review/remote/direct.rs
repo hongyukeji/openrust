@@ -319,13 +319,7 @@ impl Client<'_> {
             page(&self.remote, self.addr)
         });
         let mut expected = http.clone();
-        for label in expected["assessment"]["labels"].as_array_mut().unwrap() {
-            if let Some(score) = label.get_mut("confidence").filter(|v| v.is_object()) {
-                for key in ["value", "maximum"] {
-                    score[key] = json!(score[key].as_f64().unwrap());
-                }
-            }
-        }
+        normalize_scores(&mut expected);
         let query = self.remote.call(Action::Query, lookup("finished"), || {
             self.invoke(&mut self.cmd(true), &[COMMAND, "query", TASK])
         });
