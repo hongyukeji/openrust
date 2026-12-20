@@ -13,5 +13,16 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             });
         }
     };
-    Ok(serde_json::json!({"public_api":enabled}))
+    let aliases = mapping(env, "BLOG_ALIASES", "{}")?;
+    let translations = mapping(env, "BLOG_TRANSLATIONS", "[]")?;
+    Ok(serde_json::json!({"public_api":enabled,"aliases":aliases,"translations":translations}))
+}
+
+fn mapping(env: &Environment, key: &str, default: &str) -> Result<Value, ConfigError> {
+    serde_json::from_str(env.get_utf8(key)?.unwrap_or(default)).map_err(|_| {
+        ConfigError::InvalidType {
+            key: key.into(),
+            expected: "有效的 JSON",
+        }
+    })
 }

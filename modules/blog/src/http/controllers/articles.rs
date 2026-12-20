@@ -1,4 +1,4 @@
-use crate::services::publications;
+use crate::services::{links, publications};
 use openrust::{
     http::{ApiResult, HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
     support::{Arr, facades::Lang},
@@ -39,7 +39,7 @@ pub(super) fn article(request: &Request) -> Result<i64, HttpError> {
         .ok_or(HttpError::NotFound)
 }
 
-fn fresh(response: Response) -> Response {
+pub(super) fn fresh(response: Response) -> Response {
     response.with_header("Cache-Control", "no-store")
 }
 
@@ -110,8 +110,19 @@ async fn list_page(request: &mut Request, bookmarks: Option<i64>) -> Result<Resp
 
 pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let id = article(request)?;
+        let slug = request.route("article").ok_or(HttpError::NotFound)?;
+        let id = match article(request) {
+            Ok(id) if slug == id.to_string() => id,
+            _ => {
+                let id = links::historical(slug).await?;
+                return Ok(fresh(
+                    Response::empty(StatusCode::MOVED_PERMANENTLY)
+                        .with_header("Location", links::permalink(id)?),
+                ));
+            }
+        };
         let mut item = publications::detail(id).await?;
+        links::metadata(id, &item).await?;
         let user = super::reactions::reader(request).await?;
         item["discussion"] = super::comments::discussion(request, id, user).await?;
         item["reactions"] = super::reactions::details(id, user).await?;

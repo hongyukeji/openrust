@@ -438,9 +438,88 @@ fn rollback_blog_migration(migration: &str) {
     );
 }
 
+#[test]
+fn blog_rejects_ambiguous_links_and_limits_sitemap_pages() {
+    let project = source();
+    let binary = build(&project, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("blog-maps");
+    let root = scratch.path();
+    let db = db::Database::new("sqlite", root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd
+    };
+    for (key, value) in [
+        ("BLOG_ALIASES", r#"{"1":7}"#),
+        ("BLOG_ALIASES", r#"{"old":"https://example.test"}"#),
+        ("BLOG_TRANSLATIONS", r#"[{"en":1,"fr":2},{"en":3,"de":2}]"#),
+        ("BLOG_TRANSLATIONS", r#"[{"en":1,"zh_CN":2}]"#),
+    ] {
+        let output = app()
+            .env(key, value)
+            .args(["artisan", "route:list"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let msg = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            msg.to_lowercase()
+                .contains(&key.to_lowercase().replace('_', ".")),
+            "{msg}"
+        );
+    }
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO blog_articles(id,author_id,title,content) WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i<1001) SELECT i,1,'Private','Draft' FROM ids");
+    db.fixture_write("INSERT INTO blog_article_revisions(article_id,editor_id,revision,saved_at,title,content,review_state,reviewed_at) SELECT id,1,1,'1','Article '||id,'Body','published','2026-12-20T00:00:00Z' FROM blog_articles");
+    let server = http::Server::launch(&mut app());
+    let mut check = Command::new("node");
+    check
+        .current_dir(project)
+        .arg("tests/admin/blog_sitemap.mjs")
+        .arg(format!("http://{}", server.address));
+    assert!(run(&mut check, 60).success());
+}
+
+#[test]
+fn blog_permalinks_only_reference_public_translations() {
+    replicas_with_env(
+        "blog-head",
+        "tests/admin/blog_head.mjs",
+        &[
+            ("BLOG_ALIASES", r#"{"old-notes":1}"#),
+            ("BLOG_TRANSLATIONS", r#"[{"en":1,"zh-Hans":2,"fr":3}]"#),
+        ],
+        |_| {},
+        |db| {
+            assert_eq!(
+                db.column(
+                    "SELECT COUNT(*) FROM blog_article_revisions WHERE review_state='published'"
+                ),
+                ["1"]
+            )
+        },
+    );
+}
+
 fn two_replicas(
     name: &str,
     script: &str,
+    setup: impl FnOnce(&db::Database),
+    verify: impl FnOnce(&db::Database),
+) {
+    replicas_with_env(name, script, &[], setup, verify)
+}
+
+fn replicas_with_env(
+    name: &str,
+    script: &str,
+    env: &[(&str, &str)],
     setup: impl FnOnce(&db::Database),
     verify: impl FnOnce(&db::Database),
 ) {
@@ -452,6 +531,7 @@ fn two_replicas(
     let db = db::Database::new(driver, root);
     let app = || {
         let mut cmd = site::command(&binary, root);
+        cmd.envs(env.iter().copied());
         db.configure(&mut cmd);
         cmd
     };

@@ -1,4 +1,4 @@
-use crate::http::controllers::{articles, comments, inbox, reactions};
+use crate::http::controllers::{articles, comments, inbox, reactions, syndication};
 use openrust::{http::middleware::Throttle, routing::Router};
 
 pub(crate) fn web(route: &mut Router) {
@@ -22,6 +22,12 @@ pub(crate) fn web(route: &mut Router) {
             inbox::mark,
         )
         .name("blog.read");
+    route
+        .get("/blog/sitemap.xml", syndication::sitemap)
+        .name("blog.sitemap");
+    route
+        .get("/blog/feed.xml", syndication::feed)
+        .name("blog.feed");
     route.get("/blog", articles::index).name("blog.index");
     route
         .get("/blog/reading/bookmarks", articles::bookmarks)

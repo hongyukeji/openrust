@@ -19,6 +19,10 @@ impl ServiceProvider for BlogServiceProvider {
         env: &openrust::config::Environment,
     ) -> ProviderResult {
         self.merge_startup_config(config, crate::configuration::load(env)?, "blog")?;
+        crate::services::links::validate(
+            &config.get("blog.aliases").unwrap_or_default(),
+            &config.get("blog.translations").unwrap_or_default(),
+        )?;
         Ok(())
     }
 

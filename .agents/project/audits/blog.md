@@ -102,14 +102,14 @@
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| BLOG-04.01 | 永久链接与404 | 待开发 | 待实现后验证。 |
-| BLOG-04.02 | 旧址301 | 待开发 | 待实现后验证。 |
-| BLOG-04.03 | 规范链接 | 待开发 | 待实现后验证。 |
-| BLOG-04.04 | 结构化数据 | 待开发 | 待实现后验证。 |
-| BLOG-04.05 | 站点地图 | 待开发 | 待实现后验证。 |
-| BLOG-04.06 | 订阅源 | 待开发 | 待实现后验证。 |
-| BLOG-04.07 | 多语替代链接 | 待开发 | 待实现后验证。 |
-| BLOG-04.08 | 撤稿缓存失效 | 待开发 | 待实现后验证。 |
+| BLOG-04.01 | 永久链接与404 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
+| BLOG-04.02 | 旧址301 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
+| BLOG-04.03 | 规范链接 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
+| BLOG-04.04 | 结构化数据 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
+| BLOG-04.05 | 站点地图 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
+| BLOG-04.06 | 订阅源 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
+| BLOG-04.07 | 多语替代链接 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
+| BLOG-04.08 | 撤稿缓存失效 | 功能通过 | [`f209581cb` 实测](admin.md#blog-permalinks) |
 
 ### [BLOG-05 运营](../plans/blog.md#blog-05-01)
 

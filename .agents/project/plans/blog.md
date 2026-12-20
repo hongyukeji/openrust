@@ -149,14 +149,14 @@
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BLOG-04.01 | 永久链接与404 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
-| BLOG-04.02 | 旧址301 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
-| BLOG-04.03 | 规范链接 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
-| BLOG-04.04 | 结构化数据 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
-| BLOG-04.05 | 站点地图 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
-| BLOG-04.06 | 订阅源 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
-| BLOG-04.07 | 多语替代链接 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
-| BLOG-04.08 | 撤稿缓存失效 | P1 | 待开发 | BLOG-04 前台 | R4 | BLOG-01.10 | 发布、撤稿、缓存 | `routes/` | 访客 |
+| BLOG-04.01 | 永久链接与404 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-01.10 | 双副本、发布、撤稿、缓存 | `services/links.rs` | 访客 |
+| BLOG-04.02 | 旧址301 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-04.01 | 双副本、发布、撤稿、缓存 | `services/links.rs` | 访客 |
+| BLOG-04.03 | 规范链接 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-04.01 | 双副本、发布、撤稿、缓存 | `services/links.rs` | 访客 |
+| BLOG-04.04 | 结构化数据 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-04.03 | 双副本、发布、撤稿、缓存 | `services/links.rs` | 访客 |
+| BLOG-04.05 | 站点地图 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-04.01 | 双副本、发布、撤稿、缓存 | `http/controllers/syndication.rs` | 访客 |
+| BLOG-04.06 | 订阅源 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-04.01 | 双副本、发布、撤稿、缓存 | `http/controllers/syndication.rs` | 访客 |
+| BLOG-04.07 | 多语替代链接 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-04.03 | 双副本、发布、撤稿、缓存 | `services/links.rs` | 访客 |
+| BLOG-04.08 | 撤稿缓存失效 | P1 | 功能通过 | BLOG-04 前台 | R4 | BLOG-04.02 BLOG-04.05 BLOG-04.06 BLOG-04.07 | 双副本、发布、撤稿、缓存 | `services/links.rs` | 访客 |
 
 ### BLOG-05 运营 {#blog-05-01}
 

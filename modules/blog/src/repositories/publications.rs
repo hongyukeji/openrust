@@ -165,3 +165,24 @@ pub(super) async fn lock_visible(
         .await?
         .is_some())
 }
+
+pub(crate) async fn visible_ids(ids: Vec<i64>) -> DatabaseResult<Vec<i64>> {
+    published()?
+        .where_in("article_id", ids.into_iter().map(Into::into).collect())
+        .select(["article_id"])
+        .get_rows()
+        .await?
+        .into_iter()
+        .map(|row| row.try_get("article_id"))
+        .collect()
+}
+
+pub(crate) async fn sitemap(offset: u64, limit: u64) -> DatabaseResult<Vec<Row>> {
+    published()?
+        .select(["article_id", "reviewed_at"])
+        .order_by("article_id")
+        .offset(offset)
+        .limit(limit)
+        .get_rows()
+        .await
+}

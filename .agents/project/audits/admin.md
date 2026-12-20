@@ -6,6 +6,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-04.01～08 永久链接、译文与订阅源 {#blog-permalinks}
+
+基线 `f209581cb` 加本批。按[文章结构化数据](https://developers.google.com/search/docs/appearance/structured-data/article)、[互指译文](https://developers.google.com/search/docs/specialty/international/localized-versions)、[站点地图](https://www.sitemaps.org/protocol.html)和 [RSS 2.0](https://www.rssboard.org/rss-specification)核对。使用框架 Head、具名路由和 APP_URL，沿用发布范围及主库读取。XML 转义复用锁文件已有的 quick-xml 0.42，不新增解析版本。旧短名仅接受站内编号，译文手动分组。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_permalinks_only_reference_public_translations -- --exact --nocapture`，另用 `scripts/fixtures/{mysql,postgres}_acceptance.py` 包装同一入口。SQLite、MySQL、PostgreSQL 均退出 0。实际 Artisan 迁移及双进程 HTTP，作者投稿、另一账号发布两种语言再撤稿。Chromium 关闭脚本解析 HTML、XML、JSON-LD。01/02 数字链接、未知或撤稿 404、已发布旧址 301 忽略外部目标。03/04 规范地址无查询串，标题含结束标签不会注入脚本。05/06 站点地图、RSS 仅见发布版本，摘要转义。07 译文相互引用含自身，隐藏未发布第三篇。08 私有改稿后仍显示原发布版，撤稿后两节点详情和旧短名 404，站点地图、RSS 和另一译文均移除该地址，成功读取及 301 带 no-store。
+- SQLite 同入口 `blog_rejects_ambiguous_links_and_limits_sitemap_pages` 验证四组错误配置启动失败，Host 变化不改变规范地址，1001 个链接分成 1000+1，无缺失或重复，订阅源只含最近 20 篇。SQLite `blog_ -- --test-threads=1 --nocapture` 17 项，验收 crate 格式及严格 Clippy、工作区 `--final-checks`、三语站点构建、五篇模块文档两种宽度和根与 /docs/ 各 7167 个锚点通过。首次遗漏 ADMIN_CLIENT_DIR，修正环境后以 `ADMIN_CLIENT_DIR=$PWD/target/tmp/admin-resource-hooks/client` 和 `ADMIN_PLAYWRIGHT_MODULE` 运行同清单 `--features admin-spa,admin-client --test blog_reviews -- --test-threads=1 --nocapture`，三库调度、权限、回滚、OpenAPI 客户端及浏览器共 5 项退出 0（含两个夹具保护断言）。见 `target/tmp/admin-relations/{head232b-*,allBlog232-sqlite,pages232-sqlite,strict-merged232,nested-merged232,reviews232b,docs232}.log`。未验真实爬虫、CDN、跨主机及 50000 页上限，不控制外部副本。
+
 ## 2026-12-21 BLOG-03.07、03.09 文章订阅与互动通知 {#blog-inbox}
 
 基线 `bd6cf2468` 加本批。核对 [Flarum 通知](https://docs.flarum.org/extend/notifications/)及[数据库通知](https://laravel.com/docs/12.x/notifications)。沿用 blog_reactions 按文章订阅和 P07 的数据库通知。首次审核通过的事务内，向已订阅的文章作者和直接上级评论作者投递，排除本人和重复身份，消息仅展示编号。无需新表或 Worker。

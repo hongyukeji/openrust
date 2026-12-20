@@ -1,5 +1,6 @@
 pub(crate) mod comments;
 pub(crate) mod inbox;
+pub(crate) mod links;
 pub(crate) mod outcomes;
 pub(crate) mod publications;
 pub(crate) mod reactions;

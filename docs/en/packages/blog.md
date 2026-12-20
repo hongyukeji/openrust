@@ -71,6 +71,23 @@ Visitors use `/blog` and `/blog/7` or, with the default API prefix, `/api/v1/art
 
 Submission records the current category and tag names. Reviewers can request `?blocks=1` to inspect them. The public list and detail return `category` (nullable) and `tags` (an array of names). Renaming a term does not alter an existing submission or the live article. Save and submit a new revision to publish those changes.
 
+### Permalinks, translations and feeds {#permalinks}
+
+Set `APP_URL` in `.env` to the public site URL. A published article keeps its address, such as `/blog/7`, even when its title changes. The detail page uses [Head](head.md) to render a canonical URL and `BlogPosting` structured data. Search, locale and comment parameters do not affect the canonical URL.
+
+To preserve a previous slug or link translated articles, add the following settings to `.env`. Refresh cached configuration and restart long-running processes after changes.
+
+```dotenv
+BLOG_ALIASES='{"first-post":7}'
+BLOG_TRANSLATIONS='[{"en":7,"zh-Hans":8}]'
+```
+
+- While article 7 is public, `/blog/first-post` redirects to `/blog/7` with HTTP 301. Slugs may contain up to 160 ASCII letters, digits, hyphens and underscores, including at least one letter. External URLs are invalid.
+- Map 2 to 64 canonical language tags per group to distinct articles. Each article can appear only once. When two or more articles are public, each lists all public members of the group, including itself, with `hreflang`. Write and publish each translation separately.
+- Submit `/blog/sitemap.xml` to search engines. Above 1,000 articles it returns an index with up to 50,000 pages of 1,000 entries each. Subscribe to `/blog/feed.xml` for the latest 20 published articles and their available summaries in RSS 2.0.
+
+These endpoints read published revisions directly and send `Cache-Control: no-store`. After withdrawal, both the numeric address and the old slug return 404. The article disappears from the sitemap, language links and feed. Copies already downloaded by external readers cannot be recalled.
+
 ### Search published articles {#search}
 
 Enter a phrase on `/blog` or request `/blog?search=camera&page=1`. With the public API enabled, `/api/v1/articles?search=camera&page=1` uses the same filter and pagination. Results match a substring of the title, summary or body and appear newest first. A blank term clears the filter. Both `%` and `_` match literally. Arrays and terms longer than 100 characters return 422.

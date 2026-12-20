@@ -6552,6 +6552,7 @@ version = "0.0.0"
 dependencies = [
  "openrust-admin",
  "openrust-framework",
+ "quick-xml",
  "serde_json",
 ]
 
