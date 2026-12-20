@@ -428,3 +428,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-identifiers --source target/tmp/admin-identifiers/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_identifiers -- --test-threads=1
 ```
+
+## Admin 私有媒体与存储切换
+
+复用私有 SeaweedFS、SQLite 和三个真实应用进程，其中一个节点缺少存储桶配置。通过实际上传、无签名读取、头像及品牌引用、跨盘裁剪、迁移回滚和清理重试验证对象归属。使用 Docker 和支持 AWS 签名的 curl，所有凭据临时生成。
+
+```sh
+./scripts/check --workflow admin-storage --source target/tmp/admin-storage/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_storage -- --test-threads=1
+```
