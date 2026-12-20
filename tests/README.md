@@ -305,3 +305,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 ```
 
 只复跑某组可在 `--test external_drivers` 后、参数分隔符前加 `pay::` 或 `moderation::`。完整验收需两组均通过。
+
+同一目标的 `recovery::` 覆盖审核任务恢复，在三种数据库上分别使用数据库队列和临时 Redis 8。运行前还需本地 `redis:8` 镜像。测试只在独占夹具中删除待处理消息、推进租约与重放载荷，保留实际调度器与独立 Worker。完整运行时不加过滤器。

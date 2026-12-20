@@ -17,10 +17,14 @@ use std::{
     process::Command,
 };
 
+#[path = "../../support/redis_service.rs"]
+mod cache;
 #[path = "external_drivers/moderation.rs"]
 mod moderation;
 #[path = "external_drivers/pay.rs"]
 mod pay;
+#[path = "external_drivers/recovery.rs"]
+mod recovery;
 
 fn binary() -> PathBuf {
     let records = artifacts::build(&[

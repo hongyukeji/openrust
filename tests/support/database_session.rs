@@ -109,6 +109,32 @@ impl Database {
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
         };
+        self.execute_external(id, sql)
+    }
+
+    /// 只对本夹具分配的临时库注入故障，禁止多条语句和创建缺失文件。
+    pub fn fixture_write(&self, sql: &str) {
+        assert!(
+            !sql.contains(';')
+                && !sql.contains('\n')
+                && ["INSERT INTO ", "UPDATE ", "DELETE FROM "]
+                    .iter()
+                    .any(|prefix| sql.starts_with(prefix)),
+            "夹具只允许一条 DML 语句"
+        );
+        if let Some((id, _)) = &self.external {
+            self.execute_external(id, sql);
+        } else {
+            let conn = rusqlite::Connection::open_with_flags(
+                &self.database,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            )
+            .unwrap();
+            conn.execute(sql, []).unwrap();
+        }
+    }
+
+    fn execute_external(&self, id: &str, sql: &str) -> Vec<String> {
         let script = if self.driver == "pgsql" {
             r#"PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1""#
         } else {
@@ -131,4 +157,12 @@ impl Database {
             .map(str::to_owned)
             .collect()
     }
+}
+
+#[test]
+#[should_panic(expected = "夹具只允许一条 DML 语句")]
+fn rejects_multiple_fixture_statements_before_execution() {
+    let scratch = Scratch::new("write-guard");
+    let db = Database::new("sqlite", scratch.path());
+    db.fixture_write("DELETE FROM jobs; DELETE FROM failed_jobs");
 }
