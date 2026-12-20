@@ -8,6 +8,8 @@
 
 在 `forum-boards` 维护版块树。把 `forum.board.assign` 和 `forum.board.remove` 分配给版块管理员。版主需要明确的版块授权和 `forum.moderation.view_any`，父版授权不传递给子版。作者使用 `forum.topic.post`，携带 `board_id` 和草稿版本发帖。已关闭版块拒绝新帖。发帖后不能通过编辑或删除草稿绕过版主管理。在 `forum-moderation` 分别授予 `lock`、`unlock`、`move`。移动时需同时具备来源和目标版块权限，移动后保留锁定状态。勾选了无权操作的主题会整批回滚。
 
+授予 `forum.board.view_any` 和 `forum.board.fields.moderator_ids.read` 后，可以在版块管理中按在任版主筛选。`GET /forum-boards/options/moderator_ids?filter=1&search=Lee` 返回候选。用 `GET /forum-boards?related[moderator_ids]=2` 查看直接分配给成员 2 的版块。添加 `tree=1` 后，`data` 保留完整可见目录，`matched_ids` 只含直接匹配的编号。上级版块用于定位，不表示该成员拥有上级版块权限。请通过分配和移除动作变更版主。
+
 ## 浏览版块与主题 {#reading}
 
 升级已有论坛后先执行 `./artisan module:migrate Forum --force`，既有版块默认不锁定。打开 `/forum` 浏览分区，进入 `/forum/boards/{board}` 查看子版和主题，在 `/forum/topics/{topic}` 阅读正文和回复。无需 JavaScript。子版按排序值和编号每页 30 个，主题每页 20 条，置顶在前，各组按编号倒序，回复按楼层每页 30 条。使用页面上的翻页链接继续。

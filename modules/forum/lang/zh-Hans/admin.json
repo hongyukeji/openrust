@@ -48,7 +48,8 @@
       "parent_id": "上级版块",
       "visibility": "访问范围",
       "locked": "锁定发帖与回复",
-      "review_required": "先审后发"
+      "review_required": "先审后发",
+      "moderator_ids": "版主"
     },
     "options": {
       "visibility": {

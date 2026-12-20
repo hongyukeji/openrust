@@ -7,7 +7,7 @@
 
 [子项及联验条件](../plans/forum.md#items) · [四模块进度](../todo.md#module-progress)。版本列指向对应批次的验收记录，可能是验证基线。原记录保留命令、夹具、结果与未验范围。仅认领记录明确覆盖的操作，不把单项通过外推到整页。新增结果记录源码版本、角色和输入、命令与退出码、拒绝结果、持久化及跨进程证据，未验项不能勾选。
 
-复跑从仓库根用 `./scripts/check --workflow forum-acceptance --source target/tmp/forum-acceptance/src --` 加具体命令。先在隔离源码 `cargo build --locked --features admin,blog,forum`，纯 API 用 `blog,forum`。主要入口为 `python3 -B modules/forum/tests/moderation.py <应用> <驱动>`。三库分别用隔离 SQLite 与 `scripts/fixtures/` 的 MySQL、PostgreSQL 临时容器。附加选项、环境和历史测试路径按证据链接核对。功能通过只摘录已有成功记录，本次索引校验没有重跑全部历史功能。
+复跑从仓库根用 `./scripts/check --workflow forum-acceptance --source target/tmp/forum-acceptance/src --` 加具体命令。先在隔离源码 `cargo build --locked --features admin,blog,forum`，纯 API 用 `blog,forum`。当前入口为 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。三库分别用隔离 SQLite 与 `scripts/fixtures/` 的 MySQL、PostgreSQL 临时容器。附加选项、环境和历史测试路径按证据链接核对。功能通过只摘录已有成功记录，本次索引校验没有重跑全部历史功能。
 
 ### [FORUM-01 B06 · 版块管理](../plans/forum.md#forum-01-01)
 
@@ -17,6 +17,8 @@
 | FORUM-01.02 | 授权版块隔离 | 功能通过 | [`00b14577c` 实测](admin.md#forum-moderation) |
 | FORUM-01.03 | 子版和移动授权 | 功能通过 | [`0c33cd1c7` 实测](admin.md#forum-directory) |
 | FORUM-01.04 | 版块锁定 | 功能通过 | [`0c33cd1c7` 实测](admin.md#forum-directory) |
+
+B06 横向联验通过[按版主筛选与写权限隔离](admin.md#forum-board-filter)，不重复计入子项。
 
 ### [FORUM-01 B07 · 主题管理](../plans/forum.md#forum-01-05)
 

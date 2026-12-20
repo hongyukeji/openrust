@@ -444,6 +444,9 @@ fn selects<R: Resource>(
     fields: impl IntoIterator<Item = &'static crate::RelationSelect>,
 ) {
     for field in fields {
+        if field.filter_only {
+            continue;
+        }
         let mut prop = if field.many() {
             json!({"type":"array","items":{"type":"integer","minimum":1},"maxItems":field.max(),"uniqueItems":true})
         } else {
@@ -656,6 +659,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
         true,
     );
     paths[&path]["get"]["parameters"] = json!(params);
+    if R::TREE.is_some() && R::SELECTS.iter().any(|s| s.filter_only) {
+        paths[&path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
+            ["matched_ids"] = json!({"type":"array","items":{"type":"integer"},"description":"使用 tree=1 和关联筛选时，列出直接匹配的编号。data 仍返回当前可见的完整目录。"});
+    }
     paths[&item]["parameters"] = json!([record]);
     paths[&item]["get"] = operation(&ability("view"), "200", read(R::detail()), false);
     let option = json!({"type":"object","required":["id","label"],"properties":{"id":{"type":"integer","minimum":1},"label":{"type":"string"}}});
@@ -694,7 +701,11 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
         if field.filterable
             && let Some(params) = list["parameters"].as_array_mut()
         {
-            params.push(query("filter", json!({"type":"integer","enum":[1]})));
+            let mut filter = query("filter", json!({"type":"integer","enum":[1]}));
+            if field.filter_only {
+                filter["required"] = json!(true);
+            }
+            params.push(filter);
         }
         if field.hierarchical()
             && let Some(params) = list["parameters"].as_array_mut()
@@ -703,7 +714,9 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
         }
         list["x-related-ability"] = json!(field.ability());
         paths[format!("{path}/options/{}", field.name)]["get"] = list;
-        labels["properties"][field.name] = json!({"type":"array","items":option});
+        if !field.filter_only {
+            labels["properties"][field.name] = json!({"type":"array","items":option});
+        }
     }
     let show = &mut paths[&item]["get"];
     let properties =

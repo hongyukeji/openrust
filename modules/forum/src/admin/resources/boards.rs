@@ -2,6 +2,21 @@ use openrust::{database::query::Builder, http::HttpError, support::facades::Db};
 use openrust_admin::{Action, Block, Field, FieldType, Operation, Resource, Tree};
 use serde_json::Value;
 
+// 只提供已在任的版主候选，没有独立管理入口。字段权限控制姓名和筛选条件的可见性。
+struct ModeratorChoice;
+impl Resource for ModeratorChoice {
+    const PATH: &'static str = "forum-moderator-options";
+    const ABILITY: &'static str = "forum.board";
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "编号").kind(FieldType::Integer),
+        Field::new("name", "姓名"),
+    ];
+    fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        let mut assigned = Db::table("forum_moderators")?.select(["user_id"]);
+        Ok(Db::table("users")?.where_in_sub("id", &mut assigned)?)
+    }
+}
+
 pub(super) struct Boards;
 const MEMBER: &[Field] = &[Field::new("user_id", "用户编号")
     .kind(FieldType::Integer)
@@ -14,6 +29,20 @@ impl Resource for Boards {
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const TRANSLATIONS: Option<&'static str> = Some("forum::admin.boards");
     const SEARCH: &'static [&'static str] = &["name"];
+    const PROTECTED_FIELDS: &'static [&'static str] = &["moderator_ids"];
+    const SELECTS: &'static [openrust_admin::RelationSelect] =
+        &[openrust_admin::RelationSelect::new::<ModeratorChoice>(
+            "moderator_ids",
+            "版主",
+            "name",
+            openrust_admin::Link::BelongsToMany {
+                table: "forum_moderators",
+                parent: "board_id",
+                related: "user_id",
+                max: 1,
+            },
+        )
+        .filter_only()];
     const TREE: Option<Tree> =
         Some(Tree::new("forum_boards", "parent_id", "name").sortable("position"));
     const FIELDS: &'static [Field] = &[

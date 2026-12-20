@@ -1477,7 +1477,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             if action == "write"
                 && !form.iter().any(|f| f.name == name)
                 && !R::HAS_MANY.iter().any(|r| r.name == name)
-                && !R::SELECTS.iter().any(|r| r.name == name)
+                && !R::SELECTS.iter().any(|r| r.name == name && !r.filter_only)
             {
                 continue;
             }
@@ -2556,15 +2556,28 @@ fn list<R: Resource>(
             let total = rows.len() as u64;
             let mut data = crate::relation::project::<R>(&user, rows, &grid).await?;
             display::<R>(&mut data, &grid);
-            return Response::json(
-                StatusCode::OK,
-                ApiResult::success(data).with_meta(PageMeta {
-                    page: 1,
-                    per_page: total.max(1),
-                    total,
-                    total_pages: u64::from(total > 0),
-                }),
-            );
+            let mut response = ApiResult::success(data).with_meta(PageMeta {
+                page: 1,
+                per_page: total.max(1),
+                total,
+                total_pages: u64::from(total > 0),
+            });
+            // 编辑、排序和补全祖先需要完整的可见树。另取直接匹配的主键，不逐行加载关联。
+            if let Some(related) = params.get("related")
+                && R::SELECTS.iter().any(|s| s.filter_only)
+            {
+                let ids =
+                    select::filter::<R>(scoped::<R>(&user, operation)?, related, &user, &access)?
+                        .select(["id"])
+                        .order_by("id")
+                        .get_rows()
+                        .await?
+                        .iter()
+                        .map(|r| r.try_get::<i64>("id"))
+                        .collect::<Result<Vec<_>, _>>()?;
+                response = response.with_field("matched_ids", json!(ids));
+            }
+            return Response::json(StatusCode::OK, response);
         }
         let (page, per_page, offset) = pagination(&params)?;
         let mut query = listing::<R>(query, &params, &grid, &user, &access)?;

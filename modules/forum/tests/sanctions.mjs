@@ -8,6 +8,32 @@ export async function sanctions({reader,writer,alice,bob,draft,guest,find,origin
     const id=await create('Review board')
     const other=await create('Separate board')
     await action(reader,board,id,1,'assign',{user_id:2})
+    // B06 只查询在任版主，不把关系表变成普通表单可写字段。
+    const filter='related[moderator_ids]='
+    const options=board+'/options/moderator_ids'
+    const schema=(await reader.send('GET','schemas/'+board,undefined,200)).data
+    const selector=schema.selects.find(s=>s.name==='moderator_ids')
+    assert.equal(selector.writable,false)
+    assert.equal(selector.filterable,true)
+    await reader.send('GET',options,undefined,403)
+    await bob.send('GET',options+'?filter=1',undefined,403)
+    await bob.send('GET',board+'?tree=1&'+filter+'2',undefined,422)
+    await reader.send('GET',board+'?tree=1&'+filter+'0',undefined,422)
+    const members=(await reader.send('GET',options+'?filter=1&search=alice',undefined,200)).data
+    assert.deepEqual(members,[{id:2,label:'alice'}])
+    assert.deepEqual((await reader.send('GET',options+'?filter=1&id=1',undefined,200)).data,[])
+    await reader.send('PATCH',board+'/'+id,{versions:{[id]:2},moderator_ids:[]},403)
+    const filtered=(await reader.send('GET',board+'?'+filter+'2&per_page=100',undefined,200)).data
+    assert(filtered.some(r=>r.id===id)&&!filtered.some(r=>r.id===other))
+    const tree=await reader.send('GET',board+'?tree=1&'+filter+'2',undefined,200)
+    assert(tree.data.some(r=>r.id===other))
+    assert.deepEqual(tree.matched_ids,filtered.map(r=>r.id).sort((a,b)=>a-b))
+    assert.deepEqual((await reader.send('GET',board+'?tree=1&'+filter+'1',undefined,200)).matched_ids,[])
+    await reader.page.goto(origin+'/admin/forum-boards?locale=en&'+filter+'2')
+    await reader.page.locator('.ant-table-tbody').getByText('Review board',{exact:true}).first().waitFor()
+    assert.equal(await reader.page.locator('.ant-table-tbody').getByText('Separate board',{exact:true}).count(),0)
+    assert(await reader.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    console.log('Board moderator selector, protected filter, tree, URL and write rejection PASS')
     const token=async who=>(await (await who.page.request.get(origin+'/api/admin/v1/session')).json()).data.csrf_token
     async function post(who,path,form,status){
         const r=await who.page.request.post(replica+'/forum/'+path,{form:{...form,_token:await token(who)},headers:{Accept:'application/json'},maxRedirects:0})

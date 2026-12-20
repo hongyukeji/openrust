@@ -8,6 +8,8 @@
 
 在 `forum-boards` 維護版面樹。把 `forum.board.assign` 和 `forum.board.remove` 分配給版面管理員。版主需要明確的版面授權和 `forum.moderation.view_any`，父版授權不傳遞給子版。作者使用 `forum.topic.post`，攜帶 `board_id` 和草稿版本發佈。已關閉版面拒絕新主題。發佈後不能透過編輯或刪除草稿繞過版主管理。在 `forum-moderation` 分別授予 `lock`、`unlock`、`move`。移動時需同時具備來源和目標版面權限，移動後保留鎖定狀態。勾選了無權操作的主題會整批復原。
 
+授予 `forum.board.view_any` 和 `forum.board.fields.moderator_ids.read` 後，可以在版面管理中按現任版主篩選。`GET /forum-boards/options/moderator_ids?filter=1&search=Lee` 回傳候選。用 `GET /forum-boards?related[moderator_ids]=2` 查看直接分配給成員 2 的版面。加上 `tree=1` 後，`data` 保留完整可見目錄，`matched_ids` 只含直接符合的編號。上層版面用於定位，不代表該成員擁有上層版面權限。請透過分配和移除動作變更版主。
+
 ## 瀏覽版塊與主題 {#reading}
 
 升級既有論壇後先執行 `./artisan module:migrate Forum --force`，既有版塊預設不鎖定。開啟 `/forum` 瀏覽分區，進入 `/forum/boards/{board}` 查看子版和主題，在 `/forum/topics/{topic}` 閱讀正文與回覆。無需 JavaScript。子版按排序值與編號每頁 30 個，主題每頁 20 則，置頂在前，各組按編號倒序，回覆按樓層每頁 30 則。使用頁面上的換頁連結繼續。

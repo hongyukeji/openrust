@@ -45,6 +45,7 @@ pub struct RelationSelect {
     display: &'static str,
     tree: Option<super::Tree>,
     pub(crate) filterable: bool,
+    pub(crate) filter_only: bool,
     pub(crate) thumbnail: bool,
     permission: &'static str,
     scope: fn(&Value) -> Result<Builder<'static>, HttpError>,
@@ -70,6 +71,7 @@ impl RelationSelect {
             display,
             tree: T::TREE,
             filterable: false,
+            filter_only: false,
             thumbnail: false,
             permission: T::ABILITY,
             dependency: None,
@@ -109,6 +111,7 @@ impl RelationSelect {
             display: "name",
             tree: None,
             filterable: false,
+            filter_only: false,
             thumbnail: false,
             permission: "admin.media",
             dependency: None,
@@ -139,6 +142,12 @@ impl RelationSelect {
     pub const fn filterable(mut self) -> Self {
         self.filterable = true;
         self
+    }
+
+    /// 只查询多对多关系。关联的增删由所属业务动作负责，普通资源表单无权改动。
+    pub const fn filter_only(mut self) -> Self {
+        self.filter_only = true;
+        self.filterable()
     }
 
     /// 依据前面已登记的单选关联限制候选。目标列必须是目标列表中公开的整数列。
@@ -571,7 +580,8 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
                             && matches!(p.link, Link::BelongsTo)
                     })
             })
-            && (!s.filterable || R::TREE.is_none())
+            && (!s.filter_only || matches!(s.link, Link::BelongsToMany { .. }))
+            && (!s.filterable || s.filter_only || R::TREE.is_none())
             && (!s.thumbnail
                 || (R::TREE.is_none()
                     && matches!(
@@ -628,6 +638,9 @@ pub(super) async fn restrict<R: Resource>(
         access.media_upload = gate.allows("admin.media.upload", &[]).await?;
     }
     for s in R::SELECTS {
+        if s.filter_only {
+            access.readonly.insert(s.name);
+        }
         if !gate.allows(&s.ability(), &[]).await? {
             access.hidden.insert(s.name);
             access.readonly.insert(s.name);
@@ -853,6 +866,9 @@ pub(super) fn extract<R: Resource>(
 ) -> Result<(), HttpError> {
     for s in R::SELECTS {
         if let Some(value) = data.as_object_mut().and_then(|o| o.remove(s.name)) {
+            if s.filter_only {
+                return Err(error(s.name));
+            }
             s.parse(&value)?;
             relations[s.name] = value;
         }
@@ -950,6 +966,9 @@ pub(super) async fn prepare<R: Resource>(
         let Some(data) = input.get(s.name) else {
             continue;
         };
+        if s.filter_only {
+            return Err(error(s.name));
+        }
         let ids = s.parse(data)?;
         let target = match s.link {
             Link::BelongsTo => {
@@ -1049,6 +1068,9 @@ pub(super) async fn save(
 
 pub(super) async fn detach<R: Resource>(db: &Connection, parent_id: i64) -> Result<(), HttpError> {
     for s in R::SELECTS {
+        if s.filter_only {
+            continue;
+        }
         if matches!(s.link, Link::Media { .. }) {
             db.table(MEDIA_REFS)
                 .r#where("settings_group", "=", slot(R::PATH, s.name, parent_id))
@@ -1131,7 +1153,7 @@ pub(super) async fn load<R: Resource>(
 ) -> Result<Value, HttpError> {
     let mut options = json!({});
     for s in R::SELECTS {
-        if access.hidden.contains(s.name) {
+        if s.filter_only || access.hidden.contains(s.name) {
             continue;
         }
         if let Some((source, _)) = s.dependency

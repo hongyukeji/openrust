@@ -6,6 +6,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 B06 按在任版主筛选 {#forum-board-filter}
+
+基线 `89beba4c2` 加本批。Admin 复用多对多候选、查询和字段权限，`RelationSelect::filter_only()` 只允许筛选，不参与普通资源写入和删除解绑。Forum 以独立动作校验版主任免。B06 的树查询保留整棵授权范围内的目录，另取一次符合条件的主键，供客户端定位匹配项。横向联验不增加独立子项。
+
+- 在 `target/tmp/admin-relations/host143` 通过 `admin-forum-final` 守卫执行 `npm --prefix vendor/openrust-admin/resources/js run build`、`cargo build --locked -p openrust --features admin,blog,cms,forum` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL、PostgreSQL 两进程实测。OpenAPI 列出 related 条件，新增表单无该属性。管理员可选在任 alice，未任命用户无候选。按编号筛选列表与树的直接命中相同，390px 浏览器从 URL 打开只看到目标版块，没有横向溢出。非筛选候选请求、缺字段权的候选和普通编辑提交任命均 403，隐藏筛选和零编号 422。后续版主仍能处理案件。
+- 同组 `admin_links` 30/30（含暗色 45 页双视口和登录 18 种语言）、`admin_navigation sidebar_and_tabs`、`cargo test --locked -p openrust-admin` 68 项通过、3 项手工用例未跑、嵌套测试格式及严格 Clippy、全仓 `--final-checks`，以及独立文档工作流的三语五章、根与子路径桌面和窄屏核对退出 0。日志 `target/tmp/admin-relations/{ui245,dev245,matrix245,links245,nav245,admin245,nested-merged245,strict-merged245,docs245}.log`。未验真机触控和跨物理主机部署。
+
 ## 2026-12-21 FORUM-03.04～08 版块处分与申诉 {#forum-appeals}
 
 基线 `181d94074` 加本批。参考 [Discourse 成员管理](https://meta.discourse.org/t/discourse-moderation-guide-part-2-managing-users/406265)的禁言及暂停使用区分。OpenRust 的权限按实际版块分配，处分不继承到子版，保留独立申诉入口。复用已结案的举报、Admin 资源动作、版本和事务，020015 按案件保存期限、复核和解除记录。成员是否受限在请求时计算，不依赖缓存或定时器。

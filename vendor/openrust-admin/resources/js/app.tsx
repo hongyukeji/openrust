@@ -64,7 +64,7 @@ type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; queued?:boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
-type Result<T> = { data: T; menu_depth?:number; related?:Related; blocks?:PageBlock[]; next_block_cursor?:string; history?:AuditEntry[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
+type Result<T> = { data: T; matched_ids?:number[]; menu_depth?:number; related?:Related; blocks?:PageBlock[]; next_block_cursor?:string; history?:AuditEntry[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 function BrandMark(){
@@ -296,11 +296,13 @@ function listState(schema:Schema, grid:Field[]) {
 }
 
 type Branch = Row & { children?:Branch[] }
-function treeRows(rows:Row[],tree:NonNullable<Schema['tree']>,term:string,query:URLSearchParams){
+function treeRows(rows:Row[],tree:NonNullable<Schema['tree']>,term:string,query:URLSearchParams,matchedIds?:number[]){
+    const matched=matchedIds && new Set(matchedIds)
     const filters=Array.from(query.entries()).filter(([key])=>key.startsWith('filter['))
     const nodes=new Map<number,Branch>(rows.map(row=>[row.id,{...row}]))
     const visible=new Set<number>()
     for(const row of rows){
+        if(matched&&!matched.has(row.id))continue
         if(filters.some(([key,value])=>String(row[key.slice(7,-1)])!==value))continue
         if(term&&!String(row[tree.label]).toLowerCase().includes(term.toLowerCase()))continue
         let node=nodes.get(row.id)
@@ -1070,7 +1072,9 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
                 }
                 setExportQuery(undefined)
                 if(tree){
-                    const {data}=await request<Row[]>(`${resource}?tree=1`)
+                    const params=new URLSearchParams({tree:'1'})
+                    for(const key of relationKeys(schema))if(filters[key])params.set(key,String(filters[key]))
+                    const {data,matched_ids}=await request<Row[]>(`${resource}?${params}`)
                     if(serial===sequence.current){
                         setExportQuery(subset.toString())
                         setCategories(data)
@@ -1079,7 +1083,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
                         query.forEach((value,key)=>{if(key!=='page'&&key!=='per_page')url.searchParams.set(key,value)})
                         history.replaceState({...history.state,adminGrid:resource},'',url)
                     }
-                    return {data:treeRows(data,tree,String(searchTerm??'').trim(),query),success:true}
+                    return {data:treeRows(data,tree,String(searchTerm??'').trim(),query,matched_ids),success:true}
                 }
                 const result = await request<Row[]>(resource+(trashed?'/trash':'')+'?'+query)
                 if (serial === sequence.current) {

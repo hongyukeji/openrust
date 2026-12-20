@@ -404,6 +404,23 @@ fn verify(driver: &'static str) {
             .is_none()
     );
     assert!(spec["/forum-moderation/bulk/lock"].get("post").is_some());
+    assert!(
+        spec["/forum-boards"]["get"]["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["name"] == "related[moderator_ids]")
+    );
+    assert_eq!(
+        spec["/forum-boards/options/moderator_ids"]["get"]["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "filter")
+            .unwrap()["required"],
+        true
+    );
+    assert!(spec["/forum-boards"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"].as_object().unwrap().get("moderator_ids").is_none());
     host.db
         .fixture_write(&site::ACCOUNT.replace("'Fixture'", "'Admin'"));
     for name in ["alice", "bob", "editor"] {
@@ -497,6 +514,13 @@ fn verify(driver: &'static str) {
         "forum.appeal",
         &["view_any", "view", "release", "uphold"],
         &[2, 3, 4],
+    );
+    grant(
+        &mut admin,
+        "Board reader",
+        "forum.board",
+        &["view_any"],
+        &[3],
     );
     let mut alice = Session::login(&first, "alice");
     let mut bob = Session::login(&second, "bob");

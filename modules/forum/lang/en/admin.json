@@ -48,7 +48,8 @@
       "parent_id": "Parent board",
       "visibility": "Visibility",
       "locked": "Lock posts and replies",
-      "review_required": "Review before publishing"
+      "review_required": "Review before publishing",
+      "moderator_ids": "Moderator"
     },
     "options": {
       "visibility": {
