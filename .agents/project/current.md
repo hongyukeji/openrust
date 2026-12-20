@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-20 [CMS 专项](plans/cms.md)已正式开工，[前置调研](audits/cms.md#research)已核对。先按[十四项必验清单](todo.md#cms)验证默认关闭和可选装配，通用能力用博客和论坛，Shop 仅保留第三方接入回归。
+2026-12-20 [CMS 专项](plans/cms.md)已正式开工，[前置调研](audits/cms.md#research)已核对。按[十四类、五十项独立待办](todo.md#cms)实施，先验证默认关闭和可选装配。[性能、恢复和外部扩展](plans/cms.md#quality)另验，通用能力用博客和论坛，Shop 仅保留第三方接入回归。
 
 2026-12-20 Admin 按[模块化计划](plans/admin.md)分批交付。[R1 骨架与首装工程复核](audits/admin.md#r1-start)通过，R2 已验[生成客户端登录与退出](audits/admin.md#typed-session)和[私有文件](audits/admin.md#typed-media)，已验[生成器外键只读](audits/admin.md#foreign-columns)，继续补内置接口，见[独立客户端多级菜单](audits/admin.md#typed-navigation)、[角色授权](audits/admin.md#typed-roles)、[错误与批量退回](audits/admin.md#typed-errors)、[跨子域会话](audits/admin.md#admin-spa)、[生成边界](audits/admin.md#generator-boundaries)、[成员目录](audits/admin.md#member-client)、[分组](audits/admin.md#group-client)、[批量删除](audits/admin.md#bulk-delete)、[令牌授权交集](audits/admin.md#resource-token)、[组织和字典客户端](audits/admin.md#typed-dictionaries)、[博客令牌与双端](audits/admin.md#blog-token)、[资源 CSV](audits/admin.md#resource-csv)和[收件箱与审计](audits/admin.md#typed-inbox)。[主子表、关联和界面验收索引](plans/admin-contract.md)记录各项结果。最近通过[送审、退回和重提](audits/admin.md#blog-submission)、[发布、换版和撤稿](audits/admin.md#blog-publication)、[分类标签快照](audits/admin.md#blog-labels)、[预约及改期](audits/admin.md#blog-schedule)、[访客 API](audits/admin.md#blog-visitor)、[审核站内信](audits/admin.md#blog-notices)、[版块与版主](audits/admin.md#forum-moderation)和[并发楼层及引用](audits/admin.md#forum-replies)。继续完善控件、生成器和动作反馈，再依[待办](todo.md#管理后台与应用分支计划)推进团队权限、完整博客和论坛流程。用户现场验收仍未通过，其他工作线的暂停安排不变。
 
