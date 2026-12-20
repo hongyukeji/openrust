@@ -482,6 +482,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }
     const defaults=fieldDefaults(schema.writable.map(field))
     if(tree)defaults[tree.parent]=panel?.parent??0
+    const mediaPolicy=useUploadPolicy(!!panel&&panel.mode!=='view'&&!!schema.selects?.some(f=>f.upload))
+    async function attach(file:File) {
+        const data=new FormData()
+        data.append('file',file)
+        setSaving(true)
+        try{return (await request<{id:number}>('media','POST',data)).data.id}
+        finally{setSaving(false)}
+    }
     function details(row?:Row,related?:Related) {
         const sections=schema.detail_sections??[]
         const grouped=new Set(sections.flatMap(section=>section.fields))
@@ -492,7 +500,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         const remaining=fields.filter(item=>!grouped.has(item.key))
         if(remaining.length)controls.set('remaining-fields',<Descriptions key="remaining-fields" column={1} items={remaining}/>)
         for(const f of schema.selects??[])if(related?.[f.name])
-            controls.set(f.name,<Relations key={f.name} fields={[f]} related={related} resource={resource} request={request} mode="view"/>)
+            controls.set(f.name,<Relations media={{base:api}} key={f.name} fields={[f]} related={related} resource={resource} request={request} mode="view"/>)
         for(const table of schema.children??[])
             controls.set(table.name,<ChildDetails key={table.name} table={table} data={row?.[table.name]}/>)
         return <DetailSections sections={sections} controls={controls}/>
@@ -508,7 +516,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         for(const item of schema.selects??[]) {
             if(current.mode!=='create'&&!current.related?.[item.name])continue
             if(current.mode==='create'&&!item.writable)continue
-            controls.set(item.name,<Relations key={item.name} fields={[item]} related={current.related} resource={resource} request={request} mode={current.mode}/>)
+            controls.set(item.name,<Relations media={{base:api,policy:mediaPolicy.forType,upload:attach}} key={item.name} fields={[item]} related={current.related} resource={resource} request={request} mode={current.mode}/>)
         }
         for(const table of schema.children??[]) {
             if(!table.writable && current.mode==='create')continue
@@ -551,6 +559,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         if(errorFields.length)requestAnimationFrame(()=>form.scrollToField(errorFields[0].name,{block:'center',focus:true}))
     }} onValuesChange={()=>{markEdited(true)}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
         onFinish={values => {
+            if(saving)return
             const next=submitTo.current
             submitTo.current='return'
             const changes=formPayload(values,schema.fields,schema.form)
@@ -1676,9 +1685,14 @@ function useUploadPolicy(enabled:boolean,images=false){
         request<{extensions:string[];max_kib:number}>('media/policy').then(({data})=>{if(active)setPolicy(data)}).catch(()=>{if(active)setPolicy(undefined)})
         return ()=>{active=false}
     },[enabled])
-    const accept=policy?.extensions.filter(e=>!images||e!=='pdf').map(e=>'.'+e).join(',')
-    const hint=policy?`${accept} · ≤ ${policy.max_kib} KiB`:''
-    return {accept,hint,check:(file:File)=>{if(policy&&file.size>policy.max_kib*1024)throw new Error(hint)}}
+    function forType(imageOnly:boolean){
+        const accept=policy?.extensions.filter(e=>!imageOnly||e!=='pdf').map(e=>'.'+e).join(',')
+        const hint=policy?`${accept} · ≤ ${policy.max_kib} KiB`:''
+        return {accept,hint,check:(file:File)=>{
+            if(!policy||file.size>policy.max_kib*1024||!accept?.split(',').some(ext=>ext&&file.name.toLowerCase().endsWith(ext)))throw new Error(hint)
+        }}
+    }
+    return {...forType(images),forType}
 }
 function PublicImage({value='',onChange,abilities,editable,id,avatar}:{value?:string;onChange?:(v:string)=>void;abilities:string[];editable:boolean;id?:string;avatar?:number}){
     const [open,setOpen]=useState(false)

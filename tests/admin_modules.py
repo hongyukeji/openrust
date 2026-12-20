@@ -1,5 +1,8 @@
 """在隔离宿主验证模块命令、模块迁移范围和生成器写入位置。"""
+import base64
+import json
 import os
+import urllib.request
 from pathlib import Path
 import shutil
 import sqlite3
@@ -50,9 +53,22 @@ def shop_http(root, binary, env, db, call):
         options = 'products/options/tag_ids'
         labels = [dict(id=tag,label='Kitchen')]
         assert client.call(options)['data'] == labels
-        cup = dict(title='  茶杯  ',stock=2,variants=[dict(sku='Blue',price=990)],tag_ids=[tag])
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        def upload(name):
+            body = (f'--shop\r\nContent-Disposition: form-data; name="file"; filename="{name}.png"\r\n'
+                    'Content-Type: image/png\r\n\r\n').encode()+png+b'\r\n--shop--\r\n'
+            headers = {'Content-Type':'multipart/form-data; boundary=shop',
+                       'X-CSRF-TOKEN':client.token,'Accept':'application/json'}
+            with client.http.open(urllib.request.Request(client.base+'media',body,headers),timeout=5) as response:
+                assert response.status==201
+                return json.load(response)['data']['id']
+        front, back = upload('front'), upload('back')
+        cup = dict(gallery=[back,front],portrait=front,title='  茶杯  ',stock=2,variants=[dict(sku='Blue',price=990)],tag_ids=[tag])
         client.call('products','POST',dict(cup,tag_ids=[other]),422)
         client.call('products','POST',dict(cup,variants=cup['variants']+[dict(sku='Red',price=0)]),422)
+        for invalid in [dict(gallery=[front,front]),dict(gallery=[back,front,999]),dict(portrait=[front])]:
+            client.call('products','POST',dict(cup,**invalid),422)
+        assert all(not row['references'] for row in client.call('media')['data'])
         assert client.call('products')['meta']['total']==0
         record = client.call('products', 'POST', cup, 201)['data']['id']
         # 父编号相同，列排序规则也认为类型相同，但业务类型标识必须精确区分。
@@ -61,6 +77,9 @@ def shop_http(root, binary, env, db, call):
             assert connection.execute("SELECT COUNT(*) FROM shop_variants WHERE owner_type='product'").fetchone()==(2,)
         path = f'products/{record}'
         item = client.call(path)['data']
+        assert item['gallery']==[front,back] and item['portrait']==front
+        client.call(f'media/{back}','DELETE',expected=409)
+        client.call(f'branding/{front}',expected=404)
         assert item['title'] == '茶杯' and item['revision'] == 1
         assert [a['name'] for a in client.call('schemas/products')['data']['custom']]==['approve']
         client.call(path+'/actions/approve','POST',{'versions':{str(record):1}},403)
@@ -75,8 +94,9 @@ def shop_http(root, binary, env, db, call):
             connection.execute("DELETE FROM admin_role_permissions WHERE role_id=? AND ability='blog.tag.view_any'",(role,))
         client.call(options,expected=403)
         hidden = client.call(path)
-        assert 'tag_ids' not in hidden['data'] and 'related' not in hidden
-        assert not client.call('schemas/products')['data'].get('selects')
+        assert 'tag_ids' not in hidden['data'] and 'tag_ids' not in hidden['related']
+        assert set(hidden['related'])=={'gallery','portrait'}
+        assert [s['name'] for s in client.call('schemas/products')['data']['selects']]==['gallery','portrait']
         client.call(path,'PATCH',dict(versions={'2':1},tag_ids=[],variants=[]),403)
         with sqlite3.connect(db) as connection:
             connection.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES(?,'blog.tag.view_any')",(role,))
@@ -86,11 +106,15 @@ def shop_http(root, binary, env, db, call):
         client.call(path,'PATCH',dict(stock=999,versions={'2':1},variants=[dict(id=3,sku='Case',price=2)]),422)
         assert client.call(path)['data']==item
         assert low_stock() == '1'
-        client.call(path, 'PATCH', {'stock':20, 'versions':{str(record):1}})
+        client.call(path, 'PATCH', {'stock':20,'gallery':[front], 'versions':{str(record):1}})
         client.call(path, 'DELETE', {'versions':{str(record):1}}, 409)
         assert low_stock() == '0'
+        client.call(f'media/{back}','DELETE',expected=204)
+        client.call(f'media/{front}','DELETE',expected=409)
         client.call(path, 'DELETE', {'versions':{str(record):2}})
         assert client.call('products')['meta']['total'] == 0
+        client.call(f'media/{front}','DELETE',expected=204)
+        print('Shop multi-image and portrait limits, reuse, removal and release PASS')
     with sqlite3.connect(db) as connection:
         assert connection.execute("SELECT COUNT(*) FROM shop_product_tag").fetchone() == (0,)
         assert connection.execute("SELECT name FROM blog_tags ORDER BY id").fetchall() == [('External',),('Kitchen',)]

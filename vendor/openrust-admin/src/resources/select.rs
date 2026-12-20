@@ -14,8 +14,19 @@ use openrust::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+/// 使用媒体库已验证的类型和私有文件，不接收外部路径或公开 URL。
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    Image,
+    Avatar,
+    File,
+}
+
 #[derive(Clone, Copy)]
 pub enum Link {
+    /// 单项用可空编号，多项用无重复的编号数组。引用与媒体库共享删除保护。
+    Media { kind: MediaKind, max: usize },
     /// 可空外键，字段名与父表列名相同。
     BelongsTo,
     /// 只保存两个整数键的中间表。
@@ -34,7 +45,7 @@ pub struct RelationSelect {
     display: &'static str,
     tree: Option<super::Tree>,
     pub(crate) filterable: bool,
-    pub(crate) permission: &'static str,
+    permission: &'static str,
     scope: fn(&Value) -> Result<Builder<'static>, HttpError>,
     valid: fn(&str) -> bool,
 }
@@ -46,6 +57,9 @@ impl RelationSelect {
         display: &'static str,
         link: Link,
     ) -> Self {
+        if let Link::Media { kind, max } = link {
+            return Self::media(name, label, kind, max);
+        }
         Self {
             name,
             label,
@@ -66,6 +80,37 @@ impl RelationSelect {
             },
         }
     }
+    /// 从本人媒体库关联图片、头像或文件。最多 100 项，头像只允许单选。
+    pub const fn media(
+        name: &'static str,
+        label: &'static str,
+        kind: MediaKind,
+        max: usize,
+    ) -> Self {
+        Self {
+            name,
+            label,
+            link: Link::Media { kind, max },
+            display: "name",
+            tree: None,
+            filterable: false,
+            permission: "admin.media",
+            scope: match kind {
+                MediaKind::File => |actor| crate::media::owned(actor, false),
+                MediaKind::Image | MediaKind::Avatar => |actor| crate::media::owned(actor, true),
+            },
+            valid: |field| field == "name",
+        }
+    }
+
+    pub(crate) fn ability(&self) -> String {
+        if matches!(self.link, Link::Media { .. }) {
+            "admin.media.view".into()
+        } else {
+            format!("{}.view_any", self.permission)
+        }
+    }
+
     /// 允许按一个可见目标精确筛选。只读用户也能在授权范围内查询筛选候选。
     pub const fn filterable(mut self) -> Self {
         self.filterable = true;
@@ -76,20 +121,23 @@ impl RelationSelect {
         self.tree.is_some()
     }
 
-    fn max(&self) -> usize {
+    pub(crate) fn max(&self) -> usize {
         match self.link {
             Link::BelongsTo => 1,
-            Link::BelongsToMany { max, .. } => max,
+            Link::Media { max, .. } | Link::BelongsToMany { max, .. } => max,
         }
     }
-    fn many(&self) -> bool {
-        matches!(self.link, Link::BelongsToMany { .. })
+    pub(crate) fn many(&self) -> bool {
+        matches!(
+            self.link,
+            Link::BelongsToMany { .. } | Link::Media { max: 2.., .. }
+        )
     }
     fn parse(&self, input: &Value) -> Result<BTreeSet<i64>, HttpError> {
-        let values: &[Value] = match self.link {
-            Link::BelongsTo if input.is_null() => &[],
-            Link::BelongsTo => std::slice::from_ref(input),
-            _ => input
+        let values: &[Value] = match self.many() {
+            false if input.is_null() => &[],
+            false => std::slice::from_ref(input),
+            true => input
                 .as_array()
                 .filter(|v| v.len() <= self.max())
                 .ok_or_else(|| error(self.name))?,
@@ -142,19 +190,29 @@ impl RelationSelect {
         Ok(())
     }
 
-    async fn existing(&self, db: &Connection, parent_id: i64) -> Result<BTreeSet<i64>, HttpError> {
-        let Link::BelongsToMany {
-            table,
-            parent,
-            related,
-            ..
-        } = self.link
-        else {
-            return Ok(BTreeSet::new());
+    async fn existing<R: Resource>(
+        &self,
+        db: &Connection,
+        parent_id: i64,
+    ) -> Result<BTreeSet<i64>, HttpError> {
+        let (query, related) = match self.link {
+            Link::BelongsTo => return Ok(BTreeSet::new()),
+            Link::BelongsToMany {
+                table,
+                parent,
+                related,
+                ..
+            } => (db.table(table).r#where(parent, "=", parent_id), related),
+            Link::Media { .. } => (
+                db.table(MEDIA_REFS).r#where(
+                    "settings_group",
+                    "=",
+                    slot(R::PATH, self.name, parent_id),
+                ),
+                "media_id",
+            ),
         };
-        let rows = db
-            .table(table)
-            .r#where(parent, "=", parent_id)
+        let rows = query
             .select([related])
             .limit(self.max() as u64 + 1)
             .get_rows()
@@ -168,6 +226,13 @@ impl RelationSelect {
         }
         Ok(ids)
     }
+}
+
+const MEDIA_REFS: &str = "admin_media_references";
+
+// group 为一个资源、一条记录的一个字段，field_name 为媒体编号。两列沿用现有唯一索引。
+fn slot(path: &str, field: &str, id: i64) -> String {
+    format!("@r:{path}:{field}:{id}")
 }
 
 fn bindings(ids: &BTreeSet<i64>) -> Vec<openrust::database::Value> {
@@ -193,6 +258,17 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
             && valid(s.display)
             && (1..=100).contains(&s.max())
             && match s.link {
+                Link::Media { kind, max } => {
+                    !s.filterable
+                        && s.permission == "admin.media"
+                        && s.display == "name"
+                        && (!matches!(kind, MediaKind::Avatar) || max == 1)
+                        && R::PATH.len() + s.name.len() <= 76
+                        && !R::PATH
+                            .bytes()
+                            .chain(s.name.bytes())
+                            .any(|b| b.is_ascii_uppercase())
+                }
                 Link::BelongsTo => true,
                 Link::BelongsToMany {
                     table,
@@ -212,11 +288,14 @@ pub(super) async fn restrict<R: Resource>(
         return Ok(());
     }
     let gate = Gate::for_request(request).await?;
+    if R::SELECTS
+        .iter()
+        .any(|s| matches!(s.link, Link::Media { .. }))
+    {
+        access.media_upload = gate.allows("admin.media.upload", &[]).await?;
+    }
     for s in R::SELECTS {
-        if !gate
-            .allows(&format!("{}.view_any", s.permission), &[])
-            .await?
-        {
+        if !gate.allows(&s.ability(), &[]).await? {
             access.hidden.insert(s.name);
             access.readonly.insert(s.name);
         }
@@ -261,6 +340,7 @@ pub(super) fn filter<R: Resource>(
             return Err(super::invalid("connection"));
         }
         query = match select.link {
+            Link::Media { .. } => return Err(error("related")),
             Link::BelongsTo => query.where_in_sub(select.name, &mut visible)?,
             Link::BelongsToMany {
                 table,
@@ -412,10 +492,19 @@ pub(super) fn extract<R: Resource>(
 }
 
 /// 事务内只读一次已有成员，后续按差集更新，不重建未更改的中间表记录。
+enum Destination {
+    Table {
+        table: &'static str,
+        parent: &'static str,
+        related: &'static str,
+    },
+    Media {
+        path: &'static str,
+        field: &'static str,
+    },
+}
 pub(super) struct Pivot {
-    table: &'static str,
-    parent: &'static str,
-    related: &'static str,
+    target: Destination,
     add: Vec<i64>,
     remove: Vec<openrust::database::Value>,
 }
@@ -433,7 +522,7 @@ pub(super) async fn prepare<R: Resource>(
             continue;
         };
         let ids = s.parse(data)?;
-        match s.link {
+        let target = match s.link {
             Link::BelongsTo => {
                 let mut required = ids.clone();
                 if let Some(id) = id {
@@ -447,28 +536,34 @@ pub(super) async fn prepare<R: Resource>(
                 }
                 s.authorize(tx, user, &required).await?;
                 values = values.set(s.name, ids.first().copied());
+                continue;
             }
+            Link::Media { .. } => Destination::Media {
+                path: R::PATH,
+                field: s.name,
+            },
             Link::BelongsToMany {
                 table,
                 parent,
                 related,
                 ..
-            } => {
-                let current = match id {
-                    Some(id) => s.existing(tx.get_connection(), id).await?,
-                    None => BTreeSet::new(),
-                };
-                s.authorize(tx, user, &ids.union(&current).copied().collect())
-                    .await?;
-                changes.push(Pivot {
-                    table,
-                    parent,
-                    related,
-                    add: ids.difference(&current).copied().collect(),
-                    remove: current.difference(&ids).copied().map(Into::into).collect(),
-                });
-            }
-        }
+            } => Destination::Table {
+                table,
+                parent,
+                related,
+            },
+        };
+        let current = match id {
+            Some(id) => s.existing::<R>(tx.get_connection(), id).await?,
+            None => BTreeSet::new(),
+        };
+        s.authorize(tx, user, &ids.union(&current).copied().collect())
+            .await?;
+        changes.push(Pivot {
+            target,
+            add: ids.difference(&current).copied().collect(),
+            remove: current.difference(&ids).copied().map(Into::into).collect(),
+        });
     }
     Ok((values, changes))
 }
@@ -479,10 +574,28 @@ pub(super) async fn save(
     changes: Vec<Pivot>,
 ) -> Result<(), HttpError> {
     for change in changes {
+        let (table, parent, related, key) = match change.target {
+            Destination::Table {
+                table,
+                parent,
+                related,
+            } => (
+                table,
+                parent,
+                related,
+                openrust::database::Value::from(parent_id),
+            ),
+            Destination::Media { path, field } => (
+                MEDIA_REFS,
+                "settings_group",
+                "media_id",
+                slot(path, field, parent_id).into(),
+            ),
+        };
         if !change.remove.is_empty() {
-            db.table(change.table)
-                .r#where(change.parent, "=", parent_id)
-                .where_in(change.related, change.remove)
+            db.table(table)
+                .r#where(parent, "=", key.clone())
+                .where_in(related, change.remove)
                 .delete()
                 .await?;
         }
@@ -491,12 +604,15 @@ pub(super) async fn save(
                 .add
                 .into_iter()
                 .map(|id| {
-                    Values::new()
-                        .set(change.parent, parent_id)
-                        .set(change.related, id)
+                    let values = Values::new().set(parent, key.clone()).set(related, id);
+                    if matches!(change.target, Destination::Media { .. }) {
+                        values.set("field_name", id.to_string())
+                    } else {
+                        values
+                    }
                 })
                 .collect::<Vec<_>>();
-            db.table(change.table).insert_values(&added).await?;
+            db.table(table).insert_values(&added).await?;
         }
     }
     Ok(())
@@ -504,7 +620,12 @@ pub(super) async fn save(
 
 pub(super) async fn detach<R: Resource>(db: &Connection, parent_id: i64) -> Result<(), HttpError> {
     for s in R::SELECTS {
-        if let Link::BelongsToMany { table, parent, .. } = s.link {
+        if matches!(s.link, Link::Media { .. }) {
+            db.table(MEDIA_REFS)
+                .r#where("settings_group", "=", slot(R::PATH, s.name, parent_id))
+                .delete()
+                .await?;
+        } else if let Link::BelongsToMany { table, parent, .. } = s.link {
             db.table(table)
                 .r#where(parent, "=", parent_id)
                 .delete()
@@ -526,8 +647,8 @@ pub(super) async fn load<R: Resource>(
         if access.hidden.contains(s.name) {
             continue;
         }
-        let ids = if s.many() {
-            s.existing(db, row.try_get("id")?).await?
+        let ids = if !matches!(s.link, Link::BelongsTo) {
+            s.existing::<R>(db, row.try_get("id")?).await?
         } else {
             row.try_get::<Option<i64>>(s.name)?.into_iter().collect()
         };
@@ -555,7 +676,12 @@ pub(super) fn metadata<R: Resource>(access: &FieldAccess) -> Result<Vec<Value>, 
             Some(prefix) => translated(&format!("{prefix}.fields.{}", s.name), s.label)?,
             None => s.label.to_owned(),
         };
-        fields.push(json!({"name":s.name,"label":label,"many":s.many(),"tree":s.hierarchical(),"filterable":s.filterable,"max":s.max(),"writable":!access.readonly.contains(s.name)}));
+        let mut field = json!({"name":s.name,"label":label,"many":s.many(),"tree":s.hierarchical(),"filterable":s.filterable,"max":s.max(),"writable":!access.readonly.contains(s.name)});
+        if let Link::Media { kind, .. } = s.link {
+            field["media"] = json!(kind);
+            field["upload"] = json!(access.media_upload && !access.readonly.contains(s.name));
+        }
+        fields.push(field);
     }
     Ok(fields)
 }

@@ -9,7 +9,9 @@
       "summary": "Summary",
       "content": "Body",
       "category_id": "Category",
-      "tag_ids": "Tags"
+      "tag_ids": "Tags",
+      "cover_id": "Cover",
+      "attachment_ids": "Attachments"
     },
     "history": "Recent revisions",
     "actions": {
@@ -37,7 +39,8 @@
     },
     "sections": {
       "basics": "Article details",
-      "organize": "Categories and tags"
+      "organize": "Categories and tags",
+      "files": "Private media"
     }
   },
   "categories": {

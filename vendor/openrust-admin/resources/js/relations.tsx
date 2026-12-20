@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { Alert, Breadcrumb, Button, Descriptions, Form, Input, Modal, Select, Table, Tag, Tooltip } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Breadcrumb, Button, Descriptions, Form, Image, Input, Modal, Select, Table, Tag, Tooltip } from 'antd'
 import { RightOutlined, TableOutlined } from '@ant-design/icons'
-import { editorText, text, treeText } from './languages'
+import { editorText, moduleText, text, treeText } from './languages'
 
 type Choice = {id:number; label:string; has_children?:boolean}
 export type Related = Record<string, Choice[]>
-export type Relation = {name:string; label:string; many:boolean; tree?:boolean; filterable?:boolean; max:number; writable:boolean}
+type Media = {base:string; policy?:(images:boolean)=>{accept?:string;hint:string;check:(file:File)=>void}; upload?:(file:File)=>Promise<number>}
+export type Relation = {media?:'avatar'|'file'|'image'; upload?:boolean; name:string; label:string; many:boolean; tree?:boolean; filterable?:boolean; max:number; writable:boolean}
 type Request = (path:string)=>Promise<{data:Choice[]; meta?:{total:number}}>
 
 
@@ -19,7 +20,15 @@ export function RelationFilter({field, resource, request, value, onChange, id}:{
         onChange={next=>onChange?.(next?String(next):undefined)}/>
 }
 
-function Lookup({field, path, request, initial, value, onChange, id, filter=false}:{
+function attachment(base:string,field:Relation,row:Choice) {
+    const src=base+'/media/'+row.id
+    if(field.media==='file')return <a key={row.id} href={src} download>{row.label}</a>
+    return <Image key={row.id} alt={row.label} width={64} height={64} style={{objectFit:'cover',borderRadius:field.media==='avatar'?'50%':6}}
+        src={src+'/thumbnail'} preview={{src}}/>
+}
+
+function Lookup({field, path, request, initial, value, onChange, id, media, filter=false}:{
+    media?:Media
     filter?:boolean
     field:Relation; path:string; request:Request; initial?:Choice[]
     value?:number|number[]|null; onChange?:(value:number|number[]|null)=>void; id?:string
@@ -94,6 +103,19 @@ function Lookup({field, path, request, initial, value, onChange, id, filter=fals
         },term&&page===1?250:0)
         return ()=>{active=false;clearTimeout(timer)}
     },[open,table,term,page,path,request,attempt,parent])
+    const input=useRef<HTMLInputElement>(null)
+    const policy=field.upload&&field.media?media?.policy?.(field.media!=='file'):undefined
+    async function upload(file:File){
+        if(!policy||!media?.upload)return
+        try{
+            setError('')
+            policy.check(file)
+            const next=await media.upload(file)
+            const added={id:next,label:file.name}
+            setLabels(field.many?[...labels,added]:[added])
+            onChange?.(field.many?[...(Array.isArray(value)?value:[]),next]:next)
+        }catch(e){setError((e as Error).message)}
+    }
     const pickerLabel=editorText.tablePicker+' · '+field.label
     const failure=error&&<Alert type="error" title={error} action={<Button onClick={()=>setAttempt(n=>n+1)}>{text.retry}</Button>}/>
     function closeTable(){
@@ -139,6 +161,20 @@ function Lookup({field, path, request, initial, value, onChange, id, filter=fals
                 setDraft(labels)
             }}/>
         </Tooltip>
+        {field.media&&media&&<div style={{gridColumn:'1/-1',display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,overflowWrap:'anywhere'}}>
+            {labels.map(item=>attachment(media.base,field,item))}
+            {policy&&<>
+                <input type="file" hidden id={id+'-upload'} ref={input} accept={policy.accept} onChange={e=>{
+                    const file=e.target.files?.[0]
+                    e.target.value=''
+                    if(file)void upload(file)
+                }}/>
+                <Button size="small" title={policy.hint} aria-label={moduleText.uploadFile+' · '+field.label}
+                    disabled={!policy.accept||(field.many&&labels.length>=field.max)?true:undefined}
+                    onClick={()=>input.current?.click()}>{moduleText.uploadFile}</Button>
+            </>}
+            {error&&!open&&!table&&<Alert type="error" title={error}/>}
+        </div>}
         {draft&&<Modal open className="relation-picker" title={pickerLabel} onCancel={closeTable}
             okButtonProps={{disabled:loading||!!error}} onOk={()=>{
                 setLabels(draft)
@@ -171,16 +207,17 @@ function Lookup({field, path, request, initial, value, onChange, id, filter=fals
     </div>
 }
 
-export function Relations({fields,related,resource,request,mode}:{
+export function Relations({fields,related,resource,request,mode,media}:{
+    media?:Media
     fields?:Relation[]; related?:Related; resource:string; request:Request; mode:'view'|'create'|'edit'
 }) {
     return <>{fields?.map(field=>{
         const choices=related?.[field.name]
         if(mode!=='create'&&!choices)return null
         if(mode==='view'||!field.writable)return choices&&<Descriptions key={field.name} column={1}
-            items={[{key:field.name,label:field.label,children:choices.length?choices.map(c=><Tag key={c.id}>{c.label}</Tag>):'—'}]}/>
+            items={[{key:field.name,label:field.label,children:choices.length?field.media&&media?<div style={{display:'flex',gap:8,flexWrap:'wrap',overflowWrap:'anywhere'}}>{choices.map(c=>attachment(media.base,field,c))}</div>:choices.map(c=><Tag key={c.id}>{c.label}</Tag>):'—'}]}/>
         return <Form.Item name={field.name} label={field.label} key={field.name}>
-            <Lookup field={field} initial={choices} path={resource+'/options/'+field.name} request={request}/>
+            <Lookup media={media} field={field} initial={choices} path={resource+'/options/'+field.name} request={request}/>
         </Form.Item>
     })}</>
 }

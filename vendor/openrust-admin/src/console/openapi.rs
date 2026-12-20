@@ -263,13 +263,15 @@ pub(crate) fn field_schema<R: Resource>(
 
 fn selects<R: Resource>(schema: &mut Value, write: bool) {
     for field in R::SELECTS {
-        let mut prop = match field.link {
-            crate::Link::BelongsTo => json!({"type":["integer","null"],"minimum":1}),
-            crate::Link::BelongsToMany { max, .. } => {
-                json!({"type":"array","items":{"type":"integer","minimum":1},"maxItems":max,"uniqueItems":true})
-            }
+        let mut prop = if field.many() {
+            json!({"type":"array","items":{"type":"integer","minimum":1},"maxItems":field.max(),"uniqueItems":true})
+        } else {
+            json!({"type":["integer","null"],"minimum":1})
         };
-        prop["x-related-ability"] = json!(format!("{}.view_any", field.permission));
+        if let crate::Link::Media { kind, .. } = field.link {
+            prop["x-admin-media"] = json!(kind);
+        }
+        prop["x-related-ability"] = json!(field.ability());
         if R::PROTECTED_FIELDS.contains(&field.name) {
             prop["x-admin-read"] = json!(format!("{}.fields.{}.read", R::ABILITY, field.name));
             if write {
@@ -434,7 +436,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         {
             params.push(query("parent", json!({"type":"integer","minimum":0})));
         }
-        list["x-related-ability"] = json!(format!("{}.view_any", field.permission));
+        list["x-related-ability"] = json!(field.ability());
         paths[format!("{path}/options/{}", field.name)]["get"] = list;
         labels["properties"][field.name] = json!({"type":"array","items":option});
     }

@@ -713,8 +713,18 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
             table: "blog_article_tag", parent: "article_id", related: "tag_id", max: 12,
         },
     ).filterable(),
+    openrust_admin::RelationSelect::media(
+        "cover_id", "封面", openrust_admin::MediaKind::Image, 1,
+    ),
+    openrust_admin::RelationSelect::media(
+        "attachment_ids", "附件", openrust_admin::MediaKind::File, 8,
+    ),
 ];
 ```
+
+用 `RelationSelect::media` 关联媒体库中的图片 `MediaKind::Image`、圆形单头像 `Avatar` 或文件 `File`。上例中，接口用一个编号或 `null` 表示 `cover_id`，用最多八个不重复的编号表示 `attachment_ids`，按编号升序返回。上限为 1 时单选，2 至 100 时多选。关联保存在媒体引用表中，文章表无需新增列。资源路径与字段名合计最多 76 个字符，使用后请保持稳定。
+
+授予 `admin.media.view` 后可选用本人的文件。新增上传还需要 `admin.media.upload`。上传后文件立即进入私有媒体库，取消草稿也会保留。保存草稿时在同一事务内更新引用，移入回收站仍保留引用。解除关联或彻底删除草稿只释放相应引用，文件仍在媒体库里。仅被草稿引用的图片不能通过公开品牌地址访问。若选用已公开的品牌图片，它仍然公开。
 
 对于声明了 `Tree` 的目标资源，分类选择器按层级加载。`GET /blog-articles/options/category_id?parent=0` 取根节点，将 `parent` 换成已授权分类的编号可取下一层。点击名称选择当前分类，点右侧箭头展开下级，通过路径返回上级。`has_children` 只计可见子项。输入关键词可跨层搜索。独立客户端省略 `parent` 时仍是平铺分页，带上它时 `search` 只过滤当前层。父项不存在或不可见返回 404，向普通标签传入 `parent` 返回 422。
 

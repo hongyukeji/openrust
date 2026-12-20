@@ -94,6 +94,23 @@ pub(crate) async fn restriction(request: &mut Request) -> Result<Option<i64>, Ht
     }
 }
 
+fn images(query: Builder<'static>) -> Builder<'static> {
+    query.where_in(
+        "mime",
+        vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()],
+    )
+}
+
+// 资源引用限定为调用者本人上传的文件。媒体管理权限不能代替授权将他人的文件绑定到业务记录。
+pub(crate) fn owned(actor: &serde_json::Value, image: bool) -> Result<Builder<'static>, HttpError> {
+    let id = actor
+        .as_i64()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| openrust::abort(403))?;
+    let query = Db::table("admin_media")?.r#where("user_id", "=", id);
+    Ok(if image { images(query) } else { query })
+}
+
 async fn scope(request: &mut Request) -> Result<Builder<'static>, HttpError> {
     let query = Db::table("admin_media")?;
     Ok(match restriction(request).await? {
@@ -150,10 +167,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }
         if let Some(filter) = request.query(Some("type"))? {
             query = match filter.as_str() {
-                Some("image") => query.where_in(
-                    "mime",
-                    vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()],
-                ),
+                Some("image") => images(query),
                 Some("pdf") => query.r#where("mime", "=", "application/pdf"),
                 _ => return Err(openrust::abort(422).into()),
             };
@@ -211,13 +225,14 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .get_rows()
                 .await?
             {
-                refs.entry(r.try_get("media_id")?)
-                    .or_default()
-                    .push(format!(
-                        "{}.{}",
-                        r.try_get::<String>("settings_group")?,
-                        r.try_get::<String>("field_name")?
-                    ));
+                let group = r.try_get::<String>("settings_group")?;
+                // 媒体查看权不授予业务记录查看权。
+                let label = if group.starts_with("@r:") {
+                    "@resource".to_string()
+                } else {
+                    format!("{}.{}", group, r.try_get::<String>("field_name")?)
+                };
+                refs.entry(r.try_get("media_id")?).or_default().push(label);
             }
         }
         let mut items = Vec::new();
@@ -653,7 +668,8 @@ pub(crate) fn published(request: &mut Request) -> HttpFuture<'_, Result<Response
             .ok_or(HttpError::NotFound)?;
         let mut refs = Db::table("admin_media_references")?
             .select(["media_id"])
-            .r#where("settings_group", "!=", AVATAR)
+            // @ 前缀保留给私有引用，只有设置分组可以发布图片。
+            .where_not_like("settings_group", "@%", false)
             .r#where("media_id", "=", id);
         let row = Db::table("admin_media")?
             .where_in_sub("id", &mut refs)?

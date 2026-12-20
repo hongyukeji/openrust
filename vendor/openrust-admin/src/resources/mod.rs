@@ -22,7 +22,7 @@ pub use layout::{FormLayout, FormSection};
 pub(super) mod excel;
 mod select;
 pub use children::HasMany;
-pub use select::{Link, RelationSelect};
+pub use select::{Link, MediaKind, RelationSelect};
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -1540,6 +1540,7 @@ use actions::{action, bulk};
 
 #[derive(Default)]
 struct FieldAccess {
+    media_upload: bool,
     hidden: std::collections::BTreeSet<&'static str>,
     readonly: std::collections::BTreeSet<&'static str>,
     denies_create: bool,

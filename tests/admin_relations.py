@@ -1,6 +1,7 @@
 """用隔离数据库、真实 Web 登录和可选的纯 API 进程验证关系编辑器。"""
 from pathlib import Path
 import argparse
+import base64
 from functools import partial
 import os
 import urllib.parse
@@ -461,6 +462,22 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(organize.locator('#category_id')).not_to_be_visible()
     toggle.press('Enter')
     expect(organize).to_contain_text('Reading')
+    image=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+    files=page.locator('details[data-section=files]')
+    with page.expect_response(lambda r:r.url.endswith('/media') and r.request.method=='POST') as upload:
+        files.locator('#cover_id-upload').set_input_files(dict(name='Private.png',mimeType='image/png',buffer=image))
+    assert upload.value.status==201,upload.value.text()
+    media_id=upload.value.json()['data']['id']
+    def check_cover(section):
+        img=section.get_by_role('img',name='Private.png',exact=True)
+        expect(img).to_be_visible()
+        img.evaluate('async node=>await node.decode()')
+        assert img.evaluate('node=>node.naturalWidth>0')
+    check_cover(files)
+    files.locator('#attachment_ids').click()
+    page.locator('.ant-select-item-option:visible').filter(has_text='Private.png').click()
+    page.keyboard.press('Escape')
+    expect(files.locator('a[download]')).to_have_text('Private.png')
     refs = page.locator('[data-child="references"]')
     add = refs.get_by_role('button', name='Add row')
     save = page.locator('.editor-actions button[type=submit]')
@@ -547,6 +564,7 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     key=str(draft['id'])
     path='blog-articles/'+key
     created=api.call(path)['data']
+    assert created['cover_id']==media_id and created['attachment_ids']==[media_id],created
     assert created['author']=='Fixture' and 'author_id' not in created
     assert created['category_id']==category and created['tag_ids']==[tags[2],tags[20]], created
     first=created['references']
@@ -624,6 +642,14 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     page.reload()
     dialog=page.get_by_role('dialog')
     expect(dialog).to_contain_text('Revised')
+    detail_files=dialog.locator('[data-section=files]')
+    check_cover(detail_files)
+    href=detail_files.locator('a[download]').get_attribute('href')
+    assert href.endswith(f'/media/{media_id}')
+    assert page.request.get(urllib.parse.urljoin(base,href)).body()==image
+    assert page.request.get(api.base+f'branding/{media_id}').status==404
+    assert detail_files.evaluate('node=>node.scrollWidth<=node.clientWidth+1')
+    print('Private cover upload, picker, thumbnail, detail and download PASS',flush=True)
     detail_basics=dialog.locator('[data-section=basics]')
     expect(basics).to_contain_text('Research draft')
     expect(dialog.locator('[data-control=title]')).to_have_count(1)

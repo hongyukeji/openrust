@@ -713,8 +713,18 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
             table: "blog_article_tag", parent: "article_id", related: "tag_id", max: 12,
         },
     ).filterable(),
+    openrust_admin::RelationSelect::media(
+        "cover_id", "Cover", openrust_admin::MediaKind::Image, 1,
+    ),
+    openrust_admin::RelationSelect::media(
+        "attachment_ids", "Attachments", openrust_admin::MediaKind::File, 8,
+    ),
 ];
 ```
+
+Use `RelationSelect::media` with `MediaKind::Image`, `Avatar` (one round portrait) or `File`. The Blog draft stores `cover_id` as an ID or `null` in the API and `attachment_ids` as up to eight unique IDs in ascending order. Use a limit of 1 for one file or 2–100 for multiple files. These fields use the media library’s reference table and need no columns on the article. Keep the resource path and field name stable. Their combined length must not exceed 76 characters.
+
+Grant `admin.media.view` to link the operator’s own files and `admin.media.upload` for new uploads. Uploads enter the private library immediately, even if you cancel the draft. Saving the draft updates its references in the same transaction. Moving the draft to trash preserves them. Removing a link or permanently deleting the draft releases that reference and keeps the file. The brand URL never publishes an image on the strength of a draft reference. Reusing a public branding asset does not make it private.
 
 When the target resource declares a `Tree`, the category picker loads one level at a time.
 `GET /blog-articles/options/category_id?parent=0` returns the roots. Pass the ID of a visible

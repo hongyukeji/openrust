@@ -392,10 +392,10 @@ def check_selects(client,peer,sql,driver):
     try:
         def counts():
             return [sql(f'SELECT COUNT(*) FROM {table}') for table in
-                    ('blog_articles','blog_references','blog_article_tag',history)]
+                    ('blog_articles','blog_references','blog_article_tag','admin_media_references',history)]
 
         baseline=counts()
-        attempt=dict(title='Rejected history',category_id=parent,tag_ids=[c],
+        attempt=dict(title='Rejected history',category_id=parent,tag_ids=[c],cover_id=1,attachment_ids=[1],
                      references=[dict(kind='book',title='Replacement')])
         peer.call(resource,'POST',dict(content='Rollback',**attempt),500)
         assert counts()==baseline
@@ -431,7 +431,7 @@ def check_selects(client,peer,sql,driver):
         client.call(resource+query,expected=422)
         snapshot=client.call(item)
         assert 'tag_ids' not in snapshot['data'] and 'tag_ids' not in snapshot['related']
-        assert [s['name'] for s in peer.call('schemas/'+resource)['data']['selects']]==['category_id']
+        assert [s['name'] for s in peer.call('schemas/'+resource)['data']['selects']]==['category_id','cover_id','attachment_ids']
         def groups():
             return {s['name']:s['fields'] for s in peer.call('schemas/'+resource)['data']['sections']}
         assert groups()['organize']==['category_id']
@@ -495,6 +495,71 @@ def check_selects(client,peer,sql,driver):
     print('Single and multiple selects, scoped search, rollback, revocation and detach PASS',flush=True)
 
 
+def check_private_media(client,peer,sql,payload,headers):
+    resource='blog-articles'
+    opts=resource+'/options/'
+    def extra():
+        with client.http.open(urllib.request.Request(client.base+'media',payload,headers),timeout=5) as response:
+            assert response.status==201
+            return json.load(response)['data']['id']
+    second=extra()
+    schema='schemas/'+resource
+    choices={s['name']:s for s in peer.call(schema)['data']['selects']}
+    assert choices['cover_id']['media']=='image' and not choices['cover_id']['many']
+    assert choices['attachment_ids']['media']=='file' and choices['attachment_ids']['max']==8
+    assert choices['attachment_ids']['upload']
+    assert {r['id'] for r in peer.call(opts+'cover_id')['data']}=={1,second}
+    data=dict(title='Private attachments',content='Draft',cover_id=1,attachment_ids=[1,second])
+    for bad in [dict(cover_id=[1]),dict(attachment_ids=1),dict(attachment_ids=[1,1]),
+                dict(cover_id=99999),dict(attachment_ids=list(range(1,10)))]:
+        peer.call(resource,'POST',dict(data,**bad),422)
+    # 同一账号具有全库管理权，但绑定仍须逐项核对归属和类型。
+    sql(f"UPDATE admin_media SET user_id=2 WHERE id={second}")
+    assert [r['id'] for r in peer.call(opts+'attachment_ids')['data']]==[1]
+    peer.call(resource,'POST',data,422)
+    sql(f"UPDATE admin_media SET user_id=1,mime='application/pdf' WHERE id={second}")
+    peer.call(resource,'POST',dict(data,cover_id=second),422)
+    assert [r['id'] for r in peer.call(opts+'cover_id')['data']]==[1]
+    sql(f"UPDATE admin_media SET mime='image/png' WHERE id={second}")
+    key=client.call(resource,'POST',data,201)['data']['id']
+    path=f'{resource}/{key}'
+    def change(n,**values):return dict(values,versions={str(key):n})
+    def refs():return sql("SELECT COUNT(*) FROM admin_media_references WHERE settings_group LIKE '@r:%'")
+    assert refs()==['3']
+    linked=peer.call(path)
+    assert linked['data']['attachment_ids']==[1,second] and linked['data']['cover_id']==1
+    assert linked['related']['cover_id']==[dict(id=1,label='file.png')]
+    assert all(set(r['references'])=={'@resource'} for r in client.call('media?usage=used')['data'])
+    for media_id in (1,second):
+        peer.call(f'branding/{media_id}',expected=404)
+        peer.call(f'media/{media_id}','DELETE',expected=409)
+    role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='admin.media.view'")
+    try:
+        peer.call(opts+'cover_id',expected=403)
+        peer.call(path,'PATCH',change(1,cover_id=None),403)
+        limited=peer.call(path)
+        for name in ('cover_id','attachment_ids'):
+            assert name not in limited['data'] and name not in limited['related']
+            assert name not in {s['name'] for s in peer.call(schema)['data']['selects']}
+        assert refs()==['3']
+    finally:
+        sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'admin.media.view')")
+    peer.call(path,'PATCH',change(1,cover_id=second,attachment_ids=[]))
+    assert refs()==['1']
+    client.call(path,'PATCH',change(1,cover_id=None),409)
+    assert peer.call(path)['data']['cover_id']==second
+    client.call(path,'DELETE',change(2))
+    peer.call(f'media/{second}','DELETE',expected=409)
+    client.call(path+'/restore','POST',change(3))
+    assert peer.call(path)['data']['cover_id']==second
+    client.call(path,'DELETE',change(4))
+    client.call(path+'/force','DELETE',change(5))
+    assert refs()==['0']
+    peer.call(f'media/{second}','DELETE',expected=204)
+    print('Private cover, attachments, role revocation, unused files, trash and purge PASS',flush=True)
+
+
 def check_draft_history(client, peer, sql):
     original = dict(title='Initial', content='private-old-body', summary=None)
     key = str(client.call('blog-articles', 'POST', original, 201)['data']['id'])
@@ -522,7 +587,7 @@ def check_draft_history(client, peer, sql):
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     race_updates(client,peer,action,[restore(2),restore(2)],200,'POST')
     restored=client.call(path+'?blocks=1')
-    assert restored['data']==dict(original,id=int(key),revision=3,author='Fixture',references=[],tag_ids=[],category_id=None),restored
+    assert restored['data']==dict(original,id=int(key),revision=3,author='Fixture',references=[],tag_ids=[],category_id=None,cover_id=None,attachment_ids=[]),restored
     assert restored['blocks'][0]['items'][0][0]=='#3 ← #1'
     assert sql(f'SELECT COUNT(*) FROM {history}')==['3']
     # 同版本号在别的文章存在时也不能跨记录恢复。缺少来源不能推进版本。
@@ -1494,6 +1559,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         events=client.call('audit?event=admin.api.avatar.update')['data']['items']
         assert {e.get('action') for e in events if e['status']==204}=={'set_avatar','clear_avatar'}
         if require_modules:
+            check_private_media(client,peer,sql,payload,headers)
             check_trash(client,peer,sql)
             check_child_limits(client,peer,sql)
             check_children(client,peer,sql)

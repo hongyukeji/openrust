@@ -10,6 +10,8 @@
                 max: 8,
             },
         ),
+        openrust_admin::RelationSelect::media("gallery", "商品图片", openrust_admin::MediaKind::Image, 2),
+        openrust_admin::RelationSelect::media("portrait", "卖家头像", openrust_admin::MediaKind::Avatar, 1),
     ];
     const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
         name: "variants",

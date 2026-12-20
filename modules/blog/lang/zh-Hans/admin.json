@@ -9,7 +9,9 @@
       "summary": "摘要",
       "content": "正文",
       "category_id": "文章分类",
-      "tag_ids": "标签"
+      "tag_ids": "标签",
+      "cover_id": "封面",
+      "attachment_ids": "附件"
     },
     "history": "最近修订",
     "actions": {
@@ -37,7 +39,8 @@
     },
     "sections": {
       "basics": "文章信息",
-      "organize": "分类与标签"
+      "organize": "分类与标签",
+      "files": "私有媒体"
     }
   },
   "categories": {

@@ -69,6 +69,18 @@ impl Resource for Articles {
             },
         )
         .filterable(),
+        openrust_admin::RelationSelect::media(
+            "cover_id",
+            "封面",
+            openrust_admin::MediaKind::Image,
+            1,
+        ),
+        openrust_admin::RelationSelect::media(
+            "attachment_ids",
+            "附件",
+            openrust_admin::MediaKind::File,
+            8,
+        ),
     ];
     const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
         name: "references",
@@ -102,6 +114,7 @@ impl Resource for Articles {
         FormSection::new("organize", "分类与标签", &["category_id", "tag_ids"])
             .columns(2)
             .collapsible(),
+        FormSection::new("files", "私有媒体", &["cover_id", "attachment_ids"]).collapsible(),
     ];
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),

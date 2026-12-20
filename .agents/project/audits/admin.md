@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 私有媒体关联、回收与释放 {#resource-media}
+
+- 03.02、03.03、04.02 基线 `9375e6dcc`。对照 [Filament 文件字段](https://filamentphp.com/docs/4.x/forms/file-upload)、[Spatie 媒体集合](https://spatie.be/docs/laravel-medialibrary/v11/working-with-media-collections/defining-media-collections)和 [Ant Design 图片](https://ant.design/components/image/)，复用媒体库、关联选择器和引用保护。`RelationSelect::media` 以本人媒体编号工作，`Link` 新增 `Media` 变体，外部穷举匹配需补分支。上传只进私有库，关联和版本同事务。无需新增表或文章列。保留头像与品牌引用的原有含义，公开品牌入口排除全部以 `@` 开头的内部引用。
+- 守卫隔离构建 `cargo build --locked --features admin,blog,forum` 和 `--features blog,forum`。`tests/admin_databases.py --binary <制品> --driver <驱动> --require-modules` 在 SQLite、MySQL、PostgreSQL 均退出 0。两进程实际验证非本人、伪造编号、重复、数量和类型拒绝，权限收回后候选和写入 403、读取隐藏。公开地址 404，冲突版本不覆盖，写历史失败整单回滚，软删及还原保留引用，永久删除只解除关联。搭配 `tests/admin_relations.py <完整制品> --api-binary <纯 API 制品>` 在 Chromium 上传、选用、重载详情、解码缩略图、下载比对原字节、验证四档布局与生成客户端。`tests/admin_install.py` 覆盖 SQLite 数据库会话和队列及两个模块。
+- `tests/admin_modules.py <制品> --compile` 在隔离树 `9824365a7` 生成 Shop，SQLite 测多图、头像、跨模块标签、权限隔离、子表校验和删除保护，保留多态类型隔离。全仓 `--final-checks`、`openrust-admin` 全功能 62 通过 3 忽略、最小模式 49 通过 2 忽略，前端构建和三语文档两基址各 6942 条链接通过。日志 `target/tmp/admin-relations/{combined76,pure76,dual76,db76-*,b76-*,install76,shop76,ui76,docs76}.log`。首轮 `shop76-pressure.log` 磁盘停线退出 75，守卫持锁清理约 62.3 GB，在相同源码树重跑通过。未测外部对象存储和原生触屏，不含跨作者授权或向前台发布图片。
+
 ## 2026-12-20 详情投影与分区覆盖 {#detail-sections}
 
 - 03.03 基线 `989b67813`。对照 [Filament 只读详情](https://filamentphp.com/docs/4.x/infolists/overview)，复用当前分区、投影与翻译规则。默认详情继承 `FORM_SECTIONS`，按可读而非可写字段裁剪。`DETAIL_SECTIONS` 可独立设置，`Some(&[])` 使用平铺布局。未分组字段、关联与主子表仍可访问，既有权限决定能读的内容。`PrivateArticles` 验证身份与状态字段受限时，移除空分区，混合分区只下发可见编号。
