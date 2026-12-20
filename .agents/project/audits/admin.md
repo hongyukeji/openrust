@@ -4,6 +4,11 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 消息筛选、模块跳转与重新联网补读 {#notification-filter}
+
+- P07、07.02。基线 `1b39bccdc`，构建守卫随后更新至 `7e9f11de8`。核对 [数据库通知](https://laravel.com/php/docs/13.x/notifications)和 [Filament 收件箱](https://filamentphp.com/docs/5.x/notifications/database-notifications)。复用框架通知表、账号隔离、日期解析和面板权限，不需要新迁移。列表按 `type`、`created_from` 和 `created_through` 筛选，UTC 日期含首尾，非法日期或倒序返回 422。批次携带资源键。每页按需核对一次授权，外部网址和撤权入口均不输出。详情展示来源及正文，恢复网络后重读列表与角标。
+- 隔离源码 `tests/admin_typed.py --prepare` 后构建 `admin,blog,forum`。`tests/admin_typed.py <制品> sqlite|mysql|pgsql --batches` 和 `sqlite --batches --redis` 通过，实际独立 Worker、成功与失败通知、条件过滤、权限收回、浏览器详情跳转、断网恢复和标读。SQLite 通知故障未重放已提交业务。还原生成器夹具后重编，`tests/admin_databases.py --require-modules` 三库、`tests/admin_install.py --browser --create-admin --database-sessions --database-queue --module blog --module forum` 与 `tests/admin_relations.py --api-binary` 通过。Admin 最小 49 通过 2 忽略、全功能 62 通过 3 忽略，`--final-checks`、前端类型及构建通过。文档首次浏览器检查等待导航超时，相同源码重跑两基址各 6948 个链接通过。日志 `target/tmp/admin-relations/{b102-*,queue102-*,combined102,pure102,db102-*,install102,dual102,ui102,docs102}.log`。未验移动实机、生产推送和公告派发。
+
 ## 2026-12-20 本人最近操作与多级菜单 {#personal-navigation}
 
 - P05、U05、02.03，基线 `b1fb164cf` 开发，与 `a0e38c12a` 的构建守卫改动整合。核对 [Activitylog 的操作者条件](https://spatie.be/docs/laravel-activitylog/v4/basic-usage/logging-activity)、[菜单模型](https://github.com/z-song/laravel-admin/blob/master/src/Auth/Database/Menu.php)、[导航分组](https://filamentphp.com/docs/5.x/navigation/overview)和 [Menu](https://ant.design/components/menu/)。复用 Activitylog、后台中间件、`admin_menus.parent_id` 与前端现有组件。不新增表或依赖。迁移 `2026_12_20_000026_add_admin_menu_options` 增加可空的 `admin_menus.options`。

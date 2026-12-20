@@ -2120,7 +2120,18 @@ const readAll:Record<typeof language,string>={
     th:'ทำเครื่องหมายว่าอ่านแล้วทั้งหมด',tr:'Tümünü okundu olarak işaretle',nl:'Alles als gelezen markeren',
 }
 
-function Inbox({refresh}:{refresh:()=>void}) {
+const [sentBy,sentFrom,sentThrough]=language==='zh-Hans'?['发送方','起始日','截止日']:language==='zh-Hant'?['傳送者','起始日','截止日']:['Sender','Sent from','Sent through']
+type InboxFilters={type?:string;created_from?:string;created_through?:string}
+function Inbox({refresh,menus}:{refresh:()=>void;menus:MenuItem[]}) {
+    const [form]=Form.useForm<InboxFilters>()
+    const [filters,setFilters]=useState<InboxFilters>({})
+    const [detail,setDetail]=useState<Notice>()
+    const source=menus.find(item=>item.resource===detail?.resource)
+    useEffect(()=>{
+        const connected=()=>{void table.current?.reload()}
+        window.addEventListener('online',connected)
+        return ()=>window.removeEventListener('online',connected)
+    },[])
     const [unread,setUnread] = useState(()=>new URLSearchParams(location.search).get('unread')==='1')
     function filter(value:boolean){
         const url=new URL(location.href)
@@ -2142,21 +2153,45 @@ function Inbox({refresh}:{refresh:()=>void}) {
         } catch(e) { message.error((e as Error).message) }
         finally { setBusy(false) }
     }
-    return <ProTable<Notice> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
+    return <>
+        <Card size="small" style={{marginBottom:12}}>
+            <Form form={form} layout="inline" style={{rowGap:12}} onFinish={setFilters}>
+                <Form.Item name="type" label={moduleText.type}><Input allowClear aria-label={moduleText.type} maxLength={255} style={{width:168}}/></Form.Item>
+                <Form.Item name="created_from" label={sentFrom+' (UTC)'}><Input aria-label={sentFrom} type="date"/></Form.Item>
+                <Form.Item name="created_through" label={sentThrough+' (UTC)'}><Input aria-label={sentThrough} type="date"/></Form.Item>
+                <Space wrap><Button type="primary" htmlType="submit">{auditApply}</Button>
+                    <Button onClick={()=>{form.resetFields();setFilters({})}}>{auditClear}</Button></Space>
+            </Form>
+        </Card>
+        {detail&&<Modal open title={detail.title||moduleText.title} onCancel={()=>setDetail(undefined)} footer={null}>
+            <Space orientation="vertical" style={{width:'100%',overflowWrap:'anywhere'}}>
+                <Tag>{detail.type}</Tag>
+                {detail.sender&&<span>{sentBy} · {detail.sender}</span>}
+                <span>{detail.created_at} UTC</span>
+                <div style={{whiteSpace:'pre-wrap'}}>{detail.body}</div>
+                {source&&<a href={pageUrl(source.resource)}>{source.label}</a>}
+            </Space>
+        </Modal>}
+        <ProTable<Notice> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
         scroll={{x:'max-content'}} aria-label={listTitles.messages} onRequestError={e => message.error(e.message)}
-        params={{unread:Number(unread)}} request={async ({current,unread}) => {
-            const result = await request<Notice[]>(`notifications?page=${current ?? 1}&unread=${unread}`)
+        params={{unread:Number(unread),...filters}} request={async ({current,unread}) => {
+            const query=new URLSearchParams({page:String(current??1),unread:String(unread)})
+            for(const [key,value] of Object.entries(filters))if(value?.trim())query.set(key,value.trim())
+            const result = await request<Notice[]>(`notifications?${query}`)
             return {data:result.data,total:result.meta?.total,success:true}
         }} toolBarRender={() => [
             <Button key="read-all" disabled={busy} onClick={()=>mark()}>{readAll[language]}</Button>,
             <Space key="filter">{moduleText.unreadOnly}<Switch aria-label={moduleText.unreadOnly} checked={unread} onChange={filter}/></Space>]}
         columns={[
             {title:moduleText.status,render:(_,row) => row.unread ? <Tag color="blue">{moduleText.unread}</Tag> : moduleText.read},
-            {title:moduleText.title,dataIndex:'title',width:200,ellipsis:true},
+            {title:moduleText.title,dataIndex:'title',width:200,ellipsis:true,render:(_,row)=><Button type="link" style={{maxWidth:'100%'}} onClick={()=>setDetail(row)}>{row.title||rowText.view}</Button>},
+            {title:moduleText.type,dataIndex:'type',width:170,ellipsis:true},
+            {title:sentBy,dataIndex:'sender',width:120,ellipsis:true},
             {title:moduleText.body,dataIndex:'body',width:360,render:(_,row) => <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.body}</div>},
             {title:`${moduleText.time} (UTC)`,dataIndex:'created_at'},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Button type="link" disabled={busy} onClick={() => mark(row)}>{row.unread ? moduleText.markRead : moduleText.markUnread}</Button>},
         ]}/>
+    </>
 }
 
 type PageBlock = {title:string} & (
@@ -2364,7 +2399,12 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     const [managesScopes,setManagesScopes]=useState(false)
     const [metadata,setMetadata]=useState<PermissionLabels>({})
     const [error, setError] = useState('')
-    useEffect(()=>{refreshInbox()},[menus])
+    useEffect(()=>{
+        const connected=()=>{void refreshInbox()}
+        connected()
+        window.addEventListener('online',connected)
+        return ()=>window.removeEventListener('online',connected)
+    },[menus])
     useEffect(()=>{fetchAccount()},[])
     async function loadMenus() { setMenus((await request<MenuItem[]>('menus')).data) }
     useEffect(() => {
@@ -2509,7 +2549,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
             <PendingForms.Provider value={pending}>
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox} menus={navigation}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :

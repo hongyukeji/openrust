@@ -96,9 +96,28 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         } else {
             query
         };
+        if let Some(value) = request.query(Some("type"))? {
+            let kind = value
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 255 && !s.chars().any(char::is_control))
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query.r#where("type", "=", kind);
+        }
+        let from = crate::panel::filter_date(request, "created_from")?;
+        let through = crate::panel::filter_date(request, "created_through")?;
+        if matches!((from,through),(Some(start),Some(end)) if start>end) {
+            return Err(openrust::abort(422).into());
+        }
+        if let Some(day) = from {
+            query = query.r#where("created_at", ">=", format!("{day} 00:00:00"));
+        }
+        if let Some(day) = through {
+            let next = day.tomorrow().map_err(|_| openrust::abort(422))?;
+            query = query.r#where("created_at", "<", format!("{next} 00:00:00"));
+        }
         let total = query.clone_query().count_column("*").await?;
         let rows = query
-            .select(["id", "data", "created_at", "read_at"])
+            .select(["id", "type", "data", "created_at", "read_at"])
             .latest("created_at")
             .order_by_desc("id")
             .offset((page - 1) * 20)
@@ -106,6 +125,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .get_rows()
             .await?;
         let mut items = Vec::new();
+        let mut destinations = None;
         for row in rows {
             let data: serde_json::Value = serde_json::from_str(&row.try_get::<String>("data")?)
                 .map_err(|_| openrust::abort(500))?;
@@ -113,7 +133,26 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             let Value::Text(created_at) = row.try_get::<Value>("created_at")? else {
                 return Err(openrust::abort(500).into());
             };
+            // 每页至多查一次获准访问的入口，消息中携带的网址不能作为跳转地址。
+            let mut resource = None;
+            if let Some(path) = data["resource"]
+                .as_str()
+                .filter(|p| crate::panel::valid_path(p))
+            {
+                if destinations.is_none() {
+                    destinations = Some(crate::panel::visible(request).await?);
+                }
+                if destinations
+                    .as_ref()
+                    .is_some_and(|visible| visible.contains_key(path))
+                {
+                    resource = Some(path);
+                }
+            }
             items.push(json!({
+                "type":row.try_get::<String>("type")?,
+                "sender":data["sender"].as_str(),
+                "resource":resource,
                 "id":row.try_get::<String>("id")?,
                 "title":data["title"].as_str(),
                 "body":data["body"].as_str(),

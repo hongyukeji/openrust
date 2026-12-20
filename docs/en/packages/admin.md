@@ -530,6 +530,8 @@ Return the `database` channel from `via`. In `to_database`, set `title` and `bod
 
 `GET /notifications?page=1` returns up to 20 Admin messages for the current user. Append `&unread=1` to show only unread messages. Send `PUT` to `/notifications/{uuid}/read` to mark a message as read or `DELETE` to mark it as unread. Both return 204.
 
+Combine filters with `GET /notifications?type=admin.bulk&created_from=2026-12-01&created_through=2026-12-31`. Both UTC dates are inclusive. Open a title to see the full message and optional `sender` text. The payload can specify a registered `resource` such as `blog-articles`. The API returns the key only if the current user can access it. The detail view links only to current menu destinations, which check permission again. Message URLs are ignored. Reconnecting refreshes the unread count and any open inbox. **Mark all as read** covers all your messages, including those outside the current filter.
+
 Use **Mark all as read** in Notifications to mark your unread Admin messages across all pages. Send an empty object to `PUT /notifications/read`. A repeated call returns 204 and leaves other recipients and application messages untouched.
 
 ## Attachments {#media}

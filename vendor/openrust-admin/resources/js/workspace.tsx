@@ -76,7 +76,7 @@ export function Icon({name}:{name:string}) {
 }
 export type MenuOptions={labels?:Record<string,string>;icon?:string;hidden?:boolean;disabled?:boolean;ability?:string}
 export type MenuItem = {resource:string;options?:MenuOptions;dashboard_order?:number;label:string;group?:string;subgroups?:string[];personal?:boolean;personal_tasks?:boolean}
-export type Notice = {id:string;title:string|null;body:string|null;created_at:string;unread:boolean}
+export type Notice = {id:string;type:string;sender:string|null;resource:string|null;title:string|null;body:string|null;created_at:string;unread:boolean}
 export function eventTitle(event:string, menus:MenuItem[]) {
     const parts = event.replace(/^admin\.api\./,'').split('.')
     const labels: Record<string,string> = {login:text.signIn,logout:text.signOut,store:rowText.create,update:rowText.edit,destroy:rowText.remove,delete:rowText.remove,profile:text.profile,users:sections.members,read:moduleText.markRead,unread:moduleText.markUnread,upload:moduleText.uploadFile,bulk:rowText.bulk,action:rowText.actions,import:'Excel ↑',export:'Excel ↓',positions:directoryText.position,departments:directoryText.department}

@@ -20,7 +20,7 @@ impl Notification for Notice {
     }
     fn to_database(&self, _: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
         Ok(Some(DatabaseMessage {
-            data: json!({"title":"导出完成","body":"请查看报表","token":"private-token"}),
+            data: json!({"title":"导出完成","body":"请查看报表","token":"private-token","sender":"测试助手","resource":"https://example.invalid/","url":"https://example.invalid/"}),
             kind: Some("test.export".into()),
             read_at: None,
         }))
@@ -95,6 +95,30 @@ async fn notifications_are_built_in_and_scoped_to_the_recipient() {
         .assert_json_path("data.0.title", "导出完成")
         .assert_json_path("data.0.unread", true);
     assert!(!first.json().to_string().contains("private-token"));
+    assert!(!first.json().to_string().contains("example.invalid"));
+    first
+        .assert_json_path("data.0.sender", "测试助手")
+        .assert_json_path("data.0.type", "test.export");
+    for query in [
+        "type=other",
+        "created_from=9999-01-01",
+        "created_through=2000-12-31",
+    ] {
+        app.call(admin.request("GET", &format!("notifications?{query}"), json!({})))
+            .await
+            .unwrap()
+            .assert_json_path("meta.total", 0);
+    }
+    for query in [
+        "created_from=2026-02-30",
+        "created_through=2026-2-2",
+        "created_from=2026-03-01&created_through=2026-02-28",
+    ] {
+        app.call(admin.request("GET", &format!("notifications?{query}"), json!({})))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
     let mark = |method: &str, id: &str| {
         admin.request(method, &format!("notifications/{id}/read"), json!({}))
     };

@@ -17,3 +17,21 @@ pub use super::session::{allowed, login_fields};
 #[cfg(feature = "settings")]
 pub use super::settings::index as settings_index;
 pub use super::{api_group, me, register_resources};
+
+use openrust::http::{HttpError, Request};
+
+pub(crate) fn filter_date(
+    request: &Request,
+    key: &str,
+) -> Result<Option<jiff::civil::Date>, HttpError> {
+    request
+        .query(Some(key))?
+        .map(|value| {
+            let text = value.as_str().ok_or_else(|| openrust::abort(422))?;
+            text.parse::<jiff::civil::Date>()
+                .ok()
+                .filter(|d| d.year() >= 1 && d.to_string() == text)
+                .ok_or_else(|| openrust::abort(422).into())
+        })
+        .transpose()
+}

@@ -750,19 +750,6 @@ fn export_members(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
     })
 }
 
-fn member_date(request: &Request, key: &str) -> Result<Option<jiff::civil::Date>, HttpError> {
-    request
-        .query(Some(key))?
-        .map(|value| {
-            let text = value.as_str().ok_or_else(|| openrust::abort(422))?;
-            text.parse::<jiff::civil::Date>()
-                .ok()
-                .filter(|d| d.year() >= 1 && d.to_string() == text)
-                .ok_or_else(|| openrust::abort(422).into())
-        })
-        .transpose()
-}
-
 fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let actor = actor_id(request).await?;
@@ -869,8 +856,8 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             };
         }
         let timestamps = Schema::has_column("users", "created_at").await?;
-        let start = member_date(request, "created_from")?;
-        let end = member_date(request, "created_through")?;
+        let start = crate::panel::filter_date(request, "created_from")?;
+        let end = crate::panel::filter_date(request, "created_through")?;
         if (!timestamps && (start.is_some() || end.is_some()))
             || matches!((start,end),(Some(a),Some(b)) if a>b)
         {

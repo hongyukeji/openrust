@@ -87,6 +87,7 @@ fn receipt(batch: &Batch) -> Value {
 
 // 终态回调在框架写入批次结果后执行。通知写入失败不应引起业务动作重放。
 struct Outcome {
+    resource: &'static str,
     batch: String,
     title: &'static str,
 }
@@ -103,7 +104,7 @@ impl Notification for Outcome {
     fn to_database(&self, _: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
         Ok(Some(DatabaseMessage {
             kind: Some("admin.bulk".into()),
-            data: json!({"title":self.title, "body":self.batch}),
+            data: json!({"title":self.title, "body":self.batch, "resource":self.resource}),
             read_at: None,
         }))
     }
@@ -135,6 +136,7 @@ fn finished<'a, R: Resource>(
         crate::AdminRecipient(actor)
             .notify(&Outcome {
                 batch: batch.id.clone(),
+                resource: R::PATH,
                 title,
             })
             .await

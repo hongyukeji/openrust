@@ -387,7 +387,24 @@ def batches(binary,host,kind):
             assert item['title']==('批量操作已完成' if success else '批量操作失败'),item
             assert item['body']==item['id'] and item['unread']
             datetime.fromisoformat(item['created_at'])
+        assert all(item['type']=='admin.bulk' and item['resource']==resource for item in inbox),inbox
+        query='notifications?type=admin.bulk'
+        dates=[item['created_at'][:10] for item in inbox]
+        selected=api.call(query+f'&created_from={min(dates)}&created_through={max(dates)}')['data']
+        assert all(item in selected for item in inbox)
+        assert not api.call(query+'&created_through=2000-01-01')['data']
+        assert not api.call('notifications?type=unregistered')['data']
+        api.call(query+'&created_from=2025-02-29',expected=422)
+        api.call(query+'&created_from=2026-03-01&created_through=2026-02-28',expected=422)
+        sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='blog.article.view_any'")
+        try:
+            missing=notices()
+            assert len(missing)==6 and all(item['resource'] is None for item in missing),missing
+            api.call(resource,expected=403)
+        finally:
+            sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'blog.article.view_any')")
         assert not any(i['id'] in submitted for i in peer.call('notifications')['data'])
+        print('Notification type and UTC bounds, destination authorization and live revocation PASS',flush=True)
         api.call('notifications/'+inbox[0]['id']+'/read','PUT',{},204)
         work()
         assert len(notices())==6 and sum(i['unread'] for i in notices())==5
@@ -424,6 +441,22 @@ def batches(binary,host,kind):
                     page.locator('a[aria-label="Notifications"]').click()
                     row=page.get_by_role('row').filter(has_text=reference)
                     expect(row).to_contain_text('批量操作已完成')
+                    row.get_by_role('button',name='批量操作已完成').click()
+                    details=page.get_by_role('dialog')
+                    expect(details).to_contain_text(reference)
+                    expect(details.locator('a')).to_have_attribute('href',re.compile(r'.*/admin/blog-articles(\?.*)?$'))
+                    page.keyboard.press('Escape')
+                    expect(details).to_be_hidden()
+                    with page.expect_response(lambda r:'notifications?' in r.url and 'type=admin.bulk' in r.url) as response:
+                        page.locator('#type').fill('admin.bulk')
+                        page.get_by_role('button',name='Apply filters').click()
+                    assert response.value.status==200
+                    expect(row).to_be_visible()
+                    with page.expect_response(lambda r:r.url.endswith('/notifications?unread=1') and r.status==200):
+                        page.context.set_offline(True)
+                        page.wait_for_function('!navigator.onLine')
+                        page.context.set_offline(False)
+                    print('Browser scoped message, module link and reconnect PASS',flush=True)
                     with page.expect_response('**/notifications/read') as all_read:
                         page.get_by_role('button',name='Mark all as read').click()
                     assert all_read.value.status==204,all_read.value.text()

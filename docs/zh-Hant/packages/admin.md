@@ -530,6 +530,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 `GET /notifications?page=1` 每頁列出本人的 20 筆後台訊息，附加 `&unread=1` 只看未讀。向 `/notifications/{uuid}/read` 傳送 `PUT` 標為已讀，傳送 `DELETE` 恢復未讀。兩者均傳回 204。
 
+可組合查詢 `GET /notifications?type=admin.bulk&created_from=2026-12-01&created_through=2026-12-31`。日期按 UTC 計算，含首尾兩天。點標題查看全文和可選的 `sender` 文字。通知資料可帶已登記的 `resource` 鍵，例如 `blog-articles`。清單依目前帳號的權限傳回資源鍵，詳細資料只連到目前選單可達的模組，目標介面再次檢查權限。不會直接開啟訊息提供的網址。瀏覽器恢復連線後會更新未讀數和已開啟的收件匣。全部已讀涵蓋本人的全部訊息，包含篩選範圍以外的訊息。
+
 在訊息中心點選「全部標為已讀」，或向 `PUT /notifications/read` 傳送空物件。操作涵蓋本人所有分頁中的後台未讀訊息，重複請求仍回傳 204。其他接收人與宿主應用程式的訊息不受影響。
 
 ## 附件管理 {#media}
