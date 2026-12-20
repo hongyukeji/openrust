@@ -244,6 +244,21 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         assert not list(cwd.iterdir()), "独立制品应使用可执行文件所在目录"
 
 
+def interrupt_windows(pid):
+    """从独立发送进程向被测应用的控制台发送 Ctrl+C。"""
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.FreeConsole()
+    if not kernel.AttachConsole(pid):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not kernel.SetConsoleCtrlHandler(None, True) or not kernel.GenerateConsoleCtrlEvent(0, 0):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.FreeConsole()
+
+
 def verify_http(executable, root, cwd, env, port, use_localhost, graceful, *, maintenance=False):
     flags = 0
     if graceful and os.name == "nt":
@@ -306,9 +321,9 @@ def verify_http(executable, root, cwd, env, port, use_localhost, graceful, *, ma
             print("Live maintenance mode and recovery PASS")
         if graceful:
             if os.name == "nt":
-                sender = "import runpy,sys; runpy.run_path(sys.argv[1])['interrupt'](int(sys.argv[2]))"
+                sender = "import runpy,sys; runpy.run_path(sys.argv[1])['interrupt_windows'](int(sys.argv[2]))"
                 subprocess.run([sys.executable, "-B", "-c", sender,
-                                str(root / "tests/console/artisan_dev_windows.py"), str(server.pid)],
+                                str(Path(__file__).resolve()), str(server.pid)],
                                check=True, timeout=15)
             else:
                 server.terminate()

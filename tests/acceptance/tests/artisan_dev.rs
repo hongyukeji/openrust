@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 //! 使用真实 Artisan 进程、独立应用目录和 HTTP 服务核对开发服务器及 Pail。
 #[path = "../../support/cargo_artifacts.rs"]
 mod artifacts;
@@ -6,10 +6,15 @@ mod artifacts;
 mod child;
 #[path = "../../support/database_session.rs"]
 pub mod db;
+#[cfg(unix)]
 #[path = "../../support/pty.rs"]
 mod pty;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
+#[cfg(windows)]
+#[path = "artisan_dev/windows.rs"]
+mod terminal;
+#[cfg(unix)]
 #[path = "artisan_dev/terminal.rs"]
 mod terminal;
 use acceptance::{Scratch, run, source};
@@ -36,6 +41,7 @@ struct App {
     db: db::Database,
     addr: SocketAddr,
     production: bool,
+    cache_store: &'static str,
 }
 impl App {
     fn new(driver: &'static str, production: bool) -> Self {
@@ -49,6 +55,7 @@ impl App {
             db,
             addr: address(),
             production,
+            cache_store: "array",
         }
     }
     fn root(&self) -> &Path {
@@ -91,7 +98,7 @@ impl App {
                 "base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
             )
             .env("SESSION_DRIVER", "array")
-            .env("CACHE_STORE", "array")
+            .env("CACHE_STORE", self.cache_store)
             .env("QUEUE_CONNECTION", "database")
             .env("LOG_CHANNEL", "single")
             .env("TERM", "xterm-256color");
@@ -99,7 +106,7 @@ impl App {
             c.env("NO_COLOR", "1")
                 .env("APP_DISABLED_RUNNERS", "queue,schedule,reverb,grpc");
         }
-        if self.root().join("bin/npm").is_file() {
+        if self.root().join("bin").is_dir() {
             use std::env;
             let paths = env::var_os("PATH").unwrap();
             c.env(
@@ -210,6 +217,9 @@ impl Drop for Process {
     }
 }
 fn spawn(mut c: Command, log: &Path) -> Process {
+    #[cfg(windows)]
+    terminal::console(&mut c);
+    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         c.process_group(0);
@@ -223,6 +233,11 @@ fn spawn(mut c: Command, log: &Path) -> Process {
     }
     Process(c.spawn().unwrap())
 }
+#[cfg(windows)]
+fn signal(p: &mut Process, _: bool) {
+    terminal::signal(p);
+}
+#[cfg(unix)]
 fn signal(p: &mut Process, terminate: bool) {
     assert!(p.0.try_wait().unwrap().is_none());
     {
@@ -364,7 +379,7 @@ fn json_mode(app: &App) {
 #[test]
 fn mysql_dev() {
     db::isolated("mysql_dev", "mysql", || {
-        let mut app = App::new("mysql", false);
+        let app = App::new("mysql", false);
         let list: Vec<Value> = serde_json::from_str(&app.cli(&["dev:list", "--json"], 15)).unwrap();
         assert_eq!(
             list.iter()
@@ -376,6 +391,9 @@ fn mysql_dev() {
         app.cli(&["migrate", "--force"], 30);
         json_mode(&app);
 
+        #[cfg(unix)]
+        let mut app = app;
+        #[cfg(unix)]
         for mode in ["--tabs", "--stream"] {
             app.addr = address();
             terminal::logs(&app, mode);

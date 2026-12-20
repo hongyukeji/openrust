@@ -713,6 +713,7 @@ dependencies = [
  "tungstenite",
  "url",
  "uuid",
+ "windows-sys",
  "zip",
 ]
 

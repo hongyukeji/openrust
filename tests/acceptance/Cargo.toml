@@ -96,6 +96,9 @@ rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["process"] }
 
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+
 [target.'cfg(unix)'.dev-dependencies]
 libc = "=0.2.192"
 rustix = { version = "=1.1.6", features = ["fs"] }

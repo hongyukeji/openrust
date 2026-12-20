@@ -455,3 +455,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - 基于 `eccba237c`，对照旧 publish、generator_keys 和 resource_preview。[运行方法](../../../tests/README.md#admin-资源发布与生成器)。在无配置宿主、完整 UI、纯 API 和真实缓存自定义配置下验证发布目录、逐字节内容、重复发布保留宿主改动、翻译与标题转义、静态文件、页面和会话。应用覆盖从实际发布产物装配，复用同一工作流的框架缓存。Rust 发布 1/1，33.92 秒。
 - SQLite、隔离 MySQL 8.4.13、PostgreSQL 18.7 新旧均通过。复合、字符串及手动主键拒绝生成，自然和组合外键只读，审核搜索列、敏感字段、可空长度和注释、预览 JSON 与冲突、无写入及已有数据。Rust 8/8 含两项夹具拒绝测试。共享数据库助手使用封闭枚举描述可构造的表结构。仅在独立测试目标内统一共享模块声明，未更改框架可见性。复跑 provider_workers 三库和夹具拒绝用例 5/5。同步至 `f485ecf02` 的 Admin 验证码改动后，再次实跑 Rust 生成器 8/8、发布 1/1（171.13、32.90 秒）。
 - 移除三个 Python 文件后独立清单格式、全功能严格 Clippy、Rust 1.99 锁定测试编译及全仓最终检查通过。并行构建期间触发 32 GB 停线，守卫记录可用空间由 29.77 GB 恢复至 72.11 GB，重新构建后复验。当前初始清单剩 46 个，另有新增的 Admin 测试。
+
+### Windows 控制台与跨平台 Pail（2026-12-21）
+
+- 基于 `83b6a8c62`，用 [artisan_dev](../../../tests/README.md#artisan-开发终端与-pail) 替代 artisan_dev_windows、artisan_pail_dev、pail_auth_http 三个 Python 入口。原有 Windows Job 和信号用例通过。旧 Pail 在守卫启动的新进程组下继承了忽略 Ctrl+C 的标记，首次关停超时。在隔离启动器中恢复 Ctrl+C 后，原 SQLite、MySQL 访客异常与 MySQL dev 均通过。Rust 使用独立控制台与信号发送进程，沿用原超时。首轮 Worker 未暂停，改用原场景的数据库缓存跨进程共享暂停标记后通过。
+- 原生 Windows 11 x64、Rust 1.99、SQLite 与隔离 MySQL 8.4.13。核对增量同步的 SHA-256 和移除清单并刷新测试源码，重新编译后 7/7（46.99 秒，含两个夹具拒绝测试）。覆盖 Ctrl+C、Ctrl+Break、独立控制台后代回收、禁止重启退出码 9、真实 HTTP、队列、日志和恢复。Windows 严格 Clippy 通过。发布脚本不再加载测试源码，实测其 verify_http 在调试应用下静态探针、维护恢复、Ctrl+C 后退出码 0。未重新打包独立发行物，未跑 Windows ARM64 或 Linux。
+- macOS ARM64 同目标 7/7（142.02 秒，含首次编译）。独立验收包格式、严格 Clippy、Rust 1.99 全功能锁定测试编译和全仓最终检查通过。原 142 个测试文件余 43 个，另有并行新增的 Admin 测试。

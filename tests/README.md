@@ -305,7 +305,11 @@ Unix 在隔离源码中使用同一份启用 Pail 的应用二进制，运行伪
 ./scripts/check --workflow artisan-dev --source target/tmp/artisan-dev/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test artisan_dev -- --test-threads=1 --nocapture
 ```
 
-Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_windows.py`、`console/artisan_pail_dev.py`、`console/pail_auth_http.py` 验证，原生对照通过前保留。
+Windows 原生运行同一目标，要求 Windows 控制台、curl、Python 3 启动器（用于隔离数据库）及 Docker Desktop 的 Linux 容器。实际创建独立控制台测试 Ctrl+C、Ctrl+Break、Job 后代进程回收和禁止重启。暂停命令和 Worker 共用临时 SQLite 数据库缓存。Pail 在 SQLite、MySQL 下验证访客异常与页面恢复，在 MySQL 上再验证开发进程树、日志转发和关停。Unix 的伪终端用例单独保留。
+
+```bat
+.\scripts\check.bat --workflow artisan-dev --source target\tmp\artisan-dev\src -- cargo +1.99.0 test --locked --manifest-path tests\acceptance\Cargo.toml --test artisan_dev -- --test-threads=1 --nocapture
+```
 
 ## 外部支付与内容审核驱动
 
