@@ -9,8 +9,13 @@ pub fn redis8(timeout: u64) -> Service {
 }
 pub fn redis_image(image: &str, timeout: u64) -> Service {
     let server = Service::start(image, &[6379], &[]);
+    wait_redis8(&server, 6379, timeout);
+    server
+}
+
+pub fn wait_redis8(server: &Service, internal: u16, timeout: u64) {
     let deadline = Instant::now() + Duration::from_secs(timeout);
-    let port = server.address(6379).port();
+    let port = server.address(internal).port();
     loop {
         if let Ok(mut conn) = redis::Client::open(format!("redis://127.0.0.1:{port}"))
             .unwrap()
@@ -27,7 +32,6 @@ pub fn redis_image(image: &str, timeout: u64) -> Service {
         assert!(Instant::now() < deadline, "Redis 未就绪");
         thread::sleep(Duration::from_millis(100));
     }
-    let redis = |args: &[&str]| server.cli("6379", args);
+    let redis = |args: &[&str]| server.cli(&internal.to_string(), args);
     assert!(redis(&["INFO", "server"]).contains("redis_version:8."));
-    server
 }

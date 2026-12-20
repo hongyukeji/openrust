@@ -390,3 +390,13 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 ```sh
 ./scripts/check --workflow model-fields --source target/tmp/model-fields/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test model_fields -- --test-threads=1
 ```
+
+### Reverb 多进程和 TLS
+
+在 Unix 上运行 `reverb_runtime`，用隔离 MySQL 8.4、Redis 8 及本机回环端口实测独立、内嵌和集群模式。不要指向开发站点。Redis 重启用例自行分配本次专用的映射端口。保留单侧网络中断、进程强杀、关停和订阅恢复检查。
+
+`reverb_tls` 需要 Docker Desktop、OpenSSL、Node、Playwright 和 Chromium。提前拉取测试中固定摘要的 Nginx 镜像。在守卫的临时目录安装 `laravel-echo@2.2.6` 和 `pusher-js@8.6.0`，设置 `REVERB_ECHO_MODULES` 为其 node_modules 绝对路径；自备浏览器时通过 `DOCS_PLAYWRIGHT_MODULE`、`DOCS_BROWSER_PATH` 指定模块和可执行文件。两轮实际运行同一 transport 测试，分别用 Rust TLS 代理和 Nginx。证书只在临时目录中生成，系统信任不变。
+
+```sh
+./scripts/check --workflow reverb --source target/tmp/reverb/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test reverb_runtime --test reverb_tls -- --test-threads=1 --nocapture
+```

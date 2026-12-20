@@ -144,7 +144,11 @@ impl Running {
             .unwrap()
             .unwrap()
             .unwrap();
-        assert!(TcpListener::bind(self.address).await.is_ok());
+        TcpListener::bind(self.address)
+            .await
+            .unwrap_or_else(|error| {
+                panic!("Reverb 关停后无法立即重新绑定 {}: {error}", self.address)
+            });
     }
 }
 
@@ -797,38 +801,8 @@ async fn framework_application(
     app
 }
 
-struct TlsProxy(std::process::Child);
-
-impl TlsProxy {
-    fn start(port: u16, http_port: Option<u16>) -> (Self, u16) {
-        use std::io::BufRead;
-        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/broadcasting/reverb_tls_acceptance.py");
-        let mut command = std::process::Command::new("python3");
-        command
-            .args(["-B", "-u"])
-            .arg(script)
-            .args(["--proxy", &port.to_string()])
-            .stdout(std::process::Stdio::piped());
-        if let Some(http_port) = http_port {
-            command.args(["--http-port", &http_port.to_string()]);
-        }
-        let mut child = Self(command.spawn().unwrap());
-        let mut address = String::new();
-        std::io::BufReader::new(child.0.stdout.take().unwrap())
-            .read_line(&mut address)
-            .unwrap();
-        let port = address.trim().parse().expect("TLS proxy did not start");
-        (child, port)
-    }
-}
-
-impl Drop for TlsProxy {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
+#[path = "transport/proxy.rs"]
+mod proxy;
 
 async fn configure_tls_publishing(
     app: &openrust::foundation::Application,
@@ -878,9 +852,12 @@ async fn verify_framework_broadcast(driver: &'static str) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let nginx = std::env::var_os("REVERB_TLS_NGINX_IMAGE").is_some();
-    let tls = (nginx || (driver == "pusher" && std::env::var_os("REVERB_TLS_CERT").is_some()))
-        .then(|| TlsProxy::start(reverb_port, nginx.then_some(address.port())));
-    let publish_port = tls.as_ref().map(|(_, port)| *port);
+    let tls = if nginx || (driver == "pusher" && std::env::var_os("REVERB_TLS_CERT").is_some()) {
+        Some(proxy::start(reverb_port, nginx.then_some(address.port())).await)
+    } else {
+        None
+    };
+    let publish_port = tls.as_ref().map(|proxy| proxy.port);
     let app = framework_application(&root, reverb_port, driver).await;
     if let Some(port) = publish_port {
         configure_tls_publishing(&app, driver, port).await;

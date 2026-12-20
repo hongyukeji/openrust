@@ -22,60 +22,8 @@ fn volumes() -> BTreeSet<String> {
         .map(str::to_string)
         .collect()
 }
-fn certificate(dir: &Path, name: &str, ca: bool) {
-    let mut req = Command::new("openssl");
-    req.current_dir(dir).stderr(Stdio::null()).args([
-        "req",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-subj",
-        &format!("/CN={name}"),
-        "-keyout",
-        &format!("{name}.key"),
-        "-out",
-        &format!("{name}.{}", if ca { "pem" } else { "csr" }),
-    ]);
-    if ca {
-        req.args([
-            "-x509",
-            "-days",
-            "2",
-            "-addext",
-            "basicConstraints=critical,CA:TRUE",
-            "-addext",
-            "keyUsage=critical,keyCertSign,cRLSign",
-        ]);
-    }
-    assert!(run(&mut req, 60).success());
-    if !ca {
-        fs::write(dir.join("server.ext"),"subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n").unwrap();
-        assert!(
-            run(
-                Command::new("openssl").current_dir(dir).args([
-                    "x509",
-                    "-req",
-                    "-in",
-                    "localhost.csr",
-                    "-CA",
-                    "ca.pem",
-                    "-CAkey",
-                    "ca.key",
-                    "-CAcreateserial",
-                    "-days",
-                    "2",
-                    "-extfile",
-                    "server.ext",
-                    "-out",
-                    "localhost.pem"
-                ]),
-                60
-            )
-            .success()
-        );
-    }
-}
-
+#[path = "../../../support/localhost_certificate.rs"]
+mod tls;
 fn greeting(root: &Path, addr: SocketAddr, flag: &str) {
     let out = root.join(flag);
     let mut peer = Command::new("openssl")
@@ -310,7 +258,7 @@ fn smtp_delivery() {
     fs::create_dir(dir.join("empty-roots")).unwrap();
     let before = volumes();
     for name in ["ca", "other", "localhost"] {
-        certificate(&dir, name, name != "localhost");
+        tls::certificate(&dir, name, "2");
     }
     fs::write(dir.join("auth.txt"), "fixture-user:fixture-secret\n").unwrap();
     let mut results = Vec::new();
