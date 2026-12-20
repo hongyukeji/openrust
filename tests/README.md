@@ -30,6 +30,10 @@
 
 `admin_reviews` 构建 Admin 与博客，在临时 SQLite 中启动 HTTP 和独立数据库 Worker。作者送审两篇文章，管理员提交批量退回，入队后撤权，恢复权限后通过 Artisan 重试。核对失败回滚、原回执更新、作者消息和重复重试。无需浏览器。
 
+夹具通过 `APP_DISABLED_RUNNERS=queue,schedule` 让独立 Worker 控制领取时点，同时验证未执行时取消、重复取消、失败项游标、权限变化和完成后的冲突。取消不得产生失败任务或作者审核通知。
+
+另验生成客户端时，将 `ADMIN_CLIENT_DIR` 指向根 `target/tmp/` 内已安装 `openapi-typescript`、`openapi-fetch`、`typescript` 的独立目录，使用支持原生 TypeScript 的 Node。相同命令会额外启动一套全新数据库与进程，执行 `admin:openapi`、严格类型检查和 `fixtures/admin/jobs.mts`，通过管理接口取消和重试。
+
 ```sh
 ./scripts/check --workflow admin-reviews --source target/tmp/admin-reviews/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_reviews -- --nocapture
 ```

@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 失败任务、批次管理与取消回执 {#typed-jobs}
+
+- R2 API.04、API.05、04.03。基于 `1491a8665`，隔离验收合入独立测试至 `b0e97b959`。对照 [Horizon 5.x 批次控制器](https://github.com/laravel/horizon/blob/5.x/src/Http/Controllers/BatchesController.php)、[openapi-fetch](https://openapi-ts.dev/openapi-fetch/api) 与本仓 `SkipIfBatchCancelled`。复用会话、CSRF、操作权限及现有六个端点，未改框架队列。失败项为字符串编号，失败次数与剩余可重试数分开。全局管理不进入个人令牌导出。
+- 修复前，取消尚未领取的博客批次后，Worker 误报无效载荷，产生可重试失败项。现在仍核验批次归属，发现已取消即跳过业务并正常确认，只向原提交人写取消回执。取消不能中断已开始的事务。第一次 MySQL 取消请求返回 409，查到站点随进程启动的 Worker 已完成操作。用 `APP_DISABLED_RUNNERS=queue,schedule` 固定独立 Worker 领取时点，同时保留完成后取消 409 检查。
+- 守卫 `admin-forum-final`，`cargo build --locked -p openrust --features admin,blog,cms,forum`。隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7，后两者用 `scripts/fixtures/{mysql,postgres}_acceptance.py`。两个 HTTP 实例，作者送审两篇文章，审核人提交批量退回。撤权后独立 `queue:work database --stop-when-empty --tries=1` 使任务失败且两篇仍待审。撤回重试权限后直接调用 403。恢复后 `admin:openapi` 导出，openapi-typescript 7.13.0 生成，tsc 严格检查，Node 24 执行。重复编号 422、不存在项 missing、批次游标排除原记录、取消 204、重复取消和完成后取消 409。审核重试出队后作者只收到两条通知，已取消批次失败和可重试均为零，失败表为空。三库均退出 0。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_reviews -- --nocapture` 含 CLI 和 `ADMIN_CLIENT_DIR` 两次隔离场景。测试入口见 [测试说明](../../../tests/README.md#博客批量审核与人工重试)。独立测试工作区格式和严格 Clippy、Admin access 和 session、Sanctum 资源令牌隔离、全仓 `--final-checks` 均通过。三语内容检查、构建、根和子路径各 7107 个导航链接、60 次模块页面检查通过。日志在 `target/tmp/admin-relations/` 下 `compile182`、`jobfix182-*`、`reviews182`、`strict182` 和 `docs182`。保留构建分块提示，未验外部队列和跨主机。S15 异步文件交换另验。
+
 ## 2026-12-20 博客后台审核与人工重试 {#review-retry}
 
 - API.04、API.05、BLOG-01，基线 `6fb1d0870`。续[框架批次对照](#action-batches)，参考 [Laravel 的失败批次重试](https://laravel.com/docs/12.x/queues#retrying-failed-batch-jobs)。复用 `Bus::batch`、原失败队列、批次记录和数据库通知，不改核心队列，不新增表或依赖。仅向博客审核登记原有退回、发布、撤稿批量动作。数据库消息在审核事务内写给作者，提交人回执由批次结果回调单独处理。

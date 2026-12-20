@@ -283,8 +283,16 @@ impl<R: Resource> JobHandler for Worker<R> {
             let id = payload.batch_id().ok_or(QueueError::InvalidPayload)?;
             let batch = Bus::find_batch(id)
                 .await?
-                .filter(|b| !b.is_cancelled() && b.name == name::<R>(work.actor, &work.action))
+                .filter(|b| b.name == name::<R>(work.actor, &work.action))
                 .ok_or(QueueError::InvalidPayload)?;
+            // 与 SkipIfBatchCancelled 一样正常确认已取消的任务，复用上面的批次读取。
+            // 取消后不会触发 then。回执写入出错也不能将取消变为可重试的审核动作。
+            if batch.is_cancelled() {
+                if let Err(error) = finished::<R>(&batch, None).await {
+                    openrust::report(error);
+                }
+                return Ok(());
+            }
             if !batch.failed_job_ids.is_empty() {
                 if !payload.is_retry_delivery()
                     || !batch.failed_job_ids.iter().any(|id| id == payload.uuid())

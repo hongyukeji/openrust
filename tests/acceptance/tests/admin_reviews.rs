@@ -2,7 +2,7 @@
 #[path = "../../support/live_http.rs"]
 pub mod http;
 use acceptance::{Scratch, build, run, source};
-use std::process::Command;
+use std::{fs, path::Path, process::Command};
 
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -78,12 +78,19 @@ impl<'a> Session<'a> {
 fn retry_rechecks_permissions_and_corrects_the_same_receipt() {
     let source = source();
     let binary = build(&source, &["admin", "blog"]);
+    scenario(&binary, None);
+    if let Some(client) = std::env::var_os("ADMIN_CLIENT_DIR") {
+        scenario(&binary, Some(Path::new(&client)));
+    }
+}
+
+fn scenario(binary: &Path, client: Option<&Path>) {
     let scratch = Scratch::new("admin-reviews");
     let root = scratch.path();
     let database = root.join("reviews.sqlite");
     let db = rusqlite::Connection::open(&database).unwrap();
     let app = || {
-        let mut cmd = Command::new(&binary);
+        let mut cmd = Command::new(binary);
         cmd.current_dir(root)
             .env("APP_BASE_PATH", root)
             .env("DB_DATABASE", &database)
@@ -97,6 +104,7 @@ fn retry_rechecks_permissions_and_corrects_the_same_receipt() {
                 ("DB_PREFIX", ""),
                 ("CACHE_STORE", "file"),
                 ("QUEUE_CONNECTION", "database"),
+                ("APP_DISABLED_RUNNERS", "queue,schedule"),
                 ("BCRYPT_ROUNDS", "4"),
                 ("SESSION_DRIVER", "file"),
                 ("SESSION_SECURE_COOKIE", "false"),
@@ -136,7 +144,12 @@ fn retry_rechecks_permissions_and_corrects_the_same_receipt() {
     assert_eq!(ids.len(), 2);
     let path = "blog-reviews/bulk/reject/batches";
     let data = json!({"ids":ids,"versions":{(ids[0].to_string()):1,(ids[1].to_string()):1},"reason":"Revise"});
-    let batch = editor.call("POST", path, data, 202);
+    let skipped = editor.call("POST", path, data.clone(), 202);
+    let cancelled = skipped["id"].as_str().unwrap();
+    let cancel = format!("dashboard/batches/{cancelled}/cancel");
+    editor.call("POST", &cancel, Value::Null, 204);
+    editor.call("POST", &cancel, Value::Null, 409);
+    let batch = editor.call("POST", path, data.clone(), 202);
     let id = batch["id"].as_str().unwrap();
     let receipt = format!("{path}/{id}");
     author.call("GET", &receipt, Value::Null, 404);
@@ -167,6 +180,17 @@ fn retry_rechecks_permissions_and_corrects_the_same_receipt() {
         1
     );
     worker();
+    assert_eq!(count("SELECT COUNT(*) FROM failed_jobs"), 1);
+    let batches = editor.call("GET", "dashboard/batches", Value::Null, 200);
+    let skipped = batches["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == cancelled)
+        .unwrap();
+    assert_eq!(skipped["failed"], 0);
+    assert_eq!(skipped["retryable"], 0);
+    assert!(skipped["cancelled_at"].is_number());
     editor.call("GET", &receipt, Value::Null, 403);
     assert_eq!(
         count("SELECT COUNT(*) FROM blog_article_revisions WHERE review_state='pending'"),
@@ -185,8 +209,41 @@ fn retry_rechecks_permissions_and_corrects_the_same_receipt() {
         editor.call("GET", &receipt, Value::Null, 200)["status"],
         "failed"
     );
+    let failures = editor.call("GET", "dashboard/failures?page=1", Value::Null, 200);
+    let failure = &failures["items"][0];
+    assert_eq!(failure["batch"], id);
+    assert_eq!(failure["job"], "admin.bulk.blog-reviews");
+    assert!(failure.get("payload").is_none());
+    let failed_id = failure["id"].as_str().unwrap();
+    editor.call(
+        "POST",
+        "dashboard/failures/retry",
+        json!({"ids":[failed_id,failed_id]}),
+        422,
+    );
+    let batches = editor.call("GET", "dashboard/batches", Value::Null, 200);
+    assert_eq!(batches["items"][0]["id"], id);
+    assert_eq!(batches["items"][0]["retryable"], 1);
+    let older = editor.call(
+        "GET",
+        &format!("dashboard/batches?before={id}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(older["items"].as_array().unwrap().len(), 1);
+    assert_eq!(older["items"][0]["id"], cancelled);
     editor.call("PUT", &format!("notifications/{id}/read"), json!({}), 204);
-    assert!(run(app().args(["artisan", "queue:retry-batch", id]), 30).success());
+    let extra = if let Some(client) = client {
+        let extra = editor.call("POST", path, data, 202);
+        let second = extra["id"].as_str().unwrap();
+        let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+        assert!(spec.status.success());
+        generated_client(client, server.address.port(), &spec.stdout, id, second);
+        Some(second.to_owned())
+    } else {
+        assert!(run(app().args(["artisan", "queue:retry-batch", id]), 30).success());
+        None
+    };
     worker();
     assert_eq!(
         editor.call("GET", &receipt, Value::Null, 200)["status"],
@@ -201,13 +258,108 @@ fn retry_rechecks_permissions_and_corrects_the_same_receipt() {
         2
     );
     let inbox = editor.call("GET", "notifications?type=admin.bulk", Value::Null, 200);
-    assert_eq!(inbox.as_array().unwrap().len(), 1);
-    assert_eq!(inbox[0]["id"], id);
-    assert_eq!(inbox[0]["title"], "批量操作已完成");
-    assert_eq!(inbox[0]["unread"], true);
+    let messages = inbox.as_array().unwrap();
+    assert_eq!(messages.len(), 2 + usize::from(extra.is_some()));
+    let message = |key: &str| messages.iter().find(|item| item["id"] == key).unwrap();
+    assert_eq!(message(cancelled)["title"], "批量操作已取消");
+    if let Some(extra) = extra {
+        assert_eq!(message(&extra)["title"], "批量操作已取消");
+    }
+    assert_eq!(message(id)["title"], "批量操作已完成");
+    assert_eq!(message(id)["unread"], true);
+    assert_eq!(count("SELECT COUNT(*) FROM failed_jobs"), 0);
     assert_eq!(
         run(app().args(["artisan", "queue:retry-batch", id]), 30).code(),
         Some(1)
     );
     assert_eq!(count("SELECT COUNT(*) FROM jobs"), 0);
+    let batches = editor.call("GET", "dashboard/batches", Value::Null, 200);
+    let finished = batches["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == id)
+        .unwrap();
+    assert_eq!(finished["failed"], 1);
+    assert_eq!(finished["retryable"], 0);
+    assert_eq!(finished["progress"], 100);
+    for action in ["retry", "cancel"] {
+        editor.call(
+            "POST",
+            &format!("dashboard/batches/{id}/{action}"),
+            Value::Null,
+            409,
+        );
+    }
+    let missing = editor.call(
+        "POST",
+        "dashboard/failures/delete",
+        json!({"ids":[failed_id]}),
+        200,
+    );
+    assert_eq!(
+        missing["items"],
+        json!([{"id":failed_id,"status":"missing"}])
+    );
+}
+
+// 与其他独立客户端共用隔离的 Node 依赖和登录夹具，生成文件只写入本次临时子目录。
+fn generated_client(client: &Path, port: u16, spec: &[u8], batch: &str, cancelled: &str) {
+    let client = client.canonicalize().unwrap();
+    assert!(
+        client.starts_with(
+            acceptance::target_dir()
+                .canonicalize()
+                .unwrap()
+                .ancestors()
+                .nth(2)
+                .unwrap()
+        )
+    );
+    let dir = client.join(format!("reviews-{batch}"));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("admin.json"), spec).unwrap();
+    fs::write(
+        dir.join("session.mts"),
+        include_str!("../../fixtures/admin/session.mts").replace("18754", &port.to_string()),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("jobs.mts"),
+        include_str!("../../fixtures/admin/jobs.mts"),
+    )
+    .unwrap();
+    let tools = client.join("node_modules");
+    let node = || {
+        let mut cmd = Command::new("node");
+        cmd.current_dir(&dir);
+        cmd
+    };
+    assert!(
+        run(
+            node()
+                .arg(tools.join("openapi-typescript/bin/cli.js"))
+                .args(["admin.json", "-o", "schema.d.ts"]),
+            90
+        )
+        .success()
+    );
+    assert!(
+        run(
+            node().arg(tools.join("typescript/bin/tsc")).args([
+                "--strict",
+                "--noEmit",
+                "--allowImportingTsExtensions",
+                "--module",
+                "nodenext",
+                "--target",
+                "es2022",
+                "jobs.mts"
+            ]),
+            90
+        )
+        .success()
+    );
+    assert!(run(node().args(["jobs.mts", batch, cancelled]), 90).success());
+    fs::remove_dir_all(dir).unwrap();
 }

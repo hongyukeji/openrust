@@ -250,6 +250,13 @@ async fn bearer_resources_enforce_owner_and_ability_bounds() {
     assert_eq!(spec["servers"][0]["url"], "/service/admin/token/v1");
     assert!(spec["paths"]["/notes"]["post"].is_object());
     assert!(spec["paths"].get("/articles").is_none());
+    assert!(
+        spec["paths"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .all(|key| !key.starts_with("/dashboard/"))
+    );
     assert!(!out.output().contains("X-CSRF-TOKEN"));
 }
 

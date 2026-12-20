@@ -658,7 +658,17 @@ Monitoring uses `GET /dashboard/queue` and `GET /dashboard/schedule`, requiring 
 
 Select a queue discovered through worker polling with `?connection=database&queue=mail&minutes=60`, or configure `admin.queues` as `[["database","mail"]]` in advance. Pass the same connection and queue when pausing or resuming. Trends cover 15 or 60 minutes. Null means no event was sampled. `POST /dashboard/queue/restart` requires view access and `admin.workers.restart`. Workers on all connections exit after their current job. A process manager must start them again.
 
-`GET /dashboard/failures?page=1` and `GET /dashboard/batches` return up to 50 rows. Pass the last batch ID as `before` for the next page. POST `{"ids":["job-id"]}` to `/dashboard/failures/retry` or `/delete` and inspect each result. `queued` means redelivered. POST to `/dashboard/batches/{id}/cancel` or `/retry` for batches. Grant `admin.failures.view` or `admin.batches.view` and the corresponding action permission. Cancellation does not undo completed jobs.
+Run `./artisan admin:openapi` to export the failure and batch endpoints. Use an admin session and include `X-CSRF-TOKEN` on writes. These global operations appear only in the session contract. Grant `admin.failures.view` or `admin.batches.view` and the corresponding action permission for writes.
+
+| Operation | Request | Usage |
+| --- | --- | --- |
+| Failed jobs | `GET /dashboard/failures?page=1` | Up to 50 per page. Check `data.more` for another page |
+| Retry or delete failures | `POST /dashboard/failures/retry` or `POST /dashboard/failures/delete` | Send `{"ids":["job-id"]}` with 1 to 50 distinct string IDs. Check each result in `data.items` |
+| Batches | `GET /dashboard/batches` | Up to 50 per page. Pass the last batch ID as `before` for the next page |
+| Cancel a batch | `POST /dashboard/batches/{batch}/cancel` | Returns 204 on success and 409 for a completed or cancelled batch |
+| Retry failed batch jobs | `POST /dashboard/batches/{batch}/retry` | Returns 409 if no jobs can be retried. A `queued` result only confirms dispatch |
+
+`failed` counts historical failures. `retryable` counts jobs still eligible for retry. The first count can remain positive after a successful retry. If an admin review batch is cancelled before the worker starts processing it, the worker skips the action and the submitter receives a cancellation notice. Cancellation cannot undo work already performed.
 
 Run migrations and opt in with `schedule.command("inspire").hourly().allow_manual_run();`. `POST /dashboard/schedule/{task}/run` takes an empty object and requires view access and `admin.schedule.run`. Environment, maintenance, pause, filters and overlap locks still apply. `GET /dashboard/schedule/{task}/history` shows 30 days of results, durations and sanitized failure reasons. With `admin.system.view`, `GET /dashboard/system` samples CPU, memory and the disk containing storage, and probes the database, cache and queue.
 

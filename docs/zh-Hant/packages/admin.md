@@ -658,7 +658,17 @@ openrust_admin::register_settings!(SiteSettings);
 
 使用 `?connection=database&queue=mail&minutes=60` 選擇 Worker 輪詢發現的佇列，或在 `admin.queues` 預先登記 `[["database","mail"]]`。暫停與恢復傳同一對參數。趨勢顯示近 15 或 60 分鐘的處理及失敗事件，空值表示未收集到事件。`POST /dashboard/queue/restart` 需要 `admin.workers.restart` 和檢視權，通知所有連線的 Worker 完成目前作業後退出，需由程序管理器重新啟動。
 
-`GET /dashboard/failures?page=1` 與 `GET /dashboard/batches` 每頁最多 50 筆，批次用 `before` 傳上一頁末項 ID。向 `/dashboard/failures/retry` 或 `/delete` 傳送 `{"ids":["作業識別碼"]}`，逐項核對回應；`queued` 僅表示重新投遞。批次向 `/dashboard/batches/{id}/cancel` 或 `/retry` 傳送 POST。分別授予 `admin.failures.view`、`admin.batches.view` 和同組操作權限。取消不會復原已執行的作業。
+執行 `./artisan admin:openapi` 匯出失敗任務與批次管理介面。用戶端使用管理工作階段，寫入時帶上 `X-CSRF-TOKEN`。這些全域操作只出現在工作階段契約中。檢視權限為 `admin.failures.view`、`admin.batches.view`。執行操作還需要同組對應權限。
+
+| 操作 | 請求 | 使用方式 |
+| --- | --- | --- |
+| 失敗任務 | `GET /dashboard/failures?page=1` | 每頁最多 50 筆。以 `data.more` 判斷是否繼續讀取 |
+| 重試或刪除失敗項 | `POST /dashboard/failures/retry` 或 `POST /dashboard/failures/delete` | 提交 `{"ids":["job-id"]}`，使用 1 至 50 個不重複的字串編號，逐項核對 `data.items` |
+| 批次 | `GET /dashboard/batches` | 每頁最多 50 筆，下一頁用 `before` 傳上一頁末筆編號 |
+| 取消批次 | `POST /dashboard/batches/{batch}/cancel` | 成功回傳 204。已完成或已取消回傳 409 |
+| 重試批次失敗項 | `POST /dashboard/batches/{batch}/retry` | 沒有可重試任務回傳 409。結果 `queued` 僅表示已入列 |
+
+`failed` 記錄歷史失敗次數，`retryable` 表示目前還可重試的任務數。重試成功後前者仍可能大於零。後台批次審核在 Worker 開始處理前已取消時會跳過執行，原提交者收到取消回執。取消不會復原已執行的作業。
 
 需要手動觸發的任務可寫成 `schedule.command("inspire").hourly().allow_manual_run();`。先執行遷移。`POST /dashboard/schedule/{task}/run` 僅接受空物件，需要檢視權和 `admin.schedule.run`，仍檢查環境、維護、暫停、篩選器及互斥鎖。`GET /dashboard/schedule/{task}/history` 檢視近 30 天的結果、耗時和去識別化失敗原因。`GET /dashboard/system` 使用 `admin.system.view`，取樣 CPU、記憶體、儲存目錄所在磁碟及資料庫、快取、佇列的探測結果。
 

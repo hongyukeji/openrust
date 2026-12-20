@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 mod dictionaries;
 mod inbox;
+mod jobs;
 mod media;
 mod navigation;
 mod organization;
@@ -94,6 +95,7 @@ impl ArtisanCommand for Export {
                 organization::describe(&mut document);
                 dictionaries::describe(&mut document);
                 inbox::describe(&mut document["paths"]);
+                jobs::describe(&mut document["paths"]);
             }
             describe_errors(&mut document);
             output

@@ -351,6 +351,56 @@ async fn list_filters_constrain_both_branches_of_a_resource_scope() {
 }
 
 #[tokio::test]
+async fn job_management_contract_preserves_permissions_cursors_and_string_identifiers() {
+    let mut app = article_sessions().await;
+    let export = app.artisan(["admin:openapi"]).await;
+    export.assert_successful();
+    let spec: Value = serde_json::from_str(export.output()).unwrap();
+    let paths = &spec["paths"];
+    for (group, parameter, actions) in [
+        ("failures", "page", ["retry", "delete"]),
+        ("batches", "before", ["retry", "cancel"]),
+    ] {
+        let base = format!("/dashboard/{group}");
+        let index = &paths[&base]["get"];
+        assert_eq!(index["x-ability"], format!("admin.{group}.view"));
+        assert_eq!(index["parameters"][0]["name"], parameter);
+        let fields = &index["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
+            ["data"]["properties"];
+        assert_eq!(fields["items"]["maxItems"], 50);
+        assert_eq!(fields["more"]["type"], "boolean");
+        let item = &fields["items"]["items"]["properties"];
+        assert_eq!(item["id"]["type"], "string");
+        assert!(item.get("payload").is_none());
+        for name in actions {
+            let resource = if group == "batches" {
+                format!("{base}/{{batch}}/{name}")
+            } else {
+                format!("{base}/{name}")
+            };
+            let write = &paths[resource]["post"];
+            assert_eq!(write["parameters"][0]["name"], "X-CSRF-TOKEN");
+            assert_eq!(
+                write["x-required-abilities"],
+                json!([
+                    format!("admin.{group}.view"),
+                    format!("admin.{group}.{name}")
+                ])
+            );
+            if group == "failures" {
+                let ids = &write["requestBody"]["content"]["application/json"]["schema"]["properties"]
+                    ["ids"];
+                assert_eq!(ids["items"]["type"], "string");
+                assert_eq!(ids["maxItems"], 50);
+                assert_eq!(ids["uniqueItems"], true);
+            } else {
+                assert!(write["responses"]["409"].is_object());
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn field_permissions_restrict_projection_search_and_writes() {
     let mut app = restricted_articles().await;
     let export = app.artisan(["admin:openapi"]).await;
