@@ -668,7 +668,7 @@ Optional refresh updates visible pages every 15 seconds. `heartbeat` reports the
 
 ## Business modules {#business-modules}
 
-Install business modules on demand. See [CMS sections](cms.md), [Blog](blog.md), [Forum](forum.md).
+Install business modules on demand. See [CMS models and sections](cms.md), [Blog](blog.md), [Forum](forum.md).
 
 ### Action forms and permissions {#action-forms}
 
@@ -750,6 +750,8 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 ```
 
 The resource connection owns the transaction. On creation, `creating` can set server defaults. The framework assigns the owner last. The async `before_save(actor, id, input)` hook receives read-only validated input and `None` for a new ID. Updates and deletions recheck scope and lock the row. The async `before_delete(actor, id)` hook can veto deletion.
+
+Override `Resource::insert_error(error: openrust::database::DatabaseError) -> openrust::http::HttpError` to translate a database error from a parent row insert. The default preserves the error. The CMS model resource returns 409 for a unique key race during creation. The hook does not intercept validation, updates or child writes. The transaction still rolls back, including preceding rows in the same import. Never expose raw database errors.
 
 Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions use a separate transaction managed by the resource dispatcher.
 

@@ -148,7 +148,7 @@ OpenRust includes a Rust application skeleton and framework source. Start with B
 - [Database Settings (Extension)](packages/settings.md)
 - [Modular development (Extension)](packages/modules.md)
 - [Admin Dashboard and API (Extension)](packages/admin.md)
-- [CMS sections (Extension)](packages/cms.md)
+- [CMS models and sections (Extension)](packages/cms.md)
 - [Blog (Extension)](packages/blog.md)
 - [Forum (Extension)](packages/forum.md)
 - [Text Translation (Extension)](packages/translate.md)

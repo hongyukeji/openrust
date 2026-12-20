@@ -8,5 +8,36 @@
       "description": "簡介",
       "parent_id": "上級欄目"
     }
+  },
+  "models": {
+    "label": "內容模型",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "handle": "模型識別碼",
+      "title": "模型名稱"
+    },
+    "attributes": {
+      "label": "模型欄位",
+      "fields": {
+        "handle": "欄位識別碼",
+        "label": "顯示名稱",
+        "kind": "欄位類型"
+      },
+      "options": {
+        "kind": {
+          "text": "文字",
+          "integer": "整數",
+          "datetime": "日期時間"
+        }
+      }
+    },
+    "errors": {
+      "handle": "請以小寫英文字母開頭，僅使用小寫英文字母、數字和底線，避開保留名稱。",
+      "duplicate": "該識別碼已存在。",
+      "immutable": "已儲存的識別碼及欄位類型不能修改。",
+      "unknown": "該欄位不屬於目前模型，請重新整理。",
+      "remove": "請保留所有已儲存欄位及其原始編號。"
+    }
   }
 }

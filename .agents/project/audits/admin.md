@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 内容模型的并发与写入语言 {#cms-models}
+
+在 `6b79c093c` 隔离源码上通过构建守卫验[CMS 模型与字段](cms.md#models)。首轮将所有主表唯一键冲突改成 409，导致 Excel 跨账号重复行用例未能收到预期 500。已改为 `Resource::insert_error` 只映射主表插入，默认保留原错误，只有 CMS 模型选择将唯一键冲突转为 409。更新、子表和其他资源不改变原有行为。未放宽授权或版本检查。三库双进程同名创建只留一条，旧版本变更无部分写入。浏览器显式指定语言时原先只有后台读取保留选择，英文表单收到中文错误。对默认配置分别用查询和 Accept-Language 复现三语 API 后，内置客户端对显式语言的写请求传 Accept-Language，保留请求 URL 和 CSRF，不改宿主路径。服务端仍按既有语言选择优先级工作，未验覆盖自定义语言头或不同 Cookie 偏好的行为。
+
+- `npm run build`（Admin 的 `resources/js`）、组合构建和 `python3 -B tests/admin/relations.py <应用> --cms` 最终退出 0。复验菜单、跨语言 Schema、树形排序、主子表、远程关联、错误重试、回收站、版本恢复、暗色和四种宽度。CMS 另验三语错误、字段新增换位及双进程读回。前端仍有大分块及依赖指令提示。日志见 `target/tmp/admin-relations/{asset144,app145,ui145-sqlite,forms145}.log`。
+- 最终版以 `--features admin,blog,cms,forum` 和 `--features blog,cms,forum` 构建两个应用。设置 `ADMIN_CLIENT_DIR` 为项目内安装 openapi-typescript、TypeScript、openapi-fetch 的隔离客户端目录，执行 `python3 -B tests/admin/relations.py <界面制品> --cms --api-binary <纯 API 制品>`。SQLite 同库跨进程复验博客、论坛、CMS，浏览器与独立客户端双向写入读回、三语、暗色、窄屏和恢复流程通过，见 `forms147.log`，退出 0。CMS 独立场景另验三库。
+- `cargo test --locked -p openrust-admin --tests` 首轮触及 32 GB 停线，待其他验收释放锁后由守卫清理，重跑发现上述 Excel 响应回归。修复后原断言不变，access 27 项、session 35 项通过，另有 3 个手工预览入口被原样忽略。见 `admin145.log`、`admin146.log`、`admin147.log`，最终退出 0。
+
 ## 2026-12-20 模块化文档和内置资源语言 {#module-guides}
 
 - [模块化开发](../../../docs/zh-Hans/packages/modules.md)接收旧模块根说明中的有效操作。三语导航的五个扩展章节顺序一致，Admin 维护通用 API 和管理能力，CMS、Blog 和 Forum 各自维护业务。博客审核、发布、访客网页与可选只读接口已分开说明，论坛只说明已有版块、主题和会话回复接口。[CMS 装配与栏目](cms.md#sections)记录独立和组合使用。旧模块根说明的历史内容可从 `b10efcfa0` 查询。保留独立包说明与生成器文件。

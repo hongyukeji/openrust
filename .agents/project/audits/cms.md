@@ -3,7 +3,7 @@
 ## 2026-12-20 前置调研与范围 {#research}
 
 - 以 `95d452003` 为本地核对点。已通过 GitHub Releases、仓库元数据、固定 tag 的原始文件和官方文档核对版本及许可证。抓取 Laravel Rust 应用 `fbfe53349` 和框架 `e67594d1f` 的源码包，复核包注册、覆盖测试及欢迎页入口。仓库内比对 Provider、迁移前缀、宏、路由、管理表单和独立客户端。链接与采用依据见[计划](../plans/cms.md#research)。调研材料临时存于 `target/tmp/admin-relations/cms-research/`。
-- 已验证提案完整性及链接的文档检查与功能验收分开。CMS 尚未进行功能验收，不能由 Admin、博客、论坛既有结果推定通过。按编号补录源码版本、操作与断言、命令和退出码、实际行为、角色、数据库、界面或消费者、失败及未验项。每项未通过的子能力保留待办。
+- 已验证提案完整性及链接的文档检查与功能验收分开。当时 CMS 尚未进行功能验收，不能由 Admin、博客、论坛既有结果推定通过。按编号补录源码版本、操作与断言、命令和退出码、实际行为、角色、数据库、界面或消费者、失败及未验项。每项未通过的子能力保留待办。
 
 ## 2026-12-20 横向任务 {#horizontal}
 
@@ -17,8 +17,8 @@
 
 | 编号 | 子功能 | 状态 | 证据与缺口 |
 |---|---|---|---|
-| CMS-01.01 | 自定义模型 | 待验 | 重复键和非管理员写入被拒，需补正常与失败实测。 |
-| CMS-01.02 | 字段 | 待验 | 拒保留键和误删在用字段，需补正常与失败实测。 |
+| CMS-01.01 | 自定义模型 | 功能通过 | [三库模型与角色](#models)验证并发同名、账号隔离、撤权、重启。 |
+| CMS-01.02 | 字段 | 功能通过 | [三类字段](#models)验证换位、追加、重复键、误删、改型和整表回滚，已保存字段一律保护。 |
 | CMS-01.03 | 关联 | 待验 | 拒越权编号、循环与悬空引用，需补正常与失败实测。 |
 | CMS-01.04 | 验证规则 | 待验 | 浏览器和 API 同一无效输入定位同一字段且无半条记录，需补正常与失败实测。 |
 | CMS-02.01 | 无限级栏目 | 功能通过 | 根、子、孙移动和重启后回读，非法父级拒绝，10,000 节点与 128 层校验通过。[实测与范围](#sections) |
@@ -80,3 +80,15 @@
 - **CMS-02.03**。创建独立 `cms_editor` 角色及第二账号，以管理员经角色 API 分授 `cms.section.*` 对应五个操作。其他账号详情 404，树中无该记录。保留只读后，两进程既有会话可读，创建、修改、删除均 403。仅保留后台访问后，树候选、列表、直达、写入均 403，菜单移除；已开浏览器标签读取树 403，刷新不再显示 World。恢复授权删除成功，另一进程回读 404。测试最初等待仅管理员可见的登录审计链接，改为等待编辑角色实际可见的栏目入口后复验通过。
 - **横向范围**。隔离容器内用 MySQL general log 的执行记录和 PostgreSQL 语句日志核对同一节点在 8 和 128 层之间移动，两库两次各 5 条涉及 `cms_sections` 的语句，包含锁定目录。保留通用树锁顺序，尚未量化不同账号并发的等待。以上是功能和 SQL 次数检查，未采集 release 延迟基线。栏目不启动 Worker。未验模板、门户投影、多语言内容版本或跨功能联验，不据此勾选 CMS-02 父项。
 - 上述测试最终退出 0。全仓格式及严格 Clippy 退出 0。构建守卫日志在本机 `target/tmp/admin-relations/` 的 `deps136.log`、`matrix136-b.log`、`modules139.log`、`sections139.log`、`optional139.log`、`extra139-*`、`role139b-*`、`sql140-*`、`ext136.log` 和 `strict139.log`。
+
+## 2026-12-20 自定义模型和有序字段 {#models}
+
+隔离源码以 `6b79c093c` 加本批改动为准。macOS arm64，命令均经 `scripts/build_guard.py`。通过 `cargo build --locked -p openrust --features admin,blog,cms,forum` 构建组合应用。使用 `tests/admin/modes.py` 的 install、check、replica 和 `tests/admin/articles.py` 的独立客户端连接两个实际进程。每次使用空站、临时 SQLite 或 `scripts/fixtures/{mysql,postgres}_acceptance.py` 受标记容器，先做包发现、两次迁移、路由及菜单检查，再执行 `admin:user` 和 `admin:openapi`。
+
+- **CMS-01.01**。管理员分配建模角色 `admin.access` 及 `cms.model.{view_any,view,create,update}`。以该账号通过会话 API 新建 news 和 case，另一账号无法读取，允许各自使用同名模型。重复标识 422。三库各 3 次双进程同名争抢，均只有 1 个 201 和一行记录。另一请求被预检拒绝 422 或由唯一索引拒绝 409。权限改为只读后两边旧会话仍能读取，创建和修改均 403。重启后复读两模型、字段和版本。
+- **CMS-01.02**。提交 title 文本、weight 整数、starts 日期时间。第二客户端读回顺序与类型。更新标签、换位、追加后编号稳定。保留名、路径、重复、非法类型、超 100 个、移除、改型、伪造与跨模型字段均拒绝，主表标题和修订未变。两个进程从修订 2 并发追加不同字段，一次 200、一次 409，修订为 3，恰有 5 个字段，无孤儿。这里只验模型定义，不计入内容录入、发布或历史恢复。CMS-01.03、01.04 及父项联验保留。
+- `cargo test --locked -p module-cms` 通过两个集成测试，包含匿名 401、无删除入口和实际登录后的编辑事务。首轮测试用错 OpenAPI 占位符，按导出器的 `{record}` 纠正并复跑。Chromium 在 SQLite 站点用中文浏览器逐项实测简中、繁中和英文标识报错，390、768、1024、1440 宽检查表单，无横向溢出，保存按钮可见。新增和重排后刷新，再由另一进程确认顺序。首轮探针因跳转读不到响应正文，改为核对 201 并由独立客户端按标识取回编号。
+- 三语站点内容检查、构建、浏览器、全站路径及五章导航检查通过，根路径和 /docs/ 各核对 7059 个锚点链接。仅做本地功能检查，未验真机、生产容量或跨平台发布。日志见 `target/tmp/admin-relations/` 中的 `app147.log`、`package147.log`、`models147-{sqlite,mysql,pgsql}.log`、`ui147-sqlite.log`、`docs147.log`，最终退出码均为 0。
+- 预检阶段 `cargo build --locked -p openrust --features cms` 单开纯 API，在隔离 SQLite 上复跑相同模型、角色和双进程请求，未加载 Blog、Forum、管理界面及其静态资源。组合应用另在三库独立空站依次执行 `module:migrate Cms --force`、写入模型与字段、重复迁移、`migrate:rollback --force`、再迁移，账本精确 3 项，重跑保留字段，回滚按字段、模型、栏目顺序移除且未创建其他模块或管理表。单开日志 `api145.log`、`apiModels145-sqlite.log`，最终回滚检查 `migrate147-{sqlite,mysql,pgsql}.log`，全部退出 0。另以 `cargo tree --locked --offline -p openrust -e normal` 核对默认、cms、admin、admin+cms、admin+blog+forum 和四者组合，日志 `trees145.log` 退出 0。单开 cms 不引入 ui 和其他业务包，但仍有 admin-api 预设依赖。装卸全组合沿用上批基线，本批未重跑全部组合。
+- **生成客户端**。收窄唯一键冲突映射后，最终组合应用配对 `--features blog,cms,forum` 纯 API 应用。三库分别使用 `tests/admin/relations.py` 的 `model_editor` 和 `model_client`，以浏览器创建 news，在另一进程导出 `admin:openapi`，由 `openapi-typescript` 7.13.0、`tsc --strict --noEmit` 和 Node 运行 [独立消费者](../../../tests/admin/cms_client.mts)。只使用导出的契约访问，不读取后台界面 Schema。拒整组删除、类型变更及旧版本，定位 `attributes.0.kind`。调整顺序、更名并追加后，界面重开显示新值，三个原 ID 不变。无外部客户端的网页路径另在 SQLite 通过。日志 `api147.log`、`quick147-{sqlite,mysql,pgsql}.log`、`noTs147-sqlite.log` 均退出 0。
+- 全仓格式和严格 Clippy 通过。验收期间主分支前进至 `619e1070d`，Horizon、Pulse 与 Telescope 的独立测试及示例目标等 28 个文件与本批无重叠。同步到隔离快照重跑 `--final-checks` 通过。日志 `strict147.log`、`strict148.log` 均退出 0，未替代上述业务实测。

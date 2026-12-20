@@ -1,10 +1,30 @@
-# CMS 栏目管理
+# CMS 内容模型与栏目
 
-启用 `cms` 可以在后台维护有层级的网站栏目。模块只登记管理资源和迁移。访客网页和公开内容 API 需要由应用另行提供。
+启用 `cms` 可以在后台定义内容模型、管理网站栏目。模块登记管理资源和迁移。访客网页和公开内容 API 需要由应用另行提供。
 
 ## 安装 {#installation}
 
 按[模块安装步骤](modules.md#installation)执行 `./artisan install:cms`，重编并迁移。需要内置界面时再安装 Admin。进入 `/admin/cms-sections`。已有应用可用 `./artisan module:migrate Cms --force` 运行该模块的迁移。通过[会话接口](admin.md#api)访问时，以下路径相对 `/api/admin/v1`。
+
+## 定义内容模型 {#models}
+
+进入 `/admin/cms-models`，或向 `POST /cms-models` 提交以下内容。按需授予 `cms.model.view_any`、`cms.model.view`、`cms.model.create` 和 `cms.model.update`。每个账号只能管理自己的模型。定义模型时不会为每种内容单独建表。
+
+```json
+{
+  "handle": "news",
+  "title": "News",
+  "attributes": [
+    {"handle": "title", "label": "Title", "kind": "text"},
+    {"handle": "weight", "label": "Weight", "kind": "integer"},
+    {"handle": "starts", "label": "Starts", "kind": "datetime"}
+  ]
+}
+```
+
+同一账号内的模型标识、同一模型内的字段标识分别唯一。标识以小写英文字母开头，只能用小写英文字母、数字和下划线，最多 48 个字符。不能使用 `id`、`owner_id`、`revision` 等保留键。每个模型最多添加 100 个字段，支持文本 `text`、整数 `integer` 和日期时间 `datetime`。
+
+用 `GET /cms-models/7` 读取有序字段。向 `PATCH /cms-models/7` 发送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名称，请换成实际编号和当前版本。省略 `attributes` 保留所有字段。调整顺序、修改显示名称或追加字段时，提交完整数组并保留已有字段的编号。保存后不能修改标识、改型、删除字段或模型。422 标明输入错误，409 时先刷新再编辑。
 
 ## 新建与移动 {#sections}
 

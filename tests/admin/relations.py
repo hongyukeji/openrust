@@ -1042,6 +1042,51 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
 
 
+def model_editor(page, port, api, external):
+    base = f'http://localhost:{port}/admin/cms-models'
+    page.set_viewport_size(dict(width=390, height=900))
+    page.goto(base + '?locale=en&edit=new')
+    page.locator('#handle').fill('news')
+    page.locator('#title').fill('News')
+    table = page.locator('[data-child=attributes]')
+    for i, (key, label) in enumerate([('id', 'Text'), ('weight', 'Integer'), ('starts', 'Date and time')]):
+        table.get_by_role('button', name='Add row').click()
+        page.locator(f'#attributes_{i}_handle').fill(key)
+        page.locator(f'#attributes_{i}_label').fill(key.title())
+        table.locator('.child-row').nth(i).get_by_text(label, exact=True).click()
+    save = page.locator('.editor-actions button[type=submit]')
+    with page.expect_response('**/cms-models') as bad:
+        save.click()
+    assert bad.value.status == 422
+    assert bad.value.request.headers['accept-language'] == 'en'
+    field_error = bad.value.json()['errors']['attributes.0.handle'][0]
+    assert 'Reserved' in field_error
+    expect(table.get_by_text(field_error, exact=True).first).to_be_visible()
+    page.locator('#attributes_0_handle').fill('title')
+    with page.expect_response('**/cms-models') as created:
+        save.click()
+    assert created.value.status == 201
+    page.wait_for_url(lambda url: 'edit=' not in url)
+    item, = api.call('cms-models?search=news')['data']
+    record = item['id']
+    if external:
+        external(record)
+    page.goto(base + f'?locale=en&edit={record}')
+    expect(page.locator('#title')).to_have_value('Newsroom' if external else 'News')
+    expect(page.locator('#attributes_0_handle')).to_have_value('starts' if external else 'title')
+    if external:
+        expect(page.locator('#attributes_1_label')).to_have_value('Headline')
+        expect(page.locator('#attributes_3_handle')).to_have_value('source')
+    print('CMS nested field errors and persisted model editor PASS', flush=True)
+
+
+def model_client(binary, root, env, client, record):
+    from typescript import verify
+    with replica(binary, root, env) as port:
+        spec = subprocess.check_output([binary, 'artisan', 'admin:openapi'], cwd=root, env=env)
+        verify(client, port, spec, 'cms_client.mts', record)
+
+
 def run(binary, linked_summary=False, api_binary=None, driver='sqlite', conditional=False, cms=False):
     out=Path.cwd()/'target/tmp/admin-relations'
     out.mkdir(exist_ok=True,parents=True)
@@ -1058,7 +1103,11 @@ def run(binary, linked_summary=False, api_binary=None, driver='sqlite', conditio
             browser=playwright.chromium.launch()
             page=browser.new_page(locale='en-US')
             try:
-                editor(page,port,Client(port,'admin','/api'),out,linked_summary,external,conditional)
+                api = Client(port, 'admin', '/api')
+                editor(page,port,api,out,linked_summary,external,conditional)
+                if cms:
+                    consume = partial(model_client, api_binary, root, env, client) if api_binary else None
+                    model_editor(page, port, api, consume)
             except Exception:
                 page.screenshot(path=out/'failure.png',animations='disabled')
                 raise

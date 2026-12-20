@@ -110,7 +110,10 @@ async fn insert<R: Resource>(
         let (values, links) =
             super::select::prepare::<R>(tx, user, None, &row.input, values).await?;
         R::before_save(user, None, &row.input).await?;
-        let id = query.insert_get_id(values, "id").await?;
+        let id = query
+            .insert_get_id(values, "id")
+            .await
+            .map_err(R::insert_error)?;
         super::children::save::<R>(tx.get_connection(), id, Some(&row.input)).await?;
         super::select::save(tx.get_connection(), id, links).await?;
         written::<R>(tx, user, id, Operation::Create).await?;

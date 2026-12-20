@@ -668,7 +668,7 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 业务模块 {#business-modules}
 
-按需安装业务模块。使用指南见[CMS 栏目管理](cms.md)、[博客](blog.md)、[论坛](forum.md)。
+按需安装业务模块。使用指南见[CMS 内容模型与栏目](cms.md)、[博客](blog.md)、[论坛](forum.md)。
 
 ### 动作表单与权限 {#action-forms}
 
@@ -750,6 +750,8 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 ```
 
 写入使用资源连接的事务。创建时 `creating` 可补充服务端初始值，框架最后设置所有者。异步 `before_save(actor, id, input)` 收到只读的已验证输入，新增时编号为 `None`。修改与删除会在范围内重新查找并锁定记录。异步 `before_delete(actor, id)` 可以拒绝删除。
+
+覆盖 `Resource::insert_error(error: openrust::database::DatabaseError) -> openrust::http::HttpError` 可以转换主表插入失败时的数据库错误。默认保留原错误。CMS 模型在并发创建触发唯一约束时返回 409。该钩子不拦截验证、更新或子表写入，事务仍会回滚，包括同次导入的前面各行。不要向客户端返回数据库错误原文。
 
 异步 `after_write(&Change)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。树形资源使用相同的写入钩子。自定义动作由框架另外开启事务。
 

@@ -8,5 +8,36 @@
       "description": "Description",
       "parent_id": "Parent section"
     }
+  },
+  "models": {
+    "label": "Content models",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "handle": "Model handle",
+      "title": "Model name"
+    },
+    "attributes": {
+      "label": "Model fields",
+      "fields": {
+        "handle": "Field handle",
+        "label": "Display name",
+        "kind": "Field type"
+      },
+      "options": {
+        "kind": {
+          "text": "Text",
+          "integer": "Integer",
+          "datetime": "Date and time"
+        }
+      }
+    },
+    "errors": {
+      "handle": "Start with a lowercase letter and use lowercase letters, digits and underscores only. Reserved names are not allowed.",
+      "duplicate": "This handle is already in use.",
+      "immutable": "Saved handles and field types cannot be changed.",
+      "unknown": "This field does not belong to this model. Reload the model.",
+      "remove": "Keep all saved fields and their original IDs."
+    }
   }
 }

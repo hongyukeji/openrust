@@ -103,14 +103,20 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 async function sendRequest<T>(path: string, method: string, body?: unknown): Promise<Result<T>> {
     const url = new URL(path.startsWith('/') ? path : `${api}/${path}`, location.origin)
     if (url.origin !== location.origin) throw new Error(notice.origin)
-    // 显式选定的界面语言也用于菜单、权限和资源读取。宿主地址与调用方已有参数保持原样。
+    // 内置客户端沿用页面选定的语言，不转发其他参数，也不改动宿主请求。
     const { localeKey, locale } = root.dataset
-    if (method === 'GET' && !path.startsWith('/') && localeKey && locale && !url.searchParams.has(localeKey)) {
+    const localize = !path.startsWith('/') && localeKey && locale && !url.searchParams.has(localeKey)
+    if (method === 'GET' && localize) {
         url.searchParams.set(localeKey, locale)
     }
     const response = await fetch(url, {
         method, credentials: 'same-origin',
-        headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}), ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf, 'X-OpenRust-Admin':'1' }) },
+        headers: {
+            Accept: 'application/json',
+            ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}),
+            ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf, 'X-OpenRust-Admin':'1' }),
+            ...(method !== 'GET' && localize ? { 'Accept-Language': locale } : {}),
+        },
         body: body instanceof FormData ? body : JSON.stringify(body),
     })
     if (response.status === 204) return { data: undefined as T, message: '' }

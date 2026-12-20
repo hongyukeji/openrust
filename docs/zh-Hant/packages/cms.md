@@ -1,10 +1,30 @@
-# CMS 欄目管理
+# CMS 內容模型與欄目
 
-啟用 `cms` 可在後台維護分層的網站欄目。模組只登記管理資源與遷移。訪客網頁和公開內容 API 需要由應用程式另行提供。
+啟用 `cms` 可在後台定義內容模型、管理網站欄目。模組登記管理資源與遷移。訪客網頁和公開內容 API 需要由應用程式另行提供。
 
 ## 安裝 {#installation}
 
 依[模組安裝步驟](modules.md#installation)執行 `./artisan install:cms`，重新編譯並遷移。需要內建介面時再安裝 Admin。進入 `/admin/cms-sections`。已有應用程式可用 `./artisan module:migrate Cms --force` 執行該模組的遷移。透過[工作階段介面](admin.md#api)存取時，以下路徑相對於 `/api/admin/v1`。
+
+## 定義內容模型 {#models}
+
+進入 `/admin/cms-models`，或向 `POST /cms-models` 提交以下內容。按需授予 `cms.model.view_any`、`cms.model.view`、`cms.model.create` 和 `cms.model.update`。每個帳號只能管理自己的模型。定義模型時不會為每種內容單獨建立資料表。
+
+```json
+{
+  "handle": "news",
+  "title": "News",
+  "attributes": [
+    {"handle": "title", "label": "Title", "kind": "text"},
+    {"handle": "weight", "label": "Weight", "kind": "integer"},
+    {"handle": "starts", "label": "Starts", "kind": "datetime"}
+  ]
+}
+```
+
+同一帳號內的模型識別碼、同一模型內的欄位識別碼分別唯一。識別碼以小寫英文字母開頭，只能用小寫英文字母、數字和底線，最多 48 個字元。不能使用 `id`、`owner_id`、`revision` 等保留鍵。每個模型最多新增 100 個欄位，支援文字 `text`、整數 `integer` 和日期時間 `datetime`。
+
+用 `GET /cms-models/7` 讀取依序排列的欄位。向 `PATCH /cms-models/7` 傳送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名稱，請換成實際編號與目前版本。省略 `attributes` 保留所有欄位。調整順序、修改顯示名稱或新增欄位時，提交完整陣列並保留既有欄位的編號。儲存後不能變更識別碼、改型、刪除欄位或模型。422 標明輸入錯誤，409 時先重新整理再編輯。
 
 ## 新增與移動 {#sections}
 

@@ -148,7 +148,7 @@ OpenRust 提供 Rust 應用骨架和框架原始碼，預設支援 Blade 頁面�
 - [資料庫設定（擴充）](packages/settings.md)
 - [模組化開發（擴充）](packages/modules.md)
 - [管理後台與管理 API（擴充）](packages/admin.md)
-- [CMS 欄目管理（擴充）](packages/cms.md)
+- [CMS 內容模型與欄目（擴充）](packages/cms.md)
 - [部落格（擴充）](packages/blog.md)
 - [論壇（擴充）](packages/forum.md)
 - [文字機器翻譯（擴充）](packages/translate.md)

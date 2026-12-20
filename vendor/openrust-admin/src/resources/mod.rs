@@ -820,6 +820,11 @@ pub trait Resource: Send + Sync + 'static {
         Ok(values)
     }
 
+    /// 只映射主表插入失败。默认保留原错误，返回的错误仍会回滚整个事务。
+    fn insert_error(error: openrust::database::DatabaseError) -> HttpError {
+        error.into()
+    }
+
     /// 在已锁定的回收站记录上复查恢复条件。
     fn before_restore(
         _actor: &Value,
