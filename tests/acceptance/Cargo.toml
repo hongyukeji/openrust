@@ -40,6 +40,10 @@ name = "admin_query_profile"
 required-features = ["admin-spa"]
 
 [[test]]
+name = "admin_navigation"
+required-features = ["admin-spa"]
+
+[[test]]
 name = "admin_spa"
 required-features = ["admin-spa"]
 

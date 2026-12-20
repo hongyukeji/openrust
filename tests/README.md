@@ -459,3 +459,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-roles --source target/tmp/admin-roles/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --features admin-client --test admin_roles --test admin_reviews -- --test-threads=1
 ```
+
+## Admin 侧栏与标签恢复
+
+使用与其他 Admin 浏览器验收相同的 Playwright 模块和 Chromium，设置 `ADMIN_PLAYWRIGHT_MODULE` 指向 Node 可以加载的 Playwright 包。Rust 在隔离 SQLite 启动真实后台，浏览器发现当前侧栏全部链接，在 1440 和 390 像素宽度分别验证站内切换与直接访问，同时检查未保存表单、标签页过滤、滚动恢复及关闭行为。
+
+```sh
+./scripts/check --workflow admin-navigation --source target/tmp/admin-navigation/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_navigation -- --nocapture
+```

@@ -492,3 +492,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - 原 `tests/admin/role_contract.py` 在隔离 SQLite、MySQL、PostgreSQL 逐库通过。Rust 1.99 锁定依赖复跑 `admin_roles` 5/5、`admin_reviews` 1/1。两节点实际验证授权与撤销、成员、停用、导出、最后管理员保护、Blog / Forum 署名保留。基于真实 OpenAPI 的四组 TypeScript 客户端执行类型检查和请求，审核入口共用工具链。
 - 命令见 `tests/README.md`。独立验收包格式、全功能严格 Clippy 和全目标测试编译、工作区守卫 `--final-checks` 通过。
+
+### 第 71 批 · Admin 导航（2026-12-21）
+
+- 合入最新 Blog 与后台资源的隔离快照 `ec553d266`，原 `tests/admin/navigation.py` 与 Rust 1.99 `admin_navigation` 各跑一次真实 Chromium。桌面 1440 像素站内切换和窄屏 390 像素直达各 41 项，82 行宽度、地址、标题与结果逐行相同。同步 `21b13129d` 后重跑 Rust 入口并再次核对上述 82 行。校验错误响应、页面异常、水平溢出、抽屉和浏览器后退、过滤参数、滚动恢复和关闭标签。
+- Rust 管理隔离 SQLite、生成记录和真实应用，Playwright 使用 Node 驱动。目标 3/3（含夹具拒绝用例），命令见 `tests/README.md`。独立包格式、严格 Clippy、全功能测试编译与根 `--final-checks` 通过。
