@@ -523,3 +523,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-preview --source target/tmp/admin-preview/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_preview -- --nocapture
 ```
+
+## Admin 短信设置
+
+`./scripts/check --workflow admin-sms --source target/tmp/admin-sms/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_sms`。使用独立 SQLite 和本地 Telnyx 协议夹具，不需要真实密钥。双进程分别用文件、数据库与隔离 Docker Redis 验证跨组并发。

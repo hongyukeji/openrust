@@ -41,7 +41,7 @@ impl<'a> Session<'a> {
         reply["data"].take()
     }
 
-    pub(super) fn envelope(&mut self, method: &str, path: &str, body: Value, status: u16) -> Value {
+    pub(super) fn request(&self, method: &str, path: &str, body: Value) -> http::Reply {
         let cookies = self
             .cookies
             .values()
@@ -64,13 +64,16 @@ impl<'a> Session<'a> {
         } else {
             body.to_string()
         };
-        let reply = self.server.send_body(
+        self.server.send_body(
             method,
             &format!("{}/admin/v1/{path}", self.prefix),
             "application/json",
             headers,
             &data,
-        );
+        )
+    }
+    pub(super) fn envelope(&mut self, method: &str, path: &str, body: Value, status: u16) -> Value {
+        let reply = self.request(method, path, body);
         assert_eq!(reply.status(), status, "{method} {path}");
         for cookie in reply.values("set-cookie") {
             let pair = cookie.split(';').next().unwrap();
