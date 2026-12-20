@@ -384,3 +384,9 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 ```
 
 只检查预检失败和文件保护时，在 `--test install_full` 后加 `preflight` 过滤。单独运行 `installation` 会先做预检，再验证安装、重编译、双副本、故障恢复及重跑。单次完整安装默认超时 3600 秒，可用正整数环境变量 `TEST_INSTALL_FULL_TIMEOUT` 调整。测试共用守卫缓存，同一时间不要在该目录运行其他 Cargo 命令。
+
+`model_fields` 在独立应用中运行 `make:model` 和 `model:fields`，用 Rust 1.99.0 编译生成代码和反例，再由真实消费者查询。运行三库需要 Docker 的 MySQL、PostgreSQL 夹具。只跑本地文件库可在命令末尾添加 `sqlite`。
+
+```sh
+./scripts/check --workflow model-fields --source target/tmp/model-fields/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test model_fields -- --test-threads=1
+```

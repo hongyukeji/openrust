@@ -1,0 +1,22 @@
+
+fn load(_: &std::path::Path, _: &openrust::config::Environment)
+    -> Result<BTreeMap<String, Value>, openrust::config::ConfigError> {
+    let configuration = match std::env::var("FIELD_DRIVER").unwrap().as_str() {
+        "sqlite" => object(&[("driver", "sqlite".into()), ("database", std::env::var("FIELD_SQLITE").unwrap().into())]),
+        _ => object(&[("url", std::env::var("DB_URL").unwrap().into())]),
+    };
+    Ok(BTreeMap::from([
+        ("app".into(), object(&[("locale", std::env::var("APP_LOCALE").unwrap().into()), ("fallback_locale", "en".into())])),
+        ("database".into(), object(&[
+            ("default", "not_configured".into()),
+            ("connections", object(&[(&std::env::var("DB_CONNECTION").unwrap(), configuration)])),
+        ])),
+    ]))
+}
+#[tokio::main]
+async fn main() {
+    let app = openrust::foundation::Application::configure_at(std::env::var("APP_BASE_PATH").unwrap().into())
+        .with_config(load).create();
+    let status = app.handle_command(&std::env::args_os().skip(1).collect::<Vec<_>>()).await.unwrap();
+    std::process::exit(status);
+}

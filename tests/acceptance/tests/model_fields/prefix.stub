@@ -1,0 +1,9 @@
+
+#[tokio::main]
+async fn main() {
+    let db = database();
+    let mut query = PrefixProbe::query_on(&db);
+    query.r#where(PrefixProbe::TITLE, "=", "前缀表");
+    assert_eq!(query.get().await.unwrap().len(), 1);
+    assert_eq!(db.table(PrefixProbe::TABLE).get_rows().await.unwrap().len(), 1);
+}

@@ -1,0 +1,15 @@
+
+use std::{collections::BTreeMap, sync::Arc};
+use openrust::{config::{Repository, Value}, database::{Connection, DatabaseManager}};
+fn object(entries: &[(&str, Value)]) -> Value {
+    Value::Object(entries.iter().map(|(key,value)| ((*key).into(),value.clone())).collect())
+}
+fn database() -> Connection {
+    let configuration = match std::env::var("FIELD_DRIVER").unwrap().as_str() {
+        "sqlite" => object(&[("driver", "sqlite".into()), ("database", std::env::var("FIELD_SQLITE").unwrap().into()), ("prefix", std::env::var("DB_PREFIX").unwrap_or_default().into())]),
+        _ => object(&[("url", std::env::var("DB_URL").unwrap().into()), ("prefix", std::env::var("DB_PREFIX").unwrap_or_default().into())]),
+    };
+    DatabaseManager::new(Arc::new(Repository::new(BTreeMap::from([(
+        "database".into(), object(&[("default", "test".into()), ("connections", object(&[("test",configuration)]))])
+    )]))), ".").connection(None).unwrap()
+}

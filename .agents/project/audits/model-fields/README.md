@@ -431,3 +431,9 @@ Rust 1.94.0的fmt、框架all-targets严格Clippy、main构建通过。SQLite、
 本批不证明删除整个宏后 `./artisan` 可以跳过编译自我恢复；该路径仍受真实 Rust 编译依赖约束。不修改用户开发数据库、不改 Artisan 脚本、不暂存、不提交、不推送。现有其他协作者的本地化资源及交接改动保留。
 
 补记：三语桌面／移动端在 `/` 与 `/docs/` 的12项浏览器检查通过，日志 `target/tmp/model-fields-sync-20261123/source/deleted-fields-browser.log`。本轮末次磁盘约33.19GB，高于32GB停线；按新规范保留可复用独占缓存，没有每批清空或删除根 target。
+
+## 2026-12-21 · Rust 生成器验收
+
+历史 Python 命令由 [model_fields](../../../../tests/acceptance/tests/model_fields.rs) 接替，运行方式见[测试入口](../../../../tests/README.md)。macOS arm64、Rust 1.99.0，使用临时 SQLite、隔离 MySQL 及 PostgreSQL。旧脚本按文件时间拿到了不含多线程运行时的 Tokio。另有两处原始查询在泛型 `get<T>()` 下无从推断行类型。对照副本改用本次 Cargo 上报的库文件和 `get_rows()`，保留原断言，三库各自通过。新测试从本次构建清单定位依赖，模型查询仍用 `get()`，对别名及带前缀表的原始查询显式取行。
+
+实跑字段生成、三语和追加语言、表列注释、命名冲突、目录和模板、表前缀、源码字节与时间戳保护、空连接和注册模型、真实查询、刷新及失效常量编译反例。未验原生 Windows。
