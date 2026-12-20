@@ -811,7 +811,7 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 覆盖 `Resource::insert_error(error: openrust::database::DatabaseError) -> openrust::http::HttpError` 可以转换主表插入失败时的数据库错误。默认保留原错误。CMS 模型在并发创建触发唯一约束时返回 409。该钩子不拦截验证、更新或子表写入，事务仍会回滚，包括同次导入的前面各行。不要向客户端返回数据库错误原文。
 
-异步 `after_write(&Change)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。树形资源使用相同的写入钩子。自定义动作由框架另外开启事务。
+异步 `after_write(&Change, &mut openrust::database::Transaction)` 在事务内执行，可用同一连接写入修订或可靠任务记录。返回错误时整次写入回滚，包括同次导入的其他记录。最外层事务成功提交后，异步 `after_commit(Change)` 按写入顺序运行。通过 `openrust_admin::Change` 读取 `actor`、`id` 和 `operation`。此回调适合本地刷新，进程中断后不会自动补跑。树形资源使用相同的写入钩子。自定义动作由框架另外开启事务。
 
 模块可在 Provider 的 `boot` 中用 `openrust::support::facades::Event::listen` 订阅 `openrust_admin::ResourceChanged::NAME`，传入监听器和 `openrust::events::Delivery::Sync`。在监听器中用 `event.downcast_ref::<openrust_admin::ResourceChanged>()` 取出事件。先按 `resource` 匹配资源路径（如 `blog-articles`），再读 `change.actor`、`change.id` 和 `change.operation`。重新查询业务数据时仍需校验权限。
 
@@ -830,6 +830,36 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
 ```
 
 启用 Activitylog 后，详情请求加 `?blocks=1` 可同时读取业务区块和最近操作。只有能查看当前记录且拥有 `admin.audit.view` 的账号才会收到 `history`。按从新到旧顺序返回最多 20 条成功请求，显示事件、时间、操作者编号、状态和可选动作名。批量操作共用一条日志，不展示同批其他编号。HTTP 202 只表示已提交，执行结果请查批次回执。失败尝试请查看操作日志。
+
+### 在资源事务内登记任务 {#durable-resource-jobs}
+
+在资源的 `impl Resource` 中借用当前事务，把文章编号交给同库的数据库队列。保留已有钩子中的修订记录等逻辑。业务写入与任务一起提交，任一步失败都会回滚。
+
+```rust
+async fn after_write(
+    change: &openrust_admin::Change,
+    tx: &mut openrust::database::Transaction,
+) -> Result<(), openrust::http::HttpError> {
+    use openrust::{queue::{DispatchOptions, Payload}, support::facades::Queue};
+
+    if change.operation == openrust_admin::Operation::Create {
+        Queue::manager()?
+            .dispatch_in_database_transaction(
+                Payload::new("articles.index", change.id)?,
+                DispatchOptions {
+                    connection: Some("database".into()),
+                    queue: Some("indexing".into()),
+                    ..Default::default()
+                },
+                tx,
+            )
+            .await?;
+    }
+    Ok(())
+}
+```
+
+在 Provider 的 `boot` 中用 `Queue::register` 注册名为 `articles.index` 的处理器。用 `./artisan queue:work database --queue=indexing` 消费。处理器应复核文章状态，按业务键幂等写入。失败后用 `./artisan queue:failed` 查看记录，排除原因再执行 `./artisan queue:retry <uuid>`。此方法要求数据库队列与业务表在同一连接，传入其他驱动会报错。跨库或外部队列请使用[事务发件箱](../digging-deeper/queues.md#transactional-outbox)。
 
 ## 显示关联字段 {#relations}
 

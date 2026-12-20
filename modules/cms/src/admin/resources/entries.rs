@@ -149,7 +149,10 @@ impl Resource for Entries {
         crate::services::site::check_slug(actor, id, input).await?;
         crate::services::relations::validate(actor, id, input).await
     }
-    async fn after_write(change: &Change) -> Result<(), HttpError> {
+    async fn after_write(
+        change: &Change,
+        _tx: &mut openrust::database::Transaction,
+    ) -> Result<(), HttpError> {
         if matches!(change.operation, Operation::Action("restore" | "submit")) {
             return Ok(());
         }

@@ -34,7 +34,7 @@ impl openrust::contracts::events::Event for ResourceChanged {
 }
 
 pub(super) async fn written<R: Resource>(
-    tx: &Transaction,
+    tx: &mut Transaction,
     actor: &Value,
     id: i64,
     operation: Operation,
@@ -44,7 +44,7 @@ pub(super) async fn written<R: Resource>(
         id,
         operation,
     };
-    R::after_write(&change).await?;
+    R::after_write(&change, tx).await?;
     tx.after_commit(move || async move {
         R::after_commit(change.clone()).await;
         // 事务已经提交。观察者失败不能把成功写入变成客户端可重试的请求。

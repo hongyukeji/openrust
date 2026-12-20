@@ -811,7 +811,7 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 覆寫 `Resource::insert_error(error: openrust::database::DatabaseError) -> openrust::http::HttpError` 可轉換主表插入失敗時的資料庫錯誤。預設保留原錯誤。CMS 模型在並行建立觸發唯一限制時回傳 409。該掛鉤不攔截驗證、更新或子表寫入，交易仍會回滾，包括同次匯入的前面各列。請勿向用戶端回傳資料庫錯誤原文。
 
-非同步 `after_write(&Change)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。樹狀資源使用相同的寫入掛鉤。自訂動作由框架另外開啟交易。
+非同步 `after_write(&Change, &mut openrust::database::Transaction)` 在交易內執行，可用同一連線寫入修訂或可靠任務記錄。回傳錯誤時整次寫入回滾，包括同次匯入的其他記錄。最外層交易成功提交後，非同步 `after_commit(Change)` 依寫入順序執行。透過 `openrust_admin::Change` 讀取 `actor`、`id` 和 `operation`。這個掛鉤適合本機重新整理，程序中斷後不會自動補跑。樹狀資源使用相同的寫入掛鉤。自訂動作由框架另外開啟交易。
 
 模組可在 Provider 的 `boot` 中使用 `openrust::support::facades::Event::listen` 訂閱 `openrust_admin::ResourceChanged::NAME`，傳入監聽器和 `openrust::events::Delivery::Sync`。在監聽器中以 `event.downcast_ref::<openrust_admin::ResourceChanged>()` 取出事件。先用 `resource` 比對資源路徑（例如 `blog-articles`），再讀取 `change.actor`、`change.id` 和 `change.operation`。重新查詢業務資料時仍須檢查權限。
 
@@ -830,6 +830,36 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
 ```
 
 啟用 Activitylog 後，詳情請求加 `?blocks=1` 可同時讀取業務區塊及最近操作。只有能檢視目前記錄且擁有 `admin.audit.view` 的帳號才會收到 `history`。依時間由新到舊傳回最多 20 筆成功請求，顯示事件、時間、操作者編號、狀態及選用的動作名稱。批次操作共用一筆日誌，不顯示同批其他編號。HTTP 202 只表示已提交，執行結果請查批次回條。失敗嘗試請檢視操作日誌。
+
+### 在資源交易內登記任務 {#durable-resource-jobs}
+
+在資源的 `impl Resource` 中借用目前交易，把文章編號交給同一資料庫的佇列。保留既有鉤子中的修訂記錄等邏輯。業務寫入與任務一起提交，任一步失敗都會回滾。
+
+```rust
+async fn after_write(
+    change: &openrust_admin::Change,
+    tx: &mut openrust::database::Transaction,
+) -> Result<(), openrust::http::HttpError> {
+    use openrust::{queue::{DispatchOptions, Payload}, support::facades::Queue};
+
+    if change.operation == openrust_admin::Operation::Create {
+        Queue::manager()?
+            .dispatch_in_database_transaction(
+                Payload::new("articles.index", change.id)?,
+                DispatchOptions {
+                    connection: Some("database".into()),
+                    queue: Some("indexing".into()),
+                    ..Default::default()
+                },
+                tx,
+            )
+            .await?;
+    }
+    Ok(())
+}
+```
+
+在 Provider 的 `boot` 中用 `Queue::register` 註冊名為 `articles.index` 的處理器。用 `./artisan queue:work database --queue=indexing` 消費。處理器應複核文章狀態，按業務鍵冪等寫入。失敗後用 `./artisan queue:failed` 查看記錄，排除原因再執行 `./artisan queue:retry <uuid>`。此方法要求資料庫佇列與業務表使用相同連線，傳入其他驅動會報錯。跨資料庫或外部佇列請使用[交易寄件匣](../digging-deeper/queues.md#transactional-outbox)。
 
 ## 顯示關聯欄位 {#relations}
 

@@ -112,7 +112,10 @@ impl Resource for Reviews {
     ];
     const BULK_ACTIONS: &'static [&'static str] = &["reject", "publish", "withdraw"];
     const QUEUED_ACTIONS: &'static [&'static str] = Self::BULK_ACTIONS;
-    async fn after_write(change: &openrust_admin::Change) -> Result<(), HttpError> {
+    async fn after_write(
+        change: &openrust_admin::Change,
+        _tx: &mut openrust::database::Transaction,
+    ) -> Result<(), HttpError> {
         crate::services::outcomes::notify_author(change).await
     }
     async fn record_blocks(

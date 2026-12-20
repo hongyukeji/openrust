@@ -167,7 +167,10 @@ impl Resource for Articles {
         revisions::ensure_editable(id).await
     }
 
-    async fn after_write(change: &Change) -> Result<(), HttpError> {
+    async fn after_write(
+        change: &Change,
+        _tx: &mut openrust::database::Transaction,
+    ) -> Result<(), HttpError> {
         revisions::save(change).await
     }
     fn before_validate(

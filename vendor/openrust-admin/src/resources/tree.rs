@@ -196,7 +196,7 @@ pub(super) fn reorder<R: Resource>(
 }
 
 async fn save<R: Resource>(
-    tx: &Transaction,
+    tx: &mut Transaction,
     user: &Value,
     parent: i64,
     order: &[i64],

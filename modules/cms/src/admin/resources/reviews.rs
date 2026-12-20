@@ -110,7 +110,10 @@ impl Resource for Reviews {
             values: &["published"],
         },
     ];
-    async fn after_write(change: &openrust_admin::Change) -> Result<(), HttpError> {
+    async fn after_write(
+        change: &openrust_admin::Change,
+        _tx: &mut openrust::database::Transaction,
+    ) -> Result<(), HttpError> {
         super::super::outcomes::notify_author(change).await
     }
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {

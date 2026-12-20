@@ -120,7 +120,10 @@ impl Resource for Drafts {
         }
         Ok(())
     }
-    async fn after_write(change: &Change) -> Result<(), HttpError> {
+    async fn after_write(
+        change: &Change,
+        _tx: &mut openrust::database::Transaction,
+    ) -> Result<(), HttpError> {
         step("written");
         if Db::table("articles")?
             .r#where("id", "=", change.id)

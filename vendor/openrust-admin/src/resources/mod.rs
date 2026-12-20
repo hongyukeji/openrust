@@ -1,7 +1,7 @@
 use openrust::{
     contracts::{container::Container as _, validation::Validator as _},
     database::{
-        Row, Value as DbValue,
+        Row, Transaction, Value as DbValue,
         query::{Builder, Values},
     },
     http::{ApiResult, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
@@ -893,8 +893,11 @@ pub trait Resource: Send + Sync + 'static {
         std::future::ready(Ok(()))
     }
 
-    /// 在提交前记录修订或可靠投递意图。返回错误会撤销整次写入。
-    fn after_write(_change: &Change) -> impl Future<Output = Result<(), HttpError>> + Send {
+    /// 借用当前写入事务。可用同库队列原子派发任务，返回错误会撤销整次写入。
+    fn after_write(
+        _change: &Change,
+        _tx: &mut Transaction,
+    ) -> impl Future<Output = Result<(), HttpError>> + Send {
         std::future::ready(Ok(()))
     }
 

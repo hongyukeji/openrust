@@ -164,7 +164,7 @@ async fn transact<R: Resource>(
 }
 
 async fn execute<R: Resource>(
-    tx: &Transaction,
+    tx: &mut Transaction,
     action: &Action,
     user: &Value,
     input: Selection,

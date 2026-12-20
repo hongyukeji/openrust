@@ -129,7 +129,12 @@ impl Database {
     pub fn fixture_schema(&self, sql: &str) {
         if matches!(
             sql,
-            "ALTER TABLE webhook_calls RENAME TO webhook_calls_unavailable"
+            "CREATE TABLE article_index(article_id BIGINT PRIMARY KEY)"
+                | "ALTER TABLE blog_article_revisions RENAME TO missing_revisions"
+                | "ALTER TABLE missing_revisions RENAME TO blog_article_revisions"
+                | "ALTER TABLE jobs RENAME TO missing_jobs"
+                | "ALTER TABLE missing_jobs RENAME TO jobs"
+                | "ALTER TABLE webhook_calls RENAME TO webhook_calls_unavailable"
                 | "ALTER TABLE webhook_calls_unavailable RENAME TO webhook_calls"
         ) {
             return self.write(sql);

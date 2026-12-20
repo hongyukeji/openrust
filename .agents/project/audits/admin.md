@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 资源事务与失败任务恢复 {#transaction-jobs}
+
+基于 `cb7087b36`。核对[固定版派发时机](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md)、[面板事务](https://filamentphp.com/docs/5.x/panels/configuration#enabling-database-transactions)及[事务发件箱](https://microservices.io/patterns/data/transactional-outbox.html)。已有提交后事件可通知其他模块，但业务提交与事件投递之间可能中断。同库任务复用框架 `QueueManager::dispatch_in_database_transaction`，无新表或队列依赖。变更仅涉及 Admin 钩子和消费者。未发布接口 `Resource::after_write` 第二参数改为 `&mut openrust::database::Transaction`，宿主自行实现时需补参数。普通写入、树排序、行和批量动作都传实际事务。既有博客、CMS 修订逻辑不自动投递索引任务。
+
+- ADM-HK.07。独占快照编译三语相同示例，在博客文章创建钩子登记 indexing 队列并保留原修订逻辑，Provider 注册测试处理器。管理员经 HTTP 创建，在修订不可写和队列表不可写时均返回 500。两次均无文章、修订和待处理任务。恢复表后创建 201，撤权创建 403。只留文章、修订、任务各一条，载荷无私有正文。索引表仅用于隔离夹具。
+- 停止 HTTP，独立数据库 Worker `queue:work database --queue=indexing --once --tries=1` 首次落索引后模拟确认失败。核对失败库和 `queue:failed` 同一 UUID，`queue:retry <uuid>` 返回 0，第二个进程按文章键幂等处理，队列与失败记录均清空，索引、文章及修订仍各一条。回滚不派发和同步监听报错另见[资源事件](#resource-changed)。未验证跨库、外部消息中间件或主机断电。
+- macOS ARM，守卫 admin-forum-final。分别直接及经 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_delivery -- --nocapture`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过三项（含两个夹具保护断言）。宿主源码在测试后还原。另验 admin_reviews、admin_public、Admin 全功能 access 31 项（手工预览未跑）、CMS sections 14 项、六组独立测试严格 Clippy、全仓格式和严格 Clippy，均退出 0。三语内容与构建、双基址各 7119 个链接及 60 个模块页组合通过。日志 `target/tmp/admin-relations/{jobs204-*,reg204,nested204,public204,final204,docs204}.log`。
+
 ## 2026-12-21 字段权限、查询和定制保护 {#fields-and-customization}
 
 macOS ARM，基于 `9bfd6cc16` 加本轮公开限流。守卫 admin-rel-pages，使用隔离的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。各库均运行以下三组，最终全部退出 0。两种服务库由 scripts/fixtures 对应夹具按次提供，不连接用户库。
@@ -64,7 +72,7 @@ macOS ARM，基于 `9bfd6cc16` 加本轮公开限流。守卫 admin-rel-pages，
 
 ADM-MODULE.06。基于 `8ff3b4f63` 加本批源码。复用[固定上游事件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/events.md)对应的框架 Event 和事务提交回调。实现见 `vendor/openrust-admin/src/resources/write.rs`，消费者见 `tests/access/hooks.rs`（同包）。按记录顺序先执行资源本地回调，再派发带资源路径和 Change 的事件，不传请求与表单字段。
 
-- 隔离工作流 `admin-forum-final` 的 `cargo test --locked -p openrust-admin --all-features --test access authorized_writes` 退出 0。单次和批量写入顺序正确，拒绝和回滚无通知。更新监听器返回错误时报告异常，写入仍成功。进程内监听不保证进程中断恢复，ADM-HK.07 的可靠任务失败记录和重试仍待验。
+- 隔离工作流 `admin-forum-final` 的 `cargo test --locked -p openrust-admin --all-features --test access authorized_writes` 退出 0。单次和批量写入顺序正确，拒绝和回滚无通知。更新监听器返回错误时报告异常，写入仍成功。进程内监听不保证进程中断恢复，此批未验可靠任务。后续 ADM-HK.07 见[同库任务与失败重试](#transaction-jobs)。
 - 隔离宿主在 Forum Provider 的 boot 注册同步 Listener，按 blog-articles 路径记录编号和用户。以 `cargo build --locked -p openrust --features admin,blog,cms,forum` 构建，SQLite 上运行 `./artisan migrate --force` 和 `./artisan admin:user 1` 退出 0。管理员 HTTP 新建、修改博客共收两条记录，论坛发帖不计入，非法输入 422、旧版本 409、撤销创建权限 403 均无额外通知。移除夹具，改为 `--features admin,blog` 重编重启，同一库仍可编辑文章，论坛 404，监听日志未增长。
 - 只在临时宿主清单加入 default → forum → blog。执行 `./artisan module:disable Blog --dry-run` 和 `--offline` 都退出 1 并指出依赖链，`./artisan module:enable Absent --dry-run` 退出 1 并提示模块声明错误，均未修改清单。正式模块间不加依赖。
 - 守卫 `--package openrust-admin --all-features` 通过 66 项，3 个手工预览未跑，关闭默认功能检查及 `--final-checks` 退出 0。三语站点、双基址各 7110 个章节链接、三语两种屏宽共 60 个模块页面组合通过。日志 `target/tmp/admin-relations/{conflict197,live197,admin197,noexcel197,strict197,docs197}.log`。未以该夹具复验其他数据库或设备。
@@ -2133,7 +2141,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-HK.04 | 扩展覆盖顺序 | 待验 | 待核对实现和运行证据。 |
 | ADM-HK.05 | 自定义页面组件 | 功能通过 | [`241ef80db` 实测](#host-controls) |
 | ADM-HK.06 | 主题和翻译覆盖 | 待验 | 待核对实现和运行证据。 |
-| ADM-HK.07 | 提交后副作用失败 | 待验 | 待核对实现和运行证据。 |
+| ADM-HK.07 | 提交后副作用失败 | 功能通过 | [`cb7087b36` 实测](#transaction-jobs) |
 
 ### [API1 API.01 资源协议](../plans/admin.md#adm-api1-01)
 

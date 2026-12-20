@@ -811,7 +811,7 @@ For a synchronous edit action on a single record, implement async `Resource::act
 
 Override `Resource::insert_error(error: openrust::database::DatabaseError) -> openrust::http::HttpError` to translate a database error from a parent row insert. The default preserves the error. The CMS model resource returns 409 for a unique key race during creation. The hook does not intercept validation, updates or child writes. The transaction still rolls back, including preceding rows in the same import. Never expose raw database errors.
 
-Use async `after_write(&Change)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions use a separate transaction managed by the resource dispatcher.
+Use async `after_write(&Change, &mut openrust::database::Transaction)` to record revisions or durable work on the same connection. An error rolls back the entire write, including other rows in an import. Async `after_commit(Change)` runs in write order after the outermost commit. Read `actor`, `id` and `operation` from `openrust_admin::Change`. Use this hook for local refreshes. Interrupted callbacks are not replayed. Tree resources use the same write hooks. Custom actions use a separate transaction managed by the resource dispatcher.
 
 In your provider’s `boot` method, call `openrust::support::facades::Event::listen` with `openrust_admin::ResourceChanged::NAME`, your listener and `openrust::events::Delivery::Sync`. Use `event.downcast_ref::<openrust_admin::ResourceChanged>()` in the listener. Match `resource` against the resource path (for example, `blog-articles`) before reading `change.actor`, `change.id` and `change.operation`. Check authorization when reading the record again.
 
@@ -830,6 +830,36 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
 ```
 
 When Activitylog is enabled, request a record with `?blocks=1` to show its recent operations alongside application blocks. The optional `history` array requires access to this record and `admin.audit.view`. It contains up to 20 successful requests, newest first. Each item includes the event, time, actor ID, status and optional action. Batch operations share one entry without exposing the other IDs. HTTP 202 confirms submission only. Check the batch receipt for completion. Failed attempts stay in the audit log.
+
+### Queue work in the resource transaction {#durable-resource-jobs}
+
+Borrow the active transaction in your `impl Resource` to queue the article ID on the same database connection. Keep existing hook logic such as saving revisions. The job and the article commit together. An error rolls back both.
+
+```rust
+async fn after_write(
+    change: &openrust_admin::Change,
+    tx: &mut openrust::database::Transaction,
+) -> Result<(), openrust::http::HttpError> {
+    use openrust::{queue::{DispatchOptions, Payload}, support::facades::Queue};
+
+    if change.operation == openrust_admin::Operation::Create {
+        Queue::manager()?
+            .dispatch_in_database_transaction(
+                Payload::new("articles.index", change.id)?,
+                DispatchOptions {
+                    connection: Some("database".into()),
+                    queue: Some("indexing".into()),
+                    ..Default::default()
+                },
+                tx,
+            )
+            .await?;
+    }
+    Ok(())
+}
+```
+
+Register the `articles.index` handler with `Queue::register` in your provider’s `boot` method. Run `./artisan queue:work database --queue=indexing`. Recheck the article state in the handler and make writes idempotent using a business key. Inspect failures with `./artisan queue:failed`, resolve the cause and run `./artisan queue:retry <uuid>`. This method requires a database queue on the same connection as the business tables. Other drivers return an error. For another database or an external queue, use the [transactional outbox](../digging-deeper/queues.md#transactional-outbox).
 
 ## Display related fields {#relations}
 

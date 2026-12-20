@@ -108,7 +108,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 
 **建议的最小公开接口。** 在 `openrust_admin` 现有导出上扩展，先保留 `Resource::scope`、`grid`、`form`、`detail`、`creating`、`Page::blocks` 和 `Action` 的职责。现有 `FieldType` 仅文本、多行、整数和布尔四类，三种视图默认返回字段引用，动作现接收限定范围的查询和 [ActionInput](../audits/admin.md#action-input)。先补类型化字段与布局、关系和动作输入，[可选版本检查](../audits/admin.md#record-version)已接入保存、删除和动作。[博客草稿恢复](../audits/admin.md#blog-history)已验证整表单动作授权和修订记录。通用 CRUD 只需要模型、可见范围与字段，不要求手写空回调。生成模板已改为未选择范围时拒绝读写，全局范围须显式指定。已验证[写入钩子](../audits/admin.md#resource-hooks)、[工作台](../audits/admin.md#dashboard-extensions)和[树形资源](../audits/admin.md#resource-tree)的消费者，后续仍需完成具体业务应用。
 
-行与批量操作使用 [before_action、after_write 与 after_commit](../audits/admin.md#action-lifecycle)。同一事务中任一写入失败，全部回滚。提交后钩子仅作进程内回调。每条本地钩子之后派发 [ResourceChanged](../audits/admin.md#resource-changed)，可靠投递另验。
+行与批量操作使用 [before_action、after_write 与 after_commit](../audits/admin.md#action-lifecycle)。同一事务中任一写入失败，全部回滚。提交后钩子仅作进程内回调。每条本地钩子之后派发 [ResourceChanged](../audits/admin.md#resource-changed)，[同库业务与队列同事务、任务失败与重试](../audits/admin.md#transaction-jobs)已验，跨库另验。
 
 **钩子使用示例（拟议名称）。** 博客在 `ArticleResource` 声明 `before_validate` 规范化标签，在 `before_save` 检查送审状态，调用发布服务保存修订，再由框架提交后事件通知编辑。`after_commit` 监听失败进入现有失败处理，不能重新发布。论坛的 `before_delete` 只影响帖子，不能拦截文章。论坛通过 `register_page!` 和工作台位置登记待处理举报。以上示例作为 R2 消费者测试输入，函数签名以编译和事务测试结果定稿。
 
@@ -673,7 +673,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-HK.04 | 扩展覆盖顺序 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.05 | 自定义页面组件 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.06 | 主题和翻译覆盖 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-HK.07 | 提交后副作用失败 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-HK.07 | 提交后副作用失败 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 
 ### API1 API.01 资源协议 {#adm-api1-01}
 
