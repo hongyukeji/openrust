@@ -236,14 +236,14 @@ Docker 方案调研区分开发环境与发布运行环境：Sail／Laradock用�
 
 2026-11-21 用户将日常开发与验收调整为 PostgreSQL 18、MySQL 8、SQLite 三库，以及 Redis、database、file 三种缓存驱动，覆盖此前仅 PostgreSQL 或仅 MySQL 的日常验收规则。数据库其他版本、SQL Server 和商业嵌入端点仍按发布矩阵验证。通过验收环境分别选择数据库与缓存驱动；本地 `.env` 的默认连接不代表完整验收范围，也不要求切换或搬迁已有开发数据。
 
-临时数据库验收使用 `python3 -B tests/database/postgres_acceptance.py -- <验收命令>`，本地 Docker 须已有 `postgres:18`。入口核对镜像数据目录 `/var/lib/postgresql`（包含 18 的版本化 PGDATA），以 1 GiB tmpfs 承载数据，使用随机回环端口、临时凭据和批次标签。通过同一账号／数据库的 `SHOW server_version_num` 确认 18.x 后，向命令提供 `TEST_POSTGRES_URL`、`REQUIRE_POSTGRES=1` 和 `ACCEPTANCE_POSTGRES_CONTAINER`。不把开发库连接传给会建表／删表的测试。
+临时数据库验收使用 `python3 -B scripts/fixtures/postgres_acceptance.py -- <验收命令>`，本地 Docker 须已有 `postgres:18`。入口核对镜像数据目录 `/var/lib/postgresql`（包含 18 的版本化 PGDATA），以 1 GiB tmpfs 承载数据，使用随机回环端口、临时凭据和批次标签。通过同一账号／数据库的 `SHOW server_version_num` 确认 18.x 后，向命令提供 `TEST_POSTGRES_URL`、`REQUIRE_POSTGRES=1` 和 `ACCEPTANCE_POSTGRES_CONTAINER`。不把开发库连接传给会建表／删表的测试。
 
 TLS 真实连接专项使用构建守卫运行 `tests/database/postgres_tls_smoke.py` 或 `tests/database/mysql_tls_smoke.py`。两者默认使用 Rust 1.99.0，可通过 `--toolchain stable` 切换日常工具链。专项测试须显式运行且要求对应 URL，普通测试输出中的 ignored 不计为数据库实测。MySQL 提供 `--client-bin` 后另验双向 TLS 和 Artisan 快照。PostgreSQL 始终验双向 TLS，提供 `--client-bin` 后另验快照恢复。
 
 现有定向测试读取各自的 URL／REQUIRE 变量，调用时显式映射并精确筛选；未适配 PostgreSQL 的 MySQL 专项不能只改变量后声称通过，也不能将缺变量导致的跳过计作成功。例如：
 
 ```sh
-python3 -B tests/database/postgres_acceptance.py -- sh -c '
+python3 -B scripts/fixtures/postgres_acceptance.py -- sh -c '
   export TEST_POSTGRES_JSON_URL="$TEST_POSTGRES_URL"
   export REQUIRE_POSTGRES_JSON=1
   cargo test --locked -p openrust-framework --test database_query \
@@ -251,7 +251,7 @@ python3 -B tests/database/postgres_acceptance.py -- sh -c '
 '
 ```
 
-MySQL 日常验收使用 `python3 -B tests/database/mysql_acceptance.py -- <验收命令>`，现有夹具核对 MySQL 8.4，属于 MySQL 8 验收范围。SQLite 使用独立临时数据库文件或适合测试生命周期的内存数据库，记录实际版本；不复用开发数据库文件。三库分别运行同一受影响行为的用例，连接变量按各测试实际读取的名称映射。
+MySQL 日常验收使用 `python3 -B scripts/fixtures/mysql_acceptance.py -- <验收命令>`，现有夹具核对 MySQL 8.4，属于 MySQL 8 验收范围。SQLite 使用独立临时数据库文件或适合测试生命周期的内存数据库，记录实际版本；不复用开发数据库文件。三库分别运行同一受影响行为的用例，连接变量按各测试实际读取的名称映射。
 
 同批并行测试也必须隔离数据库对象；不能因为容器独占就让多个用例互删同名表。MySQL 优先复用 `TestApp::mysql` 的独立数据库与归属校验，确保 Artisan 子进程和验证连接共用各自夹具的 URL。异步用例须等待夹具关闭并核对数据库已回收；不得用全局串行化掩盖冲突，缺少必需连接变量时应失败，不能提前返回计为通过。
 
@@ -259,7 +259,7 @@ MySQL 日常验收使用 `python3 -B tests/database/mysql_acceptance.py -- <验�
 
 缓存共享行为分别通过 Redis、database、file 实际驱动验证，按改动覆盖读写、过期、删除及锁等相关路径。Redis 使用专属隔离实例，先核对 `INFO server` 为 8.x 与 `PING`；不在开发 Redis 执行清库或修改 ACL。database 缓存使用对应三库的隔离数据库／表，file 缓存使用批次专属临时目录；不对开发缓存执行清空操作。仅影响某一驱动的变更可定向验收，但须说明范围，不能计为其他驱动已通过。
 
-入口完成、失败或收到可捕获取消信号后只回收当次标签容器，不删除数据卷。生命周期回归运行 `python3 -B tests/database/postgres_acceptance_lifecycle.py -v`。强制杀死或 Docker 不可用时按日志批次标签复核收尾。MySQL 夹具及其生命周期测试同样用于日常验收。不删除开发数据库、开发缓存或数据卷；仅清理本批独占的 SQLite 文件和 file 缓存临时目录。
+入口完成、失败或收到可捕获取消信号后只回收当次标签容器，不删除数据卷。在隔离源码中通过守卫运行生命周期回归 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test database_fixtures -- --test-threads=1`。强制杀死或 Docker 不可用时按日志批次标签复核收尾。MySQL 夹具及其生命周期测试同样用于日常验收。不删除开发数据库、开发缓存或数据卷；仅清理本批独占的 SQLite 文件和 file 缓存临时目录。
 
 ## Git 操作
 

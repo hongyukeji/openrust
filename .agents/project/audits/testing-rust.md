@@ -47,3 +47,5 @@
 
 - 环境文件（2 个）。macOS 隔离快照上对照旧入口和 `--test environment`，独立消费者均通过原 30 项，含多进程锁测试。两版均实跑 `install:init --extensions=grpc --without-migration --no-interaction`，核对原始变量引用、注释、单个应用密钥和锁文件。新入口每次另建应用副本。对比 `--prepare-only` 生成的清单、4 个正式模块及测试文件一致。独立清单格式、严格 Clippy 通过，Rust 1.99.0 编译该测试通过，未复验原生 Windows。参见[跨平台入口](environment-file/README.md)。
 - Settings（2 个 Rust 迁移、1 个工程夹具归位）。旧版安装开关、SQLite 教程基线通过。新版应用两种构建验证包发现、按需建表、字段、回滚和数据保留，缓存配置后实测 HTTP 健康检查及关停。共 2 次应用测试与关联的 13 项 HTTP 回归通过。直接从三语教程提取的消费者分别通过 SQLite、隔离 MySQL 8.4 和 PostgreSQL 18，共 9 项。MySQL 路径同时实测 Redis 8 的创建、就绪与回收，不据此推断全部 Redis 协调场景已复验。容器和信号编排保留在 `scripts/fixtures/settings_coordination.py`，参见 [Settings 入口](../../../tests/README.md#settings)。
+- 数据库隔离（2 个 Rust 迁移、2 个工程夹具归位）。原两套 Python 生命周期测试通过，现由 [Rust 入口](../../../tests/acceptance/tests/database_fixtures.rs) 启动独立探针。macOS 实测 Rust 1.99.0、MySQL 8.4.13 和 PostgreSQL 18.7，成功、返回 37、SIGTERM 取消后均检查标签容器、卷及并存实例的 `SELECT 42`。两个夹具实现原样移入 `scripts/fixtures/`。新路径的 MySQL 表目录和限定范围清理、Settings 的 PostgreSQL 与 Redis 组合通过。主备脚本仅检查加载和命令行，未复验主备切换及 Windows CTRL_BREAK。
+  Passport 首次编译接近磁盘停线时主动取消，仅回收本工作流已结束的增量会话。新建隔离 MySQL 后从头重跑 `--test passport_install` 通过（341 秒），覆盖初次安装、重编译、失败恢复、终端交互、前缀和 Passport／Sanctum 独立撤销。

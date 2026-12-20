@@ -18,9 +18,9 @@ from contextlib import ExitStack
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 
-import mysql_acceptance
-import postgres_acceptance
-from postgres_acceptance import DATABASE, LABEL, cleanup, docker
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.fixtures import mysql_acceptance, postgres_acceptance
+from scripts.fixtures.postgres_acceptance import DATABASE, LABEL, cleanup, docker
 from support.backend_gate import BackendGate, serve_in_thread
 
 

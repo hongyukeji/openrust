@@ -256,7 +256,7 @@ fn request_examples(template: &str, validation: &str, urls: &str) -> String {
 fn request_kernel_and_database_validation() {
     assert!(
         std::env::var_os("ACCEPTANCE_MYSQL_CONTAINER").is_some(),
-        "通过 tests/database/mysql_acceptance.py 启动专用 MySQL 容器"
+        "通过 scripts/fixtures/mysql_acceptance.py 启动专用 MySQL 容器"
     );
     let source = source();
     let mut code = String::from(include_str!("tutorials/requests.rs"));

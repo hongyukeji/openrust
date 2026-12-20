@@ -65,7 +65,7 @@ def main():
             print('独占 Redis 8 已就绪（凭据不输出）', flush=True)
         if args.driver != 'sqlite':
             wrapper = 'mysql_acceptance.py' if args.driver == 'mysql' else 'postgres_acceptance.py'
-            command = [sys.executable, '-B', os.path.join(os.path.dirname(__file__), "..", "..", "tests", "database", wrapper), '--', *command]
+            command = [sys.executable, '-B', os.path.join(os.path.dirname(__file__), wrapper), '--', *command]
         with subprocess.Popen(command, env=env, start_new_session=True) as process:
             while process.poll() is None:
                 if received:

@@ -24,3 +24,7 @@ required-features = ["admin-spa"]
 [[bin]]
 name = "prepare-environment-file"
 path = "../../scripts/prepare_environment_file.rs"
+
+[[bin]]
+name = "database-probe"
+path = "../../scripts/fixtures/database_probe.rs"

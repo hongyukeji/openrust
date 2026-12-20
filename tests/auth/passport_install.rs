@@ -192,7 +192,7 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
         }
         let status = python
             .arg("-B")
-            .arg(source.join("tests/database/mysql_acceptance.py"))
+            .arg(source.join("scripts/fixtures/mysql_acceptance.py"))
             .arg("--")
             .arg(std::env::current_exe().unwrap())
             .arg("--nocapture")

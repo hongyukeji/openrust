@@ -9,7 +9,7 @@
 ./scripts/check --workflow app-http -- cargo test --locked -p openrust --test feature
 ```
 
-运行默认应用测试套件或单独运行 `--test passport_install` 前，请启动 Docker 并准备本地 `mysql:8.4` 镜像。Passport 安装测试通过 [MySQL 夹具](database/mysql_acceptance.py) 启动临时实例，在独立源码中安装、重编译并验证 Passport 和 Sanctum。已由该夹具启动时复用当次实例。缺少 Docker 或镜像时测试会报错，不会跳过或转用开发库。
+运行默认应用测试套件或单独运行 `--test passport_install` 前，请启动 Docker 并准备本地 `mysql:8.4` 镜像。Passport 安装测试通过 [MySQL 夹具](../scripts/fixtures/mysql_acceptance.py) 启动临时实例，在独立源码中安装、重编译并验证 Passport 和 Sanctum。已由该夹具启动时复用当次实例。缺少 Docker 或镜像时测试会报错，不会跳过或转用开发库。
 
 ## 隔离验收
 
@@ -20,7 +20,7 @@
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test environment -- --test-threads=1
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo fmt --manifest-path tests/acceptance/Cargo.toml --check
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo clippy --locked --manifest-path tests/acceptance/Cargo.toml --all-targets -- -D warnings
-./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B tests/database/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml -- --test-threads=1
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml -- --test-threads=1
 ```
 
 `optional_features` 检查未安装扩展时的根依赖图。独立套件中 `--test webhook_features` 实际构建四种组合并执行 Artisan，`--test tutorials` 从三语正文提取示例并交给应用或框架编译运行。请求教程中的数据库规则要求隔离 MySQL。上述命令通过既有 Docker 夹具注入独立实例，缺少该夹具会报错。两个清单都要检查。其余 Python 专项在完成逐项迁移前继续按原验收要求运行。
@@ -65,4 +65,12 @@
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test settings_install
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test settings_install --features settings
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B scripts/fixtures/settings_coordination.py --driver mysql --redis -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test tutorials settings -- --nocapture
+```
+
+### 数据库夹具的生命周期
+
+独立套件中的 `database_fixtures` 使用本机 Docker 的 `mysql:8.4`、`postgres:18` 镜像，启动两组互相隔离的数据库进程。检查临时挂载、成功、失败、取消、退出码、标签回收及另一实例的存活状态。完整运行独立套件时也需准备这两个镜像。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test database_fixtures -- --test-threads=1
 ```

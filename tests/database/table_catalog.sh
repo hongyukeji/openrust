@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 
-exec python3 -B tests/database/mysql_acceptance.py -- sh -eu -c '
+exec python3 -B scripts/fixtures/mysql_acceptance.py -- sh -eu -c '
     mysql() {
         docker exec "$ACCEPTANCE_MYSQL_CONTAINER" sh -ec \
             '"'"'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 \

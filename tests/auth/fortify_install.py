@@ -1,6 +1,6 @@
 """Real fortify:install -> rebuild -> isolated SQL / HTTP / loopback SMTP acceptance.
 
-Run only against an isolated archive snapshot via tests/database/postgres_acceptance.py or tests/database/mysql_acceptance.py.
+Run only against an isolated archive snapshot via scripts/fixtures/postgres_acceptance.py or scripts/fixtures/mysql_acceptance.py.
 """
 import base64
 import email
