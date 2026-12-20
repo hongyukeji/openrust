@@ -323,3 +323,7 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 三库旧入口在 `3dbe94cb1` 上通过，复用相同的隔离应用、测试凭据、私有对象存储和测试环境。Rust [rate](../../../tests/acceptance/tests/moderation_protocol/media/video/review/rate.rs) 分别通过 SQLite、MySQL 8.4.13、PostgreSQL 18.7。八路 HTTP 并发同单只发送一次，不同租户和配置版本用同一账户争用提交与查询窗口。独立 Worker 和 HTTP 竞争最后一个额度，比较等待时间、重复投递、窗口重置、不同账户和应用的独立计数。按次验证六次提交和两次查单的真实协议、素材版本与字节。无效策略、表临时不可用及预留写入失败均未出站，回滚后额度不变且可继续提交。专用 SQLite 夹具只新增速率表更名和还原两条确定语句。
 
 首次 Rust 运行发现无正文 GET 可能没有 Content-Length。修正回环测试夹具并验证无长度 GET、缺长度 POST 和分块 GET。删除独立 Python 脚本后审核协议目标 22/22，整理查询和故障 SQL 后定向三库再跑 3/3。macOS arm64 独立套件格式、严格 Clippy、Rust 1.99.0 锁定全功能测试编译及全仓最终检查通过。原 142 个文件还剩 82 个，另有并行增加的后台用例。未连接真实供应商。
+
+### Sightengine 语音与片段审核（2026-12-20）
+
+将独立脚本迁入 [speech](../../../tests/acceptance/tests/moderation_protocol/media/video/review/speech/mod.rs)。同一份应用，旧版 6/6，Rust 版在删除旧脚本前后各 6/6。短视频、长视频两种模式均经过隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7。FFmpeg 生成素材，ffprobe 读取时长与音轨，签名下载逐次比较原始字节。短视频覆盖无声、双音轨、缺失元数据、重复类别、无效时间、并发取消、视觉组合、敏感信息与即时终态。长视频覆盖 70 秒源片、重叠分段、原片 33980 毫秒证据、计划损坏和恢复、64 与 65 段边界、账户范围、复核与发布权限。分别核对 Artisan、实际 HTTP、独立 Worker 及拒绝破坏性回滚。三库均无付费请求。macOS arm64、Rust 1.99.0 锁定独立套件全功能测试编译、格式、严格 Clippy 及全仓最终检查通过，原清单剩 81 个。

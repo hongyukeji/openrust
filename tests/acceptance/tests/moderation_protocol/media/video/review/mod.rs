@@ -2,6 +2,7 @@
 use super::*;
 use std::net::SocketAddr;
 mod rate;
+mod speech;
 const SECRET: &str = "sightengine-video-private+/";
 const CMD: &str = "drivers:moderation-review";
 struct App<'a> {
@@ -12,6 +13,7 @@ struct App<'a> {
     endpoint: String,
     env: BTreeMap<&'static str, String>,
     private: Vec<&'a str>,
+    private_version: Option<&'a str>,
 }
 fn id(review: &Value) -> &str {
     review["id"].as_str().unwrap()
@@ -38,6 +40,7 @@ impl<'a> App<'a> {
             endpoint: supplier.url(),
             env: BTreeMap::new(),
             private: vec![SECRET],
+            private_version: None,
         }
     }
     fn cmd(&self) -> Command {
@@ -102,6 +105,9 @@ impl<'a> App<'a> {
         );
         let payload = self.single("SELECT payload FROM jobs");
         self.safe(&payload);
+        if let Some(version) = self.private_version {
+            assert!(!payload.contains(version));
+        }
         assert!(payload.contains(id(review)));
         self.cli(&mut self.cmd(), &["queue:work", "database", "--once"]);
         let path = self.root.join("worker.json");
