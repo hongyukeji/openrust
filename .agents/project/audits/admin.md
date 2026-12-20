@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 只写业务密码 {#resource-password}
+
+- 03.02，基线 `ad0a3200a`。参考 [Filament 表单](https://filamentphp.com/docs/5.x/forms/overview)与 [OWASP 密码存储指引](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)，复用后台密码策略及框架 `Hash`，限制输入为 72 字节。`Field::password()` 仅允许主表受保护的 `password` 文本字段。禁止列表、详情、操作参数、子表和表格导入，明文不进入通用钩子，OpenAPI 标记 `writeOnly`。`FieldControl` 穷举匹配需增加 `Password`。宿主用户修改密码与撤销会话仍使用专用接口。
+- 守卫下隔离运行 `tests/admin_typed.py --prepare`、`cargo build --locked --features admin,blog,forum`、`tests/admin_typed.py <制品> <驱动>`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 均在真实 HTTP 与 Chromium 验证表单留空省略、显式空值及超限拒绝、同一密码不同哈希、编辑留空原哈希不变、撤权保护，并将业务表哈希写入夹具账号验证实际登录。
+- 还原夹具后重编 UI 及 `--features blog,forum` 纯 API。`tests/admin_databases.py --require-modules` 三库、`tests/admin_relations.py --api-binary` 双进程及 TypeScript、`tests/admin_install.py` SQLite 会话与队列通过。包测试全功能 62 通过 3 忽略、最小 49 通过 2 忽略，全仓 `--final-checks`、前端类型及构建、三语文档两基址各 6942 条链接检查通过。日志 `target/tmp/admin-relations/{b86-*,fixture86,typed86-*,combined86,pure86,db86-*,install86,dual86,ui86,docs86}.log`，上述命令均退出 0。未验证系统密码管理器、其他浏览器、Windows 或线上部署。
+
 ## 2026-12-20 资源操作钩子、时段与授权表单 {#action-lifecycle}
 
 - 03.02、04.03，基线 `903b4db29`。记录锁、操作状态与版本检查完成后，按主键顺序调用 `Resource::before_action`。全部允许后逐条执行处理器及事务内 `after_write`，最外层提交才派发 `after_commit`。博客恢复由原服务记录来源版本，跳过重复修订。自定义资源若已在动作内做相同处理，应按 `Operation::Action` 区分，事务外操作不能由数据库回滚。

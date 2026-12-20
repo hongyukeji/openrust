@@ -12,7 +12,7 @@ export type ListValue = string[] | Pair[]
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'password'|'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -245,6 +245,7 @@ export function controlInput(field:ChoiceField,row?:[string,number]) {
     }
     if(typeof field.control==='object'&&'after_or_equal' in field.control&&(field.kind==='date'||field.kind==='time'||field.kind==='utc_date_time'))
         return <EndInput kind={field.kind} row={row} start={field.control.after_or_equal}/>
+    if(field.control==='password')return <Input.Password aria-label={field.label} autoComplete="new-password"/>
     if(field.control==='mobile')return <Input aria-label={field.label} type="tel" autoComplete="off" maxLength={16}/>
     if(field.control==='id_card')return <Input aria-label={field.label} autoComplete="off" maxLength={18}/>
     if(field.control==='color')return <ColorInput label={field.label}/>

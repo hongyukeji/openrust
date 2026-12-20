@@ -176,7 +176,12 @@ pub(crate) fn field_schema<R: Resource>(
             schema["properties"][f.name]["minimum"] = json!(min);
             schema["properties"][f.name]["maximum"] = json!(max);
         }
-        if f.identity() {
+        if f.control == Some(FieldControl::Password) {
+            let property = &mut schema["properties"][f.name];
+            property["writeOnly"] = json!(true);
+            property["x-admin-control"] = json!(f.control);
+            property["x-admin-max-bytes"] = json!(72);
+        } else if f.identity() {
             let property = &mut schema["properties"][f.name];
             property["x-admin-control"] = json!(f.control);
             property["pattern"] = json!(if f.control == Some(FieldControl::Mobile) {

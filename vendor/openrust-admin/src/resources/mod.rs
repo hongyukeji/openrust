@@ -51,6 +51,7 @@ pub enum FieldControl {
     IconPicker,
     Mobile,
     IdCard,
+    Password,
     TreeSelect(&'static [(&'static str, &'static str)]),
     Cascader(&'static [(&'static str, &'static str)]),
     Region(&'static [(&'static str, &'static str)]),
@@ -110,6 +111,7 @@ impl FieldControl {
             | Self::MultiSelect { .. }
             | Self::Mobile
             | Self::IdCard
+            | Self::Password
             | Self::Color
             | Self::Json
             | Self::Slider { .. }
@@ -314,7 +316,12 @@ impl Field {
                     && self.options.is_none();
             }
             match control {
-                FieldControl::Mobile | FieldControl::IdCard => {
+                FieldControl::Password
+                    if self.name != "password" || self.write_rules != Some("sometimes|string") =>
+                {
+                    return false;
+                }
+                FieldControl::Password | FieldControl::Mobile | FieldControl::IdCard => {
                     return self.kind == FieldType::Text
                         && self.write_rules.is_some()
                         && self.options.is_none()
@@ -724,7 +731,10 @@ pub trait Resource: Send + Sync + 'static {
             .collect()
     }
     fn detail() -> Vec<&'static Field> {
-        Self::FIELDS.iter().collect()
+        Self::FIELDS
+            .iter()
+            .filter(|f| f.control != Some(FieldControl::Password))
+            .collect()
     }
     fn scope(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError>;
     /// 仅收到已授权且实际提交的单个表单字段，规范化后的值仍须通过配置的规则。
@@ -1314,7 +1324,11 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 && (!R::PROTECTED_FIELDS.contains(&field.name)
                     || !form.contains(&field)
                     || grid.contains(&field)
-                    || !detail.contains(&field)
+                    || if field.control == Some(FieldControl::Password) {
+                        detail.contains(&field) || R::IMPORT
+                    } else {
+                        !detail.contains(&field)
+                    }
                     || R::DICTIONARIES.iter().any(|(key, _)| *key == field.name))
         })
         || !conditions::valid(&form, R::PROTECTED_FIELDS)
@@ -2255,7 +2269,10 @@ async fn prepare<R: Resource>(
         Operation::Create
     };
     for field in &form {
-        if let Some(value) = fields.get_mut(field.name) {
+        // 密码只交给内置策略和哈希服务，不能作为普通字段交给资源回调。
+        if field.control != Some(FieldControl::Password)
+            && let Some(value) = fields.get_mut(field.name)
+        {
             R::before_validate(user, operation, field, value)?;
         }
     }
@@ -2279,11 +2296,38 @@ async fn prepare<R: Resource>(
             }
         }
     }
-    let input = Validator::make(Data::new(data)?, rules)?
+    let password = form
+        .iter()
+        .any(|f| f.control == Some(FieldControl::Password))
+        && fields.contains_key("password");
+    if password {
+        if fields["password"]
+            .as_str()
+            .is_none_or(|s| s.is_empty() || s.len() > 72 || s.contains(char::from(0)))
+        {
+            return Err(invalid("password"));
+        }
+        rules = rules.append_field(
+            "password",
+            [crate::security::current().await?.password_rule()],
+        )?;
+    }
+    let mut input = Validator::make(Data::new(data)?, rules)?
         .validate()
         .await?
         .into_value();
     let mut values = Values::new();
+    if password {
+        let Some(Value::String(secret)) =
+            input.as_object_mut().and_then(|map| map.remove("password"))
+        else {
+            return Err(invalid("password"));
+        };
+        let hashed = openrust::support::facades::Hash::make(&secret, &Default::default())
+            .await
+            .map_err(|_| openrust::abort(500))?;
+        values = values.set("password", hashed);
+    }
     for (name, value) in input.as_object().ok_or_else(|| invalid("body"))? {
         values = match value {
             Value::Null if form.iter().any(|f| f.name == name && f.allows_null()) => {

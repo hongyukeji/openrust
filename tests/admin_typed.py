@@ -50,6 +50,7 @@ def prepare():
             .icon_picker().writable("nullable").initial_option("roles"),
         Field::new("catalog","目录").options(&[("journal","期刊"),("book","出版物"),("art","艺术"),("design","设计")])
             .tree_select(&[("art","book"),("design","art")]).writable("nullable").initial_option("journal"),
+        Field::new("password","业务密码").password(),
         Field::new("cellphone","手机").mobile().writable("nullable"),
         Field::new("citizen","证件").id_card().writable("nullable"),
         Field::new("region_code","配送地区").options(&[("01","北区"),("0101","一街"),("02","南区"),("0202","二街")])
@@ -66,9 +67,9 @@ def prepare():
         Field::new("alert_until","提醒截止").kind(FieldType::Time).after_or_equal("alert_time").writable("nullable"),
         Field::new("pieces", "件数").kind(FieldType::Integer).writable("sometimes|integer:strict"),
         Field::new("summary", "摘要").only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string|max:500"),''')
-    sub(p,'    const EXPORT:',"""    const PROTECTED_FIELDS: &'static [&'static str] = &["cellphone","citizen"];
+    sub(p,'    const EXPORT:',"""    const PROTECTED_FIELDS: &'static [&'static str] = &["cellphone","citizen","password"];
     const EXPORT:""")
-    sub(p,'f.name != "content"','!matches!(f.name,"content"|"cellphone"|"citizen")')
+    sub(p,'f.name != "content"','!matches!(f.name,"content"|"cellphone"|"citizen"|"password")')
     sub(p,'Field::new("url",','''Field::new("verified","已核对").checkbox().writable("required|boolean:strict"),
             Field::new("formats","格式").multi_select(2,&[("pdf","PDF"),("epub","EPUB"),("txt","TXT")]).writable("nullable"),
             Field::new("snippet","片段").code().writable("nullable|max:2000"),
@@ -90,6 +91,7 @@ def prepare():
                     table.text("formats").nullable();
                     table.string("glyph",30).nullable();
                     table.string("catalog",30).nullable();
+                    table.string("password",255).nullable();
                     table.string("cellphone",16).nullable();
                     table.string("citizen",18).nullable();
                     table.string("region_code",30).nullable();
@@ -147,6 +149,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['catalog']['x-admin-control']['tree_select']==[['art','book'],['design','art']]
     assert form['market']['x-admin-control']['cascader']==[['hz','zj'],['zj','cn']]
     assert form['glyph']['x-admin-control']=='icon_picker' and form['glyph']['enum']==['roles','settings','articles',None]
+    assert form['password']['writeOnly'] and form['password']['x-admin-max-bytes']==72
+    assert form['password']['x-admin-control']=='password'
+    assert form['password']['x-admin-write']=='blog.article.fields.password.write'
     for name,kind in [('cellphone','mobile'),('citizen','id_card')]:
         assert form[name]['x-admin-control']==kind
         for op in ['read','write']:
@@ -193,6 +198,8 @@ with tempfile.TemporaryDirectory() as tmp:
         for invalid in ['{"key":}', '[0,]', {'name':'admin'}, 100]:
             update(422,settings_text=invalid)
         update(422,references=[dict(ref,proof='test',snippet=['no'])])
+        for invalid in ['',None,'short','长'*25,True,'invalid\0value']:
+            update(422,password=invalid)
         for invalid in ['+123456','1234567890123456','+12-34567','１２３４５６７',1234567]:
             update(422,cellphone=invalid)
         for invalid in ['990000200002290010','99000020010229005X','99000020000229001x',1234567,'X'*18,'测'*6]:
@@ -243,6 +250,14 @@ with tempfile.TemporaryDirectory() as tmp:
         update(422,visited_on=None)
         update(422,visited_on='2024-03-01')
         assert item()['visited_on']==item()['leaving_on']=='2024-02-29' and item()['revision']==3
+        def stored_password():
+            return sql(f'SELECT password FROM blog_articles WHERE id={key}')[0]
+        update(200,password='admin-session-fixture')
+        hashed=stored_password()
+        assert hashed and 'admin-session-fixture' not in hashed
+        assert 'password' not in item() and 'password' not in api.call(resource)['data'][0]
+        update(200,password='admin-session-fixture')
+        assert stored_password()!=hashed
         update(200,cellphone='+12025550121',citizen='99000020000229001X')
         assert item()['citizen']=='99000020000229001X' and item()['cellphone']=='+12025550121'
         assert not {'citizen','cellphone'}.intersection(api.call(resource)['data'][0])
@@ -319,6 +334,9 @@ with tempfile.TemporaryDirectory() as tmp:
             tree.locator('#catalog').click()
             tree.locator('#catalog').fill('设计')
             page.locator('.ant-select-tree-title:visible').filter(has_text='设计').click()
+            secret=page.locator('#password')
+            expect(secret).to_have_attribute('type','password')
+            secret.fill('admin-session-fixture')
             expect(page.locator('#cellphone')).to_have_attribute('type','tel')
             page.locator('#cellphone').fill('+12025550121')
             page.locator('#citizen').fill('99000020000229001X')
@@ -432,6 +450,10 @@ with tempfile.TemporaryDirectory() as tmp:
             key=draft['id']
             path=f'{resource}/{key}'
             created=item()
+            assert 'password' not in created and 'password' not in draft
+            stored=stored_password()
+            assert stored and 'admin-session-fixture' not in stored
+            password_source=key
             assert created['references'][0]['proof']=='Review' and created['summary']=='memo'
             assert created['references'][0]['verified_at']=='2024-03-10T02:30:05Z'
             assert created['settings_text']==exact_json
@@ -515,6 +537,9 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(icon).to_contain_text('系统设置')
             icon.locator('.ant-select').hover()
             icon.locator('.ant-select-clear').click()
+            expect(secret).to_have_value('')
+            secret.fill('changed-and-cleared')
+            secret.clear()
             expect(page.locator('#cellphone')).to_have_value('+12025550121')
             expect(page.locator('#citizen')).to_have_value('99000020000229001X')
             expect(district).to_contain_text('北区')
@@ -568,6 +593,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert row['formats']==['pdf']
             assert row['glyph'] is None
             print('Icon picker initial option, search, glyph, reload and clear PASS',flush=True)
+            assert 'password' not in row and stored_password()==stored
             assert row['region_code']=='0202'
             assert row['market']=='zj' and row['catalog']=='journal'
             print('Tree select, cascader, initial value, reload and parent change PASS',flush=True)
@@ -754,7 +780,8 @@ with tempfile.TemporaryDirectory() as tmp:
             deleted=page.locator(f'tr[data-row-key="{target}"]')
             expect(deleted).to_contain_text('First')
             expect(deleted.get_by_role('switch')).to_have_count(0)
-            sql("INSERT INTO users(name,email,password) SELECT 'Reader','reader@example.test',password FROM users WHERE id=1")
+            # 仅在隔离库中让测试账号使用控件保存的哈希，随后走真实登录校验。
+            sql(f"INSERT INTO users(name,email,password) SELECT 'Reader','reader@example.test',password FROM blog_articles WHERE id={password_source}")
             reader_id=int(sql("SELECT id FROM users WHERE email='reader@example.test'")[0])
             read=['admin.access','blog.article.view_any','blog.article.view']
             role=api.call('roles','POST',dict(name='Reader',abilities=read+['blog.article.create']),201)['data']['id']
@@ -769,6 +796,8 @@ with tempfile.TemporaryDirectory() as tmp:
             visible=reader.call(endpoint)['data']
             assert visible['citizen']=='99000020000229001X' and 'cellphone' not in visible
             reader.call(endpoint,'PATCH',dict(citizen=None,versions={str(mine):1}),403)
+            reader.call(endpoint,'PATCH',dict(password='unauthorized',versions={str(mine):1}),403)
+            print('Write-only password policy, salted hash, unchanged edit, ACL and account login PASS',flush=True)
             api.call(f'roles/{role}','PUT',dict(name='Reader',abilities=read))
             assert 'citizen' not in reader.call(endpoint)['data']
             print('Restricted identity fields, formats, read-only role and live revocation PASS',flush=True)

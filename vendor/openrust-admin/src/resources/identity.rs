@@ -14,10 +14,16 @@ impl Field {
         self
     }
 
+    /// 可选的只写业务密码。省略时不更新，不负责账号改密或会话撤销。
+    pub const fn password(mut self) -> Self {
+        self.control = Some(FieldControl::Password);
+        self.writable("sometimes|string")
+    }
+
     pub(crate) fn identity(&self) -> bool {
         matches!(
             self.control,
-            Some(FieldControl::Mobile | FieldControl::IdCard)
+            Some(FieldControl::Mobile | FieldControl::IdCard | FieldControl::Password)
         )
     }
 

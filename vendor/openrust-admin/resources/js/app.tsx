@@ -106,6 +106,7 @@ async function downloadSheet(path:string,name:string,body?:unknown){
 function formPayload(values:Record<string,unknown>,fields?:Field[],form?:Schema['form']) {
     const changes={...values}
     for(const f of fields??[]) {
+        if(f.control==='password' && (changes[f.name]===''||changes[f.name]==null))delete changes[f.name]
         if(!f.only_when_required||!(f.name in changes))continue
         const conditions=form?.properties[f.name]?.['x-admin-required-if']
         if(conditions?.length&&!isRequired(conditions,values))changes[f.name]=null
