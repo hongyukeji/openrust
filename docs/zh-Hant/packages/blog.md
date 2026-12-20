@@ -6,7 +6,7 @@
 
 作者只能操作自己的草稿。更新第一版時向 `PATCH /blog-articles/7` 提交 `{"title":"新聞","versions":{"7":1}}`。後續操作使用新的[版本號](admin.md#record-version)。
 
-啟用部落格後執行 `./artisan module:migrate Blog --force` 建立 `blog_article_revisions`。透過後台新增與儲存草稿時，同一交易會保存標題、摘要、內文、編輯者和時間。既有文章從下次儲存起累積歷史。詳細資料 `?blocks=1` 只列最近 20 次修訂的編號、時間和還原來源。只有永久刪除文章才會一併刪除這些修訂。
+啟用部落格後執行 `./artisan module:migrate Blog --force` 建立 `blog_article_revisions`。透過後台新增與儲存草稿時，同一交易會保存標題、摘要、內文、編輯者和時間。既有文章從下次儲存起累積歷史。詳細資料 `?blocks=1` 按版本由新到舊列出編號、時間和還原來源，每頁最多 20 筆。選擇「載入更多」可繼續檢視。API 傳回 `next_block_cursor` 時，用它請求同一筆記錄的 `?blocks=1&block_cursor=傳回值`。若期間有新版本，後台會重新載入第一頁。只有永久刪除文章才會一併刪除這些修訂。
 
 例如，目前版本為 3，在清單點「還原草稿」，填寫來源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 傳送 `{"source_revision":1,"versions":{"7":3}}`。還原成功產生第 4 版，保留第 2、3 版，作者不變。來源必須是本文章已儲存的更早版本。目前版本過期會傳回 409。請同時授予角色 `blog.article.restore` 和 `blog.article.update`，並允許編輯完整表單。既有角色需另行核對新增的操作權限。
 

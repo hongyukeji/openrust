@@ -6,7 +6,7 @@
 
 作者只能操作自己的草稿。更新第一版时向 `PATCH /blog-articles/7` 提交 `{"title":"新闻","versions":{"7":1}}`。后续操作使用新的[版本号](admin.md#record-version)。
 
-启用博客后执行 `./artisan module:migrate Blog --force` 创建 `blog_article_revisions`。通过后台新增和保存草稿时，同一事务会保存标题、摘要、正文、编辑者和时间。已有文章从下一次保存开始积累历史。详情 `?blocks=1` 只列最近 20 次修订的编号、时间和恢复来源。只有永久删除文章才会同时删除这些修订。
+启用博客后执行 `./artisan module:migrate Blog --force` 创建 `blog_article_revisions`。通过后台新增和保存草稿时，同一事务会保存标题、摘要、正文、编辑者和时间。已有文章从下一次保存开始积累历史。详情 `?blocks=1` 按版本从新到旧列出编号、时间和恢复来源，每页最多 20 条。选择“加载更多”可继续查看。API 返回 `next_block_cursor` 时，用它请求同一记录的 `?blocks=1&block_cursor=返回值`。若期间有新版本，后台会重新加载第一页。只有永久删除文章才会同时删除这些修订。
 
 例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
 

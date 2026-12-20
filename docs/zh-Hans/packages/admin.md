@@ -476,7 +476,9 @@ fn blocks(
 
 要为单条记录补充内容，可实现 `async fn record_blocks(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError>`。详情页会附加 `?blocks=1`。服务端核对记录归属、筛选可读字段和关联后才调用钩子，在 `data` 同级返回 `blocks`，默认是空数组。未传参数时跳过钩子并省略 `blocks`。钩子中额外查询的数据仍需单独授权。
 
-用 `Block::Timeline { title, items }` 展示版本或操作记录。每一项是两个字符串组成的元组，分别表示事件和说明。界面按传入顺序显示纯文本。博客只查询当前文章截至所读版本的最近 20 条，展示版本号、恢复来源和保存时间。历史正文、摘要和编辑者不会随时间线返回。
+用 `Block::Timeline { title, items }` 展示版本或操作记录。每一项是两个字符串组成的元组，分别表示事件和说明。界面按传入顺序显示纯文本。博客按版本倒序分批查询当前文章，每页最多 20 条，展示版本号、恢复来源和保存时间。历史正文、摘要和编辑者不会随时间线返回。
+
+有大量记录时改用 `record_block_page(actor, record, cursor)`。前两个参数同 `record_blocks`，第三个是 `Option<openrust::pagination::Cursor>`。异步返回 `Result<(Vec<Block>, Option<String>), HttpError>`，末页的游标为 `None`。每次都按当前权限和记录限制查询范围，游标只用于定位。见[博客修订](blog.md#drafts)。
 
 ### 从宿主扩展资源插槽 {#resource-hooks}
 

@@ -698,7 +698,15 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
         false,
         false,
     );
-    show["parameters"] = json!([query("blocks", json!({"type":"integer","enum":[1]}))]);
+    show["parameters"] = json!([
+        query("blocks", json!({"type":"integer","enum":[1]})),
+        query(
+            "block_cursor",
+            json!({"type":"string","description":"分页区块的续读游标，须同时指定 blocks=1"})
+        )
+    ]);
+    show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["next_block_cursor"] =
+        json!({"type":"string","description":"仅在还有下一页区块时返回"});
     show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["blocks"] = json!({
         "type":"array","description":"仅在 blocks=1 时返回当前记录获准显示的区块",
         "items":{"type":"object","required":["type","title"],"properties":{

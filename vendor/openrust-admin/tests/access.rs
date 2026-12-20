@@ -465,6 +465,15 @@ async fn field_permissions_restrict_projection_search_and_writes() {
         .await
         .unwrap()
         .assert_json_path("blocks.0.data", json!({"id":1,"content":"公开正文"}));
+    let cursor =
+        openrust::pagination::Cursor::new([("id", openrust::database::Value::Integer(1))], true)
+            .unwrap()
+            .encode()
+            .unwrap();
+    app.get(&format!("{item}&blocks=1&block_cursor={cursor}"))
+        .await
+        .unwrap()
+        .assert_status(422);
     app.get("/service/admin/v1/articles/999?7&blocks=1")
         .await
         .unwrap()

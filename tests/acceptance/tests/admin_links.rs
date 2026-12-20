@@ -120,6 +120,33 @@ fn blog_search_pages_use_only_visible_revisions() {
     );
 }
 
+#[test]
+fn blog_revisions_follow_authorized_cursor_across_replicas() {
+    two_replicas(
+        "blog-history",
+        "tests/admin/blog_history.mjs",
+        |db| {
+            db.fixture_write("INSERT INTO blog_articles(id,author_id,title,content,revision) VALUES (1,1,'My draft','Current',42),(2,2,'Other draft','Other',42)");
+            let rows = (1..=42)
+                .map(|n| format!("(1,1,{n},'2026-12-21','Old {n}','Hidden body'),(2,2,{n},'Other date','Other','Private')"))
+                .collect::<Vec<_>>()
+                .join(",");
+            db.fixture_write(&format!("INSERT INTO blog_article_revisions(article_id,editor_id,revision,saved_at,title,content) VALUES {rows}"));
+            db.fixture_write("UPDATE blog_article_revisions SET restored_from=1 WHERE article_id=1 AND revision=2");
+        },
+        |db| {
+            assert_eq!(
+                db.column("SELECT revision FROM blog_articles ORDER BY id"),
+                ["43", "42"]
+            );
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM blog_article_revisions WHERE article_id=1"),
+                ["43"]
+            );
+        },
+    );
+}
+
 fn two_replicas(
     name: &str,
     script: &str,

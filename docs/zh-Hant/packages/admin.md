@@ -476,7 +476,9 @@ fn blocks(
 
 要為單筆記錄補充內容，可實作 `async fn record_blocks(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError>`。詳細資料頁會附加 `?blocks=1`。伺服器核對記錄歸屬、篩選可讀欄位與關聯後才呼叫鉤子，在 `data` 同層傳回 `blocks`，預設為空陣列。未傳參數時略過鉤子並省略 `blocks`。鉤子中額外查詢的資料仍需個別授權。
 
-用 `Block::Timeline { title, items }` 顯示版本或操作記錄。每一項是兩個字串組成的元組，分別表示事件與說明。介面依傳入順序顯示純文字。部落格只查詢目前文章截至所讀版本的最近 20 筆，顯示版本號、還原來源與儲存時間。歷史正文、摘要與編輯者不會隨時間線傳回。
+用 `Block::Timeline { title, items }` 顯示版本或操作記錄。每一項是兩個字串組成的元組，分別表示事件與說明。介面依傳入順序顯示純文字。部落格按版本由新到舊分批查詢目前文章，每頁最多 20 筆，顯示版本號、還原來源與儲存時間。歷史正文、摘要與編輯者不會隨時間線傳回。
+
+有大量記錄時改用 `record_block_page(actor, record, cursor)`。前兩個參數同 `record_blocks`，第三個是 `Option<openrust::pagination::Cursor>`。非同步傳回 `Result<(Vec<Block>, Option<String>), HttpError>`，末頁的游標為 `None`。每次都按目前權限與記錄限制查詢範圍，游標只用於定位。見[部落格修訂](blog.md#drafts)。
 
 ### 從宿主擴充資源插槽 {#resource-hooks}
 

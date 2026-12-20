@@ -476,7 +476,9 @@ fn blocks(
 
 For record-specific content, implement `async fn record_blocks(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError>`. The detail view adds `?blocks=1`. After checking row access and projecting readable fields and relations, the server calls the hook and returns `blocks` alongside `data`. The default is an empty array. Without this parameter, the hook does not run and the response omits `blocks`. Check permissions separately for any additional queries made by your hook.
 
-Use `Block::Timeline { title, items }` for revisions or activity. Each item is a pair of strings for an event and its description. The panel renders plain text in the supplied order. The blog fetches up to 20 revisions of the selected article through the version being viewed. The timeline includes revision numbers, restore sources and save times. It omits previous content, summaries and editor identities.
+Use `Block::Timeline { title, items }` for revisions or activity. Each item is a pair of strings for an event and its description. The panel renders plain text in the supplied order. Blog fetches up to 20 revisions per page, newest first. The timeline includes revision numbers, restore sources and save times. It omits previous content, summaries and editor identities.
+
+For long histories, implement `record_block_page(actor, record, cursor)`. It takes the same first two arguments as `record_blocks` plus an `Option<openrust::pagination::Cursor>`. The async result is `Result<(Vec<Block>, Option<String>), HttpError>`. Return `None` for the last cursor. Scope every query to the authorized record. The cursor only determines where to continue. See [Blog revisions](blog.md#drafts).
 
 ### Extend a resource slot from the host {#resource-hooks}
 

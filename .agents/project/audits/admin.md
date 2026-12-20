@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-02.04 修订历史分页 {#blog-history-pages}
+
+基线 `ec553d266` 加本批。参考 [WordPress 修订集合](https://developer.wordpress.org/rest-api/reference/post-revisions/)和[游标分页](https://laravel.com/docs/12.x/pagination)，使用框架 `Cursor`、`cursor_paginate_with` 与现有文章和版本联合唯一索引。Admin 的 `Resource::record_block_page` 在当前账号行级鉴权和字段投影后执行，未启用的资源继续使用 `record_blocks`，传入续读游标返回 422。OpenAPI 与内置客户端已同步。
+
+- 隔离目录 `target/tmp/admin-relations/host143`，工作流 `admin-forum-final`。用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_ -- --nocapture` 跑 SQLite 三例。按[三库命令](../../../tests/README.md)分别在 MySQL 8.4.13、PostgreSQL 18.7 上执行 `blog_revisions_follow_authorized_cursor_across_replicas -- --exact --nocapture`。各组均两次迁移、授权、双进程、独立 Chromium 会话，退出 0。见 `hist225-{sqlite,mysql,postgres}.log`。
+- 两名作者各 42 版，首屏 20 条。另一进程写入第 43 版，原游标继续读到 20 和 2 条，与首屏无重复。桌面 1280px 发现新版本后重载第一页。桌面和 390px 从新版读完 20、20、3 条，逐一核对编号和恢复来源。首次加载图标改变按钮无障碍名称，现用同一翻译设置按钮标签。历史正文与编辑人不下发。错误、越界、反向、多余键、数组和缺少区块开关的游标均 422。越权访问其他文章 404，撤销另一作者的角色后原游标返回 403。末页无续读入口。检查数据库两文仍分别为 43 和 42 版。
+- `npm --prefix vendor/openrust-admin/resources/js run build`、`cargo test --locked -p openrust-admin`（68 通过、3 个手工预览忽略）、嵌套包格式和严格 Clippy、全仓 `--final-checks` 退出 0。三语内容及构建通过，根路径和子路径各 7137 个锚点以及五章桌面和移动端通过。日志同级 `ui225.log`、`admin225.log`、`nested-merged225.log`、`strict-merged225.log` 和 `docs225.log`。未验移动真机、超大历史数据集或其他第三方分页实现。
+
 ## 2026-12-21 公开检索、撤稿、私有附件与通知 {#blog-search}
 
 基线 `d734b8b3d` 加本批。参考 [WordPress 文章检索](https://developer.wordpress.org/reference/classes/wp_query/parse_search/)，对照当前框架查询构建器和先前发布路径。网页和 JSON 列表只查主库的当前公开修订，保留原分页顺序和 `no-store`。关键词用绑定参数，在同一组中匹配标题、摘要或正文，通过显式转义统一处理字面通配符。使用框架查询编码、翻译和 Blade，无独立索引服务、缓存副本或新依赖。

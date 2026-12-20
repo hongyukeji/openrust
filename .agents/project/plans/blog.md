@@ -103,7 +103,7 @@
 | BLOG-02.01 | 图片封面及权限 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
 | BLOG-02.02 | 附件下载保护 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
 | BLOG-02.03 | 历史窗口读取 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
-| BLOG-02.04 | 历史分页 | P1 | 待验 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
+| BLOG-02.04 | 历史分页 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-02.03 | B01、Admin 详情、双副本 | `admin/resources/articles.rs`、`services/revisions.rs`、`repositories/revisions.rs` | 作者 |
 | BLOG-02.05 | 恢复旧版本 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
 | BLOG-02.06 | 自动保存及冲突保稿 | P1 | 待开发 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |
 | BLOG-02.07 | 软删除与恢复 | P1 | 功能通过 | BLOG-02 B01 | R4 | BLOG-01.01 | B01、S09、M05 | `admin/resources/articles.rs` | 作者 |

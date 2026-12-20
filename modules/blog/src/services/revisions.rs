@@ -2,19 +2,35 @@ use crate::repositories::revisions;
 use openrust::{
     database::query::Builder,
     http::HttpError,
+    pagination::Cursor,
     support::{Date, facades::Lang},
 };
 use openrust_admin::{ActionInput, Block, Change, Operation};
 use serde_json::Value;
 
 // 只展示版本号和时间。历史正文、摘要、操作账号均不随详情下发。
-pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
+pub(crate) async fn timeline(
+    record: &Value,
+    cursor: Option<Cursor>,
+) -> Result<(Vec<Block>, Option<String>), HttpError> {
     let id = record["id"].as_i64().ok_or_else(|| openrust::abort(500))?;
     let current = record["revision"]
         .as_i64()
         .ok_or_else(|| openrust::abort(500))?;
+    if let Some(token) = &cursor {
+        let Ok(openrust::database::Value::Integer(n)) = token.parameter("revision") else {
+            return Err(openrust::abort(422).into());
+        };
+        // 仅接受单一修订号的向后续读，拒绝多余排序键和反向游标。
+        let expected = Cursor::new([("revision", openrust::database::Value::Integer(n))], true)
+            .map_err(|_| openrust::abort(422))?;
+        if n <= 0 || n > current || token != &expected {
+            return Err(openrust::abort(422).into());
+        }
+    }
+    let page = revisions::page(id, current, cursor.as_ref()).await?;
     let mut items = Vec::new();
-    for row in revisions::recent(id, current).await? {
+    for row in page.items() {
         let mut label = format!("#{}", row.try_get::<i64>("revision")?);
         if let Some(source) = row.try_get::<Option<i64>>("restored_from")? {
             label.push_str(&format!(" ← #{source}"));
@@ -22,13 +38,15 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
         items.push((label, row.try_get::<String>("saved_at")?));
     }
     if items.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     let mut blocks = vec![Block::Timeline {
         title: Lang::get("blog::admin.articles.history", &Default::default(), None)?,
         items,
     }];
-    if let Some(row) = revisions::last_review(id).await? {
+    if cursor.is_none()
+        && let Some(row) = revisions::last_review(id).await?
+    {
         let reviewed = row.try_get::<i64>("revision")?;
         let state = row.try_get::<String>("review_state")?;
         let title = Lang::get(
@@ -43,7 +61,7 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
                 .unwrap_or_default(),
         });
     }
-    Ok(blocks)
+    Ok((blocks, page.next_cursor()))
 }
 
 async fn capture(id: i64, actor: &Value, source: Option<i64>) -> Result<(), HttpError> {

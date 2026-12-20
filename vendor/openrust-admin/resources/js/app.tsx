@@ -62,7 +62,7 @@ type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; queued?:boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
-type Result<T> = { data: T; menu_depth?:number; related?:Related; blocks?:PageBlock[]; history?:AuditEntry[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
+type Result<T> = { data: T; menu_depth?:number; related?:Related; blocks?:PageBlock[]; next_block_cursor?:string; history?:AuditEntry[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 function BrandMark(){
@@ -431,7 +431,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
     const importPicker = useRef<HTMLInputElement>(null)
     const [showImports,setShowImports]=useState(false)
     const [exportQuery,setExportQuery] = useState<string>()
-    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; related?:Related; blocks?:PageBlock[]; history?:AuditEntry[] }>()
+    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; related?:Related; blocks?:PageBlock[]; next_block_cursor?:string; history?:AuditEntry[] }>()
     const [siblings,setSiblings]=useState<Row[]>()
     function moveSibling(from:number,to:number) {
         setSiblings(rows=>{
@@ -461,6 +461,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
     const [initial] = useState(() => listState(schema,grid))
     const sequence = useRef(0)
     const opening = useRef(0)
+    const [loadingBlocks,setLoadingBlocks] = useState(false)
     const submitTo = useRef<'return'|'edit'|'create'>('return')
     const [formRevision,setFormRevision]=useState(0)
     const [maximized,setMaximized]=useState(false)
@@ -582,12 +583,36 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
             detailTrigger.current = trigger
             showRecord(mode==='view'?item?.id:undefined)
             setFormRevision(v=>v+1)
-            setPanel({mode,row:result?.data,related:result?.related,blocks:result?.blocks,history:result?.history})
+            setPanel({mode,row:result?.data,related:result?.related,blocks:result?.blocks,next_block_cursor:result?.next_block_cursor,history:result?.history})
         } catch (error) {
             if(serial!==opening.current)return
             showRecord()
             message.error((error as Error).message)
         }
+    }
+    async function moreBlocks(){
+        if(loadingBlocks||!panel?.row||!panel.next_block_cursor)return
+        const serial=opening.current
+        const cursor=encodeURIComponent(panel.next_block_cursor)
+        setLoadingBlocks(true)
+        try{
+            const result=await request<Row>(`${resource}/${panel.row.id}?blocks=1&block_cursor=${cursor}`)
+            if(serial!==opening.current)return
+            // 记录已被他人改写时重新读取首屏，不拼接不同版本的数据。
+            const version=schema.version_column
+            if(version&&result.data[version]!==panel.row[version]){
+                await open('view',panel.row,detailTrigger.current)
+                return
+            }
+            setPanel(current=>current===panel?{...current,blocks:[...current.blocks??[],...result.blocks??[]],next_block_cursor:result.next_block_cursor}:current)
+        }catch(error){
+            if(serial!==opening.current)return
+            if(error instanceof RequestError&&(error.status===403||error.status===404)){
+                showRecord()
+                setPanel(undefined)
+            }
+            message.error((error as Error).message)
+        }finally{setLoadingBlocks(false)}
     }
     async function mutate(path: string, method: string, values?: unknown, next:'return'|'create'|'edit'|'inline'='return') {
         if(saving)return
@@ -1087,6 +1112,7 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
             {panel?.mode === 'view' ? <>{details(panel.row,panel.related)}{slot('detail')}
                 {!!panel.blocks?.length&&<section data-slot="record" className="resource-slot">
                     <WidgetBoundary label={title}><PageContent blocks={panel.blocks}/></WidgetBoundary>
+                    {panel.next_block_cursor&&<Button aria-label={editorText.loadMore} loading={loadingBlocks} onClick={moreBlocks}>{editorText.loadMore}</Button>}
                 </section>}
                 {!!panel.history?.length&&<section data-slot="history" className="resource-slot" aria-label={sections.audit}>
                     <Typography.Title level={5}>{sections.audit}</Typography.Title>

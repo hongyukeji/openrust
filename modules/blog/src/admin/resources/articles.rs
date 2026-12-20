@@ -163,8 +163,12 @@ impl Resource for Articles {
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
     ];
-    async fn record_blocks(_: &Value, record: &Value) -> Result<Vec<Block>, HttpError> {
-        revisions::timeline(record).await
+    async fn record_block_page(
+        _: &Value,
+        record: &Value,
+        cursor: Option<openrust::pagination::Cursor>,
+    ) -> Result<(Vec<Block>, Option<String>), HttpError> {
+        revisions::timeline(record, cursor).await
     }
     async fn before_save(_: &Value, id: Option<i64>, _: &Value) -> Result<(), HttpError> {
         if let Some(id) = id {

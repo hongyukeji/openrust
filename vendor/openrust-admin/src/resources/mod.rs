@@ -5,6 +5,7 @@ use openrust::{
         query::{Builder, Values},
     },
     http::{ApiResult, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
+    pagination::Cursor,
     routing::{Router, RoutingError},
     support::facades::{App, Gate, Validator},
     validation::{Data, Rule, RuleSet},
@@ -816,6 +817,19 @@ pub trait Resource: Send + Sync + 'static {
         _record: &Value,
     ) -> impl Future<Output = Result<Vec<crate::Block>, HttpError>> + Send {
         std::future::ready(Ok(Vec::new()))
+    }
+    /// 按当前可读记录续取区块。未声明分页的资源拒绝游标，避免重复首屏。
+    fn record_block_page(
+        actor: &Value,
+        record: &Value,
+        cursor: Option<Cursor>,
+    ) -> impl Future<Output = Result<(Vec<crate::Block>, Option<String>), HttpError>> + Send {
+        async move {
+            if cursor.is_some() {
+                return Err(invalid("block_cursor"));
+            }
+            Ok((Self::record_blocks(actor, record).await?, None))
+        }
     }
     /// 只为列表和详情生成纯文本。参数限当前可读列及其非空原值。
     /// 返回 None 时使用内置格式。不要在逐行回调中执行查询。
@@ -2543,15 +2557,29 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
         {
             return Err(version::conflict());
         }
-        let response = if request
-            .query(None)?
+        let args = request.query(None)?;
+        let blocks = args
             .as_ref()
             .and_then(|args| args.get("blocks"))
             .and_then(Value::as_str)
-            == Some("1")
-        {
-            let blocks = R::record_blocks(&user, &record).await?;
-            let response = ApiResult::success(record).with_field("blocks", json!(blocks));
+            == Some("1");
+        let cursor = args
+            .as_ref()
+            .and_then(|args| args.get("block_cursor"))
+            .map(|raw| {
+                if !blocks {
+                    return Err(invalid("block_cursor"));
+                }
+                Cursor::from_encoded(raw.as_str().ok_or_else(|| invalid("block_cursor"))?)
+                    .map_err(|_| invalid("block_cursor"))
+            })
+            .transpose()?;
+        let response = if blocks {
+            let (blocks, next) = R::record_block_page(&user, &record, cursor).await?;
+            let mut response = ApiResult::success(record).with_field("blocks", json!(blocks));
+            if let Some(next) = next {
+                response = response.with_field("next_block_cursor", json!(next));
+            }
             #[cfg(feature = "activitylog")]
             let response = if Gate::allows(request, "admin.audit.view", &[]).await? {
                 response.with_field("history", crate::audit::history::<R>(record_id).await?)

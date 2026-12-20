@@ -3,6 +3,7 @@ use openrust::{
         DatabaseResult, Row,
         query::{Builder, Values},
     },
+    pagination::{Cursor, CursorOptions, CursorPaginator},
     support::facades::Db,
 };
 
@@ -10,13 +11,21 @@ fn history(id: i64) -> DatabaseResult<Builder<'static>> {
     Ok(Db::table("blog_article_revisions")?.r#where("article_id", "=", id))
 }
 
-pub(crate) async fn recent(id: i64, through: i64) -> DatabaseResult<Vec<Row>> {
+pub(crate) async fn page(
+    id: i64,
+    through: i64,
+    cursor: Option<&Cursor>,
+) -> DatabaseResult<CursorPaginator<Row>> {
     history(id)?
         .select(["revision", "saved_at", "restored_from"])
         .r#where("revision", "<=", through)
         .order_by_desc("revision")
-        .limit(20)
-        .get_rows()
+        .cursor_paginate_with(CursorOptions {
+            per_page: Some(20),
+            cursor,
+            cursor_name: "block_cursor",
+            ..Default::default()
+        })
         .await
 }
 

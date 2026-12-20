@@ -1,4 +1,5 @@
 // 两个后台副本共用数据库，限定草稿、分类和标签的当前作者。
+import {signIn} from './blog_session.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 const {chromium}=createRequire(import.meta.url)(process.env.ADMIN_PLAYWRIGHT_MODULE||'playwright')
@@ -9,24 +10,7 @@ assert.equal(new URL(replica).hostname,'127.0.0.1')
 const browser=await chromium.launch()
 const errors=[]
 try {
-    async function signIn(email,width){
-        const api=(width===390?replica:origin)+'/api/admin/v1/'
-        const ctx=await browser.newContext({locale:'en-US',viewport:{width,height:850}})
-        const token=(await (await ctx.request.get(api+'session')).json()).data.csrf_token
-        const response=await ctx.request.post(api+'login',{headers:{'X-CSRF-TOKEN':token},data:{email,password:'admin-session-fixture'}})
-        assert.equal(response.status(),200)
-        const headers={'X-CSRF-TOKEN':(await response.json()).data.csrf_token}
-        const page=await ctx.newPage()
-        page.on('pageerror',e=>errors.push(e.message))
-        page.setDefaultTimeout(12000)
-        async function send(method,path,data,status){
-            const r=await ctx.request.fetch(api+path,{method,headers,data})
-            assert.equal(r.status(),status,method+' '+path+' '+(r.status()===status?'':(await r.text()).slice(0,220)))
-            if(status===200||status===201)return await r.json()
-        }
-        return {page,send}
-    }
-    const root=await signIn('admin@example.test',1280)
+    const root=await signIn(browser,errors,origin,'admin@example.test',1280)
     const articles='blog-articles', categories='blog-categories', tags='blog-tags'
     const {page,send}=root
     const create=async (path,data)=>(await send('POST',path,data,201)).data.id
@@ -66,7 +50,7 @@ try {
     }
     await send('POST','roles',{name:'Limited',abilities:['admin.access','blog.article.view','blog.article.create','blog.article.move_category']},201)
     await send('PUT','roles/2/users/2',{},204)
-    const second=await signIn('m2@example.test',390)
+    const second=await signIn(browser,errors,replica,'m2@example.test',390)
     await second.send('GET',articles+'/'+a,undefined,404)
     await second.send('POST',path,valid,403)
     const own=(await second.send('POST',articles,{title:'Another author',content:'Private'},201)).data.id
@@ -104,7 +88,7 @@ try {
     await send('PUT','roles/1/users/3',{},403)
     await send('POST','roles',{name:'Editors',abilities:['admin.access','blog.review.view_any','blog.review.publish','blog.review.withdraw']},201)
     await send('PUT','roles/3/users/3',{},204)
-    const editor=await signIn('m3@example.test',390)
+    const editor=await signIn(browser,errors,replica,'m3@example.test',390)
     const reviews=(await editor.send('GET','blog-reviews',undefined,200)).data
     assert.equal(reviews.length,1)
     const entry=reviews[0]

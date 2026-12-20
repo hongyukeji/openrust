@@ -336,6 +336,12 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
     );
     let show = &paths["/shelves/{record}"]["get"];
     assert_eq!(show["parameters"][0]["name"], "blocks");
+    assert_eq!(show["parameters"][1]["name"], "block_cursor");
+    assert_eq!(
+        show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["next_block_cursor"]
+            ["type"],
+        "string"
+    );
     assert_eq!(
         show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["blocks"]["type"],
         "array"
