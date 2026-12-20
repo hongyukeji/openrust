@@ -11,11 +11,9 @@ impl Resource for Categories {
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const TRANSLATIONS: Option<&'static str> = Some("blog::admin.categories");
     const SEARCH: &'static [&'static str] = &["name"];
-    const TREE: Option<openrust_admin::Tree> = Some(openrust_admin::Tree::new(
-        "blog_categories",
-        "parent_id",
-        "name",
-    ));
+    const TREE: Option<openrust_admin::Tree> = Some(
+        openrust_admin::Tree::new("blog_categories", "parent_id", "name").sortable("position"),
+    );
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("revision", "版本").kind(FieldType::Integer),

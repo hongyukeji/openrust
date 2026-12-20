@@ -111,6 +111,8 @@ async fn dispatch<R: Resource>(
             action.name,
             ids.iter().copied().collect(),
         ));
+    #[cfg(feature = "activitylog")]
+    crate::audit::targets::<R>(request, ids.iter().copied());
     let input = Selection {
         ids,
         values,

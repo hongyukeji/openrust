@@ -190,6 +190,8 @@ pub(super) fn import<R: Resource>(
             values.push(super::prepare::<R>(&user, row, false).await?);
         }
         let ids = super::write::create::<R>(&user, values).await?;
+        #[cfg(feature = "activitylog")]
+        crate::audit::targets::<R>(request, ids.iter().copied());
         Response::json(StatusCode::CREATED, ApiResult::success(json!({"ids":ids})))
     })
 }

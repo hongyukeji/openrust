@@ -277,6 +277,46 @@ def check_children(client,peer,sql):
     print('HasMany identity, ordering, dependent rules and atomic rollback PASS',flush=True)
 
 
+def check_tree_order(client,peer,sql):
+    resource='blog-categories'
+    endpoint=resource+'/reorder'
+    def create(name,parent=0):
+        return client.call(resource,'POST',dict(name=name,parent_id=parent),201)['data']['id']
+    parent=create('Order')
+    first,second,third=[create('Node '+i,parent) for i in 'ABC']
+    def snapshot():
+        return [(i['id'],i['revision']) for i in peer.call(resource+'?tree=1')['data'] if i['parent_id']==parent]
+    def payload(ids,v=1):
+        return dict(ids=ids,parent=parent,versions={str(i):v for i in ids})
+    baseline=[first,second,third]
+    assert snapshot()==[(i,1) for i in baseline]
+    body=payload(baseline[::-1])
+    client.call(endpoint,'POST',payload([first,second,first]),422)
+    client.call(endpoint,'POST',dict(body,versions={}),422)
+    client.call(endpoint,'POST',dict(body,position=99),422)
+    client.call(endpoint,'POST',payload([first,second]),409)
+    client.call(endpoint,'POST',payload([first,second,parent]),409)
+    sql("INSERT INTO blog_categories(author_id,name,parent_id) VALUES(2,'Hidden order',"+str(parent)+")")
+    hidden=int(sql("SELECT id FROM blog_categories WHERE name='Hidden order'")[0])
+    peer.call(endpoint,'POST',payload([first,second,hidden]),409)
+    assert snapshot()==[(i,1) for i in baseline]
+    role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='blog.category.update'")
+    peer.call(endpoint,'POST',body,403)
+    sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'blog.category.update')")
+    win=race_updates(client,peer,endpoint,[body,payload([second,first,third])],200,'POST')
+    assert snapshot()==[(i,2) for i in win['ids']]
+    peer.call(endpoint,'POST',body,409)
+    assert sql(f'SELECT revision FROM blog_categories WHERE id={hidden}')==['1']
+    fourth=create('Additional',parent)
+    client.call(endpoint,'POST',payload(baseline,2),409)
+    assert snapshot()==[(i,2) for i in win['ids']]+[(fourth,1)]
+    sql(f'DELETE FROM blog_categories WHERE id={hidden}')
+    for i in baseline+[fourth,parent]:
+        client.call(f'{resource}/{i}','DELETE',dict(versions={str(i):2 if i in baseline else 1}))
+    print('Sibling reorder, permissions, exact sets, stale and competing submissions PASS',flush=True)
+
+
 def check_selects(client,peer,sql,driver):
     def create(resource,**data):
         return client.call(resource,'POST',data,201)['data']['id']
@@ -586,7 +626,17 @@ def check_draft_history(client, peer, sql):
     history = f'blog_article_revisions WHERE article_id={key}'
     def restore(n, source=1):return dict(versions={key:n}, source_revision=source)
     client.call(path,'PATCH',dict(versions={key:1},title='Second',content='next',summary='new'))
-    timeline = peer.call(path+'?blocks=1')['blocks']
+    assert 'history' not in peer.call(path)
+    detail=peer.call(path+'?blocks=1')
+    timeline=detail['blocks']
+    entries=detail['history']
+    assert [(i['event'],i['status']) for i in entries]==[
+        ('admin.api.blog-articles.update',200),('admin.api.blog-articles.store',201)],entries
+    assert all(set(i)=={'id','event','actor','created_at','status','action'} for i in entries)
+    assert not set(i['id'] for i in entries).intersection(
+        i['id'] for i in peer.call('blog-articles/'+other+'?blocks=1')['history'])
+    assert 'private-old-body' not in json.dumps(entries)
+    assert 'targets' not in peer.call('audit?event=admin.api.blog-articles.store')['data']['items'][0]
     assert len(timeline)==1 and timeline[0]['type']=='timeline'
     assert set(timeline[0])=={'type','title','items'}
     assert all(len(item)==2 and item[1] for item in timeline[0]['items'])
@@ -597,6 +647,10 @@ def check_draft_history(client, peer, sql):
     peer.call(action,'POST',dict(restore(2),author_id=2),422)
     assert peer.call(path)['data']['revision']==2
     role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='admin.audit.view'")
+    restricted=peer.call(path+'?blocks=1')
+    assert 'history' not in restricted and restricted['blocks']==timeline
+    sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'admin.audit.view')")
     for ability in ['blog.article.update','blog.article.restore']:
         sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{ability}'")
         assert not peer.call('schemas/blog-articles')['data']['custom']
@@ -606,6 +660,7 @@ def check_draft_history(client, peer, sql):
     restored=client.call(path+'?blocks=1')
     assert restored['data']==dict(original,id=int(key),revision=3,author='Fixture',references=[],tag_ids=[],category_id=None,cover_id=None,attachment_ids=[]),restored
     assert restored['blocks'][0]['items'][0][0]=='#3 ← #1'
+    assert len(restored['history'])==3 and restored['history'][0]['action']=='restore',restored['history']
     assert sql(f'SELECT COUNT(*) FROM {history}')==['3']
     # 同版本号在别的文章存在时也不能跨记录恢复。缺少来源不能推进版本。
     sql(f'DELETE FROM {history} AND revision=1')
@@ -615,7 +670,11 @@ def check_draft_history(client, peer, sql):
     assert client.call(path)['data']['summary']=='new'
     for n in range(4,23):
         peer.call(path,'PATCH',dict(title=f'Edit {n}',versions={key:n}))
-    recent=client.call(path+'?blocks=1')['blocks'][0]['items']
+    snapshot=client.call(path+'?blocks=1')
+    recent=snapshot['blocks'][0]['items']
+    ids=[entry['id'] for entry in snapshot['history']]
+    assert len(ids)==20 and ids==sorted(set(ids),reverse=True)
+    print('Resource history, actor, projection, live revocation and latest 20 PASS',flush=True)
     assert [r[0] for r in recent]==[f'#{i}' for i in range(23,4,-1)]+['#4 ← #2'], recent
     assert sql(f'SELECT COUNT(*) FROM {history}')==['22']
     peer.call(action,'POST',restore(23,2))
@@ -1580,6 +1639,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             check_trash(client,peer,sql)
             check_child_limits(client,peer,sql)
             check_children(client,peer,sql)
+            check_tree_order(client,peer,sql)
             check_selects(client,peer,sql,driver)
             check_draft_history(client,peer,sql)
             check_search_columns(client,peer,sql)

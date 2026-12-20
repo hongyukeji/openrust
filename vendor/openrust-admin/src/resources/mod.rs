@@ -1596,6 +1596,13 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 .can(&ability("create"), &[])
                 .can(&ability("import"), &[]);
         }
+        if R::TREE.and_then(|t| t.position).is_some() {
+            router
+                .post(&format!("{path}/reorder"), tree::reorder::<R>)
+                .name(&name("reorder"))
+                .can(&ability("view_any"), &[])
+                .can(&ability("update"), &[]);
+        }
         if !R::QUEUED_ACTIONS.is_empty() {
             actions::register::<R>()?;
             router
@@ -1966,7 +1973,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             StatusCode::OK,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"soft_deletes":R::DELETED_AT.is_some(),"fields":fields,"actions":actions,
-                "tree":R::TREE,
+                "tree":R::TREE,"reorder":R::TREE.and_then(|t|t.position).is_some(),
                 "version_column":R::VERSION_COLUMN,"slots":slots,"children":children::metadata::<R>(&access)?,"selects":select::metadata::<R>(&access)?,
                 "form":form,"sections":layout::sections::<R>(R::FORM_SECTIONS,&writable,&access)?,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
@@ -2224,6 +2231,10 @@ fn list<R: Resource>(
         let grid = access.readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
         if R::TREE.is_some() && params.get("tree").and_then(Value::as_str) == Some("1") {
+            let query = match R::TREE.and_then(|tree| tree.position) {
+                Some(column) => query.order_by_column(column, "asc"),
+                None => query,
+            };
             let rows = query
                 .select(crate::relation::columns::<R>(&grid))
                 .order_by_column("id", "asc")
@@ -2291,6 +2302,8 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
         let labels = select::load::<R>(&db, &user, &access, &row, &mut selected).await?;
         let mut data = crate::relation::project::<R>(&user, vec![row], &detail).await?;
         display::<R>(&mut data, &detail);
+        #[cfg(feature = "activitylog")]
+        let record_id = record(request)?;
         let mut record = data.pop().ok_or_else(bad_record)?;
         if let (Some(out), Value::Object(fields)) = (record.as_object_mut(), selected) {
             out.extend(fields);
@@ -2315,7 +2328,14 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
             == Some("1")
         {
             let blocks = R::record_blocks(&user, &record).await?;
-            ApiResult::success(record).with_field("blocks", json!(blocks))
+            let response = ApiResult::success(record).with_field("blocks", json!(blocks));
+            #[cfg(feature = "activitylog")]
+            let response = if Gate::allows(request, "admin.audit.view", &[]).await? {
+                response.with_field("history", crate::audit::history::<R>(record_id).await?)
+            } else {
+                response
+            };
+            response
         } else {
             ApiResult::success(record)
         };

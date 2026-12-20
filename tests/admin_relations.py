@@ -413,6 +413,40 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     root=section('Library')
     middle=section('Guides',root)
     category=section('Reading',middle)
+    second=section('Study',middle)
+    page.goto(base+'/blog-categories?locale=en')
+    def order_handles():
+        row=page.locator(f'tr[data-row-key="{category}"]')
+        row.get_by_role('button',name='Reorder row',exact=True).click()
+        area=page.locator('[data-sort=siblings]')
+        expect(area.locator('.child-row')).to_have_count(2)
+        # 对话框的缩放会改变拖动起止坐标，等待进场动画结束后再测量。
+        area.evaluate("""async el=>{
+            const modal=el.closest('.ant-modal')
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+            await Promise.allSettled(modal.getAnimations().map(a=>a.finished))
+        }""")
+        return area
+    area=order_handles()
+    drag_child(page,area)
+    expect(area.locator('.child-row').first).to_contain_text('Study')
+    # 拖动结束时组件短暂拦截合成点击。模拟指针从手柄移向确认按钮。
+    confirm=page.locator('.ant-modal-footer .ant-btn-primary')
+    box=confirm.bounding_box()
+    page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2,steps=12)
+    with page.expect_response('**/blog-categories/reorder') as move:
+        confirm.click()
+    assert move.value.status==200,move.value.text()
+    assert move.value.request.post_data_json['ids']==[second,category]
+    page.reload()
+    area=order_handles()
+    expect(area.locator('.child-row').first).to_contain_text('Study')
+    area.get_by_role('button',name='Move up').last.click()
+    expect(area.locator('.child-row').first).to_contain_text('Reading')
+    page.keyboard.press('Escape')
+    expect(area).not_to_be_visible()
+    assert [row['id'] for row in api.call('blog-categories?tree=1')['data'] if row['parent_id']==middle]==[second,category]
+    print('Tree drag ordering, saved reload, button reorder and cancelled draft PASS',flush=True)
     tags=[api.call('blog-tags','POST',dict(name=f'Label {i:02}'),201)['data']['id'] for i in range(21)]
     page.goto(base + '/blog-articles?locale=en&edit=new')
     if conditional:
@@ -678,6 +712,12 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     history=dialog.get_by_role('region',name='Recent revisions').locator('.ant-timeline')
     expect(history).to_be_visible()
     expect(history).to_contain_text('#1')
+    audit=dialog.locator('[data-slot=history]')
+    expect(audit).to_be_visible()
+    expect(audit).to_contain_text('201')
+    expect(audit).to_contain_text('200')
+    assert audit.evaluate('node=>node.scrollWidth<=node.clientWidth+1')
+    print('Resource operation timeline, status and revision history PASS',flush=True)
     assert history.evaluate('node=>node.scrollWidth<=node.clientWidth+1')
     web=dialog.get_by_role('link',name='https://example.test/',exact=True)
     expect(web).to_have_attribute('target','_blank')

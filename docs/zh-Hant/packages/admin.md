@@ -418,6 +418,10 @@ const TREE: Option<openrust_admin::Tree> =
     Some(openrust_admin::Tree::new("shop_shelves", "above", "title"));
 ```
 
+若需同層排序，請在資料表中增加專用整數欄位 `position`，預設值可設為 `1000000`。請勿在 `FIELDS` 中宣告這個欄位。資源需啟用版本欄位，再於 `Tree::new(...)` 後呼叫 `.sortable("position")`。已安裝部落格的應用請執行 `./artisan module:migrate Blog --force` 新增順序欄位。點選樹狀表格的「拖曳排序」，拖曳節點或使用上下箭頭，確認後才會儲存。
+
+`POST /blog-categories/reorder` 需要清單和更新權限。用 `{"parent":5,"ids":[8,6],"versions":{"6":1,"8":2}}` 提交該上層下的所有同層節點，最上層用 0，最多 100 個。用 `?tree=1` 讀回。節點集合或版本發生變化時傳回 409，請重新整理後重試。排序不改變上層。
+
 ### 成員任職與資料範圍
 
 執行 `./artisan migrate` 後，在「成員任職」依姓名或編號搜尋，也可在組織樹選擇組織、部門（含下屬部門）或職位。獨立用戶端可用 `GET /organization/users?with_assignments=1&assignment=departments:2&page=1`。將篩選值換成 `companies:1` 或 `positions:3` 可依組織或職位查詢。結果排除本人，依使用者分頁，每人列出全部任職；省略 `with_assignments` 時只回傳編號和姓名。
@@ -696,6 +700,8 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
     (field.name == "pieces").then(|| format!("× {value}"))
 }
 ```
+
+啟用 Activitylog 後，詳情請求加 `?blocks=1` 可同時讀取業務區塊及最近操作。只有能檢視目前記錄且擁有 `admin.audit.view` 的帳號才會收到 `history`。依時間由新到舊傳回最多 20 筆成功請求，顯示事件、時間、操作者編號、狀態及選用的動作名稱。批次操作共用一筆日誌，不顯示同批其他編號。HTTP 202 只表示已提交，執行結果請查批次回條。失敗嘗試請檢視操作日誌。
 
 ## 顯示關聯欄位 {#relations}
 

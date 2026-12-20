@@ -130,6 +130,8 @@ pub(super) fn store<R: Resource>(
             .ok_or_else(|| invalid("body"))?;
         let row = input::<R>(request, &user, data, false).await?;
         let ids = create::<R>(&user, vec![row]).await?;
+        #[cfg(feature = "activitylog")]
+        crate::audit::targets::<R>(request, ids.iter().copied());
         Response::json(
             StatusCode::CREATED,
             ApiResult::success(json!({"id":ids[0]})),
@@ -200,6 +202,8 @@ async fn modify<R: Resource>(
         .scope(async |tx| Ok(apply::<R>(tx, &user, id, operation, changes, expected).await))
         .await?;
     finish(tx, result).await?;
+    #[cfg(feature = "activitylog")]
+    crate::audit::targets::<R>(request, [id]);
     Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
 }
 

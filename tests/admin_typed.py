@@ -251,6 +251,9 @@ def batches(binary,host,kind):
             return
         def queue(data):
             result=api.call(target,'POST',data,202)['data']
+            for key in data['ids']:
+                entry=api.call(f'{resource}/{key}?blocks=1')['history'][0]
+                assert entry['status']==202 and entry['action']=='annotate' and 'ids' not in entry
             assert result['status']=='pending',result
             path=target+'/'+result['id']
             assert api.call(path)['data']==result
@@ -1042,6 +1045,8 @@ with tempfile.TemporaryDirectory() as tmp:
             request=batch.value.request.post_data_json
             assert request['versions']==expected and request['notify'] is False
             assert sorted(batch.value.json()['data']['ids'])==sorted(records)
+            logs=[api.call(f'{resource}/{i}?blocks=1')['history'][0] for i in records]
+            assert logs[0]==logs[1] and logs[0]['action']=='restore' and 'ids' not in logs[0],logs
             expect(button).to_be_disabled()
             assert pair()==[('First',4),('Second',3)]
             print('Bulk action arguments, confirmation, stale version and second callback rollback PASS',flush=True)

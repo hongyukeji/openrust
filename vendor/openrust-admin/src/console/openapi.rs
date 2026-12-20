@@ -506,6 +506,17 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         properties["related"] = labels;
         selects::<R>(&mut properties["data"], false, R::SELECTS);
     }
+    #[cfg(feature = "activitylog")]
+    {
+        properties["history"] = json!({
+            "type":"array","maxItems":20,"x-ability":"admin.audit.view",
+            "description":"仅在 blocks=1 且允许查阅审计日志时返回。202 仅表示请求已入队。",
+            "items":{"type":"object","required":["id","event","created_at","actor","status","action"],
+                "properties":{"id":{"type":"integer"},"event":{"type":"string"},
+                "actor":{"type":["string","null"]},"created_at":{"type":"integer","format":"int64"},
+                "status":{"type":"integer"},"action":{"type":["string","null"]}}}
+        });
+    }
     crate::resources::children::describe::<R>(
         &mut show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"],
         false,
@@ -582,6 +593,23 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     }
     paths[&item]["delete"] = write("delete", "200");
     versioned::<R>(&mut paths[&item]["delete"], false);
+    if R::TREE.and_then(|tree| tree.position).is_some() {
+        let ids = json!({"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"integer","minimum":1}});
+        let mut op = operation(
+            &ability("update"),
+            "200",
+            json!({"type":"object","required":["ids"],"properties":{"ids":ids}}),
+            false,
+        );
+        op["parameters"] = csrf.clone();
+        op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":{
+            "type":"object","additionalProperties":false,"required":["parent","ids"],"properties":{
+                "parent":{"type":"integer","minimum":0},"ids":ids
+            }
+        }}}});
+        versioned::<R>(&mut op, true);
+        paths[format!("{path}/reorder")]["post"] = op;
+    }
     if R::DELETED_AT.is_some() {
         paths[&item]["delete"]["x-admin-soft-delete"] = json!(true);
         let mut list = paths[&path]["get"].clone();

@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 记录操作历史与同级树排序 {#record-history}
+
+- 03.01、03.03，基线 `d9ef5c43f`。复用 Activitylog 审计、Gate、资源投影、现有拖动组件与写入事务。`?blocks=1` 在记录可读且具有 `admin.audit.view` 时按资源和主键查最近 20 条关联操作。只投影编号、事件、操作者、时间、状态和动作，不回传原始参数或其他目标。202 仅表示受理。已有审计记录不回填关联。
+- `Tree::new(...).sortable("position")` 使用专用顺序列，需版本列。既有博客部署执行 `./artisan module:migrate Blog --force`，新增 `2026_12_20_010008_add_blog_category_position`。同一上级最多 100 个可见节点，需整组可更新。服务端在事务内复查主键集合、对应版本和权限，按顺序更新并执行钩子。默认按顺序、编号排序；不跨父级移动。
+- 守卫下 `cargo build --locked --features admin,blog,forum` 后 `tests/admin_databases.py --require-modules` 在 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 验证历史拒绝越权、错误尝试不记入成功操作、两进程并发排序一胜一冲突、撤权、伪造键、重复、缺项、版本冲突与新增同级项。`tests/admin_typed.py --prepare` 的独立制品另跑三库常规回归及 `--batches`，独立 Worker 复核 202、失败回滚、撤权和重放。MySQL 和 PostgreSQL 使用对应 `tests/*_acceptance.py --`。
+- SQLite `tests/admin_install.py` 及 `tests/admin_relations.py --api-binary` 包含重编后的内置界面、纯 API、浏览器指针拖动、刷新、按钮调整与取消、操作历史和业务时间线、TypeScript。包全功能 62 通过 3 忽略，最小 49 通过 2 忽略。首次检查发现查询可变性和 OpenAPI 字段可见性错误，修复后 `--final-checks`、前端类型与构建、三语文档两基址通过。拖动初测受弹窗进场缩放和拖动结束的合成点击保护影响。等待进场完成并模拟移至按钮后再提交，保留顺序和持久化断言。最终命令退出 0，日志 `target/tmp/admin-relations/{b94-*,fixture94,queue94-*,typed94-*,combined94,pure94,db94-*,install94,dual94,ui94,docs94}.log`。
+- 未测物理触屏与大规模审计检索。未操作已有业务数据库。
+
 ## 2026-12-20 列表与详情的显示钩子 {#resource-display}
 
 - 03.01，基线 `06cffdfa8`。参考 [Filament 列格式化](https://filamentphp.com/docs/5.x/tables/columns/text) 和 [Grid 列回调](https://github.com/z-song/laravel-admin/blob/master/src/Grid/Column.php)。`Resource::display(&Field, &serde_json::Value) -> Option<String>` 在服务器完成当前用户的列投影和关联解析之后执行。只传单个可读非空值，`None` 沿用默认格式。响应保留原值，只读 `$display` 供前端按纯文本呈现，排序、过滤、编辑和 Excel 导出继续读取原值。

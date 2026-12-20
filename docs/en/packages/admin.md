@@ -418,6 +418,10 @@ const TREE: Option<openrust_admin::Tree> =
     Some(openrust_admin::Tree::new("shop_shelves", "above", "title"));
 ```
 
+To sort siblings, add a dedicated integer column such as `position` with a default of `1000000`. Keep it out of `FIELDS`. Declare a version column and call `.sortable("position")` on `Tree::new(...)`. Run `./artisan module:migrate Blog --force` to add the column to an existing Blog installation. In the tree, choose Reorder row, drag nodes or use the arrows and confirm. Cancelling leaves the stored order unchanged.
+
+`POST /blog-categories/reorder` requires list and update access. Send `{"parent":5,"ids":[8,6],"versions":{"6":1,"8":2}}` for all siblings under the chosen parent (0 for roots), up to 100. Read back with `?tree=1`. A changed set or stale version returns 409. Refresh before trying again. The operation never changes parents.
+
 ### Assignments and data access
 
 After `./artisan migrate`, open **Assignments** and search by name or ID. Filter the tree by organization, department (including descendants) or position. For example, call `GET /organization/users?with_assignments=1&assignment=departments:2&page=1`. Replace the filter with `companies:1` or `positions:3` to filter by organization or position. Results exclude you and paginate users, showing all assignments for each matching user. Omit `with_assignments` for just IDs and names.
@@ -696,6 +700,8 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
     (field.name == "pieces").then(|| format!("× {value}"))
 }
 ```
+
+When Activitylog is enabled, request a record with `?blocks=1` to show its recent operations alongside application blocks. The optional `history` array requires access to this record and `admin.audit.view`. It contains up to 20 successful requests, newest first. Each item includes the event, time, actor ID, status and optional action. Batch operations share one entry without exposing the other IDs. HTTP 202 confirms submission only. Check the batch receipt for completion. Failed attempts stay in the audit log.
 
 ## Display related fields {#relations}
 

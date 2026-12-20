@@ -7,6 +7,48 @@ use serde_json::{Value, json};
 
 pub(crate) struct Audit;
 
+#[derive(Clone)]
+struct Targets(Vec<String>);
+
+/// 复用本次请求的审计行。一条批量操作可以关联多条记录。
+pub(crate) fn targets<R: crate::Resource>(
+    request: &mut Request,
+    ids: impl IntoIterator<Item = i64>,
+) {
+    let keys = ids
+        .into_iter()
+        .map(|id| format!("{}:{id}", R::PATH))
+        .collect();
+    request.parts_mut().extensions.insert(Targets(keys));
+}
+
+pub(crate) async fn history<R: crate::Resource>(id: i64) -> Result<Value, HttpError> {
+    let rows = Activitylog::repository()?
+        .query()
+        .in_log("admin")
+        .where_property_contains("targets", json!(format!("{}:{id}", R::PATH)))
+        .map_err(|_| openrust::abort(500))?
+        .limit(20)
+        .get()
+        .await
+        .map_err(|_| openrust::abort(500))?;
+    // 不回传整份属性、操作者 IP 或批次中的其他记录编号。
+    Ok(Value::Array(
+        rows.into_iter()
+            .map(|row| {
+                json!({
+                    "id":row.id,
+                    "event":row.event,
+                    "actor":row.causer.map(|s|s.id),
+                    "created_at":row.created_at,
+                    "status":row.properties["status"],
+                    "action":row.properties["action"],
+                })
+            })
+            .collect(),
+    ))
+}
+
 /// 标头只区分后台客户端；身份及结果以宿主处理后的会话和准入检查为准。
 pub(crate) struct HostAudit;
 
@@ -178,6 +220,11 @@ impl Middleware for Audit {
             if let Some(ActionInfo(name, ids)) = request.parts().extensions.get::<ActionInfo>() {
                 properties["action"] = json!(name);
                 properties["ids"] = json!(ids);
+            }
+            if response.status().is_success()
+                && let Some(Targets(keys)) = request.parts().extensions.get::<Targets>()
+            {
+                properties["targets"] = json!(keys);
             }
             // 业务操作已结束，审计写入失败交给异常报告器，保留原响应。
             if record(&route, actor, properties).await.is_err() {

@@ -12,7 +12,7 @@ import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlin
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Relations, RelationFilter, attachment, type Relation, type Related } from './relations'
-import { Children, ChildDetails, childPayload, isRequired, type Conditions, type ChildTable } from './children'
+import { Children, ChildDetails, SortableRows, ChildRow, reorder, childPayload, isRequired, type Conditions, type ChildTable } from './children'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -50,11 +50,12 @@ type Schema = {
     slots?:Partial<Record<SlotName,PageBlock[]>>
     version_column?:string|null
     tree?:{parent:string;label:string}
+    reorder?:boolean
     form?: {required?:string[];properties:Record<string,{maxLength?:number;'x-admin-required-if'?:Conditions}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; queued?:boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
-type Result<T> = { data: T; related?:Related; blocks?:PageBlock[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
+type Result<T> = { data: T; related?:Related; blocks?:PageBlock[]; history?:AuditEntry[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 function BrandMark(){
@@ -340,7 +341,16 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const table = useRef<ActionType>(undefined)
     const importPicker = useRef<HTMLInputElement>(null)
     const [exportQuery,setExportQuery] = useState<string>()
-    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; related?:Related; blocks?:PageBlock[] }>()
+    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; related?:Related; blocks?:PageBlock[]; history?:AuditEntry[] }>()
+    const [siblings,setSiblings]=useState<Row[]>()
+    function moveSibling(from:number,to:number) {
+        setSiblings(rows=>{
+            if(!rows||saving)return rows
+            const next=rows.slice()
+            next.splice(to,0,...next.splice(from,1))
+            return next
+        })
+    }
     const [categories,setCategories]=useState<Row[]>([])
     const [expanded,setExpanded]=useState<React.Key[]>([])
     const tree=schema.tree
@@ -475,7 +485,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             if(serial!==opening.current)return
             showRecord(mode==='view'?item?.id:undefined)
             setFormRevision(v=>v+1)
-            setPanel({mode,row:result?.data,related:result?.related,blocks:result?.blocks})
+            setPanel({mode,row:result?.data,related:result?.related,blocks:result?.blocks,history:result?.history})
         } catch (error) {
             if(serial!==opening.current)return
             showRecord()
@@ -510,6 +520,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             setSelection([])
             setInline(undefined)
             setCommand(undefined)
+            setSiblings(undefined)
             if(panel?.mode==='view')showRecord()
             setPanel(undefined)
             await table.current?.reload()
@@ -761,6 +772,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             <Button type="link" danger disabled={saving}>{trashText.purge}</Button>
         </Popconfirm>}
     </Space>:<Space>
+        {tree&&schema.reorder&&can('update')&&<Button type="link" disabled={saving} onClick={()=>{
+            const items=categories.filter(item=>item[tree.parent]===row[tree.parent])
+            if(items.length>100){message.error(reorder+' · '+items.length+' / 100');return}
+            setSiblings(items)
+        }}>{reorder}</Button>}
         {tree&&can('create')&&<Button type="link" onClick={()=>setPanel({mode:'create',parent:row.id})}>{treeText.addChild}</Button>}
         {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
@@ -879,6 +895,16 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
         {actionDrawer}
+        {tree&&siblings&&<Modal open destroyOnHidden title={reorder} confirmLoading={saving}
+            onCancel={()=>{if(!saving)setSiblings(undefined)}} okButtonProps={{disabled:siblings.length<2}}
+            onOk={()=>mutate(resource+'/reorder','POST',{parent:siblings[0][tree.parent],ids:siblings.map(row=>row.id),...versions(siblings)})}>
+            <div style={{maxHeight:'60vh',overflow:'auto'}} data-sort="siblings">
+                <SortableRows rows={siblings.map(row=>({key:row.id}))} move={moveSibling} busy={saving}>
+                    {siblings.map((row,index)=><ChildRow key={row.id} label={String(row[tree.label])} id={row.id}
+                        count={siblings.length} index={index} busy={saving} move={moveSibling}/>)}
+                </SortableRows>
+            </div>
+        </Modal>}
         <Drawer open={!!panel} size={schema.children?.length?'large':undefined} destroyOnHidden onClose={() => {
             if(saving)return
             const discard=()=>{opening.current++;markEdited(false);showRecord();setPanel(undefined)}
@@ -890,6 +916,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             {panel?.mode === 'view' ? <>{details(panel.row,panel.related)}{slot('detail')}
                 {!!panel.blocks?.length&&<section data-slot="record" className="resource-slot">
                     <WidgetBoundary label={title}><PageContent blocks={panel.blocks}/></WidgetBoundary>
+                </section>}
+                {!!panel.history?.length&&<section data-slot="history" className="resource-slot" aria-label={sections.audit}>
+                    <Typography.Title level={5}>{sections.audit}</Typography.Title>
+                    <Timeline items={panel.history.map(row=>({key:row.id,content:
+                        <div style={{overflowWrap:'anywhere'}}>
+                            <strong>{eventTitle(row.event.split('.').at(-1)!,[])} {row.action}</strong> <Tag>{row.status}</Tag>
+                            <div>{new Date(row.created_at).toLocaleString(language)} · {moduleText.actor} {row.actor??moduleText.anonymous}</div>
+                        </div>}))}/>
                 </section>}</> :
                 fields}
         </Drawer>
