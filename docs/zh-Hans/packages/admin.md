@@ -865,6 +865,8 @@ const FIELDS: &[Field] = &[
 
 用 `Field::new("keywords", "关键词").tags(8).writable("nullable")` 自由添加标签，固定选项用 `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])`。两者接收有序且不重复的字符串数组。`.key_value(8)` 接收 `[["lang","zh"],["note",""]]` 这样的有序键值对。同名键即使值不同也拒绝。数据库实体仍用关联选择。
 
+要逐行编辑操作步骤，可用 `Field::new("instructions", "步骤").repeater(8).writable("nullable")`。每行一段单行文本，最多 500 个字符。可新增、上移、下移或删除，保存后按界面顺序显示。空行、重复行和控制字符会被拒绝，区分大小写。需要多列或保留独立记录编号时，请用 `HAS_MANY` 子表。
+
 需要双栏穿梭框时，使用 `Field::new("formats", "格式").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`。两侧都可搜索，最多移入两项。接口沿用 `multi_select()` 的键数组，拒绝未知键或重复键。
 
 数量上限可设 1 至 100。默认 HTTP 中间件先去除首尾空白，将空字符串转为 `null`。处理后的键和标签不能为空，区分大小写，最多 100 个字符，禁止首尾空白及控制字符。值可为 `null` 或最多 500 个字符。使用文本列，紧凑 JSON 不超过 16000 字节。HTTP 和钩子直接使用数组，Excel 单元格使用 JSON 文本。局部更新省略字段保留原值，传 `[]` 清空，可空列另可传 `null`。这些字段不参与标量筛选、排序或关键词搜索。

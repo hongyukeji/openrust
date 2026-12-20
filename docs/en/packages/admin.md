@@ -875,6 +875,8 @@ For two date columns, use `Field::new("leaving_on", "Departure").kind(FieldType:
 
 Use `Field::new("keywords", "Keywords").tags(8).writable("nullable")` for free tags or `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])` for fixed choices. Both use an ordered array of unique strings. Use `.key_value(8)` for ordered pairs such as `[["lang","en"],["note",""]]`. Repeated keys fail validation even if their values differ. Use a related resource for database records.
 
+For a sequence of short instructions, use `Field::new("instructions", "Steps").repeater(8).writable("nullable")`. Each row holds one line of up to 500 characters. Add, edit, move or delete a row and save the list in display order. Blank rows, duplicate lines and control characters fail validation. Case matters. Store multiple columns or independently identified records in a child table with `HAS_MANY`.
+
 For two searchable lists, use `Field::new("formats", "Formats").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`. Move up to two items to the selected side. The API accepts the same array of unique keys as `multi_select()` and rejects unknown or duplicate keys.
 
 Choose a limit from 1 to 100. By default HTTP input is trimmed before validation and empty strings become `null`. Keys and tags must be non-empty, case-sensitive and at most 100 characters without surrounding whitespace or control characters. Pair values accept `null` or up to 500 characters. Use a text column. Compact JSON is limited to 16,000 bytes. HTTP and hooks use arrays directly. Excel cells hold JSON text. Omit a field to keep it, send `[]` to empty it, or `null` for a nullable column. Keep search, sorting and scalar filters off these fields.

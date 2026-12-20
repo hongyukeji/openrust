@@ -1,6 +1,6 @@
 import { Icon } from './workspace'
-import { DeleteOutlined } from '@ant-design/icons'
-import { editorText, language, rowText } from './languages'
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined } from '@ant-design/icons'
+import { editorText, language, moduleText, rowText } from './languages'
 import { Button, Transfer, Cascader, TreeSelect, Tag, Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
 import { useState, type ReactNode } from 'react'
 
@@ -12,7 +12,7 @@ export type ListValue = string[] | Pair[]
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{tags:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -33,7 +33,7 @@ export function fieldDefaults(fields: (ValueField & {name:string; initial?:strin
 
 // 显式区分标量类型，必填复选框允许提交 false，整数允许提交 0。
 export function requiredRule(field:ValueField) {
-    if(typeof field.control==='object'&&('tags' in field.control||'multi_select' in field.control||'transfer' in field.control||'key_value' in field.control))
+    if(typeof field.control==='object'&&('tags' in field.control||'repeater' in field.control||'multi_select' in field.control||'transfer' in field.control||'key_value' in field.control))
         return {required:true,type:'array' as const,min:1}
     if(field.kind==='boolean')return {required:true,type:'boolean' as const}
     if(field.kind==='integer')return {required:true,type:'integer' as const}
@@ -136,6 +136,37 @@ function PairInput({value,onChange,id,label,max}:{
     </div>
 }
 
+function Repeater({value,onChange,id,label,max}:{
+    value?:string[]|null;onChange?:(value:string[])=>void;id?:string;label:string;max:number
+}) {
+    const rows=value??[]
+    const seen=new Set<string>()
+    const {status}=Form.Item.useStatus()
+    function move(i:number,to:number){
+        const next=rows.slice()
+        next.splice(to,0,...next.splice(i,1))
+        onChange?.(next)
+    }
+    return <div id={id} role="group" aria-label={label} style={{display:'grid',gap:8}}>
+        {rows.map((row,i)=>{
+            const key=row.trim()
+            const invalid=!key||seen.has(key)||Array.from(key).length>500||/[\u0000-\u001f\u007f-\u009f]/.test(key)
+            seen.add(key)
+            return <div key={i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto auto auto',gap:2}}>
+                <Input aria-label={label+' '+(i+1)} aria-invalid={invalid&&status==='error'}
+                    style={invalid&&status==='error'?{borderWidth:2}:undefined} value={row} onChange={event=>onChange?.(rows.map((v,j)=>i===j?event.target.value:v))}/>
+                <Button type="text" aria-label={moduleText.up+' '+(i+1)} icon={<ArrowUpOutlined/>}
+                    disabled={i===0?true:undefined} onClick={()=>move(i,i-1)}/>
+                <Button type="text" aria-label={moduleText.down+' '+(i+1)} icon={<ArrowDownOutlined/>}
+                    disabled={i===rows.length-1?true:undefined} onClick={()=>move(i,i+1)}/>
+                <Button type="text" danger aria-label={rowText.remove+' '+(i+1)} icon={<DeleteOutlined/>}
+                    onClick={()=>onChange?.(rows.filter((_,j)=>i!==j))}/>
+            </div>
+        })}
+        <Button type="dashed" disabled={rows.length>=max?true:undefined} onClick={()=>onChange?.([...rows,''])}>{editorText.addRow}</Button>
+    </div>
+}
+
 type OptionNode = {value:string;label:string;title:string;disabled:boolean;children?:OptionNode[]}
 
 export function optionLabel(field:ValueField,key:unknown,label:ReactNode) {
@@ -204,6 +235,7 @@ export function controlInput(field:ChoiceField,row?:[string,number]) {
     if(typeof control==='object'){
         if('tree_select' in control)return <NestedChoice field={field} parents={control.tree_select} cascade={false}/>
         if('cascader' in control)return <NestedChoice field={field} parents={control.cascader} cascade/>
+        if('repeater' in control)return <Repeater label={field.label} max={control.repeater}/>
         if('tags' in control)return <Select mode="tags" maxCount={control.tags} allowClear/>
         if('transfer' in control)return <TransferInput label={field.label} {...control.transfer}/>
         if('multi_select' in control)return <Select mode="multiple" maxCount={control.multi_select.max} allowClear
@@ -254,6 +286,10 @@ export function fieldValue(field:ValueField,value:string|number|ListValue,conten
     if(Array.isArray(value)){
         if(!value.length)return '—'
         const control=field.control
+        if(typeof control==='object'&&'repeater' in control){
+            const list=<ol style={{margin:0,paddingInlineStart:22,overflowWrap:'anywhere'}}>{value.map((line,i)=><li key={i}>{line}</li>)}</ol>
+            return field.copyable?<Typography.Paragraph copyable={{text:JSON.stringify(value)}}>{list}</Typography.Paragraph>:list
+        }
         const options=typeof control!=='object'?[]:'multi_select' in control?control.multi_select.choices:
             'transfer' in control?control.transfer.choices:[]
         const tags=value.map(item=>{

@@ -4,16 +4,26 @@ use openrust::validation::{RuleContext, RuleFailure};
 use std::collections::BTreeSet;
 
 fn valid_key(key: &str) -> bool {
+    valid_text(key, 100)
+}
+
+fn valid_text(key: &str, limit: usize) -> bool {
     !key.is_empty()
         && key.trim() == key
         && !key.chars().any(char::is_control)
-        && key.chars().count() <= 100
+        && key.chars().count() <= limit
 }
 
 impl Field {
     /// 自由输入的有序标签，区分大小写。
     pub const fn tags(mut self, max: u8) -> Self {
         self.control = Some(FieldControl::Tags(max));
+        self
+    }
+
+    /// 可逐行编辑、重排的单行文本数组。关系子项请使用 HAS_MANY。
+    pub const fn repeater(mut self, max: u8) -> Self {
+        self.control = Some(FieldControl::Repeater(max));
         self
     }
 
@@ -46,6 +56,7 @@ impl Field {
     pub(crate) fn collection_limit(&self) -> Option<u8> {
         match self.control? {
             FieldControl::Tags(max)
+            | FieldControl::Repeater(max)
             | FieldControl::KeyValue(max)
             | FieldControl::Transfer { max, .. }
             | FieldControl::MultiSelect { max, .. } => Some(max),
@@ -100,7 +111,12 @@ impl Field {
             let Some(key) = key.as_str() else {
                 return false;
             };
-            valid_key(key)
+            let limit = if matches!(self.control, Some(FieldControl::Repeater(_))) {
+                500
+            } else {
+                100
+            };
+            valid_text(key, limit)
                 && keys.insert(key)
                 && match self.control {
                     Some(

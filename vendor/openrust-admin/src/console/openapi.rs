@@ -178,6 +178,9 @@ pub(crate) fn field_schema<R: Resource>(
             property["uniqueItems"] = json!(true);
             let text = json!({"type":"string","minLength":1,"maxLength":100});
             property["items"] = match f.control {
+                Some(FieldControl::Repeater(_)) => {
+                    json!({"type":"string","minLength":1,"maxLength":500})
+                }
                 Some(FieldControl::KeyValue(_)) => {
                     property["x-admin-unique-keys"] = json!(true);
                     json!({"type":"array","minItems":2,"maxItems":2,"prefixItems":[text,{"type":["string","null"],"maxLength":500}]})

@@ -43,6 +43,7 @@ def prepare():
     sub(p,'Field::new("summary", "摘要").writable("nullable|string|max:500"),','''Field::new("priority", "加急").checkbox().writable("sometimes|boolean:strict"),
         Field::new("weighting","权重").slider(-10,10).writable("nullable"),
         Field::new("keywords","关键词").tags(2).writable("nullable"),
+        Field::new("instructions","步骤").repeater(2).writable("nullable"),
         Field::new("attributes","属性").key_value(2).writable("nullable"),
         Field::new("formats","父格式").transfer(2,&[("pdf","PDF"),("epub","EPUB"),("txt","TXT")]).writable("required"),
         Field::new("glyph","图标").options(&[("roles","用户角色"),("settings","系统设置"),("articles","文章图标")])
@@ -74,6 +75,7 @@ def prepare():
     sub(p,'table.string("title", 160);','''table.string("title", 160);
                     table.big_integer("weighting").nullable();
                     table.text("keywords").nullable();
+                    table.text("instructions").nullable();
                     table.text("attributes").nullable();
                     table.text("formats").nullable();
                     table.string("glyph",30).nullable();
@@ -116,6 +118,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['leaving_on']['x-admin-after-or-equal']=='visited_on'
     assert form['references']['items']['properties']['expires_at']['x-admin-after-or-equal']=='verified_at'
     assert form['settings_text']['contentMediaType']=='application/json'
+    steps=form['instructions']
+    assert steps['type']==['array','null'] and steps['maxItems']==2 and steps['uniqueItems']
+    assert steps['items']==dict(type='string',minLength=1,maxLength=500)
     assert form['keywords']['type']==['array','null'] and form['keywords']['maxItems']==2
     assert form['attributes']['items']['maxItems']==2 and form['attributes']['x-admin-unique-keys']
     assert form['references']['items']['properties']['formats']['items']['enum']==['pdf','epub','txt']
@@ -181,6 +186,8 @@ with tempfile.TemporaryDirectory() as tmp:
             update(422,references=[dict(ref,proof='test',progress=percent)])
         for invalid in [['abc',' abc'],'[]',{},[None],[False],[''],['ab\tcd'],['x','x'],['a','b','c'],['测'*101]]:
             update(422,keywords=invalid)
+        for invalid in ['[]',{},[None],[''],[False],['plan',' plan '],['a','b','c'],['x'*501],['a\tb']]:
+            update(422,instructions=invalid)
         for invalid in [{'k':'v'},['a'],[['k','v'],['k','2']],[['a']],[['b',123]],[['k','x'*501]]]:
             update(422,attributes=invalid)
         for invalid in [['pdf','pdf'],['fake'],['txt','epub','pdf']]:
@@ -192,7 +199,8 @@ with tempfile.TemporaryDirectory() as tmp:
         ref1=dict(ref,proof='test',verified_at='2024-02-29T09:00:00Z')
         update(422,references=[ref1,dict(ref1,expires_at='2024-02-29T08:59:59Z')])
         assert item()['revision']==1 and len(item()['references'])==1
-        update(200,visited_on='2024-02-29',keywords=[' 测试 ','foo,bar'],attributes=[['__proto__','safe'],['x','']])
+        update(200,visited_on='2024-02-29',instructions=['z'*500,'a'],keywords=[' 测试 ','foo,bar'],attributes=[['__proto__','safe'],['x','']])
+        assert item()['instructions']==['z'*500,'a']
         assert item()['attributes']==[['__proto__','safe'],['x',None]] and item()['keywords']==['测试','foo,bar']
         update(422,leaving_on='2024-02-28')
         update(200,leaving_on='2024-02-29')
@@ -200,7 +208,9 @@ with tempfile.TemporaryDirectory() as tmp:
         update(422,visited_on='2024-03-01')
         assert item()['visited_on']==item()['leaving_on']=='2024-02-29' and item()['revision']==3
         update(200,leaving_on=None)
-        update(200,visited_on=None,keywords=None,attributes=[])
+        assert item()['instructions']==['z'*500,'a']
+        update(200,visited_on=None,keywords=None,attributes=[],instructions=[])
+        assert item()['instructions']==[]
         assert item()['keywords'] is None and item()['attributes']==[]
         print('List bounds, enum, key uniqueness and empty versus null PASS',flush=True)
         print('Date range, open end, locked single-column patches, reversed child UTC rejected PASS',flush=True)
@@ -290,6 +300,18 @@ with tempfile.TemporaryDirectory() as tmp:
             tags.fill('foo,bar')
             tags.press('Enter')
             tags.press('Escape')
+            steps=page.locator('#instructions')
+            add_step=steps.get_by_role('button',name='Add row')
+            add_step.click()
+            step=steps.get_by_role('textbox').first
+            step.fill('发布')
+            add_step.click()
+            steps.get_by_role('textbox').last.fill('Review, check')
+            expect(add_step).to_be_disabled()
+            expect(steps.get_by_role('button',name='Move up 1')).to_be_disabled()
+            steps.get_by_role('button',name='Move up 2').press('Enter')
+            expect(step).to_have_value('Review, check')
+            assert steps.evaluate('node=>node.scrollWidth<=node.clientWidth+1')
             pairs=page.locator('#attributes')
             pairs.get_by_role('button',name='Add row').click()
             pairs.get_by_role('textbox',name='Key 1').fill('lang')
@@ -325,6 +347,13 @@ with tempfile.TemporaryDirectory() as tmp:
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             for control in (when,until):
                 expect(page.locator('.ant-form-item').filter(has=control).get_by_text('UTC',exact=True)).to_be_visible()
+            steps.get_by_role('textbox').last.fill('Review, check')
+            with page.expect_response('**/blog-articles') as invalid_array:
+                page.locator('.editor-actions button[type=submit]').click()
+            assert invalid_array.value.status==422 and 'instructions' in invalid_array.value.json()['errors']
+            expect(steps.get_by_role('textbox').last).to_have_attribute('aria-invalid','true')
+            expect(step).to_have_value('Review, check')
+            steps.get_by_role('textbox').last.fill('发布')
             with page.expect_response('**/blog-articles') as response:
                 page.locator('.editor-actions button[type=submit]').click()
             assert response.value.status==201, response.value.status
@@ -335,6 +364,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert created['references'][0]['proof']=='Review' and created['summary']=='memo'
             assert created['references'][0]['verified_at']=='2024-03-10T02:30:05Z'
             assert created['settings_text']==exact_json
+            assert created['instructions']==['Review, check','发布']
             assert created['keywords']==['OpenRust','foo,bar']
             assert created['attributes']==[['lang','简体中文'],['mime','a,b']]
             assert created['references'][0]['formats']==['pdf','epub']
@@ -397,6 +427,11 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(pairs.get_by_role('textbox',name='Value 1')).to_have_value('简体中文')
             pairs.get_by_role('button',name='Delete 1').click()
             expect(pairs.get_by_role('textbox',name='Key 1')).to_have_value('mime')
+            expect(step).to_have_value('Review, check')
+            steps.get_by_role('button',name='Move down 1').click()
+            expect(step).to_have_value('发布')
+            steps.get_by_role('button',name='Delete 2').click()
+            expect(steps.get_by_role('textbox')).to_have_count(1)
             tags.press('Backspace')
             formats.press('Backspace')
             expect(transfer).to_contain_text('2 / 2')
@@ -442,6 +477,7 @@ with tempfile.TemporaryDirectory() as tmp:
             row=item()
             assert row['references'][0]['commendation'] is None
             assert row['weighting']==0 and row['references'][0]['stars'] is None
+            assert row['instructions']==['发布']
             assert row['keywords']==['OpenRust'] and row['attributes']==[['mime','a,b']]
             assert row['references'][0]['formats']==['pdf']
             print('Mobile free tags, key/value add/remove and ordered multi-select PASS',flush=True)
@@ -464,6 +500,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.wait_for_url(lambda url:'edit=' not in url)
             page.goto(base+f'/blog-articles?locale=en&record={key}')
             dialog=page.get_by_role('dialog')
+            expect(dialog.locator('ol li').filter(has_text='发布')).to_be_visible()
+            print('Ordered repeater limits, reorder, edit and detail PASS',flush=True)
             expect(dialog.locator('.child-records pre code')).to_be_visible()
             expect(dialog.locator('.child-records .ant-progress')).to_be_visible()
             expect(dialog.locator('.child-records')).to_contain_text('100.00%')

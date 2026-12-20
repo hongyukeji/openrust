@@ -55,6 +55,7 @@ pub enum FieldControl {
     Json,
     Color,
     Tags(u8),
+    Repeater(u8),
     Transfer {
         max: u8,
         choices: &'static [(&'static str, &'static str)],
@@ -98,6 +99,7 @@ impl FieldControl {
             | Self::Code
             | Self::AfterOrEqual(_)
             | Self::Tags(_)
+            | Self::Repeater(_)
             | Self::KeyValue(_)
             | Self::Transfer { .. }
             | Self::MultiSelect { .. }
@@ -283,6 +285,7 @@ impl Field {
             }
             match control {
                 FieldControl::Tags(_)
+                | FieldControl::Repeater(_)
                 | FieldControl::KeyValue(_)
                 | FieldControl::Transfer { .. }
                 | FieldControl::MultiSelect { .. } => return self.valid_collection(),

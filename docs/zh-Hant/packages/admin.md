@@ -865,6 +865,8 @@ const FIELDS: &[Field] = &[
 
 用 `Field::new("keywords", "關鍵字").tags(8).writable("nullable")` 自由新增標籤，固定選項用 `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])`。兩者接收有序且不重複的字串陣列。`.key_value(8)` 接收 `[["lang","zh"],["note",""]]` 這類有序鍵值對。同名鍵即使值不同也拒絕。資料庫實體仍用關聯選擇。
 
+要逐列編輯操作步驟，可用 `Field::new("instructions", "步驟").repeater(8).writable("nullable")`。每列一段單行文字，最多 500 個字元。可新增、上移、下移或刪除，儲存後依介面順序顯示。空白列、重複列與控制字元會被拒絕，區分大小寫。需要多個欄位或保留獨立記錄編號時，請用 `HAS_MANY` 子表。
+
 需要雙欄穿梭框時，使用 `Field::new("formats", "格式").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`。兩側都可搜尋，最多移入兩項。介面沿用 `multi_select()` 的鍵陣列，拒絕未知鍵或重複鍵。
 
 數量上限可設 1 至 100。預設 HTTP 中介軟體先移除首尾空白，將空字串轉為 `null`。處理後的鍵與標籤不能為空，區分大小寫，最多 100 個字元，禁止首尾空白及控制字元。值可為 `null` 或最多 500 個字元。使用文字欄，緊湊 JSON 不超過 16000 位元組。HTTP 和掛鉤直接使用陣列，Excel 儲存格使用 JSON 文字。局部更新省略欄位保留原值，傳 `[]` 清空，可空欄另可傳 `null`。這些欄位不參與純量篩選、排序或關鍵字搜尋。

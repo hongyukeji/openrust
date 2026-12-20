@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 动态文本数组 {#repeater}
+
+- 03.02 基线 `ed54e998b`。参照 [Filament 单字段重复项](https://filamentphp.com/docs/4.x/forms/repeater) 与 [Ant Design Form](https://ant.design/components/form/)，`Field::repeater(2)` 沿用有序数组的权限、写入、JSON 列转换和展示。新增 `FieldControl::Repeater`，外部穷举匹配需补分支。每行 1 至 500 个字符。多列关联继续用 `HAS_MANY`。
+- `admin-relations` 守卫在独立快照内执行 `tests/admin_typed.py --prepare` 和 `cargo build --locked --features admin,blog,forum`，`tests/admin_typed.py <制品> <驱动>`（MySQL、PostgreSQL 走各自隔离入口）在 SQLite、MySQL、PostgreSQL 均退出 0。实际 OpenAPI 和 HTTP 核对数量、类型、控制字符、空行、去空白后重复、500 字符边界及原版本不变。Chromium 手机宽度新增、键盘上移、重复提交 422 保留输入和标记、保存、重开、下移、移除与详情顺序通过。未跑其他浏览器。
+- 还原业务源码后重编，`tests/admin_install.py` 实测后台、博客和论坛，SQLite 数据库会话及队列通过。前端构建、全仓 `--final-checks`、`openrust-admin` 全功能 62 通过 3 忽略、最小模式 49 通过 2 忽略、三语文档两基址各 6942 条链接通过。日志 `target/tmp/admin-relations/{prep77,fixture77,combined77,typed77-*,b77-*,install77,ui77,docs77}.log`。
+
 ## 2026-12-20 私有媒体关联、回收与释放 {#resource-media}
 
 - 03.02、03.03、04.02 基线 `9375e6dcc`。对照 [Filament 文件字段](https://filamentphp.com/docs/4.x/forms/file-upload)、[Spatie 媒体集合](https://spatie.be/docs/laravel-medialibrary/v11/working-with-media-collections/defining-media-collections)和 [Ant Design 图片](https://ant.design/components/image/)，复用媒体库、关联选择器和引用保护。`RelationSelect::media` 以本人媒体编号工作，`Link` 新增 `Media` 变体，外部穷举匹配需补分支。上传只进私有库，关联和版本同事务。无需新增表或文章列。保留头像与品牌引用的原有含义，公开品牌入口排除全部以 `@` 开头的内部引用。
