@@ -355,3 +355,8 @@ fn mysql() {
 fn postgres() {
     isolated("postgres", "pgsql");
 }
+
+#[path = "../../support/http_fixture.rs"]
+mod fixture;
+#[path = "localization/protocol/mod.rs"]
+mod protocol;

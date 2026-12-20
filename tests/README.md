@@ -217,3 +217,5 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 ```
 
 可按 `sqlite`、`mysql`、`postgres`、`translate` 过滤。完整验收须包含 HTTP 刷新失败及恢复、文件回退、配置缓存、独立 Artisan 和真实数据库队列 Worker 回执。
+
+追加过滤器 `protocol::` 可单跑[翻译协议](acceptance/tests/localization/protocol/mod.rs)三组测试，无需外部凭据或数据库服务。Artisan 连接临时回环服务器，逐次检查七家请求、签名或凭据、语言映射、限流、超时、禁止重定向与重复发送、错误脱敏和事件顺序。Google 还检查同一进程内令牌复用及到期前刷新。该专项不访问付费服务。
