@@ -63,6 +63,8 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 如果还要允许内置管理员维护登录标识，在同一配置中显式加入 `"member_fields": ["username", "phone"]`。仅 `login_fields` 同时启用的用户名和手机号可维护。使用宿主验证手机号或找回密码时，请由宿主维护该字段。`GET /roles/members` 的 `data.member_fields` 列出可写标识。新增或修改成员时随 `name` 提交，省略保留原值。用户名为 1～64 个字符，以字母（含汉字）或下划线开头，后续还可用数字、点和连字符；手机号为 7～15 位数字，可带前导 `+`。与其他账号的登录标识冲突返回 409。
 
+建号始终要填写宿主邮箱，同时须满足当前登录策略。查看 `GET /roles/members` 的 `data.initial_identifiers`。值为 `null` 时邮箱即可用于登录，非空数组如 `["username","phone"]` 表示还须至少填写其中一项。空数组意味着应先在宿主系统建号，再分配角色。提交时以最新策略为准，旧表单收到 422 时请刷新列表核对所需标识。
+
 直接登录时，`GET /session` 的 `data.login_fields` 列出可用标识。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，只有启用邮箱登录时才可沿用 `email` 和 `password`。若同一输入匹配多个用户，登录返回 401。同一账号的三种登录方式共享密码失败限流。
 
 ## 使用 Fortify 登录 {#fortify}

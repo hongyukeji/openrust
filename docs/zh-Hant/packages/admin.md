@@ -63,6 +63,8 @@ Cargo 套件名為 `openrust-admin`，Rust 中使用 `openrust_admin`。從 `mod
 
 若要允許內建管理員維護登入識別資料，請在相同設定中明確加入 `"member_fields": ["username", "phone"]`。只可維護 `login_fields` 同時啟用的使用者名稱與手機號碼。若應用程式使用手機驗證或找回密碼，請由應用程式維護該欄位。`GET /roles/members` 的 `data.member_fields` 列出可寫欄位。新增或修改成員時隨 `name` 提交，省略保留原值。使用者名稱為 1～64 個字元，以字母（含漢字）或底線開頭，後續還可用數字、點和連字號；手機號碼為 7～15 位數字，可帶前導 `+`。與其他帳號的登入識別資料衝突時傳回 409。
 
+建立帳號時一律要填寫宿主信箱，並須符合目前的登入政策。查看 `GET /roles/members` 的 `data.initial_identifiers`。值為 `null` 時信箱即可用來登入，非空陣列如 `["username","phone"]` 表示還須至少填寫其中一項。空陣列表示應先在宿主系統建立帳號，再分配角色。提交時以最新政策為準，舊表單收到 422 時請重新整理清單核對所需資料。
+
 直接登入時，`GET /session` 的 `data.login_fields` 列出可用識別方式。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，只有啟用電子郵件登入時才可沿用 `email` 和 `password`。若同一輸入符合多個使用者，登入會回傳 401。同一帳號的三種登入方式共用密碼錯誤次數限制。
 
 ## 使用 Fortify 登入 {#fortify}

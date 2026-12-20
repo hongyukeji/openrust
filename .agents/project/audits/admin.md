@@ -4,6 +4,11 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 多标识建号与登录策略变更 {#member-identifiers}
+
+- U01。基线 `17a8fba0b`。对照 [Fortify 建号](https://github.com/laravel/fortify/blob/1.x/stubs/CreateNewUser.php)、[条件验证](https://laravel.com/docs/13.x/validation#rule-required-without-all)，复用登录标识解析、现有成员目录、Validation 和事务。服务端在建号时按当前登录策略复核，表单使用 `initial_identifiers` 联动提示。保留邮箱与初始角色约束，不给新账号自动添加不可用的登录途径。
+- 使用 `tests/tooling/build_guard.py` 在隔离应用执行 `python3 -B tests/admin/identifiers.py --prepare` 后以 `admin,blog,forum` 编译，在 SQLite、MySQL 和 PostgreSQL 临时库运行 `tests/admin/identifiers.py <制品> <sqlite|mysql|pgsql>`。同库双进程、390 宽建号、重复冲突、另一进程切换登录策略、过期表单被拒、新账号密码登录、用户名或手机单独填写。三库均退出 0，登录后使用成员目录的实际地址 `/admin/roles?tab=members`。`admin,blog,forum` 在三库运行 `tests/admin/databases.py --require-modules`，真实 `tests/admin/install.py --module blog --module forum --browser --create-admin --database-sessions --database-queue` 及与 `blog,forum` 双宿主的 `tests/admin/relations.py --api-binary` 均退出 0。Admin 全功能 62 通过、最小组合 49 通过，分别跳过 3、2 个人工预览。全仓 `--final-checks` 格式及严格 Clippy、前端构建与三语两种基路径各 6948 个链接均通过。未接入真实短信或邮件。
+
 ## 2026-12-20 个人双因素认证管理 {#factor-management}
 
 - P03、L01、06.04。初验 `bae8d23ae`，交付基线 `09316fe4f`。对照 [Fortify 认证管理](https://laravel.com/docs/13.x/fortify) 和 [Filament MFA](https://filamentphp.com/docs/5.x/users/multi-factor-authentication)，复用 Fortify 的 Web 路由、密码确认、模型、认证器和恢复码，不引入后台独立密钥、表或新依赖。宿主启用双因素及 `confirmPassword` 时新增 `GET /user/two-factor-status`，使用宿主前缀、Guard 和密码确认。返回值只含是否已启用、是否待确认。Admin 按登录人资格和同源路由返回 `host_methods.two_factor`，没有宿主时不装配。

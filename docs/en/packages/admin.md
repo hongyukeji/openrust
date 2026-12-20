@@ -63,6 +63,8 @@ The default users table supports email sign-in. If your application has unique `
 
 To let built-in administrators manage login identifiers, explicitly add `"member_fields": ["username", "phone"]` to the same configuration. Only identifiers also enabled in `login_fields` are editable. Keep verified phone numbers and account recovery fields under host control. Read `data.member_fields` from `GET /roles/members`. Send these fields alongside `name` when creating or updating a member. Omit a field to preserve its value. Usernames contain 1–64 characters, starting with a Unicode letter or underscore. Subsequent characters may also include digits, dots and hyphens. Phone numbers contain 7–15 digits with an optional leading `+`. A conflict with another account’s login identifiers returns 409.
 
+When creating a member, keep the host email and provide a sign-in method allowed by the current policy. `GET /roles/members` returns `data.initial_identifiers`. A `null` value means email suffices. For a nonempty list such as `["username","phone"]`, provide at least one listed field. An empty list means you must create the account in the host application and then assign a role. A policy change can invalidate an open form. If the server returns 422, reload the list to check the required fields.
+
 For direct sign-in, `GET /session` lists the available identifiers in `data.login_fields`. Send `{"login":"admin","password":"…"}` to `POST /login`, or send `email` and `password` only when email sign-in is enabled. An identifier matching multiple users returns 401. All identifiers for one account share the failed password attempt limit.
 
 ## Sign in with Fortify {#fortify}

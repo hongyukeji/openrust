@@ -5,7 +5,7 @@ use openrust::{
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::{App, Config, Db, Hash, Schema, Validator},
-    validation::{Data, RuleSet},
+    validation::{Data, Rule, RuleSet},
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -323,6 +323,27 @@ fn member_fields() -> Result<Vec<&'static str>, HttpError> {
         .collect())
 }
 
+// 邮箱始终是宿主账号键。关闭邮箱登录后，建号还须填入一种当前可登录的标识。
+// None 表示邮箱已足够，空数组表示应由宿主维护登录标识。
+async fn initial_identifiers(
+    policy: &crate::security::Security,
+    writable: &[&'static str],
+) -> Result<Option<Vec<&'static str>>, HttpError> {
+    let mut fields = if policy.password_login {
+        crate::session::effective_fields(&policy.login_mode)?
+    } else {
+        Vec::new()
+    };
+    if fields.contains(&"email") || crate::login_code::enabled(policy, "email_code").await? {
+        return Ok(None);
+    }
+    if !fields.contains(&"phone") && crate::login_code::enabled(policy, "sms_code").await? {
+        fields.push("phone");
+    }
+    fields.retain(|name| writable.contains(name));
+    Ok(Some(fields))
+}
+
 async fn member_input(
     request: &mut Request,
     creating: bool,
@@ -340,7 +361,8 @@ async fn member_input(
             ("role_id", "required|integer|min:1"),
         ]);
     }
-    for field in member_fields()? {
+    let writable = member_fields()?;
+    for &field in &writable {
         if body.get(field).is_some() {
             let rule = match field {
                 "username" => r"required|string|regex:/^[\p{L}_][\p{L}0-9_.-]{0,63}$/u",
@@ -360,10 +382,23 @@ async fn member_input(
     }
     let mut rules = RuleSet::parse(rules)?;
     if creating {
-        rules = rules.append_field(
-            "password",
-            [crate::security::current().await?.password_rule()],
-        )?;
+        let policy = crate::security::current().await?;
+        rules = rules.append_field("password", [policy.password_rule()])?;
+        if let Some(fields) = initial_identifiers(&policy, &writable).await? {
+            let Some((field, others)) = fields.split_first() else {
+                return Err(openrust::abort_with(
+                    422,
+                    "当前登录方式需要由宿主维护的标识，请在宿主建号后分配角色",
+                )
+                .into());
+            };
+            let requirement = if others.is_empty() {
+                Rule::required()
+            } else {
+                Rule::required_without_all(others.iter().copied()).into()
+            };
+            rules = rules.append_field(*field, [requirement])?;
+        }
     }
     Ok(Validator::make(Data::new(body)?, rules)?
         .validate_request(request)
@@ -937,6 +972,11 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         } else {
             vec![]
         };
+        let identifiers = if manage_accounts {
+            initial_identifiers(&crate::security::current().await?, &fields).await?
+        } else {
+            None
+        };
         let mut accounts = BTreeMap::new();
         let editable_ids: Vec<_> = grants
             .keys()
@@ -984,7 +1024,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         }).collect();
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"items":items,"organization":organization,"groups":groups,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields,"has_created_at":timestamps})).with_meta(meta),
+            ApiResult::success(json!({"items":items,"organization":organization,"groups":groups,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields,"initial_identifiers":identifiers,"has_created_at":timestamps})).with_meta(meta),
         )
     })
 }

@@ -1263,10 +1263,50 @@ async fn member_identifiers_require_opt_in_and_remain_unambiguous() {
             json!(["username", "phone", "email", "password"]),
         )
         .unwrap();
+    let mut incomplete = account.clone();
+    let values = incomplete.as_object_mut().unwrap();
+    values.remove("username");
+    values.remove("phone");
+    for (login, expected) in [
+        (json!(["username", "phone"]), json!(["username", "phone"])),
+        (json!(["phone"]), json!(["phone"])),
+    ] {
+        config.set("admin.login_fields", login).unwrap();
+        app.call(admin.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .assert_json_path("data.initial_identifiers", expected);
+        app.call(admin.request("POST", path, incomplete.clone()))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    config.set("admin.member_fields", json!([])).unwrap();
+    app.call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.initial_identifiers", json!([]));
+    app.call(admin.request("POST", path, incomplete))
+        .await
+        .unwrap()
+        .assert_status(422);
+    config
+        .set("admin.login_fields", json!(["username", "phone"]))
+        .unwrap();
+    config
+        .set("admin.member_fields", json!(["username", "phone"]))
+        .unwrap();
     app.call(admin.request("POST", path, account))
         .await
         .unwrap()
         .assert_status(201);
+    config
+        .set("admin.login_fields", json!(["email", "username", "phone"]))
+        .unwrap();
+    app.call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.initial_identifiers", json!(null));
     for (key, value, status) in [
         ("username", "root", 409),
         ("phone", "13800000001", 409),

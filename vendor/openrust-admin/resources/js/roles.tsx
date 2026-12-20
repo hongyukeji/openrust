@@ -326,7 +326,7 @@ function memberQuery():MemberQuery {
     const size=Number(params.get('per_page'))
     return {page:Number(params.get('page'))||1,size:Number.isInteger(size)&&size>0&&size<=100?size:20,search:params.get('search')??'',role:params.get('role')||undefined,group:params.get('group_id')||undefined,assignment:params.get('assignment')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined,from:params.get('created_from')||undefined,through:params.get('created_through')||undefined}
 }
-type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
+type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];initial_identifiers:Identifier[]|null;has_created_at:boolean}
 
 // 树和窄屏选择器共用任职标识，数据范围、总数与分页均由服务端决定。
 function MemberTree({org,value,onChange}:{org:Catalog;value?:string;onChange:(key?:string)=>void}) {
@@ -444,6 +444,9 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
         try{await request(`organization/${path}`,method,body);message.success(rowText.success)}
         catch(e){message.error((e as {status:number}).status===409?assignmentConflict(path):(e as Error).message)}finally{setSaving(false);reload()}
     }
+    const requiredLogins=creating?result?.initial_identifiers:null
+    const hostRequired=language==='zh-Hans'?'请先在宿主系统创建可登录账号，再为其分配角色。':language==='zh-Hant'?'請先在宿主系統建立可登入帳號，再為其分配角色。':'Create an account in the host application first, then assign a role.'
+    const loginHint=language==='zh-Hans'?'至少填写一项登录标识':language==='zh-Hant'?'至少填寫一項登入識別資料':'Enter at least one sign-in identifier'
     const initialRoles=result?.roles.filter(role=>result.initial_roles.includes(role.id))??[]
     async function saveAccount(values:Record<string,unknown>){
         setSaving(true)
@@ -559,10 +562,19 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
                 {title:rowText.actions,key:'actions',valueType:'option',width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
             ]}/>}
         <Drawer open={creating||selected!==undefined} title={creating?`${rowText.create} · ${directoryLabels.user}`:directoryLabels.user} onClose={()=>{if(!saving){setCreating(false);setSelected(undefined)}}} loading={loading} destroyOnHidden>
-            {creating&&!initialRoles.length?<Alert type="info" title={`${rowText.create} · ${directoryLabels.role}`} description={<a href="roles">{sections.roles} → {directoryLabels.permissions} → {directoryLabels.access}</a>}/>:
+            {requiredLogins?.length===0?<Alert type="warning" title={hostRequired}/>:
+            creating&&!initialRoles.length?<Alert type="info" title={`${rowText.create} · ${directoryLabels.role}`} description={<a href="roles">{sections.roles} → {directoryLabels.permissions} → {directoryLabels.access}</a>}/>:
             (creating||(result?.manage_accounts&&user?.can_suspend&&user.role_ids.length>0))&&<Form form={form} key={user?.id??'new'} layout="vertical" clearOnDestroy initialValues={{name:user?.name,username:user?.username??'',phone:user?.phone??''}} onFinish={saveAccount} disabled={saving}>
                 <Form.Item name="name" label={directoryLabels.name} rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
-                {result?.member_fields.map(key=><Form.Item key={key} name={key} label={loginLabel([key])} rules={[{required:!!user?.[key],whitespace:true}]}>
+                {requiredLogins&&<Alert type="info" title={loginHint+' · '+loginLabel(requiredLogins)}/>}
+                {result?.member_fields.map(key=><Form.Item key={key} name={key} label={loginLabel([key])}
+                    dependencies={requiredLogins?.filter(field=>field!==key)}
+                    rules={[{required:!!user?.[key]||(requiredLogins?.length===1&&requiredLogins[0]===key),whitespace:true},
+                        {validator:async()=>{
+                            if(requiredLogins&&requiredLogins.length>1&&requiredLogins[0]===key&&!requiredLogins.some(field=>form.getFieldValue(field)?.trim())){
+                                throw new Error(loginHint+' · '+loginLabel(requiredLogins))
+                            }
+                        }}]}>
                     <Input autoComplete="off" type={key==='phone'?'tel':'text'} maxLength={key==='phone'?16:64}/>
                 </Form.Item>)}
                 {creating&&<>
