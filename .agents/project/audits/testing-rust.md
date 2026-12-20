@@ -339,3 +339,9 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 [cancel](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/cancel/mod.rs) 复用提交闸门和版本化私有桶，使用真实 HTTP、Artisan 与独立 Worker。每个回环请求都先读取完整内容，按接收顺序分配响应，阻塞查单时允许并发取消，验证方法、路径、关联 ID、次数和落库结果。保留进程中断、迟到通知、供应商确认、配置更换、在途额度占用与释放、租约及迁移回滚断言。仅移除 cancellation_acceptance.py，原清单余 80 个，另有协作期间新增的后台脚本。
 
 SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口与 Rust 分别 6/6。移除旧入口后重跑整个 moderation_protocol 40/40，无忽略。macOS arm64、Rust 1.99.0 独立套件全功能锁定测试编译、格式和严格 Clippy、全仓最终格式及严格 Clippy 通过。复用上批应用制品与缓存，未访问实际供应商。
+
+### Sightengine 点播及凭据轮换（2026-12-20）
+
+[direct](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/direct.rs) 比较实际 HTTP、Artisan、SQLite 队列与独立 Worker 的审核证据。保留私有版本下载、无效输入、完整 GET 和 DELETE 请求次数、观察事件脱敏、文件缺失、符号链接、命名管道、超长内容和过宽权限、目录越界、凭据轮换及入队配置修订。macOS 下以系统 mkfifo 创建真实管道。挂载异常和配置变更路径不得向供应商发起请求。
+
+旧入口 2/2，Rust 普通私有存储和临时私有 CA 各 2/2，含错误信任链、替换版本与签名、字节范围。删去独立 Python 用例后，SQLite 回调关联及 Hive 入口各 1/1，Rust 再跑 2/2。仍由它们使用的协议辅助代码暂留，原清单余 80 个。macOS arm64、Rust 1.99.0 锁定全功能独立套件编译、格式、严格 Clippy、全仓最终检查通过。未调用真实供应商，未在其他操作系统运行。

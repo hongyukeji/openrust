@@ -335,3 +335,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `media::video::review::remote::submit::` 在三库分别启动真实进程，验证提交与查单租约、进程强杀、配置更换、迟到回执、查询预算和 `Retry-After`。只运行在途更换配置，可在筛选名后加 `replace_`。Python 文件仅保留取消与回调关联仍需的辅助代码。
 
 `media::video::review::remote::cancel::` 在 SQLite、MySQL 和 PostgreSQL 验证取消和查单并发、迟到响应、进程中断及账户在途限制。单独运行限制场景可筛选 `cancel::slots_`。使用 Docker、FFmpeg 和独立 Worker，按每次请求核对调用顺序。
+
+`media::video::review::remote::direct::` 覆盖环境凭据和文件挂载两种方式。使用独立 SQLite、私有对象、真实 HTTP、Artisan 和队列，核对查询、停止、凭据轮换及排队时绑定的修订。支持单项使用 `TEST_MODERATION_MEDIA_CA` 的 HTTPS 夹具。
