@@ -62,7 +62,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 2026-12-19 已开工。依[执行顺序和交付门槛](plans/admin.md#执行顺序和交付门槛)推进，交付版本待定，不改变 REL-V01 发布阻塞清单。
 
 - [x] R1 [骨架与首装工程复核](audits/admin.md#r1-start)通过。[三包骨架与导航实测](audits/admin.md#module-layout) 已验模块迁移、生成器、三库隔离、依赖关系及[单开、同装和重编恢复](audits/admin.md#dashboard-extensions)。[安装器及模块停用重装](audits/admin.md#module-roundtrip)四组通过。[首轮样板](audits/admin.md#screen-review)和[首登、作者及只读界面](audits/admin.md#first-site)已验，[同一新站](audits/admin.md#first-restart)已验改标、改密、建待办、重启与审计。[分页 SQL 与首屏基线](audits/admin.md#page-baseline)已记录。[博客分类与标签](audits/admin.md#relation-selects)已接入 B04/B05，[当前安装的 36 个侧栏入口](audits/admin.md#action-states)已验桌面切页、手机直达，[八次构建与复杂关联 SQL](audits/admin.md#build-matrix)已验。[真实博客、论坛表单及 U01 组织树](audits/admin.md#member-tree)已验四种宽度。[停用预览、依赖拒绝及重装](audits/admin.md#admin-reinstall)、[发布定制文件](audits/admin.md#admin-publish)、[资源标签刷新恢复](audits/admin.md#tab-restoration)、[内置管理员密码恢复](audits/admin.md#admin-recovery)、[双账号偏好隔离](audits/admin.md#account-appearance)已验。
-- [ ] R2 按[03～05 和 API 合同](plans/admin-contract.md)继续补控件、授权与筛选、异步动作、可视化生成和双消费者验收。已验入口如下。
+- [ ] R2 按[03～05 和 API 合同](plans/admin-contract.md)继续补控件、授权与筛选、异步动作和双消费者验收。已验入口如下。
   - [资源钩子及生成器](audits/admin.md#resource-hooks)、[默认分组与工作台区块](audits/admin.md#dashboard-extensions)、[通用树](audits/admin.md#resource-tree)、[动作输入](audits/admin.md#action-input)、[版本检查](audits/admin.md#record-version)。
   - [五个资源位置](audits/admin.md#resource-slots)、[三库双副本](audits/admin.md#module-versions)、[Shop 二开](audits/admin.md#shop-consumer)、[模块语言](audits/admin.md#module-locales)、[记录级详情区块](audits/admin.md#record-blocks)。
   - [博客修订与恢复](audits/admin.md#blog-history)、[主子表与逐行联动](audits/admin.md#child-rows)、[授权单选及多选](audits/admin.md#relation-selects)、[连续编辑及详情深链](audits/admin.md#editor-navigation)、[资源回收站](audits/admin.md#resource-trash)。
@@ -74,6 +74,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
   - [主子表日期时间和日期区间](audits/admin.md#temporal-controls)、[编辑页动作和确认说明](audits/admin.md#action-display)、[金额、精度和百分比](audits/admin.md#decimal-controls)、[生成主键校验](audits/admin.md#generator-keys)、[代码、JSON、评分和动作表单联动](audits/admin.md#typed-editors)。
   - [批量动作与中途失败回滚](audits/admin.md#batch-edit-rollback)、[列表开关和只读权限](audits/admin.md#inline-switch)、[选色与品牌设置](audits/admin.md#color-input)、[主子表起止联动](audits/admin.md#linked-periods)。
   - [自由标签、固定多选及有序键值](audits/admin.md#collection-fields)、[编辑只读摘要及动作放弃保护](audits/admin.md#edit-summary)、[逐列关键词交集](audits/admin.md#individual-search)、[生成搜索列](audits/admin.md#generated-search)、[分类与标签筛选](audits/admin.md#relation-filters)、[树选、级联、图标与穿梭框](audits/admin.md#option-hierarchy)、[关键词组合及详情时间线](audits/admin.md#column-groups)、[详情分区与授权投影](audits/admin.md#detail-sections)、[私有媒体关联](audits/admin.md#resource-media)、[动态文本数组](audits/admin.md#repeater)。
+  - [自定义分类树和 T01 本地可视化预览、下载、复制命令](audits/admin.md#shop-generator)。
 - [ ] [ADMIN-00～10 管理后台扩展](plans/admin.md#当前交付清单) 用户现场验收未通过。R0～R2 按文章和 Shop 的实际消费继续验证完整业务流程。复核暗色、错误状态、不同角色和窄屏操作。
 - [ ] R3～R6 按[逐页规格](plans/admin-product.md#pages)补足团队授权、运营、审计、监控与工具。复核 32 个通用已有目标，补齐 14 个缺口。R7 用同一候选版本验六组空站操作、66 项规格、13 个原型场景和框架接入矩阵，回填[实测证据](audits/admin.md)。
 - [ ] [BLOG-01～05 博客模块](plans/blog.md) 已验[草稿修订](audits/admin.md#blog-history)。R4 继续验证 B01～05 的送审、退回、公开版本与可见性，覆盖定时发布、撤稿、评论、检索及恢复。

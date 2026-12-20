@@ -3,6 +3,7 @@ import { Alert, Button, Card, Descriptions, Input, Table, Tag } from 'antd'
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
+import { Generator, generatorLabel } from './generator'
 import { Operations, operations } from './operations'
 import { Jobs, opsWords as w, dateTime } from './jobs'
 
@@ -28,6 +29,7 @@ const words: Record<typeof language,[string,string,string,string,string,string,s
 }
 const [monitor,system,cache,tools,routes,packages,routeCache,configCache]=words[language]
 export const inspectionLabels:Record<string,string>={
+    'admin.generator.view':generatorLabel,
     'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,
     'admin.queue.view':operations.queue,'admin.queue.control':operations.queue+' · '+operations.control,
     'admin.workers.restart':w.restart,
@@ -44,6 +46,7 @@ export const inspectors=[
     {resource:'@system',label:system,group:monitor,endpoint:'system'},
     {resource:'@cache',label:cache,group:monitor,endpoint:'system'},
     {resource:'@health',label:w.health,group:monitor,endpoint:'system'},
+    {resource:'@generator',label:generatorLabel,group:tools,endpoint:'generator'},
     {resource:'@routes',label:routes,group:tools,endpoint:'routes'},
     {resource:'@packages',label:packages,group:tools,endpoint:'packages'},
 ].map(item=>({...item,ability:`admin.${item.endpoint}.view`}))
@@ -64,6 +67,7 @@ function Health({data}:{data:System}){
 }
 type Props={item:typeof inspectors[number];request:Request}
 export function Inspector({item,request,abilities}:Props & {abilities:string[]}){
+    if(item.endpoint==='generator')return <Generator request={request}/>
     if(item.endpoint==='failures'||item.endpoint==='batches')return <Jobs key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities}/>
     if(item.endpoint==='queue'||item.endpoint==='schedule')return <Operations key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities} control={abilities.includes(`admin.${item.endpoint}.control`)}/>
     return <InspectionTable item={item} request={request}/>

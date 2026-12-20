@@ -1072,6 +1072,9 @@ pub async fn abilities(request: &mut Request) -> Result<Vec<String>, HttpError> 
     let names = App::make::<Registry>().await?.names();
     let mut allowed = Vec::new();
     for name in names {
+        if name == "admin.generator.view" && !crate::inspection::local_development()? {
+            continue;
+        }
         if gate.allows(&name, &[]).await? {
             allowed.push(name);
         }

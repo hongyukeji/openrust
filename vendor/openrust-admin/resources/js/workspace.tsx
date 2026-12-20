@@ -66,7 +66,7 @@ export function Mark() {
 }
 
 const icons:Record<string,typeof DashboardOutlined> = {
-    '@system':MonitorOutlined,'@cache':MonitorOutlined,'@routes':CodeOutlined,'@packages':CodeOutlined,
+    '@system':MonitorOutlined,'@cache':MonitorOutlined,'@generator':CodeOutlined,'@routes':CodeOutlined,'@packages':CodeOutlined,
     '@profile':UserOutlined,'@recent':HistoryOutlined,history:HistoryOutlined,'@logins':HistoryOutlined,'@permissions':SafetyOutlined,'@members':TeamOutlined,
     todos:CheckSquareOutlined,categories:FolderOpenOutlined,tags:TagsOutlined,
     '':DashboardOutlined,articles:FileTextOutlined,briefing:ProfileOutlined,media:FolderOpenOutlined,notifications:BellOutlined,roles:TeamOutlined,menus:UnorderedListOutlined,organization:NodeIndexOutlined,audit:SolutionOutlined,settings:SettingOutlined}

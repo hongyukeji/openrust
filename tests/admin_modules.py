@@ -22,6 +22,12 @@ def shop_http(root, binary, env, db, call):
         connection.execute("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test',"
                            "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
         connection.execute("INSERT INTO products(author_id,title,stock) VALUES (2,'其他商户',1)")
+        connection.execute("CREATE TABLE shop_catalog(id INTEGER PRIMARY KEY, seller_id INTEGER NOT NULL, "
+                           "above INTEGER NOT NULL DEFAULT 0, caption TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)")
+        connection.execute("CREATE INDEX catalog_parent ON shop_catalog(seller_id,above,id)")
+        hidden_catalog=connection.execute("INSERT INTO shop_catalog(seller_id,caption) VALUES(2,'Kitchen')").lastrowid
+        connection.execute("ALTER TABLE products ADD COLUMN collection_id INTEGER REFERENCES shop_catalog(id)")
+        connection.execute("CREATE INDEX products_by_collection ON products(collection_id)")
         connection.execute("CREATE TABLE shop_variants(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, owner_type TEXT COLLATE NOCASE NOT NULL, sort_order INTEGER NOT NULL, sku TEXT NOT NULL, price INTEGER NOT NULL)")
         connection.execute("INSERT INTO shop_variants VALUES(1,2,'other',0,'Private',1)")
         connection.execute("CREATE TABLE shop_product_tag(product_id INTEGER NOT NULL REFERENCES products(id), "
@@ -30,8 +36,15 @@ def shop_http(root, binary, env, db, call):
         connection.execute("CREATE INDEX shop_tag_product ON shop_product_tag(tag_id,product_id)")
         other = connection.execute("INSERT INTO blog_tags(author_id,name) VALUES(2,'External')").lastrowid
     call('admin:user', '1')
-    with replica(binary, root, dict(env, APP_HOST='127.0.0.1')) as port:
+    with replica(binary, root, dict(env, APP_HOST='127.0.0.1', APP_ENV='local')) as port:
         client = Client(port, 'admin', '/api')
+        preview=client.call('dashboard/generator','POST',dict(model='Product',module='Shop'))['data']
+        assert preview['path']=='modules/shop/src/admin/resources/product_resource.rs'
+        assert preview['status']=='conflict' and 'LowStock' not in preview['source']
+        assert preview['command']=='./artisan make:admin-resource Product --generate --module=Shop'
+        assert preview['source']==json.loads(call('make:admin-resource','Product','--module=Shop',
+                                                  '--generate','--dry-run','--json'))['source']
+        print('Shop CLI and authenticated preview parity PASS')
         menu = {r['resource']:r for r in client.call('menus')['data']}
         assert menu['low-stock']['dashboard_order'] == 20
         assert 'warehouse-page' in menu and 'inventory-page' in menu
@@ -63,7 +76,19 @@ def shop_http(root, binary, env, db, call):
                 assert response.status==201
                 return json.load(response)['data']['id']
         front, back = upload('front'), upload('back')
-        cup = dict(gallery=[back,front],portrait=front,title='  茶杯  ',stock=2,variants=[dict(sku='Blue',price=990)],tag_ids=[tag])
+        def category(caption,above=0):
+            return client.call('shop-catalog','POST',dict(caption=caption,above=above),201)['data']['id']
+        kitchen=category('Kitchen')
+        cups=category('Cups',kitchen)
+        branch='products/options/collection_id?parent='
+        assert client.call(branch+'0')['data']==[dict(id=kitchen,label='Kitchen',has_children=True)]
+        assert client.call(branch+str(kitchen))['data']==[dict(id=cups,label='Cups',has_children=False)]
+        client.call(branch+str(hidden_catalog),expected=404)
+        client.call('shop-catalog','POST',dict(caption='Out of scope',above=hidden_catalog),422)
+        client.call(f'shop-catalog/{kitchen}','PATCH',dict(above=cups,versions={str(kitchen):1}),422)
+        client.call(f'shop-catalog/{kitchen}','DELETE',dict(versions={str(kitchen):1}),409)
+        cup = dict(collection_id=cups,gallery=[back,front],portrait=front,title='  茶杯  ',stock=2,variants=[dict(sku='Blue',price=990)],tag_ids=[tag])
+        client.call('products','POST',dict(cup,collection_id=hidden_catalog),422)
         client.call('products','POST',dict(cup,tag_ids=[other]),422)
         client.call('products','POST',dict(cup,variants=cup['variants']+[dict(sku='Red',price=0)]),422)
         for invalid in [dict(gallery=[front,front]),dict(gallery=[back,front,999]),dict(portrait=[front])]:
@@ -77,6 +102,10 @@ def shop_http(root, binary, env, db, call):
             assert connection.execute("SELECT COUNT(*) FROM shop_variants WHERE owner_type='product'").fetchone()==(2,)
         path = f'products/{record}'
         item = client.call(path)['data']
+        assert item['collection_id']==cups and client.call(path)['related']['collection_id']==[dict(id=cups,label='Cups')]
+        assert client.call(f'products?related[collection_id]={cups}')['meta']['total']==1
+        assert client.call(f'products?related[collection_id]={kitchen}')['meta']['total']==0
+        client.call(f'shop-catalog/{cups}','DELETE',dict(versions={str(cups):1}),409)
         assert item['gallery']==[front,back] and item['portrait']==front
         client.call(f'media/{back}','DELETE',expected=409)
         client.call(f'branding/{front}',expected=404)
@@ -95,8 +124,8 @@ def shop_http(root, binary, env, db, call):
         client.call(options,expected=403)
         hidden = client.call(path)
         assert 'tag_ids' not in hidden['data'] and 'tag_ids' not in hidden['related']
-        assert set(hidden['related'])=={'gallery','portrait'}
-        assert [s['name'] for s in client.call('schemas/products')['data']['selects']]==['gallery','portrait']
+        assert set(hidden['related'])=={'collection_id','gallery','portrait'}
+        assert [s['name'] for s in client.call('schemas/products')['data']['selects']]==['collection_id','gallery','portrait']
         client.call(path,'PATCH',dict(versions={'2':1},tag_ids=[],variants=[]),403)
         with sqlite3.connect(db) as connection:
             connection.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES(?,'blog.tag.view_any')",(role,))
@@ -114,6 +143,9 @@ def shop_http(root, binary, env, db, call):
         client.call(path, 'DELETE', {'versions':{str(record):2}})
         assert client.call('products')['meta']['total'] == 0
         client.call(f'media/{front}','DELETE',expected=204)
+        for key in [cups,kitchen]:
+            client.call(f'shop-catalog/{key}','DELETE',dict(versions={str(key):1}))
+        print('Shop custom parent, scoped selection, forged ID, filter and cycle protection PASS')
         print('Shop multi-image and portrait limits, reuse, removal and release PASS')
     with sqlite3.connect(db) as connection:
         assert connection.execute("SELECT COUNT(*) FROM shop_product_tag").fetchone() == (0,)

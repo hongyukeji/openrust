@@ -43,6 +43,13 @@ pub fn commands() -> Result<(), ConsoleError> {
         .about("根据已编译的模型创建管理资源")
         .arg(clap::Arg::new("model").required(true))
         .arg(
+            clap::Arg::new("json")
+                .long("json")
+                .action(clap::ArgAction::SetTrue)
+                .requires("dry-run")
+                .help("以 JSON 返回预览和首处差异，不输出宿主原文件"),
+        )
+        .arg(
             clap::Arg::new("exclude")
                 .long("exclude")
                 .action(clap::ArgAction::Append)
@@ -239,6 +246,8 @@ impl ArtisanCommand for Make {
             let mut fields =
                 vec!["Field::new(\"id\", \"编号\").kind(FieldType::Integer).sortable()".to_owned()];
             let mut search = Vec::new();
+            let structured = input.matches().get_flag("json");
+            let mut mapped = Vec::new();
             let generate = input.matches().get_flag("generate");
             let global = input.matches().get_flag("global");
             if generate || global {
@@ -287,9 +296,13 @@ impl ArtisanCommand for Make {
                     let mut text_columns = std::collections::BTreeSet::new();
                     for column in &columns {
                         let name = column.name.as_str();
-                        if !excluded.contains(name)
-                            && let Some((source, searchable)) = field(&meta, column)
-                        {
+                        if let Some((source, searchable)) = field(&meta, column) {
+                            if structured {
+                                mapped.push(serde_json::json!({"name":name,"searchable":searchable,"excluded":excluded.contains(name)}));
+                            }
+                            if excluded.contains(name) {
+                                continue;
+                            }
                             fields.push(source);
                             if searchable {
                                 text_columns.insert(name);
@@ -328,6 +341,43 @@ impl ArtisanCommand for Make {
                 .replace("{{search}}", &format!("{search:?}"))
                 .replace("{{fields}}", &fields.join(",\n        "));
             let preview = input.matches().get_flag("dry-run");
+            if structured {
+                // 结构化预览只输出相对路径和生成结果，不把已存在的定制代码传给客户端。
+                let root = app.base_path();
+                let Plan { path, changes } = plan(
+                    root,
+                    input.matches().get_one::<String>("module"),
+                    "resources",
+                    &format!("{name}_resource"),
+                )?;
+                let (status, line) = if path.exists() {
+                    match first_difference(&source_edit::read(&path)?, &source) {
+                        Some(n) => ("conflict", Some(n)),
+                        None => ("identical", None),
+                    }
+                } else {
+                    ("new", None)
+                };
+                let relative = |p: &Path| {
+                    p.strip_prefix(root)
+                        .map(|v| v.to_string_lossy().replace('\\', "/"))
+                        .map_err(|_| ConsoleError::new("请检查资源目录"))
+                };
+                let declarations = changes
+                    .iter()
+                    .map(|(file, _, _)| relative(file))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let data = serde_json::json!({
+                    "model":model,"table":table,"connection":"default","ability":name,
+                    "relations":meta["relations"],"fields":mapped,"search":search,
+                    "source":source,"path":relative(&path)?,"declarations":declarations,
+                    "status":status,"line":line
+                });
+                output
+                    .write_raw(&data.to_string())
+                    .map_err(|e| ConsoleError::new(e.to_string()))?;
+                return Ok(0);
+            }
             let path = install(
                 app.base_path(),
                 input.matches().get_one::<String>("module"),
@@ -430,18 +480,17 @@ fn field(meta: &Value, column: &Column) -> Option<(String, bool)> {
     Some((field, rule == "string"))
 }
 
-fn install(
+struct Plan {
+    path: std::path::PathBuf,
+    changes: Vec<(std::path::PathBuf, Option<String>, String)>,
+}
+
+fn plan(
     root: &Path,
     target: Option<&String>,
     directory: &str,
     module: &str,
-    source: &str,
-    preview: bool,
-    output: &mut Output,
-) -> Result<std::path::PathBuf, ConsoleError> {
-    let _lock = (!preview)
-        .then(|| source_edit::lock_source(root))
-        .transpose()?;
+) -> Result<Plan, ConsoleError> {
     let app = match target {
         Some(name) => source_edit::module_source(root, name)?,
         None => root.join("app"),
@@ -488,6 +537,34 @@ fn install(
     if path.exists() && !path.is_file() {
         return Err(ConsoleError::new(format!("{relative} 不是普通文件")));
     }
+    Ok(Plan { path, changes })
+}
+
+fn first_difference(existing: &str, source: &str) -> Option<usize> {
+    (existing != source).then(|| {
+        existing
+            .split_inclusive('\n')
+            .zip(source.split_inclusive('\n'))
+            .take_while(|(a, b)| a == b)
+            .count()
+            + 1
+    })
+}
+
+fn install(
+    root: &Path,
+    target: Option<&String>,
+    directory: &str,
+    module: &str,
+    source: &str,
+    preview: bool,
+    output: &mut Output,
+) -> Result<std::path::PathBuf, ConsoleError> {
+    let _lock = (!preview)
+        .then(|| source_edit::lock_source(root))
+        .transpose()?;
+    let Plan { path, mut changes } = plan(root, target, directory, module)?;
+    let relative = path.strip_prefix(root).unwrap_or(&path).display();
     if preview {
         let mut report = String::new();
         for (file, previous, updated) in &changes {
@@ -502,16 +579,10 @@ fn install(
         }
         if path.exists() {
             let existing = source_edit::read(&path)?;
-            if existing == source {
-                report.push_str(&format!("内容相同 {relative}\n"));
-            } else {
-                let line = existing
-                    .split_inclusive('\n')
-                    .zip(source.split_inclusive('\n'))
-                    .take_while(|(a, b)| a == b)
-                    .count()
-                    + 1;
+            if let Some(line) = first_difference(&existing, source) {
                 report.push_str(&format!("冲突 {relative}，第 {line} 行起有差异。保留现有文件，请手动合并下方候选源码。\n{source}"));
+            } else {
+                report.push_str(&format!("内容相同 {relative}\n"));
             }
         } else {
             report.push_str(&format!("新建 {relative}\n{source}"));

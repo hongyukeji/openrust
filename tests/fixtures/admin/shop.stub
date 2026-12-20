@@ -1,4 +1,7 @@
     const SELECTS: &'static [openrust_admin::RelationSelect] = &[
+        openrust_admin::RelationSelect::new::<Catalog>(
+            "collection_id", "商品目录", "caption", openrust_admin::Link::BelongsTo,
+        ).filterable(),
         openrust_admin::RelationSelect::new::<module_blog::TagResource>(
             "tag_ids",
             "博客标签",
@@ -53,6 +56,32 @@
 
 use openrust::http::{HttpFuture, Request};
 use openrust_admin::{Block, Page};
+
+struct Catalog;
+openrust_admin::register_resource!(Catalog);
+
+impl Resource for Catalog {
+    const PATH: &'static str = "shop-catalog";
+    const ABILITY: &'static str = "shop.catalog";
+    const LABEL: &'static str = "商品目录";
+    const MENU_GROUP: Option<&'static str> = Some("商城");
+    const SEARCH: &'static [&'static str] = &["caption"];
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "ID").kind(FieldType::Integer).sortable(),
+        Field::new("revision", "版本").kind(FieldType::Integer),
+        Field::new("caption", "名称").writable("required|string|max:80"),
+        Field::new("above", "上级").kind(FieldType::Integer).writable("sometimes|integer|min:0"),
+    ];
+    const OWNER_COLUMN: Option<&'static str> = Some("seller_id");
+    const VERSION_COLUMN: Option<&'static str> = Some("revision");
+    const TREE: Option<openrust_admin::Tree> =
+        Some(openrust_admin::Tree::new("shop_catalog", "above", "caption"));
+
+    fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        let seller = actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+        Ok(openrust::support::facades::Db::table("shop_catalog")?.r#where("seller_id", "=", seller))
+    }
+}
 
 struct LowStock;
 

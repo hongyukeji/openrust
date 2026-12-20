@@ -36,6 +36,10 @@ async fn check(probe: impl Future<Output = bool>) -> Value {
 pub(crate) fn routes(router: &mut Router) {
     crate::operations::routes(router);
     router
+        .post("/dashboard/generator", preview_resource)
+        .name("admin.api.generator")
+        .can("admin.generator.view", &[]);
+    router
         .get("/dashboard/system", system)
         .name("admin.api.system")
         .can("admin.system.view", &[]);
@@ -122,5 +126,105 @@ fn packages(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .map(|package| json!({"name":package.name,"version":package.version}))
             .collect();
         Response::json(StatusCode::OK, ApiResult::success(items))
+    })
+}
+
+pub(crate) fn local_development() -> Result<bool, HttpError> {
+    Ok(
+        openrust::support::facades::Config::get_facade_root()?.get("app.env")
+            == Some("local".into()),
+    )
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Preview {
+    model: String,
+    module: Option<String>,
+    #[serde(default)]
+    exclude: Vec<String>,
+    search: Option<Vec<String>>,
+}
+
+impl Preview {
+    fn arguments(&self) -> Result<Vec<String>, HttpError> {
+        let identifier = |name: &str| {
+            (1..=100).contains(&name.len())
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        };
+        let model = |name: &str| {
+            identifier(name) && name.as_bytes()[0].is_ascii_uppercase() && !name.contains('_')
+        };
+        if !model(&self.model)
+            || self
+                .module
+                .as_deref()
+                .is_some_and(|s| !identifier(s) || !s.as_bytes()[0].is_ascii_alphabetic())
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let mut args = vec![self.model.clone(), "--generate".into()];
+        if let Some(module) = &self.module {
+            args.push(format!("--module={module}"));
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        for (flag, names) in [
+            ("exclude", Some(&self.exclude)),
+            ("search", self.search.as_ref()),
+        ] {
+            let Some(names) = names else { continue };
+            if names.len() > 100 || names.iter().any(|s| !identifier(s) || !keys.insert(s)) {
+                return Err(openrust::abort(422).into());
+            }
+            if !names.is_empty() {
+                args.push(format!("--{flag}={}", names.join(",")));
+            } else if flag == "search" {
+                args.push("--no-search".into());
+            }
+        }
+        Ok(args)
+    }
+}
+
+// 与命令行使用同一个预览入口。禁止浏览器指定命令、原始参数、写入位置或全表授权。
+fn preview_resource(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if !local_development()? {
+            return Err(openrust::abort(404).into());
+        }
+        let body = request.json_field(None).await?.unwrap_or_default();
+        if !body.is_object() {
+            return Err(openrust::abort(422).into());
+        }
+        let preview: Preview = serde_json::from_value(body).map_err(|_| openrust::abort(422))?;
+        let mut args = preview.arguments()?;
+        let command = format!("./artisan make:admin-resource {}", args.join(" "));
+        args.extend(["--dry-run".into(), "--json".into()]);
+        let tokens = args
+            .into_iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>();
+        let mut output = openrust::console::Output::default();
+        let code = openrust::support::facades::Artisan::call_exact(
+            "make:admin-resource",
+            &tokens,
+            &mut output,
+        )
+        .await
+        .map_err(|_| openrust::abort(422))?;
+        if code != 0 {
+            return Err(openrust::abort(422).into());
+        }
+        let mut data: Value =
+            serde_json::from_str(&output.stdout).map_err(|_| openrust::abort(500))?;
+        if preview.exclude.iter().any(|key| {
+            !data["fields"]
+                .as_array()
+                .is_some_and(|columns| columns.iter().any(|col| col["name"].as_str() == Some(key)))
+        }) {
+            return Err(openrust::abort(422).into());
+        }
+        data["command"] = json!(command);
+        Response::json(StatusCode::OK, ApiResult::success(data))
     })
 }

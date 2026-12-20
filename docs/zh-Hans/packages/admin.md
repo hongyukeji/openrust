@@ -638,6 +638,10 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 先用 `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` 核对将要登记的文件和候选源码。`--exclude` 可以重复，不能排除主键或传入不存在的列。适合显示的短列注释会作为标签，可空列允许传 `null`。
 
+在本地开发环境启用 Admin，设置 `APP_ENV=local` 并授予 `admin.generator.view`。进入「开发工具 → CRUD 生成器」，输入顶层模型名，可选填业务模块名，然后预览。需要已编译的模型、迁移完成的表和本地源码。核对可生成的列、默认连接与表名、具名关联、权限前缀、待登记文件和首处差异行。调整排除字段或搜索列后重新预览。清空搜索列会关闭搜索。
+
+浏览器可以下载候选 `.rs` 文件或复制 CLI 命令。预览不会写入源码目录，也不会返回已有定制代码。仅下载文件不会登记模块。建议先给复制的命令加上 `--dry-run` 核对，再在本地执行。授予业务权限前请补齐授权范围与关联逻辑。网页不提供 `--global`，离开 `local` 环境后预览接口不可用。纯 API 模式在后台 API 前缀下，携带登录会话与 CSRF 令牌向 `dashboard/generator` 发送 POST 请求，正文如 `{"model":"Article","exclude":["status"],"search":["title"]}`。命令行用 `./artisan make:admin-resource Article --generate --dry-run --json` 取得结构化预览。
+
 使用 `--generate` 时，生成器默认搜索保留下来的 `title` 和 `name` 文本列。用 `--search=title,content` 替换默认列，或用 `--no-search` 关闭搜索。`--search` 可重复传入。重复列、隐藏列、排除列、未生成的列和非文本列会在写入文件前报错。定制 `grid()` 时同步核对 `SEARCH`，所有搜索列都要包含在表格中。
 
 `--generate` 和 `--global` 都会检查实际表结构。主键必须是单列自增整数 `id`。复合主键不能仅凭其中的 `id` 定位一条记录，开放行操作前请单独设计唯一记录标识。两个选项都不传时生成默认拒绝访问的骨架，需要自行实现 `scope`。

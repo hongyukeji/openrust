@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 自定义分类树与本地生成预览 {#shop-generator}
+
+- 基线 `ce0bafd7c`。04.02、05.01～02、T01。参照 [Blueprint](https://github.com/laravel-shift/blueprint) 和 [Filament 资源生成](https://filamentphp.com/docs/4.x/resources/overview)。复用模型元数据、资源 CLI 和现有模块注册机制。`APP_ENV=local` 且有 `admin.generator.view` 才可见，`POST /dashboard/generator` 只允许固定的预览命令。服务器不在线写入源码，冲突只报告首个不同的行号。下载候选文件后须审查数据范围、授权、注册和重编。
+- `tests/admin_modules.py <制品> --compile` 在隔离 SQLite 编译 Shop（候选树 `8dd34487e`，包含源码、资源与测试），实测 `shop_catalog` 使用 `seller_id`、`above` 和 `collection_id`，验证分支候选、越权与循环拒绝、引用冲突及关联筛选。对照模块 CLI 和 HTTP 候选路径与正文，复跑商品、规格、跨模块标签、媒体和库存。
+- `tests/admin_generator_keys.py` 在 SQLite、MySQL 和 PostgreSQL 隔离库校验结构化输出与不支持的键。`tests/admin_generate.py` 在干净应用生成并定制资源，编译 Admin、纯 API、停用三种模式，验证受限字段、无写入、撤权、生产端拒绝及独立 TypeScript 消费。第一次隔离前端构建遗漏新 `pages.json`，Chromium 显示无权访问。同步目录重编后，视口刚切换时仍读到桌面侧栏的过渡宽度，改为等待布局完成并保留宽度断言，复验字段排除、命令复制、手机宽度和下载字节。
+- 守卫执行 `cargo build --locked --features admin,blog,forum`、`tests/admin_install.py`（SQLite、数据库会话及队列、浏览器）、前端构建、`openrust-admin` 全功能 62 通过 3 忽略、最小模式 49 通过 2 忽略、全仓 `--final-checks` 和三语文档构建（两基址各 6942 条链接）。重编与首次全仓严格检查分别触发 32 GB 停线，守卫持锁清理后复跑对应步骤。参见 `stop79.log`、`stopStrict79.log`。日志 `target/tmp/admin-relations/{combined79,generated79c,keys79-*,shop79,b79-*,install79,ui79,docs79}.log`。Shop 定制及浏览器只验 SQLite，未验其他浏览器和平台。
+
 ## 2026-12-20 动态文本数组 {#repeater}
 
 - 03.02 基线 `ed54e998b`。参照 [Filament 单字段重复项](https://filamentphp.com/docs/4.x/forms/repeater) 与 [Ant Design Form](https://ant.design/components/form/)，`Field::repeater(2)` 沿用有序数组的权限、写入、JSON 列转换和展示。新增 `FieldControl::Repeater`，外部穷举匹配需补分支。每行 1 至 500 个字符。多列关联继续用 `HAS_MANY`。

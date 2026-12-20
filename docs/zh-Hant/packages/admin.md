@@ -638,6 +638,10 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 先用 `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` 核對即將登記的檔案和候選原始碼。`--exclude` 可以重複，不能排除主鍵或傳入不存在的欄位。適合顯示的簡短欄位註解會作為標籤，可空欄位允許傳 `null`。
 
+在本機開發環境啟用 Admin，設定 `APP_ENV=local` 並授予 `admin.generator.view`。進入「開發工具 → CRUD 產生器」，輸入頂層模型名稱，可選填業務模組名稱，然後預覽。需要已編譯的模型、遷移完成的資料表和本機原始碼。核對可產生的欄位、預設連線與資料表名稱、具名關聯、權限前綴、待登記檔案和首處差異行。調整排除欄位或搜尋欄後重新預覽。清空搜尋欄會關閉搜尋。
+
+瀏覽器可以下載候選 `.rs` 檔案或複製 CLI 命令。預覽不會寫入原始碼目錄，也不會回傳已有自訂程式碼。僅下載檔案不會登記模組。建議先在複製的命令加上 `--dry-run` 核對，再於本機執行。授予業務權限前請補齊授權範圍與關聯邏輯。網頁不提供 `--global`，離開 `local` 環境後預覽介面無法使用。純 API 模式在後台 API 前綴下，攜帶登入工作階段與 CSRF 權杖向 `dashboard/generator` 傳送 POST 請求，本文如 `{"model":"Article","exclude":["status"],"search":["title"]}`。命令列用 `./artisan make:admin-resource Article --generate --dry-run --json` 取得結構化預覽。
+
 使用 `--generate` 時，產生器預設搜尋保留下來的 `title` 和 `name` 文字欄位。用 `--search=title,content` 替換預設欄位，或用 `--no-search` 關閉搜尋。`--search` 可重複傳入。重複欄位、隱藏欄位、排除欄位、未產生的欄位和非文字欄位會在寫入檔案前報錯。自訂 `grid()` 時同步核對 `SEARCH`，所有搜尋欄位都要包含在表格中。
 
 `--generate` 和 `--global` 都會檢查實際表結構。主鍵必須是單欄自增整數 `id`。複合主鍵不能僅憑其中的 `id` 定位一筆記錄，開放單筆操作前請單獨設計唯一記錄識別碼。兩個選項都不傳時產生預設拒絕存取的骨架，需要自行實作 `scope`。

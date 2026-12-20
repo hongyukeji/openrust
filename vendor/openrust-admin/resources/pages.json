@@ -98,7 +98,7 @@
   ]},
   {"name": ["开发工具", "開發工具", "Developer tools"], "icon": "@routes", "sections": [
     {"name": ["资源开发", "資源開發", "Resources"], "pages": [
-      {"id": "T01", "keys": ["generator"], "name": ["CRUD 生成器", "CRUD 產生器", "CRUD generator"], "kind": "form", "fields": ["模型", "连接", "表", "字段映射", "关系", "权限", "生成路径"], "filters": ["模型", "资源", "预览差异"], "actions": ["生成预览", "下载", "复制 CLI"]},
+      {"id": "T01", "keys": ["@generator"], "name": ["CRUD 生成器", "CRUD 產生器", "CRUD generator"], "kind": "form", "fields": ["模型", "连接", "表", "字段映射", "关系", "权限", "生成路径"], "filters": ["模型", "资源", "预览差异"], "actions": ["生成预览", "下载", "复制 CLI"]},
       {"id": "T02", "keys": ["schema"], "name": ["数据表结构", "資料表結構", "Database schema"], "kind": "table", "fields": ["表", "列", "类型", "默认值", "索引", "外键", "注释"], "filters": ["连接", "表名", "字段"], "actions": ["查看结构", "带入生成器"]}
     ]},
     {"name": ["接口管理", "介面管理", "API"], "pages": [

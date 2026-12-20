@@ -70,6 +70,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 &["@companies", "@positions", "@assignments"],
             ),
             ("admin.system.view", &["@system", "@cache", "@health"]),
+            ("admin.generator.view", &["@generator"]),
             ("admin.routes.view", &["@routes"]),
             ("admin.packages.view", &["@packages"]),
             ("admin.queue.view", &["@queue"]),

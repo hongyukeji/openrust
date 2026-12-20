@@ -1,6 +1,7 @@
 """仅在空白隔离库验证生成器不会把复合主键误认成单行标识。"""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -46,6 +47,14 @@ def run(binary, driver):
             proc=generate("--generate", *flags)
             assert proc.returncode!=0 and "--search" in proc.stderr+proc.stdout, proc
             assert not (root/"app/admin").exists() and module.read_text()=="// 保留\n"
+        candidate=generate("--generate","--dry-run","--json")
+        assert candidate.returncode==0,candidate
+        data=json.loads(candidate.stdout)
+        assert data['status']=='new' and data['line'] is None
+        assert data['path']=='app/admin/resources/user_resource.rs'
+        assert 'password' not in candidate.stdout and str(root) not in candidate.stdout
+        assert data['search']==['name'] and any(f['name']=='name' for f in data['fields'])
+        assert not (root/"app/admin").exists()
         off=generate("--generate","--no-search","--dry-run")
         assert off.returncode==0 and "const SEARCH: &'static [&'static str] = &[];" in off.stdout, off
         created=generate("--generate","--global","--search=name")
@@ -53,6 +62,12 @@ def run(binary, driver):
         source=(root/"app/admin/resources/user_resource.rs").read_text()
         assert 'Field::new("name"' in source and 'Field::new("password"' not in source
         assert ' = &["name"];' in source
+        same=generate("--generate","--global","--search=name","--dry-run","--json")
+        assert same.returncode==0 and json.loads(same.stdout)['status']=='identical',same
+        conflict=generate("--generate","--dry-run","--json")
+        assert conflict.returncode==0 and json.loads(conflict.stdout)['status']=='conflict',conflict
+        assert (root/'app/admin/resources/user_resource.rs').read_text()==source
+        print("Generator structured preview PASS",driver)
         print("Admin single identity and primary key rejection PASS", driver)
 
 

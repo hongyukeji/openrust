@@ -47,6 +47,77 @@ def check_typescript(root, origin, spec):
         subprocess.run(command, cwd=client, check=True)
 
 
+def preview_resource(root,port,origin,db,local,ui):
+    before={p:p.read_bytes() for p in (root/'app').rglob('*.rs')}
+    client=Client(port,'admin',prefix='/api')
+    path='dashboard/generator'
+    entry=client.call('dashboard/pages/T01')['data']
+    assert entry['connected']==local,entry
+    if not local:
+        client.call(path,'POST',dict(model='Article'),404)
+        print('Generator preview disabled outside local PASS',flush=True)
+        return
+    assert entry['target']=='@generator'
+    for invalid in [dict(model='../Article'),dict(model='--help'),dict(model='Article',module='../Shop'),
+                    dict(model='Article',command='list'),dict(model='Article',search=['--global']),
+                    dict(model='Article',exclude=['id']),dict(model='Article',exclude=['api_key']),dict(model='Article',search=['api_key']),
+                    dict(model='Article',exclude=['title'],search=['title']),dict(model='Absent')]:
+        client.call(path,'POST',invalid,422)
+    normal=client.call(path,'POST',dict(model='Article',exclude=['content'],search=[]))['data']
+    assert normal['status']=='conflict' and normal['line']>0 and normal['table']=='articles'
+    assert normal['command']=='./artisan make:admin-resource Article --generate --exclude=content --no-search'
+    assert 'abort(403)' in normal['source'] and 'Field::new("content"' not in normal['source']
+    assert not any(name in json.dumps(normal) for name in ['api_key','internal','undeclared',str(root)])
+    item=client.call(path,'POST',dict(model='Product'))['data']
+    assert item['status']=='identical' and item['line'] is None
+    assert item['source']==(root/item['path']).read_text()
+    with sqlite3.connect(db) as c:
+        role,=c.execute("SELECT id FROM admin_roles WHERE name='administrator'").fetchone()
+        c.execute("DELETE FROM admin_role_permissions WHERE role_id=? AND ability='admin.generator.view'",(role,))
+    try:
+        client.call(path,'POST',dict(model='Product'),403)
+        assert not client.call('dashboard/pages/T01')['data']['connected']
+    finally:
+        with sqlite3.connect(db) as c:
+            c.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES(?,'admin.generator.view')",(role,))
+    if ui:
+        from playwright.sync_api import sync_playwright,expect
+        with sync_playwright() as runtime:
+            browser=runtime.chromium.launch()
+            page=browser.new_page(locale='en-US',permissions=['clipboard-read','clipboard-write'])
+            page.goto(origin+'/admin?locale=en')
+            page.locator('[autocomplete=username]').fill('admin@example.test')
+            page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
+            page.keyboard.press('Enter')
+            expect(page.locator('.last-login a').first).to_be_visible(timeout=10000)
+            page.goto(origin+'/admin?locale=en&tab=page-T01')
+            panel=page.locator('.resource-generator')
+            panel.get_by_label('Model',exact=True).fill('Article')
+            run=panel.get_by_role('button',name='Preview source')
+            run.click()
+            expect(panel.locator('pre')).to_contain_text('Field::new("content"')
+            panel.locator('#exclude').click()
+            page.locator('.ant-select-item-option:visible').filter(has_text='content').click()
+            page.keyboard.press('Escape')
+            expect(panel.locator('pre')).not_to_be_visible()
+            run.click()
+            expect(panel.locator('pre')).to_contain_text('abort(403)')
+            expect(panel.locator('pre')).not_to_contain_text('Field::new("content"')
+            panel.locator('.ant-descriptions .ant-typography-copy').click()
+            assert page.evaluate('navigator.clipboard.readText()')=='./artisan make:admin-resource Article --generate --exclude=content --search=title'
+            page.set_viewport_size(dict(width=390,height=844))
+            page.wait_for_function("document.documentElement.scrollWidth <= innerWidth")
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            with page.expect_download() as download:
+                panel.locator('button:has(.anticon-download)').click()
+            assert download.value.suggested_filename=='article_resource.rs'
+            assert download.value.path().read_text()==panel.locator('pre').text_content()
+            browser.close()
+        print('Browser model preview, exclusion, clipboard, narrow screen and download PASS',flush=True)
+    assert before=={p:p.read_bytes() for p in (root/'app').rglob('*.rs')}
+    print('Generator preview, invalid arguments, hidden fields, conflict and revocation PASS',flush=True)
+
+
 def run():
     root = Path(__file__).resolve().parents[1]
     assert root.is_relative_to(Path.cwd() / 'target/tmp') and root.name == 'admin-generator-host'
@@ -103,6 +174,10 @@ pub struct Article {
         connection.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, title VARCHAR(100), content TEXT)")
         connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
                            ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
+    artisan(*generate,'--json',success=False)
+    report=json.loads(artisan(*generate,'--dry-run','--json'))
+    assert report['status']=='new' and report['line'] is None and report['declarations']
+    assert report['path']=='app/admin/resources/article_resource.rs'
     before = {p:p.read_bytes() for p in (root / 'app').rglob('*.rs')}
     preview=artisan(*generate,'--dry-run','--exclude=content,status','--exclude=author_id')
     assert 'article_resource.rs' in preview and 'mod article_resource;' in preview
@@ -145,7 +220,8 @@ pub struct Article {
         assert set(schema['properties']) == {'title', 'content'}
         assert schema['properties']['title']['maxLength'] == 100
         artisan('admin:user', '1')
-        with subprocess.Popen([binary], cwd=root, env=env) as server:
+        runtime=dict(env,APP_ENV='production' if review else 'local',APP_DEBUG='false')
+        with subprocess.Popen([binary], cwd=root, env=runtime) as server:
             try:
                 for _ in range(100):
                     try:
@@ -155,6 +231,7 @@ pub struct Article {
                     except urllib.error.URLError:
                         assert server.poll() is None
                         time.sleep(0.1)
+                preview_resource(root,port,origin,db,not review,feature=='admin')
                 if review:
                     review_articles(port, '/api')
                     if 'ADMIN_CLIENT_DIR' in os.environ:
