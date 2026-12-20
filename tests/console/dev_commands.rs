@@ -126,13 +126,24 @@ fn executable_lists_defaults_without_starting_services() {
     let fixture = Fixture::new("binary");
     fs::write(fixture.0.join("package.json"), "{}").unwrap();
     fs::write(fixture.0.join("yarn.lock"), "").unwrap();
+    let invalid = Command::new(env!("CARGO_BIN_EXE_main"))
+        .args(["artisan", "dev:list"])
+        .current_dir(&fixture.0)
+        .env("APP_BASE_PATH", &fixture.0)
+        .env("QUEUE_CONNECTION", "nonexistent")
+        .output()
+        .unwrap();
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("nonexistent"));
     let run = |options: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_main"))
             .args(["artisan", "dev:list"])
             .args(options)
             .current_dir(&fixture.0)
             .env("APP_BASE_PATH", &fixture.0)
-            .env("QUEUE_CONNECTION", "nonexistent")
+            // 默认队列须通过启动校验，只有真正解析队列后端的子进程才应失败。
+            .env("QUEUE_CONNECTION", "database")
+            .env("DB_QUEUE_CONNECTION", "nonexistent")
             .output()
             .unwrap()
     };
@@ -222,7 +233,9 @@ while :; do sleep 1; done
             .args(["artisan", "dev", "--json", "--tabs"])
             .current_dir(&fixture.0)
             .env("APP_BASE_PATH", &fixture.0)
-            .env("QUEUE_CONNECTION", "nonexistent")
+            // 默认队列须通过启动校验，只有真正解析队列后端的子进程才应失败。
+            .env("QUEUE_CONNECTION", "database")
+            .env("DB_QUEUE_CONNECTION", "nonexistent")
             .env("SERVER_PORT", port.to_string())
             .env("PATH", &path)
             .stdout(Stdio::piped())

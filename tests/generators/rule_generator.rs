@@ -53,7 +53,14 @@ fn rule_command_generates_regular_and_implicit_types() {
         vec!["-n", "make:rule"],
         vec!["make:rule", "--no-interaction"],
     ] {
-        assert_eq!(root.artisan(&args).status.code(), Some(1));
+        let output = root.artisan(&args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            error.contains("artisan make:rule ") && error.trim_end().ends_with("<name>"),
+            "{error}"
+        );
     }
     assert!(!root.path("app").exists());
     for (name, path, class) in [

@@ -56,9 +56,9 @@ where
     type User = M;
 
     fn __register_model(manager: &AuthManager) -> Option<&'static str> {
-        let model = std::any::type_name::<M>();
-        manager.register_model::<M>(model);
-        Some(model)
+        Some(super::model_class::ModelClass::register_session::<M>(
+            manager,
+        ))
     }
 
     fn __id_column() -> &'static str {

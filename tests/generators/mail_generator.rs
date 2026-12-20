@@ -59,8 +59,13 @@ fn message_generators_require_names_without_interactive_input() {
             vec![command, "--no-interaction"],
         ] {
             let result = root.artisan(&arguments);
-            assert_eq!(result.status.code(), Some(1), "{arguments:?}: {result:?}");
-            assert!(String::from_utf8_lossy(&result.stderr).contains("<name>"));
+            assert_eq!(result.status.code(), Some(2), "{arguments:?}: {result:?}");
+            let error = String::from_utf8(result.stderr).unwrap();
+            assert!(
+                error.contains(&format!("artisan {command} "))
+                    && error.trim_end().ends_with("<name>"),
+                "{error}"
+            );
             assert!(result.stdout.is_empty());
         }
     }

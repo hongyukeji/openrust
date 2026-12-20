@@ -29,6 +29,7 @@ fn artisan_generates_keys_and_protects_the_selected_environment_file() {
             .args(arguments)
             .env("APP_BASE_PATH", &root.0)
             .env("APP_ENV", environment)
+            .env("APP_LOCALE", "en")
             .env_remove("APP_KEY");
         if let Some(key) = external_key {
             command.env("APP_KEY", key);
@@ -65,7 +66,10 @@ fn artisan_generates_keys_and_protects_the_selected_environment_file() {
     fs::write(&default, &selected_text).unwrap();
     let declined = run(&["--no-interaction"], "production", None);
     assert!(declined.status.success());
-    assert!(String::from_utf8_lossy(&declined.stderr).contains("cancelled"));
+    assert_eq!(
+        String::from_utf8_lossy(&declined.stderr).trim(),
+        "Command cancelled."
+    );
     assert_eq!(fs::read_to_string(&default).unwrap(), selected_text);
 
     let forced = run(&["--force"], "production", None);

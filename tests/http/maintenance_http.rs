@@ -15,6 +15,7 @@ fn command(root: &Path) -> Command {
     command
         .env("APP_BASE_PATH", root)
         .env("APP_DEBUG", "false")
+        .env("APP_LOCALE", "en")
         .env("APP_KEY", "01234567890123456789012345678901")
         .env("SESSION_DRIVER", "array");
     command
@@ -49,6 +50,7 @@ impl Server {
             .env("APP_DISABLED_RUNNERS", "queue,schedule")
             .envs(config.iter().copied())
             .env("APP_HOST", "127.0.0.1")
+            .env("APP_URL", format!("http://{address}"))
             .env("APP_PORT", address.port().to_string())
             .stdout(Stdio::null())
             .spawn()

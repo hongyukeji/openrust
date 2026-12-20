@@ -9,6 +9,8 @@
 ./check --workflow app-http -- cargo test --locked -p openrust --test feature
 ```
 
+运行默认应用测试套件或单独运行 `--test passport_install` 前，请启动 Docker 并准备本地 `mysql:8.4` 镜像。Passport 安装测试通过 [MySQL 夹具](database/mysql_acceptance.py) 启动临时实例，在独立源码中安装、重编译并验证 Passport 和 Sanctum。已由该夹具启动时复用当次实例。缺少 Docker 或镜像时测试会报错，不会跳过或转用开发库。
+
 ## 放置位置
 
 | 目录 | 职责 |

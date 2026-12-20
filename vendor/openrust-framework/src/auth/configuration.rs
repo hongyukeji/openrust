@@ -70,8 +70,7 @@ impl<M: Model + Authenticatable> SessionUsers for EloquentUserProvider<M> {
         manager: &AuthManager,
         settings: &mut Map<String, Value>,
     ) -> ProviderResult {
-        let model = std::any::type_name::<M>();
-        manager.register_model::<M>(model);
+        let model = super::model_class::ModelClass::register_session::<M>(manager);
         settings.insert("driver".into(), Value::from("eloquent"));
         settings.insert("model".into(), Value::from(model));
         Ok(())

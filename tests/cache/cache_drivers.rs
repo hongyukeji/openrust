@@ -16,26 +16,6 @@ use openrust::{
 };
 use serde_json::{Value as Config, json};
 
-fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder.with_config(|_, _| {
-        Ok([(
-            "cache".into(),
-            json!({
-                "default": "reports",
-                "stores": {
-                    "reports": {"driver": "project", "label": "reports"},
-                    "mirror": {"driver": "project", "label": "mirror"},
-                    "builtin": {"driver": "array"},
-                    "left": {"driver": "left"},
-                    "right": {"driver": "right"},
-                    "recover": {"driver": "recover"}
-                }
-            }),
-        )]
-        .into())
-    })
-}
-
 struct ProjectCache;
 
 impl ServiceProvider for ProjectCache {
@@ -50,8 +30,28 @@ impl ServiceProvider for ProjectCache {
 }
 
 async fn manager() -> (TestApp, Arc<CacheManager>) {
-    let mut app = TestApp::create(configure).unwrap();
+    let mut app = TestApp::create(|builder| builder).unwrap();
     app.boot().await.unwrap();
+    // 测试运行时添加、替换和清除驱动。启动配置里的驱动则必须在引导结束前注册。
+    app.app()
+        .container()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .unwrap()
+        .set(
+            "cache",
+            json!({
+                "default": "reports",
+                "stores": {
+                    "reports": {"driver": "project", "label": "reports"},
+                    "mirror": {"driver": "project", "label": "mirror"},
+                    "builtin": {"driver": "array"},
+                    "left": {"driver": "left"},
+                    "right": {"driver": "right"},
+                    "recover": {"driver": "recover"}
+                }
+            }),
+        )
+        .unwrap();
     let manager = app.app().container().make::<CacheManager>().unwrap();
     (app, manager)
 }
@@ -242,7 +242,7 @@ async fn lazy_driver_and_service_detect_cycles_and_retry_in_the_same_application
 #[tokio::test]
 async fn custom_driver_lifetime_dispatch_and_named_configuration() {
     let (app, manager) = manager().await;
-    let (_, second) = self::manager().await;
+    let (_second_app, second) = self::manager().await;
     let owner = manager.get_container().unwrap();
     assert!(std::ptr::eq(owner.as_ref(), app.app().container()));
     let container = Arc::downgrade(&owner);
@@ -316,10 +316,21 @@ async fn custom_driver_lifetime_dispatch_and_named_configuration() {
 }
 
 #[tokio::test]
+async fn boot_rejects_an_unregistered_configured_cache_driver() {
+    let mut app = TestApp::create(configure_lazy).unwrap();
+    let error = app.boot().await.unwrap_err().to_string();
+    assert!(
+        error.contains("reports") && error.contains("project"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
 async fn custom_driver_facade_runs_before_artisan() {
-    let mut app =
-        TestApp::create(|builder| configure(builder).with_providers(vec![Box::new(ProjectCache)]))
-            .unwrap();
+    let mut app = TestApp::create(|builder| {
+        configure_lazy(builder).with_providers(vec![Box::new(ProjectCache)])
+    })
+    .unwrap();
     let events = app.fake_events(&[CacheHit::NAME]).await.unwrap();
     let store = app
         .app()

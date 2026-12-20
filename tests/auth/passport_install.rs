@@ -27,6 +27,10 @@ fn copy_source(from: &Path, to: &Path, application_root: bool) {
         {
             continue;
         }
+        if application_root && name.to_string_lossy().starts_with(".env") && name != ".env.example"
+        {
+            continue;
+        }
         let dest = to.join(name);
         if entry.file_type().unwrap().is_dir() {
             copy_source(&entry.path(), &dest, false)
@@ -48,6 +52,7 @@ impl Generated {
             .current_dir(&self.root)
             .env("APP_BASE_PATH", &self.root)
             .env("APP_ENV", "testing")
+            .env("APP_LOCALE", "en")
             .env("APP_DEBUG", "false")
             .env(
                 "APP_KEY",
@@ -62,6 +67,7 @@ impl Generated {
             .env("DB_MASK_BINDINGS", "true")
             .env("BCRYPT_ROUNDS", "4")
             .env("CARGO_TARGET_DIR", &self.target)
+            .env("CARGO_BUILD_BUILD_DIR", &self.target)
             .env("RUSTUP_TOOLCHAIN", "1.99.0");
         for name in [
             "APP_CONFIG_CACHE",
@@ -126,7 +132,6 @@ fn migration_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 const PROBE: &str = r#"
-#[cfg(feature = "passport")]
 fn passport_install_probe(_: &mut openrust::http::Request) -> openrust::http::HttpFuture<'_,Result<openrust::http::Response,openrust::http::HttpError>> {
     Box::pin(async move {
         use openrust::database::{Value,eloquent::{Model,Attributes}};
@@ -141,7 +146,6 @@ fn passport_install_probe(_: &mut openrust::http::Request) -> openrust::http::Ht
         openrust::http::Response::json(openrust::http::StatusCode::OK,token)
     })
 }
-#[cfg(feature = "sanctum")]
 fn sanctum_install_probe(_: &mut openrust::http::Request) -> openrust::http::HttpFuture<'_,Result<openrust::http::Response,openrust::http::HttpError>> {
     Box::pin(async move {
         use openrust::database::eloquent::Model;
@@ -156,7 +160,6 @@ fn sanctum_install_probe(_: &mut openrust::http::Request) -> openrust::http::Htt
         openrust::http::Response::json(openrust::http::StatusCode::OK,serde_json::json!({"plainTextToken":issued.plain_text_token.as_str()}))
     })
 }
-#[cfg(feature = "sanctum")]
 fn sanctum_install_revoke(request:&mut openrust::http::Request)->openrust::http::HttpFuture<'_,Result<openrust::http::Response,openrust::http::HttpError>> {
     Box::pin(async move {
         let Some(openrust::sanctum::AccessToken::Personal(token)) = openrust::sanctum::AccessToken::current_access_token(request) else {panic!("Sanctum token expected")};
@@ -168,7 +171,6 @@ fn sanctum_install_revoke(request:&mut openrust::http::Request)->openrust::http:
         openrust::http::Response::json(openrust::http::StatusCode::OK,true)
     })
 }
-#[cfg(feature = "passport")]
 fn passport_install_revoke(request:&mut openrust::http::Request)->openrust::http::HttpFuture<'_,Result<openrust::http::Response,openrust::http::HttpError>> {
     Box::pin(async move {
         let token=openrust_passport::guards::TokenGuard::token(request,"api").unwrap().clone();
@@ -181,23 +183,40 @@ fn passport_install_revoke(request:&mut openrust::http::Request)->openrust::http
 #[tokio::test]
 async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_generated_application()
  {
-    assert_eq!(std::env::var("REQUIRE_MYSQL").unwrap(), "1");
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let stage = source.parent().unwrap();
+    // 直接运行 cargo test 时也走项目的临时 MySQL 夹具，绝不回落到开发库。
+    if std::env::var_os("ACCEPTANCE_MYSQL_CONTAINER").is_none() {
+        let mut python = Command::new(if cfg!(windows) { "py" } else { "python3" });
+        if cfg!(windows) {
+            python.arg("-3");
+        }
+        let status = python
+            .arg("-B")
+            .arg(source.join("tests/database/mysql_acceptance.py"))
+            .arg("--")
+            .arg(std::env::current_exe().unwrap())
+            .arg("--nocapture")
+            .status()
+            .unwrap();
+        assert!(
+            status.success(),
+            "隔离 MySQL 的 Passport 验收失败：{status}"
+        );
+        return;
+    }
+    assert_eq!(std::env::var("REQUIRE_MYSQL").unwrap(), "1");
+    let sandbox = openrust::testing::TestApp::create(|builder| builder).unwrap();
+    let stage = sandbox.root();
     let root = stage.join("generated");
-    // 允许复用项目内已有缓存，避免完整框架重复编译占满磁盘。
+    assert!(!root.exists(), "安装测试必须使用全新的应用目录");
+    // 隔离重编译产物，避免覆盖同批其他集成测试使用的默认应用。
     let target = std::env::var_os("INSTALL_TEST_TARGET_DIR")
         .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("CARGO_TARGET_DIR")
+                .map(|dir| PathBuf::from(dir).join("passport-install"))
+        })
         .unwrap_or_else(|| stage.join("generated-target"));
-    if root.exists() {
-        assert!(
-            fs::read_dir(&root).unwrap().all(|entry| {
-                let entry = entry.unwrap();
-                entry.file_name() == "target" && entry.file_type().unwrap().is_dir()
-            }),
-            "Use a new owned generated fixture directory or retain only its Cargo target"
-        );
-    }
     copy_source(&source, &root, true);
     fs::create_dir_all(root.join("storage")).unwrap();
     let fixture = Generated {
@@ -259,7 +278,8 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
     assert!(manifest.contains("default = [\"passport\"]"));
     let routes = fs::read_to_string(&routes_path).unwrap();
     assert!(routes.contains("auth:api"));
-    assert!(routes.contains("feature = \"passport\""));
+    assert!(routes.contains(r#"authenticated_user(route, "/user", "auth:api")"#));
+    assert!(!routes.contains("#[cfg("));
     let files = migration_files(&fixture.root);
     assert_eq!(files.len(), 5);
     let keys = [
@@ -458,19 +478,19 @@ finally:
     );
     println!("Sanctum install retained Passport routes and migrated the separate token store PASS");
     let source = fs::read_to_string(&routes_path).unwrap();
-    let source=source.replacen("\n    Ok(())",r#"
-    #[cfg(feature = "passport")]
-    {
-        openrust::support::facades::Route::get("/testing/pat",passport_install_probe)?;
-        openrust::support::facades::Route::get_with("/testing/revoke",passport_install_revoke,|route|{route.middleware_name("auth:api");Ok(())})?;
-    }
-    #[cfg(feature = "sanctum")]
-    {
-        openrust::support::facades::Route::get("/testing/sanctum",sanctum_install_probe)?;
-        openrust::support::facades::Route::get_with("/sanctum-user",user,|route|{route.middleware_name("auth:sanctum");Ok(())})?;
-        openrust::support::facades::Route::get_with("/testing/sanctum-revoke",sanctum_install_revoke,|route|{route.middleware_name("auth:sanctum");Ok(())})?;
-    }
-    Ok(())"#,1)+PROBE;
+    let (before, after) = source
+        .split_once("pub fn routes(route: &mut Router) {")
+        .unwrap();
+    let source = format!(
+        r#"{before}pub fn routes(route: &mut Router) {{
+    route.get("/testing/pat", passport_install_probe);
+    route.get("/testing/revoke", passport_install_revoke).middleware_name("auth:api");
+    route.get("/testing/sanctum", sanctum_install_probe);
+    openrust::foundation::starter::authenticated_user(route, "/sanctum-user", "auth:sanctum");
+    route.get("/testing/sanctum-revoke", sanctum_install_revoke).middleware_name("auth:sanctum");
+{after}
+{PROBE}"#
+    );
     fs::write(&routes_path, source).unwrap();
     let rebuilt = fixture
         .command(Path::new(
@@ -525,6 +545,7 @@ finally:
                 .command(&binary)
                 .env("APP_HOST", "127.0.0.1")
                 .env("APP_PORT", port.to_string())
+                .env("APP_URL", format!("http://127.0.0.1:{port}"))
                 .env("API_PREFIX", prefix)
                 .stdout(Stdio::from(log.try_clone().unwrap()))
                 .stderr(Stdio::from(log))
@@ -535,7 +556,8 @@ finally:
         let client = openrust::http::client::Factory::new().unwrap();
         let start = Instant::now();
         loop {
-            if client.get(&format!("{base}/up")).await.is_ok() {
+            if let Ok(response) = client.get(&format!("{base}/up")).await {
+                assert_eq!(response.status(), 200, "健康检查失败");
                 break;
             }
             assert!(child.0.try_wait().unwrap().is_none());
@@ -575,7 +597,7 @@ finally:
                 .get(&format!("{api}/{path}"))
                 .await
                 .unwrap();
-            assert_eq!(response.status(), expected);
+            assert_eq!(response.status(), expected, "{api}/{path}");
             if expected == 200 {
                 let attributes: serde_json::Value = response.json().unwrap();
                 assert_eq!(attributes["data"]["name"], "Installed");

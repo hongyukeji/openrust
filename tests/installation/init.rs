@@ -181,32 +181,74 @@ fn extension_uninstall_reports_a_transitive_depender_without_writing() {
 #[test]
 fn official_features_have_management_commands_even_when_not_compiled() {
     let root = project();
-    let definitions = include_str!("../../Cargo.toml")
-        .lines()
-        .skip_while(|line| *line != "[features]")
-        .skip(1)
-        .take_while(|line| !line.starts_with('['))
-        .filter(|line| !line.starts_with("default = "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(!definitions.trim().is_empty());
     fs::write(
         root.path().join("bootstrap/app.rs"),
         include_str!("../../bootstrap/app.rs"),
     )
     .unwrap();
     let manifest = root.path().join("Cargo.toml");
-    let bare =
-        format!("[package]\nname=\"fixture\"\nversion=\"0.0.0\"\n[features]\n{definitions}\n");
     let result = run(root.path(), &["list", "--no-interaction"]);
     assert!(result.status.success(), "{result:?}");
     let actual = String::from_utf8_lossy(&result.stdout);
     assert!(actual.contains("install:list"));
-    for name in definitions
+    // 使用 Cargo 实际识别的 feature，避免漏掉多行数组或不同的 TOML 排版。
+    let metadata = Command::new(env!("CARGO"))
+        .args(["metadata", "--locked", "--no-deps", "--format-version", "1"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap();
+    assert!(metadata.status.success(), "{metadata:?}");
+    let metadata: serde_json::Value = serde_json::from_slice(&metadata.stdout).unwrap();
+    let app = metadata["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == env!("CARGO_PKG_NAME"))
+        .unwrap();
+    let features = app["features"].as_object().unwrap();
+    // Excel 是 Admin 的弱依赖开关，两种后台预设都要提供，不能单独启用后台。
+    assert_eq!(
+        features["admin-excel"],
+        serde_json::json!(["openrust-admin?/excel"])
+    );
+    for (preset, dependency) in [
+        ("admin", "admin-api"),
+        ("admin-api", "admin-excel"),
+        ("admin-api", "dep:openrust-admin"),
+    ] {
+        assert!(
+            features[preset]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item == dependency),
+            "{preset} 缺少 {dependency}"
+        );
+    }
+    let mut bare = String::from("[package]\nname=\"fixture\"\nversion=\"0.0.0\"\n[features]\n");
+    for (name, deps) in features {
+        if name != "default" {
+            bare.push_str(&format!("{name:?} = {deps}\n"));
+        }
+    }
+    fs::write(&manifest, &bare).unwrap();
+    let listing = run(
+        root.path(),
+        &["install:list", "--no-ansi", "--no-interaction"],
+    );
+    assert!(listing.status.success(), "{listing:?}");
+    let listing = String::from_utf8(listing.stdout).unwrap();
+    let listed = listing
         .lines()
-        .filter_map(|line| line.split_once(" = ").map(|(name, _)| name))
-        .filter(|name| !matches!(*name, "default" | "standalone"))
-    {
+        .filter_map(|line| line.split_once(':')?.0.split_whitespace().last())
+        .collect::<std::collections::BTreeSet<_>>();
+    let managed = features
+        .keys()
+        .map(String::as_str)
+        .filter(|name| !matches!(*name, "default" | "standalone" | "admin-excel"))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(listed, managed);
+    for name in managed {
         for action in ["install", "uninstall"] {
             let command = format!("{action}:{name}");
             assert!(

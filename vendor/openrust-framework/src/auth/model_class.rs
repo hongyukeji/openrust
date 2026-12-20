@@ -73,6 +73,18 @@ impl ModelClass {
             .max_by_key(|model| model.tokens)
     }
 
+    /// 会话按 Rust 类型名注册。优先使用同类型的已编译工厂，避免普通注册遮住
+    /// 配置声明的 Sanctum 能力，同时保留配置别名原有的解析与冲突检查。
+    pub(super) fn register_session<M: Model + Authenticatable>(auth: &AuthManager) -> &'static str {
+        let name = std::any::type_name::<M>();
+        if let Some(model) = Self::for_type(TypeId::of::<M>()) {
+            (model.register)(auth, name);
+        } else {
+            auth.register_model::<M>(name);
+        }
+        name
+    }
+
     pub(crate) fn register(&self, auth: &AuthManager) {
         (self.register)(auth, self.name());
     }

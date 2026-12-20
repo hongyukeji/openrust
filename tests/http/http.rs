@@ -487,7 +487,7 @@ async fn reports_missing_routes_and_available_methods_through_global_middleware(
             Method::OPTIONS,
             "/api/v1/users/alice",
             StatusCode::OK,
-            Some("GET,HEAD,POST"),
+            Some("GET, HEAD, POST"),
         ),
     ] {
         let (mut request, trace) = request(method, path);

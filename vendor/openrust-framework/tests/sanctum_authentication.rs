@@ -1852,6 +1852,46 @@ async fn bearer_and_spa_over_http_with_mysql() {
 mod installed_api_routes;
 
 #[tokio::test]
+async fn session_model_keeps_only_its_declared_sanctum_support() {
+    // 两个模型都实现 HasApiTokens，只有一个通过配置声明了令牌能力。
+    async fn check<const ENABLED: bool>(expected: Value) {
+        let mut app = TestApp::create(|builder| {
+            builder
+                .with_config(|_, _| {
+                    Ok([
+                        ("app".into(), json!({"locale":"en"})),
+                        ("auth".into(), json!({
+                            "guards":{"frontend":{"driver":"trusted-header"}},
+                            "providers":{"users":{"driver":"eloquent","model":
+                                openrust::auth::model!(User<true, 17>, "session-with-tokens", sanctum)
+                            }}
+                        })),
+                        ("sanctum".into(), json!({"guard":["frontend"]})),
+                    ].into())
+                })
+                .with_auth(|auth, _| {
+                    auth.session::<openrust::auth::EloquentUserProvider<User<ENABLED, 17>>>();
+                })
+                .with_route_files(Routing::default().api(api))
+        }).unwrap();
+        app.boot().await.unwrap();
+        let auth = app.app().container().make::<AuthManager>().unwrap();
+        auth.via_request("trusted-header", |_| {
+            Box::pin(async {
+                let mut user = User::<ENABLED, 17>(ModelState::default());
+                user.set_attribute("id", SqlValue::Unsigned(42));
+                Ok(Some(Box::new(user) as Box<dyn Authenticatable>))
+            })
+        });
+        let response = app.get("/api/user").await.unwrap();
+        response.assert_ok();
+        assert_eq!(response.json(), json!({"user":42,"token":expected}));
+    }
+    check::<true>(json!("session")).await;
+    check::<false>(Value::Null).await;
+}
+
+#[tokio::test]
 async fn sanctum_checks_configured_request_guard_without_a_session() {
     let root = tempfile::tempdir().unwrap();
     let mut app = Application::configure_at(root.path().canonicalize().unwrap())
