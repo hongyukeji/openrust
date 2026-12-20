@@ -351,3 +351,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 在 `webhook_protocol` 中筛选 `verified::` 运行多进程共享配额、队列限流及互斥锁验收。`verified::database::` 和 `verified::redis::` 分别使用数据库和独立 Redis 8 缓存，各含 SQLite、MySQL、PostgreSQL 数据库队列。
 
 `webhook_protocol` 的 `peer::` 默认在两种独立临时数据库上启动生产与接管进程，使用 Redis 8 和私有 S3 桶。分主机时仅对专用空库和私有测试桶设置 `TEST_WEBHOOK_DISPOSABLE=1`、`DB_CONNECTION`（`mysql` 或 `pgsql`）、`DB_URL`、`REDIS_URL`、`APP_KEY`、`AWS_ENDPOINT`、`AWS_BUCKET`、`AWS_DEFAULT_REGION`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，路径样式默认开启。两端设置同一 `WEBHOOK_PEER_ID`（全新 UUID），在不同机器上依次以 `WEBHOOK_PEER_PHASE=produce` 和 `WEBHOOK_PEER_PHASE=takeover` 运行 `--test webhook_protocol -- --exact peer::handoff`。对象存储须使用 HTTPS 根地址，HTTP 只允许 127.0.0.1。
+
+独立套件 `webhook_backlog` 在三库上分别验证只启用发送和同时启用收发的真实应用，核对积压、检查和预演命令、具名连接以及默认库未被修改。

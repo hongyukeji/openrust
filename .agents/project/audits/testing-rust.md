@@ -387,3 +387,11 @@ SQLite、MySQL 8.4.13、PostgreSQL 18.7 的数据库队列分别组合数据库�
 [peer](../../../tests/acceptance/tests/webhook_protocol/peer.rs) 使用不同应用目录与独立进程。收到附件后，第二个请求在事务提交后强制退出，断言连接中断、退出码 80、接管后精确补派一次，数据库与 Redis Worker 回读原始字节，匿名访问私有对象返回 403，预演积压为零且无本地 multipart 残留。保留分主机 produce / takeover 和一次性环境保护，解析器复用原锁文件内 url 2.5.9。
 
 MySQL 8.4.13 与 PostgreSQL 18.7 分别搭配独立 Redis 8、私有 S3 兼容临时桶。两阶段旧入口及 Rust 各 2/2，另验拒绝不安全的对象存储入口。移除 peer_acceptance.py 后 webhook_protocol 18/18，Rust 1.99.0 独立套件全功能锁定编译、格式、严格 Clippy 与全仓最终检查通过。原清单余 64 个。macOS arm64 本机多进程，保留分主机入口，未连接第二台物理主机或外部存储。
+
+### Webhook 积压、预演与具名连接（2026-12-21）
+
+[webhook_backlog](../../../tests/acceptance/tests/webhook_backlog.rs) 分别构建仅发送与收发两种应用。通过真实 Artisan 检查投递、入站摘要、作用域、敏感信息、预演与缺少投递策略的失败路径。比较操作前后完整快照，验证具名连接且默认库不被修改。
+
+macOS arm64 上 SQLite、临时 MySQL 和 PostgreSQL 的旧入口 6/6，两轮 Rust 各 8/8（含共享夹具保护），第二轮已移除 backlog_acceptance.py。Rust 1.99.0 独立套件锁定编译、格式和严格 Clippy、全仓最终检查通过。原清单余 63 个。
+
+并行构建期间两次临近磁盘停线，已中止本工作流并在锁保护下回收闲置产物。守卫记录 00:15 释放 47,392,079,872 字节，恢复后沿用同一工作流。首次 Rust 验收 195.31 秒，复验使用本机数据库客户端与热缓存 46.77 秒。
