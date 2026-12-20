@@ -6,11 +6,17 @@ pub(super) struct Session<'a> {
     pub(super) server: &'a http::Server,
     pub(super) cookies: BTreeMap<String, String>,
     pub(super) token: String,
+    pub(super) prefix: &'static str,
 }
 
 impl<'a> Session<'a> {
     pub(super) fn login(server: &'a http::Server, user: &str) -> Self {
+        Self::login_at(server, user, "/api")
+    }
+    pub(super) fn login_at(server: &'a http::Server, user: &str, prefix: &'static str) -> Self {
+        assert!(matches!(prefix, "/api" | "/service"));
         let mut session = Self {
+            prefix,
             server,
             cookies: BTreeMap::new(),
             token: String::new(),
@@ -43,6 +49,10 @@ impl<'a> Session<'a> {
             .collect::<Vec<_>>()
             .join("; ");
         let mut headers = vec![("Content-Type", "application/json")];
+        let host = format!("localhost:{}", self.server.address.port());
+        if self.prefix == "/service" {
+            headers.push(("Host", &host));
+        }
         if !cookies.is_empty() {
             headers.push(("Cookie", &cookies));
         }
@@ -56,7 +66,7 @@ impl<'a> Session<'a> {
         };
         let reply = self.server.send_body(
             method,
-            &format!("/api/admin/v1/{path}"),
+            &format!("{}/admin/v1/{path}", self.prefix),
             "application/json",
             headers,
             &data,

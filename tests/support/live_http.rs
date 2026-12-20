@@ -118,13 +118,24 @@ pub fn request_bytes<'a>(
     let mut stream = TcpStream::connect_timeout(&address, timeout).unwrap();
     stream.set_read_timeout(Some(timeout)).unwrap();
     stream.set_write_timeout(Some(timeout)).unwrap();
+    // 连接地址始终由夹具分配。按调用方指定的虚拟主机测试域名校验，只发送一个 Host。
+    let headers: Vec<_> = headers.into_iter().collect();
+    let mut hosts = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("host"));
+    let fallback = address.to_string();
+    let host = hosts.next().map_or(fallback.as_str(), |(_, value)| *value);
+    assert!(hosts.next().is_none() && !host.is_empty() && !host.contains(['\r', '\n']));
     write!(
         stream,
         "{method} {path} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n",
-        address
+        host
     )
     .unwrap();
     for (name, value) in headers {
+        if name.eq_ignore_ascii_case("host") {
+            continue;
+        }
         write!(stream, "{name}: {value}\r\n").unwrap();
     }
     if !body.is_empty() {

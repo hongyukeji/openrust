@@ -515,3 +515,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-modules --source target/tmp/admin-modules/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_modules -- --nocapture
 ```
+
+## Admin 文章预览与表格互通
+
+设置 `ADMIN_PLAYWRIGHT_MODULE` 与 `ADMIN_PLAYWRIGHT_TEST`，分别指向匹配已安装 Chromium、Firefox、WebKit 的 Playwright 模块和带 `expect` 的测试入口（实测 Playwright 1.63.0）。验收独立编译并启动 Admin 的 `browser_preview`，在 `/service` 下验证审核、分页、计时和文章导入导出。固定 XLSX 样本由 openpyxl 3.1.5 生成，执行时无需 Python Excel 库。浏览器另起预览服务检查移动端、桌面端和成员权限。
+
+```sh
+./scripts/check --workflow admin-preview --source target/tmp/admin-preview/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_preview -- --nocapture
+```

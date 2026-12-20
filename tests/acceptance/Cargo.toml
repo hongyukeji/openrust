@@ -19,7 +19,7 @@ non_upper_case_globals = "deny"
 # 需要本机已安装的浏览器，独立运行以免影响其他应用构建。
 [features]
 admin-spa = []
-admin-excel = ["dep:zip"]
+admin-excel = ["dep:zip", "dep:calamine"]
 admin-client = []
 delivery = ["dep:clap", "dep:toml_edit", "dep:zip", "dep:hex", "dep:serde_json", "dep:sha2"]
 
@@ -47,6 +47,10 @@ required-features = ["admin-spa"]
 [[test]]
 name = "blog_reviews"
 required-features = ["admin-spa", "admin-client"]
+
+[[test]]
+name = "admin_preview"
+required-features = ["admin-spa", "admin-excel"]
 
 [[test]]
 name = "forum_moderation"
@@ -93,6 +97,7 @@ name = "horizon-redis"
 path = "../../scripts/fixtures/horizon_redis.rs"
 
 [dependencies]
+calamine = { version = "=0.40.0", optional = true }
 clap = { version = "=4.6.7", optional = true, default-features = false, features = ["std", "help", "usage", "error-context"] }
 hex = { version = "=0.4.3", optional = true }
 toml_edit = { version = "=0.25.19", optional = true }

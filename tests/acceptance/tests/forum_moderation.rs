@@ -171,6 +171,7 @@ fn replies(
     assert_eq!(topic.guest(200), json!([]));
     topic.replies(Some(writer), second, &payload, "", false, &[403]);
     let mut guest = Session {
+        prefix: "/api",
         server: first,
         cookies: Default::default(),
         token: String::new(),

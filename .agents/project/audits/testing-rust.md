@@ -527,3 +527,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - `tests/admin/{modules,blog_tokens}.py` → `admin_modules::shop`，浏览器步骤用 `tests/admin/blog_tokens.mjs`，复用现有 TypeScript 消费者。隔离 SQLite、真实 Artisan、两个应用进程，覆盖安装预检及重跑、独立迁移、生成冲突、嵌套资源、作用域、附件、软删除与彻底删除、令牌限制、撤销与移动 Chromium。
 - macOS Rust 1.99，原脚本 `--compile --typescript` 全流程通过。Rust 首轮发现应用已生成 storage 目录，改为合并目录、校验重名文件内容，复跑 1/1（175.06 秒），核对临时应用和预检缓存已回收。同步 `f21ca4cbc` 的 Blog、锁文件后再跑 1/1。独立验收包格式、全目标全功能严格 Clippy、最低工具链全功能测试编译和全仓 `--final-checks` 通过。未在 Windows 上运行本批。
+
+### 第 78 批 · Admin 预览、表格与浏览器（2026-12-21）
+
+- `admin_preview` 承接 `tests/admin/{articles,browser,excel}.py`，仅保留余下 Python 消费者复用的 Client。Rust 验证独立预览服务、审核、分页、导入固定 openpyxl 工作簿、用 calamine 核对框架导出及权限回收。独立预览复核三浏览器、页面历史、表单、语言、移动布局、错误提示和成员撤权。生成器与预览复用审核断言。
+- 旧脚本 HTTP、Excel 通过。浏览器原脚本未匹配带 locale 的 503 请求、把 Schema 误认成列表，且沿用单页编辑器。隔离对照和新入口均按实际 API 等待列表正文，经过标题步骤再检查 Markdown 预览，保留页面异常断言。实测相同回环地址用 IP Host 返回 400、localhost 返回 200，夹具只设置一个 Host。WebKit 26.6（iPhone 13）、Chromium 153（Pixel 5）及 Firefox 155（桌面）对照与迁移后均通过。
+- macOS Rust 1.99，`0c33cd1c7` 隔离快照 `admin_preview` 1/1，论坛审核 5/5（含三库）、文章生成 3/3。合入 `1d46112ad` 论坛变更后再次验证论坛审核 5/5。验收包格式、全目标全功能严格 Clippy、最低工具链全功能测试编译和全仓 `--final-checks` 通过。未验原生 Windows。
