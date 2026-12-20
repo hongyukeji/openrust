@@ -2,7 +2,7 @@
 use super::*;
 mod slots;
 const LEASE: &str = "--path=vendor/openrust-content-moderation/database/migrations/2026_11_26_000013_create_moderation_remote_leases_table.rs";
-fn ack() -> Reply {
+pub(super) fn ack() -> Reply {
     Reply::json(json!({"status":"success","request":{"id":"se-stop-reference"}}))
 }
 fn cancelled(v: &Value, state: &str) {

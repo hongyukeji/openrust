@@ -6,16 +6,16 @@ use std::{
     collections::BTreeSet,
     time::{SystemTime, UNIX_EPOCH},
 };
-const OLD: &str = "casec_fixture_previous_key_V1";
-const CURRENT: &str = "casec_fixture_active_key_V2";
-const OTHER: &str = "casec_fixture_other_account";
-const JOB: &str = "moderation-callback-fixture";
+pub(super) const OLD: &str = "casec_fixture_previous_key_V1";
+pub(super) const CURRENT: &str = "casec_fixture_active_key_V2";
+pub(super) const OTHER: &str = "casec_fixture_other_account";
+pub(super) const JOB: &str = "moderation-callback-fixture";
 fn safe(data: &str) {
     for secret in [OLD, CURRENT, OTHER] {
         assert!(!data.contains(secret));
     }
 }
-fn sign(body: &str, key: &str, offset: i64) -> String {
+pub(super) fn sign(body: &str, key: &str, offset: i64) -> String {
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()

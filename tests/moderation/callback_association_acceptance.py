@@ -98,8 +98,8 @@ def native_database_query(client, driver, url):
 
 
 def exercise(binary, driver, url, root, storage_env, storage, mode, *,
-             test_late=False, test_purge=False, recovery=None, sql_client=None, auto_wake=False,
-             interrupt_fragment=False, local_backoff=False, during_query=False):
+             recovery=None, sql_client=None, auto_wake=False,
+             interrupt_fragment=False, local_backoff=False):
     version, _, original, _ = VIDEO["versioned_clips"](root, storage)
     tencent, aliyun = mode == "tencent", mode == "aliyun"
     cloud = tencent or aliyun
@@ -182,8 +182,6 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
         "MODERATION_FIXTURE_QUERY_INTERVAL": "300", "MODERATION_FIXTURE_RECOVERY_QUEUE": "database",
         "MODERATION_CALLBACK_FIXTURE_ASSOCIATE": "1",
     }
-    if during_query:
-        env["MODERATION_FIXTURE_QUERY_ATTEMPTS"] = "4"
     gate, redis_url = recovery or (None, None)
     if auto_wake:
         env["MODERATION_CALLBACK_FIXTURE_INBOX_SCOPE"] = SCOPE
@@ -339,145 +337,6 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
         finally:
             connection.close()
 
-    def callback_during_query(review):
-        submitted = json.loads(artisan(REVIEW, "submit", "app", "tenant", review["id"]))
-        assert submitted["submission"]["task"] == task
-        sql(f"UPDATE moderation_checks SET available_at = 1 WHERE id = '{review['check_id']}'")
-        supplier.query_mode = "wait"
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            reached, release = supplier.query_gate = (threading.Event(), threading.Event())
-            querying = executor.submit(artisan, REVIEW, "query", "app", "tenant", review["id"])
-            try:
-                assert reached.wait(8), "供应商未收到查单请求"
-                callback("finished", "during-query")
-                receipt = sql("SELECT id FROM webhook_calls WHERE processed_at IS NULL")
-                assert len(receipt) == 36
-                consume()
-                current = read(review)
-                assert current["callback_receipt"] == receipt and current["query_attempts"] == 1
-                assert not querying.done(), "查单在回调关联前已结束"
-            finally:
-                release.set()
-            querying.result(20)
-            supplier.query_gate = None
-
-        # 不再修改 available_at，调度器必须能立即发现查单期间到达的通知。
-        assert queried() == [task]
-        artisan("schedule:run")
-        assert sql("SELECT COUNT(*) FROM jobs WHERE queue = 'moderation-recovery'") == "1"
-        consume("moderation-recovery")
-        waiting = read(review)
-        assert waiting["state"] == "Running" and waiting["query_attempts"] == 2
-        assert waiting["callback_receipt"] == receipt and waiting["query_failure"] is None
-        assert queried() == [task, task]
-        callback("finished", "already-consumed")
-        consume()
-        assert read(review)["next_query_at"] == waiting["next_query_at"]
-        artisan("schedule:run")
-        assert sql("SELECT COUNT(*) FROM jobs WHERE queue = 'moderation-recovery'") == "0"
-        assert sql("SELECT COUNT(*) FROM failed_jobs") == "0"
-
-        # 供应商已收到请求后替换任务号，旧响应不得推进审核版本或清除新任务的租约。
-        sql(f"UPDATE moderation_checks SET available_at = 1 WHERE id = '{review['check_id']}'")
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            reached, release = supplier.query_gate = (threading.Event(), threading.Event())
-            querying = executor.submit(artisan, REVIEW, "query", "app", "tenant", review["id"], successful=False)
-            try:
-                assert reached.wait(8), "供应商未收到替换前的查单请求"
-                sql(f"UPDATE moderation_checks SET remote_task_id = 'replacement-task' WHERE id = '{review['check_id']}'")
-                snapshot = (f"SELECT r.version, r.state, c.remote_task_id, c.query_lease_until "
-                            f"FROM moderation_reviews r JOIN moderation_checks c ON r.id = c.review_id "
-                            f"WHERE c.id = '{review['check_id']}'")
-                before = sql(snapshot)
-                assert "replacement-task" in before
-            finally:
-                release.set()
-            querying.result(20)
-            supplier.query_gate = None
-            assert sql(snapshot) == before
-
-    def late_callback(review):
-        submitted = json.loads(artisan(REVIEW, "submit", "app", "tenant", review["id"]))
-        assert submitted["submission"]["task"] == task
-        cancelled = json.loads(artisan(REVIEW, "cancel", "app", "tenant", review["id"]))
-        assert cancelled["state"] == "Cancelled" and cancelled["provider_cancellation"] == "acknowledged"
-        callback("finished", "late-invalid-signature", fault="changed")
-        assert sql("SELECT COUNT(*) FROM moderation_late_notices") == "0"
-        callback("finished", "late-first")
-        receipt = sql("SELECT id FROM webhook_calls WHERE processed_at IS NULL")
-        assert len(receipt) == 36
-        consume()
-        notices = json.loads(artisan(REVIEW, "late-notices", "app", "tenant", review["id"]))
-        assert len(notices) == 1 and notices[0]["kind"] == "signed_callback"
-        assert notices[0]["state"] == "Cancelled" and notices[0]["receipt_id"] == receipt
-        callback("finished", "late-second")
-        consume()
-        assert json.loads(artisan(REVIEW, "late-notices", "app", "tenant", review["id"])) == notices
-        assert json.loads(artisan(REVIEW, "late-notices", "App", "tenant", review["id"])) == []
-        assert sql("SELECT COUNT(*) FROM webhook_calls WHERE processed_at IS NOT NULL") == "2"
-        assert sql("SELECT COUNT(*) FROM moderation_late_notices") == "1"
-        assert read(review) == cancelled and not queried()
-        artisan("schedule:run")
-        assert sql("SELECT COUNT(*) FROM jobs") == "0"
-
-    def purge_callback(review):
-        artisan(REVIEW, "purge-review", "app", "tenant", review["id"], successful=False)
-        submitted = json.loads(artisan(REVIEW, "submit", "app", "tenant", review["id"]))
-        assert submitted["submission"]["task"] == task
-        artisan(REVIEW, "withdraw-revision", "app", "tenant", "影片/1", "content-v1")
-        artisan(REVIEW, "purge-review", "app", "tenant", review["id"], successful=False)
-        sql("UPDATE moderation_checks SET available_at = 1 "
-            f"WHERE id = '{review['check_id']}'")
-        assert json.loads(artisan("moderation:recover", "app", "tenant",
-                                  "--queue=moderation-recovery", "--limit=1")) == {"dispatched": 1}
-        cancelled = json.loads(artisan(REVIEW, "cancel", "app", "tenant", review["id"]))
-        assert cancelled["state"] == "Cancelled" and cancelled["provider_cancellation"] == "acknowledged"
-        callback("finished", "before-purge")
-        consume()
-        assert sql("SELECT COUNT(*) FROM moderation_late_notices") == "1"
-        assert json.loads(artisan(REVIEW, "purge-review", "app", "Tenant", review["id"])) == {"deleted": 0}
-        assert json.loads(artisan(REVIEW, "purge-review", "app", "tenant", review["id"])) == {"deleted": 1}
-        assert json.loads(artisan(REVIEW, "purge-review", "app", "tenant", review["id"])) == {"deleted": 0}
-        assert json.loads(artisan(REVIEW, "find", "app", "tenant", review["id"])) is None
-        artisan(REVIEW, "stage", "app", "tenant", "early-callback", version, successful=False)
-        assert sql("SELECT COUNT(*) FROM moderation_late_notices") == "0"
-        assert sql("SELECT COUNT(*) FROM moderation_checks") == sql("SELECT COUNT(*) FROM moderation_reviews") == "0"
-        id_digest, scope = sql("SELECT id, scope_key FROM moderation_video_tombstones").split()
-        assert len(id_digest) == len(scope) == 64 and task not in id_digest
-        artisan("migrate:rollback", "--force",
-                "--path=vendor/openrust-content-moderation/database/migrations/"
-                "2026_11_26_000018_create_moderation_video_tombstones_table.rs", successful=False)
-
-        consume("moderation-recovery")
-        callback("finished", "after-purge-first")
-        consume()
-        callback("finished", "after-purge-again")
-        consume()
-        assert sql("SELECT COUNT(*) FROM webhook_calls WHERE processed_at IS NOT NULL") == "3"
-        assert sql("SELECT COUNT(*) FROM moderation_reviews") == "0" and not queried()
-
-        other = json.loads(artisan(REVIEW, "stage", "app", "Tenant", "other-scope", version))
-        artisan(REVIEW, "submit", "app", "Tenant", other["id"])
-        artisan(REVIEW, "withdraw-revision", "app", "Tenant", "影片/1", "content-v1")
-        artisan(REVIEW, "cancel", "app", "Tenant", other["id"])
-        assert json.loads(artisan(REVIEW, "purge-review", "app", "Tenant", other["id"])) == {"deleted": 1}
-        assert sql("SELECT COUNT(*) FROM moderation_video_tombstones") == "2"
-        artisan("moderation:prune-tombstones", "app", "tenant", "--limit=0", successful=False)
-        assert json.loads(artisan("moderation:prune-tombstones", "app", "tenant")) == {"deleted": 0}
-
-        sql(f"UPDATE moderation_video_tombstones SET expires_at = 1 WHERE scope_key = '{scope}'")
-        sql("INSERT INTO moderation_video_tombstones (id, scope_key, expires_at) "
-            f"VALUES ('{'f' * 64}', '{scope}', 2)")
-        assert json.loads(artisan("moderation:prune-tombstones", "app", "tenant", "--limit=1")) == {"deleted": 1}
-        assert json.loads(artisan("moderation:prune-tombstones", "app", "tenant")) == {"deleted": 1}
-        assert sql("SELECT COUNT(*) FROM moderation_video_tombstones") == "1"
-        callback("finished", "after-prune")
-        consume()
-        assert sql("SELECT COUNT(*) FROM webhook_calls WHERE processing_next_at IS NOT NULL") == "1"
-        assert sql("SELECT COUNT(*) FROM moderation_reviews") == "0" and not queried()
-        assert sql("SELECT COUNT(*) FROM failed_jobs") == "0"
-        artisan(REVIEW, "stage", "app", "tenant", "unrelated-new-intent", version, successful=False)
-
     try:
         artisan("migrate", "--force")
         artisan("config:cache")
@@ -488,15 +347,6 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
         with (root / "http.log").open("w+") as log, INGRESS["callback_ingress"](root, port) as open_callback:
             app = HTTP["serve"](binary, env, log)
             try:
-                if during_query:
-                    callback_during_query(early)
-                    return
-                if test_late:
-                    late_callback(early)
-                    return
-                if test_purge:
-                    purge_callback(early)
-                    return
                 with ThreadPoolExecutor(max_workers=1) as executor:
                     reached, release = supplier.gate = (threading.Event(), threading.Event())
                     submission = executor.submit(artisan, REVIEW, "submit", "app", "tenant", early["id"])
@@ -668,7 +518,6 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--auto-wake", action="store_true", help="从提交结果落库自动定位并唤醒延期记录")
     parser.add_argument("--local-backoff", action="store_true", help="验证无 Retry-After 时的本地查单退避")
-    parser.add_argument("--during-query", action="store_true", help="验证查单期间的签名回调只提前一次轮询")
     parser.add_argument("--redis-recovery", action="store_true", help="验证独立 Redis 队列与回调补派")
     parser.add_argument("--interrupt-fragment", action="store_true", help="在进度通知首次补派时断开 Redis")
     parser.add_argument("--redis-server", type=Path, help="可选的本机 Redis 8 夹具程序")
@@ -680,39 +529,22 @@ if __name__ == "__main__":
     mode = os.environ.get("MODERATION_TEST_CALLBACK_PROVIDER", "sightengine")
     if mode not in {"sightengine", "tencent", "aliyun"}:
         parser.error("未知的回调供应商")
-    test_late = os.environ.get("MODERATION_TEST_LATE_CALLBACK") == "1"
-    test_purge = os.environ.get("MODERATION_TEST_PURGE_CALLBACK") == "1"
-    if args.during_query and (mode != "sightengine" or test_late or test_purge
-                              or args.local_backoff or args.redis_recovery or args.auto_wake):
-        parser.error("--during-query 仅用于独立的 Sightengine 数据库队列场景")
-    if args.local_backoff and (mode != "sightengine" or test_late or test_purge):
+    if args.local_backoff and mode != "sightengine":
         parser.error("--local-backoff 仅用于 Sightengine 的提前回调关联场景")
     if args.redis_server and not args.redis_recovery:
         parser.error("--redis-server 用于 --redis-recovery")
     if args.interrupt_fragment and (not args.redis_recovery or mode == "sightengine"):
         parser.error("--interrupt-fragment 仅用于腾讯云或阿里云的 --redis-recovery")
-    if args.redis_recovery and (test_late or test_purge):
-        parser.error("独立队列夹具使用提前回调和关联场景")
-    if ((test_late or test_purge) and mode != "sightengine") or (test_late and test_purge):
-        parser.error("迟到或清理回调夹具单独使用 Sightengine")
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(
             dir=CALLBACK["scratch_directory"](), prefix="moderation-callback-association-")))
         env, storage = stack.enter_context(VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True))
         recovery = redis_fixture(stack, root, args.redis_server) if args.redis_recovery else None
         exercise(args.binary.resolve(), driver, url, root, env, storage, mode,
-                 test_late=test_late, test_purge=test_purge, recovery=recovery,
-                 sql_client=args.sql_client, auto_wake=args.auto_wake,
-                 interrupt_fragment=args.interrupt_fragment, local_backoff=args.local_backoff,
-                 during_query=args.during_query)
+                 recovery=recovery, sql_client=args.sql_client, auto_wake=args.auto_wake,
+                 interrupt_fragment=args.interrupt_fragment, local_backoff=args.local_backoff)
     provider = {"tencent": "腾讯云", "aliyun": "阿里云", "sightengine": "Sightengine"}[mode]
-    if args.during_query:
-        print(f"{driver}: {provider} 查单期间回调只提前一次轮询及重复通知隔离通过")
-    elif args.redis_recovery:
+    if args.redis_recovery:
         print(f"{driver}: {provider} 签名接收、Redis 断连、延期唤醒、补派和原任务查单通过")
-    elif test_purge:
-        print(f"{driver}: {provider} 实际 HTTP、Artisan、Worker 删除、回调墓碑、到期清理及陈旧任务隔离通过")
-    elif test_late:
-        print(f"{driver}: {provider} 实际 HTTP、Artisan、Worker 迟到签名回调、诊断去重与终态隔离通过")
     else:
         print(f"{driver}: {provider} 实际 HTTP、Artisan、Worker 提前回调、延期唤醒、范围、查单与覆盖通过")

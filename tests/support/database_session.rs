@@ -166,7 +166,78 @@ impl Database {
         }
     }
 
+    // 临时库的 URL、映射端口、容器标签和 tmpfs 已在 new 中核对。
+    fn client(&self, executable: std::ffi::OsString, sql: &str) -> Vec<String> {
+        let (_, url) = self.external.as_ref().unwrap();
+        let (_, target) = url.split_once("://").unwrap();
+        let (credentials, destination) = target.split_once('@').unwrap();
+        let (user, password) = credentials.split_once(':').unwrap();
+        let (socket, db) = destination.split_once('/').unwrap();
+        let addr: std::net::SocketAddr = socket.parse().unwrap();
+        assert!(addr.ip().is_loopback() && addr.port() != 0 && db == "acceptance_fixture");
+        let mut cmd = Command::new(fs::canonicalize(executable).unwrap());
+        let host = addr.ip().to_string();
+        let port = addr.port().to_string();
+        if self.driver == "pgsql" {
+            cmd.env("PGPASSWORD", password)
+                .env("PGSSLMODE", "prefer")
+                .args([
+                    "-X",
+                    "--no-password",
+                    "-A",
+                    "-t",
+                    "-F",
+                    "\t",
+                    "-h",
+                    &host,
+                    "-p",
+                    &port,
+                    "-U",
+                    user,
+                    "-d",
+                    db,
+                    "-c",
+                    sql,
+                ]);
+        } else {
+            cmd.env("MYSQL_PWD", password).args([
+                "--no-defaults",
+                "--protocol=TCP",
+                "--host",
+                &host,
+                "--port",
+                &port,
+                "--user",
+                user,
+                "--database",
+                db,
+                "--default-character-set=utf8mb4",
+                "--batch",
+                "--raw",
+                "--skip-column-names",
+                "--execute",
+                sql,
+            ]);
+        }
+        let tmp = Scratch::new("db-client");
+        let out = tmp.path().join("output");
+        assert!(run(cmd.stdout(fs::File::create_new(&out).unwrap()), 10).success());
+        fs::read_to_string(out)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
     fn execute_external(&self, id: &str, sql: &str) -> Vec<String> {
+        let key = if self.driver == "pgsql" {
+            "TEST_ACCEPTANCE_PSQL"
+        } else {
+            "TEST_ACCEPTANCE_MYSQL"
+        };
+        if let Some(path) = env::var_os(key) {
+            return self.client(path, sql);
+        }
         let script = if self.driver == "pgsql" {
             r#"PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1""#
         } else {

@@ -357,3 +357,9 @@ SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口 3/3，Rust 普通桶 3/3、HTT
 [hint](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/hint/mod.rs)、[race](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/hint/race.rs) 和 [回调入口](../../../tests/acceptance/tests/moderation_protocol/media/video/review/ingress.rs) 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 逐库验证 9 种场景。包含重复与无效提示、未关联任务、限流和账户隔离、独立 Worker 和调度器、到期、任务重号、墓碑、写入前替换、版本重试、重试时过期及上游退避。核对真实私有版本、请求次数和签名，不接受提示正文作为审核结论。以数据库时钟命中到期秒，检查实际闸门次数、状态、凭据和原文脱敏。
 
 旧入口 27/27，Rust 27/27。隔离 Nginx 1.31.11、回环端口和临时私有 CA，失败信任校验和正常 TLS，旧 SQLite 1/1，Rust 三库 3/3。移除 hive_hint_acceptance.py 与 hive_video_acceptance.py 后并行重跑 27/27。原清单余 78 个。macOS arm64、Rust 1.99.0 独立套件锁定全功能编译、格式与严格 Clippy、全仓最终检查通过。只访问隔离服务，未验真实供应商。
+
+### 迟到回调、在途查单和清理（2026-12-20）
+
+[association](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/mod.rs) 与 [purge](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/purge.rs) 验证独立 Worker 处理有签名的真实 HTTP 回调。查单响应暂停时关联通知，只提前一次调度，旧响应不能改写替换后的任务与租约。核对错误签名、迟到诊断和终态、清理权限、范围大小写、旧作业、墓碑阻止回滚、过期及限量清理。
+
+SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧、新各 9/9。私有 CA 的 Nginx 查单竞争旧入口用本机 mysql 和 psql 2/2，新入口含 SQLite 3/3；本机 SQL 客户端仅访问经标签、tmpfs、独立回环端口和 URL 核对的隔离容器。精简后再跑 9/9 和 SQLite 提前回调 1/1。原清单仍余 78 个，提前回调依赖的 Python 代码暂留。macOS arm64、Rust 1.99.0 独立套件全功能锁定编译、格式、严格 Clippy 与全仓最终检查通过。未验远程数据库与真实供应商。
