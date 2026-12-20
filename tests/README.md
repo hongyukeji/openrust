@@ -105,3 +105,13 @@
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test artisan_entry --test localization_resources --no-fail-fast
 ```
+
+### Search 和 Scout
+
+独立套件中的 `search_database` 从同一锁文件编译框架和 Scout，依次启动临时 MySQL 8.4 和 PostgreSQL 18。无需再手动查找三个测试二进制。缺少本地镜像、独立容器标识或回环数据库地址会失败。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test search_database -- --nocapture
+```
+
+每库核对框架搜索、模型写入及 Scout 的实际通过数，分别为 3、1、3 项和 6、1、3 项。Scout 串行执行，避免共享表的生命周期相互干扰。
