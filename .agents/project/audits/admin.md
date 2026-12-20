@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 资源详情、排序与跨页选择 {#record-grid}
+
+基线 `3dbe94cb1` 加本批。按 [WAI 表格模式](https://www.w3.org/WAI/ARIA/apg/patterns/table/) 和[对话框焦点规则](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)复用现有按钮与抽屉。390 像素宽的文章和主题列表原先要横向滚动到约 663、702 像素才能看到查看按钮。改用窄屏前置操作后，两者的按钮左边界均约 116 像素，点击区域约 47 × 44。跨断点后原焦点按钮卸载，已按表格实例及记录编号找回。
+
+- 守卫隔离源码 `target/tmp/admin-relations/host143`，工作流 `admin-rel-pages` 运行 `npm --prefix vendor/openrust-admin/resources/js run build`，`admin-forum-final` 运行 `cargo build --locked -p openrust --features admin,blog,cms,forum` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture`，均退出 0。后者另编译 Admin、Blog、Forum 组合，临时 SQLite，真实 Artisan 迁移和授予角色，Chromium 登录及两种资源通过 1/1。
+- ADM-UI.06，管理员在 1280 宽使用 Enter、空格和双击打开同一记录，390 宽点击触摸按钮。Esc 清除记录参数，保留搜索和分页，跨断点仍聚焦该记录。撤权后伪造链接与双击不读详情，直接请求 403。四模块制品另验行内编辑与回收站双击均不弹详情。
+- ADM-GR.03，ADM-GR.05，博客文章、论坛主题分别按 3、1、2 创建，按标题每页一条。三库、双进程实测正反序三页及他人作者范围为空，非法排序 422。Chromium 勾选第一、二页共两条，另一请求更新第一条，返回第一页仍带最初两个版本，批量删除 409，两个记录均可回读。改排序清空勾选。另以两进程验证冲突后提交正确版本，仅两条进入回收站。SQLite 与临时 MySQL、PostgreSQL 夹具分别退出 0。
+- `node docs/tests/check_content.mjs`、`npm --prefix docs run build` 及站点浏览器检查退出 0。根路径和 `/docs/` 各 7110 个导航锚点，三语五章两种宽度共 60 页。日志在 `target/tmp/admin-relations/` 下的 `ui192`、`compile192`、`links192`、`extra192-sqlite`、`sqlgridb192-*`、`docs192`。未验证实体触屏、读屏软件及其他浏览器。无 Rust 源码变更。
+
 ## 2026-12-20 博客后台导入与重复投递 {#sheet-worker}
 
 - S15、07.03、API.04。在 `fc4b1af1d` 隔离源码实现，复验合入的独立测试支持至 `913a84004`。保留同步接口和文件上限。借鉴[导入操作](https://filamentphp.com/docs/5.x/actions/import)的队列和进度设计，复用本仓 `Bus`、队列、私有上传盘、授权和资源事务。回执表随 Excel 迁移。源文件仅写私有盘，队列仅传账号、回执与尝试编号，执行时重读账号、角色、字段权限和文件摘要。每次重试使用原回执和新尝试号。整批一次提交，只有整批成功或失败计数，无逐行进度。
@@ -1927,7 +1936,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-UI.03 | 关闭右侧标签与最近收藏 | 待验 | 待核对实现和运行证据。 |
 | ADM-UI.04 | 刷新恢复标签 | 功能通过 | [`17b3af502` 实测](#tab-restoration) |
 | ADM-UI.05 | 页面进度及滚动还原 | 待验 | 待核对实现和运行证据。 |
-| ADM-UI.06 | 键盘与触屏详情 | 待验 | 待核对实现和运行证据。 |
+| ADM-UI.06 | 键盘与触屏详情 | 功能通过 | [`3dbe94cb1` 实测](#record-grid) |
 | ADM-UI.07 | 移动端与暗色全页 | 待验 | 待核对实现和运行证据。 |
 
 ### [FD 03.01 基础字段](../plans/admin.md#adm-fd-01)
@@ -1978,9 +1987,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | --- | --- | --- | --- |
 | ADM-GR.01 | 逐列条件组合 | 功能通过 | [`2f8770e10` 实测](#column-groups) |
 | ADM-GR.02 | 宽度保存 | 功能通过 | [`4c420d673` 实测](#column-widths) |
-| ADM-GR.03 | 可排序列与分页 | 待验 | 待核对实现和运行证据。 |
+| ADM-GR.03 | 可排序列与分页 | 功能通过 | [`3dbe94cb1` 实测](#record-grid) |
 | ADM-GR.04 | 独立列检索 | 功能通过 | [`7e31563b8` 实测](#individual-search) |
-| ADM-GR.05 | 跨页选择 | 待验 | 待核对实现和运行证据。 |
+| ADM-GR.05 | 跨页选择 | 功能通过 | [`3dbe94cb1` 实测](#record-grid) |
 | ADM-GR.06 | 行内修改 | 功能通过 | [`f43331e93` 实测](#inline-edit) |
 | ADM-GR.07 | 缩略图 | 功能通过 | [`e58a357bf` 实测](#grid-thumbnail) |
 | ADM-GR.08 | 软删恢复及彻底删除 | 功能通过 | [`766dcf0e2` 实测](#resource-trash) |

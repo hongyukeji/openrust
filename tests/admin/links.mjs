@@ -9,7 +9,7 @@ assert.equal(new URL(origin).hostname, '127.0.0.1')
 const browser = await chromium.launch()
 const db = new DatabaseSync(database)
 try {
-    const context = await browser.newContext({locale:'en-US'})
+    const context = await browser.newContext({locale:'en-US',hasTouch:true})
     const api = origin + '/api/admin/v1/'
     const session = await context.request.get(api+'session')
     const login = await context.request.post(api+'login', {
@@ -47,6 +47,52 @@ try {
                               'edit='+id+'&record=2','edit=new&edit='+id,'edit=9007199254740993']) {
             await listOnly(query)
         }
+        const row = page.locator(`tr[data-row-key="${id}"]`)
+        const view = row.getByRole('button',{name:'View',exact:true})
+        async function verifyDetail(resize = false) {
+            const dialog = page.getByRole('dialog')
+            await dialog.getByText('Link body',{exact:true}).first().waitFor()
+            assert.equal(new URL(page.url()).searchParams.get('record'),id)
+            if (resize) {
+                await page.setViewportSize({width:390,height:900})
+                await page.waitForFunction(() => {
+                    const view = document.querySelector('tr[data-row-key] button[title^="View #"]')
+                    return view && !view.closest('td').innerText.includes('Edit')
+                })
+            }
+            await page.keyboard.press('Escape')
+            await dialog.waitFor({state:'hidden'})
+            const params = new URL(page.url()).searchParams
+            assert.equal(params.get('search'),'Link')
+            assert(!params.has('record'))
+        }
+        await page.goto(list)
+        await view.waitFor()
+        for (const size of [1280,390]) {
+            await page.setViewportSize({width:size,height:900})
+            if (size===390) {
+                await page.waitForFunction(() => {
+                    const button = document.querySelector('tr[data-row-key] button[title^="View #"]')
+                    const rect = button?.getBoundingClientRect()
+                    return rect && rect.left>=0 && rect.right<=innerWidth && rect.height>=44 && rect.width>=44
+                })
+                await view.tap()
+                await verifyDetail()
+            } else {
+                await row.locator('td').filter({has:page.getByRole('button',{name:'Edit',exact:true})})
+                    .getByRole('button',{name:'View',exact:true}).waitFor()
+                for (const key of ['Enter','Space']) {
+                    await view.press(key)
+                    await verifyDetail(key==='Space')
+                    await page.waitForFunction(() => document.activeElement?.title?.startsWith('View #'))
+                    assert(await view.evaluate(button=>button===document.activeElement))
+                }
+                await page.setViewportSize({width:1280,height:900})
+                await row.getByText('Link test',{exact:true}).first().dblclick()
+                await verifyDetail()
+            }
+        }
+        await page.setViewportSize({width,height:900})
         await page.goto(list+'record='+id)
         await page.getByRole('dialog').getByText('Link body',{exact:true}).first().waitFor()
         await page.keyboard.press('Escape')
@@ -55,12 +101,16 @@ try {
         await page.goto(list+'edit='+id)
         await page.locator('input#title').waitFor()
         assert.equal(await page.locator('input#title').inputValue(),'Link test')
+        await checkPages(context,page,api,resource,headers,data,origin)
         const drop = db.prepare("DELETE FROM admin_role_permissions WHERE role_id=(SELECT id FROM admin_roles WHERE name='administrator') AND ability=?")
         for (const permission of ['update','create','view']) {
             assert.equal(drop.run(ability+'.'+permission).changes,1)
         }
         for (const query of ['edit='+id,'edit=new','record='+id]) await listOnly(query)
         assert.equal(await page.getByRole('button',{name:/^(New|Create|View|Edit)$/}).count(),0)
+        await row.getByText('Link test',{exact:true}).first().dblclick()
+        assert.deepEqual(edits,[])
+        assert.equal(await page.getByRole('dialog').count(),0)
         const denied = await context.request.patch(api+resource+'/'+id,{headers,data:{title:'Denied',versions:{[id]:1}}})
         assert.equal(denied.status(),403)
         assert.equal((await context.request.get(api+resource+'/'+id)).status(),403)
@@ -69,4 +119,44 @@ try {
 } finally {
     db.close()
     await browser.close()
+}
+
+// 每页一条。重新载入第一条时，保留勾选时的版本，避免替用户接受并发修改。
+async function checkPages(context,page,api,resource,headers,data,origin) {
+    const ids = {}
+    for (const n of [3,1,2]) {
+        const created = await context.request.post(api+resource,{headers,data:{...data,title:'Order'+n}})
+        assert.equal(created.status(),201)
+        ids[n]=(await created.json()).data.id
+    }
+    assert.equal((await context.request.get(api+resource+'?sort=password')).status(),422)
+    await page.setViewportSize({width:1280,height:900})
+    await page.goto(origin+'/admin/'+resource+'?locale=en&search=Order&per_page=1&sort=title')
+    const box = n => page.locator(`tr[data-row-key="${ids[n]}"]`).getByRole('checkbox')
+    const bulk = page.getByRole('button',{name:'Selected records'})
+    await box(1).check()
+    await page.locator('.ant-pagination-next button').click()
+    await box(2).check()
+    assert.match(await bulk.textContent(),/2 \/ 100/)
+    const changed = await context.request.patch(api+resource+'/'+ids[1],{
+        headers,data:{title:'Order1 revised',versions:{[ids[1]]:1}},
+    })
+    assert.equal(changed.status(),200)
+    await page.locator('.ant-pagination-prev button').click()
+    await page.getByText('Order1 revised',{exact:true}).first().waitFor()
+    assert(await box(1).isChecked())
+    await bulk.click()
+    await page.getByRole('menuitem',{name:'Move to trash'}).click()
+    const failed = page.waitForResponse(r=>r.url().startsWith(api+resource+'/bulk/delete'))
+    await page.locator('.ant-modal-confirm:visible .ant-btn-primary').click()
+    const reply = await failed
+    assert.equal(reply.status(),409)
+    assert.deepEqual(reply.request().postDataJSON().versions,{[ids[1]]:1,[ids[2]]:1})
+    for (const n of [1,2]) assert.equal((await context.request.get(api+resource+'/'+ids[n])).status(),200)
+    await page.locator('th.ant-table-column-sort').first().click()
+    await box(3).waitFor()
+    assert(!await box(3).isChecked())
+    assert(await bulk.isDisabled())
+    assert.equal(new URL(page.url()).searchParams.get('sort'),'-title')
+    console.log(resource,'排序、分页、跨页勾选和版本冲突通过')
 }

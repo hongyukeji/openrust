@@ -312,6 +312,9 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .relation-trail {padding:4px 8px;overflow-wrap:anywhere}
 .relation-trail .ant-btn {height:auto;white-space:normal;text-align:start}
 
+@media (max-width:767px) {
+    .shell .page-body .resource-grid .ant-table-row .ant-btn-link {min-height:44px;min-width:44px}
+}
 .resource-grid .resizable-column {position:relative}
 .column-grip {position:absolute;inset-block:0;inset-inline-end:0;width:10px;cursor:col-resize;touch-action:none;user-select:none;z-index:2}
 .column-grip::before {content:'';position:absolute;inset-block:26%;inset-inline-end:2px;border-inline-end:2px solid var(--line)}

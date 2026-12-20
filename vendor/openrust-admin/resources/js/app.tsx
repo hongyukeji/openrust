@@ -360,6 +360,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         const column = schema.version_column
         return column ? {versions:Object.fromEntries(rows.map(row=>[row.id,row[column]]))} : {}
     }
+    const compactDetail = Grid.useBreakpoint().md === false
+    const viewPrefix = React.useId()
+    const detailTrigger = useRef<HTMLElement | undefined>(undefined)
     const trashAccess=schema.actions.includes('view_trashed')
     const trashed=new URLSearchParams(location.search).get('trash')==='1'
     const bulk = trashed?[]:schema.custom.filter(action => action.bulk)
@@ -532,7 +535,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         const option = f.options?.find(([key]) => key === value)
         return option ? fieldValue(f,option[1],<Tag color={f.colors?.[option[0]]||(f.options?.indexOf(option) ? 'success' : 'processing')}>{optionLabel(f,option[0],option[1])}</Tag>) : fieldValue(f,value)
     }
-    async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
+    async function open(mode: 'view' | 'edit' | 'create', item?: Row, trigger?: HTMLElement) {
         const serial=++opening.current
         if (!tree && mode !== 'view' && (schema.writable.some(name => field(name).kind === 'textarea') || matchMedia('(max-width: 767px)').matches)) {
             const url = new URL(location.href)
@@ -544,6 +547,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         try {
             const result = item && await request<Row>(`${resource}/${item.id}${mode==='view'?'?blocks=1':''}`)
             if(serial!==opening.current)return
+            detailTrigger.current = trigger
             showRecord(mode==='view'?item?.id:undefined)
             setFormRevision(v=>v+1)
             setPanel({mode,row:result?.data,related:result?.related,blocks:result?.blocks,history:result?.history})
@@ -859,6 +863,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             })]}
         })
     }
+    const viewRecord = (row: Row) => <Button type="link" id={viewPrefix+'-'+row.id} title={rowText.view+' #'+row.id}
+        onClick={event => open('view', row, event.currentTarget)}>{rowText.view}</Button>
+    if (compactDetail && can('view')) {
+        columns.unshift({
+            key: 'record-view', title: rowText.view, search: false, hideInSetting: true,
+            render: (_, row) => viewRecord(row),
+        })
+    }
     const detailActions = panel?.mode==='view'&&panel.row ? recordActions(panel.row) : []
     columns.push({ title: rowText.actions, valueType: 'option', fixed: tree?undefined:'end', render: (_, row) => trashed?<Space>
         {can('restore_deleted')&&<Button type="link" disabled={saving} onClick={()=>mutate(resource+'/'+row.id+'/restore','POST',versions([row]))}>{trashText.restore}</Button>}
@@ -873,7 +885,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             setSiblings(items)
         }}>{reorder}</Button>}
         {tree&&can('create')&&<Button type="link" onClick={()=>setPanel({mode:'create',parent:row.id})}>{treeText.addChild}</Button>}
-        {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
+        {!compactDetail && can('view') && viewRecord(row)}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
         {recordActions(row)}
         {can('delete') && <Popconfirm title={schema.soft_deletes?trashText.discard+' · #'+row.id:rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE',schema.version_column?versions([row]):undefined)}>
@@ -894,7 +906,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             rowSelection={bulk.length ? {selectedRowKeys:selection,preserveSelectedRowKeys:true,onChange:selectRows,
                 getCheckboxProps:row=>({disabled:saving||(!selection.includes(row.id)&&!bulk.some(a=>applicable(a,row)))||(selection.length>=selectionLimit&&!selection.includes(row.id))})} : false}
             onChange={(...change)=>{if(change[3].action!=='paginate')setSelection([])}}
-            onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label,[role=button]'))open('view',row)}})}
+            onRow={row=>({onDoubleClick: event => {
+                const target = event.target
+                if (!can('view') || !(target instanceof Element) || !event.currentTarget.contains(target)) return
+                if (target.closest('button,input,a,label,textarea,select,[role=button],[role=switch],[contenteditable=true]')) return
+                void open('view', row)
+            }})}
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
             pagination={tree?false:{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
             expandable={tree?{expandedRowKeys:expanded,onExpandedRowsChange:keys=>setExpanded([...keys])}:can('view')?{
@@ -1013,6 +1030,13 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             if(dirty.current)modal.confirm({title:discardMessage,onOk:discard})
             else discard()
         }}
+            afterOpenChange={visible => {
+                if (visible) return
+                const trigger = detailTrigger.current
+                detailTrigger.current = undefined
+                // 跨断点后原按钮已经卸载，抽屉默认的焦点恢复找不到新位置。
+                if (trigger && !trigger.isConnected) document.getElementById(trigger.id)?.focus()
+            }}
             footer={detailActions.length ? <Space wrap>{detailActions}</Space> : null}
             title={panel && rowText[panel.mode]}>
             {panel?.mode === 'view' ? <>{details(panel.row,panel.related)}{slot('detail')}
