@@ -70,21 +70,47 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
 export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
-export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@mail':'settings','@parameters':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@mail':'settings','@parameters':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'','@preferences':'','@profile':'','@password':'','@overview':''}
 
 panels['@devices']=''
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
-export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:string,managesScopes=false) {
+export function branchKey(group:string, path:string[]){
+    return 'branch:'+JSON.stringify([group,...path])
+}
+
+// 目录按第一个可见子项的位置出现。菜单和编辑器使用同一套分组规则。
+export function branches<T>(group:string, items:MenuItem[], leaf:(item:MenuItem)=>T,
+    folder:(key:string,name:string,children:T[],members:MenuItem[])=>T,path:string[]=[]):T[]{
+    const ordered:(MenuItem|string)[]=[]
+    const byName=new Map<string,MenuItem[]>()
+    for(const item of items){
+        const child=item.subgroups?.[path.length]
+        if(!child){ordered.push(item);continue}
+        if(!byName.has(child)){byName.set(child,[]);ordered.push(child)}
+        byName.get(child)!.push(item)
+    }
+    return ordered.map(entry=>{
+        if(typeof entry!=='string')return leaf(entry)
+        const members=byName.get(entry)!
+        const next=[...path,entry]
+        return folder(branchKey(group,next),entry,branches(group,members,leaf,folder,next),members)
+    })
+}
+
+export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:string,managesScopes=false,personalActivity=false) {
     const list:MenuItem[]=[{resource:'@overview',label:overview,group:text.home}]
     const names:Record<string,string>={organization:departments,menus,settings,media,notifications}
     for(const item of items){
         const key=item.resource
+        const opts=item.options
+        if(opts?.disabled||opts?.hidden||(opts?.ability&&!abilities.includes(opts.ability)))continue
+        const localized=opts?.labels?.[language]
         const group=groupOf(item)
-        const add=(resource:string,label:string)=>list.push({resource,label,group})
+        const add=(resource:string,label:string)=>list.push({resource,label:resource===key?localized??label:label,group,subgroups:item.subgroups,options:resource===key?opts:undefined})
         const label=item.personal_tasks&&item.label==='待办事项'?taskText.name:menuLabel(key,item.label)
         if(item.personal||key==='notifications'){
-            list.push({...item,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
+            list.push({...item,label:localized??(key==='notifications'&&label===sections.notifications?notifications:label),group:text.profile,personal:true})
         } else if(key==='settings'){
             if(abilities.includes('admin.settings.ui_mail.view')||abilities.includes('admin.settings.ui_sms.view'))add('@mail',language==='zh-Hans'?'邮件与短信':language==='zh-Hant'?'郵件與簡訊':'Mail & SMS')
             add('@parameters',language==='zh-Hans'?'参数配置':language==='zh-Hant'?'參數設定':'Parameters')
@@ -105,7 +131,6 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
             add('@positions',positions);add('@assignments',directoryText.assignments)
         } else {
             if(key==='audit'){
-                list.push({resource:'@recent',label:ui.recent,group:text.profile,personal:true})
                 add('@logins',ui.logins)
             }
             const standard=key==='menus'?sections.menu:sections[key as keyof typeof sections]
@@ -118,6 +143,7 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
     }
     list.push(...inspectors.filter(i=>abilities.includes(i.ability)))
     list.push({resource:'@profile',label:personalInfo,group:text.profile,personal:true})
+    if(personalActivity)list.push({resource:'@recent',label:ui.recent,group:text.profile,personal:true})
     if(passwordPath)list.push({resource:'@password',label:changePassword,group:text.profile,personal:true})
     if(passwordPath==='me/password')list.push({resource:'@devices',label:language==='zh-Hans'?'登录设备':language==='zh-Hant'?'登入裝置':'Signed-in devices',group:text.profile,personal:true})
     list.push({resource:'@preferences',label:preferences,group:text.profile,personal:true})

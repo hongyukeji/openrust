@@ -108,7 +108,7 @@ def race_updates(client, peer, path, changes, success, method='PUT', rejected=40
     return changes[statuses.index(success)]
 
 
-def menu_conflicts(client, peer):
+def menu_conflicts(client, peer, sql):
     keys={'menus','media'}
     def current(actor):return [item for item in actor.call('menus')['data'] if item['resource'] in keys]
     before=current(client)
@@ -123,6 +123,61 @@ def menu_conflicts(client, peer):
     client.call('menus','PUT',dict(original=changed,items=before),204)
     assert current(peer)==before
     print('Concurrent menu save, stale rejection and partial snapshot validation PASS')
+    nested=[dict(it,group=g,subgroups=['同名','报表','年度']) for it,g in zip(before,['内容中心','资料中心'])]
+    client.call('menus','PUT',dict(original=before,items=nested),204)
+    assert current(peer)==nested
+    for path in [['同名','同名'],['1','2','3','4'],[''],[' 同名 ','同名'],['1'*101],['内容中心']]:
+        peer.call('menus','PUT',dict(items=[dict(nested[0],subgroups=path)]),422)
+        assert current(client)==nested
+    # 默认 TrimStrings 先规整目录名，不能在规整后产生重复路径。
+    peer.call('menus','PUT',dict(items=[dict(nested[0],subgroups=[' a '])]),204)
+    assert current(client)==[dict(nested[0],subgroups=['a']),nested[1]]
+    client.call('menus','PUT',dict(items=nested),204)
+    leaf=nested[0]
+    changed=dict(leaf,subgroups=['新子目录'])
+    client.call('menus','PUT',dict(original=[leaf],items=[changed]),204)
+    peer.call('menus','PUT',dict(original=[leaf],items=[leaf]),409)
+    assert current(peer)==[changed,nested[1]]
+    assert sql("SELECT COUNT(*) FROM admin_menus WHERE name='年度' AND resource IS NULL")==['1']
+    # 让根目录临时指向后代。读写须拒绝，不允许以截断的目录覆盖原树。
+    root,=sql("SELECT id FROM admin_menus WHERE name='资料中心' AND resource IS NULL")
+    child,=sql("SELECT id FROM admin_menus WHERE name='年度' AND resource IS NULL")
+    sql(f'UPDATE admin_menus SET parent_id={child} WHERE id={root}')
+    try:
+        client.call('menus',expected=409)
+        peer.call('menus','PUT',dict(items=before),409)
+    finally:
+        sql(f'UPDATE admin_menus SET parent_id=NULL WHERE id={root}')
+    assert current(peer)==[changed,nested[1]]
+    client.call('menus','PUT',dict(items=before),204)
+    assert current(peer)==before
+    assert sql("SELECT COUNT(*) FROM admin_menus WHERE name IN ('内容中心','资料中心','年度','新子目录') AND resource IS NULL")==['0']
+    print('Nested menus, namespaced folders, stale subpaths, partial save and cycle protection PASS',flush=True)
+    entry=next(item for item in before if item['resource']=='media')
+    editor=next(item for item in before if item['resource']=='menus')
+    for options in [dict(labels={'xx':'Invalid'}),dict(labels={'en':' '}),dict(icon='@raw'),dict(ability='unregistered'),dict(html='x')]:
+        client.call('menus','PUT',dict(items=[dict(entry,options=options)]),422)
+    for options in [dict(disabled=True),dict(hidden=True),dict(ability='admin.access')]:
+        client.call('menus','PUT',dict(items=[dict(editor,options=options)]),422)
+    admin,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    last=entry
+    for options,shown in [(dict(labels={'zh-Hans':'资源库','en':'Library'},icon='tags'),True),
+                          (dict(ability='admin.menus.manage'),False),(dict(hidden=True),False),(dict(disabled=True),False)]:
+        target=dict(entry,options=options)
+        client.call('menus','PUT',dict(original=[last],items=[target]),204)
+        peer.call('menus','PUT',dict(original=[last],items=[entry]),409)
+        assert target in current(peer)
+        sql(f"DELETE FROM admin_role_permissions WHERE role_id={admin} AND ability='admin.menus.manage'")
+        try:
+            assert (target in current(peer))==shown
+            peer.call('media')
+            peer.call('menus','PUT',dict(items=[entry]),403)
+        finally:
+            sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({admin},'admin.menus.manage')")
+        last=target
+    client.call('menus','PUT',dict(original=[last],items=[entry]),204)
+    assert sql("SELECT COUNT(*) FROM admin_menus WHERE options IS NOT NULL")==['0']
+    print('Menu visibility, localization, private gate, clear and direct authorization PASS',flush=True)
 
 
 def exported_grid(client, resource, query=''):
@@ -648,6 +703,10 @@ def check_draft_history(client, peer, sql):
     assert peer.call(path)['data']['revision']==2
     role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
     sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='admin.audit.view'")
+    peer.call('audit',expected=403)
+    owned=peer.call('me/activity?module=blog-articles')['data']['items']
+    actor=str(peer.call('me')['data']['id'])
+    assert owned and all(r['actor']==actor for r in owned)
     restricted=peer.call(path+'?blocks=1')
     assert 'history' not in restricted and restricted['blocks']==timeline
     sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'admin.audit.view')")
@@ -1297,6 +1356,27 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
     artisan('migrate','--force')
     assert expected.issubset(sql(tables))
     assert sql('SELECT type FROM notifications') == ['host']
+    # 单独回退本次新增的可空列，重放已有分组菜单的升级。只在本脚本隔离库执行。
+    migration='2026_12_20_000026_add_admin_menu_options'
+    steps,=sql(f"SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')")
+    assert int(steps)>0
+    rollback=['migrate:rollback','--force',f'--step={steps}',f'--path=vendor/openrust-admin/database/migrations/{migration}.rs']
+    artisan(*rollback)
+    assert not sql(f"SELECT migration FROM migrations WHERE migration='{migration}'")
+    sql("INSERT INTO admin_menus(name) VALUES('菜单升级测试')")
+    folder,=sql("SELECT id FROM admin_menus WHERE name='菜单升级测试'")
+    sql(f"INSERT INTO admin_menus(name,resource,parent_id,position) VALUES ('附件升级测试','media',{folder},8)")
+    artisan('migrate','--force')
+    artisan('migrate','--force')
+    assert sql(f"SELECT name FROM admin_menus WHERE resource='media' AND parent_id={folder} AND position=8 AND options IS NULL")==['附件升级测试']
+    sql('''UPDATE admin_menus SET options='{"hidden":true}' WHERE resource='media' ''')
+    blocked=subprocess.run([executable,'artisan',*rollback],cwd=root,env=env,capture_output=True,timeout=45)
+    assert blocked.returncode!=0 and '清空个性化显示选项' in (blocked.stdout+blocked.stderr).decode(),blocked
+    assert sql(f"SELECT migration FROM migrations WHERE migration='{migration}'")==[migration]
+    assert json.loads(sql("SELECT options FROM admin_menus WHERE resource='media'")[0])==dict(hidden=True)
+    sql("DELETE FROM admin_menus WHERE resource='media'")
+    sql(f"DELETE FROM admin_menus WHERE id={folder}")
+    print('Menu options upgrade, replay, guarded rollback and preserved parent PASS',flush=True)
     sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
     artisan('admin:user','1')
     sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
@@ -1314,6 +1394,15 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         assert logins and all(row['actor']=='1' and row['event']=='admin.api.login' for row in logins)
         assert logins[0]['status']==200
         assert not client.call('audit?actor=999999&event=admin.api.login')['data']['items']
+        assert client.call('me')['data']['personal_activity'] is True
+        for invalid in ['actor=2','actor=1','actor=','module=login.bad','module=','before=0','created_before=7&created_from=7']:
+            client.call('me/activity?'+invalid,expected=422)
+        start=logins[0]['created_at']//1000
+        query='me/activity?event=admin.api.login&status=200&module=login'
+        own=client.call(query+f'&created_from={start}&created_before={start+1}')['data']['items']
+        assert own[0]['id']==logins[0]['id'] and all(r['actor']=='1' and r['status']==200 for r in own),own
+        assert not client.call(query+'&created_from='+str(start+1))['data']['items']
+        assert not client.call(query.replace('module=login','module=media'))['data']['items']
         print('Actor and event audit filter on numeric IDs PASS')
         client.call('me/devices','DELETE',dict(device='0'*64,current_password='admin-session-fixture'),404)
         assert client.call('notifications')['data'] == []
@@ -1323,6 +1412,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         idle = Client(second, 'admin', '/api')
         client.call('me/other-sessions', 'DELETE', {'current_password':'admin-session-fixture'}, 204)
         other.call('me', expected=401)
+        other.call('me/activity',expected=401)
         idle.call('me', expected=401)
         Client(second, 'admin', '/api').call('me')
         assert 'admin.media.view' in client.call('me')['data']['abilities']
@@ -1331,7 +1421,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
                        password='admin-session-fixture', password_confirmation='admin-session-fixture')
         security = 'settings/ui_security'
         peer = Client(second, 'admin', '/api')
-        menu_conflicts(client, peer)
+        menu_conflicts(client, peer, sql)
         policy = client.call(security)['data']
         assert policy['values']['allow_registration']
         client.call(security,'PATCH',dict(original=policy['values'],revision=policy['revision'],values={'allow_registration':False}),204)
@@ -1480,6 +1570,14 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
         audit = client.call('audit?event=admin.api.organization.rename')['data']['items']
         assert sum(e.get('action')=='move_department' and e['ids']==[right] for e in audit)==2
         assert any(e['status']==409 for e in audit)
+        activity=client.call('me/activity?module=organization&status=409')['data']['items']
+        assert activity and all(r['actor']=='1' and r['status']==409 and r['event'].startswith('admin.api.organization.') for r in activity)
+        assert all(not {'department','destination','ids','user','mode','targets','results'}.intersection(r) for r in activity)
+        items=client.call('me/activity')['data']
+        assert len(items['items'])==20 and items['next']==items['items'][-1]['id']
+        tail=client.call(f"me/activity?before={items['next']}")['data']['items']
+        assert tail and all(item['id']<items['next'] and item['actor']=='1' for item in tail)
+        print('Personal activity cursor, status, module and safe projection PASS',flush=True)
         positions = 'organization/positions'
         job = create('positions',name='开发主管',department_id=dept,code=' Lead_IT ')
         current = f'{positions}/{job}'

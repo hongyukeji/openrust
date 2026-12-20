@@ -549,7 +549,12 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
             assert_eq!(row.try_get::<Option<i64>>("causer_id").unwrap(), actor);
             let properties: serde_json::Value =
                 serde_json::from_str(&row.try_get::<String>("properties").unwrap()).unwrap();
-            assert_eq!(properties, json!({"status":status}));
+            let expected = if actor.is_some() {
+                json!({"status":status,"module":event.split('.').next().unwrap()})
+            } else {
+                json!({"status":status})
+            };
+            assert_eq!(properties, expected);
         }
     }
     app.artisan(["migrate:rollback", "--force"])

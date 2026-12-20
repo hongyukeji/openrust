@@ -16,6 +16,10 @@ struct Item {
     label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     group: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    subgroups: Vec<String>,
+    #[serde(default, skip_serializing_if = "Options::empty")]
+    options: Options,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     personal: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -24,33 +28,193 @@ struct Item {
     dashboard_order: Option<u16>,
 }
 
+#[derive(Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+struct Options {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    labels: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ability: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    hidden: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    disabled: bool,
+}
+
+impl Options {
+    fn empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn check(&self, resource: &str, names: &BTreeSet<String>) -> Result<(), HttpError> {
+        const LOCALES: [&str; 18] = [
+            "en", "zh-Hans", "zh-Hant", "ja", "ko", "fr", "de", "es", "pt", "it", "ru", "ar", "hi",
+            "id", "vi", "th", "tr", "nl",
+        ];
+        const ICONS: [&str; 12] = [
+            "articles",
+            "media",
+            "menus",
+            "settings",
+            "todos",
+            "tags",
+            "roles",
+            "audit",
+            "organization",
+            "notifications",
+            "briefing",
+            "history",
+        ];
+        if self.labels.iter().any(|(locale, name)| {
+            !LOCALES.contains(&locale.as_str())
+                || name.trim().is_empty()
+                || name.trim() != name
+                || name.chars().count() > 100
+        }) || self
+            .icon
+            .as_deref()
+            .is_some_and(|icon| !ICONS.contains(&icon))
+            || self
+                .ability
+                .as_ref()
+                .is_some_and(|name| !names.contains(name))
+        {
+            return Err(
+                openrust::abort_with(422, "请核对菜单语言、名称、图标和已登记的权限").into(),
+            );
+        }
+        if resource == "menus" && (self.hidden || self.disabled || self.ability.is_some()) {
+            return Err(openrust::abort_with(422, "菜单设置入口必须可用").into());
+        }
+        Ok(())
+    }
+
+    fn store(&self) -> Result<Value, HttpError> {
+        if self.empty() {
+            return Ok(Value::Null);
+        }
+        Ok(Value::Text(
+            serde_json::to_string(self).map_err(|_| openrust::abort(500))?,
+        ))
+    }
+}
+
+const MAX_DEPTH: usize = 4;
+
+#[derive(PartialEq)]
+struct Placement<'a> {
+    resource: &'a str,
+    label: &'a str,
+    group: Option<&'a str>,
+    subgroups: &'a [String],
+    options: &'a Options,
+}
+
+impl Item {
+    fn placement(&self) -> Placement<'_> {
+        Placement {
+            resource: &self.resource,
+            label: &self.label,
+            group: self.group.as_deref(),
+            subgroups: &self.subgroups,
+            options: &self.options,
+        }
+    }
+
+    fn path(&self) -> impl Iterator<Item = &String> {
+        self.group.iter().chain(&self.subgroups)
+    }
+
+    fn validate_path(&self) -> Result<(), HttpError> {
+        let mut seen = BTreeSet::new();
+        if (!self.subgroups.is_empty() && self.group.is_none())
+            || self.subgroups.len() >= MAX_DEPTH
+            || self.path().any(|name| {
+                name.trim().is_empty()
+                    || name.trim() != name
+                    || name.chars().count() > 100
+                    || !seen.insert(name)
+            })
+        {
+            return Err(openrust::abort_with(
+                422,
+                "菜单目录最多四级，名称不能为空、重复或带有首尾空格",
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
+
+// 按目录编号回溯。资源和父目录的写入顺序无关，子目录可在不同路径下同名。
+fn paths(rows: &[openrust::database::Row]) -> Result<BTreeMap<i64, Vec<String>>, HttpError> {
+    let mut parents = BTreeMap::new();
+    for row in rows {
+        if row.try_get::<Option<String>>("resource")?.is_none() {
+            parents.insert(
+                row.try_get::<i64>("id")?,
+                (
+                    row.try_get::<Option<i64>>("parent_id")?,
+                    row.try_get::<String>("name")?,
+                ),
+            );
+        }
+    }
+    let mut result = BTreeMap::new();
+    for id in parents.keys() {
+        let mut current = Some(*id);
+        let mut path = Vec::new();
+        while let Some(key) = current {
+            if path.len() >= MAX_DEPTH {
+                return Err(openrust::abort_with(409, "菜单目录存在循环或层级超限").into());
+            }
+            let (parent, name) = parents
+                .get(&key)
+                .ok_or_else(|| openrust::abort_with(409, "菜单上级目录不存在"))?;
+            path.push(name.clone());
+            current = *parent;
+        }
+        path.reverse();
+        result.insert(*id, path);
+    }
+    Ok(result)
+}
+
 fn project(
     registry: &crate::panel::Registry,
     mut remaining: BTreeMap<String, String>,
     rows: &[openrust::database::Row],
 ) -> Result<Vec<Item>, HttpError> {
-    let mut groups = BTreeMap::new();
+    let folders = paths(rows)?;
     let mut items = Vec::new();
     for row in rows {
-        let label = row.try_get::<String>("name")?;
-        match row.try_get::<Option<String>>("resource")? {
-            None => {
-                groups.insert(row.try_get::<i64>("id")?, label);
-            }
-            Some(resource) if remaining.remove(&resource).is_some() => {
-                let group = row
-                    .try_get::<Option<i64>>("parent_id")?
-                    .and_then(|id| groups.get(&id).cloned());
-                items.push(Item {
-                    dashboard_order: registry.menu_defaults(&resource).1,
-                    resource,
-                    label,
-                    group,
-                    personal: false,
-                    personal_tasks: false,
-                });
-            }
-            _ => {}
+        if let Some(resource) = row.try_get::<Option<String>>("resource")?
+            && remaining.remove(&resource).is_some()
+        {
+            let path = match row.try_get::<Option<i64>>("parent_id")? {
+                None => &[][..],
+                Some(id) => folders
+                    .get(&id)
+                    .ok_or_else(|| openrust::abort_with(409, "菜单目录不存在"))?
+                    .as_slice(),
+            };
+            items.push(Item {
+                dashboard_order: registry.menu_defaults(&resource).1,
+                resource,
+                label: row.try_get::<String>("name")?,
+                group: path.first().cloned(),
+                options: row
+                    .try_get::<Option<String>>("options")?
+                    .map(|raw| serde_json::from_str(&raw))
+                    .transpose()
+                    .map_err(|_| openrust::abort_with(409, "菜单显示选项无法读取"))?
+                    .unwrap_or_default(),
+                subgroups: path.iter().skip(1).cloned().collect(),
+                personal: false,
+                personal_tasks: false,
+            });
         }
     }
     items.extend(remaining.into_iter().map(|(resource, label)| {
@@ -59,6 +223,8 @@ fn project(
             resource,
             label,
             group: group.map(str::to_owned),
+            subgroups: Vec::new(),
+            options: Options::default(),
             dashboard_order,
             personal: false,
             personal_tasks: false,
@@ -89,6 +255,25 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                         .as_array()
                         .is_some_and(|keys| keys.iter().any(|key| key == &item.resource)));
         }
+        // 管理者须能找回已停用的入口。额外能力只缩小菜单范围，目标请求仍独立授权。
+        if items.iter().any(|i| !i.options.empty()) {
+            let gate = openrust::support::facades::Gate::for_request(request).await?;
+            if !gate.allows("admin.menus.manage", &[]).await? {
+                let mut filtered = Vec::new();
+                for item in items {
+                    if item.options.disabled || item.options.hidden {
+                        continue;
+                    }
+                    if let Some(key) = &item.options.ability
+                        && !gate.allows(key, &[]).await?
+                    {
+                        continue;
+                    }
+                    filtered.push(item);
+                }
+                items = filtered;
+            }
+        }
         Response::json(StatusCode::OK, ApiResult::success(items))
     })
 }
@@ -111,11 +296,15 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let items = serde_json::from_value::<Vec<Item>>(body["items"].clone())
             .map_err(|_| openrust::abort(422))?;
         let allowed = visible(request).await?;
+        let registry = App::make::<crate::panel::Registry>().await?;
+        let names = registry.names();
         let mut seen = BTreeSet::new();
         for item in &items {
             if !allowed.contains_key(&item.resource) {
                 return Err(openrust::abort(403).into());
             }
+            item.validate_path()?;
+            item.options.check(&item.resource, &names)?;
             if !seen.insert(item.resource.as_str()) || item.label.trim().is_empty() {
                 return Err(openrust::abort(422).into());
             }
@@ -152,32 +341,43 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .get_rows()
             .await?;
         if let Some(before) = original {
-            let registry = App::make::<crate::panel::Registry>().await?;
             let current = project(&registry, allowed, &existing)?;
             let visible = current
                 .iter()
                 .filter(|item| seen.contains(item.resource.as_str()));
-            fn placement(item: &Item) -> (&str, &str, Option<&str>) {
-                (&item.resource, &item.label, item.group.as_deref())
-            }
-            if !visible.map(placement).eq(before.iter().map(placement)) {
+            if !visible
+                .map(Item::placement)
+                .eq(before.iter().map(Item::placement))
+            {
                 return Err(openrust::abort_with(409, "菜单已变化，请重新载入后核对").into());
             }
         }
-        let mut groups = BTreeMap::new();
+        let folders = paths(&existing)?;
+        let mut groups: BTreeMap<Vec<String>, i64> = folders
+            .iter()
+            .map(|(id, path)| (path.clone(), *id))
+            .collect();
+        if groups.len() != folders.len() {
+            return Err(openrust::abort_with(409, "同一路径存在重复菜单目录").into());
+        }
         let mut replaced = Vec::new();
         let mut used = BTreeSet::new();
         for row in existing {
             let id = row.try_get::<i64>("id")?;
             match row.try_get::<Option<String>>("resource")? {
-                None => {
-                    groups.insert(row.try_get::<String>("name")?, id);
-                }
+                None => {}
                 Some(resource) if seen.contains(resource.as_str()) => {
                     replaced.push(id);
                 }
                 _ => {
-                    used.extend(row.try_get::<Option<i64>>("parent_id")?);
+                    if let Some(parent) = row.try_get::<Option<i64>>("parent_id")? {
+                        let path = folders
+                            .get(&parent)
+                            .ok_or_else(|| openrust::abort_with(409, "菜单目录不存在"))?;
+                        for depth in 1..=path.len() {
+                            used.insert(groups[&path[..depth]]);
+                        }
+                    }
                 }
             }
         }
@@ -190,20 +390,22 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let mut rows = Vec::new();
         for (index, item) in items.iter().enumerate() {
             let mut parent_id = Value::Null;
-            if let Some(group) = item
-                .group
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                let parent = if let Some(id) = groups.get(group) {
+            let mut path = Vec::new();
+            for group in item.path() {
+                path.push(group.clone());
+                let parent = if let Some(id) = groups.get(&path) {
                     *id
                 } else {
                     let id = tx
                         .table("admin_menus")
-                        .insert_get_id(Values::new().set("name", group.to_owned()), "id")
+                        .insert_get_id(
+                            Values::new()
+                                .set("name", group.clone())
+                                .set("parent_id", parent_id),
+                            "id",
+                        )
                         .await?;
-                    groups.insert(group.to_owned(), id);
+                    groups.insert(path.clone(), id);
                     id
                 };
                 used.insert(parent);
@@ -212,6 +414,7 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             rows.push(BTreeMap::from([
                 ("resource".into(), item.resource.clone().into()),
                 ("name".into(), item.label.trim().into()),
+                ("options".into(), item.options.store()?),
                 ("position".into(), (index as i64 + 1).into()),
                 ("parent_id".into(), parent_id),
             ]));

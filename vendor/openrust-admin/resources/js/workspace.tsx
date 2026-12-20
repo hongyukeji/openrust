@@ -74,7 +74,8 @@ export function Icon({name}:{name:string}) {
     const Glyph = Object.hasOwn(icons,name) ? icons[name] : AppstoreOutlined
     return <Glyph/>
 }
-export type MenuItem = {resource:string;dashboard_order?:number;label:string;group?:string;personal?:boolean;personal_tasks?:boolean}
+export type MenuOptions={labels?:Record<string,string>;icon?:string;hidden?:boolean;disabled?:boolean;ability?:string}
+export type MenuItem = {resource:string;options?:MenuOptions;dashboard_order?:number;label:string;group?:string;subgroups?:string[];personal?:boolean;personal_tasks?:boolean}
 export type Notice = {id:string;title:string|null;body:string|null;created_at:string;unread:boolean}
 export function eventTitle(event:string, menus:MenuItem[]) {
     const parts = event.replace(/^admin\.api\./,'').split('.')
@@ -162,7 +163,7 @@ export function Toolbar({navigation,scope,current,onFavorites,link,navigate,unre
                     const saved=favorites.includes(m.resource)
                     const action=saved?labels.remove:labels.favorites
                     return <div className={m===active?'highlight':''} key={m.resource}>
-                        <a href={link(m.resource)} onClick={()=>setOpen(false)}><Icon name={m.resource}/>{m.label}<small>{m.group}</small></a>
+                        <a href={link(m.resource)} onClick={()=>setOpen(false)}><Icon name={m.options?.icon??m.resource}/>{m.label}<small>{m.group}</small></a>
                         {m.resource&&<Tooltip title={action}><Button type="text" aria-label={`${action} · ${m.label}`} aria-pressed={saved}
                             icon={saved?<StarFilled style={{color:'#e8a317'}}/>:<StarOutlined/>} onClick={()=>{
                                 saveFavorites(saved?favorites.filter(k=>k!==m.resource):[m.resource,...favorites]);setCursor(0)

@@ -15,6 +15,7 @@ import signal
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -742,6 +743,10 @@ def run(root, args):
                 guest=json.loads(request(api+'session'))['data']
                 response=json.loads(request(api+'login',200,dict(credentials,email='reader@example.test'),guest['csrf_token']))['data']
                 request(api+'audit?event=admin.api.login&actor=2',403)
+                request(api+'me/activity?actor=1',422)
+                personal=json.loads(request(api+'me/activity'))['data']['items']
+                assert personal and all(r['actor']=='2' for r in personal)
+                assert any(r['event']=='admin.api.login' for r in personal)
                 if args.database_sessions:
                     with closing(sqlite3.connect(db)) as connection, connection:
                         assert connection.execute("UPDATE sessions SET user_id=2,user_agent='foreign device' WHERE user_id=1").rowcount==1
@@ -1348,7 +1353,7 @@ def run(root, args):
                 search_menu=tree.get_by_placeholder('Search name, group or resource key')
                 search_menu.fill('media')
                 tree.locator('.ant-tree-title').last.click()
-                expect(tree.locator('form input[readonly]')).to_have_value('media')
+                expect(tree.locator('form input.ant-input[readonly]')).to_have_value('media')
                 name_field=tree.locator('form input.ant-input').nth(1)
                 name_field.fill('Draft media')
                 menu_path=api+'menus'
@@ -1361,7 +1366,29 @@ def run(root, args):
                 expect(name_field).to_have_value('Draft media')
                 tree.get_by_role('button',name='Discard draft and reload').click()
                 expect(tree.locator('.ant-tree')).to_contain_text('Remote media')
-                request(menu_path,204,dict(original=[remote_menu],items=[original]),csrf,'PUT')
+                search_menu.fill('media')
+                tree.locator('.ant-tree-title').last.click()
+                group=tree.locator('form .ant-select-auto-complete input')
+                group.fill('Media library')
+                tree.get_by_role('textbox',name='Localized label',exact=True).fill('Media sources')
+                tree.get_by_role('combobox',name='Icon',exact=True).click()
+                page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter(has_text='tags').first.click()
+                levels=tree.get_by_role('combobox',name='Subfolders (up to 3, press Enter to add)')
+                for folder in ['Publishing','Downloads']:
+                    levels.fill(folder)
+                    levels.press('Enter')
+                with page.expect_response(lambda r:r.url.endswith('/menus') and r.request.method=='PUT') as nested:
+                    tree.locator('button[type=submit]').click()
+                assert nested.value.status==204,nested.value.text()
+                updated=next(x for x in json.loads(request(menu_path))['data'] if x['resource']=='media')
+                assert updated==dict(remote_menu,group='Media library',subgroups=['Publishing','Downloads'],options=dict(labels={'en':'Media sources'},icon='tags')),updated
+                page.goto(base+'/admin/media')
+                menus=page.locator('aside.rail')
+                expect(menus.get_by_role('link',name='Media sources',exact=True)).to_be_visible()
+                expect(menus.locator('li.ant-menu-item-selected .anticon-tags')).to_have_count(1)
+                for name in ['Media library','Publishing','Downloads']:
+                    expect(menus.locator('.ant-menu-submenu-selected > .ant-menu-submenu-title').filter(has_text=name)).to_have_count(1)
+                request(menu_path,204,dict(original=[updated],items=[original]),csrf,'PUT')
                 page.goto(base+'/admin?tab=page-U02')
                 expect(page.locator('.user-groups')).to_be_visible()
                 rail=page.locator('aside.rail')
@@ -1790,6 +1817,21 @@ def run(root, args):
                 assert json.loads(request(website))['data']['values']==initial
                 request(public,404)
                 if not args.fortify:
+                    for width in [390,1440]:
+                        page.set_viewport_size({'width':width,'height':900})
+                        with page.expect_response(lambda r:'/me/activity?' in r.url and r.status==200) as result:
+                            page.goto(base+'/admin?tab=recent')
+                        assert 'actor=' not in result.value.url
+                        recent=page.locator('.ant-card[aria-label="Recent activity"]')
+                        expect(recent.locator('input#actor')).to_have_count(0)
+                        expect(recent.get_by_role('combobox',name='Module')).to_be_attached()
+                        recent.get_by_role('button',name='View',exact=True).first.click(timeout=8000)
+                        details=page.get_by_role('dialog')
+                        expect(details).to_contain_text('Device platform')
+                        expect(details).to_contain_text('Linux' if sys.platform.startswith('linux') else 'Macintosh' if sys.platform=='darwin' else 'Windows')
+                        page.keyboard.press('Escape')
+                        expect(details).to_be_hidden()
+                        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                     page.goto(base+'/admin?tab=profile')
                     editor=page.locator('.avatar-editor')
                     editor.get_by_role('button',name='Change avatar').click()

@@ -76,7 +76,7 @@ async fn provider_login(request: &mut Request, next: BorrowedNext<'_>) -> Respon
         && let Some(actor) = identity(request).await
         && crate::session::allowed(request).await.unwrap_or(false)
     {
-        let properties = json!({"action":"socialite", "ip":request.get_client_ip(), "status":response.status().as_u16()});
+        let properties = json!({"action":"socialite","platform":platform(request), "ip":request.get_client_ip(), "status":response.status().as_u16()});
         if record("admin.api.login", Some(actor), properties)
             .await
             .is_err()
@@ -127,7 +127,7 @@ impl Middleware for HostAudit {
             {
                 return Ok(response);
             }
-            let mut properties = json!({"action":action,"status":response.status().as_u16()});
+            let mut properties = json!({"action":action,"platform":platform(request),"status":response.status().as_u16()});
             if login {
                 properties["ip"] = json!(request.get_client_ip());
             }
@@ -157,6 +157,14 @@ pub struct ScopeInfo(pub String, pub String);
 #[derive(Clone)]
 pub struct OperationResults(pub Vec<(String, &'static str)>);
 
+// 只存客户端自报的平台大类，不保留原始设备字符串或版本号。
+fn platform(request: &Request) -> Option<&'static str> {
+    let ua = request.user_agent()?;
+    ["Android", "iPhone", "iPad", "Windows", "Macintosh", "Linux"]
+        .into_iter()
+        .find(|name| ua.contains(name))
+}
+
 async fn identity(request: &mut Request) -> Option<String> {
     match openrust::auth::user_id(request).await.ok()??.0 {
         Value::Number(id) => Some(id.to_string()),
@@ -178,7 +186,7 @@ impl Middleware for Audit {
             let route = request.route_name().unwrap_or("admin.api").to_owned();
             let login = route == "admin.api.login";
             let mut actor = if login { None } else { identity(request).await };
-            let mut properties = json!({});
+            let mut properties = json!({"platform":platform(request)});
             if login && let Some(ip) = request.get_client_ip() {
                 properties["ip"] = json!(ip);
             }
@@ -261,8 +269,21 @@ pub(crate) async fn password_reset(user: i64) -> openrust_activitylog::Result<()
 async fn record(
     route: &str,
     actor: Option<String>,
-    properties: Value,
+    mut properties: Value,
 ) -> openrust_activitylog::Result<()> {
+    // 个人动态只为已识别的操作者建索引。匿名失败和无法识别的平台不附加设备信息。
+    if (actor.is_none() || properties["platform"].is_null())
+        && let Some(map) = properties.as_object_mut()
+    {
+        map.remove("platform");
+    }
+    if actor.is_some()
+        && let Some(module) = route
+            .strip_prefix("admin.api.")
+            .and_then(|name| name.split('.').next())
+    {
+        properties["module"] = json!(module);
+    }
     let mut logger =
         Activitylog::logger().map_err(|_| openrust_activitylog::Error::InvalidConfiguration)?;
     if let Some(id) = actor {
@@ -293,6 +314,14 @@ fn time_bound(request: &Request, name: &str) -> Result<Option<i64>, HttpError> {
 }
 
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    list(request, false)
+}
+
+pub(crate) fn personal(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    list(request, true)
+}
+
+fn list(request: &mut Request, personal: bool) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut query = Activitylog::repository()?.query().in_log("admin");
         let from = time_bound(request, "created_from")?;
@@ -322,6 +351,20 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .where_property_contains("status", json!(status))
                 .map_err(|_| openrust::abort(422))?;
         }
+        if personal && let Some(value) = request.query(Some("module"))? {
+            let module = value
+                .as_str()
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 128
+                        && s.bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+                })
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query
+                .where_property_contains("module", json!(module))
+                .map_err(|_| openrust::abort(422))?;
+        }
         if let Some(value) = request.query(Some("event"))? {
             let event = value
                 .as_str()
@@ -335,7 +378,20 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .ok_or_else(|| openrust::abort(422))?;
             query = query.for_event(event);
         }
-        if let Some(value) = request.query(Some("actor"))? {
+        let actor = request.query(Some("actor"))?;
+        if personal {
+            if actor.is_some() {
+                return Err(openrust::abort(422).into());
+            }
+            let id = openrust::auth::user_id(request)
+                .await?
+                .and_then(|(id, _)| id.as_i64())
+                .filter(|id| *id > 0)
+                .ok_or_else(|| openrust::abort(403))?;
+            query = query.caused_by(
+                &Subject::new("user", id.to_string()).map_err(|_| openrust::abort(403))?,
+            );
+        } else if let Some(value) = actor {
             let actor = value
                 .as_str()
                 .and_then(|s| s.parse::<u64>().ok())
@@ -364,7 +420,7 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         } else {
             None
         };
-        let items: Vec<_> = rows.into_iter().map(summary).collect();
+        let items: Vec<_> = rows.into_iter().map(|row| summary(row, personal)).collect();
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({"items":items,"next":next})),
@@ -408,7 +464,7 @@ pub async fn latest_logins(
     Ok(Some(logins))
 }
 
-fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
+fn summary(row: openrust_activitylog::ActivityRecord, personal: bool) -> Value {
     let ip = login_ip(&row);
     let mut item = json!({
         "id": row.id,
@@ -419,13 +475,27 @@ fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
     if item["event"] == "admin.api.login" {
         item["ip"] = json!(ip);
     }
+    for name in ["status", "record"] {
+        if let Some(value) = row.properties[name].as_u64() {
+            item[name] = json!(value);
+        }
+    }
+    for key in ["resource", "action"] {
+        if let Some(value) = row.properties[key].as_str() {
+            item[key] = json!(value);
+        }
+    }
+    if personal {
+        if let Some(value) = row.properties["platform"].as_str() {
+            item["platform"] = json!(value);
+        }
+        return item;
+    }
     for name in [
-        "status",
         "revoked",
         "changed",
         "role",
         "user",
-        "record",
         "department",
         "position",
         "destination",
@@ -434,13 +504,8 @@ fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
             item[name] = json!(id);
         }
     }
-    if let Some(name) = row.properties["action"].as_str() {
-        item["action"] = json!(name);
-    }
-    for key in ["resource", "mode"] {
-        if let Some(value) = row.properties[key].as_str() {
-            item[key] = json!(value);
-        }
+    if let Some(value) = row.properties["mode"].as_str() {
+        item["mode"] = json!(value);
     }
     if let Some(results) = row.properties["results"].as_array() {
         let safe: Vec<_> = results

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 本人最近操作与多级菜单 {#personal-navigation}
+
+- P05、U05、02.03，基线 `b1fb164cf` 开发，与 `a0e38c12a` 的构建守卫改动整合。核对 [Activitylog 的操作者条件](https://spatie.be/docs/laravel-activitylog/v4/basic-usage/logging-activity)、[菜单模型](https://github.com/z-song/laravel-admin/blob/master/src/Auth/Database/Menu.php)、[导航分组](https://filamentphp.com/docs/5.x/navigation/overview)和 [Menu](https://ant.design/components/menu/)。复用 Activitylog、后台中间件、`admin_menus.parent_id` 与前端现有组件。不新增表或依赖。迁移 `2026_12_20_000026_add_admin_menu_options` 增加可空的 `admin_menus.options`。
+- `GET /me/activity` 与 `GET /audit` 共用时间、状态、事件和游标查询。前者限定登录人，拒绝 `actor`，提供按模块筛选和本人详情，不给全站审计权限。登录平台由客户端自报，日志仅存大类，未识别身份的登录失败沿用原有精简属性。菜单只接受资源键和至多四级目录路径，拒绝空名、重复和越界，上级缺失或成环返回 409；修改部分资源时保留其他路径的所有祖先。菜单图标、分语言标签、额外可见权限、隐藏与停用共用显示选项，目标接口照常鉴权。
+- `cargo build --locked --features admin,blog,forum`，`tests/admin_databases.py --require-modules` 通过 SQLite、MySQL 和 PostgreSQL，核验撤权、操作人隔离、翻页、组合过滤、升级保留父子路径、重复迁移、非空选项回退拒绝、TrimStrings 规整后目录重名、旧快照、越界、局部修改和成环回滚。`tests/admin_install.py` 验证无全站审计权的成员、390 和 1440 宽度本人详情及后台菜单子目录。`tests/admin_relations.py --api-binary` 复查纯 API 与内置端。前端类型和打包、两基址文档各 6948 链接、守卫 `--package openrust-admin` 全功能 62 通过 3 忽略、最小 49 通过 2 忽略，`--final-checks` 通过。日志在 `target/tmp/admin-relations/{b101-*,combined101,pure101,db101-*,install101,dual101,ui101,docs101}.log`。未验真实设备，外链、命名路由与更多自定义节点继续跟踪。
+
 ## 2026-12-20 独立工具表单、时区与批次通知 {#tool-notices}
 
 - 03.02、04.03、P07，基线 `4459a9b9f`。参考 [Filament 自定义页面](https://filamentphp.com/docs/5.x/navigation/custom-pages)、[表单组件](https://github.com/z-song/laravel-admin/blob/master/src/Widgets/Form.php)、[数据库通知](https://filamentphp.com/docs/5.x/notifications/database-notifications)和[框架的通知契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/notification.rs)。公开的 `Page::FORM` 复用动作的输入、校验器和页面区块。只读页面无提交接口。工具需查看及独立提交权，不建模型、表或新鉴权机制。

@@ -44,6 +44,10 @@ pub(crate) fn api(router: &mut Router) -> Result<(), RoutingError> {
             .get("/audit", panel::audit_index)
             .name("admin.api.audit")
             .can("admin.audit.view", &[]);
+        #[cfg(feature = "activitylog")]
+        router
+            .get("/me/activity", audit::personal)
+            .name("admin.api.me.activity");
         router.get("/me", panel::me).name("admin.api.me");
         router
             .get("/me/devices", panel::devices)
@@ -150,7 +154,7 @@ pub fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"id": id,"abilities":abilities,"permission_labels":labels,"manages_scopes":manages_scopes,"password_min":policy.password_min,"password_composition":policy.password_composition}),
+                json!({"id": id,"abilities":abilities,"permission_labels":labels,"personal_activity":cfg!(feature = "activitylog"),"manages_scopes":manages_scopes,"password_min":policy.password_min,"password_composition":policy.password_composition}),
             ),
         )
     })

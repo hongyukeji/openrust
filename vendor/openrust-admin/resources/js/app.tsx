@@ -6,7 +6,7 @@ import { UserGroups } from './groups'
 import { Dictionaries } from './dictionaries'
 import { DataScopes } from './scopes'
 import {pagePanels,resolveCatalog} from './catalog'
-import { accountText, nav, panels, navigationFor, Preferences, useAppearancePreference, usePreference, layoutOptions, type PreferencesState } from './navigation'
+import { accountText, nav, panels, navigationFor, branches, branchKey, Preferences, useAppearancePreference, usePreference, layoutOptions, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
@@ -1169,7 +1169,7 @@ function AccountMenu({user,passwordPath,items}:{user?:Account;passwordPath?:stri
     return <Dropdown classNames={{root:'account-menu'}} trigger={['click']} menu={{items:[
         {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{accountText.personalInfo}</a>},
         passwordPath?{key:'password',icon:<LockOutlined/>,label:<a href={pageUrl('@password')}>{accountText.changePassword}</a>}:null,
-        ...items.map(item=>({key:`personal:${item.resource}`,icon:item.resource==='@devices'?<DesktopOutlined/>:<Icon name={item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})),
+        ...items.map(item=>({key:`personal:${item.resource}`,icon:item.resource==='@devices'?<DesktopOutlined/>:<Icon name={item.options?.icon??item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})),
         {key:'preferences',icon:<SettingOutlined/>,label:<a href={pageUrl('@preferences')}>{nav.preferences}</a>},
         {type:'divider'},
         {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
@@ -1724,15 +1724,19 @@ function Settings({website=false,security=false,uploads=false,parameters=false,m
 
 type AuditEntry = {
     revoked?:number; changed?:number
-    id: number; event: string; actor: string | null; created_at: number; status?: number; ip?:string|null
+    id: number; event: string; actor: string | null; created_at: number; status?: number; ip?:string|null; platform?:string
     action?: string; ids?: number[]; record?: number; role?: number; user?: number; resource?:string; mode?:string
 }
 
 const [auditStart,auditEnd,auditApply,auditClear]=language==='zh-Hans'?['日志起日','日志止日','筛选','清除筛选']:language==='zh-Hant'?['記錄起日','記錄迄日','篩選','清除篩選']:['Logged from','Logged through','Apply filters','Clear filters']
-function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:string}) {
+function AuditLog({menus,resource}:{menus:MenuItem[];resource:string}) {
+    const personal=resource==='@recent'
+    const [detail,setDetail]=useState<AuditEntry>()
+    const [moduleLabel,deviceLabel]=language==='zh-Hans'?['模块','设备平台']:language==='zh-Hant'?['模組','裝置平台']:['Module','Device platform']
+    const source=menus.find(item=>item.resource&&item.resource===detail?.event.split('.')[2])
     const [event,setEvent]=useState(resource==='@logins'?'admin.api.login':'')
-    const [filters,setFilters]=useState<{start?:string;end?:string;status?:number;actor?:string}>({})
-    const actor=resource==='@recent'?String(user):filters.actor?.trim()
+    const [filters,setFilters]=useState<{start?:string;end?:string;status?:number;actor?:string;module?:string}>({})
+    const actor=personal?undefined:filters.actor?.trim()
     const [form]=Form.useForm()
     const [page, setPage] = useState<{ items: AuditEntry[]; next: number | null }>()
     const [history, setHistory] = useState<number[]>([])
@@ -1747,10 +1751,11 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
             if(before)query.set('before',String(before))
             if(event)query.set('event',event)
             if(actor)query.set('actor',actor)
+            if(personal&&filters.module)query.set('module',filters.module)
             if(filters.start)query.set('created_from',dayBoundary(filters.start))
             if(filters.end)query.set('created_before',dayBoundary(filters.end,true))
             if(filters.status!=null)query.set('status',String(filters.status))
-            const result = await request<{items:AuditEntry[]; next:number | null}>(`audit?${query}`)
+            const result = await request<{items:AuditEntry[]; next:number | null}>(`${personal?'me/activity':'audit'}?${query}`)
             setPage(result.data)
             setHistory(cursors)
         } catch (e) {
@@ -1763,6 +1768,8 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
         <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
     </Space>
         <Form form={form} layout="inline" disabled={loading} className="audit-filters" style={{rowGap:12,marginBottom:16}} onFinish={setFilters}>
+            {personal&&<Form.Item name="module"><Select allowClear aria-label={moduleLabel} placeholder={moduleLabel} style={{width:180}}
+                options={menus.filter(item=>/^[a-zA-Z0-9_-]+$/.test(item.resource)).map(item=>({label:item.label,value:item.resource}))}/></Form.Item>}
             {resource!=='@recent'&&<Form.Item name="actor"><Input allowClear aria-label={moduleText.actor} placeholder={moduleText.actor} style={{width:150}}/></Form.Item>}
             <Form.Item name="start" label={auditStart}><Input type="date" aria-label={auditStart}/></Form.Item>
             <Form.Item name="end" label={auditEnd}><Input type="date" aria-label={auditEnd}/></Form.Item>
@@ -1770,8 +1777,18 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
             <Space wrap><Button type="primary" htmlType="submit">{auditApply}</Button><Button onClick={()=>{form.resetFields();setFilters({})}}>{auditClear}</Button></Space>
         </Form>
         {error && <Alert type="error" title={error}/>}
+        {detail&&<Modal open title={eventTitle(detail.event,menus)} footer={null} onCancel={()=>setDetail(undefined)}>
+            <Descriptions column={1} size="small" bordered items={[
+                {key:'time',label:moduleText.time,children:new Date(detail.created_at).toLocaleString(language)},
+                {key:'device',label:deviceLabel,children:detail.platform??'—'},
+                {key:'status',label:moduleText.status,children:detail.status??'—'},
+                {key:'source',label:moduleLabel,children:source?<a href={pageUrl(source.resource)}>{source.label}</a>:detail.event},
+                {key:'target',label:moduleText.target,children:[detail.resource,detail.record,detail.action].filter(Boolean).join(' · ')||'—'},
+            ]}/>
+        </Modal>}
         <Table<AuditEntry> rowKey="id" dataSource={page?.items ?? []} loading={loading} pagination={false}
             scroll={{x:'max-content'}} columns={[
+                {title:rowText.view,hidden:!personal,render:(_,row)=><Button type="link" onClick={()=>setDetail(row)}>{rowText.view}</Button>},
                 {title:moduleText.time, dataIndex:'created_at', render: time => new Date(time).toLocaleString(language)},
                 {title:moduleText.actor, dataIndex:'actor', render: actor => actor ?? moduleText.anonymous},
                 {title:'IP',dataIndex:'ip',hidden:event!=='admin.api.login',render:ip=>ip?<bdi>{ip}</bdi>:'—'},
@@ -2343,6 +2360,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
     const [policy,setPolicy]=useState<PasswordPolicy>({password_min:6,password_composition:'length'})
+    const [personalActivity,setPersonalActivity]=useState(false)
     const [managesScopes,setManagesScopes]=useState(false)
     const [metadata,setMetadata]=useState<PermissionLabels>({})
     const [error, setError] = useState('')
@@ -2352,12 +2370,12 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     useEffect(() => {
         let active=true
         // 切页时后台复核权限，未返回前保持导航稳定。
-        Promise.all([request<MenuItem[]>('menus'),request<PasswordPolicy & {id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean}>('me')])
+        Promise.all([request<MenuItem[]>('menus'),request<PasswordPolicy & {id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean;personal_activity:boolean}>('me')])
             .then(([list,{data}])=>{
                 if(!active)return
                 if(user!==undefined && user!==data.id)return location.reload()
-                setManagesScopes(data.manages_scopes);setPolicy({password_min:data.password_min??6,password_composition:data.password_composition??'length'})
-                const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes)
+                setPersonalActivity(data.personal_activity);setManagesScopes(data.manages_scopes);setPolicy({password_min:data.password_min??6,password_composition:data.password_composition??'length'})
+                const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes,data.personal_activity)
                 const keys=new Set(allowed.map(item=>item.resource))
                 if(!pageStorage.current){
                     pageStorage.current='openrust.admin.grids.'+adminHome+'.'+data.id
@@ -2386,10 +2404,10 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
         window.addEventListener('popstate',restore)
         return ()=>window.removeEventListener('popstate',restore)
     }, [])
-    const navigation=navigationFor(menus??[],abilities??[],passwordPath,managesScopes)
+    const navigation=navigationFor(menus??[],abilities??[],passwordPath,managesScopes,personalActivity)
     const full=abilities?.includes('admin.menus.manage')===true
     const home={resource:'',label:nav.consoleLabel}
-    const directory=full?resolveCatalog([home,...navigation]):[]
+    const directory=full?resolveCatalog([home,...navigation.filter(item=>!item.subgroups?.length)]):[]
     const slots=directory.flatMap(g=>g.sections.flatMap(s=>s.pages))
     const slot=slots.find(p=>p.item.resource===resource)
     const target=slots.find(p=>p.key===resource)?.item.resource
@@ -2424,12 +2442,14 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
     const accountItems=navigation.filter(item=>item.personal&&!['@profile','@password','@preferences','notifications'].includes(item.resource))
     const placed=new Map(slots.map(p=>[p.item.resource,p.group]))
     const activeGroup=placed.get(resource)??(current?.personal?text.home:current?.group??text.home)
+    const subgroups=current?.personal?undefined:current?.subgroups
     const [expanded,setExpanded]=useState<string[]>([])
     React.useLayoutEffect(()=>{
         if(!menus||!abilities)return
-        const key=`group:${activeGroup}`
-        setExpanded(keys=>keys.includes(key)?keys:[...keys,key])
-    },[activeGroup,desktop,compact,!!menus,!!abilities])
+        const path=subgroups??[]
+        const required=[`group:${activeGroup}`,...path.map((_,i)=>branchKey(activeGroup,path.slice(0,i+1)))]
+        setExpanded(keys=>[...new Set([...keys,...required])])
+    },[activeGroup,subgroups,desktop,compact,!!menus,!!abilities])
     const groups=new Map<string,MenuItem[]>(full?[]:[[text.home,[home]]])
     for(const item of navigation){
         if(item.personal||placed.has(item.resource))continue
@@ -2437,15 +2457,17 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
         if(!groups.has(group))groups.set(group,[])
         groups.get(group)!.push(item)
     }
-    const link=(item:MenuItem)=>({key:item.resource||homeTab,icon:<Icon name={item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})
+    const link=(item:MenuItem)=>({key:item.resource||homeTab,icon:<Icon name={item.options?.icon??item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})
+    type Entry=NonNullable<MenuProps['items']>[number]
+    const nested=(group:string,rows:MenuItem[])=>branches<Entry>(group,rows,link,(key,label,children)=>({key,label,children}))
     const items=directory.map(g=>{
         const extra=groups.get(g.name)??[]
         groups.delete(g.name)
         const first=g.sections[0].pages[0].item
         const sections=g.sections.map(s=>({type:'group' as const,key:`section:${g.name}:${s.name}`,label:s.name,children:s.pages.map(p=>link(p.item))}))
-        return {key:`group:${g.name}`,icon:<Icon name={g.icon}/>,label:g.name,first:first?.resource,children:[...sections,...extra.map(link)]}
+        return {key:`group:${g.name}`,icon:<Icon name={g.icon}/>,label:g.name,first:first?.resource,children:[...sections,...nested(g.name,extra)]}
     })
-    for(const [group,children] of groups)items.push({key:`group:${group}`,icon:<Icon name={children[0].resource}/>,label:group,first:children[0].resource,children:children.map(link)})
+    for(const [group,children] of groups)items.push({key:`group:${group}`,icon:<Icon name={children[0].resource}/>,label:group,first:children[0].resource,children:nested(group,children)})
     const siteLayout=root.dataset.layout||'side'
     const mixed=desktop&&(override||siteLayout)==='mixed'
     const top=desktop&&(override||siteLayout)==='top'
@@ -2477,7 +2499,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} disabled={desktop&&user===undefined} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
                 {top||mixed?<Menu onClick={selectMenu} mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
-                ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(slot&&resource ? [{title:slot.section}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
+                ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(subgroups??[]).map(title=>({title})), ...(slot&&resource ? [{title:slot.section}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     {user!==undefined&&<Toolbar scope={`${adminHome}.${user}`} current={resource} onFavorites={setFavorites} navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>}
                     <AccountMenu user={profile} passwordPath={passwordPath} items={accountItems}/>
@@ -2488,8 +2510,8 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
-                abilities.includes('admin.audit.view') ? <AuditLog key={resource} menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
-                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
+                (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 (resource==='@dictionary-types'||resource==='@dictionary-items')&&abilities ? abilities.includes('admin.dictionaries.manage')?<Dictionaries entries={resource==='@dictionary-items'} request={request} link={pageUrl} navigate={navigate}/>:<Alert type="warning" title={directoryLabels.noAccess}/> :
@@ -2503,7 +2525,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory avatarUrl={avatarUrl} devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata} managesScopes={managesScopes}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
-                menus && abilities && user!==undefined ? <><Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/>{!resource&&<DashboardWidgets user={user} menus={menus}/>}</> : <Skeleton active/>}
+                menus && abilities && user!==undefined ? <><Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/>{!resource&&<DashboardWidgets user={user} menus={menus.filter(m=>navigation.some(i=>i.resource===m.resource))}/>}</> : <Skeleton active/>}
             </main>
             </PendingForms.Provider>
         </div>
