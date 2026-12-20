@@ -531,3 +531,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ## Admin OAuth
 
 沿用文章预览的 `ADMIN_PLAYWRIGHT_TEST`，通过 `./scripts/check --workflow admin-oauth --source target/tmp/admin-oauth/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_socialite` 运行。仅在临时 Fortify 宿主加入后台 Provider 和测试依赖，使用本地 OAuth 协议服务和 Chromium 检查不同授权与关闭注册后的身份关联。
+
+## Admin 布局
+
+`admin_preview` 的 `layout::dashboard` 使用与文章预览相同的 Playwright 配置。预览覆盖 1440、390、1024、768 四种宽度，两个独立安装的 SQLite 宿主分别验收切换账号的外观隔离、作者菜单与撤权、改密及品牌和审计的重启读取。

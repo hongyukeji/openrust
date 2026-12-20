@@ -292,9 +292,18 @@ fn browser(server: &http::Server) {
  },||run(Command::new("node").current_dir(source()).arg("tests/admin/browser.mjs").arg(format!("http://localhost:{}/admin",server.address.port())).arg(bridge.url()),290));
     assert!(ok.success());
 }
-#[test]
-fn preview() {
-    let binary = artifacts::binary(
+#[path = "../../support/database_session.rs"]
+pub mod db;
+#[path = "admin/layout.rs"]
+mod layout;
+#[path = "admin/modes.rs"]
+pub mod modes;
+#[path = "../../support/docker_service.rs"]
+pub mod service;
+#[path = "admin/site.rs"]
+pub mod site;
+fn preview_host() -> std::path::PathBuf {
+    artifacts::binary(
         &artifacts::build(&[
             "test",
             "--no-run",
@@ -305,7 +314,11 @@ fn preview() {
             "access",
         ]),
         "access",
-    );
+    )
+}
+#[test]
+fn preview() {
+    let binary = preview_host();
     {
         let app = launch(&binary);
         review::review(&app, true);

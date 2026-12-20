@@ -543,3 +543,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - `admin_socialite` 替代 `tests/admin/socialite.py`。临时 Fortify 宿主组装 Admin、活动日志、设置 Provider，复用 SQLite、本地 OAuth 和真实 Chromium。核对回调、会话令牌更新、非管理员拒绝、管理员授权、关闭注册与关联账号登录。精确选择注入的测试并要求实际运行 1 项。
 - macOS Rust 1.99，基于 `b7f46c11d`。原脚本和新入口的 `socialite::admin_browser_socialite` 各 1/1，外层 Cargo 1/1。Node 语法、验收包格式、全功能全目标严格 Clippy、最低工具链全功能测试编译和全仓 `--final-checks` 通过。未访问真实 OAuth 服务。
+
+### 第 81 批 · Admin 工作台布局（2026-12-21）
+
+- `admin_preview::layout::dashboard` 替代 `tests/admin/layout.py`。四种宽度的工作台、成员筛选和分步文章表单均核对实际布局，保存按钮完整可见。两个独立 SQLite 宿主分别验证外观按账号隔离、新站、作者与只读权限、撤权、品牌、改密、任务、审计脱敏及换端口重启。重跑迁移时账本完全一致。
+- 原预览脚本直接查找正文超时。在隔离对照与新入口均先填写标题再切换正文，原脚本 1440/390/1024/768 和全新安装通过。macOS Rust 1.99，`b30feb316` 完整预览 4/4（含数据库夹具两项及三浏览器文章回归），合入至 `91eb23ec4` 后重跑布局 1/1。验收包格式、全功能全目标严格 Clippy、最低工具链全功能测试编译和全仓 `--final-checks` 通过。布局专项使用 Chromium。
