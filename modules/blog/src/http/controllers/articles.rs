@@ -112,9 +112,9 @@ pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
     Box::pin(async move {
         let id = article(request)?;
         let mut item = publications::detail(id).await?;
-        item["discussion"] = super::comments::discussion(request, id).await?;
-        item["reactions"] =
-            super::reactions::details(id, super::reactions::reader(request).await?).await?;
+        let user = super::reactions::reader(request).await?;
+        item["discussion"] = super::comments::discussion(request, id, user).await?;
+        item["reactions"] = super::reactions::details(id, user).await?;
         Ok(fresh(
             Response::view(
                 StatusCode::OK,

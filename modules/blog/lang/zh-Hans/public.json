@@ -14,5 +14,8 @@
   "parent": "回复",
   "message": "评论内容",
   "next": "下一页",
-  "previous": "上一页"
+  "previous": "上一页",
+  "report": "举报",
+  "reported": "已收到举报。",
+  "reason": "举报理由"
 }

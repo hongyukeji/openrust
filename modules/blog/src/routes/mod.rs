@@ -6,6 +6,13 @@ pub(crate) fn web(route: &mut Router) {
         .post("/blog/{article}/comments", comments::store)
         .name("blog.comments")
         .middleware(Throttle::per_minute(15).bucket("blog.comments"));
+    route
+        .post(
+            "/blog/{article}/comments/{comment}/reports",
+            comments::report,
+        )
+        .name("blog.reports")
+        .middleware(Throttle::per_minute(10).bucket("blog.reports"));
     route.get("/blog", articles::index).name("blog.index");
     route
         .get("/blog/reading/bookmarks", articles::bookmarks)

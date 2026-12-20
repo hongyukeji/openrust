@@ -185,5 +185,43 @@
         "label": "恢复显示"
       }
     }
+  },
+  "reports": {
+    "label": "评论举报",
+    "fields": {
+      "id": "编号",
+      "revision": "版本",
+      "article_id": "文章编号",
+      "comment_id": "评论编号",
+      "reporter_id": "举报人",
+      "author_id": "评论作者",
+      "reason": "举报理由",
+      "state": "状态",
+      "reviewer_id": "处置人",
+      "decision": "处置说明",
+      "created_at": "举报时间",
+      "resolved_at": "结案时间"
+    },
+    "options": {
+      "state": {
+        "pending": "待处置",
+        "upheld": "已采纳",
+        "dismissed": "已驳回"
+      }
+    },
+    "actions": {
+      "uphold": {
+        "label": "采纳并隐藏",
+        "fields": {
+          "decision": "处置说明"
+        }
+      },
+      "dismiss": {
+        "label": "驳回举报",
+        "fields": {
+          "decision": "处置说明"
+        }
+      }
+    }
   }
 }

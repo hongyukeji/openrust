@@ -14,5 +14,8 @@
   "parent": "In reply to",
   "message": "Comment",
   "next": "Next",
-  "previous": "Previous"
+  "previous": "Previous",
+  "report": "Report",
+  "reported": "Report received.",
+  "reason": "Reason for reporting"
 }

@@ -90,3 +90,9 @@ Run `./artisan module:migrate Blog --force` to create `blog_comments`. Signed-in
 Open `/admin/blog-comments` to filter by article, user or status. Grant `blog.comment.view_any` and the required `view`, `approve`, `reject`, `reply`, `hide` and `show_comment` permissions under the `blog.comment.` prefix. Rejection requires a reason. Replies from Admin also await review. Users cannot approve or reject their own submissions.
 
 Custom forms submit a CSRF token, `content` and a 32-character alphanumeric `request_id` to `POST /blog/7/comments`. Include `parent_id` for replies. Reuse the same case-insensitive identifier for retries by the same user on that article. Changing the content or parent while reusing it returns 409.
+
+### Review comment reports {#reports}
+
+Run `./artisan module:migrate Blog --force` to create `blog_comment_reports`. Signed-in readers can report a visible comment written by someone else. Reasons allow up to 500 characters. Only the first report per reader and comment is stored. Repeating a submission cannot reopen a closed case.
+
+Review cases at `/admin/blog-comment-reports`. Neither the reporter nor the comment author can access the case. Grant reviewers `blog.report.view_any`, `blog.report.view`, `blog.comment.view_any` and `blog.comment.view`. Grant `blog.report.dismiss` to dismiss reports, or both `blog.report.uphold` and `blog.comment.hide` to uphold them. A decision requires an explanation. Upholding hides the comment and its replies. Dismissing leaves the comment unchanged.

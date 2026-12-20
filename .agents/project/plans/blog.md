@@ -127,7 +127,7 @@
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | BLOG-03.01 | 评论和回复树 | P1 | 功能通过 | BLOG-03 B03 | R4 | BLOG-01.10 | B03、会话、双副本、授权 | `http/controllers/comments.rs`、`admin/resources/comments.rs`、`services/comments.rs`、`repositories/comments.rs` | 评论员 |
-| BLOG-03.02 | 举报与处置 | P1 | 待开发 | BLOG-03 B03 | R4 | BLOG-01.10 | B03、P07、搜索 | `services/` | 评论员 |
+| BLOG-03.02 | 举报与处置 | P1 | 功能通过 | BLOG-03 B03 | R4 | BLOG-03.04 | B03、会话、双副本、授权 | `http/controllers/comments.rs`、`admin/resources/reports.rs`、`services/reports.rs`、`repositories/reports.rs` | 评论员 |
 | BLOG-03.03 | 审核及驳回 | P1 | 功能通过 | BLOG-03 B03 | R4 | BLOG-01.10 | B03、会话、双副本、授权 | `http/controllers/comments.rs`、`admin/resources/comments.rs`、`services/comments.rs`、`repositories/comments.rs` | 评论员 |
 | BLOG-03.04 | 隐藏恢复与公开计数 | P1 | 功能通过 | BLOG-03 B03 | R4 | BLOG-01.10 | B03、会话、双副本、授权 | `http/controllers/comments.rs`、`admin/resources/comments.rs`、`services/comments.rs`、`repositories/comments.rs` | 评论员 |
 

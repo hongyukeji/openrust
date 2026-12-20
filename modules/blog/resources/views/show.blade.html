@@ -60,6 +60,7 @@
 <section id="comments">
     <h2>{{ $discussion['labels']['comments'] }} ({{ $discussion['count'] }})</h2>
     @if ($reactions['member'])
+    @if ($discussion['reported'])<p role="status">{{ $discussion['labels']['reported'] }}</p>@endif
     @if ($discussion['submitted'])<p role="status">{{ $discussion['labels']['sent'] }}</p>@endif
     <form method="post" action="{{ request()->getBaseUrl() }}{{ route('blog.comments', ['article' => $id], false) }}">
         @csrf
@@ -83,6 +84,16 @@
                 <input type="hidden" name="parent_id" value="{{ $comment['id'] }}">
                 <label>{{ $discussion['labels']['message'] }}<textarea required maxlength="4000" name="content"></textarea></label>
                 <button type="submit">{{ $discussion['labels']['post'] }}</button>
+            </form>
+        </details>
+        @endif
+        @if ($comment['reportable'])
+        <details class="report">
+            <summary>{{ $discussion['labels']['report'] }}</summary>
+            <form method="post" action="{{ request()->getBaseUrl() }}{{ route('blog.reports', ['article' => $id, 'comment' => $comment['id']], false) }}">
+                @csrf
+                <label>{{ $discussion['labels']['reason'] }}<textarea required maxlength="500" name="reason"></textarea></label>
+                <button type="submit">{{ $discussion['labels']['report'] }}</button>
             </form>
         </details>
         @endif

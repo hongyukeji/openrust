@@ -7,14 +7,15 @@ use openrust::{
 use openrust_admin::ActionInput;
 use serde_json::{Value, json};
 
-pub(crate) async fn page(article: i64, page: u64) -> Result<Value, HttpError> {
+pub(crate) async fn page(article: i64, page: u64, user: Option<i64>) -> Result<Value, HttpError> {
     let (count, rows) = comments::page(article, (page - 1) * 30, 30).await?;
     let mut items = Vec::new();
     for row in rows {
         let path = row.try_get::<String>("thread_path")?;
+        let author = row.try_get::<i64>("author_id")?;
         items.push(
             json!({"id":row.try_get::<i64>("id")?,"parent":row.try_get::<Option<i64>>("parent_id")?,
-            "depth":path.len().saturating_sub(16)/16,"replyable":path.len()<256,
+            "depth":path.len().saturating_sub(16)/16,"replyable":path.len()<256,"reportable":user.is_some_and(|reader|reader!=author),
             "body":row.try_get::<String>("content")?,"time":row.try_get::<String>("created_at")?}),
         );
     }

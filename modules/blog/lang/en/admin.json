@@ -185,5 +185,43 @@
         "label": "Show again"
       }
     }
+  },
+  "reports": {
+    "label": "Comment reports",
+    "fields": {
+      "id": "ID",
+      "revision": "Version",
+      "article_id": "Article ID",
+      "comment_id": "Comment ID",
+      "reporter_id": "Reported by",
+      "author_id": "Comment author",
+      "reason": "Reason",
+      "state": "Status",
+      "reviewer_id": "Reviewer",
+      "decision": "Decision",
+      "created_at": "Reported at",
+      "resolved_at": "Resolved at"
+    },
+    "options": {
+      "state": {
+        "pending": "Pending",
+        "upheld": "Upheld",
+        "dismissed": "Dismissed"
+      }
+    },
+    "actions": {
+      "uphold": {
+        "label": "Uphold and hide",
+        "fields": {
+          "decision": "Decision"
+        }
+      },
+      "dismiss": {
+        "label": "Dismiss report",
+        "fields": {
+          "decision": "Decision"
+        }
+      }
+    }
   }
 }

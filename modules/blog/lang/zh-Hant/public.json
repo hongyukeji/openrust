@@ -14,5 +14,8 @@
   "parent": "回覆",
   "message": "留言內容",
   "next": "下一頁",
-  "previous": "上一頁"
+  "previous": "上一頁",
+  "report": "檢舉",
+  "reported": "已收到檢舉。",
+  "reason": "檢舉理由"
 }

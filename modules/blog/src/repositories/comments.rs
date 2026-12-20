@@ -10,7 +10,7 @@ pub(crate) fn all() -> DatabaseResult<Builder<'static>> {
     Db::table("blog_comments")
 }
 
-fn visible(article: i64) -> DatabaseResult<Builder<'static>> {
+pub(super) fn visible(article: i64) -> DatabaseResult<Builder<'static>> {
     let mut published = super::publications::published()?.select(["article_id"]);
     all()?
         .use_write_connection()
@@ -23,7 +23,14 @@ fn visible(article: i64) -> DatabaseResult<Builder<'static>> {
 pub(crate) async fn page(article: i64, offset: u64, limit: u64) -> DatabaseResult<(u64, Vec<Row>)> {
     let count = visible(article)?.count().await?;
     let rows = visible(article)?
-        .select(["id", "parent_id", "thread_path", "content", "created_at"])
+        .select([
+            "id",
+            "author_id",
+            "parent_id",
+            "thread_path",
+            "content",
+            "created_at",
+        ])
         .order_by("thread_path")
         .offset(offset)
         .limit(limit)
@@ -135,6 +142,7 @@ pub(crate) async fn descendants(article: i64, path: &str, hide: bool) -> Databas
 }
 
 pub(crate) async fn remove(article: i64) -> DatabaseResult<()> {
+    super::reports::remove(article).await?;
     all()?.r#where("article_id", "=", article).delete().await?;
     Ok(())
 }

@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-03.02 举报与处置 {#blog-reports}
+
+基线 `f437d8d18` 加本批。同步 `a680e57f5` 的验收工具后，复跑 SQLite 两个举报用例、验收 crate 格式与严格 Clippy、全仓严格检查，均退出 0。参考 [Discourse 的举报处置动作](https://github.com/discourse/discourse/blob/main/app/models/reviewable_flagged_post.rb)。使用 Admin 资源、附加动作权限、会话、记录范围、版本和审计。每个举报人对一条评论只有一个案件。举报和公开状态分开保存，采纳时检查评论隐藏权限，写入说明和分支计数共用事务。升级执行 `./artisan module:migrate Blog --force`。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links <用例> -- --exact --nocapture`，用例为 `blog_reports_migrate_and_rollback`、`blog_reports_limit_access_and_moderate_once`。MySQL 和 PostgreSQL 各用 `scripts/fixtures/{mysql,postgres}_acceptance.py` 一例一库，SQLite 同目标筛选 `blog_reports_`。三库均退出 0，真实 Artisan 回滚及两次重装、双进程 HTTP、Chromium 窄屏和桌面会话、最终 SQL 状态均核对。
+- 账号 2 两端同时举报，账号 3 为评论作者，二者均不能查看该案，举报人不能自行处置。账号 4 仅有采纳权无隐藏权返回 403。自己举报自己、父项隐藏返回 404，空白与超长理由 422。账号 1 后台浏览并核对详情原文、驳回保持 2 条可见、采纳后公开数为 0、过期处置 409。另一个读者的案件再次采纳后子项隐藏上级数仍为 1。SQLite 额外注入结案写失败返回 500，独立读取仍有两条公开评论且案件版本未变。
+- 同清单 SQLite `--test admin_links blog_ -- --test-threads=1` 14 项、`--test admin_navigation` 1440/390 各 43 页，验收 crate 格式与严格 Clippy、全仓 `--final-checks`、三语内容和构建、导航和模块页两种前缀和两种宽度退出 0。日志 `target/tmp/admin-relations/{reports230*,allBlog230-sqlite,nav230-sqlite,docs230,strict-merged230}.log`。未验外部审核服务、跨主机和另两库故障注入。
+
 ## 2026-12-21 BLOG-03.01、03.03、03.04 回复树与审核 {#blog-comments}
 
 基线 `568289e75` 加本批。核对 [WordPress 评论状态与父评论](https://developer.wordpress.org/rest-api/reference/comments/)和[控制器](https://github.com/WordPress/wordpress-develop/blob/trunk/src/wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php)。复用 Admin Resource 的授权、版本锁、动作和审计。Blog 自有可见范围与 Forum 楼层不同，共用宿主会话和数据库能力，未引入额外包。执行 `./artisan module:migrate Blog --force` 创建 `blog_comments`。每条路径由主键组成，最多 16 层。隐藏上级更新分支上的隐藏祖先数，公开分页与计数共用条件。

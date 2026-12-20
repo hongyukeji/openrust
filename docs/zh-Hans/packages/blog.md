@@ -90,3 +90,9 @@ v1 列表与详情按客户端共用额度，最多可连续请求 60 次，每�
 在后台打开 `/admin/blog-comments`，按文章、用户或状态筛选。授予 `blog.comment.view_any` 和所需的 `view`、`approve`、`reject`、`reply`、`hide`、`show_comment` 权限，均使用 `blog.comment.` 前缀。驳回须填写理由。后台回复也要审核，不能自行通过或驳回自己的评论。
 
 自定义表单向 `POST /blog/7/comments` 提交 CSRF 令牌、`content` 及 32 位英文字母与数字组成的 `request_id`。回复再传 `parent_id`。同一账号在同一文章重试时复用原标识，不区分大小写。换内容或父评论复用标识会返回 409。
+
+### 处理评论举报 {#reports}
+
+执行 `./artisan module:migrate Blog --force` 创建 `blog_comment_reports`。登录读者可举报他人可见的评论。理由限 500 个字符。同一账号对同一评论只保留首次举报，重复提交不会重开已结案的记录。
+
+在 `/admin/blog-comment-reports` 查看举报。举报人和评论作者看不到这条举报。给审核员授予 `blog.report.view_any`、`blog.report.view`、`blog.comment.view_any` 和 `blog.comment.view`，再按需授予 `blog.report.dismiss`（驳回）或 `blog.report.uphold` 与 `blog.comment.hide`（采纳并隐藏）。处置时填写说明。采纳会隐藏评论及其子回复，驳回不改变评论。

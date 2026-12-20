@@ -16,3 +16,5 @@ openrust_admin::register_resource!(reviews::Reviews);
 pub use articles::Articles as ArticleResource;
 
 openrust_admin::register_resource!(comments::Comments);
+mod reports;
+openrust_admin::register_resource!(reports::Reports);

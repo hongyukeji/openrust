@@ -208,6 +208,45 @@ fn blog_tag_merge_rolls_back_a_failed_pivot_write() {
 }
 
 #[test]
+fn blog_reports_migrate_and_rollback() {
+    rollback_blog_migration("2026_12_21_010015_create_blog_comment_reports");
+}
+
+#[test]
+fn blog_reports_limit_access_and_moderate_once() {
+    two_replicas(
+        "blog-reports",
+        "tests/admin/blog_reports.mjs",
+        |db| {
+            db.fixture_write(
+                "INSERT INTO blog_articles(id,author_id,title,content) VALUES (1,1,'Draft','Body')",
+            );
+            db.fixture_write("INSERT INTO blog_article_revisions(article_id,editor_id,revision,saved_at,title,content,review_state,reviewed_at) VALUES (1,1,1,'1','First','Body','published','1')");
+            db.fixture_write("INSERT INTO blog_comments(id,article_id,author_id,thread_path,request_id,content,state,created_at) VALUES (1,1,3,'0000000000000001','a','Root','visible','2026-12-20T00:00:00Z'),(2,1,3,'00000000000000010000000000000002','b','Child','visible','2026-12-20T00:00:00Z')");
+            db.fixture_write("UPDATE blog_comments SET parent_id=1 WHERE id=2");
+            if database_driver() == "sqlite" {
+                db.fixture_schema("CREATE TRIGGER reject_resolution BEFORE UPDATE OF decision ON blog_comment_reports WHEN NEW.decision='Rollback' BEGIN SELECT RAISE(ABORT,'fixture failure'); END");
+            }
+        },
+        |db| {
+            assert_eq!(
+                db.column("SELECT state FROM blog_comment_reports ORDER BY id"),
+                ["upheld", "dismissed", "upheld"]
+            );
+            assert_eq!(db.column("SELECT COUNT(*) FROM blog_comment_reports WHERE reviewer_id=1 AND resolved_at IS NOT NULL"),["3"]);
+            assert_eq!(
+                db.column("SELECT revision FROM blog_comments WHERE id=1"),
+                ["2"]
+            );
+            assert_eq!(
+                db.column("SELECT hidden_parents FROM blog_comments WHERE id=2"),
+                ["1"]
+            );
+        },
+    );
+}
+
+#[test]
 fn blog_comments_page_public_threads_without_drafts() {
     two_replicas(
         "blog-pages",

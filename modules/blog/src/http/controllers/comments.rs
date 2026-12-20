@@ -9,15 +9,24 @@ use openrust::{
 };
 use serde_json::Value;
 
-pub(super) async fn discussion(request: &Request, id: i64) -> Result<Value, HttpError> {
-    let mut data = comments::page(id, super::articles::page(request)?).await?;
+pub(super) async fn discussion(
+    request: &Request,
+    id: i64,
+    user: Option<i64>,
+) -> Result<Value, HttpError> {
+    let mut data = comments::page(id, super::articles::page(request)?, user).await?;
     for label in [
-        "comments", "reply", "post", "sent", "parent", "message", "next", "previous",
+        "comments", "reply", "post", "sent", "parent", "message", "next", "previous", "report",
+        "reported", "reason",
     ] {
         data["labels"][label] =
             Lang::get(&format!("blog::public.{label}"), &Default::default(), None)?.into();
     }
     data["key"] = Str::random(32).into();
+    data["reported"] = request
+        .query(Some("reported"))?
+        .is_some_and(|v| v == "1")
+        .into();
     data["submitted"] = request
         .query(Some("submitted"))?
         .is_some_and(|v| v == "1")
@@ -60,6 +69,40 @@ pub(crate) fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         let url = Url::route("blog.show", &[RouteParameter::named("article", id)], false)?;
         Ok(Redirect::to(
             &format!("{url}?submitted=1#comments"),
+            RedirectOptions {
+                status: StatusCode::SEE_OTHER,
+                ..Default::default()
+            },
+        )?
+        .into())
+    })
+}
+
+pub(crate) fn report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = super::reactions::reader(request)
+            .await?
+            .ok_or_else(|| openrust::abort(401))?;
+        let id = super::articles::article(request)?;
+        let comment = request
+            .route("comment")
+            .and_then(|s| s.parse::<i64>().ok())
+            .filter(|v| *v > 0)
+            .ok_or(HttpError::NotFound)?;
+        let reason = request
+            .post("reason")
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        crate::services::reports::report(
+            id,
+            comment,
+            user,
+            reason.as_str().ok_or_else(|| openrust::abort(422))?,
+        )
+        .await?;
+        let url = Url::route("blog.show", &[RouteParameter::named("article", id)], false)?;
+        Ok(Redirect::to(
+            &format!("{url}?reported=1#comments"),
             RedirectOptions {
                 status: StatusCode::SEE_OTHER,
                 ..Default::default()

@@ -84,7 +84,7 @@
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | BLOG-03.01 | 评论和回复树 | 功能通过 | [`568289e75` 实测](admin.md#blog-comments) |
-| BLOG-03.02 | 举报与处置 | 待开发 | 待实现后验证。 |
+| BLOG-03.02 | 举报与处置 | 功能通过 | [`f437d8d18` 实测](admin.md#blog-reports) |
 | BLOG-03.03 | 审核及驳回 | 功能通过 | [`568289e75` 实测](admin.md#blog-comments) |
 | BLOG-03.04 | 隐藏恢复与公开计数 | 功能通过 | [`568289e75` 实测](admin.md#blog-comments) |
 

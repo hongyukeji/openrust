@@ -90,3 +90,9 @@ v1 清單與詳情按用戶端共用額度，最多可連續請求 60 次，每�
 在後台開啟 `/admin/blog-comments`，按文章、使用者或狀態篩選。授予 `blog.comment.view_any` 及所需的 `view`、`approve`、`reject`、`reply`、`hide`、`show_comment` 權限，均使用 `blog.comment.` 前綴。駁回時須填寫理由。後台回覆也需審核，不能自行通過或駁回自己的留言。
 
 自訂表單向 `POST /blog/7/comments` 送出 CSRF 權杖、`content` 及由 32 個英文字母與數字組成的 `request_id`。回覆另傳 `parent_id`。同一帳號在同一文章重試時沿用識別碼，不區分大小寫。更換內容或上層留言卻沿用識別碼會回傳 409。
+
+### 處理留言檢舉 {#reports}
+
+執行 `./artisan module:migrate Blog --force` 建立 `blog_comment_reports`。已登入的讀者可檢舉他人可見的留言。理由限 500 個字元。同一帳號對同一留言只保留首次檢舉，重複送出不會重開已結案的紀錄。
+
+在 `/admin/blog-comment-reports` 查看檢舉。檢舉人及留言作者看不到這筆檢舉。授予審核人員 `blog.report.view_any`、`blog.report.view`、`blog.comment.view_any` 和 `blog.comment.view`，再依需求授予 `blog.report.dismiss`（駁回）或 `blog.report.uphold` 與 `blog.comment.hide`（採納並隱藏）。處理時填寫說明。採納會隱藏留言及其下層回覆，駁回不改變留言。
