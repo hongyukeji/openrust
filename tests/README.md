@@ -175,3 +175,14 @@
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --bin redis-cluster-proxy
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- sh tests/cache/redis_cluster.sh
 ```
+
+### 独立包宿主
+
+[宿主验收](../vendor/openrust-framework/tests/fixtures/package/verify.rs)在隔离源码中从根锁文件初始化独立工作区。已有独立锁文件时仅按锁定版本构建。使用本地 `mysql:8.4` 验证 MySQL 和 SQLite，不能连接开发库。先运行宿主验收，再运行工作区的包别名与应用隔离测试。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test package_probe
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo +1.99.0 test --locked --offline --workspace --features package-probe-app/package --manifest-path vendor/openrust-framework/tests/fixtures/package/Cargo.toml
+```
+
+默认和启用 `package` 两种宿主均由测试构建。还可通过 `PACKAGE_PROBE_EXCLUDED` 传入其他关闭模式的宿主，使用平台 PATH 分隔符。每个关闭模式都要检查残留包清单下路由、命令和资源不可用，再核对重新发现结果为空。
