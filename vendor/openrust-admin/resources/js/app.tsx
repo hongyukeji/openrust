@@ -32,7 +32,7 @@ import { treeText, editorText, trashText } from './languages'
 import { EditOutlined } from '@ant-design/icons'
 import { type FormInstance, Modal, Popover, TreeSelect, Watermark, type MenuProps } from 'antd'
 
-type Row = { id: number } & Record<string, string | number | boolean | null | ListValue>
+type Row = { id: number; $display?:Record<string,string> } & Record<string, string | number | boolean | null | ListValue>
 type Field = ValueField & { only_when_required?:boolean; name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
@@ -450,6 +450,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }, [])
     const display = (f: Field, row?: Row) => {
         const value = row?.[f.name]
+        const label = row?.$display?.[f.name]
+        if(value!=null&&typeof label==='string')
+            return <Typography.Text copyable={f.copyable&&{text:String(value)}} style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{label}</Typography.Text>
         if(tree&&f.name===tree.parent)return value?categories.find(c=>c.id===value)?.[tree.label]:treeText.rootCategory
         if (value == null) return '—'
         if (Array.isArray(value)) return fieldValue(f,value)

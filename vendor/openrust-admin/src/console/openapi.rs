@@ -435,7 +435,13 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     if !sorts.is_empty() {
         params.push(query("sort", json!({"type":"string","enum":sorts})));
     }
-    let mut row = fields::<R>(grid, false, false);
+    let read = |columns| {
+        let mut schema = fields::<R>(columns, false, false);
+        schema["properties"]["$display"] =
+            json!({"type":"object","readOnly":true,"additionalProperties":{"type":"string"}});
+        schema
+    };
+    let mut row = read(grid);
     selects::<R>(&mut row, false, R::SELECTS.iter().filter(|s| s.thumbnail));
     paths[&path]["get"] = operation(
         &ability("view_any"),
@@ -445,12 +451,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     );
     paths[&path]["get"]["parameters"] = json!(params);
     paths[&item]["parameters"] = json!([record]);
-    paths[&item]["get"] = operation(
-        &ability("view"),
-        "200",
-        fields::<R>(R::detail(), false, false),
-        false,
-    );
+    paths[&item]["get"] = operation(&ability("view"), "200", read(R::detail()), false);
     let option = json!({"type":"object","required":["id","label"],"properties":{"id":{"type":"integer","minimum":1},"label":{"type":"string"}}});
     let mut labels = json!({"type":"object","additionalProperties":false,"properties":{}});
     for field in R::SELECTS {

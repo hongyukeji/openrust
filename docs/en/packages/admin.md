@@ -689,6 +689,14 @@ Row and bulk actions also run the write hooks. After checking every target’s s
 
 Keep external effects out of validation and transaction hooks. Capture one revision in one place. Blog’s `restore` handler records its source revision and skips the generic revision capture for that action.
 
+Override `Resource::display` to format a readable column in the list and detail views. It receives only the field definition and its non-null value. Return `None` for the built-in format. The response keeps the original field and includes custom text under `$display`. Do not send this read-only property when saving. Search, sorting, editing and exports keep the original value. Avoid queries inside the callback.
+
+```rust
+fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<String> {
+    (field.name == "pieces").then(|| format!("× {value}"))
+}
+```
+
 ## Display related fields {#relations}
 
 Blog drafts and forum topics use this read-only relationship. Lists, detail pages and exports show the permitted author name. Requests that supply `author` or `author_id` on create or update fail with 422. Changes to a user name apply on the next read without creating a new content revision.

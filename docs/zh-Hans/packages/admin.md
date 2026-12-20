@@ -689,6 +689,14 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 请勿在校验或事务钩子中触发外部副作用。同一份修订只记录一次。例如博客的 `restore` 在处理器中保存来源版本，通用修订钩子会跳过这个动作。
 
+在资源中实现 `Resource::display`，可为列表和详情中的可读列定制纯文本。回调只收到字段定义和该列的非空值。返回 `None` 沿用内置格式。响应保留原字段，将自定义文字放入 `$display`。保存时请省略这个只读属性。搜索、排序、编辑和导出仍用原值。请勿在逐行回调中查询数据库。
+
+```rust
+fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<String> {
+    (field.name == "pieces").then(|| format!("× {value}"))
+}
+```
+
 ## 显示关联字段 {#relations}
 
 博客草稿和论坛主题使用这项只读关联。列表、详情和导出展示有权限查看的作者姓名。新建和更新时传入 `author` 或 `author_id` 都会返回 422。用户改名后，下次读取即显示新姓名，文章和主题的版本号保持不变。

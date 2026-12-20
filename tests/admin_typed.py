@@ -29,6 +29,14 @@ def prepare():
         path.write_text(text.replace(before, after))
 
     p='modules/blog/src/admin/resources/articles.rs'
+    sub(p,'    fn grid()', """    fn display(field:&Field,value:&Value)->Option<String>{
+        match field.name {
+            "pieces"=>Some(format!("<b>Units {value}</b>")),
+            "citizen"=>Some("Restricted".into()),
+            _=>None
+        }
+    }
+    fn grid()""")
     sub(p,'RANGE_FILTERS: &\'static [&\'static str] = &["id"]','RANGE_FILTERS: &\'static [&\'static str] = &["visited_on","id"]')
     sub(p,'&["title", "summary"]).columns(2)','&["title", "priority", "pieces", "summary"]).columns(2)')
     sub(p,'&["category_id", "tag_ids"]','&["category_id","sub_id","tag_ids"]')
@@ -362,6 +370,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['visited_on']['format']=='date'
     assert form['leaving_on']['x-admin-after-or-equal']=='visited_on'
     assert form['references']['items']['properties']['expires_at']['x-admin-after-or-equal']=='verified_at'
+    assert '$display' not in form
+    for url in ['/blog-articles','/blog-articles/{record}']:
+        response=spec['paths'][url]['get']['responses']['200']['content']['application/json']['schema']['properties']['data']
+        assert response.get('items',response)['properties']['$display']['readOnly']
     assert form['formatted']['x-admin-delta']==dict(maxBytes=65535,maxOps=1024,
         formats=['bold','italic','underline','strike'])
     assert form['settings_text']['contentMediaType']=='application/json'
@@ -423,6 +435,9 @@ with tempfile.TemporaryDirectory() as tmp:
         def item(): return api.call(path)['data']
         def update(status,**change):
             api.call(path,'PATCH',dict(versions={str(key):item()['revision']},**change),status)
+        assert item()['pieces']==1 and item()['$display']=={'pieces':'<b>Units 1</b>'}
+        assert api.call(resource)['data'][0]['$display']==item()['$display']
+        update(422,**{'$display':{'pieces':'bypass'}})
         assert item()['priority'] is True and item()['references'][0]['verified'] is True
         for field, value in [('visited_on','2025-02-29'),('visited_on','2024-2-9'),
                              ('alert_time','24:00:00'),('alert_time','10:00'),('alert_time',7200)]:
@@ -783,6 +798,7 @@ with tempfile.TemporaryDirectory() as tmp:
             submit.click()
             expect(rows).to_have_count(1)
             expect(rows.first).to_contain_text('Typed browser')
+            expect(rows.first).to_contain_text('<b>Units 20</b>')
             expect(rows.first).to_contain_text(amount+' CNY')
             page.reload()
             expect(low).to_have_value('2024-02-29')
@@ -862,6 +878,7 @@ with tempfile.TemporaryDirectory() as tmp:
             until.fill('2024-11-03T01:30:01')
             page.locator('#references_0_verified').uncheck()
             expect(page.locator('#references_0_proof')).not_to_be_visible()
+            expect(page.locator('#pieces')).to_have_value('20')
             page.locator('#pieces').fill('0')
             expect(note).not_to_be_visible()
             with page.expect_response('**/'+path) as response:
@@ -897,6 +914,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.wait_for_url(lambda url:'edit=' not in url)
             page.goto(base+f'/blog-articles?locale=en&record={key}')
             dialog=page.get_by_role('dialog')
+            expect(dialog).to_contain_text('<b>Units 0</b>')
             expect(dialog).to_contain_text('<img src=x>')
             print('Rich text toolbar, plain paste, re-open and safe detail PASS',flush=True)
             expect(dialog.locator('ol li').filter(has_text='发布')).to_be_visible()
@@ -1089,7 +1107,10 @@ with tempfile.TemporaryDirectory() as tmp:
             reader.call(endpoint,'PATCH',dict(password='unauthorized',versions={str(mine):1}),403)
             print('Write-only password policy, salted hash, unchanged edit, ACL and account login PASS',flush=True)
             api.call(f'roles/{role}','PUT',dict(name='Reader',abilities=read))
-            assert 'citizen' not in reader.call(endpoint)['data']
+            assert visible['$display']['citizen']=='Restricted'
+            current=reader.call(endpoint)['data']
+            assert 'citizen' not in current and 'citizen' not in current['$display']
+            print('Custom text display, original edit value and live field revocation PASS',flush=True)
             print('Restricted identity fields, formats, read-only role and live revocation PASS',flush=True)
             reader.call(f'{resource}/{mine}','PATCH',dict(priority=True,versions={str(mine):1}),403)
             limited=browser.new_page(locale='en-US')

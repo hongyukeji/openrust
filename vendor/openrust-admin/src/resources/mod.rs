@@ -760,6 +760,11 @@ pub trait Resource: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<crate::Block>, HttpError>> + Send {
         std::future::ready(Ok(Vec::new()))
     }
+    /// 只为列表和详情生成纯文本。参数限当前可读列及其非空原值。
+    /// 返回 None 时使用内置格式。不要在逐行回调中执行查询。
+    fn display(_field: &Field, _value: &Value) -> Option<String> {
+        None
+    }
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS
             .iter()
@@ -2192,6 +2197,22 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 fn trash<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     list::<R>(request, Operation::ViewTrashed)
 }
+// 保持响应原值可编辑，附加的展示值使用业务列名不能包含的 $ 前缀。
+fn display<R: Resource>(data: &mut [Value], fields: &[&Field]) {
+    for row in data {
+        let labels = fields
+            .iter()
+            .filter_map(|field| {
+                let value = row.get(field.name).filter(|v| !v.is_null())?;
+                R::display(field, value).map(|label| (field.name.to_owned(), Value::String(label)))
+            })
+            .collect::<serde_json::Map<_, _>>();
+        if !labels.is_empty() {
+            row["$display"] = Value::Object(labels);
+        }
+    }
+}
+
 fn list<R: Resource>(
     request: &mut Request,
     operation: Operation,
@@ -2209,15 +2230,16 @@ fn list<R: Resource>(
                 .get_rows()
                 .await?;
             let total = rows.len() as u64;
+            let mut data = crate::relation::project::<R>(&user, rows, &grid).await?;
+            display::<R>(&mut data, &grid);
             return Response::json(
                 StatusCode::OK,
-                ApiResult::success(crate::relation::project::<R>(&user, rows, &grid).await?)
-                    .with_meta(PageMeta {
-                        page: 1,
-                        per_page: total.max(1),
-                        total,
-                        total_pages: u64::from(total > 0),
-                    }),
+                ApiResult::success(data).with_meta(PageMeta {
+                    page: 1,
+                    per_page: total.max(1),
+                    total,
+                    total_pages: u64::from(total > 0),
+                }),
             );
         }
         let (page, per_page, offset) = pagination(&params)?;
@@ -2231,6 +2253,7 @@ fn list<R: Resource>(
             .get_rows()
             .await?;
         let mut data = crate::relation::project::<R>(&user, rows, &grid).await?;
+        display::<R>(&mut data, &grid);
         select::thumbnails::<R>(&db, &user, &access, &mut data).await?;
         Response::json(
             StatusCode::OK,
@@ -2267,6 +2290,7 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
         let mut selected = json!({});
         let labels = select::load::<R>(&db, &user, &access, &row, &mut selected).await?;
         let mut data = crate::relation::project::<R>(&user, vec![row], &detail).await?;
+        display::<R>(&mut data, &detail);
         let mut record = data.pop().ok_or_else(bad_record)?;
         if let (Some(out), Value::Object(fields)) = (record.as_object_mut(), selected) {
             out.extend(fields);

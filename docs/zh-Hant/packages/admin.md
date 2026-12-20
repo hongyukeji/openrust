@@ -689,6 +689,14 @@ fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut V
 
 請勿在驗證或交易鉤子內觸發外部副作用。同一份修訂只記錄一次。例如部落格的 `restore` 在處理器中儲存來源版本，通用修訂鉤子會略過這個動作。
 
+在資源中實作 `Resource::display`，可為清單和詳情中的可讀欄位自訂純文字。回呼只收到欄位定義和該欄位的非空值。傳回 `None` 沿用內建格式。回應保留原欄位，將自訂文字放入 `$display`。儲存時請省略這個唯讀屬性。搜尋、排序、編輯及匯出仍用原值。請勿在逐列回呼中查詢資料庫。
+
+```rust
+fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<String> {
+    (field.name == "pieces").then(|| format!("× {value}"))
+}
+```
+
 ## 顯示關聯欄位 {#relations}
 
 部落格草稿和論壇主題使用這項唯讀關聯。清單、詳情和匯出顯示有權查看的作者姓名。新增與更新時傳入 `author` 或 `author_id` 都會回傳 422。使用者改名後，下次讀取即顯示新姓名，文章和主題的版本號保持不變。

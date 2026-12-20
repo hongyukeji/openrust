@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 列表与详情的显示钩子 {#resource-display}
+
+- 03.01，基线 `06cffdfa8`。参考 [Filament 列格式化](https://filamentphp.com/docs/5.x/tables/columns/text) 和 [Grid 列回调](https://github.com/z-song/laravel-admin/blob/master/src/Grid/Column.php)。`Resource::display(&Field, &serde_json::Value) -> Option<String>` 在服务器完成当前用户的列投影和关联解析之后执行。只传单个可读非空值，`None` 沿用默认格式。响应保留原值，只读 `$display` 供前端按纯文本呈现，排序、过滤、编辑和 Excel 导出继续读取原值。
+- 守卫下执行 `tests/admin_typed.py --prepare`、`cargo build --locked --features admin,blog,forum`、`tests/admin_typed.py <制品> <驱动>`。SQLite 直跑，MySQL 8.4.13 和 PostgreSQL 18.7 通过 `tests/mysql_acceptance.py --` 和 `tests/postgres_acceptance.py --`。检查列表和详情的 OpenAPI、展示值与原始件数并存、提交展示字段 422、标记按文本输出、表单回填整数、零值渲染及撤权后敏感字段的展示值也不可读。
+- 在移除测试资源定制后重新构建两种应用。`tests/admin_databases.py --require-modules` 三库、`tests/admin_relations.py --api-binary` 双进程与 TypeScript、`tests/admin_install.py` SQLite 安装与浏览器通过。包测试全功能 62 通过 3 忽略、最小 49 通过 2 忽略。全仓 `--final-checks`、前端类型和构建、三语文档两基址各 6945 条链接通过。最终命令退出 0，日志 `target/tmp/admin-relations/{b92-*,fixture92,typed92-*,combined92,pure92,db92-*,install92,dual92,ui92,docs92}.log`。
+- 不支持返回任意 HTML。未评估第三方回调内自行访问外部服务的成本。
+
 ## 2026-12-20 受限富文本 {#rich-text}
 
 - 03.02，基线 `2f7e8f8b4`。对照 [Quill Delta](https://quilljs.com/docs/delta)、[Quill](https://github.com/slab/quill) 与 [Tiptap 文档存储](https://tiptap.dev/docs/editor/core-concepts/persistence)。`Field::rich_text()` 选用 Quill 2.0.3 核心和四个行内格式。使用 text 列保存完整 Delta 的 JSON 字符串。禁止未知属性、增量操作、嵌入对象、空白文档和带格式的换行，最多 65,535 UTF-8 字节、1,024 个操作。仅接收纯文本粘贴，详情由 React 输出文本。
