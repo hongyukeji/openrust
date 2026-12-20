@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 生成客户端角色与权限 {#typed-roles}
+
+- API.03、API.05，基线 `b4355ad2e`。导出角色、可分配角色、成员与候选分页、权限清单、失效授权校对和角色写入。更新、复制复用当前角色快照，权限清理单独按名称和能力数组复核。
+- 构建守卫中 `cargo build --locked --features admin,blog,forum` 和 `--features blog,forum` 退出 0。独立纯 API 进程及 `tests/admin/relations.py <ui> --api-binary <api>` 均由 Artisan 导出 OpenAPI、生成 TypeScript 并严格编译。`tests/admin/relations_client.mts` 经 HTTP 核对授权清单、创建、复制、快照更新、旧快照 409、成员分页、自授被拒绝 403 和删除 204。`--package openrust-admin` 61 通过，3 个手动预览忽略，`--final-checks` 格式与严格 Clippy、三语站点两种基路径均通过，详见 `target/tmp/admin-relations/*121*.log`。
+- 另用 `tests/admin/role_contract.py <api> <driver>` 启动两进程，`tests/admin/role_client.mts` 消费新生成类型。SQLite、MySQL、PostgreSQL 三库核对旧授权快照冲突、仅清理失效能力、按类型及名称过滤、成员候选、重复授权、删除拦截和撤权。另一进程及数据库核对保留 `admin.access`、无残留成员。完整成员目录和组织配置另行验收。
+
 ## 2026-12-20 生成客户端的多级导航 {#typed-navigation}
 
 - API.03、API.05，基线 `a29229cb8`。导出 `GET/PUT /menus` 和 `GET /dashboard/pages` 及详情，复用现有路由和位置快照。客户端只提交调整项，管理者通过页面目录核对已连接的目标。

@@ -66,6 +66,7 @@ pub(super) fn describe(doc: &mut Value, host_login: bool) {
     doc["components"]["securitySchemes"] =
         json!({"session":{"type":"apiKey","in":"cookie","name":cookie}});
     doc["security"] = json!([{"session":[]}]);
+    doc["components"]["schemas"]["PermissionLabels"] = json!({"type":"object","additionalProperties":{"type":"object","required":["group","action"],"properties":{"group":{"type":"string"},"action":{"type":["string","null"]}}}});
     let paths = &mut doc["paths"];
     paths["/session"]["get"] = state();
     paths["/session/locale"]["delete"] = empty();
@@ -87,7 +88,7 @@ pub(super) fn describe(doc: &mut Value, host_login: bool) {
             "properties":{
               "id":{"type":["integer","string"]},
               "abilities":{"type":"array","items":{"type":"string"}},
-              "permission_labels":{"type":"object","additionalProperties":{"type":"object","required":["group","action"],"properties":{"group":{"type":"string"},"action":{"type":["string","null"]}}}},
+              "permission_labels":{"$ref":"#/components/schemas/PermissionLabels"},
               "personal_activity":{"type":"boolean"},"manages_scopes":{"type":"boolean"},
               "password_min":{"type":"integer"},"password_composition":{"type":"string","enum":["length","alphanumeric","mixed","strong"]}
             }

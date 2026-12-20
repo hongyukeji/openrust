@@ -146,6 +146,31 @@ const info = (await client.GET('/dashboard/pages/{page}',{params:{path:{page:tar
 if (info?.tab!==target.tab || info?.name.length!==3) throw Error('目录详情与路由不匹配')
 console.log('Typed navigation, partial move, conflict, restore and catalog PASS')
 
+async function verifyRoles() {
+    const directory = (await client.GET('/permissions')).data?.data
+    if (!directory?.abilities.includes('admin.access')) throw Error('缺少可分配能力')
+    const role = await client.POST('/roles',{params:{header},body:{name:'Typed role',abilities:['admin.access']}})
+    if (!role.data?.data.id) throw Error('创建角色失败')
+    const rolePath = {role:role.data.data.id}
+    const roleParams = {path:rolePath,header}
+    const roles = (await client.GET('/roles')).data?.data
+    const saved = roles?.find(r=>r.id===rolePath.role)
+    if (!saved?.editable || saved.members!==0) throw Error('新增角色状态错误')
+    const original = {name:saved.name,code:saved.code,description:saved.description,abilities:saved.abilities}
+    const clone = await client.POST('/roles/{role}/copy',{params:roleParams,body:{name:'Typed copy',original}})
+    if (!clone.data?.data.id) throw Error('角色复制失败')
+    const update = {params:roleParams,body:{original, name:'Typed updated',abilities:original.abilities}}
+    if ((await client.PUT('/roles/{role}',update)).data?.data.id !== rolePath.role) throw Error('角色更新失败')
+    if ((await client.PUT('/roles/{role}',update)).response.status!==409) throw Error('角色快照冲突未拦截')
+    if ((await client.GET('/roles/{role}/users',{params:{path:rolePath}})).data?.meta.total!==0) throw Error('角色成员错误')
+    if ((await client.PUT('/roles/{role}/users/{user}',{params:{path:{...rolePath,user:1},header}})).response.status!==403) throw Error('未拒绝自我授权')
+    for (const role of [clone.data.data.id,rolePath.role]){
+        if ((await client.DELETE('/roles/{role}',{params:{header,path:{role}}})).response.status!==204) throw Error('角色删除失败')
+    }
+    console.log('Typed grants, role create, copy, conflict, self-grant denial and deletion PASS')
+}
+await verifyRoles()
+
 const invalidLogout = await client.POST('/logout', {params: {header: {'X-CSRF-TOKEN': 'invalid'}}})
 if (invalidLogout.response.status !== 403) throw Error('未拒绝错误令牌')
 const logout = await client.POST('/logout', {params: {header}})

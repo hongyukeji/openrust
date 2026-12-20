@@ -1,0 +1,35 @@
+"""用两个进程和生成的 TypeScript 客户端核对清理授权与成员变动。"""
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from databases import Client, replica
+from modes import check, install
+from typescript import verify
+
+
+def run(binary, driver, root):
+    client = Path(os.environ['ADMIN_CLIENT_DIR']).resolve()
+    assert client.is_relative_to(Path(os.environ['CARGO_TARGET_DIR']).resolve().parents[1])
+    host = install(root, driver)
+    check(binary, host, ['blog', 'forum'], {})
+    root, env, sql, _ = host
+    sql("INSERT INTO users(name,email,password) SELECT 'Peer','peer@example.test',password FROM users WHERE id=1")
+    with replica(binary, root, env) as first, replica(binary, root, env) as second:
+        admin = Client(first, 'admin', '/api')
+        role = admin.call('roles', 'POST', dict(name='Review desk', abilities=['admin.access']), 201)['data']['id']
+        sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({role},'old.review')")
+        spec = subprocess.check_output([binary, 'artisan', 'admin:openapi'], cwd=root, env=env, timeout=30)
+        verify(client, second, spec, 'role_client.mts')
+        assert sql(f'SELECT ability FROM admin_role_permissions WHERE role_id={role}') == ['admin.access']
+        assert not sql(f'SELECT user_id FROM admin_role_users WHERE role_id={role}')
+        assert admin.call('permissions')['data']['stale'] == []
+        admin.call(f'roles/{role}', 'DELETE', expected=204)
+        print('Peer verification PASS', driver)
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
+        run(Path(sys.argv[1]).resolve(), sys.argv[2], Path(tmp) / 'site')

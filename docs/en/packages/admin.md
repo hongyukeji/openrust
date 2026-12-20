@@ -1214,6 +1214,8 @@ Read `GET /menus` for the current user. To move one entry, send `PUT /menus` wit
 
 Menu managers can use `GET /dashboard/pages` or `GET /dashboard/pages/{page}` to check the catalog. A disconnected page has a null `target`. Always check access again on the destination route.
 
+Read `GET /roles` with `GET /permissions` to build the role editor. When editing or copying a role, include the saved `name`, `code`, `description` and `abilities` in `original`. Copying a role does not copy members. Reload after a 409. The `original` array on `POST /roles/{role}/permissions/sync` is different. Send the original permission keys and the inactive subset from a fresh preview, together with the role name.
+
 For private files, check `GET /media/policy` for allowed extensions and the KiB limit. Send a `file` part to `POST /media` with a multipart body. Use the returned ID for downloads, thumbnails, crops and temporary links. A signed link still requires a session and read access. Keep its original query parameters intact.
 
 Deletion returns 409 when a file is referenced, 204 after removal or 202 with `data.pending` if storage cleanup remains. Use `GET /media/cleanup` to review pending IDs and `POST /media/cleanup` with `{"ids":[42]}` to retry cleanup. A batch accepts 1–100 distinct IDs.

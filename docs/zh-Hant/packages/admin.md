@@ -1195,6 +1195,8 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 選單管理者可用 `GET /dashboard/pages` 和 `GET /dashboard/pages/{page}` 核對目錄。未接入的頁面 `target` 為空，存取目標路由時仍須重新驗證權限。
 
+角色編輯器讀取 `GET /roles` 和 `GET /permissions`。更新或複製角色時，在 `original` 物件中傳入儲存前的 `name`、`code`、`description`、`abilities`。複製不含成員，遇到 409 先重新載入。清理失效權限的 `POST /roles/{role}/permissions/sync` 使用不同的快照，`original` 為原權限鍵陣列，同時傳入最新預覽中的角色名稱和失效子集 `inactive`。
+
 私有附件先查 `GET /media/policy` 的副檔名與 KiB 上限，再透過 `POST /media` 的 multipart 欄位 `file` 上傳。用回傳的編號下載、檢視縮圖、裁切或產生暫時連結。保留簽章連結的原始查詢參數，存取時仍需登入和讀取權限。
 
 刪除仍被引用的附件回傳 409，清理完成回傳 204。若回傳 202，`data.pending` 列出待清理編號。可透過 `GET /media/cleanup` 複核，再向 `POST /media/cleanup` 提交 `{"ids":[42]}` 重試，每批接受 1～100 個不同編號。
