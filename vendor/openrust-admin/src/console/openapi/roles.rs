@@ -2,6 +2,8 @@
 use super::{csrf_header, operation, query};
 use serde_json::{Value, json};
 
+mod members;
+
 const ROLES: &str = "admin.roles.manage";
 const USERS: &str = "admin.users.manage";
 
@@ -105,4 +107,5 @@ pub(super) fn describe(doc: &mut Value) {
         "parameters":[role,{"name":"user","in":"path","required":true,"schema":id}],
         "put":no_content(USERS),"delete":no_content(USERS)
     });
+    members::describe(doc, &id, &pairs);
 }

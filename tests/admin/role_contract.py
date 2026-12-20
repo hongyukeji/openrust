@@ -24,6 +24,14 @@ def run(binary, driver, root):
         spec = subprocess.check_output([binary, 'artisan', 'admin:openapi'], cwd=root, env=env, timeout=30)
         verify(client, second, spec, 'role_client.mts')
         assert sql(f'SELECT ability FROM admin_role_permissions WHERE role_id={role}') == ['admin.access']
+        added = Client(second, 'added', '/api')
+        added.call('roles/members', expected=403)
+        record, = admin.call('roles/members/lookup', 'POST', dict(login='added@example.test'))['data']['items']
+        assert record['name'] == 'Added' and record['status'] == 'granted'
+        member = record['id']
+        admin.call(f'roles/{role}/users/{member}', 'DELETE', expected=204)
+        added.call('me', expected=403)
+        assert not admin.call('roles/members/lookup', 'POST', dict(login='added@example.test'))['meta']['total']
         assert not sql(f'SELECT user_id FROM admin_role_users WHERE role_id={role}')
         assert admin.call('permissions')['data']['stale'] == []
         admin.call(f'roles/{role}', 'DELETE', expected=204)

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 成员目录与前台账号 {#member-client}
+
+- API.03、API.05、02.01。基线 `ff3dc4d6d`。通过既有成员路由导出分页、精确账号查询、创建、更新、单个和批量启停；Excel 启用时导出勾选下载。目录字段与主机配置、可分配角色和当前权限相关，未开放新的账号查询入口。
+- 应用基线 `c0e85f25a`，`cargo build --locked --features blog,forum` 和 `--features admin,blog,forum` 均成功。`tests/admin/role_contract.py <api> <driver>` 经守卫在 SQLite、MySQL、PostgreSQL 两进程中实际导出、编译并执行 TypeScript。授权前及撤权后精确查询返回 0，已授权可读取邮箱，含本人整批停用返回 403 且另一人状态不变；单个与批量启停、勾选 XLSX、建号、重复邮箱、改名通过。受限账号不能管理目录，另一进程撤权后旧会话访问本人信息 403。`--package openrust-admin` 62 通过、3 手动预览忽略，`--no-default-features --test access export_follows_host_routes_and_resource_projections` 验证移除 Excel 入口。`tests/admin/relations.py <ui> --api-binary <api>`、`--final-checks` 及双路径三语站点通过。合入 `ff3dc4d6d` 的独立测试套件后复跑 `admin-spa` 专项、独立格式和严格 Clippy 通过。日志 `target/tmp/admin-relations/*125*.log`。
+- 此处使用默认邮箱身份和本机隔离数据库。未代替外部身份提供商、组织权限组合、移动端令牌和用户现场验收。
+
 ## 2026-12-20 模型生成边界 {#generator-boundaries}
 
 - 05.01。基线 `b57d773d3`。在 `vendor/openrust-admin/tests/access/generator.rs` 编译三个真实应用模型，`model:show --json` 校验具名连接、自定义软删列、租户全局作用域，`make:admin-resource` 分别运行基本生成、`--generate`、`--global` 和 `--generate --global --dry-run --json`。三类共 12 次均退出 1，提示手写 `Resource::scope`，没有创建目录或改写已有入口。原实现符合预期。

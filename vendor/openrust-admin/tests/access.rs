@@ -480,6 +480,24 @@ async fn export_follows_host_routes_and_resource_projections() {
     let spec: Value = serde_json::from_str(export.output()).unwrap();
     assert_eq!(spec["servers"][0]["url"], "/service/admin/v1");
     let paths = &spec["paths"];
+    let member_paths = &paths["/roles/members"];
+    assert_eq!(member_paths["get"]["x-ability"], "admin.users.manage");
+    assert_eq!(
+        member_paths["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]
+            ["password"]["writeOnly"],
+        true
+    );
+    assert_eq!(
+        paths.get("/roles/members/export").is_some(),
+        cfg!(feature = "excel")
+    );
+    let required = spec["components"]["schemas"]["AdminMember"]["required"]
+        .as_array()
+        .unwrap();
+    assert!(required.contains(&json!("status")));
+    for name in ["email", "username", "phone"] {
+        assert!(!required.contains(&json!(name)));
+    }
     let error = &spec["components"]["schemas"]["ApiError"];
     assert_eq!(error["required"], json!(["success", "code", "message"]));
     assert_eq!(error["properties"]["success"]["const"], false);

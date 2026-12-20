@@ -103,6 +103,8 @@ In **User management**, combine group, name or ID, role and status filters. Choo
 
 Both `GET /roles/members?group_id=3` and `POST /roles/members/lookup?group_id=3` filter by group. Use `0` for users with no memberships, or omit the parameter for all visible users. `data.groups` supplies each group’s ID, name, code and enabled state. `data.items[].group_ids` includes all memberships for that user.
 
+The generated client reads `GET /roles/members` from `data.items` and pagination from `meta`. Treat login identifiers as optional. An unassigned site user may appear by name without an email. Exact login lookup through `POST /roles/members/lookup` only returns accounts the caller may maintain. After granting or revoking a role, reload both the directory and any selected account. Use `initial_roles` when creating a member and check `member_fields` before sending extra identifiers.
+
 With `admin.organization.manage` as well, filter by organization, department (including descendants within the same organization) or position. Expand **Assignments** in the user editor to assign or remove a position. Changes use `PUT` or `DELETE /organization/members/{user}/{department}/{position}` and can affect department-based access.
 
 For example, `GET /roles/members?assignment=departments:5&group_id=3` combines department and group filters. Other `assignment` values include `companies:1` and `positions:7`. Each account counts once. Resolve all assignments in `data.items[].assignments` against `data.organization`. Without organization management permission, the directory returns `organization: null`, omits assignments and rejects assignment filters with 403.

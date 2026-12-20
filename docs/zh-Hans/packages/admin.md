@@ -103,6 +103,8 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 `GET /roles/members?group_id=3` 和 `POST /roles/members/lookup?group_id=3` 均支持按分组筛选。传 `0` 只返回未加入任何分组的用户，省略则返回全部可见用户。响应的 `data.groups` 提供分组编号、名称、标识和启用状态，`data.items[].group_ids` 列出该用户的全部分组。
 
+生成客户端从 `GET /roles/members` 的 `data.items` 取成员，从 `meta` 取分页信息。登录标识是可选字段。未分配角色的前台账号可能只显示姓名，不返回邮箱。`POST /roles/members/lookup` 精确查询只返回操作者可维护的账号。授予或撤销角色后，重新读取目录和已选成员。建号时从 `initial_roles` 选择初始角色，发送额外登录标识前先检查 `member_fields`。
+
 同时具有 `admin.organization.manage` 时，可在用户管理选择组织、部门（含同组织下级）或岗位，并展开编辑抽屉中的任职面板分配和移除岗位。任职变更复用 `PUT` 或 `DELETE /organization/members/{user}/{department}/{position}`，会影响按部门授权的资源。
 
 例如 `GET /roles/members?assignment=departments:5&group_id=3` 按部门和分组交叉筛选。`assignment` 也可为 `companies:1` 或 `positions:7`。每个账号只计一次，`data.items[].assignments` 列出其全部任职，按 `data.organization` 解析名称。没有组织管理权限时目录返回 `organization: null`，省略任职字段，尝试按任职筛选返回 403。
