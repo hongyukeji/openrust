@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {DatabaseSync} from 'node:sqlite'
+import {createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 
 const {chromium} = createRequire(import.meta.url)(process.env.ADMIN_PLAYWRIGHT_MODULE || 'playwright')
 const [, , origin, database] = process.argv
@@ -10,6 +12,7 @@ const browser = await chromium.launch()
 const db = new DatabaseSync(database)
 try {
     const context = await browser.newContext({locale:'en-US',hasTouch:true})
+    await verifyEntry(context)
     const api = origin + '/api/admin/v1/'
     const session = await context.request.get(api+'session')
     const login = await context.request.post(api+'login', {
@@ -159,4 +162,44 @@ async function checkPages(context,page,api,resource,headers,data,origin) {
     assert(await bulk.isDisabled())
     assert.equal(new URL(page.url()).searchParams.get('sort'),'-title')
     console.log(resource,'排序、分页、跨页勾选和版本冲突通过')
+}
+
+// 从实际页面读取 URL，核对嵌入资源、条件请求及未命中版本的行为。
+async function verifyEntry(context) {
+    const page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    const labels = {
+        en:'Sign in', 'zh-Hans':'登录', 'zh-Hant':'登入', ja:'ログイン', ko:'로그인',
+        fr:'Se connecter', de:'Anmelden', es:'Iniciar sesión', pt:'Iniciar sessão',
+        it:'Accedi', ru:'Войти', ar:'تسجيل الدخول', hi:'साइन इन करें', id:'Masuk',
+        vi:'Đăng nhập', th:'เข้าสู่ระบบ', tr:'Giriş yap', nl:'Aanmelden',
+    }
+    for (const [locale,label] of Object.entries(labels)) {
+        await page.goto(origin+'/admin?locale='+locale)
+        const login = page.locator('button[type=submit]').first()
+        await login.waitFor()
+        assert.equal(await login.innerText(),label)
+        assert.equal(await page.locator('html').getAttribute('lang'),locale)
+        assert.equal(await page.locator('html').getAttribute('dir'),locale==='ar'?'rtl':'ltr')
+    }
+    for (const [file,attr] of [['app.css','href'],['admin.js','src']]) {
+        const path = '/vendor/admin/'+file
+        const locator = page.locator(`[${attr}*="${path}"]`)
+        const url = await locator.getAttribute(attr)
+        const bytes = readFileSync('vendor/openrust-admin/resources/assets/'+file)
+        const version = createHash('sha256').update(bytes).digest('hex').slice(0,16)
+        assert.equal(url,origin+path+'?id='+version)
+        const fresh = await context.request.get(url)
+        assert.equal(fresh.status(),200)
+        assert.deepEqual(await fresh.body(),bytes)
+        assert.equal(fresh.headers().etag,'"'+version+'"')
+        assert.match(fresh.headers()['cache-control'],/immutable/)
+        const cached = await context.request.get(url,{headers:{'If-None-Match':fresh.headers().etag}})
+        assert.equal(cached.status(),304)
+        const stale = await context.request.get(origin+path+'?id=stale')
+        assert.equal(stale.status(),200)
+        assert.equal(stale.headers()['cache-control'],'no-cache')
+    }
+    await page.close()
+    console.log('18 种登录语言、方向、资源版本和缓存复验通过')
 }

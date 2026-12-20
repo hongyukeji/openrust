@@ -6,6 +6,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 启动资产和翻译覆盖 {#entry-boot}
+
+- 基线 `8fa0d9688`，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture`，1/1，退出 0。真实 SQLite、HTTP、Chromium，先以访客核对登录界面，再验登录后的文章和主题管理与撤权。可复跑的入口断言在 `tests/admin/links.mjs` 的 `verifyEntry`。
+- ADM-BOOT.07。独立核对前端两组直接依赖的固定版本、锁文件和实际安装树，`npm ls --depth=0` 和逐项比对通过。实测 `admin.js` 与 `app.css` 携带对应内容散列前 16 位 `e161c64bd91b2cf1` 和 `e4fb6455ccfe5aec`。内嵌正文与构建文件一致，版本命中有 immutable，ETag 重取 304，过期版本 200 且 no-cache。已发布的同名文件优先，URL 仍标记内置版本，本机改写 CSS 后实际返回自定义内容，没有 immutable。外部 CDN 缓存策略未验。
+- ADM-BOOT.08。18 种登录按钮原文和 HTML 语言标记逐一通过，阿拉伯语 RTL，其余 LTR。工作流 `admin-rel-pages` 使用 `d8b923bb1` 的四模块制品运行 `python3 -B tests/admin/publish.py <制品>`。另将 APP_PUBLIC_PATH 设为 `dist/site`，通过 `vendor:publish --tag=admin-lang`、`admin-views`、`admin-assets` 发布，在宿主的分类译文写入各语言独立标记，Blade 用 `__('admin::categories.label')` 消费。重复发布后 HTTP 逐语言读取 18 个宿主值，定制 CSS 保留。两次均退出 0。复核三语 Admin 现有发布说明，浏览器文案随前端交付，服务端翻译覆盖仅验分类，未将其他页面全量译文或 R7 计入。
+- 日志在 `target/tmp/admin-relations/` 下的 `links193`、`lock193`、`locale192-sqlite`、`pub193`、`publish192-sqlite`。
+
 ## 2026-12-20 资源详情、排序与跨页选择 {#record-grid}
 
 基线 `3dbe94cb1` 加本批。按 [WAI 表格模式](https://www.w3.org/WAI/ARIA/apg/patterns/table/) 和[对话框焦点规则](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)复用现有按钮与抽屉。390 像素宽的文章和主题列表原先要横向滚动到约 663、702 像素才能看到查看按钮。改用窄屏前置操作后，两者的按钮左边界均约 116 像素，点击区域约 47 × 44。跨断点后原焦点按钮卸载，已按表格实例及记录编号找回。
@@ -1924,8 +1931,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-BOOT.04 | 发布保留定制 | 功能通过 | [`721eec011` 实测](#admin-publish) |
 | ADM-BOOT.05 | 卸载原位恢复 | 功能通过 | [`b456045e0` 实测](#admin-reinstall) |
 | ADM-BOOT.06 | 命令行管理员密码恢复 | 功能通过 | [`3f27e24ba` 实测](#admin-recovery) |
-| ADM-BOOT.07 | 资产版本锁定 | 待验 | 待核对实现和运行证据。 |
-| ADM-BOOT.08 | 多语言与翻译覆盖 | 待验 | 待核对实现和运行证据。 |
+| ADM-BOOT.07 | 资产版本锁定 | 功能通过 | [`8fa0d9688` 实测](#entry-boot) |
+| ADM-BOOT.08 | 多语言与翻译覆盖 | 功能通过 | [`8fa0d9688` 实测](#entry-boot) |
 
 ### [UI 01.03 管理外壳](../plans/admin.md#adm-ui-01)
 

@@ -522,8 +522,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-BOOT.04 | 发布保留定制 | P0 | 功能通过 | BOOT 01.01 | R1 | — | R2 双端 | `providers/` | 安装者 |
 | ADM-BOOT.05 | 卸载原位恢复 | P0 | 功能通过 | BOOT 01.01 | R1 | — | R2 双端 | `providers/` | 安装者 |
 | ADM-BOOT.06 | 命令行管理员密码恢复 | P0 | 功能通过 | BOOT 01.01 | R1 | — | R2 双端 | `providers/` | 安装者 |
-| ADM-BOOT.07 | 资产版本锁定 | P0 | 待验 | BOOT 01.01 | R1 | — | R2 双端 | `providers/` | 安装者 |
-| ADM-BOOT.08 | 多语言与翻译覆盖 | P0 | 待验 | BOOT 01.01 | R1 | — | R2 双端 | `providers/` | 安装者 |
+| ADM-BOOT.07 | 资产版本锁定 | P0 | 功能通过 | BOOT 01.01 | R1 | — | R2 双端 | `providers/` | 安装者 |
+| ADM-BOOT.08 | 多语言与翻译覆盖 | P0 | 功能通过 | BOOT 01.01 | R1 | — | R2 双端 | `providers/` | 安装者 |
 
 ### UI 01.03 管理外壳 {#adm-ui-01}
 
