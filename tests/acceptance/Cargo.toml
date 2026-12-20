@@ -30,6 +30,10 @@ required-features = ["delivery"]
 name = "admin_spa"
 required-features = ["admin-spa"]
 
+[[test]]
+name = "admin_links"
+required-features = ["admin-spa"]
+
 [[bin]]
 name = "prepare-environment-file"
 path = "../../scripts/prepare_environment_file.rs"

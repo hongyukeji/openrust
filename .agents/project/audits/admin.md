@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 资源详情与编辑链接 {#resource-links}
+
+- API.03，基线 `433325d55`。本文的后台资源链接属于扩展契约。按 [URLSearchParams.getAll](https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams/getAll) 读取全部同名参数，复用 `validTarget` 和已有页面授权。一个链接只能打开一个明确的目标。保留列表筛选，验证失败不发起详情请求。
+- `admin-modules-ui` 隔离源码在 `vendor/openrust-admin/resources/js` 执行 `npm ci --offline --no-audit` 与 `npm run build`，类型和发布资源构建通过。基线在两个资源上将 `record=2e0`、`record=02` 打开为 2。新增测试在旧资源上捕获到博客详情请求并退出 101。改后两个资源均拒绝科学计数法、前导零、重复编号、详情与编辑同时出现、重复编辑及超出安全整数的编号。
+- `admin-forum-final` 对隔离清单 `tests/acceptance/Cargo.toml` 执行格式检查、`cargo clippy --locked --features admin-spa --all-targets -- -D warnings` 和 `cargo test --locked --features admin-spa --test admin_links -- --nocapture`。SQLite 空库实跑 `migrate --force`、`admin:user 1`、登录和真实 HTTP。Chromium 桌面 1280 的博客文章、窄屏 390 的论坛主题均能查看详情、关闭保留搜索词、编辑打开原文。撤销查看、新建、编辑后清除对应目标、按钮不可见，直接 GET 和 PATCH 均 403。
+- 同工作流 `cargo build --locked -p openrust --features admin,blog,cms,forum`，`cargo test --locked -p openrust-admin --test access --test session`（62 通过，3 个手工预览忽略），`--final-checks`。组合程序在 `admin-rel-pages` 重验两组异常目标，`admin-forms-final` 运行 `tests/admin/relations.py <组合制品> --cms --api-binary <纯 API 制品>`，复用上批不带 UI 的 API。主子表、联动、拖动排序、独立客户端编辑和页面读回通过。
+- `admin-modules-docs` 三语内容、VitePress 构建和浏览器验证通过，两种基址各 7089 个章节链接，390 和 1440 宽度共 60 次模块页检查。最终命令退出 0。日志位于 `target/tmp/admin-relations/` 的 `linkUI168`、`adminLinksred168`、`links169`、`compile169`、`strict169`、`forms169`、`routeAfter169-sqlite` 和 `docs169`。前端依赖弃用与分块体积提示仍存在。未覆盖真机、浏览器全矩阵、全部内置页面和现场验收。
+
 ## 2026-12-20 编辑动作复用资源写入 {#action-patch}
 
 `Resource::action_patch` 仅在单条同步编辑动作生成更新输入，默认不提供。权限和参数校验后、事务前读取不可变来源。事务内运行更新前锁、范围和版本检查、动作前回调、复用更新保存、动作处理器及写入回调。树资源拒绝提供补丁。媒体快照由 `RelationSelect::media_ids` 读取本资源关联编号。三库双进程、撤权、处理器失败回滚、原博客恢复行为及后台 62 项回归见 [CMS 恢复](cms.md#restore)。

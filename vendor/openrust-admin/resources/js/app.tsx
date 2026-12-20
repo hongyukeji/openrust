@@ -197,6 +197,16 @@ function validTarget(value:string) {
     return /^[1-9][0-9]{0,15}$/.test(value)&&Number.isSafeInteger(Number(value))
 }
 
+// 只接受一个明确目标，避免把科学计数法、舍入后的大整数或重复参数当成记录编号。
+function resourceTarget(query:URLSearchParams) {
+    const edit=query.getAll('edit')
+    const record=query.getAll('record')
+    if(edit.length+record.length!==1)return {}
+    if(edit.length && (edit[0]==='new'||validTarget(edit[0])))return {editor:edit[0]}
+    if(record.length && validTarget(record[0]))return {record:Number(record[0])}
+    return {}
+}
+
 function rangeKeys(schema:Schema) {
     return (schema.range_filters??[]).flatMap(name=>['min['+name+']','max['+name+']'])
 }
@@ -424,9 +434,9 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }
     function listUrl() {
         const url=new URL(pageUrl(resource),location.origin)
-        const record=new URL(location.href).searchParams.get('record')
+        const {record}=resourceTarget(new URLSearchParams(location.search))
         if(trashed)url.searchParams.set('trash','1')
-        if(record&&can('view'))url.searchParams.set('record',record)
+        if(record&&can('view'))url.searchParams.set('record',String(record))
         return url
     }
     function savedUrl(query:string) {
@@ -461,8 +471,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         }
         return url
     }
-    const editor = new URLSearchParams(location.search).get('edit')
-    const standalone = !tree && (editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update'))
+    const {editor,record} = resourceTarget(new URLSearchParams(location.search))
+    const standalone = !tree && (editor === 'new' ? can('create') : !!editor && can('view') && can('update'))
     const dirty=useRef(false)
     const actionDirty=useRef(false)
     const [edited,setEdited]=useState(false)
@@ -491,9 +501,15 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }
     useEffect(() => {
         if(!standalone){
-            const id=new URL(location.href).searchParams.get('record')
-            if(id&&Number.isSafeInteger(Number(id))&&Number(id)>0&&can('view'))void open('view',{id:Number(id)})
-            else if(id)showRecord()
+            if(record && can('view'))void open('view',{id:record})
+            else {
+                const url=new URL(location.href)
+                if(url.searchParams.has('edit')||url.searchParams.has('record')){
+                    url.searchParams.delete('edit')
+                    url.searchParams.delete('record')
+                    history.replaceState(history.state,'',url)
+                }
+            }
             return
         }
         if (editor === 'new') setPanel({mode:'create'})

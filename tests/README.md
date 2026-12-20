@@ -34,7 +34,10 @@
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo fmt --manifest-path tests/acceptance/Cargo.toml --check
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo clippy --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --all-targets -- -D warnings
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_spa -- --nocapture
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture
 ```
+
+`admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。两个站点场景共用一次组合构建和临时 SQLite 数据库。
 
 `admin_spa` 先构建应用默认跨域策略，再在快照中修改宿主中间件和 CORS 配置并重编，还原两处源码。两次均使用独立 SQLite、临时会话与真实的无界面后台。`tests/admin/spa.mjs` 使用 `*.admin.localhost` 访问回环地址。核对默认拒绝、其他来源拒绝、可信来源登录、令牌轮换及退出。不要同时运行其他改写同一快照或使用同一构建目录的任务。
 
