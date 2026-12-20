@@ -113,6 +113,7 @@ pub(crate) fn field_schema<R: Resource>(
         }
         let kind = match f.kind {
             _ if f.name == "id" => "integer",
+            _ if f.collection_limit().is_some() => "array",
             FieldType::Integer => "integer",
             FieldType::Boolean => "boolean",
             FieldType::Text
@@ -162,6 +163,22 @@ pub(crate) fn field_schema<R: Resource>(
         }
         if f.control == Some(FieldControl::Color) {
             schema["properties"][f.name]["pattern"] = json!("^#[a-fA-F0-9]{6}$");
+        }
+        if let Some(max) = f.collection_limit() {
+            let property = &mut schema["properties"][f.name];
+            property["maxItems"] = json!(max);
+            property["uniqueItems"] = json!(true);
+            let text = json!({"type":"string","minLength":1,"maxLength":100});
+            property["items"] = match f.control {
+                Some(FieldControl::KeyValue(_)) => {
+                    property["x-admin-unique-keys"] = json!(true);
+                    json!({"type":"array","minItems":2,"maxItems":2,"prefixItems":[text,{"type":["string","null"],"maxLength":500}]})
+                }
+                Some(FieldControl::MultiSelect { choices, .. }) => {
+                    json!({"type":"string","enum":choices.iter().map(|(key,_)|key).collect::<Vec<_>>(),"x-enum-labels":choices.iter().map(|(_,label)|label).collect::<Vec<_>>()})
+                }
+                _ => text,
+            };
         }
         if let Some(start) = f.range_start() {
             schema["properties"][f.name]["x-admin-after-or-equal"] = json!(start);

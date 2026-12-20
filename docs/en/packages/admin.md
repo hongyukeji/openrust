@@ -843,6 +843,10 @@ const FIELDS: &[Field] = &[
 
 For two date columns, use `Field::new("leaving_on", "Departure").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")` on the end. Both fields must be writable dates or both UTC timestamps (`UtcDateTime`) in the same form or child row. Use a plain, always visible start field. Neither field can be permission-restricted individually. The end picker follows the start without changing existing input. An end requires a start and can equal it. Clear a nullable end before clearing the start, or submit both as `null` when allowed. A single-field PATCH checks the other column under lock. OpenAPI exposes the start key as `x-admin-after-or-equal`.
 
+Use `Field::new("keywords", "Keywords").tags(8).writable("nullable")` for free tags or `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])` for fixed choices. Both use an ordered array of unique strings. Use `.key_value(8)` for ordered pairs such as `[["lang","en"],["note",""]]`. Repeated keys fail validation even if their values differ. Use a related resource for database records.
+
+Choose a limit from 1 to 100. By default HTTP input is trimmed before validation and empty strings become `null`. Keys and tags must be non-empty, case-sensitive and at most 100 characters without surrounding whitespace or control characters. Pair values accept `null` or up to 500 characters. Use a text column. Compact JSON is limited to 16,000 bytes. HTTP and hooks use arrays directly. Excel cells hold JSON text. Omit a field to keep it, send `[]` to empty it, or `null` for a nullable column. Keep search, sorting and scalar filters off these fields.
+
 Use `Field::new("shade", "Color").color().writable("nullable")` for an RGB color in a seven-character column. Choose a color or type a value such as `#fF12ab`. The text keeps its original case. Clearing an optional color sends `null`. A required brand color cannot be cleared. The API rejects short codes and alpha channels.
 
 ## Integer sliders and ratings {#integer-controls}

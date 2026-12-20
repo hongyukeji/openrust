@@ -833,6 +833,10 @@ const FIELDS: &[Field] = &[
 
 成对日期的结束列可写成 `Field::new("leaving_on", "离开日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")`。两端在同一表单或同一子行中，必须都是可写日期或都是 UTC 时间点（`UtcDateTime`）。起点用常显的普通字段，两端均不能单独受字段权限保护。终点控件随起点调整下限，保留已有输入。填终点时必须有起点，两者可以相等。先清空可空终点再清起点，或在允许时同时传 `null`。仅更新一端时，服务端加锁读取另一列再校验。OpenAPI 的 `x-admin-after-or-equal` 标明起点列名。
 
+用 `Field::new("keywords", "关键词").tags(8).writable("nullable")` 自由添加标签，固定选项用 `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])`。两者接收有序且不重复的字符串数组。`.key_value(8)` 接收 `[["lang","zh"],["note",""]]` 这样的有序键值对。同名键即使值不同也拒绝。数据库实体仍用关联选择。
+
+数量上限可设 1 至 100。默认 HTTP 中间件先去除首尾空白，将空字符串转为 `null`。处理后的键和标签不能为空，区分大小写，最多 100 个字符，禁止首尾空白及控制字符。值可为 `null` 或最多 500 个字符。使用文本列，紧凑 JSON 不超过 16000 字节。HTTP 和钩子直接使用数组，Excel 单元格使用 JSON 文本。局部更新省略字段保留原值，传 `[]` 清空，可空列另可传 `null`。这些字段不参与标量筛选、排序或关键词搜索。
+
 在长度为 7 的字符串列上使用 `Field::new("shade", "颜色").color().writable("nullable")`。可从色板选择，或手输 `#fF12ab` 这样的 RGB 值，保存时保留大小写。清空可选颜色提交 `null`，后台品牌色必填。接口不接受三位缩写或透明度。
 
 ## 整数滑块和星级评分 {#integer-controls}

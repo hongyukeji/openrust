@@ -1,10 +1,15 @@
-import { Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
+import { DeleteOutlined } from '@ant-design/icons'
+import { editorText, language, rowText } from './languages'
+import { Button, Tag, Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
 import type { ReactNode } from 'react'
+
+type Pair = [string,string|null]
+export type ListValue = string[] | Pair[]
 
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tags:number}|{key_value:number}|{multi_select:{max:number;choices:[string,string][]}}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -25,6 +30,8 @@ export function fieldDefaults(fields: (ValueField & {name:string; initial?:strin
 
 // 显式区分标量类型，必填复选框允许提交 false，整数允许提交 0。
 export function requiredRule(field:ValueField) {
+    if(typeof field.control==='object'&&('tags' in field.control||'multi_select' in field.control||'key_value' in field.control))
+        return {required:true,type:'array' as const,min:1}
     if(field.kind==='boolean')return {required:true,type:'boolean' as const}
     if(field.kind==='integer')return {required:true,type:'integer' as const}
     return {required:true,whitespace:field.kind==='text'}
@@ -100,7 +107,40 @@ function EndInput({start,row,kind,...props}:TextInputProps & {start:string;row?:
     return <TemporalInput {...props} kind={kind} min={typeof min==='string'?min.replace(/Z$/,''):undefined}/>
 }
 
+const pairTitles={
+    en:['Key','Value'],'zh-Hans':['键','值'],'zh-Hant':['鍵','值'],ja:['キー','値'],ko:['키','값'],
+    fr:['Clé','Valeur'],de:['Schlüssel','Wert'],es:['Clave','Valor'],pt:['Chave','Valor'],it:['Chiave','Valore'],
+    ru:['Ключ','Значение'],ar:['المفتاح','القيمة'],hi:['कुंजी','मान'],id:['Kunci','Nilai'],vi:['Khóa','Giá trị'],
+    th:['คีย์','ค่า'],tr:['Anahtar','Değer'],nl:['Sleutel','Waarde']
+}[language]
+
+function PairInput({value,onChange,id,label,max}:{
+    value?:Pair[]|null;onChange?:(value:Pair[])=>void;id?:string;label:string;max:number
+}){
+    const rows=value??[]
+    return <div id={id} role="group" aria-label={label} style={{display:'grid',gap:8}}>
+        {rows.map((row,i)=><div key={i} style={{display:'grid',alignItems:'start',gridTemplateColumns:'minmax(0,2fr) minmax(0,3fr) auto',gap:6}}>
+            {row.map((text,j)=><Input key={j} aria-label={pairTitles[j]+' '+(i+1)} placeholder={pairTitles[j]}
+                value={text??''} onChange={event=>{
+                    const next:Pair=[...row]
+                    next[j]=event.target.value
+                    onChange?.(rows.map((item,k)=>k===i?next:item))
+                }}/>)}
+            <Button type="text" danger icon={<DeleteOutlined/>} aria-label={rowText.remove+' '+(i+1)}
+                onClick={()=>onChange?.(rows.filter((_,k)=>k!==i))}/>
+        </div>)}
+        <Button type="dashed" disabled={rows.length>=max} onClick={()=>onChange?.([...rows,['','']])}>{editorText.addRow}</Button>
+    </div>
+}
+
 export function controlInput(field:ChoiceField,row?:[string,number]) {
+    const control=field.control
+    if(typeof control==='object'){
+        if('tags' in control)return <Select mode="tags" maxCount={control.tags} allowClear/>
+        if('multi_select' in control)return <Select mode="multiple" maxCount={control.multi_select.max} allowClear
+            options={control.multi_select.choices.map(([value,label])=>({value,label}))}/>
+        if('key_value' in control)return <PairInput label={field.label} max={control.key_value}/>
+    }
     if(typeof field.control==='object'&&'after_or_equal' in field.control&&(field.kind==='date'||field.kind==='utc_date_time'))
         return <EndInput kind={field.kind} row={row} start={field.control.after_or_equal}/>
     if(field.control==='color')return <ColorInput label={field.label}/>
@@ -140,7 +180,18 @@ function jsonPreview(source:string) {
     } catch {return source}
 }
 
-export function fieldValue(field:ValueField,value:string|number,content:ReactNode=value) {
+export function fieldValue(field:ValueField,value:string|number|ListValue,content:ReactNode=value) {
+    if(Array.isArray(value)){
+        if(!value.length)return '—'
+        const options=typeof field.control==='object'&&'multi_select' in field.control?field.control.multi_select.choices:[]
+        const tags=value.map(item=>{
+            const [key,text]=Array.isArray(item)?item:[item,options.find(([key])=>key===item)?.[1]??item]
+            return <Tag key={key} style={{maxWidth:'100%',whiteSpace:'normal',overflowWrap:'anywhere'}}>
+                {Array.isArray(item)&&<strong>{key} = </strong>}{text}
+            </Tag>
+        })
+        return field.copyable?<Typography.Text copyable={{text:JSON.stringify(value)}}>{tags}</Typography.Text>:tags
+    }
     if(typeof value==='string'&&(field.control==='code'||field.control==='json')){
         const source=field.control==='json'?jsonPreview(value):value
         const copy=field.copyable&&<Typography.Text copyable={{text:value}}/>

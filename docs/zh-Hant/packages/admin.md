@@ -833,6 +833,10 @@ const FIELDS: &[Field] = &[
 
 成對日期的結束欄可寫成 `Field::new("leaving_on", "離開日").kind(FieldType::Date).after_or_equal("visited_on").writable("nullable")`。兩端在同一表單或同一子列中，必須都是可寫日期或都是 UTC 時間點（`UtcDateTime`）。起點用常顯的一般欄位，兩端均不能單獨受欄位權限保護。終點控制項隨起點調整下限，保留既有輸入。填終點時必須有起點，兩者可以相等。先清空可空終點再清起點，或在允許時同時傳入 `null`。僅更新一端時，伺服器鎖定並讀取另一欄再驗證。OpenAPI 的 `x-admin-after-or-equal` 標明起點欄名。
 
+用 `Field::new("keywords", "關鍵字").tags(8).writable("nullable")` 自由新增標籤，固定選項用 `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])`。兩者接收有序且不重複的字串陣列。`.key_value(8)` 接收 `[["lang","zh"],["note",""]]` 這類有序鍵值對。同名鍵即使值不同也拒絕。資料庫實體仍用關聯選擇。
+
+數量上限可設 1 至 100。預設 HTTP 中介軟體先移除首尾空白，將空字串轉為 `null`。處理後的鍵與標籤不能為空，區分大小寫，最多 100 個字元，禁止首尾空白及控制字元。值可為 `null` 或最多 500 個字元。使用文字欄，緊湊 JSON 不超過 16000 位元組。HTTP 和掛鉤直接使用陣列，Excel 儲存格使用 JSON 文字。局部更新省略欄位保留原值，傳 `[]` 清空，可空欄另可傳 `null`。這些欄位不參與純量篩選、排序或關鍵字搜尋。
+
 在長度為 7 的字串欄位使用 `Field::new("shade", "顏色").color().writable("nullable")`。可以從色盤選擇，或輸入 `#fF12ab` 這類 RGB 值，儲存時保留大小寫。清空選填的顏色會送出 `null`，後台品牌色必填。介面不接受三位縮寫或透明度。
 
 ## 整數滑桿與星級評分 {#integer-controls}

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub(crate) mod children;
+mod collections;
 mod conditions;
 mod layout;
 pub use layout::{FormLayout, FormSection};
@@ -50,11 +51,23 @@ pub enum FieldControl {
     Code,
     Json,
     Color,
+    Tags(u8),
+    MultiSelect {
+        max: u8,
+        choices: &'static [(&'static str, &'static str)],
+    },
+    KeyValue(u8),
     AfterOrEqual(&'static str),
     Decimal(u8),
-    Money { currency: &'static str, places: u8 },
+    Money {
+        currency: &'static str,
+        places: u8,
+    },
     Percent(u8),
-    Slider { min: i32, max: i32 },
+    Slider {
+        min: i32,
+        max: i32,
+    },
     Rating,
 }
 
@@ -74,6 +87,9 @@ impl FieldControl {
             | Self::Radio
             | Self::Code
             | Self::AfterOrEqual(_)
+            | Self::Tags(_)
+            | Self::KeyValue(_)
+            | Self::MultiSelect { .. }
             | Self::Color
             | Self::Json
             | Self::Slider { .. }
@@ -237,6 +253,9 @@ impl Field {
                     && self.options.is_none();
             }
             match control {
+                FieldControl::Tags(_)
+                | FieldControl::KeyValue(_)
+                | FieldControl::MultiSelect { .. } => return self.valid_collection(),
                 FieldControl::AfterOrEqual(_) => {
                     return self.write_rules.is_some()
                         && matches!(self.kind, FieldType::Date | FieldType::UtcDateTime)
@@ -288,6 +307,16 @@ impl Field {
         mut rules: RuleSet,
         partial: Option<&serde_json::Map<String, Value>>,
     ) -> Result<RuleSet, HttpError> {
+        if let Some(limit) = self.collection_limit() {
+            return Ok(rules.append_field(
+                self.name,
+                [
+                    Rule::list(),
+                    Rule::max_items(usize::from(limit)),
+                    self.collection_rule(),
+                ],
+            )?);
+        }
         if let Some(start) = self.range_start()
             && partial.is_none_or(|fields| fields.contains_key(start))
         {
@@ -419,6 +448,7 @@ impl ActionState {
                 && grid.iter().any(|f| {
                     f.name == s.field
                         && f.kind == FieldType::Text
+                        && f.collection_limit().is_none()
                         && s.values.iter().all(|value| {
                             !value.trim().is_empty()
                                 && values.insert(value)
@@ -1171,6 +1201,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                     field.name == name
                         && name != "id"
                         && field.kind == FieldType::Text
+                        && field.collection_limit().is_none()
                         && field.write_rules.is_some()
                 })
         })
@@ -1190,6 +1221,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || !R::FIELDS.iter().any(|f| {
                     f.name == relation.field
                         && f.kind == FieldType::Text
+                        && f.collection_limit().is_none()
                         && f.options.is_none()
                         && !f.sortable
                         && !f.filterable
@@ -1222,6 +1254,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || R::INLINE_EDIT[..i].contains(&name)
                 || !grid.iter().any(|field| {
                     field.name == name
+                        && field.collection_limit().is_none()
                         && field.kind != FieldType::Textarea
                         && field.conditions().is_empty()
                         && form.contains(field)
@@ -1238,6 +1271,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             R::SEARCH[..i].contains(&name)
                 || !grid.iter().any(|f| {
                     f.name == name
+                        && f.collection_limit().is_none()
                         && matches!(
                             f.kind,
                             FieldType::Text
@@ -1705,7 +1739,7 @@ pub(crate) fn project<R: Resource>(row: &Row, fields: &[&Field]) -> Result<Value
             Some(DbValue::Null) => Value::Null,
             _ => return Err(openrust::abort_with(500, "资源字段类型不受支持").into()),
         };
-        data.insert(field.name.into(), value);
+        data.insert(field.name.into(), field.decode_column(value)?);
     }
     Ok(Value::Object(data))
 }
@@ -2051,6 +2085,13 @@ async fn prepare<R: Resource>(
         values = match value {
             Value::Null if form.iter().any(|f| f.name == name && f.allows_null()) => {
                 values.set(name, DbValue::Null)
+            }
+            Value::Array(_)
+                if form
+                    .iter()
+                    .any(|f| f.name == name && f.collection_limit().is_some()) =>
+            {
+                values.set(name, value.to_string())
             }
             Value::String(s) => values.set(name, s.clone()),
             Value::Bool(b) => values.set(name, *b),

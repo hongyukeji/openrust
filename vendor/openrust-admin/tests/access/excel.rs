@@ -154,3 +154,71 @@ async fn excel_honors_grid_scope_create_rules_and_atomicity() {
         });
     app.call(export("7")).await.unwrap().assert_status(403);
 }
+
+struct TaggedRows;
+impl Resource for TaggedRows {
+    const PATH: &'static str = Articles::PATH;
+    const ABILITY: &'static str = Articles::ABILITY;
+    const IMPORT: bool = true;
+    const EXPORT: bool = true;
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "编号").kind(FieldType::Integer),
+        Field::new("title", "标题").writable("required|string"),
+        Field::new("content", "关键词").tags(2).writable("required"),
+    ];
+    fn scope(actor: &Value, op: Operation) -> Result<Builder<'static>, HttpError> {
+        Articles::scope(actor, op)
+    }
+    fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {
+        Articles::creating(actor, values)
+    }
+}
+
+#[tokio::test]
+async fn collection_import_rejects_non_lists_and_duplicates_before_inserting_any_row() {
+    let mut app = resource_app::<TaggedRows, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT, content TEXT, status TEXT, author_id INTEGER)",&[]).await.unwrap();
+    let tags = r#"["=1+1","中,文"]"#;
+    for invalid in [
+        "null",
+        "{}",
+        "abc",
+        r#"["same","same"]"#,
+        r#"["x","y","z"]"#,
+    ] {
+        app.call(upload(
+            &[("不能部分保存", tags), ("错误输入", invalid)],
+            "content",
+        ))
+        .await
+        .unwrap()
+        .assert_status(422);
+    }
+    app.call(upload(&[("保留原值", tags)], "content"))
+        .await
+        .unwrap()
+        .assert_status(201);
+    let req = http::Request::post("/service/admin/v1/articles/export?7")
+        .header("sec-fetch-site", "same-origin")
+        .header("accept", "application/json")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.call(req).await.unwrap();
+    response.assert_ok();
+    let mut book = Xlsx::new(Cursor::new(response.body())).unwrap();
+    let rows = book.worksheet_range_at(0).unwrap().unwrap();
+    assert_eq!(rows.get_size(), (2, 3));
+    assert_eq!(rows[(1, 1)].to_string(), "保留原值");
+    assert_eq!(rows[(1, 2)].to_string(), tags);
+    assert!(book.worksheet_formula("Sheet1").unwrap().is_empty());
+}

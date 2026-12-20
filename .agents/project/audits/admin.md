@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 自由标签、固定多选与有序键值 {#collection-fields}
+
+- 03.02 基线 `670c8f101`。参照 [Filament 标签](https://filamentphp.com/docs/4.x/forms/tags-input)、[键值](https://filamentphp.com/docs/4.x/forms/key-value) 与 [Ant Design Select](https://ant.design/components/select/)，复用框架 `Rule::list`、`max_items`、自定义验证、`TrimStrings` 和 `ConvertEmptyStringsToNull`。`Field::tags`、`multi_select`、`key_value` 使用数组，键值使用二元数组以便拒绝同名键。数据库文本列和 Excel 使用紧凑 JSON，资源创建、局部更新、子行和 OpenAPI 复用原入口，无新表。关联选择继续使用 `SELECTS`。
+- [隔离流程](#typed-editors)以 `cargo build --locked --features admin,blog,forum` 编译，`admin-rel-dbs` 跑 `tests/admin_typed.py <制品> <驱动>`，三库均退出 0。首次发现请求默认去除两端空白、空串转空值。保留框架行为，复验去空白后重复拒绝、空值和空数组分别读回、键名 `__proto__` 作为普通数据、越限、非法项和选项拒绝。390px Chromium 实测主表标签和有序键值、子行固定多选，创建、刷新、移除与读回，导出中文及包含逗号的标签。
+- 恢复模块重编，`tests/admin_relations.py` 四宽度、`tests/admin_install.py` SQLite 安装和 HTTP 通过。`--package openrust-admin` 全功能 61 通过 3 忽略、最小模式 48 通过 2 忽略。新增 Excel 回归核对后行格式或内容错误整批无写入、正确导入再导出和工作表无公式。`--final-checks` 全仓格式和严格 Clippy、前端类型检查和构建、三语文档和两基址各 6942 条锚点通过。见 `target/tmp/admin-relations/{typed67-*,trim67,blank67,linked67,combined67,browser67,install67,ui67,docs67,b67-*}.log`。未验真实移动设备或第三方 Excel 客户端。
+
 ## 2026-12-20 主表与子行的起止区间 {#linked-periods}
 
 - 03.02 基线 `996beca11`。对照固定上游 `e67594d1f` 的 `docs/validation.md`、`crates/http/src/validation/rules.rs` 及 [Filament 跨字段验证](https://filamentphp.com/docs/4.x/forms/validation)、[Ant Design 日期区间](https://ant.design/components/date-picker/)。`Field::after_or_equal("starts_on")` 用现有 `Rule::after_or_equal` 校验同一表单或子行的日期、UTC 时间点。保留独立列名、两端原始输入以及可空终点。终点存在则必须有起点。拒绝递归、来源缺失、类型不一致和单独授权的起点。设置项允许单独更新，不提供成对声明。

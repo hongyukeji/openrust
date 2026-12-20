@@ -43,9 +43,9 @@ impl Tree {
                         .iter()
                         .all(|fields| fields.iter().any(|f| f.name == *key))
             })
-            && grid
-                .iter()
-                .any(|f| f.name == self.label && f.kind == FieldType::Text)
+            && grid.iter().any(|f| {
+                f.name == self.label && f.kind == FieldType::Text && f.collection_limit().is_none()
+            })
             && form
                 .iter()
                 .any(|f| f.name == self.parent && f.kind == FieldType::Integer && !f.allows_null())

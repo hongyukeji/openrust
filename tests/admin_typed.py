@@ -42,6 +42,8 @@ def prepare():
             Field::new("source_revision",''')
     sub(p,'Field::new("summary", "摘要").writable("nullable|string|max:500"),','''Field::new("priority", "加急").checkbox().writable("sometimes|boolean:strict"),
         Field::new("weighting","权重").slider(-10,10).writable("nullable"),
+        Field::new("keywords","关键词").tags(2).writable("nullable"),
+        Field::new("attributes","属性").key_value(2).writable("nullable"),
         Field::new("shade","颜色").color().writable("nullable"),
         Field::new("settings_text","附加信息").json().writable("nullable|max:3000"),
         Field::new("cost","费用").money("CNY",2).writable("nullable"),
@@ -52,6 +54,7 @@ def prepare():
         Field::new("pieces", "件数").kind(FieldType::Integer).writable("sometimes|integer:strict"),
         Field::new("summary", "摘要").only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string|max:500"),''')
     sub(p,'Field::new("url",','''Field::new("verified","已核对").checkbox().writable("required|boolean:strict"),
+            Field::new("formats","格式").multi_select(2,&[("pdf","PDF"),("epub","EPUB"),("txt","TXT")]).writable("nullable"),
             Field::new("snippet","片段").code().writable("nullable|max:2000"),
             Field::new("commendation","推荐理由").only_when_required().writable("nullable|required_if:stars,5|string|max:100"),
             Field::new("stars","评分").rating().writable("nullable"),
@@ -63,6 +66,8 @@ def prepare():
     p=next(Path('modules/blog/database/migrations').glob('*_create_blog_articles.rs'))
     sub(p,'table.string("title", 160);','''table.string("title", 160);
                     table.big_integer("weighting").nullable();
+                    table.text("keywords").nullable();
+                    table.text("attributes").nullable();
                     table.string("shade",7).nullable();
                     table.text("settings_text").nullable();
                     table.string("cost",64).nullable();
@@ -74,6 +79,7 @@ def prepare():
                     table.big_integer("pieces").default(1_i64);''')
     p=next(Path('modules/blog/database/migrations').glob('*_create_blog_references.rs'))
     sub(p,'table.id();','''table.id();
+                    table.text("formats").nullable();
                     table.text("snippet").nullable();
                     table.string("commendation",100).nullable();
                     table.big_integer("stars").nullable();
@@ -99,6 +105,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['leaving_on']['x-admin-after-or-equal']=='visited_on'
     assert form['references']['items']['properties']['expires_at']['x-admin-after-or-equal']=='verified_at'
     assert form['settings_text']['contentMediaType']=='application/json'
+    assert form['keywords']['type']==['array','null'] and form['keywords']['maxItems']==2
+    assert form['attributes']['items']['maxItems']==2 and form['attributes']['x-admin-unique-keys']
+    assert form['references']['items']['properties']['formats']['items']['enum']==['pdf','epub','txt']
     assert form['weighting']['minimum']==-10 and form['weighting']['maximum']==10
     rating=form['references']['items']['properties']['stars']
     assert rating['minimum']==1 and rating['maximum']==5 and rating['type']==['integer','null']
@@ -149,19 +158,28 @@ with tempfile.TemporaryDirectory() as tmp:
             update(422,cost=amount)
         for percent in ['100.01','-0.01','50',90]:
             update(422,references=[dict(ref,proof='test',progress=percent)])
+        for invalid in [['abc',' abc'],'[]',{},[None],[False],[''],['ab\tcd'],['x','x'],['a','b','c'],['测'*101]]:
+            update(422,keywords=invalid)
+        for invalid in [{'k':'v'},['a'],[['k','v'],['k','2']],[['a']],[['b',123]],[['k','x'*501]]]:
+            update(422,attributes=invalid)
+        for invalid in [['pdf','pdf'],['fake'],['txt','epub','pdf']]:
+            update(422,references=[dict(ref,proof='test',formats=invalid)])
         update(422,leaving_on='2024-02-29')
         update(422,visited_on='2024-03-01',leaving_on='2024-02-29')
         ref1=dict(ref,proof='test',verified_at='2024-02-29T09:00:00Z')
         update(422,references=[ref1,dict(ref1,expires_at='2024-02-29T08:59:59Z')])
         assert item()['revision']==1 and len(item()['references'])==1
-        update(200,visited_on='2024-02-29')
+        update(200,visited_on='2024-02-29',keywords=[' 测试 ','foo,bar'],attributes=[['__proto__','safe'],['x','']])
+        assert item()['attributes']==[['__proto__','safe'],['x',None]] and item()['keywords']==['测试','foo,bar']
         update(422,leaving_on='2024-02-28')
         update(200,leaving_on='2024-02-29')
         update(422,visited_on=None)
         update(422,visited_on='2024-03-01')
         assert item()['visited_on']==item()['leaving_on']=='2024-02-29' and item()['revision']==3
         update(200,leaving_on=None)
-        update(200,visited_on=None)
+        update(200,visited_on=None,keywords=None,attributes=[])
+        assert item()['keywords'] is None and item()['attributes']==[]
+        print('List bounds, enum, key uniqueness and empty versus null PASS',flush=True)
         print('Date range, open end, locked single-column patches, reversed child UTC rejected PASS',flush=True)
         update(200,weighting=-10,references=[dict(ref,proof='test',progress='0.00',stars=1)])
         assert item()['weighting']==-10 and item()['references'][0]['stars']==1
@@ -217,7 +235,26 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(note).not_to_be_visible()
             page.locator('#pieces').fill('20')
             expect(note).to_have_value('memo')
-            page.get_by_role('button',name='Add row').click()
+            tags=page.locator('#keywords')
+            tags.fill('OpenRust')
+            tags.press('Enter')
+            tags.fill('foo,bar')
+            tags.press('Enter')
+            tags.press('Escape')
+            pairs=page.locator('#attributes')
+            pairs.get_by_role('button',name='Add row').click()
+            pairs.get_by_role('textbox',name='Key 1').fill('lang')
+            pairs.get_by_role('textbox',name='Value 1').fill('简体中文')
+            pairs.get_by_role('button',name='Add row').click()
+            pairs.get_by_role('textbox',name='Key 2').fill('mime')
+            pairs.get_by_role('textbox',name='Value 2').fill('a,b')
+            expect(pairs.get_by_role('button',name='Add row')).to_be_disabled()
+            page.locator('[data-child=references]').get_by_role('button',name='Add row').click()
+            formats=page.locator('#references_0_formats')
+            formats.click()
+            for name in ('PDF','EPUB'):
+                page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter(has_text=name).click()
+            formats.press('Escape')
             page.locator('#references_0_title').fill('Book')
             page.locator('#references_0_url').fill('https://example.org')
             page.locator('#references_0_verified').check()
@@ -249,6 +286,9 @@ with tempfile.TemporaryDirectory() as tmp:
             assert created['references'][0]['proof']=='Review' and created['summary']=='memo'
             assert created['references'][0]['verified_at']=='2024-03-10T02:30:05Z'
             assert created['settings_text']==exact_json
+            assert created['keywords']==['OpenRust','foo,bar']
+            assert created['attributes']==[['lang','简体中文'],['mime','a,b']]
+            assert created['references'][0]['formats']==['pdf','epub']
             assert created['shade']=='#fF12ab'
             assert created['references'][0]['commendation']=='useful'
             assert created['weighting']==10 and created['references'][0]['stars']==5
@@ -263,6 +303,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.goto(base+'/blog-articles?locale=en')
             exact='?min[visited_on]=2024-02-29&max[visited_on]=2024-02-29'
             exported=exported_grid(api,resource,exact)
+            assert 'foo,bar' in exported and '简体中文' in exported
             assert 'Typed browser' in exported and amount in exported and '-0.12340' in exported
             assert 'Typed browser' not in exported_grid(api,resource,'?min[visited_on]=2024-03-01')
             page.set_viewport_size(dict(width=1440,height=900))
@@ -301,6 +342,11 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.locator('.ant-rate-star-full')).to_have_count(0)
             expect(reason_for_rating).not_to_be_visible()
             page.locator('#weighting').fill('0')
+            expect(pairs.get_by_role('textbox',name='Value 1')).to_have_value('简体中文')
+            pairs.get_by_role('button',name='Delete 1').click()
+            expect(pairs.get_by_role('textbox',name='Key 1')).to_have_value('mime')
+            tags.press('Backspace')
+            formats.press('Backspace')
             expect(tone).to_have_value('#fF12ab')
             tone.clear()
             page.locator('#cost').clear()
@@ -328,6 +374,9 @@ with tempfile.TemporaryDirectory() as tmp:
             row=item()
             assert row['references'][0]['commendation'] is None
             assert row['weighting']==0 and row['references'][0]['stars'] is None
+            assert row['keywords']==['OpenRust'] and row['attributes']==[['mime','a,b']]
+            assert row['references'][0]['formats']==['pdf']
+            print('Mobile free tags, key/value add/remove and ordered multi-select PASS',flush=True)
             assert row['shade'] is None
             print('Mobile color picker, raw RGB input, reload and clear PASS',flush=True)
             assert row['pieces']==0 and row['summary'] is None

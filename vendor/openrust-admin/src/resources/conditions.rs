@@ -88,7 +88,8 @@ pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
             else {
                 return false;
             };
-            if other == field.name
+            if source.collection_limit().is_some()
+                || other == field.name
                 || protected.contains(&field.name)
                 || protected.contains(&source.name)
             {

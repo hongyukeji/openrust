@@ -5,7 +5,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities'
 import { HolderOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, Card, ConfigProvider, Pagination, Form, Input, InputNumber, Space, Switch, Typography } from 'antd'
-import { controlInput, fieldDefaults, fieldValue, inputType, requiredRule, type ValueField } from './field-value'
+import { controlInput, fieldDefaults, fieldValue, inputType, requiredRule, type ValueField, type ListValue } from './field-value'
 import { language, editorText, moduleText, rowText } from './languages'
 
 export type Conditions = [string,string][]
@@ -145,7 +145,7 @@ export function ChildDetails({table, data}:{table:ChildTable;data:unknown}) {
 }
 
 // 详情已经过授权且限制了行数。只渲染当前页，不为每个子项请求一次详情。
-function ChildRecords({table,rows}:{table:ChildTable;rows:Record<string,string|number|boolean|null>[]}) {
+function ChildRecords({table,rows}:{table:ChildTable;rows:Record<string,string|number|boolean|null|ListValue>[]}) {
     const size=10
     const [page,setPage]=useState(1)
     const current=Math.min(page,Math.ceil(rows.length/size))
@@ -164,7 +164,7 @@ function ChildRecords({table,rows}:{table:ChildTable;rows:Record<string,string|n
                         (f.kind==='boolean'?(value?rowText.yes:rowText.no):String(value))
                     return <td key={f.name}>
                         <span aria-hidden="true">{f.label}</span>
-                        <div>{value==null?'—':fieldValue(f,label)}</div>
+                        <div>{value==null?'—':fieldValue(f,Array.isArray(value)?value:label)}</div>
                     </td>
                 })}
             </tr>)}</tbody>

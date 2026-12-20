@@ -20,6 +20,9 @@ fn workbook(fields: Vec<&Field>, rows: Vec<Value>) -> Result<Vec<u8>, XlsxError>
                 Value::String(text) => {
                     sheet.write_string(row, col, text)?;
                 }
+                Value::Array(_) if field.collection_limit().is_some() => {
+                    sheet.write_string(row, col, record[field.name].to_string())?;
+                }
                 Value::Bool(flag) => {
                     sheet.write_boolean(row, col, *flag)?;
                 }
@@ -141,7 +144,18 @@ fn records<R: Resource>(bytes: Vec<u8>) -> Option<Vec<Value>> {
             if record.get(key).is_some() {
                 return None;
             }
-            record[key] = value;
+            record[key] = if fields
+                .iter()
+                .any(|f| f.name == key && f.collection_limit().is_some())
+            {
+                let list: Value = serde_json::from_str(value.as_str()?).ok()?;
+                if !list.is_array() {
+                    return None;
+                }
+                list
+            } else {
+                value
+            };
         }
     }
     (!rows.is_empty()).then_some(rows)

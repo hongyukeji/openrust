@@ -153,6 +153,9 @@ impl HasMany {
             let key = field.name;
             let invalid = || error(&format!("{}.{index}.{key}", self.name));
             out = match (&row[key], field.kind) {
+                (Value::Array(_), _) if field.collection_limit().is_some() => {
+                    out.set(key, row[key].to_string())
+                }
                 (Value::Null, _) if field.allows_null() => out.set(key, DbValue::Null),
                 (
                     Value::String(v),
@@ -301,7 +304,7 @@ pub(super) async fn load<R: Resource>(
                 item[f.name] = match f.kind {
                     FieldType::Boolean => json!(row.try_get::<Option<bool>>(f.name)?),
                     FieldType::Integer => json!(row.try_get::<Option<i64>>(f.name)?),
-                    _ => json!(row.try_get::<Option<String>>(f.name)?),
+                    _ => f.decode_column(json!(row.try_get::<Option<String>>(f.name)?))?,
                 };
             }
             items.push(item);
