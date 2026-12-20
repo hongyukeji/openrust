@@ -15,6 +15,7 @@ pub(crate) fn moderated(actor: &Value) -> Result<Builder<'static>, HttpError> {
             .r#where("user_id", "=", user(actor)?);
     Ok(Db::table("forum_topics")?
         .where_null("deleted_at")
+        .where_null("merged_into")
         .where_in_sub("board_id", &mut allowed)?)
 }
 

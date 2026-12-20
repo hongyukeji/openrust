@@ -10,6 +10,7 @@ const SWITCH: &[Field] = &[Field::new("enabled", "启用")
     .writable("required|boolean")];
 pub(super) const STATE: Field = Field::new("state", "状态").filterable().options(&[
     ("draft", "草稿"),
+    ("merged", "已合并"),
     ("open", "讨论中"),
     ("locked", "已锁定"),
 ]);
@@ -45,6 +46,19 @@ impl Resource for Moderation {
         Field::new("last_reply_at", "最后回复时间").sortable(),
         Field::new("content", "正文").kind(FieldType::Textarea),
     ];
+    fn action_abilities(name: &str) -> &'static [&'static str] {
+        if name == "merge" {
+            &[
+                "forum.moderation.move",
+                "forum.moderation.view",
+                "forum.reply.view_any",
+                "forum.reply.view",
+                "forum.report.view_any",
+            ]
+        } else {
+            &[]
+        }
+    }
     const ACTIONS: &'static [Action] = &[
         Action {
             name: "lock",
@@ -57,6 +71,25 @@ impl Resource for Moderation {
             label: "解锁",
             fields: &[],
             handle: |q, i| Box::pin(crate::services::moderate(q, i, "unlock")),
+        },
+        Action {
+            name: "merge",
+            label: "合并到其他主题",
+            fields: &[
+                Field::new("target_id", "目标主题编号")
+                    .kind(FieldType::Integer)
+                    .writable("required|integer|min:1"),
+                Field::new("target_version", "目标主题版本")
+                    .kind(FieldType::Integer)
+                    .writable("required|integer|min:1"),
+            ],
+            handle: |q, i| Box::pin(crate::services::merge::combine(q, i)),
+        },
+        Action {
+            name: "recount",
+            label: "重建楼层统计",
+            fields: &[],
+            handle: |q, i| Box::pin(crate::services::merge::recount(q, i)),
         },
         Action {
             name: "pin",
@@ -77,7 +110,8 @@ impl Resource for Moderation {
             handle: |q, i| Box::pin(crate::services::moderate(q, i, "move")),
         },
     ];
-    const BULK_ACTIONS: &'static [&'static str] = &["lock", "unlock", "move", "pin", "feature"];
+    const BULK_ACTIONS: &'static [&'static str] =
+        &["lock", "unlock", "move", "pin", "feature", "recount"];
     const ACTION_STATES: &'static [ActionState] = &[
         ActionState {
             action: "lock",

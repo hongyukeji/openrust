@@ -19,7 +19,8 @@
       "state": {
         "draft": "Draft",
         "open": "Open",
-        "locked": "Locked"
+        "locked": "Locked",
+        "merged": "Merged"
       }
     },
     "sections": {
@@ -86,7 +87,8 @@
       "state": {
         "draft": "Draft",
         "open": "Open",
-        "locked": "Locked"
+        "locked": "Locked",
+        "merged": "Merged"
       }
     },
     "actions": {
@@ -113,6 +115,16 @@
         "fields": {
           "enabled": "Enabled"
         }
+      },
+      "merge": {
+        "label": "Merge into topic",
+        "fields": {
+          "target_id": "Destination topic ID",
+          "target_version": "Destination revision"
+        }
+      },
+      "recount": {
+        "label": "Recount replies"
       }
     }
   },

@@ -293,6 +293,26 @@ fn verify(driver: &'static str) {
     std::fs::copy(&app, &binary).unwrap();
     host.artisan(&binary, &["migrate", "--force"]);
     host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    let redirects = "2026_12_21_020010_add_forum_topic_redirects";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{redirects}')"));
+    host.artisan(
+        &binary,
+        &[
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{redirects}.rs"),
+        ],
+    );
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{redirects}'"
+        )),
+        ["0"]
+    );
+    for _ in 0..2 {
+        host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    }
     let spec: Value = serde_json::from_str(&host.artisan(&binary, &["admin:openapi"])).unwrap();
     let spec = &spec["paths"];
     assert!(
@@ -329,7 +349,8 @@ fn verify(driver: &'static str) {
         "Moderators",
         "forum.moderation",
         &[
-            "view_any", "view", "lock", "unlock", "move", "export", "pin", "feature",
+            "view_any", "view", "lock", "unlock", "move", "export", "pin", "feature", "merge",
+            "recount",
         ],
         &[2, 3],
     );
@@ -608,6 +629,35 @@ fn verify(driver: &'static str) {
         host.db
             .column("SELECT state FROM forum_reports ORDER BY id"),
         ["topic_locked", "reply_hidden", "dismissed", "dismissed"]
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT COUNT(*) FROM forum_topics WHERE state='merged'"),
+        ["2"]
+    );
+    // 真实合并后不允许直接撤掉旧链接映射。确认失败没有改写账本。
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{redirects}')"));
+    let failed = run(
+        host.command(&binary).args([
+            "artisan",
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{redirects}.rs"),
+        ]),
+        60,
+    );
+    assert!(!failed.success());
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{redirects}'"
+        )),
+        ["1"]
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT COUNT(*) FROM forum_topics WHERE merged_into IS NOT NULL"),
+        ["2"]
     );
     let highlights = "2026_12_21_020009_add_forum_topic_highlights";
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{highlights}')"));

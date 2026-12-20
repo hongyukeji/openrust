@@ -19,7 +19,8 @@
       "state": {
         "draft": "草稿",
         "open": "討論中",
-        "locked": "已鎖定"
+        "locked": "已鎖定",
+        "merged": "已合併"
       }
     },
     "sections": {
@@ -86,7 +87,8 @@
       "state": {
         "draft": "草稿",
         "open": "討論中",
-        "locked": "已鎖定"
+        "locked": "已鎖定",
+        "merged": "已合併"
       }
     },
     "actions": {
@@ -113,6 +115,16 @@
         "fields": {
           "enabled": "啟用"
         }
+      },
+      "merge": {
+        "label": "合併到其他主題",
+        "fields": {
+          "target_id": "目標主題編號",
+          "target_version": "目標主題版本"
+        }
+      },
+      "recount": {
+        "label": "重建樓層統計"
       }
     }
   },

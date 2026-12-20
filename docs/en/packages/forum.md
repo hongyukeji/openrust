@@ -33,3 +33,11 @@ Grant actions under `forum.report.` individually. Use `accept` then `refer`, or 
 At `/admin/forum-moderation`, filter topics by author, lock status, pin or featured status. Grant `forum.moderation.pin` and `forum.moderation.feature` separately to board moderators. Select one or more topics to toggle the corresponding flag. The action API expects an `enabled` boolean and the current record versions. A stale version or an unchanged flag returns 409.
 
 Board search matches literal substrings of up to 100 characters in titles, bodies and visible replies. It accepts Chinese text and treats `%` and `_` literally. Select Featured to narrow the results. Try `/forum/boards/7?search=Rust&featured=1`. Follow the page links to keep the filters.
+
+## Merge topics and repair counts {#merge}
+
+Run `./artisan module:migrate Forum --force` after upgrading. In Moderation, use `merge` on the source topic with its current revision, the destination `target_id` and the destination revision `target_version`. Reviewers must moderate both boards and have `forum.moderation.merge`, permission to view and move topics, list and view replies, and list reports. Check the destination audience first. Merging a members-only topic into a public board exposes its visible content to guests.
+
+The original title and body become a reply, followed by the original replies with their authors, quotes and hidden states preserved. Old web links redirect when the destination is readable and return 404 otherwise. There is no undo action. A locked destination, unresolved source reports, stale revisions or duplicate request IDs from the same author return 409. Rolling back the redirect migration fails when merged topics exist to protect their mappings.
+
+Grant `forum.moderation.recount` to run `recount` and rebuild the allocated floor count and the timestamp of the final reply. Hidden replies keep their floor numbers. Board search reads current records, so searching for the original text finds the destination topic.

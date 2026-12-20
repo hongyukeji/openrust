@@ -1,4 +1,5 @@
 // 现场复用两个 HTTP 进程中的成员、管理员及跨版迁移后的主题。
+import {merge} from './merge.mjs'
 import {highlights} from './highlights.mjs'
 import {reports} from './reports.mjs'
 import {signIn} from '../../../tests/admin/blog_session.mjs'
@@ -112,6 +113,7 @@ try{
     await find(guest,origin,'?page=0',422)
     const {alice,bob}=await reports({browser,errors,origin,replica,writer,reader,send,guest,draft,find})
     await highlights({alice,bob,origin,replica,send,writer,guest,find})
+    await merge({alice,bob,origin,replica,send,writer,guest,find,draft})
     assert.deepEqual(errors,[])
     console.log('Nested boards, membership, moved and locked topics, closure, two replicas and script-free reading PASS')
 }finally{await browser.close()}

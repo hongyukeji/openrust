@@ -58,8 +58,8 @@
 | FORUM-02.01 | 置顶 | 功能通过 | [`02e0f903c` 实测](admin.md#forum-highlights) |
 | FORUM-02.02 | 精华 | 功能通过 | [`02e0f903c` 实测](admin.md#forum-highlights) |
 | FORUM-02.03 | 跨版移动 | 功能通过 | [`00b14577c` 实测](admin.md#forum-moderation) |
-| FORUM-02.04 | 合并及旧链接 | 待开发 | 待实现后验证。 |
-| FORUM-02.05 | 计数索引重建 | 待开发 | 待实现后验证。 |
+| FORUM-02.04 | 合并及旧链接 | 功能通过 | [`5bfff41bf` 实测](admin.md#forum-merge) |
+| FORUM-02.05 | 计数索引重建 | 功能通过 | [`5bfff41bf` 实测](admin.md#forum-merge) |
 | FORUM-02.06 | 主题审核 | 待开发 | 待实现后验证。 |
 
 ### [FORUM-02 B08 · 回复管理](../plans/forum.md#forum-02-07)

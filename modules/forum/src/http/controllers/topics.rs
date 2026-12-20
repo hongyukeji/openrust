@@ -1,6 +1,8 @@
 use crate::services::directory;
 use openrust::{
     http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::{RedirectOptions, RouteParameter},
+    support::facades::{Redirect, Url},
     view::view,
 };
 
@@ -75,12 +77,26 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
 pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let reader = super::reports::reader(request).await?;
-        let mut data = directory::thread(
-            super::replies::topic(request)?,
-            reader,
-            cursor(request, "after")?,
-        )
-        .await?;
+        let id = super::replies::topic(request)?;
+        if let Some((target, floor)) =
+            crate::services::merge::redirect(id, reader.is_some()).await?
+        {
+            let url = Url::route(
+                "forum.topic",
+                &[RouteParameter::named("topic", target)],
+                false,
+            )?;
+            let response: Response = Redirect::to(
+                &format!("{url}?after={}#floor-{floor}", floor - 1),
+                RedirectOptions {
+                    status: StatusCode::FOUND,
+                    ..Default::default()
+                },
+            )?
+            .into();
+            return Ok(response.with_header("Cache-Control", "no-store"));
+        }
+        let mut data = directory::thread(id, reader, cursor(request, "after")?).await?;
         data["reported"] =
             (reader.is_some() && request.query(Some("reported"))?.is_some_and(|v| v == "1")).into();
         Ok(Response::view(

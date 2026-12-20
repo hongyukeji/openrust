@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-02.04、05 合并与楼层统计 {#forum-merge}
+
+基线 `5bfff41bf` 加本批。参考 [Discourse 移帖合并和原入口](https://meta.discourse.org/t/is-it-possible-to-join-merge-topics/132445/2)。复用 Admin 单条动作事务、来源版本、版主权限和原有楼层索引。新映射只在主题表添加目标及起始楼层，升级执行 `./artisan module:migrate Forum --force`。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 各两个 HTTP 进程，另两条夹具保护共 5 项通过。空映射可回滚并重跑，真实合并后回滚失败，确认迁移标识和两条映射均保留。
+- 04 版主缺少目标授权 404、自合并 422、旧目标版本和锁定目标 409。公开主题移入会员主题，原作者、回复主键、引用从 1 调整到 3、隐藏状态均核对。旧网页访客 404、会员 302 指向新楼层且 no-store，原入口不能再写。连续合并后旧链接直达最终主题。请求标识冲突返回 409，两边版本和记录不变。
+- 05 32 层包含隐藏楼层，统计初值为零，重建后确认楼层和时间，再运行仍正确。合并后 5 层，新回复为第 6 层，再次合并共 7 层。搜索来源标题只返回目标。索引使用关系库当前数据，无单独异步副本。
+- 嵌套验收包格式和严格 Clippy、全仓 `--final-checks`、三语内容、VitePress、根及子路径锚点与模块页桌面和窄屏均退出 0。日志 `target/tmp/admin-relations/{dev237,matrix237,nested-merged237,strict-merged237,docs237}.log`。未验真实跨机、超大主题、反向并发合并及附件迁移。原网页跳转定位来源正文，旧楼层片段不能自动换算，操作前须核对目标版块受众。
+
 ## 2026-12-21 FORUM-02.01、02、12 置顶、精华与搜索 {#forum-highlights}
 
 基线 `02e0f903c` 加本批。对照 [Flarum Sticky 注册](https://github.com/flarum/sticky/blob/master/extend.php)与 [Discourse 主题查询](https://github.com/discourse/discourse/blob/main/lib/topic_query.rb)，复用 Admin 版主动作与批量版本检查、Forum 当前用户可读范围和 Blog 的字面子串转义规则。更新执行 `./artisan module:migrate Forum --force`，新增置顶与精华标志和版块排序索引。

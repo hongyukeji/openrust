@@ -19,7 +19,8 @@
       "state": {
         "draft": "草稿",
         "open": "讨论中",
-        "locked": "已锁定"
+        "locked": "已锁定",
+        "merged": "已合并"
       }
     },
     "sections": {
@@ -86,7 +87,8 @@
       "state": {
         "draft": "草稿",
         "open": "讨论中",
-        "locked": "已锁定"
+        "locked": "已锁定",
+        "merged": "已合并"
       }
     },
     "actions": {
@@ -113,6 +115,16 @@
         "fields": {
           "enabled": "启用"
         }
+      },
+      "merge": {
+        "label": "合并到其他主题",
+        "fields": {
+          "target_id": "目标主题编号",
+          "target_version": "目标主题版本"
+        }
+      },
+      "recount": {
+        "label": "重建楼层统计"
       }
     }
   },
