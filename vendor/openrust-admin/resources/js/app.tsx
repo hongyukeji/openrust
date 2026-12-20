@@ -595,9 +595,14 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
                 if(data.status==='completed')void table.current?.reload()
                 return
             }
-            const saved=await request<{id?:number}>(path, method, values)
+            const saved=await request<{id?:number;redirect_resource?:string}>(path, method, values)
             actionDirty.current=false
             markEdited(false)
+            const destination=saved.data?.redirect_resource
+            if(destination&&/^[a-zA-Z0-9_-]+$/.test(destination)){
+                location.assign(pageUrl(destination))
+                return
+            }
             const target=next==='create'?'new':next==='edit'?saved.data?.id:undefined
             if (standalone) {
                 if (!target)return close()

@@ -84,6 +84,10 @@ try {
     assert.equal((await http.post(nav,{headers,data:{title:'Invalid',visible:'invalid'}})).status(),422)
     console.log('论坛枚举与 CMS 文字和开关联验通过')
     const deny=db.prepare("DELETE FROM admin_role_permissions WHERE role_id=(SELECT id FROM admin_roles WHERE name='administrator') AND ability=?")
+    const submit=def.paths['/blog-articles/{record}/actions/submit'].post
+    const result=submit.responses['200'].content['application/json'].schema.properties.data
+    assert.equal(result.properties.redirect_resource.const,'blog-reviews')
+    await submitForReview(page,http,headers,api,route,deny)
     assert.equal(deny.run('admin.pages.briefing.view').changes,1)
     assert.equal(deny.run('blog.article.update').changes,1)
     assert.equal((await http.get(api+'schemas/briefing')).status(),403)
@@ -132,4 +136,55 @@ async function verifyOverrides(page,http,headers,api,route) {
     await update(await values(),{primary:original.primary,title:original.title},204)
     await accent(original.primary)
     console.log('宿主翻译、未覆盖字段、跨语言隔离、品牌配置及个人主题优先级通过')
+}
+
+async function submitForReview(page,http,headers,api,route,deny) {
+    const blog=api+'blog-articles'
+    const create=async title=>{
+        const response=await http.post(blog,{headers,data:{title,content:'Text'}})
+        assert.equal(response.status(),201)
+        return (await response.json()).data.id
+    }
+    const submit=async(id,status)=>{
+        const row=page.locator('tr[data-row-key="'+id+'"]')
+        await row.getByRole('button',{name:'Submit for review'}).click()
+        // 成功后页面立即离开，先读取真实响应再原样交给浏览器。
+        const result=Promise.withResolvers()
+        await page.route(blog+'/'+id+'/actions/submit',async route=>{
+            try {
+                const response=await route.fetch()
+                const body=await response.json()
+                await route.fulfill({response})
+                result.resolve({status:response.status(),body})
+            } catch(error) {
+                result.reject(error)
+            }
+        },{times:1})
+        await page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
+        const response=await result.promise
+        assert.equal(response.status,status)
+        return response.body.data
+    }
+    const id=await create('Redirect test')
+    const list=route('blog-articles','&page=1&per_page=20')
+    await page.goto(list,{waitUntil:'networkidle'})
+    const update=await http.patch(blog+'/'+id,{headers,data:{title:'Updated before submit',versions:{[id]:1}}})
+    assert.equal(update.status(),200)
+    await submit(id,409)
+    assert.equal(page.url(),list)
+    await page.reload({waitUntil:'networkidle'})
+    const saved=await submit(id,200)
+    assert.equal(saved.redirect_resource,'blog-reviews')
+    await page.waitForURL(url=>url.pathname==='/admin/blog-reviews'&&url.searchParams.get('locale')==='en')
+    await page.locator('.resource-grid').waitFor()
+    assert.equal((await http.get(api+'blog-reviews')).status(),200)
+    const second=await create('No redirect')
+    await page.goto(list,{waitUntil:'networkidle'})
+    // 页面已加载后再撤销审核列表权限。仍可提交，但不能使用旧权限导航。
+    assert.equal(deny.run('blog.review.view_any').changes,1)
+    assert.deepEqual(await submit(second,200),{id:second})
+    await page.waitForLoadState('networkidle')
+    assert.equal(page.url(),list)
+    assert.equal((await http.get(api+'blog-reviews')).status(),403)
+    console.log('博客提交冲突留页、成功跳转审核、撤权后提交不跳转通过')
 }

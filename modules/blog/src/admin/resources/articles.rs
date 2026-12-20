@@ -57,6 +57,9 @@ impl Resource for Articles {
             ),
             on_edit: true,
         }];
+    fn action_destination(action: &str) -> Option<&'static str> {
+        (action == "submit").then_some(super::Reviews::PATH)
+    }
     const EDIT_ACTIONS: &'static [&'static str] = &["restore", "submit"];
     const SELECTS: &'static [openrust_admin::RelationSelect] = &[
         openrust_admin::RelationSelect::new::<super::categories::Categories>(

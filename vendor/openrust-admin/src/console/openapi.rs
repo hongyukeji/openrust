@@ -856,6 +856,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
     }
     for action in R::ACTIONS {
         let mut single = write(action.name, "200");
+        if !bearer && let Some(path) = R::action_destination(action.name) {
+            single["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"]
+                ["properties"]["redirect_resource"] = json!({"type":"string","const":path});
+        }
         let state = crate::ActionState::for_action::<R>(action.name);
         if let Some(state) = state {
             single["x-admin-action-state"] = json!(state);

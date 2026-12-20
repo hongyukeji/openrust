@@ -1005,6 +1005,14 @@ const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] = &[
 ];
 ```
 
+Implement `action_destination` to open another resource list after a successful synchronous action on one record. Blog drafts use the example below for review submissions. Return a registered resource’s `PATH`. The default is `None`. A session request receives the optional `data.redirect_resource` only if the user has the destination’s `view_any` permission. The panel keeps the current prefix and locale and checks access again on the destination page. Failed, bulk and queued actions do not navigate.
+
+```rust
+fn action_destination(action: &str) -> Option<&'static str> {
+    (action == "submit").then_some(super::Reviews::PATH)
+}
+```
+
 ## Form sections {#form-sections}
 
 Group fields, selectors and child tables by name in `impl Resource`. Ungrouped controls follow the sections in their original order.

@@ -771,6 +771,10 @@ pub trait Resource: Send + Sync + 'static {
     const ACTIONS: &'static [Action] = &[];
     /// 可单独为已有动作设置图标、确认说明和编辑页入口。
     const ACTION_DISPLAY: &'static [ActionDisplay] = &[];
+    /// 同步单条动作成功后前往的资源列表。返回目标资源的 PATH，默认留在当前页。
+    fn action_destination(_action: &str) -> Option<&'static str> {
+        None
+    }
     /// 在当前事务中按锁定的原值检查全部目标，检查通过后才调用动作。
     const ACTION_STATES: &'static [ActionState] = &[];
     /// 改写整张表单的动作还需要更新权限、更新范围和全部表单字段的读写权限。
@@ -1224,11 +1228,15 @@ impl Registry {
         }
         paths
     }
-    pub(crate) fn has_resource(&self, path: &str) -> bool {
+    fn resource_ability(&self, path: &str) -> Option<&'static str> {
         self.entries
             .read()
             .expect("后台资源注册表锁中毒")
-            .contains_key(path)
+            .get(path)
+            .map(|entry| entry.ability)
+    }
+    pub(crate) fn has_resource(&self, path: &str) -> bool {
+        self.resource_ability(path).is_some()
     }
     pub fn personal_tasks(&self) -> bool {
         self.entries

@@ -995,6 +995,14 @@ const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] = &[
 ];
 ```
 
+为资源实现 `action_destination` 可在同步单条动作成功后跳到另一个资源列表。博客草稿的提交审核使用下面的写法。返回已注册资源的 `PATH`，默认返回 `None`。会话请求仅在当前用户有目标资源的 `view_any` 权限时收到可选的 `data.redirect_resource`。内置界面保留后台前缀和语言，打开目标时重新鉴权。失败、批量和排队操作不会跳转。
+
+```rust
+fn action_destination(action: &str) -> Option<&'static str> {
+    (action == "submit").then_some(super::Reviews::PATH)
+}
+```
+
 ## 表单分区 {#form-sections}
 
 在 `impl Resource` 中按字段名组织表单。普通字段、关联选择和子表都可引用。未分组控件按原顺序追加。

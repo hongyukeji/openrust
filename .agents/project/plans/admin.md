@@ -636,7 +636,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-AC.05 | 批量回滚 | P0 | 功能通过 | AC 04.03 | R2 | ADM-GR.03 | B01、B07 | `resources/` | 开发者 |
 | ADM-AC.06 | 后台动作回执 | P0 | 功能通过 | AC 04.03 | R2 | ADM-GR.03 | B01、B07 | `resources/` | 开发者 |
 | ADM-AC.07 | 动作生命周期 | P0 | 功能通过 | AC 04.03 | R2 | ADM-GR.03 | B01、B07 | `resources/` | 开发者 |
-| ADM-AC.08 | 跨页面跳转 | P0 | 待验 | AC 04.03 | R2 | ADM-GR.03 | B01、B07 | `resources/` | 开发者 |
+| ADM-AC.08 | 跨页面跳转 | P0 | 功能通过 | AC 04.03 | R2 | ADM-GR.03 | B01、B07 | `resources/` | 开发者 |
 
 ### GN 05.01 资源生成 {#adm-gn-01}
 

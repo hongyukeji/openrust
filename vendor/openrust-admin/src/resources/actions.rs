@@ -92,7 +92,7 @@ async fn dispatch<R: Resource>(
             .ok_or_else(|| invalid("body"))?
     };
     let queued_data = enqueue.then(|| data.clone());
-    let (ids, result) = if multiple {
+    let (ids, mut result) = if multiple {
         let ids = ids_from(
             data.as_object_mut()
                 .and_then(|obj| obj.remove("ids"))
@@ -133,6 +133,23 @@ async fn dispatch<R: Resource>(
         values,
         versions,
     };
+    // 导航只接受已注册的资源。先查权限，避免在事务提交后因检查失败误报写入失败。
+    if !multiple
+        && !enqueue
+        && !request
+            .route_name()
+            .is_some_and(|name| name.starts_with("admin.token."))
+        && let Some(path) = R::action_destination(action.name)
+        && let Some(ability) = super::App::make::<super::Registry>()
+            .await?
+            .resource_ability(path)
+        && Gate::for_request(request)
+            .await?
+            .allows(&format!("{ability}.view_any"), &[])
+            .await?
+    {
+        result["redirect_resource"] = json!(path);
+    }
     transact::<R>(action, &user, input, enqueue).await?;
     if let Some(data) = queued_data {
         return queued::submit::<R>(request, action.name, &user, data).await;

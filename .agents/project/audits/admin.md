@@ -6,6 +6,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 单条动作跨页授权 {#action-destination}
+
+基于 `ab374f3dc` 加本批改动，macOS ARM。参考 [Filament 的成功后导航](https://filamentphp.com/docs/5.x/actions/create)，沿用本仓 Resource、Gate、OpenAPI 与 pageUrl。仅会话单条同步动作按资源注册表和目标 view_any 决定是否附加 redirect_resource。避免提交后追加权限查询失败让客户端误判写入。目标列表仍走自身授权。
+
+- admin-rel-pages 执行 `npm --prefix vendor/openrust-admin/resources/js run build`。admin-forum-final 在隔离源码 host143、临时 SQLite 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_components --test admin_reviews -- --nocapture`，分两次运行。Chromium 实际登录，核对 admin:openapi 动作响应、缓存配置。博客文章并发编辑后送审 409，停在原分页。重新加载后 200，保留 en 导航至审核页面并读取列表。加载后撤销审核列表权限再送另一篇，200 仅返回 id，停在原页，直访目标 403。独立 Worker 的批次重试与权限复核通过。
+- Admin 全功能 access 31 通过，手工预览未运行。验收包格式与相关目标严格 Clippy、根 --final-checks、三语内容和站点构建、根路径与子路径锚点和窄屏桌面浏览通过，最终命令均退出 0。日志见 target/tmp/admin-relations 的 ui207、jump207、reviews207、access207、nested207、strict207、docs207.log。未复验物理设备、其他浏览器及外部数据库，未对第三方资源承诺导航。
+
 ## 2026-12-21 授权菜单暗色全页 {#dark-pages}
 
 macOS ARM，基于 `968662ecc` 加本批测试。守卫 admin-forum-final，隔离 host143 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture`。管理员在 Admin + Blog + Forum 临时 SQLite 站点实际登录、切换暗色并枚举已授权菜单。1440×900 和 390×900 各打开 40 页。逐一核对 HTTP 200、无异常子请求、主区名称和非空正文、暗色样式、加载结束、无错误面板、文档不横向溢出，未收集到浏览器异常。浅色入口见[工作区导航](#workspace-progress)。另验三种布局、18 种登录语言、抽屉、博客和论坛操作、失败重试及撤权。验收包格式及相关目标严格 Clippy、根 --final-checks 均退出 0。日志见 target/tmp/admin-relations 的 links206.log、nested206.log、strict206.log。范围仅限此组合的可见页面，未覆盖另装模块、物理设备、其他浏览器和人工视觉评审，仍须 R7 联验。
@@ -2122,7 +2129,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-AC.05 | 批量回滚 | 功能通过 | [`43c3006be` 实测](#batch-edit-rollback) |
 | ADM-AC.06 | 后台动作回执 | 功能通过 | [`ee94a7e22` 实测](#action-batches) |
 | ADM-AC.07 | 动作生命周期 | 功能通过 | [`903b4db29` 实测](#action-lifecycle) |
-| ADM-AC.08 | 跨页面跳转 | 待验 | 待核对实现和运行证据。 |
+| ADM-AC.08 | 跨页面跳转 | 功能通过 | [`ab374f3dc` 实测](#action-destination) |
 
 ### [GN 05.01 资源生成](../plans/admin.md#adm-gn-01)
 
