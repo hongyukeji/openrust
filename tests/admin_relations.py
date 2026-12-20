@@ -17,8 +17,7 @@ from admin_databases import replica, Client
 
 def exchange(binary,root,env,client,article,topic):
     # 生成的代码只写入调用者为本次测试准备的客户端临时目录。
-    with tempfile.TemporaryDirectory(dir=client) as tmp, replica(binary,root,env) as port:
-        out=Path(tmp)
+    with replica(binary,root,env) as port:
         for asset in ('admin','vendor/admin/admin.js'):
             try:
                 with urllib.request.urlopen(f'http://localhost:{port}/{asset}',timeout=10):
@@ -33,14 +32,8 @@ def exchange(binary,root,env,client,article,topic):
             assert fields['cover_id']['x-admin-media']=='image'
             assert fields['cover_id']['x-related-ability']=='admin.media.view'
             assert 'attachment_ids' not in fields
-        (out/'admin.json').write_bytes(spec)
-        source=Path(__file__).with_name('admin_relations_client.mts').read_text()
-        (out/'relations.mts').write_text(source.replace("'18754'",repr(str(port))))
-        tools=client/'node_modules'/'.bin'
-        for cmd in ([tools/'openapi-typescript','admin.json','-o','schema.d.ts'],
-                    [tools/'tsc','--strict','--noEmit','--module','nodenext','--target','es2022','relations.mts'],
-                    ['node','relations.mts',str(article),str(topic)]):
-            subprocess.run(cmd,cwd=out,check=True,timeout=90)
+        from admin_typescript import verify
+        verify(client,port,spec,'admin_relations_client.mts',article,topic)
 
 
 def conditional_summary(page,api):

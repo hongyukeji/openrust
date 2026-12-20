@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-20 Admin 按[模块化计划](plans/admin.md)分批交付。[R1 骨架与首装工程复核](audits/admin.md#r1-start)通过，R2 正在推进。[主子表、关联和界面验收索引](plans/admin-contract.md)记录各项结果。最近通过[列表与详情的显示钩子](audits/admin.md#resource-display)和[操作历史与同级树排序](audits/admin.md#record-history)。继续完善控件、生成器和动作反馈，再依[待办](todo.md#管理后台与应用分支计划)推进团队权限、完整博客和论坛流程。用户现场验收仍未通过，其他工作线的暂停安排不变。
+2026-12-20 Admin 按[模块化计划](plans/admin.md)分批交付。[R1 骨架与首装工程复核](audits/admin.md#r1-start)通过，R2 正在推进。[主子表、关联和界面验收索引](plans/admin-contract.md)记录各项结果。最近通过[操作历史与同级树排序](audits/admin.md#record-history)和[Shop 与跨进程客户端](audits/admin.md#shop-clients)。继续完善控件、生成器和动作反馈，再依[待办](todo.md#管理后台与应用分支计划)推进团队权限、完整博客和论坛流程。用户现场验收仍未通过，其他工作线的暂停安排不变。
 
 2026-12-19 WH-00 已在 `cf5c8990d` 基础上修复批量清理验收程序的事务错误类型，补齐人工重放与自动补派确认迟到的竞争回归。Windows x64 三库均通过[事务回滚](audits/webhooks/retention.md#mass-prunable)，数据库和 Redis 队列共通过[六组恢复验收](audits/webhooks/manual-replay.md#2026-12-19-自动补派确认迟到与人工重放)。上批队列修复 `762151ba3` 已推送至 origin/main。本批提交推送后按用户要求暂停持续开发，收到明确恢复指令后再接续。跨主机、托管服务和最终候选制品仍待验。
 

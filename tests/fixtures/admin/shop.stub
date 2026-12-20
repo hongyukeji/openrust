@@ -39,6 +39,13 @@
         Ok(openrust::support::facades::Db::table("products")?.r#where("author_id", "=", owner))
     }
 
+    const EDIT_ACTIONS: &'static [&'static str] = &["restock"];
+    const DELETED_AT: Option<&'static str> = Some("removed_at");
+
+    fn display(field:&Field,value:&Value)->Option<String> {
+        (field.name=="stock").then(||format!("库存 {value}"))
+    }
+
     fn before_validate(_: &Value, _: Operation, field: &'static Field, value: &mut Value) -> Result<(), HttpError> {
         if field.name == "title" && let Some(title) = value.as_str() {
             *value = Value::String(title.trim().to_owned());
@@ -53,6 +60,18 @@
         Ok(())
     }
 }
+
+const RESTOCK:openrust_admin::Action = openrust_admin::Action {
+    name:"restock",
+    label:"盘点",
+    fields:&[Field::new("quantity","数量").kind(openrust_admin::FieldType::Integer).writable("required|integer|min:0")],
+    handle: |query,input| Box::pin(async move {
+        let stock=input.values["quantity"].as_i64().ok_or_else(||openrust::abort(422))?;
+        query.update(openrust::database::query::Values::new().set("stock",stock)).await?;
+        Ok(())
+    })
+};
+
 
 use openrust::http::{HttpFuture, Request};
 use openrust_admin::{Block, Page};
@@ -75,7 +94,7 @@ impl Resource for Catalog {
     const OWNER_COLUMN: Option<&'static str> = Some("seller_id");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
     const TREE: Option<openrust_admin::Tree> =
-        Some(openrust_admin::Tree::new("shop_catalog", "above", "caption"));
+        Some(openrust_admin::Tree::new("shop_catalog", "above", "caption").sortable("sort_key"));
 
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
         let seller = actor.as_i64().ok_or_else(|| openrust::abort(403))?;
@@ -97,6 +116,7 @@ impl Page for LowStock {
                 .await?
                 .ok_or_else(openrust::auth::unauthenticated)?;
             let total = ProductResource::scope(&actor, Operation::Index)?
+                .where_null("removed_at")
                 .r#where("stock", "<", 5_i64)
                 .count_column("*")
                 .await?;

@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 Shop 商品与两种宿主的消费者验收 {#shop-clients}
+
+- API.01、03～05，基线 `873d42181`，仅扩充隔离测试及实际消费示例。商品属于本次生成的 Shop 夹具，未向默认应用添加示例业务。商品和文章共享 `tests/admin_typescript.py`、`tests/fixtures/admin/session.mts`，使用 `admin:openapi`、`openapi-typescript`、严格 `tsc`、`openapi-fetch` 和 Node。设置 `ADMIN_CLIENT_DIR` 指向项目验收目录下已安装这些工具的客户端目录。
+- `tests/admin_modules.py <完整制品> --compile --typescript` 在一次性 SQLite 宿主从 `make:module` 开始生成、安装、迁移、定制并重编 Shop，预览和冲突拒绝不覆盖定制。使用 `sort_key`、`removed_at`、非标准父键和销售者列，覆盖库存展示与原值、跨模块标签、图片、目录排序、规格、软删除、历史、恢复和永久删除。保留默认拒绝的审核动作，新增需要库存参数的盘点动作。浏览器创建商品及规格，另一进程生成类型化客户端修改规格与库存，页面读回；外部客户端独立验证版本冲突、参数错误、恢复前后编号和完整 CRUD。Shop 两进程均启用 UI，仅外部客户端不依赖 UI。
+- `tests/admin_relations.py <完整制品> --api-binary <纯 API 制品>` 再验文章与论坛双端读写。新增 `tests/admin_consumer_modes.py <完整制品> <纯 API 制品> <驱动>` 对照文章分页、校验错误、跨账号访问、动作、撤权、冲突和操作历史。业务完成后独立比对文章与主题的可选 Schema 版本和内容。SQLite、隔离 MySQL 8.4.13、PostgreSQL 18.7 均通过。两制品分别用 `--features admin,blog,forum` 和 `--features blog,forum`。
+- 首次触及 32 GB 停线，守卫持锁释放 58,146,623,488 字节。重跑发现独立编辑页跳转后无法回取浏览器响应体，保留 201 检查并从授权列表校验标题和库存后取得编号。守卫 `--final-checks` 和上述验收最终退出 0。日志 `target/tmp/admin-relations/{b95-strict,dual95,shop95,parity95-*}.log`。本批未验跨域、令牌或外部生产站点。
+
 ## 2026-12-20 记录操作历史与同级树排序 {#record-history}
 
 - 03.01、03.03，基线 `d9ef5c43f`。复用 Activitylog 审计、Gate、资源投影、现有拖动组件与写入事务。`?blocks=1` 在记录可读且具有 `admin.audit.view` 时按资源和主键查最近 20 条关联操作。只投影编号、事件、操作者、时间、状态和动作，不回传原始参数或其他目标。202 仅表示受理。已有审计记录不回填关联。

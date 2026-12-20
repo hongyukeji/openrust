@@ -23,9 +23,10 @@ def shop_http(root, binary, env, db, call):
                            "'$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
         connection.execute("INSERT INTO products(author_id,title,stock) VALUES (2,'其他商户',1)")
         connection.execute("CREATE TABLE shop_catalog(id INTEGER PRIMARY KEY, seller_id INTEGER NOT NULL, "
-                           "above INTEGER NOT NULL DEFAULT 0, caption TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)")
+                           "above INTEGER NOT NULL DEFAULT 0, sort_key INTEGER NOT NULL DEFAULT 1000000, caption TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)")
         connection.execute("CREATE INDEX catalog_parent ON shop_catalog(seller_id,above,id)")
         hidden_catalog=connection.execute("INSERT INTO shop_catalog(seller_id,caption) VALUES(2,'Kitchen')").lastrowid
+        connection.execute("ALTER TABLE products ADD COLUMN removed_at INTEGER")
         connection.execute("ALTER TABLE products ADD COLUMN collection_id INTEGER REFERENCES shop_catalog(id)")
         connection.execute("CREATE INDEX products_by_collection ON products(collection_id)")
         connection.execute("CREATE TABLE shop_variants(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, owner_type TEXT COLLATE NOCASE NOT NULL, sort_order INTEGER NOT NULL, sku TEXT NOT NULL, price INTEGER NOT NULL)")
@@ -110,7 +111,9 @@ def shop_http(root, binary, env, db, call):
         client.call(f'media/{back}','DELETE',expected=409)
         client.call(f'branding/{front}',expected=404)
         assert item['title'] == '茶杯' and item['revision'] == 1
-        assert [a['name'] for a in client.call('schemas/products')['data']['custom']]==['approve']
+        assert item['stock']==2 and item['$display']=={'stock':'库存 2'}
+        assert client.call('products')['data'][0]['$display']==item['$display']
+        assert [a['name'] for a in client.call('schemas/products')['data']['custom']]==['approve','restock']
         client.call(path+'/actions/approve','POST',{'versions':{str(record):1}},403)
         assert client.call(path)['data']==item
         client.call(f'blog-tags/{tag}','DELETE',dict(versions={str(tag):1}),409)
@@ -142,9 +145,67 @@ def shop_http(root, binary, env, db, call):
         client.call(f'media/{front}','DELETE',expected=409)
         client.call(path, 'DELETE', {'versions':{str(record):2}})
         assert client.call('products')['meta']['total'] == 0
+        client.call(path,expected=404)
+        assert client.call('products/trash')['data'][0]['$display']=={'stock':'库存 20'}
+        client.call(f'media/{front}','DELETE',expected=409)
+        client.call(path+'/restore','POST',dict(versions={str(record):2}),409)
+        client.call(path+'/restore','POST',dict(versions={str(record):3}))
+        restored=client.call(path+'?blocks=1')
+        assert restored['data']['variants']==item['variants']
+        assert restored['data']['tag_ids']==[tag] and restored['data']['gallery']==[front]
+        assert restored['data']['portrait']==front and restored['data']['collection_id']==cups
+        assert restored['history'][0]['event']=='admin.api.products.restore_deleted'
+        client.call(path,'DELETE',dict(versions={str(record):4}))
+        client.call(path+'/force','DELETE',dict(versions={str(record):5}))
+        assert client.call('products/trash')['meta']['total']==0
+        print('Shop custom display, trash, restore, history and final purge PASS')
         client.call(f'media/{front}','DELETE',expected=204)
-        for key in [cups,kitchen]:
-            client.call(f'shop-catalog/{key}','DELETE',dict(versions={str(key):1}))
+        bowls=category('Bowls',kitchen)
+        client.call('shop-catalog/reorder','POST',dict(parent=kitchen,ids=[bowls,cups],versions={str(cups):1,str(bowls):1}))
+        rows=client.call('shop-catalog?tree=1')['data']
+        assert [r['caption'] for r in rows if r['above']==kitchen]==['Bowls','Cups']
+        for key in [cups,bowls,kitchen]:
+            client.call(f'shop-catalog/{key}','DELETE',dict(versions={str(key):1 if key==kitchen else 2}))
+        if '--typescript' in sys.argv:
+            from admin_typescript import verify
+            from playwright.sync_api import expect, sync_playwright
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch()
+                try:
+                    page=browser.new_page(locale='en-US',viewport=dict(width=1440,height=900))
+                    base=f'http://localhost:{port}/admin'
+                    page.goto(base+'?locale=en')
+                    page.locator('[autocomplete=username]').fill('admin@example.test')
+                    page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
+                    page.keyboard.press('Enter')
+                    expect(page.locator('.last-login a').first).to_be_visible()
+                    page.goto(base+'/products?locale=en&edit=new')
+                    page.locator('#title').fill('Shop browser')
+                    page.locator('#stock').fill('17')
+                    page.locator('[data-child="variants"]').get_by_role('button',name='Add row').click()
+                    page.locator('#variants_0_sku').fill('Box')
+                    page.locator('#variants_0_price').fill('12')
+                    with page.expect_response('**/products') as created:
+                        page.locator('.editor-actions button[type=submit]').click()
+                    assert created.value.status==201,created.value.text()
+                    # 保存后独立页会跳转。通过列表核对持久化并取回新主键。
+                    saved,=client.call('products?search=Shop%20browser')['data']
+                    assert saved['title']=='Shop browser' and saved['stock']==17
+                    item=saved['id']
+                    with replica(binary,root,dict(env,APP_HOST='127.0.0.1',APP_ENV='local')) as peer:
+                        verify(Path(os.environ['ADMIN_CLIENT_DIR']),peer,call('admin:openapi').encode(),
+                               'admin_shop_client.mts',item)
+                    page.goto(base+f'/products?locale=en&edit={item}')
+                    expect(page.locator('#title')).to_have_value('Shop client')
+                    expect(page.locator('#stock')).to_have_value('23')
+                    expect(page.locator('#variants_0_sku')).to_have_value('Bundle')
+                    expect(page.locator('#variants_0_price')).to_have_value('25')
+                    client.call(f'products/{item}','DELETE',dict(versions={str(item):3}))
+                    client.call(f'products/{item}/force','DELETE',dict(versions={str(item):4}))
+                    print('Shop browser create, independent client edit and browser read back PASS')
+                finally:
+                    browser.close()
+            assert client.call('products')['meta']['total']==0
         print('Shop custom parent, scoped selection, forged ID, filter and cycle protection PASS')
         print('Shop multi-image and portrait limits, reuse, removal and release PASS')
     with sqlite3.connect(db) as connection:
@@ -328,7 +389,7 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         assert 'Field::new("stock"' in prefix and 'Field::new("summary"' not in prefix
         extension = Path(__file__).parent / 'fixtures/admin/shop.stub'
         make_components(root,src,call)
-        product.write_text(prefix + "    const ACTIONS: &'static [openrust_admin::Action] = &[crate::admin::actions::approve_action::ACTION];\n" + extension.read_text())
+        product.write_text(prefix + "    const ACTIONS: &'static [openrust_admin::Action] = &[crate::admin::actions::approve_action::ACTION, RESTOCK];\n" + extension.read_text())
         customized = {p:p.read_bytes() for p in src.rglob('*.rs')}
         preview = call(*make,'--dry-run')
         assert '冲突' in preview and 'LowStock' not in preview
