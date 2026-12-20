@@ -278,7 +278,12 @@ impl Resource for PrivateArticles {
     const EXPORT: bool = true;
     const IMPORT: bool = true;
     fn scope(actor: &Value, op: Operation) -> Result<Builder<'static>, HttpError> {
-        Articles::scope(actor, op)
+        let query = Articles::scope(actor, op)?;
+        Ok(if matches!(op, Operation::Index) {
+            query.or_where("status", "=", "published")
+        } else {
+            query
+        })
     }
     fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {
         Articles::creating(actor, values)
@@ -305,6 +310,35 @@ async fn restricted_articles() -> TestApp {
     .await
     .unwrap();
     app
+}
+
+#[tokio::test]
+async fn list_filters_constrain_both_branches_of_a_resource_scope() {
+    let mut app = restricted_articles().await;
+    let gates = app.app().make::<GateRegistry>().await.unwrap();
+    gates.define("article.fields.title.read", |_, _| {
+        Box::pin(async { Ok(true.into()) })
+    });
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement(
+        "INSERT INTO articles VALUES (2,'Found','A','published',9),(3,'Found','B','draft',9)",
+        &[],
+    )
+    .await
+    .unwrap();
+    for condition in ["search=Found", "match[title]=Found"] {
+        app.get(&format!("/service/admin/v1/articles?7&{condition}"))
+            .await
+            .unwrap()
+            .assert_json_path("meta.total", 1)
+            .assert_json_path("data.0.id", 2);
+    }
 }
 
 #[tokio::test]

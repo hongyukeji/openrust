@@ -55,7 +55,8 @@ impl Resource for Articles {
             "文章分类",
             "name",
             openrust_admin::Link::BelongsTo,
-        ),
+        )
+        .filterable(),
         openrust_admin::RelationSelect::new::<super::tags::Tags>(
             "tag_ids",
             "标签",
@@ -66,7 +67,8 @@ impl Resource for Articles {
                 related: "tag_id",
                 max: 12,
             },
-        ),
+        )
+        .filterable(),
     ];
     const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
         name: "references",

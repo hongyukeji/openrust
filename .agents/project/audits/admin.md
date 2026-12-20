@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 分类树与标签关联筛选 {#relation-filters}
+
+- 04.01、04.02 基线 `60c0d2c83`。对照 [Filament 关联筛选](https://filamentphp.com/docs/4.x/tables/filters/select#relationship-select-filters)、[Ant Design Select](https://ant.design/components/select/)，复用现有 `RelationSelect`、目标资源 `scope` 和 `where_in_sub`。非树表显式调用 `.filterable()`。博客可按直属分类和所含标签同时筛选，目标范围保留在 SQL 内，计数、回收站和 Excel 共用条件。业务范围先整体分组，避免 OR 第一支绕过搜索。缺少目标列表权或关联读取权时拒绝旧筛选条件，授权范围内找不到目标则为空。
+- `admin-relations` 以 `cargo build --locked --features admin,blog,forum` 重编。首次触及磁盘停线，守卫清理后复跑退出 0。`admin-rel-dbs` 在隔离 SQLite、MySQL、PostgreSQL 跑 `tests/admin_databases.py --binary <制品> --driver <驱动> --require-modules`。首次发现裸加号解码为空格，框架修剪首尾空白。改用 `%2B` 断言字面加号拒绝，并单独覆盖空白。三库均退出 0，按编号恢复、非法条件、只读候选、写入 403、跨进程撤权、目标归属改变、列表／回收站与导出范围通过。
+- 前端首次使用旧版组件回调，按已安装 ProComponents 3.0.0 的 `formItemRender` 修正。`tsc --noEmit`、`vp build`、`tests/admin_relations.py` 四宽度浏览器回归、OpenAPI 生成的独立 TypeScript 严格检查与 `tests/admin_relations_client.mts` HTTP 请求通过，验证三级分类和标签、刷新恢复名称、解绑后不匹配。另以 `cargo build --locked --features blog,forum` 重编纯 API，`tests/admin_relations.py <完整制品> --api-binary <纯 API 制品>` 在另一进程修改两种资源，验证旧版本拒绝、解绑一篇后仅剩另一篇匹配、内置页面读回及纯 API 资产 404。`tests/admin_install.py` 在 SQLite、数据库队列和会话模式回归通过。
+- `openrust-admin` 全功能 62 通过 3 忽略，最小模式 49 通过 2 忽略。含 `list_filters_constrain_both_branches_of_a_resource_scope`。全仓 `--final-checks` 格式与严格 Clippy、三语构建和双基址各 6942 条链接通过。日志 `target/tmp/admin-relations/{combined71,db71-*,ts71,pure71,dual71,browser71,install71,ui71,docs71,b71-*}.log`。每个关联按一个目标筛选，不含后代聚合、多选并集或跨库查询。
+
 ## 2026-12-20 生成资源的搜索列 {#generated-search}
 
 - 05.01 基线 `a8130ffc5`。对照 [Filament 从数据库列生成资源](https://filamentphp.com/docs/4.x/resources/overview#automatically-generating-forms-and-tables)、[Blueprint](https://github.com/laravel-shift/blueprint) 和本仓 Schema、`model:show`、`Resource::SEARCH`。`make:admin-resource --generate` 在最终文本字段中按 title、name 选择默认列。`--search` 重复或逗号分隔显式覆盖，`--no-search` 关闭。默认拒绝的范围和文件保护不变。定制表格删列后须同步调整 `SEARCH`。

@@ -33,6 +33,7 @@ pub struct RelationSelect {
     pub link: Link,
     display: &'static str,
     tree: Option<super::Tree>,
+    pub(crate) filterable: bool,
     pub(crate) permission: &'static str,
     scope: fn(&Value) -> Result<Builder<'static>, HttpError>,
     valid: fn(&str) -> bool,
@@ -51,6 +52,7 @@ impl RelationSelect {
             link,
             display,
             tree: T::TREE,
+            filterable: false,
             permission: T::ABILITY,
             scope: |user| scoped::<T>(user, Operation::Index),
             valid: |field| {
@@ -64,6 +66,12 @@ impl RelationSelect {
             },
         }
     }
+    /// 允许按一个可见目标精确筛选。只读用户也能在授权范围内查询筛选候选。
+    pub const fn filterable(mut self) -> Self {
+        self.filterable = true;
+        self
+    }
+
     pub(crate) fn hierarchical(&self) -> bool {
         self.tree.is_some()
     }
@@ -170,6 +178,7 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
     let mut names = BTreeSet::new();
     R::SELECTS.iter().all(|s| {
         R::VERSION_COLUMN.is_some()
+            && (!s.filterable || R::TREE.is_none())
             && valid(s.name)
             && names.insert(s.name)
             && !matches!(
@@ -215,6 +224,61 @@ pub(super) async fn restrict<R: Resource>(
     Ok(())
 }
 
+fn target_id(value: &Value) -> Result<i64, HttpError> {
+    value
+        .as_str()
+        .and_then(|raw| {
+            raw.parse::<i64>()
+                .ok()
+                .filter(|n| *n > 0 && n.to_string() == raw)
+        })
+        .ok_or_else(|| error("related"))
+}
+
+/// 保留目标范围为子查询。未授权对象和不存在的编号都返回空集，分页和导出不展开中间表。
+pub(super) fn filter<R: Resource>(
+    mut query: Builder<'static>,
+    input: &Value,
+    user: &Value,
+    access: &FieldAccess,
+) -> Result<Builder<'static>, HttpError> {
+    let filters = input
+        .as_object()
+        .filter(|map| !map.is_empty())
+        .ok_or_else(|| error("related"))?;
+    let db = query.get_connection()?;
+    for (name, value) in filters {
+        let select = R::SELECTS
+            .iter()
+            .find(|s| s.filterable && s.name == name && !access.hidden.contains(s.name))
+            .ok_or_else(|| error("related"))?;
+        let id = target_id(value)?;
+        let mut visible = (select.scope)(user)?
+            .group_predicates()
+            .select(["id"])
+            .r#where("id", "=", id);
+        if visible.get_connection()?.name() != db.name() {
+            return Err(super::invalid("connection"));
+        }
+        query = match select.link {
+            Link::BelongsTo => query.where_in_sub(select.name, &mut visible)?,
+            Link::BelongsToMany {
+                table,
+                parent,
+                related,
+                ..
+            } => {
+                let mut links = db
+                    .table(table)
+                    .select([parent])
+                    .where_in_sub(related, &mut visible)?;
+                query.where_in_sub("id", &mut links)?
+            }
+        };
+    }
+    Ok(query)
+}
+
 pub(super) fn options<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -223,18 +287,26 @@ pub(super) fn options<R: Resource>(
             .iter()
             .find(|s| Some(s.name) == request.route("field"))
             .ok_or_else(bad_record)?;
-        let access = FieldAccess::for_request::<R>(request, true).await?;
-        if access.hidden.contains(s.name) || access.readonly.contains(s.name) {
+        let params = request.query(None)?.unwrap_or_else(|| json!({}));
+        let filter = match params.get("filter") {
+            None => false,
+            Some(v) if v == "1" && s.filterable => true,
+            _ => return Err(error("filter")),
+        };
+        let access = FieldAccess::for_request::<R>(request, !filter).await?;
+        if access.hidden.contains(s.name) {
             return Err(openrust::abort(403).into());
         }
-        let gate = Gate::for_request(request).await?;
-        if !gate.allows(&format!("{}.create", R::ABILITY), &[]).await?
-            && !gate.allows(&format!("{}.update", R::ABILITY), &[]).await?
-        {
-            return Err(openrust::abort(403).into());
+        if !filter {
+            let gate = Gate::for_request(request).await?;
+            if access.readonly.contains(s.name)
+                || (!gate.allows(&format!("{}.create", R::ABILITY), &[]).await?
+                    && !gate.allows(&format!("{}.update", R::ABILITY), &[]).await?)
+            {
+                return Err(openrust::abort(403).into());
+            }
         }
         let user = actor(request).await?;
-        let params = request.query(None)?.unwrap_or_else(|| json!({}));
         let (page, per_page, offset) = pagination(&params)?;
         let mut scope = (s.scope)(&user)?.group_predicates();
         let branch = if let Some(value) = params.get("parent") {
@@ -261,6 +333,9 @@ pub(super) fn options<R: Resource>(
             None
         };
         let mut q = scope.clone_query();
+        if let Some(value) = params.get("id") {
+            q = q.r#where("id", "=", target_id(value)?);
+        }
         if let Some((key, parent)) = branch {
             q = q.r#where(key, "=", parent);
         }
@@ -480,7 +555,7 @@ pub(super) fn metadata<R: Resource>(access: &FieldAccess) -> Result<Vec<Value>, 
             Some(prefix) => translated(&format!("{prefix}.fields.{}", s.name), s.label)?,
             None => s.label.to_owned(),
         };
-        fields.push(json!({"name":s.name,"label":label,"many":s.many(),"tree":s.hierarchical(),"max":s.max(),"writable":!access.readonly.contains(s.name)}));
+        fields.push(json!({"name":s.name,"label":label,"many":s.many(),"tree":s.hierarchical(),"filterable":s.filterable,"max":s.max(),"writable":!access.readonly.contains(s.name)}));
     }
     Ok(fields)
 }

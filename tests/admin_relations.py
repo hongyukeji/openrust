@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 from functools import partial
 import os
+import urllib.parse
 import subprocess
 import urllib.error
 import urllib.request
@@ -789,6 +790,30 @@ def editor(page, port, api, out, linked_summary, external, conditional):
         expect(basics.locator('.ant-select')).to_contain_text('Question')
         expect(page.locator('textarea:visible').first).to_have_value('Reply from external editor')
         print('Browser create, independent API edit and browser read-back PASS',flush=True)
+    # 远程分类树和标签搜索共用授权候选。恢复地址时按编号重新取得标签。
+    linked=api.call('blog-articles','POST',dict(title='Filtered record',content='Draft',category_id=category,tag_ids=[tags[15]]),201)['data']['id']
+    page.goto(base+'/blog-articles?locale=en')
+    form=page.locator('.ant-pro-table-search')
+    choices=form.locator('.relation-lookup')
+    expect(choices).to_have_count(2)
+    choices.first.locator('input').click()
+    expand('Library')
+    expand('Guides')
+    page.locator('.ant-select-item-option:visible').filter(has_text='Reading').click()
+    choices.last.locator('input').click()
+    choices.last.locator('input').fill('Label 15')
+    page.locator('.ant-select-item-option:visible').filter(has_text='Label 15').click()
+    form.locator('input[id$="searchTerm"]').press('Enter')
+    rows=page.locator('tr[data-row-key]')
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_have_attribute('data-row-key',str(linked))
+    params=urllib.parse.parse_qs(urllib.parse.urlparse(page.url).query)
+    assert params['related[tag_ids]']==[str(tags[15])] and params['related[category_id]']==[str(category)]
+    page.reload()
+    expect(choices.first).to_contain_text('Reading')
+    expect(choices.last).to_contain_text('Label 15')
+    expect(rows).to_have_count(1)
+    print('Relation filters, nested tree search and restored labels PASS',flush=True)
     # 标题和摘要同时命中时也只显示一行，刷新保留关键词。
     for title,summary in [('Only title probe','Another'),('Second match','title probe'),('Third title probe','title probe')]:
         api.call('blog-articles','POST',dict(title=title,summary=summary,content='Draft'),201)

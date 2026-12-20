@@ -11,7 +11,7 @@ import { inspectors, Inspector } from './inspection'
 import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
-import { Relations, type Relation, type Related } from './relations'
+import { Relations, RelationFilter, type Relation, type Related } from './relations'
 import { Children, ChildDetails, childPayload, isRequired, type Conditions, type ChildTable } from './children'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
@@ -141,6 +141,14 @@ function individualKeys(schema:Schema) {
     return schema.search_columns.map(name=>'match['+name+']')
 }
 
+function relationKeys(schema:Schema) {
+    return (schema.selects??[]).filter(item=>item.filterable).map(item=>'related['+item.name+']')
+}
+
+function validTarget(value:string) {
+    return /^[1-9][0-9]{0,15}$/.test(value)&&Number.isSafeInteger(Number(value))
+}
+
 function rangeKeys(schema:Schema) {
     return (schema.range_filters??[]).flatMap(name=>['min['+name+']','max['+name+']'])
 }
@@ -178,6 +186,10 @@ function listState(schema:Schema, grid:Field[]) {
     for(const key of individualKeys(schema)) {
         const value=query.get(key)?.trim()
         if(value && new TextEncoder().encode(value).length<=512)filters[key]=value
+    }
+    for(const key of relationKeys(schema)) {
+        const value=query.get(key)
+        if(value && validTarget(value))filters[key]=value
     }
     for(const key of rangeKeys(schema)) {
         const value=query.get(key)
@@ -323,6 +335,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 if(!schema.searchable || new TextEncoder().encode(value).length>512)return
             } else if(individualKeys(schema).includes(key)) {
                 if(!value.trim()||new TextEncoder().encode(value).length>512)return
+            } else if(relationKeys(schema).includes(key)) {
+                if(!validTarget(value))return
             } else if(rangeKeys(schema).includes(key)) {
                 if(!validBound(value,dateBound(grid,key)))return
             } else if(key==='sort') {
@@ -609,6 +623,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 if(value&&new TextEncoder().encode(value.trim()).length>512)throw new Error('> 512 B')
             }}]}})
     }
+    for(const item of schema.selects??[])if(item.filterable) {
+        columns.push({title:item.label,dataIndex:'related['+item.name+']',hideInTable:true,
+            formItemRender:()=> <RelationFilter field={item} resource={resource} request={request}/>})
+    }
     for(const name of schema.range_filters??[]) {
         const label=field(name).label
         const calendar=field(name).kind==='date'
@@ -658,7 +676,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 onExpand:(open,row)=>setExpanded(open?[row.id]:[]),
                 expandedRowRender:row=>expanded.includes(row.id)?<RowPreview key={row.id} path={resource+'/'+row.id} render={details}/>:null,
             }:undefined}
-            search={schema.searchable||!!schema.range_filters?.length||grid.some(f=>f.filterable)?{
+            search={schema.searchable||relationKeys(schema).length>0||!!schema.range_filters?.length||grid.some(f=>f.filterable)?{
                 labelWidth:'auto',defaultCollapsed:false,
                 // 使用当前语言的按钮文字。加载图标离场时可能仍留在无障碍树中。
                 optionRender:(_,__,buttons)=>buttons.map(button=>
@@ -704,6 +722,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     const term=String(filters[key]??'').trim()
                     if(term)query.set(key,term)
                 }
+                for(const key of relationKeys(schema))if(filters[key])query.set(key,String(filters[key]))
                 for(const key of rangeKeys(schema))if(filters[key])query.set(key,String(filters[key]))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)

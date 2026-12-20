@@ -5,11 +5,22 @@ import { editorText, text, treeText } from './languages'
 
 type Choice = {id:number; label:string; has_children?:boolean}
 export type Related = Record<string, Choice[]>
-export type Relation = {name:string; label:string; many:boolean; tree?:boolean; max:number; writable:boolean}
+export type Relation = {name:string; label:string; many:boolean; tree?:boolean; filterable?:boolean; max:number; writable:boolean}
 type Request = (path:string)=>Promise<{data:Choice[]; meta?:{total:number}}>
 
 
-function Lookup({field, path, request, initial, value, onChange, id}:{
+// 列表筛选复用编辑选择器的层级、搜索、翻页和重试，单次只选一个条件。
+export function RelationFilter({field, resource, request, value, onChange, id}:{
+    field:Relation; resource:string; request:Request; value?:string|number; id?:string
+    onChange?:(value?:string)=>void
+}) {
+    return <Lookup field={{...field,many:false,max:1}} path={resource+'/options/'+field.name}
+        request={request} filter id={id} value={value?Number(value):null}
+        onChange={next=>onChange?.(next?String(next):undefined)}/>
+}
+
+function Lookup({field, path, request, initial, value, onChange, id, filter=false}:{
+    filter?:boolean
     field:Relation; path:string; request:Request; initial?:Choice[]
     value?:number|number[]|null; onChange?:(value:number|number[]|null)=>void; id?:string
 }) {
@@ -27,6 +38,18 @@ function Lookup({field, path, request, initial, value, onChange, id}:{
     const [loading,setLoading]=useState(false)
     const [error,setError]=useState('')
     const [labels,setLabels]=useState(initial??[])
+    const selected=filter && typeof value==='number' ? value : undefined
+    useEffect(()=>{
+        if (!filter) return
+        if (!selected) { setLabels([]);return }
+        if (labels.some(row=>row.id===selected)) return
+        let active=true
+        // 还原网址时只查当前账号能看到的名称，失效编号不会自动放宽列表条件。
+        request(path+'?filter=1&id='+selected).then(result=>{
+            if(active)setLabels(result.data)
+        }).catch(()=>{if(active)setLabels([])})
+        return ()=>{active=false}
+    },[filter,selected,path,request])
     const search=(text:string)=>{
         setTerm(text)
         setPage(1)
@@ -49,6 +72,7 @@ function Lookup({field, path, request, initial, value, onChange, id}:{
         const timer=setTimeout(async()=>{
             try {
                 const params=new URLSearchParams({page:String(page),per_page:table?'10':'20'})
+                if(filter)params.set("filter","1")
                 if(parent!==undefined)params.set('parent',String(parent))
                 if(term.trim())params.set('search',term.trim())
                 const result=await request(path+'?'+params)

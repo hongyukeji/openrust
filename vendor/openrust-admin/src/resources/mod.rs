@@ -1767,7 +1767,14 @@ fn listing<R: Resource>(
     mut query: Builder<'static>,
     params: &Value,
     grid: &[&Field],
+    user: &Value,
+    access: &FieldAccess,
 ) -> Result<Builder<'static>, HttpError> {
+    // 业务范围可以含 OR。先整体分组，所有筛选都要约束每个分支。
+    query = query.group_predicates();
+    if let Some(filters) = params.get("related") {
+        query = select::filter::<R>(query, filters, user, access)?;
+    }
     if let Some(value) = params.get("search") {
         let mut columns = R::SEARCH
             .iter()
@@ -1913,9 +1920,8 @@ fn list<R: Resource>(
     Box::pin(async move {
         let user = actor(request).await?;
         let query = scoped::<R>(&user, operation)?;
-        let grid = FieldAccess::for_request::<R>(request, false)
-            .await?
-            .readable(R::grid());
+        let access = FieldAccess::for_request::<R>(request, false).await?;
+        let grid = access.readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
         if R::TREE.is_some() && params.get("tree").and_then(Value::as_str) == Some("1") {
             let rows = query
@@ -1936,7 +1942,7 @@ fn list<R: Resource>(
             );
         }
         let (page, per_page, offset) = pagination(&params)?;
-        let mut query = listing::<R>(query, &params, &grid)?;
+        let mut query = listing::<R>(query, &params, &grid, &user, &access)?;
         let total = query.clone_query().count_column("*").await?;
         let rows = query
             .select(crate::relation::columns::<R>(&grid))

@@ -704,13 +704,13 @@ Run `./artisan module:migrate Blog --force` and grant authors list access to blo
 const SELECTS: &'static [openrust_admin::RelationSelect] = &[
     openrust_admin::RelationSelect::new::<super::categories::Categories>(
         "category_id", "Category", "name", openrust_admin::Link::BelongsTo,
-    ),
+    ).filterable(),
     openrust_admin::RelationSelect::new::<super::tags::Tags>(
         "tag_ids", "Tags", "name",
         openrust_admin::Link::BelongsToMany {
             table: "blog_article_tag", parent: "article_id", related: "tag_id", max: 12,
         },
-    ),
+    ).filterable(),
 ];
 ```
 
@@ -722,7 +722,9 @@ search term searches across levels. API clients can omit `parent` for a flat pag
 or combine it with `search` to filter just one level. Missing and inaccessible parents both
 return 404. Tags reject `parent` with 422.
 
-Fetch `GET /blog-articles/options/tag_ids?search=Rust&page=1&per_page=20` to get `id` and `label` in `data` and pagination in `meta`. Options require article list access plus create or update access. Article details include selected labels in `related`. When the target list or any selected item is inaccessible, the entire group of IDs and labels is omitted. Leave those fields out of edits.
+Fetch `GET /blog-articles/options/tag_ids?search=Rust&page=1&per_page=20` to get `id` and `label` in `data` and pagination in `meta`. Editing options require article list access plus create or update access. Article details include selected labels in `related`. When the target list or any selected item is inaccessible, the entire group of IDs and labels is omitted. Leave those fields out of edits.
+
+Call `.filterable()` on a relation selector to let readers filter a flat resource by one target ID per relation. Use `GET /blog-articles?related[category_id]=2&related[tag_ids]=5` to find articles in that exact category with that tag. The list, trash and export apply both conditions together with the current record scopes. An inaccessible or missing target matches nothing. Unknown or unreadable relations and invalid IDs return 422. For filter options, request `GET /blog-articles/options/tag_ids?filter=1&id=5`. Omit `id` to browse. This requires access to both lists and read access to the relation. It grants no editing rights.
 
 Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-articles/7`. Omission preserves a link. Use `null` to clear the category and `[]` to detach all tags. Tags form a set. Duplicate, excessive or inaccessible IDs return 422. Missing grants return 403. Detach references before deleting a category or tag. Restoring a text revision keeps current links.
 

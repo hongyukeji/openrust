@@ -363,6 +363,19 @@ def check_selects(client,peer,sql,driver):
     assert initial['related']['category_id']==[dict(id=category,label='Books')]
     assert initial['related']['tag_ids']==[dict(id=a,label='Lookup A'),dict(id=b,label='Lookup B')]
     assert initial['data']['tag_ids']==[a,b] and initial['data']['category_id']==category
+    query=f'?related[category_id]={category}&related[tag_ids]={a}'
+    assert [row['id'] for row in peer.call(resource+query)['data']]==[key]
+    assert not client.call(resource+query+'&match[title]=missing')['data']
+    assert not peer.call(resource+f'?related[category_id]={parent}')['data']
+    assert 'Lookup draft' in exported_grid(client,resource,query)
+    assert 'Lookup draft' not in exported_grid(client,resource,f'?related[tag_ids]={c}')
+    # 网址中的裸 + 解码为空格，框架会去掉首尾空白。字面加号须用 %2B。
+    assert peer.call(resource+f'?related[category_id]=+{category}+')['data'][0]['id']==key
+    for bad in ['related=1','related[tag_ids]=0','related[category_id]=%2B1','related[tag_ids][]=1',
+                'related[tag_ids]=9223372036854775808','related[title]=1','related[tag_ids]=01']:
+        peer.call(resource+'?'+bad,expected=422)
+    assert not peer.call(options+f'tag_ids?filter=1&id={other}')['data']
+    peer.call(options+'tag_ids?filter=0',expected=422)
     # 版本历史在主记录、子项和中间表之后落库。故意使最后一步失败，验证整单一起回滚。
     history = 'blog_article_revisions'
     if driver == 'sqlite':
@@ -402,9 +415,20 @@ def check_selects(client,peer,sql,driver):
     client.call(item,'PATCH',change(1,tag_ids=[int(other)],references=[]),422)
     assert peer.call(item)['data']==initial['data']
     role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability IN ('blog.article.create','blog.article.update')")
+    try:
+        peer.call(options+'tag_ids',expected=403)
+        assert peer.call(options+f'tag_ids?filter=1&id={a}')['data']==[dict(id=a,label='Lookup A')]
+        assert client.call(resource+query)['meta']['total']==1
+        peer.call(item,'PATCH',change(1,tag_ids=[]),403)
+    finally:
+        for ability in ['blog.article.create','blog.article.update']:
+            sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='blog.tag.view_any'")
     try:
         peer.call(options+'tag_ids',expected=403)
+        peer.call(options+'tag_ids?filter=1',expected=403)
+        client.call(resource+query,expected=422)
         snapshot=client.call(item)
         assert 'tag_ids' not in snapshot['data'] and 'tag_ids' not in snapshot['related']
         assert [s['name'] for s in peer.call('schemas/'+resource)['data']['selects']]==['category_id']
@@ -423,6 +447,11 @@ def check_selects(client,peer,sql,driver):
     assert peer.call(item)['data']['tag_ids']==[a,b]
     sql(f'UPDATE blog_tags SET author_id=2 WHERE id={b}')
     assert 'tag_ids' not in peer.call(item)['data']
+    assert not peer.call(resource+f'?related[tag_ids]={b}')['data']
+    assert 'Lookup draft' not in exported_grid(client,resource,f'?related[tag_ids]={b}')
+    sql(f'UPDATE blog_categories SET author_id=2 WHERE id={category}')
+    assert not peer.call(resource+query)['data']
+    sql(f'UPDATE blog_categories SET author_id=1 WHERE id={category}')
     client.call(item,'PATCH',change(2,tag_ids=[]),422)
     sql(f'UPDATE blog_tags SET author_id=1 WHERE id={b}')
     peer.call(item,'PATCH',change(2,tag_ids=[c,b],category_id=None))
@@ -436,6 +465,9 @@ def check_selects(client,peer,sql,driver):
     assert not sql(f'SELECT tag_id FROM blog_article_tag WHERE article_id={key}')
     peer.call(item,'PATCH',change(4,tag_ids=[b]))
     client.call(item,'DELETE',change(5))
+    assert not peer.call(resource+f'?related[tag_ids]={b}')['data']
+    assert peer.call(resource+f'/trash?related[tag_ids]={b}')['data'][0]['id']==key
+    print('Scoped relation filters, read-only candidates, Excel, trash and revocation PASS',flush=True)
     drop(tags,b,409)
     peer.call(item+'/restore','POST',change(6))
     assert client.call(item)['data']['tag_ids']==[b]

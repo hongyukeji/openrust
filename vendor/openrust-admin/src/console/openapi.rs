@@ -334,6 +334,12 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     if !R::SEARCH.is_empty() {
         params.push(query("search", json!({"type":"string"})));
     }
+    for field in R::SELECTS.iter().filter(|s| s.filterable) {
+        params.push(query(
+            &format!("related[{}]", field.name),
+            json!({"type":"integer","minimum":1,"format":"int64"}),
+        ));
+    }
     let grid = R::grid();
     let mut sorts = Vec::new();
     for f in &grid {
@@ -400,8 +406,14 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
                 "per_page",
                 json!({"type":"integer","minimum":1,"maximum":100})
             ),
-            query("search", json!({"type":"string"}))
+            query("search", json!({"type":"string"})),
+            query("id", json!({"type":"integer","minimum":1,"format":"int64"}))
         ]);
+        if field.filterable
+            && let Some(params) = list["parameters"].as_array_mut()
+        {
+            params.push(query("filter", json!({"type":"integer","enum":[1]})));
+        }
         if field.hierarchical()
             && let Some(params) = list["parameters"].as_array_mut()
         {

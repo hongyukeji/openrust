@@ -41,14 +41,15 @@ pub(super) fn export<R: Resource>(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
-        let fields = super::FieldAccess::for_request::<R>(request, false)
-            .await?
-            .readable(R::grid());
+        let access = super::FieldAccess::for_request::<R>(request, false).await?;
+        let fields = access.readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
         let query = listing::<R>(
             super::scoped::<R>(&user, Operation::Index)?,
             &params,
             &fields,
+            &user,
+            &access,
         )?;
         let rows = query
             .select(crate::relation::columns::<R>(&fields))

@@ -68,7 +68,9 @@ const result = await client.POST('/blog-articles', {params:{header}, body:{
 }})
 if (!result.data) throw Error('创建失败')
 const path = {record:result.data.data.id}
-const exact=await client.GET('/blog-articles',{params:{query:{search:'Typed','match[title]':'client','match[summary]':'over','min[id]':path.record,'max[id]':path.record}}})
+const lookup=await client.GET('/blog-articles/options/tag_ids',{params:{query:{id:choice.id,filter:1}}})
+if(lookup.data?.data[0]?.label!=='Manuals')throw Error('未能恢复已选标签')
+const exact=await client.GET('/blog-articles',{params:{query:{search:'Typed','related[category_id]':topic.data.data.id,'related[tag_ids]':choice.id,'match[title]':'client','match[summary]':'over','min[id]':path.record,'max[id]':path.record}}})
 if(exact.data?.data.length!==1 || exact.data.data[0].id!==path.record) throw Error('范围与关键词筛选不一致')
 const other=await client.GET('/blog-articles',{params:{query:{'match[title]':'Overview'}}})
 if(other.data?.data.some(row=>row.id===path.record) !== false)throw Error('指定标题列不应匹配摘要')
@@ -84,6 +86,12 @@ if (!updated.response.ok) throw Error('更新失败')
 const saved = await client.GET('/blog-articles/{record}',{params:{path}})
 if (saved.data?.data.references?.[0].title!=='Manual' || saved.data.data.revision!==2) throw Error('读取更新失败')
 if(saved.data?.data.tag_ids?.length!==0||saved.data.data.category_id!==null) throw Error('未解除关联')
+const detached=await client.GET('/blog-articles',{params:{query:{'related[tag_ids]':choice.id}}})
+// 双进程夹具中，浏览器创建的文章仍引用同一个标签。
+const remaining=detached.data?.data.map(row=>row.id)
+const expected=process.argv.length>2?[Number(process.argv[2])]:[]
+if(!remaining||remaining.length!==expected.length||remaining.some((id,i)=>id!==expected[i]))
+    throw Error('解绑后关联筛选未准确保留其他文章')
 const deleted = await client.DELETE('/blog-articles/{record}',{params,body:{versions:{[path.record]:2}}})
 if (!deleted.response.ok) throw Error('删除失败')
 const trash=await client.GET('/blog-articles/trash',{params:{query:{search:'Typed client','match[title]':'Typed'}}})
