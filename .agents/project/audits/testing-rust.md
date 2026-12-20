@@ -538,3 +538,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - `admin_sms` 替代 `tests/admin/sms.py`。会话夹具拆出保留原始响应的请求方法，供并发请求核对互斥结果。独立 SQLite、两个真实进程，分别使用文件、数据库、隔离 Redis 缓存。登录策略与渠道设置争用时仅一方成功，最终开关一致。检查试发成功、失败、限流、撤权、重复手机号、重置、跨进程读取及审计脱敏。仅访问本地 Telnyx 协议夹具。
 - macOS Rust 1.99，基于 `fedec6b0f`。原脚本含 Redis 通过，Rust 3/3（完整业务验收 1、数据库夹具拒绝用例 2），验收包格式、全功能全目标严格 Clippy、最低工具链全功能测试编译和全仓 `--final-checks` 通过。未连接真实短信平台。
+
+### 第 80 批 · Admin OAuth（2026-12-21）
+
+- `admin_socialite` 替代 `tests/admin/socialite.py`。临时 Fortify 宿主组装 Admin、活动日志、设置 Provider，复用 SQLite、本地 OAuth 和真实 Chromium。核对回调、会话令牌更新、非管理员拒绝、管理员授权、关闭注册与关联账号登录。精确选择注入的测试并要求实际运行 1 项。
+- macOS Rust 1.99，基于 `b7f46c11d`。原脚本和新入口的 `socialite::admin_browser_socialite` 各 1/1，外层 Cargo 1/1。Node 语法、验收包格式、全功能全目标严格 Clippy、最低工具链全功能测试编译和全仓 `--final-checks` 通过。未访问真实 OAuth 服务。

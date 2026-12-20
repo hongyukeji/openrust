@@ -527,3 +527,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ## Admin 短信设置
 
 `./scripts/check --workflow admin-sms --source target/tmp/admin-sms/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_sms`。使用独立 SQLite 和本地 Telnyx 协议夹具，不需要真实密钥。双进程分别用文件、数据库与隔离 Docker Redis 验证跨组并发。
+
+## Admin OAuth
+
+沿用文章预览的 `ADMIN_PLAYWRIGHT_TEST`，通过 `./scripts/check --workflow admin-oauth --source target/tmp/admin-oauth/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_socialite` 运行。仅在临时 Fortify 宿主加入后台 Provider 和测试依赖，使用本地 OAuth 协议服务和 Chromium 检查不同授权与关闭注册后的身份关联。
