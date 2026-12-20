@@ -197,7 +197,13 @@ const templates:Record<Language,string>={
     de:'Vorlage',es:'Plantilla',pt:'Modelo',it:'Modello',ru:'Шаблон',ar:'قالب',hi:'टेम्पलेट',
     id:'Templat',vi:'Mẫu',th:'แม่แบบ',tr:'Şablon',nl:'Sjabloon',
 }
-export const sheetText = {download,upload,choose,headers,size,rows,template:templates[language],
+const failureReports:Record<Language,string>={
+    en:'Download errors','zh-Hans':'下载错误清单','zh-Hant':'下載錯誤清單',ja:'エラー一覧をダウンロード',ko:'오류 목록 다운로드',
+    fr:'Télécharger les erreurs',de:'Fehler herunterladen',es:'Descargar errores',pt:'Baixar erros',it:'Scarica errori',
+    ru:'Скачать ошибки',ar:'تنزيل الأخطاء',hi:'त्रुटियाँ डाउनलोड करें',id:'Unduh kesalahan',vi:'Tải danh sách lỗi',
+    th:'ดาวน์โหลดรายการข้อผิดพลาด',tr:'Hataları indir',nl:'Fouten downloaden',
+}
+export const sheetText = {failures:failureReports[language],download,upload,choose,headers,size,rows,template:templates[language],
     csv:download.replace('Excel','CSV'),formats:upload.replace('Excel','Excel / CSV'),
 }
 

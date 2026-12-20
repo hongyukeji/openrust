@@ -217,16 +217,31 @@ fn records<R: Resource>(bytes: Vec<u8>) -> Option<Vec<Value>> {
 pub(super) fn import<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(process::<R>(request, false))
+    Box::pin(process::<R>(request, Import::Commit))
 }
 
 pub(super) fn preview<R: Resource>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(process::<R>(request, true))
+    Box::pin(process::<R>(request, Import::Preview))
 }
 
-async fn process<R: Resource>(request: &mut Request, preview: bool) -> Result<Response, HttpError> {
+pub(super) fn failures<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let csv = csv_format(&request.query(None)?.unwrap_or_default())?;
+        process::<R>(request, Import::Report { csv }).await
+    })
+}
+
+enum Import {
+    Commit,
+    Preview,
+    Report { csv: bool },
+}
+
+async fn process<R: Resource>(request: &mut Request, mode: Import) -> Result<Response, HttpError> {
     let user = actor(request).await?;
     let file = request
         .file("file")
@@ -260,7 +275,7 @@ async fn process<R: Resource>(request: &mut Request, preview: bool) -> Result<Re
     for (index, row) in rows.into_iter().enumerate() {
         access.check(&row, false)?;
         let result = super::prepare::<R>(&user, row, false).await;
-        if !preview {
+        if matches!(mode, Import::Commit) {
             values.push(result?);
             continue;
         }
@@ -284,9 +299,24 @@ async fn process<R: Resource>(request: &mut Request, preview: bool) -> Result<Re
             }) => Vec::new(),
             Err(error) => return Err(error),
         };
-        failures.push(json!({"row":index+2,"fields":names}));
+        let fields = match mode {
+            Import::Report { .. } => Value::String(names.join(", ")),
+            _ => json!(names),
+        };
+        failures.push(json!({"row":index+2,"fields":fields}));
     }
-    if preview {
+    if let Import::Report { csv } = mode {
+        // 仅从本次校验结果生成，不能接受客户端提交的行号和错误详情。
+        const COLUMNS: [Field; 2] = [Field::new("row", "记录序号"), Field::new("fields", "字段")];
+        return render(
+            &format!("{}-failures", R::PATH),
+            COLUMNS.iter().collect(),
+            failures,
+            csv,
+        )
+        .await;
+    }
+    if matches!(mode, Import::Preview) {
         return Response::json(
             StatusCode::OK,
             ApiResult::success(json!({"total":total,"failures":failures})),

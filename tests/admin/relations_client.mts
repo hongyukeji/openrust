@@ -210,6 +210,8 @@ async function sheets(){
     const preview=await client.POST('/blog-articles/import/preview',upload('Private title,\r\n'))
     if (preview.data?.data.failures[0]?.row!==2 || JSON.stringify(preview.data).includes('Private title'))
         throw Error('预检没有正确定位并隐藏错误内容')
+    const report=await client.POST('/blog-articles/import/failures',{...upload('Private title,\r\n'),params,parseAs:'text'})
+    if (report.data!=='"row","fields"\r\n"2","content"\r\n') throw Error('错误清单必须仅包含逻辑记录号和字段')
     const valid=upload('"Typed,CSV",body\r\n')
     const checked=await client.POST('/blog-articles/import/preview',valid)
     const list=()=>client.GET('/blog-articles',{params:{query:{search:'Typed,CSV'}}})

@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 预检失败清单和撤权 {#sheet-report}
+
+- S15 同步部分。基于 `352c5c74e`，严格检查前合入独立回归至 `a30e88dd8`。参考 [Filament 5 导入操作](https://filamentphp.com/docs/5.x/actions/import)和[导出操作](https://filamentphp.com/docs/5.x/actions/export)。复用已有上传限制、字段授权、表单校验与 CSV、XLSX 编码。提交原文件到资源的 `POST /import/failures`，服务端重新检查，不接受客户端拼出的错误数据。仅导出记录号和字段，空清单只含表头。异步任务文件持久化、取消、重试与过期另验。
+- 范围为工作流 `admin-forum-final` 的隔离应用 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked -p openrust-admin --test access --test session`。首次测试在已撤权分支重复插入正向断言，实际 403。移除误插的重复段，保留撤权和字段受限 403，另验 CSV 引号内换行、字段顺序、原值不回显、XLSX、格式错误 422 和不写入。63 项通过，3 项手工预览未跑。无默认功能包检查及全仓格式和严格 Clippy 通过。
+- `admin-rel-pages` 下运行 `npm --prefix vendor/openrust-admin/resources/js run build`、真实 `artisan admin:openapi`、openapi-typescript、严格 tsc 及 `tests/admin/relations_client.mts`。隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的独立客户端均完成预检、错误清单、导入草稿、筛选导出与清理。SQLite Chromium 1440 下载 XLSX，390 下载 CSV，核对字节内容及无新增文章。390 宽另验预检后撤销角色导入权限，下载 403，无文件。
+- `admin-modules-docs` 三语内容、构建、根路径与子路径各 7110 个导航链接和模块页面 60 次检查通过。最终命令均退出 0。保留前端构建指令提示和文档分块体积提示。未验移动真机。日志在 `target/tmp/admin-relations/` 下 `ui185`、`excel185b`、`report185-*`、`revoked185-sqlite`、`noexcel185`、`strict185`、`docs185`。
+
 ## 2026-12-20 失败任务、批次管理与取消回执 {#typed-jobs}
 
 - R2 API.04、API.05、04.03。基于 `1491a8665`，隔离验收合入独立测试至 `b0e97b959`。对照 [Horizon 5.x 批次控制器](https://github.com/laravel/horizon/blob/5.x/src/Http/Controllers/BatchesController.php)、[openapi-fetch](https://openapi-ts.dev/openapi-fetch/api) 与本仓 `SkipIfBatchCancelled`。复用会话、CSRF、操作权限及现有六个端点，未改框架队列。失败项为字符串编号，失败次数与剩余可重试数分开。全局管理不进入个人令牌导出。

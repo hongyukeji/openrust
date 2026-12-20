@@ -755,6 +755,9 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
             if let Some(params) = template["parameters"].as_array_mut() {
                 params.push(file_format);
             }
+            let mut failures = template.clone();
+            failures["requestBody"] = op["requestBody"].clone();
+            paths[format!("{path}/import/failures")]["post"] = failures;
             paths[format!("{path}/import/template")]["post"] = template;
             paths[format!("{path}/import/preview")]["post"] = preview;
             paths[format!("{path}/import")]["post"] = op;

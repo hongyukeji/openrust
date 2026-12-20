@@ -130,8 +130,8 @@ const clearLocale=()=>request('session/locale','DELETE')
 
 async function downloadSheet(path:string,name:string,body?:unknown){
     const response=await fetch(`${api}/${path}`,{
-        method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf,...(body?{'Content-Type':'application/json'}:{})},
-        body:JSON.stringify(body),
+        method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf,...(body && !(body instanceof FormData)?{'Content-Type':'application/json'}:{})},
+        body:body instanceof FormData?body:JSON.stringify(body),
     })
     if(response.status===401)window.dispatchEvent(new Event('admin-session-ended'))
     if(!response.ok)throw new Error((await response.json()).message)
@@ -610,9 +610,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             const {total,failures}=result.data
             const title=<>{ui.preview} · <bdi>{file.name}</bdi> ({total})</>
             if(failures.length) {
-                modal.error({title,content:<ol style={{maxHeight:'40vh',overflow:'auto'}}>
+                modal.error({title,content:<><ol style={{maxHeight:'40vh',overflow:'auto'}}>
                     {failures.map(({row,fields})=><li value={row} key={row}>{fields.join(', ')||'—'}</li>)}
-                </ol>})
+                </ol>
+                <Space wrap>{(['xlsx','csv'] as const).map(format=><Button key={format} onClick={()=>downloadSheet(
+                    `${resource}/import/failures?format=${format}`,`${resource}-failures`,data
+                ).catch(error=>message.error(error.message))}>{sheetText.failures} {format.toUpperCase()}</Button>)}</Space></>})
                 return
             }
             modal.confirm({title, content:`${sheetText.rows} ${rowText.rollback}`,

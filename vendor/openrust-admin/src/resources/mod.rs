@@ -1682,6 +1682,11 @@ fn resource_routes<R: Resource>(
                 .name(&name("import_preview"))
                 .can(&ability("create"), &[])
                 .can(&ability("import"), &[]);
+            router
+                .post(&format!("{path}/import/failures"), excel::failures::<R>)
+                .name(&name("import_failures"))
+                .can(&ability("create"), &[])
+                .can(&ability("import"), &[]);
         }
         if R::TREE.and_then(|t| t.position).is_some() {
             router

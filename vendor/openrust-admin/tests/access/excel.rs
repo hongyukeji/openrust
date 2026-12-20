@@ -59,10 +59,21 @@ fn preview(mut req: http::Request<Body>) -> http::Request<Body> {
     req
 }
 
+fn report(mut req: http::Request<Body>, format: &str) -> http::Request<Body> {
+    *req.uri_mut() = format!("/service/admin/v1/articles/import/failures?7&format={format}")
+        .parse()
+        .unwrap();
+    req
+}
+
 #[tokio::test]
 async fn field_permissions_also_apply_to_spreadsheets() {
     let mut app = restricted_articles().await;
     app.call(template("csv")).await.unwrap().assert_status(403);
+    app.call(report(upload_csv(b"title,content\nsecret,text\n"), "csv"))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(preview(upload_csv(b"title,content\nsecret,text\n")))
         .await
         .unwrap()
@@ -144,6 +155,33 @@ async fn excel_honors_grid_scope_create_rules_and_atomicity() {
         .assert_ok()
         .assert_json_path("data.total", 2)
         .assert_json_path("data.failures", json!([{"row":3,"fields":["content"]}]));
+    let data = b"title,content\nA,valid\n\"private\nvalue\",\n,other\n";
+    let csv = app.call(report(upload_csv(data), "csv")).await.unwrap();
+    csv.assert_ok().assert_download("articles-failures.csv");
+    assert_eq!(
+        std::str::from_utf8(csv.body()).unwrap(),
+        "\u{feff}\"row\",\"fields\"\r\n\"3\",\"content\"\r\n\"4\",\"title\"\r\n"
+    );
+    let result = app.call(report(upload_csv(data), "xlsx")).await.unwrap();
+    result.assert_ok().assert_download("articles-failures.xlsx");
+    let mut book = Xlsx::new(Cursor::new(result.body())).unwrap();
+    let errors = book.worksheet_range_at(0).unwrap().unwrap();
+    assert_eq!(errors.get_size(), (3, 2));
+    assert_eq!(errors[(1, 0)].to_string(), "3");
+    assert_eq!(errors[(2, 1)].to_string(), "title");
+    app.call(report(upload_csv(data), "html"))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let valid = app
+        .call(report(upload(&[("ok", "valid")], "content"), "csv"))
+        .await
+        .unwrap();
+    valid.assert_ok();
+    assert_eq!(
+        std::str::from_utf8(valid.body()).unwrap(),
+        "\u{feff}\"row\",\"fields\"\r\n"
+    );
     app.call(preview(upload(&[("ok", "valid")], "content")))
         .await
         .unwrap()
@@ -254,6 +292,10 @@ async fn excel_honors_grid_scope_create_rules_and_atomicity() {
             Box::pin(async { Ok(false.into()) })
         });
     app.call(template("csv")).await.unwrap().assert_status(403);
+    app.call(report(upload_csv(b"title,content\nsecret,text\n"), "csv"))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(preview(upload(&[("ok", "valid")], "content")))
         .await
         .unwrap()

@@ -516,6 +516,8 @@ const TREE: Option<openrust_admin::Tree> =
 2. 將檔案作為 multipart 欄位 `file` 提交到 `POST /blog-articles/import/preview`，查看記錄數 `data.total` 和失敗清單 `data.failures`。每項只提供邏輯記錄序號 `row`（從 2 開始）和欄名清單 `fields`（可能為空）。檔案結構錯誤回傳 422。預檢準備資料但不寫入草稿，驗證鉤子應避免副作用。
 3. 核對後將檔案再次提交到 `POST /blog-articles/import`。各步都核驗兩項權限。提交時會重新驗證上傳內容，關聯檢查、寫入鉤子或資料庫約束仍可能拒絕整批寫入。成功後每篇草稿從第 1 版開始。
 
+預檢有錯誤時，按「下載錯誤清單」選擇 CSV 或 XLSX。獨立用戶端可將同一檔案再次以 `file` 提交到 `POST /blog-articles/import/failures?format=csv`。省略格式時傳回 XLSX。伺服器重新檢查建立與匯入權限、欄位存取權及檔案內容，僅輸出 `row` 和 `fields` 兩欄。邏輯記錄中的換行不另計一列。沒有錯誤時只有欄名。清單不含儲存格原值，也不寫入草稿。
+
 使用 `admin,blog,forum` 建置並執行 `./artisan migrate`。部落格需同時授予 `blog.article.view_any` 和 `blog.article.export`，論壇需同時授予 `forum.topic.view_any` 和 `forum.topic.export`。既有管理員可用 `./artisan admin:user 1` 同步權限（將 `1` 換成管理員編號）。在草稿或主題清單按「匯出 Excel」，或攜帶 CSRF 權杖和清單查詢參數請求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下載重新核對作者和讀取範圍。活頁簿只含清單欄位，不包含正文和作者編號。啟用匯出不會開放匯入。
 
 完整和純 API 安裝均已包含 Excel。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。
