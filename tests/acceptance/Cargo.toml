@@ -62,3 +62,7 @@ path = "../../vendor/openrust-pulse/tests/acceptance/mod.rs"
 [[test]]
 name = "telescope"
 path = "../../vendor/openrust-telescope/tests/acceptance/mod.rs"
+
+[[bin]]
+name = "redis-cluster-proxy"
+path = "../../scripts/fixtures/redis_cluster_proxy.rs"

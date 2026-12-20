@@ -2,27 +2,15 @@
 set -eu
 cd "$(dirname "$0")/../.."
 
-name="openrust-redis-cluster-$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
+cargo build --manifest-path tests/acceptance/Cargo.toml --locked --offline --bin redis-cluster-proxy
+proxy="${CARGO_TARGET_DIR:?}/debug/redis-cluster-proxy"
 image=$(docker image inspect redis:8 --format '{{.Id}}')
-ports=$(python3 - <<'PY'
-import random,socket
-picked=[]
-for port in random.sample(range(18000,27000), 200):
-    try:
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1',port))
-        picked.append(str(port))
-        if len(picked)==10:
-            print(' '.join(picked)); break
-    except OSError:
-        pass
-else:
-    raise RuntimeError('could not find ten local ports')
-PY
-)
+ports=$("$proxy" --ports)
 set -- $ports
 first=$1 second=$2 third=$3 fourth=$4 fifth=$5 sixth=$6 standalone=$7 independent=$8 independent_second=$9 independent_third=${10}
 fixture=$(mktemp -d "${TMPDIR:?}/redis-cluster.XXXXXXXX")
+name="openrust-${fixture##*/}"
+cid=
 proxy_pid=
 network=
 
@@ -31,16 +19,12 @@ cleanup() {
         kill "$proxy_pid" 2>/dev/null || true
         wait "$proxy_pid" 2>/dev/null || true
     fi
-    docker stop --time 3 "$name" >/dev/null 2>&1 || true
+    if test -n "$cid"; then docker stop --time 3 "$cid" >/dev/null 2>&1 || true; fi
     if test -n "$network"; then docker network rm "$network" >/dev/null; fi
-    python3 - "$fixture" <<'PY_CLEAN'
-from pathlib import Path
-import sys
-fixture = Path(sys.argv[1])
-for name in ("ready", "acknowledgment-dropped"):
-    (fixture / name).unlink(missing_ok=True)
-fixture.rmdir()
-PY_CLEAN
+    for marker in ready acknowledgment-dropped; do
+        if test -f "$fixture/$marker"; then rm "$fixture/$marker"; fi
+    done
+    rmdir "$fixture"
     if docker inspect "$name" >/dev/null 2>&1; then return 1; fi
     printf '%s reclaimed\n' "$name"
 }
@@ -91,7 +75,7 @@ docker exec -e REDISCLI_AUTH=cluster-fixture "$cid" redis-cli --cluster create \
 docker exec -e REDISCLI_AUTH=cluster-fixture "$cid" redis-cli --cluster create \
     "127.0.0.1:$independent" "127.0.0.1:$independent_second" "127.0.0.1:$independent_third" --cluster-yes
 backend=$(docker port "$cid" "$first/tcp")
-python3 -B tests/cache/redis_cluster_proxy.py "$first" "${backend##*:}" "$fixture" &
+"$proxy" "$first" "${backend##*:}" "$fixture" &
 proxy_pid=$!
 tries=0
 until test -f "$fixture/ready"; do
@@ -105,18 +89,24 @@ for port in "$first" "$independent"; do
     done
 done
 docker exec "$cid" redis-server --version
+# 防止目标被改名后 Cargo 以零个测试成功退出。
+cluster_case() {
+    output=$(cargo test "$@") || { printf '%s\n' "$output" >&2; return 1; }
+    printf '%s\n' "$output"
+    printf '%s\n' "$output" | grep -q '^test result: ok[.] 1 passed; 0 failed; 0 ignored;'
+}
 HORIZON_CLUSTER_TEST_PORTS="$first,$second,$third" \
 HORIZON_CLUSTER_TEST_STANDALONE_PORT="$standalone" HORIZON_CLUSTER_TEST_PASSWORD=cluster-fixture \
-    cargo test --locked --offline -p openrust-horizon --test cluster \
+    cluster_case --locked --offline -p openrust-horizon --test cluster \
     redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers -- --ignored --exact
 export TEST_REDIS_CLUSTER_PORT="$first" REQUIRE_REDIS_CLUSTER=1
 export TEST_REDIS_CLUSTER_CONTAINER="$cid" TEST_REDIS_CLUSTER_FIXTURE="$fixture"
-cargo test --features redis --test redis --locked --offline redis_cluster_routes_commands_and_cache_locks_across_shards -- --exact
+cluster_case --features redis --test redis --locked --offline redis_cluster_routes_commands_and_cache_locks_across_shards -- --exact
 export TEST_REDIS_CLUSTER_SECOND_PORT="$second"
 export TEST_REDIS_INDEPENDENT_CLUSTER_PORT="$independent" TEST_REDIS_CLUSTER_STANDALONE_PORT="$standalone"
-cargo test --features redis --test redis --locked --offline redis_cluster_flushes_only_a_separate_lock_database -- --exact
-cargo test --features redis --test redis --locked --offline redis_cluster_tags_flush_and_prune -- --exact
-cargo test -p openrust-framework --features redis --test throttling --locked --offline redis_cluster_admits_all_named_quotas_atomically -- --exact
-cargo test --features redis --test redis --locked --offline redis_cluster_migrates_and_recovers_without_replaying_a_write -- --exact
+cluster_case --features redis --test redis --locked --offline redis_cluster_flushes_only_a_separate_lock_database -- --exact
+cluster_case --features redis --test redis --locked --offline redis_cluster_tags_flush_and_prune -- --exact
+cluster_case -p openrust-framework --features redis --test throttling --locked --offline redis_cluster_admits_all_named_quotas_atomically -- --exact
+cluster_case --features redis --test redis --locked --offline redis_cluster_migrates_and_recovers_without_replaying_a_write -- --exact
 
-cargo test -p openrust-framework --features redis --test queue_worker --locked --offline artisan_worker_rate_limits_use_real_redis_cluster -- --exact
+cluster_case -p openrust-framework --features redis --test queue_worker --locked --offline artisan_worker_rate_limits_use_real_redis_cluster -- --exact

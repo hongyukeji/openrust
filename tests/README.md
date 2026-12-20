@@ -166,3 +166,12 @@
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test tutorials -- artisan --exact --nocapture
 ```
+
+### Redis 集群写入确认
+
+使用本机 Docker 中的 `redis:8`。先运行 Rust 代理的分段收发测试，再用同一缓存构建代理并执行 7 项集群测试。脚本创建独占网络、临时容器和两个相互独立的集群，只发布回环端口。每个过滤器必须命中且通过一项测试。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --bin redis-cluster-proxy
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- sh tests/cache/redis_cluster.sh
+```
