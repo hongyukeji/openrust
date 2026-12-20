@@ -369,3 +369,9 @@ SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧、新各 9/9。私有 CA 的 Nginx �
 [early](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/early/mod.rs)、[wire](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/early/wire.rs) 和 [dispatch](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/association/early/dispatch.rs) 用实际 HTTP、Artisan 和独立 Worker 核对签名、重复与错误关联、任务提交前回调、手动补派和自动唤醒、限流退避、片段进度中断及终态。阿里云单独校验 cryptType=SHA256。SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别运行 Sightengine 8 组、腾讯云和阿里云各 6 组，覆盖旧脚本的全部有效业务开关组合。供应商为本机协议夹具，未访问真实账户。
 
 旧、新入口各 39/39，追加组合各 21/21。Nginx 私有 CA 与本机 Redis 8.12.2 的 SQLite 对照各 1/1。移除 tests/moderation 下剩余 9 个 Python 文件和 support/moderation_callback_ingress.py。完整 moderation_protocol 120/120 后仅增加 21 项并实测 21/21，按测试全名核对最终 Cargo 清单 141/141。macOS arm64，Rust 1.99.0 锁定全功能编译、独立套件格式、严格 Clippy 与全仓最终检查通过。原清单余 68 个，另有后续新增的 Admin 用例。
+
+### Webhook 收发签名与独立队列处理（2026-12-21）
+
+[webhook_protocol](../../../tests/acceptance/tests/webhook_protocol.rs)、[primitive](../../../tests/acceptance/tests/webhook_protocol/primitive.rs) 和 [receiver](../../../tests/acceptance/tests/webhook_protocol/receiver.rs) 复用同一份 webhooks_app（webhook-client、webhook-server、redis、s3）。检查重复发布保留定制、缓存不含密钥、轮换、原始字节验签、重复头、超时及超限、独立 Worker 凭据。三库各 28 个真实 HTTP 请求、6 个接收 Worker，覆盖非 UTF-8 头、派发和存储错误、异常记录和范围隔离。故障注入仅允许本次临时库内 webhook_calls 和指定故障表互换名称。
+
+macOS arm64，SQLite、MySQL 8.4.13、PostgreSQL 18.7。旧入口 7/7，Rust 含数据库夹具两条拒绝回归 9/9，删去 worker_acceptance.py、receiver_acceptance.py 后复跑 9/9。acceptance.py 仅保留其他入口依赖的参数解析和服务器启停。精简后 SQLite routes_acceptance.py 通过，其中公开路由及控制器执行 148 个真实 HTTP 请求和 89 个独立 Worker。原清单余 66 个。独立套件 Rust 1.99.0 全功能锁定编译、格式、严格 Clippy 与全仓最终检查通过。未向外部目标投递。

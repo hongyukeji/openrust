@@ -127,6 +127,13 @@ impl Database {
 
     /// SQLite 使用触发器，其余数据库使用约束。只在独占夹具中构造写入失败。
     pub fn fixture_schema(&self, sql: &str) {
+        if matches!(
+            sql,
+            "ALTER TABLE webhook_calls RENAME TO webhook_calls_unavailable"
+                | "ALTER TABLE webhook_calls_unavailable RENAME TO webhook_calls"
+        ) {
+            return self.write(sql);
+        }
         if self.driver == "sqlite" {
             assert!(
                 matches!(
