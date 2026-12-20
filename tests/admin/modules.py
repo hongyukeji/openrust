@@ -1,6 +1,8 @@
 """在隔离宿主验证模块命令、模块迁移范围和生成器写入位置。"""
 import base64
+import hashlib
 import json
+import secrets
 import os
 import urllib.request
 from pathlib import Path
@@ -11,6 +13,72 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+
+
+def token_clients(browser, peer, db, client, call, item):
+    """独立服务和触屏浏览器使用不同主体，复查另一进程撤权和撤销。"""
+    spec = json.loads(call('admin:openapi', '--bearer'))
+    base, = spec['servers']
+    assert base['url'] == '/api/admin/token/v1'
+    assert '/shop-catalog' not in spec['paths'] and '/roles' not in spec['paths']
+    read = spec['paths']['/products']['get']['x-ability']
+    scopes = ['admin.access', read]
+    with sqlite3.connect(db) as connection:
+        connection.execute("INSERT INTO users(id,name,email,password) VALUES (2,'Service','service@example.test','unused')")
+    role = client.call('roles','POST',dict(name='Service', abilities=scopes),201)['data']['id']
+    grant = f'roles/{role}/users/2'
+    client.call(grant, 'PUT', expected=204)
+
+    def issue(owner, abilities):
+        secret = secrets.token_hex(32)
+        digest = hashlib.sha256(secret.encode()).hexdigest()
+        with sqlite3.connect(db) as connection:
+            key = connection.execute(
+                "INSERT INTO personal_access_tokens(tokenable_type,tokenable_id,name,token,abilities,created_at,updated_at)"
+                " VALUES ('app::models::User',?,'Shop',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                (owner, digest, json.dumps(abilities))).lastrowid
+        return key, f'Bearer {key}|{secret}'
+
+    service_id, service = issue(2, ['*'])
+    mobile_id, mobile = issue(1, scopes)
+    url = f'http://localhost:{peer}' + base['url'] + '/products'
+
+    def query(method, status):
+        request = urllib.request.Request(url, method=method, headers={'Accept':'application/json','Authorization':service})
+        try:
+            response = urllib.request.urlopen(request,timeout=10)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            assert response.status == status and not response.headers.get('Set-Cookie'), response.status
+            if status == 200:
+                assert [row['id'] for row in json.load(response)['data']] == [1]
+
+    query('GET',200)
+    query('POST',403)
+    page = browser.new_page(is_mobile=True,has_touch=True,viewport={'width':390,'height':844})
+    try:
+        page.goto(f'http://localhost:{peer}/up')
+        def fetch(method):
+            return page.evaluate("""async ([url,token,method]) => {
+                const response = await fetch(url,{method,credentials:'omit',headers:{
+                    Authorization:token,Accept:'application/json'
+                }})
+                return [response.status,response.ok ? (await response.json()).data.map(row=>row.id) : []]
+            }""",[url,mobile,method])
+        assert fetch('GET') == [200,[item]]
+        assert fetch('POST') == [403,[]]
+        client.call(grant,'DELETE',expected=204)
+        query('GET',403)
+        assert fetch('GET') == [200,[item]]
+        with sqlite3.connect(db) as connection:
+            assert connection.execute("DELETE FROM personal_access_tokens WHERE id IN (?,?)",
+                                      (mobile_id,service_id)).rowcount == 2
+        query('GET',401)
+        assert fetch('GET') == [401,[]]
+    finally:
+        page.close()
+    print('Shop independent service and mobile Chromium scope, role removal and revocation PASS')
 
 
 def shop_http(root, binary, env, db, call):
@@ -193,6 +261,7 @@ def shop_http(root, binary, env, db, call):
                     assert saved['title']=='Shop browser' and saved['stock']==17
                     item=saved['id']
                     with replica(binary,root,dict(env,APP_HOST='127.0.0.1',APP_ENV='local')) as peer:
+                        token_clients(browser,peer,db,client,call,item)
                         verify(Path(os.environ['ADMIN_CLIENT_DIR']),peer,call('admin:openapi').encode(),
                                'shop_client.mts',item)
                     page.goto(base+f'/products?locale=en&edit={item}')
@@ -327,6 +396,8 @@ def run(root, binary):
         installed = manifest.read_bytes()
         call('install:admin')
         assert manifest.read_bytes() == installed
+        call('install:api','--without-migration-prompt','--no-interaction')
+        assert 'User, sanctum' in (root / 'config/auth.rs').read_text()
         (src / 'models/product.rs').write_text('''use openrust::model::model;
 
 #[model(fillable = ["title", "stock"])]

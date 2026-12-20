@@ -1246,6 +1246,8 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 ### Access resources with a personal token {#resource-token}
 
+For the stock user model, run `./artisan install:api --without-migration-prompt`, review the generated files, rebuild and run `./artisan migrate`. For a custom model, check the installer’s integration instructions. When calling from a browser, set `credentials: "omit"` so the browser sends no session cookies. Use HTTPS in production.
+
 Mobile clients and service accounts can use [Sanctum personal tokens](./sanctum.md). Register a token-capable session user model and install the token table first. Set `const BEARER: bool = true;` on each resource you want to expose and rebuild. This is off by default. Session URLs and CSRF validation remain unchanged.
 
 Run `./artisan admin:openapi --bearer > admin-token.json` to export only opted-in resources. With the default prefix, send `Authorization: Bearer <token>` to `/api/admin/token/v1/articles` without cookies. For a resource with the ability prefix `article`, both the account and token need `admin.access` and `article.view_any` to list records. Both also need `article.fields.secret.read` to read a protected secret field. Tokens cannot expand account permissions or record visibility.

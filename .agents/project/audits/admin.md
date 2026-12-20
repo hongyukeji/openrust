@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 生成模块的服务账号与触屏客户端 {#shop-token}
+
+- API.02，`484e3118f`。在一次性宿主运行 `install:api --without-migration-prompt --no-interaction` 接入骨架用户模型，Shop 仅为商品启用个人令牌。`admin:openapi --bearer` 不含商品目录或后台角色。测试只向独立 SQLite 插入随机凭据的摘要，真实签发和过期见[个人令牌](#resource-token)。
+- 通过构建守卫在干净源码执行 `tests/admin/modules.py <界面> --compile --typescript`，沿用上批两个宿主制品。隔离安装、生成、二次编译、自定义保留、商品和规格、浏览器与 TypeScript 双向读写、移动和服务账号场景通过。`--final-checks`、三语内容、VitePress 构建及桌面和手机两前缀巡检通过，退出 0。日志 `target/tmp/admin-relations/{shop130,b130-strict,docs130combo}.log`。
+- 独立服务账号仅授予后台准入和商品列表，通配令牌不能新增。390 × 844 触屏 Chromium 使用另一个账号的只读令牌，浏览器请求使用 `credentials: "omit"`。两个账号各自只见本人的商品，写入均被拒绝。另一进程移除服务账号的角色即返回 403，移动浏览器仍可读取。删除凭据后两者均返回 401。通过本机回环 HTTP 验证，未验 HTTPS 代理、原生 App、实体手机、外部服务网络或 OAuth 客户端凭据。
+
 ## 2026-12-20 组织与动态字典独立客户端 {#typed-dictionaries}
 
 - API.03、API.05、08.02，`f02b4c629`。沿用 S07～S08 的 `dashboard/dictionaries`、修订号和 `admin.dictionaries.manage`。按 [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0.html#operation-object) 区分读写字段，DELETE 沿用 JSON 修订号，部署须保证中间层能转发请求体。个人令牌导出不含字典管理。动态表单仍按请求读取，无跨请求缓存。

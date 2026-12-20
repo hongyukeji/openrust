@@ -1,3 +1,4 @@
+    const BEARER: bool = true;
     const SELECTS: &'static [openrust_admin::RelationSelect] = &[
         openrust_admin::RelationSelect::new::<Catalog>(
             "collection_id", "商品目录", "caption", openrust_admin::Link::BelongsTo,

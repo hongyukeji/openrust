@@ -1227,6 +1227,8 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 ### 以個人權杖存取資源 {#resource-token}
 
+使用骨架使用者模型時，先執行 `./artisan install:api --without-migration-prompt`，核對產生的檔案，重新建置後執行 `./artisan migrate`。自訂模型請按安裝程式提示核對整合。瀏覽器請求設定 `credentials: "omit"`，避免自動帶上工作階段 Cookie。正式環境使用 HTTPS。
+
 行動端或服務帳號可使用 [Sanctum 個人權杖](./sanctum.md)。宿主須已登記支援權杖的工作階段使用者模型並安裝權杖資料表。在要開放的資源宣告 `const BEARER: bool = true;`，重新編譯。預設關閉，既有工作階段位址和 CSRF 驗證保持不變。
 
 執行 `./artisan admin:openapi --bearer > admin-token.json` 只匯出已開放資源。使用預設前綴時，向 `/api/admin/token/v1/articles` 傳送 `Authorization: Bearer <token>`，不要攜帶 Cookie。以能力前綴為 `article` 的資源為例，讀取清單需要帳號與權杖同時具備 `admin.access` 和 `article.view_any`。查看受保護的備註還需要雙方都允許 `article.fields.secret.read`。權杖不會擴大帳號權限或記錄範圍。
