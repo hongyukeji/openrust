@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-01.01、03、04、16 版块层级与主题阅读 {#forum-directory}
+
+基线 `0c33cd1c7` 加本批。参考 [Discourse 分区读写权限](https://meta.discourse.org/t/understanding-groups-and-category-permissions/87678)和 [Flarum 上级权限](https://github.com/flarum/tags/blob/master/src/Access/TagPolicy.php)。复用 Admin 树、版本和动作，Forum 按主库中的当前路径逐级验证可见性，只在实际版块检查版主资格与发帖锁。升级执行 `./artisan module:migrate Forum --force`。未新增依赖。
+
+- 在隔离源码 `target/tmp/admin-relations/host143` 用守卫 `admin-forum-final` 执行 `cargo build --locked -p openrust --features admin,blog,cms,forum` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各启两个 HTTP 进程，另有两条夹具保护，共 5 通过，退出 0。三库均实跑 Artisan 迁移、OpenAPI、回滚锁定列、检查已有记录、重跑两次，既有版块默认未锁定。
+- 01、03 管理员新建会员分区和两级公开子版，成环修改 422。访客直达子版、主题、回复 404，会员能读。移动到公开分区后访客可读，关闭上级后会员也不可读。两名版主跨版移动、撤权、批量锁帖和变更后授权按原断言复跑。04 锁版后可读，旧版本、发新帖和新回复均 409，解锁成功。首次 SQLite 根据 `locked=true` 查询返回空，Admin 精确筛选改按布尔、整数类型绑定，三库复验父版和锁定状态组合、非法值 422。
+- 16 Chromium 390 像素禁用脚本访客、1280 像素会员，实际点击分区、主题、楼层。31 个可见子版、21 个主题、31 条回复分成 30+1、20+1、30+1，排除关闭版、草稿和隐藏楼层。标题及正文转义，无水平溢出，非法页码 422，页面 no-store。
+- `cargo test --locked -p openrust-admin` 68 通过，3 条忽略。验收工作区格式及含 forum_moderation 的严格 Clippy、守卫 `--final-checks` 全仓格式及严格 Clippy 均退出 0。三语内容、VitePress、锚点和五章两种宽度在根路径和 /docs/ 通过。日志见 `target/tmp/admin-relations/{dev234,matrix234,admin234,nested-merged234,strict-merged234,docs234}.log`。未覆盖实体手机、跨机器、按版主筛选、附件迁版、锁定目标移入冲突专项和发布验收。
+
 ## 2026-12-21 BLOG-05.01～05 单篇备份、迁入与恢复 {#blog-archives}
 
 基线 `f21ca4cbc` 加本批。参考 [Ghost 的数据与关联格式](https://docs.ghost.org/migration/custom)和 [WordPress 的导入流程](https://developer.wordpress.org/advanced-administration/wordpress/import/)。站长显式映射已有账号，工具不创建账号或接受源站登录凭据。Admin 的 `transfer` 复用任务身份复核、资源表单、归属、字段授权、媒体与子项写入、事务及提交钩子。Blog 使用锁文件内已有的 clap 与 Tokio。升级执行 `./artisan module:migrate Blog --force` 为文章增加可空旧短名和唯一索引。

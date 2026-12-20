@@ -42,7 +42,8 @@
       "revision": "Revision",
       "name": "Board",
       "parent_id": "Parent board",
-      "visibility": "Visibility"
+      "visibility": "Visibility",
+      "locked": "Lock posts and replies"
     },
     "options": {
       "visibility": {

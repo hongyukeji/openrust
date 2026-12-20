@@ -1,0 +1,67 @@
+use crate::services::directory;
+use openrust::{
+    http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
+    view::view,
+};
+
+fn cursor(request: &Request, key: &str) -> Result<i64, HttpError> {
+    match request.query(Some(key))? {
+        None => Ok(0),
+        Some(v) => v
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .filter(|n| *n >= 0)
+            .ok_or_else(|| openrust::abort(422).into()),
+    }
+}
+
+pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let member = openrust::auth::user_id(request).await?.is_some();
+        let board = match request.route("board") {
+            Some(v) => v
+                .parse::<i64>()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or(HttpError::NotFound)?,
+            None => 0,
+        };
+        let page = if request.query(Some("page"))?.is_some() {
+            u32::try_from(cursor(request, "page")?)
+                .ok()
+                .filter(|v| *v > 0)
+                .ok_or_else(|| openrust::abort(422))?
+        } else {
+            1
+        };
+        let data = directory::browse(board, member, page, cursor(request, "before")?).await?;
+        Ok(Response::view(
+            StatusCode::OK,
+            view("forum::index", data),
+            HeaderMap::new(),
+            request,
+        )
+        .await?
+        .with_header("Cache-Control", "no-store"))
+    })
+}
+
+pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let member = openrust::auth::user_id(request).await?.is_some();
+        let data = directory::thread(
+            super::replies::topic(request)?,
+            member,
+            cursor(request, "after")?,
+        )
+        .await?;
+        Ok(Response::view(
+            StatusCode::OK,
+            view("forum::topic", data),
+            HeaderMap::new(),
+            request,
+        )
+        .await?
+        .with_header("Cache-Control", "no-store"))
+    })
+}

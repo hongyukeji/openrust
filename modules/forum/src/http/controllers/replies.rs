@@ -6,7 +6,7 @@ use openrust::{
     validation::{Data, RuleSet},
 };
 
-fn topic(request: &Request) -> Result<i64, HttpError> {
+pub(super) fn topic(request: &Request) -> Result<i64, HttpError> {
     request
         .route("topic")
         .and_then(|n| n.parse::<i64>().ok())

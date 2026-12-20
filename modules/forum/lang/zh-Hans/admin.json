@@ -42,7 +42,8 @@
       "revision": "版本",
       "name": "版块",
       "parent_id": "上级版块",
-      "visibility": "访问范围"
+      "visibility": "访问范围",
+      "locked": "锁定发帖与回复"
     },
     "options": {
       "visibility": {

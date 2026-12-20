@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ $heading }}</title>
+    <style>
+        :root { color-scheme: light dark; font: 1rem/1.65 system-ui, sans-serif }
+        body { margin: 0 auto; max-width: 52rem; padding: 1.25rem; overflow-wrap: anywhere }
+        nav, section, article { border-bottom: 1px solid #8995a54d; padding-block: 1rem }
+        a { color: light-dark(#15558a, #98cfff); text-underline-offset: .2em }
+        h1 { line-height: 1.25; font-size: clamp(1.5rem, 4vw, 2.1rem) }
+        h2 { font-size: 1rem; font-weight: 600 }
+        p { white-space: pre-wrap }
+        ul { list-style: none; padding: 0 }
+        li a { display: inline-block; padding-block: .6rem }
+        small { color: light-dark(#74430e, #f8cd87); margin-inline-start: .4em }
+        .floor { font-variant-numeric: tabular-nums; font-size: .9rem }
+    </style>
+</head>
+<body>
+<nav>
+    <a href="{{ request()->getBaseUrl() }}{{ route('forum.index', [], false) }}">{{ $labels['home'] }}</a>
+    @foreach ($trail as $part)
+    / <a href="{{ request()->getBaseUrl() }}{{ route('forum.board', ['board' => $part['id']], false) }}">{{ $part['name'] }}</a>
+    @endforeach
+</nav>
+<h1>{{ $heading }} @if ($locked)<small>{{ $labels['locked'] }}</small>@endif</h1>

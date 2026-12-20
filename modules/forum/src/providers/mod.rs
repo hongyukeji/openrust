@@ -15,6 +15,9 @@ pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
 impl ServiceProvider for ForumServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(app.register_services(|services| {
+            services
+                .views()
+                .namespace("forum", openrust::embed!("resources/views"));
             services.routing().web(crate::routes::web);
         }))
     }
@@ -23,6 +26,15 @@ impl ServiceProvider for ForumServiceProvider {
             self.load_bundled_translations_from(
                 app,
                 &[
+                    ("en/public.json", include_str!("../../lang/en/public.json")),
+                    (
+                        "zh-Hans/public.json",
+                        include_str!("../../lang/zh-Hans/public.json"),
+                    ),
+                    (
+                        "zh-Hant/public.json",
+                        include_str!("../../lang/zh-Hant/public.json"),
+                    ),
                     ("en/admin.json", include_str!("../../lang/en/admin.json")),
                     (
                         "zh-Hans/admin.json",

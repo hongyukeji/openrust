@@ -347,6 +347,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 資源清單會將搜尋詞、篩選條件、排序、頁碼和每頁筆數保存在網址中。例如，支援依狀態篩選和依標題排序的文章清單可以開啟 `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`。重新開啟連結時，伺服器仍會檢查目前帳號的權限和資料範圍。
 
+使用列表 API 的等值篩選時，整數欄位傳整數，布林欄位傳 `true`、`false`、`1` 或 `0`。例如 `GET /forum-boards?filter[parent_id]=7&filter[locked]=true` 查詢上級為 7 的鎖定版塊。無效值回傳 422。
+
 以部落格文章為例，用 `/admin/blog-articles?record=12` 開啟詳細資料，用 `?edit=12` 編輯，用 `?edit=new` 新增。一個連結只能指定一個操作，編號須為不帶前導零的十進位正整數，最大為 `9007199254740991`。重複、衝突、編號無效或缺少相應操作權限時，頁面保留清單查詢條件，移除無效目標。
 
 包含長文字欄位的表單和手機窄螢幕表單使用獨立頁面。點選「記錄清單」放棄尚未儲存的修改。儲存成功後會回到原清單並保留查詢條件。桌面短表單使用抽屜。

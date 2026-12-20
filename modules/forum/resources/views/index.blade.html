@@ -1,0 +1,35 @@
+@include('forum::header')
+<main>
+    @if ($none)<p>{{ $labels['empty'] }}</p>@endif
+    @if ($boards)
+    <section>
+        <h2>{{ $labels['boards'] }}</h2>
+        <ul>
+        @foreach ($boards as $child)
+        <li>
+            <a href="{{ request()->getBaseUrl() }}{{ route('forum.board', ['board' => $child['id']], false) }}">{{ $child['name'] }}</a>
+            @if ($child['locked'])<small>{{ $labels['locked'] }}</small>@endif
+        </li>
+        @endforeach
+        </ul>
+    </section>
+    @endif
+    @if ($previous)<a rel="prev" href="?page={{ $previous }}">{{ $labels['previous'] }}</a>@endif
+    @if ($more)<a rel="next" href="?page={{ $nextPage }}">{{ $labels['more'] }}</a>@endif
+    @if ($board)
+    <section id="topics">
+        <h2>{{ $labels['threads'] }}</h2>
+        <ul>
+        @foreach ($topics as $item)
+        <li>
+            <a href="{{ request()->getBaseUrl() }}{{ route('forum.topic', ['topic' => $item['id']], false) }}">{{ $item['title'] }}</a>
+            @if ($item['locked'])<small>{{ $labels['locked'] }}</small>@endif
+        </li>
+        @endforeach
+        </ul>
+        @if ($next)<a rel="next" href="?before={{ $next }}">{{ $labels['more'] }}</a>@endif
+    </section>
+    @endif
+</main>
+</body>
+</html>

@@ -347,6 +347,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 资源列表把搜索词、筛选条件、排序、页码和每页数量保存在网址中。例如，支持按状态筛选和按标题排序的文章列表可以打开 `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`。重新打开链接时，服务器仍会检查当前账号的权限和数据范围。
 
+使用列表 API 的等值筛选时，整数字段传整数，布尔字段传 `true`、`false`、`1` 或 `0`。例如 `GET /forum-boards?filter[parent_id]=7&filter[locked]=true` 查询上级为 7 的锁定版块。无效值返回 422。
+
 以博客文章为例，用 `/admin/blog-articles?record=12` 打开详情，用 `?edit=12` 编辑，用 `?edit=new` 新建。一个链接只能指定一个操作，编号须为不带前导零的十进制正整数，最大为 `9007199254740991`。重复、冲突、编号无效或缺少相应操作权限时，页面保留列表查询条件，移除无效目标。
 
 包含长文本字段的表单和手机窄屏表单使用独立页面。点击“记录列表”放弃未保存的修改。保存成功后会回到原列表，保留查询条件。桌面短表单使用抽屉。

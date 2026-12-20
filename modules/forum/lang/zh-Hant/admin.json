@@ -42,7 +42,8 @@
       "revision": "版本",
       "name": "版面",
       "parent_id": "上層版面",
-      "visibility": "存取範圍"
+      "visibility": "存取範圍",
+      "locked": "鎖定發文與回覆"
     },
     "options": {
       "visibility": {

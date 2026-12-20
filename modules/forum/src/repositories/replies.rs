@@ -20,6 +20,7 @@ pub(crate) fn readable(member: bool) -> DatabaseResult<Builder<'static>> {
         boards.r#where("visibility", "=", "public")
     };
     Db::table("forum_topics")?
+        .use_write_connection()
         .where_null("deleted_at")
         .where_in("state", vec!["open".into(), "locked".into()])
         .where_in_sub("board_id", &mut boards)
@@ -28,13 +29,14 @@ pub(crate) fn readable(member: bool) -> DatabaseResult<Builder<'static>> {
 pub(crate) async fn page(id: i64, member: bool, after: i64) -> DatabaseResult<Vec<Row>> {
     let mut topics = readable(member)?.select(["id"]);
     Db::table("forum_replies")?
+        .use_write_connection()
         .select(["floor", "quoted_floor", "content", "created_at"])
         .r#where("topic_id", "=", id)
         .where_in_sub("topic_id", &mut topics)?
         .r#where("state", "=", "visible")
         .r#where("floor", ">", after)
         .order_by("floor")
-        .limit(30)
+        .limit(31)
         .get_rows()
         .await
 }

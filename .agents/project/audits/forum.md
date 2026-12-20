@@ -13,10 +13,10 @@
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| FORUM-01.01 | 分区和层级版块 | 待验 | 待核对实现和运行证据。 |
+| FORUM-01.01 | 分区和层级版块 | 功能通过 | [`0c33cd1c7` 实测](admin.md#forum-directory) |
 | FORUM-01.02 | 授权版块隔离 | 功能通过 | [`00b14577c` 实测](admin.md#forum-moderation) |
-| FORUM-01.03 | 子版和移动授权 | 待验 | 待核对实现和运行证据。 |
-| FORUM-01.04 | 版块锁定 | 待验 | 待核对实现和运行证据。 |
+| FORUM-01.03 | 子版和移动授权 | 功能通过 | [`0c33cd1c7` 实测](admin.md#forum-directory) |
+| FORUM-01.04 | 版块锁定 | 功能通过 | [`0c33cd1c7` 实测](admin.md#forum-directory) |
 
 ### [FORUM-01 B07 · 主题管理](../plans/forum.md#forum-01-05)
 
@@ -48,7 +48,7 @@
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| FORUM-01.16 | 主题网页与权限 | 待验 | 待核对实现和运行证据。 |
+| FORUM-01.16 | 主题网页与权限 | 功能通过 | [`0c33cd1c7` 实测](admin.md#forum-directory) |
 | FORUM-01.17 | 公开接口及楼层可见性 | 功能通过 | [`905da28f9` 实测](admin.md#forum-replies) |
 
 ### [FORUM-02 B07 · 主题管理](../plans/forum.md#forum-02-01)

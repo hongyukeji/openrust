@@ -8,6 +8,14 @@
 
 在 `forum-boards` 维护版块树。把 `forum.board.assign` 和 `forum.board.remove` 分配给版块管理员。版主需要明确的版块授权和 `forum.moderation.view_any`，父版授权不传递给子版。作者使用 `forum.topic.post`，携带 `board_id` 和草稿版本发帖。已关闭版块拒绝新帖。发帖后不能通过编辑或删除草稿绕过版主管理。在 `forum-moderation` 分别授予 `lock`、`unlock`、`move`。移动时需同时具备来源和目标版块权限，移动后保留锁定状态。勾选了无权操作的主题会整批回滚。
 
+## 浏览版块与主题 {#reading}
+
+升级已有论坛后先执行 `./artisan module:migrate Forum --force`，既有版块默认不锁定。打开 `/forum` 浏览分区，进入 `/forum/boards/{board}` 查看子版和主题，在 `/forum/topics/{topic}` 阅读正文和回复。无需 JavaScript。子版按排序值和编号每页 30 个，主题按编号倒序每页 20 条，回复按楼层每页 30 条。使用页面上的翻页链接继续。
+
+访客只能阅读整条路径均为 `public` 的内容。路径中包含 `members` 时需要登录，任何一级为 `closed` 时网页和回复接口均返回 404。移动版块会改变访问范围。版主授权仍以实际版块为准。
+
+在版块编辑页开启 `locked` 后可继续阅读，向本版发帖、移入主题或添加新回复返回 409。子版单独设置。解锁版块不会解锁单独锁定的主题。
+
 ## 主题回复 {#replies}
 
 网页接口 `GET /forum/topics/{topic}/replies?after=0` 和 `POST /forum/topics/{topic}/replies` 共用应用会话。访客可读公开版，会员可读会员版并携带 CSRF 令牌回复。提交 `content`、稳定的 `request_id`（16 至 64 个小写英文字母、数字或连字符）和可选的 `quoted_floor`。首次写入返回 201，同一作者在同一主题重复相同请求返回 200 和原楼层，复用标识但更换内容返回 409。每次最多读取 30 条可见回复，使用最后一个楼层号继续。版主按实际授权版块使用 `forum.reply.hide` 和 `forum.reply.show_reply` 隐藏或恢复回复，隐藏后保留楼层号。

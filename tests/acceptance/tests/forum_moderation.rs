@@ -522,6 +522,91 @@ fn verify(driver: &'static str) {
         version(target, 4),
         409,
     );
+    // 三种分页均插入恰好多一条的可见记录，另有关闭版、草稿和隐藏楼层。
+    host.db
+        .fixture_write("INSERT INTO forum_boards(id,name) VALUES (1000,'Members')");
+    let boards = (1..=32)
+        .map(|i| {
+            format!(
+                "({},1000,'Board {i}','{}')",
+                1000 + i,
+                if i == 1 { "closed" } else { "public" }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    host.db.fixture_write(&format!(
+        "INSERT INTO forum_boards(id,parent_id,name,visibility) VALUES {boards}"
+    ));
+    let topics = (1..=22)
+        .map(|i| {
+            format!(
+                "({},1000,1,'Topic {i}','discussion','Text','{}')",
+                1000 + i,
+                if i == 22 { "draft" } else { "open" }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    host.db.fixture_write(&format!(
+        "INSERT INTO forum_topics(id,board_id,author_id,title,kind,content,state) VALUES {topics}"
+    ));
+    let replies = (1..=32)
+        .map(|i| {
+            format!(
+                "(1001,1,{i},'fixture-{i}','Floor {i}','2026-12-20T00:00:00Z','{}')",
+                if i == 2 { "hidden" } else { "visible" }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    host.db.fixture_write(&format!("INSERT INTO forum_replies(topic_id,author_id,floor,request_id,content,created_at,state) VALUES {replies}"));
+    assert!(
+        run(
+            Command::new("node")
+                .current_dir(source())
+                .arg("modules/forum/tests/directory.mjs")
+                .arg(format!("http://{}", first.address))
+                .arg(format!("http://{}", second.address)),
+            100
+        )
+        .success()
+    );
+    // 回滚只涉及锁定列，旧版块必须保留，重装后未锁定。
+    host.db
+        .fixture_write("INSERT INTO forum_boards(id,name) VALUES (99000,'Existing')");
+    let migration = "2026_12_21_020007_add_forum_board_lock";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')"));
+    host.artisan(
+        &binary,
+        &[
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{migration}.rs"),
+        ],
+    );
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{migration}'"
+        )),
+        ["0"]
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT name FROM forum_boards WHERE id=99000"),
+        ["Existing"]
+    );
+    for _ in 0..2 {
+        host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    }
+    assert_eq!(
+        host.db
+            .column("SELECT name FROM forum_boards WHERE NOT locked AND id=99000"),
+        ["Existing"]
+    );
+    host.db
+        .fixture_write("DELETE FROM forum_boards WHERE id=99000");
     println!("{driver} 双节点审核、分版撤权、并发楼层、导出及窄屏通过");
 }
 #[test]

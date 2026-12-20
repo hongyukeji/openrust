@@ -24,7 +24,12 @@ impl Resource for Boards {
             .sortable(),
         Field::new("parent_id", "上级版块")
             .kind(FieldType::Integer)
-            .writable("sometimes|integer|min:0"),
+            .writable("sometimes|integer|min:0")
+            .filterable(),
+        Field::new("locked", "锁定发帖与回复")
+            .kind(FieldType::Boolean)
+            .writable("sometimes|boolean")
+            .filterable(),
         Field::new("visibility", "访问范围")
             .options(&[("public", "公开"), ("members", "会员"), ("closed", "关闭")])
             .writable("required|string|in:public,members,closed")

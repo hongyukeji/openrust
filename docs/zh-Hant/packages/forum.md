@@ -8,6 +8,14 @@
 
 在 `forum-boards` 維護版面樹。把 `forum.board.assign` 和 `forum.board.remove` 分配給版面管理員。版主需要明確的版面授權和 `forum.moderation.view_any`，父版授權不傳遞給子版。作者使用 `forum.topic.post`，攜帶 `board_id` 和草稿版本發佈。已關閉版面拒絕新主題。發佈後不能透過編輯或刪除草稿繞過版主管理。在 `forum-moderation` 分別授予 `lock`、`unlock`、`move`。移動時需同時具備來源和目標版面權限，移動後保留鎖定狀態。勾選了無權操作的主題會整批復原。
 
+## 瀏覽版塊與主題 {#reading}
+
+升級既有論壇後先執行 `./artisan module:migrate Forum --force`，既有版塊預設不鎖定。開啟 `/forum` 瀏覽分區，進入 `/forum/boards/{board}` 查看子版和主題，在 `/forum/topics/{topic}` 閱讀正文與回覆。無需 JavaScript。子版按排序值與編號每頁 30 個，主題按編號倒序每頁 20 則，回覆按樓層每頁 30 則。使用頁面上的換頁連結繼續。
+
+訪客只能閱讀整條路徑皆為 `public` 的內容。路徑中包含 `members` 時需要登入，任何一級為 `closed` 時網頁與回覆介面皆回傳 404。移動版塊會改變存取範圍。版主授權仍以實際版塊為準。
+
+在版塊編輯頁開啟 `locked` 後可繼續閱讀，向本版發文、移入主題或新增回覆會回傳 409。子版單獨設定。解除版塊鎖定不會解鎖單獨鎖定的主題。
+
 ## 主題回覆 {#replies}
 
 網頁介面 `GET /forum/topics/{topic}/replies?after=0` 與 `POST /forum/topics/{topic}/replies` 共用應用程式工作階段。訪客可讀公開版，會員可讀會員版並攜帶 CSRF 權杖回覆。提交 `content`、穩定的 `request_id`（16 至 64 個小寫英文字母、數字或連字號）和選填的 `quoted_floor`。首次寫入回傳 201，同一作者在同一主題重複相同請求回傳 200 和原樓層，重用識別碼但更換內容回傳 409。每次最多讀取 30 筆可見回覆，使用最後一個樓層號繼續。版主依實際授權版面使用 `forum.reply.hide` 和 `forum.reply.show_reply` 隱藏或恢復回覆，隱藏後保留樓層號。

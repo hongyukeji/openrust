@@ -36,13 +36,19 @@ impl<'a> Reply<'a> {
 }
 
 pub(crate) async fn page(id: i64, member: bool, after: i64) -> Result<Vec<Value>, HttpError> {
-    if !replies::readable(member)?
+    let topic = replies::readable(member)?
+        .select(["board_id"])
         .r#where("id", "=", id)
-        .exists()
+        .first_row()
         .await?
-    {
-        return Err(HttpError::NotFound);
-    }
+        .ok_or(HttpError::NotFound)?;
+    super::directory::path(topic.try_get("board_id")?, member, false).await?;
+    let mut items = entries(id, member, after).await?;
+    items.truncate(30);
+    Ok(items)
+}
+
+pub(super) async fn entries(id: i64, member: bool, after: i64) -> Result<Vec<Value>, HttpError> {
     let mut items = vec![];
     for row in replies::page(id, member, after).await? {
         items.push(json!({"floor":row.try_get::<i64>("floor")?,"quoted_floor":row.try_get::<Option<i64>>("quoted_floor")?,
@@ -65,7 +71,10 @@ pub(crate) async fn create(
             .update(Values::new().set("id", 0_i64))
             .await?;
     }
-    match append(&mut tx, id, author, reply).await {
+    let result = tx
+        .scope(async |tx| Ok(append(tx, id, author, reply).await))
+        .await?;
+    match result {
         Ok(result) => {
             tx.commit().await?;
             Ok(result)
@@ -87,17 +96,7 @@ async fn append(
     let board = topic
         .try_get::<Option<i64>>("board_id")?
         .ok_or(HttpError::NotFound)?;
-    if tx
-        .table("forum_boards")
-        .r#where("id", "=", board)
-        .where_in("visibility", vec!["members".into(), "public".into()])
-        .shared_lock()
-        .first_row()
-        .await?
-        .is_none()
-    {
-        return Err(HttpError::NotFound);
-    }
+    let (_, locked) = super::directory::path(board, true, true).await?;
     if let Some(row) = tx
         .table("forum_replies")
         .r#where("topic_id", "=", id)
@@ -113,7 +112,7 @@ async fn append(
         }
         return Ok((row.try_get::<i64>("floor")?, false));
     }
-    if topic.try_get::<String>("state")? != "open" {
+    if locked || topic.try_get::<String>("state")? != "open" {
         return Err(openrust::abort(409).into());
     }
     // 只引用已可见的楼层号，避免与先锁回复再锁主题的版主操作交叉加锁。

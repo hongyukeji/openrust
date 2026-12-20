@@ -2414,7 +2414,22 @@ fn listing<R: Resource>(
             if !field.allows_option(value) {
                 return Err(invalid("filter"));
             }
-            query = query.r#where(field.name, "=", value);
+            // 查询参数都是文本，按字段声明绑定，避免跨库依赖隐式类型转换。
+            query = match field.kind {
+                FieldType::Boolean => {
+                    let flag = match value {
+                        "true" | "1" => true,
+                        "false" | "0" => false,
+                        _ => return Err(invalid("filter")),
+                    };
+                    query.r#where(field.name, "=", flag)
+                }
+                FieldType::Integer => {
+                    let number = value.parse::<i64>().map_err(|_| invalid("filter"))?;
+                    query.r#where(field.name, "=", number)
+                }
+                _ => query.r#where(field.name, "=", value),
+            };
         }
     }
     let mut minima = BTreeMap::new();

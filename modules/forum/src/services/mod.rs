@@ -1,3 +1,4 @@
+pub(crate) mod directory;
 pub(crate) mod replies;
 use crate::{policies, repositories};
 use openrust::{
@@ -65,11 +66,9 @@ pub(crate) async fn moderator(input: ActionInput, assign: bool) -> Result<(), Ht
 }
 
 async fn available(board: i64) -> Result<(), HttpError> {
-    if !matches!(
-        repositories::board(board).await?.as_deref(),
-        Some("public" | "members")
-    ) {
-        return Err(openrust::abort(404).into());
+    let (_, locked) = directory::path(board, true, true).await?;
+    if locked {
+        return Err(openrust::abort(409).into());
     }
     Ok(())
 }

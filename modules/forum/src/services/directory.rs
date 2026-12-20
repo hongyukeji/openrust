@@ -1,0 +1,101 @@
+use crate::repositories::directory;
+use openrust::{http::HttpError, support::facades::Lang};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+// 阅读和发帖都受祖先可见范围约束；版主授权只认实际版块。锁定只禁止本版新增内容。
+pub(crate) async fn path(
+    mut id: i64,
+    member: bool,
+    lock: bool,
+) -> Result<(Vec<Value>, bool), HttpError> {
+    let mut seen = BTreeSet::new();
+    let mut list = Vec::new();
+    let mut locked = false;
+    while id != 0 {
+        if !seen.insert(id) {
+            return Err(HttpError::NotFound);
+        }
+        let board = directory::board(id, lock)
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        match board.try_get::<String>("visibility")?.as_str() {
+            "public" => {}
+            "members" if member => {}
+            _ => return Err(HttpError::NotFound),
+        }
+        if list.is_empty() {
+            locked = board.try_get("locked")?;
+        }
+        list.push(json!({"id":id,"name":board.try_get::<String>("name")?}));
+        id = board.try_get("parent_id")?;
+    }
+    list.reverse();
+    Ok((list, locked))
+}
+
+fn labels() -> Result<Value, HttpError> {
+    let mut data = json!({});
+    for name in [
+        "home", "boards", "threads", "locked", "empty", "more", "replies", "previous", "quote",
+        "first",
+    ] {
+        data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
+    }
+    Ok(data)
+}
+
+pub(crate) async fn browse(
+    board: i64,
+    member: bool,
+    page: u32,
+    before: i64,
+) -> Result<Value, HttpError> {
+    let (trail, locked) = path(board, member, false).await?;
+    let children = directory::children(board, member, (u64::from(page) - 1) * 30).await?;
+    let more = children.len() > 30;
+    let boards=children.into_iter().take(30).map(|row|Ok(json!({
+        "id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"locked":row.try_get::<bool>("locked")?
+    }))).collect::<Result<Vec<_>,HttpError>>()?;
+    let mut topics = Vec::new();
+    let mut next = 0;
+    if board != 0 {
+        let rows = directory::topics(board, member, before).await?;
+        for row in rows.iter().take(20) {
+            topics.push(
+                json!({"id":row.try_get::<i64>("id")?,"title":row.try_get::<String>("title")?,
+                "locked":row.try_get::<String>("state")?=="locked"}),
+            );
+        }
+        if rows.len() > 20 {
+            next = rows[19].try_get::<i64>("id")?;
+        }
+    }
+    let labels = labels()?;
+    let heading = trail.last().map(|b| &b["name"]).unwrap_or(&labels["home"]);
+    Ok(
+        json!({"labels":labels,"trail":trail,"heading":heading,"board":board,"locked":locked,
+        "boards":boards,"topics":topics,"none":topics.is_empty()&&boards.is_empty(),"previous":page-1,"more":more,"nextPage":u64::from(page)+1,"next":next}),
+    )
+}
+
+pub(crate) async fn thread(id: i64, member: bool, after: i64) -> Result<Value, HttpError> {
+    let row = directory::topic(id, member)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    let (trail, locked) = path(row.try_get("board_id")?, member, false).await?;
+    let mut items = super::replies::entries(id, member, after).await?;
+    let next = if items.len() > 30 {
+        items.truncate(30);
+        items[29]["floor"]
+            .as_i64()
+            .ok_or_else(|| openrust::abort(500))?
+    } else {
+        0
+    };
+    Ok(
+        json!({"labels":labels()?,"trail":trail,"id":id,"heading":row.try_get::<String>("title")?,
+        "content":row.try_get::<String>("content")?,"locked":locked||row.try_get::<String>("state")?=="locked",
+        "replies":items,"next":next,"after":after}),
+    )
+}
