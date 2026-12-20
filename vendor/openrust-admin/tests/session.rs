@@ -826,6 +826,20 @@ async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
                 .await
                 .unwrap()
                 .assert_json_path("data.id", 1);
+            app.call(user.request("GET", "me/profile", json!({})))
+                .await
+                .unwrap()
+                .assert_ok()
+                .assert_json_path("data.username", "root")
+                .assert_json_path("data.phone", "13800000001");
+            app.call(user.request(
+                "PATCH",
+                "me/profile",
+                json!({"name":"Admin","phone":"13800000002"}),
+            ))
+            .await
+            .unwrap()
+            .assert_status(422);
         }
     }
     db.statement("UPDATE users SET username='13800000001' WHERE id=2", &[])

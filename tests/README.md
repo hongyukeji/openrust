@@ -50,7 +50,13 @@
 ./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_components --test admin_hooks -- --nocapture
 ```
 
-`admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。同一组合制品另验登录与失效恢复、工作台和个人待办。每个测试使用独立的临时 SQLite，两个同角色管理员核对本人待办的编辑、预览和跨账号拒绝。
+`admin_links` 使用博客文章和论坛主题，核对有效详情与编辑链接、歧义编号、筛选保留及撤权后的页面与直接 API。同一组合制品另验登录与失效恢复、工作台和个人待办。每个测试使用独立的临时 SQLite，两个同角色管理员核对本人待办的编辑、预览和跨账号拒绝。另验 390px 个人资料保存、本人改密和重新登录。
+
+`admin_profile` 使用独立源码副本临时装配 Fortify 的用户套件和纯 API 后台，验证未授权、宿主只读、修改邮箱和重新验证。测试复用套件的 SQLite、实际 HTTP 与内存邮件，`admin/profile.fixture.rs` 只追加到该副本的 `starter_ui`，不改变宿主依赖。先准备好依赖缓存，再执行以下命令。
+
+```sh
+./scripts/check --workflow admin-spa --source target/tmp/admin-spa/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_profile -- --nocapture
+```
 
 `admin_components` 从三语文档提取页面、同源组件、表单和插槽示例，重编临时应用，验证浏览器、宿主定制、字段权限、送审跳转与撤权。`admin_hooks` 逐次重编错误配置并用 Artisan 验证启动失败。两个目标都会修改隔离源码，按上面的命令依次运行。
 

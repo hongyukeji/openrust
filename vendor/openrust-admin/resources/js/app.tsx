@@ -10,7 +10,7 @@ import { DataScopes } from './scopes'
 import {pagePanels,resolveCatalog} from './catalog'
 import { accountText, nav, panels, navigationFor, branches, branchKey, Preferences, useAppearancePreference, usePreference, layoutOptions, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
-import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
+import { CheckCircleOutlined, FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Relations, RelationFilter, attachment, type Relation, type Related } from './relations'
@@ -1103,7 +1103,7 @@ function SignOut() {
     }}>{text.signOut}</Button>
 }
 
-type Account = { id: number; avatar_id?:number; name: string; email: string; roles: string[]; editable: boolean }
+type Account = { id: number; avatar_id?:number; name: string; email: string; roles: string[]; editable: boolean; username?:string|null; phone?:string|null; email_verified?:boolean; profile_url?:string; verification_url?:string }
 const avatarUrl=(user?:{id:number;avatar_id?:number})=>user?.avatar_id?`${api}/avatars/${user.id}/${user.avatar_id}`:undefined
 const [avatarTitle,avatarRemove,avatarNote,avatarConflict]=language==='zh-Hans'?
     ['更换头像','移除头像','请选择自己上传的图片。头像仅供本人和后台用户管理员查看。','头像已更改，请重新选择。']:language==='zh-Hant'?
@@ -1175,14 +1175,18 @@ function Profile({refresh,metadata}:{refresh:()=>void;metadata:PermissionLabels}
                 {account.editable&&<AvatarEditor account={account} abilities={abilities} refresh={()=>{void open();refresh()}}/>}
                 <Descriptions column={1} items={[
                     {key:'id' , label:'ID', children:account.id},
-                    {key:'email', label:text.email, children:account.email},
+                    {key:'email', label:text.email, children:<Space wrap>{account.email}
+                        {account.email_verified&&<CheckCircleOutlined aria-label={text.verify}/>}
+                        {account.verification_url&&<a href={account.verification_url}>{text.verify}</a>}
+                    </Space>},
+                    ...(['username','phone'] as const).filter(key=>key in account).map(key=>({key,label:loginLabel([key]),children:account[key]||'—'})),
                     {key:'roles', label:directoryLabels.role, children:new Intl.ListFormat(language).format(account.roles) || '—'},
                     {key:'abilities', label:directoryLabels.permissions, children:<Grants keys={abilities} metadata={metadata}/>},
                 ]}/>
                 {account.editable ? <Form form={form} layout="vertical" clearOnDestroy initialValues={{name:account.name}} onFinish={save}>
                     <Form.Item label={directoryLabels.name} name="name" rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
                     <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
-                </Form> : <Alert type="info" title={account.name} description={notice.profileSettings}/>}
+                </Form> : <Alert type="info" title={account.name} description={account.profile_url?<a href={account.profile_url}>{notice.profileSettings}</a>:notice.profileSettings}/>}
             </> : null
     return <Card loading={busy&&!account} title={accountText.personalInfo}>{content??<Button onClick={open}>{text.retry}</Button>}</Card>
 }

@@ -785,6 +785,10 @@ With the built-in password form, select **Sign out other devices** or send `{"cu
 
 Open your profile in the header to see your ID, name, email, roles, and effective permissions. With the default `users` session, call `GET /me/profile` for your profile and `GET /me` for effective permissions. When `editable` is `true`, send `{"name":"Alex"}` to `PATCH /me/profile` and expect 204. Names are limited to 100 characters. If Fortify is enabled or the host registers `user-profile-information.update`, the dashboard shows a read-only profile. Make changes through the host application.
 
+The profile shows your own sign-in identifiers. Add the corresponding columns to the users table before listing `username` or `phone` in `admin.login_fields`. Only the name can be updated through `PATCH /me/profile`. When the host manages profiles and registers the `user.profile` page, follow `profile_url` to make changes there.
+
+If the user model reports verification for the current address, `email_verified` indicates its status. With email verification enabled in the user starter kit, change your email in the host application, then return to your profile and follow `verification_url` to the verification page. Open the link sent to the new address. A link for the previous address will fail. Reopen your profile to check the verified status. Links are omitted when the corresponding pages are unavailable.
+
 ## Generate an admin resource {#generate}
 
 With `--module`, the generator joins the snake case module and model names with a dot to form the permission prefix. A `Report` model in `Blog` gets `blog.report`, while one in `Forum` gets `forum.report`. Application models keep the model name alone. The resource path defaults to the table name. Give each module a distinct path. If two resources share a table, write the resources by hand and scope their queries separately.

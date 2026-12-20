@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 本人资料、宿主验证与改密 {#profile-verification}
+
+基线 `b2c1e3779` 加本批。核对[固定 Laravel Rust 邮箱验证](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/verification.md)、[OWASP 账号标识变更](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#changing-a-users-registered-email-address)、本仓 Fortify 资料动作及用户套件。后台展示本人资料，已配置的用户名和电话仅供读取。验证状态来自宿主 `MustVerifyEmail`，仅在当前邮箱相符时投影，页面链接来自同源命名路由。没有新增验证凭据或邮件通道。
+
+- P01.02、P02.01。macOS 隔离源码 `admin-forum-final`，`cargo test --locked -p openrust-admin --all-features --test session` 37 通过，2 个手工预览忽略。分别以用户名、电话、邮箱登录，只显示本人标识，直接修改手机返回 422。独立清单 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links personal_profile -- --nocapture` 通过。SQLite 实际迁移和授权，Chromium 390px 改名返回 204，页面、接口和落库的去空格姓名一致。未选配的标识和宿主链接不出现。当前密码错误 422，无密码回显，原会话仍可用。正确改密后原会话及原密码 401，新密码 200。内置改密沿用注销并要求重新登录的安全契约，另一个“退出其他设备”动作保留当前会话。
+- P01.03。独立清单 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_profile -- --nocapture`，在临时副本装配真实 Fortify `starter_ui`、纯 API 后台、SQLite 和内存邮件。内层 `admin_profile_verification` 及外层各一项通过。注册并验证后无准入 403，授予后台角色后资料只读，宿主页 200，后台 PATCH 404。宿主确认密码后修改邮箱，读回新邮箱未验证且验证页 200。旧签名链接 403，新链接 204，再读时已验证且不再返回验证入口。宿主只读策略不允许直接变更手机或用户名，本批不提供手机号换绑。未验外部邮件传输、真实手机或自定义认证服务。
+- 独立清单格式和严格 Clippy、前端 `npm run build`、全仓 `--final-checks`、三语内容与构建、根目录及子路径导航锚点和 390px、1440px 五章均退出 0。打包有组件指令及体积提示。日志 `target/tmp/admin-relations/{fmt,ui,session,host,nested,signin,strict,docs}214.log`。
+
 ## 2026-12-21 个人待办、重试与账号隔离 {#personal-tasks}
 
 基线 `f9f465f75` 加本批回归，三项浏览器场景退出 0。复核并行安装器提交 `093f5ce6b` 后在同步源码上执行全仓检查。沿用内置 `admin_todos` 和显式登记的 `PersonalTodos`，工作台及完整编辑均消费同一套资源服务。没有修改待办协议或数据表。
@@ -2339,14 +2347,14 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-P01.01 | 头像裁剪 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
-| ADM-P01.02 | 资料保存与宿主只读 | 待验 | 待核对实现和运行证据。 |
-| ADM-P01.03 | 修改标识后重新验证 | 待验 | 待核对实现和运行证据。 |
+| ADM-P01.02 | 资料保存与宿主只读 | 功能通过 | [`b2c1e3779` 实测](#profile-verification) |
+| ADM-P01.03 | 修改标识后重新验证 | 功能通过 | [`b2c1e3779` 实测](#profile-verification) |
 
 ### [P02 06.04 · 修改密码](../plans/admin.md#adm-p02-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-P02.01 | 校验当前密码与更新 | 待验 | 待核对实现和运行证据。 |
+| ADM-P02.01 | 校验当前密码与更新 | 功能通过 | [`b2c1e3779` 实测](#profile-verification) |
 | ADM-P02.02 | 保留本会话退出其他设备 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 
 ### [P03 06.04 · 设备与安全](../plans/admin.md#adm-p03-01)

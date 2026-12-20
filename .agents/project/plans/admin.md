@@ -827,8 +827,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-P01.01 | 头像裁剪 | P1 | 功能通过 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/system/media.rs` | 成员 |
-| ADM-P01.02 | 资料保存与宿主只读 | P1 | 待验 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
-| ADM-P01.03 | 修改标识后重新验证 | P1 | 待验 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
+| ADM-P01.02 | 资料保存与宿主只读 | P1 | 功能通过 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
+| ADM-P01.03 | 修改标识后重新验证 | P1 | 功能通过 | P01 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
 
 ### P02 06.04 · 修改密码 {#adm-p02-01}
 
@@ -836,7 +836,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-P02.01 | 校验当前密码与更新 | P1 | 待验 | P02 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/security.rs` | 成员 |
+| ADM-P02.01 | 校验当前密码与更新 | P1 | 功能通过 | P02 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
 | ADM-P02.02 | 保留本会话退出其他设备 | P1 | 功能通过 | P02 06.04 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 成员 |
 
 ### P03 06.04 · 设备与安全 {#adm-p03-01}

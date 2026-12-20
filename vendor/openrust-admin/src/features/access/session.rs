@@ -228,20 +228,24 @@ pub(crate) async fn has_password_identifier(
 }
 
 // 仅暴露宿主已注册的同源命名路由，尊重 Fortify 前缀与 Socialite 提供方清单。
+pub(super) fn host_path(
+    name: &str,
+    params: &[openrust::routing::RouteParameter],
+) -> Option<String> {
+    Url::route(name, params, false).ok().filter(|s| {
+        s.starts_with('/') && !s.starts_with("//") && !s.contains(['\\', '\r', '\n', '\t'])
+    })
+}
+
 fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value, HttpError> {
-    let path = |name: &str, params: &[openrust::routing::RouteParameter]| {
-        Url::route(name, params, false)
-            .ok()
-            .filter(|s| s.starts_with('/') && !s.starts_with("//") && !s.contains('\\'))
-    };
     let mut result = json!({});
     if !authenticated {
-        if let Some(url) = path("password.request", &[]) {
+        if let Some(url) = host_path("password.request", &[]) {
             result["forgot_password"] = json!(url);
         }
         if let (Some(options), Some(submit)) = (
-            path("passkey.login-options", &[]),
-            path("passkey.login", &[]),
+            host_path("passkey.login-options", &[]),
+            host_path("passkey.login", &[]),
         ) {
             result["passkey"] = json!({"options":options,"submit":submit});
         }
@@ -258,7 +262,7 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
                 && name.bytes().all(|b| {
                     b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_')
                 })
-                && let Some(url) = path(
+                && let Some(url) = host_path(
                     "user.providers.redirect",
                     &[
                         openrust::routing::RouteParameter::named("provider", name),
@@ -272,9 +276,9 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
         result["providers"] = json!(links);
     } else if allowed
         && let (Some(options), Some(submit), Some(confirm)) = (
-            path("passkey.registration-options", &[]),
-            path("passkey.store", &[]),
-            path("password.confirm.store", &[]),
+            host_path("passkey.registration-options", &[]),
+            host_path("passkey.store", &[]),
+            host_path("password.confirm.store", &[]),
         )
     {
         result["register"] = json!({"options":options,"submit":submit,"confirm":confirm});
@@ -292,7 +296,7 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
             ("regenerate", "two-factor.regenerate-recovery-codes"),
         ]
         .into_iter()
-        .map(|(key, name)| path(name, &[]).map(|url| (key, url)))
+        .map(|(key, name)| host_path(name, &[]).map(|url| (key, url)))
         .collect::<Option<std::collections::BTreeMap<_, _>>>()
     {
         result["two_factor"] = json!(routes);

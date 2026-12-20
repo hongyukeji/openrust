@@ -41,6 +41,11 @@ fn personal_tasks_remain_private_across_browser_and_api() {
     browser_case("admin-tasks", "tests/admin/tasks.mjs", 120);
 }
 
+#[test]
+fn personal_profile_and_password_require_the_current_identity() {
+    browser_case("admin-settings", "tests/admin/profile.mjs", 90);
+}
+
 fn browser_case(name: &str, script: &str, timeout: u64) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);

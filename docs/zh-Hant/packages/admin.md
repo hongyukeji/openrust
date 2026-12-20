@@ -785,6 +785,10 @@ openrust_admin::register_settings!(SiteSettings);
 
 從頁首開啟個人中心，查看本人的編號、姓名、電子郵件、角色和目前權限。預設 `users` 工作階段可透過 `GET /me/profile` 讀取資料，透過 `GET /me` 查詢有效權限。`editable` 為 `true` 時，可向 `PATCH /me/profile` 提交 `{"name":"林編輯"}`，成功傳回 204。姓名最多 100 個字元。啟用 Fortify 或註冊 `user-profile-information.update` 路由後，後台僅供檢視，請透過應用程式修改。
 
+個人資料只顯示自己已設定的登入識別欄位。將 `username`、`phone` 加入 `admin.login_fields` 前請準備對應的使用者資料表欄位。`PATCH /me/profile` 只允許更新姓名。若資料由宿主管理且提供 `user.profile` 頁面，可由回應中的 `profile_url` 前往修改。
+
+使用者模型提供目前信箱的驗證狀態時，`email_verified` 表示此信箱是否已驗證。啟用使用者套件的信箱驗證後，在宿主頁面更換信箱，回到個人資料即可由 `verification_url` 進入驗證頁面。請點選寄到新信箱的連結，舊信箱的連結無法完成驗證。驗證後重新開啟個人資料，確認新信箱已驗證。沒有對應頁面時省略連結。
+
 ## 產生管理資源 {#generate}
 
 指定 `--module` 時，產生器把模組名和模型名轉為蛇形命名，再用句點連接成權限前綴。例如 `Blog` 和 `Forum` 中的 `Report` 分別得到 `blog.report` 和 `forum.report`。應用程式自己的模型仍只用模型名。資源路徑預設採用資料表名稱，兩個模組也需要不同的路徑。若對應相同的資料表，請手寫資源並分別限制可見資料。

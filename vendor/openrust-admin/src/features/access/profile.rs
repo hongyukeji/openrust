@@ -532,8 +532,15 @@ pub fn editable() -> Result<bool, HttpError> {
 pub fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = account(request).await?;
+        let mut fields = super::session::login_fields()?;
+        fields.retain(|key| *key != "email");
         let user = Db::table("users")?
-            .select(["name", "email"])
+            .select(
+                ["name", "email"]
+                    .into_iter()
+                    .chain(fields.iter().copied())
+                    .collect::<Vec<_>>(),
+            )
             .r#where("id", "=", id)
             .first_row()
             .await?
@@ -550,6 +557,25 @@ pub fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .pluck::<String>("name")
             .await?;
         let mut data = json!({"id":id,"name":user.try_get::<String>("name")?,"email":user.try_get::<String>("email")?,"roles":roles,"editable":editable()?});
+        for field in fields {
+            data[field] = json!(user.try_get::<Option<String>>(field)?);
+        }
+        if data["editable"] == false
+            && let Some(url) = super::session::host_path("user.profile", &[])
+        {
+            data["profile_url"] = json!(url);
+        }
+        // 只有宿主明确识别为当前邮箱时才能展示验证状态，链接与验证流程均由宿主提供。
+        if let Some(current) = Auth::user(request).await?
+            && let Some(verification) = current.as_email_verification()
+            && data["email"] == verification.get_email_for_verification()
+        {
+            let verified = verification.has_verified_email();
+            data["email_verified"] = json!(verified);
+            if !verified && let Some(url) = super::session::host_path("verification.notice", &[]) {
+                data["verification_url"] = json!(url);
+            }
+        }
         if let Some(id) = crate::media::avatars(&[id]).await?.get(&id) {
             data["avatar_id"] = json!(id);
         }
