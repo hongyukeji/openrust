@@ -70,7 +70,7 @@
 
 ### 数据库夹具的生命周期
 
-独立套件中的 `database_fixtures` 使用本机 Docker 的 `mysql:8.4`、`postgres:18` 镜像，启动两组互相隔离的数据库进程。检查临时挂载、成功、失败、取消、退出码、标签回收及另一实例的存活状态。完整运行独立套件时也需准备这两个镜像。
+独立套件中的 `database_fixtures` 使用本机 Docker 的 `mysql:8.4`、`postgres:18`、`redis:8` 镜像，分别启动两组互相隔离的进程。检查临时挂载、成功、失败、取消、退出码、标签回收及另一实例的存活状态。完整运行独立套件时也需准备这三个镜像。
 
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test database_fixtures -- --test-threads=1

@@ -8,8 +8,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+enum Launcher {
+    Script(&'static str),
+    Horizon,
+}
 struct Fixture {
-    runner: &'static str,
+    runner: Launcher,
     variable: &'static str,
     directory: &'static str,
     query: &'static str,
@@ -44,7 +48,7 @@ fn cancel(pid: u32) -> std::io::Result<i32> {
     unsafe extern "system" {
         fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32;
     }
-    // CTRL_BREAK_EVENT 仅发给本次创建的非零进程组，Python 按 SIGBREAK 返回。
+    // CTRL_BREAK_EVENT 仅发给本次创建的非零进程组，夹具按 SIGBREAK 返回。
     if pid == 0 || unsafe { GenerateConsoleCtrlEvent(1, pid) } == 0 {
         Err(std::io::Error::last_os_error())
     } else {
@@ -92,19 +96,29 @@ impl Drop for Runner {
 }
 impl Fixture {
     fn start(&self, marker: &Path, outcome: &str) -> Runner {
-        #[cfg(unix)]
-        let mut command = Command::new("python3");
-        #[cfg(windows)]
-        let mut command = {
-            use std::os::windows::process::CommandExt;
-            let mut cmd = Command::new("py");
-            cmd.arg("-3").creation_flags(0x200);
-            cmd
+        let mut command = match self.runner {
+            Launcher::Horizon => Command::new(env!("CARGO_BIN_EXE_horizon-redis")),
+            Launcher::Script(script) => {
+                #[cfg(unix)]
+                let mut cmd = Command::new("python3");
+                #[cfg(windows)]
+                let mut cmd = {
+                    let mut cmd = Command::new("py");
+                    cmd.arg("-3");
+                    cmd
+                };
+                cmd.arg("-B")
+                    .arg(source().join("scripts/fixtures").join(script));
+                cmd
+            }
         };
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x200);
+        }
         Runner(
             command
-                .arg("-B")
-                .arg(source().join("scripts/fixtures").join(self.runner))
                 .args(["--", env!("CARGO_BIN_EXE_database-probe")])
                 .arg(marker)
                 .args([self.variable, outcome])
@@ -124,7 +138,11 @@ impl Fixture {
             let id = run.ready(&marker);
             assert_ne!(id, survivor);
             let inspect = |template: &str| docker(&["inspect", "--format", template, &id]);
-            let label = inspect(r#"{{index .Config.Labels "org.openrust.acceptance.run"}}"#);
+            let key = match self.runner {
+                Launcher::Horizon => "org.openrust.horizon.acceptance.run",
+                Launcher::Script(_) => "org.openrust.acceptance.run",
+            };
+            let label = inspect(&format!(r#"{{{{index .Config.Labels "{key}"}}}}"#));
             assert!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_hexdigit()));
             assert_eq!(inspect("{{len .HostConfig.Tmpfs}}"), "1");
             assert_eq!(
@@ -142,10 +160,27 @@ impl Fixture {
                 outcome.parse().unwrap()
             };
             assert_eq!(run.wait(30).unwrap(), expected);
-            let filter = format!("label=org.openrust.acceptance.run={label}");
+            let filter = format!("label={key}={label}");
             assert_eq!(docker(&["ps", "-aq", "--filter", &filter]), "");
             assert_eq!(docker(&["volume", "ls", "-q", "--filter", &filter]), "");
-            assert_eq!(docker(&["exec", &survivor, "sh", "-ec", self.query]), "42");
+            let answer = match self.runner {
+                Launcher::Script(_) => docker(&["exec", &survivor, "sh", "-ec", self.query]),
+                Launcher::Horizon => {
+                    let auth =
+                        docker(&["inspect", "--format", "{{index .Config.Cmd 6}}", &survivor]);
+                    assert!(auth.len() == 48 && auth.bytes().all(|c| c.is_ascii_hexdigit()));
+                    docker(&[
+                        "exec",
+                        "-e",
+                        &format!("REDISCLI_AUTH={auth}"),
+                        &survivor,
+                        "sh",
+                        "-ec",
+                        self.query,
+                    ])
+                }
+            };
+            assert_eq!(answer, "42");
         }
         let status = cancel(other.0.id()).unwrap();
         assert_eq!(other.wait(120).unwrap(), status);
@@ -158,9 +193,20 @@ impl Fixture {
 }
 #[test]
 fn mysql_lifecycle() {
-    Fixture{runner:"mysql_acceptance.py",variable:"ACCEPTANCE_MYSQL_CONTAINER",directory:"/var/lib/mysql",query:r#"MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h 127.0.0.1 -uroot -Nse "SELECT 42" "$MYSQL_DATABASE""#}.verify();
+    Fixture{runner:Launcher::Script("mysql_acceptance.py"),variable:"ACCEPTANCE_MYSQL_CONTAINER",directory:"/var/lib/mysql",query:r#"MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h 127.0.0.1 -uroot -Nse "SELECT 42" "$MYSQL_DATABASE""#}.verify();
 }
 #[test]
 fn postgres_lifecycle() {
-    Fixture{runner:"postgres_acceptance.py",variable:"ACCEPTANCE_POSTGRES_CONTAINER",directory:"/var/lib/postgresql",query:r#"PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT 42""#}.verify();
+    Fixture{runner:Launcher::Script("postgres_acceptance.py"),variable:"ACCEPTANCE_POSTGRES_CONTAINER",directory:"/var/lib/postgresql",query:r#"PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT 42""#}.verify();
+}
+
+#[test]
+fn horizon_lifecycle() {
+    Fixture {
+        runner: Launcher::Horizon,
+        variable: "HORIZON_ACCEPTANCE_REDIS_ID",
+        directory: "/data",
+        query: "redis-cli EVAL 'return 42' 0",
+    }
+    .verify();
 }

@@ -97,3 +97,10 @@ macOS 隔离源码使用守卫 `--final-checks` 通过工作区格式及 `cargo 
 
 - 包 configuration、installation、options 常规 20 项及隔离 Redis 配置和 runtime 同机控制各 1 项通过。包及独立清单严格 Clippy、工作区及独立清单格式、三语站点构建和正式标识检查通过。最低版本 Rust 1.99.0 编译独立清单全部特性测试，运行平台为 macOS arm64，未在 Linux 和 Windows 实测。
 - 原 142 个中余 136 个。并行新增的 `tests/admin/blog_tokens.py` 另计，当前共 137 个。Redis 容器启动器仍是下一批待迁移入口。
+
+### Redis 进程夹具（2026-12-20）
+
+`55ad58d9a` 加本批变更。包内 `redis_acceptance.py` 迁至 [horizon-redis](../../../scripts/README.md#horizon-专用-redis)，六组 Horizon 验收通过 Cargo 直接启动该二进制，移除 Python 启动器后复跑 6/6（42.30 秒）。每轮按随机标签核对所有权、按 ID 回收，临时目录继承守卫。独立清单格式、严格 Clippy 及 Rust 1.99.0 全特性测试编译通过。
+
+- macOS 上 Redis 8.12.2、MySQL 8.4.13、PostgreSQL 18.7 生命周期 3/3 通过。逐组保留一个实例，逐轮检查另一实例的临时挂载、返回 0、返回 37、定向取消、容器和卷回收，再查询保留实例得到 42。
+- 直接启动器执行包内隔离配置测试 1/1 通过。无命令、不可执行子命令均失败，后者核对本轮容器已删除。Windows 控制台事件与 Linux 未实测。原 142 个余 135 个，另有并行新增 1 个。

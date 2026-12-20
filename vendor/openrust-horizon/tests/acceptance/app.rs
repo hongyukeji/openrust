@@ -38,21 +38,9 @@ pub fn isolated(name: &str, case: impl FnOnce()) {
         binary().is_file(),
         "请先在同一工作流构建 horizon-acceptance"
     );
-    #[cfg(unix)]
-    let mut cmd = Command::new("python3");
-    #[cfg(windows)]
-    let mut cmd = {
-        let mut cmd = Command::new("py");
-        cmd.arg("-3");
-        cmd
-    };
-    let out = cmd
+    let out = Command::new(env!("CARGO_BIN_EXE_horizon-redis"))
         .current_dir(source())
-        .args([
-            "-B",
-            "vendor/openrust-horizon/tests/redis_acceptance.py",
-            "--",
-        ])
+        .arg("--")
         .arg(env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture"])
         .env("HORIZON_TEST_CASE", name)

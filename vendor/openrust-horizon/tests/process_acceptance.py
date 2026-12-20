@@ -1,4 +1,4 @@
-"""Run through redis_acceptance.py; exercises native supervisor processes and HTTP."""
+"""Run through horizon-redis; exercises native supervisor processes and HTTP."""
 import json
 import os
 from pathlib import Path

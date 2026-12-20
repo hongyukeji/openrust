@@ -1,6 +1,6 @@
 """验收已启动的 Worker 读取重启信号时的 Redis 断连策略。
 
-通过 vendor/openrust-horizon/tests/redis_acceptance.py 启动独占 Redis 夹具。
+通过独立验收清单的 horizon-redis 启动独占 Redis 夹具。
 """
 
 import argparse

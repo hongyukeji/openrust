@@ -53,3 +53,11 @@
 - `check_branding.py` 执行强制检查，`audit_brand_neutrality.py` 只列出人工复核线索。规则、反例和逐行裁决在 `.agents/project/audits/brand-*.json` 中。
 - `rust_naming_inventory.py` 借助 rust-analyzer 输出命名清单到 `target/tmp/rust-naming/`，不改写源码。日常命名门禁仍使用 `scripts/rust_naming.py`。
 - `prepare_precognition.py` 接收 `target/tmp/` 下的输出目录，并按固定清单下载、核验对照文件。`extension_reference_acceptance.py` 需要额外提供固定源码、原始 PHP 对照脚本及相应的 Docker 镜像。详见其 `--help`。
+
+## Horizon 专用 Redis
+
+[Horizon 进程测试](../tests/README.md#horizon-进程验收)会自动调用 `fixtures/horizon_redis.rs`。单独运行包中需要独占 Redis 的测试时，在同一隔离源码与工作流中先构建启动器，再让它执行测试。启动器只使用本机已有的 `redis:8`，分配回环端口、随机凭据和临时挂载，命令退出后核对本轮容器回收结果。
+
+```sh
+./scripts/check --workflow horizon-suite --source target/tmp/horizon-suite/src -- cargo run --locked --manifest-path tests/acceptance/Cargo.toml --bin horizon-redis -- cargo test --locked -p openrust-horizon --test configuration -- --ignored
+```
