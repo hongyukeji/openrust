@@ -1,4 +1,3 @@
-    const BEARER: bool = true;
     const SELECTS: &'static [openrust_admin::RelationSelect] = &[
         openrust_admin::RelationSelect::new::<Catalog>(
             "collection_id", "商品目录", "caption", openrust_admin::Link::BelongsTo,
@@ -31,7 +30,7 @@
                 .writable("required|integer|min:1"),
         ],
     }];
-    const MENU_GROUP: Option<&'static str> = Some("商城");
+    const MENU_GROUP: Option<&'static str> = Some("扩展示例");
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const VERSION_COLUMN: Option<&'static str> = Some("revision");
 
@@ -84,7 +83,7 @@ impl Resource for Catalog {
     const PATH: &'static str = "shop-catalog";
     const ABILITY: &'static str = "shop.catalog";
     const LABEL: &'static str = "商品目录";
-    const MENU_GROUP: Option<&'static str> = Some("商城");
+    const MENU_GROUP: Option<&'static str> = Some("扩展示例");
     const SEARCH: &'static [&'static str] = &["caption"];
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
@@ -108,7 +107,7 @@ struct LowStock;
 impl Page for LowStock {
     const PATH: &'static str = "low-stock";
     const LABEL: &'static str = "库存提醒";
-    const MENU_GROUP: Option<&'static str> = Some("商城");
+    const MENU_GROUP: Option<&'static str> = Some("扩展示例");
     const DASHBOARD_ORDER: Option<u16> = Some(20);
 
     fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {

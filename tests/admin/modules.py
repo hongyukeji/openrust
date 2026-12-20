@@ -1,8 +1,6 @@
 """在隔离宿主验证模块命令、模块迁移范围和生成器写入位置。"""
 import base64
-import hashlib
 import json
-import secrets
 import os
 import urllib.request
 from pathlib import Path
@@ -13,72 +11,6 @@ import sys
 import tarfile
 import tempfile
 import tomllib
-
-
-def token_clients(browser, peer, db, client, call, item):
-    """独立服务和触屏浏览器使用不同主体，复查另一进程撤权和撤销。"""
-    spec = json.loads(call('admin:openapi', '--bearer'))
-    base, = spec['servers']
-    assert base['url'] == '/api/admin/token/v1'
-    assert '/shop-catalog' not in spec['paths'] and '/roles' not in spec['paths']
-    read = spec['paths']['/products']['get']['x-ability']
-    scopes = ['admin.access', read]
-    with sqlite3.connect(db) as connection:
-        connection.execute("INSERT INTO users(id,name,email,password) VALUES (2,'Service','service@example.test','unused')")
-    role = client.call('roles','POST',dict(name='Service', abilities=scopes),201)['data']['id']
-    grant = f'roles/{role}/users/2'
-    client.call(grant, 'PUT', expected=204)
-
-    def issue(owner, abilities):
-        secret = secrets.token_hex(32)
-        digest = hashlib.sha256(secret.encode()).hexdigest()
-        with sqlite3.connect(db) as connection:
-            key = connection.execute(
-                "INSERT INTO personal_access_tokens(tokenable_type,tokenable_id,name,token,abilities,created_at,updated_at)"
-                " VALUES ('app::models::User',?,'Shop',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
-                (owner, digest, json.dumps(abilities))).lastrowid
-        return key, f'Bearer {key}|{secret}'
-
-    service_id, service = issue(2, ['*'])
-    mobile_id, mobile = issue(1, scopes)
-    url = f'http://localhost:{peer}' + base['url'] + '/products'
-
-    def query(method, status):
-        request = urllib.request.Request(url, method=method, headers={'Accept':'application/json','Authorization':service})
-        try:
-            response = urllib.request.urlopen(request,timeout=10)
-        except urllib.error.HTTPError as error:
-            response = error
-        with response:
-            assert response.status == status and not response.headers.get('Set-Cookie'), response.status
-            if status == 200:
-                assert [row['id'] for row in json.load(response)['data']] == [1]
-
-    query('GET',200)
-    query('POST',403)
-    page = browser.new_page(is_mobile=True,has_touch=True,viewport={'width':390,'height':844})
-    try:
-        page.goto(f'http://localhost:{peer}/up')
-        def fetch(method):
-            return page.evaluate("""async ([url,token,method]) => {
-                const response = await fetch(url,{method,credentials:'omit',headers:{
-                    Authorization:token,Accept:'application/json'
-                }})
-                return [response.status,response.ok ? (await response.json()).data.map(row=>row.id) : []]
-            }""",[url,mobile,method])
-        assert fetch('GET') == [200,[item]]
-        assert fetch('POST') == [403,[]]
-        client.call(grant,'DELETE',expected=204)
-        query('GET',403)
-        assert fetch('GET') == [200,[item]]
-        with sqlite3.connect(db) as connection:
-            assert connection.execute("DELETE FROM personal_access_tokens WHERE id IN (?,?)",
-                                      (mobile_id,service_id)).rowcount == 2
-        query('GET',401)
-        assert fetch('GET') == [401,[]]
-    finally:
-        page.close()
-    print('Shop independent service and mobile Chromium scope, role removal and revocation PASS')
 
 
 def shop_http(root, binary, env, db, call):
@@ -121,7 +53,7 @@ def shop_http(root, binary, env, db, call):
         for key,title in [('inventory-page','Inventory'),('restock-widget','Restock')]:
             block,=client.call('schemas/'+key)['data']['blocks']
             assert block==dict(type='text',title=title,body=title+' custom content'),block
-        assert menu['low-stock']['group'] == menu['products']['group'] == '商城'
+        assert menu['low-stock']['group'] == menu['products']['group'] == '扩展示例'
 
         def low_stock():
             return client.call('schemas/low-stock')['data']['blocks'][0]['value']
@@ -235,45 +167,17 @@ def shop_http(root, binary, env, db, call):
         for key in [cups,bowls,kitchen]:
             client.call(f'shop-catalog/{key}','DELETE',dict(versions={str(key):1 if key==kitchen else 2}))
         if '--typescript' in sys.argv:
+            from blog_tokens import verify_tokens
             from typescript import verify
-            from playwright.sync_api import expect, sync_playwright
-            with sync_playwright() as pw:
-                browser=pw.chromium.launch()
-                try:
-                    page=browser.new_page(locale='en-US',viewport=dict(width=1440,height=900))
-                    base=f'http://localhost:{port}/admin'
-                    page.goto(base+'?locale=en')
-                    page.locator('[autocomplete=username]').fill('admin@example.test')
-                    page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
-                    page.keyboard.press('Enter')
-                    expect(page.locator('.last-login a').first).to_be_visible()
-                    page.goto(base+'/products?locale=en&edit=new')
-                    page.locator('#title').fill('Shop browser')
-                    page.locator('#stock').fill('17')
-                    page.locator('[data-child="variants"]').get_by_role('button',name='Add row').click()
-                    page.locator('#variants_0_sku').fill('Box')
-                    page.locator('#variants_0_price').fill('12')
-                    with page.expect_response('**/products') as created:
-                        page.locator('.editor-actions button[type=submit]').click()
-                    assert created.value.status==201,created.value.text()
-                    # 保存后独立页会跳转。通过列表核对持久化并取回新主键。
-                    saved,=client.call('products?search=Shop%20browser')['data']
-                    assert saved['title']=='Shop browser' and saved['stock']==17
-                    item=saved['id']
-                    with replica(binary,root,dict(env,APP_HOST='127.0.0.1',APP_ENV='local')) as peer:
-                        token_clients(browser,peer,db,client,call,item)
-                        verify(Path(os.environ['ADMIN_CLIENT_DIR']),peer,call('admin:openapi').encode(),
-                               'shop_client.mts',item)
-                    page.goto(base+f'/products?locale=en&edit={item}')
-                    expect(page.locator('#title')).to_have_value('Shop client')
-                    expect(page.locator('#stock')).to_have_value('23')
-                    expect(page.locator('#variants_0_sku')).to_have_value('Bundle')
-                    expect(page.locator('#variants_0_price')).to_have_value('25')
-                    client.call(f'products/{item}','DELETE',dict(versions={str(item):3}))
-                    client.call(f'products/{item}/force','DELETE',dict(versions={str(item):4}))
-                    print('Shop browser create, independent client edit and browser read back PASS')
-                finally:
-                    browser.close()
+            from playwright.sync_api import sync_playwright
+            with replica(binary,root,dict(env,APP_HOST='127.0.0.1',APP_ENV='local')) as peer:
+                verify(Path(os.environ['ADMIN_CLIENT_DIR']),peer,call('admin:openapi').encode(),'shop_client.mts')
+                with sync_playwright() as pw:
+                    browser=pw.chromium.launch()
+                    try:
+                        verify_tokens(browser,peer,db,client,call)
+                    finally:
+                        browser.close()
             assert client.call('products')['meta']['total']==0
         print('Shop custom parent, scoped selection, forged ID, filter and cycle protection PASS')
         print('Shop multi-image and portrait limits, reuse, removal and release PASS')
@@ -310,10 +214,10 @@ def make_components(root,src,call):
         source=file.read_text()
         if kind!='action':
             source=source.replace('请按当前用户的数据范围加载区块内容。',name+' custom content')
-        file.write_text(source+'\n// 商城保留定制\n')
+        file.write_text(source+'\n// 扩展示例保留定制\n')
         after={p:p.read_bytes() for p in src.rglob('*.rs')}
         conflict=call(*args,'--dry-run')
-        assert '冲突' in conflict and '商城保留定制' not in conflict
+        assert '冲突' in conflict and '扩展示例保留定制' not in conflict
         call(*args,fail=True)
         assert after=={p:p.read_bytes() for p in src.rglob('*.rs')}
     call('make:admin-page','Warehouse')
@@ -398,6 +302,14 @@ def run(root, binary):
         assert manifest.read_bytes() == installed
         call('install:api','--without-migration-prompt','--no-interaction')
         assert 'User, sanctum' in (root / 'config/auth.rs').read_text()
+        if '--typescript' in sys.argv:
+            # 只在已解包的临时应用授权文章。正式资源和第三方模块均不自动开放令牌。
+            blog = root / 'modules/blog/src/admin/resources/articles.rs'
+            assert blog.resolve().is_relative_to(root.resolve())
+            source = blog.read_text()
+            anchor = 'impl Resource for Articles {'
+            assert source.count(anchor) == 1 and 'const BEARER:' not in source
+            blog.write_text(source.replace(anchor,anchor+'\n    const BEARER: bool = true;'))
         (src / 'models/product.rs').write_text('''use openrust::model::model;
 
 #[model(fillable = ["title", "stock"])]

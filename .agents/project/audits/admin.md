@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 业务模块验收边界与令牌隔离 {#blog-token}
+
+- 以 `95d452003` 的宿主和资源为基线。通用场景以 Blog 和 Forum 为准。`tests/admin/relations.py`、`relations_client.mts` 已覆盖浏览器增、另一个进程读改、内置页读回、版本冲突和子项 ID。补查软删除立即 404、回收站主键、恢复后引用编号不变。原 [Shop 双端](#shop-clients) 和[令牌](#shop-token)记录保留作历史。
+- 将独立服务和移动浏览器回归迁至 `tests/admin/blog_tokens.py`。在生成的临时宿主装配 `install:api`，只为已解包的文章资源设置 `BEARER`。另一个进程核对两位作者列表、拒写、角色撤销和令牌撤销。未向正式业务模块默认开放令牌。Shop 只保留第三方生成、编译与发现、定制冲突、自定义投影和动作、非标准列与多态类型、媒体约束、跨模块引用、扩展挂载和清理验证，不再重复浏览器与通用 CRUD 往返。
+- 构建守卫执行 `tests/admin/modules.py <界面> --compile --typescript`、`tests/admin/relations.py <界面> --api-binary <纯 API>`（四档宽度）、`--final-checks`，均退出 0。日志 `target/tmp/admin-relations/{modules135,dual135,b135-strict}.log`。本批为 SQLite 与回环 HTTP，触屏使用 Chromium 模拟，未核对实体设备、外网 HTTPS 或实际用户现场。
+
 ## 2026-12-20 资源 CSV、导入模板与预检 {#resource-csv}
 
 - API.04、07.03、S15，`2906fc758`。复用资源 `import` 和 `export`、字段与行授权、筛选排序、表单准备和整批事务。按 [rust-csv](https://github.com/BurntSushi/rust-csv) 处理 UTF-8、双引号、逗号与换行，`csv` 和 `csv-core` 仅随工作表功能引入。参照 [OWASP 表格公式风险说明](https://owasp.org/www-community/attacks/CSV_Injection) 在导出危险文本前加单引号。CSV 客户端重新保存可能改变内容，不承诺跨软件的公式保护或文本无损往返。精确保留文本使用 XLSX。
