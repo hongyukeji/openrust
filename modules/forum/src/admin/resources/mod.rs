@@ -1,3 +1,5 @@
+mod reports;
+openrust_admin::register_resource!(reports::Reports);
 mod replies;
 openrust_admin::register_resource!(replies::Replies);
 mod boards;

@@ -1,4 +1,5 @@
 // 现场复用两个 HTTP 进程中的成员、管理员及跨版迁移后的主题。
+import {reports} from './reports.mjs'
 import {signIn} from '../../../tests/admin/blog_session.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
@@ -9,7 +10,8 @@ const browser=await chromium.launch()
 const errors=[]
 try{
     const guest=await browser.newPage({locale:'en-US',javaScriptEnabled:false,viewport:{width:390,height:844}})
-    const {send}=await signIn(browser,errors,origin,'admin@example.test',1280)
+    const reader=await signIn(browser,errors,origin,'admin@example.test',390)
+    const {send}=reader
     const writer=await signIn(browser,errors,replica,'editor@example.test',1280)
     const find=async(page,site,path,status=200)=>{
         const r=await page.goto(site+'/forum'+path+(path.includes('?')?'&':'?')+'locale=en')
@@ -107,6 +109,7 @@ try{
     await find(guest,origin,url)
     await find(guest,origin,url+'?after=-1',422)
     await find(guest,origin,'?page=0',422)
+    await reports({browser,errors,origin,replica,writer,reader,send,guest,draft,find})
     assert.deepEqual(errors,[])
     console.log('Nested boards, membership, moved and locked topics, closure, two replicas and script-free reading PASS')
 }finally{await browser.close()}

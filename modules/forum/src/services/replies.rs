@@ -43,16 +43,29 @@ pub(crate) async fn page(id: i64, member: bool, after: i64) -> Result<Vec<Value>
         .await?
         .ok_or(HttpError::NotFound)?;
     super::directory::path(topic.try_get("board_id")?, member, false).await?;
-    let mut items = entries(id, member, after).await?;
+    let mut items = entries(id, member, after, None).await?;
     items.truncate(30);
     Ok(items)
 }
 
-pub(super) async fn entries(id: i64, member: bool, after: i64) -> Result<Vec<Value>, HttpError> {
+pub(super) async fn entries(
+    id: i64,
+    member: bool,
+    after: i64,
+    reader: Option<i64>,
+) -> Result<Vec<Value>, HttpError> {
     let mut items = vec![];
     for row in replies::page(id, member, after).await? {
-        items.push(json!({"floor":row.try_get::<i64>("floor")?,"quoted_floor":row.try_get::<Option<i64>>("quoted_floor")?,
-           "content":row.try_get::<String>("content")?,"created_at":row.try_get::<String>("created_at")?}));
+        let mut item = json!({
+            "floor":row.try_get::<i64>("floor")?,
+            "quoted_floor":row.try_get::<Option<i64>>("quoted_floor")?,
+            "content":row.try_get::<String>("content")?,
+            "created_at":row.try_get::<String>("created_at")?,
+        });
+        if let Some(id) = reader {
+            item["reportable"] = (id != row.try_get::<i64>("author_id")?).into();
+        }
+        items.push(item);
     }
     Ok(items)
 }
@@ -62,28 +75,7 @@ pub(crate) async fn create(
     author: i64,
     reply: Reply<'_>,
 ) -> Result<(i64, bool), HttpError> {
-    let db = Db::connection(None)?;
-    let mut tx = db.begin().await?;
-    // SQLite 没有行级锁，先取得写事务，避免并发读后升级竞争。
-    if db.get_driver_name() == "sqlite" {
-        tx.table("forum_topics")
-            .where_raw("1 = 0", vec![])
-            .update(Values::new().set("id", 0_i64))
-            .await?;
-    }
-    let result = tx
-        .scope(async |tx| Ok(append(tx, id, author, reply).await))
-        .await?;
-    match result {
-        Ok(result) => {
-            tx.commit().await?;
-            Ok(result)
-        }
-        Err(error) => {
-            tx.rollback().await?;
-            Err(error)
-        }
-    }
+    super::write(async |tx| append(tx, id, author, reply).await).await
 }
 
 async fn append(

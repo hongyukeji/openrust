@@ -39,10 +39,10 @@
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| FORUM-01.12 | 举报提交去重 | 待开发 | 待实现后验证。 |
-| FORUM-01.13 | 受理与驳回 | 待开发 | 待实现后验证。 |
-| FORUM-01.14 | 转处置 | 待开发 | 待实现后验证。 |
-| FORUM-01.15 | 结案与处罚追踪 | 待开发 | 待实现后验证。 |
+| FORUM-01.12 | 举报提交去重 | 功能通过 | [`b7f46c11d` 实测](admin.md#forum-reports) |
+| FORUM-01.13 | 受理与驳回 | 功能通过 | [`b7f46c11d` 实测](admin.md#forum-reports) |
+| FORUM-01.14 | 转处置 | 功能通过 | [`b7f46c11d` 实测](admin.md#forum-reports) |
+| FORUM-01.15 | 结案与处罚追踪 | 功能通过 | [`b7f46c11d` 实测](admin.md#forum-reports) |
 
 ### [FORUM-01 前台](../plans/forum.md#forum-01-16)
 

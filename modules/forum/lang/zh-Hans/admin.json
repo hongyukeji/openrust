@@ -126,5 +126,67 @@
         "label": "恢复显示"
       }
     }
+  },
+  "reports": {
+    "label": "举报处理",
+    "fields": {
+      "id": "编号",
+      "revision": "版本",
+      "topic_id": "主题编号",
+      "floor": "楼层（0 为主题）",
+      "board_id": "举报时版块",
+      "reporter_id": "举报人",
+      "author_id": "原作者",
+      "reason": "举报理由",
+      "evidence": "举报时正文",
+      "state": "进度",
+      "reviewer_id": "处理人",
+      "decision": "处理说明",
+      "created_at": "提交时间",
+      "resolved_at": "结案时间"
+    },
+    "options": {
+      "state": {
+        "pending": "待受理",
+        "accepted": "已受理",
+        "topic_review": "待处置主题",
+        "reply_review": "待处置回复",
+        "topic_locked": "已锁帖",
+        "reply_hidden": "已隐藏回复",
+        "dismissed": "已驳回"
+      }
+    },
+    "actions": {
+      "accept": {
+        "label": "受理",
+        "fields": {
+          "decision": "处理说明"
+        }
+      },
+      "refer": {
+        "label": "转处置",
+        "fields": {
+          "decision": "处理说明"
+        }
+      },
+      "dismiss": {
+        "label": "驳回",
+        "fields": {
+          "decision": "处理说明"
+        }
+      },
+      "close_topic": {
+        "label": "锁帖结案",
+        "fields": {
+          "decision": "处理说明"
+        }
+      },
+      "close_reply": {
+        "label": "隐藏回复并结案",
+        "fields": {
+          "decision": "处理说明"
+        }
+      }
+    }
   }
 }

@@ -34,10 +34,8 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
 
 pub(crate) fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let author = openrust::auth::user_id(request)
+        let author = super::reports::reader(request)
             .await?
-            .and_then(|(id, _)| id.as_i64())
-            .filter(|id| *id > 0)
             .ok_or_else(|| openrust::abort(401))?;
         let id = topic(request)?;
         let data = request

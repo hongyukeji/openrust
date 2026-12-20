@@ -46,7 +46,7 @@ pub(crate) async fn topics(board: i64, member: bool, before: i64) -> DatabaseRes
 
 pub(crate) async fn topic(id: i64, member: bool) -> DatabaseResult<Option<Row>> {
     super::replies::readable(member)?
-        .select(["id", "title", "content", "board_id", "state"])
+        .select(["id", "title", "content", "board_id", "state", "author_id"])
         .r#where("id", "=", id)
         .first_row()
         .await

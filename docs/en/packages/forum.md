@@ -19,3 +19,11 @@ Enable `locked` in the board editor to keep the board readable while rejecting n
 ## Topic replies {#replies}
 
 The Web endpoints `GET /forum/topics/{topic}/replies?after=0` and `POST /forum/topics/{topic}/replies` share the application session. Public boards accept guest reads. Members can read members-only boards and post with a CSRF token. Send `content`, a stable `request_id` of 16 to 64 lowercase ASCII letters, digits or hyphens, and an optional `quoted_floor`. The first write returns 201. Repeating the same request as the same author in the same topic returns 200 with the original floor. Reusing the ID with different content returns 409. Read up to 30 visible replies per page. Continue after the last floor. Moderators with `forum.reply.hide` or `forum.reply.show_reply` can hide or restore a reply within their assigned boards. Hidden floors stay reserved.
+
+## Report and review content {#reports}
+
+After upgrading, run `./artisan module:migrate Forum --force`. Signed-in members can expand Report on a topic or reply and enter a reason of 1–500 characters. The form sends the CSRF token and `reason` to `POST /forum/topics/{topic}/reports/{floor}`. Floor 0 identifies the topic. The first report saves the original board and text. Repeating the same reason for the same target creates no additional case. Changing the reason returns 409. Members cannot report their own or inaccessible content.
+
+Open `/admin/forum-reports` to search reasons or filter by the original board, topic or progress. Reviewers need a moderator grant on the current board, `forum.report.view_any` and `forum.report.view`. Neither the reporter nor the author can review their own case. After a move only moderators of the destination board can handle it.
+
+Grant actions under `forum.report.` individually. Use `accept` then `refer`, or `dismiss` before closure. Each action takes the current record version and a `decision`. Closing with `close_topic` requires the list, view and lock abilities under `forum.moderation`. Closing with `close_reply` requires the list, view and hide abilities under `forum.reply`. If the target version changed, closure returns 409. Review the current content before proceeding. The case records the final reviewer, decision, outcome and time.

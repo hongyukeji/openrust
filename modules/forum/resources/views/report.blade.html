@@ -1,0 +1,8 @@
+<details class="report">
+    <summary>{{ $labels['report'] }}</summary>
+    <form method="post" action="{{ request()->getBaseUrl() }}{{ route('forum.reports', ['topic' => $id, 'floor' => $floor], false) }}">
+        @csrf
+        <label>{{ $labels['reason'] }}<textarea name="reason" maxlength="500" required></textarea></label>
+        <button type="submit">{{ $labels['report'] }}</button>
+    </form>
+</details>

@@ -338,6 +338,21 @@ fn verify(driver: &'static str) {
         &["view_any", "view", "hide", "show_reply"],
         &[2, 3],
     );
+    grant(
+        &mut admin,
+        "Report reviewers",
+        "forum.report",
+        &[
+            "view_any",
+            "view",
+            "accept",
+            "refer",
+            "dismiss",
+            "close_topic",
+            "close_reply",
+        ],
+        &[2, 3, 4],
+    );
     let mut alice = Session::login(&first, "alice");
     let mut bob = Session::login(&second, "bob");
     let mut writer = Session::login(&second, "editor");
@@ -523,6 +538,9 @@ fn verify(driver: &'static str) {
         version(target, 4),
         409,
     );
+    if driver == "sqlite" {
+        host.db.fixture_schema("CREATE TRIGGER reject_case BEFORE UPDATE OF decision ON forum_reports WHEN NEW.decision='Rollback' BEGIN SELECT RAISE(ABORT,'fixture failure'); END");
+    }
     // 三种分页均插入恰好多一条的可见记录，另有关闭版、草稿和隐藏楼层。
     host.db
         .fixture_write("INSERT INTO forum_boards(id,name) VALUES (1000,'Members')");
@@ -566,12 +584,35 @@ fn verify(driver: &'static str) {
         run(
             Command::new("node")
                 .current_dir(source())
+                .env("FORUM_TEST_DRIVER", driver)
                 .arg("modules/forum/tests/directory.mjs")
                 .arg(format!("http://{}", first.address))
                 .arg(format!("http://{}", second.address)),
             100
         )
         .success()
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT state FROM forum_reports ORDER BY id"),
+        ["topic_locked", "reply_hidden", "dismissed", "dismissed"]
+    );
+    let report = "2026_12_21_020008_create_forum_reports";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{report}')"));
+    host.artisan(
+        &binary,
+        &[
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{report}.rs"),
+        ],
+    );
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{report}'"
+        )),
+        ["0"]
     );
     // 回滚只涉及锁定列，旧版块必须保留，重装后未锁定。
     host.db

@@ -2,7 +2,7 @@
 
 [独立子项与验收条件](#items) · [四模块进度](../todo.md#module-progress)
 
-2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)，继续补举报与处置。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。继续 FORUM-02～05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
 
 ## 模块交付
 
@@ -72,10 +72,10 @@
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| FORUM-01.12 | 举报提交去重 | P1 | 待开发 | FORUM-01 B09 | R4 | FORUM-01.09 | B06～09、授权 | `services/` | 版主 |
-| FORUM-01.13 | 受理与驳回 | P1 | 待开发 | FORUM-01 B09 | R4 | FORUM-01.09 | B06～09、授权 | `services/` | 版主 |
-| FORUM-01.14 | 转处置 | P1 | 待开发 | FORUM-01 B09 | R4 | FORUM-01.09 | B06～09、授权 | `services/` | 版主 |
-| FORUM-01.15 | 结案与处罚追踪 | P1 | 待开发 | FORUM-01 B09 | R4 | FORUM-01.09 | B06～09、授权 | `services/` | 版主 |
+| FORUM-01.12 | 举报提交去重 | P1 | 功能通过 | FORUM-01 B09 | R4 | FORUM-01.09 FORUM-01.16 | B06～09、授权、双副本迁版 | `services/reports.rs`、`admin/resources/reports.rs` | 会员 |
+| FORUM-01.13 | 受理与驳回 | P1 | 功能通过 | FORUM-01 B09 | R4 | FORUM-01.12 | B06～09、授权、双副本迁版 | `services/reports.rs`、`admin/resources/reports.rs` | 版主 |
+| FORUM-01.14 | 转处置 | P1 | 功能通过 | FORUM-01 B09 | R4 | FORUM-01.13 | B06～09、授权、双副本迁版 | `services/reports.rs`、`admin/resources/reports.rs` | 版主 |
+| FORUM-01.15 | 结案与处罚追踪 | P1 | 功能通过 | FORUM-01 B09 | R4 | FORUM-01.14 | B06～09、授权、双副本迁版 | `services/reports.rs`、`admin/resources/reports.rs` | 版主 |
 
 ### FORUM-01 前台 {#forum-01-16}
 

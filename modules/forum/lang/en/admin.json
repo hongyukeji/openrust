@@ -126,5 +126,67 @@
         "label": "Show reply"
       }
     }
+  },
+  "reports": {
+    "label": "Reports",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "topic_id": "Topic ID",
+      "floor": "Floor (0 for topic)",
+      "board_id": "Reported board",
+      "reporter_id": "Reporter",
+      "author_id": "Author",
+      "reason": "Reason",
+      "evidence": "Reported content",
+      "state": "Progress",
+      "reviewer_id": "Reviewer",
+      "decision": "Decision",
+      "created_at": "Submitted",
+      "resolved_at": "Closed"
+    },
+    "options": {
+      "state": {
+        "pending": "Pending",
+        "accepted": "Accepted",
+        "topic_review": "Topic under review",
+        "reply_review": "Reply under review",
+        "topic_locked": "Topic locked",
+        "reply_hidden": "Reply hidden",
+        "dismissed": "Dismissed"
+      }
+    },
+    "actions": {
+      "accept": {
+        "label": "Accept",
+        "fields": {
+          "decision": "Decision"
+        }
+      },
+      "refer": {
+        "label": "Refer",
+        "fields": {
+          "decision": "Decision"
+        }
+      },
+      "dismiss": {
+        "label": "Dismiss",
+        "fields": {
+          "decision": "Decision"
+        }
+      },
+      "close_topic": {
+        "label": "Lock and close",
+        "fields": {
+          "decision": "Decision"
+        }
+      },
+      "close_reply": {
+        "label": "Hide reply and close",
+        "fields": {
+          "decision": "Decision"
+        }
+      }
+    }
   }
 }

@@ -48,13 +48,15 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
 
 pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let member = openrust::auth::user_id(request).await?.is_some();
-        let data = directory::thread(
+        let reader = super::reports::reader(request).await?;
+        let mut data = directory::thread(
             super::replies::topic(request)?,
-            member,
+            reader,
             cursor(request, "after")?,
         )
         .await?;
+        data["reported"] =
+            (reader.is_some() && request.query(Some("reported"))?.is_some_and(|v| v == "1")).into();
         Ok(Response::view(
             StatusCode::OK,
             view("forum::topic", data),

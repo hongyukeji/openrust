@@ -38,7 +38,7 @@ fn labels() -> Result<Value, HttpError> {
     let mut data = json!({});
     for name in [
         "home", "boards", "threads", "locked", "empty", "more", "replies", "previous", "quote",
-        "first",
+        "first", "report", "reason", "received",
     ] {
         data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
     }
@@ -79,12 +79,13 @@ pub(crate) async fn browse(
     )
 }
 
-pub(crate) async fn thread(id: i64, member: bool, after: i64) -> Result<Value, HttpError> {
+pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<Value, HttpError> {
+    let member = reader.is_some();
     let row = directory::topic(id, member)
         .await?
         .ok_or(HttpError::NotFound)?;
     let (trail, locked) = path(row.try_get("board_id")?, member, false).await?;
-    let mut items = super::replies::entries(id, member, after).await?;
+    let mut items = super::replies::entries(id, member, after, reader).await?;
     let next = if items.len() > 30 {
         items.truncate(30);
         items[29]["floor"]
@@ -96,6 +97,6 @@ pub(crate) async fn thread(id: i64, member: bool, after: i64) -> Result<Value, H
     Ok(
         json!({"labels":labels()?,"trail":trail,"id":id,"heading":row.try_get::<String>("title")?,
         "content":row.try_get::<String>("content")?,"locked":locked||row.try_get::<String>("state")?=="locked",
-        "replies":items,"next":next,"after":after}),
+        "signed_in":member,"reportable":member && reader!=Some(row.try_get::<i64>("author_id")?),"replies":items,"next":next,"after":after}),
     )
 }

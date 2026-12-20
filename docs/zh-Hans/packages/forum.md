@@ -19,3 +19,11 @@
 ## 主题回复 {#replies}
 
 网页接口 `GET /forum/topics/{topic}/replies?after=0` 和 `POST /forum/topics/{topic}/replies` 共用应用会话。访客可读公开版，会员可读会员版并携带 CSRF 令牌回复。提交 `content`、稳定的 `request_id`（16 至 64 个小写英文字母、数字或连字符）和可选的 `quoted_floor`。首次写入返回 201，同一作者在同一主题重复相同请求返回 200 和原楼层，复用标识但更换内容返回 409。每次最多读取 30 条可见回复，使用最后一个楼层号继续。版主按实际授权版块使用 `forum.reply.hide` 和 `forum.reply.show_reply` 隐藏或恢复回复，隐藏后保留楼层号。
+
+## 举报与处理 {#reports}
+
+更新后执行 `./artisan module:migrate Forum --force`。登录会员在主题或楼层展开“举报”，提交 1～500 字的理由。表单向 `POST /forum/topics/{topic}/reports/{floor}` 提交 CSRF 令牌和 `reason`。楼层 0 代表主题。首次提交保留当时的正文和版块。对同一对象重复提交相同理由不会新增记录，更改理由返回 409。不能举报自己的内容或看不到的楼层。
+
+在 `/admin/forum-reports` 使用理由搜索，按举报时的版块、主题或进度筛选。版主需要当前版块授权、`forum.report.view_any` 和 `forum.report.view`，举报人和原作者不能处理自己的案件。迁版后由新版块的版主负责。
+
+按职责分配 `forum.report.accept`、`refer`、`dismiss`、`close_topic`、`close_reply`（后四项也使用 `forum.report.` 前缀）。受理后转处置，或在结案前驳回。每步提交当前版本和 `decision`。锁帖结案另需 `forum.moderation` 的列表、查看和锁帖权限，隐藏回复结案另需 `forum.reply` 的列表、查看和隐藏权限。目标版本变化时结案返回 409，请复核后处理。结案保留处理人、说明、结果和时间。

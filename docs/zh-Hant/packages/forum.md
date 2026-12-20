@@ -19,3 +19,11 @@
 ## 主題回覆 {#replies}
 
 網頁介面 `GET /forum/topics/{topic}/replies?after=0` 與 `POST /forum/topics/{topic}/replies` 共用應用程式工作階段。訪客可讀公開版，會員可讀會員版並攜帶 CSRF 權杖回覆。提交 `content`、穩定的 `request_id`（16 至 64 個小寫英文字母、數字或連字號）和選填的 `quoted_floor`。首次寫入回傳 201，同一作者在同一主題重複相同請求回傳 200 和原樓層，重用識別碼但更換內容回傳 409。每次最多讀取 30 筆可見回覆，使用最後一個樓層號繼續。版主依實際授權版面使用 `forum.reply.hide` 和 `forum.reply.show_reply` 隱藏或恢復回覆，隱藏後保留樓層號。
+
+## 檢舉與處理 {#reports}
+
+更新後執行 `./artisan module:migrate Forum --force`。登入會員在主題或樓層展開「檢舉」，提交 1～500 字的理由。表單向 `POST /forum/topics/{topic}/reports/{floor}` 提交 CSRF 權杖和 `reason`。樓層 0 代表主題。首次提交保留當時的內文與版塊。對同一物件重複提交相同理由不會新增紀錄，更改理由回傳 409。不能檢舉自己的內容或看不到的樓層。
+
+在 `/admin/forum-reports` 使用理由搜尋，按檢舉時的版塊、主題或進度篩選。版主需要目前版塊授權、`forum.report.view_any` 和 `forum.report.view`，檢舉人和原作者不能處理自己的案件。移動主題後由新版塊的版主負責。
+
+按職責分配 `forum.report.accept`、`refer`、`dismiss`、`close_topic`、`close_reply`（後四項也使用 `forum.report.` 前綴）。受理後轉處置，或在結案前駁回。每步提交目前版本和 `decision`。鎖文結案另需 `forum.moderation` 的列表、查看和鎖文權限，隱藏回覆結案另需 `forum.reply` 的列表、查看和隱藏權限。目標版本改變時結案回傳 409，請複核後處理。結案保留處理人、說明、結果和時間。

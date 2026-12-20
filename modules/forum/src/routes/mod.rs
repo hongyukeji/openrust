@@ -2,6 +2,12 @@ use crate::http::controllers::{replies, topics};
 use openrust::routing::Router;
 
 pub(crate) fn web(route: &mut Router) {
+    route
+        .post(
+            "/forum/topics/{topic}/reports/{floor}",
+            crate::http::controllers::reports::store,
+        )
+        .name("forum.reports");
     route.get("/forum", topics::index).name("forum.index");
     route
         .get("/forum/boards/{board}", topics::index)

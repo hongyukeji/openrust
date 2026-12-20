@@ -30,7 +30,13 @@ pub(crate) async fn page(id: i64, member: bool, after: i64) -> DatabaseResult<Ve
     let mut topics = readable(member)?.select(["id"]);
     Db::table("forum_replies")?
         .use_write_connection()
-        .select(["floor", "quoted_floor", "content", "created_at"])
+        .select([
+            "floor",
+            "quoted_floor",
+            "content",
+            "created_at",
+            "author_id",
+        ])
         .r#where("topic_id", "=", id)
         .where_in_sub("topic_id", &mut topics)?
         .r#where("state", "=", "visible")

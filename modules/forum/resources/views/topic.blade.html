@@ -1,6 +1,12 @@
 @include('forum::header')
 <main>
-    <article><p>{{ $content }}</p></article>
+    @if ($reported)<p role="status">{{ $labels['received'] }}</p>@endif
+    <article>
+        <p>{{ $content }}</p>
+        @if ($reportable)
+            @include('forum::report', ['floor' => 0])
+        @endif
+    </article>
     <section id="replies">
         <h2>{{ $labels['replies'] }}</h2>
         @foreach ($replies as $reply)
@@ -9,6 +15,11 @@
             @if ($reply['quoted_floor'])<span>{{ $labels['quote'] }} #{{ $reply['quoted_floor'] }}</span>@endif
             <p>{{ $reply['content'] }}</p>
             <time>{{ $reply['created_at'] }}</time>
+            @if ($signed_in)
+                @if ($reply['reportable'])
+                    @include('forum::report', ['floor' => $reply['floor']])
+                @endif
+            @endif
         </article>
         @endforeach
         @if ($after)<a href="?after=0#replies">{{ $labels['first'] }}</a>@endif

@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-01.12～15 论坛举报与结案 {#forum-reports}
+
+基线 `b7f46c11d` 加本批，保留 `fedec6b0f` 的会话前缀。参考 [Discourse 版主举报审核](https://meta.discourse.org/t/understanding-post-flags-in-discourse/275)与本仓 Blog 举报。复用会话、CSRF、Blade、Admin 资源、动作授权、审计及版本控制。版块和正文快照保留在 `forum_reports`，升级执行 `./artisan module:migrate Forum --force`。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 双 HTTP 进程，另两条夹具保护，5 项全过。三库均核对四条案件结果、回滚本批迁移、重跑迁移。首次夹具反复登录触发 429，保留限流并让同一账号的请求复用登录会话。
+- 12 访客 401，作者自报、缺失或隐藏楼层 404，空白及 501 字理由 422。两个进程对同一目标并发同理由只生成一份，改理由 409。Chromium 390 像素会员展开楼层举报，提交并收到回执。13 非本版不可读，列表不含正文快照，版主窄屏详情可见受理动作，旧版本 409，待受理直接驳回成功。14 受理后移版，原版主详情和转处置均 404，新版主可以继续办理，原作者即使获授权也不可处理本案。
+- 15 SQLite 触发器拒绝案件写入时返回 500，锁帖和案件版本同时回滚。三库均确认锁帖成功，两个进程同时隐藏同一楼层仅一个 200，另一请求 409。核对处理人、快照、时间和前台隐藏，恢复后另一份旧举报结案 409，驳回后楼层仍可见。这里验证内容处置，账户禁言、封禁和申诉仍归 B10。
+- 桌面与窄屏各 44 个实际导航入口含举报处理页。另验 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_navigation sidebar_and_tabs -- --exact --nocapture`、嵌套验收包格式和严格 Clippy、全仓 `--final-checks`，三语内容、VitePress、两种站点路径锚点和桌面及窄屏五章，均退出 0。同步 `b30feb316` 的独立 OAuth 验收清单后复跑两套格式和严格检查（日志后缀 `235peer`）。日志 `target/tmp/admin-relations/{dev235,matrix235,nav235,nested-merged235,strict-merged235,docs235}.log`。尚未覆盖跨机、实体手机、真实站点和发布验收。
+
 ## 2026-12-21 FORUM-01.01、03、04、16 版块层级与主题阅读 {#forum-directory}
 
 基线 `0c33cd1c7` 加本批。参考 [Discourse 分区读写权限](https://meta.discourse.org/t/understanding-groups-and-category-permissions/87678)和 [Flarum 上级权限](https://github.com/flarum/tags/blob/master/src/Access/TagPolicy.php)。复用 Admin 树、版本和动作，Forum 按主库中的当前路径逐级验证可见性，只在实际版块检查版主资格与发帖锁。升级执行 `./artisan module:migrate Forum --force`。未新增依赖。

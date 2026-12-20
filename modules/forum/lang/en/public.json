@@ -8,5 +8,8 @@
   "replies": "Replies",
   "previous": "Previous",
   "first": "First replies",
-  "quote": "Reply to"
+  "quote": "Reply to",
+  "report": "Report",
+  "reason": "Reason",
+  "received": "Report received."
 }

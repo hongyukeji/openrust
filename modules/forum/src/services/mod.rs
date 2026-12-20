@@ -1,5 +1,6 @@
 pub(crate) mod directory;
 pub(crate) mod replies;
+pub(crate) mod reports;
 use crate::{policies, repositories};
 use openrust::{
     database::query::{Builder, Values},
@@ -136,4 +137,30 @@ pub(crate) async fn moderate(
         return Err(openrust::abort(409).into());
     }
     Ok(())
+}
+
+// 回复与举报复用同一个写事务边界，业务错误也必须回滚。
+async fn write<T>(
+    work: impl AsyncFnOnce(&mut openrust::database::Transaction) -> Result<T, HttpError>,
+) -> Result<T, HttpError> {
+    let db = Db::connection(None)?;
+    let mut tx = db.begin().await?;
+    // SQLite 没有行级锁，先取得写事务，避免并发读后升级竞争。
+    if db.get_driver_name() == "sqlite" {
+        tx.table("forum_topics")
+            .where_raw("1 = 0", vec![])
+            .update(Values::new().set("id", 0_i64))
+            .await?;
+    }
+    let result = tx.scope(async |tx| Ok(work(tx).await)).await?;
+    match result {
+        Ok(result) => {
+            tx.commit().await?;
+            Ok(result)
+        }
+        Err(error) => {
+            tx.rollback().await?;
+            Err(error)
+        }
+    }
 }

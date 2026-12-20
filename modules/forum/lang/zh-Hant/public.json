@@ -8,5 +8,8 @@
   "replies": "回覆",
   "previous": "上一頁",
   "first": "最早回覆",
-  "quote": "引用"
+  "quote": "引用",
+  "report": "檢舉",
+  "reason": "檢舉理由",
+  "received": "已收到檢舉。"
 }

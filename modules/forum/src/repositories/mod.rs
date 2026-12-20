@@ -1,5 +1,6 @@
 pub(crate) mod directory;
 pub(crate) mod replies;
+pub(crate) mod reports;
 use openrust::{
     database::{DatabaseResult, query::Builder},
     support::facades::Db,

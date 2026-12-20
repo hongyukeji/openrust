@@ -126,5 +126,67 @@
         "label": "恢復顯示"
       }
     }
+  },
+  "reports": {
+    "label": "檢舉處理",
+    "fields": {
+      "id": "編號",
+      "revision": "版本",
+      "topic_id": "主題編號",
+      "floor": "樓層（0 為主題）",
+      "board_id": "檢舉時版塊",
+      "reporter_id": "檢舉人",
+      "author_id": "原作者",
+      "reason": "檢舉理由",
+      "evidence": "檢舉時內文",
+      "state": "進度",
+      "reviewer_id": "處理人",
+      "decision": "處理說明",
+      "created_at": "提交時間",
+      "resolved_at": "結案時間"
+    },
+    "options": {
+      "state": {
+        "pending": "待受理",
+        "accepted": "已受理",
+        "topic_review": "待處置主題",
+        "reply_review": "待處置回覆",
+        "topic_locked": "已鎖文",
+        "reply_hidden": "已隱藏回覆",
+        "dismissed": "已駁回"
+      }
+    },
+    "actions": {
+      "accept": {
+        "label": "受理",
+        "fields": {
+          "decision": "處理說明"
+        }
+      },
+      "refer": {
+        "label": "轉處置",
+        "fields": {
+          "decision": "處理說明"
+        }
+      },
+      "dismiss": {
+        "label": "駁回",
+        "fields": {
+          "decision": "處理說明"
+        }
+      },
+      "close_topic": {
+        "label": "鎖文結案",
+        "fields": {
+          "decision": "處理說明"
+        }
+      },
+      "close_reply": {
+        "label": "隱藏回覆並結案",
+        "fields": {
+          "decision": "處理說明"
+        }
+      }
+    }
   }
 }
