@@ -73,7 +73,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
   - [中文候选输入保护](audits/admin.md#ime-edit)、[跨模块关联与反向引用](audits/admin.md#cross-module-select)、[表格选择](audits/admin.md#relation-picker)、[布尔和整数联动](audits/admin.md#typed-conditions)、[博客和论坛只读作者关联](audits/admin.md#resource-author)。
   - [主子表日期时间和日期区间](audits/admin.md#temporal-controls)、[编辑页动作和确认说明](audits/admin.md#action-display)、[金额、精度和百分比](audits/admin.md#decimal-controls)、[生成主键校验](audits/admin.md#generator-keys)、[代码、JSON、评分和动作表单联动](audits/admin.md#typed-editors)。
   - [批量动作与中途失败回滚](audits/admin.md#batch-edit-rollback)、[列表开关和只读权限](audits/admin.md#inline-switch)、[选色与品牌设置](audits/admin.md#color-input)、[主子表起止联动](audits/admin.md#linked-periods)。
-  - [自由标签、固定多选及有序键值](audits/admin.md#collection-fields)、[编辑只读摘要及动作放弃保护](audits/admin.md#edit-summary)、[逐列关键词交集](audits/admin.md#individual-search)、[生成搜索列](audits/admin.md#generated-search)、[分类与标签筛选](audits/admin.md#relation-filters)。
+  - [自由标签、固定多选及有序键值](audits/admin.md#collection-fields)、[编辑只读摘要及动作放弃保护](audits/admin.md#edit-summary)、[逐列关键词交集](audits/admin.md#individual-search)、[生成搜索列](audits/admin.md#generated-search)、[分类与标签筛选](audits/admin.md#relation-filters)、[树选、级联、图标与穿梭框](audits/admin.md#option-hierarchy)。
 - [ ] [ADMIN-00～10 管理后台扩展](plans/admin.md#当前交付清单) 用户现场验收未通过。R0～R2 按文章和 Shop 的实际消费继续验证完整业务流程。复核暗色、错误状态、不同角色和窄屏操作。
 - [ ] R3～R6 按[逐页规格](plans/admin-product.md#pages)补足团队授权、运营、审计、监控与工具。复核 32 个通用已有目标，补齐 14 个缺口。R7 用同一候选版本验六组空站操作、66 项规格、13 个原型场景和框架接入矩阵，回填[实测证据](audits/admin.md)。
 - [ ] [BLOG-01～05 博客模块](plans/blog.md) 已验[草稿修订](audits/admin.md#blog-history)。R4 继续验证 B01～05 的送审、退回、公开版本与可见性，覆盖定时发布、撤稿、评论、检索及恢复。

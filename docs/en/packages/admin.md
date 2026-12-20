@@ -853,6 +853,8 @@ For two date columns, use `Field::new("leaving_on", "Departure").kind(FieldType:
 
 Use `Field::new("keywords", "Keywords").tags(8).writable("nullable")` for free tags or `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])` for fixed choices. Both use an ordered array of unique strings. Use `.key_value(8)` for ordered pairs such as `[["lang","en"],["note",""]]`. Repeated keys fail validation even if their values differ. Use a related resource for database records.
 
+For two searchable lists, use `Field::new("formats", "Formats").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`. Move up to two items to the selected side. The API accepts the same array of unique keys as `multi_select()` and rejects unknown or duplicate keys.
+
 Choose a limit from 1 to 100. By default HTTP input is trimmed before validation and empty strings become `null`. Keys and tags must be non-empty, case-sensitive and at most 100 characters without surrounding whitespace or control characters. Pair values accept `null` or up to 500 characters. Use a text column. Compact JSON is limited to 16,000 bytes. HTTP and hooks use arrays directly. Excel cells hold JSON text. Omit a field to keep it, send `[]` to empty it, or `null` for a nullable column. Keep search, sorting and scalar filters off these fields.
 
 Use `Field::new("shade", "Color").color().writable("nullable")` for an RGB color in a seven-character column. Choose a color or type a value such as `#fF12ab`. The text keeps its original case. Clearing an optional color sends `null`. A required brand color cannot be cleared. The API rejects short codes and alpha channels.
@@ -903,6 +905,24 @@ const FIELDS: &[Field] = &[
 ```
 
 ## Radio buttons and checkboxes {#field-controls}
+
+Use `Field::new("glyph", "Icon").options(&[("roles", "Roles"), ("settings", "Settings")]).icon_picker().writable("nullable")` to pick a workspace icon. Users search by label. The form submits the option key or `null` when cleared. Declared keys without a matching icon use a generic symbol. The server rejects undeclared keys.
+
+Use `tree_select()` for a searchable tree or `cascader()` to choose one level at a time. Declare the fixed text options first, then pass pairs of child and parent keys. Every key without a parent is a root. The tree can have up to 32 levels. The registry rejects unknown keys, repeated parents for a child, cycles and dynamic dictionary bindings. Users can choose any node. Requests and stored records contain one option key, such as `design`. Use `RelationSelect` for choices that require record permissions.
+
+```rust
+use openrust_admin::Field;
+
+const CATALOG: Field = Field::new("catalog", "Catalog")
+    .options(&[("books", "Books"), ("art", "Art"), ("design", "Design")])
+    .tree_select(&[("art", "books"), ("design", "art")])
+    .writable("required");
+
+const MARKET: Field = Field::new("market", "Market")
+    .options(&[("cn", "China"), ("zj", "Zhejiang"), ("hz", "Hangzhou")])
+    .cascader(&[("zj", "cn"), ("hz", "zj")])
+    .writable("nullable");
+```
 
 Use `radio()` for a short set of fixed text choices. The form shows their translated labels and submits the original keys. Existing dictionaries can disable a choice without changing its stored value. Use `checkbox()` for a two-state boolean. A new record or child row starts unchecked. An unchecked box submits `false` when the form is saved.
 

@@ -27,6 +27,16 @@ impl Field {
         self
     }
 
+    /// 双栏选择固定选项，沿用多选的有序数组契约。
+    pub const fn transfer(
+        mut self,
+        max: u8,
+        choices: &'static [(&'static str, &'static str)],
+    ) -> Self {
+        self.control = Some(FieldControl::Transfer { max, choices });
+        self
+    }
+
     /// 有序键值对，按二元数组传输，保留重复键供服务端拒绝。
     pub const fn key_value(mut self, max: u8) -> Self {
         self.control = Some(FieldControl::KeyValue(max));
@@ -37,6 +47,7 @@ impl Field {
         match self.control? {
             FieldControl::Tags(max)
             | FieldControl::KeyValue(max)
+            | FieldControl::Transfer { max, .. }
             | FieldControl::MultiSelect { max, .. } => Some(max),
             _ => None,
         }
@@ -54,7 +65,10 @@ impl Field {
         {
             return false;
         }
-        if let Some(FieldControl::MultiSelect { choices, .. }) = self.control {
+        if let Some(
+            FieldControl::MultiSelect { choices, .. } | FieldControl::Transfer { choices, .. },
+        ) = self.control
+        {
             let mut keys = BTreeSet::new();
             return !choices.is_empty()
                 && choices.iter().all(|(key, label)| {
@@ -89,9 +103,10 @@ impl Field {
             valid_key(key)
                 && keys.insert(key)
                 && match self.control {
-                    Some(FieldControl::MultiSelect { choices, .. }) => {
-                        choices.iter().any(|(k, _)| *k == key)
-                    }
+                    Some(
+                        FieldControl::MultiSelect { choices, .. }
+                        | FieldControl::Transfer { choices, .. },
+                    ) => choices.iter().any(|(k, _)| *k == key),
                     _ => true,
                 }
         })

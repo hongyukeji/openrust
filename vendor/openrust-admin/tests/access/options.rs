@@ -141,6 +141,31 @@ fn incompatible_controls_fail_during_registration() {
                 5 => Field::new("data", "内容").json().sortable(),
                 6 => Field::new("size", "尺寸").slider(5, 5),
                 7 => Field::new("score", "评分").rating().kind(FieldType::Text),
+                9 => Field::new("node", "选项")
+                    .tree_select(&[("a", "b")])
+                    .writable("required"),
+                10 => Field::new("node", "选项")
+                    .options(&[("a", "甲"), ("b", "乙")])
+                    .cascader(&[("a", "b"), ("b", "a")])
+                    .writable("required"),
+                11 => Field::new("node", "选项")
+                    .options(&[("a", "甲"), ("b", "乙")])
+                    .tree_select(&[("a", "missing")])
+                    .writable("required"),
+                12 => Field::new("node", "选项")
+                    .options(&[("a", "甲"), ("b", "乙"), ("c", "丙")])
+                    .cascader(&[("a", "b"), ("a", "c")])
+                    .writable("required"),
+                13 => Field::new("node", "选项")
+                    .options(&[("a", "甲"), ("b", "乙")])
+                    .tree_select(&[("a", "a")])
+                    .writable("required"),
+                14 => Field::new("glyph", "图标")
+                    .icon_picker()
+                    .writable("nullable"),
+                15 => Field::new("glyph", "图标")
+                    .options(&[("roles", "角色")])
+                    .icon_picker(),
                 _ => Field::new("body", "代码").code().kind(FieldType::Boolean),
             },
         ];
@@ -159,6 +184,13 @@ fn incompatible_controls_fail_during_registration() {
         openrust_admin::register::<Invalid<6>>(&mut router),
         openrust_admin::register::<Invalid<7>>(&mut router),
         openrust_admin::register::<Invalid<8>>(&mut router),
+        openrust_admin::register::<Invalid<9>>(&mut router),
+        openrust_admin::register::<Invalid<10>>(&mut router),
+        openrust_admin::register::<Invalid<11>>(&mut router),
+        openrust_admin::register::<Invalid<12>>(&mut router),
+        openrust_admin::register::<Invalid<13>>(&mut router),
+        openrust_admin::register::<Invalid<14>>(&mut router),
+        openrust_admin::register::<Invalid<15>>(&mut router),
     ] {
         assert!(matches!(
             result,

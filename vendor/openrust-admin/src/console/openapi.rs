@@ -52,6 +52,14 @@ impl ArtisanCommand for Export {
 
 fn choices(field: &Field, schema: &mut Value) {
     if let Some(options) = field.options {
+        if matches!(
+            field.control,
+            Some(
+                FieldControl::TreeSelect(_) | FieldControl::Cascader(_) | FieldControl::IconPicker
+            )
+        ) {
+            schema["x-admin-control"] = json!(field.control);
+        }
         schema["enum"] = json!(options.iter().map(|(key, _)| key).collect::<Vec<_>>());
         schema["x-enum-labels"] = json!(options.iter().map(|(_, label)| label).collect::<Vec<_>>());
     }
@@ -174,7 +182,10 @@ pub(crate) fn field_schema<R: Resource>(
                     property["x-admin-unique-keys"] = json!(true);
                     json!({"type":"array","minItems":2,"maxItems":2,"prefixItems":[text,{"type":["string","null"],"maxLength":500}]})
                 }
-                Some(FieldControl::MultiSelect { choices, .. }) => {
+                Some(
+                    FieldControl::MultiSelect { choices, .. }
+                    | FieldControl::Transfer { choices, .. },
+                ) => {
                     json!({"type":"string","enum":choices.iter().map(|(key,_)|key).collect::<Vec<_>>(),"x-enum-labels":choices.iter().map(|(_,label)|label).collect::<Vec<_>>()})
                 }
                 _ => text,

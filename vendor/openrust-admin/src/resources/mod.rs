@@ -47,11 +47,18 @@ pub enum FieldType {
 #[serde(rename_all = "snake_case")]
 pub enum FieldControl {
     Radio,
+    IconPicker,
+    TreeSelect(&'static [(&'static str, &'static str)]),
+    Cascader(&'static [(&'static str, &'static str)]),
     Checkbox,
     Code,
     Json,
     Color,
     Tags(u8),
+    Transfer {
+        max: u8,
+        choices: &'static [(&'static str, &'static str)],
+    },
     MultiSelect {
         max: u8,
         choices: &'static [(&'static str, &'static str)],
@@ -85,10 +92,14 @@ impl FieldControl {
             Self::Decimal(n) | Self::Percent(n) | Self::Money { places: n, .. } => Some(n),
             Self::Checkbox
             | Self::Radio
+            | Self::IconPicker
+            | Self::TreeSelect(_)
+            | Self::Cascader(_)
             | Self::Code
             | Self::AfterOrEqual(_)
             | Self::Tags(_)
             | Self::KeyValue(_)
+            | Self::Transfer { .. }
             | Self::MultiSelect { .. }
             | Self::Color
             | Self::Json
@@ -170,6 +181,24 @@ impl Field {
     /// 为固定文本选项提供单选按钮组。
     pub const fn radio(mut self) -> Self {
         self.control = Some(FieldControl::Radio);
+        self
+    }
+
+    /// 从固定选项中选用工作区图标。只保存选项键，显示名称仍由资源提供。
+    pub const fn icon_picker(mut self) -> Self {
+        self.control = Some(FieldControl::IconPicker);
+        self
+    }
+
+    /// 固定选项树。每项为（子键，父键），未指定父键的选项在根层。
+    pub const fn tree_select(mut self, parents: &'static [(&'static str, &'static str)]) -> Self {
+        self.control = Some(FieldControl::TreeSelect(parents));
+        self
+    }
+
+    /// 逐层选择固定选项。任一层均可选，表单只提交当前节点的键。
+    pub const fn cascader(mut self, parents: &'static [(&'static str, &'static str)]) -> Self {
+        self.control = Some(FieldControl::Cascader(parents));
         self
     }
 
@@ -255,6 +284,7 @@ impl Field {
             match control {
                 FieldControl::Tags(_)
                 | FieldControl::KeyValue(_)
+                | FieldControl::Transfer { .. }
                 | FieldControl::MultiSelect { .. } => return self.valid_collection(),
                 FieldControl::AfterOrEqual(_) => {
                     return self.write_rules.is_some()
@@ -263,7 +293,41 @@ impl Field {
                         && self.initial.is_none()
                         && !self.only_when_required;
                 }
-                FieldControl::Radio if self.write_rules.is_none() || self.options.is_none() => {
+                FieldControl::TreeSelect(parents) | FieldControl::Cascader(parents) => {
+                    let Some(options) = self.options else {
+                        return false;
+                    };
+                    let nodes = options
+                        .iter()
+                        .map(|(name, _)| *name)
+                        .collect::<std::collections::BTreeSet<_>>();
+                    let mut links = BTreeMap::new();
+                    if self.write_rules.is_none()
+                        || parents.is_empty()
+                        || parents.iter().any(|&(child, parent)| {
+                            !nodes.contains(child)
+                                || !nodes.contains(parent)
+                                || links.insert(child, parent).is_some()
+                        })
+                    {
+                        return false;
+                    }
+                    // 限制深度并拒绝循环，客户端不需要修补有歧义的层级。
+                    for &child in links.keys() {
+                        let mut current = child;
+                        let mut depth = 1;
+                        while let Some(&parent) = links.get(current) {
+                            depth += 1;
+                            if depth > 32 {
+                                return false;
+                            }
+                            current = parent;
+                        }
+                    }
+                }
+                FieldControl::Radio | FieldControl::IconPicker
+                    if self.write_rules.is_none() || self.options.is_none() =>
+                {
                     return false;
                 }
                 FieldControl::Checkbox
@@ -273,7 +337,7 @@ impl Field {
                 {
                     return false;
                 }
-                FieldControl::Radio | FieldControl::Checkbox => {}
+                FieldControl::Radio | FieldControl::IconPicker | FieldControl::Checkbox => {}
                 FieldControl::Money { currency, .. }
                     if currency.len() != 3 || !currency.bytes().all(|b| b.is_ascii_uppercase()) =>
                 {
@@ -1201,6 +1265,10 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                     field.name == name
                         && name != "id"
                         && field.kind == FieldType::Text
+                        && !matches!(
+                            field.control,
+                            Some(FieldControl::TreeSelect(_) | FieldControl::Cascader(_))
+                        )
                         && field.collection_limit().is_none()
                         && field.write_rules.is_some()
                 })

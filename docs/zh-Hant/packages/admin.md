@@ -843,6 +843,8 @@ const FIELDS: &[Field] = &[
 
 用 `Field::new("keywords", "關鍵字").tags(8).writable("nullable")` 自由新增標籤，固定選項用 `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])`。兩者接收有序且不重複的字串陣列。`.key_value(8)` 接收 `[["lang","zh"],["note",""]]` 這類有序鍵值對。同名鍵即使值不同也拒絕。資料庫實體仍用關聯選擇。
 
+需要雙欄穿梭框時，使用 `Field::new("formats", "格式").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`。兩側都可搜尋，最多移入兩項。介面沿用 `multi_select()` 的鍵陣列，拒絕未知鍵或重複鍵。
+
 數量上限可設 1 至 100。預設 HTTP 中介軟體先移除首尾空白，將空字串轉為 `null`。處理後的鍵與標籤不能為空，區分大小寫，最多 100 個字元，禁止首尾空白及控制字元。值可為 `null` 或最多 500 個字元。使用文字欄，緊湊 JSON 不超過 16000 位元組。HTTP 和掛鉤直接使用陣列，Excel 儲存格使用 JSON 文字。局部更新省略欄位保留原值，傳 `[]` 清空，可空欄另可傳 `null`。這些欄位不參與純量篩選、排序或關鍵字搜尋。
 
 在長度為 7 的字串欄位使用 `Field::new("shade", "顏色").color().writable("nullable")`。可以從色盤選擇，或輸入 `#fF12ab` 這類 RGB 值，儲存時保留大小寫。清空選填的顏色會送出 `null`，後台品牌色必填。介面不接受三位縮寫或透明度。
@@ -893,6 +895,24 @@ const FIELDS: &[Field] = &[
 ```
 
 ## 單選按鈕和核取方塊 {#field-controls}
+
+用 `Field::new("glyph", "圖示").options(&[("roles", "角色"), ("settings", "設定")]).icon_picker().writable("nullable")` 提供可搜尋的工作區圖示。按名稱搜尋，儲存選項鍵，清空時送出 `null`。選項鍵沒有對應圖示時顯示通用圖示。伺服器拒絕未宣告的值。
+
+固定選項可用 `tree_select()` 在樹狀清單中搜尋，或用 `cascader()` 逐層選取。先宣告文字選項，再傳入成對的子鍵和父鍵。沒有父鍵的節點在根層，最多支援 32 層。未知鍵、一個子項重複指定父項、循環和綁定動態字典都會導致註冊失敗。每一層都可選，請求和資料庫只儲存目前節點的鍵，例如 `design`。需要按記錄授權的選項使用 `RelationSelect`。
+
+```rust
+use openrust_admin::Field;
+
+const CATALOG: Field = Field::new("catalog", "Catalog")
+    .options(&[("books", "Books"), ("art", "Art"), ("design", "Design")])
+    .tree_select(&[("art", "books"), ("design", "art")])
+    .writable("required");
+
+const MARKET: Field = Field::new("market", "Market")
+    .options(&[("cn", "China"), ("zj", "Zhejiang"), ("hz", "Hangzhou")])
+    .cascader(&[("zj", "cn"), ("hz", "zj")])
+    .writable("nullable");
+```
 
 固定文字選項較少時，用 `radio()` 並列顯示翻譯後的標籤。送出的仍是選項鍵，字典停用的選項無法重新選取。用 `checkbox()` 表示是或否。新紀錄和新增子項預設未勾選，儲存表單時未勾選的值為 `false`。
 

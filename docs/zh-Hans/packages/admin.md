@@ -843,6 +843,8 @@ const FIELDS: &[Field] = &[
 
 用 `Field::new("keywords", "关键词").tags(8).writable("nullable")` 自由添加标签，固定选项用 `.multi_select(2, &[("pdf", "PDF"), ("epub", "EPUB")])`。两者接收有序且不重复的字符串数组。`.key_value(8)` 接收 `[["lang","zh"],["note",""]]` 这样的有序键值对。同名键即使值不同也拒绝。数据库实体仍用关联选择。
 
+需要双栏穿梭框时，使用 `Field::new("formats", "格式").transfer(2, &[("pdf", "PDF"), ("epub", "EPUB"), ("txt", "TXT")]).writable("nullable")`。两侧都可搜索，最多移入两项。接口沿用 `multi_select()` 的键数组，拒绝未知键或重复键。
+
 数量上限可设 1 至 100。默认 HTTP 中间件先去除首尾空白，将空字符串转为 `null`。处理后的键和标签不能为空，区分大小写，最多 100 个字符，禁止首尾空白及控制字符。值可为 `null` 或最多 500 个字符。使用文本列，紧凑 JSON 不超过 16000 字节。HTTP 和钩子直接使用数组，Excel 单元格使用 JSON 文本。局部更新省略字段保留原值，传 `[]` 清空，可空列另可传 `null`。这些字段不参与标量筛选、排序或关键词搜索。
 
 在长度为 7 的字符串列上使用 `Field::new("shade", "颜色").color().writable("nullable")`。可从色板选择，或手输 `#fF12ab` 这样的 RGB 值，保存时保留大小写。清空可选颜色提交 `null`，后台品牌色必填。接口不接受三位缩写或透明度。
@@ -893,6 +895,24 @@ const FIELDS: &[Field] = &[
 ```
 
 ## 单选按钮和复选框 {#field-controls}
+
+用 `Field::new("glyph", "图标").options(&[("roles", "角色"), ("settings", "设置")]).icon_picker().writable("nullable")` 提供可搜索的工作区图标。按名称搜索，保存选项键，清空时提交 `null`。选项键没有对应图标时显示通用图标。服务端拒绝未声明的值。
+
+固定选项可用 `tree_select()` 在树中搜索，或用 `cascader()` 逐层选取。先声明文本选项，再传入成对的子键和父键。没有父键的节点在根层，最多支持 32 层。未知键、一个子项重复指定父项、循环和绑定动态字典都会导致注册失败。每一层都可选，请求和数据库只保存当前节点的键，例如 `design`。需要按记录授权的选项使用 `RelationSelect`。
+
+```rust
+use openrust_admin::Field;
+
+const CATALOG: Field = Field::new("catalog", "Catalog")
+    .options(&[("books", "Books"), ("art", "Art"), ("design", "Design")])
+    .tree_select(&[("art", "books"), ("design", "art")])
+    .writable("required");
+
+const MARKET: Field = Field::new("market", "Market")
+    .options(&[("cn", "China"), ("zj", "Zhejiang"), ("hz", "Hangzhou")])
+    .cascader(&[("zj", "cn"), ("hz", "zj")])
+    .writable("nullable");
+```
 
 固定文本选项较少时，用 `radio()` 并列显示翻译后的标签。提交的仍是选项键，字典停用的选项不能重新选择。用 `checkbox()` 表示是或否。新记录和新增子项默认不勾选，保存表单时未勾选的值为 `false`。
 

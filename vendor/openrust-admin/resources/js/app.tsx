@@ -20,7 +20,7 @@ import { type ButtonProps, Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Se
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
-import { controlInput, fieldDefaults, fieldValue, inputType, requiredRule, type ValueField, type ListValue } from './field-value'
+import { controlInput, fieldDefaults, fieldValue, optionLabel, inputType, requiredRule, type ValueField, type ListValue } from './field-value'
 import { ResourceHeader, useColumnWidths } from './column-widths'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
@@ -399,7 +399,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         if (typeof value === 'boolean') return fieldValue(f, value ? rowText.yes : rowText.no)
         if (f.kind === 'textarea') return fieldValue(f,value,<Preview value={String(value)}/>)
         const option = f.options?.find(([key]) => key === value)
-        return option ? fieldValue(f,option[1],<Tag color={f.colors?.[option[0]]||(f.options?.indexOf(option) ? 'success' : 'processing')}>{option[1]}</Tag>) : fieldValue(f,value)
+        return option ? fieldValue(f,option[1],<Tag color={f.colors?.[option[0]]||(f.options?.indexOf(option) ? 'success' : 'processing')}>{optionLabel(f,option[0],option[1])}</Tag>) : fieldValue(f,value)
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
         const serial=++opening.current

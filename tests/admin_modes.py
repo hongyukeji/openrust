@@ -25,7 +25,7 @@ def install(root, driver='sqlite'):
     return root, env, sql, tables
 
 
-def check(binary, host, features, retained):
+def check(binary, host, features, retained, *, extra_fields=None):
     root, env, sql, tables = host
 
     def artisan(*command):
@@ -78,7 +78,7 @@ def check(binary, host, features, retained):
                     assert sql("SELECT content FROM blog_article_revisions") == ["保留正文"]
             if enabled:
                 if module not in retained:
-                    draft = dict(title=module, content="保留正文")
+                    draft = dict(title=module, content="保留正文", **(extra_fields or {}).get(module, {}))
                     if module == "forum":
                         draft["kind"] = "discussion"
                     retained[module] = client.call(resource, "POST", draft, 201)["data"]["id"]

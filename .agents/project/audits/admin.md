@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 固定树选、级联、图标与穿梭框 {#option-hierarchy}
+
+- 03.02 基线 `90359d1f9`。按 [TreeSelect](https://ant.design/components/tree-select/)、[Cascader](https://ant.design/components/cascader/)、[Transfer](https://ant.design/components/transfer/) 和 [Select](https://ant.design/components/select/) 的交互，用现有组件和工作区图标实现。`tree_select`、`cascader` 采用子键和父键，注册拒绝不存在的节点、自指、重复父级、环和深度超过 32 的路径。允许选任一层，写入单键。`icon_picker` 按名称搜索并保存选项键，未映射图标用通用符号。`transfer` 和固定多选共用有序数组、数量及唯一性校验。`FieldControl` 增加四种变体，穷举匹配的开发者需补齐分支。
+- `admin-relations` 在隔离源码跑 `tests/admin_typed.py --prepare` 后 `cargo build --locked --features admin,blog,forum`。`admin-rel-dbs` 用 SQLite 临时库、`mysql_acceptance.py` 和 `postgres_acceptance.py` 分别跑 `tests/admin_typed.py <制品> <驱动>`。首轮误点隐藏的清空按钮，改为选择可用且可见的移动按钮。复查补齐穿梭框必填的数组规则。新必填规则使安装夹具的第一篇文章返回 422，在测试助手提供可选的模块初始字段并补上合法格式，保留空数组 422 的检查。三库退出 0，含 OpenAPI、非法值 422、版本不变、390 像素 Chromium 创建与编辑、树选搜索和重开、杭州回选浙江、图标搜索和清空、穿梭框必填及上限、移出一项后回读。
+- 移除隔离字段后重编 `admin,blog,forum` 和 `blog,forum`。`tests/admin_relations.py <完整制品> --api-binary <纯 API 制品>` 覆盖跨进程写入和浏览器读回、四宽度主子表以及关联回归。`tests/admin_install.py` 搭配 SQLite、数据库会话与队列、博客和论坛通过。`openrust-admin` 全功能 62 通过 3 忽略，最小模式 49 通过 2 忽略。全仓 `--final-checks`、前端类型检查和嵌入构建、三语构建和双基址各 6942 条链接通过。
+- 详见 `target/tmp/admin-relations/{ui73,fixture73,typed73-*,combined73,pure73,dual73,install73,b73-*,docs73}.log`。固定树不引用动态字典，权限关联仍用 `RelationSelect`。未验系统输入法和真实手机，未增加第三方包，构建仍有大分块提示。
+
 ## 2026-12-20 分类树与标签关联筛选 {#relation-filters}
 
 - 04.01、04.02 基线 `60c0d2c83`。对照 [Filament 关联筛选](https://filamentphp.com/docs/4.x/tables/filters/select#relationship-select-filters)、[Ant Design Select](https://ant.design/components/select/)，复用现有 `RelationSelect`、目标资源 `scope` 和 `where_in_sub`。非树表显式调用 `.filterable()`。博客可按直属分类和所含标签同时筛选，目标范围保留在 SQL 内，计数、回收站和 Excel 共用条件。业务范围先整体分组，避免 OR 第一支绕过搜索。缺少目标列表权或关联读取权时拒绝旧筛选条件，授权范围内找不到目标则为空。

@@ -1,15 +1,18 @@
+import { Icon } from './workspace'
 import { DeleteOutlined } from '@ant-design/icons'
 import { editorText, language, rowText } from './languages'
-import { Button, Tag, Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
-import type { ReactNode } from 'react'
+import { Button, Transfer, Cascader, TreeSelect, Tag, Form, Checkbox, ColorPicker, Input, InputNumber, Progress, Radio, Rate, Select, Slider, Typography, type InputProps } from 'antd'
+import { useState, type ReactNode } from 'react'
 
+type FixedChoices = {max:number;choices:[string,string][]}
+type Parents = [string,string][]
 type Pair = [string,string|null]
 export type ListValue = string[] | Pair[]
 
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tags:number}|{key_value:number}|{multi_select:{max:number;choices:[string,string][]}}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{tags:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {
@@ -30,7 +33,7 @@ export function fieldDefaults(fields: (ValueField & {name:string; initial?:strin
 
 // 显式区分标量类型，必填复选框允许提交 false，整数允许提交 0。
 export function requiredRule(field:ValueField) {
-    if(typeof field.control==='object'&&('tags' in field.control||'multi_select' in field.control||'key_value' in field.control))
+    if(typeof field.control==='object'&&('tags' in field.control||'multi_select' in field.control||'transfer' in field.control||'key_value' in field.control))
         return {required:true,type:'array' as const,min:1}
     if(field.kind==='boolean')return {required:true,type:'boolean' as const}
     if(field.kind==='integer')return {required:true,type:'integer' as const}
@@ -133,10 +136,76 @@ function PairInput({value,onChange,id,label,max}:{
     </div>
 }
 
+type OptionNode = {value:string;label:string;title:string;disabled:boolean;children?:OptionNode[]}
+
+export function optionLabel(field:ValueField,key:unknown,label:ReactNode) {
+    if(field.control!=='icon_picker'||typeof key!=='string')return label
+    return <span><span aria-hidden="true"><Icon name={key}/></span> {label}</span>
+}
+
+function IconChoice({field,value,onChange,id}:{
+    field:ChoiceField;value?:string|null;id?:string;onChange?:(key:string|null)=>void
+}) {
+    return <Select id={id} aria-label={field.label} allowClear showSearch={{optionFilterProp:'label'}}
+        value={value??undefined} onChange={key=>onChange?.(key??null)}
+        options={field.options?.map(([value,label])=>({value,label,disabled:field.disabled_options?.includes(value)}))}
+        optionRender={({value,label})=>optionLabel(field,value,label)}
+        labelRender={({value,label})=>optionLabel(field,value,label??value)}/>
+}
+
+function NestedChoice({field,parents,cascade,value,onChange,id}:{
+    field:ChoiceField;parents:Parents;cascade:boolean;value?:string|null;id?:string;onChange?:(key:string|null)=>void
+}) {
+    const nodes=new Map<string,OptionNode>()
+    for(const [key,label] of field.options??[])nodes.set(key,{
+        value:key,label,title:label,disabled:!!field.disabled_options?.includes(key)
+    })
+    const links=new Map(parents)
+    const roots:OptionNode[]=[]
+    for(const node of nodes.values()){
+        const key=links.get(node.value)
+        const parent=key&&nodes.get(key)
+        if(parent)(parent.children??=[]).push(node)
+        else roots.push(node)
+    }
+    if(!cascade)return <TreeSelect id={id} aria-label={field.label} allowClear showSearch treeNodeFilterProp="title"
+        treeData={roots} value={value??undefined} onChange={key=>onChange?.(key??null)}/>
+    // UI 用路径回显，服务端、初始值和条件规则始终使用同一个选项键。
+    const path:string[]=[]
+    for(let key=value;key&&path.length<nodes.size;key=links.get(key))path.unshift(key)
+    return <Cascader id={id} aria-label={field.label} options={roots} changeOnSelect showSearch
+        value={path} onChange={keys=>onChange?.(keys?.at(-1)??null)}/>
+}
+
+function TransferInput({value,onChange,label,max,choices,id}:FixedChoices & {
+    value?:string[]|null; onChange?:(keys:string[])=>void; label:string; id?:string
+}) {
+    const [checked,setChecked]=useState<string[]>([])
+    const target=value??[]
+    const available=Math.max(0,max-target.length)
+    const adding=checked.filter(key=>!target.includes(key))
+    const data=choices.map(([key,title])=>({key,title,
+        disabled:!target.includes(key)&&!adding.includes(key)&&adding.length>=available}))
+    return <div id={id} role="group" aria-label={label}>
+        <Transfer dataSource={data} render={item=>item.title} showSearch showSelectAll={false}
+            styles={{section:{flex:1,minWidth:0,width:0}}} targetKeys={target} selectedKeys={checked}
+            onSelectChange={(left,right)=>setChecked([...left.slice(0,available),...right].map(String))}
+            onChange={keys=>{
+                if(keys.length>max)return
+                setChecked([])
+                onChange?.(keys.map(String))
+            }}/>
+        <small>{target.length} / {max}</small>
+    </div>
+}
+
 export function controlInput(field:ChoiceField,row?:[string,number]) {
     const control=field.control
     if(typeof control==='object'){
+        if('tree_select' in control)return <NestedChoice field={field} parents={control.tree_select} cascade={false}/>
+        if('cascader' in control)return <NestedChoice field={field} parents={control.cascader} cascade/>
         if('tags' in control)return <Select mode="tags" maxCount={control.tags} allowClear/>
+        if('transfer' in control)return <TransferInput label={field.label} {...control.transfer}/>
         if('multi_select' in control)return <Select mode="multiple" maxCount={control.multi_select.max} allowClear
             options={control.multi_select.choices.map(([value,label])=>({value,label}))}/>
         if('key_value' in control)return <PairInput label={field.label} max={control.key_value}/>
@@ -151,6 +220,7 @@ export function controlInput(field:ChoiceField,row?:[string,number]) {
     if(field.kind==='date'||field.kind==='time'||field.kind==='utc_date_time')return <TemporalInput kind={field.kind}/>
     if(field.control==='checkbox')return <Checkbox aria-label={field.label}/>
     if(!field.options)return null
+    if(field.control==='icon_picker')return <IconChoice field={field}/>
     const options=field.options.map(([value,label])=>({value,label,disabled:field.disabled_options?.includes(value)}))
     return field.control==='radio'
         ? <Radio.Group aria-label={field.label} options={options}/>
@@ -183,7 +253,9 @@ function jsonPreview(source:string) {
 export function fieldValue(field:ValueField,value:string|number|ListValue,content:ReactNode=value) {
     if(Array.isArray(value)){
         if(!value.length)return '—'
-        const options=typeof field.control==='object'&&'multi_select' in field.control?field.control.multi_select.choices:[]
+        const control=field.control
+        const options=typeof control!=='object'?[]:'multi_select' in control?control.multi_select.choices:
+            'transfer' in control?control.transfer.choices:[]
         const tags=value.map(item=>{
             const [key,text]=Array.isArray(item)?item:[item,options.find(([key])=>key===item)?.[1]??item]
             return <Tag key={key} style={{maxWidth:'100%',whiteSpace:'normal',overflowWrap:'anywhere'}}>

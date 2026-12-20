@@ -5,7 +5,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities'
 import { HolderOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, Card, ConfigProvider, Pagination, Form, Input, InputNumber, Space, Switch, Typography } from 'antd'
-import { controlInput, fieldDefaults, fieldValue, inputType, requiredRule, type ValueField, type ListValue } from './field-value'
+import { controlInput, fieldDefaults, fieldValue, optionLabel, inputType, requiredRule, type ValueField, type ListValue } from './field-value'
 import { language, editorText, moduleText, rowText } from './languages'
 
 export type Conditions = [string,string][]
@@ -164,7 +164,7 @@ function ChildRecords({table,rows}:{table:ChildTable;rows:Record<string,string|n
                         (f.kind==='boolean'?(value?rowText.yes:rowText.no):String(value))
                     return <td key={f.name}>
                         <span aria-hidden="true">{f.label}</span>
-                        <div>{value==null?'—':fieldValue(f,Array.isArray(value)?value:label)}</div>
+                        <div>{value==null?'—':Array.isArray(value)?fieldValue(f,value):fieldValue(f,label,optionLabel(f,value,label))}</div>
                     </td>
                 })}
             </tr>)}</tbody>

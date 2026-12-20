@@ -44,6 +44,13 @@ def prepare():
         Field::new("weighting","权重").slider(-10,10).writable("nullable"),
         Field::new("keywords","关键词").tags(2).writable("nullable"),
         Field::new("attributes","属性").key_value(2).writable("nullable"),
+        Field::new("formats","父格式").transfer(2,&[("pdf","PDF"),("epub","EPUB"),("txt","TXT")]).writable("required"),
+        Field::new("glyph","图标").options(&[("roles","用户角色"),("settings","系统设置"),("articles","文章图标")])
+            .icon_picker().writable("nullable").initial_option("roles"),
+        Field::new("catalog","目录").options(&[("journal","期刊"),("book","出版物"),("art","艺术"),("design","设计")])
+            .tree_select(&[("art","book"),("design","art")]).writable("nullable").initial_option("journal"),
+        Field::new("market","区域").options(&[("hz","杭州"),("cn","中国"),("zj","浙江")])
+            .cascader(&[("hz","zj"),("zj","cn")]).writable("nullable"),
         Field::new("shade","颜色").color().writable("nullable"),
         Field::new("settings_text","附加信息").json().writable("nullable|max:3000"),
         Field::new("cost","费用").money("CNY",2).writable("nullable"),
@@ -68,6 +75,10 @@ def prepare():
                     table.big_integer("weighting").nullable();
                     table.text("keywords").nullable();
                     table.text("attributes").nullable();
+                    table.text("formats").nullable();
+                    table.string("glyph",30).nullable();
+                    table.string("catalog",30).nullable();
+                    table.string("market",30).nullable();
                     table.string("shade",7).nullable();
                     table.text("settings_text").nullable();
                     table.string("cost",64).nullable();
@@ -97,7 +108,7 @@ if sys.argv[1:] == ['--prepare']:
 binary=Path(sys.argv[1])
 with tempfile.TemporaryDirectory() as tmp:
     host=install(Path(tmp)/'site',sys.argv[2])
-    check(binary,host,['admin','blog','forum'],{})
+    check(binary,host,['admin','blog','forum'],{},extra_fields={'blog':{'formats':['pdf']}})
     root,env,sql,_=host
     spec=json.loads(subprocess.check_output([binary,'artisan','admin:openapi'],cwd=root,env=env))
     form=spec['paths']['/blog-articles']['post']['requestBody']['content']['application/json']['schema']['properties']
@@ -111,6 +122,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['weighting']['minimum']==-10 and form['weighting']['maximum']==10
     rating=form['references']['items']['properties']['stars']
     assert rating['minimum']==1 and rating['maximum']==5 and rating['type']==['integer','null']
+    assert form['formats']['items']['enum']==['pdf','epub','txt'] and form['formats']['maxItems']==2
+    assert form['catalog']['x-admin-control']['tree_select']==[['art','book'],['design','art']]
+    assert form['market']['x-admin-control']['cascader']==[['hz','zj'],['zj','cn']]
+    assert form['glyph']['x-admin-control']=='icon_picker' and form['glyph']['enum']==['roles','settings','articles',None]
+    assert form['market']['enum']==['hz','cn','zj',None]
     assert form['shade']['pattern']=='^#[a-fA-F0-9]{6}$'
     cost=form['cost']
     assert cost['x-currency']=='CNY' and cost['x-decimal-places']==2 and 'string' in cost['type']
@@ -125,7 +141,7 @@ with tempfile.TemporaryDirectory() as tmp:
         api=Client(port,'admin','/api')
         resource='blog-articles'
         ref=dict(kind='book',title='Intro',verified=True)
-        data=dict(title='Typed',content='sample',priority=True,pieces=1)
+        data=dict(title='Typed',content='sample',priority=True,pieces=1,formats=['pdf'])
         api.call(resource,'POST',data,422)
         api.call(resource,'POST',dict(data,priority=0),422)
         api.call(resource,'POST',dict(data,priority=False,pieces=20),422)
@@ -146,6 +162,11 @@ with tempfile.TemporaryDirectory() as tmp:
         for invalid in ['{"key":}', '[0,]', {'name':'admin'}, 100]:
             update(422,settings_text=invalid)
         update(422,references=[dict(ref,proof='test',snippet=['no'])])
+        for bad in ['unknown', ['cn','zj','hz'], 1, {'id':'cn'}]:
+            update(422,market=bad)
+            update(422,catalog=bad)
+            update(422,glyph=bad)
+        assert item()['catalog'] is None and item()['market'] is None and item()['revision']==1
         for invalid in ['#abc','#aabbccff','1234567','#ghijkl',42]:
             update(422,shade=invalid)
         for value in [-11,11,1.5,'2',False]:
@@ -163,7 +184,9 @@ with tempfile.TemporaryDirectory() as tmp:
         for invalid in [{'k':'v'},['a'],[['k','v'],['k','2']],[['a']],[['b',123]],[['k','x'*501]]]:
             update(422,attributes=invalid)
         for invalid in [['pdf','pdf'],['fake'],['txt','epub','pdf']]:
+            update(422,formats=invalid)
             update(422,references=[dict(ref,proof='test',formats=invalid)])
+        update(422,formats=[])
         update(422,leaving_on='2024-02-29')
         update(422,visited_on='2024-03-01',leaving_on='2024-02-29')
         ref1=dict(ref,proof='test',verified_at='2024-02-29T09:00:00Z')
@@ -208,6 +231,32 @@ with tempfile.TemporaryDirectory() as tmp:
             markup='<img src=x onerror="window.injected=true">\n# example'
             exact_json='{"big":900719925474099312345,"unit":"two  spaces"}'
             page.locator('#settings_text').fill(exact_json)
+            transfer=page.locator('#formats')
+            page.locator('.editor-actions button[type=submit]').click()
+            expect(page.locator('.ant-form-item-has-error #formats')).to_be_visible()
+            transfer.get_by_text('PDF',exact=True).click()
+            transfer.get_by_text('EPUB',exact=True).click()
+            transfer.locator('button.ant-btn:enabled:visible').click()
+            expect(transfer).to_contain_text('2 / 2')
+            assert transfer.evaluate('node=>node.scrollWidth<=node.clientWidth+1')
+            icon=page.locator('.ant-form-item:has(#glyph)').last
+            expect(icon).to_contain_text('用户角色')
+            expect(icon.locator('.anticon-team')).to_be_visible()
+            icon.locator('#glyph').click()
+            icon.locator('#glyph').fill('系统')
+            choice=page.locator('.ant-select-item-option:visible').filter(has_text='系统设置')
+            expect(choice.locator('.anticon-setting')).to_be_visible()
+            choice.click()
+            tree=page.locator('.ant-form-item:has(#catalog)').last
+            expect(tree).to_contain_text('期刊')
+            tree.locator('#catalog').click()
+            tree.locator('#catalog').fill('设计')
+            page.locator('.ant-select-tree-title:visible').filter(has_text='设计').click()
+            region=page.locator('.ant-form-item:has(#market)').last
+            region.locator('#market').click()
+            for label in ['中国','浙江','杭州']:
+                page.locator('.ant-cascader-menu-item:visible').filter(has_text=label).click()
+            expect(region).to_contain_text('杭州')
             tone=page.locator('#shade')
             page.locator('.ant-color-picker-trigger').click()
             swatch=page.locator('.ant-color-picker-select:visible').first
@@ -289,6 +338,9 @@ with tempfile.TemporaryDirectory() as tmp:
             assert created['keywords']==['OpenRust','foo,bar']
             assert created['attributes']==[['lang','简体中文'],['mime','a,b']]
             assert created['references'][0]['formats']==['pdf','epub']
+            assert sorted(created['formats'])==['epub','pdf']
+            assert created['glyph']=='settings'
+            assert created['market']=='hz' and created['catalog']=='design'
             assert created['shade']=='#fF12ab'
             assert created['references'][0]['commendation']=='useful'
             assert created['weighting']==10 and created['references'][0]['stars']==5
@@ -347,6 +399,22 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(pairs.get_by_role('textbox',name='Key 1')).to_have_value('mime')
             tags.press('Backspace')
             formats.press('Backspace')
+            expect(transfer).to_contain_text('2 / 2')
+            transfer.get_by_text('EPUB',exact=True).click()
+            transfer.locator('button.ant-btn:enabled:visible').click()
+            expect(transfer).to_contain_text('1 / 2')
+            expect(icon.locator('.anticon-setting')).to_be_visible()
+            expect(icon).to_contain_text('系统设置')
+            icon.locator('.ant-select').hover()
+            icon.locator('.ant-select-clear').click()
+            expect(region).to_contain_text('中国')
+            expect(region).to_contain_text('杭州')
+            expect(tree).to_contain_text('设计')
+            tree.locator('#catalog').click()
+            page.locator('.ant-select-tree-title:visible').filter(has_text='期刊').click()
+            region.locator('#market').click()
+            page.locator('.ant-cascader-menu-item:visible').filter(has_text='浙江').click()
+            page.locator('#title').click()
             expect(tone).to_have_value('#fF12ab')
             tone.clear()
             page.locator('#cost').clear()
@@ -379,6 +447,11 @@ with tempfile.TemporaryDirectory() as tmp:
             print('Mobile free tags, key/value add/remove and ordered multi-select PASS',flush=True)
             assert row['shade'] is None
             print('Mobile color picker, raw RGB input, reload and clear PASS',flush=True)
+            assert row['formats']==['pdf']
+            assert row['glyph'] is None
+            print('Icon picker initial option, search, glyph, reload and clear PASS',flush=True)
+            assert row['market']=='zj' and row['catalog']=='journal'
+            print('Tree select, cascader, initial value, reload and parent change PASS',flush=True)
             assert row['pieces']==0 and row['summary'] is None
             assert row['references'][0]['verified'] is False and row['references'][0]['proof'] is None
             assert row['cost'] is None and row['weight']=='-0.12340'
@@ -454,7 +527,7 @@ with tempfile.TemporaryDirectory() as tmp:
             # 只有夹具开放批量恢复，用两个不同的历史长度验证事务内后一个回调失败。
             records=[]
             for name in ['First','Second']:
-                original=dict(title=name,content='Version one')
+                original=dict(title=name,content='Version one',formats=['pdf'])
                 new=api.call(resource,'POST',original,201)['data']['id']
                 records.append(new)
                 api.call(f'{resource}/{new}','PATCH',dict(title=name+' edited',versions={str(new):1}))
@@ -542,7 +615,7 @@ with tempfile.TemporaryDirectory() as tmp:
             role=api.call('roles','POST',dict(name='Reader',abilities=read+['blog.article.create']),201)['data']['id']
             api.call(f'roles/{role}/users/{reader_id}','PUT',{},204)
             reader=Client(port,'reader','/api')
-            mine=reader.call(resource,'POST',dict(title='Read only',content='Body',priority=False),201)['data']['id']
+            mine=reader.call(resource,'POST',dict(title='Read only',content='Body',priority=False,formats=['pdf']),201)['data']['id']
             api.call(f'roles/{role}','PUT',dict(name='Reader',abilities=read))
             reader.call(f'{resource}/{mine}','PATCH',dict(priority=True,versions={str(mine):1}),403)
             limited=browser.new_page(locale='en-US')
