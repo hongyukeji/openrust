@@ -78,8 +78,11 @@ async fn conditions_use_locked_state_but_update_only_supplied_fields() {
         "CREATE TABLE deliveries(id INTEGER PRIMARY KEY, delivery TEXT NOT NULL, address TEXT, urgent TEXT)", &[],
     ).await.unwrap();
     for (path, body, status) in [
+        ("", json!({}), 422),
         ("", json!({"delivery":"ship"}), 422),
         ("", json!({"delivery":"pickup","address":null}), 201),
+        ("/1", json!({}), 422),
+        ("/1", json!({"unknown":"x"}), 422),
         ("/1", json!({"delivery":"ship"}), 422),
         ("/1", json!({"delivery":"same,day"}), 422),
         ("/1", json!({"urgent":"yes"}), 422),
@@ -99,7 +102,11 @@ async fn conditions_use_locked_state_but_update_only_supplied_fields() {
             .unwrap();
         let response = app.call(request).await.unwrap();
         response.assert_status(status);
-        if status == 422 {
+        if body == json!({}) && path.is_empty() {
+            assert!(response.json()["errors"]["delivery"].is_array());
+        } else if body == json!({}) || body.get("unknown").is_some() {
+            assert!(response.json().get("errors").is_none());
+        } else if status == 422 {
             assert!(response.json()["errors"]["address"].is_array());
         }
     }

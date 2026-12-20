@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 快速创建与主题覆盖 {#quick-create}
+
+macOS ARM，基于 `93c467b33` 和本批修改。构建守卫 admin-forum-final，隔离源码 host143，临时 SQLite、文件会话和 Chromium。命令均退出 0。
+
+- ADM-GR.09。原有博客标签 POST 空对象只报 body，表单无法关联错误。创建时先验证必填项，再拒绝原始空对象。管理员在 1280 的博客标签和 390 的论坛版块抽屉空提交，断言 422、errors.name 和控件 aria-invalid。改正后 201，重新请求列表、详情核对 ID 和名称，URL、博客搜索条件不变，没有文档导航。撤销创建权限后无按钮，直接提交 403。空 PATCH 和未知字段仍返回 422，联动字段仍检查已保存状态。
+- ADM-HK.06。宿主仅覆盖博客英文标题，内容标签及简中标签保持原值。实编文档示例，刷新配置缓存后读取标题及主色，非法颜色 422 且未落库，合法站点修改 204。比较站点、个人覆盖、移除个人覆盖后的实际 CSS 变量。复验组件及页面权限。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links --test admin_components -- --nocapture` 分目标各通过 1 项。另跑 `cargo test --locked -p openrust-admin --all-features --test access`，31 通过，手动预览入口未运行。验收包格式、相关目标严格 Clippy、根 --final-checks 通过。admin-modules-docs 的三语检查、站点构建、根与 /docs/ 各 7119 个章节锚点、两档视口共 60 个模块页面通过。日志在 target/tmp/admin-relations 下的 links205、theme205、access205、nested205、strict205、docs205.log。此批未复测服务数据库、实体手机和第三方主题。
+
 ## 2026-12-21 资源事务与失败任务恢复 {#transaction-jobs}
 
 基于 `cb7087b36`。核对[固定版派发时机](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md)、[面板事务](https://filamentphp.com/docs/5.x/panels/configuration#enabling-database-transactions)及[事务发件箱](https://microservices.io/patterns/data/transactional-outbox.html)。已有提交后事件可通知其他模块，但业务提交与事件投递之间可能中断。同库任务复用框架 `QueueManager::dispatch_in_database_transaction`，无新表或队列依赖。变更仅涉及 Admin 钩子和消费者。未发布接口 `Resource::after_write` 第二参数改为 `&mut openrust::database::Transaction`，宿主自行实现时需补参数。普通写入、树排序、行和批量动作都传实际事务。既有博客、CMS 修订逻辑不自动投递索引任务。
@@ -2079,7 +2087,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-GR.06 | 行内修改 | 功能通过 | [`f43331e93` 实测](#inline-edit) |
 | ADM-GR.07 | 缩略图 | 功能通过 | [`e58a357bf` 实测](#grid-thumbnail) |
 | ADM-GR.08 | 软删恢复及彻底删除 | 功能通过 | [`766dcf0e2` 实测](#resource-trash) |
-| ADM-GR.09 | 快速创建与局部刷新 | 待验 | 待核对实现和运行证据。 |
+| ADM-GR.09 | 快速创建与局部刷新 | 功能通过 | [`93c467b33` 实测](#quick-create) |
 
 ### [RL 04.02 关联](../plans/admin.md#adm-rl-01)
 
@@ -2140,7 +2148,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-HK.03 | 面板分组与工作台扩展 | 功能通过 | [`b45e9c73d` 实测](#dashboard-extensions) |
 | ADM-HK.04 | 扩展覆盖顺序 | 待验 | 待核对实现和运行证据。 |
 | ADM-HK.05 | 自定义页面组件 | 功能通过 | [`241ef80db` 实测](#host-controls) |
-| ADM-HK.06 | 主题和翻译覆盖 | 待验 | 待核对实现和运行证据。 |
+| ADM-HK.06 | 主题和翻译覆盖 | 功能通过 | [`93c467b33` 实测](#quick-create) |
 | ADM-HK.07 | 提交后副作用失败 | 功能通过 | [`cb7087b36` 实测](#transaction-jobs) |
 
 ### [API1 API.01 资源协议](../plans/admin.md#adm-api1-01)

@@ -601,7 +601,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-GR.06 | 行内修改 | P0 | 功能通过 | GR 04.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-GR.07 | 缩略图 | P0 | 功能通过 | GR 04.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-GR.08 | 软删恢复及彻底删除 | P0 | 功能通过 | GR 04.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-GR.09 | 快速创建与局部刷新 | P0 | 待验 | GR 04.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-GR.09 | 快速创建与局部刷新 | P0 | 功能通过 | GR 04.01 | R2 | ADM-BOOT.01 | B01、B07 | `resources/` | 开发者 |
 
 ### RL 04.02 关联 {#adm-rl-01}
 
@@ -672,7 +672,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-HK.03 | 面板分组与工作台扩展 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.04 | 扩展覆盖顺序 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.05 | 自定义页面组件 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
-| ADM-HK.06 | 主题和翻译覆盖 | P0 | 待验 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
+| ADM-HK.06 | 主题和翻译覆盖 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 | ADM-HK.07 | 提交后副作用失败 | P0 | 功能通过 | HK 09.01 | R2 | ADM-MODULE.01 | B01、B07 | `resources/` | 开发者 |
 
 ### API1 API.01 资源协议 {#adm-api1-01}

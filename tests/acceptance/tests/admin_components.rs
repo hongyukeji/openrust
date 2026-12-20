@@ -79,6 +79,13 @@ fn components_use_the_host_module_and_resource_permissions() {
         format!("{}\n{control}", example(pages, "```js\n")),
     )
     .unwrap();
+    let language = root.join("lang/vendor/blog/en");
+    fs::create_dir_all(&language).unwrap();
+    fs::write(
+        language.join("admin.json"),
+        r#"{"articles":{"fields":{"title":"Editorial headline"}}}"#,
+    )
+    .unwrap();
     let app = admin::application(&binary, root);
     let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
     assert!(spec.status.success());

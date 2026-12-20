@@ -47,6 +47,8 @@ Sites using host authentication such as Fortify, a custom password broker or an 
 
 The package includes a working UI. Publish only what you want to change. Run `./artisan vendor:publish --tag=admin-config` to create `config/admin.rs`. In `config/mod.rs` declare `mod admin;` and insert `values.insert("admin".into(), admin::load(env)?);` before returning the map. Merge an existing `admin` entry instead of replacing it. Rebuild and refresh the configuration cache.
 
+Site branding overrides the application defaults. A personal accent color takes precedence until the user clears that preference. To change just the English title label for blog articles, put `{"articles":{"fields":{"title":"Editorial headline"}}}` in `lang/vendor/blog/en/admin.json`. The other fields keep their module translations. Other locales are unaffected.
+
 `./artisan vendor:publish --tag=admin-lang` publishes the server-side category translations under `vendor/admin` inside the application language directory. Keep the directory under the project root. The browser's own interface translations are part of the frontend bundle.
 
 In UI mode `admin-views` publishes the Blade shell at `resources/views/vendor/admin/app.blade.html`. Preserve its escaped variables, root element, data attributes and script. `admin-assets` copies the compiled UI to `vendor/admin` under your public directory. Files there take precedence over embedded assets. Repeating the commands preserves existing files. After an upgrade compare local changes and update the entire asset set together. API-only mode does not publish the shell or assets. If you switch to API-only mode, remove previously published public files from the deployment after checking for customizations.
@@ -293,6 +295,8 @@ Configure the [SMS extension](../digging-deeper/sms.md) on the host. Use the sam
 POST only the latest `revision` to `/settings/ui_sms/send-test`, up to three requests per minute. Tests use saved settings and the current account's unique `users.phone`. Test codes cannot sign you in. A 204 confirms provider acceptance only. A 409 indicates stale settings or a disabled channel, 422 invalid input or phone, 429 rate limiting, and 502 or 503 unconfirmed submission or unavailable configuration. Saving does not verify delivery. Test a number in your target market before enabling sign-in.
 
 ## Navigation and theme {#navigation}
+
+Choose **Create** in the blog tag or forum board list. If you submit an empty form, the drawer highlights required fields. Saving refreshes the list with its current filters. The new record appears only if it matches those filters.
 
 The bell opens your inbox. The account menu contains your profile, password, recent activity, preferences and sign-out, subject to availability and permissions. Set `"personal_pages": ["todos"]` in the `admin` configuration to put a registered personal task resource in this menu. `GET /menus` marks visible personal items with `personal: true`. The host controls placement. This setting neither grants access nor scopes records. Restrict reads and writes to the current user in the resource.
 

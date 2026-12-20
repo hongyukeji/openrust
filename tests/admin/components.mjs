@@ -32,6 +32,7 @@ try {
     await page.goto(route('briefing'))
     await page.locator('admin-editor').filter({hasText:'编辑账号 1'}).waitFor()
     assert.equal(await page.locator('#admin').getAttribute('data-components'),'/admin-components.js')
+    await verifyOverrides(page,http,headers,api,route)
     const blog=api+'blog-articles'
     const post=await http.post(blog,{headers,data:{title:'Initial',content:'Body'}})
     assert.equal(post.status(),201)
@@ -95,4 +96,40 @@ try {
 } finally {
     db.close()
     await browser.close()
+}
+
+async function verifyOverrides(page,http,headers,api,route) {
+    const schema=async (locale)=>(await (await http.get(api+'schemas/blog-articles?locale='+locale)).json()).data
+    const fields=(await schema('en')).fields
+    assert.equal(fields.find(f=>f.name==='title').label,'Editorial headline')
+    assert.equal(fields.find(f=>f.name==='content').label,'Body')
+    assert.notEqual((await schema('zh-Hans')).fields.find(f=>f.name==='title').label,'Editorial headline')
+    const url=api+'settings/ui_brand'
+    const values=async()=>(await (await http.get(url)).json()).data.values
+    const original=await values()
+    assert.equal(original.title,'编辑部')
+    assert.equal(original.primary,'#00796b')
+    const update=async(original,values,status)=>{
+        const response=await http.patch(url,{headers,data:{original,values}})
+        assert.equal(response.status(),status)
+    }
+    const accent=async(want)=>{
+        await page.goto(route('briefing'))
+        await page.locator('admin-editor').waitFor()
+        await page.waitForFunction(value=>getComputedStyle(document.querySelector('.ant-app')).getPropertyValue('--accent').trim()===value,want)
+    }
+    await accent(original.primary)
+    await update(original,{primary:'not-a-color'},422)
+    assert.deepEqual(await values(),original)
+    await update(original,{primary:'#974012',title:'Editorial team'},204)
+    await accent('#974012')
+    assert.equal(await page.locator('#admin').getAttribute('data-primary'),'#974012')
+    await page.evaluate(()=>localStorage.setItem('openrust.admin.accent./admin.1','#0f724a'))
+    await accent('#0f724a')
+    assert.equal((await values()).primary,'#974012')
+    await page.evaluate(()=>localStorage.removeItem('openrust.admin.accent./admin.1'))
+    await accent('#974012')
+    await update(await values(),{primary:original.primary,title:original.title},204)
+    await accent(original.primary)
+    console.log('宿主翻译、未覆盖字段、跨语言隔离、品牌配置及个人主题优先级通过')
 }

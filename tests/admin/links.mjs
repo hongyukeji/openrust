@@ -23,6 +23,8 @@ try {
     const headers = {'X-CSRF-TOKEN':(await login.json()).data.csrf_token}
     const page = await context.newPage()
     page.setDefaultTimeout(8000)
+    await quickCreate(page,context,api,headers,'blog-tags','blog.tag',1280)
+    await quickCreate(page,context,api,headers,'forum-boards','forum.board',390)
     for (const [resource, ability, width] of [['blog-articles','blog.article',1280],['forum-topics','forum.topic',390]]) {
         await page.setViewportSize({width,height:900})
         const data = {title:'Link test',content:'Link body'}
@@ -305,4 +307,56 @@ async function checkDictionary(context,page,api,headers,origin) {
     await row.getByText('Community',{exact:true}).first().waitFor()
     assert.equal(new URL(page.url()).searchParams.get('search'),'Link')
     console.log('论坛字典刷新保留筛选、禁用项、新标签和失败重试通过')
+}
+
+// 普通资源与树表都在当前列表完成创建。保留原有筛选和文档，服务端重查列表。
+async function quickCreate(page,context,api,headers,resource,ability,width) {
+    const tree=resource==='forum-boards'
+    const name=tree?'Drawer board':'Drawer tag'
+    const base=api+resource
+    await page.setViewportSize({width,height:900})
+    await page.goto(origin+'/admin/'+resource+'?locale=en'+(tree?'':'&search=Drawer'),{waitUntil:'networkidle'})
+    const original=page.url()
+    const button=page.getByRole('button',{name:'Create',exact:true})
+    await button.waitFor()
+    let documents=0,lists=0
+    function observe(request) {
+        if(request.isNavigationRequest()) documents++
+        if(request.method()==='GET'&&request.url().split('?')[0]===base) lists++
+    }
+    page.on('request',observe)
+    await button.click()
+    const dialog=page.getByRole('dialog')
+    const save=dialog.getByRole('button',{name:'Save',exact:true})
+    const invalid=page.waitForResponse(r=>r.url().split('?')[0]===base&&r.request().method()==='POST')
+    await save.click()
+    const error=await invalid
+    assert.equal(error.status(),422)
+    assert((await error.json()).errors.name[0])
+    await dialog.locator('.ant-form-item-has-error #name[aria-invalid="true"]').waitFor()
+    await dialog.locator('#name').fill(name)
+    if(tree) {
+        await dialog.locator('.ant-select:has(#visibility)').click()
+        await page.locator('.ant-select-item-option').getByText('Public',{exact:true}).click()
+    }
+    const saved=page.waitForResponse(r=>r.url().split('?')[0]===base&&r.request().method()==='POST')
+    await save.click()
+    const response=await saved
+    assert.equal(response.status(),201)
+    const id=(await response.json()).data.id
+    await dialog.waitFor({state:'hidden'})
+    await page.locator('tr[data-row-key="'+id+'"]').getByText(name,{exact:true}).first().waitFor()
+    page.off('request',observe)
+    assert.equal(documents,0)
+    assert(lists>0)
+    assert.equal(page.url(),original)
+    const detail=await context.request.get(base+'/'+id)
+    assert.equal((await detail.json()).data.name,name)
+    assert.equal(db.prepare("DELETE FROM admin_role_permissions WHERE role_id=(SELECT id FROM admin_roles WHERE name='administrator') AND ability=?").run(ability+'.create').changes,1)
+    await page.reload({waitUntil:'networkidle'})
+    await page.locator('tr[data-row-key="'+id+'"]').first().waitFor()
+    assert.equal(await button.count(),0)
+    const data={name:name+' denied',...(tree?{visibility:'public'}:{})}
+    assert.equal((await context.request.post(base,{headers,data})).status(),403)
+    console.log(resource,width,'抽屉快速创建、校验、局部刷新和撤权通过')
 }

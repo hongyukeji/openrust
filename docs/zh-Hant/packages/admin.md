@@ -47,6 +47,8 @@ Cargo 套件名稱為 `openrust-admin`，Rust 中使用 `openrust_admin`。
 
 安裝後可直接使用內建介面。需要自訂時才發布對應檔案。執行 `./artisan vendor:publish --tag=admin-config` 產生 `config/admin.rs`。在 `config/mod.rs` 宣告 `mod admin;`，回傳設定對照表前加入 `values.insert("admin".into(), admin::load(env)?);`。已有 `admin` 設定時手動合併，避免覆寫自訂內容。重新建置並更新設定快取。
 
+系統品牌設定會覆蓋應用程式預設值，個人主色優先於系統主色。清除個人偏好後恢復系統主色。若只需修改部落格文章的英文標題標籤，在 `lang/vendor/blog/en/admin.json` 中寫入 `{"articles":{"fields":{"title":"Editorial headline"}}}`。其他欄位仍使用模組翻譯，其他語言不受影響。
+
 `./artisan vendor:publish --tag=admin-lang` 將伺服器端分類譯文發布到應用程式語言目錄下的 `vendor/admin`。語言目錄須位於應用程式內。瀏覽器介面用語隨前端檔案提供。
 
 介面模式下，`admin-views` 標籤發布 `resources/views/vendor/admin/app.blade.html`。自訂 Blade 外殼時保留變數跳脫、掛載節點、資料屬性和指令碼。`admin-assets` 將已編譯的介面發布到公開目錄下的 `vendor/admin`，同名檔案優先於內建資源。重複發布會保留已有檔案，升級後請比對自訂內容並整組更新資源。純 API 模式不發布外殼和前端資源。從介面模式切換時，先核對自訂內容，再從部署目錄移除不再需要的公開檔案。
@@ -293,6 +295,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 向 `POST /settings/ui_sms/send-test` 僅提交最新 `revision`，每分鐘最多請求 3 次。使用已儲存的設定和目前帳號唯一綁定的 `users.phone`，測試碼不能用於登入。204 僅代表服務商已受理；409 表示版本衝突或通道關閉，422 表示輸入或綁定號碼無效，429 表示限流，502 或 503 表示未確認受理或設定不可用。儲存不驗證實際投遞，請在啟用登入前測試目標地區的號碼。
 
 ## 頁面導覽與主題 {#navigation}
+
+在部落格標籤或論壇看板清單中按下建立。送出空白表單時，抽屜會標出必填欄位。儲存成功後會依目前的篩選條件重新整理清單。新紀錄只有符合篩選條件才會顯示。
 
 右上角鈴鐺開啟個人訊息，頭像選單提供個人資料、修改密碼、本人最近操作、介面偏好與登出。入口依可用功能和權限顯示。宿主可在 `admin` 設定中加入 `"personal_pages": ["todos"]`，將已登記的個人待辦放入頭像選單。`GET /menus` 僅對可見的個人入口標記 `personal: true`，位置由宿主決定。此設定不授權，也不限制資料範圍；請在資源中依目前使用者限制查詢和寫入。
 

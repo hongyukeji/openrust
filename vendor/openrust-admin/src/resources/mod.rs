@@ -2568,10 +2568,8 @@ async fn prepare<R: Resource>(
     mut data: Value,
     patch: bool,
 ) -> Result<Prepared, HttpError> {
-    let fields = data
-        .as_object_mut()
-        .filter(|m| !m.is_empty())
-        .ok_or_else(|| invalid("body"))?;
+    let fields = data.as_object_mut().ok_or_else(|| invalid("body"))?;
+    let empty = fields.is_empty();
     let form = R::form();
     let rules: BTreeMap<_, _> = form
         .iter()
@@ -2645,6 +2643,10 @@ async fn prepare<R: Resource>(
         .validate()
         .await?
         .into_value();
+    // 先给创建表单返回具体必填项。隐藏字段的默认值不能使空请求变为有效写入。
+    if empty {
+        return Err(invalid("body"));
+    }
     let mut values = Values::new();
     if password {
         let Some(Value::String(secret)) =
