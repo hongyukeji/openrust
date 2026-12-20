@@ -13,7 +13,7 @@ Rust 型別和 trait 使用 `UpperCamelCase`，方法與欄位使用 `snake_case
 使用 Python 3.11 或更新版本、Rust 1.99.0 與已提交的乾淨原始碼快照。在儲存庫根目錄選擇新的輸出目錄與專用 Cargo 產物目錄：
 
 ```sh
-python3 -B docs/scripts/build_api.py --output target/tmp/api/export --target-dir target/tmp/api/cargo-target
+python3 -B scripts/docs/build_api.py --output target/tmp/api/export --target-dir target/tmp/api/cargo-target
 ```
 
 沒有 Git 中繼資料的原始碼封存須加上 `--revision`，傳入該封存完整的 40 位提交 SHA。命令使用鎖定檔，以全部 feature 建置每個 workspace 程式庫的文件，拒絕損壞及指向私有項目的文件連結。每次重建前清理專用 target 的 Rustdoc 頁面，防止已刪除 API 殘留；Cargo 相依編譯快取保留。既有匯出目錄不會被覆寫。根應用程式執行檔不屬於程式庫 API。

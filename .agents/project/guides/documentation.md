@@ -65,16 +65,21 @@ node tests/check_scope.mjs
 
 ## 可追溯 API 快照
 
-API 参考统一通过可追溯导出接入站点。Python 3.11+、Rust 1.95.0、锁定依赖、全部 feature、构建主机目标与无依赖库文档构成导出契约。在独立干净快照根目录执行：
+API 参考统一通过可追溯导出接入站点。Python 3.11+、Rust 1.99.0、锁定依赖、全部 feature、构建主机目标与无依赖库文档构成导出契约。在独立干净快照根目录执行：
 
 ```sh
 npm --prefix docs ci
-python3 -B docs/scripts/build_api.py --output "$PWD/target/tmp/openrust-api" --target-dir "$PWD/target/tmp/openrust-api-target"
+python3 -B scripts/docs/build_api.py --output "$PWD/target/tmp/openrust-api" --target-dir "$PWD/target/tmp/openrust-api-target"
 DOCS_API_DIR="$PWD/target/tmp/openrust-api" npm --prefix docs run build
 DOCS_API_DIR="$PWD/target/tmp/openrust-api" node docs/tests/check_api_export.mjs
 node docs/tests/check_api_snapshot.mjs
 node docs/tests/check_browser.mjs
-python3 -B docs/tests/check_api_cli.py -v
+```
+
+单独验收导出器时，按[隔离验收](../../../tests/README.md)准备干净源码，在仓库根运行以下命令。七项拒绝路径与一个最小库的实际 Rustdoc 导出可独立复跑。
+
+```sh
+./scripts/check --workflow docs-api --source target/tmp/docs-api/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test api_cli
 ```
 
 输出目录须尚不存在，target 须为本批独占目录；源码归档另传 `--revision` 完整提交号。每次先清除专属 target 中旧 Rustdoc 页面，防止已删除接口残留。`build-info.json` 保存提交、目标、包清单、锁文件和源码指纹，站点核对完整源码文件集合及 SHA-256，拒绝过期导出。

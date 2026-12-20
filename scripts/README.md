@@ -31,3 +31,7 @@
 ## 数据库与 Redis 隔离夹具
 
 `fixtures/mysql_acceptance.py` 和 `fixtures/postgres_acceptance.py` 负责临时容器的创建、就绪与回收。组合 Redis 时通过 `fixtures/settings_coordination.py` 调用。实际使用见[数据库验收规范](../.agents/project/conventions.md#日常数据库与缓存验收)。`fixtures/database_probe.rs` 是测试夹具生命周期时使用的子进程，由 Cargo 自动构建。
+
+## API 文档导出
+
+[docs/build_api.py](docs/build_api.py) 从干净源码导出 Rustdoc 和可追溯清单。[导出流程与独立 CLI 验收](../.agents/project/guides/documentation.md#可追溯-api-快照)分别覆盖完整工作区和临时消费者。

@@ -50,3 +50,5 @@
 - 数据库隔离（2 个 Rust 迁移、2 个工程夹具归位）。原两套 Python 生命周期测试通过，现由 [Rust 入口](../../../tests/acceptance/tests/database_fixtures.rs) 启动独立探针。macOS 实测 Rust 1.99.0、MySQL 8.4.13 和 PostgreSQL 18.7，成功、返回 37、SIGTERM 取消后均检查标签容器、卷及并存实例的 `SELECT 42`。两个夹具实现原样移入 `scripts/fixtures/`。新路径的 MySQL 表目录和限定范围清理、Settings 的 PostgreSQL 与 Redis 组合通过。主备脚本仅检查加载和命令行，未复验主备切换及 Windows CTRL_BREAK。
   Passport 首次编译接近磁盘停线时主动取消，仅回收本工作流已结束的增量会话。新建隔离 MySQL 后从头重跑 `--test passport_install` 通过（341 秒），覆盖初次安装、重编译、失败恢复、终端交互、前缀和 Passport／Sanctum 独立撤销。
 - 三语日志、表单请求和校验规则（3 个 Rust 迁移）。旧日志提取器遇到新增的 RequestId 示例就报错。新入口通过实际提取器验证请求 ID，调整路由注册返回值和响应构造，让浏览器日志夹具返回明确的 HTML 类型。实跑含 Pail 的三语 Rust 和 JSON 示例共 48 项，全部通过。生成器实跑 14 条表单请求命令、15 条规则命令，核对三语生成结果、同名类型、发布与定制模板，18 个文件在 Rust 1.99.0 格式化前后摘要一致。两套生成源码的真实 HTTP 消费者通过，覆盖默认拒绝、授权、字段过滤、隐式校验和 nullable。见[复验命令](../../../tests/README.md#日志、表单请求和规则)。本次生成器验收使用独立临时工具链中的 rustfmt 组件。
+
+- API 导出工具原样移至 `scripts/docs/build_api.py`。原 Python CLI 七项拒绝路径对照通过，Rust 1.99 的 `api_cli` 通过 8 项，新增临时 Git 工作区真实导出、提交及源文件清单、Rustdoc 类型页校验。独立套件格式和严格 Clippy、三语内容及 VitePress 普通构建、Chrome 桌面及移动布局在根路径和 `/docs/` 的 API 导航通过。未重建全工作区 Rustdoc。另将生成器和日志复验命令分开，每次仅传一个 Cargo 测试过滤词。

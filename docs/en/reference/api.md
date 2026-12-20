@@ -13,7 +13,7 @@ The guides explain application behavior. Rustdoc lists the public Rust modules, 
 Use Python 3.11 or newer, Rust 1.99.0, and a clean committed source snapshot. From the repository root, choose a new output directory and a dedicated Cargo artifact directory:
 
 ```sh
-python3 -B docs/scripts/build_api.py --output target/tmp/api/export --target-dir target/tmp/api/cargo-target
+python3 -B scripts/docs/build_api.py --output target/tmp/api/export --target-dir target/tmp/api/cargo-target
 ```
 
 For an exported source archive without Git metadata, add `--revision` with the full 40-character commit SHA of that archive. The command uses the lockfile, documents every workspace library with all features, and rejects broken or private intra-doc links. It clears the dedicated target’s Rustdoc pages before rebuilding so removed APIs cannot remain in the export, while retaining Cargo dependency artifacts. It does not overwrite an existing export. The root binary is not a library API.
