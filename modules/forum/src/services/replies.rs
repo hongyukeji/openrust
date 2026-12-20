@@ -86,7 +86,7 @@ pub(crate) async fn create(
     id: i64,
     author: i64,
     reply: Reply<'_>,
-) -> Result<(i64, bool), HttpError> {
+) -> Result<(i64, bool, bool), HttpError> {
     super::write(async |tx| append(tx, id, author, reply).await).await
 }
 
@@ -95,12 +95,12 @@ async fn append(
     id: i64,
     author: i64,
     reply: Reply<'_>,
-) -> Result<(i64, bool), HttpError> {
+) -> Result<(i64, bool, bool), HttpError> {
     let topic = replies::lock(tx, id).await?.ok_or(HttpError::NotFound)?;
     let board = topic
         .try_get::<Option<i64>>("board_id")?
         .ok_or(HttpError::NotFound)?;
-    let (_, locked) = super::directory::path(board, true, true).await?;
+    let (_, locked, review) = super::directory::path(board, true, true).await?;
     if let Some(row) = tx
         .table("forum_replies")
         .r#where("topic_id", "=", id)
@@ -141,7 +141,11 @@ async fn append(
         {
             return Err(openrust::abort(409).into());
         }
-        return Ok((row.try_get::<i64>("floor")?, false));
+        return Ok((
+            row.try_get::<i64>("floor")?,
+            false,
+            row.try_get::<String>("state")? == "pending",
+        ));
     }
     if locked || topic.try_get::<String>("state")? != "open" {
         return Err(openrust::abort(409).into());
@@ -164,7 +168,7 @@ async fn append(
         .checked_add(1)
         .ok_or_else(|| openrust::abort(409))?;
     let files = reply.attachments;
-    let (record, updated) = replies::insert(tx, id, author, floor, reply).await?;
+    let (record, updated) = replies::insert(tx, id, author, floor, reply, review).await?;
     if updated != 1 {
         return Err(openrust::abort(409).into());
     }
@@ -173,7 +177,7 @@ async fn append(
             .attach_files::<Replies>(tx, record, author, files)
             .await?;
     }
-    Ok((floor, true))
+    Ok((floor, true, review))
 }
 
 pub(crate) async fn moderate(
@@ -181,13 +185,13 @@ pub(crate) async fn moderate(
     input: openrust_admin::ActionInput,
     state: &str,
 ) -> Result<(), HttpError> {
-    let topic = query
+    let row = query
         .clone_query()
-        .select(["topic_id"])
+        .select(["topic_id", "author_id", "state"])
         .first_row()
         .await?
-        .ok_or(HttpError::NotFound)?
-        .try_get::<i64>("topic_id")?;
+        .ok_or(HttpError::NotFound)?;
+    let topic = row.try_get::<i64>("topic_id")?;
     let board = Db::table("forum_topics")?
         .r#where("id", "=", topic)
         .where_null("deleted_at")
@@ -197,7 +201,15 @@ pub(crate) async fn moderate(
         .await?
         .ok_or(HttpError::NotFound)?
         .try_get::<i64>("board_id")?;
-    crate::policies::require_moderator(crate::policies::user(&input.actor)?, board).await?;
+    let actor = crate::policies::user(&input.actor)?;
+    crate::policies::require_moderator(actor, board).await?;
+    if row.try_get::<String>("state")? == "pending" {
+        super::reject_self_review(&row, actor)?;
+        if state == "visible" {
+            super::available(board).await?;
+        }
+        query = query.r#where("state", "=", "pending");
+    }
     if query.update(Values::new().set("state", state)).await? != 1 {
         return Err(openrust::abort(409).into());
     }
@@ -210,7 +222,7 @@ pub(crate) async fn edit(
     author: i64,
     version: i64,
     content: &str,
-) -> Result<(), HttpError> {
+) -> Result<bool, HttpError> {
     let content = content.trim();
     if content.is_empty() || content.chars().count() > 20000 || content.contains('\0') {
         return Err(openrust::abort(422).into());
@@ -229,7 +241,7 @@ pub(crate) async fn edit(
             .await?
             .ok_or(HttpError::NotFound)?;
         let current = replies::lock(tx, topic).await?.ok_or(HttpError::NotFound)?;
-        super::available(current.try_get("board_id")?).await?;
+        let review = super::available(current.try_get("board_id")?).await?;
         if current.try_get::<String>("state")? != "open"
             || row.try_get::<i64>("revision")? != version
         {
@@ -237,7 +249,7 @@ pub(crate) async fn edit(
         }
         let previous = row.try_get::<String>("content")?;
         if previous == content {
-            return Ok(());
+            return Ok(false);
         }
         let id = row.try_get::<i64>("id")?;
         tx.table("forum_reply_revisions")
@@ -254,16 +266,21 @@ pub(crate) async fn edit(
             .table("forum_replies")
             .r#where("id", "=", id)
             .r#where("revision", "=", version)
-            .update(Values::new().set("content", content).set(
-                "revision",
-                version.checked_add(1).ok_or_else(|| openrust::abort(409))?,
-            ))
+            .update(
+                Values::new()
+                    .set("content", content)
+                    .set("state", if review { "pending" } else { "visible" })
+                    .set(
+                        "revision",
+                        version.checked_add(1).ok_or_else(|| openrust::abort(409))?,
+                    ),
+            )
             .await?
             != 1
         {
             return Err(openrust::abort(409).into());
         }
-        Ok(())
+        Ok(review)
     })
     .await
 }

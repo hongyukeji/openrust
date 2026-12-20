@@ -68,22 +68,26 @@ pub(crate) async fn moderator(input: ActionInput, assign: bool) -> Result<(), Ht
     Ok(())
 }
 
-async fn available(board: i64) -> Result<(), HttpError> {
-    let (_, locked) = directory::path(board, true, true).await?;
+async fn available(board: i64) -> Result<bool, HttpError> {
+    let (_, locked, review) = directory::path(board, true, true).await?;
     if locked {
         return Err(openrust::abort(409).into());
     }
-    Ok(())
+    Ok(review)
 }
 
 pub(crate) async fn post(query: Builder<'static>, input: ActionInput) -> Result<(), HttpError> {
     let target = number(&input, "board_id")?;
-    available(target).await?;
+    let review = available(target).await?;
     let actor = policies::user(&input.actor)?;
     if query
         .r#where("author_id", "=", actor)
         .r#where("state", "=", "draft")
-        .update(Values::new().set("board_id", target).set("state", "open"))
+        .update(
+            Values::new()
+                .set("board_id", target)
+                .set("state", if review { "pending" } else { "open" }),
+        )
         .await?
         != 1
     {
@@ -97,15 +101,31 @@ pub(crate) async fn moderate(
     input: ActionInput,
     action: &str,
 ) -> Result<(), HttpError> {
-    let current = query
+    let row = query
         .clone_query()
-        .select(["board_id"])
+        .select(["board_id", "author_id"])
         .first_row()
         .await?
-        .ok_or_else(|| openrust::abort(404))?
-        .try_get::<i64>("board_id")?;
+        .ok_or_else(|| openrust::abort(404))?;
+    let current = row.try_get::<i64>("board_id")?;
     let user = policies::user(&input.actor)?;
     let values = match action {
+        "approve" | "reject" => {
+            policies::require_moderator(user, current).await?;
+            reject_self_review(&row, user)?;
+            if action == "approve" {
+                available(current).await?;
+            }
+            query = query.r#where("state", "=", "pending");
+            Values::new().set(
+                "state",
+                if action == "approve" {
+                    "open"
+                } else {
+                    "rejected"
+                },
+            )
+        }
         "move" => {
             let target = number(&input, "board_id")?;
             if current == target {
@@ -150,6 +170,13 @@ pub(crate) async fn moderate(
         != 1
     {
         return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+fn reject_self_review(row: &openrust::database::Row, actor: i64) -> Result<(), HttpError> {
+    if row.try_get::<i64>("author_id")? == actor {
+        return Err(openrust::abort_with(403, "请由其他版主审核").into());
     }
     Ok(())
 }

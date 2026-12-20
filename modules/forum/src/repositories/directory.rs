@@ -7,7 +7,14 @@ use openrust::{
 pub(crate) async fn board(id: i64, lock: bool) -> DatabaseResult<Option<Row>> {
     let mut query = Db::table("forum_boards")?
         .use_write_connection()
-        .select(["id", "name", "parent_id", "visibility", "locked"])
+        .select([
+            "id",
+            "name",
+            "parent_id",
+            "visibility",
+            "locked",
+            "review_required",
+        ])
         .r#where("id", "=", id);
     if lock {
         query = query.shared_lock()

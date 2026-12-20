@@ -21,7 +21,9 @@
         "draft": "草稿",
         "open": "讨论中",
         "locked": "已锁定",
-        "merged": "已合并"
+        "merged": "已合并",
+        "pending": "待审核",
+        "rejected": "已拒绝"
       }
     },
     "sections": {
@@ -45,7 +47,8 @@
       "name": "版块",
       "parent_id": "上级版块",
       "visibility": "访问范围",
-      "locked": "锁定发帖与回复"
+      "locked": "锁定发帖与回复",
+      "review_required": "先审后发"
     },
     "options": {
       "visibility": {
@@ -89,7 +92,9 @@
         "draft": "草稿",
         "open": "讨论中",
         "locked": "已锁定",
-        "merged": "已合并"
+        "merged": "已合并",
+        "pending": "待审核",
+        "rejected": "已拒绝"
       }
     },
     "actions": {
@@ -126,6 +131,12 @@
       },
       "recount": {
         "label": "重建楼层统计"
+      },
+      "approve": {
+        "label": "审核通过"
+      },
+      "reject": {
+        "label": "拒绝发布"
       }
     }
   },
@@ -145,7 +156,9 @@
     "options": {
       "state": {
         "visible": "可见",
-        "hidden": "隐藏"
+        "hidden": "隐藏",
+        "pending": "待审核",
+        "rejected": "已拒绝"
       }
     },
     "actions": {
@@ -154,6 +167,12 @@
       },
       "show_reply": {
         "label": "恢复显示"
+      },
+      "approve": {
+        "label": "审核通过"
+      },
+      "reject": {
+        "label": "拒绝发布"
       }
     },
     "history": "最近十次编辑前的正文"

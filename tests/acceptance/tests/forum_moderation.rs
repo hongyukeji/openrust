@@ -300,6 +300,26 @@ fn verify(driver: &'static str) {
     std::fs::copy(&app, &binary).unwrap();
     host.artisan(&binary, &["migrate", "--force"]);
     host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    let review = "2026_12_21_020012_add_forum_board_review";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{review}')"));
+    host.artisan(
+        &binary,
+        &[
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{review}.rs"),
+        ],
+    );
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{review}'"
+        )),
+        ["0"]
+    );
+    for _ in 0..2 {
+        host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
+    }
     let history = "2026_12_21_020011_create_forum_reply_revisions";
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{history}')"));
     host.artisan(
@@ -377,7 +397,7 @@ fn verify(driver: &'static str) {
         "forum.moderation",
         &[
             "view_any", "view", "lock", "unlock", "move", "export", "pin", "feature", "merge",
-            "recount",
+            "recount", "approve", "reject",
         ],
         &[2, 3],
     );
@@ -385,7 +405,14 @@ fn verify(driver: &'static str) {
         &mut admin,
         "Reply access",
         "forum.reply",
-        &["view_any", "view", "hide", "show_reply"],
+        &[
+            "view_any",
+            "view",
+            "hide",
+            "show_reply",
+            "approve",
+            "reject",
+        ],
         &[2, 3],
     );
     grant(
@@ -673,7 +700,30 @@ fn verify(driver: &'static str) {
         host.db.column(
             "SELECT COUNT(*) FROM admin_media_references WHERE settings_group LIKE '@r:forum-%'"
         ),
-        ["2"]
+        ["3"]
+    );
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{review}')"));
+    let rollback = run(
+        host.command(&binary).args([
+            "artisan",
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{review}.rs"),
+        ]),
+        60,
+    );
+    assert!(!rollback.success());
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{review}'"
+        )),
+        ["1"]
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT COUNT(*) FROM forum_boards WHERE review_required=true"),
+        ["1"]
     );
     // 真实合并后不允许直接撤掉旧链接映射。确认失败没有改写账本。
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{redirects}')"));

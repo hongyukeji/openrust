@@ -21,7 +21,9 @@
         "draft": "草稿",
         "open": "討論中",
         "locked": "已鎖定",
-        "merged": "已合併"
+        "merged": "已合併",
+        "pending": "待審核",
+        "rejected": "已拒絕"
       }
     },
     "sections": {
@@ -45,7 +47,8 @@
       "name": "版面",
       "parent_id": "上層版面",
       "visibility": "存取範圍",
-      "locked": "鎖定發文與回覆"
+      "locked": "鎖定發文與回覆",
+      "review_required": "先審後發"
     },
     "options": {
       "visibility": {
@@ -89,7 +92,9 @@
         "draft": "草稿",
         "open": "討論中",
         "locked": "已鎖定",
-        "merged": "已合併"
+        "merged": "已合併",
+        "pending": "待審核",
+        "rejected": "已拒絕"
       }
     },
     "actions": {
@@ -126,6 +131,12 @@
       },
       "recount": {
         "label": "重建樓層統計"
+      },
+      "approve": {
+        "label": "審核通過"
+      },
+      "reject": {
+        "label": "拒絕發佈"
       }
     }
   },
@@ -145,7 +156,9 @@
     "options": {
       "state": {
         "visible": "可見",
-        "hidden": "隱藏"
+        "hidden": "隱藏",
+        "pending": "待審核",
+        "rejected": "已拒絕"
       }
     },
     "actions": {
@@ -154,6 +167,12 @@
       },
       "show_reply": {
         "label": "恢復顯示"
+      },
+      "approve": {
+        "label": "審核通過"
+      },
+      "reject": {
+        "label": "拒絕發佈"
       }
     },
     "history": "最近十次編輯前的內文"

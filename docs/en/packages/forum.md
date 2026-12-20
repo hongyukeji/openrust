@@ -55,3 +55,11 @@ Select up to eight files from your own media library in a topic draft. Selecting
 When posting a reply, optionally include `"attachment_ids": [12, 23]`. Each ID must be unique and belong to you. Retrying requires the same set of attachments. Changing the set returns 409. The `attachments` array on each listed reply contains only IDs and names. Editing the text preserves the attachments.
 
 Select a file name under a post to download it. `GET /forum/topics/{topic}/files/{floor}/{media}` uses floor 0 for the topic. Each download checks access to the current board and its ancestors. Hiding a reply disables downloads until it is restored. After a merge, use the new link on the destination floor. Linked files cannot be deleted from the media library.
+
+## Review before publishing {#review}
+
+Run `./artisan module:migrate Forum --force`. Enable **Review before publishing** on the board that receives new posts. This setting is off by default and applies to that board only. It covers new topics, replies and changes to reply text. Existing posts stay visible when you enable the setting. Turning it off does not release pending posts.
+
+Filter the moderation desk or the replies list by **Pending review**. Assign moderators to the current board and grant the relevant `forum.moderation.approve`, `forum.moderation.reject`, `forum.reply.approve` or `forum.reply.reject` permission. A moderator cannot review their own post. A decision requires the current revision. Refresh after a 409 and inspect the latest content before retrying.
+
+Pending and rejected posts are excluded from public reading, search and downloads. A pending reply reserves its floor and returns `state: "pending"` alongside `floor`. Editing a visible reply on a moderated board hides it until another approval. Restoring a hidden reply cannot bypass review.

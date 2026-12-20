@@ -8,10 +8,11 @@ pub(crate) async fn path(
     mut id: i64,
     member: bool,
     lock: bool,
-) -> Result<(Vec<Value>, bool), HttpError> {
+) -> Result<(Vec<Value>, bool, bool), HttpError> {
     let mut seen = BTreeSet::new();
     let mut list = Vec::new();
     let mut locked = false;
+    let mut review = false;
     while id != 0 {
         if !seen.insert(id) {
             return Err(HttpError::NotFound);
@@ -26,12 +27,13 @@ pub(crate) async fn path(
         }
         if list.is_empty() {
             locked = board.try_get("locked")?;
+            review = board.try_get("review_required")?;
         }
         list.push(json!({"id":id,"name":board.try_get::<String>("name")?}));
         id = board.try_get("parent_id")?;
     }
     list.reverse();
-    Ok((list, locked))
+    Ok((list, locked, review))
 }
 
 fn labels() -> Result<Value, HttpError> {
@@ -57,6 +59,7 @@ fn labels() -> Result<Value, HttpError> {
         "no_topics",
         "edit",
         "save",
+        "pending",
     ] {
         data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
     }
@@ -69,7 +72,7 @@ pub(crate) async fn browse(
     page: u32,
     filter: directory::Filter,
 ) -> Result<Value, HttpError> {
-    let (trail, locked) = path(board, member, false).await?;
+    let (trail, locked, _) = path(board, member, false).await?;
     let children = directory::children(board, member, (u64::from(page) - 1) * 30).await?;
     let more = children.len() > 30;
     let boards=children.into_iter().take(30).map(|row|Ok(json!({
@@ -113,7 +116,7 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
     let row = directory::topic(id, member)
         .await?
         .ok_or(HttpError::NotFound)?;
-    let (trail, locked) = path(row.try_get("board_id")?, member, false).await?;
+    let (trail, locked, _) = path(row.try_get("board_id")?, member, false).await?;
     let files = crate::admin::FILES
         .linked_files::<crate::TopicResource>(&[(id, row.try_get("author_id")?)])
         .await?;

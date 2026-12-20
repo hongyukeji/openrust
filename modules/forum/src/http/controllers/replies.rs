@@ -68,7 +68,7 @@ pub(crate) fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         .await?
         .into_value();
         let reply = replies::Reply::parse(&input)?;
-        let (floor, created) = replies::create(id, author, reply).await?;
+        let (floor, created, pending) = replies::create(id, author, reply).await?;
         let status = if created {
             StatusCode::CREATED
         } else {
@@ -76,7 +76,11 @@ pub(crate) fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         };
         Ok(Response::json(
             status,
-            ApiResult::success(serde_json::json!({"floor":floor})),
+            ApiResult::success(if pending {
+                serde_json::json!({"floor":floor,"state":"pending"})
+            } else {
+                serde_json::json!({"floor":floor})
+            }),
         )?
         .with_header("Cache-Control", "no-store"))
     })
@@ -107,7 +111,7 @@ pub(crate) fn edit(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
             .post("content")
             .await?
             .ok_or_else(|| openrust::abort(422))?;
-        replies::edit(
+        let pending = replies::edit(
             id,
             floor,
             user,
@@ -116,8 +120,13 @@ pub(crate) fn edit(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         )
         .await?;
         let url = Url::route("forum.topic", &[RouteParameter::named("topic", id)], false)?;
+        let target = if pending {
+            format!("{url}?submitted=1")
+        } else {
+            format!("{url}?after={}#floor-{floor}", floor - 1)
+        };
         Ok(Redirect::to(
-            &format!("{url}?after={}#floor-{floor}", floor - 1),
+            &target,
             RedirectOptions {
                 status: StatusCode::SEE_OTHER,
                 ..Default::default()

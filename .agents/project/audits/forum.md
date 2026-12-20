@@ -60,7 +60,7 @@
 | FORUM-02.03 | 跨版移动 | 功能通过 | [`00b14577c` 实测](admin.md#forum-moderation) |
 | FORUM-02.04 | 合并及旧链接 | 功能通过 | [`5bfff41bf` 实测](admin.md#forum-merge) |
 | FORUM-02.05 | 计数索引重建 | 功能通过 | [`5bfff41bf` 实测](admin.md#forum-merge) |
-| FORUM-02.06 | 主题审核 | 待开发 | 待实现后验证。 |
+| FORUM-02.06 | 主题审核 | 功能通过 | [`3c5ced784` 实测](admin.md#forum-review) |
 
 ### [FORUM-02 B08 · 回复管理](../plans/forum.md#forum-02-07)
 
@@ -68,7 +68,7 @@
 | --- | --- | --- | --- |
 | FORUM-02.07 | 引用与上下文 | 功能通过 | [`905da28f9` 实测](admin.md#forum-replies) |
 | FORUM-02.08 | 隐藏和恢复 | 功能通过 | [`905da28f9` 实测](admin.md#forum-replies) |
-| FORUM-02.09 | 楼层审核 | 待开发 | 待实现后验证。 |
+| FORUM-02.09 | 楼层审核 | 功能通过 | [`3c5ced784` 实测](admin.md#forum-review) |
 | FORUM-02.10 | 编辑历史与版本冲突 | 功能通过 | [`eeb45152b` 实测](admin.md#forum-edits) |
 
 ### [FORUM-02 前台](../plans/forum.md#forum-02-11)

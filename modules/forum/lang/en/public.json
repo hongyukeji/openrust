@@ -18,5 +18,6 @@
   "find": "Search",
   "no_topics": "No matching topics.",
   "edit": "Edit reply",
-  "save": "Save"
+  "save": "Save",
+  "pending": "Your edit is awaiting review."
 }

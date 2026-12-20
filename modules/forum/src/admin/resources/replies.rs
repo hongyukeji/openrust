@@ -25,12 +25,29 @@ impl Resource for Replies {
             .filterable(),
         Field::new("quoted_floor", "引用楼层").kind(FieldType::Integer),
         Field::new("state", "状态")
-            .options(&[("visible", "可见"), ("hidden", "隐藏")])
+            .options(&[
+                ("visible", "可见"),
+                ("hidden", "隐藏"),
+                ("pending", "待审核"),
+                ("rejected", "已拒绝"),
+            ])
             .filterable(),
         Field::new("content", "正文").kind(FieldType::Textarea),
         Field::new("created_at", "回复时间").sortable(),
     ];
     const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "approve",
+            label: "审核通过",
+            fields: &[],
+            handle: |q, i| Box::pin(crate::services::replies::moderate(q, i, "visible")),
+        },
+        Action {
+            name: "reject",
+            label: "拒绝发布",
+            fields: &[],
+            handle: |q, i| Box::pin(crate::services::replies::moderate(q, i, "rejected")),
+        },
         Action {
             name: "hide",
             label: "隐藏",
@@ -46,6 +63,16 @@ impl Resource for Replies {
     ];
     const BULK_ACTIONS: &'static [&'static str] = &["hide", "show_reply"];
     const ACTION_STATES: &'static [ActionState] = &[
+        ActionState {
+            action: "approve",
+            field: "state",
+            values: &["pending"],
+        },
+        ActionState {
+            action: "reject",
+            field: "state",
+            values: &["pending"],
+        },
         ActionState {
             action: "hide",
             field: "state",

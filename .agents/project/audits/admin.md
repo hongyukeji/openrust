@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-02.06、02.09 主题和楼层审核 {#forum-review}
+
+基线 `3c5ced784` 加本批。参考 [Discourse 帖子复核](https://github.com/discourse/discourse/blob/main/app/models/reviewable_queued_post.rb) 的审核决定。使用现有版主授权、Admin 单行动作、版本锁、状态约束、审计和可读范围。版块的 `review_required` 默认关闭，只在本版生效。启用后新增主题和回复、改变正文的编辑先审核，拒绝与隐藏分开，禁止自审。升级用 `./artisan module:migrate Forum --force`。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。执行 `cargo build --locked -p openrust --features admin,blog,cms,forum` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 双进程与两条夹具保护共 5 项通过。空表迁移回滚后两次重跑成功。启用审核后回滚被拒，开关和账本保留。
+- Chromium `modules/forum/tests/reviews.mjs` 在新建版块试投，待审主题前台 404、搜索为空、发回复 409。作者查到拒绝状态，待审项不能通过锁帖或恢复显示放行。跨版审核 404，自审 403，旧版决定 409。待审楼层原请求重试不多占楼，不能被引用。版主详情显示审核入口。编辑后正文和附件在前台暂不可见，关掉先审后发不自动公开，两个进程对同一版本一批一拒，返回 200、409 各一次，复读与胜出决定一致。关闭审核版块仍按原有发帖和楼层流程通过。
+- 全仓 `--final-checks`、嵌套验收清单格式与严格 Clippy、三语内容、VitePress 构建、根与子路径锚点及五章宽窄屏均退出 0。日志 `target/tmp/admin-relations/{dev240,matrix240,nested-merged240,strict-merged240,docs240}.log`。异步供应商和人工冲突另见 FORUM-03.03，实体设备和跨主机不在本批。
+
 ## 2026-12-21 FORUM-02.11 附件与迁版鉴权 {#forum-files}
 
 基线 `cc7ae1a9d` 加本批。Admin 通用回归基线 `c9bc9f086`，合入并行验收夹具后重跑论坛三库和严格检查。参考 [Discourse Secure Uploads](https://meta.discourse.org/t/secure-uploads/140017) 的帖子授权边界。本仓复用 Admin 私有媒体、表单选择器和引用表，不引入文件表或上传器。按页批量取文件名，原主题合并为楼层时保持原引用，下载要经当前可读主题、祖先、可见楼层、原作者和文件引用校验。已公开的其他副本不随论坛撤权。

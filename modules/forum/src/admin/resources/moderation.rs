@@ -10,6 +10,8 @@ const SWITCH: &[Field] = &[Field::new("enabled", "启用")
     .writable("required|boolean")];
 pub(super) const STATE: Field = Field::new("state", "状态").filterable().options(&[
     ("draft", "草稿"),
+    ("pending", "待审核"),
+    ("rejected", "已拒绝"),
     ("merged", "已合并"),
     ("open", "讨论中"),
     ("locked", "已锁定"),
@@ -60,6 +62,18 @@ impl Resource for Moderation {
         }
     }
     const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "approve",
+            label: "审核通过",
+            fields: &[],
+            handle: |q, i| Box::pin(crate::services::moderate(q, i, "approve")),
+        },
+        Action {
+            name: "reject",
+            label: "拒绝发布",
+            fields: &[],
+            handle: |q, i| Box::pin(crate::services::moderate(q, i, "reject")),
+        },
         Action {
             name: "lock",
             label: "锁帖",
@@ -113,6 +127,36 @@ impl Resource for Moderation {
     const BULK_ACTIONS: &'static [&'static str] =
         &["lock", "unlock", "move", "pin", "feature", "recount"];
     const ACTION_STATES: &'static [ActionState] = &[
+        ActionState {
+            action: "approve",
+            field: "state",
+            values: &["pending"],
+        },
+        ActionState {
+            action: "reject",
+            field: "state",
+            values: &["pending"],
+        },
+        ActionState {
+            action: "move",
+            field: "state",
+            values: &["open", "locked"],
+        },
+        ActionState {
+            action: "pin",
+            field: "state",
+            values: &["open", "locked"],
+        },
+        ActionState {
+            action: "feature",
+            field: "state",
+            values: &["open", "locked"],
+        },
+        ActionState {
+            action: "merge",
+            field: "state",
+            values: &["open", "locked"],
+        },
         ActionState {
             action: "lock",
             field: "state",

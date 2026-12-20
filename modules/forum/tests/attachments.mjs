@@ -75,4 +75,5 @@ export async function attachments({alice,bob,origin,replica,writer,reader,guest,
         await download(reader.page,path,200)
     }
     console.log('Forum files, ownership, rollback, replay, hide, move, merged links, cache and bytes PASS')
+    return reply
 }

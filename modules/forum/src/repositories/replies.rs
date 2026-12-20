@@ -69,10 +69,12 @@ pub(crate) async fn insert(
     author: i64,
     floor: i64,
     reply: Reply<'_>,
+    review: bool,
 ) -> DatabaseResult<(i64, u64)> {
     let now = openrust::now().timestamp().to_string();
     let mut fields = Values::new()
         .set("topic_id", id)
+        .set("state", if review { "pending" } else { "visible" })
         .set("author_id", author)
         .set("content", reply.content)
         .set("floor", floor)

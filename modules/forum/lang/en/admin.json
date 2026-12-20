@@ -21,7 +21,9 @@
         "draft": "Draft",
         "open": "Open",
         "locked": "Locked",
-        "merged": "Merged"
+        "merged": "Merged",
+        "pending": "Pending review",
+        "rejected": "Rejected"
       }
     },
     "sections": {
@@ -45,7 +47,8 @@
       "name": "Board",
       "parent_id": "Parent board",
       "visibility": "Visibility",
-      "locked": "Lock posts and replies"
+      "locked": "Lock posts and replies",
+      "review_required": "Review before publishing"
     },
     "options": {
       "visibility": {
@@ -89,7 +92,9 @@
         "draft": "Draft",
         "open": "Open",
         "locked": "Locked",
-        "merged": "Merged"
+        "merged": "Merged",
+        "pending": "Pending review",
+        "rejected": "Rejected"
       }
     },
     "actions": {
@@ -126,6 +131,12 @@
       },
       "recount": {
         "label": "Recount replies"
+      },
+      "approve": {
+        "label": "Approve"
+      },
+      "reject": {
+        "label": "Reject"
       }
     }
   },
@@ -145,7 +156,9 @@
     "options": {
       "state": {
         "visible": "Visible",
-        "hidden": "Hidden"
+        "hidden": "Hidden",
+        "pending": "Pending review",
+        "rejected": "Rejected"
       }
     },
     "actions": {
@@ -154,6 +167,12 @@
       },
       "show_reply": {
         "label": "Show reply"
+      },
+      "approve": {
+        "label": "Approve"
+      },
+      "reject": {
+        "label": "Reject"
       }
     },
     "history": "Content before the last ten edits"

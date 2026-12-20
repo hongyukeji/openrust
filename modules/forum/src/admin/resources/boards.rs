@@ -26,6 +26,10 @@ impl Resource for Boards {
             .kind(FieldType::Integer)
             .writable("sometimes|integer|min:0")
             .filterable(),
+        Field::new("review_required", "先审后发")
+            .kind(FieldType::Boolean)
+            .writable("sometimes|boolean")
+            .filterable(),
         Field::new("locked", "锁定发帖与回复")
             .kind(FieldType::Boolean)
             .writable("sometimes|boolean")

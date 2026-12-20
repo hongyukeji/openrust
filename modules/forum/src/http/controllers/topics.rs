@@ -97,6 +97,9 @@ pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
             return Ok(response.with_header("Cache-Control", "no-store"));
         }
         let mut data = directory::thread(id, reader, cursor(request, "after")?).await?;
+        data["submitted"] = (reader.is_some()
+            && request.query(Some("submitted"))?.is_some_and(|v| v == "1"))
+        .into();
         data["reported"] =
             (reader.is_some() && request.query(Some("reported"))?.is_some_and(|v| v == "1")).into();
         Ok(Response::view(
