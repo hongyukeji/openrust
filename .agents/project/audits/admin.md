@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 模块化文档和内置资源语言 {#module-guides}
+
+- [模块化开发](../../../docs/zh-Hans/packages/modules.md)接收旧模块根说明中的有效操作。三语导航的五个扩展章节顺序一致，Admin 维护通用 API 和管理能力，CMS、Blog 和 Forum 各自维护业务。博客审核、发布、访客网页与可选只读接口已分开说明，论坛只说明已有版块、主题和会话回复接口。[CMS 装配与栏目](cms.md#sections)记录独立和组合使用。旧模块根说明的历史内容可从 `b10efcfa0` 查询。保留独立包说明与生成器文件。
+- 三语隔离站点在 `scripts/build_guard.py` 下执行 `node docs/tests/check_content.mjs`、`npm --prefix docs run build` 和 `docs/tests/` 下的 `check_browser.mjs`、`check_scope.mjs`。每种语言 122 个导航章节、124 个 Markdown 文件。站点在根与 `/docs/` 部署各检查 7,056 个章节锚点链接。补测五章在三个语言、两个路径、390 与 1440 像素宽度下共 60 次，核对五个导航链接、扩展标识、标题和页面宽度。首次全通过，切换树示例为实际 CMS 栏目后，繁中桌面跳转 `#artisan-translations` 一次超时。同一制品与原超时设置重跑全部浏览器和范围检查，退出 0。Vite 提示有大于 500 kB 的分块。最终补充了管理端语言说明，重复内容检查、构建和上述浏览器检查。日志见本机 `target/tmp/admin-relations/docs138.log`、`docs139.log`、`docs139-retry.log`、`docs141.log`。
+- 主机基于 `9341da65b` 加 `d07f93c85` 所列模块改动，叠加本次管理界面代码；Horizon 并行工作独立交付。真实 `./artisan make:module Catalog`、`cargo tree --features catalog`、`module:enable Catalog --dry-run`、`module:install Catalog`、`module:list`、生成模型和控制器并在 `src/lib.rs` 声明子模块。增加测试表、字段及填充函数后 `migrate`、`model:show Product --module=Catalog --json` 返回 products，`module:migrate`、`module:seed`、`make:admin-resource Product --module=Catalog --generate` 通过。重编、预览及离线停用后重新检查清单，商品与填充标记表仍可读。该测试仅在隔离宿主演练第三方模块创建，未增加正式模块。见 `catalog139.log`，退出 0。
+- Chromium 中 `/admin/cms-sections?locale=en` 原页面导航为英文，菜单和字段却显示中文。直接调用三语 API 均正确。内置客户端现在把框架提供的显式语言键值传给后台 GET 请求，保留已有参数，不转发无关页面参数或改变宿主请求。通过 `npm --prefix vendor/openrust-admin/resources/js run build` 做 TypeScript 检查及打包，重编 `cargo build --locked -p openrust --features admin,blog,cms,forum` 后实际登录，在默认参数、`APP_LOCALE_QUERY_PARAMETER=ui_lang` 和自动模式验证 CMS 三语标题、栏目名、菜单请求与权限标签。自定义参数用例确认无关查询串不会传给 API。仅页面的显式选择影响该逻辑，没有改写用户填写的内容。打包仍提示分块大小和第三方 use client 指令。
+- `python3 -B tests/admin/relations.py <应用> --cms` 通过显式繁中论坛、英文博客菜单和 Schema、目录排序与取消、主子表联动和排序、远程选项、筛选、附件、详情 503 重试、回收站、版本恢复、深链、暗色及四种宽度。以上退出 0，见 `ui140.log`、`app140.log`、`locale140-sqlite.log`、`locale141-sqlite.log`、`forms140.log`。未做移动真机、外部站点、全语言人工验收。
+
 ## 2026-12-20 收件箱、个人活动与全局审计 {#typed-inbox}
 
 - API.03、API.05，`98bbd91d1`。`admin:openapi` 会话契约描述收件箱、全部已读、逐条已读和未读。Activitylog 打开时增加个人活动与按账号查询审计。收件箱筛选是 UTC 日期，活动筛选用秒，返回毫秒。单条操作的路径参数统一声明，个人活动没有全局的账号条件或批量明细。
@@ -1395,7 +1403,7 @@ macOS SQLite：`tests/admin_install.py` 分别通过 `admin-api --api-only` 与 
 
 - R1：应用 `admin-api`、`admin` 均装配设置及活动日志；`ui_brand` 分组负责公开标题及主色，组件地址仍由宿主决定。验证非法颜色 422、过期表单 409、标题转义、写入者和状态审计。默认无 Admin 的普通依赖树不包含这三个包。
 - M02、M05：系统监控可查看默认队列指标、调度列表、下次时间、互斥及暂停例外，可分别暂停和恢复默认队列或整个调度器。读写权限分离。框架新增 `schedule:list --status-json`，保留原 `--json`，修正自动任务名可能泄露命令参数和回调路径的问题。
-- BLOG-01、FORUM-01 起步：[模块指南](../../../modules/README.md)。两个独立可选包提供迁移、作者范围、资源和管理 API，复用同一套界面。不存在业务专用 React 或手写 CRUD 路由。实际验证创建、编辑、读取、类型校验、伪造归属拒绝、转属后详情 404 与列表计数归零。
+- BLOG-01、FORUM-01 起步：[模块指南](../../../docs/zh-Hans/packages/modules.md)。两个独立可选包提供迁移、作者范围、资源和管理 API，复用同一套界面。不存在业务专用 React 或手写 CRUD 路由。实际验证创建、编辑、读取、类型校验、伪造归属拒绝、转属后详情 404 与列表计数归零。
 - macOS，经构建守卫 `admin-core`，`CARGO_PROFILE_DEV_DEBUG=0`，`cargo test --locked -p openrust-admin --features settings,activitylog` 通过 30、忽略 3；`cargo test --locked -p openrust-framework --test schedule_clock` 通过 14、忽略 1。`cargo fmt --all --check`、严格工作区 Clippy、前端 `npm run build` 和三语内容检查通过。前端构建有 Ant Design 指令及大块体积提示。
 - 隔离 SQLite、文件缓存，分别编译 `admin`、`admin-api`、`blog`、`admin,forum`、`admin,blog,forum`，运行 `tests/admin_install.py`。共装另加 `--module blog --module forum --database-queue --browser`；Chromium 重新登录、队列和调度暂停与恢复、两个模块表单创建并由独立 HTTP 会话读取和删除均通过。独立 Artisan 读取暂停状态、撤销控制权后只读及拒绝写入均通过。未写入 18888。
 - 未验收：命名队列、心跳、吞吐等待、失败重试、批次、调度历史与单任务触发；博客公开发布与版本、论坛版块权限与审核等专项完整流程；新功能全语种、三库、多系统和升级验收。以上是阶段证据，不标记完整交付。

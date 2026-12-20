@@ -2,7 +2,7 @@
 
 `vendor/openrust-admin` contains the dashboard at `/admin`, the Rust resource framework, migrations and the management API. The application binary includes the dashboard assets in full mode. API-only mode provides the same data and authorization endpoints for a separate frontend. Both modes use the application’s `users` table, integer primary keys, and web sessions.
 
-Run `./artisan module:list` to compare default and compiled modules. `install:blog` and `install:forum` enable their respective resources and the admin API. Enable `admin` for the UI. To create a local module, run `./artisan make:module Shop`, then `cargo tree --features shop` to update the lockfile. `module:install Shop` and `module:enable Shop` enable it; After stopping all instances, producers, schedulers and workers, run `module:disable Shop --offline` to disable it and keep its tables. Rebuild and restart after changes. On a source checkout, `module:migrate Shop` targets registered module migrations and `module:seed Shop` calls the module’s `#[openrust::database::seeder(default)]` function. Run global migrations first for dependencies. Use `--module=Shop` with `make:model`, `make:controller` or `make:admin-resource` to target the module.
+For local modules, combined installation and deactivation, see [Modular development](modules.md).
 
 ## Installation and access {#installation}
 
@@ -15,11 +15,11 @@ cargo build --locked
 ./artisan admin:user 42
 ```
 
-Start building business features with `./artisan make:module Shop`. Both modes compile the framework drivers and official extensions, including settings, auditing, the inbox, Excel and resource generators. Cache, queue and storage use your application configuration. Configure connections and credentials when using external services. The host controls publication of its sign-in routes. Enable the blog and forum separately.
+Both modes compile the framework drivers and official extensions, including settings, auditing, the inbox, Excel and resource generators. Cache, queue and storage use your application configuration. Configure connections and credentials when using external services. The host controls publication of its sign-in routes.
 
 Admin defaults Telescope recording to off to keep diagnostic jobs out of business queues. Set `TELESCOPE_ENABLED=true`, refresh the configuration cache and restart long-running processes to record requests. Explicit application configuration takes precedence.
 
-The Cargo package is `openrust-admin`. Import `openrust_admin` in Rust. When upgrading from `modules/admin`, update the root manifest and `vendor/` while preserving enabled features. In each business module under `modules/`, replace the `module-admin` dependency with `openrust-admin = { path = "../../vendor/openrust-admin", default-features = false }`. Keep existing `openrust_admin::Resource` imports and registration macros. Change older `module_admin::` imports to `openrust_admin::`. Move any customizations out of the old directory before removing it. Update the lockfile, rebuild, back up the database and run `./artisan migrate`. Existing migration records are reused.
+The Cargo package is `openrust-admin`. Import `openrust_admin` in Rust.
 
 Restart the application and sign in with that user’s email and password. The migration creates `admin_roles`, `admin_role_users`, `admin_role_permissions`, `admin_menus`, and `admin_media`. The `admin:user` command adds the user to the built-in administrator role and grants all currently registered abilities to that shared role. Running it again after registering a resource affects every built-in administrator. Application-defined gates still apply.
 
@@ -55,7 +55,7 @@ In UI mode `admin-views` publishes the Blade shell at `resources/views/vendor/ad
 
 Built-in admin screens, including roles, assignments, settings, media, notifications and the activity log, use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Application data and messages returned by the server may use a different language.
 
-Resources can set `Resource::TRANSLATIONS` to a package prefix such as `blog::admin.articles`. Register the module’s language files with `load_bundled_translations_from` in the provider. Under `articles`, use `label` for the menu, `fields.title` for the title field and `options.kind.question` for an option. The menu and HTTP schema follow the request locale. An explicit menu label or a saved dictionary takes precedence. Without a translation the declared text is used. Blog and Forum ship English and both Simplified and Traditional Chinese. Field names and submitted values stay unchanged.
+Resources can set `Resource::TRANSLATIONS` to a package prefix such as `blog::admin.articles`. Register the module’s language files with `load_bundled_translations_from` in the provider. Under `articles`, use `label` for the menu, `fields.title` for the title field and `options.kind.question` for an option. The menu and HTTP schema follow the request locale. An explicit menu label or a saved dictionary takes precedence. Without a translation the declared text is used. When you explicitly select a language in the dashboard URL, the built-in client passes that language to management API reads, including menus and schemas. CMS, Blog and Forum ship English and both Simplified and Traditional Chinese. Field names and submitted values stay unchanged.
 
 ## Sign in with a username, phone number or email {#login-fields}
 
@@ -465,11 +465,11 @@ Provide a host `categories` table with auto-incrementing `id`, `name` (80 charac
 
 `GET /categories?tree=1` returns the entire directory in ID order. Build the tree using `parent_id`. Regular requests remain paginated. PATCH `/categories/7` with `{"parent_id":2}` to move a branch or use 0 to return it to the root. Missing parents, self-links and descendants return 422. Deleting a non-leaf returns 409.
 
-To use the same tree editor for a small catalog, add this declaration to its `Resource` implementation. Pass the table used by `scope`, the parent column and the label column. Include both columns in the grid and detail views. Use an editable non-null integer parent with a default of 0 and a text label. Search by the label if enabled. Both fields must always be readable. The schema returns `tree.parent` and `tree.label`. Only visible parents can be selected. A hidden child still prevents deletion. Writes lock the directory in ID order, so measure contention before using this for a large tree.
+For [CMS sections](cms.md), add this declaration to its `Resource` implementation. Pass the table used by `scope`, the parent column and the label column. Include both columns in the grid and detail views. Use an editable non-null integer parent with a default of 0 and a text label. Search by the label if enabled. Both fields must always be readable. The schema returns `tree.parent` and `tree.label`. Only visible parents can be selected. A hidden child still prevents deletion. Writes lock the directory in ID order, so measure contention before using this for a large tree.
 
 ```rust
 const TREE: Option<openrust_admin::Tree> =
-    Some(openrust_admin::Tree::new("shop_shelves", "above", "title"));
+    Some(openrust_admin::Tree::new("cms_sections", "parent_id", "title").sortable("position"));
 ```
 
 To sort siblings, add a dedicated integer column such as `position` with a default of `1000000`. Keep it out of `FIELDS`. Declare a version column and call `.sortable("position")` on `Tree::new(...)`. Run `./artisan module:migrate Blog --force` to add the column to an existing Blog installation. In the tree, choose Reorder row, drag nodes or use the arrows and confirm. Cancelling leaves the stored order unchanged.
@@ -668,41 +668,13 @@ Optional refresh updates visible pages every 15 seconds. `heartbeat` reports the
 
 ## Business modules {#business-modules}
 
-Build with `admin,blog,forum`, migrate and grant permissions to manage your own drafts and topics. `blog` and `forum` each enable `admin-api`. Follow `modules/blog` and `modules/forum`. Declare resources under `src/admin/resources/` and register them with `register_resource!`. Navigation only lists connected pages the current account can access. These examples provide `/blog-articles` and `/forum-topics` management endpoints without public publishing.
+Install business modules on demand. See [CMS sections](cms.md), [Blog](blog.md), [Forum](forum.md).
 
-Blog drafts and forum topics use [version checks](#record-version). Keep the `revision` returned by the detail endpoint. For example, to edit the first revision of article 7, send `{"title":"New title","versions":{"7":1}}` to `PATCH /blog-articles/7`. Read the record again before deleting it or editing it further. Forum topics use the counter for concurrency checks. Blog drafts also keep snapshots. If a development database already ran the initial migrations, add a non-null `BIGINT` column named `revision` with a default of 1 to each enabled table (`blog_articles` or `forum_topics`) before switching builds.
-
-After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog_article_revisions`. Admin saves the title, summary, body, editor and timestamp in the same transaction as the draft. Existing articles start accumulating history on their next save. Request `?blocks=1` to see the numbers, timestamps and restore sources of the latest 20 revisions. Only permanent deletion removes the revisions.
-
-For example, at revision 3, choose **Restore draft** and enter 1 as the source revision. API clients can send `{"source_revision":1,"versions":{"7":3}}` to `POST /blog-articles/7/actions/restore`. The result is revision 4. Revisions 2 and 3 and the original author stay intact. The source must be an earlier saved revision of this article. A stale current revision returns 409. Grant both `blog.article.restore` and `blog.article.update` along with full form access. Review the new permission for existing roles.
-
-Give authors `blog.article.submit` along with `blog.article.update` and write access to the entire form. Submit a saved draft with `POST /blog-articles/7/actions/submit` and `{"versions":{"7":3}}`. The review uses its own immutable copy of the submitted text in the revision history. Editing, restoring and deleting a pending draft are blocked.
-
-Give reviewers `blog.review.view_any`, `blog.review.view` and `blog.review.reject`. Read `GET /blog-reviews` and `GET /blog-reviews/81`. An author cannot review their own submission. To return it for changes, send `{"versions":{"81":1},"reason":"Check the last paragraph"}` to `POST /blog-reviews/81/actions/reject`. Use the review record ID and `review_version`. A batch request to `POST /blog-reviews/bulk/reject` also requires `ids` and all corresponding versions. If one item fails, the entire batch rolls back. The author can read the reason in the draft details, edit and save before submitting again.
-
-Grant `blog.review.publish` or `blog.review.withdraw` separately. To publish a pending revision, send `{"versions":{"81":1}}` to `POST /blog-reviews/81/actions/publish`. Use its current `review_version` to withdraw it at `POST /blog-reviews/81/actions/withdraw`. Bulk actions take review IDs and versions. A conflicting version cancels the entire batch. Withdraw the public revision before deleting an article.
-
-Grant `blog.review.schedule` and `blog.review.publish` to schedule a review. Send `{"versions":{"81":1},"publish_at":"2030-04-19T07:30:00Z"}` to `POST /blog-reviews/81/actions/schedule` with a future UTC time. Reschedule with the latest review version. An editor with `blog.review.cancel` can submit that version to `actions/cancel` to return the revision to pending review. Scheduling locks the draft and keeps the previous publication visible.
-
-Run `./artisan module:migrate Blog --force` on deployment and `./artisan schedule:run` every minute. The `blog.publish` task rechecks the original reviewer's account, publication permission, record scope and version. Missing permissions leave the schedule in place and report an error. The next run retries after access returns. Cancel the schedule to prevent publication. Modules can use `openrust_admin::ScheduledAction` with `capture` and `execute` for versioned, parameterless actions that do not edit fields. Store the context in a protected server-side column. Never accept it from a request.
-
-Authors receive a private `blog.review` database notification when a submission is returned, published or withdrawn. It contains the article and revision numbers. The review and message commit together. Schedule changes and repeated runs do not send extra messages.
-
-Enable the read-only API explicitly with `BLOG_PUBLIC_API=true` and refresh cached configuration. It is off by default. Publish the settings with `./artisan vendor:publish --tag=blog-config` to customize `blog.public_api` independently of the web pages and review workflow.
-
-Visitors use `/blog` and `/blog/7` or, with the default API prefix, `/api/v1/articles?page=1` and `/api/v1/articles/7`. The list shows 20 excerpts per page. The public version remains unchanged while the author edits or resubmits. Publishing a replacement retires the previous version. Withdrawal removes the article from the list and returns 404 on both detail endpoints. These responses use `no-store`. Review notes, account IDs and private attachments stay out of public responses.
-
-Submission records the current category and tag names. Reviewers can request `?blocks=1` to inspect them. The public list and detail return `category` (nullable) and `tags` (an array of names). Renaming a term does not alter an existing submission or the live article. Save and submit a new revision to publish those changes.
+### Action forms and permissions {#action-forms}
 
 Each time you open an action, the form uses the same defaults as a new record or child row. `.initial_option("local")` selects the available option and `.checkbox()` starts at `false`. Cancel discards edits. If you hide a field with `.only_when_required()`, the form clears its payload value to `null`. API clients must send required parameters themselves, including a required `false`.
 
 For actions that rewrite the entire form, include their names in `Resource::EDIT_ACTIONS`. Admin checks action permission, update permission and scope, and read and write grants for all editable form fields. The module handles business validation and saves revisions inside the action. Localize the action and input with `actions.restore.label` and `actions.restore.fields.source_revision` under the module translation prefix.
-
-The generated Shop module exports `package_providers()` from `src/lib.rs`. Its provider in `src/providers/mod.rs` collects migrations from `database/migrations/` in filename order. Each file defines a `Definition` visible to the parent module. When you add or remove a file, rebuild and restart. The generated `build.rs` tracks the directory. The prefix gives the migrator a path relative to the host, so `module:migrate Shop` selects only Shop entries.
-
-```rust
-openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modules/shop");
-```
 
 ## Personal profile {#profile}
 
@@ -1280,11 +1252,3 @@ Use `credentials: 'include'` on each fetch. First request `GET /sanctum/csrf-coo
 4. Call `POST /logout` and expect 204. Start a new session before signing in again.
 
 For example, once the application registers an articles resource, clients can call `GET /articles?page=1&per_page=20` directly. `GET /schemas/articles` describes fields and actions for the UI. Expect 401 for a missing identity, 403 for insufficient permissions, 404 for a record outside the authorized scope, and 422 for invalid fields. See [authentication](../security/authentication.md) and [authorization](../security/authorization.md).
-
-## Forum boards and moderators
-
-Use `forum-boards` to manage the board tree. Grant `forum.board.assign` and `forum.board.remove` to administrators. A moderator also needs an explicit assignment on the board and `forum.moderation.view_any`. Parent assignments do not grant access to child boards. Authors use `forum.topic.post` with `board_id` and the draft version to open a discussion. Closed boards reject new topics. After posting, authors cannot bypass moderation through draft editing or deletion. In `forum-moderation`, grant `lock`, `unlock` and `move` separately. Moving a topic requires access to both boards and preserves the lock. If any selected topic is outside the current scope, the batch rolls back.
-
-## Topic replies
-
-The Web endpoints `GET /forum/topics/{topic}/replies?after=0` and `POST /forum/topics/{topic}/replies` share the application session. Public boards accept guest reads. Members can read members-only boards and post with a CSRF token. Send `content`, a stable `request_id` of 16 to 64 lowercase ASCII letters, digits or hyphens, and an optional `quoted_floor`. The first write returns 201. Repeating the same request as the same author in the same topic returns 200 with the original floor. Reusing the ID with different content returns 409. Read up to 30 visible replies per page. Continue after the last floor. Moderators with `forum.reply.hide` or `forum.reply.show_reply` can hide or restore a reply within their assigned boards. Hidden floors stay reserved.

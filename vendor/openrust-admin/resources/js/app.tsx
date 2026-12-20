@@ -103,6 +103,11 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 async function sendRequest<T>(path: string, method: string, body?: unknown): Promise<Result<T>> {
     const url = new URL(path.startsWith('/') ? path : `${api}/${path}`, location.origin)
     if (url.origin !== location.origin) throw new Error(notice.origin)
+    // 显式选定的界面语言也用于菜单、权限和资源读取。宿主地址与调用方已有参数保持原样。
+    const { localeKey, locale } = root.dataset
+    if (method === 'GET' && !path.startsWith('/') && localeKey && locale && !url.searchParams.has(localeKey)) {
+        url.searchParams.set(localeKey, locale)
+    }
     const response = await fetch(url, {
         method, credentials: 'same-origin',
         headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}), ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf, 'X-OpenRust-Admin':'1' }) },

@@ -110,7 +110,7 @@ OpenRust Framework
 ### 固定基线和本地入口
 
 - [Laravel Rust 框架 v0.3.0 包文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/packages.md)、[服务注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/providers.rs)、[视图覆盖测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/vendor.rs#L144)、[应用入口](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/src/lib.rs)和[欢迎页测试](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/tests/welcome.rs)已取固定源码复核。上游使用 Registrar 注册、异步启动。此处沿用本仓 `ServiceProvider::config/register/boot` 与 `package_providers`，不将项目扩展声明为上游同名 API。
-- [根工作区](../../../Cargo.toml)、[模块说明](../../../modules/README.md)、[博客装配](../../../modules/blog/src/providers/mod.rs)、[论坛装配](../../../modules/forum/src/providers/mod.rs)、[Admin 资源](../../../vendor/openrust-admin/src/resources/mod.rs)、[管理路由](../../../vendor/openrust-admin/src/routes/mod.rs)、[安装模式](../../../tests/admin/modes.py)与[双客户端](../../../tests/admin/relations.py)已经有可复用入口。初查 `modules/` 无 CMS。当前 `admin-api` 还会引入多种驱动，纯 API 只表明不带内置界面。保持根默认关闭，分别记普通依赖、启动访问和功能开关，不能以工作区成员数替代。
+- [根工作区](../../../Cargo.toml)、[模块说明](../../../docs/zh-Hans/packages/modules.md)、[博客装配](../../../modules/blog/src/providers/mod.rs)、[论坛装配](../../../modules/forum/src/providers/mod.rs)、[Admin 资源](../../../vendor/openrust-admin/src/resources/mod.rs)、[管理路由](../../../vendor/openrust-admin/src/routes/mod.rs)、[安装模式](../../../tests/admin/modes.py)与[双客户端](../../../tests/admin/relations.py)已经有可复用入口。初查 `modules/` 无 CMS。当前 `admin-api` 还会引入多种驱动，纯 API 只表明不带内置界面。保持根默认关闭，分别记普通依赖、启动访问和功能开关，不能以工作区成员数替代。
 
 ## 落地决策与依赖 {#boundary}
 
@@ -125,26 +125,26 @@ OpenRust Framework
 
 每项须对表内所有子功能分别关联源码与断言、候选提交、命令及退出码、用户角色、操作前后持久化、正常与失败路径、浏览器或独立客户端、实际消费者、未验范围。下列目录相对 `modules/cms/src`，资源、语言、数据库和测试相对模块根，均为目标位置。已核实证据见[专项账本](../audits/cms.md)。未通过的子项逐项保留在[待办](../todo.md#cms)。
 
-| 编号和功能 | 顺序与前置编号 | 实现入口 | 必验操作与结果 | 失败与权限 |
+| 编号和功能 | 顺序与联验参考 | 实现入口 | 必验操作与结果 | 失败与权限 |
 |---|---|---|---|---|
-| CMS-01 内容模型 | P1，依赖 00 | `admin/resources/models、services/fields` | 建新闻和自定义模型，增改字段、关联和验证规则，独立客户端按实际定义录入并读回。模型修订与内容绑定。 | 拒重名、非法类型、越权关联和破坏已有值的修改，验证回滚及原版本读取。 |
-| CMS-02 栏目管理 | P1，依赖 01 | `admin/resources/sections、repositories/sections` | 建任意深度父子栏目，移动、同级排序，分派权限和独立模板。前台面包屑与后台树重启后一致。 | 拒自指、成环、跨权限拖动或删除有子项栏目，直接访问仍鉴权。 |
-| CMS-03 内容管理 | P1，依赖 01、02、11 | `admin/resources/entries、services/publication` | 新闻、产品、案例、招聘、下载分别建稿、编辑、审核和发布。核对分页检索、栏目归属、前台与 API 内容、下载文件。 | 拒错模型、无权修改、抢写和未发布附件下载，撤下后两个副本都不可读。 |
-| CMS-04 单页管理 | P1，依赖 01、09、11 | `admin/resources/pages、http/pages` | 独立维护关于我们、联系方式、服务协议，预览修订，发布固定路径后跨进程读回。 | 拒重复或保留路径、越权覆盖和过期预览，编辑草稿不改线上版本。 |
-| CMS-05 页面搭建 | P2，依赖 04、09、14 | `admin/blocks、services/composition` | 复用区块到两个单页，拖拽及键盘排序，保存后重开，预览与发布页核对身份、顺序和内容。 | 非法块和越权引用定位到行，拒绝循环嵌套与超限提交，不改原序。 |
-| CMS-06 导航管理 | P1，依赖 02、04 | `admin/resources/navigation、resources/views` | 配置多级导航，分别渲染页头、页脚，排序、发布及隐藏后检查桌面和移动端。 | 拒循环、危险地址和越权编辑，目标下线或模块停用后链接不可越权显示。 |
-| CMS-07 广告管理 | P2，依赖 05、11 | `admin/resources/placements、services/delivery` | 建广告位并投放 Banner、轮播图，验证排序、起止时刻、替换、撤销与多副本缓存。 | 拒非法时段、危险跳转、未授权素材和越权修改，过期与未开始均不展示。 |
-| CMS-08 表单管理 | P2，依赖 01、14 | `admin/resources/forms、http/submissions` | 分别提交留言、咨询、报名和自定义表单。核对动态验证、回执、持久化、后台按权查看与通知。 | 拒伪造字段、过期定义、重复提交和超频。验证隐私脱敏、跨账号拒读与通知失败恢复。 |
-| CMS-09 模板管理 | P1/P2，依赖 00 | `providers、resources/views、services/themes` | Blade 列表、详情、单页，应用覆盖模块视图，启用第二主题后切回，验证视图缓存和发布资源。 | 拒未注册主题、模板路径穿越、数据库提交的可执行内容与越权切换，失败仍使用先前有效主题。 |
-| CMS-10 SEO | P1，依赖 02、04、11 | `services/urls、http/sitemap` | 保存自定义 URL 与元信息，查看页面源码和 Sitemap，改址后旧地址 301 到新地址，核对缓存和语言。 | 拒冲突、重定向环、外站目标与无权变更，草稿、撤稿及预览地址不进入站点地图。 |
-| CMS-11 内容工作流 | P1，依赖 01、00 | `services/publication、providers、database/migrations` | 作者存草稿并提审，审核人拒绝、再审、定时发布、撤回和版本恢复。核对修订快照、审计、定时器、Worker 和真实公开读取。 | 拒越权、旧修订和重复执行，杀进程重启、双副本争用、通知重试不能重复发布或通知。 |
-| CMS-12 国际化 | P2，依赖 03、04、10、11 | `services/locales、lang、repositories/versions` | 同一内容独立创建不同语言版本，分别审核、定时、恢复和撤回，核对 URL、元信息、导航与 API。 | 缺译、过期修订、跨语言越权或错误语言不得泄露草稿，单语言改动不影响其他版本。 |
-| CMS-13 Headless CMS | P1，依赖 01、11 | `routes/api、http、repositories/published` | 独立前端只依赖公开 API，按栏目、语言、URL 获取列表、详情及区块，核对分页、缓存更新与 Blade 一致性。 | 拒错参数和内部字段，验证匿名不可读草稿、私有附件、归档及已撤内容，不依赖后台会话。 |
-| CMS-14 二次开发 | P1/P2，依赖 00、01 | `providers、admin、services、tests/consumer` | 隔离宿主新增自定义字段和区块，注册校验钩子、事件监听、扩展接口并完成真实页面渲染及 API 读回。 | 拒重复注册和不可信输出。核对钩子顺序、回滚不发事件、提交后幂等、停用再装和定制保留。 |
+| CMS-01 内容模型 | P1，联验 00 | `admin/resources/models、services/fields` | 建新闻和自定义模型，增改字段、关联和验证规则，独立客户端按实际定义录入并读回。模型修订与内容绑定。 | 拒重名、非法类型、越权关联和破坏已有值的修改，验证回滚及原版本读取。 |
+| CMS-02 栏目管理 | P1，联验 01、09 | `admin/resources/sections` 与 Admin 的 `Tree` | 建任意深度父子栏目，移动、同级排序，分派权限和独立模板。前台面包屑与后台树重启后一致。 | 拒自指、成环、跨权限拖动或删除有子项栏目，直接访问仍鉴权。 |
+| CMS-03 内容管理 | P1，联验 01、02、11 | `admin/resources/entries、services/publication` | 新闻、产品、案例、招聘、下载分别建稿、编辑、审核和发布。核对分页检索、栏目归属、前台与 API 内容、下载文件。 | 拒错模型、无权修改、抢写和未发布附件下载，撤下后两个副本都不可读。 |
+| CMS-04 单页管理 | P1，联验 01、09、11 | `admin/resources/pages、http/pages` | 独立维护关于我们、联系方式、服务协议，预览修订，发布固定路径后跨进程读回。 | 拒重复或保留路径、越权覆盖和过期预览，编辑草稿不改线上版本。 |
+| CMS-05 页面搭建 | P2，联验 04、09、14 | `admin/blocks、services/composition` | 复用区块到两个单页，拖拽及键盘排序，保存后重开，预览与发布页核对身份、顺序和内容。 | 非法块和越权引用定位到行，拒绝循环嵌套与超限提交，不改原序。 |
+| CMS-06 导航管理 | P1，联验 02、04 | `admin/resources/navigation、resources/views` | 配置多级导航，分别渲染页头、页脚，排序、发布及隐藏后检查桌面和移动端。 | 拒循环、危险地址和越权编辑，目标下线或模块停用后链接不可越权显示。 |
+| CMS-07 广告管理 | P2，联验 05、11 | `admin/resources/placements、services/delivery` | 建广告位并投放 Banner、轮播图，验证排序、起止时刻、替换、撤销与多副本缓存。 | 拒非法时段、危险跳转、未授权素材和越权修改，过期与未开始均不展示。 |
+| CMS-08 表单管理 | P2，联验 01、14 | `admin/resources/forms、http/submissions` | 分别提交留言、咨询、报名和自定义表单。核对动态验证、回执、持久化、后台按权查看与通知。 | 拒伪造字段、过期定义、重复提交和超频。验证隐私脱敏、跨账号拒读与通知失败恢复。 |
+| CMS-09 模板管理 | P1/P2，联验 00 | `providers、resources/views、services/themes` | Blade 列表、详情、单页，应用覆盖模块视图，启用第二主题后切回，验证视图缓存和发布资源。 | 拒未注册主题、模板路径穿越、数据库提交的可执行内容与越权切换，失败仍使用先前有效主题。 |
+| CMS-10 SEO | P1，联验 02、04、11 | `services/urls、http/sitemap` | 保存自定义 URL 与元信息，查看页面源码和 Sitemap，改址后旧地址 301 到新地址，核对缓存和语言。 | 拒冲突、重定向环、外站目标与无权变更，草稿、撤稿及预览地址不进入站点地图。 |
+| CMS-11 内容工作流 | P1，联验 01、00 | `services/publication、providers、database/migrations` | 作者存草稿并提审，审核人拒绝、再审、定时发布、撤回和版本恢复。核对修订快照、审计、定时器、Worker 和真实公开读取。 | 拒越权、旧修订和重复执行，杀进程重启、双副本争用、通知重试不能重复发布或通知。 |
+| CMS-12 国际化 | P2，联验 03、04、10、11 | `services/locales、lang、repositories/versions` | 同一内容独立创建不同语言版本，分别审核、定时、恢复和撤回，核对 URL、元信息、导航与 API。 | 缺译、过期修订、跨语言越权或错误语言不得泄露草稿，单语言改动不影响其他版本。 |
+| CMS-13 Headless CMS | P1，联验 01、02、05、10、11、12 | `routes/api、http、repositories/published` | 独立前端只依赖公开 API，按栏目、语言、URL 获取列表、详情及区块，核对分页、缓存更新与 Blade 一致性。 | 拒错参数和内部字段，验证匿名不可读草稿、私有附件、归档及已撤内容，不依赖后台会话。 |
+| CMS-14 二次开发 | P1/P2，联验 00、01 | `providers、admin、services、tests/consumer` | 隔离宿主新增自定义字段和区块，注册校验钩子、事件监听、扩展接口并完成真实页面渲染及 API 读回。 | 拒重复注册和不可信输出。核对钩子顺序、回滚不发事件、提交后幂等、停用再装和定制保留。 |
 
 ## 独立功能清单 {#items}
 
-下列稳定编号用于[逐条待办](../todo.md#cms)和[同编号证据](../audits/cms.md#items)。每行的开发前置仅作编码顺序；00A 指已确定的模块边界和可编译宿主。00B 指完整安装与开关矩阵。联验编号表示对应父项的实际相关路径，双向联验不构成编译依赖。公开聚合还须与 Blog、Forum 各自启用和关闭联验。上文大项前置为概要，以下列开发顺序为准。每项均须验证该角色的授权和另一无权主体直接请求被拒，写后换进程读回，拒绝后数据库、文件、缓存和消息无错误变动。以 UI、API、Worker、扩展消费者等实际入口为准。子项、00B 与适用横向检查全部通过才能关闭父项。
+下列稳定编号用于[逐条待办](../todo.md#cms)和[同编号证据](../audits/cms.md#items)。每行的开发前置仅作编码顺序；00A 指已确定的模块边界和可编译宿主。00B 指完整安装与开关矩阵。联验编号表示对应父项的实际相关路径，双向联验不构成编译依赖。公开聚合还须与 Blog、Forum 各自启用和关闭联验。上文大项是联验范围概要，以下列开发前置为准。每项均须验证该角色的授权和另一无权主体直接请求被拒，写后换进程读回，拒绝后数据库、文件、缓存和消息无错误变动。以 UI、API、Worker、扩展消费者等实际入口为准。子项、00B 与适用横向检查全部通过才能关闭父项。
 
 | 编号 | 原表子功能 | 顺序 | 开发前置 | 联验 | 目标入口 | 角色、输入与通过标准 |
 |---|---|---|---|---|---|---|

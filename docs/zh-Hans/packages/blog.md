@@ -1,0 +1,35 @@
+# 博客
+
+按[模块安装步骤](modules.md#installation)执行 `./artisan install:blog`，重新编译、迁移并授权。管理页面为 `/admin/blog-articles`。下文的后台路径相对[会话 API](admin.md#api) 前缀 `/api/admin/v1`。
+
+## 草稿与修订 {#drafts}
+
+作者只能操作自己的草稿。更新第一版时向 `PATCH /blog-articles/7` 提交 `{"title":"新闻","versions":{"7":1}}`。后续操作使用新的[版本号](admin.md#record-version)。
+
+启用博客后执行 `./artisan module:migrate Blog --force` 创建 `blog_article_revisions`。通过后台新增和保存草稿时，同一事务会保存标题、摘要、正文、编辑者和时间。已有文章从下一次保存开始积累历史。详情 `?blocks=1` 只列最近 20 次修订的编号、时间和恢复来源。只有永久删除文章才会同时删除这些修订。
+
+例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
+
+## 送审与发布 {#review}
+
+作者需要完整表单编辑权限、`blog.article.update` 和 `blog.article.submit`。保存后向 `POST /blog-articles/7/actions/submit` 提交 `{"versions":{"7":3}}`，送审正文保存在当次修订中。待审期间不能改稿、恢复历史或删除。
+
+向审核人授予 `blog.review.view_any`、`blog.review.view` 和 `blog.review.reject`。通过 `GET /blog-reviews` 和 `GET /blog-reviews/81` 查看送审记录，作者不能审核自己的稿件。退回时向 `POST /blog-reviews/81/actions/reject` 发送 `{"versions":{"81":1},"reason":"请复核末段"}`，使用审核记录编号和 `review_version`。批量退回用 `POST /blog-reviews/bulk/reject`，另传 `ids` 和所有对应版本，任一项失败则整批回滚。作者在草稿详情查看退回原因，修改并保存后才能重提。
+
+发布与撤稿分别授权 `blog.review.publish` 和 `blog.review.withdraw`。向 `POST /blog-reviews/81/actions/publish` 提交 `{"versions":{"81":1}}` 发布待审修订。撤稿时使用最新 `review_version` 请求 `POST /blog-reviews/81/actions/withdraw`。批量操作按审核记录编号传入对应版本，任一冲突整批取消。删除已发布文章前先撤稿。
+
+## 预约与通知 {#schedule}
+
+授予 `blog.review.schedule` 和 `blog.review.publish` 后，在审核详情中选择「预约或改期」。对 `POST /blog-reviews/81/actions/schedule` 提交 `{"versions":{"81":1},"publish_at":"2030-04-19T07:30:00Z"}`。提交未来的 UTC 时间。改期使用最新审核版本。授予 `blog.review.cancel` 的编辑可向同一记录的 `actions/cancel` 提交版本，回到待审。预约期间作者不能改稿，访客继续看到上个正式版本。
+
+部署时执行 `./artisan module:migrate Blog --force`，每分钟运行 `./artisan schedule:run`。`blog.publish` 复核原审核人的账号、发布权限、记录范围和版本。权限不足时保留预约并报错，恢复权限后下一轮会再次尝试。要阻止后续发布请取消预约。模块可使用 `openrust_admin::ScheduledAction` 的 `capture` 和 `execute` 复用无参数、带版本的非编辑动作。预约上下文只存入服务端受保护字段，禁止从请求读取。
+
+退回、发布或撤稿时，送审人收到一条 `blog.review` 站内信。只列出文章和版本编号，审核意见在有权查看的详情中读取。审核动作和消息在同一数据库事务中提交，预约、改期和重复执行不额外发信。
+
+## 访客网页与只读 API {#public}
+
+只读 API 默认关闭。设置 `BLOG_PUBLIC_API=true` 并刷新配置缓存即可开启。运行 `./artisan vendor:publish --tag=blog-config` 可定制 `blog.public_api`，不影响访客网页和后台审核。
+
+访客可访问 `/blog`、`/blog/7`，默认 API 前缀下可请求 `/api/v1/articles?page=1`、`/api/v1/articles/7`。每页展示 20 篇摘要。改稿和重新送审期间保留当前公开版本，发布替换稿后原版本归档。撤稿后从列表移除，网页和 API 详情都返回 404。公开响应使用 `no-store`，不含审核意见、账号编号或私有附件。
+
+送审时记录分类和标签名称。编辑可用 `?blocks=1` 检查送审时的名称。公开列表和详情返回可为空的 `category` 及名称数组 `tags`。之后改名不会影响已送审或已发布的文章。如需上线新名称，请保存新版本并重新送审。

@@ -2,7 +2,7 @@
 
 `vendor/openrust-admin` 同时提供管理后台、Rust 资源开发框架、迁移与管理 API。完整模式提供 `/admin`，界面资源随程序嵌入。使用独立前端时，纯 API 模式提供相同的数据和授权接口。当前版本使用应用的 `users` 表、整数主键和 Web 会话。
 
-用 `./artisan module:list` 对比默认启用与实际编译的模块。`install:blog` 和 `install:forum` 分别启用对应资源及管理 API，界面另启用 `admin`。创建本地模块时先运行 `./artisan make:module Shop`，再用 `cargo tree --features shop` 更新锁文件。`module:install Shop` 与 `module:enable Shop` 均启用模块，停止所有副本、生产者、调度器和 Worker 后，运行 `module:disable Shop --offline` 停用并保留表。变更后重新编译并重启。在源码宿主中，`module:migrate Shop` 仅运行已登记的模块迁移，`module:seed Shop` 调用模块内的 `#[openrust::database::seeder(default)]` 函数。首次安装先运行全局迁移以满足依赖。`make:model`、`make:controller` 和 `make:admin-resource` 可用 `--module=Shop` 指定生成位置。
+业务模块的创建、组合安装与停用见[模块化开发](modules.md)。
 
 ## 启用与授权 {#installation}
 
@@ -15,11 +15,11 @@ cargo build --locked
 ./artisan admin:user 42
 ```
 
-安装后即可用 `./artisan make:module Shop` 开始业务开发。两种模式都编译框架驱动和官方扩展，包含设置、审计、站内消息、Excel 和资源生成器。缓存、队列和存储沿用应用配置。使用外部服务时再配置连接和凭据，宿主登录路由仍由宿主发布。博客、论坛独立启用。
+两种模式都编译框架驱动和官方扩展，包含设置、审计、站内消息、Excel 和资源生成器。缓存、队列和存储沿用应用配置。使用外部服务时再配置连接和凭据，宿主登录路由仍由宿主发布。
 
 后台预设默认关闭 Telescope 请求采集，避免向业务队列写入诊断任务。需要采集时设置 `TELESCOPE_ENABLED=true`，刷新配置缓存并重启常驻进程。应用显式配置优先。
 
-Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `modules/admin` 升级时，同步根清单和 `vendor/`，保留已启用的特性。`modules/` 下的业务模块将 `module-admin` 依赖改为 `openrust-admin = { path = "../../vendor/openrust-admin", default-features = false }`。已有 `openrust_admin::Resource` 和注册宏可直接使用，更早的 `module_admin::` 导入改为 `openrust_admin::`。迁出定制后移除旧目录，更新锁文件并重新编译。备份数据库后运行 `./artisan migrate`，已有迁移记录继续使用。
+Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。
 
 重启应用后，用该用户的邮箱和密码登录。迁移会创建 `admin_roles`、`admin_role_users`、`admin_role_permissions`、`admin_menus` 和 `admin_media`。`admin:user` 将用户加入内置管理员角色，并把当前登记的能力授予这个共享角色。新增资源后再次执行命令，会影响所有内置管理员。应用定义的 Gate 仍会生效。
 
@@ -55,7 +55,7 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 内置管理页面跟随框架选定的请求语言，包括角色、任职、设置、附件、消息和操作日志，支持 18 种内置语言。使用默认语言协商配置时，打开 `/admin?locale=ar` 可以预览从右到左的布局。后台内部导航会保留显式选择的语言。应用定义的资源、字段、动作和自定义菜单名称按原文显示。应用数据和服务器返回的消息可能使用其他语言。
 
-为资源声明 `Resource::TRANSLATIONS`，例如 `blog::admin.articles`。在模块 Provider 中通过 `load_bundled_translations_from` 注册语言文件。以 `articles` 为前缀，`label` 表示菜单名，`fields.title` 表示标题字段名，`options.kind.question` 表示一个选项。菜单和 HTTP Schema 按请求语言显示，已定制的菜单名称和保存的字典优先，缺少译文时保留声明的文案。博客和论坛内置英文、简中和繁中。切换语言不改变字段键和提交值。
+为资源声明 `Resource::TRANSLATIONS`，例如 `blog::admin.articles`。在模块 Provider 中通过 `load_bundled_translations_from` 注册语言文件。以 `articles` 为前缀，`label` 表示菜单名，`fields.title` 表示标题字段名，`options.kind.question` 表示一个选项。菜单和 HTTP Schema 按请求语言显示，已定制的菜单名称和保存的字典优先，缺少译文时保留声明的文案。通过后台网址显式选择语言后，内置客户端读取菜单、Schema 等管理 API 时沿用该语言。CMS、博客和论坛内置英文、简中和繁中。切换语言不改变字段键和提交值。
 
 ## 用户名、手机号或邮箱登录 {#login-fields}
 
@@ -465,11 +465,11 @@ fn blocks(
 
 `GET /categories?tree=1` 按编号返回完整目录，客户端按 `parent_id` 组树。普通列表继续分页。向 `/categories/7` PATCH `{"parent_id":2}` 移动分支，传 0 回到顶级。不存在的上级、自身和后代返回 422，删除非叶节点返回 409。
 
-小型商品目录也可以复用树形编辑器。在对应的 `Resource` 实现中加入以下声明，依次传入与 `scope` 相同的表名、父键、标题列。列表和详情都要包含这两个可读字段。父键为可写、非空、默认 0 的整数，标题为文本。如果启用搜索，按标题搜索。两列不可设置为受保护字段。界面通过 `tree.parent` 和 `tree.label` 读取列名。只能选择可见的上级，有不可见子项时也不能删除。写入时按 ID 顺序锁定目录，大目录应先评估锁竞争。
+[CMS 栏目](cms.md)复用树形编辑器。在对应的 `Resource` 实现中加入以下声明，依次传入与 `scope` 相同的表名、父键、标题列。列表和详情都要包含这两个可读字段。父键为可写、非空、默认 0 的整数，标题为文本。如果启用搜索，按标题搜索。两列不可设置为受保护字段。界面通过 `tree.parent` 和 `tree.label` 读取列名。只能选择可见的上级，有不可见子项时也不能删除。写入时按 ID 顺序锁定目录，大目录应先评估锁竞争。
 
 ```rust
 const TREE: Option<openrust_admin::Tree> =
-    Some(openrust_admin::Tree::new("shop_shelves", "above", "title"));
+    Some(openrust_admin::Tree::new("cms_sections", "parent_id", "title").sortable("position"));
 ```
 
 如需同级排序，在表中增加专用整数列 `position`，默认值可设为 `1000000`。请勿在 `FIELDS` 中声明这个列。资源需启用版本列，再在 `Tree::new(...)` 后调用 `.sortable("position")`。已安装博客的应用请执行 `./artisan module:migrate Blog --force` 增加顺序列。点击树表的“拖动排序”，拖动节点或使用上下箭头，确认后才会保存。
@@ -668,41 +668,13 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 业务模块 {#business-modules}
 
-以 `admin,blog,forum` 编译、迁移并授权后可管理自己的博客草稿及论坛主题。单独启用 `blog` 或 `forum` 会带入 `admin-api`。参照 `modules/blog` 和 `modules/forum`，在 `src/admin/resources/` 声明资源，通过 `register_resource!` 登记。正式导航只展示已接入且当前账号有权访问的入口。示例提供 `/blog-articles`、`/forum-topics` 管理接口，尚无公开发布流程。
+按需安装业务模块。使用指南见[CMS 栏目管理](cms.md)、[博客](blog.md)、[论坛](forum.md)。
 
-博客草稿和论坛主题已启用[版本检查](#record-version)。打开详情时保存 `revision`。例如更新编号 7 的首版标题，向 `PATCH /blog-articles/7` 提交 `{"title":"新标题","versions":{"7":1}}`。再次读取后才使用新版本删除或编辑。论坛的 `revision` 只检查并发，博客另存修订。开发期间若已执行旧版建表迁移，请给 `blog_articles` 和 `forum_topics` 中实际启用的表添加默认值为 1 的非空 `BIGINT` 列 `revision`，再切换应用。
-
-启用博客后执行 `./artisan module:migrate Blog --force` 创建 `blog_article_revisions`。通过后台新增和保存草稿时，同一事务会保存标题、摘要、正文、编辑者和时间。已有文章从下一次保存开始积累历史。详情 `?blocks=1` 只列最近 20 次修订的编号、时间和恢复来源。只有永久删除文章才会同时删除这些修订。
-
-例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
-
-作者需要完整表单编辑权限、`blog.article.update` 和 `blog.article.submit`。保存后向 `POST /blog-articles/7/actions/submit` 提交 `{"versions":{"7":3}}`，送审正文保存在当次修订中。待审期间不能改稿、恢复历史或删除。
-
-向审核人授予 `blog.review.view_any`、`blog.review.view` 和 `blog.review.reject`。通过 `GET /blog-reviews` 和 `GET /blog-reviews/81` 查看送审记录，作者不能审核自己的稿件。退回时向 `POST /blog-reviews/81/actions/reject` 发送 `{"versions":{"81":1},"reason":"请复核末段"}`，使用审核记录编号和 `review_version`。批量退回用 `POST /blog-reviews/bulk/reject`，另传 `ids` 和所有对应版本，任一项失败则整批回滚。作者在草稿详情查看退回原因，修改并保存后才能重提。
-
-发布与撤稿分别授权 `blog.review.publish` 和 `blog.review.withdraw`。向 `POST /blog-reviews/81/actions/publish` 提交 `{"versions":{"81":1}}` 发布待审修订。撤稿时使用最新 `review_version` 请求 `POST /blog-reviews/81/actions/withdraw`。批量操作按审核记录编号传入对应版本，任一冲突整批取消。删除已发布文章前先撤稿。
-
-授予 `blog.review.schedule` 和 `blog.review.publish` 后，在审核详情中选择「预约或改期」。对 `POST /blog-reviews/81/actions/schedule` 提交 `{"versions":{"81":1},"publish_at":"2030-04-19T07:30:00Z"}`。提交未来的 UTC 时间。改期使用最新审核版本。授予 `blog.review.cancel` 的编辑可向同一记录的 `actions/cancel` 提交版本，回到待审。预约期间作者不能改稿，访客继续看到上个正式版本。
-
-部署时执行 `./artisan module:migrate Blog --force`，每分钟运行 `./artisan schedule:run`。`blog.publish` 复核原审核人的账号、发布权限、记录范围和版本。权限不足时保留预约并报错，恢复权限后下一轮会再次尝试。要阻止后续发布请取消预约。模块可使用 `openrust_admin::ScheduledAction` 的 `capture` 和 `execute` 复用无参数、带版本的非编辑动作。预约上下文只存入服务端受保护字段，禁止从请求读取。
-
-退回、发布或撤稿时，送审人收到一条 `blog.review` 站内信。只列出文章和版本编号，审核意见在有权查看的详情中读取。审核动作和消息在同一数据库事务中提交，预约、改期和重复执行不额外发信。
-
-只读 API 默认关闭。设置 `BLOG_PUBLIC_API=true` 并刷新配置缓存即可开启。运行 `./artisan vendor:publish --tag=blog-config` 可定制 `blog.public_api`，不影响访客网页和后台审核。
-
-访客可访问 `/blog`、`/blog/7`，默认 API 前缀下可请求 `/api/v1/articles?page=1`、`/api/v1/articles/7`。每页展示 20 篇摘要。改稿和重新送审期间保留当前公开版本，发布替换稿后原版本归档。撤稿后从列表移除，网页和 API 详情都返回 404。公开响应使用 `no-store`，不含审核意见、账号编号或私有附件。
-
-送审时记录分类和标签名称。编辑可用 `?blocks=1` 检查送审时的名称。公开列表和详情返回可为空的 `category` 及名称数组 `tags`。之后改名不会影响已送审或已发布的文章。如需上线新名称，请保存新版本并重新送审。
+### 动作表单与权限 {#action-forms}
 
 每次打开动作表单，都按新增记录和子项的规则填入初值。`.initial_option("local")` 选中可用选项，`.checkbox()` 初始为 `false`。取消后不会保留刚才的输入。`.only_when_required()` 隐藏已填写的字段时，提交值变为 `null`。直接调用 API 要自行传入必填参数，包括必填复选框的 `false`。
 
 二次开发时，将改写完整表单的动作名列入 `Resource::EDIT_ACTIONS`。除了动作授权，框架还会核对更新权限、更新范围和可写表单字段的读写授权。动作内仍由模块负责业务校验和修订写入。动作及其参数使用模块翻译前缀下的 `actions.restore.label` 和 `actions.restore.fields.source_revision`。
-
-新建的 Shop 模块在 `src/lib.rs` 导出 `package_providers()`。`src/providers/mod.rs` 按文件名顺序发现模块 `database/migrations/` 中的迁移。每个文件提供父模块可见的 `Definition`。生成的 `build.rs` 跟踪目录变化，增删文件后重新编译并重启。前缀给迁移器提供相对宿主的路径，让 `module:migrate Shop` 只选中 Shop 的迁移。
-
-```rust
-openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modules/shop");
-```
 
 ## 个人中心 {#profile}
 
@@ -724,7 +696,7 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 假设 `app/models/article.rs` 已声明 `Article`，应用已编译并完成迁移。先用 `./artisan model:show Article --json` 核对模型，再执行 `./artisan make:admin-resource Article --generate`。命令在 `app/admin/resources/article_resource.rs` 创建 `ArticleResource`，登记模块和资源。已有文件会保留。省略 `--generate` 时只生成编号字段。
 
-在商城模块中，先编译 Product 模型并运行 Shop 迁移，再执行 `./artisan make:admin-resource Product --module=Shop --generate`。编辑 `modules/shop/src/admin/resources/product_resource.rs`，让 `scope` 按所有者筛选并声明 `OWNER_COLUMN`。通过 `before_validate` 去掉商品名首尾空白，用 `before_save` 拒绝负库存。在模块中注册带 `DASHBOARD_ORDER` 的 `Page`，库存提醒计数沿用列表的所有者范围，提醒页面单独授权。重新编译并重启应用。重复生成会拒绝覆盖定制文件。
+在第三方模块中，先编译 Product 模型并运行 Shop 迁移，再执行 `./artisan make:admin-resource Product --module=Shop --generate`。编辑 `modules/shop/src/admin/resources/product_resource.rs`，让 `scope` 按所有者筛选并声明 `OWNER_COLUMN`。通过 `before_validate` 去掉商品名首尾空白，用 `before_save` 拒绝负库存。在模块中注册带 `DASHBOARD_ORDER` 的 `Page`，库存提醒计数沿用列表的所有者范围，提醒页面单独授权。重新编译并重启应用。重复生成会拒绝覆盖定制文件。
 
 生成器支持默认连接、使用自增 `id` 的顶层模型。带全局作用域或软删除的模型需要手写资源。生成器比对模型和表结构，跳过隐藏字段、常见凭据和无法识别的类型。可写字段来自 `fillable`，以 `_id` 结尾的列、数据库外键（包括复合外键的每一列）和状态默认只读。未声明约束的关联请手动核对，按授权范围配置关系选择。检查 `FIELDS` 和验证规则，按业务调整 `scope()` 和 `creating()`。生成的 `scope()` 默认返回 403。实现业务范围后再授权。若确实允许有相应操作权限的账号访问全表，可在生成时显式加 `--global`。空表单会关闭新增和更新，删除权限单独控制。
 
@@ -1261,11 +1233,3 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 4. 请求 `POST /logout`，成功返回 204。再次登录前重新获取会话。
 
 例如，应用登记文章资源后，独立客户端可直接调用 `GET /articles?page=1&per_page=20`。`GET /schemas/articles` 为界面提供字段及操作信息。未登录返回 401，权限不足返回 403，限定范围内找不到记录返回 404，字段验证失败返回 422。参阅[身份认证](../security/authentication.md)和[授权](../security/authorization.md)。
-
-## 版块和版主
-
-在 `forum-boards` 维护版块树。把 `forum.board.assign` 和 `forum.board.remove` 分配给版块管理员。版主需要明确的版块授权和 `forum.moderation.view_any`，父版授权不传递给子版。作者使用 `forum.topic.post`，携带 `board_id` 和草稿版本发帖。已关闭版块拒绝新帖。发帖后不能通过编辑或删除草稿绕过版主管理。在 `forum-moderation` 分别授予 `lock`、`unlock`、`move`。移动时需同时具备来源和目标版块权限，移动后保留锁定状态。勾选了无权操作的主题会整批回滚。
-
-## 主题回复
-
-网页接口 `GET /forum/topics/{topic}/replies?after=0` 和 `POST /forum/topics/{topic}/replies` 共用应用会话。访客可读公开版，会员可读会员版并携带 CSRF 令牌回复。提交 `content`、稳定的 `request_id`（16 至 64 个小写英文字母、数字或连字符）和可选的 `quoted_floor`。首次写入返回 201，同一作者在同一主题重复相同请求返回 200 和原楼层，复用标识但更换内容返回 409。每次最多读取 30 条可见回复，使用最后一个楼层号继续。版主按实际授权版块使用 `forum.reply.hide` 和 `forum.reply.show_reply` 隐藏或恢复回复，隐藏后保留楼层号。

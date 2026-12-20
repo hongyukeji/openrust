@@ -150,15 +150,19 @@ def preview_row(page,key,path):
     expand=row.locator('button.ant-table-row-expand-icon')
     preview=page.locator('.row-preview')
     requests=[]
+    def detail(url):
+        target = urllib.parse.urlsplit(url)
+        return target.path.endswith('/'+path) and urllib.parse.parse_qs(target.query)=={'locale':['en']}
+
     def observe(request):
-        if request.url.endswith('/'+path):
+        if detail(request.url):
             requests.append(request.method)
     page.on('request',observe)
     page.reload()
     expect(expand).to_be_visible()
     assert not requests,requests
     # 失败停留在本行，不替换列表或泄漏上次详情。
-    page.route('**/'+path,lambda route:route.fulfill(status=503,json={'message':'Retry the record'}),times=1)
+    page.route(detail,lambda route:route.fulfill(status=503,json={'message':'Retry the record'}),times=1)
     expand.click()
     error=page.locator('.ant-table-expanded-row .ant-alert')
     expect(error).to_contain_text('Retry the record')
@@ -398,6 +402,16 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
     page.keyboard.press('Enter')
     expect(page.locator('.last-login a').first).to_be_visible()
+    # 页面查询参数优先于浏览器语言，菜单及 Schema 应使用同一语言。
+    for code, resource, label, field in [
+        ('zh-Hant', 'forum-topics', '論壇主題', '標題'),
+        ('en', 'blog-articles', 'Blog drafts', 'Title'),
+    ]:
+        with page.expect_response(f'**/schemas/{resource}?locale={code}') as schema:
+            page.goto(f'{base}/{resource}?locale={code}')
+        assert schema.value.status == 200
+        expect(page.locator('body')).to_contain_text(label)
+        expect(page.get_by_role('columnheader').filter(has_text=field).first).to_be_visible()
     catalog={entry['id']:entry for entry in api.call('dashboard/pages')['data']}
     for key,resource in [('B04','blog-categories'),('B05','blog-tags')]:
         assert catalog[key]['target']==resource and catalog[key]['connected'],catalog[key]
@@ -1028,12 +1042,12 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
 
 
-def run(binary, linked_summary=False, api_binary=None, driver='sqlite', conditional=False):
+def run(binary, linked_summary=False, api_binary=None, driver='sqlite', conditional=False, cms=False):
     out=Path.cwd()/'target/tmp/admin-relations'
     out.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
         host=install(Path(tmp)/'site',driver)
-        check(binary,host,['admin','blog','forum'],{})
+        check(binary,host,['admin','blog','forum'] + (['cms'] if cms else []),{})
         root,env,_,_=host
         external=None
         if api_binary:
@@ -1058,7 +1072,8 @@ if __name__=='__main__':
     variant=parser.add_mutually_exclusive_group()
     variant.add_argument('--linked-summary',action='store_true')
     variant.add_argument('--conditional-summary',action='store_true')
+    parser.add_argument('--cms', action='store_true')
     parser.add_argument('--api-binary',type=Path)
     parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],default='sqlite')
     args=parser.parse_args()
-    run(args.binary.resolve(),args.linked_summary,args.api_binary.resolve() if args.api_binary else None,args.driver,args.conditional_summary)
+    run(args.binary.resolve(),args.linked_summary,args.api_binary.resolve() if args.api_binary else None,args.driver,args.conditional_summary,args.cms)

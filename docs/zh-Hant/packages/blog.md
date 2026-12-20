@@ -1,0 +1,35 @@
+# 部落格
+
+依[模組安裝步驟](modules.md#installation)執行 `./artisan install:blog`，重新編譯、遷移並授權。管理頁面為 `/admin/blog-articles`。下文的後台路徑相對於[工作階段 API](admin.md#api) 前綴 `/api/admin/v1`。
+
+## 草稿與修訂 {#drafts}
+
+作者只能操作自己的草稿。更新第一版時向 `PATCH /blog-articles/7` 提交 `{"title":"新聞","versions":{"7":1}}`。後續操作使用新的[版本號](admin.md#record-version)。
+
+啟用部落格後執行 `./artisan module:migrate Blog --force` 建立 `blog_article_revisions`。透過後台新增與儲存草稿時，同一交易會保存標題、摘要、內文、編輯者和時間。既有文章從下次儲存起累積歷史。詳細資料 `?blocks=1` 只列最近 20 次修訂的編號、時間和還原來源。只有永久刪除文章才會一併刪除這些修訂。
+
+例如，目前版本為 3，在清單點「還原草稿」，填寫來源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 傳送 `{"source_revision":1,"versions":{"7":3}}`。還原成功產生第 4 版，保留第 2、3 版，作者不變。來源必須是本文章已儲存的更早版本。目前版本過期會傳回 409。請同時授予角色 `blog.article.restore` 和 `blog.article.update`，並允許編輯完整表單。既有角色需另行核對新增的操作權限。
+
+## 送審與發布 {#review}
+
+作者需要完整表單編輯權限、`blog.article.update` 和 `blog.article.submit`。儲存後向 `POST /blog-articles/7/actions/submit` 提交 `{"versions":{"7":3}}`，送審內文保存在當次修訂中。待審期間不能改稿、還原歷史或刪除。
+
+向審核人授予 `blog.review.view_any`、`blog.review.view` 和 `blog.review.reject`。透過 `GET /blog-reviews` 和 `GET /blog-reviews/81` 檢視送審記錄，作者不能審核自己的稿件。退回時向 `POST /blog-reviews/81/actions/reject` 傳送 `{"versions":{"81":1},"reason":"請複核末段"}`，使用審核記錄編號和 `review_version`。批次退回用 `POST /blog-reviews/bulk/reject`，另傳 `ids` 和所有對應版本，任一項失敗則整批回滾。作者在草稿詳情檢視退回原因，修改並儲存後才能重新送審。
+
+發佈與撤稿分別授權 `blog.review.publish` 和 `blog.review.withdraw`。向 `POST /blog-reviews/81/actions/publish` 提交 `{"versions":{"81":1}}` 發佈待審修訂。撤稿時使用最新 `review_version` 請求 `POST /blog-reviews/81/actions/withdraw`。批次操作按審核記錄編號傳入對應版本，任一衝突整批取消。刪除已發佈文章前先撤稿。
+
+## 預約與通知 {#schedule}
+
+授予 `blog.review.schedule` 和 `blog.review.publish` 後，在審核詳情中選擇「預約或改期」。向 `POST /blog-reviews/81/actions/schedule` 提交 `{"versions":{"81":1},"publish_at":"2030-04-19T07:30:00Z"}`。提交未來的 UTC 時間。改期使用最新審核版本。授予 `blog.review.cancel` 的編輯可向同一筆記錄的 `actions/cancel` 提交版本，回到待審。預約期間作者不能改稿，訪客繼續看到上個正式版本。
+
+部署時執行 `./artisan module:migrate Blog --force`，每分鐘執行 `./artisan schedule:run`。`blog.publish` 複核原審核人的帳號、發佈權限、記錄範圍和版本。權限不足時保留預約並報錯，恢復權限後下一輪會再次嘗試。要阻止後續發佈請取消預約。模組可使用 `openrust_admin::ScheduledAction` 的 `capture` 和 `execute` 複用無參數、帶版本的非編輯動作。預約上下文只存入伺服器端受保護欄位，禁止從請求讀取。
+
+退回、發佈或撤稿時，送審人收到一則 `blog.review` 站內訊息。只列出文章和版本編號，審核意見在有權查看的詳情中讀取。審核動作和訊息在同一資料庫交易中提交，預約、改期和重複執行不額外發信。
+
+## 訪客網頁與唯讀 API {#public}
+
+唯讀 API 預設關閉。設定 `BLOG_PUBLIC_API=true` 並重新整理設定快取即可開啟。執行 `./artisan vendor:publish --tag=blog-config` 可自訂 `blog.public_api`，不影響訪客網頁和後台審核。
+
+訪客可瀏覽 `/blog`、`/blog/7`，預設 API 前綴下可請求 `/api/v1/articles?page=1`、`/api/v1/articles/7`。每頁顯示 20 篇摘要。改稿與重新送審期間保留目前公開版本，發佈替換稿後原版本歸檔。撤稿後從清單移除，網頁和 API 詳情都回傳 404。公開回應使用 `no-store`，不含審核意見、帳號編號或私人附件。
+
+送審時記錄分類與標籤名稱。編輯可用 `?blocks=1` 檢查送審時的名稱。公開清單與詳情回傳可為空的 `category` 及名稱陣列 `tags`。之後改名不會影響已送審或已發佈的文章。如需上線新名稱，請儲存新版本並重新送審。

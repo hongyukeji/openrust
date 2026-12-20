@@ -1,0 +1,35 @@
+# Blog
+
+Follow [module installation](modules.md#installation) with `./artisan install:blog`, rebuild, migrate and grant access. Manage records at `/admin/blog-articles`. Management paths below are relative to the [session API](admin.md#api) prefix `/api/admin/v1`.
+
+## Drafts and revisions {#drafts}
+
+Authors manage their own drafts. Update the first revision with `PATCH /blog-articles/7` and `{"title":"News","versions":{"7":1}}`. Use the new [revision](admin.md#record-version) for subsequent changes.
+
+After enabling Blog, run `./artisan module:migrate Blog --force` to create `blog_article_revisions`. Admin saves the title, summary, body, editor and timestamp in the same transaction as the draft. Existing articles start accumulating history on their next save. Request `?blocks=1` to see the numbers, timestamps and restore sources of the latest 20 revisions. Only permanent deletion removes the revisions.
+
+For example, at revision 3, choose **Restore draft** and enter 1 as the source revision. API clients can send `{"source_revision":1,"versions":{"7":3}}` to `POST /blog-articles/7/actions/restore`. The result is revision 4. Revisions 2 and 3 and the original author stay intact. The source must be an earlier saved revision of this article. A stale current revision returns 409. Grant both `blog.article.restore` and `blog.article.update` along with full form access. Review the new permission for existing roles.
+
+## Review and publication {#review}
+
+Give authors `blog.article.submit` along with `blog.article.update` and write access to the entire form. Submit a saved draft with `POST /blog-articles/7/actions/submit` and `{"versions":{"7":3}}`. The review uses its own immutable copy of the submitted text in the revision history. Editing, restoring and deleting a pending draft are blocked.
+
+Give reviewers `blog.review.view_any`, `blog.review.view` and `blog.review.reject`. Read `GET /blog-reviews` and `GET /blog-reviews/81`. An author cannot review their own submission. To return it for changes, send `{"versions":{"81":1},"reason":"Check the last paragraph"}` to `POST /blog-reviews/81/actions/reject`. Use the review record ID and `review_version`. A batch request to `POST /blog-reviews/bulk/reject` also requires `ids` and all corresponding versions. If one item fails, the entire batch rolls back. The author can read the reason in the draft details, edit and save before submitting again.
+
+Grant `blog.review.publish` or `blog.review.withdraw` separately. To publish a pending revision, send `{"versions":{"81":1}}` to `POST /blog-reviews/81/actions/publish`. Use its current `review_version` to withdraw it at `POST /blog-reviews/81/actions/withdraw`. Bulk actions take review IDs and versions. A conflicting version cancels the entire batch. Withdraw the public revision before deleting an article.
+
+## Scheduling and notifications {#schedule}
+
+Grant `blog.review.schedule` and `blog.review.publish` to schedule a review. Send `{"versions":{"81":1},"publish_at":"2030-04-19T07:30:00Z"}` to `POST /blog-reviews/81/actions/schedule` with a future UTC time. Reschedule with the latest review version. An editor with `blog.review.cancel` can submit that version to `actions/cancel` to return the revision to pending review. Scheduling locks the draft and keeps the previous publication visible.
+
+Run `./artisan module:migrate Blog --force` on deployment and `./artisan schedule:run` every minute. The `blog.publish` task rechecks the original reviewer's account, publication permission, record scope and version. Missing permissions leave the schedule in place and report an error. The next run retries after access returns. Cancel the schedule to prevent publication. Modules can use `openrust_admin::ScheduledAction` with `capture` and `execute` for versioned, parameterless actions that do not edit fields. Store the context in a protected server-side column. Never accept it from a request.
+
+Authors receive a private `blog.review` database notification when a submission is returned, published or withdrawn. It contains the article and revision numbers. The review and message commit together. Schedule changes and repeated runs do not send extra messages.
+
+## Visitor pages and read-only API {#public}
+
+Enable the read-only API explicitly with `BLOG_PUBLIC_API=true` and refresh cached configuration. It is off by default. Publish the settings with `./artisan vendor:publish --tag=blog-config` to customize `blog.public_api` independently of the web pages and review workflow.
+
+Visitors use `/blog` and `/blog/7` or, with the default API prefix, `/api/v1/articles?page=1` and `/api/v1/articles/7`. The list shows 20 excerpts per page. The public version remains unchanged while the author edits or resubmits. Publishing a replacement retires the previous version. Withdrawal removes the article from the list and returns 404 on both detail endpoints. These responses use `no-store`. Review notes, account IDs and private attachments stay out of public responses.
+
+Submission records the current category and tag names. Reviewers can request `?blocks=1` to inspect them. The public list and detail return `category` (nullable) and `tags` (an array of names). Renaming a term does not alter an existing submission or the live article. Save and submit a new revision to publish those changes.
