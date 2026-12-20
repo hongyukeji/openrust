@@ -76,6 +76,13 @@ impl Reply {
     }
 }
 pub struct Fixture(TcpListener);
+
+impl Default for Fixture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Fixture {
     pub fn new() -> Self {
         let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();

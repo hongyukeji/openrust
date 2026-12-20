@@ -420,3 +420,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-password --source target/tmp/admin-password/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_password -- --test-threads=1
 ```
+
+## Admin 多标识登录
+
+在隔离源码中给宿主配置邮箱、用户名与手机字段，使用三库、双实例和移动端 Chromium。Rust 在两个实例间切换登录规则，并在提交旧表单前后核对实际入库数、HTTP 422 字段错误和登录身份。使用与浏览器匹配的 Playwright，必要时将 `ADMIN_PLAYWRIGHT_MODULE` 指向已安装的 Node 模块。
+
+```sh
+./scripts/check --workflow admin-identifiers --source target/tmp/admin-identifiers/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_identifiers -- --test-threads=1
+```

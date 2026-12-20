@@ -146,6 +146,10 @@ impl Database {
         if matches!(
             sql,
             "CREATE TABLE article_index(article_id BIGINT PRIMARY KEY)"
+                | "ALTER TABLE users ADD COLUMN username VARCHAR(64)"
+                | "ALTER TABLE users ADD COLUMN phone VARCHAR(64)"
+                | "CREATE UNIQUE INDEX users_username_index ON users (username)"
+                | "CREATE UNIQUE INDEX users_phone_index ON users (phone)"
                 | "ALTER TABLE blog_article_revisions RENAME TO missing_revisions"
                 | "ALTER TABLE missing_revisions RENAME TO blog_article_revisions"
                 | "ALTER TABLE jobs RENAME TO missing_jobs"

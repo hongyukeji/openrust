@@ -16,16 +16,26 @@ impl<'a> Session<'a> {
             token: String::new(),
         };
         session.call("GET", "session", Value::Null, 200);
-        session.call(
+        let login = session.call(
             "POST",
             "login",
             json!({"email":format!("{user}@example.test"),"password":"admin-session-fixture"}),
             200,
         );
+        assert_eq!(login["allowed"], true);
+        assert_eq!(login["csrf_token"], session.token);
         session
     }
 
     pub(super) fn call(&mut self, method: &str, path: &str, body: Value, status: u16) -> Value {
+        let mut reply = self.envelope(method, path, body, status);
+        if status == 204 {
+            return Value::Null;
+        }
+        reply["data"].take()
+    }
+
+    pub(super) fn envelope(&mut self, method: &str, path: &str, body: Value, status: u16) -> Value {
         let cookies = self
             .cookies
             .values()
@@ -60,11 +70,11 @@ impl<'a> Session<'a> {
         if status == 204 {
             return Value::Null;
         }
-        let mut result = serde_json::from_str::<Value>(&reply.body).unwrap();
-        let data = result["data"].take();
+        let result = serde_json::from_str::<Value>(&reply.body).unwrap();
+        let data = &result["data"];
         if let Some(csrf) = data["csrf_token"].as_str() {
             self.token = csrf.to_owned();
         }
-        data
+        result
     }
 }
