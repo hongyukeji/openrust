@@ -4,7 +4,8 @@ fn values() -> &'static Value {
     &VALUES["hive"]
 }
 
-fn verify(req: &Request, mut form: Form, language: &str, _: &str, secret: &str) {
+fn verify(req: &Request, text: &str, language: &str, _: &str, secret: &str) {
+    let mut form = text_form(req, "text_data", text);
     assert_eq!(req.headers["authorization"], format!("Token {secret}"));
     let opts: Value =
         serde_json::from_str(&form.remove("options").unwrap_or_else(|| "{}".into())).unwrap();

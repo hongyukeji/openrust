@@ -45,30 +45,31 @@ struct Driver {
     id: &'static str,
     uri: &'static str,
     reply: fn(&str, &str, &str) -> Reply,
-    verify: fn(&Request, Form, &str, &str, &str),
+    verify: fn(&Request, &str, &str, &str, &str),
 }
+type Credentials = [(&'static str, &'static str); 3];
 impl Driver {
+    fn credentials(&self) -> Option<(Credentials, Credentials)> {
+        match self.name {
+            "tencent" => Some((tencent::CURRENT, tencent::ROTATED)),
+            "aliyun" => Some((aliyun::CURRENT, aliyun::ROTATED)),
+            _ => None,
+        }
+    }
+    fn assert_private(&self, text: &str) {
+        if let Some((initial, rotated)) = self.credentials() {
+            for (_, value) in initial.into_iter().chain(rotated) {
+                assert!(!text.contains(value));
+            }
+        }
+    }
     fn allowed(&self) -> Value {
         json!({"decision":"Allow","request_id":self.id,"labels":[]})
     }
     fn check(&self, req: &Request, text: &str, language: &str, profile: &str, secret: &str) {
         assert_eq!(req.method, "POST");
         assert_eq!(req.uri, self.uri);
-        assert_eq!(
-            req.header("content-type"),
-            Some("application/x-www-form-urlencoded")
-        );
-        let mut form = form(&req.body);
-        assert_eq!(
-            form.remove(if self.name == "hive" {
-                "text_data"
-            } else {
-                "text"
-            })
-            .as_deref(),
-            Some(text)
-        );
-        (self.verify)(req, form, language, profile, secret);
+        (self.verify)(req, text, language, profile, secret);
     }
     fn exercise(&self, expected: usize, cases: impl FnOnce(&mut Session<'_>)) {
         let dir = Scratch::new(self.name);
@@ -91,6 +92,9 @@ impl Driver {
                 },
             )
             .env(self.key, if cached { self.rotated } else { self.secret });
+            if let Some((initial, rotated)) = self.credentials() {
+                c.envs(if cached { rotated } else { initial });
+            }
             if self.name == "sightengine" {
                 c.env("FIXTURE_SIGHTENGINE_USER", "local-user");
             }
@@ -120,6 +124,7 @@ impl Driver {
                     }
                 });
                 let cache = fs::read_to_string(&config).unwrap();
+                self.assert_private(&cache);
                 assert!(
                     cache.contains(self.key)
                         && !cache.contains(self.secret)
@@ -146,6 +151,7 @@ impl Driver {
         assert_eq!(session.calls, expected);
         drop(session);
         let traces = fs::read_to_string(log).unwrap();
+        self.assert_private(&traces);
         for value in [self.secret, self.private, self.rotated, self.original] {
             assert!(!traces.contains(value));
         }
@@ -273,4 +279,39 @@ fn artisan(
     assert!(!format!("{stdout}{stderr}").contains(private));
     assert_eq!(status.success(), success, "{status} {stderr}");
     stdout
+}
+
+#[path = "moderation_protocol/tencent.rs"]
+mod tencent;
+fn text_form(req: &Request, key: &str, text: &str) -> Form {
+    assert_eq!(
+        req.header("content-type"),
+        Some("application/x-www-form-urlencoded")
+    );
+    let mut fields = form(&req.body);
+    assert_eq!(fields.remove(key).as_deref(), Some(text));
+    fields
+}
+fn cloud_reply(text: &str, body: Value) -> Reply {
+    let mut reply = Reply::json(body);
+    reply.code = match text {
+        "unauthorized" => 403,
+        "rate" => 429,
+        "unavailable" => 503,
+        "redirect" => 302,
+        _ => 200,
+    };
+    if text == "timeout" {
+        reply.delay = Duration::from_millis(650);
+    }
+    reply
+}
+
+#[path = "moderation_protocol/aliyun.rs"]
+mod aliyun;
+fn raw(bytes: Vec<u8>) -> Reply {
+    Reply {
+        raw: Some(bytes),
+        ..Reply::json(Value::Null)
+    }
 }

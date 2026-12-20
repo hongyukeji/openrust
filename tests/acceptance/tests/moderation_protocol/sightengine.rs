@@ -5,7 +5,8 @@ fn private() -> &'static str {
     VALUES["sightengine"]["PRIVATE"].as_str().unwrap()
 }
 
-fn verify(_req: &Request, form: Form, language: &str, profile: &str, secret: &str) {
+fn verify(req: &Request, text: &str, language: &str, profile: &str, secret: &str) {
+    let form = text_form(req, "text", text);
     let mut expected = BTreeMap::from([
         ("api_user".into(), "local-user".into()),
         ("api_secret".into(), secret.into()),

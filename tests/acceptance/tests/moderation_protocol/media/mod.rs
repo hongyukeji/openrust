@@ -61,6 +61,7 @@ impl<'a> Images<'a> {
         assert_eq!(path, format!("/{}{KEY}", self.bucket.name));
         let fields = form(query.as_bytes());
         assert_eq!(fields["versionId"], version);
+        assert_eq!(fields["X-Amz-Algorithm"], "AWS4-HMAC-SHA256");
         assert!(!fields["X-Amz-Signature"].is_empty());
         assert!((1..=300).contains(&fields["X-Amz-Expires"].parse::<u32>().unwrap()));
         let status = if version == UNKNOWN { 404 } else { 200 };
@@ -124,6 +125,18 @@ impl ImageDriver {
     fn verify(&self, images: &Images<'_>, req: &Request, version: Option<&str>, body: &[u8]) {
         assert_eq!(req.method, "POST");
         assert_eq!(req.uri, self.uri);
+        if self.name == "aliyun-image" {
+            let params = crate::aliyun::verify(req, "ImageModeration", "baselineCheck", false);
+            assert_eq!(params.as_object().unwrap().len(), 1);
+            images.check_download(params["imageUrl"].as_str().unwrap(), version.unwrap());
+            return;
+        }
+        if self.name == "tencent-image" {
+            if let Some(url) = crate::tencent::image(req, body, version.is_some()) {
+                images.check_download(&url, version.unwrap());
+            }
+            return;
+        }
         let mut fields = if version.is_some() {
             assert_eq!(
                 req.headers["content-type"],
@@ -178,7 +191,10 @@ impl ImageDriver {
                     .env(
                         format!(
                             "MODERATION_FIXTURE_{}",
-                            self.name.replace('-', "_").to_ascii_uppercase()
+                            self.name
+                                .replace("aliyun-image", "aliyun")
+                                .replace('-', "_")
+                                .to_ascii_uppercase()
                         ),
                         supplier.url(),
                     )
@@ -186,11 +202,19 @@ impl ImageDriver {
                 c
             };
             let command = format!("drivers:moderation-{}", self.name);
-            let args = [command.as_str(), images.versions[0].as_str()];
+            let args = if matches!(self.name, "tencent-image" | "aliyun-image") {
+                vec![
+                    command.strip_suffix("-image").unwrap(),
+                    "--image",
+                    images.versions[0].as_str(),
+                ]
+            } else {
+                vec![command.as_str(), images.versions[0].as_str()]
+            };
             let (output, requests) = supplier.exchange(&[(self.reply)("")], || {
                 artisan(dir, &mut configure(), &args, true, self.private, 25)
             });
-            self.verify(&images, &requests[0], Some(args[1]), &[]);
+            self.verify(&images, &requests[0], Some(&images.versions[0]), &[]);
             assert_eq!(serde_json::from_str::<Value>(&output).unwrap(), *first);
             supplier.exchange(&[], || {
                 let mut invalid = configure();
@@ -211,6 +235,12 @@ impl ImageDriver {
             let log = dir.join("http.log");
             let output = fs::File::create_new(&log).unwrap();
             let mut cached = configure();
+            if self.name == "aliyun-image" {
+                cached.env(
+                    "AWS_TEMPORARY_URL",
+                    "https://ignored-after-cache.fixture.invalid",
+                );
+            }
             if self.name == "sightengine-image" {
                 cached.env("MODERATION_FIXTURE_SIGHTENGINE_IMAGE", "http://127.0.0.1:1");
             }
@@ -308,7 +338,9 @@ impl ImageSession<'_> {
         serde_json::from_str(&response.body).unwrap()
     }
 }
+mod aliyun;
 mod hive;
+mod ims;
 mod ocr;
 mod sightengine;
 mod tls;

@@ -301,3 +301,9 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 基线 `78e8e1cd8`，原 Hive 图片、Hive OCR 和 Sightengine 图片三份脚本迁入 [media](../../../tests/acceptance/tests/moderation_protocol/media/mod.rs)，保留原 PNG 和 GIF 字节。复用驱动回归的 SeaweedFS 生命周期，使用 multer 解析实际 multipart、quick-xml 读取存储版本，新增依赖仅在独立验收套件。macOS arm64、Rust 1.99.0，同一应用旧版 3/3，新版连同文本 5/5，删除旧入口后复跑 5/5。核对图片版本和正文、匿名拒绝、项目令牌隔离、GIF 取样和最高风险、覆盖不完整、OCR 原文脱敏、错误返回和请求次数。共享存储的 driver_runtime::seaweedfs 通过，原 S3 8/8。
 
 使用回环 HTTPS 代理、私有自签证书、独占临时桶和同一真实 SeaweedFS，Hive 与 Sightengine 分别验收 1/1。未信任证书拒绝，匿名、篡改版本、伪造签名各 403，正确版本 200、Range 206 读 16 字节、未知版本 404。无外部供应商、生产对象存储或正式 DNS 验收。独立套件格式、严格 Clippy、全功能锁定编译与全仓最终检查通过。原清单余 84 个，另有新增 Admin 文件。
+
+### 腾讯云与阿里云文本及图片（2026-12-20）
+
+基线 `913a84004`，macOS arm64、Rust 1.99.0，旧版文本与图片 4/4，新版 4/4。 [moderation_protocol](../../../tests/acceptance/tests/moderation_protocol.rs) 用同一应用与真实 HTTP、Artisan、独立临时 SeaweedFS 逐次核对签名、表单、正文、凭据轮换、无效请求不上游、长度边界、不同对象版本、Base64 内联图片、风险与置信度、畸形或超限响应、超时及日志。删除已替换入口后 9/9，四组图片分别使用独占桶、回环代理与私有 CA 通过 TLS 4/4。未调用真实供应商。
+
+两家点播仍使用 Python 供应商签名和对象存储辅助函数，移除对应文本、图片测试主体后，点播在同一二进制、独立 Worker 和真实 FFmpeg 素材上复跑 2/2。仅删除独立的 tencent_image_acceptance.py，其余三份仍计入未清零文件。独立套件锁定编译、格式、全功能严格 Clippy 及全仓最终检查通过。原清单余 83 个，另有新增 Admin 文件。
