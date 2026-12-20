@@ -248,3 +248,10 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 
 - macOS arm64、Docker Linux arm64、Rust 1.99.0。旧版仅在隔离副本校正语言目录、回环 APP_URL 和专用镜像名，18 个首页与 162 个 JSON 和 NOTICE 字节比对通过。Rust 在 `c4fc0c6a5` 叠加本批，使用同一基础镜像 `sha256:3acf3eb7259c8fa2c8cccadf5891bf6dd7cdc9a84a7549fa811d13491c6a5d99`，删除旧入口前后各 1/1 通过。检查未挂载 lang 时的真实 HTTP、语种响应头、首页标题和文档链接，执行 Artisan 发布并精确比对全部 180 个 JSON 和 NOTICE，补验旧版遗漏的 18 个 response.json。独立清单格式、严格 Clippy、全功能锁定编译和全仓最终检查通过。
 - 本项验证运行镜像行为。约 8 GB Docker 环境使用默认 Dockerfile 构建以及单任务重试均遭内存不足并被终止。验证用镜像在隔离 Dockerfile 副本中仅调整框架包的 Release 编译参数（opt-level=1、codegen-units=256），APP_BUILD_JOBS=1。未改仓库构建参数，未验证标准优化级别的交付制品、其他架构或平台。原清单余 100 个。
+
+### 十种可选驱动的组合验收（2026-12-20）
+
+[执行说明](../../../tests/README.md#可选驱动组合)。迁移 `extensions/optional_driver_runtime.py`、`cache/dynamodb_acceptance.py`、`storage/s3_acceptance.py`、`queues/sqs_acceptance.py` 和 `cache/redis_cache_acceptance.py` 的六项用例。后者仍为 Admin 的 databases、sms、typed 提供临时 Redis 生命周期，单独验证了导入、分配及释放，文件暂不删除。Rust 直接读取 Cargo 产物清单，六个验收入口通过 LazyLock 共用一次构建。
+
+- Rust 1.99.0、macOS arm64。原入口 16 组 76 项全部通过。Rust 首跑暴露 gRPC 进程夹具统计和 S3 写入 HTTP 500。改为精确核对唯一由父测试启动的 gRPC 子进程夹具，恢复 SeaweedFS 自己的 /data 临时挂载。三次 6/6，逐项比较原有 76 项用例名称和出现次数，无差异。通过双 Redis 6、DynamoDB Local 2 和部分批次 1、SeaweedFS 8、ElasticMQ 1，其余配置、gRPC、图片、SES、队列与 Search/Scout 58。外部云服务未连接。
+- 在 `1491a8665` 叠加本批，移除四个 Python 入口后复跑 22.13 秒。独立套件格式、全功能严格 Clippy、最低工具链锁定编译及守卫全仓最终检查通过。临近 32 GB 时暂停、回收本工作流的已结束会话后复用原二进制。未验证可选的原生 SeaweedFS 进程、其他平台或 Admin 完整矩阵。原清单余 96 个。

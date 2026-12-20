@@ -5,7 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 pub fn redis8(timeout: u64) -> Service {
-    let server = Service::start("redis:8", &[6379], &[]);
+    redis_image("redis:8", timeout)
+}
+pub fn redis_image(image: &str, timeout: u64) -> Service {
+    let server = Service::start(image, &[6379], &[]);
     let deadline = Instant::now() + Duration::from_secs(timeout);
     let port = server.address(6379).port();
     loop {

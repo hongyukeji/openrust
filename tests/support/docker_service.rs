@@ -71,17 +71,37 @@ pub struct Service {
 }
 impl Service {
     pub fn start(image: &str, ports: &[u16], args: &[&str]) -> Self {
-        Self::create(image, ports, args, false, &[], None)
+        Self::create(image, ports, args, false, &[], None, None)
     }
     /// Sentinel 将网络地址写入发现结果，本地映射必须与容器端口一致。
     pub fn mirrored(image: &str, ports: &[u16], args: &[&str]) -> Self {
-        Self::create(image, ports, args, true, &[], None)
+        Self::create(image, ports, args, true, &[], None, None)
     }
     pub fn configured(image: &str, ports: &[u16], env: &[(&str, &str)]) -> Self {
-        Self::create(image, ports, &[], false, env, None)
+        Self::create(image, ports, &[], false, env, None, None)
     }
     pub fn id(&self) -> &str {
         &self.id
+    }
+    pub fn with_env_args(image: &str, ports: &[u16], env: &[(&str, &str)], args: &[&str]) -> Self {
+        Self::create(image, ports, args, false, env, None, None)
+    }
+    pub fn elasticmq(file: &std::path::Path) -> Self {
+        let path = file.canonicalize().unwrap();
+        assert!(
+            path.is_file()
+                && path.starts_with(std::env::temp_dir().canonicalize().unwrap())
+                && path.ends_with("elasticmq.conf")
+        );
+        Self::create(
+            "softwaremill/elasticmq-native@sha256:ed1504d2c43eb5dda2613c5a9c06b4632ea637470f0000fe32493bb271511bb4",
+            &[9324],
+            &[],
+            false,
+            &[],
+            None,
+            Some(&format!("{}:/opt/elasticmq.conf:ro", path.display())),
+        )
     }
     fn create(
         image: &str,
@@ -90,10 +110,13 @@ impl Service {
         mirrored: bool,
         env: &[(&str, &str)],
         member: Option<(&Network, &str)>,
+        config: Option<&str>,
     ) -> Self {
         let (data, mount) = match image {
             "mysql:8.4" => ("/var/lib/mysql", "/var/lib/mysql:rw,size=1g"),
             "postgres:18" => ("/var/lib/postgresql", "/var/lib/postgresql:rw,size=1g"),
+            // mini 创建卷前检查剩余空间，沿用独立 SeaweedFS 夹具的 tmpfs 配置。
+            image if image.starts_with("chrislusf/seaweedfs@") => ("/data", "/data:rw"),
             _ => ("/data", "/data:rw,size=128m"),
         };
         let volumes = inspect(image, "Config.Volumes");
@@ -129,6 +152,9 @@ impl Service {
             "--tmpfs",
             mount,
         ];
+        if let Some(file) = config {
+            argv.extend(["--volume", file]);
+        }
         if let Some((net, alias)) = member {
             argv.extend(["--network", &net.0, "--network-alias", alias]);
         }
@@ -230,7 +256,7 @@ impl Network {
         env: &[(&str, &str)],
         args: &[&str],
     ) -> Service {
-        Service::create(image, &[port], args, false, env, Some((self, name)))
+        Service::create(image, &[port], args, false, env, Some((self, name)), None)
     }
 }
 impl Drop for Network {

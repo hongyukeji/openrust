@@ -270,3 +270,14 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 ```
 
 验证未挂载语言目录时的 18 语首页、响应头、帮助链接，以及独立应用根执行 `lang:publish` 后的文件清单和内容。两份镜像的 ID 记录在快照内的 `target/tmp/localization-18-locales/docker/images.json`。
+
+### 可选驱动组合
+
+[driver_runtime](acceptance/tests/driver_runtime.rs) 一次构建应用、框架和 Scout 的测试目标，按原入口运行 16 组共 76 项。需要本地 Docker 的 Redis、DynamoDB Local、ElasticMQ 和 SeaweedFS 固定镜像及支持 AWS SigV4 的 curl。无需云账号。SeaweedFS 也可通过 `TEST_WEBHOOK_SEAWEEDFS_BINARY` 指定本机可执行文件。
+
+```sh
+./scripts/check --workflow drivers --source target/tmp/drivers/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test driver_runtime -- --test-threads=1 --nocapture
+```
+
+- 可用过滤器 `redis_cache`、`dynamodb_local`、`dynamodb_partial_failures`、`seaweedfs` 和 `sqs` 单独检查双 Redis、真实本地表、部分批次退避、S3 和队列重投。DynamoDB 失败夹具另查重试顺序、次数和耗尽。
+- `driver_contracts` 验证配置和缓存、gRPC、图片、邮件、队列、搜索与 Scout。gRPC 由进程测试启动唯一的 `process::grpc_entry_fixture`。驱动组合固定为 `redis,s3,sqs,ses,sesv2,dynamodb,grpc,avif,search,scout`。
