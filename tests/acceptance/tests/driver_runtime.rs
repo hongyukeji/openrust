@@ -9,6 +9,8 @@ mod dynamodb;
 pub mod fixture;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
+#[path = "driver_runtime/smtp.rs"]
+mod smtp;
 #[path = "driver_runtime/storage.rs"]
 mod storage;
 use acceptance::{Scratch, run, source};

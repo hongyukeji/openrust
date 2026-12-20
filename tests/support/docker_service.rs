@@ -16,7 +16,7 @@ use uuid::Uuid;
 pub const MAILPIT: &str =
     "axllent/mailpit@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a";
 const LABEL: &str = "org.openrust.acceptance.run";
-fn docker(args: &[&str]) -> String {
+pub(crate) fn docker(args: &[&str]) -> String {
     docker_env(args, &[])
 }
 fn docker_env(args: &[&str], env: &[(&str, &str)]) -> String {
@@ -85,6 +85,23 @@ impl Service {
     }
     pub fn with_env_args(image: &str, ports: &[u16], env: &[(&str, &str)], args: &[&str]) -> Self {
         Self::create(image, ports, args, false, env, None, None)
+    }
+    pub fn smtp(root: &std::path::Path, args: &[&str]) -> Self {
+        let path = root.canonicalize().unwrap();
+        assert!(
+            path.is_dir()
+                && path.starts_with(std::env::temp_dir().canonicalize().unwrap())
+                && path.ends_with("mailpit")
+        );
+        Self::create(
+            MAILPIT,
+            &[1025, 8025],
+            args,
+            false,
+            &[],
+            None,
+            Some(&format!("{}:/fixture", path.display())),
+        )
     }
     pub fn elasticmq(file: &std::path::Path) -> Self {
         let path = file.canonicalize().unwrap();

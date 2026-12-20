@@ -273,7 +273,7 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 
 ### 可选驱动组合
 
-[driver_runtime](acceptance/tests/driver_runtime.rs) 一次构建应用、框架和 Scout 的测试目标，按原入口运行 16 组共 76 项。需要本地 Docker 的 Redis、DynamoDB Local、ElasticMQ 和 SeaweedFS 固定镜像及支持 AWS SigV4 的 curl。无需云账号。SeaweedFS 也可通过 `TEST_WEBHOOK_SEAWEEDFS_BINARY` 指定本机可执行文件。
+[driver_runtime](acceptance/tests/driver_runtime.rs) 一次构建应用、框架和 Scout 的测试目标，按原入口运行 16 组共 76 项。另由 `smtp::smtp_delivery` 使用 OpenSSL 和固定镜像的 Mailpit 在本机验证 14 个 TLS、认证、拒收与收件箱场景，无需对外投递。日志、邮件原文和结果清单保存在隔离源码的 `target/tmp/smtp-*/` 下。需要本地 Docker 的 Redis、DynamoDB Local、ElasticMQ 和 SeaweedFS 固定镜像及支持 AWS SigV4 的 curl。无需云账号。SeaweedFS 也可通过 `TEST_WEBHOOK_SEAWEEDFS_BINARY` 指定本机可执行文件。
 
 ```sh
 ./scripts/check --workflow drivers --source target/tmp/drivers/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test driver_runtime -- --test-threads=1 --nocapture

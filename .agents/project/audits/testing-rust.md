@@ -255,3 +255,9 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 
 - Rust 1.99.0、macOS arm64。原入口 16 组 76 项全部通过。Rust 首跑暴露 gRPC 进程夹具统计和 S3 写入 HTTP 500。改为精确核对唯一由父测试启动的 gRPC 子进程夹具，恢复 SeaweedFS 自己的 /data 临时挂载。三次 6/6，逐项比较原有 76 项用例名称和出现次数，无差异。通过双 Redis 6、DynamoDB Local 2 和部分批次 1、SeaweedFS 8、ElasticMQ 1，其余配置、gRPC、图片、SES、队列与 Search/Scout 58。外部云服务未连接。
 - 在 `1491a8665` 叠加本批，移除四个 Python 入口后复跑 22.13 秒。独立套件格式、全功能严格 Clippy、最低工具链锁定编译及守卫全仓最终检查通过。临近 32 GB 时暂停、回收本工作流的已结束会话后复用原二进制。未验证可选的原生 SeaweedFS 进程、其他平台或 Admin 完整矩阵。原清单余 96 个。
+
+### SMTP 传输与收件箱（2026-12-20）
+
+迁移 `notifications/smtp_acceptance.py` 到 [driver_runtime 的 smtp 模块](../../../tests/acceptance/tests/driver_runtime/smtp.rs)。macOS arm64 在 `1f6cd6a80` 上复用 Rust 1.99.0 的 mail_notifications，固定本地 Mailpit 镜像、临时证书与隔离收件箱。两轮新旧 results.json 的 14 项完全一致，覆盖 TLS 1.2/1.3、STARTTLS、SMTPS、错误密码与证书、发件人覆盖、明文及收件策略拒收。逐封检查原文、收件地址、主题和凭据泄漏，核对既有卷仍存在。未对外投递。
+
+删除 Python 入口后，driver_runtime 7/7（25.38 秒），保留原 76 项用例名称和次数。品牌扫描回归 16/16，独立套件格式、全功能严格 Clippy、锁定最低工具链编译及守卫全仓最终检查通过。原清单余 95 个。
