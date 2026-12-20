@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from admin_articles import Client, run as review_articles
@@ -18,6 +19,8 @@ def customize(root, resource, db):
     fixture = (root / 'vendor/openrust-admin/tests/access.rs').read_text()
     behavior = fixture.split('    const BELONGS_TO:', 1)[1].split('\n}', 1)[0]
     source = resource.read_text().split('    // 授权前', 1)[0]
+    # 定制表格移除正文，改用审核夹具的标题搜索。
+    source = source.split('    const SEARCH:', 1)[0] + '    const FIELDS:' + source.split('    const FIELDS:', 1)[1]
     source = source.replace('database::query::Builder', 'database::query::{Builder, Values}')
     source = source.replace('Field::new("title", "title")', 'Field::new("title", "标题").sortable()')
     source = source.replace('Field::new("status", "status").kind(FieldType::Textarea)',
@@ -105,10 +108,17 @@ pub struct Article {
     assert 'article_resource.rs' in preview and 'mod article_resource;' in preview
     assert 'Field::new("title"' in preview
     assert not any(f'Field::new("{name}"' in preview for name in ['content','status','author_id','api_key','internal'])
+    assert ' = &["title"];' in preview
+    for field in ["author_id", "api_key", "internal", "undeclared", "title,title", "unknown", "title,"]:
+        artisan(*generate, "--search="+field, success=False)
+    artisan(*generate, "--search=content", "--exclude=content", success=False)
+    artisan("make:admin-resource", "Article", "--search=title", success=False)
     for invalid in ['id','unknown','title,missing']:
         artisan(*generate,'--exclude='+invalid,success=False)
     assert not (root / 'app/admin').exists()
     assert before=={p:p.read_bytes() for p in (root/'app').rglob('*.rs')}
+    generate.extend(['--search=title', '--search=content'])
+    assert ' = &["title", "content"];' in artisan(*generate, '--dry-run')
     artisan(*generate)
     assert '内容相同' in artisan(*generate,'--dry-run')
     artisan('make:admin-resource', 'Product', '--generate')
@@ -164,6 +174,10 @@ pub struct Article {
                 record = client.call('articles', 'POST', draft, 201)['data']['id']
                 path = f'articles/{record}'
                 assert client.call('articles')['meta']['total'] == 1
+                query = urllib.parse.urlencode({'search':'生成', 'match[content]':'独立', 'match[title]':'成器'})
+                assert client.call('articles?'+query)['meta']['total']==1
+                assert client.call('articles?'+query+'x')['meta']['total']==0
+                client.call('articles?match[api_key]=value',expected=422)
                 assert client.call(path)['data'] == dict(draft, id=record, status='draft', author_id=1)
                 client.call(path, 'PATCH', {'title': '修改后'})
                 assert client.call(path)['data']['title'] == '修改后'

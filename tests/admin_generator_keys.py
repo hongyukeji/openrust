@@ -39,10 +39,20 @@ def run(binary, driver):
         assert preview.returncode==0 and 'Field::new("name"' in preview.stdout, preview
         assert 'Field::new("password"' not in preview.stdout
         assert not (root/"app/admin").exists() and module.read_text()=="// 保留\n"
-        created=generate("--generate","--global")
+        assert ' = &["name"];' in preview.stdout
+        for flags in [("--search=password",), ("--search=name,name",), ("--search=id",),
+                      ("--search=missing",), ("--search=name", "--exclude=name"),
+                      ("--search=name", "--no-search")]:
+            proc=generate("--generate", *flags)
+            assert proc.returncode!=0 and "--search" in proc.stderr+proc.stdout, proc
+            assert not (root/"app/admin").exists() and module.read_text()=="// 保留\n"
+        off=generate("--generate","--no-search","--dry-run")
+        assert off.returncode==0 and "const SEARCH: &'static [&'static str] = &[];" in off.stdout, off
+        created=generate("--generate","--global","--search=name")
         assert created.returncode==0, created
         source=(root/"app/admin/resources/user_resource.rs").read_text()
         assert 'Field::new("name"' in source and 'Field::new("password"' not in source
+        assert ' = &["name"];' in source
         print("Admin single identity and primary key rejection PASS", driver)
 
 

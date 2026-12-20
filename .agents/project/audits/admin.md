@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 生成资源的搜索列 {#generated-search}
+
+- 05.01 基线 `a8130ffc5`。对照 [Filament 从数据库列生成资源](https://filamentphp.com/docs/4.x/resources/overview#automatically-generating-forms-and-tables)、[Blueprint](https://github.com/laravel-shift/blueprint) 和本仓 Schema、`model:show`、`Resource::SEARCH`。`make:admin-resource --generate` 在最终文本字段中按 title、name 选择默认列。`--search` 重复或逗号分隔显式覆盖，`--no-search` 关闭。默认拒绝的范围和文件保护不变。定制表格删列后须同步调整 `SEARCH`。
+- `admin-relations` 在隔离源码运行 `cargo build --locked -p openrust --features admin-api`。`admin-rel-dbs` 使用隔离 SQLite、MySQL、PostgreSQL 运行 `tests/admin_generator_keys.py <制品> <驱动>`，均退出 0。自增单主键、默认 name、显式列和关闭预览通过。重复、密码、主键、未知列、与排除列或关闭开关冲突均被拒绝，未创建资源目录或改宿主声明。
+- `admin-relations` 在 `generator70/admin-generator-host` 设置 `ADMIN_CLIENT_DIR` 执行 `tests/admin_generate.py`。另验隐藏、未声明、外键、空列名及缺少 `--generate` 被拒绝。生成 Article、Product，实际重编纯 API 与完整界面，两种模式下验证 CRUD、列交集、默认拒绝、定制冲突、四账号和审核动作。OpenAPI 生成独立 TypeScript、严格编译及 HTTP 调用两次通过。停用后重编并确认命令及路由撤下。
+- Admin 全功能 61 通过 3 忽略，最小模式 48 通过 2 忽略。全仓 `--final-checks` 格式与严格 Clippy、三语文档和双基址各 6942 条锚点通过。见 `target/tmp/admin-relations/{combined70,db70-*,generated70,b70-*,docs70}.log`。生成后重编运行使用 SQLite。未验在线生成或跨连接模型。
+
 ## 2026-12-20 逐列关键词交集 {#individual-search}
 
 - 04.01 基线 `7e31563b8`。核对 [Filament 逐列搜索](https://filamentphp.com/docs/4.x/tables/columns/overview#searching-individually)、[Ant Design Table](https://ant.design/components/table/) 和本仓 `Resource::SEARCH`、`where_like`。非树表在有多列可搜时提供分列输入。每个 `match[列]` 必须同时满足，叠加全局搜索、范围、权限和当前回收站状态。每列最多 512 字节，非法结构、超长和不可读列均为 422。沿用 LIKE 通配语义。

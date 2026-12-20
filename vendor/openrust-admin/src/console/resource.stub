@@ -12,6 +12,7 @@ openrust_admin::register_resource!({{class}}Resource);
 impl Resource for {{class}}Resource {
     const PATH: &'static str = "{{table}}";
     const ABILITY: &'static str = "{{name}}";
+    const SEARCH: &'static [&'static str] = &{{search}};
     const FIELDS: &'static [Field] = &[
         {{fields}},
     ];

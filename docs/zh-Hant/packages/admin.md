@@ -636,6 +636,8 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 先用 `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` 核對即將登記的檔案和候選原始碼。`--exclude` 可以重複，不能排除主鍵或傳入不存在的欄位。適合顯示的簡短欄位註解會作為標籤，可空欄位允許傳 `null`。
 
+使用 `--generate` 時，產生器預設搜尋保留下來的 `title` 和 `name` 文字欄位。用 `--search=title,content` 替換預設欄位，或用 `--no-search` 關閉搜尋。`--search` 可重複傳入。重複欄位、隱藏欄位、排除欄位、未產生的欄位和非文字欄位會在寫入檔案前報錯。自訂 `grid()` 時同步核對 `SEARCH`，所有搜尋欄位都要包含在表格中。
+
 `--generate` 和 `--global` 都會檢查實際表結構。主鍵必須是單欄自增整數 `id`。複合主鍵不能僅憑其中的 `id` 定位一筆記錄，開放單筆操作前請單獨設計唯一記錄識別碼。兩個選項都不傳時產生預設拒絕存取的骨架，需要自行實作 `scope`。
 
 移除 `--dry-run` 才會寫入。若目標已存在，預覽會指出內容相同或首次差異所在行，不輸出原檔。實際產生時拒絕覆蓋，請將需要的欄位手動合併到自訂資源。

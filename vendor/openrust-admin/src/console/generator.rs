@@ -51,6 +51,22 @@ pub fn commands() -> Result<(), ConsoleError> {
                 .help("从生成结果排除指定列，可用逗号分隔；保留主键"),
         )
         .arg(
+            clap::Arg::new("search")
+                .long("search")
+                .action(clap::ArgAction::Append)
+                .value_delimiter(',')
+                .requires("generate")
+                .conflicts_with("no-search")
+                .help("指定可搜索文本列，可用逗号分隔。默认使用已生成的 title 和 name"),
+        )
+        .arg(
+            clap::Arg::new("no-search")
+                .long("no-search")
+                .action(clap::ArgAction::SetTrue)
+                .requires("generate")
+                .help("不生成搜索列"),
+        )
+        .arg(
             clap::Arg::new("global")
                 .long("global")
                 .action(clap::ArgAction::SetTrue)
@@ -222,6 +238,7 @@ impl ArtisanCommand for Make {
             }
             let mut fields =
                 vec!["Field::new(\"id\", \"编号\").kind(FieldType::Integer).sortable()".to_owned()];
+            let mut search = Vec::new();
             let generate = input.matches().get_flag("generate");
             let global = input.matches().get_flag("global");
             if generate || global {
@@ -267,12 +284,35 @@ impl ArtisanCommand for Make {
                             "请检查 --exclude 中的列名，不能排除主键或指定不存在的列",
                         ));
                     }
-                    fields.extend(
-                        columns
-                            .iter()
-                            .filter(|c| !excluded.contains(c.name.as_str()))
-                            .filter_map(|c| field(&meta, c)),
-                    );
+                    let mut text_columns = std::collections::BTreeSet::new();
+                    for column in &columns {
+                        let name = column.name.as_str();
+                        if !excluded.contains(name)
+                            && let Some((source, searchable)) = field(&meta, column)
+                        {
+                            fields.push(source);
+                            if searchable {
+                                text_columns.insert(name);
+                            }
+                        }
+                    }
+                    // 只允许从最终会写入 FIELDS 的文本列生成搜索条件。
+                    if let Some(names) = input.matches().get_many::<String>("search") {
+                        for name in names {
+                            if !text_columns.remove(name.as_str()) {
+                                return Err(ConsoleError::new(
+                                    "请检查 --search，仅可指定已生成的文本列，不能重复",
+                                ));
+                            }
+                            search.push(name.as_str());
+                        }
+                    } else if !input.matches().get_flag("no-search") {
+                        search.extend(
+                            ["title", "name"]
+                                .into_iter()
+                                .filter(|name| text_columns.contains(name)),
+                        );
+                    }
                 }
             }
             let scope = if global {
@@ -285,6 +325,7 @@ impl ArtisanCommand for Make {
                 .replace("{{class}}", class)
                 .replace("{{name}}", &name)
                 .replace("{{table}}", table)
+                .replace("{{search}}", &format!("{search:?}"))
                 .replace("{{fields}}", &fields.join(",\n        "));
             let preview = input.matches().get_flag("dry-run");
             let path = install(
@@ -310,7 +351,7 @@ impl ArtisanCommand for Make {
     }
 }
 
-fn field(meta: &Value, column: &Column) -> Option<String> {
+fn field(meta: &Value, column: &Column) -> Option<(String, bool)> {
     let name = column.name.as_str();
     let key = name.to_ascii_lowercase();
     let listed = |list: &str| {
@@ -386,7 +427,7 @@ fn field(meta: &Value, column: &Column) -> Option<String> {
         }
         field.push_str(&format!(".writable({rules:?})"));
     }
-    Some(field)
+    Some((field, rule == "string"))
 }
 
 fn install(
