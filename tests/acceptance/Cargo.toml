@@ -57,6 +57,10 @@ getrandom = "=0.4.3"
 signal-hook = { version = "=0.3.18", default-features = false }
 
 [dev-dependencies]
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
+multer = "=4.0.0-rc.1"
+quick-xml = { version = "=0.42.0", features = ["serialize"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 proc-macro2 = { version = "=1.0.107", default-features = false, features = ["span-locations"] }
 syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing", "extra-traits"] }
 regex = "=1.13.1"

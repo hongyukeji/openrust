@@ -58,12 +58,7 @@ impl Driver {
             req.header("content-type"),
             Some("application/x-www-form-urlencoded")
         );
-        let mut form = Form::new();
-        for part in req.body.split(|b| *b == b'&') {
-            assert!(part.contains(&b'='));
-            let (k, v) = form_urlencoded::parse(part).next().unwrap();
-            assert!(form.insert(k.into_owned(), v.into_owned()).is_none());
-        }
+        let mut form = form(&req.body);
         assert_eq!(
             form.remove(if self.name == "hive" {
                 "text_data"
@@ -86,54 +81,23 @@ impl Driver {
         let endpoint = format!("MODERATION_FIXTURE_{}", self.name.to_ascii_uppercase());
         let config = root.join("config.json");
         let command = |cached: bool| {
-            let mut c = Command::new(&*BINARY);
-            c.current_dir(source())
-                .env("APP_BASE_PATH", root)
-                .env("APP_PORT", addr.port().to_string())
-                .env("APP_URL", format!("http://{addr}"))
-                .env("APP_CONFIG_CACHE", &config)
-                .env("APP_ROUTES_CACHE", root.join("routes.json"))
-                .envs([
-                    ("APP_ENV", "testing"),
-                    ("APP_DEBUG", "false"),
-                    ("APP_HOST", "127.0.0.1"),
-                    ("APP_SUPPORTED_LOCALES", ""),
-                    ("APP_DISABLED_RUNNERS", "queue,schedule"),
-                    (
-                        "APP_KEY",
-                        "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                    ),
-                    ("CACHE_STORE", "file"),
-                    ("SESSION_DRIVER", "array"),
-                    ("DRIVER_HTTP", "1"),
-                ])
-                .env(
-                    &endpoint,
-                    if cached {
-                        "http://127.0.0.1:1".to_string()
-                    } else {
-                        supplier.url()
-                    },
-                )
-                .env(self.key, if cached { self.rotated } else { self.secret });
+            let mut c = base_command(root, addr);
+            c.env(
+                &endpoint,
+                if cached {
+                    "http://127.0.0.1:1".to_string()
+                } else {
+                    supplier.url()
+                },
+            )
+            .env(self.key, if cached { self.rotated } else { self.secret });
             if self.name == "sightengine" {
                 c.env("FIXTURE_SIGHTENGINE_USER", "local-user");
             }
             c
         };
         let artisan = |cmd: &mut Command, args: &[&str], success: bool| {
-            let out = root.join("stdout");
-            let err = root.join("stderr");
-            cmd.arg("artisan")
-                .args(args)
-                .stdout(fs::File::create(&out).unwrap())
-                .stderr(fs::File::create(&err).unwrap());
-            let status = run(cmd, 20);
-            let stdout = fs::read_to_string(out).unwrap();
-            let stderr = fs::read_to_string(err).unwrap();
-            assert!(!format!("{stdout}{stderr}").contains(self.private));
-            assert_eq!(status.success(), success, "{status} {stderr}");
-            stdout
+            artisan(root, cmd, args, success, self.private, 20)
         };
         let name = format!("drivers:moderation-{}", self.name);
         let args = [name.as_str(), self.original];
@@ -248,4 +212,65 @@ impl Session<'_> {
             assert_eq!(self.request(text, status), json!({"error":error}));
         }
     }
+}
+
+#[path = "moderation_protocol/media/mod.rs"]
+mod media;
+#[path = "../../support/object_storage.rs"]
+pub mod objects;
+#[path = "../../support/docker_service.rs"]
+pub mod service;
+fn form(raw: &[u8]) -> Form {
+    let mut form = Form::new();
+    for part in raw.split(|b| *b == b'&') {
+        assert!(part.contains(&b'='));
+        let (k, v) = form_urlencoded::parse(part).next().unwrap();
+        assert!(form.insert(k.into_owned(), v.into_owned()).is_none());
+    }
+    form
+}
+fn base_command(root: &std::path::Path, addr: std::net::SocketAddr) -> Command {
+    let mut c = Command::new(&*BINARY);
+    c.current_dir(source())
+        .env("APP_BASE_PATH", root)
+        .env("APP_PORT", addr.port().to_string())
+        .env("APP_URL", format!("http://{addr}"))
+        .env("APP_CONFIG_CACHE", root.join("config.json"))
+        .env("APP_ROUTES_CACHE", root.join("routes.json"))
+        .envs([
+            ("APP_ENV", "testing"),
+            ("APP_DEBUG", "false"),
+            ("APP_HOST", "127.0.0.1"),
+            ("APP_SUPPORTED_LOCALES", ""),
+            ("APP_DISABLED_RUNNERS", "queue,schedule"),
+            (
+                "APP_KEY",
+                "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            ),
+            ("CACHE_STORE", "file"),
+            ("SESSION_DRIVER", "array"),
+            ("DRIVER_HTTP", "1"),
+        ]);
+    c
+}
+fn artisan(
+    root: &std::path::Path,
+    cmd: &mut Command,
+    args: &[&str],
+    success: bool,
+    private: &str,
+    seconds: u64,
+) -> String {
+    let out = root.join("stdout");
+    let err = root.join("stderr");
+    cmd.arg("artisan")
+        .args(args)
+        .stdout(fs::File::create(&out).unwrap())
+        .stderr(fs::File::create(&err).unwrap());
+    let status = run(cmd, seconds);
+    let stdout = fs::read_to_string(out).unwrap();
+    let stderr = fs::read_to_string(err).unwrap();
+    assert!(!format!("{stdout}{stderr}").contains(private));
+    assert_eq!(status.success(), success, "{status} {stderr}");
+    stdout
 }

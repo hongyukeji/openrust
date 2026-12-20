@@ -295,3 +295,9 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 基线 `fc4b1af1d`，两份文本脚本迁至 [moderation_protocol](../../../tests/acceptance/tests/moderation_protocol.rs)。macOS arm64、Rust 1.99.0，固定同一份含 S3 的 driver_extensions_app，新旧 2/2，删除旧入口后 2/2。真实 Artisan 和 HTTP 核对 Hive 18 次、Sightengine 19 次本机请求的表单、身份、轮换、规则和 ML、语言、UTF-16 与 Unicode 边界、风险标签和部分覆盖、拒绝跳转、限流、超时、空密钥和日志隐私。Sightengine 置信度最大值以实际返回的整数 1 做整份 JSON 比较。
 
 两个仍使用共享常量的图片脚本从 text.json 读取夹具，删除文本脚本前后分别 2/2，含隔离 SeaweedFS 的私有对象和版本，未启用外接私有 CA 或真实审核服务。独立套件格式、严格 Clippy、全功能锁定编译和全仓最终检查通过。并行构建曾触发 32 GB 停线，守卫清理后恢复并复用统一功能组合。原清单余 87 个，另有新增 Admin 文件。
+
+### 私有图片和 OCR（2026-12-20）
+
+基线 `78e8e1cd8`，原 Hive 图片、Hive OCR 和 Sightengine 图片三份脚本迁入 [media](../../../tests/acceptance/tests/moderation_protocol/media/mod.rs)，保留原 PNG 和 GIF 字节。复用驱动回归的 SeaweedFS 生命周期，使用 multer 解析实际 multipart、quick-xml 读取存储版本，新增依赖仅在独立验收套件。macOS arm64、Rust 1.99.0，同一应用旧版 3/3，新版连同文本 5/5，删除旧入口后复跑 5/5。核对图片版本和正文、匿名拒绝、项目令牌隔离、GIF 取样和最高风险、覆盖不完整、OCR 原文脱敏、错误返回和请求次数。共享存储的 driver_runtime::seaweedfs 通过，原 S3 8/8。
+
+使用回环 HTTPS 代理、私有自签证书、独占临时桶和同一真实 SeaweedFS，Hive 与 Sightengine 分别验收 1/1。未信任证书拒绝，匿名、篡改版本、伪造签名各 403，正确版本 200、Range 206 读 16 字节、未知版本 404。无外部供应商、生产对象存储或正式 DNS 验收。独立套件格式、严格 Clippy、全功能锁定编译与全仓最终检查通过。原清单余 84 个，另有新增 Admin 文件。

@@ -7,6 +7,8 @@ pub mod cache;
 mod dynamodb;
 #[path = "../../support/http_request.rs"]
 pub mod fixture;
+#[path = "../../support/object_storage.rs"]
+pub mod objects;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
 #[path = "driver_runtime/smtp.rs"]

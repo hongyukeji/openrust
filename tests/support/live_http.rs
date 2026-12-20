@@ -95,6 +95,26 @@ pub fn request<'a>(
     body: &str,
     timeout: Duration,
 ) -> std::io::Result<Reply> {
+    request_bytes(
+        address,
+        method,
+        path,
+        accept,
+        headers,
+        body.as_bytes(),
+        timeout,
+    )
+}
+
+pub fn request_bytes<'a>(
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    accept: &str,
+    headers: impl IntoIterator<Item = (&'a str, &'a str)>,
+    body: &[u8],
+    timeout: Duration,
+) -> std::io::Result<Reply> {
     let mut stream = TcpStream::connect_timeout(&address, timeout).unwrap();
     stream.set_read_timeout(Some(timeout)).unwrap();
     stream.set_write_timeout(Some(timeout)).unwrap();
@@ -110,7 +130,8 @@ pub fn request<'a>(
     if !body.is_empty() {
         write!(stream, "Content-Length: {}\r\n", body.len()).unwrap();
     }
-    write!(stream, "\r\n{body}").unwrap();
+    stream.write_all(b"\r\n")?;
+    stream.write_all(body)?;
     let mut response = String::new();
     stream.read_to_string(&mut response)?;
     if response.is_empty() {

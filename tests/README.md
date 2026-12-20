@@ -317,3 +317,7 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 ```sh
 ./scripts/check --workflow moderation-protocol --source target/tmp/moderation-protocol/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test moderation_protocol -- --test-threads=1 --nocapture
 ```
+
+同一目标的 `media::` 测试使用 curl、Docker 和驱动回归固定的 SeaweedFS 镜像（或 `TEST_WEBHOOK_SEAWEEDFS_BINARY`），检查私有对象版本、带签名 URL、multipart、GIF 取样和 OCR。素材固定为原夹具生成的 64×64 PNG 和双帧 GIF。
+
+可单独为 Hive 视觉或 Sightengine 图片设置 `TEST_MODERATION_MEDIA_CA`、`AWS_ENDPOINT`、`AWS_BUCKET`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，仅使用独占临时验收桶，每次运行使用空桶。HTTPS 代理使用 `moderation-media.fixture.invalid` 证书，将请求原样转发到签名时的存储 Host。如代理绑定本机动态端口，设置 `TEST_MODERATION_MEDIA_HTTPS_PORT` 将 TLS 连接指向回环端口，仍校验证书和主机名。分别用 `media::hive::`、`media::sightengine::` 筛选目标。OCR 使用独立临时桶。
