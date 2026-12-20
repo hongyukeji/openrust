@@ -72,11 +72,15 @@ const lookup=await client.GET('/blog-articles/options/tag_ids',{params:{query:{i
 if(lookup.data?.data[0]?.label!=='Manuals')throw Error('未能恢复已选标签')
 const exact=await client.GET('/blog-articles',{params:{query:{search:'Typed','related[category_id]':topic.data.data.id,'related[tag_ids]':choice.id,'match[title]':'client','match[summary]':'over','min[id]':path.record,'max[id]':path.record}}})
 if(exact.data?.data.length!==1 || exact.data.data[0].id!==path.record) throw Error('范围与关键词筛选不一致')
+const either=await client.GET('/blog-articles',{params:{query:{'match[title]':'not in title','match[summary]':'over',match_mode:'any','min[id]':path.record,'max[id]':path.record}}})
+if(either.data?.data.length!==1||either.data.data[0].id!==path.record) throw Error('逐列关键词并集不一致')
 const other=await client.GET('/blog-articles',{params:{query:{'match[title]':'Overview'}}})
 if(other.data?.data.some(row=>row.id===path.record) !== false)throw Error('指定标题列不应匹配摘要')
 const params = {header,path}
 const detail = await client.GET('/blog-articles/{record}',{params:{path}})
 if(detail.data?.related?.tag_ids?.[0].label!=='Manuals'||detail.data.data.category_id!==topic.data.data.id) throw Error('详情缺少关联')
+const history=await client.GET('/blog-articles/{record}',{params:{path,query:{blocks:1}}})
+if(history.data?.blocks?.[0]?.type!=='timeline'||history.data.blocks[0].items?.[0]?.[0]!=='#1')throw Error('缺少文章的初始版本')
 const reference = detail.data?.data.references?.[0]
 if (!reference?.id || reference.title!=='Guide') throw Error('读取子项失败')
 const updated = await client.PATCH('/blog-articles/{record}',{params,body:{

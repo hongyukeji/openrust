@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 逐列关键词组合和记录时间线 {#column-groups}
+
+- 04.01、03.03 基线 `2f8770e10`。参考 [Filament 条件分组](https://filamentphp.com/docs/4.x/tables/filters/query-builder)与 [Ant Design Timeline](https://ant.design/components/timeline/)，沿用已有查询构造器、`record_blocks`、文章历史及授权。`match_mode=any` 将已授权的逐列关键词组合为一组 OR，其余范围仍全部生效。默认或 `all` 取交集。指定模式却没有条件、未知字段和无权字段均拒绝。新增 `Block::Timeline`，穷举匹配要补此分支。博客按当前文章所读版本倒序显示最近 20 项及恢复来源。历史内容和账号不随区块返回。
+- 构建守卫 `admin-relations` 在隔离源执行 `cargo build --locked --features admin,blog,forum` 和 `--features blog,forum`。`tests/admin_databases.py --binary <制品> --driver <驱动> --require-modules` 使用 SQLite、MySQL、PostgreSQL 夹具，退出均 0，验证按列并集与交集、全局关键词、ID 区间、跨作者隔离、计数、回收站、导出及时间线恢复顺序。另以受限摘要夹具在 SQLite 跑 `--protected-summary`，验证撤权后并集也不能搜索该列。
+- `tests/admin_relations.py <完整制品> --api-binary <纯 API 制品>` 初次在默认文章列表查找批量勾选超时。该资源没有批量动作，勾选断言移入真实开放批量恢复的 `tests/admin_typed.py --prepare` 隔离应用。SQLite 中改变模式后旧选择清空，批量恢复和失败回滚仍通过。标准骨架复跑退出 0，含浏览器保存及重新载入并集、返回交集、详情时间线和四宽度主子表，独立 OpenAPI 生成的 TypeScript 客户端类型检查与真实 HTTP 请求通过。`tests/admin_install.py --module blog --module forum --browser --create-admin --database-sessions --database-queue` 在 SQLite 验过恢复草稿后的版本来源和编辑。
+- `openrust-admin` 全功能 62 通过 3 忽略，最小模式 49 通过 2 忽略。全仓 `--final-checks`、前端类型检查与构建、三语文档构建和两个基址各 6942 条链接通过。日志 `target/tmp/admin-relations/{b74-*,combined74,pure74,db74-*,dual74,typed74-sqlite,restricted74-sqlite,install74,ui74,docs74}.log`。仅组合逐列关键词，未开放任意查询表达式。此次没有把草稿历史等同于操作审计。
+
 ## 2026-12-20 固定树选、级联、图标与穿梭框 {#option-hierarchy}
 
 - 03.02 基线 `90359d1f9`。按 [TreeSelect](https://ant.design/components/tree-select/)、[Cascader](https://ant.design/components/cascader/)、[Transfer](https://ant.design/components/transfer/) 和 [Select](https://ant.design/components/select/) 的交互，用现有组件和工作区图标实现。`tree_select`、`cascader` 采用子键和父键，注册拒绝不存在的节点、自指、重复父级、环和深度超过 32 的路径。允许选任一层，写入单键。`icon_picker` 按名称搜索并保存选项键，未映射图标用通用符号。`transfer` 和固定多选共用有序数组、数量及唯一性校验。`FieldControl` 增加四种变体，穷举匹配的开发者需补齐分支。

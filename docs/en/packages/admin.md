@@ -367,6 +367,8 @@ fn blocks(
 
 For record-specific content, implement `async fn record_blocks(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError>`. The detail view adds `?blocks=1`. After checking row access and projecting readable fields and relations, the server calls the hook and returns `blocks` alongside `data`. The default is an empty array. Without this parameter, the hook does not run and the response omits `blocks`. Check permissions separately for any additional queries made by your hook.
 
+Use `Block::Timeline { title, items }` for revisions or activity. Each item is a pair of strings for an event and its description. The panel renders plain text in the supplied order. The blog fetches up to 20 revisions of the selected article through the version being viewed. The timeline includes revision numbers, restore sources and save times. It omits previous content, summaries and editor identities.
+
 ## Field dictionaries {#options}
 
 After upgrading, run `./artisan migrate` and sync `admin.dictionaries.manage` for your chosen administrator with `./artisan admin:user 42`. Under Dictionaries → Dictionary types, select `todo_priority`, name it and save. Edit the labels, colors, availability and order in Dictionary entries. Reopen the task form or filters to see the changes. Disabled keys remain visible and filterable. Omit unchanged disabled fields when patching existing records.
@@ -745,6 +747,8 @@ Use `const SEARCH: &'static [&'static str] = &["title", "summary"];` inside `imp
 `GET /blog-articles?search=Rust` matches the title or summary. The server groups those alternatives inside the current user's record scope, then applies filters and pagination. The trash and spreadsheet export use the same search rule. Hidden fields cannot affect matches or totals. If no searchable column remains, omit `search` or the endpoint returns 422. The keyword accepts up to 512 bytes and uses the database's LIKE pattern semantics for `%` and `_`.
 
 Use `GET /blog-articles?match[title]=Rust&match[summary]=Guide` to require both a title containing Rust and a summary containing Guide. Each term follows the same LIKE and 512-byte rules as `search`. These conditions combine with global search, filters and ranges. Unlisted or unreadable search columns return 422. The non-tree grid shows individual inputs when two or more search columns are visible.
+
+Column keywords must all match by default. Append `&match_mode=any` for titles containing Rust **or** summaries containing Guide. Global search, category filters, ranges and account scope still apply together. Switching modes clears the selection across pages. Exports use the same criteria. Supply `match_mode` (`all` or `any`) only with at least one column keyword.
 
 Declare `const INLINE_EDIT: &'static [&'static str] = &["title"];` to edit an article title in the grid. Forum topics use the same editor for the topic type. Use a versioned, non-tree resource and fields present in both the grid and form. Text areas and conditionally required targets are excluded. The schema lists fields under `inline_edit` only for users with view, update and field read/write access. Click the pencil to edit, or press Esc to cancel. Saving submits only that field and the row version. Validation errors appear beside the input. On a version conflict, copy the draft before refreshing and comparing the new value.
 

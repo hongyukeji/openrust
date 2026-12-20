@@ -1861,12 +1861,19 @@ fn listing<R: Resource>(
             })
         });
     }
-    // 每个指定列都是独立的 AND 条件，仍受当前账号的数据范围和读权限限制。
+    // 仅逐列关键词可切换为并集。先校验每一列的读权限，再将整组附加到授权范围。
+    let any = match params.get("match_mode") {
+        None => false,
+        Some(mode) if params.get("match").is_some() && mode == "all" => false,
+        Some(mode) if params.get("match").is_some() && mode == "any" => true,
+        Some(_) => return Err(invalid("match_mode")),
+    };
     if let Some(terms) = params.get("match") {
         let terms = terms
             .as_object()
             .filter(|terms| !terms.is_empty())
             .ok_or_else(|| invalid("match"))?;
+        let mut conditions = Vec::with_capacity(terms.len());
         for (name, term) in terms {
             let field = grid
                 .iter()
@@ -1877,8 +1884,20 @@ fn listing<R: Resource>(
                 .map(str::trim)
                 .filter(|s| !s.is_empty() && s.len() <= 512)
                 .ok_or_else(|| invalid("match"))?;
-            query = query.where_like(field.name, &format!("%{text}%"), false);
+            conditions.push((field.name, format!("%{text}%")));
         }
+        query = query.where_nested(|group| {
+            conditions
+                .into_iter()
+                .enumerate()
+                .fold(group, |group, (index, (field, pattern))| {
+                    if any && index > 0 {
+                        group.or_where_like(field, &pattern, false)
+                    } else {
+                        group.where_like(field, &pattern, false)
+                    }
+                })
+        });
     }
     if let Some(filters) = params.get("filter") {
         for (name, value) in filters.as_object().ok_or_else(|| invalid("filter"))? {

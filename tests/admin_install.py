@@ -2255,6 +2255,7 @@ def run(root, args):
                         row=page.get_by_role('row').filter(has_text='界面创建 '+module)
                         row.get_by_role('button',name='View',exact=True).click()
                         timeline=page.locator('[data-slot="record"]')
+                        expect(timeline.get_by_role('region',name='Recent revisions').locator('.ant-timeline')).to_be_visible()
                         expect(timeline).to_contain_text('Recent revisions')
                         expect(timeline).to_contain_text('#3 ← #1')
                         revision=3

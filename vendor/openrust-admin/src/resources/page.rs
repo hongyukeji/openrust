@@ -43,6 +43,11 @@ pub enum Block {
         title: String,
         items: Vec<(String, String)>,
     },
+    /// 按传入顺序显示事件和说明。应用先完成权限检查，再提供可见的文本。
+    Timeline {
+        title: String,
+        items: Vec<(String, String)>,
+    },
     /// 由宿主同源模块注册的 Web Component。名称使用 admin- 前缀。
     Component {
         title: String,

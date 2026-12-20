@@ -505,6 +505,9 @@ def check_draft_history(client, peer, sql):
     def restore(n, source=1):return dict(versions={key:n}, source_revision=source)
     client.call(path,'PATCH',dict(versions={key:1},title='Second',content='next',summary='new'))
     timeline = peer.call(path+'?blocks=1')['blocks']
+    assert len(timeline)==1 and timeline[0]['type']=='timeline'
+    assert set(timeline[0])=={'type','title','items'}
+    assert all(len(item)==2 and item[1] for item in timeline[0]['items'])
     assert [i[0] for i in timeline[0]['items']]==['#2','#1'], timeline
     assert 'private-old-body' not in json.dumps(timeline)
     peer.call(action,'POST',restore(1),409)
@@ -564,7 +567,15 @@ def check_search_columns(client, peer, sql):
     assert [r['id'] for r in peer.call(resource+'?match[title]=needle347')['data']]==[two]
     assert peer.call(resource+'?match[summary]=needle347')['meta']['total']==2
     assert 'First' not in exported_grid(peer,resource,path+'&match[title]=needle347')
-    for bad in ['match=bad','match[title][]=x','match[content]=Body','match[summary]='+'a'*513,'match[id]=1']:
+    assert peer.call(resource+narrowed+'&match_mode=all')['meta']['total']==1
+    either=narrowed+'&match_mode=any'
+    assert [r['id'] for r in peer.call(resource+either)['data']]==[one,two]
+    assert [r['id'] for r in peer.call(resource+either+f'&min[id]={two}')['data']]==[two]
+    assert not peer.call(resource+either.replace('search=needle347','search=absent-347'))['data']
+    union=exported_grid(peer,resource,either)
+    assert 'First' in union and 'Outside author' not in union and 'Body only' not in union
+    for bad in ['match_mode=any','match_mode[any]=1&match[title]=irs','match_mode=or&match[title]=irs',
+                'match_mode=any&match[title]=irs&match[content]=Body','match=bad','match[title][]=x','match[content]=Body','match[summary]='+'a'*513,'match[id]=1']:
         peer.call(resource+'?'+bad,expected=422)
     bounds = f'&min[id]={two}&max[id]={two}'
     exact = peer.call(resource+path+bounds)
@@ -581,6 +592,9 @@ def check_search_columns(client, peer, sql):
     assert [r['id'] for r in peer.call(resource+path)['data']]==[two]
     assert [r['id'] for r in peer.call(resource+'/trash'+path)['data']]==[one]
     assert not peer.call(resource+'/trash'+path+bounds)['data']
+    assert [r['id'] for r in peer.call(resource+either)['data']]==[two]
+    assert [r['id'] for r in peer.call(resource+'/trash'+either)['data']]==[one]
+    print('Grouped OR respects scope, global query, ranges, trash and spreadsheet PASS',flush=True)
     assert peer.call(resource+'/trash'+narrowed)['data'][0]['id']==one
     assert not peer.call(resource+narrowed)['data']
     print('Authorized individual column AND filters, scoped totals, trash and Excel PASS',flush=True)
@@ -616,6 +630,7 @@ def check_summary_fields(client,peer,sql):
         assert 'summary' not in peer.call(link)['data'] and 'summary' not in peer.call(resource)['data'][0]
         assert 'summary' not in exported_grid(peer,resource)
         peer.call(resource+'?match[summary]=Limited',expected=422)
+        peer.call(resource+'?match_mode=any&match[title]=a&match[summary]=Limited',expected=422)
         assert 'summary' not in schema()['search_columns']
         assert peer.call(resource+'?search=Limited')['meta']['total']==0
         assert not peer.call(resource+'?search=Limited')['data']

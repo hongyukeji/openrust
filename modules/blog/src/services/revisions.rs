@@ -24,7 +24,7 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
     if items.is_empty() {
         return Ok(Vec::new());
     }
-    Ok(vec![Block::Details {
+    Ok(vec![Block::Timeline {
         title: Lang::get("blog::admin.articles.history", &Default::default(), None)?,
         items,
     }])

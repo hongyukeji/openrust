@@ -1,6 +1,6 @@
 import {FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
 import { persistPages, restorePages } from './tab-state'
-import { SavedFilters } from './filters'
+import { SavedFilters, columnMatch, matchAll, matchAny } from './filters'
 import { MenuEditor } from './menu-editor'
 import { UserGroups } from './groups'
 import { Dictionaries } from './dictionaries'
@@ -16,7 +16,7 @@ import { Children, ChildDetails, childPayload, isRequired, type Conditions, type
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { type ButtonProps, Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
+import { type ButtonProps, Checkbox, Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Timeline, Typography, theme } from 'antd'
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { compositionLabel, passwordComposition, passwordHint, type PasswordPolicy } from './languages'
 import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
@@ -187,6 +187,7 @@ function listState(schema:Schema, grid:Field[]) {
         const value=query.get(key)?.trim()
         if(value && new TextEncoder().encode(value).length<=512)filters[key]=value
     }
+    if(query.get('match_mode')==='any'&&individualKeys(schema).some(key=>filters[key]))filters['match-mode']='any'
     for(const key of relationKeys(schema)) {
         const value=query.get(key)
         if(value && validTarget(value))filters[key]=value
@@ -333,6 +334,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             if(!value || params.getAll(key).length!==1)return
             if(key==='search') {
                 if(!schema.searchable || new TextEncoder().encode(value).length>512)return
+            } else if(key==='match_mode') {
+                if(value!=='any'||!individualKeys(schema).some(key=>params.has(key)))return
             } else if(individualKeys(schema).includes(key)) {
                 if(!value.trim()||new TextEncoder().encode(value).length>512)return
             } else if(relationKeys(schema).includes(key)) {
@@ -623,6 +626,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 if(value&&new TextEncoder().encode(value.trim()).length>512)throw new Error('> 512 B')
             }}]}})
     }
+    if(individualKeys(schema).length)columns.push({
+        title:columnMatch,dataIndex:'match-mode',hideInTable:true,valueType:'select',
+        fieldProps:{placeholder:matchAll,allowClear:true,options:[{label:matchAll,value:'all'},{label:matchAny,value:'any'}]},
+    })
     for(const item of schema.selects??[])if(item.filterable) {
         columns.push({title:item.label,dataIndex:'related['+item.name+']',hideInTable:true,
             formItemRender:()=> <RelationFilter field={item} resource={resource} request={request}/>})
@@ -722,6 +729,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                     const term=String(filters[key]??'').trim()
                     if(term)query.set(key,term)
                 }
+                if(filters['match-mode']==='any'&&individualKeys(schema).some(key=>query.has(key)))query.set('match_mode','any')
                 for(const key of relationKeys(schema))if(filters[key])query.set(key,String(filters[key]))
                 for(const key of rangeKeys(schema))if(filters[key])query.set(key,String(filters[key]))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
@@ -1979,7 +1987,7 @@ function Inbox({refresh}:{refresh:()=>void}) {
 }
 
 type PageBlock = {title:string} & (
-    {type:'text'; body:string} | {type:'statistic'; value:string} | {type:'details'; items:[string,string][]} |
+    {type:'text'; body:string} | {type:'statistic'; value:string} | {type:'details'; items:[string,string][]} | {type:'timeline'; items:[string,string][]} |
     {type:'component'; name:string; data:unknown}
 )
 type CustomPage = {version:1; resource:string; blocks:PageBlock[]}
@@ -2011,6 +2019,14 @@ function PageContent({blocks}: Pick<CustomPage,'blocks'>) {
         {blocks.map((block, index) => <Card key={index}>
             {block.type === 'component' ? <><Typography.Title level={4}>{block.title}</Typography.Title><HostComponent name={block.name} data={block.data}/></> :
              block.type === 'statistic' ? <Statistic title={block.title} value={block.value}/> :
+             block.type === 'timeline' ? <section aria-label={block.title}>
+                <Typography.Title level={4}>{block.title}</Typography.Title>
+                <Timeline items={block.items.map(([event,description],key)=>({key,content:
+                    <div style={{overflowWrap:'anywhere'}}><Typography.Text strong>{event}</Typography.Text>
+                        <div><Typography.Text type="secondary">{description}</Typography.Text></div>
+                    </div>
+                }))}/>
+             </section> :
              block.type === 'details' ? <Descriptions title={block.title} column={1} items={block.items.map(([label,children],key) => ({key,label,children}))}/> :
              <><Typography.Title level={4}>{block.title}</Typography.Title><Typography.Paragraph style={{whiteSpace:'pre-wrap'}}>{block.body}</Typography.Paragraph></>}
         </Card>)}

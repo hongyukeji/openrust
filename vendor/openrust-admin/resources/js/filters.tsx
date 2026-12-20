@@ -12,6 +12,18 @@ const label = {
     tr:'Kayıtlı filtreler',nl:'Opgeslagen filters',
 }[language]
 
+export const [columnMatch,matchAll,matchAny]={
+    'zh-Hans':['逐列关键词','全部匹配','任一匹配'],'zh-Hant':['逐欄關鍵字','全部符合','任一符合'],
+    en:['Column keywords','Match all','Match any'],ja:['列のキーワード','すべて一致','いずれか一致'],
+    ko:['열 키워드','모두 일치','하나 이상 일치'],fr:['Mots-clés par colonne','Tous','Au moins un'],
+    de:['Spaltensuche','Alle Treffer','Mindestens ein Treffer'],es:['Términos por columna','Todos','Al menos uno'],
+    pt:['Termos por coluna','Todos','Pelo menos um'],it:['Parole per colonna','Tutte','Almeno una'],
+    ru:['Поиск по столбцам','Все слова','Любое слово'],ar:['كلمات الأعمدة','مطابقة الكل','مطابقة أي كلمة'],
+    hi:['कॉलम के शब्द','सभी मिलें','कोई भी मिले'],id:['Kata kunci kolom','Semua cocok','Salah satu cocok'],
+    vi:['Từ khóa theo cột','Khớp tất cả','Khớp bất kỳ'],th:['คำค้นแต่ละคอลัมน์','ตรงทั้งหมด','ตรงอย่างน้อยหนึ่งคำ'],
+    tr:['Sütun anahtar sözcükleri','Tümü eşleşsin','Herhangi biri eşleşsin'],nl:['Zoektermen per kolom','Alle termen','Minstens één term'],
+}[language]
+
 type Preset = {name:string; query:string}
 type Props = {
     scope:string

@@ -344,6 +344,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     }
     if !R::SEARCH.is_empty() {
         params.push(query("search", json!({"type":"string"})));
+        let mut mode = query("match_mode", json!({"type":"string","enum":["all","any"]}));
+        mode["description"] =
+            json!("仅组合 match 中的逐列关键词，默认全部匹配。指定时必须提供至少一个逐列关键词。");
+        params.push(mode);
     }
     for field in R::SELECTS.iter().filter(|s| s.filterable) {
         params.push(query(
@@ -450,7 +454,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["blocks"] = json!({
         "type":"array","description":"仅在 blocks=1 时返回当前记录获准显示的区块",
         "items":{"type":"object","required":["type","title"],"properties":{
-            "type":{"type":"string","enum":["text","statistic","details","component"]},
+            "type":{"type":"string","enum":["text","statistic","details","timeline","component"]},
             "title":{"type":"string"},"body":{"type":"string"},"value":{"type":"string"},
             "name":{"type":"string"},"data":{},"items":{"type":"array","items":{
                 "type":"array","minItems":2,"maxItems":2,"items":{"type":"string"}
