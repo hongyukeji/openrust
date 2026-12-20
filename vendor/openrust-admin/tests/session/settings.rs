@@ -716,3 +716,39 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
         .unwrap()
         .assert_status(403);
 }
+
+#[cfg(not(feature = "captcha"))]
+#[tokio::test]
+async fn missing_captcha_renderer_rejects_enablement_without_locking_out_users() {
+    let mut app = host(true).await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "settings/ui_security";
+    let original = app
+        .call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .json()["data"]["values"]
+        .clone();
+    assert_eq!(original["login_captcha"], false);
+    app.call(admin.request(
+        "PATCH",
+        path,
+        json!({"original":original,"values":{"login_captcha":true}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    assert_eq!(
+        app.call(admin.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .json()["data"]["values"],
+        original
+    );
+    let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+    app.call(guest.request("POST", "login/captcha", json!({})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    Client::login(&mut app, "admin@example.test").await;
+}

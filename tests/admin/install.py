@@ -1152,7 +1152,7 @@ def run(root, args, *, manage=False):
             request(send,502 if args.api_only else 204,test_message,token)
         security_data=json.loads(request(security))['data']
         defaults=security_data['values']
-        assert defaults==dict(allow_registration=True,password_min=6,password_composition='length',attempts=5,decay_seconds=60,session_minutes=0,login_mode='configured',password_login=True,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
+        assert defaults==dict(allow_registration=True,password_min=6,password_composition='length',attempts=5,decay_seconds=60,session_minutes=0,login_mode='configured',password_login=True,login_captcha=False,email_code=False,sms_code=False,code_ttl=300,code_interval=60,code_daily=10,code_attempts=5)
         if not args.fortify:
             assert security_data['context']['registration_routes']==[]
             request('/register',404)

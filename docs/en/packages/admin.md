@@ -73,6 +73,14 @@ For direct sign-in, `GET /session` lists the available identifiers in `data.logi
 
 ## Sign in with Fortify {#fortify}
 
+**Image verification for built-in sign-in**
+
+Enable `login_captcha` in Registration & security. The default is off. A five-digit challenge precedes password sign-in and requests to send an SMS or email code. Users can refresh the image or listen to audio. Submitting a received code requires no second image. Host-managed sign-in follows the host policy. Keep rate limits and applicable two-factor checks in place.
+
+Read `GET /session`. When `data.login_captcha` is true, post `{}` to `POST /login/captcha` with the same session and CSRF token. Display `data.image` (PNG) and offer playback of `data.audio` (WAV). For password requests to `POST /login` or delivery requests to `POST /login/code`, send `data.id` as `captcha_id` and the five-digit string as `captcha`, keeping leading zeros. Refreshing replaces the current challenge. Each challenge lasts 120 seconds and accepts one attempt. Incorrect or expired answers return 422. Request a fresh image after a failed sign-in. Replicas need shared sessions and a shared cache supporting atomic add.
+
+`admin` includes the [captcha-rs](https://github.com/samirdjelal/captcha-rs) renderer. For API-only builds, use `cargo build --locked --features admin-api,openrust-admin/captcha` or bind `dyn openrust_admin::security::LoginCaptcha` in the container. Its `generate()` method runs on a blocking worker thread and returns `Result<CaptchaPrompt, HttpError>`. The same module exports `CaptchaPrompt` with a server-only `answer` and Base64 data URIs for the PNG and WAV. Keep answers out of logs and media metadata.
+
 When the host registers both `login.store` and `password.request`, guests can choose **Forgot password?** on the password form. The link follows the host route prefix. It stays hidden during a two-factor challenge and when the host does not register a recovery page, for example when Fortify views are off. Independent clients can read `data.host_methods.forgot_password` from `GET /session` instead of hard-coding a URL.
 
 When Fortify is enabled, the dashboard uses the host application's login flow. If you have two-factor authentication enabled, enter your password and then use an authenticator code or a single-use recovery code.
@@ -286,7 +294,7 @@ In Registration & security, enable `password_login`, `sms_code` and `email_code`
 
 Enable and test Admin SMTP in Mail & SMS before enabling email codes. Disable email codes before disabling or resetting SMTP. For SMS sign-in, include `phone` in `admin.login_fields` and store unique international numbers starting with `+` and a country code. [Configure and test SMS](#sms-channel) before enabling sign-in codes.
 
-Read `login_methods` from `GET /session`. Keep the session cookie and CSRF token. Send `{"method":"email_code","login":"admin@example.test"}` to `POST /login/code`. A 204 acknowledges processing without confirming account existence. Repeat the fields with a six-digit string `code` at `POST /login`. Preserve leading zeros. For SMS use `sms_code` and the phone number. Refresh the session token on success. Verification requires the original session and rechecks account binding, Admin access and suspensions.
+Read `login_methods` from `GET /session`. Keep the session cookie and CSRF token. Send `{"method":"email_code","login":"admin@example.test"}` to `POST /login/code`. A 204 acknowledges processing without confirming account existence. Repeat the fields with a six-digit string `code` at `POST /login`. Preserve leading zeros. For SMS use `sms_code` and the phone number. Refresh the session token on success. Verification requires the original session and rechecks account binding, Admin access and suspensions. With image verification enabled, include `captcha_id` and `captcha` when requesting delivery. Send only `method`, `login` and `code` to verify the six-digit code.
 
 `code_ttl` defaults to 300 seconds (60–600), `code_interval` to 60 seconds (30 through the lifetime), `code_daily` to 10 per destination per 24 hours (1–20), and `code_attempts` to 5 per code (1–5). Share sessions and cache across instances. Rate limits return 429. Failed delivery does not issue a valid code.
 
@@ -1384,7 +1392,7 @@ Run `./artisan admin:openapi > admin.json` to export registered resources, actio
 
 For JSON errors, use the HTTP status and `ApiError.code` to decide how to recover. Show `message` to the user. When `errors` is present, its keys identify fields and its values are lists of messages. For example, `errors?.["references.0.url"]?.[0]` selects the first URL error on the first child row. Refresh a stale snapshot before retrying a conflicting write.
 
-Read `GET /session` first. Keep the session cookie, then send `data.csrf_token` in `X-CSRF-TOKEN` for writes. If the host handles login, follow `data.login`. The export omits direct `POST /login` and `POST /login/code` routes in this mode. Otherwise use `login_methods` to choose an enabled method. After login, use the renewed cookie and token to fetch `GET /me` and call `POST /logout`. A successful logout returns 204. Check access on the server for every request.
+Read `GET /session` first. Keep the session cookie, then send `data.csrf_token` in `X-CSRF-TOKEN` for writes. If the host handles login, follow `data.login`. The export omits direct `POST /login`, `POST /login/code` and `POST /login/captcha` routes in this mode. Otherwise use `login_methods` to choose an enabled method. After login, use the renewed cookie and token to fetch `GET /me` and call `POST /logout`. A successful logout returns 204. Check access on the server for every request.
 
 Read `GET /menus` for the current user. To move one entry, send `PUT /menus` with the original row in `original` and its edited copy in `items`. Keep both arrays in their respective order and include the same resources in each. On 409, reload before editing again. The first folder is `group` and the remaining folders go in `subgroups` in order. The top-level response field `menu_depth` limits the total number of folders including the first. Set `admin.menu_depth` to an integer from 2 to 32. The default is 4. Move deeper entries before lowering this limit.
 

@@ -1,3 +1,6 @@
+#[cfg(feature = "captcha")]
+pub use super::captcha::BuiltinCaptcha;
+pub use super::captcha::{CaptchaPrompt, LoginCaptcha};
 use openrust::http::{HttpError, HttpFuture};
 
 #[derive(Clone, Copy, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -22,6 +25,7 @@ pub trait LoginMailer: Send + Sync {
 pub struct Security {
     pub allow_registration: bool,
     pub password_login: bool,
+    pub login_captcha: bool,
     pub email_code: bool,
     pub sms_code: bool,
     pub code_ttl: u64,
@@ -41,6 +45,7 @@ impl Default for Security {
         Self {
             allow_registration: true,
             password_login: true,
+            login_captcha: false,
             email_code: false,
             sms_code: false,
             code_ttl: 300,
@@ -126,6 +131,9 @@ impl crate::SettingsPage for Security {
     fn validate_changes(&self) -> HttpFuture<'_, Result<(), HttpError>> {
         Box::pin(async move {
             // 即使宿主暂时接管登录，也不能保存卸载宿主认证后无法使用的内置策略。
+            if self.login_captcha && !super::captcha::ready()? {
+                return Err(openrust::abort_with(422, "请先启用图形验证码渲染器").into());
+            }
             if self.password_login && crate::session::effective_fields(&self.login_mode)?.is_empty()
             {
                 return Err(
@@ -161,6 +169,9 @@ impl crate::SettingsPage for Security {
             .kind(crate::FieldType::Boolean)
             .writable("required|boolean"),
         crate::Field::new("password_login", "密码登录")
+            .kind(crate::FieldType::Boolean)
+            .writable("required|boolean"),
+        crate::Field::new("login_captcha", "内置密码登录及验证码发送前验证图片")
             .kind(crate::FieldType::Boolean)
             .writable("required|boolean"),
         crate::Field::new("login_mode", "内置登录方式")

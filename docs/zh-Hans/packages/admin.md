@@ -73,6 +73,14 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。
 
 ## 使用 Fortify 登录 {#fortify}
 
+**内置登录图形验证**
+
+在注册与安全中启用 `login_captcha`，默认为关闭。启用后，密码登录和发送短信或邮件验证码前都要先完成五位数字验证。可以换图或听语音。提交已收到的短信或邮件验证码时无需重复答题。宿主接管登录时由宿主决定验证流程。图形验证是辅助措施，请保留登录限流和适用的双因素认证。
+
+独立客户端先读 `GET /session`。当 `data.login_captcha` 为真，使用同一会话和 CSRF 令牌向 `POST /login/captcha` 发送 `{}`。显示 `data.image`（PNG）并提供 `data.audio`（WAV）播放入口。在 `POST /login` 的密码请求或 `POST /login/code` 的发码请求中，`captcha_id` 传 `data.id`，`captcha` 传五位字符串，保留开头的零。有效期 120 秒，换图使原题失效。每题只能提交一次，答错或过期返回 422，登录失败后重新取图。多副本请共享会话和支持原子新增的缓存。
+
+`admin` 自带 [captcha-rs](https://github.com/samirdjelal/captcha-rs) 渲染器。纯 API 可用 `cargo build --locked --features admin-api,openrust-admin/captcha` 启用，或向容器绑定 `dyn openrust_admin::security::LoginCaptcha`。自定义 `generate()` 在线程池运行，返回 `Result<CaptchaPrompt, HttpError>`。同模块的 `CaptchaPrompt` 包含仅服务端使用的 `answer`、PNG 与 WAV 的 Base64 数据 URI。禁止把答案写入日志或媒体元数据。
+
 宿主同时注册 `login.store` 和 `password.request` 时，访客在密码登录框下可点击**忘记密码？**，进入宿主的密码找回页面。入口遵循宿主路由前缀。关闭宿主视图、未注册找回页面或正在进行双因素挑战时，后台隐藏该链接。独立客户端从 `GET /session` 的 `data.host_methods.forgot_password` 读取可用路径，切勿自行拼接地址。
 
 启用 Fortify 后，后台使用宿主的登录流程。已开启双因素认证的用户输入密码后，再输入动态验证码，或选择“恢复码”。每枚恢复码只能成功使用一次。
@@ -286,7 +294,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 邮件需先在“邮件与短信”启用并测试后台 SMTP。关闭或恢复邮件设置前先关闭邮件验证码登录。短信登录要求 `admin.login_fields` 包含 `phone`，账号保存带 `+` 和国家代码的唯一完整号码。先[配置并试发短信](#sms-channel)，再启用短信验证码登录。
 
-独立客户端读取 `GET /session` 的 `login_methods`。携带同一会话和 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 仅表示请求已处理，不披露账号是否存在。向 `POST /login` 提交相同字段及字符串 `code`（六位，保留前导零）。短信改用 `sms_code` 和手机号。成功后更新会话令牌。验证码限定原会话，核验时重新检查绑定、后台准入和停用状态。
+独立客户端读取 `GET /session` 的 `login_methods`。携带同一会话和 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 仅表示请求已处理，不披露账号是否存在。向 `POST /login` 提交相同字段及字符串 `code`（六位，保留前导零）。短信改用 `sms_code` 和手机号。成功后更新会话令牌。验证码限定原会话，核验时重新检查绑定、后台准入和停用状态。启用图形验证后，发码还要附上 `captcha_id` 和 `captcha`。验证六位码时只提交 `method`、`login` 和 `code`。
 
 `code_ttl` 默认 300 秒（60–600），`code_interval` 默认 60 秒（30 至有效期），`code_daily` 默认每个地址 24 小时 10 次（1–20），`code_attempts` 默认单码 5 次（1–5）。多实例须共享缓存和会话。限流返回 429；发送失败不会签发有效验证码。
 
@@ -1365,7 +1373,7 @@ Worker 记录成功或失败后，提交人离开页面仍可从消息中心查�
 
 收到 JSON 错误时，按 HTTP 状态和 `ApiError.code` 决定下一步，用 `message` 提示用户。可选的 `errors` 按字段列出多条消息。`errors?.["references.0.url"]?.[0]` 读取子表第一行网址的首条错误。写入发生版本冲突时，先刷新并核对快照再提交。
 
-先请求 `GET /session`，保留会话 Cookie，写请求将 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登录时按 `data.login` 进入宿主流程，导出中不提供直登的 `POST /login` 和 `POST /login/code`。否则按 `login_methods` 选择已启用的方式。登录后使用更新的 Cookie 和令牌，通过 `GET /me` 读取本人权限，通过 `POST /logout` 退出，成功返回 204。每次请求仍由服务端授权。
+先请求 `GET /session`，保留会话 Cookie，写请求将 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登录时按 `data.login` 进入宿主流程，导出中不提供直登的 `POST /login`、`POST /login/code` 和 `POST /login/captcha`。否则按 `login_methods` 选择已启用的方式。登录后使用更新的 Cookie 和令牌，通过 `GET /me` 读取本人权限，通过 `POST /logout` 退出，成功返回 204。每次请求仍由服务端授权。
 
 用 `GET /menus` 读取当前用户的菜单。移动单项时向 `PUT /menus` 提交两个数组，`original` 放原始行，`items` 放修改后的副本。两组资源集合须一致，分别保留原顺序和新顺序。遇到 409 时重新加载再编辑。首层目录为 `group`，后续目录按顺序放入 `subgroups`。响应顶层的 `menu_depth` 是含首层在内的总层数上限。宿主配置 `admin.menu_depth` 默认为 4，可设为 2 至 32 的整数。调低前先移出过深的条目。
 

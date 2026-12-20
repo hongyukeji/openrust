@@ -7,6 +7,9 @@ use openrust::{
 };
 use serde_json::json;
 
+#[cfg(all(feature = "captcha", feature = "settings"))]
+#[path = "session/captcha.rs"]
+mod captcha;
 #[path = "session/delegated.rs"]
 mod delegated;
 #[path = "session/media.rs"]

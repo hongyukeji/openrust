@@ -59,6 +59,11 @@ fn account_preferences_and_activity_follow_the_signed_in_member() {
 }
 
 #[test]
+fn captcha_refresh_and_login_follow_security_settings() {
+    browser_case("admin-captcha", "tests/admin/captcha.mjs", 90);
+}
+
+#[test]
 fn member_identifiers_are_editable_only_for_authorized_accounts() {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);

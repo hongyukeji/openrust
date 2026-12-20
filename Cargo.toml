@@ -101,7 +101,7 @@ admin-api = [
     "localization-database", "translate", "pennant", "webhook-client", "webhook-server",
     "ai", "bedrock", "ai-gateway", "content-moderation", "pay", "cashier", "web3", "evm-wallet-vanity",
 ]
-admin = ["admin-api", "openrust-admin/ui"]
+admin = ["admin-api", "openrust-admin/ui", "openrust-admin/captcha"]
 admin-excel = ["openrust-admin?/excel"]
 cms = ["admin-api", "dep:module-cms"]
 blog = ["admin-api", "dep:module-blog"]

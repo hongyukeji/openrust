@@ -1,3 +1,4 @@
+pub(crate) mod captcha;
 pub(crate) mod groups;
 pub(crate) mod login_code;
 pub mod organization;

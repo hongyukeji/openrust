@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 内置登录图形验证、语音和刷新 {#image-code}
+
+基线 `912938b5a` 加本批。ADM-L01.07 的找回入口沿用[宿主密码流程](#host-recovery)，内置密码验证和邮件、短信发码在登录限流外增加可选挑战。参照 [OWASP 验证建议](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)保留速率限制、CSRF 和宿主二次认证。复用框架会话、缓存原子新增及容器。选用 [captcha-rs 1.1.0](https://github.com/samirdjelal/captcha-rs) 的文本、PNG、WAV 与可覆盖的 `LoginCaptcha`。保留 MIT 与内置字体 OFL。锁文件增加 35 个版本条目、18 个新包名。隔离源码 `target/tmp/admin-relations/host143` 下用守卫 `admin-forum-final` 执行以下命令。
+
+- `cargo tree --locked -p openrust -e normal` 分别核对默认、admin-api、admin、blog、forum、cms。只有 admin 带内置渲染器。未绑定且关闭依赖时开启返回 422，原设置及登录保留。
+- `cargo test --locked -p openrust-admin` 和追加 `--features captcha` 各通过 67、68 项，各保留 3 项手工预览。访客真实渲染器，图像、音频和 120 秒有效期。覆盖会话隔离、刷新、错误、过期、密码错误后重放、成功登录、关闭 404、登录后 409。测试邮件器无图拒发，正确验证只投递一次，重放 422，邮件码登录不重复答题。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links captcha_refresh -- --nocapture` 通过。隔离 SQLite、真实 Artisan 迁移和管理员授权，Chromium 核对 no-store、返回字段、图片解码、语音进度、刷新清空、旧题被拒后自动换图、关闭开关后恢复登录。
+- 首次 `password_reset_http` 编译触发 32 GB 停线，守卫持锁清理 42,334,490,624 字节后复跑。`python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked -p openrust-fortify --test password_reset_http` 强制隔离 MySQL 8.4.13，6 项均通过。覆盖宿主发起找回、令牌与记住登录状态轮换、表单和 CSRF、保存失败后重试、并发领取及事件失败。这是宿主 HTTP 联验，找回页入口的浏览器证据见上文。
+- `cargo build --locked --no-default-features --features admin,blog,forum --bin main` 后 `python3 -B tests/admin/install.py --binary <制品> --module blog --module forum --database-sessions --database-queue --browser` 复验原有登录和业务入口。前端 `npm run build`、Admin 启用 captcha 的严格 Clippy、独立验收包格式与严格 Clippy、全仓 `--final-checks` 和三语内容、构建、站内链接、模块页 Chromium 根路径及子路径均退出 0。整合 `eccba237c` 的独立验收清单后重跑两处格式与严格 Clippy 均退出 0，见 `{nested,strict}Merged221.log`。
+- 日志 `target/tmp/admin-relations/{tree,packs,mail,browser,ui,host,otp-final,nested,strict,docs}221.log`。无真实邮件或短信供应商调用。未测实体移动设备、无障碍读屏及真人辨认率，不能据此评定自动识别抵抗力。
+
 ## 2026-12-21 页面目录同步与独立菜单编排 {#menu-pages}
 
 - 在 `2ff4f928b` 上开发，合入安装器与模型字段测试后在 `4bb98ff77` 复跑。沿用 [Filament 导航分组](https://filamentphp.com/docs/5.x/navigation/overview)、[Ant Design Tree](https://ant.design/components/tree/) 和当前页面目录。服务端 `panel/catalog.rs::entries` 统一消费 pages.json、权限与数据范围，菜单和页面清单共用授权键。移除浏览器对同一来源的二次拆分，保留 18 种语言已配置名称、内建页面与实际请求的独立校验。无新表或依赖。
@@ -2349,7 +2360,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-L01.04 | 登录方式组合与单选隐藏 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
 | ADM-L01.05 | 宿主第三方登录 | 功能通过 | [`d242b6ec0` 实测](#host-recovery) |
 | ADM-L01.06 | 通行密钥与二次挑战隔离 | 功能通过 | [`d242b6ec0` 实测](#host-recovery) |
-| ADM-L01.07 | 忘记密码与图形验证 | 待验 | [宿主找回入口](#host-recovery)已验，图形验证与完整流程待验。 |
+| ADM-L01.07 | 忘记密码与图形验证 | 功能通过 | [`912938b5a` 实测](#image-code) |
 | ADM-L01.08 | 会话轮换与异常提醒 | 功能通过 | [`54a49d904` 实测](#login-change) |
 | ADM-L01.09 | 获准深链回跳 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
 

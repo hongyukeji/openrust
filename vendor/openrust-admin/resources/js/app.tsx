@@ -72,7 +72,7 @@ const tab = '@'+new URLSearchParams(location.search).get('tab')
 const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
 type KeyRoutes={options:string;submit:string}
 type HostMethods={forgot_password?:string;two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
-type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }
+type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];login_captcha?:boolean;code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }
 let csrf = ''
 
 class RequestError extends Error {
@@ -1355,7 +1355,49 @@ const [passwordMethod,smsMethod,emailMethod,sendCode,codeHint,codePrompt]=langua
     ['密碼登入','簡訊登入','郵件登入','取得驗證碼','若帳號符合條件，驗證碼將傳送至綁定的聯絡方式。','請輸入六位驗證碼']:
     ['Password','SMS code','Email code','Send code','If your account is eligible, a code will be sent to your registered address.','Enter the six-digit code']
 const methodNames:Record<string,string>={password:passwordMethod,sms_code:smsMethod,email_code:emailMethod}
-function CodeFields({method,interval}:{method:string;interval:number}){
+const [imageCode,imageHint,newImage,listenCode]=language==='zh-Hans'?
+    ['图形验证码','请输入图片或语音中的五位数字','换一张','播放语音']:language==='zh-Hant'?
+    ['圖形驗證碼','請輸入圖片或語音中的五位數字','換一張','播放語音']:
+    ['Image code','Enter the five digits shown or spoken','New image','Play audio']
+type CaptchaPrompt={id:string;image:string;audio:string}
+function CaptchaField({disabled}:{disabled:boolean}){
+    const form=Form.useFormInstance()
+    const [round,renew]=useState(0)
+    const [prompt,setPrompt]=useState<CaptchaPrompt>()
+    const [failure,setFailure]=useState('')
+    const audio=React.useRef<HTMLAudioElement>(null)
+    useEffect(()=>{
+        let active=true
+        setPrompt(undefined);setFailure('')
+        form.setFieldValue('captcha','')
+        form.setFieldValue('captcha_id','')
+        request<CaptchaPrompt>('login/captcha','POST',{}).then(({data})=>{
+            if(!active)return
+            form.setFieldValue('captcha_id',data.id)
+            setPrompt(data)
+        }).catch((e:Error)=>{if(active)setFailure(e.message)})
+        return ()=>{active=false}
+    },[form,round])
+    return <div className="login-captcha">
+        <Form.Item name="captcha_id" hidden preserve={false}><Input/></Form.Item>
+        {failure&&<Alert type="error" title={failure}/>}
+        {prompt&&<>
+            <img width="196" height="68" alt={imageCode} src={prompt.image}/>
+            <audio ref={audio} src={prompt.audio} preload="none"/>
+        </>}
+        <Space>
+            <Button type="link" disabled={disabled||(!prompt&&!failure)} onClick={()=>renew(r=>r+1)}>{newImage}</Button>
+            <Button type="link" disabled={!prompt} onClick={()=>audio.current?.play().catch(()=>setFailure(text.retry))}>{listenCode}</Button>
+        </Space>
+        <Form.Item name="captcha" preserve={false} label={imageCode} rules={[{required:true,pattern:/^[0-9]{5}$/,message:imageHint}]}>
+            <Input autoComplete="off" inputMode="numeric" maxLength={5} placeholder={imageHint} disabled={!prompt||disabled}/>
+        </Form.Item>
+    </div>
+}
+
+function CodeFields({method,interval,captcha}:{method:string;interval:number;captcha:boolean}){
+    const [round,renew]=useState(0)
+    const [issued,setIssued]=useState(false)
     const form=Form.useFormInstance()
     const [wait,setWait]=useState(0)
     const [sending,setSending]=useState(false)
@@ -1365,8 +1407,10 @@ function CodeFields({method,interval}:{method:string;interval:number}){
         if(wait||sending)return
         setSending(true);setError('')
         try{
-            const {login}=await form.validateFields(['login'])
-            await request('login/code','POST',{method,login});setWait(interval)
+            if(captcha&&issued){setIssued(false);return}
+            const input=await form.validateFields(captcha?['login','captcha_id','captcha']:['login'])
+            try{await request('login/code','POST',{method,...input});setIssued(true);setWait(interval)}
+            finally{renew(r=>r+1)}
         }catch(e){if(e instanceof Error)setError(e.message)}finally{setSending(false)}
     }
     const phone=method==='sms_code'
@@ -1374,6 +1418,7 @@ function CodeFields({method,interval}:{method:string;interval:number}){
         <Form.Item name="login" label={loginLabel([phone?'phone':'email'])} rules={[{required:true,type:phone?'string':'email',pattern:phone?/^\+[1-9]\d{6,14}$/:undefined}]}>
             <Input dir="auto" autoComplete={phone?'tel':'email'} inputMode={phone?'tel':'email'} placeholder={phone?'+8613800000000':undefined}/>
         </Form.Item>
+        {captcha&&!issued&&<CaptchaField key={round} disabled={sending}/>}
         <Form.Item label={text.code} extra={error|| (wait?codeHint:undefined)} validateStatus={error?'error':undefined}>
             <Space.Compact block><Form.Item name="code" noStyle rules={[{required:true,pattern:/^\d{6}$/,message:codePrompt}]}><Input inputMode="numeric" autoComplete="one-time-code" maxLength={6}/></Form.Item>
             <Button loading={sending} disabled={!!wait} onClick={send}>{wait?`${wait}s`:sendCode}</Button></Space.Compact>
@@ -1383,6 +1428,7 @@ function CodeFields({method,interval}:{method:string;interval:number}){
 
 function Admin({prefs}:{prefs:PreferencesState}) {
     const [session, setSession] = useState<Session>()
+    const [attempt,retryCaptcha]=useState(0)
     const [challenge, setChallenge] = useState(false)
     const [choice,choose]=useState('password')
     const [recovery, setRecovery] = useState(false)
@@ -1422,9 +1468,10 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         try {
             const path = challenge ? session?.challenge : session?.login ?? 'login'
             if (!path) throw new Error(notice.factor)
-            const result = await request<{ two_factor?: boolean }>(path, 'POST', challenge||method==='password'?values:{...values,method})
+            const result = await request<{ two_factor?: boolean }>(path, 'POST', challenge||method==='password'?values:{login:values.login,code:values.code,method})
             setChallenge(!!result.data?.two_factor)
         } catch (e) {
+            if(session?.login_captcha)retryCaptcha(n=>n+1)
             const error = e as RequestError
             setError(Object.values(error.fields ?? {}).flat()[0] ?? error.message)
         }
@@ -1464,11 +1511,12 @@ function Admin({prefs}:{prefs:PreferencesState}) {
                     <Button type="link" disabled={busy} onClick={() => { setRecovery(!recovery); setError('') }}>
                         {recovery ? text.code : text.recovery}
                     </Button>
-                </> : method!=='password'?<CodeFields method={method} interval={session.code_interval??60}/> : <>
+                </> : method!=='password'?<CodeFields method={method} interval={session.code_interval??60} captcha={!!session.login_captcha}/> : <>
                     <Form.Item name={field} label={loginLabel(identifiers)} rules={[{ required: true, whitespace: true, type: field === 'email' ? 'email' : 'string' }]}>
                         <Input prefix={<UserOutlined/>} dir="auto" autoCapitalize="none" spellCheck={false} autoComplete="username"/>
                     </Form.Item>
                     <Form.Item name="password" label={text.password} rules={[{ required: true }]}><Input.Password prefix={<LockOutlined/>} autoComplete="current-password"/></Form.Item>
+                    {session.login_captcha&&<CaptchaField key={attempt} disabled={busy}/>}
                 </>}
                 <Button block loading={busy} type="primary" htmlType="submit">{challenge ? text.verify : text.signIn}</Button>
                 {!challenge&&keyRoutes&&window.isSecureContext&&!!window.PublicKeyCredential&&<Button block className="passkey-login" disabled={busy} style={{marginTop:12}} onClick={verifyKey}>{keyLogin}</Button>}

@@ -305,9 +305,15 @@ pub(crate) fn issue(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
             return Err(openrust::abort(409).into());
         }
         let policy = crate::security::current().await?;
-        let input: Input =
-            serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
-                .map_err(|_| openrust::abort(422))?;
+        let mut body = request.json_field(None).await?.unwrap_or_default();
+        if policy.login_captcha {
+            super::captcha::verify(request, &body).await?;
+            if let Some(fields) = body.as_object_mut() {
+                fields.remove("captcha");
+                fields.remove("captcha_id");
+            }
+        }
+        let input: Input = serde_json::from_value(body).map_err(|_| openrust::abort(422))?;
         if input.code.is_some() {
             return Err(openrust::abort(422).into());
         }

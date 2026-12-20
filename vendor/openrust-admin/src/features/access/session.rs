@@ -20,6 +20,10 @@ pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .delete("/session/locale", clear_locale)
             .name("admin.api.session.locale.clear");
         router
+            .post("/login/captcha", super::captcha::issue)
+            .name("admin.api.login.captcha")
+            .middleware_name("throttle:15,1,admin-captcha");
+        router
             .post("/login/code", crate::login_code::issue)
             .name("admin.api.login.code")
             .middleware_name("throttle:5,1,admin-send-code");
@@ -311,6 +315,7 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let login = Url::route("login.store", &[], false).ok();
         let mut methods = Vec::new();
         let mut interval = 0;
+        let mut captcha = false;
         let fields = if host_login()? {
             vec![Config::string_or("fortify.username", "email")]
         } else {
@@ -320,6 +325,7 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 allowed = false;
             }
             interval = policy.code_interval;
+            captcha = policy.login_captcha && !authenticated;
             let fields = effective_fields(&policy.login_mode)?;
             if policy.password_login && !fields.is_empty() {
                 methods.push("password");
@@ -333,7 +339,7 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
             "host_methods":if login.is_some(){Some(host_methods(authenticated,allowed)?)}else{None},
-            "login":login,"login_fields":fields,"login_methods":methods,"code_interval":interval,
+            "login":login,"login_fields":fields,"login_methods":methods,"code_interval":interval,"login_captcha":captcha,
             "password_update":if allowed {crate::profile::password_path()?} else {None},
             "challenge":Url::route("two-factor.login.store",&[],false).ok()});
         Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
@@ -361,6 +367,9 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }
         if !policy.password_login {
             return Err(HttpError::NotFound);
+        }
+        if policy.login_captcha {
+            super::captcha::verify(request, &body).await?;
         }
         let fields = effective_fields(&policy.login_mode)?;
         if fields.is_empty() {

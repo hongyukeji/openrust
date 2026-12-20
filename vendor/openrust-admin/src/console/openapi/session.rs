@@ -12,12 +12,12 @@ fn state() -> Value {
         "properties":{
             "authenticated":flags,"allowed":flags,
             "csrf_token":{"type":"string"},
-            "login_fields":fields, "login_methods":fields,
+            "login_fields":fields, "login_methods":fields, "login_captcha":flags,
             "code_interval":{"type":"integer"},
             "login":link,"host_methods":{"type":["object","null"]},
             "password_update":link, "challenge":link
         },
-        "required":["authenticated","allowed","csrf_token","login_fields","login_methods","code_interval","login","host_methods","password_update","challenge"]
+        "required":["authenticated","allowed","csrf_token","login_fields","login_methods","login_captcha","code_interval","login","host_methods","password_update","challenge"]
     });
     let mut op = operation("", "200", data, false);
     op.as_object_mut()
@@ -29,12 +29,17 @@ fn state() -> Value {
 
 fn credentials() -> Value {
     let mut code = code_target();
+    if let Some(properties) = code["properties"].as_object_mut() {
+        properties.remove("captcha");
+        properties.remove("captcha_id");
+    }
     code["properties"]["code"] = json!({"type":"string","pattern":"^[0-9]{6}$","writeOnly":true});
     code["required"] = json!(["method", "login", "code"]);
     let identifier = json!({"type":"string","minLength":1});
     json!({"oneOf":[
         {"type":"object","required":["password"],"anyOf":[{"required":["login"]},{"required":["email"]},{"required":["phone"]},{"required":["username"]}],
         "properties":{"method":{"const":"password","type":"string"},"login":identifier,"email":identifier,"username":identifier,"phone":identifier,
+        "captcha_id":{"type":"string"},"captcha":{"type":"string","pattern":"^[0-9]{5}$","writeOnly":true},
         "password":{"type":"string","writeOnly":true,"minLength":1}}},
         code
     ]})
@@ -42,7 +47,8 @@ fn credentials() -> Value {
 
 fn code_target() -> Value {
     json!({"type":"object","additionalProperties":false,"required":["method","login"],
-        "properties":{"method":{"type":"string","enum":["sms_code","email_code"]},"login":{"type":"string"}}})
+        "properties":{"method":{"type":"string","enum":["sms_code","email_code"]},"login":{"type":"string"},
+        "captcha_id":{"type":"string"},"captcha":{"type":"string","pattern":"^[0-9]{5}$","writeOnly":true}}})
 }
 
 fn submit(mut op: Value, input: Value) -> Value {
@@ -73,6 +79,21 @@ pub(super) fn describe(doc: &mut Value, host_login: bool) {
     paths["/logout"]["post"] = empty();
     if !host_login {
         paths["/login"]["post"] = submit(state(), credentials());
+        let mut prompt = operation(
+            "",
+            "200",
+            json!({"type":"object","required":["id","image","audio","expires_in"],
+            "properties":{"id":{"type":"string"},"image":{"type":"string"},"audio":{"type":"string"},"expires_in":{"type":"integer"}}}),
+            false,
+        );
+        prompt
+            .as_object_mut()
+            .expect("验证码操作应为对象")
+            .remove("x-ability");
+        prompt["security"] = json!([]);
+        paths["/login/captcha"]["post"] = submit(prompt, json!({"type":"object"}));
+        paths["/login"]["post"]["responses"]["422"] =
+            json!({"description":"登录参数有误或图形验证码无效"});
         let mut issue = empty();
         issue["security"] = json!([]);
         issue["responses"]["404"] = json!({"description":"未启用该登录方式"});

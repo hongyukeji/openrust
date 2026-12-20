@@ -13,6 +13,7 @@ providers = true
 [features]
 default = ["ui", "settings", "activitylog", "excel"]
 ui = []
+captcha = ["dep:captcha-rs"]
 activitylog = ["dep:openrust-activitylog"]
 settings = ["dep:openrust-settings"]
 sms = ["dep:openrust-sms"]
@@ -23,6 +24,7 @@ telescope = ["dep:openrust-telescope"]
 excel = ["dep:csv", "dep:calamine", "dep:rust_xlsxwriter", "dep:zip"]
 
 [dependencies]
+captcha-rs = { version = "=1.1.0", optional = true, default-features = false, features = ["text", "png", "audio"] }
 csv = { version = "1.4.0", optional = true }
 jiff = "=0.2.46"
 sysinfo = { version = "=0.38.4", default-features = false, features = ["system", "disk"] }
