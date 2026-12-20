@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 个人令牌访问资源 {#resource-token}
+
+- API.02、API.05，`d96ed612a`。默认资源关闭。以 `940a902be` 隔离源码核对固定框架 `e67594d1f` 的认证入口，并参考 [Sanctum Guard](https://github.com/laravel/sanctum/blob/4.x/src/Guard.php) 的会话和令牌选择顺序。沿用框架 `auth:sanctum`、个人令牌存储和有效期。`Resource::BEARER`、`Gate::restrict_to_personal_token` 和 `admin:openapi --bearer` 是本项目扩展。令牌与会话复用资源处理器。验证宿主默认会话提供器的模型类型并复核停用状态。请求 Gate 先检查令牌能力，再检查原授权。没有更改 Web 的 CSRF 要求。
+- `cargo test --locked -p openrust-admin --all-features --test access bearer_resources_enforce_owner_and_ability_bounds` 通过。`tests/access/token.rs` 使用真实签发的令牌、独立 SQLite、框架 HTTP 内核和随机回环端口。验证列表、写入、受保护字段、无准入能力、跨模型同主键、通配令牌不能突破 Gate、账号停用、过期、撤销、混用 Cookie、重复授权头、未开启资源、纯会话入口和自定义前缀契约导出。TCP 核对 200、403、401 以及响应不设会话 Cookie。
+- `scripts/build_guard.py` 隔离运行 `--package openrust-admin --all-features` 通过 64 项、手工预览 3 项忽略，`--no-default-features --test access` 通过 23 项、1 项忽略。`cargo test --locked -p openrust-framework --features sanctum --test authorization --test gate_policy_discovery --test sanctum_authentication` 排除服务器库后通过 13 项。用 `scripts/fixtures/{mysql,postgres}_acceptance.py` 分别运行 `authorization` 与 `sanctum_authentication` 的 `with_mysql`、`--include-ignored with_postgres`，MySQL 8.4 和 PostgreSQL 18 各通过 2 项。后两库验证框架 Guard 和 Gate，Admin 令牌资源本批仅 SQLite。`--final-checks` 触及磁盘停线，持锁清理后重跑格式和严格 Clippy 通过。`cargo build --locked --features blog,forum` 与 `admin,blog,forum`、`tests/admin/relations.py <界面> --api-binary <纯 API>`、独立会话 TypeScript 消费者、三语内容检查和 VitePress 构建、两种部署前缀桌面和手机巡检均退出 0。
+- 暂不对令牌开放队列批次或内置账号管理。队列 Worker 目前只能以账号重新授权，未保存及复核原令牌。使用宿主模型的服务账号，不等同于 OAuth 客户端凭据。未测试真实手机、独立外部服务或用户现场。日志保存在 `target/tmp/admin-relations/*128*.log`。
+
 ## 2026-12-20 分组查询范围与批量删除 {#bulk-delete}
 
 - R2、04.02、04.03、API.04、API.05。基线 `bd4acd082`。`Resource::BULK_DELETE` 默认关闭，要求允许删除且声明版本列。博客文章和论坛主题显式开启。批量和单条删除共用事务内的范围、版本锁、关联处理、树保护、资源钩子和提交后回调；只开放普通删除，不增加批量强制删除。内置表格复用跨页勾选和确认对话框，独立客户端直接按契约提交 `ids`、`versions`。

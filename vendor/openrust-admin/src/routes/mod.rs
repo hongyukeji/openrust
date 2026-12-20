@@ -113,6 +113,9 @@ pub(crate) fn web_group() -> RouteGroup {
     group
 }
 
+#[cfg(feature = "sanctum")]
+pub(crate) mod token;
+
 pub fn api_group() -> RouteGroup {
     web_group()
         .middleware_name("auth")

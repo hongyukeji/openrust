@@ -15,6 +15,10 @@ use super::{
 /// Registers authorization rules and resolves the current request's Gate.
 pub struct Gate;
 
+#[cfg(feature = "sanctum")]
+#[derive(Clone)]
+struct TokenLimit(Arc<crate::sanctum::PersonalAccessToken>);
+
 impl Facade for Gate {
     type Service = GateRegistry;
 
@@ -94,8 +98,27 @@ impl Gate {
         Ok(Self::registry()?.for_user(user))
     }
 
+    /// 仅在显式调用的请求内，将此后请求 Gate 的授权限制在当前个人令牌的能力内。
+    #[cfg(feature = "sanctum")]
+    pub fn restrict_to_personal_token(request: &mut Request) -> Result<(), crate::http::HttpError> {
+        use crate::sanctum::AccessToken;
+        let Some(AccessToken::Personal(token)) = AccessToken::current_access_token(request) else {
+            return Err(crate::http::HttpError::Unauthenticated);
+        };
+        let limit = TokenLimit(token.clone());
+        request.parts_mut().extensions.insert(limit);
+        Ok(())
+    }
+
     pub async fn for_request(request: &mut Request) -> AuthResult<ScopedGate> {
-        Self::for_user(Auth::user(request).await?)
+        let gate = Self::for_user(Auth::user(request).await?)?;
+        #[cfg(feature = "sanctum")]
+        if let Some(limit) = request.parts().extensions.get::<TokenLimit>() {
+            let mut gate = gate;
+            gate.token = Some(limit.0.clone());
+            return Ok(gate);
+        }
+        Ok(gate)
     }
 
     #[track_caller]

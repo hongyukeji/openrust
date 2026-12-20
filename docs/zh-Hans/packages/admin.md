@@ -1221,6 +1221,14 @@ const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept
 const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
 ```
 
+### 用个人令牌调用资源 {#resource-token}
+
+移动端或服务账号可使用 [Sanctum 个人令牌](./sanctum.md)。宿主须已登记支持令牌的会话用户模型并安装令牌表。在需要开放的资源上声明 `const BEARER: bool = true;`，重新编译。默认关闭，既有会话地址和 CSRF 校验保持不变。
+
+运行 `./artisan admin:openapi --bearer > admin-token.json` 只导出已开放资源。默认前缀下，向 `/api/admin/token/v1/articles` 发送 `Authorization: Bearer <token>`，不要携带 Cookie。以能力前缀为 `article` 的资源为例，读取列表需要账号与令牌同时具备 `admin.access` 和 `article.view_any`。查看受保护的备注还需要双方都允许 `article.fields.secret.read`。令牌不会扩展账号原有权限或记录范围。
+
+使用同一用户模型的专用服务账号，并通过宿主管理令牌的签发、有效期和撤销。会话登录、账号管理和后台队列批次不在此入口开放。异步批次使用会话入口提交，避免令牌失效后任务继续以账号权限执行。
+
 ## 独立客户端 {#api}
 
 默认前缀为 `/api/admin/v1`，其中 `/api` 跟随宿主 API 前缀。以下路径均相对此前缀。客户端发送 `Accept: application/json`，保留会话 Cookie，写入请求使用 JSON，并将当前令牌放在 `X-CSRF-TOKEN` 请求头中。

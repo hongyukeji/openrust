@@ -1221,6 +1221,14 @@ const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept
 const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
 ```
 
+### 以個人權杖存取資源 {#resource-token}
+
+行動端或服務帳號可使用 [Sanctum 個人權杖](./sanctum.md)。宿主須已登記支援權杖的工作階段使用者模型並安裝權杖資料表。在要開放的資源宣告 `const BEARER: bool = true;`，重新編譯。預設關閉，既有工作階段位址和 CSRF 驗證保持不變。
+
+執行 `./artisan admin:openapi --bearer > admin-token.json` 只匯出已開放資源。使用預設前綴時，向 `/api/admin/token/v1/articles` 傳送 `Authorization: Bearer <token>`，不要攜帶 Cookie。以能力前綴為 `article` 的資源為例，讀取清單需要帳號與權杖同時具備 `admin.access` 和 `article.view_any`。查看受保護的備註還需要雙方都允許 `article.fields.secret.read`。權杖不會擴大帳號權限或記錄範圍。
+
+使用相同使用者模型的專用服務帳號，透過宿主管理權杖的簽發、有效期與撤銷。此入口不開放工作階段登入、帳號管理與背景佇列批次。非同步批次使用工作階段入口提交，避免權杖失效後任務繼續以帳號權限執行。
+
 ## 獨立用戶端 {#api}
 
 預設前綴為 `/api/admin/v1`，其中 `/api` 跟隨主應用程式的 API 前綴。以下路徑皆相對於此前綴。用戶端傳送 `Accept: application/json`，保留工作階段 Cookie，寫入請求使用 JSON，並將目前的權杖放在 `X-CSRF-TOKEN` 標頭中。

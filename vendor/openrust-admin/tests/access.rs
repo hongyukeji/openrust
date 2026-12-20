@@ -28,6 +28,9 @@ mod hooks;
 mod page;
 #[path = "support/preview.rs"]
 mod preview;
+#[cfg(feature = "sanctum")]
+#[path = "access/token.rs"]
+mod token;
 
 struct Articles;
 #[path = "access/options.rs"]

@@ -241,12 +241,16 @@ impl GateRegistry {
         Gate {
             registry: self.clone(),
             user,
+            #[cfg(feature = "sanctum")]
+            token: None,
         }
     }
 }
 
 /// Evaluates abilities for one resolved identity.
 pub struct Gate {
+    #[cfg(feature = "sanctum")]
+    pub(super) token: Option<Arc<crate::sanctum::PersonalAccessToken>>,
     registry: Arc<GateRegistry>,
     user: Option<Arc<dyn Authenticatable>>,
 }
@@ -332,6 +336,16 @@ impl Gate {
         args: &[&Argument],
         caller: &'static Location<'static>,
     ) -> AuthResult<Response> {
+        // 令牌只限制请求 Gate。能力不足时宿主的全局授权钩子也不能放宽限制。
+        #[cfg(feature = "sanctum")]
+        if let Some(token) = &self.token
+            && token.cant(ability)
+        {
+            let denied = Response::from(false);
+            self.dispatch_evaluated(ability, args, Some(&denied), caller)
+                .await?;
+            return Ok(denied);
+        }
         let (before, after, defined, default_denial) = {
             let definitions = self
                 .registry

@@ -715,6 +715,8 @@ pub trait Resource: Send + Sync + 'static {
     const DELETABLE: bool = true;
     /// 显式允许批量删除。要求启用版本列和单条删除，软删资源只移入回收站。
     const BULK_DELETE: bool = false;
+    /// 为移动端或服务账号单独开放 Sanctum 个人令牌访问，不包含会话及队列入口。
+    const BEARER: bool = false;
     /// 启用分支移动、叶节点删除及完整树查询。
     const TREE: Option<Tree> = None;
     /// 可选的只读正整数版本列。修改、删除、动作须提交所见版本。
@@ -916,13 +918,14 @@ async fn creating<R: Resource>(actor: &Value, values: Values) -> Result<Values, 
 
 #[derive(Clone)]
 struct Entry {
+    bearer: bool,
     protected: Vec<String>,
     dictionaries: &'static [(&'static str, &'static str)],
     fields: &'static [Field],
     record_scope: Option<RecordScope>,
     owner_scopes: &'static [crate::organization::OwnerScope],
     personal_tasks: bool,
-    describe: fn(&mut Value),
+    describe: fn(&mut Value, bool),
     dashboard: Option<DashboardScope>,
     label: &'static str,
     translations: Option<&'static str>,
@@ -1153,10 +1156,15 @@ impl Registry {
         Ok(labels)
     }
 
-    pub(crate) fn paths(&self) -> Value {
+    pub(crate) fn paths(&self, bearer: bool) -> Value {
         let mut paths = json!({});
         for entry in self.entries().values() {
-            (entry.describe)(&mut paths);
+            if !bearer || entry.bearer {
+                (entry.describe)(&mut paths, bearer);
+            }
+        }
+        if bearer {
+            return paths;
         }
         for (path, info) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
             if let Some(form) = info.form {
@@ -1369,6 +1377,11 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     if R::IMPORT {
         actions.insert("import");
     }
+    if R::BEARER && !cfg!(feature = "sanctum") {
+        return Err(RoutingError::ExtensionRegistration {
+            source: format!("管理资源 {} 开放令牌访问需要启用 Sanctum", R::PATH).into(),
+        });
+    }
     if !valid_path(R::PATH)
         || !valid_menu_group(R::MENU_GROUP)
         || (R::BULK_DELETE && (!R::DELETABLE || R::VERSION_COLUMN.is_none()))
@@ -1575,6 +1588,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         record_scope: R::OWNER_COLUMN.map(|_| scoped::<R> as RecordScope),
         owner_scopes: R::OWNER_SCOPES,
         personal_tasks: super::todos::is_personal::<R>(),
+        bearer: R::BEARER,
         describe: super::openapi::describe::<R>,
         dashboard: if R::DASHBOARD_COUNT {
             Some(|actor| scoped::<R>(actor, Operation::Index))
@@ -1599,11 +1613,26 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         .write()
         .expect("后台资源注册表锁中毒")
         .insert(R::PATH, entry);
+    resource_routes::<R>(router, super::api_group(), false)?;
+    #[cfg(feature = "sanctum")]
+    if R::BEARER {
+        resource_routes::<R>(router, crate::routes::token::group(), true)?;
+    }
+    Ok(())
+}
+
+fn resource_routes<R: Resource>(
+    router: &mut Router,
+    group: openrust::routing::RouteGroup,
+    bearer: bool,
+) -> Result<(), RoutingError> {
+    let form = R::form();
     let path = format!("/{}", R::PATH);
     let item = format!("{path}/{{record}}");
     let ability = |op: &str| format!("{}.{op}", R::ABILITY);
-    let name = |op: &str| format!("admin.api.{}.{op}", R::PATH);
-    router.group_with(super::api_group(), |router| {
+    let prefix = if bearer { "admin.token" } else { "admin.api" };
+    let name = |op: &str| format!("{prefix}.{}.{op}", R::PATH);
+    router.group_with(group, |router| {
         #[cfg(feature = "excel")]
         if R::EXPORT {
             router
@@ -1627,7 +1656,8 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 .can(&ability("view_any"), &[])
                 .can(&ability("update"), &[]);
         }
-        if !R::QUEUED_ACTIONS.is_empty() {
+        // Worker 以会话账号重新授权，不能把个人令牌的限制变成长期任务。
+        if !bearer && !R::QUEUED_ACTIONS.is_empty() {
             actions::register::<R>()?;
             router
                 .post(
@@ -1864,7 +1894,10 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .await?
             {
                 let mut item = json!({"name":action.name,"label":action.translated_label(R::TRANSLATIONS)?,"bulk":R::BULK_ACTIONS.contains(&action.name)});
-                if R::QUEUED_ACTIONS.contains(&action.name)
+                if !request
+                    .route_name()
+                    .is_some_and(|name| name.starts_with("admin.token."))
+                    && R::QUEUED_ACTIONS.contains(&action.name)
                     && gate
                         .allows(&format!("{}.view_any", R::ABILITY), &[])
                         .await?

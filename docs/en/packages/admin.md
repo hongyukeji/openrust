@@ -1240,6 +1240,14 @@ const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept
 const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
 ```
 
+### Access resources with a personal token {#resource-token}
+
+Mobile clients and service accounts can use [Sanctum personal tokens](./sanctum.md). Register a token-capable session user model and install the token table first. Set `const BEARER: bool = true;` on each resource you want to expose and rebuild. This is off by default. Session URLs and CSRF validation remain unchanged.
+
+Run `./artisan admin:openapi --bearer > admin-token.json` to export only opted-in resources. With the default prefix, send `Authorization: Bearer <token>` to `/api/admin/token/v1/articles` without cookies. For a resource with the ability prefix `article`, both the account and token need `admin.access` and `article.view_any` to list records. Both also need `article.fields.secret.read` to read a protected secret field. Tokens cannot expand account permissions or record visibility.
+
+Use a dedicated service account backed by the same user model. Manage token issuance, expiry and revocation in the host. Session login, account administration and queued batches are excluded from this endpoint. Submit queued batches through the session API so jobs cannot outlive token restrictions by running as the account alone.
+
 ## Separate clients {#api}
 
 The following endpoints are relative to `/api/admin/v1`. The `/api` portion follows the host application’s API prefix. Send `Accept: application/json` and keep the session cookie. Use JSON for writes and send the current token in the `X-CSRF-TOKEN` header.

@@ -12,11 +12,42 @@ mod navigation;
 mod roles;
 mod session;
 
+fn bearer_document(doc: &mut Value, me: &str) -> Result<(), ConsoleError> {
+    let base = me
+        .strip_suffix("/admin/v1/me")
+        .ok_or_else(|| ConsoleError::new("无法解析后台路由前缀"))?;
+    doc["servers"][0]["url"] = json!(format!("{base}/admin/token/v1"));
+    doc["components"]["securitySchemes"]["personalToken"] =
+        json!({"type":"http","scheme":"bearer"});
+    doc["security"] = json!([{"personalToken":[]}]);
+    let paths = doc["paths"]
+        .as_object_mut()
+        .ok_or_else(|| ConsoleError::new("后台契约路径无效"))?;
+    if paths.is_empty() {
+        return Err(ConsoleError::new("没有开放个人令牌访问的管理资源"));
+    }
+    for group in paths.values_mut().filter_map(Value::as_object_mut) {
+        for op in group.values_mut().filter(|v| v.is_object()) {
+            if let Some(parameters) = op.get_mut("parameters").and_then(Value::as_array_mut) {
+                parameters.retain(|p| p["in"] != "header" || p["name"] != "X-CSRF-TOKEN");
+            }
+        }
+    }
+    Ok(())
+}
+
 struct Export(CommandDefinition);
 
 pub fn commands() -> Result<(), ConsoleError> {
     Artisan::add(Box::new(Export(CommandDefinition::new(
-        clap::Command::new("admin:openapi").about("将管理资源的 OpenAPI 3.1 契约输出到标准输出"),
+        clap::Command::new("admin:openapi")
+            .arg(
+                clap::Arg::new("bearer")
+                    .long("bearer")
+                    .action(clap::ArgAction::SetTrue)
+                    .help("仅导出允许 Sanctum 个人令牌访问的资源"),
+            )
+            .about("将管理资源的 OpenAPI 3.1 契约输出到标准输出"),
     ))))
 }
 
@@ -28,7 +59,7 @@ impl ArtisanCommand for Export {
     fn handle<'a>(
         &'a self,
         app: &'a Application,
-        _: &'a Input,
+        input: &'a Input,
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
@@ -38,21 +69,26 @@ impl ArtisanCommand for Export {
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             let me = Url::route("admin.api.me", &[], false)
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
+            let bearer = input.option("bearer") == Some(json!(true));
             let mut document = json!({
                 "openapi":"3.1.0", "info":{"title":"OpenRust Admin", "version":"1"},
-                "servers":[{"url":me.trim_end_matches("/me")}], "paths":registry.paths(),
+                "servers":[{"url":me.trim_end_matches("/me")}], "paths":registry.paths(bearer),
                 "components":{"schemas":{"PageMeta":{
                     "type":"object","required":["page","per_page","total","total_pages"],
                     "properties":{"page":{"type":"integer"},"per_page":{"type":"integer"},
                         "total":{"type":"integer"},"total_pages":{"type":"integer"}}
                 }}}
             });
-            let host =
-                crate::session::host_login().map_err(|e| ConsoleError::new(e.to_string()))?;
-            session::describe(&mut document, host);
-            media::describe(&mut document["paths"]);
-            navigation::describe(&mut document);
-            roles::describe(&mut document);
+            if bearer {
+                bearer_document(&mut document, &me)?;
+            } else {
+                let host =
+                    crate::session::host_login().map_err(|e| ConsoleError::new(e.to_string()))?;
+                session::describe(&mut document, host);
+                media::describe(&mut document["paths"]);
+                navigation::describe(&mut document);
+                roles::describe(&mut document);
+            }
             describe_errors(&mut document);
             output
                 .write_raw(&format!("{document}\n"))
@@ -481,7 +517,7 @@ fn versioned<R: Resource>(op: &mut Value, multiple: bool) {
     }
 }
 
-pub(crate) fn describe<R: Resource>(paths: &mut Value) {
+pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
     let path = format!("/{}", R::PATH);
     let item = format!("{path}/{{record}}");
     let record = json!({"in":"path","name":"record","required":true,"schema":{"type":"integer","minimum":1}});
@@ -782,7 +818,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
                 op["x-admin-action-state"] = json!(state);
             }
             versioned::<R>(&mut op, true);
-            if R::QUEUED_ACTIONS.contains(&action.name) {
+            if !bearer && R::QUEUED_ACTIONS.contains(&action.name) {
                 let url = format!("{path}/bulk/{}/batches", action.name);
                 let receipt = json!({"type":"object","required":["id","status"],"properties":{
                     "id":{"type":"string","format":"uuid"},
