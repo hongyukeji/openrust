@@ -126,3 +126,7 @@
 ```
 
 安装与定制保护、命令处理器和输出回调使用真实子进程。监控循环、Worker 信号和孤儿清理依赖 Unix 进程语义。Windows 进程验收保留包内 PowerShell 入口。
+
+`horizon` 还包含普通和快速 Master 重启、轮询及阻塞领取时的所有权变更、Redis 和文件命令队列、Supervisor 控制与扩缩容。可在测试命令的 `--` 后追加 `master::`、`ownership::`、`custom::` 或 `supervisor::` 分组筛选。Master 进程树、暂停接管与自定义队列使用 Unix 信号。独立清单的 Redis 客户端和 UUID 仅用于测试。
+
+默认由启动器分配实例。在无 Docker 套接字的 Linux 隔离网络中，可为单个场景提供专用的一次性 Redis 8，将 `HORIZON_REQUIRE_REDIS=1`、`HORIZON_ACCEPTANCE_REDIS_DIRECT=1` 与 `HORIZON_TEST_REDIS_URL` 一起传给该场景。每次只运行一个场景，结束后由外层夹具回收实例。禁止传入业务或开发用 Redis。

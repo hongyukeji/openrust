@@ -18,6 +18,19 @@ pub fn binary() -> PathBuf {
 
 // 同一工作流预先构建应用。由 Docker 夹具注入真实子进程的环境，避免测试线程修改全局变量。
 pub fn isolated(name: &str, case: impl FnOnce()) {
+    if env::var("HORIZON_ACCEPTANCE_REDIS_DIRECT").as_deref() == Ok("1")
+        && env::var_os("HORIZON_ACCEPTANCE_REDIS_CONTAINER").is_none()
+    {
+        assert_eq!(env::var("HORIZON_REQUIRE_REDIS").as_deref(), Ok("1"));
+        let version = redis(&["INFO", "server"]);
+        assert!(
+            version
+                .lines()
+                .any(|line| line.starts_with("redis_version:8."))
+        );
+        case();
+        return;
+    }
     if env::var("HORIZON_TEST_CASE").as_deref() == Ok(name) {
         assert_eq!(env::var("HORIZON_REQUIRE_REDIS").as_deref(), Ok("1"));
         assert!(
@@ -128,7 +141,13 @@ impl App {
         self.probe("HORIZON_PROBE_PREPARE_DATABASE", "1");
     }
     pub fn dispatch(&self, data: Value) -> String {
+        self.dispatch_to("", data)
+    }
+    pub fn dispatch_to(&self, queue: &str, data: Value) -> String {
         let mut cmd = self.command(&[]);
+        if !queue.is_empty() {
+            cmd.env("HORIZON_PROBE_DISPATCH_QUEUE", queue);
+        }
         cmd.env("HORIZON_PROBE_DISPATCH", data.to_string())
             .env("HORIZON_PROBE_DISPATCH_UUID", "1");
         let result = capture(cmd, &[0], 15).trim().to_owned();
@@ -208,4 +227,43 @@ impl Drop for Process {
             let _ = self.0.wait();
         }
     }
+}
+
+// 使用与框架同版本的客户端，容器内的验收无需 Docker 套接字。
+pub fn redis(args: &[&str]) -> String {
+    let url = env::var("HORIZON_TEST_REDIS_URL").unwrap();
+    let mut connection = redis::Client::open(url.as_str())
+        .unwrap()
+        .get_connection_with_timeout(Duration::from_secs(5))
+        .unwrap();
+    connection
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    connection
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut command = redis::cmd(args[0]);
+    command.arg(&args[1..]);
+    if args[0] == "LRANGE" {
+        return command
+            .query::<Vec<String>>(&mut connection)
+            .unwrap()
+            .join("\n");
+    }
+    command
+        .query::<Option<String>>(&mut connection)
+        .unwrap()
+        .unwrap_or_default()
+}
+
+#[cfg(unix)]
+pub fn ps(pid: u32, field: &str) -> String {
+    let mut cmd = Command::new("ps");
+    cmd.args(["-p", &pid.to_string(), "-o", field]);
+    capture(cmd, &[0, 1], 5).trim().to_owned()
+}
+
+#[cfg(unix)]
+pub fn wait_status(child: &mut Child, seconds: u64) -> std::process::ExitStatus {
+    child::wait(child, seconds)
 }

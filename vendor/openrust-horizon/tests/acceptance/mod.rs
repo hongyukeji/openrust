@@ -1,5 +1,12 @@
 //! 通过真实 Horizon 应用验证 CLI、Redis 和多进程生命周期。
 mod app;
+#[cfg(unix)]
+mod custom;
+#[cfg(unix)]
+mod master;
+#[cfg(unix)]
+mod ownership;
+mod supervisor;
 use app::{App, Process, capture, isolated, until};
 #[cfg(unix)]
 use rustix::process::Signal;
@@ -392,19 +399,13 @@ fn work() {
 #[cfg(unix)]
 #[test]
 fn purge() {
+    use app::ps;
     use rustix::process::{Pid, kill_process, setsid};
     use std::{
         env,
         os::unix::process::CommandExt,
         process::{Command, Stdio},
     };
-    fn ps(pid: u32, field: &str) -> String {
-        let output = Command::new("ps")
-            .args(["-p", &pid.to_string(), "-o", field])
-            .output()
-            .unwrap();
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
-    }
     struct Orphan(u32, String);
     impl Drop for Orphan {
         fn drop(&mut self) {
