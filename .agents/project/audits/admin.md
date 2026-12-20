@@ -6,6 +6,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 页面目录同步与独立菜单编排 {#menu-pages}
+
+- 在 `2ff4f928b` 上开发，合入安装器与模型字段测试后在 `4bb98ff77` 复跑。沿用 [Filament 导航分组](https://filamentphp.com/docs/5.x/navigation/overview)、[Ant Design Tree](https://ant.design/components/tree/) 和当前页面目录。服务端 `panel/catalog.rs::entries` 统一消费 pages.json、权限与数据范围，菜单和页面清单共用授权键。移除浏览器对同一来源的二次拆分，保留 18 种语言已配置名称、内建页面与实际请求的独立校验。无新表或依赖。
+- 首次扩展默认清单导致包内 3 项精确断言失败。保留默认 `GET /menus` 的资源语义和顺序，后台显式用 `GET /menus?pages=1` 读取派生页。原断言未动，补充委派用户展开清单的精确断言。`cargo test --locked -p openrust-admin` 66 项通过，3 项手工预览忽略。与菜单专项同参数换 `--test admin_links resource_links` 退出 0。Chromium 1440/390 各 40 个暗色页面，三种布局、搜索、收藏、标签、并发失败指示、18 种语言、Blog 和 Forum 真实编辑、版本冲突、直达、撤权均通过。
+- 守卫 admin-forum-final 下，隔离源码执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_menus menu_links -- --nocapture`，MySQL 和 PostgreSQL 分别经 `scripts/fixtures/{mysql,postgres}_acceptance.py --` 包裹，三库各 1 项退出 0。真实迁移、授权、缓存及同一会话 Chromium。Blog 和 Forum 资源与用户、分组、权限、组织页各出现一次。U01 单独移入六级路径，改英文显示名，U02、U03、U04 不变。页面号书签仍到达成员表。不存在的键 403，超深及路径重名 422，旧快照 409，隐藏不影响获准 API，恢复后正常。撤销用户管理后同会话保留角色页，成员和分组不再出现在清单且保存 403，成员接口 403。链接及重装回归通过。
+- 默认四级，`admin.menu_depth` 允许 2 至 32，读取时保留调低前在安全上限内的路径。OpenAPI 与 UI 同步。未逐个实测所有深度、外部网站或实体手机。三语站点两种基址各 7122 个锚点、60 个页面检查通过。前端打包与类型检查、验收包格式和相关目标严格 Clippy、全仓 `--final-checks` 退出 0。日志位于 `target/tmp/admin-relations/pages220-*.log` 和 `{ui,pagesUi,packageFinal,nested,strict,docsFinal}220.log`。
+
 ## 2026-12-21 成员详情与登录标识变更 {#member-detail}
 
 - `20bfe2633` 加本批，宿主维护用户名和手机号，沿用 `MemberDirectory` 已授权字段。编辑前显示姓名、编号和有权读取的邮箱，长邮箱断行。与 [多标识建号](#member-identifiers)、[委派范围](#member-client) 互补。
@@ -2483,7 +2490,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U05.01 | 菜单同步与维护 | 待验 | [资源及链接维护](#menu-links)已验。派生页独立编排与更深目录待验。 |
+| ADM-U05.01 | 菜单同步与维护 | 功能通过 | [`4bb98ff77` 实测](#menu-pages) |
 | ADM-U05.02 | 目录防环与权限 | 功能通过 | [`b1fb164cf` 实测](#personal-navigation) |
 | ADM-U05.03 | 菜单拖动排序 | 功能通过 | [`ca3c8fa65` 实测](#menu-links) |
 | ADM-U05.04 | 多语预览与安全外链 | 功能通过 | [`ca3c8fa65` 实测](#menu-links) |

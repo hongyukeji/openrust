@@ -61,7 +61,7 @@ type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; queued?:boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
-type Result<T> = { data: T; related?:Related; blocks?:PageBlock[]; history?:AuditEntry[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
+type Result<T> = { data: T; menu_depth?:number; related?:Related; blocks?:PageBlock[]; history?:AuditEntry[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 function BrandMark(){
@@ -2577,6 +2577,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
     const [layout,setLayout]=useAppearancePreference('layout',scope,'')
     const override=layoutOptions.some(([key])=>key===layout)?layout:''
     const [menus, setMenus] = useState<MenuItem[]>()
+    const [menuDepth,setMenuDepth]=useState(4)
     const [abilities, setAbilities] = useState<string[]>()
     const [policy,setPolicy]=useState<PasswordPolicy>({password_min:6,password_composition:'length'})
     const [personalActivity,setPersonalActivity]=useState(false)
@@ -2590,16 +2591,20 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
         return ()=>window.removeEventListener('online',connected)
     },[menus])
     useEffect(()=>{fetchAccount()},[])
-    async function loadMenus() { setMenus((await request<MenuItem[]>('menus')).data) }
+    function applyMenus(list:Result<MenuItem[]>){
+        setMenus(list.data)
+        setMenuDepth(list.menu_depth??4)
+    }
+    async function loadMenus() { applyMenus(await request<MenuItem[]>('menus?pages=1')) }
     useEffect(() => {
         let active=true
         // 切页时后台复核权限，未返回前保持导航稳定。
-        Promise.all([request<MenuItem[]>('menus'),request<PasswordPolicy & {id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean;personal_activity:boolean}>('me')])
+        Promise.all([request<MenuItem[]>('menus?pages=1'),request<PasswordPolicy & {id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean;personal_activity:boolean}>('me')])
             .then(([list,{data}])=>{
                 if(!active)return
                 if(user!==undefined && user!==data.id)return location.reload()
                 setPersonalActivity(data.personal_activity);setManagesScopes(data.manages_scopes);setPolicy({password_min:data.password_min??6,password_composition:data.password_composition??'length'})
-                const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes,data.personal_activity)
+                const allowed=navigationFor(list.data,data.abilities,passwordPath,data.personal_activity)
                 const keys=new Set(allowed.map(item=>item.resource))
                 if(!pageStorage.current){
                     pageStorage.current='openrust.admin.grids.'+adminHome+'.'+data.id
@@ -2607,7 +2612,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
                 }
                 for(const key of pages.current.keys())if(key&&!keys.has(key))pages.current.delete(key)
                 persistPages(pageStorage.current,pages.current)
-                setError(undefined);setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
+                setError(undefined);applyMenus(list);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
             }).catch(e=>{
                 if(!active)return
                 setError(e)
@@ -2628,13 +2633,17 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
         window.addEventListener('popstate',restore)
         return ()=>window.removeEventListener('popstate',restore)
     }, [])
-    const navigation=navigationFor(menus??[],abilities??[],passwordPath,managesScopes,personalActivity)
+    const navigation=navigationFor(menus??[],abilities??[],passwordPath,personalActivity)
     const full=abilities?.includes('admin.menus.manage')===true
     const home={resource:'',label:nav.consoleLabel}
-    const directory=full?resolveCatalog([home,...navigation.filter(item=>!item.subgroups?.length)]):[]
+    // 页面别名与摆放位置分离。改到自定义目录后，旧书签仍定位到获准访问的同一页面。
+    const moved=new Set(menus?.filter(item=>item.group||item.subgroups?.length).map(item=>item.resource))
+    const directory=full?resolveCatalog([home,...navigation.filter(item=>!moved.has(item.resource))]):[]
     const slots=directory.flatMap(g=>g.sections.flatMap(s=>s.pages))
     const slot=slots.find(p=>p.item.resource===resource)
-    const target=slots.find(p=>p.key===resource)?.item.resource
+    const target=full&&resource.startsWith('@page-')
+        ?resolveCatalog([home,...navigation]).flatMap(g=>g.sections.flatMap(s=>s.pages)).find(p=>p.key===resource)?.item.resource
+        :undefined
     React.useLayoutEffect(()=>{
         if(target===undefined)return
         history.replaceState({...history.state,adminPage:target},'',pageUrl(target))
@@ -2742,7 +2751,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
             {error ? <ReadFailure area={nav.consoleLabel} error={error} retry={()=>setRevision(n=>n+1)}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox} menus={navigation}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
-                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
+                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor depth={menuDepth} abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 (resource==='@dictionary-types'||resource==='@dictionary-items')&&abilities ? abilities.includes('admin.dictionaries.manage')?<Dictionaries entries={resource==='@dictionary-items'} request={request} link={pageUrl} navigate={navigate}/>:<Alert type="warning" title={directoryLabels.noAccess}/> :

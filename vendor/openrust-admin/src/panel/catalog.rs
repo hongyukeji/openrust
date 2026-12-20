@@ -6,7 +6,10 @@ use openrust::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use std::{collections::BTreeSet, sync::LazyLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
 
 #[derive(Deserialize)]
 struct Group {
@@ -43,57 +46,82 @@ pub(crate) fn routes(router: &mut Router) {
         .can("admin.menus.manage", &[]);
 }
 
-fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let grants = abilities(request).await?;
-        let mut allowed: BTreeSet<_> = visible(request).await?.into_keys().collect();
-        if let Some((actor, _)) = openrust::auth::user_id(request).await?
-            && crate::organization::manages_scopes(&actor, &grants).await?
-        {
-            allowed.insert("@scopes".into());
+// 菜单编辑和页面目录共用权限投影。派生页面的键和默认名称来自同一份清单。
+pub(super) async fn entries(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
+    let grants = abilities(request).await?;
+    let mut items = visible(request).await?;
+    let mut allowed = BTreeSet::<String>::new();
+    if let Some((actor, _)) = openrust::auth::user_id(request).await?
+        && crate::organization::manages_scopes(&actor, &grants).await?
+    {
+        allowed.insert("@scopes".into());
+    }
+    for (ability, keys) in [
+        ("admin.users.manage", &["@members", "@groups"][..]),
+        ("admin.roles.manage", &["@permissions"]),
+        (
+            "admin.dictionaries.manage",
+            &["@dictionary-types", "@dictionary-items"],
+        ),
+        ("admin.settings.website.view", &["@website"]),
+        ("admin.settings.ui_uploads.view", &["@uploads"]),
+        ("admin.settings.ui_mail.view", &["@mail"]),
+        ("admin.settings.ui_sms.view", &["@mail"]),
+        ("admin.settings.ui_security.view", &["@security"]),
+        (
+            "admin.organization.manage",
+            &["@companies", "@positions", "@assignments"],
+        ),
+        ("admin.system.view", &["@system", "@cache", "@health"]),
+        ("admin.generator.view", &["@generator"]),
+        ("admin.routes.view", &["@routes"]),
+        ("admin.packages.view", &["@packages"]),
+        ("admin.queue.view", &["@queue"]),
+        ("admin.failures.view", &["@failures"]),
+        ("admin.batches.view", &["@batches"]),
+        ("admin.schedule.view", &["@schedule"]),
+    ] {
+        if grants.iter().any(|g| g == ability) {
+            allowed.extend(keys.iter().map(|k| k.to_string()));
         }
-        allowed.extend([String::new(), "@overview".into()]);
-        for (ability, keys) in [
-            ("admin.users.manage", &["@members", "@groups"][..]),
-            ("admin.roles.manage", &["@permissions"]),
-            (
-                "admin.dictionaries.manage",
-                &["@dictionary-types", "@dictionary-items"],
-            ),
-            ("admin.settings.website.view", &["@website"]),
-            ("admin.settings.ui_uploads.view", &["@uploads"]),
-            ("admin.settings.ui_mail.view", &["@mail"]),
-            ("admin.settings.ui_sms.view", &["@mail"]),
-            ("admin.settings.ui_security.view", &["@security"]),
-            (
-                "admin.organization.manage",
-                &["@companies", "@positions", "@assignments"],
-            ),
-            ("admin.system.view", &["@system", "@cache", "@health"]),
-            ("admin.generator.view", &["@generator"]),
-            ("admin.routes.view", &["@routes"]),
-            ("admin.packages.view", &["@packages"]),
-            ("admin.queue.view", &["@queue"]),
-            ("admin.failures.view", &["@failures"]),
-            ("admin.batches.view", &["@batches"]),
-            ("admin.schedule.view", &["@schedule"]),
-        ] {
-            if grants.iter().any(|g| g == ability) {
-                allowed.extend(keys.iter().map(|k| k.to_string()));
+    }
+    if !grants.iter().any(|g| g == "admin.roles.manage") {
+        items.remove("roles");
+    }
+    if items.contains_key("settings") {
+        allowed.insert("@parameters".into());
+    }
+    if !grants.iter().any(|g| {
+        g.starts_with("admin.settings.")
+            && g.ends_with(".view")
+            && !matches!(
+                g.split('.').nth(2),
+                Some("website" | "ui_security" | "ui_uploads" | "ui_mail" | "ui_sms")
+            )
+    }) {
+        items.remove("settings");
+    }
+    if items.contains_key("audit") {
+        allowed.insert("@logins".into());
+    }
+    for page in GROUPS
+        .iter()
+        .flat_map(|g| &g.sections)
+        .flat_map(|s| &s.pages)
+    {
+        for key in &page.keys {
+            if allowed.contains(key) {
+                items.insert(key.clone(), page.name[0].clone());
             }
         }
-        if !grants.iter().any(|g| g == "admin.roles.manage") {
-            allowed.remove("roles");
-        }
-        if allowed.contains("settings") {
-            allowed.insert("@parameters".into());
-        }
-        if !grants.iter().any(|g| g == "admin.settings.ui_brand.view") {
-            allowed.remove("settings");
-        }
-        if allowed.contains("audit") {
-            allowed.insert("@logins".into());
-        }
+    }
+    Ok(items)
+}
+
+fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut allowed: BTreeSet<_> = entries(request).await?.into_keys().collect();
+        allowed.extend([String::new(), "@overview".into()]);
         let selected = request.route("page");
         let mut items = Vec::new();
         for group in GROUPS.iter() {

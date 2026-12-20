@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Card, ColorPicker, Form, Radio, Switch } from 'antd'
 import { directoryText, language, menuLabel, sections, text, treeText } from './languages'
 import { ui, type MenuItem } from './workspace'
+import { derivedLabel } from './catalog'
 import { inspectors } from './inspection'
 import { shortcuts } from './shortcuts'
 import { taskText } from './tasks'
@@ -74,7 +75,7 @@ export const panels:Record<string,string> = {...Object.fromEntries(inspectors.ma
 
 panels['@devices']=''
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
-export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
+export function groupOf(item:MenuItem){return item.group?.trim()||groups[panels[item.resource]||item.resource]||inspectors.find(i=>i.resource===item.resource)?.group||(item.resource.startsWith('@dictionary-')?system:content)}
 export function branchKey(group:string, path:string[]){
     return 'branch:'+JSON.stringify([group,...path])
 }
@@ -98,7 +99,12 @@ export function branches<T>(group:string, items:MenuItem[], leaf:(item:MenuItem)
     })
 }
 
-export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:string,managesScopes=false,personalActivity=false) {
+const derivedNames:Record<string,string>={
+        '@members':userManagement,'@permissions':permissions,'@companies':treeText.companies,
+        '@positions':positions,'@assignments':directoryText.assignments,'@logins':ui.logins,
+    }
+
+export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:string,personalActivity=false) {
     const list:MenuItem[]=[{resource:'@overview',label:overview,group:text.home}]
     const names:Record<string,string>={organization:departments,menus,settings,media,notifications}
     for(const item of items){
@@ -111,41 +117,19 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
             list.push({...item,label:localized??item.label,group})
             continue
         }
-        const add=(resource:string,label:string)=>list.push({resource,label:resource===key?localized??label:label,group,subgroups:item.subgroups,options:resource===key?opts:undefined})
+        if(key.startsWith('@')){
+            const title=derivedNames[key]??inspectors.find(i=>i.resource===key)?.label
+            list.push({...item,label:localized??derivedLabel(item,title),group})
+            continue
+        }
         const label=item.personal_tasks&&item.label==='待办事项'?taskText.name:menuLabel(key,item.label)
         if(item.personal||key==='notifications'){
             list.push({...item,label:localized??(key==='notifications'&&label===sections.notifications?notifications:label),group:text.profile,personal:true})
-        } else if(key==='settings'){
-            if(abilities.includes('admin.settings.ui_mail.view')||abilities.includes('admin.settings.ui_sms.view'))add('@mail',language==='zh-Hans'?'邮件与短信':language==='zh-Hant'?'郵件與簡訊':'Mail & SMS')
-            add('@parameters',language==='zh-Hans'?'参数配置':language==='zh-Hant'?'參數設定':'Parameters')
-            if(abilities.includes('admin.settings.ui_uploads.view'))add('@uploads',language==='zh-Hans'?'上传与存储':language==='zh-Hant'?'上傳與儲存':'Storage')
-            if(abilities.includes('admin.settings.ui_security.view'))add('@security',language==='zh-Hans'?'注册与安全':language==='zh-Hant'?'註冊與安全':'Registration & security')
-            if(abilities.includes('admin.settings.website.view'))add('@website',language==='zh-Hans'?'网站设置':language==='zh-Hant'?'網站設定':'Website')
-            if(abilities.some(a=>a.startsWith('admin.settings.')&&a.endsWith('.view')&&!['website','ui_security','ui_uploads','ui_mail','ui_sms'].includes(a.split('.')[2])))add(key,label===sections.settings?settings:label)
-        } else if(key==='roles'){
-            if(abilities.includes('admin.users.manage')){
-                add('@members',userManagement)
-                add('@groups',language==='zh-Hans'?'用户分组':language==='zh-Hant'?'使用者分組':'User groups')
-            }
-            if(abilities.includes('admin.roles.manage')){add(key,label);add('@permissions',permissions)}
-            if(managesScopes)add('@scopes',language==='zh-Hans'?'数据权限':language==='zh-Hant'?'資料權限':'Data scopes')
-        } else if(key==='organization'){
-            add('@companies',treeText.companies)
-            add(key,label===sections.organization?departments:label)
-            add('@positions',positions);add('@assignments',directoryText.assignments)
         } else {
-            if(key==='audit'){
-                add('@logins',ui.logins)
-            }
             const standard=key==='menus'?sections.menu:sections[key as keyof typeof sections]
-            add(key,names[key] && label===standard?names[key]:label)
+            list.push({...item,label:localized??(names[key] && label===standard?names[key]:label),group})
         }
     }
-    if(abilities.includes('admin.dictionaries.manage')){
-        list.push({resource:'@dictionary-types',label:language==='zh-Hans'?'字典类型':language==='zh-Hant'?'字典類型':'Dictionary types',group:system},
-            {resource:'@dictionary-items',label:language==='zh-Hans'?'字典项目':language==='zh-Hant'?'字典項目':'Dictionary entries',group:system})
-    }
-    list.push(...inspectors.filter(i=>abilities.includes(i.ability)))
     list.push({resource:'@profile',label:personalInfo,group:text.profile,personal:true})
     if(personalActivity)list.push({resource:'@recent',label:ui.recent,group:text.profile,personal:true})
     if(passwordPath)list.push({resource:'@password',label:changePassword,group:text.profile,personal:true})

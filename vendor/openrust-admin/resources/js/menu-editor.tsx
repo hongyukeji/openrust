@@ -11,7 +11,6 @@ const [find,changed,readAgain,discard]=language==='zh-Hans'?
     ['搜尋名稱、分組或資源鍵','其他人已調整選單。請先核對本頁草稿，再載入最新選單。','捨棄草稿並重新載入','捨棄修改']:
     ['Search name, group or resource key','The menu changed. Review your draft before loading the latest menu.','Discard draft and reload','Discard changes']
 
-const levels=language==='zh-Hans'?'子目录（最多三级，按回车添加）':language==='zh-Hant'?'子目錄（最多三級，按 Enter 新增）':'Subfolders (up to 3, press Enter to add)'
 function grouped(items:MenuItem[]) {
     const groups=new Map<string,MenuItem[]>()
     for(const item of items){
@@ -33,7 +32,8 @@ const [addLink,removeLink,preview,byKind,byStatus,resourceLabel,routeLabel,exter
 const kindOf=(item:MenuItem)=>!item.href?resourceLabel:item.href.startsWith('/')?routeLabel:externalLabel
 const icons=['articles','media','menus','settings','todos','tags','roles','audit','organization','notifications','briefing','history']
 const locales=['en','zh-Hans','zh-Hant','ja','ko','fr','de','es','pt','it','ru','ar','hi','id','vi','th','tr','nl']
-export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];abilities:string[];request:Request;reload:()=>Promise<void>}) {
+export function MenuEditor({menus,request,reload,abilities,depth}:{depth:number;menus:MenuItem[];abilities:string[];request:Request;reload:()=>Promise<void>}) {
+    const levels=language==='zh-Hans'?`子目录（最多${depth-1}级，按回车添加）`:language==='zh-Hant'?`子目錄（最多${depth-1}級，按 Enter 新增）`:`Subfolders (up to ${depth-1}, press Enter to add)`
     const {message}=App.useApp()
     const [initial]=useState(()=>menus.filter(item=>!item.unplaced))
     const [items,setItems]=useState(initial)
@@ -168,7 +168,7 @@ export function MenuEditor({menus,request,reload,abilities}:{menus:MenuItem[];ab
             <Form.Item label={directoryText.name} required><Input maxLength={100} value={item.label} onChange={e=>change({label:e.target.value})}/></Form.Item>
             <Form.Item label={moduleText.group}><AutoComplete key={selected} value={item.group??''} placeholder={groupOf({...item,group:undefined})} allowClear
                 options={groups.map(([value])=>({value}))} onChange={group=>change({group:group||undefined,subgroups:group?item.subgroups:undefined})}><Input maxLength={100}/></AutoComplete></Form.Item>
-            <Form.Item label={levels}><Select mode="tags" aria-label={levels} maxCount={3}
+            <Form.Item label={levels}><Select mode="tags" aria-label={levels} maxCount={depth-1}
                 value={item.subgroups??[]} options={[...new Set(items.flatMap(i=>i.subgroups??[]))].map(value=>({value}))}
                 onChange={(values:string[])=>change({group:groupOf(item),subgroups:values.map(s=>s.trim())})}/></Form.Item>
             <Form.Item label={translation}><Space.Compact block>

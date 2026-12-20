@@ -4,6 +4,14 @@ import type {MenuItem} from './workspace'
 import './catalog.css'
 
 const local=(names:string[])=>names[language==='zh-Hans'?0:language==='zh-Hant'?1:2]
+// 保留宿主自定义名称。只有清单原名才随界面语言切换。
+const pages=manifest.flatMap(g=>g.sections.flatMap(s=>s.pages))
+const titles=new Map(pages.flatMap(p=>p.keys.map(k=>[k,p.name] as const)))
+export function derivedLabel(item:MenuItem,fallback?:string){
+    const names=titles.get(item.resource)
+    return names&&names[0]===item.label ? fallback??local(names) : item.label
+}
+
 const catalog=manifest.map(group=>({
     icon:group.icon,
     name:group.icon?local(group.name):text.home,

@@ -40,6 +40,7 @@ fn menu_links_follow_the_host_and_current_permissions() {
     db.fixture_write(site::ACCOUNT);
     assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
     let mut command = configured::application(root, app, |admin| {
+        admin["menu_depth"] = json!(6);
         admin["menu_links"] = json!({
             "docs":{"label":"Reference","url":"https://docs.example.test/manual","ability":"admin.media.view"},
             "site":{"label":"Visit site","route":"home"},
@@ -98,6 +99,21 @@ fn menu_links_follow_the_host_and_current_permissions() {
     user.call("PUT", "menus", update.clone(), 204);
     user.call("PUT", "menus", update.clone(), 409);
     assert_eq!(stored().len(), 2);
+    // 同一会话撤权后，角色页保留，用户和分组派生页不再可见或可写。
+    revoke("admin.users.manage");
+    let menus = user.call("GET", "menus?pages=1", Value::Null, 200);
+    let keys = menus.as_array().unwrap();
+    assert!(keys.iter().any(|m| m["resource"] == "roles"));
+    for key in ["@members", "@groups"] {
+        assert!(!keys.iter().any(|m| m["resource"] == key));
+        user.call(
+            "PUT",
+            "menus",
+            json!({"items":[{"resource":key,"label":"Members"}]}),
+            403,
+        );
+    }
+    user.call("GET", "roles/members", Value::Null, 403);
     revoke("admin.menus.manage");
     user.call("PUT", "menus", update, 403);
     revoke("admin.media.view");

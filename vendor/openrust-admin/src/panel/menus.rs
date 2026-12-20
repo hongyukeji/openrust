@@ -1,4 +1,4 @@
-use crate::panel::visible;
+use super::catalog;
 use openrust::{
     contracts::validation::Validator as _,
     database::{Value, query::Values},
@@ -188,7 +188,19 @@ async fn destinations(
     Ok(links)
 }
 
-const MAX_DEPTH: usize = 4;
+// 写入按宿主上限校验，读取保留更深的已有路径，允许管理员调低上限后重新编排。
+pub(crate) const MAX_DEPTH: usize = 32;
+
+fn menu_depth() -> Result<usize, HttpError> {
+    let Some(value) = Config::get("admin.menu_depth")? else {
+        return Ok(4);
+    };
+    value
+        .as_u64()
+        .and_then(|value| usize::try_from(value).ok())
+        .filter(|depth| (2..=MAX_DEPTH).contains(depth))
+        .ok_or_else(|| openrust::abort_with(500, "admin.menu_depth 应为 2 到 32 的整数").into())
+}
 
 #[derive(PartialEq)]
 struct Placement<'a> {
@@ -218,10 +230,10 @@ impl Item {
         self.group.iter().chain(&self.subgroups)
     }
 
-    fn validate_path(&self) -> Result<(), HttpError> {
+    fn validate_path(&self, depth: usize) -> Result<(), HttpError> {
         let mut seen = BTreeSet::new();
         if (!self.subgroups.is_empty() && self.group.is_none())
-            || self.subgroups.len() >= MAX_DEPTH
+            || self.subgroups.len() >= depth
             || self.path().any(|name| {
                 name.trim().is_empty()
                     || name.trim() != name
@@ -231,7 +243,7 @@ impl Item {
         {
             return Err(openrust::abort_with(
                 422,
-                "菜单目录最多四级，名称不能为空、重复或带有首尾空格",
+                "菜单目录超过允许层级或名称为空、重复、带有首尾空格",
             )
             .into());
         }
@@ -331,7 +343,16 @@ fn project(
 
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let mut remaining = visible(request).await?;
+        // 资源消费者默认读取资源。菜单编辑器显式展开可单独编排的页面。
+        let mut remaining = match request
+            .query(Some("pages"))?
+            .as_ref()
+            .and_then(|v| v.as_str())
+        {
+            None | Some("0") => crate::panel::visible(request).await?,
+            Some("1") => catalog::entries(request).await?,
+            _ => return Err(openrust::abort(422).into()),
+        };
         let links = destinations(request, &mut remaining).await?;
         let rows = Db::table("admin_menus")?
             .order_by_column("position", "asc")
@@ -371,7 +392,10 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 items = filtered;
             }
         }
-        Response::json(StatusCode::OK, ApiResult::success(items))
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(items).with_field("menu_depth", menu_depth()?),
+        )
     })
 }
 
@@ -392,9 +416,14 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .await?;
         let items = serde_json::from_value::<Vec<Item>>(body["items"].clone())
             .map_err(|_| openrust::abort(422))?;
-        let mut allowed = visible(request).await?;
+        let mut allowed = if items.iter().any(|i| i.resource.starts_with('@')) {
+            catalog::entries(request).await?
+        } else {
+            crate::panel::visible(request).await?
+        };
         let links = destinations(request, &mut allowed).await?;
         let registry = App::make::<crate::panel::Registry>().await?;
+        let depth = menu_depth()?;
         let names = registry.names();
         let mut seen = BTreeSet::new();
         for item in &items {
@@ -406,7 +435,7 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             {
                 return Err(openrust::abort_with(422, "菜单目标必须与宿主登记的链接一致").into());
             }
-            item.validate_path()?;
+            item.validate_path(depth)?;
             item.options.check(&item.resource, &names)?;
             if !seen.insert(item.resource.as_str()) || item.label.trim().is_empty() {
                 return Err(openrust::abort(422).into());

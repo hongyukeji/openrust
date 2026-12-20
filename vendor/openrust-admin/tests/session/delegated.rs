@@ -38,6 +38,17 @@ async fn member_managers_only_see_and_assign_grantable_roles() {
         .await
         .unwrap()
         .assert_json_path("data", json!([{"resource":"notifications","label":"消息中心","personal":true},{"resource":"roles","label":"成员管理"}]));
+    app.call(manager.request("GET", "menus?pages=1", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path(
+            "data",
+            json!([
+                {"resource":"@groups","label":"用户分组"},
+                {"resource":"@members","label":"用户管理"},
+                {"resource":"notifications","label":"消息中心","personal":true}
+            ]),
+        );
     app.call(manager.request("GET", "assignable-roles", json!({})))
         .await
         .unwrap()

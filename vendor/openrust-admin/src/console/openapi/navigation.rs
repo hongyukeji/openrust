@@ -10,7 +10,7 @@ fn entry() -> Value {
         "type":"object","required":["resource","label"],"additionalProperties":false,
         "properties":{
             "resource":label, "label":label, "group":label,
-            "subgroups":{"type":"array","maxItems":3,"uniqueItems":true,"items":label},
+            "subgroups":{"type":"array","maxItems":crate::panel::menus::MAX_DEPTH - 1,"uniqueItems":true,"items":label},
             "href":{"type":"string"},"unplaced":{"type":"boolean"},
             "personal":{"type":"boolean"},"personal_tasks":{"type":"boolean"},
             "dashboard_order":{"type":"integer","minimum":0,"maximum":65535},
@@ -41,6 +41,10 @@ pub(super) fn describe(doc: &mut Value) {
     let paths = &mut doc["paths"];
     let menus = json!({"type":"array","items":{"$ref":"#/components/schemas/MenuItem"}});
     paths["/menus"]["get"] = operation("admin.access", "200", menus.clone(), false);
+    paths["/menus"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
+        ["menu_depth"] =
+        json!({"type":"integer","minimum":2,"maximum":crate::panel::menus::MAX_DEPTH});
+    paths["/menus"]["get"]["parameters"] = json!([{"in":"query","name":"pages","description":"展开当前账号可访问的独立页面","schema":{"type":"integer","enum":[0,1],"default":0}}]);
     let mut items = menus.clone();
     items["minItems"] = json!(1);
     items["maxItems"] = json!(500);

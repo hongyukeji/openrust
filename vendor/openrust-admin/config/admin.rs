@@ -5,6 +5,7 @@ pub(super) fn load(_env: &Environment) -> Result<Value, ConfigError> {
     Ok(serde_json::json!({
         "login_fields": ["email"],
         "title": "OpenRust Admin",
+        "menu_depth": 4,
         "brand_layout": "side",
         "brand_watermark": false
     }))
