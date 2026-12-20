@@ -239,8 +239,20 @@ async fn main() -> ExitCode {
                     })
                     .health("/up"),
             );
-        #[cfg(feature = "pay")]
-        let builder = builder.with_migrations(pay::MIGRATIONS);
+        #[cfg(any(feature = "pay", feature = "content-moderation"))]
+        let builder = {
+            use openrust::database::migrations::MigrationEntry;
+            // 两个测试驱动共用应用队列，组合启用时只登记一次 jobs 迁移。
+            static MIGRATIONS: &[MigrationEntry] = &[
+                MigrationEntry::new(
+                    "database/migrations/0001_01_01_000002_create_jobs_table.rs",
+                    &jobs::Definition,
+                ),
+                #[cfg(feature = "pay")]
+                pay::ORDERS,
+            ];
+            builder.with_migrations(MIGRATIONS)
+        };
         #[cfg(feature = "content-moderation")]
         let builder = builder.with_schedule_fallible(moderation::schedule);
         builder.try_create().map_err(Into::into)

@@ -295,3 +295,13 @@ Unix 在隔离源码中使用同一份启用 Pail 的应用二进制，运行伪
 ```
 
 Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_windows.py`、`console/artisan_pail_dev.py`、`console/pail_auth_http.py` 验证，原生对照通过前保留。
+
+## 外部支付与内容审核驱动
+
+[external_drivers](acceptance/tests/external_drivers.rs) 共用 driver_extensions_app 消费者。使用本地 SQLite 和独立的 MySQL、PostgreSQL 容器，验证发布与缓存、真实 HTTP 回调、独立 Artisan 和数据库 Worker。支付夹具还在两种服务端数据库上强杀接收进程并协调两个节点竞争同一订单。仅使用本地合成请求，无需云端凭据。
+
+```sh
+./scripts/check --workflow external-drivers --source target/tmp/external-drivers/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test external_drivers -- --test-threads=1 --nocapture
+```
+
+只复跑某组可在 `--test external_drivers` 后、参数分隔符前加 `pay::` 或 `moderation::`。完整验收需两组均通过。

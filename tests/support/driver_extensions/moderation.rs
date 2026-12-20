@@ -1,5 +1,3 @@
-use super::jobs;
-
 use openrust::{
     config::{ConfigError, Environment},
     console::{
@@ -13,7 +11,6 @@ use openrust::{
         queue::JobHandler,
     },
     database::Db,
-    database::migrations::MigrationEntry,
     events::{Delivery, Dispatcher, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::Application,
     http::{HttpError, HttpFuture, Request, Response, StatusCode, client::events::RequestSending},
@@ -454,16 +451,6 @@ impl ServiceProvider for ExternalProvider {
                 })?;
             }
             Ok(())
-        })
-    }
-
-    fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-        Box::pin(async move {
-            static ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
-                "database/migrations/0001_01_01_000002_create_jobs_table.rs",
-                &jobs::Definition,
-            )];
-            self.load_migrations_from(app, ENTRIES).await
         })
     }
 }

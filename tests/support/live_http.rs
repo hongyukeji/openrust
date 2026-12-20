@@ -68,34 +68,55 @@ impl Server {
         headers: impl IntoIterator<Item = (&'a str, &'a str)>,
         body: &str,
     ) -> Reply {
-        let mut stream = TcpStream::connect_timeout(&self.address, Duration::from_secs(5)).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        stream
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        write!(
-            stream,
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n",
-            self.address
+        request(
+            self.address,
+            method,
+            path,
+            accept,
+            headers,
+            body,
+            Duration::from_secs(5),
         )
-        .unwrap();
-        for (name, value) in headers {
-            write!(stream, "{name}: {value}\r\n").unwrap();
-        }
-        if !body.is_empty() {
-            write!(stream, "Content-Length: {}\r\n", body.len()).unwrap();
-        }
-        write!(stream, "\r\n{body}").unwrap();
-        let mut response = String::new();
-        stream.read_to_string(&mut response).unwrap();
-        let (headers, body) = response.split_once("\r\n\r\n").unwrap();
-        Reply {
-            headers: headers.into(),
-            body: body.into(),
-        }
+        .unwrap()
     }
+}
+
+/// 区分请求发出后对端断开与 HTTP 错误响应。连接或写入失败仍按夹具错误处理。
+pub fn request<'a>(
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    accept: &str,
+    headers: impl IntoIterator<Item = (&'a str, &'a str)>,
+    body: &str,
+    timeout: Duration,
+) -> std::io::Result<Reply> {
+    let mut stream = TcpStream::connect_timeout(&address, timeout).unwrap();
+    stream.set_read_timeout(Some(timeout)).unwrap();
+    stream.set_write_timeout(Some(timeout)).unwrap();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n",
+        address
+    )
+    .unwrap();
+    for (name, value) in headers {
+        write!(stream, "{name}: {value}\r\n").unwrap();
+    }
+    if !body.is_empty() {
+        write!(stream, "Content-Length: {}\r\n", body.len()).unwrap();
+    }
+    write!(stream, "\r\n{body}").unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response)?;
+    if response.is_empty() {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+    Ok(Reply {
+        headers: headers.into(),
+        body: body.into(),
+    })
 }
 
 impl Drop for Server {

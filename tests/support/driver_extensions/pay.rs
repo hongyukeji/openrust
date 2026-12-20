@@ -1,5 +1,3 @@
-use super::jobs;
-
 use aws_lc_rs::hmac;
 use openrust::{
     config::{ConfigError, Environment},
@@ -276,13 +274,10 @@ pub(super) fn register_command(artisan: &mut Artisan) -> std::result::Result<(),
     ))))
 }
 
-pub(super) static MIGRATIONS: &[MigrationEntry] = &[
-    MigrationEntry::new("0001_01_01_000002_create_jobs_table.rs", &jobs::Definition),
-    MigrationEntry::new(
-        "2026_11_26_000001_create_pay_fixture_orders.rs",
-        &CreateOrders,
-    ),
-];
+pub(super) const ORDERS: MigrationEntry = MigrationEntry::new(
+    "2026_11_26_000001_create_pay_fixture_orders.rs",
+    &CreateOrders,
+);
 
 struct CreateOrders;
 

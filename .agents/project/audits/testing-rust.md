@@ -269,3 +269,11 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过滤、重启、回放、窗口尺寸、终端属性和端口归还，增加默认启动及显式标签页。MySQL 队列的 TLS DEBUG 消息可能在首次渲染前挤出 HTTP 异常，保留 24 行起始窗口与全部日志，必要时扩大窗口查找同一请求。改后进程树连续 4/4，通过双管道读取和子进程退出验证，移除 Unix 终端 Python 后全组 5/5。独立套件全功能严格 Clippy、锁定编译、守卫全仓格式与严格 Clippy 通过。合入并行提交 `ee8bc8bc7` 后复验五组及全部静态门槛通过。
 
 本轮只从原 142 个文件扣除 1 个，累计移除 48 个。Linux 原生、Windows 独立控制台尚未复测。保留 `artisan_dev_windows.py`、`artisan_pail_dev.py` 的 Windows 验收和 `pail_auth_http.py`，等待 Windows 原生对照。
+
+### 外部支付与内容审核驱动（2026-12-20）
+
+[复跑说明](../../../tests/README.md#外部支付与内容审核驱动)。在 macOS arm64 上迁移 `extensions/pay_driver_acceptance.py` 和 `moderation/driver_acceptance.py`。两驱动同时启用首次实测在 migrate 时报 duplicate file name，原因是 Pay 应用入口和审核 Provider 同时注册 jobs。改由测试应用统一登记，Pay 单独声明订单迁移。框架和业务表未改，未放宽重名检查。两驱动分别独立启用时均以原入口验 SQLite。共同启用时沿用同一份 Rust 1.99.0 的 driver_extensions_app，原版和迁移版在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别通过 6/6。
+
+- Pay 实测错误签名、篡改、回滚、商户配置缓存、处理与重复回执，以及独立 Worker。两服务端数据库额外在写入未提交时强杀进程，验证未回执和零写入，再双节点并发，验签后 200 ms 内不得抢先完成，提交后订单与通知均仅一条。共享 HTTP 请求保留原 5 秒默认值，新增按请求指定超时和区分空响应、连接重置的能力。
+- 审核实测两次发布保留定制、缓存前后 CLI 与 HTTP 结果、任务载荷和独立 Worker 回执，核对 jobs 与 failed_jobs 均清空。仅用本地协议和数据库，未访问真实支付或审核服务。
+- 在 `352c5c74e` 上移除原入口后重新验证 6/6，独立套件全功能严格 Clippy、锁定编译与全仓最终检查通过。原 142 个文件余 92 个，另有并行新增的 Admin 用例。
