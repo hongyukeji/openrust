@@ -16,7 +16,7 @@ pub struct Article {
 pub const GENERATE: &[&str] = &["make:admin-resource", "Article", "--generate", "--global"];
 pub const FILE: &str = "app/admin/resources/article_resource.rs";
 impl Article {
-    pub fn new() -> Self {
+    pub fn prepare(feature: &str) -> Self {
         let scratch = Scratch::new("article-generator");
         let root = scratch.application(&source());
         let models = root.join("app/models");
@@ -44,7 +44,7 @@ pub struct Article {
             model.replace("struct Article", "struct Product"),
         )
         .unwrap();
-        let bin = build(&root, &["admin-api"]);
+        let bin = build(&root, &[feature]);
         let db = Database::new("sqlite", &root);
         let host = Self {
             root,

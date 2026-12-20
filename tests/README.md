@@ -491,3 +491,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-generate --source target/tmp/admin-generate/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_generate -- --nocapture
 ```
+
+## Admin 表单与跨页发布
+
+使用导航验收的 Playwright 模块和 Chromium。Rust 在独立宿主生成定制的文章资源，三种数据库共用一份编译结果。验证跨页选择、保存和篡改筛选、移动端分步表单、服务端校验与两进程反序并发发布，需要 Docker 运行独立 MySQL、PostgreSQL 夹具。
+
+```sh
+./scripts/check --workflow admin-bulk --source target/tmp/admin-bulk/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_bulk -- --nocapture
+```

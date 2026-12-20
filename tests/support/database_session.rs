@@ -44,6 +44,7 @@ pub fn isolated_with_timeout(test: &str, engine: &str, seconds: u64, body: impl 
 pub enum GeneratorSchema {
     Preview,
     Articles,
+    BulkArticles,
     CompositeKey,
     StringKey,
     ManualKey,
@@ -196,6 +197,10 @@ impl Database {
             _ => unreachable!(),
         };
         match schema {
+            BulkArticles => {
+                self.write(&format!("CREATE TABLE articles(id {identity} PRIMARY KEY,title VARCHAR(100),content TEXT,status VARCHAR(20),author_id BIGINT)"));
+                self.write("CREATE TABLE products(id INTEGER PRIMARY KEY,title TEXT,content TEXT)");
+            }
             Articles => {
                 assert_eq!(self.driver,"sqlite");
                 self.write("CREATE TABLE articles (id INTEGER PRIMARY KEY, title VARCHAR(100) NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', author_id INTEGER NOT NULL DEFAULT 1, api_key TEXT, internal TEXT, undeclared TEXT)");

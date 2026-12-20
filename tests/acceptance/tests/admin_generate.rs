@@ -361,7 +361,7 @@ fn review(server: &http::Server) {
 }
 #[test]
 fn article_resources() {
-    let mut host = Article::new();
+    let mut host = Article::prepare("admin-api");
     generate(&host);
     for (feature, custom) in [
         ("admin-api", false),

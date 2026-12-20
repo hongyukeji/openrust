@@ -49,6 +49,10 @@ name = "forum_moderation"
 required-features = ["admin-spa", "admin-excel"]
 
 [[test]]
+name = "admin_bulk"
+required-features = ["admin-spa"]
+
+[[test]]
 name = "admin_navigation"
 required-features = ["admin-spa"]
 
