@@ -336,3 +336,186 @@ fn settings() {
     }
     verify(&source, "openrust-settings", &[], &[("settings", code)]);
 }
+#[test]
+fn logging() {
+    let source = source();
+    let mut code = String::from(include_str!("tutorials/logging/temporary.rs"));
+    writeln!(
+        code,
+        "mod checks {{ {} }}",
+        include_str!("tutorials/logging/checks.rs")
+    )
+    .unwrap();
+    for (locale, module) in LANGUAGES {
+        let text = chapter(&source, locale, "the-basics/logging");
+        let mut main = 0;
+        let snippets = blocks(&text, "rust");
+        assert_eq!(
+            snippets.len(),
+            14,
+            "{locale} 日志示例数量变化，请核对消费者"
+        );
+        for (index, example) in snippets.into_iter().enumerate() {
+            let name = format!("{module}_case_{index}");
+            let mut body = example;
+            let mut qualifier = "";
+            let test = if example.contains("fn main()") {
+                if example.contains("std::{os::unix") {
+                    qualifier = "#[cfg(unix)]";
+                }
+                let test = include_str!("tutorials/logging/main.rs")
+                    .replace("check_INDEX", &format!("check_{main}"));
+                main += 1;
+                test
+            } else if example.contains("fn register_own_formatter") {
+                include_str!("tutorials/logging/own.rs").to_owned()
+            } else if example.contains("fn register_formatter_tap") {
+                include_str!("tutorials/logging/tap.rs").to_owned()
+            } else if example.contains("fn register_log_listener") {
+                include_str!("tutorials/logging/listener.rs").to_owned()
+            } else if example.contains("fn show(id: RequestId)") {
+                include_str!("tutorials/logging/request_id.rs").to_owned()
+            } else if example.contains("Log::log_with_request(") {
+                body = "";
+                include_str!("tutorials/logging/request.rs").replace("// DOC snippet", example)
+            } else if example.contains("fn select(") {
+                include_str!("tutorials/logging/pail.rs").to_owned()
+            } else if example.contains("let default_native") {
+                body = "";
+                let example = example.replace(
+                    "use openrust::{log::LogContext, support::facades::Log};",
+                    "",
+                );
+                include_str!("tutorials/logging/native.rs").replace("// DOC snippet", &example)
+            } else if example.contains("let settings =") {
+                body = "";
+                include_str!("tutorials/logging/remote.rs").replace("// DOC snippet", example)
+            } else {
+                panic!("{locale} 未分类的日志示例 {index}")
+            };
+            let helper = if test.contains("tempfile::") {
+                "use crate::doc_temp as tempfile;"
+            } else {
+                ""
+            };
+            writeln!(
+                code,
+                "{qualifier}\nmod {name} {{\n{helper}\n{body}\n{}\n}}",
+                test.replace("DOC_NAME", &name)
+            )
+            .unwrap();
+        }
+        assert_eq!(main, 6, "{locale}");
+        for anchor in ["native-log-components", "browser-log-output"] {
+            let section = after(&text, anchor).split("\n## ").next().unwrap();
+            let settings = blocks(section, "json")[0];
+            let test = include_str!("tutorials/logging/json.rs")
+                .replace(
+                    "BROWSER",
+                    if anchor == "browser-log-output" {
+                        "true"
+                    } else {
+                        "false"
+                    },
+                )
+                .replace("SETTINGS", &format!("{settings:?}"));
+            writeln!(
+                code,
+                "mod {module}_{} {{\n{test}\n}}",
+                anchor.replace('-', "_")
+            )
+            .unwrap();
+        }
+    }
+    verify(&source, "openrust", &["pail"], &[("logging", code)]);
+}
+
+struct GeneratedFiles(PathBuf);
+
+impl Drop for GeneratedFiles {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.0) {
+            eprintln!("清理生成器夹具失败：{error}");
+        }
+    }
+}
+
+fn generated_consumer(source: &Path, kind: &str, template: &str) -> String {
+    let is_form = kind == "request";
+    let helper = if is_form {
+        "request_signature_tutorial.rs"
+    } else {
+        "validation_rule_tutorial.rs"
+    };
+    let support =
+        fs::read_to_string(source.join("vendor/openrust-framework/tests").join(helper)).unwrap();
+    let transport = &support
+        [support.find("async fn transport(").unwrap()..support.find("async fn start(").unwrap()];
+    let mut code = template.replace("// DOC transport", transport);
+    if is_form {
+        let send = &support
+            [support.find("async fn send(").unwrap()..support.find("#[tokio::test]").unwrap()];
+        code = code.replace("// DOC send", send);
+    }
+    let mut modules = String::new();
+    let mut checks = String::new();
+    let collision = if is_form {
+        [("Request", "request"), ("FormRequest", "formrequest")]
+    } else {
+        [("RuleContext", "rule_context"), ("Value", "value")]
+    };
+    for (name, module) in collision.into_iter().chain([
+        ("Box", "box"),
+        ("Option", "option"),
+        ("Vec", "vec"),
+        ("Result", "result"),
+    ]) {
+        writeln!(
+            modules,
+            r#"#[path="fixtures/{kind}_generated/collision_{module}.rs"] mod collision_{module};"#
+        )
+        .unwrap();
+        if !is_form {
+            writeln!(checks, "assert!(collision_{module}::{name}.is_implicit());").unwrap();
+        }
+    }
+    code.replace("// DOC modules", &modules)
+        .replace("// DOC checks", &checks)
+}
+
+#[test]
+fn generated_form_requests_and_rules() {
+    let source = source();
+    let fixtures = source.join("vendor/openrust-framework/tests/fixtures");
+    assert_eq!(fixtures.canonicalize().unwrap(), fixtures);
+    let _owned = ["request_generated", "rule_generated"].map(|name| {
+        let path = fixtures.join(name);
+        fs::create_dir(&path).unwrap();
+        GeneratedFiles(path)
+    });
+    verify(
+        &source,
+        "openrust-framework",
+        &[],
+        &[(
+            "generator_commands",
+            include_str!("tutorials/generators/prepare.rs").to_owned(),
+        )],
+    );
+    let request = generated_consumer(
+        &source,
+        "request",
+        include_str!("tutorials/generators/request.rs"),
+    );
+    let rule = generated_consumer(
+        &source,
+        "rule",
+        include_str!("tutorials/generators/rule.rs"),
+    );
+    verify(
+        &source,
+        "openrust-framework",
+        &[],
+        &[("request_generated", request), ("rule_generated", rule)],
+    );
+}

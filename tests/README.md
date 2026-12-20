@@ -74,3 +74,11 @@
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test database_fixtures -- --test-threads=1
 ```
+
+### 日志、表单请求和规则
+
+日志验收在应用中启用 Pail，直接运行三语示例。生成器验收需要 Rust 1.99.0 的 rustfmt，实际调用快照的 Artisan，记录每条命令和每份生成源码的 SHA-256，编译后通过 HTTP 检查行为。报告位于快照的 `target/tmp/*-generator-commands-*.json`。完整运行独立套件也需要这一组件。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test tutorials logging generated_form_requests_and_rules -- --test-threads=1 --nocapture
+```
