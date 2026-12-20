@@ -483,3 +483,73 @@ fn generated_form_requests_and_rules() {
         &[("request_generated", request), ("rule_generated", rule)],
     );
 }
+
+/// 断言模板按章节维护，示例始终从当前语言的正式文档读取。
+fn artisan_examples(source: &Path) -> String {
+    let mut out = String::new();
+    for (locale, module) in LANGUAGES {
+        let text = chapter(source, locale, "digging-deeper/artisan");
+        let mut seen = std::collections::BTreeSet::new();
+        for checks in [
+            include_str!("tutorials/artisan/signature.rs"),
+            include_str!("tutorials/artisan/output.rs"),
+            include_str!("tutorials/artisan/tables.rs"),
+            include_str!("tutorials/artisan/sections.rs"),
+            include_str!("tutorials/artisan/styles.rs"),
+            include_str!("tutorials/artisan/components.rs"),
+            include_str!("tutorials/artisan/rendering.rs"),
+            include_str!("tutorials/artisan/helpers.rs"),
+            include_str!("tutorials/artisan/terminal.rs"),
+            include_str!("tutorials/artisan/execution.rs"),
+        ] {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            for line in checks.lines() {
+                if let Some(spec) = line.trim_start().strip_prefix("// snippet ") {
+                    let (anchor, index) = spec.split_once(' ').unwrap();
+                    let index = index.parse::<usize>().unwrap();
+                    assert!(seen.insert((anchor, index)), "重复示例 {spec}");
+                    let section = after(&text, anchor).split("\n## ").next().unwrap();
+                    let code = blocks(section, "rust");
+                    writeln!(
+                        out,
+                        "{}",
+                        code.get(index)
+                            .unwrap_or_else(|| panic!("{locale} 缺少 {spec}"))
+                    )
+                    .unwrap();
+                } else if let Some(suffix) = line.strip_prefix("mod locale") {
+                    writeln!(out, "mod {module}{suffix}").unwrap();
+                } else {
+                    writeln!(out, "{line}").unwrap();
+                }
+            }
+        }
+        assert_eq!(seen.len(), 85, "{locale} 的 Artisan 文档覆盖数量变化");
+    }
+    out
+}
+
+#[test]
+fn artisan() {
+    let source = source();
+    let folder = acceptance::Scratch::new("artisan-docs");
+    let file = folder.path().join("artisan_docs_generated.rs");
+    fs::write(&file, artisan_examples(&source)).unwrap();
+    assert!(
+        acceptance::run(
+            std::process::Command::new("rustfmt")
+                .args(["+1.99.0", "--edition", "2024"])
+                .arg(&file),
+            60
+        )
+        .success()
+    );
+    verify(
+        &source,
+        "openrust",
+        &[],
+        &[("artisan", fs::read_to_string(file).unwrap())],
+    );
+}

@@ -129,7 +129,7 @@ fn check_readiness(input: &Input) -> Result<(), ConsoleError> {
 fn register_exit_codes() -> Result<(), ConsoleError> {
     Artisan::command_with("jobs:check {state}", |input: &Input, output: &mut Output| {
         check_readiness(input)?;
-        input.io(output).line("Ready")?;
+        input.io(output).line("Ready");
         Ok(0)
     })?;
     Ok(())
@@ -479,7 +479,7 @@ impl ArtisanCommand for SendReport {
             let Some(user) = input.argument("user") else {
                 return input.fail("A user is required.");
             };
-            input.io(output).line(&reporter.report(user.as_str().unwrap_or_default()))?;
+            input.io(output).line(&reporter.report(user.as_str().unwrap_or_default()));
             Ok(0)
         })
     }
@@ -957,7 +957,7 @@ fn register_counter() -> Result<(), ConsoleError> {
 
 ## 寫入命令輸出 {#writing-command-output}
 
-透過 `input.io(output)` 借用目前命令上下文。`line`、`info`、`comment`、`question`、`warn`、`error`、`alert` 和 `new_line(count)` 使用同一輸出。`info` 輸出綠色訊息；`output_components()` 保留既有資訊／警告／錯誤元件配置。輸出失敗可透過 `ConsoleError::source` 讀取原始原因。
+透過 `input.io(output)` 取得命令的輸入輸出介面。用 `line` 將結果寫入標準輸出，用 `info` 將狀態訊息寫入標準錯誤。兩者均回傳 `()`。其他方法包括 `comment`、`question`、`warn`、`error`、`alert` 和 `new_line(count)`。需要帶樣式的元件時使用 `output_components()`。輸出失敗時可透過 `ConsoleError::source` 讀取原因。
 
 ```rust
 use openrust::{
@@ -1028,7 +1028,7 @@ pub fn register_styled() -> Result<(), ConsoleError> {
 
 ## 互動問答 {#interactive-questions}
 
-透過非同步命令 I/O 讀取文字、確認、隱藏文字和補全。`confirm` 預設 false；`OutputStyle::confirm` 預設 true。
+使用非同步命令 I/O 讀取文字、確認、隱藏輸入和補全。透過 `.default(false)` 在無法互動時預設拒絕。未指定預設值時，非互動確認回傳 `PromptError::NonInteractive`。
 
 ```rust
 use openrust::{
@@ -1041,7 +1041,7 @@ fn register_questions() -> Result<(), ConsoleError> {
         Box::pin(async move {
             let mut io = input.io(output);
             let name = io.ask_with("Name", Some("Guest")).await?;
-            let proceed = io.confirm("Continue").await?;
+            let proceed = io.confirm("Continue").default(false).await?;
             let token = io.secret("Token").await?;
             let color = io.anticipate("Color", CompletionCallback::values(vec!["blue".into(), "green".into()]), Some("blue")).await?;
             io.line(&serde_json::json!({"name": name, "proceed": proceed, "token_present": token.is_some(), "color": color}).to_string());
@@ -1880,7 +1880,7 @@ fn register_style_helpers() -> Result<(), ConsoleError> {
 
 `ask`、`ask_with` 回傳 `Option<String>`；`ask_with_validator` 保留驗證器完整的 JSON 回傳值。`ask_hidden` 回傳隱藏輸入的文字，`ask_hidden_with` 也保留結構化驗證結果。範例使用權杖但不列印其內容。
 
-`OutputStyle::confirm` 預設 `true`，命令層 `CommandIo::confirm` 預設 `false`，兩者都可用 `confirm_with` 明確指定。樣式的 `choice_with` 將匹配的預設值映射至選項鍵，`choice_pairs_with` 保留具名鍵，最後的布林參數啟用多選。
+`OutputStyle::confirm` 預設回傳 `true`。樣式和命令介面均可透過 `confirm_with` 明確指定預設值。樣式的 `choice_with` 將匹配的預設值映射至選項鍵，`choice_pairs_with` 保留具名鍵，最後的布林參數啟用多選。
 
 非互動模式下，非 null 預設值會執行驗證器；null 預設值直接回傳 null，不呼叫驗證器。驗證失敗遵循既有重試規則，`ConsoleError::from_runtime_source` 明確標記需要立即終止的錯誤。需要設定次數、補全或逾時時，建立 `Question` 並呼叫 `ask_question`。
 

@@ -129,7 +129,7 @@ fn check_readiness(input: &Input) -> Result<(), ConsoleError> {
 fn register_exit_codes() -> Result<(), ConsoleError> {
     Artisan::command_with("jobs:check {state}", |input: &Input, output: &mut Output| {
         check_readiness(input)?;
-        input.io(output).line("Ready")?;
+        input.io(output).line("Ready");
         Ok(0)
     })?;
     Ok(())
@@ -479,7 +479,7 @@ impl ArtisanCommand for SendReport {
             let Some(user) = input.argument("user") else {
                 return input.fail("A user is required.");
             };
-            input.io(output).line(&reporter.report(user.as_str().unwrap_or_default()))?;
+            input.io(output).line(&reporter.report(user.as_str().unwrap_or_default()));
             Ok(0)
         })
     }
@@ -957,7 +957,7 @@ Concurrent requests may execute the same command object. Keep shared fields thre
 
 ## Writing command output {#writing-command-output}
 
-Use `input.io(output)` to borrow the current command context. `line`, `info`, `comment`, `question`, `warn`, `error`, `alert` and `new_line(count)` write through the same output. `info` writes a green message; `output_components()` retains the existing information/warning/error component layout. Output errors remain available through `ConsoleError::source`.
+Use `input.io(output)` for command I/O. Write results to stdout with `line` and status messages to stderr with `info`. Both return `()`. Other helpers include `comment`, `question`, `warn`, `error`, `alert` and `new_line(count)`. Use `output_components()` for styled components. Inspect output failures through `ConsoleError::source`.
 
 ```rust
 use openrust::{
@@ -1028,7 +1028,7 @@ pub fn register_styled() -> Result<(), ConsoleError> {
 
 ## Interactive questions {#interactive-questions}
 
-Use asynchronous command I/O to ask for text, confirmation, hidden text, and completion. `confirm` defaults to false; `OutputStyle::confirm` defaults to true.
+Use asynchronous command I/O for text, confirmation, hidden input and completion. Specify `.default(false)` to decline when the command cannot prompt. Without a default, a non-interactive confirmation returns `PromptError::NonInteractive`.
 
 ```rust
 use openrust::{
@@ -1041,7 +1041,7 @@ fn register_questions() -> Result<(), ConsoleError> {
         Box::pin(async move {
             let mut io = input.io(output);
             let name = io.ask_with("Name", Some("Guest")).await?;
-            let proceed = io.confirm("Continue").await?;
+            let proceed = io.confirm("Continue").default(false).await?;
             let token = io.secret("Token").await?;
             let color = io.anticipate("Color", CompletionCallback::values(vec!["blue".into(), "green".into()]), Some("blue")).await?;
             io.line(&serde_json::json!({"name": name, "proceed": proceed, "token_present": token.is_some(), "color": color}).to_string());
@@ -1880,7 +1880,7 @@ fn register_style_helpers() -> Result<(), ConsoleError> {
 
 `ask` and `ask_with` return `Option<String>`. `ask_with_validator` returns the validator’s complete JSON result. `ask_hidden` returns hidden text; `ask_hidden_with` also retains a structured validator result. The example uses the token without printing it.
 
-`OutputStyle::confirm` defaults to `true`; the command-level `CommandIo::confirm` defaults to `false`. Both have `confirm_with` for an explicit default. Style `choice_with` resolves a matching default value to its choice key; `choice_pairs_with` preserves named keys. The final boolean enables multiselect.
+`OutputStyle::confirm` defaults to `true`. Set an explicit default with `confirm_with` on either style or command I/O. Style `choice_with` resolves a matching default value to its choice key; `choice_pairs_with` preserves named keys. The final boolean enables multiselect.
 
 A non-null noninteractive default runs the validator. A null default returns null without calling it. Validation errors follow the existing retry rules; `ConsoleError::from_runtime_source` explicitly marks an error that must stop immediately. Create a `Question` and call `ask_question` when configuring attempt limits, completion or timeout.
 

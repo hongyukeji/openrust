@@ -158,3 +158,11 @@
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test queue -- --test-threads=1 --nocapture
 ```
+
+### Artisan 三语示例
+
+在隔离源码中执行，需安装 Rust 1.99.0 的 rustfmt 组件。每种语言读取 85 个示例并在根应用运行 85 项消费者测试。[断言模板](acceptance/tests/tutorials/artisan/)按章节划分，`// snippet` 后依次是文档锚点和当前章节内从零开始的 Rust 代码块序号。非交互复验时不设置 `FORMAL_PROMPT_TTY`、`FORMAL_QUESTIONS_TTY` 和 `FORMAL_CHOICES_TTY`。这三个变量用于单独验证终端输入。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test tutorials -- artisan --exact --nocapture
+```

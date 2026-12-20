@@ -148,7 +148,7 @@ pub fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str
     let tests = tests.canonicalize().unwrap();
     assert!(tests.starts_with(source));
     let mut targets = Vec::new();
-    let mut command = Command::new(env!("CARGO"));
+    let mut command = cargo();
     command
         .current_dir(source)
         .args(["test", "--locked", "--no-fail-fast", "-p", package]);
@@ -177,6 +177,8 @@ pub fn cargo() -> Command {
         "CARGO_PKG_VERSION_MAJOR",
         "CARGO_PKG_VERSION_MINOR",
         "CARGO_PKG_VERSION_PATCH",
+        // 正式版也是 Some("")，与直接运行 Cargo 时的 None 不同。
+        "CARGO_PKG_VERSION_PRE",
     ] {
         command.env_remove(name);
     }
