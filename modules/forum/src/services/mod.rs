@@ -122,6 +122,19 @@ pub(crate) async fn moderate(
             }
             Values::new().set("board_id", target)
         }
+        "pin" | "feature" => {
+            policies::require_moderator(user, current).await?;
+            let enabled = input.values["enabled"]
+                .as_bool()
+                .ok_or_else(|| openrust::abort(422))?;
+            let flag = if action == "pin" {
+                "pinned"
+            } else {
+                "featured"
+            };
+            query = query.r#where(flag, "=", !enabled);
+            Values::new().set(flag, enabled)
+        }
         "lock" | "unlock" => {
             policies::require_moderator(user, current).await?;
             Values::new().set("state", if action == "lock" { "locked" } else { "open" })

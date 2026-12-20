@@ -10,7 +10,7 @@
 
 ## 浏览版块与主题 {#reading}
 
-升级已有论坛后先执行 `./artisan module:migrate Forum --force`，既有版块默认不锁定。打开 `/forum` 浏览分区，进入 `/forum/boards/{board}` 查看子版和主题，在 `/forum/topics/{topic}` 阅读正文和回复。无需 JavaScript。子版按排序值和编号每页 30 个，主题按编号倒序每页 20 条，回复按楼层每页 30 条。使用页面上的翻页链接继续。
+升级已有论坛后先执行 `./artisan module:migrate Forum --force`，既有版块默认不锁定。打开 `/forum` 浏览分区，进入 `/forum/boards/{board}` 查看子版和主题，在 `/forum/topics/{topic}` 阅读正文和回复。无需 JavaScript。子版按排序值和编号每页 30 个，主题每页 20 条，置顶在前，各组按编号倒序，回复按楼层每页 30 条。使用页面上的翻页链接继续。
 
 访客只能阅读整条路径均为 `public` 的内容。路径中包含 `members` 时需要登录，任何一级为 `closed` 时网页和回复接口均返回 404。移动版块会改变访问范围。版主授权仍以实际版块为准。
 
@@ -27,3 +27,9 @@
 在 `/admin/forum-reports` 使用理由搜索，按举报时的版块、主题或进度筛选。版主需要当前版块授权、`forum.report.view_any` 和 `forum.report.view`，举报人和原作者不能处理自己的案件。迁版后由新版块的版主负责。
 
 按职责分配 `forum.report.accept`、`refer`、`dismiss`、`close_topic`、`close_reply`（后四项也使用 `forum.report.` 前缀）。受理后转处置，或在结案前驳回。每步提交当前版本和 `decision`。锁帖结案另需 `forum.moderation` 的列表、查看和锁帖权限，隐藏回复结案另需 `forum.reply` 的列表、查看和隐藏权限。目标版本变化时结案返回 409，请复核后处理。结案保留处理人、说明、结果和时间。
+
+## 置顶、精华与搜索 {#highlights}
+
+版主工作台 `/admin/forum-moderation` 可按作者、锁帖状态、置顶和精华筛选。向有本版权限的版主分别授予 `forum.moderation.pin`、`forum.moderation.feature`。选择主题后设置相应开关，支持批量操作。调用动作 API 时传入 `enabled` 布尔值和当前记录版本。重复设置同一状态或版本过期返回 409。
+
+版块内搜索会查询标题、正文和可见楼层，支持中文和最多 100 个字符的字面子串。`%` 和 `_` 按普通字符匹配。勾选“精华”可进一步缩小结果。例如 `/forum/boards/7?search=入门&featured=1`。跟随页面链接翻页可保留筛选条件。

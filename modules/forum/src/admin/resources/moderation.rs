@@ -5,6 +5,9 @@ pub(super) struct Moderation;
 pub(super) const DESTINATION: &[Field] = &[Field::new("board_id", "目标版块编号")
     .kind(FieldType::Integer)
     .writable("required|integer|min:1")];
+const SWITCH: &[Field] = &[Field::new("enabled", "启用")
+    .kind(FieldType::Boolean)
+    .writable("required|boolean")];
 pub(super) const STATE: Field = Field::new("state", "状态").filterable().options(&[
     ("draft", "草稿"),
     ("open", "讨论中"),
@@ -27,6 +30,19 @@ impl Resource for Moderation {
             .filterable(),
         Field::new("title", "标题"),
         STATE,
+        Field::new("pinned", "置顶")
+            .kind(FieldType::Boolean)
+            .filterable(),
+        Field::new("featured", "精华")
+            .kind(FieldType::Boolean)
+            .filterable(),
+        Field::new("author_id", "作者编号")
+            .kind(FieldType::Integer)
+            .filterable(),
+        Field::new("reply_count", "已分配楼层")
+            .kind(FieldType::Integer)
+            .sortable(),
+        Field::new("last_reply_at", "最后回复时间").sortable(),
         Field::new("content", "正文").kind(FieldType::Textarea),
     ];
     const ACTIONS: &'static [Action] = &[
@@ -43,13 +59,25 @@ impl Resource for Moderation {
             handle: |q, i| Box::pin(crate::services::moderate(q, i, "unlock")),
         },
         Action {
+            name: "pin",
+            label: "设置置顶",
+            fields: SWITCH,
+            handle: |q, i| Box::pin(crate::services::moderate(q, i, "pin")),
+        },
+        Action {
+            name: "feature",
+            label: "设置精华",
+            fields: SWITCH,
+            handle: |q, i| Box::pin(crate::services::moderate(q, i, "feature")),
+        },
+        Action {
             name: "move",
             label: "移动",
             fields: DESTINATION,
             handle: |q, i| Box::pin(crate::services::moderate(q, i, "move")),
         },
     ];
-    const BULK_ACTIONS: &'static [&'static str] = &["lock", "unlock", "move"];
+    const BULK_ACTIONS: &'static [&'static str] = &["lock", "unlock", "move", "pin", "feature"];
     const ACTION_STATES: &'static [ActionState] = &[
         ActionState {
             action: "lock",

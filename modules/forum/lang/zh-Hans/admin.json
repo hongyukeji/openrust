@@ -75,7 +75,12 @@
       "title": "标题",
       "content": "正文",
       "board_id": "版块编号",
-      "state": "状态"
+      "state": "状态",
+      "pinned": "置顶",
+      "featured": "精华",
+      "author_id": "作者编号",
+      "reply_count": "已分配楼层",
+      "last_reply_at": "最后回复时间"
     },
     "options": {
       "state": {
@@ -95,6 +100,18 @@
         "label": "移动",
         "fields": {
           "board_id": "目标版块编号"
+        }
+      },
+      "pin": {
+        "label": "设置置顶",
+        "fields": {
+          "enabled": "启用"
+        }
+      },
+      "feature": {
+        "label": "设置精华",
+        "fields": {
+          "enabled": "启用"
         }
       }
     }

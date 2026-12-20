@@ -10,7 +10,7 @@ Use `forum-boards` to manage the board tree. Grant `forum.board.assign` and `for
 
 ## Browse boards and topics {#reading}
 
-Run `./artisan module:migrate Forum --force` after upgrading an existing forum. Existing boards start unlocked. Open `/forum` to browse sections, `/forum/boards/{board}` for child boards and topics, and `/forum/topics/{topic}` to read a thread. These pages work without JavaScript. Follow the page links to see more boards (30 per page by position and ID), topics (20 per page by descending ID), and replies (30 per page by floor number).
+Run `./artisan module:migrate Forum --force` after upgrading an existing forum. Existing boards start unlocked. Open `/forum` to browse sections, `/forum/boards/{board}` for child boards and topics, and `/forum/topics/{topic}` to read a thread. These pages work without JavaScript. Follow the page links to see more boards (30 per page by position and ID), topics (20 per page, pinned first and descending ID within each group), and replies (30 per page by floor number).
 
 Guests can read a thread only when the board and every ancestor are `public`. A `members` board anywhere on that path requires sign-in. A `closed` board on the path makes both the pages and replies endpoint return 404. Moving a board changes its audience. Moderator grants stay local to each board.
 
@@ -27,3 +27,9 @@ After upgrading, run `./artisan module:migrate Forum --force`. Signed-in members
 Open `/admin/forum-reports` to search reasons or filter by the original board, topic or progress. Reviewers need a moderator grant on the current board, `forum.report.view_any` and `forum.report.view`. Neither the reporter nor the author can review their own case. After a move only moderators of the destination board can handle it.
 
 Grant actions under `forum.report.` individually. Use `accept` then `refer`, or `dismiss` before closure. Each action takes the current record version and a `decision`. Closing with `close_topic` requires the list, view and lock abilities under `forum.moderation`. Closing with `close_reply` requires the list, view and hide abilities under `forum.reply`. If the target version changed, closure returns 409. Review the current content before proceeding. The case records the final reviewer, decision, outcome and time.
+
+## Pin, feature and search topics {#highlights}
+
+At `/admin/forum-moderation`, filter topics by author, lock status, pin or featured status. Grant `forum.moderation.pin` and `forum.moderation.feature` separately to board moderators. Select one or more topics to toggle the corresponding flag. The action API expects an `enabled` boolean and the current record versions. A stale version or an unchanged flag returns 409.
+
+Board search matches literal substrings of up to 100 characters in titles, bodies and visible replies. It accepts Chinese text and treats `%` and `_` literally. Select Featured to narrow the results. Try `/forum/boards/7?search=Rust&featured=1`. Follow the page links to keep the filters.

@@ -10,7 +10,7 @@
 
 ## 瀏覽版塊與主題 {#reading}
 
-升級既有論壇後先執行 `./artisan module:migrate Forum --force`，既有版塊預設不鎖定。開啟 `/forum` 瀏覽分區，進入 `/forum/boards/{board}` 查看子版和主題，在 `/forum/topics/{topic}` 閱讀正文與回覆。無需 JavaScript。子版按排序值與編號每頁 30 個，主題按編號倒序每頁 20 則，回覆按樓層每頁 30 則。使用頁面上的換頁連結繼續。
+升級既有論壇後先執行 `./artisan module:migrate Forum --force`，既有版塊預設不鎖定。開啟 `/forum` 瀏覽分區，進入 `/forum/boards/{board}` 查看子版和主題，在 `/forum/topics/{topic}` 閱讀正文與回覆。無需 JavaScript。子版按排序值與編號每頁 30 個，主題每頁 20 則，置頂在前，各組按編號倒序，回覆按樓層每頁 30 則。使用頁面上的換頁連結繼續。
 
 訪客只能閱讀整條路徑皆為 `public` 的內容。路徑中包含 `members` 時需要登入，任何一級為 `closed` 時網頁與回覆介面皆回傳 404。移動版塊會改變存取範圍。版主授權仍以實際版塊為準。
 
@@ -27,3 +27,9 @@
 在 `/admin/forum-reports` 使用理由搜尋，按檢舉時的版塊、主題或進度篩選。版主需要目前版塊授權、`forum.report.view_any` 和 `forum.report.view`，檢舉人和原作者不能處理自己的案件。移動主題後由新版塊的版主負責。
 
 按職責分配 `forum.report.accept`、`refer`、`dismiss`、`close_topic`、`close_reply`（後四項也使用 `forum.report.` 前綴）。受理後轉處置，或在結案前駁回。每步提交目前版本和 `decision`。鎖文結案另需 `forum.moderation` 的列表、查看和鎖文權限，隱藏回覆結案另需 `forum.reply` 的列表、查看和隱藏權限。目標版本改變時結案回傳 409，請複核後處理。結案保留處理人、說明、結果和時間。
+
+## 置頂、精華與搜尋 {#highlights}
+
+版主工作台 `/admin/forum-moderation` 可按作者、鎖文狀態、置頂和精華篩選。向有本版權限的版主分別授予 `forum.moderation.pin`、`forum.moderation.feature`。選擇主題後設定相應開關，支援批次操作。呼叫動作 API 時傳入 `enabled` 布林值和目前紀錄版本。重複設定相同狀態或版本過期回傳 409。
+
+版塊內搜尋會查詢標題、內文和可見樓層，支援中文和最多 100 個字元的字面子字串。`%` 和 `_` 按一般字元比對。勾選「精華」可進一步縮小結果。例如 `/forum/boards/7?search=入門&featured=1`。使用頁面連結換頁可保留篩選條件。

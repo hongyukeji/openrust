@@ -75,7 +75,12 @@
       "title": "標題",
       "content": "內文",
       "board_id": "版面編號",
-      "state": "狀態"
+      "state": "狀態",
+      "pinned": "置頂",
+      "featured": "精華",
+      "author_id": "作者編號",
+      "reply_count": "已分配樓層",
+      "last_reply_at": "最後回覆時間"
     },
     "options": {
       "state": {
@@ -95,6 +100,18 @@
         "label": "移動",
         "fields": {
           "board_id": "目標版面編號"
+        }
+      },
+      "pin": {
+        "label": "設定置頂",
+        "fields": {
+          "enabled": "啟用"
+        }
+      },
+      "feature": {
+        "label": "設定精華",
+        "fields": {
+          "enabled": "啟用"
         }
       }
     }

@@ -37,8 +37,24 @@ pub(crate) async fn path(
 fn labels() -> Result<Value, HttpError> {
     let mut data = json!({});
     for name in [
-        "home", "boards", "threads", "locked", "empty", "more", "replies", "previous", "quote",
-        "first", "report", "reason", "received",
+        "home",
+        "boards",
+        "threads",
+        "locked",
+        "empty",
+        "more",
+        "replies",
+        "previous",
+        "quote",
+        "first",
+        "report",
+        "reason",
+        "received",
+        "featured",
+        "pinned",
+        "search",
+        "find",
+        "no_topics",
     ] {
         data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
     }
@@ -49,7 +65,7 @@ pub(crate) async fn browse(
     board: i64,
     member: bool,
     page: u32,
-    before: i64,
+    filter: directory::Filter,
 ) -> Result<Value, HttpError> {
     let (trail, locked) = path(board, member, false).await?;
     let children = directory::children(board, member, (u64::from(page) - 1) * 30).await?;
@@ -58,24 +74,35 @@ pub(crate) async fn browse(
         "id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"locked":row.try_get::<bool>("locked")?
     }))).collect::<Result<Vec<_>,HttpError>>()?;
     let mut topics = Vec::new();
-    let mut next = 0;
+    let mut next = String::new();
     if board != 0 {
-        let rows = directory::topics(board, member, before).await?;
+        let rows = directory::topics(board, member, &filter).await?;
         for row in rows.iter().take(20) {
             topics.push(
                 json!({"id":row.try_get::<i64>("id")?,"title":row.try_get::<String>("title")?,
+                "pinned":row.try_get::<bool>("pinned")?,"featured":row.try_get::<bool>("featured")?,
                 "locked":row.try_get::<String>("state")?=="locked"}),
             );
         }
         if rows.len() > 20 {
-            next = rows[19].try_get::<i64>("id")?;
+            let mut args = json!({"before":rows[19].try_get::<i64>("id")?});
+            if rows[19].try_get::<bool>("pinned")? {
+                args["pinned"] = 1.into();
+            }
+            if filter.featured {
+                args["featured"] = 1.into();
+            }
+            if !filter.search.is_empty() {
+                args["search"] = filter.search.clone().into();
+            }
+            next = openrust::support::Arr::query(&args).map_err(|_| openrust::abort(422))?;
         }
     }
     let labels = labels()?;
     let heading = trail.last().map(|b| &b["name"]).unwrap_or(&labels["home"]);
     Ok(
         json!({"labels":labels,"trail":trail,"heading":heading,"board":board,"locked":locked,
-        "boards":boards,"topics":topics,"none":topics.is_empty()&&boards.is_empty(),"previous":page-1,"more":more,"nextPage":u64::from(page)+1,"next":next}),
+        "boards":boards,"topics":topics,"search":filter.search,"featured":filter.featured,"no_topics":topics.is_empty(),"none":board==0&&boards.is_empty(),"previous":page-1,"more":more,"nextPage":u64::from(page)+1,"next":next}),
     )
 }
 
@@ -97,6 +124,6 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
     Ok(
         json!({"labels":labels()?,"trail":trail,"id":id,"heading":row.try_get::<String>("title")?,
         "content":row.try_get::<String>("content")?,"locked":locked||row.try_get::<String>("state")?=="locked",
-        "signed_in":member,"reportable":member && reader!=Some(row.try_get::<i64>("author_id")?),"replies":items,"next":next,"after":after}),
+        "pinned":row.try_get::<bool>("pinned")?,"featured":row.try_get::<bool>("featured")?,"signed_in":member,"reportable":member && reader!=Some(row.try_get::<i64>("author_id")?),"replies":items,"next":next,"after":after}),
     )
 }

@@ -1,6 +1,8 @@
 @include('forum::header')
 <main>
     @if ($reported)<p role="status">{{ $labels['received'] }}</p>@endif
+    @if ($pinned)<small>{{ $labels['pinned'] }}</small>@endif
+    @if ($featured)<small>{{ $labels['featured'] }}</small>@endif
     <article>
         <p>{{ $content }}</p>
         @if ($reportable)

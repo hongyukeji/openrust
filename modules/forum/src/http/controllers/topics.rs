@@ -15,6 +15,32 @@ fn cursor(request: &Request, key: &str) -> Result<i64, HttpError> {
     }
 }
 
+fn filter(request: &Request) -> Result<crate::repositories::directory::Filter, HttpError> {
+    let invalid = || openrust::abort(422);
+    let flag = |name: &str| -> Result<bool, HttpError> {
+        match request.query(Some(name))? {
+            None => Ok(false),
+            Some(value) if value == "1" => Ok(true),
+            Some(value) if value == "0" => Ok(false),
+            _ => Err(invalid().into()),
+        }
+    };
+    let search = request.query_or("search", "")?;
+    let search = search
+        .as_str()
+        .filter(|s| s.chars().count() <= 100 && !s.chars().any(char::is_control))
+        .ok_or_else(invalid)?;
+    if request.uri().query().is_some_and(|q| q.contains("%00")) {
+        return Err(invalid().into());
+    }
+    Ok(crate::repositories::directory::Filter {
+        before: cursor(request, "before")?,
+        pinned: flag("pinned")?,
+        featured: flag("featured")?,
+        search: search.trim().to_owned(),
+    })
+}
+
 pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let member = openrust::auth::user_id(request).await?.is_some();
@@ -34,7 +60,7 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         } else {
             1
         };
-        let data = directory::browse(board, member, page, cursor(request, "before")?).await?;
+        let data = directory::browse(board, member, page, filter(request)?).await?;
         Ok(Response::view(
             StatusCode::OK,
             view("forum::index", data),

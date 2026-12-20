@@ -328,7 +328,9 @@ fn verify(driver: &'static str) {
         &mut admin,
         "Moderators",
         "forum.moderation",
-        &["view_any", "view", "lock", "unlock", "move", "export"],
+        &[
+            "view_any", "view", "lock", "unlock", "move", "export", "pin", "feature",
+        ],
         &[2, 3],
     );
     grant(
@@ -570,6 +572,10 @@ fn verify(driver: &'static str) {
     host.db.fixture_write(&format!(
         "INSERT INTO forum_topics(id,board_id,author_id,title,kind,content,state) VALUES {topics}"
     ));
+    host.db
+        .fixture_write("UPDATE forum_topics SET content='中文检索 & Rust' WHERE board_id=1000");
+    host.db
+        .fixture_write("UPDATE forum_topics SET content='中文检索 & Rust %_!' WHERE id=1001");
     let replies = (1..=32)
         .map(|i| {
             format!(
@@ -580,6 +586,12 @@ fn verify(driver: &'static str) {
         .collect::<Vec<_>>()
         .join(",");
     host.db.fixture_write(&format!("INSERT INTO forum_replies(topic_id,author_id,floor,request_id,content,created_at,state) VALUES {replies}"));
+    host.db.fixture_write(
+        "UPDATE forum_replies SET content='隐藏线索' WHERE topic_id=1001 AND floor=2",
+    );
+    host.db.fixture_write(
+        "UPDATE forum_replies SET content='可见线索' WHERE topic_id=1001 AND floor=3",
+    );
     assert!(
         run(
             Command::new("node")
@@ -596,6 +608,28 @@ fn verify(driver: &'static str) {
         host.db
             .column("SELECT state FROM forum_reports ORDER BY id"),
         ["topic_locked", "reply_hidden", "dismissed", "dismissed"]
+    );
+    let highlights = "2026_12_21_020009_add_forum_topic_highlights";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{highlights}')"));
+    host.artisan(
+        &binary,
+        &[
+            "migrate:rollback",
+            "--force",
+            &format!("--step={}", steps[0]),
+            &format!("--path=modules/forum/database/migrations/{highlights}.rs"),
+        ],
+    );
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM migrations WHERE migration='{highlights}'"
+        )),
+        ["0"]
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT title FROM forum_topics WHERE id=1001"),
+        ["Topic 1"]
     );
     let report = "2026_12_21_020008_create_forum_reports";
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{report}')"));
@@ -642,6 +676,11 @@ fn verify(driver: &'static str) {
     for _ in 0..2 {
         host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
     }
+    assert_eq!(
+        host.db
+            .column("SELECT title FROM forum_topics WHERE id=1001 AND NOT pinned AND NOT featured"),
+        ["Topic 1"]
+    );
     assert_eq!(
         host.db
             .column("SELECT name FROM forum_boards WHERE NOT locked AND id=99000"),

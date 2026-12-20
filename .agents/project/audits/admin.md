@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-02.01、02、12 置顶、精华与搜索 {#forum-highlights}
+
+基线 `02e0f903c` 加本批。对照 [Flarum Sticky 注册](https://github.com/flarum/sticky/blob/master/extend.php)与 [Discourse 主题查询](https://github.com/discourse/discourse/blob/main/lib/topic_query.rb)，复用 Admin 版主动作与批量版本检查、Forum 当前用户可读范围和 Blog 的字面子串转义规则。更新执行 `./artisan module:migrate Forum --force`，新增置顶与精华标志和版块排序索引。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各两个 HTTP 进程，另两条夹具保护，5 项通过。三库回滚列和索引后保留标题，重新安装两标志默认关闭。
+- 01 其他版主操作 404、作者 403。本版版主批量置顶 20 条较早主题，按置顶和编号倒序取首页，第二页仍出现编号更新的普通主题。02 加精华、前后台组合筛选和主题标记可见，重复启用或旧版请求 409，取消置顶、精华后精华列表为空。12 Chromium 搜索“中文检索 & Rust”跨页保留条件，未公开草稿、其他版块、会员版访客及隐藏楼层均隔离。字面 `%_!`、可见回复和标题检索通过，超长输入和非法精华参数 422。
+- 嵌套验收包格式和严格 Clippy、守卫 `--final-checks`、三语内容、VitePress、根及子路径锚点与模块页桌面和窄屏均退出 0。日志 `target/tmp/admin-relations/{dev236,matrix236,nested-merged236,strict-merged236,docs236}.log`。检索范围仅限当前版块，无额外索引服务。未验大规模耗时、并发改变置顶排序时的快照一致性、真实跨机与实体设备。
+
 ## 2026-12-21 FORUM-01.12～15 论坛举报与结案 {#forum-reports}
 
 基线 `b7f46c11d` 加本批，保留 `fedec6b0f` 的会话前缀。参考 [Discourse 版主举报审核](https://meta.discourse.org/t/understanding-post-flags-in-discourse/275)与本仓 Blog 举报。复用会话、CSRF、Blade、Admin 资源、动作授权、审计及版本控制。版块和正文快照保留在 `forum_reports`，升级执行 `./artisan module:migrate Forum --force`。

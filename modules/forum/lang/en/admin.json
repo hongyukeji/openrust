@@ -75,7 +75,12 @@
       "title": "Title",
       "content": "Body",
       "board_id": "Board ID",
-      "state": "Status"
+      "state": "Status",
+      "pinned": "Pinned",
+      "featured": "Featured",
+      "author_id": "Author ID",
+      "reply_count": "Allocated floors",
+      "last_reply_at": "Last reply"
     },
     "options": {
       "state": {
@@ -95,6 +100,18 @@
         "label": "Move",
         "fields": {
           "board_id": "Destination board ID"
+        }
+      },
+      "pin": {
+        "label": "Set pin",
+        "fields": {
+          "enabled": "Enabled"
+        }
+      },
+      "feature": {
+        "label": "Set featured",
+        "fields": {
+          "enabled": "Enabled"
         }
       }
     }

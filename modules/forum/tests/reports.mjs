@@ -110,4 +110,5 @@ export async function reports({browser,errors,origin,replica,writer,reader,send,
     await decide(bob,last.id,1,'dismiss')
     assert.equal((await detail(bob,last.id)).state,'dismissed')
     console.log('Report UI, deduplication, private evidence, reauthorization, conflicting decisions and restore PASS')
+    return {alice,bob}
 }

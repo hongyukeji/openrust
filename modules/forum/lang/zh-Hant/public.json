@@ -11,5 +11,10 @@
   "quote": "引用",
   "report": "檢舉",
   "reason": "檢舉理由",
-  "received": "已收到檢舉。"
+  "received": "已收到檢舉。",
+  "pinned": "置頂",
+  "featured": "精華",
+  "search": "搜尋本版",
+  "find": "查詢",
+  "no_topics": "沒有符合條件的主題。"
 }

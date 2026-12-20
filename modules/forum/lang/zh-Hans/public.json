@@ -11,5 +11,10 @@
   "quote": "引用",
   "report": "举报",
   "reason": "举报理由",
-  "received": "已收到举报。"
+  "received": "已收到举报。",
+  "pinned": "置顶",
+  "featured": "精华",
+  "search": "搜索本版",
+  "find": "查询",
+  "no_topics": "没有符合条件的主题。"
 }

@@ -11,5 +11,10 @@
   "quote": "Reply to",
   "report": "Report",
   "reason": "Reason",
-  "received": "Report received."
+  "received": "Report received.",
+  "pinned": "Pinned",
+  "featured": "Featured",
+  "search": "Search this board",
+  "find": "Search",
+  "no_topics": "No matching topics."
 }
