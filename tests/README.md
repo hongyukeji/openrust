@@ -17,6 +17,7 @@
 
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust --test optional_features --test localization_resources --test maintenance_http
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test environment -- --test-threads=1
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo fmt --manifest-path tests/acceptance/Cargo.toml --check
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo clippy --locked --manifest-path tests/acceptance/Cargo.toml --all-targets -- -D warnings
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B tests/database/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml -- --test-threads=1

@@ -36,15 +36,11 @@
 | 文档 | `npm --prefix docs run build` 通过，包含三语内容／命令入口检查及 VitePress 构建；现有 bundle 大小提示仍存在 |
 | 格式 | 定向 rustfmt 与 git diff --check 通过 |
 
-便携夹具由 `python3 -B tests/environment_file_portable.py --prepare-only` 直接复制交付源码及同一测试文件到项目内，不伪造文件系统或锁实现；可在各系统以 `cargo +1.94.0 test --manifest-path <夹具>/Cargo.toml` 复验。Windows 本次通过锁定依赖的离线 vendor 副本克服索引连接阻塞，vendor 与临时 Cargo 清单均不提交。
-
-根应用实际初始化复验入口：在未初始化的独立源码快照上运行：
+现行验收使用[独立 Rust 套件](../../../../tests/README.md)，在未初始化的源码快照中复制实际环境编辑器、锁实现及原测试，另建应用运行安装。只生成跨平台夹具时使用[准备命令](../../../../scripts/README.md)。历史 Windows 实测使用离线 vendor 副本，不能据此推断新入口已经在 Windows 上运行。
 
 ```sh
-python3 -B tests/build_guard.py --workflow environment-file -- \
-  python3 -B tests/environment_file_acceptance.py \
-  --source target/tmp/environment-file/source \
-  --binary target/tmp/environment-file/cargo-target/debug/main
+./scripts/check --workflow environment-file --source target/tmp/environment-file/source -- \
+  cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test environment -- --test-threads=1
 ```
 
 ## 明确边界

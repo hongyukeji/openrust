@@ -1,0 +1,18 @@
+[package]
+name = "environment-file-portable"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+[workspace]
+[lib]
+name = "openrust"
+[dependencies]
+adotenv = { version = "=1.5.4", default-features = false }
+dotenvy = "=0.15.7"
+regex = "=REGEX_VERSION"
+zeroize = "=1.9.0"
+tempfile = "=3.27.0"
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["fs"] }
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem", "Win32_Security"] }

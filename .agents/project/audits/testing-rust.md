@@ -40,3 +40,9 @@
 | 4 | 框架及官方扩展共 27 个，文档 CLI 1 个 | 按包迁移并复验独立消费者和组合模式。仅平台与工程工具可在职责明确后独立管理 |
 
 本批未实测原生 Windows、Linux 和其余专项，未执行全仓全部测试。旧版本的账本命令按其对应提交保留。
+
+## 第二轮分批迁移
+
+本轮从 165 个 Python 文件起算，按各批实际删除或新增单列。上表保留首轮交接基线。
+
+- 环境文件（2 个）。macOS 隔离快照上对照旧入口和 `--test environment`，独立消费者均通过原 30 项，含多进程锁测试。两版均实跑 `install:init --extensions=grpc --without-migration --no-interaction`，核对原始变量引用、注释、单个应用密钥和锁文件。新入口每次另建应用副本。对比 `--prepare-only` 生成的清单、4 个正式模块及测试文件一致。独立清单格式、严格 Clippy 通过，Rust 1.99.0 编译该测试通过，未复验原生 Windows。参见[跨平台入口](environment-file/README.md)。

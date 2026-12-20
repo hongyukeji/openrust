@@ -71,3 +71,61 @@ pub fn run(command: &mut Command, seconds: u64) -> ExitStatus {
         thread::sleep(Duration::from_millis(20));
     }
 }
+
+/// 在守卫分配的临时目录中创建本次测试独占的工作区。只清理创建成功的目录。
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    pub fn new(name: &str) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        assert!(name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+        let root = env::temp_dir().join(format!(
+            "{}-{}-{}",
+            name,
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&root).unwrap();
+        Self(root)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// 安装器可修改清单、配置和业务源码，必须使用独立文件，不能用硬链接。
+    pub fn application(&self, source: &Path) -> PathBuf {
+        fn copy(from: &Path, to: &Path) {
+            std::fs::create_dir(to).unwrap();
+            for entry in std::fs::read_dir(from).unwrap() {
+                let entry = entry.unwrap();
+                let name = entry.file_name();
+                let text = name.to_string_lossy();
+                if matches!(text.as_ref(), ".git" | "target" | "node_modules")
+                    || (text.starts_with(".env") && text != ".env.example")
+                {
+                    continue;
+                }
+                let kind = entry.file_type().unwrap();
+                let dest = to.join(&name);
+                if kind.is_dir() {
+                    copy(&entry.path(), &dest);
+                } else if kind.is_file() {
+                    std::fs::copy(entry.path(), dest).unwrap();
+                }
+            }
+        }
+        let app = self.path().join("app");
+        assert!(!app.starts_with(source) || app.starts_with(source.join("target")));
+        copy(source, &app);
+        app
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.0) {
+            eprintln!("清理 {} 失败：{e}", self.0.display());
+        }
+    }
+}

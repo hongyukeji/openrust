@@ -19,3 +19,11 @@
 - `delivery_dependencies.py` 和 `release_app_smoke.py` 负责交付依赖和发行应用冒烟验证。
 
 应用回归和涉及多个构建组合的验收见[测试入口](../tests/README.md)。框架与扩展的回归由对应 crate 的测试目录维护。
+
+## 准备环境文件跨平台夹具
+
+先按[隔离验收](../tests/README.md)准备快照。以下命令输出可独立运行的 Cargo 项目目录，省略 `--prepare-only` 会直接运行测试并清理该目录。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo run --locked --manifest-path tests/acceptance/Cargo.toml --bin prepare-environment-file -- --prepare-only
+```

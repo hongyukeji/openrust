@@ -20,3 +20,7 @@ admin-spa = []
 [[test]]
 name = "admin_spa"
 required-features = ["admin-spa"]
+
+[[bin]]
+name = "prepare-environment-file"
+path = "../../scripts/prepare_environment_file.rs"
