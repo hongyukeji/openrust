@@ -1,0 +1,12 @@
+{
+  "sections": {
+    "label": "网站栏目",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "栏目名称",
+      "description": "简介",
+      "parent_id": "上级栏目"
+    }
+  }
+}

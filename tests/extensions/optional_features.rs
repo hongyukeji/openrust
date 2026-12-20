@@ -173,7 +173,7 @@ fn application_compiles_only_requested_drivers_and_extensions() {
     for (feature, expected) in &drivers {
         check(feature, expected);
     }
-    let presets = ["admin", "admin-api", "blog", "forum"];
+    let presets = ["admin", "admin-api", "blog", "cms", "forum"];
     for feature in presets {
         check(feature, &all);
     }
@@ -239,6 +239,7 @@ fn optional_dependencies_reach_their_real_consumers() {
         ("horizon", "redis", "openrust-horizon"),
         ("inertia", "openrust-inertia", "openrust-framework"),
         ("blog", "openrust-admin", "module-blog"),
+        ("cms", "openrust-admin", "module-cms"),
         ("forum", "openrust-admin", "module-forum"),
     ] {
         check(selection, package, owner);

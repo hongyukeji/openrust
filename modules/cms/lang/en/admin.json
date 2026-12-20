@@ -1,0 +1,12 @@
+{
+  "sections": {
+    "label": "Site sections",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "title": "Section title",
+      "description": "Description",
+      "parent_id": "Parent section"
+    }
+  }
+}

@@ -51,6 +51,9 @@ pub(super) const PACKAGES: &[&str] = &[
 mod modules;
 mod quiescence;
 
+// 业务模块可独立安装，不属于整套官方扩展预设。
+const MODULES: [&str; 3] = ["blog", "cms", "forum"];
+
 pub(super) fn features() -> impl Iterator<Item = &'static str> {
     [
         "admin-api",
@@ -74,7 +77,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.add_command(Box::new(List(CommandDefinition::new(
         clap::Command::new("install:list").about("查看官方扩展的安装与编译状态"),
     ))))?;
-    for feature in features().chain(["blog", "forum"]) {
+    for feature in features().chain(MODULES) {
         for (operation, namespace, verb) in [
             (Operation::Install, "install", "启用"),
             (Operation::Uninstall, "uninstall", "停用"),
@@ -132,7 +135,7 @@ impl Command for List {
             let selected = default_features(&manifest)?;
             let compiled = app.package_manifest().application_features();
 
-            let mut names = features().chain(["blog", "forum"]).collect::<Vec<_>>();
+            let mut names = features().chain(MODULES).collect::<Vec<_>>();
             names.sort_unstable();
             for name in names {
                 let status = match (selected.contains(name), compiled.contains(&name)) {
@@ -285,7 +288,7 @@ impl Manage {
     fn admin_next_steps(&self, feature: &str, output: &mut Output) {
         if self.operation == Operation::Install && matches!(feature, "admin" | "admin-api") {
             output.info("后台和资源框架位于 vendor/openrust-admin。依次运行 cargo build --locked、./artisan migrate、./artisan admin:user --create（已有用户请改用 ./artisan admin:user 用户编号）。\n");
-            output.info("业务开发：./artisan make:module Shop。外部服务按需配置连接和凭据。\n");
+            output.info("业务开发：./artisan make:module Catalog。外部服务按需配置连接和凭据。\n");
         }
     }
 

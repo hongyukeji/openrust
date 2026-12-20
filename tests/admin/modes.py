@@ -1,4 +1,5 @@
 """在隔离源码中重编后台各预设，验证模块单开和同一宿主的停用、恢复。"""
+import itertools
 import os
 from pathlib import Path
 import subprocess
@@ -11,7 +12,7 @@ from articles import Client
 from databases import database, replica
 
 
-RESOURCES = {"blog": "blog-articles", "forum": "forum-topics"}
+RESOURCES = {"blog": "blog-articles", "cms": "cms-sections", "forum": "forum-topics"}
 
 
 def install(root, driver='sqlite'):
@@ -42,7 +43,7 @@ def check(binary, host, features, retained, *, extra_fields=None):
         routes = artisan("route:list")
         commands = artisan("list")
         assert "/admin/v1/" not in routes and "admin:user" not in commands
-        assert not any(table.startswith(("admin_", "blog_", "forum_")) for table in sql(tables))
+        assert not any(table.startswith(("admin_", "blog_", "cms_", "forum_")) for table in sql(tables))
         with replica(binary, root, env) as port:
             for path in ("/admin", "/vendor/admin/admin.js", "/api/admin/v1/session"):
                 try:
@@ -76,9 +77,12 @@ def check(binary, host, features, retained, *, extra_fields=None):
                 assert ("blog_article_revisions" in sql(tables)) == (enabled or module in retained)
                 if module in retained:
                     assert sql("SELECT content FROM blog_article_revisions") == ["保留正文"]
+            if not enabled:
+                client.call(resource, expected=404)
             if enabled:
                 if module not in retained:
-                    draft = dict(title=module, content="保留正文", **(extra_fields or {}).get(module, {}))
+                    body = "description" if module == "cms" else "content"
+                    draft = {"title":module, body:"保留正文", **(extra_fields or {}).get(module, {})}
                     if module == "forum":
                         draft["kind"] = "discussion"
                     retained[module] = client.call(resource, "POST", draft, 201)["data"]["id"]
@@ -87,7 +91,7 @@ def check(binary, host, features, retained, *, extra_fields=None):
                     blocks = client.call(f"{resource}/{retained[module]}?blocks=1")["blocks"]
                     assert blocks[0]["items"][0][0] == "#1"
                 assert row["revision"] == 1
-                assert row["title"] == module and row["content"] == "保留正文"
+                assert row["title"] == module and row["description" if module == "cms" else "content"] == "保留正文"
             if module in retained:
                 assert sql(f"SELECT title FROM {table}") == [module]
     print(root.name, features, "PASS", flush=True)
@@ -101,7 +105,13 @@ def run():
         shared = install(root / "shared")
         retained = {}
         # 同一源码与增量目录，先装空站各模式，再对同一站点停用与恢复业务模块。
-        for mode in ["", "admin-api", "blog", "forum", "admin", "admin,blog,forum", "admin", "admin,blog,forum"]:
+        combinations = [list(c) for n in range(len(RESOURCES)+1)
+                        for c in itertools.combinations(RESOURCES, n)]
+        all_modules = ["admin", *RESOURCES]
+        # 空站覆盖所有业务组合，独立验证关闭业务模块时的纯 API。
+        matrix = [[], ["admin-api"], *combinations[1:], *[["admin", *c] for c in combinations]]
+        for features in [*matrix, ["admin"], all_modules]:
+            mode = ",".join(features)
             command = ["cargo", "build", "--locked", "-p", "openrust"]
             if mode:
                 command.extend(["--features", mode])
@@ -109,8 +119,10 @@ def run():
             subprocess.run(command, check=True)
             print("Build", mode or "default", round(perf_counter()-started, 2), "s",
                   binary.stat().st_size, "bytes", flush=True)
-            features = mode.split(",") if mode else []
-            if not retained and mode != "admin,blog,forum":
+            catalog = subprocess.check_output([binary, "artisan", "module:list"], text=True, timeout=60)
+            for module in RESOURCES:
+                assert f"{module}: 默认启用=false 已编译={str(module in features).lower()}" in catalog, catalog
+            if not retained and features != all_modules:
                 check(binary, install(root / (mode or "default")), features, {})
             else:
                 check(binary, shared, features, retained)

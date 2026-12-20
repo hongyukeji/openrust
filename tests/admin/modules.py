@@ -225,8 +225,10 @@ def make_components(root,src,call):
 
 
 def run(root, binary):
-    for file in ['Cargo.toml', 'Cargo.lock', 'vendor/openrust-admin/Cargo.toml',
-                 'modules/blog/Cargo.toml', 'modules/forum/Cargo.toml']:
+    manifest = tomllib.loads(Path('Cargo.toml').read_text())
+    manifests = [dep['path']+'/Cargo.toml' for name,dep in manifest['dependencies'].items()
+                 if name.startswith('module-')]
+    for file in ['Cargo.toml', 'Cargo.lock', 'vendor/openrust-admin/Cargo.toml', *manifests]:
         (root / file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(file, root / file)
     db = root / 'app.sqlite'
@@ -243,9 +245,11 @@ def run(root, binary):
 
     manifest = root / 'Cargo.toml'
     initial = manifest.read_bytes()
-    for feature in ['admin', 'blog', 'forum']:
+    business = {name.removeprefix('module-') for name in tomllib.loads(initial.decode())['dependencies'] if name.startswith('module-')}
+    assert {'blog','cms','forum'} <= business
+    for feature in ['admin', *sorted(business)]:
         assert feature in call('install:' + feature, '--dry-run')
-    capabilities = set(tomllib.loads(initial.decode())['features']) - {'default', 'standalone', 'blog', 'forum'}
+    capabilities = set(tomllib.loads(initial.decode())['features']) - {'default', 'standalone'} - business
     for mode in [[], ['--api-only']]:
         plan = call('install:admin', *mode, '--dry-run')
         planned = set(plan.strip().removesuffix('。').split()[-1].split('、'))
@@ -282,7 +286,13 @@ def run(root, binary):
     call('module:migrate', 'Blog', '--force')
     with sqlite3.connect(db) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        assert {'blog_articles','blog_article_revisions'} <= tables and not tables.intersection({'admin_roles', 'users', 'forum_topics'}), tables
+        assert {'blog_articles','blog_article_revisions'} <= tables and not tables.intersection({'admin_roles', 'users', 'forum_topics', 'cms_sections'}), tables
+    if 'cms: 默认启用=false 已编译=true' in modules:
+        for _ in range(2):
+            call('module:migrate', 'Cms', '--force')
+        with sqlite3.connect(db) as connection:
+            tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            assert 'cms_sections' in tables and not tables.intersection({'admin_roles','users','forum_topics'}), tables
     call('module:migrate', 'Forum', '--force')
     call('module:migrate', 'Blog', '--force')
     if '--compile' in sys.argv:

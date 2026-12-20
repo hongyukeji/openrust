@@ -1,0 +1,12 @@
+{
+  "sections": {
+    "label": "網站欄目",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "title": "欄目名稱",
+      "description": "簡介",
+      "parent_id": "上級欄目"
+    }
+  }
+}

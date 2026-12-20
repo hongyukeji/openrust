@@ -103,6 +103,7 @@ admin-api = [
 ]
 admin = ["admin-api", "openrust-admin/ui"]
 admin-excel = ["openrust-admin?/excel"]
+cms = ["admin-api", "dep:module-cms"]
 blog = ["admin-api", "dep:module-blog"]
 forum = ["admin-api", "dep:module-forum"]
 settings = ["dep:openrust-settings", "openrust-admin?/settings"]
@@ -128,6 +129,7 @@ telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "openrust-ad
 
 [dependencies]
 openrust-admin = { path = "vendor/openrust-admin", optional = true, default-features = false }
+module-cms = { path = "modules/cms", optional = true }
 module-blog = { path = "modules/blog", optional = true }
 module-forum = { path = "modules/forum", optional = true }
 openrust-sms = { path = "vendor/openrust-sms", optional = true }

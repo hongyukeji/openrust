@@ -365,11 +365,14 @@ def check_children(client,peer,sql):
     print('HasMany identity, ordering, dependent rules and atomic rollback PASS',flush=True)
 
 
-def check_tree_order(client,peer,sql):
-    resource='blog-categories'
+def check_tree_order(client, peer, sql, resource='blog-categories'):
+    table, owner, label, ability = {
+        'blog-categories': ('blog_categories', 'author_id', 'name', 'blog.category.update'),
+        'cms-sections': ('cms_sections', 'owner_id', 'title', 'cms.section.update'),
+    }[resource]
     endpoint=resource+'/reorder'
     def create(name,parent=0):
-        return client.call(resource,'POST',dict(name=name,parent_id=parent),201)['data']['id']
+        return client.call(resource,'POST',{label: name, 'parent_id': parent},201)['data']['id']
     parent=create('Order')
     first,second,third=[create('Node '+i,parent) for i in 'ABC']
     def snapshot():
@@ -384,25 +387,25 @@ def check_tree_order(client,peer,sql):
     client.call(endpoint,'POST',dict(body,position=99),422)
     client.call(endpoint,'POST',payload([first,second]),409)
     client.call(endpoint,'POST',payload([first,second,parent]),409)
-    sql("INSERT INTO blog_categories(author_id,name,parent_id) VALUES(2,'Hidden order',"+str(parent)+")")
-    hidden=int(sql("SELECT id FROM blog_categories WHERE name='Hidden order'")[0])
+    sql(f"INSERT INTO {table}({owner},{label},parent_id) VALUES(2,'Hidden order',{parent})")
+    hidden=int(sql(f"SELECT id FROM {table} WHERE {label}='Hidden order'")[0])
     peer.call(endpoint,'POST',payload([first,second,hidden]),409)
     assert snapshot()==[(i,1) for i in baseline]
     role,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
-    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='blog.category.update'")
+    sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{ability}'")
     peer.call(endpoint,'POST',body,403)
-    sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'blog.category.update')")
+    sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     win=race_updates(client,peer,endpoint,[body,payload([second,first,third])],200,'POST')
     assert snapshot()==[(i,2) for i in win['ids']]
     peer.call(endpoint,'POST',body,409)
-    assert sql(f'SELECT revision FROM blog_categories WHERE id={hidden}')==['1']
+    assert sql(f'SELECT revision FROM {table} WHERE id={hidden}')==['1']
     fourth=create('Additional',parent)
     client.call(endpoint,'POST',payload(baseline,2),409)
     assert snapshot()==[(i,2) for i in win['ids']]+[(fourth,1)]
-    sql(f'DELETE FROM blog_categories WHERE id={hidden}')
+    sql(f'DELETE FROM {table} WHERE id={hidden}')
     for i in baseline+[fourth,parent]:
         client.call(f'{resource}/{i}','DELETE',dict(versions={str(i):2 if i in baseline else 1}))
-    print('Sibling reorder, permissions, exact sets, stale and competing submissions PASS',flush=True)
+    print(resource, 'Sibling reorder, permissions, exact sets, stale and competing submissions PASS',flush=True)
 
 
 def check_selects(client,peer,sql,driver):
@@ -1858,6 +1861,8 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             check_child_limits(client,peer,sql)
             check_children(client,peer,sql)
             check_tree_order(client,peer,sql)
+            if 'cms_sections' in sql(tables):
+                check_tree_order(client,peer,sql,'cms-sections')
             check_selects(client,peer,sql,driver)
             check_draft_history(client,peer,sql)
             check_search_columns(client,peer,sql)
