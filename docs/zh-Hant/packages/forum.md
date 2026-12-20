@@ -73,3 +73,9 @@
 - `FORUM_REVIEW_TERMS` 預設為空。用英文逗號分隔最多 100 個字面關鍵詞，每個最多 256 位元組。比對忽略大小寫，即使版面允許直接發佈，符合條件仍須審核。
 
 限流使用框架設定的快取。多副本需要共用支援原子鎖的儲存空間。預留額度時快取出錯回傳 503，清空計數會重設額度。
+
+## 非同步執行版主決定 {#queued-review}
+
+主題管理 `forum-moderation` 和回覆管理 `forum-replies` 都支援 Admin 的批次動作 `approve` 和 `reject`。例如，向 `POST /api/admin/v1/forum-moderation/bulk/approve/batches` 提交 `{"ids":[11,12],"versions":{"11":2,"12":3}}`。加入佇列的是版主作出的決定，不會將內容傳送給第三方。
+
+請設定非同步佇列並執行批次遷移。使用資料庫佇列時啟動 `./artisan queue:work database --queue=default`。同步連線呼叫此端點會回傳 503。收到 202 表示已排入佇列，在相同路徑末尾加上 `/{batch}`，用 GET 查詢結果。Worker 重新檢查目前權限、版面、待審狀態與版本。已有決定、權限撤銷或內文修改都會使整批失敗。請先重新整理並複核目前內容，再作出新決定。

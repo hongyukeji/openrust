@@ -73,3 +73,9 @@
 - `FORUM_REVIEW_TERMS` 默认为空。用英文逗号分隔最多 100 个字面关键词，每个最多 256 字节。匹配忽略大小写，即使版块允许直接发布，命中后仍须审核。
 
 限流使用框架配置的缓存。多副本需要共用支持原子锁的存储。预留额度时缓存出错返回 503，清空计数会重置额度。
+
+## 异步执行版主决定 {#queued-review}
+
+主题管理 `forum-moderation` 和回复管理 `forum-replies` 都支持 Admin 的批量动作 `approve` 和 `reject`。例如，向 `POST /api/admin/v1/forum-moderation/bulk/approve/batches` 提交 `{"ids":[11,12],"versions":{"11":2,"12":3}}`。入队的是版主作出的决定，不会把内容发送给第三方。
+
+请配置异步队列并运行批次迁移。使用数据库队列时启动 `./artisan queue:work database --queue=default`。同步连接调用此接口返回 503。返回 202 表示已排队，在同一路径末尾加上 `/{batch}`，用 GET 查询结果。Worker 重新检查当前权限、版块、待审状态与版本。有人已作出决定、权限撤销或正文修改，都会使整批失败。请先刷新并复核当前内容，再作出新决定。

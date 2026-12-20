@@ -61,7 +61,8 @@ impl Resource for Replies {
             handle: |q, i| Box::pin(crate::services::replies::moderate(q, i, "visible")),
         },
     ];
-    const BULK_ACTIONS: &'static [&'static str] = &["hide", "show_reply"];
+    const BULK_ACTIONS: &'static [&'static str] = &["hide", "show_reply", "approve", "reject"];
+    const QUEUED_ACTIONS: &'static [&'static str] = &["approve", "reject"];
     const ACTION_STATES: &'static [ActionState] = &[
         ActionState {
             action: "approve",

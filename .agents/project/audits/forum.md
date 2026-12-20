@@ -84,7 +84,7 @@
 | --- | --- | --- | --- |
 | FORUM-03.01 | 发帖限流 | 功能通过 | [`3d9dc7ad3` 实测](admin.md#forum-review) |
 | FORUM-03.02 | 反垃圾策略 | 功能通过 | [`3d9dc7ad3` 实测](admin.md#forum-review) |
-| FORUM-03.03 | 异步审核与人工冲突 | 待开发 | 待实现后验证。 |
+| FORUM-03.03 | 异步审核与人工冲突 | 开发中 | [数据库 Worker 与人工决定冲突](admin.md#forum-review-queue)通过。内容审核扩展的异步结果还需验证。 |
 
 ### [FORUM-03 B10 · 违规与申诉](../plans/forum.md#forum-03-04)
 

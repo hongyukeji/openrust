@@ -124,8 +124,10 @@ impl Resource for Moderation {
             handle: |q, i| Box::pin(crate::services::moderate(q, i, "move")),
         },
     ];
-    const BULK_ACTIONS: &'static [&'static str] =
-        &["lock", "unlock", "move", "pin", "feature", "recount"];
+    const BULK_ACTIONS: &'static [&'static str] = &[
+        "lock", "unlock", "move", "pin", "feature", "recount", "approve", "reject",
+    ];
+    const QUEUED_ACTIONS: &'static [&'static str] = &["approve", "reject"];
     const ACTION_STATES: &'static [ActionState] = &[
         ActionState {
             action: "approve",

@@ -73,3 +73,9 @@ Set these values in the application environment. To customize the configuration,
 - `FORUM_REVIEW_TERMS` defaults to empty. Separate up to 100 literal phrases with commas. Each phrase can take up to 256 bytes. Matching ignores case. A match requests review even on a board with automatic publishing.
 
 The rate limiter uses the configured cache. Replicas need a common store with atomic locks to enforce a shared limit. Cache failures during reservation return 503. Clearing counters resets the allowance.
+
+## Queue moderator decisions {#queued-review}
+
+Use the standard Admin batch endpoints on `forum-moderation` and `forum-replies`. Choose `approve` or `reject`. For example, send `{"ids":[11,12],"versions":{"11":2,"12":3}}` to `POST /api/admin/v1/forum-moderation/bulk/approve/batches`. This queues the moderator’s decision. It does not send the content to another service.
+
+Use an asynchronous queue with the batch migrations applied. With the database queue, start `./artisan queue:work database --queue=default`. The sync connection returns 503 for this endpoint. A 202 response means the job was queued. Append `/{batch}` to the same endpoint and use GET to check the result. The worker checks the current permissions, board, pending status and versions again. A stale decision, a lost permission or an intervening edit fails the whole batch. Refresh and review the current text before submitting a new decision.

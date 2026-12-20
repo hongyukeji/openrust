@@ -5,6 +5,8 @@ pub mod db;
 pub mod http;
 #[path = "admin/modes.rs"]
 pub mod modes;
+#[path = "forum/review_queue.rs"]
+mod review_queue;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
 #[path = "admin/session.rs"]
@@ -388,6 +390,12 @@ fn verify(driver: &'static str) {
         60,
     );
     assert!(!bad.success());
+    host.artisan(&binary, &["vendor:publish", "--tag=forum-config"]);
+    let published = host.root.join("config/forum.rs");
+    assert_eq!(
+        std::fs::read(&published).unwrap(),
+        std::fs::read(source().join("modules/forum/config/forum.rs")).unwrap()
+    );
     let screens = || {
         http::Server::launch(
             host.command(&binary)
@@ -721,6 +729,7 @@ fn verify(driver: &'static str) {
         ),
         ["3"]
     );
+    review_queue::verify(&host, &binary, &mut admin, &mut alice, &mut writer);
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{review}')"));
     let rollback = run(
         host.command(&binary).args([

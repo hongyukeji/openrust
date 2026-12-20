@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-03.03 版主异步决定 {#forum-review-queue}
+
+基线 `0c19f8bc0` 加本批。主题和回复复用 Admin 的 `BULK_ACTIONS`、`QUEUED_ACTIONS`、队列批次与版本锁。只登记 `approve`、`reject`，不重复实现任务队列。异步执行版主的决定与供应商异步结果分开核对。
+
+- 守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。执行 `cargo build --locked -p openrust --features admin,blog,cms,forum` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 和两项夹具保护通过。三库 `artisan vendor:publish --tag=forum-config` 后比对配置原文。
+- `tests/acceptance/tests/forum/review_queue.rs` 复用真实版主会话。同步连接 503，数据库队列返回 202。单独执行 `artisan queue:work database --queue=default --stop-when-empty --tries=1 --memory=256`。第二条先被人工拒绝后，整批通过任务失败，第一条仍待审。相反决定重复入队只有首份生效。原回复先人工通过再编辑，旧任务失败且未公开新版，新版入队通过后前台回读更新内容。撤掉版主后旧任务失败，复权后仍待审。日志中这些 FAIL 逐条检查了批次状态、正文和版本。
+- 嵌套验收格式及严格 Clippy、全仓 `--final-checks`、三语内容、VitePress 构建、根和子路径的锚点和五章宽窄屏退出 0。日志 `target/tmp/admin-relations/{dev242,matrix242,nested-merged242,strict-merged242,docs242}.log`。本批未接触供应商、未验 Redis 队列和跨主机。
+
 ## 2026-12-21 FORUM-03.01、03.02 发帖限流和反垃圾 {#forum-posting}
 
 基线 `3d9dc7ad3` 加本批。参考 [Discourse 链接阈值和关键词送审](https://meta.discourse.org/t/approving-a-new-user-posts-that-contains-links/314597)，复用 `RateLimiter::reserve` 和待审状态。默认每账号每分钟 60 次，超过 8 个 HTTP(S) 链接送审，关键词默认空。按站点调整，不是吞吐量承诺。
