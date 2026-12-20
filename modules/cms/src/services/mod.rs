@@ -1,4 +1,5 @@
 pub(crate) mod models;
+pub(crate) mod relations;
 pub(crate) mod validation;
 pub(crate) mod versions;
 

@@ -34,3 +34,26 @@ pub(crate) async fn recent(entry: i64, through: i64) -> DatabaseResult<Vec<Row>>
         .get_rows()
         .await
 }
+
+// 同一作者的草稿不能物理删除，最早的草稿可以作为修改关联顺序的稳定锁点。
+pub(crate) async fn lock_links(owner: i64) -> DatabaseResult<()> {
+    owned(owner)?
+        .select(["id"])
+        .order_by("id")
+        .lock_for_update()
+        .first_row()
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn links(owner: i64) -> DatabaseResult<Vec<Row>> {
+    owned(owner)?
+        .select(["id", "related_id"])
+        .where_not_null("related_id")
+        .get_rows()
+        .await
+}
+
+pub(crate) async fn in_section(owner: i64, id: i64) -> DatabaseResult<bool> {
+    owned(owner)?.r#where("section_id", "=", id).exists().await
+}

@@ -19,7 +19,7 @@
 |---|---|---|---|
 | CMS-01.01 | 自定义模型 | 功能通过 | [三库模型与角色](#models)验证并发同名、账号隔离、撤权、重启。 |
 | CMS-01.02 | 字段 | 功能通过 | [三类字段](#models)验证换位、追加、重复键、误删、改型和整表回滚，已保存字段一律保护。 |
-| CMS-01.03 | 关联 | 待验 | 拒越权编号、循环与悬空引用，需补正常与失败实测。 |
+| CMS-01.03 | 关联 | 功能通过 | [关联实测](#links)覆盖栏目及内容单选、反查、越权、撤权、双副本反向成环及删除竞态。 |
 | CMS-01.04 | 验证规则 | 功能通过 | [必填、联动和字符数](#rules)覆盖输入行定位、整行缺失、错误回滚及旧修订保护。 |
 | CMS-02.01 | 无限级栏目 | 功能通过 | 根、子、孙移动和重启后回读，非法父级拒绝，10,000 节点与 128 层校验通过。[实测与范围](#sections) |
 | CMS-02.02 | 排序 | 功能通过 | 浏览器拖动、键盘与刷新，三库双进程精确集合、跨父及版本冲突通过。[实测与范围](#sections) |
@@ -111,3 +111,14 @@
 - `cargo build --locked -p openrust` 分别带 `--features blog,cms,forum` 和 `--features admin,blog,cms,forum`。使用隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7。七个迁移、六张表，`artisan module:migrate Cms --force` 重跑、`migrate:rollback --force`、再迁移通过。另从上一批程序六个迁移写入模型和字段，升级、回退最后一批、重升并核对原字段保留。见 `migrate150-*.log`、`upgrade152-*.log`。
 - 三库双副本 HTTP 以授权账号创建带规则模型，拒缺必填行、缺联动来源所要求的值和超长文本。失败零主表残留，成功后改名换位和两进程抢写、撤权、重启读回通过。`drafts152-*.log`。SQLite 浏览器在 390 宽度创建模型，先拒绝未知标识再修正。简中 390、繁中 768、英文 1280 逐项验证 `rank="0"` 时 `errors.attributes` 同时指出两行缺失，第二行四字符超过三字符上限时网页显示 API 返回的 `attributes.1.field_value`，另一进程查无半条记录。修成三个字符后保存并回读。见 `ui152-sqlite.log`、[子表聚焦与关系编辑](admin.md#child-focus)。
 - 三语内容、构建、根与子路径链接、桌面和移动浏览器以及五篇模块导航见 `docs150.log`，保留大分块告警。未验真实触屏设备、跨平台发布和后续动态表单消费。当前仅支持指定的三种模型规则。父项和其他 43 个子项未据此销项。
+
+## 2026-12-20 栏目与内容关联 {#links}
+
+在 `cf446b0ad` 加本批实现的隔离源码上复核。同步协作者队列验收提交 `1687369d1` 后再跑 `--final-checks` 通过，见 `strict154.log`。macOS ARM64，守卫及日志目录同[草稿](#drafts)。以下最终命令退出 0。
+
+- `cargo test --locked -p module-cms` 5 项通过，新增 `entry_associations_are_queryable_and_cannot_form_cycles_or_dangling_references`，`cargo test --locked -p openrust-admin --tests` 62 项通过，手动预览 3 项按原设置忽略。全仓 `--final-checks` 通过，另对模块迁移运行 `rustfmt --edition 2024`，030003～030006 仅补格式。见 `package153.log`、`admin153.log`、`strict153.log`。
+- `cargo build --locked -p openrust` 带 `--features blog,cms,forum` 和 `--features admin,blog,cms,forum`。临时 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 `artisan module:migrate Cms --force` 八个迁移、六张表，重跑、`migrate:rollback --force` 与再迁移通过。见 `migrate153-*.log`。
+- 三库实际 HTTP、两进程。授权账号创建产品、案例、栏目，通过 `GET /api/admin/v1/cms-entries/{id}` 对照两个编号和标签，按 `related[related_id]` 和 `related[section_id]` 反查。修订同步保存编号。拒陌生账号编号、悬空引用、自指与三节点成环。已关联栏目删除 409，解除后可删。每库四轮互指并发均为 200 和 422，无双向环。撤销栏目授权后两旧会话无栏目字段，筛选 422，越权写入 403。首次探针将该写入误期望为 422，按字段授权契约更正探针后复测。重启后反查一致。纯 API 另验 SQLite。见 `links153-*.log`、`linksapi153-sqlite.log`。
+- 三库各八轮并发删除栏目和新建引用。SQLite 出现删除 200 与新增 422、删除 409 与新增 201 两种顺序，网络两库本轮均为删除先成功。逐库左连接查无悬空记录。见 `races153-*.log`。SQLite 另建 10,000 节点单链，5 次真实 HTTP 闭环写入均 422，耗时 49.6、44.9、45.3、44.3、46.6 毫秒，版本不变，未生成修订。见 `deep153-sqlite.log`。测试为本机开发构建，不能推算生产性能。当前校验一次读取该账号的非空关联，内存随其数量增长。
+- Chromium 390、1440 宽度选择栏目、关联内容并提交，另一进程读回，重新打开确认标签，反向成环错误定位到选择器。见 `ui153-sqlite.log`。三语内容、站点、根及子路径桌面和移动浏览器、五篇模块导航见 `docs153.log`，仍有大分块告警。
+- 限单栏目、单内容引用。未验多值模型关联、跨模块公开投影、真实触屏或最终发布组合。CMS-01 四个子项通过，父项与后续场景联验保持开放。

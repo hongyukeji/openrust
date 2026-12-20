@@ -70,6 +70,20 @@ Once saved, a draft keeps its model. To update draft 12 at revision 1, send `{"c
 
 Each save captures the model definition and field values at the time. Use `GET /cms-entries/12?blocks=1` to see the last 20 draft revisions and their model versions. Saving a draft keeps it private.
 
+## Link sections and entries {#relations}
+
+A draft can belong to one section and link to one other entry. For example, a case study can reference a product description. The pickers show records accessible to the current account. Grant `cms.section.view_any` for sections and `cms.entry.view_any` for entries.
+
+To link case study 12 at revision 2 to section 4 and product description 9, send the following to `PATCH /cms-entries/12`.
+
+```json
+{"section_id":4,"related_id":9,"versions":{"12":2}}
+```
+
+Use `GET /cms-entries/12` to read the IDs and their labels under `related`. Use `GET /cms-entries?related[related_id]=9` to find entries referencing that product or `GET /cms-entries?related[section_id]=4` to list drafts in the section.
+
+Omit a link to keep it or pass `null` to remove it. Direct and indirect self-references are rejected. Deleting a section with linked drafts returns 409. Move those drafts first.
+
 ## Create and move sections {#sections}
 
 Grant `cms.section.view_any`, `view`, `create`, `update` and `delete` as needed, prefixing each with `cms.section.`. Accounts manage only their own sections. Send the following to `POST /cms-sections`. A title is required and may contain up to 100 characters. The optional description accepts up to 500 characters.

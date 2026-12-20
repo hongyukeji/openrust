@@ -117,6 +117,7 @@ OpenRust Framework
 - **CMS-00 / P0**。保持 `vendor/openrust-admin` 为官方可选扩展。CMS 跟随 Blog 和 Forum 的 `modules/<name>` 目录，包名 `module-cms`，根 feature `cms` 选择 `admin-api` 与 `dep:module-cms`，需要内置 UI 时再加 `admin`。独立安装指三个业务模块彼此独立。复用 `module:install/enable/disable/list/migrate`，不在应用层写条件分支或新增平行安装器。默认无业务模块。各模块保留迁移前缀与表前缀、配置、三语、权限和命名路由。CMS 使用 `cms.*`、`cms_*`、后台 `cms-*`，门户和 API 预留 `/cms`、`/api/cms/v1`，不接管首页或全局 fallback。
 - **共享机制**。Admin 负责 Resource、Form、Table、Page、认证授权、组织、菜单、媒体、审计、动作和 OpenAPI。CMS 对模型声明做白名单解释，复用表单验证和关系候选，不允许运行时提交 SQL、Rust 或 Blade。字段定义持久化为有修订的结构，常用过滤列、归属、语言、URL 与上线版本可索引。发布修订不可变，草稿指针与已发布指针分离，按语言在事务内做版本检查。启用跨模块复用前先用第二个真实消费者验证。分类标签、版本、审核、SEO 的业务规则先留在所属模块。
 - **模型和字段**。参考 [Statamic 蓝图](https://statamic.dev/content-modeling/blueprints)的有序字段与独立标识，以及 [Wagtail 结构变更](https://docs.wagtail.org/en/stable/advanced_topics/streamfield_migrations.html)对重命名和存量内容的处理。复用 Admin 的 `Resource`、`HasMany` 和版本锁，定义只写 `cms_models`、`cms_model_fields`。模型标识按所有者唯一，字段标识和位置按模型唯一。已保存的标识、类型和字段编号固定，可改显示名、换位和追加。见[模型实测](../audits/cms.md#models)。
+- **内容关联**。参照 [Statamic Entries](https://statamic.dev/fieldtypes/entries) 的记录选择方式，采用 Admin `RelationSelect` 和 `Link::BelongsTo`，保持账号范围、权限和分页筛选。每条草稿有一个可空栏目和一个可空的内容引用。两者可反向筛选，不生成镜像记录或额外关系表。相反引用先协调同账号的锁顺序。当前不提供任意多值关系建模，公开投影仍随发布验收。见[关联实测](../audits/cms.md#links)。
 - **字段规则**。参考 [Statamic 6 校验](https://statamic.dev/content-modeling/validation)的字段定义与 [Wagtail 嵌套错误](https://docs.wagtail.org/en/stable/advanced_topics/streamfield_validation.html)。核对固定框架 `e67594d1f` 的 `docs/validation.md`、`crates/http/src/validation/rules.rs` 和 `tests/validation_classic.rs`。本仓运行期字段复用 `RuleSet`、`Rule::required_with`、`Rule::max_length` 和 `Validator`。只接受布尔开关、字符上限和模型内的来源标识，禁止写入任意规则表达式。按提交值判定，不递归填值。见[规则验收](../audits/cms.md#rules)。
 - **内容草稿**。核对 [Wagtail 8.1.1 Revision](https://docs.wagtail.org/en/stable/reference/models.html#revision) 的可序列化内容和[文章修订](https://developer.wordpress.org/reference/functions/wp_save_post_revision/)的历史边界。复用博客版本时间线、Admin 的关联选择、主子表和事务回调。每次成功保存都生成修订，连同模型有序字段和显示名一并封存，不依赖之后的定义。保留私有编辑与公开发布的边界，不增加第三方依赖。见[草稿实测](../audits/cms.md#drafts)。
 - **跨模块消费**。Blog 管理创作投稿，Forum 管理讨论、版主和可见性。CMS 聚合只调用启用模块登记的公开内容投影，来源返回公开标识、标题、摘要、规范链接和发布时间，分别测试最新文章与热门主题。由宿主或模块 Provider 在启动时登记，使用框架容器，模块停用则不显示该源。拒绝重复键，不跨模块直接查询私表，不回退到管理 API。未登记、已撤稿、越权、链接失效、来源停用和重新安装均需回归。
@@ -153,7 +154,7 @@ OpenRust Framework
 |---|---|---|---|---|---|---|
 | CMS-01.01 | 自定义模型 | P1 | 00A | 02 03 08 11 13 14 | `admin/resources/models、repositories/models` | 站点管理员建立 news 和 case 两个模型，重启后可分别使用。重复键和非管理员写入被拒。 |
 | CMS-01.02 | 字段 | P1 | 01.01 | 02 03 08 11 13 14 | `admin/resources/models、services/models` | 建模员增加标题、整数和时间字段，独立客户端读回类型与顺序。拒保留键和误删在用字段。 |
-| CMS-01.03 | 关联 | P1 | 01.02 | 02 03 08 11 13 14 | `services/relations` | 编辑关联获准的案例和栏目，双向查回所选 ID。拒越权编号、循环与悬空引用。 |
+| CMS-01.03 | 关联 | P1 | 01.02 02.01 11.01 | 03 08 13 14 | `services/relations` | 编辑关联获准的案例和栏目，双向查回所选 ID。拒越权编号、循环与悬空引用。 |
 | CMS-01.04 | 验证规则 | P1 | 01.02 11.01 | 02 03 08 13 14 | `services/validation` | 建模员设置必填、长度及联动规则。浏览器和 API 同一无效输入定位同一字段且无半条记录。 |
 | CMS-02.01 | 无限级栏目 | P1 | 00A | 03 05 06 09 10 12 13 | `admin/resources/sections` | 编辑建立根、子、孙栏目并移动子树，重开保留父链。拒自指、挂至子孙和删除非空父项，深树见 PERF。 |
 | CMS-02.02 | 排序 | P1 | 02.01 | 03 05 06 09 10 12 13 | `admin/resources/sections` | 编辑拖动和键盘重排同级栏目，刷新顺序和版本一致。拒跨父、缺项与旧版本，整组不变。 |

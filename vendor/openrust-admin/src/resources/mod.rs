@@ -806,6 +806,14 @@ pub trait Resource: Send + Sync + 'static {
         Ok(())
     }
 
+    /// 单条更新时在事务内协调资源间的锁顺序。此时还未锁定或确认目标行，不能据此授权。
+    fn before_update_lock(
+        _actor: &Value,
+        _input: &Value,
+    ) -> impl Future<Output = Result<(), HttpError>> + Send {
+        std::future::ready(Ok(()))
+    }
+
     /// 在写入事务中复核已验证的输入。新增时没有记录编号，更新时已锁定有权操作的记录。
     fn before_save(
         _actor: &Value,

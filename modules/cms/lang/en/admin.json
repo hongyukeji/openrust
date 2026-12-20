@@ -7,7 +7,8 @@
       "title": "Section title",
       "description": "Description",
       "parent_id": "Parent section"
-    }
+    },
+    "in_use": "Move the drafts in this section before deleting it."
   },
   "models": {
     "label": "Content models",
@@ -52,7 +53,9 @@
       "revision": "Revision",
       "title": "Title",
       "content": "Body",
-      "model_id": "Content model"
+      "model_id": "Content model",
+      "related_id": "Related entry",
+      "section_id": "Site section"
     },
     "attributes": {
       "label": "Field values",
@@ -70,7 +73,8 @@
       "integer": "Enter a signed 64-bit integer.",
       "datetime": "Enter a UTC date and time such as 2026-12-20T09:00:00Z.",
       "length": "The value for :field exceeds its character limit.",
-      "missing": "Add a value for :field."
+      "missing": "Add a value for :field.",
+      "cycle": "An entry cannot link to itself, directly or indirectly."
     }
   }
 }

@@ -24,6 +24,9 @@ impl Resource for Sections {
             .kind(FieldType::Integer)
             .writable("sometimes|integer|min:0"),
     ];
+    async fn before_delete(actor: &Value, id: i64) -> Result<(), HttpError> {
+        crate::services::relations::check_section(actor, id).await
+    }
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
         Ok(Db::table("cms_sections")?.r#where(
             "owner_id",

@@ -70,6 +70,20 @@
 
 每次儲存都記錄當時的模型定義和欄位值。使用 `GET /cms-entries/12?blocks=1` 查看最近 20 次草稿版本和對應的模型版本。儲存草稿不會公開內容。
 
+## 關聯欄目和其他內容 {#relations}
+
+在草稿編輯器中可選擇一個欄目和一篇關聯內容。例如，案例可以引用一篇產品介紹。選擇器只顯示目前帳號有權查看的記錄。欄目需要 `cms.section.view_any`，內容需要 `cms.entry.view_any`。
+
+假設案例 12 目前為第 2 版，欄目編號為 4，產品介紹編號為 9。向 `PATCH /cms-entries/12` 提交以下內容。
+
+```json
+{"section_id":4,"related_id":9,"versions":{"12":2}}
+```
+
+透過 `GET /cms-entries/12` 讀取編號和 `related` 中的名稱。透過 `GET /cms-entries?related[related_id]=9` 反查引用該產品的內容，透過 `GET /cms-entries?related[section_id]=4` 查看該欄目下的草稿。
+
+省略關聯欄位會保留原值，明確傳入 `null` 可解除。內容不能直接或間接引用自身。刪除仍有關聯內容的欄目會回傳 409，請先移出內容。
+
 ## 新增與移動 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 與 `delete`，每項均以 `cms.section.` 開頭。每個帳號只能管理自己的欄目。向 `POST /cms-sections` 提交以下內容。名稱必填，最多 100 個字元。簡介可留空，最多 500 個字元。

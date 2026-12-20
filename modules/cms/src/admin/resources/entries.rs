@@ -25,13 +25,24 @@ impl Resource for Entries {
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
     ];
-    const SELECTS: &'static [RelationSelect] = &[RelationSelect::new::<super::models::Models>(
-        "model_id",
-        "内容模型",
-        "title",
-        Link::BelongsTo,
-    )
-    .filterable()];
+    const SELECTS: &'static [RelationSelect] = &[
+        RelationSelect::new::<Self>("related_id", "关联内容", "title", Link::BelongsTo)
+            .filterable(),
+        RelationSelect::new::<super::sections::Sections>(
+            "section_id",
+            "所属栏目",
+            "title",
+            Link::BelongsTo,
+        )
+        .filterable(),
+        RelationSelect::new::<super::models::Models>(
+            "model_id",
+            "内容模型",
+            "title",
+            Link::BelongsTo,
+        )
+        .filterable(),
+    ];
     const HAS_MANY: &'static [HasMany] = &[HasMany {
         name: "attributes",
         label: "字段值",
@@ -50,8 +61,12 @@ impl Resource for Entries {
             actor.as_i64().ok_or_else(|| openrust::abort(403))?,
         )?)
     }
+    async fn before_update_lock(actor: &Value, input: &Value) -> Result<(), HttpError> {
+        crate::services::relations::reserve(actor, input).await
+    }
     async fn before_save(actor: &Value, id: Option<i64>, input: &Value) -> Result<(), HttpError> {
-        versions::check_model(actor, id, input).await
+        versions::check_model(actor, id, input).await?;
+        crate::services::relations::validate(actor, id, input).await
     }
     async fn after_write(change: &Change) -> Result<(), HttpError> {
         versions::capture(change).await

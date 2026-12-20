@@ -262,6 +262,9 @@ async fn apply<R: Resource>(
 ) -> Result<(), HttpError> {
     let mut query = scoped::<R>(user, operation)?.r#where("id", "=", id);
     reserve(tx, &mut query).await?;
+    if let Some(row) = &changes {
+        R::before_update_lock(user, &row.input).await?;
+    }
     let directory = match R::TREE {
         Some(tree) => Some(tree.lock(tx).await?),
         None => None,

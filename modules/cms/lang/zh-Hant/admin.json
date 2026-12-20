@@ -7,7 +7,8 @@
       "title": "欄目名稱",
       "description": "簡介",
       "parent_id": "上級欄目"
-    }
+    },
+    "in_use": "請先移出欄目下的內容草稿。"
   },
   "models": {
     "label": "內容模型",
@@ -52,7 +53,9 @@
       "revision": "版本",
       "title": "標題",
       "content": "正文",
-      "model_id": "內容模型"
+      "model_id": "內容模型",
+      "related_id": "關聯內容",
+      "section_id": "所屬欄目"
     },
     "attributes": {
       "label": "欄位值",
@@ -70,7 +73,8 @@
       "integer": "請輸入 64 位元有號整數。",
       "datetime": "請輸入 UTC 時間，例如 2026-12-20T09:00:00Z。",
       "length": "欄位 :field 超出字元數上限。",
-      "missing": "請新增欄位 :field 並填寫值。"
+      "missing": "請新增欄位 :field 並填寫值。",
+      "cycle": "內容不能直接或間接引用自身。"
     }
   }
 }

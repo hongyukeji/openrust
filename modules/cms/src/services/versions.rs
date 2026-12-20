@@ -35,7 +35,14 @@ pub(crate) async fn capture(change: &Change) -> Result<(), HttpError> {
     let owner = change.actor.as_i64().ok_or_else(|| openrust::abort(403))?;
     let draft = entries::owned(owner)?
         .r#where("id", "=", change.id)
-        .select(["title", "content", "model_id", "revision"])
+        .select([
+            "title",
+            "content",
+            "model_id",
+            "revision",
+            "section_id",
+            "related_id",
+        ])
         .first_row()
         .await?
         .ok_or_else(|| openrust::abort(409))?;
@@ -54,6 +61,8 @@ pub(crate) async fn capture(change: &Change) -> Result<(), HttpError> {
     )
     .await?;
     let snapshot = json!({
+        "section_id":draft.try_get::<Option<i64>>("section_id")?,
+        "related_id":draft.try_get::<Option<i64>>("related_id")?,
         "title":draft.try_get::<String>("title")?,
         "content":draft.try_get::<String>("content")?,
         "model":{"id":model_id,"handle":model.try_get::<String>("handle")?,"title":model.try_get::<String>("title")?,"fields":fields},

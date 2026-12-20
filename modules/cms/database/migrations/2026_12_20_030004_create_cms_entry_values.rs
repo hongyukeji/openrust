@@ -11,15 +11,19 @@ impl Migration for Definition {
                 .create("cms_entry_values", |table| {
                     table.id();
                     table.unsigned_big_integer("entry_id");
-table.big_integer("position");
-table.string("handle",48);
-table.text("field_value");
-table.unique(&["entry_id","position"],None);
+                    table.big_integer("position");
+                    table.string("handle", 48);
+                    table.text("field_value");
+                    table.unique(&["entry_id", "position"], None);
                 })
                 .await
         })
     }
     fn down<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        Box::pin(async move { ctx.get_schema_builder().drop_if_exists("cms_entry_values").await })
+        Box::pin(async move {
+            ctx.get_schema_builder()
+                .drop_if_exists("cms_entry_values")
+                .await
+        })
     }
 }

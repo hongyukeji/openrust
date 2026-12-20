@@ -427,3 +427,96 @@ async fn draft_rules_use_the_current_model_without_rewriting_old_snapshots() {
     assert_eq!(body["model"]["fields"][0]["max_length"], 2);
     assert_eq!(body["model"]["fields"][1]["required_with"], "rank");
 }
+
+async fn create(app: &mut TestApp, session: &Client, resource: &str, values: Value) -> i64 {
+    let response = app
+        .call(session.request("POST", resource, values))
+        .await
+        .unwrap();
+    response.assert_status(201);
+    response.json()["data"]["id"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn entry_associations_are_queryable_and_cannot_form_cycles_or_dangling_references() {
+    let mut app = Box::pin(site()).await;
+    let session = editor(&mut app).await;
+    let model = create(
+        &mut app,
+        &session,
+        "cms-models",
+        json!({"title":"Stories","handle":"case"}),
+    )
+    .await;
+    let folder = create(
+        &mut app,
+        &session,
+        "cms-sections",
+        json!({"title":"Cases","parent_id":0}),
+    )
+    .await;
+    let first = create(
+        &mut app,
+        &session,
+        "cms-entries",
+        json!({"model_id":model,"title":"First","content":"Draft"}),
+    )
+    .await;
+    let second=create(&mut app,&session,"cms-entries",json!({"model_id":model,"title":"Second","content":"Draft","section_id":folder,"related_id":first})).await;
+    let third = create(
+        &mut app,
+        &session,
+        "cms-entries",
+        json!({"model_id":model,"title":"Third","content":"Draft","related_id":second}),
+    )
+    .await;
+    for (source, target) in [("section_id", folder), ("related_id", first)] {
+        let path = format!("cms-entries?related%5B{source}%5D={target}");
+        let matched = app
+            .call(session.request("GET", &path, json!({})))
+            .await
+            .unwrap();
+        matched.assert_ok();
+        let response = matched.json();
+        let list = response["data"].as_array().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["id"], second);
+    }
+    let link = |target| {
+        session.request(
+            "PATCH",
+            &format!("cms-entries/{first}"),
+            json!({"related_id":target,"versions":{first.to_string():1}}),
+        )
+    };
+    for invalid in [first, second, third, 99999] {
+        let rejection = app.call(link(invalid)).await.unwrap();
+        rejection.assert_status(422);
+        assert!(rejection.json()["errors"]["related_id"].is_array());
+    }
+    let remove = || {
+        session.request(
+            "DELETE",
+            &format!("cms-sections/{folder}"),
+            json!({"versions":{folder.to_string():1}}),
+        )
+    };
+    app.call(remove()).await.unwrap().assert_status(409);
+    let path = format!("cms-entries/{second}");
+    app.call(session.request(
+        "PATCH",
+        &path,
+        json!({"section_id":null,"related_id":null,"versions":{second.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.call(remove()).await.unwrap().assert_ok();
+    app.call(link(third)).await.unwrap().assert_ok();
+    let record = app
+        .call(session.request("GET", &format!("cms-entries/{first}"), json!({})))
+        .await
+        .unwrap();
+    assert_eq!(record.json()["data"]["related_id"], third);
+    assert_eq!(record.json()["data"]["revision"], 2);
+}

@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 关联编辑的加锁顺序 {#update-lock}
+
+在 `cf446b0ad` 上增加默认空实现的 `Resource::before_update_lock`。单条更新在资源连接事务和 SQLite 写入预留后、目标行锁与版本检查前调用。仅接收当前身份和已验证输入，不能假定已获得目标记录。CMS 作为外部消费者只在提交 `related_id` 时在同一账号范围内协调加锁，不对没有采用该钩子的资源增加查询。三库两进程并发互指、越权、删除竞态和 62 项后台回归见 [CMS 关联](cms.md#links)。
+
 ## 2026-12-20 子表新增行的焦点保护 {#child-focus}
 
 在 `b54866353` 及[模型规则](cms.md#rules)上验收。连续填行时 `requestAnimationFrame` 在用户移入值输入框后仍会强制聚焦首格。Chromium 在挂载瞬间移入第二格，修前从 `attributes_1_field_value` 回到 `attributes_1_handle`，修后留在第二格。普通新增、键盘焦点仍落首格。见 `target/tmp/admin-relations/focus150-sqlite.log` 与 `focus152-sqlite.log`。
