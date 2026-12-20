@@ -1,7 +1,7 @@
 """在项目内运行验收命令，并在磁盘停线时停止构建、持锁清理本项目产物。"""
 
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -28,6 +28,48 @@ else:
 STOP_BYTES = 31_250_000 * 1024
 TEST_LOCK = '.test-artifacts.lock'
 CARGO_LOCKS = ('.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock')
+MIB = 1024 * 1024
+DEFAULT_INCREMENTAL_MIB = 8192
+COLD_SECONDS = 30 * 60
+SCAN_INTERVAL = 10 * 60
+LEAN_MARKER = '.openrust-lean-debug'
+
+
+@contextmanager
+def cache_lock(path):
+    with path.open('r+b' if os.name == 'nt' else 'rb') as handle:
+        lock_file(handle, nonblocking=True)
+        yield
+
+
+def incremental_sessions(root):
+    """仅识别已完成的 rustc 会话，不递归进入未知目录或进行中的工作区。"""
+    for unit in root.iterdir():
+        if not re.fullmatch(r'[\w-]+-[a-z0-9]{13}', unit.name) or not unit.is_dir() or unit.resolve() != unit:
+            continue
+        for session in unit.iterdir():
+            match = re.fullmatch(r'(s-[a-z0-9]+-[a-z0-9]+)-[a-z0-9]{25}', session.name)
+            if not match or not session.is_dir() or session.resolve() != session:
+                continue
+            lock = unit / (match[1] + '.lock')
+            if not lock.is_file() or lock.resolve() != lock:
+                continue
+            size = 0
+            newest = session.stat().st_mtime
+            names = set()
+            with os.scandir(session) as files:
+                for entry in files:
+                    if not entry.is_file(follow_symlinks=False) or not (
+                            entry.name in {'dep-graph.bin', 'query-cache.bin', 'work-products.bin', 'metadata.rmeta'}
+                            or re.fullmatch(r'[a-z0-9]+\.o', entry.name)):
+                        break
+                    info = entry.stat(follow_symlinks=False)
+                    newest = max(newest, info.st_mtime)
+                    size += info.st_size
+                    names.add(entry.name)
+                else:
+                    if {'dep-graph.bin', 'query-cache.bin', 'work-products.bin'} <= names:
+                        yield newest, session, lock, size
 
 
 def target_entries(root, names):
@@ -139,6 +181,58 @@ class Project:
         finally:
             if handle is not None:
                 handle.close()
+
+    def trim_incremental(self, target, budget_mib):
+        """在命令组结束后按最近写入时间回收冷会话，不动 Cargo 指纹、制品和锁。"""
+        if budget_mib is None:
+            if not (target / LEAN_MARKER).is_file():
+                return
+            budget_mib = DEFAULT_INCREMENTAL_MIB
+        if self.local(target) != target:
+            return
+        profile = target / 'debug'
+        root = profile / 'incremental'
+        if not budget_mib or not root.is_dir() or root.resolve() != root:
+            return
+        stamp = profile / '.openrust-incremental-scan'
+        now = time.time()
+        if stamp.is_symlink() or (stamp.exists() and now - stamp.stat().st_mtime < SCAN_INTERVAL):
+            return
+        with ExitStack() as locks:
+            locks.enter_context(cache_lock(self.root / 'target/tmp/.build-cleanup.lock'))
+            for name in CARGO_LOCKS:
+                path = profile / name
+                if path.resolve() != path or not path.is_file():
+                    return
+                locks.enter_context(cache_lock(path))
+            # 不将扫描标记写入符号链接指向的文件。
+            if stamp.is_symlink() or stamp.resolve() != stamp:
+                return
+            if stamp.exists():
+                if not stamp.is_file() or stamp.stat().st_size or now - stamp.stat().st_mtime < SCAN_INTERVAL:
+                    return
+            stamp.touch()
+            sessions = sorted(incremental_sessions(root))
+            excess = sum(item[3] for item in sessions) - budget_mib * MIB
+            if excess <= 0 or not sessions or sessions[0][0] > now - COLD_SECONDS or self.active():
+                return
+            removed = 0
+            before = self.free()
+            for newest, session, lock, size in sessions:
+                if excess <= 0 or newest > now - COLD_SECONDS:
+                    break
+                try:
+                    with cache_lock(lock):
+                        if session.resolve() != session or session.stat().st_mtime > newest:
+                            continue
+                        shutil.rmtree(session)
+                except BlockingIOError:
+                    continue
+                excess -= size
+                removed += 1
+            if removed:
+                print(f'已回收 {removed} 个冷增量会话，磁盘可用空间变化 {self.free() - before} 字节',
+                      file=sys.stderr)
 
     def cleanup(self, *, wait_for_exit=False):
         guard = self.root / 'target' / 'tmp' / '.build-cleanup.lock'
@@ -313,7 +407,7 @@ def launch(command, env, cwd, **stdio):
 def build_environment(target):
     env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_BUILD_BUILD_DIR=str(target))
     # 仅新缓存默认精简符号。已有工作流中途切换 profile 会重编整个依赖树。
-    marker = target / '.openrust-lean-debug'
+    marker = target / LEAN_MARKER
     if not any(target.iterdir()):
         marker.touch(exist_ok=True)
     if marker.is_file():
@@ -381,6 +475,18 @@ def checks(parser, args):
         parser.error('自定义命令不能与预设检查混用')
     if not args.package and (args.features or args.all_features or args.no_default_features or args.test):
         parser.error('功能和测试筛选仅用于 --package')
+    if args.batch:
+        if not command:
+            parser.error('--batch 只用于一组自定义命令')
+        stages = []
+        start = 0
+        for index, part in enumerate([*command, '--next']):
+            if part == '--next':
+                if index == start:
+                    parser.error('--batch 不允许空命令')
+                stages.append((f'command-{len(stages) + 1}', command[start:index]))
+                start = index + 1
+        return stages
     if command:
         return [('command', command)]
     if not args.package and not args.final_checks:
@@ -411,6 +517,8 @@ def main():
     parser.add_argument('--workflow', required=True)
     parser.add_argument('--target-dir')
     parser.add_argument('--tmp-dir')
+    parser.add_argument('--batch', action='store_true', help='在 -- 后用 --next 分隔多条命令，逐条守卫并遇错停止')
+    parser.add_argument('--incremental-budget-mib', type=int, help='当前 debug 增量缓存软预算，0 关闭冷回收，保留磁盘停线')
     parser.add_argument('--disposable', action='store_true', help='每阶段使用独立 TMPDIR，进程退出后回收其中的一次性副本')
     parser.add_argument('--test-only', action='store_true', help='开发中只重跑包测试，交付前仍须严格检查')
     parser.add_argument('--source', help='隔离源码目录，切换快照仍复用同一工作流缓存')
@@ -424,6 +532,8 @@ def main():
     parser.add_argument('--test', help='仅筛选包测试目标，Clippy 仍检查整个包')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.incremental_budget_mib is not None and args.incremental_budget_mib < 0:
+        parser.error('增量预算不能为负数')
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', args.workflow):
         parser.error('工作流名称只允许小写字母、数字、横线和下划线')
     stages = checks(parser, args)
@@ -455,16 +565,22 @@ def main():
             if received:
                 return 128 + received
             started = time.monotonic()
-            if args.source:
+            if args.source or args.batch:
                 print(f'[{args.workflow}] {stage} 开始，缓存目录 {target}', file=sys.stderr, flush=True)
             code = run(project, command, env, lambda: received, temporary=temporary, cwd=cwd,
                        disposable=args.disposable)
-            if args.source:
+            if args.source or args.batch:
                 print(f'[{args.workflow}] {stage} 耗时 {time.monotonic() - started:.2f}s，退出码 {code}',
                       file=sys.stderr, flush=True)
             if code:
                 return code
-        return 0
+        try:
+            project.trim_incremental(target, args.incremental_budget_mib)
+        except BlockingIOError:
+            pass  # 已有构建或清理持锁，不等待也不干扰它。
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+            print(f'跳过冷缓存维护：{error}', file=sys.stderr)
+        return 128 + received if received else 0
     except (OSError, ValueError, RuntimeError) as error:
         print(f'验收守卫停止：{error}', file=sys.stderr)
         # 保留系统错误发生位置；不放宽停止、归属或锁检查。

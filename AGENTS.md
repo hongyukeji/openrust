@@ -26,6 +26,7 @@ python3 -B tests/build_guard.py --workflow app-routes --source target/tmp/app-ro
 python3 -B tests/build_guard.py --workflow app-routes --source target/tmp/app-routes/src -- ./artisan route:list
 ```
 
+- 同一工作流的连续短命令优先用 `--batch -- 命令一 --next 命令二`，逐条执行并在首个失败时停止。新缓存默认按[构建产物管理](.agents/project/conventions.md#构建产物管理)回收超预算的冷增量目录，避免每轮另建缓存。
 - 开发中定向重跑可给 `--package` 加 `--test-only`。同一制品复用到多库和浏览器验收，按功能组合集中构建。一次性副本用 `--disposable` 并在子命令的 `TMPDIR` 内创建，结束自动回收。跨步骤源码、缓存和日志放在其外。交付前仍需完整验收。
 - 启动用 `cargo run --locked`，查看命令用 `./artisan list`。引导安装用 `./artisan install:init`，完整安装用 `./artisan install:full`。安装会修改应用，在隔离源码中验收。
 - Rust 改动按[验收清单](.agents/project/conventions.md#验收清单)先验证受影响的包、测试及消费者，交付前在最终源码上执行全仓格式与严格 Clippy。另验真实 HTTP、Artisan 或 Worker 入口及失败路径、公开契约和相关 feature 组合，记录实测与未验范围。

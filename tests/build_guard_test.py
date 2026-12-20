@@ -13,7 +13,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from build_guard import Project, STOP_BYTES, build_environment, launch, run, main, signal_group, lock_file
+from build_guard import (CARGO_LOCKS, COLD_SECONDS, LEAN_MARKER, MIB, Project, STOP_BYTES,
+                         build_environment, launch, run, main, signal_group, lock_file)
 from init_full_acceptance import run_artisan
 
 
@@ -275,6 +276,87 @@ class BuildGuardTest(unittest.TestCase):
             self.assertEqual(result, code)
             self.assertTrue(self.artifact.exists())
 
+    def session(self, name, age, size=MIB):
+        (self.root / 'target/tmp/.build-cleanup.lock').touch()
+        for filename in CARGO_LOCKS:
+            (self.profile / filename).touch()
+        unit = self.profile / 'incremental' / (name + '-123456789abcd')
+        session = unit / ('s-abc-def-' + '1' * 25)
+        session.mkdir(parents=True)
+        lock = unit / 's-abc-def.lock'
+        lock.touch()
+        for filename in ['query-cache.bin', 'work-products.bin', 'dep-graph.bin']:
+            (session / filename).touch()
+        with (session / 'dep-graph.bin').open('wb') as data:
+            data.truncate(size)
+        timestamp = time.time() - age
+        for path in [session, *session.iterdir()]:
+            os.utime(path, (timestamp, timestamp))
+        return session, lock
+
+    def test_budget_preserves_recent_sessions_and_cargo_artifacts_and_throttles_scan(self):
+        old, lock = self.session('older', COLD_SECONDS + 10)
+        newer, _ = self.session('newer', COLD_SECONDS + 1)
+        hot, _ = self.session('hot', 0)
+        inode = lock.stat().st_ino
+        self.project.trim_incremental(self.profile.parent, 2)
+        self.assertFalse(old.exists())
+        self.assertEqual(lock.stat().st_ino, inode)
+        self.assertTrue(newer.exists() and hot.exists() and self.artifact.exists())
+        with patch('build_guard.incremental_sessions') as scan:
+            self.project.trim_incremental(self.profile.parent, 2)
+            scan.assert_not_called()
+
+    def test_budget_ignores_legacy_disabled_and_unrecognized_entries(self):
+        old, _ = self.session('demo', COLD_SECONDS + 1, 2 * MIB)
+        unknown, _ = self.session('snapshot', COLD_SECONDS + 5)
+        (unknown / 'source.rs').write_text('keep')
+        hot, _ = self.session('recent', 0, 2 * MIB)
+        with patch("build_guard.DEFAULT_INCREMENTAL_MIB", 1):
+            self.project.trim_incremental(self.profile.parent, None)
+        self.assertTrue(old.exists())
+        (self.profile.parent / LEAN_MARKER).touch()
+        self.project.trim_incremental(self.profile.parent, 0)
+        self.assertTrue(old.exists())
+        with patch("build_guard.DEFAULT_INCREMENTAL_MIB", 1):
+            self.project.trim_incremental(self.profile.parent, None)
+        self.assertFalse(old.exists())
+        self.assertTrue(unknown.exists() and hot.exists())
+
+    def test_budget_skips_busy_session_and_never_evicts_hot_entries(self):
+        old, lock = self.session('busy', COLD_SECONDS + 1)
+        hot, _ = self.session('hot', 0, MIB * 2)
+        with lock.open('r+b') as handle:
+            lock_file(handle)
+            self.project.trim_incremental(self.profile.parent, 1)
+        self.assertTrue(old.exists() and hot.exists())
+
+    @unittest.skipIf(os.name == 'nt', '验证 POSIX 符号链接')
+    def test_budget_skips_symlinks_and_unknown_content_even_when_cold(self):
+        for name in ('linked', 'unknown'):
+            session, _ = self.session(name, COLD_SECONDS + 1, 2 * MIB)
+            if name == 'linked':
+                (session / 'abc.o').symlink_to(self.source)
+            else:
+                (session / 'notes.txt').touch()
+            timestamp = time.time() - COLD_SECONDS - 2
+            for path in [*session.iterdir(), session]:
+                if not path.is_symlink():
+                    os.utime(path, (timestamp, timestamp))
+        self.project.trim_incremental(self.profile.parent, 1)
+        self.assertEqual(self.source.read_text(), 'source')
+        self.assertEqual(len(list(self.profile.glob('incremental/*/s-*/dep-graph.bin'))), 2)
+
+    def test_budget_requires_idle_project_and_exclusive_profile(self):
+        old, _ = self.session('demo', COLD_SECONDS + 1, 2 * MIB)
+        with self.lock.open('r+b') as handle:
+            lock_file(handle)
+            with self.assertRaises(BlockingIOError):
+                self.project.trim_incremental(self.profile.parent, 1)
+        self.project.active = lambda: [42]
+        self.project.trim_incremental(self.profile.parent, 1)
+        self.assertTrue(old.exists())
+
     def test_before_during_and_after_exit_threshold_checks(self):
         for timing, code in [('before', 0), ('during', 0), ('after', 0), ('after', 7)]:
             with self.subTest(timing=timing, code=code):
@@ -396,6 +478,16 @@ class BuildGuardTest(unittest.TestCase):
                                      '--no-default-features', '--test', 'api']])
         with self.assertRaises(SystemExit):
             self.preset('--final-checks', '--test-only')
+
+    def test_batch_runs_repeated_commands_and_stops_on_first_failure(self):
+        status, commands, _ = self.preset('--batch', '--', 'demo', 'a b', '--next',
+                                          'demo', 'a b', '--next', 'last', results=(0, 7))
+        self.assertEqual((status, commands), (7, [['demo', 'a b'], ['demo', 'a b']]))
+        self.assertEqual(self.preset('--', 'demo', '--next')[1], [['demo', '--next']])
+        for args in [('--batch', '--', '--next', 'demo'), ('--batch', '--', 'demo', '--next'),
+                     ('--batch', '--final-checks'), ('--incremental-budget-mib', '-1', '--', 'demo')]:
+            with self.assertRaises(SystemExit):
+                self.preset(*args)
 
     def test_final_checks_never_narrow_workspace_or_mask_failure(self):
         status, commands, _ = self.preset('--final-checks')
