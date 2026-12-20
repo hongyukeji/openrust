@@ -11,7 +11,7 @@ import { inspectors, Inspector } from './inspection'
 import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined, DesktopOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
-import { Relations, RelationFilter, type Relation, type Related } from './relations'
+import { Relations, RelationFilter, attachment, type Relation, type Related } from './relations'
 import { Children, ChildDetails, childPayload, isRequired, type Conditions, type ChildTable } from './children'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
@@ -647,6 +647,15 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         ...(f.options && {valueType:'select' as const,fieldProps:{options:filterChoices(f)?.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => cell(f, row),
     }))
+    for(const item of schema.selects??[])if(item.thumbnail) {
+        columns.push({title:item.label,dataIndex:item.name,width:104,search:false,
+            render:(_,row)=>{
+                const id=row[item.name]
+                return typeof id==='number'?<span onDoubleClick={e=>e.stopPropagation()}>
+                    {attachment(api,item,{id,label:item.label})}
+                </span>:'—'
+            }})
+    }
     const searchLabel=schema.search_columns?.map(key=>field(key).label).join(' / ') || rowText.records
     if(schema.searchable)columns.unshift({title:searchLabel,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
     for(const key of individualKeys(schema)){

@@ -723,12 +723,14 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
     ).filterable(),
     openrust_admin::RelationSelect::media(
         "cover_id", "封面", openrust_admin::MediaKind::Image, 1,
-    ),
+    ).thumbnail(),
     openrust_admin::RelationSelect::media(
         "attachment_ids", "附件", openrust_admin::MediaKind::File, 8,
     ),
 ];
 ```
+
+对单图或头像调用 `.thumbnail()`，在普通分页列表和回收站预览。每列批量读取当前页引用和本人可见的媒体。没有授权或图片时省略编号。文件、多选和树表不支持此选项。
 
 用 `RelationSelect::media` 关联媒体库中的图片 `MediaKind::Image`、圆形单头像 `Avatar` 或文件 `File`。上例中，接口用一个编号或 `null` 表示 `cover_id`，用最多八个不重复的编号表示 `attachment_ids`，按编号升序返回。上限为 1 时单选，2 至 100 时多选。关联保存在媒体引用表中，文章表无需新增列。资源路径与字段名合计最多 76 个字符，使用后请保持稳定。
 

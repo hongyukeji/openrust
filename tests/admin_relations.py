@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import base64
+import json
 from functools import partial
 import os
 import urllib.parse
@@ -25,6 +26,13 @@ def exchange(binary,root,env,client,article,topic):
             except urllib.error.HTTPError as error:
                 assert error.code==404,(asset,error.code)
         spec=subprocess.check_output([binary,'artisan','admin:openapi'],cwd=root,env=env)
+        paths=json.loads(spec)['paths']
+        for endpoint in ['/blog-articles','/blog-articles/trash']:
+            listing=paths[endpoint]['get']['responses']['200']['content']['application/json']['schema']
+            fields=listing['properties']['data']['items']['properties']
+            assert fields['cover_id']['x-admin-media']=='image'
+            assert fields['cover_id']['x-related-ability']=='admin.media.view'
+            assert 'attachment_ids' not in fields
         (out/'admin.json').write_bytes(spec)
         source=Path(__file__).with_name('admin_relations_client.mts').read_text()
         (out/'relations.mts').write_text(source.replace("'18754'",repr(str(port))))
@@ -572,6 +580,12 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     assert [r['title'] for r in first]==['Handbook','Research']
     page.wait_for_url(lambda url: '/blog-articles' in url and 'edit=' not in url)
     page.goto(base+'/blog-articles?locale=en&search=Research')
+    cover=page.get_by_role('row').filter(has_text='Research draft').locator(f'img[src$="/media/{media_id}/thumbnail"]')
+    cover.scroll_into_view_if_needed()
+    expect(cover).to_be_visible()
+    expect(cover).to_have_js_property('complete',True)
+    assert cover.evaluate('image=>image.naturalWidth>0')
+    print('Private image in article list PASS',flush=True)
     def move():
         row=page.get_by_role('row').filter(has_text='Research draft')
         expect(row.get_by_role('cell',name='Fixture',exact=True)).to_be_visible()

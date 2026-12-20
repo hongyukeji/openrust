@@ -292,8 +292,12 @@ pub(crate) fn field_schema<R: Resource>(
     schema
 }
 
-fn selects<R: Resource>(schema: &mut Value, write: bool) {
-    for field in R::SELECTS {
+fn selects<R: Resource>(
+    schema: &mut Value,
+    write: bool,
+    fields: impl IntoIterator<Item = &'static crate::RelationSelect>,
+) {
+    for field in fields {
         let mut prop = if field.many() {
             json!({"type":"array","items":{"type":"integer","minimum":1},"maxItems":field.max(),"uniqueItems":true})
         } else {
@@ -421,10 +425,12 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     if !sorts.is_empty() {
         params.push(query("sort", json!({"type":"string","enum":sorts})));
     }
+    let mut row = fields::<R>(grid, false, false);
+    selects::<R>(&mut row, false, R::SELECTS.iter().filter(|s| s.thumbnail));
     paths[&path]["get"] = operation(
         &ability("view_any"),
         "200",
-        json!({"type":"array","items":fields::<R>(grid,false,false)}),
+        json!({"type":"array","items":row}),
         true,
     );
     paths[&path]["get"]["parameters"] = json!(params);
@@ -476,7 +482,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         &mut show["responses"]["200"]["content"]["application/json"]["schema"]["properties"];
     if !R::SELECTS.is_empty() {
         properties["related"] = labels;
-        selects::<R>(&mut properties["data"], false);
+        selects::<R>(&mut properties["data"], false, R::SELECTS);
     }
     crate::resources::children::describe::<R>(
         &mut show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"],
@@ -544,6 +550,7 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             selects::<R>(
                 &mut op["requestBody"]["content"]["application/json"]["schema"],
                 true,
+                R::SELECTS,
             );
             if method == "patch" {
                 versioned::<R>(&mut op, false);

@@ -12,7 +12,7 @@ use openrust::{
     support::facades::Gate,
 };
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 使用媒体库已验证的类型和私有文件，不接收外部路径或公开 URL。
 #[derive(Clone, Copy, serde::Serialize)]
@@ -45,6 +45,7 @@ pub struct RelationSelect {
     display: &'static str,
     tree: Option<super::Tree>,
     pub(crate) filterable: bool,
+    pub(crate) thumbnail: bool,
     permission: &'static str,
     scope: fn(&Value) -> Result<Builder<'static>, HttpError>,
     valid: fn(&str) -> bool,
@@ -67,6 +68,7 @@ impl RelationSelect {
             display,
             tree: T::TREE,
             filterable: false,
+            thumbnail: false,
             permission: T::ABILITY,
             scope: |user| scoped::<T>(user, Operation::Index),
             valid: |field| {
@@ -94,6 +96,7 @@ impl RelationSelect {
             display: "name",
             tree: None,
             filterable: false,
+            thumbnail: false,
             permission: "admin.media",
             scope: match kind {
                 MediaKind::File => |actor| crate::media::owned(actor, false),
@@ -101,6 +104,12 @@ impl RelationSelect {
             },
             valid: |field| field == "name",
         }
+    }
+
+    /// 在列表中预览单张图片或头像。读取权限和归属与详情相同。
+    pub const fn thumbnail(mut self) -> Self {
+        self.thumbnail = true;
+        self
     }
 
     pub(crate) fn ability(&self) -> String {
@@ -244,6 +253,15 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
     R::SELECTS.iter().all(|s| {
         R::VERSION_COLUMN.is_some()
             && (!s.filterable || R::TREE.is_none())
+            && (!s.thumbnail
+                || (R::TREE.is_none()
+                    && matches!(
+                        s.link,
+                        Link::Media {
+                            kind: MediaKind::Image | MediaKind::Avatar,
+                            max: 1
+                        }
+                    )))
             && valid(s.name)
             && names.insert(s.name)
             && !matches!(
@@ -635,6 +653,64 @@ pub(super) async fn detach<R: Resource>(db: &Connection, parent_id: i64) -> Resu
     Ok(())
 }
 
+/// 主表分页最多一百行。每个预览列批量读取引用和可见文件，禁止逐行查库。
+pub(super) async fn thumbnails<R: Resource>(
+    db: &Connection,
+    user: &Value,
+    access: &FieldAccess,
+    records: &mut [Value],
+) -> Result<(), HttpError> {
+    if records.is_empty() {
+        return Ok(());
+    }
+    for s in R::SELECTS
+        .iter()
+        .filter(|s| s.thumbnail && !access.hidden.contains(s.name))
+    {
+        let mut slots = BTreeMap::new();
+        for (index, row) in records.iter().enumerate() {
+            let id = row["id"].as_i64().ok_or_else(|| super::invalid("id"))?;
+            slots.insert(slot(R::PATH, s.name, id), index);
+        }
+        let links = db
+            .table(MEDIA_REFS)
+            .select(["settings_group", "media_id"])
+            .where_in(
+                "settings_group",
+                slots.keys().cloned().map(Into::into).collect(),
+            )
+            .limit(records.len() as u64 + 1)
+            .get_rows()
+            .await?;
+        let mut pending = BTreeMap::new();
+        for row in links {
+            let name = row.try_get::<String>("settings_group")?;
+            let Some(&index) = slots.get(&name) else {
+                continue;
+            };
+            if pending
+                .insert(index, row.try_get::<i64>("media_id")?)
+                .is_some()
+            {
+                return Err(openrust::abort_with(409, "单图字段存在多条引用").into());
+            }
+        }
+        let ids = pending.values().copied().collect();
+        let allowed = s
+            .related(user, &ids, None)
+            .await?
+            .iter()
+            .filter_map(|item| item["id"].as_i64())
+            .collect::<BTreeSet<_>>();
+        for (index, id) in pending {
+            if allowed.contains(&id) {
+                records[index][s.name] = json!(id);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn load<R: Resource>(
     db: &Connection,
     user: &Value,
@@ -679,6 +755,9 @@ pub(super) fn metadata<R: Resource>(access: &FieldAccess) -> Result<Vec<Value>, 
         let mut field = json!({"name":s.name,"label":label,"many":s.many(),"tree":s.hierarchical(),"filterable":s.filterable,"max":s.max(),"writable":!access.readonly.contains(s.name)});
         if let Link::Media { kind, .. } = s.link {
             field["media"] = json!(kind);
+            if s.thumbnail {
+                field["thumbnail"] = json!(true);
+            }
             field["upload"] = json!(access.media_upload && !access.readonly.contains(s.name));
         }
         fields.push(field);

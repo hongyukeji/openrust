@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 列表私有缩略图 {#grid-thumbnail}
+
+- 03.01、04.02，基线 `e58a357bf`。参考 [Filament 图片列](https://filamentphp.com/docs/5.x/tables/columns/image)和 [Ant Design Image](https://ant.design/components/image/)，`RelationSelect::media(..., MediaKind::Image, 1).thumbnail()` 复用单图或头像的私有权限、引用表和预览入口。普通列表与回收站返回可见编号，单页每列按引用、本人可见图片两步取数，无引用时省略第二步。类型不符、他人的图片或无权时省略字段。附件、树表、多选禁止登记此选项。未增加依赖或迁移。
+- `tests/admin_databases.py --require-modules` 隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 实测换图、修改文件归属和类型、运行中撤权。`tests/admin_relations.py --api-binary` 验浏览器缩略图解码、详情下载字节、普通及回收站 OpenAPI、独立 TypeScript 读写。`tests/admin_profile.py --binary <UI> --probe <探针>` 使用[隔离计数方法](#page-baseline)。100 篇文章各关联不同图片，分页 1、20、100 行各六轮，列表始终 8 条 SQL，论坛始终 6 条。计数不含浏览器逐图请求。探针仅造引用和文件元数据，实际图片由前述上传测试验证。
+- 两制品均经 `cargo build --locked` 分别开启 `admin,blog,forum` 和 `blog,forum`。`tests/admin_install.py` SQLite、包测试（全功能 62 通过 3 忽略、最小 49 通过 2 忽略）、全仓 `--final-checks`、前端类型与构建、三语文档两基址各 6942 条链接检查通过。退出码均 0，日志 `target/tmp/admin-relations/{b88-*,combined88,pure88,db88-*,install88,dual88,probe88,profile88,ui88,docs88}.log`。未测真实 CDN、其他浏览器和线上负载。
+
 ## 2026-12-20 创建时的固定隐藏字段 {#hidden-field}
 
 - 03.02，基线 `e0484931d`。`Field::hidden("backoffice")` 在主表新增时由服务端写入固定的公开标记。表单仅新增时注册隐藏输入，OpenAPI 仅在新增请求中给出 `const` 和 `default`，列表与详情都不回传。拒绝冲突值及任意 PATCH 修改。元数据公开，不能用作鉴权、密钥或记录归属。`FieldControl` 穷举匹配需要补 `Hidden` 分支。

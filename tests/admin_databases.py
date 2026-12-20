@@ -505,6 +505,7 @@ def check_private_media(client,peer,sql,payload,headers):
     second=extra()
     schema='schemas/'+resource
     choices={s['name']:s for s in peer.call(schema)['data']['selects']}
+    assert choices['cover_id']['thumbnail'] and 'thumbnail' not in choices['attachment_ids']
     assert choices['cover_id']['media']=='image' and not choices['cover_id']['many']
     assert choices['attachment_ids']['media']=='file' and choices['attachment_ids']['max']==8
     assert choices['attachment_ids']['upload']
@@ -529,6 +530,19 @@ def check_private_media(client,peer,sql,payload,headers):
     linked=peer.call(path)
     assert linked['data']['attachment_ids']==[1,second] and linked['data']['cover_id']==1
     assert linked['related']['cover_id']==[dict(id=1,label='file.png')]
+    def list_item():
+        return next(item for item in peer.call(resource+'?search=Private')['data'] if item['id']==key)
+    assert list_item()['cover_id']==1 and 'attachment_ids' not in list_item()
+    sql("UPDATE admin_media SET user_id=99999 WHERE id=1")
+    try:
+        assert 'cover_id' not in list_item()
+    finally:
+        sql("UPDATE admin_media SET user_id=1 WHERE id=1")
+    sql("UPDATE admin_media SET mime='text/plain' WHERE id=1")
+    try:
+        assert 'cover_id' not in list_item()
+    finally:
+        sql("UPDATE admin_media SET mime='image/png' WHERE id=1")
     assert all(set(r['references'])=={'@resource'} for r in client.call('media?usage=used')['data'])
     for media_id in (1,second):
         peer.call(f'branding/{media_id}',expected=404)
@@ -537,6 +551,7 @@ def check_private_media(client,peer,sql,payload,headers):
     sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='admin.media.view'")
     try:
         peer.call(opts+'cover_id',expected=403)
+        assert 'cover_id' not in list_item()
         peer.call(path,'PATCH',change(1,cover_id=None),403)
         limited=peer.call(path)
         for name in ('cover_id','attachment_ids'):
@@ -549,10 +564,12 @@ def check_private_media(client,peer,sql,payload,headers):
     assert refs()==['1']
     client.call(path,'PATCH',change(1,cover_id=None),409)
     assert peer.call(path)['data']['cover_id']==second
+    assert list_item()['cover_id']==second
     client.call(path,'DELETE',change(2))
     peer.call(f'media/{second}','DELETE',expected=409)
     client.call(path+'/restore','POST',change(3))
     assert peer.call(path)['data']['cover_id']==second
+    assert list_item()['cover_id']==second
     client.call(path,'DELETE',change(4))
     client.call(path+'/force','DELETE',change(5))
     assert refs()==['0']

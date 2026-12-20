@@ -723,12 +723,14 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
     ).filterable(),
     openrust_admin::RelationSelect::media(
         "cover_id", "封面", openrust_admin::MediaKind::Image, 1,
-    ),
+    ).thumbnail(),
     openrust_admin::RelationSelect::media(
         "attachment_ids", "附件", openrust_admin::MediaKind::File, 8,
     ),
 ];
 ```
+
+對單圖或頭像呼叫 `.thumbnail()`，在一般分頁清單和資源回收筒預覽。每欄批次讀取本頁引用和自己可見的媒體。沒有權限或圖片時省略編號。檔案、多選和樹狀表格不支援此選項。
 
 用 `RelationSelect::media` 關聯媒體庫中的圖片 `MediaKind::Image`、圓形單頭像 `Avatar` 或檔案 `File`。上例中，API 用一個編號或 `null` 表示 `cover_id`，用最多八個不重複的編號表示 `attachment_ids`，按編號升冪回傳。上限為 1 時單選，2 至 100 時多選。關聯儲存在媒體參照表中，文章表無需新增欄位。資源路徑與欄位名稱合計最多 76 個字元，使用後請保持穩定。
 

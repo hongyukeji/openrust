@@ -6,7 +6,7 @@ import { editorText, moduleText, text, treeText } from './languages'
 type Choice = {id:number; label:string; has_children?:boolean}
 export type Related = Record<string, Choice[]>
 type Media = {base:string; policy?:(images:boolean)=>{accept?:string;hint:string;check:(file:File)=>void}; upload?:(file:File)=>Promise<number>}
-export type Relation = {media?:'avatar'|'file'|'image'; upload?:boolean; name:string; label:string; many:boolean; tree?:boolean; filterable?:boolean; max:number; writable:boolean}
+export type Relation = {thumbnail?:boolean; media?:'avatar'|'file'|'image'; upload?:boolean; name:string; label:string; many:boolean; tree?:boolean; filterable?:boolean; max:number; writable:boolean}
 type Request = (path:string)=>Promise<{data:Choice[]; meta?:{total:number}}>
 
 
@@ -20,10 +20,10 @@ export function RelationFilter({field, resource, request, value, onChange, id}:{
         onChange={next=>onChange?.(next?String(next):undefined)}/>
 }
 
-function attachment(base:string,field:Relation,row:Choice) {
+export function attachment(base:string,field:Relation,row:Choice) {
     const src=base+'/media/'+row.id
     if(field.media==='file')return <a key={row.id} href={src} download>{row.label}</a>
-    return <Image key={row.id} alt={row.label} width={64} height={64} style={{objectFit:'cover',borderRadius:field.media==='avatar'?'50%':6}}
+    return <Image loading="lazy" key={row.id} alt={row.label} width={64} height={64} style={{objectFit:'cover',borderRadius:field.media==='avatar'?'50%':6}}
         src={src+'/thumbnail'} preview={{src}}/>
 }
 

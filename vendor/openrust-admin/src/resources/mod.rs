@@ -2183,6 +2183,7 @@ fn list<R: Resource>(
         }
         let (page, per_page, offset) = pagination(&params)?;
         let mut query = listing::<R>(query, &params, &grid, &user, &access)?;
+        let db = query.get_connection()?;
         let total = query.clone_query().count_column("*").await?;
         let rows = query
             .select(crate::relation::columns::<R>(&grid))
@@ -2190,7 +2191,8 @@ fn list<R: Resource>(
             .limit(per_page)
             .get_rows()
             .await?;
-        let data = crate::relation::project::<R>(&user, rows, &grid).await?;
+        let mut data = crate::relation::project::<R>(&user, rows, &grid).await?;
+        select::thumbnails::<R>(&db, &user, &access, &mut data).await?;
         Response::json(
             StatusCode::OK,
             ApiResult::success(data).with_meta(PageMeta {

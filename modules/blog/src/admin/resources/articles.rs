@@ -74,7 +74,8 @@ impl Resource for Articles {
             "封面",
             openrust_admin::MediaKind::Image,
             1,
-        ),
+        )
+        .thumbnail(),
         openrust_admin::RelationSelect::media(
             "attachment_ids",
             "附件",

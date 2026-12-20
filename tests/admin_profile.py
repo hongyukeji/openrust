@@ -26,6 +26,8 @@ def queries(port):
                 start = perf_counter()
                 with client.http.open(client.base + f"{path}?per_page={size}", timeout=10) as response:
                     data = json.load(response)["data"]
+                    if path=="blog-articles":
+                        assert all(row['cover_id']==row['id'] and 'attachment_ids' not in row for row in data)
                     samples.append(int(response.headers["X-Test-Sql"]))
                 elapsed.append(round((perf_counter() - start) * 1000, 2))
                 assert len(data["items"] if isinstance(data, dict) else data) == size
@@ -104,10 +106,15 @@ def run(binary, probe):
             sql(f"INSERT INTO blog_article_tag(article_id,tag_id) VALUES (2,{i})")
         for i in range(2, 21):
             sql(f"INSERT INTO blog_references(article_id,position,title,kind) VALUES (2,{i},'附录 {i}','book')")
-        with replica(probe, root, env) as port:
-            queries(port)
         with replica(binary, root, env) as port:
             browser_steps(port)
+        # 只对数据库探针构造每行不同的图片引用，避免浏览器访问合成路径。
+        sql("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) "
+            "SELECT id,1,title,'cover-'||id,'image/png',42 FROM blog_articles")
+        sql("INSERT INTO admin_media_references(settings_group,field_name,media_id) "
+            "SELECT '@r:blog-articles:cover_id:'||id,CAST(id AS TEXT),id FROM blog_articles")
+        with replica(probe, root, env) as port:
+            queries(port)
 
 
 if __name__ == "__main__":
