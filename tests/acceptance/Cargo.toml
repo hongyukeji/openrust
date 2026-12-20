@@ -31,7 +31,7 @@ name = "admin_identifiers"
 required-features = ["admin-spa"]
 
 [[test]]
-name = "admin_profile"
+name = "admin_query_profile"
 required-features = ["admin-spa"]
 
 [[test]]

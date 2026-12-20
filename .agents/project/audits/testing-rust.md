@@ -482,3 +482,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - [运行方法](../../../tests/README.md#admin-请求查询与浏览器耗时)。对照 `df2698ba9` 的 account_profile.py 和历史账本的临时查询探针。SQLite、admin + blog + forum、100 条样本、Chromium 153.0.8010.12 的 5 轮登录和切页。Rust 首轮使用连接级日志时页面查询数从 8 变成 9，诊断记录捕获了后台写入 pulse_aggregates。持有请求所有权的中间件的 Next 通过通道转发，直接包装该 Future 的任务计数为零，被原正数断言拒绝。
 - 隔离宿主在默认中间件后追加借用式中间件，以请求任务作用域和 Db::listen 统计实际执行的 SQL。保留 Pulse 与全部采样，不按表名或结果过滤。对照原测试 5 组列表 × 3 种页长 × 6 次及 2 组明细 × 6 次，每轮 102 个计数逐一相等。文章、帖子、成员、分类、标签分别 8、6、20、5、5 条。标签 1→12、参考资料 1→20，详情均为 13 条。浏览器端使用 Node Playwright 测量，计时等待机制不同，耗时不用于性能对比。
 - macOS ARM64 两轮各 3/3（含两项夹具检查，27.17 秒和 26.32 秒）。恢复隔离入口并比对原始内容，重编普通应用通过。独立包格式、严格 Clippy、Rust 1.99 全功能锁定测试编译及全仓最终检查通过。初始清单余 39 个，另有并行新增的 Admin 测试。
+
+### Admin 资料与查询入口隔离（2026-12-21）
+
+- `cd10135cb` 的查询验收占用了已有的 admin_profile 目标。恢复 `df2698ba9` 的 [Fortify 资料测试](../../../tests/acceptance/tests/admin_profile.rs)，保持原有默认发现方式。查询测试原样移至 [admin_query_profile](../../../tests/acceptance/tests/admin_query_profile.rs)，仅该目标要求 admin-spa。两份源码分别与对应 Git 版本逐字节核对。
+- 实测 Rust 1.99 下原入口 1/1（123.48 秒，隔离宿主关闭 activitylog 时 team_tasks.rs:317 报已有的 action 未使用警告），包含隔离宿主内 openrust-fortify starter_ui 的真实 admin_profile_verification 测试及完成标记。新入口 3/3，102 次查询计数再次逐项对照通过。独立验收包格式、全功能严格 Clippy、锁定测试编译及全仓最终检查通过。复核本轮涉及的既有 Rust 测试名，另一处 parse_request 是已迁移的模型解析命令入口，实际语法断言保留在 comments_and_quoted_chars 及分层验收中。
