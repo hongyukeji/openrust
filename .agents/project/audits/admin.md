@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 生成客户端的多级导航 {#typed-navigation}
+
+- API.03、API.05，基线 `a29229cb8`。导出 `GET/PUT /menus` 和 `GET /dashboard/pages` 及详情，复用现有路由和位置快照。客户端只提交调整项，管理者通过页面目录核对已连接的目标。
+- 构建守卫中 `cargo build --locked --features admin,blog,forum` 和 `--features blog,forum` 退出 0。独立纯 API 进程及 `tests/admin/relations.py <ui> --api-binary <api>` 均由 Artisan 导出 OpenAPI、生成 TypeScript 并严格编译。`tests/admin/relations_client.mts` 经 HTTP 核对两模块入口、单项移入三级目录、旧快照 409、还原以及 B07 列表、详情和三语标题。`--package openrust-admin` 61 通过，3 个手动预览忽略，`--final-checks` 格式与严格 Clippy、三语站点两种基路径均通过，详见 `target/tmp/admin-relations/*120*.log`。
+- 未覆盖命名路由、安全外链和所有派生页面的权限组合。
+
 ## 2026-12-20 资源生成器的外键识别 {#foreign-columns}
 
 - 05.01，基线 `c55a1bc5a`。参照[数据库结构检查](https://laravel.com/docs/12.x/database#inspecting-your-databases)，复用本仓 `Schema::get_foreign_keys`，仅在 `--generate` 读取目录一次。按本表外键列判定，保留 `_id` 命名保护。没有根据字段名推断目标表、权限或可写关联。

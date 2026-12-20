@@ -128,6 +128,24 @@ if (del.response.status!==204 || (await client.GET('/media/cleanup')).data?.data
 if ((await client.GET('/media/{record}',{params:media,parseAs:'arrayBuffer'})).response.status!==404) throw Error('删除后仍能下载')
 console.log('Typed media policy, upload, list, download, thumbnail, signed link, crop and removal PASS')
 
+const readMenus = async () => (await client.GET('/menus')).data?.data
+const menus = await readMenus()
+const blog = menus?.find(item => item.resource === 'blog-articles')
+if (!blog || !menus?.some(item => item.resource === 'forum-topics')) throw Error('缺少业务菜单')
+const moved = {...blog, group:'Publishing',subgroups:['Teams','Drafts'],label:'Editorial'}
+const change = {params:{header},body:{items:[moved], original:[blog]}}
+if ((await client.PUT('/menus',change)).response.status !== 204) throw Error('保存菜单失败')
+if ((await client.PUT('/menus',change)).response.status !== 409) throw Error('旧版菜单未被拒绝')
+const current = (await readMenus())?.find(item=>item.resource === blog.resource)
+if (current?.subgroups?.[1] !== 'Drafts' || current.group !== 'Publishing') throw Error('菜单层级丢失')
+if ((await client.PUT('/menus',{params:{header},body:{items:[blog],original:[current]}})).response.status!==204) throw Error('还原菜单失败')
+const pages = (await client.GET('/dashboard/pages')).data?.data
+const target = pages?.find(item=>item.target === 'forum-topics')
+if (!target?.connected) throw Error('页面未关联论坛')
+const info = (await client.GET('/dashboard/pages/{page}',{params:{path:{page:target.id}}})).data?.data
+if (info?.tab!==target.tab || info?.name.length!==3) throw Error('目录详情与路由不匹配')
+console.log('Typed navigation, partial move, conflict, restore and catalog PASS')
+
 const invalidLogout = await client.POST('/logout', {params: {header: {'X-CSRF-TOKEN': 'invalid'}}})
 if (invalidLogout.response.status !== 403) throw Error('未拒绝错误令牌')
 const logout = await client.POST('/logout', {params: {header}})

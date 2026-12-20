@@ -64,7 +64,7 @@
 | 00.01～11 | 已有原型证据。逐项沿用[原型任务](admin.md#admin-00-原型任务与验收清单)：复用核查、骨架、双编译、字段、CRUD、隔离、前端、文章页面、独立客户端、嵌入、版本锁定。复跑未启用依赖、真实 HTTP、纯 API 无页面资产、登录退出、增查改删、搜索筛选排序分页、字段错误、作者隔离、编辑发布、撤权、两端互读、免 Node、独立制品。 |
 | API.01 | 已有 `resource.rs` 显式登记、`grid/form/detail`、白名单、CRUD、`search/filter/sort/page/per_page`、`ApiResult` 和独立 Schema。[博客与论坛跨进程双客户端往返](../audits/admin.md#two-clients)已验。[Shop 商品二开、双进程分页、错误、动作和 Schema 版本](../audits/admin.md#shop-clients)已验。 |
 | API.02 | 部分。`session.rs`、`lib.rs` 用 Web Session、CSRF、Gate。独立同源客户端已有验证；跨子域 Sanctum Stateful SPA、可信域、CORS、Bearer 能力与用户权限取交集、过期撤销、移动端和服务凭据缺 Admin 真实联调。不能以框架有 Sanctum 代替。 |
-| API.03 | 部分。3237 的示例与实际路径对照：`users` 目前仅 `roles/members` 目录，`permissions` 提供当前授权目录和失效授权预览，`departments/positions` 位于 `organization` 下，`files` 为 `media`，登录和操作日志共用 `audit`，设置、消息、角色、菜单和 `dashboard/dictionaries` 已有。独立客户端须能完成所有通用操作。`menus` 缺前端派生入口和检查工具，须验证动态整树、按钮权限和路由恢复。 |
+| API.03 | 部分。3237 的示例与实际路径对照：`users` 目前仅 `roles/members` 目录，`permissions` 提供当前授权目录和失效授权预览，`departments/positions` 位于 `organization` 下，`files` 为 `media`，登录和操作日志共用 `audit`，设置、消息、角色、菜单和 `dashboard/dictionaries` 已有。独立客户端须能完成所有通用操作。[独立客户端菜单快照和页面目录](../audits/admin.md#typed-navigation)已验，继续核对前端派生入口、按钮权限和路由恢复。 |
 | API.04 | 部分。单行动作为 `/{id}/actions/{action}`，批量为 `/bulk/{action}`，导入导出为 `/import`、`/export`，不照抄示例别名。需覆盖拒审、批删、批量审核、启停、带参数动作和失败回滚，服务端逐项校验，单次提交不重复产生通知。 |
 | API.05 | 部分。`openapi.rs` 导出登记资源，[独立客户端登录、授权、退出和宿主接管](../audits/admin.md#typed-session)已验。[生成客户端上传下载与清理](../audits/admin.md#typed-media)已验。补其他内置模块、错误、批量动作契约和文档调试入口，验证生成客户端覆盖上述场景。Swagger UI、Scalar、Apifox、Orval 等为候选工具，不要求全部捆绑。 |
 | API.06 | [独立启用、字段及可见性已验](../audits/admin.md#blog-visitor)。按 [博客](blog.md) 独立启用 `/api/v1/articles` 列表、详情，复用服务及投影。未发布、撤回、未授权字段、缓存与总数隔离；公开路由默认无管理写操作。 |

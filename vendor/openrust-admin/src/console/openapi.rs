@@ -8,6 +8,7 @@ use openrust::{
 use serde_json::{Value, json};
 
 mod media;
+mod navigation;
 mod session;
 
 struct Export(CommandDefinition);
@@ -49,6 +50,7 @@ impl ArtisanCommand for Export {
                 crate::session::host_login().map_err(|e| ConsoleError::new(e.to_string()))?;
             session::describe(&mut document, host);
             media::describe(&mut document["paths"]);
+            navigation::describe(&mut document);
             output
                 .write_raw(&format!("{document}\n"))
                 .map_err(|e| ConsoleError::new(e.to_string()))?;

@@ -1191,6 +1191,10 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 先請求 `GET /session`，保留工作階段 Cookie，寫入請求將 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登入時依 `data.login` 進入宿主流程，匯出中不提供直接登入的 `POST /login` 和 `POST /login/code`。否則依 `login_methods` 選擇已啟用的方式。登入後使用更新的 Cookie 和權杖，透過 `GET /me` 讀取本人權限，透過 `POST /logout` 登出，成功回傳 204。每次請求仍由伺服器授權。
 
+用 `GET /menus` 讀取目前使用者的選單。移動單項時向 `PUT /menus` 提交兩個陣列，`original` 放原始列，`items` 放修改後的副本。兩組資源集合須一致，分別保留原順序和新順序。遇到 409 時重新載入再編輯。首層目錄為 `group`，最多三層子目錄放入 `subgroups`。
+
+選單管理者可用 `GET /dashboard/pages` 和 `GET /dashboard/pages/{page}` 核對目錄。未接入的頁面 `target` 為空，存取目標路由時仍須重新驗證權限。
+
 私有附件先查 `GET /media/policy` 的副檔名與 KiB 上限，再透過 `POST /media` 的 multipart 欄位 `file` 上傳。用回傳的編號下載、檢視縮圖、裁切或產生暫時連結。保留簽章連結的原始查詢參數，存取時仍需登入和讀取權限。
 
 刪除仍被引用的附件回傳 409，清理完成回傳 204。若回傳 202，`data.pending` 列出待清理編號。可透過 `GET /media/cleanup` 複核，再向 `POST /media/cleanup` 提交 `{"ids":[42]}` 重試，每批接受 1～100 個不同編號。

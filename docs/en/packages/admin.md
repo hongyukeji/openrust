@@ -1210,6 +1210,10 @@ Run `./artisan admin:openapi > admin.json` to export registered resources, actio
 
 Read `GET /session` first. Keep the session cookie, then send `data.csrf_token` in `X-CSRF-TOKEN` for writes. If the host handles login, follow `data.login`. The export omits direct `POST /login` and `POST /login/code` routes in this mode. Otherwise use `login_methods` to choose an enabled method. After login, use the renewed cookie and token to fetch `GET /me` and call `POST /logout`. A successful logout returns 204. Check access on the server for every request.
 
+Read `GET /menus` for the current user. To move one entry, send `PUT /menus` with the original row in `original` and its edited copy in `items`. Keep both arrays in their respective order and include the same resources in each. On 409, reload before editing again. The first folder is `group` and up to three nested folders go in `subgroups`.
+
+Menu managers can use `GET /dashboard/pages` or `GET /dashboard/pages/{page}` to check the catalog. A disconnected page has a null `target`. Always check access again on the destination route.
+
 For private files, check `GET /media/policy` for allowed extensions and the KiB limit. Send a `file` part to `POST /media` with a multipart body. Use the returned ID for downloads, thumbnails, crops and temporary links. A signed link still requires a session and read access. Keep its original query parameters intact.
 
 Deletion returns 409 when a file is referenced, 204 after removal or 202 with `data.pending` if storage cleanup remains. Use `GET /media/cleanup` to review pending IDs and `POST /media/cleanup` with `{"ids":[42]}` to retry cleanup. A batch accepts 1–100 distinct IDs.
