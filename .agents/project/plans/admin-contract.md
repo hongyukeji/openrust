@@ -99,7 +99,7 @@
 | 07.01 | 部分。`overview.tsx` 已有真实计数、按资源与字段切换的环形/条形图、快捷菜单、最近操作和未读。已验按权限筛选下钻、清除旧筛选、独立重试、未读标记。补可登记 Widget、系统版本、最近登录、扩展、公告、队列摘要、趋势、来源、排行、表格及真实空库。 |
 | 07.02 | 部分。[个人待办和账号隔离](../audits/admin.md#personal-tasks)已验。个人待办默认迁移 `admin_todos`，兼容显式登记 `PersonalTodos` 使用宿主表。支持标题、多行 Markdown 内容、预览、详情、优先级、状态、本人读写范围、工作台快捷添加、完成与重开。[按账号过滤消息、模块跳转和断线补读](../audits/admin.md#notification-filter)已验。补公告发布、接收范围、通用待办派发、发布通知、实时更新及消息默认安装接入。 |
 | 07.03 | 部分。[同步 XLSX、UTF-8 CSV、模板与逐行预检](../audits/admin.md#resource-csv)有记录上限。[博客后台导入、个人回执和重试](../audits/admin.md#sheet-worker)及[失败清单](../audits/admin.md#sheet-report)已验。[导入进程中断恢复](../audits/admin.md#sheet-reserve)已验。补后台导出、下载授权与全局筛选。 |
-| 08.01 | 部分。[组织任职与撤权保护](../audits/admin.md#role-ownership)已验。已有组织 → 部门 → 岗位分层目录、兼任、同部门查询。同名部门按组织区分。[下级、指定部门、调岗与另一进程旧链接](../audits/admin.md#member-transfer)已验，继续核对全部/本人/自定义范围组合及关联、批量。 |
+| 08.01 | 部分。[组织任职与撤权保护](../audits/admin.md#role-ownership)已验。已有组织 → 部门 → 岗位分层目录、兼任、同部门查询。同名部门按组织区分。[下级、指定部门、调岗与另一进程旧链接](../audits/admin.md#member-transfer)已验，[展开、联动和五项范围验收](../audits/admin.md#assignment-linkage)通过，继续核对组合角色下的关联与批量。 |
 | 08.02 | [动态字典类型、条目和独立客户端](../audits/admin.md#typed-dictionaries)已验。保留 `Field::options` 的业务值约束，支持颜色、排序、分别启停、多语和筛选表单复用，逐请求查询。 |
 | 09.01 | 部分。[资源插槽及宿主替换](../audits/admin.md#resource-hooks)已验。`Page`、结构化块与同源 Web Component 已有。[同源输入框和页面组件注册](../audits/admin.md#host-controls)已验。[应用翻译、主题与品牌覆盖](../audits/admin.md#quick-create)已验。补构建定制和升级保留；不执行数据库任意脚本。 |
 | 09.02 | 部分。`inspection.rs` 有系统信息、配置/路由缓存、路由和扩展清单。补在线用户、队列、失败任务、批次、定时任务、运行指标、服务状态、数据表结构、接口文档、调试与生成。Horizon/Pulse/Telescope 仅在启用且授权后显示，不能以外链代替基础功能。 |

@@ -46,6 +46,11 @@ fn personal_profile_and_password_require_the_current_identity() {
     browser_case("admin-settings", "tests/admin/profile.mjs", 90);
 }
 
+#[test]
+fn organization_tree_and_assignments_follow_current_parents() {
+    browser_case("admin-organization", "tests/admin/organization.mjs", 120);
+}
+
 fn browser_case(name: &str, script: &str, timeout: u64) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);

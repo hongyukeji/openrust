@@ -958,11 +958,11 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-U06.01 | 全部与本人 | P1 | 待验 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
-| ADM-U06.02 | 部门与下级 | P1 | 待验 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
-| ADM-U06.03 | 指定部门 | P1 | 待验 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
-| ADM-U06.04 | 自定义业务范围 | P1 | 待验 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
-| ADM-U06.05 | 用户范围预览 | P1 | 待验 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
+| ADM-U06.01 | 全部与本人 | P1 | 功能通过 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
+| ADM-U06.02 | 部门与下级 | P1 | 功能通过 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
+| ADM-U06.03 | 指定部门 | P1 | 功能通过 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
+| ADM-U06.04 | 自定义业务范围 | P1 | 功能通过 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
+| ADM-U06.05 | 用户范围预览 | P1 | 功能通过 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
 | ADM-U06.06 | 调岗后旧链接收权 | P1 | 功能通过 | U06 08.01 | R3 | ADM-U10.01 | U06、跨账号 | `features/access/scopes.rs` | 授权人 |
 
 ### U07 08.01 · 组织管理 {#adm-u07-01}
@@ -974,7 +974,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-U07.01 | 默认组织初始化 | P1 | 功能通过 | U07 08.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
 | ADM-U07.02 | 多组织切换与任职隔离 | P1 | 功能通过 | U07 08.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
 | ADM-U07.03 | 维护及下级删除保护 | P1 | 功能通过 | U07 08.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
-| ADM-U07.04 | 展开与就地新增 | P1 | 待验 | U07 08.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
+| ADM-U07.04 | 展开与就地新增 | P1 | 功能通过 | U07 08.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
 
 ### U08 08.01 · 部门管理 {#adm-u08-01}
 
@@ -1001,7 +1001,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-U10.01 | 任职联动防错配 | P1 | 待验 | U10 08.01 | R3 | ADM-U09.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
+| ADM-U10.01 | 任职联动防错配 | P1 | 功能通过 | U10 08.01 | R3 | ADM-U09.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
 | ADM-U10.02 | 分配主职与兼任 | P1 | 功能通过 | U10 08.01 | R3 | ADM-U09.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
 | ADM-U10.03 | 原子调岗 | P1 | 功能通过 | U10 08.01 | R3 | ADM-U09.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |
 | ADM-U10.04 | 解除及禁止提权 | P1 | 功能通过 | U10 08.01 | R3 | ADM-U09.01 | U06、跨账号 | `features/access/organization.rs` | 组织管理员 |

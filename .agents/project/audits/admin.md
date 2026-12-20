@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 组织展开、任职联动与范围预览 {#assignment-linkage}
+
+在 `dcf079238` 的隔离快照补 `tests/admin/organization.mjs`，由 `tests/acceptance/tests/admin_links.rs` 的 `organization_tree_and_assignments_follow_current_parents` 启动真实服务。守卫 `admin-forum-final` 下运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links organization_tree -- --nocapture`。自动构建 admin、blog、forum，独立 SQLite 执行 `artisan migrate --force`、`artisan admin:user 1`。Chromium 经会话及 CSRF 登录，390×840，1 通过，退出 0。初次夹具未提供其他账号，候选接口会排除本人，已补普通成员并断言自己不出现在名单中。
+
+- U07.04。按展开行新建 Editorial 下的 Local，继而建子部门 Field 和岗位 Editor，逐次核对预选上级及 API 返回的 ID。重复 Field 返回 409、草稿保留，重新查询只有两个部门。
+- U10.01。先选 Local 与 Editor，切到 Field 后岗位清空。重新选完再切换到默认组织，下级两项清空，岗位不可选。提交显示必填，数据库无任职。重选有效组合后 PUT 204，刷新仍显示完整路径，部门与岗位主键准确，Reader 未获额外角色。跨部门错配 422 见[三库防错](#role-ownership)。
+- U06.01～05。复用同一代码的[三库双进程记录](#role-ownership)，`tests/admin/databases.py` 对博客文章和论坛主题分别按 SQL 全体、本人、部门和含下级比较范围预览的实际用户 ID，未授权作者请求预览 403。指定部门的读写与同名调岗撤权覆盖列表、旧链接、仪表盘和导出，业务分组 `custom:group` 覆盖并发变更、旧快照 409 和成员变化后的实际授权。预览显示范围内所有者，最终可读记录还取决于资源策略。
+- 独立验收工程格式检查、严格 Clippy 及根工作区 `--final-checks` 均退出 0。日志 `target/tmp/admin-relations/{org,nested,strict}216.log`。未覆盖实机触屏与外部组织目录。
+
 ## 2026-12-21 组织任职与撤权保护 {#role-ownership}
 
 在 `316f6a2ce` 隔离源码加本批断言。复用守卫 `admin-forum-final` 构建的 `cargo build --locked --no-default-features --features blog,forum --bin main`，以 `admin-rel-pages --disposable` 依次跑 `python3 -B tests/admin/role_contract.py <binary> <driver>` 和 `python3 -B tests/admin/databases.py --binary <binary> --driver <driver> --require-modules --require-member-export`。独立客户端按 `ADMIN_CLIENT_DIR` 加载依赖，实机 Artisan 导出 OpenAPI，生成类型并请求另一 HTTP 进程。sqlite 用临时库，mysql、pgsql 分别通过 `scripts/fixtures/{mysql,postgres}_acceptance.py --`。六次退出均为 0，模块进度复算与同一源码全仓 `--final-checks` 格式和严格 Clippy 通过。日志在 `target/tmp/admin-relations/{repeat,db}215-{sqlite,mysql,pgsql}.log`。
@@ -2462,11 +2471,11 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U06.01 | 全部与本人 | 待验 | 待核对实现和运行证据。 |
-| ADM-U06.02 | 部门与下级 | 待验 | 待核对实现和运行证据。 |
-| ADM-U06.03 | 指定部门 | 待验 | 待核对实现和运行证据。 |
-| ADM-U06.04 | 自定义业务范围 | 待验 | 待核对实现和运行证据。 |
-| ADM-U06.05 | 用户范围预览 | 待验 | 待核对实现和运行证据。 |
+| ADM-U06.01 | 全部与本人 | 功能通过 | [`dcf079238` 实测](#assignment-linkage) |
+| ADM-U06.02 | 部门与下级 | 功能通过 | [`dcf079238` 实测](#assignment-linkage) |
+| ADM-U06.03 | 指定部门 | 功能通过 | [`dcf079238` 实测](#assignment-linkage) |
+| ADM-U06.04 | 自定义业务范围 | 功能通过 | [`dcf079238` 实测](#assignment-linkage) |
+| ADM-U06.05 | 用户范围预览 | 功能通过 | [`dcf079238` 实测](#assignment-linkage) |
 | ADM-U06.06 | 调岗后旧链接收权 | 功能通过 | [`ab9f0168e` 实测](#member-transfer) |
 
 ### [U07 08.01 · 组织管理](../plans/admin.md#adm-u07-01)
@@ -2476,7 +2485,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-U07.01 | 默认组织初始化 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U07.02 | 多组织切换与任职隔离 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U07.03 | 维护及下级删除保护 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
-| ADM-U07.04 | 展开与就地新增 | 待验 | 待核对实现和运行证据。 |
+| ADM-U07.04 | 展开与就地新增 | 功能通过 | [`dcf079238` 实测](#assignment-linkage) |
 
 ### [U08 08.01 · 部门管理](../plans/admin.md#adm-u08-01)
 
@@ -2497,7 +2506,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-U10.01 | 任职联动防错配 | 待验 | 待核对实现和运行证据。 |
+| ADM-U10.01 | 任职联动防错配 | 功能通过 | [`dcf079238` 实测](#assignment-linkage) |
 | ADM-U10.02 | 分配主职与兼任 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
 | ADM-U10.03 | 原子调岗 | 功能通过 | [`ab9f0168e` 实测](#member-transfer) |
 | ADM-U10.04 | 解除及禁止提权 | 功能通过 | [`316f6a2ce` 实测](#role-ownership) |
