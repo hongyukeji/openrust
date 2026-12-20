@@ -1,0 +1,63 @@
+use crate::services::site;
+use openrust::{
+    http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
+    support::facades::Lang,
+    view::view,
+};
+use serde_json::Value;
+
+fn number(text: &str) -> Result<i64, HttpError> {
+    text.parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or(HttpError::NotFound)
+}
+
+async fn render(
+    request: &mut Request,
+    name: &'static str,
+    mut data: Value,
+) -> Result<Response, HttpError> {
+    for label in ["news", "empty", "previous_page", "next_page"] {
+        data[label] = Value::String(Lang::get(
+            &format!("cms::admin.site.{label}"),
+            &Default::default(),
+            None,
+        )?);
+    }
+    Ok(
+        Response::view(StatusCode::OK, view(name, data), HeaderMap::new(), request)
+            .await?
+            .with_header("Cache-Control", "no-store"),
+    )
+}
+
+pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let section = request.route("section").map(number).transpose()?;
+        let page = match request.query(Some("page"))? {
+            None => 1,
+            Some(value) => value
+                .as_str()
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|n| *n > 0)
+                .map(u64::from)
+                .ok_or_else(|| openrust::abort(422))?,
+        };
+        let (name, data) = site::listing(section, page).await?;
+        render(request, name, data).await
+    })
+}
+pub(crate) fn article(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let id = number(request.route("entry").ok_or(HttpError::NotFound)?)?;
+        let data = site::article(id).await?;
+        render(request, "cms::article", data).await
+    })
+}
+pub(crate) fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let data = site::page(request.route("slug").ok_or(HttpError::NotFound)?).await?;
+        render(request, "cms::page", data).await
+    })
+}

@@ -37,6 +37,12 @@ impl ServiceProvider for CmsServiceProvider {
                     })
                     .name("cms.publish")
                     .every_minute();
+                if services.config().get("cms.web") == Some(serde_json::Value::Bool(true)) {
+                    services
+                        .views()
+                        .namespace("cms", openrust::embed!("resources/views"));
+                    services.routing().web(crate::routes::web);
+                }
                 if services.config().get("cms.public_api") == Some(serde_json::Value::Bool(true)) {
                     services.routing().api(crate::routes::api);
                 }

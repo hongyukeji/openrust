@@ -22,6 +22,7 @@ impl Resource for Entries {
         Field::new("title", "标题")
             .writable("required|string|max:160")
             .sortable(),
+        Field::new("page_slug", "单页标识").writable("nullable|string|max:80"),
         Field::new("content", "正文")
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
@@ -108,11 +109,32 @@ impl Resource for Entries {
             actor.as_i64().ok_or_else(|| openrust::abort(403))?,
         )?)
     }
+    fn before_validate(
+        _: &Value,
+        _: Operation,
+        field: &'static Field,
+        value: &mut Value,
+    ) -> Result<(), HttpError> {
+        if field.name == "page_slug" && value.as_str() == Some("") {
+            *value = Value::Null;
+        }
+        Ok(())
+    }
+    // 不同作者可能同时通过单页标识的预检，唯一索引负责裁决并发创建。
+    fn insert_error(error: openrust::database::DatabaseError) -> HttpError {
+        if error.is_unique_violation() {
+            openrust::abort(409).into()
+        } else {
+            error.into()
+        }
+    }
+
     async fn before_update_lock(actor: &Value, input: &Value) -> Result<(), HttpError> {
         crate::services::relations::reserve(actor, input).await
     }
     async fn before_save(actor: &Value, id: Option<i64>, input: &Value) -> Result<(), HttpError> {
         versions::check_model(actor, id, input).await?;
+        crate::services::site::check_slug(actor, id, input).await?;
         crate::services::relations::validate(actor, id, input).await
     }
     async fn after_write(change: &Change) -> Result<(), HttpError> {

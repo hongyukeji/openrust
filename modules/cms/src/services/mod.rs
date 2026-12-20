@@ -2,6 +2,7 @@ pub(crate) mod models;
 pub(crate) mod publication;
 pub(crate) mod relations;
 pub(crate) mod schedules;
+pub(crate) mod site;
 pub(crate) mod validation;
 pub(crate) mod versions;
 

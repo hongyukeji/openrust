@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+    @include('cms::head')
+    <title>{{ $news }}</title>
+</head>
+<body>
+<header><a href="{{ request()->getBaseUrl() }}{{ route('cms.index', [], false) }}">{{ $news }}</a></header>
+<main>
+    <h1>{{ $news }}</h1>
+    <div class="cards">
+        @include('cms::items')
+    </div>
+    @include('cms::pager')
+</main>
+</body>
+</html>

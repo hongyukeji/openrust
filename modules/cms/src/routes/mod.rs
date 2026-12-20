@@ -8,3 +8,15 @@ pub(crate) fn api(route: &mut Router) {
         )
         .name("cms.api.show");
 }
+
+pub(crate) fn web(route: &mut Router) {
+    use crate::http::controllers::site;
+    route.get("/cms", site::index).name("cms.index");
+    route
+        .get("/cms/sections/{section}", site::index)
+        .name("cms.section");
+    route
+        .get("/cms/entries/{entry}", site::article)
+        .name("cms.article");
+    route.get("/cms/pages/{slug}", site::page).name("cms.page");
+}

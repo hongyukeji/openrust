@@ -40,7 +40,9 @@ pub(crate) async fn validate(
 
 // 栏目已在树目录中加锁。写入草稿也要通过同一栏目锁验权，不能并发制造悬空编号。
 pub(crate) async fn check_section(actor: &Value, id: i64) -> Result<(), HttpError> {
-    if entries::in_section(owner(actor)?, id).await? {
+    if entries::in_section(owner(actor)?, id).await?
+        || crate::repositories::site::in_use(id).await?
+    {
         let reason = Lang::get("cms::admin.sections.in_use", &Default::default(), None)?;
         return Err(openrust::abort_with(409, reason).into());
     }

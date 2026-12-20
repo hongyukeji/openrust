@@ -1,6 +1,6 @@
 # CMS models, drafts and sections
 
-Enable `cms` to define models, organize sections, draft entries and review submissions. You can enable a read-only endpoint for published entries. The application supplies visitor pages.
+Enable `cms` to define models, organize sections, draft entries and review submissions. You can enable a read-only endpoint for published entries. [Enable public pages](#site) separately for news and standalone pages.
 
 ## Installation {#installation}
 
@@ -137,6 +137,20 @@ Run the application and CMS migrations so that the reviews, queue and notificati
 ```
 
 When publication is due, the scheduler queues the review ID and version. The worker checks the reviewer’s permissions, the state and the time again. Rescheduling or cancellation invalidates older jobs. Publication and the author’s inbox notification commit together. Future scheduler runs can rediscover due reviews in the database if jobs are lost. If publication stalls, check reviewer permissions, scheduler logs, the queue and the notifications table.
+
+## Publish news and standalone pages {#site}
+
+After migrating, set `CMS_WEB=true` in `.env`. Both the website and `CMS_PUBLIC_API` default to off. Enable them independently. If you published `config/cms.rs`, check that it reads the `web` setting. Refresh cached configuration with `./artisan config:cache` if applicable and restart long-running processes.
+
+- **News** Leave `page_slug` empty when creating a draft, select a section and [submit for review](#review). After publication, visit `/cms`, `/cms/sections/4` and `/cms/entries/12`. Substitute your section and entry IDs. Lists show 20 entries per page, newest publication first. Use `?page=2` for the next page. A section with no public news returns 404.
+- **Standalone pages** Include `"page_slug":"about-us"` when creating a draft. After publication visit `/cms/pages/about-us`. News lists exclude these pages. Use a unique site-wide slug of up to 80 lowercase ASCII letters and digits with single hyphens between segments. Saving fixes the slug and page type permanently. Duplicate slugs return 422. Concurrent writes can return 409.
+- **Section layout** Choose the list (default) or cards in the section editor. For the API send `{"layout":"cards","versions":{"4":1}}` with the actual ID and revision. Only `list` and `cards` are valid names. Template paths are rejected. Moving a draft keeps its published section until the next publication. Pending, scheduled and published revisions prevent section deletion. Create and publish a new revision to include entries from before the section snapshot migration in section lists.
+
+Pages show only published revisions and escape body text. Override a single view by placing the following in `resources/views/vendor/cms/page.blade.html`. Remove it to restore the bundled view. The list, cards and news detail use `index.blade.html`, `cards.blade.html` and `article.blade.html` respectively.
+
+```html
+<main>Host override {{ $title }}</main>
+```
 
 ## Create and move sections {#sections}
 

@@ -19,6 +19,9 @@ impl Resource for Sections {
         Field::new("title", "栏目名称")
             .writable("required|string|max:100")
             .sortable(),
+        Field::new("layout", "栏目版式")
+            .writable("nullable|string|in:list,cards")
+            .options(&[("list", "列表"), ("cards", "卡片")]),
         Field::new("description", "简介").writable("nullable|string|max:500"),
         Field::new("parent_id", "上级栏目")
             .kind(FieldType::Integer)

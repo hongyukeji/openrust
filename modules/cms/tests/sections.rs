@@ -7,7 +7,11 @@ use openrust::{
 use serde_json::{Value, json};
 
 async fn site() -> TestApp {
-    let mut app = TestApp::create(|builder| {
+    configured_site::<false>().await
+}
+
+async fn configured_site<const WEB: bool>() -> TestApp {
+    let mut app=TestApp::create(|builder|{
         let mut providers = openrust_admin::package_providers();
         providers.extend(module_cms::package_providers());
         builder
@@ -36,6 +40,7 @@ async fn site() -> TestApp {
                 let session = json!({"driver": "array", "cookie": "cms_session"});
                 Ok([
                     ("app".into(), app),
+                    ("cms".into(),json!({"web":WEB})),
                     ("database".into(), database),
                     ("cache".into(), cache),
                     ("session".into(), session),
@@ -58,6 +63,7 @@ async fn site() -> TestApp {
 #[tokio::test]
 async fn resources_are_installed_once_and_private() {
     let mut app = Box::pin(site()).await;
+    app.get("/cms").await.unwrap().assert_status(404);
     let result = app.artisan(["admin:openapi"]).await;
     result.assert_successful();
     let doc: Value = serde_json::from_str(result.output()).unwrap();
@@ -831,4 +837,108 @@ async fn schedule_rejects_early_publication_and_clears_authorization_on_cancel()
         .await
         .unwrap()
         .assert_status(409);
+}
+
+#[tokio::test]
+async fn web_pages_and_news_use_approved_plain_text_and_registered_layouts_only() {
+    let mut app = Box::pin(configured_site::<true>()).await;
+    let author = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,name,email,password) SELECT 2,'Reviewer','review@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    app.artisan(["admin:user", "2"]).await.assert_successful();
+    let reviewer = Client::login(&mut app, "review@example.test").await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"News","handle":"news"}),
+    )
+    .await;
+    let section = create(
+        &mut app,
+        &author,
+        "cms-sections",
+        json!({"title":"Stories","parent_id":0,"layout":"cards"}),
+    )
+    .await;
+    app.call(author.request(
+        "PATCH",
+        &format!("cms-sections/{section}"),
+        json!({"layout":"../secret","versions":{section.to_string():1}}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    for slug in [Some("about-us"), None] {
+        let draft = json!({"model_id":model,"title":"News <script>","content":"{{ 6 * 7 }} <script>","page_slug":slug,"section_id":section});
+        let entry = create(&mut app, &author, "cms-entries", draft.clone()).await;
+        let path = if let Some(slug) = slug {
+            app.call(author.request("POST", "cms-entries", draft))
+                .await
+                .unwrap()
+                .assert_status(422);
+            format!("/cms/pages/{slug}")
+        } else {
+            format!("/cms/entries/{entry}")
+        };
+        app.get(&path).await.unwrap().assert_status(404);
+        app.call(author.request(
+            "POST",
+            &format!("cms-entries/{entry}/actions/submit"),
+            json!({"versions":{entry.to_string():1}}),
+        ))
+        .await
+        .unwrap()
+        .assert_ok();
+        let key = db
+            .table("cms_entry_revisions")
+            .r#where("entry_id", "=", entry)
+            .r#where("review_state", "=", "pending")
+            .first_row()
+            .await
+            .unwrap()
+            .unwrap()
+            .try_get::<i64>("id")
+            .unwrap();
+        app.call(reviewer.request(
+            "POST",
+            &format!("cms-reviews/{key}/actions/publish"),
+            json!({"versions":{key.to_string():1}}),
+        ))
+        .await
+        .unwrap()
+        .assert_ok();
+        app.get(&path)
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_see_html("{{ 6 * 7 }} &lt;script&gt;")
+            .assert_dont_see_html("<script>");
+        let feed = format!("/cms/sections/{section}");
+        if slug.is_none() {
+            app.get(&feed)
+                .await
+                .unwrap()
+                .assert_ok()
+                .assert_see_html("class=\"cards\"")
+                .assert_see_html("News &lt;script&gt;");
+        } else {
+            app.get(&feed).await.unwrap().assert_status(404);
+        }
+        app.call(reviewer.request(
+            "POST",
+            &format!("cms-reviews/{key}/actions/withdraw"),
+            json!({"versions":{key.to_string():2}}),
+        ))
+        .await
+        .unwrap()
+        .assert_ok();
+        app.get(&path).await.unwrap().assert_status(404);
+    }
 }

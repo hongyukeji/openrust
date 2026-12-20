@@ -78,6 +78,7 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
         Values::new()
             .set("entry_id", change.id)
             .set("editor_id", owner)
+            .set("section_id", draft.try_get::<Option<i64>>("section_id")?)
             .set("revision", draft.try_get::<i64>("revision")?)
             .set("model_revision", model.try_get::<i64>("revision")?)
             .set("restored_from", restored_from)

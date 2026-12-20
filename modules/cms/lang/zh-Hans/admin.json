@@ -6,9 +6,16 @@
       "revision": "版本",
       "title": "栏目名称",
       "description": "简介",
-      "parent_id": "上级栏目"
+      "parent_id": "上级栏目",
+      "layout": "栏目版式"
     },
-    "in_use": "请先移出栏目下的内容草稿。"
+    "in_use": "请先移出栏目中的草稿，并处理在审、已预约或已发布的引用。",
+    "options": {
+      "layout": {
+        "list": "列表",
+        "cards": "卡片"
+      }
+    }
   },
   "models": {
     "label": "内容模型",
@@ -56,7 +63,8 @@
       "model_id": "内容模型",
       "related_id": "关联内容",
       "section_id": "所属栏目",
-      "attachment_ids": "私有附件"
+      "attachment_ids": "私有附件",
+      "page_slug": "单页标识"
     },
     "attributes": {
       "label": "字段值",
@@ -75,7 +83,10 @@
       "datetime": "请输入 UTC 时间，例如 2026-12-20T09:00:00Z。",
       "length": "字段 :field 超出字符数上限。",
       "missing": "请添加字段 :field 并填写值。",
-      "cycle": "内容不能直接或间接引用自身。"
+      "cycle": "内容不能直接或间接引用自身。",
+      "slug": "请使用小写英文字母或数字，词间用一个连字符。",
+      "fixed": "仅在新建草稿时可以设置单页标识。",
+      "taken": "单页标识已被占用。"
     },
     "actions": {
       "restore": {
@@ -141,5 +152,11 @@
         "label": "取消预约"
       }
     }
+  },
+  "site": {
+    "news": "新闻动态",
+    "empty": "暂无已发布的内容。",
+    "previous_page": "上一页",
+    "next_page": "下一页"
   }
 }

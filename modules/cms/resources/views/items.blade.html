@@ -1,0 +1,7 @@
+@if (!$items)<p>{{ $empty }}</p>@endif
+@foreach ($items as $item)
+<article>
+    <time datetime="{{ $item['published_at'] }}">{{ $item['published_at'] }}</time>
+    <h2><a href="{{ request()->getBaseUrl() }}{{ route('cms.article', ['entry' => $item['id']], false) }}">{{ $item['title'] }}</a></h2>
+</article>
+@endforeach

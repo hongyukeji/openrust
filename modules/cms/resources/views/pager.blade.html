@@ -1,0 +1,6 @@
+@if ($previous || $next)
+<nav>
+    @if ($previous)<a href="?page={{ $previous }}" rel="prev">← {{ $previous_page }}</a>@endif
+    @if ($next)<a href="?page={{ $next }}" rel="next">{{ $next_page }} →</a>@endif
+</nav>
+@endif

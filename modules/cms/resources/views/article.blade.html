@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head>
+    @include('cms::head')
+    <title>{{ $title }}</title>
+</head>
+<body>
+<header><a href="{{ request()->getBaseUrl() }}{{ route('cms.index', [], false) }}">{{ $news }}</a></header>
+<main class="reading">
+    <h1>{{ $title }}</h1>
+    <time datetime="{{ $published_at }}">{{ $published_at }}</time>
+    <div class="copy">{{ $content }}</div>
+</main>
+</body>
+</html>

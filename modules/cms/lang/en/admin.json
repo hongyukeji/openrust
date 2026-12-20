@@ -6,9 +6,16 @@
       "revision": "Revision",
       "title": "Section title",
       "description": "Description",
-      "parent_id": "Parent section"
+      "parent_id": "Parent section",
+      "layout": "Section layout"
     },
-    "in_use": "Move the drafts in this section before deleting it."
+    "in_use": "Move drafts and resolve pending, scheduled or published references before deleting this section.",
+    "options": {
+      "layout": {
+        "list": "List",
+        "cards": "Cards"
+      }
+    }
   },
   "models": {
     "label": "Content models",
@@ -56,7 +63,8 @@
       "model_id": "Content model",
       "related_id": "Related entry",
       "section_id": "Site section",
-      "attachment_ids": "Private attachments"
+      "attachment_ids": "Private attachments",
+      "page_slug": "Page slug"
     },
     "attributes": {
       "label": "Field values",
@@ -75,7 +83,10 @@
       "datetime": "Enter a UTC date and time such as 2026-12-20T09:00:00Z.",
       "length": "The value for :field exceeds its character limit.",
       "missing": "Add a value for :field.",
-      "cycle": "An entry cannot link to itself, directly or indirectly."
+      "cycle": "An entry cannot link to itself, directly or indirectly.",
+      "slug": "Use lowercase letters and digits separated by single hyphens.",
+      "fixed": "Choose the page slug when creating the draft.",
+      "taken": "This page slug is taken."
     },
     "actions": {
       "restore": {
@@ -141,5 +152,11 @@
         "label": "Cancel schedule"
       }
     }
+  },
+  "site": {
+    "news": "News",
+    "empty": "No publications yet.",
+    "previous_page": "Newer",
+    "next_page": "Older"
   }
 }

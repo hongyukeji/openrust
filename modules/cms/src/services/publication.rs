@@ -152,7 +152,7 @@ pub(crate) async fn withdraw(query: Builder<'static>, input: ActionInput) -> Res
 }
 
 // 对访客只投影已审核的标题和正文，严禁将完整修订或后台字段直接序列化。
-fn projection(row: &Row) -> Result<Value, HttpError> {
+pub(super) fn projection(row: &Row) -> Result<Value, HttpError> {
     let data = parse(row)?;
     let title = data["title"].as_str().ok_or_else(|| openrust::abort(409))?;
     let content = data["content"]
