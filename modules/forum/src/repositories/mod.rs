@@ -1,3 +1,4 @@
+pub(crate) mod replies;
 use openrust::{
     database::{DatabaseResult, query::Builder},
     support::facades::Db,

@@ -97,5 +97,33 @@
         }
       }
     }
+  },
+  "replies": {
+    "label": "回覆管理",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "topic_id": "主題編號",
+      "floor": "樓層",
+      "author_id": "作者編號",
+      "quoted_floor": "引用樓層",
+      "state": "狀態",
+      "content": "內文",
+      "created_at": "回覆時間"
+    },
+    "options": {
+      "state": {
+        "visible": "可見",
+        "hidden": "隱藏"
+      }
+    },
+    "actions": {
+      "hide": {
+        "label": "隱藏"
+      },
+      "show_reply": {
+        "label": "恢復顯示"
+      }
+    }
   }
 }

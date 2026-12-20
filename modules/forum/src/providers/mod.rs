@@ -13,6 +13,11 @@ pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
 }
 
 impl ServiceProvider for ForumServiceProvider {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(app.register_services(|services| {
+            services.routing().web(crate::routes::web);
+        }))
+    }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             self.load_bundled_translations_from(

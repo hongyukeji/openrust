@@ -29,3 +29,8 @@ pub(crate) async fn require_moderator(actor: i64, board: i64) -> Result<(), Http
     }
     Ok(())
 }
+
+pub(crate) fn moderated_replies(actor: &Value) -> Result<Builder<'static>, HttpError> {
+    let mut topics = moderated(actor)?.select(["id"]);
+    Ok(Db::table("forum_replies")?.where_in_sub("topic_id", &mut topics)?)
+}

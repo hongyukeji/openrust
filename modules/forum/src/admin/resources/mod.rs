@@ -1,3 +1,5 @@
+mod replies;
+openrust_admin::register_resource!(replies::Replies);
 mod boards;
 mod moderation;
 mod topics;

@@ -97,5 +97,33 @@
         }
       }
     }
+  },
+  "replies": {
+    "label": "Replies",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "topic_id": "Topic ID",
+      "floor": "Floor",
+      "author_id": "Author ID",
+      "quoted_floor": "Quoted floor",
+      "state": "Status",
+      "content": "Body",
+      "created_at": "Replied at"
+    },
+    "options": {
+      "state": {
+        "visible": "Visible",
+        "hidden": "Hidden"
+      }
+    },
+    "actions": {
+      "hide": {
+        "label": "Hide"
+      },
+      "show_reply": {
+        "label": "Show reply"
+      }
+    }
   }
 }

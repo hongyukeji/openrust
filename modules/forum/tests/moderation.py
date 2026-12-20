@@ -1,6 +1,10 @@
 """两个实际应用共享同一数据库，逐次验证版主归属和跨版操作。"""
 
 
+from concurrent.futures import ThreadPoolExecutor
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from threading import Barrier
 import json
 import os
 from pathlib import Path
@@ -36,6 +40,34 @@ def moderation_browser(port,key):
         expect(page.locator('.ant-drawer-body:visible').first).to_contain_text('Theme')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         print('Narrow moderation view, lock state and authorized actions PASS',flush=True)
+
+
+def replies(client, port, topic, payload=None, expected=200, query='', csrf=True):
+    url=f'http://localhost:{port}/forum/topics/{topic}/replies'+query
+    headers={'Accept':'application/json','Content-Type':'application/json'}
+    if client and csrf:
+        headers['X-CSRF-TOKEN']=client.token
+    req=Request(url,json.dumps(payload).encode() if payload is not None else None,headers)
+    try:
+        response=(client.http.open if client else urlopen)(req,timeout=10)
+    except HTTPError as error:
+        response=error
+    with response:
+        data=response.read()
+        assert response.status in (expected if isinstance(expected,list) else [expected]),(response.status,expected,data[:200])
+        if response.status in [200,201]:
+            assert 'no-store' in response.headers['Cache-Control']
+            return response.status,json.loads(data)['data']
+
+
+def concurrent(first,second,topic,workers):
+    gate=Barrier(2)
+    def send(client,port,payload):
+        gate.wait(timeout=6)
+        return replies(client,port,topic,payload,[200,201])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tasks=[pool.submit(send,client,port,payload) for (client,payload),port in zip(workers,[first,second])]
+        return [task.result() for task in tasks]
 
 
 def run(binary, root, driver):
@@ -77,6 +109,7 @@ def run(binary, root, driver):
 
         grant('Authors','forum.topic',['create','view','view_any','delete','update','post'],[4])
         grant('Moderators','forum.moderation',['view_any','view','lock','unlock','move','export'],[2,3])
+        grant('Reply access','forum.reply',['view_any','view','hide','show_reply'],[2,3])
         alice=Client(first,'alice','/api')
         bob=Client(second,'bob','/api')
         writer=Client(second,'editor','/api')
@@ -121,7 +154,54 @@ def run(binary, root, driver):
         if '--browser' in sys.argv:
             moderation_browser(first,x)
         act(alice,desk,x,2,'move',404,board_id=target)
+        payload=dict(content='First reply',request_id='0123456789abcdef')
+        payload2=dict(content='Peer reply',request_id='fedcba9876543210')
+        replies(None,first,z,expected=404)
+        replies(None,first,y,expected=404)
+        assert replies(None,first,x)[1]==[]
+        replies(writer,second,x,payload,403,csrf=False)
+        import http.cookiejar
+        import urllib.request
+        from types import SimpleNamespace
+        guest=SimpleNamespace(http=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())))
+        with guest.http.open(f'http://localhost:{first}/api/admin/v1/session',timeout=6) as response:
+            guest.token=json.load(response)['data']['csrf_token']
+        replies(guest,first,x,payload,401)
+        assert sql('SELECT COUNT(*) FROM forum_replies')==['0']
+        if driver=='sqlite':
+            sql("CREATE TRIGGER block_stats BEFORE UPDATE OF reply_count ON forum_topics BEGIN SELECT RAISE(ABORT,'stats fault'); END")
+            replies(writer,second,x,payload,500)
+            sql('DROP TRIGGER block_stats')
+            assert sql('SELECT COUNT(*) FROM forum_replies')==['0']
+            assert sql(f'SELECT reply_count FROM forum_topics WHERE id={x} AND last_reply_at IS NULL')==['0']
+            print('Reply and topic stats roll back together PASS')
+        replies(writer,second,x,dict(payload,author_id=1),422)
+        replies(writer,second,x,dict(payload,quoted_floor=8),422)
+        results=concurrent(first,second,x,[(alice,payload),(writer,payload2)])
+        assert sorted(r['floor'] for status,r in results if status==201)==[1,2]
+        assert replies(alice,first,x,payload)==(200,results[0][1])
+        replies(alice,first,x,dict(payload,content='Changed'),409)
+        duplicate=dict(request_id='duplicate-post-02',content='Quote',quoted_floor=1)
+        other_session=Client(second,'alice','/api')
+        pair=concurrent(first,second,x,[(alice,duplicate),(other_session,duplicate)])
+        assert sorted(status for status,_ in pair)==[200,201]
+        assert all(row=={'floor':3} for _,row in pair)
+        items=replies(None,first,x)[1]
+        assert [r['floor'] for r in items]==[1,2,3]
+        assert all(set(r)=={'floor','quoted_floor','content','created_at'} for r in items)
+        assert items[2]['quoted_floor']==1 and replies(None,first,x,query='?after=2')[1]==items[2:]
+        assert sql(f'SELECT reply_count FROM forum_topics WHERE id={x} AND last_reply_at IS NOT NULL')==['3']
+        row=next(r for r in alice.call('forum-replies')['data'] if r['floor']==1)
+        rid=row['id']
+        act(bob,'forum-replies',rid,1,'hide',404)
+        act(alice,'forum-replies',rid,1,'hide')
+        assert [r['floor'] for r in replies(None,second,x)[1]]==[2,3]
+        replies(writer,second,x,dict(duplicate,request_id='invalid-quote-0001'),422)
+        act(alice,'forum-replies',rid,2,'show_reply')
         act(alice,desk,x,2,'lock')
+        replies(writer,second,x,dict(payload,request_id='locked-topic-0001'),409)
+        assert replies(alice,first,x,payload)==(200,results[0][1])
+        assert len(replies(None,second,x)[1])==3
         act(alice,desk,x,2,'lock',409)
         act(admin,boards,target,2,'assign',user_id=2)
         act(alice,desk,x,3,'move',board_id=target)
@@ -129,6 +209,12 @@ def run(binary, root, driver):
         act(admin,boards,target,3,'remove',user_id=2)
         act(alice,desk,x,4,'unlock',404)
         assert not alice.call(desk)['data']
+        replies(None,first,x,expected=404)
+        assert len(replies(writer,second,x)[1])==3
+        act(alice,'forum-replies',rid,3,'hide',404)
+        act(bob,'forum-replies',rid,3,'hide')
+        assert len(replies(writer,second,x)[1])==2
+        print('Concurrent floors, idempotent retry, quotes, hidden replies, lock and moved ACL PASS',driver)
         act(bob,desk,x,4,'unlock')
         bob.call(desk+'/bulk/lock','POST',dict(ids=[x,y],versions={str(x):5,str(y):2}))
         assert sql('SELECT state FROM forum_topics ORDER BY id')==['locked','locked','draft']

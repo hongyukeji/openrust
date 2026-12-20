@@ -97,5 +97,33 @@
         }
       }
     }
+  },
+  "replies": {
+    "label": "回复管理",
+    "fields": {
+      "id": "ID",
+      "revision": "版本",
+      "topic_id": "主题编号",
+      "floor": "楼层",
+      "author_id": "作者编号",
+      "quoted_floor": "引用楼层",
+      "state": "状态",
+      "content": "正文",
+      "created_at": "回复时间"
+    },
+    "options": {
+      "state": {
+        "visible": "可见",
+        "hidden": "隐藏"
+      }
+    },
+    "actions": {
+      "hide": {
+        "label": "隐藏"
+      },
+      "show_reply": {
+        "label": "恢复显示"
+      }
+    }
   }
 }

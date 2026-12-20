@@ -1434,7 +1434,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
                 'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos', 'admin_organizations'}
     expected.update({'admin_user_groups','admin_group_members','admin_data_scopes','admin_scope_departments'})
-    if require_modules:expected.update({'blog_articles','blog_references','blog_tags','blog_categories','blog_article_tag','blog_article_revisions','forum_topics','forum_boards','forum_moderators'})
+    if require_modules:expected.update({'blog_articles','blog_references','blog_tags','blog_categories','blog_article_tag','blog_article_revisions','forum_topics','forum_boards','forum_moderators','forum_replies'})
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')

@@ -1,0 +1,83 @@
+use openrust::{
+    database::{
+        DatabaseResult, Row, Transaction,
+        query::{Builder, Values},
+    },
+    support::facades::Db,
+};
+
+pub(crate) struct Reply<'a> {
+    pub(crate) content: &'a str,
+    pub(crate) key: &'a str,
+    pub(crate) quote: Option<i64>,
+}
+
+pub(crate) fn readable(member: bool) -> DatabaseResult<Builder<'static>> {
+    let mut boards = Db::table("forum_boards")?.select(["id"]);
+    boards = if member {
+        boards.where_in("visibility", vec!["members".into(), "public".into()])
+    } else {
+        boards.r#where("visibility", "=", "public")
+    };
+    Db::table("forum_topics")?
+        .where_null("deleted_at")
+        .where_in("state", vec!["open".into(), "locked".into()])
+        .where_in_sub("board_id", &mut boards)
+}
+
+pub(crate) async fn page(id: i64, member: bool, after: i64) -> DatabaseResult<Vec<Row>> {
+    let mut topics = readable(member)?.select(["id"]);
+    Db::table("forum_replies")?
+        .select(["floor", "quoted_floor", "content", "created_at"])
+        .r#where("topic_id", "=", id)
+        .where_in_sub("topic_id", &mut topics)?
+        .r#where("state", "=", "visible")
+        .r#where("floor", ">", after)
+        .order_by("floor")
+        .limit(30)
+        .get_rows()
+        .await
+}
+
+pub(crate) async fn lock(tx: &mut Transaction, id: i64) -> DatabaseResult<Option<Row>> {
+    let topics = tx
+        .table("forum_topics")
+        .r#where("id", "=", id)
+        .where_null("deleted_at");
+    topics
+        .select(["state", "board_id", "reply_count"])
+        .lock_for_update()
+        .first_row()
+        .await
+}
+
+pub(crate) async fn insert(
+    tx: &mut Transaction,
+    id: i64,
+    author: i64,
+    floor: i64,
+    reply: Reply<'_>,
+) -> DatabaseResult<u64> {
+    let now = openrust::now().timestamp().to_string();
+    let mut fields = Values::new()
+        .set("topic_id", id)
+        .set("author_id", author)
+        .set("content", reply.content)
+        .set("floor", floor)
+        .set("request_id", reply.key)
+        .set("created_at", now.clone());
+    if let Some(n) = reply.quote {
+        fields = fields.set("quoted_floor", n);
+    }
+    tx.table("forum_replies").insert(fields).await?;
+    tx.table("forum_topics")
+        .r#where("id", "=", id)
+        .r#where("state", "=", "open")
+        .r#where("reply_count", "=", floor - 1)
+        .update(
+            Values::new()
+                .set("reply_count", floor)
+                .set("last_reply_at", now),
+        )
+        .await
+}

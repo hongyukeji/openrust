@@ -78,7 +78,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 - [ ] [ADMIN-00～10 管理后台扩展](plans/admin.md#当前交付清单) 用户现场验收未通过。R0～R2 按文章和 Shop 的实际消费继续验证完整业务流程。复核暗色、错误状态、不同角色和窄屏操作。
 - [ ] R3～R6 按[逐页规格](plans/admin-product.md#pages)补足团队授权、运营、审计、监控与工具。复核 32 个通用已有目标，补齐 14 个缺口。R7 用同一候选版本验六组空站操作、66 项规格、13 个原型场景和框架接入矩阵，回填[实测证据](audits/admin.md)。
 - [ ] [BLOG-01～05 博客模块](plans/blog.md) 已验[草稿修订](audits/admin.md#blog-history)。[送审、退回与重提](audits/admin.md#blog-submission)、[发布与撤稿](audits/admin.md#blog-publication)、[关联快照](audits/admin.md#blog-labels)、[定时发布](audits/admin.md#blog-schedule)、[访客 API](audits/admin.md#blog-visitor)、[审核站内信](audits/admin.md#blog-notices)已验。R4 继续验证 B01～05 的评论、检索、媒体和恢复。
-- [ ] [FORUM-01～05 论坛模块](plans/forum.md) [版块树、授权、撤权、跨版移动与锁帖](audits/admin.md#forum-moderation)已验。R4 继续验证 B06～10 的并发回复、举报、申诉及恢复。两模块分别单开、共存、停用重启用均需复验。
+- [ ] [FORUM-01～05 论坛模块](plans/forum.md) [版块树、授权、撤权、跨版移动与锁帖](audits/admin.md#forum-moderation)已验。[并发回复、引用和隐藏](audits/admin.md#forum-replies)已验。R4 继续验证 B06～10 的举报、申诉及恢复。两模块分别单开、共存、停用重启用均需复验。
 
 ## 官方扩展追加安装
 
