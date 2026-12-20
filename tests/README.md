@@ -207,3 +207,13 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 ```
 
 可在 `--` 后追加 `mysql` 或 `postgres`。与 Horizon 共用[连接切换代理](support/backend_gate.rs)。
+
+### 数据库词条与文本翻译
+
+[localization](acceptance/tests/localization.rs) 一次选择两个消费者并在独立应用目录运行。要求本地 Docker 的 `mysql:8.4` 和 `postgres:18`。测试自行调用数据库夹具，用随机回环地址启动 HTTP，显式设置对应的 APP_URL。词条覆盖 SQLite、MySQL、PostgreSQL 三库，文本翻译使用本地驱动和 SQLite。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test localization -- --test-threads=1 --nocapture
+```
+
+可按 `sqlite`、`mysql`、`postgres`、`translate` 过滤。完整验收须包含 HTTP 刷新失败及恢复、文件回退、配置缓存、独立 Artisan 和真实数据库队列 Worker 回执。
