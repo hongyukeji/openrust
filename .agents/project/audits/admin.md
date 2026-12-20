@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 公开接口开关与双进程限流 {#public-throttle}
+
+在 `9bfd6cc16` 上复验。按[固定版限流中间件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/rate-limiting.md)及本仓 `Throttle` 的客户端身份、命名额度和默认缓存契约，复现博客列表无额度头（before202 退出 101）。模块仅挂载中间件，无新依赖或自建计数器。
+
+- ADM-API6.02。macOS ARM 隔离 SQLite、同一文件缓存、两个独立进程，访客轮换访问博客列表和无记录详情。两个进程均访问两个端点，首个响应额度 60、剩余 59，分别放行 31 和 30 次后第 62 次请求返回 429 及正数 Retry-After。每秒补充一次，测试不依赖固定拒绝序号。后台会话、博客网页仍为 200。再用两个进程访问未发布的 CMS 详情，首个 404 仍有全新额度，分别放行 31 和 30 次后独立限流。无版本、v2 和论坛未开放的访客 API 均 404。
+- ADM-API6.03。未设置时不注册。重启分别组合 BLOG_PUBLIC_API 和 CMS_PUBLIC_API 的四种布尔值，关闭的 GET 与 POST 均 404，开启的只读路由拒绝 POST 405。管理会话始终可用。三库另验真实作者投稿、审核、定时发布、替换、网页及 JSON 投影、撤回、缓存配置与非法开关。
+- 守卫 admin-forum-final 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_public -- --nocapture`，自动构建 blog,forum,cms 并迁移。admin-rel-pages 执行 `python3 -B modules/blog/tests/reviews.py <制品> sqlite|mysql|pgsql`，服务数据库使用 scripts/fixtures 下隔离夹具。模块测试（CMS 14 项）、框架 api_throttling 7 项、独立验收套件格式和严格 Clippy 均退出 0。全仓检查首次触发磁盘保护退出 75，守卫持锁清理产物，合入并行的测试依赖变更至 `85b4612dc` 后全仓格式和严格 Clippy 重跑通过。新测试依赖下复跑 admin_public 退出 0，两组各放行 30 + 30 次，第 61 次返回 429。三语站点构建、两基址各 7113 锚点、60 个模块页面组合通过。证据在 `target/tmp/admin-relations/{public202,review202-*,unit202,strict202-disk,strict202,re202,docs202}.log`。未验跨主机、代理转发身份与分布式缓存，未给论坛新增公开接口。
+
 ## 2026-12-21 宿主字段和页面组件 {#host-controls}
 
 基于 `eae95ebc9` 开发，最终产物在 `241ef80db` 上叠加本批验证。复核[固定版验证规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)、[Filament 字段](https://filamentphp.com/docs/5.x/forms/custom-fields)、[Ant Design 受控输入](https://ant.design/components/form/) 和 [React 19 自定义元素](https://react.dev/reference/react-dom/components#custom-html-elements)。沿用 Admin 的字段校验、同源组件模块和原生 input 事件，无新依赖。
@@ -2176,8 +2184,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-API6.01 | 公开与管理端字段隔离 | 功能通过 | [`1e9768631` 实测](#blog-visitor) |
-| ADM-API6.02 | 独立限流和接口版本 | 待验 | 待核对实现和运行证据。 |
-| ADM-API6.03 | 公开路由开关组合 | 待验 | 待核对实现和运行证据。 |
+| ADM-API6.02 | 独立限流和接口版本 | 功能通过 | [`9bfd6cc16` 实测](#public-throttle) |
+| ADM-API6.03 | 公开路由开关组合 | 功能通过 | [`9bfd6cc16` 实测](#public-throttle) |
 
 ### [MODULE 09.01 模块集成](../plans/admin.md#adm-module-01)
 

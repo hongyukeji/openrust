@@ -1,5 +1,5 @@
 use crate::http::controllers::articles;
-use openrust::routing::Router;
+use openrust::{http::middleware::Throttle, routing::Router};
 
 pub(crate) fn web(route: &mut Router) {
     route.get("/blog", articles::index).name("blog.index");
@@ -9,10 +9,15 @@ pub(crate) fn web(route: &mut Router) {
 }
 
 pub(crate) fn api(route: &mut Router) {
+    // 同一访客的列表和详情共用额度，其他模块和后台独立计数。
     route
-        .get("/v1/articles", articles::list)
-        .name("blog.api.index");
-    route
-        .get("/v1/articles/{article}", articles::read)
-        .name("blog.api.show");
+        .middleware(Throttle::per_minute(60).bucket("blog.public.v1"))
+        .group(|route| {
+            route
+                .get("/v1/articles", articles::list)
+                .name("blog.api.index");
+            route
+                .get("/v1/articles/{article}", articles::read)
+                .name("blog.api.show");
+        });
 }

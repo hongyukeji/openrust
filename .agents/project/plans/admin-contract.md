@@ -67,7 +67,7 @@
 | API.03 | 部分。3237 的示例与实际路径对照：`users` 目前仅 `roles/members` 目录，`permissions` 提供当前授权目录和失效授权预览，`departments/positions` 位于 `organization` 下，`files` 为 `media`，登录和操作日志共用 `audit`，设置、消息、角色、菜单和 `dashboard/dictionaries` 已有。独立客户端须能完成所有通用操作。[独立客户端菜单快照和页面目录](../audits/admin.md#typed-navigation)、[角色授权客户端](../audits/admin.md#typed-roles)、[分组成员转移](../audits/admin.md#group-client)和[组织及动态字典](../audits/admin.md#typed-dictionaries)已验，[博客和论坛详情及编辑链接、撤权和筛选恢复](../audits/admin.md#resource-links)已验。继续核对其余内置页面的派生入口及独立客户端。 |
 | API.04 | 部分。单行动作为 `/{id}/actions/{action}`，批量为 `/bulk/{action}`，导入导出为 `/import`、`/export`，不照抄示例别名。[批量拒审](../audits/admin.md#typed-errors)、[批量删除及范围隔离](../audits/admin.md#bulk-delete)、[启停](../audits/admin.md#member-client)与[带参数批量动作回滚](../audits/admin.md#batch-edit-rollback)已验。[博客批量审核、失败后人工重试、回执修正与重复通知保护](../audits/admin.md#review-retry)已验。其余资源的特殊动作、异步文件任务按各自合同联验。 |
 | API.05 | 部分。[会话客户端失败项与批次读写](../audits/admin.md#typed-jobs)已验。`openapi.rs` 导出登记资源，[独立客户端登录、授权、退出和宿主接管](../audits/admin.md#typed-session)已验。[生成客户端上传下载与清理](../audits/admin.md#typed-media)已验。[字段错误、冲突与批量退回](../audits/admin.md#typed-errors)已验。[收件箱、个人记录与审计](../audits/admin.md#typed-inbox)已验。[生成客户端后台发布、回执与撤稿](../audits/admin.md#review-retry)已验。补其他内置模块、其余批量动作契约和文档调试入口，验证生成客户端覆盖上述场景。Swagger UI、Scalar、Apifox、Orval 等为候选工具，不要求全部捆绑。 |
-| API.06 | [独立启用、字段及可见性已验](../audits/admin.md#blog-visitor)。按 [博客](blog.md) 独立启用 `/api/v1/articles` 列表、详情，复用服务及投影。未发布、撤回、未授权字段、缓存与总数隔离；公开路由默认无管理写操作。 |
+| API.06 | [独立启用、字段及可见性已验](../audits/admin.md#blog-visitor)。按 [博客](blog.md) 独立启用 `/api/v1/articles` 列表、详情，复用服务及投影。未发布、撤回、未授权字段、缓存与总数隔离；公开路由默认无管理写操作。[访客接口版本、开关组合及限流](../audits/admin.md#public-throttle)通过。 |
 
 ### 第二里程碑：安装、账号、界面与开发者能力
 

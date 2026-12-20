@@ -119,6 +119,8 @@ Content-Type: application/json
 
 預設關閉公開介面。明確設定 `CMS_PUBLIC_API=true`，使用設定快取時重新執行 `./artisan config:cache` 並重新啟動常駐程序。訪客透過 `GET /api/v1/cms/entries/12` 讀取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。請以純文字顯示正文。改稿或再次送審期間仍回傳上次發佈的版本，下一次發佈會替換它。未發佈或已撤稿回傳 404。[徵才版式](#jobs)另提供公開的 `job` 物件。其他自訂欄位、附件、作者和審核資訊保持私有。
 
+v1 內容詳情按已識別的使用者 ID 或訪客 IP 獨立限流，最多可連續請求 60 次，每秒恢復 1 次。收到 429 時，請按 `Retry-After` 等待後重試。網站、部落格和管理介面不占用此額度。多副本要共用預設快取儲存與鍵前綴。
+
 ## 定時發佈 {#schedule}
 
 在「內容審核」中選擇預約或改期。預約人同時需要 `cms.review.schedule` 和 `cms.review.publish`，取消需要 `cms.review.cancel`。預約期間作者可以編輯草稿，不能再次送審。取消後該版本回到待審核狀態。

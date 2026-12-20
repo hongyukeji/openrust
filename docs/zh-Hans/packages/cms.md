@@ -119,6 +119,8 @@ Content-Type: application/json
 
 默认关闭公开接口。显式设置 `CMS_PUBLIC_API=true`，使用配置缓存时重新运行 `./artisan config:cache` 并重启常驻进程。访客通过 `GET /api/v1/cms/entries/12` 读取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。请按纯文本展示正文。改稿或再次送审期间仍返回上次发布的版本，下一次发布会替换它。未发布或已撤稿返回 404。[招聘版式](#jobs)另提供公开的 `job` 对象。其他自定义字段、附件、作者和审核信息保持私有。
 
+v1 内容详情按已识别的用户 ID 或访客 IP 独立限流，最多可连续请求 60 次，每秒恢复 1 次。收到 429 时，请按 `Retry-After` 等待后重试。网站、博客和管理接口不占用此额度。多副本要共用默认缓存存储和键前缀。
+
 ## 定时发布 {#schedule}
 
 在「内容审核」中选择预约或改期。预约人同时需要 `cms.review.schedule` 和 `cms.review.publish`，取消需要 `cms.review.cancel`。预约期间作者可以编辑草稿，不能再次送审。取消后该版本回到待审核状态。

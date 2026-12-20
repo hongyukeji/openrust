@@ -745,8 +745,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-API6.01 | 公开与管理端字段隔离 | P0 | 功能通过 | API6 API.06 | R2 | ADM-BOOT.01 | B01、B07 | `routes/` | 访客 |
-| ADM-API6.02 | 独立限流和接口版本 | P0 | 待验 | API6 API.06 | R2 | ADM-BOOT.01 | B01、B07 | `routes/` | 访客 |
-| ADM-API6.03 | 公开路由开关组合 | P0 | 待验 | API6 API.06 | R2 | ADM-BOOT.01 | B01、B07 | `routes/` | 访客 |
+| ADM-API6.02 | 独立限流和接口版本 | P0 | 功能通过 | API6 API.06 | R2 | ADM-BOOT.01 | B01、B07 | `routes/` | 访客 |
+| ADM-API6.03 | 公开路由开关组合 | P0 | 功能通过 | API6 API.06 | R2 | ADM-BOOT.01 | B01、B07 | `routes/` | 访客 |
 
 ### MODULE 09.01 模块集成 {#adm-module-01}
 

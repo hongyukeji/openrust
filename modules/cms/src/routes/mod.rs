@@ -1,4 +1,4 @@
-use openrust::routing::Router;
+use openrust::{http::middleware::Throttle, routing::Router};
 
 pub(crate) fn api(route: &mut Router) {
     route
@@ -6,6 +6,7 @@ pub(crate) fn api(route: &mut Router) {
             "/v1/cms/entries/{entry}",
             crate::http::controllers::entries::show,
         )
+        .middleware(Throttle::per_minute(60).bucket("cms.public.v1"))
         .name("cms.api.show");
 }
 

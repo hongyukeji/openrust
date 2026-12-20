@@ -119,6 +119,8 @@ For example, submit revision 3 of draft 12. Read the review record’s `id` and 
 
 The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached configuration with `./artisan config:cache` if used, and restart long-running processes. Visitors can read `id`, `revision`, `title`, `content` and `published_at` under `data` via `GET /api/v1/cms/entries/12`. Render the body as plain text. Edits and submissions leave the previous publication live until the next approval. Unpublished or withdrawn entries return 404. The [job layout](#jobs) also exposes a `job` object. Other custom fields, attachments, authors and review details stay private.
 
+The v1 entry endpoint has its own quota of 60 requests per client, refilling at one request per second. The key uses the resolved user ID or the guest IP. On 429, wait for the interval in `Retry-After`. The website, Blog and admin API do not consume this quota. Replicas must share the default cache store and key prefix.
+
 ## Schedule publication {#schedule}
 
 In **Entry reviews**, choose **Schedule or reschedule**. Reviewers need both `cms.review.schedule` and `cms.review.publish`. Cancellation requires `cms.review.cancel`. Authors may edit a scheduled draft but cannot submit it again. Cancellation returns the submitted revision to pending review.

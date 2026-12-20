@@ -32,6 +32,8 @@ To [run a review in a Worker](admin.md#queued-actions), use a reviewer session a
 
 Enable the read-only API explicitly with `BLOG_PUBLIC_API=true` and refresh cached configuration. It is off by default. Publish the settings with `./artisan vendor:publish --tag=blog-config` to customize `blog.public_api` independently of the web pages and review workflow.
 
+The v1 list and detail endpoints share a quota per client. A burst of 60 requests uses the full quota, which refills by one request per second. The framework uses the resolved user ID or, for guests, the client IP. A 429 response includes `Retry-After`. Blog pages, CMS and the admin API have separate scopes. Replicas must share the default cache store and key prefix to enforce a common quota.
+
 Visitors use `/blog` and `/blog/7` or, with the default API prefix, `/api/v1/articles?page=1` and `/api/v1/articles/7`. The list shows 20 excerpts per page. The public version remains unchanged while the author edits or resubmits. Publishing a replacement retires the previous version. Withdrawal removes the article from the list and returns 404 on both detail endpoints. These responses use `no-store`. Review notes, account IDs and private attachments stay out of public responses.
 
 Submission records the current category and tag names. Reviewers can request `?blocks=1` to inspect them. The public list and detail return `category` (nullable) and `tags` (an array of names). Renaming a term does not alter an existing submission or the live article. Save and submit a new revision to publish those changes.
