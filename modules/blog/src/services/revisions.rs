@@ -101,7 +101,10 @@ pub(crate) async fn restore(
 // 锁定文章后再查最近送审记录，禁止用编辑、历史恢复或删除改变待审内容。
 pub(crate) async fn ensure_editable(id: i64) -> Result<(), HttpError> {
     if let Some(row) = revisions::last_review(id).await?
-        && row.try_get::<String>("review_state")? == "pending"
+        && matches!(
+            row.try_get::<String>("review_state")?.as_str(),
+            "pending" | "scheduled"
+        )
     {
         return Err(openrust::abort(409).into());
     }
@@ -122,7 +125,9 @@ pub(crate) async fn submit(query: Builder<'static>, input: ActionInput) -> Resul
         return Err(openrust::abort(409).into());
     }
     capture(input.id, &input.actor, None).await?;
-    if !revisions::submit(input.id, revision).await? {
+    let owner = input.actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+    let labels = crate::repositories::taxonomy::snapshot(input.id, owner).await?;
+    if !revisions::submit(input.id, revision, labels).await? {
         return Err(openrust::abort(409).into());
     }
     Ok(())

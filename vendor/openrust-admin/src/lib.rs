@@ -24,7 +24,7 @@ pub use relation::BelongsTo;
 pub use resources::{
     Action, ActionDisplay, ActionInput, ActionState, Change, Field, FieldControl, FieldType,
     FormLayout, FormSection, HasMany, Link, MediaKind, Operation, RelationSelect, Resource,
-    ResourceSlot, Tree, register,
+    ResourceSlot, ScheduledAction, Tree, register,
 };
 use resources::{categories, page, relation};
 use routes::web_group;

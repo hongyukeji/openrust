@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{{ $title }} · Blog</title>
+    <style>
+        body{margin:0 auto;max-width:43rem;padding:clamp(1.2rem,5vw,4rem);font:1.1rem/1.8 system-ui,sans-serif;color:#192c35;background:#fffefa;overflow-wrap:anywhere}
+        header,nav{display:flex;align-items:center;gap:2rem;border-bottom:1px solid #cad7db;padding:.7rem 0;letter-spacing:.04em}
+        a{color:#156353;text-decoration-thickness:.08em;text-underline-offset:.23em}
+        h1,h2{font-family:Georgia,serif;line-height:1.25;margin:.9em 0 .5em}
+        h1{font-size:clamp(2rem,6vw,3.2rem)}
+        article{padding:1rem 0 2rem}
+        article+article{border-top:1px solid #d4ddda}
+        p{white-space:pre-wrap}
+        .summary{color:#536769}
+    </style>
+</head>
+<body>
+<header><a href="{{ request()->getBaseUrl() }}{{ route('blog.index', [], false) }}">Blog</a></header>
+<main>
+<article>
+    @if ($category)<strong>{{ $category }}</strong>@endif
+    @foreach ($tags as $tag)<span> #{{ $tag }}</span>@endforeach
+    <h1>{{ $title }}</h1>
+    @if ($summary)<p class="summary">{{ $summary }}</p>@endif
+    <p>{{ $content }}</p>
+</article>
+</main>
+</body>
+</html>

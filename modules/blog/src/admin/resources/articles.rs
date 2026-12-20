@@ -158,6 +158,9 @@ impl Resource for Articles {
     }
 
     async fn before_delete(_: &Value, id: i64) -> Result<(), HttpError> {
+        if crate::repositories::publications::exists(id).await? {
+            return Err(openrust::abort(409).into());
+        }
         revisions::ensure_editable(id).await
     }
 

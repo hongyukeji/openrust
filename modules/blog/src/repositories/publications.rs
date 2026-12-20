@@ -1,0 +1,102 @@
+use openrust::{
+    database::{
+        DatabaseResult, Row,
+        query::{Builder, Record},
+    },
+    support::facades::Db,
+};
+
+// 公开入口只投影公开修订。草稿、审核意见和用户主键不随记录下发。
+fn published() -> DatabaseResult<Builder<'static>> {
+    let mut visible = Db::table("blog_articles")?
+        .select(["id"])
+        .where_null("deleted_at");
+    Db::table("blog_article_revisions")?
+        .r#where("review_state", "=", "published")
+        .where_in_sub("article_id", &mut visible)
+}
+pub(crate) async fn exists(article: i64) -> DatabaseResult<bool> {
+    published()?
+        .r#where("article_id", "=", article)
+        .exists()
+        .await
+}
+
+pub(crate) async fn page(offset: u64, limit: u64) -> DatabaseResult<Vec<Row>> {
+    published()?
+        .select([
+            "article_id",
+            "title",
+            "summary",
+            "review_labels",
+            "reviewed_at",
+        ])
+        .order_by_desc("reviewed_at")
+        .order_by_desc("id")
+        .offset(offset)
+        .limit(limit)
+        .get_rows()
+        .await
+}
+
+pub(crate) async fn detail(article: i64) -> DatabaseResult<Option<Row>> {
+    published()?
+        .r#where("article_id", "=", article)
+        .select([
+            "article_id",
+            "title",
+            "summary",
+            "review_labels",
+            "content",
+            "reviewed_at",
+        ])
+        .first_row()
+        .await
+}
+
+pub(crate) async fn archive(article: i64) -> DatabaseResult<u64> {
+    // 发布动作已经锁定待审修订。同一篇文章在待审期间不能编辑或再次提交。
+    Db::table("blog_article_revisions")?
+        .r#where("article_id", "=", article)
+        .r#where("review_state", "=", "published")
+        .increment_with(
+            "review_version",
+            1_i64,
+            Record::from([("review_state".into(), "archived".into())]),
+        )
+        .await
+}
+
+pub(crate) async fn count() -> DatabaseResult<u64> {
+    published()?.count().await
+}
+
+// 每轮按主键推进，撤权或版本冲突的预约不能阻挡后面的稿件。
+pub(crate) async fn due(at: &str, after: i64) -> DatabaseResult<Vec<Row>> {
+    Db::table("blog_article_revisions")?
+        .select(["id", "review_version", "publication_context"])
+        .r#where("review_state", "=", "scheduled")
+        .r#where("publish_at", "<=", at)
+        .r#where("id", ">", after)
+        .order_by("id")
+        .limit(100)
+        .get_rows()
+        .await
+}
+
+pub(crate) async fn still_scheduled(id: i64, version: i64) -> DatabaseResult<bool> {
+    Db::table("blog_article_revisions")?
+        .r#where("id", "=", id)
+        .r#where("review_version", "=", version)
+        .r#where("review_state", "=", "scheduled")
+        .exists()
+        .await
+}
+
+pub(crate) async fn outcome(id: i64) -> DatabaseResult<Option<Row>> {
+    Db::table("blog_article_revisions")?
+        .select(["editor_id", "article_id", "revision"])
+        .r#where("id", "=", id)
+        .first_row()
+        .await
+}

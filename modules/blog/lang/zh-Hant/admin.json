@@ -78,12 +78,17 @@
       "review_state": "審核狀態",
       "review_reason": "退回原因",
       "reviewer_id": "審核人",
-      "reviewed_at": "審核時間"
+      "reviewed_at": "審核時間",
+      "publish_at": "預約時間"
     },
     "options": {
       "review_state": {
         "pending": "待審核",
-        "rejected": "已退回"
+        "rejected": "已退回",
+        "published": "已發佈",
+        "withdrawn": "已撤稿",
+        "archived": "已換版",
+        "scheduled": "已預約"
       }
     },
     "actions": {
@@ -92,6 +97,21 @@
         "fields": {
           "reason": "退回原因"
         }
+      },
+      "publish": {
+        "label": "發佈"
+      },
+      "withdraw": {
+        "label": "撤稿"
+      },
+      "schedule": {
+        "label": "預約或改期",
+        "fields": {
+          "publish_at": "預約時間"
+        }
+      },
+      "cancel": {
+        "label": "取消預約"
       }
     }
   }

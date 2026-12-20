@@ -660,6 +660,20 @@ openrust_admin::register_settings!(SiteSettings);
 
 向审核人授予 `blog.review.view_any`、`blog.review.view` 和 `blog.review.reject`。通过 `GET /blog-reviews` 和 `GET /blog-reviews/81` 查看送审记录，作者不能审核自己的稿件。退回时向 `POST /blog-reviews/81/actions/reject` 发送 `{"versions":{"81":1},"reason":"请复核末段"}`，使用审核记录编号和 `review_version`。批量退回用 `POST /blog-reviews/bulk/reject`，另传 `ids` 和所有对应版本，任一项失败则整批回滚。作者在草稿详情查看退回原因，修改并保存后才能重提。
 
+发布与撤稿分别授权 `blog.review.publish` 和 `blog.review.withdraw`。向 `POST /blog-reviews/81/actions/publish` 提交 `{"versions":{"81":1}}` 发布待审修订。撤稿时使用最新 `review_version` 请求 `POST /blog-reviews/81/actions/withdraw`。批量操作按审核记录编号传入对应版本，任一冲突整批取消。删除已发布文章前先撤稿。
+
+授予 `blog.review.schedule` 和 `blog.review.publish` 后，在审核详情中选择「预约或改期」。对 `POST /blog-reviews/81/actions/schedule` 提交 `{"versions":{"81":1},"publish_at":"2030-04-19T07:30:00Z"}`。提交未来的 UTC 时间。改期使用最新审核版本。授予 `blog.review.cancel` 的编辑可向同一记录的 `actions/cancel` 提交版本，回到待审。预约期间作者不能改稿，访客继续看到上个正式版本。
+
+部署时执行 `./artisan module:migrate Blog --force`，每分钟运行 `./artisan schedule:run`。`blog.publish` 复核原审核人的账号、发布权限、记录范围和版本。权限不足时保留预约并报错，恢复权限后下一轮会再次尝试。要阻止后续发布请取消预约。模块可使用 `openrust_admin::ScheduledAction` 的 `capture` 和 `execute` 复用无参数、带版本的非编辑动作。预约上下文只存入服务端受保护字段，禁止从请求读取。
+
+退回、发布或撤稿时，送审人收到一条 `blog.review` 站内信。只列出文章和版本编号，审核意见在有权查看的详情中读取。审核动作和消息在同一数据库事务中提交，预约、改期和重复执行不额外发信。
+
+只读 API 默认关闭。设置 `BLOG_PUBLIC_API=true` 并刷新配置缓存即可开启。运行 `./artisan vendor:publish --tag=blog-config` 可定制 `blog.public_api`，不影响访客网页和后台审核。
+
+访客可访问 `/blog`、`/blog/7`，默认 API 前缀下可请求 `/api/v1/articles?page=1`、`/api/v1/articles/7`。每页展示 20 篇摘要。改稿和重新送审期间保留当前公开版本，发布替换稿后原版本归档。撤稿后从列表移除，网页和 API 详情都返回 404。公开响应使用 `no-store`，不含审核意见、账号编号或私有附件。
+
+送审时记录分类和标签名称。编辑可用 `?blocks=1` 检查送审时的名称。公开列表和详情返回可为空的 `category` 及名称数组 `tags`。之后改名不会影响已送审或已发布的文章。如需上线新名称，请保存新版本并重新送审。
+
 每次打开动作表单，都按新增记录和子项的规则填入初值。`.initial_option("local")` 选中可用选项，`.checkbox()` 初始为 `false`。取消后不会保留刚才的输入。`.only_when_required()` 隐藏已填写的字段时，提交值变为 `null`。直接调用 API 要自行传入必填参数，包括必填复选框的 `false`。
 
 二次开发时，将改写完整表单的动作名列入 `Resource::EDIT_ACTIONS`。除了动作授权，框架还会核对更新权限、更新范围和可写表单字段的读写授权。动作内仍由模块负责业务校验和修订写入。动作及其参数使用模块翻译前缀下的 `actions.restore.label` 和 `actions.restore.fields.source_revision`。

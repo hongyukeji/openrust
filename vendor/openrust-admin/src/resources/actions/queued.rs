@@ -249,35 +249,10 @@ async fn run<R: Resource>(work: Work) -> Result<(), HttpError> {
         action,
         mut data,
     } = work;
-    if actor <= 0
-        || !R::QUEUED_ACTIONS.contains(&action.as_str())
-        || identity()? != (guard, provider.clone())
-        || crate::session::suspended_id(actor).await?
-    {
+    if !R::QUEUED_ACTIONS.contains(&action.as_str()) {
         return Err(bad_record());
     }
-    let user = Auth::manager()?
-        .create_user_provider(&provider)?
-        .retrieve_by_id(&AuthIdentifier::Integer(actor))
-        .await?
-        .ok_or_else(bad_record)?;
-    if !match user.get_auth_identifier() {
-        AuthIdentifier::Integer(id) => id == actor,
-        AuthIdentifier::UnsignedInteger(id) => id == actor as u64,
-        _ => false,
-    } {
-        return Err(bad_record());
-    }
-    let gate = Gate::for_user(Some(user.into()))?;
-    for ability in [
-        "admin.access".to_owned(),
-        format!("{}.view_any", R::ABILITY),
-        format!("{}.{action}", R::ABILITY),
-    ] {
-        if !gate.allows(&ability, &[]).await? {
-            return Err(openrust::abort(403).into());
-        }
-    }
+    authorize::<R>(actor, &guard, &provider, &action).await?;
     let action = R::ACTIONS
         .iter()
         .find(|a| a.name == action)
@@ -301,4 +276,118 @@ async fn run<R: Resource>(work: Work) -> Result<(), HttpError> {
         false,
     )
     .await
+}
+
+// 后台任务只保存身份来源。每次执行必须重新加载账号和权限。
+async fn authorize<R: Resource>(
+    actor: i64,
+    guard: &str,
+    provider: &str,
+    action: &str,
+) -> Result<(), HttpError> {
+    if actor <= 0
+        || identity()? != (guard.to_owned(), provider.to_owned())
+        || crate::session::suspended_id(actor).await?
+    {
+        return Err(bad_record());
+    }
+    let user = Auth::manager()?
+        .create_user_provider(provider)?
+        .retrieve_by_id(&AuthIdentifier::Integer(actor))
+        .await?
+        .ok_or_else(bad_record)?;
+    if !match user.get_auth_identifier() {
+        AuthIdentifier::Integer(id) => id == actor,
+        AuthIdentifier::UnsignedInteger(id) => id == actor as u64,
+        _ => false,
+    } {
+        return Err(bad_record());
+    }
+    let gate = Gate::for_user(Some(user.into()))?;
+    for ability in [
+        "admin.access".to_owned(),
+        format!("{}.view_any", R::ABILITY),
+        format!("{}.{action}", R::ABILITY),
+    ] {
+        if !gate.allows(&ability, &[]).await? {
+            return Err(openrust::abort(403).into());
+        }
+    }
+    Ok(())
+}
+
+/// 模块可在自己的事务内保存预约。此上下文只允许存入服务端受保护字段。
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduledAction {
+    actor: i64,
+    guard: String,
+    provider: String,
+    resource: String,
+    action: String,
+    record: i64,
+}
+
+impl ScheduledAction {
+    // 仅用于有并发版本的无参数动作，不能绕过编辑字段权限。
+    fn resolve<R: Resource>(name: &str) -> Result<&'static super::Action, HttpError> {
+        R::ACTIONS
+            .iter()
+            .find(|a| {
+                a.name == name
+                    && a.fields.is_empty()
+                    && R::VERSION_COLUMN.is_some()
+                    && !R::EDIT_ACTIONS.contains(&a.name)
+            })
+            .ok_or_else(bad_record)
+    }
+
+    /// 在已授权的预约动作中检查目标动作并记录当前身份，不能从请求反序列化。
+    pub async fn capture<R: Resource>(
+        input: &crate::ActionInput,
+        action: &str,
+    ) -> Result<Self, HttpError> {
+        Self::resolve::<R>(action)?;
+        let actor = account(&input.actor)?;
+        let (guard, provider) = identity()?;
+        authorize::<R>(actor, &guard, &provider, action).await?;
+        Ok(Self {
+            actor,
+            guard,
+            provider,
+            resource: R::PATH.to_owned(),
+            action: action.to_owned(),
+            record: input.id,
+        })
+    }
+
+    /// 仅使用模块从可信数据库读取的预约，按当前范围、权限、动作状态和版本执行。
+    pub async fn execute<R: Resource>(
+        &self,
+        name: &str,
+        record: i64,
+        version: i64,
+    ) -> Result<(), HttpError> {
+        if self.action != name
+            || self.resource != R::PATH
+            || self.record != record
+            || record <= 0
+            || version <= 0
+        {
+            return Err(bad_record());
+        }
+        let action = Self::resolve::<R>(name)?;
+        authorize::<R>(self.actor, &self.guard, &self.provider, name).await?;
+        transact::<R>(
+            action,
+            &json!(self.actor),
+            Selection {
+                ids: [record].into(),
+                versions: [(record, version)].into(),
+                values: json!({}),
+            },
+            false,
+        )
+        .await
+    }
 }

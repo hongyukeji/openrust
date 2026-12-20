@@ -660,6 +660,20 @@ openrust_admin::register_settings!(SiteSettings);
 
 向審核人授予 `blog.review.view_any`、`blog.review.view` 和 `blog.review.reject`。透過 `GET /blog-reviews` 和 `GET /blog-reviews/81` 檢視送審記錄，作者不能審核自己的稿件。退回時向 `POST /blog-reviews/81/actions/reject` 傳送 `{"versions":{"81":1},"reason":"請複核末段"}`，使用審核記錄編號和 `review_version`。批次退回用 `POST /blog-reviews/bulk/reject`，另傳 `ids` 和所有對應版本，任一項失敗則整批回滾。作者在草稿詳情檢視退回原因，修改並儲存後才能重新送審。
 
+發佈與撤稿分別授權 `blog.review.publish` 和 `blog.review.withdraw`。向 `POST /blog-reviews/81/actions/publish` 提交 `{"versions":{"81":1}}` 發佈待審修訂。撤稿時使用最新 `review_version` 請求 `POST /blog-reviews/81/actions/withdraw`。批次操作按審核記錄編號傳入對應版本，任一衝突整批取消。刪除已發佈文章前先撤稿。
+
+授予 `blog.review.schedule` 和 `blog.review.publish` 後，在審核詳情中選擇「預約或改期」。向 `POST /blog-reviews/81/actions/schedule` 提交 `{"versions":{"81":1},"publish_at":"2030-04-19T07:30:00Z"}`。提交未來的 UTC 時間。改期使用最新審核版本。授予 `blog.review.cancel` 的編輯可向同一筆記錄的 `actions/cancel` 提交版本，回到待審。預約期間作者不能改稿，訪客繼續看到上個正式版本。
+
+部署時執行 `./artisan module:migrate Blog --force`，每分鐘執行 `./artisan schedule:run`。`blog.publish` 複核原審核人的帳號、發佈權限、記錄範圍和版本。權限不足時保留預約並報錯，恢復權限後下一輪會再次嘗試。要阻止後續發佈請取消預約。模組可使用 `openrust_admin::ScheduledAction` 的 `capture` 和 `execute` 複用無參數、帶版本的非編輯動作。預約上下文只存入伺服器端受保護欄位，禁止從請求讀取。
+
+退回、發佈或撤稿時，送審人收到一則 `blog.review` 站內訊息。只列出文章和版本編號，審核意見在有權查看的詳情中讀取。審核動作和訊息在同一資料庫交易中提交，預約、改期和重複執行不額外發信。
+
+唯讀 API 預設關閉。設定 `BLOG_PUBLIC_API=true` 並重新整理設定快取即可開啟。執行 `./artisan vendor:publish --tag=blog-config` 可自訂 `blog.public_api`，不影響訪客網頁和後台審核。
+
+訪客可瀏覽 `/blog`、`/blog/7`，預設 API 前綴下可請求 `/api/v1/articles?page=1`、`/api/v1/articles/7`。每頁顯示 20 篇摘要。改稿與重新送審期間保留目前公開版本，發佈替換稿後原版本歸檔。撤稿後從清單移除，網頁和 API 詳情都回傳 404。公開回應使用 `no-store`，不含審核意見、帳號編號或私人附件。
+
+送審時記錄分類與標籤名稱。編輯可用 `?blocks=1` 檢查送審時的名稱。公開清單與詳情回傳可為空的 `category` 及名稱陣列 `tags`。之後改名不會影響已送審或已發佈的文章。如需上線新名稱，請儲存新版本並重新送審。
+
 每次開啟動作表單，都按新增記錄與子項的規則填入初始值。`.initial_option("local")` 選取可用選項，`.checkbox()` 初始為 `false`。取消後不會保留剛才的輸入。`.only_when_required()` 隱藏已填寫的欄位時，送出的值變為 `null`。直接呼叫 API 要自行傳入必填參數，包括必填核取方塊的 `false`。
 
 開發模組時，將改寫完整表單的動作名稱列入 `Resource::EDIT_ACTIONS`。除了動作授權，框架還會核對更新權限、更新範圍和可寫表單欄位的讀寫授權。模組負責動作內的業務驗證和修訂寫入。動作及其參數使用模組翻譯前綴下的 `actions.restore.label` 和 `actions.restore.fields.source_revision`。

@@ -4,6 +4,32 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 审核站内信与事务回滚 {#blog-notices}
+
+- API.04、B02。基线 `1e9768631`。`Resource::after_write` 内经 `AdminRecipient` 和框架 database 通道写入通知，与修订共用事务。只提醒送审人，不携带正文和退回意见。使用审核状态、版本检查限制重复执行，不增加投递表。
+- 守卫运行 `modules/blog/tests/reviews.py <制品> sqlite|mysql|pgsql --browser`，SQLite 插入触发器拒绝通知时，返回 500、审核版本和通知数不变。三库双进程实测退回、双作者批审、原稿发布、两个调度进程竞争、重跑和撤稿，核对两位作者各自通知条数及审核人收件箱。Chromium 从手机提交到桌面预约、改期、取消、退回、作者查看，提交的 UTC 秒数与预期一致。`tests/admin/databases.py --require-modules`、安装浏览器、三语构建和两种站点基路径均通过。未验外部推送、真实输入法、生产网络及人为长期中断。
+
+## 2026-12-20 显式启用博客访客 API {#blog-visitor}
+
+- API.06，基线 `1e9768631`。按 `plans/admin.md` 固定前台契约。开发期试用的 `/api/blog/articles` 不再注册。默认关闭，设置 `BLOG_PUBLIC_API=true` 后按应用 API 前缀挂载 `/v1/articles`。保留公开网页、后台访问与独立授权。配置支持 `blog-config` 发布。
+- 三库运行 `modules/blog/tests/reviews.py`。默认 404、非法值启动失败、`config:cache` 与清除后再开、旧路径 404、禁止 POST 与 DELETE、列表详情投影、撤稿 404、分页总数和 `Cache-Control: no-store` 均通过，含纯 API 与完整模式。SQLite 单独启用 Blog 通过，`--package module-blog`、`--final-checks`、双消费者与三语浏览器通过。未验证实际小程序和生产 CDN。
+
+## 2026-12-20 预约、改期和到期发布 {#blog-schedule}
+
+- B01、B02，基线 `1e9768631`。参考 [任务调度](https://laravel.com/docs/13.x/scheduling)，使用模块 Provider 的 `schedule().call_with_output` 每分钟执行 `blog.publish`。迁移 `2026_12_20_010011_schedule_blog_reviews` 在修订记录增加 UTC 预约时间、执行身份和索引，回滚时先移除此索引再回滚审核迁移。
+- `openrust_admin::ScheduledAction` 只允许带版本的无参数非编辑动作。`capture` 冻结 Guard、Provider、发起账号、资源和动作归属。`execute` 复用 Worker 身份重查和资源版本事务，遇到撤权或状态变化不会发稿。发布完成即清除执行上下文。延期时上一版继续公开。撤权会报错并保留预约，恢复权限可再次执行，取消后回待审。
+- 守卫下执行 `modules/blog/tests/reviews.py`，三库双副本实测 `schedule:list`、改期、取消、非法日期、过期版本、撤权拒绝和两个 `schedule:run` 抢同一到期版本。延迟以隔离 SQL 前移预约时间模拟，恢复授权后只增一个版本。完整与纯 API 三库，Blog 单开 SQLite，`tests/admin/typed.py --batches --redis` 两种真实队列三库均通过。`tests/admin/databases.py`、安装及双端浏览器、Admin 全功能和无默认组合、Blog 包、格式、严格 Clippy、三语构建与链接验证通过。没有连接生产定时器或外部媒体服务。
+
+## 2026-12-20 送审分类与标签快照 {#blog-labels}
+
+- B01、B02、B04、B05，基线 `1e9768631`。`module:migrate Blog --force` 补 `2026_12_20_010010_add_blog_review_labels`。在送审事务内复核关联并冻结名称，审核详情、访客 HTML 和 JSON 读取同一快照。分类、标签改名只影响重新编辑送审的新版本。
+- 守卫下 `modules/blog/tests/reviews.py` 覆盖 SQLite、MySQL、PostgreSQL 的完整浏览器与纯 API 部署，独立 Blog 在 SQLite 验证。送审后改名，检查审核、发布、换版和撤稿，两副本读取一致。`tests/admin/databases.py` 三库、安装浏览器、双模式消费者、包测试、格式、严格 Clippy、三语构建与浏览器通过。未验证生产搜索索引和 CDN。
+
+## 2026-12-20 发布、公开版本和撤稿 {#blog-publication}
+
+- B01、B02，基线 `1e9768631`。参考 [Statamic 修订](https://statamic.dev/content-modeling/revisions)，草稿和正式版各自读取。认证和权限仍走 Admin。发布时以修订独立版本及当前状态为条件，在同一资源事务内归档旧公开版本、发布当前送审版本。公开读取只投影未软删除且已发布的文本，不暴露审核者、退回原因或私有附件。撤稿后公开详情返回 404，列表不再返回该项。已上线版本必须先撤稿再删除文章。
+- 通过构建守卫执行 `modules/blog/tests/reviews.py <制品> <sqlite|mysql|pgsql> [--browser]`。三库各跑内置浏览器及独立 API 两副本，另在 SQLite 验 Blog 单开，旧公开版在新稿审核期间可读，换版后只读新版本。转义、404、撤稿和过期动作均符合预期。三库数据库脚本、安装浏览器、双消费者、包测试、全仓格式和严格 Clippy、三语构建及站点回归均通过。预约改期、关联快照、通知见本批后续验证。实际生产反代和 CDN 未验。
+
 ## 2026-12-20 双作者送审、编辑退回与重提 {#blog-submission}
 
 - B01、B02，基线 `c83a29a12`。参考 [Statamic 内容修订](https://statamic.dev/content-modeling/revisions)、[Filament 动作](https://filamentphp.com/docs/5.x/actions/overview) 和 [Spatie 模型状态](https://github.com/spatie/laravel-model-states)。复用文章修订表、资源动作、声明式状态、范围与版本锁。博客模块为送审修订记录审核状态、原因、审核者和独立审核版本，新增有索引和回滚的迁移。未送审的修订不向编辑开放，送审者不能自审。审核中心只允许授权动作，文章处于待审状态时不接受修改、恢复或删除。

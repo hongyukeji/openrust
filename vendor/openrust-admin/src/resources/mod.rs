@@ -1742,6 +1742,7 @@ fn ids_from(input: Option<&Value>) -> Result<std::collections::BTreeSet<i64>, Ht
 }
 
 mod actions;
+pub use actions::ScheduledAction;
 use actions::{action, bulk};
 
 #[derive(Default)]

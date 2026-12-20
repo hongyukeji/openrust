@@ -68,11 +68,15 @@ pub(crate) async fn capture(
 }
 
 // 送审状态附着在当次保存的修订上，普通草稿不进入审核中心。
-pub(crate) async fn submit(id: i64, revision: i64) -> DatabaseResult<bool> {
+pub(crate) async fn submit(id: i64, revision: i64, labels: String) -> DatabaseResult<bool> {
     Ok(history(id)?
         .r#where("revision", "=", revision)
         .where_null("review_state")
-        .update(Values::new().set("review_state", "pending"))
+        .update(
+            Values::new()
+                .set("review_state", "pending")
+                .set("review_labels", labels),
+        )
         .await?
         == 1)
 }

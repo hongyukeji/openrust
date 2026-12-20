@@ -3,6 +3,7 @@ mod categories;
 mod reviews;
 mod tags;
 
+pub(crate) use reviews::Reviews;
 pub use tags::Tags as TagResource;
 
 openrust_admin::register_resource!(categories::Categories);

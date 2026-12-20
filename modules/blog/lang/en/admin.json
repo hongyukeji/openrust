@@ -78,12 +78,17 @@
       "review_state": "Review status",
       "review_reason": "Reason for return",
       "reviewer_id": "Reviewer",
-      "reviewed_at": "Reviewed at"
+      "reviewed_at": "Reviewed at",
+      "publish_at": "Scheduled for"
     },
     "options": {
       "review_state": {
         "pending": "Pending",
-        "rejected": "Returned"
+        "rejected": "Returned",
+        "published": "Published",
+        "withdrawn": "Withdrawn",
+        "archived": "Superseded",
+        "scheduled": "Scheduled"
       }
     },
     "actions": {
@@ -92,6 +97,21 @@
         "fields": {
           "reason": "Reason for return"
         }
+      },
+      "publish": {
+        "label": "Publish"
+      },
+      "withdraw": {
+        "label": "Withdraw"
+      },
+      "schedule": {
+        "label": "Schedule or reschedule",
+        "fields": {
+          "publish_at": "Scheduled for"
+        }
+      },
+      "cancel": {
+        "label": "Cancel schedule"
       }
     }
   }

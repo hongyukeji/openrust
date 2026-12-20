@@ -3,7 +3,7 @@ use openrust::{database::query::Builder, http::HttpError, support::facades::Db};
 use openrust_admin::{Action, ActionState, Field, FieldType, Operation, Resource};
 use serde_json::Value;
 
-pub(super) struct Reviews;
+pub(crate) struct Reviews;
 
 impl Resource for Reviews {
     const PATH: &'static str = "blog-reviews";
@@ -30,27 +30,114 @@ impl Resource for Reviews {
         Field::new("saved_at", "送审时间").sortable(),
         Field::new("review_state", "审核状态")
             .filterable()
-            .options(&[("pending", "待审核"), ("rejected", "已退回")]),
+            .options(&[
+                ("pending", "待审核"),
+                ("scheduled", "已预约"),
+                ("rejected", "已退回"),
+                ("published", "已发布"),
+                ("withdrawn", "已撤稿"),
+                ("archived", "已换版"),
+            ]),
         Field::new("review_reason", "退回原因"),
         Field::new("reviewer_id", "审核人")
             .kind(FieldType::Integer)
             .filterable(),
         Field::new("reviewed_at", "审核时间"),
+        Field::new("publish_at", "预约时间")
+            .kind(FieldType::UtcDateTime)
+            .sortable(),
     ];
-    const ACTIONS: &'static [Action] = &[Action {
-        name: "reject",
-        label: "退回修改",
-        fields: &[Field::new("reason", "退回原因")
-            .kind(FieldType::Textarea)
-            .writable("required|string|max:500")],
-        handle: |query, input| Box::pin(reviews::reject(query, input)),
-    }];
-    const ACTION_STATES: &'static [ActionState] = &[ActionState {
-        action: "reject",
-        field: "review_state",
-        values: &["pending"],
-    }];
-    const BULK_ACTIONS: &'static [&'static str] = &["reject"];
+    const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "schedule",
+            label: "预约或改期",
+            fields: &[Field::new("publish_at", "预约时间")
+                .kind(FieldType::UtcDateTime)
+                .writable("required|string")],
+            handle: |query, input| Box::pin(reviews::schedule(query, input)),
+        },
+        Action {
+            name: "cancel",
+            label: "取消预约",
+            fields: &[],
+            handle: |query, _| Box::pin(reviews::cancel(query)),
+        },
+        Action {
+            name: "publish",
+            label: "发布",
+            fields: &[],
+            handle: |query, input| Box::pin(reviews::publish(query, input)),
+        },
+        Action {
+            name: "withdraw",
+            label: "撤稿",
+            fields: &[],
+            handle: |query, input| Box::pin(reviews::withdraw(query, input)),
+        },
+        Action {
+            name: "reject",
+            label: "退回修改",
+            fields: &[Field::new("reason", "退回原因")
+                .kind(FieldType::Textarea)
+                .writable("required|string|max:500")],
+            handle: |query, input| Box::pin(reviews::reject(query, input)),
+        },
+    ];
+    const ACTION_STATES: &'static [ActionState] = &[
+        ActionState {
+            action: "publish",
+            field: "review_state",
+            values: &["pending", "scheduled"],
+        },
+        ActionState {
+            action: "schedule",
+            field: "review_state",
+            values: &["pending", "scheduled"],
+        },
+        ActionState {
+            action: "cancel",
+            field: "review_state",
+            values: &["scheduled"],
+        },
+        ActionState {
+            action: "withdraw",
+            field: "review_state",
+            values: &["published"],
+        },
+        ActionState {
+            action: "reject",
+            field: "review_state",
+            values: &["pending"],
+        },
+    ];
+    const BULK_ACTIONS: &'static [&'static str] = &["reject", "publish", "withdraw"];
+    async fn after_write(change: &openrust_admin::Change) -> Result<(), HttpError> {
+        crate::services::outcomes::notify_author(change).await
+    }
+    async fn record_blocks(
+        _: &Value,
+        record: &Value,
+    ) -> Result<Vec<openrust_admin::Block>, HttpError> {
+        let (category, tags) = crate::repositories::taxonomy::review(
+            record["id"].as_i64().ok_or_else(|| openrust::abort(500))?,
+        )
+        .await?;
+        let mut blocks = Vec::new();
+        for (label, body) in [
+            ("categories", category.unwrap_or_default()),
+            ("tags", tags.join(" · ")),
+        ] {
+            if !body.is_empty() {
+                let title = openrust::support::facades::Lang::get(
+                    &format!("blog::admin.{label}.label"),
+                    &Default::default(),
+                    None,
+                )?;
+                blocks.push(openrust_admin::Block::Text { title, body });
+            }
+        }
+        Ok(blocks)
+    }
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS
             .iter()
