@@ -214,6 +214,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在 `impl Resource` 中用 `const PROTECTED_FIELDS: &'static [&'static str] = &["summary"];` 保護已宣告的摘要欄位。主鍵 `id` 不能隱藏。假設 `ABILITY` 是 `blog.article`，權限矩陣會登記 `blog.article.fields.summary.read`；欄位在表單中時還會登記 `blog.article.fields.summary.write`。升級既有資源後，依需求為角色授權。只授予寫入權限無法讀取或寫入欄位，資源操作權限和記錄範圍仍然生效。
 
+編輯頁和抽屜在表單上方顯示唯讀摘要，包含目前帳號可讀、但不在可寫表單中的詳細欄位。例如編輯文章時可以看到作者和版本。這些值沒有同名輸入框，修訂號只透過版本檢查參數提交。由伺服器賦值的欄位可在 `creating()` 中設定。敏感欄位應從 `FIELDS` 中省略或使用欄位權限保護。修改動作參數後關閉抽屜會要求確認，取消可保留輸入，確認後放棄。
+
 沒有讀取權限時，介面定義、清單、詳細資料、關聯投影和 Excel 匯出均省略該欄位，使用它搜尋、篩選或排序傳回 422。沒有寫入權限時，表單省略該欄位，直接提交（含 `null`）或匯入該欄位傳回 403；必填欄位不可寫入時禁止建立和匯入，仍可修改其他獲准欄位。靜態 OpenAPI 的 `x-admin-read` 和 `x-admin-write` 標明所需能力。執行時以 `GET /schemas/{resource}` 為準。業務自訂動作及獨立介面需自行確認相關欄位授權。
 
 ### 重設成員密碼 {#member-password}

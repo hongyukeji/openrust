@@ -577,6 +577,10 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     print('Trash, refresh, restore including child rows PASS',flush=True)
     page.goto(base+'/blog-articles?locale=en&edit='+key)
     expect(page.locator('#references_1_title')).to_have_value('Research')
+    readonly=page.locator('.resource-readonly')
+    expect(readonly).to_contain_text('Fixture')
+    expect(readonly.locator('input,select,textarea')).to_have_count(0)
+    expect(readonly).not_to_contain_text('Research draft')
     expect(refs.locator('.child-row').first.get_by_role('radio',name='Book')).to_be_checked()
     for label in ['Reading','Label 20','Label 02']:
         expect(page.get_by_text(label,exact=True)).to_be_visible()
@@ -602,6 +606,9 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     with page.expect_response('**/'+path) as saved:
         save.click()
     assert saved.value.status==200
+    assert not {'id','revision','author','author_id'} & saved.value.request.post_data_json.keys()
+    assert 'versions' in saved.value.request.post_data_json
+    print('Read-only edit summary includes author but no server fields in PATCH PASS',flush=True)
     assert api.call(path)['data']['tag_ids']==[tags[20]]
     actual = api.call(path)['data']['references']
     assert actual==[dict(first[1],title='Revised'),first[0]], (first,actual,saved.value.request.post_data)
@@ -725,8 +732,20 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(page.locator('input#title')).to_have_value('Next version')
     restore.click()
     expect(dialog).to_contain_text('The category, tags and references stay unchanged.')
+    page.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+    restore.click()
     dialog.locator('#source_revision').fill('1')
     page.keyboard.press('Escape')
+    confirmation=page.locator('.ant-modal-confirm:visible')
+    expect(confirmation).to_contain_text('Discard unsaved changes?')
+    confirmation.get_by_role('button',name='Cancel').click()
+    expect(page.locator('.ant-modal-confirm')).to_have_count(0)
+    expect(confirmation).not_to_be_visible()
+    expect(dialog.locator('#source_revision')).to_have_value('1')
+    page.keyboard.press('Escape')
+    confirmation.locator('.ant-btn-primary').click()
+    expect(page.locator('.ant-modal-confirm')).to_have_count(0)
     expect(dialog).not_to_be_visible()
     assert api.call(link)['data']['revision']==2
     restore.click()

@@ -129,7 +129,7 @@ function PairInput({value,onChange,id,label,max}:{
             <Button type="text" danger icon={<DeleteOutlined/>} aria-label={rowText.remove+' '+(i+1)}
                 onClick={()=>onChange?.(rows.filter((_,k)=>k!==i))}/>
         </div>)}
-        <Button type="dashed" disabled={rows.length>=max} onClick={()=>onChange?.([...rows,['','']])}>{editorText.addRow}</Button>
+        <Button type="dashed" disabled={rows.length>=max?true:undefined} onClick={()=>onChange?.([...rows,['','']])}>{editorText.addRow}</Button>
     </div>
 }
 

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 编辑只读摘要与动作参数保护 {#edit-summary}
+
+- 03.02、03.03、04.03 基线 `5fdc583a6`。核对 [Filament 表单](https://filamentphp.com/docs/4.x/forms/overview)、[Ant Design Descriptions](https://ant.design/components/descriptions/) 及现有 `FieldAccess`、`detail()`、`form()`、字段授权回归。编辑复用当前账号实际可读的详情字段，排除可写列，只读值不绑定表单。作者和版本不随 PATCH 回填。服务端托管列仍由创建钩子赋值。动作参数独立登记到离开保护，保存成功清除标记，失败保留输入。
+- 复用[三库临时夹具](#typed-editors)，`admin-relations` 编译 `cargo build --locked --features admin,blog,forum`，`admin-rel-dbs` 执行 `tests/admin_typed.py <制品> <驱动>`。首次 SQLite 发现确认框退场期间存在两个 dialog，改为等待确认框真正销毁再断言抽屉关闭。SQLite、MySQL、PostgreSQL 全部退出 0，390px 复验关闭、重开、联动验证、保存和批量失败回滚。
+- 恢复模块重编。`tests/admin_relations.py` 验证作者可见、无输入控件、可写标题不重复、提交时仅用 versions 传版本，四宽度无横向溢出。未编辑动作直接退出，已改动取消放弃后保留输入，再确认放弃不产生版本，重开后保存通过。`tests/admin_install.py` SQLite、数据库队列与会话回归通过。`--package openrust-admin` 全功能 61 通过 3 忽略、最小模式 48 通过 2 忽略，`--final-checks` 全仓格式和严格 Clippy 通过。UI 类型检查和打包、三语文档和双基址各 6942 条锚点通过。见 `target/tmp/admin-relations/{typed68-*,modal68,linked68,combined68,browser68,install68,ui68,docs68,b68-*}.log`。未验系统强制关闭或真机浏览器。
+
 ## 2026-12-20 自由标签、固定多选与有序键值 {#collection-fields}
 
 - 03.02 基线 `670c8f101`。参照 [Filament 标签](https://filamentphp.com/docs/4.x/forms/tags-input)、[键值](https://filamentphp.com/docs/4.x/forms/key-value) 与 [Ant Design Select](https://ant.design/components/select/)，复用框架 `Rule::list`、`max_items`、自定义验证、`TrimStrings` 和 `ConvertEmptyStringsToNull`。`Field::tags`、`multi_select`、`key_value` 使用数组，键值使用二元数组以便拒绝同名键。数据库文本列和 Excel 使用紧凑 JSON，资源创建、局部更新、子行和 OpenAPI 复用原入口，无新表。关联选择继续使用 `SELECTS`。

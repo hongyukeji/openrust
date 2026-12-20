@@ -214,6 +214,8 @@ Built-in administrators also see `stale` entries for custom roles with unregiste
 
 In `impl Resource`, set `const PROTECTED_FIELDS: &'static [&'static str] = &["summary"];` to protect a declared summary field. You cannot hide `id`. With `ABILITY` set to `blog.article`, the permission matrix registers `blog.article.fields.summary.read` and, if the field is on the form, `blog.article.fields.summary.write`. Grant them to the relevant roles when upgrading an existing resource. Write permission alone permits neither reading nor writing. Resource permissions and record scopes still apply.
 
+The edit page and drawer show readable detail fields outside the writable form in a read-only summary. For example, the author and revision remain visible during an edit. They have no named inputs and the revision is sent only through the version check. Use `creating()` for server-assigned values. Omit sensitive columns from `FIELDS` or protect them with field permissions. Closing an action drawer with changed arguments asks for confirmation. Cancel to keep the input or confirm to discard it.
+
 Without read access, the UI schema, lists, details, relation projections and Excel exports omit the field. Searching, filtering or sorting by it returns 422. Without write access the form omits the field, and submitting it directly (even as `null`) or importing a value returns 403. If a required field is not writable, creation and import are blocked; you can still update other permitted fields. Static OpenAPI definitions identify the required permissions through `x-admin-read` and `x-admin-write`. Use `GET /schemas/{resource}` at runtime. Check field permissions in any custom actions or independent endpoints you implement.
 
 ### Reset a member's password {#member-password}

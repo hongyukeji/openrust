@@ -330,6 +330,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const editor = new URLSearchParams(location.search).get('edit')
     const standalone = !tree && (editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update'))
     const dirty=useRef(false)
+    const actionDirty=useRef(false)
     const [edited,setEdited]=useState(false)
     function markEdited(value:boolean){
         dirty.current=value
@@ -339,10 +340,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const pending=React.useContext(PendingForms)
     useEffect(()=>{
         pending.add(dirty)
-        return ()=>{pending.delete(dirty)}
+        pending.add(actionDirty)
+        return ()=>{pending.delete(dirty);pending.delete(actionDirty)}
     },[pending])
     useEffect(()=>{
-        function warn(e:BeforeUnloadEvent){if(dirty.current){e.preventDefault();e.returnValue=true}}
+        function warn(e:BeforeUnloadEvent){if(dirty.current||actionDirty.current){e.preventDefault();e.returnValue=true}}
         window.addEventListener('beforeunload',warn)
         return ()=>{sequence.current++;opening.current++;window.removeEventListener('beforeunload',warn)}
     },[])
@@ -399,6 +401,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         setSaving(true)
         try {
             const saved=await request<{id?:number}>(path, method, values)
+            actionDirty.current=false
             markEdited(false)
             const target=next==='create'?'new':next==='edit'?saved.data?.id:undefined
             if (standalone) {
@@ -481,8 +484,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             : <Popconfirm key={a.name} disabled={saving||(editing&&edited)} description={a.confirmation} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
             <Button icon={a.icon&&<span aria-hidden="true"><Icon name={a.icon}/></span>} disabled={saving||(editing&&edited)} type="link">{a.label}</Button>
         </Popconfirm>)
-    const actionDrawer=<Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
-            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy disabled={saving}
+    function closeAction(){
+        if(saving)return
+        const discard=()=>{actionDirty.current=false;setCommand(undefined)}
+        if(actionDirty.current)modal.confirm({title:discardMessage,onOk:discard})
+        else discard()
+    }
+    const actionDrawer=<Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={closeAction}>
+            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy disabled={saving} onValuesChange={()=>{actionDirty.current=true}}
                 initialValues={fieldDefaults(command.action.fields??[])} onKeyDownCapture={protectComposition}
                 onFinish={values=>mutate(command.path,'POST',{...formPayload(values,command.action.fields,command.action.form),...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
                 {command.action.confirmation&&<Alert type="warning" showIcon title={command.action.confirmation}/>}
@@ -491,6 +500,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>
             </Form>}
         </Drawer>
+    // 复用当前账号已有的详情投影。只读值没有表单名称，避免回传作者、状态或版本列。
+    const readOnly=panel?.mode==='edit'&&panel.row?schema.detail
+        .filter(name=>!schema.writable.includes(name)&&Object.hasOwn(panel.row!,name))
+        .map(field).map(f=>({key:f.name,label:f.label,children:display(f,panel.row)})):[]
     const inputs=panel && panel.mode!=='view' && inputsFor(panel)
     const fields = panel && inputs && <Form key={formRevision} disabled={saving} onKeyDownCapture={protectComposition} onSubmitCapture={event=>{
         if(flow.current?.advance()){event.preventDefault();event.stopPropagation()}
@@ -511,6 +524,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
             return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes,next)
         }}>
+        {!!readOnly.length&&<Descriptions className="resource-readonly" size="small" bordered
+            style={{marginBottom:16,overflowWrap:'anywhere'}} column={{xs:1,sm:2,lg:3}} items={readOnly}/>}
         <FormBody ref={flow} layout={layout} sections={schema.sections} controls={inputs}
             standalone={standalone} busy={saving}
             exit={standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}

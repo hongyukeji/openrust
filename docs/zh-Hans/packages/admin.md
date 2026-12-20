@@ -214,6 +214,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在 `impl Resource` 中用 `const PROTECTED_FIELDS: &'static [&'static str] = &["summary"];` 保护已声明的摘要字段。主键 `id` 不能隐藏。假设 `ABILITY` 是 `blog.article`，权限矩阵会登记 `blog.article.fields.summary.read`；字段在表单中时还会登记 `blog.article.fields.summary.write`。升级已有资源后，按需为角色授权。只授予写权限不能读取或写入字段，资源操作权限和记录范围仍然生效。
 
+编辑页和抽屉在表单上方显示只读摘要，包含当前账号可读、但不在可写表单中的详情字段。例如编辑文章时可以看到作者和版本。这些值没有同名输入框，修订号只通过版本检查参数提交。由服务端赋值的列可在 `creating()` 中设置。敏感列应从 `FIELDS` 中省略或使用字段权限保护。修改动作参数后关闭抽屉会要求确认，取消可保留输入，确认后放弃。
+
 没有读权限时，界面定义、列表、详情、关联投影和 Excel 导出均省略该字段，使用它搜索、筛选或排序返回 422。没有写权限时，表单省略该字段，直接提交（含 `null`）或导入该字段返回 403；必填字段不可写时禁止创建和导入，仍可修改其他获准字段。静态 OpenAPI 的 `x-admin-read` 和 `x-admin-write` 标明所需能力。运行时以 `GET /schemas/{resource}` 为准。业务自定义动作及独立接口需自行复核相应字段授权。
 
 ### 重置成员密码 {#member-password}
