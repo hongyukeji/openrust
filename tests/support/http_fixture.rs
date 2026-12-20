@@ -18,6 +18,9 @@ pub struct Reply {
     pub body: Value,
     pub delay: Duration,
     pub raw: Option<Vec<u8>>,
+    pub retry_after: Vec<String>,
+    // 明确强杀了客户端的场景允许写入套接字失败。
+    pub disconnected: bool,
 }
 impl Reply {
     pub fn json(body: Value) -> Self {
@@ -26,6 +29,8 @@ impl Reply {
             body,
             delay: Duration::ZERO,
             raw: None,
+            retry_after: vec![],
+            disconnected: false,
         }
     }
     fn write(&self, mut stream: TcpStream) {
@@ -40,18 +45,25 @@ impl Reply {
         } else {
             String::new()
         };
+        let mut retry_after = String::new();
+        for value in &self.retry_after {
+            assert!(!value.contains(['\r', '\n']));
+            retry_after.push_str(&format!("Retry-After: {value}\r\n"));
+        }
         let json = self.body.to_string();
         let body = self.raw.as_deref().unwrap_or(json.as_bytes());
         let result = write!(
             stream,
-            "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nX-Unsafe-Echo: SYNTHETIC_SECRET_HEADER\r\n{redirect}Content-Length: {}\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nX-Unsafe-Echo: SYNTHETIC_SECRET_HEADER\r\n{redirect}{retry_after}Content-Length: {}\r\nConnection: close\r\n\r\n",
             self.code,
             body.len()
         ).and_then(|_|stream.write_all(body));
         if let Err(error) = result {
-            // 仅超时或超限夹具允许客户端读完头部后主动断开。
+            // 仅强杀、超时或超限夹具允许客户端读完头部后主动断开。
             assert!(
-                (!self.delay.is_zero() || self.raw.is_some() && body.len() > 1024 * 1024)
+                (self.disconnected
+                    || !self.delay.is_zero()
+                    || self.raw.is_some() && body.len() > 1024 * 1024)
                     && matches!(
                         error.kind(),
                         std::io::ErrorKind::BrokenPipe

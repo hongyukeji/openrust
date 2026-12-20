@@ -2,6 +2,7 @@
 use super::*;
 use std::net::SocketAddr;
 mod rate;
+mod remote;
 mod speech;
 const SECRET: &str = "sightengine-video-private+/";
 const CMD: &str = "drivers:moderation-review";
@@ -73,9 +74,11 @@ impl<'a> App<'a> {
         assert!(self.private.iter().all(|v| !text.contains(v)))
     }
     fn run(&self, cmd: &mut Command, args: &[&str], ok: bool) -> String {
-        let result = artisan(self.root, cmd, args, ok, SECRET, 35);
+        // 并发的 Artisan 进程分别保存输出，避免迟到响应覆盖另一条命令的结果。
+        let output = Scratch::new("review-command");
+        let result = artisan(output.path(), cmd, args, ok, SECRET, 35);
         self.safe(&result);
-        self.safe(&fs::read_to_string(self.root.join("stderr")).unwrap());
+        self.safe(&fs::read_to_string(output.path().join("stderr")).unwrap());
         result
     }
     fn command(&self, action: &str, app: &str, tenant: &str, review: &Value) -> Value {

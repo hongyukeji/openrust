@@ -327,3 +327,9 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 ### Sightengine 语音与片段审核（2026-12-20）
 
 将独立脚本迁入 [speech](../../../tests/acceptance/tests/moderation_protocol/media/video/review/speech/mod.rs)。同一份应用，旧版 6/6，Rust 版在删除旧脚本前后各 6/6。短视频、长视频两种模式均经过隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7。FFmpeg 生成素材，ffprobe 读取时长与音轨，签名下载逐次比较原始字节。短视频覆盖无声、双音轨、缺失元数据、重复类别、无效时间、并发取消、视觉组合、敏感信息与即时终态。长视频覆盖 70 秒源片、重叠分段、原片 33980 毫秒证据、计划损坏和恢复、64 与 65 段边界、账户范围、复核与发布权限。分别核对 Artisan、实际 HTTP、独立 Worker 及拒绝破坏性回滚。三库均无付费请求。macOS arm64、Rust 1.99.0 锁定独立套件全功能测试编译、格式、严格 Clippy 及全仓最终检查通过，原清单剩 81 个。
+
+### 送审和查单的多进程恢复（2026-12-20）
+
+[submit](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/submit.rs) 与旧入口分别通过 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的普通模式和配置替换模式各 6/6。保留真实的 HTTP、Artisan、独立 Worker 和 S3 私有素材版本，接收完整请求后才强杀提交及查单进程。逐次核对脱敏、提交不明、迟到通知、超期租约、查询预算、窗口退避、重复和无效 Retry-After、日期及截止时间截断。两种操作在收到响应之前替换持久化账户标识，比较前后十列和远端租约，旧结果不能覆盖新版本。取消和回调仍引用的闸门保留，原清单仍计 81。精简后 Rust 再跑 6/6，并复跑 SQLite 取消、在途限制和提前回调三组。
+
+并行构建触及停线，首次中断未计入。守卫持锁清理前后 31.65 GB（29.47 GiB）与 80.31 GB（74.80 GiB），净释放 48.67 GB，保留锁文件 inode。重建后才计入上述结果。macOS arm64、Rust 1.99.0 独立套件全功能锁定测试编译、格式、严格 Clippy 及全仓最终检查均通过。受磁盘压力影响，全仓最终检查单独减少增量写入，其他工作流配置未调整。未验真实供应商。

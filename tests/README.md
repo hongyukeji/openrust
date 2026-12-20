@@ -331,3 +331,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `media::video::review::rate::` 在 SQLite、MySQL 和 PostgreSQL 上用真实 HTTP、Artisan 和独立 Worker 争用同一审核账户，检查并发、账户隔离、可用时间和额度回滚。需要 Docker 和 FFmpeg。三库均只写临时夹具，注入速率表不可用与写入失败后验证恢复。
 
 `media::video::review::speech::` 在三库分别运行短视频和长视频分段。需要 Docker、FFmpeg 和 ffprobe。短视频使用有声、无声和双音轨版本，长视频生成 70 秒源文件和两个重叠片段。核对实际签名下载、Worker 投递、撤销竞争、原片时间线、发布权限及拒绝危险回滚。单独运行分段可筛选 `speech::segments::`。
+
+`media::video::review::remote::submit::` 在三库分别启动真实进程，验证提交与查单租约、进程强杀、配置更换、迟到回执、查询预算和 `Retry-After`。只运行在途更换配置，可在筛选名后加 `replace_`。Python 文件仅保留取消与回调关联仍需的辅助代码。
