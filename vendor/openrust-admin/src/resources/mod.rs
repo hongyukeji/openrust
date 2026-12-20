@@ -1786,6 +1786,25 @@ fn listing<R: Resource>(
             })
         });
     }
+    // 每个指定列都是独立的 AND 条件，仍受当前账号的数据范围和读权限限制。
+    if let Some(terms) = params.get("match") {
+        let terms = terms
+            .as_object()
+            .filter(|terms| !terms.is_empty())
+            .ok_or_else(|| invalid("match"))?;
+        for (name, term) in terms {
+            let field = grid
+                .iter()
+                .find(|f| f.name == name && R::SEARCH.contains(&f.name))
+                .ok_or_else(|| invalid("match"))?;
+            let text = term
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= 512)
+                .ok_or_else(|| invalid("match"))?;
+            query = query.where_like(field.name, &format!("%{text}%"), false);
+        }
+    }
     if let Some(filters) = params.get("filter") {
         for (name, value) in filters.as_object().ok_or_else(|| invalid("filter"))? {
             let field = grid

@@ -337,6 +337,12 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     let grid = R::grid();
     let mut sorts = Vec::new();
     for f in &grid {
+        if R::SEARCH.contains(&f.name) {
+            params.push(query(
+                &format!("match[{}]", f.name),
+                json!({"type":"string","minLength":1,"x-max-bytes":512}),
+            ));
+        }
         if R::RANGE_FILTERS.contains(&f.name) {
             for key in ["min", "max"] {
                 params.push(query(

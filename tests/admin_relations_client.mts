@@ -64,12 +64,14 @@ const hidden=await client.POST('/blog-articles',{params:{header},body:{
 }})
 if(hidden.response.status!==422)throw Error('非网页来源不应保留网址')
 const result = await client.POST('/blog-articles', {params:{header}, body:{
-    category_id:topic.data.data.id,tag_ids:[choice.id],title:'Typed client', content:'Draft', references:[{title:'Guide',kind:'book'}],
+    category_id:topic.data.data.id,tag_ids:[choice.id],title:'Typed client',summary:'Overview', content:'Draft', references:[{title:'Guide',kind:'book'}],
 }})
 if (!result.data) throw Error('创建失败')
 const path = {record:result.data.data.id}
-const exact=await client.GET('/blog-articles',{params:{query:{search:'Typed','min[id]':path.record,'max[id]':path.record}}})
+const exact=await client.GET('/blog-articles',{params:{query:{search:'Typed','match[title]':'client','match[summary]':'over','min[id]':path.record,'max[id]':path.record}}})
 if(exact.data?.data.length!==1 || exact.data.data[0].id!==path.record) throw Error('范围与关键词筛选不一致')
+const other=await client.GET('/blog-articles',{params:{query:{'match[title]':'Overview'}}})
+if(other.data?.data.some(row=>row.id===path.record) !== false)throw Error('指定标题列不应匹配摘要')
 const params = {header,path}
 const detail = await client.GET('/blog-articles/{record}',{params:{path}})
 if(detail.data?.related?.tag_ids?.[0].label!=='Manuals'||detail.data.data.category_id!==topic.data.data.id) throw Error('详情缺少关联')
@@ -84,7 +86,7 @@ if (saved.data?.data.references?.[0].title!=='Manual' || saved.data.data.revisio
 if(saved.data?.data.tag_ids?.length!==0||saved.data.data.category_id!==null) throw Error('未解除关联')
 const deleted = await client.DELETE('/blog-articles/{record}',{params,body:{versions:{[path.record]:2}}})
 if (!deleted.response.ok) throw Error('删除失败')
-const trash=await client.GET('/blog-articles/trash',{params:{query:{search:'Typed client'}}})
+const trash=await client.GET('/blog-articles/trash',{params:{query:{search:'Typed client','match[title]':'Typed'}}})
 if(trash.data?.data[0]?.revision!==3)throw Error('回收站版本不一致')
 const restored=await client.POST('/blog-articles/{record}/restore',{params,body:{versions:{[path.record]:3}}})
 if(!restored.response.ok)throw Error('恢复失败')

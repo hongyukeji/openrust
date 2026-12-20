@@ -525,6 +525,15 @@ def check_search_columns(client, peer, sql):
     rows = peer.call(resource+path)
     assert rows['meta']['total']==2 and [r['id'] for r in rows['data']]==[one,two],rows
     assert peer.call(resource+path+'&per_page=1&page=2')['data'][0]['id']==two
+    narrowed=path+'&match[summary]=NeedLe&match[title]=irs'
+    result=peer.call(resource+narrowed)
+    assert result['meta']['total']==1 and result['data'][0]['id']==one
+    assert not peer.call(resource+narrowed+f'&min[id]={two}')['data']
+    assert [r['id'] for r in peer.call(resource+'?match[title]=needle347')['data']]==[two]
+    assert peer.call(resource+'?match[summary]=needle347')['meta']['total']==2
+    assert 'First' not in exported_grid(peer,resource,path+'&match[title]=needle347')
+    for bad in ['match=bad','match[title][]=x','match[content]=Body','match[summary]='+'a'*513,'match[id]=1']:
+        peer.call(resource+'?'+bad,expected=422)
     bounds = f'&min[id]={two}&max[id]={two}'
     exact = peer.call(resource+path+bounds)
     assert exact['meta']['total']==1 and exact['data'][0]['id']==two
@@ -540,6 +549,9 @@ def check_search_columns(client, peer, sql):
     assert [r['id'] for r in peer.call(resource+path)['data']]==[two]
     assert [r['id'] for r in peer.call(resource+'/trash'+path)['data']]==[one]
     assert not peer.call(resource+'/trash'+path+bounds)['data']
+    assert peer.call(resource+'/trash'+narrowed)['data'][0]['id']==one
+    assert not peer.call(resource+narrowed)['data']
+    print('Authorized individual column AND filters, scoped totals, trash and Excel PASS',flush=True)
     print('Inclusive ranges, invalid inputs, integer bounds, scoped Excel and trash PASS',flush=True)
     client.call(resource+'?search[]=bad',expected=422)
     print('Multi-column search, scoped totals, export and trash PASS',flush=True)
@@ -571,6 +583,8 @@ def check_summary_fields(client,peer,sql):
         assert 'summary' not in schema()['grid'] and 'summary' not in schema()['form']['properties']
         assert 'summary' not in peer.call(link)['data'] and 'summary' not in peer.call(resource)['data'][0]
         assert 'summary' not in exported_grid(peer,resource)
+        peer.call(resource+'?match[summary]=Limited',expected=422)
+        assert 'summary' not in schema()['search_columns']
         assert peer.call(resource+'?search=Limited')['meta']['total']==0
         assert not peer.call(resource+'?search=Limited')['data']
         assert 'Limited' not in exported_grid(peer,resource,'?search=Limited')
@@ -578,6 +592,7 @@ def check_summary_fields(client,peer,sql):
         peer.call(link,'PATCH',dict(summary='No',versions={str(record):2}),403)
         restore(read)
         assert values['summary'] in exported_grid(peer,resource)
+        assert peer.call(resource+'?match[summary]=Limited')['data'][0]['id']==record
         assert peer.call(resource+'?search=Limited')['data'][0]['id']==record
         assert client.call(link)['data']['summary']==values['summary']
         peer.call(link,'PATCH',dict(summary='Allowed',versions={str(record):2}))

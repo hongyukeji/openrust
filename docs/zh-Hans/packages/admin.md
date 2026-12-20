@@ -734,6 +734,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 `GET /blog-articles?search=Rust` 匹配标题或摘要。服务器把两列条件作为一组，限制在当前用户可见记录内，再应用筛选和分页。回收站和表格导出沿用相同规则。隐藏列不参与匹配，也不影响总数。没有可搜索列时请省略 `search`，否则返回 422。关键词最长 512 字节，`%` 与 `_` 遵循数据库 LIKE 通配符规则。
 
+用 `GET /blog-articles?match[title]=Rust&match[summary]=指南` 同时要求标题含 Rust、摘要含“指南”。每项沿用 `search` 的 LIKE 规则和 512 字节上限。各列条件与全局搜索、筛选和区间同时生效。未声明或无权读取的搜索列返回 422。普通列表有两列以上可搜索时显示各列输入框。
+
 在资源中声明 `const INLINE_EDIT: &'static [&'static str] = &["title"];` 可在列表直接编辑文章标题。论坛主题用同一入口选择类型。仅支持有版本列的非树形资源，字段须同时出现在列表和表单，不能是长文本或条件必填目标。`inline_edit` 只列出当前账号可以查看详情、更新记录并读写的字段。点击铅笔编辑，按 Esc 取消。保存仅提交该字段和行版本。校验失败会显示字段提示。发生版本冲突时先复制未保存内容，再刷新核对新值。
 
 对于不可为空的布尔字段，可以用 `Field::new("priority", "加急").checkbox().writable("required|boolean:strict")`，并把 `"priority"` 明确加入 `INLINE_EDIT`。列表开关沿用更新接口，只提交该字段和当前行版本。请求中显示原值并禁止重复点击。校验失败或版本冲突时检查完整表单或刷新核对后再试。回收站和只读列表不提供开关。

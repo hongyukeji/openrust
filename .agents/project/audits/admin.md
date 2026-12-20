@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 逐列关键词交集 {#individual-search}
+
+- 04.01 基线 `7e31563b8`。核对 [Filament 逐列搜索](https://filamentphp.com/docs/4.x/tables/columns/overview#searching-individually)、[Ant Design Table](https://ant.design/components/table/) 和本仓 `Resource::SEARCH`、`where_like`。非树表在有多列可搜时提供分列输入。每个 `match[列]` 必须同时满足，叠加全局搜索、范围、权限和当前回收站状态。每列最多 512 字节，非法结构、超长和不可读列均为 422。沿用 LIKE 通配语义。
+- 守卫 `admin-relations` 运行 `cargo build --locked --features admin,blog,forum`，`admin-rel-dbs` 通过 `tests/admin_databases.py --binary <制品> --driver <驱动> --require-modules` 在隔离 SQLite、MySQL、PostgreSQL 上验证两进程查询、分页计数、大小写、空集、回收站、Excel 及错误。另用 Blog 隔离副本声明 `PROTECTED_FIELDS` 含 summary，SQLite `--protected-summary` 首次触及磁盘停线，守卫清理后复跑退出 0，确认另一进程撤权后旧查询拒绝、恢复授权生效。已还原副本。
+- `tests/admin_relations.py` 验证组合输入、刷新和清除及四宽度回归。`admin:openapi` 生成客户端，`tests/admin_relations_client.mts` 严格类型和实际请求通过。Admin 全功能 61 通过 3 忽略，最小模式 48 通过 2 忽略。全仓 `--final-checks` 格式和严格 Clippy、前端类型和打包、三语构建及双基址各 6942 条锚点均通过。见 `target/tmp/admin-relations/{combined69,db69-*,restricted69*,browser69,ts69,ui69,docs69,b69-*}.log`。本批未重跑整站安装，见[上一批](#edit-summary)。未覆盖任意条件嵌套。
+
 ## 2026-12-20 编辑只读摘要与动作参数保护 {#edit-summary}
 
 - 03.02、03.03、04.03 基线 `5fdc583a6`。核对 [Filament 表单](https://filamentphp.com/docs/4.x/forms/overview)、[Ant Design Descriptions](https://ant.design/components/descriptions/) 及现有 `FieldAccess`、`detail()`、`form()`、字段授权回归。编辑复用当前账号实际可读的详情字段，排除可写列，只读值不绑定表单。作者和版本不随 PATCH 回填。服务端托管列仍由创建钩子赋值。动作参数独立登记到离开保护，保存成功清除标记，失败保留输入。

@@ -135,6 +135,12 @@ function fieldInput(f: Field, form?:Schema['form'], step=false) {
     </Form.Item>
 }
 
+// 单列列表使用已有的全局搜索，避免渲染两个相同的输入框。
+function individualKeys(schema:Schema) {
+    if(schema.tree || !schema.search_columns || schema.search_columns.length<2)return []
+    return schema.search_columns.map(name=>'match['+name+']')
+}
+
 function rangeKeys(schema:Schema) {
     return (schema.range_filters??[]).flatMap(name=>['min['+name+']','max['+name+']'])
 }
@@ -168,6 +174,10 @@ function listState(schema:Schema, grid:Field[]) {
     for (const field of grid) {
         const value = query.get(`filter[${field.name}]`)
         if (field.filterable && value && (!field.options || field.options.some(([key]) => key === value))) filters[field.name] = value
+    }
+    for(const key of individualKeys(schema)) {
+        const value=query.get(key)?.trim()
+        if(value && new TextEncoder().encode(value).length<=512)filters[key]=value
     }
     for(const key of rangeKeys(schema)) {
         const value=query.get(key)
@@ -311,6 +321,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             if(!value || params.getAll(key).length!==1)return
             if(key==='search') {
                 if(!schema.searchable || new TextEncoder().encode(value).length>512)return
+            } else if(individualKeys(schema).includes(key)) {
+                if(!value.trim()||new TextEncoder().encode(value).length>512)return
             } else if(rangeKeys(schema).includes(key)) {
                 if(!validBound(value,dateBound(grid,key)))return
             } else if(key==='sort') {
@@ -591,6 +603,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }))
     const searchLabel=schema.search_columns?.map(key=>field(key).label).join(' / ') || rowText.records
     if(schema.searchable)columns.unshift({title:searchLabel,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
+    for(const key of individualKeys(schema)){
+        columns.push({title:field(key.slice(6,-1)).label,dataIndex:key,hideInTable:true,fieldProps:{allowClear:true},
+            formItemProps:{rules:[{validator:async(_,value)=>{
+                if(value&&new TextEncoder().encode(value.trim()).length>512)throw new Error('> 512 B')
+            }}]}})
+    }
     for(const name of schema.range_filters??[]) {
         const label=field(name).label
         const calendar=field(name).kind==='date'
@@ -682,6 +700,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 if(!tree)setExpanded(current=>current.length?[]:current)
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
                 if (searchTerm) query.set('search', String(searchTerm))
+                for(const key of individualKeys(schema)) {
+                    const term=String(filters[key]??'').trim()
+                    if(term)query.set(key,term)
+                }
                 for(const key of rangeKeys(schema))if(filters[key])query.set(key,String(filters[key]))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
