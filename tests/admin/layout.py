@@ -131,8 +131,9 @@ def account_appearance(browser, base):
             get(){throw new DOMException('Storage unavailable','SecurityError')}
         })""")
         held=[]
-        page.route("**/me", lambda route: held.append(route),times=1)
-        with page.expect_request("**/me"):
+        account_url = re.compile(r"/api/admin/v1/me(?:\?.*)?$")
+        page.route(account_url, lambda route: held.append(route), times=1)
+        with page.expect_request(account_url):
             page.reload()
         expect(page.locator(".workspace")).to_be_visible()
         expect(prefs).to_have_count(0)

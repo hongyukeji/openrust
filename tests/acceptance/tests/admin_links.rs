@@ -37,6 +37,13 @@ fn resource_links_respect_identity_and_current_permissions() {
     db.execute("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')",[]).unwrap();
     assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
     let server = http::Server::launch(&mut app());
+    let mut workspace = Command::new("node");
+    workspace
+        .current_dir(&source)
+        .arg("tests/admin/workspace.mjs")
+        .arg(format!("http://{}", server.address));
+    assert!(run(&mut workspace, 60).success());
+
     let mut check = Command::new("node");
     check
         .current_dir(&source)

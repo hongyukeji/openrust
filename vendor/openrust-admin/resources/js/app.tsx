@@ -81,6 +81,27 @@ class RequestError extends Error {
 // 宿主密码确认要写入会话。先前的并发读取若在其后保存旧会话，会覆盖确认时间。
 // 仅在宿主写入期间串行，普通列表、菜单和通知请求仍可并行。
 const pendingRequests = new Set<Promise<unknown>>()
+const requestListeners = new Set<() => void>()
+function subscribeRequests(listener: () => void) {
+    requestListeners.add(listener)
+    return () => { requestListeners.delete(listener) }
+}
+
+function PageProgress({label}: {label:string}) {
+    const busy = React.useSyncExternalStore(subscribeRequests, () => pendingRequests.size > 0)
+    const [visible, setVisible] = useState(false)
+    useEffect(() => {
+        if (!busy) {
+            setVisible(false)
+            return
+        }
+        // 短请求不闪烁，并发请求全部结束后再收起。
+        const timer = window.setTimeout(() => setVisible(true), 180)
+        return () => window.clearTimeout(timer)
+    }, [busy])
+    return busy && visible ? <progress className="page-progress" aria-label={label}/> : null
+}
+
 let hostWrite: Promise<unknown> | undefined
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<Result<T>> {
@@ -94,11 +115,13 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     }
     const pending = send()
     pendingRequests.add(pending)
+    if (pendingRequests.size === 1) requestListeners.forEach(notify => notify())
     if (exclusive) hostWrite = pending
     try {
         return await pending
     } finally {
         pendingRequests.delete(pending)
+        if (!pendingRequests.size) requestListeners.forEach(notify => notify())
         if (hostWrite === pending) hostWrite = undefined
     }
 }
@@ -2675,6 +2698,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
             {root.dataset.watermark==='true'&&user!==undefined&&<div aria-hidden className="account-watermark" style={{position:'fixed',inset:0,pointerEvents:'none',zIndex:99}}>
                 <Watermark inherit={false} content={`ID #${user}`} font={{color:appearance.dark?'rgba(255,255,255,.10)':'rgba(0,0,0,.08)'}} style={{height:'100%'}}/>
             </div>}
+            <PageProgress label={current?.label ?? nav.consoleLabel}/>
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} disabled={desktop&&user===undefined} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
                 {top||mixed?<Menu onClick={selectMenu} mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},

@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 工作区导航和加载进度 {#workspace-progress}
+
+基于 `47d5667b2` 和本批改动。macOS ARM、临时 SQLite、真实应用 HTTP 与 Chromium。参考 [NProgress](https://github.com/rstacruz/nprogress) 的顶部提示，以 [useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore) 订阅后台已有请求集合，使用[原生不定进度条](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress)，不新增包。只覆盖内置请求层，独立下载、后台任务和外部组件自己的网络请求不参与统计。
+
+- ADM-UI.01。管理员在 1440 宽依次启用混合、顶部、侧栏布局，每次重载核对两个菜单区域，再切暗色。双账号外观隔离、退出、恢复默认、本机存储不可用回归通过。初次旧夹具仅匹配以 /me 结尾的地址，语言参数导致等待超时。改为限定 API 路径并允许查询串，保留延迟返回断言。
+- ADM-UI.02、03。Ctrl+K 搜索博客，上下键切换、回车进入；论坛主题和版块核对面包屑。固定版块后从博客标签关闭右侧，主题关闭、版块保留。刷新后收藏和最近访问分别保留，取消收藏与清空记录通过。作者撤权后写入、列表 403。
+- ADM-UI.05。论坛列表同时挂起字段和记录请求，核对进度条的访问名称且没有伪造百分比，放行记录后仍显示，中断字段请求后消失，重试成功。另验 16 篇文章、搜索、排序和滚动 140 像素，经论坛和整页重载返回，逐项还原，关闭后不带旧筛选。1440、390 两档各覆盖 40 个可见菜单，未验所有暗色页面、真机和发布矩阵，ADM-UI.07 保持待验。
+- `admin-forum-final` 隔离源码，设置 ADMIN_PLAYWRIGHT_MODULE 后运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture`，含新增工作区脚本与原深链、撤权、字典和 Markdown 回归。`admin-rel-pages` 对同一制品跑 `python3 -B tests/admin/layout.py --binary <binary>` 和 `python3 -B tests/admin/navigation.py <binary>`。前端构建、验收工作区格式和 admin_links 严格 Clippy、Admin 全功能包 67 项通过（另有 3 项手工预览未跑）、最小模式检查、全仓格式和严格 Clippy、三语站点构建、双基址各 7110 个锚点和 60 个页面组合均退出 0。见 `target/tmp/admin-relations/{ui200,links200,layout200b,nav200b,nested200,admin200,noexcel200,strict200,docs200}.log`。
+
 ## 2026-12-20 编辑预览和字典刷新 {#editor-refresh}
 
 应用基线 `dd741f1b1`，回归使用 `068b1655f` 加本批改动。macOS ARM，隔离源码和构建守卫 `admin-rel-pages`、`admin-forum-final`、`admin-modules-docs`。复用现有 [react-markdown](https://github.com/remarkjs/react-markdown)、[remark-gfm](https://github.com/remarkjs/remark-gfm) 和 ProTable 刷新回调，按 [React Effect 清理约定](https://react.dev/reference/react/useEffect) 丢弃过期响应。
@@ -1973,11 +1982,11 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-UI.01 | 三布局与主题 | 待验 | 待核对实现和运行证据。 |
-| ADM-UI.02 | 菜单搜索及面包屑 | 待验 | 待核对实现和运行证据。 |
-| ADM-UI.03 | 关闭右侧标签与最近收藏 | 待验 | 待核对实现和运行证据。 |
+| ADM-UI.01 | 三布局与主题 | 功能通过 | [`47d5667b2` 实测](#workspace-progress) |
+| ADM-UI.02 | 菜单搜索及面包屑 | 功能通过 | [`47d5667b2` 实测](#workspace-progress) |
+| ADM-UI.03 | 关闭右侧标签与最近收藏 | 功能通过 | [`47d5667b2` 实测](#workspace-progress) |
 | ADM-UI.04 | 刷新恢复标签 | 功能通过 | [`17b3af502` 实测](#tab-restoration) |
-| ADM-UI.05 | 页面进度及滚动还原 | 待验 | 待核对实现和运行证据。 |
+| ADM-UI.05 | 页面进度及滚动还原 | 功能通过 | [`47d5667b2` 实测](#workspace-progress) |
 | ADM-UI.06 | 键盘与触屏详情 | 功能通过 | [`3dbe94cb1` 实测](#record-grid) |
 | ADM-UI.07 | 移动端与暗色全页 | 待验 | 待核对实现和运行证据。 |
 

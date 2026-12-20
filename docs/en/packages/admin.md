@@ -316,6 +316,8 @@ For blog articles, open `/admin/blog-articles?record=12` to view an article, `?e
 
 Forms with a text area and forms on narrow screens open on a separate page. Choose **Records** to discard unsaved changes. Saving returns you to the list with its query intact. Short desktop forms open in a drawer.
 
+A loading bar appears at the top after 180 ms of pending page requests. It disappears when the last request finishes. Check the job details for import and export progress.
+
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Use the tab menu to refresh the current view or close unpinned tabs to the right. Switching tabs saves resource searches, filters, sorting, pagination, trash mode and scroll position in this browser tab for the current admin path and account. You can reopen a background tab after reloading the page. Closing a tab clears its state. Tab storage excludes drafts, detail IDs and exact account lookups. When session storage is unavailable, navigation state lasts only until the next page load. You can hide tabs and breadcrumbs in Preferences. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
 ## Custom pages, components and themes {#pages}
