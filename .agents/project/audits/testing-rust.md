@@ -283,3 +283,9 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 将 `moderation/recovery_acceptance.py` 迁至 [external_drivers/recovery.rs](../../../tests/acceptance/tests/external_drivers/recovery.rs)。macOS arm64、Rust 1.99.0，复用上批应用，SQLite、独占 MySQL 8.4.13 和 PostgreSQL 18.7 分别配数据库队列和临时 Redis 8。新旧各通过 6/6。真实 schedule:run、两个并发 Artisan 和独立 Worker 验证非法上限、截止排序、丢消息、租约、竞争结果 [0,1]、任务 UUID 和数据、旧消息重放、一次查询、跨租户隔离及 failed_jobs 为空。只在夹具内修改时间和队列，无真实供应商调用。
 
 `4b78d5fc6` 上移除旧入口后完整目标 13/13（6 组恢复、6 组支付与审核、1 项拒绝多语句写入）。共享写入保护在四个测试目标中分别通过。独立套件全功能严格 Clippy、锁定最低工具链编译和守卫全仓最终检查通过。原清单以 `2906fc758` 为准，余 91 个，另有并行新增的 Admin 文件。
+
+### 父审核与复合审核（2026-12-20）
+
+将 `moderation/review_{storage,group}_acceptance.py` 迁至 [reviews.rs](../../../tests/acceptance/tests/external_drivers/reviews.rs) 及其 group 子模块。以 `c4d34f8bd` 为基线，macOS arm64、Rust 1.99.0，SQLite、独占 MySQL 8.4.13、PostgreSQL 18.7 同一应用，新旧各通过 6/6。覆盖九项迁移与两步回滚重跑、并发创建与记录、裁决冲突、撤回竞争、清理幂等、版本与隐私检查。通过临时触发器、约束或外键阻断写入，核对真实回滚后状态。未调用外部服务。
+
+删除旧入口后完整 external_drivers 20/20（156.01 秒），四个目标分别通过两项数据库夹具拒绝非法写入和结构变更回归。独立套件格式、全功能严格 Clippy、最低工具链锁定编译和全仓最终检查通过。原清单余 89 个，另有新增 Admin 文件。

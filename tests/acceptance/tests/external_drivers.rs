@@ -25,6 +25,8 @@ mod moderation;
 mod pay;
 #[path = "external_drivers/recovery.rs"]
 mod recovery;
+#[path = "external_drivers/reviews.rs"]
+mod reviews;
 
 fn binary() -> PathBuf {
     let records = artifacts::build(&[

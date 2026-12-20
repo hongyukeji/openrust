@@ -122,6 +122,34 @@ impl Database {
                     .any(|prefix| sql.starts_with(prefix)),
             "夹具只允许一条 DML 语句"
         );
+        self.write(sql)
+    }
+
+    /// SQLite 使用触发器，其余数据库使用约束。只在独占夹具中构造写入失败。
+    pub fn fixture_schema(&self, sql: &str) {
+        if self.driver == "sqlite" {
+            assert!(
+                (sql.starts_with("CREATE TRIGGER reject_")
+                    && sql.ends_with("; END")
+                    && sql.matches(';').count() == 1)
+                    || (sql.starts_with("DROP TRIGGER reject_") && !sql.contains(';')),
+                "只允许单个夹具触发器"
+            );
+        } else {
+            assert!(
+                !sql.contains(';')
+                    && [
+                        "ALTER TABLE moderation_",
+                        "CREATE TABLE moderation_",
+                        "DROP TABLE moderation_"
+                    ]
+                    .iter()
+                    .any(|prefix| sql.starts_with(prefix))
+            );
+        }
+        self.write(sql)
+    }
+    fn write(&self, sql: &str) {
         if let Some((id, _)) = &self.external {
             self.execute_external(id, sql);
         } else {
@@ -165,4 +193,12 @@ fn rejects_multiple_fixture_statements_before_execution() {
     let scratch = Scratch::new("write-guard");
     let db = Database::new("sqlite", scratch.path());
     db.fixture_write("DELETE FROM jobs; DELETE FROM failed_jobs");
+}
+
+#[test]
+#[should_panic(expected = "只允许单个夹具触发器")]
+fn rejects_unrelated_schema_changes() {
+    let scratch = Scratch::new("schema-guard");
+    let db = Database::new("sqlite", scratch.path());
+    db.fixture_schema("DROP TABLE unrelated");
 }
