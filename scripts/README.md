@@ -1,0 +1,21 @@
+# 工程脚本
+
+在仓库根目录执行。macOS 和 Linux 用 `./scripts/check`，原生 Windows 使用 `.\scripts\check.bat`。两个脚本根据自身位置定位仓库，向构建守卫转发参数，返回子命令的退出码。带空格的路径请加引号。
+
+```sh
+./scripts/check --workflow app-http -- cargo test --locked -p openrust --test welcome
+./scripts/check --workflow tooling -- python3 -B scripts/build_guard_test.py
+./scripts/check --workflow tooling -- python3 -B scripts/delivery_dependencies_test.py
+./scripts/check --workflow tooling -- python3 -B scripts/rust_naming.py
+```
+
+```powershell
+.\scripts\check.bat --workflow app-http -- cargo test --locked -p openrust --test welcome
+.\scripts\check.bat --workflow tooling -- py -3 -B scripts/build_guard_test.py
+```
+
+- `build_guard.py` 和 `build_guard_windows.py` 在 Cargo 启动前管理磁盘保护、进程和缓存，使用 Python 标准库。工作流隔离和 32 GB 停线要求见[项目规范](../.agents/project/conventions.md#构建产物管理)。
+- `rust_naming.py` 检查命名策略、Cargo 目标和编译器正反例。`workspace_versions.py` 验证工作区统一版本与独立应用版本。
+- `delivery_dependencies.py` 和 `release_app_smoke.py` 负责交付依赖和发行应用冒烟验证。
+
+应用回归和涉及多个构建组合的验收见[测试入口](../tests/README.md)。框架与扩展的回归由对应 crate 的测试目录维护。

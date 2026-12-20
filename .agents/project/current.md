@@ -140,7 +140,7 @@ P0-12 在 Windows x64 复验框架和路由宏的 Cargo 源码归档清单，来
 
 P0-06 的品牌保留清单已与前端依赖替换同步。全仓品牌检查、隔离 Inertia 前端安装、Chrome 预验证、生产构建及 SSR 回归均通过。打包后复查 49 份交付清单及浏览器和 SSR 产物。见[依赖脱钩账本](audits/dependency-decoupling.md)。
 
-发布构建守卫已识别文档站 `main` 与 `0.x` 的版本标记，并纳入项目内的停线清理。保留原标记支持，标记无效及缺少站点文件的目录继续保留。经守卫执行 `tests/tooling/build_guard_test.py`，Windows x64 通过 18 项，WSL2 通过 25 项，其余按平台跳过。
+发布构建守卫已识别文档站 `main` 与 `0.x` 的版本标记，并纳入项目内的停线清理。保留原标记支持，标记无效及缺少站点文件的目录继续保留。经守卫执行 `scripts/build_guard_test.py`，Windows x64 通过 18 项，WSL2 通过 25 项，其余按平台跳过。
 
 P0-06 在 Windows x64 以 Rust 1.99.0 复验根应用的可选扩展依赖边界，55 组依赖树、5 组反向树及默认误启用的失败路径通过。实际运行、包发现和发布资源继续按组合验收。见[可选扩展依赖记录](audits/00-02/lr-01-macos-skeleton.md#windows-x64-可选扩展依赖边界)。
 
@@ -368,7 +368,7 @@ LR-03：MySQL 明确关闭 TLS 的 Unix 套接字接入原生驱动。Windows �
 
 Windows x64 Rust 1.99 锁定依赖的 SQLite Worker 进程验收通过，修正 Windows 测试栈、信号继承及过期断言，生产实现未变。见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续隔离 MySQL、Redis 验收及原生驱动收口。
 
-Windows x64 默认功能实际链接及 tests/tooling/release_app_smoke.py 通过。接续验证测试目标、真实任务执行与关停恢复，见 [最低版本账本](audits/rel-v01-msrv.md)。
+Windows x64 默认功能实际链接及 scripts/release_app_smoke.py 通过。接续验证测试目标、真实任务执行与关停恢复，见 [最低版本账本](audits/rel-v01-msrv.md)。
 
 首发 P0：macOS arm64 已通过 Rust 1.99.0 默认应用、工作区和框架无默认功能的锁定检查，Rust 1.100.0 全工作区严格 Clippy 通过。接手时按[首发编译账本](audits/rel-v01-msrv.md)补 Linux 及发布阶段的 Windows 验收。
 
@@ -1053,6 +1053,8 @@ LR-04 新增 MemoryStore、memory 配置和 CacheManager::store(&str) 类型化�
 更新于 2026-12-10。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
 
 ## 主线接手点
+
+构建守卫入口已迁至 `./scripts/check` 与 `.\scripts\check.bat`。普通 Cargo 测试与重编应用的独立套件分别执行，见[测试迁移实测和未验范围](audits/testing-rust.md)。
 
 LR-02 新增 Request::authenticated 及请求守卫身份消费者，含 ignore_user() 的标识和主键列选择，尚未编译和验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
 

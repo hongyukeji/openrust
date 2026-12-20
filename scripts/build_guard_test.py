@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 
 import contextlib
 import io
@@ -23,7 +23,7 @@ from installation.init_full_acceptance import run_artisan
 
 class BuildGuardTest(unittest.TestCase):
     def setUp(self):
-        self.workspace = Path(__file__).resolve().parents[2]
+        self.workspace = Path(__file__).resolve().parents[1]
         base = self.workspace / 'target' / 'tmp' / 'build-guard-tests'
         base.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(dir=base)
@@ -41,6 +41,24 @@ class BuildGuardTest(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_scripts_entry_forwards_arguments_working_directory_and_exit_status(self):
+        scripts = self.root / 'project with spaces' / 'scripts'
+        scripts.mkdir(parents=True)
+        name = 'check.bat' if os.name == 'nt' else 'check'
+        entry = scripts / name
+        entry.write_bytes((self.workspace / 'scripts' / name).read_bytes())
+        entry.chmod(0o755)
+        (scripts / 'build_guard.py').write_text(
+            'import json, os, sys\nprint(json.dumps([os.getcwd(), sys.argv[1:]]))\nsys.exit(37)\n',
+            encoding='utf-8')
+        args = ['--workflow', 'probe', '--', 'argument with spaces']
+        result = subprocess.run([str(entry), *args], cwd=self.root, text=True,
+                                capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 37, result.stderr)
+        cwd, forwarded = json.loads(result.stdout)
+        self.assertTrue(Path(cwd).samefile(scripts.parent))
+        self.assertEqual(forwarded, args)
 
     def test_scratch_lock_excludes_another_workflow_and_survives_reuse(self):
         parent = self.profile.parent

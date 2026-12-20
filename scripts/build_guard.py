@@ -540,7 +540,7 @@ def main():
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', args.workflow):
         parser.error('工作流名称只允许小写字母、数字、横线和下划线')
     stages = checks(parser, args)
-    project = Project(Path(__file__).resolve().parents[2])
+    project = Project(Path(__file__).resolve().parents[1])
     try:
         cwd = project.local(args.source) if args.source else project.root
     except ValueError as error:

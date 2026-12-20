@@ -1,6 +1,6 @@
 # API 参考
 
-Rust 类型和 trait 使用 `UpperCamelCase`，方法与字段使用 `snake_case`，常量使用 `SCREAMING_SNAKE_CASE`。workspace 在正常构建时拒绝命名违规。执行 `python3 tests/tooling/rust_naming.py` 可核对策略继承和真实编译器拒绝用例；序列化键、事件、CLI 名称与模板表达式保持既有契约。
+Rust 类型和 trait 使用 `UpperCamelCase`，方法与字段使用 `snake_case`，常量使用 `SCREAMING_SNAKE_CASE`。workspace 在正常构建时拒绝命名违规。执行 `python3 scripts/rust_naming.py` 可核对策略继承和真实编译器拒绝用例；序列化键、事件、CLI 名称与模板表达式保持既有契约。
 
 使用指南介绍应用行为。Rustdoc 列出构建快照中公开的 Rust 模块、类型、方法、feature 条件及源码链接。
 

@@ -278,3 +278,11 @@ async fn application_keys_override_embedded_defaults_without_replacing_the_group
     std::fs::write(directory.path().join("lang/fr/validation.json"), "{").unwrap();
     assert!(loader.load("fr", "validation", None).await.is_err());
 }
+
+#[path = "localization_resources/catalogs.rs"]
+mod catalogs;
+
+#[path = "localization_resources/bundled_http.rs"]
+mod bundled_http;
+#[path = "../support/live_http.rs"]
+mod live_http;

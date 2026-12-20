@@ -1,0 +1,99 @@
+use std::{
+    io::{Read, Write},
+    net::{SocketAddr, TcpListener, TcpStream},
+    process::{Child, Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+pub struct Server {
+    child: Child,
+    pub address: SocketAddr,
+}
+
+impl Server {
+    pub fn launch(command: &mut Command) -> Self {
+        let address = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let child = command
+            .env("APP_HOST", "127.0.0.1")
+            .env("APP_URL", format!("http://{address}"))
+            .env("APP_PORT", address.port().to_string())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut server = Self { child, address };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while TcpStream::connect_timeout(&server.address, Duration::from_millis(50)).is_err() {
+            assert!(server.child.try_wait().unwrap().is_none(), "server exited");
+            assert!(Instant::now() < deadline, "server did not listen");
+            thread::sleep(Duration::from_millis(20));
+        }
+        server
+    }
+
+    pub fn send(
+        &self,
+        method: &str,
+        path: &str,
+        accept: &str,
+        header: Option<(&str, &str)>,
+    ) -> Reply {
+        let mut stream = TcpStream::connect_timeout(&self.address, Duration::from_secs(5)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        write!(
+            stream,
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n",
+            self.address
+        )
+        .unwrap();
+        if let Some((name, value)) = header {
+            write!(stream, "{name}: {value}\r\n").unwrap();
+        }
+        write!(stream, "\r\n").unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+        Reply {
+            headers: headers.into(),
+            body: body.into(),
+        }
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+pub struct Reply {
+    headers: String,
+    pub body: String,
+}
+
+impl Reply {
+    pub fn status(&self) -> u16 {
+        self.headers
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.trim()))
+    }
+}

@@ -1,14 +1,12 @@
+#[path = "../support/live_http.rs"]
+mod live_http;
+use live_http::{Reply, Server};
+use openrust::testing::TestApp;
 use std::{
     fs,
-    io::{Read, Write},
-    net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
-    process::{Child, Command, Output, Stdio},
-    thread,
-    time::{Duration, Instant},
+    process::{Command, Output},
 };
-
-use openrust::testing::TestApp;
 
 fn command(root: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_main"));
@@ -35,91 +33,16 @@ fn success(root: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-struct Server {
-    child: Child,
-    address: SocketAddr,
-}
-
 impl Server {
     fn start(root: &Path, config: &[(&str, &str)]) -> Self {
-        let address = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
-        let child = command(root)
-            .env("APP_DISABLED_RUNNERS", "queue,schedule")
-            .envs(config.iter().copied())
-            .env("APP_HOST", "127.0.0.1")
-            .env("APP_URL", format!("http://{address}"))
-            .env("APP_PORT", address.port().to_string())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let mut server = Self { child, address };
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while TcpStream::connect_timeout(&server.address, Duration::from_millis(50)).is_err() {
-            assert!(server.child.try_wait().unwrap().is_none(), "server exited");
-            assert!(Instant::now() < deadline, "server did not listen");
-            thread::sleep(Duration::from_millis(20));
-        }
-        server
-    }
-
-    fn request(&self, method: &str, path: &str, accept: &str, cookie: Option<&str>) -> Reply {
-        let mut stream = TcpStream::connect_timeout(&self.address, Duration::from_secs(5)).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        stream
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        write!(
-            stream,
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n",
-            self.address
+        Self::launch(
+            command(root)
+                .env("APP_DISABLED_RUNNERS", "queue,schedule")
+                .envs(config.iter().copied()),
         )
-        .unwrap();
-        if let Some(cookie) = cookie {
-            write!(stream, "Cookie: {cookie}\r\n").unwrap();
-        }
-        write!(stream, "\r\n").unwrap();
-        let mut response = String::new();
-        stream.read_to_string(&mut response).unwrap();
-        let (headers, body) = response.split_once("\r\n\r\n").unwrap();
-        Reply {
-            headers: headers.into(),
-            body: body.into(),
-        }
     }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-struct Reply {
-    headers: String,
-    body: String,
-}
-
-impl Reply {
-    fn status(&self) -> u16 {
-        self.headers
-            .split_whitespace()
-            .nth(1)
-            .unwrap()
-            .parse()
-            .unwrap()
-    }
-
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .lines()
-            .filter_map(|line| line.split_once(':'))
-            .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.trim()))
+    fn request(&self, method: &str, path: &str, accept: &str, cookie: Option<&str>) -> Reply {
+        self.send(method, path, accept, cookie.map(|value| ("Cookie", value)))
     }
 }
 

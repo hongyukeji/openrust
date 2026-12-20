@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import argparse
 import json
@@ -92,7 +92,7 @@ def signal_group(child, signum):
 
 def run_workload(command, env, cancelled):
     if os.name == "nt":
-        from tooling.build_guard_windows import launch
+        from scripts.build_guard_windows import launch
 
         with launch(command, env, None) as (child, stop_tree):
             while not cancelled():

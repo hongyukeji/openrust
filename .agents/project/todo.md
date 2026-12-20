@@ -111,7 +111,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] 启动与搜索子进程改用按用途命名的变量，Webhook 拓扑开关只保留统一入口。Windows x64 已验真实进程、错误输入及三库组合。[验收记录](audits/branding-windows-database.md#启动搜索与-webhook-验收变量)
 
-四项替换已落地，见[依赖树及消费者验收](audits/dependency-decoupling.md)。交付快照复验时对生成应用再次运行 `tests/tooling/delivery_dependencies.py`。
+四项替换已落地，见[依赖树及消费者验收](audits/dependency-decoupling.md)。交付快照复验时对生成应用再次运行 `scripts/delivery_dependencies.py`。
 
 按[专项计划](plans/laravel-dependency-decoupling.md)执行，与 LR-01-B3 的依赖审计及 P0-06 的功能边界验收衔接。先处理默认构建的 P0，再完成可选功能的 P1，最后收口 P2 的示例和测试边界。P1 的 Fortify 可独立推进，Inertia 的依赖改造可提前开始，集成验收在 P0 后执行。
 
@@ -125,6 +125,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 收口时检查 Cargo 和 npm 的直接、传递及反向依赖，以及生成项目、锁文件、前端制品和内嵌资产。需要派生的包放入 `vendor/`，实际包名、导入与解析使用 `openrust-*`，核对随包上游来源、版权及许可。补验依赖别名检查，同步三语文档，将实测基线、命令、结果和未验范围回填验收账本后再关闭对应待办。
 
 ## 其他在办事项
+
+- [ ] [测试体系分批迁移](audits/testing-rust.md#后续批次)。先完成应用与命令行，再处理共享服务和扩展、后台及业务模块、包和文档测试。逐项比对原断言、隔离夹具与 Cargo 发现结果，保留未迁移入口。
 
 ### 数据库与运行环境
 

@@ -325,7 +325,7 @@ def verify_http(executable, root, cwd, env, port, use_localhost, graceful, *, ma
             raise
 
 if __name__ == "__main__":
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[1]
     project_tmp = root / "target/tmp"
     scratch = Path(os.environ.get("TMPDIR", project_tmp)).resolve()
     if not scratch.is_relative_to(project_tmp.resolve()):

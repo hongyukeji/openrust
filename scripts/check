@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+CDPATH= cd "$(dirname "$0")/.."
+exec python3 -B scripts/build_guard.py "$@"

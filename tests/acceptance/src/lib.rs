@@ -1,0 +1,73 @@
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::{Command, ExitStatus, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+/// 仅允许构建守卫下的隔离源码。拒绝直接在工作树或已初始化的应用中执行。
+pub fn source() -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = target_dir();
+    let temporary = env::temp_dir().canonicalize().unwrap();
+    let scratch = source
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.ends_with("target/tmp"))
+        .expect("用 ./scripts/check --source 指定 target/tmp 下的干净源码");
+    assert!(target.starts_with(scratch) && temporary.starts_with(scratch));
+    assert!(source.join("Cargo.toml").is_file() && source.join("Cargo.lock").is_file());
+    for forbidden in [".git", ".env"] {
+        assert!(
+            !source.join(forbidden).try_exists().unwrap(),
+            "快照已有 {forbidden}"
+        );
+    }
+    source
+}
+
+pub fn target_dir() -> PathBuf {
+    PathBuf::from(env::var_os("CARGO_TARGET_DIR").expect("请通过构建守卫运行"))
+        .canonicalize()
+        .unwrap()
+}
+
+pub fn build(source: &Path, features: &[&str]) -> PathBuf {
+    let mut command = Command::new(env!("CARGO"));
+    command.current_dir(source).args([
+        "build",
+        "--locked",
+        "--bin",
+        "main",
+        "--no-default-features",
+    ]);
+    if !features.is_empty() {
+        command.args(["--features", &features.join(",")]);
+    }
+    let result = run(&mut command, 300);
+    assert!(result.success(), "{result:?}");
+    target_dir()
+        .join("debug")
+        .join(format!("main{}", env::consts::EXE_SUFFIX))
+}
+
+/// 进程继承守卫的日志流，避免子进程在填满输出管道后阻塞。
+pub fn run(command: &mut Command, seconds: u64) -> ExitStatus {
+    let mut child = command.stdin(Stdio::null()).spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status;
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("命令超时 {:?}", command.get_program());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}

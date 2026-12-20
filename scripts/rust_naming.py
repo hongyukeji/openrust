@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 LINTS = ("non_snake_case", "non_camel_case_types", "non_upper_case_globals")
 
 

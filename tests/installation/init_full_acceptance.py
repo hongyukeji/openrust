@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import argparse
 import base64
@@ -25,7 +26,7 @@ import urllib.request
 import uuid
 from contextlib import ExitStack, contextmanager
 
-from tooling.build_guard import launch
+from scripts.build_guard import launch
 from support.cargo_features import feature_entries
 from support.installed_sources import check_installed_sources
 

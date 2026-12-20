@@ -15,7 +15,7 @@
 
 - 框架及同步发布的官方包统一继承根 `Cargo.toml` 的 `[workspace.package].version`，成员使用 `version.workspace = true`；第三方 vendor、协议元数据和独立测试应用的版本保留各自语义。
 - 默认应用骨架也继承此版本；业务应用可单独声明 `[package].version`，`app.version`／`APP_VERSION` 与框架 `App::version()` 分开。修改版本后重新构建；配置缓存须重新生成才能刷新默认应用版本。
-- 发版只修改统一入口，用 Cargo 完整 metadata 解析刷新锁文件并审查差异；运行 `tests/tooling/workspace_versions.py` 的隔离单点升级与独立应用检查。历史发布记录不批量改写。三语发布页使用 VitePress 原生 TOML region，不另加版本文件、解析器或手工数字。
+- 发版只修改统一入口，用 Cargo 完整 metadata 解析刷新锁文件并审查差异；运行 `scripts/workspace_versions.py` 的隔离单点升级与独立应用检查。历史发布记录不批量改写。三语发布页使用 VitePress 原生 TOML region，不另加版本文件、解析器或手工数字。
 - 当前 `publish = false` 保持不变。源码分发保留 workspace 元数据；注册表归档使用 Cargo 的标准清单归一化，不能只复制继承版成员清单并假定其可独立解析。
 
 ## 方案调研与复用
@@ -30,7 +30,7 @@
 - 从固定 Laravel Rust 骨架和框架定位对应实现，按其公开入口、默认装配、生命周期、默认值和可观察行为核对。采用 Laravel PHP 补充设计时，记录所补的契约和 Rust 适配依据，并通过实际消费者验收。
 - Rust 标识符采用原生命名：类型／trait／枚举及变体用 `UpperCamelCase`，函数／方法／变量／参数／字段／模块／宏用 `snake_case`，常量与静态变量用 `SCREAMING_SNAKE_CASE`。例如局部变量使用 `base_path`，Builder 方法使用 `with_routing`。2026-11-23 用户确认此规则替代此前保留上游标识符大小写的要求；现有代码按[命名统一计划](plans/archive/rust-naming-unification.md)分批迁移，不将待迁移代码视为已完成。
 - 采用 PHP 补充基线时，命名参数、动态加载、异常等按需转换为 Rust 的 Builder、静态注册、`Result` 和异步接口，保留原有职责和调用时机。公开 Rust 方法采用 `with_routing`、`with_exceptions` 等表达；命令、配置键、环境变量、序列化字段、事件字符串、模板表达式和外部协议按各自既定契约保留，不能随 Rust 标识符机械替换。必要的命名例外限定最小范围并记录原因，迁移范围和验收见上述计划。
-- 所有 workspace 包通过 `[lints] workspace = true` 继承三种命名 lint 的 `deny`；不再为旧大小写保留命名豁免。`python3 tests/tooling/rust_naming.py` 核对成员策略和真实 Cargo 正反消费者。宏展开声明、生成源码和三语 Rust 示例须一起验收，FFI／外部字段与字符串契约独立裁决；历史验收不改写。
+- 所有 workspace 包通过 `[lints] workspace = true` 继承三种命名 lint 的 `deny`；不再为旧大小写保留命名豁免。`python3 scripts/rust_naming.py` 核对成员策略和真实 Cargo 正反消费者。宏展开声明、生成源码和三语 Rust 示例须一起验收，FFI／外部字段与字符串契约独立裁决；历史验收不改写。
 - Rust 机制能带来更好的性能时，可以替换内部实现，前提是保持 Laravel 的核心机制、公开契约、默认值和错误行为。以针对性的测试验证等价行为，以测量支持性能收益。对每项语言适配或性能取舍，记录对应的 Laravel 源码、采用的 Rust 实现、原因和验证结果，并在交付时告知用户。
 
 ## 对齐审计与缺口闭环
@@ -63,7 +63,9 @@
 
 - 应用代码放在根应用的对应目录。`vendor/` 按 Cargo 的单层布局组织，每个包直接放在 `vendor/<Cargo 包名>/`，例如 `vendor/openrust-framework/` 和 `vendor/openrust-ai/`。`cargo vendor` 生成的依赖目录按 Cargo 的规则处理同名多版本。工作区成员按 `vendor/openrust-*` 发现。见[目录统一验收](audits/completed-todo.md#vendor-目录统一)和 [Cargo vendor](https://doc.rust-lang.org/cargo/commands/cargo-vendor.html)。
 - 框架功能的 Cargo feature 条件放在框架内。应用骨架通过 `Cargo.toml` 声明依赖能力，通过框架公开接口和运行时配置装配业务，应用源码不使用按 Cargo feature 分支的 `cfg`、`cfg_attr` 或 `cfg!`。
-- 测试代码单独存放。根应用测试按[功能目录](../../tests/README.md)放在 `tests/<功能>/`，同一功能的多语言脚本就近存放。crate 测试放在所属 crate 的 `tests/`。保留 `tests/feature/main.rs`、`tests/unit/main.rs` 的生成器入口和通过 `lib.rs` 引入的库内单测。其他二级目录下的独立 Rust 测试在根清单用 `[[test]]` 指明名称和路径，保留功能条件及独立进程边界。迁移前后比对 `cargo metadata` 的目标和测试清单，更新模块导入、动态路径、命令及验收脚本。
+- 测试代码单独存放。根应用测试按[功能目录](../../tests/README.md)放在 `tests/<功能>/`，新增单测、集成测试、公开契约和真实消费者优先采用固定 Laravel Rust 的原生 Rust 测试方式。crate 测试放在所属 crate 的 `tests/`。保留 `tests/feature/main.rs`、`tests/unit/main.rs` 的生成器入口和通过 `lib.rs` 引入的库内单测。其他二级目录下的独立 Rust 测试在根清单用 `[[test]]` 指明名称和路径，保留功能条件及独立进程边界。迁移前后比对 `cargo metadata` 的目标和测试清单，更新模块导入、动态路径、命令及验收脚本。
+- 通过 `#[test]`、`#[tokio::test]` 和现有测试助手直接验证行为。应用及包的普通回归由 Cargo 发现。需要改变应用源码、切换构建特性或编译三语示例的专项放入 [独立验收套件](../../tests/README.md#隔离验收)，复用工作流缓存，在干净快照单独执行。新增专项须同步复跑命令和验收清单，根工作区的格式、Clippy 和普通测试不覆盖独立清单。
+- 通用工程脚本放在 `scripts/`。构建守卫在 Cargo 启动前检查工作流、临时目录及磁盘，可使用 Python 标准库。现存 Python 用例按功能批次迁移，逐项对应原入口、场景、断言、外部依赖、平台和失败路径。在相同隔离条件完成对照、核实调用方和 Cargo 发现结果后再删除原入口。保留尚未迁移的脚本和原验收门槛，禁止用 Rust 转调原 Python 测试充当迁移。
 - 构建脚本自动注册清单时，供应用装配调用的入口函数声明放在正式源码，生成文件只提供模块和清单数据。保留最小可见性，并验证编译、同级模块调用及 IDE 导航；不要通过扩大可见性、关闭检查或手改生成文件消除诊断。
 
 ### 上游对照脚本与许可证
@@ -219,14 +221,14 @@ Docker 方案调研区分开发环境与发布运行环境：Sail／Laradock用�
 - **嵌套临时目录保护。** `target/tmp/` 同时保存隔离源码、验收日志和独立交付文件，不得将根 `target/` 整体删除，也不得对根 target 直接执行无范围的 `cargo clean`。清理时只处理核对归属且已闲置、取得锁的编译子目录（如根 `target/debug`、`target/release`、平台产物及 `target/tmp/` 各工作流中的独占构建目录），保留源码、日志、依赖下载、交付文件及锁文件原 inode。迁移根 `tmp/` 前须等待占用进程退出并更新调用方路径，同盘 rename，不复制缓存、不以兼容软链继续写旧路径。应用自身的运行期目录与锁文件契约不因仓库验收目录迁移而改名。
 - 日常开发沿用 Cargo 原生增量编译和并发策略，保留 IDE 的调试能力及热缓存。不得仅为减少磁盘占用而全局关闭增量、固定低并发或强制所有任务串行；确有资源压力时，只对当前受影响命令按需设置，记录原因。不新增工具链文件或改变 Cargo.toml 的 rust-version。
 - **缓存复用。** 同一任务的检查、测试、构建与重跑沿用稳定、独占的 `--workflow`，避免按轮次、时间或提交号新建缓存。优先在固定隔离目录更新变更文件，核对新增和删除，保持未变文件的时间戳。尽量保持工具链、profile、调试参数和功能组合一致，由 Cargo 判断是否重编。并行任务各用独占目录，禁止复制整份缓存或跳过命令来模拟命中。需要干净构建时记录原因并单独执行。
-- **连续调用。** 同一任务、源码、环境和缓存下的连续命令可合并为一次守卫调用，例如 `python3 -B tests/tooling/build_guard.py --workflow app-routes --batch -- ./artisan route:list --next ./artisan list`。仅在此模式下独立参数 `--next` 分隔命令。不经 shell 拼接，不跨命令传递环境变更。每步仍检查磁盘、响应取消、执行真实命令，失败返回原退出码并停止。与 `--disposable` 合用时各步临时目录独立。并行任务不要强行合批。
+- **连续调用。** 同一任务、源码、环境和缓存下的连续命令可合并为一次守卫调用，例如 `python3 -B scripts/build_guard.py --workflow app-routes --batch -- ./artisan route:list --next ./artisan list`。仅在此模式下独立参数 `--next` 分隔命令。不经 shell 拼接，不跨命令传递环境变更。每步仍检查磁盘、响应取消、执行真实命令，失败返回原退出码并停止。与 `--disposable` 合用时各步临时目录独立。并行任务不要强行合批。
 - **冷增量回收。** 带 `.openrust-lean-debug` 的守卫缓存默认对当前 `debug/incremental` 使用 8 GiB 软预算。无标记旧缓存保持原样。可用 `--incremental-budget-mib 4096` 为本次指定 4 GiB，传 0 只关闭该次冷回收。成功结束后每个缓存最多每 10 分钟扫描一次。仅在可识别的 rustc 会话文件总量超预算时，按最后写入时间从旧到新回收至少 30 分钟未写入的完整会话。写入时间不能证明最后读取时间，淘汰后改动源码可能需要重建该单元。保留成品、Cargo 指纹、锁文件和新近写入的增量。无法识别布局、项目仍在编译或锁被占用时跳过相应回收。热缓存可暂时超预算，该策略不限制总目录大小，也不替代 32 GB 停线。
 - **调试信息。** 守卫只在空的 Cargo 目录登记 `.openrust-lean-debug`，后续按该标记默认使用 `CARGO_PROFILE_DEV_DEBUG=0`，测试沿用开发设置。显式环境变量优先，需要源码调试时可设置 `CARGO_PROFILE_DEV_DEBUG=2`。已有非空无标记目录沿用原配置，待当前任务结束且正常回收缓存后再启用新默认值。不要为切换设置而清空热缓存。IDE、发布配置、增量和并发策略不变。
 - **分批验收。** 开发中可用 `--package <包> --test-only --test <目标>` 快速重跑，仍执行锁定依赖的真实测试。按源码、工具链、profile 和 feature 组合集中构建，同一二进制可供多库、HTTP、Worker 和浏览器验收使用。输入改变交由 Cargo 判断重编，功能切换重编本身属于验收时保留。交付前在最终源码跑完整包检查、相关测试及功能矩阵，并执行 `--final-checks`，不得用定向重跑替代。
-- **一次性副本。** 生成器或安装器会改写宿主时，使用 `--disposable`，由子命令在其收到的 `TMPDIR` 内创建副本。每个阶段使用新目录，正常退出、失败或受控取消后在测试锁内回收。禁止后台脱离进程组或挂载持久卷。跨阶段复用时用固定 `--source`，不按时间删除旧目录。日志、交付物和 Cargo 缓存均放在一次性目录外。例：在仓库根验证已提交快照可用 `python3 -B tests/tooling/build_guard.py --workflow snapshot-check --disposable -- sh -ec 'git archive -o "$TMPDIR/source.tar" HEAD && tar -xf "$TMPDIR/source.tar" -C "$TMPDIR" && test -f "$TMPDIR/Cargo.toml"'`。未提交改动须另行同步并核对。
-- **隔离入口。** 在仓库根使用 `python3 -B tests/tooling/build_guard.py --workflow <工作流> --source target/tmp/<隔离源码> <检查选项>`。两种预设均要求指定源码，按阶段输出缓存路径、耗时和退出码，失败立即停止。自定义命令通过 `--` 原样传入，可省略 `--source` 沿用根目录。验收脚本应将包测试、真实入口和全仓检查拆成可单独运行的步骤，避免在每个组合里嵌入全仓 Clippy。
+- **一次性副本。** 生成器或安装器会改写宿主时，使用 `--disposable`，由子命令在其收到的 `TMPDIR` 内创建副本。每个阶段使用新目录，正常退出、失败或受控取消后在测试锁内回收。禁止后台脱离进程组或挂载持久卷。跨阶段复用时用固定 `--source`，不按时间删除旧目录。日志、交付物和 Cargo 缓存均放在一次性目录外。例：在仓库根验证已提交快照可用 `python3 -B scripts/build_guard.py --workflow snapshot-check --disposable -- sh -ec 'git archive -o "$TMPDIR/source.tar" HEAD && tar -xf "$TMPDIR/source.tar" -C "$TMPDIR" && test -f "$TMPDIR/Cargo.toml"'`。未提交改动须另行同步并核对。
+- **隔离入口。** 在仓库根使用 `python3 -B scripts/build_guard.py --workflow <工作流> --source target/tmp/<隔离源码> <检查选项>`。两种预设均要求指定源码，按阶段输出缓存路径、耗时和退出码，失败立即停止。自定义命令通过 `--` 原样传入，可省略 `--source` 沿用根目录。验收脚本应将包测试、真实入口和全仓检查拆成可单独运行的步骤，避免在每个组合里嵌入全仓 Clippy。
 - 新大型构建前及验收阶段边界检查 df，并盘点根 target 与本项目临时构建目录的归属、用途和占用。可用空间小于或等于32 GB（31,250,000 KiB）时停止新增构建，自动清理本项目全部构建产物和可弃置的测试产物，无需再次确认清理；范围包括根及项目隔离验收目录中的Cargo target（含增量／依赖编译缓存）、文档构建 dist／cache、已登记的测试输出、临时数据库和缓存数据，不因仍可复用而保留。先通知协作者暂停相关构建，等待当前构建安全退出，核对目录归属与进程占用，取得Cargo排他锁后清理并保留锁文件原inode；无法安全取得锁时先报告阻塞，不带锁外删除。保留源码、未提交改动、验收日志、依赖下载缓存、独立交付文件、业务数据库及持久数据卷，不删除其他项目产物。清理前后记录df实测GB／GiB及净释放量，空间仍不足则保持停线；恢复执行遵循当前交接及用户暂停指令。未触及停线时继续复用缓存，只回收确认废弃且闲置的产物，不每批清空；根缓存达到8 GiB本身不构成清理理由。
-- 根目录 `./check` 和 Windows `.\check.bat` 直接转发参数与退出码。代理构建与验收命令统一通过 `python3 -B tests/tooling/build_guard.py --workflow <工作流> -- <命令>` 执行。已有缓存用 `--target-dir` 指定项目内独占目录；需要短临时路径时用 `--tmp-dir` 指定父目录。守卫在该目录下建立带锁的 `test-output`，向子进程传递该目录作为 `TMPDIR`，将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一个项目内独占目录，并继承调用方设置的 `RUSTUP_TOOLCHAIN`。守卫在启动前、运行中及退出后检查磁盘。触线时安全停止自己的进程组，核对协作构建、持有全部 Cargo profile 锁后清理；其他构建占用时保留产物并报告，不能直接删除。运行中触线返回75，清理完成后由代理继续原命令；成功或失败退出后的触线清理保留原退出码。记录位于 `target/tmp/build-guard-events.jsonl`。原生 Windows 使用 `py -3 -B tests/tooling/build_guard.py --workflow <工作流> -- <命令>`，同时设置 `TMP` 和 `TEMP`，通过 Windows Job Object 管理验收进程树，并用与 Cargo 兼容的 Windows 文件锁保护清理。Windows 的进程清单无法可靠提供工作目录，因此遇到可能仍在运行的 Rust 或文档构建会停止清理。守卫不修改增量与并发，不会拦截绕过入口直接启动的 Cargo，仍须执行上述阶段边界检查。
+- `./scripts/check` 和 Windows `.\scripts\check.bat` 直接转发参数与退出码。代理构建与验收命令统一通过 `python3 -B scripts/build_guard.py --workflow <工作流> -- <命令>` 执行。已有缓存用 `--target-dir` 指定项目内独占目录；需要短临时路径时用 `--tmp-dir` 指定父目录。守卫在该目录下建立带锁的 `test-output`，向子进程传递该目录作为 `TMPDIR`，将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一个项目内独占目录，并继承调用方设置的 `RUSTUP_TOOLCHAIN`。守卫在启动前、运行中及退出后检查磁盘。触线时安全停止自己的进程组，核对协作构建、持有全部 Cargo profile 锁后清理；其他构建占用时保留产物并报告，不能直接删除。运行中触线返回75，清理完成后由代理继续原命令；成功或失败退出后的触线清理保留原退出码。记录位于 `target/tmp/build-guard-events.jsonl`。原生 Windows 使用 `py -3 -B scripts/build_guard.py --workflow <工作流> -- <命令>`，同时设置 `TMP` 和 `TEMP`，通过 Windows Job Object 管理验收进程树，并用与 Cargo 兼容的 Windows 文件锁保护清理。Windows 的进程清单无法可靠提供工作目录，因此遇到可能仍在运行的 Rust 或文档构建会停止清理。守卫不修改增量与并发，不会拦截绕过入口直接启动的 Cargo，仍须执行上述阶段边界检查。
 - 验收运行时生成的临时数据库、缓存、上传和测试文件放进守卫提供的 `TMPDIR`。验收日志与需保留的源码快照放在测试输出目录之外。Windows／WSL 上优先使用本机 Docker 的隔离验收服务，存储使用容器的临时文件系统。触线时停止已确认归属的临时服务并清空本项目测试数据，保留业务数据和持久数据卷。
 - 成功、失败、取消及崩溃后的下一轮都要核对临时资源；区分可复用缓存和废弃产物，不将“退出即删所有target”作为统一策略。实际清理前确认所属任务结束、无进程占用；必要时使用 Cargo 原生清理命令并指定已废弃目录。手工清理根debug缓存还须取得其 .cargo-lock 排他锁，持锁保留锁文件本身，避免其他 Cargo 通过重建锁文件进入。记录真实回收量，不能只报告 du 逻辑总量。
 

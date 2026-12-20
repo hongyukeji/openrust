@@ -13,7 +13,7 @@ lockfile before seeding the independent workspace):
 
 ```sh
 fixture=vendor/openrust-framework/tests/fixtures/package
-guard() { python3 -B tests/tooling/build_guard.py --workflow package-acceptance -- "$@"; }
+guard() { python3 -B scripts/build_guard.py --workflow package-acceptance -- "$@"; }
 binaries=target/tmp/package-acceptance/cargo-target/debug
 cp Cargo.lock "$fixture/Cargo.lock"
 guard cargo +1.99.0 tree --offline --depth 0 --manifest-path "$fixture/app/Cargo.toml"

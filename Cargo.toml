@@ -517,6 +517,10 @@ name = "localization"
 path = "tests/localization/localization.rs"
 
 [[test]]
+name = "optional_features"
+path = "tests/extensions/optional_features.rs"
+
+[[test]]
 name = "localization_resources"
 path = "tests/localization/localization_resources.rs"
 

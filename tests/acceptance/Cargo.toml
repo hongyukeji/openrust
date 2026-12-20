@@ -1,0 +1,14 @@
+# 这些测试会重编应用或改写隔离源码，独立于普通应用测试执行。
+[package]
+name = "openrust-acceptance"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[workspace]
+
+[lints.rust]
+non_snake_case = "deny"
+non_camel_case_types = "deny"
+non_upper_case_globals = "deny"

@@ -1,0 +1,279 @@
+//! 直接提取三语 Markdown 中的示例，在真实消费者的依赖和特性下编译并运行。
+use openrust_acceptance::{run, source};
+use std::{
+    fmt::Write as _,
+    fs,
+    io::Write as _,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const LANGUAGES: [(&str, &str); 3] = [("en", "en"), ("zh-Hans", "zh_hans"), ("zh-Hant", "zh_hant")];
+
+fn chapter(source: &Path, locale: &str, chapter: &str) -> String {
+    let path = source
+        .join("docs")
+        .join(locale)
+        .join(format!("{chapter}.md"));
+    fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .replace("\r\n", "\n")
+}
+
+fn after<'a>(text: &'a str, anchor: &str) -> &'a str {
+    text.split_once(&format!("{{#{anchor}}}"))
+        .unwrap_or_else(|| panic!("缺少锚点 {anchor}"))
+        .1
+}
+
+fn blocks<'a>(text: &'a str, language: &str) -> Vec<&'a str> {
+    text.split(&format!("```{language}\n"))
+        .skip(1)
+        .map(|part| part.split_once("\n```").expect("代码块未闭合").0)
+        .collect()
+}
+
+fn example<'a>(text: &'a str, anchor: &str) -> &'a str {
+    blocks(after(text, anchor), "rust")[0]
+}
+
+struct Consumer(PathBuf);
+impl Drop for Consumer {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str, String)]) {
+    let tests = if package == "openrust" {
+        source.join("tests")
+    } else {
+        source.join("vendor").join(package).join("tests")
+    };
+    let tests = tests.canonicalize().unwrap();
+    assert!(tests.starts_with(source));
+    let mut targets = Vec::new();
+    let mut command = Command::new(env!("CARGO"));
+    command
+        .current_dir(source)
+        .args(["test", "--locked", "--no-fail-fast", "-p", package]);
+    if !features.is_empty() {
+        command.args(["--features", &features.join(",")]);
+    }
+    for (name, code) in examples {
+        let target = format!("{name}_docs_generated");
+        let path = tests.join(format!("{target}.rs"));
+        let mut file = fs::File::create_new(&path).unwrap();
+        targets.push(Consumer(path));
+        file.write_all(code.as_bytes()).unwrap();
+        command.args(["--test", &target]);
+    }
+    assert!(run(&mut command, 600).success(), "{package}: {features:?}");
+}
+
+#[test]
+fn validation_and_exceptions() {
+    let source = source();
+    let mut password = String::new();
+    let mut validation = String::new();
+    for (locale, module) in LANGUAGES {
+        let text = chapter(&source, locale, "the-basics/validation");
+        writeln!(
+            password,
+            "mod {module} {{\n{}\n{}\n}}",
+            example(&text, "password-policies"),
+            include_str!("tutorials/password.rs")
+        )
+        .unwrap();
+        writeln!(
+            validation,
+            "mod {module} {{\n{}\nmod conditions {{\n{}\n}}\nmod named_redirect {{\n{}\n}}\n{}\n}}",
+            example(&text, "direct-validator-entries"),
+            example(&text, "conditional-multiple-fields"),
+            example(&text, "form-request-redirect-targets"),
+            include_str!("tutorials/validation.rs")
+        )
+        .unwrap();
+    }
+    let mut consumers = vec![("password", password), ("validation_entries", validation)];
+    for (name, anchor, test) in [
+        (
+            "error",
+            "the-report-helper",
+            include_str!("tutorials/report.rs"),
+        ),
+        (
+            "exception_behavior",
+            "exception-type-behavior",
+            include_str!("tutorials/exception_behavior.rs"),
+        ),
+        (
+            "async_exception",
+            "async-exception-rendering",
+            include_str!("tutorials/async_exception.rs"),
+        ),
+        (
+            "exception_response",
+            "respond-with-session",
+            include_str!("tutorials/exception_response.rs"),
+        ),
+    ] {
+        let mut code = String::new();
+        for (locale, module) in LANGUAGES {
+            let text = chapter(&source, locale, "the-basics/errors");
+            writeln!(code, "mod {module} {{\n{}", example(&text, anchor)).unwrap();
+            if name == "async_exception" {
+                let blade = blocks(after(&text, anchor), "blade")[0];
+                writeln!(code, "const BLADE: &str = {:?};", format!("{blade}\n")).unwrap();
+            }
+            writeln!(code, "{test}\n}}").unwrap();
+        }
+        consumers.push((name, code));
+    }
+    verify(&source, "openrust-framework", &[], &consumers);
+}
+
+#[test]
+fn filesystem_and_sms_custom_providers() {
+    let source = source();
+    let mut code = String::new();
+    for (locale, module) in LANGUAGES {
+        for (chapter_name, anchor, provider) in [
+            ("filesystem", "custom-filesystems", "StorageServiceProvider"),
+            ("sms", "custom-sms-providers", "ExampleSmsProvider"),
+        ] {
+            let text = chapter(&source, locale, &format!("digging-deeper/{chapter_name}"));
+            let snippets = blocks(after(&text, anchor), "rust");
+            assert_eq!(snippets.len(), 2, "{locale} {chapter_name}");
+            writeln!(code,"mod {module}_{chapter_name} {{\n{}\nasync fn recipe() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {{\n{}\nOk(())\n}}\n#[test] fn examples_compile() {{ let _ = recipe; let _ = std::mem::size_of::<{provider}>(); }}\n}}",snippets[0],snippets[1]).unwrap();
+        }
+    }
+    verify(
+        &source,
+        "openrust",
+        &["sms"],
+        &[("driver_extensions", code)],
+    );
+}
+
+#[test]
+fn webhook_client_and_server() {
+    let source = source();
+    let mut code = String::new();
+    for (locale, module) in LANGUAGES {
+        for (kind, count, test) in [
+            ("client", 2, include_str!("tutorials/webhook_client.rs")),
+            ("server", 1, include_str!("tutorials/webhook_server.rs")),
+        ] {
+            let text = chapter(&source, locale, &format!("packages/webhook-{kind}"));
+            let snippets = blocks(&text, "rust");
+            assert_eq!(snippets.len(), count, "{locale} {kind}");
+            writeln!(
+                code,
+                "mod {module}_{kind} {{\n{}\n{test}\n}}",
+                snippets.join("\n")
+            )
+            .unwrap();
+        }
+    }
+    verify(
+        &source,
+        "openrust",
+        &["webhook-client", "webhook-server"],
+        &[("webhooks", code)],
+    );
+}
+
+/// 只使用指定小节中唯一匹配的示例。子模块仅向路由夹具暴露教程函数。
+fn request_examples(template: &str, validation: &str, urls: &str) -> String {
+    let mut result = String::new();
+    for line in template.lines() {
+        let Some(name) = line.trim().strip_prefix("// DOC ") else {
+            writeln!(result, "{line}").unwrap();
+            continue;
+        };
+        let (chapter, anchor) = match name {
+            "directory_rules" => (validation, "database-validation-rules"),
+            "localized_failure" => (validation, "translating-validation-messages"),
+            "store" => (validation, "validating-incoming-requests"),
+            "store_aware" => (validation, "accessing-additional-data"),
+            "store_callback" => (validation, "using-closures"),
+            "store_choice" => (validation, "rule-any-of"),
+            "store_each" => (validation, "accessing-nested-array-data"),
+            "store_email" => (validation, "email-validation-modes"),
+            "store_factories" => (validation, "named-rule-factories"),
+            "store_implicit" => (validation, "implicit-rules"),
+            "store_photos" => (validation, "error-message-indexes-and-positions"),
+            "store_policy" => (validation, "fluent-rule-builders"),
+            "store_safe" => (validation, "working-with-validated-input"),
+            "store_status" => (validation, "rule-enum"),
+            "store_strict" => (validation, "failing-on-unknown-fields"),
+            "store_with_messages" => (validation, "custom-validation-messages"),
+            "unsubscribe" => (urls, "validating-signed-route-requests"),
+            _ => panic!("未登记的示例 {name}"),
+        };
+        let section = after(chapter, anchor).split("\n## ").next().unwrap();
+        let mut found = section.split("```rust").skip(1).filter_map(|block| {
+            let (attrs, body) = block.split_once('\n')?;
+            if !attrs.is_empty() && !attrs.starts_with(',') {
+                return None;
+            }
+            let (code, _) = body.split_once("```")?;
+            code.contains(&format!("fn {name}(")).then_some(code)
+        });
+        let mut code = found
+            .next()
+            .unwrap_or_else(|| panic!("{anchor}: {name}"))
+            .to_string();
+        assert!(found.next().is_none(), "重复的示例 {name}");
+        let visible: &[&str] = match name {
+            "store" | "unsubscribe" | "localized_failure" | "directory_rules" => &[],
+            "store_policy" => &["store_policy", "store_typed", "store_condition"],
+            "store_status" => &["store_status", "store_zone"],
+            "store_choice" => &["store_choice", "store_contact"],
+            "store_each" => &["store_each", "store_bulk", "store_nested"],
+            "store_email" => &[
+                "store_email",
+                "store_native_email",
+                "store_custom_email",
+                "configure_email_tests",
+            ],
+            _ => &[name],
+        };
+        for function in visible {
+            code = code.replacen(
+                &format!("fn {function}("),
+                &format!("pub(super) fn {function}("),
+                1,
+            );
+        }
+        writeln!(result, "{code}").unwrap();
+    }
+    result
+}
+
+#[test]
+fn request_kernel_and_database_validation() {
+    assert!(
+        std::env::var_os("ACCEPTANCE_MYSQL_CONTAINER").is_some(),
+        "通过 tests/database/mysql_acceptance.py 启动专用 MySQL 容器"
+    );
+    let source = source();
+    let mut code = String::from(include_str!("tutorials/requests.rs"));
+    for (locale, module) in LANGUAGES {
+        let validation = chapter(&source, locale, "the-basics/validation");
+        let urls = chapter(&source, locale, "the-basics/urls");
+        for (prefix, template, check) in [
+            ("", include_str!("tutorials/request_routes.rs"), "verify"),
+            (
+                "database_",
+                include_str!("tutorials/request_database.rs"),
+                "verify_database",
+            ),
+        ] {
+            let routes = request_examples(template, &validation, &urls);
+            writeln!(code,"mod {prefix}{module} {{\n{routes}\n}}\n#[tokio::test] async fn tutorial_{prefix}{module}() {{ {check}({prefix}{module}::register).await; }}").unwrap();
+        }
+    }
+    verify(&source, "openrust-framework", &[], &[("request", code)]);
+}

@@ -13,17 +13,17 @@
 
 - `main.rs` 启动进程，`lib.rs` 组织应用模块，`bootstrap/app.rs` 装配应用。配置在 `config/`，Web、API 和频道入口在 `routes/`。应用命令在 `app/console/commands/`，调度定义在 `app/console/mod.rs`。
 - `app/http/` 按资源组织精简控制器和中间件。模型、具体查询与业务流程遵循[分层规范](.agents/project/conventions.md#模型数据库访问与业务服务分层)。迁移和填充在 `database/`，视图和前端源码在 `resources/`。
-- `vendor/openrust-framework/` 提供通用机制，官方扩展位于各自的 `vendor/openrust-*/`。应用测试按[职责](tests/README.md)放在根 `tests/<功能>/`，包测试放在所属 crate 的 `tests/`。新增独立 Rust 测试须核对 Cargo 发现结果。
+- `vendor/openrust-framework/` 提供通用机制，官方扩展位于各自的 `vendor/openrust-*/`。应用测试按[职责](tests/README.md)放在根 `tests/<功能>/`，包测试放在所属 crate 的 `tests/`。新增回归使用 Rust 和 Cargo，独立测试须核对发现结果。构建守卫、版本及交付检查放在 `scripts/`。涉及重编应用或生成测试源码时，按[测试规范](.agents/project/conventions.md#代码与测试目录)在隔离快照中验收。
 - `docs/` 面向应用开发者。计划、交接和验收证据归入 `.agents/project/`。遵循[品牌表述](.agents/project/conventions.md#品牌表述)和[代码注释与提示语言](.agents/project/conventions.md#代码注释与提示语言)，注释与未国际化的人类可读提示优先使用简体中文，保留协议和机器可读契约。
 
 ## 常用命令与验收
 
-构建及验收统一从仓库根通过[构建守卫](.agents/project/conventions.md#构建产物管理)运行。同一任务沿用稳定、独占的工作流名和缓存，用 `--source` 选择已准备好的隔离源码。新缓存默认精简开发和测试调试信息。以下示例分别用于日常包检查、交付前全仓检查和自定义命令。根入口 `./check` 转发至 `tests/tooling/build_guard.py`。原生 Windows 用 `.\check.bat` 和 `artisan.bat`。
+构建及验收统一从仓库根通过[构建守卫](.agents/project/conventions.md#构建产物管理)运行。同一任务沿用稳定、独占的工作流名和缓存，用 `--source` 选择已准备好的隔离源码。新缓存默认精简开发和测试调试信息。以下示例分别用于日常包检查、交付前全仓检查和自定义命令。`./scripts/check` 转发至 `scripts/build_guard.py`。原生 Windows 用 `.\scripts\check.bat` 和 `artisan.bat`。
 
 ```sh
-./check --workflow app-routes --source target/tmp/app-routes/src --package openrust --test welcome
-./check --workflow app-routes --source target/tmp/app-routes/src --final-checks
-./check --workflow app-routes --source target/tmp/app-routes/src -- ./artisan route:list
+./scripts/check --workflow app-routes --source target/tmp/app-routes/src --package openrust --test welcome
+./scripts/check --workflow app-routes --source target/tmp/app-routes/src --final-checks
+./scripts/check --workflow app-routes --source target/tmp/app-routes/src -- ./artisan route:list
 ```
 
 - 同一工作流的连续短命令优先用 `--batch -- 命令一 --next 命令二`，逐条执行并在首个失败时停止。新缓存默认按[构建产物管理](.agents/project/conventions.md#构建产物管理)回收超预算的冷增量目录，避免每轮另建缓存。

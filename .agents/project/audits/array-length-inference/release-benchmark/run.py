@@ -71,7 +71,7 @@ for name in ['measure.py', 'analyze.py', 'fault_probe.py', 'inspect.py', 'argv_c
     shutil.copyfile(here / name, out / name)
 (out / 'bin').mkdir()
 env = dict(os.environ, ARRAY_PERF_DIR=str(out), CARGO_PROFILE_RELEASE_INCREMENTAL='true')
-guard = [sys.executable, '-B', 'tests/tooling/build_guard.py', '--workflow', 'array-release',
+guard = [sys.executable, '-B', 'scripts/build_guard.py', '--workflow', 'array-release',
          '--target-dir', str(out / 'cargo-target'), '--tmp-dir', str(out / 'tmp'), '--']
 build = ['cargo', '+1.94.0', 'build', '--locked', '--release', '--manifest-path', str(src / 'Cargo.toml'),
          '-p', 'openrust-framework', '--example', 'list_perf_time', '--example', 'list_perf_alloc']

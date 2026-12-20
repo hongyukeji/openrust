@@ -79,7 +79,7 @@ pub async fn queue_invoice(
 
 pub fn schedule_webhook_recovery(schedule: &mut openrust::console::scheduling::Schedule) {
     schedule
-        .command("webhook-server:recover", ["--scope=billing".into()])
+        .command("webhook-server:recover --scope=billing")
         .every_minute();
 }
 

@@ -21,7 +21,7 @@ def prepare():
     root = Path.cwd().resolve()
     if (root / '.git').exists() or not any(
         parent.name == 'tmp' and parent.parent.name == 'target'
-        and (parent.parent.parent / 'tests/tooling/build_guard.py').is_file()
+        and (parent.parent.parent / 'scripts/build_guard.py').is_file()
         for parent in root.parents
     ):
         raise SystemExit('仅支持 target/tmp 下的隔离应用副本')

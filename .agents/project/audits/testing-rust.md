@@ -1,0 +1,42 @@
+# 测试迁移与工程脚本
+
+2026-12-20，macOS arm64。按[固定框架与骨架](../plans/laravel-rebuild-baseline.md)的 Rust 测试组织方式，普通行为回归由 Cargo 发现。涉及重编应用和生成消费者的专项用独立测试清单，避免每次普通测试都重编多个特性组合。复跑见[测试入口](../../../tests/README.md)和[工程脚本](../../../scripts/README.md)。
+
+## 已迁移的十个 Python 入口
+
+以下旧路径相对原仓库的 `tests/`。实测候选为 `b4355ad2e` 叠加本批修改，用独占的 `testrs20` 工作流和干净源码，Rust 1.100.0。三语消费者从 Markdown 提取实际示例，测试代码在隔离源码中创建独立目标，退出时移除。框架及扩展的生产代码未改。
+
+| 原入口 | Rust 入口 | 验收依据 |
+|---|---|---|
+| `localization/localization_standard_resources.py` | `localization_resources::catalogs` | 18 语种的键、占位符、方向、空分组、资源索引和来源。另测重复键、空文本与参数识别 |
+| `localization/localization_bundled_http.py` | `localization_resources::bundled_http` | 真实应用 4 次启动，每次探测健康页并请求法语、瑞典语、日语。覆盖默认、通配符、候选列表、关闭协商、应用覆盖和内置回退 |
+| `extensions/optional_features.py` | `optional_features` | 普通依赖树逐特性、预设、组合及完整模式，反查 22 条消费者关系，保留 Search 和 Scout 的区分 |
+| `webhooks/features.py` | `webhook_features` | 分别构建关闭、客户端、服务端和双包。真实 Artisan 包发现、配置可见性、显式发布均通过 |
+| `extensions/driver_extensions_docs.py` | `tutorials::filesystem_and_sms_custom_providers` | 提取三语 12 段示例，6 个编译消费者 |
+| `webhooks/docs.py` | `tutorials::webhook_client_and_server` | 三语 6 个编译消费者，保留客户端、服务端全部指定公开入口 |
+| `auth/password_tutorial_docs.py` | `tutorials::validation_and_exceptions` | 3 个 HTTP Kernel 消费者验证密码规则的成功、缺大写、缺符号分支 |
+| `http/validation_entries_docs.py` | 同上 | 3 个消费者验证直接校验、条件字段、重定向、错误和旧输入 |
+| `http/error_tutorial_docs.py` | 同上 | 12 个真实 HTTP 消费者验证报告、异常类型、异步页面和会话响应 |
+| `http/request_tutorial_docs.py` | `tutorials::request_kernel_and_database_validation` | 3 个请求消费者和 3 个隔离 MySQL 消费者，覆盖签名、输入、规则和数据库校验。缺少独立容器时直接失败 |
+
+## 对照与实测
+
+- 对照旧资源、依赖树和 HTTP 脚本。生产环境必须将随机监听地址设为 `APP_URL`。语言协商关闭时使用明确的 `APP_LOCALE=en`，消除宿主机语言差异。原 HTTP 脚本加上这两个夹具前提后四组均通过。
+- 旧生成消费者对路由注册返回值、签名 URL 和 DNS 配置结果的处理已过时。保留错误传播，按三语教程和当前实现断言无效签名精确返回 403。验证器提供明确语言配置。异常日志分别核对错误消息、条数、每次请求的访问日志及状态，避免漏掉重复报告。修复三语 Webhook 示例的调度签名，保留 `--scope=billing`。
+- 根清单 `cargo metadata --no-deps --locked` 对照原始 `09316fe4f` 的测试目标。以包、名称、源码路径和必需特性为键，810 个全部保留，新增 `optional_features`。这项对照不包含动态生成目标和独立验收清单。
+- 根应用 `init` 31、`localization_resources` 10、`maintenance_http` 3、`optional_features` 2、`welcome` 38，共 84 项通过。独立清单 5 个测试通过，其中三语示例生成的 36 个测试全部通过。MySQL 使用 `mysql:8.4` 临时容器，未连接开发库。Rust 1.99.0 仅验证独立套件 `--no-run`。
+- 构建守卫等 8 个工程文件移到 `scripts/`。`scripts/check` 与 `scripts/check.bat` 同目录。原守卫 44 项通过，新增跨目录、带空格参数和退出码 37 的回归后 45 项通过，Windows Job Object 测试按原平台条件跳过。交付依赖测试 1 项及 41 个包的命名检查通过。
+- 三语站点构建通过，Vite 提示部分分块压缩后超过 500 kB。Chrome 对 Webhook、驱动扩展、HTTP 异常的三语检查覆盖根路径和 `/docs/`，共 30 项通过。根工作区和独立套件均通过格式检查和全目标严格 Clippy。
+
+## 后续批次
+
+按 `git ls-files '*tests/*.py'` 复核每批清单。验收快照尚有 164 个 Python 文件，含共享夹具、浏览器和平台编排，不等于 164 项测试。并行开发新增的 `tests/admin/identifiers.py` 已计入。后续并行提交 `aba84f042` 增加 `tests/admin/role_contract.py`，下表以合并后的 165 个文件为准。尚未完成的入口继续执行原脚本，不能由上面的结果推断通过。
+
+| 顺序 | 范围 | 退出条件 |
+|---|---|---|
+| 1 | 根应用配置、安装、命令行、认证、生成器、日志、语言、通知、广播和前端，共 35 个 | 原样编译消费者，复验安装重跑、终端输入与取消、跨进程和三语示例。保留原生 Windows 覆盖 |
+| 2 | 数据库、缓存、队列、存储、共享助手及扩展组合，共 36 个 | 先拆出 Rust 业务断言，保留三库、Redis、Worker、服务进程与故障注入的隔离条件，逐一核对调用入口 |
+| 3 | 后台、内容审核和 Webhook 共 64 个，另有 2 个业务模块入口 | 保留真实浏览器、二进制、回调、重放、故障恢复、租户和权限边界 |
+| 4 | 框架及官方扩展共 27 个，文档 CLI 1 个 | 按包迁移并复验独立消费者和组合模式。仅平台与工程工具可在职责明确后独立管理 |
+
+本批未实测原生 Windows、Linux 和其余专项，未执行全仓全部测试。旧版本的账本命令按其对应提交保留。

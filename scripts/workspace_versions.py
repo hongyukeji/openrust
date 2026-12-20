@@ -6,7 +6,7 @@ import re
 import subprocess
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--source', required=True, type=Path)
 parser.add_argument('--runtime', action='store_true')

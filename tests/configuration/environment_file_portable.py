@@ -43,7 +43,7 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem", "Wi
 '''.replace('REGEX_VERSION', regex_version))
     print(stage, flush=True)
     if not args.prepare_only:
-        subprocess.run(['python3', '-B', str(root / 'tests/tooling/build_guard.py'),
+        subprocess.run(['python3', '-B', str(root / 'scripts/build_guard.py'),
                         '--workflow', 'environment-file', '--', 'cargo', 'test',
                         '--manifest-path', str(stage / 'Cargo.toml')], cwd=root, check=True)
 
