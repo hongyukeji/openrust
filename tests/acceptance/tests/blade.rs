@@ -6,8 +6,8 @@ mod directory;
 #[path = "../../support/live_http.rs"]
 mod live_http;
 
+use acceptance::{Scratch, source, target_dir, verify};
 use directory::copy_directory;
-use openrust_acceptance::{Scratch, source, target_dir, verify};
 use std::{
     env, fs,
     path::{Path, PathBuf},

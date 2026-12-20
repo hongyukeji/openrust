@@ -1,5 +1,5 @@
 //! 逐一实际构建关闭、单包及双包应用，检查发现、具名配置和显式发布。
-use openrust_acceptance as support;
+use acceptance as support;
 
 use std::{fs, process::Command};
 

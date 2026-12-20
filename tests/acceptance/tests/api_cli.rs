@@ -1,5 +1,5 @@
 //! 用真实导出入口和一次性 Git 仓库验证导出行为，成功路径使用最小库生成 Rustdoc。
-use openrust_acceptance::{Scratch, source};
+use acceptance::{Scratch, source};
 use std::{fs, path::PathBuf, process::Command};
 
 const REVISION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

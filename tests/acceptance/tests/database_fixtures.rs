@@ -1,5 +1,5 @@
 //! 两个独立实例同时存活时，验证退出、失败、取消的回收边界。
-use openrust_acceptance::{Scratch, source};
+use acceptance::{Scratch, source};
 use std::{
     fs,
     path::Path,

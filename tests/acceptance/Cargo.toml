@@ -8,6 +8,9 @@ publish = false
 
 [workspace]
 
+[lib]
+name = "acceptance"
+
 [lints.rust]
 non_snake_case = "deny"
 non_camel_case_types = "deny"

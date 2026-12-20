@@ -122,7 +122,7 @@
   {
     "reason": "真实前端包坐标、安装地址、导入、消费者和对应文档断言。",
     "files": {
-      "tests/reverb_echo.mjs": [
+      "tests/broadcasting/reverb_echo.mjs": [
         {
           "line": "await page.addScriptTag({ path: join(modules, \"laravel-echo/dist/echo.iife.js\") });"
         }
@@ -266,7 +266,7 @@
   {
     "reason": "交付依赖检查保留检测表达式、固定上游发布名称和隔离反例坐标。",
     "files": {
-      "tests/delivery_dependencies.py": [
+      "scripts/delivery_dependencies.py": [
         {
           "line": "FORBIDDEN = re.compile(r\"(?<![\\w-])(?:@laravel/|laravel[-_])\", re.I)"
         },
@@ -285,7 +285,7 @@
   {
     "reason": "浏览器协议对照夹具按原始包名选择外部客户端。",
     "files": {
-      "tests/precognition_browser.mjs": [
+      "tests/http/precognition_browser.mjs": [
         {
           "line": "const name = local ? 'openrust-precognition-client' : 'laravel-precognition';"
         }

@@ -1,4 +1,4 @@
-use openrust_acceptance::{Scratch, build, run, source};
+use acceptance::{Scratch, build, run, source};
 use std::{env, fs, process::Command};
 
 #[test]

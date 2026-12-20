@@ -1,5 +1,5 @@
 //! 用可信的第一方页面复核管理端跨子域会话。只修改隔离源码中的宿主配置。
-use openrust_acceptance as support;
+use acceptance as support;
 use std::{fs, path::PathBuf, process::Command};
 
 struct HostFile(PathBuf, String);

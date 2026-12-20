@@ -1,5 +1,5 @@
 //! 直接提取三语 Markdown 中的示例，在真实消费者的依赖和特性下编译并运行。
-use openrust_acceptance::{source, verify};
+use acceptance::{source, verify};
 use std::{
     fmt::Write as _,
     fs,

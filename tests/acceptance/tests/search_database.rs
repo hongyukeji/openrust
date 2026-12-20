@@ -1,5 +1,5 @@
 //! 复用 Search、模型写入及 Scout 的真实测试，独立数据库由已有夹具管理。
-use openrust_acceptance::{Scratch, run, source};
+use acceptance::{Scratch, run, source};
 use std::{env, fs, process::Command};
 
 fn cargo() -> Command {
@@ -86,7 +86,7 @@ fn verify_backend(backend: &str) {
 
 #[test]
 fn search_databases() {
-    if let Ok(backend) = env::var("OPENRUST_SEARCH_FIXTURE") {
+    if let Ok(backend) = env::var("TEST_SEARCH_FIXTURE") {
         return verify_backend(&backend);
     }
 
@@ -122,7 +122,7 @@ fn search_databases() {
             .arg("--")
             .arg(env::current_exe().unwrap())
             .args(["--exact", "search_databases", "--nocapture"])
-            .env("OPENRUST_SEARCH_FIXTURE", db.to_ascii_uppercase())
+            .env("TEST_SEARCH_FIXTURE", db.to_ascii_uppercase())
             .output()
             .unwrap();
         let text = String::from_utf8(output.stdout).unwrap();

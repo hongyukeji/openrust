@@ -1,5 +1,5 @@
 //! 从正式源码准备独立环境文件测试，可将生成目录交给原生 Windows 单独运行。
-use openrust_acceptance::{run, source};
+use acceptance::{run, source};
 use std::{fs, process::Command};
 
 fn main() {
