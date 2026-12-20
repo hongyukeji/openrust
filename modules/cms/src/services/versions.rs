@@ -1,8 +1,7 @@
 use crate::repositories::{entries, models};
-use openrust::{database::query::Values, http::HttpError, support::facades::Lang, time::Timestamp};
+use openrust::{database::query::Values, http::HttpError, support::facades::Lang};
 use openrust_admin::{Block, Change};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
 
 fn invalid(field: &str, reason: &str) -> HttpError {
     super::invalid("entries", field, reason)
@@ -49,41 +48,11 @@ pub(crate) async fn capture(change: &Change) -> Result<(), HttpError> {
         .first_row()
         .await?
         .ok_or_else(|| invalid("model_id", "required"))?;
-    let mut kinds = BTreeMap::new();
-    let mut fields = Vec::new();
-    for row in models::fields(model_id).await? {
-        let key = row.try_get::<String>("handle")?;
-        let kind = row.try_get::<String>("kind")?;
-        let label = row.try_get::<String>("label")?;
-        fields.push(json!({"handle":key,"label":label,"kind":kind}));
-        kinds.insert(key, kind);
-    }
-    let mut seen = BTreeSet::new();
-    let mut attributes = Vec::new();
-    for (index, row) in entries::attributes(change.id).await?.iter().enumerate() {
-        let handle = row.try_get::<String>("handle")?;
-        let value = row.try_get::<String>("field_value")?;
-        let error =
-            |field: &str, reason: &str| invalid(&format!("attributes.{index}.{field}"), reason);
-        let kind = kinds
-            .get(&handle)
-            .ok_or_else(|| error("handle", "unknown"))?;
-        if !seen.insert(handle.clone()) {
-            return Err(error("handle", "duplicate"));
-        }
-        match kind.as_str() {
-            "text" => {}
-            "integer" if value.parse::<i64>().is_ok() => {}
-            "datetime"
-                if value.len() == 20
-                    && value
-                        .parse::<Timestamp>()
-                        .is_ok_and(|t| t.to_string() == value) => {}
-            "integer" | "datetime" => return Err(error("field_value", kind)),
-            _ => return Err(error("handle", "unknown")),
-        }
-        attributes.push(json!({"handle":handle,"field_value":value}));
-    }
+    let (fields, attributes) = super::validation::validate(
+        models::fields(model_id).await?,
+        entries::attributes(change.id).await?,
+    )
+    .await?;
     let snapshot = json!({
         "title":draft.try_get::<String>("title")?,
         "content":draft.try_get::<String>("content")?,

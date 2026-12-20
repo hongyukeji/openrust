@@ -26,6 +26,28 @@
 
 用 `GET /cms-models/7` 讀取依序排列的欄位。向 `PATCH /cms-models/7` 傳送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名稱，請換成實際編號與目前版本。省略 `attributes` 保留所有欄位。調整順序、修改顯示名稱或新增欄位時，提交完整陣列並保留既有欄位的編號。儲存後不能變更識別碼、改型、刪除欄位或模型。422 標明輸入錯誤，409 時先重新整理再編輯。
 
+## 設定欄位規則 {#rules}
+
+在模型的欄位列中設定規則，或向 `POST /cms-models` 傳送以下定義。正文和標題另外填寫。
+
+```json
+{
+  "handle": "brief",
+  "title": "Brief",
+  "attributes": [
+    {"handle": "headline", "label": "Headline", "kind": "text", "is_required": true, "max_length": 3},
+    {"handle": "source", "label": "Source", "kind": "text", "required_with": "rank"},
+    {"handle": "rank", "label": "Rank", "kind": "integer"}
+  ]
+}
+```
+
+- `is_required` 要求每份草稿都提供該欄位。`max_length` 僅限文字，依 Unicode 字元計數，取值為 1 到 4000。
+- `required_with` 填同一模型中另一個欄位的識別碼。只要填寫了 `rank`，包括字串 `"0"`，就必須提供 `source`。該選項與無條件必填互斥。
+- 儲存模型時傳入 `attributes` 會整組更新，請一併提交要保留的規則。收緊規則不會改寫已存修訂。下一次儲存草稿時會依新規則驗證全部值，即使只改了標題。
+
+缺少整列時，`errors.attributes` 會列出要補的欄位識別碼。文字過長時，`errors["attributes.1.field_value"]` 這類路徑指向具體列。修正後可繼續用原版本提交。
+
 ## 儲存內容草稿 {#drafts}
 
 開啟 `/admin/cms-entries`，選擇自己的內容模型並填寫標題和正文。每個帳號只能管理自己的草稿。按需授予 `cms.entry.view_any`、`cms.entry.view`、`cms.entry.create` 和 `cms.entry.update`。選擇模型時還需要 `cms.model.view_any`。將範例中的 7 換成上方模型的實際 ID，向 `POST /cms-entries` 提交。

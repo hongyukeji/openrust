@@ -26,6 +26,28 @@
 
 用 `GET /cms-models/7` 读取有序字段。向 `PATCH /cms-models/7` 发送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名称，请换成实际编号和当前版本。省略 `attributes` 保留所有字段。调整顺序、修改显示名称或追加字段时，提交完整数组并保留已有字段的编号。保存后不能修改标识、改型、删除字段或模型。422 标明输入错误，409 时先刷新再编辑。
 
+## 配置字段规则 {#rules}
+
+在模型的字段行中设置规则，或向 `POST /cms-models` 发送以下定义。正文和标题另外填写。
+
+```json
+{
+  "handle": "brief",
+  "title": "Brief",
+  "attributes": [
+    {"handle": "headline", "label": "Headline", "kind": "text", "is_required": true, "max_length": 3},
+    {"handle": "source", "label": "Source", "kind": "text", "required_with": "rank"},
+    {"handle": "rank", "label": "Rank", "kind": "integer"}
+  ]
+}
+```
+
+- `is_required` 要求每份草稿都提供这个字段。`max_length` 仅限文本，按 Unicode 字符计数，取值为 1 到 4000。
+- `required_with` 填同一模型中另一个字段的标识。只要填写了 `rank`，包括字符串 `"0"`，就必须提供 `source`。该选项与无条件必填互斥。
+- 保存模型时传入 `attributes` 会整组更新，请一并提交要保留的规则。收紧规则不会改写已存修订。下一次保存草稿时会按新规则验证全部值，即使只改了标题。
+
+缺少整行时，`errors.attributes` 会列出要补的字段标识。文本过长时，`errors["attributes.1.field_value"]` 这类路径指向具体行。修正后可以继续用原版本提交。
+
 ## 保存内容草稿 {#drafts}
 
 打开 `/admin/cms-entries`，选择自己的内容模型并填写标题和正文。每个账号只能管理自己的草稿。按需授予 `cms.entry.view_any`、`cms.entry.view`、`cms.entry.create` 和 `cms.entry.update`。选择模型时还需要 `cms.model.view_any`。将示例中的 7 换成上方模型的实际 ID，向 `POST /cms-entries` 提交。

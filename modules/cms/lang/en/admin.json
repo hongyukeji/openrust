@@ -22,7 +22,10 @@
       "fields": {
         "handle": "Field handle",
         "label": "Display name",
-        "kind": "Field type"
+        "kind": "Field type",
+        "is_required": "Required",
+        "max_length": "Maximum text length",
+        "required_with": "Required when this field is filled (handle)"
       },
       "options": {
         "kind": {
@@ -37,7 +40,9 @@
       "duplicate": "This handle is already in use.",
       "immutable": "Saved handles and field types cannot be changed.",
       "unknown": "This field does not belong to this model. Reload the model.",
-      "remove": "Keep all saved fields and their original IDs."
+      "remove": "Keep all saved fields and their original IDs.",
+      "text_limit": "Set a maximum length only for text fields.",
+      "link": "Use another handle from this model and turn off unconditional Required."
     }
   },
   "entries": {
@@ -63,7 +68,9 @@
       "unknown": "This field is not in the selected model.",
       "duplicate": "Each field can be supplied only once.",
       "integer": "Enter a signed 64-bit integer.",
-      "datetime": "Enter a UTC date and time such as 2026-12-20T09:00:00Z."
+      "datetime": "Enter a UTC date and time such as 2026-12-20T09:00:00Z.",
+      "length": "The value for :field exceeds its character limit.",
+      "missing": "Add a value for :field."
     }
   }
 }

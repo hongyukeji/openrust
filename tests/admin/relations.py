@@ -1050,7 +1050,24 @@ def model_editor(page, port, api, external):
     page.locator('#title').fill('News')
     table = page.locator('[data-child=attributes]')
     for i, (key, label) in enumerate([('id', 'Text'), ('weight', 'Integer'), ('starts', 'Date and time')]):
+        if i == 1:
+            # 在子行挂载时立即切到第二个输入框，下一帧的默认聚焦不能覆盖用户选择。
+            page.evaluate("""() => {
+                const observer = new MutationObserver(() => {
+                    const label = document.querySelector('#attributes_1_label')
+                    if (label) {
+                        observer.disconnect()
+                        label.focus()
+                    }
+                })
+                observer.observe(document.body, {childList:true, subtree:true})
+            }""")
         table.get_by_role('button', name='Add row').click()
+        if i == 1:
+            page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+            expect(page.locator('#attributes_1_label')).to_be_focused()
+        else:
+            expect(page.locator(f'#attributes_{i}_handle')).to_be_focused()
         page.locator(f'#attributes_{i}_handle').fill(key)
         page.locator(f'#attributes_{i}_label').fill(key.title())
         table.locator('.child-row').nth(i).get_by_text(label, exact=True).click()

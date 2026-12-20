@@ -26,6 +26,28 @@ Use a unique handle per account for models and per model for fields. Start with 
 
 Read the ordered fields with `GET /cms-models/7`. To rename the model, send `{"title":"Updates","versions":{"7":1}}` to `PATCH /cms-models/7`, substituting the current ID and revision. Omit `attributes` to leave fields intact. To reorder, relabel or append fields, send the full array with the existing field IDs. Saved handles and field types are fixed. Deleting saved fields or the model is unavailable. A 422 identifies invalid input. After a 409, reload before editing.
 
+## Configure field rules {#rules}
+
+Set rules on the model’s field rows or send this definition to `POST /cms-models`. Supply the draft title and body separately.
+
+```json
+{
+  "handle": "brief",
+  "title": "Brief",
+  "attributes": [
+    {"handle": "headline", "label": "Headline", "kind": "text", "is_required": true, "max_length": 3},
+    {"handle": "source", "label": "Source", "kind": "text", "required_with": "rank"},
+    {"handle": "rank", "label": "Rank", "kind": "integer"}
+  ]
+}
+```
+
+- `is_required` requires the field in every draft. Use `max_length` on text fields to limit the value to 1–4000 Unicode characters.
+- Set `required_with` to another field’s handle in the same model. Providing `rank`, even as the string `"0"`, makes `source` mandatory. Do not combine this option with unconditional `is_required`.
+- Sending `attributes` when editing a model replaces the complete set. Include any rules you want to keep. Tightening a rule preserves previous revisions. The next draft save checks every value against the new rules even if only the title has changed.
+
+For missing rows, `errors.attributes` names the missing handles. For excessive length, a key such as `errors["attributes.1.field_value"]` identifies the affected row. Correct the input and retry with the same revision.
+
 ## Save a draft {#drafts}
 
 Open `/admin/cms-entries`, choose one of your models and enter a title and body. Each account manages its own drafts. Grant `cms.entry.view_any`, `cms.entry.view`, `cms.entry.create` and `cms.entry.update` as needed. The model picker also requires `cms.model.view_any`. Replace 7 with the model ID from the previous example and send the following to `POST /cms-entries`.

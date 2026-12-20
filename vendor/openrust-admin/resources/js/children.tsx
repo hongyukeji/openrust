@@ -122,8 +122,11 @@ export function Children({ table }: { table: ChildTable }) {
                     <Typography.Text type="secondary">{rows.length} / {table.max}</Typography.Text></Space>
                 <Button icon={<PlusOutlined/>} disabled={busy||rows.length>=table.max} onClick={()=>{
                     const index=rows.length
+                    const previousFocus=document.activeElement
                     add(fieldDefaults(table.fields))
                     requestAnimationFrame(()=>{
+                        // 新行挂载后，用户可能已经切换到另一输入框。
+                        if(document.activeElement!==previousFocus && document.activeElement!==document.body)return
                         const row=form.getFieldValue([table.name,index])
                         const field=table.fields.find(f=>(!f.only_when_required||isRequired(f.required_if,row))
                             &&form.getFieldInstance([table.name,index,f.name]))

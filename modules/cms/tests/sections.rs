@@ -305,3 +305,125 @@ async fn draft_revisions_are_atomic_and_preserve_the_original_field_definition()
         assert_eq!(body["attributes"][0]["field_value"], "42");
     }
 }
+
+#[tokio::test]
+async fn draft_rules_use_the_current_model_without_rewriting_old_snapshots() {
+    let mut app = Box::pin(site()).await;
+    let session = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let spec = json!({"title":"News","handle":"news","attributes":[
+        {"handle":"headline","label":"Headline","kind":"text","is_required":true,"max_length":2},
+        {"handle":"source","label":"Source","kind":"text","required_with":"rank"},
+        {"handle":"rank","label":"Rank","kind":"integer"}
+    ]});
+    for bad in [
+        json!({"required_with":"source"}),
+        json!({"required_with":"unknown"}),
+        json!({"required_with":"rank","is_required":true}),
+        json!({"max_length":0}),
+        json!({"max_length":4001}),
+    ] {
+        let mut model = spec.clone();
+        model["attributes"][1]
+            .as_object_mut()
+            .unwrap()
+            .extend(bad.as_object().unwrap().clone());
+        app.call(session.request("POST", "cms-models", model))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    let model = app
+        .call(session.request("POST", "cms-models", spec))
+        .await
+        .unwrap();
+    model.assert_status(201);
+    let mid = model.json()["data"]["id"].as_i64().unwrap();
+    let headline = json!({"handle":"headline","field_value":"中文"});
+    let rank = json!({"handle":"rank","field_value":"0"});
+    let post = |attributes: Value| {
+        session.request(
+            "POST",
+            "cms-entries",
+            json!({"model_id":mid,"title":"Draft","content":"Body","attributes":attributes}),
+        )
+    };
+    for (fields, field, reason) in [
+        (json!([]), "attributes", "headline"),
+        (json!([headline, rank]), "attributes", "source"),
+        (
+            json!([{"handle":"headline","field_value":"中文字"}]),
+            "attributes.0.field_value",
+            "headline",
+        ),
+    ] {
+        let rejected = app.call(post(fields)).await.unwrap();
+        rejected.assert_status(422);
+        assert!(
+            rejected.json()["errors"][field][0]
+                .as_str()
+                .unwrap()
+                .contains(reason),
+            "{:?}",
+            rejected.json()
+        );
+    }
+    assert_eq!(db.table("cms_entries").count().await.unwrap(), 0);
+    app.call(post(
+        json!([headline,rank,{"handle":"source","field_value":"Desk"}]),
+    ))
+    .await
+    .unwrap()
+    .assert_status(201);
+    let valid = app.call(post(json!([headline]))).await.unwrap();
+    valid.assert_status(201);
+    let id = valid.json()["data"]["id"].as_i64().unwrap();
+    let m = format!("cms-models/{mid}");
+    let mut fields = app
+        .call(session.request("GET", &m, json!({})))
+        .await
+        .unwrap()
+        .json()["data"]["attributes"]
+        .clone();
+    fields[0]["max_length"] = json!(1);
+    app.call(session.request(
+        "PATCH",
+        &m,
+        json!({"versions":{mid.to_string():1},"attributes":fields}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    let path = format!("cms-entries/{id}");
+    app.call(session.request(
+        "PATCH",
+        &path,
+        json!({"versions":{id.to_string():1},"title":"Blocked"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    let existing = app
+        .call(session.request("GET", &path, json!({})))
+        .await
+        .unwrap();
+    assert_eq!(existing.json()["data"]["revision"], 1);
+    assert_eq!(existing.json()["data"]["title"], "Draft");
+    let snapshot = db
+        .table("cms_entry_revisions")
+        .r#where("entry_id", "=", id)
+        .get_rows()
+        .await
+        .unwrap();
+    assert_eq!(snapshot.len(), 1);
+    let body: Value =
+        serde_json::from_str(&snapshot[0].try_get::<String>("snapshot").unwrap()).unwrap();
+    assert_eq!(body["model"]["fields"][0]["max_length"], 2);
+    assert_eq!(body["model"]["fields"][1]["required_with"], "rank");
+}

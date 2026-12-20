@@ -43,6 +43,14 @@ impl Resource for Models {
                     ("datetime", "日期时间"),
                 ])
                 .initial_option("text"),
+            Field::new("is_required", "必填")
+                .kind(FieldType::Boolean)
+                .writable("nullable|boolean"),
+            Field::new("max_length", "文本最大字符数")
+                .kind(FieldType::Integer)
+                .writable("nullable|integer|min:1|max:4000"),
+            Field::new("required_with", "联动必填的来源字段标识")
+                .writable("nullable|string|max:48"),
         ],
     }];
 

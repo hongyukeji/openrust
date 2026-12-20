@@ -93,6 +93,23 @@ pub(crate) async fn validate(owner: i64, id: Option<i64>, input: &Value) -> Resu
             }
         }
     }
+    // 在所有标识验证后解析，允许引用后面的字段。联动仅读取实际输入，不递归推导字段值。
+    for (index, field) in fields.iter().enumerate() {
+        if !field["max_length"].is_null() && field["kind"] != "text" {
+            return Err(invalid(
+                &format!("attributes.{index}.max_length"),
+                "text_limit",
+            ));
+        }
+        if let Some(key) = field["required_with"].as_str().filter(|s| !s.is_empty())
+            && (field["is_required"] == true || field["handle"] == key || !seen.contains(key))
+        {
+            return Err(invalid(
+                &format!("attributes.{index}.required_with"),
+                "link",
+            ));
+        }
+    }
     if !saved.is_empty() {
         return Err(invalid("attributes", "remove"));
     }

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 子表新增行的焦点保护 {#child-focus}
+
+在 `b54866353` 及[模型规则](cms.md#rules)上验收。连续填行时 `requestAnimationFrame` 在用户移入值输入框后仍会强制聚焦首格。Chromium 在挂载瞬间移入第二格，修前从 `attributes_1_field_value` 回到 `attributes_1_handle`，修后留在第二格。普通新增、键盘焦点仍落首格。见 `target/tmp/admin-relations/focus150-sqlite.log` 与 `focus152-sqlite.log`。
+
+`npm --prefix vendor/openrust-admin/resources/js run build` 类型检查和打包通过，保留依赖指令警告。重新编译带界面应用，`tests/admin/relations.py <带界面应用> --cms --api-binary <纯 API 应用>` 验证博客、论坛、CMS 共用的选择、主子表、排序、联动及独立客户端。保留原有首格断言并补充挂载时切换输入框的回归。见 `front152.log`、`forms152.log`，退出 0。未替代真实移动设备和用户现场验收。
+
 ## 2026-12-20 内容模型的并发与写入语言 {#cms-models}
 
 在 `6b79c093c` 隔离源码上通过构建守卫验[CMS 模型与字段](cms.md#models)。首轮将所有主表唯一键冲突改成 409，导致 Excel 跨账号重复行用例未能收到预期 500。已改为 `Resource::insert_error` 只映射主表插入，默认保留原错误，只有 CMS 模型选择将唯一键冲突转为 409。更新、子表和其他资源不改变原有行为。未放宽授权或版本检查。三库双进程同名创建只留一条，旧版本变更无部分写入。浏览器显式指定语言时原先只有后台读取保留选择，英文表单收到中文错误。对默认配置分别用查询和 Accept-Language 复现三语 API 后，内置客户端对显式语言的写请求传 Accept-Language，保留请求 URL 和 CSRF，不改宿主路径。服务端仍按既有语言选择优先级工作，未验覆盖自定义语言头或不同 Cookie 偏好的行为。
