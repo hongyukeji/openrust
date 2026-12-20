@@ -306,6 +306,9 @@ fn selects<R: Resource>(
         if let crate::Link::Media { kind, .. } = field.link {
             prop["x-admin-media"] = json!(kind);
         }
+        if let Some((source, _)) = field.dependency {
+            prop["x-admin-depends-on"] = json!(source);
+        }
         prop["x-related-ability"] = json!(field.ability());
         if R::PROTECTED_FIELDS.contains(&field.name) {
             prop["x-admin-read"] = json!(format!("{}.fields.{}.read", R::ABILITY, field.name));
@@ -463,6 +466,17 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             query("search", json!({"type":"string"})),
             query("id", json!({"type":"integer","minimum":1,"format":"int64"}))
         ]);
+        if let Some((source, _)) = field.dependency
+            && let Some(params) = list["parameters"].as_array_mut()
+        {
+            let mut key = query(
+                "source",
+                json!({"type":"integer","minimum":1,"format":"int64"}),
+            );
+            key["required"] = json!(true);
+            key["x-admin-depends-on"] = json!(source);
+            params.push(key);
+        }
         if field.filterable
             && let Some(params) = list["parameters"].as_array_mut()
         {

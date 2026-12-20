@@ -49,6 +49,8 @@ pub struct RelationSelect {
     permission: &'static str,
     scope: fn(&Value) -> Result<Builder<'static>, HttpError>,
     valid: fn(&str) -> bool,
+    pub(crate) dependency: Option<(&'static str, &'static str)>,
+    valid_key: fn(&str) -> bool,
 }
 
 impl RelationSelect {
@@ -70,6 +72,17 @@ impl RelationSelect {
             filterable: false,
             thumbnail: false,
             permission: T::ABILITY,
+            dependency: None,
+            valid_key: |key| {
+                key != "id"
+                    && Some(key) != T::OWNER_COLUMN
+                    && Some(key) != T::VERSION_COLUMN
+                    && !T::PROTECTED_FIELDS.contains(&key)
+                    && T::grid()
+                        .iter()
+                        .any(|f| f.name == key && f.kind == super::FieldType::Integer)
+                    && !T::BELONGS_TO.iter().any(|r| r.field == key)
+            },
             scope: |user| scoped::<T>(user, Operation::Index),
             valid: |field| {
                 T::grid()
@@ -98,6 +111,8 @@ impl RelationSelect {
             filterable: false,
             thumbnail: false,
             permission: "admin.media",
+            dependency: None,
+            valid_key: |_| false,
             scope: match kind {
                 MediaKind::File => |actor| crate::media::owned(actor, false),
                 MediaKind::Image | MediaKind::Avatar => |actor| crate::media::owned(actor, true),
@@ -126,8 +141,14 @@ impl RelationSelect {
         self
     }
 
+    /// 依据前面已登记的单选关联限制候选。目标列必须是目标列表中公开的整数列。
+    pub const fn depends_on(mut self, source: &'static str, key: &'static str) -> Self {
+        self.dependency = Some((source, key));
+        self
+    }
+
     pub(crate) fn hierarchical(&self) -> bool {
-        self.tree.is_some()
+        self.tree.is_some() && self.dependency.is_none()
     }
 
     pub(crate) fn max(&self) -> usize {
@@ -252,6 +273,18 @@ pub(super) fn valid<R: Resource>(valid: impl Fn(&str) -> bool) -> bool {
     let mut names = BTreeSet::new();
     R::SELECTS.iter().all(|s| {
         R::VERSION_COLUMN.is_some()
+            && s.dependency.is_none_or(|(source, key)| {
+                matches!(s.link, Link::BelongsTo)
+                    && !s.filterable
+                    && valid(key)
+                    && (s.valid_key)(key)
+                    && names.contains(source)
+                    && R::SELECTS.iter().any(|p| {
+                        p.name == source
+                            && p.dependency.is_none()
+                            && matches!(p.link, Link::BelongsTo)
+                    })
+            })
             && (!s.filterable || R::TREE.is_none())
             && (!s.thumbnail
                 || (R::TREE.is_none()
@@ -316,6 +349,18 @@ pub(super) async fn restrict<R: Resource>(
         if !gate.allows(&s.ability(), &[]).await? {
             access.hidden.insert(s.name);
             access.readonly.insert(s.name);
+        }
+    }
+    // 上级不可读时不暴露下级候选。下级不能修改时也不能通过改动上级让原关联失效。
+    for s in R::SELECTS {
+        if let Some((source, _)) = s.dependency {
+            if access.hidden.contains(source) {
+                access.hidden.insert(s.name);
+                access.readonly.insert(s.name);
+            }
+            if access.readonly.contains(s.name) {
+                access.readonly.insert(source);
+            }
         }
     }
     Ok(())
@@ -407,7 +452,31 @@ pub(super) fn options<R: Resource>(
         let user = actor(request).await?;
         let (page, per_page, offset) = pagination(&params)?;
         let mut scope = (s.scope)(&user)?.group_predicates();
+        if let Some((source, key)) = s.dependency {
+            let value = params
+                .get("source")
+                .and_then(|v| target_id(v).ok())
+                .ok_or_else(|| error("source"))?;
+            let parent = R::SELECTS
+                .iter()
+                .find(|p| p.name == source)
+                .ok_or_else(bad_record)?;
+            if !(parent.scope)(&user)?
+                .group_predicates()
+                .r#where("id", "=", value)
+                .exists()
+                .await?
+            {
+                return Err(bad_record());
+            }
+            scope = scope.r#where(key, "=", value);
+        } else if params.get("source").is_some() {
+            return Err(error("source"));
+        }
         let branch = if let Some(value) = params.get("parent") {
+            if s.dependency.is_some() {
+                return Err(error("parent"));
+            }
             let tree = s.tree.ok_or_else(|| error("parent"))?;
             let parent = value
                 .as_str()
@@ -527,6 +596,65 @@ pub(super) struct Pivot {
     remove: Vec<openrust::database::Value>,
 }
 
+/// 主记录已持锁。局部更新只补读遗漏的键，既不补写也不相信客户端给出的旧值。
+async fn check_dependencies<R: Resource>(
+    tx: &openrust::database::Transaction,
+    user: &Value,
+    id: Option<i64>,
+    input: &Value,
+) -> Result<(), HttpError> {
+    for s in R::SELECTS {
+        let Some((source, column)) = s.dependency else {
+            continue;
+        };
+        if input.get(source).is_none() && input.get(s.name).is_none() {
+            continue;
+        }
+        let mut parent = input.get(source).and_then(Value::as_i64);
+        let mut child = input.get(s.name).and_then(Value::as_i64);
+        if let Some(id) = id
+            && (input.get(source).is_none() || input.get(s.name).is_none())
+        {
+            let old = scoped::<R>(user, Operation::Update)?
+                .group_predicates()
+                .r#where("id", "=", id)
+                .select([source, s.name])
+                .lock_for_update()
+                .first_row()
+                .await?
+                .ok_or_else(bad_record)?;
+            if input.get(source).is_none() {
+                parent = old.try_get(source)?;
+            }
+            if input.get(s.name).is_none() {
+                child = old.try_get(s.name)?;
+            }
+        }
+        let Some(child) = child else { continue };
+        let parent = parent.ok_or_else(|| error(s.name))?;
+        let key = R::SELECTS
+            .iter()
+            .find(|p| p.name == source)
+            .ok_or_else(bad_record)?;
+        key.authorize(tx, user, &BTreeSet::from([parent])).await?;
+        let query = (s.scope)(user)?
+            .group_predicates()
+            .r#where("id", "=", child)
+            .r#where(column, "=", parent);
+        if !tx.belongs_to(&query.get_connection()?)
+            || query
+                .select(["id"])
+                .lock_for_update()
+                .first_row()
+                .await?
+                .is_none()
+        {
+            return Err(error(s.name));
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn prepare<R: Resource>(
     tx: &openrust::database::Transaction,
     user: &Value,
@@ -534,6 +662,7 @@ pub(super) async fn prepare<R: Resource>(
     input: &Value,
     mut values: Values,
 ) -> Result<(Values, Vec<Pivot>), HttpError> {
+    check_dependencies::<R>(tx, user, id, input).await?;
     let mut changes = Vec::new();
     for s in R::SELECTS {
         let Some(data) = input.get(s.name) else {
@@ -723,6 +852,11 @@ pub(super) async fn load<R: Resource>(
         if access.hidden.contains(s.name) {
             continue;
         }
+        if let Some((source, _)) = s.dependency
+            && options.get(source).is_none()
+        {
+            continue;
+        }
         let ids = if !matches!(s.link, Link::BelongsTo) {
             s.existing::<R>(db, row.try_get("id")?).await?
         } else {
@@ -759,6 +893,9 @@ pub(super) fn metadata<R: Resource>(access: &FieldAccess) -> Result<Vec<Value>, 
                 field["thumbnail"] = json!(true);
             }
             field["upload"] = json!(access.media_upload && !access.readonly.contains(s.name));
+        }
+        if let Some((source, _)) = s.dependency {
+            field["depends_on"] = json!(source);
         }
         fields.push(field);
     }

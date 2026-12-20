@@ -621,7 +621,12 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         submitTo.current='return'
         flow.current?.reveal(errorFields[0]?.name[0])
         if(errorFields.length)requestAnimationFrame(()=>form.scrollToField(errorFields[0].name,{block:'center',focus:true}))
-    }} onValuesChange={()=>{markEdited(true)}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
+    }} onValuesChange={changed=>{
+        markEdited(true)
+        for(const item of schema.selects??[])if(item.writable&&item.depends_on&&Object.hasOwn(changed,item.depends_on)){
+            form.setFieldValue(item.name,null)
+        }
+    }} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
         onFinish={values => {
             if(saving)return
             const next=submitTo.current

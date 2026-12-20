@@ -6,7 +6,7 @@ import { editorText, moduleText, text, treeText } from './languages'
 type Choice = {id:number; label:string; has_children?:boolean}
 export type Related = Record<string, Choice[]>
 type Media = {base:string; policy?:(images:boolean)=>{accept?:string;hint:string;check:(file:File)=>void}; upload?:(file:File)=>Promise<number>}
-export type Relation = {thumbnail?:boolean; media?:'avatar'|'file'|'image'; upload?:boolean; name:string; label:string; many:boolean; tree?:boolean; filterable?:boolean; max:number; writable:boolean}
+export type Relation = {depends_on?:string; thumbnail?:boolean; media?:'avatar'|'file'|'image'; upload?:boolean; name:string; label:string; many:boolean; tree?:boolean; filterable?:boolean; max:number; writable:boolean}
 type Request = (path:string)=>Promise<{data:Choice[]; meta?:{total:number}}>
 
 
@@ -27,7 +27,8 @@ export function attachment(base:string,field:Relation,row:Choice) {
         src={src+'/thumbnail'} preview={{src}}/>
 }
 
-function Lookup({field, path, request, initial, value, onChange, id, media, filter=false}:{
+function Lookup({field, path, request, initial, value, onChange, id, media, filter=false,source}:{
+    source?:number
     media?:Media
     filter?:boolean
     field:Relation; path:string; request:Request; initial?:Choice[]
@@ -81,6 +82,7 @@ function Lookup({field, path, request, initial, value, onChange, id, media, filt
         const timer=setTimeout(async()=>{
             try {
                 const params=new URLSearchParams({page:String(page),per_page:table?'10':'20'})
+                if(source)params.set('source',String(source))
                 if(filter)params.set("filter","1")
                 if(parent!==undefined)params.set('parent',String(parent))
                 if(term.trim())params.set('search',term.trim())
@@ -102,7 +104,7 @@ function Lookup({field, path, request, initial, value, onChange, id, media, filt
             }
         },term&&page===1?250:0)
         return ()=>{active=false;clearTimeout(timer)}
-    },[open,table,term,page,path,request,attempt,parent])
+    },[open,table,term,page,path,request,attempt,parent,source])
     const input=useRef<HTMLInputElement>(null)
     const policy=field.upload&&field.media?media?.policy?.(field.media!=='file'):undefined
     async function upload(file:File){
@@ -216,8 +218,14 @@ export function Relations({fields,related,resource,request,mode,media}:{
         if(mode!=='create'&&!choices)return null
         if(mode==='view'||!field.writable)return choices&&<Descriptions key={field.name} column={1}
             items={[{key:field.name,label:field.label,children:choices.length?field.media&&media?<div style={{display:'flex',gap:8,flexWrap:'wrap',overflowWrap:'anywhere'}}>{choices.map(c=>attachment(media.base,field,c))}</div>:choices.map(c=><Tag key={c.id}>{c.label}</Tag>):'—'}]}/>
-        return <Form.Item name={field.name} label={field.label} key={field.name}>
-            <Lookup media={media} field={field} initial={choices} path={resource+'/options/'+field.name} request={request}/>
+        const input=(source?:number)=> <Form.Item name={field.name} label={field.label} key={field.name}>
+            {field.depends_on&&!source?<Select disabled/>:
+                <Lookup key={source} source={source} media={media} field={field} initial={choices} path={resource+'/options/'+field.name} request={request}/>}
         </Form.Item>
+        const key=field.depends_on
+        // 上级变化时卸载旧选择器，清理搜索、翻页、弹窗及未完成的请求。
+        return key?<Form.Item key={field.name} noStyle dependencies={[key]}>
+            {({getFieldValue})=>input(getFieldValue(key))}
+        </Form.Item>:input()
     })}</>
 }

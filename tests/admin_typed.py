@@ -31,6 +31,11 @@ def prepare():
     p='modules/blog/src/admin/resources/articles.rs'
     sub(p,'RANGE_FILTERS: &\'static [&\'static str] = &["id"]','RANGE_FILTERS: &\'static [&\'static str] = &["visited_on","id"]')
     sub(p,'&["title", "summary"]).columns(2)','&["title", "priority", "pieces", "summary"]).columns(2)')
+    sub(p,'&["category_id", "tag_ids"]','&["category_id","sub_id","tag_ids"]')
+    sub(p,'        openrust_admin::RelationSelect::new::<super::tags::Tags>(', """        openrust_admin::RelationSelect::new::<super::categories::Categories>(
+            "sub_id","下级分类","name",openrust_admin::Link::BelongsTo,
+        ).depends_on("category_id","parent_id"),
+        openrust_admin::RelationSelect::new::<super::tags::Tags>(""")
     sub(p,'&["title"];','&["title","priority"];')
     sub(p,'    const ACTIONS:', """    const QUEUED_ACTIONS: &'static [&'static str]=&["annotate"];
     const ACTIONS:""")
@@ -105,6 +110,7 @@ def prepare():
                     table.text("formats").nullable();
                     table.string("glyph",30).nullable();
                     table.string("catalog",30).nullable();
+                    table.unsigned_big_integer("sub_id").nullable();
                     table.string("origin_code",32).nullable();
                     table.string("password",255).nullable();
                     table.string("cellphone",16).nullable();
@@ -134,6 +140,84 @@ def prepare():
                     table.string("until_time",8).nullable();
                     table.boolean("verified").default(false);
                     table.string("proof",60).nullable();''')
+
+
+def dependent(binary,host):
+    root,env,sql,_=host
+    with replica(binary,root,env) as port, sync_playwright() as pw:
+        api=Client(port,'admin','/api')
+        def category(name,parent_id=0):
+            return api.call('blog-categories','POST',dict(name=name,parent_id=parent_id),201)['data']['id']
+        a,b=category('Library'),category('Garden')
+        a1,a2,b1=category('Alpha',a),category('Beta',a),category('Basil',b)
+        path='blog-articles'
+        opts=path+'/options/sub_id'
+        api.call(opts,expected=422)
+        api.call(opts+'?source=0',expected=422)
+        api.call(opts+'?source=999999',expected=404)
+        api.call(opts+f'?source={a}&parent=0',expected=422)
+        api.call(path+f'/options/category_id?source={a}',expected=422)
+        def choices(key,query=''):
+            return {v['id'] for v in api.call(opts+f'?source={key}'+query)['data']}
+        assert choices(a)=={a1,a2}
+        assert choices(a,'&search=B')=={a2}
+        assert not choices(a,f'&id={b1}')
+        assert choices(b)=={b1}
+        data=dict(title='Dependent',content='Article',formats=['pdf'],sub_id=a1)
+        api.call(path,'POST',data,422)
+        api.call(path,'POST',dict(data,category_id=b),422)
+        key=api.call(path,'POST',dict(data,category_id=a),201)['data']['id']
+        endpoint=f'{path}/{key}'
+        def read():
+            row=api.call(endpoint)['data']
+            return row['category_id'],row['sub_id'],row['revision']
+        def patch(revision,expected=200,**data):
+            api.call(endpoint,'PATCH',dict(data,versions={str(key):revision}),expected)
+        patch(1,422,category_id=b)
+        patch(1,422,category_id=None)
+        patch(1,422,sub_id=b1)
+        assert read()==(a,a1,1)
+        patch(1,sub_id=a2)
+        patch(2,category_id=b,sub_id=b1)
+        assert read()==(b,b1,3)
+        patch(3,category_id=None,sub_id=None)
+        assert read()==(None,None,4)
+        choices_row=next(item for item in api.call('schemas/'+path)['data']['selects'] if item['name']=='sub_id')
+        assert choices_row['depends_on']=='category_id' and not choices_row['tree']
+        print('Dependent options, scoped search and locked one-sided PATCH PASS',flush=True)
+        browser=pw.chromium.launch()
+        try:
+            page=browser.new_page(locale='en-US',viewport=dict(width=390,height=844))
+            page.set_default_timeout(7000)
+            base=f'http://localhost:{port}/admin'
+            page.goto(base+'?locale=en')
+            page.locator('[autocomplete=username]').fill('admin@example.test')
+            page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
+            page.keyboard.press('Enter')
+            expect(page.locator('.last-login a').first).to_be_visible()
+            page.goto(base+f'/blog-articles?locale=en&edit={key}')
+            child=page.locator('#sub_id')
+            expect(child).to_be_disabled()
+            def choose(field,name):
+                page.locator('#'+field).click()
+                page.locator('.ant-select-item-option:visible').filter(has_text=name).click()
+            choose('category_id','Library')
+            expect(child).to_be_enabled()
+            choose('sub_id','Alpha')
+            box=page.locator('.relation-lookup:has(#sub_id)')
+            expect(box).to_contain_text('Alpha')
+            choose('category_id','Garden')
+            expect(box).not_to_contain_text('Alpha')
+            with page.expect_response(lambda r:f'options/sub_id?' in r.url and f'source={b}' in r.url) as candidates:
+                choose('sub_id','Basil')
+            assert [item['id'] for item in candidates.value.json()['data']]==[b1]
+            with page.expect_response('**/'+endpoint) as result:
+                page.locator('.editor-actions button[type=submit]').click()
+            assert result.value.status==200,result.value.text()
+            assert read()==(b,b1,5)
+            print('Mobile dependent selection, reset, reload and save PASS',flush=True)
+        finally:
+            browser.close()
 
 
 def batches(binary,host,kind):
@@ -251,6 +335,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check(binary,host,['admin','blog','forum'],{},extra_fields={'blog':{'formats':['pdf']}})
     root,env,sql,_=host
     spec=json.loads(subprocess.check_output([binary,'artisan','admin:openapi'],cwd=root,env=env))
+    if '--dependent' in sys.argv:
+        params=spec['paths']['/blog-articles/options/sub_id']['get']['parameters']
+        assert any(p['name']=='source' and p['required'] and p['x-admin-depends-on']=='category_id' for p in params)
+        dependent(binary,host)
+        sys.exit(0)
     if '--batches' in sys.argv:
         path='/blog-articles/bulk/annotate/batches'
         assert '202' in spec['paths'][path]['post']['responses']

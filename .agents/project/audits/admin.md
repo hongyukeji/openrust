@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 远程选择器联动 {#dependent-options}
+
+- 04.02，基线 `5d438ea04`。参考 [Form 依赖刷新](https://ant.design/components/form/) 和 [动态表单](https://filamentphp.com/docs/5.x/forms/overview)，复用资源授权、远程选项和写事务。`RelationSelect::depends_on("category_id","parent_id")` 只允许已登记的上级单选与候选的公开整数列。OpenAPI 描述必传的 `source` 与 `x-admin-depends-on`。表单变更上级时清空下级并重建候选控件。
+- 经构建守卫在隔离源码执行 `tests/admin_typed.py --prepare`、`cargo build --locked --features admin,blog,forum`、`tests/admin_typed.py <制品> <驱动> --dependent`。SQLite 直跑，MySQL 8.4.13 和 PostgreSQL 18.7 分别经 `tests/mysql_acceptance.py --` 和 `tests/postgres_acceptance.py --`。核对缺少上级、跨父级按编号查找、提交不匹配组合、单侧 PATCH 与清空下级，390 像素 Chromium 完成切换、重载与保存。三库再跑不带 `--dependent` 的表单回归。
+- 还原临时夹具后重新构建 UI 与 `--features blog,forum` 纯 API。`tests/admin_databases.py --require-modules` 三库、`tests/admin_relations.py --api-binary` 双进程和 TypeScript、`tests/admin_install.py` SQLite 均通过。包测试全功能 62 通过 3 忽略，最小 49 通过 2 忽略。全仓 `--final-checks`、前端类型与构建、文档两基址各 6945 条链接通过。命令退出 0，日志 `target/tmp/admin-relations/{b90-*,fixture90,depends90-*,typed90-*,combined90,pure90,db90-*,install90,dual90,ui90,docs90}.log`。
+- 当前为一级联动，下级不提供独立列表筛选。未验证多级联动、跨组织授权或原生手机浏览器。
+
 ## 2026-12-20 批量动作异步执行与回执 {#action-batches}
 
 - 04.03，基线 `ee94a7e22`。对照固定版 [batch.rs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/batch.rs)、[队列测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/queue_batches.rs) 和 [队列文档](https://laravel.com/rust/docs/queues)。Admin 的资源动作是本项目扩展，使用现有 `Bus::batch`、`Queue`、`Gate` 和同一资源事务。每批一个任务，最多 100 条记录，不建新表。只有具备版本列且显式登记 `QUEUED_ACTIONS` 的批量动作提供入口，不支持 `EDIT_ACTIONS`。页面保留同步入口。
