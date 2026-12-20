@@ -18,7 +18,7 @@
 
 ## 常用命令与验收
 
-构建及验收统一从仓库根通过[构建守卫](.agents/project/conventions.md#构建产物管理)运行。同一任务沿用稳定、独占的工作流名和缓存，用 `--source` 选择已准备好的隔离源码。以下示例分别用于日常包检查、交付前全仓检查和自定义命令。原生 Windows 用 `py -3 -B` 和 `artisan.bat`。
+构建及验收统一从仓库根通过[构建守卫](.agents/project/conventions.md#构建产物管理)运行。同一任务沿用稳定、独占的工作流名和缓存，用 `--source` 选择已准备好的隔离源码。新缓存默认精简开发和测试调试信息。以下示例分别用于日常包检查、交付前全仓检查和自定义命令。原生 Windows 用 `py -3 -B` 和 `artisan.bat`。
 
 ```sh
 python3 -B tests/build_guard.py --workflow app-routes --source target/tmp/app-routes/src --package openrust --test welcome
@@ -26,6 +26,7 @@ python3 -B tests/build_guard.py --workflow app-routes --source target/tmp/app-ro
 python3 -B tests/build_guard.py --workflow app-routes --source target/tmp/app-routes/src -- ./artisan route:list
 ```
 
+- 开发中定向重跑可给 `--package` 加 `--test-only`。同一制品复用到多库和浏览器验收，按功能组合集中构建。一次性副本用 `--disposable` 并在子命令的 `TMPDIR` 内创建，结束自动回收。跨步骤源码、缓存和日志放在其外。交付前仍需完整验收。
 - 启动用 `cargo run --locked`，查看命令用 `./artisan list`。引导安装用 `./artisan install:init`，完整安装用 `./artisan install:full`。安装会修改应用，在隔离源码中验收。
 - Rust 改动按[验收清单](.agents/project/conventions.md#验收清单)先验证受影响的包、测试及消费者，交付前在最终源码上执行全仓格式与严格 Clippy。另验真实 HTTP、Artisan 或 Worker 入口及失败路径、公开契约和相关 feature 组合，记录实测与未验范围。
 - 临时目录、隔离快照、日志及构建产物限于根 `target/tmp/`。子进程继承项目内 `TMPDIR`，Cargo 使用独占 `CARGO_TARGET_DIR`。已有外部产物待安全停用后同盘迁入，禁止复制整份缓存或借外部软链继续写入。

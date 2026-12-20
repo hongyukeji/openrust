@@ -13,7 +13,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from build_guard import Project, STOP_BYTES, launch, run, main, signal_group, lock_file
+from build_guard import Project, STOP_BYTES, build_environment, launch, run, main, signal_group, lock_file
 from init_full_acceptance import run_artisan
 
 
@@ -219,6 +219,56 @@ class BuildGuardTest(unittest.TestCase):
         with patch('build_guard.subprocess.check_output', return_value=listing), patch('build_guard.subprocess.run', return_value=cwd):
             self.assertEqual(Project(self.root).active_builds(), [123])
 
+    def test_debug_defaults_follow_new_cache_and_respect_explicit_profiles(self):
+        fresh = self.root / 'fresh'
+        fresh.mkdir()
+        dev, test = 'CARGO_PROFILE_DEV_DEBUG', 'CARGO_PROFILE_TEST_DEBUG'
+        with patch.dict(os.environ, {}, clear=True):
+            old = build_environment(self.profile.parent)
+            self.assertNotIn(dev, old)
+            self.assertNotIn(test, old)
+            self.assertEqual(build_environment(fresh)[dev], '0')
+            (fresh / 'debug').mkdir()
+            self.assertEqual(build_environment(fresh)[test], '0')
+            os.environ[dev] = '2'
+            self.assertEqual(build_environment(fresh)[test], '2')
+            os.environ[test] = '1'
+            env = build_environment(fresh)
+            self.assertEqual((env[dev], env[test]), ('2', '1'))
+            self.assertNotIn('CARGO_INCREMENTAL', env)
+            self.assertNotIn('CARGO_PROFILE_RELEASE_DEBUG', env)
+
+    def test_disposable_copies_clean_on_success_and_failure_without_touching_neighbors(self):
+        with self.project.test_scratch(self.root / 'target/tmp/workflow') as scratch:
+            neighbor = scratch / 'keep.log'
+            neighbor.write_text('keep')
+        for code in (0, 7):
+            command = self.command(
+                'import os,sys; from pathlib import Path; '
+                'root=Path(os.environ["TMPDIR"]); assert root.name.startswith("run-"); '
+                '(root/"copy").mkdir(); (root/"copy/Cargo.toml").touch(); '
+                f'raise SystemExit({code})')
+            self.assertEqual(run(self.project, command, self.env, temporary=scratch.parent,
+                                 disposable=True), code)
+            self.assertFalse(list(scratch.glob('run-*')))
+            self.assertEqual(neighbor.read_text(), 'keep')
+            self.assertTrue(self.artifact.exists())
+
+    @unittest.skipIf(os.name == 'nt', 'Windows 使用 Job Object 回收进程树')
+    def test_disposable_keeps_active_copy(self):
+        parent = self.root / 'target/tmp/workflow'
+        with patch('build_guard.group_has_live_processes', return_value=True):
+            self.assertEqual(run(self.project, self.command('pass'), self.env,
+                                 temporary=parent, disposable=True), 75)
+        self.assertEqual(len(list((parent / 'test-output').glob('run-*'))), 1)
+
+    def test_disposable_refuses_nested_cargo_cache(self):
+        parent = self.root / 'target/tmp/workflow'
+        command = self.command('import os; from pathlib import Path; (Path(os.environ["TMPDIR"])/".cargo-lock").touch()')
+        with self.assertRaisesRegex(RuntimeError, 'Cargo'):
+            run(self.project, command, self.env, temporary=parent, disposable=True)
+        self.assertEqual(len(list((parent / 'test-output').glob('run-*/.cargo-lock'))), 1)
+
     def test_normal_and_failed_runs_preserve_reusable_cache(self):
         for code in [0, 7]:
             result = run(self.project, self.command(f'raise SystemExit({code})'), self.env, interval=.01)
@@ -266,6 +316,18 @@ class BuildGuardTest(unittest.TestCase):
         result = run(self.project, self.command(script), self.env,
                      cancelled=lambda: signal.SIGTERM if marker.exists() else None, interval=.01)
         self.assertEqual(result, 128 + signal.SIGTERM)
+        self.assertTrue(self.artifact.exists())
+
+    def test_cancel_removes_only_disposable_copy(self):
+        parent = self.root / 'target/tmp/workflow'
+        ready = self.root / 'ready'
+        command = self.command('import os,time; from pathlib import Path; '
+                               '(Path(os.environ["TMPDIR"])/"copy").mkdir(); '
+                               'Path("ready").touch(); time.sleep(30)')
+        code = run(self.project, command, self.env, temporary=parent, disposable=True,
+                   cancelled=lambda: signal.SIGTERM if ready.exists() else None, interval=.01)
+        self.assertEqual(code, 128 + signal.SIGTERM)
+        self.assertFalse(list((parent / 'test-output').glob('run-*')))
         self.assertTrue(self.artifact.exists())
 
     def test_cli_sets_project_tmp_and_target_and_preserves_toolchain_selection(self):
@@ -325,6 +387,15 @@ class BuildGuardTest(unittest.TestCase):
         status, commands, _ = self.preset('--package', 'demo', '--all-features', results=(0, 101))
         self.assertEqual(status, 101)
         self.assertEqual(commands[1], ['cargo', 'test', '--locked', '-p', 'demo', '--all-features'])
+
+    def test_targeted_rerun_keeps_flags_and_failure(self):
+        status, commands, _ = self.preset('--package', 'demo', '--test-only', '--test', 'api',
+                                          '--no-default-features', results=(101,))
+        self.assertEqual(status, 101)
+        self.assertEqual(commands, [['cargo', 'test', '--locked', '-p', 'demo',
+                                     '--no-default-features', '--test', 'api']])
+        with self.assertRaises(SystemExit):
+            self.preset('--final-checks', '--test-only')
 
     def test_final_checks_never_narrow_workspace_or_mask_failure(self):
         status, commands, _ = self.preset('--final-checks')

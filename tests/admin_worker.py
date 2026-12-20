@@ -36,7 +36,11 @@ async fn send() {openrust_admin::AdminRecipient(1).notify(&Ready).await.unwrap()
 
 
 def run():
-    root = Path(tempfile.mkdtemp(dir=os.environ['TMPDIR'])).resolve()
+    with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        verify(Path(directory).resolve())
+
+
+def verify(root):
     assert root.is_relative_to(Path.cwd() / 'target/tmp')
     with subprocess.Popen(['git', 'archive', 'HEAD'], stdout=subprocess.PIPE) as archive:
         with tarfile.open(fileobj=archive.stdout, mode='r|') as source:

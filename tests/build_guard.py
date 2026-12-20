@@ -11,6 +11,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
@@ -309,12 +310,30 @@ def launch(command, env, cwd, **stdio):
         yield child, lambda signum: stop(child, signum)
 
 
-def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporary=None, cwd=None):
+def build_environment(target):
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_BUILD_BUILD_DIR=str(target))
+    # 仅新缓存默认精简符号。已有工作流中途切换 profile 会重编整个依赖树。
+    marker = target / '.openrust-lean-debug'
+    if not any(target.iterdir()):
+        marker.touch(exist_ok=True)
+    if marker.is_file():
+        env.setdefault('CARGO_PROFILE_DEV_DEBUG', '0')
+        env.setdefault('CARGO_PROFILE_TEST_DEBUG', env['CARGO_PROFILE_DEV_DEBUG'])
+    return env
+
+
+def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporary=None, cwd=None,
+        disposable=False):
     if project.free() <= STOP_BYTES:
         project.cleanup()
     triggered = False
     scratch_context = nullcontext() if temporary is None else project.test_scratch(temporary)
     with scratch_context as scratch:
+        if disposable:
+            if scratch is None:
+                raise ValueError('一次性副本必须使用带锁的验收临时目录')
+            scratch = Path(tempfile.mkdtemp(dir=scratch, prefix='run-'))
+            identity = scratch.stat()
         if scratch is not None:
             env = dict(env, TMPDIR=str(scratch))
             if os.name == 'nt':
@@ -335,6 +354,17 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
                 except subprocess.TimeoutExpired:
                     pass
             code = child.wait()
+        # 仅回收本次创建的临时树，不能按目录时间推测其他验收是否结束。
+        if disposable:
+            if os.name != 'nt' and group_has_live_processes(child.pid):
+                print(f'仍有子进程，保留临时目录 {scratch}', file=sys.stderr)
+                if not code:
+                    code = 75
+            elif scratch.exists():
+                if (scratch.resolve() != scratch or not os.path.samestat(identity, scratch.stat())
+                        or next(target_entries(scratch, CARGO_LOCKS), None) is not None):
+                    raise RuntimeError(f'临时目录归属变化或包含 Cargo 锁，保留 {scratch}')
+                shutil.rmtree(scratch)
     # Windows Job 中的后代须先退出，之后才能核对构建占用和获取锁。
     if triggered or project.free() <= STOP_BYTES:
         project.cleanup(wait_for_exit=triggered)
@@ -344,6 +374,8 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
 
 
 def checks(parser, args):
+    if args.test_only and not args.package:
+        parser.error('--test-only 仅用于开发中的 --package 测试')
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if args.command and (args.package or args.final_checks):
         parser.error('自定义命令不能与预设检查混用')
@@ -368,10 +400,10 @@ def checks(parser, args):
     if args.no_default_features:
         scope.append('--no-default-features')
     tests = ['--test', args.test] if args.test else []
-    return [
-        ('clippy', ['cargo', 'clippy', *scope, '--all-targets', '--', '-D', 'warnings']),
-        ('test', ['cargo', 'test', *scope, *tests]),
-    ]
+    test = ('test', ['cargo', 'test', *scope, *tests])
+    if args.test_only:
+        return [test]
+    return [('clippy', ['cargo', 'clippy', *scope, '--all-targets', '--', '-D', 'warnings']), test]
 
 
 def main():
@@ -379,6 +411,8 @@ def main():
     parser.add_argument('--workflow', required=True)
     parser.add_argument('--target-dir')
     parser.add_argument('--tmp-dir')
+    parser.add_argument('--disposable', action='store_true', help='每阶段使用独立 TMPDIR，进程退出后回收其中的一次性副本')
+    parser.add_argument('--test-only', action='store_true', help='开发中只重跑包测试，交付前仍须严格检查')
     parser.add_argument('--source', help='隔离源码目录，切换快照仍复用同一工作流缓存')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--package', help='日常检查指定包的严格 Clippy 和测试')
@@ -405,7 +439,7 @@ def main():
     temporary = project.local(args.tmp_dir or base / 'tmp')
     target.mkdir(parents=True, exist_ok=True)
     temporary.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_BUILD_BUILD_DIR=str(target))
+    env = build_environment(target)
     received = None
 
     def cancel(signum, _frame):
@@ -423,7 +457,8 @@ def main():
             started = time.monotonic()
             if args.source:
                 print(f'[{args.workflow}] {stage} 开始，缓存目录 {target}', file=sys.stderr, flush=True)
-            code = run(project, command, env, lambda: received, temporary=temporary, cwd=cwd)
+            code = run(project, command, env, lambda: received, temporary=temporary, cwd=cwd,
+                       disposable=args.disposable)
             if args.source:
                 print(f'[{args.workflow}] {stage} 耗时 {time.monotonic() - started:.2f}s，退出码 {code}',
                       file=sys.stderr, flush=True)
