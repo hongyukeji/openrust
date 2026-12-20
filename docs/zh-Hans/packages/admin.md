@@ -656,6 +656,10 @@ openrust_admin::register_settings!(SiteSettings);
 
 例如，当前版本为 3，在列表点“恢复草稿”，填写来源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 发送 `{"source_revision":1,"versions":{"7":3}}`。恢复成功生成第 4 版，保留第 2、3 版，作者不变。来源必须是本文章已保存的更早版本。当前版本过期返回 409。给角色同时授予 `blog.article.restore` 和 `blog.article.update`，并允许编辑整张表单。已有角色要单独核对新增的动作权限。
 
+作者需要完整表单编辑权限、`blog.article.update` 和 `blog.article.submit`。保存后向 `POST /blog-articles/7/actions/submit` 提交 `{"versions":{"7":3}}`，送审正文保存在当次修订中。待审期间不能改稿、恢复历史或删除。
+
+向审核人授予 `blog.review.view_any`、`blog.review.view` 和 `blog.review.reject`。通过 `GET /blog-reviews` 和 `GET /blog-reviews/81` 查看送审记录，作者不能审核自己的稿件。退回时向 `POST /blog-reviews/81/actions/reject` 发送 `{"versions":{"81":1},"reason":"请复核末段"}`，使用审核记录编号和 `review_version`。批量退回用 `POST /blog-reviews/bulk/reject`，另传 `ids` 和所有对应版本，任一项失败则整批回滚。作者在草稿详情查看退回原因，修改并保存后才能重提。
+
 每次打开动作表单，都按新增记录和子项的规则填入初值。`.initial_option("local")` 选中可用选项，`.checkbox()` 初始为 `false`。取消后不会保留刚才的输入。`.only_when_required()` 隐藏已填写的字段时，提交值变为 `null`。直接调用 API 要自行传入必填参数，包括必填复选框的 `false`。
 
 二次开发时，将改写完整表单的动作名列入 `Resource::EDIT_ACTIONS`。除了动作授权，框架还会核对更新权限、更新范围和可写表单字段的读写授权。动作内仍由模块负责业务校验和修订写入。动作及其参数使用模块翻译前缀下的 `actions.restore.label` 和 `actions.restore.fields.source_revision`。

@@ -21,6 +21,9 @@
         "fields": {
           "source_revision": "來源版本"
         }
+      },
+      "submit": {
+        "label": "提交審核"
       }
     },
     "references": {
@@ -58,6 +61,38 @@
       "id": "ID",
       "revision": "版本",
       "name": "名稱"
+    }
+  },
+  "reviews": {
+    "label": "文章審核",
+    "fields": {
+      "id": "編號",
+      "article_id": "文章編號",
+      "revision": "送審版本",
+      "review_version": "審核版本",
+      "editor_id": "送審人",
+      "title": "標題",
+      "summary": "摘要",
+      "content": "正文",
+      "saved_at": "送審時間",
+      "review_state": "審核狀態",
+      "review_reason": "退回原因",
+      "reviewer_id": "審核人",
+      "reviewed_at": "審核時間"
+    },
+    "options": {
+      "review_state": {
+        "pending": "待審核",
+        "rejected": "已退回"
+      }
+    },
+    "actions": {
+      "reject": {
+        "label": "退回修改",
+        "fields": {
+          "reason": "退回原因"
+        }
+      }
     }
   }
 }

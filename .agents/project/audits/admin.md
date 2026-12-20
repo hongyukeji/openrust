@@ -4,6 +4,11 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 双作者送审、编辑退回与重提 {#blog-submission}
+
+- B01、B02，基线 `c83a29a12`。参考 [Statamic 内容修订](https://statamic.dev/content-modeling/revisions)、[Filament 动作](https://filamentphp.com/docs/5.x/actions/overview) 和 [Spatie 模型状态](https://github.com/spatie/laravel-model-states)。复用文章修订表、资源动作、声明式状态、范围与版本锁。博客模块为送审修订记录审核状态、原因、审核者和独立审核版本，新增有索引和回滚的迁移。未送审的修订不向编辑开放，送审者不能自审。审核中心只允许授权动作，文章处于待审状态时不接受修改、恢复或删除。
+- `tests/tooling/build_guard.py` 在隔离源码编译 `admin,blog,forum`、`blog,forum` 和 `blog`，运行 `modules/blog/tests/reviews.py <制品> <sqlite|mysql|pgsql> [--browser]`。完整和纯 API 两种组合各在 SQLite、MySQL、PostgreSQL 的独立临时库跑通，生产站点和真实账号未验。单开 Blog 的 SQLite 通过。验证倒序回滚、插入旧草稿、`module:migrate Blog`、重跑、旧草稿不送审、OpenAPI 路径参数与只读详情、并发实例下拒绝自审、撤权、拒绝非法原因、批量中某条不可见或版本冲突则整批回滚。完整组合三库均实测 390 宽提交、1440 宽退回、作者读取反馈。复跑已有字段权限测试后，送审加入 `EDIT_ACTIONS`，受限角色无法通过动作提交完整正文，权限不完整返回 403 且版本不变。菜单目录仍需独立的菜单管理权限。`tests/admin/databases.py --require-modules` 三库、`tests/admin/install.py --module blog --module forum --browser --create-admin --database-sessions --database-queue`、`tests/admin/relations.py --api-binary`、`--package module-blog`、`--final-checks` 与前端构建都退出 0。三语文档和两种基路径浏览器检查通过。下批仍需验证发布、定时改期、撤稿、公开投影、关联快照、通知和审计。
+
 ## 2026-12-20 限定资源删除入口 {#deletable}
 
 - R4 前置。基线 `be3dfd5e6`。审核与版主动作需要独立授权；此前即使没有表单，资源仍会生成 DELETE。复用 `Resource` 和统一权限目录，`DELETABLE` 默认开启，关闭时不注册删除路由和权限、不向 Schema、数据范围统计或 OpenAPI 声明删除。与 `DELETED_AT` 冲突即拒绝注册，保留删除名称保护。

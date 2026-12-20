@@ -459,7 +459,10 @@ def run(root, args, *, manage=False):
                 fields = {f['name']:f for f in schema['fields']}
                 assert fields['title']['label'] == title, (locale, fields['title'])
                 if module == 'blog':
-                    restore, = schema['custom']
+                    restore, submit = schema['custom']
+                    assert [restore['name'], submit['name']]==['restore','submit']
+                    assert submit['label']=={'en':'Submit for review','zh-Hans':'提交审核','zh-Hant':'提交審核'}[locale]
+                    assert not submit['bulk']
                     assert restore['label']=={'en':'Restore draft','zh-Hans':'恢复草稿','zh-Hant':'還原草稿'}[locale],restore
                     assert restore['icon']=='history' and restore['on_edit'] is True
                     assert {'en':'references stay unchanged','zh-Hans':'参考资料保持不变','zh-Hant':'參考資料保持不變'}[locale] in restore['confirmation']

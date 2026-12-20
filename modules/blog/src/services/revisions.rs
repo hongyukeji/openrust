@@ -24,10 +24,26 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
     if items.is_empty() {
         return Ok(Vec::new());
     }
-    Ok(vec![Block::Timeline {
+    let mut blocks = vec![Block::Timeline {
         title: Lang::get("blog::admin.articles.history", &Default::default(), None)?,
         items,
-    }])
+    }];
+    if let Some(row) = revisions::last_review(id).await? {
+        let reviewed = row.try_get::<i64>("revision")?;
+        let state = row.try_get::<String>("review_state")?;
+        let title = Lang::get(
+            &format!("blog::admin.reviews.options.review_state.{state}"),
+            &Default::default(),
+            None,
+        )?;
+        blocks.push(Block::Text {
+            title: format!("#{reviewed} · {title}"),
+            body: row
+                .try_get::<Option<String>>("review_reason")?
+                .unwrap_or_default(),
+        });
+    }
+    Ok(blocks)
 }
 
 async fn capture(id: i64, actor: &Value, source: Option<i64>) -> Result<(), HttpError> {
@@ -45,7 +61,7 @@ async fn capture(id: i64, actor: &Value, source: Option<i64>) -> Result<(), Http
 
 pub(crate) async fn save(change: &Change) -> Result<(), HttpError> {
     // 恢复动作在处理器内记录了来源版本，不能在通用回调再次追加修订。
-    if matches!(change.operation, Operation::Action("restore")) {
+    if matches!(change.operation, Operation::Action("restore" | "submit")) {
         return Ok(());
     }
     if matches!(change.operation, Operation::Delete | Operation::ForceDelete) {
@@ -80,4 +96,34 @@ pub(crate) async fn restore(
         .ok_or_else(|| openrust::abort(404))?;
     query.update(values).await?;
     capture(input.id, &input.actor, Some(source)).await
+}
+
+// 锁定文章后再查最近送审记录，禁止用编辑、历史恢复或删除改变待审内容。
+pub(crate) async fn ensure_editable(id: i64) -> Result<(), HttpError> {
+    if let Some(row) = revisions::last_review(id).await?
+        && row.try_get::<String>("review_state")? == "pending"
+    {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn submit(query: Builder<'static>, input: ActionInput) -> Result<(), HttpError> {
+    let revision = query
+        .select(["revision"])
+        .first_row()
+        .await?
+        .ok_or_else(|| openrust::abort(404))?
+        .try_get::<i64>("revision")?;
+    // 退回后须先保存改稿。动作已预增版本，失败时连同预增一起回滚。
+    if let Some(last) = revisions::last_review(input.id).await?
+        && last.try_get::<i64>("revision")? >= revision - 1
+    {
+        return Err(openrust::abort(409).into());
+    }
+    capture(input.id, &input.actor, None).await?;
+    if !revisions::submit(input.id, revision).await? {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
 }

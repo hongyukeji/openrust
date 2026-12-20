@@ -716,7 +716,8 @@ def check_draft_history(client, peer, sql):
     sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'admin.audit.view')")
     for ability in ['blog.article.update','blog.article.restore']:
         sql(f"DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='{ability}'")
-        assert not peer.call('schemas/blog-articles')['data']['custom']
+        names = [item['name'] for item in peer.call('schemas/blog-articles')['data']['custom']]
+        assert names==([] if ability=='blog.article.update' else ['submit']), names
         peer.call(action,'POST',restore(2),403)
         sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES({role},'{ability}')")
     race_updates(client,peer,action,[restore(2),restore(2)],200,'POST')
@@ -826,9 +827,13 @@ def check_summary_fields(client,peer,sql):
         peer.call(link,'PATCH',dict(title='Changed title',versions={str(record):1}))
         assert client.call(link)['data']['summary']==values['summary']
         assert not schema()['custom']
+        peer.call(link+'/actions/submit','POST',dict(versions={str(record):2}),403)
+        assert peer.call(link)['data']['revision']==2
         peer.call(link+'/actions/restore','POST',dict(versions={str(record):2},source_revision=1),403)
         revoke(read);restore(write)
         assert not schema()['custom']
+        peer.call(link+'/actions/submit','POST',dict(versions={str(record):2}),403)
+        assert peer.call(link)['data']['revision']==2
         peer.call(link+'/actions/restore','POST',dict(versions={str(record):2},source_revision=1),403)
         assert 'summary' not in schema()['grid'] and 'summary' not in schema()['form']['properties']
         assert 'summary' not in peer.call(link)['data'] and 'summary' not in peer.call(resource)['data'][0]

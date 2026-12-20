@@ -31,14 +31,22 @@ impl Resource for Articles {
     const LABEL: &'static str = "博客草稿";
     const ABILITY: &'static str = "blog.article";
     const TRANSLATIONS: Option<&'static str> = Some("blog::admin.articles");
-    const ACTIONS: &'static [Action] = &[Action {
-        name: "restore",
-        label: "恢复草稿",
-        fields: &[Field::new("source_revision", "来源版本")
-            .kind(FieldType::Integer)
-            .writable("required|integer|min:1")],
-        handle: |query, input| Box::pin(revisions::restore(query, input)),
-    }];
+    const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "restore",
+            label: "恢复草稿",
+            fields: &[Field::new("source_revision", "来源版本")
+                .kind(FieldType::Integer)
+                .writable("required|integer|min:1")],
+            handle: |query, input| Box::pin(revisions::restore(query, input)),
+        },
+        Action {
+            name: "submit",
+            label: "提交审核",
+            fields: &[],
+            handle: |query, input| Box::pin(revisions::submit(query, input)),
+        },
+    ];
     const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] =
         &[openrust_admin::ActionDisplay {
             action: "restore",
@@ -48,7 +56,7 @@ impl Resource for Articles {
             ),
             on_edit: true,
         }];
-    const EDIT_ACTIONS: &'static [&'static str] = &["restore"];
+    const EDIT_ACTIONS: &'static [&'static str] = &["restore", "submit"];
     const SELECTS: &'static [openrust_admin::RelationSelect] = &[
         openrust_admin::RelationSelect::new::<super::categories::Categories>(
             "category_id",
@@ -133,6 +141,26 @@ impl Resource for Articles {
     async fn record_blocks(_: &Value, record: &Value) -> Result<Vec<Block>, HttpError> {
         revisions::timeline(record).await
     }
+    async fn before_save(_: &Value, id: Option<i64>, _: &Value) -> Result<(), HttpError> {
+        if let Some(id) = id {
+            revisions::ensure_editable(id).await?;
+        }
+        Ok(())
+    }
+
+    async fn before_action(
+        _: &Value,
+        id: i64,
+        _: &'static str,
+        _: &Value,
+    ) -> Result<(), HttpError> {
+        revisions::ensure_editable(id).await
+    }
+
+    async fn before_delete(_: &Value, id: i64) -> Result<(), HttpError> {
+        revisions::ensure_editable(id).await
+    }
+
     async fn after_write(change: &Change) -> Result<(), HttpError> {
         revisions::save(change).await
     }

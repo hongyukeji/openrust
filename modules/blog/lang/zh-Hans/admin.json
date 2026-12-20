@@ -21,6 +21,9 @@
         "fields": {
           "source_revision": "来源版本"
         }
+      },
+      "submit": {
+        "label": "提交审核"
       }
     },
     "references": {
@@ -58,6 +61,38 @@
       "id": "ID",
       "revision": "版本",
       "name": "名称"
+    }
+  },
+  "reviews": {
+    "label": "文章审核",
+    "fields": {
+      "id": "编号",
+      "article_id": "文章编号",
+      "revision": "送审版本",
+      "review_version": "审核版本",
+      "editor_id": "送审人",
+      "title": "标题",
+      "summary": "摘要",
+      "content": "正文",
+      "saved_at": "送审时间",
+      "review_state": "审核状态",
+      "review_reason": "退回原因",
+      "reviewer_id": "审核人",
+      "reviewed_at": "审核时间"
+    },
+    "options": {
+      "review_state": {
+        "pending": "待审核",
+        "rejected": "已退回"
+      }
+    },
+    "actions": {
+      "reject": {
+        "label": "退回修改",
+        "fields": {
+          "reason": "退回原因"
+        }
+      }
     }
   }
 }

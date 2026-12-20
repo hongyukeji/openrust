@@ -656,6 +656,10 @@ openrust_admin::register_settings!(SiteSettings);
 
 例如，目前版本為 3，在清單點「還原草稿」，填寫來源版本 1。API 可向 `POST /blog-articles/7/actions/restore` 傳送 `{"source_revision":1,"versions":{"7":3}}`。還原成功產生第 4 版，保留第 2、3 版，作者不變。來源必須是本文章已儲存的更早版本。目前版本過期會傳回 409。請同時授予角色 `blog.article.restore` 和 `blog.article.update`，並允許編輯完整表單。既有角色需另行核對新增的操作權限。
 
+作者需要完整表單編輯權限、`blog.article.update` 和 `blog.article.submit`。儲存後向 `POST /blog-articles/7/actions/submit` 提交 `{"versions":{"7":3}}`，送審內文保存在當次修訂中。待審期間不能改稿、還原歷史或刪除。
+
+向審核人授予 `blog.review.view_any`、`blog.review.view` 和 `blog.review.reject`。透過 `GET /blog-reviews` 和 `GET /blog-reviews/81` 檢視送審記錄，作者不能審核自己的稿件。退回時向 `POST /blog-reviews/81/actions/reject` 傳送 `{"versions":{"81":1},"reason":"請複核末段"}`，使用審核記錄編號和 `review_version`。批次退回用 `POST /blog-reviews/bulk/reject`，另傳 `ids` 和所有對應版本，任一項失敗則整批回滾。作者在草稿詳情檢視退回原因，修改並儲存後才能重新送審。
+
 每次開啟動作表單，都按新增記錄與子項的規則填入初始值。`.initial_option("local")` 選取可用選項，`.checkbox()` 初始為 `false`。取消後不會保留剛才的輸入。`.only_when_required()` 隱藏已填寫的欄位時，送出的值變為 `null`。直接呼叫 API 要自行傳入必填參數，包括必填核取方塊的 `false`。
 
 開發模組時，將改寫完整表單的動作名稱列入 `Resource::EDIT_ACTIONS`。除了動作授權，框架還會核對更新權限、更新範圍和可寫表單欄位的讀寫授權。模組負責動作內的業務驗證和修訂寫入。動作及其參數使用模組翻譯前綴下的 `actions.restore.label` 和 `actions.restore.fields.source_revision`。

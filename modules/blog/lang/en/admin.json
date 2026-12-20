@@ -21,6 +21,9 @@
         "fields": {
           "source_revision": "Source revision"
         }
+      },
+      "submit": {
+        "label": "Submit for review"
       }
     },
     "references": {
@@ -58,6 +61,38 @@
       "id": "ID",
       "revision": "Revision",
       "name": "Name"
+    }
+  },
+  "reviews": {
+    "label": "Article reviews",
+    "fields": {
+      "id": "ID",
+      "article_id": "Article ID",
+      "revision": "Submitted revision",
+      "review_version": "Review version",
+      "editor_id": "Submitted by",
+      "title": "Title",
+      "summary": "Summary",
+      "content": "Body",
+      "saved_at": "Submitted at",
+      "review_state": "Review status",
+      "review_reason": "Reason for return",
+      "reviewer_id": "Reviewer",
+      "reviewed_at": "Reviewed at"
+    },
+    "options": {
+      "review_state": {
+        "pending": "Pending",
+        "rejected": "Returned"
+      }
+    },
+    "actions": {
+      "reject": {
+        "label": "Return for changes",
+        "fields": {
+          "reason": "Reason for return"
+        }
+      }
     }
   }
 }
