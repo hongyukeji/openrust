@@ -1191,6 +1191,10 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 先請求 `GET /session`，保留工作階段 Cookie，寫入請求將 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登入時依 `data.login` 進入宿主流程，匯出中不提供直接登入的 `POST /login` 和 `POST /login/code`。否則依 `login_methods` 選擇已啟用的方式。登入後使用更新的 Cookie 和權杖，透過 `GET /me` 讀取本人權限，透過 `POST /logout` 登出，成功回傳 204。每次請求仍由伺服器授權。
 
+私有附件先查 `GET /media/policy` 的副檔名與 KiB 上限，再透過 `POST /media` 的 multipart 欄位 `file` 上傳。用回傳的編號下載、檢視縮圖、裁切或產生暫時連結。保留簽章連結的原始查詢參數，存取時仍需登入和讀取權限。
+
+刪除仍被引用的附件回傳 409，清理完成回傳 204。若回傳 202，`data.pending` 列出待清理編號。可透過 `GET /media/cleanup` 複核，再向 `POST /media/cleanup` 提交 `{"ids":[42]}` 重試，每批接受 1～100 個不同編號。
+
 在前端專案中執行 `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts`，安裝 `openapi-fetch@0.17.0`。已登入的同源頁面可以用產生的型別查詢文章。將 `baseUrl` 換成匯出檔中的 `servers[0].url`。
 
 ```ts

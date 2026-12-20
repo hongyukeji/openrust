@@ -1191,6 +1191,10 @@ Worker 记录成功或失败后，提交人离开页面仍可从消息中心查�
 
 先请求 `GET /session`，保留会话 Cookie，写请求将 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登录时按 `data.login` 进入宿主流程，导出中不提供直登的 `POST /login` 和 `POST /login/code`。否则按 `login_methods` 选择已启用的方式。登录后使用更新的 Cookie 和令牌，通过 `GET /me` 读取本人权限，通过 `POST /logout` 退出，成功返回 204。每次请求仍由服务端授权。
 
+私有附件先查 `GET /media/policy` 的扩展名与 KiB 上限，再通过 `POST /media` 的 multipart 字段 `file` 上传。用返回的编号下载、查看缩略图、裁剪或生成临时链接。保留签名链接的原始查询参数，访问时仍需登录和读取权限。
+
+删除仍被引用的附件返回 409，清理完成返回 204。若返回 202，`data.pending` 列出待清理编号。可通过 `GET /media/cleanup` 复核，再向 `POST /media/cleanup` 提交 `{"ids":[42]}` 重试，每批接受 1～100 个不同编号。
+
 在前端项目中运行 `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts`，安装 `openapi-fetch@0.17.0`。已登录的同源页面可以用生成的类型查询文章。将 `baseUrl` 换成导出文件中的 `servers[0].url`。
 
 ```ts

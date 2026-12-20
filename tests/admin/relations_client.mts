@@ -91,6 +91,43 @@ const purged=await client.DELETE('/blog-articles/{record}/force',{params,body:{v
 if(!purged.response.ok)throw Error('永久删除失败')
 console.log('Admin typed relation and trash client PASS')
 
+// 按生成的 multipart 类型传文件名，序列化时附带对应的文件内容。
+const policy = (await client.GET('/media/policy')).data?.data
+if (!policy?.extensions.includes('png') || !policy.max_kib) throw Error('上传策略缺失')
+const source = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='), char => char.charCodeAt(0))
+const upload = await client.POST('/media', {
+    params: {header, query: {folder_id: 0}},
+    body: {file: 'typed-client.png'},
+    bodySerializer({file}) {
+        const form = new FormData()
+        form.set('file', new Blob([source], {type: 'image/png'}), file)
+        return form
+    },
+})
+if (!upload.data?.data.id) throw Error('附件上传失败 ' + upload.response.status)
+const media = {path:{record: upload.data.data.id}}
+const files = await client.GET('/media', {params: {query: {type: 'image', search: 'typed-client', usage: 'unused'}}})
+const found = files.data?.data.find(item => item.id === media.path.record)
+if (!found || found.bytes !== source.length || found.references.length || found.name !== 'typed-client.png') throw Error('附件列表异常')
+const original = await client.GET('/media/{record}', {params: media, parseAs: 'arrayBuffer'})
+const bytes = new Uint8Array(original.data ?? new ArrayBuffer(0))
+if (bytes.length !== source.length || !bytes.every((v,i) => v === source[i])) throw Error('附件内容不一致')
+const thumbnail = await client.GET('/media/{record}/thumbnail', {params: media, parseAs: 'arrayBuffer'})
+if (!thumbnail.data?.byteLength || thumbnail.response.headers.get('content-type') !== 'image/png') throw Error('缩略图缺失')
+const link = await client.POST('/media/{record}/link', {params:{...media, header},body:{minutes:5}})
+if (!link.data?.data.expires_at) throw Error('签名链接缺失')
+const query = new URL(link.data.data.url, 'http://localhost').searchParams
+const signed = await client.GET('/media/{record}/temporary', {params:{...media,query:{
+    signature:query.get('signature') ?? '', expires:Number(query.get('expires')),
+}},parseAs:'arrayBuffer'})
+if (signed.data?.byteLength !== source.length) throw Error('签名下载失败')
+const cropped = await client.POST('/media/{record}/crop',{params:{...media,header},body:{x:0,y:0,width:1,height:1}})
+if (!cropped.data?.data.id || cropped.data.data.id === media.path.record) throw Error('裁剪副本缺失')
+const del = await client.DELETE('/media',{params:{header},body:{ids:[media.path.record,cropped.data.data.id]}})
+if (del.response.status!==204 || (await client.GET('/media/cleanup')).data?.data.length!==0) throw Error('批量清理异常')
+if ((await client.GET('/media/{record}',{params:media,parseAs:'arrayBuffer'})).response.status!==404) throw Error('删除后仍能下载')
+console.log('Typed media policy, upload, list, download, thumbnail, signed link, crop and removal PASS')
+
 const invalidLogout = await client.POST('/logout', {params: {header: {'X-CSRF-TOKEN': 'invalid'}}})
 if (invalidLogout.response.status !== 403) throw Error('未拒绝错误令牌')
 const logout = await client.POST('/logout', {params: {header}})

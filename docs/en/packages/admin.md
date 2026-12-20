@@ -1210,6 +1210,10 @@ Run `./artisan admin:openapi > admin.json` to export registered resources, actio
 
 Read `GET /session` first. Keep the session cookie, then send `data.csrf_token` in `X-CSRF-TOKEN` for writes. If the host handles login, follow `data.login`. The export omits direct `POST /login` and `POST /login/code` routes in this mode. Otherwise use `login_methods` to choose an enabled method. After login, use the renewed cookie and token to fetch `GET /me` and call `POST /logout`. A successful logout returns 204. Check access on the server for every request.
 
+For private files, check `GET /media/policy` for allowed extensions and the KiB limit. Send a `file` part to `POST /media` with a multipart body. Use the returned ID for downloads, thumbnails, crops and temporary links. A signed link still requires a session and read access. Keep its original query parameters intact.
+
+Deletion returns 409 when a file is referenced, 204 after removal or 202 with `data.pending` if storage cleanup remains. Use `GET /media/cleanup` to review pending IDs and `POST /media/cleanup` with `{"ids":[42]}` to retry cleanup. A batch accepts 1–100 distinct IDs.
+
 In your frontend project, run `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts` and install `openapi-fetch@0.17.0`. A signed-in user on a same-origin page can query articles using the generated types. Set `baseUrl` to `servers[0].url` from the exported document.
 
 ```ts

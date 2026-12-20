@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 独立客户端私有文件 {#typed-media}
+
+- API.05，基线 `15d07a7e5`。从 `admin:openapi` 取得私有媒体策略、列表、上传、下载、缩略图、裁剪、链接、批量删除和待清理重试。复用既有上传、授权、签名和清理事务，下载不要求泄露实际存储路径。
+- 构建守卫中 `cargo build --locked --features admin,blog,forum` 和 `--features blog,forum` 退出 0。独立纯 API 进程及 `tests/admin/relations.py <ui> --api-binary <api>` 均由 Artisan 导出 OpenAPI、生成 TypeScript 并严格编译。`tests/admin/relations_client.mts` 经 HTTP 核对上传策略、multipart、筛选、下载逐字节相等、缩略图、签名链接、裁剪副本、批量删除 204、待清理列表清空和原件 404。`--package openrust-admin` 61 通过，3 个手动预览忽略，`--final-checks` 格式与严格 Clippy、三语站点两种基路径均通过，详见 `target/tmp/admin-relations/*118*.log`。
+- 本轮使用独立本地磁盘，未请求外部 S3。真实故障后的重试不由类型生成证明。
+
 ## 2026-12-20 独立客户端会话与权限 {#typed-session}
 
 - API.02、API.05，基线 `7f0a0e4dc`。参照 [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0.html#security-scheme-object) 和 [openapi-fetch](https://openapi-ts.dev/openapi-fetch/)，复用原有导出器和测试客户端。Cookie 名跟随 `session.cookie`。访客可获取会话；宿主接管时不导出内置密码及验证码登录路径。`GET /me` 的权限清单由当前用户授权生成。
