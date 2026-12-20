@@ -168,3 +168,55 @@ async fn notifications_are_built_in_and_scoped_to_the_recipient() {
         .unwrap();
     assert_eq!(unread, 2, "其他接收者和同编号宿主账号的消息仍应未读");
 }
+
+#[cfg(feature = "activitylog")]
+#[tokio::test]
+async fn login_alerts_compare_successful_sessions_and_keep_device_details_private() {
+    const ALERTS: &str = "notifications?type=admin.login.changed";
+    let mut app = inbox().await;
+    for (agent, password, count) in [
+        ("Windows private-build", "session-fixture", Some(0)),
+        ("Android private-build", "incorrect", None),
+        ("Windows private-update", "session-fixture", Some(0)),
+        ("Android private-build", "session-fixture", Some(1)),
+        ("Android private-update", "session-fixture", Some(1)),
+    ] {
+        let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+        let mut login = guest.request(
+            "POST",
+            "login",
+            json!({"email":"admin@example.test","password":password}),
+        );
+        login
+            .headers_mut()
+            .insert("user-agent", agent.parse().unwrap());
+        let response = app.call(login).await.unwrap();
+        let Some(expected) = count else {
+            response.assert_status(401);
+            continue;
+        };
+        let member = Client::from(&response);
+        assert_ne!(member.token, guest.token);
+        let inbox = app
+            .call(member.request("GET", ALERTS, json!({})))
+            .await
+            .unwrap();
+        inbox.assert_ok().assert_json_path("meta.total", expected);
+        if expected > 0 {
+            inbox
+                .assert_json_path("data.0.type", "admin.login.changed")
+                .assert_json_path("data.0.unread", true);
+            let data = inbox.json().to_string();
+            assert!(data.contains("设备平台"));
+            for sensitive in [
+                "private-",
+                "Windows",
+                "Android",
+                "session-fixture",
+                "admin@example.test",
+            ] {
+                assert!(!data.contains(sensitive));
+            }
+        }
+    }
+}

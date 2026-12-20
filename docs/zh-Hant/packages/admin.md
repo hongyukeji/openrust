@@ -625,6 +625,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 ## 訊息中心 {#notifications}
 
+啟用後台登入稽核後，成功登入時會與該帳號上一次成功登入比較。若兩次皆可辨識的網路位址或裝置平台發生變化，本人會在收件匣收到 `admin.login.changed`。可透過 `GET /notifications?type=admin.login.changed` 查看。首次登入、密碼錯誤或仍在等待雙因素驗證時不提醒。通知不含原始位址、瀏覽器識別資訊或憑證。切換行動網路也可能觸發提醒，登入環境僅用於提示，不參與授權。
+
 兩種安裝模式都自動提供個人收件匣。`./artisan migrate` 沿用既有的[資料庫通知](../digging-deeper/notifications.md)遷移或 `notifications` 資料表，缺少時自動建表。回復後台遷移會保留這張共用資料表。
 
 讓通知的 `via` 傳回 `database` 通道，在 `to_database` 的 `DatabaseMessage.data` 中提供字串 `title` 和 `body`。匯入 `use openrust::notifications::Notifiable;`，在請求或工作中呼叫 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 為使用者的 `i64` 編號。

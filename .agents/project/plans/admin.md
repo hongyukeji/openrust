@@ -774,7 +774,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-L01.05 | 宿主第三方登录 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.06 | 通行密钥与二次挑战隔离 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.07 | 忘记密码与图形验证 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
-| ADM-L01.08 | 会话轮换与异常提醒 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
+| ADM-L01.08 | 会话轮换与异常提醒 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.09 | 获准深链回跳 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 
 ### L02 01.02 · 失效与拒绝 {#adm-l02-01}
@@ -901,10 +901,10 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-U01.01 | 建号初始授权 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.02 | 详情和标识维护 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.03 | 组织树与多条件查询 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
-| ADM-U01.04 | 重置密码 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
+| ADM-U01.04 | 重置密码 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.05 | 设备与强退 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/profile.rs` | 管理员 |
-| ADM-U01.06 | 跨页启禁 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
-| ADM-U01.07 | 授权导出 | P1 | 待开发 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
+| ADM-U01.06 | 跨页启禁 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
+| ADM-U01.07 | 授权导出 | P1 | 功能通过 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.08 | 撤销后台身份保留内容 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 | ADM-U01.09 | 本人及末位管理员保护 | P1 | 待验 | U01 02.01 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/roles.rs` | 管理员 |
 

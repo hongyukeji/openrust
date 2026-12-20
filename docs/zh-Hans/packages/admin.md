@@ -625,6 +625,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 ## 消息中心 {#notifications}
 
+启用后台登录审计后，成功登录时会与该账号上一次成功登录比较。若两次都能识别的网络地址或设备平台发生变化，本人会在收件箱收到 `admin.login.changed`。可通过 `GET /notifications?type=admin.login.changed` 查看。首次登录、密码错误或还在等待二次验证时不提醒。通知不包含原始地址、浏览器标识或凭据。移动网络切换也可能触发提醒，登录环境仅用于提示，不参与授权。
+
 两种安装模式都自动提供个人收件箱。`./artisan migrate` 复用已有的[数据库通知](../digging-deeper/notifications.md)迁移或 `notifications` 表，缺少时自动建表。回滚后台迁移会保留这张共享表。
 
 让通知的 `via` 返回 `database` 渠道，在 `to_database` 的 `DatabaseMessage.data` 中提供字符串 `title` 和 `body`。导入 `use openrust::notifications::Notifiable;`，在请求或作业中调用 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 为用户的 `i64` 编号。

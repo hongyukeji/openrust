@@ -98,6 +98,7 @@ INSERT INTO admin_role_users(role_id,user_id) SELECT role_id,2 FROM admin_role_u
     assert.equal((await (await context.request.get(api+'me')).json()).data.id,2)
     assert.deepEqual(writes,[status])
     await checkFailures(page,origin)
+    await checkNotification(context,api,db)
     assert.deepEqual(errors,[])
     console.log('菜单撤权清标签、拒绝页退出和切换账号通过')
 } finally {
@@ -159,4 +160,30 @@ async function checkFailures(page,origin) {
     await page.locator('.resource-grid').waitFor()
     assert(await layout.evaluate(el=>el.isConnected))
     console.log('未知资源安全返回、故障编号、断网和局部重试通过')
+}
+
+// 模拟上一条已验证的登录从另一网络发起。请求本身仍来自本机。
+async function checkNotification(context,api,db) {
+    const endpoint=api+'notifications?type=admin.login.changed'
+    const inbox=async client=>(await (await client.get(endpoint)).json()).data
+    assert.deepEqual(await inbox(context.request),[])
+    const previous=db.prepare("SELECT id,properties FROM activity_log WHERE event='admin.api.login' AND causer_id=2 ORDER BY id DESC LIMIT 1").get()
+    const activity=JSON.parse(previous.properties)
+    assert.equal(activity.ip,'127.0.0.1')
+    db.prepare('UPDATE activity_log SET properties=? WHERE id=?').run(JSON.stringify({...activity,ip:'192.0.2.42'}),previous.id)
+    const second=await context.browser().newContext({locale:'en-US'})
+    try {
+        const session=(await (await second.request.get(api+'session')).json()).data
+        const response=await second.request.post(api+'login',{headers:{'X-CSRF-TOKEN':session.csrf_token},data:{email:'second@example.test',password:'admin-session-fixture'}})
+        assert.equal(response.status(),200)
+        const notices=await inbox(context.request)
+        assert.equal(notices.length,1)
+        assert.match(notices[0].body,/网络地址/)
+        assert(!JSON.stringify(notices).includes('192.0.2.42'))
+        assert.equal((await inbox(second.request))[0].id,notices[0].id)
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE type='admin.login.changed' AND notifiable_id<>2").get().n,0)
+    } finally {
+        await second.close()
+    }
+    console.log('跨会话登录变更通知与收件人隔离通过')
 }

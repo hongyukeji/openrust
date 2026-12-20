@@ -1,3 +1,6 @@
+use openrust::notifications::{
+    Notifiable, Notification, NotificationResult, messages::DatabaseMessage,
+};
 use openrust::{
     contracts::http::Middleware,
     http::{ApiResult, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
@@ -284,6 +287,18 @@ async fn record(
     {
         properties["module"] = json!(module);
     }
+    // 登录前的失败、二次挑战中间态和其他操作都不读取登录历史。
+    let alert = if route == "admin.api.login"
+        && signed_in(&properties)
+        && let Some(id) = actor
+            .as_deref()
+            .and_then(|v| v.parse::<i64>().ok())
+            .filter(|v| *v > 0)
+    {
+        login_change(id, &properties).await
+    } else {
+        None
+    };
     let mut logger =
         Activitylog::logger().map_err(|_| openrust_activitylog::Error::InvalidConfiguration)?;
     if let Some(id) = actor {
@@ -291,12 +306,18 @@ async fn record(
     } else {
         logger.by_anonymous();
     }
-    logger
+    let saved = logger
         .in_log("admin")
         .event(route)
         .with_properties(properties)
         .log(route)
         .await?;
+    if saved.is_some()
+        && let Some((recipient, alert)) = alert
+        && recipient.notify(&alert).await.is_err()
+    {
+        openrust::report(std::io::Error::other("后台登录环境变更提醒投递失败"));
+    }
     Ok(())
 }
 
@@ -428,6 +449,73 @@ fn list(request: &mut Request, personal: bool) -> HttpFuture<'_, Result<Response
     })
 }
 
+fn signed_in(properties: &Value) -> bool {
+    matches!(properties["status"].as_u64(), Some(200..=299))
+        || (properties["action"] == "socialite"
+            && matches!(properties["status"].as_u64(), Some(300..=399)))
+}
+
+struct LoginChange {
+    network: bool,
+    platform: bool,
+}
+
+impl Notification for LoginChange {
+    fn via(&self, _: &dyn Notifiable) -> NotificationResult<Vec<String>> {
+        Ok(vec!["database".into()])
+    }
+
+    fn to_database(&self, _: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
+        let change = match (self.network, self.platform) {
+            (true, true) => "网络地址和设备平台",
+            (true, _) => "网络地址",
+            _ => "设备平台",
+        };
+        Ok(Some(DatabaseMessage {
+            kind: Some("admin.login.changed".into()),
+            data: json!({
+                "title":"后台登录环境发生变化",
+                "body":format!("本次登录的{change}与上一次不同。如非本人操作，请检查登录设备并修改密码。")
+            }),
+            read_at: None,
+        }))
+    }
+}
+
+// 仅比较两次均有记录的信号，不将共享地址或客户端自报平台作为身份凭据。
+async fn login_change(id: i64, current: &Value) -> Option<(crate::AdminRecipient, LoginChange)> {
+    let current_ip = current["ip"]
+        .as_str()
+        .and_then(|s| s.parse::<std::net::IpAddr>().ok());
+    let current_platform = current["platform"].as_str();
+    if current_ip.is_none() && current_platform.is_none() {
+        return None;
+    }
+    let Ok(repository) = Activitylog::repository() else {
+        openrust::report(std::io::Error::other("后台登录审计仓库不可用"));
+        return None;
+    };
+    let rows = repository
+        .query()
+        .in_log("admin")
+        .for_event("admin.api.login")
+        .limit(1)
+        .latest_per_causer("user", &[id])
+        .await;
+    let Ok(rows) = rows else {
+        openrust::report(std::io::Error::other("后台登录环境变更检查失败"));
+        return None;
+    };
+    let last = rows.first().filter(|r| signed_in(&r.properties))?;
+    let network = current_ip
+        .zip(login_ip(last))
+        .is_some_and(|(a, b)| a.to_canonical() != b.to_canonical());
+    let platform = current_platform
+        .zip(last.properties["platform"].as_str())
+        .is_some_and(|(a, b)| a != b);
+    (network || platform).then_some((crate::AdminRecipient(id), LoginChange { network, platform }))
+}
+
 fn login_ip(row: &openrust_activitylog::ActivityRecord) -> Option<std::net::IpAddr> {
     row.properties["ip"].as_str()?.parse().ok()
 }
@@ -454,9 +542,7 @@ pub async fn latest_logins(
     };
     for row in rows {
         if let Some(id) = row.causer.as_ref().and_then(|c| c.id.parse::<i64>().ok())
-            && (matches!(row.properties["status"].as_u64(), Some(200..=299))
-                || (row.properties["action"] == "socialite"
-                    && matches!(row.properties["status"].as_u64(), Some(300..=399))))
+            && signed_in(&row.properties)
         {
             logins.insert(id, json!({"created_at":row.created_at,"ip":login_ip(&row)}));
         }

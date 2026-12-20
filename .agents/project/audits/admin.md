@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 登录环境提醒与成员授权 {#login-change}
+
+基线 `54a49d904` 加本批。参考[登录历史与环境变化提醒](https://github.com/rappasoft/laravel-authentication-log)和[固定版通知](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/notifications.md)。使用现有登录审计和数据库通知，不引入设备指纹库或新表。仅在已识别本人、登录成功且本次审计已写入时发提醒。比较两次均已知的 IP 或设备平台类别，网络变化可能误报，提醒不参与认证。未覆盖同时登录的提醒条数保证、外部通知渠道或实体设备。
+
+- L01.08。macOS 隔离源码，守卫 `admin-forum-final` 下 `cargo test --locked -p openrust-admin --all-features --test session` 37 通过，2 个手工入口忽略。首次登录、失败、同平台更新不告警，跨平台本人收到一条，消息无原始设备、邮箱或密码。独立包 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links login_restores -- --nocapture` 通过。真实 Chromium 两个会话共享同账号收件箱，SQLite 夹具把上次地址设为文档保留地址，再经本地 HTTP 登录。仅本人收到 `admin.login.changed`，正文不含地址。复验轮换、深链、拒绝重放和撤权切换。
+- U01.04、06、07。上述制品启用 `admin,blog,forum`。守卫 `admin-rel-pages --disposable` 下运行 `python3 -B tests/admin/databases.py --binary <制品> --driver sqlite --require-modules --require-member-export`，MySQL 和 PostgreSQL 分别由 `scripts/fixtures/{mysql,postgres}_acceptance.py --` 包装同命令并改驱动为 `mysql`、`pgsql`。三库均退出 0，均有 `Admin member export PASS`。两个进程竞争重置只有一个成功，过期重放 409、撤权和内置账号 403，旧会话和原密码 401，新密码可登录，审计仅一次成功且无凭据。重复批量禁用与恢复、混入本人 403、缺失目标 404 且无部分恢复。成员导出需要实际授权，混入本人 403，两位停用成员下载 `members.xlsx` 核对姓名、角色、状态和邮箱不外泄。未启用导出时强制模式不得跳过。委派专员的授权、撤权与导出另见本轮 `session`。沿用本账本 2026-12-18 的 02.01 跨页批量启禁和管理员跨页导出浏览器实测（分别接续 `49d9d07f9`、`899176ee3`），本轮复测后端及权限。
+- 工作区 `--final-checks`、三语内容检查、站点构建及根路径和子路径锚点、390px 和 1440px 五章浏览器回归均退出 0。日志 `target/tmp/admin-relations/{session,signin,docs,strict}212.log`、`db212-{sqlite,mysql,pgsql}.log`。
+
 ## 2026-12-21 宿主登录和找回密码入口 {#host-recovery}
 
 基线 `d242b6ec0` 加本批改动。复核[固定版认证](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)和 `vendor/openrust-fortify/src/http/routes.rs`。沿用宿主访客命名路由、会话与限流。只展示可解析的站内 `password.request`，入口继承路由前缀。无宿主视图、内置认证和二次挑战不显示找回链接。未增加密码重置接口或账号数据。
@@ -2280,7 +2288,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-L01.05 | 宿主第三方登录 | 功能通过 | [`d242b6ec0` 实测](#host-recovery) |
 | ADM-L01.06 | 通行密钥与二次挑战隔离 | 功能通过 | [`d242b6ec0` 实测](#host-recovery) |
 | ADM-L01.07 | 忘记密码与图形验证 | 待验 | [宿主找回入口](#host-recovery)已验，图形验证与完整流程待验。 |
-| ADM-L01.08 | 会话轮换与异常提醒 | 待验 | 待核对实现和运行证据。 |
+| ADM-L01.08 | 会话轮换与异常提醒 | 功能通过 | [`54a49d904` 实测](#login-change) |
 | ADM-L01.09 | 获准深链回跳 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
 
 ### [L02 01.02 · 失效与拒绝](../plans/admin.md#adm-l02-01)
@@ -2383,10 +2391,10 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-U01.01 | 建号初始授权 | 功能通过 | [`17a8fba0b` 实测](#member-identifiers) |
 | ADM-U01.02 | 详情和标识维护 | 待验 | 待核对实现和运行证据。 |
 | ADM-U01.03 | 组织树与多条件查询 | 待验 | 待核对实现和运行证据。 |
-| ADM-U01.04 | 重置密码 | 待验 | 待核对实现和运行证据。 |
+| ADM-U01.04 | 重置密码 | 功能通过 | [`54a49d904` 实测](#login-change) |
 | ADM-U01.05 | 设备与强退 | 功能通过 | [`6cfdc8716` 实测](#read-recovery) |
-| ADM-U01.06 | 跨页启禁 | 待验 | 待核对实现和运行证据。 |
-| ADM-U01.07 | 授权导出 | 待开发 | 待实现后验证。 |
+| ADM-U01.06 | 跨页启禁 | 功能通过 | [`54a49d904` 实测](#login-change) |
+| ADM-U01.07 | 授权导出 | 功能通过 | [`54a49d904` 实测](#login-change) |
 | ADM-U01.08 | 撤销后台身份保留内容 | 待验 | 待核对实现和运行证据。 |
 | ADM-U01.09 | 本人及末位管理员保护 | 待验 | 待核对实现和运行证据。 |
 

@@ -625,6 +625,8 @@ Open tasks from the account menu. Create or edit a task with up to 20,000 charac
 
 ## Inbox {#notifications}
 
+With admin login auditing enabled, a successful sign-in is compared with the previous successful sign-in for that account. A change in IP address or device platform sends an `admin.login.changed` inbox message to that user if the signal was available on both occasions. Read it with `GET /notifications?type=admin.login.changed`. First sign-ins, failed attempts and pending two-factor challenges do not trigger alerts. The message omits raw addresses, user agents and credentials. Switching networks can also trigger this advisory. Authorization is independent of these signals.
+
 Both installation modes register the personal inbox automatically. `./artisan migrate` reuses an existing [database notification](../digging-deeper/notifications.md) migration or `notifications` table and creates the table if needed. Rolling back Admin migrations preserves this shared table.
 
 Return the `database` channel from `via`. In `to_database`, set `title` and `body` to strings in `DatabaseMessage.data`. Import `use openrust::notifications::Notifiable;` and call `openrust_admin::AdminRecipient(user_id).notify(&notice).await?` from a request or job. Use the recipient’s `i64` user ID.

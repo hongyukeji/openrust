@@ -1451,7 +1451,7 @@ def check_linked_summary(client, peer):
     print('Linked fields on partial updates and unchanged revision after rejection PASS',flush=True)
 
 
-def run(root, binary, driver, require_modules=False, redis_cache=False, protected_summary=False, linked_summary=False):
+def run(root, binary, driver, require_modules=False, redis_cache=False, protected_summary=False, linked_summary=False, require_member_export=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
     shutil.copy2(binary, executable)
@@ -1591,7 +1591,10 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
             client.call(batch, 'PUT', targets, 204)
         created.call('me', expected=403)
         assert client.call('roles/members?status=suspended')['meta']['total'] == 2
-        if 'admin.users.export' in client.call('me')['data']['abilities']:
+        can_export = 'admin.users.export' in client.call('me')['data']['abilities']
+        if require_member_export:
+            assert can_export, '当前制品或测试账号缺少 admin.users.export，无法验收成员导出'
+        if can_export:
             export = 'roles/members/export'
             client.call(export, 'POST', {'ids':[1,member]}, 403)
             request = urllib.request.Request(client.base + export, json.dumps(targets).encode(),
@@ -1602,6 +1605,7 @@ def run(root, binary, driver, require_modules=False, redis_cache=False, protecte
                     strings = book.read('xl/sharedStrings.xml').decode()
                     assert all(value in strings for value in ['Writer','新成员','验收角色','suspended'])
                     assert '@example.test' not in strings
+            print('Admin member export PASS', driver, flush=True)
         client.call(batch, 'DELETE', {'ids':[member,1]}, 403)
         client.call(batch, 'DELETE', {'ids':[member,999]}, 404)
         assert client.call('roles/members?status=suspended')['meta']['total'] == 2
@@ -1902,9 +1906,10 @@ if __name__ == '__main__':
     parser.add_argument('--binary',type=Path,required=True)
     parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],required=True)
     parser.add_argument('--redis-cache',action='store_true',help='使用隔离 Redis 验证维护模式与缓存锁')
+    parser.add_argument('--require-member-export',action='store_true',help='要求实际验收成员导出和越权拒绝')
     parser.add_argument('--require-modules',action='store_true',help='强制验收博客、论坛的自定义分组数据权限')
     parser.add_argument('--linked-summary',action='store_true',help='隔离应用的摘要规则包含 required_if:title,Special')
     parser.add_argument('--protected-summary',action='store_true',help='用于在博客 Articles 声明 PROTECTED_FIELDS 为 &["summary"] 的隔离应用')
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='admin-database-') as directory:
-        run(Path(directory),args.binary,args.driver,args.require_modules,args.redis_cache,args.protected_summary,args.linked_summary)
+        run(Path(directory),args.binary,args.driver,args.require_modules,args.redis_cache,args.protected_summary,args.linked_summary,args.require_member_export)
