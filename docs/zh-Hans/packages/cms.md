@@ -1,6 +1,6 @@
 # CMS 模型、草稿与栏目
 
-启用 `cms` 可以在后台定义内容模型、保存草稿和管理网站栏目。模块登记管理资源和迁移。访客网页和公开内容 API 需要由应用另行提供。
+启用 `cms` 可以在后台定义内容模型、维护栏目、编写并审核草稿。按需开启已发布内容的只读接口。访客网页由应用提供。
 
 ## 安装 {#installation}
 
@@ -100,6 +100,24 @@ Content-Type: application/json
 ```
 
 恢复会按当前模型重新校验标题、正文和字段，重新检查栏目、关联内容及附件。成功后新增修订，时间线中的 `← #1` 表示来源。旧版本保持不变。缺少授权返回 403，来源不属于当前账号及草稿的历史版本返回 404，版本冲突或快照不完整返回 409，引用失效或校验失败返回 422。
+
+## 审核与发布 {#review}
+
+作者在草稿列表点「提交审核」。每次送审都会保存一份新修订。一篇内容同时只能有一个待审核版本，等待期间可以继续改稿。审核人打开 `/admin/cms-reviews` 查看送审时的标题和正文，可填写理由退回，或直接发布。作者在草稿详情查看结果，修改后重新提交。审核人不能审核自己的稿件。
+
+在草稿编辑权限基础上，作者还需 `cms.entry.submit`，并能查看模型、栏目、关联内容和媒体。审核人需要 `cms.review.view_any`、`cms.review.view`，按职责授予 `cms.review.reject`、`cms.review.publish` 和 `cms.review.withdraw`。审核列表包含其他作者的送审记录，请只授权可信审核人。
+
+例如，草稿 12 的当前版本为 3。先送审，再从审核列表读取审核记录的 `id` 和 `review_version`。示例假定它们是 25 和 1。发布和退回只选一个。退回需提供 1 至 500 个字符的理由。撤稿使用最新审核版本。版本冲突返回 409，请刷新后重新核对。
+
+| HTTP | JSON |
+| --- | --- |
+| `POST /cms-entries/12/actions/submit` | `{"versions":{"12":3}}` |
+| `GET /cms-reviews` | — |
+| `POST /cms-reviews/25/actions/reject` | `{"versions":{"25":1},"reason":"Check the date"}` |
+| `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
+| `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
+
+默认关闭公开接口。显式设置 `CMS_PUBLIC_API=true`，使用配置缓存时重新运行 `./artisan config:cache` 并重启常驻进程。访客通过 `GET /api/v1/cms/entries/12` 读取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。请按纯文本展示正文。改稿或再次送审期间仍返回上次发布的版本，下一次发布会替换它。未发布或已撤稿返回 404。自定义字段、附件、作者和审核信息保持私有。
 
 ## 新建与移动 {#sections}
 

@@ -84,6 +84,50 @@
         "fields": {
           "source_revision": "来源版本"
         }
+      },
+      "submit": {
+        "label": "提交审核"
+      }
+    }
+  },
+  "reviews": {
+    "label": "内容审核",
+    "fields": {
+      "id": "编号",
+      "revision": "送审版本",
+      "review_version": "审核版本",
+      "editor_id": "送审人",
+      "saved_at": "送审时间",
+      "review_state": "审核状态",
+      "review_reason": "退回原因",
+      "reviewer_id": "审核人",
+      "reviewed_at": "审核时间",
+      "entry_id": "内容编号",
+      "review_title": "送审标题",
+      "withdrawn_by": "撤回人",
+      "withdrawn_at": "撤回时间"
+    },
+    "options": {
+      "review_state": {
+        "pending": "待审核",
+        "rejected": "已退回",
+        "published": "已发布",
+        "withdrawn": "已撤稿",
+        "archived": "已换版"
+      }
+    },
+    "actions": {
+      "reject": {
+        "label": "退回修改",
+        "fields": {
+          "reason": "退回原因"
+        }
+      },
+      "publish": {
+        "label": "发布"
+      },
+      "withdraw": {
+        "label": "撤稿"
       }
     }
   }

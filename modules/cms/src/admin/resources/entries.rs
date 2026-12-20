@@ -26,25 +26,33 @@ impl Resource for Entries {
             .kind(FieldType::Textarea)
             .writable("required|string|max:100000"),
     ];
-    const ACTIONS: &'static [Action] = &[Action {
-        name: "restore",
-        label: "恢复草稿",
-        fields: &[Field::new("source_revision", "来源版本")
-            .kind(FieldType::Integer)
-            .writable("required|integer|min:1")],
-        handle: |_, input| {
-            Box::pin(async move {
-                let source = versions::source(&input.values)?;
-                let change = Change {
-                    actor: input.actor,
-                    id: input.id,
-                    operation: Operation::Action("restore"),
-                };
-                versions::capture(&change, Some(source)).await
-            })
+    const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "restore",
+            label: "恢复草稿",
+            fields: &[Field::new("source_revision", "来源版本")
+                .kind(FieldType::Integer)
+                .writable("required|integer|min:1")],
+            handle: |_, input| {
+                Box::pin(async move {
+                    let source = versions::source(&input.values)?;
+                    let change = Change {
+                        actor: input.actor,
+                        id: input.id,
+                        operation: Operation::Action("restore"),
+                    };
+                    versions::capture(&change, Some(source)).await
+                })
+            },
         },
-    }];
-    const EDIT_ACTIONS: &'static [&'static str] = &["restore"];
+        Action {
+            name: "submit",
+            label: "提交审核",
+            fields: &[],
+            handle: |_, input| Box::pin(crate::services::publication::submit(input)),
+        },
+    ];
+    const EDIT_ACTIONS: &'static [&'static str] = &["restore", "submit"];
     const ACTION_DISPLAY: &'static [ActionDisplay] = &[ActionDisplay {
         action: "restore",
         icon: Some("history"),
@@ -108,7 +116,7 @@ impl Resource for Entries {
         crate::services::relations::validate(actor, id, input).await
     }
     async fn after_write(change: &Change) -> Result<(), HttpError> {
-        if matches!(change.operation, Operation::Action("restore")) {
+        if matches!(change.operation, Operation::Action("restore" | "submit")) {
             return Ok(());
         }
         versions::capture(change, None).await

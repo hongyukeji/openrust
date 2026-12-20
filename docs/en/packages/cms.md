@@ -1,6 +1,6 @@
 # CMS models, drafts and sections
 
-Enable `cms` to define content models, save drafts and organize site sections. The module provides management resources and migrations. Provide visitor pages and public content endpoints separately in the application.
+Enable `cms` to define models, organize sections, draft entries and review submissions. You can enable a read-only endpoint for published entries. The application supplies visitor pages.
 
 ## Installation {#installation}
 
@@ -100,6 +100,24 @@ Content-Type: application/json
 ```
 
 The service checks the title, body and fields against current rules and verifies the section, linked entry and attachments. Success appends a revision with a source marker such as `← #1` on the timeline. Earlier revisions stay intact. Expect 403 for missing permissions, 404 for a source outside this account’s draft history, 409 for a stale revision or incomplete snapshot, and 422 for invalid references or values.
+
+## Review and publish {#review}
+
+Choose **Submit for review** in the draft list. Each submission saves a new revision. Only one review can be pending per entry. Authors may keep editing. Reviewers open `/admin/cms-reviews` to read the submitted title and body, then publish or return the entry with a reason. Authors can see the result in draft details, edit and resubmit. Reviewers cannot approve their own entries.
+
+In addition to draft editing permissions, grant authors `cms.entry.submit` and read access to models, sections, linked entries and media. Reviewers need `cms.review.view_any` and `cms.review.view`. Grant `cms.review.reject`, `cms.review.publish` and `cms.review.withdraw` by role. Only grant these permissions to trusted reviewers as the queue includes submissions from other authors.
+
+For example, submit revision 3 of draft 12. Read the review record’s `id` and `review_version` from the review list. The examples assume 25 and 1. Choose either publish or return. Provide a reason of 1 to 500 characters when returning an entry. Use the latest review version for withdrawal. Refresh and compare on a 409 conflict.
+
+| HTTP | JSON |
+| --- | --- |
+| `POST /cms-entries/12/actions/submit` | `{"versions":{"12":3}}` |
+| `GET /cms-reviews` | — |
+| `POST /cms-reviews/25/actions/reject` | `{"versions":{"25":1},"reason":"Check the date"}` |
+| `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
+| `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
+
+The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached configuration with `./artisan config:cache` if used, and restart long-running processes. Visitors can read `id`, `revision`, `title`, `content` and `published_at` under `data` via `GET /api/v1/cms/entries/12`. Render the body as plain text. Edits and submissions leave the previous publication live until the next approval. Unpublished or withdrawn entries return 404. Custom fields, attachments, authors and review details stay private.
 
 ## Create and move sections {#sections}
 

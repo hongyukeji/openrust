@@ -1,0 +1,151 @@
+use crate::repositories::reviews;
+use openrust::{
+    database::{
+        Row,
+        query::{Builder, Values},
+    },
+    http::HttpError,
+    support::facades::Lang,
+};
+use openrust_admin::{ActionInput, Block, Change, Operation};
+use serde_json::{Value, json};
+
+pub(crate) async fn submit(input: ActionInput) -> Result<(), HttpError> {
+    let owner = input.actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+    if reviews::pending(input.id).await? {
+        return Err(openrust::abort(409).into());
+    }
+    let change = Change {
+        actor: input.actor,
+        id: input.id,
+        operation: Operation::Action("submit"),
+    };
+    super::versions::capture(&change, None).await?;
+    if !reviews::submit(change.id, owner).await? {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn status(id: i64, through: i64) -> Result<Option<Block>, HttpError> {
+    let Some(row) = reviews::last(id, through).await? else {
+        return Ok(None);
+    };
+    let revision = row.try_get::<i64>("revision")?;
+    let state = row.try_get::<String>("review_state")?;
+    let caption = Lang::get(
+        &format!("cms::admin.reviews.options.review_state.{state}"),
+        &Default::default(),
+        None,
+    )?;
+    Ok(Some(Block::Text {
+        title: format!("#{revision} · {caption}"),
+        body: row
+            .try_get::<Option<String>>("review_reason")?
+            .unwrap_or_default(),
+    }))
+}
+
+fn parse(row: &Row) -> Result<Value, HttpError> {
+    serde_json::from_str(&row.try_get::<String>("snapshot")?)
+        .map_err(|_| openrust::abort(409).into())
+}
+
+pub(crate) async fn preview(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError> {
+    let row = reviews::snapshot(
+        actor.as_i64().ok_or_else(|| openrust::abort(403))?,
+        record["id"].as_i64().ok_or_else(|| openrust::abort(500))?,
+    )
+    .await?
+    .ok_or(HttpError::NotFound)?;
+    let data = parse(&row)?;
+    let title = Lang::get(
+        "cms::admin.entries.fields.content",
+        &Default::default(),
+        None,
+    )?;
+    let body = data["content"]
+        .as_str()
+        .ok_or_else(|| openrust::abort(409))?
+        .to_owned();
+    Ok(vec![Block::Text { title, body }])
+}
+
+// 动作框架在同一事务内检查版本和状态，审核不读取可变草稿。
+pub(crate) async fn decide(
+    mut query: Builder<'static>,
+    input: ActionInput,
+    publish: bool,
+) -> Result<(), HttpError> {
+    let actor = input.actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+    let mut data = Values::new()
+        .set("reviewer_id", actor)
+        .set("reviewed_at", openrust::now().timestamp().to_string());
+    if publish {
+        let row = query
+            .clone_query()
+            .select(["entry_id", "snapshot"])
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        projection(&row)?;
+        if !reviews::archive(row.try_get::<i64>("entry_id")?).await? {
+            return Err(openrust::abort(409).into());
+        }
+        data = data.set("review_state", "published");
+    } else {
+        let reason = input.values["reason"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| openrust::abort(422))?;
+        data = data
+            .set("review_state", "rejected")
+            .set("review_reason", reason);
+    }
+    if query
+        .r#where("review_state", "=", "pending")
+        .update(data)
+        .await?
+        != 1
+    {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn withdraw(query: Builder<'static>, input: ActionInput) -> Result<(), HttpError> {
+    let actor = input.actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+    if query
+        .r#where("review_state", "=", "published")
+        .update(
+            Values::new()
+                .set("review_state", "withdrawn")
+                .set("withdrawn_by", actor)
+                .set("withdrawn_at", openrust::now().timestamp().to_string()),
+        )
+        .await?
+        != 1
+    {
+        return Err(openrust::abort(409).into());
+    }
+    Ok(())
+}
+
+// 对访客只投影已审核的标题和正文，严禁将完整修订或后台字段直接序列化。
+fn projection(row: &Row) -> Result<Value, HttpError> {
+    let data = parse(row)?;
+    let title = data["title"].as_str().ok_or_else(|| openrust::abort(409))?;
+    let content = data["content"]
+        .as_str()
+        .ok_or_else(|| openrust::abort(409))?;
+    Ok(json!({"title":title,"content":content}))
+}
+pub(crate) async fn detail(entry: i64) -> Result<Value, HttpError> {
+    let row = reviews::visible(entry).await?.ok_or(HttpError::NotFound)?;
+    let mut data = projection(&row)?;
+    data["id"] = json!(entry);
+    data["revision"] = json!(row.try_get::<i64>("revision")?);
+    data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);
+    Ok(data)
+}

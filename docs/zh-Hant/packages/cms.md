@@ -1,6 +1,6 @@
 # CMS 模型、草稿與欄目
 
-啟用 `cms` 可在後台定義內容模型、儲存草稿和管理網站欄目。模組登記管理資源與遷移。訪客網頁和公開內容 API 需要由應用程式另行提供。
+啟用 `cms` 可在後台定義內容模型、維護欄目、撰寫並審核草稿。按需開啟已發佈內容的唯讀介面。訪客網頁由應用程式提供。
 
 ## 安裝 {#installation}
 
@@ -100,6 +100,24 @@ Content-Type: application/json
 ```
 
 還原時會依目前模型重新驗證標題、正文和欄位，重新檢查欄目、關聯內容及附件。成功後新增修訂，時間軸上的 `← #1` 表示來源。舊版本保持不變。缺少授權回傳 403，來源不屬於目前帳號及草稿的歷史版本回傳 404，版本衝突或快照不完整回傳 409，引用失效或驗證失敗回傳 422。
+
+## 審核與發佈 {#review}
+
+作者在草稿清單按「提交審核」。每次送審都會儲存一份新修訂。一篇內容同時只能有一個待審核版本，等待期間可以繼續改稿。審核人開啟 `/admin/cms-reviews` 查看送審時的標題和正文，可填寫理由退回，或直接發佈。作者在草稿詳情查看結果，修改後重新提交。審核人不能審核自己的稿件。
+
+除草稿編輯權限外，作者還需 `cms.entry.submit`，並能查看模型、欄目、關聯內容和媒體。審核人需要 `cms.review.view_any`、`cms.review.view`，依職責授予 `cms.review.reject`、`cms.review.publish` 和 `cms.review.withdraw`。審核清單包含其他作者的送審記錄，請只授權可信任的審核人。
+
+例如，草稿 12 的目前版本為 3。先送審，再從審核清單讀取審核記錄的 `id` 與 `review_version`。範例假定它們是 25 和 1。發佈和退回只選一個。退回需提供 1 至 500 個字元的理由。撤稿使用最新審核版本。版本衝突回傳 409，請重新整理後再核對。
+
+| HTTP | JSON |
+| --- | --- |
+| `POST /cms-entries/12/actions/submit` | `{"versions":{"12":3}}` |
+| `GET /cms-reviews` | — |
+| `POST /cms-reviews/25/actions/reject` | `{"versions":{"25":1},"reason":"Check the date"}` |
+| `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
+| `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
+
+預設關閉公開介面。明確設定 `CMS_PUBLIC_API=true`，使用設定快取時重新執行 `./artisan config:cache` 並重新啟動常駐程序。訪客透過 `GET /api/v1/cms/entries/12` 讀取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。請以純文字顯示正文。改稿或再次送審期間仍回傳上次發佈的版本，下一次發佈會替換它。未發佈或已撤稿回傳 404。自訂欄位、附件、作者和審核資訊保持私有。
 
 ## 新增與移動 {#sections}
 

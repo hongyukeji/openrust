@@ -55,7 +55,7 @@
 | CMS-10.03 | Sitemap | 待验 | 撤稿和私有内容不出现，需补正常与失败实测。 |
 | CMS-10.04 | 301 跳转 | 待验 | 拒外站、环和多跳链，需补正常与失败实测。 |
 | CMS-11.01 | 草稿 | 功能通过 | [草稿实测](#drafts)覆盖模型版本、子项回滚、越权、并发、撤权及重启。 |
-| CMS-11.02 | 审核 | 待验 | 拒自审和重复批准，需补正常与失败实测。 |
+| CMS-11.02 | 审核 | 功能通过 | [审核实测](#review)覆盖送审、拒绝、重提、防自审、发布、换版、撤稿及角色记录。 |
 | CMS-11.03 | 定时发布 | 待验 | 旧任务和中断重试不覆盖，需补正常与失败实测。 |
 | CMS-11.04 | 版本恢复 | 功能通过 | [恢复实测](#restore)覆盖跨账号、撤权、关联、附件和修订一致性。 |
 | CMS-12.01 | 多语言内容 | 待验 | 未知语言拒写，未发布译文不参与回落，需补正常与失败实测。 |
@@ -133,3 +133,14 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - 第 4 版解绑，当前字段长度限制收紧后恢复 422，值和附件引用及修订一起回滚。放宽规则后成功。再次解绑并删除文件，旧版恢复 422，重启后仍是第 6 版，恢复第 2 版得到第 7 版。纯 API 二进制在 SQLite 复跑相同场景。见 `restore155-*.log`、`restoreapi155-sqlite.log`。
 - Chromium 在 390、768、1280、1920 宽度编辑、放弃未保存改动、恢复版本、重开核对标题与文件，另一进程核对字段和修订。首次脚本将标题改回原值仍属脏表单，改成明确放弃后通过。`tests/admin/relations.py <combined> --cms --api-binary <api>` 复验博客、论坛、模型和独立客户端。三语内容、VitePress 构建、根与子路径桌面和移动浏览器、五篇模块导航通过。见 `ui155-sqlite.log`、`forms155.log`、`docs155.log`，保留已有大分块提示。
 - 范围限当前草稿。快照包含媒体引用，不复制文件字节。未核验绕过应用删除物理文件、站点备份恢复、发布联验、旧开发版快照迁入或真实移动设备。CMS-11 父项开放。
+
+## 2026-12-20 审核和公开修订 {#review}
+
+在 `9623178e3` 加本批业务实现的隔离应用上执行。复核并行提交 `0c1e6d594`、`b1471bb9c` 对验收套件的变动，更新快照后再执行全仓检查。macOS ARM64，构建守卫及日志路径同[草稿](#drafts)。最终命令退出 0。
+
+- `cargo test --locked -p module-cms` 7 项，含 `review_is_bound_to_the_submitted_snapshot_and_cannot_be_self_approved`，同一作者即使是管理员也不能审批自己，匿名访问审核接口返回 401。格式、严格 Clippy 和迁移格式通过。见 `package157.log`、`strict157.log`、`strict158.log`、`strict159.log`。
+- `cargo build --locked -p openrust --features` 分别使用 `cms`、`blog,cms,forum`、`admin,blog,cms,forum`。临时 SQLite、MySQL 8.4.13、PostgreSQL 18.7 运行 `artisan module:migrate Cms --force`，10 个标识、6 张表，重跑保留字段、`migrate:rollback --force` 后重装。见 `single157.log`、`api157.log`、`app157.log`、`migrate157-*.log`。
+- 组合模式三库两进程，单开 CMS 无内置界面 SQLite 同流程。角色作者在 `cms-entries` 送审，重复提交 409 且修订不变。无审核权发布 403。审核人在 `cms-reviews` 退回空理由 422，填写理由后作者详情可见。第 4 版重新提交，作者另存第 5 版。两个进程审核第 4 版仅 200 和 409 各一次。核对持久化的退回意见、审核人、状态、版本及公开内容。再次提交和发布后第 4 版归档。首次脚本将状态不符误判为版本过期，复核 Admin 的版本检查后分别断言过期版本 409 和最新版本但不可撤稿 404，公开内容始终为第 6 版。
+- `artisan route:list` 核对默认关闭和 `CMS_PUBLIC_API=true`。访客 `GET /api/v1/cms/entries/{entry}` 只见 id、revision、title、content、published_at，no-store。待审、已关闭、已撤回 404。重启、`artisan config:cache`、撤回记录与撤回后再次访问通过。见 `publish157-*.log`、`single157-sqlite.log`。
+- Chromium 390、1280 两种宽度打开审核详情，核对送审正文，退回附理由，作者重提后通过界面发布。复验 `tests/admin/relations.py <combined> --cms --api-binary <api>`、三语内容、站点构建、根和子路径、导航与模块页。见 `ui157-sqlite.log`、`forms157.log`、`docs157.log`。保留分块体积提示。
+- 当前是单级审核，审核人能看到其他作者的全部送审记录。审计范围为修订上的操作者、时间、状态和原因。未验外部审计系统、真实设备、定时队列、站点前台及多语言联验。此处的公开详情不抵扣 CMS-13 的完整验收。

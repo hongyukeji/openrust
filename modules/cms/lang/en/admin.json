@@ -84,6 +84,50 @@
         "fields": {
           "source_revision": "Source revision"
         }
+      },
+      "submit": {
+        "label": "Submit for review"
+      }
+    }
+  },
+  "reviews": {
+    "label": "Entry reviews",
+    "fields": {
+      "id": "ID",
+      "revision": "Submitted revision",
+      "review_version": "Review version",
+      "editor_id": "Submitted by",
+      "saved_at": "Submitted at",
+      "review_state": "Review status",
+      "review_reason": "Reason for return",
+      "reviewer_id": "Reviewer",
+      "reviewed_at": "Reviewed at",
+      "entry_id": "Entry ID",
+      "review_title": "Submitted title",
+      "withdrawn_by": "Withdrawn by",
+      "withdrawn_at": "Withdrawn at"
+    },
+    "options": {
+      "review_state": {
+        "pending": "Pending",
+        "rejected": "Returned",
+        "published": "Published",
+        "withdrawn": "Withdrawn",
+        "archived": "Superseded"
+      }
+    },
+    "actions": {
+      "reject": {
+        "label": "Return for changes",
+        "fields": {
+          "reason": "Reason for return"
+        }
+      },
+      "publish": {
+        "label": "Publish"
+      },
+      "withdraw": {
+        "label": "Withdraw"
       }
     }
   }

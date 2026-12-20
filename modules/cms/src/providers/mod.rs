@@ -13,8 +13,31 @@ pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
 }
 
 impl ServiceProvider for CmsServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, crate::configuration::load(env)?, "cms")?;
+        Ok(())
+    }
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            app.register_services(|services| {
+                if services.config().get("cms.public_api") == Some(serde_json::Value::Bool(true)) {
+                    services.routing().api(crate::routes::api);
+                }
+            })
+            .await
+        })
+    }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            self.publishes(
+                app,
+                &[("config/cms.rs", include_bytes!("../../config/cms.rs"))],
+                "cms-config",
+            )?;
             self.load_bundled_translations_from(
                 app,
                 &[

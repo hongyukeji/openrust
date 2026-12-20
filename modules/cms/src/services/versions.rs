@@ -103,10 +103,14 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
         }
         items.push((label, row.try_get::<String>("saved_at")?));
     }
-    Ok(vec![Block::Timeline {
+    let mut blocks = vec![Block::Timeline {
         title: Lang::get("cms::admin.entries.history", &Default::default(), None)?,
         items,
-    }])
+    }];
+    if let Some(status) = super::publication::status(id, through).await? {
+        blocks.push(status);
+    }
+    Ok(blocks)
 }
 
 pub(crate) fn source(values: &Value) -> Result<i64, HttpError> {

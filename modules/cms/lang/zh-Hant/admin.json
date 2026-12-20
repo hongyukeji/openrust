@@ -84,6 +84,50 @@
         "fields": {
           "source_revision": "來源版本"
         }
+      },
+      "submit": {
+        "label": "提交審核"
+      }
+    }
+  },
+  "reviews": {
+    "label": "內容審核",
+    "fields": {
+      "id": "編號",
+      "revision": "送審版本",
+      "review_version": "審核版本",
+      "editor_id": "送審人",
+      "saved_at": "送審時間",
+      "review_state": "審核狀態",
+      "review_reason": "退回原因",
+      "reviewer_id": "審核人",
+      "reviewed_at": "審核時間",
+      "entry_id": "內容編號",
+      "review_title": "送審標題",
+      "withdrawn_by": "撤回人",
+      "withdrawn_at": "撤回時間"
+    },
+    "options": {
+      "review_state": {
+        "pending": "待審核",
+        "rejected": "已退回",
+        "published": "已發佈",
+        "withdrawn": "已撤稿",
+        "archived": "已換版"
+      }
+    },
+    "actions": {
+      "reject": {
+        "label": "退回修改",
+        "fields": {
+          "reason": "退回原因"
+        }
+      },
+      "publish": {
+        "label": "發佈"
+      },
+      "withdraw": {
+        "label": "撤稿"
       }
     }
   }

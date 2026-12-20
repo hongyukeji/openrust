@@ -83,7 +83,7 @@ async fn resources_are_installed_once_and_private() {
         "cms.entry.create"
     );
     assert!(paths["/cms-entries/{record}"].get("delete").is_none());
-    for resource in ["cms-sections", "cms-models", "cms-entries"] {
+    for resource in ["cms-sections", "cms-models", "cms-entries", "cms-reviews"] {
         let request = http::Request::get(format!("/api/admin/v1/{resource}"))
             .header("accept", "application/json")
             .body(Body::empty())
@@ -600,4 +600,122 @@ async fn restore_revalidates_references_and_appends_a_new_revision_atomically() 
         revisions[0].try_get::<String>("snapshot").unwrap(),
         revisions[2].try_get::<String>("snapshot").unwrap()
     );
+}
+
+#[tokio::test]
+async fn review_is_bound_to_the_submitted_snapshot_and_cannot_be_self_approved() {
+    let mut app = Box::pin(site()).await;
+    let author = editor(&mut app).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,name,email,password) SELECT 2,'Reviewer','review@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    app.artisan(["admin:user", "2"]).await.assert_successful();
+    let reviewer = Client::login(&mut app, "review@example.test").await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"Stories","handle":"story"}),
+    )
+    .await;
+    let id = create(
+        &mut app,
+        &author,
+        "cms-entries",
+        json!({"model_id":model,"title":"Story","content":"Review me"}),
+    )
+    .await;
+    let submit = |v: i64| {
+        author.request(
+            "POST",
+            &format!("cms-entries/{id}/actions/submit"),
+            json!({"versions":{id.to_string():v}}),
+        )
+    };
+    app.call(submit(1)).await.unwrap().assert_ok();
+    app.call(submit(2)).await.unwrap().assert_status(409);
+    let list = || reviewer.request("GET", "cms-reviews", json!({}));
+    let first = app.call(list()).await.unwrap().json()["data"][0]["id"]
+        .as_i64()
+        .unwrap();
+    let approve = |who: &Client, key: i64| {
+        who.request(
+            "POST",
+            &format!("cms-reviews/{key}/actions/publish"),
+            json!({"versions":{key.to_string():1}}),
+        )
+    };
+    app.call(approve(&author, first))
+        .await
+        .unwrap()
+        .assert_status(404);
+    let reject = |reason: &str| {
+        reviewer.request(
+            "POST",
+            &format!("cms-reviews/{first}/actions/reject"),
+            json!({"versions":{first.to_string():1},"reason":reason}),
+        )
+    };
+    app.call(reject(" ")).await.unwrap().assert_status(422);
+    app.call(reject("Needs edits")).await.unwrap().assert_ok();
+    let status = app
+        .call(author.request("GET", &format!("cms-entries/{id}?blocks=1"), json!({})))
+        .await
+        .unwrap();
+    assert!(status.json()["blocks"].to_string().contains("Needs edits"));
+    let edit = |version: i64, body: &str| {
+        author.request(
+            "PATCH",
+            &format!("cms-entries/{id}"),
+            json!({"content":body,"versions":{id.to_string():version}}),
+        )
+    };
+    app.call(edit(2, "Reviewed")).await.unwrap().assert_ok();
+    app.call(submit(3)).await.unwrap().assert_ok();
+    app.call(edit(4, "Private")).await.unwrap().assert_ok();
+    let pending = app.call(list()).await.unwrap().json()["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["review_state"] == "pending")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let detail = app
+        .call(reviewer.request("GET", &format!("cms-reviews/{pending}?blocks=1"), json!({})))
+        .await
+        .unwrap()
+        .json();
+    assert!(detail["blocks"].to_string().contains("Reviewed"));
+    assert!(!detail.to_string().contains("Private"));
+    app.call(approve(&reviewer, pending))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(approve(&reviewer, pending))
+        .await
+        .unwrap()
+        .assert_status(409);
+    let row = db
+        .table("cms_entry_revisions")
+        .r#where("review_state", "=", "published")
+        .first_row()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.try_get::<i64>("revision").unwrap(), 4);
+    assert_eq!(row.try_get::<i64>("reviewer_id").unwrap(), 2);
+    assert_eq!(
+        serde_json::from_str::<Value>(&row.try_get::<String>("snapshot").unwrap()).unwrap()["content"],
+        "Reviewed"
+    );
+    app.get(&format!("/api/v1/cms/entries/{id}"))
+        .await
+        .unwrap()
+        .assert_status(404);
 }
