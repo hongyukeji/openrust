@@ -1,6 +1,6 @@
 # API reference
 
-Rust types and traits use `UpperCamelCase`, methods and fields use `snake_case`, and constants use `SCREAMING_SNAKE_CASE`. The workspace rejects naming violations during normal builds. Run `python3 tests/rust_naming.py` to check policy inheritance and real compiler rejection cases. Serialized keys, events, CLI names, and template expressions retain their existing contracts.
+Rust types and traits use `UpperCamelCase`, methods and fields use `snake_case`, and constants use `SCREAMING_SNAKE_CASE`. The workspace rejects naming violations during normal builds. Run `python3 tests/tooling/rust_naming.py` to check policy inheritance and real compiler rejection cases. Serialized keys, events, CLI names, and template expressions retain their existing contracts.
 
 The guides explain application behavior. Rustdoc lists the public Rust modules, types, methods, feature gates, and source links for the exact workspace snapshot used to build it.
 

@@ -803,7 +803,7 @@ impl TlsProxy {
     fn start(port: u16, http_port: Option<u16>) -> (Self, u16) {
         use std::io::BufRead;
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/reverb_tls_acceptance.py");
+            .join("../../tests/broadcasting/reverb_tls_acceptance.py");
         let mut command = std::process::Command::new("python3");
         command
             .args(["-B", "-u"])
@@ -1111,8 +1111,8 @@ async fn verify_framework_broadcast(driver: &'static str) {
                 format!("http://{}", reverb.address),
             )
         };
-        let script =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/reverb_echo.mjs");
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/broadcasting/reverb_echo.mjs");
         let result = tokio::task::spawn_blocking(move || {
             std::process::Command::new("node")
                 .arg(script)

@@ -74,7 +74,7 @@ class BrandingTest(unittest.TestCase):
 
     def test_mail_sample_subjects_in_rust_and_smtp_fixture(self):
         for name, source in (
-            ('tests/smtp_acceptance.py', 'assert "OpenRust receipt" in message["Subject"]'),
+            ('tests/notifications/smtp_acceptance.py', 'assert "OpenRust receipt" in message["Subject"]'),
             ('vendor/pkg/tests/mail.rs', 'let subject = format!("OpenRust payment ({locale})");'),
         ):
             with self.subTest(name=name):

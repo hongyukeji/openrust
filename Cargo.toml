@@ -182,17 +182,18 @@ required-features = ["inertia"]
 
 [[test]]
 name = "redis"
+path = "tests/cache/redis.rs"
 required-features = ["redis"]
 
 [[test]]
 name = "container_process"
-path = "tests/container_process.rs"
+path = "tests/foundation/container_process.rs"
 harness = false
 
 [[test]]
 name = "queue_hard_timeout"
 required-features = ["redis"]
-path = "tests/queue_hard_timeout.rs"
+path = "tests/queues/queue_hard_timeout.rs"
 harness = false
 
 [[test]]
@@ -230,3 +231,303 @@ name = "webhooks_app"
 path = "tests/support/webhooks/app.rs"
 harness = false
 required-features = ["webhook-client", "webhook-server"]
+
+[[test]]
+name = "auth_models"
+path = "tests/auth/auth_models.rs"
+
+[[test]]
+name = "email_verification_persistence"
+path = "tests/auth/email_verification_persistence.rs"
+
+[[test]]
+name = "encryption"
+path = "tests/auth/encryption.rs"
+
+[[test]]
+name = "passport_install"
+path = "tests/auth/passport_install.rs"
+
+[[test]]
+name = "password_reset_http"
+path = "tests/auth/password_reset_http.rs"
+
+[[test]]
+name = "typed_auth_configuration"
+path = "tests/auth/typed_auth_configuration.rs"
+
+[[test]]
+name = "cache"
+path = "tests/cache/cache.rs"
+
+[[test]]
+name = "cache_drivers"
+path = "tests/cache/cache_drivers.rs"
+
+[[test]]
+name = "cache_events"
+path = "tests/cache/cache_events.rs"
+
+[[test]]
+name = "config_cache"
+path = "tests/configuration/config_cache.rs"
+
+[[test]]
+name = "configuration"
+path = "tests/configuration/configuration.rs"
+
+[[test]]
+name = "configuration_cache"
+path = "tests/configuration/configuration_cache.rs"
+
+[[test]]
+name = "environment_encryption"
+path = "tests/configuration/environment_encryption.rs"
+
+[[test]]
+name = "environment_file"
+path = "tests/configuration/environment_file.rs"
+
+[[test]]
+name = "environment_lifecycle"
+path = "tests/configuration/environment_lifecycle.rs"
+
+[[test]]
+name = "artisan_entry"
+path = "tests/console/artisan_entry.rs"
+
+[[test]]
+name = "console"
+path = "tests/console/console.rs"
+
+[[test]]
+name = "dev_commands"
+path = "tests/console/dev_commands.rs"
+
+[[test]]
+name = "pail_dev"
+path = "tests/console/pail_dev.rs"
+
+[[test]]
+name = "migrations"
+path = "tests/database/migrations.rs"
+
+[[test]]
+name = "schema_comments"
+path = "tests/database/schema_comments.rs"
+
+[[test]]
+name = "seeding"
+path = "tests/database/seeding.rs"
+
+[[test]]
+name = "activitylog_configuration"
+path = "tests/extensions/activitylog_configuration.rs"
+
+[[test]]
+name = "cashier_configuration"
+path = "tests/extensions/cashier_configuration.rs"
+
+[[test]]
+name = "extension_configuration"
+path = "tests/extensions/extension_configuration.rs"
+
+[[test]]
+name = "extension_lifecycle"
+path = "tests/extensions/extension_lifecycle.rs"
+
+[[test]]
+name = "horizon_configuration"
+path = "tests/extensions/horizon_configuration.rs"
+
+[[test]]
+name = "pay_configuration"
+path = "tests/extensions/pay_configuration.rs"
+
+[[test]]
+name = "pennant_configuration"
+path = "tests/extensions/pennant_configuration.rs"
+
+[[test]]
+name = "pulse_configuration"
+path = "tests/extensions/pulse_configuration.rs"
+
+[[test]]
+name = "scout_configuration"
+path = "tests/extensions/scout_configuration.rs"
+
+[[test]]
+name = "socialite_china_configuration"
+path = "tests/extensions/socialite_china_configuration.rs"
+
+[[test]]
+name = "telescope_configuration"
+path = "tests/extensions/telescope_configuration.rs"
+
+[[test]]
+name = "application_prelude"
+path = "tests/foundation/application_prelude.rs"
+
+[[test]]
+name = "application_resolve"
+path = "tests/foundation/application_resolve.rs"
+
+[[test]]
+name = "application_skeleton"
+path = "tests/foundation/application_skeleton.rs"
+
+[[test]]
+name = "async_factory_lifecycle"
+path = "tests/foundation/async_factory_lifecycle.rs"
+
+[[test]]
+name = "binding_directory_lifecycle"
+path = "tests/foundation/binding_directory_lifecycle.rs"
+
+[[test]]
+name = "construction_lifecycle"
+path = "tests/foundation/construction_lifecycle.rs"
+
+[[test]]
+name = "container_lifecycle"
+path = "tests/foundation/container_lifecycle.rs"
+
+[[test]]
+name = "container_registrar"
+path = "tests/foundation/container_registrar.rs"
+
+[[test]]
+name = "contextual_lifecycle"
+path = "tests/foundation/contextual_lifecycle.rs"
+
+[[test]]
+name = "deferred_lifecycle"
+path = "tests/foundation/deferred_lifecycle.rs"
+
+[[test]]
+name = "framework_version"
+path = "tests/foundation/framework_version.rs"
+
+[[test]]
+name = "local_startup_callbacks"
+path = "tests/foundation/local_startup_callbacks.rs"
+
+[[test]]
+name = "method_lifecycle"
+path = "tests/foundation/method_lifecycle.rs"
+
+[[test]]
+name = "parameter_lifecycle"
+path = "tests/foundation/parameter_lifecycle.rs"
+
+[[test]]
+name = "rebinding_lifecycle"
+path = "tests/foundation/rebinding_lifecycle.rs"
+
+[[test]]
+name = "resolving_lifecycle"
+path = "tests/foundation/resolving_lifecycle.rs"
+
+[[test]]
+name = "runners"
+path = "tests/foundation/runners.rs"
+
+[[test]]
+name = "scoped_lifecycle"
+path = "tests/foundation/scoped_lifecycle.rs"
+
+[[test]]
+name = "starter_testing"
+path = "tests/foundation/starter_testing.rs"
+
+[[test]]
+name = "startup"
+path = "tests/foundation/startup.rs"
+
+[[test]]
+name = "variadic_lifecycle"
+path = "tests/foundation/variadic_lifecycle.rs"
+
+[[test]]
+name = "controller_generator"
+path = "tests/generators/controller_generator.rs"
+
+[[test]]
+name = "mail_generator"
+path = "tests/generators/mail_generator.rs"
+
+[[test]]
+name = "request_generator"
+path = "tests/generators/request_generator.rs"
+
+[[test]]
+name = "resource_generator"
+path = "tests/generators/resource_generator.rs"
+
+[[test]]
+name = "rule_generator"
+path = "tests/generators/rule_generator.rs"
+
+[[test]]
+name = "api_info"
+path = "tests/http/api_info.rs"
+
+[[test]]
+name = "grpc"
+path = "tests/http/grpc.rs"
+
+[[test]]
+name = "health"
+path = "tests/http/health.rs"
+
+[[test]]
+name = "http"
+path = "tests/http/http.rs"
+
+[[test]]
+name = "maintenance_http"
+path = "tests/http/maintenance_http.rs"
+
+[[test]]
+name = "route_catalog_lifecycle"
+path = "tests/http/route_catalog_lifecycle.rs"
+
+[[test]]
+name = "router_groups"
+path = "tests/http/router_groups.rs"
+
+[[test]]
+name = "router_on"
+path = "tests/http/router_on.rs"
+
+[[test]]
+name = "trusted_proxies"
+path = "tests/http/trusted_proxies.rs"
+
+[[test]]
+name = "welcome"
+path = "tests/http/welcome.rs"
+
+[[test]]
+name = "init"
+path = "tests/installation/init.rs"
+
+[[test]]
+name = "localization"
+path = "tests/localization/localization.rs"
+
+[[test]]
+name = "localization_resources"
+path = "tests/localization/localization_resources.rs"
+
+[[test]]
+name = "job_batches"
+path = "tests/queues/job_batches.rs"
+
+[[test]]
+name = "storage"
+path = "tests/storage/storage.rs"
+
+[[test]]
+name = "storage_paths"
+path = "tests/storage/storage_paths.rs"

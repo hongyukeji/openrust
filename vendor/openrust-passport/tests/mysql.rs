@@ -1,4 +1,4 @@
-//! Requires the isolated MySQL 8.4 instance supplied by tests/mysql_acceptance.py.
+//! Requires the isolated MySQL 8.4 instance supplied by tests/database/mysql_acceptance.py.
 use openrust::{
     config::{ConfigError, Environment, Value},
     contracts::foundation::Application as _,

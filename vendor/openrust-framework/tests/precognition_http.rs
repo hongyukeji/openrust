@@ -493,7 +493,8 @@ async fn fixed_php_selector_oracle_matches_rust() {
 
 #[tokio::test]
 async fn precognition_does_not_persist_controller_writes_on_mysql_8_4() {
-    let url = std::env::var("TEST_MYSQL_URL").expect("Run through tests/mysql_acceptance.py");
+    let url =
+        std::env::var("TEST_MYSQL_URL").expect("Run through tests/database/mysql_acceptance.py");
     let manager = openrust::database::DatabaseManager::new(
         Arc::new(openrust::config::Repository::new(BTreeMap::from([(
             "database".into(),

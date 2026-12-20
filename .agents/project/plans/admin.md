@@ -114,7 +114,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 
 请求依次完成身份和准入、动作授权、数据范围与字段投影、输入规范化和校验、事务内重读授权与版本、业务写入与必要审计、提交后副作用。检查多角色时只合并实际授予动作的范围，再与宿主和令牌限制取交集，明确拒绝优先。关联和导出不得放宽范围。业务钩子只可收紧，不能替换强制授权。事务前拒绝没有写入，事务内失败回滚，提交后失败保留成功结果并显示待重试，记录请求号。分别测回调顺序、禁用、异常、跨进程、并发冲突和撤权。
 
-**可复跑的二开验收。** 在隔离项目执行 `./artisan make:module Shop`，按现有流程启用和重编，生成 `./artisan make:admin-resource Product --module=Shop`。用商品目录、价格、图片、规格、上下架和库存提醒验证第二种资源。生成后只编辑业务模块，`vendor/` 和通用 React 入口应零改动，普通页面手写前端与重复 CRUD 路由均为零。允许清单、锁文件及业务 Provider 随生成更新。记录生成文件、手写代码、SQL 次数、独立客户端互读结果及失败恢复。对照 [Shop 现有验收](../../../tests/admin_modules.py) 扩充，现有编译和发现测试仅作起点。
+**可复跑的二开验收。** 在隔离项目执行 `./artisan make:module Shop`，按现有流程启用和重编，生成 `./artisan make:admin-resource Product --module=Shop`。用商品目录、价格、图片、规格、上下架和库存提醒验证第二种资源。生成后只编辑业务模块，`vendor/` 和通用 React 入口应零改动，普通页面手写前端与重复 CRUD 路由均为零。允许清单、锁文件及业务 Provider 随生成更新。记录生成文件、手写代码、SQL 次数、独立客户端互读结果及失败恢复。对照 [Shop 现有验收](../../../tests/admin/modules.py) 扩充，现有编译和发现测试仅作起点。
 
 ### 执行顺序和交付门槛
 
@@ -199,7 +199,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 | 开发者增加一种新业务 | `FieldType` 只有文本、长文本、整数、布尔；关联主要为只读 `BelongsTo`。菜单、待办和分类的专用交互不能证明其他资源也能复用 | 从空模型生成第二种资源，配置树选、附件、多对多、校验、权限和带参数动作；记录手写代码量。独立前端按导出契约完成相同操作，无需另写 CRUD 或复制授权逻辑 |
 | 运营和运维人员处理日常工作 | 有附件上传、部分日志、系统信息和路由查询；字典、公告、媒体引用、在线用户、失败任务等仍有断点 | 修改字典后表单和筛选同步生效；定向公告可追踪接收；文件被引用时有处理路径；失败任务可查原因、授权重试、核对结果与审计 |
 
-核查入口：根 `Cargo.toml` 的 `admin`、`admin-api`；`vendor/openrust-admin/src/` 下的 `resource.rs::visible`、`settings.rs`、`relation.rs`、`openapi.rs`；`tests/admin_install.py`。18888 是已有业务和额外登记的宿主，不能用它的菜单推断空安装能力。
+核查入口：根 `Cargo.toml` 的 `admin`、`admin-api`；`vendor/openrust-admin/src/` 下的 `resource.rs::visible`、`settings.rs`、`relation.rs`、`openapi.rs`；`tests/admin/install.py`。18888 是已有业务和额外登记的宿主，不能用它的菜单推断空安装能力。
 
 ### 评审时需要的材料与验证方法
 

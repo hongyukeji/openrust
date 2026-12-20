@@ -69,7 +69,7 @@ def main():
             container = os.environ['ACCEPTANCE_MYSQL_CONTAINER']
             info, = json.loads(docker('inspect', container))
             assert info['Config']['Labels'].get('org.openrust.acceptance.run'), 'requires owned MySQL fixture'
-        spec = importlib.util.spec_from_file_location('smtp_fixture', project / 'tests' / 'smtp_acceptance.py')
+        spec = importlib.util.spec_from_file_location('smtp_fixture', project / 'tests/notifications/smtp_acceptance.py')
         fixture = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(fixture)
         mailpit, smtp_port = service(fixture.IMAGE, 1025, data="/data")

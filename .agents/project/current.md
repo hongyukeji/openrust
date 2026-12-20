@@ -140,7 +140,7 @@ P0-12 在 Windows x64 复验框架和路由宏的 Cargo 源码归档清单，来
 
 P0-06 的品牌保留清单已与前端依赖替换同步。全仓品牌检查、隔离 Inertia 前端安装、Chrome 预验证、生产构建及 SSR 回归均通过。打包后复查 49 份交付清单及浏览器和 SSR 产物。见[依赖脱钩账本](audits/dependency-decoupling.md)。
 
-发布构建守卫已识别文档站 `main` 与 `0.x` 的版本标记，并纳入项目内的停线清理。保留原标记支持，标记无效及缺少站点文件的目录继续保留。经守卫执行 `tests/build_guard_test.py`，Windows x64 通过 18 项，WSL2 通过 25 项，其余按平台跳过。
+发布构建守卫已识别文档站 `main` 与 `0.x` 的版本标记，并纳入项目内的停线清理。保留原标记支持，标记无效及缺少站点文件的目录继续保留。经守卫执行 `tests/tooling/build_guard_test.py`，Windows x64 通过 18 项，WSL2 通过 25 项，其余按平台跳过。
 
 P0-06 在 Windows x64 以 Rust 1.99.0 复验根应用的可选扩展依赖边界，55 组依赖树、5 组反向树及默认误启用的失败路径通过。实际运行、包发现和发布资源继续按组合验收。见[可选扩展依赖记录](audits/00-02/lr-01-macos-skeleton.md#windows-x64-可选扩展依赖边界)。
 
@@ -242,7 +242,7 @@ Windows x64 空库 init:full 至幂等重跑连续通过，含数据库 Worker �
 
 37913a646 后已修复完整安装注册失败；Windows 干净安装至双副本及故障恢复分段通过，详见 audits/rel-v01-msrv.md。下一步在最终快照从头连跑，另验头像及双因素实际读写。
 
-Windows init:full 的 Fortify 与应用类型布局编译阻塞已修复，隔离目录 target/tmp/ifdad/app 中断后重跑两次通过，专用容器已回收。继续使用干净源码和新库跑 tests/init_full_acceptance.py 全流程。
+Windows init:full 的 Fortify 与应用类型布局编译阻塞已修复，隔离目录 target/tmp/ifdad/app 中断后重跑两次通过，专用容器已回收。继续使用干净源码和新库跑 tests/installation/init_full_acceptance.py 全流程。
 
 init:full 在完整预设重编译时触及停线，已持锁清理并回收专用容器。守卫等待退出后再次核对进程，持续占用仍拒绝清理。下轮先重建默认 main，再从新隔离目录和空库重跑；ifde8/app 已被安装器修改。
 
@@ -368,7 +368,7 @@ LR-03：MySQL 明确关闭 TLS 的 Unix 套接字接入原生驱动。Windows �
 
 Windows x64 Rust 1.99 锁定依赖的 SQLite Worker 进程验收通过，修正 Windows 测试栈、信号继承及过期断言，生产实现未变。见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续隔离 MySQL、Redis 验收及原生驱动收口。
 
-Windows x64 默认功能实际链接及 tests/release_app_smoke.py 通过。接续验证测试目标、真实任务执行与关停恢复，见 [最低版本账本](audits/rel-v01-msrv.md)。
+Windows x64 默认功能实际链接及 tests/tooling/release_app_smoke.py 通过。接续验证测试目标、真实任务执行与关停恢复，见 [最低版本账本](audits/rel-v01-msrv.md)。
 
 首发 P0：macOS arm64 已通过 Rust 1.99.0 默认应用、工作区和框架无默认功能的锁定检查，Rust 1.100.0 全工作区严格 Clippy 通过。接手时按[首发编译账本](audits/rel-v01-msrv.md)补 Linux 及发布阶段的 Windows 验收。
 
