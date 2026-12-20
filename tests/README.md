@@ -436,3 +436,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-storage --source target/tmp/admin-storage/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_storage -- --test-threads=1
 ```
+
+## Admin 请求查询与浏览器耗时
+
+隔离 SQLite 写入 100 行样本。普通应用在 Chromium 登录并切换列表 5 次。仅在隔离源码编译带计数探针的应用，串行请求 5 个列表的 3 种页长和 2 组关联明细，每组 6 次。检查查询数大于零、预热后稳定，页长和关联行数增加时保持不变。运行时保留 Pulse，计数只覆盖当前请求。浏览器时间只用于同机观察。使用匹配的 Node Playwright，可通过 `ADMIN_PLAYWRIGHT_MODULE` 指定。
+
+```sh
+./scripts/check --workflow admin-profile --source target/tmp/admin-profile/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_profile -- --test-threads=1 --nocapture
+```

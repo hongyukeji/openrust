@@ -1,0 +1,40 @@
+web.append(default_middleware);
+{
+    use openrust::{
+        contracts::{events::Event, http::Middleware},
+        events::{EventContext, EventFuture, EventResult, ListenerResponse},
+        http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
+        support::facades::Db,
+    };
+    use std::{cell::Cell, sync::{Arc, Once}};
+
+    // 直接在处理请求的 Future 上计数。后台任务与请求共用数据库连接池。
+    tokio::task_local! { static QUERIES: Cell<usize>; }
+    static LISTEN: Once = Once::new();
+
+    fn observe<'a>(
+        _: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async {
+            let _ = QUERIES.try_with(|total| total.set(total.get() + 1));
+            Ok(None)
+        })
+    }
+
+    struct Probe;
+    impl Middleware for Probe {
+        fn handle<'a>(
+            &'a self,
+            request: &'a mut Request,
+            next: BorrowedNext<'a>,
+        ) -> HttpFuture<'a, Result<Response, HttpError>> {
+            Box::pin(QUERIES.scope(Cell::new(0), async move {
+                LISTEN.call_once(|| Db::listen(Arc::new(observe)).expect("注册查询计数器"));
+                let response = next.run(request).await;
+                Ok(response.with_header("X-Test-Sql", QUERIES.with(Cell::get).to_string()))
+            }))
+        }
+    }
+    web.append(Arc::new(Probe));
+}
