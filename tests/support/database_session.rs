@@ -129,11 +129,15 @@ impl Database {
     pub fn fixture_schema(&self, sql: &str) {
         if self.driver == "sqlite" {
             assert!(
-                (sql.starts_with("CREATE TRIGGER reject_")
+                matches!(
+                    sql,
+                    "ALTER TABLE moderation_account_rate_buckets RENAME TO moderation_rate_fixture_unavailable"
+                        | "ALTER TABLE moderation_rate_fixture_unavailable RENAME TO moderation_account_rate_buckets"
+                ) || (sql.starts_with("CREATE TRIGGER reject_")
                     && sql.ends_with("; END")
                     && sql.matches(';').count() == 1)
                     || (sql.starts_with("DROP TRIGGER reject_") && !sql.contains(';')),
-                "只允许单个夹具触发器"
+                "只允许单个夹具触发器或指定的速率表更名"
             );
         } else {
             assert!(
@@ -196,7 +200,7 @@ fn rejects_multiple_fixture_statements_before_execution() {
 }
 
 #[test]
-#[should_panic(expected = "只允许单个夹具触发器")]
+#[should_panic(expected = "只允许单个夹具触发器或指定的速率表更名")]
 fn rejects_unrelated_schema_changes() {
     let scratch = Scratch::new("schema-guard");
     let db = Database::new("sqlite", scratch.path());

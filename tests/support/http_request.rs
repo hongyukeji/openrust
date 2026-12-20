@@ -1,4 +1,4 @@
-//! 本机 HTTP 验收夹具只接收带 Content-Length 的单个请求。
+//! 本机 HTTP 验收夹具一次读取一个请求。无正文 GET 可省略 Content-Length。
 use std::{collections::BTreeMap, io::Read, net::TcpStream, time::Duration};
 
 pub struct Request {
@@ -34,10 +34,19 @@ impl Request {
                         )
                     })
                     .collect();
-                let size = headers["content-length"].parse::<usize>().unwrap();
+                assert!(
+                    !headers.contains_key("transfer-encoding"),
+                    "夹具不支持传输编码"
+                );
+                let size = match headers.get("content-length") {
+                    Some(value) => value.parse::<usize>().unwrap(),
+                    None if request.method == Some("GET") => 0,
+                    None => panic!("夹具请求缺少 Content-Length"),
+                };
                 assert!(size <= 1024 * 1024);
                 let mut body = raw[offset..].to_vec();
                 let n = body.len();
+                assert!(n <= size, "正文超过声明长度");
                 body.resize(size, 0);
                 stream.read_exact(&mut body[n..]).unwrap();
                 return Self {

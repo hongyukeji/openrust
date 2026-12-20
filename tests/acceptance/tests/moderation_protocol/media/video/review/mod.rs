@@ -1,0 +1,122 @@
+//! 持久化视频审核共用的应用、隔离凭据和独立 Worker。每个场景显式传入业务配置。
+use super::*;
+use std::net::SocketAddr;
+mod rate;
+const SECRET: &str = "sightengine-video-private+/";
+const CMD: &str = "drivers:moderation-review";
+struct App<'a> {
+    root: &'a Path,
+    addr: SocketAddr,
+    db: db::Database,
+    bucket: &'a Bucket,
+    endpoint: String,
+    env: BTreeMap<&'static str, String>,
+    private: Vec<&'a str>,
+}
+fn id(review: &Value) -> &str {
+    review["id"].as_str().unwrap()
+}
+fn check_id(review: &Value) -> &str {
+    review["check_id"].as_str().unwrap()
+}
+impl<'a> App<'a> {
+    fn new(root: &'a Path, driver: &'static str, bucket: &'a Bucket, supplier: &Fixture) -> Self {
+        let mount = root.join("credentials");
+        secret_directory(&mount);
+        secret_file(
+            &mount.join("sightengine.r1.json"),
+            json!({"api_user":"local-sightengine-account","api_secret":SECRET}),
+        );
+        Self {
+            root,
+            addr: TcpListener::bind(("127.0.0.1", 0))
+                .unwrap()
+                .local_addr()
+                .unwrap(),
+            db: db::Database::new(driver, root),
+            bucket,
+            endpoint: supplier.url(),
+            env: BTreeMap::new(),
+            private: vec![SECRET],
+        }
+    }
+    fn cmd(&self) -> Command {
+        let mut cmd = base_command(self.root, self.addr);
+        self.db.configure(&mut cmd);
+        self.bucket.configure(&mut cmd);
+        cmd.env(
+            "MODERATION_CREDENTIAL_DIRECTORY",
+            self.root.join("credentials"),
+        )
+        .env("MODERATION_FIXTURE_RESULT", self.root.join("worker.json"))
+        .env_remove("MODERATION_FIXTURE_VIDEO_DURATION_MS")
+        .env_remove("MODERATION_FIXTURE_VIDEO_AUDIO_TRACK_COUNT")
+        .envs(&self.env)
+        .envs([
+            ("QUEUE_CONNECTION", "database"),
+            ("MODERATION_FIXTURE_PIN_ENDPOINT", &self.endpoint),
+            ("MODERATION_FIXTURE_SIGHTENGINE_VIDEO", &self.endpoint),
+            ("MODERATION_FIXTURE_SIGHTENGINE_VIDEO_TIMEOUT", "18000"),
+            ("AWS_TEMPORARY_URL", ORIGIN),
+            ("MODERATION_FIXTURE_IMAGE_ORIGIN", ORIGIN),
+        ]);
+        cmd
+    }
+    fn cli(&self, cmd: &mut Command, args: &[&str]) -> String {
+        self.run(cmd, args, true)
+    }
+
+    fn safe(&self, text: &str) {
+        assert!(self.private.iter().all(|v| !text.contains(v)))
+    }
+    fn run(&self, cmd: &mut Command, args: &[&str], ok: bool) -> String {
+        let result = artisan(self.root, cmd, args, ok, SECRET, 35);
+        self.safe(&result);
+        self.safe(&fs::read_to_string(self.root.join("stderr")).unwrap());
+        result
+    }
+    fn command(&self, action: &str, app: &str, tenant: &str, review: &Value) -> Value {
+        serde_json::from_str(&self.cli(&mut self.cmd(), &[CMD, action, app, tenant, id(review)]))
+            .unwrap()
+    }
+    fn post(&self, action: &str, review: &Value, status: u16) -> Value {
+        let header = format!("X-Fixture-{action}-Review");
+        let res = http::request(
+            self.addr,
+            "POST",
+            "/api/drivers/moderation/sightengine-video",
+            "application/json",
+            [("X-Fixture-Tenant", "tenant"), (&header, id(review))],
+            "",
+            Duration::from_secs(20),
+        )
+        .unwrap();
+        self.safe(&res.body);
+        assert_eq!(res.status(), status, "{}", res.body);
+        serde_json::from_str(&res.body).unwrap()
+    }
+    fn worker(&self, action: &str, review: &Value, tenant: &str) -> Value {
+        assert_eq!(
+            self.command(&format!("queue-{action}"), "app", tenant, review),
+            json!({"queued":true})
+        );
+        let payload = self.single("SELECT payload FROM jobs");
+        self.safe(&payload);
+        assert!(payload.contains(id(review)));
+        self.cli(&mut self.cmd(), &["queue:work", "database", "--once"]);
+        let path = self.root.join("worker.json");
+        let result = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        fs::remove_file(path).unwrap();
+        result
+    }
+    fn single(&self, sql: &str) -> String {
+        let [result]: [String; 1] = self.db.column(sql).try_into().unwrap();
+        result
+    }
+    fn due(&self, review: &Value) {
+        self.db.fixture_write(&format!(
+            "UPDATE moderation_checks SET available_at = 1 WHERE id = '{}'",
+            check_id(review)
+        ));
+    }
+}

@@ -355,3 +355,27 @@ fn remove_secret(retired: &std::path::Path) {
     }
     fs::remove_file(retired).unwrap();
 }
+
+fn read_fixture_request(raw: &str) -> Request {
+    use std::{io::Write, net::TcpStream};
+    let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let mut client = TcpStream::connect(socket.local_addr().unwrap()).unwrap();
+    client.write_all(raw.as_bytes()).unwrap();
+    Request::read(&mut socket.accept().unwrap().0)
+}
+#[test]
+fn empty_lookup_without_length() {
+    let req = read_fixture_request("GET /lookup HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert_eq!(req.uri, "/lookup");
+    assert!(req.body.is_empty());
+}
+#[test]
+#[should_panic(expected = "夹具请求缺少 Content-Length")]
+fn submission_requires_length() {
+    read_fixture_request("POST /submit HTTP/1.1\r\nHost: localhost\r\n\r\n");
+}
+#[test]
+#[should_panic(expected = "夹具不支持传输编码")]
+fn reject_chunked_lookup() {
+    read_fixture_request("GET /lookup HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+}

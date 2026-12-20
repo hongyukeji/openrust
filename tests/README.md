@@ -327,3 +327,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 点播用 `media::video::` 运行腾讯云及阿里云协议，需 FFmpeg 与 ffprobe 生成和核对有声与无声 MP4。也可设置 `TEST_MODERATION_VIDEO_DIR` 指向预先核对过的 `video-with-audio.mp4`、`video-visual-only.mp4`。私有 CA 入口与图片相同，每次只筛选一个供应商并使用独立空桶。该目标实际执行 HTTP、Artisan 和 SQLite 队列 Worker。两家点播的 Python 供应商夹具暂供回调关联验收复用。
 
 `callback::` 使用独占 SQLite、MySQL 和 PostgreSQL，从账户验签、配置缓存、旧密钥退役到实际 Webhook Worker 处理，逐库核对签名重复、跨账户、请求体上限、队列去重与日志隐私。
+
+`media::video::review::rate::` 在 SQLite、MySQL 和 PostgreSQL 上用真实 HTTP、Artisan 和独立 Worker 争用同一审核账户，检查并发、账户隔离、可用时间和额度回滚。需要 Docker 和 FFmpeg。三库均只写临时夹具，注入速率表不可用与写入失败后验证恢复。
