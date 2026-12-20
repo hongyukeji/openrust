@@ -1438,7 +1438,13 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         <Typography.Title level={2}>{challenge?text.verify:ui.welcome}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
         {session.authenticated ?
-            <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> : !methods.length ? <Alert type="error" title={noLoginMethod}/> :
+            <Space orientation="vertical">
+                <Alert type="warning" title={text.denied}/>
+                <Space>
+                    <Button href={new URL('.',location.origin+adminHome).href}>{language==='zh-Hans'?'返回网站首页':language==='zh-Hant'?'返回網站首頁':'Back to website'}</Button>
+                    <SignOut/>
+                </Space>
+            </Space> : !methods.length ? <Alert type="error" title={noLoginMethod}/> :
             <Form key={challenge ? (recovery ? 'recovery' : 'code') : method} size="large" requiredMark={false} layout="vertical" onFinish={login}>
                 {!challenge&&methods.length>1&&<Tabs className="sign-in-methods" activeKey={method} onChange={key=>{choose(key);setError('')}} items={methods.map(key=>({key,label:methodNames[key],disabled:busy}))}/>}
                 {challenge ? <>

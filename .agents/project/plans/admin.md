@@ -767,7 +767,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-L01.01 | 密码与限流 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
+| ADM-L01.01 | 密码与限流 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.02 | 短信验证码 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.03 | 邮箱验证码 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.04 | 登录方式组合与单选隐藏 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
@@ -775,7 +775,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-L01.06 | 通行密钥与二次挑战隔离 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.07 | 忘记密码与图形验证 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 | ADM-L01.08 | 会话轮换与异常提醒 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
-| ADM-L01.09 | 获准深链回跳 | P1 | 待验 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
+| ADM-L01.09 | 获准深链回跳 | P1 | 功能通过 | L01 01.02 | R3 | ADM-BOOT.03 | U06、跨账号 | `features/access/session.rs` | 访客 |
 
 ### L02 01.02 · 失效与拒绝 {#adm-l02-01}
 
@@ -783,9 +783,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-L02.01 | 会话失效后重新登录 | P1 | 待验 | L02 01.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/session.rs` | 成员 |
-| ADM-L02.02 | 禁止访问后切换账号 | P1 | 待验 | L02 01.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/session.rs` | 成员 |
-| ADM-L02.03 | 撤权清标签且不重放写入 | P1 | 待验 | L02 01.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/session.rs` | 成员 |
+| ADM-L02.01 | 会话失效后重新登录 | P1 | 功能通过 | L02 01.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/session.rs` | 成员 |
+| ADM-L02.02 | 禁止访问后切换账号 | P1 | 功能通过 | L02 01.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/session.rs` | 成员 |
+| ADM-L02.03 | 撤权清标签且不重放写入 | P1 | 功能通过 | L02 01.02 | R3 | ADM-L01.01 | U06、跨账号 | `features/access/session.rs` | 成员 |
 
 ### L03 01.03 · 异常恢复 {#adm-l03-01}
 

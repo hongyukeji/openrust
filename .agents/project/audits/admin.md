@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 登录与撤权恢复 {#signin-recovery}
+
+基线 `f2c54471b` 加本批改动。复核[固定版会话认证](https://raw.githubusercontent.com/laravel/rust-framework/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[面板准入](https://filamentphp.com/docs/5.x/users/overview)与[认证限流](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)。原先已登录但失去准入的用户刷新后只收到纯文本 403。现在 `panel/ui.rs` 以 403 交付公开登录页、禁止缓存，仍由服务端校验资源请求，JSON 维持 403。页面提供退出与站内首页入口。
+
+- macOS 隔离源码、SQLite、文件会话、`admin,blog,forum`。守卫 `admin-forum-final` 执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links login_restores -- --nocapture`，退出 0。Node 使用 `ADMIN_PLAYWRIGHT_MODULE` 指向本机 Playwright 包。`tests/admin/signin.mjs` 用 390×880 Chromium 触屏视口实测 L01.01、09，错密五次 401 后正确密码亦 429，独立账号登录 200，CSRF 轮换，回到带语言和搜索参数的获准页面。
+- L02.01～03 在博客标签输入草稿后清会话，保存仅一次 401，重登表单无值、表中零行。撤销标签读取权限再打开论坛，旧标签移除，博客接口 403。撤销后台角色后刷新得到 403 和 no-store，JSON 403，无业务表格，退出后换账号访问成功，`me` 返回用户 2，未重放保存。
+- `npm --prefix vendor/openrust-admin/resources/js run build`、`cargo test --locked -p openrust-admin --all-features --test session`（36 通过，2 个手工预览忽略）、独立验收包 Admin 严格 Clippy、`--final-checks`、三语正文、站点构建及根目录与子路径链接、桌面和移动视口检查均退出 0。日志在 `target/tmp/admin-relations/{ui,signin,session,nested,strict,docs}209.log`。未验实体移动设备，异常登录提醒与宿主找回密码继续单列。
+
 ## 2026-12-21 插槽顺序与显式替换 {#resource-hooks}
 
 macOS ARM，基于 `9ca1d6e37` 加本批改动，正向验证同步至 `c03230507` 的 Passport 独立测试更新。参考 [Filament 的作用域钩子](https://filamentphp.com/docs/5.x/advanced/render-hooks)，沿用 Admin 原有资源注册、插槽与授权。无额外依赖。每个应用启动时按资源路径和插槽编排，默认区块、业务追加、宿主显式替换分阶段执行，同阶段按升序优先级及名称。回调只接收账号，不能覆盖授权或写入生命周期。仅允许替换默认区块或追加项，禁止替换链。
@@ -2247,7 +2255,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-L01.01 | 密码与限流 | 待验 | 待核对实现和运行证据。 |
+| ADM-L01.01 | 密码与限流 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
 | ADM-L01.02 | 短信验证码 | 待验 | 待核对实现和运行证据。 |
 | ADM-L01.03 | 邮箱验证码 | 待验 | 待核对实现和运行证据。 |
 | ADM-L01.04 | 登录方式组合与单选隐藏 | 待验 | 待核对实现和运行证据。 |
@@ -2255,15 +2263,15 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-L01.06 | 通行密钥与二次挑战隔离 | 待验 | 待核对实现和运行证据。 |
 | ADM-L01.07 | 忘记密码与图形验证 | 待验 | 待核对实现和运行证据。 |
 | ADM-L01.08 | 会话轮换与异常提醒 | 待验 | 待核对实现和运行证据。 |
-| ADM-L01.09 | 获准深链回跳 | 待验 | 待核对实现和运行证据。 |
+| ADM-L01.09 | 获准深链回跳 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
 
 ### [L02 01.02 · 失效与拒绝](../plans/admin.md#adm-l02-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-L02.01 | 会话失效后重新登录 | 待验 | 待核对实现和运行证据。 |
-| ADM-L02.02 | 禁止访问后切换账号 | 待验 | 待核对实现和运行证据。 |
-| ADM-L02.03 | 撤权清标签且不重放写入 | 待验 | 待核对实现和运行证据。 |
+| ADM-L02.01 | 会话失效后重新登录 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
+| ADM-L02.02 | 禁止访问后切换账号 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
+| ADM-L02.03 | 撤权清标签且不重放写入 | 功能通过 | [`f2c54471b` 实测](#signin-recovery) |
 
 ### [L03 01.03 · 异常恢复](../plans/admin.md#adm-l03-01)
 

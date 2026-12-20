@@ -1,5 +1,5 @@
 use openrust::{
-    http::{HttpError, HttpFuture, Request, Response},
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{RouteGroup, Router, RoutingError},
     support::facades::{App, Auth, Config, Facade, Url, View},
     url::vendor_asset,
@@ -19,8 +19,10 @@ pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
 
 fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        // 访客使用同一个页面登录，资源接口仍逐次验证身份和权限。
-        if Auth::user(request).await?.is_some() && !crate::panel::allowed(request).await? {
+        // 浏览器仍需公开登录页切换账号。保留 403，资源接口独立鉴权。
+        let denied =
+            Auth::user(request).await?.is_some() && !crate::panel::allowed(request).await?;
+        if denied && request.expects_json() {
             return Err(openrust::abort(403).into());
         }
         let resource = request.route("resource").unwrap_or_default();
@@ -127,6 +129,11 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let factory = View::get_facade_root()?;
         let html = factory.render("admin::app", &data)?;
         Ok(Response::new(html)
+            .with_status(if denied {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::OK
+            })
             .with_header("content-type", "text/html; charset=utf-8")
             .with_header("cache-control", "private, no-store"))
     })

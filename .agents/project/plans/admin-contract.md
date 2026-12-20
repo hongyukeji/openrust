@@ -74,7 +74,7 @@
 | 编号 | 核查结果与验收条件 |
 | --- | --- |
 | 01.01 | 已有 `install:admin`、`--api-only`、`admin:user`、迁移、包发现及资产。复验子路径、冲突预检和无通用密码。[停用、依赖拒绝与重装保留修改](../audits/admin.md#admin-reinstall)已验。[四个发布标签、应用覆盖及纯 API 边界](../audits/admin.md#admin-publish)已验。 |
-| 01.02 | 部分。多标识登录、失败限流、宿主 Fortify 挑战、退出和普通用户 403 有证据。[宿主双因素管理及确认](../audits/admin.md#factor-management)已验，继续核对安全设置、验证码及宿主策略。 |
+| 01.02 | 部分。[登录与撤权恢复](../audits/admin.md#signin-recovery)已验。多标识登录、失败限流、宿主 Fortify 挑战、退出和普通用户 403 有证据。[宿主双因素管理及确认](../audits/admin.md#factor-management)已验，继续核对安全设置、验证码及宿主策略。 |
 | 01.03 | 部分。原稿的 220/64、56、40、16～24、6～8、蓝色、三种布局、菜单搜索、面包屑、主题、RTL 已有。新增标签栏与面包屑开关、全屏、收藏、最近访问、关闭右侧、局部刷新、会话页面内切换恢复查询位置。[工作区导航和加载进度](../audits/admin.md#workspace-progress)已验。[整页刷新后恢复其他资源标签](../audits/admin.md#tab-restoration)已验。[共享浏览器双账号的外观隔离与重置](../audits/admin.md#account-appearance)已验。[桌面与窄屏暗色全页](../audits/admin.md#dark-pages)已验。继续复核可选水印、品牌 Logo、版权及真机审批。 |
 | 02.01 | 部分。`MemberDirectory` 已支持标准宿主邮箱建号及初始角色、姓名、授权可见标识、分组、授撤角色、禁用恢复、创建日期及组合筛选、分页、精确账号查询、跨页启禁与独立授权的勾选导出。`admin.member_fields` 可选维护用户名和手机号。重置密码、私有头像、部门岗位、最近登录时间/IP、数据库会话设备和强退见[验收记录](../audits/admin.md)。[多标识建号](../audits/admin.md#member-identifiers)已验，[普通前台账号在授权前后的标识可见性和撤权](../audits/admin.md#member-client)已验，继续核对委派管理员边界。 |
 | 02.02 | 部分。角色管理、权限矩阵、成员授权、旧页面撤权已有。对后台、菜单、按钮、资源、记录 Policy、字段与数据范围分别测直接 API；敏感字段脱敏及查看授权，最后管理员保护。 |

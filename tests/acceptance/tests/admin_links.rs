@@ -30,3 +30,20 @@ fn resource_links_respect_identity_and_current_permissions() {
         .arg(&database);
     assert!(run(&mut check, 120).success());
 }
+
+#[test]
+fn login_restores_only_authorized_pages_without_replaying_writes() {
+    let source = source();
+    let binary = build(&source, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-login");
+    let root = scratch.path();
+    let app = admin::application(&binary, root);
+    let server = http::Server::launch(&mut app());
+    let mut check = Command::new("node");
+    check
+        .current_dir(source)
+        .arg("tests/admin/signin.mjs")
+        .arg(format!("http://{}", server.address))
+        .arg(root.join("links.sqlite"));
+    assert!(run(&mut check, 90).success());
+}

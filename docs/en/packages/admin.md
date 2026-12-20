@@ -61,6 +61,8 @@ Resources can set `Resource::TRANSLATIONS` to a package prefix such as `blog::ad
 
 ## Sign in with a username, phone number or email {#login-fields}
 
+Open a filtered panel link and sign in to return to the page if you still have access. When your session expires, the panel prompts you to sign in again. It never resubmits a failed write automatically. Refreshing the menu removes tabs you can no longer access. If your account loses panel access, reloading the page returns HTTP 403 and lets you return to the website or sign out to switch accounts.
+
 The default users table supports email sign-in. If your application has unique `users.username` and `users.phone` text columns, add `"login_fields": ["email", "username", "phone"]` to the `admin` configuration in `config/mod.rs`, rebuild and refresh cached configuration. Enable only existing sign-in fields managed by your application. Use the phone number as stored, together with a password. The editable display name `name` is not a sign-in field.
 
 To let built-in administrators manage login identifiers, explicitly add `"member_fields": ["username", "phone"]` to the same configuration. Only identifiers also enabled in `login_fields` are editable. Keep verified phone numbers and account recovery fields under host control. Read `data.member_fields` from `GET /roles/members`. Send these fields alongside `name` when creating or updating a member. Omit a field to preserve its value. Usernames contain 1–64 characters, starting with a Unicode letter or underscore. Subsequent characters may also include digits, dots and hyphens. Phone numbers contain 7–15 digits with an optional leading `+`. A conflict with another account’s login identifiers returns 409.
