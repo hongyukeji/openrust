@@ -12,7 +12,7 @@ export type ListValue = string[] | Pair[]
 export type ValueField = {
     kind:'text'|'email'|'url'|'date'|'time'|'utc_date_time'|'textarea'|'integer'|'boolean'
     copyable?:boolean
-    control?:'password'|'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
+    control?:'hidden'|'password'|'mobile'|'id_card'|'icon_picker'|'radio'|'checkbox'|'code'|'json'|'color'|'rating'|{tree_select:Parents}|{cascader:Parents}|{region:Parents}|{tags:number}|{repeater:number}|{key_value:number}|{multi_select:FixedChoices}|{transfer:FixedChoices}|{after_or_equal:string}|{slider:{min:number;max:number}}|{decimal:number}|{money:{currency:string;places:number}}|{percent:number}
 }
 
 type ChoiceField = ValueField & {

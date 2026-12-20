@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 创建时的固定隐藏字段 {#hidden-field}
+
+- 03.02，基线 `e0484931d`。`Field::hidden("backoffice")` 在主表新增时由服务端写入固定的公开标记。表单仅新增时注册隐藏输入，OpenAPI 仅在新增请求中给出 `const` 和 `default`，列表与详情都不回传。拒绝冲突值及任意 PATCH 修改。元数据公开，不能用作鉴权、密钥或记录归属。`FieldControl` 穷举匹配需要补 `Hidden` 分支。
+- `admin-relations` 隔离快照执行 `tests/admin_typed.py --prepare`、`cargo build --locked --features admin,blog,forum` 与 `tests/admin_typed.py <制品> <驱动>`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别验证省略时填充、篡改与同值 PATCH 拒绝。Chromium 验证实际隐藏控件、请求体、存储值，直接把记录来源改成 `external` 后编辑其他字段，查询确认保留该来源。
+- 还原夹具再构建 UI 与 `--features blog,forum` 纯 API 制品。`tests/admin_databases.py --require-modules` 三库、`tests/admin_relations.py --api-binary` 双进程及 TypeScript、`tests/admin_install.py` SQLite 通过，全功能包测试 62 通过 3 忽略、最小包 49 通过 2 忽略。`--final-checks`、前端类型与构建、三语文档两基址各 6942 条链接检查通过。日志 `target/tmp/admin-relations/{b87-*,fixture87,typed87-*,combined87,pure87,db87-*,install87,dual87,ui87,docs87}.log`，上述命令退出 0。未验证其他浏览器、系统输入法和生产部署。
+
 ## 2026-12-20 只写业务密码 {#resource-password}
 
 - 03.02，基线 `ad0a3200a`。参考 [Filament 表单](https://filamentphp.com/docs/5.x/forms/overview)与 [OWASP 密码存储指引](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)，复用后台密码策略及框架 `Hash`，限制输入为 72 字节。`Field::password()` 仅允许主表受保护的 `password` 文本字段。禁止列表、详情、操作参数、子表和表格导入，明文不进入通用钩子，OpenAPI 标记 `writeOnly`。`FieldControl` 穷举匹配需增加 `Password`。宿主用户修改密码与撤销会话仍使用专用接口。

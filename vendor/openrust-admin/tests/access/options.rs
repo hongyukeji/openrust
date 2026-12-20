@@ -163,6 +163,8 @@ fn incompatible_controls_fail_during_registration() {
                 14 => Field::new("glyph", "图标")
                     .icon_picker()
                     .writable("nullable"),
+                20 => Field::new("source", "来源").hidden(" "),
+                21 => Field::new("source", "来源").hidden("web").filterable(),
                 19 => Field::new("password", "密码").password(),
                 17 => Field::new("phone", "手机").mobile().writable("nullable"),
                 18 => Field::new("citizen", "证件").id_card().writable("nullable"),
@@ -203,6 +205,8 @@ fn incompatible_controls_fail_during_registration() {
         openrust_admin::register::<Invalid<17>>(&mut router),
         openrust_admin::register::<Invalid<18>>(&mut router),
         openrust_admin::register::<Invalid<19>>(&mut router),
+        openrust_admin::register::<Invalid<20>>(&mut router),
+        openrust_admin::register::<Invalid<21>>(&mut router),
     ] {
         assert!(matches!(
             result,

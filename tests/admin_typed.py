@@ -50,6 +50,7 @@ def prepare():
             .icon_picker().writable("nullable").initial_option("roles"),
         Field::new("catalog","目录").options(&[("journal","期刊"),("book","出版物"),("art","艺术"),("design","设计")])
             .tree_select(&[("art","book"),("design","art")]).writable("nullable").initial_option("journal"),
+        Field::new("origin_code","来源").hidden("backoffice"),
         Field::new("password","业务密码").password(),
         Field::new("cellphone","手机").mobile().writable("nullable"),
         Field::new("citizen","证件").id_card().writable("nullable"),
@@ -69,7 +70,7 @@ def prepare():
         Field::new("summary", "摘要").only_when_required().writable("nullable|required_if:priority,true|required_if:pieces,10,20|string|max:500"),''')
     sub(p,'    const EXPORT:',"""    const PROTECTED_FIELDS: &'static [&'static str] = &["cellphone","citizen","password"];
     const EXPORT:""")
-    sub(p,'f.name != "content"','!matches!(f.name,"content"|"cellphone"|"citizen"|"password")')
+    sub(p,'f.name != "content"','!matches!(f.name,"content"|"cellphone"|"citizen"|"password"|"origin_code")')
     sub(p,'Field::new("url",','''Field::new("verified","已核对").checkbox().writable("required|boolean:strict"),
             Field::new("formats","格式").multi_select(2,&[("pdf","PDF"),("epub","EPUB"),("txt","TXT")]).writable("nullable"),
             Field::new("snippet","片段").code().writable("nullable|max:2000"),
@@ -91,6 +92,7 @@ def prepare():
                     table.text("formats").nullable();
                     table.string("glyph",30).nullable();
                     table.string("catalog",30).nullable();
+                    table.string("origin_code",32).nullable();
                     table.string("password",255).nullable();
                     table.string("cellphone",16).nullable();
                     table.string("citizen",18).nullable();
@@ -149,6 +151,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert form['catalog']['x-admin-control']['tree_select']==[['art','book'],['design','art']]
     assert form['market']['x-admin-control']['cascader']==[['hz','zj'],['zj','cn']]
     assert form['glyph']['x-admin-control']=='icon_picker' and form['glyph']['enum']==['roles','settings','articles',None]
+    assert form['origin_code']['const']==form['origin_code']['default']=='backoffice'
+    for endpoint,ops in spec['paths'].items():
+        if endpoint.startswith('/blog-articles/{') and 'patch' in ops:
+            assert 'origin_code' not in ops['patch']['requestBody']['content']['application/json']['schema']['properties']
     assert form['password']['writeOnly'] and form['password']['x-admin-max-bytes']==72
     assert form['password']['x-admin-control']=='password'
     assert form['password']['x-admin-write']=='blog.article.fields.password.write'
@@ -178,6 +184,8 @@ with tempfile.TemporaryDirectory() as tmp:
         resource='blog-articles'
         ref=dict(kind='book',title='Intro',verified=True)
         data=dict(title='Typed',content='sample',priority=True,pieces=1,formats=['pdf'])
+        for bad in ['web',None,False,['backoffice']]:
+            api.call(resource,'POST',dict(data,origin_code=bad,summary='test'),422)
         api.call(resource,'POST',data,422)
         api.call(resource,'POST',dict(data,priority=0),422)
         api.call(resource,'POST',dict(data,priority=False,pieces=20),422)
@@ -198,6 +206,10 @@ with tempfile.TemporaryDirectory() as tmp:
         for invalid in ['{"key":}', '[0,]', {'name':'admin'}, 100]:
             update(422,settings_text=invalid)
         update(422,references=[dict(ref,proof='test',snippet=['no'])])
+        assert sql(f'SELECT origin_code FROM blog_articles WHERE id={key}')[0]=='backoffice'
+        assert 'origin_code' not in item()
+        update(422,origin_code='backoffice')
+        update(422,origin_code='web')
         for invalid in ['',None,'short','长'*25,True,'invalid\0value']:
             update(422,password=invalid)
         for invalid in ['+123456','1234567890123456','+12-34567','１２３４５６７',1234567]:
@@ -334,6 +346,9 @@ with tempfile.TemporaryDirectory() as tmp:
             tree.locator('#catalog').click()
             tree.locator('#catalog').fill('设计')
             page.locator('.ant-select-tree-title:visible').filter(has_text='设计').click()
+            token=page.locator('input#origin_code[type=hidden]')
+            expect(token).to_have_value('backoffice')
+            expect(token).to_be_hidden()
             secret=page.locator('#password')
             expect(secret).to_have_attribute('type','password')
             secret.fill('admin-session-fixture')
@@ -453,6 +468,10 @@ with tempfile.TemporaryDirectory() as tmp:
             assert 'password' not in created and 'password' not in draft
             stored=stored_password()
             assert stored and 'admin-session-fixture' not in stored
+            assert 'origin_code' not in draft and 'origin_code' not in created
+            assert response.value.request.post_data_json['origin_code']=='backoffice'
+            assert sql(f'SELECT origin_code FROM blog_articles WHERE id={key}')[0]=='backoffice'
+            sql(f"UPDATE blog_articles SET origin_code='external' WHERE id={key}")
             password_source=key
             assert created['references'][0]['proof']=='Review' and created['summary']=='memo'
             assert created['references'][0]['verified_at']=='2024-03-10T02:30:05Z'
@@ -594,6 +613,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert row['glyph'] is None
             print('Icon picker initial option, search, glyph, reload and clear PASS',flush=True)
             assert 'password' not in row and stored_password()==stored
+            assert sql(f'SELECT origin_code FROM blog_articles WHERE id={key}')[0]=='external'
+            print('Hidden defaults, tamper rejection and edit preserving external marker PASS',flush=True)
             assert row['region_code']=='0202'
             assert row['market']=='zj' and row['catalog']=='journal'
             print('Tree select, cascader, initial value, reload and parent change PASS',flush=True)

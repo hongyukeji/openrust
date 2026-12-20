@@ -86,6 +86,13 @@ pub(crate) fn field_schema<R: Resource>(
     let mut required = Vec::new();
     let mut cases = Vec::new();
     for f in &selection {
+        if f.control == Some(FieldControl::Hidden) {
+            if write && !patch {
+                schema["properties"][f.name] = json!({"type":"string","const":f.initial,"default":f.initial,
+                    "x-admin-control":"hidden","x-admin-initial":f.initial});
+            }
+            continue;
+        }
         let conditions = f.conditions();
         if (write && !patch) || !parent {
             let typed: Vec<_> = conditions

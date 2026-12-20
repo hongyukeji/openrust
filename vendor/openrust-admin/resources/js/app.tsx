@@ -517,6 +517,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     function inputsFor(current:NonNullable<typeof panel>) {
         const controls = new Map<string,React.ReactNode>()
         for(const f of schema.writable.map(field)) {
+            if(f.control==='hidden')continue
             controls.set(f.name,tree&&f.name===tree.parent?<Form.Item key={f.name} name={f.name} label={f.label} rules={[{required:true}]}>
                 <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
             </Form.Item>:fieldInput(f,schema.form,layout==='steps'))
@@ -581,6 +582,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         }}>
         {!!readOnly.length&&<Descriptions className="resource-readonly" size="small" bordered
             style={{marginBottom:16,overflowWrap:'anywhere'}} column={{xs:1,sm:2,lg:3}} items={readOnly}/>}
+        {panel.mode==='create'&&schema.writable.map(field).filter(f=>f.control==='hidden').map(f=>
+            <Form.Item hidden key={f.name} name={f.name}><Input type="hidden"/></Form.Item>)}
         <FormBody ref={flow} layout={layout} sections={schema.sections} controls={inputs}
             standalone={standalone} busy={saving}
             exit={standalone&&<Button disabled={saving} onClick={close}>{rowText.records}</Button>}

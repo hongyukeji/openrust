@@ -52,6 +52,7 @@ pub enum FieldControl {
     Mobile,
     IdCard,
     Password,
+    Hidden,
     TreeSelect(&'static [(&'static str, &'static str)]),
     Cascader(&'static [(&'static str, &'static str)]),
     Region(&'static [(&'static str, &'static str)]),
@@ -112,6 +113,7 @@ impl FieldControl {
             | Self::Mobile
             | Self::IdCard
             | Self::Password
+            | Self::Hidden
             | Self::Color
             | Self::Json
             | Self::Slider { .. }
@@ -236,6 +238,17 @@ impl Field {
         self.options.is_none() || self.selectable_options().any(|(k, _)| *k == key)
     }
 
+    /// 创建时由服务端填充的固定业务标记。会公开在表单元数据中，不能用于传递密钥或权限。
+    pub const fn hidden(mut self, initial: &'static str) -> Self {
+        self.control = Some(FieldControl::Hidden);
+        self.initial = Some(initial);
+        self.writable("sometimes|string")
+    }
+
+    pub(super) fn hidden_input(&self) -> bool {
+        self.control == Some(FieldControl::Hidden)
+    }
+
     /// 显式勾选的布尔值，不能表示空值。
     pub const fn checkbox(mut self) -> Self {
         self.control = Some(FieldControl::Checkbox);
@@ -316,6 +329,23 @@ impl Field {
                     && self.options.is_none();
             }
             match control {
+                FieldControl::Hidden => {
+                    return self.kind == FieldType::Text
+                        && self.name != "id"
+                        && self.name != "password"
+                        && self.options.is_none()
+                        && self.write_rules == Some("sometimes|string")
+                        && self.initial.is_some_and(|v| {
+                            !v.is_empty()
+                                && v.trim() == v
+                                && v.len() <= 255
+                                && !v.chars().any(char::is_control)
+                        })
+                        && !self.copyable
+                        && !self.filterable
+                        && !self.sortable
+                        && !self.only_when_required;
+                }
                 FieldControl::Password
                     if self.name != "password" || self.write_rules != Some("sometimes|string") =>
                 {
@@ -649,6 +679,7 @@ impl Action {
                     && names.insert(f.name)
                     && f.write_rules.is_some()
                     && !f.identity()
+                    && !f.hidden_input()
                     && f.valid_options()
                     && !R::PROTECTED_FIELDS.contains(&f.name)
                     && !R::BELONGS_TO.iter().any(|item| item.field == f.name)
@@ -722,7 +753,10 @@ pub trait Resource: Send + Sync + 'static {
         std::future::ready(Ok(Vec::new()))
     }
     fn grid() -> Vec<&'static Field> {
-        Self::FIELDS.iter().filter(|f| !f.identity()).collect()
+        Self::FIELDS
+            .iter()
+            .filter(|f| !f.identity() && !f.hidden_input())
+            .collect()
     }
     fn form() -> Vec<&'static Field> {
         Self::FIELDS
@@ -733,7 +767,7 @@ pub trait Resource: Send + Sync + 'static {
     fn detail() -> Vec<&'static Field> {
         Self::FIELDS
             .iter()
-            .filter(|f| f.control != Some(FieldControl::Password))
+            .filter(|f| f.control != Some(FieldControl::Password) && !f.hidden_input())
             .collect()
     }
     fn scope(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError>;
@@ -1330,6 +1364,20 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                         !detail.contains(&field)
                     }
                     || R::DICTIONARIES.iter().any(|(key, _)| *key == field.name))
+        })
+        || R::FIELDS.iter().any(|field| {
+            field.hidden_input()
+                && (!form.contains(&field)
+                    || grid.contains(&field)
+                    || detail.contains(&field)
+                    || R::PROTECTED_FIELDS.contains(&field.name)
+                    || R::DICTIONARIES.iter().any(|(name, _)| *name == field.name)
+                    || R::FORM_SECTIONS
+                        .iter()
+                        .any(|s| s.fields.contains(&field.name))
+                    || form
+                        .iter()
+                        .any(|f| f.conditions().iter().any(|(key, _)| key == field.name)))
         })
         || !conditions::valid(&form, R::PROTECTED_FIELDS)
         || !children::valid::<R>(valid)
@@ -2270,6 +2318,18 @@ async fn prepare<R: Resource>(
     };
     for field in &form {
         // 密码只交给内置策略和哈希服务，不能作为普通字段交给资源回调。
+        if field.hidden_input() {
+            let initial = field.initial.ok_or_else(|| invalid(field.name))?;
+            if let Some(value) = fields.get(field.name)
+                && (patch || value.as_str() != Some(initial))
+            {
+                return Err(invalid(field.name));
+            }
+            if !patch {
+                fields.insert(field.name.to_owned(), json!(initial));
+            }
+            continue;
+        }
         if field.control != Some(FieldControl::Password)
             && let Some(value) = fields.get_mut(field.name)
         {
