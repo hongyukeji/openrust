@@ -71,14 +71,14 @@ pub struct Service {
 }
 impl Service {
     pub fn start(image: &str, ports: &[u16], args: &[&str]) -> Self {
-        Self::create(image, ports, args, false, &[])
+        Self::create(image, ports, args, false, &[], None)
     }
     /// Sentinel 将网络地址写入发现结果，本地映射必须与容器端口一致。
     pub fn mirrored(image: &str, ports: &[u16], args: &[&str]) -> Self {
-        Self::create(image, ports, args, true, &[])
+        Self::create(image, ports, args, true, &[], None)
     }
     pub fn configured(image: &str, ports: &[u16], env: &[(&str, &str)]) -> Self {
-        Self::create(image, ports, &[], false, env)
+        Self::create(image, ports, &[], false, env, None)
     }
     pub fn id(&self) -> &str {
         &self.id
@@ -89,6 +89,7 @@ impl Service {
         args: &[&str],
         mirrored: bool,
         env: &[(&str, &str)],
+        member: Option<(&Network, &str)>,
     ) -> Self {
         let (data, mount) = match image {
             "mysql:8.4" => ("/var/lib/mysql", "/var/lib/mysql:rw,size=1g"),
@@ -97,6 +98,9 @@ impl Service {
         };
         let volumes = inspect(image, "Config.Volumes");
         assert!(volumes.is_null() || volumes.as_object().unwrap().keys().all(|key| key == data));
+        if member.is_some() {
+            assert!(volumes.get(data).is_some());
+        }
         let image = docker(&["image", "inspect", image, "--format", "{{.Id}}"]);
         // 收到终止信号后先按随机标签回收本次实例，再报告中断。
         let interrupted = Arc::new(AtomicBool::new(false));
@@ -125,6 +129,9 @@ impl Service {
             "--tmpfs",
             mount,
         ];
+        if let Some((net, alias)) = member {
+            argv.extend(["--network", &net.0, "--network-alias", alias]);
+        }
         for port in &publish {
             argv.extend(["-p", port]);
         }
@@ -137,6 +144,11 @@ impl Service {
         assert_eq!(service.containers(), service.id);
         check_tmpfs(&service.id);
         service
+    }
+    pub fn stop(&self) {
+        assert_eq!(self.containers(), self.id);
+        docker(&["stop", &self.id]);
+        assert!(self.containers().is_empty());
     }
     pub fn address(&self, port: u16) -> SocketAddr {
         address(&self.id, port)
@@ -190,6 +202,43 @@ impl Drop for Service {
             eprintln!("无法确认容器已清理，核对 {}", self.label);
             if !std::thread::panicking() {
                 std::panic::resume_unwind(e)
+            }
+        }
+    }
+}
+
+/// 仅在隔离网络内使用节点别名。退出时按 Docker 返回的网络 ID 回收。
+pub struct Network(String);
+impl Network {
+    pub fn isolated() -> Self {
+        let name = format!("openrust-acceptance-{}", Uuid::new_v4().simple());
+        let id = docker(&[
+            "network",
+            "create",
+            "--label",
+            &format!("{LABEL}={name}"),
+            &name,
+        ]);
+        assert!(id.len() == 64 && id.bytes().all(|c| c.is_ascii_hexdigit()));
+        Self(id)
+    }
+    pub fn member(
+        &self,
+        name: &str,
+        image: &str,
+        port: u16,
+        env: &[(&str, &str)],
+        args: &[&str],
+    ) -> Service {
+        Service::create(image, &[port], args, false, env, Some((self, name)))
+    }
+}
+impl Drop for Network {
+    fn drop(&mut self) {
+        if let Err(e) = std::panic::catch_unwind(|| docker(&["network", "rm", &self.0])) {
+            eprintln!("临时网络未回收 {}", self.0);
+            if !std::thread::panicking() {
+                std::panic::resume_unwind(e);
             }
         }
     }

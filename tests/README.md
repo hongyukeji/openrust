@@ -197,3 +197,13 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 ```
 
 按需在 `--` 后追加 `mysql` 或 `postgres` 单独筛选。完整检查应有五个实际通过的框架用例。未指定客户端目录时仅验 MySQL 证书链与服务器身份、PostgreSQL 传输模式和双向 TLS。完整模式另验 MySQL 双向 TLS 与 Artisan 快照、PostgreSQL 的 SQL 和归档恢复。拒连端点用于验证失败和切换行为，预期失败的转储不能留下快照文件。
+
+### 数据库主备切换
+
+[database_promotion](acceptance/tests/database_promotion.rs) 自动构建默认应用，使用 Docker 中的 `mysql:8.4` 与 `postgres:18` 创建独占网络、临时主备库和回环代理。分别核对 GTID 与 WAL 重放后停止旧主，在同一地址接入新主。验证原进程、原会话、探针数据和 Artisan 迁移账本。每次仅清理本轮标记的资源。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test database_promotion -- --test-threads=1 --nocapture
+```
+
+可在 `--` 后追加 `mysql` 或 `postgres`。与 Horizon 共用[连接切换代理](support/backend_gate.rs)。

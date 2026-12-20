@@ -107,9 +107,13 @@ impl Reply {
     }
 
     pub fn header(&self, name: &str) -> Option<&str> {
+        self.values(name).next()
+    }
+    pub fn values<'a>(&'a self, name: &str) -> impl Iterator<Item = &'a str> {
         self.headers
             .lines()
             .filter_map(|line| line.split_once(':'))
-            .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.trim()))
+            .filter(move |(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.trim())
     }
 }

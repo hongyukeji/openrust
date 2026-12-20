@@ -1,4 +1,5 @@
 //! 使用两个隔离 Redis 和可切换的 TCP 代理，重现主节点丢失与接管。
+#[path = "../../../../tests/support/backend_gate.rs"]
 mod proxy;
 use self::proxy::Endpoint;
 use super::app::{App, Process, capture, until, wait_status};

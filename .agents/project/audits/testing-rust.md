@@ -194,3 +194,10 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 - macOS arm64，Rust 1.99，本地 Docker MySQL 8.4.13、PostgreSQL 18.7，客户端 MySQL 8.4.13、PostgreSQL 18.6。MariaDB 的同名工具不参与 MySQL 验证。MySQL 客户端来自按 Homebrew 清单校验 SHA-256 的临时安装包，仅在工作流中指定库目录。
 - 旧入口 5/5。Rust 初跑和移除旧入口后的复验均为 5/5，逐项比对通过名称一致。MySQL 证书链、服务器身份、双向认证、查询与 Artisan 快照，PostgreSQL 传输模式、双向认证、启动参数、不可用写端、SQL 与含 42 的归档恢复。拒连测试保留不监听的回环端口，最后一轮 PostgreSQL 快照耗时 119.85 秒。
 - 共用服务回归包括真实 Telescope Worker 4/4、Redis 恢复和哨兵 3/3。以 `01d947789` 叠加本批通过守卫全仓最终检查、独立清单格式、严格 Clippy 与 Rust 1.99 锁定测试编译。未实测其他系统。原清单余 112 个文件，另计并行新增。
+
+### HTTP 会话与迁移跨主备切换（2026-12-20）
+
+[复跑步骤](../../../tests/README.md#数据库主备切换)。原 postgres_promotion_acceptance.py 的两种驱动均迁为 Rust。抽出 Horizon 的回环连接切换代理，按网络 ID、容器标识与各自随机标签回收资源。Webhook 和 Reverb 仍在使用 Python backend_gate，待两个消费者迁移后再删除。
+
+- macOS arm64，Rust 1.99 默认应用。原 PostgreSQL 与 MySQL 脚本通过，新入口及删除旧入口后重跑均为 2/2。MySQL 8.4.13 追平 GTID、提升只读备库，PostgreSQL 18.7 等待 WAL 回放、执行 pg_promote。先确认迁移账本、会话和探针 7 均已复制，断开现有连接并停止原主。同一 HTTP 进程与 Cookie 经原地址更新原会话，迁移状态、单步回滚减一、重跑恢复原数量、探针保留均通过。
+- 同一代理的 Horizon 接管回归 4/4，容器扩展后的数据库 TLS 完整五项通过。以 `a7ebbda23` 叠加本批通过独立清单格式、严格 Clippy、Rust 1.99 锁定测试编译和守卫全仓最终检查。未实测其他系统或跨主机。原清单余 111 个。
