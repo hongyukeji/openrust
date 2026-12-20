@@ -1,0 +1,6 @@
+#[openrust::console::command("layering:probe")]
+async fn probe(console: &mut openrust::console::Console) -> openrust::Result<()> {
+    let value = crate::app::services::layering_probe::run().await?;
+    console.line(value);
+    Ok(())
+}

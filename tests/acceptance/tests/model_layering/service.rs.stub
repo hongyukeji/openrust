@@ -1,0 +1,32 @@
+use crate::app::models::{User, layering_probe::LayeringProbe, field_probe::FieldProbe, customized_probe::CustomizedProbe, misplaced_hidden_probe::MisplacedHiddenProbe};
+use openrust::{contracts::auth::MustVerifyEmail, database::eloquent::Model, hashing::{Hash, HashOptions}, http::HttpError};
+fn hides_sensitive<M: Model>(model: &M) -> Result<bool, HttpError> {
+    let values = model.to_array()?;
+    let serialized = serde_json::to_string(&values).unwrap();
+    Ok(["two_factor_secret", "two_factor_recovery_codes"].iter().all(|key| model.get_hidden().contains(key) && !values.contains_key(*key))
+        && !serialized.contains("layering-secret-probe") && !serialized.contains("layering-recovery-probe"))
+}
+fn capabilities<T: openrust::sanctum::HasApiTokens + openrust_passport::HasApiTokens + openrust_fortify::TwoFactorAuthenticatable + openrust_fortify::passkeys::PasskeyAuthenticatable>() {}
+pub(crate) fn run() -> openrust::http::HttpFuture<'static, Result<String, HttpError>> {
+    Box::pin(async {
+    capabilities::<User>();
+    let password = Hash::make("layering-test-password", &HashOptions::new()).await?;
+    let mut user = <User as Model>::create([("name".into(), "Layering".into()), ("email".into(), "layering@example.test".into()), ("password".into(), password.into())].into()).await?;
+    assert!(!user.has_verified_email());
+    assert!(user.mark_email_as_verified().await.map_err(|e| HttpError::Internal { source: Box::new(e) })?);
+    assert!(!user.mark_email_as_verified().await.map_err(|e| HttpError::Internal { source: Box::new(e) })?);
+    let mut loaded = User::find(user.id).await?.unwrap();
+    assert!(loaded.has_verified_email());
+    let sensitive = || [("two_factor_secret".into(), "layering-secret-probe".into()), ("two_factor_recovery_codes".into(), "layering-recovery-probe".into())].into();
+    loaded.force_fill(sensitive())?;
+    assert!(hides_sensitive(&loaded)?);
+    let mut exposed = MisplacedHiddenProbe::from_state(Default::default());
+    exposed.force_fill(sensitive())?;
+    assert!(!hides_sensitive(&exposed)?);
+    let leaked = exposed.to_array()?;
+    assert_eq!(leaked["two_factor_secret"], "layering-secret-probe");
+    assert_eq!(leaked["two_factor_recovery_codes"], "layering-recovery-probe");
+    user.delete().await?;
+    Ok(serde_json::json!({"table": LayeringProbe::from_state(Default::default()).get_table(), "custom": CustomizedProbe::stub_marker(), "field": FieldProbe::EMAIL, "user": User::layering_marker(), "sensitive_hidden": true, "misplaced_hidden_rejected": true, "verified": loaded.has_verified_email()}).to_string())
+    })
+}

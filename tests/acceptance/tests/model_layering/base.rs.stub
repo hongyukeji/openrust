@@ -1,0 +1,10 @@
+use openrust::database::eloquent::{Model, ModelState};
+pub(crate) struct User(ModelState);
+impl Model for User {
+    fn metadata() -> &'static ModelMetadata {
+        // 中文注释用于验证源码 span 的字节位置。
+        static METADATA: ModelMetadata = ModelMetadata::new("users").fillable(&["name"]).hidden(&["password"]);
+        &METADATA
+    }
+}
+impl User { fn marker() -> &'static str { "custom" } }

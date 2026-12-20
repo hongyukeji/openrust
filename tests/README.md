@@ -246,3 +246,16 @@ TEST_MYSQL_CLIENT_BIN=/path/to/mysql/bin TEST_POSTGRES_CLIENT_BIN=/path/to/postg
 ### Webhook 交付许可
 
 独立套件使用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features delivery --bin webhook-licenses` 验证固定依赖、许可和 ZIP 正反例。通过守卫指定隔离源码运行，交付前还需[核对实际镜像或归档](../scripts/README.md#webhook-制品许可)。
+
+### 生成模型和安装器
+
+[模型分层测试](acceptance/tests/model_layering.rs)使用 [框架测试的语法分析器](../vendor/openrust-framework/tests/model_layering_parser/syntax.rs)。单跑规则时，可在第一条测试命令末尾加上 `contract::`，无需数据库。完整流程需要本地 Docker 的 `mysql:8.4`、Rust 1.99 和带 rustfmt、Clippy 的 stable 工具链。以空白快照为输入，使用同一独占缓存。
+
+```sh
+./scripts/check --workflow model-layering --source target/tmp/model-layering/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test model_layering -- --test-threads=1 --nocapture
+./scripts/check --workflow model-layering --source target/tmp/model-layering/src -- cargo +1.99.0 test --locked -p openrust-framework --test model_layering_parser
+```
+
+- 检查默认模型、表字段生成、应用模板覆盖和已有定制。Sanctum、Passport 和 Fortify 各做首装、重跑和修改范围核对。无效元数据和语法错误必须在写文件前被拒绝。
+- 实测真实 HTTP、Artisan、匿名访问拒绝、邮箱验证、敏感字段序列化正反例、数据库迁移与回滚，生成应用执行格式化和严格 Clippy。在 Unix 另验 SIGINT 后正常退出。
+- 仅诊断已安装副本时可将 `MODEL_LAYERING_INSTALLED` 指向快照同一工作目录下、含测试标记的 `generated` 目录。测试仍会复制到独占临时目录，复验结果不能替代首装。

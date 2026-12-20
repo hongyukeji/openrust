@@ -1,0 +1,8 @@
+
+// #[derive(Clone)]
+// impl openrust_passport::HasApiTokens for User
+// impl openrust_fortify::TwoFactorAuthenticatable for User
+// impl openrust_fortify::passkeys::PasskeyAuthenticatable for User
+impl User {
+    pub(crate) fn layering_marker() -> &'static str { "retained" }
+}

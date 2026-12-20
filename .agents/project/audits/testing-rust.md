@@ -233,3 +233,11 @@ macOS arm64，在 `6b79c093c` 的隔离源码中叠加 Horizon 进程批和本�
 
 - 在 `c741f0e69` 叠加本批，macOS arm64，Rust 1.99。用同一批 ZIP 和四个临时 Docker 夹具对照旧入口。未选包、只选客户端、只选服务端、双包均通过，对照工具链版权文件在内分别核对 3、7、7、11 份文件。容器使用只读根目录、非特权用户、关闭网络。夹具仅含测试文件，不代表正式发行物通过。
 - ZIP 缺失、额外许可、等长内容变更、重名条目均失败，双包镜像少声明一个包失败。删除旧脚本后复验四组 ZIP 和镜像、ZIP 失败路径、工具测试 2/2。独立套件格式、严格 Clippy、Rust 1.99 锁定测试编译、守卫全仓最终检查通过。未验原生 Windows。原清单余 104 个。
+
+### 模型分层、源码保护与生成应用（2026-12-20）
+
+[执行说明](../../../tests/README.md#生成模型和安装器)。`database/generated_model_layering_contract.py` 和 `_contract_test.py` 的规则、正反例迁至 [contract](../../../tests/acceptance/tests/model_layering/contract.rs) 和 [cases](../../../tests/acceptance/tests/model_layering/cases.rs)。`database/generated_model_layering.py` 迁至 [model_layering](../../../tests/acceptance/tests/model_layering.rs)。框架测试与独立验收共用原 proc_macro2 和 syn 解析逻辑，去掉已没有调用方的标准输入桥接。解析和正则依赖仅在独立测试清单内增加，未改变应用依赖。
+
+- 旧版 13/13。旧安装对照先在 Sanctum 处失败，查明安装器已采用 `#[openrust::extension(...)]`，Fortify 还会在声明式 User 开头写入三个带 `#[serde(skip)]` 的可空字段。密码更新现委托给 Fortify 的 `starter::save_password`。仅在隔离对照中校正上述预期。磁盘接近停线时中止了首轮重编，保留已验证的 Passport 产物，后续分段使用新 MySQL 夹具完成 Fortify、无效源码拒绝、真实入口、严格 Clippy 与回滚。
+- Rust 版在 `61bc2507f` 叠加本批，macOS arm64、Rust 1.99.0、Docker MySQL 8.4.13。一次从全新应用运行 15/15，494.52 秒。原 13 组断言外增加对字段暴露、改名和类型变化的拒绝。生成应用验证默认首页、生成器表字段及自定义模板、三种安装器首装和重跑、定制保留、错误后无部分写入、Action 与共享密码实现、匿名 401、真实 HTTP 和 Artisan 邮箱验证及敏感字段序列化、SIGINT 零退出、迁移与回滚。构建中间态的定制标记在接入探针前有未使用警告，最终应用调用该标记，stable 的格式化和严格 Clippy 通过。
+- 更新到 `57f535270` 的隔离源码后移除三份 Python，框架解析器 2/2、独立契约 14/14、独立清单格式和全功能严格 Clippy、1.99.0 锁定测试编译、守卫全仓格式和严格 Clippy 通过。磁盘接近 32 GB 时暂停，锁定后回收已结束的增量会话再复验。未验证 Windows、Linux 和可选的已安装副本复验模式。原清单余 101 个，另有并行新增的 Admin 用例。
