@@ -29,6 +29,10 @@ path = "../../scripts/webhook_licenses.rs"
 required-features = ["delivery"]
 
 [[test]]
+name = "admin_generate"
+required-features = ["admin-spa", "admin-client"]
+
+[[test]]
 name = "admin_roles"
 required-features = ["admin-client"]
 

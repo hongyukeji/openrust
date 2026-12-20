@@ -507,3 +507,8 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 
 - 原 `modules/forum/tests/moderation.py --browser` 与 Rust 1.99 `forum_moderation` 在隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 均通过，Rust 5/5（含两条夹具保护）。同步 `5131e0988` 后在相同三库再次执行 Rust 目标。两应用进程验证跨版隔离、授权与撤权、转移与锁定、真实 XLSX 导出、窄屏 Chromium、CSRF、并发楼层、重复请求、引用和隐藏。SQLite 注入统计更新故障验证事务回滚。
 - 复用 Admin 测试宿主。真实下载用 curl，请求头在独占临时目录，Rust 读回工作簿并校验授权范围。命令见 `tests/README.md`。验收包格式、严格 Clippy、全功能测试编译和根 `--final-checks` 通过。
+
+### 第 74 批 · Admin 文章生成器（2026-12-21）
+
+- 原 `tests/admin/generate.py` 带浏览器和 TypeScript 完整通过。独立 Rust 目标 `admin_generate` 在 1.99 锁定依赖下 3/3，含两条数据库夹具保护。SQLite 只允许创建固定文章和商品结构。在临时应用实际生成、定制并重新编译，纯 API、内置 UI 各验证定制前后，检查非法输入、重复写入、隐藏列、预览与撤权、下载、文章数据范围、审核和关闭后台。
+- 生产环境的生成客户端跟随测试服务使用 127.0.0.1，浏览器预览仍走 localhost。两份实际 OpenAPI 导出都通过严格 TypeScript 编译与真实请求。浏览器使用本地 Chromium，不覆盖其他浏览器。独立验收包全特性格式、严格 Clippy、1.99 测试编译和根工作区最终检查通过。

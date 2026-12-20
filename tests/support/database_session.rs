@@ -43,6 +43,7 @@ pub fn isolated_with_timeout(test: &str, engine: &str, seconds: u64, body: impl 
 /// 资源生成器验收仅能创建预先定义的表结构。
 pub enum GeneratorSchema {
     Preview,
+    Articles,
     CompositeKey,
     StringKey,
     ManualKey,
@@ -195,6 +196,11 @@ impl Database {
             _ => unreachable!(),
         };
         match schema {
+            Articles => {
+                assert_eq!(self.driver,"sqlite");
+                self.write("CREATE TABLE articles (id INTEGER PRIMARY KEY, title VARCHAR(100) NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', author_id INTEGER NOT NULL DEFAULT 1, api_key TEXT, internal TEXT, undeclared TEXT)");
+                self.write("CREATE TABLE products (id INTEGER PRIMARY KEY, title VARCHAR(100), content TEXT)");
+            }
             Preview => {
                 let comment=if self.driver=="mysql"{" COMMENT '显示名称'"}else{""};
                 self.write(&format!("CREATE TABLE users(id {identity} PRIMARY KEY, name VARCHAR(34){comment}, email VARCHAR(240) NOT NULL, password TEXT, remember_token TEXT)"));

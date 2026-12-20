@@ -483,3 +483,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow forum-moderation --source target/tmp/forum-moderation/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture
 ```
+
+## Admin 文章生成器
+
+复用角色验收的 `ADMIN_CLIENT_DIR` 和导航验收的 `ADMIN_PLAYWRIGHT_MODULE`。在独立宿主创建 Article、Product 模型，根据实际 SQLite 表结构生成资源，重编纯 API 与内置界面，覆盖预览、定制、授权、浏览器下载、TypeScript 消费与最终关闭。
+
+```sh
+./scripts/check --workflow admin-generate --source target/tmp/admin-generate/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_generate -- --nocapture
+```
