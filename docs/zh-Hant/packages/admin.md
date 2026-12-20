@@ -447,6 +447,35 @@ fn blocks(
 
 用 `Block::Timeline { title, items }` 顯示版本或操作記錄。每一項是兩個字串組成的元組，分別表示事件與說明。介面依傳入順序顯示純文字。部落格只查詢目前文章截至所讀版本的最近 20 筆，顯示版本號、還原來源與儲存時間。歷史正文、摘要與編輯者不會隨時間線傳回。
 
+### 從宿主擴充資源插槽 {#resource-hooks}
+
+啟用部落格後，將以下宣告放在應用程式已載入的模組中。第一項附加說明，第二項由宿主取代這段說明，最後只呼叫第二個回呼。論壇可用 `module_forum::TopicResource`。引用資源的模組應宣告對應相依性。
+
+每個資源和插槽分開排序。先呼叫資源的 `blocks`，再執行附加項，最後執行明確指定的取代項。同階段依優先順序由小到大，再按名稱字典序執行。用 `.replace("default")` 取代目前插槽的全部預設區塊。名稱重複、重複取代、找不到目標或嘗試取代另一個取代項都會導致啟動失敗。回呼只收到目前帳號，只有插槽獲准時才會呼叫。變更註冊後請重新編譯並重新啟動。
+
+```rust
+use module_blog::ArticleResource;
+use openrust_admin::{Block, ResourceHook, ResourceSlot, register_resource_hook};
+
+register_resource_hook!(ResourceHook::new::<ArticleResource>(
+    ResourceSlot::Header,
+    "editor.check",
+    |actor| vec![Block::Text {
+        title: "Editorial".into(),
+        body: format!("Editor {actor}"),
+    }],
+).priority(10));
+
+register_resource_hook!(ResourceHook::new::<ArticleResource>(
+    ResourceSlot::Header,
+    "site.check",
+    |actor| vec![Block::Text {
+        title: "Editorial".into(),
+        body: format!("Site editor {actor}"),
+    }],
+).replace("editor.check"));
+```
+
 ## 欄位字典 {#options}
 
 用 `./artisan admin:openapi` 產生工作階段用戶端。四個字典操作使用 `/dashboard/dictionaries` 和 `/dashboard/dictionaries/{record}`。遇到 409 時重新取得項目，比對變更後再儲存。請確認代理會轉送 DELETE 的 JSON 請求本文。個人權杖不能管理字典。

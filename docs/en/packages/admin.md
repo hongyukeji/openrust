@@ -447,6 +447,35 @@ For record-specific content, implement `async fn record_blocks(actor: &Value, re
 
 Use `Block::Timeline { title, items }` for revisions or activity. Each item is a pair of strings for an event and its description. The panel renders plain text in the supplied order. The blog fetches up to 20 revisions of the selected article through the version being viewed. The timeline includes revision numbers, restore sources and save times. It omits previous content, summaries and editor identities.
 
+### Extend a resource slot from the host {#resource-hooks}
+
+With Blog enabled, put these declarations in a module the application loads. The first hook adds a note. The host replaces that note, so only the second callback runs in this example. Use `module_forum::TopicResource` for Forum. Declare the corresponding dependency in the consuming module.
+
+Each resource and slot has its own order. The resource’s `blocks` run first, followed by additions and then explicit replacements. Within each stage, lower priorities run first and names break ties in lexical order. Use `.replace("default")` to replace all default blocks in the slot. Duplicate names, competing replacements, unknown targets and attempts to replace a replacement fail at startup. Only authorized slots invoke their callbacks, which receive the current account ID. Rebuild and restart after changing registrations.
+
+```rust
+use module_blog::ArticleResource;
+use openrust_admin::{Block, ResourceHook, ResourceSlot, register_resource_hook};
+
+register_resource_hook!(ResourceHook::new::<ArticleResource>(
+    ResourceSlot::Header,
+    "editor.check",
+    |actor| vec![Block::Text {
+        title: "Editorial".into(),
+        body: format!("Editor {actor}"),
+    }],
+).priority(10));
+
+register_resource_hook!(ResourceHook::new::<ArticleResource>(
+    ResourceSlot::Header,
+    "site.check",
+    |actor| vec![Block::Text {
+        title: "Editorial".into(),
+        body: format!("Site editor {actor}"),
+    }],
+).replace("editor.check"));
+```
+
 ## Field dictionaries {#options}
 
 Generate a session client with `./artisan admin:openapi`. The four dictionary operations use `/dashboard/dictionaries` and `/dashboard/dictionaries/{record}`. After a 409, fetch the latest entries and compare the changes before saving. Make sure the proxy forwards the JSON body on DELETE. Personal tokens cannot manage dictionaries.

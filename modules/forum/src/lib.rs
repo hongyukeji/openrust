@@ -6,4 +6,5 @@ mod repositories;
 mod routes;
 mod services;
 
+pub use admin::TopicResource;
 pub use providers::package_providers;

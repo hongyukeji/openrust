@@ -45,30 +45,65 @@ fn components_use_the_host_module_and_resource_permissions() {
         .find(|s| s.starts_with("Field::new("))
         .unwrap();
     let control = example(fields, "```js\n");
+    let hooks = example(
+        pages.split_once("{#resource-hooks}").unwrap().1,
+        "```rust\n",
+    );
     for lang in ["en", "zh-Hant"] {
         let translation = guide(lang);
         let section = translation.split_once("{#custom-inputs}").unwrap().1;
         assert_eq!(example(section, "```js\n"), control);
         assert!(section.contains(field));
+        assert_eq!(
+            example(
+                section.split_once("{#resource-hooks}").unwrap().1,
+                "```rust\n"
+            ),
+            hooks
+        );
     }
     let binary = {
         let _config = HostFile::edit(
             source.join("config/mod.rs"),
             &[("    Ok(values)", &format!("    {config}\n    Ok(values)"))],
         );
+        let consumer = r#"
+fn note(label:&str)->Vec<Block> {
+    vec![Block::Text{title: "Note".into(), body: label.into()}]
+}
+register_resource_hook!(ResourceHook::new::<ArticleResource>(ResourceSlot::Header,"z", |_|note("Last")).priority(5));
+register_resource_hook!(ResourceHook::new::<ArticleResource>(ResourceSlot::Header,"b", |_|note("Second")));
+register_resource_hook!(ResourceHook::new::<ArticleResource>(ResourceSlot::Header,"a", |_|note("First")));
+register_resource_hook!(ResourceHook::new::<ArticleResource>(ResourceSlot::Edit,"a", |_|note("Authorized")));
+register_resource_hook!(ResourceHook::new::<module_forum::TopicResource>(ResourceSlot::Header,"a", |_|note("Forum only")).replace("default"));
+"#;
         let _page = HostFile::edit(
             source.join("app/mod.rs"),
             &[(
                 "pub(crate) mod http;",
-                &format!("pub(crate) mod http;\nmod briefing {{\n{page}\n}}"),
+                &format!(
+                    "pub(crate) mod http;\nmod briefing {{\n{page}\n}}\nmod hooks {{\n{hooks}\n{consumer}\n}}"
+                ),
             )],
         );
         let _article = HostFile::edit(
             source.join("modules/blog/src/admin/resources/articles.rs"),
-            &[(
-                "Field::new(\"title\", \"标题\")\n            .copyable()\n            .writable(\"required|string|max:160\")",
-                &format!("{field}.copyable()"),
-            )],
+            &[
+                (
+                    "impl Resource for Articles {",
+                    r#"impl Resource for Articles {
+                fn blocks(slot:openrust_admin::ResourceSlot,_:&Value)->Vec<Block> {
+                    if slot==openrust_admin::ResourceSlot::Header {
+                        vec![Block::Text{title:"Module".into(),body:"Default".into()}]
+                    } else { vec![] }
+                }
+            "#,
+                ),
+                (
+                    "Field::new(\"title\", \"标题\")\n            .copyable()\n            .writable(\"required|string|max:160\")",
+                    &format!("{field}.copyable()"),
+                ),
+            ],
         );
         build(&source, &["admin", "blog", "forum", "cms"])
     };

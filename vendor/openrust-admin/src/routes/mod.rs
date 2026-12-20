@@ -140,7 +140,7 @@ pub fn register_resources(router: &mut Router) -> Result<(), RoutingError> {
     for Registration(_, register) in resources {
         register(router)?;
     }
-    Ok(())
+    resources::register_hooks()
 }
 
 pub fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

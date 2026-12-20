@@ -59,15 +59,15 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 ## 四模块进度 {#module-progress}
 
-基于 `af5b6aa8c` 首次拆分。最新计入[单条动作跨页授权](audits/admin.md#action-destination)。每个独立操作只归一个模块，分母不含父任务、引用、原型复验、横向门槛或 R7。已验项数除以全部独立子项数，合计使用四模块的分子、分母分别相加。功能通过仅覆盖账本标出的路径，不能推定整个页面、真实设备或发布通过。
+基于 `af5b6aa8c` 首次拆分。最新计入[插槽顺序与显式替换](audits/admin.md#resource-hooks)。每个独立操作只归一个模块，分母不含父任务、引用、原型复验、横向门槛或 R7。已验项数除以全部独立子项数，合计使用四模块的分子、分母分别相加。功能通过仅覆盖账本标出的路径，不能推定整个页面、真实设备或发布通过。
 
 | 模块 | 子项 | 功能通过 | 待验 | 开发中 | 待开发 | 阻塞 | 完成率 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Admin | 364 | 151 | 181 | 0 | 32 | 0 | 41.5% |
+| Admin | 364 | 152 | 180 | 0 | 32 | 0 | 41.8% |
 | Blog | 57 | 22 | 9 | 0 | 26 | 0 | 38.6% |
 | Forum | 49 | 12 | 4 | 0 | 33 | 0 | 24.5% |
 | CMS | 50 | 25 | 25 | 0 | 0 | 0 | 50.0% |
-| 合计 | 520 | 210 | 219 | 0 | 91 | 0 | 40.4% |
+| 合计 | 520 | 211 | 218 | 0 | 91 | 0 | 40.6% |
 
 用 `python3 -B scripts/audit/module_progress.py` 只读复算。每批一起改计划、勾选、账本证据和汇总。待验含已有部分实现、缺少范围证据或尚未逐项核实的能力。待开发表示仍欠相应的产品操作，可能已有底层组件。阻塞仅指有明确外部障碍。下列[模块子项](#module-items)保留原需求编号，CMS 见[原清单](#cms)。
 
@@ -182,7 +182,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 2026-12-19 已开工。依[执行顺序和交付门槛](plans/admin.md#执行顺序和交付门槛)推进，交付版本待定，不改变 REL-V01 发布阻塞清单。
 
 - [x] R1 [骨架与首装工程复核](audits/admin.md#r1-start)通过。[三包骨架与导航实测](audits/admin.md#module-layout) 已验模块迁移、生成器、三库隔离、依赖关系及[单开、同装和重编恢复](audits/admin.md#dashboard-extensions)。[安装器及模块停用重装](audits/admin.md#module-roundtrip)四组通过。[首轮样板](audits/admin.md#screen-review)和[首登、作者及只读界面](audits/admin.md#first-site)已验，[同一新站](audits/admin.md#first-restart)已验改标、改密、建待办、重启与审计。[分页 SQL 与首屏基线](audits/admin.md#page-baseline)已记录。[博客分类与标签](audits/admin.md#relation-selects)已接入 B04/B05，[当前安装的 36 个侧栏入口](audits/admin.md#action-states)已验桌面切页、手机直达，[八次构建与复杂关联 SQL](audits/admin.md#build-matrix)已验。[真实博客、论坛表单及 U01 组织树](audits/admin.md#member-tree)已验四种宽度。[停用预览、依赖拒绝及重装](audits/admin.md#admin-reinstall)、[发布定制文件](audits/admin.md#admin-publish)、[资源标签刷新恢复](audits/admin.md#tab-restoration)、[内置管理员密码恢复](audits/admin.md#admin-recovery)、[双账号偏好隔离](audits/admin.md#account-appearance)已验。
-- [ ] R2 已验[后台导入和重试](audits/admin.md#sheet-worker)、[导入预检错误清单](audits/admin.md#sheet-report)、[失败项与批次管理、取消回执](audits/admin.md#typed-jobs)和[博客和论坛资源链接与撤权](audits/admin.md#resource-links)。按[03～05 和 API 合同](plans/admin-contract.md)继续补控件、授权与筛选、异步动作和双消费者验收。已验[会话与登录退出](audits/admin.md#typed-session)及[私有媒体](audits/admin.md#typed-media)，[生成器外键识别](audits/admin.md#foreign-columns)及[模型边界](audits/admin.md#generator-boundaries)已验，[目录和多级菜单](audits/admin.md#typed-navigation)已验，[角色客户端](audits/admin.md#typed-roles)与[错误响应和批量退回](audits/admin.md#typed-errors)已验，[跨子域会话](audits/admin.md#admin-spa)、[成员目录](audits/admin.md#member-client)、[分组转移](audits/admin.md#group-client)与[批量删除和范围隔离](audits/admin.md#bulk-delete)已验，[令牌授权交集及失效](audits/admin.md#resource-token)与[组织和字典客户端](audits/admin.md#typed-dictionaries)已验，[博客独立服务账号和触屏浏览器](audits/admin.md#blog-token)已验，实机与用户站点留在 R7。[同步 CSV、模板与预检](audits/admin.md#resource-csv)与[收件箱和审计](audits/admin.md#typed-inbox)已验，S15 继续异步交换、恢复与下载授权。
+- [x] R2 独立功能 92/92，[插槽及双客户端阶段联验](audits/admin.md#resource-hooks)通过。已验[后台导入和重试](audits/admin.md#sheet-worker)、[导入预检错误清单](audits/admin.md#sheet-report)、[失败项与批次管理、取消回执](audits/admin.md#typed-jobs)和[博客和论坛资源链接与撤权](audits/admin.md#resource-links)。按[03～05 和 API 合同](plans/admin-contract.md)核对具体契约。已验[会话与登录退出](audits/admin.md#typed-session)及[私有媒体](audits/admin.md#typed-media)，[生成器外键识别](audits/admin.md#foreign-columns)及[模型边界](audits/admin.md#generator-boundaries)已验，[目录和多级菜单](audits/admin.md#typed-navigation)已验，[角色客户端](audits/admin.md#typed-roles)与[错误响应和批量退回](audits/admin.md#typed-errors)已验，[跨子域会话](audits/admin.md#admin-spa)、[成员目录](audits/admin.md#member-client)、[分组转移](audits/admin.md#group-client)与[批量删除和范围隔离](audits/admin.md#bulk-delete)已验，[令牌授权交集及失效](audits/admin.md#resource-token)与[组织和字典客户端](audits/admin.md#typed-dictionaries)已验，[博客独立服务账号和触屏浏览器](audits/admin.md#blog-token)已验，实机与用户站点留在 R7。[同步 CSV、模板与预检](audits/admin.md#resource-csv)与[收件箱和审计](audits/admin.md#typed-inbox)已验，S15 继续异步交换、恢复与下载授权。
   - [资源钩子及生成器](audits/admin.md#resource-hooks)、[默认分组与工作台区块](audits/admin.md#dashboard-extensions)、[通用树](audits/admin.md#resource-tree)、[动作输入](audits/admin.md#action-input)、[版本检查](audits/admin.md#record-version)。
   - [五个资源位置](audits/admin.md#resource-slots)、[三库双副本](audits/admin.md#module-versions)、[第三方模块生成与钩子](audits/admin.md#shop-consumer)、[模块语言](audits/admin.md#module-locales)、[记录级详情区块](audits/admin.md#record-blocks)。
   - [博客修订与恢复](audits/admin.md#blog-history)、[主子表与逐行联动](audits/admin.md#child-rows)、[授权单选及多选](audits/admin.md#relation-selects)、[连续编辑及详情深链](audits/admin.md#editor-navigation)、[资源回收站](audits/admin.md#resource-trash)。
@@ -322,7 +322,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 - [x] ADM-HK.01 资源生命周期与中止 · P0 · 功能通过 · R2
 - [x] ADM-HK.02 五处资源插槽 · P0 · 功能通过 · R2
 - [x] ADM-HK.03 面板分组与工作台扩展 · P0 · 功能通过 · R2
-- [ ] ADM-HK.04 扩展覆盖顺序 · P0 · 待验 · R2
+- [x] ADM-HK.04 扩展覆盖顺序 · P0 · 功能通过 · R2
 - [x] ADM-HK.05 自定义页面组件 · P0 · 功能通过 · R2
 - [x] ADM-HK.06 主题和翻译覆盖 · P0 · 功能通过 · R2
 - [x] ADM-HK.07 提交后副作用失败 · P0 · 功能通过 · R2

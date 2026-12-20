@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 插槽顺序与显式替换 {#resource-hooks}
+
+macOS ARM，基于 `9ca1d6e37` 加本批改动，正向验证同步至 `c03230507` 的 Passport 独立测试更新。参考 [Filament 的作用域钩子](https://filamentphp.com/docs/5.x/advanced/render-hooks)，沿用 Admin 原有资源注册、插槽与授权。无额外依赖。每个应用启动时按资源路径和插槽编排，默认区块、业务追加、宿主显式替换分阶段执行，同阶段按升序优先级及名称。回调只接收账号，不能覆盖授权或写入生命周期。仅允许替换默认区块或追加项，禁止替换链。
+
+- admin-forum-final，隔离 host143，`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_hooks --test admin_components -- --nocapture` 分目标运行。admin_hooks 四次重编，重复名称、目标不存在、循环替换、争用同一目标分别使真实 `artisan route:list` 退出 1，错误均包含资源、类型及应用源码位置。测试本身通过。
+- admin_components 从三语文档核对并编译相同示例，临时 SQLite、应用配置缓存、真实 HTTP 和 Chromium 登录。博客标题区依次返回 Default、First、Second、Last、Site editor 1，确认被替换的业务内容未显示，论坛同名钩子仅输出 Forum only。两页独立渲染。撤回文章编辑权限后对应区块不出现在 Schema。回归动作和主题成功。
+- Admin 全功能 access 31 通过，关闭默认功能后用 `cargo test --locked -p openrust-admin --no-default-features --test access` 验证，磁盘停线退出 75，守卫持锁释放 44,711,133,184 字节后重跑，26 通过、退出 0。验收包格式与相关严格 Clippy、根 --final-checks、三语内容和构建、根和 /docs/ 下各 7122 个章节锚点及 60 个模块页面均通过。日志见 target/tmp/admin-relations 下 reject208、hooks208、access208、api208、nested208、strict208、docs208.log。手动预览、实体设备、外部数据库不在本批范围。
+- R1 14/14、R2 92/92 为逐项功能统计，R2 阶段联验。相同隔离源码用 `cargo build --locked --no-default-features --bin main` 分别启用 `blog,forum` 和 `admin,blog,forum`，以两个不同进程和独立会话执行 `python3 -B tests/admin/relations.py <Web> --driver sqlite --api-binary <API>`，日志 joint208.log。内置创建、独立端用 admin:openapi 生成的 TypeScript 客户端修改、内置读回，API 端管理页面和脚本均 404。结合[两客户端三库关系和动作](#typed-morph)、[删除恢复](#resource-trash)、[事务回滚](#transaction-jobs)、[定制保护](#fields-and-customization)和本批冲突路径，完成共用资源阶段验收。未覆盖 R3～R7 的后续业务及发布门槛，用户现场验收单列。
+
 ## 2026-12-21 单条动作跨页授权 {#action-destination}
 
 基于 `ab374f3dc` 加本批改动，macOS ARM。参考 [Filament 的成功后导航](https://filamentphp.com/docs/5.x/actions/create)，沿用本仓 Resource、Gate、OpenAPI 与 pageUrl。仅会话单条同步动作按资源注册表和目标 view_any 决定是否附加 redirect_resource。避免提交后追加权限查询失败让客户端误判写入。目标列表仍走自身授权。
@@ -2157,7 +2166,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-HK.01 | 资源生命周期与中止 | 功能通过 | [`be2a82005` 实测](#resource-hooks) |
 | ADM-HK.02 | 五处资源插槽 | 功能通过 | [`f3f911d3f` 实测](#resource-slots) |
 | ADM-HK.03 | 面板分组与工作台扩展 | 功能通过 | [`b45e9c73d` 实测](#dashboard-extensions) |
-| ADM-HK.04 | 扩展覆盖顺序 | 待验 | 待核对实现和运行证据。 |
+| ADM-HK.04 | 扩展覆盖顺序 | 功能通过 | [`c03230507` 实测](#resource-hooks) |
 | ADM-HK.05 | 自定义页面组件 | 功能通过 | [`241ef80db` 实测](#host-controls) |
 | ADM-HK.06 | 主题和翻译覆盖 | 功能通过 | [`93c467b33` 实测](#quick-create) |
 | ADM-HK.07 | 提交后副作用失败 | 功能通过 | [`cb7087b36` 实测](#transaction-jobs) |

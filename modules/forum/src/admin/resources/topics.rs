@@ -6,7 +6,7 @@ use openrust::{
 use openrust_admin::{Field, FieldType, FormLayout, FormSection, Operation, Resource};
 use serde_json::Value;
 
-pub(super) struct Topics;
+pub struct Topics;
 
 impl Resource for Topics {
     const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =

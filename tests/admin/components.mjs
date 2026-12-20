@@ -21,6 +21,16 @@ try {
     const route=(name,query='')=>origin+'/admin/'+name+'?locale=en'+query
     const errors=[]
     page.on('pageerror',err=>errors.push(err.message))
+    const slots=async resource=>(await (await http.get(api+'schemas/'+resource)).json()).data.slots
+    const articles=await slots('blog-articles')
+    assert.deepEqual(articles.header.map(b=>b.body),['Default','First','Second','Last','Site editor 1'])
+    assert.equal(articles.edit[0].body,'Authorized')
+    assert.deepEqual((await slots('forum-topics')).header.map(b=>b.body),['Forum only'])
+    for(const [resource,label,other] of [['blog-articles','Site editor 1','Forum only'],['forum-topics','Forum only','Site editor 1']]){
+        await page.goto(route(resource))
+        await page.getByText(label,{exact:true}).first().waitFor()
+        assert.equal(await page.getByText(other,{exact:true}).count(),0)
+    }
     const title={component:'admin-headline'}
     const schema=await (await http.get(api+'schemas/blog-articles')).json()
     assert.deepEqual(schema.data.fields.find(f=>f.name==='title').control,title)
@@ -90,6 +100,8 @@ try {
     await submitForReview(page,http,headers,api,route,deny)
     assert.equal(deny.run('admin.pages.briefing.view').changes,1)
     assert.equal(deny.run('blog.article.update').changes,1)
+    assert.equal((await slots('blog-articles')).edit,undefined)
+    console.log('模块默认、业务追加顺序、宿主替换、博客论坛隔离与撤权通过')
     assert.equal((await http.get(api+'schemas/briefing')).status(),403)
     assert.equal((await http.patch(blog+'/'+id,{headers,data:{title:'Denied',versions:{[id]:(await item()).revision}}})).status(),403)
     await page.goto(edit,{waitUntil:'networkidle'})

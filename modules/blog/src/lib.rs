@@ -5,8 +5,8 @@ mod providers;
 mod repositories;
 mod services;
 
-/// 供显式依赖博客的业务模块复用标签选择范围和权限。
-pub use admin::TagResource;
+/// 供依赖博客的模块绑定文章插槽或复用标签选择范围。
+pub use admin::{ArticleResource, TagResource};
 pub use providers::package_providers;
 mod http;
 mod routes;

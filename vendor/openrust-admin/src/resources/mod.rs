@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 pub(crate) mod children;
 mod collections;
 mod conditions;
+mod hooks;
+pub use hooks::ResourceHook;
 mod identity;
 mod layout;
 pub(crate) mod rich_text;
@@ -592,7 +594,7 @@ pub enum Operation {
 }
 
 /// 资源级的展示位置。详情和表单只在对应操作获准后组装。
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResourceSlot {
     Header,
@@ -1028,6 +1030,7 @@ impl Entry {
 
 #[derive(Default)]
 pub struct Registry {
+    hooks: std::sync::OnceLock<hooks::Hooks>,
     pages: std::sync::RwLock<BTreeMap<&'static str, page::PageInfo>>,
     entries: std::sync::RwLock<BTreeMap<&'static str, Entry>>,
     #[cfg(feature = "settings")]
@@ -1036,6 +1039,17 @@ pub struct Registry {
 
 fn valid_menu_group(group: Option<&str>) -> bool {
     group.is_none_or(|label| !label.trim().is_empty() && label.chars().count() <= 100)
+}
+
+pub(crate) fn register_hooks() -> Result<(), RoutingError> {
+    let registry = App::get_container()?.make::<Registry>()?;
+    let hooks = hooks::Hooks::build(&registry)?;
+    registry
+        .hooks
+        .set(hooks)
+        .map_err(|_| RoutingError::ExtensionRegistration {
+            source: "后台资源插槽重复装配".into(),
+        })
 }
 
 impl Registry {
@@ -2133,6 +2147,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                     && !access.hidden.contains(name)
             })
             .collect();
+        let registry = App::make::<Registry>().await?;
         let mut slots = BTreeMap::new();
         for (slot, allowed) in [
             (ResourceSlot::Header, true),
@@ -2142,7 +2157,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             (ResourceSlot::Detail, view),
         ] {
             if allowed {
-                let blocks = R::blocks(slot, &user);
+                let blocks = registry.blocks::<R>(slot, &user);
                 if !blocks.is_empty() {
                     slots.insert(slot, blocks);
                 }

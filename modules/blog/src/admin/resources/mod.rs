@@ -11,3 +11,5 @@ openrust_admin::register_resource!(tags::Tags);
 
 openrust_admin::register_resource!(articles::Articles);
 openrust_admin::register_resource!(reviews::Reviews);
+
+pub use articles::Articles as ArticleResource;

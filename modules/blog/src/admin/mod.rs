@@ -1,4 +1,4 @@
 mod resources;
 
 pub(crate) use resources::Reviews;
-pub use resources::TagResource;
+pub use resources::{ArticleResource, TagResource};

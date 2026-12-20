@@ -7,3 +7,5 @@ openrust_admin::register_resource!(boards::Boards);
 openrust_admin::register_resource!(moderation::Moderation);
 
 openrust_admin::register_resource!(topics::Topics);
+
+pub use topics::Topics as TopicResource;
