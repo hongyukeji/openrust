@@ -105,12 +105,19 @@ impl Fixture {
                         Ok((mut socket,_))=>{
                             socket.set_nonblocking(false).unwrap();
                             let i=requests.len();
-                            requests.push(Request::read(&mut socket));
-                            if i<count{let reply=reply(i,&requests[i]);
-                                scope.spawn(move||reply.write(socket));
-                            }else{
-                                let _=socket.write_all(b"HTTP/1.1 500 Extra\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                            }
+                            let request=Request::read(&mut socket);
+                            // 单个响应可能被闸门挂起。此时仍需接收其他独立请求。
+                            let respond=&reply;
+                            requests.push(scope.spawn(move||{
+                                if i<count {
+                                    respond(i,&request).write(socket);
+                                } else {
+                                    let _=socket.write_all(
+                                        b"HTTP/1.1 500 Extra\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                    );
+                                }
+                                request
+                            }));
                         }
                         Err(e) if e.kind()==std::io::ErrorKind::WouldBlock=>{
                             if finished {break}
@@ -119,7 +126,7 @@ impl Fixture {
                         Err(e)=>panic!("{e}"),
                     }
                 }
-                requests
+                requests.into_iter().map(|handle|handle.join().unwrap()).collect::<Vec<_>>()
             });
             let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(invoke));
             done.store(true, Ordering::Release);

@@ -54,16 +54,7 @@ fn replacement(app: &App, remote: &Remote) {
             response,
             || app.process(operation, &r),
             || {
-                let clause = format!("WHERE id='{}'", id(&r));
-                let mut profile: Value = serde_json::from_str(&app.single(&format!(
-                    "SELECT profile_revision FROM moderation_reviews {clause}"
-                )))
-                .unwrap();
-                profile["account"] = json!("replacement-account");
-                app.db.fixture_write(&format!(
-                    "UPDATE moderation_reviews SET profile_revision='{}' {clause}",
-                    profile.to_string().replace('\'', "''")
-                ));
+                replace_account(app, &r);
                 snapshot(app, &r)
             },
         );
@@ -84,7 +75,7 @@ fn replacement(app: &App, remote: &Remote) {
     }
 }
 fn killed(app: &App, remote: &Remote, r: &Value, query: bool) {
-    let (op, cmd, key, mut response) = if query {
+    let (op, cmd, key, response) = if query {
         (
             Action::Query,
             "query",
@@ -99,50 +90,14 @@ fn killed(app: &App, remote: &Remote, r: &Value, query: bool) {
             submission("accepted"),
         )
     };
-    // 进程在上游已经收到请求后退出，回写时可能发现对端已断开。
-    response.disconnected = true;
-    let mut child = app
-        .cmd()
-        .args(["artisan", CMD, cmd, "app", "tenant", id(r)])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let (reached, wait) = mpsc::channel();
-        let (release, receiver) = mpsc::channel();
-        let receiver = std::sync::Mutex::new(receiver);
-        let (_, requests) = remote.supplier.respond(
-            1,
-            |_, _| {
-                reached.send(()).unwrap();
-                receiver
-                    .lock()
-                    .unwrap()
-                    .recv_timeout(Duration::from_secs(20))
-                    .unwrap();
-                response.clone()
-            },
-            || {
-                wait.recv_timeout(Duration::from_secs(8)).unwrap();
-                child.kill().unwrap();
-                assert!(!child.wait().unwrap().success());
-                app.update_check(r, &format!("{key} = 1"));
-                if !query {
-                    let recovered = app.process("submit", r);
-                    assert_eq!(recovered["submission"], json!({"state":"Unknown"}));
-                    assert_eq!(recovered["version"], 3);
-                }
-                release.send(()).unwrap();
-            },
-        );
-        remote.verify(op, &requests[0]);
-    }));
-    if let Err(e) = outcome {
-        let _ = child.kill();
-        let _ = child.wait();
-        std::panic::resume_unwind(e);
-    }
+    interrupt(app, remote, r, cmd, op, response, || {
+        app.update_check(r, &format!("{key} = 1"));
+        if !query {
+            let recovered = app.process("submit", r);
+            assert_eq!(recovered["submission"], json!({"state":"Unknown"}));
+            assert_eq!(recovered["version"], 3);
+        }
+    });
 }
 fn now() -> u64 {
     SystemTime::now()

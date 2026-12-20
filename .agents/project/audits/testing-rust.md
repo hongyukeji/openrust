@@ -333,3 +333,9 @@ Rust 复用 pty、数据库夹具与 Cargo 产物清单，验证原按键、过�
 [submit](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/submit.rs) 与旧入口分别通过 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的普通模式和配置替换模式各 6/6。保留真实的 HTTP、Artisan、独立 Worker 和 S3 私有素材版本，接收完整请求后才强杀提交及查单进程。逐次核对脱敏、提交不明、迟到通知、超期租约、查询预算、窗口退避、重复和无效 Retry-After、日期及截止时间截断。两种操作在收到响应之前替换持久化账户标识，比较前后十列和远端租约，旧结果不能覆盖新版本。取消和回调仍引用的闸门保留，原清单仍计 81。精简后 Rust 再跑 6/6，并复跑 SQLite 取消、在途限制和提前回调三组。
 
 并行构建触及停线，首次中断未计入。守卫持锁清理前后 31.65 GB（29.47 GiB）与 80.31 GB（74.80 GiB），净释放 48.67 GB，保留锁文件 inode。重建后才计入上述结果。macOS arm64、Rust 1.99.0 独立套件全功能锁定测试编译、格式、严格 Clippy 及全仓最终检查均通过。受磁盘压力影响，全仓最终检查单独减少增量写入，其他工作流配置未调整。未验真实供应商。
+
+### 视频取消与在途限制（2026-12-20）
+
+[cancel](../../../tests/acceptance/tests/moderation_protocol/media/video/review/remote/cancel/mod.rs) 复用提交闸门和版本化私有桶，使用真实 HTTP、Artisan 与独立 Worker。每个回环请求都先读取完整内容，按接收顺序分配响应，阻塞查单时允许并发取消，验证方法、路径、关联 ID、次数和落库结果。保留进程中断、迟到通知、供应商确认、配置更换、在途额度占用与释放、租约及迁移回滚断言。仅移除 cancellation_acceptance.py，原清单余 80 个，另有协作期间新增的后台脚本。
+
+SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口与 Rust 分别 6/6。移除旧入口后重跑整个 moderation_protocol 40/40，无忽略。macOS arm64、Rust 1.99.0 独立套件全功能锁定测试编译、格式和严格 Clippy、全仓最终格式及严格 Clippy 通过。复用上批应用制品与缓存，未访问实际供应商。
