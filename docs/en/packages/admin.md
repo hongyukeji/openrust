@@ -720,6 +720,10 @@ Open your profile in the header to see your ID, name, email, roles, and effectiv
 
 ## Generate an admin resource {#generate}
 
+With `--module`, the generator joins the snake case module and model names with a dot to form the permission prefix. A `Report` model in `Blog` gets `blog.report`, while one in `Forum` gets `forum.report`. Application models keep the model name alone. The resource path defaults to the table name. Give each module a distinct path. If two resources share a table, write the resources by hand and scope their queries separately.
+
+Resources and pages share one path namespace. Avoid built-in paths such as `branding`, `avatars`, `maintenance` and `pages`. Each resource needs a unique `ABILITY`. If registration fails, fix the declarations and corresponding permissions before rebuilding and restarting the service.
+
 After compiling the `Article` model in `app/models/article.rs` and running migrations, inspect it with `./artisan model:show Article --json`. Run `./artisan make:admin-resource Article --generate` to create `ArticleResource` in `app/admin/resources/article_resource.rs` and register the modules and resource. The command preserves existing files. Omit `--generate` to start with just the ID field.
 
 For a module, compile the Product model and run the Shop migration first. Then run `./artisan make:admin-resource Product --module=Shop --generate`. Edit `modules/shop/src/admin/resources/product_resource.rs` to limit `scope` by owner and declare `OWNER_COLUMN`. Use `before_validate` to trim the title and `before_save` to reject negative stock. Register a `Page` with `DASHBOARD_ORDER` in the module. Its inventory count must apply the same owner filter as the list. Grant access to this statistic separately. Rebuild and restart the application. Repeating the generation command leaves the customized file intact.

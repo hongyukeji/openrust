@@ -720,6 +720,10 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 生成管理资源 {#generate}
 
+使用 `--module` 时，生成器把模块名和模型名转成蛇形命名，用点号连接为权限前缀。例如 `Blog` 和 `Forum` 中的 `Report` 分别得到 `blog.report` 和 `forum.report`。应用自身的模型仍使用单独的模型名。资源路径默认取表名，两个模块也要使用不同的路径。若映射到同一张表，请手写资源并分别限定可见数据。
+
+资源与页面共用路径空间。不要占用后台内置路径，例如 `branding`、`avatars`、`maintenance` 和 `pages`。两个资源不能共用 `ABILITY`。遇到注册冲突时，先修正声明和对应授权，再重新编译并重启服务。
+
 假设 `app/models/article.rs` 已声明 `Article`，应用已编译并完成迁移。先用 `./artisan model:show Article --json` 核对模型，再执行 `./artisan make:admin-resource Article --generate`。命令在 `app/admin/resources/article_resource.rs` 创建 `ArticleResource`，登记模块和资源。已有文件会保留。省略 `--generate` 时只生成编号字段。
 
 在第三方模块中，先编译 Product 模型并运行 Shop 迁移，再执行 `./artisan make:admin-resource Product --module=Shop --generate`。编辑 `modules/shop/src/admin/resources/product_resource.rs`，让 `scope` 按所有者筛选并声明 `OWNER_COLUMN`。通过 `before_validate` 去掉商品名首尾空白，用 `before_save` 拒绝负库存。在模块中注册带 `DASHBOARD_ORDER` 的 `Page`，库存提醒计数沿用列表的所有者范围，提醒页面单独授权。重新编译并重启应用。重复生成会拒绝覆盖定制文件。

@@ -141,3 +141,68 @@ async fn page_scope_and_menu_follow_permission_changes() {
         .unwrap()
         .assert_json_path("data", json!([{"resource":"articles","label":"文章"},{"resource":"notifications","label":"消息中心","personal":true}]));
 }
+
+#[tokio::test]
+async fn modules_cannot_claim_builtin_routes_or_another_resources_permissions() {
+    struct Extension<const CASE: u8>;
+    impl<const CASE: u8> Resource for Extension<CASE> {
+        const PATH: &'static str = match CASE {
+            0 => "branding",
+            1 => "avatars",
+            2 => "maintenance",
+            3 => "pages",
+            4 => Briefing::PATH,
+            5 => Articles::PATH,
+            _ => "forum-reports",
+        };
+        const ABILITY: &'static str = match CASE {
+            0 => "forum.branding",
+            1 => "forum.avatar",
+            2 => "forum.maintenance",
+            3 => "forum.page",
+            6 => Articles::ABILITY,
+            _ => "forum.report",
+        };
+        const FIELDS: &'static [Field] = &[Field::new("id", "编号")];
+
+        fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+            unreachable!()
+        }
+    }
+
+    let mut app = application();
+    app.get("/service/admin/v1/schemas/briefing")
+        .await
+        .unwrap()
+        .assert_status(401);
+    app.app()
+        .scope(async {
+            let mut router = openrust::routing::Router::new();
+            let results = [
+                openrust_admin::register::<Extension<0>>(&mut router),
+                openrust_admin::register::<Extension<1>>(&mut router),
+                openrust_admin::register::<Extension<2>>(&mut router),
+                openrust_admin::register::<Extension<3>>(&mut router),
+                openrust_admin::register::<Extension<4>>(&mut router),
+                openrust_admin::register::<Extension<5>>(&mut router),
+            ];
+            let permission = openrust_admin::register::<Extension<6>>(&mut router);
+            assert!(
+                results.iter().all(|error| matches!(
+                    error,
+                    Err(openrust::routing::RoutingError::ExtensionRegistration { .. })
+                )),
+                "{results:?}, {permission:?}"
+            );
+            let error = permission.unwrap_err();
+            let message = error.to_string();
+            assert!(
+                message.contains("forum-reports")
+                    && message.contains("articles")
+                    && message.contains(" article "),
+                "{message}"
+            );
+            openrust_admin::register::<Extension<7>>(&mut router).unwrap();
+        })
+        .await;
+}

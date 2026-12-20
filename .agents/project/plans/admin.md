@@ -756,7 +756,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-MODULE.01 | 目录约定与Provider | P0 | 功能通过 | MODULE 09.01 | R1 | ADM-BOOT.01 | R2 双端 | `providers/` | 模块作者 |
 | ADM-MODULE.02 | 模块独立和组合 | P0 | 功能通过 | MODULE 09.01 | R1 | ADM-BOOT.01 | R2 双端 | `providers/` | 模块作者 |
-| ADM-MODULE.03 | 跨模块接口冲突 | P0 | 待验 | MODULE 09.01 | R1 | ADM-BOOT.01 | R2 双端 | `providers/` | 模块作者 |
+| ADM-MODULE.03 | 跨模块接口冲突 | P0 | 功能通过 | MODULE 09.01 | R1 | ADM-BOOT.01 | R2 双端 | `providers/` | 模块作者 |
 | ADM-MODULE.04 | 多语言资源 | P0 | 功能通过 | MODULE 09.01 | R1 | ADM-BOOT.01 | R2 双端 | `providers/` | 模块作者 |
 | ADM-MODULE.05 | 第三方范围与规范化钩子 | P0 | 功能通过 | MODULE 09.01 | R1 | ADM-BOOT.01 | R2 双端 | `providers/` | 模块作者 |
 | ADM-MODULE.06 | 跨模块事件及缺依赖保护 | P0 | 待验 | MODULE 09.01 | R1 | ADM-BOOT.01 | R2 双端 | `providers/` | 模块作者 |

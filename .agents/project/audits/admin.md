@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 模块资源冲突 {#module-keys}
+
+ADM-MODULE.03。基于 `24cec92cb` 加本批源码，守卫工作流 `admin-forum-final`，隔离应用及 SQLite。参照[固定路由注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/router.rs)、[模块命名](https://laravelmodules.com/docs/12/basic-usage/creating-a-module)及[资源授权](https://filamentphp.com/docs/5.x/resources/overview)，复用资源登记表。生成器为模块资源分配独立前缀。升级已有定制资源时若冲突，需分别修正声明及用户授权，不自动迁移权限。
+
+- `cargo test --locked -p openrust-admin --all-features --test access modules_cannot_claim` 修复前退出 101，四个保留路径和共用权限前缀均被接收。修复后退出 0，内置路径、已占用页面和资源、不同路径同权限均拒绝，独立资源可注册。
+- 隔离 Blog 和 Forum 各加同名 Report 模型，分别指向 blog_reports 和 forum_reports。执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`./artisan migrate --force` 和 `./artisan make:admin-resource Report --module=Blog --generate`，Forum 同法。先加 `--dry-run --json` 核对预览，生成后再次预览为 identical，追加定制后为 conflict 且内容保留。重新编译、`./artisan admin:user 1`、`./artisan route:list` 均退出 0。真实 HTTP 管理员读取两份 schema 成功，未指定数据范围的列表各返回 403。移除 forum.report.view_any 后论坛 schema 返回 403，博客仍能读取。
+- 守卫 `--package openrust-admin --all-features` 通过 66 项，3 个手工预览未跑，关闭默认功能检查及 `--final-checks` 均退出 0。三语内容、范围、站点根路径和 /docs/ 构建、链接及 Chromium 两种宽度 60 个页面组合通过。日志在 `target/tmp/admin-relations/{conflict194b,admin195,noexcel195,strict195,live196,docs196}.log`。本项未验其他数据库、物理设备或跨进程事件。
+
 ## 2026-12-20 启动资产和翻译覆盖 {#entry-boot}
 
 - 基线 `8fa0d9688`，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- --nocapture`，1/1，退出 0。真实 SQLite、HTTP、Chromium，先以访客核对登录界面，再验登录后的文章和主题管理与撤权。可复跑的入口断言在 `tests/admin/links.mjs` 的 `verifyEntry`。
@@ -2131,7 +2139,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | --- | --- | --- | --- |
 | ADM-MODULE.01 | 目录约定与Provider | 功能通过 | [`c9300aa0b` 实测](#module-layout) |
 | ADM-MODULE.02 | 模块独立和组合 | 功能通过 | [`a93a5efce` 实测](#module-roundtrip) |
-| ADM-MODULE.03 | 跨模块接口冲突 | 待验 | 待核对实现和运行证据。 |
+| ADM-MODULE.03 | 跨模块接口冲突 | 功能通过 | [`24cec92cb` 实测](#module-keys) |
 | ADM-MODULE.04 | 多语言资源 | 功能通过 | [`1ce2f65c4` 实测](#module-locales) |
 | ADM-MODULE.05 | 第三方范围与规范化钩子 | 功能通过 | [`58f4b5878` 实测](#shop-consumer) |
 | ADM-MODULE.06 | 跨模块事件及缺依赖保护 | 待验 | 待核对实现和运行证据。 |

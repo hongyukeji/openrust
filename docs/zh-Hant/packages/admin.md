@@ -720,6 +720,10 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 產生管理資源 {#generate}
 
+指定 `--module` 時，產生器把模組名和模型名轉為蛇形命名，再用句點連接成權限前綴。例如 `Blog` 和 `Forum` 中的 `Report` 分別得到 `blog.report` 和 `forum.report`。應用程式自己的模型仍只用模型名。資源路徑預設採用資料表名稱，兩個模組也需要不同的路徑。若對應相同的資料表，請手寫資源並分別限制可見資料。
+
+資源與頁面共用路徑空間。請勿佔用後台內建路徑，例如 `branding`、`avatars`、`maintenance` 和 `pages`。兩個資源不能共用 `ABILITY`。註冊衝突時，請先修正宣告和對應授權，再重新編譯並重新啟動服務。
+
 假設 `app/models/article.rs` 已宣告 `Article`，應用程式已編譯並完成遷移。先用 `./artisan model:show Article --json` 核對模型，再執行 `./artisan make:admin-resource Article --generate`。命令在 `app/admin/resources/article_resource.rs` 建立 `ArticleResource`，登記模組和資源。已有檔案會保留。省略 `--generate` 時只產生編號欄位。
 
 在第三方模組中，先編譯 Product 模型並執行 Shop 遷移，再執行 `./artisan make:admin-resource Product --module=Shop --generate`。編輯 `modules/shop/src/admin/resources/product_resource.rs`，讓 `scope` 依擁有者篩選並宣告 `OWNER_COLUMN`。透過 `before_validate` 去掉商品名頭尾空白，用 `before_save` 拒絕負庫存。在模組中註冊帶有 `DASHBOARD_ORDER` 的 `Page`，庫存提醒計數沿用清單的擁有者範圍，提醒頁面單獨授權。重新編譯並重新啟動應用程式。重複產生時會拒絕覆寫自訂檔案。

@@ -1328,18 +1328,22 @@ pub async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, 
 
 pub fn valid_path(path: &str) -> bool {
     !path.is_empty()
-        && path != "audit"
-        && path != "settings"
-        && path != "media"
-        && path != "notifications"
-        && path != "dashboard"
-        && path != "organization"
         && path
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
         && !matches!(
             path,
-            "roles"
+            "audit"
+                | "avatars"
+                | "branding"
+                | "dashboard"
+                | "maintenance"
+                | "media"
+                | "notifications"
+                | "organization"
+                | "pages"
+                | "roles"
+                | "settings"
                 | "permissions"
                 | "assignable-roles"
                 | "menus"
@@ -1611,6 +1615,23 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     {
         return Err(RoutingError::ExtensionRegistration {
             source: format!("管理资源路径 {} 重复登记", R::PATH).into(),
+        });
+    }
+    // 权限以资源前缀登记。即使路径不同，复用前缀也会让两个模块共享授权。
+    if let Some((path, _)) = registry
+        .entries
+        .read()
+        .expect("后台资源注册表锁中毒")
+        .iter()
+        .find(|(_, entry)| entry.ability == R::ABILITY)
+    {
+        return Err(RoutingError::ExtensionRegistration {
+            source: format!(
+                "管理资源 {} 的权限前缀 {} 已由 {path} 使用，请为每个资源指定独立的 ABILITY",
+                R::PATH,
+                R::ABILITY
+            )
+            .into(),
         });
     }
     let entry = Entry {

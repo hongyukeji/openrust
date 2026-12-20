@@ -222,9 +222,13 @@ impl ArtisanCommand for Make {
             let name = snake_case(class);
             let mut description = Output::default();
             let mut arguments = vec![std::ffi::OsString::from(model), "--json".into()];
-            if let Some(module) = input.matches().get_one::<String>("module") {
+            let target = input.matches().get_one::<String>("module");
+            let ability = if let Some(module) = target {
                 arguments.push(format!("--module={module}").into());
-            }
+                format!("{}.{name}", source_edit::module_name(module)?)
+            } else {
+                name.clone()
+            };
             if Artisan::call_exact("model:show", &arguments, &mut description).await? != 0 {
                 return Err(ConsoleError::new("请先编译应用模型"));
             }
@@ -232,7 +236,8 @@ impl ArtisanCommand for Make {
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             let table = meta["table"].as_str().unwrap_or_default();
             if !crate::resources::valid_path(table)
-                || name == "admin"
+                || ability == "admin"
+                || ability.starts_with("admin.")
                 || meta["primary_key"] != "id"
                 || meta["incrementing"] != true
                 || !meta["connection"].is_null()
@@ -344,7 +349,7 @@ impl ArtisanCommand for Make {
             let source = include_str!("resource.stub")
                 .replace("{{scope}}", &scope)
                 .replace("{{class}}", class)
-                .replace("{{name}}", &name)
+                .replace("{{name}}", &ability)
                 .replace("{{table}}", table)
                 .replace("{{search}}", &format!("{search:?}"))
                 .replace("{{fields}}", &fields.join(",\n        "));
@@ -352,12 +357,8 @@ impl ArtisanCommand for Make {
             if structured {
                 // 结构化预览只输出相对路径和生成结果，不把已存在的定制代码传给客户端。
                 let root = app.base_path();
-                let Plan { path, changes } = plan(
-                    root,
-                    input.matches().get_one::<String>("module"),
-                    "resources",
-                    &format!("{name}_resource"),
-                )?;
+                let Plan { path, changes } =
+                    plan(root, target, "resources", &format!("{name}_resource"))?;
                 let (status, line) = if path.exists() {
                     match first_difference(&source_edit::read(&path)?, &source) {
                         Some(n) => ("conflict", Some(n)),
@@ -376,7 +377,7 @@ impl ArtisanCommand for Make {
                     .map(|(file, _, _)| relative(file))
                     .collect::<Result<Vec<_>, _>>()?;
                 let data = serde_json::json!({
-                    "model":model,"table":table,"connection":"default","ability":name,
+                    "model":model,"table":table,"connection":"default","ability":ability,
                     "relations":meta["relations"],"fields":mapped,"search":search,
                     "source":source,"path":relative(&path)?,"declarations":declarations,
                     "status":status,"line":line
@@ -388,7 +389,7 @@ impl ArtisanCommand for Make {
             }
             let path = install(
                 app.base_path(),
-                input.matches().get_one::<String>("module"),
+                target,
                 "resources",
                 &format!("{name}_resource"),
                 &source,
