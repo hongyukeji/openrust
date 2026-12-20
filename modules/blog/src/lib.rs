@@ -1,6 +1,7 @@
 mod admin;
 #[path = "../config/blog.rs"]
 mod configuration;
+mod console;
 mod providers;
 mod repositories;
 mod services;

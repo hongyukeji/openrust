@@ -21,6 +21,7 @@ pub use notifications::{AdminRecipient, register_notifications};
 pub use page::{Block, Page, ToolForm, ToolHandler, register_page};
 pub use providers::{AdminServiceProvider, package_providers};
 pub use relation::BelongsTo;
+pub use resources::transfer;
 pub use resources::{
     Action, ActionDisplay, ActionInput, ActionState, Change, Field, FieldControl, FieldType,
     FormLayout, FormSection, HasMany, Link, MediaKind, Operation, RelationSelect, Resource,

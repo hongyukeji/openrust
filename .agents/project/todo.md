@@ -59,15 +59,15 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 ## 四模块进度 {#module-progress}
 
-基于 `af5b6aa8c` 首次拆分。最新计入[博客公开链接与订阅源](audits/admin.md#blog-permalinks)。每个独立操作只归一个模块，分母不含父任务、引用、原型复验、横向门槛或 R7。已验项数除以全部独立子项数，合计使用四模块的分子、分母分别相加。功能通过仅覆盖账本标出的路径，不能推定整个页面、真实设备或发布通过。
+基于 `af5b6aa8c` 首次拆分。最新计入[博客迁入与恢复](audits/admin.md#blog-archives)。每个独立操作只归一个模块，分母不含父任务、引用、原型复验、横向门槛或 R7。已验项数除以全部独立子项数，合计使用四模块的分子、分母分别相加。功能通过仅覆盖账本标出的路径，不能推定整个页面、真实设备或发布通过。
 
 | 模块 | 子项 | 功能通过 | 待验 | 开发中 | 待开发 | 阻塞 | 完成率 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Admin | 364 | 220 | 117 | 0 | 27 | 0 | 60.4% |
-| Blog | 57 | 52 | 0 | 0 | 5 | 0 | 91.2% |
+| Blog | 57 | 57 | 0 | 0 | 0 | 0 | 100.0% |
 | Forum | 49 | 12 | 4 | 0 | 33 | 0 | 24.5% |
 | CMS | 50 | 25 | 25 | 0 | 0 | 0 | 50.0% |
-| 合计 | 520 | 309 | 146 | 0 | 65 | 0 | 59.4% |
+| 合计 | 520 | 314 | 146 | 0 | 60 | 0 | 60.4% |
 
 用 `python3 -B scripts/audit/module_progress.py` 只读复算。每批一起改计划、勾选、账本证据和汇总。待验含已有部分实现、缺少范围证据或尚未逐项核实的能力。待开发表示仍欠相应的产品操作，可能已有底层组件。阻塞仅指有明确外部障碍。下列[模块子项](#module-items)保留原需求编号，CMS 见[原清单](#cms)。
 
@@ -197,7 +197,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
   - [自定义分类树和 T01 本地可视化预览、下载、复制命令](audits/admin.md#shop-generator)、[事务动作钩子、时段、地区和身份字段](audits/admin.md#action-lifecycle)、[只写业务密码](audits/admin.md#resource-password)、[创建时的隐藏字段](audits/admin.md#hidden-field)、[列表缩略图](audits/admin.md#grid-thumbnail)、[批量动作异步执行与回执](audits/admin.md#action-batches)、[远程选择器联动](audits/admin.md#dependent-options)、[受限富文本](audits/admin.md#rich-text)、[列表与详情的显示钩子](audits/admin.md#resource-display)、[操作历史与同级树排序](audits/admin.md#record-history)、[第三方客户端历史回归](audits/admin.md#shop-clients)、[独立工具表单、时区与批次通知](audits/admin.md#tool-notices)、[本人最近操作与多级菜单](audits/admin.md#personal-navigation)、[消息筛选和断线补读](audits/admin.md#notification-filter)、[个人双因素认证管理](audits/admin.md#factor-management)、[多标识建号](audits/admin.md#member-identifiers)、[跨公司调岗与旧链接](audits/admin.md#member-transfer)、[限定删除入口](audits/admin.md#deletable)、[送审、退回和重提](audits/admin.md#blog-submission)。
 - [ ] [ADMIN-00～10 管理后台扩展](plans/admin.md#当前交付清单) 用户现场验收未通过。R0～R2 按博客文章和论坛主题的实际消费继续验证完整业务流程。复核暗色、错误状态、不同角色和窄屏操作。
 - [ ] R3～R6 按[逐页规格](plans/admin-product.md#pages)补足团队授权、运营、审计、监控与工具。复核 32 个通用已有目标，补齐 14 个缺口。R7 用同一候选版本验六组空站操作、66 项规格、13 个原型场景和框架接入矩阵，回填[实测证据](audits/admin.md)。
-- [ ] [BLOG-01～05 博客模块](plans/blog.md) 已验[批量审核和重试](audits/admin.md#review-retry)、[草稿修订](audits/admin.md#blog-history)。[送审、退回与重提](audits/admin.md#blog-submission)、[发布与撤稿](audits/admin.md#blog-publication)、[关联快照](audits/admin.md#blog-labels)、[定时发布](audits/admin.md#blog-schedule)、[访客 API](audits/admin.md#blog-visitor)、[审核站内信](audits/admin.md#blog-notices)已验。R4 继续验证 B01～05 的评论、检索、媒体和恢复。
+- [ ] [BLOG-01～05 博客模块](plans/blog.md) 已验[批量审核和重试](audits/admin.md#review-retry)、[草稿修订](audits/admin.md#blog-history)。[送审、退回与重提](audits/admin.md#blog-submission)、[发布与撤稿](audits/admin.md#blog-publication)、[关联快照](audits/admin.md#blog-labels)、[定时发布](audits/admin.md#blog-schedule)、[访客 API](audits/admin.md#blog-visitor)、[审核站内信](audits/admin.md#blog-notices)已验。[迁入与恢复](audits/admin.md#blog-archives)通过，独立功能 57/57。R4 保留整合后的博客单开、组合、停用、重装及与论坛联验。
 - [ ] [FORUM-01～05 论坛模块](plans/forum.md) [版块树、授权、撤权、跨版移动与锁帖](audits/admin.md#forum-moderation)已验。[并发回复、引用和隐藏](audits/admin.md#forum-replies)已验。R4 继续验证 B06～10 的举报、申诉及恢复。两模块分别单开、共存、停用重启用均需复验。
 
 ## 三模块逐项核验 {#module-items}
@@ -914,11 +914,11 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 **[BLOG-05 运营](plans/blog.md#blog-05-01)**
 
-- [ ] BLOG-05.01 作者文章迁入 · P1 · 待开发 · R4
-- [ ] BLOG-05.02 媒体引用迁入 · P1 · 待开发 · R4
-- [ ] BLOG-05.03 历史链接迁入 · P1 · 待开发 · R4
-- [ ] BLOG-05.04 内容备份 · P1 · 待开发 · R4
-- [ ] BLOG-05.05 恢复及失败保护 · P1 · 待开发 · R4
+- [x] BLOG-05.01 作者文章迁入 · P1 · 功能通过 · R4
+- [x] BLOG-05.02 媒体引用迁入 · P1 · 功能通过 · R4
+- [x] BLOG-05.03 历史链接迁入 · P1 · 功能通过 · R4
+- [x] BLOG-05.04 内容备份 · P1 · 功能通过 · R4
+- [x] BLOG-05.05 恢复及失败保护 · P1 · 功能通过 · R4
 
 ### Forum 独立子项
 

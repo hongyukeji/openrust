@@ -119,3 +119,37 @@ BLOG_TRANSLATIONS='[{"en":7,"zh-Hans":8}]'
 登入後在文章頁選擇「訂閱」。這篇文章下有人直接回覆你，或你是文章作者且有新留言時，留言首次通過審核會送出一則站內通知。兩種身分重疊只通知一次。自己的發言、隱藏後恢復的內容不會觸發新提醒。選擇「取消訂閱」停止後續提醒。
 
 前往 `/blog/reading/notifications` 查看自己的通知並標記為已讀。這裡只顯示文章及留言編號。按一下連結可前往留言所在頁，已隱藏或撤稿的內容回傳 404。讀者不需要後台存取權。具備後台權限時，兩處共用已讀狀態。
+
+## 備份文章與匯入草稿 {#archive}
+
+在受信任的命令列環境操作。先遷移模組，再將作者 1 的文章 7 備份到私人目錄中的新檔案。最後一行示範在已有相同關聯資料的目標網站還原。
+
+```sh
+./artisan module:migrate Blog --force
+./artisan blog:backup 7 /private/backups/7.json --author=1
+./artisan blog:import /private/backups/7.json --author=1
+```
+
+備份儲存目前文字、參考資料及分類、標籤、封面和附件的關聯編號。檔案上限為 2 MiB，不會覆寫既有檔案。私人檔案本體需另行備份。跨站時先在目標網站準備分類、標籤和媒體，並核對或替換 `draft` 內的編號。以下範例將來源作者 72 對應至本站帳號 1。
+
+```json
+{
+  "version": 1,
+  "author": 72,
+  "slug": "previous-post",
+  "draft": {
+    "title": "First post",
+    "content": "Hello",
+    "cover_id": 1,
+    "attachment_ids": [2]
+  }
+}
+```
+
+```sh
+./artisan blog:import /private/backups/previous.json --author=1 --from-author=72
+```
+
+- 必填 `--author`。目標帳號需有後台存取及文章列表權限。備份另需檢視、匯出及讀取各關聯的權限。匯入另需匯入、建立及所用關聯的權限。預設要求檔案作者與目標帳號相同。僅在明確對應時傳入 `--from-author`。
+- `slug` 沿用[舊短名](#permalinks)規則，匯入時字母限小寫。原稿沒有舊短名時備份使用 `article-7` 這類預設值。請先檢查目標網站的短名及 `BLOG_ALIASES`。重複匯入、資源回收筒佔用短名、附件不屬於目標作者或子項無效時，匯入失敗且不會留下部分資料。
+- 每次成功匯入都新增一篇草稿及首版修訂，保留既有資料。核對並通過審核後，舊網址才會 301 重新導向。匯入範圍不含歷史修訂、審核紀錄、留言和帳號憑證。

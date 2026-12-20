@@ -926,6 +926,10 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
 
 启用 Activitylog 后，详情请求加 `?blocks=1` 可同时读取业务区块和最近操作。只有能查看当前记录且拥有 `admin.audit.view` 的账号才会收到 `history`。按从新到旧顺序返回最多 20 条成功请求，显示事件、时间、操作者编号、状态和可选动作名。批量操作共用一条日志，不展示同批其他编号。HTTP 202 只表示已提交，执行结果请查批次回执。失败尝试请查看操作日志。
 
+### 在受信任的进程中迁移资源 {#owned-transfer}
+
+`openrust_admin::transfer::export_owned::<R>(actor, id).await` 按指定账号读取本人的可再次创建表单，排除记录编号和子项编号。需要声明归属、启用导出并具备完整读取范围。`openrust_admin::transfer::import_owned::<R>(tx, actor, data).await` 返回新增编号，沿用资源导入与创建权限、表单校验、关联写入和事务钩子。请在资源连接的 `tx.scope` 中调用，失败回滚，成功后提交。只允许受信任的命令或作业指定账号，不能直接使用外部请求提供的身份。可参考[博客迁入](blog.md#archive)。
+
 ### 在资源事务内登记任务 {#durable-resource-jobs}
 
 在资源的 `impl Resource` 中借用当前事务，把文章编号交给同库的数据库队列。保留已有钩子中的修订记录等逻辑。业务写入与任务一起提交，任一步失败都会回滚。

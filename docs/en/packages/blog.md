@@ -119,3 +119,37 @@ Review cases at `/admin/blog-comment-reports`. Neither the reporter nor the comm
 Sign in and select **Subscribe** on an article. When a new comment first passes review, you receive a notification if you wrote the article or the comment replies directly to you. You receive only one notification if both apply. Your own comments and restored comments do not trigger new alerts. Select **Unsubscribe** to stop future alerts.
 
 Visit `/blog/reading/notifications` to read your notifications and mark them as read. Each entry shows only the article and comment numbers. Its link opens the correct page of the thread. Hidden comments and withdrawn articles return 404. Readers do not need Admin access. Readers with Admin access share read status between the two inboxes.
+
+## Backing up and importing drafts {#archive}
+
+Use a trusted shell. Run the module migrations, then back up article 7 owned by account 1 to a new file in a private directory. The last command restores the draft on a target site where the referenced records already exist.
+
+```sh
+./artisan module:migrate Blog --force
+./artisan blog:backup 7 /private/backups/7.json --author=1
+./artisan blog:import /private/backups/7.json --author=1
+```
+
+The backup contains current text, references and the IDs of categories, tags, cover and attachments. Files are limited to 2 MiB and existing files are never overwritten. Back up private files separately. Before moving between sites, prepare taxonomy and media on the destination and check or replace the IDs in `draft`. This example maps source author 72 to local account 1.
+
+```json
+{
+  "version": 1,
+  "author": 72,
+  "slug": "previous-post",
+  "draft": {
+    "title": "First post",
+    "content": "Hello",
+    "cover_id": 1,
+    "attachment_ids": [2]
+  }
+}
+```
+
+```sh
+./artisan blog:import /private/backups/previous.json --author=1 --from-author=72
+```
+
+- Always supply `--author`. The account needs panel access and article listing permission. Backups require view, export and read access to all related fields. Imports require import, create and access to the selected relations. The file must identify the target author unless you explicitly map a different source with `--from-author`.
+- Use the [legacy slug rules](#permalinks) with lowercase letters for `slug`. If no slug exists, a backup uses a value such as `article-7`. Check existing slugs and `BLOG_ALIASES` first. Duplicate slugs including trashed articles, another author's attachments or invalid children fail the entire import.
+- Each successful import creates a new draft and its first revision. Existing records remain untouched. The old address redirects with HTTP 301 only after publication. Historical revisions, moderation logs, comments and account credentials are outside the transfer.

@@ -1,3 +1,4 @@
+pub(crate) mod archive;
 pub(crate) mod comments;
 pub(crate) mod inbox;
 pub(crate) mod publications;

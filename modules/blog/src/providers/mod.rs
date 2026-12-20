@@ -85,6 +85,7 @@ impl ServiceProvider for BlogServiceProvider {
                 "blog",
             )
             .await?;
+            self.commands(app, crate::console::commands);
             self.load_migrations_from(app, migrations()).await
         })
     }

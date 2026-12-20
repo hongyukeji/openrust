@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 BLOG-05.01～05 单篇备份、迁入与恢复 {#blog-archives}
+
+基线 `f21ca4cbc` 加本批。参考 [Ghost 的数据与关联格式](https://docs.ghost.org/migration/custom)和 [WordPress 的导入流程](https://developer.wordpress.org/advanced-administration/wordpress/import/)。站长显式映射已有账号，工具不创建账号或接受源站登录凭据。Admin 的 `transfer` 复用任务身份复核、资源表单、归属、字段授权、媒体与子项写入、事务及提交钩子。Blog 使用锁文件内已有的 clap 与 Tokio。升级执行 `./artisan module:migrate Blog --force` 为文章增加可空旧短名和唯一索引。
+
+- 守卫 `admin-forum-final`、隔离源码 `target/tmp/admin-relations/host143`。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links blog_archives_preserve_author_media_links_and_rollback -- --exact --nocapture`，另把测试名改成 `blog_archive_migration_rolls_back`。每项再用 `scripts/fixtures/{mysql,postgres}_acceptance.py` 运行。三库全部退出 0，真实 Artisan 迁移、重跑、回滚再迁移，旁表数据保留。
+- 01 来源作者 72 映射到账号 1，未显式映射及无管理权限的账号 2 失败。02 登录上传两份私有 PNG，封面和附件随草稿写入，分类、标签和参考资料可读，另一账号的图片与无效参考网址拒绝。03 `previous-post` 与配置冲突拒绝，发布前 404，由另一账号审核后双节点 301 指向新地址，撤稿后 404。
+- 04 `blog:backup` 输出的草稿表单和原值相等，拒绝越权和覆盖已有文件。05 坏 JSON、超过 2 MiB、重复短名和已软删记录冲突拒绝。检查正文、修订、子表、标签映射与媒体引用数。仅在临时库永久删除原稿后用 `blog:import` 恢复到新编号，二次备份逐字节一致，另一 HTTP 进程下载两份私有图片与上传内容一致。未备份媒体文件本体，换站需准备目标关联并核对编号。范围为单篇当前内容，不含全库、历史审核及用户互动。
+- SQLite `--test admin_links blog_ -- --test-threads=1` 19 项，三库 `--features admin-spa,admin-client --test blog_reviews` 5 项，`--test admin_storage` 私有 S3 夹具 1 项与两项夹具保护，Admin 包 68 项通过、3 项忽略。三语构建、两种屏宽五篇模块页、根和 /docs/ 各 7176 个锚点通过。合入测试提交 `74821f819` 后再跑 SQLite 迁入恢复（peer233-sqlite.log）、工作区 `--final-checks` 及含 admin_modules、admin_storage 的验收 crate 格式和严格 Clippy，全部退出 0。日志 `target/tmp/admin-relations/{media233-*,rollback233b-*,allBlog233-sqlite,reviews233,admin233,storage233,nested-merged233,strict-merged233,docs233}.log`。未验生产站点、跨主机及物理手机，R4 组合联验另列。
+
 ## 2026-12-21 BLOG-04.01～08 永久链接、译文与订阅源 {#blog-permalinks}
 
 基线 `f209581cb` 加本批。按[文章结构化数据](https://developers.google.com/search/docs/appearance/structured-data/article)、[互指译文](https://developers.google.com/search/docs/specialty/international/localized-versions)、[站点地图](https://www.sitemaps.org/protocol.html)和 [RSS 2.0](https://www.rssboard.org/rss-specification)核对。使用框架 Head、具名路由和 APP_URL，沿用发布范围及主库读取。XML 转义复用锁文件已有的 quick-xml 0.42，不新增解析版本。旧短名仅接受站内编号，译文手动分组。

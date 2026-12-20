@@ -119,3 +119,37 @@ BLOG_TRANSLATIONS='[{"en":7,"zh-Hans":8}]'
 登录后在文章页选择“订阅”。这篇文章下有人直接回复你，或你是文章作者且有新评论时，评论首次通过审核会发一条站内通知。两种身份重合只通知一次。自己的发言、隐藏后恢复的内容不触发新提醒。选择“取消订阅”停止后续提醒。
 
 访问 `/blog/reading/notifications` 查看自己的通知并标为已读。这里仅显示文章和评论编号。点击链接可定位到评论所在页，已隐藏或撤稿的内容返回 404。读者不需要后台访问权限。具备后台权限时，两处共享已读状态。
+
+## 备份文章和迁入草稿 {#archive}
+
+在可信的命令行环境中操作。先迁移模块，再把作者 1 的编号为 7 的文章备份到私有目录中的新文件。最后一条命令演示如何在已有相同关联数据的目标站恢复。
+
+```sh
+./artisan module:migrate Blog --force
+./artisan blog:backup 7 /private/backups/7.json --author=1
+./artisan blog:import /private/backups/7.json --author=1
+```
+
+备份保存当前文字、参考资料及分类、标签、封面和附件的关联编号。文件大小上限为 2 MiB，已有文件不会被覆盖。私有文件本体需另行备份。跨站时先在目标站准备分类、标签和媒体，并核对或替换 `draft` 内的编号。以下示例将来源作者 72 映射到本站账号 1。
+
+```json
+{
+  "version": 1,
+  "author": 72,
+  "slug": "previous-post",
+  "draft": {
+    "title": "First post",
+    "content": "Hello",
+    "cover_id": 1,
+    "attachment_ids": [2]
+  }
+}
+```
+
+```sh
+./artisan blog:import /private/backups/previous.json --author=1 --from-author=72
+```
+
+- `--author` 必填。目标账号需有后台访问和文章列表权限，备份另需查看、导出以及读取各关联的权限，迁入另需导入、创建和所用关联的权限。默认要求文件作者与目标账号相同。仅在明确映射时传入 `--from-author`。
+- `slug` 使用[旧短名](#permalinks)的规则，迁入时字母限小写。原稿没有旧短名时备份使用 `article-7` 这样的默认值。先检查目标站的短名和 `BLOG_ALIASES`。重复迁入、回收站占用短名、附件不属于目标作者或子项无效时，迁入失败且不写入半篇稿件。
+- 每次成功迁入都会新增一篇草稿及首版修订，保留现有数据。核对并送审后，旧地址才会 301 跳转。迁入范围不含历史修订、审核记录、评论和账号凭据。

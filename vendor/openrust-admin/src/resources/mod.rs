@@ -19,6 +19,7 @@ pub(crate) mod children;
 mod collections;
 mod conditions;
 mod hooks;
+pub mod transfer;
 pub use hooks::ResourceHook;
 mod identity;
 mod layout;
@@ -2673,9 +2674,17 @@ async fn input<R: Resource>(
     data: Value,
     patch: bool,
 ) -> Result<Prepared, HttpError> {
-    FieldAccess::for_request::<R>(request, true)
-        .await?
-        .check(&data, patch)?;
+    let access = FieldAccess::for_request::<R>(request, true).await?;
+    prepare_input::<R>(&access, user, data, patch).await
+}
+
+async fn prepare_input<R: Resource>(
+    access: &FieldAccess,
+    user: &Value,
+    data: Value,
+    patch: bool,
+) -> Result<Prepared, HttpError> {
+    access.check(&data, patch)?;
     let mut data = data;
     let mut nested = children::extract::<R>(&mut data, patch).await?;
     select::extract::<R>(&mut data, &mut nested)?;

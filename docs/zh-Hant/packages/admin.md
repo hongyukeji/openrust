@@ -926,6 +926,10 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
 
 啟用 Activitylog 後，詳情請求加 `?blocks=1` 可同時讀取業務區塊及最近操作。只有能檢視目前記錄且擁有 `admin.audit.view` 的帳號才會收到 `history`。依時間由新到舊傳回最多 20 筆成功請求，顯示事件、時間、操作者編號、狀態及選用的動作名稱。批次操作共用一筆日誌，不顯示同批其他編號。HTTP 202 只表示已提交，執行結果請查批次回條。失敗嘗試請檢視操作日誌。
 
+### 在受信任的程序中遷移資源 {#owned-transfer}
+
+`openrust_admin::transfer::export_owned::<R>(actor, id).await` 依指定帳號讀取本人的可再次建立表單，排除紀錄編號及子項編號。需要宣告歸屬、啟用匯出並具備完整讀取範圍。`openrust_admin::transfer::import_owned::<R>(tx, actor, data).await` 回傳新增編號，沿用資源匯入與建立權限、表單驗證、關聯寫入及交易掛鉤。請在資源連線的 `tx.scope` 中呼叫，失敗時回滾，成功後提交。只允許受信任的命令或作業指定帳號，不能直接使用外部請求提供的身分。可參考[部落格匯入](blog.md#archive)。
+
 ### 在資源交易內登記任務 {#durable-resource-jobs}
 
 在資源的 `impl Resource` 中借用目前交易，把文章編號交給同一資料庫的佇列。保留既有鉤子中的修訂記錄等邏輯。業務寫入與任務一起提交，任一步失敗都會回滾。

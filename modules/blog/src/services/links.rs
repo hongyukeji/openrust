@@ -15,18 +15,21 @@ fn positive(value: &Value) -> Option<i64> {
     value.as_i64().filter(|id| *id > 0)
 }
 
+pub(super) fn valid_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 160
+        && slug.bytes().any(|b| b.is_ascii_alphabetic())
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 // 旧址不允许占用数字永久链接、指向外站或形成跳转链。译文组必须双向且无歧义。
 pub(crate) fn validate(aliases: &Value, translations: &Value) -> Result<(), ConfigError> {
     if !aliases.as_object().is_some_and(|entries| {
-        entries.iter().all(|(slug, id)| {
-            !slug.is_empty()
-                && slug.len() <= 160
-                && slug.bytes().any(|b| b.is_ascii_alphabetic())
-                && slug
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-                && positive(id).is_some()
-        })
+        entries
+            .iter()
+            .all(|(slug, id)| valid_slug(slug) && positive(id).is_some())
     }) {
         return Err(ConfigError::InvalidType {
             key: "blog.aliases".into(),
@@ -71,7 +74,15 @@ pub(crate) async fn historical(slug: &str) -> Result<i64, HttpError> {
     let entries = Config::get("blog.aliases")
         .map_err(|_| openrust::abort(500))?
         .unwrap_or_default();
-    let id = positive(&entries[slug]).ok_or(HttpError::NotFound)?;
+    if !valid_slug(slug) {
+        return Err(HttpError::NotFound);
+    }
+    let id = match positive(&entries[slug]) {
+        Some(id) => id,
+        None => crate::repositories::archive::resolve(slug)
+            .await?
+            .ok_or(HttpError::NotFound)?,
+    };
     publications::visible_ids(vec![id])
         .await?
         .first()

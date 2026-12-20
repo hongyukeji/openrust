@@ -2,7 +2,7 @@
 
 [独立子项与验收条件](#items) · [四模块进度](../todo.md#module-progress)
 
-2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/blog` 已有 `blog-articles` 本人草稿管理与[修订及恢复](../audits/admin.md#blog-history)，[跨作者送审](../audits/admin.md#blog-submission)、[批量审核和人工重试](../audits/admin.md#review-retry)、[定时发布及撤稿](../audits/admin.md#blog-schedule)、[访客 API](../audits/admin.md#blog-visitor)与[审核通知](../audits/admin.md#blog-notices)已验。按[统一模块结构](admin.md#目录和装配)与[Ghost 和 WordPress 对照](admin-product.md#benchmarks)重构，BLOG-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/blog` 已有 `blog-articles` 本人草稿管理与[修订及恢复](../audits/admin.md#blog-history)，[跨作者送审](../audits/admin.md#blog-submission)、[批量审核和人工重试](../audits/admin.md#review-retry)、[定时发布及撤稿](../audits/admin.md#blog-schedule)、[访客 API](../audits/admin.md#blog-visitor)与[审核通知](../audits/admin.md#blog-notices)已验。按[统一模块结构](admin.md#目录和装配)与[Ghost 和 WordPress 对照](admin-product.md#benchmarks)重构，BLOG-01～05 共 57 项独立功能通过，详见[逐项证据](../audits/blog.md)和[迁入、媒体与恢复边界](../audits/admin.md#blog-archives)。保留与论坛及安装器联验。
 
 以多作者博客为目标，作为 [OpenRust Admin](admin.md) 的首个业务验证场景。参考 [WordPress](https://wordpress.org/)、[Ghost](https://ghost.org/) 和 [Typecho](https://typecho.org/) 的编辑与发布体验。见[项目计划](../plan.md)和[待办](../todo.md)。
 
@@ -164,8 +164,8 @@
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BLOG-05.01 | 作者文章迁入 | P1 | 待开发 | BLOG-05 运营 | R4 | BLOG-01.01 | 01～04、S09 | `services/` | 站长 |
-| BLOG-05.02 | 媒体引用迁入 | P1 | 待开发 | BLOG-05 运营 | R4 | BLOG-01.01 | 01～04、S09 | `services/` | 站长 |
-| BLOG-05.03 | 历史链接迁入 | P1 | 待开发 | BLOG-05 运营 | R4 | BLOG-01.01 | 01～04、S09 | `services/` | 站长 |
-| BLOG-05.04 | 内容备份 | P1 | 待开发 | BLOG-05 运营 | R4 | BLOG-01.01 | 01～04、S09 | `services/` | 站长 |
-| BLOG-05.05 | 恢复及失败保护 | P1 | 待开发 | BLOG-05 运营 | R4 | BLOG-01.01 | 01～04、S09 | `services/` | 站长 |
+| BLOG-05.01 | 作者文章迁入 | P1 | 功能通过 | BLOG-05 运营 | R4 | BLOG-01.01 | 01～04、S09、权限与三库恢复 | `console/mod.rs`、`services/archive.rs` | 站长 |
+| BLOG-05.02 | 媒体引用迁入 | P1 | 功能通过 | BLOG-05 运营 | R4 | BLOG-05.01 | 01～04、S09、权限与三库恢复 | `console/mod.rs`、`services/archive.rs` | 站长 |
+| BLOG-05.03 | 历史链接迁入 | P1 | 功能通过 | BLOG-05 运营 | R4 | BLOG-05.01 BLOG-04.02 | 01～04、S09、权限与三库恢复 | `console/mod.rs`、`services/archive.rs` | 站长 |
+| BLOG-05.04 | 内容备份 | P1 | 功能通过 | BLOG-05 运营 | R4 | BLOG-05.02 BLOG-05.03 | 01～04、S09、权限与三库恢复 | `console/mod.rs`、`services/archive.rs` | 站长 |
+| BLOG-05.05 | 恢复及失败保护 | P1 | 功能通过 | BLOG-05 运营 | R4 | BLOG-05.04 | 01～04、S09、权限与三库恢复 | `console/mod.rs`、`services/archive.rs` | 站长 |

@@ -6,8 +6,12 @@ mod configured;
 pub mod db;
 #[path = "../../support/live_http.rs"]
 pub mod http;
+#[path = "admin/media.rs"]
+mod media;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
+#[path = "admin/session.rs"]
+mod session;
 use acceptance::{Scratch, build, run, source};
 use admin::site;
 use std::process::Command;
@@ -613,4 +617,190 @@ fn run_browser(root: &std::path::Path, mut app: Command, script: &str, timeout: 
         .arg(format!("http://{}", server.address))
         .arg(root.join("links.sqlite"));
     assert!(run(&mut check, timeout).success());
+}
+
+#[test]
+fn blog_archives_preserve_author_media_links_and_rollback() {
+    use serde_json::{Value, json};
+    let source = source();
+    let binary = build(&source, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("blog-archive");
+    let root = scratch.path();
+    let db = db::Database::new(database_driver(), root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd
+    };
+    let command = |args: &[&str], ok: bool| {
+        let output = app().arg("artisan").args(args).output().unwrap();
+        assert_eq!(
+            ok,
+            output.status.success(),
+            "{args:?} {} {}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+    };
+    command(&["migrate", "--force"], true);
+    command(&["migrate", "--force"], true);
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO users(name,email,password) SELECT 'Editor','editor@example.test',password FROM users WHERE id=1");
+
+    db.fixture_write("INSERT INTO blog_categories(id,author_id,name) VALUES(1,1,'Rust')");
+    db.fixture_write("INSERT INTO blog_tags(id,author_id,name) VALUES(1,1,'Topic')");
+    command(&["admin:user", "1"], true);
+    let first = http::Server::launch(&mut app());
+    let second = http::Server::launch(&mut app());
+    let mut admin = session::Session::login(&first, "admin");
+    let png = media::png();
+    assert_eq!(media::upload(&admin, &png), 1);
+    assert_eq!(media::upload(&admin, &png), 2);
+    db.fixture_write("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) VALUES(3,2,'other.png','other.png','image/png',123)");
+    let draft = json!({"title":"迁入稿件","summary":"Abstract","content":"Original","cover_id":1,"attachment_ids":[2],"tag_ids":[1],"category_id":1,
+        "references":[{"title":"Source","kind":"web","url":"https://example.com/source"}]});
+    let file = root.join("in.json");
+    let item = json!({"version":1,"slug":"previous-post","author":72,"draft":draft});
+    std::fs::write(&file, item.to_string()).unwrap();
+    let import = ["blog:import", "in.json", "--author=1", "--from-author=72"];
+    std::fs::write(root.join("invalid.json"), "{").unwrap();
+    command(&["blog:import", "invalid.json", "--author=1"], false);
+    std::fs::write(root.join("large.json"), vec![b' '; 2 * 1024 * 1024 + 1]).unwrap();
+    command(&["blog:import", "large.json", "--author=1"], false);
+    assert!(
+        !app()
+            .env("BLOG_ALIASES", r#"{"previous-post":5}"#)
+            .arg("artisan")
+            .args(import)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    command(&["blog:import", "in.json", "--author=1"], false);
+    command(
+        &["blog:import", "in.json", "--author=2", "--from-author=72"],
+        false,
+    );
+    assert_eq!(db.column("SELECT COUNT(*) FROM blog_articles"), ["0"]);
+    command(&import, true);
+    let ids = db.column("SELECT id FROM blog_articles WHERE author_id=1");
+    assert_eq!(ids.len(), 1);
+    let id = &ids[0];
+    let post = format!("blog-articles/{id}");
+    let record = admin.call("GET", &post, Value::Null, 200);
+    for field in [
+        "title",
+        "content",
+        "summary",
+        "cover_id",
+        "attachment_ids",
+        "category_id",
+        "tag_ids",
+    ] {
+        assert_eq!(record[field], draft[field], "{field} {record}");
+    }
+    assert_eq!(record["references"][0]["title"], "Source");
+    let old = "/blog/previous-post";
+    assert_eq!(first.send("GET", old, "text/html", None).status(), 404);
+    let backup = ["blog:backup", id, "out.json", "--author=1"];
+    command(&["blog:backup", id, "denied.json", "--author=2"], false);
+    assert!(!root.join("denied.json").exists());
+    command(&backup, true);
+    command(&backup, false);
+    let contents = std::fs::read(root.join("out.json")).unwrap();
+    let copy: Value = serde_json::from_slice(&contents).unwrap();
+    assert_eq!(copy["draft"], draft);
+    assert_eq!(copy["slug"], "previous-post");
+    assert_eq!(copy["author"], 1);
+    command(&import, false);
+    let mut bad = item.clone();
+    bad["slug"] = json!("other");
+    bad["draft"]["cover_id"] = json!(3);
+    std::fs::write(&file, bad.to_string()).unwrap();
+    command(&import, false);
+    bad["draft"]["cover_id"] = json!(1);
+    bad["draft"]["references"][0]["url"] = Value::Null;
+    std::fs::write(&file, bad.to_string()).unwrap();
+    command(&import, false);
+    for table in [
+        "blog_articles",
+        "blog_references",
+        "blog_article_revisions",
+        "blog_article_tag",
+    ] {
+        assert_eq!(
+            db.column(&format!("SELECT COUNT(*) FROM {table}")),
+            ["1"],
+            "{table}"
+        );
+    }
+    assert_eq!(
+        db.column("SELECT COUNT(*) FROM admin_media_references"),
+        ["2"]
+    );
+    let version = json!({"versions":{(id):1}});
+    admin.call("DELETE", &post, version, 200);
+    command(&["blog:import", "out.json", "--author=1"], false);
+    admin.call(
+        "DELETE",
+        &format!("{post}/force"),
+        json!({"versions":{(id):2}}),
+        200,
+    );
+    command(&["blog:import", "out.json", "--author=1"], true);
+    let restored = db.column("SELECT id FROM blog_articles WHERE author_id=1");
+    assert_eq!(restored.len(), 1);
+    let restored = &restored[0];
+    let owner = session::Session::login(&second, "admin");
+    for id in [1, 2] {
+        assert_eq!(media::image(&owner, &format!("media/{id}"), false), png);
+    }
+    assert_ne!(restored, id);
+    command(&["blog:backup", restored, "again.json", "--author=1"], true);
+    assert_eq!(contents, std::fs::read(root.join("again.json")).unwrap());
+    let role=admin.call("POST","roles",json!({"name":"Editor","abilities":["admin.access","blog.review.view_any","blog.review.publish","blog.review.withdraw"]}),201);
+    admin.call(
+        "PUT",
+        &format!("roles/{}/users/2", role["id"]),
+        json!({}),
+        204,
+    );
+    let mut editor = session::Session::login(&second, "editor");
+    admin.call(
+        "POST",
+        &format!("blog-articles/{restored}/actions/submit"),
+        json!({"versions":{(restored):1}}),
+        200,
+    );
+    let reviews = editor.call("GET", "blog-reviews", Value::Null, 200);
+    let review = &reviews[0];
+    let rev = review["id"].to_string();
+    let version = review["review_version"].as_u64().unwrap();
+    editor.call(
+        "POST",
+        &format!("blog-reviews/{rev}/actions/publish"),
+        json!({"versions":{(&rev):version}}),
+        200,
+    );
+    for server in [&first, &second] {
+        let response = server.send("GET", old, "text/html", None);
+        assert_eq!(response.status(), 301);
+        assert_eq!(
+            response.header("location"),
+            Some(format!("http://{}/blog/{restored}", server.address).as_str())
+        );
+    }
+    editor.call(
+        "POST",
+        &format!("blog-reviews/{rev}/actions/withdraw"),
+        json!({"versions":{(&rev):version+1}}),
+        200,
+    );
+    assert_eq!(first.send("GET", old, "text/html", None).status(), 404);
+}
+
+#[test]
+fn blog_archive_migration_rolls_back() {
+    rollback_blog_migration("2026_12_21_010016_add_blog_article_legacy_slug");
 }

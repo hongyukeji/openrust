@@ -115,8 +115,8 @@
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| BLOG-05.01 | 作者文章迁入 | 待开发 | 待实现后验证。 |
-| BLOG-05.02 | 媒体引用迁入 | 待开发 | 待实现后验证。 |
-| BLOG-05.03 | 历史链接迁入 | 待开发 | 待实现后验证。 |
-| BLOG-05.04 | 内容备份 | 待开发 | 待实现后验证。 |
-| BLOG-05.05 | 恢复及失败保护 | 待开发 | 待实现后验证。 |
+| BLOG-05.01 | 作者文章迁入 | 功能通过 | [`f21ca4cbc` 实测](admin.md#blog-archives) |
+| BLOG-05.02 | 媒体引用迁入 | 功能通过 | [`f21ca4cbc` 实测](admin.md#blog-archives) |
+| BLOG-05.03 | 历史链接迁入 | 功能通过 | [`f21ca4cbc` 实测](admin.md#blog-archives) |
+| BLOG-05.04 | 内容备份 | 功能通过 | [`f21ca4cbc` 实测](admin.md#blog-archives) |
+| BLOG-05.05 | 恢复及失败保护 | 功能通过 | [`f21ca4cbc` 实测](admin.md#blog-archives) |

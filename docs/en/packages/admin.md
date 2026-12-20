@@ -926,6 +926,10 @@ fn display(field: &openrust_admin::Field, value: &serde_json::Value) -> Option<S
 
 When Activitylog is enabled, request a record with `?blocks=1` to show its recent operations alongside application blocks. The optional `history` array requires access to this record and `admin.audit.view`. It contains up to 20 successful requests, newest first. Each item includes the event, time, actor ID, status and optional action. Batch operations share one entry without exposing the other IDs. HTTP 202 confirms submission only. Check the batch receipt for completion. Failed attempts stay in the audit log.
 
+### Moving owned resources in trusted processes {#owned-transfer}
+
+`openrust_admin::transfer::export_owned::<R>(actor, id).await` reads the actor’s own form data for creating another record, omitting parent and child IDs. The resource must declare ownership and support export. The actor needs full read access. `openrust_admin::transfer::import_owned::<R>(tx, actor, data).await` returns the new ID and reuses import and create permissions, validation, relation writes and transaction hooks. Call it inside `tx.scope` on the resource connection. Roll back on failure and commit on success. Only trusted commands or jobs should supply the actor. Never accept the actor ID directly from an external request. See [importing drafts](blog.md#archive).
+
 ### Queue work in the resource transaction {#durable-resource-jobs}
 
 Borrow the active transaction in your `impl Resource` to queue the article ID on the same database connection. Keep existing hook logic such as saving revisions. The job and the article commit together. An error rolls back both.
