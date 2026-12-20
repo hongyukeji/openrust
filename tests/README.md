@@ -339,3 +339,5 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 `media::video::review::remote::direct::` 覆盖环境凭据和文件挂载两种方式。使用独立 SQLite、私有对象、真实 HTTP、Artisan 和队列，核对查询、停止、凭据轮换及排队时绑定的修订。支持单项使用 `TEST_MODERATION_MEDIA_CA` 的 HTTPS 夹具。
 
 `media::video::review::hive::` 在三库核对 Hive 视频、OCR 和语音的送审与分页查单、查单配置修订和 Worker 落库。使用 FFmpeg、Docker 和私有桶，可在单个数据库场景额外设置 `TEST_MODERATION_MEDIA_CA` 验证 HTTPS。
+
+`media::video::review::hive::hint::` 用三库分别运行 9 个场景，包含过期、重号、墓碑和写入闸门。默认使用回环 HTTP。可设置 `TEST_MODERATION_CALLBACK_NGINX` 指向测试用 Nginx，`TEST_MODERATION_CALLBACK_CERTS` 指向临时证书目录（`ca.pem`、`server.pem` 和 `server.key`，服务名 `callback.example.test`）复跑 HTTPS。测试只监听回环端口，先核对不信任私有 CA 时的失败。筛选 `hint::default_hint::` 可单独执行三库的正常、错误输入和限流路径。

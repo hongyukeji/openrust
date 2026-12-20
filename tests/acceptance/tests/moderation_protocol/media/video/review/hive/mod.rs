@@ -378,3 +378,4 @@ fn postgres() {
         exercise("pgsql")
     });
 }
+mod hint;

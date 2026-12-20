@@ -351,3 +351,9 @@ SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口与 Rust 分别 6/6。移除旧
 [Hive 点播](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/mod.rs) 和 [协议响应](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/protocol.rs) 通过真实应用、独立 Worker 及私有对象验证 HTTP 与命令行提交、配置缓存、错误码、超时、可见性、版本隔离、旧配置修订以及视觉、OCR、语音证据。逐页比较任务、令牌、分页偏移及每个场景合计 38 次查单。初测三库都发现 HTTP 置信度上限写为整数 1、命令行写为浮点 1.0。两家点播复用只针对置信度的数值类型转换，再比较完整 JSON，覆盖、跨度、标签、分数及数量要求不变。
 
 SQLite、MySQL 8.4.13、PostgreSQL 18.7 旧入口 3/3，Rust 普通桶 3/3、HTTPS 私有 CA 3/3。仅暂留无签名提示所需 Python 协议，原清单余 80 个。精简后 SQLite 提示 1/1，三库再跑 3/3，同时复跑 Sightengine 两种凭据 2/2。macOS arm64、Rust 1.99.0 全功能独立套件锁定编译、格式与严格 Clippy、全仓最终检查通过。供应商为本机协议夹具。
+
+### Hive 无签名提示和写入闸门（2026-12-20）
+
+[hint](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/hint/mod.rs)、[race](../../../tests/acceptance/tests/moderation_protocol/media/video/review/hive/hint/race.rs) 和 [回调入口](../../../tests/acceptance/tests/moderation_protocol/media/video/review/ingress.rs) 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 逐库验证 9 种场景。包含重复与无效提示、未关联任务、限流和账户隔离、独立 Worker 和调度器、到期、任务重号、墓碑、写入前替换、版本重试、重试时过期及上游退避。核对真实私有版本、请求次数和签名，不接受提示正文作为审核结论。以数据库时钟命中到期秒，检查实际闸门次数、状态、凭据和原文脱敏。
+
+旧入口 27/27，Rust 27/27。隔离 Nginx 1.31.11、回环端口和临时私有 CA，失败信任校验和正常 TLS，旧 SQLite 1/1，Rust 三库 3/3。移除 hive_hint_acceptance.py 与 hive_video_acceptance.py 后并行重跑 27/27。原清单余 78 个。macOS arm64、Rust 1.99.0 独立套件锁定全功能编译、格式与严格 Clippy、全仓最终检查通过。只访问隔离服务，未验真实供应商。
