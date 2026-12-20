@@ -215,7 +215,8 @@
         "reply_review": "Reply under review",
         "topic_locked": "Topic locked",
         "reply_hidden": "Reply hidden",
-        "dismissed": "Dismissed"
+        "dismissed": "Dismissed",
+        "sanctioned": "Sanction issued"
       }
     },
     "actions": {
@@ -247,6 +248,70 @@
         "label": "Hide reply and close",
         "fields": {
           "decision": "Decision"
+        }
+      },
+      "mute": {
+        "label": "Mute",
+        "fields": {
+          "minutes": "Duration in minutes",
+          "reason": "Reason"
+        }
+      },
+      "ban": {
+        "label": "Ban",
+        "fields": {
+          "minutes": "Duration in minutes",
+          "reason": "Reason"
+        }
+      }
+    }
+  },
+  "appeals": {
+    "label": "Appeals",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "user_id": "Member",
+      "board_id": "Board",
+      "report_id": "Report",
+      "kind": "Restriction",
+      "state": "Decision status",
+      "issuer_id": "Issued by",
+      "issued_at": "Start",
+      "expires_at": "Expires at (Unix seconds)",
+      "reason": "Reason",
+      "appeal": "Appeal",
+      "appealed_at": "Appealed at",
+      "reviewer_id": "Reviewer",
+      "reviewed_at": "Reviewed at",
+      "decision": "Review decision",
+      "released_by": "Released by",
+      "released_at": "Released at",
+      "release_reason": "Release reason"
+    },
+    "options": {
+      "kind": {
+        "mute": "Muted",
+        "ban": "Banned"
+      },
+      "state": {
+        "issued": "Issued",
+        "appealed": "Under review",
+        "upheld": "Upheld",
+        "released": "Released"
+      }
+    },
+    "actions": {
+      "release": {
+        "label": "Release",
+        "fields": {
+          "reason": "Explanation"
+        }
+      },
+      "uphold": {
+        "label": "Uphold",
+        "fields": {
+          "reason": "Explanation"
         }
       }
     }

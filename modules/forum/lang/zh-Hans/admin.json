@@ -215,7 +215,8 @@
         "reply_review": "待处置回复",
         "topic_locked": "已锁帖",
         "reply_hidden": "已隐藏回复",
-        "dismissed": "已驳回"
+        "dismissed": "已驳回",
+        "sanctioned": "已处分"
       }
     },
     "actions": {
@@ -247,6 +248,70 @@
         "label": "隐藏回复并结案",
         "fields": {
           "decision": "处理说明"
+        }
+      },
+      "mute": {
+        "label": "禁言",
+        "fields": {
+          "minutes": "期限（分钟）",
+          "reason": "处分理由"
+        }
+      },
+      "ban": {
+        "label": "封禁",
+        "fields": {
+          "minutes": "期限（分钟）",
+          "reason": "处分理由"
+        }
+      }
+    }
+  },
+  "appeals": {
+    "label": "违规与申诉",
+    "fields": {
+      "id": "编号",
+      "revision": "版本",
+      "user_id": "成员",
+      "board_id": "版块",
+      "report_id": "举报",
+      "kind": "处分",
+      "state": "处理进度",
+      "issuer_id": "作出人",
+      "issued_at": "起始时间",
+      "expires_at": "截止时间（Unix 秒）",
+      "reason": "处分理由",
+      "appeal": "申诉材料",
+      "appealed_at": "申诉时间",
+      "reviewer_id": "复核人",
+      "reviewed_at": "复核时间",
+      "decision": "复核说明",
+      "released_by": "解除人",
+      "released_at": "解除时间",
+      "release_reason": "解除说明"
+    },
+    "options": {
+      "kind": {
+        "mute": "禁言",
+        "ban": "封禁"
+      },
+      "state": {
+        "issued": "已处分",
+        "appealed": "待复核",
+        "upheld": "维持原决定",
+        "released": "已解除"
+      }
+    },
+    "actions": {
+      "release": {
+        "label": "解除",
+        "fields": {
+          "reason": "处理说明"
+        }
+      },
+      "uphold": {
+        "label": "维持原决定",
+        "fields": {
+          "reason": "处理说明"
         }
       }
     }

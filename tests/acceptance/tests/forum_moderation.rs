@@ -307,6 +307,7 @@ fn verify(driver: &'static str) {
     host.artisan(&binary, &["migrate", "--force"]);
     host.artisan(&binary, &["module:migrate", "Forum", "--force"]);
     for name in [
+        "2026_12_21_020015_create_forum_sanctions",
         "2026_12_21_020014_add_forum_replies_screening",
         "2026_12_21_020013_add_forum_topics_screening",
     ] {
@@ -478,6 +479,8 @@ fn verify(driver: &'static str) {
             "dismiss",
             "close_topic",
             "close_reply",
+            "mute",
+            "ban",
         ],
         &[2, 3, 4],
     );
@@ -487,6 +490,13 @@ fn verify(driver: &'static str) {
         "admin.media",
         &["view", "upload", "delete"],
         &[4],
+    );
+    grant(
+        &mut admin,
+        "Appeal reviewers",
+        "forum.appeal",
+        &["view_any", "view", "release", "uphold"],
+        &[2, 3, 4],
     );
     let mut alice = Session::login(&first, "alice");
     let mut bob = Session::login(&second, "bob");
@@ -742,7 +752,14 @@ fn verify(driver: &'static str) {
     assert_eq!(
         host.db
             .column("SELECT state FROM forum_reports ORDER BY id"),
-        ["topic_locked", "reply_hidden", "dismissed", "dismissed"]
+        [
+            "topic_locked",
+            "reply_hidden",
+            "dismissed",
+            "dismissed",
+            "sanctioned",
+            "sanctioned"
+        ]
     );
     assert_eq!(
         host.db
@@ -754,6 +771,68 @@ fn verify(driver: &'static str) {
             "SELECT COUNT(*) FROM admin_media_references WHERE settings_group LIKE '@r:forum-%'"
         ),
         ["3"]
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT state FROM forum_sanctions ORDER BY id"),
+        ["released", "issued"]
+    );
+    // 只移动隔离夹具的截止时间，未运行调度器，下一次访问就应恢复。
+    let blocked = host
+        .db
+        .column("SELECT id FROM forum_topics WHERE title='Restricted author'")[0]
+        .parse::<u64>()
+        .unwrap();
+    let limited = Topic {
+        first: &first,
+        second: &second,
+        id: blocked,
+    };
+    limited.post(
+        &writer,
+        &json!({"content":"Expired","request_id":"after-ban-expired"}),
+        404,
+    );
+    host.db
+        .fixture_write("UPDATE forum_sanctions SET expires_at=1 WHERE kind='ban'");
+    limited.post(
+        &writer,
+        &json!({"content":"Expired","request_id":"after-ban-expired"}),
+        201,
+    );
+    let appeal = "forum-appeals";
+    let id = host
+        .db
+        .column("SELECT id FROM forum_sanctions WHERE kind='ban'")[0]
+        .parse::<u64>()
+        .unwrap();
+    act(
+        &mut alice,
+        appeal,
+        id,
+        1,
+        "release",
+        409,
+        json!({"reason":"Expired"}),
+    );
+    let migration = "2026_12_21_020015_create_forum_sanctions";
+    let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')"));
+    assert!(
+        !run(
+            host.command(&binary).args([
+                "artisan",
+                "migrate:rollback",
+                "--force",
+                &format!("--step={}", steps[0]),
+                &format!("--path=modules/forum/database/migrations/{migration}.rs")
+            ]),
+            60
+        )
+        .success()
+    );
+    assert_eq!(
+        host.db.column("SELECT COUNT(*) FROM forum_sanctions"),
+        ["2"]
     );
     review_queue::verify(&host, &binary, &mut admin, &mut alice, &mut writer);
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{review}')"));
@@ -826,6 +905,31 @@ fn verify(driver: &'static str) {
         ["Topic 1"]
     );
     let report = "2026_12_21_020008_create_forum_reports";
+    let depth=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{report}')"));
+    assert!(
+        !run(
+            host.command(&binary).args([
+                "artisan",
+                "migrate:rollback",
+                "--force",
+                &format!("--step={}", depth[0]),
+                &format!("--path=modules/forum/database/migrations/{report}.rs")
+            ]),
+            60
+        )
+        .success()
+    );
+    assert_eq!(
+        host.db
+            .column("SELECT COUNT(*) FROM forum_reports WHERE state='sanctioned'"),
+        ["2"]
+    );
+    // 仅清理本例新增的两份隔离处分和关联举报，再复验原来四份举报的回滚。
+    host.db
+        .fixture_write("DELETE FROM forum_sanctions WHERE user_id=4");
+    host.db
+        .fixture_write("DELETE FROM forum_reports WHERE state='sanctioned'");
+    assert_eq!(host.db.column("SELECT COUNT(*) FROM forum_reports"), ["4"]);
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{report}')"));
     host.artisan(
         &binary,

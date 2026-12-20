@@ -1,5 +1,6 @@
 @include('forum::header')
 <main>
+    @if ($signed_in)<a href="{{ request()->getBaseUrl() }}{{ route('forum.appeals', [], false) }}">{{ $labels['sanctions'] }}</a>@endif
     @if ($none)<p>{{ $labels['empty'] }}</p>@endif
     @if ($boards)
     <section>

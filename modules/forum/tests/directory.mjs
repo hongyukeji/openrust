@@ -7,6 +7,7 @@ import {merge} from './merge.mjs'
 import {highlights} from './highlights.mjs'
 import {reports} from './reports.mjs'
 import {signIn} from '../../../tests/admin/blog_session.mjs'
+import {sanctions} from './sanctions.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 const {chromium}=createRequire(import.meta.url)(process.env.ADMIN_PLAYWRIGHT_MODULE||'playwright')
@@ -122,6 +123,7 @@ try{
     const file=await attachments({alice,bob,origin,replica,writer,reader,guest,find,draft})
     await reviews({file,alice,bob,origin,replica,writer,send,guest,find,draft})
     await posting({reader,writer,alice,draft,guest,find,origin})
+    await sanctions({reader,writer,alice,bob,draft,guest,find,origin,replica})
     assert.deepEqual(errors,[])
     console.log('Nested boards, membership, moved and locked topics, closure, two replicas and script-free reading PASS')
 }finally{await browser.close()}

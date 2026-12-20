@@ -1,3 +1,5 @@
+mod sanctions;
+openrust_admin::register_resource!(sanctions::Sanctions);
 mod reports;
 openrust_admin::register_resource!(reports::Reports);
 mod replies;

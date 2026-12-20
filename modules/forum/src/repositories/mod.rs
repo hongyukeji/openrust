@@ -2,6 +2,7 @@ pub(crate) mod directory;
 pub(crate) mod merge;
 pub(crate) mod replies;
 pub(crate) mod reports;
+pub(crate) mod sanctions;
 #[cfg(feature = "content-moderation")]
 pub(crate) mod screening;
 use openrust::{

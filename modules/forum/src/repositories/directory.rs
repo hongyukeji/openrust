@@ -22,12 +22,20 @@ pub(crate) async fn board(id: i64, lock: bool) -> DatabaseResult<Option<Row>> {
     query.first_row().await
 }
 
-pub(crate) async fn children(id: i64, member: bool, offset: u64) -> DatabaseResult<Vec<Row>> {
+pub(crate) async fn children(
+    id: i64,
+    reader: Option<i64>,
+    offset: u64,
+) -> DatabaseResult<Vec<Row>> {
     let mut query = Db::table("forum_boards")?
         .use_write_connection()
         .select(["id", "name", "locked"])
         .r#where("parent_id", "=", id);
-    query = if member {
+    query = if let Some(user) = reader {
+        let mut hidden = super::sanctions::active(user)?
+            .r#where("kind", "=", "ban")
+            .select(["board_id"]);
+        query = query.where_not_in_sub("id", &mut hidden)?;
         query.where_in("visibility", vec!["public".into(), "members".into()])
     } else {
         query.r#where("visibility", "=", "public")

@@ -1,0 +1,25 @@
+@include('forum::header')
+<main>
+    @if ($empty)<p>{{ $labels['no_cases'] }}</p>@endif
+    @foreach ($cases as $item)
+    <article id="case-{{ $item['id'] }}">
+        <h2>{{ $labels['boards'] }} #{{ $item['board'] }} · {{ $item['kind'] }} · {{ $item['status'] }}</h2>
+        <small>{{ $labels['until'] }} {{ $item['expires'] }} UTC</small>
+        <p>{{ $item['reason'] }}</p>
+        @if ($item['appeal'])<p>{{ $labels['appeal'] }} · {{ $item['appeal'] }}</p>@endif
+        @if ($item['decision'])<p>{{ $labels['decision'] }} · {{ $item['decision'] }}</p>@endif
+        @if ($item['release'])<p>{{ $labels['release_reason'] }} · {{ $item['release'] }}</p>@endif
+        @if ($item['can_appeal'])
+        <form method="post" action="{{ request()->getBaseUrl() }}{{ route('forum.appeals.store', ['case' => $item['id']], false) }}">
+            @csrf
+            <input type="hidden" name="version" value="{{ $item['revision'] }}">
+            <label>{{ $labels['appeal'] }}<textarea name="material" maxlength="1000" required></textarea></label>
+            <button type="submit">{{ $labels['appeal'] }}</button>
+        </form>
+        @endif
+    </article>
+    @endforeach
+    @if ($next)<a rel="next" href="?before={{ $next }}">{{ $labels['more'] }}</a>@endif
+</main>
+</body>
+</html>

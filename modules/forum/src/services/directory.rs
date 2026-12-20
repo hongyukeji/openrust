@@ -36,7 +36,7 @@ pub(crate) async fn path(
     Ok((list, locked, review))
 }
 
-fn labels() -> Result<Value, HttpError> {
+pub(crate) fn labels() -> Result<Value, HttpError> {
     let mut data = json!({});
     for name in [
         "home",
@@ -60,6 +60,7 @@ fn labels() -> Result<Value, HttpError> {
         "edit",
         "save",
         "pending",
+        "sanctions",
     ] {
         data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
     }
@@ -68,12 +69,14 @@ fn labels() -> Result<Value, HttpError> {
 
 pub(crate) async fn browse(
     board: i64,
-    member: bool,
+    reader: Option<i64>,
     page: u32,
     filter: directory::Filter,
 ) -> Result<Value, HttpError> {
+    let member = reader.is_some();
     let (trail, locked, _) = path(board, member, false).await?;
-    let children = directory::children(board, member, (u64::from(page) - 1) * 30).await?;
+    let muted = super::sanctions::read(board, reader).await?;
+    let children = directory::children(board, reader, (u64::from(page) - 1) * 30).await?;
     let more = children.len() > 30;
     let boards=children.into_iter().take(30).map(|row|Ok(json!({
         "id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"locked":row.try_get::<bool>("locked")?
@@ -106,7 +109,7 @@ pub(crate) async fn browse(
     let labels = labels()?;
     let heading = trail.last().map(|b| &b["name"]).unwrap_or(&labels["home"]);
     Ok(
-        json!({"labels":labels,"trail":trail,"heading":heading,"board":board,"locked":locked,
+        json!({"labels":labels,"trail":trail,"heading":heading,"board":board,"locked":locked||muted,"signed_in":member,
         "boards":boards,"topics":topics,"search":filter.search,"featured":filter.featured,"no_topics":topics.is_empty(),"none":board==0&&boards.is_empty(),"previous":page-1,"more":more,"nextPage":u64::from(page)+1,"next":next}),
     )
 }
@@ -117,6 +120,7 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
         .await?
         .ok_or(HttpError::NotFound)?;
     let (trail, locked, _) = path(row.try_get("board_id")?, member, false).await?;
+    let muted = super::sanctions::read(row.try_get("board_id")?, reader).await?;
     let files = crate::admin::FILES
         .linked_files::<crate::TopicResource>(&[(id, row.try_get("author_id")?)])
         .await?;
@@ -131,7 +135,7 @@ pub(crate) async fn thread(id: i64, reader: Option<i64>, after: i64) -> Result<V
     };
     Ok(
         json!({"labels":labels()?,"trail":trail,"id":id,"heading":row.try_get::<String>("title")?,
-        "attachments":super::attachments::links(files.get(&id)), "content":row.try_get::<String>("content")?,"locked":locked||row.try_get::<String>("state")?=="locked",
+        "attachments":super::attachments::links(files.get(&id)), "content":row.try_get::<String>("content")?,"locked":muted||locked||row.try_get::<String>("state")?=="locked",
         "pinned":row.try_get::<bool>("pinned")?,"featured":row.try_get::<bool>("featured")?,"signed_in":member,"reportable":member && reader!=Some(row.try_get::<i64>("author_id")?),"replies":items,"next":next,"after":after}),
     )
 }

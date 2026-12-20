@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-03.04～08 版块处分与申诉 {#forum-appeals}
+
+基线 `181d94074` 加本批。参考 [Discourse 成员管理](https://meta.discourse.org/t/discourse-moderation-guide-part-2-managing-users/406265)的禁言及暂停使用区分。OpenRust 的权限按实际版块分配，处分不继承到子版，保留独立申诉入口。复用已结案的举报、Admin 资源动作、版本和事务，020015 按案件保存期限、复核和解除记录。成员是否受限在请求时计算，不依赖缓存或定时器。
+
+- 在 `target/tmp/admin-relations/host143` 由 `admin-forum-final` 守卫执行 `cargo build --locked -p openrust --features admin,blog,cms,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 和两项隔离保护全部通过。步骤在 `modules/forum/tests/sanctions.mjs` 和 `tests/acceptance/tests/forum_moderation.rs`。
+- 03.04 和 03.08，管理员举报两条主题。当前版主接案、转办及锁帖后，两副本并发禁言同一份举报，仅一个成功。无版块授权、无效期限、旧版本、另一份举报叠加处分均被拒绝。原作者仍能阅读，本版发帖、回复和编辑均 403，另一版发帖成功。
+- 03.07，成员通过浏览器提交私密申诉，保留原文且转义脚本。空材料、他人代交、重复提交、原版主自行复核和撤权后复核均被拒绝。另一位版主复权后从 B10 查看材料并维持原决定，旧版解除 409。03.06，提前解除后成员看到复核与解除说明并可编辑。另将封禁的隔离截止值置于过去，下一次请求从 404 恢复到 201，未运行到期任务。
+- 03.05，封禁后本版主题、搜索、楼层、发帖和回帖不可用，其他版块及本人申诉入口可用。公开版块退出登录仍可访问。已有案件时撤销处分或举报迁移均失败，记录保留。仅清理新增测试数据后复验原有回滚。
+- 全仓及验收工作区格式、严格 Clippy、`admin_navigation sidebar_and_tabs`、三语内容和站点、两种部署路径与五章宽窄屏通过，日志 `target/tmp/admin-relations/{dev244,strict-merged244,nested-merged244,matrix244,nav244,docs244}.log`。未验跨物理主机和真实移动设备。
+
 ## 2026-12-21 FORUM-03.03 待发布文本审核 {#forum-screening}
 
 基线 `fd4d00c9d` 加本批，连同[版主批次任务](#forum-review-queue)核验。参考 [Discourse 待审帖子](https://github.com/discourse/discourse/blob/main/app/models/reviewable_queued_post.rb)区分待审资料和最终决定。沿用本仓 `Moderation::text`、`Assessment::decision`、Artisan、Admin 和论坛已有版本。显式执行 `artisan forum:screen topic 记录编号 版本` 或 `reply`。正文在事务外送审，驱动返回后只条件更新建议，版主操作独立核对当前授权、清除建议并递增版本。并发调用可能产生多笔外部费用，数据库只接受当前待审版本的第一条建议。

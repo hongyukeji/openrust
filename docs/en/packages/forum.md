@@ -90,3 +90,13 @@ In the root application, Forum includes [content moderation](./content-moderatio
 ```
 
 The command waits for a response. The screening advice column suggests approval, review or rejection. A moderator [decides whether to publish](#review) and the decision clears the advice. The command fails if the revision changed, advice already exists or a moderator acted first. Refresh the record before retrying. Driver failures and partial text coverage never authorize publication. Concurrent calls may incur multiple charges even though only one suggestion is stored per revision.
+
+## Board restrictions and appeals {#appeals}
+
+Run `./artisan module:migrate Forum --force`. In [Reports](#reports), open a case closed by locking a topic or hiding a reply. Choose **Mute** or **Ban** and specify a reason visible to the member and a duration of 1 to 525600 minutes. The moderator needs a board assignment, report access, `forum.report.mute` or `forum.report.ban`, and both `forum.appeal.view_any` and `forum.appeal.view`. Recheck the record if its revision changed, the content was restored, this report already led to a restriction or the member already has an active restriction on this board.
+
+- Muted members can read and report content. They cannot post topics, reply or edit their replies on this board.
+- A ban also prevents that account from accessing the board's topics, search, replies and files. Other boards are unaffected. Signed-out visitors can still read public boards.
+- Signed-in members can follow the link on the forum home page to `/forum/appeals` to see their own restrictions and UTC deadlines. They can submit one appeal of up to 1000 characters before expiry. The restriction stays in effect during review.
+
+Filter **Appeals** by member, board, kind, decision status or expiry time in Unix seconds. Use `forum.appeal.release` to lift a restriction early or `forum.appeal.uphold` to uphold a decision. Once appealed, only another moderator assigned to that board can review the case. Provide a reason and the current revision. Stale submissions return 409. Access resumes on the next request after expiry without a worker. The status retains the decision history. Lifting or expiring a restriction does not unlock topics or restore hidden replies.

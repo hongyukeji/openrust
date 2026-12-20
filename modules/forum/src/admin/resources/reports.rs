@@ -6,6 +6,14 @@ pub(super) struct Reports;
 const DECISION: &[Field] = &[Field::new("decision", "处理说明")
     .kind(FieldType::Textarea)
     .writable("required|string|max:500")];
+const PENALTY: &[Field] = &[
+    Field::new("minutes", "期限（分钟）")
+        .kind(FieldType::Integer)
+        .writable("required|integer|min:1|max:525600"),
+    Field::new("reason", "处分理由")
+        .kind(FieldType::Textarea)
+        .writable("required|string|max:500"),
+];
 impl Resource for Reports {
     const PATH: &'static str = "forum-reports";
     const ABILITY: &'static str = "forum.report";
@@ -42,6 +50,7 @@ impl Resource for Reports {
                 ("reply_review", "待处置回复"),
                 ("topic_locked", "已锁帖"),
                 ("reply_hidden", "已隐藏回复"),
+                ("sanctioned", "已处分"),
                 ("dismissed", "已驳回"),
             ])
             .filterable(),
@@ -59,6 +68,18 @@ impl Resource for Reports {
             .collect()
     }
     const ACTIONS: &'static [Action] = &[
+        Action {
+            name: "mute",
+            label: "禁言",
+            fields: PENALTY,
+            handle: |q, i| Box::pin(crate::services::sanctions::issue(q, i, "mute")),
+        },
+        Action {
+            name: "ban",
+            label: "封禁",
+            fields: PENALTY,
+            handle: |q, i| Box::pin(crate::services::sanctions::issue(q, i, "ban")),
+        },
         Action {
             name: "accept",
             label: "受理",
@@ -92,6 +113,16 @@ impl Resource for Reports {
     ];
     const ACTION_STATES: &'static [ActionState] = &[
         ActionState {
+            action: "mute",
+            field: "state",
+            values: &["topic_locked", "reply_hidden"],
+        },
+        ActionState {
+            action: "ban",
+            field: "state",
+            values: &["topic_locked", "reply_hidden"],
+        },
+        ActionState {
             action: "accept",
             field: "state",
             values: &["pending"],
@@ -119,6 +150,7 @@ impl Resource for Reports {
     ];
     fn action_abilities(action: &str) -> &'static [&'static str] {
         match action {
+            "mute" | "ban" => &["forum.appeal.view_any", "forum.appeal.view"],
             "close_topic" => &[
                 "forum.moderation.view_any",
                 "forum.moderation.view",

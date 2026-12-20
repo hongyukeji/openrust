@@ -50,14 +50,16 @@ pub(super) async fn for_page(rows: &[Row]) -> Result<Vec<Vec<Value>>, HttpError>
 
 pub(crate) async fn download(
     topic: i64,
-    member: bool,
+    reader: Option<i64>,
     floor: i64,
     file: i64,
 ) -> Result<Response, HttpError> {
+    let member = reader.is_some();
     let root = directory::topic(topic, member)
         .await?
         .ok_or(HttpError::NotFound)?;
     super::directory::path(root.try_get("board_id")?, member, false).await?;
+    super::sanctions::read(root.try_get("board_id")?, reader).await?;
     if floor == 0 {
         return FILES
             .download_linked::<TopicResource>(topic, root.try_get("author_id")?, file)

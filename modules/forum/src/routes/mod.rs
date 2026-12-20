@@ -3,6 +3,15 @@ use openrust::routing::Router;
 
 pub(crate) fn web(route: &mut Router) {
     route
+        .get("/forum/appeals", crate::http::controllers::appeals::index)
+        .name("forum.appeals");
+    route
+        .post(
+            "/forum/appeals/{case}",
+            crate::http::controllers::appeals::store,
+        )
+        .name("forum.appeals.store");
+    route
         .post(
             "/forum/topics/{topic}/reports/{floor}",
             crate::http::controllers::reports::store,

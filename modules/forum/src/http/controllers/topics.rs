@@ -45,7 +45,7 @@ fn filter(request: &Request) -> Result<crate::repositories::directory::Filter, H
 
 pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let member = openrust::auth::user_id(request).await?.is_some();
+        let member = super::reports::reader(request).await?;
         let board = match request.route("board") {
             Some(v) => v
                 .parse::<i64>()
@@ -78,9 +78,7 @@ pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
     Box::pin(async move {
         let reader = super::reports::reader(request).await?;
         let id = super::replies::topic(request)?;
-        if let Some((target, floor)) =
-            crate::services::merge::redirect(id, reader.is_some()).await?
-        {
+        if let Some((target, floor)) = crate::services::merge::redirect(id, reader).await? {
             let url = Url::route(
                 "forum.topic",
                 &[RouteParameter::named("topic", target)],
@@ -115,7 +113,7 @@ pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 
 pub(crate) fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let member = super::reports::reader(request).await?.is_some();
+        let member = super::reports::reader(request).await?;
         let param = |name: &str, min: i64| {
             request
                 .route(name)

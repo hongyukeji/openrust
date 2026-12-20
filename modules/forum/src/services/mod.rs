@@ -4,6 +4,7 @@ pub(crate) mod merge;
 pub(crate) mod posting;
 pub(crate) mod replies;
 pub(crate) mod reports;
+pub(crate) mod sanctions;
 #[cfg(feature = "content-moderation")]
 pub(crate) mod screening;
 use crate::{policies, repositories};
@@ -83,6 +84,7 @@ pub(crate) async fn post(mut query: Builder<'static>, input: ActionInput) -> Res
     let target = number(&input, "board_id")?;
     let required = available(target).await?;
     let actor = policies::user(&input.actor)?;
+    sanctions::participate(target, actor, false).await?;
     let draft = query
         .clone_query()
         .r#where("state", "=", "draft")

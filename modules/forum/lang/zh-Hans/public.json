@@ -19,5 +19,18 @@
   "no_topics": "没有符合条件的主题。",
   "edit": "编辑回复",
   "save": "保存",
-  "pending": "编辑已提交，等待版主审核。"
+  "pending": "编辑已提交，等待版主审核。",
+  "sanctions": "我的违规与申诉",
+  "mute": "禁言",
+  "ban": "封禁",
+  "appeal": "申诉",
+  "issued": "已处分",
+  "released": "已解除",
+  "expired": "已到期",
+  "appealed": "待复核",
+  "upheld": "维持原决定",
+  "until": "截止时间",
+  "no_cases": "暂无处分记录",
+  "decision": "复核说明",
+  "release_reason": "解除说明"
 }

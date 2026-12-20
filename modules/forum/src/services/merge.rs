@@ -147,10 +147,14 @@ pub(crate) async fn combine(
 }
 
 // 旧链接仅在新位置仍可读时返回地址。不能用跳转泄露未公开主题的编号。
-pub(crate) async fn redirect(id: i64, member: bool) -> Result<Option<(i64, i64)>, HttpError> {
+pub(crate) async fn redirect(
+    id: i64,
+    reader: Option<i64>,
+) -> Result<Option<(i64, i64)>, HttpError> {
     let Some((target, floor)) = merge::redirect(id).await? else {
         return Ok(None);
     };
+    let member = reader.is_some();
     let topic = crate::repositories::replies::readable(member)?
         .select(["board_id"])
         .r#where("id", "=", target)
@@ -158,5 +162,6 @@ pub(crate) async fn redirect(id: i64, member: bool) -> Result<Option<(i64, i64)>
         .await?
         .ok_or(HttpError::NotFound)?;
     super::directory::path(topic.try_get("board_id")?, member, false).await?;
+    super::sanctions::read(topic.try_get("board_id")?, reader).await?;
     Ok(Some((target, floor)))
 }

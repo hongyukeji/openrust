@@ -39,7 +39,12 @@ impl<'a> Reply<'a> {
     }
 }
 
-pub(crate) async fn page(id: i64, member: bool, after: i64) -> Result<Vec<Value>, HttpError> {
+pub(crate) async fn page(
+    id: i64,
+    reader: Option<i64>,
+    after: i64,
+) -> Result<Vec<Value>, HttpError> {
+    let member = reader.is_some();
     let topic = replies::readable(member)?
         .select(["board_id"])
         .r#where("id", "=", id)
@@ -47,6 +52,7 @@ pub(crate) async fn page(id: i64, member: bool, after: i64) -> Result<Vec<Value>
         .await?
         .ok_or(HttpError::NotFound)?;
     super::directory::path(topic.try_get("board_id")?, member, false).await?;
+    super::sanctions::read(topic.try_get("board_id")?, reader).await?;
     let mut items = entries(id, member, after, None).await?;
     items.truncate(30);
     Ok(items)
@@ -101,6 +107,7 @@ async fn append(
         .try_get::<Option<i64>>("board_id")?
         .ok_or(HttpError::NotFound)?;
     let (_, locked, review) = super::directory::path(board, true, true).await?;
+    super::sanctions::participate(board, author, false).await?;
     if let Some(row) = tx
         .table("forum_replies")
         .r#where("topic_id", "=", id)
@@ -250,7 +257,9 @@ pub(crate) async fn edit(
             .await?
             .ok_or(HttpError::NotFound)?;
         let current = replies::lock(tx, topic).await?.ok_or(HttpError::NotFound)?;
-        let review = super::available(current.try_get("board_id")?).await?;
+        let board = current.try_get("board_id")?;
+        let review = super::available(board).await?;
+        super::sanctions::participate(board, author, false).await?;
         if current.try_get::<String>("state")? != "open"
             || row.try_get::<i64>("revision")? != version
         {

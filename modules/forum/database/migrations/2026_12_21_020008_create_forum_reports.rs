@@ -33,6 +33,13 @@ impl Migration for Definition {
     }
     fn down<'a>(&'a self, ctx: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
+            if let Some(query) = ctx.query_table("forum_reports")
+                && query.r#where("state", "=", "sanctioned").exists().await?
+            {
+                return Err(openrust::database::DatabaseError::InvalidMigration(
+                    "已有举报关联处分，不能移除举报证据",
+                ));
+            }
             ctx.get_schema_builder()
                 .drop_if_exists("forum_reports")
                 .await

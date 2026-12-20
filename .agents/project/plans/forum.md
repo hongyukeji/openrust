@@ -2,7 +2,7 @@
 
 [独立子项与验收条件](#items) · [四模块进度](../todo.md#module-progress)
 
-2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，[回复编辑与历史](../audits/admin.md#forum-edits)通过，[附件](../audits/admin.md#forum-files)通过，[主题与楼层审核](../audits/admin.md#forum-review)通过。[发帖保护](../audits/admin.md#forum-posting)通过。[异步版主决定](../audits/admin.md#forum-review-queue)通过，[机审建议与人工决定冲突](../audits/admin.md#forum-screening)通过，继续处罚申诉、04～05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，[回复编辑与历史](../audits/admin.md#forum-edits)通过，[附件](../audits/admin.md#forum-files)通过，[主题与楼层审核](../audits/admin.md#forum-review)通过。[发帖保护](../audits/admin.md#forum-posting)通过。[异步版主决定](../audits/admin.md#forum-review-queue)通过，[机审建议与人工决定冲突](../audits/admin.md#forum-screening)通过，[版块处分与申诉](../audits/admin.md#forum-appeals)通过，继续 B06 按版主筛选、04～05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
 
 ## 模块交付
 
@@ -135,11 +135,11 @@
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| FORUM-03.04 | 禁言 | P1 | 待开发 | FORUM-03 B10 | R4 | FORUM-01.12 | B09、B10、M04 | `services/` | 版主 |
-| FORUM-03.05 | 封禁 | P1 | 待开发 | FORUM-03 B10 | R4 | FORUM-01.12 | B09、B10、M04 | `services/` | 版主 |
-| FORUM-03.06 | 解除与自动到期 | P1 | 待开发 | FORUM-03 B10 | R4 | FORUM-01.12 | B09、B10、M04 | `services/` | 版主 |
-| FORUM-03.07 | 申诉复核 | P1 | 待开发 | FORUM-03 B10 | R4 | FORUM-01.12 | B09、B10、M04 | `services/` | 版主 |
-| FORUM-03.08 | 防越版与重复处罚 | P1 | 待开发 | FORUM-03 B10 | R4 | FORUM-01.12 | B09、B10、M04 | `services/` | 版主 |
+| FORUM-03.04 | 禁言 | P1 | 功能通过 | FORUM-03 B10 | R4 | FORUM-01.15 | B09、B10、成员申诉、两节点 | `services/sanctions.rs`、`admin/resources/sanctions.rs`、`http/controllers/appeals.rs` | 成员、版主、复核人 |
+| FORUM-03.05 | 封禁 | P1 | 功能通过 | FORUM-03 B10 | R4 | FORUM-01.15 | B09、B10、成员申诉、两节点 | `services/sanctions.rs`、`admin/resources/sanctions.rs`、`http/controllers/appeals.rs` | 成员、版主、复核人 |
+| FORUM-03.06 | 解除与自动到期 | P1 | 功能通过 | FORUM-03 B10 | R4 | FORUM-03.04 FORUM-03.05 | B09、B10、成员申诉、两节点 | `services/sanctions.rs`、`admin/resources/sanctions.rs`、`http/controllers/appeals.rs` | 成员、版主、复核人 |
+| FORUM-03.07 | 申诉复核 | P1 | 功能通过 | FORUM-03 B10 | R4 | FORUM-03.06 | B09、B10、成员申诉、两节点 | `services/sanctions.rs`、`admin/resources/sanctions.rs`、`http/controllers/appeals.rs` | 成员、版主、复核人 |
+| FORUM-03.08 | 防越版与重复处罚 | P1 | 功能通过 | FORUM-03 B10 | R4 | FORUM-03.04 FORUM-03.05 | B09、B10、成员申诉、两节点 | `services/sanctions.rs`、`admin/resources/sanctions.rs`、`http/controllers/appeals.rs` | 成员、版主、复核人 |
 
 ### FORUM-04 前台 {#forum-04-01}
 

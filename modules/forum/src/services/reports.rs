@@ -26,6 +26,7 @@ pub(crate) async fn submit(
             .await?
             .ok_or(HttpError::NotFound)?;
         super::directory::path(board, true, true).await?;
+        super::sanctions::participate(board, user, true).await?;
         let author = row.try_get::<i64>("author_id")?;
         if author == user || (floor != 0 && row.try_get::<String>("state")? != "visible") {
             return Err(HttpError::NotFound);

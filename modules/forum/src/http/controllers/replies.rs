@@ -25,7 +25,7 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 .filter(|n| *n >= 0)
                 .ok_or_else(|| openrust::abort(422))?,
         };
-        let member = openrust::auth::user_id(request).await?.is_some();
+        let member = super::reports::reader(request).await?;
         let items = replies::page(id, member, after).await?;
         Ok(Response::json(StatusCode::OK, ApiResult::success(items))?
             .with_header("Cache-Control", "no-store"))

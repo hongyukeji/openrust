@@ -19,5 +19,18 @@
   "no_topics": "沒有符合條件的主題。",
   "edit": "編輯回覆",
   "save": "儲存",
-  "pending": "編輯已送出，等待版主審核。"
+  "pending": "編輯已送出，等待版主審核。",
+  "sanctions": "我的違規與申訴",
+  "mute": "禁言",
+  "ban": "封禁",
+  "appeal": "申訴",
+  "issued": "已處分",
+  "released": "已解除",
+  "expired": "已到期",
+  "appealed": "待覆核",
+  "upheld": "維持原決定",
+  "until": "截止時間",
+  "no_cases": "暫無處分記錄",
+  "decision": "覆核說明",
+  "release_reason": "解除說明"
 }

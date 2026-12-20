@@ -19,5 +19,18 @@
   "no_topics": "No matching topics.",
   "edit": "Edit reply",
   "save": "Save",
-  "pending": "Your edit is awaiting review."
+  "pending": "Your edit is awaiting review.",
+  "sanctions": "My restrictions and appeals",
+  "mute": "Muted",
+  "ban": "Banned",
+  "appeal": "Appeal",
+  "issued": "Issued",
+  "released": "Released",
+  "expired": "Expired",
+  "appealed": "Under review",
+  "upheld": "Upheld",
+  "until": "Until",
+  "no_cases": "No restrictions on record.",
+  "decision": "Review decision",
+  "release_reason": "Release reason"
 }
