@@ -115,3 +115,8 @@ path = "../../vendor/openrust-framework/tests/fixtures/package/verify.rs"
 [[test]]
 name = "tinker_runtime"
 path = "../../vendor/openrust-tinker/tests/acceptance/mod.rs"
+
+[[bin]]
+name = "passport-redirect"
+path = "../../scripts/fixtures/passport_redirect.rs"
+required-features = ["delivery"]

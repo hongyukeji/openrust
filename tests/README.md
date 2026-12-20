@@ -355,3 +355,7 @@ Windows 独立控制台、Ctrl+C 和 Ctrl+Break 仍由 `console/artisan_dev_wind
 独立套件 `webhook_backlog` 在三库上分别验证只启用发送和同时启用收发的真实应用，核对积压、检查和预演命令、具名连接以及默认库未被修改。
 
 [Tinker 真实引擎验收](../vendor/openrust-tinker/tests/README.md) 通过独立 Cargo 目标 `tinker_runtime` 执行。设置 `TEST_TINKER_ENGINE` 指向固定补丁的引擎，使用独立快照并串行执行。
+
+`passport_install` 使用空白应用副本和 MySQL 独占夹具，验证密钥权限与覆盖、迁移发布、重编与配置缓存、回滚重建、实际 HTTP 及默认关闭和按需启用模式。涉及密钥的验收仅使用临时生成的材料。
+
+[Passport 重定向参考](../vendor/openrust-passport/tests/reference/redirect/README.md) 使用独立清单的 `passport-redirect` 工具准备固定 PHP 参考源。生成过程在断网 Docker 容器内运行，普通 Cargo 测试只读仓库中的固定结果。

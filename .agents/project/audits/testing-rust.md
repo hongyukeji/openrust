@@ -405,3 +405,11 @@ macOS arm64 上 SQLite、临时 MySQL 和 PostgreSQL 的旧入口 6/6，两轮 R
 - 模型旧脚本要求没有库入口，比对时仅从一次性快照移除原 [lib] 让脚本写入。Rust 直接替换副本入口。Evcxr 重算依赖后 mago-text-edit 的序列化契约变化，在预载中固定应用锁定的 1.23.0。macOS 关闭该求值进程的调试符号剥离以处理 rust-objcopy 异常。原静态适配器在第二条事务输入崩溃，两套入口均改为共用动态适配库，保留内置 SQLite。比对脚本和 Rust 均验证单例、命令白名单、分次输入的开始、插入、提交与回读，另以只读连接核对完整性、唯一记录及触发器。
 
 Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功能锁定编译、格式、严格 Clippy 与全仓最终检查通过。原清单余 59 个。未验 Linux、原生 Windows，本轮未发布引擎。第三方引擎构建另有 ra_ap_hir_def 的 future-incompatibility 提示。
+
+### Passport 安装、密钥与固定重定向语料（2026-12-21）
+
+[安装验收](../../../tests/acceptance/tests/passport_install.rs) 运行真实应用与 Artisan。旧脚本在 production 用 127.0.0.1 请求默认 localhost，/up 返回 400。在隔离副本对齐 APP_URL 后返回 200。当前 Passport 已注册 POST /oauth/token，GET 实测 405、Allow 为 POST。旧入口改用现行契约并另查缺失路径 JSON 404，通过全部阶段。Rust 额外核对默认关闭时原地址 JSON 404、重新启用后恢复 405，同时检查 HTML 404、SIGINT 停机和端口释放。
+
+- macOS arm64、Rust 1.99.0、独占临时 MySQL 8.4.13。两轮 3/3（含两项共享夹具保护），覆盖密钥权限和覆盖保护、自定义目录、迁移及配置发布与重编、五表、重跑、配置缓存、回滚、重建、按需安装。首次尝试临近磁盘停线时主动停止，核对 MySQL 标签并在独占锁下清理。仅对该批临时应用重编和消费者命令设置 CARGO_INCREMENTAL=0，复用同一目标目录，完整两轮 228.60 秒和 26.48 秒。
+- [固定参考生成器](../../../scripts/fixtures/passport_redirect.rs) 通过独立清单的 delivery 功能编译。原脚本遗漏的本地 oracle.php 已作为无凭据的测试模板纳入版本控制。旧入口和 Rust 从同一组五份 League 源码、三个包归档生成的 73 个文件逐个一致。断网容器 PHP 8.5.12 输出与仓库语料逐字节相同，共 1,369 行，含 46 条异常。篡改参考文件时无结果输出且校验失败，拒绝非空目录。工具测试 3/3，openrust-passport 的 redirect_uri 2/2。
+- 移除两个 Python 入口后独立套件全功能锁定编译、格式和严格 Clippy、全仓最终检查通过。原清单余 57 个。未验 Windows、Linux 原生应用或外部 OAuth 服务。
