@@ -111,3 +111,7 @@ path = "../../scripts/fixtures/redis_cluster_proxy.rs"
 [[test]]
 name = "package_probe"
 path = "../../vendor/openrust-framework/tests/fixtures/package/verify.rs"
+
+[[test]]
+name = "tinker_runtime"
+path = "../../vendor/openrust-tinker/tests/acceptance/mod.rs"

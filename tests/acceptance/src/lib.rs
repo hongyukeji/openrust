@@ -38,7 +38,7 @@ pub fn target_dir() -> PathBuf {
 }
 
 pub fn build(source: &Path, features: &[&str]) -> PathBuf {
-    let mut command = Command::new(env!("CARGO"));
+    let mut command = cargo();
     command.current_dir(source).args([
         "build",
         "--locked",

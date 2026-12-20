@@ -1,9 +1,17 @@
 # Tinker 验收
 
-用启用了 `tinker` 的应用二进制和 Evcxr 0.21.1，从项目根目录运行默认工作区的 Eloquent 验收。脚本需要 Python 3.11 及 Rust 工具链，并会在隔离应用源码快照中写入库目标、适配层和预载文件。每轮使用与应用二进制对应的新快照，放在项目的 `target/tmp/` 下。将命令中的各路径参数替换为实际路径。
+按[补丁说明](../patches/README.md)构建 Evcxr，使用与应用一致的 Rust 工具链。准备不含 `.env`、`.git` 和构建产物的独占源码快照，先准备好离线依赖。在仓库根执行以下命令，替换快照及引擎路径。
 
 ```sh
-python3 -B scripts/build_guard.py --workflow tinker-model -- python3 -B vendor/openrust-tinker/tests/model_acceptance.py ARTISAN_PATH ENGINE_PATH APP_SNAPSHOT target/tmp/tinker-model/evidence
+export TEST_TINKER_ENGINE=/absolute/path/to/evcxr
+./scripts/check --workflow tinker --source target/tmp/tinker/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test tinker_runtime -- --test-threads=1 --nocapture
 ```
 
-原生 Windows 使用 `py -3 -B scripts/build_guard.py` 调用构建守卫。脚本通过真实 Artisan 入口运行多次独立输入，并从只读 SQLite 连接核对事务结果与触发器记录。标准输出、标准错误和数据库保存在验收目录。
+原生 Windows 在 PowerShell 设置 `$env:TEST_TINKER_ENGINE` 为引擎的绝对路径，使用 `.\scripts\check.bat`。测试从快照构建带 `tinker` 的应用，自动清理临时工作区。输出和错误日志在守卫分配的 Cargo 目录旁的 `tinker-evidence/` 下。
+
+- `engine_execute` 和 `artisan_execute` 各检查十组求值、错误退出和副作用。
+- `workspace` 检查本地依赖、预载、两次会话的历史和启动失败后的目录清理。
+- Unix 下 `terminal::interrupt_and_continue` 用伪终端中断长求值，再检查后续输入、退出和历史。
+- `model::model_transaction` 在一次性应用副本内替换库入口，跨多次求值检查单例、命令白名单和事务，再以只读连接核对 SQLite 完整性、模型数据和触发器。预载依赖沿用项目锁定的 `mago-text-edit`，避免空工作区重新解析出不兼容的序列化类型。多次输入通过同一份动态库使用内置 SQLite。保留验收数据库，自动删除应用副本。
+
+Evcxr 会对求值工作区单独解析依赖。请提前准备离线依赖，包含当前 Rust 工具链的目标库。若本地已用同一快照和工具链单独构建启用 `tinker` 的应用，可设置 `TEST_TINKER_ARTISAN` 为本项目 `target/tmp/` 下的 `debug/main` 绝对路径，复用制品。Windows 文件名带 `.exe`。直接运行编译后的测试目标也须经过守卫，并使用与构建时一致的 Rust 工具链。

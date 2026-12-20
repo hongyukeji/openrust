@@ -161,3 +161,53 @@ index 807c41494..ccb279442 100644
  }
  
  fn setup_ctrlc_handler(command_context: &CommandContext) {
+--- a/evcxr/src/module.rs
++++ b/evcxr/src/module.rs
+@@ -133,10 +133,22 @@
+         })
+     }
+
+-    pub(crate) fn so_path(&self, config: &Config) -> PathBuf {
+-        config
+-            .deps_dir()
+-            .join(shared_object_name_from_crate_name(CRATE_NAME))
++    // 依据本次 Cargo 构建报告定位动态库，不假定它位于 debug/deps。
++    fn compiled_library(output: &[u8]) -> Result<PathBuf, Error> {
++        let filename = shared_object_name_from_crate_name(CRATE_NAME);
++        for line in String::from_utf8_lossy(output).lines().rev() {
++            let Ok(record) = json::parse(line) else { continue };
++            if record["reason"] != "compiler-artifact" || record["target"]["name"] != CRATE_NAME {
++                continue;
++            }
++            for file in record["filenames"].members().filter_map(|file| file.as_str()) {
++                let path = Path::new(file);
++                if path.file_name() == Some(std::ffi::OsStr::new(&filename)) {
++                    return Ok(path.to_path_buf());
++                }
++            }
++        }
++        bail!("Cargo 未报告动态库 {}", filename)
+     }
+
+     // Writes Cargo.toml. Should be called before compile.
+@@ -197,9 +209,8 @@
+             eprintln!("{output}");
+         }
+         self.build_num += 1;
+-        let copied_so_file = config
+-            .deps_dir()
+-            .join(shared_object_name_from_crate_name(&format!(
++        let library = Self::compiled_library(&cargo_output.stdout)?;
++        let copied_so_file = library.with_file_name(shared_object_name_from_crate_name(&format!(
+                 "code_{}",
+                 self.build_num
+             )));
+@@ -210,7 +221,7 @@
+         // a unique filename, otherwise we wouldn't be able to load the result of the next
+         // compilation. Also, on Windows, a loaded dll gets locked, so we couldn't even compile a
+         // second time if we didn't load a different file.
+-        rename_or_copy_so_file(&self.so_path(config), &copied_so_file)?;
++        rename_or_copy_so_file(&library, &copied_so_file)?;
+         Ok(SoFile {
+             path: copied_so_file,
+         })
