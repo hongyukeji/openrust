@@ -4,6 +4,11 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 限定资源删除入口 {#deletable}
+
+- R4 前置。基线 `be3dfd5e6`。审核与版主动作需要独立授权；此前即使没有表单，资源仍会生成 DELETE。复用 `Resource` 和统一权限目录，`DELETABLE` 默认开启，关闭时不注册删除路由和权限、不向 Schema、数据范围统计或 OpenAPI 声明删除。与 `DELETED_AT` 冲突即拒绝注册，保留删除名称保护。
+- `tests/tooling/build_guard.py` 验证宿主允许 `topic.delete` 但资源仅供读取和锁帖时 DELETE 返回 405，OpenAPI、Schema、锁帖与批量回滚断言。`admin,blog,forum` 在三库运行 `tests/admin/databases.py --require-modules`，真实 `tests/admin/install.py --module blog --module forum --browser --create-admin --database-sessions --database-queue` 及与 `blog,forum` 双宿主的 `tests/admin/relations.py --api-binary` 均退出 0。Admin 全功能 62 通过、最小组合 49 通过，分别跳过 3、2 个人工预览。全仓 `--final-checks` 格式及严格 Clippy、三语两种基路径各 6948 个链接均通过。
+
 ## 2026-12-20 同名部门、兼任与旧链接 {#member-transfer}
 
 - R3、U06。基线 `ab9f0168e`。对照 [Spatie 的团队权限](https://spatie.be/docs/laravel-permission/v6/basic-usage/teams-permissions)，复用实际组织接口、角色、`permitted_owners` 和各资源范围。任职变化不更新浏览器里的历史链接，必须由后续请求按当前数据裁决。即使部门授权包含下级，文章和主题的本人约束仍须保留。

@@ -8,6 +8,7 @@ struct Topics;
 
 impl Resource for Topics {
     const PATH: &'static str = "topics";
+    const DELETABLE: bool = false;
     const ABILITY: &'static str = "topic";
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号").kind(FieldType::Integer),
@@ -58,7 +59,7 @@ async fn moderators_lock_only_topics_in_their_current_boards() {
         .await
         .assert_successful();
     let gate = app.app().make::<GateRegistry>().await.unwrap();
-    for ability in ["topic.view_any", "topic.view", "topic.lock"] {
+    for ability in ["topic.view_any", "topic.view", "topic.lock", "topic.delete"] {
         gate.define(ability, |_, _| Box::pin(async { Ok(true.into()) }));
     }
     let db = app
@@ -94,6 +95,28 @@ async fn moderators_lock_only_topics_in_their_current_boards() {
             .unwrap()
             .assert_status(404);
     }
+    // 即使宿主 Gate 允许删除，也不能给仅供版主锁帖的入口增加通用写路径。
+    let spec: Value = serde_json::from_str(app.artisan(["admin:openapi"]).await.output()).unwrap();
+    let item = &spec["paths"]["/topics/{record}"];
+    assert!(item.get("get").is_some());
+    assert!(item.get("delete").is_none());
+    assert!(item.get("patch").is_none());
+    assert!(spec["paths"]["/topics/{record}/actions/lock"]["post"].is_object());
+    app.get("/service/admin/v1/schemas/topics?7")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.actions", json!(["view"]));
+    app.call(
+        http::Request::delete("/service/admin/v1/topics/1?7")
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_status(405);
     let lock = |ids: [i64; 2]| {
         http::Request::builder()
             .method("POST")

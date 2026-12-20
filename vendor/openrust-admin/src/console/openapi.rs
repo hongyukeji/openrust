@@ -648,8 +648,10 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             paths[uri][method] = op;
         }
     }
-    paths[&item]["delete"] = write("delete", "200");
-    versioned::<R>(&mut paths[&item]["delete"], false);
+    if R::DELETABLE {
+        paths[&item]["delete"] = write("delete", "200");
+        versioned::<R>(&mut paths[&item]["delete"], false);
+    }
     if R::TREE.and_then(|tree| tree.position).is_some() {
         let ids = json!({"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"integer","minimum":1}});
         let mut op = operation(

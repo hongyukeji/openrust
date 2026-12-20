@@ -1125,6 +1125,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 博客草稿和论坛主题支持回收站。更新后按启用的模块分别执行 `./artisan module:migrate Blog --force`、`./artisan module:migrate Forum --force`，再为角色授予所需的新权限。在列表打开“回收站”，可以恢复记录，也可确认永久删除。永久删除前文章的标签、资料和修订历史均保留。恢复整条记录与恢复历史正文是两个独立操作。
 
+审核队列等只允许指定动作的资源可以声明 `const DELETABLE: bool = false;` 并将表单留空。即使宿主授予广泛权限，也不会注册通用删除路由、权限项、Schema 动作或 OpenAPI 操作。业务动作仍独立授权并限定数据范围。默认允许注册删除，关闭时不能同时配置回收站列。
+
 有版本列的非树形资源可声明 `const DELETED_AT: Option<&'static str> = Some("deleted_at");`，对应可空的整数列，保存 Unix 秒。未声明时仍直接删除。移入和永久删除都会调用 `before_delete`，`before_restore` 可阻止恢复，`after_write` 能在同一事务内按操作处理关联数据。
 
 例如文章 7 的当前版本为 3，向 `DELETE /blog-articles/7` 提交 `{"versions":{"7":3}}` 将其移入回收站。从 `GET /blog-articles/trash` 获取最新版本后，再提交给 `POST /blog-articles/7/restore` 或 `DELETE /blog-articles/7/force`。每次变更都校验版本。回收站需要资源的 `view_any` 和 `view_trashed`，恢复还需 `restore_deleted`，永久删除还需 `delete` 和 `force_delete`。版本过期返回 409，记录不可见或状态不符返回 404。

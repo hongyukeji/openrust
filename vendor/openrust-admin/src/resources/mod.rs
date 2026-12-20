@@ -711,6 +711,8 @@ pub trait Resource: Send + Sync + 'static {
     const ABILITY: &'static str;
     /// 在工作台统计当前用户能列出的记录数。
     const DASHBOARD_COUNT: bool = false;
+    /// 仅由业务动作维护的资源可关闭通用删除。不能与回收站一起使用。
+    const DELETABLE: bool = true;
     /// 启用分支移动、叶节点删除及完整树查询。
     const TREE: Option<Tree> = None;
     /// 可选的只读正整数版本列。修改、删除、动作须提交所见版本。
@@ -926,6 +928,7 @@ struct Entry {
     menu_group: Option<&'static str>,
     ability: &'static str,
     trash: bool,
+    deletable: bool,
     writable: bool,
     export: bool,
     import: bool,
@@ -954,6 +957,7 @@ impl Entry {
         STANDARD_ACTIONS
             .into_iter()
             .filter(|op| self.writable || !matches!(*op, "create" | "update"))
+            .filter(|op| self.deletable || *op != "delete")
             .chain(TRASH_ACTIONS.into_iter().filter(|_| self.trash))
             .chain(self.export.then_some("export"))
             .chain(self.import.then_some("import"))
@@ -1077,7 +1081,10 @@ impl Registry {
         let mut counts = json!({});
         for &(name, op) in actions {
             let ability = format!("{}.{name}", entry.ability);
-            if (name == "update" && !entry.writable) || !viewer.allows(&ability, &[]).await? {
+            if (name == "update" && !entry.writable)
+                || (name == "delete" && !entry.deletable)
+                || !viewer.allows(&ability, &[]).await?
+            {
                 continue;
             }
             counts[name] = if access && target.allows(&ability, &[]).await? {
@@ -1364,7 +1371,8 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     if !valid_path(R::PATH)
         || !valid_menu_group(R::MENU_GROUP)
         || R::DELETED_AT.is_some_and(|key| {
-            !valid(key)
+            !R::DELETABLE
+                || !valid(key)
                 || key == "id"
                 || R::TREE.is_some()
                 || R::VERSION_COLUMN.is_none()
@@ -1576,6 +1584,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         menu_group: R::MENU_GROUP,
         ability: R::ABILITY,
         trash: R::DELETED_AT.is_some(),
+        deletable: R::DELETABLE,
         writable: !form.is_empty(),
         export: cfg!(feature = "excel") && R::EXPORT,
         import: cfg!(feature = "excel") && R::IMPORT && !form.is_empty(),
@@ -1691,10 +1700,12 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 .name(&name("update"))
                 .can(&ability("update"), &[]);
         }
-        router
-            .delete(&item, destroy::<R>)
-            .name(&name("destroy"))
-            .can(&ability("delete"), &[]);
+        if R::DELETABLE {
+            router
+                .delete(&item, destroy::<R>)
+                .name(&name("destroy"))
+                .can(&ability("delete"), &[]);
+        }
         Ok(())
     })
 }
@@ -1906,7 +1917,8 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
         selection.retain(|f| !access.readonly.contains(f.name));
         let writable: Vec<_> = selection.iter().map(|f| f.name).collect();
         for action in ["view", "create", "update", "delete"] {
-            if action == "create" && access.denies_create {
+            if (action == "create" && access.denies_create) || (action == "delete" && !R::DELETABLE)
+            {
                 continue;
             }
             if writable.is_empty() && matches!(action, "create" | "update") {

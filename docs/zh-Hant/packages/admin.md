@@ -1125,6 +1125,8 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
 
 部落格草稿與論壇主題支援資源回收筒。更新後依啟用的模組分別執行 `./artisan module:migrate Blog --force`、`./artisan module:migrate Forum --force`，再授予角色所需的新權限。從清單開啟「資源回收筒」，可以還原紀錄，也可確認永久刪除。永久刪除前保留文章標籤、參考資料和修訂歷程。還原整筆紀錄與還原歷史內文是兩種獨立操作。
 
+審核佇列等只允許指定動作的資源可以宣告 `const DELETABLE: bool = false;` 並將表單留空。即使宿主授予廣泛權限，也不會註冊通用刪除路由、權限項、Schema 動作或 OpenAPI 操作。業務動作仍獨立授權並限定資料範圍。預設允許註冊刪除，關閉時不能同時設定資源回收筒欄位。
+
 有版本欄位的非樹狀資源可宣告 `const DELETED_AT: Option<&'static str> = Some("deleted_at");`，對應允許空值的整數欄位，儲存 Unix 秒。未宣告時仍直接刪除。移入和永久刪除都會呼叫 `before_delete`，`before_restore` 可阻止還原，`after_write` 能在同一交易內依操作處理關聯資料。
 
 例如文章 7 的目前版本為 3，向 `DELETE /blog-articles/7` 提交 `{"versions":{"7":3}}` 移入回收筒。從 `GET /blog-articles/trash` 取得最新版本後，再提交給 `POST /blog-articles/7/restore` 或 `DELETE /blog-articles/7/force`。每次變更都驗證版本。回收筒需要資源的 `view_any` 和 `view_trashed`，還原另需 `restore_deleted`，永久刪除另需 `delete` 和 `force_delete`。版本過期回傳 409，紀錄不可見或狀態不符回傳 404。
