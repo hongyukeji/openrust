@@ -1564,6 +1564,19 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 使用同一用户模型的专用服务账号，并通过宿主管理令牌的签发、有效期和撤销。会话登录、账号管理和后台队列批次不在此入口开放。异步批次使用会话入口提交，避免令牌失效后任务继续以账号权限执行。
 
+### 比较两个版本的接口契约 {#openapi-diff}
+
+在两个版本中使用相同的资源、前缀、登录方式和功能开关。分别用 `./artisan admin:openapi` 将输出保存为 `before/browser.json` 和 `after/browser.json`。已开放个人令牌时，再用 `--bearer` 分别导出 `token.json`。只在两次导出都成功后比较同一认证方式的文件。
+
+在开发机或 CI 中安装 [oasdiff 1.46.0](https://github.com/oasdiff/oasdiff/releases/tag/v1.46.0)，分别执行两项检查。
+
+```sh
+oasdiff breaking before/browser.json after/browser.json --fail-on ERR --format json
+oasdiff diff before/browser.json after/browser.json --fail-on-diff --format json
+```
+
+用 `token.json` 替换两处文件名即可检查令牌接口。第一项遇到删除接口、新增必填参数等破坏性变更时返回非零。第二项只要检测到差异就返回非零，包括新增接口。保留两份报告，单独复核 `servers`、`x-ability` 和 `x-required-abilities`。仅改变权限或前缀也可能使现有客户端无法调用。确认变更后重新生成客户端，并用实际角色验证允许和拒绝路径。
+
 ## 独立客户端 {#api}
 
 默认前缀为 `/api/admin/v1`，其中 `/api` 跟随宿主 API 前缀。以下路径均相对此前缀。客户端发送 `Accept: application/json`，保留会话 Cookie，写入请求使用 JSON，并将当前令牌放在 `X-CSRF-TOKEN` 请求头中。

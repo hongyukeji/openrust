@@ -735,7 +735,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-API5.01 | 会话类型生成 | P1 | 功能通过 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API5.02 | 批次与失败任务 | P1 | 功能通过 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API5.03 | Cookie与令牌分离 | P1 | 功能通过 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
-| ADM-API5.04 | 规范变更比对 | P1 | 待验 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
+| ADM-API5.04 | 规范变更比对 | P1 | 功能通过 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API5.05 | 独立前端完整联调 | P1 | 待验 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 
 ### API6 API.06 前台边界 {#adm-api6-01}

@@ -1583,6 +1583,19 @@ Run `./artisan admin:openapi --bearer > admin-token.json` to export only opted-i
 
 Use a dedicated service account backed by the same user model. Manage token issuance, expiry and revocation in the host. Session login, account administration and queued batches are excluded from this endpoint. Submit queued batches through the session API so jobs cannot outlive token restrictions by running as the account alone.
 
+### Compare API contracts across versions {#openapi-diff}
+
+Use the same resources, prefix, login mode and features in both builds. Save the output of `./artisan admin:openapi` as `before/browser.json` and `after/browser.json`, respectively. If you expose resources to personal tokens, also export `token.json` in each directory with `--bearer`. Compare files for the same authentication mode only after both exports succeed.
+
+Install [oasdiff 1.46.0](https://github.com/oasdiff/oasdiff/releases/tag/v1.46.0) on your development machine or CI runner and run both checks independently.
+
+```sh
+oasdiff breaking before/browser.json after/browser.json --fail-on ERR --format json
+oasdiff diff before/browser.json after/browser.json --fail-on-diff --format json
+```
+
+Repeat with `token.json` on both sides for token clients. The first check exits nonzero for breaking changes such as removing an operation or requiring a new parameter. The second exits nonzero for any detected difference, including new endpoints. Keep both reports. Review `servers`, `x-ability` and `x-required-abilities` separately. A change to permissions or a prefix alone can prevent existing clients from making requests. After reviewing the changes, regenerate the client and verify both allowed and denied requests with real roles.
+
 ## Separate clients {#api}
 
 The following endpoints are relative to `/api/admin/v1`. The `/api` portion follows the host application’s API prefix. Send `Accept: application/json` and keep the session cookie. Use JSON for writes and send the current token in the `X-CSRF-TOKEN` header.

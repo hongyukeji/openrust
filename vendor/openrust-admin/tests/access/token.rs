@@ -107,6 +107,41 @@ fn call(path: &str, token: &str, post: bool, cookie: bool) -> http::Request<Body
 }
 
 #[tokio::test]
+async fn openapi_exports_stay_stable_across_boots_and_auth_modes() {
+    async fn export(bearer_first: bool) -> (String, String) {
+        let mut app = application_with_tokens();
+        let session = &["admin:openapi"][..];
+        let token = &["admin:openapi", "--bearer"][..];
+        let (first, second) = if bearer_first {
+            (token, session)
+        } else {
+            (session, token)
+        };
+        let a = app.artisan(first.iter().copied()).await;
+        a.assert_successful();
+        let b = app.artisan(second.iter().copied()).await;
+        b.assert_successful();
+        let pair = (a.output().to_owned(), b.output().to_owned());
+        if bearer_first { (pair.1, pair.0) } else { pair }
+    }
+
+    let pair = export(false).await;
+    let reversed = export(true).await;
+    assert!(pair.0 == reversed.0, "会话契约随导出顺序或应用实例改变");
+    assert!(pair.1 == reversed.1, "令牌契约随导出顺序或应用实例改变");
+    for (raw, prefix) in [
+        (pair.0, "/service/admin/v1"),
+        (pair.1, "/service/admin/token/v1"),
+    ] {
+        let document: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(document["servers"][0]["url"], prefix);
+        let notes = &document["paths"]["/notes"];
+        assert_eq!(notes["get"]["x-ability"], "note.view_any");
+        assert_eq!(notes["post"]["x-ability"], "note.create");
+    }
+}
+
+#[tokio::test]
 async fn bearer_resources_enforce_owner_and_ability_bounds() {
     let mut app = application_with_tokens();
     app.artisan(["migrate", "--force"])

@@ -1564,6 +1564,19 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 使用相同使用者模型的專用服務帳號，透過宿主管理權杖的簽發、有效期與撤銷。此入口不開放工作階段登入、帳號管理與背景佇列批次。非同步批次使用工作階段入口提交，避免權杖失效後任務繼續以帳號權限執行。
 
+### 比較兩個版本的介面契約 {#openapi-diff}
+
+在兩個版本中使用相同的資源、前綴、登入方式和功能開關。分別用 `./artisan admin:openapi` 將輸出儲存為 `before/browser.json` 與 `after/browser.json`。已開放個人權杖時，再用 `--bearer` 分別匯出 `token.json`。兩次匯出都成功後才比較相同驗證方式的檔案。
+
+在開發機或 CI 中安裝 [oasdiff 1.46.0](https://github.com/oasdiff/oasdiff/releases/tag/v1.46.0)，分別執行兩項檢查。
+
+```sh
+oasdiff breaking before/browser.json after/browser.json --fail-on ERR --format json
+oasdiff diff before/browser.json after/browser.json --fail-on-diff --format json
+```
+
+用 `token.json` 取代兩處檔名即可檢查權杖介面。第一項遇到刪除介面、新增必填參數等破壞性變更時傳回非零。第二項只要偵測到差異就傳回非零，包括新增介面。保留兩份報告，另行檢視 `servers`、`x-ability` 與 `x-required-abilities`。只改權限或前綴也可能讓既有用戶端無法呼叫。確認變更後重新產生用戶端，並用實際角色驗證允許和拒絕的情況。
+
 ## 獨立用戶端 {#api}
 
 預設前綴為 `/api/admin/v1`，其中 `/api` 跟隨主應用程式的 API 前綴。以下路徑皆相對於此前綴。用戶端傳送 `Accept: application/json`，保留工作階段 Cookie，寫入請求使用 JSON，並將目前的權杖放在 `X-CSRF-TOKEN` 標頭中。

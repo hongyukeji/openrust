@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 会话与令牌契约变更比对 {#contract-diff}
+
+ADM-API5.04。macOS ARM，`64885e656` 加本批回归，隔离目录 `target/tmp/admin-relations/host143`，日志在上级目录，工作流 `admin-forum-final`、`admin-modules-docs`。沿用 Admin 的 `admin:openapi` 导出与既有 Sanctum 消费者。固定上游不承担本仓 Admin 业务契约。使用 [oasdiff 1.46.0](https://github.com/oasdiff/oasdiff/releases/tag/v1.46.0) 的[破坏性变更检查](https://www.oasdiff.com/docs/commands/breaking)和完整差异，未引入应用依赖。macOS 归档 SHA-256 为 `a3e21a4d715f4b53ab2cef7cc5c8ec3da5916eefb60c318bf34a829ec0ab05ec`。
+
+- 为核对升级，隔离快照分别使用 `16fdfd568`、`64885e656` 的 Admin 源码与测试。各在 `tests/access/token.rs` 的 `application_with_tokens()` 里用 `app.artisan(["admin:openapi"])` 和追加 `--bearer` 的命令导出 JSON。临时写文件的测试未进入仓库。运行 `cargo test --locked -p openrust-admin --features sanctum --test access -- export_pair --test-threads=1 --nocapture` 1/1，再在新版去掉过滤，33 通过，1 手工预览忽略。两轮退出 0，见 `before280.log`、`after280.log`。最终源码同命令无过滤，`stable280.log` 33 通过，1 手工预览忽略，退出 0。新增回归检查不同应用启动及交换认证方式导出顺序后，各自字节一致，服务前缀与读写权限正确。
+- 执行[两条命令](../../../docs/zh-Hans/packages/admin.md#openapi-diff)，报告按 breaking / diff 退出码记录。会话 121 → 122 路径，只有新增 `/settings`，0 / 1。反向移除为 1 / 1。令牌两个路径前后相同，两方向均 0 / 0。两份候选分别删除 `POST /notes`、增加必填查询参数，均 1 / 1。只修改列表 `x-ability`、`servers`，均 0 / 1。会话的文章排队导出额外要求一项 `x-required-abilities` 同为 0 / 1，完整报告定位到具体操作和新增权限。破坏性检查通过无法证明权限兼容。见 `compare280.log`、`oas280/`。文档守卫忙时首次命令未取得锁，结束后逐语提取命令，两个模式的 12 次结果与报告一致，`reports280b.log` 退出 0。
+- 全仓 `--final-checks` 及 `cargo clippy --locked -p openrust-admin --features sanctum --test access -- -D warnings` 退出 0，见 `strict280.log`、`regfinal280.log`。三语内容、VitePress、`check_scope.mjs` 和 `modules139.mjs` 退出 0，根和 /docs/ 各 7260 个锚点，390/1440 视口各 5 章，保留大分块提示，见 `docs280.log`。未验证用户自建客户端、其他差异工具及生产环境。独立客户端综合验收另列。
+
 ## 2026-12-21 R6 设置契约、授权和客户端 {#settings-contract}
 
 基线 `16fdfd568` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -2841,7 +2849,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-API5.01 | 会话类型生成 | 功能通过 | [`7f0a0e4dc` 实测](#typed-session) |
 | ADM-API5.02 | 批次与失败任务 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
 | ADM-API5.03 | Cookie与令牌分离 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
-| ADM-API5.04 | 规范变更比对 | 待验 | 待核对实现和运行证据。 |
+| ADM-API5.04 | 规范变更比对 | 功能通过 | [`64885e656` 实测](#contract-diff) |
 | ADM-API5.05 | 独立前端完整联调 | 待验 | 待核对实现和运行证据。 |
 
 ### [API6 API.06 前台边界](../plans/admin.md#adm-api6-01)
