@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 队列轮询与失败作业逐项审计 {#worker-polls}
+
+基线 `94e67c4c5` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-M02.01、ADM-M03.04。核对 [Horizon](https://laravel.com/docs/12.x/horizon) 和[失败任务控制器](https://github.com/laravel/horizon/blob/5.x/src/Http/Controllers/FailedJobsController.php)。沿用本仓队列事件、文件缓存、数据库队列和审计，无需引入新的队列后端。仅新增运行回归，原有公开行为与三语教程不变。
+- `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols`。沿用成员设备批次同一应用制品。执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links monitor_separates_empty_queues_from_worker_presence_and_audits_each_result -- --exact --nocapture`，SQLite 直接运行，MySQL、PostgreSQL 分别用 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 包装，每库 1/1 退出 0，见 `queue266.log`、`queue266-{mysql,postgres}.log`。
+- 390 管理员、1280 观察员分别登录两个进程，监控页显示无活动及积压栏，观察员无暂停按钮，暂停和删除均 403。未知队列 404，非法窗口 422。独立 `artisan queue:work database --queue=reports --stop-when-empty --memory=256` 轮询后该队列心跳 recent 且积压 0，趋势 60 点，默认队列仍 unknown。暂停默认队列并插入 90 秒前的未领取任务，独立 Worker 同时监听两个队列，默认队列 recent、积压 1、等待至少 90 秒，不含正文。清除该夹具并恢复后积压 0、最老等待为空。
+- 失败记录隐藏载荷及异常凭据，重复编号 422。管理员混合删除存在与不存在两项，另一进程的审计含操作者和逐条 deleted、missing，记录清零。验收工程 26 个目标格式与严格 Clippy、全仓 `--final-checks`、关闭 Admin 默认能力构建检查退出 0（`nested-merged266.log`、`strict266.log`、`regfinal266.log`）。未验跨主机、其他连接、按队列筛选及批次联动。
+
 ## 2026-12-21 R6 成员会话筛选与逐台和批量强退 {#member-revocation}
 
 基线 `e4829be1b` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3123,7 +3132,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M02.01 | 心跳与空积压区分 | 待验 | 待核对实现和运行证据。 |
+| ADM-M02.01 | 心跳与空积压区分 | 功能通过 | [`94e67c4c5` 实测](#worker-polls) |
 | ADM-M02.02 | 按队列查看失败和批次 | 待验 | 待核对实现和运行证据。 |
 
 ### [M03 09.02 · 失败任务](../plans/admin.md#adm-m03-01)
@@ -3133,7 +3142,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-M03.01 | 失败项查询 | 待验 | 待核对实现和运行证据。 |
 | ADM-M03.02 | 重试与重复保护 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
 | ADM-M03.03 | 删除与缺失反馈 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
-| ADM-M03.04 | 操作审计 | 待验 | 待核对实现和运行证据。 |
+| ADM-M03.04 | 操作审计 | 功能通过 | [`94e67c4c5` 实测](#worker-polls) |
 
 ### [M04 09.02 · 批次管理](../plans/admin.md#adm-m04-01)
 

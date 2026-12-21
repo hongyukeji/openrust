@@ -1450,3 +1450,84 @@ fn member_sessions_end_on_the_other_replica_after_one_or_bulk_revocation() {
         },
     );
 }
+
+#[test]
+fn monitor_separates_empty_queues_from_worker_presence_and_audits_each_result() {
+    live_replicas(
+        "admin-queue-polls",
+        "tests/admin/queue_monitor.mjs",
+        &[
+            ("QUEUE_CONNECTION", "database"),
+            ("APP_DISABLED_RUNNERS", "queue,schedule"),
+        ],
+        |db| {
+            let id = "22222222-2222-4222-9222-000000000261";
+            let payload = serde_json::json!({"version":1,"uuid":id,"name":"fixture.missing","data":{"sensitive":"hidden-body"},"options":{"backoff":[],"max_tries":1}});
+            db.fixture_write(&format!("INSERT INTO failed_jobs(uuid,connection,queue,payload,exception,failed_at) VALUES('{id}','database','reports','{payload}','token=hidden-secret','2026-12-01 12:00:00')"));
+        },
+        |db, server, app| {
+            let mut admin = session::Session::login(server, "admin");
+            let probe = |queue: &str| {
+                assert!(
+                    run(
+                        app().args([
+                            "artisan",
+                            "queue:work",
+                            "database",
+                            &format!("--queue={queue}"),
+                            "--stop-when-empty",
+                            "--memory=256"
+                        ]),
+                        60
+                    )
+                    .success()
+                );
+            };
+            let endpoint = "dashboard/queue";
+            let empty = admin.call("GET", endpoint, serde_json::Value::Null, 200);
+            assert_eq!(empty["heartbeat"]["status"], "unknown");
+            assert_eq!(empty["sizes"]["pending"], 0);
+            probe("reports");
+            let reports = admin.call(
+                "GET",
+                "dashboard/queue?connection=database&queue=reports&minutes=60",
+                serde_json::Value::Null,
+                200,
+            );
+            assert_eq!(reports["heartbeat"]["status"], "recent");
+            assert_eq!(reports["sizes"]["pending"], 0);
+            assert_eq!(reports["trend"].as_array().unwrap().len(), 60);
+            assert_eq!(
+                reports["workers"][0]["queues"],
+                serde_json::json!(["reports"])
+            );
+            let default = admin.call("GET", endpoint, serde_json::Value::Null, 200);
+            assert_eq!(default["heartbeat"]["status"], "unknown");
+            let name = default["queue"].as_str().unwrap();
+            assert!(
+                name.chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+            );
+            admin.call("POST", "dashboard/queue/pause", serde_json::json!({}), 204);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                - 90;
+            db.fixture_write(&format!("INSERT INTO jobs(queue,payload,attempts,available_at,created_at) VALUES('{name}','private-backlog',0,{now},{now})"));
+            probe(&format!("reports,{name}"));
+            let state = admin.call("GET", endpoint, serde_json::Value::Null, 200);
+            assert_eq!(state["heartbeat"]["status"], "recent");
+            assert_eq!(state["sizes"]["pending"], 1);
+            assert!(state["sizes"]["oldest_pending_seconds"].as_u64().unwrap() >= 90);
+            assert!(!state.to_string().contains("private-backlog"));
+            db.fixture_write("DELETE FROM jobs WHERE payload='private-backlog'");
+            admin.call("POST", "dashboard/queue/resume", serde_json::json!({}), 204);
+            let resumed = admin.call("GET", endpoint, serde_json::Value::Null, 200);
+            assert_eq!(resumed["paused"], false);
+            assert_eq!(resumed["sizes"]["pending"], 0);
+            assert!(resumed["sizes"]["oldest_pending_seconds"].is_null());
+            assert_eq!(db.column("SELECT COUNT(*) FROM failed_jobs"), ["0"]);
+        },
+    );
+}

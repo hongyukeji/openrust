@@ -1224,7 +1224,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-M02.01 | 心跳与空积压区分 | P1 | 待验 | M02 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/heartbeat.rs` | 运维 |
+| ADM-M02.01 | 心跳与空积压区分 | P1 | 功能通过 | M02 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/heartbeat.rs` | 运维 |
 | ADM-M02.02 | 按队列查看失败和批次 | P1 | 待验 | M02 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/heartbeat.rs` | 运维 |
 
 ### M03 09.02 · 失败任务 {#adm-m03-01}
@@ -1236,7 +1236,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-M03.01 | 失败项查询 | P1 | 待验 | M03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
 | ADM-M03.02 | 重试与重复保护 | P1 | 功能通过 | M03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
 | ADM-M03.03 | 删除与缺失反馈 | P1 | 功能通过 | M03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
-| ADM-M03.04 | 操作审计 | P1 | 待验 | M03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
+| ADM-M03.04 | 操作审计 | P1 | 功能通过 | M03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
 
 ### M04 09.02 · 批次管理 {#adm-m04-01}
 
