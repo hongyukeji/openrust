@@ -1519,6 +1519,18 @@ After the Worker records success or failure, the submitter can open Notification
 
 One job processes up to 100 records in one transaction. Submission and execution both check list and action permissions, record scope, state and versions. The Worker reloads the account and checks for suspension. Replaying committed versions cannot apply the changes again. Keep credentials out of parameters because jobs and failures may persist them. Make external effects idempotent. If you lose a receipt, check the batch and the records before resubmitting.
 
+## Find API documentation from a route {#api-catalog}
+
+Grant `admin.routes.view` to list application URI templates and HTTP methods. Members with the additional `admin.routes.inspect` permission can see route names and short handler and middleware identifiers only when `APP_ENV=local`. Anonymous routes may have no name. Filter by method, module and path before copying a URI template.
+
+In local development, members with `admin.docs.view` can follow a route to its admin API documentation to inspect parameters, request bodies, responses and error definitions. The page uses the [Artisan export](#openapi) and filters operations by the current member's permissions. Routes without a matching operation have no link. Download the current `admin.json` and run the command copied from the page in your separate client project to generate TypeScript types. Download again when switching accounts. The server checks permissions and data access on every request.
+
+## Try endpoints locally {#api-console}
+
+Grant both `admin.docs.view` and `admin.console.view` in the local environment and open **API console**. Filter by resource and method, open an endpoint and supply path and query parameters as a JSON object. For example, leave `{}` for `GET /roles`. Enter a JSON body separately where applicable. The console checks parameter names, path segments, JSON objects and required keys. The endpoint enforces business rules. The direct panel URL uses `?tab=api-console`. The `?tab=page-T05` catalog alias requires menu management permission.
+
+The console uses your current session and same-origin admin API. Confirming a write changes real data. The console checks available operations again before sending. The response and elapsed time stay on the page. Copying an example includes only the method, path template and an empty body where applicable. Arbitrary URLs, custom headers and file uploads are unavailable. Production disables the console.
+
 ## Export resource endpoints {#openapi}
 
 Run `./artisan admin:openapi > admin.json` to export registered resources, actions and the Web session endpoints as OpenAPI 3.1. Even with no resources registered, clients can discover the session and current permissions.

@@ -1309,8 +1309,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-T03.01 | 路由查询与过滤 | P1 | 待验 | T03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 开发者 |
-| ADM-T03.02 | 复制与接口跳转 | P1 | 待开发 | T03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 开发者 |
+| ADM-T03.01 | 路由查询与过滤 | P1 | 功能通过 | T03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/developer.rs` | 开发者 |
+| ADM-T03.02 | 复制与接口跳转 | P1 | 功能通过 | T03 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/developer.rs` | 开发者 |
 
 ### T04 05.02 · 接口文档 {#adm-t04-01}
 
@@ -1318,8 +1318,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-T04.01 | 仅导出启用契约 | P1 | 待验 | T04 05.02 | R6 | ADM-L01.01 | 双副本、R7 | `console/openapi.rs` | 开发者 |
-| ADM-T04.02 | 页面查看与下载 | P1 | 待开发 | T04 05.02 | R6 | ADM-L01.01 | 双副本、R7 | `console/openapi.rs` | 开发者 |
+| ADM-T04.01 | 仅导出启用契约 | P1 | 功能通过 | T04 05.02 | R6 | ADM-L01.01 | 双副本、R7 | `console/openapi.rs` | 开发者 |
+| ADM-T04.02 | 页面查看与下载 | P1 | 功能通过 | T04 05.02 | R6 | ADM-L01.01 | 双副本、R7 | `resources/js/developer.tsx` | 开发者 |
 
 ### T05 09.02 · 接口调试 {#adm-t05-01}
 
@@ -1327,8 +1327,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-T05.01 | 请求校验与脱敏复制 | P1 | 待开发 | T05 09.02 | R6 | ADM-T04.01 | 双副本、R7 | `features/runtime/inspection.rs` | 开发者 |
-| ADM-T05.02 | 写调试生产限制 | P1 | 待开发 | T05 09.02 | R6 | ADM-T04.01 | 双副本、R7 | `features/runtime/inspection.rs` | 开发者 |
+| ADM-T05.01 | 请求校验与脱敏复制 | P1 | 功能通过 | T05 09.02 | R6 | ADM-T04.01 | 双副本、R7 | `features/runtime/inspection/developer.rs`、`resources/js/api_console.tsx` | 开发者 |
+| ADM-T05.02 | 写调试生产限制 | P1 | 功能通过 | T05 09.02 | R6 | ADM-T04.01 | 双副本、R7 | `features/runtime/inspection/developer.rs`、`resources/js/api_console.tsx` | 开发者 |
 
 ### T06 09.03 · 扩展清单 {#adm-t06-01}
 

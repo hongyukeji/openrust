@@ -542,6 +542,7 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
             .await
             .unwrap();
         assert_eq!(rows.len(), 4);
+        let mut session_ref = None;
         for (row, (event, status, actor)) in rows.iter().zip([
             ("login", 401, None),
             ("login", 200, Some(1)),
@@ -554,11 +555,26 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
             assert_eq!(row.try_get::<Option<i64>>("causer_id").unwrap(), actor);
             let properties: serde_json::Value =
                 serde_json::from_str(&row.try_get::<String>("properties").unwrap()).unwrap();
-            let expected = if actor.is_some() {
-                json!({"status":status,"module":event.split('.').next().unwrap()})
-            } else {
-                json!({"status":status})
-            };
+            let mut expected = json!({"status":status});
+            if event == "login" {
+                expected["action"] = json!("password");
+                if status == 200 {
+                    let link = properties["session_ref"].as_str().unwrap();
+                    assert_eq!(link.len(), 32);
+                    assert!(link.bytes().all(|b| b.is_ascii_alphanumeric()));
+                    assert!(!signed_in.contains(link));
+                    session_ref = Some(link.to_owned());
+                }
+            }
+            if actor.is_some() {
+                expected["module"] = json!(event.split('.').next().unwrap());
+                expected["session_ref"] = json!(session_ref.as_ref().unwrap());
+            }
+            if matches!(status, 401 | 403) {
+                expected["security"] = json!("risk");
+                expected["risk"] = json!("denied");
+                expected["severity"] = json!("warning");
+            }
             assert_eq!(properties, expected);
         }
     }

@@ -6,6 +6,20 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 路由、文档与调试 {#developer-tools}
+
+基线 `148de8c8a` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+ADM-T03.01、T03.02、T04.01、T04.02、T05.01、T05.02。对照[固定框架路由快照](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/table.rs)、[路由清单](https://github.com/laravel/framework/blob/12.x/src/Illuminate/Foundation/Console/RouteListCommand.php)、[Scramble 访问控制](https://github.com/dedoc/scramble/blob/main/src/Http/Middleware/RestrictedDocsAccess.php)和 [Swagger UI 配置](https://swagger.io/docs/open-source-tools/swagger-ui/usage/configuration/)。复用路由注册后的名称、Admin OpenAPI 导出器和会话请求客户端，无额外依赖。框架 RouteInfo 增加非序列化的可选名称。安装清单与编译开关不变。
+
+- 完整链接曾两次退出 75，守卫持锁回收 5616746496、5152374784 字节。其后仅给该隔离源码设置 dev/test codegen-units=2，debug=0，保留调试断言，dev 去符号，关闭本批增量。`profile273.toml` 中 13 个大包仅在该快照的 dev 下按体积优化，验收完成已移除临时配置。其余检查使用上一批的四单元设置，未修改仓库构建配置。
+- `cargo build --locked --bin main --no-default-features --features admin,blog,forum`、`npm --prefix vendor/openrust-admin/resources/js run build`（`build274.log`、`ui274.log`）成功。设置 `ADMIN_PLAYWRIGHT_MODULE` 和 `ADMIN_CLIENT_DIR`（已安装前端依赖的隔离客户端），`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_links route_metadata_and_api_documentation_follow_developer_permissions -- --exact --nocapture`。SQLite 直跑，MySQL 及 PostgreSQL 各由 `python3 -B scripts/fixtures/mysql_acceptance.py --` 和 `postgres_acceptance.py --` 包裹。每库 1/1，退出 0（`developer274b{,-mysql,-postgres}.log`）。先前仅 T03/T04 的三库 1/1 见 `developer273b{,-mysql,-postgres}.log`。
+- T03。每库运行迁移与管理员授权。生产仅有 URI 与方法。本地双副本，受限成员无处理器和中间件详情，管理员在 Chromium 390/1280 按 GET、admin、dashboard/routes 查询，复制 URI，按方法与路径跳转。
+- T04。CLI `admin:openapi` 与页面接口核对五个端点及错误；受限成员先 403，再授只读权限，允许路由契约，排除系统、角色及无引用的成员结构。实点抽屉与下载，下载 JSON 和实际响应逐项相等。openapi-typescript 7.13.0 生成类型，严格编译并运行消费路由键与 403 的 TypeScript 文件。
+- T05。生产文档与调试清单均 404。本地受限成员无调试权 403，补授权后无角色端点。初次误用需菜单管理权的目录别名，浏览器显示拒绝访问（`developer274debug.log`），保留拒绝断言后使用实际面板入口。GET 实际成功，另一副本撤权后重试未再发出业务请求。两种宽度下分别验证写请求非法覆盖和取消均零写入，剪贴板无输入值，确认后创建角色仅一次，HTTP 201，另一实例读回 ID 与名称，显示响应及耗时。未覆盖任意第三方扩展的自定义契约、文件上传调试、其他浏览器和跨主机部署。
+- `cargo test --locked -p openrust-framework --test route_metadata --test route_conflicts --test route_group_extensions` 4/4，退出 0。`cargo test --locked -p openrust-admin --test session` 首轮 37 通过、1 失败、2 手动预览忽略。原用例按 `72b168899` 只检查状态和模块，未同步风险事件分类及登录关联号。对照 `audit.rs` 和 `audit/risks.rs` 补齐四条完整属性的精确比对，额外验证 32 位关联号不同于登录凭据并贯穿同一会话，未调整运行逻辑。重跑 38 通过、2 手动预览忽略，退出 0（`target274.log`、`session274.log`）。
+- 三语内容、VitePress、根路径和 /docs/ 下各 7248 处导航章节锚点、390/1440 五章浏览、验收工程格式及 26 目标严格 Clippy、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0（`docs274.log`、`nested-merged274.log`、`strict274.log`、`regfinal274.log`）。VitePress 提示部分资源超过 500 kB。为控制磁盘占用，阶段切换持 Cargo 锁回收本工作流已用完的构建产物，实测分别释放 1749004288、537432064、4730580992、4221599744 字节，保留证据与源码。
+
 ## 2026-12-21 R6 结构浏览与生成器联动 {#schema-generator}
 
 基线 `e22f260ca` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3269,22 +3283,22 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-T03.01 | 路由查询与过滤 | 待验 | 待核对实现和运行证据。 |
-| ADM-T03.02 | 复制与接口跳转 | 待开发 | 待实现后验证。 |
+| ADM-T03.01 | 路由查询与过滤 | 功能通过 | [`148de8c8a` 实测](#developer-tools) |
+| ADM-T03.02 | 复制与接口跳转 | 功能通过 | [`148de8c8a` 实测](#developer-tools) |
 
 ### [T04 05.02 · 接口文档](../plans/admin.md#adm-t04-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-T04.01 | 仅导出启用契约 | 待验 | 待核对实现和运行证据。 |
-| ADM-T04.02 | 页面查看与下载 | 待开发 | 待实现后验证。 |
+| ADM-T04.01 | 仅导出启用契约 | 功能通过 | [`148de8c8a` 实测](#developer-tools) |
+| ADM-T04.02 | 页面查看与下载 | 功能通过 | [`148de8c8a` 实测](#developer-tools) |
 
 ### [T05 09.02 · 接口调试](../plans/admin.md#adm-t05-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-T05.01 | 请求校验与脱敏复制 | 待开发 | 待实现后验证。 |
-| ADM-T05.02 | 写调试生产限制 | 待开发 | 待实现后验证。 |
+| ADM-T05.01 | 请求校验与脱敏复制 | 功能通过 | [`148de8c8a` 实测](#developer-tools) |
+| ADM-T05.02 | 写调试生产限制 | 功能通过 | [`148de8c8a` 实测](#developer-tools) |
 
 ### [T06 09.03 · 扩展清单](../plans/admin.md#adm-t06-01)
 

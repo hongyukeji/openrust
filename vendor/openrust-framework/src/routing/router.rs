@@ -328,6 +328,7 @@ impl Router {
             )?;
             Self::insert_route_locale(&mut stack, locale);
             let info = super::RouteInfo {
+                name: route.get_name().map(str::to_owned),
                 methods,
                 uri: route.uri.clone(),
                 domain: route.domain.clone(),

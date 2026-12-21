@@ -74,50 +74,55 @@ impl ArtisanCommand for Export {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let registry = app
-                .make::<Registry>()
-                .await
-                .map_err(|e| ConsoleError::new(e.to_string()))?;
-            let me = Url::route("admin.api.me", &[], false)
-                .map_err(|e| ConsoleError::new(e.to_string()))?;
             let bearer = input.option("bearer") == Some(json!(true));
-            let mut document = json!({
-                "openapi":"3.1.0", "info":{"title":"OpenRust Admin", "version":"1"},
-                "servers":[{"url":me.trim_end_matches("/me")}], "paths":registry.paths(bearer),
-                "components":{"schemas":{"PageMeta":{
-                    "type":"object","required":["page","per_page","total","total_pages"],
-                    "properties":{"page":{"type":"integer"},"per_page":{"type":"integer"},
-                        "total":{"type":"integer"},"total_pages":{"type":"integer"}}
-                }}}
-            });
-            if bearer {
-                bearer_document(&mut document, &me)?;
-            } else {
-                let host =
-                    crate::session::host_login().map_err(|e| ConsoleError::new(e.to_string()))?;
-                session::describe(&mut document, host);
-                media::describe(&mut document["paths"]);
-                navigation::describe(&mut document);
-                roles::describe(&mut document);
-                team_tasks::describe(&mut document["paths"]);
-                announcements::describe(&mut document["paths"]);
-                message_templates::describe(&mut document["paths"]);
-                deliveries::describe(&mut document["paths"]);
-                #[cfg(feature = "excel")]
-                transfers::history(&mut document["paths"]);
-                organization::describe(&mut document);
-                dictionaries::describe(&mut document);
-                inbox::describe(&mut document["paths"]);
-                inspection::describe(&mut document["paths"]);
-                jobs::describe(&mut document["paths"]);
-            }
-            describe_errors(&mut document);
+            let document = document(app, bearer).await?;
             output
                 .write_raw(&format!("{document}\n"))
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             Ok(0)
         })
     }
+}
+
+/// 控制台与开发工具共用当前应用注册的契约。
+pub(crate) async fn document(app: &Application, bearer: bool) -> Result<Value, ConsoleError> {
+    let registry = app
+        .make::<Registry>()
+        .await
+        .map_err(|e| ConsoleError::new(e.to_string()))?;
+    let me =
+        Url::route("admin.api.me", &[], false).map_err(|e| ConsoleError::new(e.to_string()))?;
+    let mut document = json!({
+        "openapi":"3.1.0", "info":{"title":"OpenRust Admin", "version":"1"},
+        "servers":[{"url":me.trim_end_matches("/me")}], "paths":registry.paths(bearer),
+        "components":{"schemas":{"PageMeta":{
+            "type":"object","required":["page","per_page","total","total_pages"],
+            "properties":{"page":{"type":"integer"},"per_page":{"type":"integer"},
+                "total":{"type":"integer"},"total_pages":{"type":"integer"}}
+        }}}
+    });
+    if bearer {
+        bearer_document(&mut document, &me)?;
+    } else {
+        let host = crate::session::host_login().map_err(|e| ConsoleError::new(e.to_string()))?;
+        session::describe(&mut document, host);
+        media::describe(&mut document["paths"]);
+        navigation::describe(&mut document);
+        roles::describe(&mut document);
+        team_tasks::describe(&mut document["paths"]);
+        announcements::describe(&mut document["paths"]);
+        message_templates::describe(&mut document["paths"]);
+        deliveries::describe(&mut document["paths"]);
+        #[cfg(feature = "excel")]
+        transfers::history(&mut document["paths"]);
+        organization::describe(&mut document);
+        dictionaries::describe(&mut document);
+        inbox::describe(&mut document["paths"]);
+        inspection::describe(&mut document["paths"]);
+        jobs::describe(&mut document["paths"]);
+    }
+    describe_errors(&mut document);
+    Ok(document)
 }
 
 /// 为所有已声明的失败状态补齐框架 JSON 契约，保留端点自己的响应格式。

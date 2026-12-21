@@ -66,6 +66,9 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.generator.view",
     "admin.schema.view",
     "admin.routes.view",
+    "admin.routes.inspect",
+    "admin.docs.view",
+    "admin.console.view",
     "admin.packages.view",
     #[cfg(feature = "activitylog")]
     "admin.audit.view",

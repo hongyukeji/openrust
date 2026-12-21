@@ -1334,14 +1334,24 @@ pub async fn abilities(request: &mut Request) -> Result<Vec<String>, HttpError> 
     let names = App::make::<Registry>().await?.names();
     let mut allowed = Vec::new();
     for name in names {
-        if matches!(name.as_str(), "admin.generator.view" | "admin.schema.view")
-            && !crate::inspection::local_development()?
+        if matches!(
+            name.as_str(),
+            "admin.generator.view"
+                | "admin.schema.view"
+                | "admin.docs.view"
+                | "admin.console.view"
+                | "admin.routes.inspect"
+        ) && !crate::inspection::local_development()?
         {
             continue;
         }
         if gate.allows(&name, &[]).await? {
             allowed.push(name);
         }
+    }
+    // 调试入口只消费当前成员有权读取的接口契约。
+    if !allowed.iter().any(|name| name == "admin.docs.view") {
+        allowed.retain(|name| name != "admin.console.view");
     }
     Ok(allowed)
 }

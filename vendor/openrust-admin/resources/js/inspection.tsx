@@ -3,6 +3,8 @@ import { Alert, Button, Card, Descriptions, Input, Popconfirm, Select, Space, Ta
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
+import {consoleLabel} from './api_console'
+import { DeveloperCatalog, docsLabel } from './developer'
 import { SchemaBrowser, schemaLabel } from './schema'
 import { Generator, generatorLabel } from './generator'
 import { Operations, operations } from './operations'
@@ -87,6 +89,9 @@ function CachePanel({request,abilities}:{request:Request;abilities:string[]}){
 
 export const inspectionLabels:Record<string,string>={
     'admin.generator.view':generatorLabel,
+    'admin.docs.view':docsLabel,
+    'admin.console.view':consoleLabel,
+    'admin.routes.inspect':routes+' · '+docsLabel,
     'admin.schema.view':schemaLabel,
     'admin.cache.invalidate':cache+' · '+cacheText[2],
     'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,
@@ -107,11 +112,12 @@ export const inspectors=[
     {resource:'@health',label:w.health,group:monitor,endpoint:'system'},
     {resource:'@schema',label:schemaLabel,group:tools,endpoint:'schema'},
     {resource:'@generator',label:generatorLabel,group:tools,endpoint:'generator'},
+    {resource:'@api-console',label:consoleLabel,group:tools,endpoint:'console'},
+    {resource:'@api-docs',label:docsLabel,group:tools,endpoint:'docs'},
     {resource:'@routes',label:routes,group:tools,endpoint:'routes'},
     {resource:'@packages',label:packages,group:tools,endpoint:'packages'},
 ].map(item=>({...item,ability:`admin.${item.endpoint}.view`}))
 
-type Route={methods:string[];uri:string}
 type Package={name:string;version:string}
 type System={links:{name:string;url:string}[];application_version:string|null;environment:string;build:string;os_version:string|null;framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number;checked_at:number;metrics?:Record<string,number|null>;health:Record<string,{status:string;ms:number}>}
 type Sample={id:string;at:number;service:string;status:string;ms:number}
@@ -168,7 +174,8 @@ function SystemDetails({data}:{data:System}){
     </Space>
 }
 type Props={item:typeof inspectors[number];request:Request}
-export function Inspector({item,request,abilities,generatorUrl}:Props & {abilities:string[];generatorUrl:string}){
+export function Inspector({item,request,abilities,generatorUrl,docsUrl}:Props & {abilities:string[];generatorUrl:string;docsUrl:string}){
+    if(item.endpoint==='routes'||item.endpoint==='docs'||item.endpoint==='console')return <DeveloperCatalog debug={item.endpoint==='console'} key={item.endpoint} title={item.label} routes={item.endpoint==='routes'} request={request} docsUrl={abilities.includes('admin.docs.view')?docsUrl:undefined}/>
     if(item.endpoint==='schema')return <SchemaBrowser request={request} generatorUrl={abilities.includes('admin.generator.view')?generatorUrl:undefined}/>
     if(item.resource==='@cache')return <CachePanel request={request} abilities={abilities}/>
     if(item.endpoint==='generator')return <Generator request={request}/>
@@ -177,7 +184,7 @@ export function Inspector({item,request,abilities,generatorUrl}:Props & {abiliti
     return <InspectionTable key={item.resource} item={item} request={request}/>
 }
 function InspectionTable({item,request}:Props){
-    const [data,setData]=useState<System|Route[]|Package[]>()
+    const [data,setData]=useState<System|Package[]>()
     const [error,setError]=useState('')
     const [version,reload]=useState(0)
     const [samples,setSamples]=useState<Sample[]>([])
@@ -185,7 +192,7 @@ function InspectionTable({item,request}:Props){
     useEffect(()=>{
         let active=true
         setData(undefined);setError('')
-        request<System|Route[]|Package[]>(`dashboard/${item.endpoint}`).then(({data})=>{
+        request<System|Package[]>(`dashboard/${item.endpoint}`).then(({data})=>{
             if(!active)return
             setData(data)
             if(!Array.isArray(data)&&item.resource==='@health'){
@@ -202,10 +209,7 @@ function InspectionTable({item,request}:Props){
         {data&&!Array.isArray(data)&&<Health data={data}/>}
         {data&&!Array.isArray(data)&&item.resource==='@health'&&<ServiceHistory data={data} rows={samples}/>}
         {data&&!Array.isArray(data)&&item.resource==='@system'&&<SystemDetails data={data}/>}
-        {Array.isArray(data)&&(item.endpoint==='routes'?<Table rowKey="key" size="middle" scroll={{x:480}} dataSource={(data as Route[]).map((r,key)=>({...r,key})).filter(r=>matches(`${r.methods.join(' ')} ${r.uri}`))} columns={[
-            {title:'HTTP',dataIndex:'methods',width:180,render:(methods:string[])=>methods.map(m=><Tag key={m} color={m==='GET'?'blue':m==='DELETE'?'red':'green'}>{m}</Tag>)},
-            {title:'URI',dataIndex:'uri',render:v=><code dir="ltr">{v}</code>},
-        ]}/>:<Table rowKey="name" size="middle" dataSource={(data as Package[]).filter(p=>matches(p.name))} columns={[
+        {Array.isArray(data)&&(<Table rowKey="name" size="middle" dataSource={(data as Package[]).filter(p=>matches(p.name))} columns={[
             {title:packages,dataIndex:'name'},{title:'SemVer',dataIndex:'version'},
         ]}/>)}
     </Card>

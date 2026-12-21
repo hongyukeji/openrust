@@ -12,6 +12,9 @@ mod media;
 pub mod service;
 #[path = "admin/session.rs"]
 mod session;
+#[cfg(feature = "admin-client")]
+#[path = "admin/typescript.rs"]
+mod typescript;
 use acceptance::{Scratch, build, run, source};
 use admin::site;
 use std::process::Command;
@@ -2084,4 +2087,91 @@ fn registered_schema_is_local_read_only_and_reports_foreign_keys() {
         db.column("SELECT revision FROM blog_articles WHERE id=1"),
         ["42"]
     );
+}
+
+#[test]
+fn route_metadata_and_api_documentation_follow_developer_permissions() {
+    use serde_json::{Value, Value::Null};
+    let original = source();
+    let binary = build(&original, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-developer");
+    let root = scratch.path();
+    let db = db::Database::new(database_driver(), root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd.env("APP_DISABLED_RUNNERS", "queue,schedule");
+        cmd
+    };
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO users(name,email,password) SELECT 'Member2','m2@example.test',password FROM users WHERE id=1");
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let deployed = http::Server::launch(app().env("APP_ENV", "production"));
+    let mut admin = session::Session::login(&deployed, "admin");
+    admin.call("GET", "dashboard/api-docs", Null, 404);
+    admin.call("GET", "dashboard/api-console", Null, 404);
+    let routes = admin.call("GET", "dashboard/routes", Null, 200);
+    assert!(
+        routes
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r.get("middleware").is_none()
+                && r.get("handler").is_none()
+                && r.get("name").is_none())
+    );
+    drop(deployed);
+    let primary = http::Server::launch(app().env("APP_ENV", "local"));
+    let secondary = http::Server::launch(app().env("APP_ENV", "local"));
+    let mut admin = session::Session::login(&primary, "admin");
+    let routes = admin.call("GET", "dashboard/routes", Null, 200);
+    let entry = routes
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "admin.api.routes")
+        .unwrap();
+    assert!(entry["middleware"].is_array());
+    assert!(!entry.to_string().contains("::"));
+    let cli = app()
+        .env("APP_ENV", "local")
+        .args(["artisan", "admin:openapi"])
+        .output()
+        .unwrap();
+    assert!(cli.status.success());
+    let exported: Value = serde_json::from_slice(&cli.stdout).unwrap();
+    let doc = admin.call("GET", "dashboard/api-docs", Null, 200);
+    for key in [
+        "/dashboard/schema",
+        "/dashboard/routes",
+        "/dashboard/api-docs",
+        "/dashboard/api-console",
+        "/dashboard/system",
+    ] {
+        assert_eq!(doc["paths"][key]["get"], exported["paths"][key]["get"]);
+        assert!(doc["paths"][key]["get"]["responses"]["403"].is_object());
+    }
+    #[cfg(feature = "admin-client")]
+    {
+        let client = std::path::PathBuf::from(std::env::var_os("ADMIN_CLIENT_DIR").unwrap());
+        typescript::verify(
+            &client,
+            primary.address.port(),
+            &serde_json::to_vec(&doc).unwrap(),
+            r#"import type { paths } from './schema.js'
+const key: keyof paths = '/dashboard/routes'
+const forbidden: keyof paths['/dashboard/routes']['get']['responses'] = 403
+if (!key || !forbidden) throw Error('Missing route contract')
+"#,
+            &[],
+        );
+    }
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(&original)
+        .arg("tests/admin/developer.mjs")
+        .arg(format!("http://{}", primary.address))
+        .arg(format!("http://{}", secondary.address));
+    assert!(run(&mut browser, 120).success());
 }

@@ -103,8 +103,8 @@
     ]},
     {"name": ["接口管理", "介面管理", "API"], "pages": [
       {"id": "T03", "keys": ["@routes"], "name": ["路由查看", "路由檢視", "Routes"], "kind": "table", "fields": ["方法", "URI", "名称", "中间件", "处理器"], "filters": ["方法", "路径", "模块"], "actions": ["查看", "复制", "转接口文档"]},
-      {"id": "T04", "keys": ["api-docs"], "name": ["接口文档", "介面文件", "API docs"], "kind": "table", "fields": ["端点", "参数", "授权", "请求响应", "错误示例"], "filters": ["资源", "方法", "版本"], "actions": ["查看", "导出 OpenAPI", "生成类型"]},
-      {"id": "T05", "keys": ["api-console"], "name": ["接口调试", "介面測試", "API console"], "kind": "form", "fields": ["已登记端点", "参数", "请求体", "响应", "耗时"], "filters": ["环境", "资源", "方法"], "actions": ["校验", "发送", "复制脱敏示例"]}
+      {"id": "T04", "keys": ["@api-docs"], "name": ["接口文档", "介面文件", "API docs"], "kind": "table", "fields": ["端点", "参数", "授权", "请求响应", "错误示例"], "filters": ["资源", "方法", "版本"], "actions": ["查看", "导出 OpenAPI", "生成类型"]},
+      {"id": "T05", "keys": ["@api-console"], "name": ["接口调试", "介面測試", "API console"], "kind": "form", "fields": ["已登记端点", "参数", "请求体", "响应", "耗时"], "filters": ["环境", "资源", "方法"], "actions": ["校验", "发送", "复制脱敏示例"]}
     ]},
     {"name": ["扩展管理", "擴充管理", "Extensions"], "pages": [
       {"id": "T06", "keys": ["@packages"], "name": ["扩展清单", "擴充清單", "Packages"], "kind": "table", "fields": ["包名", "版本", "依赖", "启用状态", "服务配置"], "filters": ["名称", "类型", "状态"], "actions": ["详情", "配置", "连通检查", "查看安装/停用说明"]},

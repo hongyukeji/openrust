@@ -20,6 +20,9 @@ pub enum Group {
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct RouteInfo {
+    /// 最终装配后的路由名称，匿名路由没有名称。保留原有序列化格式。
+    #[serde(skip)]
+    pub name: Option<String>,
     pub methods: Vec<String>,
     pub uri: String,
     pub domain: Option<String>,

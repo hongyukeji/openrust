@@ -87,6 +87,8 @@ pub(super) async fn entries(request: &mut Request) -> Result<BTreeMap<String, St
         ("admin.generator.view", &["@generator"]),
         ("admin.schema.view", &["@schema"]),
         ("admin.routes.view", &["@routes"]),
+        ("admin.docs.view", &["@api-docs"]),
+        ("admin.console.view", &["@api-console"]),
         ("admin.packages.view", &["@packages"]),
         ("admin.queue.view", &["@queue"]),
         ("admin.failures.view", &["@failures"]),

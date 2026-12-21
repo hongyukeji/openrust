@@ -10,6 +10,7 @@ use std::{
 };
 
 mod cache;
+mod developer;
 mod schema;
 
 fn sample(path: PathBuf) -> Value {
@@ -54,7 +55,15 @@ pub(crate) fn routes(router: &mut Router) {
         .name("admin.api.system")
         .can("admin.system.view", &[]);
     router
-        .get("/dashboard/routes", route_list)
+        .get("/dashboard/api-console", developer::console)
+        .name("admin.api.console")
+        .can("admin.console.view", &[]);
+    router
+        .get("/dashboard/api-docs", developer::docs)
+        .name("admin.api.docs")
+        .can("admin.docs.view", &[]);
+    router
+        .get("/dashboard/routes", developer::routes)
         .name("admin.api.routes")
         .can("admin.routes.view", &[]);
     router
@@ -145,19 +154,6 @@ fn system(_request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 "route_count":app.routes().len(),"package_count":app.package_manifest().packages().len()
             })),
         )
-    })
-}
-
-fn route_list(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async {
-        let app = App::get_facade_root()?;
-        // 仅返回路由模板，不公开处理器路径或中间件参数。
-        let items: Vec<_> = app
-            .routes()
-            .iter()
-            .map(|route| json!({"methods":route.methods,"uri":route.uri}))
-            .collect();
-        Response::json(StatusCode::OK, ApiResult::success(items))
     })
 }
 

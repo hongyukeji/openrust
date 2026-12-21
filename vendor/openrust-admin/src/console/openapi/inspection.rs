@@ -5,6 +5,12 @@ use serde_json::{Value, json};
 pub(super) fn describe(paths: &mut Value) {
     describe_cache(paths);
     describe_schema(paths);
+    for (endpoint, ability) in [
+        ("api-docs", "admin.docs.view"),
+        ("api-console", "admin.console.view"),
+    ] {
+        paths[format!("/dashboard/{endpoint}")] = json!({"get":operation(ability,"200",json!({"type":"object","required":["openapi","info","paths"]}),false)});
+    }
     let string = json!({"type":"string"});
     let number = json!({"type":"integer","minimum":0});
     let optional_string = json!({"type":["string","null"]});
@@ -21,7 +27,7 @@ pub(super) fn describe(paths: &mut Value) {
         "links":{"type":"array","items":{"type":"object","required":["name","url"],"properties":{"name":string,"url":{"type":"string","pattern":"^/"}}}}
     }});
     let routes = json!({"type":"array","items":{"type":"object","required":["methods","uri"],
-        "properties":{"methods":{"type":"array","items":string},"uri":string}}});
+        "properties":{"methods":{"type":"array","items":string},"uri":string,"name":optional_string,"handler":optional_string,"middleware":{"type":"array","items":string}}}});
     let packages = json!({"type":"array","items":{"type":"object","required":["name","version"],
         "properties":{"name":string,"version":optional_string}}});
     for (name, body) in [
