@@ -19,7 +19,7 @@ const labels={
 }
 const local=(key:keyof typeof labels)=>labels[key][language==='zh-Hans'?0:language==='zh-Hant'?1:2]
 const frame=(v:Frame)=>[v.file,v.line,v.function].filter(Boolean).join(' · ')
-export function ExceptionPanel({request,trace,resolve,boundary}:{request:Request;trace:boolean;resolve:boolean;boundary:(date:string,next?:boolean)=>string}){
+export function ExceptionPanel({request,trace,resolve,boundary,inline=false}:{request:Request;trace:boolean;resolve:boolean;boundary:(date:string,next?:boolean)=>string;inline?:boolean}){
     const [form]=Form.useForm()
     const [visible,show]=useState(false)
     const [page,setPage]=useState<Page>()
@@ -41,7 +41,7 @@ export function ExceptionPanel({request,trace,resolve,boundary}:{request:Request
         }catch(e){fail((e as Error).message)}
         finally{busy(false)}
     }
-    useEffect(()=>{if(visible)load()},[visible,history,filters])
+    useEffect(()=>{if(inline||visible)load()},[inline,visible,history,filters])
     async function action(row:Sample,kind:'trace'|'resolve'){
         busy(true);fail('')
         const path='audit/exceptions/'+row.id+'/'+kind
@@ -51,9 +51,7 @@ export function ExceptionPanel({request,trace,resolve,boundary}:{request:Request
         }catch(e){fail((e as Error).message)}
         finally{busy(false)}
     }
-    return <>
-        <Button className="admin-exceptions" onClick={()=>show(true)}>{local('title')}</Button>
-        <Drawer title={local('title')} size="large" open={visible} onClose={()=>{show(false);setDetail(undefined)}}>
+    const content=<>
             <Form form={form} layout="vertical" disabled={pending} onFinish={values=>{filter(values);move([])}}>
                 <Space wrap align="end">
                     <Form.Item name="class" label={local('type')}><Input allowClear maxLength={160}/></Form.Item>
@@ -90,6 +88,12 @@ export function ExceptionPanel({request,trace,resolve,boundary}:{request:Request
             <Drawer title={local('trace')} open={!!detail} onClose={()=>setDetail(undefined)}>
                 {detail&&<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[detail.location,...detail.frames].map(frame).filter(Boolean).join('\n')||local('empty')}</pre>}
             </Drawer>
+    </>
+    if(inline)return <Card title={local('title')}>{content}</Card>
+    return <>
+        <Button className="admin-exceptions" onClick={()=>show(true)}>{local('title')}</Button>
+        <Drawer title={local('title')} size="large" open={visible} onClose={()=>{show(false);setDetail(undefined)}}>
+            {content}
         </Drawer>
     </>
 }

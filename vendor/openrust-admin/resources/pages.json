@@ -11,7 +11,7 @@
     {"name": ["文章与审核", "文章與審核", "Publishing"], "pages": [
       {"id": "B01", "keys": ["articles", "blog-articles"], "name": ["文章管理", "文章管理", "Articles"], "kind": "table", "fields": ["标题", "摘要", "正文", "封面", "多图", "作者", "分类", "标签", "版本", "发布时间"], "filters": ["关键词", "作者", "分类树", "标签", "状态", "日期", "回收站"], "actions": ["新建", "预览", "自动保存", "送审", "历史恢复", "批量移类", "软删/恢复/永久删除"]},
       {"id": "B02", "keys": ["reviews", "blog-reviews"], "name": ["审核中心", "審核中心", "Review center"], "kind": "table", "fields": ["稿件", "送审人", "版本差异", "原因", "历史"], "filters": ["待审", "已拒", "已发布", "已撤", "审核人"], "actions": ["拒审必填原因", "重提", "立即/定时发布", "撤稿", "批审"]},
-      {"id": "B03", "keys": ["comments"], "name": ["评论管理", "留言管理", "Comments"], "kind": "table", "fields": ["评论", "文章", "用户", "父回复", "举报", "时间"], "filters": ["文章", "用户", "状态"], "actions": ["回复", "通过", "驳回", "隐藏", "恢复"]}
+      {"id": "B03", "keys": ["blog-comments"], "name": ["评论管理", "留言管理", "Comments"], "kind": "table", "fields": ["评论", "文章", "用户", "父回复", "举报", "时间"], "filters": ["文章", "用户", "状态"], "actions": ["回复", "通过", "驳回", "隐藏", "恢复"]}
     ]},
     {"name": ["分类与标签", "分類與標籤", "Taxonomy"], "pages": [
       {"id": "B04", "keys": ["categories", "blog-categories"], "name": ["分类管理", "分類管理", "Categories"], "kind": "tree", "fields": ["分类名", "上级", "说明", "状态", "排序", "引用数"], "filters": ["名称", "状态", "树分支"], "actions": ["新增子级", "展开", "移动", "回到顶级"]},
@@ -76,13 +76,13 @@
       {"id": "J02", "keys": ["audit"], "name": ["操作日志", "操作日誌", "Activity log"], "kind": "table", "fields": ["操作者", "资源", "目标", "动作", "前后值", "结果", "请求号"], "filters": ["用户", "模块", "时间", "结果"], "actions": ["查看脱敏差异", "关联目标", "授权导出"]}
     ]},
     {"name": ["风险与故障", "風險與故障", "Risk & errors"], "pages": [
-      {"id": "J03", "keys": ["security-events"], "name": ["安全事件", "安全事件", "Security events"], "kind": "table", "fields": ["风险类型", "等级", "主体", "时间", "来源", "处置结果"], "filters": ["风险", "等级", "处理状态"], "actions": ["查看", "确认", "记录处置"]},
-      {"id": "J04", "keys": ["exceptions"], "name": ["异常日志", "例外日誌", "Exceptions"], "kind": "table", "fields": ["异常摘要", "频次", "首末发生时间", "请求号", "环境"], "filters": ["时间", "模块", "类型"], "actions": ["聚合", "查看脱敏上下文", "标记处理"]}
+      {"id": "J03", "keys": ["@risks"], "name": ["安全事件", "安全事件", "Security events"], "kind": "table", "fields": ["风险类型", "等级", "主体", "时间", "来源", "处置结果"], "filters": ["风险", "等级", "处理状态"], "actions": ["查看", "确认", "记录处置"]},
+      {"id": "J04", "keys": ["@exceptions"], "name": ["异常日志", "例外日誌", "Exceptions"], "kind": "table", "fields": ["异常摘要", "频次", "首末发生时间", "请求号", "环境"], "filters": ["时间", "模块", "类型"], "actions": ["聚合", "查看脱敏上下文", "标记处理"]}
     ]}
   ]},
   {"name": ["系统监控", "系統監控", "Monitoring"], "icon": "@system", "sections": [
     {"name": ["用户会话", "使用者工作階段", "Sessions"], "pages": [
-      {"id": "M01", "keys": ["sessions"], "name": ["在线用户", "線上使用者", "Online users"], "kind": "table", "fields": ["用户", "设备", "IP", "最近活动", "会话状态"], "filters": ["组织", "用户", "活跃时间"], "actions": ["查看", "逐台或全部强退"]}
+      {"id": "M01", "keys": ["@member-sessions"], "name": ["在线用户", "線上使用者", "Online users"], "kind": "table", "fields": ["用户", "设备", "IP", "最近活动", "会话状态"], "filters": ["组织", "用户", "活跃时间"], "actions": ["查看", "逐台或全部强退"]}
     ]},
     {"name": ["后台任务", "背景工作", "Background work"], "pages": [
       {"id": "M02", "keys": ["@queue"], "name": ["队列监控", "佇列監控", "Queue monitor"], "kind": "monitor", "fields": ["连接", "队列", "积压", "吞吐", "等待", "Worker 心跳"], "filters": ["连接", "队列", "时段"], "actions": ["刷新", "查看失败", "跳转批次"]},

@@ -113,6 +113,7 @@ struct Mode {
     fortify: bool,
     passkey: bool,
     inertia: bool,
+    local_catalog: bool,
 }
 struct Host {
     mode: Mode,

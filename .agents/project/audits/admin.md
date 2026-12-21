@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R7 管理页面目录及权限联验 {#r7-page-catalog}
+
+基于 `cef1e253a` 的隔离源码 `target/tmp/admin-relations/catalog315` 加本批，后续 `1c5cb33c1`、`ce184f079` 的改动与本批产品源码无重叠。macOS ARM，守卫工作流 `admin-forum-final`。直接复用博客评论资源、审计下的安全事件和异常面板、成员目录及会话服务。
+
+- 首次在 `APP_ENV=testing` 查询目录时 56 项中 48 项已连接。B03 的旧资源键改到现有 `blog-comments`。J03、J04 接到已有风险与异常读取及操作。M01 选择成员后打开其现有设备会话区，继续受成员管理、会话查看和撤销权限约束。未新增存储或会话机制。初始证据见 `catalog-probe315.log`。
+- 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_install -- --exact variants::complete_page_catalog --nocapture`。隔离 SQLite 经真实 Artisan 迁移和授权，管理员从本地环境的 56 个目录编号逐一读取实际入口和字段、筛选、动作清单。Chromium 390／1440 视口逐一打开真实书签，核对目标、正文、加载完成、错误提示和页面横向溢出，四个修正入口均请求对应实际接口。访客返回 401，未知编号返回 404。普通非本地环境仅 T01、T02、T04、T05 保留环境限制。有菜单编辑权的运营账号可读 J03，B03、J04、M01 均未接入其导航，对应直接请求返回 403。两种视口从 M01 选择成员，原设备区自动展开并读到登录记录。
+- 前端锁定安装和 TypeScript、Vite 构建、全仓格式与严格 Clippy、独立 Rust 验收目标格式与严格 Clippy、三语文档和站点根路径与 `/docs/` 下 390／1440 宽浏览器检查均退出 0。`admin_menus` 的宿主外链、撤权与旧书签回归亦通过。日志见 `target/tmp/admin-relations/catalog315{b,final,-docs}.log`。
+- 这里记录 56 个目录编号的入口复验，登录和个人区 L01～L03、P01～P07 已有各自验收入口。逐页完整操作、R7 现场、实体设备、部署与多平台发布继续按 [R7 待办](../todo.md#module-items)记录。
+
 ## 2026-12-22 R7 审核、授权与独立客户端 {#r7-workflows}
 
 候选产品源码 `81b961b9c`，对应交付分支 `cef1e253a` 加本批验收断言。macOS ARM，工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。结合[安装与制品](#r7-macos)，原 13 项用户故事已逐项复验。R7 整体还包括逐页覆盖、现场验收和发布矩阵。

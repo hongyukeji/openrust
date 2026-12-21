@@ -378,7 +378,7 @@ function MemberTree({org,value,onChange}:{org:Catalog;value?:string;onChange:(ke
     </Card>
 }
 
-export function MemberDirectory({request,download,policy,devices,avatarUrl}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>;devices:(user:User)=>React.ReactNode;avatarUrl:(user:User)=>string|undefined}) {
+export function MemberDirectory({request,download,policy,devices,avatarUrl,focusDevices=false}:{focusDevices?:boolean;policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>;devices:(user:User)=>React.ReactNode;avatarUrl:(user:User)=>string|undefined}) {
     const {message}=App.useApp()
     const [query,setQuery]=useState(memberQuery)
     const [filters,showFilters]=useState(false)
@@ -604,7 +604,7 @@ export function MemberDirectory({request,download,policy,devices,avatarUrl}:{pol
                 </Popconfirm>
             </div>}
             {user.last_login!==undefined&&<Collapse key={`logins-${user.id}`} destroyOnHidden className="member-login-history" items={[{key:'logins',label:ui.logins,children:<MemberLogins id={user.id} request={request}/>}]} />}
-            {user.can_view_devices&&<Collapse key={`devices-${user.id}`} destroyOnHidden className="member-devices" items={[{key:'devices',label:teamDevices,children:devices(user)}]}/>}
+            {user.can_view_devices&&<Collapse key={`devices-${user.id}`} defaultActiveKey={focusDevices?['devices']:[]} destroyOnHidden className="member-devices" items={[{key:'devices',label:teamDevices,children:devices(user)}]}/>}
             {user.can_reset_password&&<Collapse key={`reset-${user.id}`} destroyOnHidden className="member-reset" items={[{key:'password',label:resetTitle,children:<ResetMemberPassword user={user} request={request} done={()=>{setSelected(undefined);reload()}}/>}]}/>}
             {org&&user.assignments&&<Collapse key={user.id} className="member-assignments" items={[{key:'jobs',label:`${directoryLabels.assignments} (${user.assignments.length})`,children:<AssignmentEditor user={user} directory={{...org,assignments:user.assignments}} saving={saving} save={saveAssignment}/>}]} />}
             {!!result?.groups.length&&<section className="member-groups">

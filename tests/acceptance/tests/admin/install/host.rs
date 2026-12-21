@@ -142,6 +142,9 @@ impl Host {
     }
     pub fn command(&self) -> Command {
         let mut cmd = site::command(&self.binary, &self.root);
+        if self.mode.local_catalog {
+            cmd.env("APP_ENV", "local");
+        }
         cmd.env("PATH", &self.root)
             .env("APP_URL", &self.base)
             .env("APP_HOST", "127.0.0.1")

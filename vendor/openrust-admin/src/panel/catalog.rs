@@ -124,7 +124,19 @@ pub(super) async fn entries(request: &mut Request) -> Result<BTreeMap<String, St
         items.remove("settings");
     }
     if items.contains_key("audit") {
-        allowed.insert("@logins".into());
+        allowed.extend(["@logins".into(), "@risks".into()]);
+        if grants
+            .iter()
+            .any(|ability| ability == "admin.exceptions.view")
+        {
+            allowed.insert("@exceptions".into());
+        }
+    }
+    if ["admin.users.manage", "admin.sessions.view"]
+        .iter()
+        .all(|name| grants.iter().any(|ability| ability == name))
+    {
+        allowed.insert("@member-sessions".into());
     }
     for page in GROUPS
         .iter()

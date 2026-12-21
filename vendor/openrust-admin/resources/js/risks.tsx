@@ -23,7 +23,7 @@ const labels={
 const local=(key:string)=>(labels as Record<string,string[]>)[key]?.[language==='zh-Hans'?0:language==='zh-Hant'?1:2]??key
 const options=(values:string[])=>values.map(value=>({value,label:local(value)}))
 const stamp=(value:number)=>new Date(value).toLocaleString()
-export function RiskPanel({request,canRespond}:{request:Send;canRespond:boolean}){
+export function RiskPanel({request,canRespond,inline=false}:{request:Send;canRespond:boolean;inline?:boolean}){
     const [visible,setVisible]=useState(false)
     const [page,setPage]=useState<Page>()
     const [filters,filter]=useState<Record<string,string>>({})
@@ -42,7 +42,7 @@ export function RiskPanel({request,canRespond}:{request:Send;canRespond:boolean}
         }catch(e){fail((e as Error).message)}
         finally{busy(false)}
     }
-    useEffect(()=>{if(visible)load()},[visible,history,filters])
+    useEffect(()=>{if(inline||visible)load()},[inline,visible,history,filters])
     async function respond(id:number,result:string){
         busy(true)
         fail('')
@@ -52,9 +52,7 @@ export function RiskPanel({request,canRespond}:{request:Send;canRespond:boolean}
             await load()
         }catch(e){fail((e as Error).message);busy(false)}
     }
-    return <>
-        <Button className="audit-risks" onClick={()=>setVisible(true)}>{local('title')}</Button>
-        <Drawer title={local('title')} open={visible} onClose={()=>setVisible(false)} size="large">
+    const content=<>
             <Space wrap style={{marginBottom:16}}>
                 {Object.entries({risk:['denied','revoke','reset','permissions'],severity:['warning','high'],state:['open','acknowledged','resolved']}).map(([key,values])=>
                     <Select key={key} aria-label={local(key)} placeholder={local(key)} style={{width:180}} allowClear disabled={pending}
@@ -95,6 +93,12 @@ export function RiskPanel({request,canRespond}:{request:Send;canRespond:boolean}
                 <Button disabled={pending||!history.length} onClick={()=>move(history.slice(0,-1))}>{local('previous')}</Button>
                 <Button disabled={pending||!page?.next} onClick={()=>page?.next&&move([...history,page.next])}>{local('next')}</Button>
             </Space>
+    </>
+    if(inline)return <Card title={local('title')}>{content}</Card>
+    return <>
+        <Button className="audit-risks" onClick={()=>setVisible(true)}>{local('title')}</Button>
+        <Drawer title={local('title')} open={visible} onClose={()=>setVisible(false)} size="large">
+            {content}
         </Drawer>
     </>
 }

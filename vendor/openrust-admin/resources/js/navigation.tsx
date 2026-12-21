@@ -74,6 +74,9 @@ export const nav={content,users,userManagement,system,audit,preferences,pin,unpi
 export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@mail':'settings','@parameters':'settings','@features':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'','@preferences':'','@profile':'','@password':'','@overview':''}
 
 panels['@devices']=''
+panels['@risks']='audit'
+panels['@exceptions']='audit'
+panels['@member-sessions']='roles'
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[panels[item.resource]||item.resource]||inspectors.find(i=>i.resource===item.resource)?.group||(item.resource.startsWith('@dictionary-')?system:content)}
 export function branchKey(group:string, path:string[]){

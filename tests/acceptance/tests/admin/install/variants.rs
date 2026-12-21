@@ -353,3 +353,153 @@ pub fn routes(route: &mut Router) {
         server.shutdown();
     }
 }
+
+#[test]
+fn complete_page_catalog() {
+    let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    let src = source();
+    let bin = build(&src, &["admin", "blog", "cms", "forum"]);
+    let scratch = Scratch::new("admin-page-catalog");
+    let host = Host::new(
+        &scratch,
+        &bin,
+        Mode {
+            local_catalog: true,
+            sessions: true,
+            modules: &["blog", "cms", "forum"],
+            ..Mode::default()
+        },
+    );
+    host.install();
+    let server = Server::start(&host);
+    let mut client = Client::new(&host);
+    client.deny("dashboard/pages", 401);
+    login::authenticate(&mut client, false).unwrap();
+
+    let pages = client.get("dashboard/pages");
+    let rows = pages.as_array().expect("页面清单");
+    let manifest: Value = serde_json::from_slice(
+        &fs::read(src.join("vendor/openrust-admin/resources/pages.json")).unwrap(),
+    )
+    .unwrap();
+    let manifest: Vec<_> = manifest
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|group| group["sections"].as_array().unwrap())
+        .flat_map(|section| section["pages"].as_array().unwrap())
+        .collect();
+    assert_eq!(rows.len(), 56);
+    assert_eq!(rows.len(), manifest.len());
+    let mut disconnected = Vec::new();
+    for (page, planned) in rows.iter().zip(manifest) {
+        assert_eq!(page["id"], planned["id"]);
+        assert_eq!(page["fields"], planned["fields"]);
+        assert_eq!(page["filters"], planned["filters"]);
+        assert_eq!(page["actions"], planned["actions"]);
+        let id = page["id"].as_str().unwrap();
+        if page["connected"] != true {
+            disconnected.push((id, planned["keys"].clone()));
+            continue;
+        }
+        let target = page["target"].as_str().unwrap();
+        assert!(
+            planned["keys"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|value| value == target),
+            "{id}"
+        );
+        assert_eq!(client.get(&format!("dashboard/pages/{id}")), *page);
+    }
+    assert!(
+        disconnected.is_empty(),
+        "未指向实际入口的页面: {disconnected:?}"
+    );
+    let navigation = client.get("menus?pages=1");
+    for (id, target) in [
+        ("B03", "blog-comments"),
+        ("J03", "@risks"),
+        ("J04", "@exceptions"),
+        ("M01", "@member-sessions"),
+    ] {
+        assert_eq!(
+            client.get(&format!("dashboard/pages/{id}"))["target"],
+            target
+        );
+        assert!(
+            navigation
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["resource"] == target),
+            "{id}"
+        );
+    }
+    assert!(client.get("blog-comments").as_array().is_some());
+    client.deny("dashboard/pages/unknown", 404);
+
+    // 能编辑菜单的运营角色仍只看到其业务权限已允许的入口。
+    let role = client.write(
+        "POST",
+        "roles",
+        201,
+        json!({"name":"Catalog reviewer","abilities":[
+            "admin.access","admin.menus.manage","admin.audit.view","admin.users.manage"
+        ]}),
+    );
+    let role = number(&role["data"]["id"]);
+    client.write("PUT", &format!("roles/{role}/users/2"), 204, json!({}));
+    let reader = Client::new(&host);
+    let session = reader.get("session");
+    reader.call(
+        "POST",
+        "login",
+        200,
+        json!({"email":"reader@example.test","password":"admin-session-fixture"}),
+        text(&session["csrf_token"]),
+    );
+    let rows = reader.get("dashboard/pages");
+    let visible = |id| find(&rows, "id", id)["connected"] == true;
+    assert!(visible("J03"));
+    for id in ["B03", "J04", "M01"] {
+        assert!(!visible(id), "{id}");
+    }
+    assert!(reader.get("audit/risks")["items"].is_array());
+    reader.deny("blog-comments", 403);
+    reader.deny("audit/exceptions", 403);
+    reader.deny("roles/members/1/devices", 403);
+
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(&src)
+        .arg("tests/admin/page_catalog.mjs")
+        .arg(&host.base);
+    assert!(run(&mut browser, 360).success());
+    server.shutdown();
+
+    let restricted = Scratch::new("admin-non-local-page-catalog");
+    let host = Host::new(
+        &restricted,
+        &bin,
+        Mode {
+            local_catalog: false,
+            ..host.mode
+        },
+    );
+    host.install();
+    let server = Server::start(&host);
+    let mut client = Client::new(&host);
+    login::authenticate(&mut client, false).unwrap();
+    let pages = client.get("dashboard/pages");
+    let hidden: Vec<_> = pages
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|page| page["connected"] != true)
+        .map(|page| page["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(hidden, ["T01", "T02", "T04", "T05"]);
+    server.shutdown();
+}
