@@ -201,6 +201,23 @@ impl BillingStore {
             .map_err(map_db)?;
         row.as_ref().map(|r| decode(r.get("payload"))).transpose()
     }
+    /// 只读取已归属到同一计费账户和业务主体的账单投影。
+    pub async fn invoice(&self, client: &Client, owner: &str, id: &str) -> Result<Option<Invoice>> {
+        crate::client::identifier(id)?;
+        let row = self
+            .connection
+            .table("cashier_invoices")
+            .use_write_pdo()
+            .r#where("id", "=", Self::remote_key(client, id))
+            .r#where("customer_key", "=", Self::customer_key(client, owner))
+            .first_row()
+            .await
+            .map_err(map_db)?;
+        row.as_ref()
+            .map(|row| decode(row.get("payload")))
+            .transpose()
+    }
+
     pub async fn invoices(&self, client: &Client, owner: &str) -> Result<Vec<Invoice>> {
         self.connection
             .table("cashier_invoices")

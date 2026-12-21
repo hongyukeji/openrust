@@ -18,6 +18,12 @@ pub use features::runtime::ai_providers::AiProviders;
 use console::openapi;
 #[cfg(feature = "passport")]
 pub use features::access::passport::PassportClients;
+#[cfg(feature = "cashier")]
+pub use features::runtime::billing::cashier_billing::{
+    CashierAccount, CashierBilling, CashierOperation, CashierScope,
+};
+#[cfg(feature = "pay")]
+pub use features::runtime::billing::pay_orders::{PayOperation, PayOrder, PayOrders, PayScope};
 #[cfg(any(feature = "search", feature = "scout"))]
 pub use features::runtime::indexes::{IndexMaintenance, SearchIndexes, register_index_maintenance};
 #[cfg(feature = "localization-database")]

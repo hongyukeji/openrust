@@ -4,6 +4,9 @@ pub(crate) mod ai_gateway;
 pub(crate) mod ai_providers;
 #[cfg(feature = "activitylog")]
 pub(crate) mod audit;
+
+#[cfg(any(feature = "pay", feature = "cashier"))]
+pub(crate) mod billing;
 pub(crate) mod heartbeat;
 pub(crate) mod history;
 #[cfg(any(feature = "search", feature = "scout"))]

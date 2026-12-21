@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R6 支付和订阅账单 {#billing-operations}
+
+基线 `6505f66af` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。核对 [Laravel Cashier](https://laravel.com/php/docs/billing) 的订阅、账单与业务主体，以及 [Paddle Webhook](https://developer.paddle.com/webhooks/about/how-webhooks-work/) 的事件身份约定。沿用 Pay 的商户管理、整数分及退款编号、Cashier 的投影和命令路径。后台由宿主登记和鉴权，服务端给出商户、原单、预期金额、已批准退款及计费主体。Cashier 的单账单读取同时按渠道账户和业务主体限定，读已提交写库；本批无新表及迁移。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_billing -- --exact payment_and_billing_follow_host_scope --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 1/1。真实应用 HTTP 多进程、Artisan 迁移和 Chromium 390、1440。Pay 经过实际 PayManager 和自定义测试驱动，在两进程中使用同一商户、订单和退款编号。金额不一致时拒绝，查询不存在的退款返回 409，重试保留同一编号。页面核对渠道状态及整数分，未经登记的业务引用拒绝，不回显驱动原始数据。
+- Cashier 实际发送 Stripe 兼容 HTTP 到回环夹具，并走现有签名验证及业务 SQL 事务。重复发来同一事件时不再查询供应商，也只保留一条业务记录。第二进程读取同一账单并显示 1234 个货币最小单位，另一主体读取同一编号返回 404。按宿主授权核对订阅后，另一进程读到更新状态。账单地址和凭据无回显。宿主只读模式拒绝退款及订阅同步，撤销提交权限后两个现有会话均拒绝写操作。
+- 分别构建关闭两项、仅 Pay、仅 Cashier，通过验收包严格 Clippy。全仓格式与严格 Clippy、现有 Pay 与 Cashier 的本机回调回归、三语站点和两基址 390、1440 浏览器验收通过。证据 `billing307d.log`、`strict307.log`、`native307.log`、`docs307b.log`。Admin 协议夹具使用测试驱动和 Stripe 兼容回环服务，真实商户、付费退款、Admin 对真实 Paddle 帐户和正式发布另验。
+
 ## 2026-12-22 R6 Webhook 接收、投递和端点 {#webhook-operations}
 
 基线 `5d387daeb` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Spatie Webhook Client](https://github.com/spatie/laravel-webhook-client) 的接收配置边界及 [Spatie Webhook Server](https://github.com/spatie/laravel-webhook-server) 的队列投递与尝试处理。宿主登记 `WebhookScope` 及页面，浏览器只提交操作和记录编号，权限按页面的读取与提交授予。读写通过现有数据库存储、注册策略、持久派发或恢复命令及既有 Worker。
@@ -3552,8 +3560,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.34 | content-moderation 后台接入 | 功能通过 | [论坛后台文本审核、竞态、撤权和独立 Worker](#forum-screening-current)。 |
 | ADM-ADAPTER.35 | webhook-client 后台接入 | 功能通过 | [已验证接收记录、处理尝试、恢复与重复拒绝](#webhook-operations)。 |
 | ADM-ADAPTER.36 | webhook-server 后台接入 | 功能通过 | [端点修订、失败复核、独立调度派发和 Worker](#webhook-operations)。 |
-| ADM-ADAPTER.37 | pay 后台接入 | 待验 | 待验 X T06 接入业务管理页、渠道配置、订单、退款、对账、订阅和账单。按宿主授权执行，验证回调幂等和金额一致 |
-| ADM-ADAPTER.38 | cashier 后台接入 | 待验 | 待验 X T06 接入业务管理页、渠道配置、订单、退款、对账、订阅和账单。按宿主授权执行，验证回调幂等和金额一致 |
+| ADM-ADAPTER.37 | pay 后台接入 | 功能通过 | [商户、订单对账、预授权退款与金额核对](#billing-operations)。 |
+| ADM-ADAPTER.38 | cashier 后台接入 | 功能通过 | [计费账户、订阅同步、账单归属及回调去重](#billing-operations)。 |
 | ADM-ADAPTER.39 | web3 后台接入 | 待验 | 待验 X 诊断 T06、M08、查看网络、服务及工具可用性。私钥、助记词和离线密钥生成不进入后台 |
 | ADM-ADAPTER.40 | evm-wallet-vanity 后台接入 | 待验 | 待验 X 诊断 T06、M08、查看网络、服务及工具可用性。私钥、助记词和离线密钥生成不进入后台 |
 | ADM-ADAPTER.41 | grpc 后台接入 | 待验 | 待验 D＋X T03～T05，宏由框架复用、检查已登记服务、契约与鉴权。测试受控端点，不能绕开正常中间件 |

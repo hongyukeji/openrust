@@ -688,6 +688,12 @@ const TREE: Option<openrust_admin::Tree> =
 
 授予 `admin.pages.<page>.view` 可開啟頁面，授予 `admin.pages.<page>.submit` 可使用表單。預設頁名為 `webhook-receipts`、`webhook-deliveries` 和 `webhook-endpoints`。申請人工重播時填寫原因，由應用程式的重播策略授權，操作者來自登入帳號。獲准的重播由既有派送或恢復排程及佇列 Worker 處理。結果不明時先向接收方核對，再決定是否申請重播。頁面僅顯示中繼資料，本文、目標 URL 和簽章金鑰留在原有儲存中。
 
+啟用[支付擴充](./pay.md)後，可登記 `PayOrders<S>`，按業務記錄對帳、查詢退款或提交已核准的退款。應用程式透過 `PayScope` 驗證權限，並從業務記錄取得商家、預期訂單金額和具有穩定編號的已核准退款。表單使用這些伺服器端資料。金額衝突回傳 409。渠道結果不明時，按原業務編號查詢退款狀態。訂單與退款是否完成，以實際金額及狀態為準。
+
+啟用 [Cashier](./billing.md) 後，可登記 `CashierBilling<S>`，查看指定業務主體的訂閱和指定帳單。應用程式透過 `CashierScope` 檢查歸屬並提供計費設定和主體鍵。授權後可以向渠道核對已知訂閱，並更新回呼使用的同一份訂閱記錄。帳單金額以貨幣最小單位顯示。頁面僅顯示維運所需欄位，支付憑證和帳單下載網址留在原有系統中。
+
+按需使用 `openrust_admin::register_page!` 註冊頁面。授予 `admin.pages.pay-orders.view` 或 `admin.pages.cashier-billing.view` 可存取頁面，相應的 `.submit` 權限用於提交表單。每次表單提交亦會執行應用程式在範圍鉤子內定義的訂單、退款和客戶權限檢查。支付及訂閱回呼繼續使用既有驗簽處理器。
+
 啟用 Telescope、Activitylog 並設定 `TELESCOPE_ENABLED=true` 後，在稽核頁開啟「例外記錄」。讀取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。關閉收集時清單傳回 `enabled: false`。啟用收集會儲存診斷資訊，請先設定存取控制及清理週期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 依例外群組傳回篩選範圍內的次數、首末時間及最新樣本。`created_from` 和 `created_before` 使用 Unix 秒，包含起點、不含終點。以 `before` 繼續翻頁。`context.module`、`context.request_id` 和 `context.environment` 來自收集時的上下文，缺少時留空。

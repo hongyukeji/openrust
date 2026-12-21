@@ -688,6 +688,12 @@ const TREE: Option<openrust_admin::Tree> =
 
 授予 `admin.pages.<page>.view` 可打开页面，授予 `admin.pages.<page>.submit` 可使用表单。默认页名为 `webhook-receipts`、`webhook-deliveries` 和 `webhook-endpoints`。申请人工重放时填写原因，由应用的重放策略授权，操作者来自登录账号。获准的重放由既有派发或恢复调度及队列 Worker 处理。结果不明时先向接收方核对，再决定是否申请重放。页面仅展示元数据，正文、目标 URL 和签名密钥留在原有存储中。
 
+启用[支付扩展](./pay.md)后，可登记 `PayOrders<S>`，按业务记录对账、查询退款或提交已批准的退款。应用通过 `PayScope` 鉴权，并从业务记录取得商户、预期订单金额和具有稳定编号的已批准退款。表单使用这些服务端数据。金额冲突返回 409。渠道结果不明时，按原业务编号查询退款状态。订单与退款是否完成，以实际金额和状态为准。
+
+启用 [Cashier](./billing.md) 后，可登记 `CashierBilling<S>`，查看指定业务主体的订阅和指定账单。应用通过 `CashierScope` 检查归属并提供计费配置和主体键。授权后可以向渠道核对已知订阅，并更新回调使用的同一份订阅记录。账单金额以货币最小单位展示。页面仅展示运维所需字段，支付凭据和账单下载地址留在原系统中。
+
+按需使用 `openrust_admin::register_page!` 注册页面。授予 `admin.pages.pay-orders.view` 或 `admin.pages.cashier-billing.view` 可访问页面，相应的 `.submit` 权限用于提交表单。每次表单提交还会执行应用在范围钩子内定义的订单、退款和客户权限检查。支付和订阅回调继续使用既有验签处理器。
+
 启用 Telescope、Activitylog 并配置 `TELESCOPE_ENABLED=true` 后，在审计页打开「异常日志」。读取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。关闭采集时列表返回 `enabled: false`。开启采集会存储诊断信息，请先配置访问控制和清理周期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 按异常族分组，返回筛选范围内的次数、首末时间及最新样本。`created_from` 和 `created_before` 使用 Unix 秒，含起点、不含终点。用 `before` 继续翻页。`context.module`、`context.request_id` 和 `context.environment` 来自采集上下文，缺失时留空。
