@@ -874,6 +874,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 佇列與排程 {#operations}
 
+使用 SQS 時，佇列頁面讀取所選佇列的近似訊息數。具備權限的操作員可依原佇列重試失敗工作，並暫停及恢復 OpenRust Worker。連線設定請見[佇列驅動](../digging-deeper/queues.md)。啟用 Horizon 後，通過宿主 Horizon 授權的成員才會看到面板入口。依實際部署的應用程式記憶體設定主程序及 Worker 上限。Redis 快取可以與佇列共用服務，各應用程式應使用獨立前綴，後台依登記的精確鍵執行失效。
+
 系統監控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分別需要 `admin.queue.view` 和 `admin.schedule.view`。附加 `/pause` 或 `/resume` 傳送 POST，另需同組 `.control` 權限及 CSRF 權杖。同步連線無獨立 Worker。排程暫停影響除 `even_when_paused()` 外的所有任務。
 
 使用 `?connection=database&queue=mail&minutes=60` 選擇 Worker 輪詢發現的佇列，或在 `admin.queues` 預先登記 `[["database","mail"]]`。暫停與恢復傳同一對參數。趨勢顯示近 15 或 60 分鐘的處理及失敗事件，空值表示未收集到事件。`POST /dashboard/queue/restart` 需要 `admin.workers.restart` 和檢視權，通知所有連線的 Worker 完成目前作業後退出，需由程序管理器重新啟動。

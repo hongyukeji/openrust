@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 SQS、Horizon 与 Redis {#queue-drivers}
+
+基线 `316a87e45` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。本批复用现有 Queue、Cache、Horizon 与后台操作。命令 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_queue_drivers -- <用例> --exact --nocapture`。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 分别为每条用例创建空库。所有队列和缓存请求只访问本机测试服务。
+
+- `sqs_retry_and_worker` 使用独立 ElasticMQ 的 reports 队列和两个 HTTP 进程。撤权 403 时不入队，恢复后重试进入原队列，重复重试不添加第二条。暂停时 Worker 无法领取，恢复后独立 Artisan Worker 消费，失败仍使用同一 UUID 回写。后台清单不带任务私有内容。见 `sqs300a.log` 和 `queue300-*-sqs_retry_and_worker.log`。
+- `redis_scopes_and_horizon` 使用 Redis 8、独立 Horizon 主进程和 Worker。队列面板发起失败任务重试，Horizon 统计收到失败结果，原失败 UUID 在业务库保持一致。撤销宿主运维权限后旧会话隐藏入口、Horizon 请求 403。使用 `horizon:terminate` 正常退出本夹具进程。
+- 同一用例检查 Redis 仓储名和驱动、锁状态与精确键失效。附加任意键返回 422，登记范围仅删除目标键，保留邻近键、另一应用的前缀和锁。见 `horizon300c.log` 与 `queue300-*-redis_scopes_and_horizon.log`。调试宿主首轮超过 Horizon 默认内存，隔离夹具将主进程与 Worker 上限设为 512 MiB 后通过。
+- 验收包严格 Clippy、全仓格式和严格 Clippy 退出 0。三语 VitePress 构建、根路径及子路径的 390 和 1440 宽页面通过。见 `nested300.log`、`strict300.log`、`docs300.log`。真实 AWS 账号、实际生产内存与吞吐按发布环境另验。
+
 ## 2026-12-21 R6 实时广播与聊天 {#realtime-chat}
 
 基线 `1ac8f0a0b` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Laravel Reverb](https://laravel.com/docs/13.x/reverb)和 [Pusher HTTP API](https://pusher.com/docs/channels/library_auth_reference/rest-api/)。后台复用现有广播端点、签名和 HTTP 客户端。查询只取 Reverb 的有效订阅连接数，宿主配置决定出站目标，返回结果限制为小型 JSON。
@@ -3480,9 +3489,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.17 | sesv2 后台接入 | 功能通过 | [宿主 SESv2 邮件器和账号试发](#mail-adapters)。 |
 | ADM-ADAPTER.18 | reverb 后台接入 | 功能通过 | [签名查询订阅连接数、断线和撤权](#realtime-chat)。 |
 | ADM-ADAPTER.19 | chat 后台接入 | 功能通过 | [工作台聊天入口、私聊隔离和重连恢复](#realtime-chat)。 |
-| ADM-ADAPTER.20 | sqs 后台接入 | 待验 | 待验 D＋X M02～M05、S15、查看积压、Worker、批次、失败任务和调度锁。授权重试后核对执行结果 |
-| ADM-ADAPTER.21 | horizon 后台接入 | 待验 | 待验 D＋X M02～M05、S15、查看积压、Worker、批次、失败任务和调度锁。授权重试后核对执行结果 |
-| ADM-ADAPTER.22 | redis 后台接入 | 待验 | 待验 D＋X M06、查看存储健康及锁状态，限定范围失效，不能影响共享服务上的其他应用 |
+| ADM-ADAPTER.20 | sqs 后台接入 | 功能通过 | [SQS 原队列重试、暂停、恢复和独立 Worker](#queue-drivers)。 |
+| ADM-ADAPTER.21 | horizon 后台接入 | 功能通过 | [Horizon 主进程、实际重试与撤权](#queue-drivers)。 |
+| ADM-ADAPTER.22 | redis 后台接入 | 功能通过 | [Redis 独立缓存、锁状态与精确失效](#queue-drivers)。 |
 | ADM-ADAPTER.23 | search 后台接入 | 待验 | 待验 X T06、M04、查看索引与同步进度、重建、失败重试。授权或发布状态改变后复核搜索可见性 |
 | ADM-ADAPTER.24 | scout 后台接入 | 待验 | 待验 X T06、M04、查看索引与同步进度、重建、失败重试。授权或发布状态改变后复核搜索可见性 |
 | ADM-ADAPTER.25 | activitylog 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |

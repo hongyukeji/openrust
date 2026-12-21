@@ -874,6 +874,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 队列与调度 {#operations}
 
+使用 SQS 时，队列页读取所选队列的近似消息数。具备权限的操作员可按原队列重试失败任务，并暂停、恢复 OpenRust Worker。连接配置见[队列驱动](../digging-deeper/queues.md)。启用 Horizon 后，只有通过宿主 Horizon 授权的成员才会看到面板入口。按部署应用的实际内存设置主进程与 Worker 上限。Redis 缓存可以与队列共享服务，各应用应使用各自的前缀，后台按登记的精确键执行失效。
+
 系统监控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分别需要 `admin.queue.view` 和 `admin.schedule.view`。追加 `/pause` 或 `/resume` 发送 POST，另需同组 `.control` 权限及 CSRF 令牌。同步连接无独立 Worker。调度暂停影响除 `even_when_paused()` 外的所有任务。
 
 队列默认选中默认连接的默认队列。使用 `?connection=database&queue=mail&minutes=60` 选择 Worker 轮询发现的队列，或在 `admin.queues` 预先登记 `[["database","mail"]]`。暂停与恢复传同一对参数。趋势显示最近 15 或 60 分钟的处理与失败事件，空值表示没有采到事件。`POST /dashboard/queue/restart` 需要 `admin.workers.restart` 和查看权，通知所有连接的 Worker 完成当前作业后退出，需由进程管理器重新拉起。

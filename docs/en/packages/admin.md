@@ -874,6 +874,8 @@ Open the activity log or call `GET /audit`. The `data.items` array contains up t
 
 ## Queues and scheduling {#operations}
 
+For SQS, the queue panel reads approximate message counts from the configured queue. Authorized operators can retry failures under the same queue name and pause or resume OpenRust workers. See the separate [queue driver setup](../digging-deeper/queues.md). With Horizon enabled, the dashboard links to the Horizon panel when the host’s Horizon authorization allows it. Size the master and worker memory limits for the deployed application. A Redis cache may share a server with queues. Give each application its own prefix and register exact keys for Admin invalidation.
+
 Monitoring uses `GET /dashboard/queue` and `GET /dashboard/schedule`, requiring `admin.queue.view` and `admin.schedule.view` respectively. POST to the same path with `/pause` or `/resume` appended requires the corresponding `.control` permission and a CSRF token. Synchronous connections have no separate worker. Scheduler controls affect all tasks except those using `even_when_paused()`.
 
 Select a queue discovered through worker polling with `?connection=database&queue=mail&minutes=60`, or configure `admin.queues` as `[["database","mail"]]` in advance. Pass the same connection and queue when pausing or resuming. Trends cover 15 or 60 minutes. Null means no event was sampled. `POST /dashboard/queue/restart` requires view access and `admin.workers.restart`. Workers on all connections exit after their current job. A process manager must start them again.

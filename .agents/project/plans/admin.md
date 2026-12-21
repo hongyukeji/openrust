@@ -1352,6 +1352,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 逐项执行关闭、启用、未配置、仅授权、撤权和停用重装。按[框架接入矩阵](admin-product.md#framework-coverage)核对具体读写与隔离。无第三方凭据时只使用协议夹具，记录真实服务未验范围。
 
+[SQS、Horizon 与 Redis](../audits/admin.md#queue-drivers)在独立队列和缓存服务上验收原队列重试、受权监控与精确失效。
+
 [实时广播与聊天](../audits/admin.md#realtime-chat)通过真实 Reverb 统计有效订阅连接，应用账号沿用 Chat 私聊的频道与历史授权。
 
 [短信及 SES 两代邮件器](../audits/admin.md#mail-adapters)复用 Queue、Cache 与邮件器。部署选择后台传输，试发使用当前账号的收件地址。
@@ -1393,9 +1395,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-ADAPTER.17 | sesv2 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | S05、S10～S14 | `features/system/mail.rs` | 站长 |
 | ADM-ADAPTER.18 | reverb 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/realtime.rs` | 站长 |
 | ADM-ADAPTER.19 | chat 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/monitoring.rs` | 站长 |
-| ADM-ADAPTER.20 | sqs 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
-| ADM-ADAPTER.21 | horizon 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
-| ADM-ADAPTER.22 | redis 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
+| ADM-ADAPTER.20 | sqs 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/operations.rs` | 站长 |
+| ADM-ADAPTER.21 | horizon 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/monitoring.rs` | 站长 |
+| ADM-ADAPTER.22 | redis 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/inspection/cache.rs` | 站长 |
 | ADM-ADAPTER.23 | search 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.24 | scout 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.25 | activitylog 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
