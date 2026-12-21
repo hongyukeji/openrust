@@ -808,14 +808,14 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 - [x] R7-STORY-01 通过。默认应用依赖树无后台专属依赖（00.03）。 [实测](audits/admin.md#r7-macos)。
 - [x] R7-STORY-02 通过。启用后真实 HTTP 可访问后台（00.02）。 [实测](audits/admin.md#r7-macos)。
 - [x] R7-STORY-03 通过。纯 API 既不编入前端资产也不注册页面（00.03）。 [实测](audits/admin.md#r7-macos)。
-- [ ] R7-STORY-04 待验。管理员登录、退出，旧会话被拒绝（00.06）。
-- [ ] R7-STORY-05 待验。创建、查看、编辑、删除文章并核对持久化（00.05、08）。
-- [ ] R7-STORY-06 待验。搜索、筛选、排序、分页及授权后总数一致（00.05）。
-- [ ] R7-STORY-07 待验。校验失败返回字段错误并保留正文（00.05、08）。
-- [ ] R7-STORY-08 待验。作者不能修改他人草稿（00.06）。
-- [ ] R7-STORY-09 待验。编辑通过独立动作审核发布（00.04、08）。
-- [ ] R7-STORY-10 待验。撤权后旧页面和已登录客户端均不能继续执行（00.06）。
-- [ ] R7-STORY-11 待验。官方后台和独立客户端互读修改结果（00.09）。
+- [x] R7-STORY-04 通过。管理员登录、退出，旧会话被拒绝（00.06）。 [实测](audits/admin.md#r7-workflows)。
+- [x] R7-STORY-05 通过。创建、查看、编辑、删除文章并核对持久化（00.05、08）。 [实测](audits/admin.md#r7-workflows)。
+- [x] R7-STORY-06 通过。搜索、筛选、排序、分页及授权后总数一致（00.05）。 [实测](audits/admin.md#r7-workflows)。
+- [x] R7-STORY-07 通过。校验失败返回字段错误并保留正文（00.05、08）。 [实测](audits/admin.md#r7-workflows)。
+- [x] R7-STORY-08 通过。作者不能修改他人草稿（00.06）。 [实测](audits/admin.md#r7-workflows)。
+- [x] R7-STORY-09 通过。编辑通过独立动作审核发布（00.04、08）。 [实测](audits/admin.md#r7-workflows)。
+- [x] R7-STORY-10 通过。撤权后旧页面和已登录客户端均不能继续执行（00.06）。 [实测](audits/admin.md#r7-workflows)。
+- [x] R7-STORY-11 通过。官方后台和独立客户端互读修改结果（00.09）。 [实测](audits/admin.md#r7-workflows)。
 - [x] R7-STORY-12 通过。无 Node 宿主可使用预构建后台（00.10）。 [实测](audits/admin.md#r7-macos)。
 - [x] R7-STORY-13 通过。独立制品搬迁后可启动、登录和访问深层页面（00.10、11）。 [实测](audits/admin.md#r7-macos)。
 

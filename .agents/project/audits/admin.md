@@ -6,6 +6,24 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R7 审核、授权与独立客户端 {#r7-workflows}
+
+候选产品源码 `81b961b9c`，对应交付分支 `cef1e253a` 加本批验收断言。macOS ARM，工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。结合[安装与制品](#r7-macos)，原 13 项用户故事已逐项复验。R7 整体还包括逐页覆盖、现场验收和发布矩阵。
+
+| 场景 | 实测 |
+|---|---|
+| R7-STORY-04 | `admin_install::variants::api_only` 实际登录轮换、退出和管理 API 状态通过。复制夹具中已登录会话记录，退出后正常请求和再次使用该记录都返回 401。 |
+| R7-STORY-05 | `admin_links::blog_archives_preserve_author_media_links_and_rollback` 三库通过实际草稿持久化、回读、软删、永久删除、原地迁入与媒体字节比对。微调、送审和历史稿另由 Blog 审核验收实测。 |
+| R7-STORY-06 | `admin_preview::preview` 验证授权后总数、关键词与草稿筛选、排序和第二页。独立客户端验收从实际 Blog 网格检查分页、列搜索和关联过滤。 |
+| R7-STORY-07、08 | `blog_reviews` 三库通过两位作者读写隔离。作者修改另一位作者的稿件返回 404。提交无效标题时返回该字段的 422 错误，原正文和整条草稿回读一致。 |
+| R7-STORY-09 | 审核员实际发布、撤稿和预约。验证已有公开版本、草稿与访客隔离，批审冲突和失败回滚。 |
+| R7-STORY-10 | 三引擎预览以已打开的页面验证撤权后发布返回 403。Blog 在第二进程对已经登录的审核员撤权后也拒绝原操作。 |
+| R7-STORY-11 | `admin_relations::independent_clients` 三库复验。Chromium 创建稿件后由只开启管理 API 的另一进程及 OpenAPI 生成客户端修改，浏览器刷新读取相同内容。复验 CMS 有序字段、Blog 主子表、Forum 相关资源和失败输入。 |
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_preview -- --exact preview --nocapture` 退出 0，1/1。WebKit 26.6 的 iPhone 13 模拟宽度、Chromium 153 的 Pixel 5 模拟宽度和 Firefox 155 桌面模式均成功。覆盖 RTL、返回和前进、快捷键、键盘焦点及撤权后的旧页面。见 `r7-review314.log` 首条命令。
+- 使用 `ADMIN_CLIENT_DIR` 指向 `target/tmp/admin-resource-hooks/client` 后，`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test blog_reviews -- --test-threads=1 --nocapture` 退出 0，5/5 含两个夹具保护断言。相同 features 的 `--test admin_relations -- --exact independent_clients --nocapture` 三库退出 0。数据库归档回归用 `--features admin-spa --test admin_links -- --exact blog_archives_preserve_author_media_links_and_rollback --nocapture`，网络两库走现有 MySQL、PostgreSQL 隔离脚本。CLI、退出码、浏览器和严格 Clippy 见 `r7-workflow314e.log`、`r7-workflow314f.log`。
+- 本批覆盖原用户故事及框架的代表性工作流。66 页的成功与失败矩阵仍按页号核对，实体设备及 Linux、Windows 正式候选留在 R7。
+
 ## 2026-12-22 R7 macOS 安装、制品与后台浏览器 {#r7-macos}
 
 候选产品源码 `81b961b9c`，后续 `ee4ab7d30` 和 `8818aaa2d` 的变化限于验收、指南及交接。macOS ARM，构建守卫 `admin-forum-final`，SQLite 数据库，候选在隔离应用上启动。以下实测仅计入表列 R7 场景，现场、实体设备、Linux 和 Windows 发布候选验证及六组整站操作保留待办。

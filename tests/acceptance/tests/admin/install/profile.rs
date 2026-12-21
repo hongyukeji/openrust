@@ -210,8 +210,7 @@ pub(super) fn revoke(c: &Client, context: &Value) {
         c.write("PUT", text(&a[key]), 403, json!({"enabled":false}));
     }
     c.write("POST", "dashboard/schedule/pause", 403, json!({}));
-    c.write("POST", "logout", 204, json!({}));
-    c.deny("me", 401);
+    c.logout_and_check_previous_session();
 }
 pub(super) fn personal(c: &Client, ctx: &Value) {
     if c.host.mode.settings {

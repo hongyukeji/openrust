@@ -146,6 +146,16 @@ impl<'a> Client<'a> {
     pub fn write(&self, method: &str, path: &str, status: u16, value: Value) -> Value {
         self.call(method, path, status, value, &self.token)
     }
+    pub fn logout_and_check_previous_session(&self) {
+        let jar = self.cookies.borrow().get(&self.agent).unwrap().clone();
+        let previous = fs::read(&jar).unwrap();
+        assert!(previous.contains(&b'\t'));
+        self.write("POST", "logout", 204, json!({}));
+        self.deny("me", 401);
+        fs::write(jar, previous).unwrap();
+        self.deny("me", 401);
+    }
+
     pub fn assets(&self) {
         self.get("/up");
         let status = if self.host.mode.api { 404 } else { 200 };

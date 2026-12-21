@@ -259,6 +259,17 @@ fn initial(
         ]),
         &[2, 3],
     );
+    let saved = get(alice, &path);
+    let denied = change(aid, 1, "title", "Other author's change");
+    bob.call("PATCH", &path, denied, 404);
+    let changes = json!({
+        "versions":{aid.to_string():1},
+        "title":"",
+        "content":"This must not replace the draft"
+    });
+    let invalid = alice.envelope("PATCH", &path, changes, 422);
+    assert!(invalid["errors"]["title"].is_array());
+    assert_eq!(get(alice, &path), saved);
     alice.call("POST", &submit, version(aid, 1), 200);
     for n in [1, 2] {
         alice.call("POST", &submit, version(aid, n), 409);
