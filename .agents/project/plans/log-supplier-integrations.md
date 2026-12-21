@@ -96,7 +96,7 @@ Rust 1.94.0 冻结快照使用真实 HTTP、两个回环下游和独立 Artisan�
 | NR-05 日志 | 直接结构化渠道和堆叠渠道实测。堆叠同时写文件，缓冲区在另一请求触发后仍使用原日志的 Trace ID 与 Span ID。日志允许字段可覆盖自身活动事务的固定名称，缓冲写入不会重命名触发刷新请求的事务。 |
 | NR-06 导出 | 主动／退出刷新、采样、信号开关、配置缓存与凭据隔离。HTTP 400 不重试，429／503 重试，模拟超时保留正常业务退出码，三种信号的 OTLP 部分拒收合计为 6。实际压测产生 4,096 条日志及 4,096 个错误 Span，收件与过载丢弃计数逐项守恒。每个请求体不超过 999,999 字节。 |
 
-`tests/extensions/new_relic_acceptance.py` 运行实际 `new_relic_app`，使用 `opentelemetry-proto==1.43.0` 解码。可用 `--driver` 选择 SQLite、MySQL 或 PostgreSQL，用 `--queue` 选择 database、Redis、Beanstalkd 或 SQS。重复运行需指定独立的测试数据库或协议服务。证据在项目内 `target/tmp/new-relic-simulation/`。
+[遥测验收](../../../tests/README.md#遥测导出与凭据隔离)使用 Rust 运行实际 `new_relic_app`，通过 `opentelemetry-proto` 解码。三库用例为 sqlite、mysql 和 postgres，另有 redis、beanstalkd 与 sqs 队列。重复运行使用独立数据库或协议服务。早期 Python 对照证据位于 `target/tmp/new-relic-simulation/`。
 
 Rust 1.94.0 在 macOS ARM64 完成数据库与队列矩阵，在 Debian Bookworm ARM64 容器完成 SQLite 端到端、真实子进程和退出流程复验。两个环境各实测日志和错误 Span 分别成功接收 2,560 条、过载丢弃 1,536 条。格式、定向严格 Clippy、36 项框架 HTTP／Artisan 回归、VitePress 三语构建、12 组浏览器与导航检查通过。
 
@@ -122,4 +122,4 @@ Rust 1.94.0 在 macOS ARM64 完成数据库与队列矩阵，在 Debian Bookworm
 - 实际 HTTP 在配置、路由缓存后产生日志、请求 Span 和错误。独立 Artisan 迁移、派发和 Worker 处理 SQLite 任务，收集器解码三种信号并核对业务结果、任务耗时和日志 Trace ID。
 - 自定义 HTTPS 收集器只收到无许可证的 OTLP，通用 OTEL 请求头无法替换直连密钥。导出器未跟随测试重定向。替换信任根及使用证书不匹配的域名时，收集器均未收到 HTTP 导出请求。
 
-复验入口为 `tests/extensions/new_relic_tls_acceptance.py`。隔离容器需先将脚本列出的名称解析到回环，并提供涵盖除错误域名外各名称的证书、签发 CA 和另一信任根。脚本在 `TMPDIR` 内创建运行目录，按参数读取应用制品及证书。原有 SQLite／database 队列 OTLP 套件复验通过。冻结源码工作区格式、New Relic crate 全目标严格 Clippy、三语静态构建和两种部署路径的六项区域浏览器检查通过。应用目录、证书、容器及文档产物已清理。保留修复前后的实测日志于 `target/tmp/new-relic-tls-transport/`。本批未使用真实租户，托管摄取、配额、APM 页面和 NRQL 仍按正式环境验收。
+复验入口为 [telemetry::isolated_tls](../../../tests/README.md#遥测导出与凭据隔离)。隔离容器断开外部网络，目标域名全部指向回环地址，由 `scripts/fixtures/telemetry_tls.sh` 准备临时证书和信任根。原有 SQLite／database 队列 OTLP 套件复验通过。冻结源码工作区格式、New Relic crate 全目标严格 Clippy、三语静态构建和两种部署路径的六项区域浏览器检查通过。应用目录、证书、容器及文档产物已清理。保留修复前后的实测日志于 `target/tmp/new-relic-tls-transport/`。本批未使用真实租户，托管摄取、配额、APM 页面和 NRQL 仍按正式环境验收。

@@ -586,3 +586,10 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - `93ca7614a` 的旧对照在三组供应商载荷中遗漏 `message.id`。隔离副本先验证 UUID v7、规范文本和同批唯一性，再逐字段比较，四种配置全部通过。Rust 为所有普通消息共享该校验。阿里云查询参数 POST 允许空正文省略长度，仍校验请求路径、空正文与签名。其他调用方保留原始长度与传输编码检查。
 - macOS arm64、Rust 1.99.0、锁定依赖。同步至 `fff14b946` 后分段实测 6/6。首次完成两项 SQL 保护、MySQL 配 Redis 缓存、无 Redis 的 SQLite 数据库队列，磁盘保护中断后补跑 PostgreSQL 配数据库缓存和 SQLite 配文件缓存 2/2。真实 Artisan 和独立 Worker 分别消费数据库、Redis 队列。核对分区凭据、密文与日志、显式拒绝重试、并发重放、受理结果写入前后强杀、人工重试、状态缺失、旧副本提升和空 Redis 重放。结果不明时未追加供应商请求。协议服务仅在本机运行，未发付费短信。
 - 合入 `10a20bd18` 的后台消息派发后复验独立验收包格式、全功能全目标严格 Clippy、最低工具链全功能测试编译和根工作区 `--final-checks`。多次触及磁盘保护，守卫清理后按用例或检查步骤复跑，不把中断记录计入通过数。
+
+### 第 88 批 · 遥测导出与隔离 TLS（2026-12-21）
+
+- [telemetry](../../../tests/acceptance/tests/telemetry.rs) 与[信号、队列及 TLS 用例](../../../tests/acceptance/tests/telemetry/) 替代 `new_relic_acceptance.py` 和 `new_relic_tls_acceptance.py`。只更新独立验收包依赖。使用 [证书夹具](../../../scripts/fixtures/telemetry_tls.sh) 临时创建信任根，测试和协议解码由 Rust 负责。
+- `470eb15bf`、macOS arm64、Rust 1.99.0、锁文件。Python 六组对照通过（211.74 秒），Rust 8/8（69.21 秒，含两项 SQL 夹具保护）。覆盖 SQLite、MySQL、PostgreSQL 数据库队列和 Redis 8、Beanstalkd 1.13、ElasticMQ SQS。实际 Artisan、HTTP、Worker、调度子进程验证 W3C 父链路、异常与敏感值、出站与 SQL、Delta 指标、批次与失败路径、重试和超时，解码三种 OTLP 信号。
+- Linux arm64 Rust 1.99.0 容器禁用外部网络，域名只指回环。改用容器内 Linux 文件系统编译以排除 macOS 共享目录 E0463，检查非回环接口未启用且无外部路由。Python 和 Rust `isolated_tls` 1/1，覆盖美、欧、日、美政府区 SNI、配置缓存、凭据隔离、自有收集器、拒绝重定向及无效证书和域名。未访问线上供应商。容器与临时证书已移除。
+- 磁盘保护中断项均重跑。独立验收包格式、全功能全目标严格 Clippy、最低工具链测试编译及根工作区 `--final-checks` 通过。Cargo 清单另提示可选普通依赖 calamine 和 rustls 仅在测试使用，已确认分别由 admin_preview、telemetry 的真实运行路径消费。

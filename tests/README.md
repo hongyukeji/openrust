@@ -567,3 +567,13 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow sms-delivery --source target/tmp/sms-delivery/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test sms_delivery -- --test-threads=1 --nocapture
 ```
+
+## 遥测导出与凭据隔离
+
+在独立应用源码中运行 `telemetry`。准备隔离三库、Redis 8、ElasticMQ 以及 `TEST_BEANSTALKD` 指定的本机 Beanstalkd 程序。测试使用本地 OTLP 收集器，不需要供应商账号。
+
+```sh
+./scripts/check --workflow telemetry --source target/tmp/telemetry/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test telemetry -- --test-threads=1 --nocapture
+```
+
+TLS 专项使用独立的 Linux 容器，配备 Rust 1.99、OpenSSL 和离线 Cargo 依赖。在守卫下用 `--network none` 启动，容器内把 `otlp.nr-data.net`、`otlp.eu01.nr-data.net`、`otlp.jp.nr-data.net`、`gov-otlp.nr-data.net`、`otlp-collector.fixture.test` 和 `wrong-name.fixture.test` 全部映射到 127.0.0.1。将隔离源码挂载在容器内的 `target/tmp/src`，将 `CARGO_TARGET_DIR` 和 `TMPDIR` 分别设为同一容器内 `target/tmp/` 下的独立目录。Docker Desktop 共享目录出现 E0463 时，使用容器内的 Linux 文件系统保存编译产物。离线依赖需包含锁文件中的 Git 依赖。从容器内应用根执行 `sh scripts/fixtures/telemetry_tls.sh`。该脚本只为本次用例生成两套临时信任根及一张服务端证书，不改宿主机信任设置。
