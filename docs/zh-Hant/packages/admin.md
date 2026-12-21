@@ -676,6 +676,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 宿主編譯了 OpenTelemetry 或 [New Relic](./new-relic.md) 後，可註冊 `openrust_admin::TelemetryStatus`，並向維運帳號授予 `admin.pages.telemetry-status.view`。「遙測狀態」顯示 OpenTelemetry 是否已設定追蹤匯出及目前程序的 New Relic 出口計數。送達結果請在收集端核對。可用框架產生的回應 `X-Request-Id` 尋找追蹤中的 `openrust.request.id` 屬性。用戶端提供的請求編號保留在原請求流程中，指標維度不包含請求編號。
 
+啟用 [AI SDK](../ai/ai-sdk.md) 後，可註冊 `openrust_admin::AiProviders` 並向維運帳號授予 `admin.pages.ai-providers.view`。頁面透過宿主的 AI 管理器解析具名文字模型，啟用 Bedrock 時也會顯示對應模型。業務呼叫繼續走應用程式既有的 HTTP 或佇列入口。
+
+啟用 [AI 閘道](../ai/ai-sdk.md#model-gateway) 後，可註冊 `openrust_admin::AiGatewayStatus` 並授予 `admin.pages.ai-gateway.view`。頁面顯示模型別名和上游順序、分組限額，以及最近 20 次嘗試的狀態和 Token 用量。用量記錄、輸出配額、預算和計費按實際啟用狀態顯示。閘道設定和憑證繼續由宿主管理。
+
 啟用 Telescope、Activitylog 並設定 `TELESCOPE_ENABLED=true` 後，在稽核頁開啟「例外記錄」。讀取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。關閉收集時清單傳回 `enabled: false`。啟用收集會儲存診斷資訊，請先設定存取控制及清理週期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 依例外群組傳回篩選範圍內的次數、首末時間及最新樣本。`created_from` 和 `created_before` 使用 Unix 秒，包含起點、不含終點。以 `before` 繼續翻頁。`context.module`、`context.request_id` 和 `context.environment` 來自收集時的上下文，缺少時留空。

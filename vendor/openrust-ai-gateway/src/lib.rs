@@ -27,6 +27,7 @@ mod gemini_batch_input;
 mod invocation;
 mod localization;
 mod managed_keys;
+pub mod operations;
 mod output_quota;
 mod poll_queue;
 mod protocol;

@@ -10,6 +10,11 @@ mod routes;
 use openrust::routing::{Router, RoutingError};
 
 pub use categories::Categories;
+#[cfg(feature = "ai-gateway")]
+pub use features::runtime::ai_gateway::AiGatewayStatus;
+#[cfg(feature = "ai")]
+pub use features::runtime::ai_providers::AiProviders;
+
 use console::openapi;
 #[cfg(feature = "passport")]
 pub use features::access::passport::PassportClients;

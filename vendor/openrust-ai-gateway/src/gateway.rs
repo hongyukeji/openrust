@@ -533,6 +533,36 @@ impl Facade for Gateway {
 }
 
 impl Gateway {
+    pub(crate) fn operational_routes(&self) -> Vec<crate::operations::RouteSummary> {
+        self.models
+            .iter()
+            .map(|(name, model)| crate::operations::RouteSummary {
+                model: name.clone(),
+                targets: model
+                    .targets
+                    .iter()
+                    .map(|target| (target.provider_name.clone(), target.upstream_model.clone()))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    pub(crate) fn operational_limits(&self) -> Vec<crate::operations::GroupLimit> {
+        self.groups
+            .iter()
+            .filter_map(|(group, policy)| {
+                let quota = policy.quota;
+                let budget = policy.budget.as_ref();
+                (quota.is_some() || budget.is_some()).then(|| crate::operations::GroupLimit {
+                    group: group.clone(),
+                    daily_output_tokens: quota.map(|q| q.output_tokens_per_day),
+                    request_output_tokens: quota.map(|q| q.max_output_tokens),
+                    daily_budget: budget.map(|b| (b.currency.clone(), b.daily_limit())),
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn store_for(&self, feature: crate::storage::StorageFeature) -> Option<&UsageStore> {
         self.usage_store
             .as_ref()

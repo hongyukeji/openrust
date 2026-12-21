@@ -7170,6 +7170,8 @@ dependencies = [
  "http",
  "jiff 0.2.46",
  "openrust-activitylog",
+ "openrust-ai",
+ "openrust-ai-gateway",
  "openrust-framework",
  "openrust-horizon",
  "openrust-localization-database",

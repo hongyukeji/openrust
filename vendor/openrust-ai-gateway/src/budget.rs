@@ -64,6 +64,10 @@ pub(crate) enum BudgetScope<'a> {
 }
 
 impl Budget {
+    pub(crate) fn daily_limit(&self) -> String {
+        self.daily_limit.into()
+    }
+
     fn window(&self, scope: BudgetScope<'_>) -> (i64, String) {
         let window = now().div_euclid(DAY) * DAY;
         let (kind, name) = match scope {

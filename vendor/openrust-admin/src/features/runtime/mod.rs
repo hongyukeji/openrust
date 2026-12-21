@@ -1,3 +1,7 @@
+#[cfg(feature = "ai-gateway")]
+pub(crate) mod ai_gateway;
+#[cfg(feature = "ai")]
+pub(crate) mod ai_providers;
 #[cfg(feature = "activitylog")]
 pub(crate) mod audit;
 pub(crate) mod heartbeat;

@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R6 AI 模型、网关和 Bedrock {#ai-operations}
+
+基线 `6b22a66a1` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Laravel AI SDK](https://laravel.com/php/docs/ai-sdk) 的具名提供者、[LiteLLM 的模型别名及用量面板](https://docs.litellm.ai/docs/simple_proxy) 和 [Amazon Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html)。沿用本仓 AI Manager、网关路由与账本，各页面由宿主显式登记。后台读模型绑定、路由顺序、配置上限和最近使用状态，不主动调用供应商。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_ai -- admin_ai_reports_routes_usage_and_failures_from_existing_gateway --exact --nocapture`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各独立空库，真实双 HTTP 进程和 Artisan 迁移，Chromium 390 页面复验。网关调用本机 OpenAI 兼容协议和 AWS Bedrock Converse 的实际出站路径，持久化输入和输出 Token，另一进程可读取近期记录。上游 HTTP 400 在后台可见，正文、凭据和供应商错误细节没有回显。可见具名提供者和目标顺序，网关把请求的输出上限从 200 收敛到配置的 32，实际线协议确认。
+- 重新迁移启用预算与计费后，后台显示配置的每日上限。真实模型路径完成一笔夹具账单，`artisan ai:gateway:usage:list --billing --limit=1` 读取到结算记录。网关关闭时状态明确，模型代理路由返回 404。启用网关但关闭用量时不读取最近记录。原有两个登录会话跨进程撤销页面权限后均收到 403。日志 `ai305d.log`、`ai305-mysql.log`、`ai305-postgres.log`，均退出 0。本批局限于本机协议夹具，未向真实账号产生模型调用或费用。
+- 验收包严格 Clippy、默认关闭和仅 AI／网关编译、全仓格式与严格 Clippy、三语站点和 390、1440 宽双基址浏览器验收退出 0。见 `check305.log`、`strict305.log`、`docs305.log`。外部模型账号、发布与生产吞吐另行验收。
+
 ## 2026-12-22 R6 论坛后台文本审核 {#forum-screening-current}
 
 基线 `5f1e56b22` 加本批，macOS ARM，隔离源码 `target/tmp/admin-relations/host296`。与 CMS 的论坛发布与时间投影联验。使用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- <driver> --exact --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 1/1。见 `forum304-{sqlite,mysql,postgres}.log`。实际后台审核、视图、数据库队列、独立 Worker 及本机内容审核协议夹具共同验证部分回执、重复和迟到回执、内容修订后的审核以及人工批准和拒绝。旧批次不得提交部分决定，发布时刻也不会残留。中断、过期、原批次显式重试及只产生一次回执通过。配置缺失时入口返回可识别错误，仍可人工审核。窄屏浏览器、内容授权与撤权证据见同一日志。本批未调用真实审核服务。三语 CMS、论坛流程及严格检查的入口见 [CMS 组合装配](cms.md#public-sources)。
@@ -3530,9 +3538,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.28 | telescope 后台接入 | 功能通过 | [Telescope 异常及堆栈脱敏、独立进程撤权与关闭](#runtime-diagnostics)。 |
 | ADM-ADAPTER.29 | opentelemetry 后台接入 | 功能通过 | [OpenTelemetry 真实 OTLP 追踪、后台请求关联及关闭](#telemetry-status)。 |
 | ADM-ADAPTER.30 | new-relic 后台接入 | 功能通过 | [New Relic 出口计数、实际指标及收集失败](#telemetry-status)。 |
-| ADM-ADAPTER.31 | ai 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
-| ADM-ADAPTER.32 | ai-gateway 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
-| ADM-ADAPTER.33 | bedrock 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
+| ADM-ADAPTER.31 | ai 后台接入 | 功能通过 | [宿主具名 AI 模型、权限及实际调用](#ai-operations)。 |
+| ADM-ADAPTER.32 | ai-gateway 后台接入 | 功能通过 | [实际网关路由、用量、限制、结算和错误](#ai-operations)。 |
+| ADM-ADAPTER.33 | bedrock 后台接入 | 功能通过 | [Bedrock Converse、本机协议与真实 Token 字段](#ai-operations)。 |
 | ADM-ADAPTER.34 | content-moderation 后台接入 | 功能通过 | [论坛后台文本审核、竞态、撤权和独立 Worker](#forum-screening-current)。 |
 | ADM-ADAPTER.35 | webhook-client 后台接入 | 待验 | 待验 X T06、J02、M03、管理接收与发送端点、验签结果、交付历史、失败重投。重放不得重复处理业务 |
 | ADM-ADAPTER.36 | webhook-server 后台接入 | 待验 | 待验 X T06、J02、M03、管理接收与发送端点、验签结果、交付历史、失败重投。重放不得重复处理业务 |

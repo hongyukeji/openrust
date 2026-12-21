@@ -409,6 +409,20 @@ pub(crate) struct UsageRecord {
     resource_usage: Option<serde_json::Value>,
 }
 
+impl UsageRecord {
+    pub(crate) fn operational_summary(self) -> crate::operations::AttemptSummary {
+        crate::operations::AttemptSummary {
+            request_id: self.request_id,
+            provider: self.provider,
+            model: self.model,
+            outcome: self.outcome,
+            status: self.status,
+            input_tokens: self.input_tokens,
+            output_tokens: self.output_tokens,
+        }
+    }
+}
+
 impl UsageStore {
     pub(crate) async fn pull_openai_cost_report(
         &self,
