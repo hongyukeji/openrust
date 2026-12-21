@@ -79,7 +79,9 @@ function BrandMark(){
     return root.dataset.logo&&!failed?<img className="brand-image" alt="" style={{width:34,height:34,objectFit:'contain'}} src={root.dataset.logo} onError={()=>setFailed(true)}/>:<Mark/>
 }
 const tab = '@'+new URLSearchParams(location.search).get('tab')
-const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
+const routeResource = root.dataset.resource!
+// 编号页统一交给目录校验。未知编号也要保留，才能显示拒绝访问。
+const initialResource = ((!routeResource&&tab.startsWith('@page-')) || panels[tab]===routeResource) ? tab : routeResource
 type KeyRoutes={options:string;submit:string}
 type HostMethods={forgot_password?:string;two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];login_captcha?:boolean;code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }

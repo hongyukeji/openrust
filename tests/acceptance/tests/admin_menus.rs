@@ -121,3 +121,33 @@ fn menu_links_follow_the_host_and_current_permissions() {
     assert_eq!(stored().len(), 2);
     println!("{driver} 菜单保留、重装和会话撤权通过");
 }
+
+#[test]
+fn catalog_bookmarks_require_visible_authorized_pages() {
+    let source = source();
+    let binary = build(&source, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-catalog");
+    let root = scratch.path();
+    let db = db::Database::new("sqlite", root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd
+    };
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let server = http::Server::launch(&mut app());
+    let check = |membership| {
+        let mut browser = Command::new("node");
+        browser
+            .current_dir(&source)
+            .arg("tests/admin/catalog.mjs")
+            .arg(format!("http://{}", server.address))
+            .arg(membership);
+        assert!(run(&mut browser, 90).success());
+    };
+    check("allowed");
+    db.fixture_write("DELETE FROM admin_role_permissions WHERE ability='admin.users.manage'");
+    check("revoked");
+}

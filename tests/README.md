@@ -61,6 +61,8 @@
 
 `admin_menus` 在独立站点执行迁移、授权和配置缓存，使用真实浏览器调整菜单并在本地应答外链。默认使用临时 SQLite。将 `python3 -B scripts/fixtures/mysql_acceptance.py --` 或 `python3 -B scripts/fixtures/postgres_acceptance.py --` 放在守卫与 Cargo 之间，单独运行 `--test admin_menus` 可复验两种服务器数据库。测试检查菜单排序、移除、重新添加、旧快照和当前会话撤权。
 
+单独运行 `--test admin_menus` 并使用测试参数 `-- catalog_bookmarks_require_visible_authorized_pages --exact`，可定向验证未知编号、有效书签和撤权后的浏览器提示及 API 403。该用例固定使用独立 SQLite。
+
 `admin_profile` 使用独立源码副本临时装配 Fortify 的用户套件和纯 API 后台，验证未授权、宿主只读、修改邮箱和重新验证。测试复用套件的 SQLite、实际 HTTP 与内存邮件，`admin/profile.fixture.rs` 只追加到该副本的 `starter_ui`，不改变宿主依赖。先准备好依赖缓存，再执行以下命令。
 
 ```sh

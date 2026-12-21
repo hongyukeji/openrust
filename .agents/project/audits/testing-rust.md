@@ -663,6 +663,15 @@ recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
 - **95** 旧脚本用 `--all`，新入口用 `TEST_EXTENSIONS=all` 和 `--test extension_management`。分组可用逗号分隔扩展名。核对隔离数据库和 Redis 夹具，避免访问业务服务。
 - **每批** 对独立清单做格式检查、全目标全功能严格 Clippy 和最低工具链全功能测试编译，实际运行受影响目标及新旧对照。最终在同一源码上执行守卫 `--final-checks`，按批记录失败、未验项和通过证据。
 
+<a id="testing-rust-admin-catalog-bookmarks"></a>
+### Admin 编号页拒绝访问回归
+
+- 恢复后的测试结构核对了 Laravel Rust v0.3.0 的 Cargo 特性测试、隔离应用与数据库、可观察的 HTTP 成败路径和服务矩阵。本专项另外保留原有 Artisan、Worker 与 Chromium 的进程级边界。[应用测试指南](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/.agents/skills/testing-laravel-rust-apps/SKILL.md) · [框架测试文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/testing.md) · [框架验收工作流](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/.github/workflows/ci.yml)
+- 前端曾在检查目录权限前丢弃未知编号，将 `/admin?tab=page-Z99` 渲染成首页。修复后，后台根路径将编号页交给现有目录权限检查，可打开的书签继续跳转到获准页面。未知编号和撤权后的编号显示 `Access denied`，不会渲染首页、受限页面或预留内容。
+- Windows x64、Rust 1.99.0、Chromium 161.0.8219.4、临时 SQLite。`e22f260ca` 的内嵌资源用同一 Cargo 回归复现拒绝提示超时。基于 `148de8c8a` 重新生成并内嵌资源后，守卫下的 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_menus -- catalog_bookmarks_require_visible_authorized_pages --exact --nocapture` 通过 1 项，叠加 `846aa4033` 后复跑通过（98.44 秒）。回归另核对允许访问的 `page-U01` 和授权撤销后浏览器拒绝、直接 API 403。发布路径覆盖内嵌资源的方式也通过同一浏览器断言。
+- 在真实 Admin 宿主上发布基于 `16fdfd568` 重新生成的资源。响应字节与发布制品一致，Chromium 复跑未知编号拒绝、有效编号可访问、撤权拒绝及 API 403，外层守卫退出 0。
+- 第 93 批原 `tests/admin/install.py --binary <制品> --browser` 在同一修复上的 Admin 单独启用组合通过，`846aa4033` 上复跑退出 0（499.48 秒）。隔离对照沿用已核对的菜单分组修正，原拒绝提示和无越权内容断言均执行。其余安装场景和对照继续验收，原 Python 入口保留。
+
 <a id="testing-rust-admin-database-queue"></a>
 ### Admin 数据库队列重试时限
 
