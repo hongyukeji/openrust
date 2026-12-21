@@ -102,6 +102,8 @@ impl ArtisanCommand for Export {
                 announcements::describe(&mut document["paths"]);
                 message_templates::describe(&mut document["paths"]);
                 deliveries::describe(&mut document["paths"]);
+                #[cfg(feature = "excel")]
+                transfers::history(&mut document["paths"]);
                 organization::describe(&mut document);
                 dictionaries::describe(&mut document);
                 inbox::describe(&mut document["paths"]);
@@ -790,6 +792,9 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
                     .collect::<Vec<_>>()
             );
             op["responses"]["200"]["content"] = file_content.clone();
+            if !bearer {
+                transfers::exports::<R>(paths, &op, &record);
+            }
             paths[format!("{path}/export")]["post"] = op;
         }
         if R::IMPORT && !R::form().is_empty() {

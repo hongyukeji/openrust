@@ -1036,6 +1036,8 @@ struct Entry {
     writable: bool,
     export: bool,
     import: bool,
+    #[cfg(feature = "excel")]
+    queued_import: bool,
     actions: &'static [Action],
 }
 
@@ -1438,6 +1440,7 @@ pub fn valid_path(path: &str) -> bool {
                 | "roles"
                 | "settings"
                 | "permissions"
+                | "transfers"
                 | "team-tasks"
                 | "announcements"
                 | "message-templates"
@@ -1770,6 +1773,8 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         writable: !form.is_empty(),
         export: cfg!(feature = "excel") && R::EXPORT,
         import: cfg!(feature = "excel") && R::IMPORT && !form.is_empty(),
+        #[cfg(feature = "excel")]
+        queued_import: R::QUEUED_IMPORT,
         actions: R::ACTIONS,
     };
     let gates = App::get_container()?.make::<openrust::auth::access::GateRegistry>()?;
@@ -1800,6 +1805,10 @@ fn resource_routes<R: Resource>(
     let name = |op: &str| format!("{prefix}.{}.{op}", R::PATH);
     router.group_with(group, |router| {
         #[cfg(feature = "excel")]
+        if !bearer && (R::QUEUED_IMPORT || R::EXPORT) {
+            excel::transfers::register::<R>(router)?;
+        }
+        #[cfg(feature = "excel")]
         if R::EXPORT {
             router
                 .post(&format!("{path}/export"), excel::export::<R>)
@@ -1809,9 +1818,6 @@ fn resource_routes<R: Resource>(
         }
         #[cfg(feature = "excel")]
         if R::IMPORT && !form.is_empty() {
-            if !bearer && R::QUEUED_IMPORT {
-                excel::transfers::register::<R>(router)?;
-            }
             router
                 .post(&format!("{path}/import"), excel::import::<R>)
                 .name(&name("import"))
@@ -2229,6 +2235,11 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .allows(&format!("{}.view_any", R::ABILITY), &[])
                 .await?
             && gate.allows(&format!("{}.import", R::ABILITY), &[]).await?;
+        let queued_export = session
+            && cfg!(feature = "excel")
+            && R::EXPORT
+            && actions.contains(&"export")
+            && actions::queued::queue_identity(request).is_ok();
         let queued_import = import_history
             && actions.contains(&"import")
             && actions::queued::queue_identity(request).is_ok();
@@ -2285,7 +2296,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 "create_layout":R::CREATE_LAYOUT,"edit_layout":R::EDIT_LAYOUT,
                 "grid":access.readable(R::grid()).iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":detail,"detail_sections":detail_sections,
-                "autosave":autosave,"inline_edit":inline_edit,"queued_import":queued_import,"import_history":import_history,
+                "autosave":autosave,"inline_edit":inline_edit,"queued_import":queued_import,"queued_export":queued_export,"import_history":import_history,
                 "writable":writable,"searchable":R::SEARCH.iter().any(|name|!access.hidden.contains(name)),"custom":custom,
                 "search_columns":R::SEARCH.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>(),
                 "range_filters":R::RANGE_FILTERS.iter().copied().filter(|name|!access.hidden.contains(name)).collect::<Vec<_>>()

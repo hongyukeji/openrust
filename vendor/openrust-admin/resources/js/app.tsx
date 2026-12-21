@@ -1,7 +1,7 @@
 import {useAutosave} from './autosave'
 import {DetailSections,FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
 import { persistPages, restorePages } from './tab-state'
-import { ImportHistory, transferText } from './transfers'
+import { ImportHistory, Transfers, transferText } from './transfers'
 import { SavedFilters, columnMatch, matchAll, matchAny } from './filters'
 import {TwoFactor, type FactorRoutes} from './two-factor'
 import { MenuEditor } from './menu-editor'
@@ -48,6 +48,7 @@ type Schema = {
     autosave?:string[]
     queued_import?:boolean
     import_history?:boolean
+    queued_export?:boolean
     sections?:FormSection[]
     detail_sections?:FormSection[]
     create_layout?:FormLayout
@@ -715,13 +716,16 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
         } catch(error) {message.error((error as Error).message)}
         finally {setSaving(false)}
     }
-    async function exportSheet(format: "xlsx"|"csv") {
+    async function exportSheet(format: "xlsx"|"csv",queued=false) {
         if (exportQuery === undefined) return
         setSaving(true)
         try {
             const query=new URLSearchParams(exportQuery)
             query.set('format',format)
-            await downloadSheet(`${resource}/export?${query}`,resource)
+            if(queued){
+                await request(`${resource}/export/queue?${query}`,'POST')
+                message.success(transferText.submitted)
+            }else await downloadSheet(`${resource}/export?${query}`,resource)
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
@@ -1037,6 +1041,9 @@ function ResourceTable({ schema,user,title,refreshSchema }: { schema: Schema;use
                 can('export') && <Space.Compact key="export">
                     <Button icon={<DownloadOutlined aria-hidden/>} disabled={saving || exportQuery === undefined} onClick={()=>exportSheet('xlsx')}>{sheetText.download}</Button>
                     <Button aria-label={sheetText.csv} title={sheetText.csv} disabled={saving || exportQuery === undefined} onClick={()=>exportSheet('csv')}>CSV</Button>
+                </Space.Compact>,
+                !trashed&&schema.queued_export&&<Space.Compact key="background">
+                    {(['xlsx','csv'] as const).map(fmt=><Button key={fmt} disabled={saving||exportQuery===undefined} onClick={()=>exportSheet(fmt,true)}>{transferText.queue} {fmt.toUpperCase()}</Button>)}
                 </Space.Compact>,
                 !trashed&&schema.import_history&&<Button key="imports" onClick={()=>setShowImports(true)}>{transferText.history}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx,.csv" onChange={e => {
@@ -2851,6 +2858,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
             <PendingForms.Provider value={pending}>
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
             {error ? <ReadFailure area={nav.consoleLabel} error={error} retry={()=>setRevision(n=>n+1)}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === 'transfers' && abilities ? <Transfers request={request} status={batchStatus} save={downloadSheet}/> :
                 resource === 'send-message' && abilities ? abilities.includes('admin.messages.dispatch') ? <SendMessage request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'deliveries' && abilities ? abilities.includes('admin.messages.dispatch') ? <Deliveries request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'message-templates' && abilities ? abilities.includes('admin.messages.manage') ? <MessageTemplates request={request} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

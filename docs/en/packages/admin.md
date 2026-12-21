@@ -626,6 +626,12 @@ A worker can reserve the job up to three times. If it exits unexpectedly, the qu
 
 Success removes the source file. Failed imports retain it for up to 24 hours from the original submission. Retries do not extend the deadline. Schedule `./artisan admin:transfers:prune` to delete expired files while retaining receipts. Custom resources must enable both `IMPORT` and `QUEUED_IMPORT`, use the same database connection as receipts and exclude password fields from the form.
 
+### Queue an export and download the result
+
+Filter the resource list, choose **Queue export CSV** or **Queue export XLSX**, then open **Imports & exports**. Filter your own authorized tasks by resource path, direction, status and submission time. You can cancel queued tasks or retry failures before expiry. Run a queue worker and give all application replicas and workers access to the same private storage.
+
+For example, send `POST /blog-articles/export/queue?format=csv&search=Alpha`, find the receipt with `GET /transfers?resource=blog-articles&direction=export`, then download with `POST /blog-articles/exports/{id}/download`. Each page lists up to 25 receipts. Pass the last ID as `before` for the next page. The worker exports up to 1,000 rows using current data and permissions. Execution and download both require list and export permissions. If visible columns or filtered results change, download returns 409. Submit a new export. Results expire 24 hours after submission and return 410 thereafter. The pruning command removes expired files and keeps completed receipts.
+
 Build with `admin,blog,forum`, run `./artisan migrate`, and grant `blog.article.view_any` plus `blog.article.export` or `forum.topic.view_any` plus `forum.topic.export`. Existing administrators can refresh their grants with `./artisan admin:user 1` (replace `1` with the administrator ID). Choose **Export Excel** on the draft or topic list, or send a CSRF-protected `POST /blog-articles/export` or `POST /forum-topics/export` with the list query string. Each download checks the current author and read scope again. The workbook contains only grid columns, excluding body text and author IDs. Export does not enable import.
 
 Both Admin modes include Excel. Add `const EXPORT: bool = true;` or `const IMPORT: bool = true;` to the resource’s `impl Resource` as needed. Rebuild and grant the corresponding permissions. Send a CSRF token with both requests.

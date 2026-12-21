@@ -25,6 +25,8 @@ impl Migration for Definition {
                     table.string("disk", 64);
                     table.string("file_key", 40).nullable();
                     table.string("checksum", 64);
+                    table.long_text("criteria").nullable();
+                    table.string("projection", 64).nullable();
                     table.string("batch_id", 64).nullable();
                     table.big_integer("attempt").default(1_i64);
                     table.big_integer("total");
@@ -32,6 +34,7 @@ impl Migration for Definition {
                     table.big_integer("expires_at");
                     table.index(&["owner_id", "resource", "id"], None);
                     table.index(&["expires_at", "id"], None);
+                    table.index(&["owner_id", "direction", "status", "created_at"], None);
                 })
                 .await
         })

@@ -29,6 +29,11 @@ pub(crate) fn api(router: &mut Router) -> Result<(), RoutingError> {
         scopes::routes(router);
         inspection::routes(router);
         catalog::routes(router);
+        #[cfg(feature = "excel")]
+        router
+            .get("/transfers", crate::resources::excel::transfers::history)
+            .name("admin.api.transfers.index")
+            .can("admin.access", &[]);
         dictionaries::routes(router);
         media_folders::routes(router);
         media::routes(router);

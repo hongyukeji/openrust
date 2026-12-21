@@ -1167,9 +1167,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-S15.08 | 保留文件重试及过期 | P1 | 功能通过 | S15 07.03 | R5 | ADM-S15.06 | B01、B07、M04 | `resources/excel.rs` | 操作员 |
 | ADM-S15.09 | 重复投递保护 | P1 | 功能通过 | S15 07.03 | R5 | ADM-S15.06 | B01、B07、M04 | `resources/excel.rs` | 操作员 |
 | ADM-S15.10 | 数据库队列中断后恢复 | P1 | 功能通过 | S15 07.03 | R5 | ADM-S15.06 | B01、B07、M04 | `resources/excel.rs` | 操作员 |
-| ADM-S15.11 | 后台导出 | P1 | 待开发 | S15 07.03 | R5 | ADM-MODULE.01 | B01、B07、M04 | `resources/excel.rs` | 操作员 |
-| ADM-S15.12 | 结果下载与撤权 | P1 | 待开发 | S15 07.03 | R5 | ADM-S15.11 | B01、B07、M04 | `resources/excel.rs` | 操作员 |
-| ADM-S15.13 | 全局记录筛选 | P1 | 待开发 | S15 07.03 | R5 | ADM-MODULE.01 | B01、B07、M04 | `resources/excel.rs` | 操作员 |
+| ADM-S15.11 | 后台导出 | P1 | 功能通过 | S15 07.03 | R5 | ADM-MODULE.01 | B01、B07、M04 | `resources/excel/transfers.rs` | 操作员 |
+| ADM-S15.12 | 结果下载与撤权 | P1 | 功能通过 | S15 07.03 | R5 | ADM-S15.11 | B01、B07、M04 | `resources/excel/transfers.rs` | 操作员 |
+| ADM-S15.13 | 全局记录筛选 | P1 | 功能通过 | S15 07.03 | R5 | ADM-MODULE.01 | B01、B07、M04 | `resources/excel/transfers.rs` | 操作员 |
 
 ### J01 06.03 · 登录日志 {#adm-j01-01}
 

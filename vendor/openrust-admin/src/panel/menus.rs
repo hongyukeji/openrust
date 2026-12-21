@@ -425,6 +425,7 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                         | "message-templates"
                         | "send-message"
                         | "deliveries"
+                        | "transfers"
                 )
         }) {
             catalog::entries(request).await?

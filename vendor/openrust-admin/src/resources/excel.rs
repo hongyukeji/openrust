@@ -45,27 +45,37 @@ pub(super) fn export<R: Resource>(
     Box::pin(async move {
         let user = actor(request).await?;
         let access = super::FieldAccess::for_request::<R>(request, false).await?;
-        let fields = access.readable(R::grid());
         let params = request.query(None)?.unwrap_or_default();
-        let csv = csv_format(&params)?;
-        let query = listing::<R>(
-            super::scoped::<R>(&user, Operation::Index)?,
-            &params,
-            &fields,
-            &user,
-            &access,
-        )?;
-        let rows = query
-            .select(crate::relation::columns::<R>(&fields))
-            .limit(EXPORT_LIMIT + 1)
-            .get_rows()
-            .await?;
-        if rows.len() > EXPORT_LIMIT as usize {
-            return Err(openrust::abort_with(422, "导出最多支持 1000 行，请先筛选记录").into());
-        }
-        let records = crate::relation::project::<R>(&user, rows, &fields).await?;
+        let (fields, records, csv) = project_export::<R>(&user, &params, &access).await?;
         render(R::PATH, fields, records, csv).await
     })
+}
+
+// 同步导出、队列执行和下载前的权限复核使用相同筛选、可见列与关系投影。
+async fn project_export<R: Resource>(
+    user: &Value,
+    params: &Value,
+    access: &super::FieldAccess,
+) -> Result<(Vec<&'static Field>, Vec<Value>, bool), HttpError> {
+    let fields = access.readable(R::grid());
+    let csv = csv_format(params)?;
+    let query = listing::<R>(
+        super::scoped::<R>(user, Operation::Index)?,
+        params,
+        &fields,
+        user,
+        access,
+    )?;
+    let rows = query
+        .select(crate::relation::columns::<R>(&fields))
+        .limit(EXPORT_LIMIT + 1)
+        .get_rows()
+        .await?;
+    if rows.len() > EXPORT_LIMIT as usize {
+        return Err(openrust::abort_with(422, "导出最多支持 1000 行，请先筛选记录").into());
+    }
+    let records = crate::relation::project::<R>(user, rows, &fields).await?;
+    Ok((fields, records, csv))
 }
 
 fn csv_format(params: &Value) -> Result<bool, HttpError> {
@@ -101,20 +111,42 @@ async fn render(
     records: Vec<Value>,
     csv: bool,
 ) -> Result<Response, HttpError> {
-    if csv {
-        let bytes = tokio::task::spawn_blocking(move || delimited::encode(fields, records))
-            .await
-            .map_err(|_| openrust::abort(500))?
-            .ok_or_else(|| openrust::abort(422))?;
-        return Ok(Response::new(bytes)
-            .with_header("content-type", "text/csv; charset=utf-8")
-            .with_header(
-                "content-disposition",
-                format!("attachment; filename=\"{}.csv\"", name),
-            )
-            .with_header("cache-control", "private, no-store"));
-    }
-    download(name, fields, records).await
+    Ok(attachment(name, encode(fields, records, csv).await?, csv))
+}
+
+async fn encode(
+    fields: Vec<&'static Field>,
+    records: Vec<Value>,
+    csv: bool,
+) -> Result<Vec<u8>, HttpError> {
+    tokio::task::spawn_blocking(move || {
+        if csv {
+            delimited::encode(fields, records)
+        } else {
+            workbook(fields, records).ok()
+        }
+    })
+    .await
+    .map_err(|_| openrust::abort(500))?
+    .ok_or_else(|| openrust::abort(422).into())
+}
+
+fn attachment(name: &str, bytes: Vec<u8>, csv: bool) -> Response {
+    let (ext, mime) = if csv {
+        ("csv", "text/csv; charset=utf-8")
+    } else {
+        (
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    };
+    Response::new(bytes)
+        .with_header("content-type", mime)
+        .with_header(
+            "content-disposition",
+            format!("attachment; filename=\"{name}.{ext}\""),
+        )
+        .with_header("cache-control", "private, no-store")
 }
 
 pub async fn download(
@@ -122,20 +154,7 @@ pub async fn download(
     fields: Vec<&'static Field>,
     records: Vec<Value>,
 ) -> Result<Response, HttpError> {
-    let data = tokio::task::spawn_blocking(move || workbook(fields, records))
-        .await
-        .map_err(|_| openrust::abort(500))?
-        .map_err(|_| openrust::abort(422))?;
-    Ok(Response::new(data)
-        .with_header(
-            "content-type",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
-        .with_header(
-            "content-disposition",
-            format!("attachment; filename=\"{name}.xlsx\""),
-        )
-        .with_header("cache-control", "private, no-store"))
+    render(name, fields, records, false).await
 }
 
 // 在解析共享字符串和工作表前，校验实际解压字节数。

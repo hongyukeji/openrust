@@ -626,6 +626,12 @@ const TREE: Option<openrust_admin::Tree> =
 
 成功後刪除來源檔案。失敗的檔案自首次提交起可保留 24 小時，重試不延長期限。定時執行 `./artisan admin:transfers:prune` 清除過期檔案並保留回執。自訂資源需同時將 `IMPORT` 和 `QUEUED_IMPORT` 設為 `true`，使用與回執相同的資料庫連線，表單不可包含密碼欄位。
 
+### 背景匯出與下載結果
+
+在資源列表篩選後選擇背景匯出 CSV 或 XLSX，再開啟「匯入匯出任務」。這裡僅顯示本人仍有權限檢視的任務，可依資源路徑、方向、狀態和提交時間篩選。等待中的任務可以取消，失敗後可在保留期內重試。請啟動佇列 Worker，並讓所有應用程式副本與 Worker 存取同一私有儲存空間。
+
+例如，請求 `POST /blog-articles/export/queue?format=csv&search=Alpha`，從 `GET /transfers?resource=blog-articles&direction=export` 取得回執，再透過 `POST /blog-articles/exports/{id}/download` 下載。每頁最多 25 筆，下一頁用 `before` 指定上一頁最後一個 ID。Worker 依執行時的資料與權限匯出，最多 1000 列。執行與下載均需列表與匯出權限。下載時重新核對可見欄位與篩選結果，變動時回傳 409，請重新匯出。結果自提交起保留 24 小時，逾期回傳 410。清理命令也會刪除過期結果，已完成的回執仍保留。
+
 使用 `admin,blog,forum` 建置並執行 `./artisan migrate`。部落格需同時授予 `blog.article.view_any` 和 `blog.article.export`，論壇需同時授予 `forum.topic.view_any` 和 `forum.topic.export`。既有管理員可用 `./artisan admin:user 1` 同步權限（將 `1` 換成管理員編號）。在草稿或主題清單按「匯出 Excel」，或攜帶 CSRF 權杖和清單查詢參數請求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下載重新核對作者和讀取範圍。活頁簿只含清單欄位，不包含正文和作者編號。啟用匯出不會開放匯入。
 
 完整和純 API 安裝均已包含 Excel。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。

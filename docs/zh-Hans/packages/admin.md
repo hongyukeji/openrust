@@ -626,6 +626,12 @@ const TREE: Option<openrust_admin::Tree> =
 
 成功后删除源文件。失败的文件自首次提交起可保留 24 小时，重试不延长时限。定时执行 `./artisan admin:transfers:prune` 清除到期文件，保留回执。自定义资源要同时设置 `IMPORT` 和 `QUEUED_IMPORT` 为 `true`，使用与回执相同的数据库连接，表单中不可包含密码字段。
 
+### 后台导出与结果下载
+
+在资源列表筛选后选择「后台导出 CSV」或「后台导出 XLSX」，再打开「导入导出任务」。这里仅显示本人仍有权限查看的任务，可按资源路径、方向、状态和提交时间筛选。等待中的任务可以取消，失败后可在保留期内重试。请启动队列 Worker，并让所有应用副本与 Worker 访问同一私有存储。
+
+例如，请求 `POST /blog-articles/export/queue?format=csv&search=Alpha`，从 `GET /transfers?resource=blog-articles&direction=export` 获取回执，再通过 `POST /blog-articles/exports/{id}/download` 下载。每页最多 25 条，下一页用 `before` 指定上一页最后一个 ID。Worker 按执行时的数据和权限导出，最多 1000 行。执行与下载均需列表及导出权限。下载时重新核对可见列和筛选结果，变化时返回 409，请重新导出。结果自提交起保留 24 小时，过期返回 410。清理命令也会删除过期结果，已完成的回执仍保留。
+
 使用 `admin,blog,forum` 构建并执行 `./artisan migrate`。博客需同时授予 `blog.article.view_any` 和 `blog.article.export`，论坛需同时授予 `forum.topic.view_any` 和 `forum.topic.export`。已有管理员可用 `./artisan admin:user 1` 同步权限（将 `1` 换成管理员编号）。在草稿或主题列表点击“导出 Excel”，或携带 CSRF 令牌和列表查询参数请求 `POST /blog-articles/export`、`POST /forum-topics/export`。每次下载重新核验作者和读取范围。工作簿只含列表列，不包含正文和作者编号。开启导出不会开放导入。
 
 完整和纯 API 安装均已包含 Excel。在资源的 `impl Resource` 中按需加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新编译并授予对应权限。两个接口均需发送 CSRF 令牌。

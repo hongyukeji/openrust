@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 后台导出与任务中心 {#queued-exports}
+
+基线 `bd1765bd7` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-S15.11～13。参考 [Filament 导出](https://filamentphp.com/docs/4.x/actions/export)和 [Laravel Excel 多机队列](https://docs.laravel-excel.com/3.1/exports/queued.html)的队列与共享文件做法。复用本仓 Queue、Bus、私有盘、资源列表投影和原导入回执，未新增依赖和表。按发布前基线修改原迁移。导出同样最多 1000 行。多机须共享私有存储和应用密钥。
+- 在隔离源运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- queued_exports_recheck_permissions_and_projection_before_download delivery_workers_keep_the_audience_and_version_and_retry_only_failures --exact --test-threads=1 --nocapture`。SQLite 一次运行两例，MySQL 与 PostgreSQL 分别逐例用 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 包裹，SQLite 直接运行。初次 HTTP 内置队列运行器抢先消费。夹具用 `APP_DISABLED_RUNNERS=queue,schedule` 禁止后台抢跑，两次迁移后使用双 HTTP 副本与独立数据库 Worker。三库每库 2/2，退出 0。首次合用临时 MySQL 数据库触发测试账号冲突，改为每例单独夹具。见 `finalsmall259.log`、`{export,dispatch}259-{mysql,postgres}.log`。
+- 1280 桌面新增 Alpha、Beta，筛选导出 CSV。390 手机跨副本按方向、资源、状态、时间查本人记录，排队中 409，取消论坛 XLSX 后仍有两条待领取任务。独立 Worker 清空队列，只生成 Alpha 一条。撤销导出权限后下载 403 且跨资源历史不再显示，恢复后能下载原件，文章变化后 409。执行前撤权转失败，恢复授权后重试，重复重试 409。手机取得 XLSX 工作表。过期 410，`admin:transfers:prune` 清除两份文件，三条回执保留。核对实际 `admin:openapi` 的路由、权限与筛选，检查非法参数 422。未验跨主机、对象存储及真实供应商。
+- 在上述源码补加同角色另一管理员对照后，三库分别重跑导出用例，历史空列表、下载、取消、重试均拒绝跨账号访问（404）。见 `owners259*.log`。SQLite `--test admin_reviews -- --nocapture` 的导入、重试与回执回归 1/1。上述命令退出 0。
+- 前端构建 `ui259.log`，三语文档与两档视口、根路径与子路径导航及各 7239 个链接 `docs259.log`。嵌套验收工程格式与严格 Clippy `nested-merged259.log`、全仓 `--final-checks` `strict259.log`、关闭默认能力 `cargo check --locked -p openrust-admin --no-default-features` `regfinal259.log` 均退出 0。磁盘守卫曾退出 75，自动清理后重跑。`CARGO_INCREMENTAL=0` 用于空间受限的整套菜单回归、预构建及合入遥测测试后的定向复验。`admin_links` 的 `resource_links_respect_identity_and_current_permissions` 两档视口各 50 页、深链接和 18 种登录语言通过（`links259.log`）。上述回归在 `470eb15bf` 加本批执行。并行 `bd1765bd7` 仅修改独立验收清单和遥测相关文件，刷新源码后复跑 MySQL、PostgreSQL 导出与 26 个验收目标的格式和严格 Clippy，退出 0（`verify259-{mysql,postgres}.log`、`nested-telemetry259.log`）。
+
 ## 2026-12-21 R5 消息派发和投递记录 {#message-delivery}
 
 基线 `fff14b946` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3021,9 +3031,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-S15.08 | 保留文件重试及过期 | 功能通过 | [`fc4b1af1d` 实测](#sheet-worker) |
 | ADM-S15.09 | 重复投递保护 | 功能通过 | [`fc4b1af1d` 实测](#sheet-worker) |
 | ADM-S15.10 | 数据库队列中断后恢复 | 功能通过 | [`9bc3fe6dd` 实测](#sheet-reserve) |
-| ADM-S15.11 | 后台导出 | 待开发 | 待实现后验证。 |
-| ADM-S15.12 | 结果下载与撤权 | 待开发 | 待实现后验证。 |
-| ADM-S15.13 | 全局记录筛选 | 待开发 | 待实现后验证。 |
+| ADM-S15.11 | 后台导出 | 功能通过 | [`bd1765bd7` 实测](#queued-exports) |
+| ADM-S15.12 | 结果下载与撤权 | 功能通过 | [`bd1765bd7` 实测](#queued-exports) |
+| ADM-S15.13 | 全局记录筛选 | 功能通过 | [`bd1765bd7` 实测](#queued-exports) |
 
 ### [J01 06.03 · 登录日志](../plans/admin.md#adm-j01-01)
 

@@ -5,7 +5,7 @@ use openrust::{
 };
 
 pub(super) async fn dispatch<R: Resource>(work: &Work) -> Result<String, HttpError> {
-    let payload = Payload::new(handler::<R>(), work)
+    let payload = Payload::new(handler::<R>(work.export), work)
         .map_err(queued::unavailable)?
         .with_options(JobOptions {
             // 进程退出后允许重新领取并核对回执。处理器返回的业务错误仍立即失败。
@@ -17,7 +17,7 @@ pub(super) async fn dispatch<R: Resource>(work: &Work) -> Result<String, HttpErr
         .name(work.name::<R>())
         .track_members()
         .allow_failures()
-        .finally(handler::<R>())
+        .finally(handler::<R>(work.export))
         .dispatch()
         .await
         .map_err(queued::unavailable)?;
@@ -48,6 +48,7 @@ pub(super) fn finished<'a, R: Resource>(
             attempt: next()?,
             transfer: next()?,
             actor: next()?,
+            export: ids.next() == Some("export"),
         };
         if batch.name != work.name::<R>() {
             return Err(QueueError::InvalidPayload);
@@ -91,7 +92,7 @@ impl<R: Resource> JobHandler for Worker<R> {
                     .await
                     .map_err(|_| QueueError::InvalidPayload)?;
                 return Err(QueueError::execution(std::io::Error::other(
-                    "导入未完成，请检查权限、文件及数据约束",
+                    "导入导出未完成，请检查权限、文件及数据约束",
                 )));
             }
             Ok(())
@@ -117,6 +118,9 @@ async fn run<R: Resource>(work: &Work, batch: &str) -> Result<(), HttpError> {
     if row.try_get::<i64>("expires_at")? <= now() {
         work.transition::<R>("queued", "expired").await?;
         return remove_source(&row).await;
+    }
+    if work.export {
+        return super::exports::execute::<R>(work, &row).await;
     }
     let actor = json!(work.actor);
     let gate = queued::authorize::<R>(

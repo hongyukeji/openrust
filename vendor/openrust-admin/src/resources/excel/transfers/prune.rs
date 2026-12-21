@@ -1,4 +1,4 @@
-//! 只清理超过保留期的导入源文件。独立于业务模块，停用资源后仍能清理。
+//! 只清理超过保留期的导入源文件和导出结果。独立于业务模块，停用资源后仍能清理。
 use super::{TABLE, now, remove_source};
 use openrust::{
     console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
@@ -12,7 +12,8 @@ struct Prune(CommandDefinition);
 
 pub(crate) fn commands() -> Result<(), ConsoleError> {
     Artisan::add(Box::new(Prune(CommandDefinition::new(
-        clap::Command::new("admin:transfers:prune").about("删除过期的后台导入源文件，保留任务回执"),
+        clap::Command::new("admin:transfers:prune")
+            .about("删除过期的后台导入源文件与导出结果，保留任务回执"),
     ))))
 }
 
@@ -31,7 +32,9 @@ impl ArtisanCommand for Prune {
                 .await
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             output
-                .write_raw(&format!("已清理 {removed} 份导入文件，失败 {failed} 份\n"))
+                .write_raw(&format!(
+                    "已清理 {removed} 份导入导出文件，失败 {failed} 份\n"
+                ))
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             Ok(i32::from(failed > 0))
         })
@@ -47,7 +50,7 @@ async fn clean() -> Result<(u64, u64), HttpError> {
         let rows = Db::table(TABLE)?
             .use_write_pdo()
             .where_not_null("file_key")
-            .r#where("direction", "=", "import")
+            .where_in("direction", vec!["import".into(), "export".into()])
             .r#where("expires_at", "<=", until)
             .r#where("id", ">", after)
             .order_by("id")

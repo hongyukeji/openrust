@@ -1017,7 +1017,10 @@ fn delivery_workers_keep_the_audience_and_version_and_retry_only_failures() {
     live_replicas(
         "admin-operations",
         "tests/admin/deliveries.mjs",
-        &[("QUEUE_CONNECTION", "database")],
+        &[
+            ("QUEUE_CONNECTION", "database"),
+            ("APP_DISABLED_RUNNERS", "queue,schedule"),
+        ],
         |_| {},
         |db, second, app| {
             let worker = || {
@@ -1101,6 +1104,186 @@ fn delivery_workers_keep_the_audience_and_version_and_retry_only_failures() {
                 let value: serde_json::Value = serde_json::from_str(&data).unwrap();
                 assert_eq!(value["body"], "Hello Private");
             }
+        },
+    );
+}
+
+#[test]
+fn queued_exports_recheck_permissions_and_projection_before_download() {
+    use serde_json::{Value::Null, json};
+    live_replicas(
+        "admin-exports",
+        "tests/admin/queued_exports.mjs",
+        &[
+            ("QUEUE_CONNECTION", "database"),
+            ("APP_DISABLED_RUNNERS", "queue,schedule"),
+        ],
+        |_| {},
+        |db, server, app| {
+            let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+            assert!(spec.status.success());
+            let document: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+            let paths = &document["paths"];
+            let history = &paths["/transfers"]["get"];
+            assert_eq!(history["x-ability"], "admin.access");
+            let names = history["parameters"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["name"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                names,
+                ["before", "direction", "resource", "status", "from", "until"]
+            );
+            for path in [
+                "/blog-articles/export/queue",
+                "/blog-articles/exports/{record}/retry",
+                "/blog-articles/exports/{record}/cancel",
+                "/blog-articles/exports/{record}/download",
+            ] {
+                assert_eq!(
+                    paths[path]["post"]["x-required-abilities"],
+                    json!(["blog.article.view_any", "blog.article.export"])
+                );
+            }
+            assert!(paths["/forum-topics/export/queue"]["post"]["responses"]["202"].is_object());
+            assert!(paths.get("/forum-topics/import/queue").is_none());
+            assert_eq!(db.column("SELECT COUNT(*) FROM jobs"), ["2"]);
+            let mut user = session::Session::login(server, "admin");
+            let worker = || {
+                assert!(
+                    run(
+                        app().args([
+                            "artisan",
+                            "queue:work",
+                            "database",
+                            "--stop-when-empty",
+                            "--tries=1",
+                            "--memory=256"
+                        ]),
+                        60
+                    )
+                    .success()
+                )
+            };
+            let rows = user.call("GET", "transfers?resource=blog-articles", Null, 200);
+            assert_eq!(rows[0]["status"], "queued", "{rows}");
+            assert_eq!(
+                db.column("SELECT status FROM admin_transfers ORDER BY id"),
+                ["queued", "cancelled"]
+            );
+            let id = &rows[0]["id"];
+            assert_eq!(
+                user.call("GET", &format!("transfers?before={id}"), Null, 200),
+                json!([])
+            );
+            for filter in [
+                "before=0",
+                "direction=invalid",
+                "status=unknown",
+                "from=-1",
+                "until=bad",
+            ] {
+                user.call("GET", &format!("transfers?{filter}"), Null, 422);
+            }
+            let download = format!("blog-articles/exports/{id}/download");
+            user.call("POST", &download, Null, 409);
+            worker();
+            let rows = user.call("GET", "transfers?status=completed", Null, 200);
+            assert_eq!(rows.as_array().unwrap().len(), 1);
+            assert_eq!(rows[0]["total"], 1);
+            assert_eq!(db.column("SELECT COUNT(*) FROM jobs"), ["0"]);
+            assert_eq!(rows[0]["download"], true);
+            db.fixture_write("INSERT INTO admin_role_users(role_id,user_id) SELECT role_id,2 FROM admin_role_users WHERE user_id=1");
+            let mut other = session::Session::login(server, "m2");
+            assert_eq!(other.call("GET", "transfers", Null, 200), json!([]));
+            other.call("POST", &download, Null, 404);
+            other.call(
+                "POST",
+                &format!("blog-articles/exports/{id}/cancel"),
+                json!({"attempt":1}),
+                404,
+            );
+            other.call(
+                "POST",
+                &format!("blog-articles/exports/{id}/retry"),
+                json!({"attempt":1}),
+                404,
+            );
+            let url = format!("http://{}", server.address);
+            assert!(
+                run(
+                    Command::new("node").current_dir(source()).args([
+                        "tests/admin/queued_exports.mjs",
+                        &url,
+                        &url,
+                        "download"
+                    ]),
+                    90
+                )
+                .success()
+            );
+            let revoke = || {
+                db.fixture_write(
+                    "DELETE FROM admin_role_permissions WHERE ability='blog.article.export'",
+                )
+            };
+            let restore = || {
+                db.fixture_write("INSERT INTO admin_role_permissions(role_id,ability) SELECT id,'blog.article.export' FROM admin_roles WHERE name='administrator'")
+            };
+            revoke();
+            user.call("POST", &download, Null, 403);
+            assert_eq!(
+                user.call("GET", "transfers?resource=blog-articles", Null, 200),
+                json!([])
+            );
+            restore();
+            let reply = user.request("POST", &download, Null);
+            assert_eq!(reply.status(), 200);
+            assert!(reply.body.contains("Alpha") && !reply.body.contains("Beta"));
+            db.fixture_write("UPDATE blog_articles SET title='Changed' WHERE title='Alpha'");
+            assert_eq!(
+                db.column("SELECT title FROM blog_articles ORDER BY id"),
+                ["Changed", "Beta"]
+            );
+            user.call("POST", &download, Null, 409);
+            let xlsx = user.call("POST", "blog-articles/export/queue?format=xlsx", Null, 202);
+            let record = xlsx["id"].as_i64().unwrap();
+            revoke();
+            worker();
+            restore();
+            assert_eq!(
+                db.column(&format!(
+                    "SELECT status FROM admin_transfers WHERE id={record}"
+                )),
+                ["failed"]
+            );
+            let retry = format!("blog-articles/exports/{record}/retry");
+            user.call("POST", &retry, json!({"attempt":1}), 202);
+            user.call("POST", &retry, json!({"attempt":1}), 409);
+            worker();
+            let excel = format!("blog-articles/exports/{record}/download");
+            assert!(
+                run(
+                    Command::new("node").current_dir(source()).args([
+                        "tests/admin/queued_exports.mjs",
+                        &url,
+                        &url,
+                        "xlsx"
+                    ]),
+                    90
+                )
+                .success()
+            );
+            db.fixture_write("UPDATE admin_transfers SET expires_at=1");
+            user.call("POST", &excel, Null, 410);
+            assert!(run(app().args(["artisan", "admin:transfers:prune"]), 30).success());
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM admin_transfers WHERE file_key IS NOT NULL"),
+                ["0"]
+            );
+            assert_eq!(db.column("SELECT COUNT(*) FROM admin_transfers"), ["3"]);
         },
     );
 }

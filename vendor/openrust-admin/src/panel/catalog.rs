@@ -51,6 +51,13 @@ pub(super) async fn entries(request: &mut Request) -> Result<BTreeMap<String, St
     let grants = abilities(request).await?;
     let mut items = visible(request).await?;
     let mut allowed = BTreeSet::<String>::new();
+    #[cfg(feature = "excel")]
+    if !crate::resources::excel::transfers::permitted(&grants)
+        .await?
+        .is_empty()
+    {
+        allowed.insert("transfers".to_owned());
+    }
     if let Some((actor, _)) = openrust::auth::user_id(request).await?
         && crate::organization::manages_scopes(&actor, &grants).await?
     {
