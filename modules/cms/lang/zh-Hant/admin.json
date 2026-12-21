@@ -239,5 +239,30 @@
     "errors": {
       "unavailable": "請選擇已發佈且目前可存取的自有內容。"
     }
+  },
+  "themes": {
+    "label": "網站主題",
+    "fields": {
+      "id": "編號",
+      "revision": "版本",
+      "theme": "目前主題"
+    },
+    "options": {
+      "theme": {
+        "journal": "刊物",
+        "studio": "工作室"
+      }
+    },
+    "actions": {
+      "activate": {
+        "label": "切換主題",
+        "fields": {
+          "theme": "主題"
+        }
+      }
+    },
+    "errors": {
+      "unavailable": "無法轉譯目標主題，請檢查主題範本後重試。"
+    }
   }
 }

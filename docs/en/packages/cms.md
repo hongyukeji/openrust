@@ -195,6 +195,20 @@ Pages show only published revisions and escape body text. Override a single view
 <main>Host override {{ $title }}</main>
 ```
 
+## Switch site themes {#themes}
+
+After migrating the module and [enabling public pages](#site), open **Site theme**, choose **Switch theme** and select Journal or Studio. Journal uses a single-column news list. Studio uses a responsive grid. The theme also applies to pages and articles.
+
+For the Admin API, read the current revision from `GET /cms-themes/1`, then send the following to `POST /cms-themes/1/actions/activate`. Replace 1 in the revision value with the value you read.
+
+```json
+{"theme":"studio","versions":{"1":1}}
+```
+
+Grant `cms.theme.activate` only to site administrators. Switching back to `journal` uses the same action with the latest revision. A denied action returns 403. Reload on a 409 conflict. A 422 response leaves the previous theme in place. Check the name and make sure the selected template renders.
+
+To customize Studio, override `resources/views/vendor/cms/themes/studio.blade.html` with a self-contained style block. Keep the shared `cms::head` include in custom pages. Deploy templates to every instance and rebuild any precompiled views before switching. The next page request reads the active theme from the database.
+
 ## Custom URLs and search snippets {#seo}
 
 After enabling [public pages](#site), set these optional fields on a news or page draft. Changes take effect on publication.

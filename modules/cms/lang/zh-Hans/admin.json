@@ -239,5 +239,30 @@
     "errors": {
       "unavailable": "请选择已发布且当前可访问的自有内容。"
     }
+  },
+  "themes": {
+    "label": "网站主题",
+    "fields": {
+      "id": "编号",
+      "revision": "版本",
+      "theme": "当前主题"
+    },
+    "options": {
+      "theme": {
+        "journal": "刊物",
+        "studio": "工作室"
+      }
+    },
+    "actions": {
+      "activate": {
+        "label": "切换主题",
+        "fields": {
+          "theme": "主题"
+        }
+      }
+    },
+    "errors": {
+      "unavailable": "无法渲染目标主题，请检查主题模板并重试。"
+    }
   }
 }

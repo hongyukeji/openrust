@@ -18,6 +18,7 @@ async fn render(
     name: &'static str,
     mut data: Value,
 ) -> Result<Response, HttpError> {
+    data["studio"] = Value::Bool(crate::services::themes::studio().await?);
     let (header, footer) = crate::services::navigation::menus().await?;
     data["header_menu"] = Value::Array(header);
     data["footer_menu"] = Value::Array(footer);

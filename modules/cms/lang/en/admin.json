@@ -239,5 +239,30 @@
     "errors": {
       "unavailable": "Choose your own published content that is currently available."
     }
+  },
+  "themes": {
+    "label": "Site theme",
+    "fields": {
+      "id": "ID",
+      "revision": "Revision",
+      "theme": "Active theme"
+    },
+    "options": {
+      "theme": {
+        "journal": "Journal",
+        "studio": "Studio"
+      }
+    },
+    "actions": {
+      "activate": {
+        "label": "Switch theme",
+        "fields": {
+          "theme": "Theme"
+        }
+      }
+    },
+    "errors": {
+      "unavailable": "Cannot render the selected theme. Check the theme template and try again."
+    }
   }
 }

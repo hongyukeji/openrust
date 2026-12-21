@@ -27,3 +27,4 @@ fn invalid(resource: &str, field: &str, reason: &str) -> HttpError {
     errors.add(field, message);
     HttpError::Validation(Box::new(ValidationException::new(errors)))
 }
+pub(crate) mod themes;

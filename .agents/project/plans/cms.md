@@ -232,6 +232,10 @@ OpenRust Framework
 
 复核 [Google 规范网址](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls)、[站点地图](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)和 [Wagtail 的改址中间件](https://github.com/wagtail/wagtail/blob/main/wagtail/contrib/redirects/middleware.py)。同一内容只有一个公开规范地址。仅存已发布短名和内容编号，不接受任意跳转目标。每次按有效修订重新解析，避免多跳。站点地图走同一地址生成函数，不扫描完整快照。复用框架命名路由、Head、审批事务和已锁定的 quick-xml，无新增外部服务。见[四项独立验收](../audits/cms.md#seo)。语言版本和前后端分离的联验另列。
 
+### 网站主题 {#themes}
+
+对照 [WordPress 切换前检查](https://developer.wordpress.org/reference/functions/switch_theme/)和 [Zola 主题覆盖](https://www.getzola.org/documentation/themes/installing-and-using-themes/)，沿用 Blade 嵌入视图、应用优先覆盖、Admin 动作授权和版本事务。固定主题标识映射到内置样式模板，禁止由请求指定任意模板路径。站点记录使用专用主键 1，无需强制启用 Settings 扩展。切换时先渲染目标样式，失败保留原版本。公开页直接从主库读取，内联样式随页面更新，无外部资产缓存，未引入主题引擎。见[三库与浏览器验收](../audits/cms.md#themes)。多副本混合部署与站点完整恢复继续联验。
+
 ## 横向验收条件 {#quality}
 
 ### 生产案例与专项调研 {#research-more}

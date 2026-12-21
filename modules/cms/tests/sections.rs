@@ -16,8 +16,12 @@ async fn configured_site<const WEB: bool>() -> TestApp {
 
 #[path = "sections/extensions.rs"]
 mod extensions;
+#[path = "sections/fixture.rs"]
+mod fixture;
 #[path = "sections/hooks.rs"]
 mod hooks;
+#[path = "sections/themes.rs"]
+mod themes;
 #[path = "sections/urls.rs"]
 mod urls;
 
@@ -61,7 +65,7 @@ async fn site_on<const WEB: bool, const EXTERNAL: bool>(
                 Ok([
                     ("app".into(), app),
                     ("cms".into(),json!({"web":WEB})),
-                    ("database".into(), if EXTERNAL { urls::connection().unwrap_or(database) } else {database}),
+                    ("database".into(), if EXTERNAL { fixture::connection().unwrap_or(database) } else {database}),
                     ("cache".into(), cache),
                     ("session".into(), session),
                     ("auth".into(), auth),

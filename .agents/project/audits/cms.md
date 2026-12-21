@@ -48,7 +48,7 @@
 | CMS-08.03 | 报名 | 待验 | 截止后拒收，并发最后一席不能超额，需补正常与失败实测。 |
 | CMS-08.04 | 自定义表单 | 待验 | 拒未知键、旧定义和非法值，需补正常与失败实测。 |
 | CMS-09.01 | Blade 模板 | 功能通过 | [前台实测](#site)通过开发者模板渲染已审核内容，脚本和 Blade 表达式均作文本。 |
-| CMS-09.02 | 主题切换 | 待验 | 缺失文件或预检失败保留旧主题，需补正常与失败实测。 |
+| CMS-09.02 | 主题切换 | 功能通过 | [两套主题双向选择、版本、权限、视图失败和浏览器](#themes)。 |
 | CMS-09.03 | 模板覆盖 | 功能通过 | [前台实测](#site)覆盖单页、保留其余视图、停用重装及移除覆盖后回落。 |
 | CMS-10.01 | 自定义 URL | 功能通过 | [短名校验、归属与发布隔离](#seo)。 |
 | CMS-10.02 | 元信息 | 功能通过 | [转义、回落及修订恢复](#seo)。 |
@@ -230,3 +230,11 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - CMS-10.02。通过真实回环 TCP 访问 HTTP 内核，GET 详情和 XML 返回 200，HEAD 200 无正文。不信任的 Host 在内核返回 400。详情源码的标题、描述已转义，改稿未通过前不变，清空时回落标题和正文。超长输入 422。CMS-10.03 使用 quick-xml 读回规范地址和撤稿结果，SQLite 另插入公开、过期和草稿数据，验证 1,001 个有效地址分成 1,000 和 1，页零 422 和越界 404。只验本地 URL 和可见性，不推断搜索引擎收录。
 - 中间失败 `cms282b/c/e/h` 为测试编译问题，修正 XML API、配置回调和可变借用。`cms282f` 因不可信 Host 预期错误失败，分开断言合法访问和 400。以上失败退出码 101，最终均按上述范围复验。
 - 最终检查。两份迁移单独执行 `rustfmt --edition 2024`。嵌套验收格式及 27 个目标严格 Clippy、全工作区 `--final-checks`、`cargo check --locked -p module-cms --no-default-features` 退出 0，日志 `nested-merged282.log`、`strict282.log`、`regfinal282.log`。新增的是现有锁定依赖的引用，Axum 仅用于验收。20 个迁移、8 张表。文档 `admin-modules-docs` 下内容检查、VitePress、`check_scope.mjs` 和 `modules139.mjs` 退出 0，三语五章，390/1440 宽，根及 /docs/ 各核对 7,266 条章节链接，见 `docs282.log`，保留大分块提示。尚未联验语言版本、跨域消费、并发超大站点、浏览器编辑器及发布环境。此批网络验证使用模块组装的真实内核，未重编整个宿主二进制。
+
+## 2026-12-21 网站主题 {#themes}
+
+- CMS-09.02 基于 `60c704b0c` 加本批，见 `modules/cms/src/{admin/resources,services,repositories}/themes.rs`。增加一份迁移，21 份迁移、9 张表，`cms_site` 保存站点主题和版本。管理资源无公开新增、通用编辑和删除入口。授权管理员通过 `cms.theme.activate` 切换，Admin 锁住版本，角色撤权后原会话 403，旧版本 409，路径、脚本、未知键 422。SQLite 另在应用覆盖中引用不存在的样式，切换 422，原主题、版本和覆盖文件不变。
+- 隔离工作流 `admin-forum-final`、`target/tmp/admin-relations/host143`。验收前达到项目磁盘停线，守卫持锁回收构建产物后继续，`space283.log` 退出 0。热身编译完成后才更新快照。使用与上批相同测试配置。`cargo test --locked -p module-cms --test sections -- --test-threads=1 --nocapture` 21 项通过，1 项浏览器另跑。`cms283c.log` 退出 0。新增迁移后 SEO 验收回退步数调整为 3，保留原有表列断言。
+- 设置 `ADMIN_PLAYWRIGHT_MODULE` 指向隔离 Playwright，执行同一 Cargo 目标并将测试参数替换为 `themes::public_theme_browser --ignored --exact --nocapture`。SQLite `cms283b.log` 退出 0。按[网址验收](#seo)使用 MySQL 和 PostgreSQL 临时 Docker 夹具，每次使用新库。分别执行网址用例、`themes::site_theme_changes_require_a_fresh_revision_and_live_permission --exact`、上述浏览器用例，MySQL 8.4.13 和 PostgreSQL 18.7 共 6 轮均退出 0，日志 `cms283c{mysql,postgres}{url,theme,browser}.log`。
+- 三库均由真实 HTTP 内核提供回环服务。Chromium 通过管理 API 建立会话并提交切换，独立访客上下文以 390 和 1440 像素宽读取列表和详情，核对刊物、工作室、切回刊物的布局、无横向溢出、no-store、规范链接、转义摘要和标题。此项验证网站和管理动作，未点击后台 GUI，未验证多副本滚动发布、切换后模板被外部破坏、第三方主题或生产缓存代理。
+- 交付前执行迁移文件 rustfmt、嵌套格式与 27 个目标严格 Clippy、工作区 `--final-checks` 和 `cargo check --locked -p module-cms --no-default-features`，分别见 `cms283c.log`、`nested-merged283.log`、`strict283.log`、`regfinal283.log`，退出 0。三语内容、VitePress 构建、站点导航及模块页在 390/1440 像素、根目录和 /docs/ 均通过，两个前缀各核对 7,269 条章节链接。见 `docs283.log`，退出 0，仍有大分块提示。

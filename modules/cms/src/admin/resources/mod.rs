@@ -12,3 +12,5 @@ openrust_admin::register_resource!(reviews::Reviews);
 openrust_admin::register_resource!(entries::Entries);
 openrust_admin::register_resource!(models::Models);
 openrust_admin::register_resource!(sections::Sections);
+mod themes;
+openrust_admin::register_resource!(themes::Themes);
