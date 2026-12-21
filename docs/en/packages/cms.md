@@ -162,6 +162,30 @@ The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached c
 
 The v1 entry endpoint has its own quota of 60 requests per client, refilling at one request per second. The key uses the resolved user ID or the guest IP. On 429, wait for the interval in `Retry-After`. The website, Blog and admin API do not consume this quota. Replicas must share the default cache store and key prefix.
 
+## Create and publish translations {#languages}
+
+Select `zh-Hans`, `zh-Hant` or `en` for `content_locale` when creating the original. Leave it blank for language-neutral content. The language and source are fixed at creation. Content language is independent of the interface language.
+
+To translate English entry 12 into Simplified Chinese, create a draft with the same author and model. Select **Translation of** and enter the translation. For the Admin API, send this example to `POST /cms-entries` with your own model and original entry IDs.
+
+```json
+{"model_id":3,"translation_of":12,"content_locale":"zh-Hans","title":"发布说明","content":"本次更新内容","url_slug":"release-cn"}
+```
+
+For pages, supply a distinct `page_slug`. Each language can appear once in a group. Always select the original as the source. [Review](#review), [schedule](#schedule), [restore](#restore) and withdraw each version separately. Detail pages link only to currently public versions. Missing translations never expose drafts. Withdrawing the original leaves published translations available.
+
+## Read content through the public API {#reader}
+
+Enable [CMS_PUBLIC_API](#review) to serve content independently of the website. The following request filters published summaries by section, language and current slug. All filters are optional.
+
+```http
+GET /api/v1/cms/entries?section=4&content_locale=zh-Hans&slug=release-cn&page=1
+```
+
+`data` contains up to 20 items per page, newest publication and highest ID first. The `meta` object includes `page`, `per_page`, `total` and `total_pages`. Use an ID from the list to fetch `GET /api/v1/cms/entries/12`. Localized entries also expose `locale` and `translations` with visible IDs and languages. Filter by `content_locale`. The interface uses `locale`.
+
+Render the title and body as plain text. Correct invalid filters before retrying. When a withdrawn item returns 404, clear stale content and refresh the list. For a separate origin, use GET without credentials and allow the reading site in [CORS settings](../the-basics/routing.md).
+
 ## Schedule publication {#schedule}
 
 In **Entry reviews**, choose **Schedule or reschedule**. Reviewers need both `cms.review.schedule` and `cms.review.publish`. Cancellation requires `cms.review.cancel`. Authors may edit a scheduled draft but cannot submit it again. Cancellation returns the submitted revision to pending review.

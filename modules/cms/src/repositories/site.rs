@@ -101,3 +101,59 @@ pub(crate) async fn page(slug: &str) -> DatabaseResult<Option<Row>> {
         .first_row()
         .await
 }
+
+// 列表只读取已发布修订的摘要和当前规范地址，不加载正文、审核备注及自定义字段。
+pub(crate) fn feed(
+    section: Option<i64>,
+    locale: Option<&str>,
+    slug: Option<&str>,
+) -> DatabaseResult<Builder<'static>> {
+    use openrust::database::query::Conditions;
+    let mut query = super::reviews::current(
+        Db::table("cms_entry_revisions")?
+            .use_write_pdo()
+            .join(
+                "cms_entries",
+                Conditions::default().where_column(
+                    "cms_entries.id",
+                    "=",
+                    "cms_entry_revisions.entry_id",
+                ),
+            )
+            .r#where("review_state", "=", "published"),
+    );
+    if let Some(section) = section {
+        query = query.r#where("cms_entry_revisions.section_id", "=", section);
+    }
+    if let Some(locale) = locale {
+        query = query.r#where("content_locale", "=", locale);
+    }
+    if let Some(slug) = slug {
+        query = query.r#where("published_slug", "=", slug);
+    }
+    Ok(query)
+}
+
+pub(crate) async fn summaries(
+    query: Builder<'static>,
+    offset: u64,
+    limit: u64,
+) -> DatabaseResult<Vec<Row>> {
+    query
+        .select([
+            "entry_id",
+            "cms_entry_revisions.revision",
+            "cms_entry_revisions.section_id",
+            "review_title",
+            "reviewed_at",
+            "content_locale",
+            "published_slug",
+            "page_slug",
+        ])
+        .order_by_desc("reviewed_at")
+        .order_by_desc("entry_id")
+        .offset(offset)
+        .limit(limit)
+        .get_rows()
+        .await
+}

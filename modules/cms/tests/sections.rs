@@ -18,8 +18,12 @@ async fn configured_site<const WEB: bool>() -> TestApp {
 mod extensions;
 #[path = "sections/fixture.rs"]
 mod fixture;
+#[path = "sections/headless.rs"]
+mod headless;
 #[path = "sections/hooks.rs"]
 mod hooks;
+#[path = "sections/locales.rs"]
+mod locales;
 #[path = "sections/themes.rs"]
 mod themes;
 #[path = "sections/urls.rs"]
@@ -28,10 +32,10 @@ mod urls;
 async fn test_site<const WEB: bool>(
     additional: Vec<Box<dyn openrust::support::ServiceProvider>>,
 ) -> TestApp {
-    site_on::<WEB, false>(additional).await
+    site_on::<WEB, false, false>(additional).await
 }
 
-async fn site_on<const WEB: bool, const EXTERNAL: bool>(
+async fn site_on<const WEB: bool, const EXTERNAL: bool, const API: bool>(
     additional: Vec<Box<dyn openrust::support::ServiceProvider>>,
 ) -> TestApp {
     let mut app=TestApp::create(move |builder|{
@@ -64,7 +68,9 @@ async fn site_on<const WEB: bool, const EXTERNAL: bool>(
                 let session = json!({"driver": "array", "cookie": "cms_session"});
                 Ok([
                     ("app".into(), app),
-                    ("cms".into(),json!({"web":WEB})),
+                    ("queue".into(),json!({"default":"sync","connections":{"sync":{"driver":"sync"}}})),
+                    ("cors".into(),json!({"paths":["api/v1/cms/*"],"allowed_origins":["*"],"allowed_methods":["GET"],"allowed_headers":["*"],"supports_credentials":false})),
+                    ("cms".into(),json!({"web":WEB,"public_api":API})),
                     ("database".into(), if EXTERNAL { fixture::connection().unwrap_or(database) } else {database}),
                     ("cache".into(), cache),
                     ("session".into(), session),
@@ -88,6 +94,10 @@ async fn site_on<const WEB: bool, const EXTERNAL: bool>(
 async fn resources_are_installed_once_and_private() {
     let mut app = Box::pin(site()).await;
     app.get("/cms").await.unwrap().assert_status(404);
+    app.get("/api/v1/cms/entries")
+        .await
+        .unwrap()
+        .assert_status(404);
     let result = app.artisan(["admin:openapi"]).await;
     result.assert_successful();
     let doc: Value = serde_json::from_str(result.output()).unwrap();
@@ -1250,7 +1260,11 @@ async fn media_site() -> (TestApp, Client, Client) {
 }
 
 async fn review_site<const EXTERNAL: bool>() -> (TestApp, Client, Client) {
-    let mut app = Box::pin(site_on::<true, EXTERNAL>(Vec::new())).await;
+    translation_site::<EXTERNAL, false>().await
+}
+
+async fn translation_site<const EXTERNAL: bool, const API: bool>() -> (TestApp, Client, Client) {
+    let mut app = Box::pin(site_on::<true, EXTERNAL, API>(Vec::new())).await;
     let author = editor(&mut app).await;
     let db = app
         .app()

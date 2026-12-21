@@ -1,0 +1,11 @@
+@if ($alternatives)
+<nav class="languages" aria-label="{{ $language_label }}">
+    @foreach ($alternatives as $variant)
+        @if ($variant['locale'] === $content_locale)
+            <span lang="{{ $variant['locale'] }}" aria-current="page">{{ $variant['text'] }}</span>
+        @else
+            <a lang="{{ $variant['locale'] }}" hreflang="{{ $variant['locale'] }}" href="{{ $variant['url'] }}">{{ $variant['text'] }}</a>
+        @endif
+    @endforeach
+</nav>
+@endif

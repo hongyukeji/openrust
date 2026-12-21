@@ -86,7 +86,15 @@ async fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     let row = row.ok_or(HttpError::NotFound)?;
     let snapshot = super::publication::parse(&row)?;
     let mut data = super::publication::projection(&snapshot)?;
-    for field in ["url_slug", "page_slug", "seo_title", "seo_description"] {
+    let entry = row.try_get::<i64>("entry_id")?;
+    data["alternatives"] = json!(super::locales::alternatives(&snapshot, entry, true).await?);
+    for field in [
+        "content_locale",
+        "url_slug",
+        "page_slug",
+        "seo_title",
+        "seo_description",
+    ] {
         data[field] = snapshot[field].clone();
     }
     if data.get("job").is_none() {

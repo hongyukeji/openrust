@@ -73,7 +73,9 @@
       "page_slug": "Page slug",
       "page_layout": "Content layout",
       "download_ids": "Files available for download after approval",
-      "gallery_ids": "Product gallery"
+      "gallery_ids": "Product gallery",
+      "content_locale": "Content language",
+      "translation_of": "Translation of"
     },
     "attributes": {
       "label": "Field values",
@@ -112,7 +114,10 @@
       "gallery": "Select one to eight of your own images for a product. Clear the gallery for other layouts.",
       "specifications": "Fill in at least one public_spec_ field.",
       "product": "Select a published product.",
-      "extension": "The custom value is invalid or its field type is disabled."
+      "extension": "The custom value is invalid or its field type is disabled.",
+      "language_fixed": "The language and source cannot change after creation.",
+      "language_required": "Select a translation language.",
+      "language_source": "Choose an original in another language with the same model and page type. Each language can only appear once."
     },
     "actions": {
       "restore": {
@@ -134,6 +139,11 @@
         "download": "Public downloads",
         "product": "Product",
         "case": "Case study"
+      },
+      "content_locale": {
+        "zh-Hans": "简体中文",
+        "zh-Hant": "繁體中文",
+        "en": "English"
       }
     },
     "contact": {
@@ -211,7 +221,8 @@
     "previous_page": "Newer",
     "next_page": "Older",
     "header_label": "Header navigation",
-    "footer_label": "Footer navigation"
+    "footer_label": "Footer navigation",
+    "language_label": "Content language"
   },
   "header": {
     "label": "Header navigation",

@@ -22,6 +22,14 @@ impl Resource for Entries {
         Field::new("title", "标题")
             .writable("required|string|max:160")
             .sortable(),
+        Field::new("content_locale", "内容语言")
+            .writable("nullable|string|in:zh-Hans,zh-Hant,en")
+            .options(&[
+                ("zh-Hans", "简体中文"),
+                ("zh-Hant", "繁體中文"),
+                ("en", "English"),
+            ])
+            .filterable(),
         Field::new("url_slug", "公开短名").writable("nullable|string|max:80"),
         Field::new("seo_title", "搜索标题").writable("nullable|string|max:160"),
         Field::new("seo_description", "搜索摘要")
@@ -88,6 +96,8 @@ impl Resource for Entries {
         Ok(Some(versions::restore(actor, id, parameters).await?))
     }
     const SELECTS: &'static [RelationSelect] = &[
+        RelationSelect::new::<Self>("translation_of", "译自", "title", Link::BelongsTo)
+            .filterable(),
         RelationSelect::new::<Self>("related_id", "关联内容", "title", Link::BelongsTo)
             .filterable(),
         RelationSelect::new::<super::sections::Sections>(
@@ -137,7 +147,12 @@ impl Resource for Entries {
 
         if matches!(
             field.name,
-            "page_slug" | "page_layout" | "url_slug" | "seo_title" | "seo_description"
+            "content_locale"
+                | "page_slug"
+                | "page_layout"
+                | "url_slug"
+                | "seo_title"
+                | "seo_description"
         ) && value.as_str() == Some("")
         {
             *value = Value::Null;
@@ -170,6 +185,7 @@ impl Resource for Entries {
     async fn before_save(actor: &Value, id: Option<i64>, input: &Value) -> Result<(), HttpError> {
         versions::check_model(actor, id, input).await?;
         crate::services::site::check_slug(actor, id, input).await?;
+        crate::services::locales::check(actor, id, input).await?;
         crate::services::urls::check(id, input).await?;
         crate::services::relations::validate(actor, id, input).await
     }

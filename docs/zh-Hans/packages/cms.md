@@ -162,6 +162,30 @@ Content-Type: application/json
 
 v1 内容详情按已识别的用户 ID 或访客 IP 独立限流，最多可连续请求 60 次，每秒恢复 1 次。收到 429 时，请按 `Retry-After` 等待后重试。网站、博客和管理接口不占用此额度。多副本要共用默认缓存存储和键前缀。
 
+## 创建和发布译文 {#languages}
+
+创建原稿时选定 `content_locale`，可选 `zh-Hans`、`zh-Hant` 或 `en`。不分语言的内容可留空。语言和原稿关联在创建后固定。内容语言与网站界面语言分别设置。
+
+为同一作者的英文原稿 12 创建简中译文时，在同一模型下新建草稿，选择「译自」并填写译文。以下为管理接口 `POST /cms-entries` 示例，请替换模型和原稿编号。
+
+```json
+{"model_id":3,"translation_of":12,"content_locale":"zh-Hans","title":"发布说明","content":"本次更新内容","url_slug":"release-cn"}
+```
+
+单页译文要填写独立的 `page_slug`。每种语言只能有一份译文，新增译文时始终选择原稿。每份内容分别[审核](#review)、[预约](#schedule)、[恢复](#restore)和撤稿。详情页只链接当前公开的语言版本，缺译时不展示草稿。撤下原稿后，其他已发布的译文仍能直接访问。
+
+## 通过公开 API 读取内容 {#reader}
+
+启用 [CMS_PUBLIC_API](#review) 后可独立提供内容，无需启用网页。以下请求按栏目、语言和当前短名读取已发布摘要，筛选条件均可省略。
+
+```http
+GET /api/v1/cms/entries?section=4&content_locale=zh-Hans&slug=release-cn&page=1
+```
+
+`data` 每页最多 20 项，按发布时间和编号倒序排列。`meta` 包含 `page`、`per_page`、`total`、`total_pages`。用列表中的编号请求 `GET /api/v1/cms/entries/12`。有语言的内容另返回 `locale` 和 `translations`，每项包含可访问的编号与语言。筛选请用 `content_locale`，`locale` 留给界面语言。
+
+前端用纯文本显示标题和正文。筛选无效时修正参数再请求，撤稿后详情返回 404，应移除旧内容并重新加载列表。跨站客户端使用不带凭据的 GET，按[跨域配置](../the-basics/routing.md)允许前端来源。
+
 ## 定时发布 {#schedule}
 
 在「内容审核」中选择预约或改期。预约人同时需要 `cms.review.schedule` 和 `cms.review.publish`，取消需要 `cms.review.cancel`。预约期间作者可以编辑草稿，不能再次送审。取消后该版本回到待审核状态。

@@ -162,6 +162,30 @@ Content-Type: application/json
 
 v1 內容詳情按已識別的使用者 ID 或訪客 IP 獨立限流，最多可連續請求 60 次，每秒恢復 1 次。收到 429 時，請按 `Retry-After` 等待後重試。網站、部落格和管理介面不占用此額度。多副本要共用預設快取儲存與鍵前綴。
 
+## 建立和發佈譯文 {#languages}
+
+建立原稿時選定 `content_locale`，可選 `zh-Hans`、`zh-Hant` 或 `en`。不分語言的內容可留空。語言和原稿關聯在建立後固定。內容語言與網站介面語言分別設定。
+
+為同一作者的英文原稿 12 建立簡中譯文時，在相同模型下新增草稿，選擇「譯自」並填寫譯文。以下為管理介面 `POST /cms-entries` 範例，請替換模型和原稿編號。
+
+```json
+{"model_id":3,"translation_of":12,"content_locale":"zh-Hans","title":"发布说明","content":"本次更新内容","url_slug":"release-cn"}
+```
+
+單頁譯文要填寫獨立的 `page_slug`。每種語言只能有一份譯文，新增譯文時一律選擇原稿。每份內容分別[審核](#review)、[預約](#schedule)、[還原](#restore)和撤稿。詳情頁只連結目前公開的語言版本，缺譯時不顯示草稿。撤下原稿後，其他已發佈的譯文仍能直接存取。
+
+## 透過公開 API 讀取內容 {#reader}
+
+啟用 [CMS_PUBLIC_API](#review) 後可獨立提供內容，無需啟用網頁。以下請求按欄目、語言和目前短名讀取已發佈摘要，篩選條件均可省略。
+
+```http
+GET /api/v1/cms/entries?section=4&content_locale=zh-Hans&slug=release-cn&page=1
+```
+
+`data` 每頁最多 20 筆，依發佈時間和編號遞減排序。`meta` 包含 `page`、`per_page`、`total`、`total_pages`。用清單中的編號請求 `GET /api/v1/cms/entries/12`。有語言的內容另回傳 `locale` 和 `translations`，每筆包含可存取的編號與語言。篩選請用 `content_locale`，`locale` 留給介面語言。
+
+前端以純文字顯示標題和正文。篩選無效時修正參數再請求，撤稿後詳情回傳 404，應移除舊內容並重新載入清單。跨站用戶端使用不帶憑證的 GET，依[跨來源設定](../the-basics/routing.md)允許前端來源。
+
 ## 定時發佈 {#schedule}
 
 在「內容審核」中選擇預約或改期。預約人同時需要 `cms.review.schedule` 和 `cms.review.publish`，取消需要 `cms.review.cancel`。預約期間作者可以編輯草稿，不能再次送審。取消後該版本回到待審核狀態。

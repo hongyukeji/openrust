@@ -2,6 +2,10 @@ use openrust::{http::middleware::Throttle, routing::Router};
 
 pub(crate) fn api(route: &mut Router) {
     route
+        .get("/v1/cms/entries", crate::http::controllers::entries::index)
+        .middleware(Throttle::per_minute(60).bucket("cms.public.v1"))
+        .name("cms.api.index");
+    route
         .get(
             "/v1/cms/entries/{entry}",
             crate::http::controllers::entries::show,

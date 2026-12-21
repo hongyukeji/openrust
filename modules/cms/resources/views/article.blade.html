@@ -1,11 +1,16 @@
 <!doctype html>
+@if ($content_locale)
+<html lang="{{ $content_locale }}">
+@else
 <html>
+@endif
 <head>
     @include('cms::head')
     {!! head() !!}
 </head>
 <body>
 @include('cms::header')
+@include('cms::languages')
 <main class="reading">
     <h1>{{ $title }}</h1>
     <time datetime="{{ $published_at }}">{{ $published_at }}</time>

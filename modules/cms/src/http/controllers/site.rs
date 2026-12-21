@@ -29,6 +29,7 @@ async fn render(
         "next_page",
         "header_label",
         "footer_label",
+        "language_label",
     ] {
         data[label] = Value::String(Lang::get(
             &format!("cms::admin.site.{label}"),
@@ -103,12 +104,18 @@ async fn show(
         .chars()
         .take(320)
         .collect::<String>();
-    head::merge(
-        Head::new()
-            .exact_title(title.to_owned())
-            .description(summary)
-            .canonical_url(url),
-    );
+    let mut meta = Head::new()
+        .exact_title(title.to_owned())
+        .description(summary)
+        .canonical_url(url);
+    if let Some(links) = data["alternatives"].as_array() {
+        for item in links {
+            if let (Some(language), Some(url)) = (item["locale"].as_str(), item["url"].as_str()) {
+                meta = meta.alternate(language, url);
+            }
+        }
+    }
+    head::merge(meta);
     if page.is_some() {
         return render(request, "cms::page", data).await;
     }

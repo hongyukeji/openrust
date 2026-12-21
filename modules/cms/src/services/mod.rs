@@ -1,6 +1,7 @@
 pub(crate) mod assets;
 mod catalog;
 mod contact;
+pub(crate) mod locales;
 pub(crate) mod models;
 pub(crate) mod navigation;
 pub(crate) mod publication;

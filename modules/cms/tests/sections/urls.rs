@@ -148,7 +148,7 @@ async fn canonical_addresses_follow_approved_snapshots_and_never_redirect_throug
         .unwrap();
     let mut schema = db.get_schema_builder();
     assert!(schema.has_table("cms_entry_paths").await.unwrap());
-    app.artisan(["migrate:rollback", "--step=3", "--force"])
+    app.artisan(["migrate:rollback", "--step=4", "--force"])
         .await
         .assert_successful();
     assert!(!schema.has_table("cms_entry_paths").await.unwrap());

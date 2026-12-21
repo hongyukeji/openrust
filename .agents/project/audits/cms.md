@@ -58,10 +58,10 @@
 | CMS-11.02 | 审核 | 功能通过 | [审核实测](#review)覆盖送审、拒绝、重提、防自审、发布、换版、撤稿及角色记录。 |
 | CMS-11.03 | 定时发布 | 功能通过 | [定时发布实测](#schedule)覆盖改期、撤销、撤权、重试、强杀、重领和事务通知。 |
 | CMS-11.04 | 版本恢复 | 功能通过 | [恢复实测](#restore)覆盖跨账号、撤权、关联、附件和修订一致性。 |
-| CMS-12.01 | 多语言内容 | 待验 | 未知语言拒写，未发布译文不参与回落，需补正常与失败实测。 |
-| CMS-12.02 | 独立语言版本 | 待验 | 语言权限与缓存互不串用，需补正常与失败实测。 |
-| CMS-13.01 | API 内容输出 | 待验 | 非法筛选拒绝，无管理字段和私有文件，需补正常与失败实测。 |
-| CMS-13.02 | 前后端分离 | 待验 | 验证跨域、失败恢复及撤稿后失效，需补正常与失败实测。 |
+| CMS-12.01 | 多语言内容 | 功能通过 | [译组唯一、语言选择、缺译与页面链接](#languages)。 |
+| CMS-12.02 | 独立语言版本 | 功能通过 | [独立审核、调度、恢复、撤稿与跨账号拒绝](#languages)。 |
+| CMS-13.01 | API 内容输出 | 功能通过 | [筛选、分页、公开字段与关闭行为](#languages)。 |
+| CMS-13.02 | 前后端分离 | 功能通过 | [跨站只读消费者和撤稿后恢复](#languages)。 |
 | CMS-14.01 | 自定义字段 | 功能通过 | [宿主字段、投影和原值保护](#field-types)。 |
 | CMS-14.02 | 区块 | 待验 | 非法输出被拒，停用不泄露原始配置，需补正常与失败实测。 |
 | CMS-14.03 | 事件 | 功能通过 | [修订事件及双 Worker 幂等恢复](#field-types)。 |
@@ -238,3 +238,12 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - 设置 `ADMIN_PLAYWRIGHT_MODULE` 指向隔离 Playwright，执行同一 Cargo 目标并将测试参数替换为 `themes::public_theme_browser --ignored --exact --nocapture`。SQLite `cms283b.log` 退出 0。按[网址验收](#seo)使用 MySQL 和 PostgreSQL 临时 Docker 夹具，每次使用新库。分别执行网址用例、`themes::site_theme_changes_require_a_fresh_revision_and_live_permission --exact`、上述浏览器用例，MySQL 8.4.13 和 PostgreSQL 18.7 共 6 轮均退出 0，日志 `cms283c{mysql,postgres}{url,theme,browser}.log`。
 - 三库均由真实 HTTP 内核提供回环服务。Chromium 通过管理 API 建立会话并提交切换，独立访客上下文以 390 和 1440 像素宽读取列表和详情，核对刊物、工作室、切回刊物的布局、无横向溢出、no-store、规范链接、转义摘要和标题。此项验证网站和管理动作，未点击后台 GUI，未验证多副本滚动发布、切换后模板被外部破坏、第三方主题或生产缓存代理。
 - 交付前执行迁移文件 rustfmt、嵌套格式与 27 个目标严格 Clippy、工作区 `--final-checks` 和 `cargo check --locked -p module-cms --no-default-features`，分别见 `cms283c.log`、`nested-merged283.log`、`strict283.log`、`regfinal283.log`，退出 0。三语内容、VitePress 构建、站点导航及模块页在 390/1440 像素、根目录和 /docs/ 均通过，两个前缀各核对 7,269 条章节链接。见 `docs283.log`，退出 0，仍有大分块提示。
+
+## 2026-12-21 独立语言修订与跨域阅读 {#languages}
+
+- 基于 `f1fc12e86` 加本批，工作流 `admin-forum-final` 及隔离源码 `target/tmp/admin-relations/host143`。原有内容表增加语言与原稿关联和唯一索引，22 个迁移、9 张表。不增加翻译服务和前端依赖。启用前在目标项目运行 `./artisan module:migrate Cms --force`。仅在临时库回滚，回退 4 步再迁移并复核地址表和列。
+- CMS-12.01、02。作者在同一模型中创建英文原稿和简繁译稿，拒无效或重复语言、译文嵌套、跨作者引用、改语言与他人修改。核对详情语言、互链、API 的已公开编号集合和站点地图。审核人分别发布，繁中定时前请求 404、提前发布 409，取消后重新预约。冻结应用时钟，运行 `schedule:run`，推进 61 秒后再运行两次，检查繁中内容公开、修订号独立。简中改稿后回到首修订，再发布为第 5 版。撤下英文后只剩两个译文可读，原稿返回 404。权限沿用作者和审核角色，未引入按语言的人员分派或跨作者协译。定时用同步队列，独立 Worker 的既有证据见[预约](#schedule)，本次未复测异步跨进程。
+- CMS-13.01。实际公开 API 检查栏目、语言、短名、页码，列表只投影已发布摘要，草稿改栏目及改短名不改变已发布结果。非法键、数组和错误筛选 422，撤稿后详情 404。SQLite 另验默认关闭、仅 API 模式 21 项可见、1 项过期和 1 项未发布，前后两页分别 20 和 1 项。CMS-13.02 在第二个回环站点部署独立网页，Chromium 通过跨域 GET 取回列表和详情。无效栏目 422 后刷新成功，正文作为文本输出。独立管理会话撤稿后，点击旧链接返回 404，再次刷新列表为空。访客共 6 次请求，只访问公开内容接口，无管理会话和 Schema。
+- `cargo test --locked -p module-cms --test sections -- --test-threads=1 --nocapture` 24 项通过，2 项浏览器另跑。指定 `ADMIN_PLAYWRIGHT_MODULE` 后用 `-- --ignored --test-threads=1 --nocapture` 执行 2 项均通过。MySQL 8.4.13 和 PostgreSQL 18.7 各按[网址夹具](#seo)运行四个独立新库，精确选择 `urls::canonical_addresses_follow_approved_snapshots_and_never_redirect_through_an_alias`、`locales::languages_share_only_their_approved_alternatives`、`headless::feed_exposes_only_published_fields_and_applies_all_filters_before_paging` 和 `headless::cross_origin_standalone_reader --ignored`。最终 `cms284l*.log` 十轮均退出 0。使用模块真实内核和 Artisan，未重编完整宿主，未验真机、真实外站、公开区块和多副本限流。
+- 中间失败 `cms284b/d/e/f/g/h/j.log` 退出 101。修复查询构建器可变借用、将框架空参数包映射为空筛选、使用 `content_locale` 避免界面语言中间件先处理 `locale`、纠正分页测试夹具的列名及测试时钟类型。初轮三库后加强到期调度验证，以上述最终日志为准。
+- 两次文档路径 `/` 和 `/docs/` 的三语导航、模块页与 390/1440 像素检查通过，分别检查 7,275 条章节链接。内容检查、站点构建与浏览器脚本 `docs284.log` 退出 0，仍有大分块提示。迁移文件单独 rustfmt、嵌套格式与 27 个验收目标严格 Clippy，根工作区 `--final-checks` 及 `cargo check --locked -p module-cms --no-default-features` 退出 0，见 `cms284l.log`、`nested-merged284.log`、`strict284.log`、`regfinal284.log`。

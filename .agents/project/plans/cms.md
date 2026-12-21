@@ -219,9 +219,9 @@ OpenRust Framework
 | CMS-11.03 | 定时发布 | P1 | 11.02 | 01 03 04 05 07 10 12 13 14 | `providers/schedule` | 编辑预约、改期和撤销，运行两个调度及独立 Worker，核对最终版本与一次通知。旧任务和中断重试不覆盖。 |
 | CMS-11.04 | 版本恢复 | P1 | 11.01 01.03 01.04 | 01 03 04 05 07 10 12 13 14 | `services/versions` | 编辑恢复指定版本为新草稿，核对引用、附件与原历史。拒跨内容恢复和权限已失效的引用。 |
 | CMS-12.01 | 多语言内容 | P2 | 11.01 | 02 03 04 05 06 09 10 11 13 | `services/locales` | 译者为同一条目创建简中、繁中与英文，按语言读取和切换。未知语言拒写，未发布译文不参与回落。 |
-| CMS-12.02 | 独立语言版本 | P2 | 12.01 11.02 | 02 03 04 05 06 09 10 11 13 | `repositories/versions` | 译者分别审核、定时、恢复及撤下译文，核对独立修订号。语言权限与缓存互不串用。 |
-| CMS-13.01 | API 内容输出 | P1 | 11.02 | 01 02 03 04 05 06 07 09 10 11 12 14 | `routes/api` | 匿名按栏目、语言、URL 获取规范分页和详情，与公开页一致。非法筛选拒绝，无管理字段和私有文件。 |
-| CMS-13.02 | 前后端分离 | P1 | 13.01 | 01 02 03 04 05 06 07 09 10 11 12 14 | `tests/consumer` | 前端开发者从独立站点使用公开契约渲染栏目与详情，不依赖后台 Schema。验证跨域、失败恢复及撤稿后失效。 |
+| CMS-12.02 | 独立语言版本 | P2 | 12.01 11.02 | 02 03 04 05 06 09 10 11 13 | `repositories/locales、services/versions` | 译者分别审核、定时、恢复及撤下译文，核对独立修订号。语言权限与缓存互不串用。 |
+| CMS-13.01 | API 内容输出 | P1 | 11.02 | 01 02 03 04 05 06 07 09 10 11 12 14 | `routes/mod、http/controllers/entries` | 匿名按栏目、语言、URL 获取规范分页和详情，与公开页一致。非法筛选拒绝，无管理字段和私有文件。 |
+| CMS-13.02 | 前后端分离 | P1 | 13.01 | 01 02 03 04 05 06 07 09 10 11 12 14 | `tests/sections/headless、tests/admin/cms_reader.mjs` | 前端开发者从独立站点使用公开契约渲染栏目与详情，不依赖后台 Schema。验证跨域、失败恢复及撤稿后失效。 |
 | CMS-14.01 | 自定义字段 | P1 | 01.02 14.05 | 01 05 08 09 11 13 | `extensions、services/{validation,publication}` | 宿主模块登记自定义字段，验证显示、校验、保存和 API 投影。重复标识失败，停用不丢原值。 |
 | CMS-14.02 | 区块 | P2 | 05.01 14.05 | 01 05 08 09 11 13 | `admin/blocks` | 宿主模块登记自定义区块，在真实页面插入和渲染。非法输出被拒，停用不泄露原始配置。 |
 | CMS-14.03 | 事件 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `extensions、services/versions` | 外部监听器记录内容修订事件。事务回滚无事件，双 Worker 重试仅产生一次业务效果。 |
@@ -235,6 +235,12 @@ OpenRust Framework
 ### 网站主题 {#themes}
 
 对照 [WordPress 切换前检查](https://developer.wordpress.org/reference/functions/switch_theme/)和 [Zola 主题覆盖](https://www.getzola.org/documentation/themes/installing-and-using-themes/)，沿用 Blade 嵌入视图、应用优先覆盖、Admin 动作授权和版本事务。固定主题标识映射到内置样式模板，禁止由请求指定任意模板路径。站点记录使用专用主键 1，无需强制启用 Settings 扩展。切换时先渲染目标样式，失败保留原版本。公开页直接从主库读取，内联样式随页面更新，无外部资产缓存，未引入主题引擎。见[三库与浏览器验收](../audits/cms.md#themes)。多副本混合部署与站点完整恢复继续联验。
+
+### 独立译稿和接口读者 {#languages}
+
+复核 [Wagtail 8.1.1 译组实现](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/models/i18n.py)和 [Google 语言版本链接](https://developers.google.com/search/docs/specialty/international/localized-versions)。内容语言允许简中、繁中和英文，原稿编号与译文语言的唯一索引防止重复。原稿语言不得重用，译文不能再充当原稿。保留同一作者、模型和页面类型的约束。各自使用现有修订、权限和预约。公开切换只读取通过审核且在时段内的版本，Head 和导航共用同一组地址。内容语言和界面语言分开。
+
+列表使用现有框架 API 信封、PageMeta、路由限流与 CORS，按公开修订筛选栏目，避免以草稿的归属替换线上内容。仅做摘要投影，与详情共用限流桶。独立消费方只需浏览器原生 fetch，不依赖后台包。见[三库、调度和跨域验收](../audits/cms.md#languages)。区块、表单、广告与跨模块聚合另行联验。
 
 ## 横向验收条件 {#quality}
 

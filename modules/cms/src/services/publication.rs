@@ -258,8 +258,73 @@ pub(crate) async fn detail(entry: i64) -> Result<Value, HttpError> {
     if !fields.is_empty() {
         data["fields"] = json!(fields);
     }
+    if snapshot["content_locale"].is_string() {
+        data["locale"] = snapshot["content_locale"].clone();
+        data["translations"] = json!(super::locales::alternatives(&snapshot, entry, false).await?);
+    }
     data["id"] = json!(entry);
     data["revision"] = json!(row.try_get::<i64>("revision")?);
     data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);
     Ok(data)
+}
+
+pub(crate) async fn feed(
+    filters: &Value,
+) -> Result<(Vec<Value>, openrust::http::PageMeta), HttpError> {
+    use crate::repositories::site;
+    use openrust::http::PageMeta;
+    let invalid = || openrust::abort(422);
+    let fields = filters.as_object().ok_or_else(invalid)?;
+    if fields.iter().any(|(k, v)| {
+        !matches!(k.as_str(), "page" | "section" | "content_locale" | "slug") || !v.is_string()
+    }) {
+        return Err(invalid().into());
+    }
+    let positive = |key: &str| -> Result<Option<u32>, HttpError> {
+        fields
+            .get(key)
+            .map(|v| {
+                let s = v.as_str().ok_or_else(invalid)?;
+                s.parse::<u32>()
+                    .ok()
+                    .filter(|n| *n > 0 && n.to_string() == s)
+                    .ok_or_else(|| invalid().into())
+            })
+            .transpose()
+    };
+    let page = u64::from(positive("page")?.unwrap_or(1));
+    let section = positive("section")?.map(i64::from);
+    let locale = filters["content_locale"].as_str();
+    let slug = filters["slug"].as_str();
+    if locale.is_some_and(|code| super::locales::label(code).is_none())
+        || slug.is_some_and(|key| !super::urls::valid(key))
+    {
+        return Err(invalid().into());
+    }
+    let mut query = site::feed(section, locale, slug)?;
+    let per_page = 20;
+    let total = query.clone_query().count().await?;
+    let rows = site::summaries(query, (page - 1) * per_page, per_page).await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        items.push(json!({
+            "id":row.try_get::<i64>("entry_id")?,
+            "title":row.try_get::<String>("review_title")?,
+            "revision":row.try_get::<i64>("revision")?,
+            "section":row.try_get::<Option<i64>>("section_id")?,
+            "locale":row.try_get::<Option<String>>("content_locale")?,
+            "slug":row.try_get::<Option<String>>("published_slug")?,
+            "page_slug":row.try_get::<Option<String>>("page_slug")?,
+            "published_at":row.try_get::<String>("reviewed_at")?,
+        }));
+    }
+    Ok((
+        items,
+        PageMeta {
+            page,
+            per_page,
+            total,
+            total_pages: total.div_ceil(per_page),
+        },
+    ))
 }

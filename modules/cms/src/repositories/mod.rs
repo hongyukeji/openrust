@@ -1,4 +1,5 @@
 pub(crate) mod entries;
+pub(crate) mod locales;
 pub(crate) mod models;
 pub(crate) mod navigation;
 pub(crate) mod reviews;
