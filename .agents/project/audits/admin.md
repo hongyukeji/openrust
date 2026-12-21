@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R7 同候选内容业务和浏览器复验 {#r7-candidate-recheck}
+
+以 `2bdb5a213` 的框架及模块运行代码为基线，接续 `79b16aa77` 记录的六组空站和两项受 Blade 变更影响的真实应用复验。macOS ARM，隔离源码 `target/tmp/admin-relations/catalog315`，守卫工作流 `admin-forum-final`。
+
+- 用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel,admin-client --test blog_reviews -- --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 均通过。真实 HTTP 走不同作者、审核员和访客，核对草稿隔离、驳回、原稿保护及重提、轻量类型客户端、版本冲突、审核发布和批量回滚。5/5 含两项数据库夹具保护。
+- 同一隔离源码用 `--features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`，三库均通过。经实际 HTTP、后台与 Worker 核对发帖和授权回复、版主边界、批量审核、过期批次与重领、举报和申诉。9/9 含两项数据库夹具保护。
+- 同清单以 `--features admin-spa,admin-excel --test admin_preview -- --exact preview --nocapture` 复验 WebKit、Chromium、Firefox。以 `--features admin-spa --test admin_links -- --exact resource_links_respect_identity_and_current_permissions --nocapture` 复验三种布局、快捷入口、Blog/Forum 链接、18 种登录语言、RTL 和资源版本。暗色导航在 1440／390 像素分别覆盖 54／54 个页面，两项用例均 1/1。CMS 预览与广告位在本次 Blade 更新后亦用 SQLite 定向复跑通过。
+- 上述五个阶段、全仓格式和严格 Clippy 退出码均为 0，日志 `target/tmp/admin-relations/r7-products315.log`、`r7-final315.log`。完整页面动作矩阵、实体设备、用户现场及原生 Linux x64、Windows 发布候选验收仍按待办执行。隔离夹具不调用真实付费服务。
+
 ## 2026-12-22 R7 六组空站联验 {#r7-site-workflows}
 
 以 `870804a3c` 的产品源码加本批重启回归，在 macOS ARM 的隔离源码 `target/tmp/admin-relations/catalog315` 运行。工作流 `admin-forum-final`，各用例建独立 SQLite，多个宿主或 Worker 只在该用例内共享库。通过实际 Artisan 迁移与授权、HTTP、Chromium、独立 Worker 和适用的 TypeScript 客户端复验。

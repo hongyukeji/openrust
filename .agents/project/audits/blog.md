@@ -1,5 +1,7 @@
 # Blog 验收记录
 
+当前发布候选的[三库业务复验](admin.md#r7-candidate-recheck)已通过，正式发布仍按 R7 矩阵验收。
+
 [逐项核验](#items) · [四模块进度](../todo.md#module-progress) · [R4 组合与安装器](admin.md#module-r4)
 
 
