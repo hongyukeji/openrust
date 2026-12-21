@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-const RESOURCES: [(&str, &str); 3] = [
+pub(super) const RESOURCES: [(&str, &str); 3] = [
     ("blog", "blog-articles"),
     ("cms", "cms-sections"),
     ("forum", "forum-topics"),

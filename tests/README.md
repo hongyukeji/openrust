@@ -470,7 +470,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 ## Admin 模块组合
 
-在同一隔离源码和缓存内实测默认应用、纯 API、管理界面与 Blog、CMS、Forum 的独立或组合装配。全量业务模块的站点先关闭模块再恢复，检查原始数据、权限、表和版本记录仍在。另用 SQLite、MySQL、PostgreSQL 对照纯 API 与内置界面的两个应用进程。该目标在切换功能组合时会重新链接，运行前核对磁盘余量。
+在同一隔离源码和缓存内实测默认应用、纯 API、管理界面与 Blog、CMS、Forum 的独立或组合装配。每次重编后先检查 CMS 默认不开放网站，再设置 `CMS_WEB=true`，以访客读取三个模块的前台首页和后台资源，检查公开页面不含草稿正文，后台要求身份认证，停用的模块两个入口均返回 404。全量业务模块的站点先关闭模块再恢复，检查原始数据、权限、表和版本记录仍在。另用 SQLite、MySQL、PostgreSQL 对照纯 API 与内置界面的两个应用进程。该目标在切换功能组合时会重新链接，运行前核对磁盘余量。
 
 ```sh
 ./scripts/check --workflow admin-modes --source target/tmp/admin-modes/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --test admin_modes -- --test-threads=1 --nocapture

@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R4 业务模块联验 {#module-r4}
+
+以 `f1c9d7f23` 加本批验收用例为基准，macOS ARM。接续 [Blog 57 项](blog.md#items)和 [Forum 49 项](forum.md#items)，本次只计阶段联验。CMS 参与组合，未替代其余内容管理功能的验收。守卫工作流 `admin-forum-final`，日志目录 `target/tmp/admin-relations/`。
+
+- `host143` 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_modes -- --test-threads=1 --nocapture`。首次触发 32 GB 停线，守卫退出 75 并清理产物。第二次运行发现 CMS 单开时网站默认关闭，原用例错误地要求 200。修正为逐次检查未设置 `CMS_WEB` 时 `/cms` 返回 404，再显式设置 `CMS_WEB=true` 验证网站。未修改应用默认值。最终 6/6，退出 0，见 `modes249c.log`。默认骨架、纯 API、Blog/CMS/Forum 非空子集 7 组、内置界面含空集 8 组，共 17 种。另在三模块同一 SQLite 站点全部停用业务模块再重新启用，合计 19 步。每步重编并核对 module:list、迁移重跑、菜单、表、业务数据和修订记录。显式打开 CMS 网站后，各前台首页随所属模块启用时 200 且不泄露草稿，未授权的后台资源返回 401，停用后两者均 404。
+- 同一目标用 SQLite、隔离 MySQL 8.4 和 PostgreSQL 18 分别运行 Blog + Forum 内置界面与纯 API 两个进程，核实跨端更新、跨作者拒绝、过期版本冲突、撤权、恢复、历史与 Schema 一致。外部库未穷举全部装配组合。
+- 在 `ext249` 首轮 Blog 停用预检触发 32 GB 停线，退出 75。守卫清理后，从 `74bee5289` 重新导出独立源码 `ext249b` 运行 `python3 -B tests/extensions/extension_management_acceptance.py --feature blog --feature forum --feature cms`，核对逐模块安装、追加重跑、真实 HTTP、停用、重编、重装、授权、迁移账本、配置、业务文件与数据保留。3/3 退出 0，见 `ext249b.log` 和 `extension-management-{blog,forum,cms}.log`。不操作真实业务库和外部服务。
+- 独立验收包格式与严格 Clippy、全仓 `--final-checks` 均退出 0，见 `nested-merged249c.log` 和 `strict249b.log`。第一次全仓 Clippy 触发 32 GB 停线（`strict249.log`，退出 75），守卫持锁回收 38,454,829,056 字节，随后重新执行完整检查。19 步验收完成后，在守卫清理锁和 Cargo 三把锁下核对本轮日志中的文件长度、路径、类型、链接数和进程占用，回收已用完的 14 个临时应用二进制，合计 8,289,735,984 字节。`74bee5289` 添加独立宿主升级回归和测试说明，无业务源码重叠。本批未新增运行依赖，不包含 R7 现场、异机及发布验收。
+
 ## 2026-12-21 FORUM-05 并发、审核恢复与整站还原 {#forum-recovery}
 
 基线 `9af918a77` 加本批，macOS ARM。三库运行源自 `600fa1b0c` 加本批。合入 `9af918a77` 客户端字段契约及关系编辑器验收后，复跑相同命令过滤 `-- sqlite --exact --test-threads=1 --nocapture` 和全部静态检查，未在此基线上重复两个外部库。依据 [Discourse 站点备份](https://meta.discourse.org/t/create-download-and-restore-a-backup-of-your-discourse-database/122710)覆盖关联库和文件。使用 [SQLite VACUUM INTO](https://www.sqlite.org/lang_vacuum.html)、[mysqldump](https://dev.mysql.com/doc/refman/8.4/en/mysqldump.html)、[pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html) 原生整站工具，避免论坛单独序列化共享的账号、权限、媒体和通知。队列按本仓 `openrust-admin/src/resources/actions/queued.rs`、`openrust-framework/src/queue/worker.rs` 和 [保留期说明](https://laravel.com/docs/12.x/queues#job-expiration) 验证。没有新增运行时依赖。

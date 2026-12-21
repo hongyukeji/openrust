@@ -90,9 +90,49 @@ fn modes() {
             );
         }
         host.check(&bin, features, &Value::Null);
+        public_routes(host, &bin, features);
         println!("{index} {features:?} 通过");
     }
 }
+// 前台路由随业务模块装配。访客只能看公开内容，后台资源仍需独立鉴权。
+fn public_routes(host: &Host, binary: &Path, features: &[&str]) {
+    // CMS 后台可独立使用。启用前台仍需同时编译模块和打开网站开关。
+    {
+        let private = http::Server::launch(host.command(binary).env_remove("CMS_WEB"));
+        assert_eq!(private.send("GET", "/cms", "text/html", None).status(), 404);
+    }
+    let server = http::Server::launch(host.command(binary).env("CMS_WEB", "true"));
+    for (module, resource) in modes::RESOURCES {
+        let enabled = features.contains(&module);
+        let response = server.send("GET", &format!("/{module}"), "text/html", None);
+        assert_eq!(
+            response.status(),
+            if enabled { 200 } else { 404 },
+            "{module} {features:?}"
+        );
+        if enabled {
+            assert!(
+                response
+                    .header("content-type")
+                    .unwrap()
+                    .starts_with("text/html")
+            );
+            assert!(!response.body.contains("保留正文"), "不应公开未发布正文");
+        }
+        let api = server.send(
+            "GET",
+            &format!("/api/admin/v1/{resource}"),
+            "application/json",
+            None,
+        );
+        assert_eq!(
+            api.status(),
+            if enabled { 401 } else { 404 },
+            "{resource} {features:?}"
+        );
+    }
+}
+
 fn compare(host: &Host, full: &Path, pure: &Path) {
     let ui = host.launch(full);
     let api = host.launch(pure);
@@ -204,6 +244,8 @@ fn consumers(driver: &'static str) {
     fs::copy(build(&src, &features), &full).unwrap();
     let pure = build(&src, &["blog", "forum"]);
     host.check(&full, &features, &Value::Null);
+    public_routes(&host, &full, &features);
+    public_routes(&host, &pure, &["blog", "forum"]);
     compare(&host, &full, &pure);
 }
 #[test]

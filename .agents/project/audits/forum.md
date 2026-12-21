@@ -1,6 +1,6 @@
 # Forum 验收记录
 
-[逐项核验](#items) · [四模块进度](../todo.md#module-progress)
+[逐项核验](#items) · [四模块进度](../todo.md#module-progress) · [R4 组合与安装器](admin.md#module-r4)
 
 
 ## 独立操作验收索引 {#items}
