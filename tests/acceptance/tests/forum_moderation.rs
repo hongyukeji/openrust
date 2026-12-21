@@ -1,4 +1,8 @@
 //! 隔离三库中双节点审核、回复并发、撤权与楼层统计。
+#[path = "forum/capacity.rs"]
+mod capacity;
+#[path = "forum/continuity.rs"]
+mod continuity;
 #[path = "../../support/database_session.rs"]
 pub mod db;
 #[path = "forum/direct.rs"]
@@ -884,6 +888,7 @@ fn verify(driver: &'static str) {
         ["2"]
     );
     review_queue::verify(&host, &binary, &mut admin, &mut alice, &mut writer);
+    continuity::verify(&host, &binary, &first);
     let steps=host.db.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{review}')"));
     let rollback = run(
         host.command(&binary).args([

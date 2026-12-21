@@ -478,7 +478,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 ## Forum 双节点审核
 
-准备 Docker、curl、Playwright 和 Chromium。独立验收包的 `admin-excel` 用于读取真实 XLSX，`admin-spa` 验证窄屏版主界面。三库各启动两个共享数据的应用，验证回复并发、重试、引用、隐藏和跨版授权。SQLite 额外用触发器验证统计失败时回滚。另以自带 Chat 的 `admin,forum` 组合分别启动两个节点，验证论坛私信入口、双向屏蔽、跨节点重放、私有频道授权和 WebSocket 重连补拉。另外在临时移除 Chat 的隔离宿主确认主题可读且无私信表、路由或链接。只测私信时在 `--test forum_moderation` 后添加 `direct::`。
+准备 Docker、curl、Playwright 和 Chromium。独立验收包的 `admin-excel` 用于读取真实 XLSX，`admin-spa` 验证窄屏版主界面。三库各启动两个共享数据的应用，验证回复并发、重试、引用、隐藏和跨版授权。SQLite 额外用触发器验证统计失败时回滚。三库各用 8 个账号向两个节点并发写入 32 条回复，验证游标与撤权。领取审核任务后结束 Worker，等待租约到期并按原批次重试。使用同一隔离数据库容器内的原生工具或 SQLite 副本恢复到空库，核对附件、权限与切回原站。另以自带 Chat 的 `admin,forum` 组合分别启动两个节点，验证论坛私信入口、双向屏蔽、跨节点重放、私有频道授权和 WebSocket 重连补拉。另外在临时移除 Chat 的隔离宿主确认主题可读且无私信表、路由或链接。只测私信时在 `--test forum_moderation` 后添加 `direct::`。
 
 ```sh
 ./scripts/check --workflow forum-moderation --source target/tmp/forum-moderation/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture

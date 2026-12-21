@@ -21,6 +21,18 @@ impl ServiceProvider for AppServiceProvider {
     fn boot(&mut self, _app: &Application) -> HttpFuture<'_, ProviderResult> {
         Box::pin(async {
             use openrust_content_moderation::*;
+            if std::env::var_os("FORUM_PAUSE_REVIEW").is_some() {
+                openrust::support::facades::Queue::before(|event| {
+                    Box::pin(async move {
+                        assert_eq!(event.job.payload.name(), "admin.bulk.forum-moderation");
+                        assert_eq!(event.job.attempts, 1);
+                        std::fs::write("review-reserved", event.job.payload.batch_id().unwrap())
+                            .unwrap();
+                        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                        panic!("测试未在预定时间终止 Worker")
+                    })
+                })?;
+            }
             struct Local;
             impl ModerationDriver for Local {
                 fn supports(&self, op: Operation) -> bool {

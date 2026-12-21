@@ -2,7 +2,7 @@
 
 [独立子项与验收条件](#items) · [四模块进度](../todo.md#module-progress)
 
-2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，[回复编辑与历史](../audits/admin.md#forum-edits)通过，[附件](../audits/admin.md#forum-files)通过，[主题与楼层审核](../audits/admin.md#forum-review)通过。[发帖保护](../audits/admin.md#forum-posting)通过。[异步版主决定](../audits/admin.md#forum-review-queue)通过，[机审建议与人工决定冲突](../audits/admin.md#forum-screening)通过，[版块处分与申诉](../audits/admin.md#forum-appeals)通过，[B06 按版主筛选](../audits/admin.md#forum-board-filter)通过，[关注和通知](../audits/admin.md#forum-inbox)通过，[私信与实时消息](../audits/admin.md#forum-direct)通过，继续 05 和 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
+2026-12-19 已开工。[并发编辑](../audits/admin.md#module-versions)已在三库通过。`modules/forum` 已验[版块授权、跨版移动和锁帖](../audits/admin.md#forum-moderation)，已验[并发回复、引用及隐藏](../audits/admin.md#forum-replies)、[分区阅读与版块锁定](../audits/admin.md#forum-directory)及[举报处置](../audits/admin.md#forum-reports)。[版内搜索、置顶与精华](../audits/admin.md#forum-highlights)通过，[合并与楼层统计](../audits/admin.md#forum-merge)通过，[回复编辑与历史](../audits/admin.md#forum-edits)通过，[附件](../audits/admin.md#forum-files)通过，[主题与楼层审核](../audits/admin.md#forum-review)通过。[发帖保护](../audits/admin.md#forum-posting)通过。[异步版主决定](../audits/admin.md#forum-review-queue)通过，[机审建议与人工决定冲突](../audits/admin.md#forum-screening)通过，[版块处分与申诉](../audits/admin.md#forum-appeals)通过，[B06 按版主筛选](../audits/admin.md#forum-board-filter)通过，[关注和通知](../audits/admin.md#forum-inbox)通过，[私信与实时消息](../audits/admin.md#forum-direct)通过，[运行与恢复](../audits/admin.md#forum-recovery)通过，继续 R4 联验。按[统一模块结构](admin.md#目录和装配)与[Discourse 和 Flarum 对照](admin-product.md#benchmarks)重构，FORUM-01～05 均需真实验收。
 
 ## 模块交付
 
@@ -161,8 +161,8 @@
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| FORUM-05.01 | 热点主题并发容量 | P1 | 待开发 | FORUM-05 运行 | R4 | FORUM-01.09 | 01～04、双副本 | `services/` | 运维 |
-| FORUM-05.02 | Worker重启恢复 | P1 | 待开发 | FORUM-05 运行 | R4 | FORUM-01.09 | 01～04、双副本 | `services/` | 运维 |
-| FORUM-05.03 | 缓存失效 | P1 | 待开发 | FORUM-05 运行 | R4 | FORUM-01.09 | 01～04、双副本 | `services/` | 运维 |
-| FORUM-05.04 | 备份 | P1 | 待开发 | FORUM-05 运行 | R4 | FORUM-01.09 | 01～04、双副本 | `services/` | 运维 |
-| FORUM-05.05 | 还原与回退 | P1 | 待开发 | FORUM-05 运行 | R4 | FORUM-01.09 | 01～04、双副本 | `services/` | 运维 |
+| FORUM-05.01 | 热点主题并发容量 | P1 | 功能通过 | FORUM-05 运行 | R4 | FORUM-01.09 | 01～04、双副本、三库 | `tests/acceptance/tests/forum/capacity.rs` | 运维 |
+| FORUM-05.02 | Worker重启恢复 | P1 | 功能通过 | FORUM-05 运行 | R4 | FORUM-03.03 | 01～04、双副本、三库 | `tests/acceptance/tests/forum/review_queue.rs` | 运维 |
+| FORUM-05.03 | 缓存失效 | P1 | 功能通过 | FORUM-05 运行 | R4 | FORUM-01.06 FORUM-01.09 | 01～04、双副本、三库 | `tests/acceptance/tests/forum/capacity.rs` | 运维 |
+| FORUM-05.04 | 备份 | P1 | 功能通过 | FORUM-05 运行 | R4 | FORUM-02.11 | 01～04、双副本、三库 | `tests/acceptance/tests/forum/continuity.rs` | 运维 |
+| FORUM-05.05 | 还原与回退 | P1 | 功能通过 | FORUM-05 运行 | R4 | FORUM-05.04 | 01～04、双副本、三库 | `tests/acceptance/tests/forum/continuity.rs` | 运维 |

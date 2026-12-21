@@ -6,6 +6,23 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-05 并发、审核恢复与整站还原 {#forum-recovery}
+
+基线 `9af918a77` 加本批，macOS ARM。三库运行源自 `600fa1b0c` 加本批。合入 `9af918a77` 客户端字段契约及关系编辑器验收后，复跑相同命令过滤 `-- sqlite --exact --test-threads=1 --nocapture` 和全部静态检查，未在此基线上重复两个外部库。依据 [Discourse 站点备份](https://meta.discourse.org/t/create-download-and-restore-a-backup-of-your-discourse-database/122710)覆盖关联库和文件。使用 [SQLite VACUUM INTO](https://www.sqlite.org/lang_vacuum.html)、[mysqldump](https://dev.mysql.com/doc/refman/8.4/en/mysqldump.html)、[pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html) 原生整站工具，避免论坛单独序列化共享的账号、权限、媒体和通知。队列按本仓 `openrust-admin/src/resources/actions/queued.rs`、`openrust-framework/src/queue/worker.rs` 和 [保留期说明](https://laravel.com/docs/12.x/queues#job-expiration) 验证。没有新增运行时依赖。
+
+- 在 `target/tmp/admin-relations/host143` 用守卫 `admin-forum-final` 跑 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、临时 MySQL 8.4、PostgreSQL 18 的同一论坛场景，含私信、关闭 Chat 及夹具保护共 9/9。独立包和全仓格式与严格 Clippy 通过。三语内容、站点构建、两种基址、三种语言与两种宽度下五章浏览器检查退出 0。日志 `target/tmp/admin-relations/{matrix248b,matrix248c,nested-merged248c,strict-merged248c,docs248}.log`。
+- 05.01，`forum/capacity.rs` 用 8 个账号共 4 轮同时向两个节点的一个主题发出 32 条请求，跨越 30 条分页边界。首轮共用之前的登录缓存触发 429，改用独立站点的共享文件缓存，保留每分钟 10 次登录上限。每次要求在夹具 10 秒超时前返回 201，楼层连续，正文无损，两个节点游标一致，跨节点重放返回 200 且总计仍为 32。下列数字仅反映本机短时写入窗口，未做持续负载或跨主机容量承诺。
+
+| 驱动 | 请求/秒 | P95 | 最慢 |
+| --- | ---: | ---: | ---: |
+| MySQL | 32.19 | 272.26 ms | 300.72 ms |
+| PostgreSQL | 58.98 | 161.99 ms | 171.83 ms |
+| SQLite | 51.61 | 151.03 ms | 181.09 ms |
+
+- 05.02，`forum/review_queue.rs` 与本地测试 Provider 使用 `Queue::before` 确认实际批次与首次领取，结束独立 `queue:work database` 进程，核对保留标记、未生效和 pending。3 秒租约过期后新 Worker 将单次审核标失败。按原编号 `queue:retry-batch` 后原决定生效，重叠反向决定因版本变化失败，业务版本只递增一次，队列空且同一批次仅一份回执。未模拟业务提交和确认之间的中断。
+- 05.03，两个节点均已读取公开列表，再切换为成员可见，两个节点访客立即 404，会员仍 200。恢复后结果相同。响应带 no-store，可见性按库内现状判断，未添加论坛页面缓存。额度、屏蔽和版块权限分开核对。
+- 05.04～05，`forum/continuity.rs` 在无业务写入且待执行队列为空时分别备份完整数据库和本地私有媒体。首轮 MySQL 和 PostgreSQL 还原后的 HTTP 返回 500，查明站点夹具设置的空 `DATABASE_URL` 遮蔽了恢复库的连接配置。复用隔离数据库配置后显式指定恢复库，比对迁移、主题、回复、媒体引用、处分及通知六表行数。SQLite 验证完整性。恢复到独立空库及新文件目录，缺文件校验失败，补齐后比对所有媒体字节。启动同版应用，读取原楼层和迁版合并的附件，访客拒绝，登录成员可下载，内容与备份一致。仅在恢复站写第 33 层，关停恢复站后原站末页仍为 31～32 楼，文件仍一致。未验证对象存储、异地恢复、在线增量同步或带新写入的无损回切。
+
 ## 2026-12-21 FORUM-04.05～07 私信与屏蔽、实时私有频道和重连 {#forum-direct}
 
 基线 `11069c42b` 加本批。参考 [Discourse 的忽略关系](https://github.com/discourse/discourse/blob/main/app/models/ignored_user.rb)和 [Pusher 私有频道授权](https://pusher.com/docs/channels/using_channels/private-channels/)。Forum 按命名路由发现可选 Chat，沿用 Chat 身份、消息历史、频道授权和 Reverb。无需论坛私信表或独立推送服务。屏蔽仅限制双方新私信，历史可读，公共发言和版块处分独立。

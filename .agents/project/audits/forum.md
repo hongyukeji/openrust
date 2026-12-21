@@ -114,8 +114,8 @@ B06 横向联验通过[按版主筛选与写权限隔离](admin.md#forum-board-f
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| FORUM-05.01 | 热点主题并发容量 | 待开发 | 待实现后验证。 |
-| FORUM-05.02 | Worker重启恢复 | 待开发 | 待实现后验证。 |
-| FORUM-05.03 | 缓存失效 | 待开发 | 待实现后验证。 |
-| FORUM-05.04 | 备份 | 待开发 | 待实现后验证。 |
-| FORUM-05.05 | 还原与回退 | 待开发 | 待实现后验证。 |
+| FORUM-05.01 | 热点主题并发容量 | 功能通过 | [`9af918a77` 实测](admin.md#forum-recovery) |
+| FORUM-05.02 | Worker重启恢复 | 功能通过 | [`9af918a77` 实测](admin.md#forum-recovery) |
+| FORUM-05.03 | 缓存失效 | 功能通过 | [`9af918a77` 实测](admin.md#forum-recovery) |
+| FORUM-05.04 | 备份 | 功能通过 | [`9af918a77` 实测](admin.md#forum-recovery) |
+| FORUM-05.05 | 还原与回退 | 功能通过 | [`9af918a77` 实测](admin.md#forum-recovery) |

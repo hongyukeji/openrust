@@ -78,6 +78,45 @@ impl<'a> Fixture<'a> {
         let row = user.call("GET", &format!("{path}/{id}"), Value::Null, 200);
         assert_eq!(row.get("screening"), Some(&expected), "{row}");
     }
+    // 在队列已领取批任务且尚未写入业务表时终止真实 Worker。
+    pub(super) fn interrupt(&self, batch: &str) {
+        let marker = self.host.root.join("review-reserved");
+        assert!(!marker.exists());
+        let mut child = self
+            .host
+            .command(&self.binary)
+            .env("QUEUE_CONNECTION", "database")
+            .env("DB_QUEUE_RETRY_AFTER", "3")
+            .env("FORUM_PAUSE_REVIEW", "1")
+            .args([
+                "artisan",
+                "queue:work",
+                "database",
+                "--once",
+                "--tries=1",
+                "--timeout=2",
+                "--memory=256",
+            ])
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while fs::read_to_string(&marker).as_deref().ok() != Some(batch) {
+            if child.try_wait().unwrap().is_some() || start.elapsed() > Duration::from_secs(12) {
+                let _ = child.kill();
+                panic!("未收到任务领取信号 {:?}", child.wait().unwrap());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        child.kill().unwrap();
+        assert!(!child.wait().unwrap().success());
+        assert_eq!(
+            self.host
+                .db
+                .column("SELECT attempts FROM jobs WHERE reserved_at IS NOT NULL"),
+            ["1"]
+        );
+    }
     pub(super) fn waiting(&self, kind: &str, id: u64, rev: u64, expected: &str) -> Waiting {
         let root = self.host.root.clone();
         for name in ["started", "release"] {

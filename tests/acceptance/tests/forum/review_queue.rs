@@ -123,10 +123,45 @@ pub(super) fn verify(
     inspect(alice, DESK, a, 2, "pending");
     inspect(alice, DESK, b, 3, "rejected");
     let delivered = enqueue(&mut queued, DESK, "approve", &[a], 2);
+    let batch = delivered.rsplit('/').next().unwrap();
+    screening.interrupt(batch);
+    check(&mut queued, &delivered, "pending");
+    inspect(alice, DESK, a, 2, "pending");
+    // 已领取的单次审核不能擅自重复执行。过期后由管理员按原批次重试。
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    assert!(
+        run(
+            cmd().env("DB_QUEUE_RETRY_AFTER", "3").args([
+                "artisan",
+                "queue:work",
+                "database",
+                "--once",
+                "--timeout=1",
+                "--tries=1",
+                "--memory=256"
+            ]),
+            60
+        )
+        .success()
+    );
+    check(&mut queued, &delivered, "failed");
+    inspect(alice, DESK, a, 2, "pending");
+    assert!(run(cmd().args(["artisan", "queue:retry-batch", batch]), 30).success());
     let duplicate = enqueue(&mut queued, DESK, "reject", &[a], 2);
     work();
     check(&mut queued, &delivered, "completed");
     check(&mut queued, &duplicate, "failed");
+    assert_eq!(host.db.column("SELECT COUNT(*) FROM jobs"), ["0"]);
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM notifications WHERE id='{batch}' AND type='admin.bulk'"
+        )),
+        ["1"]
+    );
+    println!(
+        "{} interrupted review, expired reservation, explicit retry and one receipt PASS",
+        host.db.driver
+    );
     inspect(alice, DESK, a, 3, "open");
     screening.advice(alice, DESK, a, Null);
     let topic = Topic {
@@ -198,6 +233,7 @@ pub(super) fn verify(
         json!({"review_required":false,"versions":{(board.to_string()):4}}),
         200,
     );
+    super::capacity::verify(host, binary, admin, writer, board);
     println!(
         "Independent review worker, stale decision, full rollback, revision, duplicate and revocation PASS"
     );
