@@ -203,6 +203,24 @@ impl Channel {
             message.with_from((!self.sender.is_empty()).then(|| self.sender.clone()))
         })
         .map_err(|_| openrust::abort(422))?;
+        Self::submit(sender, message).await
+    }
+
+    // 通知文本不能套用登录验证码模板。仅允许明确配置为文本模式的通道。
+    pub(crate) async fn send_text(&self, to: &str, body: &str) -> Result<(), HttpError> {
+        if !self.enabled || !self.template.is_empty() {
+            return Err(openrust::abort_with(409, "请启用支持纯文本的后台短信通道").into());
+        }
+        let (sender, _) = self.resolve()?;
+        let message = SmsMessage::new(to, body.to_owned())
+            .and_then(|message| {
+                message.with_from((!self.sender.is_empty()).then(|| self.sender.clone()))
+            })
+            .map_err(|_| openrust::abort(422))?;
+        Self::submit(sender, message).await
+    }
+
+    async fn submit(sender: SmsSender, message: SmsMessage) -> Result<(), HttpError> {
         if let Ok(receipt) = sender.submit(message).await
             && matches!(
                 receipt.status,
@@ -240,27 +258,7 @@ fn send_test(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         if input["revision"] != json!(settings.revision().await) {
             return Err(openrust::abort_with(409, "短信设置已变更，请重新加载").into());
         }
-        let id = openrust::auth::user_id(request)
-            .await?
-            .and_then(|(v, _)| v.as_i64())
-            .ok_or(HttpError::NotFound)?;
-        let missing = || openrust::abort_with(422, "请先为当前账号绑定唯一的国际格式手机号");
-        if !Schema::has_column("users", "phone").await? {
-            return Err(missing().into());
-        }
-        let phone = Db::table("users")?
-            .select(["phone"])
-            .r#where("id", "=", id)
-            .first_row()
-            .await?
-            .ok_or_else(missing)?
-            .try_get::<Option<String>>("phone")?
-            .ok_or_else(missing)?;
-        if !login_code::valid_destination("sms_code", &phone)
-            || login_code::account(request, "sms_code", &phone).await? != Some(id)
-        {
-            return Err(missing().into());
-        }
+        let phone = own_phone(request).await?;
         // 使用与登录相同的模板参数，但不创建登录挑战。
         settings
             .get()
@@ -269,4 +267,29 @@ fn send_test(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .await?;
         Ok(Response::no_content())
     })
+}
+
+pub(crate) async fn own_phone(request: &mut Request) -> Result<String, HttpError> {
+    let id = openrust::auth::user_id(request)
+        .await?
+        .and_then(|(v, _)| v.as_i64())
+        .ok_or(HttpError::NotFound)?;
+    let missing = || openrust::abort_with(422, "请先为当前账号绑定唯一的国际格式手机号");
+    if !Schema::has_column("users", "phone").await? {
+        return Err(missing().into());
+    }
+    let phone = Db::table("users")?
+        .select(["phone"])
+        .r#where("id", "=", id)
+        .first_row()
+        .await?
+        .ok_or_else(missing)?
+        .try_get::<Option<String>>("phone")?
+        .ok_or_else(missing)?;
+    if !login_code::valid_destination("sms_code", &phone)
+        || login_code::account(request, "sms_code", &phone).await? != Some(id)
+    {
+        return Err(missing().into());
+    }
+    Ok(phone)
 }

@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn receive(listener: &TcpListener, accepted: bool) {
+fn receive(listener: &TcpListener, accepted: bool, subject: &str) {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut socket = loop {
         match listener.accept() {
@@ -46,7 +46,7 @@ fn receive(listener: &TcpListener, accepted: bool) {
         message.push_str(&line);
         assert!(message.len() < 64 * 1024);
     }
-    assert!(message.contains("Subject: OpenRust Admin SMTP"));
+    assert!(message.contains(&format!("Subject: {subject}")));
     let reply = if accepted {
         "250 OK\r\n"
     } else {
@@ -128,14 +128,25 @@ fn smtp() {
     editor.call("POST", send, bad, 422);
     assert!(listener.accept().is_err());
     thread::scope(|s| {
-        let receiver = s.spawn(|| receive(&listener, true));
+        let receiver = s.spawn(|| receive(&listener, true, "OpenRust Admin SMTP"));
         editor.call("POST", send, test.clone(), 204);
+        receiver.join().unwrap();
+    });
+    let trial = super::message_trial(&mut editor, "mail");
+    thread::scope(|s| {
+        let receiver = s.spawn(|| receive(&listener, true, "Notice Issue"));
+        editor.call(
+            "POST",
+            &trial,
+            json!({"revision":1,"values":{"name":"Issue"}}),
+            204,
+        );
         receiver.join().unwrap();
     });
     let failure = next();
     let mut other = Session::login(&failure, "admin");
     let refused = thread::scope(|s| {
-        let receiver = s.spawn(|| receive(&listener, false));
+        let receiver = s.spawn(|| receive(&listener, false, "OpenRust Admin SMTP"));
         let response = other.envelope("POST", send, test.clone(), 502);
         receiver.join().unwrap();
         response

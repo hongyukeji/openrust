@@ -675,6 +675,14 @@ const TREE: Option<openrust_admin::Tree> =
 3. `GET /announcements/1/audience` 傳回有後台准入且未停用的去重人數及最多十個樣本。向同一公告的 PATCH 介面提交 `{"action":"publish","revision":1,"count":3}`，使用實際預覽值。空受眾禁止發佈。修訂或人數變化回傳 409，請重新整理並預覽。實際名單在發佈交易中確定，同人數的人員變動以發佈時為準。
 4. 成員從工作台或 `GET /me/announcements` 閱讀。發佈後新增成員不會補收，部門公告還要求目前在該部門任職。置頂優先，截止後不可見。工作台每 30 秒內重新整理，也可手動重新整理。用 `{"action":"withdraw","revision":2}` 撤回，下次讀取即隱藏，作者保留歷史。撤回無法收回已讀內容。
 
+## 訊息範本 {#message-templates}
+
+給營運角色授予 `admin.messages.manage` 後，開啟訊息範本。每位作者按範本鍵、語言和渠道分別儲存。語言標記按小寫比較，`en` 和 `EN` 不能在同一渠道重複建立。標題和內文只替換宣告的純文字變數，參數中的大括號不會再次展開。
+
+1. 向 `POST /message-templates` 提交 `{"code":"review","locale":"zh-Hant","channel":"database","draft":{"title":"審核提醒","body":"請檢查 {{issue}}","variables":["issue"]}}`。變數名以小寫字母開頭，後面可用小寫字母、數字和底線，最多 64 個字元，最多 32 個不同變數。不使用變數時傳空陣列。
+2. 向 `POST /message-templates/1/preview` 提交 `{"revision":1,"values":{"issue":"第十五期"}}`。漏傳、多傳、空值、標題換行或使用未宣告變數均回傳 422。確認後向同一範本的 `/test` 提交同樣的資料，僅發給本人，每分鐘最多三次。站內信可從收件匣查看。郵件和簡訊試發需要對應渠道已啟用並具備該渠道設定的查看、修改權限。簡訊需綁定唯一號碼和純文字渠道，不能借用登入驗證碼範本。真實外部渠道可能收費。
+3. 透過 `GET /message-templates` 按 `locale`、`channel`（`database`、`mail`、`sms`）、`enabled`（0 或 1）篩選。向 `PATCH /message-templates/1` 傳送 `{"action":"publish","revision":1}` 儲存並啟用新版本。編輯用 `action=edit`、完整的 `draft` 和目前修訂號，啟停用 `action=enable` 和布林值 `enabled`。修改草稿不改已發佈版本，舊修訂衝突回傳 409。用 `GET /message-templates/1/versions` 查看歷史。
+
 ## 團隊待辦 {#team-tasks}
 
 執行 `./artisan migrate` 建立 `admin_team_tasks`。透過組織管理讓派發人和負責人在同一部門任職，雙方都要能進入後台。授予主管角色 `admin.tasks.dispatch`。管理員可用 `./artisan admin:user 1` 更新管理權限，請把 1 換成實際編號。

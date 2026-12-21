@@ -12,6 +12,7 @@ mod dictionaries;
 mod inbox;
 mod jobs;
 mod media;
+mod message_templates;
 mod navigation;
 mod organization;
 mod roles;
@@ -98,6 +99,7 @@ impl ArtisanCommand for Export {
                 roles::describe(&mut document);
                 team_tasks::describe(&mut document["paths"]);
                 announcements::describe(&mut document["paths"]);
+                message_templates::describe(&mut document["paths"]);
                 organization::describe(&mut document);
                 dictionaries::describe(&mut document);
                 inbox::describe(&mut document["paths"]);

@@ -1117,10 +1117,10 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S11.01 | 多语言模板维护 | P1 | 待开发 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S11.02 | 声明变量预览 | P1 | 待开发 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S11.03 | 渠道试发 | P1 | 待开发 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S11.04 | 模板版本发布 | P1 | 待开发 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
+| ADM-S11.01 | 多语言模板维护 | P1 | 功能通过 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/message_templates/mod.rs` | 运营 |
+| ADM-S11.02 | 声明变量预览 | P1 | 功能通过 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/message_templates/mod.rs` | 运营 |
+| ADM-S11.03 | 渠道试发 | P1 | 功能通过 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/message_templates/mod.rs` | 运营 |
+| ADM-S11.04 | 模板版本发布 | P1 | 功能通过 | S11 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/message_templates/mod.rs` | 运营 |
 
 ### S12 07.02 · 发送消息 {#adm-s12-01}
 

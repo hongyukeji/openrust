@@ -675,6 +675,14 @@ const TREE: Option<openrust_admin::Tree> =
 3. `GET /announcements/1/audience` 返回有后台准入且未停用的去重人数及最多十个样本。向同一公告的 PATCH 接口提交 `{"action":"publish","revision":1,"count":3}`，使用实际预览值。空受众禁止发布。修订或人数变化返回 409，请刷新并重新预览。实际名单在发布事务中确定，同人数的人员变动以发布时为准。
 4. 成员从工作台或 `GET /me/announcements` 阅读。发布后新增成员不会补收，部门公告还要求当前在该部门任职。置顶优先，截止后不可见。工作台每 30 秒内刷新，也可手动刷新。用 `{"action":"withdraw","revision":2}` 撤回，下一次读取即隐藏，作者保留历史。撤回无法收回已读内容。
 
+## 消息模板 {#message-templates}
+
+给运营角色授予 `admin.messages.manage` 后，打开消息模板。每位作者按模板键、语言和渠道分别保存。语言标记按小写比较，`en` 和 `EN` 不能在同一渠道重复创建。标题和正文只替换声明的纯文本变量，参数中的大括号不会再次展开。
+
+1. 向 `POST /message-templates` 提交 `{"code":"review","locale":"zh-Hans","channel":"database","draft":{"title":"审核提醒","body":"请检查 {{issue}}","variables":["issue"]}}`。变量名以小写字母开头，后面可用小写字母、数字和下划线，最多 64 个字符，最多 32 个不同变量。不使用变量时传空数组。
+2. 向 `POST /message-templates/1/preview` 提交 `{"revision":1,"values":{"issue":"第十五期"}}`。漏传、多传、空值、标题换行或使用未声明变量均返回 422。确认后向同一模板的 `/test` 提交同样的数据，仅发给本人，每分钟最多三次。站内信可从收件箱查看。邮件和短信试发要求对应渠道已启用并具备该渠道设置的查看、修改权限。短信需绑定唯一号码和纯文本通道，不能借用登录验证码模板。真实外部渠道可能收费。
+3. 通过 `GET /message-templates` 按 `locale`、`channel`（`database`、`mail`、`sms`）、`enabled`（0 或 1）筛选。向 `PATCH /message-templates/1` 发送 `{"action":"publish","revision":1}` 保存并启用新版本。编辑用 `action=edit`、完整的 `draft` 和当前修订号，启停用 `action=enable` 和布尔值 `enabled`。修改草稿不改已发布版本，旧修订冲突返回 409。用 `GET /message-templates/1/versions` 查看历史。
+
 ## 团队待办 {#team-tasks}
 
 运行 `./artisan migrate` 创建 `admin_team_tasks`。用组织管理给派发人和负责人安排同一部门的任职，双方都要能进入后台。向主管角色授予 `admin.tasks.dispatch`。管理员可以用 `./artisan admin:user 1` 刷新自己的管理权限，请把 1 换成实际编号。

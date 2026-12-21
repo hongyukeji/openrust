@@ -48,6 +48,26 @@ fn login_restores_only_authorized_pages_without_replaying_writes() {
 }
 
 #[test]
+fn message_templates_keep_published_content_across_replicas() {
+    two_replicas(
+        "admin-message-templates",
+        "tests/admin/message_templates.mjs",
+        |_| {},
+        |db| {
+            assert_eq!(
+                db.column("SELECT version FROM admin_message_versions ORDER BY version"),
+                ["1", "2"]
+            );
+            assert_eq!(db.column("SELECT published_version FROM admin_message_templates WHERE locale='en' AND enabled=1"),["2"]);
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM notifications WHERE type='admin.template'"),
+                ["1"]
+            );
+        },
+    );
+}
+
+#[test]
 fn announcements_migrate_and_describe_scoped_operations() {
     let binary = build(&source(), &["admin", "blog", "forum"]);
     let scratch = Scratch::new("admin-announcement-contract");
@@ -75,6 +95,18 @@ fn announcements_migrate_and_describe_scoped_operations() {
             "admin.announcements.manage"
         );
     }
+    for (path, method) in [
+        ("/message-templates", "get"),
+        ("/message-templates", "post"),
+        ("/message-templates/{template}", "patch"),
+        ("/message-templates/{template}/versions", "get"),
+        ("/message-templates/{template}/preview", "post"),
+        ("/message-templates/{template}/test", "post"),
+    ] {
+        assert_eq!(paths[path][method]["x-ability"], "admin.messages.manage");
+    }
+    let trial = &paths["/message-templates/{template}/test"]["post"];
+    assert!(trial["responses"]["429"].is_object());
     let feed = &paths["/me/announcements"]["get"];
     assert_eq!(feed["x-ability"], "admin.access");
     let fields = &feed["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"]
@@ -84,6 +116,8 @@ fn announcements_migrate_and_describe_scoped_operations() {
     assert!(run(app().args(["migrate", "--force"]), 60).success());
     database.fixture_write(site::ACCOUNT);
     for migration in [
+        "2026_12_21_000032_create_admin_message_versions",
+        "2026_12_21_000031_create_admin_message_templates",
         "2026_12_21_000030_create_admin_announcement_recipients",
         "2026_12_21_000029_create_admin_announcements",
     ] {
@@ -111,6 +145,14 @@ fn announcements_migrate_and_describe_scoped_operations() {
     for _ in 0..2 {
         assert!(run(app().args(["migrate", "--force"]), 60).success());
     }
+    assert_eq!(
+        database.column("SELECT COUNT(*) FROM admin_message_versions"),
+        ["0"]
+    );
+    assert_eq!(
+        database.column("SELECT COUNT(*) FROM admin_message_templates"),
+        ["0"]
+    );
     assert_eq!(
         database.column("SELECT COUNT(*) FROM admin_announcements"),
         ["0"]

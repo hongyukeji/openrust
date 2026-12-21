@@ -418,7 +418,10 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .map_err(|_| openrust::abort(422))?;
         let mut allowed = if items.iter().any(|i| {
             i.resource.starts_with('@')
-                || matches!(i.resource.as_str(), "team-tasks" | "announcements")
+                || matches!(
+                    i.resource.as_str(),
+                    "team-tasks" | "announcements" | "message-templates"
+                )
         }) {
             catalog::entries(request).await?
         } else {

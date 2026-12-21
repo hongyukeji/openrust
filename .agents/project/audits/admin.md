@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 消息模板和本人试发 {#message-templates}
+
+基线 `93ca7614a` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- 参考 [Novu 通知事件](https://docs.novu.co/platform/concepts/notification-event) 的事件与呈现分离和 [Filament 站内通知](https://filamentphp.com/docs/4.x/notifications/database-notifications)。沿用框架 Notification、后台邮件与短信设置，不增加平台依赖。按作者、模板键、语言及渠道唯一。发布在事务中锁定系列、追加版本，启停保留历史，后续派发引用发布版本。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links <用例> -- --exact --nocapture`，MySQL、PostgreSQL 分别经 `scripts/fixtures/{mysql,postgres}_acceptance.py --` 独立建库。三库的 `announcements_migrate_and_describe_scoped_operations` 和 `message_templates_keep_published_content_across_replicas` 均通过，退出 0，见 `contract257*.log`、`templates257b.log`、`templates257-*.log`。
+- 管理员桌面建英文草稿、移动副本核对中文及渠道筛选、单次纯文本替换、只允许本人收信、三次后限流 429、两版历史、旧修订 409 和停启。另一运营账号读改 404、无邮件设置权限试发 403，数据库仅本人一封，已发正文不随修改变化。首轮原始变量前导换行因 TrimStrings 被移除，模板局部改读有界 JSON，原例及漏传、多传、空值均 422。核验六个 OpenAPI 能力和限流声明、两张表回滚、迁移重跑和既有账号。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_sms -- --test-threads=1 --nocapture` 4/4。仅本地 SMTP 和短信 HTTP 夹具，核对收件人、标题和短信正文，拒绝传入目标，保留邮箱拒收和三种缓存并发回归。首轮邮件测试变量覆盖路径，改名消除类型冲突。两次遇空间守卫退出 75，均待持锁回收后按原开关冷建，`cold257.log`、`reb257.log` 退出 0。
+- `56fb6b6fa` 加本批的 `ui257.log` 前端类型与打包、`docs257.log` 三语构建及根路径/子路径两档视口、`nested-merged257.log` 独立验收工程格式与严格 Clippy、`strict257.log` 全仓格式和严格 Clippy、`regfinal257.log` 无默认功能检查均通过。并入 `58cf482bf` 的测试夹具改动，保留头像文件名参数，复跑 SQLite 上述两个 admin_links 用例、admin_sms 4 项及含 admin_databases 的验收工程严格检查，见 `templates257merged.log`、`contract257merged.log`、`trial257merged.log`、`nested-peer257.log`，退出 0。随后同步独立 Web3 CLI 测试提交 `93ca7614a`，`contract257cli.log` SQLite 契约复验退出 0。未重跑外部库的纯测试夹具合入版本、整套旧安装脚本及真实商业投递。
+
 ## 2026-12-21 R5 部门与全站公告 {#targeted-announcements}
 
 基线 `87efb9d34` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -2959,10 +2969,10 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S11.01 | 多语言模板维护 | 待开发 | 待实现后验证。 |
-| ADM-S11.02 | 声明变量预览 | 待开发 | 待实现后验证。 |
-| ADM-S11.03 | 渠道试发 | 待开发 | 待实现后验证。 |
-| ADM-S11.04 | 模板版本发布 | 待开发 | 待实现后验证。 |
+| ADM-S11.01 | 多语言模板维护 | 功能通过 | [`93ca7614a` 实测](#message-templates) |
+| ADM-S11.02 | 声明变量预览 | 功能通过 | [`93ca7614a` 实测](#message-templates) |
+| ADM-S11.03 | 渠道试发 | 功能通过 | [`93ca7614a` 实测](#message-templates) |
+| ADM-S11.04 | 模板版本发布 | 功能通过 | [`93ca7614a` 实测](#message-templates) |
 
 ### [S12 07.02 · 发送消息](../plans/admin.md#adm-s12-01)
 

@@ -89,6 +89,23 @@ fn channel_race(mut command: Command, store: &str, url: &str) {
     println!("登录与渠道并发 {store} 通过");
 }
 
+fn message_trial(client: &mut Session<'_>, channel: &str) -> String {
+    let input = json!({"code":"editor","locale":"en","channel":channel,"draft":{
+        "title":"Notice {{name}}","body":"Review {{name}}","variables":["name"]
+    }});
+    let id = client.call("POST", "message-templates", input, 201)["id"]
+        .as_i64()
+        .unwrap();
+    let path = format!("message-templates/{id}/test");
+    client.call(
+        "POST",
+        &path,
+        json!({"revision":1,"values":{"name":"Issue"},"to":"other@example.test"}),
+        422,
+    );
+    path
+}
+
 #[test]
 fn delivery() {
     let bin = build(&source(), &["admin-api"]);
@@ -176,6 +193,23 @@ fn delivery() {
     };
     let server = http::Server::launch(&mut next());
     let mut client = Session::login(&server, "admin");
+    let path = message_trial(&mut client, "sms");
+    let (_, messages) = provider.exchange(
+        &[fixture::Reply::json(json!({"data":{"id":"notice"}}))],
+        || {
+            client.call(
+                "POST",
+                &path,
+                json!({"revision":1,"values":{"name":"Issue"}}),
+                204,
+            );
+        },
+    );
+    assert_eq!(messages.len(), 1);
+    let body: Value = serde_json::from_slice(&messages[0].body).unwrap();
+    assert_eq!(body["text"], "Review Issue");
+    assert_eq!(body["to"], "+15555550122");
+    assert_eq!(body["from"], "+15555550177");
     let success = fixture::Reply::json(json!({"data":{"id":"local"}}));
     let failure = fixture::Reply {
         code: 400,

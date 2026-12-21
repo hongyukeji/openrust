@@ -1899,8 +1899,10 @@ def run(root, args, *, manage=False):
                 page.goto(base+'/admin?tab=page-S10')
                 expect(page.locator('.announcements')).to_be_visible()
                 page.goto(base+'/admin?tab=page-S11')
+                expect(page.locator('.message-templates')).to_be_visible()
+                page.goto(base+'/admin?tab=page-S12')
                 expect(page.locator('.ant-alert-warning')).to_contain_text('Access denied')
-                expect(page.locator('[data-frame], .catalog-planned, a[href*="page-S11"]')).to_have_count(0)
+                expect(page.locator('[data-frame], .catalog-planned, a[href*="page-S12"]')).to_have_count(0)
                 page.goto(base+'/admin?tab=page-S01')
                 expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
                 with page.expect_response(lambda r:'/media?type=image' in r.url,timeout=5000) as media_list:

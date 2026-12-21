@@ -9,6 +9,7 @@ pub(crate) mod mail;
 pub(crate) mod maintenance;
 pub(crate) mod media;
 pub(crate) mod media_folders;
+pub(crate) mod message_templates;
 pub(crate) mod notifications;
 #[cfg(feature = "settings")]
 pub(crate) mod settings;

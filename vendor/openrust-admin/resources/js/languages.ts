@@ -116,6 +116,7 @@ const hierarchy:Record<Language,[string,string,string,string,string,string]>={
 const [companies,company,unassigned,rootCategory,addChild,parentCategory]=hierarchy[language]
 export const treeText={companies,company,unassigned,rootCategory,addChild,parentCategory}
 export function menuLabel(resource:string,label:string) {
+    if(resource==='message-templates'&&label==='消息模板')return language==='zh-Hans'?label:language==='zh-Hant'?'訊息範本':'Templates'
     if(resource==='announcements'&&label==='系统公告')return language==='zh-Hans'?label:language==='zh-Hant'?'系統公告':'Announcements'
     if(resource==='team-tasks'&&label==='团队待办')return language==='zh-Hans'?label:language==='zh-Hant'?'團隊待辦':'Team tasks'
     const index = paths.findIndex((path,i) => path === resource && menus['zh-Hans'][i] === label)

@@ -675,6 +675,14 @@ Open Announcements under messaging. Grant `admin.announcements.manage` to let au
 3. `GET /announcements/1/audience` counts distinct members with admin access, excluding suspended accounts, and shows up to ten names. Send `{"action":"publish","revision":1,"count":3}` to the same PATCH endpoint using the actual preview values. Empty audiences are rejected. On a revision or count conflict (409), reload and preview again. The publication transaction fixes the recipient list. Membership changes that preserve the count take effect at publication.
 4. Members read notices on the dashboard or through `GET /me/announcements`. New members do not receive earlier notices. Department notices also require current membership. Pinned notices come first. Expired notices disappear. The dashboard refreshes within 30 seconds or on demand. Send `{"action":"withdraw","revision":2}` to hide a notice on the next read. Authors retain history. Withdrawal cannot erase content already read.
 
+## Message templates {#message-templates}
+
+Grant operators `admin.messages.manage` to open Templates. Each author's template key, language and channel identify a series. Language tags are compared in lowercase, so `en` and `EN` collide on the same channel. Only declared plain-text placeholders are expanded, once.
+
+1. Send `{"code":"review","locale":"en","channel":"database","draft":{"title":"Review","body":"Check {{issue}}","variables":["issue"]}}` to `POST /message-templates`. Declare up to 32 distinct variables. Names start with a lowercase letter and may contain lowercase letters, digits and underscores up to 64 characters. Pass an empty array for fixed text.
+2. Send `{"revision":1,"values":{"issue":"Issue 15"}}` to `POST /message-templates/1/preview`. Missing, extra or empty values, line breaks in titles and undeclared variables return 422. Confirm and send the same request to the template's `/test` endpoint for a self-test, limited to three per minute. Check the inbox for database notifications. Mail and SMS require an enabled channel and its settings read and write permissions. SMS requires a unique phone number and a plain-text channel separate from login code templates. External charges may apply.
+3. Filter `GET /message-templates` by `locale`, `channel` (`database`, `mail`, `sms`) and `enabled` (0 or 1). Send `{"action":"publish","revision":1}` to `PATCH /message-templates/1` to publish and enable a version. Use the current revision with `action=edit` and a complete `draft`, or `action=enable` and a Boolean `enabled`. Draft edits preserve published versions. Stale revisions return 409. Read history with `GET /message-templates/1/versions`.
+
 ## Team tasks {#team-tasks}
 
 Run `./artisan migrate` to create `admin_team_tasks`. Assign both people to the same department and give them access to Admin. Grant supervisors `admin.tasks.dispatch`. To refresh an administrator's grants, run `./artisan admin:user 1` with the actual account ID.
