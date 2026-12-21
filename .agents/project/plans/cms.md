@@ -222,11 +222,11 @@ OpenRust Framework
 | CMS-12.02 | 独立语言版本 | P2 | 12.01 11.02 | 02 03 04 05 06 09 10 11 13 | `repositories/versions` | 译者分别审核、定时、恢复及撤下译文，核对独立修订号。语言权限与缓存互不串用。 |
 | CMS-13.01 | API 内容输出 | P1 | 11.02 | 01 02 03 04 05 06 07 09 10 11 12 14 | `routes/api` | 匿名按栏目、语言、URL 获取规范分页和详情，与公开页一致。非法筛选拒绝，无管理字段和私有文件。 |
 | CMS-13.02 | 前后端分离 | P1 | 13.01 | 01 02 03 04 05 06 07 09 10 11 12 14 | `tests/consumer` | 前端开发者从独立站点使用公开契约渲染栏目与详情，不依赖后台 Schema。验证跨域、失败恢复及撤稿后失效。 |
-| CMS-14.01 | 自定义字段 | P1 | 01.02 14.05 | 01 05 08 09 11 13 | `services/fields` | 宿主模块登记自定义字段，验证显示、校验、保存和 API 投影。重复标识失败，停用不丢原值。 |
+| CMS-14.01 | 自定义字段 | P1 | 01.02 14.05 | 01 05 08 09 11 13 | `extensions、services/{validation,publication}` | 宿主模块登记自定义字段，验证显示、校验、保存和 API 投影。重复标识失败，停用不丢原值。 |
 | CMS-14.02 | 区块 | P2 | 05.01 14.05 | 01 05 08 09 11 13 | `admin/blocks` | 宿主模块登记自定义区块，在真实页面插入和渲染。非法输出被拒，停用不泄露原始配置。 |
-| CMS-14.03 | 事件 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `services/events` | 外部监听器记录内容修订事件。事务回滚无事件，双 Worker 重试仅产生一次业务效果。 |
-| CMS-14.04 | 钩子 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `services/hooks` | 外部钩子规范化、复验和拒绝写入，核对事务顺序。失败无残留，提交后失败可恢复。 |
-| CMS-14.05 | 扩展接口 | P1 | 00A | 01 05 08 09 11 13 | `providers/registry` | 独立扩展按公开导入路径接入 CMS，复查注册、启动、覆盖和停用。重复标识拒绝，移除后原配置仍保留。 |
+| CMS-14.03 | 事件 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `extensions、services/versions` | 外部监听器记录内容修订事件。事务回滚无事件，双 Worker 重试仅产生一次业务效果。 |
+| CMS-14.04 | 钩子 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `extensions/hooks、admin/resources/entries` | 外部钩子规范化、复验和拒绝写入，核对事务顺序。失败无残留，提交后失败可恢复。 |
+| CMS-14.05 | 扩展接口 | P1 | 00A | 01 05 08 09 11 13 | `providers、extensions` | 独立扩展按公开导入路径接入 CMS，复查注册、启动、覆盖和停用。重复标识拒绝，移除后原配置仍保留。 |
 
 ## 横向验收条件 {#quality}
 
@@ -265,4 +265,14 @@ OpenRust Framework
 2. 创建路径 `creating(&Value, Values) -> Result<Values, HttpError>` 仅填服务端初值。事务内 `before_save(&Value, Option<i64>, &Value)` 与 `after_write(&Change)` 返回 `impl Future<Output = Result<(), HttpError>> + Send`，任何错误整批回滚。可靠副作用在事务内持久化。
 3. 最外层提交后 `after_commit(Change) -> impl Future<Output = ()> + Send`，失败不能逆转已提交内容。使用现有队列按版本幂等处理，不依赖进程内状态。
 
-拟定的 CMS 公开入口（尚未实现）为 `module_cms::extensions::{Registry, FieldType, Block, ContentEvent}`。宿主 Provider 在启动期使用 `Registry::register_field<T: FieldType>(&mut self)`、`register_block<T: Block>(&mut self)`，返回 `Result<(), RegistrationError>`，拒重复键。字段 `validate(&self, input: &Value) -> Result<Value, HttpError>`，区块 `render(&self, data: &Value) -> Result<String, HttpError>` 只使用已授权投影和安全渲染。提交后由框架事件分发 `ContentEvent`（内容 ID、语言、修订、操作者、事件类型），监听器按事件身份去重。以独立消费者编译、注册、预览、写入、回滚、强杀重试和真实前台/API 结果确认最终签名。未通过前不在用户文档承诺这些接口。
+### 自定义字段和注册表 {#field-types}
+
+本批复查 [Statamic Fieldtype](https://github.com/statamic/cms/blob/5.x/src/Fields/Fieldtype.php) 的输入处理与输出转换、[Wagtail Block](https://github.com/wagtail/wagtail/blob/main/wagtail/blocks/base.py) 的校验边界及 Rust [inventory](https://docs.rs/inventory/latest/inventory/) 的进程级登记机制。沿用框架的应用容器、Admin 主子表、校验、事务与修订。字段在同一进程内也要随应用单独装配，采用 Provider 显式注册，未引入全局收集器、外部运行时或新依赖。仅借鉴接口分工，未移植实现。
+
+- `module_cms::extensions::{Registry, FieldType, RegistrationError}`。CMS 在 register 绑定实例，宿主在 boot 通过 `app.make::<Registry>().await?` 获取。按 Provider 顺序调用 `register_field(&self, key: &str, field: impl FieldType)`，显式覆盖用 `replace_field`，均返回 `Result<(), RegistrationError>`。无效、重复、覆盖不存在的键均失败。字段查询返回独立引用，回调在锁外执行。
+- `FieldType: Send + Sync + 'static`，`validate(&self, value: &str) -> bool` 后调用 `public_value(&self, value: &str) -> Option<String>`，默认不公开。在事务内执行，不应产生外部副作用。拒绝时按子表行返回 422 并回滚。公开摘要随版本存储，审核后仅返回仍装配的类型已获批准的文本，避免由当前实现重算未审核值。保留原始值供有权限的作者修订，预设版式读取原值的键不允许自定义类型占用。对应[独立宿主验收](../audits/cms.md#field-types)。
+
+- 参考 [Wagtail 的钩子顺序](https://github.com/wagtail/wagtail/blob/main/wagtail/hooks.py) 与 [Statamic 内容事件](https://statamic.dev/extending/events)，`Registry::register_hook(&self, key: &str, order: i32, hook: impl DraftHook) -> Result<(), RegistrationError>` 仅登记唯一键。按 order 和 key 排序，先在资源授权后逐个处理标题与正文，`normalize(&self, editor_id: i64, field: DraftField, value: &mut String)`，再经原表单规则验证。保存事务内在关联、版式和属性验证后，对完整文本执行 `validate(&self, draft: &Draft<'_>)`。两者均返回 `Result<(), HttpError>`，第一个错误即终止。回调不在注册表写锁内执行。
+- 复用 `Db::after_commit`、`openrust::event` 和框架队列。只有成功提交的修订产生 `module_cms::extensions::RevisionSaved`，事件包含 entry_id、revision、editor_id 和 restored_from。按内容编号、修订号幂等处理。监听器报错进入框架错误报告，不能反转已提交事务。异步入队失败或提交后立即退出时仍需按修订记录对账，不能承诺跨库和队列原子交付。语言版本尚待 CMS-12 验证，不能依赖尚未存在的语言键。
+
+区块接口尚未验收。区块只使用已授权投影和安全渲染，需独立消费者编译、登记、预览和真实前台/API 验收。

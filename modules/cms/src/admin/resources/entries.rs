@@ -122,13 +122,27 @@ impl Resource for Entries {
         )?)
     }
     fn before_validate(
-        _: &Value,
+        actor: &Value,
         _: Operation,
         field: &'static Field,
         value: &mut Value,
     ) -> Result<(), HttpError> {
+        use crate::extensions::{DraftField, Registry};
+        use openrust::{contracts::container::Container as _, support::facades::App};
+
         if matches!(field.name, "page_slug" | "page_layout") && value.as_str() == Some("") {
             *value = Value::Null;
+        }
+        if let Value::String(text) = value {
+            let target = match field.name {
+                "title" => DraftField::Title,
+                "content" => DraftField::Content,
+                _ => return Ok(()),
+            };
+            let editor = actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+            for hook in App::get_container()?.make::<Registry>()?.draft_hooks() {
+                hook.normalize(editor, target, text)?;
+            }
         }
         Ok(())
     }

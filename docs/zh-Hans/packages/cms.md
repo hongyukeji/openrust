@@ -22,9 +22,50 @@
 }
 ```
 
-同一账号内的模型标识、同一模型内的字段标识分别唯一。标识以小写英文字母开头，只能用小写英文字母、数字和下划线，最多 48 个字符。不能使用 `id`、`owner_id`、`revision` 等保留键。每个模型最多添加 100 个字段，支持文本 `text`、整数 `integer` 和日期时间 `datetime`。
+同一账号内的模型标识、同一模型内的字段标识分别唯一。标识以小写英文字母开头，只能用小写英文字母、数字和下划线，最多 48 个字符。不能使用 `id`、`owner_id`、`revision` 等保留键。每个模型最多添加 100 个字段，支持文本 `text`、整数 `integer`、日期时间 `datetime` 和[已登记的自定义类型](#custom-fields)。
 
 用 `GET /cms-models/7` 读取有序字段。向 `PATCH /cms-models/7` 发送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名称，请换成实际编号和当前版本。省略 `attributes` 保留所有字段。调整顺序、修改显示名称或追加字段时，提交完整数组并保留已有字段的编号。保存后不能修改标识、改型、删除字段或模型。422 标明输入错误，409 时先刷新再编辑。
+
+## 注册自定义字段 {#custom-fields}
+
+运行 `./artisan module:migrate Cms --force`。在宿主 Provider 的 `boot` 方法登记类型。每个应用有独立的注册表。以下示例只接受六位半角数字，公开摘要仅显示最后两位。
+
+```rust
+fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+    Box::pin(async move {
+        use module_cms::extensions::{FieldType, Registry};
+
+        struct Ticket;
+        impl FieldType for Ticket {
+            fn validate(&self, value: &str) -> bool {
+                value.len() == 6 && value.bytes().all(|b| b.is_ascii_digit())
+            }
+
+            fn public_value(&self, value: &str) -> Option<String> {
+                Some(format!("****{}", value.get(4..)?))
+            }
+        }
+
+        app.make::<Registry>().await?.register_field("ticket", Ticket)?;
+        Ok(())
+    })
+}
+```
+
+在模型编辑器中选择「自定义」，字段标识填 `serial`，自定义类型标识填 `ticket`。对应的 `attributes` 行为 `{"handle":"serial","label":"Ticket","kind":"custom","extension":"ticket"}`。草稿填写 `{"handle":"serial","field_value":"123456"}`。值不合法时返回 422。审核发布后，公开接口的 `data.fields.serial` 为 `****56`，请按纯文本显示。
+
+类型标识以小写英文字母开头，仅含小写英文字母、数字或下划线，最长 32 个字符。不能使用内置类型名。版式会直接使用原值，自定义字段不能占用 `email`、`phone`、`address`、`location`、`opens_at`、`closes_at` 或 `public_spec_` 前缀。重复登记会失败。覆盖已有类型使用 `replace_field`。回调应避免副作用。省略 `public_value` 时字段保持私有。摘要最多 4000 个字符，不能包含 NUL。
+
+修改 Provider 后重新编译并重启所有进程。移除登记会隐藏摘要，并阻止保存该模型的草稿，原值保留。重新登记相同标识后恢复已审核的摘要。要更改摘要，请另存草稿并重新审核发布。
+
+## 草稿钩子与修订事件 {#draft-hooks}
+
+从 `module_cms::extensions` 导入 `Registry`、`DraftHook`、`DraftField`、`Draft` 和 `RevisionSaved`。在 [Provider](#custom-fields) 中用 `app.make::<Registry>().await?.register_hook("editorial", 10, policy)?` 登记实现了 `DraftHook` 的对象。标识必须唯一。顺序值小的先执行，值相同时按标识升序执行。
+
+- `normalize(&self, editor_id: i64, field: DraftField, value: &mut String)` 只处理提交的标题或正文。通过 `DraftField::Title` 和 `DraftField::Content` 区分字段。处理后的文本仍需通过表单校验。
+- `validate(&self, draft: &Draft<'_>)` 在同一事务内核对整份修订的标题、正文、编号、编辑者、版本和恢复来源。局部更新也会检查保留的文本。两种方法均返回 `Result<(), openrust::http::HttpError>`。遇到错误即停止，已写入的行随事务回滚。不要在钩子中调用外部服务。
+
+新建、更新、恢复和送审在提交后派发 `openrust::event::Event<RevisionSaved>`。载荷只含 `entry_id`、`revision`、`editor_id` 和 `restored_from`。使用[队列监听器](../digging-deeper/events.md)，为业务表的内容编号与修订号建立联合唯一约束。消费者可能在落库后、确认前退出，重试时应复用相同标识。监听失败不会撤销已提交内容。提交与入队之间若进程退出，需按修订记录对账补处理。
 
 ## 配置字段规则 {#rules}
 
@@ -117,7 +158,7 @@ Content-Type: application/json
 | `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
 | `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
 
-默认关闭公开接口。显式设置 `CMS_PUBLIC_API=true`，使用配置缓存时重新运行 `./artisan config:cache` 并重启常驻进程。访客通过 `GET /api/v1/cms/entries/12` 读取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。请按纯文本展示正文。改稿或再次送审期间仍返回上次发布的版本，下一次发布会替换它。未发布或已撤稿返回 404。[招聘版式](#jobs)另提供公开的 `job` 对象。其他自定义字段、附件、作者和审核信息保持私有。
+默认关闭公开接口。显式设置 `CMS_PUBLIC_API=true`，使用配置缓存时重新运行 `./artisan config:cache` 并重启常驻进程。访客通过 `GET /api/v1/cms/entries/12` 读取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。请按纯文本展示正文。改稿或再次送审期间仍返回上次发布的版本，下一次发布会替换它。未发布或已撤稿返回 404。[招聘版式](#jobs)另提供公开的 `job` 对象。[已审核的字段摘要](#custom-fields)位于 `data.fields`。其他自定义字段、附件、作者和审核信息保持私有。
 
 v1 内容详情按已识别的用户 ID 或访客 IP 独立限流，最多可连续请求 60 次，每秒恢复 1 次。收到 429 时，请按 `Retry-After` 等待后重试。网站、博客和管理接口不占用此额度。多副本要共用默认缓存存储和键前缀。
 

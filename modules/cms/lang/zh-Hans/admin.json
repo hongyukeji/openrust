@@ -33,13 +33,15 @@
         "kind": "字段类型",
         "is_required": "必填",
         "max_length": "文本最大字符数",
-        "required_with": "联动必填的来源字段标识"
+        "required_with": "联动必填的来源字段标识",
+        "extension": "自定义类型标识"
       },
       "options": {
         "kind": {
           "text": "文本",
           "integer": "整数",
-          "datetime": "日期时间"
+          "datetime": "日期时间",
+          "custom": "自定义"
         }
       }
     },
@@ -50,7 +52,8 @@
       "unknown": "该字段不属于当前模型，请刷新后重试。",
       "remove": "请保留全部已保存字段及其原始编号。",
       "text_limit": "只有文本字段可以设置字符数上限。",
-      "link": "请填写同一模型的其他字段标识，并关闭无条件必填。"
+      "link": "请填写同一模型的其他字段标识，并关闭无条件必填。",
+      "extension": "请为自定义字段指定已登记的类型，不得使用版式保留的公开字段。"
     }
   },
   "entries": {
@@ -103,7 +106,8 @@
       "private": "私有附件不能同时选为公开文件。",
       "gallery": "产品须选择本人 1 至 8 张图片，其他版式请清空图库。",
       "specifications": "至少填写一个以 public_spec_ 开头的公开规格字段。",
-      "product": "请选择已发布的产品。"
+      "product": "请选择已发布的产品。",
+      "extension": "自定义字段的值无效或字段类型未启用。"
     },
     "actions": {
       "restore": {

@@ -33,13 +33,15 @@
         "kind": "欄位類型",
         "is_required": "必填",
         "max_length": "文字最大字元數",
-        "required_with": "連動必填的來源欄位識別碼"
+        "required_with": "連動必填的來源欄位識別碼",
+        "extension": "自訂類型識別碼"
       },
       "options": {
         "kind": {
           "text": "文字",
           "integer": "整數",
-          "datetime": "日期時間"
+          "datetime": "日期時間",
+          "custom": "自訂"
         }
       }
     },
@@ -50,7 +52,8 @@
       "unknown": "該欄位不屬於目前模型，請重新整理。",
       "remove": "請保留所有已儲存欄位及其原始編號。",
       "text_limit": "只有文字欄位可以設定字元數上限。",
-      "link": "請填寫同一模型的其他欄位識別碼，並關閉無條件必填。"
+      "link": "請填寫同一模型的其他欄位識別碼，並關閉無條件必填。",
+      "extension": "請為自訂欄位指定已註冊的類型，不得使用版面保留的公開欄位。"
     }
   },
   "entries": {
@@ -103,7 +106,8 @@
       "private": "私人附件不能同時選為公開檔案。",
       "gallery": "產品須選擇自己的 1 至 8 張圖片，其他版式請清空圖庫。",
       "specifications": "至少填寫一個以 public_spec_ 開頭的公開規格欄位。",
-      "product": "請選擇已發佈的產品。"
+      "product": "請選擇已發佈的產品。",
+      "extension": "自訂欄位的值無效或欄位類型未啟用。"
     },
     "actions": {
       "restore": {

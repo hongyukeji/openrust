@@ -86,26 +86,41 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
     let gallery = super::assets::Asset::Gallery
         .snapshot(change, layout.as_deref(), &attachments)
         .await?;
+    let revision = draft.try_get::<i64>("revision")?;
+    let title = draft.try_get::<String>("title")?;
+    let content = draft.try_get::<String>("content")?;
     let snapshot = json!({
         "downloads":downloads,"gallery":gallery,
         "page_layout":layout,
         "attachment_ids":attachments,
         "section_id":draft.try_get::<Option<i64>>("section_id")?,
         "related_id":draft.try_get::<Option<i64>>("related_id")?,
-        "title":draft.try_get::<String>("title")?,
-        "content":draft.try_get::<String>("content")?,
+         "title":title,
+        "content":content,
         "model":{"id":model_id,"handle":model.try_get::<String>("handle")?,"title":model.try_get::<String>("title")?,"fields":fields},
         "attributes":attributes
     });
     super::contact::projection(&snapshot)?;
     super::catalog::validate(&snapshot).await?;
     let job = super::vacancy::Vacancy::read(&snapshot)?;
+    let registry = openrust::support::facades::App::make::<crate::extensions::Registry>().await?;
+    let candidate = crate::extensions::Draft {
+        id: change.id,
+        revision,
+        editor_id: owner,
+        title: &title,
+        content: &content,
+        restored_from,
+    };
+    for hook in registry.draft_hooks() {
+        hook.validate(&candidate)?;
+    }
     entries::append(
         Values::new()
             .set("entry_id", change.id)
             .set("editor_id", owner)
             .set("section_id", draft.try_get::<Option<i64>>("section_id")?)
-            .set("revision", draft.try_get::<i64>("revision")?)
+            .set("revision", revision)
             .set("model_revision", model.try_get::<i64>("revision")?)
             .set("restored_from", restored_from)
             .set("opens_at", job.as_ref().map(|j| j.opens.as_second()))
@@ -113,6 +128,20 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
             .set("snapshot", snapshot.to_string())
             .set("saved_at", openrust::now().timestamp().to_string()),
     )
+    .await?;
+    let event = crate::extensions::RevisionSaved {
+        entry_id: change.id,
+        revision,
+        editor_id: owner,
+        restored_from,
+    };
+    // 提交后的监听器异常不会使已生效的保存返回可重试错误。
+    openrust::database::Db::after_commit(move || async move {
+        if let Err(error) = openrust::event::dispatch(event).await {
+            openrust::report(error);
+        }
+        Ok(())
+    })
     .await?;
     Ok(())
 }

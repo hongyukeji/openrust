@@ -64,10 +64,13 @@ pub(crate) async fn validate(owner: i64, id: Option<i64>, input: &Value) -> Resu
                 (
                     row.try_get::<String>("handle")?,
                     row.try_get::<String>("kind")?,
+                    row.try_get::<Option<String>>("extension")?
+                        .filter(|s| !s.is_empty()),
                 ),
             );
         }
     }
+    let registry = openrust::support::facades::App::make::<crate::extensions::Registry>().await?;
     let mut seen = BTreeSet::new();
     for (index, field) in fields.iter().enumerate() {
         let error =
@@ -81,12 +84,29 @@ pub(crate) async fn validate(owner: i64, id: Option<i64>, input: &Value) -> Resu
         if !seen.insert(handle) {
             return Err(error("handle", "duplicate"));
         }
+        let extension = field["extension"].as_str().filter(|s| !s.is_empty());
+        if field["kind"] == "custom" {
+            // 联系方式、招聘与规格版式显式公开原值，不允许用自定义类型绕过投影。
+            if matches!(
+                handle,
+                "email" | "phone" | "address" | "location" | "opens_at" | "closes_at"
+            ) || handle.starts_with("public_spec_")
+                || extension.and_then(|key| registry.field(key)).is_none()
+            {
+                return Err(error("extension", "extension"));
+            }
+        } else if extension.is_some() {
+            return Err(error("extension", "extension"));
+        }
         if let Some(key) = field["id"].as_i64() {
-            let Some((old, kind)) = saved.remove(&key) else {
+            let Some((old, kind, saved_extension)) = saved.remove(&key) else {
                 return Err(error("handle", "unknown"));
             };
             if handle != old {
                 return Err(error("handle", "immutable"));
+            }
+            if extension != saved_extension.as_deref() {
+                return Err(error("extension", "immutable"));
             }
             if field["kind"] != kind {
                 return Err(error("kind", "immutable"));

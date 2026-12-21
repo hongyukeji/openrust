@@ -85,6 +85,12 @@ pub(crate) async fn preview(actor: &Value, record: &Value) -> Result<Vec<Block>,
         .ok_or_else(|| openrust::abort(409))?
         .to_owned();
     let mut blocks = vec![Block::Text { title, body }];
+    for (handle, value) in public_fields(&data, None) {
+        blocks.push(Block::Text {
+            title: handle,
+            body: value,
+        });
+    }
     if let Some(block) = layout_preview(&data)? {
         blocks.push(block);
     }
@@ -207,9 +213,37 @@ pub(super) fn projection(data: &Value) -> Result<Value, HttpError> {
     }
     Ok(item)
 }
+// 审核页展示送审的公开摘要。访客只能读取仍登记的字段类型，不回退到原文。
+fn public_fields(
+    snapshot: &Value,
+    registry: Option<&crate::extensions::Registry>,
+) -> std::collections::BTreeMap<String, String> {
+    snapshot["model"]["fields"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|field| {
+            let name = field["extension"].as_str()?;
+            if field["kind"] != "custom" || registry.is_some_and(|r| r.field(name).is_none()) {
+                return None;
+            }
+            Some((
+                field["handle"].as_str()?.to_owned(),
+                field["public_value"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
 pub(crate) async fn detail(entry: i64) -> Result<Value, HttpError> {
     let row = reviews::visible(entry).await?.ok_or(HttpError::NotFound)?;
-    let mut data = projection(&parse(&row)?)?;
+    let snapshot = parse(&row)?;
+    let mut data = projection(&snapshot)?;
+    let registry = openrust::support::facades::App::make::<crate::extensions::Registry>().await?;
+    let fields = public_fields(&snapshot, Some(&registry));
+    if !fields.is_empty() {
+        data["fields"] = json!(fields);
+    }
     data["id"] = json!(entry);
     data["revision"] = json!(row.try_get::<i64>("revision")?);
     data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);

@@ -20,6 +20,7 @@ pub(crate) async fn validate(
     let mut rules = RuleSet::new();
     let mut fields = Vec::new();
     let mut kinds = BTreeMap::new();
+    let registry = openrust::support::facades::App::make::<crate::extensions::Registry>().await?;
     for row in definitions {
         let key = row.try_get::<String>("handle")?;
         let kind = row.try_get::<String>("kind")?;
@@ -44,8 +45,20 @@ pub(crate) async fn validate(
         if !checks.is_empty() {
             rules = rules.field(&key, checks)?;
         }
-        fields.push(json!({"handle":key,"label":label,"kind":kind,"is_required":required,"max_length":limit,"required_with":source}));
-        kinds.insert(key, kind);
+        let mut definition = json!({"handle":key,"label":label,"kind":kind,"is_required":required,"max_length":limit,"required_with":source});
+        let custom = if kind == "custom" {
+            let name = row.try_get::<String>("extension")?;
+            definition["extension"] = json!(name);
+            Some(
+                registry
+                    .field(&name)
+                    .ok_or_else(|| super::invalid("entries", "attributes", "extension"))?,
+            )
+        } else {
+            None
+        };
+        fields.push(definition);
+        kinds.insert(key, (kind, custom, fields.len() - 1));
     }
 
     let mut positions = BTreeMap::new();
@@ -57,7 +70,7 @@ pub(crate) async fn validate(
         let error = |field: &str, reason: &str| {
             super::invalid("entries", &format!("attributes.{index}.{field}"), reason)
         };
-        let kind = kinds
+        let (kind, custom, position) = kinds
             .get(&handle)
             .ok_or_else(|| error("handle", "unknown"))?;
         if positions.insert(handle.clone(), index).is_some() {
@@ -65,6 +78,14 @@ pub(crate) async fn validate(
         }
         match kind.as_str() {
             "text" => {}
+            "custom" => {
+                if !custom
+                    .as_ref()
+                    .is_some_and(|extension| extension.validate(&value))
+                {
+                    return Err(error("field_value", "extension"));
+                }
+            }
             "integer" if value.parse::<i64>().is_ok() => {}
             "datetime"
                 if value.len() == 20
@@ -74,7 +95,18 @@ pub(crate) async fn validate(
             "integer" | "datetime" => return Err(error("field_value", kind)),
             _ => return Err(error("handle", "unknown")),
         }
-        attributes.push(json!({"handle":handle,"field_value":value}));
+        let item = json!({"handle":handle,"field_value":value});
+        // 审核的是提交时生成的公开值。更换实现不会动态改写已批准内容。
+        if let Some(text) = custom
+            .as_ref()
+            .and_then(|extension| extension.public_value(&value))
+        {
+            if text.chars().count() > 4000 || text.contains('\0') {
+                return Err(error("field_value", "extension"));
+            }
+            fields[*position]["public_value"] = json!(text);
+        }
+        attributes.push(item);
         data.insert(handle, Value::String(value));
     }
     let mut validator = Validator::make(Data::new(Value::Object(data))?, rules)?;

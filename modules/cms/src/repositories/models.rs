@@ -14,6 +14,7 @@ pub(crate) async fn fields(model: i64) -> DatabaseResult<Vec<Row>> {
             "id",
             "handle",
             "kind",
+            "extension",
             "label",
             "is_required",
             "max_length",

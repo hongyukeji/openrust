@@ -11,9 +11,21 @@ async fn site() -> TestApp {
 }
 
 async fn configured_site<const WEB: bool>() -> TestApp {
-    let mut app=TestApp::create(|builder|{
+    test_site::<WEB>(Vec::new()).await
+}
+
+#[path = "sections/extensions.rs"]
+mod extensions;
+#[path = "sections/hooks.rs"]
+mod hooks;
+
+async fn test_site<const WEB: bool>(
+    additional: Vec<Box<dyn openrust::support::ServiceProvider>>,
+) -> TestApp {
+    let mut app=TestApp::create(move |builder|{
         let mut providers = openrust_admin::package_providers();
         providers.extend(module_cms::package_providers());
+        providers.extend(additional);
         builder
             .with_config(|root, _| {
                 let db = root.join("cms.sqlite");

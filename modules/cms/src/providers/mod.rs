@@ -24,6 +24,7 @@ impl ServiceProvider for CmsServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.register_services(|services| {
+                services.instance(crate::extensions::Registry::default());
                 services
                     .schedule()
                     .call_with_output(|_, output| {

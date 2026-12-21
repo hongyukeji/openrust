@@ -62,11 +62,11 @@
 | CMS-12.02 | 独立语言版本 | 待验 | 语言权限与缓存互不串用，需补正常与失败实测。 |
 | CMS-13.01 | API 内容输出 | 待验 | 非法筛选拒绝，无管理字段和私有文件，需补正常与失败实测。 |
 | CMS-13.02 | 前后端分离 | 待验 | 验证跨域、失败恢复及撤稿后失效，需补正常与失败实测。 |
-| CMS-14.01 | 自定义字段 | 待验 | 重复标识失败，停用不丢原值，需补正常与失败实测。 |
+| CMS-14.01 | 自定义字段 | 功能通过 | [宿主字段、投影和原值保护](#field-types)。 |
 | CMS-14.02 | 区块 | 待验 | 非法输出被拒，停用不泄露原始配置，需补正常与失败实测。 |
-| CMS-14.03 | 事件 | 待验 | 事务回滚无事件，双 Worker 重试仅产生一次业务效果，需补正常与失败实测。 |
-| CMS-14.04 | 钩子 | 待验 | 失败无残留，提交后失败可恢复，需补正常与失败实测。 |
-| CMS-14.05 | 扩展接口 | 待验 | 重复标识拒绝，移除后原配置仍保留，需补正常与失败实测。 |
+| CMS-14.03 | 事件 | 功能通过 | [修订事件及双 Worker 幂等恢复](#field-types)。 |
+| CMS-14.04 | 钩子 | 功能通过 | [有序规范化、复验和事务回滚](#field-types)。 |
+| CMS-14.05 | 扩展接口 | 功能通过 | [应用级登记、替换、移除及恢复](#field-types)。 |
 
 ## 2026-12-20 模块装配与网站栏目 {#sections}
 
@@ -210,3 +210,14 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - 守卫 `admin-forms-final`，隔离 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，以 `artisan package:discover`、`module:migrate Cms --force`、`migrate:rollback --force` 验 17 条迁移、7 张 CMS 表、重跑保留导航、整批回滚。旧二进制写入 16 条迁移后插入栏目，新版只增 `030016_create_cms_navigation`，单批回滚只撤销导航，重装保留栏目。回滚删除导航表，仅对临时库执行。
 - 守卫 `admin-rel-pages`，三库均跑同一二进制与两个 HTTP 实例。作者提交单页与新闻，审核账号发布，作者创建三级导航，页脚独立分组直达协议页，页头不变。同级调序后旧版本 409，移动后核对父键，隐藏分支后兄弟仍可访问。撤销页脚更新权限 403，跨区修改、其他作者读取 404，跨区挂载、循环、任意 URL、他人目标、撤稿后再次绑定 422。撤稿后另一实例首页不含失效链接和空分组，原页面 404。
 - SQLite Chromium 390 和 1440 宽使用 Enter、空格展开、进入页头单页和页脚协议、点击新闻，无横向溢出。登录后台核对两个区域的英文 Schema、名称和记录。未验真机。三语文档 `admin-modules-docs` 内容、构建、两基址各 7110 个导航锚点、60 次模块页面检查通过。以上命令退出 0，保留构建分块体积提示。见 `target/tmp/admin-relations/` 下 `cases184`、`compile184`、`migrate184-*`、`nav184-*`、`suite184`、`strict184`、`docs184`。与自定义 URL、国际化及无头输出联验待后续批次。
+
+## 2026-12-21 应用级字段、钩子和修订事件 {#field-types}
+
+以 `53a8ebde5` 加本批改动为候选。macOS ARM64，`./scripts/check --workflow admin-forum-final --source target/tmp/admin-relations/host143`，日志位于 `target/tmp/admin-relations/`。固定框架基线沿用[专项计划](../plans/cms.md#boundary)。复用服务容器、资源写事务、类型化事件和数据库队列。另核对 [Statamic 字段](https://github.com/statamic/cms/blob/5.x/src/Fields/Fieldtype.php)、[Wagtail 8.1 钩子](https://docs.wagtail.org/en/stable/reference/hooks.html)及其[登记顺序](https://github.com/wagtail/wagtail/blob/main/wagtail/hooks.py)。采用应用内显式注册，回调无需全局状态，不引入新 crate。
+
+- CMS-14.05 与 CMS-14.01。外部 Provider 仅通过 `module_cms::extensions` 注册，拒绝保留键、重复及替换不存在的类型。明确替换后按新实现生成摘要。不同应用共用 SQLite 文件，注册表独立。保存后更换类型失败。字段未登记、占用公开联系方式或产品规格的字段、值无效均返回 422。核对失败零主记录，作者不能自审。审核预览及公开详情只有掩码，默认私有值不出现。移除登记不返回摘要，保存失败，作者读取原值不变。恢复后原审核版本可访问。原有 7 张业务表，仅为 cms_model_fields 新增可空列 extension。运行 `./artisan module:migrate Cms --force`，共 18 个迁移文件。
+- CMS-14.04 与 CMS-14.03。包测试按优先级和同级标识顺序处理，规范化后标题超长和空正文 422。事务中拒绝 409，主记录、字段与修订无残留，局部更新失败保留原记录。陈旧版本拒绝。独立监听器读取四个已提交版本，恢复可见来源版本，送审只触发一次，失败操作无事件。两轮 `cargo test --locked -p module-cms --test sections -- --test-threads=1 --nocapture`，字段初版 15 项，含钩子及事件的候选 16 项全部通过，日志 `cms278.log`、`cms279.log`，退出 0。
+- 三库入口 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test cms_fields -- --test-threads=1 --nocapture`。为复用隔离制品，先以 `--no-run --message-format json` 生成测试目标，在同一守卫内执行该目标。正式宿主使用 `cargo build --locked --bin main --no-default-features --features admin,cms`。从英文文档提取 Provider 示例并与两份中文示例逐字比对。独立空站执行包发现、两轮迁移、授权、路由检查及模块重跑。Chromium 390 宽创建模型，未知字段类型 422 修正为 ticket 后 201，1280 宽在另一进程编辑读回。SQLite、MySQL 8.4.13、PostgreSQL 18.7 均验证写入、审核、停用和重新装配。首轮跳转后读取响应体失败，改从另一进程查询持久化记录。`live278c.log` 101，`live278d.log` 0。
+- 验收期间因临时制品和冷编占用触发磁盘停线，见 `live278.log`、`live278b.log`、`live279.log`，退出 75。守卫持锁回收后恢复隔离 Provider，分阶段编译验收目标和应用。
+- 最终候选 `prepare279b.log`、`build279b.log`、`live279b.log` 退出 0。隔离开发配置关闭调试信息、保留断言，部分包使用按体积优化，依赖和功能不变。三库重新执行字段全部操作，新增外部应用中声明的队列监听器。启动两个 HTTP 进程，用 database 队列检查草稿、送审两条载荷均无原文和摘要。独立 Worker 提交消费方记录后暂停，夹具强杀进程，确认首条记录存在且两项任务均未确认。在隔离库将被占用任务的 reserved_at 设为过期，启动两个 `artisan queue:work database --queue=cms-index --once --sleep=0 --tries=3 --memory=256`。消费者以内容和修订双列主键去重，实测各版本只有一条记录，待办与失败队列无残留。接收表仅为测试夹具。两项夹具误用保护同时通过。此路径不涵盖数据库提交至任务入队之间的进程中断，仍须对账，未测试 Redis 队列或假设投递严格一次。
+- 交付检查采用原始 Cargo 配置。嵌套验收格式和 27 个目标严格 Clippy（`nested-merged278.log`），根工作区 `--final-checks`（`strict278.log`）和 `cargo check --locked -p module-cms --no-default-features`（`regfinal278.log`）退出 0。文档工作流 `admin-modules-docs` 下 `node docs/tests/check_content.mjs`、`npm --prefix docs run build`、`docs/tests/{check_scope,modules139}.mjs` 退出 0，保留站点大分块提示。三语 5 章 390/1440 视口，根与 /docs/ 各 7257 个锚点，见 `docs279.log`。主项目无新增依赖。未验真机和跨平台发布、第三方区块、语言版本与组合恢复，CMS-14 父项保持待验。

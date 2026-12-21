@@ -41,8 +41,11 @@ impl Resource for Models {
                     ("text", "文本"),
                     ("integer", "整数"),
                     ("datetime", "日期时间"),
+                    ("custom", "自定义"),
                 ])
                 .initial_option("text"),
+            Field::new("extension", "自定义类型标识")
+                .writable("nullable|required_if:kind,custom|string|max:32"),
             Field::new("is_required", "必填")
                 .kind(FieldType::Boolean)
                 .writable("nullable|boolean"),

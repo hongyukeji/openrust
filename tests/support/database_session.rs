@@ -148,6 +148,7 @@ impl Database {
         if matches!(
             sql,
             "CREATE TABLE article_index(article_id BIGINT PRIMARY KEY)"
+                | "CREATE TABLE cms_test_receipts(entry_id BIGINT NOT NULL, revision BIGINT NOT NULL, PRIMARY KEY(entry_id,revision))"
                 | "CREATE TABLE fixture_cleanup_entries (id INTEGER PRIMARY KEY, eligible INTEGER NOT NULL, deleted_at VARCHAR(40))"
                 | "CREATE TABLE fixture_mass_entries (id INTEGER PRIMARY KEY, eligible INTEGER NOT NULL, kind INTEGER NOT NULL, visible INTEGER NOT NULL, deleted_at VARCHAR(40))"
                 | "CREATE TABLE fixture_mass_first PARTITION OF fixture_mass_entries FOR VALUES FROM (MINVALUE) TO (6)"

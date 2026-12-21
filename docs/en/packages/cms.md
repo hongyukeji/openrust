@@ -22,9 +22,50 @@ Open `/admin/cms-models` or send the following to `POST /cms-models`. Grant `cms
 }
 ```
 
-Use a unique handle per account for models and per model for fields. Start with a lowercase ASCII letter and use only lowercase ASCII letters, digits and underscores, up to 48 characters. System keys such as `id`, `owner_id` and `revision` are reserved. Add up to 100 fields of type `text`, `integer` or `datetime`.
+Use a unique handle per account for models and per model for fields. Start with a lowercase ASCII letter and use only lowercase ASCII letters, digits and underscores, up to 48 characters. System keys such as `id`, `owner_id` and `revision` are reserved. Add up to 100 fields of type `text`, `integer` `datetime` or [a registered type](#custom-fields).
 
 Read the ordered fields with `GET /cms-models/7`. To rename the model, send `{"title":"Updates","versions":{"7":1}}` to `PATCH /cms-models/7`, substituting the current ID and revision. Omit `attributes` to leave fields intact. To reorder, relabel or append fields, send the full array with the existing field IDs. Saved handles and field types are fixed. Deleting saved fields or the model is unavailable. A 422 identifies invalid input. After a 409, reload before editing.
+
+## Register a field type {#custom-fields}
+
+Run `./artisan module:migrate Cms --force` and register the field in the host provider’s `boot` method. Each application owns its registry. The following field accepts six ASCII digits. Its public summary contains only the last two.
+
+```rust
+fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+    Box::pin(async move {
+        use module_cms::extensions::{FieldType, Registry};
+
+        struct Ticket;
+        impl FieldType for Ticket {
+            fn validate(&self, value: &str) -> bool {
+                value.len() == 6 && value.bytes().all(|b| b.is_ascii_digit())
+            }
+
+            fn public_value(&self, value: &str) -> Option<String> {
+                Some(format!("****{}", value.get(4..)?))
+            }
+        }
+
+        app.make::<Registry>().await?.register_field("ticket", Ticket)?;
+        Ok(())
+    })
+}
+```
+
+In the model editor, choose **Custom**, set the field handle to `serial`, and enter `ticket` as the custom type key. The same definition in `attributes` is `{"handle":"serial","label":"Ticket","kind":"custom","extension":"ticket"}`. Save `{"handle":"serial","field_value":"123456"}` in the draft. Invalid values return 422. After review and publication, the public API returns `data.fields.serial` as `****56`. Render it as plain text.
+
+Type keys start with a lowercase ASCII letter and use up to 32 lowercase letters, digits or underscores. Built-in type names are reserved. Avoid the handles `email`, `phone`, `address`, `location`, `opens_at`, `closes_at` and the prefix `public_spec_`. These layouts use raw values. Duplicate registration fails. Use `replace_field` to override an existing type. Keep callbacks free of side effects. Omitting `public_value` keeps the field private. Summaries are limited to 4,000 characters and cannot contain NUL.
+
+Rebuild and restart all processes after changing a provider. Removing a registration hides the summary and blocks draft saves for the model. It preserves stored values. Registering the same key restores the reviewed summary. To change that summary, save a new draft and publish it after review.
+
+## Draft hooks and revision events {#draft-hooks}
+
+Import `Registry`, `DraftHook`, `DraftField`, `Draft` and `RevisionSaved` from `module_cms::extensions`. In your [provider](#custom-fields), register a `DraftHook` implementation with `app.make::<Registry>().await?.register_hook("editorial", 10, policy)?`. Each key must be unique. Lower order values run first. Ties use ascending key order.
+
+- `normalize(&self, editor_id: i64, field: DraftField, value: &mut String)` receives only submitted titles and body text. Match on `DraftField::Title` or `DraftField::Content`. The form validates the resulting text.
+- `validate(&self, draft: &Draft<'_>)` checks the full title and body, entry ID, editor, revision and source revision inside the write transaction. A partial update also checks retained text. Both methods return `Result<(), openrust::http::HttpError>`. An error stops the operation and rolls back writes. Keep external calls out of hooks.
+
+Creating, updating, restoring or submitting a draft dispatches `openrust::event::Event<RevisionSaved>` after commit. The payload contains only `entry_id`, `revision`, `editor_id` and `restored_from`. Use a [queued listener](../digging-deeper/events.md) and a unique constraint on the entry ID and revision in your consumer table. A worker may exit after writing but before acknowledging a job. Reuse the same key on retries. A listener failure leaves the revision committed. Reconcile against saved revisions if the process exits between commit and enqueue.
 
 ## Configure field rules {#rules}
 
@@ -117,7 +158,7 @@ For example, submit revision 3 of draft 12. Read the review record’s `id` and 
 | `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
 | `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
 
-The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached configuration with `./artisan config:cache` if used, and restart long-running processes. Visitors can read `id`, `revision`, `title`, `content` and `published_at` under `data` via `GET /api/v1/cms/entries/12`. Render the body as plain text. Edits and submissions leave the previous publication live until the next approval. Unpublished or withdrawn entries return 404. The [job layout](#jobs) also exposes a `job` object. Other custom fields, attachments, authors and review details stay private.
+The public endpoint defaults to off. Set `CMS_PUBLIC_API=true`, rebuild cached configuration with `./artisan config:cache` if used, and restart long-running processes. Visitors can read `id`, `revision`, `title`, `content` and `published_at` under `data` via `GET /api/v1/cms/entries/12`. Render the body as plain text. Edits and submissions leave the previous publication live until the next approval. Unpublished or withdrawn entries return 404. The [job layout](#jobs) also exposes a `job` object. [Approved field summaries](#custom-fields) appear under `data.fields`. Other custom fields, attachments, authors and review details stay private.
 
 The v1 entry endpoint has its own quota of 60 requests per client, refilling at one request per second. The key uses the resolved user ID or the guest IP. On 429, wait for the interval in `Retry-After`. The website, Blog and admin API do not consume this quota. Replicas must share the default cache store and key prefix.
 

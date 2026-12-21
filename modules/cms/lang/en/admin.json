@@ -33,13 +33,15 @@
         "kind": "Field type",
         "is_required": "Required",
         "max_length": "Maximum text length",
-        "required_with": "Required when this field is filled (handle)"
+        "required_with": "Required when this field is filled (handle)",
+        "extension": "Custom type key"
       },
       "options": {
         "kind": {
           "text": "Text",
           "integer": "Integer",
-          "datetime": "Date and time"
+          "datetime": "Date and time",
+          "custom": "Custom"
         }
       }
     },
@@ -50,7 +52,8 @@
       "unknown": "This field does not belong to this model. Reload the model.",
       "remove": "Keep all saved fields and their original IDs.",
       "text_limit": "Set a maximum length only for text fields.",
-      "link": "Use another handle from this model and turn off unconditional Required."
+      "link": "Use another handle from this model and turn off unconditional Required.",
+      "extension": "Use a registered type for custom fields. Public layout fields are reserved."
     }
   },
   "entries": {
@@ -103,7 +106,8 @@
       "private": "Keep private attachments out of public selections.",
       "gallery": "Select one to eight of your own images for a product. Clear the gallery for other layouts.",
       "specifications": "Fill in at least one public_spec_ field.",
-      "product": "Select a published product."
+      "product": "Select a published product.",
+      "extension": "The custom value is invalid or its field type is disabled."
     },
     "actions": {
       "restore": {

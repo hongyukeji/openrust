@@ -22,9 +22,50 @@
 }
 ```
 
-同一帳號內的模型識別碼、同一模型內的欄位識別碼分別唯一。識別碼以小寫英文字母開頭，只能用小寫英文字母、數字和底線，最多 48 個字元。不能使用 `id`、`owner_id`、`revision` 等保留鍵。每個模型最多新增 100 個欄位，支援文字 `text`、整數 `integer` 和日期時間 `datetime`。
+同一帳號內的模型識別碼、同一模型內的欄位識別碼分別唯一。識別碼以小寫英文字母開頭，只能用小寫英文字母、數字和底線，最多 48 個字元。不能使用 `id`、`owner_id`、`revision` 等保留鍵。每個模型最多新增 100 個欄位，支援文字 `text`、整數 `integer`、日期時間 `datetime` 和[已註冊的自訂類型](#custom-fields)。
 
 用 `GET /cms-models/7` 讀取依序排列的欄位。向 `PATCH /cms-models/7` 傳送 `{"title":"Updates","versions":{"7":1}}` 可更改模型名稱，請換成實際編號與目前版本。省略 `attributes` 保留所有欄位。調整順序、修改顯示名稱或新增欄位時，提交完整陣列並保留既有欄位的編號。儲存後不能變更識別碼、改型、刪除欄位或模型。422 標明輸入錯誤，409 時先重新整理再編輯。
+
+## 註冊自訂欄位 {#custom-fields}
+
+執行 `./artisan module:migrate Cms --force`。在宿主 Provider 的 `boot` 方法註冊類型。每個應用程式都有獨立的註冊表。以下範例只接受六位半形數字，公開摘要僅顯示最後兩位。
+
+```rust
+fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+    Box::pin(async move {
+        use module_cms::extensions::{FieldType, Registry};
+
+        struct Ticket;
+        impl FieldType for Ticket {
+            fn validate(&self, value: &str) -> bool {
+                value.len() == 6 && value.bytes().all(|b| b.is_ascii_digit())
+            }
+
+            fn public_value(&self, value: &str) -> Option<String> {
+                Some(format!("****{}", value.get(4..)?))
+            }
+        }
+
+        app.make::<Registry>().await?.register_field("ticket", Ticket)?;
+        Ok(())
+    })
+}
+```
+
+在模型編輯器中選擇「自訂」，欄位識別碼填 `serial`，自訂類型識別碼填 `ticket`。對應的 `attributes` 列為 `{"handle":"serial","label":"Ticket","kind":"custom","extension":"ticket"}`。草稿填寫 `{"handle":"serial","field_value":"123456"}`。值不合法時回傳 422。審核發佈後，公開介面的 `data.fields.serial` 為 `****56`，請以純文字顯示。
+
+類型識別碼以小寫英文字母開頭，僅含小寫英文字母、數字或底線，最長 32 個字元。不能使用內建類型名稱。版面會直接使用原值，自訂欄位不能佔用 `email`、`phone`、`address`、`location`、`opens_at`、`closes_at` 或 `public_spec_` 前綴。重複註冊會失敗。覆寫已有類型使用 `replace_field`。回呼應避免副作用。省略 `public_value` 時欄位保持私有。摘要最多 4000 個字元，不能包含 NUL。
+
+修改 Provider 後重新編譯並重新啟動所有程序。移除註冊會隱藏摘要，並阻止儲存該模型的草稿，原值保留。重新註冊相同識別碼後恢復已審核的摘要。要變更摘要，請另存草稿並重新審核發佈。
+
+## 草稿鉤子與修訂事件 {#draft-hooks}
+
+從 `module_cms::extensions` 匯入 `Registry`、`DraftHook`、`DraftField`、`Draft` 和 `RevisionSaved`。在 [Provider](#custom-fields) 中用 `app.make::<Registry>().await?.register_hook("editorial", 10, policy)?` 註冊實作 `DraftHook` 的物件。識別碼必須唯一。順序值小的先執行，值相同時按識別碼升冪執行。
+
+- `normalize(&self, editor_id: i64, field: DraftField, value: &mut String)` 只處理提交的標題或正文。透過 `DraftField::Title` 和 `DraftField::Content` 區分欄位。處理後的文字仍須通過表單驗證。
+- `validate(&self, draft: &Draft<'_>)` 在同一交易內核對整份修訂的標題、正文、編號、編輯者、版本及還原來源。局部更新也會檢查保留的文字。兩種方法均回傳 `Result<(), openrust::http::HttpError>`。遇到錯誤即停止，已寫入的資料列會隨交易回復。不要在鉤子中呼叫外部服務。
+
+新增、更新、還原和送審在提交後派送 `openrust::event::Event<RevisionSaved>`。酬載只含 `entry_id`、`revision`、`editor_id` 和 `restored_from`。使用[佇列監聽器](../digging-deeper/events.md)，為業務表的內容編號與修訂號建立複合唯一約束。消費端可能在寫入後、確認前結束，重試時應沿用相同識別碼。監聽失敗不會撤銷已提交內容。提交與入列之間若程序結束，需依修訂記錄核對並補處理。
 
 ## 設定欄位規則 {#rules}
 
@@ -117,7 +158,7 @@ Content-Type: application/json
 | `POST /cms-reviews/25/actions/publish` | `{"versions":{"25":1}}` |
 | `POST /cms-reviews/25/actions/withdraw` | `{"versions":{"25":2}}` |
 
-預設關閉公開介面。明確設定 `CMS_PUBLIC_API=true`，使用設定快取時重新執行 `./artisan config:cache` 並重新啟動常駐程序。訪客透過 `GET /api/v1/cms/entries/12` 讀取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。請以純文字顯示正文。改稿或再次送審期間仍回傳上次發佈的版本，下一次發佈會替換它。未發佈或已撤稿回傳 404。[徵才版式](#jobs)另提供公開的 `job` 物件。其他自訂欄位、附件、作者和審核資訊保持私有。
+預設關閉公開介面。明確設定 `CMS_PUBLIC_API=true`，使用設定快取時重新執行 `./artisan config:cache` 並重新啟動常駐程序。訪客透過 `GET /api/v1/cms/entries/12` 讀取 `data` 中的 `id`、`revision`、`title`、`content` 和 `published_at`。請以純文字顯示正文。改稿或再次送審期間仍回傳上次發佈的版本，下一次發佈會替換它。未發佈或已撤稿回傳 404。[徵才版式](#jobs)另提供公開的 `job` 物件。[已審核的欄位摘要](#custom-fields)位於 `data.fields`。其他自訂欄位、附件、作者和審核資訊保持私有。
 
 v1 內容詳情按已識別的使用者 ID 或訪客 IP 獨立限流，最多可連續請求 60 次，每秒恢復 1 次。收到 429 時，請按 `Retry-After` 等待後重試。網站、部落格和管理介面不占用此額度。多副本要共用預設快取儲存與鍵前綴。
 
