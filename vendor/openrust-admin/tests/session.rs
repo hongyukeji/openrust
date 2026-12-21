@@ -797,6 +797,41 @@ async fn host_login_exposes_only_registered_provider_routes() {
 }
 
 #[tokio::test]
+async fn oidc_takeover_never_falls_back_to_local_credentials_on_incomplete_setup() {
+    let mut app = application().await;
+    let config = app
+        .app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap();
+    for names in [json!(["work"]), json!([]), json!("invalid")] {
+        config.set("admin.oidc_providers", names).unwrap();
+        let guest = app.get("/api/admin/v1/session").await.unwrap();
+        guest
+            .assert_ok()
+            .assert_json_path("data.login_methods", json!([]))
+            .assert_json_path("data.host_methods.providers", json!([]));
+        let client = Client::from(&guest);
+        for path in ["login", "login/code", "login/captcha"] {
+            app.call(client.request(
+                "POST",
+                path,
+                json!({"email":"admin@example.test","password":"session-fixture"}),
+            ))
+            .await
+            .unwrap()
+            .assert_status(404);
+        }
+    }
+    config.set("admin.oidc_providers", json!(null)).unwrap();
+    let member = Client::login(&mut app, "admin@example.test").await;
+    app.call(member.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+}
+
+#[tokio::test]
 async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
     let mut app = application().await;
     let session = app.get("/api/admin/v1/session").await.unwrap();

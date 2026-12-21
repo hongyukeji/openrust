@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 OIDC 登录与后台准入 {#oidc-cycle}
+
+ADM-ADAPTER.04，`8d8b49f71` 与本批差异，macOS ARM。对照固定版[认证入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[OpenID Connect 主体标识](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability) 和 [openidconnect-rs](https://github.com/ramosbugs/openidconnect-rs)。本仓已有可用的 RP、固定路由示例、已绑定用户和协议夹具。继续复用现有实现，未增加第三方库。后台只向宿主委托登录，不按邮箱自动开户或授予权限。公开配置见[接入说明](../../../docs/zh-Hans/packages/admin.md#oidc)。
+
+- 验收命令从根目录使用 `./scripts/check --workflow admin-forum-final --source target/tmp/admin-relations/host143 --disposable --`。配置 Chromium 后用 `python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_oidc -- bound_admin --exact --nocapture`。MySQL 8.4.13，`oidc291i.log`，内外层各 1 项，退出 0。两个内核共享数据库会话和重放缓存，争用同一授权回调为 200、400，各一次，仅交换一次令牌。已有主体 `007` 绑定用户 101，旧会话失效，数值相似和未知主体均拒绝。站点登录后初始无权，授予 `admin.access` 后获准，停权拒绝，解禁恢复。
+- 访客入口仅显示一次已配置的 work，错误路径、配置缺失或清空列表均隐藏入口。恢复后重新可见。第三个宿主使用 390 宽度 Chromium，未提供密码表单。内置密码请求 404、登录成功 200 分别写入审计，前者匿名，后者记录身份 101、oidc 和独立会话标识，未写入协议敏感字段。真实回调后 CSRF 已轮换。
+- 夹具首次缺少 Facade 和语言配置，误把协议登记域名设为本机应用地址导致请求 400。最小协议夹具缺少数据库限流锁表，密码请求原返回 500，补齐锁表后为 404。浏览器通过本机协议服务获得授权响应，只将登记域名映射至本机回调，仍由 RP 验证原始参数。拒绝密码同样产生审计，按顺序分别断言两条，未减少覆盖。
+- 同一源码通过 `cargo test --locked -p openrust-admin --no-default-features --test session -- oidc_takeover_never_falls_back_to_local_credentials_on_incomplete_setup --exact` 1 项、`-p openrust-admin --all-features --test access --test session` 74 项（另有 3 个手工预览未执行），`-p openrust --test application_skeleton` 2 项、MySQL 夹具 `-p openrust-oidc --test flow -- --test-threads=1` 2 项及 SQLite 的 `admin_socialite` 2 个内层场景。用 `cargo tree --locked -p openrust -e normal --no-default-features` 比较默认无两包、`--features oidc` 不带后台、`--features admin-api -i openrust-oidc` 接入。主程序 `cargo build --locked --bin main --no-default-features --features admin,blog,forum`、Admin 全功能 access/session 严格 Clippy、验收包格式和专项严格 Clippy、守卫 `--final-checks` 均退出 0。前端 `npm --prefix vendor/openrust-admin/resources/js run build`、三语内容及文档构建、两种站点路径各 7,290 个章内链接及三语 390、1440 浏览器复验退出 0。日志在 `target/tmp/admin-relations/` 下的 `*291b.log`、`social290oidcbsqlite.log`、`built291.log`、`oidclint291.log`、`ui291.log`、`docs291.log`。
+- 本批未使用外部身份提供方或生产凭据。双副本为独立 HTTP 内核，同进程、同一个临时 MySQL 库。未验证跨主机、真实企业目录及其退出策略。Admin 提供方清单控制入口和登录接管，禁用站点认证须同时管理宿主路由。
+
 ## 2026-12-21 R6 第三方登录回调与撤权 {#socialite-cycle}
 
 ADM-ADAPTER.03，基于 `a51ee14d3` 与本批差异。macOS，守卫 `admin-forum-final`，`--source target/tmp/admin-relations/host143 --disposable`，日志在候选上一级。对照固定版[认证入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[Socialite](https://laravel.com/php/docs/socialite) 和 [OAuth 安全实践](https://www.rfc-editor.org/rfc/rfc9700.html)。后台复用宿主和既有一次性凭据存储，保留登录方式和角色权限的独立判断。
@@ -3387,7 +3397,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.01 | fortify 后台接入 | 功能通过 | [Fortify 接管、双因素和停用重装](#fortify-cycle)。 |
 | ADM-ADAPTER.02 | passkeys 后台接入 | 功能通过 | [通行密钥开关、注册与撤权](#fortify-cycle)。 |
 | ADM-ADAPTER.03 | socialite 后台接入 | 功能通过 | [第三方登录停用回调与恢复](#socialite-cycle)。 |
-| ADM-ADAPTER.04 | oidc 后台接入 | 待验 | 待验 D＋X L01、P03、S03、M01、查看认证方式、管理设备与通行密钥、检查第三方登录回调。接管宿主登录后无备用密码旁路 |
+| ADM-ADAPTER.04 | oidc 后台接入 | 功能通过 | [OIDC 固定路由、绑定、授权与审计](#oidc-cycle)。 |
 | ADM-ADAPTER.05 | sanctum 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |
 | ADM-ADAPTER.06 | passport 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |
 | ADM-ADAPTER.07 | dynamodb 后台接入 | 待验 | 待验 D 资源层、T01～T02。X 驱动诊断、模型生成、结构与迁移状态、字段错误、关联回滚。按驱动实际能力展示，不把非关系驱动当作 SQL 表 |

@@ -37,8 +37,7 @@ pub fn password_path() -> Result<Option<String>, HttpError> {
     }
     // 自定义认证管线必须自行处理凭据版本、二次验证及令牌撤销。
     if !standard_provider()
-        || Config::get_facade_root()?.get("fortify").is_some()
-        || Url::route("login.store", &[], false).is_ok()
+        || crate::session::host_login()?
         || Config::get("auth.session_credential_version_attribute")?.is_some()
         || !matches!(
             Config::string_or("auth.providers.users.driver", "").as_str(),

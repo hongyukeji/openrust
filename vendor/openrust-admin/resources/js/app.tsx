@@ -1535,6 +1535,8 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         try{await (await passkeys()).verify({routes:keyRoutes});await refresh()}
         catch{setError(keyError)}finally{setBusy(false)}
     }
+    const providerButtons=session?.host_methods?.providers?.map(p=>
+        <Button block style={{marginTop:12}} key={p.url} href={p.url} disabled={busy}>{text.signIn} · {p.name}</Button>)
     const identifiers = session?.login_fields ?? ['email']
     const methods=session?.login?['password']:session?.login_methods??['password']
     const method=methods.includes(choice)?choice:methods[0]
@@ -1579,7 +1581,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
                     <Button href={new URL('.',location.origin+adminHome).href}>{language==='zh-Hans'?'返回网站首页':language==='zh-Hant'?'返回網站首頁':'Back to website'}</Button>
                     <SignOut/>
                 </Space>
-            </Space> : !methods.length ? <Alert type="error" title={noLoginMethod}/> :
+            </Space> : !methods.length ? (providerButtons?.length ? providerButtons : <Alert type="error" title={noLoginMethod}/>) :
             <Form key={challenge ? (recovery ? 'recovery' : 'code') : method} size="large" requiredMark={false} layout="vertical" onFinish={login}>
                 {!challenge&&methods.length>1&&<Tabs className="sign-in-methods" activeKey={method} onChange={key=>{choose(key);setError('')}} items={methods.map(key=>({key,label:methodNames[key],disabled:busy}))}/>}
                 {challenge ? <>
@@ -1601,7 +1603,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
                     <Button block type="link" disabled={busy} href={session.host_methods.forgot_password}>
                         {language==='zh-Hans'?'忘记密码？':language==='zh-Hant'?'忘記密碼？':'Forgot password?'}
                     </Button>}
-                {!challenge&&session.host_methods?.providers?.map(p=><Button block style={{marginTop:12}} key={p.name} href={p.url} disabled={busy}>{text.signIn} · {p.name}</Button>)}
+                {!challenge&&providerButtons}
             </Form>}
     </section></div></main>
 }
@@ -2105,7 +2107,7 @@ function AuditLog({menus,resource,exportable,canRespond,abilities}:{abilities:st
             {!personal&&exportable&&<Button icon={<DownloadOutlined/>} disabled={loading||!page?.items.length} onClick={()=>load(history,true)}>{exportPage}</Button>}
             {sessionRef&&<Tag closable onClose={()=>link(undefined)}>{sessionTitle} · {sessionRef.slice(0,8)}</Tag>}
             {event==='admin.api.login'&&<Form.Item name="channel"><Select aria-label={channelTitle} placeholder={channelTitle} allowClear style={{width:165}}
-                options={['password','email_code','sms_code','passkey','two_factor','socialite'].map(value=>({value,label:value}))}/></Form.Item>}
+                options={['password','email_code','sms_code','passkey','two_factor','socialite','oidc'].map(value=>({value,label:value}))}/></Form.Item>}
             <Form.Item name="module"><Select allowClear aria-label={moduleLabel} placeholder={moduleLabel} style={{width:180}}
                 options={menus.filter(item=>/^[a-zA-Z0-9_-]+$/.test(item.resource)).map(item=>({label:item.label,value:item.resource}))}/></Form.Item>
             {resource!=='@recent'&&<Form.Item name="actor"><Input allowClear aria-label={moduleText.actor} placeholder={moduleText.actor} style={{width:150}}/></Form.Item>}

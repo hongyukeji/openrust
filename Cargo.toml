@@ -90,7 +90,7 @@ tinker = ["dep:openrust-tinker"]
 passport = ["dep:openrust-passport"]
 fortify = ["dep:openrust-fortify"]
 socialite = ["dep:openrust-socialite", "openrust-fortify?/socialite"]
-oidc = ["dep:openrust-oidc"]
+oidc = ["dep:openrust-oidc", "openrust-admin?/oidc"]
 # 两种后台共用业务开发能力；业务模块、独立打包方式和运行时服务配置由宿主选择。
 admin-api = [
     "dep:openrust-admin", "admin-excel", "settings", "activitylog",

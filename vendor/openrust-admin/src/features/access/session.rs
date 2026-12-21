@@ -138,8 +138,12 @@ pub fn login_fields() -> Result<Vec<&'static str>, HttpError> {
 }
 
 pub(crate) fn host_login() -> Result<bool, HttpError> {
-    Ok(Config::get_facade_root()?.get("fortify").is_some()
-        || Url::route("login.store", &[], false).is_ok())
+    // 宿主接管后，即使扩展停用、配置缺失或回调未就绪也不能回退到后台密码。
+    Ok(
+        Config::get("admin.oidc_providers")?.is_some_and(|v| !v.is_null())
+            || Config::get_facade_root()?.get("fortify").is_some()
+            || Url::route("login.store", &[], false).is_ok(),
+    )
 }
 
 // 账号仍使用邮箱作为 Guard 凭据，登录入口则只匹配部署和管理页共同启用的字段。
@@ -241,7 +245,45 @@ pub(super) fn host_path(
     })
 }
 
-fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value, HttpError> {
+#[cfg(any(feature = "activitylog", feature = "oidc"))]
+pub(crate) fn oidc_names() -> Result<Vec<serde_json::Value>, HttpError> {
+    Ok(match Config::get("admin.oidc_providers")? {
+        Some(serde_json::Value::Array(names)) => names,
+        _ => Vec::new(),
+    })
+}
+
+#[cfg(feature = "oidc")]
+fn oidc_links(request: &mut Request, links: &mut Vec<serde_json::Value>) -> Result<(), HttpError> {
+    let names = oidc_names()?;
+    for name in names.iter().filter_map(|v| v.as_str()) {
+        // 复用提供方的名称、配置和重放存储校验。这里不请求发现文档。
+        if openrust_oidc::facades::Oidc::provider(name, request).is_err() {
+            continue;
+        }
+        let Some(callback) = host_path(&format!("oidc.{name}.callback"), &[]) else {
+            continue;
+        };
+        let uri = Config::get(&format!("oidc.providers.{name}.redirect"))?
+            .and_then(|v| v.as_str()?.parse::<openrust::http::Uri>().ok());
+        if uri.is_some_and(|uri| uri.path() == callback)
+            && let Some(url) = host_path(
+                &format!("oidc.{name}.redirect"),
+                &[openrust::routing::RouteParameter::named("from_admin", "1")],
+            )
+            && !links.iter().any(|entry| entry["url"] == url)
+        {
+            links.push(json!({"name":format!("OIDC · {name}"),"url":url}));
+        }
+    }
+    Ok(())
+}
+
+fn host_methods(
+    _request: &mut Request,
+    authenticated: bool,
+    allowed: bool,
+) -> Result<serde_json::Value, HttpError> {
     let mut result = json!({});
     if !authenticated {
         if let Some(url) = host_path("password.request", &[]) {
@@ -277,6 +319,8 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
                 links.push(json!({"name":name,"url":url}));
             }
         }
+        #[cfg(feature = "oidc")]
+        oidc_links(_request, &mut links)?;
         result["providers"] = json!(links);
     } else if allowed
         && let (Some(options), Some(submit), Some(confirm)) = (
@@ -316,7 +360,8 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let mut methods = Vec::new();
         let mut interval = 0;
         let mut captcha = false;
-        let fields = if host_login()? {
+        let hosted = host_login()?;
+        let fields = if hosted {
             vec![Config::string_or("fortify.username", "email")]
         } else {
             let policy = crate::security::current().await?;
@@ -337,8 +382,13 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             }
             fields.into_iter().map(str::to_owned).collect()
         };
+        let host = if hosted {
+            Some(host_methods(request, authenticated, allowed)?)
+        } else {
+            None
+        };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
-            "host_methods":if login.is_some(){Some(host_methods(authenticated,allowed)?)}else{None},
+            "host_methods":host,
             "login":login,"login_fields":fields,"login_methods":methods,"code_interval":interval,"login_captcha":captcha,
             "password_update":if allowed {crate::profile::password_path()?} else {None},
             "challenge":Url::route("two-factor.login.store",&[],false).ok()});

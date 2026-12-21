@@ -113,7 +113,7 @@ fn audit(personal: bool) -> Value {
         "module",
         json!({"type":"string","pattern":"^[A-Za-z0-9_-]{1,128}$"}),
     ));
-    params.push(query("channel",json!({"type":"string","enum":["password","email_code","sms_code","two_factor","passkey","socialite"],"description":"仅用于登录事件"})));
+    params.push(query("channel",json!({"type":"string","enum":["password","email_code","sms_code","two_factor","passkey","socialite","oidc"],"description":"仅用于登录事件"})));
     fields["platform"] = text.clone();
     let ability = if personal {
         "admin.access"

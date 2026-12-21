@@ -1352,6 +1352,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 逐项执行关闭、启用、未配置、仅授权、撤权和停用重装。按[框架接入矩阵](admin-product.md#framework-coverage)核对具体读写与隔离。无第三方凭据时只使用协议夹具，记录真实服务未验范围。
 
+[OIDC 登录](../audits/admin.md#oidc-cycle)由宿主明确选择提供方，沿用 RP 的 PKCE、回放存储和绑定。核对固定路由、错误配置和停用拒绝、双副本竞争、登录审计和权限收回。
+
 [第三方登录](../audits/admin.md#socialite-cycle)使用宿主真实登录及回调路由。验收关闭提供方后到达的回调、恢复后重放与重新授权，复核账号、绑定、准入和审计。
 
 [宿主认证接管](../audits/admin.md#fortify-cycle)按编译、路由和授权三个层次分别验收。后台预设已编译 Fortify，宿主发布并注册认证后才接管。用 `features` 列表单独开关通行密钥。反向依赖须阻止单独卸载 Fortify，再从停止服务的隔离项目停用整个后台，重编核对路由移除。同一库原位重装验收模型、配置与凭据保留、重新授权和访问。
@@ -1361,7 +1363,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-ADAPTER.01 | fortify 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | L01、P03、S03、M01 | `features/access/session.rs`、`features/runtime/audit.rs` | 站长 |
 | ADM-ADAPTER.02 | passkeys 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | L01、P03、S03、M01 | `features/access/session.rs`、`features/runtime/audit.rs` | 站长 |
 | ADM-ADAPTER.03 | socialite 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | L01、P03、S03、M01 | `features/access/session.rs`、`features/runtime/audit.rs` | 站长 |
-| ADM-ADAPTER.04 | oidc 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
+| ADM-ADAPTER.04 | oidc 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | L01、P03、S03、M01 | `features/access/session.rs`、`features/runtime/audit.rs` | 站长 |
 | ADM-ADAPTER.05 | sanctum 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.06 | passport 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.07 | dynamodb 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |

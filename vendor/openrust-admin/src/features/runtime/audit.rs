@@ -80,6 +80,7 @@ const CHANNELS: &[&str] = &[
     "email_code",
     "passkey",
     "socialite",
+    "oidc",
     "two_factor",
 ];
 const LINK: &str = "admin.audit_link";
@@ -114,30 +115,56 @@ fn link_operation(request: &Request, actor: Option<&str>, properties: &mut Value
 }
 
 // OAuth 跳转无法附加客户端标头。仅关联同一会话发起的登录，绑定账号的回调不计登录。
-async fn provider_login(request: &mut Request, next: BorrowedNext<'_>) -> Response {
+fn provider_route(request: &Request) -> Option<(&'static str, String, bool)> {
+    let route = request.route_name()?;
+    let (prefix, step) = route.rsplit_once('.')?;
+    let start = match step {
+        "redirect" => true,
+        "callback" => false,
+        _ => return None,
+    };
+    if prefix == "user.providers" {
+        return Some(("socialite", request.route("provider")?.to_owned(), start));
+    }
+    let name = prefix.strip_prefix("oidc.")?;
+    crate::session::oidc_names()
+        .ok()?
+        .iter()
+        .any(|entry| entry == name)
+        .then(|| ("oidc", name.to_owned(), start))
+}
+
+async fn provider_login(
+    request: &mut Request,
+    next: BorrowedNext<'_>,
+    (action, provider, start): (&str, String, bool),
+) -> Response {
     use openrust::contracts::session::Session as _;
-    const KEY: &str = "admin.social_login";
-    let provider = request.route("provider").unwrap_or_default().to_owned();
-    if request.route_name() == Some("user.providers.redirect") {
+    let key = if action == "oidc" {
+        "admin.oidc_login"
+    } else {
+        "admin.social_login"
+    };
+    if start {
         let admin = request.query(Some("from_admin")).ok().flatten() == Some(json!("1"));
         if let Ok(session) = request.session_mut() {
-            session.pull(KEY);
+            session.pull(key);
             if admin {
-                let _ = session.put(KEY, json!(provider));
+                let _ = session.put(key, json!(provider));
             }
         }
         return next.run(request).await;
     }
-    let started = request.session_mut().ok().and_then(|s| s.pull(KEY));
+    let started = request.session_mut().ok().and_then(|s| s.pull(key));
     if started != Some(json!(provider)) || identity(request).await.is_some() {
         return next.run(request).await;
     }
     let response = next.run(request).await;
-    if response.status().is_redirection()
+    if (response.status().is_redirection() || (action == "oidc" && response.status().is_success()))
         && let Some(actor) = identity(request).await
         && crate::session::allowed(request).await.unwrap_or(false)
     {
-        let mut properties = json!({"action":"socialite","platform":platform(request), "ip":request.get_client_ip(), "status":response.status().as_u16()});
+        let mut properties = json!({"action":action,"platform":platform(request), "ip":request.get_client_ip(), "status":response.status().as_u16()});
         link_login(request, &actor, &mut properties);
         if record(
             "admin.api.login",
@@ -163,12 +190,9 @@ impl Middleware for HostAudit {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if request.method() == openrust::http::Method::GET
-                && matches!(
-                    request.route_name(),
-                    Some("user.providers.redirect" | "user.providers.callback")
-                )
+                && let Some(provider) = provider_route(request)
             {
-                return Ok(provider_login(request, next).await);
+                return Ok(provider_login(request, next, provider).await);
             }
             if request.method() != openrust::http::Method::POST
                 || request.header("x-openrust-admin") != Some("1")
@@ -636,7 +660,7 @@ fn list(
 
 fn signed_in(properties: &Value) -> bool {
     matches!(properties["status"].as_u64(), Some(200..=299))
-        || (properties["action"] == "socialite"
+        || (matches!(properties["action"].as_str(), Some("socialite" | "oidc"))
             && matches!(properties["status"].as_u64(), Some(300..=399)))
 }
 

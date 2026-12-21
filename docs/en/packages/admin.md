@@ -101,6 +101,14 @@ Use the provider URL as returned, including `from_admin=1`. This marks the initi
 
 If you remove a provider from `user.socialite.providers` after the redirect, a matching callback received while that provider is disabled is rejected and consumes the pending sign-in. Once you restore the provider, start again from the login page. Existing accounts and bindings are retained. Admin still checks current permissions.
 
+## Sign in through a host OIDC provider {#oidc}
+
+Follow [OIDC](oidc.md) to configure the provider and implement fixed host routes. For a provider called `work`, name the two GET routes `oidc.work.redirect` and `oidc.work.callback`. Set `"oidc_providers": ["work"]` in `config/admin.rs`. The callback path must match the provider’s registered `redirect` path. The host verifies the callback and looks up an existing binding by verified issuer and subject. The user still needs `admin.access` and must not be suspended.
+
+Any value other than `null`, including an empty array, delegates authentication to the host. Missing providers do not reopen built-in password or code sign-in or local password changes. Set this option to `null` to stop delegating to OIDC. Fortify or a registered `login.store` still takes precedence over local authentication. With OIDC alone the page shows only available provider links. Keep the host’s `login.store` to offer its password flow alongside OIDC. Preserve `from_admin=1` on sign-in links. With Activitylog enabled, filter successful Admin logins by `oidc`.
+
+Removing a provider from the Admin list hides its link. To disable the provider, also close its login and callback routes on the host. Refresh cached configuration and restart long-running processes.
+
 ## Roles and menus {#roles}
 
 Open **User management** (`/admin/roles?tab=members`) in the role menu group. Search by name or user ID and select **Edit** to add or remove individual roles. The directory lists application users other than yourself, including users without admin roles. It shows only roles you can assign. An empty role list does not rule out other permissions.
