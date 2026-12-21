@@ -1128,9 +1128,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S12.01 | 受众去重与空集拒绝 | P1 | 待开发 | S12 07.02 | R5 | ADM-S11.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S12.02 | 确认发送与去重 | P1 | 待开发 | S12 07.02 | R5 | ADM-S11.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S12.03 | 计划取消 | P1 | 待开发 | S12 07.02 | R5 | ADM-S11.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
+| ADM-S12.01 | 受众去重与空集拒绝 | P1 | 功能通过 | S12 07.02 | R5 | ADM-S11.01 | R4、权限审计 | `features/system/message_templates/deliveries/mod.rs` | 运营 |
+| ADM-S12.02 | 确认发送与去重 | P1 | 功能通过 | S12 07.02 | R5 | ADM-S11.01 | R4、权限审计 | `features/system/message_templates/deliveries/mod.rs` | 运营 |
+| ADM-S12.03 | 计划取消 | P1 | 功能通过 | S12 07.02 | R5 | ADM-S11.01 | R4、权限审计 | `features/system/message_templates/deliveries/mod.rs` | 运营 |
 
 ### S13 07.02 · 发送记录 {#adm-s13-01}
 
@@ -1138,8 +1138,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S13.01 | 投递明细与脱敏 | P1 | 待开发 | S13 07.02 | R5 | ADM-S12.02 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S13.02 | 仅重试失败项 | P1 | 待开发 | S13 07.02 | R5 | ADM-S12.02 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
+| ADM-S13.01 | 投递明细与脱敏 | P1 | 功能通过 | S13 07.02 | R5 | ADM-S12.02 | R4、权限审计 | `features/system/message_templates/deliveries/mod.rs` | 运营 |
+| ADM-S13.02 | 仅重试失败项 | P1 | 功能通过 | S13 07.02 | R5 | ADM-S12.02 | R4、权限审计 | `features/system/message_templates/deliveries/mod.rs` | 运营 |
 
 ### S14 07.02 · 团队待办 {#adm-s14-01}
 

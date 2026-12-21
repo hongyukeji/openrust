@@ -420,7 +420,11 @@ pub fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             i.resource.starts_with('@')
                 || matches!(
                     i.resource.as_str(),
-                    "team-tasks" | "announcements" | "message-templates"
+                    "team-tasks"
+                        | "announcements"
+                        | "message-templates"
+                        | "send-message"
+                        | "deliveries"
                 )
         }) {
             catalog::entries(request).await?

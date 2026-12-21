@@ -62,6 +62,7 @@ pub(super) async fn entries(request: &mut Request) -> Result<BTreeMap<String, St
         ("admin.access", &["team-tasks"]),
         ("admin.announcements.manage", &["announcements"]),
         ("admin.messages.manage", &["message-templates"]),
+        ("admin.messages.dispatch", &["send-message", "deliveries"]),
         (
             "admin.dictionaries.manage",
             &["@dictionary-types", "@dictionary-items"],

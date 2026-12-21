@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) mod queued;
 pub use queued::ScheduledAction;
 pub(super) use queued::{enqueue, register, status};
+pub(crate) use queued::{queue_identity, worker_gate};
 
 pub(super) fn bulk<R: Resource>(
     request: &mut Request,

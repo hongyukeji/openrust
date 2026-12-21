@@ -683,6 +683,20 @@ const TREE: Option<openrust_admin::Tree> =
 2. 向 `POST /message-templates/1/preview` 提交 `{"revision":1,"values":{"issue":"第十五期"}}`。漏传、多传、空值、标题换行或使用未声明变量均返回 422。确认后向同一模板的 `/test` 提交同样的数据，仅发给本人，每分钟最多三次。站内信可从收件箱查看。邮件和短信试发要求对应渠道已启用并具备该渠道设置的查看、修改权限。短信需绑定唯一号码和纯文本通道，不能借用登录验证码模板。真实外部渠道可能收费。
 3. 通过 `GET /message-templates` 按 `locale`、`channel`（`database`、`mail`、`sms`）、`enabled`（0 或 1）筛选。向 `PATCH /message-templates/1` 发送 `{"action":"publish","revision":1}` 保存并启用新版本。编辑用 `action=edit`、完整的 `draft` 和当前修订号，启停用 `action=enable` 和布尔值 `enabled`。修改草稿不改已发布版本，旧修订冲突返回 409。用 `GET /message-templates/1/versions` 查看历史。
 
+## 消息派发和发送记录 {#deliveries}
+
+仅将 `admin.messages.dispatch` 授予可以面向全站后台账号发送消息的人员。先按[消息模板](#message-templates)发布自己的模板，再配置异步队列并运行 [Worker](../digging-deeper/queues.md)。试发和正式发送外部消息均可能收费，渠道设置需额外授权。
+
+1. 在“发送消息”中选择已发布的语言版本，填写变量，按账号、部门或角色选人。部门按直接任职匹配。预览只统计能登录后台的不同账号，每批 1 至 100 人。可留空时间立即入队，或按浏览器本地时间预约未来 30 天内发送。
+2. 核对人数、内容及渠道，可先试发给自己。五分钟内确认，同一确认单重复提交只返回原批次。名单或发布版本变化时重新预览。确认后修改模板不改已确认的内容。
+3. 在“发送记录”按创建时间、模板键和状态筛选自己的记录。计划到期前可以整批取消。执行时重新检查发送权限、收件人范围和模板启停。只有明确未出站的失败项可按单条重试。提交中或结果不明时应核对渠道回执，不要新建相同批次。已受理不代表收件人已阅读。
+
+接口以 `/api/admin/v1` 为前缀。向 `POST /deliveries/preview` 提交下例，向 `POST /deliveries/test` 试发或 `POST /deliveries` 确认时只提交响应中的 `{"ticket":"…"}`。请勿记录确认单或丢弃解密所需的应用密钥。
+
+```json
+{"template":1,"version":1,"values":{"issue":"15"},"audience":{"users":[2],"roles":[3]},"scheduled_at":0}
+```
+
 ## 团队待办 {#team-tasks}
 
 运行 `./artisan migrate` 创建 `admin_team_tasks`。用组织管理给派发人和负责人安排同一部门的任职，双方都要能进入后台。向主管角色授予 `admin.tasks.dispatch`。管理员可以用 `./artisan admin:user 1` 刷新自己的管理权限，请把 1 换成实际编号。

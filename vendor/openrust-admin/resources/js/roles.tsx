@@ -42,6 +42,7 @@ const labels: Record<string, string> = {
     'admin.dictionaries.manage':language==='zh-Hans'?'字典管理':language==='zh-Hant'?'字典管理':'Manage dictionaries',
     'admin.sessions.view':teamDevices,'admin.sessions.revoke':revokeDevices,
     'admin.maintenance.control':language==='zh-Hans'?'切换维护模式':language==='zh-Hant'?'切換維護模式':'Control maintenance mode',
+    'admin.messages.dispatch': language==='zh-Hans'?'向全站后台账号派发消息':language==='zh-Hant'?'向全站後台帳號派發訊息':'Deliver to staff across the site',
     'admin.messages.manage': language==='zh-Hans'?'管理消息模板':language==='zh-Hant'?'管理訊息範本':'Manage message templates',
     'admin.announcements.manage': language==='zh-Hans'?'管理本部门公告':language==='zh-Hant'?'管理本部門公告':'Manage department announcements',
     'admin.announcements.all': language==='zh-Hans'?'公告可选全部部门和全站':language==='zh-Hant'?'公告可選全部部門和全站':'Target all departments and members',

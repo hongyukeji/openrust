@@ -1441,6 +1441,8 @@ pub fn valid_path(path: &str) -> bool {
                 | "team-tasks"
                 | "announcements"
                 | "message-templates"
+                | "send-message"
+                | "deliveries"
                 | "assignable-roles"
                 | "menus"
                 | "login"
@@ -1979,6 +1981,7 @@ fn ids_from(input: Option<&Value>) -> Result<std::collections::BTreeSet<i64>, Ht
 mod actions;
 pub use actions::ScheduledAction;
 use actions::{action, bulk};
+pub(crate) use actions::{queue_identity, worker_gate};
 
 #[derive(Default)]
 struct FieldAccess {

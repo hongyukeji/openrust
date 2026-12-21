@@ -198,9 +198,7 @@ fn finished<'a, R: Resource>(
     })
 }
 
-pub(in crate::resources) fn queue_identity(
-    request: &Request,
-) -> Result<(String, String), HttpError> {
+pub(crate) fn queue_identity(request: &Request) -> Result<(String, String), HttpError> {
     let (guard, provider) = identity()?;
     if Auth::guard_name(request, None)? != guard {
         return Err(openrust::abort(403).into());
@@ -366,25 +364,7 @@ pub(in crate::resources) async fn authorize<R: Resource>(
     provider: &str,
     action: &str,
 ) -> Result<openrust::auth::access::Gate, HttpError> {
-    if actor <= 0
-        || identity()? != (guard.to_owned(), provider.to_owned())
-        || crate::session::suspended_id(actor).await?
-    {
-        return Err(bad_record());
-    }
-    let user = Auth::manager()?
-        .create_user_provider(provider)?
-        .retrieve_by_id(&AuthIdentifier::Integer(actor))
-        .await?
-        .ok_or_else(bad_record)?;
-    if !match user.get_auth_identifier() {
-        AuthIdentifier::Integer(id) => id == actor,
-        AuthIdentifier::UnsignedInteger(id) => id == actor as u64,
-        _ => false,
-    } {
-        return Err(bad_record());
-    }
-    let gate = Gate::for_user(Some(user.into()))?;
+    let gate = worker_gate(actor, guard, provider).await?;
     for ability in [
         "admin.access".to_owned(),
         format!("{}.view_any", R::ABILITY),
@@ -475,4 +455,32 @@ impl ScheduledAction {
         )
         .await
     }
+}
+
+// 资源动作与运营消息复用相同的账号来源与停权检查。
+pub(crate) async fn worker_gate(
+    actor: i64,
+    guard: &str,
+    provider: &str,
+) -> Result<openrust::auth::access::Gate, HttpError> {
+    if actor <= 0
+        || identity()? != (guard.to_owned(), provider.to_owned())
+        || crate::session::suspended_id(actor).await?
+    {
+        return Err(bad_record());
+    }
+    let user = Auth::manager()?
+        .create_user_provider(provider)?
+        .retrieve_by_id(&AuthIdentifier::Integer(actor))
+        .await?
+        .ok_or_else(bad_record)?;
+    if !match user.get_auth_identifier() {
+        AuthIdentifier::Integer(id) => id == actor,
+        AuthIdentifier::UnsignedInteger(id) => id == actor as u64,
+        _ => false,
+    } {
+        return Err(bad_record());
+    }
+    let gate = Gate::for_user(Some(user.into()))?;
+    Ok(gate)
 }

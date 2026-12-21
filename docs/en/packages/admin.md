@@ -683,6 +683,20 @@ Grant operators `admin.messages.manage` to open Templates. Each author's templat
 2. Send `{"revision":1,"values":{"issue":"Issue 15"}}` to `POST /message-templates/1/preview`. Missing, extra or empty values, line breaks in titles and undeclared variables return 422. Confirm and send the same request to the template's `/test` endpoint for a self-test, limited to three per minute. Check the inbox for database notifications. Mail and SMS require an enabled channel and its settings read and write permissions. SMS requires a unique phone number and a plain-text channel separate from login code templates. External charges may apply.
 3. Filter `GET /message-templates` by `locale`, `channel` (`database`, `mail`, `sms`) and `enabled` (0 or 1). Send `{"action":"publish","revision":1}` to `PATCH /message-templates/1` to publish and enable a version. Use the current revision with `action=edit` and a complete `draft`, or `action=enable` and a Boolean `enabled`. Draft edits preserve published versions. Stale revisions return 409. Read history with `GET /message-templates/1/versions`.
 
+## Sending messages and tracking deliveries {#deliveries}
+
+Grant `admin.messages.dispatch` only to staff allowed to contact admin accounts across the site. Publish your own [template](#message-templates), configure an asynchronous queue and start a [worker](../digging-deeper/queues.md). External tests and deliveries may incur charges and require additional channel settings permissions.
+
+1. In Send message, choose a published locale, enter the variables and select users, direct department members or roles. Preview counts distinct eligible admin accounts, from 1 to 100 per batch. Leave the time blank to enqueue immediately or schedule up to 30 days ahead in the browser’s local time.
+2. Check the audience size, content and channel. You can send yourself a test. Confirm within five minutes. Reusing a ticket returns the existing batch. Preview again if the audience or published version changes. Editing the template after confirmation leaves the batch content intact.
+3. In Delivery history, filter your records by creation time, template key and status. Cancel a scheduled batch before its due time. Workers recheck permissions, recipient eligibility and template availability. Retry individual failures only when submission never started. For submitting or unconfirmed deliveries, check the provider receipt before taking further action. Creating another batch can duplicate messages. Acceptance does not imply a read receipt.
+
+Use the `/api/admin/v1` prefix. Send this example to `POST /deliveries/preview`, then pass only `{"ticket":"…"}` from the response to `POST /deliveries/test` for a test or `POST /deliveries` to confirm. Keep tickets out of logs and retain the application key needed for decryption.
+
+```json
+{"template":1,"version":1,"values":{"issue":"15"},"audience":{"users":[2],"roles":[3]},"scheduled_at":0}
+```
+
 ## Team tasks {#team-tasks}
 
 Run `./artisan migrate` to create `admin_team_tasks`. Assign both people to the same department and give them access to Admin. Grant supervisors `admin.tasks.dispatch`. To refresh an administrator's grants, run `./artisan admin:user 1` with the actual account ID.

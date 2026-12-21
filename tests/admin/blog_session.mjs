@@ -14,7 +14,7 @@ export async function signIn(browser,errors,site,email,width){
     async function send(method,path,data,status){
         const r=await ctx.request.fetch(api+path,{method,headers,data})
         assert.equal(r.status(),status,method+' '+path+' '+(r.status()===status?'':(await r.text()).slice(0,220)))
-        if(status===200||status===201)return await r.json()
+        if(status===200||status===201||status===202)return await r.json()
     }
     return {page,send}
 }

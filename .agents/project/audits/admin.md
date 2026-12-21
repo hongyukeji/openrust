@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 消息派发和投递记录 {#message-delivery}
+
+基线 `fff14b946` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- 参考 [Laravel Rust 队列](https://laravel.com/rust/docs/queues)、[Novu 的触发与去重边界](https://docs.novu.co/api-reference/events/trigger-event)及[批次取消](https://laravel.com/php/docs/12.x/queues#cancelling-batches)。复用框架 Queue 延迟任务和 Worker、Crypt、Gate、Notification、既有 SMTP 和短信扩展。批次与投递行存放确认和回执，队列只带批次、行和尝试编号。每一张确认单的唯一键与逐条出站前条件更新负责防重。同一内容新建确认单是独立操作。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links <名称> -- --exact --nocapture`。SQLite、MySQL、PostgreSQL 各自隔离执行 `announcements_migrate_and_describe_scoped_operations`、`delivery_workers_keep_the_audience_and_version_and_retry_only_failures`。外部库用 `scripts/fixtures/{mysql,postgres}_acceptance.py --` 每例单独启动。六次均退出 0，见 `contract258*.log`、`deliver258*.log`。实测八个接口权限、逆序回滚、迁移重跑和原账号保留。
+- 三库双副本桌面与手机，站长选择账号、角色、部门去重为两人，空集与伪造票据 422、普通账号 403，成员变化 409。仅向本人试发，已预约整批撤销后将延迟任务提前置为可见，独立 `queue:work database --once` 不再出站。两副本并发确认同一张预览单、第三次重放均为同一批次，检查数据库仅一项立即任务和一项已取消任务，载荷无地址和参数明文。发布第二版后 Worker 仍按第一版投递。撤掉一人的角色，只有另一人收到；恢复后只重试失败项，重复请求及成功项 409，回执尝试次数分别为 1 和 2，队列与失败列表均空。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_sms -- --test-threads=1 --nocapture` 4/4，`trial258.log` 退出 0。SQLite 数据库队列上的独立进程连接本机 Telnyx 协议夹具一次、SMTP 夹具一次。核对正文与目标、SMTP 未确认状态、短信末两位和邮箱掩码、无正文及凭据、拒绝重复提交。仅明确出站前失败的行可重试，进程在出站和回写之间终止会停在提交中，需要核对供应商；未验真实外部服务、跨主机、强杀或 Redis 队列。
+- `links258.log` 的 admin_links 深链接、模板和团队任务 3/3，三种布局、1440 与 390 像素各 49 个暗色页面，18 个登录语言，博客与论坛快捷创建及撤权。前端类型与打包 `ui258.log`，三语内容、站点、根路径及子路径桌面手机导航 `docs258.log`，验收工程格式与严格 Clippy `nested-merged258.log`，全仓 `--final-checks` 与 `cargo check --locked -p openrust-admin --no-default-features` 对应 `strict258.log` 和 `regfinal258.log`，最终退出 0。空间守卫曾退出 75，持锁清理后重跑。未重跑历史 Python 安装脚本。
+
 ## 2026-12-21 R5 消息模板和本人试发 {#message-templates}
 
 基线 `93ca7614a` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -2978,16 +2988,16 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S12.01 | 受众去重与空集拒绝 | 待开发 | 待实现后验证。 |
-| ADM-S12.02 | 确认发送与去重 | 待开发 | 待实现后验证。 |
-| ADM-S12.03 | 计划取消 | 待开发 | 待实现后验证。 |
+| ADM-S12.01 | 受众去重与空集拒绝 | 功能通过 | [`fff14b946` 实测](#message-delivery) |
+| ADM-S12.02 | 确认发送与去重 | 功能通过 | [`fff14b946` 实测](#message-delivery) |
+| ADM-S12.03 | 计划取消 | 功能通过 | [`fff14b946` 实测](#message-delivery) |
 
 ### [S13 07.02 · 发送记录](../plans/admin.md#adm-s13-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S13.01 | 投递明细与脱敏 | 待开发 | 待实现后验证。 |
-| ADM-S13.02 | 仅重试失败项 | 待开发 | 待实现后验证。 |
+| ADM-S13.01 | 投递明细与脱敏 | 功能通过 | [`fff14b946` 实测](#message-delivery) |
+| ADM-S13.02 | 仅重试失败项 | 功能通过 | [`fff14b946` 实测](#message-delivery) |
 
 ### [S14 07.02 · 团队待办](../plans/admin.md#adm-s14-01)
 

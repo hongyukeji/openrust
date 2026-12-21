@@ -107,6 +107,18 @@ fn announcements_migrate_and_describe_scoped_operations() {
     }
     let trial = &paths["/message-templates/{template}/test"]["post"];
     assert!(trial["responses"]["429"].is_object());
+    for (path, method) in [
+        ("/deliveries", "get"),
+        ("/deliveries", "post"),
+        ("/deliveries/templates", "get"),
+        ("/deliveries/options/{kind}", "get"),
+        ("/deliveries/test", "post"),
+        ("/deliveries/preview", "post"),
+        ("/deliveries/{batch}/cancel", "post"),
+        ("/deliveries/{batch}/retry/{delivery}", "post"),
+    ] {
+        assert_eq!(paths[path][method]["x-ability"], "admin.messages.dispatch");
+    }
     let feed = &paths["/me/announcements"]["get"];
     assert_eq!(feed["x-ability"], "admin.access");
     let fields = &feed["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"]
@@ -116,6 +128,8 @@ fn announcements_migrate_and_describe_scoped_operations() {
     assert!(run(app().args(["migrate", "--force"]), 60).success());
     database.fixture_write(site::ACCOUNT);
     for migration in [
+        "2026_12_21_000034_create_admin_message_deliveries",
+        "2026_12_21_000033_create_admin_message_batches",
         "2026_12_21_000032_create_admin_message_versions",
         "2026_12_21_000031_create_admin_message_templates",
         "2026_12_21_000030_create_admin_announcement_recipients",
@@ -666,6 +680,15 @@ fn replicas_with_env(
     setup: impl FnOnce(&db::Database),
     verify: impl FnOnce(&db::Database),
 ) {
+    live_replicas(name, script, env, setup, |db, _, _| verify(db))
+}
+fn live_replicas(
+    name: &str,
+    script: &str,
+    env: &[(&str, &str)],
+    setup: impl FnOnce(&db::Database),
+    verify: impl FnOnce(&db::Database, &http::Server, &dyn Fn() -> Command),
+) {
     let source = source();
     let binary = build(&source, &["admin", "blog", "forum"]);
     let scratch = Scratch::new(name);
@@ -696,7 +719,7 @@ fn replicas_with_env(
         .arg(format!("http://{}", first.address))
         .arg(format!("http://{}", second.address));
     assert!(run(&mut browser, 120).success());
-    verify(&db);
+    verify(&db, &second, &app);
 }
 
 #[test]
@@ -986,4 +1009,98 @@ fn blog_archives_preserve_author_media_links_and_rollback() {
 #[test]
 fn blog_archive_migration_rolls_back() {
     rollback_blog_migration("2026_12_21_010016_add_blog_article_legacy_slug");
+}
+
+#[test]
+fn delivery_workers_keep_the_audience_and_version_and_retry_only_failures() {
+    use serde_json::json;
+    live_replicas(
+        "admin-operations",
+        "tests/admin/deliveries.mjs",
+        &[("QUEUE_CONNECTION", "database")],
+        |_| {},
+        |db, second, app| {
+            let worker = || {
+                assert!(
+                    run(
+                        app().args([
+                            "artisan",
+                            "queue:work",
+                            "database",
+                            "--once",
+                            "--tries=3",
+                            "--memory=256"
+                        ]),
+                        60
+                    )
+                    .success()
+                )
+            };
+            let messages = || {
+                db.column("SELECT notifiable_id FROM notifications WHERE type='admin.template' ORDER BY notifiable_id")
+            };
+            let states = || {
+                db.column("SELECT status FROM admin_message_deliveries ORDER BY batch_id,user_id")
+            };
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM admin_message_batches"),
+                ["2"]
+            );
+            assert_eq!(states(), ["cancelled", "cancelled", "queued", "queued"]);
+            let payloads = db.column("SELECT payload FROM jobs");
+            assert_eq!(payloads.len(), 2);
+            for body in payloads {
+                assert!(!body.contains("Private") && !body.contains("@example.test"))
+            }
+            assert_eq!(messages(), ["1"]);
+            // 模拟延迟驱动按时取到已取消任务，取消状态必须优先于队列可见性。
+            db.fixture_write("UPDATE jobs SET available_at=1");
+            worker();
+            worker();
+            assert_eq!(states(), ["cancelled", "cancelled", "sent", "failed"]);
+            assert_eq!(messages(), ["1", "2"]);
+            assert_eq!(db.column("SELECT COUNT(*) FROM jobs"), ["0"]);
+            assert_eq!(db.column("SELECT COUNT(*) FROM failed_jobs"), ["0"]);
+            let mut user = session::Session::login(second, "admin");
+            let rows = user.call(
+                "GET",
+                "deliveries?status=failed",
+                serde_json::Value::Null,
+                200,
+            );
+            let record = &rows[0];
+            assert_eq!(record["reason"], "recipient");
+            let path = format!("deliveries/{}/retry/{}", record["batch_id"], record["id"]);
+            let sent = user.call(
+                "GET",
+                "deliveries?status=sent",
+                serde_json::Value::Null,
+                200,
+            );
+            let success = &sent[0];
+            user.call(
+                "POST",
+                &format!("deliveries/{}/retry/{}", success["batch_id"], success["id"]),
+                json!({"attempt":1}),
+                409,
+            );
+            user.call("PUT", "roles/2/users/3", json!({}), 204);
+            let retry = json!({"attempt":1});
+            user.call("POST", &path, retry.clone(), 202);
+            user.call("POST", &path, retry.clone(), 409);
+            worker();
+            user.call("POST", &path, json!({"attempt":2}), 409);
+            assert_eq!(messages(), ["1", "2", "3"]);
+            assert_eq!(states(), ["cancelled", "cancelled", "sent", "sent"]);
+            assert_eq!(
+                db.column("SELECT attempt FROM admin_message_deliveries ORDER BY batch_id,user_id"),
+                ["1", "1", "1", "2"]
+            );
+            assert_eq!(db.column("SELECT COUNT(*) FROM jobs"), ["0"]);
+            for data in db.column("SELECT data FROM notifications WHERE type='admin.template'") {
+                let value: serde_json::Value = serde_json::from_str(&data).unwrap();
+                assert_eq!(value["body"], "Hello Private");
+            }
+        },
+    );
 }

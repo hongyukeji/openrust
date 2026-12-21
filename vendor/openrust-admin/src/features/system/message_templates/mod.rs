@@ -1,5 +1,6 @@
 //! 模板键、语言和通道标识同一作者的一个系列。发布保存不可变版本，编辑只改草稿。
 mod definition;
+pub(crate) mod deliveries;
 use super::page_number;
 use crate::role_api::{actor_id, begin_access_change, id};
 use definition::{Definition, Parameters, Rendered};
@@ -19,6 +20,7 @@ const VERSIONS: &str = "admin_message_versions";
 const MANAGE: &str = "admin.messages.manage";
 
 pub(crate) fn routes(router: &mut Router) {
+    deliveries::routes(router);
     router
         .get("/message-templates", index)
         .name("admin.api.templates.index")
@@ -308,34 +310,7 @@ async fn render(request: &mut Request, submit: bool) -> Result<Response, HttpErr
         );
     }
     let channel = row.try_get::<String>("channel")?;
-    match channel.as_str() {
-        "database" => {
-            crate::AdminRecipient(actor)
-                .notify(&view)
-                .await
-                .map_err(|_| openrust::abort_with(502, "站内消息投递失败"))?;
-        }
-        #[cfg(feature = "settings")]
-        "mail" => {
-            trial_grant(request, "ui_mail").await?;
-            let user = openrust::auth::Auth::user(request)
-                .await?
-                .ok_or(HttpError::NotFound)?;
-            let Some(openrust::database::Value::Text(email)) = user.get_auth_attribute("email")?
-            else {
-                return Err(invalid());
-            };
-            crate::send_admin_mail(&email, &view.title, &view.body).await?;
-        }
-        #[cfg(all(feature = "settings", feature = "sms"))]
-        "sms" => {
-            trial_grant(request, "ui_sms").await?;
-            let phone = crate::sms::own_phone(request).await?;
-            let settings = crate::sms::current().await?.ok_or_else(conflict)?;
-            settings.send_text(&phone, &view.body).await?;
-        }
-        _ => return Err(conflict()),
-    }
+    send_trial(request, actor, &channel, &view).await?;
     #[cfg(feature = "activitylog")]
     request
         .parts_mut()
@@ -366,4 +341,41 @@ impl Notification for Rendered {
             read_at: None,
         }))
     }
+}
+
+async fn send_trial(
+    request: &mut Request,
+    actor: i64,
+    channel: &str,
+    view: &Rendered,
+) -> Result<(), HttpError> {
+    match channel {
+        "database" => {
+            crate::AdminRecipient(actor)
+                .notify(view)
+                .await
+                .map_err(|_| openrust::abort_with(502, "站内消息投递失败"))?;
+        }
+        #[cfg(feature = "settings")]
+        "mail" => {
+            trial_grant(request, "ui_mail").await?;
+            let user = openrust::auth::Auth::user(request)
+                .await?
+                .ok_or(HttpError::NotFound)?;
+            let Some(openrust::database::Value::Text(email)) = user.get_auth_attribute("email")?
+            else {
+                return Err(invalid());
+            };
+            crate::send_admin_mail(&email, &view.title, &view.body).await?;
+        }
+        #[cfg(all(feature = "settings", feature = "sms"))]
+        "sms" => {
+            trial_grant(request, "ui_sms").await?;
+            let phone = crate::sms::own_phone(request).await?;
+            let settings = crate::sms::current().await?.ok_or_else(conflict)?;
+            settings.send_text(&phone, &view.body).await?;
+        }
+        _ => return Err(conflict()),
+    }
+    Ok(())
 }

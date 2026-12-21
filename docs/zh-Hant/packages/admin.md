@@ -683,6 +683,20 @@ const TREE: Option<openrust_admin::Tree> =
 2. 向 `POST /message-templates/1/preview` 提交 `{"revision":1,"values":{"issue":"第十五期"}}`。漏傳、多傳、空值、標題換行或使用未宣告變數均回傳 422。確認後向同一範本的 `/test` 提交同樣的資料，僅發給本人，每分鐘最多三次。站內信可從收件匣查看。郵件和簡訊試發需要對應渠道已啟用並具備該渠道設定的查看、修改權限。簡訊需綁定唯一號碼和純文字渠道，不能借用登入驗證碼範本。真實外部渠道可能收費。
 3. 透過 `GET /message-templates` 按 `locale`、`channel`（`database`、`mail`、`sms`）、`enabled`（0 或 1）篩選。向 `PATCH /message-templates/1` 傳送 `{"action":"publish","revision":1}` 儲存並啟用新版本。編輯用 `action=edit`、完整的 `draft` 和目前修訂號，啟停用 `action=enable` 和布林值 `enabled`。修改草稿不改已發佈版本，舊修訂衝突回傳 409。用 `GET /message-templates/1/versions` 查看歷史。
 
+## 訊息派送和傳送記錄 {#deliveries}
+
+僅將 `admin.messages.dispatch` 授予可向全站後台帳號傳送訊息的人員。先按[訊息範本](#message-templates)發佈自己的範本，設定非同步佇列並執行 [Worker](../digging-deeper/queues.md)。試傳和正式傳送外部訊息均可能收費，渠道設定需額外授權。
+
+1. 在「傳送訊息」中選擇已發佈的語言版本，填寫變數，依帳號、部門或角色選人。部門按直接任職比對。預覽僅計算可登入後台的不重複帳號，每批 1 至 100 人。時間留空會立即入列，也可按瀏覽器本地時間預約未來 30 天內傳送。
+2. 核對人數、內容及渠道，可先試傳給自己。五分鐘內確認，同一確認單重複提交只回傳原批次。名單或發佈版本變更時重新預覽。確認後編輯範本不改已確認的內容。
+3. 在「傳送記錄」依建立時間、範本鍵和狀態篩選自己的記錄。排程到期前可整批取消。執行時重新檢查傳送權限、收件人範圍和範本啟停。只有明確未送出的失敗項可逐筆重試。提交中或結果不明時應核對渠道回執，請勿重建相同批次。已受理不代表收件人已閱讀。
+
+介面以 `/api/admin/v1` 為前綴。向 `POST /deliveries/preview` 提交下例，向 `POST /deliveries/test` 試傳或 `POST /deliveries` 確認時只提交回應中的 `{"ticket":"…"}`。請勿記錄確認單或丟棄解密所需的應用程式金鑰。
+
+```json
+{"template":1,"version":1,"values":{"issue":"15"},"audience":{"users":[2],"roles":[3]},"scheduled_at":0}
+```
+
 ## 團隊待辦 {#team-tasks}
 
 執行 `./artisan migrate` 建立 `admin_team_tasks`。透過組織管理讓派發人和負責人在同一部門任職，雙方都要能進入後台。授予主管角色 `admin.tasks.dispatch`。管理員可用 `./artisan admin:user 1` 更新管理權限，請把 1 換成實際編號。

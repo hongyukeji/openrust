@@ -106,6 +106,69 @@ fn message_trial(client: &mut Session<'_>, channel: &str) -> String {
     path
 }
 
+// 从同一个真实 HTTP 入口发起、在独立进程中执行，不允许通过回执泄露地址或原文。
+fn queued_notice(client: &mut Session<'_>, test_path: &str) -> i64 {
+    let template = test_path.strip_suffix("/test").unwrap();
+    let id = template.rsplit('/').next().unwrap().parse::<i64>().unwrap();
+    client.call(
+        "PATCH",
+        template,
+        json!({"action":"publish","revision":1}),
+        204,
+    );
+    let sample = client.call(
+        "POST",
+        "deliveries/preview",
+        json!({"template":id,"version":1,"values":{"name":"Issue"},"audience":{"users":[1]}}),
+        200,
+    );
+    client.call(
+        "POST",
+        "deliveries",
+        json!({"ticket":sample["ticket"]}),
+        202,
+    )["id"]
+        .as_i64()
+        .unwrap()
+}
+fn consume(mut cmd: Command) {
+    assert!(
+        run(
+            cmd.args([
+                "artisan",
+                "queue:work",
+                "database",
+                "--once",
+                "--tries=3",
+                "--memory=256"
+            ]),
+            60
+        )
+        .success()
+    );
+}
+fn check_status(client: &mut Session<'_>, batch: i64, status: &str, mask: &str) {
+    let rows = client.call("GET", &format!("deliveries?batch_id={batch}"), Null, 200);
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["status"], status);
+    assert_eq!(rows[0]["masked_address"], mask);
+    let saved = rows.to_string();
+    for secret in [
+        "Review Issue",
+        "private-fixture",
+        "admin@example.test",
+        "15555550122",
+    ] {
+        assert!(!saved.contains(secret));
+    }
+    client.call(
+        "POST",
+        &format!("deliveries/{batch}/retry/{}", rows[0]["id"]),
+        json!({"attempt":1}),
+        409,
+    );
+}
+
 #[test]
 fn delivery() {
     let bin = build(&source(), &["admin-api"]);
@@ -117,6 +180,7 @@ fn delivery() {
     let command = || {
         let mut cmd = site::command(&bin, root);
         db.configure(&mut cmd);
+        cmd.env("QUEUE_CONNECTION", "database");
         cmd.env("SMS_SENDER", "log")
             .env("TELNYX_KEY", "sms-private-fixture")
             .env("TELNYX_ENDPOINT", &endpoint)
@@ -210,6 +274,16 @@ fn delivery() {
     assert_eq!(body["text"], "Review Issue");
     assert_eq!(body["to"], "+15555550122");
     assert_eq!(body["from"], "+15555550177");
+    let batch = queued_notice(&mut client, &path);
+    let (_, queued) = provider.exchange(
+        &[fixture::Reply::json(json!({"data":{"id":"outbound"}}))],
+        || consume(command()),
+    );
+    assert_eq!(queued.len(), 1);
+    let queued_body: Value = serde_json::from_slice(&queued[0].body).unwrap();
+    assert_eq!(queued_body["text"], "Review Issue");
+    assert_eq!(queued_body["to"], "+15555550122");
+    check_status(&mut client, batch, "sent", "***22");
     let success = fixture::Reply::json(json!({"data":{"id":"local"}}));
     let failure = fixture::Reply {
         code: 400,

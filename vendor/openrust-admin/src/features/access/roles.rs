@@ -44,6 +44,7 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.organization.manage",
     "admin.tasks.dispatch",
     "admin.messages.manage",
+    "admin.messages.dispatch",
     "admin.announcements.manage",
     "admin.announcements.all",
     "admin.system.view",

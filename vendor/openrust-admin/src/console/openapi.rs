@@ -8,6 +8,7 @@ use openrust::{
 use serde_json::{Value, json};
 
 mod announcements;
+mod deliveries;
 mod dictionaries;
 mod inbox;
 mod jobs;
@@ -100,6 +101,7 @@ impl ArtisanCommand for Export {
                 team_tasks::describe(&mut document["paths"]);
                 announcements::describe(&mut document["paths"]);
                 message_templates::describe(&mut document["paths"]);
+                deliveries::describe(&mut document["paths"]);
                 organization::describe(&mut document);
                 dictionaries::describe(&mut document);
                 inbox::describe(&mut document["paths"]);

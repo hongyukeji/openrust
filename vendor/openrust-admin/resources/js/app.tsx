@@ -30,6 +30,7 @@ import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
 import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
+import { SendMessage, Deliveries } from './deliveries'
 import { MessageTemplates } from './message-templates'
 import { Announcements } from './announcements'
 import { TeamTasks } from './team-tasks'
@@ -2850,6 +2851,8 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
             <PendingForms.Provider value={pending}>
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??nav.consoleLabel}>
             {error ? <ReadFailure area={nav.consoleLabel} error={error} retry={()=>setRevision(n=>n+1)}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === 'send-message' && abilities ? abilities.includes('admin.messages.dispatch') ? <SendMessage request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === 'deliveries' && abilities ? abilities.includes('admin.messages.dispatch') ? <Deliveries request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'message-templates' && abilities ? abilities.includes('admin.messages.manage') ? <MessageTemplates request={request} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'announcements' && abilities ? abilities.includes('admin.announcements.manage') ? <Announcements request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'team-tasks' && abilities ? <TeamTasks request={request} canDispatch={abilities.includes('admin.tasks.dispatch')}/> :

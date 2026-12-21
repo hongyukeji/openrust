@@ -21,6 +21,7 @@ pub(crate) fn api(router: &mut Router) -> Result<(), RoutingError> {
     #[cfg(feature = "settings")]
     brand::register_brand(router)?;
     panel::register_resources(router)?;
+    crate::message_templates::deliveries::register()?;
     router.group_with(panel::api_group(), |router| {
         role_api::routes(router);
         permissions::routes(router);

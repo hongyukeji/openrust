@@ -66,6 +66,7 @@ fn smtp() {
     let command = || {
         let mut cmd = site::command(&bin, root);
         db.configure(&mut cmd);
+        cmd.env("QUEUE_CONNECTION", "database");
         cmd.env_remove("MAIL_URL")
             .env_remove("MAIL_USERNAME")
             .env_remove("MAIL_PASSWORD")
@@ -143,6 +144,14 @@ fn smtp() {
         );
         receiver.join().unwrap();
     });
+    let batch = super::queued_notice(&mut editor, &trial);
+    thread::scope(|s| {
+        let receiver = s.spawn(|| receive(&listener, false, "Notice Issue"));
+        super::consume(command());
+        receiver.join().unwrap();
+    });
+    super::check_status(&mut editor, batch, "uncertain", "***@***");
+    assert!(listener.accept().is_err());
     let failure = next();
     let mut other = Session::login(&failure, "admin");
     let refused = thread::scope(|s| {
