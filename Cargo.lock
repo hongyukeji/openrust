@@ -7177,6 +7177,7 @@ dependencies = [
  "openrust-passport",
  "openrust-pennant",
  "openrust-pulse",
+ "openrust-reverb",
  "openrust-settings",
  "openrust-sms",
  "openrust-telescope",

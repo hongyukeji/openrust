@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 实时广播与聊天 {#realtime-chat}
+
+基线 `1ac8f0a0b` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Laravel Reverb](https://laravel.com/docs/13.x/reverb)和 [Pusher HTTP API](https://pusher.com/docs/channels/library_auth_reference/rest-api/)。后台复用现有广播端点、签名和 HTTP 客户端。查询只取 Reverb 的有效订阅连接数，宿主配置决定出站目标，返回结果限制为小型 JSON。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_realtime -- reports_reverb_connections_and_opens_chat --exact --nocapture`。实际迁移、三个账号、两个 HTTP 进程及内嵌 Reverb，分别在 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 运行。未监听时显示连接失败，监听后数量 0，真实 WebSocket 订阅后为 1 和 2，断开后回到 1。返回不包含应用密钥。撤销查看权限后两个现有会话的请求均返回 403。见 `chat299b.log`、`chat299mysql.log` 及 `chat299postgres.log`。
+- 三库用已登录管理员从工作台打开 Chat。Chromium 390 宽跟随同源新标签页并收到真实连接状态。第三个管理员订阅别人的私有频道返回 403，查询其本人和发送者之间的会话为空。接收方收到不含正文的 WebSocket 事件，再从有权限的历史接口读取消息。关闭 Reverb 后新消息仍持久化，重启后接收方读到两条历史消息。
+- 验收包严格 Clippy、Admin 关闭默认特性检查、Chat 原生回归、全仓格式及严格 Clippy 退出 0。三语内容、VitePress 构建、根路径和 /docs/ 下模块页、390 和 1440 宽检查通过。见 `nested299.log`、`off299.log`、`native299.log`、`strict299.log` 和 `docs299.log`。
+- 本批为本机测试。生产反向代理、跨主机扩展及发布联验见相应待办。监控连接数仅对应已生效订阅，不用于推定在线人数。
+
 ## 2026-12-21 R6 短信与 SES 邮件 {#mail-adapters}
 
 基线 `6fe6dcc8e` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。后台使用宿主选定的命名邮件器。默认 SMTP，支持 `ses`、`ses-v2`，模板、验证码和试发共用已有邮件器。参考 [Laravel 邮件传输](https://laravel.com/docs/13.x/mail)，复用框架的 SES 适配。
@@ -3469,8 +3478,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.15 | sms 后台接入 | 功能通过 | [短信试发、队列 Worker、失败与重试](#mail-adapters)。 |
 | ADM-ADAPTER.16 | ses 后台接入 | 功能通过 | [宿主 SES 邮件器和账号试发](#mail-adapters)。 |
 | ADM-ADAPTER.17 | sesv2 后台接入 | 功能通过 | [宿主 SESv2 邮件器和账号试发](#mail-adapters)。 |
-| ADM-ADAPTER.18 | reverb 后台接入 | 待验 | 待验 X M08、T06、P07、连接诊断、频道授权、消息投递和断线恢复。后台管理权限不自动包含读取私人会话 |
-| ADM-ADAPTER.19 | chat 后台接入 | 待验 | 待验 X M08、T06、P07、连接诊断、频道授权、消息投递和断线恢复。后台管理权限不自动包含读取私人会话 |
+| ADM-ADAPTER.18 | reverb 后台接入 | 功能通过 | [签名查询订阅连接数、断线和撤权](#realtime-chat)。 |
+| ADM-ADAPTER.19 | chat 后台接入 | 功能通过 | [工作台聊天入口、私聊隔离和重连恢复](#realtime-chat)。 |
 | ADM-ADAPTER.20 | sqs 后台接入 | 待验 | 待验 D＋X M02～M05、S15、查看积压、Worker、批次、失败任务和调度锁。授权重试后核对执行结果 |
 | ADM-ADAPTER.21 | horizon 后台接入 | 待验 | 待验 D＋X M02～M05、S15、查看积压、Worker、批次、失败任务和调度锁。授权重试后核对执行结果 |
 | ADM-ADAPTER.22 | redis 后台接入 | 待验 | 待验 D＋X M06、查看存储健康及锁状态，限定范围失效，不能影响共享服务上的其他应用 |

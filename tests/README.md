@@ -556,6 +556,8 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 执行 `./scripts/check --workflow admin-ses --source target/tmp/admin-ses/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_ses -- --nocapture`，实测后台使用宿主指定的 SES 和 SESv2 邮件器、发送至当前账号邮箱，以及邮件器无效和撤权时拒绝试发。两种传输都使用回环 HTTP 夹具。
 
+`./scripts/check --workflow admin-realtime --source target/tmp/admin-realtime/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_realtime -- reports_reverb_connections_and_opens_chat --exact --nocapture` 启动真实 Reverb、WebSocket、HTTP 和 Chromium。核对有订阅连接数、断线、授权、Chat 入口和历史恢复。
+
 同一测试目标将筛选改为 `language_lines::publish_and_preview`，执行三库的应用语言协商、译文覆盖、跨进程读取、陈旧编辑、恢复和授权。Chromium 完成预览、人工发布与恢复，翻译走夹具驱动。
 
 使用相同的 Chromium 环境，准备 Docker 的 DynamoDB Local 与 SeaweedFS 镜像。以下命令只连接隔离的本机服务，分别核对缓存探测与权限、私有盘及媒体转换、双副本浏览器的缓存与附件操作。

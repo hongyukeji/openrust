@@ -6,11 +6,18 @@ pub(crate) mod inspection;
 pub(crate) mod jobs;
 #[cfg(feature = "localization-database")]
 pub(crate) mod language_lines;
-#[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
+#[cfg(any(
+    feature = "pulse",
+    feature = "horizon",
+    feature = "telescope",
+    feature = "chat"
+))]
 pub(crate) mod monitoring;
 pub(crate) mod operations;
 #[cfg(feature = "pennant")]
 pub(crate) mod pennant;
+#[cfg(feature = "reverb")]
+pub(crate) mod realtime;
 #[cfg(feature = "translate")]
 pub(crate) mod translation_preview;
 

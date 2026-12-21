@@ -1372,9 +1372,19 @@ pub fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
                 counts.insert(path, scope(&user)?.count_column("*").await?);
             }
         }
-        #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
+        #[cfg(any(
+            feature = "pulse",
+            feature = "horizon",
+            feature = "telescope",
+            feature = "chat"
+        ))]
         let links = super::monitoring::links(request).await;
-        #[cfg(not(any(feature = "pulse", feature = "horizon", feature = "telescope")))]
+        #[cfg(not(any(
+            feature = "pulse",
+            feature = "horizon",
+            feature = "telescope",
+            feature = "chat"
+        )))]
         let links: Vec<Value> = Vec::new();
         let mut data = json!({"counts":counts,"links":links});
         // 与系统信息页共用授权。欢迎栏无需再次探测数据库、缓存和队列。

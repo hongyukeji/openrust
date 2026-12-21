@@ -16,6 +16,8 @@ pub use features::access::passport::PassportClients;
 pub use features::runtime::language_lines::{EditableMessages, LanguageLines};
 #[cfg(feature = "pennant")]
 pub use features::runtime::pennant::{FeatureSwitches, PersonalFeatures};
+#[cfg(feature = "reverb")]
+pub use features::runtime::realtime::RealtimeStatus;
 #[cfg(feature = "translate")]
 pub use features::runtime::translation_preview::TranslationPreview;
 use features::{access::*, runtime::*, system::*};

@@ -1547,6 +1547,12 @@ Select a group in `/admin/settings?tab=features` to review scope, current values
 
 For a custom [settings group](#settings), add `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` to its `SettingsPage` implementation. Select registered writable booleans, set `RESETTABLE = true` and describe the scope in `PARAMETER_SCOPE`. Duplicate, undeclared or non-boolean keys fail registration. Your application must read the setting to apply it.
 
+### Realtime broadcast and Chat {#realtime-status}
+
+With Admin and `reverb` enabled, register `openrust_admin::RealtimeStatus` using `openrust_admin::register_page!`. Users with `admin.pages.realtime-status.view` can open `/admin/realtime-status`. Point the default broadcast connection at the running [Reverb service](./reverb.md). The page shows how many connections have at least one active subscription. It distinguishes a missing configuration, an unreachable service, and a healthy service with zero subscriptions.
+
+When `chat` registers its route, signed-in Admin users can open Chat from the dashboard or system page. The destination uses the signed-in application account. Private channels authorize their own recipients, and the chat history API scopes a direct conversation to the account making the request. Messages saved during a connection outage are available from history after reconnecting.
+
 ### Application translations {#language-lines}
 
 With `admin-api` and `localization-database`, publish and run the [language table migration](../digging-deeper/localization.md#database-translation-loader). For a small group of plain-text messages, implement `openrust_admin::EditableMessages` with a group, editable keys, and canonical language tags. Seed one `language_lines` row for each editable key with its existing locale map or an empty JSON object. Register `LanguageLines<YourMessages>` with `openrust_admin::register_page!`. Request handlers that need these live values call `LanguageLines::<YourMessages>::load(&locale).await?` once and read from the returned localizer. The loader reads from the primary connection and keeps the application's file and language fallback.

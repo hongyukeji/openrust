@@ -1528,6 +1528,12 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 自訂[設定群組](#settings)時，在 `SettingsPage` 實作中用 `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` 選擇已登記的可寫入布林欄位。同時宣告 `RESETTABLE = true` 並用 `PARAMETER_SCOPE` 說明影響範圍。重複、未登記或非布林欄位會導致註冊失敗。業務程式仍需讀取該設定決定行為。
 
+### 即時廣播與聊天 {#realtime-status}
+
+啟用 Admin 和 `reverb` 後，使用 `openrust_admin::register_page!` 註冊 `openrust_admin::RealtimeStatus`。具備 `admin.pages.realtime-status.view` 的成員可開啟 `/admin/realtime-status`。將預設廣播連線設定為執行中的 [Reverb 服務](./reverb.md)。頁面顯示至少有一個有效訂閱的連線數，分別顯示未設定、服務無法連線及連線數為零。
+
+`chat` 註冊路由後，已登入的後台使用者可從工作台或系統頁面開啟 Chat，繼續使用自己的應用程式帳號。私人頻道依接收者授權，私人聊天記錄依目前帳號限定會話。連線中斷期間儲存的訊息，可在重新連線後從歷程記錄中讀取。
+
 ### 編輯應用程式譯文 {#language-lines}
 
 啟用 `admin-api` 和 `localization-database` 後，先發佈並執行[語言資料表遷移](../digging-deeper/localization.md#database-translation-loader)。為少量純文字詞條實作 `openrust_admin::EditableMessages`，登記語言群組、可編輯的鍵及正規化語言標籤。在 `language_lines` 中為每個可編輯鍵準備一列，內容為現有的語言對應或空 JSON 物件。使用 `openrust_admin::register_page!` 註冊 `LanguageLines<YourMessages>`。需要即時生效的請求處理函式呼叫一次 `LanguageLines::<YourMessages>::load(&locale).await?`，再從傳回的翻譯器讀取詞條。翻譯器讀取寫入連線，保留應用程式的檔案資源與語言遞補規則。

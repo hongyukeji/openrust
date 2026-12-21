@@ -35,5 +35,13 @@ pub(crate) async fn links(request: &mut Request) -> Vec<Value> {
             links.push(json!({"name":"Telescope","url":url}));
         }
     }
+    #[cfg(feature = "chat")]
+    if let Some(url) = route("chat")
+        && openrust::auth::Auth::user(request)
+            .await
+            .is_ok_and(|user| user.is_some())
+    {
+        links.push(json!({"name":"Chat","url":url}));
+    }
     links
 }

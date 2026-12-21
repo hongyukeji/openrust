@@ -1528,6 +1528,12 @@ Worker 记录成功或失败后，提交人离开页面仍可从消息中心查�
 
 自定义 [设置组](#settings) 时，在 `SettingsPage` 实现中用 `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` 选择已登记的可写布尔字段。同时声明 `RESETTABLE = true` 并用 `PARAMETER_SCOPE` 说明影响范围。重复、未登记或非布尔字段会导致注册失败。业务代码仍需读取该设置决定行为。
 
+### 实时广播与聊天 {#realtime-status}
+
+启用 Admin 和 `reverb` 后，用 `openrust_admin::register_page!` 注册 `openrust_admin::RealtimeStatus`。具备 `admin.pages.realtime-status.view` 的成员可打开 `/admin/realtime-status`。将默认广播连接配置为正在运行的 [Reverb 服务](./reverb.md)。页面显示至少有一个有效订阅的连接数，并分别显示未配置、服务不可用和连接数为零的情况。
+
+`chat` 注册了路由后，已登录的后台用户可从工作台或系统页面打开 Chat，继续使用自己的应用账号。私有频道按接收者授权，私聊历史按当前账号限定会话。连接中断期间保存的消息可在重连后通过历史记录读取。
+
 ### 编辑应用译文 {#language-lines}
 
 启用 `admin-api` 和 `localization-database` 后，先发布并执行[语言表迁移](../digging-deeper/localization.md#database-translation-loader)。为少量纯文本词条实现 `openrust_admin::EditableMessages`，登记语言组、可编辑的键和规范化语言标签。在 `language_lines` 中为每个可编辑键准备一行，内容为现有语言映射或空 JSON 对象。用 `openrust_admin::register_page!` 注册 `LanguageLines<YourMessages>`。需要即时生效的请求处理器调用一次 `LanguageLines::<YourMessages>::load(&locale).await?`，再从返回的译器读取词条。译器读取写连接，保留应用的文件资源和语言回退。

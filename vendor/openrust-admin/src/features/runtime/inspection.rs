@@ -142,9 +142,19 @@ fn system(_request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         {
             queue["status"] = json!("unconfigured");
         }
-        #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
+        #[cfg(any(
+            feature = "pulse",
+            feature = "horizon",
+            feature = "telescope",
+            feature = "chat"
+        ))]
         let links = super::monitoring::links(_request).await;
-        #[cfg(not(any(feature = "pulse", feature = "horizon", feature = "telescope")))]
+        #[cfg(not(any(
+            feature = "pulse",
+            feature = "horizon",
+            feature = "telescope",
+            feature = "chat"
+        )))]
         let links: Vec<Value> = Vec::new();
         Response::json(
             StatusCode::OK,

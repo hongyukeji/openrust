@@ -63,6 +63,11 @@ impl ServiceProvider for ReverbServiceProvider {
 }
 
 #[derive(Deserialize)]
+struct Connections {
+    connections: u64,
+}
+
+#[derive(Deserialize)]
 struct Settings {
     key: String,
     secret: String,
@@ -159,6 +164,80 @@ impl ReverbBroadcaster {
             client,
             authenticated_user: std::sync::RwLock::default(),
         })
+    }
+
+    /// 统计至少订阅一个频道的连接。查询只返回数量，不读取频道成员。
+    pub async fn connection_count(&self) -> BroadcastResult<u64> {
+        let prefix = self
+            .signing_path
+            .strip_suffix("/events")
+            .ok_or_else(configuration_error)?;
+        let path = format!("{prefix}/connections");
+        let mut url = self.url.clone();
+        let prefix = url
+            .path()
+            .strip_suffix("/events")
+            .ok_or_else(configuration_error)?;
+        url.set_path(&format!("{prefix}/connections"));
+
+        let query = self.signed_query("GET", &path, None)?;
+        let mut response = self
+            .client
+            .get(url)
+            .query(&query)
+            .send()
+            .await
+            .map_err(|error| backend(error.without_url()))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(backend(io::Error::other(format!(
+                "Reverb 无法查询连接数，HTTP {}",
+                status.as_u16()
+            ))));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|error| backend(error.without_url()))?
+        {
+            if chunk.len() > 1024 - body.len() {
+                return Err(backend(io::Error::other("Reverb 连接数响应超限")));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        let response: Connections = serde_json::from_slice(&body).map_err(backend)?;
+        Ok(response.connections)
+    }
+
+    fn signed_query(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+    ) -> BroadcastResult<BTreeMap<String, String>> {
+        let timestamp = openrust::support::Date::now(Some(openrust::support::DateTimezone::UTC))
+            .map_err(backend)?
+            .as_date_time()
+            .timestamp()
+            .as_second();
+        let mut query = BTreeMap::from([
+            ("auth_key".into(), self.settings.key.clone()),
+            ("auth_timestamp".into(), timestamp.to_string()),
+            ("auth_version".into(), "1.0".to_owned()),
+        ]);
+        if let Some(body) = body {
+            query.insert("body_md5".into(), signatures::body_checksum(body));
+        }
+        let signature = signatures::sign_request(
+            self.settings.secret.as_bytes(),
+            method,
+            path,
+            &query,
+            body.unwrap_or_default(),
+        );
+        query.insert("auth_signature".into(), signature);
+        Ok(query)
     }
 
     fn signed_response(
@@ -290,26 +369,7 @@ impl Broadcaster for ReverbBroadcaster {
                 .map_err(|error| BroadcastException::Backend(error.into()))?;
             for batch in message.batches() {
                 let body = serde_json::to_vec(&batch).map_err(backend)?;
-                let timestamp =
-                    openrust::support::Date::now(Some(openrust::support::DateTimezone::UTC))
-                        .map_err(backend)?
-                        .as_date_time()
-                        .timestamp()
-                        .as_second();
-                let mut query = BTreeMap::from([
-                    ("auth_key".into(), self.settings.key.clone()),
-                    ("auth_timestamp".into(), timestamp.to_string()),
-                    ("auth_version".into(), "1.0".to_owned()),
-                    ("body_md5".into(), signatures::body_checksum(&body)),
-                ]);
-                let signature = signatures::sign_request(
-                    self.settings.secret.as_bytes(),
-                    "POST",
-                    &self.signing_path,
-                    &query,
-                    &body,
-                );
-                query.insert("auth_signature".into(), signature);
+                let query = self.signed_query("POST", &self.signing_path, Some(&body))?;
                 let response = self
                     .client
                     .post(self.url.clone())
