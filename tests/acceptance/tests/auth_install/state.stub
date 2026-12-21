@@ -1,0 +1,15 @@
+
+fn fortify_acceptance_state(request: &mut openrust::http::Request) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
+    Box::pin(async move {
+        use openrust::contracts::session::Session as _;
+        let user = openrust::auth::Auth::user(request).await?;
+        let email = user.as_ref().map(|u|u.get_auth_attribute("email")).transpose()?.flatten();
+        let email = match email { Some(openrust::database::Value::Text(email)) => Some(email), _ => None };
+        let verified = user.as_ref().and_then(|u|u.as_email_verification()).is_some_and(|u|u.has_verified_email());
+        let session = request.session()?;
+        openrust::http::Response::json(openrust::http::StatusCode::OK, serde_json::json!({
+            "user":user.map(|u|u.get_auth_identifier()),"email":email,"verified":verified,
+            "csrf":session.token(),"session":session.get_id(),"confirmed":session.get("auth.password_confirmed_at")
+        }))
+    })
+}

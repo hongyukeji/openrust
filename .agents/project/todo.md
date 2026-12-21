@@ -1061,7 +1061,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 按 [第 93 批停点及恢复步骤](audits/testing-rust.md#testing-rust-resume)接手。下列路径相对根 `tests/`。每批先对照原入口的场景、断言、异常和平台覆盖，核实 Cargo 发现并实际执行，清点调用方后再移除旧入口。保留工程脚本，不能让 Rust 转调旧测试充当迁移。
 
 - [x] **93 · Admin 安装与指南（5）**。移除 `admin/{install,page,settings,worker}.py` 和 `installation/init_full_acceptance.py`。[第 93 批账本](audits/testing-rust.md#testing-rust-batch-93)记录 13 项安装及 6 项密码相关验收、新旧对照和最低工具链检查。[后台计划](plans/admin.md)已改用 Cargo 入口。
-- [ ] **94 · 认证安装（2）**。迁移 `auth/fortify_install.py` 和 `installation/init_auth_acceptance.py`。用 `auth_install` 在隔离 MySQL、PostgreSQL 上分别验普通安装、通行密钥、自定义模型和初始化，覆盖 Chromium、邮件、注册、改密、双因素、重装、重编和关停。
+- [x] **94 · 认证安装（2）**。移除 `auth/fortify_install.py` 和 `installation/init_auth_acceptance.py`。`auth_install` 在隔离 MySQL、PostgreSQL 上通过八个普通安装、通行密钥、自定义模型及初始化场景，另有两个夹具拒绝用例。实测 Chromium、回环邮件、令牌守卫、迁移重建、重编和关停，见[第 94 批账本](audits/testing-rust.md#testing-rust-batch-94)。
 - [ ] **95 · 扩展生命周期（1）**。迁移 `extensions/extension_management_acceptance.py`。按实际官方清单逐一对照 `extension_management` 的安装、依赖拒绝、卸载、重装、配置与业务数据保留，验证真实入口及适用的 Worker。分组结果须覆盖完整清单。
 - [ ] **收口**。每批按[验收清单](conventions.md#验收清单)复验独立套件和根工作区，更新 [测试说明](../../tests/README.md)及[账本](audits/testing-rust.md)。最后核对 `git ls-files '*tests/*.py'`、Cargo 测试发现、自动化和有效文档引用，追查新增或遗漏的入口。文件数归零不能代替运行验收。
 

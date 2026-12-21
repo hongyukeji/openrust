@@ -621,7 +621,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - 注册修复后，改密后的首次确认仍返回 401。密码更新路由沿用 `auth.session` 中间件，成功后用已更新的用户刷新当前会话指纹。MySQL [accounts_http](../../../vendor/openrust-fortify/tests/accounts_http.rs) 5/5 通过。MySQL 与 PostgreSQL 的独立应用对照都已实际走通注册 201、密码更新后确认 201、双因素认证、恢复码、邮件、重置、限流、重复安装、重编译和关停。生成应用格式与严格 Clippy 用本机 stable，编译用 1.99.0。同步后台变更至 `6b42632ba` 后根工作区 `--final-checks` 通过。本批仅处理运行时问题，不计入已迁移文件。
 
 <a id="testing-rust-resume"></a>
-## 第 93 批停点与恢复（2026-12-21，未验收）
+## 第 93 批停点与恢复（2026-12-21 历史记录）
+
+[第 93 批实测结果](#testing-rust-batch-93)及[第 94 批续接记录](#testing-rust-batch-94)见下文。此节保留停点时的现场和候选恢复方法。
 
 以 `2906fc758` 的 142 个 Python 测试文件为起点，至 `4b5acac0d` 已移出 134 个，余 8 个含共享夹具。用 `git ls-tree -r --name-only 2906fc758 | grep -E '(^|/)tests/.*\.py$'` 和 `git ls-files '*tests/*.py'` 复核。第 92 批修复已在 `c52af6107` 单独提交。后续 `4b5acac0d` 更新了五份项目文档，含后台计划，不能从隔离副本整份回写。[剩余文件及验收条件](../todo.md#testing-rust-remaining)按批次维护。
 
@@ -703,3 +705,28 @@ recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
 - 同一交付快照的根工作区守卫 `--final-checks` 通过，格式检查耗时 78.78 秒，严格 Clippy 耗时 527.42 秒。推送前主分支已快进至含协作者 CMS 变更的 `52e57b7b7`，复核了本批暂存范围。
 - Windows 以 `TEST_ADMIN_PREVIEW_PORT` 定向运行 `variants::bundled_ui`，请求打印出的后台入口获得 HTTP 200，页面引用实际 Admin 脚本。180 秒预览结束后继续撤权断言，测试退出 0（301.79 秒）。
 - 全仓品牌检查报告 20 处，已和 `60c704b0c` 逐行、逐次数对照，均为该基线已有内容。第 93 批的新测试和改动行通过本次核对。
+
+<a id="testing-rust-batch-94"></a>
+### 第 94 批 · 认证安装
+
+- 从 `eb47cf6c7` 恢复 [auth_install](../../../tests/acceptance/tests/auth_install.rs) 候选，隔离源码和编译缓存复用第 93 批的工作流。WSL2 Ubuntu 24.04、Rust 1.99.0 下，Cargo 发现 10 项，其中两项数据库夹具拒绝用例实际通过。其余 8 项覆盖 MySQL、PostgreSQL 各自的 Fortify、通行密钥、自定义模型与 `install:init`。
+- 浏览器场景使用 Node 24.15、Playwright 1.66.1 和 Chromium 161.0.8219.4。客户端锁定 `@laravel/passkeys` 0.4.1，用 esbuild 0.27.2 打包，沿用 [API-F02 的固定来源](api-f02/README.md)。
+- 首次生成 MySQL 自定义通行密钥宿主时，级联删除夹具把通用 `Value` 传给 `User::find`，与生成的 `u64` 主键签名不符。测试先从已认证的宿主模型取得类型化主键，再用公开 `User::find` 读取该用户。公开 `delete(self)` 消耗实例，夹具使用该用户的副本执行删除，然后用原实例检查关联记录已级联删除。旧对照的隔离副本同步调整这两处调用。
+- Rust 1.99.0 在临时 MySQL 上由真实 Artisan 生成自定义通行密钥宿主，随后运行 `cargo check --locked --offline --features fortify --bin main` 通过。临时编译探针已移出 Cargo 发现目录，运行验收继续使用 `auth_install`。
+- 首轮 MySQL `init_mysql` 已完成首装、原始应用的 HTTP 检查、重复安装、守卫冲突和缺半套密钥拒绝。生成应用 `GET /api/init-auth-tokens` 的 500 定位在 Passport 读取密钥。WSL 的默认 DrvFs 挂载将私钥和公钥都呈现为 `0777`，触发原有的权限拒绝。只对同一项目 `target/tmp/` 下的隔离验收目录启用 DrvFs `metadata` 后，同一应用制品在独立临时 MySQL 上以私钥 `0600`、公钥 `0660` 完成注册及两种令牌签发，HTTP 返回 200。认证夹具现在在写入临时环境变量前检查 Unix 文件权限，并检查安装器生成的密钥模式。原权限校验及后续守卫断言均继续执行。
+- 首轮 PostgreSQL 的初始宿主已绑定端口，随后原始 HTTP 检查在读取响应时超时。恢复旧入口的 HTTP 就绪检查，最多等待 30 秒并用 1 秒单次请求轮询 `/up` 至 200。首页和匿名 API 继续分别使用原有 3 秒、5 秒时限，断言 HTTP 200、401。
+- MySQL 冷首页曾在原时限下超时，独立复测首次响应为 3.13 秒，使用缓冲写入后为 0.16 秒。两次 `view:cache` 均原子发布两个模板产物，模板临时文件的写系统调用由 7,668 次降至 6 次。`init_mysql` 复跑通过冷启动 HTTP 断言并进入重复安装，保持原时限及响应码要求。
+- 原生 Windows、Rust 1.99.0 的框架 `blade_app`、`blade_facade` 和 `routing_shortcuts` 分别通过 12、7、3 项。Blade 容器用例以规范化的应用根路径核对完整渲染结果，路由验收的环回 HTTP 客户端直连隔离宿主，保留原路由、状态码、错误路径和缓存断言。
+- 在 `96f65404b` 叠加 Blade 修复及其回归夹具的同一快照，Windows 严格工作区 Clippy 通过。Windows 全仓格式进程启动返回 206，改在 WSL2 用 Rust 1.99.0 对同一源码执行 `cargo fmt --all --check`，结果通过。品牌报告对比路径与原文均对应相同的 20 处基线记录。
+- 启用 DrvFs `metadata` 后，MySQL 完整复测的首次构建在旧脚本已有的 900 秒时限内未完成链接。PostgreSQL 完成首装、检查到密钥 `0600`／`0660`，通过冷首页和匿名 API 断言并进入重复安装。MySQL 在本轮 PostgreSQL 结束后独占 WSL 构建缓存复跑，继续沿用 900 秒时限。
+- PostgreSQL 18.7 的 `init_postgres` 退出 0（2195.72 秒）。通过实际首装、重复和强制安装、守卫冲突和缺半套密钥拒绝、四项 Passport／Sanctum 守卫断言，以及 Fortify 注册、邮件、改密、双因素、限流和关停。生成应用完成回滚重迁、严格 Clippy 和关闭默认特性的构建。第一次两项合跑的总退出码为 101，失败项为上面记录的 MySQL 首次构建超时。
+- MySQL 8.4.13 的 `init_mysql` 串行复跑退出 0（1990.82 秒）。在原 900 秒单次安装时限内完成安装器重建，并复验原始 HTTP、安装冲突、密钥保护、四项 Passport／Sanctum 守卫断言和完整 Fortify 流程。迁移回滚重迁、严格 Clippy 及关闭默认特性的生成应用构建通过。
+- MySQL 8.4.13 的 `custom_mysql` 和 PostgreSQL 18.7 的 `custom_postgres` 退出 0（1499.99 秒、1616.35 秒）。两个生成宿主均通过真实 Chromium 与固定 Passkeys JS 验收，覆盖跨会话拒绝、单次挑战、并发计数器、跨账号确认和删除拒绝、可发现登录、挑战过期、删除、10／11 限流、用户删除级联及自定义 Eloquent 字段、关系与事件。生成应用的迁移回滚重建、严格 Clippy 和关闭默认特性的构建通过。
+- 2026-12-22 Codex 更新中断了进行中的 `fortify_mysql`，守卫记录退出码 129。保留原日志和制品，核对标签、挂载路径后清理了残留的临时 Mailpit 容器。复跑复用同一缓存，范围为 `fortify_mysql`、`fortify_postgres`、`passkeys_mysql`、`passkeys_postgres`，已通过的自定义场景沿用原结果。
+- MySQL 8.4.13 的 `fortify_mysql` 复跑退出 0（1725.49 秒）。普通生成应用通过安装和重复安装、真实 HTTP 与回环邮件、双因素和恢复、密码重置、限流、迁移回滚重建、严格 Clippy 及关闭默认特性的构建。
+- PostgreSQL 18.7 的 `fortify_postgres` 复跑退出 0（1622.74 秒）。隔离库上的普通安装通过同组 HTTP、回环邮件、迁移、严格 Clippy 及关闭默认特性的检查。
+- MySQL 8.4.13 的 `passkeys_mysql` 退出 0（1582.89 秒）。默认模型在真实 Chromium 上通过注册、确认、可发现登录、会话隔离、重放、并发计数、挑战过期、限流、删除及级联检查，生成应用完成迁移重建、严格 Clippy 和关闭默认特性的构建。
+- PostgreSQL 18.7 的 `passkeys_postgres` 退出 0（1566.48 秒），通过相同的默认模型、Chromium、数据库及生成应用检查。应用更新后重跑的四项合计 4/4（6528.20 秒）。连同此前的初始化与自定义模型，八项安装场景均通过。
+- `1c5cb33c1` 叠加本批改动并移除两个 Python 入口的 WSL2 快照，通过独立清单格式、全功能全目标严格 Clippy 和锁定全功能编译，产生 91 个测试制品。`auth_install -- --list` 发现 10 项，两个数据库夹具拒绝用例在交付快照复跑通过。
+- 同一快照的守卫 `--final-checks` 通过。全仓格式耗时 66.09 秒，工作区全目标严格 Clippy 耗时 1210.73 秒。提交前快进合入并行工作线的 `870804a3c`，九份 Rust 与生成模板源码同验收快照逐字节一致。迁移后原清单只剩扩展生命周期的一个 Python 文件。
+- 守卫曾回收 897 个冷增量会话，释放约 20.76 GB。后续认证复跑在约 108 GB 可用空间下使用同一缓存，并将本工作流的冷增量软预算设为 24 GiB。守卫仍执行项目的 32 GB 磁盘停线。

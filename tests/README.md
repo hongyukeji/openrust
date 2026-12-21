@@ -412,6 +412,20 @@ Windows 原生运行同一目标，要求 Windows 控制台、curl、Python 3 �
 ./scripts/check --workflow model-fields --source target/tmp/model-fields/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test model_fields -- --test-threads=1
 ```
 
+### Fortify 和 Passkeys 安装
+
+`auth_install` 在 Unix 的隔离应用中验证 Fortify 首装、通行密钥、自定义模型及 `install:init` 认证组合。MySQL、PostgreSQL 和 Mailpit 均由夹具通过 Docker 启动。测试使用真实 HTTP、邮件、Artisan 与关停信号，运行前准备 `curl` 和最低 Rust 工具链。
+
+`install:init` 需要验收临时目录支持 Unix 文件权限。WSL 上的 Windows 卷需为验收临时目录启用 DrvFs `metadata`，以便 Passport 按照生成的私钥 `0600`、公钥 `0660` 读取凭据。
+
+通行密钥用例需要 Node、支持虚拟认证器的 Chromium 和 Playwright。用 `PLAYWRIGHT_MODULE` 指定 Playwright 模块，`BROWSER_PATH` 指定 Chromium，`PASSKEYS_CLIENT_BUNDLE` 指定导出 `Passkeys` 的浏览器模块。固定客户端版本见[迁移账本](../.agents/project/audits/testing-rust.md#testing-rust-batch-94)。
+
+```sh
+./scripts/check --workflow auth-install --source target/tmp/auth-install/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test auth_install -- --test-threads=1 --nocapture
+```
+
+首次构建耗时超过夹具时限时，用同一工作流和隔离源码分别预编译 `cargo +1.99.0 build --locked --no-default-features --bin main` 与加上 `--features fortify` 的组合，再执行验收。
+
 ### Reverb 多进程和 TLS
 
 在 Unix 上运行 `reverb_runtime`，用隔离 MySQL 8.4、Redis 8 及本机回环端口实测独立、内嵌和集群模式。不要指向开发站点。Redis 重启用例自行分配本次专用的映射端口。保留单侧网络中断、进程强杀、关停和订阅恢复检查。

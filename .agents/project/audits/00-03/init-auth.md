@@ -2,6 +2,8 @@
 
 2026-11-20，骨架、实现及本批 macOS ARM64／Windows ARM64／Linux x86_64 验收通过。
 
+当前通过 [auth_install](../../../../tests/acceptance/tests/auth_install.rs) 复跑初始化认证，[测试说明](../../../../tests/README.md#fortify-和-passkeys-安装)列出浏览器及数据库夹具。
+
 ## 契约与来源
 
 接续 [初始化历史验收](init.md)、Passport-09、API-F01/F02、API-S01、API-P01、API-O01/O02 已验收安装前置。固定 Laravel Framework 13.40.0 `1449bf241017087fbd38c118ecaabef3f6797fdc`、文档 `960eedf0911155ad16326ade49c0ea5d18eda0b8`、Fortify 1.43.0 `3db382a3d5d6a0d537de32a190ce3b945e621713`。init 是项目扩展入口，单项包的原命令契约继续保留。
