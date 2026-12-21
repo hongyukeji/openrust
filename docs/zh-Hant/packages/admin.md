@@ -672,6 +672,14 @@ const TREE: Option<openrust_admin::Tree> =
 
 系統監控和開發工具分別檢查以下唯讀權限。`GET /dashboard/system` 需要 `admin.system.view`，傳回版本、作業系統、架構、路由與套件數量、設定及路由快取狀態。`GET /dashboard/routes` 需要 `admin.routes.view`，只列出 HTTP 方法和路徑範本。`GET /dashboard/packages` 需要 `admin.packages.view`，傳回應用程式探索到的套件名稱及版本。獨立前端從 `GET /me` 的 `abilities` 判斷是否顯示這些入口。
 
+系統資訊頁顯示應用程式版本、環境類別、建置時是否啟用偵錯斷言、系統版本及運行時間。複製診斷資訊僅包含這些欄位、框架與後台版本、架構、路由數和擴充套件數。未識別的環境歸為 `custom`，應用程式版本只接受數字開頭且最多 64 個字元的公開識別碼。擴充套件明細仍需獨立授權。
+
+快取狀態頁透過 `GET /dashboard/cache` 檢測預設儲存區，顯示名稱、狀態、耗時和設定、路由快取狀態。儲存區未提供命中率時顯示「未收集」。在宿主 `admin` 設定中指定 `"cache_scopes": {"front-page": "blog:articles:front"}`，將公開別名關聯至一個精確的邏輯鍵。別名由 1 至 64 個英文字母、數字、連字號或底線組成。請勿填入儲存前綴或萬用字元。共用儲存區的應用程式應設定獨立的 `CACHE_PREFIX`，修改後重新產生設定快取並重新啟動常駐程序。
+
+預設沒有已登記範圍。檢視需要 `admin.system.view`。失效操作還需要 `admin.cache.invalidate`，確認後送出 `POST /dashboard/cache/front-page/invalidate`，請求主體為 `{}`。重複操作回傳 204，未登記回傳 404，附帶自訂鍵或其他參數回傳 422。只移除登記的快取項目，保留其他應用程式的快取、設定快取和路由快取。啟用操作稽核時記錄公開別名。
+
+在 `"cache_locks": {"feed": "blog:feed:lock"}` 中單獨登記唯讀鎖。點選別名呼叫 `GET /dashboard/cache/feed/lock`，成功時只回傳是否持鎖。鎖與可失效的資料項目必須使用不同的鍵。
+
 同時啟用後台和 `horizon`、`pulse` 或 `telescope` 時，`GET /dashboard` 的 `data.links` 提供工作台監控入口，每項含 `name` 和 `url`。後台檢查具名路由及對應擴充套件的授權回呼，檢查失敗時隱藏入口。開啟連結時目標頁面仍會執行自己的中介層。請設定同源監控路徑，並讓授權回呼能在後台請求中判斷目前使用者。
 
 在資源的 `impl Resource` 中加入 `const DASHBOARD_COUNT: bool = true;`，工作台就會顯示該資源的記錄數。點選卡片進入清單。`GET /dashboard` 的 `data.counts` 以資源路徑為鍵。每個啟用統計且擁有 `view_any` 權限的資源執行一次計數查詢，沿用 `Operation::Index` 的資料範圍，不附加頁面篩選條件。
@@ -869,6 +877,8 @@ openrust_admin::register_settings!(SiteSettings);
 `failed` 記錄歷史失敗次數，`retryable` 表示目前還可重試的任務數。重試成功後前者仍可能大於零。後台批次審核在 Worker 開始處理前已取消時會跳過執行，原提交者收到取消回執。取消不會復原已執行的作業。
 
 需要手動觸發的任務可寫成 `schedule.command("inspire").hourly().allow_manual_run();`。先執行遷移。`POST /dashboard/schedule/{task}/run` 僅接受空物件，需要檢視權和 `admin.schedule.run`，仍檢查環境、維護、暫停、篩選器及互斥鎖。`GET /dashboard/schedule/{task}/history` 檢視近 30 天的結果、耗時和去識別化失敗原因。`GET /dashboard/system` 使用 `admin.system.view`，取樣 CPU、記憶體、儲存目錄所在磁碟及資料庫、快取、佇列的探測結果。
+
+工作清單可按名稱和最近一次結果篩選。沒有近期紀錄的工作會顯示為暫無紀錄。
 
 排程清單中的 `last` 只顯示近 30 天的最後一次執行。歷史頁依紀錄編號遞減排序，每頁最多 50 筆。將上一頁最後一筆的正整數編號作為 `before` 繼續讀取。互斥或策略阻止執行時回傳 409。手動觸發不會更新排程器心跳。
 

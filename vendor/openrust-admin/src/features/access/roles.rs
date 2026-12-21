@@ -48,6 +48,7 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.announcements.manage",
     "admin.announcements.all",
     "admin.system.view",
+    "admin.cache.invalidate",
     #[cfg(feature = "settings")]
     "admin.maintenance.control",
     "admin.queue.view",

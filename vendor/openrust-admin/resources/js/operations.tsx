@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {Alert, Button, Card, Descriptions, Drawer, Popconfirm, Select, Space, Switch, Table, Tag} from 'antd'
+import {Alert, Button, Card, Descriptions, Drawer, Input, Popconfirm, Select, Space, Switch, Table, Tag} from 'antd'
 import {opsWords as w,dateTime} from './jobs'
 import {ReloadOutlined} from '@ant-design/icons'
 import {language, text} from './languages'
@@ -43,6 +43,8 @@ export function Operations({kind,request,control,abilities}:{kind:'queue'|'sched
     const [state,setState]=useState<State&{targets?:[string,string][];trend?:Point[];workers?:{id:string;queues:string[];at:number}[]}>()
     const [target,setTarget]=useState('')
     const [minutes,setMinutes]=useState(15)
+    const [term,setTerm]=useState('')
+    const [status,setStatus]=useState<string>()
     const [history,setHistory]=useState<{task:Task;rows:Run[]}>()
     const [notice,setNotice]=useState('')
     const params=new URLSearchParams(target)
@@ -113,13 +115,20 @@ export function Operations({kind,request,control,abilities}:{kind:'queue'|'sched
                     {title:'Worker',dataIndex:'id'},{title:w.queue,render:(_,r)=>r.queues.join(', ')},
                     {title:t.poll,render:(_,r)=>{const age=Date.now()/1000-r.at;return <><Tag>Worker · {age<0?t.clock_skew:age<=60?t.recent:t.stale}</Tag>{dateTime(r.at)}</>}},
                 ]}/>}
-                {state.tasks&&<Table rowKey="index" scroll={{x:960}} dataSource={state.tasks.map((task,index)=>({...task,index}))} columns={[
+                {state.tasks&&<><Space wrap>
+                    <Input allowClear aria-label={t.schedule} placeholder={t.schedule} value={term} onChange={e=>setTerm(e.target.value)}/>
+                    <Select allowClear aria-label={w.result} style={{minWidth:150}} placeholder={w.result} value={status} onChange={setStatus}
+                        options={Array.from(new Set(state.tasks.map(task=>task.last?.status??'unknown'))).map(value=>({value,label:value==='unknown'?t.none:value}))}/>
+                </Space>
+                <Table rowKey="index" scroll={{x:960}} dataSource={state.tasks.map((task,index)=>({...task,index})).filter(task=>
+                    (task.name||`#${task.index+1}`).toLowerCase().includes(term.trim().toLowerCase())&&(!status||(task.last?.status??'unknown')===status)
+                )} columns={[
                     {title:t.name,render:(_,r)=><>{r.name||`#${r.index+1}`} {r.environments.join(', ')} {r.has_mutex&&<Tag>{t.lock}</Tag>}{r.runs_when_paused&&<Tag>{t.except}</Tag>}</>},
                     {title:'Cron',render:(_,r)=><code dir="ltr">{r.expressions.join(' · ')} {r.repeat_seconds&&`${r.repeat_seconds}s`}</code>},
                     {title:t.next,render:(_,r)=><span dir="ltr">{r.next_due_date} · {r.timezone}</span>},
                     {title:w.last,render:(_,r)=><>{dateTime(r.last?.at)} {r.last?.status}</>},
                     {title:w.history,render:(_,r)=><Space><Button onClick={()=>show(r)}>{w.history}</Button>{r.manual&&abilities.includes('admin.schedule.run')&&<Popconfirm title={w.run} description={r.name} onConfirm={()=>change(`${r.id}/run`)}><Button disabled={busy||r.has_mutex}>{w.run}</Button></Popconfirm>}</Space>},
-                ]}/>}
+                ]}/></>}
             </>}
         </Space>
         <Drawer title={history?.task.name||w.history} size="large" open={!!history} onClose={()=>setHistory(undefined)}>

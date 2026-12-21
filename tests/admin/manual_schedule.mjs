@@ -58,6 +58,15 @@ try{
         return row
     }
     const read=await show(viewer)
+    const search=viewer.page.getByPlaceholder('Scheduled tasks')
+    await search.fill('automatic')
+    await viewer.page.getByText('Automatic only',{exact:true}).waitFor()
+    await read.waitFor({state:'hidden'})
+    await search.fill('')
+    await viewer.page.getByRole('combobox',{name:'Result',exact:true}).click()
+    await viewer.page.locator('.ant-select-item-option').filter({hasText:'succeeded'}).click()
+    await viewer.page.getByText('Automatic only',{exact:true}).waitFor({state:'hidden'})
+    await read.waitFor()
     assert.equal(await read.getByRole('button',{name:'Run now'}).count(),0)
     await read.getByRole('button',{name:'Run history'}).click()
     await viewer.page.getByRole('dialog').getByText('skipped',{exact:true}).waitFor()

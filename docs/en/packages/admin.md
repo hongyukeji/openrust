@@ -672,6 +672,14 @@ Select the unread count to open an unread-only inbox, or use the check button to
 
 Monitoring and developer tools use separate read permissions. `GET /dashboard/system` requires `admin.system.view` and returns versions, OS, architecture, route and package counts, and configuration and route cache status. `GET /dashboard/routes` requires `admin.routes.view` and lists only HTTP methods and URI templates. `GET /dashboard/packages` requires `admin.packages.view` and lists discovered package names and versions. A separate frontend can use `abilities` from `GET /me` to display these links.
 
+System information shows the app version, environment category, build-time debug assertions, OS version and system uptime. Copy diagnostics includes only these fields, the framework and Admin versions, architecture, and route and package counts. Unknown environments appear as `custom`. Use a public version identifier starting with a digit and up to 64 characters long. Package details still require separate permission.
+
+The cache panel uses `GET /dashboard/cache` to show the default store, probe status and latency, and the configuration and route cache flags. The hit rate is unavailable when the store supplies no metrics. Set `"cache_scopes": {"front-page": "blog:articles:front"}` in the host’s `admin` configuration to map a public alias to one exact logical key. Use 1 to 64 ASCII letters, digits, hyphens or underscores in the alias. Leave out the store prefix and wildcards. Give each application sharing a store a distinct `CACHE_PREFIX`. Rebuild cached configuration and restart long-running processes after changes.
+
+No scopes are registered by default. Reading requires `admin.system.view`. Invalidation also requires `admin.cache.invalidate`. After confirmation, the panel sends `POST /dashboard/cache/front-page/invalidate` with `{}`. Repeated requests return 204, unknown scopes return 404 and extra keys or parameters return 422. The operation removes only the registered item, leaving other applications’ entries and the configuration and route caches intact. When enabled, the operation log records the public alias.
+
+Use `"cache_locks": {"feed": "blog:feed:lock"}` to register a separate read-only lock. Select its alias to call `GET /dashboard/cache/feed/lock`. A successful read reports only whether the lock is held. Use distinct names for locks and data keys.
+
 When you enable `horizon`, `pulse` or `telescope` alongside Admin, `GET /dashboard` returns monitoring links in `data.links`. Each entry has a `name` and a `url`. Admin checks the named route and the extension’s authorization callback, hiding links when checks fail. The destination still runs its own middleware. Configure same-origin dashboard paths and ensure your authorization callbacks can identify the user on an Admin request.
 
 Add `const DASHBOARD_COUNT: bool = true;` to a resource’s `impl Resource` to display a count on the dashboard. Select the card to open the list. `GET /dashboard` returns `data.counts` keyed by resource path. Each opted-in resource runs one count query if the user has `view_any` permission. Counts use the `Operation::Index` scope without page filters.
@@ -869,6 +877,8 @@ Batch `progress` measures processed jobs. With member tracking enabled, `succeed
 `failed` counts historical failures. `retryable` counts jobs still eligible for retry. The first count can remain positive after a successful retry. If an admin review batch is cancelled before the worker starts processing it, the worker skips the action and the submitter receives a cancellation notice. Cancellation cannot undo work already performed.
 
 Run migrations and opt in with `schedule.command("inspire").hourly().allow_manual_run();`. `POST /dashboard/schedule/{task}/run` takes an empty object and requires view access and `admin.schedule.run`. Environment, maintenance, pause, filters and overlap locks still apply. `GET /dashboard/schedule/{task}/history` shows 30 days of results, durations and sanitized failure reasons. With `admin.system.view`, `GET /dashboard/system` samples CPU, memory and the disk containing storage, and probes the database, cache and queue.
+
+Filter the task table by name and the last recorded result. A task with no recent record has no reported result.
 
 The schedule list shows the latest run in the last 30 days as `last`. History is ordered by descending record ID, with up to 50 entries per page. Pass the last positive ID as `before` to load the next page. A mutex or scheduling policy that blocks a run returns 409. Manual runs leave the scheduler heartbeat unchanged.
 

@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 缓存范围与系统诊断 {#cache-scopes}
+
+基线 `4d26f7b9c` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+ADM-M06.01、ADM-M06.02、ADM-M07.01、ADM-M07.02，并补 M05 任务筛选。参照 [Cache 单键移除](https://laravel.com/docs/12.x/cache#removing-items-from-the-cache)、[AboutCommand](https://github.com/laravel/framework/blob/12.x/src/Illuminate/Foundation/Console/AboutCommand.php) 和本仓 `about`、`Cache::forget`、`Lock::is_locked`。不引入额外依赖。应用源码基于 `e2066d11c` 加本批，测试前同步 `4d26f7b9c` 的 Webhook 夹具更新。仅本轮因两个隔离构建反复触及 32 GB 停线使用 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_DEV_CODEGEN_UNITS=16 CARGO_PROFILE_TEST_CODEGEN_UNITS=16`。保留守卫停线和正常并发。严格检查时另一次持锁清理释放 8839008256 字节，可用 40834068480 字节，随后重跑。守卫清理后曾恢复到 41285160960 字节可用，退出 75 的中断不计通过。让出并行构建后守卫再次持锁清理 8412459008 字节，恢复到 40776196096 字节。重编后再次复验三库。
+
+- 守卫内 `cargo build --locked --bin main --no-default-features --features admin,blog,forum`。指定 `ADMIN_PLAYWRIGHT_MODULE` 后运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links cache_invalidation_respects_registered_scopes_and_application_prefixes -- --exact --nocapture`，SQLite、`python3 -B scripts/fixtures/mysql_acceptance.py --` 及 `postgres_acceptance.py --` 各 1/1，退出 0（`build270.log`、`cache270{,-mysql,-postgres}.log`）。每库真实应用、配置缓存、双实例 Chromium 390/1280、Artisan 迁移与 OpenAPI。
+- 默认空登记，缓存与锁同名配置冲突拒绝 503。原先空查询串被解析为空数组，改按实际 URI 判断额外查询参数。无操作权 403，未登记、误用锁别名 404，正文或查询串传键 422；管理员确认后和重复失效均 204。数据库缓存验证目标消失，邻接键、另一前缀和锁持有者及期限保留，审计只记录别名。实测命中率缺失、读锁双态、配置缓存前后、版本号与自定义环境脱敏、不授权扩展细节和两种视口真实剪贴板字段白名单。未测外部 Redis、跨主机和非 Chromium 浏览器。
+- 同前 `ADMIN_SCHEDULE_MATRIX=1` 执行 `manual_schedule_enforces_locks_and_records_the_last_result_on_both_replicas`，三库每库 1/1，退出 0（`matrix270.log`），含按名称及上次结果筛选、切换筛选后打开目标历史、互斥与实际触发。
+- TypeScript 和 Vite、三语内容与构建、两种部署路径和设备宽度下的导航、26 个验收目标格式及严格 Clippy、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0（`ui270.log`、`site270.log`、`nested-merged270.log`、`strict270.log`、`regfinal270.log`）。
+
 ## 2026-12-21 R6 调度历史与互斥触发 {#schedule-locks}
 
 基线 `db8789c12` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3192,15 +3203,15 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M06.01 | 缓存检测与缺指标 | 待验 | 待核对实现和运行证据。 |
-| ADM-M06.02 | 登记范围失效 | 待验 | 待核对实现和运行证据。 |
+| ADM-M06.01 | 缓存检测与缺指标 | 功能通过 | [`4d26f7b9c` 实测](#cache-scopes) |
+| ADM-M06.02 | 登记范围失效 | 功能通过 | [`4d26f7b9c` 实测](#cache-scopes) |
 
 ### [M07 09.02 · 系统信息](../plans/admin.md#adm-m07-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M07.01 | 版本及环境诊断 | 待验 | 待核对实现和运行证据。 |
-| ADM-M07.02 | 脱敏复制 | 待验 | 待核对实现和运行证据。 |
+| ADM-M07.01 | 版本及环境诊断 | 功能通过 | [`4d26f7b9c` 实测](#cache-scopes) |
+| ADM-M07.02 | 脱敏复制 | 功能通过 | [`4d26f7b9c` 实测](#cache-scopes) |
 
 ### [M08 09.02 · 服务状态](../plans/admin.md#adm-m08-01)
 

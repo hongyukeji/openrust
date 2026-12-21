@@ -9,6 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod cache;
+
 fn sample(path: PathBuf) -> Value {
     let mut system = sysinfo::System::new();
     system.refresh_cpu_usage();
@@ -39,6 +41,7 @@ mod exceptions;
 pub(crate) fn routes(router: &mut Router) {
     #[cfg(all(feature = "telescope", feature = "activitylog"))]
     exceptions::routes(router);
+    cache::routes(router);
     crate::operations::routes(router);
     router
         .post("/dashboard/generator", preview_resource)
@@ -61,6 +64,28 @@ pub(crate) fn routes(router: &mut Router) {
 fn system(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let app = App::get_facade_root()?;
+        let config = openrust::support::facades::Config::get_facade_root()?;
+        // 只读取公开的版本标识和环境类别，避免诊断中出现任意配置内容。
+        let version = config.get("app.version").and_then(|v| {
+            let value = v.as_str()?;
+            (value.len() <= 64
+                && value.starts_with(|c: char| c.is_ascii_digit())
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-')))
+            .then(|| value.to_owned())
+        });
+        let env = config.get("app.env");
+        let environment = env
+            .as_ref()
+            .and_then(Value::as_str)
+            .filter(|name| {
+                matches!(
+                    *name,
+                    "local" | "production" | "staging" | "testing" | "development"
+                )
+            })
+            .unwrap_or("custom");
         let path = app.storage_path("");
         let (metrics, db, cache, queue) = tokio::join!(
             tokio::task::spawn_blocking(move || sample(path)),
@@ -99,7 +124,9 @@ fn system(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             StatusCode::OK,
             ApiResult::success(json!({
                 "metrics":metrics.ok(),"health":{"database":db,"cache":cache,"queue":queue},"checked_at":openrust::time::Timestamp::now().as_second(),
-                "framework":app.version(),"admin":env!("CARGO_PKG_VERSION"),
+                "application_version":version,"environment":environment,
+                "build":if cfg!(debug_assertions){"debug_assertions"}else{"no_debug_assertions"},
+                "os_version":sysinfo::System::os_version(),"framework":app.version(),"admin":env!("CARGO_PKG_VERSION"),
                 "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
                 "configuration_cached":app.configuration_is_cached(),"routes_cached":app.routes_are_cached(),
                 "route_count":app.routes().len(),"package_count":app.package_manifest().packages().len()

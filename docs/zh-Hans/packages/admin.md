@@ -672,6 +672,14 @@ const TREE: Option<openrust_admin::Tree> =
 
 系统监控和开发工具分别检查以下只读权限。`GET /dashboard/system` 需要 `admin.system.view`，返回版本、操作系统、架构、路由和包数量、配置及路由缓存状态。`GET /dashboard/routes` 需要 `admin.routes.view`，只列出 HTTP 方法和路径模板。`GET /dashboard/packages` 需要 `admin.packages.view`，返回应用发现的包名及版本。独立前端从 `GET /me` 的 `abilities` 判断是否展示这些入口。
 
+系统信息页展示应用版本、环境类别、构建时是否启用调试断言、系统版本和运行时间。复制诊断信息仅包含这些字段、框架与后台版本、架构、路由数和扩展数。未识别的环境归为 `custom`，应用版本仅接受数字开头且最多 64 个字符的公开标识。扩展明细仍需独立授权。
+
+缓存状态页通过 `GET /dashboard/cache` 检测默认仓储，显示存储名、状态、耗时和配置、路由缓存状态。仓储未提供命中率时显示“未采集”。在宿主 `admin` 配置中设置 `"cache_scopes": {"front-page": "blog:articles:front"}`，将公开别名关联到一个精确的逻辑键。别名由 1 至 64 个英文字母、数字、短横线或下划线组成。不要写入存储前缀或通配符。请为共享仓储的应用设置独立的 `CACHE_PREFIX`，修改配置后重新生成配置缓存并重启常驻进程。
+
+默认没有已登记范围。查看需要 `admin.system.view`。失效操作还需要 `admin.cache.invalidate`，确认后发送 `POST /dashboard/cache/front-page/invalidate`，请求体为 `{}`。重复操作返回 204，未登记返回 404，附带自定义键或其他参数返回 422。只移除登记的缓存项，保留其他应用的缓存、配置缓存和路由缓存。启用操作审计时记录公开别名。
+
+在 `"cache_locks": {"feed": "blog:feed:lock"}` 中单独登记只读锁。点击别名调用 `GET /dashboard/cache/feed/lock`，成功时只返回是否持锁。锁和可失效数据项必须使用不同的键。
+
 同时启用后台和 `horizon`、`pulse` 或 `telescope` 时，`GET /dashboard` 的 `data.links` 提供工作台监控入口，每项含 `name` 和 `url`。后台检查命名路由及对应扩展的授权回调，检查失败时隐藏入口。打开链接时目标页面仍会执行自己的中间件。请配置同源监控路径，并让授权回调能在后台请求中判断当前用户。
 
 在资源的 `impl Resource` 中添加 `const DASHBOARD_COUNT: bool = true;`，工作台就会显示该资源的记录数。点击卡片进入列表。`GET /dashboard` 的 `data.counts` 以资源路径为键。每个启用统计且拥有 `view_any` 权限的资源执行一次计数查询，沿用 `Operation::Index` 的数据范围，不附加页面筛选条件。
@@ -869,6 +877,8 @@ openrust_admin::register_settings!(SiteSettings);
 `failed` 记录历史失败次数，`retryable` 表示当前还可重试的任务数。重试成功后前者可能仍大于零。后台批量审核在 Worker 开始处理前已取消时会跳过执行，原提交人收到取消回执。取消不会回滚已执行的作业。
 
 需要人工触发的任务可写为 `schedule.command("inspire").hourly().allow_manual_run();`。先运行迁移。`POST /dashboard/schedule/{task}/run` 只接受空对象，需要查看权和 `admin.schedule.run`，仍检查环境、维护、暂停、过滤器及互斥锁。`GET /dashboard/schedule/{task}/history` 查看近 30 天的结果、耗时和脱敏失败原因。`GET /dashboard/system` 使用 `admin.system.view`，采样 CPU、内存、存储目录所在磁盘及数据库、缓存、队列的探测结果。
+
+任务列表可按名称和最近一次结果筛选。没有近期记录的任务显示为暂无记录。
 
 调度列表中的 `last` 只显示近 30 天的最后一次执行。历史页按记录编号倒序，每页最多 50 条。将上一页最后一条的正整数编号作为 `before` 继续读取。互斥或策略阻止执行时返回 409。手动触发不会更新调度器心跳。
 

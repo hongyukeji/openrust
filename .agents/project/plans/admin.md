@@ -1263,8 +1263,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-M06.01 | 缓存检测与缺指标 | P1 | 待验 | M06 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/operations.rs` | 运维 |
-| ADM-M06.02 | 登记范围失效 | P1 | 待验 | M06 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/operations.rs` | 运维 |
+| ADM-M06.01 | 缓存检测与缺指标 | P1 | 功能通过 | M06 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/cache.rs` | 运维 |
+| ADM-M06.02 | 登记范围失效 | P1 | 功能通过 | M06 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/cache.rs` | 运维 |
 
 ### M07 09.02 · 系统信息 {#adm-m07-01}
 
@@ -1272,8 +1272,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-M07.01 | 版本及环境诊断 | P1 | 待验 | M07 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 运维 |
-| ADM-M07.02 | 脱敏复制 | P1 | 待验 | M07 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 运维 |
+| ADM-M07.01 | 版本及环境诊断 | P1 | 功能通过 | M07 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 运维 |
+| ADM-M07.02 | 脱敏复制 | P1 | 功能通过 | M07 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 运维 |
 
 ### M08 09.02 · 服务状态 {#adm-m08-01}
 

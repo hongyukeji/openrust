@@ -1819,3 +1819,113 @@ fn manual_schedule_scenario(binary: &std::path::Path) {
             .all(|v| v["last"].is_null())
     );
 }
+
+#[test]
+fn cache_invalidation_respects_registered_scopes_and_application_prefixes() {
+    use sha2::{Digest, Sha256};
+    let original = source();
+    let binary = build(&original, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-cache");
+    let root = scratch.path();
+    let driver = database_driver();
+    let db = db::Database::new(driver, root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd.env("APP_DISABLED_RUNNERS", "queue,schedule")
+            .env("CACHE_STORE", "database")
+            .env("CACHE_PREFIX", "site-")
+            .env("APP_VERSION", "1.0.0+fixture")
+            .env("ADMIN_PRIVATE_TEST", "private-config");
+        cmd
+    };
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO users(name,email,password) SELECT 'Member2','m2@example.test',password FROM users WHERE id=1");
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let column = if driver == "mysql" {
+        "`key`"
+    } else {
+        "\"key\""
+    };
+    let digest = |key: &str| hex::encode(Sha256::digest(key.as_bytes()));
+    let keys = [
+        "site-blog:private-list",
+        "site-blog:private-list:2",
+        "other-blog:private-list",
+    ];
+    for key in keys {
+        db.fixture_write(&format!(r#"INSERT INTO cache ({column},value,expiration) VALUES ('{}','{{"Json":"private-value"}}',4102444800000)"#,digest(key)));
+    }
+    db.fixture_write(&format!("INSERT INTO cache_locks ({column},owner,expiration) VALUES ('{}','private-owner',4102444800000)",digest("site-blog:private-refresh")));
+    let count = |key: &str| {
+        db.column(&format!(
+            "SELECT COUNT(*) FROM cache WHERE {column}='{}'",
+            digest(key)
+        ))
+    };
+    let a = http::Server::launch(
+        app()
+            .env("APP_VERSION", "https://private-id:secret@invalid.test")
+            .env("APP_ENV", "custom-private"),
+    );
+    let mut admin = session::Session::login(&a, "admin");
+    let report = admin.call("GET", "dashboard/system", serde_json::Value::Null, 200);
+    assert_eq!(report["environment"], "custom");
+    assert_eq!(report["application_version"], serde_json::Value::Null);
+    assert!(!report.to_string().contains("private"));
+    let read = admin.call("GET", "dashboard/cache", serde_json::Value::Null, 200);
+    assert_eq!(read["scopes"], serde_json::json!([]));
+    assert_eq!(read["configuration_cached"], false);
+    drop(a);
+    let mut invalid = configured::application(root, app, |admin| {
+        admin["cache_scopes"] = serde_json::json!({"front-page":"blog:private-list"});
+        admin["cache_locks"] = serde_json::json!({"job":"blog:private-list"});
+    });
+    let conflicting = http::Server::launch(&mut invalid);
+    let mut admin = session::Session::login(&conflicting, "admin");
+    admin.call(
+        "POST",
+        "dashboard/cache/front-page/invalidate",
+        serde_json::json!({}),
+        503,
+    );
+    assert_eq!(count(keys[0]), ["1"]);
+    drop(conflicting);
+    std::fs::remove_file(root.join("storage/framework/config.json")).unwrap();
+    let server = || {
+        let mut configured = configured::application(root, app, |admin| {
+            admin["cache_locks"] = serde_json::json!({"refresh-blog":"blog:private-refresh","refresh-feed":"blog:private-feed"});
+            admin["cache_scopes"] = serde_json::json!({"front-page":"blog:private-list"});
+        });
+        http::Server::launch(&mut configured)
+    };
+    let a = server();
+    std::fs::remove_file(root.join("storage/framework/config.json")).unwrap();
+    let b = server();
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(&original)
+        .arg("tests/admin/cache_scopes.mjs")
+        .arg(format!("http://{}", a.address))
+        .arg(format!("http://{}", b.address));
+    assert!(run(&mut browser, 90).success());
+    assert_eq!(db.column("SELECT COUNT(*) FROM cache_locks WHERE owner='private-owner' AND expiration=4102444800000"),["1"]);
+    assert_eq!(count(keys[0]), ["0"]);
+    for key in &keys[1..] {
+        assert_eq!(count(key), ["1"]);
+    }
+    let logs=db.column("SELECT properties FROM activity_log WHERE event='admin.api.cache.invalidate' AND causer_id=1");
+    assert!(
+        logs.iter()
+            .any(|row| row.contains("front-page") && row.contains("invalidated"))
+    );
+    assert!(logs.iter().all(|row| !row.contains("private-")));
+    let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+    assert!(spec.status.success());
+    let document: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+    assert_eq!(
+        document["paths"]["/dashboard/cache/{scope}/invalidate"]["post"]["x-required-abilities"],
+        serde_json::json!(["admin.system.view", "admin.cache.invalidate"])
+    );
+}

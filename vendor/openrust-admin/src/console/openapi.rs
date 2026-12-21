@@ -107,6 +107,7 @@ impl ArtisanCommand for Export {
                 organization::describe(&mut document);
                 dictionaries::describe(&mut document);
                 inbox::describe(&mut document["paths"]);
+                describe_cache(&mut document["paths"]);
                 jobs::describe(&mut document["paths"]);
             }
             describe_errors(&mut document);
@@ -978,4 +979,36 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value, bearer: bool) {
         paths[format!("{item}/actions/{}", action.name)] =
             json!({"parameters":[record],"post":single});
     }
+}
+
+fn describe_cache(paths: &mut Value) {
+    let status = json!({"type":"object","required":["store","probe","hit_rate","configuration_cached","routes_cached","scopes","locks"],
+    "properties":{
+        "store":{"type":"string"},"probe":{"type":"object","required":["status","ms"],"properties":{"status":{"enum":["ok","error","timeout"]},"ms":{"type":"integer","minimum":0}}},
+        "hit_rate":{"type":["number","null"]},"configuration_cached":{"type":"boolean"},"routes_cached":{"type":"boolean"},
+        "locks":{"type":"array","items":{"type":"string"}},"scopes":{"type":"array","items":{"type":"string"}}
+    }});
+    let mut read = operation("admin.system.view", "200", status, false);
+    let mut write = operation("admin.cache.invalidate", "204", Value::Null, false);
+    write["x-required-abilities"] = json!(["admin.system.view", "admin.cache.invalidate"]);
+    let mut parameters = csrf_header();
+    parameters.as_array_mut().expect("CSRF 请求头为参数列表").push(json!({"in":"path","name":"scope","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"}}));
+    let mut lock = operation(
+        "admin.system.view",
+        "200",
+        json!({"type":"object","required":["locked"],"properties":{"locked":{"type":"boolean"}}}),
+        false,
+    );
+    lock["parameters"] = json!([parameters[1]]);
+    lock["responses"]["404"] = json!({"description":"未登记该锁"});
+    lock["responses"]["503"] = json!({"description":"无法查询锁状态"});
+    paths["/dashboard/cache/{scope}/lock"] = json!({"get":lock});
+    write["parameters"] = parameters;
+    write["responses"]["404"] = json!({"description":"未登记该缓存范围"});
+    write["responses"]["429"] = json!({"description":"请求过于频繁"});
+    for op in [&mut read, &mut write] {
+        op["responses"]["503"] = json!({"description":"缓存不可用或登记配置无效"});
+    }
+    paths["/dashboard/cache"] = json!({"get":read});
+    paths["/dashboard/cache/{scope}/invalidate"] = json!({"post":write});
 }

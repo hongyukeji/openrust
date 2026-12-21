@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Descriptions, Input, Table, Tag } from 'antd'
+import { Alert, Button, Card, Descriptions, Input, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
@@ -28,8 +28,65 @@ const words: Record<typeof language,[string,string,string,string,string,string,s
     nl:['Bewaking','Systeeminformatie','Cachestatus','Ontwikkeltools','Routes','Pakketten','Routecache','Configuratiecache'],
 }
 const [monitor,system,cache,tools,routes,packages,routeCache,configCache]=words[language]
+type CacheReport={store:string;probe:{status:string;ms:number};hit_rate:number|null;configuration_cached:boolean;routes_cached:boolean;scopes:string[];locks:string[]}
+const cacheText=language==='zh-Hans'?['缓存仓储','命中率','失效','已失效','已登记范围']:language==='zh-Hant'?['快取儲存區','命中率','失效','已失效','已登記範圍']:['Store','Hit rate','Invalidate','Invalidated','Registered scopes']
+const lockText=language==='zh-Hans'?['锁状态','已锁定','未锁定']:language==='zh-Hant'?['鎖定狀態','已鎖定','未鎖定']:['Lock status','Locked','Unlocked']
+function LockState({request,scope}:{request:Request;scope:string}){
+    const [value,setValue]=useState('')
+    const [busy,setBusy]=useState(false)
+    async function check(){
+        setBusy(true);setValue('')
+        try{
+            const {data}=await request<{locked:boolean}>(`dashboard/cache/${scope}/lock`)
+            setValue(lockText[data.locked?1:2])
+        }catch(e){setValue((e as Error).message)}
+        finally{setBusy(false)}
+    }
+    return <Space wrap><Button loading={busy} onClick={check}>{scope}</Button><span role="status">{value}</span></Space>
+}
+function CachePanel({request,abilities}:{request:Request;abilities:string[]}){
+    const [report,setReport]=useState<CacheReport>()
+    const [error,setError]=useState('')
+    const [busy,setBusy]=useState('')
+    const [revision,refresh]=useState(0)
+    const [done,setDone]=useState('')
+    useEffect(()=>{
+        let active=true
+        setError('')
+        setReport(undefined)
+        request<CacheReport>('dashboard/cache').then(r=>{if(active)setReport(r.data)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[request,revision])
+    async function invalidate(scope:string){
+        setBusy(scope);setError('');setDone('')
+        try{
+            await request(`dashboard/cache/${encodeURIComponent(scope)}/invalidate`,'POST',{})
+            setDone(scope);refresh(v=>v+1)
+        }catch(e){setError((e as Error).message)}
+        finally{setBusy('')}
+    }
+    const status=(enabled:boolean)=><Tag color={enabled?'success':'default'}>{enabled?rowText.yes:rowText.no}</Tag>
+    return <Card title={cache} loading={!report&&!error} extra={<Button icon={<ReloadOutlined/>} disabled={!!busy} aria-label={text.refresh} onClick={()=>{setDone('');refresh(v=>v+1)}}/>}>
+        {error&&<Alert type="error" title={error}/>}
+        {done&&<Alert type="success" title={cacheText[3]+' · '+done}/>}
+        {report&&<Descriptions bordered column={{xs:1,md:2}} items={[
+            {label:cacheText[0],children:report.store},
+            {label:w.health,children:<Tag color={report.probe.status==='ok'?'green':'red'}>{report.probe.status} · {report.probe.ms} ms</Tag>},
+            {label:cacheText[1],children:report.hit_rate==null?w.unavailable:`${report.hit_rate}%`},
+            {label:configCache,children:status(report.configuration_cached)},
+            {label:routeCache,children:status(report.routes_cached)},
+            {label:lockText[0],children:report.locks.length?<Space orientation="vertical">{report.locks.map(scope=><LockState key={scope} scope={scope} request={request}/>)}</Space>:'—'},
+            {label:cacheText[4],children:report.scopes.length?<Space orientation="vertical">{report.scopes.map(scope=><Space wrap key={scope}>
+                <code>{scope}</code>
+                {abilities.includes('admin.cache.invalidate')&&<Popconfirm title={cacheText[2]+' · '+scope+'?'} onConfirm={()=>invalidate(scope)}><Button danger disabled={!!busy} loading={busy===scope}>{cacheText[2]}</Button></Popconfirm>}
+            </Space>)}</Space>:'—'}
+        ]}/>}
+    </Card>
+}
+
 export const inspectionLabels:Record<string,string>={
     'admin.generator.view':generatorLabel,
+    'admin.cache.invalidate':cache+' · '+cacheText[2],
     'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,
     'admin.queue.view':operations.queue,'admin.queue.control':operations.queue+' · '+operations.control,
     'admin.workers.restart':w.restart,
@@ -53,7 +110,7 @@ export const inspectors=[
 
 type Route={methods:string[];uri:string}
 type Package={name:string;version:string}
-type System={framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number;checked_at:number;metrics?:Record<string,number|null>;health:Record<string,{status:string;ms:number}>}
+type System={application_version:string|null;environment:string;build:string;os_version:string|null;framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number;checked_at:number;metrics?:Record<string,number|null>;health:Record<string,{status:string;ms:number}>}
 function Health({data}:{data:System}){
     const m=data.metrics
     const usage=(used?:number|null,total?:number|null)=>used==null||!total?w.unavailable:`${(100*used/total).toFixed(1)}% · ${(used/2**30).toFixed(2)} / ${(total/2**30).toFixed(2)} GiB`
@@ -65,8 +122,26 @@ function Health({data}:{data:System}){
         ...Object.entries(data.health).map(([label,v])=>({label,children:<Tag color={v.status==='ok'?'green':'red'}>{v.status} · {v.ms} ms</Tag>})),
     ]}/>
 }
+const diagnostics=language==='zh-Hans'?['应用版本','环境','构建','系统运行时间','复制诊断信息']:language==='zh-Hant'?['應用程式版本','環境','建置','系統運行時間','複製診斷資訊']:['Application version','Environment','Build','System uptime','Copy diagnostics']
+function SystemDetails({data}:{data:System}){
+    const {application_version,environment,build,framework,admin,os,os_version,arch,route_count,package_count}=data
+    const uptime=data.metrics?.uptime
+    const report={application_version,environment,build,framework,admin,os,os_version,arch,route_count,package_count,uptime}
+    return <Space orientation="vertical" style={{width:'100%'}}>
+        <Descriptions bordered column={{xs:1,md:2}} items={[
+            {label:diagnostics[0],children:application_version??w.unavailable},
+            {label:diagnostics[1],children:environment},{label:diagnostics[2],children:build},
+            {label:'OpenRust',children:framework},{label:'OpenRust Admin',children:admin},
+            {label:'OS',children:[os,os_version].filter(Boolean).join(' ')},{label:'CPU',children:arch},
+            {label:diagnostics[3],children:uptime==null?w.unavailable:uptime+' s'},
+            {label:routes,children:route_count},{label:packages,children:package_count}
+        ]}/>
+        <Typography.Text copyable={{text:JSON.stringify(report,null,2)}}>{diagnostics[4]}</Typography.Text>
+    </Space>
+}
 type Props={item:typeof inspectors[number];request:Request}
 export function Inspector({item,request,abilities}:Props & {abilities:string[]}){
+    if(item.resource==='@cache')return <CachePanel request={request} abilities={abilities}/>
     if(item.endpoint==='generator')return <Generator request={request}/>
     if(item.endpoint==='failures'||item.endpoint==='batches')return <Jobs key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities}/>
     if(item.endpoint==='queue'||item.endpoint==='schedule')return <Operations key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities} control={abilities.includes(`admin.${item.endpoint}.control`)}/>
@@ -84,15 +159,11 @@ function InspectionTable({item,request}:Props){
         return ()=>{active=false}
     },[version,item,request])
     const matches=(input:string)=>input.toLowerCase().includes(term.trim().toLowerCase())
-    const status=(enabled:boolean)=><Tag color={enabled?'success':'default'}>{enabled?rowText.yes:rowText.no}</Tag>
     return <Card loading={!data&&!error} extra={<Button icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>reload(v=>v+1)}/>}
         title={Array.isArray(data)?<Input allowClear prefix={<SearchOutlined/>} value={term} onChange={e=>setTerm(e.target.value)} placeholder={item.label} style={{maxWidth:320}}/>:item.label}>
         {error&&<Alert type="error" title={error}/>}
-        {data&&!Array.isArray(data)&&item.resource!=='@cache'&&<Health data={data}/>}
-        {data&&!Array.isArray(data)&&item.resource!=='@health'&&<Descriptions bordered column={{xs:1,sm:1,md:2}} items={item.resource==='@cache'?[
-            {label:configCache,children:status(data.configuration_cached)},{label:routeCache,children:status(data.routes_cached)},
-        ]:[{label:'OpenRust',children:data.framework},{label:'OpenRust Admin',children:data.admin},{label:'OS',children:data.os},{label:'CPU',children:data.arch},
-            {label:routes,children:data.route_count},{label:packages,children:data.package_count}]}/>}
+        {data&&!Array.isArray(data)&&<Health data={data}/>}
+        {data&&!Array.isArray(data)&&item.resource==='@system'&&<SystemDetails data={data}/>}
         {Array.isArray(data)&&(item.endpoint==='routes'?<Table rowKey="key" size="middle" scroll={{x:480}} dataSource={(data as Route[]).map((r,key)=>({...r,key})).filter(r=>matches(`${r.methods.join(' ')} ${r.uri}`))} columns={[
             {title:'HTTP',dataIndex:'methods',width:180,render:(methods:string[])=>methods.map(m=><Tag key={m} color={m==='GET'?'blue':m==='DELETE'?'red':'green'}>{m}</Tag>)},
             {title:'URI',dataIndex:'uri',render:v=><code dir="ltr">{v}</code>},
