@@ -102,14 +102,16 @@ pub(crate) async fn post(mut query: Builder<'static>, input: ActionInput) -> Res
     )
     .await?
         || required;
+    let mut values = Values::new()
+        .set("board_id", target)
+        .set("state", if review { "pending" } else { "open" });
+    if !review {
+        values = values.set("published_at", openrust::now().timestamp().to_string());
+    }
     if query
         .r#where("author_id", "=", actor)
         .r#where("state", "=", "draft")
-        .update(
-            Values::new()
-                .set("board_id", target)
-                .set("state", if review { "pending" } else { "open" }),
-        )
+        .update(values)
         .await?
         != 1
     {
@@ -149,16 +151,14 @@ pub(crate) async fn moderate(
                 available(current).await?;
             }
             query = query.r#where("state", "=", "pending");
-            Values::new()
-                .set("screening", openrust::database::Value::Null)
-                .set(
-                    "state",
-                    if action == "approve" {
-                        "open"
-                    } else {
-                        "rejected"
-                    },
-                )
+            let values = Values::new().set("screening", openrust::database::Value::Null);
+            if action == "approve" {
+                values
+                    .set("state", "open")
+                    .set("published_at", openrust::now().timestamp().to_string())
+            } else {
+                values.set("state", "rejected")
+            }
         }
         "move" => {
             let target = number(&input, "board_id")?;

@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+    @include('cms::head')
+    <title>{{ $source_title }}</title>
+</head>
+<body>
+@include('cms::header')
+<main>
+    <h1>{{ $source_title }}</h1>
+    @if ($source_items)
+        <ul>
+        @foreach ($source_items as $item)
+            <li>
+                <a href="{{ request()->getBaseUrl() }}{{ $item['url'] }}">{{ $item['title'] }}</a>
+                @if($item['summary'])<p>{{ $item['summary'] }}</p>@endif
+                @if($item['published_at'])<time>{{ $item['published_at'] }}</time>@endif
+            </li>
+        @endforeach
+        </ul>
+    @else
+        <p>{{ $empty }}</p>
+    @endif
+</main>
+@include('cms::footer')
+</body>
+</html>

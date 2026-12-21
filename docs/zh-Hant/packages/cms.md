@@ -452,6 +452,14 @@ fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult
 
 目標只能選站內內容。框架用具名路由產生單頁或文章網址。沒有可見連結的群組自動隱藏。隱藏父項或撤下父項指向的內容會隱藏整個分支。依[同層排序](#ordering)提交完整的同層編號與版本，分別使用 `/cms-header/reorder` 和 `/cms-footer/reorder`。切換群組可按 Enter 或空白鍵。
 
+## 彙整其他模組的公開內容 {#public-sources}
+
+啟用 `CMS_WEB=true` 後，CMS 首頁會顯示已啟用的公開來源。部落格按發佈時間列出最新文章，論壇按回覆數列出公開主題，點選即可進入原模組。文章撤稿或版區權限變更後，下一次存取即可看到結果。
+
+啟用 `CMS_PUBLIC_API=true` 後，可用 `GET /api/v1/cms/sources/blog` 或 `GET /api/v1/cms/sources/forum` 取得最多 20 筆摘要。回應包含編號、標題、摘要、標準路徑及來源記錄的發佈時間。停用或未知的來源會傳回 404。部落格自己的公開 API 由獨立設定控制。
+
+應用程式或模組可在 Provider 中向 `openrust_admin::PublicContentSources` 登記 `PublicContentSource`。替來源選用唯一名稱，讓讀取函式沿用該模組的匿名存取權限，並傳回同源標準路徑。CMS 會透過應用程式容器呼叫這些公開投影。
+
 ## 新增與移動 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 與 `delete`，每項均以 `cms.section.` 開頭。每個帳號只能管理自己的欄目。向 `POST /cms-sections` 提交以下內容。名稱必填，最多 100 個字元。簡介可留空，最多 500 個字元。

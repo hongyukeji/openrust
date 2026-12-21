@@ -209,6 +209,7 @@ impl ServiceProvider for AdminServiceProvider {
         Box::pin(async move {
             app.register_services(|services| {
                 services.instance(resources::Registry::default());
+                services.instance(crate::PublicContentSources::default());
                 services.routing().api(session::routes).api(routes::api);
                 #[cfg(feature = "ui")]
                 {

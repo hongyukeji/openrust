@@ -82,7 +82,12 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 .map(u64::from)
                 .ok_or_else(|| openrust::abort(422))?,
         };
-        let (name, data) = site::listing(section, page).await?;
+        let (name, mut data) = site::listing(section, page).await?;
+        data["sources"] = if section.is_none() {
+            Value::Array(super::sources::links().await?)
+        } else {
+            Value::Array(Vec::new())
+        };
         render(request, name, data).await
     })
 }

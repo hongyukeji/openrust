@@ -4,6 +4,7 @@ mod configuration;
 mod http;
 mod policies;
 mod providers;
+mod public_content;
 mod repositories;
 mod routes;
 mod services;

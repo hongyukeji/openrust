@@ -33,6 +33,9 @@ impl ServiceProvider for ForumServiceProvider {
     }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            app.make::<openrust_admin::PublicContentSources>()
+                .await?
+                .register("forum", crate::public_content::SOURCE)?;
             #[cfg(feature = "content-moderation")]
             self.commands(app, crate::services::screening::register);
             self.publishes(

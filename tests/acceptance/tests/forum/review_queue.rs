@@ -120,6 +120,12 @@ pub(super) fn verify(
     screening.advice(alice, DESK, b, Null);
     work();
     check(&mut queued, &stale, "failed");
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM forum_topics WHERE id={a} AND published_at IS NOT NULL"
+        )),
+        ["0"]
+    );
     inspect(alice, DESK, a, 2, "pending");
     inspect(alice, DESK, b, 3, "rejected");
     let delivered = enqueue(&mut queued, DESK, "approve", &[a], 2);
@@ -163,6 +169,18 @@ pub(super) fn verify(
         host.db.driver
     );
     inspect(alice, DESK, a, 3, "open");
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM forum_topics WHERE id={a} AND published_at IS NOT NULL"
+        )),
+        ["1"]
+    );
+    assert_eq!(
+        host.db.column(&format!(
+            "SELECT COUNT(*) FROM forum_topics WHERE id={b} AND published_at IS NOT NULL"
+        )),
+        ["0"]
+    );
     screening.advice(alice, DESK, a, Null);
     let topic = Topic {
         first: alice.server,

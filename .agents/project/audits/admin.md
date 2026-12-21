@@ -6,6 +6,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R6 论坛后台文本审核 {#forum-screening-current}
+
+基线 `5f1e56b22` 加本批，macOS ARM，隔离源码 `target/tmp/admin-relations/host296`。与 CMS 的论坛发布与时间投影联验。使用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- <driver> --exact --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 1/1。见 `forum304-{sqlite,mysql,postgres}.log`。实际后台审核、视图、数据库队列、独立 Worker 及本机内容审核协议夹具共同验证部分回执、重复和迟到回执、内容修订后的审核以及人工批准和拒绝。旧批次不得提交部分决定，发布时刻也不会残留。中断、过期、原批次显式重试及只产生一次回执通过。配置缺失时入口返回可识别错误，仍可人工审核。窄屏浏览器、内容授权与撤权证据见同一日志。本批未调用真实审核服务。三语 CMS、论坛流程及严格检查的入口见 [CMS 组合装配](cms.md#public-sources)。
+
 ## 2026-12-21 R6 OpenTelemetry 和 New Relic {#telemetry-status}
 
 基线 `2e26c56ac` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。复用本仓内建追踪、New Relic OTLP 导出器及其现有计数。参考 [New Relic 的 OTLP 接入契约](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/)。后台页面由宿主登记，不主动刷新出站队列。配置和计数仅反映本应用进程，收集端是否接收由实际出口证据确认。
@@ -3529,7 +3533,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.31 | ai 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
 | ADM-ADAPTER.32 | ai-gateway 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
 | ADM-ADAPTER.33 | bedrock 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
-| ADM-ADAPTER.34 | content-moderation 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
+| ADM-ADAPTER.34 | content-moderation 后台接入 | 功能通过 | [论坛后台文本审核、竞态、撤权和独立 Worker](#forum-screening-current)。 |
 | ADM-ADAPTER.35 | webhook-client 后台接入 | 待验 | 待验 X T06、J02、M03、管理接收与发送端点、验签结果、交付历史、失败重投。重放不得重复处理业务 |
 | ADM-ADAPTER.36 | webhook-server 后台接入 | 待验 | 待验 X T06、J02、M03、管理接收与发送端点、验签结果、交付历史、失败重投。重放不得重复处理业务 |
 | ADM-ADAPTER.37 | pay 后台接入 | 待验 | 待验 X T06 接入业务管理页、渠道配置、订单、退款、对账、订阅和账单。按宿主授权执行，验证回调幂等和金额一致 |

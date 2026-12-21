@@ -452,6 +452,14 @@ fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult
 
 目标只能选站内内容。框架用命名路由生成单页或文章地址。没有可见链接的分组自动隐藏。隐藏父项或撤下父项指向的内容会隐藏整个分支。按[同级排序](#ordering)提交完整的同级编号和版本，分别使用 `/cms-header/reorder` 和 `/cms-footer/reorder`。切换分组时可用键盘 Enter 或空格。
 
+## 聚合其他模块的公开内容 {#public-sources}
+
+启用 `CMS_WEB=true` 后，CMS 首页展示已启用的公开来源。博客按发布时间列出最新文章，论坛按回复数列出公开主题，点击可进入原模块。文章撤稿或版块权限变化后，下一次访问即可看到结果。
+
+启用 `CMS_PUBLIC_API=true` 后，可用 `GET /api/v1/cms/sources/blog` 或 `GET /api/v1/cms/sources/forum` 取得最多 20 条摘要。响应包含编号、标题、摘要、规范路径和来源记录的发布时间。停用或未知的来源返回 404。博客自己的公开 API 由独立配置控制。
+
+应用或模块可在 Provider 中向 `openrust_admin::PublicContentSources` 登记 `PublicContentSource`。为来源选用唯一名称，让读取函数沿用该模块的匿名访问权限，并返回同源规范路径。CMS 通过应用容器调用这些公开投影。
+
 ## 新建与移动 {#sections}
 
 按需授予 `cms.section.view_any`、`view`、`create`、`update` 和 `delete`，每项均以 `cms.section.` 开头。每个账号只能管理自己的栏目。向 `POST /cms-sections` 提交以下内容。名称必填，最多 100 个字符。简介可留空，最多 500 个字符。

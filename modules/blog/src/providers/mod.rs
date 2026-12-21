@@ -55,6 +55,9 @@ impl ServiceProvider for BlogServiceProvider {
     }
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            app.make::<openrust_admin::PublicContentSources>()
+                .await?
+                .register("blog", crate::public_content::SOURCE)?;
             self.publishes(
                 app,
                 &[("config/blog.rs", include_bytes!("../../config/blog.rs"))],

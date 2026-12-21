@@ -1415,7 +1415,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-ADAPTER.31 | ai 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.32 | ai-gateway 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.33 | bedrock 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
-| ADM-ADAPTER.34 | content-moderation 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
+| ADM-ADAPTER.34 | content-moderation 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `modules/forum/src/services/screening.rs` | 站长 |
 | ADM-ADAPTER.35 | webhook-client 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.36 | webhook-server 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.37 | pay 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |

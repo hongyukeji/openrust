@@ -3,6 +3,7 @@ mod admin;
 mod configuration;
 mod console;
 mod providers;
+mod public_content;
 mod repositories;
 mod services;
 

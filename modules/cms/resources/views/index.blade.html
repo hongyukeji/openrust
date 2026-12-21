@@ -8,6 +8,13 @@
 @include('cms::header')
 <main>
     <h1>{{ $news }}</h1>
+    @if ($sources)
+        <nav>
+        @foreach ($sources as $source)
+            <a href="{{ request()->getBaseUrl() }}{{ $source['url'] }}">{{ $source['label'] }}</a>
+        @endforeach
+        </nav>
+    @endif
     <div class="index">
         @include('cms::items')
     </div>

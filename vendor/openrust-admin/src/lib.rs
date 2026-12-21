@@ -3,6 +3,7 @@ mod console;
 mod features;
 pub mod panel;
 mod providers;
+mod public_content;
 mod resources;
 mod routes;
 
@@ -36,6 +37,10 @@ pub use mail::send_admin_mail;
 pub use notifications::{AdminRecipient, register_notifications};
 pub use page::{Block, Page, ToolForm, ToolHandler, register_page};
 pub use providers::{AdminServiceProvider, package_providers};
+pub use public_content::{
+    PublicContent, PublicContentRegistrationError, PublicContentSource, PublicContentSources,
+    ReadPublicContent,
+};
 pub use relation::BelongsTo;
 pub use resources::transfer;
 pub use resources::{

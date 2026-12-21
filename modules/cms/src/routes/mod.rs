@@ -2,6 +2,13 @@ use openrust::{http::middleware::Throttle, routing::Router};
 
 pub(crate) fn api(route: &mut Router) {
     route
+        .get(
+            "/v1/cms/sources/{source}",
+            crate::http::controllers::sources::api,
+        )
+        .middleware(Throttle::per_minute(60).bucket("cms.public.v1"))
+        .name("cms.api.source");
+    route
         .get("/v1/cms/entries", crate::http::controllers::entries::index)
         .middleware(Throttle::per_minute(60).bucket("cms.public.v1"))
         .name("cms.api.index");
@@ -23,6 +30,13 @@ pub(crate) fn web(route: &mut Router) {
         .middleware(Throttle::per_minute(10).bucket("cms.forms.submit"))
         .name("cms.form.submit");
     route.get("/cms", site::index).name("cms.index");
+    route
+        .get(
+            "/cms/sources/{source}",
+            crate::http::controllers::sources::web,
+        )
+        .middleware(Throttle::per_minute(60).bucket("cms.public.v1"))
+        .name("cms.source");
     route
         .get("/cms/sections/{section}", site::index)
         .name("cms.section");

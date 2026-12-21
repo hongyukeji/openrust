@@ -5,6 +5,15 @@
 - 以 `95d452003` 为本地核对点。已通过 GitHub Releases、仓库元数据、固定 tag 的原始文件和官方文档核对版本及许可证。抓取 Laravel Rust 应用 `fbfe53349` 和框架 `e67594d1f` 的源码包，复核包注册、覆盖测试及欢迎页入口。仓库内比对 Provider、迁移前缀、宏、路由、管理表单和独立客户端。链接与采用依据见[计划](../plans/cms.md#research)。调研材料临时存于 `target/tmp/admin-relations/cms-research/`。
 - 已验证提案完整性及链接的文档检查与功能验收分开。当时 CMS 尚未进行功能验收，不能由 Admin、博客、论坛既有结果推定通过。按编号补录源码版本、操作与断言、命令和退出码、实际行为、角色、数据库、界面或消费者、失败及未验项。每项未通过的子能力保留待办。
 
+## 2026-12-22 CMS-00 组合装配与公开来源 {#public-sources}
+
+基线 `5f1e56b22` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。沿用[模块装配和独立安装验收](#sections)。CMS 通过 Admin 宿主注册表消费 Blog 和 Forum 的公开投影。来源不会读取其他模块的表。Blog 沿用公开修订查询，Forum 沿用访客可见性查询并按回复数及编号排序。来源端返回同源规范路径，CMS 保留输出上限和访问开关。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test cms_portal -- portal_uses_only_active_public_sources --exact --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 1/1。真实 Artisan 迁移、同库两个 HTTP 进程和 390、1440 宽 Chromium。聚合可进入原文章和主题，草稿及仅成员可见主题不进摘要。博客独立 API 保持关闭，CMS 单开网页时 API 返回 404。现有两进程在博客撤稿和版块改为仅成员可见后返回空列表，原链接也返回 404。诊断阶段调整了 Blade 写法，沿用模块已有数组访问和基址规则。
+- 用同一隔离库重编 CMS 单开、CMS 加 Blog、CMS 加 Forum 和四模块组合。未加载来源的网页和 API 均返回 404。恢复原组合后重新访问已保存的内容，Blog 与 Forum 内容和数据均保留。已有 CLI 添加、停用与原位重装证据见[装配与栏目](#sections)。本次组合切换通过真实编译和 HTTP 核对。见 `cmsportal304c.log`、`cmsportal304-mysql.log`、`cmsportal304-postgres.log`，均退出 0。
+- Forum 新增发布时刻迁移，发帖和批准通过原事务写入时间。CMS 直接发帖场景实测响应包含时间。论坛全量验收 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- <driver> --exact --nocapture` 三库通过。独立 Worker 中途退出和旧批次被拒时也不会留下发表时间。随后原批次重试并发布一条记录，新状态只包含一次发表时间。未能确认具体发表时刻的既存主题仍可聚合，时间为空。见 `forum304-{sqlite,mysql,postgres}.log`。
+- 受影响验收目标严格 Clippy、全仓格式和严格 Clippy，以及三语站点与 390、1440 宽两基址浏览器验收退出 0。见 `cmsportal304checksb.log`、`strict304.log`、`docs304.log`。大数据集排序、完整备份恢复、主题回退及发布制品各按横向编号验收。
+
 ## 2026-12-20 横向任务 {#horizontal}
 
 - 以 `9341da65b` 核对。CMS-00A 已定边界。当时 CMS-00B 的组合运行、跨模块聚合、停用重装未验，更新见[装配与栏目](#sections)。CMS-PERF 尚无可用延迟基线，CMS-SAFE 数据演练及 CMS-EXT 外部消费者待验。
@@ -74,7 +83,7 @@
 
 - **CMS-00B**。根包普通依赖树 `cargo tree --offline --locked -p openrust -e normal --features <组合>` 核对三模块八组合各带或不带 `admin`。空配置不带后台和业务包。单开只带相应业务模块和 `admin-api` 预设。业务包仍随该预设编译其驱动，不能理解为最小驱动构建。`cargo test --locked -p openrust --test optional_features` 两项通过。`cargo test --locked -p module-cms` 一项通过，覆盖两次迁移、OpenAPI 权限、其他模块未装配和访客 401。
 - `python3 -B tests/admin/modes.py` 首轮触及 32 GB 停线，守卫退出 75，持锁清理后从头运行，退出 0。默认、纯后台 API、七种非空模块组合和含界面的八种组合共 17 种；同库再切到仅 Admin 及恢复全部模块，共 19 轮。逐轮核对构建、`module:list`、`route:list`、重复迁移、会话、菜单、资源写入回读、关闭 404 和前端资源。保留表和原编号、正文、版本。三模块同时启用时，`python3 -B tests/admin/modules.py <应用>` 验证生成位置、冲突保护、迁移隔离和重跑，退出 0。
-- `python3 -B tests/extensions/extension_management_acceptance.py --feature cms` 经真实 Artisan 预览、追加、重复启用、拒绝停用其依赖、重编、迁移、授权、HTTP、停用和原位重装，退出 0。保留宿主配置、定制和 `retained-section`。不包含 CMS 聚合 Blog、Forum 公开投影，CMS-00 保持待办。
+- `python3 -B tests/extensions/extension_management_acceptance.py --feature cms` 经真实 Artisan 预览、追加、重复启用、拒绝停用其依赖、重编、迁移、授权、HTTP、停用和原位重装，退出 0。保留宿主配置、定制和 `retained-section`。不包含 CMS 聚合 Blog、Forum 公开投影，后续的[公开来源聚合](#public-sources)覆盖此项。
 - **CMS-02.01**。用 `cargo build --locked -p openrust --features admin,blog,cms,forum` 的应用及 `tests/admin/modes.py`、`tests/admin/databases.py` 的 `install/check/replica`，两进程连接同一隔离库。以编辑账号通过 `POST /api/admin/v1/cms-sections` 建立 News → Local → Sports / Weather，使用 `PATCH` 携版本移动 Local 到 Guide，重新启动后父链仍在。自指、挂到子孙、跨账号父项、伪造归属、空标题、101 字标题及 501 字描述返回 422，旧版本和删除非空父项返回 409。三库各追加 10,000 个节点，其中 128 层单链，读取树并检查父链，根挂末端失败，合法移动成功。
 - **CMS-02.02**。复用 `check_tree_order` 验 Blog 及 CMS。三库双进程版本竞争一次成功、一次 409。重复 ID、空版本和额外列 422，缺项、跨父、隐藏节点和旧集合 409，隐含节点版本不变。Chromium 在 SQLite 站点实测鼠标拖动后保存、刷新、键盘 Enter 上移再保存；另一进程检查版本 2 和 3、顺序分别为 Weather 在前和 Sports 在前。390、768、1280、1920 宽度无页面横向溢出。
 - **CMS-02.03**。创建独立 `cms_editor` 角色及第二账号，以管理员经角色 API 分授 `cms.section.*` 对应五个操作。其他账号详情 404，树中无该记录。保留只读后，两进程既有会话可读，创建、修改、删除均 403。仅保留后台访问后，树候选、列表、直达、写入均 403，菜单移除；已开浏览器标签读取树 403，刷新不再显示 World。恢复授权删除成功，另一进程回读 404。测试最初等待仅管理员可见的登录审计链接，改为等待编辑角色实际可见的栏目入口后复验通过。

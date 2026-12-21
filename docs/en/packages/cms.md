@@ -452,6 +452,14 @@ Send `{"title":"Company","visible":true}` to `POST /cms-header` to create a grou
 
 Only internal entries are supported. Named routes generate the page or article URL. Groups without visible links disappear. Hiding a parent or withdrawing its destination hides the whole branch. Follow [sibling ordering](#ordering) and send all sibling IDs and versions to `/cms-header/reorder` or `/cms-footer/reorder`. Use Enter or Space to toggle a group.
 
+## Display public content from other modules {#public-sources}
+
+With `CMS_WEB=true`, the CMS home page links to the active public content sources. Blog lists the latest published revisions. Forum ranks visible public topics by reply count. Each listing links back to the original module. The summaries reflect changes to publication and board visibility on the next request.
+
+With `CMS_PUBLIC_API=true`, use `GET /api/v1/cms/sources/blog` or `GET /api/v1/cms/sources/forum` for up to 20 entries. The response includes ID, title, summary, canonical path and publication time where the source has recorded it. A disabled or unknown source returns 404. Blog's own API has a separate switch.
+
+An application or module can register a source with `openrust_admin::PublicContentSources` in its Provider. Return a `PublicContentSource` with a unique key and a reader that applies the same permissions as the source's anonymous pages. Use a canonical same-origin path. CMS consumes the projections through the application's container.
+
 ## Create and move sections {#sections}
 
 Grant `cms.section.view_any`, `view`, `create`, `update` and `delete` as needed, prefixing each with `cms.section.`. Accounts manage only their own sections. Send the following to `POST /cms-sections`. A title is required and may contain up to 100 characters. The optional description accepts up to 500 characters.
