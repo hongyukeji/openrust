@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 安全事件关联与追加处置 {#risk-review}
+
+基线 `99397a365` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-J03.01～02。参考 [Spatie 活动对象关联](https://spatie.be/docs/laravel-activitylog/v4/basic-usage/logging-activity) 与 [Sentry 处置流程](https://docs.sentry.io/product/issues/states-triage/)。复用 Activitylog 的原始事件、目标关联和同一日志组，不另建事件表。筛选先于分页，批量读取每个目标最近的确认和处置。只读和处置授权分开。已处置优先于晚到的确认。记录处置不自动撤销账号会话。
+- `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols` 只用于空间受限的本批。守卫退出 75 后清理并复跑。隔离源 `cargo build --locked --bin main --no-default-features --features admin,blog,forum`，执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links security_events_keep_originals_and_require_a_response_grant -- --exact --nocapture`。SQLite 直接运行，MySQL 和 PostgreSQL 用 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 包裹。各 1/1 退出 0，见 `build262.log`、`risks262.log`、`risks262-{mysql,postgres}.log`。
+- 采用数据库会话、双副本与三名用户。只读人员越权创建角色为 403，拒绝事件可查，处置返回 403。实测授权、强退一台设备后失效会话 401、重置密码、等级和类型筛选，非法筛选与处置值 422、未知事件 404、越过确认或重复处理 409。390 手机确认、标记风险已控制，1280 桌面跨副本查询各状态，原始事件不变，核对两条追加记录和操作人。未验证并发相同处置去重、自定义非数字目标列或跨机器运行。
+- SQLite 重跑会话关联与导出 1/1（`cross262.log`）。`cargo test --locked -p openrust-activitylog --test activitylog` 14/14 退出 0，覆盖不同日志组、事件名、不同主体、反向筛选、游标、空列表和非法主体。见 `repo262.log`。前端 TypeScript、Vite、三语内容、站点构建、导航锚点、桌面和手机根路径与子路径通过（`ui262.log`、`docs262.log`）。
+- 与消息模板试发参数修正一起复跑全仓 `--final-checks` 和 `cargo check --locked -p openrust-admin --no-default-features`，退出 0。验收工程格式和 26 个测试目标严格 Clippy 通过。见 `strict262.log`、`regfinal262.log` 和 `nested-merged262.log`。消息试发单独交付。
+
 ## 2026-12-21 R5 登录关联、脱敏差异和授权导出 {#session-audit}
 
 基线 `45fe49126` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3066,8 +3076,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-J03.01 | 风险事件关联 | 待验 | 待核对实现和运行证据。 |
-| ADM-J03.02 | 确认与追加处置 | 待开发 | 待实现后验证。 |
+| ADM-J03.01 | 风险事件关联 | 功能通过 | [`99397a365` 实测](#risk-review) |
+| ADM-J03.02 | 确认与追加处置 | 功能通过 | [`99397a365` 实测](#risk-review) |
 
 ### [J04 06.03 · 异常日志](../plans/admin.md#adm-j04-01)
 

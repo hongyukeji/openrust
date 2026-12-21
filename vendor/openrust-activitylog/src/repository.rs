@@ -113,6 +113,7 @@ impl ActivityRepository {
             filters: Vec::new(),
             log_groups: Vec::new(),
             causer_groups: Vec::new(),
+            references: Vec::new(),
             dates: Vec::new(),
             properties: Vec::new(),
             after: None,
@@ -229,12 +230,20 @@ impl PreparedActivity {
     }
 }
 #[derive(Clone)]
+struct SubjectReference {
+    kind: String,
+    log: String,
+    event: String,
+}
+
+#[derive(Clone)]
 pub struct ActivityQuery {
     connection: Connection,
     table: &'static str,
     filters: Vec<(&'static str, String)>,
     log_groups: Vec<Vec<String>>,
     causer_groups: Vec<Vec<i64>>,
+    references: Vec<(SubjectReference, bool)>,
     dates: Vec<(&'static str, String)>,
     properties: Vec<(String, serde_json::Value)>,
     after: Option<i64>,
@@ -302,6 +311,31 @@ impl ActivityQuery {
         self.causer_groups.push(ids);
         Ok(self)
     }
+    /// 按后续日志是否引用当前活动筛选。引用使用活动的数字主键，筛选早于游标分页。
+    pub fn where_referenced_by(
+        mut self,
+        kind: &str,
+        log: &str,
+        event: &str,
+        exists: bool,
+    ) -> Result<Self> {
+        if ![kind, log, event]
+            .into_iter()
+            .all(|v| crate::activity::label(v, 255))
+        {
+            return Err(Error::InvalidActivity);
+        }
+        self.references.push((
+            SubjectReference {
+                kind: kind.into(),
+                log: log.into(),
+                event: event.into(),
+            },
+            exists,
+        ));
+        Ok(self)
+    }
+
     pub fn for_request(mut self, id: impl Into<String>) -> Self {
         self.filters.push(("request_id", id.into()));
         self
@@ -321,6 +355,22 @@ impl ActivityQuery {
 
     /// 按操作人取筛选范围内编号最大的记录，按编号倒序应用查询上限。
     pub async fn latest_per_causer(self, kind: &str, ids: &[i64]) -> Result<Vec<ActivityRecord>> {
+        self.latest_per("causer_type", "causer_id", kind, ids).await
+    }
+
+    /// 按目标取最新记录，供列表批量加载关联状态。
+    pub async fn latest_per_subject(self, kind: &str, ids: &[i64]) -> Result<Vec<ActivityRecord>> {
+        self.latest_per("subject_type", "subject_id", kind, ids)
+            .await
+    }
+
+    async fn latest_per(
+        self,
+        kind_column: &str,
+        id_column: &str,
+        kind: &str,
+        ids: &[i64],
+    ) -> Result<Vec<ActivityRecord>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -328,10 +378,10 @@ impl ActivityQuery {
             return Err(Error::InvalidActivity);
         }
         Subject::new(kind, ids[0].to_string())?;
-        self.fetch(Some((kind, ids))).await
+        self.fetch(Some((kind_column, id_column, kind, ids))).await
     }
 
-    async fn fetch(self, causers: Option<(&str, &[i64])>) -> Result<Vec<ActivityRecord>> {
+    async fn fetch(self, group: Option<(&str, &str, &str, &[i64])>) -> Result<Vec<ActivityRecord>> {
         if !(1..=1000).contains(&self.limit) {
             return Err(Error::InvalidActivity);
         }
@@ -381,15 +431,30 @@ impl ActivityQuery {
             }
             query = query.r#where("id", "<", id);
         }
-        if let Some((kind, ids)) = causers {
+        for (reference, exists) in self.references {
+            let mut matching = self
+                .connection
+                .table(self.table)
+                .where_exact_text("log_name", &reference.log)
+                .where_exact_text("subject_type", &reference.kind)
+                .where_exact_text("event", &reference.event)
+                .where_not_null("subject_id")
+                .select(["subject_id"]);
+            query = if exists {
+                query.where_in_sub("id", &mut matching)?
+            } else {
+                query.where_not_in_sub("id", &mut matching)?
+            };
+        }
+        if let Some((kind_column, id_column, kind, ids)) = group {
             let mut latest = query
-                .where_exact_text("causer_type", kind)
+                .where_exact_text(kind_column, kind)
                 .where_in(
-                    "causer_id",
+                    id_column,
                     ids.iter().map(|id| Value::from(id.to_string())).collect(),
                 )
                 .select_raw("MAX(id)", vec![])
-                .group_by(["causer_id"]);
+                .group_by([id_column]);
             query = self
                 .connection
                 .table(self.table)

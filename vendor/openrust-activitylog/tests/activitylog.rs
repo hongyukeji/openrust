@@ -1329,3 +1329,68 @@ async fn buffered_model_events_wait_for_commit_and_discard_rolled_back_savepoint
     assert_eq!(rows[0].subject.as_ref().unwrap().id, "committed");
     f.close().await;
 }
+
+#[tokio::test]
+async fn references_filter_the_original_log_before_cursor_and_page_limits() {
+    let f = Fixture::new().await;
+    let repo = logger(f.connection.clone());
+    for _ in 0..3 {
+        repo.log(activity("A")).await.unwrap();
+    }
+    for (log, event, kind, key) in [
+        ("other", "resolved", "original", "2"),
+        ("accounts", "resolved", "elsewhere", "2"),
+        ("accounts", "accepted", "original", "2"),
+        ("accounts", "resolved", "original", "1"),
+        ("accounts", "resolved", "original", "3"),
+        ("accounts", "resolved", "original", "1"),
+    ] {
+        repo.log(
+            activity("A")
+                .use_log(log)
+                .event(event)
+                .performed_on(Subject::new(kind, key).unwrap()),
+        )
+        .await
+        .unwrap();
+    }
+    let query = repo.query().in_log("accounts").for_event("updated");
+    for (exists, cursor, expected) in [(true, 4, 3), (true, 3, 1), (false, 4, 2)] {
+        let items = query
+            .clone()
+            .before(cursor)
+            .limit(1)
+            .where_referenced_by("original", "accounts", "resolved", exists)
+            .unwrap()
+            .get()
+            .await
+            .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, Some(expected));
+    }
+    let response = repo.query().in_log("accounts").for_event("resolved");
+    let items = response
+        .clone()
+        .latest_per_subject("original", &[1, 2, 3])
+        .await
+        .unwrap();
+    assert_eq!(
+        items.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [Some(9), Some(8)]
+    );
+    assert!(
+        response
+            .clone()
+            .latest_per_subject("original", &[])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(response.latest_per_subject("original", &[0]).await.is_err());
+    assert!(
+        query
+            .where_referenced_by("", "accounts", "resolved", true)
+            .is_err()
+    );
+    f.close().await;
+}

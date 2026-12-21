@@ -1,3 +1,5 @@
+pub(crate) mod risks;
+
 use openrust::notifications::{
     Notifiable, Notification, NotificationResult, messages::DatabaseMessage,
 };
@@ -402,6 +404,7 @@ async fn record(
     {
         properties["module"] = json!(module);
     }
+    risks::classify(route, &mut properties);
     // 登录前的失败、二次挑战中间态和其他操作都不读取登录历史。
     let alert = if route == "admin.api.login"
         && signed_in(&properties)

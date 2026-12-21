@@ -650,6 +650,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 启用 Excel 后，同时授予 `admin.audit.view` 和 `admin.audit.export` 才能导出当前筛选页。`POST /audit/export` 沿用 `GET /audit` 的筛选参数和游标，每次最多导出 20 条 CSV 记录，不含 IP、会话关联号和请求正文。通过 [Activitylog](./activitylog.md) 管理保留期限。例如 `./artisan activitylog:clean admin --days=90` 会删除超过 90 天的后台日志，运行前请确认保留要求。
 
+在审计页打开「安全事件」。拥有 `admin.audit.view` 的安全员可以筛选拒绝访问、会话撤销、密码重置和权限变化。`GET /audit/risks?risk=reset&severity=high&state=open` 按编号倒序返回最多 20 项，用 `before` 继续翻页。核对原请求、主体、目标和时间后，再处理告警。
+
+同时拥有 `admin.audit.respond` 时，向 `POST /audit/risks/{record}` 提交 `{"result":"acknowledged"}` 确认事件，再以 `verified`、`contained` 或 `false_positive` 记录核实正常、风险已控制或误报。确认和处置各自追加记录，保留原始事件。409 时刷新并核对处理人。处置结果用于留痕，实际强退或调整权限仍须执行对应操作。
+
 首次打开工作台时，开站指引会列出有权访问的网站设置和用户管理入口。关闭后，当前浏览器按后台路径和账号记住选择。快捷入口优先显示收藏。最近登录使用本人活动记录，无需全站审计权限。具有 `admin.system.view` 权限时，`GET /dashboard` 还会返回 `data.versions.framework` 和 `data.versions.admin`。版本链接指向系统信息页。
 
 资源计数、媒体、组织和最近操作分别加载。某项失败时可单独重试，其他卡片保持可用。顶部刷新会重新读取各项数据。个人待办只统计本人记录，团队任务可从待办卡片的「分配给我」进入。

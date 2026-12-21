@@ -50,6 +50,17 @@ pub(crate) fn api(router: &mut Router) -> Result<(), RoutingError> {
             .name("admin.api.settings");
         #[cfg(feature = "activitylog")]
         router
+            .get("/audit/risks", audit::risks::index)
+            .name("admin.api.audit.risks")
+            .can("admin.audit.view", &[]);
+        #[cfg(feature = "activitylog")]
+        router
+            .post("/audit/risks/{record}", audit::risks::respond)
+            .name("admin.api.audit.respond")
+            .can("admin.audit.view", &[])
+            .can("admin.audit.respond", &[]);
+        #[cfg(feature = "activitylog")]
+        router
             .get("/audit", panel::audit_index)
             .name("admin.api.audit")
             .can("admin.audit.view", &[]);

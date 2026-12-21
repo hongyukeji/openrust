@@ -650,6 +650,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 啟用 Excel 後，同時授予 `admin.audit.view` 和 `admin.audit.export` 才能匯出目前篩選頁。`POST /audit/export` 沿用 `GET /audit` 的篩選參數和游標，每次最多匯出 20 筆 CSV 紀錄，不含 IP、工作階段關聯編號與請求內文。透過 [Activitylog](./activitylog.md) 管理保留期限。例如 `./artisan activitylog:clean admin --days=90` 會刪除超過 90 天的後台日誌，執行前請確認保留要求。
 
+在稽核頁開啟「安全事件」。具有 `admin.audit.view` 的安全人員可篩選拒絕存取、工作階段撤銷、密碼重設及權限變更。`GET /audit/risks?risk=reset&severity=high&state=open` 依編號遞減傳回最多 20 筆，以 `before` 繼續翻頁。核對原請求、操作者、目標與時間後再處理警示。
+
+同時具有 `admin.audit.respond` 時，向 `POST /audit/risks/{record}` 提交 `{"result":"acknowledged"}` 確認事件，再以 `verified`、`contained` 或 `false_positive` 記錄已查證正常、風險已控制或誤報。確認和處置各自新增記錄，保留原始事件。收到 409 時請重新整理並核對處理人。處置結果用於稽核，實際強制登出或調整權限仍須執行對應操作。
+
 首次開啟工作台時，開站指引會列出有權存取的網站設定和使用者管理入口。關閉後，目前的瀏覽器會依後台路徑和帳號記住選擇。快捷入口優先顯示收藏。最近登入使用本人活動記錄，不需要全站稽核權限。具備 `admin.system.view` 權限時，`GET /dashboard` 也會回傳 `data.versions.framework` 和 `data.versions.admin`。版本連結指向系統資訊頁。
 
 資源計數、媒體、組織和最近操作分別載入。某項失敗時可單獨重試，其他卡片仍可使用。頂部重新整理會重新讀取各項資料。個人待辦只統計本人記錄，可從待辦卡片的「分配給我」進入團隊任務。

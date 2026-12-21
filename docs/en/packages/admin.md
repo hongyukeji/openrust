@@ -650,6 +650,10 @@ In **Activity log**, open a write to see the request ID, HTTP status and recorde
 
 With Excel enabled, grant both `admin.audit.view` and `admin.audit.export` to export the current filtered page. `POST /audit/export` uses the same filters and cursor as `GET /audit`. The CSV contains at most 20 rows and excludes IP addresses, session references and request bodies. Set the retention period for the admin log with [Activitylog](./activitylog.md). For example, `./artisan activitylog:clean admin --days=90` deletes admin records older than 90 days. Verify your retention policy before running it.
 
+Open **Security events** in the audit log. With `admin.audit.view`, filter access denials, session revocations, password resets and permission changes. `GET /audit/risks?risk=reset&severity=high&state=open` returns up to 20 events by descending ID. Pass `before` for the next page. Check the original request, actor, target and time before taking action.
+
+With `admin.audit.respond` as well, send `{"result":"acknowledged"}` to `POST /audit/risks/{record}` first. Then submit `verified`, `contained` or `false_positive` as the result. Each step appends an entry and preserves the original event. On 409, refresh and check who handled it. Record the outcome here and perform any session revocation or permission changes separately.
+
 On your first visit, the setup guide links to site settings and user management when you have access. Dismissing the guide saves your choice in this browser for the current admin path and account. Shortcuts show favorites first. The last login comes from your own activity and requires no site-wide audit access. With `admin.system.view`, `GET /dashboard` also returns `data.versions.framework` and `data.versions.admin`. Follow the version link to inspect the system.
 
 Resource counts, media, organization and recent activity load independently. Retry a failed request without refreshing the other cards, or use the refresh button at the top to reload all metrics. The personal task count includes only your own tasks. Use **Assigned to me** on the task card to open team assignments.

@@ -21,6 +21,7 @@ pub(super) fn describe(paths: &mut Value) {
     {
         paths["/me/activity"] = json!({"get":audit(true)});
         paths["/audit"] = json!({"get":audit(false)});
+        describe_risks(paths);
         #[cfg(feature = "excel")]
         {
             let mut export = operation("admin.audit.export", "200", Value::Null, false);
@@ -155,4 +156,38 @@ fn audit(personal: bool) -> Value {
     );
     list["parameters"] = json!(params);
     list
+}
+
+#[cfg(feature = "activitylog")]
+fn describe_risks(paths: &mut Value) {
+    let id = json!({"type":"integer","minimum":1});
+    let risk = json!({"type":"string","enum":["denied","revoke","reset","permissions"]});
+    let severity = json!({"type":"string","enum":["warning","high"]});
+    let state = json!({"type":"string","enum":["open","acknowledged","resolved"]});
+    let result =
+        json!({"type":"string","enum":["acknowledged","verified","contained","false_positive"]});
+    let action = json!({"type":"object","required":["actor","created_at","result"],"properties":{"actor":{"type":"string"},"created_at":{"type":"integer"},"result":result}});
+    let item = json!({"type":"object","required":["id","event","created_at","risk","severity","state"],"properties":{"id":id,"event":{"type":"string"},"actor":{"type":["string","null"]},"created_at":{"type":"integer"},"risk":risk,"severity":severity,"state":state,"acknowledged":action,"resolved":action,"request_id":{"type":"string"},"user":id,"role":id,"status":{"type":"integer"}}});
+    let data = json!({"type":"object","required":["items","next"],"properties":{"items":{"type":"array","items":item,"maxItems":20},"next":{"type":["integer","null"]}}});
+    let mut list = operation("admin.audit.view", "200", data, false);
+    list["parameters"] = json!([
+        query("before", id.clone()),
+        query("risk", risk),
+        query("severity", severity),
+        query("state", state)
+    ]);
+    paths["/audit/risks"] = json!({"get":list});
+    let payload = json!({"type":"object","required":["result"],"additionalProperties":false,"properties":{"result":result}});
+    let response =
+        json!({"type":"object","required":["id","result"],"properties":{"id":id,"result":result}});
+    let mut op = super::write(
+        operation("admin.audit.respond", "200", response, false),
+        payload,
+        "事件状态已变化，请刷新后操作",
+    );
+    op["x-required-abilities"] = json!(["admin.audit.view", "admin.audit.respond"]);
+    if let Some(parameters) = op["parameters"].as_array_mut() {
+        parameters.push(json!({"name":"record","in":"path","required":true,"schema":id}));
+    }
+    paths["/audit/risks/{record}"] = json!({"post":op});
 }

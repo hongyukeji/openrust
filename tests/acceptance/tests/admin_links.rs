@@ -1340,3 +1340,18 @@ fn audit_links_one_session_without_credentials_or_cross_account_disclosure() {
         },
     );
 }
+
+#[test]
+fn security_events_keep_originals_and_require_a_response_grant() {
+    live_replicas(
+        "admin-security-events",
+        "tests/admin/audit_risks.mjs",
+        &[("SESSION_DRIVER", "database")],
+        |_| {},
+        |db, _, _| {
+            for event in ["acknowledged", "resolved"] {
+                assert_eq!(db.column(&format!("SELECT COUNT(*) FROM activity_log WHERE subject_type='admin-risk' AND event='admin.api.risks.{event}' AND causer_id=1")),["1"]);
+            }
+        },
+    );
+}

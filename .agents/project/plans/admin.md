@@ -1197,8 +1197,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-J03.01 | 风险事件关联 | P1 | 待验 | J03 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 安全员 |
-| ADM-J03.02 | 确认与追加处置 | P1 | 待开发 | J03 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 安全员 |
+| ADM-J03.01 | 风险事件关联 | P1 | 功能通过 | J03 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit/risks.rs` | 安全员 |
+| ADM-J03.02 | 确认与追加处置 | P1 | 功能通过 | J03 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit/risks.rs` | 安全员 |
 
 ### J04 06.03 · 异常日志 {#adm-j04-01}
 
