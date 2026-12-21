@@ -15,6 +15,16 @@ impl Request {
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
+        Self::read_from(stream)
+    }
+    pub fn read_from(stream: &mut impl Read) -> Self {
+        Self::read_with_empty_body(stream, |_, _| false)
+    }
+    /// 少数协议将所有参数放在 URI 中，允许调用方逐个指定没有正文的请求。
+    pub fn read_with_empty_body(
+        stream: &mut impl Read,
+        bodyless: impl Fn(&str, &str) -> bool,
+    ) -> Self {
         let mut raw = Vec::new();
         loop {
             let mut buffer = [0; 8192];
@@ -41,6 +51,7 @@ impl Request {
                 let size = match headers.get("content-length") {
                     Some(value) => value.parse::<usize>().unwrap(),
                     None if request.method == Some("GET") => 0,
+                    None if bodyless(request.method.unwrap(), request.path.unwrap()) => 0,
                     None => panic!("夹具请求缺少 Content-Length"),
                 };
                 assert!(size <= 1024 * 1024);

@@ -559,3 +559,11 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ## 钱包命令行
 
 `./scripts/check --workflow wallet-cli --source target/tmp/wallet-cli/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test wallet_cli`。真实应用 Artisan 与独立工具分别用临时目录、SQLite 和一次性测试账号验证。需要已拉取的 Foundry 1.5.1 镜像（摘要见测试常量），Cast 在禁用网络且不挂载宿主目录的容器中独立核对导出字段。
+
+## 短信投递与故障恢复
+
+`sms_delivery` 使用短信 Artisan 夹具、独立 Worker 和本机供应商协议服务。准备隔离 MySQL、PostgreSQL 和 Redis 8 镜像。单独选择 `no_redis` 可验证 SQLite 与文件缓存不访问 Redis。故障用例会终止自身启动的 Worker，清空操作仅限本用例新建的 Redis 副本。
+
+```sh
+./scripts/check --workflow sms-delivery --source target/tmp/sms-delivery/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test sms_delivery -- --test-threads=1 --nocapture
+```

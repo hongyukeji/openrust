@@ -579,3 +579,10 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - [wallet_cli](../../../vendor/openrust-evm-wallet-vanity/tests/acceptance/cli.rs) 替代同包 `tests/cli_acceptance.py`。实际运行 Artisan 与独立程序，验证配置覆盖、参数校验、交互输入、SQLite 断点与恢复、并发互斥、保存失败、重复导出和 CSV 内容。只用一次性测试账号，在断网且不挂载宿主目录的固定 Foundry 容器内核对地址。
 - `58cf482bf` 上旧对照首次遇到未知选项实际退出 2。分别探测两个入口的两条无效选项及一组互斥参数，6/6 返回 2。依照 [Artisan 退出码](../../../docs/zh-Hans/digging-deeper/artisan.md) 将这三处过期的 1 修正为 2 并额外断言原因，其余运行失败仍要求 1。修正后的隔离 Python 对照两入口 2/2。Rust 两入口合并用例 1/1，修正目录列表断言的冗余克隆后再次通过。
 - macOS arm64、Rust 1.99.0、锁定依赖。独立验收包格式、全部目标与功能严格 Clippy、最低工具链测试编译和工作区 `--final-checks` 通过。构建和全仓检查期间两次触及磁盘保护，项目守卫分别回收约 31.99 GB、26.61 GB。中断检查均在恢复空间后重跑。未在其他平台复验。
+
+### 第 87 批 · 短信投递和 Worker 故障恢复（2026-12-21）
+
+- [sms_delivery](../../../tests/acceptance/tests/sms_delivery.rs) 与[分组用例](../../../tests/acceptance/tests/sms_delivery/) 接替短信 Worker 和 Python 协议模拟。原 `tests/notifications/sms_worker.py` 暂留 Webhook 路由仍在调用的库访问函数，已用临时 SQLite 核对读写，待该消费者迁走后一并移除。
+- `93ca7614a` 的旧对照在三组供应商载荷中遗漏 `message.id`。隔离副本先验证 UUID v7、规范文本和同批唯一性，再逐字段比较，四种配置全部通过。Rust 为所有普通消息共享该校验。阿里云查询参数 POST 允许空正文省略长度，仍校验请求路径、空正文与签名。其他调用方保留原始长度与传输编码检查。
+- macOS arm64、Rust 1.99.0、锁定依赖。同步至 `fff14b946` 后分段实测 6/6。首次完成两项 SQL 保护、MySQL 配 Redis 缓存、无 Redis 的 SQLite 数据库队列，磁盘保护中断后补跑 PostgreSQL 配数据库缓存和 SQLite 配文件缓存 2/2。真实 Artisan 和独立 Worker 分别消费数据库、Redis 队列。核对分区凭据、密文与日志、显式拒绝重试、并发重放、受理结果写入前后强杀、人工重试、状态缺失、旧副本提升和空 Redis 重放。结果不明时未追加供应商请求。协议服务仅在本机运行，未发付费短信。
+- 合入 `10a20bd18` 的后台消息派发后复验独立验收包格式、全功能全目标严格 Clippy、最低工具链全功能测试编译和根工作区 `--final-checks`。多次触及磁盘保护，守卫清理后按用例或检查步骤复跑，不把中断记录计入通过数。
