@@ -46,6 +46,12 @@ async fn monitoring_links_follow_extension_authorization() {
         response.assert_ok();
         let data = response.json();
         let links = data["data"]["links"].as_array().unwrap();
+        let report = app
+            .call(admin.request("GET", "dashboard/system", json!({})))
+            .await
+            .unwrap();
+        report.assert_ok();
+        assert_eq!(report.json()["data"]["links"], data["data"]["links"]);
         if enabled {
             assert_eq!(
                 links

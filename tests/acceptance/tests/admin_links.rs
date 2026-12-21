@@ -1929,3 +1929,49 @@ fn cache_invalidation_respects_registered_scopes_and_application_prefixes() {
         serde_json::json!(["admin.system.view", "admin.cache.invalidate"])
     );
 }
+
+#[test]
+fn service_probes_distinguish_failed_and_unconfigured_queues() {
+    let original = source();
+    let binary = build(&original, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-health");
+    let root = scratch.path();
+    let db = db::Database::new(database_driver(), root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd.env("APP_DISABLED_RUNNERS", "queue,schedule");
+        cmd
+    };
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO users(name,email,password) SELECT 'Member2','m2@example.test',password FROM users WHERE id=1");
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+    assert!(spec.status.success());
+    let document: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+    for name in ["system", "routes", "packages"] {
+        assert_eq!(
+            document["paths"][format!("/dashboard/{name}")]["get"]["x-ability"],
+            format!("admin.{name}.view")
+        );
+    }
+    let sync = http::Server::launch(&mut app());
+    let mut admin = session::Session::login(&sync, "admin");
+    let state = admin.call("GET", "dashboard/system", serde_json::Value::Null, 200);
+    assert_eq!(state["health"]["queue"]["status"], "unconfigured");
+    drop(sync);
+    let online = http::Server::launch(app().env("QUEUE_CONNECTION", "database"));
+    let unavailable = http::Server::launch(
+        app()
+            .env("QUEUE_CONNECTION", "database")
+            .env("DB_QUEUE_TABLE", "private_missing_queue"),
+    );
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(&original)
+        .arg("tests/admin/health.mjs")
+        .arg(format!("http://{}", online.address))
+        .arg(format!("http://{}", unavailable.address));
+    assert!(run(&mut browser, 90).success());
+}

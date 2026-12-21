@@ -61,8 +61,8 @@ pub(crate) fn routes(router: &mut Router) {
         .can("admin.packages.view", &[]);
 }
 
-fn system(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async {
+fn system(_request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
         let app = App::get_facade_root()?;
         let config = openrust::support::facades::Config::get_facade_root()?;
         // 只读取公开的版本标识和环境类别，避免诊断中出现任意配置内容。
@@ -87,7 +87,7 @@ fn system(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             })
             .unwrap_or("custom");
         let path = app.storage_path("");
-        let (metrics, db, cache, queue) = tokio::join!(
+        let (metrics, db, cache, mut queue) = tokio::join!(
             tokio::task::spawn_blocking(move || sample(path)),
             check(async {
                 let Ok(query) = openrust::support::facades::Db::table("admin_roles") else {
@@ -120,9 +120,20 @@ fn system(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 }
             })
         );
+        // 同步连接没有可以检测的独立队列服务。
+        if openrust::queue::QueueFacade::manager()
+            .is_ok_and(|manager| manager.connection_is_synchronous(None).unwrap_or(false))
+        {
+            queue["status"] = json!("unconfigured");
+        }
+        #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
+        let links = super::monitoring::links(_request).await;
+        #[cfg(not(any(feature = "pulse", feature = "horizon", feature = "telescope")))]
+        let links: Vec<Value> = Vec::new();
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
+                "links":links,
                 "metrics":metrics.ok(),"health":{"database":db,"cache":cache,"queue":queue},"checked_at":openrust::time::Timestamp::now().as_second(),
                 "application_version":version,"environment":environment,
                 "build":if cfg!(debug_assertions){"debug_assertions"}else{"no_debug_assertions"},

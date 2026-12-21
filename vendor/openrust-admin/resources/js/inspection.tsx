@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Descriptions, Input, Popconfirm, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Descriptions, Input, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd'
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
@@ -110,7 +110,32 @@ export const inspectors=[
 
 type Route={methods:string[];uri:string}
 type Package={name:string;version:string}
-type System={application_version:string|null;environment:string;build:string;os_version:string|null;framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number;checked_at:number;metrics?:Record<string,number|null>;health:Record<string,{status:string;ms:number}>}
+type System={links:{name:string;url:string}[];application_version:string|null;environment:string;build:string;os_version:string|null;framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number;checked_at:number;metrics?:Record<string,number|null>;health:Record<string,{status:string;ms:number}>}
+type Sample={id:string;at:number;service:string;status:string;ms:number}
+const monitorText=language==='zh-Hans'?['服务','状态','最近检查','响应时间','分钟','暂无授权入口']:language==='zh-Hant'?['服務','狀態','最近檢查','回應時間','分鐘','暫無授權入口']:['Service','Status','Last check','Response time','min','No authorized links']
+function ServiceHistory({data,rows}:{data:System;rows:Sample[]}){
+    const [service,setService]=useState<string>()
+    const [status,setStatus]=useState<string>()
+    const [minutes,setMinutes]=useState(15)
+    const options=(values:string[])=>Array.from(new Set(values),value=>({label:value,value}))
+    const visible=rows.filter(r=>(!service||r.service===service)&&(!status||r.status===status)&&r.at>=data.checked_at-minutes*60)
+    const peak=Math.max(1,...visible.map(row=>row.ms))
+    return <Space orientation="vertical" style={{width:'100%'}}>
+        <Space wrap>
+            <Select aria-label={monitorText[0]} placeholder={monitorText[0]} allowClear style={{minWidth:144}} options={options(rows.map(r=>r.service))} value={service} onChange={setService}/>
+            <Select aria-label={monitorText[1]} placeholder={monitorText[1]} allowClear style={{minWidth:144}} options={options(rows.map(r=>r.status))} value={status} onChange={setStatus}/>
+            <Select aria-label={monitorText[4]} value={minutes} options={[5,15,60].map(value=>({value,label:value+' '+monitorText[4]}))} onChange={setMinutes}/>
+        </Space>
+        <Table rowKey="id" scroll={{x:580}} size="small" dataSource={visible} columns={[
+            {title:monitorText[0],dataIndex:'service'},
+            {title:monitorText[1],dataIndex:'status',render:v=><Tag color={v==='ok'?'green':v==='unconfigured'?'default':'red'}>{v}</Tag>},
+            {title:monitorText[2],dataIndex:'at',render:dateTime},
+            {title:monitorText[3],render:(_,row)=><Space><meter aria-label={monitorText[3]} min={0} max={peak} value={row.ms}/>{row.ms} ms</Space>}
+        ]}/>
+        <Space wrap>{data.links.length?data.links.map(link=><Button key={link.name} href={link.url}>{link.name}</Button>):monitorText[5]}</Space>
+    </Space>
+}
+
 function Health({data}:{data:System}){
     const m=data.metrics
     const usage=(used?:number|null,total?:number|null)=>used==null||!total?w.unavailable:`${(100*used/total).toFixed(1)}% · ${(used/2**30).toFixed(2)} / ${(total/2**30).toFixed(2)} GiB`
@@ -119,7 +144,7 @@ function Health({data}:{data:System}){
         {label:w.memory,children:usage(m?.memory_used,m?.memory_total)},
         {label:w.disk,children:usage(m?.disk_total&&m.disk_available!=null?m.disk_total-m.disk_available:null,m?.disk_total)},
         {label:w.health,children:dateTime(data.checked_at)},
-        ...Object.entries(data.health).map(([label,v])=>({label,children:<Tag color={v.status==='ok'?'green':'red'}>{v.status} · {v.ms} ms</Tag>})),
+        ...Object.entries(data.health).map(([label,v])=>({label,children:<Tag color={v.status==='ok'?'green':v.status==='unconfigured'?'default':'red'}>{v.status} · {v.ms} ms</Tag>})),
     ]}/>
 }
 const diagnostics=language==='zh-Hans'?['应用版本','环境','构建','系统运行时间','复制诊断信息']:language==='zh-Hant'?['應用程式版本','環境','建置','系統運行時間','複製診斷資訊']:['Application version','Environment','Build','System uptime','Copy diagnostics']
@@ -145,17 +170,25 @@ export function Inspector({item,request,abilities}:Props & {abilities:string[]})
     if(item.endpoint==='generator')return <Generator request={request}/>
     if(item.endpoint==='failures'||item.endpoint==='batches')return <Jobs key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities}/>
     if(item.endpoint==='queue'||item.endpoint==='schedule')return <Operations key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities} control={abilities.includes(`admin.${item.endpoint}.control`)}/>
-    return <InspectionTable item={item} request={request}/>
+    return <InspectionTable key={item.resource} item={item} request={request}/>
 }
 function InspectionTable({item,request}:Props){
     const [data,setData]=useState<System|Route[]|Package[]>()
     const [error,setError]=useState('')
     const [version,reload]=useState(0)
+    const [samples,setSamples]=useState<Sample[]>([])
     const [term,setTerm]=useState('')
     useEffect(()=>{
         let active=true
         setData(undefined);setError('')
-        request<System|Route[]|Package[]>(`dashboard/${item.endpoint}`).then(r=>{if(active)setData(r.data)}).catch(e=>{if(active)setError(e.message)})
+        request<System|Route[]|Package[]>(`dashboard/${item.endpoint}`).then(({data})=>{
+            if(!active)return
+            setData(data)
+            if(!Array.isArray(data)&&item.resource==='@health'){
+                const update=Object.entries(data.health).map(([service,v])=>({id:version+'-'+service,service,at:data.checked_at,...v}))
+                setSamples(prev=>[...update,...prev.filter(r=>r.at>=data.checked_at-3600)].slice(0,180))
+            }
+        }).catch(e=>{if(active)setError(e.message)})
         return ()=>{active=false}
     },[version,item,request])
     const matches=(input:string)=>input.toLowerCase().includes(term.trim().toLowerCase())
@@ -163,6 +196,7 @@ function InspectionTable({item,request}:Props){
         title={Array.isArray(data)?<Input allowClear prefix={<SearchOutlined/>} value={term} onChange={e=>setTerm(e.target.value)} placeholder={item.label} style={{maxWidth:320}}/>:item.label}>
         {error&&<Alert type="error" title={error}/>}
         {data&&!Array.isArray(data)&&<Health data={data}/>}
+        {data&&!Array.isArray(data)&&item.resource==='@health'&&<ServiceHistory data={data} rows={samples}/>}
         {data&&!Array.isArray(data)&&item.resource==='@system'&&<SystemDetails data={data}/>}
         {Array.isArray(data)&&(item.endpoint==='routes'?<Table rowKey="key" size="middle" scroll={{x:480}} dataSource={(data as Route[]).map((r,key)=>({...r,key})).filter(r=>matches(`${r.methods.join(' ')} ${r.uri}`))} columns={[
             {title:'HTTP',dataIndex:'methods',width:180,render:(methods:string[])=>methods.map(m=><Tag key={m} color={m==='GET'?'blue':m==='DELETE'?'red':'green'}>{m}</Tag>)},

@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 服务健康与授权监控 {#service-health}
+
+基线 `d5177694e` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+ADM-M08.01、ADM-M08.02。对照 [Spatie Health](https://spatie.be/docs/laravel-health/v1/available-checks/cache) 与本仓监控扩展的授权入口。复用框架数据库、缓存读取、队列连接及现有授权检查。缓存探测不写入，未启用独立队列不虚报在线。采样来自当前页面的主动刷新，仅保留一小时内最近 60 组，不新增监控表或外部依赖。
+
+- 延续上一批磁盘压力下的四项局部构建设置，守卫和并发不变。监控组合及严格检查曾分别退出 75，持锁清理 8520093696、8841670656 字节，可用空间恢复至 40336433152、40494813184 字节后重跑。
+- `cargo build --locked --bin main --no-default-features --features admin,blog,forum` 后指定 `ADMIN_PLAYWRIGHT_MODULE`，执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links service_probes_distinguish_failed_and_unconfigured_queues -- --exact --nocapture`。SQLite 直接运行，MySQL、PostgreSQL 分别经 `python3 -B scripts/fixtures/mysql_acceptance.py --` 和 `postgres_acceptance.py --`。每库 1/1，退出 0（`build271.log`、`health271{,-mysql,-postgres}.log`）。Artisan 实际迁移、授权和导出系统、包、路由的 OpenAPI。同步队列显示未配置，正常实例与队列表缺失实例并行返回 ok、error，隐藏物理表名。受限成员 403。Chromium 390/1280 刷新前后三行变六行，状态、服务筛选及五分钟选择、延迟指示器和无授权链接通过。
+- `cargo test --locked -p openrust-admin --features horizon,pulse,telescope --test session monitoring_links_follow_extension_authorization -- --nocapture` 1/1，退出 0（`links271.log`）。携带真实应用会话请求，拒绝、授权、撤权三阶段核对首页和健康报告。授权阶段分别请求三条返回链接，均成功。
+- TypeScript/Vite、三语内容与构建、两种路径和宽度下导航、26 个验收目标格式及严格 Clippy、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0（`ui271.log`、`docs271.log`、`nested-merged271.log`、`strict271.log`、`regfinal271.log`）。未注入超时、跨一小时边界、真实跨主机故障和其他浏览器。
+
 ## 2026-12-21 R6 缓存范围与系统诊断 {#cache-scopes}
 
 基线 `4d26f7b9c` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3217,8 +3228,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M08.01 | 服务连通与离线 | 待验 | 待核对实现和运行证据。 |
-| ADM-M08.02 | 扩展授权跳转 | 待验 | 待核对实现和运行证据。 |
+| ADM-M08.01 | 服务连通与离线 | 功能通过 | [`d5177694e` 实测](#service-health) |
+| ADM-M08.02 | 扩展授权跳转 | 功能通过 | [`d5177694e` 实测](#service-health) |
 
 ### [T01 05.01 · CRUD 生成器](../plans/admin.md#adm-t01-01)
 

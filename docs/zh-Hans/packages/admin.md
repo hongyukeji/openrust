@@ -672,6 +672,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 系统监控和开发工具分别检查以下只读权限。`GET /dashboard/system` 需要 `admin.system.view`，返回版本、操作系统、架构、路由和包数量、配置及路由缓存状态。`GET /dashboard/routes` 需要 `admin.routes.view`，只列出 HTTP 方法和路径模板。`GET /dashboard/packages` 需要 `admin.packages.view`，返回应用发现的包名及版本。独立前端从 `GET /me` 的 `abilities` 判断是否展示这些入口。
 
+服务健康页每次刷新会重新探测数据库、缓存和队列。同步队列显示 `unconfigured`，独立服务访问失败显示 `error`，耗时超出 3 秒显示 `timeout`。当前页面保留最近一小时内至多 60 组样本，可按服务、状态和时段筛选响应时间。离开页面后清空。监控链接仅展示当前已登记且授权的入口，扩展页面仍独立鉴权。
+
 系统信息页展示应用版本、环境类别、构建时是否启用调试断言、系统版本和运行时间。复制诊断信息仅包含这些字段、框架与后台版本、架构、路由数和扩展数。未识别的环境归为 `custom`，应用版本仅接受数字开头且最多 64 个字符的公开标识。扩展明细仍需独立授权。
 
 缓存状态页通过 `GET /dashboard/cache` 检测默认仓储，显示存储名、状态、耗时和配置、路由缓存状态。仓储未提供命中率时显示“未采集”。在宿主 `admin` 配置中设置 `"cache_scopes": {"front-page": "blog:articles:front"}`，将公开别名关联到一个精确的逻辑键。别名由 1 至 64 个英文字母、数字、短横线或下划线组成。不要写入存储前缀或通配符。请为共享仓储的应用设置独立的 `CACHE_PREFIX`，修改配置后重新生成配置缓存并重启常驻进程。

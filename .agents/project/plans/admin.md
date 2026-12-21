@@ -1281,8 +1281,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-M08.01 | 服务连通与离线 | P1 | 待验 | M08 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/monitoring.rs` | 运维 |
-| ADM-M08.02 | 扩展授权跳转 | P1 | 待验 | M08 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/monitoring.rs` | 运维 |
+| ADM-M08.01 | 服务连通与离线 | P1 | 功能通过 | M08 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 运维 |
+| ADM-M08.02 | 扩展授权跳转 | P1 | 功能通过 | M08 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/monitoring.rs` | 运维 |
 
 ### T01 05.01 · CRUD 生成器 {#adm-t01-01}
 
