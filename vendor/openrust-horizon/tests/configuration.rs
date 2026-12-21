@@ -237,6 +237,46 @@ async fn public_supervisor_events_deliver_explicit_payloads() {
 }
 
 #[tokio::test]
+async fn non_redis_queue_dispatch_does_not_resolve_horizon_storage() {
+    use openrust::{
+        queue::{Payload, events::JobQueued},
+        support::facades::Event,
+    };
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "horizon".into(),
+                        json!({"use":"unconfigured-horizon-redis"}),
+                    ),
+                    (
+                        "queue".into(),
+                        json!({"connections":{"reports":{"driver":"database"}}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_providers(vec![Box::new(HorizonServiceProvider)])
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            Event::dispatch(JobQueued {
+                connection_name: "reports".into(),
+                queue: "reports".into(),
+                id: "1".into(),
+                job: Payload::new("report.generate", ()).unwrap(),
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn environment_defaults_and_provider_routes_follow_configuration_without_redis() {
     let mut app =
         TestApp::create(|builder| builder.with_providers(vec![Box::new(HorizonServiceProvider)]))

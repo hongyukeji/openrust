@@ -662,3 +662,11 @@ recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
 - **94** 同一独立清单选择 `--test auth_install`，准备 `PASSKEYS_CLIENT_BUNDLE`、`PLAYWRIGHT_MODULE` 和 `BROWSER_PATH`。上轮使用 `@laravel/passkeys` 0.4.1 与 esbuild 0.27.2。核实生成应用编译仍用最低工具链。仅格式和 Clippy 可通过 `TEST_AUTH_TOOLS_TOOLCHAIN=stable` 单独选择工具链。
 - **95** 旧脚本用 `--all`，新入口用 `TEST_EXTENSIONS=all` 和 `--test extension_management`。分组可用逗号分隔扩展名。核对隔离数据库和 Redis 夹具，避免访问业务服务。
 - **每批** 对独立清单做格式检查、全目标全功能严格 Clippy 和最低工具链全功能测试编译，实际运行受影响目标及新旧对照。最终在同一源码上执行守卫 `--final-checks`，按批记录失败、未验项和通过证据。
+
+<a id="testing-rust-admin-database-queue"></a>
+### Admin 数据库队列重试时限
+
+- 原 `tests/admin/install.py --binary <制品> --database-queue` 在重试两个失败任务时超过原有 5 秒请求时限。独立 SQLite 宿主复现约 10.6 秒，日志显示 Horizon 对每条数据库队列事件尝试一次 Redis `SMEMBERS`。Horizon 现根据连接的实际驱动筛选 `JobQueued`，只有 Redis 驱动进入监控链。
+- `846aa4033` 上叠加修复，以 Windows x64、Rust 1.99.0、临时 SQLite 和实际 Admin HTTP 复测，两条任务都成功入队，请求约 0.36 秒。原 `--database-queue` 对照完整退出 0，保持请求时限，并核对并发重试、批次取消、Worker 实际处理、失败留存和撤权。Rust `admin_install::variants::database_queue` 全场景通过（97.42 秒）。Horizon 包 `configuration::non_redis_queue_dispatch_does_not_resolve_horizon_storage` 通过，实际派发使用自定义名称的数据库连接事件，测试宿主无需可用的 Horizon Redis。
+- 同基线的实际应用通过 `horizon-redis` 夹具连接独立 Redis 8.12.0。调用 `artisan queue:retry` 后，Redis 目标队列出现 1 条任务、Horizon 的监控集合出现该标签任务，SQLite 原失败记录移除。Redis 连接仍进入监控链。
+- 在叠加两处运行时修复的 `16fdfd568` 隔离快照上，Rust 1.99.0、WSL2 Ubuntu 24.04 的构建守卫 `--final-checks` 通过。首次严格 Clippy 揭示共享伪终端夹具的 Linux 与 BSD 指针签名差异，修正该夹具后完整复跑通过。

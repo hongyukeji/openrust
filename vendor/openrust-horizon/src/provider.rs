@@ -194,6 +194,14 @@ impl ServiceProvider for HorizonServiceProvider {
 struct JobListener {
     stopwatch: Arc<Stopwatch>,
 }
+
+fn uses_redis(connection: &str) -> EventResult<bool> {
+    let config = openrust::support::facades::Config::get_facade_root()?;
+    Ok(config
+        .get(&format!("queue.connections.{connection}.driver"))
+        .is_some_and(|driver| driver.as_str() == Some("redis")))
+}
+
 impl Listener for JobListener {
     fn handle<'a>(
         &'a self,
@@ -213,6 +221,9 @@ impl Listener for JobListener {
                 return Ok(None);
             }
             if let Some(event) = event.downcast_ref::<JobQueued>() {
+                if !uses_redis(&event.connection_name)? {
+                    return Ok(None);
+                }
                 EventFacade::dispatch(JobPushed {
                     connection_name: event.connection_name.clone(),
                     queue: event.queue.clone(),
@@ -360,13 +371,7 @@ impl Listener for JobListener {
                 } else {
                     return Ok(None);
                 };
-            let config = openrust::support::facades::Config::get_facade_root()?;
-            if config
-                .get(&format!("queue.connections.{connection}.driver"))
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .as_deref()
-                != Some("redis")
-            {
+            if !uses_redis(connection)? {
                 return Ok(None);
             }
             let repository = crate::dashboard::Store::get_facade_root()?;
