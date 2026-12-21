@@ -1587,6 +1587,22 @@ const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept
 const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
 ```
 
+### Manage your OAuth clients {#passport-clients}
+
+Set up [Passport clients](./passport.md#managing-clients) first. Enable `admin` or `admin-api` and register the page in your application with the actual user model for your web guard.
+
+```rust
+use crate::app::models::User;
+
+openrust_admin::register_page!(openrust_admin::PassportClients<User>);
+```
+
+Set `"passport_redirects": ["https://reader.example.com/callback"]` in your Admin configuration. List trusted, complete HTTPS callback URLs only. An empty list prevents registration. Rebuild, refresh the configuration cache and restart the application. Grant `admin.access` and `admin.pages.passport-clients.view` to list active clients owned by the member, available scopes and lifetimes for new tokens. Registration and revocation also require `admin.pages.passport-clients.submit`.
+
+Open `/admin/passport-clients` in the default UI. To register a public client, enter a name and an exact match for an approved callback. Use the authorization code flow with PKCE. Passport and user consent determine the granted scopes. Check the ID before revoking a client. Revocation invalidates its access and refresh tokens, including those for other users. The page never displays client secrets.
+
+Independent clients should request `GET /me/profile` only when `GET /session` returns `data.profile_available` set to true. A user signing in with a column such as `subject` can still manage their clients without the built-in profile page.
+
 ### Access resources with a personal token {#resource-token}
 
 With the [full starter kit](../getting-started/starter-kits.md#token-management-page), members with admin access can open **Personal access tokens** in the account menu. Admin uses the host’s `user.api-tokens.index`, `user.api-tokens.store` and `user.api-tokens.destroy` routes. The link stays hidden in the API-only preset, when any route is missing or when the Sanctum adapter is disabled. Independent clients can read the same-origin path from `data.host_methods.api_tokens` in `GET /session`.

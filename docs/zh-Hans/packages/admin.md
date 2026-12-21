@@ -1568,6 +1568,22 @@ const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept
 const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
 ```
 
+### 管理自己的 OAuth 客户端 {#passport-clients}
+
+先完成 [Passport 客户端配置](./passport.md#managing-clients)。启用 `admin` 或 `admin-api` 后，在宿主注册页面，类型参数使用 Web 会话的实际用户模型。
+
+```rust
+use crate::app::models::User;
+
+openrust_admin::register_page!(openrust_admin::PassportClients<User>);
+```
+
+在后台配置中设置 `"passport_redirects": ["https://reader.example.com/callback"]`，只填写受信任的完整 HTTPS 地址。空列表禁止登记。重新编译、刷新配置缓存并重启应用。授予成员 `admin.access` 和 `admin.pages.passport-clients.view` 即可查看本人未撤销的客户端、可申请的授权范围及新令牌有效期。需要登记和撤销时，另授予 `admin.pages.passport-clients.submit`。
+
+在默认界面打开 `/admin/passport-clients`，登记公开客户端时填写名称和与配置完全一致的回调地址。使用授权码和 PKCE，实际授权范围由 Passport 和用户同意决定。撤销前核对编号，撤销会使该客户端的访问令牌和刷新令牌失效，包括其他用户授予该客户端的令牌。页面不显示密钥。
+
+独立客户端读取 `GET /session` 的 `data.profile_available`。仅为真时请求 `GET /me/profile`。以 `subject` 等其他列登录时，资料页不可用，仍可管理本人客户端。
+
 ### 用个人令牌调用资源 {#resource-token}
 
 使用[完整用户套件](../getting-started/starter-kits.md#token-management-page)时，有后台权限的成员可从右上角个人菜单打开「个人访问令牌」。后台复用宿主的 `user.api-tokens.index`、`user.api-tokens.store` 和 `user.api-tokens.destroy` 路由。仅 API 预设、缺少任一路由或未编入 Sanctum 适配时，不显示该链接。独立客户端可从 `GET /session` 的 `data.host_methods.api_tokens` 读取同站路径。

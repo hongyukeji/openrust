@@ -22,11 +22,21 @@ pub(crate) async fn account(request: &mut Request) -> Result<i64, HttpError> {
     if !standard_provider() {
         return Err(HttpError::NotFound);
     }
-    openrust::auth::user_id(request)
+    account_id(request)
+        .await?
+        .ok_or_else(|| openrust::auth::unauthenticated().into())
+}
+
+// 自定义登录标识不能用于读取 users.id 对应的资料。
+async fn account_id(request: &mut Request) -> Result<Option<i64>, HttpError> {
+    Ok(openrust::auth::user_id(request)
         .await?
         .filter(|(_, column)| column == "id")
-        .and_then(|(id, _)| id.as_i64())
-        .ok_or_else(|| openrust::auth::unauthenticated().into())
+        .and_then(|(id, _)| id.as_i64()))
+}
+
+pub(crate) async fn available(request: &mut Request) -> Result<bool, HttpError> {
+    Ok(standard_provider() && account_id(request).await?.is_some())
 }
 
 pub fn password_path() -> Result<Option<String>, HttpError> {

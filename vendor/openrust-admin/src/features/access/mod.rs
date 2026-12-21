@@ -3,6 +3,8 @@ pub(crate) mod groups;
 pub(crate) mod login_code;
 pub mod organization;
 pub(crate) mod organization_api;
+#[cfg(feature = "passport")]
+pub(crate) mod passport;
 pub(crate) mod permissions;
 pub(crate) mod profile;
 pub(crate) mod role_api;

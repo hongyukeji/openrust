@@ -550,6 +550,8 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 使用同一个 Chromium 环境运行 `./scripts/check --workflow admin-oidc --source target/tmp/admin-oidc/src --disposable -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_oidc -- bound_admin --exact --nocapture`。隔离副本复用 OIDC 协议和已绑定账号夹具，检查两个副本竞争回调、后台准入与停权、浏览器入口和审计。测试不会连接外部身份服务。
 
+使用同一个 Chromium 环境运行 `./scripts/check --workflow admin-passport --source target/tmp/admin-passport/src --disposable -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_passport -- owned_clients --exact --nocapture`。复用 Passport 授权码夹具，使用自定义登录标识和 390 宽度的浏览器验证本人客户端、回调白名单、越权、撤销及 PKCE。
+
 ## Admin 布局
 
 `admin_preview` 的 `layout::dashboard` 使用与文章预览相同的 Playwright 配置。预览覆盖 1440、390、1024、768 四种宽度，两个独立安装的 SQLite 宿主分别验收切换账号的外观隔离、作者菜单与撤权、改密及品牌和审计的重启读取。

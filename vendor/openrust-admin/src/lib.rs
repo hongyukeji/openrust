@@ -10,6 +10,8 @@ use openrust::routing::{Router, RoutingError};
 
 pub use categories::Categories;
 use console::openapi;
+#[cfg(feature = "passport")]
+pub use features::access::passport::PassportClients;
 use features::{access::*, runtime::*, system::*};
 pub use features::{
     access::{organization, security},

@@ -15,9 +15,9 @@ fn state() -> Value {
             "login_fields":fields, "login_methods":fields, "login_captcha":flags,
             "code_interval":{"type":"integer"},
             "login":link,"host_methods":{"type":["object","null"],"properties":{"api_tokens":{"type":"string","pattern":"^/[^/]"}}},
-            "password_update":link, "challenge":link
+            "profile_available":flags,"password_update":link, "challenge":link
         },
-        "required":["authenticated","allowed","csrf_token","login_fields","login_methods","login_captcha","code_interval","login","host_methods","password_update","challenge"]
+        "required":["authenticated","allowed","csrf_token","login_fields","login_methods","login_captcha","code_interval","login","host_methods","profile_available","password_update","challenge"]
     });
     let mut op = operation("", "200", data, false);
     op.as_object_mut()

@@ -471,7 +471,10 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         ))
         .await
         .unwrap();
-    login.assert_ok().assert_json_path("data.allowed", true);
+    login
+        .assert_ok()
+        .assert_json_path("data.allowed", true)
+        .assert_json_path("data.profile_available", true);
     let signed_in = cookie(&login);
     let menus = || {
         http::Request::get("/api/admin/v1/menus")
@@ -1989,6 +1992,7 @@ async fn verify_member_access(app: &mut TestApp, admin: &Client, reader: &Client
         .await
         .unwrap()
         .assert_json_path("data.allowed", false)
+        .assert_json_path("data.profile_available", false)
         .assert_json_path("data.password_update", json!(null));
     app.call(admin.request("GET", "roles/members?search=2", json!({})))
         .await

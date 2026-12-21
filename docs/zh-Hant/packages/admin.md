@@ -1568,6 +1568,22 @@ const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept
 const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
 ```
 
+### 管理自己的 OAuth 用戶端 {#passport-clients}
+
+先完成 [Passport 用戶端設定](./passport.md#managing-clients)。啟用 `admin` 或 `admin-api` 後，在宿主註冊頁面，型別參數使用 Web 工作階段的實際使用者模型。
+
+```rust
+use crate::app::models::User;
+
+openrust_admin::register_page!(openrust_admin::PassportClients<User>);
+```
+
+在後台設定中指定 `"passport_redirects": ["https://reader.example.com/callback"]`，只填寫受信任的完整 HTTPS 位址。空清單禁止登記。重新編譯、更新設定快取並重新啟動應用程式。授予成員 `admin.access` 和 `admin.pages.passport-clients.view` 即可查看本人未撤銷的用戶端、可申請的授權範圍及新權杖有效期限。需要登記和撤銷時，另授予 `admin.pages.passport-clients.submit`。
+
+在預設介面開啟 `/admin/passport-clients`，登記公開用戶端時填寫名稱和與設定完全一致的回呼位址。使用授權碼和 PKCE，實際授權範圍由 Passport 和使用者同意決定。撤銷前核對編號，撤銷會使該用戶端的存取權杖和重新整理權杖失效，包括其他使用者授予該用戶端的權杖。頁面不顯示密鑰。
+
+獨立用戶端讀取 `GET /session` 的 `data.profile_available`。僅為真時請求 `GET /me/profile`。以 `subject` 等其他欄位登入時，個人資料頁無法使用，仍可管理本人用戶端。
+
 ### 以個人權杖存取資源 {#resource-token}
 
 使用[完整使用者套件](../getting-started/starter-kits.md#token-management-page)時，有後臺權限的成員可從右上角個人選單開啟「個人存取權杖」。後臺沿用宿主的 `user.api-tokens.index`、`user.api-tokens.store` 和 `user.api-tokens.destroy` 路由。僅 API 預設、缺少任一路由或未編入 Sanctum 整合時，不顯示此連結。獨立用戶端可從 `GET /session` 的 `data.host_methods.api_tokens` 讀取同站路徑。

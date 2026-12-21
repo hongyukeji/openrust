@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 后台 Passport 客户端管理 {#passport-clients}
+
+macOS ARM，`f8f4b405f` 加本批源码，在 `target/tmp/admin-relations/host293` 用构建守卫和独占工作流 `admin-forum-final` 验收。对照固定版[身份认证](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[Passport 客户端管理](https://laravel.com/docs/13.x/passport#managing-clients)和[撤销语义](https://www.rfc-editor.org/rfc/rfc7009.html)。沿用页面、工具表单、Passport 归属查询和令牌撤销机制，无新表和第三方依赖。
+
+- `cargo tree --locked -p openrust -e normal --no-default-features` 分别不带功能、加 `--features passport`、加 `--features admin-api`。依次没有两包、只有 Passport、同时有两包。后台预设的单独停用拒绝、后台停用重编和重装见[认证依赖联验](#sanctum-cycle)。宿主未显式注册页面时不开放客户端管理。
+- `python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_passport -- owned_clients --exact --nocapture`，MySQL 8.4.13 内外各 1 通过。复用 Passport 宿主，登录标识 77、88 与模型主键 1、2 分离。未登录 401、无后台授权和只有查看权提交 403。回调空清单和越界地址 422，精确批准后登记公开客户端。只列本人，其他成员撤销 404，不返回密钥。授权码同意并以 PKCE 换取 `read`，显示访问 60 秒、刷新 180 秒，核对实际签发范围与期限。撤销权限回收时提交 403，原令牌仍有效。恢复权限后撤销成功，再提交 404，资源访问 200 变 401，刷新报 401 `invalid_client`。
+- 首轮移动端实测发现认证列为 `subject` 时资料接口的 401 导致前端反复检查会话。复用服务端资料能力判断，保留自定义改密路径，避免将 `subject` 当作 `users.id`。390 宽度 Chromium 登录后操作登记和撤销、重新加载确认列表，未见失败响应。对照原 Passport `--test authorization_code -- mysql_real_session_consent_pkce_confidential_and_single_use_code --exact` 同一隔离 MySQL 夹具通过。
+- `cargo test --locked -p openrust-admin --test session --test access` 配合 `--no-default-features`、`--all-features` 分别 57、75 通过，原手工预览分别忽略 2、3 项。前端构建、Admin 全功能严格 Clippy、专项验收包格式及严格 Clippy、守卫全仓 `--final-checks` 通过。三语内容与站点构建、根路径和子路径各 7,299 个锚点、390 和 1440 宽度模块页通过。以上命令退出 0，见 `passport293e.log`、`tree293*.log`、`session293*.log`、`grant293a.log`、`ui293.log`、`lint293a.log`、`nested-merged293.log`、`strict293.log`、`docs293a.log`。
+- 范围限宿主允许的 OAuth 公开客户端。未在后台开放机密签发或全局授权策略编辑。未连接外部服务，未以该专用宿主联验 SQLite、PostgreSQL、跨主机 OAuth。
+
 ## 2026-12-21 R6 后台个人令牌管理 {#sanctum-cycle}
 
 ADM-ADAPTER.05，macOS ARM，基于 `96f65404b` 与[索引命名修复](02-05/README.md#long-generated-names)及本批改动。固定框架[认证文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)和 [Sanctum 令牌模型](https://github.com/laravel/sanctum/blob/4.x/src/HasApiTokens.php)用于区分会话与令牌。沿用 Fortify 完整用户套件的网页、本人令牌查询与凭据锁，未新建令牌表或独立签发接口。使用方法见[开发文档](../../../docs/zh-Hans/packages/admin.md#resource-token)。
@@ -3410,7 +3420,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.03 | socialite 后台接入 | 功能通过 | [第三方登录停用回调与恢复](#socialite-cycle)。 |
 | ADM-ADAPTER.04 | oidc 后台接入 | 功能通过 | [OIDC 固定路由、绑定、授权与审计](#oidc-cycle)。 |
 | ADM-ADAPTER.05 | sanctum 后台接入 | 功能通过 | [个人令牌签发、范围、过期与撤销](#sanctum-cycle)。 |
-| ADM-ADAPTER.06 | passport 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |
+| ADM-ADAPTER.06 | passport 后台接入 | 功能通过 | [授权码客户端、许可范围、有效期与撤销](#passport-clients)。 |
 | ADM-ADAPTER.07 | dynamodb 后台接入 | 待验 | 待验 D 资源层、T01～T02。X 驱动诊断、模型生成、结构与迁移状态、字段错误、关联回滚。按驱动实际能力展示，不把非关系驱动当作 SQL 表 |
 | ADM-ADAPTER.08 | s3 后台接入 | 待验 | 待验 D＋X S04、S09、本地和对象存储连通检查、上传、格式转换、缩略图及受限下载 |
 | ADM-ADAPTER.09 | image 后台接入 | 待验 | 待验 D＋X S04、S09、本地和对象存储连通检查、上传、格式转换、缩略图及受限下载 |

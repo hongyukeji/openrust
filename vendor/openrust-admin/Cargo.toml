@@ -17,6 +17,7 @@ captcha = ["dep:captcha-rs"]
 activitylog = ["dep:openrust-activitylog"]
 settings = ["dep:openrust-settings"]
 oidc = ["dep:openrust-oidc"]
+passport = ["dep:openrust-passport"]
 sms = ["dep:openrust-sms"]
 sanctum = ["openrust/sanctum"]
 horizon = ["dep:openrust-horizon"]
@@ -42,6 +43,7 @@ openrust-horizon = { path = "../openrust-horizon", optional = true }
 openrust-pulse = { path = "../openrust-pulse", optional = true }
 openrust-telescope = { path = "../openrust-telescope", optional = true }
 openrust-settings = { path = "../openrust-settings", optional = true }
+openrust-passport = { path = "../openrust-passport", optional = true }
 openrust-oidc = { path = "../openrust-oidc", optional = true }
 openrust-sms = { path = "../openrust-sms", optional = true }
 serde = { version = "1.0", features = ["derive"] }

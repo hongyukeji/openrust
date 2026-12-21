@@ -84,7 +84,7 @@ const routeResource = root.dataset.resource!
 const initialResource = ((!routeResource&&tab.startsWith('@page-')) || panels[tab]===routeResource) ? tab : routeResource
 type KeyRoutes={options:string;submit:string}
 type HostMethods={api_tokens?:string;forgot_password?:string;two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
-type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];login_captcha?:boolean;code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }
+type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];login_captcha?:boolean;code_interval?:number;profile_available:boolean;password_update?:string; challenge?: string;host_methods?:HostMethods }
 let csrf = ''
 
 class RequestError extends Error {
@@ -1411,10 +1411,10 @@ function ChangePassword({path,policy,register}:{path:string;policy:PasswordPolic
     </Card>
 }
 
-function AccountMenu({user,passwordPath,items}:{user?:Account;passwordPath?:string;items:MenuItem[]}) {
+function AccountMenu({user,passwordPath,items,showProfile}:{showProfile:boolean;user?:Account;passwordPath?:string;items:MenuItem[]}) {
     const {message}=App.useApp()
     return <Dropdown classNames={{root:'account-menu'}} trigger={['click']} menu={{items:[
-        {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{accountText.personalInfo}</a>},
+        showProfile?{key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{accountText.personalInfo}</a>}:null,
         passwordPath?{key:'password',icon:<LockOutlined/>,label:<a href={pageUrl('@password')}>{accountText.changePassword}</a>}:null,
         ...items.map(item=>({key:`personal:${item.resource}`,icon:item.resource==='@devices'?<DesktopOutlined/>:<Icon name={item.options?.icon??item.resource}/>,label:<a href={item.href??pageUrl(item.resource)} target={item.href?"_blank":undefined} rel={item.href?"noopener noreferrer":undefined}>{item.label}</a>})),
         {key:'preferences',icon:<SettingOutlined/>,label:<a href={pageUrl('@preferences')}>{nav.preferences}</a>},
@@ -1527,7 +1527,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         window.addEventListener('admin-session-ended',ended,{once:true})
         return ()=>window.removeEventListener('admin-session-ended',ended)
     },[session?.allowed])
-    if (session?.allowed) return <Dashboard prefs={prefs} apiTokens={session.host_methods?.api_tokens} factors={session.host_methods?.two_factor} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
+    if (session?.allowed) return <Dashboard prefs={prefs} profileAvailable={session.profile_available} apiTokens={session.host_methods?.api_tokens} factors={session.host_methods?.two_factor} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
     const keyRoutes=session?.host_methods?.passkey
     async function verifyKey(){
         if(!keyRoutes||busy)return
@@ -2668,7 +2668,7 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 
-function Dashboard({prefs,passwordPath,refreshSession,register,factors,apiTokens}:{apiTokens?:string;factors?:FactorRoutes;prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>;register?:HostMethods['register']}) {
+function Dashboard({prefs,passwordPath,refreshSession,register,factors,apiTokens,profileAvailable}:{profileAvailable:boolean;apiTokens?:string;factors?:FactorRoutes;prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>;register?:HostMethods['register']}) {
     const [resource,setResource]=useState<string>(()=>history.state?.adminPage??initialResource)
     const [revision,setRevision]=useState(0)
     const [favorites,setFavorites]=useState<string[]>([])
@@ -2755,7 +2755,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors,apiTokens
         window.addEventListener('online',connected)
         return ()=>window.removeEventListener('online',connected)
     },[menus])
-    useEffect(()=>{fetchAccount()},[])
+    useEffect(()=>{if(profileAvailable)void fetchAccount();else setProfile(undefined)},[profileAvailable])
     function applyMenus(list:Result<MenuItem[]>){
         setMenus(list.data)
         setMenuDepth(list.menu_depth??4)
@@ -2911,7 +2911,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors,apiTokens
                 ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(subgroups??[]).map(title=>({title})), ...(slot&&resource ? [{title:slot.section}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     {user!==undefined&&<Toolbar scope={`${adminHome}.${user}`} current={resource} onFavorites={setFavorites} navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>}
-                    <AccountMenu user={profile} passwordPath={passwordPath} items={accountItems}/>
+                    <AccountMenu showProfile={profileAvailable||!!factors} user={profile} passwordPath={passwordPath} items={accountItems}/>
                 </div>
             </header>
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={forget}/>}</div>}
@@ -2936,7 +2936,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors,apiTokens
                 resource === '@preferences' && user!==undefined ? <Preferences scope={`${adminHome}.${user}`} prefs={{...prefs,layout:override,setLayout,expand:()=>setCollapsed('0')}} primary={primary} siteLayout={siteLayout}/> :
                 resource === '@devices' && passwordPath==='me/password' ? <DeviceList/> :
                 resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === '@profile' ? <><Profile refresh={fetchAccount} metadata={metadata}/>{factors&&<TwoFactor routes={factors} send={request}/>}</> :
+                resource === '@profile' ? <>{profileAvailable?<Profile refresh={fetchAccount} metadata={metadata}/>:!factors&&<Alert type="warning" title={directoryLabels.noAccess}/>}{factors&&<TwoFactor routes={factors} send={request}/>}</> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory avatarUrl={avatarUrl} devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata} managesScopes={managesScopes}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage key={user+'.'+resource} resource={resource} user={user} item={current}/> :

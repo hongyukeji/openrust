@@ -401,10 +401,16 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         } else {
             None
         };
+        let profile = allowed && crate::profile::available(request).await?;
+        let password = if allowed {
+            crate::profile::password_path()?.filter(|path| profile || path != "me/password")
+        } else {
+            None
+        };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
             "host_methods":host,
             "login":login,"login_fields":fields,"login_methods":methods,"code_interval":interval,"login_captcha":captcha,
-            "password_update":if allowed {crate::profile::password_path()?} else {None},
+            "profile_available":profile,"password_update":password,
             "challenge":Url::route("two-factor.login.store",&[],false).ok()});
         Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
             .with_header("cache-control", "private, no-store"))
