@@ -694,6 +694,14 @@ const TREE: Option<openrust_admin::Tree> =
 
 按需使用 `openrust_admin::register_page!` 註冊頁面。授予 `admin.pages.pay-orders.view` 或 `admin.pages.cashier-billing.view` 可存取頁面，相應的 `.submit` 權限用於提交表單。每次表單提交亦會執行應用程式在範圍鉤子內定義的訂單、退款和客戶權限檢查。支付及訂閱回呼繼續使用既有驗簽處理器。
 
+啟用 [Web3](./web3.md) 後，可註冊 `Web3Status<S>`，透過 `Web3Scope` 指定允許探測的具名連線。表單沿用框架的連線管理器核對鏈 ID，結果顯示預期鏈 ID 和探測狀態。
+
+啟用 [gRPC](../digging-deeper/grpc.md) 後，實作 `GrpcScope` 並註冊 `GrpcStatus<S>`。每項 `GrpcCheck` 指定具名客戶端和提供標準健康檢查的服務。請求沿用應用程式的客戶端攔截器和 TLS 設定，頁面回報可服務、無法使用、拒絕授權或逾時狀態。
+
+`VanityStatus` 顯示 `evm:wallet:vanity` 的登記狀態。`TinkerStatus` 顯示 `tinker` 的登記狀態，並可透過 Tinker 既有的 Artisan 介面執行固定的 `inspire` 檢查。交互工具仍透過終端機使用。
+
+按需使用 `openrust_admin::register_page!` 註冊頁面。授予 `admin.pages.<page>.view` 可開啟頁面，授予 `.submit` 可執行檢查。預設頁名為 `web3-status`、`grpc-status`、`evm-wallet-vanity` 和 `tinker-status`。
+
 啟用 Telescope、Activitylog 並設定 `TELESCOPE_ENABLED=true` 後，在稽核頁開啟「例外記錄」。讀取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。關閉收集時清單傳回 `enabled: false`。啟用收集會儲存診斷資訊，請先設定存取控制及清理週期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 依例外群組傳回篩選範圍內的次數、首末時間及最新樣本。`created_from` 和 `created_before` 使用 Unix 秒，包含起點、不含終點。以 `before` 繼續翻頁。`context.module`、`context.request_id` 和 `context.environment` 來自收集時的上下文，缺少時留空。

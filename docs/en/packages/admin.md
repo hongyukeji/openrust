@@ -694,6 +694,14 @@ Use `CashierBilling<S>` with [Cashier](./billing.md) to inspect the subscription
 
 Register both pages with `openrust_admin::register_page!` as needed. Grant `admin.pages.pay-orders.view` or `admin.pages.cashier-billing.view` for access, and the corresponding `.submit` permission to use the form. The application applies its order, refund, and customer policies inside the scope hooks for every form submission. Payment and billing callbacks continue through their existing verified handlers.
 
+For [Web3](./web3.md), register `Web3Status<S>` with a `Web3Scope` that names the configured connections operators may check. The form passes the named connection to the existing manager to verify its chain ID. The result shows the configured ID and check status.
+
+For [gRPC](../digging-deeper/grpc.md), implement `GrpcScope` and register `GrpcStatus<S>`. Each `GrpcCheck` identifies a named client and a service implementing the standard health RPC. The check uses the application's existing client interceptor and TLS configuration. It reports serving, unavailable, authorization, or timeout results.
+
+`VanityStatus` shows the registration status of `evm:wallet:vanity`. `TinkerStatus` shows the registration status of `tinker` and can run the fixed `inspire` check through Tinker's existing Artisan interface. The interactive tools are available from the terminal.
+
+Register the pages with `openrust_admin::register_page!` as needed. Grant `admin.pages.<page>.view` to open a page, and `.submit` to run a check. The default page names are `web3-status`, `grpc-status`, `evm-wallet-vanity`, and `tinker-status`.
+
 With Telescope and Activitylog installed, set `TELESCOPE_ENABLED=true` and open **Exceptions** in the audit log. Reading summaries requires `admin.audit.view` and `admin.exceptions.view`. The list returns `enabled: false` when collection is disabled. Configure access and retention before collecting diagnostics.
 
 `GET /audit/exceptions?module=blog&class=PublishError` groups exceptions by family. Each result includes the count, first and last timestamps, and latest sample in the filtered range. Set `created_from` (inclusive) and `created_before` (exclusive) in Unix seconds. Use `before` to page through results. The module, request ID and environment come from `context.module`, `context.request_id` and `context.environment`. Missing metadata stays blank.

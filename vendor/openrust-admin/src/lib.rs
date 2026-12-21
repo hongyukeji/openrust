@@ -24,6 +24,8 @@ pub use features::runtime::billing::cashier_billing::{
 };
 #[cfg(feature = "pay")]
 pub use features::runtime::billing::pay_orders::{PayOperation, PayOrder, PayOrders, PayScope};
+#[cfg(feature = "grpc")]
+pub use features::runtime::grpc_status::{GrpcCheck, GrpcScope, GrpcStatus};
 #[cfg(any(feature = "search", feature = "scout"))]
 pub use features::runtime::indexes::{IndexMaintenance, SearchIndexes, register_index_maintenance};
 #[cfg(feature = "localization-database")]
@@ -34,10 +36,16 @@ pub use features::runtime::log_events::LogEvents;
 pub use features::runtime::pennant::{FeatureSwitches, PersonalFeatures};
 #[cfg(feature = "reverb")]
 pub use features::runtime::realtime::RealtimeStatus;
+#[cfg(feature = "tinker")]
+pub use features::runtime::runtime_commands::TinkerStatus;
+#[cfg(feature = "evm-wallet-vanity")]
+pub use features::runtime::runtime_commands::VanityStatus;
 #[cfg(any(feature = "opentelemetry", feature = "new-relic"))]
 pub use features::runtime::telemetry::TelemetryStatus;
 #[cfg(feature = "translate")]
 pub use features::runtime::translation_preview::TranslationPreview;
+#[cfg(feature = "web3")]
+pub use features::runtime::web3_status::{Web3Scope, Web3Status};
 #[cfg(any(feature = "webhook-client", feature = "webhook-server"))]
 pub use features::runtime::webhooks::WebhookScope;
 #[cfg(feature = "webhook-client")]

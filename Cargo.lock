@@ -7187,7 +7187,9 @@ dependencies = [
  "openrust-settings",
  "openrust-sms",
  "openrust-telescope",
+ "openrust-tinker",
  "openrust-translate",
+ "openrust-web3",
  "openrust-webhook-client",
  "openrust-webhook-server",
  "regex",
@@ -7196,6 +7198,7 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "tokio",
+ "tonic-health",
  "zip 9.9.0",
 ]
 

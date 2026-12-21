@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R6 网络与命令诊断 {#network-probes}
+
+基线 `f248dfd5d` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。按 [Ethereum JSON-RPC](https://ethereum.org/developers/docs/apis/json-rpc/#eth_chainid)、[gRPC 健康检查协议](https://grpc.io/docs/guides/health-checking/) 和 [Artisan](https://laravel.com/php/docs/13.x/artisan#tinker) 核对。宿主登记具名连接和固定检查。Web3 沿用原连接管理器，gRPC 客户端使用现有拦截器和 TLS 装配，命令检查读取现有的 Artisan 帮助。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_runtime_probes -- --exact named_runtime_probes_use_real_services_and_recheck_access --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 1/1。HTTP 双进程、Artisan 迁移和 Chromium 390。Web3 在独占 Docker Anvil v1.5.1 上核对链 ID 31337，错误链 ID 被识别，响应挂起返回超时，未登记连接返回 404。结果不含 RPC 地址。夹具只查询链 ID，不使用账户或发送交易。
+- 真实 Tonic 服务报告可服务、不可服务、未知服务。带已登记拦截器的客户端通过服务端鉴权，未附授权的客户端被拒绝。后台不披露元数据、上游地址或错误细节。Tinker 读取实际注册命令并执行固定的 `inspire` 探针，其他操作返回 422。EVM 地址工具从核心帮助取得真实登记状态，只有读取入口。撤权后两个已登录会话的探测和工具访问均被拒绝。
+- 默认应用、无适配器的 Admin、四种单开组合和验收包严格 Clippy 通过。全仓格式、严格 Clippy、三语站点与两基址 390、1440 宽浏览器通过。日志 `runtime308a.log`、`runtime308b.log`、`strict308.log`、`docs308.log`。生产 RPC、gRPC TLS 证书配置、交互式控制台和发布环境另验。
+
 ## 2026-12-22 R6 支付和订阅账单 {#billing-operations}
 
 基线 `6505f66af` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。核对 [Laravel Cashier](https://laravel.com/php/docs/billing) 的订阅、账单与业务主体，以及 [Paddle Webhook](https://developer.paddle.com/webhooks/about/how-webhooks-work/) 的事件身份约定。沿用 Pay 的商户管理、整数分及退款编号、Cashier 的投影和命令路径。后台由宿主登记和鉴权，服务端给出商户、原单、预期金额、已批准退款及计费主体。Cashier 的单账单读取同时按渠道账户和业务主体限定，读已提交写库；本批无新表及迁移。
@@ -3562,12 +3570,12 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.36 | webhook-server 后台接入 | 功能通过 | [端点修订、失败复核、独立调度派发和 Worker](#webhook-operations)。 |
 | ADM-ADAPTER.37 | pay 后台接入 | 功能通过 | [商户、订单对账、预授权退款与金额核对](#billing-operations)。 |
 | ADM-ADAPTER.38 | cashier 后台接入 | 功能通过 | [计费账户、订阅同步、账单归属及回调去重](#billing-operations)。 |
-| ADM-ADAPTER.39 | web3 后台接入 | 待验 | 待验 X 诊断 T06、M08、查看网络、服务及工具可用性。私钥、助记词和离线密钥生成不进入后台 |
-| ADM-ADAPTER.40 | evm-wallet-vanity 后台接入 | 待验 | 待验 X 诊断 T06、M08、查看网络、服务及工具可用性。私钥、助记词和离线密钥生成不进入后台 |
-| ADM-ADAPTER.41 | grpc 后台接入 | 待验 | 待验 D＋X T03～T05，宏由框架复用、检查已登记服务、契约与鉴权。测试受控端点，不能绕开正常中间件 |
+| ADM-ADAPTER.39 | web3 后台接入 | 功能通过 | [Docker Anvil、具名连接、链 ID 不符及响应超时](#network-probes)。 |
+| ADM-ADAPTER.40 | evm-wallet-vanity 后台接入 | 功能通过 | [EVM 地址工具的真实注册状态及页面权限](#network-probes)。 |
+| ADM-ADAPTER.41 | grpc 后台接入 | 功能通过 | [标准 gRPC 健康 RPC、具名客户端及拦截器鉴权](#network-probes)。 |
 | ADM-ADAPTER.42 | inertia 后台接入 | 待验 | 待验 复用＋诊断 M07、T06、识别视图、渲染和制品模式。验证与宿主前端共存、独立制品深链和资产加载 |
 | ADM-ADAPTER.43 | minijinja 后台接入 | 待验 | 待验 复用＋诊断 M07、T06、识别视图、渲染和制品模式。验证与宿主前端共存、独立制品深链和资产加载 |
-| ADM-ADAPTER.44 | tinker 后台接入 | 待验 | 待验 复用＋诊断 T06、M07、展示启动、包发现、已登记命令和监听关系。只执行授权的固定任务，不开放任意 Shell、SQL 或在线代码执行 |
+| ADM-ADAPTER.44 | tinker 后台接入 | 功能通过 | [Tinker 命令发现、固定探针和跨进程撤权](#network-probes)。 |
 
 ### 横向与发布联验
 

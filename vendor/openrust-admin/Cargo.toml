@@ -22,6 +22,10 @@ localization-database = ["dep:openrust-localization-database"]
 translate = ["dep:openrust-translate"]
 reverb = ["dep:openrust-reverb"]
 chat = []
+grpc = ["openrust/grpc", "dep:tonic-health"]
+evm-wallet-vanity = []
+tinker = ["dep:openrust-tinker"]
+web3 = ["dep:openrust-web3"]
 cashier = ["dep:openrust-cashier"]
 pay = ["dep:openrust-pay"]
 webhook-server = ["dep:openrust-webhook-server"]
@@ -55,6 +59,9 @@ rust_xlsxwriter = { version = "0.106", optional = true }
 zip = { version = "9.1", default-features = false, features = ["deflate"], optional = true }
 clap = "4.6.1"
 openrust-activitylog = { path = "../openrust-activitylog", optional = true }
+tonic-health = { version = "0.14.9", optional = true }
+openrust-tinker = { path = "../openrust-tinker", optional = true }
+openrust-web3 = { path = "../openrust-web3", optional = true }
 openrust-cashier = { path = "../openrust-cashier", optional = true }
 openrust-pay = { path = "../openrust-pay", optional = true }
 openrust-webhook-server = { path = "../openrust-webhook-server", optional = true }

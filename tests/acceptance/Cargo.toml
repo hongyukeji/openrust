@@ -143,6 +143,9 @@ httpdate = "=1.0.3"
 prost = "=0.14.4"
 opentelemetry-proto = { version = "=0.33.1", default-features = false, features = ["gen-tonic-messages", "trace", "metrics", "logs"] }
 tungstenite = "=0.29.0"
+tonic = { version = "=0.14.9", features = ["transport"] }
+tonic-health = "=0.14.9"
+tokio-stream = { version = "=0.1.19", features = ["net"] }
 data-encoding = "=2.11.1"
 sha1 = "=0.11.0"
 toml_edit = "=0.25.19"

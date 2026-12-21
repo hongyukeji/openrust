@@ -7,6 +7,9 @@ pub(crate) mod audit;
 
 #[cfg(any(feature = "pay", feature = "cashier"))]
 pub(crate) mod billing;
+
+#[cfg(feature = "grpc")]
+pub(crate) mod grpc_status;
 pub(crate) mod heartbeat;
 pub(crate) mod history;
 #[cfg(any(feature = "search", feature = "scout"))]
@@ -29,10 +32,14 @@ pub(crate) mod operations;
 pub(crate) mod pennant;
 #[cfg(feature = "reverb")]
 pub(crate) mod realtime;
+#[cfg(any(feature = "tinker", feature = "evm-wallet-vanity"))]
+pub(crate) mod runtime_commands;
 #[cfg(any(feature = "opentelemetry", feature = "new-relic"))]
 pub(crate) mod telemetry;
 #[cfg(feature = "translate")]
 pub(crate) mod translation_preview;
+#[cfg(feature = "web3")]
+pub(crate) mod web3_status;
 #[cfg(any(feature = "webhook-client", feature = "webhook-server"))]
 pub(crate) mod webhooks;
 
