@@ -10,6 +10,7 @@ pub(crate) mod billing;
 
 #[cfg(feature = "grpc")]
 pub(crate) mod grpc_status;
+
 pub(crate) mod heartbeat;
 pub(crate) mod history;
 #[cfg(any(feature = "search", feature = "scout"))]
@@ -32,6 +33,8 @@ pub(crate) mod operations;
 pub(crate) mod pennant;
 #[cfg(feature = "reverb")]
 pub(crate) mod realtime;
+#[cfg(any(feature = "inertia", feature = "minijinja"))]
+pub(crate) mod rendering;
 #[cfg(any(feature = "tinker", feature = "evm-wallet-vanity"))]
 pub(crate) mod runtime_commands;
 #[cfg(any(feature = "opentelemetry", feature = "new-relic"))]

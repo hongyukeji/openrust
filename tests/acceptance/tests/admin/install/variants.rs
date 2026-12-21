@@ -265,3 +265,91 @@ pub(super) fn configure_fortify(root: &Path) {
     )
     .unwrap();
 }
+
+#[test]
+fn rendering_modes() {
+    let _lock = LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let source = source();
+    let _routes = acceptance::HostFile::edit(
+        source.join("routes/web.rs"),
+        &[(
+            "pub fn routes(route: &mut Router) {",
+            r#"
+struct Rendering;
+impl openrust_admin::RenderingScope for Rendering {
+    const INERTIA_ENTRY: Option<&'static str> = Some("resources/js/app.tsx");
+    const JINJA_VIEW: Option<&'static str> = Some("admin-fixture");
+}
+struct InvalidRendering;
+impl openrust_admin::RenderingScope for InvalidRendering {
+    const PATH: &'static str = "invalid-rendering-status";
+    const JINJA_VIEW: Option<&'static str> = Some("admin-fixture-invalid");
+}
+openrust_admin::register_page!(openrust_admin::RenderingStatus<Rendering>);
+openrust_admin::register_page!(openrust_admin::RenderingStatus<InvalidRendering>);
+pub fn routes(route: &mut Router) {
+    route.get("/rendering-fixture", async || {
+        use openrust::{http::HttpError, support::facades::View, view::ViewData};
+        View::make("admin-fixture", ViewData::new())
+            .map_err(|_| -> HttpError { openrust::abort(500).into() })
+    });"#,
+        )],
+    );
+    let binary = build(&source, &["admin", "standalone"]);
+    for inertia in [false, true] {
+        let temp = Scratch::new("admin-rendering");
+        let host = Host::new(
+            &temp,
+            &binary,
+            Mode {
+                inertia,
+                ..Mode::default()
+            },
+        );
+        host.install();
+        let views = host.root.join("resources/views");
+        fs::create_dir_all(&views).unwrap();
+        fs::write(
+            views.join("admin-fixture.html"),
+            "<strong>{{ 18 + 24 }}</strong>",
+        )
+        .unwrap();
+        fs::write(
+            views.join("admin-fixture-invalid.html"),
+            "{% if %}<strong>incomplete fixture</strong>",
+        )
+        .unwrap();
+        let server = Server::start(&host);
+        let mut client = Client::new(&host);
+        client.assets();
+        assert_eq!(
+            client.raw("GET", "/rendering-fixture", &[200], Null, ""),
+            b"<strong>42</strong>"
+        );
+        login::authenticate(&mut client, false).unwrap();
+        let rendering = client.get("schemas/rendering-status").to_string();
+        for expected in [
+            "Inertia",
+            "MiniJinja",
+            "渲染成功",
+            if inertia {
+                "可解析构建入口"
+            } else {
+                "构建入口不可用"
+            },
+        ] {
+            assert!(rendering.contains(expected), "{rendering}");
+        }
+        let invalid = client.get("schemas/invalid-rendering-status").to_string();
+        assert!(invalid.contains("渲染失败"));
+        assert!(!invalid.contains("incomplete fixture"));
+        let mut browser = Command::new("node");
+        browser
+            .current_dir(&source)
+            .arg("tests/admin/rendering.mjs")
+            .arg(&host.base)
+            .arg(inertia.to_string());
+        assert!(run(&mut browser, 45).success());
+        server.shutdown();
+    }
+}

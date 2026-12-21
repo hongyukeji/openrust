@@ -1352,6 +1352,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 逐项执行关闭、启用、未配置、仅授权、撤权和停用重装。按[框架接入矩阵](admin-product.md#framework-coverage)核对具体读写与隔离。无第三方凭据时只使用协议夹具，记录真实服务未验范围。
 
+[视图与前端资源](../audits/admin.md#rendering-modes)复用视图及 Vite 装配，验证 Blade、Inertia 和 MiniJinja 与独立后台制品共存。
+
 [网络与命令诊断](../audits/admin.md#network-probes)复用具名 RPC、gRPC 健康协议和现有 Artisan 命令注册，后台只调用宿主登记的检查。
 
 [支付和订阅账单](../audits/admin.md#billing-operations)由宿主核对订单、退款及计费主体，后台复用 Pay 网关和 Cashier 的账单投影及同步。
@@ -1431,8 +1433,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-ADAPTER.39 | web3 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/web3_status.rs` | 站长 |
 | ADM-ADAPTER.40 | evm-wallet-vanity 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/runtime_commands.rs` | 站长 |
 | ADM-ADAPTER.41 | grpc 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/grpc_status.rs` | 站长 |
-| ADM-ADAPTER.42 | inertia 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
-| ADM-ADAPTER.43 | minijinja 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
+| ADM-ADAPTER.42 | inertia 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/rendering.rs` | 站长 |
+| ADM-ADAPTER.43 | minijinja 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/rendering.rs` | 站长 |
 | ADM-ADAPTER.44 | tinker 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/runtime_commands.rs` | 站长 |
 
 ### 横向与发布联验

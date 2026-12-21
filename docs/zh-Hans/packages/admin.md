@@ -702,6 +702,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 按需使用 `openrust_admin::register_page!` 注册页面。授予 `admin.pages.<page>.view` 可打开页面，授予 `.submit` 可执行检查。默认页名为 `web3-status`、`grpc-status`、`evm-wallet-vanity` 和 `tinker-status`。
 
+编译 [Inertia](../getting-started/frontend.md) 或 [MiniJinja](../the-basics/views.md#jinja-route-links) 后，可注册 `RenderingStatus<S>` 查看前端资源和视图状态。`RenderingScope::INERTIA_ENTRY` 指向应用的 Vite 入口，`RenderingScope::JINJA_VIEW` 指向接受空视图数据的专用诊断模板。页面显示默认首页和 SSR 配置、Vite 入口解析及模板渲染结果。页面仅展示渲染状态，模板输出仍由应用自己的视图提供。
+
+授权 `admin.pages.rendering-status.view` 后可查看页面。Admin 随包提供的资源可与宿主前端同时使用。部署独立制品并启用 Inertia 首页时，随制品提供应用的 Vite 产物及 Inertia 根视图。
+
 启用 Telescope、Activitylog 并配置 `TELESCOPE_ENABLED=true` 后，在审计页打开「异常日志」。读取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。关闭采集时列表返回 `enabled: false`。开启采集会存储诊断信息，请先配置访问控制和清理周期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 按异常族分组，返回筛选范围内的次数、首末时间及最新样本。`created_from` 和 `created_before` 使用 Unix 秒，含起点、不含终点。用 `before` 继续翻页。`context.module`、`context.request_id` 和 `context.environment` 来自采集上下文，缺失时留空。

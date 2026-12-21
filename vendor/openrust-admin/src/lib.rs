@@ -36,6 +36,8 @@ pub use features::runtime::log_events::LogEvents;
 pub use features::runtime::pennant::{FeatureSwitches, PersonalFeatures};
 #[cfg(feature = "reverb")]
 pub use features::runtime::realtime::RealtimeStatus;
+#[cfg(any(feature = "inertia", feature = "minijinja"))]
+pub use features::runtime::rendering::{RenderingScope, RenderingStatus};
 #[cfg(feature = "tinker")]
 pub use features::runtime::runtime_commands::TinkerStatus;
 #[cfg(feature = "evm-wallet-vanity")]

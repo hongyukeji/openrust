@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R6 视图和前端资源共存 {#rendering-modes}
+
+基线 `ea96939f3` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。按固定 Laravel Rust v0.3.0 的视图与 Vite 装配核对前端边界。显式登记的 `RenderingStatus<S>` 复用框架的 Vite 与视图入口，两种模板功能独立编译，默认应用可继续使用 Blade。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_install -- --exact variants::rendering_modes --nocapture` 退出 0，1/1。实际 Artisan 迁移及授予后台权限后，搬迁独立制品，再分别启动 Blade 首页与 Inertia 首页。Chromium 在 390、1440 宽度访问首页，登录到独立后台，检查嵌入的 JS、CSS、深链及刷新。开启 Inertia 时实际收到 Welcome 的 X-Inertia 响应，浏览器加载现有 Vite 构建入口。宿主运行路径无 Node。MiniJinja 的专用模板实际输出 42，错误模板返回渲染失败，后台不返回模板内容或原始错误。证据见 `render309b.log`。
+- 默认无两种适配器、分别单开及同时启用的 Admin 检查通过。验收目标严格 Clippy、最终源码全仓格式与严格 Clippy 通过。Blade 和 Inertia 各自通过 npm 类型检查和构建，三语 VitePress 站点在根和 `/docs/` 基址实测桌面及窄屏模块文档。见 `render309c.log`、`final309.log`、`frontend309b.log`、`frontend309c.log`、`docs309.log`。
+- 本批渲染夹具用 SQLite。浏览器为本机 Chromium，Inertia SSR 只核对配置展示。实际 SSR Node 进程、其他浏览器、实体移动设备及正式发布矩阵仍随 R7。
+
 ## 2026-12-22 R6 网络与命令诊断 {#network-probes}
 
 基线 `f248dfd5d` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。按 [Ethereum JSON-RPC](https://ethereum.org/developers/docs/apis/json-rpc/#eth_chainid)、[gRPC 健康检查协议](https://grpc.io/docs/guides/health-checking/) 和 [Artisan](https://laravel.com/php/docs/13.x/artisan#tinker) 核对。宿主登记具名连接和固定检查。Web3 沿用原连接管理器，gRPC 客户端使用现有拦截器和 TLS 装配，命令检查读取现有的 Artisan 帮助。
@@ -3573,8 +3581,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.39 | web3 后台接入 | 功能通过 | [Docker Anvil、具名连接、链 ID 不符及响应超时](#network-probes)。 |
 | ADM-ADAPTER.40 | evm-wallet-vanity 后台接入 | 功能通过 | [EVM 地址工具的真实注册状态及页面权限](#network-probes)。 |
 | ADM-ADAPTER.41 | grpc 后台接入 | 功能通过 | [标准 gRPC 健康 RPC、具名客户端及拦截器鉴权](#network-probes)。 |
-| ADM-ADAPTER.42 | inertia 后台接入 | 待验 | 待验 复用＋诊断 M07、T06、识别视图、渲染和制品模式。验证与宿主前端共存、独立制品深链和资产加载 |
-| ADM-ADAPTER.43 | minijinja 后台接入 | 待验 | 待验 复用＋诊断 M07、T06、识别视图、渲染和制品模式。验证与宿主前端共存、独立制品深链和资产加载 |
+| ADM-ADAPTER.42 | inertia 后台接入 | 功能通过 | [Blade 与 Inertia 站点、真实构建资产、独立制品深链](#rendering-modes)。 |
+| ADM-ADAPTER.43 | minijinja 后台接入 | 功能通过 | [MiniJinja 正常输出、错误模板、独立制品深链](#rendering-modes)。 |
 | ADM-ADAPTER.44 | tinker 后台接入 | 功能通过 | [Tinker 命令发现、固定探针和跨进程撤权](#network-probes)。 |
 
 ### 横向与发布联验
