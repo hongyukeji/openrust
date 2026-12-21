@@ -33,6 +33,7 @@ pub struct DatabaseLoader {
     connection: Connection,
     table: String,
     max_rows: u64,
+    primary: bool,
     fallback: Option<Arc<dyn Loader>>,
 }
 
@@ -43,8 +44,15 @@ impl DatabaseLoader {
             connection,
             table: "language_lines".into(),
             max_rows: 10_000,
+            primary: false,
             fallback: None,
         }
+    }
+
+    /// 从写连接读取，适用于编辑后需要立即看到结果的请求。
+    pub fn use_write_connection(mut self) -> Self {
+        self.primary = true;
+        self
     }
 
     /// Selects an unqualified table name; this does not create or migrate the table.
@@ -107,15 +115,18 @@ impl Loader for DatabaseLoader {
                     None => Ok(Lines::new()),
                 };
             }
-            let rows = self
-                .connection
-                .table(&self.table)
-                .select(["group", "key", "text"])
-                .r#where("group", "=", group)
-                .limit(self.max_rows + 1)
-                .get_rows()
-                .await
-                .map_err(source)?;
+            let query = self.connection.table(&self.table);
+            let rows = if self.primary {
+                query.use_write_connection()
+            } else {
+                query
+            }
+            .select(["group", "key", "text"])
+            .r#where("group", "=", group)
+            .limit(self.max_rows + 1)
+            .get_rows()
+            .await
+            .map_err(source)?;
             if u64::try_from(rows.len()).unwrap_or(u64::MAX) > self.max_rows {
                 return Err(invalid("Translation group exceeds its row limit"));
             }

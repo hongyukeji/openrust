@@ -164,6 +164,8 @@ mod configured;
 mod devices;
 #[path = "admin/databases/dynamodb.rs"]
 mod dynamodb;
+#[path = "admin/databases/language_lines.rs"]
+mod language_lines;
 #[path = "admin/databases/maintenance.rs"]
 mod maintenance;
 #[path = "admin/media.rs"]

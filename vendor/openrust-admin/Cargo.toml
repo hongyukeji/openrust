@@ -18,6 +18,8 @@ activitylog = ["dep:openrust-activitylog"]
 settings = ["dep:openrust-settings"]
 oidc = ["dep:openrust-oidc"]
 passport = ["dep:openrust-passport"]
+localization-database = ["dep:openrust-localization-database"]
+translate = ["dep:openrust-translate"]
 pennant = ["dep:openrust-pennant"]
 sms = ["dep:openrust-sms"]
 sanctum = ["openrust/sanctum"]
@@ -45,6 +47,8 @@ openrust-pulse = { path = "../openrust-pulse", optional = true }
 openrust-telescope = { path = "../openrust-telescope", optional = true }
 openrust-settings = { path = "../openrust-settings", optional = true }
 openrust-passport = { path = "../openrust-passport", optional = true }
+openrust-localization-database = { path = "../openrust-localization-database", optional = true }
+openrust-translate = { path = "../openrust-translate", optional = true }
 openrust-pennant = { path = "../openrust-pennant", optional = true }
 openrust-oidc = { path = "../openrust-oidc", optional = true }
 openrust-sms = { path = "../openrust-sms", optional = true }

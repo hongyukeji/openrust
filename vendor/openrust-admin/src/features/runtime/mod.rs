@@ -4,11 +4,15 @@ pub(crate) mod heartbeat;
 pub(crate) mod history;
 pub(crate) mod inspection;
 pub(crate) mod jobs;
+#[cfg(feature = "localization-database")]
+pub(crate) mod language_lines;
 #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
 pub(crate) mod monitoring;
 pub(crate) mod operations;
 #[cfg(feature = "pennant")]
 pub(crate) mod pennant;
+#[cfg(feature = "translate")]
+pub(crate) mod translation_preview;
 
 /// 从请求读取 UTC 秒数，统一转成毫秒边界。
 fn time_bound(

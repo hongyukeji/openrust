@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 应用译文及翻译预览 {#translation-management}
+
+基线 `2bc6da4e8` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离宿主 `target/tmp/admin-relations/host296`。复用 [Spatie 数据库翻译来源](https://github.com/spatie/laravel-translation-loader)对应的本仓词条表、框架 Localizer 和 Translate 扩展。读请求重新装载小型语言组，数据库覆盖从主连接读取，沿用文件和语言回退。编辑限于宿主登记且预置的词条，更新在行锁内核对当前译文。预览拥有独立权限且只把明确提交的原文交给默认翻译服务。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client,admin-excel --test admin_databases -- language_lines::publish_and_preview --exact --nocapture`。分别在隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 执行。Artisan 实际迁移语言表并为测试用户赋权，启动两个 HTTP 进程。法语优先走语言协商，西语缺失时回退，发布后另一进程立即读到结果，保留同一行的另一语言，恢复后文件值重新生效。伪造语言返回 422，陈旧编辑 409，撤权 403。三库均 1/1，见 `lang297a.log`、`lang297mysql.log` 和 `lang297postgres.log`。
+- 同一三库回归中，未配置翻译服务返回 503，无效语言返回 422，撤权返回 403。Chromium 390 宽先取待校对译文，再人工发布与恢复，两进程读取及表行数均对照。翻译使用本地替身。生产服务计费、跨主机部署延迟、正式发布和用户现场验收待单独核对。
+- 默认及单开 `localization-database`、`translate` 的依赖树均无 Admin，`admin-api` 下启用相应后台适配。全功能 Admin 检查、验收包严格 Clippy、全仓格式和严格 Clippy 通过。三语文档内容、站点构建、根路径和 /docs/ 下的 390、1440 宽模块页均通过。见 `recheck297.log`、`tree297*.log`、`nested297.log`、`strict297.log`、`docs297.log`。
+
 ## 2026-12-21 R6 站点开关及个人试用 {#personal-switches}
 
 基线 `a0f8dc3c7` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Pennant 作用域](https://laravel.com/docs/13.x/pennant)与[按作用域管理特性](https://github.com/laravel/pennant/blob/1.x/src/PendingScopedFeatureInteraction.php)，复用本仓 Feature 与 Settings，个人试用与站点策略分开。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client,admin-excel` 加下面的目标。每个目标单独使用 SQLite、MySQL 8.4.13、PostgreSQL 18.7，后两者分别用 scripts/fixtures 的临时库。三库各两项退出 0。
@@ -3447,8 +3455,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.10 | avif 后台接入 | 功能通过 | [AVIF 开关、下载和浏览器解码](#storage-cache)。 |
 | ADM-ADAPTER.11 | settings 后台接入 | 功能通过 | [站点设置影响预览、应用与恢复](#personal-switches)。 |
 | ADM-ADAPTER.12 | pennant 后台接入 | 功能通过 | [按本人模型试用和恢复布尔特性](#personal-switches)。 |
-| ADM-ADAPTER.13 | localization-database 后台接入 | 待验 | 待验 D＋X P06、S02、T06、语言协商、缺失译文、应用覆盖、翻译与回退。更新后验证缓存失效 |
-| ADM-ADAPTER.14 | translate 后台接入 | 待验 | 待验 D＋X P06、S02、T06、语言协商、缺失译文、应用覆盖、翻译与回退。更新后验证缓存失效 |
+| ADM-ADAPTER.13 | localization-database 后台接入 | 功能通过 | [语言协商、跨进程覆盖与恢复](#translation-management)。 |
+| ADM-ADAPTER.14 | translate 后台接入 | 功能通过 | [本地翻译驱动、预览及人工发布](#translation-management)。 |
 | ADM-ADAPTER.15 | sms 后台接入 | 待验 | 待验 D＋X S05、S10～S14、P07、渠道测试、模板、投递状态、失败重试与去重。无外部凭据可使用站内渠道 |
 | ADM-ADAPTER.16 | ses 后台接入 | 待验 | 待验 D＋X S05、S10～S14、P07、渠道测试、模板、投递状态、失败重试与去重。无外部凭据可使用站内渠道 |
 | ADM-ADAPTER.17 | sesv2 后台接入 | 待验 | 待验 D＋X S05、S10～S14、P07、渠道测试、模板、投递状态、失败重试与去重。无外部凭据可使用站内渠道 |

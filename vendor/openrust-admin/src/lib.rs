@@ -12,8 +12,12 @@ pub use categories::Categories;
 use console::openapi;
 #[cfg(feature = "passport")]
 pub use features::access::passport::PassportClients;
+#[cfg(feature = "localization-database")]
+pub use features::runtime::language_lines::{EditableMessages, LanguageLines};
 #[cfg(feature = "pennant")]
 pub use features::runtime::pennant::{FeatureSwitches, PersonalFeatures};
+#[cfg(feature = "translate")]
+pub use features::runtime::translation_preview::TranslationPreview;
 use features::{access::*, runtime::*, system::*};
 pub use features::{
     access::{organization, security},

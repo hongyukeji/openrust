@@ -1528,6 +1528,14 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 自訂[設定群組](#settings)時，在 `SettingsPage` 實作中用 `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` 選擇已登記的可寫入布林欄位。同時宣告 `RESETTABLE = true` 並用 `PARAMETER_SCOPE` 說明影響範圍。重複、未登記或非布林欄位會導致註冊失敗。業務程式仍需讀取該設定決定行為。
 
+### 編輯應用程式譯文 {#language-lines}
+
+啟用 `admin-api` 和 `localization-database` 後，先發佈並執行[語言資料表遷移](../digging-deeper/localization.md#database-translation-loader)。為少量純文字詞條實作 `openrust_admin::EditableMessages`，登記語言群組、可編輯的鍵及正規化語言標籤。在 `language_lines` 中為每個可編輯鍵準備一列，內容為現有的語言對應或空 JSON 物件。使用 `openrust_admin::register_page!` 註冊 `LanguageLines<YourMessages>`。需要即時生效的請求處理函式呼叫一次 `LanguageLines::<YourMessages>::load(&locale).await?`，再從傳回的翻譯器讀取詞條。翻譯器讀取寫入連線，保留應用程式的檔案資源與語言遞補規則。
+
+具備 `admin.pages.language-lines.view` 才能開啟 `/admin/language-lines`，發佈或還原還需要 `admin.pages.language-lines.submit`。選擇詞條和語言，填入目前已有的資料庫覆寫譯文，提交校對後的譯文，或還原檔案及語言遞補。遇到衝突時請重新整理後再編輯。同一列中其他語言的內容維持原值。
+
+啟用 `translate` 後，可使用相同巨集註冊 `openrust_admin::TranslationPreview`。存取 `/admin/translation-preview` 需要 `admin.pages.translation-preview.view`，提交需要 `admin.pages.translation-preview.submit`。表單會將原文交給應用程式[設定的預設翻譯服務](./translate.md)，可能產生費用。只提交公開文字，校對譯文後再到譯文編輯頁發佈。
+
 ### 按帳號試用功能 {#personal-features}
 
 站台設定中的開關影響整個設定範圍。若要讓成員只為自己試用已授權的功能，可在啟用 `admin` 或 `admin-api` 後註冊個人試用頁。先在應用程式 Provider 的 `boot` 中用 `openrust_pennant::Feature::define_value("article-preview", serde_json::json!(false))?;` 定義布林特性。僅列出可由本人控制的選項，請勿放入計費或授權規則。

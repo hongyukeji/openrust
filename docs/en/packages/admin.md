@@ -1547,6 +1547,14 @@ Select a group in `/admin/settings?tab=features` to review scope, current values
 
 For a custom [settings group](#settings), add `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` to its `SettingsPage` implementation. Select registered writable booleans, set `RESETTABLE = true` and describe the scope in `PARAMETER_SCOPE`. Duplicate, undeclared or non-boolean keys fail registration. Your application must read the setting to apply it.
 
+### Application translations {#language-lines}
+
+With `admin-api` and `localization-database`, publish and run the [language table migration](../digging-deeper/localization.md#database-translation-loader). For a small group of plain-text messages, implement `openrust_admin::EditableMessages` with a group, editable keys, and canonical language tags. Seed one `language_lines` row for each editable key with its existing locale map or an empty JSON object. Register `LanguageLines<YourMessages>` with `openrust_admin::register_page!`. Request handlers that need these live values call `LanguageLines::<YourMessages>::load(&locale).await?` once and read from the returned localizer. The loader reads from the primary connection and keeps the application's file and language fallback.
+
+Open `/admin/language-lines` with `admin.pages.language-lines.view`. Publishing or restoring a value also requires `admin.pages.language-lines.submit`. Select the key and language, enter the currently stored override if present, and submit the corrected text or restore the file and fallback lookup. Refresh on a conflict before applying an edit. Other languages in the same row keep their values.
+
+Enable `translate` to register `openrust_admin::TranslationPreview` with the same page macro. Use `/admin/translation-preview` with `admin.pages.translation-preview.view` and `admin.pages.translation-preview.submit`. The form sends the supplied text to the application's [configured default translation service](./translate.md), which may incur charges. Review the result before publishing it through the language editor. Use public text only.
+
 ### Try a feature on your own account {#personal-features}
 
 A settings switch affects its entire configuration scope. To let members try an authorized feature on their own account, enable `admin` or `admin-api` and register a personal trial page. First define a Boolean flag with `openrust_pennant::Feature::define_value("article-preview", serde_json::json!(false))?;` in the application provider’s `boot` method. List only options that members can control themselves. Keep billing and authorization rules out of this list.

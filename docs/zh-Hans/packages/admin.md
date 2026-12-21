@@ -1528,6 +1528,14 @@ Worker 记录成功或失败后，提交人离开页面仍可从消息中心查�
 
 自定义 [设置组](#settings) 时，在 `SettingsPage` 实现中用 `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` 选择已登记的可写布尔字段。同时声明 `RESETTABLE = true` 并用 `PARAMETER_SCOPE` 说明影响范围。重复、未登记或非布尔字段会导致注册失败。业务代码仍需读取该设置决定行为。
 
+### 编辑应用译文 {#language-lines}
+
+启用 `admin-api` 和 `localization-database` 后，先发布并执行[语言表迁移](../digging-deeper/localization.md#database-translation-loader)。为少量纯文本词条实现 `openrust_admin::EditableMessages`，登记语言组、可编辑的键和规范化语言标签。在 `language_lines` 中为每个可编辑键准备一行，内容为现有语言映射或空 JSON 对象。用 `openrust_admin::register_page!` 注册 `LanguageLines<YourMessages>`。需要即时生效的请求处理器调用一次 `LanguageLines::<YourMessages>::load(&locale).await?`，再从返回的译器读取词条。译器读取写连接，保留应用的文件资源和语言回退。
+
+具备 `admin.pages.language-lines.view` 才能打开 `/admin/language-lines`，发布或恢复还需 `admin.pages.language-lines.submit`。选中词条和语言，填入当前已有的数据库覆盖，提交校对后的译文，或恢复文件及回退逻辑。冲突时刷新后再编辑。同一行中其他语言的内容保持原值。
+
+启用 `translate` 后，可用相同宏注册 `openrust_admin::TranslationPreview`。访问 `/admin/translation-preview` 需要 `admin.pages.translation-preview.view`，提交需要 `admin.pages.translation-preview.submit`。表单将原文交给应用[配置的默认翻译服务](./translate.md)，可能产生费用。仅提交公开文本，校对译文后再到译文编辑页发布。
+
 ### 按账号试用功能 {#personal-features}
 
 站点设置中的开关影响整个配置作用域。若要让成员只为自己试用已授权的功能，可在启用 `admin` 或 `admin-api` 后注册个人试用页。先在应用 Provider 的 `boot` 中用 `openrust_pennant::Feature::define_value("article-preview", serde_json::json!(false))?;` 定义布尔特性。仅列出可由本人控制的选项，不要放入计费或授权规则。
