@@ -1043,9 +1043,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S04.01 | 本地盘读写检测 | P1 | 待验 | S04 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/uploads.rs` | 站长 |
-| ADM-S04.02 | S3配置与凭据遮罩 | P1 | 待验 | S04 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/uploads.rs` | 站长 |
-| ADM-S04.03 | 切盘失败保留历史读取 | P1 | 待验 | S04 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/uploads.rs` | 站长 |
+| ADM-S04.01 | 本地盘读写检测 | P1 | 功能通过 | S04 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/uploads.rs` | 站长 |
+| ADM-S04.02 | S3配置与凭据遮罩 | P1 | 功能通过 | S04 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/uploads.rs` | 站长 |
+| ADM-S04.03 | 切盘失败保留历史读取 | P1 | 功能通过 | S04 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/uploads.rs` | 站长 |
 
 ### S05 06.01 · 邮件与短信 {#adm-s05-01}
 
@@ -1053,9 +1053,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S05.01 | 邮件试发与限流 | P1 | 待验 | S05 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/mail.rs` | 站长 |
-| ADM-S05.02 | 短信试发与限流 | P1 | 待验 | S05 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/sms.rs` | 站长 |
-| ADM-S05.03 | 渠道启停和密钥保护 | P1 | 待验 | S05 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/sms.rs` | 站长 |
+| ADM-S05.01 | 邮件试发与限流 | P1 | 功能通过 | S05 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/mail.rs` | 站长 |
+| ADM-S05.02 | 短信试发与限流 | P1 | 功能通过 | S05 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/sms.rs` | 站长 |
+| ADM-S05.03 | 渠道启停和密钥保护 | P1 | 功能通过 | S05 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/sms.rs`、`features/system/mail.rs` | 站长 |
 
 ### S06 06.01 · 参数配置 {#adm-s06-01}
 

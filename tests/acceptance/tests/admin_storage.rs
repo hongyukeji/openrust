@@ -69,6 +69,21 @@ fn media() {
         let mut offline = Session::login(&third, "admin");
         let baseline = admin.call("GET", SETTINGS, Value::Null, 200)["values"].take();
         assert_eq!(baseline["disk"], "local");
+        // 仅测试草稿，不能改变生效配置。用常规文件占住候选目录，模拟写入失败。
+        let local = root.join("storage/app/private/admin/checks");
+        let test_path = format!("{SETTINGS}/test");
+        let probe = json!({"original":baseline,"values":{"directory":"checks"}});
+        admin.call("POST", &test_path, probe.clone(), 204);
+        assert!(std::fs::read_dir(&local).unwrap().next().is_none());
+        std::fs::remove_dir(&local).unwrap();
+        std::fs::write(&local, "existing").unwrap();
+        admin.call("POST", &test_path, probe.clone(), 503);
+        admin.call("PATCH", SETTINGS, probe, 503);
+        assert_eq!(std::fs::read_to_string(&local).unwrap(), "existing");
+        assert_eq!(
+            peer.call("GET", SETTINGS, Value::Null, 200)["values"],
+            baseline
+        );
         let original = upload(&peer, &png);
         rollback(true);
         assert!(

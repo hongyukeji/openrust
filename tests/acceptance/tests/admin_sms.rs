@@ -1,4 +1,4 @@
-//! 后台短信设置的双节点一致性、限流、试发和审计脱敏。所有出站仅访问回环夹具。
+//! 后台邮件与短信设置的双节点一致性、限流、试发和审计脱敏。所有出站仅访问回环夹具。
 #[path = "../../support/redis_service.rs"]
 pub mod cache;
 #[path = "../../support/database_session.rs"]
@@ -7,6 +7,8 @@ pub mod db;
 pub mod fixture;
 #[path = "../../support/live_http.rs"]
 pub mod http;
+#[path = "admin/mail.rs"]
+mod mail;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
 #[path = "admin/session.rs"]

@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 存储切换与消息试发 {#channels-r5}
+
+基线 `9aa452d5d` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-S04.01～03。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_storage -- --test-threads=1 --nocapture`，3/3 退出 0（含两项隔离保护，`storage254.log`）。SQLite、私有 SeaweedFS 与三个真实 HTTP 进程。站长对未保存目录做本地写入、读回和删除，确认没有探测文件。随后用已有普通文件占住同名目录，预检和保存均 503，文件内容、另一个进程所见配置不变。验证 S3 缺桶拒绝、匿名读取 403、切盘读回、回滚保护、引用与清理重试。密钥、桶和端点仅由宿主配置，检查设置、媒体、策略和审计响应均未泄漏。
+- ADM-S05.01～03。将上述目标换为 `--test admin_sms`，首次撤权检查被已触发的每分钟 3 次限制先拒绝（`mail254.log`）。保留同缓存节点 429，另起独立缓存节点检查 403。重跑 4/4 退出 0（含两项隔离保护，`mail254b.log`）。真实 SMTP 客户端连接回环夹具，核对信封和主题，只能试发给本人。禁用和旧修订 409，传收件人 422，非法宿主 URL 503，最终 250 对应 204、550 对应 502。未回显私有错误或地址，关闭后跨节点读回。Telnyx 本地协议夹具复验成功、失败、限流、重复号码拒绝和撤权。文件、数据库及独立 Redis 缓存分别验证登录依赖与渠道并发互斥。
+- 独立验收包格式和严格 Clippy（`nested-merged254.log`）、全仓 `--final-checks`（`strict254.log`）退出 0。沿用[开发文档](../../../docs/zh-Hans/packages/admin.md#media-disks)的宿主配置边界。未调用商业 S3、真实邮件和短信服务，未重跑外部网络、真实凭据或收件箱到达率。
+
 ## 2026-12-21 R5 登录策略、维护与参数 {#security-r5}
 
 基线 `d245bf76f` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -2869,17 +2877,17 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S04.01 | 本地盘读写检测 | 待验 | 待核对实现和运行证据。 |
-| ADM-S04.02 | S3配置与凭据遮罩 | 待验 | 待核对实现和运行证据。 |
-| ADM-S04.03 | 切盘失败保留历史读取 | 待验 | 待核对实现和运行证据。 |
+| ADM-S04.01 | 本地盘读写检测 | 功能通过 | [`9aa452d5d` 实测](#channels-r5) |
+| ADM-S04.02 | S3配置与凭据遮罩 | 功能通过 | [`9aa452d5d` 实测](#channels-r5) |
+| ADM-S04.03 | 切盘失败保留历史读取 | 功能通过 | [`9aa452d5d` 实测](#channels-r5) |
 
 ### [S05 06.01 · 邮件与短信](../plans/admin.md#adm-s05-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S05.01 | 邮件试发与限流 | 待验 | 待核对实现和运行证据。 |
-| ADM-S05.02 | 短信试发与限流 | 待验 | 待核对实现和运行证据。 |
-| ADM-S05.03 | 渠道启停和密钥保护 | 待验 | 待核对实现和运行证据。 |
+| ADM-S05.01 | 邮件试发与限流 | 功能通过 | [`9aa452d5d` 实测](#channels-r5) |
+| ADM-S05.02 | 短信试发与限流 | 功能通过 | [`9aa452d5d` 实测](#channels-r5) |
+| ADM-S05.03 | 渠道启停和密钥保护 | 功能通过 | [`9aa452d5d` 实测](#channels-r5) |
 
 ### [S06 06.01 · 参数配置](../plans/admin.md#adm-s06-01)
 
