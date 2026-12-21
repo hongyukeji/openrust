@@ -242,3 +242,6 @@ mod topology;
 
 #[path = "webhook_protocol/send/mod.rs"]
 mod send;
+
+#[path = "webhook_protocol/routes/mod.rs"]
+mod routes;

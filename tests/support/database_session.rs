@@ -148,6 +148,11 @@ impl Database {
         if matches!(
             sql,
             "CREATE TABLE article_index(article_id BIGINT PRIMARY KEY)"
+                | "CREATE TABLE fixture_cleanup_entries (id INTEGER PRIMARY KEY, eligible INTEGER NOT NULL, deleted_at VARCHAR(40))"
+                | "CREATE TABLE fixture_mass_entries (id INTEGER PRIMARY KEY, eligible INTEGER NOT NULL, kind INTEGER NOT NULL, visible INTEGER NOT NULL, deleted_at VARCHAR(40))"
+                | "CREATE TABLE fixture_mass_first PARTITION OF fixture_mass_entries FOR VALUES FROM (MINVALUE) TO (6)"
+                | "CREATE TABLE fixture_mass_second PARTITION OF fixture_mass_entries FOR VALUES FROM (6) TO (MAXVALUE)"
+                | "CREATE TABLE fixture_mass_entries (id INTEGER PRIMARY KEY, eligible INTEGER NOT NULL, kind INTEGER NOT NULL, visible INTEGER NOT NULL, deleted_at VARCHAR(40)) PARTITION BY RANGE (id)"
                 | "ALTER TABLE users ADD COLUMN username VARCHAR(64)"
                 | "ALTER TABLE users ADD COLUMN phone VARCHAR(64)"
                 | "CREATE UNIQUE INDEX users_username_index ON users (username)"

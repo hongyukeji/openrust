@@ -587,3 +587,7 @@ TLS 专项使用独立的 Linux 容器，配备 Rust 1.99、OpenSSL 和离线 Ca
 使用三库隔离夹具、Docker Redis 8、支持 IPv6 的回环网卡及支持 `-not_before` 和 `-not_after` 的 OpenSSL。执行 `./scripts/check --workflow webhook-send --source target/tmp/webhook-send/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --features webhook-tls --test webhook_protocol -- send:: --test-threads=1 --nocapture`。如只验证单个后端，将过滤参数改为 `send::sqlite`、`send::mysql` 或 `send::postgres`。TLS 用例仅使用自建临时证书和本地代理，不修改本机信任设置。
 
 默认运行所选构建包含的全部场景。定位问题时用 `TEST_WEBHOOK_SEND` 选 `core`、`history`、`key_expiry`、`key_bindings`、`retention`、`diagnostics`、`fanout`、`concurrency`、`concurrency_redis`、`limits`、`endpoints`、`replay`、`schedule`、`schedule_redis` 或 `tls`。完整验收启用 `webhook-tls`，取消场景过滤。
+
+## Webhook 入站
+
+在隔离源码运行 `./scripts/check --workflow webhook-routes --source target/tmp/webhook-routes/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test webhook_protocol --features webhook-tls -- routes:: --test-threads=1`。三库使用独立进程验证 HTTP、Artisan、Worker、签名审计、附件事务、处理租约、数据库派发恢复和人工重放。另设置 `WEBHOOK_ROUTES_SUITE=recovery` 重跑 Redis 8 派发恢复。仅查单提示设置 `WEBHOOK_HINTS_ONLY=1`，仅模型批量清理设置 `WEBHOOK_ROUTES_SUITE=mass-pruning`。各模式使用各自的全新临时库。

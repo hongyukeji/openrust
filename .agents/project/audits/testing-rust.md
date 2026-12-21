@@ -605,3 +605,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - [send](../../../tests/acceptance/tests/webhook_protocol/send/mod.rs) 接替 `tests/webhooks/send_acceptance.py`。对照基于 `28f7967ca`，仅在隔离副本修正数据库锁检查。原脚本将 Unix 毫秒当作秒，并把自动清理器的一小时租约算成发送锁。对照和 Rust 均仅按 `cache:prune:cache` 的 SHA-256 键排除该租约，核对强杀后仍有两把发送锁、等待真实过期、重试后无活跃发送锁。Redis 子进程移除外部认证环境变量，独占 MySQL 与 PostgreSQL 夹具在场景间清空临时表并重跑迁移。
 - macOS arm64、Rust 1.99.0、锁文件与真实应用。旧脚本和 `webhook_protocol` 启用 `webhook-tls` 各通过 144 个场景，SQLite、MySQL 8.4 与 PostgreSQL 18 各 48 个。覆盖签名原文、订阅扇出、投递事件、轮换、限流与保留、重放、Worker 强杀、数据库与 Redis 8 并发控制和调度、IPv4/IPv6 的 SOCKS5、CONNECT、TLS 代理及双向 TLS 和拒绝路径。Rust 三库并发运行，全部通过。均为隔离本地服务。
 - [共享 TLS 夹具](../../../tests/acceptance/src/tls.rs) 复跑无外网 Linux ARM64 容器 `telemetry::isolated_tls`，首次测试通过但命令中断，复跑测试和外层命令均成功。磁盘停线后复用核对过输入与日志的对照结果，受中断场景均重跑。同步后台改动至 `4470c1abf` 后，独立验收包格式、全目标全功能严格 Clippy、最低工具链编译和根工作区 `--final-checks` 通过。Cargo 不再提示 rustls，仅剩 admin_preview 的 calamine 清单提示。
+
+### 第 91 批 · Webhook 入站路由与派发恢复（2026-12-21）
+
+- [routes](../../../tests/acceptance/tests/webhook_protocol/routes/mod.rs) 接替 `tests/webhooks/routes_acceptance.py`，移除最后两处 Python 共用夹具 `tests/webhooks/acceptance.py` 和 `tests/notifications/sms_worker.py`。沿用真实应用、进程管理与独占数据库会话，仅为模型清理夹具新增明确的建表语句。
+- 在 `db8789c12` 上用 Rust 1.99.0、锁文件、macOS arm64 和三库隔离夹具。旧脚本每库 5 组共 15 组通过。Rust 完整模式含数据库恢复，另跑 Redis 8 恢复、批量清理和无签名查单提示，共 4 × 3 通过。完整模式 SQLite、MySQL 8.4 与 PostgreSQL 18 各 148 次 HTTP、89 次独立 Worker，和旧对照相同。实测 HEAD/Allow、局部 CSRF、验签与附件事务、处理租约、派发进程中断、迟到确认和重放代次竞争、授权与预算、跨队列和终态保护，均为本机隔离进程。
+- 磁盘停线后补跑未完成项。同步后台改动至 `e2066d11c`，独立验收包格式、全功能全目标严格 Clippy、最低工具链测试编译和工作区 `--final-checks` 通过。

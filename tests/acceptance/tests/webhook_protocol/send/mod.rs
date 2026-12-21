@@ -421,7 +421,7 @@ fn parsed(s: &str) -> Value {
         .unwrap();
     json(&line[line.find('{').unwrap()..=line.rfind('}').unwrap()])
 }
-struct Child(std::process::Child);
+pub(super) struct Child(std::process::Child);
 impl Drop for Child {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -429,7 +429,7 @@ impl Drop for Child {
     }
 }
 impl Child {
-    fn spawn(cmd: &mut Command, args: &[&str]) -> Self {
+    pub(super) fn spawn(cmd: &mut Command, args: &[&str]) -> Self {
         Self(
             cmd.arg("artisan")
                 .args(args)
@@ -438,10 +438,13 @@ impl Child {
                 .unwrap(),
         )
     }
-    fn running(&mut self) -> bool {
+    pub(super) fn succeeded(&mut self) -> bool {
+        self.0.wait().unwrap().success()
+    }
+    pub(super) fn running(&mut self) -> bool {
         self.0.try_wait().unwrap().is_none()
     }
-    fn wait(&mut self, secs: u64, ok: bool) -> String {
+    pub(super) fn wait(&mut self, secs: u64, ok: bool) -> String {
         let start = Instant::now();
         let mut output = self.0.stdout.take().unwrap();
         let reader = thread::spawn(move || {
@@ -457,7 +460,7 @@ impl Child {
         assert_eq!(self.0.wait().unwrap().success(), ok, "{result}");
         result
     }
-    fn marker(&mut self, path: PathBuf, secs: u64) {
+    pub(super) fn marker(&mut self, path: PathBuf, secs: u64) {
         let start = Instant::now();
         while !path.exists() {
             assert!(
@@ -515,7 +518,7 @@ impl Site {
     }
 }
 impl Child {
-    fn kill(&mut self) {
+    pub(super) fn kill(&mut self) {
         assert!(self.running());
         self.0.kill().unwrap();
         assert!(!self.0.wait().unwrap().success());
