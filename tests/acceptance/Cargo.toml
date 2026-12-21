@@ -41,6 +41,10 @@ name = "admin_typed"
 required-features = ["admin-spa", "admin-excel", "admin-client"]
 
 [[test]]
+name = "admin_relations"
+required-features = ["admin-spa", "admin-client"]
+
+[[test]]
 name = "admin_roles"
 required-features = ["admin-client"]
 

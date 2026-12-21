@@ -420,8 +420,12 @@ fn schema_for(
         if (!write && protected.is_none())
             || (write
                 && !patch
-                && f.write_rules
-                    .is_some_and(|rules| rules.split('|').any(|r| r == "required")))
+                && f.write_rules.is_some_and(|rules| {
+                    // sometimes 允许缺省，提交字段后才应用 required 和类型约束。
+                    let mut parts = rules.split('|');
+                    !parts.clone().any(|rule| rule == "sometimes")
+                        && parts.any(|rule| rule == "required")
+                }))
         {
             required.push(f.name);
         }

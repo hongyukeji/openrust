@@ -554,3 +554,10 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - `admin_typed` 替代 `tests/admin/typed.py`。隔离副本中注入字段、权限、工具页与模型，仅构建一次。对照夹具更新公开资源类型，原有批量动作追加而非覆盖，包含密码字段的测试资源明确禁用冲突的两种导入，保留导出、密码策略和队列校验。通知等待同时匹配实际未读过滤及语言参数。未修改生产资源或验证器。
 - macOS，Rust 1.99，原入口在 `5bfff41bf` 的隔离副本完成 SQLite、MySQL、PostgreSQL × 级联、批量、类型表单 9 组。Rust 在 `c9bc9f086` 完成相同 9 组，包含 Chromium、三时区、OpenAPI TypeScript 消费、ACL、文件导出和通知故障。首轮修正 JSON Schema 字符串类型名，PostgreSQL 复现 HTTP 内置 Worker 与显式 Worker 竞争。只在批量夹具的 HTTP 进程禁用内置队列，显式 Worker 验证撤权、过期、回滚、首批成功和重复失败。
 - 同一基线分次通过 5/5（含数据库夹具拒绝两项），批量专项连续两轮覆盖三库、同步拒绝、数据库和 Redis 实队列。验收包格式、全功能全目标严格 Clippy、最低工具链全功能测试编译与全仓 `--final-checks` 通过。
+
+### 第 83 批 · Admin 关系编辑器与独立客户端（2026-12-21）
+
+- `admin_relations` 取代 `tests/admin/{relations,modes,typescript}.py`。Rust 准备应用、三库数据和两种制品，Chromium 直接使用 Playwright 执行表格、选择、拖动、条件必填、权限、私有图片、详情和响应式断言。对外客户端从纯 API 进程生成 OpenAPI 和 TypeScript，执行跨进程写入与浏览器回读。
+- 旧客户端在 Blog 标签只给 name 时触发 TS2322。创建请求的 `sometimes|required` 允许省略字段，提交时仍校验。修正 Admin OpenAPI 的必填集合，并检查标签 status 的枚举与 null、空串、无效值均返回 422。联动排序改用数组内容和顺序比较。
+- macOS Rust 1.99 锁文件。旧版标准、联动、条件三组在 cc7ae1a9d 上三库通过，修正后独立客户端在 fd4d00c9d 对应候选上三库通过。Rust 四组 × SQLite / MySQL / PostgreSQL 全部通过，含两项数据库夹具拒绝用例。标准组沿用完整成功日志，其余三组在修正排序断言后重跑。Admin access 30、session 38 通过，另有三个原有手工预览入口未运行。
+- 合入 91b0098aa 的版块树筛选和 11069c42b 论坛变更后，在同一快照重跑四组共 12 个真实场景和两项夹具保护。停线曾中断复验，守卫持锁清理约 40.4 GB 后全组重跑，未计入中断结果。纯 API 硬链接纳入受管 debug 目录，重跑回收专用旧链接。独立验收包格式、全目标全功能严格 Clippy、Rust 1.99 全功能测试编译和根工作区 `--final-checks` 通过。合入 600fa1b0c 论坛私信改动，更新 CMS 计划的两项测试链接后再跑严格检查。Windows 未复跑。

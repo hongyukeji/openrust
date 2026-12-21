@@ -543,3 +543,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```sh
 ./scripts/check --workflow admin-typed --source target/tmp/admin-typed/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client,admin-excel --test admin_typed -- --test-threads=1 --nocapture
 ```
+
+## Admin 关系编辑器与外部客户端
+
+设置 `ADMIN_PLAYWRIGHT_TEST` 与 `ADMIN_CLIENT_DIR`，使用 Chromium、TypeScript、openapi-typescript 和三库夹具。运行 `./scripts/check --workflow admin-relations --source target/tmp/admin-relations/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_relations -- --test-threads=1 --nocapture`。按需追加单个用例名。标准表单、联动必填、条件摘要与独立客户端分别验收。最后一组从纯 API 进程导出 OpenAPI，生成 Blog、Forum 和 CMS 客户端后跨进程读写，浏览器回读结果。
