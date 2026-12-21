@@ -3,6 +3,9 @@ use super::session::Session;
 use acceptance::{Scratch, run};
 use std::{fs, io::Read, process::Command};
 pub fn grid(session: &Session, resource: &str, query: &str) -> String {
+    download(session, resource, query, "{}", resource)
+}
+pub fn download(session: &Session, resource: &str, query: &str, body: &str, name: &str) -> String {
     let tmp = Scratch::new("grid-export");
     let headers = tmp.path().join("response");
     let file = tmp.path().join("report.xlsx");
@@ -37,7 +40,7 @@ pub fn grid(session: &Session, resource: &str, query: &str) -> String {
                 "--header",
             ])
             .arg(format!("@{}", credentials.display()))
-            .args(["--data", "{}", "--dump-header"])
+            .args(["--data", body, "--dump-header"])
             .arg(&headers)
             .arg("--output")
             .arg(&file)
@@ -60,7 +63,7 @@ pub fn grid(session: &Session, resource: &str, query: &str) -> String {
     };
     assert_eq!(
         header("content-disposition"),
-        format!("attachment; filename=\"{resource}.xlsx\"")
+        format!("attachment; filename=\"{name}.xlsx\"")
     );
     assert!(header("cache-control").contains("no-store"));
     let mut zip = zip::ZipArchive::new(fs::File::open(file).unwrap()).unwrap();

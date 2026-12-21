@@ -42,6 +42,16 @@ impl<'a> Session<'a> {
     }
 
     pub(super) fn request(&self, method: &str, path: &str, body: Value) -> http::Reply {
+        self.request_with_agent(method, path, body, None)
+    }
+
+    pub(super) fn request_with_agent(
+        &self,
+        method: &str,
+        path: &str,
+        body: Value,
+        user_agent: Option<&str>,
+    ) -> http::Reply {
         let cookies = self
             .cookies
             .values()
@@ -50,6 +60,9 @@ impl<'a> Session<'a> {
             .join("; ");
         let mut headers = vec![("Content-Type", "application/json")];
         let host = format!("localhost:{}", self.server.address.port());
+        if let Some(agent) = user_agent {
+            headers.push(("User-Agent", agent));
+        }
         if self.prefix == "/service" {
             headers.push(("Host", &host));
         }
@@ -75,6 +88,10 @@ impl<'a> Session<'a> {
     pub(super) fn envelope(&mut self, method: &str, path: &str, body: Value, status: u16) -> Value {
         let reply = self.request(method, path, body);
         assert_eq!(reply.status(), status, "{method} {path}");
+        self.accept(&reply)
+    }
+    pub(super) fn accept(&mut self, reply: &http::Reply) -> Value {
+        let status = reply.status();
         for cookie in reply.values("set-cookie") {
             let pair = cookie.split(';').next().unwrap();
             self.cookies

@@ -84,7 +84,7 @@ fn media() {
             peer.call("GET", SETTINGS, Value::Null, 200)["values"],
             baseline
         );
-        let original = upload(&peer, &png);
+        let original = upload(&peer, &png, "avatar.png");
         rollback(true);
         assert!(
             !db.column("SELECT name FROM pragma_table_info('admin_media')")
@@ -107,7 +107,7 @@ fn media() {
             baseline
         );
         admin.call("PATCH", SETTINGS, draft, 204);
-        let remote = upload(&peer, &png);
+        let remote = upload(&peer, &png, "avatar.png");
         let link = format!("media/{remote}");
         let keys = db.column(&format!(
             "SELECT path FROM admin_media WHERE id={remote} AND disk='s3'"

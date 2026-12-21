@@ -795,8 +795,8 @@ fn blog_archives_preserve_author_media_links_and_rollback() {
     let second = http::Server::launch(&mut app());
     let mut admin = session::Session::login(&first, "admin");
     let png = media::png();
-    assert_eq!(media::upload(&admin, &png), 1);
-    assert_eq!(media::upload(&admin, &png), 2);
+    assert_eq!(media::upload(&admin, &png, "avatar.png"), 1);
+    assert_eq!(media::upload(&admin, &png, "avatar.png"), 2);
     db.fixture_write("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) VALUES(3,2,'other.png','other.png','image/png',123)");
     let draft = json!({"title":"迁入稿件","summary":"Abstract","content":"Original","cover_id":1,"attachment_ids":[2],"tag_ids":[1],"category_id":1,
         "references":[{"title":"Source","kind":"web","url":"https://example.com/source"}]});

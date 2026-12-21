@@ -15,8 +15,9 @@ fn cookies(user: &Session<'_>) -> String {
         .collect::<Vec<_>>()
         .join("; ")
 }
-pub(super) fn upload(user: &Session<'_>, png: &[u8]) -> i64 {
-    let data=[b"--test\r\nContent-Disposition: form-data; name=\"file\"; filename=\"avatar.png\"\r\nContent-Type: image/png\r\n\r\n".as_slice(),png,b"\r\n--test--\r\n"].concat();
+pub(super) fn upload(user: &Session<'_>, png: &[u8], name: &str) -> i64 {
+    assert!(matches!(name, "avatar.png" | "file.png"));
+    let data=[format!("--test\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n").as_bytes(),png,b"\r\n--test--\r\n"].concat();
     let response = http::request_bytes(
         user.server.address,
         "POST",
@@ -82,6 +83,15 @@ pub(super) fn image(user: &Session<'_>, path: &str, public: bool) -> Vec<u8> {
         assert_eq!(cache, "no-store");
     } else {
         assert!(cache.contains("no-store"));
+    }
+    if path.starts_with("avatars/") {
+        assert!(
+            headers
+                .lines()
+                .any(|line| line.split_once(':').is_some_and(|(k, v)| k
+                    .eq_ignore_ascii_case("content-type")
+                    && v.trim() == "image/png"))
+        );
     }
     fs::read(tmp.path().join("image")).unwrap()
 }

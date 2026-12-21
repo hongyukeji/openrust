@@ -89,6 +89,10 @@ name = "admin_menus"
 required-features = ["admin-spa"]
 
 [[test]]
+name = "admin_databases"
+required-features = ["admin-spa", "admin-excel"]
+
+[[test]]
 name = "admin_links"
 required-features = ["admin-spa"]
 

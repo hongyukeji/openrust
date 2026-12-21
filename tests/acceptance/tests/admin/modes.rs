@@ -32,7 +32,7 @@ impl Host {
         assert!(host.tables().is_empty(), "请使用空白隔离库");
         host
     }
-    fn tables(&self) -> Vec<String> {
+    pub(super) fn tables(&self) -> Vec<String> {
         self.db.column(match self.db.driver{
  "sqlite"=>"SELECT name FROM sqlite_master WHERE type='table'",
  "mysql"=>"SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()",

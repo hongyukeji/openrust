@@ -153,6 +153,7 @@ impl Database {
                 | "CREATE UNIQUE INDEX users_username_index ON users (username)"
                 | "CREATE UNIQUE INDEX users_phone_index ON users (phone)"
                 | "CREATE UNIQUE INDEX tag_write_failure ON blog_article_tag (tag_id)"
+                | "CREATE UNIQUE INDEX admin_test_position ON blog_references(article_id,position)"
                 | "ALTER TABLE blog_article_revisions RENAME TO missing_revisions"
                 | "ALTER TABLE missing_revisions RENAME TO blog_article_revisions"
                 | "ALTER TABLE jobs RENAME TO missing_jobs"
@@ -221,6 +222,37 @@ impl Database {
             }
             Search => self.write(&format!("CREATE TABLE users (id {identity} PRIMARY KEY, name VARCHAR(128), password TEXT)")),
             DropUsers => self.write("DROP TABLE users"),
+        }
+    }
+
+    /// 在关联与子表完成后拒绝文章历史写入，验证整个事务回滚。
+    pub fn reject_article_history(&self, active: bool) {
+        match (self.driver,active){
+            ("sqlite",true)=>self.write("CREATE TRIGGER reject_history BEFORE INSERT ON blog_article_revisions BEGIN SELECT RAISE(ABORT, 'fixture'); END"),
+            ("mysql",true)=>self.write("CREATE TRIGGER reject_history BEFORE INSERT ON blog_article_revisions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture'"),
+            ("pgsql",true)=>{
+                self.write("CREATE FUNCTION history_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture'; END; $$");
+                self.write("CREATE TRIGGER reject_history BEFORE INSERT ON blog_article_revisions FOR EACH ROW EXECUTE FUNCTION history_failure()");
+            }
+            ("pgsql",false)=>{
+                self.write("DROP TRIGGER reject_history ON blog_article_revisions");
+                self.write("DROP FUNCTION history_failure()");
+            }
+            ("mysql"|"sqlite",false)=>self.write("DROP TRIGGER reject_history"),
+            _=>unreachable!()
+        }
+    }
+    /// 只在临时库模拟独立模块的外键引用。
+    pub fn article_reference(&self, active: bool) {
+        if active {
+            let ty = if self.driver == "mysql" {
+                "BIGINT UNSIGNED"
+            } else {
+                "BIGINT"
+            };
+            self.write(&format!("CREATE TABLE external_links (article_id {ty} NOT NULL, FOREIGN KEY (article_id) REFERENCES blog_articles(id))"));
+        } else {
+            self.write("DROP TABLE external_links");
         }
     }
 

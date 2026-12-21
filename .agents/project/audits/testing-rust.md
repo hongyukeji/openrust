@@ -567,3 +567,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - [admin_upgrade](../../../tests/acceptance/tests/admin_upgrade.rs) 与共用的 [指南提取器](../../../tests/acceptance/tests/admin/guide.rs) 接替 `tests/admin/upgrade.py`。从 Git 分别解出页面定制版 `a431df246` 和旧业务模块 `363862bfc`。升级时只取目标 `9af918a77` 的清单、锁文件、框架和模块，沿用宿主的页面、主题、SQLite、文件会话和公开组件。
 - macOS arm64、Rust 1.99.0、锁定版本。两种旧 Python 对照均通过。模块路径在磁盘停线前主动中断过，随后项目守卫持锁回收约 40.94 GB，本次仅计完整重跑。Rust 3/3（554.20 秒），含两项夹具拒绝。独立构建和真实 HTTP／Artisan 验证路由、扩展唯一发现、迁移前缀与去重、会话复用、主职标志、菜单、组件、脚本逐字节一致，以及撤销角色后原会话访问 403。
 - 合入 `f1c9d7f23` 的论坛验收后再跑独立套件格式、全功能全目标严格 Clippy、最低工具链锁文件测试编译及根工作区 `--final-checks`。本批不涉及真实用户数据库，未复验 Windows 或 Linux。
+
+### 第 85 批 · 后台三库事务、授权和维护模式（2026-12-21）
+
+- [admin_databases](../../../tests/acceptance/tests/admin_databases.rs) 及其 [分组用例](../../../tests/acceptance/tests/admin/databases/) 接替 `tests/admin/{databases,articles}.py` 和 `tests/cache/redis_cache_acceptance.py`。复用独立数据库会话、双进程 HTTP、导出、媒体和登录夹具。覆盖跨副本权限刷新、组织调动及会话时限、重复写入竞争、版本冲突、约束失败回滚、私有文件、CSV/XLSX 和文件、缓存、Redis 维护模式。两组文章摘要变体在隔离源码中构建，结束恢复源码。
+- macOS arm64、Rust 1.99.0、锁定依赖。以 `74bee5289` 为起点，旧 Python 对照四组 × SQLite、MySQL、PostgreSQL 共 12/12。修正自定义权限范围的对象断言、PostgreSQL 触发器和登录设备的请求头后，合入截至 `87efb9d34` 的并行改动，Rust 重跑 `core`、`complete`、`linked_summary`、`protected_summary` 三库 12/12。使用隔离库与 Redis，不连接开发者业务库。
+- 同快照复验 `admin_links` 34/34（磁盘保护中断前 30 项独立成功，重跑中断项和余下三项 4/4，含真实浏览器 1440、390 两种宽度各 45 页）和 `admin_storage` 3/3。仅计完成的用例。项目守卫回收约 34.66 GB 后复用新缓存，另在持锁确认空闲后回收本批两种已验证的应用制品。同步 `56fb6b6fa` 的公告改动并保留新增的两个独立测试，新增两项单独编译，未计入前述 34 项实跑。两份快照的独立验收包格式、全目标全功能严格 Clippy、最低工具链全功能测试编译和根工作区 `--final-checks` 通过。未复验其他平台。
