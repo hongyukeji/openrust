@@ -17,7 +17,7 @@
 
 ## 钱包靓号控制台排版
 
-- 当前钱包工具的端到端验收入口为 [cli_acceptance.py](../../../../vendor/openrust-evm-wallet-vanity/tests/cli_acceptance.py)。
+- 当前钱包工具的端到端验收入口为 [wallet_cli](../../../../vendor/openrust-evm-wallet-vanity/tests/acceptance/cli.rs)。
 
 - 终端中的规则、概率与运行统计复用框架的 `Table`，以本地化表头和 ASCII 边框呈现，根据终端宽度限制列宽。窗口标题复用 `OutputStyle::title`，CSV 路径单独显示。 [Symfony Console 表格](https://symfony.com/doc/current/console/helpers/table.html)
 - 实时速度继续使用框架的可重绘输出区。命中记录留在终端中，退出时清除动态行并留下平均速度。重定向时逐行输出明细。 [Symfony Console 输出区](https://symfony.com/doc/current/console.html#output-sections) · [indicatif 0.18.6 的进度输出策略](https://docs.rs/indicatif/0.18.6/indicatif/struct.ProgressDrawTarget.html#method.term)

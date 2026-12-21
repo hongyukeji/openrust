@@ -150,7 +150,7 @@ tokio = { version = "=1.54.1", features = ["rt","io-util","macros","time","net",
 redis = { version = "=1.8.0", default-features = false }
 uuid = { version = "=1.29.2", features = ["v4"] }
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
-rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "backup"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["process"] }
@@ -190,3 +190,7 @@ path = "../../vendor/openrust-tinker/tests/acceptance/mod.rs"
 name = "passport-redirect"
 path = "../../scripts/fixtures/passport_redirect.rs"
 required-features = ["delivery"]
+
+[[test]]
+name = "wallet_cli"
+path = "../../vendor/openrust-evm-wallet-vanity/tests/acceptance/cli.rs"

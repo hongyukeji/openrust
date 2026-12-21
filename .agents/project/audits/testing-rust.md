@@ -573,3 +573,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - [admin_databases](../../../tests/acceptance/tests/admin_databases.rs) 及其 [分组用例](../../../tests/acceptance/tests/admin/databases/) 接替 `tests/admin/{databases,articles}.py` 和 `tests/cache/redis_cache_acceptance.py`。复用独立数据库会话、双进程 HTTP、导出、媒体和登录夹具。覆盖跨副本权限刷新、组织调动及会话时限、重复写入竞争、版本冲突、约束失败回滚、私有文件、CSV/XLSX 和文件、缓存、Redis 维护模式。两组文章摘要变体在隔离源码中构建，结束恢复源码。
 - macOS arm64、Rust 1.99.0、锁定依赖。以 `74bee5289` 为起点，旧 Python 对照四组 × SQLite、MySQL、PostgreSQL 共 12/12。修正自定义权限范围的对象断言、PostgreSQL 触发器和登录设备的请求头后，合入截至 `87efb9d34` 的并行改动，Rust 重跑 `core`、`complete`、`linked_summary`、`protected_summary` 三库 12/12。使用隔离库与 Redis，不连接开发者业务库。
 - 同快照复验 `admin_links` 34/34（磁盘保护中断前 30 项独立成功，重跑中断项和余下三项 4/4，含真实浏览器 1440、390 两种宽度各 45 页）和 `admin_storage` 3/3。仅计完成的用例。项目守卫回收约 34.66 GB 后复用新缓存，另在持锁确认空闲后回收本批两种已验证的应用制品。同步 `56fb6b6fa` 的公告改动并保留新增的两个独立测试，新增两项单独编译，未计入前述 34 项实跑。两份快照的独立验收包格式、全目标全功能严格 Clippy、最低工具链全功能测试编译和根工作区 `--final-checks` 通过。未复验其他平台。
+
+### 第 86 批 · 钱包命令行（2026-12-21）
+
+- [wallet_cli](../../../vendor/openrust-evm-wallet-vanity/tests/acceptance/cli.rs) 替代同包 `tests/cli_acceptance.py`。实际运行 Artisan 与独立程序，验证配置覆盖、参数校验、交互输入、SQLite 断点与恢复、并发互斥、保存失败、重复导出和 CSV 内容。只用一次性测试账号，在断网且不挂载宿主目录的固定 Foundry 容器内核对地址。
+- `58cf482bf` 上旧对照首次遇到未知选项实际退出 2。分别探测两个入口的两条无效选项及一组互斥参数，6/6 返回 2。依照 [Artisan 退出码](../../../docs/zh-Hans/digging-deeper/artisan.md) 将这三处过期的 1 修正为 2 并额外断言原因，其余运行失败仍要求 1。修正后的隔离 Python 对照两入口 2/2。Rust 两入口合并用例 1/1，修正目录列表断言的冗余克隆后再次通过。
+- macOS arm64、Rust 1.99.0、锁定依赖。独立验收包格式、全部目标与功能严格 Clippy、最低工具链测试编译和工作区 `--final-checks` 通过。构建和全仓检查期间两次触及磁盘保护，项目守卫分别回收约 31.99 GB、26.61 GB。中断检查均在恢复空间后重跑。未在其他平台复验。

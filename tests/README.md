@@ -555,3 +555,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ## Admin 三库与跨进程授权
 
 在隔离源码上通过 `./scripts/check --workflow admin-databases --source target/tmp/admin-databases/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_databases -- --test-threads=1 --nocapture` 验证 SQLite、MySQL 与 PostgreSQL。需要 Docker 和三库夹具。可选用例为 `core`、`complete`（含 Redis 维护模式）、`linked_summary` 和 `protected_summary`。使用两套 HTTP 进程验证并发更新、角色权限和部门调动，额外核对成员导出、约束冲突、回滚和审计记录。
+
+## 钱包命令行
+
+`./scripts/check --workflow wallet-cli --source target/tmp/wallet-cli/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test wallet_cli`。真实应用 Artisan 与独立工具分别用临时目录、SQLite 和一次性测试账号验证。需要已拉取的 Foundry 1.5.1 镜像（摘要见测试常量），Cast 在禁用网络且不挂载宿主目录的容器中独立核对导出字段。
