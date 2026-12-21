@@ -1206,8 +1206,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-J04.01 | 异常聚合与脱敏 | P1 | 待验 | J04 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/inspection.rs` | 运维 |
-| ADM-J04.02 | 独立堆栈权限及处理标记 | P1 | 待开发 | J04 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/inspection.rs` | 运维 |
+| ADM-J04.01 | 异常聚合与脱敏 | P1 | 功能通过 | J04 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/inspection/exceptions.rs` | 运维 |
+| ADM-J04.02 | 独立堆栈权限及处理标记 | P1 | 功能通过 | J04 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/inspection/exceptions.rs` | 运维 |
 
 ### M01 09.02 · 在线用户 {#adm-m01-01}
 

@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 异常聚合、堆栈授权与处理 {#exception-groups}
+
+基线 `28f7967ca` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-J04.01～02。复用本仓 Telescope 数据库仓储、异常族和处理标记，参考 [Telescope Exception Watcher](https://laravel.com/docs/12.x/telescope#exception-watcher) 和 [控制器](https://github.com/laravel/telescope/blob/5.x/src/Http/Controllers/ExceptionController.php)。不增加表、依赖和自动采集。按异常族聚合后批量读取样本，用最新序号翻页，先应用时间、类型、模块条件，异常消息和参数不投影。只处理当前最新样本。
+- 守卫空间保护 75 清理后使用 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols`。构建 `cargo build --locked --bin main --no-default-features --features admin,blog,forum`。初次在 `b675f32b4` 加本批通过 SQLite。合入并行 Webhook 验收支持文件后再执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links exception_groups_hide_secrets_and_only_resolve_current_samples -- --exact --nocapture`。MySQL 和 PostgreSQL 分别用 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 包装，SQLite 直接运行。三库各 1/1，退出 0，见 `build264.log`、`exception264.log`、`exception264-{mysql,postgres}.log`。
+- 真实 HTTP，390 运维与 1280 只读用户跨副本。隔离 Telescope 表中两条同组博客异常、一条论坛异常、同名普通日志。验证类型、模块、时间筛选及非法条件 422，博客 2 次、首末时间、请求号与环境准确。只读用户无操作按钮且接口均 403。授权堆栈只返回文件名、函数与行号，不带目录、参数、消息和源码。普通日志 404，旧样本 409，处理后跨副本可见且保留原内容，重试 409。关闭采集的第三进程仅返回停用状态，详情和处理 404。撤权后返回 403。未验线上采集、第三方存储、跨主机或真实移动设备。
+- TypeScript 与 Vite、三语内容、站点构建、导航锚点、桌面和移动视口的根及子路径通过（`ui264.log`、`docs264.log`）。
+- `cargo test --locked -p openrust-telescope --test storage --test entries` 12/12，真实入库验证同批异常聚合和游标不重复旧样本。验收工程 26 个目标格式与严格 Clippy、全仓 `--final-checks`、关闭默认能力 `cargo check --locked -p openrust-admin --no-default-features` 均退出 0。见 `repo264.log`、`nested-merged264.log`、`strict264.log`、`regfinal264.log`。R5 的独立操作 84/84，发布现场门槛仍单列。
+
 ## 2026-12-21 R5 安全事件关联与追加处置 {#risk-review}
 
 基线 `99397a365` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3090,8 +3100,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-J04.01 | 异常聚合与脱敏 | 待验 | 待核对实现和运行证据。 |
-| ADM-J04.02 | 独立堆栈权限及处理标记 | 待开发 | 待实现后验证。 |
+| ADM-J04.01 | 异常聚合与脱敏 | 功能通过 | [`28f7967ca` 实测](#exception-groups) |
+| ADM-J04.02 | 独立堆栈权限及处理标记 | 功能通过 | [`28f7967ca` 实测](#exception-groups) |
 
 ### [M01 09.02 · 在线用户](../plans/admin.md#adm-m01-01)
 

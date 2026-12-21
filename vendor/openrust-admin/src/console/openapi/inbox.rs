@@ -22,6 +22,8 @@ pub(super) fn describe(paths: &mut Value) {
         paths["/me/activity"] = json!({"get":audit(true)});
         paths["/audit"] = json!({"get":audit(false)});
         describe_risks(paths);
+        #[cfg(feature = "telescope")]
+        describe_exceptions(paths);
         #[cfg(feature = "excel")]
         {
             let mut export = operation("admin.audit.export", "200", Value::Null, false);
@@ -190,4 +192,52 @@ fn describe_risks(paths: &mut Value) {
         parameters.push(json!({"name":"record","in":"path","required":true,"schema":id}));
     }
     paths["/audit/risks/{record}"] = json!({"post":op});
+}
+
+#[cfg(all(feature = "telescope", feature = "activitylog"))]
+fn describe_exceptions(paths: &mut Value) {
+    let id = json!({"type":"string","format":"uuid"});
+    let text = json!({"type":["string","null"]});
+    let frame = json!({"type":"object","properties":{"file":text,"line":{"type":["integer","null"]},"function":text}});
+    let sample = json!({"type":"object","required":["id","occurrences","resolved"],"properties":{"id":id,"class":text,"module":text,"environment":text,"request_id":text,"occurrences":{"type":"integer"},"first_at":text,"last_at":text,"resolved":{"type":"boolean"}}});
+    let page = json!({"type":"object","required":["enabled","items","next"],"properties":{"enabled":{"type":"boolean"},"items":{"type":"array","items":sample},"next":{"type":["integer","null"]}}});
+    let mut list = operation("admin.exceptions.view", "200", page, false);
+    let seconds = json!({"type":"integer","minimum":0});
+    let name = json!({"type":"string","maxLength":160});
+    list["parameters"] = json!([
+        query("class", name.clone()),
+        query("module", name),
+        query("created_from", seconds.clone()),
+        query("created_before", seconds),
+        query("before", json!({"type":"integer","minimum":1}))
+    ]);
+    list["x-required-abilities"] = json!(["admin.audit.view", "admin.exceptions.view"]);
+    paths["/audit/exceptions"] = json!({"get":list});
+    let trace = json!({"type":"object","properties":{"location":frame,"frames":{"type":"array","items":frame,"maxItems":50}}});
+    for (path, method, ability, code, data) in [
+        ("trace", "get", "admin.exceptions.trace", "200", trace),
+        (
+            "resolve",
+            "post",
+            "admin.exceptions.resolve",
+            "204",
+            Value::Null,
+        ),
+    ] {
+        let mut op = operation(ability, code, data, false);
+        op["x-required-abilities"] = json!(["admin.audit.view", "admin.exceptions.view", ability]);
+        op["parameters"] = if method == "post" {
+            csrf_header()
+        } else {
+            json!([])
+        };
+        if let Some(params) = op["parameters"].as_array_mut() {
+            params.push(json!({"name":"incident","in":"path","required":true,"schema":id}));
+        }
+        op["responses"]["404"] = json!({"description":"未启用采集或异常不存在"});
+        if method == "post" {
+            op["responses"]["409"] = json!({"description":"异常已处理或有新记录"});
+        }
+        paths[format!("/audit/exceptions/{{incident}}/{path}")] = json!({method:op});
+    }
 }

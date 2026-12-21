@@ -48,6 +48,9 @@ const labels: Record<string, string> = {
     'admin.announcements.all': language==='zh-Hans'?'公告可选全部部门和全站':language==='zh-Hant'?'公告可選全部部門和全站':'Target all departments and members',
     'admin.tasks.dispatch': language==='zh-Hans'?'派发团队待办':language==='zh-Hant'?'派發團隊待辦':'Assign team tasks',
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
+    'admin.exceptions.view':language==='zh-Hans'?'异常摘要':language==='zh-Hant'?'例外摘要':'Exception summaries',
+    'admin.exceptions.trace':language==='zh-Hans'?'查看异常堆栈':language==='zh-Hant'?'檢視例外堆疊':'Exception stack frames',
+    'admin.exceptions.resolve':language==='zh-Hans'?'标记异常处理':language==='zh-Hant'?'標記例外處理':'Resolve exceptions',
     'admin.audit.respond':language==='zh-Hans'?'处置安全事件':language==='zh-Hant'?'處置安全事件':'Respond to security events',
     'admin.audit.export':language==='zh-Hans'?'导出审计记录':language==='zh-Hant'?'匯出稽核紀錄':'Export audit records',
 }

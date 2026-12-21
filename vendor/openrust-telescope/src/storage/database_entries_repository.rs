@@ -4,6 +4,124 @@ use openrust::database::{Connection, Row, Value, query::col};
 use std::{collections::BTreeMap, sync::Mutex};
 use uuid::Uuid;
 
+/// 异常列表按发生时间过滤，按最新一次的序号做降序游标分页。
+#[derive(Default)]
+pub struct ExceptionFilter {
+    pub from: Option<jiff::Timestamp>,
+    pub until: Option<jiff::Timestamp>,
+    pub before_sequence: Option<i64>,
+    pub class: Option<String>,
+    pub module: Option<String>,
+}
+
+pub struct ExceptionGroup {
+    pub latest: EntryResult,
+    pub occurrences: i64,
+    pub first_at: String,
+    pub last_at: String,
+}
+
+impl DatabaseEntriesRepository {
+    /// 使用当前存储的连接和原始异常族键，先聚合再批量取本页样本，不读取请求或其他观察器的数据。
+    pub async fn exception_groups(
+        &self,
+        scope: ExceptionFilter,
+        limit: u64,
+    ) -> Result<Vec<ExceptionGroup>> {
+        if !(1..=100).contains(&limit)
+            || scope.before_sequence.is_some_and(|v| v <= 0)
+            || matches!((scope.from,scope.until),(Some(from),Some(until)) if from>=until)
+        {
+            return Err(Error::InvalidEntry);
+        }
+        let mut q=self.connection.table("telescope_entries")
+            .where_exact_text("type","exception").where_not_null("family_hash")
+            .select(["family_hash"])
+            .select_raw("COUNT(*) AS hits, MIN(created_at) AS first_at, MAX(created_at) AS last_at, MAX(sequence) AS latest_seq",vec![])
+            .group_by(["family_hash"]);
+        if let Some(start) = scope.from {
+            q = q.r#where("created_at", ">=", timestamp(start));
+        }
+        if let Some(end) = scope.until {
+            q = q.r#where("created_at", "<", timestamp(end));
+        }
+        if let Some(cursor) = scope.before_sequence {
+            q = q.having_raw("MAX(sequence) < ?", vec![cursor.into()]);
+        }
+        // content 是序列化文本。只解析预定义路径，筛选值始终通过绑定传入。
+        for (field, value) in [("class", scope.class), ("context.module", scope.module)] {
+            if let Some(value) = value {
+                let condition = match self.connection.get_driver_name() {
+                    "pgsql" => {
+                        if field == "class" {
+                            "(content::jsonb ->> 'class') = ?"
+                        } else {
+                            "(content::jsonb #>> '{context,module}') = ?"
+                        }
+                    }
+                    "mysql" | "mariadb" => {
+                        if field == "class" {
+                            "BINARY JSON_UNQUOTE(JSON_EXTRACT(content, '$.class')) = ?"
+                        } else {
+                            "BINARY JSON_UNQUOTE(JSON_EXTRACT(content, '$.context.module')) = ?"
+                        }
+                    }
+                    "sqlite" => {
+                        if field == "class" {
+                            "json_extract(content, '$.class') = ?"
+                        } else {
+                            "json_extract(content, '$.context.module') = ?"
+                        }
+                    }
+                    _ => return Err(Error::InvalidConfiguration),
+                };
+                q = q.where_raw(condition, vec![value.into()]);
+            }
+        }
+        let groups = q
+            .order_by_desc("latest_seq")
+            .limit(limit)
+            .get_rows()
+            .await?;
+        if groups.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stats = BTreeMap::new();
+        for group in groups {
+            stats.insert(
+                group.try_get::<i64>("latest_seq")?,
+                (
+                    group.try_get::<i64>("hits")?,
+                    text(&group, "first_at")?,
+                    text(&group, "last_at")?,
+                ),
+            );
+        }
+        let rows = self
+            .connection
+            .table("telescope_entries")
+            .where_exact_text("type", "exception")
+            .where_in("sequence", stats.keys().copied().map(Value::from).collect())
+            .order_by_desc("sequence")
+            .get_rows()
+            .await?;
+        let mut items = Vec::new();
+        for row in rows {
+            let latest = decode(&row)?.ok_or(Error::InvalidEntry)?;
+            let (occurrences, first_at, last_at) = stats
+                .remove(&latest.sequence.ok_or(Error::InvalidEntry)?)
+                .ok_or(Error::InvalidEntry)?;
+            items.push(ExceptionGroup {
+                latest,
+                occurrences,
+                first_at,
+                last_at,
+            });
+        }
+        Ok(items)
+    }
+}
+
 pub struct DatabaseEntriesRepository {
     connection: Connection,
     chunk_size: usize,

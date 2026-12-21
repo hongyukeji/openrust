@@ -654,6 +654,12 @@ Open **Security events** in the audit log. With `admin.audit.view`, filter acces
 
 With `admin.audit.respond` as well, send `{"result":"acknowledged"}` to `POST /audit/risks/{record}` first. Then submit `verified`, `contained` or `false_positive` as the result. Each step appends an entry and preserves the original event. On 409, refresh and check who handled it. Record the outcome here and perform any session revocation or permission changes separately.
 
+With Telescope and Activitylog installed, set `TELESCOPE_ENABLED=true` and open **Exceptions** in the audit log. Reading summaries requires `admin.audit.view` and `admin.exceptions.view`. The list returns `enabled: false` when collection is disabled. Configure access and retention before collecting diagnostics.
+
+`GET /audit/exceptions?module=blog&class=PublishError` groups exceptions by family. Each result includes the count, first and last timestamps, and latest sample in the filtered range. Set `created_from` (inclusive) and `created_before` (exclusive) in Unix seconds. Use `before` to page through results. The module, request ID and environment come from `context.module`, `context.request_id` and `context.environment`. Missing metadata stays blank.
+
+Grant `admin.exceptions.trace` separately to read file names, line numbers and up to 50 stack frames at `GET /audit/exceptions/{incident}/trace`. The response excludes absolute paths, arguments and raw messages. Grant `admin.exceptions.resolve` to mark the latest sample resolved with `POST /audit/exceptions/{incident}/resolve`. On 409, refresh and check for an existing resolution or a newer sample.
+
 On your first visit, the setup guide links to site settings and user management when you have access. Dismissing the guide saves your choice in this browser for the current admin path and account. Shortcuts show favorites first. The last login comes from your own activity and requires no site-wide audit access. With `admin.system.view`, `GET /dashboard` also returns `data.versions.framework` and `data.versions.admin`. Follow the version link to inspect the system.
 
 Resource counts, media, organization and recent activity load independently. Retry a failed request without refreshing the other cards, or use the refresh button at the top to reload all metrics. The personal task count includes only your own tasks. Use **Assigned to me** on the task card to open team assignments.

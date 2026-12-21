@@ -4,7 +4,7 @@ use openrust::database::{
 };
 use openrust_telescope::{
     EntryType, EntryUpdate, IncomingEntry, IncomingExceptionEntry, TelescopeServiceProvider,
-    storage::{DatabaseEntriesRepository, EntryQueryOptions},
+    storage::{DatabaseEntriesRepository, EntryQueryOptions, ExceptionFilter},
 };
 use serde_json::json;
 use std::{collections::BTreeMap, sync::Arc};
@@ -277,6 +277,15 @@ async fn exception_families_display_occurrences_and_chunk_semantics() {
     // A chunk counts its existing rows before the bulk insert, matching the fixed upstream.
     assert_eq!(index.len(), 2);
     assert!(index.iter().all(|entry| entry.content["occurrences"] == 2));
+    // 监控按真实记录聚合，避免同批错误共享插入前的计数，或按显示标志重复统计。
+    let grouped = f
+        .repository
+        .exception_groups(ExceptionFilter::default(), 20)
+        .await
+        .unwrap();
+    assert_eq!(grouped.len(), 1);
+    assert_eq!(grouped[0].occurrences, 3);
+    assert_eq!(grouped[0].latest.id, third.uuid);
     let family = f
         .repository
         .get(
@@ -313,6 +322,47 @@ async fn exception_families_display_occurrences_and_chunk_semantics() {
             .unwrap()
             .len(),
         4
+    );
+    f.close().await;
+}
+
+#[tokio::test]
+async fn exception_cursor_pages_families_instead_of_replaying_older_samples() {
+    let f = Fixture::new(50).await;
+    let batch = Uuid::now_v7();
+    let older = exception(batch, "app/news.rs", 10);
+    let other = exception(batch, "app/forum.rs", 11);
+    let recent = exception(batch, "app/news.rs", 10);
+    f.repository
+        .store(&[older, other.clone(), recent.clone()])
+        .await
+        .unwrap();
+    let first = f
+        .repository
+        .exception_groups(ExceptionFilter::default(), 1)
+        .await
+        .unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].occurrences, 2);
+    assert_eq!(first[0].latest.id, recent.uuid);
+    let second = f
+        .repository
+        .exception_groups(
+            ExceptionFilter {
+                before_sequence: first[0].latest.sequence,
+                ..Default::default()
+            },
+            20,
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].latest.id, other.uuid);
+    assert!(
+        f.repository
+            .exception_groups(ExceptionFilter::default(), 101)
+            .await
+            .is_err()
     );
     f.close().await;
 }

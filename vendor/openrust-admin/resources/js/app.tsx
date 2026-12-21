@@ -1,3 +1,4 @@
+import {ExceptionPanel} from './exceptions'
 import {RiskPanel} from './risks'
 import {useAutosave} from './autosave'
 import {DetailSections,FormBody,discardMessage,type Flow,type FormLayout,type FormSection} from './form-flow'
@@ -2021,7 +2022,7 @@ type AuditEntry = {
 }
 
 const [auditStart,auditEnd,auditApply,auditClear]=language==='zh-Hans'?['日志起日','日志止日','筛选','清除筛选']:language==='zh-Hant'?['記錄起日','記錄迄日','篩選','清除篩選']:['Logged from','Logged through','Apply filters','Clear filters']
-function AuditLog({menus,resource,exportable,canRespond}:{menus:MenuItem[];resource:string;exportable:boolean;canRespond:boolean}) {
+function AuditLog({menus,resource,exportable,canRespond,abilities}:{abilities:string[];menus:MenuItem[];resource:string;exportable:boolean;canRespond:boolean}) {
     const [exportPage,requestId,previousValue,newValue,redacted]=language==='zh-Hans'
         ?['导出本页 CSV','请求编号','变更前','变更后','已脱敏']
         :language==='zh-Hant'?['匯出本頁 CSV','請求編號','變更前','變更後','已遮蔽']:['Export page CSV','Request ID','Before','After','Redacted']
@@ -2075,6 +2076,8 @@ function AuditLog({menus,resource,exportable,canRespond}:{menus:MenuItem[];resou
     return <Card aria-label={resource==='@recent'?ui.recent:undefined}><Space wrap style={{marginBottom:18}}>
         <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
         {!personal&&<RiskPanel request={request} canRespond={canRespond}/>}
+        {!personal&&abilities.includes('admin.exceptions.view')&&<ExceptionPanel request={request} boundary={dayBoundary}
+            trace={abilities.includes('admin.exceptions.trace')} resolve={abilities.includes('admin.exceptions.resolve')}/>}
     </Space>
         <Form form={form} layout="inline" disabled={loading} className="audit-filters" style={{rowGap:12,marginBottom:16}} onFinish={setFilters}>
             {!personal&&exportable&&<Button icon={<DownloadOutlined/>} disabled={loading||!page?.items.length} onClick={()=>load(history,true)}>{exportPage}</Button>}
@@ -2899,7 +2902,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
                 resource === 'announcements' && abilities ? abilities.includes('admin.announcements.manage') ? <Announcements request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'team-tasks' && abilities ? <TeamTasks request={request} canDispatch={abilities.includes('admin.tasks.dispatch')}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox} menus={navigation}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
-                (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog canRespond={!!abilities?.includes('admin.audit.respond')} exportable={!!abilities?.includes('admin.audit.export')} key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+                (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog abilities={abilities??[]} canRespond={!!abilities?.includes('admin.audit.respond')} exportable={!!abilities?.includes('admin.audit.export')} key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor depth={menuDepth} abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

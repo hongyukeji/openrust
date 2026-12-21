@@ -33,7 +33,12 @@ async fn check(probe: impl Future<Output = bool>) -> Value {
     json!({"status":status,"ms":start.elapsed().as_millis()})
 }
 
+#[cfg(all(feature = "telescope", feature = "activitylog"))]
+mod exceptions;
+
 pub(crate) fn routes(router: &mut Router) {
+    #[cfg(all(feature = "telescope", feature = "activitylog"))]
+    exceptions::routes(router);
     crate::operations::routes(router);
     router
         .post("/dashboard/generator", preview_resource)

@@ -654,6 +654,12 @@ const TREE: Option<openrust_admin::Tree> =
 
 同时拥有 `admin.audit.respond` 时，向 `POST /audit/risks/{record}` 提交 `{"result":"acknowledged"}` 确认事件，再以 `verified`、`contained` 或 `false_positive` 记录核实正常、风险已控制或误报。确认和处置各自追加记录，保留原始事件。409 时刷新并核对处理人。处置结果用于留痕，实际强退或调整权限仍须执行对应操作。
 
+启用 Telescope、Activitylog 并配置 `TELESCOPE_ENABLED=true` 后，在审计页打开「异常日志」。读取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。关闭采集时列表返回 `enabled: false`。开启采集会存储诊断信息，请先配置访问控制和清理周期。
+
+`GET /audit/exceptions?module=blog&class=PublishError` 按异常族分组，返回筛选范围内的次数、首末时间及最新样本。`created_from` 和 `created_before` 使用 Unix 秒，含起点、不含终点。用 `before` 继续翻页。`context.module`、`context.request_id` 和 `context.environment` 来自采集上下文，缺失时留空。
+
+另授予 `admin.exceptions.trace` 可通过 `GET /audit/exceptions/{incident}/trace` 查看文件名、行号和最多 50 帧函数信息。不会返回绝对路径、参数或原始异常消息。另授予 `admin.exceptions.resolve` 可向 `POST /audit/exceptions/{incident}/resolve` 提交最新样本编号标记处理。收到 409 时刷新列表，核对是否已处理或出现了新样本。
+
 首次打开工作台时，开站指引会列出有权访问的网站设置和用户管理入口。关闭后，当前浏览器按后台路径和账号记住选择。快捷入口优先显示收藏。最近登录使用本人活动记录，无需全站审计权限。具有 `admin.system.view` 权限时，`GET /dashboard` 还会返回 `data.versions.framework` 和 `data.versions.admin`。版本链接指向系统信息页。
 
 资源计数、媒体、组织和最近操作分别加载。某项失败时可单独重试，其他卡片保持可用。顶部刷新会重新读取各项数据。个人待办只统计本人记录，团队任务可从待办卡片的「分配给我」进入。

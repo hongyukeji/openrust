@@ -1355,3 +1355,64 @@ fn security_events_keep_originals_and_require_a_response_grant() {
         },
     );
 }
+
+#[test]
+fn exception_groups_hide_secrets_and_only_resolve_current_samples() {
+    live_replicas(
+        "admin-exceptions",
+        "tests/admin/exceptions.mjs",
+        &[
+            ("TELESCOPE_ENABLED", "true"),
+            ("APP_DISABLED_RUNNERS", "queue,schedule"),
+        ],
+        |db| {
+            for (index, kind, family, module, class) in [
+                (1, "exception", "a", "blog", "PublishError"),
+                (2, "exception", "a", "blog", "PublishError"),
+                (3, "exception", "b", "forum", "ModerateError"),
+                (4, "log", "c", "blog", "PublishError"),
+            ] {
+                let content = serde_json::json!({"class":class,"context":{"module":module,"environment":"testing","request_id":format!("request-{index}"),"password":"fixture-secret"},
+                "message":"fixture-secret","file":"/fixture-secret/source.rs","line":35,
+                "trace":[{"file":"/home/fixture-secret/task.rs","function":"run","args":["fixture-secret"],"line":24}],
+                "line_preview":["fixture-secret"]});
+                db.fixture_write(&format!("INSERT INTO telescope_entries(uuid,batch_id,family_hash,type,content,created_at) VALUES ('22222222-2222-4222-9222-{index:012}','33333333-3333-4333-9333-000000000001','{family}','{kind}','{content}','2025-01-0{index} 12:00:00')"));
+            }
+        },
+        |db, server, app| {
+            let closed = http::Server::launch(app().env("TELESCOPE_ENABLED", "false"));
+            let mut client = session::Session::login(&closed, "admin");
+            assert_eq!(
+                client.call("GET", "audit/exceptions", serde_json::Value::Null, 200),
+                serde_json::json!({"enabled":false,"items":[],"next":null})
+            );
+            client.call(
+                "GET",
+                "audit/exceptions/22222222-2222-4222-9222-000000000002/trace",
+                serde_json::Value::Null,
+                404,
+            );
+            client.call(
+                "POST",
+                "audit/exceptions/22222222-2222-4222-9222-000000000002/resolve",
+                serde_json::json!({}),
+                404,
+            );
+            let raw=db.column("SELECT content FROM telescope_entries WHERE uuid='22222222-2222-4222-9222-000000000002'");
+            let data: serde_json::Value = serde_json::from_str(&raw[0]).unwrap();
+            assert!(data["resolved_at"].is_string());
+            assert_eq!(data["message"], "fixture-secret");
+            db.fixture_write(
+                "DELETE FROM admin_role_permissions WHERE ability='admin.exceptions.view'",
+            );
+            let mut admin = session::Session::login(server, "admin");
+            admin.call("GET", "audit/exceptions", serde_json::Value::Null, 403);
+            admin.call(
+                "GET",
+                "audit/exceptions/22222222-2222-4222-9222-000000000002/trace",
+                serde_json::Value::Null,
+                403,
+            );
+        },
+    );
+}

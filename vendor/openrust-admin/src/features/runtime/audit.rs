@@ -443,7 +443,7 @@ async fn record(
     Ok(())
 }
 
-fn time_bound(request: &Request, name: &str) -> Result<Option<i64>, HttpError> {
+pub(crate) fn time_bound(request: &Request, name: &str) -> Result<Option<i64>, HttpError> {
     request
         .query(Some(name))?
         .map(|v| {

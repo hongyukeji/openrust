@@ -69,6 +69,12 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.audit.view",
     #[cfg(feature = "activitylog")]
     "admin.audit.respond",
+    #[cfg(all(feature = "telescope", feature = "activitylog"))]
+    "admin.exceptions.view",
+    #[cfg(all(feature = "telescope", feature = "activitylog"))]
+    "admin.exceptions.trace",
+    #[cfg(all(feature = "telescope", feature = "activitylog"))]
+    "admin.exceptions.resolve",
     #[cfg(all(feature = "activitylog", feature = "excel"))]
     "admin.audit.export",
 ];
