@@ -42,7 +42,10 @@ impl ServiceProvider for CmsServiceProvider {
                     services
                         .views()
                         .namespace("cms", openrust::embed!("resources/views"));
-                    services.routing().web(crate::routes::web);
+                    services
+                        .routing()
+                        .web(crate::routes::web)
+                        .api(crate::routes::preview);
                 }
                 if services.config().get("cms.public_api") == Some(serde_json::Value::Bool(true)) {
                     services.routing().api(crate::routes::api);

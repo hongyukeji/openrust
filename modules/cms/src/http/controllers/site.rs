@@ -166,3 +166,31 @@ fn serve(
             .await
     })
 }
+
+pub(crate) fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if !request.has_valid_relative_signature()? {
+            return Err(openrust::abort(403).into());
+        }
+        let (actor, _) = openrust::auth::user_id(request)
+            .await?
+            .ok_or_else(openrust::auth::unauthenticated)?;
+        let owner = actor.as_i64().ok_or_else(|| openrust::abort(403))?;
+        let entry = number(request.route("entry").ok_or(HttpError::NotFound)?)?;
+        let revision = number(request.route("revision").ok_or(HttpError::NotFound)?)?;
+        let data = site::preview(owner, entry, revision).await?;
+        // 使用相同模板，但不参与公开地址跳转或搜索收录。
+        openrust::head::merge(
+            openrust::head::Head::new().exact_title(
+                data["title"]
+                    .as_str()
+                    .ok_or(HttpError::NotFound)?
+                    .to_owned(),
+            ),
+        );
+        Ok(render(request, "cms::page", data)
+            .await?
+            .with_header("X-Robots-Tag", "noindex, nofollow")
+            .with_header("Referrer-Policy", "no-referrer"))
+    })
+}

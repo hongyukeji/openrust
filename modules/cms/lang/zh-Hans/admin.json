@@ -170,7 +170,8 @@
         "block_kind": "区块类型",
         "block_input": "文本、内容编号或扩展参数"
       }
-    }
+    },
+    "preview": "预览地址（五分钟内有效）"
   },
   "reviews": {
     "label": "内容审核",

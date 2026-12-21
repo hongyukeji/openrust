@@ -194,8 +194,8 @@ OpenRust Framework
 | CMS-04.02 | 联系方式 | P1 | 04.01 01.04 | 05 06 09 10 11 12 13 | `services/contact、admin/resources/entries、resources/views/page.blade.html` | 编辑维护联系方式并预览，线上核对展示与链接。拒危险链接、未授权地址修改与注入。 |
 | CMS-04.03 | 服务协议 | P1 | 04.01 11.04 | 05 06 09 10 11 12 13 | `services/versions、services/publication` | 法务编辑发布新版服务协议，原版可追溯。拒过期修订覆盖，回退后正文与版本一致。 |
 | CMS-05.01 | 可复用区块 | P2 | 04.01 14.05 | 03 04 07 09 12 13 14 | `admin/resources/entries、services/composition` | 设计师将同一图文块放入两个页面，复用更新遵守发布版本。拒未知块、循环引用和超限嵌套。 |
-| CMS-05.02 | 拖拽排序 | P2 | 05.01 | 03 04 07 09 12 13 14 | `admin/blocks` | 编辑鼠标拖拽及键盘调整顺序，保存重开核对块 ID 与顺序。取消不写入，旧版重排冲突。 |
-| CMS-05.03 | 页面预览 | P2 | 05.01 | 03 04 07 09 12 13 14 | `http/preview` | 编辑预览未发布页面，对比桌面和窄屏实际结果。拒过期或越权预览地址，访客缓存无草稿。 |
+| CMS-05.02 | 拖拽排序 | P2 | 05.01 | 03 04 07 09 12 13 14 | `admin/resources/entries、openrust-admin/resources/js/children.tsx` | 编辑鼠标拖拽及键盘调整顺序，保存重开核对块 ID 与顺序。取消不写入，旧版重排冲突。 |
+| CMS-05.03 | 页面预览 | P2 | 05.01 | 03 04 07 09 12 13 14 | `http/controllers/site、services/versions` | 编辑预览未发布页面，对比桌面和窄屏实际结果。拒过期或越权预览地址，访客缓存无草稿。 |
 | CMS-06.01 | 多级导航 | P1 | 02.01 04.01 | 02 04 09 10 12 13 | `admin/resources/navigation、services/navigation` | 编辑建三级导航，移动节点后前台顺序持久化。拒成环、未获准目标和危险协议。 |
 | CMS-06.02 | 页头 | P1 | 06.01 | 02 04 09 10 12 13 | `resources/views/header` | 编辑绑定页头导航，访客展开二级并直达，移动端键盘可用。撤下目标后页头不再链接。 |
 | CMS-06.03 | 页脚 | P1 | 06.01 | 02 04 09 10 12 13 | `resources/views/footer` | 编辑单独发布页脚分组和协议链接，核对页头未改变。失效链接被隐藏，拒跨区改写。 |
@@ -247,6 +247,10 @@ OpenRust Framework
 参考 [Wagtail 8.1.1 StreamField](https://docs.wagtail.org/en/stable/topics/streamfield.html)、[StreamBlock 源码](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/blocks/stream_block.py)及 [Filament 5 Builder](https://filamentphp.com/docs/5.x/forms/builder)。复用 Admin 的有序 HasMany、行级错误与外层版本事务。按类型校验并以单页为聚合边界，不引入额外编辑框架、任意模板执行或无限递归。来源限定同作者已公开的非单页修订。图库取前两张，用现有受控媒体路由，摘要随公开版本变化。
 
 `Registry::register_block(key, block)` 和 `replace_block(key, block)` 返回 `Result<(), RegistrationError>`，重复注册、覆盖不存在项、非法或保留标识均失败。在保存事务内同步调用 `BlockType::project(&self, input: &str) -> Option<String>`，先校验子项与引用再进入保存后的修订事件流程。拒绝输出导致回滚，扩展本身不执行外部副作用。审核员可查看公开摘要。访客按当前注册表过滤已审核投影，不重新运行外部逻辑。原始输入只供授权编辑和版本恢复。
+
+### 区块排序和草稿预览 {#page-preview}
+
+复核 [Wagtail 8.1.1 页面预览](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/admin/views/pages/preview.py)、[Strapi 5 的草稿读取与预览](https://docs.strapi.io/cms/features/preview)。预览与公开查询分离，复用页面呈现和权限体系。采用本仓现成的相对签名地址、应用时钟、Admin 会话与查看权限，查询同时限制作者、单页及当前修订，无第二套令牌、预览存储或前端构建。重排复用 Admin 的主子表控件和乐观锁。见[三库与浏览器](../audits/cms.md#page-preview)。CMS-05 尚需与广告及整体交付联验。
 
 ## 横向验收条件 {#quality}
 

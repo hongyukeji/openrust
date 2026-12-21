@@ -85,3 +85,20 @@ pub(crate) async fn previous(
         .map(|row| row.try_get::<String>("snapshot"))
         .transpose()
 }
+
+// 同一个查询检查归属与当前版本。改稿后旧链接立即失效。
+pub(crate) async fn preview(owner: i64, entry: i64, revision: i64) -> DatabaseResult<Option<Row>> {
+    let mut ids = owned(owner)?
+        .where_not_null("page_slug")
+        .r#where("id", "=", entry)
+        .r#where("revision", "=", revision)
+        .select(["id"]);
+    Db::table("cms_entry_revisions")?
+        .use_write_pdo()
+        .where_in_sub("entry_id", &mut ids)?
+        .r#where("editor_id", "=", owner)
+        .r#where("revision", "=", revision)
+        .select(["entry_id", "editor_id", "revision", "snapshot"])
+        .first_row()
+        .await
+}

@@ -84,7 +84,13 @@ pub(crate) async fn listing(
 
 async fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     let row = row.ok_or(HttpError::NotFound)?;
-    let snapshot = super::publication::parse(&row)?;
+    let mut data = detail_data(&row).await?;
+    data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);
+    Ok(data)
+}
+
+async fn detail_data(row: &Row) -> Result<Value, HttpError> {
+    let snapshot = super::publication::parse(row)?;
     let mut data = super::publication::projection(&snapshot)?;
     let entry = row.try_get::<i64>("entry_id")?;
     data["page_blocks"] = json!(
@@ -126,8 +132,14 @@ async fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     data["entry_id"] = json!(row.try_get::<i64>("entry_id")?);
     data["revision"] = json!(row.try_get::<i64>("revision")?);
     data["contact"] = super::contact::projection(&snapshot)?;
-    data["published_at"] = json!(row.try_get::<String>("reviewed_at")?);
     Ok(data)
+}
+
+pub(crate) async fn preview(owner: i64, entry: i64, revision: i64) -> Result<Value, HttpError> {
+    let row = entries::preview(owner, entry, revision)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    detail_data(&row).await
 }
 pub(crate) async fn article(id: i64) -> Result<Value, HttpError> {
     detail(site::article(id).await?).await

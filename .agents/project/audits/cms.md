@@ -34,8 +34,8 @@
 | CMS-04.02 | 联系方式 | 功能通过 | [联系方式](#contact)核对草稿与审核预览、公开页面、输入拒绝与隐私。 |
 | CMS-04.03 | 服务协议 | 功能通过 | [前台实测](#site)服务协议三次发布，越权及过期写拒绝，历史内容与恢复结果回读。 |
 | CMS-05.01 | 可复用区块 | 功能通过 | [同一图文来源复用与撤稿](#blocks)。 |
-| CMS-05.02 | 拖拽排序 | 待验 | 取消不写入，旧版重排冲突，需补正常与失败实测。 |
-| CMS-05.03 | 页面预览 | 待验 | 拒过期或越权预览地址，访客缓存无草稿，需补正常与失败实测。 |
+| CMS-05.02 | 拖拽排序 | 功能通过 | [编辑器拖拽、键盘、取消和冲突](#page-preview)。 |
+| CMS-05.03 | 页面预览 | 功能通过 | [当前修订签名预览和授权边界](#page-preview)。 |
 | CMS-06.01 | 多级导航 | 功能通过 | [导航实测](#navigation)核对三层移动、排序、旧版本冲突、越权、循环和地址白名单。 |
 | CMS-06.02 | 页头 | 功能通过 | [导航实测](#navigation)核对移动与桌面键盘操作、单页和文章路由、撤回清空分组。 |
 | CMS-06.03 | 页脚 | 功能通过 | [导航实测](#navigation)核对协议单页、独立授权、跨区拒绝和撤下隐藏。 |
@@ -259,3 +259,12 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - 两次测试构建和首轮独立包检查触发 32 GB 停线，守卫退出 75，分别持锁释放 2,049,912,832、1,966,223,360 和 1,922,531,328 字节。最后一次见 `regfinal285.log.stop`，独立重跑见下。旧隔离快照的同内容文件经校验后使用独立的 APFS 克隆，保留源码。定向验证后持锁回收独占编译目录 1,935,949,824 字节，可用 33,275,768 KiB。未调整守卫。
 - 守卫 `--final-checks`、迁移文件 rustfmt、`cargo check --locked -p module-cms --no-default-features`、嵌套验收 crate 格式及 27 个验收目标严格 Clippy 退出 0，见 `strict285.log`、`regfinal285.log`、`nested-merged285.log`。三语内容、VitePress 构建和浏览器检查见 `docs285.log`，退出 0，保留大分块提示。根路径与 `/docs/` 各检查 7,278 条章节链接及 390/1440 像素下的五个模块页面。
 - 推送前快进至 `eb47cf6c7`。上游仅改验收源码与记录，CMS、宿主及其依赖与已验快照相同。同步隔离源码和嵌套清单，追加 `--test admin_install --test admin_password` 后嵌套格式和 29 个目标严格 Clippy 通过，见 `nested-merged285f.log`。本批未重新执行上游的安装测试。
+
+## 2026-12-21 单页编辑器与限时预览 {#page-preview}
+
+基线 `5b4aa63e8` 与本批差异。macOS，隔离候选 `target/tmp/admin-relations/host143`，守卫 `admin-forum-final`，日志在候选上一级。使用既有有序主子表，不增表。见[设计与调研](../plans/cms.md#page-preview)。
+
+- CMS-05.02。作者登录实际 Admin 编辑器，先鼠标拖拽两块，保存后重开确认行 ID 交换。用空格、方向键调整后放弃，服务端未变。再用键盘重排并保存，原 ID 和顺序恢复。390 像素宽度使用下移按钮，同时经接口提交新标题，旧版本保存返回 409，读取核对并发标题和顺序均未被覆盖。
+- CMS-05.03。作者通过单页详情获取相对签名路径，真实浏览器在 1440、390 像素分别读取保存前后两种顺序。模板无横向溢出，响应禁止缓存和索引。访客 JSON 请求 401，公开网页和详情对未发布内容为 404。已登录另一作者收到 404。添加查询参数或应用时钟前移 301 秒返回 403，重新获取后可读，修订推进使旧路径返回 404。已发布后再次改稿，只有作者预览能看到新标题。撤销查看能力原会话重访 403。关闭 CMS Web 后，API 单开也无预览地址和预览路由。后台用文本展示预览路径，浏览器测试通过详情 API 读取它，没有模拟复制粘贴。
+- `cargo test --locked -p module-cms --features openrust-admin/ui --test sections -- --test-threads=1 --nocapture` 与移除 `--features openrust-admin/ui` 分别通过 30 项。设置 `ADMIN_PLAYWRIGHT_MODULE` 后在 UI 组合加 `--ignored` 通过全部 3 项。见 `cms286d.log`、`cms286e.log`、`cms286df.log`。按[网址夹具](#seo)，MySQL 8.4.13 与 PostgreSQL 18.7 各两个独占临时库，分别指定 `composition::preview_is_private_bound_to_the_current_revision_and_expires --exact` 和 `composition::editor_reorders_real_page_blocks --exact --ignored`。见 `cms286c{mysql,postgres}{0,1}.log`，全部退出 0。三库均使用实际内核和迁移，浏览器通过回环 HTTP。未重编完整宿主，未测移动真机、非默认部署前缀及多副本预览。
+- 守卫 `--final-checks`、独立验收清单格式及 29 个目标严格 Clippy 通过，见 `strict286.log`、`nested-merged286.log`。三语内容、站点构建和浏览器退出 0，见 `docs286.log`。保留大分块提示。根路径及 `/docs/` 各 7,281 条章节链接，三语五个模块页面在 390/1440 像素通过。闲置验收快照通过同内容 APFS 克隆节约 325,922,816 字节，保留原路径、字节、模式和修改时间。持锁回收本工作流已停用组合产物 150,298,624 和 1,936,355,328 字节，严格检查前可用 33,348,252 KiB。

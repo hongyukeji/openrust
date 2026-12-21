@@ -41,3 +41,17 @@ pub(crate) fn web(route: &mut Router) {
         .name("cms.sitemap");
     route.get("/cms/{slug}", site::pretty).name("cms.pretty");
 }
+
+// 预览沿用管理会话和资源查看权限，与匿名内容 API 的开关无关。
+pub(crate) fn preview(route: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    route.group_with(openrust_admin::api_group(), |router| {
+        router
+            .get(
+                "/cms-preview/{entry}/{revision}",
+                crate::http::controllers::site::preview,
+            )
+            .name("cms.preview")
+            .can("cms.entry.view", &[]);
+        Ok(())
+    })
+}

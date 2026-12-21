@@ -183,6 +183,29 @@ pub(crate) async fn timeline(record: &Value) -> Result<Vec<Block>, HttpError> {
         title: Lang::get("cms::admin.entries.history", &Default::default(), None)?,
         items,
     }];
+    if record["page_slug"].is_string()
+        && openrust::support::facades::Config::get("cms.web")? == Some(json!(true))
+    {
+        use openrust::{
+            routing::{RouteParameter, SignatureMode},
+            support::facades::Url,
+            time::Moment,
+        };
+        let expiry = Moment::from(std::time::Duration::from_secs(300)).time();
+        let url = Url::temporary_signed_route(
+            "cms.preview",
+            expiry,
+            &[
+                RouteParameter::named("entry", id.to_string()),
+                RouteParameter::named("revision", through.to_string()),
+            ],
+            SignatureMode::Relative,
+        )?;
+        blocks.push(Block::Text {
+            title: Lang::get("cms::admin.entries.preview", &Default::default(), None)?,
+            body: url,
+        });
+    }
     if let Some(status) = super::publication::status(id, through).await? {
         blocks.push(status);
     }

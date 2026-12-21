@@ -368,3 +368,207 @@ async fn block_ids_follow_reordering_and_recovery_revalidates_input() {
         .unwrap()
         .assert_status(404);
 }
+
+#[tokio::test]
+#[ignore = "需要 openrust-admin/ui、Chromium 和 ADMIN_PLAYWRIGHT_MODULE"]
+async fn editor_reorders_real_page_blocks() {
+    let (mut app, author, _reviewer) = Box::pin(translation_site::<true, true>()).await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"Notes","handle":"notes"}),
+    )
+    .await;
+    let entry = create(
+        &mut app,
+        &author,
+        "cms-entries",
+        page(
+            model,
+            "editor",
+            vec![block("text", "First"), block("heading", "Second")],
+        ),
+    )
+    .await;
+    let (addr, server) = fixture::listen(&app).await;
+    let status = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("node")
+            .arg("../../tests/admin/cms_blocks.mjs")
+            .arg(addr.port().to_string())
+            .arg(entry.to_string())
+            .status()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    server.abort();
+    assert!(status.success());
+}
+
+async fn preview_path(app: &mut TestApp, author: &Client, id: i64) -> String {
+    let response = app
+        .call(author.request("GET", &format!("cms-entries/{id}?blocks=1"), json!({})))
+        .await
+        .unwrap();
+    response.assert_ok();
+    response.json()["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|b| b["body"].as_str())
+        .find(|s| s.contains("/cms-preview/"))
+        .expect("单页详情提供预览地址")
+        .to_owned()
+}
+
+#[tokio::test]
+async fn preview_is_private_bound_to_the_current_revision_and_expires() {
+    let (mut app, author, reviewer) = Box::pin(translation_site::<true, true>()).await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"Notes","handle":"notes"}),
+    )
+    .await;
+    let id = create(
+        &mut app,
+        &author,
+        "cms-entries",
+        page(model, "notes", vec![block("text", "Draft only")]),
+    )
+    .await;
+    app.freeze_time().await.unwrap();
+    let url = preview_path(&mut app, &author, id).await;
+    let visit = |user: &Client, url: &str| {
+        user.request(
+            "GET",
+            url.strip_prefix("/api/admin/v1/").unwrap(),
+            json!({}),
+        )
+    };
+    let response = app.call(visit(&author, &url)).await.unwrap();
+    response
+        .assert_ok()
+        .assert_see_html("Draft only")
+        .assert_header_contains("Cache-Control", "no-store")
+        .assert_header("X-Robots-Tag", "noindex, nofollow")
+        .assert_header("Referrer-Policy", "no-referrer");
+    app.call(visit(&reviewer, &url))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(visit(&author, &format!("{url}&altered=1")))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(
+        http::Request::builder()
+            .uri(&url)
+            .header("accept", "application/json")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_status(401);
+    app.get("/cms/pages/notes")
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.get(&format!("/api/v1/cms/entries/{id}"))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.travel(301).seconds().await.unwrap();
+    app.call(visit(&author, &url))
+        .await
+        .unwrap()
+        .assert_status(403);
+    let fresh = preview_path(&mut app, &author, id).await;
+    app.call(visit(&author, &fresh)).await.unwrap().assert_ok();
+    publish(&mut app, &author, &reviewer, id).await;
+    app.call(visit(&author, &fresh))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(author.request(
+        "PATCH",
+        &format!("cms-entries/{id}"),
+        json!({"title":"Unreleased draft","versions":{id.to_string():2}}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    let latest = preview_path(&mut app, &author, id).await;
+    app.call(visit(&author, &latest))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("Unreleased draft");
+    app.get("/cms/pages/notes")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_dont_see_html("Unreleased draft");
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE ability='cms.entry.view'",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(visit(&author, &latest))
+        .await
+        .unwrap()
+        .assert_status(403);
+}
+
+#[tokio::test]
+async fn disabling_public_pages_removes_preview_urls_and_the_private_route() {
+    let mut app = Box::pin(site_on::<false, false, true>(Vec::new())).await;
+    let author = editor(&mut app).await;
+    let model = create(
+        &mut app,
+        &author,
+        "cms-models",
+        json!({"title":"Notes","handle":"notes"}),
+    )
+    .await;
+    let id = create(
+        &mut app,
+        &author,
+        "cms-entries",
+        page(model, "notes", vec![block("text", "Draft only")]),
+    )
+    .await;
+    let response = app
+        .call(author.request("GET", &format!("cms-entries/{id}?blocks=1"), json!({})))
+        .await
+        .unwrap();
+    response.assert_ok();
+    assert!(
+        !response.json()["blocks"]
+            .to_string()
+            .contains("cms-preview")
+    );
+    app.call(author.request("GET", &format!("cms-preview/{id}/1"), json!({})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.get("/cms/pages/notes")
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.get(&format!("/api/v1/cms/entries/{id}"))
+        .await
+        .unwrap()
+        .assert_status(404);
+}

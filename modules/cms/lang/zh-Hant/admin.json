@@ -170,7 +170,8 @@
         "block_kind": "區塊類型",
         "block_input": "文字、內容編號或擴充參數"
       }
-    }
+    },
+    "preview": "預覽網址（五分鐘內有效）"
   },
   "reviews": {
     "label": "內容審核",

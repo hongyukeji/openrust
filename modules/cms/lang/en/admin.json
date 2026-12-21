@@ -170,7 +170,8 @@
         "block_kind": "Block type",
         "block_input": "Text, entry ID or extension input"
       }
-    }
+    },
+    "preview": "Preview path (valid for five minutes)"
   },
   "reviews": {
     "label": "Entry reviews",

@@ -261,6 +261,12 @@ fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult
 
 Add `{"block_kind":"badge","block_input":"private-42"}`. Use the identifier rules for [custom fields](#custom-fields). The names `heading`, `text` and `feature` are reserved. Use `replace_block` to override a registration. Keep `project` free of external side effects as it runs inside the save transaction. Returning `None`, blank text, angle brackets, control characters or more than 4,000 characters rejects the save. Public readers get the reviewed summary as plain text. Removing the registration, rebuilding and restarting hides the block from visitors while preserving draft input.
 
+### Reorder blocks and preview a draft {#page-preview}
+
+Drag a block by its handle. With the keyboard, focus the handle, press Space, use the arrow keys and press Space again to drop the block. On narrow screens use Move up and Move down. Save and reopen the editor to check the order. API clients send the entire `page_blocks` array. Keep each existing row’s `id` and omit it for new rows. A concurrent edit returns 409. Reload the current revision before saving again.
+
+After [enabling the site](#site), save the draft and open the page details. Copy the preview path and open it on the same site in the same browser. Independent clients can read this text from `blocks` in `GET /cms-entries/{id}?blocks=1`. The preview renders the saved revision in the current theme. Content cards use published sources only. The author must stay signed in and retain view permission. Get a new path after five minutes or whenever the revision changes.
+
 ## Switch site themes {#themes}
 
 After migrating the module and [enabling public pages](#site), open **Site theme**, choose **Switch theme** and select Journal or Studio. Journal uses a single-column news list. Studio uses a responsive grid. The theme also applies to pages and articles.
