@@ -22,6 +22,8 @@ localization-database = ["dep:openrust-localization-database"]
 translate = ["dep:openrust-translate"]
 reverb = ["dep:openrust-reverb"]
 chat = []
+webhook-server = ["dep:openrust-webhook-server"]
+webhook-client = ["dep:openrust-webhook-client"]
 ai = ["dep:openrust-ai"]
 ai-gateway = ["ai", "dep:openrust-ai-gateway"]
 search = []
@@ -51,6 +53,8 @@ rust_xlsxwriter = { version = "0.106", optional = true }
 zip = { version = "9.1", default-features = false, features = ["deflate"], optional = true }
 clap = "4.6.1"
 openrust-activitylog = { path = "../openrust-activitylog", optional = true }
+openrust-webhook-server = { path = "../openrust-webhook-server", optional = true }
+openrust-webhook-client = { path = "../openrust-webhook-client", optional = true }
 openrust-ai = { path = "../openrust-ai", optional = true }
 openrust-ai-gateway = { path = "../openrust-ai-gateway", optional = true }
 openrust-horizon = { path = "../openrust-horizon", optional = true }

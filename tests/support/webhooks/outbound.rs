@@ -199,7 +199,9 @@ impl ReplayPolicy for FixtureReplayPolicy {
                 && (request.original_credential == Some(REFERENCE)
                     || request.original_credential == Some(ROTATED_REFERENCE)
                         && std::env::var_os("FIXTURE_SEND_FANOUT").is_some())
-                && matches!(request.actor, "fixture-operator" | "fixture-supervisor")
+                && (matches!(request.actor, "fixture-operator" | "fixture-supervisor")
+                    || (request.actor == "admin:1"
+                        && std::env::var_os("FIXTURE_WEBHOOK_ADMIN").is_some()))
                 && request.reason.starts_with("test-")
                 && std::env::var_os("FIXTURE_REPLAY_FORBIDDEN").is_none()
                 && (request.phase == ReplayPhase::Attempt

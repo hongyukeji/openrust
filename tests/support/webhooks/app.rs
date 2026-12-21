@@ -1,3 +1,5 @@
+#[cfg(feature = "admin")]
+mod admin;
 #[path = "../config_app.rs"]
 mod app;
 #[path = "../../../config/mod.rs"]
@@ -10,6 +12,7 @@ mod outbound;
 #[path = "../../../bootstrap/packages.rs"]
 mod packages;
 mod receipt_diagnostics;
+
 use openrust::{
     console::{
         Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
@@ -815,7 +818,9 @@ impl openrust_webhook_client::replay::ReplayPolicy for FixtureReplayPolicy {
         openrust_webhook_client::Result<Option<openrust_webhook_client::replay::ReplayLimits>>,
     > {
         Box::pin(async move {
-            Ok((request.actor == "fixture-operator"
+            Ok(((request.actor == "fixture-operator"
+                || (request.actor == "admin:1"
+                    && std::env::var_os("FIXTURE_WEBHOOK_ADMIN").is_some()))
                 && request.receipt.scope == "webhook-recovery-scope"
                 && request.receipt.profile == "processing-recovery"
                 && request.receipt.revision == "1")
@@ -1702,7 +1707,7 @@ async fn run() -> ExitCode {
     }
     run_application(|| {
         let root=Application::infer_base_path(Some(env!("CARGO_MANIFEST_DIR")))?;
-        Application::configure_at(root).with_config(|root,env| {
+        let builder = Application::configure_at(root).with_config(|root,env| {
             let mut config=config::load(root,env)?;
             let database=config["database"]["default"].as_str().unwrap().to_owned();
             let attachment_disk = env.get_utf8("FIXTURE_ATTACHMENT_DISK")?.unwrap_or("local");
@@ -1778,7 +1783,11 @@ async fn run() -> ExitCode {
         }).with_packages(packages::manifest()).with_providers(vec![Box::new(FixtureProvider)]).with_artisan_commands(commands).with_migrations(migrations::entries())
         .with_middleware(|middleware, _| { middleware.prevent_request_forgery(["webhook-web/except"],false,false); })
         .with_schedule_fallible(outbound::schedule)
-        .with_route_files(Routing::default().api(api_routes).web(web_routes).routes(ungrouped_routes))
-        .try_create().map_err(Into::into)
+        .with_route_files(Routing::default().api(api_routes).web(web_routes).routes(ungrouped_routes));
+        #[cfg(feature = "admin")]
+        let builder = builder.with_auth(|auth, _| {
+            auth.session::<openrust::model::Users<admin::User>>();
+        });
+        builder.try_create().map_err(Into::into)
     }).await
 }

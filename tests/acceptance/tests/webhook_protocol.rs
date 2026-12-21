@@ -7,6 +7,11 @@ pub mod db;
 pub mod http;
 #[path = "webhook_protocol/primitive.rs"]
 mod primitive;
+#[path = "admin/session.rs"]
+mod session;
+#[path = "admin/site.rs"]
+mod site;
+
 #[path = "../../support/docker_service.rs"]
 pub mod service;
 use acceptance::{Scratch, run, source};
@@ -37,6 +42,28 @@ static BINARY: LazyLock<PathBuf> = LazyLock::new(|| {
         "webhooks_app",
     )
 });
+const WEBHOOK_ADMIN: &str = "FIXTURE_WEBHOOK_ADMIN";
+static ADMIN_BINARY: LazyLock<PathBuf> = LazyLock::new(|| {
+    artifacts::binary(
+        &artifacts::build(&[
+            "test",
+            "--no-run",
+            "--test",
+            "webhooks_app",
+            "--features",
+            "admin",
+        ]),
+        "webhooks_app",
+    )
+});
+fn browser(server: &http::Server, mode: &str, id: &str) {
+    let mut node = Command::new("node");
+    node.current_dir(source())
+        .arg("tests/admin/webhook_operations.mjs")
+        .arg(format!("http://{}", server.address))
+        .args([mode, id]);
+    assert!(run(&mut node, 45).success());
+}
 fn digest(secret: &[u8], body: &[u8]) -> Vec<u8> {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret).unwrap();
     mac.update(body);
@@ -92,7 +119,12 @@ impl App {
         self.root.path().join("configuration.json")
     }
     fn cmd(&self) -> Command {
-        let mut cmd = Command::new(&*BINARY);
+        let admin = self.vars.iter().any(|(name, _)| *name == WEBHOOK_ADMIN);
+        let mut cmd = if admin {
+            site::command(&ADMIN_BINARY, self.root.path())
+        } else {
+            Command::new(&*BINARY)
+        };
         cmd.env_remove("REDIS_USERNAME")
             .env_remove("REDIS_PASSWORD")
             .current_dir(source())
@@ -105,7 +137,7 @@ impl App {
                 ("APP_DEBUG", "false"),
                 ("APP_DISABLED_RUNNERS", "queue,schedule"),
                 ("CACHE_STORE", "file"),
-                ("SESSION_DRIVER", "array"),
+                ("SESSION_DRIVER", if admin { "file" } else { "array" }),
                 (
                     "APP_KEY",
                     "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",

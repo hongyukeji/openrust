@@ -13,6 +13,7 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+mod admin;
 mod builder;
 mod concurrency;
 mod delivery;
@@ -266,6 +267,12 @@ impl Site {
         );
         if !flag.is_empty() {
             s.app.vars.push((flag, "1".into()))
+        }
+        if flag == super::WEBHOOK_ADMIN {
+            s.app.vars.push(("FIXTURE_SEND_ENDPOINTS", "1".into()));
+            s.app
+                .vars
+                .push(("FIXTURE_REPLAY_KEEP_ORIGINAL", "1".into()));
         }
         if flag == "FIXTURE_SEND_CONCURRENCY" {
             let storage = s.path("shared-storage");

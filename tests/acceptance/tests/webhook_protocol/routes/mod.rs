@@ -74,7 +74,13 @@ fn standard(id: &str, ts: &str, body: &[u8]) -> String {
 }
 impl Host {
     fn new(driver: &'static str) -> Self {
+        Self::make(driver, false)
+    }
+    fn make(driver: &'static str, admin: bool) -> Self {
         let mut app = App::new("webhook-routes", Some(driver));
+        if admin {
+            app.vars.push((super::WEBHOOK_ADMIN, "1".into()));
+        }
         app.vars.extend([
             ("APP_HOST", "127.0.0.1".into()),
             ("APP_URL", format!("http://{}", app.addr)),

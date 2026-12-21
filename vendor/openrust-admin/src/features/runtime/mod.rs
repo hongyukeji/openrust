@@ -30,6 +30,8 @@ pub(crate) mod realtime;
 pub(crate) mod telemetry;
 #[cfg(feature = "translate")]
 pub(crate) mod translation_preview;
+#[cfg(any(feature = "webhook-client", feature = "webhook-server"))]
+pub(crate) mod webhooks;
 
 /// 从请求读取 UTC 秒数，统一转成毫秒边界。
 fn time_bound(

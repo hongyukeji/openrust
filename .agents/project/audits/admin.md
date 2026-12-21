@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R6 Webhook 接收、投递和端点 {#webhook-operations}
+
+基线 `5d387daeb` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Spatie Webhook Client](https://github.com/spatie/laravel-webhook-client) 的接收配置边界及 [Spatie Webhook Server](https://github.com/spatie/laravel-webhook-server) 的队列投递与尝试处理。宿主登记 `WebhookScope` 及页面，浏览器只提交操作和记录编号，权限按页面的读取与提交授予。读写通过现有数据库存储、注册策略、持久派发或恢复命令及既有 Worker。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test webhook_protocol -- admin_ --nocapture --test-threads=1`，6/6，退出 0。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各两个用例，各独立库。接收端送入真实验签请求，模拟独立 Worker 持有处理租约时退出，耗尽后从 Admin 查看记录、配置及历史。两进程提交同一重放，一次登记成功，另一次 409。审计操作者来自登录账号。既有派发和独立 Worker 处理一次，读取并核对原始数据，后续派发无新任务。两个旧会话撤销提交权限后同为 403，继续可读。
+- 出站端通过真实后台暂停及恢复已登记端点，旧修订返回 409，未登记端点返回 404。真实本机接收夹具先返回 503，后台读到失败和 HTTP 状态，发起重放时只登记。既有恢复命令将一条记录入队，独立 Worker 完成后接收方总请求数从 1 增至 2，再执行发送时无额外请求。撤权后两个已登录会话提交均为 403。其他范围通过现有仓储及命令隔离。后台 HTTP 与 Chromium 390、1440 页面核对记录和状态，正文、目标 URL、签名凭据无回显。日志 `webhook306d.log`。
+- 默认应用和 Admin 无 Webhook、分别启用 Client 或 Server、独立验收包严格 Clippy、现有接收和出站重放协议回归及全仓格式与严格 Clippy 均退出 0。三语站点 VitePress 构建，根路径与子路径的 390、1440 宽模块页面验证通过。见 `native306.log`、`strict306.log`、`docs306.log`。本批使用本机签名和接收夹具，生产 Webhook 目标、发布制品和现场验收另验。
+
 ## 2026-12-22 R6 AI 模型、网关和 Bedrock {#ai-operations}
 
 基线 `6b22a66a1` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Laravel AI SDK](https://laravel.com/php/docs/ai-sdk) 的具名提供者、[LiteLLM 的模型别名及用量面板](https://docs.litellm.ai/docs/simple_proxy) 和 [Amazon Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html)。沿用本仓 AI Manager、网关路由与账本，各页面由宿主显式登记。后台读模型绑定、路由顺序、配置上限和最近使用状态，不主动调用供应商。
@@ -3542,8 +3550,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.32 | ai-gateway 后台接入 | 功能通过 | [实际网关路由、用量、限制、结算和错误](#ai-operations)。 |
 | ADM-ADAPTER.33 | bedrock 后台接入 | 功能通过 | [Bedrock Converse、本机协议与真实 Token 字段](#ai-operations)。 |
 | ADM-ADAPTER.34 | content-moderation 后台接入 | 功能通过 | [论坛后台文本审核、竞态、撤权和独立 Worker](#forum-screening-current)。 |
-| ADM-ADAPTER.35 | webhook-client 后台接入 | 待验 | 待验 X T06、J02、M03、管理接收与发送端点、验签结果、交付历史、失败重投。重放不得重复处理业务 |
-| ADM-ADAPTER.36 | webhook-server 后台接入 | 待验 | 待验 X T06、J02、M03、管理接收与发送端点、验签结果、交付历史、失败重投。重放不得重复处理业务 |
+| ADM-ADAPTER.35 | webhook-client 后台接入 | 功能通过 | [已验证接收记录、处理尝试、恢复与重复拒绝](#webhook-operations)。 |
+| ADM-ADAPTER.36 | webhook-server 后台接入 | 功能通过 | [端点修订、失败复核、独立调度派发和 Worker](#webhook-operations)。 |
 | ADM-ADAPTER.37 | pay 后台接入 | 待验 | 待验 X T06 接入业务管理页、渠道配置、订单、退款、对账、订阅和账单。按宿主授权执行，验证回调幂等和金额一致 |
 | ADM-ADAPTER.38 | cashier 后台接入 | 待验 | 待验 X T06 接入业务管理页、渠道配置、订单、退款、对账、订阅和账单。按宿主授权执行，验证回调幂等和金额一致 |
 | ADM-ADAPTER.39 | web3 后台接入 | 待验 | 待验 X 诊断 T06、M08、查看网络、服务及工具可用性。私钥、助记词和离线密钥生成不进入后台 |

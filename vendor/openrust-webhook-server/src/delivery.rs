@@ -169,6 +169,18 @@ pub struct DeliveryService {
 }
 
 impl DeliveryService {
+    /// 按同一宿主已注册的投递授权策略装配服务。
+    pub async fn with_registered_policy(
+        app: &openrust::foundation::Application,
+        store: DeliveryStore,
+    ) -> Result<Self> {
+        let policy = app
+            .make::<RegisteredDeliveryPolicy>()
+            .await
+            .map_err(|_| Error::InvalidConfig("delivery.policy"))?;
+        Ok(Self::new(store, policy.0.clone()))
+    }
+
     pub fn new(store: DeliveryStore, policy: Arc<dyn DeliveryPolicy>) -> Self {
         Self { store, policy }
     }

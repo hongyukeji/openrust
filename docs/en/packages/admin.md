@@ -680,6 +680,14 @@ When the [AI SDK](../ai/ai-sdk.md) is enabled, register `openrust_admin::AiProvi
 
 With [AI Gateway](../ai/ai-sdk.md#model-gateway) enabled, register `openrust_admin::AiGatewayStatus` and grant `admin.pages.ai-gateway.view`. The page shows model aliases and their target order, active limits, and up to 20 recent attempts with token counts and outcomes. It also shows whether usage storage, output quotas, budgets and billing are enabled. Gateway settings and credentials remain in their existing configuration or secret store.
 
+When [Webhook Client](./webhook-client.md) or [Webhook Server](./webhook-server.md) is enabled, register the corresponding pages with `openrust_admin::register_page!`. Implement `WebhookScope` in the application to bind the storage scope and database connection. Supply `INBOUND_PROFILES` for the receipt configuration summary and `OUTBOUND_ENDPOINTS` for the endpoints operators may pause or resume.
+
+- `WebhookReceipts<S>` shows exhausted receipts and processing attempts for verified requests.
+- `WebhookDeliveries<S>` shows failed deliveries and attempts with an unknown outcome, including their recorded HTTP status codes.
+- `WebhookEndpoints<S>` pauses and resumes configured endpoints using the displayed revision. When a request returns 409, refresh the page before retrying.
+
+Grant `admin.pages.<page>.view` to open a page and `admin.pages.<page>.submit` to use its form. The default page names are `webhook-receipts`, `webhook-deliveries`, and `webhook-endpoints`. Manual replay requires a reason and the application's replay policy. The actor comes from the signed-in account. The existing dispatcher or recovery schedule and queue workers process approved replays. Reconcile unknown outcomes with the receiver before requesting another attempt. The pages display metadata and omit request bodies, endpoint URLs, and signing secrets.
+
 With Telescope and Activitylog installed, set `TELESCOPE_ENABLED=true` and open **Exceptions** in the audit log. Reading summaries requires `admin.audit.view` and `admin.exceptions.view`. The list returns `enabled: false` when collection is disabled. Configure access and retention before collecting diagnostics.
 
 `GET /audit/exceptions?module=blog&class=PublishError` groups exceptions by family. Each result includes the count, first and last timestamps, and latest sample in the filtered range. Set `created_from` (inclusive) and `created_before` (exclusive) in Unix seconds. Use `before` to page through results. The module, request ID and environment come from `context.module`, `context.request_id` and `context.environment`. Missing metadata stays blank.

@@ -32,6 +32,12 @@ pub use features::runtime::realtime::RealtimeStatus;
 pub use features::runtime::telemetry::TelemetryStatus;
 #[cfg(feature = "translate")]
 pub use features::runtime::translation_preview::TranslationPreview;
+#[cfg(any(feature = "webhook-client", feature = "webhook-server"))]
+pub use features::runtime::webhooks::WebhookScope;
+#[cfg(feature = "webhook-client")]
+pub use features::runtime::webhooks::inbound::WebhookReceipts;
+#[cfg(feature = "webhook-server")]
+pub use features::runtime::webhooks::outbound::{WebhookDeliveries, WebhookEndpoints};
 use features::{access::*, runtime::*, system::*};
 pub use features::{
     access::{organization, security},

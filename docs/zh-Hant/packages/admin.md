@@ -680,6 +680,14 @@ const TREE: Option<openrust_admin::Tree> =
 
 啟用 [AI 閘道](../ai/ai-sdk.md#model-gateway) 後，可註冊 `openrust_admin::AiGatewayStatus` 並授予 `admin.pages.ai-gateway.view`。頁面顯示模型別名和上游順序、分組限額，以及最近 20 次嘗試的狀態和 Token 用量。用量記錄、輸出配額、預算和計費按實際啟用狀態顯示。閘道設定和憑證繼續由宿主管理。
 
+啟用 [Webhook Client](./webhook-client.md) 或 [Webhook Server](./webhook-server.md) 後，用 `openrust_admin::register_page!` 註冊對應頁面。在應用程式實作 `WebhookScope`，指定記錄範圍和資料庫連線。`INBOUND_PROFILES` 決定接收設定摘要顯示哪些設定，`OUTBOUND_ENDPOINTS` 指定可暫停及恢復的端點。
+
+- `WebhookReceipts<S>` 顯示已驗證請求的耗盡記錄和處理嘗試。
+- `WebhookDeliveries<S>` 顯示失敗投遞、結果待核對的嘗試及已記錄的 HTTP 狀態碼。
+- `WebhookEndpoints<S>` 按頁面顯示的修訂編號暫停或恢復端點。收到 409 時先重新整理頁面再重試。
+
+授予 `admin.pages.<page>.view` 可開啟頁面，授予 `admin.pages.<page>.submit` 可使用表單。預設頁名為 `webhook-receipts`、`webhook-deliveries` 和 `webhook-endpoints`。申請人工重播時填寫原因，由應用程式的重播策略授權，操作者來自登入帳號。獲准的重播由既有派送或恢復排程及佇列 Worker 處理。結果不明時先向接收方核對，再決定是否申請重播。頁面僅顯示中繼資料，本文、目標 URL 和簽章金鑰留在原有儲存中。
+
 啟用 Telescope、Activitylog 並設定 `TELESCOPE_ENABLED=true` 後，在稽核頁開啟「例外記錄」。讀取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。關閉收集時清單傳回 `enabled: false`。啟用收集會儲存診斷資訊，請先設定存取控制及清理週期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 依例外群組傳回篩選範圍內的次數、首末時間及最新樣本。`created_from` 和 `created_before` 使用 Unix 秒，包含起點、不含終點。以 `before` 繼續翻頁。`context.module`、`context.request_id` 和 `context.environment` 來自收集時的上下文，缺少時留空。

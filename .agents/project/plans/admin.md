@@ -1352,6 +1352,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 逐项执行关闭、启用、未配置、仅授权、撤权和停用重装。按[框架接入矩阵](admin-product.md#framework-coverage)核对具体读写与隔离。无第三方凭据时只使用协议夹具，记录真实服务未验范围。
 
+[Webhook 接收、投递和端点](../audits/admin.md#webhook-operations)复用宿主注册的接收和投递存储及授权策略，展示脱敏记录，按授权申请重放或暂停端点。
+
 [AI 模型、网关和 Bedrock](../audits/admin.md#ai-operations)复用宿主 AI、网关路由、配额和账本，从后台核对具名模型和最近调用。
 
 [OpenTelemetry 和 New Relic](../audits/admin.md#telemetry-status)使用宿主现有出口，从后台读取配置状态及进程计数，用框架生成的请求编号查找对应追踪。
@@ -1418,8 +1420,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-ADAPTER.32 | ai-gateway 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/ai_gateway.rs` | 站长 |
 | ADM-ADAPTER.33 | bedrock 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/ai_providers.rs` | 站长 |
 | ADM-ADAPTER.34 | content-moderation 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `modules/forum/src/services/screening.rs` | 站长 |
-| ADM-ADAPTER.35 | webhook-client 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
-| ADM-ADAPTER.36 | webhook-server 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
+| ADM-ADAPTER.35 | webhook-client 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/webhooks/inbound.rs` | 站长 |
+| ADM-ADAPTER.36 | webhook-server 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/webhooks/outbound.rs` | 站长 |
 | ADM-ADAPTER.37 | pay 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.38 | cashier 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.39 | web3 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |

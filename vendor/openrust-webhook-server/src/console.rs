@@ -11,7 +11,7 @@ use openrust::{
 
 use crate::{
     DeliveryRetention, DeliveryReview, DeliveryService, DeliveryStore, Error, IdempotencyKind,
-    RecoveryReport, RetentionRecord, delivery::RegisteredDeliveryPolicy,
+    RecoveryReport, RetentionRecord,
 };
 
 pub(super) fn register() -> Result<(), ConsoleError> {
@@ -558,11 +558,9 @@ async fn delivery_service(
     input: &Input,
 ) -> Result<DeliveryService, ConsoleError> {
     let store = delivery_store(app, input).await?;
-    let policy = app
-        .make::<RegisteredDeliveryPolicy>()
+    DeliveryService::with_registered_policy(app, store)
         .await
-        .map_err(|_| ConsoleError::from_source(Error::InvalidConfig("delivery.policy")))?;
-    Ok(DeliveryService::new(store, policy.0.clone()))
+        .map_err(ConsoleError::from_source)
 }
 
 async fn delivery_store(app: &Application, input: &Input) -> Result<DeliveryStore, ConsoleError> {

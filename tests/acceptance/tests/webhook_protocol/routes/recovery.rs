@@ -787,3 +787,100 @@ impl Recovery<'_> {
         );
     }
 }
+
+fn admin_review(driver: &'static str) {
+    use crate::{session::Session, site};
+
+    let mut host = Host::make(driver, true);
+    host.app.vars.push((FIXTURE, "foreign-database".into()));
+    host.app.vars.push((ALLOW, "1".into()));
+    host.app.db().fixture_write(site::ACCOUNT);
+    host.cli(&["admin:user", "1"]);
+    let recovery = Recovery {
+        host: &host,
+        connection: "foreign-database",
+        redis: None,
+        prefix: String::new(),
+    };
+    let id = recovery.budget();
+    recovery.clear();
+    recovery.pending(0);
+    let a = recovery.launch("admin-inbound-a", &mut recovery.app.cmd());
+    let b = recovery.launch("admin-inbound-b", recovery.app.cmd().env_remove("APP_PORT"));
+    let mut actor = Session::login(&a, "admin");
+    let mut peer = Session::login(&b, "admin");
+    let page = "schemas/webhook-receipts";
+    let submit = "pages/webhook-receipts/submit";
+    let candidates = actor
+        .call("GET", page, serde_json::Value::Null, 200)
+        .to_string();
+    assert!(candidates.contains(&id));
+    assert!(!candidates.contains(SECRET));
+    crate::browser(&a, "receipts", &id);
+    let inspected = peer
+        .call(
+            "POST",
+            submit,
+            json!({"operation":"inspect","record":id}),
+            200,
+        )
+        .to_string();
+    assert!(inspected.contains(&id));
+    assert!(!inspected.contains("leased-crash") && !inspected.contains(SECRET));
+
+    let request = json!({"operation":"replay","record":id,"reason":"核对了已验证的接收记录"});
+    actor.call("POST", submit, request.clone(), 200);
+    peer.call("POST", submit, request, 409);
+    assert_eq!(
+        recovery.sql(&format!(
+            "SELECT actor FROM webhook_replays WHERE call_id='{id}'"
+        )),
+        "admin:1"
+    );
+
+    recovery.ready(&id);
+    recovery.dispatch_one();
+    let marker = recovery.path("admin-replay-processed.json");
+    recovery.app.run(
+        recovery.independent().env(OUTPUT, &marker),
+        &recovery.worker(),
+        true,
+    );
+    assert_eq!(read(&marker)["body"], json!(b"leased-crash"));
+    assert_eq!(recovery.call(&id, "COUNT(processed_at)"), "1");
+    recovery.pending(0);
+    recovery.no_dispatch();
+    let [role]: [String; 1] = recovery
+        .app
+        .db()
+        .column("SELECT id FROM admin_roles WHERE name='administrator'")
+        .try_into()
+        .unwrap();
+    recovery.write(&format!("DELETE FROM admin_role_permissions WHERE role_id={role} AND ability='admin.pages.webhook-receipts.submit'"));
+    for who in [&mut actor, &mut peer] {
+        who.call(
+            "POST",
+            submit,
+            json!({"operation":"inspect","record":id}),
+            403,
+        );
+        who.call("GET", page, serde_json::Value::Null, 200);
+    }
+}
+
+#[test]
+fn admin_sqlite() {
+    admin_review("sqlite");
+}
+#[test]
+fn admin_mysql() {
+    db::isolated("routes::recovery::admin_mysql", "mysql", || {
+        admin_review("mysql")
+    });
+}
+#[test]
+fn admin_postgres() {
+    db::isolated("routes::recovery::admin_postgres", "postgres", || {
+        admin_review("pgsql")
+    });
+}
