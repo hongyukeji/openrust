@@ -6,6 +6,20 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-22 R7 macOS 安装、制品与后台浏览器 {#r7-macos}
+
+候选产品源码 `81b961b9c`，后续 `ee4ab7d30` 和 `8818aaa2d` 的变化限于验收、指南及交接。macOS ARM，构建守卫 `admin-forum-final`，SQLite 数据库，候选在隔离应用上启动。以下实测仅计入表列 R7 场景，现场、实体设备、Linux 和 Windows 发布候选验证及六组整站操作保留待办。
+
+| 场景 | 实测 |
+|---|---|
+| R7-STORY-01 | `cargo tree --locked -p openrust --no-default-features -e normal` 退出 0，普通依赖树没有 `openrust-admin` 或 Admin 客户端资源依赖。 |
+| R7-STORY-02 | `variants::bundled_ui` 1/1。空站迁移、授权、HTTP 健康页、登录与后台路由可操作，JS、CSS 的 HTTP 响应与预构建资源逐字节一致。 |
+| R7-STORY-03 | `variants::api_only` 1/1。`/admin`、深链及两项 UI 资源返回 404，登录、后台 API 和授权可用。再构建 `admin-api`，用 Python mmap 在二进制中查找 33 字节 `admin.js` 及整份 `app.css` 字节，均未找到。内置 UI 同样检查均找到。两种本机开发制品分别为 335,037,872 和 340,709,024 字节。 |
+| R7-STORY-12 | 实际运行应用的 PATH 指向只放制品的宿主目录。已嵌入的资源仍可通过 HTTP 加载，Chromium 能登录和执行管理操作。 |
+| R7-STORY-13 | [独立制品搬迁](#rendering-modes)已用 `admin,standalone` 复验。SQLite 安装及角色授权后，Blade 与 Inertia 两种宿主在独立目录启动并登录、访问后台深链、刷新。 |
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_install -- --exact variants::browser_sync --nocapture` 退出 0，1/1。通过真实 Chromium 检查默认菜单、通知、成员与组织树、后台表单交互及流程集成。三个安装模式日志分别见 `r7-macos-311.log` 和 `r7-macos-browser313.log`。本机通过范围仍以这些用例实际断言为准；Blog、Forum 真实工作流与双客户端按 R7 后续场景联验。
+
 ## 2026-12-22 R6 视图和前端资源共存 {#rendering-modes}
 
 基线 `ea96939f3` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。按固定 Laravel Rust v0.3.0 的视图与 Vite 装配核对前端边界。显式登记的 `RenderingStatus<S>` 复用框架的 Vite 与视图入口，两种模板功能独立编译，默认应用可继续使用 Blade。
