@@ -1,0 +1,237 @@
+use super::*;
+const KEEP: &str = "FIXTURE_REPLAY_KEEP_ORIGINAL";
+const REVOKE: &str = "FIXTURE_SEND_REVOKED";
+const DENY: &str = "FIXTURE_REPLAY_NO_ADMISSION";
+impl Site {
+    pub(super) fn override_cli(&self, flag: &str, args: &[&str], ok: bool) -> String {
+        self.app.run(self.app.cmd().env(flag, "1"), args, ok)
+    }
+    pub(super) fn endpoints(&self) {
+        self.admin(&["create", "paused"]);
+        self.fail(&[ADMIN, "create", "paused"]);
+        let waiting = self.submit("endpoint-paused-worker", "endpoint-paused", BODY, 202);
+        let expiring = self.submit("endpoint-pause-expiry", "endpoint-paused", BODY, 202);
+        self.enqueue(&waiting);
+        self.admin(&["pause", "paused"]);
+        self.work();
+        self.deferred(&waiting);
+        self.expect_send(&waiting, "unavailable");
+        let report = parsed(&self.cli(&[RECOVER, "--scope", SCOPE]));
+        assert!(number(&report["skipped"]) >= 1);
+        self.captured("endpoint-paused-worker", 0, &[]);
+        self.update(&expiring, "deadline=0");
+        self.send(&[&expiring]);
+        assert_eq!(self.state(&expiring), "expired\t0");
+        self.admin(&["resume", "paused"]);
+        self.expect_send(&waiting, "succeeded");
+        assert_eq!(self.state(&waiting), "succeeded\t1");
+        self.captured("endpoint-paused-worker", 1, &[]);
+        self.expect_send(&expiring, "unavailable");
+        self.captured("endpoint-pause-expiry", 0, &[]);
+        self.admin(&["create", "rotate"]);
+        let stale = self.submit("endpoint-old-revision", "endpoint-rotate", BODY, 202);
+        assert!(
+            self.admin(&["replace", "rotate", "--rotated"])
+                .contains("revision 2")
+        );
+        self.fail(&[ADMIN, "pause", "rotate"]);
+        self.expect_send(&stale, "cancelled");
+        assert_eq!(self.state(&stale), "cancelled\t1");
+        self.captured("endpoint-old-revision", 0, &[]);
+        let fresh = self.submit("endpoint-new-revision", "endpoint-rotate", BODY, 202);
+        self.expect_send(&fresh, "succeeded");
+        self.captured("endpoint-new-revision", 1, &[0]);
+        self.admin(&["create", "cross-scope", "--scope=other-endpoint-scope"]);
+        self.submit("endpoint-scope-denied", "endpoint-cross-scope", BODY, 409);
+        self.admin(&["create", "override"]);
+        self.submit("endpoint-reference-denied", "endpoint-override", BODY, 409);
+        self.captured("endpoint-reference-denied", 0, &[]);
+        self.admin(&["create", "race"]);
+        let late = self.submit("endpoint-late-pause", "endpoint-race", BODY, 202);
+        let mut proc = Child::spawn(
+            self.app
+                .cmd()
+                .env("FIXTURE_ENDPOINT_WAIT_FOR_PERMISSION", "1"),
+            &[SEND, &late, "--scope", SCOPE],
+        );
+        proc.marker(self.path("endpoint-policy-entered"), 8);
+        assert_eq!(self.state(&late), "running\t1");
+        self.admin(&["pause", "race"]);
+        fs::write(self.path("endpoint-policy-release"), []).unwrap();
+        assert!(proc.wait(12, true).contains(r#""pending""#));
+        self.deferred(&late);
+        self.captured("endpoint-late-pause", 0, &[]);
+        self.admin(&["resume", "race"]);
+        self.expect_send(&late, "succeeded");
+        self.captured("endpoint-late-pause", 1, &[]);
+        let key = "endpoint-inflight";
+        let id = self.submit(key, "endpoint-race", BODY, 202);
+        let mut proc = self.spawn(&[SEND, &id, "--scope", SCOPE]);
+        self.receiver.wait(key, 8);
+        assert_eq!(self.state(&id), "running\t1");
+        self.admin(&["delete", "race"]);
+        self.receiver.release(key);
+        assert!(proc.wait(12, true).contains(r#""cancelled""#));
+        assert_eq!(self.state(&id), "cancelled\t1");
+        assert_eq!(self.attempts(&id), "1\tsucceeded\t204");
+        self.captured(key, 1, &[]);
+        for op in ["resume", "create"] {
+            self.fail(&[ADMIN, op, "race"]);
+        }
+        self.expect_send(&id, "unavailable");
+        self.captured(key, 1, &[]);
+        self.admin(&["create", "replay"]);
+        let source = self.submit("endpoint-replay-source", "endpoint-replay", BODY, 202);
+        self.expect_send(&source, "failed");
+        let replay = |ok| {
+            self.override_cli(
+                KEEP,
+                &[
+                    REPLAY,
+                    &source,
+                    "--scope",
+                    SCOPE,
+                    "--actor=fixture-operator",
+                    "--reason=test-endpoint",
+                ],
+                ok,
+            )
+        };
+        self.admin(&["pause", "replay"]);
+        replay(false);
+        self.admin(&["resume", "replay"]);
+        let saved = parsed(&replay(true));
+        let child = text(&saved["delivery_id"]);
+        self.enqueue(child);
+        self.admin(&["pause", "replay"]);
+        self.override_cli(KEEP, &self.worker(), true);
+        assert_eq!(self.state(child), "pending\t0");
+        self.admin(&["resume", "replay"]);
+        assert!(
+            self.override_cli(KEEP, &[SEND, child, "--scope", SCOPE], true)
+                .contains(r#""succeeded""#)
+        );
+        self.captured("endpoint-replay-source", 2, &[]);
+        self.admin(&["delete", "replay"]);
+        replay(false);
+        self.fail(&["migrate:rollback","--path=vendor/openrust-webhook-server/database/migrations/2026_11_25_000000_create_webhook_endpoints_table.rs","--force"]);
+    }
+    pub(super) fn replay(&self) {
+        let failed = |key: &str| {
+            let id = self.submit(key, "fail-once", BODY, 202);
+            self.expect_send(&id, "failed");
+            assert_eq!(self.attempts(&id), "1\thttp_failure\t503");
+            self.captured(key, 1, &[]);
+            id
+        };
+        let actor = "fixture-operator";
+        let supervisor = "fixture-supervisor";
+        let replay =
+            |id: &str, scope: &str, who: &str, include: bool, flag: Option<&str>, ok: bool| {
+                let mut args = vec![
+                    REPLAY,
+                    id,
+                    "--scope",
+                    scope,
+                    "--actor",
+                    who,
+                    "--reason",
+                    "test-replay",
+                ];
+                if include {
+                    args.push("--include-succeeded");
+                }
+                let mut cmd = self.app.cmd();
+                if let Some(flag) = flag {
+                    cmd.env(flag, "1");
+                }
+                let result = self.app.run(&mut cmd, &args, ok);
+                if ok { parsed(&result) } else { Value::Null }
+            };
+        let regular = |id: &str, ok: bool| replay(id, SCOPE, actor, false, None, ok);
+        let key = "replay-failed-main";
+        let source = failed(key);
+        replay(&source, "wrong-scope", actor, false, None, false);
+        replay(&source, SCOPE, "untrusted", false, None, false);
+        for flag in ["FIXTURE_REPLAY_UNREGISTERED", REVOKE, DENY] {
+            replay(&source, SCOPE, actor, false, Some(flag), false);
+        }
+        let count = "SELECT COUNT(*) FROM webhook_delivery_replays";
+        assert_eq!(self.sql(count), "0");
+        let results = parallel(2, |_| {
+            self.invoke(
+                &[
+                    REPLAY,
+                    &source,
+                    &format!("--scope={SCOPE}"),
+                    "--actor=fixture-operator",
+                    "--reason=test-concurrent",
+                ],
+                20,
+            )
+        });
+        assert_eq!(results.iter().filter(|v| v.0).count(), 1);
+        let first = parsed(&results.iter().find(|v| v.0).unwrap().1);
+        assert_eq!(first["original_delivery_id"], source);
+        assert_eq!(first["generation"], 1);
+        let one = text(&first["delivery_id"]);
+        assert_ne!(one, source);
+        assert_eq!(self.state(one), "pending\t0");
+        assert_eq!(self.sql("SELECT actor,reason,original_credential,replay_credential FROM webhook_delivery_replays"),"fixture-operator\ttest-concurrent\tfixture-outbound-ref\tfixture-rotated-ref");
+        regular(&source, false);
+        regular(one, false);
+        assert_eq!(self.attempts(&source), "1\thttp_failure\t503");
+        self.captured(key, 1, &[]);
+        self.cli(&[RECOVER, "--scope", SCOPE]);
+        self.override_cli(DENY, &self.worker(), true);
+        assert_eq!(self.state(one), "succeeded\t1");
+        assert_eq!(self.state(&source), "failed\t1");
+        self.captured(key, 2, &[1]);
+        let second = regular(&source, true);
+        assert_eq!(second["generation"], 2);
+        assert_ne!(second["delivery_id"], one);
+        let rejected = |id: &str, flag: &str| {
+            assert!(
+                self.override_cli(flag, &[SEND, id, "--scope", SCOPE], true)
+                    .contains(r#""failed""#)
+            );
+            assert_eq!(self.attempts(id), "1\trejected\t0");
+        };
+        rejected(text(&second["delivery_id"]), "FIXTURE_REPLAY_FORBIDDEN");
+        regular(&source, false);
+        self.captured(key, 2, &[1]);
+        for (key, flag) in [
+            (
+                "replay-failed-credential",
+                "FIXTURE_REPLAY_REVOKE_CREDENTIAL",
+            ),
+            ("replay-failed-policy-change", KEEP),
+        ] {
+            let view = regular(&failed(key), true);
+            rejected(text(&view["delivery_id"]), flag);
+            self.captured(key, 1, &[]);
+        }
+        let expired = regular(&failed("replay-failed-expiry"), true);
+        let id = text(&expired["delivery_id"]);
+        assert_eq!(self.sql(&format!("SELECT maximum_tries, deadline - available_at FROM webhook_deliveries WHERE id='{id}'")),"1\t60");
+        self.update(id, "deadline=0");
+        self.send(&[id]);
+        assert_eq!(self.state(id), "expired\t0");
+        self.captured("replay-failed-expiry", 1, &[]);
+        let success = self.normal("replay-success");
+        replay(&success, SCOPE, supervisor, true, None, false);
+        self.expect_send(&success, "succeeded");
+        replay(&success, SCOPE, supervisor, false, None, false);
+        replay(&success, SCOPE, actor, true, None, false);
+        let elevated = replay(&success, SCOPE, supervisor, true, None, true);
+        self.expect_send(text(&elevated["delivery_id"]), "succeeded");
+        assert_eq!(self.state(&success), "succeeded\t1");
+        self.captured("replay-success", 2, &[1]);
+        let missing = failed("replay-failed-cleared");
+        self.update(&missing, "snapshot='{}'");
+        regular(&missing, false);
+        self.captured("replay-failed-cleared", 1, &[]);
+        self.fail(&["migrate:rollback","--path=vendor/openrust-webhook-server/database/migrations/2026_11_25_000002_create_webhook_delivery_replays_table.rs","--force"]);
+        assert_eq!(self.sql(count), "6");
+    }
+}

@@ -93,7 +93,9 @@ impl App {
     }
     fn cmd(&self) -> Command {
         let mut cmd = Command::new(&*BINARY);
-        cmd.current_dir(source())
+        cmd.env_remove("REDIS_USERNAME")
+            .env_remove("REDIS_PASSWORD")
+            .current_dir(source())
             .env("APP_BASE_PATH", self.root.path())
             .env("APP_CONFIG_CACHE", self.config())
             .env("APP_PORT", self.addr.port().to_string())
@@ -237,3 +239,6 @@ mod backend_gate;
 pub mod request;
 #[path = "webhook_protocol/topology/mod.rs"]
 mod topology;
+
+#[path = "webhook_protocol/send/mod.rs"]
+mod send;

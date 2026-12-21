@@ -4,10 +4,7 @@ use super::{
     http::Server,
     records::{self, PRIVATE, Record, attrs, body},
 };
-use rustls::{
-    ServerConfig, ServerConnection, StreamOwned,
-    pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
-};
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
@@ -119,17 +116,7 @@ fn launch() -> (Shared, thread::JoinHandle<()>) {
             "域名必须只解析到回环地址"
         );
     }
-    let certs = CertificateDer::pem_file_iter(file("TEST_OTLP_CERT"))
-        .unwrap()
-        .collect::<Result<Vec<_>, _>>()
-        .unwrap();
-    let key = PrivateKeyDer::from_pem_file(file("TEST_OTLP_KEY")).unwrap();
-    let cfg = Arc::new(
-        ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(certs, key)
-            .unwrap(),
-    );
+    let cfg = acceptance::tls::server(file("TEST_OTLP_CERT"), file("TEST_OTLP_KEY"), None);
     let state = Shared::default();
     let thread_state = state.clone();
     let listener = TcpListener::bind("127.0.0.1:443").unwrap();

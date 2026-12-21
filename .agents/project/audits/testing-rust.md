@@ -599,3 +599,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - [topology](../../../tests/acceptance/tests/webhook_protocol/topology/mod.rs) 接替 `tests/webhooks/topology_acceptance.py`，移除其最后引用的 `backend_gate.py`，沿用 Rust 连接代理和 Docker 临时盘。数据库会话增加隔离库多列文本查询，本地 HTTP 客户端向上返回连接失败。S3 请求路径明确分隔桶和键。Redis 按临时实例启动并检查就绪，再通过独立 Docker 网络复制，保留数据库节点的卷声明检查。
 - macOS arm64、Rust 1.99.0、锁文件。旧对照在 `bd1765bd7` 六组全部通过。同步后台独立改动后 Rust 六组通过，`45fe49126` 上 SQLite 默认与文件缓存、MySQL 数据库缓存，`99397a365` 上 MySQL Redis、PostgreSQL 数据库与 Redis 缓存。逐项使用同一功能组合的真实应用入口。仅计完整用例，磁盘停线后重建制品、重跑中断项。四组无效参数均在预期检查点拒绝，含错前缀、非法布尔值、缺切换依赖及单机误开扩缩容。
 - 实测 SeaweedFS 私有附件、断连与篡改、过期清理、写库失联、调度进程退出、节点分区、Redis 旧副本提升及迟到任务、双节点恢复、2→3→1 节点变更和验签。均为本机隔离多进程和服务，未作跨物理机验证。合入后台安全事件及试发改动至 `b675f32b4` 后，独立验收包格式、全目标全功能严格 Clippy、最低工具链测试编译与工作区 `--final-checks` 通过。
+
+### 第 90 批 · Webhook 出站（2026-12-21）
+
+- [send](../../../tests/acceptance/tests/webhook_protocol/send/mod.rs) 接替 `tests/webhooks/send_acceptance.py`。对照基于 `28f7967ca`，仅在隔离副本修正数据库锁检查。原脚本将 Unix 毫秒当作秒，并把自动清理器的一小时租约算成发送锁。对照和 Rust 均仅按 `cache:prune:cache` 的 SHA-256 键排除该租约，核对强杀后仍有两把发送锁、等待真实过期、重试后无活跃发送锁。Redis 子进程移除外部认证环境变量，独占 MySQL 与 PostgreSQL 夹具在场景间清空临时表并重跑迁移。
+- macOS arm64、Rust 1.99.0、锁文件与真实应用。旧脚本和 `webhook_protocol` 启用 `webhook-tls` 各通过 144 个场景，SQLite、MySQL 8.4 与 PostgreSQL 18 各 48 个。覆盖签名原文、订阅扇出、投递事件、轮换、限流与保留、重放、Worker 强杀、数据库与 Redis 8 并发控制和调度、IPv4/IPv6 的 SOCKS5、CONNECT、TLS 代理及双向 TLS 和拒绝路径。Rust 三库并发运行，全部通过。均为隔离本地服务。
+- [共享 TLS 夹具](../../../tests/acceptance/src/tls.rs) 复跑无外网 Linux ARM64 容器 `telemetry::isolated_tls`，首次测试通过但命令中断，复跑测试和外层命令均成功。磁盘停线后复用核对过输入与日志的对照结果，受中断场景均重跑。同步后台改动至 `4470c1abf` 后，独立验收包格式、全目标全功能严格 Clippy、最低工具链编译和根工作区 `--final-checks` 通过。Cargo 不再提示 rustls，仅剩 admin_preview 的 calamine 清单提示。

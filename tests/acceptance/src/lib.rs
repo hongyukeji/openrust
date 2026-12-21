@@ -184,3 +184,6 @@ pub fn cargo() -> Command {
     }
     command
 }
+
+#[cfg(any(feature = "telemetry-tls", feature = "webhook-tls"))]
+pub mod tls;

@@ -18,6 +18,7 @@ non_upper_case_globals = "deny"
 
 # 需要本机已安装的浏览器，独立运行以免影响其他应用构建。
 [features]
+webhook-tls = ["dep:rustls"]
 telemetry-tls = ["dep:rustls"]
 admin-spa = []
 admin-excel = ["dep:zip", "dep:calamine"]
@@ -126,6 +127,7 @@ getrandom = "=0.4.3"
 signal-hook = { version = "=0.3.18", default-features = false }
 
 [dev-dependencies]
+httpdate = "=1.0.3"
 prost = "=0.14.4"
 opentelemetry-proto = { version = "=0.33.1", default-features = false, features = ["gen-tonic-messages", "trace", "metrics", "logs"] }
 tungstenite = "=0.29.0"

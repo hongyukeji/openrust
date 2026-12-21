@@ -8,14 +8,19 @@ use std::{
     time::Duration,
 };
 
-pub(super) struct Listener {
+pub(crate) struct Listener {
     pub addr: SocketAddr,
     stop: mpsc::Sender<()>,
     task: Option<thread::JoinHandle<()>>,
 }
 impl Listener {
     pub fn start(serve: impl Fn(TcpStream) + Sync + Send + 'static) -> Self {
-        let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        Self::bind("127.0.0.1", serve)
+    }
+    pub fn bind(ip: &str, serve: impl Fn(TcpStream) + Sync + Send + 'static) -> Self {
+        let ip: std::net::IpAddr = ip.parse().unwrap();
+        assert!(ip.is_loopback());
+        let socket = TcpListener::bind((ip, 0)).unwrap();
         let addr = socket.local_addr().unwrap();
         socket.set_nonblocking(true).unwrap();
         let (stop, done) = mpsc::channel();

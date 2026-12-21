@@ -581,3 +581,9 @@ TLS 专项使用独立的 Linux 容器，配备 Rust 1.99、OpenSSL 和离线 Ca
 ## Webhook 跨进程拓扑
 
 通过 `./scripts/check --workflow webhook-topology --source target/tmp/webhook-topology/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test webhook_protocol -- topology::sqlite --exact --nocapture` 验收单节点，另用 `TEST_WEBHOOK_TOPOLOGY_FILE_CACHE=1` 验证文件缓存。将过滤名换为 `topology::mysql` 或 `topology::postgres`，在隔离 Docker 夹具上运行多节点。以 `TEST_WEBHOOK_TOPOLOGY_` 为前缀，分别给 `S3`、`SCALING`、`OUTAGE`、`OWNERSHIP` 赋值 1 验证对象存储、扩缩容、分区和所有权。再叠加 `REDIS=1` 和 `FAILOVER=1` 验证主从切换。每个开关都必须带完整前缀。
+
+## Webhook 出站
+
+使用三库隔离夹具、Docker Redis 8、支持 IPv6 的回环网卡及支持 `-not_before` 和 `-not_after` 的 OpenSSL。执行 `./scripts/check --workflow webhook-send --source target/tmp/webhook-send/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --features webhook-tls --test webhook_protocol -- send:: --test-threads=1 --nocapture`。如只验证单个后端，将过滤参数改为 `send::sqlite`、`send::mysql` 或 `send::postgres`。TLS 用例仅使用自建临时证书和本地代理，不修改本机信任设置。
+
+默认运行所选构建包含的全部场景。定位问题时用 `TEST_WEBHOOK_SEND` 选 `core`、`history`、`key_expiry`、`key_bindings`、`retention`、`diagnostics`、`fanout`、`concurrency`、`concurrency_redis`、`limits`、`endpoints`、`replay`、`schedule`、`schedule_redis` 或 `tls`。完整验收启用 `webhook-tls`，取消场景过滤。
