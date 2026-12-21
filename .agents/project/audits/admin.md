@@ -16,6 +16,13 @@
 - SQLite 重跑会话关联与导出 1/1（`cross262.log`）。`cargo test --locked -p openrust-activitylog --test activitylog` 14/14 退出 0，覆盖不同日志组、事件名、不同主体、反向筛选、游标、空列表和非法主体。见 `repo262.log`。前端 TypeScript、Vite、三语内容、站点构建、导航锚点、桌面和手机根路径与子路径通过（`ui262.log`、`docs262.log`）。
 - 与消息模板试发参数修正一起复跑全仓 `--final-checks` 和 `cargo check --locked -p openrust-admin --no-default-features`，退出 0。验收工程格式和 26 个测试目标严格 Clippy 通过。见 `strict262.log`、`regfinal262.log` 和 `nested-merged262.log`。消息试发单独交付。
 
+## 2026-12-21 R5 消息模板试发的最小构建 {#trial-feature}
+
+`46e0028bb` 加本批，macOS ARM 隔离源码 `target/tmp/admin-relations/host143`，守卫 `admin-forum-final`。关闭 Settings 后只允许站内试发，私有函数和调用点同步移除不用的 Request 参数。开启时保留邮件和短信原有授权检查及收件人限定。基于 `99397a365` 与安全事件候选一起验收、独立交付。
+
+- 实际应用 `cargo build --locked --bin main --no-default-features --features admin,blog,forum`，`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- message_templates_keep_published_content_across_replicas delivery_workers_keep_the_audience_and_version_and_retry_only_failures --test-threads=1 --exact --nocapture`。SQLite 双副本验证预览、本人试发、版本发布、启停和跨账号隔离及派发 Worker 2/2。未调用真实短信或邮件服务。
+- `cargo check --locked -p openrust-admin --no-default-features` 首次发现派发页调用点仍传入请求，补齐后无未使用参数警告。全仓 `--final-checks` 通过。退出均为 0，见上述隔离源码的上级目录 `build263.log`、`trial263.log`、`regfinal262.log`、`strict262.log`。受磁盘压力影响，仅上述验收使用 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols`。
+
 ## 2026-12-21 R5 登录关联、脱敏差异和授权导出 {#session-audit}
 
 基线 `45fe49126` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。

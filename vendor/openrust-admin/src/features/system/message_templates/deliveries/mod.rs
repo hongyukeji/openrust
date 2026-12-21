@@ -280,7 +280,14 @@ fn trial(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             return Err(conflict());
         }
         let (_, channel, text) = verify(request, actor, &ticket.plan).await?;
-        super::send_trial(request, actor, &channel, &text).await?;
+        super::send_trial(
+            #[cfg(feature = "settings")]
+            request,
+            actor,
+            &channel,
+            &text,
+        )
+        .await?;
         Ok(Response::no_content())
     })
 }

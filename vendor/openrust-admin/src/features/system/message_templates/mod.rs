@@ -310,7 +310,14 @@ async fn render(request: &mut Request, submit: bool) -> Result<Response, HttpErr
         );
     }
     let channel = row.try_get::<String>("channel")?;
-    send_trial(request, actor, &channel, &view).await?;
+    send_trial(
+        #[cfg(feature = "settings")]
+        request,
+        actor,
+        &channel,
+        &view,
+    )
+    .await?;
     #[cfg(feature = "activitylog")]
     request
         .parts_mut()
@@ -344,7 +351,7 @@ impl Notification for Rendered {
 }
 
 async fn send_trial(
-    request: &mut Request,
+    #[cfg(feature = "settings")] request: &mut Request,
     actor: i64,
     channel: &str,
     view: &Rendered,
