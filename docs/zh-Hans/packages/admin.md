@@ -860,6 +860,10 @@ openrust_admin::register_settings!(SiteSettings);
 | 取消批次 | `POST /dashboard/batches/{batch}/cancel` | 成功返回 204。已完成或已取消返回 409 |
 | 重试批次失败项 | `POST /dashboard/batches/{batch}/retry` | 没有可重试任务返回 409。结果 `queued` 仅表示已入队 |
 
+从队列监控进入失败任务或批次时，页面会带上选中的连接和队列。查询在分页前执行。“筛选本页”只在已载入的结果中查找。批次查询必须同时填写 `connection` 和 `queue`，或同时留空。未显式指定投递目标的批次按当前默认连接和对应连接的默认队列归类。
+
+失败任务支持按 `connection`、`queue`、`job` 精确匹配，可分别使用。界面的起止日期按浏览器本地日历计算，包含选中的结束日。API 使用 Unix 秒，包含 `failed_from`，不包含 `failed_before`。例如 `GET /dashboard/failures?connection=database&queue=default&job=blog.review`。
+
 批次的 `progress` 按已处理数量计算。跟踪成员状态时，`succeeded` 仅统计成功任务，跳过的任务不计入成功。未跟踪时该字段为 `null`。导入提交人可以用任务中心的 `batch` 对照批次列表的 `id`。查看批次的权限不授予读取他人导入记录的权限。
 
 `failed` 记录历史失败次数，`retryable` 表示当前还可重试的任务数。重试成功后前者可能仍大于零。后台批量审核在 Worker 开始处理前已取消时会跳过执行，原提交人收到取消回执。取消不会回滚已执行的作业。

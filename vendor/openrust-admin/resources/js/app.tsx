@@ -1,3 +1,4 @@
+import {dayBoundary} from './dates'
 import {ExceptionPanel} from './exceptions'
 import {RiskPanel} from './risks'
 import {useAutosave} from './autosave'
@@ -2145,11 +2146,6 @@ function AuditLog({menus,resource,exportable,canRespond,abilities}:{abilities:st
 
 type Attachment = { id:number; name:string; bytes:number; mime:string; disk:string; user_id:number; folder_id:number; references:string[];uploaded_at:number|null;width:number|null;height:number|null }
 const [dimensionsLabel,uploadedAt,firstDay,lastDay]=language==='zh-Hans'?['图片尺寸','上传时间','上传起日','上传止日']:language==='zh-Hant'?['圖片尺寸','上傳時間','上傳起日','上傳迄日']:['Image dimensions','Upload time','Uploaded from','Uploaded through']
-function dayBoundary(value:string,next=false){
-    const day=new Date(`${value}T00:00:00`)
-    if(next)day.setDate(day.getDate()+1)
-    return String(day.getTime()/1000)
-}
 const [pickImage,publishNote,references,avatarLabel]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有公开引用后停止公开。','引用位置','头像']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有公開引用後停止公開。','引用位置','頭像']:['Choose image','Saving publishes the image until the last public reference is removed.','Used by','Avatar']
 
 function useUploadPolicy(enabled:boolean,images=false){

@@ -575,6 +575,33 @@ impl DatabaseBatchRepository {
 
     /// Returns batches newest first, optionally before the supplied ID.
     pub async fn get(&self, limit: u64, before: Option<&str>) -> QueueResult<Vec<Batch>> {
+        self.page(limit, before, None).await
+    }
+
+    /// 按批次声明的投递目标翻页。未指定的选项按当前连接和队列默认值解析。
+    pub async fn get_for_queue(
+        &self,
+        limit: u64,
+        before: Option<&str>,
+        connection: &str,
+        queue: &str,
+        default_connection: &str,
+        default_queue: &str,
+    ) -> QueueResult<Vec<Batch>> {
+        self.page(
+            limit,
+            before,
+            Some((connection, queue, default_connection, default_queue)),
+        )
+        .await
+    }
+
+    async fn page(
+        &self,
+        limit: u64,
+        before: Option<&str>,
+        destination: Option<(&str, &str, &str, &str)>,
+    ) -> QueueResult<Vec<Batch>> {
         let mut query = self
             .connection
             .table(&self.table)
@@ -583,6 +610,29 @@ impl DatabaseBatchRepository {
             .limit(limit.min(100));
         if let Some(before) = before {
             query = query.r#where("id", "<", before);
+        }
+        if let Some((connection, queue, default_connection, default_queue)) = destination {
+            let predicate = match self.connection.get_driver_name() {
+                "pgsql" => {
+                    "COALESCE(options::jsonb ->> 'connection', ?) = ? AND COALESCE(options::jsonb ->> 'queue', ?) = ?"
+                }
+                "mysql" | "mariadb" => {
+                    "BINARY COALESCE(JSON_UNQUOTE(JSON_EXTRACT(options, '$.connection')), ?) = ? AND BINARY COALESCE(JSON_UNQUOTE(JSON_EXTRACT(options, '$.queue')), ?) = ?"
+                }
+                "sqlite" => {
+                    "COALESCE(json_extract(options, '$.connection'), ?) = ? AND COALESCE(json_extract(options, '$.queue'), ?) = ?"
+                }
+                _ => return Err(QueueError::InvalidBatchConnection),
+            };
+            query = query.where_raw(
+                predicate,
+                vec![
+                    default_connection.into(),
+                    connection.into(),
+                    default_queue.into(),
+                    queue.into(),
+                ],
+            );
         }
         query
             .get_rows()

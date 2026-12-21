@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 队列目标与失败任务筛选 {#queue-destinations}
+
+基线 `fbd34965a` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-M02.02、ADM-M03.01。延续 [Horizon](https://laravel.com/docs/12.x/horizon) 队列运维对照，复用框架失败任务驱动、批次仓储、现有授权和分页。队列监控跳转携带连接和队列。数据库仓储在分页前应用绑定参数；批次未显式指定目标时使用当前配置的默认值。按声明目标归类，不能还原历史配置或链中单个成员改用的目标。其他失败存储的默认实现按原存储顺序在内存筛选，未在本批实测其数据规模。
+- 守卫空间回收后 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols cargo build --locked --bin main --no-default-features --features admin,blog,forum`。实际执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links queue_filters_apply_before_pagination_and_links_preserve_destination -- --exact --nocapture`，SQLite 直接运行，MySQL 和 PostgreSQL 分别以 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 隔离运行。每库 1/1，退出 0，见 `build268.log`、`filters268.log`、`filters268-{mysql,postgres}.log`。
+- 每库 54 个批次和 54 个失败任务，两个 HTTP 进程。390 管理员从监控页进入并保留选择，默认队列仅 2 条且均落在全局第一页以外。验证显式和隐式目标、按连接、队列、区分大小写的作业名、UTC 时间区间、前后页 50+2、详情脱敏及重置，非法条件 422，未知连接 404。1280 观察员仅有监控权，未显示任务入口且查询 403。实际 `admin:openapi` 验证参数，两个表各保留 54 行。SQLite 重跑异常、队列轮询与批次导入 3/3（`reg{264,266,267}-268.log`）。
+- TypeScript 和 Vite、三语内容、站点构建、根与子路径桌面及移动导航、验收工程 26 个目标格式与严格 Clippy、全仓 `--final-checks` 和 `cargo check --locked -p openrust-admin --no-default-features` 均退出 0，见 `ui268.log`、`docs268.log`、`nested-merged268.log`、`strict268.log`、`regfinal268.log`。本轮未验跨主机、MariaDB 及外部队列。
+
 ## 2026-12-21 R6 批次成功数、翻页与导入联验 {#batch-progress}
 
 基线 `c819838cd` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3143,13 +3152,13 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-M02.01 | 心跳与空积压区分 | 功能通过 | [`94e67c4c5` 实测](#worker-polls) |
-| ADM-M02.02 | 按队列查看失败和批次 | 待验 | 待核对实现和运行证据。 |
+| ADM-M02.02 | 按队列查看失败和批次 | 功能通过 | [`fbd34965a` 实测](#queue-destinations) |
 
 ### [M03 09.02 · 失败任务](../plans/admin.md#adm-m03-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M03.01 | 失败项查询 | 待验 | 待核对实现和运行证据。 |
+| ADM-M03.01 | 失败项查询 | 功能通过 | [`fbd34965a` 实测](#queue-destinations) |
 | ADM-M03.02 | 重试与重复保护 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
 | ADM-M03.03 | 删除与缺失反馈 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
 | ADM-M03.04 | 操作审计 | 功能通过 | [`94e67c4c5` 实测](#worker-polls) |

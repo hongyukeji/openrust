@@ -100,12 +100,45 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
     }
 
     fn page(&self, offset: u64, limit: u64) -> QueueFuture<'_, QueueResult<Vec<FailedJob>>> {
+        self.filtered_page(super::FailedJobFilter::default(), offset, limit)
+    }
+
+    fn filtered_page(
+        &self,
+        filter: super::FailedJobFilter,
+        offset: u64,
+        limit: u64,
+    ) -> QueueFuture<'_, QueueResult<Vec<FailedJob>>> {
         Box::pin(async move {
             let mut query = self
                 .connection
                 .table(&self.table)
                 .use_write_pdo()
                 .order_by_desc("id");
+            if let Some(name) = filter.connection {
+                query = query.where_exact_text("connection", &name);
+            }
+            if let Some(queue) = filter.queue {
+                query = query.where_exact_text("queue", &queue);
+            }
+            if let Some(from) = filter.from {
+                query = query.r#where("failed_at", ">=", super::timestamp(from));
+            }
+            if let Some(until) = filter.until {
+                query = query.r#where("failed_at", "<", super::timestamp(until));
+            }
+            if let Some(job) = filter.job {
+                // payload 是序列化文本，仅解析固定字段，名称作为绑定参数传入。
+                let predicate = match self.connection.get_driver_name() {
+                    "pgsql" => "(payload::jsonb ->> 'name') = ?",
+                    "mysql" | "mariadb" => {
+                        "BINARY JSON_UNQUOTE(JSON_EXTRACT(payload, '$.name')) = ?"
+                    }
+                    "sqlite" => "json_extract(payload, '$.name') = ?",
+                    _ => return Err(QueueError::InvalidPayload),
+                };
+                query = query.where_raw(predicate, vec![job.into()]);
+            }
             if limit != u64::MAX {
                 query = query.offset(offset).limit(limit);
             }

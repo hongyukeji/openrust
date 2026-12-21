@@ -40,6 +40,28 @@ pub trait FailedJobProviderInterface: Send + Sync {
         })
     }
 
+    /// 先筛选再分页。数据库实现将筛选下推，其他驱动沿用自己的存储顺序。
+    fn filtered_page(
+        &self,
+        filter: super::FailedJobFilter,
+        offset: u64,
+        limit: u64,
+    ) -> QueueFuture<'_, QueueResult<Vec<FailedJob>>> {
+        if filter == super::FailedJobFilter::default() {
+            return self.page(offset, limit);
+        }
+        Box::pin(async move {
+            Ok(self
+                .all()
+                .await?
+                .into_iter()
+                .filter(|job| filter.matches(job))
+                .skip(offset as usize)
+                .take(limit as usize)
+                .collect())
+        })
+    }
+
     /// List the retry identifiers, optionally limited to the given queue.
     fn ids<'a>(&'a self, queue: Option<&'a str>) -> QueueFuture<'a, QueueResult<Vec<String>>> {
         Box::pin(async move {

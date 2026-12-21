@@ -12,6 +12,28 @@ pub use prunable_failed_job_provider::PrunableFailedJobProvider;
 
 use super::{Payload, QueueError};
 
+/// 精确匹配失败作业，时间范围为 UTC 左闭右开区间。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FailedJobFilter {
+    pub connection: Option<String>,
+    pub queue: Option<String>,
+    pub job: Option<String>,
+    pub from: Option<jiff::Timestamp>,
+    pub until: Option<jiff::Timestamp>,
+}
+
+impl FailedJobFilter {
+    fn matches(&self, job: &FailedJob) -> bool {
+        self.connection
+            .as_ref()
+            .is_none_or(|v| v == &job.connection)
+            && self.queue.as_ref().is_none_or(|v| v == &job.queue)
+            && self.job.as_ref().is_none_or(|v| v == job.payload.name())
+            && self.from.is_none_or(|v| job.failed_at >= timestamp(v))
+            && self.until.is_none_or(|v| job.failed_at < timestamp(v))
+    }
+}
+
 /// A failed job with its original payload and failure details.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct FailedJob {

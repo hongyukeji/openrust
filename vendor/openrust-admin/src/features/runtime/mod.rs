@@ -7,3 +7,20 @@ pub(crate) mod jobs;
 #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
 pub(crate) mod monitoring;
 pub(crate) mod operations;
+
+/// 从请求读取 UTC 秒数，统一转成毫秒边界。
+fn time_bound(
+    request: &openrust::http::Request,
+    name: &str,
+) -> Result<Option<i64>, openrust::http::HttpError> {
+    request
+        .query(Some(name))?
+        .map(|v| {
+            v.as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|n| (0..=253_402_300_799).contains(n))
+                .map(|seconds| seconds * 1000)
+                .ok_or_else(|| openrust::abort(422).into())
+        })
+        .transpose()
+}

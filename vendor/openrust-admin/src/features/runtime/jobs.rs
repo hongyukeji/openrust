@@ -72,6 +72,20 @@ pub(crate) fn summary(message: &str) -> String {
     first.chars().take(300).collect()
 }
 
+fn filter_text(request: &Request, key: &str) -> Result<Option<String>, HttpError> {
+    request
+        .query(Some(key))?
+        .map(|v| {
+            v.as_str()
+                .filter(|s| {
+                    !s.trim().is_empty() && s.len() <= 255 && !s.chars().any(char::is_control)
+                })
+                .map(str::to_owned)
+                .ok_or_else(|| openrust::abort(422).into())
+        })
+        .transpose()
+}
+
 fn failures(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let offset = request
@@ -86,9 +100,26 @@ fn failures(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .unwrap_or(1)
             * 50
             - 50;
+        let bound = |key| -> Result<Option<jiff::Timestamp>, HttpError> {
+            super::time_bound(request, key)?
+                .map(|n| {
+                    jiff::Timestamp::from_millisecond(n).map_err(|_| openrust::abort(422).into())
+                })
+                .transpose()
+        };
+        let filter = queue::failed::FailedJobFilter {
+            connection: filter_text(request, "connection")?,
+            queue: filter_text(request, "queue")?,
+            job: filter_text(request, "job")?,
+            from: bound("failed_from")?,
+            until: bound("failed_before")?,
+        };
+        if matches!((filter.from, filter.until),(Some(a),Some(b)) if a>=b) {
+            return Err(openrust::abort(422).into());
+        }
         let jobs = provider()
             .await?
-            .page(offset, 51)
+            .filtered_page(filter, offset, 51)
             .await
             .map_err(unavailable)?;
         let keys: Vec<_> = jobs
@@ -121,10 +152,32 @@ fn batches(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                     .ok_or_else(|| openrust::abort(422))
             })
             .transpose()?;
-        let repository = queue::QueueFacade::manager()
-            .and_then(|m| m.batch_repository())
-            .map_err(unavailable)?;
-        let batches = repository.get(51, before).await.map_err(unavailable)?;
+        let manager = queue::QueueFacade::manager().map_err(unavailable)?;
+        let repository = manager.batch_repository().map_err(unavailable)?;
+        let batches = match (
+            filter_text(request, "connection")?,
+            filter_text(request, "queue")?,
+        ) {
+            (None, None) => repository.get(51, before).await,
+            (Some(connection), Some(queue)) => {
+                if !manager.connection_names().contains(&connection) {
+                    return Err(HttpError::NotFound);
+                }
+                let configured = manager.connection(Some(&connection)).map_err(unavailable)?;
+                repository
+                    .get_for_queue(
+                        51,
+                        before,
+                        &connection,
+                        &queue,
+                        manager.default_connection(),
+                        configured.default_queue(),
+                    )
+                    .await
+            }
+            _ => return Err(openrust::abort(422).into()),
+        }
+        .map_err(unavailable)?;
         let page = &batches[..batches.len().min(50)];
         let counts = repository
             .succeeded_job_counts(page)

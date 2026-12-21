@@ -860,6 +860,10 @@ Run `./artisan admin:openapi` to export the failure and batch endpoints. Use an 
 | Cancel a batch | `POST /dashboard/batches/{batch}/cancel` | Returns 204 on success and 409 for a completed or cancelled batch |
 | Retry failed batch jobs | `POST /dashboard/batches/{batch}/retry` | Returns 409 if no jobs can be retried. A `queued` result only confirms dispatch |
 
+Opening failed jobs or batches from the queue monitor carries over the selected connection and queue. Queries apply before pagination. **Filter this page** searches only the loaded rows. For batches, pass both `connection` and `queue` or omit both. Batches without an explicit destination use the current default connection and the selected connection’s default queue.
+
+For failed jobs, filter by exact `connection`, `queue` or `job` independently. The date picker includes both selected days in your browser’s local time. The API accepts Unix seconds, including `failed_from` and excluding `failed_before`. For example, use `GET /dashboard/failures?connection=database&queue=default&job=blog.review`.
+
 Batch `progress` measures processed jobs. With member tracking enabled, `succeeded` counts successful jobs and excludes skipped jobs. Without tracking, it is `null`. To follow your import, match its `batch` in the task center to the batch list’s `id`. Permission to view batches does not grant access to other users’ import records.
 
 `failed` counts historical failures. `retryable` counts jobs still eligible for retry. The first count can remain positive after a successful retry. If an admin review batch is cancelled before the worker starts processing it, the worker skips the action and the submitter receives a cancellation notice. Cancellation cannot undo work already performed.

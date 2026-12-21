@@ -93,7 +93,7 @@ export function Operations({kind,request,control,abilities}:{kind:'queue'|'sched
                 <Select style={{minWidth:180}} value={target} onChange={v=>{setState(undefined);setTarget(v);setError('')}} options={state?.targets?.map(([connection,queue],i)=>({value:i?new URLSearchParams({connection,queue}).toString():'',label:`${connection} / ${queue}`}))}/>
                 <Select value={minutes} onChange={setMinutes} options={[15,60].map(value=>({value,label:`${value} ${w.minute}`}))}/>
                 {abilities.includes('admin.workers.restart')&&<Popconfirm title={w.restart} description={w.restartHint} onConfirm={()=>change('restart')}><Button disabled={busy||!state}>{w.restart}</Button></Popconfirm>}
-                {(['failures','batches'] as const).map(k=>abilities.includes(`admin.${k}.view`)&&<Button key={k} href={`?tab=${k}`}>{w[k]}</Button>)}
+                {(['failures','batches'] as const).map(k=>abilities.includes(`admin.${k}.view`)&&<Button key={k} disabled={busy||!state?.connection||!state.queue||!!error} href={state?.connection&&state.queue?'?'+new URLSearchParams({tab:k,locale:language,connection:state.connection,queue:state.queue}):undefined}>{w[k]}</Button>)}
             </Space>}
             {state&&<>
                 {state.global_paused&&<Alert type="warning" title={t.global} description={`${t.local} · ${localPaused?t.paused:t.ready} — ${t.scope}`}/>}

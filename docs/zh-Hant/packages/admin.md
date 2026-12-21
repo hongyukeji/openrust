@@ -860,6 +860,10 @@ openrust_admin::register_settings!(SiteSettings);
 | 取消批次 | `POST /dashboard/batches/{batch}/cancel` | 成功回傳 204。已完成或已取消回傳 409 |
 | 重試批次失敗項 | `POST /dashboard/batches/{batch}/retry` | 沒有可重試任務回傳 409。結果 `queued` 僅表示已入列 |
 
+從佇列監控進入失敗任務或批次時，頁面會帶上選取的連線和佇列。查詢在分頁前執行。「篩選本頁」只在已載入的結果中查找。批次查詢必須同時填寫 `connection` 和 `queue`，或同時留空。未明確指定投遞目標的批次依目前預設連線和對應連線的預設佇列歸類。
+
+失敗任務支援依 `connection`、`queue`、`job` 精確比對，可分別使用。介面起訖日期依瀏覽器本機日曆計算，包含選取的結束日。API 使用 Unix 秒，包含 `failed_from`，不包含 `failed_before`。例如 `GET /dashboard/failures?connection=database&queue=default&job=blog.review`。
+
 批次的 `progress` 依已處理數量計算。追蹤成員狀態時，`succeeded` 僅統計成功任務，跳過的任務不計入成功。未追蹤時該欄位為 `null`。匯入提交人可以用任務中心的 `batch` 對照批次清單的 `id`。檢視批次的權限不授予讀取他人匯入紀錄的權限。
 
 `failed` 記錄歷史失敗次數，`retryable` 表示目前還可重試的任務數。重試成功後前者仍可能大於零。後台批次審核在 Worker 開始處理前已取消時會跳過執行，原提交者收到取消回執。取消不會復原已執行的作業。

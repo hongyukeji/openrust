@@ -1626,3 +1626,72 @@ fn batch_progress_pages_distinguish_success_skips_and_unknown_counts() {
         },
     );
 }
+
+#[test]
+fn queue_filters_apply_before_pagination_and_links_preserve_destination() {
+    live_replicas(
+        "admin-queue-filters",
+        "tests/admin/queue_filters.mjs",
+        &[
+            ("QUEUE_CONNECTION", "database"),
+            ("APP_DISABLED_RUNNERS", "queue,schedule"),
+        ],
+        |db| {
+            let mut failures = Vec::new();
+            let mut batches = Vec::new();
+            for n in 1..=54 {
+                let uid = format!("33333333-3333-4333-9333-{n:012}");
+                let queue = if n <= 2 { "default" } else { "work" };
+                let job = if n == 1 {
+                    "blog.review"
+                } else {
+                    "forum.review"
+                };
+                let payload = serde_json::json!({"version":1,"uuid":uid,"name":job,"data":{"private":"private-body"},"options":{"backoff":[],"max_tries":1}});
+                failures.push(format!("('{uid}','database','{queue}','{payload}','token=private-secret','2026-12-01 00:00:00')"));
+                let options = if n == 1 {
+                    serde_json::json!({})
+                } else {
+                    serde_json::json!({"connection":"database","queue":queue})
+                };
+                batches.push(format!(
+                    "('{uid}','Batch {n}',1,1,0,'[]','{options}',1770000000)"
+                ));
+            }
+            db.fixture_write(&format!("INSERT INTO failed_jobs(uuid,connection,queue,payload,exception,failed_at) VALUES {}",failures.join(",")));
+            db.fixture_write(&format!("INSERT INTO job_batches(id,name,total_jobs,pending_jobs,failed_jobs,failed_job_ids,options,created_at) VALUES {}",batches.join(",")));
+        },
+        |db, _, app| {
+            let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+            assert!(spec.status.success());
+            let document: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+            for (path, filters) in [
+                (
+                    "/dashboard/failures",
+                    &[
+                        "page",
+                        "connection",
+                        "queue",
+                        "job",
+                        "failed_from",
+                        "failed_before",
+                    ][..],
+                ),
+                ("/dashboard/batches", &["before", "connection", "queue"][..]),
+            ] {
+                let parameters = document["paths"][path]["get"]["parameters"]
+                    .as_array()
+                    .unwrap();
+                assert_eq!(
+                    parameters
+                        .iter()
+                        .map(|p| p["name"].as_str().unwrap())
+                        .collect::<Vec<_>>(),
+                    filters
+                );
+            }
+            assert_eq!(db.column("SELECT COUNT(*) FROM failed_jobs"), ["54"]);
+            assert_eq!(db.column("SELECT COUNT(*) FROM job_batches"), ["54"]);
+        },
+    );
+}

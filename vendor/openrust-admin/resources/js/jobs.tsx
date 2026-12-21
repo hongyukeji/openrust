@@ -1,5 +1,6 @@
+import {dayBoundary} from './dates'
 import {useEffect,useState} from 'react'
-import {Alert,Button,Card,Descriptions,Drawer,Input,Popconfirm,Progress,Space,Table,Tag} from 'antd'
+import {Alert,Button,Card,Descriptions,Drawer,Form,Input,Popconfirm,Progress,Space,Table,Tag} from 'antd'
 import {ReloadOutlined,SearchOutlined} from '@ant-design/icons'
 import {language,rowText,text} from './languages'
 import type {Request} from './roles'
@@ -16,6 +17,10 @@ export const opsWords=language==='zh-Hans'?{
     progress:'Progress',processed:'Processed',failed:'Failed',pending:'Pending',total:'Total',job:'Job',queue:'Queue',time:'Time',exception:'Exception summary',tries:'Max attempts',batch:'Batch',running:'Running',finished:'Finished',cancelled:'Cancelled',before:'Previous',more:'Next',filter:'Filter this page',
     history:'Run history',run:'Run now',last:'Last run',source:'Source',result:'Result',reason:'Reason',trend:'Throughput per minute',minute:'min',done:'Succeeded',memory:'Memory',disk:'Disk',health:'Service health',available:'Available',unavailable:'Not sampled',sent:'Request submitted'}
 
+const [connectionLabel,jobLabel,fromLabel,untilLabel,applyLabel,resetLabel]=language==='zh-Hans'?
+    ['连接','作业全名','失败起日','失败止日','查询','重置']:language==='zh-Hant'?
+    ['連線','作業全名','失敗起日','失敗迄日','查詢','重設']:
+    ['Connection','Exact job name','Failed from','Failed through','Apply','Reset']
 const w=opsWords
 export const dateTime=(s?:number)=>s?new Date(s*1000).toLocaleString(language):'—'
 type Job={id:string;name:string;job:string;connection:string;queue:string;failed_at:string;exception:string;batch?:string;attempts?:number;max_tries?:number;total:number;processed:number;succeeded?:number;failed:number;pending:number;retryable:number;progress:number;created_at:number;finished_at?:number;cancelled_at?:number}
@@ -34,13 +39,30 @@ export function Jobs({kind,abilities,request}:{kind:'failures'|'batches';abiliti
     const [version,reload]=useState(0)
     const can=(action:string)=>abilities.includes(`admin.${kind}.${action}`)
     const path=`dashboard/${kind}`
+    const [form]=Form.useForm()
+    const [initial]=useState(()=>{
+        const params=new URLSearchParams(location.search)
+        return {connection:params.get('connection')??'',queue:params.get('queue')??''}
+    })
+    const [filters,setFilters]=useState(()=>new URLSearchParams(Object.entries(initial).filter(([,v])=>v)).toString())
+    function apply(values:Record<string,string>){
+        const query=new URLSearchParams()
+        for(const key of ['connection','queue','job']){
+            if(values[key]?.trim())query.set(key,values[key].trim())
+        }
+        if(values.start)query.set('failed_from',dayBoundary(values.start))
+        if(values.end)query.set('failed_before',dayBoundary(values.end,true))
+        setError('');setReceipt(undefined);setSearch('');setCursors([]);setFilters(query.toString())
+    }
     useEffect(()=>{
         let current=true
         setBusy(true);select([]);setData(undefined);setDetail(undefined)
-        const query=failures?`?page=${cursors.length+1}`:cursors.length?`?before=${encodeURIComponent(cursors.at(-1)!)}`:''
-        request<Page>(path+query).then(r=>{if(current)setData(r.data)}).catch(e=>{if(current)setError(e.message)}).finally(()=>{if(current)setBusy(false)})
+        const query=new URLSearchParams(filters)
+        if(failures)query.set('page',String(cursors.length+1))
+        else if(cursors.length)query.set('before',cursors.at(-1)!)
+        request<Page>(path+(query.size?'?'+query:'')).then(r=>{if(current)setData(r.data)}).catch(e=>{if(current)setError(e.message)}).finally(()=>{if(current)setBusy(false)})
         return ()=>{current=false}
-    },[version,request,cursors,path,failures])
+    },[version,request,cursors,path,failures,filters])
     async function change(action:string,ids:React.Key[]){
         if(busy||!ids.length)return
         setBusy(true);setError('');setReceipt(undefined)
@@ -59,6 +81,21 @@ export function Jobs({kind,abilities,request}:{kind:'failures'|'batches';abiliti
         <Space orientation="vertical" size="middle" style={{width:'100%'}}>
             {error&&<Alert type="error" title={error}/>}
             {receipt&&<Alert closable type={receipt.items.every(x=>['queued','deleted','cancelled'].includes(x.status))?'success':'warning'} title={w.result} description={<div style={{maxHeight:150,overflow:'auto'}}>{receipt.items.map(x=><div key={x.id}><code>{x.id}</code> · {x.status}</div>)}</div>}/>}
+            <Form form={form} layout="vertical" initialValues={initial} onFinish={apply}>
+                <Space wrap align="end">
+                    <Form.Item name="connection" label={connectionLabel}><Input maxLength={255} allowClear/></Form.Item>
+                    <Form.Item name="queue" label={w.queue}><Input maxLength={255} allowClear/></Form.Item>
+                    {failures&&<>
+                        <Form.Item name="job" label={jobLabel}><Input maxLength={255} allowClear/></Form.Item>
+                        <Form.Item name="start" label={fromLabel}><Input type="date"/></Form.Item>
+                        <Form.Item name="end" label={untilLabel}><Input type="date"/></Form.Item>
+                    </>}
+                    <Form.Item><Space>
+                        <Button htmlType="submit" type="primary" loading={busy}>{applyLabel}</Button>
+                        <Button disabled={busy} onClick={()=>{form.setFieldsValue({connection:'',queue:'',job:'',start:'',end:''});apply({})}}>{resetLabel}</Button>
+                    </Space></Form.Item>
+                </Space>
+            </Form>
             <Space wrap><Input allowClear placeholder={w.filter} value={search} onChange={e=>{setSearch(e.target.value);select([])}} prefix={<SearchOutlined/>}/>
                 <Button aria-label={text.refresh} loading={busy} icon={<ReloadOutlined/>} onClick={()=>{setError('');reload(n=>n+1)}}/>
                 {failures&&selection.length>0&&<>{selection.length}{action('retry',selection)}{action('delete',selection)}</>}

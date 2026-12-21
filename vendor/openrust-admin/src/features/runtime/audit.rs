@@ -443,19 +443,6 @@ async fn record(
     Ok(())
 }
 
-pub(crate) fn time_bound(request: &Request, name: &str) -> Result<Option<i64>, HttpError> {
-    request
-        .query(Some(name))?
-        .map(|v| {
-            v.as_str()
-                .and_then(|s| s.parse::<i64>().ok())
-                .filter(|n| (0..=253_402_300_799).contains(n))
-                .map(|seconds| seconds * 1000)
-                .ok_or_else(|| openrust::abort(422).into())
-        })
-        .transpose()
-}
-
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     list(request, false, false)
 }
@@ -476,8 +463,8 @@ fn list(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut query = Activitylog::repository()?.query().in_log("admin");
-        let from = time_bound(request, "created_from")?;
-        let before = time_bound(request, "created_before")?;
+        let from = super::time_bound(request, "created_from")?;
+        let before = super::time_bound(request, "created_before")?;
         if let (Some(start), Some(end)) = (from, before)
             && start >= end
         {

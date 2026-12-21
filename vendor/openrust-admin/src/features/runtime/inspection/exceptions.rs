@@ -84,7 +84,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             );
         }
         let boundary = |key| {
-            crate::audit::time_bound(request, key)?
+            super::super::time_bound(request, key)?
                 .map(|ms| jiff::Timestamp::from_millisecond(ms).map_err(|_| invalid()))
                 .transpose()
         };

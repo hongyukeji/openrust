@@ -11,7 +11,24 @@ fn list(ability: &str, item: Value, parameter: Value) -> Value {
         "items":{"type":"array","maxItems":50,"items":item},"more":{"type":"boolean"}
     }});
     let mut op = operation(ability, "200", page, false);
-    op["parameters"] = json!([parameter]);
+    let name = json!({"type":"string","minLength":1,"maxLength":255});
+    let mut filters = vec![
+        parameter,
+        query("connection", name.clone()),
+        query("queue", name.clone()),
+    ];
+    if ability == "admin.failures.view" {
+        filters.push(query("job", name));
+        for key in ["failed_from", "failed_before"] {
+            filters.push(query(
+                key,
+                json!({"type":"integer","minimum":0,"maximum":253402300799_u64}),
+            ));
+        }
+    } else {
+        op["description"] = json!("按队列筛选时同时传入 connection 和 queue");
+    }
+    op["parameters"] = json!(filters);
     op["responses"]["503"] = json!({"description":"队列或批次存储暂不可用"});
     json!({"get":op})
 }
