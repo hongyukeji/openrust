@@ -80,7 +80,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 - [x] P0 CMS-研究。已核对固定上游、GitHub 源码、版本、维护、许可、示例站和本仓实现，见[调研结论](plans/cms.md#research)。
 - [x] P0 CMS-00。模块独立安装、组合装配与[公开来源聚合、停用和恢复](audits/cms.md#public-sources)已验。横向性能、恢复、扩展和发布继续按下列编号验收。
 - [x] P0 CMS-编号。独立编号、名称、依赖图及 50 项一致性见[计划](plans/cms.md#items)和[账本](audits/cms.md#items)。
-- [ ] P0 CMS-PERF。按[测试方法](plans/cms.md#quality)采集首个通过基线和复验值，检查 SQL、深树、批量、缓存与双副本发布。已验[双副本争用、定时任务中断重领](audits/cms.md#schedule)，列表、区块、缓存与复测另验。
+- [x] P0 CMS-PERF。[三库发布构建实测](audits/cms.md#performance-baseline)通过列表、深树、区块、缓存、双副本争用和定时任务中断恢复。冻结基线及正式发布边界见账本。
 - [x] P1 CMS-案例与专项。已完成[生产案例及五类设计调研](plans/cms.md#research-more)。组件或契约改变时重新核对。
 - [x] P1 CMS-SAFE。[三库备份与隔离恢复](audits/cms.md#site-recovery)通过损坏拒绝、文件恢复、权限、模型与主题保护、历史稿及两进程并发发布。
 - [x] P1 CMS-EXT。[三库外部字段、区块、钩子、修订事件和语言版本](audits/cms.md#extension-consumers)及[跨模块实际公开来源](audits/cms.md#public-sources)通过。

@@ -1,0 +1,14 @@
+
+            if let Some(marker) = std::env::var_os("OPENRUST_CMS_WORKER_MARKER") {
+                openrust::support::facades::Queue::before(move |event| {
+                    let marker = marker.clone();
+                    Box::pin(async move {
+                        if event.job.payload.name() == "cms.publish" {
+                            assert_eq!(event.job.attempts, 1);
+                            std::fs::write(&marker, event.job.id.as_bytes()).unwrap();
+                            std::future::pending::<()>().await;
+                        }
+                        Ok(None)
+                    })
+                })?;
+            }

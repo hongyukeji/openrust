@@ -26,6 +26,14 @@
 
 `optional_features` 检查未安装扩展时的根依赖图。独立套件中 `--test webhook_features` 实际构建四种组合并执行 Artisan，`--test tutorials` 从三语正文提取示例并交给应用或框架编译运行。请求教程中的数据库规则要求隔离 MySQL。上述命令通过既有 Docker 夹具注入独立实例，缺少该夹具会报错。两个清单都要检查。其余 Python 专项在完成逐项迁移前继续按原验收要求运行。
 
+### CMS 性能基线
+
+`cms_performance` 在干净快照构建无后台界面的 CMS 发布应用，使用独立 SQLite 和 Docker 中的 MySQL、PostgreSQL。准备本地 `mysql:8.4` 与 `postgres:18` 镜像，在没有其他重型构建或浏览器验收时串行测量。用例自动调度两个本机应用进程和独立 Worker，临时修改快照中的宿主来采集 SQL 和模拟任务领取后进程中断。详细数据与回归预算见 [CMS 验收账本](../.agents/project/audits/cms.md#performance-baseline)。
+
+```sh
+./scripts/check --workflow cms-performance --source target/tmp/cms-performance/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test cms_performance -- --test-threads=1 --nocapture
+```
+
 ### 博客批量审核与人工重试
 
 `admin_reviews` 构建 Admin 与博客，在临时 SQLite 中启动 HTTP 和独立数据库 Worker。作者送审两篇文章，管理员提交批量退回，入队后撤权，恢复权限后通过 Artisan 重试。核对失败回滚、原回执更新、作者消息和重复重试。无需浏览器。

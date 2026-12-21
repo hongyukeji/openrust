@@ -1,0 +1,58 @@
+#[middleware]
+pub async fn cms_query_fixture(request: Request, next: Next) -> Response {
+    use openrust::support::facades::Db;
+
+    let explain = match request.header("x-fixture-query-mode") {
+        Some("explain") => true,
+        Some("count") => false,
+        _ => return next.run(request).await,
+    };
+    // 此夹具仅在没有后台任务的独占进程内串行发出诊断请求。
+    Db::flush_query_log().unwrap();
+    Db::enable_query_log().unwrap();
+    let response = next.run(request).await;
+    Db::disable_query_log().unwrap();
+    let queries = Db::get_query_log().unwrap();
+    let count = queries.iter().filter(|entry| is_cms_select(&entry.query)).count();
+    let data = queries.iter().filter(|entry| {
+        let sql = &entry.query;
+        (is_cms_select(sql) && (sql.contains("cms_entry_revisions") || sql.contains("cms_entries")))
+            || (sql.trim().to_ascii_lowercase().starts_with("select ") && sql.contains("admin_media"))
+    }).count();
+    if explain {
+        explain_fixture(&queries).await;
+    }
+    Db::flush_query_log().unwrap();
+    response.with_header("x-fixture-cms-selects", count.to_string())
+        .with_header("x-fixture-content-selects", data.to_string())
+}
+
+fn is_cms_select(sql: &str) -> bool {
+    let sql = sql.trim();
+    sql.to_ascii_lowercase().starts_with("select ") && sql.contains("cms_")
+}
+
+async fn explain_fixture(rows: &[openrust::database::QueryLogEntry]) {
+    use openrust::{database::{Driver, events::QueryBindings}, support::facades::Db};
+    let connection = Db::connection(None).expect("夹具数据库");
+    let begin = match connection.driver() {
+        Driver::Sqlite => "EXPLAIN QUERY PLAN",
+        _ => "EXPLAIN",
+    };
+    for entry in rows {
+        let sql = entry.query.trim();
+        if is_cms_select(sql) {
+            let QueryBindings::Positional(bindings) = &entry.bindings else {
+                panic!("CMS 查询应使用现有位置参数: {sql}");
+            };
+            let plan = connection
+                .select(&format!("{begin} {sql}"), bindings)
+                .await
+                .unwrap();
+            println!("CMS FIXTURE SQL {sql}");
+            for row in plan {
+                println!("CMS FIXTURE PLAN {:?}", row.columns().unwrap());
+            }
+        }
+    }
+}
