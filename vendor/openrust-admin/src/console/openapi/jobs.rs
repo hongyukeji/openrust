@@ -50,6 +50,7 @@ fn results(statuses: &[&str]) -> Value {
 }
 
 pub(super) fn describe(paths: &mut Value) {
+    schedule(paths);
     let text = json!({"type":"string"});
     let number = json!({"type":"integer","minimum":0});
     let optional = json!({"type":["integer","null"],"minimum":0});
@@ -98,4 +99,34 @@ pub(super) fn describe(paths: &mut Value) {
     let mut again = action(batches, "admin.batches.retry", "200", retry);
     again["responses"]["409"] = json!({"description":"批次没有可重试的失败任务"});
     paths["/dashboard/batches/{batch}/retry"] = json!({"parameters":parameter,"post":again});
+}
+
+fn schedule(paths: &mut Value) {
+    let view = "admin.schedule.view";
+    let id = json!({"type":"string","pattern":"^[0-9a-fA-F]{64}$"});
+    let param = json!([{"name":"task","in":"path","required":true,"schema":id}]);
+    let row = json!({"type":"object","required":["id","at","elapsed_ms","source","status","reason"],"properties":{
+        "id":{"type":"integer"},"at":{"type":"integer"},"elapsed_ms":{"type":"integer"},
+        "source":{"type":"string"},"status":{"type":"string"},"reason":{"type":"string"}
+    }});
+    let status = json!({"type":"object","required":["tasks","heartbeat"],"properties":{
+        "tasks":{"type":"array","items":{"type":"object","properties":{
+            "id":id,"manual":{"type":"boolean"},"last":{"oneOf":[row,{"type":"null"}]}
+        }}},"heartbeat":{"type":"object"}
+    }});
+    paths["/dashboard/schedule"] = json!({"get":operation(view,"200",status,false)});
+    let mut history = operation(
+        view,
+        "200",
+        json!({"type":"array","maxItems":50,"items":row}),
+        false,
+    );
+    history["parameters"] = json!([query("before", json!({"type":"integer","minimum":1}))]);
+    paths["/dashboard/schedule/{task}/history"] = json!({"parameters":param,"get":history});
+    let mut run = action(view, "admin.schedule.run", "204", Value::Null);
+    run["requestBody"] = json!({"content":{"application/json":{"schema":{"type":"object","additionalProperties":false}}}});
+    run["responses"]["409"] = json!({"description":"调度策略或互斥锁阻止了本次执行"});
+    run["responses"]["500"] = json!({"description":"调度任务执行失败"});
+    run["responses"]["503"] = json!({"description":"调度服务不可用"});
+    paths["/dashboard/schedule/{task}/run"] = json!({"parameters":param,"post":run});
 }

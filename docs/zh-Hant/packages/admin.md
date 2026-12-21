@@ -870,6 +870,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 需要手動觸發的任務可寫成 `schedule.command("inspire").hourly().allow_manual_run();`。先執行遷移。`POST /dashboard/schedule/{task}/run` 僅接受空物件，需要檢視權和 `admin.schedule.run`，仍檢查環境、維護、暫停、篩選器及互斥鎖。`GET /dashboard/schedule/{task}/history` 檢視近 30 天的結果、耗時和去識別化失敗原因。`GET /dashboard/system` 使用 `admin.system.view`，取樣 CPU、記憶體、儲存目錄所在磁碟及資料庫、快取、佇列的探測結果。
 
+排程清單中的 `last` 只顯示近 30 天的最後一次執行。歷史頁依紀錄編號遞減排序，每頁最多 50 筆。將上一頁最後一筆的正整數編號作為 `before` 繼續讀取。互斥或策略阻止執行時回傳 409。手動觸發不會更新排程器心跳。
+
 佇列的 `paused` 表示實際暫停狀態，`global_paused` 和 `queue_paused` 分別表示全域與本佇列標記。恢復本佇列不會解除全域暫停。`sizes.oldest_pending_seconds` 是最早待領取任務自建立以來的秒數，沒有任務或驅動不支援時為空。
 
 開啟自動重新整理後，可見頁面每 15 秒更新。`heartbeat` 記錄常駐 Worker 最近一次進入輪詢的時間（60 秒內為近期）或 `schedule:run` 最近完成時間（150 秒內為近期）、結束碼和耗時。結束碼屬於排程命令，不能代表每項任務的結果。記錄在預設快取保留 24 小時；Web、Worker 和排程程序需要共用快取和命名空間。`--once` 不產生常駐輪詢記錄。長任務或長輪詢可能讓記錄過期，近期活動也不能證明程序此刻在線。

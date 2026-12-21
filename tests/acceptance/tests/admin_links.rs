@@ -1695,3 +1695,127 @@ fn queue_filters_apply_before_pagination_and_links_preserve_destination() {
         },
     );
 }
+
+#[test]
+fn manual_schedule_enforces_locks_and_records_the_last_result_on_both_replicas() {
+    const CASE: &str =
+        "manual_schedule_enforces_locks_and_records_the_last_result_on_both_replicas";
+    // 数据库夹具子进程复用本次父进程编译的定制应用，避免重编时替换正在访问的制品。
+    if std::env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(CASE) {
+        assert_ne!(database_driver(), "sqlite");
+        let binary = acceptance::target_dir()
+            .join("debug")
+            .join(format!("main{}", std::env::consts::EXE_SUFFIX));
+        return manual_schedule_scenario(&binary);
+    }
+
+    let original = source();
+    let scratch = Scratch::new("admin-schedule");
+    let host = scratch.application(&original);
+    let schedule = host.join("app/console/mod.rs");
+    let code = std::fs::read_to_string(&schedule).unwrap();
+    let marker = "// schedule.command(\"inspire\").hourly();";
+    assert_eq!(code.matches(marker).count(), 1);
+    std::fs::write(&schedule,code.replace(marker,r#"    schedule.call_with_output(|_, output| Box::pin(async move {
+        output.stdout.push_str("private-schedule-marker");
+        if std::path::Path::new("hold").exists(){
+            std::fs::write("entered", "yes")?;
+            for _ in 0..200 {
+                if !std::path::Path::new("hold").exists() {return Ok(())}
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            return Err(std::io::Error::other("超时等待释放").into());
+        }
+        Ok(())
+    })).name("Rebuild index").every_minute().allow_manual_run();
+    schedule.call_with_output(|_,_|Box::pin(async {Ok(())})).name("Automatic only").every_minute();
+    schedule.call_with_output(|_,_|Box::pin(async {Err(std::io::Error::other("private-error-marker").into())})).name("Failure path").environments(["production"]).allow_manual_run();"#)).unwrap();
+    let binary = build(&host, &["admin", "blog", "forum"]);
+    manual_schedule_scenario(&binary);
+    if std::env::var_os("ADMIN_SCHEDULE_MATRIX").is_some() {
+        assert_eq!(database_driver(), "sqlite");
+        for engine in ["mysql", "postgres"] {
+            db::isolated(CASE, engine, || unreachable!());
+        }
+    }
+}
+
+fn manual_schedule_scenario(binary: &std::path::Path) {
+    let original = source();
+    let scratch = Scratch::new("admin-schedule-run");
+    let root = scratch.path();
+    let db = db::Database::new(database_driver(), root);
+    let app = || {
+        let mut cmd = site::command(binary, root);
+        db.configure(&mut cmd);
+        cmd.env("APP_DISABLED_RUNNERS", "queue,schedule");
+        cmd
+    };
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO users(name,email,password) SELECT 'Member2','m2@example.test',password FROM users WHERE id=1");
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let a = http::Server::launch(&mut app());
+    let b = http::Server::launch(&mut app());
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(root)
+        .arg(original.join("tests/admin/manual_schedule.mjs"))
+        .arg(format!("http://{}", a.address))
+        .arg(format!("http://{}", b.address));
+    assert!(run(&mut browser, 90).success());
+    assert!(run(app().args(["artisan", "schedule:run"]), 60).success());
+    let mut admin = session::Session::login(&b, "admin");
+    let state = admin.call("GET", "dashboard/schedule", serde_json::Value::Null, 200);
+    assert_eq!(state["heartbeat"]["status"], "recent");
+    let task = state["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "Rebuild index")
+        .unwrap();
+    assert_eq!(task["last"]["source"], "scheduler");
+    assert_eq!(task["last"]["status"], "succeeded");
+    assert!(!state.to_string().contains("private-"));
+    assert_eq!(
+        db.column(
+            "SELECT COUNT(*) FROM admin_schedule_runs WHERE source='manual' AND status='succeeded'"
+        ),
+        ["2"]
+    );
+    let key = task["id"].as_str().unwrap();
+    let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+    assert!(spec.status.success());
+    let document: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+    let paths = &document["paths"];
+    assert_eq!(
+        paths["/dashboard/schedule"]["get"]["x-ability"],
+        "admin.schedule.view"
+    );
+    let manual = &paths["/dashboard/schedule/{task}/run"]["post"];
+    assert_eq!(
+        manual["x-required-abilities"],
+        serde_json::json!(["admin.schedule.view", "admin.schedule.run"])
+    );
+    assert!(manual["responses"]["409"].is_object());
+    assert_eq!(
+        paths["/dashboard/schedule/{task}/history"]["get"]["parameters"][0]["schema"]["minimum"],
+        1
+    );
+    db.fixture_write("UPDATE admin_schedule_runs SET ended_at=1");
+    let history = admin.call(
+        "GET",
+        &format!("dashboard/schedule/{key}/history"),
+        serde_json::Value::Null,
+        200,
+    );
+    assert_eq!(history, serde_json::json!([]));
+    let expired = admin.call("GET", "dashboard/schedule", serde_json::Value::Null, 200);
+    assert!(
+        expired["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["last"].is_null())
+    );
+}

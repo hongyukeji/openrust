@@ -870,6 +870,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 需要人工触发的任务可写为 `schedule.command("inspire").hourly().allow_manual_run();`。先运行迁移。`POST /dashboard/schedule/{task}/run` 只接受空对象，需要查看权和 `admin.schedule.run`，仍检查环境、维护、暂停、过滤器及互斥锁。`GET /dashboard/schedule/{task}/history` 查看近 30 天的结果、耗时和脱敏失败原因。`GET /dashboard/system` 使用 `admin.system.view`，采样 CPU、内存、存储目录所在磁盘及数据库、缓存、队列的探测结果。
 
+调度列表中的 `last` 只显示近 30 天的最后一次执行。历史页按记录编号倒序，每页最多 50 条。将上一页最后一条的正整数编号作为 `before` 继续读取。互斥或策略阻止执行时返回 409。手动触发不会更新调度器心跳。
+
 队列的 `paused` 表示实际暂停状态，`global_paused` 和 `queue_paused` 分别表示全局与本队列标记。恢复本队列不会解除全局暂停。`sizes.oldest_pending_seconds` 表示最早待领取任务自创建以来的秒数，没有任务或驱动不支持时为空。
 
 开启自动刷新后，可见页面每 15 秒更新。`heartbeat` 记录常驻 Worker 最近一次进入轮询的时间（60 秒内为近期）或 `schedule:run` 最近完成时间（150 秒内为近期）、退出码和耗时。退出码属于调度命令，不能代表每项任务的结果。记录在默认缓存保留 24 小时；Web、Worker 和调度进程需要共享缓存及命名空间。`--once` 不产生常驻轮询记录。长任务或长轮询可能让记录过期，近期活动也不能证明进程此刻在线。

@@ -1,7 +1,7 @@
 use crate::operations::unavailable;
 use openrust::{
     console::{Output, events::ScheduleReport},
-    database::{DatabaseResult, query::Values},
+    database::{DatabaseResult, Row, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     support::facades::{Artisan, Db},
@@ -10,6 +10,7 @@ use openrust::{
 use serde_json::{Value, json};
 
 const TABLE: &str = "admin_schedule_runs";
+const RETENTION_SECONDS: i64 = 30 * 86400;
 
 pub(crate) fn routes(router: &mut Router) {
     router
@@ -50,7 +51,7 @@ pub(crate) async fn record(run: &ScheduleReport) -> DatabaseResult<()> {
         .set("reason", reason);
     Db::table(TABLE)?.insert(vec![values]).await?;
     Db::table(TABLE)?
-        .r#where("ended_at", "<", now - 30 * 86400)
+        .r#where("ended_at", "<", now - RETENTION_SECONDS)
         .limit(100)
         .delete()
         .await?;
@@ -67,24 +68,56 @@ fn task(request: &Request) -> Result<&str, HttpError> {
 async fn rows(id: &str, limit: u64, before: Option<i64>) -> Result<Vec<Value>, HttpError> {
     let mut query = Db::table(TABLE)?
         .r#where("task", "=", id)
+        .r#where(
+            "ended_at",
+            ">=",
+            Timestamp::now().as_second() - RETENTION_SECONDS,
+        )
         .order_by_desc("id")
         .limit(limit);
     if let Some(cursor) = before {
         query = query.r#where("id", "<", cursor);
     }
-    let mut items = Vec::new();
-    for row in query.get_rows().await? {
-        items.push(json!({"id":row.try_get::<i64>("id")?,"at":row.try_get::<i64>("ended_at")?,"status":row.try_get::<String>("status")?,"source":row.try_get::<String>("source")?,"elapsed_ms":row.try_get::<i64>("elapsed_ms")?,"reason":row.try_get::<String>("reason")?}));
-    }
-    Ok(items)
+    query.get_rows().await?.iter().map(run_summary).collect()
 }
 
+fn run_summary(row: &Row) -> Result<Value, HttpError> {
+    Ok(
+        json!({"id":row.try_get::<i64>("id")?,"at":row.try_get::<i64>("ended_at")?,"status":row.try_get::<String>("status")?,"source":row.try_get::<String>("source")?,"elapsed_ms":row.try_get::<i64>("elapsed_ms")?,"reason":row.try_get::<String>("reason")?}),
+    )
+}
+
+// 与历史页共用自增编号顺序。同一秒内的多次执行也只取最后一条。
 pub(crate) async fn latest(data: &mut Value) -> Result<(), HttpError> {
-    if let Some(tasks) = data["tasks"].as_array_mut() {
-        for task in tasks {
-            if let Some(id) = task["id"].as_str() {
-                task["last"] = rows(id, 1, None).await?.pop().unwrap_or_default();
-            }
+    let Some(tasks) = data["tasks"].as_array_mut() else {
+        return Ok(());
+    };
+    let mut latest = std::collections::HashMap::new();
+    let cutoff = Timestamp::now().as_second() - RETENTION_SECONDS;
+    for chunk in tasks.chunks(200) {
+        let ids: Vec<openrust::database::Value> = chunk
+            .iter()
+            .filter_map(|t| t["id"].as_str().map(Into::into))
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let mut recent = Db::table(TABLE)?
+            .select_raw("MAX(id)", vec![])
+            .where_in("task", ids)
+            .r#where("ended_at", ">=", cutoff)
+            .group_by(["task"]);
+        for row in Db::table(TABLE)?
+            .where_in_sub("id", &mut recent)?
+            .get_rows()
+            .await?
+        {
+            latest.insert(row.try_get::<String>("task")?, run_summary(&row)?);
+        }
+    }
+    for task in tasks {
+        if let Some(id) = task["id"].as_str() {
+            task["last"] = latest.get(id).cloned().unwrap_or_default();
         }
     }
     Ok(())
@@ -96,7 +129,7 @@ fn history(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .query(Some("before"))?
             .map(|s| {
                 s.as_str()
-                    .and_then(|s| s.parse().ok())
+                    .and_then(|s| s.parse::<i64>().ok().filter(|cursor| *cursor > 0))
                     .ok_or_else(|| openrust::abort(422))
             })
             .transpose()?;

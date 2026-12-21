@@ -1254,8 +1254,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-M05.01 | 调度历史 | P1 | 待验 | M05 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/operations.rs` | 运维 |
-| ADM-M05.02 | 白名单互斥触发 | P1 | 待验 | M05 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/operations.rs` | 运维 |
+| ADM-M05.01 | 调度历史 | P1 | 功能通过 | M05 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/history.rs` | 运维 |
+| ADM-M05.02 | 白名单互斥触发 | P1 | 功能通过 | M05 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/history.rs` | 运维 |
 
 ### M06 09.02 · 缓存状态 {#adm-m06-01}
 

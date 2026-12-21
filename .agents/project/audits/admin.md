@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 调度历史与互斥触发 {#schedule-locks}
+
+基线 `db8789c12` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+ADM-M05.01、ADM-M05.02。三库实测基线 `4470c1abf` 加本批，随后合入 `db8789c12` 的 Webhook 测试变更，未改应用或调度代码，已复查 26 个验收目标（`nested-sync269.log`）。核对 [调度防重叠](https://laravel.com/docs/12.x/scheduling#preventing-task-overlaps) 与 [CacheEventMutex](https://github.com/laravel/framework/blob/12.x/src/Illuminate/Console/Scheduling/CacheEventMutex.php)，沿用框架 `allow_manual_run`、事件互斥和 `schedule:run`。历史和最新结果都按 30 天窗口过滤，按每组至多 200 个任务查询最新记录，消除逐任务读表。公开会话 API 的权限与游标见 `console/openapi/jobs.rs`。
+
+- 守卫内设置 `ADMIN_PLAYWRIGHT_MODULE` 指向本机 Playwright，`ADMIN_SCHEDULE_MATRIX=1 cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links manual_schedule_enforces_locks_and_records_the_last_result_on_both_replicas -- --exact --nocapture`。SQLite 及 `db::isolated` 启动的 MySQL、PostgreSQL 复用同一份 `admin,blog,forum` 制品，三次各 1/1，退出 0（`matrix269.log`）。定制任务只写入临时源码，未启用骨架调度示例。
+- 每库迁移、授权、两个 HTTP 实例，Chromium 390/1280。只读角色可查看历史，无触发按钮且 POST 返回 403。拒绝命令正文和负游标 422、自动专用和未知任务 404、环境冲突 409。最初把 `has_mutex` 误读成防重叠配置，按框架 `mutex.exists` 改验执行前无锁、回调等待期间另一实例可见锁且重复触发 409、结束后释放。核对跳过原因、翻页、手动成功两条、无输出泄漏。独立 `artisan schedule:run` 后另一副本显示近期心跳及调度结果。真实 `admin:openapi` 核对权限和响应，老化记录后列表及历史均不可见。
+- 26 个验收目标格式和严格 Clippy、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features`、三语内容和 VitePress、根与子路径桌面及移动导航均退出 0（`nested-merged269.log`、`strict269.log`、`regfinal269.log`、`docs269.log`）。磁盘保护中断的构建不计入通过结果。使用同机共享文件缓存，未验跨主机及 Redis，任务名与状态筛选另验。
+
 ## 2026-12-21 R6 队列目标与失败任务筛选 {#queue-destinations}
 
 基线 `fbd34965a` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3175,8 +3185,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M05.01 | 调度历史 | 待验 | 待核对实现和运行证据。 |
-| ADM-M05.02 | 白名单互斥触发 | 待验 | 待核对实现和运行证据。 |
+| ADM-M05.01 | 调度历史 | 功能通过 | [`db8789c12` 实测](#schedule-locks) |
+| ADM-M05.02 | 白名单互斥触发 | 功能通过 | [`db8789c12` 实测](#schedule-locks) |
 
 ### [M06 09.02 · 缓存状态](../plans/admin.md#adm-m06-01)
 
