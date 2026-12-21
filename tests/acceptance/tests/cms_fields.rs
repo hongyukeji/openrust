@@ -59,11 +59,22 @@ fn custom_fields() {
         .split_once("```")
         .unwrap()
         .0;
+    let blocks = docs
+        .split_once("{#blocks}")
+        .unwrap()
+        .1
+        .split_once("```rust\n")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
     for lang in ["zh-Hans", "zh-Hant"] {
+        let translation =
+            std::fs::read_to_string(src.join(format!("docs/{lang}/packages/cms.md"))).unwrap();
         assert!(
-            std::fs::read_to_string(src.join(format!("docs/{lang}/packages/cms.md")))
-                .unwrap()
-                .contains(sample)
+            translation.contains(sample) && translation.contains(blocks),
+            "{lang}"
         );
     }
     let wrapper = format!(
@@ -72,6 +83,11 @@ fn custom_fields() {
         Box::pin(async move {{
             struct Editorial;
             impl ServiceProvider for Editorial {{ {sample} }}
+            struct Blocks;
+            impl ServiceProvider for Blocks {{ {blocks} }}
+            if std::env::var_os("TEST_EDITORIAL_BLOCKS").is_some() {{
+                Blocks.boot(app).await?;
+            }}
             if std::env::var_os("TEST_EDITORIAL").is_some() {{
                 Editorial.boot(app).await?;
             }}
@@ -189,7 +205,8 @@ fn verify(driver: &'static str, bin: &Path) {
     );
     host.artisan(bin, &["module:migrate", "Cms", "--force"]);
     assert_eq!(read(&launch(true), 200), published);
-    println!("{driver} approved projection, disable and reinstall PASS");
+    block_projection(&host, bin);
+    println!("{driver} approved field and localized block projections, disable and reinstall PASS");
 }
 
 fn workers(host: &Host, bin: &Path, id: i64) {
@@ -254,4 +271,140 @@ fn workers(host: &Host, bin: &Path, id: i64) {
             .is_empty()
     );
     println!("Worker recovery and revision identity PASS");
+}
+
+fn block_projection(host: &Host, bin: &Path) {
+    let launch = |enabled| {
+        let mut cmd = host.command(bin);
+        cmd.env("CMS_WEB", "true")
+            .env("CMS_PUBLIC_API", "true")
+            .env("QUEUE_CONNECTION", "sync")
+            .env_remove("TEST_EDITORIAL")
+            .env_remove("TEST_EDITORIAL_BLOCKS");
+        if enabled {
+            cmd.env("TEST_EDITORIAL_BLOCKS", "1");
+        }
+        http::Server::launch(&mut cmd)
+    };
+    let a = launch(true);
+    let b = launch(true);
+    let mut author = Session::login(&a, "admin");
+    let mut reviewer = Session::login(&b, "review");
+    let model = author.call(
+        "POST",
+        "cms-models",
+        json!({"title":"Membership","handle":"fixture_membership"}),
+        201,
+    )["id"]
+        .as_i64()
+        .unwrap();
+    let page = |locale: &str, slug: &str, title: &str, input: &str| {
+        json!({
+            "model_id":model, "page_slug":slug, "content_locale":locale,
+            "title":title, "content":title,
+            "page_blocks":[{"block_kind":"badge","block_input":input}]
+        })
+    };
+    let draft = page("en", "fixture-tier", "Fixture tier", "private-42");
+    let mut invalid = draft.clone();
+    invalid["content_locale"] = json!("es");
+    author.call("POST", "cms-entries", invalid, 422);
+    author.call(
+        "POST",
+        "cms-entries",
+        page("en", "fixture-invalid", "Invalid", "unknown"),
+        422,
+    );
+    assert!(
+        host.db
+            .column("SELECT id FROM cms_entries WHERE page_slug LIKE 'fixture-%'")
+            .is_empty()
+    );
+    let mut seed = None;
+    let mut pages = Vec::new();
+    for (locale, slug, title) in [
+        ("en", "fixture-tier", "Fixture tier"),
+        ("zh-Hans", "fixture-tier-hans", "中文会员"),
+        ("zh-Hant", "fixture-tier-hant", "中文會員"),
+    ] {
+        let mut data = page(locale, slug, title, "private-42");
+        if let Some(source) = seed {
+            data["translation_of"] = json!(source);
+        }
+        let id = author.call("POST", "cms-entries", data, 201)["id"]
+            .as_i64()
+            .unwrap();
+        seed.get_or_insert(id);
+        author.call(
+            "POST",
+            &format!("cms-entries/{id}/actions/submit"),
+            json!({"versions":{id.to_string():1}}),
+            200,
+        );
+        let pending = reviewer.call(
+            "GET",
+            "cms-reviews?filter[review_state]=pending",
+            Value::Null,
+            200,
+        );
+        let [review] = pending.as_array().unwrap().as_slice() else {
+            panic!("只应存在刚送审的修订: {pending}");
+        };
+        assert_eq!(review["entry_id"], id);
+        let rid = review["id"].as_i64().unwrap();
+        let endpoint = format!("cms-reviews/{rid}/actions/publish");
+        let versions = json!({"versions":{rid.to_string():1}});
+        author.call("POST", &endpoint, versions.clone(), 404);
+        reviewer.call("POST", &endpoint, versions, 200);
+        pages.push((id, slug, title));
+    }
+    let check = |node: &http::Server, active: bool| {
+        for (id, slug, title) in &pages {
+            let html = node.send("GET", &format!("/cms/pages/{slug}"), "text/html", None);
+            assert_eq!(html.status(), 200, "{slug}");
+            assert!(html.body.contains(title));
+            assert_eq!(html.body.contains("Gold tier"), active);
+            assert!(!html.body.contains("private-42"));
+            let api = node.send(
+                "GET",
+                &format!("/api/v1/cms/entries/{id}"),
+                "application/json",
+                None,
+            );
+            assert_eq!(api.status(), 200);
+            assert!(!api.body.contains("private-42"));
+            let response = serde_json::from_str::<Value>(&api.body).unwrap();
+            let data = &response["data"];
+            assert_eq!(data["translations"].as_array().unwrap().len(), 3);
+            if active {
+                assert_eq!(data["blocks"], json!([{"kind":"badge","text":"Gold tier"}]));
+            } else {
+                assert!(data.get("blocks").is_none());
+            }
+        }
+    };
+    check(&a, true);
+    check(&b, true);
+    drop((a, b));
+    let off = launch(false);
+    check(&off, false);
+    let mut owner = Session::login(&off, "admin");
+    let id = seed.unwrap();
+    let path = format!("cms-entries/{id}");
+    let saved = owner.call("GET", &path, Value::Null, 200);
+    assert_eq!(saved["page_blocks"][0]["block_input"], "private-42");
+    owner.call(
+        "POST",
+        "cms-entries",
+        page("en", "fixture-disabled", "Disabled", "private-42"),
+        422,
+    );
+    owner.call(
+        "PATCH", &path,
+        json!({"versions":{id.to_string():2},"page_blocks":[{"block_kind":"badge","block_input":"private-42"}]}),
+        422,
+    );
+    assert_eq!(owner.call("GET", &path, Value::Null, 200), saved);
+    drop(off);
+    check(&launch(true), true);
 }

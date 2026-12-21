@@ -305,6 +305,8 @@ OpenRust Framework
 - `FieldType: Send + Sync + 'static`，`validate(&self, value: &str) -> bool` 后调用 `public_value(&self, value: &str) -> Option<String>`，默认不公开。在事务内执行，不应产生外部副作用。拒绝时按子表行返回 422 并回滚。公开摘要随版本存储，审核后仅返回仍装配的类型已获批准的文本，避免由当前实现重算未审核值。保留原始值供有权限的作者修订，预设版式读取原值的键不允许自定义类型占用。对应[独立宿主验收](../audits/cms.md#field-types)。
 
 - 参考 [Wagtail 的钩子顺序](https://github.com/wagtail/wagtail/blob/main/wagtail/hooks.py) 与 [Statamic 内容事件](https://statamic.dev/extending/events)，`Registry::register_hook(&self, key: &str, order: i32, hook: impl DraftHook) -> Result<(), RegistrationError>` 仅登记唯一键。按 order 和 key 排序，先在资源授权后逐个处理标题与正文，`normalize(&self, editor_id: i64, field: DraftField, value: &mut String)`，再经原表单规则验证。保存事务内在关联、版式和属性验证后，对完整文本执行 `validate(&self, draft: &Draft<'_>)`。两者均返回 `Result<(), HttpError>`，第一个错误即终止。回调不在注册表写锁内执行。
-- 复用 `Db::after_commit`、`openrust::event` 和框架队列。只有成功提交的修订产生 `module_cms::extensions::RevisionSaved`，事件包含 entry_id、revision、editor_id 和 restored_from。按内容编号、修订号幂等处理。监听器报错进入框架错误报告，不能反转已提交事务。异步入队失败或提交后立即退出时仍需按修订记录对账，不能承诺跨库和队列原子交付。语言版本尚待 CMS-12 验证，不能依赖尚未存在的语言键。
+- 复用 `Db::after_commit`、`openrust::event` 和框架队列。只有成功提交的修订产生 `module_cms::extensions::RevisionSaved`，事件包含 entry_id、revision、editor_id 和 restored_from。按内容编号、修订号幂等处理。监听器报错进入框架错误报告，不能反转已提交事务。异步入队失败或提交后立即退出时仍需按修订记录对账，不能承诺跨库和队列原子交付。语言版本由 CMS-12 管理，事件消费者以内容编号与修订号识别单一语言记录。
+
+[三库外部消费者联验](../audits/cms.md#extension-consumers)通过字段与区块联合装配、各语言独立发布、失败回滚、Worker 重领和重新登记。与其他业务模块组合的消费见 [CMS-00](../audits/cms.md#public-sources)。
 
 区块在宿主 Provider 的 boot 阶段通过 `module_cms::extensions::{Registry, BlockType}` 注册。见[区块契约](#blocks)与[独立消费者验收](../audits/cms.md#blocks)。

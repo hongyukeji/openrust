@@ -14,6 +14,15 @@
 - Forum 新增发布时刻迁移，发帖和批准通过原事务写入时间。CMS 直接发帖场景实测响应包含时间。论坛全量验收 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- <driver> --exact --nocapture` 三库通过。独立 Worker 中途退出和旧批次被拒时也不会留下发表时间。随后原批次重试并发布一条记录，新状态只包含一次发表时间。未能确认具体发表时刻的既存主题仍可聚合，时间为空。见 `forum304-{sqlite,mysql,postgres}.log`。
 - 受影响验收目标严格 Clippy、全仓格式和严格 Clippy，以及三语站点与 390、1440 宽两基址浏览器验收退出 0。见 `cmsportal304checksb.log`、`strict304.log`、`docs304.log`。大数据集排序、完整备份恢复、主题回退及发布制品各按横向编号验收。
 
+## 2026-12-22 CMS-EXT 外部字段、区块及语言版本联验 {#extension-consumers}
+
+基线 `81b961b9c` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。验收用宿主 Provider 直接编译三语指南共有的自定义字段和区块代码，单独切换区块登记，复用原数据库、校验、审核和公开投影。模块对外契约见[专项计划](../plans/cms.md#quality)。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test cms_fields -- --exact custom_fields --nocapture` 退出 0，SQLite、MySQL 8.4.13、PostgreSQL 18.7 各完成 1 项。真实 Artisan 迁移与授予权限，两个宿主进程同库运行，Chromium 390、1280 宽通过字段编辑。
+- 作者创建含外部 badge 的简中、繁中和英文独立页面，审核员逐篇审核。作者尝试自审返回 404，无效语言与不合法区块返回 422。两个进程的 HTML 与公开 API 只返回审核后的 `Gold tier`，语言备选完整，未公开内部字段值。关闭登记后各语言页面仍可读，区块消失，现有草稿原值保留，新建及修改含未登记区块的草稿均拒绝。重新登记后不用重建内容，三语投影恢复。两次 `module:migrate Cms --force` 没有改写保留内容。
+- 同一用例继续验证字段投影、禁用和重装。独立数据库 Worker 持久化回执后中途退出，两个 Worker 重领并完成保留任务，每个修订只产生一个业务回执。外部模块的跨边界消费者已在 [CMS-00 实际公开来源](#public-sources)联验，钩子、失败回滚与提交后副作用见[字段与事件](#field-types)。
+- 受影响目标严格 Clippy 与全仓格式、严格 Clippy 退出 0，日志 `cmsext311a.log`、`final311.log`。当前为本机三库及 Chromium，跨异地主机、体量和正式发布另验。跨库提交与外部通知传输仍依各系统契约，现场无需为本次验收安装任何第三方付费服务。
+
 ## 2026-12-20 横向任务 {#horizontal}
 
 - 以 `9341da65b` 核对。CMS-00A 已定边界。当时 CMS-00B 的组合运行、跨模块聚合、停用重装未验，更新见[装配与栏目](#sections)。CMS-PERF 尚无可用延迟基线，CMS-SAFE 数据演练及 CMS-EXT 外部消费者待验。
