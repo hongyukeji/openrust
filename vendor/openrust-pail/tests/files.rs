@@ -156,3 +156,50 @@ fn capture_write_errors_propagate_after_the_original_log_record() {
             .contains("written before capture failure")
     );
 }
+
+#[test]
+fn recent_returns_complete_records_from_latest_regular_capture() {
+    let root = Root::new();
+    let files = Files::new(&root.0);
+    assert!(files.recent().unwrap().is_none());
+    let old = File::new(root.0.join("old.pail"));
+    old.create().unwrap();
+    old.log(Level::Debug, "other session", &LogContext::new())
+        .unwrap();
+    fs::File::options()
+        .write(true)
+        .open(old.path())
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(SystemTime::now() - Duration::from_secs(2)))
+        .unwrap();
+    let active = File::new(root.0.join("active.pail"));
+    active.create().unwrap();
+    for index in 0..30 {
+        active
+            .log(
+                Level::Info,
+                &format!("{index}: {}", "x".repeat(2500)),
+                &LogContext::new(),
+            )
+            .unwrap();
+    }
+    let bytes = fs::read(active.path()).unwrap();
+    assert!(bytes.len() > 64 * 1024);
+    let first = bytes.split(|byte| *byte == b'\n').next().unwrap();
+    {
+        use std::io::Write;
+        fs::File::options()
+            .append(true)
+            .open(active.path())
+            .unwrap()
+            .write_all(first)
+            .unwrap();
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(old.path(), root.0.join("ignored.pail")).unwrap();
+    let recent = files.recent().unwrap().unwrap();
+    assert_eq!(recent.len(), 20);
+    for (entry, index) in recent.iter().zip((10..30).rev()) {
+        assert!(entry.message().starts_with(&format!("{index}: ")));
+    }
+}

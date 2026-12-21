@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 日志、指标与异常 {#runtime-diagnostics}
+
+基线 `93a09786e` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。Pulse 与 Telescope 保留各自的授权入口，参考 [Laravel Pulse](https://laravel.com/php/docs/13.x/pulse) 和 [Laravel Telescope](https://laravel.com/php/docs/13.x/telescope)。Pail 通过应用显式登记的 `LogEvents` 页面消费现有捕获。读取最近一个活动捕获文件的末尾 64 KiB，最多 20 条完整记录，后台只返回时间、来源、级别和符合格式的请求编号。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_observability -- diagnostics_use_runtime_data_and_respect_permissions --exact --nocapture`。实际 HTTP 双进程、Artisan 迁移、独立 Pail 采集和 Chromium 390 宽。无捕获时显示状态。有捕获时摘要与响应中的 `X-Request-Id` 一致。后台正文与 JSON 未出现探针日志正文、令牌值或请求路径。真实 Pulse 采集接口经写入和摄取后显示样本，第二账号从目标接口收到 403，工作台也不显示入口。实际服务器异常进入 Telescope，后台摘要及栈帧未回显异常内容。旧会话跨进程撤权后访问 Pail 和异常栈帧均收到 403，关闭采集的独立进程返回 `enabled: false`。
+- SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 1/1，退出 0。日志 `observe302e.log`、`observe302-mysql.log`、`observe302-postgres.log`。早期夹具误用自选编号，改为验证框架实际编号。早期窄屏复验的 20 条窗口被调试事件填满，最终隔离夹具通过 `LOG_LEVEL=warning` 重跑，保持真实窗口和断言。
+- `cargo test --locked -p openrust-pail --test files --test capture` 退出 0，验证多进程追加、捕获读取错误、64 KiB 窗口、最近文件、尾部残缺记录与符号链接。见 `observe302d.log` 的原生测试阶段。
+- 验收包严格 Clippy、默认关闭与仅开启 Pail 编译、全仓格式和严格 Clippy、三语站点与 390、1440 宽根路径和子路径浏览器验收均退出 0。见 `check302.log`、`strict302.log`、`docs302.log`。本批未测大规模持续采集、外部 OTLP 出口及正式发布制品。
+
 ## 2026-12-21 R6 搜索索引与操作审计 {#search-audit}
 
 基线 `35e482a14` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参照 [Laravel Scout](https://laravel.com/docs/13.x/scout)和 [Meilisearch v1.15.2](https://github.com/meilisearch/meilisearch/releases/tag/v1.15.2)，使用本仓 Search 与 Scout 的导入命令、框架队列及现有批次库。宿主登记允许维护的模型，Worker 从主连接重新加载账号并复核 Admin 准入、页面及提交权限。
@@ -3504,9 +3513,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.23 | search 后台接入 | 功能通过 | [框架搜索索引、真实 Meilisearch、成员批次和重试](#search-audit)。 |
 | ADM-ADAPTER.24 | scout 后台接入 | 功能通过 | [Scout 索引、人工触发重建及可索引记录筛选](#search-audit)。 |
 | ADM-ADAPTER.25 | activitylog 后台接入 | 功能通过 | [Activitylog 请求关联、撤权、脱敏与保留范围](#search-audit)。 |
-| ADM-ADAPTER.26 | pail 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
-| ADM-ADAPTER.27 | pulse 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
-| ADM-ADAPTER.28 | telescope 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
+| ADM-ADAPTER.26 | pail 后台接入 | 功能通过 | [独立 Pail 进程、摘要、过滤和请求编号](#runtime-diagnostics)。 |
+| ADM-ADAPTER.27 | pulse 后台接入 | 功能通过 | [Pulse 实际指标、授权入口及窄屏浏览器](#runtime-diagnostics)。 |
+| ADM-ADAPTER.28 | telescope 后台接入 | 功能通过 | [Telescope 异常及堆栈脱敏、独立进程撤权与关闭](#runtime-diagnostics)。 |
 | ADM-ADAPTER.29 | opentelemetry 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
 | ADM-ADAPTER.30 | new-relic 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
 | ADM-ADAPTER.31 | ai 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |

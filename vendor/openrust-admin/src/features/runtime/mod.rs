@@ -8,6 +8,8 @@ pub(crate) mod inspection;
 pub(crate) mod jobs;
 #[cfg(feature = "localization-database")]
 pub(crate) mod language_lines;
+#[cfg(feature = "pail")]
+pub(crate) mod log_events;
 #[cfg(any(
     feature = "pulse",
     feature = "horizon",

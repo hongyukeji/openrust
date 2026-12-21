@@ -670,6 +670,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 同時具有 `admin.audit.respond` 時，向 `POST /audit/risks/{record}` 提交 `{"result":"acknowledged"}` 確認事件，再以 `verified`、`contained` 或 `false_positive` 記錄已查證正常、風險已控制或誤報。確認和處置各自新增記錄，保留原始事件。收到 409 時請重新整理並核對處理人。處置結果用於稽核，實際強制登出或調整權限仍須執行對應操作。
 
+啟用 Admin 與 [Pail](../the-basics/logging.md#tailing-log-messages-using-pail) 後，用 `openrust_admin::register_page!` 在應用程式中註冊 `openrust_admin::LogEvents`，並向維運帳號授予 `admin.pages.log-events.view`。執行 `./artisan pail` 時，「執行記錄」最多顯示最近活動擷取中的 20 筆完整紀錄，包含時間、等級、來源和有效的請求編號。記錄本文與上下文保留在擷取中。沒有活動擷取時，頁面會說明目前狀態。
+
+啟用 [Pulse](./pulse.md) 後，工作臺會向通過 Pulse 授權的帳號顯示入口。開放指標存取前請設定 Pulse 的授權規則。
+
 啟用 Telescope、Activitylog 並設定 `TELESCOPE_ENABLED=true` 後，在稽核頁開啟「例外記錄」。讀取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。關閉收集時清單傳回 `enabled: false`。啟用收集會儲存診斷資訊，請先設定存取控制及清理週期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 依例外群組傳回篩選範圍內的次數、首末時間及最新樣本。`created_from` 和 `created_before` 使用 Unix 秒，包含起點、不含終點。以 `before` 繼續翻頁。`context.module`、`context.request_id` 和 `context.environment` 來自收集時的上下文，缺少時留空。

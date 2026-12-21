@@ -16,6 +16,8 @@ pub use features::access::passport::PassportClients;
 pub use features::runtime::indexes::{IndexMaintenance, SearchIndexes, register_index_maintenance};
 #[cfg(feature = "localization-database")]
 pub use features::runtime::language_lines::{EditableMessages, LanguageLines};
+#[cfg(feature = "pail")]
+pub use features::runtime::log_events::LogEvents;
 #[cfg(feature = "pennant")]
 pub use features::runtime::pennant::{FeatureSwitches, PersonalFeatures};
 #[cfg(feature = "reverb")]

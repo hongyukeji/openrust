@@ -24,6 +24,7 @@ reverb = ["dep:openrust-reverb"]
 chat = []
 search = []
 scout = []
+pail = ["dep:openrust-pail"]
 pennant = ["dep:openrust-pennant"]
 sms = ["dep:openrust-sms"]
 sanctum = ["openrust/sanctum"]
@@ -54,6 +55,7 @@ openrust-passport = { path = "../openrust-passport", optional = true }
 openrust-localization-database = { path = "../openrust-localization-database", optional = true }
 openrust-translate = { path = "../openrust-translate", optional = true }
 openrust-reverb = { path = "../openrust-reverb", optional = true }
+openrust-pail = { path = "../openrust-pail", optional = true }
 openrust-pennant = { path = "../openrust-pennant", optional = true }
 openrust-oidc = { path = "../openrust-oidc", optional = true }
 openrust-sms = { path = "../openrust-sms", optional = true }

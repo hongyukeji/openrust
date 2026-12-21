@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{self, Seek, SeekFrom, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -8,6 +8,10 @@ use std::{
 use jiff::Timestamp;
 use openrust::log::{Level, LogContext};
 use serde_json::json;
+
+pub(crate) const MAX_IDLE: Duration = Duration::from_secs(3600);
+const RECENT_BYTES: u64 = 64 * 1024;
+const RECENT_EVENTS: usize = 20;
 
 /// One active Pail capture session.
 #[derive(Clone, Debug)]
@@ -62,6 +66,32 @@ impl File {
         }
     }
 
+    pub(crate) fn recent(&self) -> io::Result<Vec<crate::value_objects::MessageLogged>> {
+        if !fs::symlink_metadata(&self.0)?.is_file() {
+            return Ok(Vec::new());
+        }
+        let mut file = fs::File::open(&self.0)?;
+        file.lock_shared()?;
+        let end = file.metadata()?.len();
+        let start = end.saturating_sub(RECENT_BYTES);
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(end - start).read_to_end(&mut bytes)?;
+        let mut lines = bytes.split(|byte| *byte == b'\n');
+        if start > 0 {
+            // 截取窗口的第一行可能从记录中间开始。
+            lines.next();
+        }
+        // 末尾没有换行时，忽略尚未写完的记录。
+        lines.next_back();
+        Ok(lines
+            .rev()
+            .filter_map(|line| std::str::from_utf8(line).ok())
+            .filter_map(|line| crate::value_objects::MessageLogged::from_json(line).ok())
+            .take(RECENT_EVENTS)
+            .collect())
+    }
+
     pub fn log(&self, level: Level, message: &str, context: &LogContext) -> io::Result<()> {
         let mut file = match fs::OpenOptions::new()
             .write(true)
@@ -76,7 +106,7 @@ impl File {
         let metadata = file.metadata()?;
         if SystemTime::now()
             .duration_since(metadata.modified()?)
-            .is_ok_and(|age| age > Duration::from_secs(3600))
+            .is_ok_and(|age| age > MAX_IDLE)
         {
             drop(file);
             return self.destroy();

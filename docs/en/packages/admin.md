@@ -670,6 +670,10 @@ Open **Security events** in the audit log. With `admin.audit.view`, filter acces
 
 With `admin.audit.respond` as well, send `{"result":"acknowledged"}` to `POST /audit/risks/{record}` first. Then submit `verified`, `contained` or `false_positive` as the result. Each step appends an entry and preserves the original event. On 409, refresh and check who handled it. Record the outcome here and perform any session revocation or permission changes separately.
 
+With Admin and [Pail](../the-basics/logging.md#tailing-log-messages-using-pail) enabled, register `openrust_admin::LogEvents` with `openrust_admin::register_page!` alongside your other application pages. Grant `admin.pages.log-events.view` to operators who may open **Runtime logs**. While `./artisan pail` runs, the page shows up to 20 complete records from the latest active capture. Each row shows the timestamp, level, origin and any valid request ID. Log messages and context stay in the capture. With no active capture the page displays an empty state.
+
+With [Pulse](./pulse.md) enabled, the dashboard links to the Pulse page for users authorized by Pulse. Set up its authorization before granting access to metrics.
+
 With Telescope and Activitylog installed, set `TELESCOPE_ENABLED=true` and open **Exceptions** in the audit log. Reading summaries requires `admin.audit.view` and `admin.exceptions.view`. The list returns `enabled: false` when collection is disabled. Configure access and retention before collecting diagnostics.
 
 `GET /audit/exceptions?module=blog&class=PublishError` groups exceptions by family. Each result includes the count, first and last timestamps, and latest sample in the filtered range. Set `created_from` (inclusive) and `created_before` (exclusive) in Unix seconds. Use `before` to page through results. The module, request ID and environment come from `context.module`, `context.request_id` and `context.environment`. Missing metadata stays blank.

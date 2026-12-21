@@ -670,6 +670,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 同时拥有 `admin.audit.respond` 时，向 `POST /audit/risks/{record}` 提交 `{"result":"acknowledged"}` 确认事件，再以 `verified`、`contained` 或 `false_positive` 记录核实正常、风险已控制或误报。确认和处置各自追加记录，保留原始事件。409 时刷新并核对处理人。处置结果用于留痕，实际强退或调整权限仍须执行对应操作。
 
+启用 Admin 与 [Pail](../the-basics/logging.md#tailing-log-messages-using-pail) 后，用 `openrust_admin::register_page!` 在应用中注册 `openrust_admin::LogEvents`，并向运维账号授予 `admin.pages.log-events.view`。运行 `./artisan pail` 时，「运行日志」最多显示最近活动捕获中的 20 条完整记录，包含时间、级别、来源和有效的请求编号。日志正文与上下文留在捕获中。没有活动捕获时，页面会说明当前状态。
+
+启用 [Pulse](./pulse.md) 后，工作台向通过 Pulse 授权的账号显示入口。开放指标访问前请配置 Pulse 的授权规则。
+
 启用 Telescope、Activitylog 并配置 `TELESCOPE_ENABLED=true` 后，在审计页打开「异常日志」。读取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。关闭采集时列表返回 `enabled: false`。开启采集会存储诊断信息，请先配置访问控制和清理周期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 按异常族分组，返回筛选范围内的次数、首末时间及最新样本。`created_from` 和 `created_before` 使用 Unix 秒，含起点、不含终点。用 `before` 继续翻页。`context.module`、`context.request_id` 和 `context.environment` 来自采集上下文，缺失时留空。
