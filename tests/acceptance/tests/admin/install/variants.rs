@@ -503,3 +503,83 @@ fn complete_page_catalog() {
     assert_eq!(hidden, ["T01", "T02", "T04", "T05"]);
     server.shutdown();
 }
+
+#[test]
+fn site_keeps_settings_and_private_work_after_restart() {
+    let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    let bin = build(&source(), &["admin", "blog", "cms", "forum"]);
+    let scratch = Scratch::new("admin-site-restart");
+    let host = Host::new(
+        &scratch,
+        &bin,
+        Mode {
+            sessions: true,
+            ..Mode::default()
+        },
+    );
+    host.install();
+    host.cli(&["admin:user", "2"]);
+    let server = Server::start(&host);
+    let mut owner = Client::new(&host);
+    login::authenticate(&mut owner, false).unwrap();
+
+    let png = B64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+    let image = media::upload(&owner, &png, 201, None).unwrap();
+    let file = format!("media/{image}");
+    let website = owner.get("settings/website");
+    let edit = json!({
+        "original":website["values"], "revision":website["revision"],
+        "values":{"name":"Editorial desk", "description":"Independent site verification", "logo": format!("media:{image}")}
+    });
+    owner.write("PATCH", "settings/website", 204, edit.clone());
+    let title = "Private editorial checklist";
+    let body = "Prepare the **next issue**.";
+    let task = owner.write(
+        "POST",
+        "todos",
+        201,
+        json!({"title":title,"content":body,"priority":"normal","status":"pending"}),
+    );
+    let task = number(&task["data"]["id"]);
+    let record = format!("todos/{task}");
+    assert_eq!(owner.get(&record)["content"], body);
+    server.shutdown();
+
+    let server = Server::start(&host);
+    let mut owner = Client::new(&host);
+    login::authenticate(&mut owner, false).unwrap();
+    let website = owner.get("settings/website");
+    assert_eq!(website["values"]["name"], "Editorial desk");
+    assert_eq!(
+        website["values"]["description"],
+        "Independent site verification"
+    );
+    owner.write("PATCH", "settings/website", 409, edit);
+    assert_eq!(owner.get("settings/website"), website);
+    assert_eq!(owner.raw("GET", &file, &[200], Null, ""), png);
+    owner.write("DELETE", &file, 409, json!({}));
+    assert_eq!(owner.raw("GET", &file, &[200], Null, ""), png);
+    let saved = owner.get(&record);
+    assert_eq!(saved["title"], title);
+    assert_eq!(saved["content"], body);
+    let mut peer = Client::new(&host);
+    let token = peer.get("session");
+    let session = peer.call(
+        "POST",
+        "login",
+        200,
+        json!({"email":"reader@example.test","password":"admin-session-fixture"}),
+        text(&token["csrf_token"]),
+    );
+    peer.token = text(&session["data"]["csrf_token"]).to_owned();
+    assert_eq!(peer.get("todos"), json!([]));
+    peer.deny(&record, 404);
+    peer.write(
+        "PATCH",
+        &record,
+        404,
+        json!({"title":"Unauthorised change"}),
+    );
+    assert_eq!(owner.get(&record), saved);
+    server.shutdown();
+}

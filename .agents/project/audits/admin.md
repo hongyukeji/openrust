@@ -2,9 +2,58 @@
 
 [逐项核验](#items) · [四模块进度](../todo.md#module-progress)
 
-**当前结论：用户现场验收未通过。** 下文首版结论只说明当时的技术检查，产品完整性、界面与操作体验重新按[现场验收整改](../plans/admin.md#现场验收整改)核对。
+**最近一次用户现场验收未通过。** 整改后的[本机六组流程](#r7-site-workflows)和[页面目录](#r7-page-catalog)已复验。产品完整性、界面与操作体验仍按[现场验收整改](../plans/admin.md#现场验收整改)安排用户复验。
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
+
+## 2026-12-22 R7 六组空站联验 {#r7-site-workflows}
+
+以 `870804a3c` 的产品源码加本批重启回归，在 macOS ARM 的隔离源码 `target/tmp/admin-relations/catalog315` 运行。工作流 `admin-forum-final`，各用例建独立 SQLite，多个宿主或 Worker 只在该用例内共享库。通过实际 Artisan 迁移与授权、HTTP、Chromium、独立 Worker 和适用的 TypeScript 客户端复验。
+
+| 空站组 | 实测操作与证据 |
+|---|---|
+| R7-SITE-01 开站和个人工作 | 站长保存站名和简介，写入私人待办，实际关闭并重启宿主。新会话读到相同设置与正文。另一个同角色账号列表无记录，查看及编辑返回 404，原记录无变化。复跑工作台创建、完成、重开、指标重试、个人设置、改密和会话恢复。 |
+| R7-SITE-02 团队管理 | 前台分组写入后核对后台角色表保持原值。组织树及任职依最新上级读取，核对受限成员和导出。逐设备及批量撤销后，另一进程旧会话返回 401。 |
+| R7-SITE-03 设置与媒体 | 实际上传站点 Logo 后重启宿主，逐字节读回。旧表单返回 409，在用媒体拒绝删除且仍可读。另验证品牌投影、登录策略、目录、字典历史和双进程媒体引用。 |
+| R7-SITE-04 通知与任务 | 两副本站内公告、模板版及收件范围，定向投递由独立数据库 Worker 完成。定位失败记录，修正接收者后只重试失败项，成功项重复请求返回 409，收件与尝试数保持正确。团队改派按当前所有者读取。 |
+| R7-SITE-05 审计与运维 | 回读当前会话及动作的审计结果，核对异常和风险脱敏及权限。实际可区分队列零数据、未配置和故障，通过后台追踪处理结果。 |
+| R7-SITE-06 开发与接入 | 本地 Schema、路由及生成的 API 契约经实际授权，开发页面生产限制仍生效。纯 API 实际无后台页面或脚本，两客户端互读修改见 [R7 用户故事](#r7-workflows)，生成保护及独立资源接入见 [契约回归](#independent-editor)。 |
+
+- 复跑 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel,admin-client --test admin_install -- --exact --test-threads=1 --nocapture variants::site_keeps_settings_and_private_work_after_restart variants::api_only` 2/2，通过真实进程重启与纯 API。首轮待办夹具遗漏必填的优先级和状态，服务返回 422。补齐输入后复跑，业务校验保持原样。
+- 同一验收清单、features 下运行 `--test admin_links`，以 `--exact --test-threads=1 --nocapture` 选中六组对应的 23 项。首轮 22/23。R6 建立的服务健康夹具仍要求链接为空，完整组合已通过 Chat 扩展提供获准的同源入口。修正回归后，API 和浏览器核对唯一 Chat 链接及真实目标 200，独立监控包继续通过允许、拒绝和撤权及空列表。定向复跑两项均退出 0，见 `health315.log`。23 个选中场景全部有通过证据。 工作流日志 `target/tmp/admin-relations/site315b.log`。独立验收格式与两个受影响目标严格 Clippy 均退出 0。
+- 下列命令复跑这 23 项。
+
+```sh
+./scripts/check --workflow admin-forum-final --source target/tmp/admin-relations/catalog315 --disposable -- \
+  cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel,admin-client \
+  --test admin_links -- --exact --test-threads=1 --nocapture \
+  login_restores_only_authorized_pages_without_replaying_writes \
+  personal_tasks_remain_private_across_browser_and_api \
+  personal_profile_and_password_require_the_current_identity \
+  account_preferences_and_activity_follow_the_signed_in_member \
+  organization_tree_and_assignments_follow_current_parents \
+  member_identifiers_are_editable_only_for_authorized_accounts \
+  queued_exports_recheck_permissions_and_projection_before_download \
+  member_sessions_end_on_the_other_replica_after_one_or_bulk_revocation \
+  website_and_brand_share_only_published_media \
+  security_settings_preserve_access_and_reject_stale_changes \
+  media_folders_preserve_referenced_files_across_replicas \
+  dictionary_order_and_history_follow_current_revision \
+  message_templates_keep_published_content_across_replicas \
+  announcements_preserve_audience_and_history_across_replicas \
+  delivery_workers_keep_the_audience_and_version_and_retry_only_failures \
+  team_tasks_follow_the_current_assignee_only \
+  audit_links_one_session_without_credentials_or_cross_account_disclosure \
+  security_events_keep_originals_and_require_a_response_grant \
+  exception_groups_hide_secrets_and_only_resolve_current_samples \
+  monitor_separates_empty_queues_from_worker_presence_and_audits_each_result \
+  service_probes_distinguish_failed_and_unconfigured_queues \
+  registered_schema_is_local_read_only_and_reports_foreign_keys \
+  route_metadata_and_api_documentation_follow_developer_permissions
+```
+
+- 同步 `origin/main` 到 `2bdb5a213` 后，重新核对该版本的 Blade 应用测试、站点重启和健康页，三组退出 0。见 `target/tmp/admin-relations/r7-sync315.log`。
+- 本轮是本机空站流程验收。完整的 66 页逐项成功与失败路径、真实触屏和用户现场以及原生 Linux x64、发布候选 Windows 验收单列。
 
 ## 2026-12-22 R7 管理页面目录及权限联验 {#r7-page-catalog}
 

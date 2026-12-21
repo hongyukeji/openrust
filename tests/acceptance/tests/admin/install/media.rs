@@ -9,7 +9,7 @@ fn dimensions(bytes: &[u8]) -> (u32, u32) {
         u32::from_be_bytes(bytes[20..24].try_into().unwrap()),
     )
 }
-fn upload(c: &Client, png: &[u8], status: u16, folder: Option<u64>) -> Option<u64> {
+pub(super) fn upload(c: &Client, png: &[u8], status: u16, folder: Option<u64>) -> Option<u64> {
     let mut data=b"--image-test\r\nContent-Disposition: form-data; name=\"file\"; filename=\"brand-test.png\"\r\nContent-Type: image/png\r\n\r\n".to_vec();
     data.extend_from_slice(png);
     data.extend_from_slice(b"\r\n--image-test--\r\n");
