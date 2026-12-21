@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 登录策略、维护与参数 {#security-r5}
+
+基线 `d245bf76f` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-S03.01、03。执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_identifiers -- --test-threads=1 --nocapture`，初次连续请求触发路由每分钟 10 次限制，三库返回 429（`ident253.log`，退出 101）。保留原限制，每个策略在独立站点目录中重新建立会话，常驻副本同时读取策略变化。三库分别用邮箱、用户名、手机号七种非空组合，逐次验证三个实际登录请求，开启 200，关闭 401。原有双进程成员创建、移动端过期表单、重复标识及唯一约束保留。SQLite、隔离 MySQL 和 PostgreSQL 外加两个隔离保护共 5/5，退出 0（`ident253b.log`）。
+- 同一验收包 `--features admin-spa --test admin_links security_settings_preserve_access_and_reject_stale_changes -- --exact --nocapture`，SQLite Chromium 1/1，退出 0（`ui-test253b.log`）。站长取消最后一种标识，页面报错。空模式、未支持的手机模式、关闭唯一密码入口返回 422。未启用宿主注册时切换开关不会创建注册路由。另核对[已验收的 Fortify 注册策略](testing-rust.md)测试提交 `b30feb316` 到本次基线，`admin_socialite` 用例、宿主夹具、Fortify、设置和安全策略相关源码无差异。沿用其 SQLite 及本地 OAuth 对公开表单、API、首次建号和已关联身份的实测，本轮未重跑外部登录路径。
+- ADM-S03.02。策略 5 和 33 被拒绝，默认 6 与自定义 32 逐一验证真实成员建号。少一字符 422 且查无新增用户，正好达到下限 201 且仅落一行。另验会话期限及预览、重载和读回。
+- ADM-S03.04。页面提供 Artisan 恢复指引，口令不符 422，错误票据与过期操作编号 409。进入维护后访客 503，操作人刷新后可正常解除，访客再次访问受保护接口为 401，撤权后无法准备维护。未演练生产环境停站。
+- ADM-S06.01～03。未知组及未知重置键 404，未登记字段及错误类型 422。同值覆盖仍改变修订，旧快照保存和重置均 409。按分组、关键词和覆盖状态筛选，修改并还原单项，核对生效值和覆盖标识，撤权后更新与重置 403。独立验收包格式、严格 Clippy 及全仓 `--final-checks` 退出 0（`nested-merged253.log`、`strict253.log`）。无生产代码和公开契约变化。
+
 ## 2026-12-21 R5 工作台、数据概览、网站与后台品牌 {#workbench-r5}
 
 基线 `540f81031` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志均在上级目录。参考 [Filament 组件](https://filamentphp.com/docs/4.x/widgets/overview)、[筛选状态](https://github.com/filamentphp/filament/blob/4.x/packages/panels/src/Pages/Dashboard/Concerns/HasFilters.php)与 [Ant Design Alert](https://ant.design/components/alert/)，保留本仓 React、Ant Design、Gate、Activitylog、组织目录与通知客户端，无新运行依赖。
@@ -2850,10 +2860,10 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S03.01 | 注册和登录标识组合 | 待验 | 待核对实现和运行证据。 |
-| ADM-S03.02 | 密码长度边界 | 待验 | 待核对实现和运行证据。 |
-| ADM-S03.03 | 最后登录方式保护 | 待验 | 待核对实现和运行证据。 |
-| ADM-S03.04 | 维护预览与安全退出 | 待验 | 待核对实现和运行证据。 |
+| ADM-S03.01 | 注册和登录标识组合 | 功能通过 | [`d245bf76f` 实测](#security-r5) |
+| ADM-S03.02 | 密码长度边界 | 功能通过 | [`d245bf76f` 实测](#security-r5) |
+| ADM-S03.03 | 最后登录方式保护 | 功能通过 | [`d245bf76f` 实测](#security-r5) |
+| ADM-S03.04 | 维护预览与安全退出 | 功能通过 | [`d245bf76f` 实测](#security-r5) |
 
 ### [S04 06.01 · 上传与存储](../plans/admin.md#adm-s04-01)
 
@@ -2875,9 +2885,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S06.01 | 分组键类型限制 | 待验 | 待核对实现和运行证据。 |
-| ADM-S06.02 | 保存冲突 | 待验 | 待核对实现和运行证据。 |
-| ADM-S06.03 | 差异与重置 | 待验 | 待核对实现和运行证据。 |
+| ADM-S06.01 | 分组键类型限制 | 功能通过 | [`d245bf76f` 实测](#security-r5) |
+| ADM-S06.02 | 保存冲突 | 功能通过 | [`d245bf76f` 实测](#security-r5) |
+| ADM-S06.03 | 差异与重置 | 功能通过 | [`d245bf76f` 实测](#security-r5) |
 
 ### [S07 08.02 · 字典类型](../plans/admin.md#adm-s07-01)
 

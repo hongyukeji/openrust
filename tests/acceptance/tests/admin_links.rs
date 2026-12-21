@@ -561,6 +561,11 @@ fn replicas_with_env(
 }
 
 #[test]
+fn security_settings_preserve_access_and_reject_stale_changes() {
+    browser_case("admin-security", "tests/admin/security.mjs", 120);
+}
+
+#[test]
 fn website_and_brand_share_only_published_media() {
     browser_case("admin-branding", "tests/admin/branding.mjs", 120);
 }

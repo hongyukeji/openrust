@@ -1032,10 +1032,10 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S03.01 | 注册和登录标识组合 | P1 | 待验 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/session.rs` | 站长 |
-| ADM-S03.02 | 密码长度边界 | P1 | 待验 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/session.rs` | 站长 |
-| ADM-S03.03 | 最后登录方式保护 | P1 | 待验 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/session.rs` | 站长 |
-| ADM-S03.04 | 维护预览与安全退出 | P1 | 待验 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/session.rs` | 站长 |
+| ADM-S03.01 | 注册和登录标识组合 | P1 | 功能通过 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/security.rs`、`features/access/session.rs`、`features/system/maintenance.rs` | 站长 |
+| ADM-S03.02 | 密码长度边界 | P1 | 功能通过 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/security.rs`、`features/access/session.rs`、`features/system/maintenance.rs` | 站长 |
+| ADM-S03.03 | 最后登录方式保护 | P1 | 功能通过 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/security.rs`、`features/access/session.rs`、`features/system/maintenance.rs` | 站长 |
+| ADM-S03.04 | 维护预览与安全退出 | P1 | 功能通过 | S03 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/access/security.rs`、`features/access/session.rs`、`features/system/maintenance.rs` | 站长 |
 
 ### S04 06.01 · 上传与存储 {#adm-s04-01}
 
@@ -1063,9 +1063,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S06.01 | 分组键类型限制 | P1 | 待验 | S06 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/settings.rs` | 站长 |
-| ADM-S06.02 | 保存冲突 | P1 | 待验 | S06 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/settings.rs` | 站长 |
-| ADM-S06.03 | 差异与重置 | P1 | 待验 | S06 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/settings.rs` | 站长 |
+| ADM-S06.01 | 分组键类型限制 | P1 | 功能通过 | S06 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/settings.rs` | 站长 |
+| ADM-S06.02 | 保存冲突 | P1 | 功能通过 | S06 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/settings.rs` | 站长 |
+| ADM-S06.03 | 差异与重置 | P1 | 功能通过 | S06 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/settings.rs` | 站长 |
 
 ### S07 08.02 · 字典类型 {#adm-s07-01}
 

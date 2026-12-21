@@ -28,6 +28,61 @@ fn fields(peer: &mut Session<'_>) -> Value {
     let mut response = peer.call("GET", DIRECTORY, Value::Null, 200);
     response.get_mut("initial_identifiers").unwrap().take()
 }
+// 每组使用独立站点文件目录，保留每分钟十次的登录限流。常驻副本核对策略热更新。
+fn login_matrix(
+    admin: &mut Session<'_>,
+    peer: &mut Session<'_>,
+    exe: &std::path::Path,
+    db: &db::Database,
+) {
+    for mode in [
+        "email",
+        "username",
+        "phone",
+        "email_username",
+        "email_phone",
+        "username_phone",
+        "email_username_phone",
+    ] {
+        policy(admin, mode);
+        let expected = mode.split('_').collect::<Vec<_>>();
+        assert_eq!(
+            peer.call("GET", "session", Value::Null, 200)["login_fields"],
+            json!(expected)
+        );
+        let isolated = Scratch::new("identifier-login");
+        let mut app = site::command(exe, isolated.path());
+        db.configure(&mut app);
+        let server = &http::Server::launch(&mut app);
+        for (field, login) in [
+            ("email", "admin@example.test"),
+            ("username", "root"),
+            ("phone", "13800000001"),
+        ] {
+            let mut guest = Session {
+                server,
+                prefix: "/api",
+                cookies: Default::default(),
+                token: String::new(),
+            };
+            let data = guest.call("GET", "session", Value::Null, 200);
+            assert_eq!(data["login_fields"], json!(expected), "{mode}");
+            let allowed = expected.contains(&field);
+            let reply = guest.request(
+                "POST",
+                "login",
+                json!({"login":login,"password":"admin-session-fixture"}),
+            );
+            assert_eq!(
+                reply.status(),
+                if allowed { 200 } else { 401 },
+                "{mode} {field}"
+            );
+        }
+    }
+    policy(admin, "configured");
+}
+
 fn verify(driver: &'static str) {
     let src = source();
     let scratch = Scratch::new("admin-identifiers");
@@ -73,6 +128,7 @@ fn verify(driver: &'static str) {
     let second = http::Server::launch(&mut app());
     let mut admin = Session::login(&first, "admin");
     let mut peer = Session::login(&second, "admin");
+    login_matrix(&mut admin, &mut peer, &exe, &db);
     let role = admin.call(
         "POST",
         "roles",
