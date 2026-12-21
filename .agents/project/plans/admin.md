@@ -1352,6 +1352,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 逐项执行关闭、启用、未配置、仅授权、撤权和停用重装。按[框架接入矩阵](admin-product.md#framework-coverage)核对具体读写与隔离。无第三方凭据时只使用协议夹具，记录真实服务未验范围。
 
+[站点开关及个人试用](../audits/admin.md#personal-switches)分别验证站点级配置版本与登录模型作用域。宿主按清单开放布尔功能，不允许以个人试用授予权限。
+
 [DynamoDB、S3、Image 和 AVIF](../audits/admin.md#storage-cache)复用 Cache、私有磁盘和图片编码器。分别核对仓储别名、探测失败、受限副本下载和原件保护。
 
 [Passport 客户端](../audits/admin.md#passport-clients)由宿主注册实际用户模型。核对本人客户端、许可范围、令牌期限、PKCE、权限与撤销。
@@ -1376,8 +1378,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-ADAPTER.08 | s3 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | S04、S09 | `features/system/media.rs`、`image/codecs.rs` | 站长 |
 | ADM-ADAPTER.09 | image 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | S04、S09 | `features/system/media.rs`、`image/codecs.rs` | 站长 |
 | ADM-ADAPTER.10 | avif 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | S04、S09 | `features/system/media.rs`、`image/codecs.rs` | 站长 |
-| ADM-ADAPTER.11 | settings 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
-| ADM-ADAPTER.12 | pennant 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
+| ADM-ADAPTER.11 | settings 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | S01～S06、T07 | `features/system/settings.rs` | 站长 |
+| ADM-ADAPTER.12 | pennant 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | S01～S06、T07 | `features/runtime/pennant.rs` | 站长 |
 | ADM-ADAPTER.13 | localization-database 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.14 | translate 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.15 | sms 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |

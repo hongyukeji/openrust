@@ -552,6 +552,8 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 使用同一个 Chromium 环境运行 `./scripts/check --workflow admin-passport --source target/tmp/admin-passport/src --disposable -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_passport -- owned_clients --exact --nocapture`。复用 Passport 授权码夹具，使用自定义登录标识和 390 宽度的浏览器验证本人客户端、回调白名单、越权、撤销及 PKCE。
 
+使用同一个 Chromium 环境，执行 `./scripts/check --workflow admin-flags --source target/tmp/admin-flags/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client,admin-excel --test admin_databases -- pennant::personal_switches --exact --nocapture` 验证登录模型范围与恢复规则。将测试目标和筛选项换为 `--test admin_links -- package_catalog_matches_artisan_and_does_not_activate_features --exact --nocapture` 联验站点开关和安装清单。每条用例使用独立的空库，跨库时在 Cargo 前分别加 `python3 -B scripts/fixtures/mysql_acceptance.py --` 或 `python3 -B scripts/fixtures/postgres_acceptance.py --`。
+
 使用相同的 Chromium 环境，准备 Docker 的 DynamoDB Local 与 SeaweedFS 镜像。以下命令只连接隔离的本机服务，分别核对缓存探测与权限、私有盘及媒体转换、双副本浏览器的缓存与附件操作。
 
 ```sh

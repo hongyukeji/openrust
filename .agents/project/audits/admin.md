@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 站点开关及个人试用 {#personal-switches}
+
+基线 `a0f8dc3c7` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参考 [Pennant 作用域](https://laravel.com/docs/13.x/pennant)与[按作用域管理特性](https://github.com/laravel/pennant/blob/1.x/src/PendingScopedFeatureInteraction.php)，复用本仓 Feature 与 Settings，个人试用与站点策略分开。运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client,admin-excel` 加下面的目标。每个目标单独使用 SQLite、MySQL 8.4.13、PostgreSQL 18.7，后两者分别用 scripts/fixtures 的临时库。三库各两项退出 0。
+
+- ADM-ADAPTER.11 追加 `--test admin_links -- package_catalog_matches_artisan_and_does_not_activate_features --exact --nocapture`。复验[站点扩展开关](#extension-switches)，核对 CLI 与管理页面，取消预览版本不变，授权后收窄 PDF 规则，另一副本上传 422，陈旧写 409，恢复后 201，检查审计与权限。见 `settings296{,mysql,postgres}a.log`。
+- ADM-ADAPTER.12 追加 `--test admin_databases -- pennant::personal_switches --exact --nocapture`。宿主以用户模型注册编辑器试用，第二个 HTTP 进程通过真实请求读到 preview，另一账号保持 classic。内部键不展示，伪造全局范围、他人 ID 或未开放键不能写入。撤权后重新检查读取和写入。恢复时只移除本人覆盖，行数由 2 变为 1，读取再按宿主规则。Chromium 390 宽实际启用和恢复。见 `pennant296{,mysql,postgres}a.log`。
+- 普通依赖树核对默认、单独 pennant 和 admin-api。关闭时应用不引入后台，单开 Pennant 无需 Admin。宿主显式注册页面，不改变全局功能或授权逻辑。未测生产跨主机延迟、外部设备或单拆完整预设必需依赖。
+- Admin 关闭模式、全功能严格 Clippy、嵌套验收包格式与严格 Clippy、全仓 `--final-checks` 均退出 0。三语检查与站点构建通过，根路径和 /docs/ 各 7,305 个链接、390 和 1440 宽模块页通过。见 `off296.log`、`lint296a.log`、`nested-merged296.log`、`strict296.log`、`docs296a.log`。
+
 ## 2026-12-21 R6 缓存驱动与私有媒体转换 {#storage-cache}
 
 基线 `f4862d981` 加本批源码，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host294`。参考 [DynamoDB GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html)、[媒体副本](https://spatie.be/docs/laravel-medialibrary/v11/converting-images/defining-conversions)与 [ravif](https://docs.rs/ravif/0.13.0/ravif/)。使用已有缓存、文件系统和图片能力，未引入新依赖或新表。下列验收命令退出 0，日志在快照上级目录。嵌套包命令前缀为 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel`。
@@ -3436,8 +3445,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.08 | s3 后台接入 | 功能通过 | [本地与 S3 私有桶的受限转换和原件保护](#storage-cache)。 |
 | ADM-ADAPTER.09 | image 后台接入 | 功能通过 | [图片权限、非法内容与格式转换](#storage-cache)。 |
 | ADM-ADAPTER.10 | avif 后台接入 | 功能通过 | [AVIF 开关、下载和浏览器解码](#storage-cache)。 |
-| ADM-ADAPTER.11 | settings 后台接入 | 待验 | 待验 D＋X S01～S06、T07、设置分组、预览开关影响、按作用域验证生效和恢复。区分运行时开关与编译特性 |
-| ADM-ADAPTER.12 | pennant 后台接入 | 待验 | 待验 D＋X S01～S06、T07、设置分组、预览开关影响、按作用域验证生效和恢复。区分运行时开关与编译特性 |
+| ADM-ADAPTER.11 | settings 后台接入 | 功能通过 | [站点设置影响预览、应用与恢复](#personal-switches)。 |
+| ADM-ADAPTER.12 | pennant 后台接入 | 功能通过 | [按本人模型试用和恢复布尔特性](#personal-switches)。 |
 | ADM-ADAPTER.13 | localization-database 后台接入 | 待验 | 待验 D＋X P06、S02、T06、语言协商、缺失译文、应用覆盖、翻译与回退。更新后验证缓存失效 |
 | ADM-ADAPTER.14 | translate 后台接入 | 待验 | 待验 D＋X P06、S02、T06、语言协商、缺失译文、应用覆盖、翻译与回退。更新后验证缓存失效 |
 | ADM-ADAPTER.15 | sms 后台接入 | 待验 | 待验 D＋X S05、S10～S14、P07、渠道测试、模板、投递状态、失败重试与去重。无外部凭据可使用站内渠道 |

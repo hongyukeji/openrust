@@ -174,6 +174,8 @@ mod members;
 mod migrations;
 #[path = "admin/databases/organization.rs"]
 mod organization;
+#[path = "admin/databases/pennant.rs"]
+mod pennant;
 #[path = "admin/databases/roles.rs"]
 mod roles;
 

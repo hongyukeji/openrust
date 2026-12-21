@@ -1528,6 +1528,24 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 自訂[設定群組](#settings)時，在 `SettingsPage` 實作中用 `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` 選擇已登記的可寫入布林欄位。同時宣告 `RESETTABLE = true` 並用 `PARAMETER_SCOPE` 說明影響範圍。重複、未登記或非布林欄位會導致註冊失敗。業務程式仍需讀取該設定決定行為。
 
+### 按帳號試用功能 {#personal-features}
+
+站台設定中的開關影響整個設定範圍。若要讓成員只為自己試用已授權的功能，可在啟用 `admin` 或 `admin-api` 後註冊個人試用頁。先在應用程式 Provider 的 `boot` 中用 `openrust_pennant::Feature::define_value("article-preview", serde_json::json!(false))?;` 定義布林特性。僅列出可由本人控制的選項，請勿放入計費或授權規則。
+
+```rust
+use crate::app::models::User;
+use openrust_admin::{FeatureSwitches, PersonalFeatures};
+
+impl PersonalFeatures for User {
+    const SWITCHES: &'static [(&'static str, &'static str)] =
+        &[("article-preview", "文章編輯器預覽")];
+}
+
+openrust_admin::register_page!(FeatureSwitches<User>);
+```
+
+使用 [Pennant 資料庫儲存](./pennant.md#installation)並執行遷移。授予角色 `admin.access` 和 `admin.pages.personal-features.view` 查看目前的值，另授予 `admin.pages.personal-features.submit` 操作。造訪 `/admin/personal-features` 試用或停用。還原時刪除本人的值，下次讀取重新執行應用程式規則。讀取可能儲存預設值。作用域取自登入模型，業務端應使用相同的模型作用域。功能開關不會安裝擴充套件或授予存取權。
+
 ## 從路由查找介面文件 {#api-catalog}
 
 `admin.routes.view` 允許成員檢視應用的路由範本與 HTTP 方法。僅在 `APP_ENV=local` 下，另有 `admin.routes.inspect` 權限的成員才能檢視名稱及簡化的處理器與中介層識別碼。匿名路由可能沒有名稱。依方法、模組及路徑篩選後，可以複製 URI 範本。

@@ -7,6 +7,8 @@ pub(crate) mod jobs;
 #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
 pub(crate) mod monitoring;
 pub(crate) mod operations;
+#[cfg(feature = "pennant")]
+pub(crate) mod pennant;
 
 /// 从请求读取 UTC 秒数，统一转成毫秒边界。
 fn time_bound(

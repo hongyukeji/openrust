@@ -1547,6 +1547,24 @@ Select a group in `/admin/settings?tab=features` to review scope, current values
 
 For a custom [settings group](#settings), add `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` to its `SettingsPage` implementation. Select registered writable booleans, set `RESETTABLE = true` and describe the scope in `PARAMETER_SCOPE`. Duplicate, undeclared or non-boolean keys fail registration. Your application must read the setting to apply it.
 
+### Try a feature on your own account {#personal-features}
+
+A settings switch affects its entire configuration scope. To let members try an authorized feature on their own account, enable `admin` or `admin-api` and register a personal trial page. First define a Boolean flag with `openrust_pennant::Feature::define_value("article-preview", serde_json::json!(false))?;` in the application provider’s `boot` method. List only options that members can control themselves. Keep billing and authorization rules out of this list.
+
+```rust
+use crate::app::models::User;
+use openrust_admin::{FeatureSwitches, PersonalFeatures};
+
+impl PersonalFeatures for User {
+    const SWITCHES: &'static [(&'static str, &'static str)] =
+        &[("article-preview", "Article editor preview")];
+}
+
+openrust_admin::register_page!(FeatureSwitches<User>);
+```
+
+Use the [Pennant database store](./pennant.md#installation) and run migrations. Grant `admin.access` and `admin.pages.personal-features.view` to see current values. Changes also require `admin.pages.personal-features.submit`. At `/admin/personal-features`, enable or disable a feature, or remove your own value to evaluate the application rule on the next read. Reading a flag can persist its default. Use the same authenticated model scope in the consuming code. A flag cannot install extensions or grant access.
+
 ## Find API documentation from a route {#api-catalog}
 
 Grant `admin.routes.view` to list application URI templates and HTTP methods. Members with the additional `admin.routes.inspect` permission can see route names and short handler and middleware identifiers only when `APP_ENV=local`. Anonymous routes may have no name. Filter by method, module and path before copying a URI template.

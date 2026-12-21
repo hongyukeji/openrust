@@ -12,6 +12,8 @@ pub use categories::Categories;
 use console::openapi;
 #[cfg(feature = "passport")]
 pub use features::access::passport::PassportClients;
+#[cfg(feature = "pennant")]
+pub use features::runtime::pennant::{FeatureSwitches, PersonalFeatures};
 use features::{access::*, runtime::*, system::*};
 pub use features::{
     access::{organization, security},

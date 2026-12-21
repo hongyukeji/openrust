@@ -7174,6 +7174,7 @@ dependencies = [
  "openrust-horizon",
  "openrust-oidc",
  "openrust-passport",
+ "openrust-pennant",
  "openrust-pulse",
  "openrust-settings",
  "openrust-sms",
