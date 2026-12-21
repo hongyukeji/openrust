@@ -11,6 +11,7 @@ use std::{
 
 mod cache;
 mod developer;
+mod extensions;
 mod schema;
 
 fn sample(path: PathBuf) -> Value {
@@ -66,6 +67,10 @@ pub(crate) fn routes(router: &mut Router) {
         .get("/dashboard/routes", developer::routes)
         .name("admin.api.routes")
         .can("admin.routes.view", &[]);
+    router
+        .get("/dashboard/extensions", extensions::index)
+        .name("admin.api.extensions")
+        .can("admin.packages.view", &[]);
     router
         .get("/dashboard/packages", packages)
         .name("admin.api.packages")

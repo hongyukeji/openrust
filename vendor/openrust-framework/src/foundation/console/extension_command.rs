@@ -116,6 +116,49 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     Ok(())
 }
 
+/// 安装清单与当前进程是两个独立状态。只公开登记的功能名，不返回清单源码。
+pub struct ExtensionStatus {
+    pub name: &'static str,
+    pub module: bool,
+    pub compiled: bool,
+    pub selected: Option<bool>,
+    pub requires: Vec<&'static str>,
+}
+
+/// 供安装命令和管理面板共用。独立二进制可在没有源码时只查询编译结果。
+pub fn extension_statuses(
+    packages: crate::foundation::PackageManifest,
+    source: Option<&str>,
+) -> Result<Vec<ExtensionStatus>, ConsoleError> {
+    let manifest = source.map(parse_manifest).transpose()?;
+    let selected = manifest.as_ref().map(default_features).transpose()?;
+    let compiled = packages.application_features();
+    let mut names = features().chain(MODULES).collect::<Vec<_>>();
+    names.sort_unstable();
+    names
+        .iter()
+        .map(|&name| {
+            let mut requires = vec![];
+            if let Some(manifest) = manifest.as_ref() {
+                let closure = feature_closure(manifest, name)?;
+                requires.extend(
+                    names
+                        .iter()
+                        .copied()
+                        .filter(|&other| other != name && closure.contains(other)),
+                );
+            }
+            Ok(ExtensionStatus {
+                name,
+                module: MODULES.contains(&name),
+                compiled: compiled.contains(&name),
+                selected: selected.as_ref().map(|s| s.contains(name)),
+                requires,
+            })
+        })
+        .collect()
+}
+
 struct List(CommandDefinition);
 
 impl Command for List {
@@ -131,14 +174,12 @@ impl Command for List {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let source = super::source_edit::read(&app.base_path().join("Cargo.toml"))?;
-            let manifest = parse_manifest(&source)?;
-            let selected = default_features(&manifest)?;
-            let compiled = app.package_manifest().application_features();
-
-            let mut names = features().chain(MODULES).collect::<Vec<_>>();
-            names.sort_unstable();
-            for name in names {
-                let status = match (selected.contains(name), compiled.contains(&name)) {
+            for entry in extension_statuses(app.package_manifest(), Some(&source))? {
+                let name = entry.name;
+                let selected = entry
+                    .selected
+                    .ok_or_else(|| ConsoleError::new("无法确认默认特性"))?;
+                let status = match (selected, entry.compiled) {
                     (false, false) => "未启用",
                     (true, true) => "已启用，当前二进制已编译",
                     (true, false) => "已启用，待重编译",

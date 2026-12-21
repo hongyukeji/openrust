@@ -1336,8 +1336,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-T06.01 | 扩展清单 | P1 | 待验 | T06 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 站长 |
-| ADM-T06.02 | 配置检测和安装说明 | P1 | 待验 | T06 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 站长 |
+| ADM-T06.01 | 扩展清单 | P1 | 功能通过 | T06 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/extensions.rs` | 站长 |
+| ADM-T06.02 | 配置检测和安装说明 | P1 | 功能通过 | T06 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/extensions.rs` | 站长 |
 
 ### T07 09.03 · 功能开关 {#adm-t07-01}
 
@@ -1345,8 +1345,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-T07.01 | 登记开关预览 | P1 | 待开发 | T07 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/operations.rs` | 站长 |
-| ADM-T07.02 | 切换恢复与审计 | P1 | 待开发 | T07 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/operations.rs` | 站长 |
+| ADM-T07.01 | 登记开关预览 | P1 | 功能通过 | T07 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/system/settings.rs` | 站长 |
+| ADM-T07.02 | 切换恢复与审计 | P1 | 功能通过 | T07 09.03 | R6 | ADM-L01.01 | 双副本、R7 | `features/system/settings.rs` | 站长 |
 
 ### 09.03 T06 · 官方能力接入 {#adm-adapter-01}
 

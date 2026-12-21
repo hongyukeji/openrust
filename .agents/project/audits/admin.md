@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 扩展清单与运行时开关 {#extension-switches}
+
+基线 `846aa4033` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- 参考 [Composer show](https://github.com/composer/composer/blob/main/src/Composer/Command/ShowCommand.php) 区分本地清单与实际可用包、[Pennant](https://github.com/laravel/pennant/blob/1.x/src/FeatureManager.php) 的显式登记、[Spatie Health](https://github.com/spatie/laravel-health) 的独立探测。继续使用本仓安装器、设置与健康检查。未引入额外开关存储或第三方运行依赖。
+- 三库各执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_links package_catalog_matches_artisan_and_does_not_activate_features -- --exact --nocapture`，SQLite 直接运行，MySQL、PostgreSQL 分别由 `scripts/fixtures/{mysql,postgres}_acceptance.py` 隔离。各 1/1，退出 0，见 `packages276c{,-mysql,-postgres}.log`。含 Artisan 迁移、授权、配置缓存、两个应用进程与 Chromium 390/1280。
+- T06.01–02。管理员比对 `install:list` 每个条目。Blog 已生效，CMS 待编译，Forum 仍加载。缺清单时选中状态与依赖未知，损坏清单 503。核对 CMS 安装与停用预览、界面筛选与依赖，操作前后清单逐字节一致。无权成员 403，只授清单权限看不到系统检查，管理员能分辨可用与未配置。默认无 Admin 配置组，另启进程读取宿主缓存的配置组名称，标记值未泄露。
+- T07.01–02。成员未授权 403，只读无写按钮，直接更新与恢复均 403。管理员仅看到四个上传布尔项，未登记字段 422，取消不改变修订。关闭 PDF 后另一进程策略立即变化且实传 422，过期写入 409。反向筛选、恢复默认、跨进程上传 201 和下载 200，核对覆盖标记、全部原值及更新与恢复审计。
+- 初跑误把自带可发布配置当成宿主加载，健康状态断言漏计耗时，表格计入测量行。按真实值分别补齐双配置断言、耗时匹配和四个业务字段的逐项断言。未实测巨型清单、符号链接、外部供应商有效性或跨主机，44 个适配项仍分别验收。
+- `cargo test --locked -p openrust-admin --test session` 38 通过、2 手工预览忽略。Admin TypeScript 与 Vite、嵌套验收清单格式及 26 目标严格 Clippy、根 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0，见 `ui276.log`、`session276.log`、`nested-merged276.log`、`strict276.log`、`regfinal276.log`。文档工作流 `admin-modules-docs` 执行 `node docs/tests/check_content.mjs`、`npm --prefix docs run build`、在 docs 运行 `node tests/check_scope.mjs`、`node tests/modules139.mjs`，根与 `/docs/` 各 7251 链接和三语 390/1440 五个章节通过，退出 0。Vite 大块提示仍在。
+
 ## 2026-12-21 R6 路由、文档与调试 {#developer-tools}
 
 基线 `148de8c8a` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3304,15 +3315,15 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-T06.01 | 扩展清单 | 待验 | 待核对实现和运行证据。 |
-| ADM-T06.02 | 配置检测和安装说明 | 待验 | 待核对实现和运行证据。 |
+| ADM-T06.01 | 扩展清单 | 功能通过 | [`846aa4033` 实测](#extension-switches) |
+| ADM-T06.02 | 配置检测和安装说明 | 功能通过 | [`846aa4033` 实测](#extension-switches) |
 
 ### [T07 09.03 · 功能开关](../plans/admin.md#adm-t07-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-T07.01 | 登记开关预览 | 待开发 | 待实现后验证。 |
-| ADM-T07.02 | 切换恢复与审计 | 待开发 | 待实现后验证。 |
+| ADM-T07.01 | 登记开关预览 | 功能通过 | [`846aa4033` 实测](#extension-switches) |
+| ADM-T07.02 | 切换恢复与审计 | 功能通过 | [`846aa4033` 实测](#extension-switches) |
 
 ### [09.03 T06 · 官方能力接入](../plans/admin.md#adm-adapter-01)
 

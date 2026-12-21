@@ -18,6 +18,7 @@ mod event_clear_command;
 mod event_list_command;
 mod event_make_command;
 mod extension_command;
+pub use extension_command::{ExtensionStatus, extension_statuses};
 mod init_command;
 mod install_routes_command;
 pub mod installation;

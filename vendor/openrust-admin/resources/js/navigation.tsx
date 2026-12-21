@@ -71,7 +71,7 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
 export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
-export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@mail':'settings','@parameters':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'','@preferences':'','@profile':'','@password':'','@overview':''}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@mail':'settings','@parameters':'settings','@features':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'','@preferences':'','@profile':'','@password':'','@overview':''}
 
 panels['@devices']=''
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}

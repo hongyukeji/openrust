@@ -108,7 +108,7 @@
     ]},
     {"name": ["扩展管理", "擴充管理", "Extensions"], "pages": [
       {"id": "T06", "keys": ["@packages"], "name": ["扩展清单", "擴充清單", "Packages"], "kind": "table", "fields": ["包名", "版本", "依赖", "启用状态", "服务配置"], "filters": ["名称", "类型", "状态"], "actions": ["详情", "配置", "连通检查", "查看安装/停用说明"]},
-      {"id": "T07", "keys": ["features"], "name": ["功能开关", "功能開關", "Feature flags"], "kind": "table", "fields": ["开关键", "说明", "默认值", "当前值", "影响范围"], "filters": ["分组", "状态"], "actions": ["预览影响", "切换", "恢复默认"]}
+      {"id": "T07", "keys": ["@features"], "name": ["功能开关", "功能開關", "Feature flags"], "kind": "table", "fields": ["开关键", "说明", "默认值", "当前值", "影响范围"], "filters": ["分组", "状态"], "actions": ["预览影响", "切换", "恢复默认"]}
     ]}
   ]}
 ]

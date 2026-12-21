@@ -26,6 +26,13 @@ pub(super) fn describe(paths: &mut Value) {
         "health":{"type":"object","required":["cache","queue","database"],"properties":{"cache":probe,"queue":probe,"database":probe}},
         "links":{"type":"array","items":{"type":"object","required":["name","url"],"properties":{"name":string,"url":{"type":"string","pattern":"^/"}}}}
     }});
+    let extensions = json!({"type":"array","items":{"type":"object",
+        "required":["name","module","selected","compiled","requires","package","version","configuration"],
+        "properties":{"name":string,"module":boolean,"selected":{"type":["boolean","null"]},
+            "compiled":boolean,"requires":{"type":["array","null"],"items":string},
+            "package":optional_string,"version":optional_string,"configuration":optional_string}}});
+    paths["/dashboard/extensions"] =
+        json!({"get":operation("admin.packages.view","200",extensions,false)});
     let routes = json!({"type":"array","items":{"type":"object","required":["methods","uri"],
         "properties":{"methods":{"type":"array","items":string},"uri":string,"name":optional_string,"handler":optional_string,"middleware":{"type":"array","items":string}}}});
     let packages = json!({"type":"array","items":{"type":"object","required":["name","version"],

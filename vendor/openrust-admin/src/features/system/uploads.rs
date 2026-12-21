@@ -129,6 +129,7 @@ mod settings {
     impl SettingsPage for Uploads {
         const LABEL: &'static str = "上传与存储";
         const RESETTABLE: bool = true;
+        const RUNTIME_SWITCHES: &'static [&'static str] = &["jpeg", "png", "webp", "pdf"];
         const PARAMETER_SCOPE: Option<&'static str> = Some("私有媒体库的新上传文件");
         const PREFLIGHT: bool = true;
         const FIELDS: &'static [Field] = &[

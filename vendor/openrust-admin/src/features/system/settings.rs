@@ -35,6 +35,8 @@ pub trait SettingsPage: SettingsGroup {
     const PARAMETER_SCOPE: Option<&'static str> = None;
     /// 允许显式发布媒体库图片的文本字段，保存时维护引用并校验附件访问权。
     const PUBLIC_IMAGES: &'static [&'static str] = &[];
+    /// 功能开关仅接受显式列出的布尔字段，沿用设置组权限、范围和版本检查。
+    const RUNTIME_SWITCHES: &'static [&'static str] = &[];
     /// 启用独立测试端点，并在保存和恢复前执行相同的外部资源检查。
     const PREFLIGHT: bool = false;
     fn preflight(&self) -> HttpFuture<'_, Result<(), HttpError>> {
@@ -57,17 +59,32 @@ pub(crate) fn abilities(group: &str) -> [String; 2] {
     ["view", "update"].map(|name| format!("admin.settings.{group}.{name}"))
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Page {
+    pub label: &'static str,
+    pub switches: &'static [&'static str],
+}
+
 pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), RoutingError> {
     let group = T::group();
     let valid = |s: &str| {
         !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
     };
     let mut keys = BTreeSet::new();
+    let mut switches = BTreeSet::new();
     let registry = App::get_container()?.make::<Registry>()?;
     let mut pages = registry.settings.write().expect("后台设置注册表锁中毒");
     if !valid(group)
         || pages.contains_key(group)
         || T::FIELDS.is_empty()
+        || (!T::RUNTIME_SWITCHES.is_empty()
+            && (!T::RESETTABLE || T::PARAMETER_SCOPE.is_none_or(|s| s.trim().is_empty())))
+        || T::RUNTIME_SWITCHES.iter().any(|key| {
+            !switches.insert(*key)
+                || !T::FIELDS
+                    .iter()
+                    .any(|f| f.name == *key && f.kind == FieldType::Boolean)
+        })
         || T::PUBLIC_IMAGES.iter().any(|key| {
             !T::FIELDS
                 .iter()
@@ -90,7 +107,13 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
             source: format!("设置组 {group} 重复、包含加密字段或字段定义无效").into(),
         });
     }
-    pages.insert(group, T::LABEL);
+    pages.insert(
+        group,
+        Page {
+            label: T::LABEL,
+            switches: T::RUNTIME_SWITCHES,
+        },
+    );
     drop(pages);
     let gates = App::get_container()?.make::<GateRegistry>()?;
     crate::roles::define(&gates, abilities(group));
@@ -143,12 +166,14 @@ pub(crate) async fn visible(request: &mut Request) -> Result<Vec<Value>, HttpErr
         .clone();
     let gate = Gate::for_request(request).await?;
     let mut result = Vec::new();
-    for (group, label) in pages {
+    for (group, page) in pages {
         let [view, update] = abilities(group);
         if gate.allows(&view, &[]).await? {
-            result.push(
-                json!({"group":group,"label":label,"editable":gate.allows(&update,&[]).await?}),
-            );
+            let mut item = json!({"group":group,"label":page.label,"editable":gate.allows(&update,&[]).await?});
+            if !page.switches.is_empty() {
+                item["switches"] = json!(page.switches);
+            }
+            result.push(item);
         }
     }
     Ok(result)

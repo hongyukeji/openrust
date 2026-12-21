@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Descriptions, Input, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd'
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Descriptions, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
+import {ExtensionCatalog} from './extensions'
 import {consoleLabel} from './api_console'
 import { DeveloperCatalog, docsLabel } from './developer'
 import { SchemaBrowser, schemaLabel } from './schema'
@@ -118,7 +119,6 @@ export const inspectors=[
     {resource:'@packages',label:packages,group:tools,endpoint:'packages'},
 ].map(item=>({...item,ability:`admin.${item.endpoint}.view`}))
 
-type Package={name:string;version:string}
 type System={links:{name:string;url:string}[];application_version:string|null;environment:string;build:string;os_version:string|null;framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number;checked_at:number;metrics?:Record<string,number|null>;health:Record<string,{status:string;ms:number}>}
 type Sample={id:string;at:number;service:string;status:string;ms:number}
 const monitorText=language==='zh-Hans'?['服务','状态','最近检查','响应时间','分钟','暂无授权入口']:language==='zh-Hant'?['服務','狀態','最近檢查','回應時間','分鐘','暫無授權入口']:['Service','Status','Last check','Response time','min','No authorized links']
@@ -181,36 +181,48 @@ export function Inspector({item,request,abilities,generatorUrl,docsUrl}:Props & 
     if(item.endpoint==='generator')return <Generator request={request}/>
     if(item.endpoint==='failures'||item.endpoint==='batches')return <Jobs key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities}/>
     if(item.endpoint==='queue'||item.endpoint==='schedule')return <Operations key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities} control={abilities.includes(`admin.${item.endpoint}.control`)}/>
+    if(item.endpoint==='packages')return <ExtensionCatalog title={item.label} request={request} check={abilities.includes('admin.system.view')?<ConnectionChecks request={request}/>:undefined}/>
     return <InspectionTable key={item.resource} item={item} request={request}/>
 }
+function ConnectionChecks({request}:{request:Request}){
+    const [result,show]=useState<System>()
+    const [busy,checking]=useState(false)
+    const [error,fail]=useState('')
+    async function probe(){
+        checking(true);show(undefined);fail('')
+        try{show((await request<System>('dashboard/system')).data)}
+        catch(e){fail((e as Error).message)}
+        finally{checking(false)}
+    }
+    return <>
+        <Button loading={busy} onClick={probe}>{w.health}</Button>
+        {error&&<Alert type="error" title={error}/>}
+        {result&&<Health data={result}/>}
+    </>
+}
 function InspectionTable({item,request}:Props){
-    const [data,setData]=useState<System|Package[]>()
+    const [data,setData]=useState<System>()
     const [error,setError]=useState('')
     const [version,reload]=useState(0)
     const [samples,setSamples]=useState<Sample[]>([])
-    const [term,setTerm]=useState('')
     useEffect(()=>{
         let active=true
         setData(undefined);setError('')
-        request<System|Package[]>(`dashboard/${item.endpoint}`).then(({data})=>{
+        request<System>(`dashboard/${item.endpoint}`).then(({data})=>{
             if(!active)return
             setData(data)
-            if(!Array.isArray(data)&&item.resource==='@health'){
+            if(item.resource==='@health'){
                 const update=Object.entries(data.health).map(([service,v])=>({id:version+'-'+service,service,at:data.checked_at,...v}))
                 setSamples(prev=>[...update,...prev.filter(r=>r.at>=data.checked_at-3600)].slice(0,180))
             }
         }).catch(e=>{if(active)setError(e.message)})
         return ()=>{active=false}
     },[version,item,request])
-    const matches=(input:string)=>input.toLowerCase().includes(term.trim().toLowerCase())
     return <Card loading={!data&&!error} extra={<Button icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>reload(v=>v+1)}/>}
-        title={Array.isArray(data)?<Input allowClear prefix={<SearchOutlined/>} value={term} onChange={e=>setTerm(e.target.value)} placeholder={item.label} style={{maxWidth:320}}/>:item.label}>
+        title={item.label}>
         {error&&<Alert type="error" title={error}/>}
-        {data&&!Array.isArray(data)&&<Health data={data}/>}
-        {data&&!Array.isArray(data)&&item.resource==='@health'&&<ServiceHistory data={data} rows={samples}/>}
-        {data&&!Array.isArray(data)&&item.resource==='@system'&&<SystemDetails data={data}/>}
-        {Array.isArray(data)&&(<Table rowKey="name" size="middle" dataSource={(data as Package[]).filter(p=>matches(p.name))} columns={[
-            {title:packages,dataIndex:'name'},{title:'SemVer',dataIndex:'version'},
-        ]}/>)}
+        {data&&<Health data={data}/>}
+        {data&&item.resource==='@health'&&<ServiceHistory data={data} rows={samples}/>}
+        {data&&item.resource==='@system'&&<SystemDetails data={data}/>}
     </Card>
 }

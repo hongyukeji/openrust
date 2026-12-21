@@ -1519,6 +1519,16 @@ After the Worker records success or failure, the submitter can open Notification
 
 One job processes up to 100 records in one transaction. Submission and execution both check list and action permissions, record scope, state and versions. The Worker reloads the account and checks for suspension. Replaying committed versions cannot apply the changes again. Keep credentials out of parameters because jobs and failures may persist them. Make external effects idempotent. If you lose a receipt, check the batch and the records before resubmitting.
 
+## Check extensions and runtime switches {#extension-status}
+
+Members with `admin.packages.view` can filter `/admin?tab=packages` by name, type and compiled status. The default selection comes from Cargo.toml at the application root. The running process reports the features compiled into its binary. Both use the same catalog and dependency resolution as `./artisan install:list`. Without a manifest, the default selection and dependencies are unknown. A malformed manifest, a symlink or a file larger than 1 MiB returns 503.
+
+Details include discovered packages, versions, required features and whether the matching configuration group is loaded. Configuration values stay private. Members with `admin.system.view` can also check the default database, cache and queue. This check does not validate external provider credentials. Preview installation or removal in a terminal. Review dependencies and outstanding jobs before removing `--dry-run`, then rebuild and restart long-running processes. The page leaves Cargo.toml unchanged.
+
+Select a group in `/admin/settings?tab=features` to review scope, current values and defaults. Filter by switch state. For example, changing the PDF switch affects new private media uploads. Resetting the field restores its default. The panel uses existing group permissions, revisions, locks and preflight checks. With activity logging enabled, check the group update and field reset events for changes.
+
+For a custom [settings group](#settings), add `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` to its `SettingsPage` implementation. Select registered writable booleans, set `RESETTABLE = true` and describe the scope in `PARAMETER_SCOPE`. Duplicate, undeclared or non-boolean keys fail registration. Your application must read the setting to apply it.
+
 ## Find API documentation from a route {#api-catalog}
 
 Grant `admin.routes.view` to list application URI templates and HTTP methods. Members with the additional `admin.routes.inspect` permission can see route names and short handler and middleware identifiers only when `APP_ENV=local`. Anonymous routes may have no name. Filter by method, module and path before copying a URI template.

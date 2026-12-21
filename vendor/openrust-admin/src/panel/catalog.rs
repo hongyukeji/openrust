@@ -104,6 +104,14 @@ pub(super) async fn entries(request: &mut Request) -> Result<BTreeMap<String, St
     }
     if items.contains_key("settings") {
         allowed.insert("@parameters".into());
+        #[cfg(feature = "settings")]
+        if crate::settings::visible(request)
+            .await?
+            .iter()
+            .any(|g| g.get("switches").is_some())
+        {
+            allowed.insert("@features".into());
+        }
     }
     if !grants.iter().any(|g| {
         g.starts_with("admin.settings.")

@@ -2175,3 +2175,112 @@ if (!key || !forbidden) throw Error('Missing route contract')
         .arg(format!("http://{}", secondary.address));
     assert!(run(&mut browser, 120).success());
 }
+
+#[test]
+fn package_catalog_matches_artisan_and_does_not_activate_features() {
+    use serde_json::{Value, Value::Null};
+    let original = source();
+    let binary = build(&original, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-package-catalog");
+    let root = scratch.path();
+    let db = db::Database::new(database_driver(), root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd.env("APP_DISABLED_RUNNERS", "queue,schedule");
+        cmd
+    };
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO users(name,email,password) SELECT 'Member2','m2@example.test',password FROM users WHERE id=1");
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let primary = http::Server::launch(&mut app());
+    let secondary = http::Server::launch(&mut app());
+    let mut admin = session::Session::login(&primary, "admin");
+    let endpoint = "dashboard/extensions";
+    let compiled = admin.call("GET", endpoint, Null, 200);
+    let entries = compiled.as_array().unwrap();
+    assert!(
+        entries
+            .iter()
+            .all(|v| v["selected"].is_null() && v["requires"].is_null())
+    );
+    let manifest = root.join("Cargo.toml");
+    std::fs::write(&manifest, "[invalid manifest").unwrap();
+    admin.call("GET", endpoint, Null, 503);
+    let pristine = std::fs::read_to_string(original.join("Cargo.toml")).unwrap();
+    std::fs::write(&manifest, &pristine).unwrap();
+    let cli = |command: &str| {
+        let output = app()
+            .args(["artisan", command, "--dry-run", "--no-interaction"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    cli("install:cms");
+    assert_eq!(std::fs::read_to_string(&manifest).unwrap(), pristine);
+    let planned = pristine.replacen("[features]", "[features]\ndefault = [\"blog\", \"cms\"]", 1);
+    std::fs::write(&manifest, &planned).unwrap();
+    cli("uninstall:cms");
+    let list = app().args(["artisan", "install:list"]).output().unwrap();
+    assert!(list.status.success());
+    let text = String::from_utf8(list.stdout).unwrap();
+    let snapshot = admin.call("GET", endpoint, Null, 200);
+    let rows = snapshot.as_array().unwrap();
+    assert_eq!(rows.len(), entries.len());
+    for row in rows {
+        let id = row["name"].as_str().unwrap();
+        let status = match (
+            row["selected"].as_bool().unwrap(),
+            row["compiled"].as_bool().unwrap(),
+        ) {
+            (true, true) => "已启用，当前二进制已编译",
+            (true, false) => "已启用，待重编译",
+            (false, true) => "未在默认特性启用，当前二进制仍包含",
+            (false, false) => "未启用",
+        };
+        assert!(text.contains(&format!("{id}: {status}")), "{id}");
+    }
+    let entry = |name: &str| -> &Value { rows.iter().find(|r| r["name"] == name).unwrap() };
+    assert_eq!(entry("blog")["selected"], true);
+    assert_eq!(entry("blog")["compiled"], true);
+    assert_eq!(entry("cms")["compiled"], false);
+    assert_eq!(entry("cms")["selected"], true);
+    assert_eq!(entry("forum")["selected"], false);
+    assert_eq!(entry("forum")["compiled"], true);
+    assert!(
+        entry("blog")["requires"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("admin-api"))
+    );
+    // 包自带可发布的配置，只有宿主加载配置组后才应显示。
+    assert!(entry("admin")["configuration"].is_null());
+    let mut cached = configured::application(root, app, |admin| {
+        admin["title"] = serde_json::json!("do-not-disclose");
+    });
+    let custom = http::Server::launch(&mut cached);
+    let configured = session::Session::login(&custom, "admin").call("GET", endpoint, Null, 200);
+    assert!(
+        configured
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["name"] == "admin" && row["configuration"] == "admin")
+    );
+    assert!(!configured.to_string().contains("do-not-disclose"));
+    drop(custom);
+    std::fs::remove_file(root.join("storage/framework/config.json")).unwrap();
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(&original)
+        .arg("tests/admin/package_catalog.mjs")
+        .arg(format!("http://{}", primary.address))
+        .arg(format!("http://{}", secondary.address));
+    assert!(run(&mut browser, 90).success());
+    assert_eq!(std::fs::read_to_string(&manifest).unwrap(), planned);
+}

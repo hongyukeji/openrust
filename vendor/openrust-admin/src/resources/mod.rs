@@ -1079,7 +1079,7 @@ pub struct Registry {
     pages: std::sync::RwLock<BTreeMap<&'static str, page::PageInfo>>,
     entries: std::sync::RwLock<BTreeMap<&'static str, Entry>>,
     #[cfg(feature = "settings")]
-    pub(crate) settings: std::sync::RwLock<BTreeMap<&'static str, &'static str>>,
+    pub(crate) settings: std::sync::RwLock<BTreeMap<&'static str, super::settings::Page>>,
 }
 
 fn valid_menu_group(group: Option<&str>) -> bool {
@@ -1262,9 +1262,9 @@ impl Registry {
             }
         }
         #[cfg(feature = "settings")]
-        for (group, label) in self.settings.read().expect("后台设置注册表锁中毒").iter() {
+        for (group, page) in self.settings.read().expect("后台设置注册表锁中毒").iter() {
             for key in super::settings::abilities(group) {
-                add(key, label, None);
+                add(key, page.label, None);
             }
         }
         Ok(labels)

@@ -1659,7 +1659,7 @@ function PageTabs({ menus, user, resource, navigate, refresh, forget }: { menus:
 
 const Appearance = React.createContext<{dark:boolean; toggle:()=>void; setOwner:(id?:number)=>void}>({dark:false,toggle:()=>{},setOwner:()=>{}})
 
-type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:string[]}
+type SettingsGroup = {switches?:string[];group:string; label:string; editable:boolean;abilities?:string[]}
 type SettingsValues = Record<string,string | number | boolean>
 type LoginContext={host_login:boolean;configured_fields:string[];registration_routes?:string[];profiles?:[string,string][]}
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
@@ -1875,17 +1875,19 @@ const [paramKey,paramGroup,paramSearch,paramAll,paramCustom,paramDefault,paramVa
     ['參數','設定群組','搜尋參數名稱或鍵','全部','已覆寫','預設值','目前值','已鎖定','還原此項','生效範圍','未公開']:
     ['Parameter','Settings group','Search name or key','All','Overridden','Default','Current','Locked','Reset field','Applies to','Not exposed']
 
-function Parameters({groups,abilities}:{groups:SettingsGroup[];abilities:string[]}){
+const [flagOn,flagOff,flagConfirm]=language==='zh-Hans'?['已开启','已关闭','确认更改开关？']:language==='zh-Hant'?['已開啟','已關閉','確認變更開關？']:['On','Off','Apply this change?']
+
+function Parameters({groups,abilities,flags=false}:{groups:SettingsGroup[];abilities:string[];flags?:boolean}){
     const [group,setGroup]=useState(groups[0]?.group)
     const selected=groups.find(g=>g.group===group)
     return <Card className="parameters">
         <Select aria-label={paramGroup} value={group} onChange={setGroup} style={{width:'100%',maxWidth:360,marginBottom:16}}
             options={groups.map(g=>({value:g.group,label:`${g.label} · ${g.group}`}))}/>
-        {selected?<ParameterList key={group} {...selected} abilities={abilities}/>:<Alert type="warning" title={directoryLabels.noAccess}/>}
+        {selected?<ParameterList key={group} {...selected} abilities={abilities} flags={flags}/>:<Alert type="warning" title={directoryLabels.noAccess}/>}
     </Card>
 }
 
-function ParameterList({group,editable,abilities=[]}:SettingsGroup){
+function ParameterList({group,editable,abilities=[],flags=false,switches=[]}:SettingsGroup & {flags?:boolean}){
     const [page,setPage]=useState<SettingsData>()
     const [keyword,search]=useState('')
     const [filter,setFilter]=useState(paramAll)
@@ -1914,14 +1916,15 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
     const rows=page?.fields.map(f=>settingsField(group,f,page.context)).filter(f=>{
         const meta=page.parameters?.[f.name]
         return `${group}.${f.name} ${f.label}`.toLowerCase().includes(keyword.trim().toLowerCase())&&
-            (filter===paramAll||meta?.overridden===(filter===paramCustom))
+            (flags ? switches.includes(f.name)&&(filter===paramAll||page.values[f.name]===(filter===flagOn))
+                : filter===paramAll||meta?.overridden===(filter===paramCustom))
     })
     const display=(value?:SettingsValues[string])=><bdi style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{value===undefined?paramMissing:value===''?'""':String(value)}</bdi>
     return <>
         {page?.scope&&<p>{paramScope} · {page.scope}</p>}
         <Space wrap style={{marginBottom:16}}>
             <Input allowClear placeholder={paramSearch} onChange={e=>search(e.target.value)}/>
-            {page?.parameters&&<Segmented options={[paramAll,paramCustom,paramDefault]} value={filter} onChange={setFilter}/>}
+            {page?.parameters&&<Segmented options={flags?[paramAll,flagOn,flagOff]:[paramAll,paramCustom,paramDefault]} value={filter} onChange={setFilter}/>}
             <Button disabled={busy} onClick={()=>reload(n=>n+1)}>{text.refresh}</Button>
         </Space>
         {error&&!editing&&<Alert type="error" title={error}/>}
@@ -1931,8 +1934,12 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
             {title:paramValue,width:190,render:(_,f)=>display(page?.values[f.name])},
             {title:paramDefault,width:190,render:(_,f)=>display(page?.parameters?.[f.name]?.default)},
             {title:rowText.actions,render:(_,f)=>group==='ui_security'&&f.name==='login_mode'&&page?.context?.host_login?hostNote:editable&&!page?.parameters?.[f.name]?.locked&&<Space wrap>
-                <Button disabled={busy} onClick={()=>{setError('');edit(f)}}>{rowText.edit}</Button>
-                {page?.resettable&&page.parameters?.[f.name]?.overridden&&<Popconfirm title={`${paramRestore} · ${f.label}`} description={display(page.parameters[f.name].default)} onConfirm={()=>change(f)}>
+                {flags?<Popconfirm title={flagConfirm}
+                    description={<>{f.label} · {String(page?.values[f.name])} → {String(!page?.values[f.name])}<br/>{paramScope} · {page?.scope}</>}
+                    onConfirm={()=>change(f,{[f.name]:!page?.values[f.name]})}>
+                    <Button disabled={busy}>{page?.values[f.name]?flagOff:flagOn}</Button>
+                </Popconfirm>:<Button disabled={busy} onClick={()=>{setError('');edit(f)}}>{rowText.edit}</Button>}
+                {page?.resettable&&page.parameters?.[f.name]?.overridden&&<Popconfirm title={`${paramRestore} · ${f.label}`} description={<>{display(page.parameters[f.name].default)}{flags&&<p>{paramScope} · {page.scope}</p>}</>} onConfirm={()=>change(f)}>
                     <Button disabled={busy}>{paramRestore}</Button></Popconfirm>}
             </Space>},
         ]}/>
@@ -2001,12 +2008,13 @@ function Maintenance(){
     </Card>
 }
 
-function Settings({website=false,security=false,uploads=false,parameters=false,mail=false,abilities}:{mail?:boolean;parameters?:boolean;uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
+function Settings({website=false,security=false,uploads=false,parameters=false,flags=false,mail=false,abilities}:{mail?:boolean;parameters?:boolean;flags?:boolean;uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
     if (error) return <Alert type="error" title={error}/>
     if (!groups) return <Spin/>
+    if(flags)return <Parameters flags groups={groups.filter(g=>g.switches?.length)} abilities={abilities??[]}/>
     if(parameters)return <Parameters groups={groups} abilities={abilities??[]}/>
     const site=groups.find(g=>g.group==='website')
     if(website)return site?<Card className="website-settings"><SettingsForm {...site} abilities={abilities}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
@@ -2908,7 +2916,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
                 resource === 'message-templates' && abilities ? abilities.includes('admin.messages.manage') ? <MessageTemplates request={request} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'announcements' && abilities ? abilities.includes('admin.announcements.manage') ? <Announcements request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'team-tasks' && abilities ? <TeamTasks request={request} canDispatch={abilities.includes('admin.tasks.dispatch')}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox} menus={navigation}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox} menus={navigation}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@features' ? <Settings flags abilities={abilities}/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog abilities={abilities??[]} canRespond={!!abilities?.includes('admin.audit.respond')} exportable={!!abilities?.includes('admin.audit.export')} key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor depth={menuDepth} abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
