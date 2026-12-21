@@ -4,7 +4,7 @@ use openrust::{
     auth::Auth,
     database::Value,
     http::{HttpError, HttpFuture, Request, Response},
-    mail::Message,
+    mail::{Mailer, Message},
     routing::Router,
     support::facades::{Config, Mail},
 };
@@ -52,7 +52,7 @@ impl SettingsPage for Channel {
         })
     }
     const LABEL: &'static str = "邮件与短信";
-    const PARAMETER_SCOPE: Option<&'static str> = Some("后台 SMTP 邮件，不改变宿主默认邮件器");
+    const PARAMETER_SCOPE: Option<&'static str> = Some("后台使用宿主指定的邮件器");
     const RESETTABLE: bool = true;
     const FIELDS: &'static [Field] = &[
         Field::new("enabled", "启用后台邮件")
@@ -74,8 +74,7 @@ impl crate::security::LoginMailer for LoginMail {
                 .get()
                 .await
                 .enabled
-                && Config::string_or("mail.mailers.smtp.transport", "") == "smtp"
-                && Mail::mailer(Some("smtp")).is_ok())
+                && host_mailer().is_ok())
         })
     }
     fn send<'a>(&'a self, to: &'a str, code: &'a str) -> HttpFuture<'a, Result<(), HttpError>> {
@@ -99,21 +98,34 @@ pub(crate) fn routes(router: &mut Router) {
         .middleware_name("throttle:3,1,admin-mail-test");
 }
 
+fn host_mailer() -> Result<(&'static str, std::sync::Arc<Mailer>), HttpError> {
+    let name = Config::string_or("admin.mailer", "smtp");
+    let profiles = Config::get("mail.mailers")?.unwrap_or_default();
+    let profile = &profiles[&name];
+    let transport = match profile["transport"].as_str() {
+        Some("smtp")
+            if !profile["url"].as_str().is_some_and(|url| {
+                !url.is_empty() && !url.starts_with("smtp://") && !url.starts_with("smtps://")
+            }) =>
+        {
+            "SMTP"
+        }
+        Some("ses") => "SES",
+        Some("ses-v2") => "SESv2",
+        _ => return Err(openrust::abort_with(503, "宿主未配置支持的后台邮件器").into()),
+    };
+    let mailer =
+        Mail::mailer(Some(&name)).map_err(|_| openrust::abort_with(503, "后台邮件器配置不可用"))?;
+    Ok((transport, mailer))
+}
+
 impl Channel {
-    async fn send(&self, to: &str, subject: &str, body: &str) -> Result<(), HttpError> {
+    async fn send(&self, to: &str, subject: Option<&str>, body: &str) -> Result<(), HttpError> {
         if !self.enabled {
             return Err(openrust::abort_with(409, "请先启用后台邮件并保存").into());
         }
-        let config = Config::get("mail.mailers.smtp")?.unwrap_or_default();
-        if config["transport"] != "smtp"
-            || config["url"].as_str().is_some_and(|url| {
-                !url.is_empty() && !url.starts_with("smtp://") && !url.starts_with("smtps://")
-            })
-        {
-            return Err(openrust::abort_with(503, "宿主未配置 SMTP 邮件器").into());
-        }
-        let mailer = Mail::mailer(Some("smtp"))
-            .map_err(|_| openrust::abort_with(503, "SMTP 邮件器配置不可用"))?;
+        let (transport, mailer) = host_mailer()?;
+        let subject = subject.map_or_else(|| format!("OpenRust Admin {transport}"), str::to_owned);
         let message = Message::new()
             .from((self.from_address.clone(), self.from_name.clone()))
             .to(to.to_owned())
@@ -121,20 +133,20 @@ impl Channel {
             .text(body.to_owned());
         if !matches!(mailer.send_now(&message).await, Ok(Some(_))) {
             return Err(
-                openrust::abort_with(502, "邮件未确认投递，请检查 SMTP 配置及收件地址").into(),
+                openrust::abort_with(502, "邮件未确认受理，请检查邮件器配置及收件地址").into(),
             );
         }
         Ok(())
     }
 }
 
-/// 使用已保存的后台发件人和启停策略，同步提交纯文本邮件至宿主 SMTP。
+/// 使用已保存的后台发件人和启停策略，同步提交纯文本邮件至宿主选定的邮件器。
 pub async fn send_admin_mail(to: &str, subject: &str, body: &str) -> Result<(), HttpError> {
     crate::settings::fresh::<Channel>()
         .await?
         .get()
         .await
-        .send(to, subject, body)
+        .send(to, Some(subject), body)
         .await
 }
 
@@ -161,11 +173,7 @@ fn send_test(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         settings
             .get()
             .await
-            .send(
-                &email,
-                "OpenRust Admin SMTP",
-                "这是一封后台邮件渠道测试邮件，无需回复。",
-            )
+            .send(&email, None, "这是一封后台邮件渠道测试邮件，无需回复。")
             .await?;
         Ok(Response::no_content())
     })

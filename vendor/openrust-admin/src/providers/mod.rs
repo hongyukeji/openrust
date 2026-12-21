@@ -123,13 +123,20 @@ impl AdminServiceProvider {
 }
 
 impl ServiceProvider for AdminServiceProvider {
-    #[cfg(feature = "telescope")]
+    #[cfg(any(feature = "settings", feature = "telescope"))]
     fn config(
         &self,
         config: &dyn openrust::contracts::config::Repository,
         env: &openrust::config::Environment,
     ) -> ProviderResult {
+        #[cfg(feature = "settings")]
+        if config.get("admin.mailer").is_none()
+            && let Some(name) = env.get_utf8("ADMIN_MAILER")?
+        {
+            config.set("admin.mailer", serde_json::json!(name))?;
+        }
         // 安装后台会编译 Telescope，但不应自动记录请求或向业务队列派发诊断任务。
+        #[cfg(feature = "telescope")]
         if env.get_utf8("TELESCOPE_ENABLED")?.is_none() && config.get("telescope.enabled").is_none()
         {
             self.merge_startup_config(config, json!({"enabled": false}), "telescope")?;

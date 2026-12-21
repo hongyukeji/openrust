@@ -9,10 +9,13 @@ use std::{
 
 /// 仅允许构建守卫下的隔离源码。拒绝直接在工作树或已初始化的应用中执行。
 pub fn source() -> PathBuf {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap();
+    // Cargo 可以跨源码快照复用库制品。以测试进程的目录为准。
+    let working = env::current_dir().unwrap().canonicalize().unwrap();
+    let source = working
+        .ancestors()
+        .find(|dir| dir.join("tests/acceptance/Cargo.toml").is_file())
+        .expect("请从隔离源码或其验收 crate 运行测试")
+        .to_path_buf();
     let target = target_dir();
     let temporary = env::temp_dir().canonicalize().unwrap();
     let scratch = source
@@ -30,6 +33,9 @@ pub fn source() -> PathBuf {
     }
     source
 }
+
+mod host;
+pub use host::HostFile;
 
 pub fn target_dir() -> PathBuf {
     PathBuf::from(env::var_os("CARGO_TARGET_DIR").expect("请通过构建守卫运行"))

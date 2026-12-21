@@ -5,6 +5,7 @@ pub fn command(binary: &Path, root: &Path) -> Command {
     let mut cmd = Command::new(binary);
     cmd.current_dir(root).env("APP_BASE_PATH", root).envs([
         ("APP_ENV", "testing"),
+        ("ADMIN_MAILER", "smtp"),
         ("APP_KEY", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
         ("APP_URL", "http://127.0.0.1"),
         ("DB_URL", ""),

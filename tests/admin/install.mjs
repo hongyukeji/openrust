@@ -806,10 +806,16 @@ try {
     assert.deepEqual((await (await page.request.get(pdfLink)).body()).subarray(0,4),Buffer.from("%PDF"))
     await page.locator(".media-link .ant-modal-close").click()
     await page.route("**/api/admin/v1/media", r => r.fulfill({status: 503, json: {"message": "Retry fixture"}}), {times: 1})
+    const batchUpload = page.waitForResponse(response => {
+        return response.request().method() === "POST"
+            && new URL(response.url()).pathname === api + "media"
+            && response.status() === 201
+    })
     await files.locator("input[type=file]").setInputFiles([1, 2].map(i => ({name: ("batch-"+i+".png"), mimeType: "image/png", buffer: (i === 1 ? wide : png)})))
     const report = page.locator(".upload-report")
     await expect(report).toContainText("Service temporarily unavailable")
     await expect(report).not.toContainText("Retry fixture")
+    await batchUpload
     await expect(report).toContainText("Uploaded #")
     await report.getByRole("button", {name: "Retry failed files"}).click()
     await expect(report).not.toBeVisible()
@@ -937,7 +943,7 @@ try {
         await page.locator(".ant-popconfirm .ant-btn-primary").click()
     })()])
     assert.deepEqual(sent.status(), 204)
-    await expect(page.locator(".ant-message-success")).toContainText("SMTP accepted")
+    await expect(page.locator(".ant-message-success")).toContainText("The mail service accepted")
     await page.goto(base + "/admin?tab=page-S06")
     await page.locator(".parameters .ant-select").first().click()
     await page.locator(".ant-select-item-option").filter({hasText: "ui_security"}).click()

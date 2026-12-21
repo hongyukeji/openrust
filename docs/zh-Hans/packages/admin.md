@@ -186,9 +186,9 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 `GET /settings/ui_security` 返回部署允许的 `context.configured_fields`。提交 `values` 如 `{"login_mode":"username_phone"}`；可选 `username`、`phone`、`email`、`username_phone`、`email_username`、`email_phone`、`email_username_phone`，默认 `configured` 跟随部署。生效方式取所选项与部署配置的交集；没有可用方式时保存返回 422。变更从下次登录生效，先确认管理员已绑定相应标识。若后续部署移除所有已选方式，需恢复配置，不会自动开放邮箱。`context.host_login` 为真时由宿主管理登录。
 
-在“邮件与短信”启用后台 SMTP 并保存发件邮箱和名称。先在宿主配置 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 和凭据），按部署流程刷新配置缓存并重启。此渠道默认关闭，发件人默认取 `mail.from`，不改宿主默认邮件器。后台不接收或返回 SMTP 密码、连接串或主机。
+在“邮件与短信”启用后台邮件，并保存发件邮箱和名称。部署者用 `ADMIN_MAILER` 或 `admin.mailer` 选择命名邮件器，默认 `smtp`。使用 SES 或 SESv2 时，启用对应特性并指向[该传输方式的邮件器配置](../digging-deeper/mail.md)。端点和凭据由部署环境管理，变更后刷新配置缓存并重启。后台渠道默认关闭，发件人初值取自 `mail.from`。
 
-`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，保存、恢复和试发还需要 `admin.settings.ui_mail.update`。按设置协议提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。试发时向 `POST /settings/ui_mail/send-test` 只传 `revision`，使用已保存配置和当前登录者的邮箱。每人每分钟最多 3 次请求。204 表示 SMTP 接受了邮件，不保证收件箱送达；409 表示未启用或版本过期，502 或 503 表示投递或配置失败，429 表示限流。业务模块依赖启用 `settings` 的 `openrust-admin` 后可调用 `openrust_admin::send_admin_mail(to, subject, body).await?` 发送纯文本邮件。
+`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，保存、恢复和试发还需要 `admin.settings.ui_mail.update`。按设置协议提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。试发时向 `POST /settings/ui_mail/send-test` 只传 `revision`，使用已保存配置和当前登录者的邮箱。每人每分钟最多 3 次请求。204 表示邮件服务已受理。是否送达请检查收件箱。409 表示未启用或版本过期，502 或 503 表示投递或配置失败，429 表示限流。业务模块依赖启用 `settings` 的 `openrust-admin` 后可调用 `openrust_admin::send_admin_mail(to, subject, body).await?` 发送纯文本邮件。
 
 `password_min` 和 `password_composition` 见[密码与免密登录](#login-methods)。内置 Guard 按账号和 IP 限流，达到上限继续登录返回 429；原路由限流仍生效。本人改密、逐台退出和退出其他设备共用每个账号每分钟 5 次的限额，新建成员单独限每分钟 10 次。Fortify 或宿主登录、改密及前台注册由对应服务管理。
 
@@ -308,7 +308,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 “注册与安全”的 `password_login`、`sms_code` 和 `email_code` 分别控制密码、短信验证码和邮件验证码登录。默认仅启用密码，`login_mode` 只限制密码登录标识。可同时启用多种方式；只启用一种时隐藏切换标签。先为管理员绑定唯一且可信的收件地址并实测收码，再关闭密码登录。验证码是独立登录凭据，不是密码后的第二因素。宿主接管登录时仍走宿主认证流程。
 
-邮件需先在“邮件与短信”启用并测试后台 SMTP。关闭或恢复邮件设置前先关闭邮件验证码登录。短信登录要求 `admin.login_fields` 包含 `phone`，账号保存带 `+` 和国家代码的唯一完整号码。先[配置并试发短信](#sms-channel)，再启用短信验证码登录。
+请先在“邮件与短信”启用并测试后台邮件。关闭或恢复邮件设置前先关闭邮件验证码登录。短信登录要求 `admin.login_fields` 包含 `phone`，账号保存带 `+` 和国家代码的唯一完整号码。先[配置并试发短信](#sms-channel)，再启用短信验证码登录。
 
 独立客户端读取 `GET /session` 的 `login_methods`。携带同一会话和 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 仅表示请求已处理，不披露账号是否存在。向 `POST /login` 提交相同字段及字符串 `code`（六位，保留前导零）。短信改用 `sms_code` 和手机号。成功后更新会话令牌。验证码限定原会话，核验时重新检查绑定、后台准入和停用状态。启用图形验证后，发码还要附上 `captcha_id` 和 `captcha`。验证六位码时只提交 `method`、`login` 和 `code`。
 

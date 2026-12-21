@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 短信与 SES 邮件 {#mail-adapters}
+
+基线 `6fe6dcc8e` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。后台使用宿主选定的命名邮件器。默认 SMTP，支持 `ses`、`ses-v2`，模板、验证码和试发共用已有邮件器。参考 [Laravel 邮件传输](https://laravel.com/docs/13.x/mail)，复用框架的 SES 适配。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_ses -- --nocapture` 在 SQLite 通过 3 项，另用 MySQL 8.4.13、PostgreSQL 18.7 分别加 `admin_uses_the_configured_mailer --exact` 通过。真实 Artisan 迁移与授予后台角色，两 HTTP 进程共享发件设置。SES v1 实收一条 SendRawEmail 表单请求，SESv2 实收一条 /v2/email/outbound-emails 请求，收件人均为当前登录邮箱。夹具收据返回后才确认成功。配置缺失或不支持返回 503，撤权返回 403，拒绝阶段零出站。见 `ses298f.log` 和 `ses298{mysql,postgres}.log`。
+- 将目标换为 `--test admin_sms -- --test-threads=1 --nocapture`，4 项通过。使用本机 SMTP 和短信 HTTP 夹具，检查账号试发、队列 Worker、已送达与重试状态、失败保护、限流、脱敏和 Redis／文件缓存的现有配置。短信不访问真实供应商，生产邮件送达率、真实凭据和付费投递另验。见 `sms298.log`。
+- `--features admin-spa,admin-excel --test admin_install -- variants::browser_sync --exact --nocapture` 通过，确认 SMTP 仍可在实际内置后台试发。三语构建、390 和 1440 宽、根路径和 /docs/ 页面通过。无默认功能 Admin 检查、验收包严格 Clippy、全仓格式与严格 Clippy 退出 0。首次走到媒体批量上传时，行在网络响应前仍显示等待。复跑改为先等待真实的 HTTP 201，再校验上传和重试结果。见 `browser298recheck.log`、`ui298.log`、`docs298.log`、`off298.log`、`nested298.log`、`strict298.log`。
+- 首轮暴露 Cargo 复用验收库时保留旧快照的编译期路径。已改为运行时从当前目录定位，经守卫校验才允许访问。先前 Pennant、站点开关和译文实测核对为实际候选源码。邮箱环境变量未进入包默认配置时，首次诊断实际选用了 SMTP。现由 Admin Provider 在同步配置阶段读取 `ADMIN_MAILER`，宿主显式设置优先。
+
 ## 2026-12-21 R6 应用译文及翻译预览 {#translation-management}
 
 基线 `2bc6da4e8` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离宿主 `target/tmp/admin-relations/host296`。复用 [Spatie 数据库翻译来源](https://github.com/spatie/laravel-translation-loader)对应的本仓词条表、框架 Localizer 和 Translate 扩展。读请求重新装载小型语言组，数据库覆盖从主连接读取，沿用文件和语言回退。编辑限于宿主登记且预置的词条，更新在行锁内核对当前译文。预览拥有独立权限且只把明确提交的原文交给默认翻译服务。
@@ -3457,9 +3466,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.12 | pennant 后台接入 | 功能通过 | [按本人模型试用和恢复布尔特性](#personal-switches)。 |
 | ADM-ADAPTER.13 | localization-database 后台接入 | 功能通过 | [语言协商、跨进程覆盖与恢复](#translation-management)。 |
 | ADM-ADAPTER.14 | translate 后台接入 | 功能通过 | [本地翻译驱动、预览及人工发布](#translation-management)。 |
-| ADM-ADAPTER.15 | sms 后台接入 | 待验 | 待验 D＋X S05、S10～S14、P07、渠道测试、模板、投递状态、失败重试与去重。无外部凭据可使用站内渠道 |
-| ADM-ADAPTER.16 | ses 后台接入 | 待验 | 待验 D＋X S05、S10～S14、P07、渠道测试、模板、投递状态、失败重试与去重。无外部凭据可使用站内渠道 |
-| ADM-ADAPTER.17 | sesv2 后台接入 | 待验 | 待验 D＋X S05、S10～S14、P07、渠道测试、模板、投递状态、失败重试与去重。无外部凭据可使用站内渠道 |
+| ADM-ADAPTER.15 | sms 后台接入 | 功能通过 | [短信试发、队列 Worker、失败与重试](#mail-adapters)。 |
+| ADM-ADAPTER.16 | ses 后台接入 | 功能通过 | [宿主 SES 邮件器和账号试发](#mail-adapters)。 |
+| ADM-ADAPTER.17 | sesv2 后台接入 | 功能通过 | [宿主 SESv2 邮件器和账号试发](#mail-adapters)。 |
 | ADM-ADAPTER.18 | reverb 后台接入 | 待验 | 待验 X M08、T06、P07、连接诊断、频道授权、消息投递和断线恢复。后台管理权限不自动包含读取私人会话 |
 | ADM-ADAPTER.19 | chat 后台接入 | 待验 | 待验 X M08、T06、P07、连接诊断、频道授权、消息投递和断线恢复。后台管理权限不自动包含读取私人会话 |
 | ADM-ADAPTER.20 | sqs 后台接入 | 待验 | 待验 D＋X M02～M05、S15、查看积压、Worker、批次、失败任务和调度锁。授权重试后核对执行结果 |

@@ -186,9 +186,9 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 `GET /settings/ui_security` 回傳部署允許的 `context.configured_fields`。提交 `values` 例如 `{"login_mode":"username_phone"}`；可選 `username`、`phone`、`email`、`username_phone`、`email_username`、`email_phone`、`email_username_phone`，預設 `configured` 跟隨部署。生效方式取所選項與部署設定的交集；無可用方式時儲存回傳 422。變更從下次登入生效，請先確認管理員已綁定對應欄位。若後續部署移除所有已選方式，須還原設定，不會自動開放電子郵件。`context.host_login` 為真時由宿主管理登入。
 
-在「郵件與簡訊」啟用後台 SMTP 並儲存寄件信箱與名稱。先在宿主設定 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 與憑證），依部署流程重新整理設定快取並重啟。此管道預設關閉，寄件人預設取 `mail.from`，不改變宿主預設郵件器。後台不接收或回傳 SMTP 密碼、連線字串或主機。
+在「郵件與簡訊」啟用後台郵件，並儲存寄件信箱及名稱。部署者使用 `ADMIN_MAILER` 或 `admin.mailer` 選擇具名郵件器，預設為 `smtp`。使用 SES 或 SESv2 時，啟用對應功能並指向[該傳輸方式的郵件器設定](../digging-deeper/mail.md)。端點與憑證由部署環境管理，變更後重新整理設定快取並重啟。後台管道預設關閉，寄件人初始值取自 `mail.from`。
 
-`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，儲存、還原及試寄還需要 `admin.settings.ui_mail.update`。依設定協定提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。試寄時向 `POST /settings/ui_mail/send-test` 只傳 `revision`，使用已儲存設定與目前登入者的信箱。每人每分鐘最多 3 次請求。204 表示 SMTP 已接受郵件，不保證送達收件匣；409 表示未啟用或版本過期，502 或 503 表示投遞或設定失敗，429 表示限流。業務模組依賴啟用 `settings` 的 `openrust-admin` 後可呼叫 `openrust_admin::send_admin_mail(to, subject, body).await?` 傳送純文字郵件。
+`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，儲存、還原及試寄還需要 `admin.settings.ui_mail.update`。依設定協定提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。試寄時向 `POST /settings/ui_mail/send-test` 只傳 `revision`，使用已儲存設定與目前登入者的信箱。每人每分鐘最多 3 次請求。204 表示所設定的郵件服務已受理。是否送達請檢查收件匣。409 表示未啟用或版本過期，502 或 503 表示投遞或設定失敗，429 表示限流。業務模組依賴啟用 `settings` 的 `openrust-admin` 後可呼叫 `openrust_admin::send_admin_mail(to, subject, body).await?` 傳送純文字郵件。
 
 `password_min` 和 `password_composition` 見[密碼與免密登入](#login-methods)。內建 Guard 依帳號和 IP 限流，達到上限繼續登入回傳 429；原路由限流仍生效。本人變更密碼、逐台登出和登出其他裝置共用每個帳號每分鐘 5 次的額度，建立成員獨立限制為每分鐘 10 次。Fortify 或宿主登入、改密及前台註冊由對應服務管理。
 
@@ -308,7 +308,7 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 「註冊與安全」的 `password_login`、`sms_code` 與 `email_code` 分別控制密碼、簡訊驗證碼與郵件驗證碼登入。預設僅啟用密碼，`login_mode` 只限制密碼識別欄位。可複選，單一方式隱藏切換頁籤。請先為管理員綁定唯一且可信的收件地址並實測收碼，再關閉密碼登入。驗證碼是獨立登入憑證，不是密碼後的第二因素。宿主接管時沿用宿主認證流程。
 
-請先在「郵件與簡訊」啟用並測試後台 SMTP。停用或還原郵件設定前先關閉郵件驗證碼登入。簡訊登入要求 `admin.login_fields` 包含 `phone`，帳號儲存帶 `+` 與國碼的唯一完整號碼。先[設定並測試簡訊](#sms-channel)，再啟用簡訊驗證碼登入。
+請先在「郵件與簡訊」啟用並測試後台郵件。停用或還原郵件設定前先關閉郵件驗證碼登入。簡訊登入要求 `admin.login_fields` 包含 `phone`，帳號儲存帶 `+` 與國碼的唯一完整號碼。先[設定並測試簡訊](#sms-channel)，再啟用簡訊驗證碼登入。
 
 獨立用戶端讀取 `GET /session` 的 `login_methods`。攜帶相同工作階段與 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 僅表示請求已處理，不透露帳號是否存在。向 `POST /login` 提交相同欄位及六位字串 `code`，保留前導零。簡訊改用 `sms_code` 與手機號碼。成功後更新工作階段權杖。驗證碼限定原工作階段，驗證時重新檢查綁定、後台權限與停用狀態。啟用圖形驗證後，發碼還要附上 `captcha_id` 與 `captcha`。驗證六位碼時只提交 `method`、`login` 與 `code`。
 

@@ -1685,10 +1685,10 @@ function settingsField(group:string,field:Field,context?:LoginContext):Field{
 const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
 const storageText=language==='zh-Hans'?['测试读写','写入、回读和清理成功，草稿尚未保存。','仅影响新上传。目录限 1–48 位英文字母、数字、短横线和下划线。至少保留一种格式。保存前自动测试私有盘。']:language==='zh-Hant'?['測試讀寫','寫入、讀取與清理成功，草稿尚未儲存。','只影響新上傳。目錄限 1–48 位英文字母、數字、短橫線和底線。至少保留一種格式。儲存前自動測試私有磁碟。']:['Test storage','Write, read and cleanup succeeded. Draft not saved.','New uploads only. Use 1–48 letters (A–Z, a–z), digits, hyphens or underscores. Keep at least one format. Saving automatically tests the private disk.']
-const [testMail,mailHint,accepted,mailConfirm]=language==='zh-Hans'?
-    ['发送测试邮件','使用宿主 smtp 邮件器。主机、端口及凭据由部署环境管理。启用并保存后可向当前账号邮箱发送测试，每分钟最多 3 次。','SMTP 已接受邮件，请检查收件箱。','使用已保存的发件人向我的账号邮箱发送测试邮件？']:language==='zh-Hant'?
-    ['傳送測試郵件','使用宿主 smtp 郵件器。主機、連接埠和憑證由部署環境管理。啟用並儲存後可向目前帳號信箱傳送測試，每分鐘最多 3 次。','SMTP 已接受郵件，請檢查收件匣。','使用已儲存的寄件人向我的帳號信箱傳送測試郵件？']:
-    ['Send test email','Uses the host smtp mailer. Host, port and credentials are managed at deployment. Enable and save before testing with your account email. Up to 3 attempts per minute.','SMTP accepted the message. Check your inbox.','Send a test email to my account using the saved sender?']
+const [testMail,mailHint,accepted,mailConfirm,mailTitle]=language==='zh-Hans'?
+    ['发送测试邮件','使用部署环境为后台指定的邮件器。启用并保存后可向当前账号邮箱发送测试，每分钟最多 3 次。','邮件服务已接受邮件，请检查收件箱。','使用已保存的发件人向我的账号邮箱发送测试邮件？','邮件渠道']:language==='zh-Hant'?
+    ['傳送測試郵件','使用部署環境為後台指定的郵件器。啟用並儲存後可向目前帳號信箱傳送測試，每分鐘最多 3 次。','郵件服務已接受郵件，請檢查收件匣。','使用已儲存的寄件人向我的帳號信箱傳送測試郵件？','郵件管道']:
+    ['Send test email','Uses the mailer selected by the host for Admin. Enable and save before testing with your account email. Up to 3 attempts per minute.','The mail service accepted the message. Check your inbox.','Send a test email to my account using the saved sender?','Mail delivery']
 const [testSms,smsHint,smsAccepted,smsConfirm]=language==='zh-Hans'?
     ['发送测试短信','请选择宿主已配置的服务商。文本通道留空模板 ID；具名模板使用 code，腾讯云使用第一个参数。签名由服务商配置时留空发送方。修改前先关闭短信登录。每分钟最多试发 3 次。','服务商已受理，请检查手机。','用已保存的配置向我的绑定手机发一条测试短信？测试码不能登录。']:language==='zh-Hant'?
     ['傳送測試簡訊','請選擇主機已設定的服務商。文字通道留空範本 ID；具名範本使用 code，騰訊雲使用第一個參數。簽名由服務商設定時留空傳送方。修改前先關閉簡訊登入。每分鐘最多測試 3 次。','服務商已受理，請檢查手機。','使用已儲存的設定傳送測試簡訊至我的綁定手機？測試碼不能登入。']:
@@ -1743,7 +1743,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     return <>
         {error && <Alert type="error" title={error} action={<Button disabled={busy} onClick={load}>{text.retry}</Button>}/>}
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
-            {group==='ui_mail'&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMTP" description={mailHint}/>}
+            {group==='ui_mail'&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title={mailTitle} description={mailHint}/>}
             {sms&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMS" description={smsHint}/>}
             {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`${draft?.disk??page.values.disk} · admin/${draft?.directory??page.values.directory}/…`} description={<>{storageText[2]}{(draft?.disk??page.values.disk)==='s3'&&<p>{language==='zh-Hans'?'请在各节点配置同一私有 S3 桶。历史附件仍从原磁盘读取，请保留原配置。':language==='zh-Hant'?'請在各節點設定相同的私有 S3 儲存桶。舊附件仍從原磁碟讀取，請保留原設定。':'Configure the same private S3 bucket on every node. Keep previous disks available for existing files.'}</p>}</>}/>}
             {group==='ui_security'&&page&&<SecurityImpact values={{...page.values,...draft}} context={page.context}/>}
