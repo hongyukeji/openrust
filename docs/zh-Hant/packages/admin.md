@@ -666,6 +666,15 @@ const TREE: Option<openrust_admin::Tree> =
 
 使用 `GET /todos?filter[priority]=urgent&filter[status]=pending` 查看自己的緊急待處理項目，`search` 依標題搜尋。在工作台勾選後，項目會移至「已完成」，切換到該清單取消勾選即可重新開啟。即使兩個帳號的角色相同，也不能讀取、修改或刪除彼此的待辦，直接存取他人的編號會回傳 404。
 
+## 系統公告 {#announcements}
+
+在訊息與協作中開啟系統公告。授予 `admin.announcements.manage` 可管理本人撰寫的公告，預設只能選擇自己任職的部門。追加 `admin.announcements.all` 才可選擇其他部門或全站。僅有全站範圍權限不能管理公告。
+
+1. 透過 `GET /announcements/departments` 選擇部門。向 `POST /announcements` 儲存草稿，例如 `{"title":"編輯提醒","content":"請核對封面","department_id":1,"pinned":true,"starts_at":0,"expires_at":2051222400}`。內文以純文字顯示。時間使用 Unix 秒，開始時間填零表示發佈後立即顯示。截止時間必填。全站使用部門編號零。
+2. 在 `GET /announcements` 查看自己的草稿與歷史。可按 `status`（`draft`、`published`、`withdrawn`）和生效時間 `from`（含）、`until`（不含）篩選。修改時向 `PATCH /announcements/1` 提交 `action=edit`、目前 `revision` 和完整的 `draft` 物件。
+3. `GET /announcements/1/audience` 傳回有後台准入且未停用的去重人數及最多十個樣本。向同一公告的 PATCH 介面提交 `{"action":"publish","revision":1,"count":3}`，使用實際預覽值。空受眾禁止發佈。修訂或人數變化回傳 409，請重新整理並預覽。實際名單在發佈交易中確定，同人數的人員變動以發佈時為準。
+4. 成員從工作台或 `GET /me/announcements` 閱讀。發佈後新增成員不會補收，部門公告還要求目前在該部門任職。置頂優先，截止後不可見。工作台每 30 秒內重新整理，也可手動重新整理。用 `{"action":"withdraw","revision":2}` 撤回，下次讀取即隱藏，作者保留歷史。撤回無法收回已讀內容。
+
 ## 團隊待辦 {#team-tasks}
 
 執行 `./artisan migrate` 建立 `admin_team_tasks`。透過組織管理讓派發人和負責人在同一部門任職，雙方都要能進入後台。授予主管角色 `admin.tasks.dispatch`。管理員可用 `./artisan admin:user 1` 更新管理權限，請把 1 換成實際編號。

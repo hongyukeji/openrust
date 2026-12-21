@@ -48,6 +48,103 @@ fn login_restores_only_authorized_pages_without_replaying_writes() {
 }
 
 #[test]
+fn announcements_migrate_and_describe_scoped_operations() {
+    let binary = build(&source(), &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-announcement-contract");
+    let root = scratch.path();
+    let database = db::Database::new(database_driver(), root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        database.configure(&mut cmd);
+        cmd.arg("artisan");
+        cmd
+    };
+    let spec = app().arg("admin:openapi").output().unwrap();
+    assert!(spec.status.success());
+    let document: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+    let paths = &document["paths"];
+    for (path, method) in [
+        ("/announcements", "get"),
+        ("/announcements", "post"),
+        ("/announcements/departments", "get"),
+        ("/announcements/{announcement}/audience", "get"),
+        ("/announcements/{announcement}", "patch"),
+    ] {
+        assert_eq!(
+            paths[path][method]["x-ability"],
+            "admin.announcements.manage"
+        );
+    }
+    let feed = &paths["/me/announcements"]["get"];
+    assert_eq!(feed["x-ability"], "admin.access");
+    let fields = &feed["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"]
+        ["items"]["properties"];
+    assert!(fields["content"].is_object());
+    assert!(fields.get("recipient_count").is_none());
+    assert!(run(app().args(["migrate", "--force"]), 60).success());
+    database.fixture_write(site::ACCOUNT);
+    for migration in [
+        "2026_12_21_000030_create_admin_announcement_recipients",
+        "2026_12_21_000029_create_admin_announcements",
+    ] {
+        let steps=database.column(&format!("SELECT COUNT(*) FROM migrations WHERE id >= (SELECT id FROM migrations WHERE migration='{migration}')"));
+        assert_ne!(steps, ["0"]);
+        assert!(
+            run(
+                app().args([
+                    "migrate:rollback",
+                    "--force",
+                    &format!("--step={}", steps[0]),
+                    &format!("--path=vendor/openrust-admin/database/migrations/{migration}.rs")
+                ]),
+                60
+            )
+            .success()
+        );
+        assert_eq!(
+            database.column(&format!(
+                "SELECT COUNT(*) FROM migrations WHERE migration='{migration}'"
+            )),
+            ["0"]
+        );
+    }
+    for _ in 0..2 {
+        assert!(run(app().args(["migrate", "--force"]), 60).success());
+    }
+    assert_eq!(
+        database.column("SELECT COUNT(*) FROM admin_announcements"),
+        ["0"]
+    );
+    assert_eq!(
+        database.column("SELECT COUNT(*) FROM admin_announcement_recipients"),
+        ["0"]
+    );
+    assert_eq!(
+        database.column("SELECT email FROM users WHERE id=1"),
+        ["admin@example.test"]
+    );
+}
+
+#[test]
+fn announcements_preserve_audience_and_history_across_replicas() {
+    two_replicas(
+        "admin-announcements",
+        "tests/admin/announcements.mjs",
+        |_| {},
+        |db| {
+            assert_eq!(
+                db.column("SELECT user_id FROM admin_announcement_recipients WHERE announcement_id=1 ORDER BY user_id"),
+                ["2","3","4"]
+            );
+            assert_eq!(
+                db.column("SELECT revision FROM admin_announcements WHERE id=1 AND status='withdrawn' AND withdrawn_at>=published_at AND recipient_count=3"),
+                ["4"]
+            );
+        },
+    );
+}
+
+#[test]
 fn team_tasks_follow_the_current_assignee_only() {
     two_replicas(
         "admin-team",

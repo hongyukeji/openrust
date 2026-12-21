@@ -33,6 +33,7 @@ pub(crate) fn api(router: &mut Router) -> Result<(), RoutingError> {
         media::routes(router);
         organization_api::routes(router);
         crate::team_tasks::routes(router);
+        crate::announcements::routes(router);
         router
             .get("/dashboard", panel::dashboard)
             .name("admin.api.dashboard");

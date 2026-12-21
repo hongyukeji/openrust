@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Alert, App, Button, Card, Empty, Progress, Segmented, Select, Skeleton, Space, Tag } from 'antd'
 import { ArrowRightOutlined, BarChartOutlined, CheckOutlined, PieChartOutlined, ReloadOutlined } from '@ant-design/icons'
 import { usePreference } from './navigation'
+import { AnnouncementFeed } from './announcements'
 import { TaskCard, taskFields } from './tasks'
 import { Icon, eventTitle, ui, type MenuItem, type Notice } from './workspace'
 import { language, moduleText, rowText, sections, text } from './languages'
@@ -174,6 +175,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         {statsOnly&&inbox.error&&<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>}
         <div className="overview-grid">
             {statsOnly&&has('audit')&&<ActivityOverview key={scope+version} request={request} navigation={navigation} user={user}/>}
+            {!statsOnly&&<AnnouncementFeed key={scope+version} request={request}/>}
             {!statsOnly&&personalTasks&&<TaskCard label={personalTasks.label} abilities={abilities} request={request} team={navigation.some(item=>item.resource==='team-tasks')?link('team-tasks'):undefined} url={link(personalTasks.resource)} changed={()=>setVersion(v=>v+1)}/>}
             {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label,href},i)=><a key={key} href={href??link(key)} target={href?"_blank":undefined} rel={href?"noopener noreferrer":undefined}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}

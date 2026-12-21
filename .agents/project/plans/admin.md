@@ -1107,9 +1107,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S10.01 | 公告草稿与受众预览 | P1 | 待开发 | S10 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S10.02 | 定向发布 | P1 | 待开发 | S10 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
-| ADM-S10.03 | 撤回及保留历史 | P1 | 待开发 | S10 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/notifications.rs` | 运营 |
+| ADM-S10.01 | 公告草稿与受众预览 | P1 | 功能通过 | S10 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/announcements.rs` | 运营 |
+| ADM-S10.02 | 定向发布 | P1 | 功能通过 | S10 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/announcements.rs` | 运营 |
+| ADM-S10.03 | 撤回及保留历史 | P1 | 功能通过 | S10 07.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/announcements.rs` | 运营 |
 
 ### S11 07.02 · 消息模板 {#adm-s11-01}
 

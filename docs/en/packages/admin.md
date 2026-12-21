@@ -666,6 +666,15 @@ Open tasks from the account menu. Create or edit a task with up to 20,000 charac
 
 Use `GET /todos?filter[priority]=urgent&filter[status]=pending` to find your urgent open tasks. Add `search` to filter by title. Checking a task on the dashboard moves it to Completed. Uncheck it there to reopen it. Even accounts with the same role cannot read, change or delete each other’s tasks. Requests for another user’s task ID return 404.
 
+## Announcements {#announcements}
+
+Open Announcements under messaging. Grant `admin.announcements.manage` to let authors manage their own notices for departments they belong to. Grant `admin.announcements.all` in addition to allow other departments or the entire site. This second permission alone does not grant management access.
+
+1. Choose a department from `GET /announcements/departments`. Save a draft with `POST /announcements`, for example `{"title":"Review","content":"Please check the cover","department_id":1,"pinned":true,"starts_at":0,"expires_at":2051222400}`. The dashboard renders plain text. Use Unix seconds, with zero for an immediate start on publication. Expiry is required. Department zero targets all eligible members.
+2. List your drafts and history with `GET /announcements`. Filter by `status` (`draft`, `published`, `withdrawn`) and start time using inclusive `from` and exclusive `until`. To edit, send `action=edit`, the current `revision` and a complete `draft` object to `PATCH /announcements/1`.
+3. `GET /announcements/1/audience` counts distinct members with admin access, excluding suspended accounts, and shows up to ten names. Send `{"action":"publish","revision":1,"count":3}` to the same PATCH endpoint using the actual preview values. Empty audiences are rejected. On a revision or count conflict (409), reload and preview again. The publication transaction fixes the recipient list. Membership changes that preserve the count take effect at publication.
+4. Members read notices on the dashboard or through `GET /me/announcements`. New members do not receive earlier notices. Department notices also require current membership. Pinned notices come first. Expired notices disappear. The dashboard refreshes within 30 seconds or on demand. Send `{"action":"withdraw","revision":2}` to hide a notice on the next read. Authors retain history. Withdrawal cannot erase content already read.
+
 ## Team tasks {#team-tasks}
 
 Run `./artisan migrate` to create `admin_team_tasks`. Assign both people to the same department and give them access to Admin. Grant supervisors `admin.tasks.dispatch`. To refresh an administrator's grants, run `./artisan admin:user 1` with the actual account ID.

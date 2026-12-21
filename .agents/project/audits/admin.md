@@ -6,6 +6,19 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 部门与全站公告 {#targeted-announcements}
+
+基线 `87efb9d34` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- 设计复核参照[固定上游通知](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/notifications.md)、[Filament 工作台读取](https://filamentphp.com/docs/4.x/notifications/database-notifications)和本仓 `AdminRecipient`、个人通知、团队派发。公告要求有效期、撤回和当前任职复核，不能把正文复制进可长期读取的个人收件箱。公告表保存发布历史，接收关联表只保存发布时的用户编号，复用角色、任职、停用名单、查询构建器、管理菜单和工作台。未引入新依赖。
+- 复跑同[字典与媒体](#media-dictionaries)的三库 `admin_links` 入口。ADM-S10.01～03 执行 `announcements_preserve_audience_and_history_across_replicas`，SQLite、MySQL 和 PostgreSQL 各 1/1，退出 0（`ann256c*.log`）。站长从 S10 进入，受限主管从实际菜单路径进入，普通成员不能管理。两个真实 HTTP 进程与 1280/390 Chromium 独立会话验证草稿新增、修改、预览、同部门多任职去重、越权 403、其他作者 404、旧修订 409、无效时间及额外字段 422。预览后增加接收人，旧人数发布 409，工作台无正文，重新预览后仅 2、3、4 落库。发布后加入不补收，调离后不可见。
+- 正文以文本呈现，置顶、定时开始、截止、筛选、全站接收、撤回和工作台手动刷新均实际验证。重复发布和重复撤回 409。数据库核实撤回后仍为三条接收关联，公告修订为 4。人数相同的人员变化以发布时名单为准。没有用定时任务派发公告，未测后台标签页休眠时的浏览器轮询延迟，独立消息投递与实时推送仍需另验。
+- 三库分别执行 `announcements_migrate_and_describe_scoped_operations`（`contract256*.log`）各 1/1，退出 0。Artisan 实际导出 5 个管理操作与 1 个成员操作，核对权限键及成员响应无人数。两项迁移逆序指定路径回滚、迁移和重跑，空表可查询，保留原账号。
+- `npm --prefix vendor/openrust-admin/resources/js run build`（`ui256.log`），三语 `node docs/tests/check_content.mjs`、`npm --prefix docs run build`、docs 下 `node tests/check_scope.mjs` 与 `node tests/modules139.mjs`（`docs256.log`），均退出 0。根路径及 /docs/ 下三语五章 390、1440 浏览器回归。站点构建仍有分块体积提示。
+- 复核工作台 `admin_links` 的 `resource_links_respect_identity_and_current_permissions` 和 `team_tasks_follow_the_current_assignee_only` 2/2（`links256.log`）。Chromium 1440、390 各 46 个暗色菜单，18 种登录语言、博客与论坛深链、快速创建、分页、权限、任职和任务隔离通过。另跑 `cargo test --locked -p openrust-admin --test session team_tasks` 1/1（`reg256.log`）。上述联验后收紧多范围默认选择和未授权直达，修正无审计构建的动作名绑定，重新构建前端。未重跑整套历史 Python 安装脚本。
+- 复验先遇 32 GB 守卫停止（`ann256d.log`，退出 75），持锁清理 34660200448 字节后冷建通过。SQLite 两项同次运行通过（`ann256e.log`），MySQL 将两个用例放在同一个夹具时第二次建站触发账号唯一键（`ann256e-mysql.log`）。外部库改按用例分别启动隔离夹具，保留唯一性和既有账号断言。最终三库各 2 项通过（`ann256e.log`、`ann256f-*.log`、`contract256f-*.log`），站长多个范围不默认选择全站，空部门禁止发布，普通账号直达与别名均被拒绝。
+- 最终前端 `uifinal256.log`，验收工程格式与严格 Clippy `nested-merged256final.log`，全仓 `--final-checks` 及 `cargo check --locked -p openrust-admin --no-default-features` 对应 `strict256final.log`、`regfinal256.log`，均退出 0。
+
 ## 2026-12-21 R5 论坛字典和媒体管理 {#media-dictionaries}
 
 基线 `89cb4315d` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -2938,9 +2951,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S10.01 | 公告草稿与受众预览 | 待开发 | 待实现后验证。 |
-| ADM-S10.02 | 定向发布 | 待开发 | 待实现后验证。 |
-| ADM-S10.03 | 撤回及保留历史 | 待开发 | 待实现后验证。 |
+| ADM-S10.01 | 公告草稿与受众预览 | 功能通过 | [`87efb9d34` 实测](#targeted-announcements) |
+| ADM-S10.02 | 定向发布 | 功能通过 | [`87efb9d34` 实测](#targeted-announcements) |
+| ADM-S10.03 | 撤回及保留历史 | 功能通过 | [`87efb9d34` 实测](#targeted-announcements) |
 
 ### [S11 07.02 · 消息模板](../plans/admin.md#adm-s11-01)
 

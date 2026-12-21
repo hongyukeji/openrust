@@ -666,6 +666,15 @@ const TREE: Option<openrust_admin::Tree> =
 
 用 `GET /todos?filter[priority]=urgent&filter[status]=pending` 查看本人的紧急未完成项，`search` 按标题搜索。工作台勾选后记录会移至「已完成」，切换到该列表取消勾选即可重开。两个账号即使角色相同，也不能读取、修改或删除彼此的待办，直接访问他人的编号返回 404。
 
+## 系统公告 {#announcements}
+
+在消息与协作中打开系统公告。授予 `admin.announcements.manage` 可管理本人撰写的公告，默认只能选择自己任职的部门。追加 `admin.announcements.all` 才可选择其他部门或全站。仅有全站范围权限不能管理公告。
+
+1. 通过 `GET /announcements/departments` 选择部门。向 `POST /announcements` 保存草稿，例如 `{"title":"编辑提醒","content":"请核对封面","department_id":1,"pinned":true,"starts_at":0,"expires_at":2051222400}`。正文按纯文本显示。时间使用 Unix 秒，开始时间填零表示发布后立即显示。截止时间必填。全站使用部门编号零。
+2. 在 `GET /announcements` 查看自己的草稿与历史。可按 `status`（`draft`、`published`、`withdrawn`）和生效时间 `from`（含）、`until`（不含）筛选。修改时向 `PATCH /announcements/1` 提交 `action=edit`、当前 `revision` 和完整的 `draft` 对象。
+3. `GET /announcements/1/audience` 返回有后台准入且未停用的去重人数及最多十个样本。向同一公告的 PATCH 接口提交 `{"action":"publish","revision":1,"count":3}`，使用实际预览值。空受众禁止发布。修订或人数变化返回 409，请刷新并重新预览。实际名单在发布事务中确定，同人数的人员变动以发布时为准。
+4. 成员从工作台或 `GET /me/announcements` 阅读。发布后新增成员不会补收，部门公告还要求当前在该部门任职。置顶优先，截止后不可见。工作台每 30 秒内刷新，也可手动刷新。用 `{"action":"withdraw","revision":2}` 撤回，下一次读取即隐藏，作者保留历史。撤回无法收回已读内容。
+
 ## 团队待办 {#team-tasks}
 
 运行 `./artisan migrate` 创建 `admin_team_tasks`。用组织管理给派发人和负责人安排同一部门的任职，双方都要能进入后台。向主管角色授予 `admin.tasks.dispatch`。管理员可以用 `./artisan admin:user 1` 刷新自己的管理权限，请把 1 换成实际编号。

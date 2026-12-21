@@ -1,4 +1,5 @@
 //! 派发记录只保存在团队表。两个视角分别限定派发人和当前负责人，不查询私人待办。
+use super::{active_members, page_number};
 use crate::role_api::{actor_id, begin_access_change, id};
 use openrust::{
     database::{
@@ -65,33 +66,9 @@ fn invalid() -> HttpError {
     openrust::abort(422).into()
 }
 
-fn page_number(request: &Request) -> Result<u64, HttpError> {
-    let Some(page) = request.query(Some("page"))? else {
-        return Ok(1);
-    };
-    page.as_str()
-        .and_then(|s| s.parse::<u32>().ok())
-        .filter(|n| *n > 0)
-        .map(u64::from)
-        .ok_or_else(invalid)
-}
-
 // 用当前任职而不是账号角色名称决定部门边界。只向派发人列出可接收任务的同事。
 fn candidates(actor: i64) -> Result<Builder<'static>, HttpError> {
-    let mut accessible = Db::table("admin_role_users")?
-        .join_columns(
-            "admin_role_permissions",
-            "admin_role_users.role_id",
-            "=",
-            "admin_role_permissions.role_id",
-        )
-        .select(["admin_role_users.user_id"])
-        .r#where("admin_role_permissions.ability", "=", "admin.access");
-    let mut disabled = Db::table("admin_suspensions")?.select(["user_id"]);
-    let users = Db::table("users")?
-        .r#where("id", "<>", actor)
-        .where_in_sub("id", &mut accessible)?
-        .where_not_in_sub("id", &mut disabled)?;
+    let users = active_members()?.r#where("id", "<>", actor);
     crate::organization::same_department(users, "id", &json!(actor))
 }
 
@@ -314,7 +291,7 @@ async fn change(request: &mut Request, outgoing: bool) -> Result<Response, HttpE
         return Err(HttpError::NotFound);
     }
     let values = Values::new();
-    let (revision, action, recipient, patch) = match input {
+    let (revision, _action, recipient, patch) = match input {
         Action::Reassign {
             revision,
             assignee_id,
@@ -370,7 +347,7 @@ async fn change(request: &mut Request, outgoing: bool) -> Result<Response, HttpE
     request
         .parts_mut()
         .extensions
-        .insert(crate::panel::ActionInfo(action, vec![record]));
+        .insert(crate::panel::ActionInfo(_action, vec![record]));
     Ok(Response::no_content())
 }
 
