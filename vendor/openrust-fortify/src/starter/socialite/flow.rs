@@ -82,25 +82,29 @@ pub(super) async fn callback<M: HasApiTokens>(
     request: &mut Request,
 ) -> Result<(Pending, ProviderProfile, i64), HttpError> {
     let fortify = Resolver::<Fortify>::get_facade_root().map_err(internal)?;
-    let provider = provider(request, &fortify)?;
+    // 停用期间到达的同一提供方回调也须消耗一次性记录，避免恢复后旧回调再次登录。
+    let selected = provider(request, &fortify);
     let raw = request
-        .session_mut()
+        .session()
         .map_err(internal)?
-        .pull(SESSION)
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .ok_or(HttpError::Unauthenticated)?;
+        .get(SESSION)
+        .and_then(|v| v.as_str().map(str::to_owned));
+    let Some(raw) = raw else {
+        return Err(selected.err().unwrap_or(HttpError::Unauthenticated));
+    };
     let store = store::<M>()?;
-    let pending = store
-        .resolve(&raw, "socialite:flow")
-        .await?
-        .ok_or(HttpError::Unauthenticated)?;
-    if pending.payload["provider"] != provider {
-        return Err(HttpError::Unauthenticated);
-    }
+    let pending = store.resolve(&raw, "socialite:flow").await?;
+    let Some(pending) =
+        pending.filter(|p| p.payload["provider"].as_str() == request.route("provider"))
+    else {
+        return Err(selected.err().unwrap_or(HttpError::Unauthenticated));
+    };
+    request.session_mut().map_err(internal)?.pull(SESSION);
     let deadline = store
         .consume(&raw, &pending)
         .await?
         .ok_or(HttpError::Unauthenticated)?;
+    let provider = selected?;
     let manager = App::make::<openrust_socialite::SocialiteManager>().await?;
     let mut sdk = manager
         .driver(&provider, request)

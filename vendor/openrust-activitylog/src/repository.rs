@@ -431,19 +431,32 @@ impl ActivityQuery {
             }
             query = query.r#where("id", "<", id);
         }
+        if !self.references.is_empty() {
+            query = query.from(format!("{} as original_activity", self.table));
+        }
         for (reference, exists) in self.references {
+            // 自定义多态键可以是任意文本。按原始编号的十进制表示匹配，避免隐式转数值或溢出。
+            let id = query.get_grammar()?.column("original_activity.id")?;
+            let same_id = match self.connection.get_driver_name() {
+                "mysql" | "mariadb" => format!("cast(subject_id as binary) = cast({id} as binary)"),
+                "pgsql" => format!(r#"cast(subject_id as text) collate "C" = cast({id} as text)"#),
+                "sqlsrv" => {
+                    format!("cast(subject_id as nvarchar(max)) = cast({id} as nvarchar(20))")
+                }
+                _ => format!("cast(subject_id as text) collate binary = cast({id} as text)"),
+            };
             let mut matching = self
                 .connection
-                .table(self.table)
+                .table(format!("{} as related_activity", self.table))
                 .where_exact_text("log_name", &reference.log)
                 .where_exact_text("subject_type", &reference.kind)
                 .where_exact_text("event", &reference.event)
-                .where_not_null("subject_id")
+                .where_raw(&same_id, vec![])
                 .select(["subject_id"]);
             query = if exists {
-                query.where_in_sub("id", &mut matching)?
+                query.where_exists(&mut matching)?
             } else {
-                query.where_not_in_sub("id", &mut matching)?
+                query.where_not_exists(&mut matching)?
             };
         }
         if let Some((kind_column, id_column, kind, ids)) = group {

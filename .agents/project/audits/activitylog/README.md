@@ -1,5 +1,15 @@
 # Activitylog 操作审计扩展
 
+## 2026-12-21 带表前缀的审计迁移 {#prefixed-morphs}
+
+基于 `a51ee14d3` 的[后台登录回归](../admin.md#socialite-cycle)。两个独立宿主使用同一个临时 PostgreSQL 数据库、不同表前缀。第二个宿主执行正式迁移时固定索引名 `subject` 冲突，`causer` 同样不受表前缀保护。显式索引名现在取当前 Blueprint 的表前缀加原名，保留原列、顺序、迁移标识和无前缀名称。对已执行的库没有重写或删表操作。新装和重复迁移走同一包注册清单。
+
+同批 `act290pgsql.log`（101）暴露后台风险日志的关联筛选错误。以前对数值主键和自定义文本键直接做 IN 子查询，PostgreSQL 无法匹配两种类型。该测试中断后未回滚，后一用例看到零次待执行迁移。改用相关 EXISTS / NOT EXISTS，框架语法层引用原行编号，按十进制文本精确匹配，日志、事件、类型及游标仍使用查询绑定。在原有分页断言上增加默认整数和文本键两次往返，文本键加入 `02`、`2a` 及超长编号，不能错认活动 2 或触发转换溢出。保留 `latest_per_subject` 分组和非法编号断言。
+
+- 守卫 `admin-forum-final`，同一隔离源码。分别使用 `python3 -B scripts/fixtures/postgres_acceptance.py -- env ACTIVITYLOG_TEST_DRIVER=pgsql` 和 `python3 -B scripts/fixtures/mysql_acceptance.py -- env ACTIVITYLOG_TEST_DRIVER=mysql` 前缀执行 `cargo test --locked -p openrust-activitylog --test activitylog --test preparation -- --test-threads=1`，各 15 项通过，后一用例迁移重新执行 1 次。SQLite 运行 `cargo test --locked -p openrust-activitylog -- --test-threads=1` 全包 29 项。日志 `act290b{pgsql,mysql,sqlite}.log` 均为 0。
+- 通过上述守卫和各库隔离夹具运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- security_events_keep_originals_and_require_a_response_grant --exact --nocapture`。SQLite、PostgreSQL、MySQL 各 1 项，`risk290{,postgres,mysql}.log` 退出 0。每库两个独立站点复用迁移结果，Chromium 验证处置权限、按状态筛选、重复提交 409、确认与解决各留一条，原审计内容不变。
+- 未验证 SQL Server、生产规模查询计划和既有库改名，不据此认定整个 Activitylog 适配项完成。
+
 ## 2026-12-20 默认数值主键的审计检索 {#numeric-actor}
 
 基于 `1d1e08e3b`，macOS ARM 隔离源码。真实后台最近登录链接在 PostgreSQL 18.7 返回 500，数据库报告 `collations are not supported by type bigint`。默认迁移的 `causer_id` 和 `subject_id` 为数值；原夹具每次都改为字符串，未覆盖默认列。按 [PostgreSQL 排序规则](https://www.postgresql.org/docs/18/collation.html) 与 [上游迁移说明](https://spatie.be/docs/laravel-activitylog/v4/installation-and-setup)，仅 PostgreSQL 的这两个键用文本投影做精确比较，规范整数另保留原列等值条件。未变更迁移和公开接口。

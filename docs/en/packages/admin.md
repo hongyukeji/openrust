@@ -99,6 +99,8 @@ The panel appears only when `GET /session` returns `host_methods.two_factor` for
 
 Use the provider URL as returned, including `from_admin=1`. This marks the initiating session for auditing only. With Activitylog, a successful callback with Admin access records `admin.api.login` with action `socialite` and the redirect status. A provider identity alone grants no Admin access. For an Admin-only host, set `fortify.redirects.login` to `/admin`; this changes the destination for all host sign-ins.
 
+If you remove a provider from `user.socialite.providers` after the redirect, a matching callback received while that provider is disabled is rejected and consumes the pending sign-in. Once you restore the provider, start again from the login page. Existing accounts and bindings are retained. Admin still checks current permissions.
+
 ## Roles and menus {#roles}
 
 Open **User management** (`/admin/roles?tab=members`) in the role menu group. Search by name or user ID and select **Edit** to add or remove individual roles. The directory lists application users other than yourself, including users without admin roles. It shows only roles you can assign. An empty role list does not rule out other permissions.

@@ -546,7 +546,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 ## Admin OAuth
 
-沿用文章预览的 `ADMIN_PLAYWRIGHT_TEST`，通过 `./scripts/check --workflow admin-oauth --source target/tmp/admin-oauth/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_socialite` 运行。仅在临时 Fortify 宿主加入后台 Provider 和测试依赖，使用本地 OAuth 协议服务和 Chromium 检查不同授权与关闭注册后的身份关联。
+沿用文章预览的 `ADMIN_PLAYWRIGHT_TEST`，通过 `./scripts/check --workflow admin-oauth --source target/tmp/admin-oauth/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_socialite` 运行。仅在临时 Fortify 宿主加入后台 Provider 和测试依赖，使用本地 OAuth 协议服务和 Chromium 检查不同授权与关闭注册后的身份关联。独立的第二个宿主验证提供方停用时拒绝回调、恢复后拒绝旧回调、重新登录复用绑定与撤权。默认使用 SQLite。将命令中的 `cargo +1.99.0` 分别替换为 `python3 -B scripts/fixtures/mysql_acceptance.py -- cargo +1.99.0` 和 `python3 -B scripts/fixtures/postgres_acceptance.py -- cargo +1.99.0` 可在两种隔离数据库上复验。
 
 ## Admin 布局
 

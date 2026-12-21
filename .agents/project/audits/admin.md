@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 第三方登录回调与撤权 {#socialite-cycle}
+
+ADM-ADAPTER.03，基于 `a51ee14d3` 与本批差异。macOS，守卫 `admin-forum-final`，`--source target/tmp/admin-relations/host143 --disposable`，日志在候选上一级。对照固定版[认证入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[Socialite](https://laravel.com/php/docs/socialite) 和 [OAuth 安全实践](https://www.rfc-editor.org/rfc/rfc9700.html)。后台复用宿主和既有一次性凭据存储，保留登录方式和角色权限的独立判断。
+
+- `social290b.log` 中提供方在授权跳转后停用，回调 404，恢复后携带回调前的 Cookie 再次请求，`me` 原本错误返回 200。Fortify 现在先核对提供方与会话中的授权流程，原子消费匹配记录后再决定是否可交换令牌。停用时不请求上游。未在停用期间返回的流程仍受原有效期约束。
+- 设置 `ADMIN_PLAYWRIGHT_TEST`，执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_socialite -- admin_oauth --exact --nocapture`。分别直接执行或在 Cargo 前加 `python3 -B scripts/fixtures/mysql_acceptance.py --`、`python3 -B scripts/fixtures/postgres_acceptance.py --`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 2 个独立 HTTP 宿主场景通过，外层各 1 项，`social290i{sqlite,mysql,postgres}.log` 均退出 0。
+- Chromium 核对未获准、获准、后台登录审计与不同会话标识。关闭注册不创建陌生账号。独立宿主清空 `user.socialite.providers` 后入口消失，直接发起和匹配回调均 404。恢复配置并重放原请求，返回登录页，`me` 为 401。重新登录后为 200，仅 1 个用户、1 个绑定。停权 403，取消停权后 200。站点登录和失败流程未冒记后台登录。两个宿主使用独立限流桶，未调高阈值。
+- MySQL 按 JSON 原类型读取审计属性。分开核对浏览器输出和 Rust 测试结果。PostgreSQL 通过真实包迁移定位并修复[索引冲突](activitylog/README.md#prefixed-morphs)，`social290hpostgres.log` 原退出 101，修复后两个前缀各执行一次、重跑零次。
+- `cargo test --locked -p openrust-fortify --features socialite --test starter_ui -- socialite:: --test-threads=1` 通过 7 项，独立 `--no-default-features` 检查、Socialite 严格 Clippy、验收 crate 格式与严格 Clippy、工作区 `--final-checks` 退出 0。关联筛选修复后再次运行三库双宿主及严格检查，`social290j{postgres,mysql,sqlite}.log`、`nested-merged290b.log`、`strict290b.log` 退出 0。`docs290.log` 三语检查、VitePress 构建、根路径和 `/docs/` 各 7,287 个章节链接及 390 / 1440 宽度五篇模块页面通过。
+- 这里的恢复指宿主提供方恢复。后台依赖关系、整体停用与原位重装另见[认证宿主](#fortify-cycle)。采用本地 OAuth 协议端点，未调用真实 Google、GitHub，未验证真实供应商凭据或跨地域登录。
+
 ## 2026-12-21 R6 宿主认证与通行密钥完整往返 {#fortify-cycle}
 
 基于 `ba775e811` 与本批差异，macOS，守卫 `admin-forum-final`，`--source target/tmp/admin-relations/host143 --disposable`，日志在候选上一级。对照固定版[认证与授权边界](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)与 [Fortify 的功能选择](https://laravel.com/php/docs/fortify)。复用默认应用 Guard、宿主 Provider、配置和已有 WebAuthn 夹具。两项按实际入口区分包已编译、宿主已接管及策略允许。没有新增密码或身份实现。
@@ -3375,7 +3386,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | --- | --- | --- | --- |
 | ADM-ADAPTER.01 | fortify 后台接入 | 功能通过 | [Fortify 接管、双因素和停用重装](#fortify-cycle)。 |
 | ADM-ADAPTER.02 | passkeys 后台接入 | 功能通过 | [通行密钥开关、注册与撤权](#fortify-cycle)。 |
-| ADM-ADAPTER.03 | socialite 后台接入 | 待验 | 待验 D＋X L01、P03、S03、M01、查看认证方式、管理设备与通行密钥、检查第三方登录回调。接管宿主登录后无备用密码旁路 |
+| ADM-ADAPTER.03 | socialite 后台接入 | 功能通过 | [第三方登录停用回调与恢复](#socialite-cycle)。 |
 | ADM-ADAPTER.04 | oidc 后台接入 | 待验 | 待验 D＋X L01、P03、S03、M01、查看认证方式、管理设备与通行密钥、检查第三方登录回调。接管宿主登录后无备用密码旁路 |
 | ADM-ADAPTER.05 | sanctum 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |
 | ADM-ADAPTER.06 | passport 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |

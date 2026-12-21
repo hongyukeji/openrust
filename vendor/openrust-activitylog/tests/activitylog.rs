@@ -1332,10 +1332,16 @@ async fn buffered_model_events_wait_for_commit_and_discard_rolled_back_savepoint
 
 #[tokio::test]
 async fn references_filter_the_original_log_before_cursor_and_page_limits() {
-    let f = Fixture::new().await;
+    for text_ids in [true, false] {
+        references_by_key_type(text_ids).await;
+    }
+}
+
+async fn references_by_key_type(text_ids: bool) {
+    let f = Fixture::migrated(text_ids).await;
     let repo = logger(f.connection.clone());
     for _ in 0..3 {
-        repo.log(activity("A")).await.unwrap();
+        repo.log(activity("42")).await.unwrap();
     }
     for (log, event, kind, key) in [
         ("other", "resolved", "original", "2"),
@@ -1346,13 +1352,24 @@ async fn references_filter_the_original_log_before_cursor_and_page_limits() {
         ("accounts", "resolved", "original", "1"),
     ] {
         repo.log(
-            activity("A")
+            activity("42")
                 .use_log(log)
                 .event(event)
                 .performed_on(Subject::new(kind, key).unwrap()),
         )
         .await
         .unwrap();
+    }
+    if text_ids {
+        for key in ["02", "2a", "9223372036854775808123"] {
+            repo.log(
+                activity("A")
+                    .event("resolved")
+                    .performed_on(Subject::new("original", key).unwrap()),
+            )
+            .await
+            .unwrap();
+        }
     }
     let query = repo.query().in_log("accounts").for_event("updated");
     for (exists, cursor, expected) in [(true, 4, 3), (true, 3, 1), (false, 4, 2)] {

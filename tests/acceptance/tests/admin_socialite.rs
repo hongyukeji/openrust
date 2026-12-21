@@ -37,9 +37,30 @@ openrust-admin = { path = "../openrust-admin", default-features = false, feature
     drop(test);
     // 动态增加的三个 dev-dependencies 只更新临时副本的锁文件，运行前确认发现了目标。
     let mut cmd = cargo();
+    match (
+        std::env::var_os("REQUIRE_MYSQL"),
+        std::env::var_os("REQUIRE_POSTGRES"),
+    ) {
+        (Some(_), None) => {
+            cmd.env("USER_KIT_DATABASE", "mysql").env(
+                "USER_KIT_DATABASE_URL",
+                std::env::var_os("TEST_MYSQL_URL").unwrap(),
+            );
+        }
+        (None, Some(_)) => {
+            cmd.env("USER_KIT_DATABASE", "pgsql").env(
+                "USER_KIT_DATABASE_URL",
+                std::env::var_os("TEST_POSTGRES_URL").unwrap(),
+            );
+        }
+        (None, None) => {
+            cmd.env("USER_KIT_DATABASE", "sqlite")
+                .env_remove("USER_KIT_DATABASE_URL");
+        }
+        _ => panic!("一次只能使用一种隔离数据库"),
+    }
     cmd.current_dir(&root)
         .env("ADMIN_CHECK", root.join("tests/admin/socialite.mjs"))
-        .env("USER_KIT_DATABASE", "sqlite")
         .args([
             "test",
             "--offline",
@@ -50,13 +71,16 @@ openrust-admin = { path = "../openrust-admin", default-features = false, feature
             "--test",
             "starter_ui",
             "--",
-            "--exact",
             "socialite::admin_browser_socialite",
+            "--test-threads=1",
             "--nocapture",
         ]);
     let log = tmp.path().join("report");
     assert!(run(cmd.stdout(fs::File::create_new(&log).unwrap()), 600).success());
     let result = fs::read_to_string(log).unwrap();
     println!("{result}");
-    assert!(result.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"));
+    for case in ["admin_browser_socialite", "admin_browser_socialite_cycle"] {
+        assert!(result.contains(&format!("test socialite::{case} ... ok")));
+    }
+    assert!(result.contains("test result: ok. 2 passed; 0 failed; 0 ignored;"));
 }
