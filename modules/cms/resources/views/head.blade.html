@@ -38,6 +38,10 @@ article{padding:1.4rem 0;border-top:1px solid var(--line)}
 .cms-placement img{display:block;max-width:100%;height:auto}
 .cms-placement button{cursor:pointer;background:var(--card);color:var(--ink);border:1px solid var(--line);min-height:44px;padding:.45rem .9rem;margin:0 .25rem .5rem 0;border-radius:.3rem;font:inherit}
 .cms-placement button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.visitor-form label{display:block;margin:1rem 0}
+.visitor-form textarea,.visitor-form button{font:inherit;padding:.5rem .75rem;border:1px solid var(--muted);border-radius:.3rem}
+.visitor-form textarea{color:inherit;background:var(--card);display:block;width:100%;resize:vertical}
+.visitor-form button{background:var(--ink);color:var(--paper);cursor:pointer;padding-inline:1.75rem}
 </style>
 @if ($studio)
     @include('cms::themes.studio')

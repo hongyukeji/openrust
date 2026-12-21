@@ -1,11 +1,9 @@
 //! 派发记录只保存在团队表。两个视角分别限定派发人和当前负责人，不查询私人待办。
-use super::{active_members, page_number};
+use super::page_number;
+use crate::organization::active_colleagues as candidates;
 use crate::role_api::{actor_id, begin_access_change, id};
 use openrust::{
-    database::{
-        Transaction,
-        query::{Builder, Values},
-    },
+    database::{Transaction, query::Values},
     http::{ApiResult, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
     notifications::{Notifiable, Notification, NotificationResult, messages::DatabaseMessage},
     routing::Router,
@@ -67,11 +65,6 @@ fn invalid() -> HttpError {
 }
 
 // 用当前任职而不是账号角色名称决定部门边界。只向派发人列出可接收任务的同事。
-fn candidates(actor: i64) -> Result<Builder<'static>, HttpError> {
-    let users = active_members()?.r#where("id", "<>", actor);
-    crate::organization::same_department(users, "id", &json!(actor))
-}
-
 fn members(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let actor = actor_id(request).await?;

@@ -15,7 +15,13 @@ pub(crate) fn api(route: &mut Router) {
 }
 
 pub(crate) fn web(route: &mut Router) {
+    use crate::http::controllers::forms;
     use crate::http::controllers::site;
+    route.get("/cms/forms/{form}", forms::show).name("cms.form");
+    route
+        .post("/cms/forms/{form}", forms::store)
+        .middleware(Throttle::per_minute(10).bucket("cms.forms.submit"))
+        .name("cms.form.submit");
     route.get("/cms", site::index).name("cms.index");
     route
         .get("/cms/sections/{section}", site::index)

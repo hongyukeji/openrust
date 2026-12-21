@@ -293,6 +293,31 @@ Add `{"block_kind":"placement","block_input":"hero"}` to the same author's page 
 
 Each placement takes up to ten banners in editor order. The start is inclusive and the end exclusive, to the second. Disabling a placement or ending its interval also blocks new requests to the image endpoint. CMS serves a resized PNG. An empty placement is hidden. One banner is a link. Multiple banners support arrow keys and playback controls. Focus and hover pause playback. Reduced motion starts paused. Without JavaScript, all active links remain readable.
 
+## Collect messages, inquiries and registrations {#forms}
+
+Run `./artisan module:migrate Cms --force` and enable `CMS_WEB=true`. Create a dedicated model with a required text field named `note`. In Visitor forms, select this model and choose Message. Alternatively send the following to `POST /cms-forms` with an authorized Admin session, replacing 8 with your model ID.
+
+```json
+{
+  "title": "Feedback",
+  "model_id": 8,
+  "kind": "message",
+  "visible": true
+}
+```
+
+Open `/cms/forms/{id}` using the returned form ID. The page posts to the same URL with the session CSRF token, form revision, receipt token and `answers[note]`. Use HTTPS and keep the page out of shared caches. Each form accepts a receipt token once. The submission route is limited to ten requests per minute. The receipt does not echo answers. Enable only fields intended for visitors.
+
+| Purpose | Settings and behavior |
+|---|---|
+| `message`, `custom` | Each save with submissions enabled snapshots the field labels, types, limits and conditional requirements. To publish an edited model, save the open form again. Previous submissions retain their own definitions. |
+| `inquiry` | Set `product_id` to your own published product. The server checks the source again on submission. Withdrawal stops new inquiries. |
+| `signup` | Set a positive `capacity` and a UTC `deadline` such as `2027-03-01T00:00:00Z`. The form closes when full or at the deadline. Increasing capacity preserves all registrations. |
+
+The purpose cannot change. A stale revision or duplicate receipt returns 409. Reload before editing a stale form. After a network interruption, avoid generating a fresh submission until you have checked whether the first one arrived. Receipt protection covers a replay of the same submission, not separate registrations by the same person.
+
+Grant operators the appropriate `cms.form.*` and `cms.submission.*` abilities. The inbox list omits answers. Open a record to read it or request `GET /cms-submissions/{id}?blocks=1`. Only the owner can assign an inquiry. Choose an active colleague in the same department with inbox access. The assignment and private notification are committed together. If the notification fails, retry the assignment on the saved record. A colleague who leaves the department loses access.
+
 ## Switch site themes {#themes}
 
 After migrating the module and [enabling public pages](#site), open **Site theme**, choose **Switch theme** and select Journal or Studio. Journal uses a single-column news list. Studio uses a responsive grid. The theme also applies to pages and articles.

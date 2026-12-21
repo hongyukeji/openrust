@@ -150,13 +150,17 @@ async fn canonical_addresses_follow_approved_snapshots_and_never_redirect_throug
     assert!(schema.has_table("cms_page_blocks").await.unwrap());
     assert!(schema.has_table("cms_placements").await.unwrap());
     assert!(schema.has_table("cms_banners").await.unwrap());
+    assert!(schema.has_table("cms_forms").await.unwrap());
+    assert!(schema.has_table("cms_submissions").await.unwrap());
     assert!(schema.has_table("cms_entry_paths").await.unwrap());
-    app.artisan(["migrate:rollback", "--step=7", "--force"])
+    app.artisan(["migrate:rollback", "--step=9", "--force"])
         .await
         .assert_successful();
     assert!(!schema.has_table("cms_page_blocks").await.unwrap());
     assert!(!schema.has_table("cms_placements").await.unwrap());
     assert!(!schema.has_table("cms_banners").await.unwrap());
+    assert!(!schema.has_table("cms_forms").await.unwrap());
+    assert!(!schema.has_table("cms_submissions").await.unwrap());
     assert!(!schema.has_table("cms_entry_paths").await.unwrap());
     assert!(!schema.has_column("cms_entries", "url_slug").await.unwrap());
     app.artisan(["migrate", "--force"])
@@ -166,6 +170,8 @@ async fn canonical_addresses_follow_approved_snapshots_and_never_redirect_throug
     assert!(schema.has_table("cms_page_blocks").await.unwrap());
     assert!(schema.has_table("cms_placements").await.unwrap());
     assert!(schema.has_table("cms_banners").await.unwrap());
+    assert!(schema.has_table("cms_forms").await.unwrap());
+    assert!(schema.has_table("cms_submissions").await.unwrap());
     assert!(schema.has_table("cms_entry_paths").await.unwrap());
     assert!(schema.has_column("cms_entries", "url_slug").await.unwrap());
     app.get(&default).await.unwrap().assert_status(404);

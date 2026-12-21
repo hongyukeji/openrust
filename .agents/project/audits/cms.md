@@ -43,10 +43,10 @@
 | CMS-07.02 | 轮播图 | 功能通过 | [键盘轮播和无脚本阅读](#placements)。 |
 | CMS-07.03 | 广告位 | 功能通过 | [独立位置与账号隔离](#placements)。 |
 | CMS-07.04 | 定时投放 | 功能通过 | [投放时段和双实例](#placements)。 |
-| CMS-08.01 | 在线留言 | 待验 | 拒重复和超频提交，陌生账号不可读，需补正常与失败实测。 |
-| CMS-08.02 | 咨询 | 待验 | 拒伪造来源，通知失败重试不丢单，需补正常与失败实测。 |
-| CMS-08.03 | 报名 | 待验 | 截止后拒收，并发最后一席不能超额，需补正常与失败实测。 |
-| CMS-08.04 | 自定义表单 | 待验 | 拒未知键、旧定义和非法值，需补正常与失败实测。 |
+| CMS-08.01 | 在线留言 | 功能通过 | [留言回执、限流和收件授权](#forms)。 |
+| CMS-08.02 | 咨询 | 功能通过 | [咨询来源、分派、通知失败恢复](#forms)。 |
+| CMS-08.03 | 报名 | 功能通过 | [截止和双实例名额竞争](#forms)。 |
+| CMS-08.04 | 自定义表单 | 功能通过 | [定义快照和联动验证](#forms)。 |
 | CMS-09.01 | Blade 模板 | 功能通过 | [前台实测](#site)通过开发者模板渲染已审核内容，脚本和 Blade 表达式均作文本。 |
 | CMS-09.02 | 主题切换 | 功能通过 | [两套主题双向选择、版本、权限、视图失败和浏览器](#themes)。 |
 | CMS-09.03 | 模板覆盖 | 功能通过 | [前台实测](#site)覆盖单页、保留其余视图、停用重装及移除覆盖后回落。 |
@@ -279,3 +279,14 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - CMS-07.04。两个独立应用实例共享临时库，分别运行 `schedule:run`，在起点前 60 秒、起点、结束前 1 秒和终点读取，网页及公开 API 显示次数均为 0、1、1、0。核对后台时段和第一实例图片响应 404、200、200、404。未模拟多主机时钟偏差或独立进程同时请求。投放时间按请求计算，不推送刷新已打开的页面。
 - 初测 `cms287c.log` 发现模板不支持计数表达式及测试错误假设空区块仍有数组。改在渲染时判定多图，明确断言空结果省略字段。复跑 `cargo test --locked -p module-cms --features openrust-admin/ui --test sections -- --test-threads=1 --nocapture` 及去掉 UI 各通过 32 项。设置 `ADMIN_PLAYWRIGHT_MODULE` 后单跑 UI 组合的 `--ignored` 全部 4 项通过。见 `cms287{d,e,g}.log`。按[网址夹具](#seo)分别用 MySQL 8.4.13、PostgreSQL 18.7 临时库，在上述 UI 命令逐次加 `--exact` 和 `delivery::placement_scope_media_and_unsafe_destinations`、`delivery::delivery_window_is_half_open_across_two_instances`、`urls::canonical_addresses_follow_approved_snapshots_and_never_redirect_through_an_alias`、`delivery::browser_uses_keyboard_and_respects_reduced_motion`（最后一项加 `--ignored`）。每项独占空库，见 `cms287f{mysql,postgres}{0,1,2,3}.log`。均退出 0。
 - 守卫 `--final-checks` 及独立清单格式、29 个目标严格 Clippy 退出 0，见 `strict287.log`、`nested-merged287.log`。三语内容、站点构建和桌面、移动浏览器通过，根路径和 `/docs/` 各 7,284 条章节链接，三语五个模块页面 390/1440 通过，保留大分块提示，见 `docs287.log`。未验证完整宿主打包、广告位后台表单的逐控件操作、不同主题下投放及移动真机。
+
+## 2026-12-21 访客表单、收件与客服 {#forms}
+
+`58afe5fd5` 与本批差异，macOS，守卫 `admin-forum-final`，候选 `target/tmp/admin-relations/host143`，日志在上一级。[方案和来源](../plans/cms.md#forms)。新增 `cms_forms`、`cms_submissions`，共 27 个 CMS 迁移、14 张表。空库迁移两次，回退末九项确认表移除，重新迁移。
+
+- CMS-08.01。匿名访客持会话和 CSRF 令牌提交，一次 201，原回执重复九次为 409，第十一次新请求 429，库中一条。列表不投影答案，匿名详情 401、其他账号 404。浏览器 390 和 1440 宽度从公开页读取必填和长度，实际提交表单并读到不含答案的回执，所有者在详情分别读回。
+- CMS-08.04。先改模型的字段名并新增必填字段，未保存表单前原规则仍可提交。重新保存后旧修订 409，新规则拒绝缺少新增值。拒绝超长、数组、未知字段、缺必填、非整数及缺联动字段。旧单保留原标签和回答。关闭后 GET、POST 404。表单带会话，缓存头为 `no-store, private`，首轮修正仅预期 `no-store` 的断言。提交回执只用于同一请求重放保护，不按身份去重。
+- CMS-08.03。两个 TestApp 实例连接同一隔离库，用 `tokio::join!` 同时争一席，状态集合为 201、409，总数 1。满员页面 410，扩容后显示剩余 1。时钟推进到截止秒，页面 410，提交 409。非正名额 422。未压测大批量并发。
+- CMS-08.02。未发布产品和伪造产品号均拒绝，公开产品可咨询，撤下后新读写均拒绝。跨部门分派 403，同部门暂时改名独占测试库的站内信表模拟失败，返回 500，原单可读、接收者无权。恢复表后原版本重试成功，再重放 409。仅一条 `cms.inquiry` 且无答案，调离部门后详情 404。后台团队派发与 CMS 共用 `openrust_admin::organization::active_colleagues`，最终读取仍校验后台能力与当前部门。
+- `cargo test --locked -p module-cms --features openrust-admin/ui --test sections -- --test-threads=1 --nocapture` 与关闭 UI 分别通过 36 项，设置 `ADMIN_PLAYWRIGHT_MODULE` 后 UI 组合另跑 `--ignored` 的 5 项。按[网址夹具](#seo)，MySQL 8.4.13 与 PostgreSQL 18.7 各六个独占临时库，分别追加 `--exact` 执行 `forms::published_definition_and_inbox_follow_separate_revisions`、`forms::message_replay_and_rate_limit_preserve_one_receipt`、`forms::last_place_is_serialized_and_deadline_is_exclusive`、`forms::inquiries_bind_products_and_retry_assignment_without_losing_private_answers`、`urls::canonical_addresses_follow_approved_snapshots_and_never_redirect_through_an_alias`、`forms::browser_submits_the_public_form`（加 `--ignored`）。见 `cms288{d,e,g}.log`、`cms288f{mysql,postgres}{0..5}.log`。未验独立多主机、外部邮件、所有后台表单控件和真机。CMS 独立功能 50/50，不替代横向检查与 R7。
+- 回归与交付检查均退出 0。守卫下 `cargo test --locked -p openrust-admin --no-default-features --features ui --test session -- team_tasks_enforce_live_scope_revision_and_private_ownership --test-threads=1 --nocapture` 实际执行 1 项（`team288.log`）。`--final-checks` 全仓格式与严格 Clippy，独立验收清单格式和 29 个目标严格 Clippy（`strict288.log`、`nested-merged288.log`）。三语 VitePress 分别构建根路径和 `/docs/`，各核验 7,287 个链接，并在 390、1440 宽度检查每种语言的五个模块章节（`docs288.log`）。

@@ -236,7 +236,11 @@
     "prev_slide": "上一张",
     "next_slide": "下一张",
     "pause": "暂停",
-    "play": "播放"
+    "play": "播放",
+    "send": "提交",
+    "received": "已收到你的提交，谢谢。",
+    "seats": "剩余名额",
+    "until": "截止时间"
   },
   "header": {
     "label": "页头导航",
@@ -317,6 +321,59 @@
       "image_id": "请选择已授权的图片。",
       "starts_at": "请使用 UTC 时间，例如 2026-01-01T00:00:00Z。",
       "ends_at": "结束时间须采用 UTC 并晚于开始时间。"
+    }
+  },
+  "forms": {
+    "label": "访客表单",
+    "fields": {
+      "id": "ID",
+      "title": "表单名称",
+      "revision": "版本",
+      "model_id": "内容模型",
+      "kind": "用途",
+      "visible": "开放提交",
+      "capacity": "报名名额",
+      "deadline": "报名截止 UTC",
+      "product_id": "产品编号"
+    },
+    "options": {
+      "kind": {
+        "message": "在线留言",
+        "custom": "自定义",
+        "signup": "报名",
+        "inquiry": "产品咨询"
+      }
+    },
+    "errors": {
+      "empty": "请选择已添加字段的内容模型。",
+      "immutable": "用途创建后不可更改。",
+      "limit": "名额须为正数，不能少于已报名人数。",
+      "deadline": "请填写 UTC 截止时间，例如 2027-01-01T00:00:00Z。",
+      "signup": "只有报名表可以设置名额和截止时间。",
+      "product": "请选择自己已发布的产品。"
+    }
+  },
+  "submissions": {
+    "label": "表单收件箱",
+    "fields": {
+      "id": "ID",
+      "title": "表单名称",
+      "kind": "用途",
+      "form_id": "表单编号",
+      "form_revision": "提交版本",
+      "submitted_at": "提交时间",
+      "revision": "版本",
+      "product_id": "产品编号",
+      "assignee_id": "负责人编号"
+    },
+    "actions": {
+      "assign": {
+        "label": "分派咨询",
+        "fields": {
+          "assignee_id": "同部门客服编号"
+        },
+        "confirmation": "向该同事发送站内信并分派这条咨询？"
+      }
     }
   }
 }

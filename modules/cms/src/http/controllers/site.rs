@@ -13,7 +13,7 @@ fn number(text: &str) -> Result<i64, HttpError> {
         .ok_or(HttpError::NotFound)
 }
 
-async fn render(
+pub(super) async fn render(
     request: &mut Request,
     name: &'static str,
     mut data: Value,

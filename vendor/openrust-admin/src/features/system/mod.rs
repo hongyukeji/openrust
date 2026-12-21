@@ -39,7 +39,7 @@ fn page_number(request: &Request) -> Result<u64, HttpError> {
 }
 
 // 团队待办和公告共用准入条件。多角色、多任职只计一个账号。
-fn active_members() -> Result<Builder<'static>, HttpError> {
+pub(super) fn active_members() -> Result<Builder<'static>, HttpError> {
     let mut accessible = Db::table("admin_role_users")?
         .join_columns(
             "admin_role_permissions",

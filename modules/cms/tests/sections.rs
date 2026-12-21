@@ -134,6 +134,8 @@ async fn resources_are_installed_once_and_private() {
         assert!(paths[&format!("/cms-{area}/reorder")]["post"].is_object());
     }
     for resource in [
+        "cms-forms",
+        "cms-submissions",
         "cms-placements",
         "cms-header",
         "cms-footer",
@@ -1596,3 +1598,6 @@ async fn navigation_is_area_scoped_and_prunes_branches_when_publication_ends() {
 
 #[path = "sections/delivery.rs"]
 mod delivery;
+
+#[path = "sections/forms.rs"]
+mod forms;

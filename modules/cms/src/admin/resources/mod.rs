@@ -17,3 +17,6 @@ openrust_admin::register_resource!(themes::Themes);
 mod placements;
 pub(crate) use placements::Placements;
 openrust_admin::register_resource!(Placements);
+mod forms;
+openrust_admin::register_resource!(forms::Forms);
+openrust_admin::register_resource!(forms::Submissions);

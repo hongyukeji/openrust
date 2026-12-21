@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+    @include('cms::head')
+    <title>{{ $title }}</title>
+</head>
+<body>
+@include('cms::header')
+<main class="reading">
+    <h1>{{ $title }}</h1>
+    @if ($signup)
+        <p>{{ $seats }} {{ $remaining }} · {{ $until }} <time>{{ $deadline }}</time></p>
+    @endif
+    <form class="visitor-form" method="post" action="{{ request()->getBaseUrl() }}{{ route('cms.form.submit', ['form' => $form_id], false) }}">
+        @csrf
+        @if ($product)
+            <p><a href="{{ request()->getBaseUrl() }}{{ route('cms.article', ['entry' => $product_id], false) }}">{{ $product }}</a></p>
+            <input type="hidden" name="product_id" value="{{ $product_id }}">
+        @endif
+        <input type="hidden" name="revision" value="{{ $revision }}">
+        <input type="hidden" name="token" value="{{ $token }}">
+        @foreach ($fields as $field)
+            <label>
+                {{ $field['label'] }}
+                @if ($field['is_required'])
+                    <span aria-hidden="true">*</span>
+                @endif
+                <textarea rows="3" name="answers[{{ $field['handle'] }}]" @if ($field['is_required']) required @endif @if ($field['max_length']) maxlength="{{ $field['max_length'] }}" @endif></textarea>
+            </label>
+        @endforeach
+        <button type="submit">{{ $send }}</button>
+    </form>
+</main>
+@include('cms::footer')
+</body>
+</html>

@@ -163,7 +163,7 @@ OpenRust Framework
 | CMS-05 页面搭建 | P2，联验 04、09、14 | `admin/resources/entries、services/composition` | 复用区块到两个单页，拖拽及键盘排序，保存后重开，预览与发布页核对身份、顺序和内容。 | 非法块和越权引用定位到行，拒绝循环嵌套与超限提交，不改原序。 |
 | CMS-06 导航管理 | P1，联验 02、04 | `admin/resources/navigation、resources/views` | 配置多级导航，分别渲染页头、页脚，排序、发布及隐藏后检查桌面和移动端。 | 拒循环、危险地址和越权编辑，目标下线或模块停用后链接不可越权显示。 |
 | CMS-07 广告管理 | P2，联验 05、11 | `admin/resources/placements、services/delivery` | 建广告位并投放 Banner、轮播图，验证排序、起止时刻、替换、撤销与多副本缓存。 | 拒非法时段、危险跳转、未授权素材和越权修改，过期与未开始均不展示。 |
-| CMS-08 表单管理 | P2，联验 01、14 | `admin/resources/forms、http/submissions` | 分别提交留言、咨询、报名和自定义表单。核对动态验证、回执、持久化、后台按权查看与通知。 | 拒伪造字段、过期定义、重复提交和超频。验证隐私脱敏、跨账号拒读与通知失败恢复。 |
+| CMS-08 表单管理 | P2，联验 01、14 | `admin/resources/forms、http/controllers/forms、services/forms` | 分别提交留言、咨询、报名和自定义表单。核对动态验证、回执、持久化、后台按权查看与通知。 | 拒伪造字段、过期定义、重复提交和超频。验证隐私脱敏、跨账号拒读与通知失败恢复。 |
 | CMS-09 模板管理 | P1/P2，联验 00 | `providers、resources/views、services/themes` | Blade 列表、详情、单页，应用覆盖模块视图，启用第二主题后切回，验证视图缓存和发布资源。 | 拒未注册主题、模板路径穿越、数据库提交的可执行内容与越权切换，失败仍使用先前有效主题。 |
 | CMS-10 SEO | P1，联验 02、04、11 | `services/urls、http/sitemap` | 保存自定义 URL 与元信息，查看页面源码和 Sitemap，改址后旧地址 301 到新地址，核对缓存和语言。 | 拒冲突、重定向环、外站目标与无权变更，草稿、撤稿及预览地址不进入站点地图。 |
 | CMS-11 内容工作流 | P1，联验 01、00 | `services/publication、providers、database/migrations` | 作者存草稿并提审，审核人拒绝、再审、定时发布、撤回和版本恢复。核对修订快照、审计、定时器、Worker 和真实公开读取。 | 拒越权、旧修订和重复执行，杀进程重启、双副本争用、通知重试不能重复发布或通知。 |
@@ -203,9 +203,9 @@ OpenRust Framework
 | CMS-07.02 | 轮播图 | P2 | 07.01 | 05 09 11 12 13 | `views/carousel` | 运营排序三张图，访客键盘切换、暂停和窄屏查看。无效项不展示，单项可读。 |
 | CMS-07.03 | 广告位 | P2 | 05.01 | 05 09 11 12 13 | `admin/resources/placements` | 运营创建不同位置并绑定页面，核对各自素材和无素材状态。拒重复标识和跨站修改。 |
 | CMS-07.04 | 定时投放 | P2 | 07.03 11.03 | 05 09 11 12 13 | `services/delivery` | 运营设定起止时间，前后台跨边界读回，双副本重复调度不重复投放。拒反向时段。 |
-| CMS-08.01 | 在线留言 | P2 | 08.04 | 01 03 04 11 12 14 | `http/submissions` | 访客留言，客服在获准收件箱查回。拒重复和超频提交，陌生账号不可读。 |
-| CMS-08.02 | 咨询 | P2 | 08.04 | 01 03 04 11 12 14 | `http/submissions` | 访客带产品来源咨询，客服分派与通知可追踪。拒伪造来源，通知失败重试不丢单。 |
-| CMS-08.03 | 报名 | P2 | 08.04 | 01 03 04 11 12 14 | `http/submissions` | 访客提交报名表，授权人员核对名额和结果。截止后拒收，并发最后一席不能超额。 |
+| CMS-08.01 | 在线留言 | P2 | 08.04 | 01 03 04 11 12 14 | `http/controllers/forms、services/forms` | 访客留言，客服在获准收件箱查回。拒重复和超频提交，陌生账号不可读。 |
+| CMS-08.02 | 咨询 | P2 | 08.04 | 01 03 04 11 12 14 | `http/controllers/forms、services/forms` | 访客带产品来源咨询，客服分派与通知可追踪。拒伪造来源，通知失败重试不丢单。 |
+| CMS-08.03 | 报名 | P2 | 08.04 | 01 03 04 11 12 14 | `http/controllers/forms、services/forms` | 访客提交报名表，授权人员核对名额和结果。截止后拒收，并发最后一席不能超额。 |
 | CMS-08.04 | 自定义表单 | P2 | 01.04 14.05 | 01 03 04 11 12 14 | `admin/resources/forms` | 建模员增添字段与必填条件后发布表单，提交保存定义版本。拒未知键、旧定义和非法值。 |
 | CMS-09.01 | Blade 模板 | P1 | 00A 11.02 | 02 04 05 06 07 10 12 | `providers、resources/views` | 开发者登记列表、详情与单页 Blade 文件，渲染时转义用户内容。拒模板路径输入及数据库可执行模板。 |
 | CMS-09.02 | 主题切换 | P2 | 09.01 | 02 04 05 06 07 10 12 | `services/themes` | 站点管理员在两套主题间切换，资源和缓存同步。缺失文件或预检失败保留旧主题。 |
@@ -255,6 +255,10 @@ OpenRust Framework
 ### 广告位与定时展示 {#placements}
 
 对照 [WAI 轮播交互](https://www.w3.org/WAI/ARIA/apg/patterns/carousel/)、[暂停与恢复](https://www.w3.org/WAI/tutorials/carousels/animations/) 和 [Bootstrap 5.3.8 的轮播实现](https://github.com/twbs/bootstrap/blob/v5.3.8/js/src/carousel.js)。本模块只需顺序切换，无拖动或动画需求。用原生按钮和链接，按页面需要加载一份脚本，不引入 UI 框架或轮播运行依赖。授权和发布由 Admin 的主子表、媒体选择器、引用保护及 PNG 派生图负责。由 CMS 表达位置和时段，复用已有 http 解析地址。公开页面按所有者和标识批量取回，投放由版位管理人员独立控制。按请求读取时钟，无额外定时任务或每实例发布记录。见[三库与浏览器](../audits/cms.md#placements)。跨主题、独立域名、翻译页面和整体验收另计。
+
+### 访客表单、收件与客服 {#forms}
+
+复核 [Wagtail 8.1.1 表单模型](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/contrib/forms/models.py) 与 [动态字段](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/contrib/forms/forms.py)。沿用定义与提交分开存储的边界。复用本模块的字段与内容校验器、Admin 资源、组织查询和同库站内信，框架负责会话、CSRF、限流与事务。表单只开放预先发布的模型字段，收件保存当次定义，不因后续模型调整而变更。重试标识与表单编号共同唯一，报名先取得表单写锁再检查名额。客服分派是单独的授权动作，通知失败只回滚分派，允许原修订重试。收件严格区分列表与详情，不向站内信传递访客答案。没有外发邮件或新增前端运行依赖。见[验收](../audits/cms.md#forms)。
 
 ## 横向验收条件 {#quality}
 

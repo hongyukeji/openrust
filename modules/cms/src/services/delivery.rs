@@ -86,20 +86,12 @@ pub(crate) async fn sync(change: &Change) -> Result<(), HttpError> {
     RelationSelect::sync_publication::<Placements>("image_ids", change.id, owner, &selected).await
 }
 
-// 全部时段使用固定精度的 UTC 文本，开始包含，结束不包含。没有依赖进程内定时器的发布状态。
-fn now() -> String {
-    openrust::now()
-        .timestamp()
-        .strftime("%Y-%m-%dT%H:%M:%SZ")
-        .to_string()
-}
-
 pub(super) async fn projection(
     owner: i64,
     handles: &[String],
 ) -> Result<BTreeMap<String, Value>, HttpError> {
     let mut slots = BTreeMap::new();
-    let at = now();
+    let at = super::schedules::now();
     for row in delivery::banners(owner, handles).await? {
         let handle = row.try_get::<String>("handle")?;
         let title = row.try_get::<String>("title")?;
@@ -131,7 +123,7 @@ pub(super) async fn projection(
 }
 
 pub(crate) async fn image(id: i64, revision: i64, file: i64) -> Result<Response, HttpError> {
-    let row = delivery::active(id, revision, file, &now())
+    let row = delivery::active(id, revision, file, &super::schedules::now())
         .await?
         .ok_or(HttpError::NotFound)?;
     RelationSelect::published_image::<Placements>(

@@ -46,3 +46,24 @@ pub(crate) async fn notify_author(change: &Change) -> Result<(), HttpError> {
         .map_err(|_| openrust::abort_with(500, "无法保存内容审核通知"))?;
     Ok(())
 }
+
+// 收件先独立持久化。分派和通知共享写事务，失败后沿用同一修订重试，无须访客重提。
+struct Assignment(i64);
+impl Notification for Assignment {
+    fn via(&self, _: &dyn Notifiable) -> NotificationResult<Vec<String>> {
+        Ok(vec!["database".into()])
+    }
+    fn to_database(&self, _: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
+        Ok(Some(DatabaseMessage {
+            kind: Some("cms.inquiry".into()),
+            data: json!({"title":"有新的产品咨询","resource":"cms-submissions","body":format!("收件编号 #{}",self.0)}),
+            read_at: None,
+        }))
+    }
+}
+pub(crate) async fn notify_assignee(target: i64, id: i64) -> Result<(), HttpError> {
+    AdminRecipient(target)
+        .notify(&Assignment(id))
+        .await
+        .map_err(|_| openrust::abort_with(500, "无法保存咨询分派通知").into())
+}

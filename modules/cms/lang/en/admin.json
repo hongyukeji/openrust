@@ -236,7 +236,11 @@
     "prev_slide": "Previous",
     "next_slide": "Next",
     "pause": "Pause",
-    "play": "Play"
+    "play": "Play",
+    "send": "Submit",
+    "received": "Thank you. We have received your submission.",
+    "seats": "Places left",
+    "until": "Register before"
   },
   "header": {
     "label": "Header navigation",
@@ -317,6 +321,59 @@
       "image_id": "Choose an authorized image.",
       "starts_at": "Use UTC, e.g. 2026-01-01T00:00:00Z.",
       "ends_at": "Choose a UTC time after the start."
+    }
+  },
+  "forms": {
+    "label": "Visitor forms",
+    "fields": {
+      "id": "ID",
+      "title": "Title",
+      "revision": "Revision",
+      "model_id": "Model",
+      "kind": "Purpose",
+      "visible": "Accept submissions",
+      "capacity": "Capacity",
+      "deadline": "Deadline (UTC)",
+      "product_id": "Product ID"
+    },
+    "options": {
+      "kind": {
+        "message": "Message",
+        "custom": "Custom",
+        "signup": "Registration",
+        "inquiry": "Product inquiry"
+      }
+    },
+    "errors": {
+      "empty": "Choose a model with fields.",
+      "immutable": "The purpose cannot be changed.",
+      "limit": "Capacity must be positive and cover existing registrations.",
+      "deadline": "Enter a UTC deadline, e.g. 2027-01-01T00:00:00Z.",
+      "signup": "Only registration forms use a capacity or deadline.",
+      "product": "Select one of your published products."
+    }
+  },
+  "submissions": {
+    "label": "Inbox",
+    "fields": {
+      "id": "ID",
+      "title": "Title",
+      "kind": "Purpose",
+      "form_id": "Form ID",
+      "form_revision": "Submitted revision",
+      "submitted_at": "Received at",
+      "revision": "Revision",
+      "product_id": "Product ID",
+      "assignee_id": "Assigned to"
+    },
+    "actions": {
+      "assign": {
+        "label": "Assign inquiry",
+        "fields": {
+          "assignee_id": "Colleague ID"
+        },
+        "confirmation": "Send an inbox notification to this colleague?"
+      }
     }
   }
 }

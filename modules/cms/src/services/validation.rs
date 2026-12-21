@@ -17,10 +17,22 @@ pub(crate) async fn validate(
     definitions: Vec<Row>,
     rows: Vec<Row>,
 ) -> Result<(Vec<Value>, Vec<Value>), HttpError> {
-    let mut rules = RuleSet::new();
+    let fields = describe(definitions)?;
+    let values = rows
+        .iter()
+        .map(|row| {
+            Ok((
+                row.try_get::<String>("handle")?,
+                row.try_get::<String>("field_value")?,
+            ))
+        })
+        .collect::<openrust::database::DatabaseResult<Vec<_>>>()?;
+    check(fields, values, true).await
+}
+
+// 字段快照同时用于内容审核与公开表单。保存后更改模型不能悄悄改变已发布的验证规则。
+pub(super) fn describe(definitions: Vec<Row>) -> Result<Vec<Value>, HttpError> {
     let mut fields = Vec::new();
-    let mut kinds = BTreeMap::new();
-    let registry = openrust::support::facades::App::make::<crate::extensions::Registry>().await?;
     for row in definitions {
         let key = row.try_get::<String>("handle")?;
         let kind = row.try_get::<String>("kind")?;
@@ -30,12 +42,41 @@ pub(crate) async fn validate(
         let source = row
             .try_get::<Option<String>>("required_with")?
             .filter(|s| !s.is_empty());
+        let mut definition = json!({"handle":key,"label":label,"kind":kind,"is_required":required,"max_length":limit,"required_with":source});
+        if kind == "custom" {
+            definition["extension"] = json!(row.try_get::<String>("extension")?);
+        }
+        fields.push(definition);
+    }
+    Ok(fields)
+}
+
+pub(super) async fn check(
+    mut fields: Vec<Value>,
+    values: Vec<(String, String)>,
+    project: bool,
+) -> Result<(Vec<Value>, Vec<Value>), HttpError> {
+    let mut rules = RuleSet::new();
+    let mut kinds = BTreeMap::new();
+    let registry = openrust::support::facades::App::make::<crate::extensions::Registry>().await?;
+    for (position, field) in fields.iter().enumerate() {
+        let key = field["handle"]
+            .as_str()
+            .ok_or_else(|| openrust::abort(409))?
+            .to_owned();
+        let kind = field["kind"]
+            .as_str()
+            .ok_or_else(|| openrust::abort(409))?
+            .to_owned();
+        let required = field["is_required"] == true;
+        let limit = field["max_length"].as_i64();
+        let source = field["required_with"].as_str();
         let mut checks = Vec::new();
         if required {
             checks.push(Rule::required());
         }
-        if let Some(ref other) = source {
-            checks.push(Rule::required_with([other.as_str()]).into());
+        if let Some(other) = source {
+            checks.push(Rule::required_with([other]).into());
         }
         if let Some(n) = limit {
             checks.push(Rule::max_length(
@@ -45,28 +86,25 @@ pub(crate) async fn validate(
         if !checks.is_empty() {
             rules = rules.field(&key, checks)?;
         }
-        let mut definition = json!({"handle":key,"label":label,"kind":kind,"is_required":required,"max_length":limit,"required_with":source});
         let custom = if kind == "custom" {
-            let name = row.try_get::<String>("extension")?;
-            definition["extension"] = json!(name);
+            let name = field["extension"]
+                .as_str()
+                .ok_or_else(|| openrust::abort(409))?;
             Some(
                 registry
-                    .field(&name)
+                    .field(name)
                     .ok_or_else(|| super::invalid("entries", "attributes", "extension"))?,
             )
         } else {
             None
         };
-        fields.push(definition);
-        kinds.insert(key, (kind, custom, fields.len() - 1));
+        kinds.insert(key, (kind, custom, position));
     }
 
     let mut positions = BTreeMap::new();
     let mut data = serde_json::Map::new();
     let mut attributes = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
-        let handle = row.try_get::<String>("handle")?;
-        let value = row.try_get::<String>("field_value")?;
+    for (index, (handle, value)) in values.into_iter().enumerate() {
         let error = |field: &str, reason: &str| {
             super::invalid("entries", &format!("attributes.{index}.{field}"), reason)
         };
@@ -97,9 +135,10 @@ pub(crate) async fn validate(
         }
         let item = json!({"handle":handle,"field_value":value});
         // 审核的是提交时生成的公开值。更换实现不会动态改写已批准内容。
-        if let Some(text) = custom
-            .as_ref()
-            .and_then(|extension| extension.public_value(&value))
+        if project
+            && let Some(text) = custom
+                .as_ref()
+                .and_then(|extension| extension.public_value(&value))
         {
             if text.chars().count() > 4000 || text.contains('\0') {
                 return Err(error("field_value", "extension"));

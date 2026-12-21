@@ -158,3 +158,9 @@ pub fn same_department(
         .where_in_sub("department_id", &mut departments)?;
     Ok(query.where_in_sub(owner, &mut users)?)
 }
+
+/// 返回同一部门中已获后台访问权限且未停用的其他成员。调用方应继续限制具体业务权限。
+pub fn active_colleagues(actor: i64) -> Result<Builder<'static>, HttpError> {
+    let users = crate::features::system::active_members()?.r#where("id", "<>", actor);
+    same_department(users, "id", &serde_json::json!(actor))
+}

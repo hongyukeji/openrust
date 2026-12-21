@@ -236,7 +236,11 @@
     "prev_slide": "上一張",
     "next_slide": "下一張",
     "pause": "暫停",
-    "play": "播放"
+    "play": "播放",
+    "send": "提交",
+    "received": "已收到你的提交，謝謝。",
+    "seats": "剩餘名額",
+    "until": "截止時間"
   },
   "header": {
     "label": "頁首導覽",
@@ -317,6 +321,59 @@
       "image_id": "請選擇已授權的圖片。",
       "starts_at": "請使用 UTC 時間，例如 2026-01-01T00:00:00Z。",
       "ends_at": "結束時間須採用 UTC 並晚於開始時間。"
+    }
+  },
+  "forms": {
+    "label": "訪客表單",
+    "fields": {
+      "id": "ID",
+      "title": "表單名稱",
+      "revision": "版本",
+      "model_id": "內容模型",
+      "kind": "用途",
+      "visible": "開放提交",
+      "capacity": "報名名額",
+      "deadline": "報名截止 UTC",
+      "product_id": "產品編號"
+    },
+    "options": {
+      "kind": {
+        "message": "線上留言",
+        "custom": "自訂",
+        "signup": "報名",
+        "inquiry": "產品諮詢"
+      }
+    },
+    "errors": {
+      "empty": "請選擇已新增欄位的內容模型。",
+      "immutable": "用途建立後不可更改。",
+      "limit": "名額須為正數，不能少於已報名人數。",
+      "deadline": "請填寫 UTC 截止時間，例如 2027-01-01T00:00:00Z。",
+      "signup": "只有報名表可以設定名額和截止時間。",
+      "product": "請選擇自己已發佈的產品。"
+    }
+  },
+  "submissions": {
+    "label": "表單收件匣",
+    "fields": {
+      "id": "ID",
+      "title": "表單名稱",
+      "kind": "用途",
+      "form_id": "表單編號",
+      "form_revision": "提交版本",
+      "submitted_at": "提交時間",
+      "revision": "版本",
+      "product_id": "產品編號",
+      "assignee_id": "負責人編號"
+    },
+    "actions": {
+      "assign": {
+        "label": "分派諮詢",
+        "fields": {
+          "assignee_id": "同部門客服編號"
+        },
+        "confirmation": "向該同事傳送站內訊息並分派這筆諮詢？"
+      }
     }
   }
 }
