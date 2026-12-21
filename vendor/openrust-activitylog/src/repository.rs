@@ -112,6 +112,7 @@ impl ActivityRepository {
             table: self.table,
             filters: Vec::new(),
             log_groups: Vec::new(),
+            causer_groups: Vec::new(),
             dates: Vec::new(),
             properties: Vec::new(),
             after: None,
@@ -233,6 +234,7 @@ pub struct ActivityQuery {
     table: &'static str,
     filters: Vec<(&'static str, String)>,
     log_groups: Vec<Vec<String>>,
+    causer_groups: Vec<Vec<i64>>,
     dates: Vec<(&'static str, String)>,
     properties: Vec<(String, serde_json::Value)>,
     after: Option<i64>,
@@ -287,6 +289,18 @@ impl ActivityQuery {
         self.filters.push(("causer_type", subject.kind.clone()));
         self.filters.push(("causer_id", subject.id.clone()));
         self
+    }
+    /// 按一组数字身份筛选全部活动，空集合没有匹配项。多次调用取交集。
+    pub fn caused_by_any(mut self, kind: &str, ids: Vec<i64>) -> Result<Self> {
+        if ids.len() > 1000 || ids.iter().any(|id| *id <= 0) {
+            return Err(Error::InvalidActivity);
+        }
+        if !crate::activity::label(kind, 255) {
+            return Err(Error::InvalidActivity);
+        }
+        self.filters.push(("causer_type", kind.to_owned()));
+        self.causer_groups.push(ids);
+        Ok(self)
     }
     pub fn for_request(mut self, id: impl Into<String>) -> Self {
         self.filters.push(("request_id", id.into()));
@@ -346,6 +360,17 @@ impl ActivityQuery {
             } else {
                 query = query.where_exact_text(column, &value);
             }
+        }
+        for ids in self.causer_groups {
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            query = query.where_in(
+                "causer_id",
+                ids.into_iter()
+                    .map(|id| Value::from(id.to_string()))
+                    .collect(),
+            );
         }
         for names in self.log_groups {
             query = query.where_in("log_name", names.into_iter().map(Value::from).collect());

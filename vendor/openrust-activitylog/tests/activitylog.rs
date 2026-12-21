@@ -220,6 +220,37 @@ async fn latest_per_causer_filters_before_grouping_and_limiting() {
         .unwrap();
     }
     let query = repo.query().in_log("accounts").for_event("view");
+    let group = query.clone().caused_by_any("user", vec![1, 2]).unwrap();
+    let ids = group
+        .clone()
+        .get()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.id.unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, [3, 2, 1]);
+    let subset = group
+        .clone()
+        .caused_by_any("user", vec![1, 3])
+        .unwrap()
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(subset.len(), 2);
+    assert!(
+        group
+            .clone()
+            .caused_by_any("user", vec![])
+            .unwrap()
+            .get()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(group.clone().caused_by_any("user", vec![0]).is_err());
+    assert!(group.clone().caused_by_any("user", vec![1; 1001]).is_err());
+    assert!(group.caused_by_any("", vec![1]).is_err());
     let rows = query
         .clone()
         .latest_per_causer("user", &[1, 2])

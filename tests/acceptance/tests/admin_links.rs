@@ -561,6 +561,11 @@ fn replicas_with_env(
 }
 
 #[test]
+fn website_and_brand_share_only_published_media() {
+    browser_case("admin-branding", "tests/admin/branding.mjs", 120);
+}
+
+#[test]
 fn personal_tasks_remain_private_across_browser_and_api() {
     browser_case("admin-tasks", "tests/admin/tasks.mjs", 120);
 }

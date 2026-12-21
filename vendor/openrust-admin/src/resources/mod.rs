@@ -1362,10 +1362,13 @@ pub fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         let links = super::monitoring::links(request).await;
         #[cfg(not(any(feature = "pulse", feature = "horizon", feature = "telescope")))]
         let links: Vec<Value> = Vec::new();
-        Response::json(
-            StatusCode::OK,
-            ApiResult::success(json!({"counts":counts,"links":links})),
-        )
+        let mut data = json!({"counts":counts,"links":links});
+        // 与系统信息页共用授权。欢迎栏无需再次探测数据库、缓存和队列。
+        if gate.allows("admin.system.view", &[]).await? {
+            data["versions"] =
+                json!({"framework":openrust::VERSION,"admin":env!("CARGO_PKG_VERSION")});
+        }
+        Response::json(StatusCode::OK, ApiResult::success(data))
     })
 }
 

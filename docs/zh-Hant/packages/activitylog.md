@@ -75,6 +75,8 @@ connection.transaction(async move |tx| {
 
 ## 查詢與保留 {#queries}
 
+可用 `caused_by_any("user", vec![2, 7])?` 篩選一組操作人的所有活動。每組最多 1000 個正整數編號。空組沒有符合的記錄，多次呼叫取交集。
+
 `models::Activity` 是帶 JSON casts 的 Eloquent 模型；`get_property("order.number", default)` 讀取巢狀屬性，`ActivityRecord` 也提供此方法。`subject::<Order>()`、`causer::<User>()` 返回原生型別化 morph 關聯，在應用作用域中使用。設 `include_soft_deleted_subjects: true` 後可讀取軟刪除對象；操作者保留正常軟刪除篩選。
 
 ```rust

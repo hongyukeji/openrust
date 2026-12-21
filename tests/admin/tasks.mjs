@@ -1,5 +1,6 @@
 // 两位管理员拥有相同角色，验证私人待办按所有者隔离。
 import assert from 'node:assert/strict'
+import {checkOverview} from './overview.mjs'
 import {createRequire} from 'node:module'
 import {DatabaseSync} from 'node:sqlite'
 
@@ -19,7 +20,7 @@ INSERT INTO admin_role_users(role_id,user_id) SELECT role_id,2 FROM admin_role_u
         assert.equal(response.status(),200)
         return {context,headers:{'X-CSRF-TOKEN':(await response.json()).data.csrf_token}}
     }
-    const {context}=await signIn('admin@example.test')
+    const {context,headers}=await signIn('admin@example.test')
     const peer=await signIn('other@example.test')
     const page=await context.newPage()
     page.setDefaultTimeout(8000)
@@ -41,7 +42,47 @@ INSERT INTO admin_role_users(role_id,user_id) SELECT role_id,2 FROM admin_role_u
     }
     const title='Review draft'
     const home=origin+'/admin?locale=en'
+    const receipt='00000000-0000-4000-8000-000000000002'
+    db.prepare("INSERT INTO notifications(id,type,notifiable_type,notifiable_id,data,created_at) VALUES (?, 'fixture', 'openrust.admin', 1, ?, CURRENT_TIMESTAMP)")
+        .run(receipt,JSON.stringify({title:'First inbox message',body:'Inbox fixture'}))
+    const calls=new Map()
+    page.on('request',r=>{
+        const path=new URL(r.url()).pathname
+        if(path.startsWith('/api/admin/v1/'))calls.set(path,(calls.get(path)??0)+1)
+    })
+    const count=path=>calls.get('/api/admin/v1/'+path)??0
+    // 仅拦截第一次媒体统计，其余组件和重试都访问真实服务。
+    await page.route(/\/api\/admin\/v1\/media\?page=1(?:&|$)/,route=>route.fulfill({status:503,json:{message:'Unavailable'}}),{times:1})
     await page.goto(home)
+    const retry=page.locator('[data-widget="media"] button')
+    await retry.waitFor()
+    await page.locator('.last-login a').waitFor()
+    await page.locator('.system-versions').waitFor()
+    assert.equal(await page.locator('.greeting button').count(),1)
+    const guide=page.locator('.setup-guide')
+    await guide.locator('a').first().waitFor()
+    const steps=await guide.locator('a').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('tab')))
+    assert.deepEqual(steps,['website','members'])
+    assert.equal(await page.locator('.shortcuts a').count()>0,true)
+    await page.locator('.task-card .task-create input').waitFor()
+    await page.locator('.message-row button').first().waitFor()
+    const baseline=['dashboard','organization/users','todos','me/activity','audit'].map(count)
+    assert.ok(baseline.every(n=>n>0))
+    await retry.click()
+    await page.locator('.metrics>a[href*="/media"]').waitFor()
+    assert.equal(count('media'),2)
+    assert.deepEqual(['dashboard','organization/users','todos','me/activity','audit'].map(count),baseline)
+    await guide.locator('.ant-alert-close-icon').click()
+    await guide.waitFor({state:'hidden'})
+    const unread=page.locator('.metrics>a[href*="notifications"]')
+    assert.equal(new URL(await unread.getAttribute('href'),origin).searchParams.get('unread'),'1')
+    const message=page.locator('.message-row').filter({hasText:'First inbox message'})
+    await expectWrite('PUT','notifications/'+receipt+'/read',()=>message.locator('button').click(),204)
+    await message.waitFor({state:'hidden'})
+    assert.ok(db.prepare('SELECT read_at FROM notifications WHERE id=?').get(receipt).read_at)
+    await page.reload({waitUntil:'networkidle'})
+    assert.equal(await guide.count(),0)
+    console.log('工作台授权引导、独立重试、消息标读与下钻通过')
     const card=page.locator('.task-card')
     const field=card.locator('.task-create input')
     await field.fill('    ')
@@ -112,6 +153,23 @@ INSERT INTO admin_role_users(role_id,user_id) SELECT role_id,2 FROM admin_role_u
     await expectWrite('DELETE',path,()=>page.locator('.ant-popconfirm button.ant-btn-primary').click())
     assert.equal(row(),undefined)
     assert.equal((await context.request.get(api+path)).status(),404)
+    await checkOverview(page,context,headers,origin)
+    assert.ok(db.prepare("DELETE FROM admin_role_permissions WHERE ability='admin.organization.manage'").run().changes>0)
+    assert.equal((await other.get(api+'audit?assignment=departments:1')).status(),403)
+    const installed=(await (await context.request.get(api+'dashboard')).json()).data
+    assert.ok(installed.versions.framework&&installed.versions.admin)
+    assert.ok(db.prepare("DELETE FROM admin_role_permissions WHERE ability IN ('admin.system.view','admin.settings.website.view','admin.users.manage','admin.audit.view')").run().changes>=2)
+    assert.equal((await other.get(api+'dashboard/system')).status(),403)
+    assert.ok(!('versions' in (await (await other.get(api+'dashboard')).json()).data))
+    const limited=await peer.context.newPage()
+    limited.setDefaultTimeout(8000)
+    await limited.setViewportSize({width:390,height:860})
+    await limited.goto(home,{waitUntil:'networkidle'})
+    await limited.locator('.task-card').waitFor()
+    await limited.locator('.last-login a').waitFor()
+    assert.equal(await limited.locator('.system-versions,.setup-guide,.activity-list').count(),0)
+    assert.equal(await limited.locator('.shortcuts a[href*="tab=members"]').count(),0)
+    assert.ok(await limited.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     assert.deepEqual(errors,[])
     console.log('内容预览、优先级与状态筛选、窄屏清空与删除通过')
 } finally {

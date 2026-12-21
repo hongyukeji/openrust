@@ -636,6 +636,14 @@ For example, `POST /articles/export?filter[status]=draft&sort=-title` requires `
 
 ## Dashboard counts {#dashboard}
 
+The activity panel in Overview reads authorized audit entries. Filter by local date, your own actions or current assignment. Select events, daily trend or source and expand a row for details. The end date includes the entire day in the browser time zone. The panel reads 20 entries at a time in descending ID order. Shares, trends and details cover only the entries loaded so far. Choose **Load more** to extend this set or **Reset** to clear filters and reload. Days with no entries are omitted.
+
+`GET /audit` requires `admin.audit.view`. Use `module=login` to filter by source. Filtering by current assignment also requires `admin.organization.manage`. Set `assignment` to `companies:1`, `departments:2` or `positions:3`. Narrow the selection if it exceeds 1,000 members (422). Membership changes affect historical results.
+
+On your first visit, the setup guide links to site settings and user management when you have access. Dismissing the guide saves your choice in this browser for the current admin path and account. Shortcuts show favorites first. The last login comes from your own activity and requires no site-wide audit access. With `admin.system.view`, `GET /dashboard` also returns `data.versions.framework` and `data.versions.admin`. Follow the version link to inspect the system.
+
+Resource counts, media, organization and recent activity load independently. Retry a failed request without refreshing the other cards, or use the refresh button at the top to reload all metrics. The personal task count includes only your own tasks. Use **Assigned to me** on the task card to open team assignments.
+
 On the dashboard or overview, select a resource with counts enabled and a filterable grid field with one to six options. Choose a donut or bar chart. The browser remembers the resource, field and chart type per account and admin path. Each option makes one list request for its total. Percentages use the sum of the option counts, excluding unclassified records. Select a legend item to see matching records or the total card to open the unfiltered list.
 
 Select the unread count to open an unread-only inbox, or use the check button to mark a message as read on the dashboard. Retry a failed inbox request independently. Messages remain usable if a chart request fails.

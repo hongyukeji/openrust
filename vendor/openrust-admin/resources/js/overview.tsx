@@ -1,3 +1,4 @@
+import { ActivityOverview } from './activity_overview'
 import { useEffect, useState } from 'react'
 import { Alert, App, Button, Card, Empty, Progress, Segmented, Select, Skeleton, Space, Tag } from 'antd'
 import { ArrowRightOutlined, BarChartOutlined, CheckOutlined, PieChartOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -7,7 +8,7 @@ import { Icon, eventTitle, ui, type MenuItem, type Notice } from './workspace'
 import { language, moduleText, rowText, sections, text } from './languages'
 import type { Request } from './roles'
 
-type DashboardData = {counts:Record<string,number>;links:{name:string;url:string}[]}
+type DashboardData = {versions?:{framework:string;admin:string};counts:Record<string,number>;links:{name:string;url:string}[]}
 type Entry = {id:number;event:string;created_at:number;actor:string|null;status:number;ip?:string|null}
 type Part = {name:string;count:number;url:string}
 type Schema = {resource:string;tree?:unknown;actions:string[];grid:string[];fields:{name:string;label:string;filterable:boolean;options?:[string,string][]}[]}
@@ -46,52 +47,50 @@ function Breakdown({parts,path,scope,navigate}:{parts:Part[];path:string}&Pick<P
     </div></>
 }
 
-function ActivityWidget({request,navigation,user,statsOnly,link}:Pick<Props,'request'|'navigation'|'link'>&{user:number;statsOnly:boolean}){
-    const [rows,setRows]=useState<Entry[]>()
-    const [updated,setUpdated]=useState<Date>()
-    const [error,setError]=useState('')
-    const [attempt,retry]=useState(0)
-    const [mine,setMine]=useState(false)
-    const [event,selectEvent]=useState('')
-    const cn=language.startsWith('zh')
-    useEffect(()=>{
-        let active=true
-        setRows(undefined);setError('');setUpdated(undefined);selectEvent('')
-        const params=new URLSearchParams()
-        if(!statsOnly||mine)params.set('actor',String(user))
-        if(!statsOnly)params.set('event','admin.api.login')
-        request<{items:Entry[]}>(`audit?${params}`).then(({data})=>{
-            if(active){setRows(data.items);setUpdated(new Date())}
-        }).catch(e=>{if(active)setError(e.message)})
-        return ()=>{active=false}
-    },[attempt,mine,user,statsOnly])
-    const login=rows?.find(r=>r.status>=200&&r.status<300)
-    const counts=new Map<string,number>()
-    for(const row of rows??[])counts.set(row.event,(counts.get(row.event)??0)+1)
-    const ranking=[...counts].sort((a,b)=>b[1]-a[1])
-    if (!statsOnly) return <div className="last-login">
-        {error ? <Button size="small" type="link" onClick={()=>retry(n=>n+1)}>{text.retry}</Button>
-            : !rows ? <Skeleton.Input size="small" active/> : <>
-                <small>{cn?(language==='zh-Hant'?'最近成功登入':'最近成功登录'):'Last successful login'}</small>
+function LastLogin({request,link,version,scope}:Pick<Props,'request'|'link'|'scope'>&{version:number}){
+    const {data,error,retry}=useWidget<{items:Entry[]}>(request,'me/activity?event=admin.api.login',version,scope)
+    const login=data?.items.find(r=>r.status>=200&&r.status<300)
+    return <div className="last-login">
+        {error ? <Button size="small" type="link" onClick={retry}>{text.retry}</Button>
+            : !data ? <Skeleton.Input size="small" active/> : <>
+                <small>{language==='zh-Hant'?'最近成功登入':language==='zh-Hans'?'最近成功登录':'Last successful login'}</small>
                 <a href={link('@recent')}>{login?new Date(login.created_at).toLocaleString(language):ui.recent}</a>
                 {login?.ip&&<bdi>{login.ip}</bdi>}
             </>}
     </div>
-    return <Card className="activity-widget" title={cn?'近期操作排行':'Recent activity by event'} extra={<Button type="text" icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>retry(n=>n+1)}/> }>
-        <Segmented value={mine?'mine':'all'} options={[{label:ui.all,value:'all'},{label:cn?'我的':'Mine',value:'mine'}]} onChange={v=>setMine(v==='mine')}/>
-        {error?<Alert type="error" title={error}/>:!rows?<Skeleton active/>:!rows.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>:<>
-            <p><small>{cn?'最近记录数':'Latest records'}: {rows.length} · {updated?.toLocaleString(language)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small></p>
-            {ranking.map(([key,count])=><div key={key}><Button type={event===key?'primary':'link'} onClick={()=>selectEvent(event===key?'':key)}>{eventTitle(key,navigation)} · {count}</Button><Progress percent={100*count/rows.length} showInfo={false}/></div>)}
-            {event&&rows.filter(r=>r.event===event).map(r=><p key={r.id}><Tag>{r.status}</Tag>{new Date(r.created_at).toLocaleString(language)} · {r.actor??moduleText.anonymous}</p>)}
-        </>}
-    </Card>
+}
+
+// 每个组件单独加载和重试。切换账号或页签时，迟到的响应不能覆盖当前页面。
+function useWidget<T>(request:Request,path:string|undefined,version:number,scope:string){
+    const [attempt,retry]=useState(0)
+    const [result,setResult]=useState<{data?:T;total?:number;error?:string}>({})
+    useEffect(()=>{
+        let active=true
+        setResult({})
+        if(path)request<T>(path).then(({data,meta})=>{
+            if(active)setResult({data,total:meta?.total})
+        }).catch(e=>{if(active)setResult({error:e.message})})
+        return ()=>{active=false}
+    },[request,path,version,scope,attempt])
+    return {...result,retry:()=>retry(n=>n+1),loading:!!path&&!result.error&&result.data===undefined}
 }
 
 export function Overview({navigation,name,request,link,inbox,reload,scope,navigate,statsOnly,favorites,abilities,user}:Props & {statsOnly:boolean;favorites:string[];abilities:string[];user:number}) {
+    const [setup,hideSetup]=usePreference(`setup.${scope}`,'')
+    const start=['@website','@members'].flatMap(key=>navigation.filter(item=>item.resource===key&&!item.href))
     const personalTasks=navigation.find(item=>item.personal_tasks)
     const quick=[...favorites.flatMap(key=>navigation.filter(item=>item.resource===key)),
-        ...navigation.filter(item=>!item.personal&&!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||item.resource==='@members'))].slice(0,8)
-    const [data,setData]=useState<DashboardData>()
+        ...navigation.filter(item=>!item.personal&&!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||['@members','@queue'].includes(item.resource)))].slice(0,8)
+    const [version,setVersion]=useState(0)
+    const has=(key:string)=>navigation.some(n=>n.resource===key)
+    const dashboard=useWidget<DashboardData>(request,'dashboard',version,scope)
+    const media=useWidget(request,has('media')?'media?page=1':undefined,version,scope)
+    const organization=useWidget(request,has('organization')?'organization/users?page=1':undefined,version,scope)
+    const recent=useWidget<{items:Entry[]}>(request,!statsOnly&&has('audit')?'audit':undefined,version,scope)
+    const entries=recent.data?.items.slice(0,6)??[]
+    const {data,loading}=dashboard
+    const widgets=[['dashboard',dashboard],['media',media],['organization',organization]] as const
+    function refresh(){reload();setVersion(v=>v+1)}
     const [selected,select]=usePreference(`metric.${scope}`,'')
     const resources=navigation.filter(item=>data&&Object.hasOwn(data.counts,item.resource))
     const metric=resources.find(item=>item.resource===selected)??resources.find(item=>!item.personal)??resources[0]
@@ -110,13 +109,6 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         try{await request(`notifications/${id}/read`,'PUT');await reload()}
         catch(e){message.error((e as Error).message)}finally{setMarking('')}
     }
-    const [entries,setEntries]=useState<Entry[]>([])
-    const [metrics,setMetrics]=useState<Record<string,number>>({})
-    const [error,setError]=useState('')
-    const [version,setVersion]=useState(0)
-    const [loading,setLoading]=useState(true)
-    const has=(key:string)=>navigation.some(n=>n.resource===key)
-    function refresh(){reload();setVersion(v=>v+1)}
     useEffect(()=>{
         let active=true
         setSchema(undefined);setParts(undefined);setChartError('')
@@ -138,28 +130,9 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         })).then(rows=>{if(active)setParts(rows)}).catch(e=>{if(active)setChartError(e.message)})
         return ()=>{active=false}
     },[field,version])
-    useEffect(()=>{
-        let active=true
-        async function load(){
-            setLoading(true);setError('');setMetrics({});setEntries([]);setData(undefined)
-            const {data:dashboard}=await request<DashboardData>('dashboard')
-            if(!active)return
-            setData(dashboard)
-            const values:Record<string,number>={}
-            const tasks:Promise<void>[]=[]
-            if(has('media'))tasks.push(request('media?page=1').then(r=>{values.media=r.meta?.total??0}))
-            if(has('organization'))tasks.push(request('organization/users?page=1').then(r=>{values.organization=r.meta?.total??0}))
-            if(!statsOnly&&has('audit'))tasks.push(request<{items:Entry[]}>('audit').then(r=>{if(active)setEntries(r.data.items.slice(0,6))}))
-            const results=await Promise.allSettled(tasks)
-            if(!active)return
-            setMetrics(values)
-            const failed=results.find(r=>r.status==='rejected')
-            if(failed?.status==='rejected')setError(failed.reason.message)
-        }
-        load().catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)})
-        return ()=>{active=false}
-    },[version])
-    const stats:Record<string,number> = {...data?.counts,...metrics}
+    const stats:Record<string,number> = {...data?.counts}
+    if(media.total!==undefined)stats.media=media.total
+    if(organization.total!==undefined)stats.organization=organization.total
     if(has('notifications')&&!inbox.error&&!inbox.loading)stats.notifications=inbox.total
     const cards=navigation.filter(item=>Object.hasOwn(stats,item.resource)).map(item=>{
         const target=item.resource==='organization'?'@assignments':item.resource
@@ -178,20 +151,29 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
     }
     const more=(key:string)=><a className="more" href={link(key)}>{ui.all} <ArrowRightOutlined/></a>
     return <div className="overview">
-        <div className="greeting"><div><h1>{ui.welcome}{name && ` · ${name}`}</h1><small>{new Date().toLocaleDateString(language,{dateStyle:'full'})}</small></div>
-            {!statsOnly&&has('audit')&&<ActivityWidget key={version} user={user} request={request} navigation={navigation} statsOnly={statsOnly} link={link}/>}
+        <div className="greeting"><div><h1>{ui.welcome}{name && ` · ${name}`}</h1><small>{new Date().toLocaleDateString(language,{dateStyle:'full'})}</small>
+                {!statsOnly&&data?.versions&&has('@system')&&<small><a className="system-versions" href={link('@system')}>OpenRust {data.versions.framework} · Admin {data.versions.admin}</a></small>}
+            </div>
+            {!statsOnly&&has('@recent')&&<LastLogin request={request} scope={scope} link={link} version={version}/>}
             <Button icon={<ReloadOutlined/>} aria-label={text.refresh} title={text.refresh} loading={loading} onClick={refresh}/>
         </div>
-        {error&&<Alert type="error" title={error} action={<Button onClick={refresh}>{text.retry}</Button>}/>}
+        {!statsOnly&&setup!=='hidden'&&start.length>0&&<Alert type="info" className="setup-guide"
+            closable={{onClose:()=>hideSetup('hidden')}} title={<Space wrap>
+                <strong>{language==='zh-Hans'?'开站指引':language==='zh-Hant'?'開站指引':'Getting started'}</strong>
+                {start.map(item=><a key={item.resource} href={link(item.resource)}>{item.label} <ArrowRightOutlined/></a>)}
+            </Space>}/>}
+        {widgets.map(([key,widget])=>widget.error&&<Alert key={key} data-widget={key} type="error"
+            title={navigation.find(item=>item.resource===key)?.label??text.home} description={widget.error}
+            action={<Button onClick={widget.retry}>{text.retry}</Button>}/>)}
         {loading&&!data&&<Skeleton active/>}
         {!!cards.length && <div className="metrics">{cards.map(({resource:key,label,target,url},i)=><a key={key} href={url} onClick={event=>drill(event,navigate,target,url)}>
             <div><small>{key==='notifications'?moduleText.unread:key==='organization'?sections.members:label}</small><b>{number.format(stats[key])}</b></div>
             <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>
         </a>)}</div>}
-        {!loading&&!error&&!cards.length&&(statsOnly||!quick.length)&&!has('notifications')&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}><Button href={link(statsOnly?'':'@profile')}>{statsOnly?text.home:text.profile}</Button></Empty></Card>}
+        {widgets.every(([,w])=>!w.loading&&!w.error)&&!cards.length&&(statsOnly||!quick.length)&&!has('notifications')&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}><Button href={link(statsOnly?'':'@profile')}>{statsOnly?text.home:text.profile}</Button></Empty></Card>}
         {statsOnly&&inbox.error&&<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>}
         <div className="overview-grid">
-            {statsOnly&&has('audit')&&<ActivityWidget key={version} user={user} request={request} navigation={navigation} statsOnly={statsOnly} link={link}/>}
+            {statsOnly&&has('audit')&&<ActivityOverview key={scope+version} request={request} navigation={navigation} user={user}/>}
             {!statsOnly&&personalTasks&&<TaskCard label={personalTasks.label} abilities={abilities} request={request} team={navigation.some(item=>item.resource==='team-tasks')?link('team-tasks'):undefined} url={link(personalTasks.resource)} changed={()=>setVersion(v=>v+1)}/>}
             {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label,href},i)=><a key={key} href={href??link(key)} target={href?"_blank":undefined} rel={href?"noopener noreferrer":undefined}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}
@@ -207,7 +189,8 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
             {!statsOnly&&has('audit')&&<Card title={ui.recent} extra={more('audit')}><div className="activity-list">
                 {entries.map(row=><div key={row.id}><span className="activity-dot"/><span>{eventTitle(row.event,navigation)}</span>
                     <Tag color={row.status<400?'success':'error'}>{row.status}</Tag><small>{new Date(row.created_at).toLocaleString(language,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small></div>)}
-                {!loading&&!entries.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>}
+                {recent.error?<Alert type="error" title={recent.error} action={<Button onClick={recent.retry}>{text.retry}</Button>}/>:
+                    recent.loading?<Skeleton active/>:!entries.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>}
             </div></Card>}
             {!statsOnly&&has('notifications')&&<Card title={sections.notifications} extra={more('notifications')}>
                 {inbox.error?<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>:

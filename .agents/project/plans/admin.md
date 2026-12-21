@@ -803,11 +803,11 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-W01.01 | 本人指标与团队范围 | P1 | 待验 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 成员 |
-| ADM-W01.02 | 欢迎区快捷入口 | P1 | 待验 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 成员 |
-| ADM-W01.03 | 任务办理和标读下钻 | P1 | 待验 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 成员 |
-| ADM-W01.04 | 组件独立重试 | P1 | 待验 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 成员 |
-| ADM-W01.05 | 新站引导 | P1 | 待验 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 成员 |
+| ADM-W01.01 | 本人指标与团队范围 | P1 | 功能通过 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/overview.tsx` | 成员 |
+| ADM-W01.02 | 欢迎区快捷入口 | P1 | 功能通过 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/overview.tsx` | 成员 |
+| ADM-W01.03 | 任务办理和标读下钻 | P1 | 功能通过 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/overview.tsx` | 成员 |
+| ADM-W01.04 | 组件独立重试 | P1 | 功能通过 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/overview.tsx` | 成员 |
+| ADM-W01.05 | 新站引导 | P1 | 功能通过 | W01 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/overview.tsx` | 成员 |
 
 ### W02 07.01 · 数据概览 {#adm-w02-01}
 
@@ -815,10 +815,10 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-W02.01 | 日期与组织筛选 | P1 | 待验 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 运营 |
-| ADM-W02.02 | 图形比较与明细条件 | P1 | 待验 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 运营 |
-| ADM-W02.03 | 更新时间及时区 | P1 | 待验 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 运营 |
-| ADM-W02.04 | 空数据与重置 | P1 | 待验 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计 | `panel/` | 运营 |
+| ADM-W02.01 | 日期与组织筛选 | P1 | 功能通过 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/activity_overview.tsx` | 运营 |
+| ADM-W02.02 | 图形比较与明细条件 | P1 | 功能通过 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/activity_overview.tsx` | 运营 |
+| ADM-W02.03 | 更新时间及时区 | P1 | 功能通过 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/activity_overview.tsx` | 运营 |
+| ADM-W02.04 | 空数据与重置 | P1 | 功能通过 | W02 07.01 | R5 | ADM-L01.01 | R4、权限审计、组织任职 | `resources/js/activity_overview.tsx` | 运营 |
 
 ### P01 06.04 · 个人资料 {#adm-p01-01}
 
@@ -1012,9 +1012,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S01.01 | 网站信息及地区备案 | P1 | 待验 | S01 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/website.rs` | 站长 |
-| ADM-S01.02 | Logo图标与搜索元信息 | P1 | 待验 | S01 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/website.rs` | 站长 |
-| ADM-S01.03 | 恢复默认和公开投影 | P1 | 待验 | S01 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/website.rs` | 站长 |
+| ADM-S01.01 | 网站信息及地区备案 | P1 | 功能通过 | S01 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/website.rs` | 站长 |
+| ADM-S01.02 | Logo图标与搜索元信息 | P1 | 功能通过 | S01 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/website.rs` | 站长 |
+| ADM-S01.03 | 恢复默认和公开投影 | P1 | 功能通过 | S01 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/website.rs` | 站长 |
 
 ### S02 06.01 · 后台外观 {#adm-s02-01}
 
@@ -1022,9 +1022,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S02.01 | 品牌预览与发布 | P1 | 待验 | S02 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/brand.rs` | 站长 |
-| ADM-S02.02 | 还原及个人覆盖 | P1 | 待验 | S02 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/brand.rs` | 站长 |
-| ADM-S02.03 | 登录与暗色对比 | P1 | 待验 | S02 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/brand.rs` | 站长 |
+| ADM-S02.01 | 品牌预览与发布 | P1 | 功能通过 | S02 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/brand.rs` | 站长 |
+| ADM-S02.02 | 还原及个人覆盖 | P1 | 功能通过 | S02 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/brand.rs` | 站长 |
+| ADM-S02.03 | 登录与暗色对比 | P1 | 功能通过 | S02 06.01 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/brand.rs` | 站长 |
 
 ### S03 06.01 · 注册与安全 {#adm-s03-01}
 

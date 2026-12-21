@@ -134,6 +134,20 @@ fn public_routes(host: &Host, binary: &Path, features: &[&str]) {
 }
 
 fn compare(host: &Host, full: &Path, pure: &Path) {
+    let spec: Value = serde_json::from_str(&host.artisan(pure, &["admin:openapi"])).unwrap();
+    let paths = &spec["paths"];
+    let data = &paths["/dashboard"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        ["properties"]["data"];
+    assert_eq!(data["required"], json!(["counts", "links"]));
+    assert_eq!(
+        data["properties"]["versions"]["required"],
+        json!(["framework", "admin"])
+    );
+    for (path, assignment) in [("/audit", true), ("/me/activity", false)] {
+        let params = paths[path]["get"]["parameters"].as_array().unwrap();
+        assert_eq!(params.iter().any(|p| p["name"] == "assignment"), assignment);
+        assert!(params.iter().any(|p| p["name"] == "module"));
+    }
     let ui = host.launch(full);
     let api = host.launch(pure);
     let db = &host.db;
@@ -224,6 +238,48 @@ fn compare(host: &Host, full: &Path, pure: &Path) {
     assert_eq!(a["history"], b["history"]);
     assert_eq!(a["history"].as_array().unwrap().len(), 3);
     assert_eq!(a["history"][0]["action"], "restore");
+    // 同一组织与文章的计数必须复用当前授权。任职是查询时的归属，不能截取全站第一页再筛选。
+    for client in &mut clients {
+        let summary = client.call("GET", "dashboard", Value::Null, 200);
+        assert_eq!(summary["counts"][resource], 3);
+        assert!(summary["versions"]["framework"].is_string());
+    }
+    for client in &mut outsiders {
+        assert_eq!(
+            client.call("GET", "dashboard", Value::Null, 200)["counts"][resource],
+            1
+        );
+    }
+    for (kind, name) in [("departments", "Editorial"), ("positions", "Editor")] {
+        clients[0].call(
+            "POST",
+            &format!("organization/{kind}"),
+            json!({"name":name}),
+            201,
+        );
+    }
+    let assignment = format!("organization/members/{other}/1/1");
+    clients[0].call("PUT", &assignment, json!({}), 204);
+    let query = "audit?assignment=departments%3A1&module=login";
+    let actor_id = other.to_string();
+    for client in &mut clients {
+        let activity = client.call("GET", query, Value::Null, 200);
+        let rows = activity["items"].as_array().unwrap();
+        assert!(
+            !rows.is_empty()
+                && rows
+                    .iter()
+                    .all(|r| r["actor"].as_str() == Some(actor_id.as_str())
+                        && r["module"] == "login")
+        );
+        let mine = client.call("GET", &format!("{query}&actor=1"), Value::Null, 200);
+        assert_eq!(mine["items"], json!([]));
+    }
+    clients[1].call("DELETE", &assignment, json!({}), 204);
+    assert_eq!(
+        clients[0].call("GET", query, Value::Null, 200)["items"],
+        json!([])
+    );
     for name in ["blog-articles", "forum-topics"] {
         let [a, b] = clients
             .each_mut()

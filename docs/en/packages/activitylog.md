@@ -75,6 +75,8 @@ The default migration uses an auto-increment key, nullable numeric subject/cause
 
 ## Queries and retention {#queries}
 
+Use `caused_by_any("user", vec![2, 7])?` to query all activities by a group of actors. Supply up to 1,000 positive integer IDs per group. An empty group matches nothing. Successive calls intersect the groups.
+
 `models::Activity` is an Eloquent model with JSON casts. `get_property("order.number", default)` reads nested properties (also available on `ActivityRecord`). `subject::<Order>()` and `causer::<User>()` return native typed morph relationships; use them within an application scope. `include_soft_deleted_subjects: true` includes soft-deleted subjects; causers retain their ordinary soft-delete filter.
 
 ```rust

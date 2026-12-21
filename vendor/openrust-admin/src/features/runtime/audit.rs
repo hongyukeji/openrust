@@ -372,7 +372,28 @@ fn list(request: &mut Request, personal: bool) -> HttpFuture<'_, Result<Response
                 .where_property_contains("status", json!(status))
                 .map_err(|_| openrust::abort(422))?;
         }
-        if personal && let Some(value) = request.query(Some("module"))? {
+        if let Some(scope) = request.query(Some("assignment"))? {
+            if personal {
+                return Err(openrust::abort(422).into());
+            }
+            use crate::organization_api;
+            use openrust::support::facades::{Db, Gate};
+            Gate::authorize(request, organization_api::MANAGE, &[]).await?;
+            let members = organization_api::filter_members(
+                Db::table("users")?.select(["id"]),
+                &organization_api::catalog().await?,
+                &scope,
+            )?;
+            // 活动库可独立配置，跨连接只传递本次获准的用户编号，绝不截断统计。
+            let mut ids = Vec::new();
+            for member in members.limit(1001).get_rows().await? {
+                ids.push(member.try_get::<i64>("id")?);
+            }
+            query = query
+                .caused_by_any("user", ids)
+                .map_err(|_| openrust::abort(422))?;
+        }
+        if let Some(value) = request.query(Some("module"))? {
             let module = value
                 .as_str()
                 .filter(|s| {
@@ -566,7 +587,7 @@ fn summary(row: openrust_activitylog::ActivityRecord, personal: bool) -> Value {
             item[name] = json!(value);
         }
     }
-    for key in ["resource", "action"] {
+    for key in ["resource", "action", "module"] {
         if let Some(value) = row.properties[key].as_str() {
             item[key] = json!(value);
         }

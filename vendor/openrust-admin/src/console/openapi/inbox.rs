@@ -3,6 +3,17 @@ use super::{csrf_header, operation, query};
 use serde_json::{Value, json};
 
 pub(super) fn describe(paths: &mut Value) {
+    let text = json!({"type":"string"});
+    let dashboard = json!({
+        "type":"object","required":["counts","links"],"properties":{
+            "counts":{"type":"object","additionalProperties":{"type":"integer","minimum":0}},
+            "links":{"type":"array","items":{"type":"object","required":["name","url"],
+                "properties":{"name":text,"url":text}}},
+            "versions":{"type":"object","description":"仅授予 admin.system.view 时返回",
+                "required":["framework","admin"],"properties":{"framework":text,"admin":text}}
+        }
+    });
+    paths["/dashboard"] = json!({"get":operation("admin.access", "200", dashboard, false)});
     if paths.get("/notifications").is_none() {
         notifications(paths);
     }
@@ -78,15 +89,20 @@ fn audit(personal: bool) -> Value {
         "created_at":{"type":"integer","description":"Unix 毫秒"},
         "status":count,"record":count,"resource":text,"action":text
     });
+    fields["module"] = text.clone();
+    params.push(query(
+        "module",
+        json!({"type":"string","pattern":"^[A-Za-z0-9_-]{1,128}$"}),
+    ));
     let ability = if personal {
         fields["platform"] = text;
-        params.push(query(
-            "module",
-            json!({"type":"string","pattern":"^[A-Za-z0-9_-]{1,128}$"}),
-        ));
         "admin.access"
     } else {
         params.push(query("actor", positive));
+        params.push(query(
+            "assignment",
+            json!({"type":"string","pattern":"^(companies|departments|positions):[1-9][0-9]*$","description":"按当前任职筛选，需 admin.organization.manage，范围内最多 1000 人"}),
+        ));
         for key in [
             "revoked",
             "changed",

@@ -6,6 +6,18 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 工作台、数据概览、网站与后台品牌 {#workbench-r5}
+
+基线 `540f81031` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志均在上级目录。参考 [Filament 组件](https://filamentphp.com/docs/4.x/widgets/overview)、[筛选状态](https://github.com/filamentphp/filament/blob/4.x/packages/panels/src/Pages/Dashboard/Concerns/HasFilters.php)与 [Ant Design Alert](https://ant.design/components/alert/)，保留本仓 React、Ant Design、Gate、Activitylog、组织目录与通知客户端，无新运行依赖。
+
+- ADM-W01.01～02。内置工作台及独立 API 均对管理员和同角色作者返回本人实际可见的文章数量 3 和 1。`admin.system.view` 决定版本字段，最近登录来自本人日志。欢迎栏仅保留刷新，快捷入口来自有权菜单。
+- ADM-W01.03～05。Chromium 从工作台创建、完成、重开、删除个人待办，同角色他人不能读写。未读指标链接带筛选，标读后核对数据库。仅首个媒体统计请求模拟 503，单卡重试后共请求两次，计数、组织、待办、本人活动和审计请求数不变。新站入口指向网站设置和成员管理，关闭后刷新仍隐藏，撤权后复查。团队派发另验改派和原受派人隔离。
+- ADM-W02.01～04。按浏览器本地日历取首日零点至末日次日零点，API 用秒，明细用毫秒。两个进程验证部门与个人、来源的交集及解绑后的空集。Chromium 在 21 条新待办后查更早的登录，核对下一页、来源分布和每日趋势下钻、更新时间及时区、空部门与空日期、反向区间警告、390px 重置无横向溢出。展示已加载范围，每页 20 条，不外推全库。无组织管理权返回 403，个人接口传任职、未知部门和非法时间区间返回 422。过大范围直接拒绝，未进行大组织性能压测。
+- `npm --prefix vendor/openrust-admin/resources/js run build` 退出 0，见 `ui251-app.log`。独立验收包用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml`。追加 `--features admin-spa --test admin_links personal_tasks_remain_private_across_browser_and_api -- --exact --nocapture` 通过 1/1（`ui-test251.log`）。追加 `--features admin-spa --test admin_links --test admin_navigation -- sidebar_and_tabs team_tasks_follow_the_current_assignee_only --test-threads=1 --nocapture` 通过 2/2，含 1440 和 390 像素各 45 个页面（`nav251.log`）。追加 `--test admin_modes -- --skip modes --test-threads=1 --nocapture` 通过 5/5（`cross251.log`），含两个夹具保护、SQLite、隔离 MySQL 8.4、PostgreSQL 18，双进程实测并核对 `admin:openapi` 的可选版本字段与筛选参数。本批未重复 R4 的 19 步安装检查。
+- ADM-S01.01～03、S02.01～03。独立验收包追加 `--features admin-spa --test admin_links website_and_brand_share_only_published_media -- --exact --nocapture`，1/1 退出 0（`ui-test252.log`）。SQLite 站长实传 PNG，验证备案、时区、语言、关键词等保存后读回，登录 HTML 转义，联系信息和备案不外泄，非法路径、时区、语言和未知字段 422，旧快照 409。品牌布局、水印、登录背景、个人覆盖及明暗预览矫正比值至少 4.5。两组恢复默认后访客图片从 200 变 404，授权原图仍 200，撤权后重置 403，保留原值。未验证外部站点使用 SEO 字段、真实屏幕视觉及第三方 CDN 清理。
+- 首次测试误把应用特性写作 `openrust/admin`，与依赖别名冲突，解析退出 101（`activity251.log`）。使用 `cargo test --locked -p openrust-activitylog -p openrust --features admin,blog,forum --test activitylog -- --nocapture`，13/13 退出 0，实测数字身份集合、多组交集、空集、非法身份和 1001 项拒绝（`activity251b.log`）。独立验收包格式及严格 Clippy（`nested-merged252.log`）、全仓 `--final-checks`（`strict252.log`）均退出 0。
+- `admin-modules-docs` 工作流执行 `node docs/tests/check_content.mjs`、`npm --prefix docs run build`、文档目录 `node tests/check_scope.mjs` 及隔离脚本 `modules139.mjs`（`docs251.log`）。根路径与 `/docs/` 各 7227 个导航锚点，三语五章各 390、1440px，退出 0。公告、队列摘要、宿主 Widget 接入和真实设备仍独立验收。
+
 ## 2026-12-21 R4 业务模块联验 {#module-r4}
 
 以 `f1c9d7f23` 加本批验收用例为基准，macOS ARM。接续 [Blog 57 项](blog.md#items)和 [Forum 49 项](forum.md#items)，本次只计阶段联验。CMS 参与组合，未替代其余内容管理功能的验收。守卫工作流 `admin-forum-final`，日志目录 `target/tmp/admin-relations/`。
@@ -2651,20 +2663,20 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-W01.01 | 本人指标与团队范围 | 待验 | 待核对实现和运行证据。 |
-| ADM-W01.02 | 欢迎区快捷入口 | 待验 | 待核对实现和运行证据。 |
-| ADM-W01.03 | 任务办理和标读下钻 | 待验 | 待核对实现和运行证据。 |
-| ADM-W01.04 | 组件独立重试 | 待验 | 待核对实现和运行证据。 |
-| ADM-W01.05 | 新站引导 | 待验 | 待核对实现和运行证据。 |
+| ADM-W01.01 | 本人指标与团队范围 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-W01.02 | 欢迎区快捷入口 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-W01.03 | 任务办理和标读下钻 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-W01.04 | 组件独立重试 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-W01.05 | 新站引导 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
 
 ### [W02 07.01 · 数据概览](../plans/admin.md#adm-w02-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-W02.01 | 日期与组织筛选 | 待验 | 待核对实现和运行证据。 |
-| ADM-W02.02 | 图形比较与明细条件 | 待验 | 待核对实现和运行证据。 |
-| ADM-W02.03 | 更新时间及时区 | 待验 | 待核对实现和运行证据。 |
-| ADM-W02.04 | 空数据与重置 | 待验 | 待核对实现和运行证据。 |
+| ADM-W02.01 | 日期与组织筛选 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-W02.02 | 图形比较与明细条件 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-W02.03 | 更新时间及时区 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-W02.04 | 空数据与重置 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
 
 ### [P01 06.04 · 个人资料](../plans/admin.md#adm-p01-01)
 
@@ -2822,17 +2834,17 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S01.01 | 网站信息及地区备案 | 待验 | 待核对实现和运行证据。 |
-| ADM-S01.02 | Logo图标与搜索元信息 | 待验 | 待核对实现和运行证据。 |
-| ADM-S01.03 | 恢复默认和公开投影 | 待验 | 待核对实现和运行证据。 |
+| ADM-S01.01 | 网站信息及地区备案 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-S01.02 | Logo图标与搜索元信息 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-S01.03 | 恢复默认和公开投影 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
 
 ### [S02 06.01 · 后台外观](../plans/admin.md#adm-s02-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S02.01 | 品牌预览与发布 | 待验 | 待核对实现和运行证据。 |
-| ADM-S02.02 | 还原及个人覆盖 | 待验 | 待核对实现和运行证据。 |
-| ADM-S02.03 | 登录与暗色对比 | 待验 | 待核对实现和运行证据。 |
+| ADM-S02.01 | 品牌预览与发布 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-S02.02 | 还原及个人覆盖 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
+| ADM-S02.03 | 登录与暗色对比 | 功能通过 | [`540f81031` 实测](#workbench-r5) |
 
 ### [S03 06.01 · 注册与安全](../plans/admin.md#adm-s03-01)
 
