@@ -87,6 +87,7 @@ fn verify(driver: &'static str) {
         422,
     );
     check(include_str!("../../admin/organization_client.mts"));
+    check(include_str!("../../admin/settings_client.mts"));
     let directory = admin.call("GET", "organization", Value::Null, 200);
     let [company] = directory["companies"].as_array().unwrap().as_slice() else {
         panic!("应仅有一家公司")
@@ -180,6 +181,81 @@ fn verify(driver: &'static str) {
         json!([])
     );
     admin.call("DELETE", &format!("roles/{role}"), Value::Null, 204);
+    // 重启后以受限会话重新获取本地文档，不允许单凭更新权推断设置字段。
+    let local = http::Server::launch(host.command(&bin).env("APP_ENV", "local"));
+    let grant = json!({
+        "name":"Site writer","abilities":["admin.access","admin.docs.view","admin.settings.website.update"]
+    });
+    admin.call("POST", "roles", grant.clone(), 403);
+    let mut developer = Session::login(&local, "admin");
+    let permissions = developer.call("POST", "roles", grant, 201)["id"]
+        .as_i64()
+        .unwrap();
+    developer.call(
+        "PUT",
+        &format!("roles/{permissions}/users/2"),
+        Value::Null,
+        204,
+    );
+    let mut peer = Session::login(&local, "peer");
+    let docs = "dashboard/api-docs";
+    let group = "/settings/website";
+    assert!(
+        peer.call("GET", docs, Value::Null, 200)["paths"]
+            .get(group)
+            .is_none()
+    );
+    peer.call("GET", "settings/website", Value::Null, 403);
+    peer.call("PATCH", "settings/website", json!({}), 403);
+    db.fixture_write(&format!("INSERT INTO admin_role_permissions(role_id,ability) VALUES ({permissions},'admin.settings.website.view')"));
+    let permitted = peer.call("GET", docs, Value::Null, 200);
+    let api: Value = serde_json::from_str(&spec).unwrap();
+    assert_eq!(permitted["paths"][group], api["paths"][group]);
+    let update = &permitted["paths"][group]["patch"];
+    assert_eq!(
+        update["x-required-abilities"],
+        json!([
+            "admin.settings.website.view",
+            "admin.settings.website.update"
+        ])
+    );
+    assert!(update["responses"]["409"].is_object());
+    assert!(api["paths"]["/settings/ui_uploads/test"]["post"].is_object());
+    assert!(permitted["paths"].get("/settings/ui_uploads").is_none());
+    assert!(
+        permitted["paths"]
+            .get("/settings/ui_uploads/test")
+            .is_none()
+    );
+    assert!(permitted["paths"].get("/settings/website/test").is_none());
+    let website = peer.call("GET", "settings/website", Value::Null, 200);
+    assert_eq!(
+        website["values"]["name"],
+        website["parameters"]["name"]["default"]
+    );
+    db.fixture_write(&format!("DELETE FROM admin_role_permissions WHERE role_id={permissions} AND ability='admin.settings.website.update'"));
+    let readonly = peer.call("GET", docs, Value::Null, 200);
+    assert!(readonly["paths"][group]["get"].is_object());
+    assert!(readonly["paths"][group].get("patch").is_none());
+    assert!(
+        readonly["paths"]
+            .get("/settings/website/reset/{parameter}")
+            .is_none()
+    );
+    peer.call(
+        "PATCH",
+        "settings/website",
+        json!({"original":website["values"],"values":{"name":"Denied"}}),
+        403,
+    );
+    peer.call("GET", "dashboard/system", Value::Null, 403);
+    peer.call("GET", "audit", Value::Null, 403);
+    let current: Value = serde_json::from_str(&host.artisan(&bin, &["admin:openapi"])).unwrap();
+    assert!(api == current, "授权变化不能污染后续导出的全站契约");
+    assert_eq!(
+        admin.call("GET", "settings/website", Value::Null, 200)["values"],
+        website["values"]
+    );
 }
 #[test]
 fn sqlite() {

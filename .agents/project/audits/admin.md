@@ -6,6 +6,19 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 设置契约、授权和客户端 {#settings-contract}
+
+基线 `16fdfd568` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- 对照 [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0.html) 和 [openapi-typescript](https://github.com/openapi-ts/openapi-typescript)，复用现有契约、操作和客户端生成器。设置组注册时绑定具体导出函数。只有会话文档包含已登记设置组，不读取配置、默认值或加密字段。本地文档和调试清单同时检查主权限与所有 `x-required-abilities`。服务端仍逐次授权。
+- `cargo build --locked --bin main --no-default-features --features blog,forum` 及 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-client --test admin_roles -- --test-threads=1 --nocapture`（`ADMIN_CLIENT_DIR` 指向隔离工具目录 `target/tmp/admin-resource-hooks/client`）。`build277c.log`、`roles277c.log` 退出 0。5/5 包含夹具误用拦截 2 项、SQLite、独立 MySQL 和 PostgreSQL 各 1 项。每库通过 package:discover、两轮迁移、Artisan admin:openapi、独立纯 API 进程和生成的 TypeScript 客户端（openapi-typescript 7.13.0、tsc --strict、openapi-fetch）。
+- API3.03。组织与同名部门、岗位、默认组织、负责人、第二任职和调岗。拒绝跨部门同名岗位、陈旧写入，复验另一副本的任职与清理结果。
+- API3.07、.09。管理员从设置组发现 website 和上传开关，空站点名 422，更新 204，过期快照 409，恢复站点名 204。核对修订号、其他字段、覆盖状态、更新审计、数据库健康和耗时，普通成员查审计及健康 403。受限账号单有更新权无文档、读取和写入权限，补足后契约与 CLI 相同，撤去更新权后只可读，原值不变。另启动的进程读回默认值。检查命令契约不受角色变动污染。首轮在 testing 进程授权本地开发权限被拒（`roles277.log`），保留 403 断言并由 local 实例授权。重编触发 32 GB 停线（`build277b.log`，75），守卫持锁回收 4864749568 字节后复跑。
+- API2.05。沿用[三库两种模式实测](#module-r4)的 `f1c9d7f23` 加该批用例，`modes249c.log` 退出 0。复查 admin_modes.rs 对双端同一作者过滤、跨作者拒绝、撤权、版本冲突和恢复的断言。此次重跑纯 API 授权与客户端，完整模式见[扩展与开关](#extension-switches)，未重新遍历全部组合。
+- API2.04、API5.03。复核[真实签发与回环 HTTP](#resource-token)及[双进程业务令牌隔离](#blog-token)，补充同一个应用对照两份 `admin:openapi` 的前缀、会话入口、设置组、CSRF 请求头与安全定义。过期和撤销拒绝，混用 Cookie 拒绝，令牌入口不下发会话 Cookie。此处为本机临时 SQLite、框架请求和回环 HTTP，未用外部身份服务。
+- 访问控制全套初次发现条件字段用例使用的 deliveries 与消息投递保留路径冲突（`access277.log`，101）。只改测试资源路径，保留原表、联动与整批回调断言，增加保留名拒绝测试。首次更换泛型夹具时关联常量推断失败（`access277b.log`，101），改为显式类型别名。去除只在关闭 activitylog 才出现的测试 unused_mut。最终 `cargo test --locked -p openrust-admin --features sanctum --test access --test session` 32 + 38 通过、3 手工预览忽略。加 `--no-default-features` 单跑 access 28 通过、1 手工预览忽略（`access277d.log`，均退出 0）。
+- 嵌套验收格式及 26 目标 Clippy -D warnings、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 退出 0，见 `nested-merged277d.log`、`strict277d.log`、`regfinal277d.log`。文档工作流 `admin-modules-docs` 同[上一批](#extension-switches)命令，三语构建、导航链接、两种部署前缀及 390/1440 视口通过（`docs277.log`，0）。未将单个版本的权限差异检查计为跨版本规范比对，完整独立前端联验与 44 个扩展适配仍单列。
+
 ## 2026-12-21 R6 扩展清单与运行时开关 {#extension-switches}
 
 基线 `846aa4033` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -2794,8 +2807,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-API2.01 | 同源会话 | 功能通过 | [`7f0a0e4dc` 实测](#typed-session) |
 | ADM-API2.02 | 跨子域可信来源 | 功能通过 | [`6e28b9e55` 实测](#admin-spa) |
 | ADM-API2.03 | 令牌资源隔离 | 功能通过 | [`d96ed612a` 实测](#resource-token) |
-| ADM-API2.04 | 令牌过期撤销 | 待验 | 待核对实现和运行证据。 |
-| ADM-API2.05 | 完整和纯API共用授权 | 待验 | 待核对实现和运行证据。 |
+| ADM-API2.04 | 令牌过期撤销 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
+| ADM-API2.05 | 完整和纯API共用授权 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
 
 ### [API3 API.03 管理客户端](../plans/admin.md#adm-api3-01)
 
@@ -2803,13 +2816,13 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | --- | --- | --- | --- |
 | ADM-API3.01 | 成员目录 | 功能通过 | [`ff3dc4d6d` 实测](#member-client) |
 | ADM-API3.02 | 角色与授权目录 | 功能通过 | [`b4355ad2e` 实测](#typed-roles) |
-| ADM-API3.03 | 组织任职 | 待验 | 待核对实现和运行证据。 |
+| ADM-API3.03 | 组织任职 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
 | ADM-API3.04 | 导航目录 | 功能通过 | [`a29229cb8` 实测](#typed-navigation) |
 | ADM-API3.05 | 媒体操作 | 功能通过 | [`15d07a7e5` 实测](#typed-media) |
 | ADM-API3.06 | 字典读写 | 功能通过 | [`f02b4c629` 实测](#typed-dictionaries) |
-| ADM-API3.07 | 站点设置 | 待验 | 待核对实现和运行证据。 |
+| ADM-API3.07 | 站点设置 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
 | ADM-API3.08 | 消息中心 | 功能通过 | [`98bbd91d1` 实测](#typed-inbox) |
-| ADM-API3.09 | 日志与监控 | 待验 | 待核对实现和运行证据。 |
+| ADM-API3.09 | 日志与监控 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
 
 ### [API4 API.04 业务客户端](../plans/admin.md#adm-api4-01)
 
@@ -2827,7 +2840,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | --- | --- | --- | --- |
 | ADM-API5.01 | 会话类型生成 | 功能通过 | [`7f0a0e4dc` 实测](#typed-session) |
 | ADM-API5.02 | 批次与失败任务 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
-| ADM-API5.03 | Cookie与令牌分离 | 待验 | 待核对实现和运行证据。 |
+| ADM-API5.03 | Cookie与令牌分离 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
 | ADM-API5.04 | 规范变更比对 | 待验 | 待核对实现和运行证据。 |
 | ADM-API5.05 | 独立前端完整联调 | 待验 | 待核对实现和运行证据。 |
 

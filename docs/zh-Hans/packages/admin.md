@@ -1526,6 +1526,10 @@ Worker 记录成功或失败后，提交人离开页面仍可从消息中心查�
 
 `./artisan admin:openapi > admin.json` 将已登记资源、动作及 Web 会话接口导出为 OpenAPI 3.1。未登记业务资源时仍可发现会话和本人权限入口。
 
+启用设置后，先用 `GET /settings` 读取当前账号可见的[设置组](#settings)。以站点为例，`GET /settings/website` 返回可写字段的当前值、修订号和恢复范围。向 `PATCH /settings/website` 提交完整的 `original`、读取时的 `revision` 和只含改动项的 `values`，带上会话 Cookie 与 `X-CSRF-TOKEN`。成功返回 204。遇到 409 时重新读取并核对差异。要恢复站点名，向 `POST /settings/website/reset/name` 提交最新的 `original` 和 `revision`。
+
+导出只包含已注册设置组支持的操作，个人令牌契约不含这些路径。本地接口文档按当前账号过滤。写入需同时具备查看与更新权限。独立客户端可以检查 `x-required-abilities`，服务端在每次请求时重新授权。
+
 收到 JSON 错误时，按 HTTP 状态和 `ApiError.code` 决定下一步，用 `message` 提示用户。可选的 `errors` 按字段列出多条消息。`errors?.["references.0.url"]?.[0]` 读取子表第一行网址的首条错误。写入发生版本冲突时，先刷新并核对快照再提交。
 
 先请求 `GET /session`，保留会话 Cookie，写请求将 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登录时按 `data.login` 进入宿主流程，导出中不提供直登的 `POST /login`、`POST /login/code` 和 `POST /login/captcha`。否则按 `login_methods` 选择已启用的方式。登录后使用更新的 Cookie 和令牌，通过 `GET /me` 读取本人权限，通过 `POST /logout` 退出，成功返回 204。每次请求仍由服务端授权。

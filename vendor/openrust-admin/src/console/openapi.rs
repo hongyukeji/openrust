@@ -19,6 +19,8 @@ mod navigation;
 mod organization;
 mod roles;
 mod session;
+#[cfg(feature = "settings")]
+pub(crate) mod settings;
 mod team_tasks;
 #[cfg(feature = "excel")]
 mod transfers;
@@ -119,6 +121,8 @@ pub(crate) async fn document(app: &Application, bearer: bool) -> Result<Value, C
         dictionaries::describe(&mut document);
         inbox::describe(&mut document["paths"]);
         inspection::describe(&mut document["paths"]);
+        #[cfg(feature = "settings")]
+        settings::describe(&mut document["paths"], &registry);
         jobs::describe(&mut document["paths"]);
     }
     describe_errors(&mut document);

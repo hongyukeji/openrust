@@ -63,6 +63,7 @@ pub(crate) fn abilities(group: &str) -> [String; 2] {
 pub(crate) struct Page {
     pub label: &'static str,
     pub switches: &'static [&'static str],
+    pub describe: fn(&mut Value),
 }
 
 pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), RoutingError> {
@@ -112,6 +113,7 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
         Page {
             label: T::LABEL,
             switches: T::RUNTIME_SWITCHES,
+            describe: crate::openapi::settings::group::<T>,
         },
     );
     drop(pages);

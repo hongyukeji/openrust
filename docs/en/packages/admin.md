@@ -1545,6 +1545,10 @@ The console uses your current session and same-origin admin API. Confirming a wr
 
 Run `./artisan admin:openapi > admin.json` to export registered resources, actions and the Web session endpoints as OpenAPI 3.1. Even with no resources registered, clients can discover the session and current permissions.
 
+With settings enabled, call `GET /settings` to list the [settings groups](#settings) visible to the signed-in user. For example, `GET /settings/website` returns current field values, the revision and the scope of a reset. Send the complete `original` snapshot, its `revision` and only the changed fields in `values` to `PATCH /settings/website`. Include the session cookie and `X-CSRF-TOKEN`. A successful update returns 204. On 409, reload the group and review the changes. To restore the site name, send the latest `original` and `revision` to `POST /settings/website/reset/name`.
+
+The export includes the operations supported by each registered group. Personal token exports omit settings. Local API documentation filters operations by the current user's permissions. Writes require both view and update permissions. Clients can inspect `x-required-abilities`. The server checks permissions on each request.
+
 For JSON errors, use the HTTP status and `ApiError.code` to decide how to recover. Show `message` to the user. When `errors` is present, its keys identify fields and its values are lists of messages. For example, `errors?.["references.0.url"]?.[0]` selects the first URL error on the first child row. Refresh a stale snapshot before retrying a conflicting write.
 
 Read `GET /session` first. Keep the session cookie, then send `data.csrf_token` in `X-CSRF-TOKEN` for writes. If the host handles login, follow `data.login`. The export omits direct `POST /login`, `POST /login/code` and `POST /login/captcha` routes in this mode. Otherwise use `login_methods` to choose an enabled method. After login, use the renewed cookie and token to fetch `GET /me` and call `POST /logout`. A successful logout returns 204. Check access on the server for every request.

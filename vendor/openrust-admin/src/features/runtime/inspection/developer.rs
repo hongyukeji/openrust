@@ -87,8 +87,11 @@ fn catalog(request: &mut Request, console: bool) -> HttpFuture<'_, Result<Respon
             return Err(HttpError::NotFound);
         }
         let app = App::get_facade_root()?;
-        let abilities = crate::resources::abilities(request).await?;
-        if console && !abilities.iter().any(|name| name == "admin.console.view") {
+        let abilities = crate::resources::abilities(request)
+            .await?
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        if console && !abilities.contains("admin.console.view") {
             return Err(openrust::abort(403).into());
         }
         let mut doc = openapi::document(&app, false).await.map_err(unavailable)?;
@@ -98,7 +101,16 @@ fn catalog(request: &mut Request, console: bool) -> HttpFuture<'_, Result<Respon
                     return false;
                 };
                 operations.retain(|_, op| match op.get("x-ability") {
-                    Some(Value::String(name)) => abilities.contains(name),
+                    Some(Value::String(name)) => {
+                        let granted =
+                            |key: &Value| key.as_str().is_some_and(|key| abilities.contains(key));
+                        abilities.contains(name.as_str())
+                            && op.get("x-required-abilities").is_none_or(|required| {
+                                required
+                                    .as_array()
+                                    .is_some_and(|all| all.iter().all(granted))
+                            })
+                    }
                     Some(_) => false,
                     None => !console,
                 });

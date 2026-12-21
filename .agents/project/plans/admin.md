@@ -695,8 +695,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-API2.01 | 同源会话 | P1 | 功能通过 | API2 API.02 | R6 | ADM-BOOT.01 | 双副本、R7 | `features/access/session.rs` | 客户端 |
 | ADM-API2.02 | 跨子域可信来源 | P1 | 功能通过 | API2 API.02 | R6 | ADM-BOOT.01 | 双副本、R7 | `features/access/session.rs` | 客户端 |
 | ADM-API2.03 | 令牌资源隔离 | P1 | 功能通过 | API2 API.02 | R6 | ADM-BOOT.01 | 双副本、R7 | `features/access/session.rs` | 客户端 |
-| ADM-API2.04 | 令牌过期撤销 | P1 | 待验 | API2 API.02 | R6 | ADM-BOOT.01 | 双副本、R7 | `features/access/session.rs` | 客户端 |
-| ADM-API2.05 | 完整和纯API共用授权 | P1 | 待验 | API2 API.02 | R6 | ADM-BOOT.01 | 双副本、R7 | `features/access/session.rs` | 客户端 |
+| ADM-API2.04 | 令牌过期撤销 | P1 | 功能通过 | API2 API.02 | R6 | ADM-BOOT.01 | 双副本、R7 | `features/access/session.rs` | 客户端 |
+| ADM-API2.05 | 完整和纯API共用授权 | P1 | 功能通过 | API2 API.02 | R6 | ADM-BOOT.01 | 双副本、R7 | `features/access/session.rs` | 客户端 |
 
 ### API3 API.03 管理客户端 {#adm-api3-01}
 
@@ -706,13 +706,13 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-API3.01 | 成员目录 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API3.02 | 角色与授权目录 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
-| ADM-API3.03 | 组织任职 | P1 | 待验 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
+| ADM-API3.03 | 组织任职 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API3.04 | 导航目录 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API3.05 | 媒体操作 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API3.06 | 字典读写 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
-| ADM-API3.07 | 站点设置 | P1 | 待验 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
+| ADM-API3.07 | 站点设置 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi/settings.rs` | 客户端 |
 | ADM-API3.08 | 消息中心 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
-| ADM-API3.09 | 日志与监控 | P1 | 待验 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
+| ADM-API3.09 | 日志与监控 | P1 | 功能通过 | API3 API.03 | R6 | ADM-BOOT.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 
 ### API4 API.04 业务客户端 {#adm-api4-01}
 
@@ -734,7 +734,7 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-API5.01 | 会话类型生成 | P1 | 功能通过 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API5.02 | 批次与失败任务 | P1 | 功能通过 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
-| ADM-API5.03 | Cookie与令牌分离 | P1 | 待验 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
+| ADM-API5.03 | Cookie与令牌分离 | P1 | 功能通过 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API5.04 | 规范变更比对 | P1 | 待验 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 | ADM-API5.05 | 独立前端完整联调 | P1 | 待验 | API5 API.05 | R6 | ADM-API1.01 | 双副本、R7 | `console/openapi.rs` | 客户端 |
 

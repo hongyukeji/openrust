@@ -64,9 +64,9 @@ impl Resource for Notes {
 
 fn application_with_tokens() -> TestApp {
     TestApp::create(|b|{
-        let mut providers=openrust_admin::package_providers();
+        let providers = openrust_admin::package_providers();
         #[cfg(feature="activitylog")]
-        providers.extend(openrust_activitylog::package_providers());
+        let providers = providers.into_iter().chain(openrust_activitylog::package_providers()).collect::<Vec<_>>();
         b.with_config(|root,_|{
             std::fs::write(root.join("site.sqlite"),[]).unwrap();
             Ok([
@@ -258,6 +258,31 @@ async fn bearer_resources_enforce_owner_and_ability_bounds() {
             .all(|key| !key.starts_with("/dashboard/"))
     );
     assert!(!out.output().contains("X-CSRF-TOKEN"));
+    assert!(spec["paths"].get("/settings").is_none());
+    assert!(spec["paths"].get("/session").is_none());
+    assert_eq!(spec["security"], json!([{"personalToken":[]}]));
+    let session = app.artisan(["admin:openapi"]).await;
+    session.assert_successful();
+    let browser: Value = serde_json::from_str(session.output()).unwrap();
+    assert_eq!(browser["servers"][0]["url"], "/service/admin/v1");
+    assert!(browser["paths"]["/session"]["get"].is_object());
+    assert_eq!(
+        browser["paths"].get("/settings").is_some(),
+        cfg!(feature = "settings")
+    );
+    assert!(
+        browser["components"]["securitySchemes"]
+            .get("personalToken")
+            .is_none()
+    );
+    let headers = &browser["paths"]["/notes"]["post"]["parameters"];
+    assert!(
+        headers
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["in"] == "header" && p["name"] == "X-CSRF-TOKEN" && p["required"] == true)
+    );
 }
 
 async fn over_http(app: &TestApp, token: &str, expected: u16) {

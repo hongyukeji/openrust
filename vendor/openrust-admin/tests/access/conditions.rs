@@ -2,10 +2,24 @@ use super::*;
 
 static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-struct Deliveries;
+struct DeliveryResource<const RESERVED: bool>;
+type Deliveries = DeliveryResource<false>;
 
-impl Resource for Deliveries {
-    const PATH: &'static str = "deliveries";
+#[test]
+fn messaging_path_is_reserved_even_for_valid_resources() {
+    let mut router = openrust::routing::Router::new();
+    assert!(matches!(
+        openrust_admin::register::<DeliveryResource<true>>(&mut router),
+        Err(openrust::routing::RoutingError::ExtensionRegistration { .. })
+    ));
+}
+
+impl<const RESERVED: bool> Resource for DeliveryResource<RESERVED> {
+    const PATH: &'static str = if RESERVED {
+        "deliveries"
+    } else {
+        "parcel-deliveries"
+    };
     const LABEL: &'static str = "配送";
     const ABILITY: &'static str = "article";
     const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::ActionState {
@@ -62,8 +76,8 @@ async fn conditions_use_locked_state_but_update_only_supplied_fields() {
     let schema = |path: &str, method: &str| {
         spec["paths"][path][method]["requestBody"]["content"]["application/json"]["schema"].clone()
     };
-    let create = schema("/deliveries", "post");
-    let patch = schema("/deliveries/{record}", "patch");
+    let create = schema("/parcel-deliveries", "post");
+    let patch = schema("/parcel-deliveries/{record}", "patch");
     assert_eq!(create["allOf"].as_array().unwrap().len(), 3);
     assert!(patch.get("allOf").is_none());
     assert_eq!(
@@ -94,7 +108,7 @@ async fn conditions_use_locked_state_but_update_only_supplied_fields() {
     ] {
         let request = http::Request::builder()
             .method(if path.is_empty() { "POST" } else { "PATCH" })
-            .uri(format!("/service/admin/v1/deliveries{path}?7"))
+            .uri(format!("/service/admin/v1/parcel-deliveries{path}?7"))
             .header("accept", "application/json")
             .header("content-type", "application/json")
             .header("sec-fetch-site", "same-origin")
@@ -110,7 +124,10 @@ async fn conditions_use_locked_state_but_update_only_supplied_fields() {
             assert!(response.json()["errors"]["address"].is_array());
         }
     }
-    let result = app.get("/service/admin/v1/deliveries/1?7").await.unwrap();
+    let result = app
+        .get("/service/admin/v1/parcel-deliveries/1?7")
+        .await
+        .unwrap();
     result.assert_json_path("data.delivery", "pickup");
     result.assert_json_path("data.address", Value::Null);
 }
@@ -144,7 +161,7 @@ async fn actions_check_the_entire_batch_before_the_first_callback() {
     .await
     .unwrap();
     let schema = app
-        .get("/service/admin/v1/schemas/deliveries?7")
+        .get("/service/admin/v1/schemas/parcel-deliveries?7")
         .await
         .unwrap()
         .json();
@@ -154,7 +171,7 @@ async fn actions_check_the_entire_batch_before_the_first_callback() {
     assert_eq!(action["icon"], "history");
     assert_eq!(action["bulk"], true);
     let submit = || {
-        http::Request::post("/service/admin/v1/deliveries/bulk/dispatch?7")
+        http::Request::post("/service/admin/v1/parcel-deliveries/bulk/dispatch?7")
             .header("accept", "application/json")
             .header("content-type", "application/json")
             .header("sec-fetch-site", "same-origin")

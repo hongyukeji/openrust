@@ -1526,6 +1526,10 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 `./artisan admin:openapi > admin.json` 將已註冊資源、動作及 Web 工作階段介面匯出為 OpenAPI 3.1。未註冊業務資源時仍能取得工作階段與本人權限入口。
 
+啟用設定後，先用 `GET /settings` 讀取目前帳號可見的[設定群組](#settings)。以網站為例，`GET /settings/website` 會回傳可寫入欄位的目前值、修訂號和還原範圍。向 `PATCH /settings/website` 提交完整的 `original`、讀取時的 `revision` 和只含變更項目的 `values`，並附上工作階段 Cookie 與 `X-CSRF-TOKEN`。成功回傳 204。遇到 409 時重新讀取並核對差異。要還原網站名稱，向 `POST /settings/website/reset/name` 提交最新的 `original` 和 `revision`。
+
+匯出只包含已註冊設定群組支援的操作，個人權杖契約不含這些路徑。本機介面文件依目前帳號篩選。寫入需同時具備檢視與更新權限。獨立用戶端可以檢查 `x-required-abilities`，伺服器會在每次請求時重新授權。
+
 收到 JSON 錯誤時，依 HTTP 狀態和 `ApiError.code` 決定下一步，用 `message` 提示使用者。選用的 `errors` 按欄位列出多則訊息。`errors?.["references.0.url"]?.[0]` 讀取子表第一列網址的首則錯誤。寫入發生版本衝突時，先重新整理並核對快照再提交。
 
 先請求 `GET /session`，保留工作階段 Cookie，寫入請求將 `data.csrf_token` 放在 `X-CSRF-TOKEN`。宿主接管登入時依 `data.login` 進入宿主流程，匯出中不提供直接登入的 `POST /login`、`POST /login/code` 和 `POST /login/captcha`。否則依 `login_methods` 選擇已啟用的方式。登入後使用更新的 Cookie 和權杖，透過 `GET /me` 讀取本人權限，透過 `POST /logout` 登出，成功回傳 204。每次請求仍由伺服器授權。
