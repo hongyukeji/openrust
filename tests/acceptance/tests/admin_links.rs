@@ -561,6 +561,40 @@ fn replicas_with_env(
 }
 
 #[test]
+fn media_folders_preserve_referenced_files_across_replicas() {
+    two_replicas(
+        "admin-media-folders",
+        "tests/admin/media_folders.mjs",
+        |_| {},
+        |db| {
+            for table in [
+                "admin_media",
+                "admin_media_folders",
+                "admin_media_references",
+                "admin_media_cleanup",
+            ] {
+                assert_eq!(db.column(&format!("SELECT COUNT(*) FROM {table}")), ["0"]);
+            }
+        },
+    );
+}
+
+#[test]
+fn dictionary_order_and_history_follow_current_revision() {
+    two_replicas(
+        "admin-dictionaries",
+        "tests/admin/dictionaries.mjs",
+        |_| {},
+        |db| {
+            assert_eq!(
+                db.column("SELECT revision FROM admin_dictionaries WHERE code='forum_kind'"),
+                ["3"]
+            );
+        },
+    );
+}
+
+#[test]
 fn security_settings_preserve_access_and_reject_stale_changes() {
     browser_case("admin-security", "tests/admin/security.mjs", 120);
 }

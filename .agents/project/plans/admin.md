@@ -1074,9 +1074,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-S07.01 | 类型维护 | P1 | 功能通过 | S07 08.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
-| ADM-S07.02 | 唯一键冲突 | P1 | 待验 | S07 08.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
-| ADM-S07.03 | 引用保护 | P1 | 待验 | S07 08.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
-| ADM-S07.04 | 缓存刷新 | P1 | 待验 | S07 08.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
+| ADM-S07.02 | 唯一键冲突 | P1 | 功能通过 | S07 08.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
+| ADM-S07.03 | 引用保护 | P1 | 功能通过 | S07 08.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
+| ADM-S07.04 | 缓存刷新 | P1 | 功能通过 | S07 08.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
 
 ### S08 08.02 · 字典项目 {#adm-s08-01}
 
@@ -1085,8 +1085,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ADM-S08.01 | 条目维护与启停 | P1 | 功能通过 | S08 08.02 | R5 | ADM-S07.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
-| ADM-S08.02 | 字典条目拖动排序 | P1 | 待验 | S08 08.02 | R5 | ADM-S07.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
-| ADM-S08.03 | 历史值与表单禁选 | P1 | 待验 | S08 08.02 | R5 | ADM-S07.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
+| ADM-S08.02 | 字典条目拖动排序 | P1 | 功能通过 | S08 08.02 | R5 | ADM-S07.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
+| ADM-S08.03 | 历史值与表单禁选 | P1 | 功能通过 | S08 08.02 | R5 | ADM-S07.01 | R4、权限审计 | `features/system/dictionaries.rs` | 字典管理员 |
 
 ### S09 06.02 · 媒体库 {#adm-s09-01}
 
@@ -1094,12 +1094,12 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-S09.01 | 文件夹与移动 | P1 | 待验 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
-| ADM-S09.02 | 搜索与单多选 | P1 | 待验 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
-| ADM-S09.03 | 拖放批传 | P1 | 待验 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
+| ADM-S09.01 | 文件夹与移动 | P1 | 功能通过 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
+| ADM-S09.02 | 搜索与单多选 | P1 | 功能通过 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
+| ADM-S09.03 | 拖放批传 | P1 | 功能通过 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
 | ADM-S09.04 | 预览缩略与裁剪 | P1 | 功能通过 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
 | ADM-S09.05 | 授权下载及临时链接 | P1 | 功能通过 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
-| ADM-S09.06 | 引用保护与批量删除 | P1 | 待验 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
+| ADM-S09.06 | 引用保护与批量删除 | P1 | 功能通过 | S09 06.02 | R5 | ADM-L01.01 | R4、权限审计 | `features/system/media.rs` | 媒体管理员 |
 
 ### S10 07.02 · 系统公告 {#adm-s10-01}
 

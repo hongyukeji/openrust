@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 论坛字典和媒体管理 {#media-dictionaries}
+
+基线 `89cb4315d` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- 复跑时将 `ADMIN_PLAYWRIGHT_MODULE` 设为 Playwright 模块目录。守卫后运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links <用例> -- --exact --nocapture`。SQLite 直接运行，MySQL、PostgreSQL 分别前置 `python3 -B scripts/fixtures/mysql_acceptance.py --` 和 `python3 -B scripts/fixtures/postgres_acceptance.py --`。每次都用独立库，两次迁移、授予管理员、两个 HTTP 进程，浏览器登录同一账号，最后直接查库。
+- ADM-S07.02～04、S08.02～03，`dictionary_order_and_history_follow_current_revision` 三库各 1/1，退出 0（`ui-test255b*.log`）。1280 端核对论坛绑定、禁删、筛选禁拖、清除后拖动排序，另一进程重复键、删除及旧修订写入均 409，携带只读 ID 的回传为 422。第二端重命名、改色、停用 question，刷新后第一端字典与表单 schema 更新，直接读库无需重启或清缓存。历史主题仍可筛选及单改标题，新发禁选值 422，390 端实看禁选与可选项。
+- ADM-S09.01～03、06，`media_folders_preserve_referenced_files_across_replicas` 三库各 1/1，退出 0（`media255f*.log`）。1440 端拖入一张 PNG 和两份 PDF，三次 201 与三条上传回执，第二进程读取原图逐字节一致。筛选变更清除单选，创建目录，校验非法名称、重复目录和无效批次，移动三项后禁止删除非空目录。第二端设置站点 Logo，第一端禁用整批删除，直调 409，混入缺失 ID 返回 404，原三项不变。解除引用后确认框逐名复核再删除，第二端原址均 404，删除空目录，文件、目录、引用与清理表均为空。
+- 独立验收工程格式和严格 Clippy（`nested-merged255.log`）、全仓 `--final-checks`（`strict255.log`）退出 0。双进程共享本地私有盘，未模拟跨主机文件同步或外部对象服务。本批只增回归，没有变更产品接口。
+
 ## 2026-12-21 R5 存储切换与消息试发 {#channels-r5}
 
 基线 `9aa452d5d` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -2902,28 +2911,28 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-S07.01 | 类型维护 | 功能通过 | [`f02b4c629` 实测](#typed-dictionaries) |
-| ADM-S07.02 | 唯一键冲突 | 待验 | 待核对实现和运行证据。 |
-| ADM-S07.03 | 引用保护 | 待验 | 待核对实现和运行证据。 |
-| ADM-S07.04 | 缓存刷新 | 待验 | 待核对实现和运行证据。 |
+| ADM-S07.02 | 唯一键冲突 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
+| ADM-S07.03 | 引用保护 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
+| ADM-S07.04 | 缓存刷新 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
 
 ### [S08 08.02 · 字典项目](../plans/admin.md#adm-s08-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-S08.01 | 条目维护与启停 | 功能通过 | [`f02b4c629` 实测](#typed-dictionaries) |
-| ADM-S08.02 | 字典条目拖动排序 | 待验 | 待核对实现和运行证据。 |
-| ADM-S08.03 | 历史值与表单禁选 | 待验 | 待核对实现和运行证据。 |
+| ADM-S08.02 | 字典条目拖动排序 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
+| ADM-S08.03 | 历史值与表单禁选 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
 
 ### [S09 06.02 · 媒体库](../plans/admin.md#adm-s09-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-S09.01 | 文件夹与移动 | 待验 | 待核对实现和运行证据。 |
-| ADM-S09.02 | 搜索与单多选 | 待验 | 待核对实现和运行证据。 |
-| ADM-S09.03 | 拖放批传 | 待验 | 待核对实现和运行证据。 |
+| ADM-S09.01 | 文件夹与移动 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
+| ADM-S09.02 | 搜索与单多选 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
+| ADM-S09.03 | 拖放批传 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
 | ADM-S09.04 | 预览缩略与裁剪 | 功能通过 | [`15d07a7e5` 实测](#typed-media) |
 | ADM-S09.05 | 授权下载及临时链接 | 功能通过 | [`15d07a7e5` 实测](#typed-media) |
-| ADM-S09.06 | 引用保护与批量删除 | 待验 | 待核对实现和运行证据。 |
+| ADM-S09.06 | 引用保护与批量删除 | 功能通过 | [`89cb4315d` 实测](#media-dictionaries) |
 
 ### [S10 07.02 · 系统公告](../plans/admin.md#adm-s10-01)
 
