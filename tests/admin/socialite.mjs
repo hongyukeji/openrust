@@ -36,6 +36,14 @@ try {
     assert.equal(me.status(), admitted ? 200 : 403)
     if (admitted) {
         assert.equal((await me.json()).data.id, 1)
+        const host=await page.request.get(api+'/audit?event=admin.api.login&channel=socialite')
+        assert.equal(host.status(),200)
+        const items=(await host.json()).data.items
+        assert.equal(items.length,1)
+        assert.equal(items[0].actor,'1')
+        assert.equal(items[0].status,302)
+        assert.match(items[0].session_ref,/^[a-zA-Z0-9]{32}$/)
+        assert(!JSON.stringify(items).includes('fixture-code'))
         const url = api+'/settings/ui_security'
         const headers = {'X-CSRF-TOKEN':after.csrf_token, Accept:'application/json'}
         const policy = await page.request.get(url,{headers})

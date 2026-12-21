@@ -48,6 +48,7 @@ const labels: Record<string, string> = {
     'admin.announcements.all': language==='zh-Hans'?'公告可选全部部门和全站':language==='zh-Hant'?'公告可選全部部門和全站':'Target all departments and members',
     'admin.tasks.dispatch': language==='zh-Hans'?'派发团队待办':language==='zh-Hant'?'派發團隊待辦':'Assign team tasks',
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
+    'admin.audit.export':language==='zh-Hans'?'导出审计记录':language==='zh-Hant'?'匯出稽核紀錄':'Export audit records',
 }
 export type PermissionLabels = Record<string,{group:string;action?:string}>
 const actions:Record<string,string> = {view:rowText.view,view_any:rowText.records,create:rowText.create,update:rowText.edit,delete:rowText.remove,upload:moduleText.uploadFile,manage_all:ui.all,import:sheetText.upload,export:sheetText.download}

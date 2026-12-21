@@ -121,6 +121,19 @@ async fn admin_browser_socialite() {
         assert_eq!(rows.len(), 2 * usize::from(granted));
         if granted {
             assert_eq!(rows[0].try_get::<i64>("causer_id").unwrap(), 1);
+            let session_refs: Vec<_> = rows
+                .iter()
+                .map(|r| {
+                    let raw = r.try_get::<String>("properties").unwrap();
+                    let fields: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                    let link = fields["session_ref"].as_str().unwrap();
+                    assert_eq!(link.len(), 32);
+                    assert_eq!(fields["action"], "socialite");
+                    assert!(!raw.contains("fixture-code") && !raw.contains("state"));
+                    link.to_owned()
+                })
+                .collect();
+            assert_ne!(session_refs[0], session_refs[1]);
             let props = rows[0].try_get::<String>("properties").unwrap();
             assert!(
                 props.contains("socialite")

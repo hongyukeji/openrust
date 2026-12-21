@@ -8,6 +8,9 @@ use openrust::{
 use openrust_activitylog::{Subject, facades::Activitylog};
 use serde_json::{Value, json};
 
+#[derive(Clone)]
+pub(crate) struct ChangeSet(pub Value);
+
 pub(crate) struct Audit;
 
 #[derive(Clone)]
@@ -55,6 +58,59 @@ pub(crate) async fn history<R: crate::Resource>(id: i64) -> Result<Value, HttpEr
 /// 标头只区分后台客户端；身份及结果以宿主处理后的会话和准入检查为准。
 pub(crate) struct HostAudit;
 
+#[derive(Clone)]
+struct LoginChannel(&'static str);
+
+pub(crate) fn login_channel(request: &mut Request, body: &Value) {
+    let channel = match body.get("method").and_then(Value::as_str) {
+        None if body.get("method").is_none() => "password",
+        Some("password") => "password",
+        Some("sms_code") => "sms_code",
+        Some("email_code") => "email_code",
+        _ => return,
+    };
+    request.parts_mut().extensions.insert(LoginChannel(channel));
+}
+
+const CHANNELS: &[&str] = &[
+    "password",
+    "sms_code",
+    "email_code",
+    "passkey",
+    "socialite",
+    "two_factor",
+];
+const LINK: &str = "admin.audit_link";
+
+fn valid_link(link: &str) -> bool {
+    link.len() == 32 && link.bytes().all(|c| c.is_ascii_alphanumeric())
+}
+
+// 关联号独立于登录凭据，每次成功登录轮换，只在当前身份下复用。
+fn link_login(request: &mut Request, actor: &str, properties: &mut Value) {
+    use openrust::contracts::session::Session as _;
+    let link = openrust::support::Str::random(32);
+    if let Ok(session) = request.session_mut()
+        && session
+            .put(LINK, json!({"actor":actor,"link":link}))
+            .is_ok()
+    {
+        properties["session_ref"] = json!(link);
+    }
+}
+
+fn link_operation(request: &Request, actor: Option<&str>, properties: &mut Value) {
+    use openrust::contracts::session::Session as _;
+    if let Some(actor) = actor
+        && let Ok(session) = request.session()
+        && let Some(data) = session.get(LINK)
+        && data["actor"] == actor
+        && let Some(link) = data["link"].as_str().filter(|s| valid_link(s))
+    {
+        properties["session_ref"] = json!(link);
+    }
+}
+
 // OAuth 跳转无法附加客户端标头。仅关联同一会话发起的登录，绑定账号的回调不计登录。
 async fn provider_login(request: &mut Request, next: BorrowedNext<'_>) -> Response {
     use openrust::contracts::session::Session as _;
@@ -79,10 +135,17 @@ async fn provider_login(request: &mut Request, next: BorrowedNext<'_>) -> Respon
         && let Some(actor) = identity(request).await
         && crate::session::allowed(request).await.unwrap_or(false)
     {
-        let properties = json!({"action":"socialite","platform":platform(request), "ip":request.get_client_ip(), "status":response.status().as_u16()});
-        if record("admin.api.login", Some(actor), properties)
-            .await
-            .is_err()
+        let mut properties = json!({"action":"socialite","platform":platform(request), "ip":request.get_client_ip(), "status":response.status().as_u16()});
+        link_login(request, &actor, &mut properties);
+        if record(
+            "admin.api.login",
+            Some(actor),
+            properties,
+            request.id().map(str::to_owned),
+            None,
+        )
+        .await
+        .is_err()
         {
             openrust::report(std::io::Error::other("后台第三方登录审计写入失败"));
         }
@@ -134,7 +197,23 @@ impl Middleware for HostAudit {
             if login {
                 properties["ip"] = json!(request.get_client_ip());
             }
-            if record(event, actor, properties).await.is_err() {
+            if let Some(id) = actor.as_deref() {
+                if login {
+                    link_login(request, id, &mut properties);
+                } else {
+                    link_operation(request, Some(id), &mut properties);
+                }
+            }
+            if record(
+                event,
+                actor,
+                properties,
+                request.id().map(str::to_owned),
+                None,
+            )
+            .await
+            .is_err()
+            {
                 openrust::report(std::io::Error::other("后台宿主认证审计写入失败"));
             }
             Ok(response)
@@ -190,6 +269,9 @@ impl Middleware for Audit {
             let login = route == "admin.api.login";
             let mut actor = if login { None } else { identity(request).await };
             let mut properties = json!({"platform":platform(request)});
+            if !login {
+                link_operation(request, actor.as_deref(), &mut properties);
+            }
             if login && let Some(ip) = request.get_client_ip() {
                 properties["ip"] = json!(ip);
             }
@@ -206,8 +288,16 @@ impl Middleware for Audit {
                 }
             }
             let response = next.run(request).await;
-            if login && response.status().is_success() {
-                actor = identity(request).await;
+            if login {
+                if let Some(method) = request.parts().extensions.get::<LoginChannel>() {
+                    properties["action"] = json!(method.0);
+                }
+                if response.status().is_success() {
+                    actor = identity(request).await;
+                    if let Some(id) = actor.as_deref() {
+                        link_login(request, id, &mut properties);
+                    }
+                }
             }
             properties["status"] = json!(response.status().as_u16());
             if let Some(counts) = request.parts().extensions.get::<DeviceResults>() {
@@ -238,7 +328,21 @@ impl Middleware for Audit {
                 properties["targets"] = json!(keys);
             }
             // 业务操作已结束，审计写入失败交给异常报告器，保留原响应。
-            if record(&route, actor, properties).await.is_err() {
+            let changes = request
+                .parts()
+                .extensions
+                .get::<ChangeSet>()
+                .map(|value| value.0.clone());
+            if record(
+                &route,
+                actor,
+                properties,
+                request.id().map(str::to_owned),
+                changes,
+            )
+            .await
+            .is_err()
+            {
                 openrust::report(std::io::Error::other("后台操作审计写入失败"));
             }
             Ok(response)
@@ -255,6 +359,8 @@ pub(crate) async fn session_expired(actor: Value) {
         "admin.api.session.expired",
         Some(actor),
         json!({"action":"session_timeout","status":401}),
+        None,
+        None,
     )
     .await
     .is_err()
@@ -266,13 +372,22 @@ pub(crate) async fn session_expired(actor: Value) {
 const PASSWORD_RESET: &str = "admin.console.password.reset";
 
 pub(crate) async fn password_reset(user: i64) -> openrust_activitylog::Result<()> {
-    record(PASSWORD_RESET, None, json!({"user":user,"status":200})).await
+    record(
+        PASSWORD_RESET,
+        None,
+        json!({"user":user,"status":200}),
+        None,
+        None,
+    )
+    .await
 }
 
 async fn record(
     route: &str,
     actor: Option<String>,
     mut properties: Value,
+    request_id: Option<String>,
+    changes: Option<Value>,
 ) -> openrust_activitylog::Result<()> {
     // 个人动态只为已识别的操作者建索引。匿名失败和无法识别的平台不附加设备信息。
     if (actor.is_none() || properties["platform"].is_null())
@@ -306,6 +421,10 @@ async fn record(
     } else {
         logger.by_anonymous();
     }
+    if let Some(changes) = changes {
+        logger.with_changes(changes);
+    }
+    logger.tap(|activity, _| activity.request_id = request_id, None)?;
     let saved = logger
         .in_log("admin")
         .event(route)
@@ -335,14 +454,23 @@ fn time_bound(request: &Request, name: &str) -> Result<Option<i64>, HttpError> {
 }
 
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    list(request, false)
+    list(request, false, false)
 }
 
 pub(crate) fn personal(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    list(request, true)
+    list(request, true, false)
 }
 
-fn list(request: &mut Request, personal: bool) -> HttpFuture<'_, Result<Response, HttpError>> {
+#[cfg(feature = "excel")]
+pub(crate) fn export(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    list(request, false, true)
+}
+
+fn list(
+    request: &mut Request,
+    personal: bool,
+    export: bool,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut query = Activitylog::repository()?.query().in_log("admin");
         let from = time_bound(request, "created_from")?;
@@ -407,6 +535,26 @@ fn list(request: &mut Request, personal: bool) -> HttpFuture<'_, Result<Response
                 .where_property_contains("module", json!(module))
                 .map_err(|_| openrust::abort(422))?;
         }
+        if let Some(value) = request.query(Some("channel"))? {
+            let channel = value
+                .as_str()
+                .filter(|v| CHANNELS.contains(v))
+                .ok_or_else(|| openrust::abort(422))?;
+            if request.query(Some("event"))? != Some(json!("admin.api.login")) {
+                return Err(openrust::abort(422).into());
+            }
+            query = query
+                .where_property_contains("action", json!(channel))
+                .map_err(|_| openrust::abort(422))?;
+        }
+        if let Some(value) = request.query(Some("session_ref"))? {
+            if personal || !value.as_str().is_some_and(valid_link) {
+                return Err(openrust::abort(422).into());
+            }
+            query = query
+                .where_property_contains("session_ref", value)
+                .map_err(|_| openrust::abort(422))?;
+        }
         if let Some(value) = request.query(Some("event"))? {
             let event = value
                 .as_str()
@@ -463,6 +611,32 @@ fn list(request: &mut Request, personal: bool) -> HttpFuture<'_, Result<Response
             None
         };
         let items: Vec<_> = rows.into_iter().map(|row| summary(row, personal)).collect();
+        if export {
+            #[cfg(feature = "excel")]
+            {
+                use crate::Field;
+                const FIELDS: &[Field] = &[
+                    Field::new("id", "ID"),
+                    Field::new("event", "事件"),
+                    Field::new("actor", "账号"),
+                    Field::new("status", "状态"),
+                    Field::new("created_at", "时间"),
+                    Field::new("record", "记录"),
+                    Field::new("module", "模块"),
+                    Field::new("action", "动作"),
+                    Field::new("request_id", "请求号"),
+                ];
+                return crate::resources::excel::render(
+                    "audit",
+                    FIELDS.iter().collect(),
+                    items,
+                    true,
+                )
+                .await;
+            }
+            #[cfg(not(feature = "excel"))]
+            return Err(openrust::abort(404).into());
+        }
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({"items":items,"next":next})),
@@ -592,11 +766,59 @@ fn summary(row: openrust_activitylog::ActivityRecord, personal: bool) -> Value {
             item[key] = json!(value);
         }
     }
+    if let Some(value) = row.properties["platform"].as_str()
+        && matches!(
+            value,
+            "Android" | "iPhone" | "iPad" | "Windows" | "Macintosh" | "Linux"
+        )
+    {
+        item["platform"] = json!(value);
+    }
     if personal {
-        if let Some(value) = row.properties["platform"].as_str() {
-            item["platform"] = json!(value);
-        }
         return item;
+    }
+    if let Some(id) = row.request_id {
+        item["request_id"] = json!(id);
+    }
+    if let Some(targets) = row.properties["targets"].as_array() {
+        item["targets"] = json!(
+            targets
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|s| s
+                    .split_once(':')
+                    .is_some_and(|(resource, id)| crate::resources::valid_path(resource)
+                        && id.parse::<i64>().is_ok_and(|n| n > 0)))
+                .take(100)
+                .collect::<Vec<_>>()
+        );
+    }
+    // 不返回整份属性。只读取后台写入的版本号和脱敏字段名。
+    let changes = &row.attribute_changes;
+    for side in ["old", "attributes"] {
+        if let Some(revision) = changes[side]["revision"].as_i64() {
+            item["changes"][side]["revision"] = json!(revision);
+        }
+        if let Some(deleted) = changes[side]["deleted"].as_bool() {
+            item["changes"][side]["deleted"] = json!(deleted);
+        }
+        if let Some(fields) = changes[side]["redacted"].as_array() {
+            item["changes"][side]["redacted"] = json!(
+                fields
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|s| s.len() <= 128
+                        && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
+                    .take(100)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+    if let Some(link) = row.properties["session_ref"]
+        .as_str()
+        .filter(|s| valid_link(s))
+    {
+        item["session_ref"] = json!(link);
     }
     for name in [
         "revoked",

@@ -646,6 +646,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 `GET /audit` 要求 `admin.audit.view`。用 `module=login` 筛选来源。按当前任职筛选另需 `admin.organization.manage`，提供 `assignment=companies:1`、`departments:2` 或 `positions:3`。范围超过 1000 人时返回 422，请缩小范围。调岗后历史操作按新归属查询。
 
+在「操作日志」中打开写入记录，可查看请求编号、HTTP 状态和已记录的目标。成功修改带版本号的资源后，可以对比新旧版本号。移入回收站和还原还会显示删除状态变化。表单仅列出提交过的可见列表字段名，不保存正文和密码值。失败请求保留状态，不记录已提交的变更。
+
+启用 Excel 后，同时授予 `admin.audit.view` 和 `admin.audit.export` 才能导出当前筛选页。`POST /audit/export` 沿用 `GET /audit` 的筛选参数和游标，每次最多导出 20 条 CSV 记录，不含 IP、会话关联号和请求正文。通过 [Activitylog](./activitylog.md) 管理保留期限。例如 `./artisan activitylog:clean admin --days=90` 会删除超过 90 天的后台日志，运行前请确认保留要求。
+
 首次打开工作台时，开站指引会列出有权访问的网站设置和用户管理入口。关闭后，当前浏览器按后台路径和账号记住选择。快捷入口优先显示收藏。最近登录使用本人活动记录，无需全站审计权限。具有 `admin.system.view` 权限时，`GET /dashboard` 还会返回 `data.versions.framework` 和 `data.versions.admin`。版本链接指向系统信息页。
 
 资源计数、媒体、组织和最近操作分别加载。某项失败时可单独重试，其他卡片保持可用。顶部刷新会重新读取各项数据。个人待办只统计本人记录，团队任务可从待办卡片的「分配给我」进入。
@@ -812,7 +816,9 @@ openrust_admin::register_settings!(SiteSettings);
 
 启用 Activitylog 后，头像菜单里的“最近操作”通过 `GET /me/activity` 读取本人记录。`GET /me` 的 `personal_activity` 标明此入口是否可用。普通后台成员不需要全站审计权限。服务端固定登录人，传入 `actor` 返回 422。可用 `?module=blog-articles&status=200` 按模块和结果筛选，时间与翻页参数同操作日志。详情只在当前菜单可见时链接回模块，打开时重新检查权限。设备平台来自客户端自报，仅作提示，不保存完整浏览器标识。旧记录缺少平台或模块时不推断，按模块筛选时仅返回已标记的记录。
 
-选择“登录日志”可单独查看后台直接登录记录。`GET /audit?event=admin.api.login&actor=1` 按事件名和操作人编号筛选。两个参数均可省略，翻页时保留筛选条件。登录失败未识别操作人时，按编号查询不会返回该记录。
+在「登录日志」中按账号、时间、HTTP 状态和登录渠道筛选。直接登录与从后台发起的宿主登录均可查询。例如 `GET /audit?event=admin.api.login&channel=password`。成功登录后打开详情，选择「同一会话」，查看这次登录关联的操作与退出。全局审计接口接受 `session_ref`，它是每次登录独立生成的随机关联号，不能用于登录。个人动态不公开也不接受此编号。未识别账号的失败尝试不关联会话。
+
+`GET /audit?event=admin.api.login&actor=1` 按事件名和操作人编号筛选。两个参数均可省略，翻页时保留筛选条件。登录失败未识别操作人时，按编号查询不会返回该记录。
 
 登录日志和操作日志支持按本地日期、HTTP 状态码和操作人组合筛选。例如 `GET /audit?event=admin.api.login&status=429&created_from=1767225600&created_before=1767312000` 查询 UTC 2026 年 1 月 1 日的登录限流记录。时间参数为 Unix 秒，含起点、不含终点，均可单独传入。`status` 为 100～599 的整数。翻页时保留筛选参数并传 `before` 记录编号。
 

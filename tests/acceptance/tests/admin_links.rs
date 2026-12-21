@@ -1287,3 +1287,56 @@ fn queued_exports_recheck_permissions_and_projection_before_download() {
         },
     );
 }
+
+#[test]
+fn audit_links_one_session_without_credentials_or_cross_account_disclosure() {
+    live_replicas(
+        "admin-audit-link",
+        "tests/admin/audit_link.mjs",
+        &[],
+        |_| {},
+        |db, server, app| {
+            let values =
+                db.column("SELECT properties FROM activity_log WHERE event='admin.api.login'");
+            assert!(values.len() >= 3);
+            for row in values {
+                assert!(!row.contains("admin-session-fixture"));
+                assert!(!row.contains("invalid-fixture-password"));
+                assert!(!row.contains("admin@example.test"));
+            }
+            let mut admin = session::Session::login(server, "admin");
+            db.fixture_write(
+                "DELETE FROM admin_role_permissions WHERE ability='admin.audit.export'",
+            );
+            admin.call("POST", "audit/export", serde_json::Value::Null, 403);
+            admin.call("GET", "audit", serde_json::Value::Null, 200);
+            let count = || {
+                db.column("SELECT COUNT(*) FROM activity_log")[0]
+                    .parse::<usize>()
+                    .unwrap()
+            };
+            let before = count();
+            db.fixture_write("UPDATE activity_log SET created_at='2000-01-01 00:00:00' WHERE request_id='audit-fixture-001'");
+            db.fixture_write("UPDATE activity_log SET log_name='outside',created_at='2000-01-01 00:00:00' WHERE id=1");
+            let prune = |days: &str| {
+                run(
+                    app().args(["artisan", "activitylog:clean", "admin", days, "--force"]),
+                    30,
+                )
+                .success()
+            };
+            assert!(!prune("--days=0"));
+            assert_eq!(count(), before);
+            assert!(prune("--days=30"));
+            assert_eq!(count(), before - 1);
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM activity_log WHERE request_id='audit-fixture-001'"),
+                ["0"]
+            );
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM activity_log WHERE log_name='outside'"),
+                ["1"]
+            );
+        },
+    );
+}

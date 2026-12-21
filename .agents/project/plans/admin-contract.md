@@ -94,7 +94,7 @@
 | --- | --- |
 | 06.01 | 部分。`SettingsPage` 支持宿主分组、授权、并发冲突，[网站设置和后台品牌](../audits/admin.md#workbench-r5)已联验。[登录、维护与参数页](../audits/admin.md#security-r5)已验。[上传选盘及消息渠道联验](../audits/admin.md#channels-r5)通过，外部厂商凭据及真实网络另验。 |
 | 06.02 | 部分。`media.rs` 已有私有上传、预览、下载、文件夹、搜索、多选、拖放批量、裁剪缩略图、引用状态、共用选择器、临时链接和批删。[本地和 S3 兼容磁盘](../../../docs/zh-Hans/packages/admin.md#media-disks)可切换，历史附件及清理任务沿用原盘。继续验证独立业务封面引用、大图并发和外部服务商。 |
-| 06.03 | 部分。`audit.rs` 记录后台直接登录及写操作结果。补宿主登录、IP、设备、请求标识、安全事件、对象与脱敏变更对比、筛选及保留策略。失败记录不得泄露凭据。 |
+| 06.03 | 部分。[直接与宿主登录、会话关联、请求标识、目标与脱敏变更对比、筛选、导出授权和保留策略](../audits/admin.md#session-audit)已验。补安全事件与异常处置。 |
 | 06.04 | 部分。[本人资料、宿主验证与改密](../audits/admin.md#profile-verification)已验。[读取故障、验证码与设备](../audits/admin.md#read-recovery)已验。本人入口优先收至右上角：头像菜单含资料、密码、宿主登记的个人待办、[按登录人限定的最近操作](../audits/admin.md#personal-navigation)、偏好和退出；铃铛打开本人收件箱。内置改密页支持验证本人密码后退出其他设备，三库双进程验证当前会话保留及旧会话拒绝。已验私有头像、数据库设备列表及逐台撤销，另见[双因素设置、停用与恢复码](../audits/admin.md#factor-management)。管理员对他人强退另见 02.01。 |
 | 07.01 | 部分。`overview.tsx` 已有真实计数、按资源与字段切换的环形/条形图、快捷菜单、最近操作和未读。已验按权限筛选下钻、清除旧筛选、独立重试、未读标记。[版本、最近登录、独立重试、任职和日期筛选、趋势与排行、空态和新站引导](../audits/admin.md#workbench-r5)已验。[工作台公告](../audits/admin.md#targeted-announcements)已验。补可登记 Widget、扩展、队列摘要和表格联验。 |
 | 07.02 | 部分。[团队派发和个人隔离](../audits/admin.md#team-assignments)已验。[本人来源与偏好](../audits/admin.md#table-preferences)已验。[个人待办和账号隔离](../audits/admin.md#personal-tasks)已验。个人待办默认迁移 `admin_todos`，兼容显式登记 `PersonalTodos` 使用宿主表。支持标题、多行 Markdown 内容、预览、详情、优先级、状态、本人读写范围、工作台快捷添加、完成与重开。[按账号过滤消息、模块跳转和断线补读](../audits/admin.md#notification-filter)已验。[部门与全站公告、名单及有效期、撤回](../audits/admin.md#targeted-announcements)已验。[消息模板、版本和本人试发](../audits/admin.md#message-templates)已验。[触达预览、确认、计划取消、明细与重试](../audits/admin.md#message-delivery)已验。工作台按需查询和轮询。发布通知、实时推送及消息默认安装接入另验。 |

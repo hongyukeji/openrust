@@ -646,6 +646,10 @@ The activity panel in Overview reads authorized audit entries. Filter by local d
 
 `GET /audit` requires `admin.audit.view`. Use `module=login` to filter by source. Filtering by current assignment also requires `admin.organization.manage`. Set `assignment` to `companies:1`, `departments:2` or `positions:3`. Narrow the selection if it exceeds 1,000 members (422). Membership changes affect historical results.
 
+In **Activity log**, open a write to see the request ID, HTTP status and recorded targets. A successful versioned edit shows the old and new revision. Moving a record to the trash and restoring it also show the deletion flag. For submitted grid fields the log stores names only, with no text or password values. Failed requests retain their status without a committed change.
+
+With Excel enabled, grant both `admin.audit.view` and `admin.audit.export` to export the current filtered page. `POST /audit/export` uses the same filters and cursor as `GET /audit`. The CSV contains at most 20 rows and excludes IP addresses, session references and request bodies. Set the retention period for the admin log with [Activitylog](./activitylog.md). For example, `./artisan activitylog:clean admin --days=90` deletes admin records older than 90 days. Verify your retention policy before running it.
+
 On your first visit, the setup guide links to site settings and user management when you have access. Dismissing the guide saves your choice in this browser for the current admin path and account. Shortcuts show favorites first. The last login comes from your own activity and requires no site-wide audit access. With `admin.system.view`, `GET /dashboard` also returns `data.versions.framework` and `data.versions.admin`. Follow the version link to inspect the system.
 
 Resource counts, media, organization and recent activity load independently. Retry a failed request without refreshing the other cards, or use the refresh button at the top to reload all metrics. The personal task count includes only your own tasks. Use **Assigned to me** on the task card to open team assignments.
@@ -812,7 +816,9 @@ Rebuild and migrate. Grant `admin.settings.site.view` to allow reading settings 
 
 With Activitylog enabled, open **Recent activity** from the account menu. `GET /me` reports availability in `personal_activity`. `GET /me/activity` always uses the signed-in member and rejects `actor` with 422. Members can read their own entries without the site-wide audit permission. Filter by module and status with `?module=blog-articles&status=200`. Date bounds and cursors work as in the activity log. Details link only to visible menu entries. The destination checks access again. The log stores a self-reported platform hint, never the complete user agent. Older entries may lack a platform or module. Module filters only match tagged entries.
 
-Select **Sign-in log** to see direct admin sign-ins. `GET /audit?event=admin.api.login&actor=1` filters by event name and actor ID. Both filters are optional. Keep them when requesting the next page. An actor ID filter excludes failed attempts with no identified actor.
+Filter **Sign-in log** by account, date, HTTP status and channel. It covers direct sign-ins and host authentication started from the admin panel. For example, request `GET /audit?event=admin.api.login&channel=password`. Open a successful sign-in and select **Same session** to see subsequent operations and sign-out. The audit endpoint accepts `session_ref`, a random reference generated for each sign-in. It cannot authenticate a user. Personal activity neither accepts nor returns this reference. Anonymous failures have no session link.
+
+`GET /audit?event=admin.api.login&actor=1` filters by event name and actor ID. Both filters are optional. Keep them when requesting the next page. An actor ID filter excludes failed attempts with no identified actor.
 
 Combine local dates, HTTP status and actor filters in the sign-in and activity logs. `GET /audit?event=admin.api.login&status=429&created_from=1767225600&created_before=1767312000` returns rate-limited sign-ins on January 1, 2026 UTC. Either Unix seconds boundary is optional. The start is inclusive and the end exclusive. `status` accepts integers from 100 to 599. Keep the filters and pass the record ID as `before` for the next page.
 

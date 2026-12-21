@@ -105,7 +105,7 @@ pub(super) fn template<R: Resource>(
     })
 }
 
-async fn render(
+pub(crate) async fn render(
     name: &str,
     fields: Vec<&'static Field>,
     records: Vec<Value>,

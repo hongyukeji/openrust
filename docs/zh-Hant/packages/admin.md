@@ -646,6 +646,10 @@ const TREE: Option<openrust_admin::Tree> =
 
 `GET /audit` 需要 `admin.audit.view`。用 `module=login` 篩選來源。依目前任職篩選另需 `admin.organization.manage`，提供 `assignment=companies:1`、`departments:2` 或 `positions:3`。範圍超過 1000 人時回傳 422，請縮小範圍。調職後歷史操作依新歸屬查詢。
 
+在「操作日誌」開啟寫入紀錄，可查看請求編號、HTTP 狀態和已記錄的目標。成功修改具有版本號的資源後，可以比較新舊版本號。移入資源回收筒與還原也會顯示刪除狀態變化。表單只列出提交過的可見列表欄位名稱，不儲存內文與密碼值。失敗請求保留狀態，不記錄已提交的變更。
+
+啟用 Excel 後，同時授予 `admin.audit.view` 和 `admin.audit.export` 才能匯出目前篩選頁。`POST /audit/export` 沿用 `GET /audit` 的篩選參數和游標，每次最多匯出 20 筆 CSV 紀錄，不含 IP、工作階段關聯編號與請求內文。透過 [Activitylog](./activitylog.md) 管理保留期限。例如 `./artisan activitylog:clean admin --days=90` 會刪除超過 90 天的後台日誌，執行前請確認保留要求。
+
 首次開啟工作台時，開站指引會列出有權存取的網站設定和使用者管理入口。關閉後，目前的瀏覽器會依後台路徑和帳號記住選擇。快捷入口優先顯示收藏。最近登入使用本人活動記錄，不需要全站稽核權限。具備 `admin.system.view` 權限時，`GET /dashboard` 也會回傳 `data.versions.framework` 和 `data.versions.admin`。版本連結指向系統資訊頁。
 
 資源計數、媒體、組織和最近操作分別載入。某項失敗時可單獨重試，其他卡片仍可使用。頂部重新整理會重新讀取各項資料。個人待辦只統計本人記錄，可從待辦卡片的「分配給我」進入團隊任務。
@@ -812,7 +816,9 @@ openrust_admin::register_settings!(SiteSettings);
 
 啟用 Activitylog 後，頭像選單裡的「最近操作」透過 `GET /me/activity` 讀取本人紀錄。`GET /me` 的 `personal_activity` 標明此入口是否可用。一般後台成員不需要全站稽核權限。伺服器固定登入者，傳入 `actor` 回傳 422。可用 `?module=blog-articles&status=200` 按模組和結果篩選，時間與分頁參數同操作日誌。詳細資料只在目前選單可見時連回模組，開啟時重新檢查權限。裝置平台由用戶端自報，僅供參考，不儲存完整瀏覽器識別字串。舊紀錄缺少平台或模組時不推斷，按模組篩選時僅回傳已標記的紀錄。
 
-選擇「登入日誌」可單獨查看後台直接登入紀錄。`GET /audit?event=admin.api.login&actor=1` 按事件名稱和操作人編號篩選。兩個參數皆可省略，翻頁時保留篩選條件。登入失敗未識別操作人時，按編號查詢不會傳回該紀錄。
+在「登入日誌」依帳號、時間、HTTP 狀態及登入管道篩選。可查詢直接登入與從後台發起的宿主登入。例如 `GET /audit?event=admin.api.login&channel=password`。成功登入後開啟詳細資料，選擇「同一工作階段」，查看這次登入關聯的操作與登出。全域稽核介面接受 `session_ref`，這是每次登入獨立產生的隨機關聯編號，無法用於登入。個人動態不公開也不接受此編號。未識別帳號的失敗嘗試不關聯工作階段。
+
+`GET /audit?event=admin.api.login&actor=1` 按事件名稱和操作人編號篩選。兩個參數皆可省略，翻頁時保留篩選條件。登入失敗未識別操作人時，按編號查詢不會傳回該紀錄。
 
 登入記錄和操作記錄支援依本地日期、HTTP 狀態碼和操作人組合篩選。例如 `GET /audit?event=admin.api.login&status=429&created_from=1767225600&created_before=1767312000` 查詢 UTC 2026 年 1 月 1 日的登入限流記錄。時間參數為 Unix 秒，含起點、不含終點，均可單獨傳入。`status` 為 100～599 的整數。翻頁時保留篩選參數並傳 `before` 記錄編號。
 

@@ -2011,27 +2011,39 @@ function Settings({website=false,security=false,uploads=false,parameters=false,m
     return <Tabs defaultActiveKey={others.find(g=>g.group==='ui_brand')?.group??others[0]?.group} items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>
 }
 
+type AuditChange={revision?:number;deleted?:boolean;redacted?:string[]}
 type AuditEntry = {
-    revoked?:number; changed?:number
+    request_id?:string;targets?:string[];changes?:{old?:AuditChange;attributes?:AuditChange}
+    revoked?:number; changed?:number; session_ref?:string
     id: number; event: string; actor: string | null; created_at: number; status?: number; ip?:string|null; platform?:string
     action?: string; ids?: number[]; record?: number; role?: number; user?: number; resource?:string; mode?:string
 }
 
 const [auditStart,auditEnd,auditApply,auditClear]=language==='zh-Hans'?['日志起日','日志止日','筛选','清除筛选']:language==='zh-Hant'?['記錄起日','記錄迄日','篩選','清除篩選']:['Logged from','Logged through','Apply filters','Clear filters']
-function AuditLog({menus,resource}:{menus:MenuItem[];resource:string}) {
+function AuditLog({menus,resource,exportable}:{menus:MenuItem[];resource:string;exportable:boolean}) {
+    const [exportPage,requestId,previousValue,newValue,redacted]=language==='zh-Hans'
+        ?['导出本页 CSV','请求编号','变更前','变更后','已脱敏']
+        :language==='zh-Hant'?['匯出本頁 CSV','請求編號','變更前','變更後','已遮蔽']:['Export page CSV','Request ID','Before','After','Redacted']
+    const change=(value?:AuditChange)=>[
+        value?.revision!=null?'#'+value.revision:null,
+        value?.deleted!=null?'deleted = '+value.deleted:null,
+        value?.redacted?.length?redacted+' · '+value.redacted.join(', '):null
+    ].filter(Boolean).join(' · ')||'—'
     const personal=resource==='@recent'
     const [detail,setDetail]=useState<AuditEntry>()
+    const [channelTitle,sessionTitle]=language==='zh-Hans'?['登录渠道','同一会话']:language==='zh-Hant'?['登入管道','同一工作階段']:['Login channel','Same session']
+    const [sessionRef,link]=useState<string>()
     const [moduleLabel,deviceLabel]=language==='zh-Hans'?['模块','设备平台']:language==='zh-Hant'?['模組','裝置平台']:['Module','Device platform']
     const source=menus.find(item=>item.resource&&item.resource===detail?.event.split('.')[2])
     const [event,setEvent]=useState(resource==='@logins'?'admin.api.login':'')
-    const [filters,setFilters]=useState<{start?:string;end?:string;status?:number;actor?:string;module?:string}>({})
+    const [filters,setFilters]=useState<{start?:string;end?:string;status?:number;actor?:string;module?:string;channel?:string}>({})
     const actor=personal?undefined:filters.actor?.trim()
     const [form]=Form.useForm()
     const [page, setPage] = useState<{ items: AuditEntry[]; next: number | null }>()
     const [history, setHistory] = useState<number[]>([])
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
-    async function load(cursors: number[]) {
+    async function load(cursors: number[],download=false) {
         setError('')
         setLoading(true)
         try {
@@ -2040,10 +2052,16 @@ function AuditLog({menus,resource}:{menus:MenuItem[];resource:string}) {
             if(before)query.set('before',String(before))
             if(event)query.set('event',event)
             if(actor)query.set('actor',actor)
-            if(personal&&filters.module)query.set('module',filters.module)
+            if(filters.module)query.set('module',filters.module)
+            if(sessionRef)query.set('session_ref',sessionRef)
+            if(event==='admin.api.login'&&filters.channel)query.set('channel',filters.channel)
             if(filters.start)query.set('created_from',dayBoundary(filters.start))
             if(filters.end)query.set('created_before',dayBoundary(filters.end,true))
             if(filters.status!=null)query.set('status',String(filters.status))
+            if(download){
+                await downloadSheet('audit/export?'+query,'audit')
+                return
+            }
             const result = await request<{items:AuditEntry[]; next:number | null}>(`${personal?'me/activity':'audit'}?${query}`)
             setPage(result.data)
             setHistory(cursors)
@@ -2052,34 +2070,48 @@ function AuditLog({menus,resource}:{menus:MenuItem[];resource:string}) {
             setError((e as Error).message)
         } finally { setLoading(false) }
     }
-    useEffect(() => { setHistory([]);load([]) }, [event,actor,filters])
+    useEffect(() => { setHistory([]);load([]) }, [event,actor,filters,sessionRef])
     return <Card aria-label={resource==='@recent'?ui.recent:undefined}><Space wrap style={{marginBottom:18}}>
         <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
     </Space>
         <Form form={form} layout="inline" disabled={loading} className="audit-filters" style={{rowGap:12,marginBottom:16}} onFinish={setFilters}>
-            {personal&&<Form.Item name="module"><Select allowClear aria-label={moduleLabel} placeholder={moduleLabel} style={{width:180}}
-                options={menus.filter(item=>/^[a-zA-Z0-9_-]+$/.test(item.resource)).map(item=>({label:item.label,value:item.resource}))}/></Form.Item>}
+            {!personal&&exportable&&<Button icon={<DownloadOutlined/>} disabled={loading||!page?.items.length} onClick={()=>load(history,true)}>{exportPage}</Button>}
+            {sessionRef&&<Tag closable onClose={()=>link(undefined)}>{sessionTitle} · {sessionRef.slice(0,8)}</Tag>}
+            {event==='admin.api.login'&&<Form.Item name="channel"><Select aria-label={channelTitle} placeholder={channelTitle} allowClear style={{width:165}}
+                options={['password','email_code','sms_code','passkey','two_factor','socialite'].map(value=>({value,label:value}))}/></Form.Item>}
+            <Form.Item name="module"><Select allowClear aria-label={moduleLabel} placeholder={moduleLabel} style={{width:180}}
+                options={menus.filter(item=>/^[a-zA-Z0-9_-]+$/.test(item.resource)).map(item=>({label:item.label,value:item.resource}))}/></Form.Item>
             {resource!=='@recent'&&<Form.Item name="actor"><Input allowClear aria-label={moduleText.actor} placeholder={moduleText.actor} style={{width:150}}/></Form.Item>}
             <Form.Item name="start" label={auditStart}><Input type="date" aria-label={auditStart}/></Form.Item>
             <Form.Item name="end" label={auditEnd}><Input type="date" aria-label={auditEnd}/></Form.Item>
             <Form.Item name="status" label="HTTP" rules={[{type:'number',min:100,max:599}]}><InputNumber aria-label="HTTP" precision={0} min={100} max={599}/></Form.Item>
-            <Space wrap><Button type="primary" htmlType="submit">{auditApply}</Button><Button onClick={()=>{form.resetFields();setFilters({})}}>{auditClear}</Button></Space>
+            <Space wrap><Button type="primary" htmlType="submit">{auditApply}</Button><Button onClick={()=>{form.resetFields();setFilters({});link(undefined)}}>{auditClear}</Button></Space>
         </Form>
         {error && <Alert type="error" title={error}/>}
         {detail&&<Modal open title={eventTitle(detail.event,menus)} footer={null} onCancel={()=>setDetail(undefined)}>
             <Descriptions column={1} size="small" bordered items={[
                 {key:'time',label:moduleText.time,children:new Date(detail.created_at).toLocaleString(language)},
                 {key:'device',label:deviceLabel,children:detail.platform??'—'},
+                ...(detail.event==='admin.api.login'?[{key:'channel',label:channelTitle,children:detail.action??'—'}]:[]),
+                ...(detail.session_ref?[{key:'session',label:sessionTitle,children:<Button type="link" className="audit-session" onClick={()=>{
+                    form.resetFields(); setFilters({}); setEvent(''); link(detail.session_ref); setDetail(undefined)
+                }}>{sessionTitle} · {detail.session_ref.slice(0,8)}</Button>}]:[]),
                 {key:'status',label:moduleText.status,children:detail.status??'—'},
                 {key:'source',label:moduleLabel,children:source?<a href={pageUrl(source.resource)}>{source.label}</a>:detail.event},
-                {key:'target',label:moduleText.target,children:[detail.resource,detail.record,detail.action].filter(Boolean).join(' · ')||'—'},
+                {key:'target',label:moduleText.target,children:detail.targets?.join(', ')||[detail.resource,detail.record,detail.action].filter(Boolean).join(' · ')||'—'},
+                ...(detail.request_id?[{key:'request-id',label:requestId,children:<Typography.Text copyable>{detail.request_id}</Typography.Text>}]:[]),
+                ...(detail.changes?[
+                    {key:'old',label:previousValue,children:change(detail.changes.old)},
+                    {key:'new',label:newValue,children:change(detail.changes.attributes)}
+                ]:[]),
             ]}/>
         </Modal>}
         <Table<AuditEntry> rowKey="id" dataSource={page?.items ?? []} loading={loading} pagination={false}
             scroll={{x:'max-content'}} columns={[
-                {title:rowText.view,hidden:!personal,render:(_,row)=><Button type="link" onClick={()=>setDetail(row)}>{rowText.view}</Button>},
+                {title:rowText.view,render:(_,row)=><Button type="link" onClick={()=>setDetail(row)}>{rowText.view}</Button>},
                 {title:moduleText.time, dataIndex:'created_at', render: time => new Date(time).toLocaleString(language)},
                 {title:moduleText.actor, dataIndex:'actor', render: actor => actor ?? moduleText.anonymous},
+                {title:channelTitle,dataIndex:'action',hidden:event!=='admin.api.login',render:action=>action??'—'},
                 {title:'IP',dataIndex:'ip',hidden:event!=='admin.api.login',render:ip=>ip?<bdi>{ip}</bdi>:'—'},
                 {title:rowText.actions, dataIndex:'event', render: (event, row) => <span title={event}>{event==='admin.api.members.devices.destroy'?
                     [revokeListed,row.revoked!==undefined&&`${row.revoked}/${row.revoked+(row.changed??0)}`].filter(Boolean).join(' · '):
@@ -2865,7 +2897,7 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
                 resource === 'announcements' && abilities ? abilities.includes('admin.announcements.manage') ? <Announcements request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'team-tasks' && abilities ? <TeamTasks request={request} canDispatch={abilities.includes('admin.tasks.dispatch')}/> :
                 resource === 'notifications' ? <Inbox refresh={refreshInbox} menus={navigation}/> : resource === 'media' && abilities ? <Media abilities={abilities} user={user}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
-                (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+                (resource==='@recent'?personalActivity:abilities.includes('admin.audit.view')) ? <AuditLog exportable={!!abilities?.includes('admin.audit.export')} key={resource+':'+user} menus={navigation} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor depth={menuDepth} abilities={abilities} key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

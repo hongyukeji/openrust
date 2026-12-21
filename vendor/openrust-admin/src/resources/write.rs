@@ -268,13 +268,56 @@ async fn modify<R: Resource>(
         }
         None
     };
+    // 成功提交后才附加可核实的版本差异。记录涉及的表单字段，不复制用户输入或凭据。
+    #[cfg(feature = "activitylog")]
+    let audit = if R::VERSION_COLUMN.is_some() || changes.is_some() {
+        let mut old = json!({});
+        let mut attributes = json!({});
+        if let Some(n) = expected {
+            old["revision"] = json!(n);
+            if operation != Operation::ForceDelete && operation != Operation::Delete {
+                attributes["revision"] = json!(n.saturating_add(1));
+            }
+        }
+        if matches!(
+            operation,
+            Operation::MoveToTrash | Operation::RestoreDeleted
+        ) {
+            old["deleted"] = json!(operation == Operation::RestoreDeleted);
+            attributes["deleted"] = json!(operation == Operation::MoveToTrash);
+        }
+        if let Some(row) = &changes {
+            let fields = R::grid()
+                .iter()
+                .filter(|field| {
+                    !field.hidden_input()
+                        && !R::PROTECTED_FIELDS.contains(&field.name)
+                        && row.input.get(field.name).is_some()
+                })
+                .map(|field| field.name)
+                .collect::<Vec<_>>();
+            if !fields.is_empty() {
+                attributes["redacted"] = json!(fields);
+            }
+        }
+        Some(crate::audit::ChangeSet(
+            json!({"old":old,"attributes":attributes}),
+        ))
+    } else {
+        None
+    };
     let mut tx = connection.begin().await?;
     let result = tx
         .scope(async |tx| Ok(apply::<R>(tx, &user, id, operation, changes, expected).await))
         .await?;
     finish(tx, result).await?;
     #[cfg(feature = "activitylog")]
-    crate::audit::targets::<R>(request, [id]);
+    {
+        crate::audit::targets::<R>(request, [id]);
+        if let Some(audit) = audit {
+            request.parts_mut().extensions.insert(audit);
+        }
+    }
     Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
 }
 

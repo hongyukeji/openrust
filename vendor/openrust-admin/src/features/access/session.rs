@@ -357,6 +357,8 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             return Err(openrust::abort(409).into());
         }
         let body = request.json_field(None).await?.unwrap_or_default();
+        #[cfg(feature = "activitylog")]
+        crate::audit::login_channel(request, &body);
         let policy = crate::security::current().await?;
         if let Some(method) = body.get("method")
             && method != "password"

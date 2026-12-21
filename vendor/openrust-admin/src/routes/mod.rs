@@ -53,6 +53,12 @@ pub(crate) fn api(router: &mut Router) -> Result<(), RoutingError> {
             .get("/audit", panel::audit_index)
             .name("admin.api.audit")
             .can("admin.audit.view", &[]);
+        #[cfg(all(feature = "activitylog", feature = "excel"))]
+        router
+            .post("/audit/export", audit::export)
+            .name("admin.api.audit.export")
+            .can("admin.audit.view", &[])
+            .can("admin.audit.export", &[]);
         #[cfg(feature = "activitylog")]
         router
             .get("/me/activity", audit::personal)

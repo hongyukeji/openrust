@@ -21,6 +21,22 @@ pub(super) fn describe(paths: &mut Value) {
     {
         paths["/me/activity"] = json!({"get":audit(true)});
         paths["/audit"] = json!({"get":audit(false)});
+        #[cfg(feature = "excel")]
+        {
+            let mut export = operation("admin.audit.export", "200", Value::Null, false);
+            export["x-required-abilities"] = json!(["admin.audit.view", "admin.audit.export"]);
+            let mut parameters = csrf_header();
+            if let (Some(fields), Some(extra)) = (
+                parameters.as_array_mut(),
+                paths["/audit"]["get"]["parameters"].as_array(),
+            ) {
+                fields.extend(extra.iter().cloned());
+            }
+            export["parameters"] = parameters;
+            export["responses"]["200"]["content"] =
+                json!({"text/csv":{"schema":{"type":"string","format":"binary"}}});
+            paths["/audit/export"] = json!({"post":export});
+        }
     }
 }
 
@@ -94,10 +110,14 @@ fn audit(personal: bool) -> Value {
         "module",
         json!({"type":"string","pattern":"^[A-Za-z0-9_-]{1,128}$"}),
     ));
+    params.push(query("channel",json!({"type":"string","enum":["password","email_code","sms_code","two_factor","passkey","socialite"],"description":"仅用于登录事件"})));
+    fields["platform"] = text.clone();
     let ability = if personal {
-        fields["platform"] = text;
         "admin.access"
     } else {
+        let link = json!({"type":"string","pattern":"^[A-Za-z0-9]{32}$","description":"审计关联号，不含会话凭据"});
+        params.push(query("session_ref", link.clone()));
+        fields["session_ref"] = link;
         params.push(query("actor", positive));
         params.push(query(
             "assignment",
@@ -117,6 +137,9 @@ fn audit(personal: bool) -> Value {
         fields["ids"] = json!({"type":"array","maxItems":100,"items":count});
         fields["results"] = json!({"type":"array","items":{"type":"object","required":["id","status"],
             "properties":{"id":text,"status":text}}});
+        fields["request_id"] = text.clone();
+        fields["targets"] = json!({"type":"array","items":text});
+        fields["changes"] = json!({"type":"object","description":"可公开的版本差异与已脱敏字段"});
         fields["mode"] = text;
         "admin.audit.view"
     };

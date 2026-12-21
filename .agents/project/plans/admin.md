@@ -1177,9 +1177,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-J01.01 | 后台登录记录 | P1 | 待验 | J01 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
-| ADM-J01.02 | 宿主登录脱敏 | P1 | 待验 | J01 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
-| ADM-J01.03 | 会话关联 | P1 | 待验 | J01 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
+| ADM-J01.01 | 后台登录记录 | P1 | 功能通过 | J01 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
+| ADM-J01.02 | 宿主登录脱敏 | P1 | 功能通过 | J01 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
+| ADM-J01.03 | 会话关联 | P1 | 功能通过 | J01 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
 
 ### J02 06.03 · 操作日志 {#adm-j02-01}
 
@@ -1187,9 +1187,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-J02.01 | 写入结果与目标 | P1 | 待验 | J02 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
-| ADM-J02.02 | 脱敏差异 | P1 | 待验 | J02 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
-| ADM-J02.03 | 授权导出及保留周期 | P1 | 待开发 | J02 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
+| ADM-J02.01 | 写入结果与目标 | P1 | 功能通过 | J02 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
+| ADM-J02.02 | 脱敏差异 | P1 | 功能通过 | J02 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
+| ADM-J02.03 | 授权导出及保留周期 | P1 | 功能通过 | J02 06.03 | R5 | ADM-L01.01 | R4、权限审计 | `features/runtime/audit.rs` | 审计员 |
 
 ### J03 06.03 · 安全事件 {#adm-j03-01}
 

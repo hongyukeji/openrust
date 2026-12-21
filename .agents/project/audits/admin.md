@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R5 登录关联、脱敏差异和授权导出 {#session-audit}
+
+基线 `45fe49126` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-J01.01～03、J02.01～03。参考 [Spatie Activitylog](https://spatie.be/docs/laravel-activitylog/v4/basic-usage/logging-activity)，复用本仓 Activitylog 的请求号、操作者、属性差异、日志分组和清理命令，复用现有 CSV 实现。关联号与会话凭据独立，按登录轮换。对外只投影允许的字段，记录版本和删除状态的变化及脱敏字段名，不保留表单正文。
+- `CARGO_INCREMENTAL=0` 仅用于磁盘空间受限的本批构建。隔离源 `cargo build --locked --bin main --no-default-features --features admin,blog,forum` 退出 0。执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links audit_links_one_session_without_credentials_or_cross_account_disclosure -- --exact --nocapture`，MySQL 和 PostgreSQL 各用 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 包装。三库各 1/1，退出 0。见 `build260.log`、`audit260.log`、`audit260-{mysql,postgres}.log`。
+- 双副本，1280 桌面与 390 手机。同账号失败登录不关联凭据，两次成功登录关联号不同。博客创建、带请求号修改、过期写入 409 和退出可在另一副本串联。验证目标、修订 1 → 2、字段名、失败无差异、个人动态不可反查、非法参数 422。浏览器下载本页 CSV，不含会话关联号和原文。撤销导出后 403，读取 200。实际 `activitylog:clean admin --days=0 --force` 拒绝并保留记录，30 天策略只清除指定组过期行。
+- 宿主登录使用 `ADMIN_PLAYWRIGHT_TEST` 指向隔离的 Playwright，运行同一验收清单下 `--features admin-spa --test admin_socialite -- --nocapture`。SQLite 内层 `socialite::admin_browser_socialite` 与外层 `admin_oauth` 均 1/1，退出 0。Fortify + 本地 OAuth 授权登录两次，渠道为 Socialite，关联号不同，无凭据。未授权用户无后台成功登录记录。见 `host260.log`。未调用第三方服务，未实测硬件密钥或跨机器部署。
+- `ui260.log` TypeScript 与 Vite、`docs260.log` 三语站点和两档视口在根路径及子路径通过。验收工程 26 个测试目标格式与严格 Clippy、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0。见 `nested-merged260.log`、`strict260.log`、`regfinal260.log`。最后一项保留此前 `send_trial` 在 settings 关闭时未使用 request 的警告。磁盘保护退出 75 后，守卫清理并在隔离源重跑。
+- `admin_links -- account_preferences_and_activity_follow_the_signed_in_member login_restores_only_authorized_pages_without_replaying_writes --test-threads=1 --exact --nocapture` 在 SQLite 2/2，退出 0。个人动态、登录变化与通知隔离、深链、撤权和登录恢复不重放写入通过。见 `personal260.log`。
+
 ## 2026-12-21 R5 后台导出与任务中心 {#queued-exports}
 
 基线 `bd1765bd7` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3039,17 +3050,17 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-J01.01 | 后台登录记录 | 待验 | 待核对实现和运行证据。 |
-| ADM-J01.02 | 宿主登录脱敏 | 待验 | 待核对实现和运行证据。 |
-| ADM-J01.03 | 会话关联 | 待验 | 待核对实现和运行证据。 |
+| ADM-J01.01 | 后台登录记录 | 功能通过 | [`45fe49126` 实测](#session-audit) |
+| ADM-J01.02 | 宿主登录脱敏 | 功能通过 | [`45fe49126` 实测](#session-audit) |
+| ADM-J01.03 | 会话关联 | 功能通过 | [`45fe49126` 实测](#session-audit) |
 
 ### [J02 06.03 · 操作日志](../plans/admin.md#adm-j02-01)
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-J02.01 | 写入结果与目标 | 待验 | 待核对实现和运行证据。 |
-| ADM-J02.02 | 脱敏差异 | 待验 | 待核对实现和运行证据。 |
-| ADM-J02.03 | 授权导出及保留周期 | 待开发 | 待实现后验证。 |
+| ADM-J02.01 | 写入结果与目标 | 功能通过 | [`45fe49126` 实测](#session-audit) |
+| ADM-J02.02 | 脱敏差异 | 功能通过 | [`45fe49126` 实测](#session-audit) |
+| ADM-J02.03 | 授权导出及保留周期 | 功能通过 | [`45fe49126` 实测](#session-audit) |
 
 ### [J03 06.03 · 安全事件](../plans/admin.md#adm-j03-01)
 
