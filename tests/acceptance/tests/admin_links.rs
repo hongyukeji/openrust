@@ -1531,3 +1531,98 @@ fn monitor_separates_empty_queues_from_worker_presence_and_audits_each_result() 
         },
     );
 }
+
+#[test]
+fn batch_progress_pages_distinguish_success_skips_and_unknown_counts() {
+    live_replicas(
+        "admin-batch-progress",
+        "tests/admin/batch_progress.mjs",
+        &[
+            ("QUEUE_CONNECTION", "database"),
+            ("APP_DISABLED_RUNNERS", "queue,schedule"),
+        ],
+        |db| {
+            // 取同一创建时刻，验证只按批次游标翻页，不因并列时间遗漏数据。
+            let id = |n| format!("22222222-2222-4222-9222-{n:012}");
+            let mut members = Vec::new();
+            let mut batches = Vec::new();
+            for n in 1..=52 {
+                let tracking = n != 50;
+                let options = serde_json::json!({"member_tracking":tracking});
+                let pending = if n == 52 { 1 } else { 2 };
+                batches.push(format!(
+                    "('{}','Article {n}',3,{pending},0,'[]','{options}',1770000000)",
+                    id(n)
+                ));
+                if tracking {
+                    for slot in 1..=3 {
+                        let state = match (n, slot) {
+                            (51, 1) => "skipped",
+                            (_, 1) | (52, 2) => "succeeded",
+                            _ => "pending",
+                        };
+                        members.push(format!(
+                            "('{}','{}','{state}')",
+                            id(n),
+                            id(1000 + 10 * n + slot)
+                        ));
+                    }
+                }
+            }
+            db.fixture_write(&format!("INSERT INTO job_batches(id,name,total_jobs,pending_jobs,failed_jobs,failed_job_ids,options,created_at) VALUES {}",batches.join(",")));
+            db.fixture_write(&format!(
+                "INSERT INTO job_batch_jobs(batch_id,job_id,status) VALUES {}",
+                members.join(",")
+            ));
+        },
+        |db, server, app| {
+            use serde_json::Value::Null;
+            assert_eq!(db.column("SELECT COUNT(*) FROM job_batches"), ["53"]);
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM job_batch_jobs WHERE status='succeeded'"),
+                ["51"]
+            );
+            let mut admin = session::Session::login(server, "admin");
+            let history = "transfers?resource=blog-articles&direction=import";
+            let queued = admin.call("GET", history, Null, 200);
+            let batch = queued[0]["batch"].as_str().unwrap();
+            assert_eq!(db.column("SELECT batch_id FROM admin_transfers"), [batch]);
+            assert!(
+                run(
+                    app().args([
+                        "artisan",
+                        "queue:work",
+                        "database",
+                        "--once",
+                        "--memory=256"
+                    ]),
+                    60
+                )
+                .success()
+            );
+            let completed = admin.call("GET", history, Null, 200);
+            assert_eq!(completed[0]["batch"], batch);
+            assert_eq!(completed[0]["status"], "completed");
+            assert_eq!(completed[0]["succeeded"], 1);
+            let first = admin.call("GET", "dashboard/batches", Null, 200);
+            let before = first["items"][49]["id"].as_str().unwrap();
+            let next = admin.call(
+                "GET",
+                &format!("dashboard/batches?before={before}"),
+                Null,
+                200,
+            );
+            let row = [&first, &next]
+                .into_iter()
+                .flat_map(|page| page["items"].as_array().unwrap())
+                .find(|r| r["id"] == batch)
+                .unwrap();
+            assert_eq!(row["progress"], 100);
+            assert_eq!(row["succeeded"], 1);
+            assert_eq!(
+                db.column("SELECT COUNT(*) FROM blog_articles WHERE title='Batch article'"),
+                ["1"]
+            );
+        },
+    );
+}

@@ -529,19 +529,48 @@ impl DatabaseBatchRepository {
         }))
     }
 
-    /// 成员跟踪可区分成功和跳过；旧批次没有这项证据。
+    /// 仅对跟踪成员的批次返回精确成功数。未跟踪时不能把已处理数当成成功数。
     pub async fn succeeded_jobs(&self, batch: &Batch) -> QueueResult<Option<u64>> {
-        if !batch.tracks_members() {
-            return Ok(None);
+        Ok(self
+            .succeeded_job_counts(std::slice::from_ref(batch))
+            .await?
+            .remove(&batch.id))
+    }
+
+    /// 按页汇总成员状态。已跟踪但无人成功的批次返回零，未跟踪的批次不出现在映射中。
+    pub async fn succeeded_job_counts(
+        &self,
+        batches: &[Batch],
+    ) -> QueueResult<std::collections::BTreeMap<String, u64>> {
+        let mut counts = std::collections::BTreeMap::new();
+        for page in batches.chunks(100) {
+            let mut ids = Vec::new();
+            for batch in page.iter().filter(|b| b.tracks_members()) {
+                counts.insert(batch.id.clone(), 0);
+                ids.push(Value::from(batch.id.clone()));
+            }
+            if ids.is_empty() {
+                continue;
+            }
+            let rows = self
+                .connection
+                .table(&self.jobs_table)
+                .use_write_pdo()
+                .where_in("batch_id", ids)
+                .r#where("status", "=", "succeeded")
+                .select(["batch_id"])
+                .select_raw("COUNT(*) AS successes", vec![])
+                .group_by(["batch_id"])
+                .get_rows()
+                .await
+                .map_err(backend)?;
+            for row in rows {
+                let id = row.try_get::<String>("batch_id").map_err(backend)?;
+                let total = row.try_get::<i64>("successes").map_err(backend)?;
+                counts.insert(id, u64::try_from(total).map_err(backend)?);
+            }
         }
-        self.connection
-            .table(&self.jobs_table)
-            .r#where("batch_id", "=", batch.id.as_str())
-            .r#where("status", "=", "succeeded")
-            .count()
-            .await
-            .map(Some)
-            .map_err(backend)
+        Ok(counts)
     }
 
     /// Returns batches newest first, optionally before the supplied ID.

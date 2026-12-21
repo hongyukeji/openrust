@@ -860,6 +860,8 @@ openrust_admin::register_settings!(SiteSettings);
 | 取消批次 | `POST /dashboard/batches/{batch}/cancel` | 成功返回 204。已完成或已取消返回 409 |
 | 重试批次失败项 | `POST /dashboard/batches/{batch}/retry` | 没有可重试任务返回 409。结果 `queued` 仅表示已入队 |
 
+批次的 `progress` 按已处理数量计算。跟踪成员状态时，`succeeded` 仅统计成功任务，跳过的任务不计入成功。未跟踪时该字段为 `null`。导入提交人可以用任务中心的 `batch` 对照批次列表的 `id`。查看批次的权限不授予读取他人导入记录的权限。
+
 `failed` 记录历史失败次数，`retryable` 表示当前还可重试的任务数。重试成功后前者可能仍大于零。后台批量审核在 Worker 开始处理前已取消时会跳过执行，原提交人收到取消回执。取消不会回滚已执行的作业。
 
 需要人工触发的任务可写为 `schedule.command("inspire").hourly().allow_manual_run();`。先运行迁移。`POST /dashboard/schedule/{task}/run` 只接受空对象，需要查看权和 `admin.schedule.run`，仍检查环境、维护、暂停、过滤器及互斥锁。`GET /dashboard/schedule/{task}/history` 查看近 30 天的结果、耗时和脱敏失败原因。`GET /dashboard/system` 使用 `admin.system.view`，采样 CPU、内存、存储目录所在磁盘及数据库、缓存、队列的探测结果。

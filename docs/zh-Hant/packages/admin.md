@@ -860,6 +860,8 @@ openrust_admin::register_settings!(SiteSettings);
 | 取消批次 | `POST /dashboard/batches/{batch}/cancel` | 成功回傳 204。已完成或已取消回傳 409 |
 | 重試批次失敗項 | `POST /dashboard/batches/{batch}/retry` | 沒有可重試任務回傳 409。結果 `queued` 僅表示已入列 |
 
+批次的 `progress` 依已處理數量計算。追蹤成員狀態時，`succeeded` 僅統計成功任務，跳過的任務不計入成功。未追蹤時該欄位為 `null`。匯入提交人可以用任務中心的 `batch` 對照批次清單的 `id`。檢視批次的權限不授予讀取他人匯入紀錄的權限。
+
 `failed` 記錄歷史失敗次數，`retryable` 表示目前還可重試的任務數。重試成功後前者仍可能大於零。後台批次審核在 Worker 開始處理前已取消時會跳過執行，原提交者收到取消回執。取消不會復原已執行的作業。
 
 需要手動觸發的任務可寫成 `schedule.command("inspire").hourly().allow_manual_run();`。先執行遷移。`POST /dashboard/schedule/{task}/run` 僅接受空物件，需要檢視權和 `admin.schedule.run`，仍檢查環境、維護、暫停、篩選器及互斥鎖。`GET /dashboard/schedule/{task}/history` 檢視近 30 天的結果、耗時和去識別化失敗原因。`GET /dashboard/system` 使用 `admin.system.view`，取樣 CPU、記憶體、儲存目錄所在磁碟及資料庫、快取、佇列的探測結果。

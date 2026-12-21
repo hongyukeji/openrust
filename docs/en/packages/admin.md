@@ -860,6 +860,8 @@ Run `./artisan admin:openapi` to export the failure and batch endpoints. Use an 
 | Cancel a batch | `POST /dashboard/batches/{batch}/cancel` | Returns 204 on success and 409 for a completed or cancelled batch |
 | Retry failed batch jobs | `POST /dashboard/batches/{batch}/retry` | Returns 409 if no jobs can be retried. A `queued` result only confirms dispatch |
 
+Batch `progress` measures processed jobs. With member tracking enabled, `succeeded` counts successful jobs and excludes skipped jobs. Without tracking, it is `null`. To follow your import, match its `batch` in the task center to the batch list’s `id`. Permission to view batches does not grant access to other users’ import records.
+
 `failed` counts historical failures. `retryable` counts jobs still eligible for retry. The first count can remain positive after a successful retry. If an admin review batch is cancelled before the worker starts processing it, the worker skips the action and the submitter receives a cancellation notice. Cancellation cannot undo work already performed.
 
 Run migrations and opt in with `schedule.command("inspire").hourly().allow_manual_run();`. `POST /dashboard/schedule/{task}/run` takes an empty object and requires view access and `admin.schedule.run`. Environment, maintenance, pause, filters and overlap locks still apply. `GET /dashboard/schedule/{task}/history` shows 30 days of results, durations and sanitized failure reasons. With `admin.system.view`, `GET /dashboard/system` samples CPU, memory and the disk containing storage, and probes the database, cache and queue.

@@ -1244,9 +1244,9 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-M04.01 | 批次游标和进度 | P1 | 待验 | M04 09.02 | R6 | ADM-M02.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
+| ADM-M04.01 | 批次游标和进度 | P1 | 功能通过 | M04 09.02 | R6 | ADM-M02.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
 | ADM-M04.02 | 取消与重试 | P1 | 功能通过 | M04 09.02 | R6 | ADM-M02.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
-| ADM-M04.03 | 关联导入记录 | P1 | 待验 | M04 09.02 | R6 | ADM-M02.01 | 双副本、R7 | `features/runtime/jobs.rs` | 运维 |
+| ADM-M04.03 | 关联导入记录 | P1 | 功能通过 | M04 09.02 | R6 | ADM-M02.01 | 双副本、R7 | `features/runtime/jobs.rs`、`resources/excel/transfers.rs` | 运维 |
 
 ### M05 09.02 · 定时任务 {#adm-m05-01}
 

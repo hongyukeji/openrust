@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 批次成功数、翻页与导入联验 {#batch-progress}
+
+基线 `c819838cd` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-M04.01、ADM-M04.03。参考[任务批次](https://laravel.com/docs/12.x/queues#job-batching)，复用框架数据库批次仓储，`DatabaseBatchRepository::succeeded_job_counts` 每 100 项分组，后台只为本页至多 50 条查询一次成员成功数。未跟踪不查询，不以处理数推算成功数。单批次方法共用相同逻辑。查询次数依据代码，未单独采集数据库追踪或性能压测。
+- 使用 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols`、`cargo build --locked --bin main --no-default-features --features admin,blog,forum` 和 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links batch_progress_pages_distinguish_success_skips_and_unknown_counts -- --exact --nocapture`。SQLite 直接运行，MySQL 和 PostgreSQL 经 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 隔离运行，每库 1/1、退出 0（`build267.log`、`progress267.log`、`progress267-{mysql,postgres}.log`）。
+- 两进程、390/1280 Chromium、52 个同时间批次按游标 50+2 翻页，详情、返回、页尾、无重复或遗漏。已成功 2/3 显示 67%，跳过的 1/3 已处理但成功 0，未跟踪成功数为 null。无权限 403、非法游标 422。首次页面定位同时匹配 52 与 5，改精确定位。实测仅有后台访问权限时任务中心 403，另设有导入权限的其他成员验证列表为空。
+- 实际上传一行博客 CSV，另一进程任务中心与提交回执的批次编号相同。独立 `artisan queue:work database --once --memory=256` 消费，个人任务完成、批次进度 100%、成功数 1、博客落库 1 篇。未覆盖多主机和其他消息中间件。三语内容、构建、桌面与移动根及子路径，26 个验收目标格式与严格 Clippy，全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0，见 `docs267.log`、`nested-merged267.log`、`strict267.log`、`regfinal267.log`。
+- 追加根应用 `cargo test --locked -p openrust --test job_batches dispatches_and_tracks_batches_on_{sqlite,mysql,postgres} -- --exact --nocapture`。分别使用相应隔离夹具，三库各 1/1，三次退出 0，见 `root267.log`。
+
 ## 2026-12-21 R6 队列轮询与失败作业逐项审计 {#worker-polls}
 
 基线 `94e67c4c5` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3148,9 +3158,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M04.01 | 批次游标和进度 | 待验 | 待核对实现和运行证据。 |
+| ADM-M04.01 | 批次游标和进度 | 功能通过 | [`c819838cd` 实测](#batch-progress) |
 | ADM-M04.02 | 取消与重试 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
-| ADM-M04.03 | 关联导入记录 | 待验 | 待核对实现和运行证据。 |
+| ADM-M04.03 | 关联导入记录 | 功能通过 | [`c819838cd` 实测](#batch-progress) |
 
 ### [M05 09.02 · 定时任务](../plans/admin.md#adm-m05-01)
 

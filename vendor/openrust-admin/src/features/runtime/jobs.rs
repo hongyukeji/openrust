@@ -125,9 +125,14 @@ fn batches(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .and_then(|m| m.batch_repository())
             .map_err(unavailable)?;
         let batches = repository.get(51, before).await.map_err(unavailable)?;
-        let mut items = Vec::new();
-        for b in batches.iter().take(50) {
-            let succeeded = repository.succeeded_jobs(b).await.map_err(unavailable)?;
+        let page = &batches[..batches.len().min(50)];
+        let counts = repository
+            .succeeded_job_counts(page)
+            .await
+            .map_err(unavailable)?;
+        let mut items = Vec::with_capacity(page.len());
+        for b in page {
+            let succeeded = counts.get(&b.id);
             items.push(json!({"id":b.id,"name":b.name,"total":b.total_jobs,"pending":b.pending_jobs,"processed":b.processed_jobs(),"succeeded":succeeded,"progress":b.progress(),"failed":b.failed_jobs,"retryable":b.failed_job_ids.len(),"cancelled_at":b.cancelled_at.map(|v|v.as_second()),"finished_at":b.finished_at.map(|v|v.as_second()),"created_at":b.created_at.as_second()}));
         }
         Response::json(
