@@ -267,6 +267,32 @@ fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult
 
 [启用网站](#site)后，先保存草稿，再打开单页详情。复制「预览地址」中的路径，在当前浏览器的同一站点打开。独立客户端从 `GET /cms-entries/{id}?blocks=1` 的 `blocks` 中读取该文本。预览使用当前主题和已保存的修订，引用卡片只显示已发布内容。预览只对仍有查看权限的作者开放，五分钟内有效。修订变更后请重新获取地址。
 
+## 在单页投放定时横幅 {#placements}
+
+运行 `./artisan module:migrate Cms --force`。打开「广告位」，从自己的媒体中勾选授权公开的图片。每张横幅都要填写已选图片编号、替代文字、站内路径或 HTTPS 地址和 UTC 起止时间。也可以用后台会话向 `POST /cms-placements` 提交以下内容。把两处 15 换成自己的媒体编号。
+
+```json
+{
+  "handle": "hero",
+  "title": "Highlights",
+  "visible": true,
+  "image_ids": [15],
+  "banners": [
+    {
+      "image_id": 15,
+      "alt_text": "Spring collection",
+      "destination": "/cms/pages/spring",
+      "starts_at": "2027-03-01T00:00:00Z",
+      "ends_at": "2027-04-01T00:00:00Z"
+    }
+  ]
+}
+```
+
+在同一作者的单页区块中加入 `{"block_kind":"placement","block_input":"hero"}`，提交审核并发布。标识在作者名下唯一，创建后不能修改。只给可信运营人员分配相应的 `cms.placement.*` 权限。修改广告位后，所有引用它的页面从下次请求起采用新内容，无须再次审核单页。
+
+每个位置最多按编辑顺序投放十张横幅，精确到秒，包含开始时间，不含结束时间。关闭投放或到期后，图片地址也拒绝新请求。页面只提供缩放后的 PNG。空位置自动隐藏，单张显示为图片链接，多张可用方向键切换和按钮暂停。鼠标移入或焦点进入时停止播放。开启减少动态效果后默认暂停，禁用脚本仍可阅读所有有效链接。
+
 ## 切换网站主题 {#themes}
 
 完成模块迁移并[启用公开网页](#site)后，在「网站主题」中选择「切换主题」。刊物主题使用单栏新闻列表，工作室主题使用响应式网格。切换也会更新单页和新闻详情。

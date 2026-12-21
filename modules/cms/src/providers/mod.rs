@@ -44,6 +44,7 @@ impl ServiceProvider for CmsServiceProvider {
                         .namespace("cms", openrust::embed!("resources/views"));
                     services
                         .routing()
+                        .assets("cms", openrust::embed!("resources/assets"))
                         .web(crate::routes::web)
                         .api(crate::routes::preview);
                 }

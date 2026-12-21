@@ -74,6 +74,7 @@ async fn site_on<const WEB: bool, const EXTERNAL: bool, const API: bool>(
                     ("cors".into(),json!({"paths":["api/v1/cms/*"],"allowed_origins":["*"],"allowed_methods":["GET"],"allowed_headers":["*"],"supports_credentials":false})),
                     ("cms".into(),json!({"web":WEB,"public_api":API})),
                     ("database".into(), if EXTERNAL { fixture::connection().unwrap_or(database) } else {database}),
+                    ("filesystems".into(),json!({"default":"local","disks":{"local":{"driver":"local","root":root.join("private"),"visibility":"private"}}})),
                     ("cache".into(), cache),
                     ("session".into(), session),
                     ("auth".into(), auth),
@@ -133,6 +134,7 @@ async fn resources_are_installed_once_and_private() {
         assert!(paths[&format!("/cms-{area}/reorder")]["post"].is_object());
     }
     for resource in [
+        "cms-placements",
         "cms-header",
         "cms-footer",
         "cms-sections",
@@ -1591,3 +1593,6 @@ async fn navigation_is_area_scoped_and_prunes_branches_when_publication_ends() {
         .assert_dont_see_html("Company")
         .assert_dont_see_html("/cms/pages/about");
 }
+
+#[path = "sections/delivery.rs"]
+mod delivery;

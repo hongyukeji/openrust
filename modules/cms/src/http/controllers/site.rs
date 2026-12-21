@@ -18,6 +18,32 @@ async fn render(
     name: &'static str,
     mut data: Value,
 ) -> Result<Response, HttpError> {
+    if name == "cms::page" {
+        let mut carousel = false;
+        if let Some(blocks) = data["page_blocks"].as_array_mut() {
+            for item in blocks.iter_mut().filter(|b| b["kind"] == "placement") {
+                let multiple = item["banners"]
+                    .as_array()
+                    .is_some_and(|rows| rows.len() > 1);
+                item["multiple"] = Value::Bool(multiple);
+                carousel |= multiple;
+            }
+        }
+        data["carousel_script"] = if carousel {
+            Value::String(openrust::url::vendor_asset("cms", "carousel.js"))
+        } else {
+            Value::Null
+        };
+        if carousel {
+            for key in ["prev_slide", "next_slide", "pause", "play"] {
+                data[key] = Value::String(Lang::get(
+                    &format!("cms::admin.site.{key}"),
+                    &Default::default(),
+                    None,
+                )?);
+            }
+        }
+    }
     data["studio"] = Value::Bool(crate::services::themes::studio().await?);
     let (header, footer) = crate::services::navigation::menus().await?;
     data["header_menu"] = Value::Array(header);
@@ -148,21 +174,26 @@ pub(crate) fn download(request: &mut Request) -> HttpFuture<'_, Result<Response,
 pub(crate) fn gallery(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     serve(request, crate::services::assets::Asset::Gallery)
 }
+fn segment(request: &Request, name: &str) -> Result<i64, HttpError> {
+    let raw = request.route(name).ok_or(HttpError::NotFound)?;
+    let id = number(raw)?;
+    if id.to_string() != raw {
+        return Err(HttpError::NotFound);
+    }
+    Ok(id)
+}
+
 fn serve(
     request: &mut Request,
     asset: crate::services::assets::Asset,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let id = |name: &str| -> Result<i64, HttpError> {
-            let raw = request.route(name).ok_or(HttpError::NotFound)?;
-            let id = number(raw)?;
-            if id.to_string() != raw {
-                return Err(HttpError::NotFound);
-            }
-            Ok(id)
-        };
         asset
-            .serve(id("entry")?, id("revision")?, id("file")?)
+            .serve(
+                segment(request, "entry")?,
+                segment(request, "revision")?,
+                segment(request, "file")?,
+            )
             .await
     })
 }
@@ -192,5 +223,14 @@ pub(crate) fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, 
             .await?
             .with_header("X-Robots-Tag", "noindex, nofollow")
             .with_header("Referrer-Policy", "no-referrer"))
+    })
+}
+
+pub(crate) fn banner(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let id = segment(request, "placement")?;
+        let revision = segment(request, "revision")?;
+        let file = segment(request, "file")?;
+        crate::services::delivery::image(id, revision, file).await
     })
 }

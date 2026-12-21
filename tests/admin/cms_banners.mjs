@@ -1,0 +1,53 @@
+// 在公开页面加载真实私有媒体的授权缩略图，覆盖单项、轮播、空广告位和无脚本阅读。
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+const {chromium} = createRequire(import.meta.url)(process.env.ADMIN_PLAYWRIGHT_MODULE || 'playwright')
+const site = 'http://localhost:' + Number(process.argv[2])
+const browser = await chromium.launch()
+try {
+    for (const width of [390, 1440]) {
+        const page = await browser.newPage({viewport: {width, height: 900}, reducedMotion: 'reduce'})
+        const errors = []
+        page.on('pageerror', e => errors.push(e.message))
+        page.on('response', r => { if (r.status() >= 400) errors.push(r.url()) })
+        const response = await page.goto(site + '/cms/pages/launch')
+        assert.equal(response.status(), 200)
+        assert.equal(await page.locator('.cms-placement').count(), 2)
+        assert.equal(await page.locator('script[src*="carousel.js"]').count(), 1)
+        const hero = page.locator('section[aria-label=hero]')
+        const status = hero.locator('[data-current]')
+        const visible = hero.locator('img:visible')
+        const control = hero.locator('[data-play]')
+        assert.equal(await visible.getAttribute('alt'), 'Ad <3>')
+        assert.equal(await control.innerText(), 'Play')
+        assert.equal(await page.locator('section[aria-label=aside] button').count(), 0)
+        assert.equal(await page.locator('img').evaluateAll(images => images.length === 4 && images.every(img => img.naturalWidth > 0)), true)
+        await control.focus()
+        await page.keyboard.press('ArrowRight')
+        assert.equal(await visible.getAttribute('alt'), 'Ad <1>')
+        assert.equal(await hero.locator('a:visible').getAttribute('href'), '/cms?x=1&y=2')
+        await hero.locator('a:visible').focus()
+        await page.keyboard.press('ArrowLeft')
+        assert.equal(await hero.locator('a:focus').getAttribute('href'), 'https://example.test/news')
+        await hero.locator('[data-step="-1"]').click()
+        assert.equal(await status.innerText(), '3 / 3')
+        await control.click()
+        assert.equal(await control.innerText(), 'Pause')
+        await page.waitForFunction(() => document.querySelector('[data-current]').textContent === '1 / 3', null, {timeout: 10000})
+        await control.press('Space')
+        assert.equal(await control.innerText(), 'Play')
+        await page.waitForTimeout(6200)
+        assert.equal(await status.innerText(), '1 / 3')
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true)
+        assert.deepEqual(errors, [])
+        console.log(width, 'keyboard, pause, images, layout PASS')
+        await page.close()
+    }
+    const plain = await browser.newPage({javaScriptEnabled:false})
+    await plain.goto(site + '/cms/pages/launch')
+    assert.equal(await plain.locator('.cms-placement a:visible').count(), 4)
+    assert.equal(await plain.locator('.cms-placement button:visible').count(), 0)
+    await plain.close()
+} finally {
+    await browser.close()
+}

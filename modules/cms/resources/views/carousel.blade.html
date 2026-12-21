@@ -1,0 +1,21 @@
+<section class="cms-placement" aria-label="{{ $block['title'] }}">
+    @if ($block['multiple'])
+        <div data-controls hidden>
+            <button type="button" data-play="{{ $play }}" data-pause="{{ $pause }}">{{ $play }}</button>
+            <button type="button" data-step="-1">{{ $prev_slide }}</button>
+            <button type="button" data-step="1">{{ $next_slide }}</button>
+            <span data-current></span>
+        </div>
+    @endif
+    <div data-slides>
+        @foreach ($block['banners'] as $banner)
+            @if ($banner['local'])
+                <a href="{{ request()->getBaseUrl() }}{{ $banner['target'] }}">
+            @else
+                <a href="{{ $banner['target'] }}">
+            @endif
+                <img alt="{{ $banner['alt'] }}" src="{{ request()->getBaseUrl() }}{{ route('cms.banner', ['placement' => $banner['placement'], 'revision' => $banner['revision'], 'file' => $banner['image']], false) }}">
+            </a>
+        @endforeach
+    </div>
+</section>

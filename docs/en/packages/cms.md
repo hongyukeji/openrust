@@ -267,6 +267,32 @@ Drag a block by its handle. With the keyboard, focus the handle, press Space, us
 
 After [enabling the site](#site), save the draft and open the page details. Copy the preview path and open it on the same site in the same browser. Independent clients can read this text from `blocks` in `GET /cms-entries/{id}?blocks=1`. The preview renders the saved revision in the current theme. Content cards use published sources only. The author must stay signed in and retain view permission. Get a new path after five minutes or whenever the revision changes.
 
+## Display timed banners on a page {#placements}
+
+Run `./artisan module:migrate Cms --force`. In Ad placements, select images you own and explicitly authorize for display. Give each banner an image ID from that selection, alternative text, a site path or HTTPS URL, and a UTC interval. For example, replace 15 in both places with your media ID and send the following to `POST /cms-placements` using your Admin session.
+
+```json
+{
+  "handle": "hero",
+  "title": "Highlights",
+  "visible": true,
+  "image_ids": [15],
+  "banners": [
+    {
+      "image_id": 15,
+      "alt_text": "Spring collection",
+      "destination": "/cms/pages/spring",
+      "starts_at": "2027-03-01T00:00:00Z",
+      "ends_at": "2027-04-01T00:00:00Z"
+    }
+  ]
+}
+```
+
+Add `{"block_kind":"placement","block_input":"hero"}` to the same author's page blocks, then submit and publish the page. The key is unique per owner and cannot be renamed. Limit editing to trusted operators with the relevant `cms.placement.*` abilities. Changes to a placement apply on the next request to every page using it, without another page review.
+
+Each placement takes up to ten banners in editor order. The start is inclusive and the end exclusive, to the second. Disabling a placement or ending its interval also blocks new requests to the image endpoint. CMS serves a resized PNG. An empty placement is hidden. One banner is a link. Multiple banners support arrow keys and playback controls. Focus and hover pause playback. Reduced motion starts paused. Without JavaScript, all active links remain readable.
+
 ## Switch site themes {#themes}
 
 After migrating the module and [enabling public pages](#site), open **Site theme**, choose **Switch theme** and select Journal or Studio. Journal uses a single-column news list. Studio uses a responsive grid. The theme also applies to pages and articles.

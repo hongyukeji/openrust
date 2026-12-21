@@ -199,7 +199,7 @@ OpenRust Framework
 | CMS-06.01 | 多级导航 | P1 | 02.01 04.01 | 02 04 09 10 12 13 | `admin/resources/navigation、services/navigation` | 编辑建三级导航，移动节点后前台顺序持久化。拒成环、未获准目标和危险协议。 |
 | CMS-06.02 | 页头 | P1 | 06.01 | 02 04 09 10 12 13 | `resources/views/header` | 编辑绑定页头导航，访客展开二级并直达，移动端键盘可用。撤下目标后页头不再链接。 |
 | CMS-06.03 | 页脚 | P1 | 06.01 | 02 04 09 10 12 13 | `resources/views/footer` | 编辑单独发布页脚分组和协议链接，核对页头未改变。失效链接被隐藏，拒跨区改写。 |
-| CMS-07.01 | Banner | P2 | 07.03 | 05 09 11 12 13 | `admin/resources/banners` | 运营绑定图、替代文本与目标地址。前台核对响应式展示，拒私有图和危险链接。 |
+| CMS-07.01 | Banner | P2 | 07.03 | 05 09 11 12 13 | `admin/resources/placements、services/delivery` | 运营绑定图、替代文本与目标地址。前台核对响应式展示，拒私有图和危险链接。 |
 | CMS-07.02 | 轮播图 | P2 | 07.01 | 05 09 11 12 13 | `views/carousel` | 运营排序三张图，访客键盘切换、暂停和窄屏查看。无效项不展示，单项可读。 |
 | CMS-07.03 | 广告位 | P2 | 05.01 | 05 09 11 12 13 | `admin/resources/placements` | 运营创建不同位置并绑定页面，核对各自素材和无素材状态。拒重复标识和跨站修改。 |
 | CMS-07.04 | 定时投放 | P2 | 07.03 11.03 | 05 09 11 12 13 | `services/delivery` | 运营设定起止时间，前后台跨边界读回，双副本重复调度不重复投放。拒反向时段。 |
@@ -251,6 +251,10 @@ OpenRust Framework
 ### 区块排序和草稿预览 {#page-preview}
 
 复核 [Wagtail 8.1.1 页面预览](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/admin/views/pages/preview.py)、[Strapi 5 的草稿读取与预览](https://docs.strapi.io/cms/features/preview)。预览与公开查询分离，复用页面呈现和权限体系。采用本仓现成的相对签名地址、应用时钟、Admin 会话与查看权限，查询同时限制作者、单页及当前修订，无第二套令牌、预览存储或前端构建。重排复用 Admin 的主子表控件和乐观锁。见[三库与浏览器](../audits/cms.md#page-preview)。CMS-05 尚需与广告及整体交付联验。
+
+### 广告位与定时展示 {#placements}
+
+对照 [WAI 轮播交互](https://www.w3.org/WAI/ARIA/apg/patterns/carousel/)、[暂停与恢复](https://www.w3.org/WAI/tutorials/carousels/animations/) 和 [Bootstrap 5.3.8 的轮播实现](https://github.com/twbs/bootstrap/blob/v5.3.8/js/src/carousel.js)。本模块只需顺序切换，无拖动或动画需求。用原生按钮和链接，按页面需要加载一份脚本，不引入 UI 框架或轮播运行依赖。授权和发布由 Admin 的主子表、媒体选择器、引用保护及 PNG 派生图负责。由 CMS 表达位置和时段，复用已有 http 解析地址。公开页面按所有者和标识批量取回，投放由版位管理人员独立控制。按请求读取时钟，无额外定时任务或每实例发布记录。见[三库与浏览器](../audits/cms.md#placements)。跨主题、独立域名、翻译页面和整体验收另计。
 
 ## 横向验收条件 {#quality}
 

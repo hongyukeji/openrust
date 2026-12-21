@@ -14,3 +14,6 @@ openrust_admin::register_resource!(models::Models);
 openrust_admin::register_resource!(sections::Sections);
 mod themes;
 openrust_admin::register_resource!(themes::Themes);
+mod placements;
+pub(crate) use placements::Placements;
+openrust_admin::register_resource!(Placements);

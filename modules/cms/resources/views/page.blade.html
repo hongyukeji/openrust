@@ -24,5 +24,8 @@
     @include('cms::blocks')
 </main>
 @include('cms::footer')
+@if ($carousel_script)
+<script defer src="{{ $carousel_script }}"></script>
+@endif
 </body>
 </html>

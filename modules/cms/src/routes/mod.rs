@@ -35,6 +35,12 @@ pub(crate) fn web(route: &mut Router) {
             site::gallery,
         )
         .name("cms.gallery");
+    route
+        .get(
+            "/cms/placements/{placement}/{revision}/images/{file}",
+            site::banner,
+        )
+        .name("cms.banner");
     route.get("/cms/pages/{slug}", site::page).name("cms.page");
     route
         .get("/cms/sitemap.xml", crate::http::controllers::sitemap::index)

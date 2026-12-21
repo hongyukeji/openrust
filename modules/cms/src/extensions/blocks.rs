@@ -23,7 +23,7 @@ impl Registry {
         block: impl BlockType,
         replace: bool,
     ) -> Result<(), RegistrationError> {
-        if !valid_key(key) || matches!(key, "text" | "heading" | "feature") {
+        if !valid_key(key) || matches!(key, "text" | "heading" | "feature" | "placement") {
             return Err(RegistrationError::Invalid(key.into()));
         }
         let mut map = self.blocks.write().expect("CMS 区块注册表锁中毒");

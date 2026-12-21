@@ -1,4 +1,5 @@
 pub(crate) mod composition;
+pub(crate) mod delivery;
 pub(crate) mod entries;
 pub(crate) mod locales;
 pub(crate) mod models;

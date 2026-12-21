@@ -29,6 +29,9 @@ pub(crate) async fn snapshot(entry: i64, owner: i64, page: bool) -> Result<Vec<V
                 }
                 item["text"] = json!(input);
             }
+            "placement" => {
+                item["handle"] = json!(input);
+            }
             "feature" => {
                 let id = input
                     .parse::<i64>()
@@ -90,6 +93,11 @@ async fn project(items: &[Value], owner: i64, strict: bool) -> Result<Vec<Value>
         .iter()
         .filter_map(|item| item["source"].as_i64())
         .collect();
+    let handles: Vec<_> = items
+        .iter()
+        .filter_map(|item| item["handle"].as_str().map(str::to_owned))
+        .collect();
+    let placements = super::delivery::projection(owner, &handles).await?;
     let mut sources = BTreeMap::new();
     for row in composition::features(owner, &ids).await? {
         let data = super::publication::parse(&row)?;
@@ -120,7 +128,18 @@ async fn project(items: &[Value], owner: i64, strict: bool) -> Result<Vec<Value>
         let kind = item["block_kind"]
             .as_str()
             .ok_or_else(|| openrust::abort(409))?;
-        if kind == "feature" {
+        if kind == "placement" {
+            let handle = item["handle"]
+                .as_str()
+                .ok_or_else(|| invalid(index, "block_input"))?;
+            if let Some(slot) = placements.get(handle) {
+                if !slot["banners"].as_array().is_none_or(Vec::is_empty) {
+                    result.push(slot.clone());
+                }
+            } else if strict {
+                return Err(invalid(index, "block_input"));
+            }
+        } else if kind == "feature" {
             let source = item["source"]
                 .as_i64()
                 .ok_or_else(|| invalid(index, "block_input"))?;

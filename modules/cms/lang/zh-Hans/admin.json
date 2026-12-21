@@ -232,7 +232,11 @@
     "next_page": "下一页",
     "header_label": "页头导航",
     "footer_label": "页脚导航",
-    "language_label": "内容语言"
+    "language_label": "内容语言",
+    "prev_slide": "上一张",
+    "next_slide": "下一张",
+    "pause": "暂停",
+    "play": "播放"
   },
   "header": {
     "label": "页头导航",
@@ -284,6 +288,35 @@
     },
     "errors": {
       "unavailable": "无法渲染目标主题，请检查主题模板并重试。"
+    }
+  },
+  "placements": {
+    "label": "广告位",
+    "fields": {
+      "id": "ID",
+      "handle": "广告位标识",
+      "title": "广告位名称",
+      "revision": "版本",
+      "visible": "允许投放",
+      "image_ids": "授权公开的图片"
+    },
+    "banners": {
+      "label": "横幅",
+      "fields": {
+        "image_id": "已选图片编号",
+        "alt_text": "替代文字",
+        "destination": "目标地址",
+        "starts_at": "开始时间 UTC",
+        "ends_at": "结束时间 UTC"
+      }
+    },
+    "errors": {
+      "handle": "请填写唯一的小写标识，创建后不可更改。",
+      "alt_text": "请填写图片替代文字。",
+      "destination": "请填写站内路径或 HTTPS 地址。",
+      "image_id": "请选择已授权的图片。",
+      "starts_at": "请使用 UTC 时间，例如 2026-01-01T00:00:00Z。",
+      "ends_at": "结束时间须采用 UTC 并晚于开始时间。"
     }
   }
 }

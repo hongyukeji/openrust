@@ -232,7 +232,11 @@
     "next_page": "Older",
     "header_label": "Header navigation",
     "footer_label": "Footer navigation",
-    "language_label": "Content language"
+    "language_label": "Content language",
+    "prev_slide": "Previous",
+    "next_slide": "Next",
+    "pause": "Pause",
+    "play": "Play"
   },
   "header": {
     "label": "Header navigation",
@@ -284,6 +288,35 @@
     },
     "errors": {
       "unavailable": "Cannot render the selected theme. Check the theme template and try again."
+    }
+  },
+  "placements": {
+    "label": "Ad placements",
+    "fields": {
+      "id": "ID",
+      "handle": "Placement key",
+      "title": "Placement name",
+      "revision": "Revision",
+      "visible": "Enable delivery",
+      "image_ids": "Images approved for display"
+    },
+    "banners": {
+      "label": "Banners",
+      "fields": {
+        "image_id": "Selected image ID",
+        "alt_text": "Alternative text",
+        "destination": "Destination",
+        "starts_at": "Start (UTC)",
+        "ends_at": "End (UTC)"
+      }
+    },
+    "errors": {
+      "handle": "Use a unique, immutable lowercase key.",
+      "alt_text": "Enter alternative text.",
+      "destination": "Enter a site path or an HTTPS URL.",
+      "image_id": "Choose an authorized image.",
+      "starts_at": "Use UTC, e.g. 2026-01-01T00:00:00Z.",
+      "ends_at": "Choose a UTC time after the start."
     }
   }
 }

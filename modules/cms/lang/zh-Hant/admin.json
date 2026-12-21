@@ -232,7 +232,11 @@
     "next_page": "下一頁",
     "header_label": "頁首導覽",
     "footer_label": "頁尾導覽",
-    "language_label": "內容語言"
+    "language_label": "內容語言",
+    "prev_slide": "上一張",
+    "next_slide": "下一張",
+    "pause": "暫停",
+    "play": "播放"
   },
   "header": {
     "label": "頁首導覽",
@@ -284,6 +288,35 @@
     },
     "errors": {
       "unavailable": "無法轉譯目標主題，請檢查主題範本後重試。"
+    }
+  },
+  "placements": {
+    "label": "廣告位",
+    "fields": {
+      "id": "ID",
+      "handle": "廣告位識別碼",
+      "title": "廣告位名稱",
+      "revision": "版本",
+      "visible": "允許投放",
+      "image_ids": "授權公開的圖片"
+    },
+    "banners": {
+      "label": "橫幅",
+      "fields": {
+        "image_id": "已選圖片編號",
+        "alt_text": "替代文字",
+        "destination": "目標網址",
+        "starts_at": "開始時間 UTC",
+        "ends_at": "結束時間 UTC"
+      }
+    },
+    "errors": {
+      "handle": "請填寫唯一的小寫識別碼，建立後不可更改。",
+      "alt_text": "請填寫圖片替代文字。",
+      "destination": "請填寫站內路徑或 HTTPS 網址。",
+      "image_id": "請選擇已授權的圖片。",
+      "starts_at": "請使用 UTC 時間，例如 2026-01-01T00:00:00Z。",
+      "ends_at": "結束時間須採用 UTC 並晚於開始時間。"
     }
   }
 }

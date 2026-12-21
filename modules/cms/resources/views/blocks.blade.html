@@ -1,6 +1,8 @@
 @foreach ($page_blocks as $block)
     @if ($block['kind'] === 'heading')
         <h2>{{ $block['text'] }}</h2>
+    @elseif ($block['kind'] === 'placement')
+        @include('cms::carousel')
     @elseif ($block['kind'] === 'feature')
         <article>
             @foreach ($block['images'] as $image)

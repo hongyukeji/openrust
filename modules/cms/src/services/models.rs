@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 // 标识会成为内容键和验证路径的一部分，禁止保留属性、嵌套路径和动态下标。
-fn valid_handle(key: &str) -> bool {
+pub(super) fn valid_handle(key: &str) -> bool {
     key.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
         && key
             .bytes()

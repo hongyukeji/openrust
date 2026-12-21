@@ -39,10 +39,10 @@
 | CMS-06.01 | 多级导航 | 功能通过 | [导航实测](#navigation)核对三层移动、排序、旧版本冲突、越权、循环和地址白名单。 |
 | CMS-06.02 | 页头 | 功能通过 | [导航实测](#navigation)核对移动与桌面键盘操作、单页和文章路由、撤回清空分组。 |
 | CMS-06.03 | 页脚 | 功能通过 | [导航实测](#navigation)核对协议单页、独立授权、跨区拒绝和撤下隐藏。 |
-| CMS-07.01 | Banner | 待验 | 前台核对响应式展示，拒私有图和危险链接，需补正常与失败实测。 |
-| CMS-07.02 | 轮播图 | 待验 | 无效项不展示，单项可读，需补正常与失败实测。 |
-| CMS-07.03 | 广告位 | 待验 | 拒重复标识和跨站修改，需补正常与失败实测。 |
-| CMS-07.04 | 定时投放 | 待验 | 拒反向时段，需补正常与失败实测。 |
+| CMS-07.01 | Banner | 功能通过 | [横幅目标与授权媒体](#placements)。 |
+| CMS-07.02 | 轮播图 | 功能通过 | [键盘轮播和无脚本阅读](#placements)。 |
+| CMS-07.03 | 广告位 | 功能通过 | [独立位置与账号隔离](#placements)。 |
+| CMS-07.04 | 定时投放 | 功能通过 | [投放时段和双实例](#placements)。 |
 | CMS-08.01 | 在线留言 | 待验 | 拒重复和超频提交，陌生账号不可读，需补正常与失败实测。 |
 | CMS-08.02 | 咨询 | 待验 | 拒伪造来源，通知失败重试不丢单，需补正常与失败实测。 |
 | CMS-08.03 | 报名 | 待验 | 截止后拒收，并发最后一席不能超额，需补正常与失败实测。 |
@@ -268,3 +268,14 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - CMS-05.03。作者通过单页详情获取相对签名路径，真实浏览器在 1440、390 像素分别读取保存前后两种顺序。模板无横向溢出，响应禁止缓存和索引。访客 JSON 请求 401，公开网页和详情对未发布内容为 404。已登录另一作者收到 404。添加查询参数或应用时钟前移 301 秒返回 403，重新获取后可读，修订推进使旧路径返回 404。已发布后再次改稿，只有作者预览能看到新标题。撤销查看能力原会话重访 403。关闭 CMS Web 后，API 单开也无预览地址和预览路由。后台用文本展示预览路径，浏览器测试通过详情 API 读取它，没有模拟复制粘贴。
 - `cargo test --locked -p module-cms --features openrust-admin/ui --test sections -- --test-threads=1 --nocapture` 与移除 `--features openrust-admin/ui` 分别通过 30 项。设置 `ADMIN_PLAYWRIGHT_MODULE` 后在 UI 组合加 `--ignored` 通过全部 3 项。见 `cms286d.log`、`cms286e.log`、`cms286df.log`。按[网址夹具](#seo)，MySQL 8.4.13 与 PostgreSQL 18.7 各两个独占临时库，分别指定 `composition::preview_is_private_bound_to_the_current_revision_and_expires --exact` 和 `composition::editor_reorders_real_page_blocks --exact --ignored`。见 `cms286c{mysql,postgres}{0,1}.log`，全部退出 0。三库均使用实际内核和迁移，浏览器通过回环 HTTP。未重编完整宿主，未测移动真机、非默认部署前缀及多副本预览。
 - 守卫 `--final-checks`、独立验收清单格式及 29 个目标严格 Clippy 通过，见 `strict286.log`、`nested-merged286.log`。三语内容、站点构建和浏览器退出 0，见 `docs286.log`。保留大分块提示。根路径及 `/docs/` 各 7,281 条章节链接，三语五个模块页面在 390/1440 像素通过。闲置验收快照通过同内容 APFS 克隆节约 325,922,816 字节，保留原路径、字节、模式和修改时间。持锁回收本工作流已停用组合产物 150,298,624 和 1,936,355,328 字节，严格检查前可用 33,348,252 KiB。
+
+## 2026-12-21 广告位、轮播与定时投放 {#placements}
+
+基线 `4522dc405` 和本批差异，macOS，守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志在上一级目录。[设计与参考](../plans/cms.md#placements)。新增 `cms_placements` 和 `cms_banners`，共 25 个 CMS 迁移、12 张表。三库均从空库迁移、重复执行，回退末七项检查两表移除后重迁。
+
+- CMS-07.01。运营选择自己授权公开的图片。拒绝未选、他人图片、空替代文字、危险目标、颠倒或非规范时段。验证站内查询参数和 HTTPS、转义的替代文字。只返回私有磁盘生成的 PNG 和 `private, no-store`。跨位置、他人图片、非规范编号、旧版本请求返回 404。
+- CMS-07.02。Chromium 390 和 1440 宽度加载真实四张缩略图，三图按 3、1、2 排列，方向键保持焦点，首尾循环，减少动态效果时不自动播放。手动开始后观察六秒轮换，空格暂停后再等 6.2 秒不动。无横向溢出，单图无按钮，禁用脚本时四个链接均可读。
+- CMS-07.03。同一作者不能重复或改名，其他作者可用相同标识但不可编辑他人的记录。单页同时绑定三处，空位略去。停用主位即时撤下，侧位保留，旧版本更新 409，单图不加载脚本。
+- CMS-07.04。两个独立应用实例共享临时库，分别运行 `schedule:run`，在起点前 60 秒、起点、结束前 1 秒和终点读取，网页及公开 API 显示次数均为 0、1、1、0。核对后台时段和第一实例图片响应 404、200、200、404。未模拟多主机时钟偏差或独立进程同时请求。投放时间按请求计算，不推送刷新已打开的页面。
+- 初测 `cms287c.log` 发现模板不支持计数表达式及测试错误假设空区块仍有数组。改在渲染时判定多图，明确断言空结果省略字段。复跑 `cargo test --locked -p module-cms --features openrust-admin/ui --test sections -- --test-threads=1 --nocapture` 及去掉 UI 各通过 32 项。设置 `ADMIN_PLAYWRIGHT_MODULE` 后单跑 UI 组合的 `--ignored` 全部 4 项通过。见 `cms287{d,e,g}.log`。按[网址夹具](#seo)分别用 MySQL 8.4.13、PostgreSQL 18.7 临时库，在上述 UI 命令逐次加 `--exact` 和 `delivery::placement_scope_media_and_unsafe_destinations`、`delivery::delivery_window_is_half_open_across_two_instances`、`urls::canonical_addresses_follow_approved_snapshots_and_never_redirect_through_an_alias`、`delivery::browser_uses_keyboard_and_respects_reduced_motion`（最后一项加 `--ignored`）。每项独占空库，见 `cms287f{mysql,postgres}{0,1,2,3}.log`。均退出 0。
+- 守卫 `--final-checks` 及独立清单格式、29 个目标严格 Clippy 退出 0，见 `strict287.log`、`nested-merged287.log`。三语内容、站点构建和桌面、移动浏览器通过，根路径和 `/docs/` 各 7,284 条章节链接，三语五个模块页面 390/1440 通过，保留大分块提示，见 `docs287.log`。未验证完整宿主打包、广告位后台表单的逐控件操作、不同主题下投放及移动真机。
