@@ -75,6 +75,31 @@ pub(super) fn describe(doc: &mut Value, id: &Value, pairs: &Value) {
     directory(doc, id, pairs);
     let paths = &mut doc["paths"];
     let user = json!({"name":"user","in":"path","required":true,"schema":id});
+    let handle = json!({"type":"string","pattern":"^[0-9a-f]{64}$","description":"仅限当前操作会话和目标成员的设备句柄"});
+    let device = json!({"type":"object","required":["current","last_activity","ip","agent"],"properties":{
+        "current":{"type":"boolean"},"last_activity":{"type":"integer"},"ip":{"type":["string","null"]},"agent":{"type":["string","null"]},"device":handle
+    }});
+    let mut read = operation(
+        USERS,
+        "200",
+        json!({"type":"object","required":["listed","items"],"properties":{"listed":{"type":"boolean"},"items":{"type":"array","items":device}}}),
+        false,
+    );
+    read["x-required-abilities"] = json!([USERS, "admin.sessions.view"]);
+    let mut revoke = operation(
+        USERS,
+        "200",
+        json!({"type":"object","required":["revoked","changed"],"properties":{"revoked":{"type":"integer"},"changed":{"type":"integer"}}}),
+        false,
+    );
+    revoke["parameters"] = csrf_header();
+    revoke["x-required-abilities"] = json!([USERS, "admin.sessions.view", "admin.sessions.revoke"]);
+    let proof = json!({"type":"object","additionalProperties":false,"required":["current_password","devices"],"properties":{
+        "devices":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":handle},
+        "current_password":{"type":"string","format":"password","writeOnly":true}
+    }});
+    paths["/roles/members/{user}/devices"] =
+        json!({"parameters":[user],"get":read,"delete":body(revoke,proof)});
     let update = json!({"type":"object","required":["name"],"additionalProperties":false,
         "properties":{"name":{"type":"string","minLength":1,"maxLength":100},"username":{"type":"string"},"phone":{"type":"string"}}});
     let mut create = update.clone();

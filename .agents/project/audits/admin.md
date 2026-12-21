@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 成员会话筛选与逐台和批量强退 {#member-revocation}
+
+基线 `e4829be1b` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+- ADM-M01.01～02。参考 [Jetstream 会话管理](https://jetstream.laravel.com/features/browser-sessions.html) 和[确认交互](https://github.com/laravel/jetstream/blob/5.x/src/Http/Livewire/LogoutOtherBrowserSessionsForm.php)，复用成员管理与数据库会话、Guard、密码复核、操作审计。成员页按近期活动筛选，批量操作只提交当前列表前 100 个具备操作权限的句柄。会话有效和近期活动都不能证明用户仍在线。
+- 沿用守卫精简配置 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_STRIP=symbols`，`cargo build --locked --bin main --no-default-features --features admin,blog,forum`。执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links member_sessions_end_on_the_other_replica_after_one_or_bulk_revocation -- --exact --nocapture`，SQLite 直接运行，MySQL、PostgreSQL 分别经 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 隔离执行，每库 1/1，退出 0。见 `build265.log`、`member265.log`、`member265-{mysql,postgres}.log`。
+- Chromium 390 管理员、1280 成员、两台独立客户端，两个 HTTP 进程。三设备返回 IP、时间和不透明句柄，越权与管理员本人路径 403，重复标识和错误口令 422。仅浏览器时钟前移 10 分钟，5 分钟筛选后无批量按钮，15 分钟恢复三条。页面撤销 Alpha 后该设备 401、Beta 200，再批量撤销两台，Beta 与成员页面旧会话均 401，刷新为空。审计正确显示 2、1 且不泄露句柄。实际 `admin:openapi` 核对两组权限、去重、100 上限和口令只写。未对 101 台设备、其他会话驱动或跨主机部署做本轮实测。
+- TypeScript、Vite、三语内容与构建、根及子路径桌面和移动导航、验收项目 26 个目标格式与严格 Clippy、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0，见 `ui265.log`、`docs265.log`、`nested-merged265.log`、`strict265.log`、`regfinal265.log`。
+
 ## 2026-12-21 R5 异常聚合、堆栈授权与处理 {#exception-groups}
 
 基线 `28f7967ca` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3107,8 +3116,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-M01.01 | 在线账号与设备 | 待验 | 待核对实现和运行证据。 |
-| ADM-M01.02 | 单台及全部强退 | 待验 | 待核对实现和运行证据。 |
+| ADM-M01.01 | 在线账号与设备 | 功能通过 | [`e4829be1b` 实测](#member-revocation) |
+| ADM-M01.02 | 单台及全部强退 | 功能通过 | [`e4829be1b` 实测](#member-revocation) |
 
 ### [M02 09.02 · 队列监控](../plans/admin.md#adm-m02-01)
 

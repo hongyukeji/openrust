@@ -252,6 +252,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 使用內建改密入口和 `SESSION_DRIVER=database` 時，在「使用者管理」編輯成員並展開「成員登入裝置」。檢視需要 `admin.users.manage` 和 `admin.sessions.view`，強制登出另需 `admin.sessions.revoke`。升級後用 `./artisan admin:user 1` 為現有內建管理員同步能力（替換為實際管理員編號）。本人請用[個人中心](#profile)，不能在此管理其他內建管理員。
 
+可在清單依最近 5、15 或 60 分鐘的活動篩選。批次強制登出只處理篩選結果中前 100 台可撤銷裝置，操作前請重新整理清單並核對數量。最近活動時間不能證明成員仍在線。
+
 `GET /roles/members/7/devices` 依最近活動時間回傳網站工作階段，包含 IP、瀏覽器識別字串和 Unix 秒數。非資料庫驅動程式回傳 `listed=false` 和空清單。唯讀使用者和多 Guard 共用的工作階段沒有 `device` 操作識別碼。向相同路徑傳送 `DELETE`，附 CSRF 權杖和 `{"devices":["清單傳回的識別碼"],"current_password":"操作者本人的密碼"}`。每次提交 1–100 個不同識別碼，須使用讀取清單的同一工作階段。逐台核驗並刪除，`revoked` 是成功數，`changed` 是執行時已變更的數量。目標失效或識別碼不符回傳 404 時請重新整理清單。密碼或格式錯誤回傳 422。此操作與本人改密共用密碼複核限流。
 
 強制登出會結束所選裝置的前後台網站工作階段，保留載入清單後新登入的裝置、獨立 API 權杖及記住登入憑證。依 `admin.api.members.devices.destroy` 查看操作者、目標使用者和結果。要阻止再次進入後台，請停用該成員的後台存取權。

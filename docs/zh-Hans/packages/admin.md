@@ -252,6 +252,8 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 使用内置改密入口和 `SESSION_DRIVER=database` 时，在“用户管理”编辑成员并展开“成员登录设备”。查看需要 `admin.users.manage` 和 `admin.sessions.view`，强退另需 `admin.sessions.revoke`。升级后用 `./artisan admin:user 1` 为已有内置管理员同步能力（替换为实际管理员编号）。本人请用[个人中心](#profile)，不能在此管理其他内置管理员。
 
+可在列表按最近 5、15 或 60 分钟的活动筛选。批量强退只处理筛选结果中前 100 台可撤销设备，操作前请刷新列表并核对数量。最近活动时间不能证明成员仍在线。
+
 `GET /roles/members/7/devices` 按最近活动时间返回网站会话，含 IP、浏览器标识和 Unix 秒数。非数据库驱动返回 `listed=false` 和空列表。只读用户和多 Guard 共用的会话没有 `device` 操作标识。向同一路径发送 `DELETE`，附 CSRF 令牌和 `{"devices":["列表返回的标识"],"current_password":"操作者本人的密码"}`。每次提交 1–100 个不同标识，须使用读取列表的同一会话。逐台核验并删除，`revoked` 是成功数，`changed` 是执行时已变化的数量。目标失效或标识不匹配返回 404 时请刷新列表。密码或格式错误返回 422。此操作与本人改密共用密码复核限流。
 
 强退会结束所选设备的前后台网站会话，保留列表加载后新登录的设备、独立 API 令牌及记住登录凭据。按 `admin.api.members.devices.destroy` 查看操作者、目标用户和结果。要阻止重新进入后台，请禁用该成员的后台访问。

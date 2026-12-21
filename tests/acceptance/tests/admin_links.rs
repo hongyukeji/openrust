@@ -1416,3 +1416,37 @@ fn exception_groups_hide_secrets_and_only_resolve_current_samples() {
         },
     );
 }
+
+#[test]
+fn member_sessions_end_on_the_other_replica_after_one_or_bulk_revocation() {
+    live_replicas(
+        "admin-member-sessions",
+        "tests/admin/member_sessions.mjs",
+        &[("SESSION_DRIVER", "database")],
+        |_| {},
+        |_, _, app| {
+            let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+            assert!(spec.status.success());
+            let document: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+            let endpoint = &document["paths"]["/roles/members/{user}/devices"];
+            assert_eq!(
+                endpoint["get"]["x-required-abilities"],
+                serde_json::json!(["admin.users.manage", "admin.sessions.view"])
+            );
+            let delete = &endpoint["delete"];
+            assert_eq!(
+                delete["x-required-abilities"],
+                serde_json::json!([
+                    "admin.users.manage",
+                    "admin.sessions.view",
+                    "admin.sessions.revoke"
+                ])
+            );
+            let input =
+                &delete["requestBody"]["content"]["application/json"]["schema"]["properties"];
+            assert_eq!(input["devices"]["maxItems"], 100);
+            assert_eq!(input["devices"]["uniqueItems"], true);
+            assert_eq!(input["current_password"]["writeOnly"], true);
+        },
+    );
+}

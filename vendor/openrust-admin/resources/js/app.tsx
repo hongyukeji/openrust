@@ -1314,15 +1314,26 @@ function DeviceList({member}:{member?:DeviceMember}){
         request<Devices>(devicePath(member)).then(r=>{if(active)setData(r.data)}).catch(e=>{if(active)setError(e.message)})
         return ()=>{active=false}
     },[version,member?.id])
-    const handles=data?.items.flatMap(i=>i.device?[i.device]:[]).slice(0,100)??[]
+    const [minutes,setMinutes]=useState(0)
+    const [activeLabel,allTime,minutesLabel,tooMany]=language==='zh-Hans'?
+        ['最近活跃','所有有效会话','分钟内','每次最多处理前 100 台可撤销设备。请刷新后继续。']:language==='zh-Hant'?
+        ['最近活動','所有有效工作階段','分鐘內','每次最多處理前 100 台可撤銷裝置。請重新整理後繼續。']:
+        ['Recent activity','All active sessions','min','Only the first 100 eligible sessions can be revoked at once. Refresh to continue.']
+    const cutoff=Math.floor(Date.now()/1000)-minutes*60
+    const items=(data?.items??[]).filter(item=>!member||!minutes||(item.last_activity??0)>=cutoff)
+    const eligible=items.flatMap(i=>i.device?[i.device]:[])
+    const handles=eligible.slice(0,100)
     return <div className={member?'team-devices':'my-devices'}>
         <Space wrap style={{marginBottom:16}}><Button loading={!data&&!error} onClick={refresh}>{text.refresh}</Button>
+            {member&&data?.listed&&<Select aria-label={activeLabel} value={minutes} onChange={setMinutes} style={{width:180}}
+                options={[0,5,15,60].map(value=>({value,label:value?value+' '+minutesLabel:allTime}))}/>}
             {member?handles.length>1&&<OtherSessions member={member} devices={handles} refresh={refresh}/>:<OtherSessions refresh={refresh}/>}
         </Space>
         {error&&<Alert type="error" title={error}/>}
         {data&&!data.listed&&<Alert type="info" showIcon title={member?teamLimit:limited}/>}
-        {member&&data?.listed&&!data.items.length&&<Alert type="info" title={teamEmpty}/>}
-        {data?.items.map((item,index)=><Card key={item.device??index} size="small" style={{marginTop:12,overflowWrap:'anywhere'}}>
+        {member&&eligible.length>handles.length&&<Alert type="warning" title={tooMany}/>}
+        {member&&data?.listed&&!items.length&&<Alert type="info" title={teamEmpty}/>}
+        {items.map((item,index)=><Card key={item.device??index} size="small" style={{marginTop:12,overflowWrap:'anywhere'}}>
             <Space wrap>{item.current?<Tag color="green">{current}</Tag>:<span>{last}: {item.last_activity?new Date(item.last_activity*1000).toLocaleString(language):'—'}</span>}<bdi>{item.ip??'—'}</bdi></Space>
             <div><bdi>{item.agent??'—'}</bdi></div>
             {!item.current&&item.device&&<OtherSessions member={member} device={item.device} refresh={refresh}/>}

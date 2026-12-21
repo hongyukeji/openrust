@@ -1215,8 +1215,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-M01.01 | 在线账号与设备 | P1 | 待验 | M01 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/monitoring.rs` | 运维 |
-| ADM-M01.02 | 单台及全部强退 | P1 | 待验 | M01 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/monitoring.rs` | 运维 |
+| ADM-M01.01 | 在线账号与设备 | P1 | 功能通过 | M01 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/access/profile.rs` | 运维 |
+| ADM-M01.02 | 单台及全部强退 | P1 | 功能通过 | M01 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/access/profile.rs` | 运维 |
 
 ### M02 09.02 · 队列监控 {#adm-m02-01}
 
