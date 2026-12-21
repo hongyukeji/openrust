@@ -68,7 +68,7 @@ doc = false
 
 [features]
 sms = ["dep:openrust-sms", "openrust-admin?/sms"]
-search = ["openrust/search"]
+search = ["openrust/search", "openrust-admin?/search"]
 redis = ["openrust/redis", "openrust-telescope?/redis", "openrust-reverb?/redis"]
 s3 = ["openrust/s3"]
 sqs = ["openrust/sqs"]
@@ -124,7 +124,7 @@ activitylog = ["dep:openrust-activitylog", "openrust-admin?/activitylog"]
 horizon = ["dep:openrust-horizon", "openrust-admin?/horizon"]
 pennant = ["dep:openrust-pennant", "openrust-admin?/pennant"]
 pulse = ["dep:openrust-pulse", "openrust-admin?/pulse"]
-scout = ["dep:openrust-scout"]
+scout = ["dep:openrust-scout", "openrust-admin?/scout"]
 telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "openrust-admin?/telescope"]
 
 [dependencies]

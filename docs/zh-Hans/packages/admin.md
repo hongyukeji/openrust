@@ -1530,6 +1530,12 @@ Worker 记录成功或失败后，提交人离开页面仍可从消息中心查�
 
 自定义 [设置组](#settings) 时，在 `SettingsPage` 实现中用 `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` 选择已登记的可写布尔字段。同时声明 `RESETTABLE = true` 并用 `PARAMETER_SCOPE` 说明影响范围。重复、未登记或非布尔字段会导致注册失败。业务代码仍需读取该设置决定行为。
 
+### 搜索索引维护 {#search-indexes}
+
+启用 Admin 及 `search` 或 `scout`，为宿主的登录模型实现 `openrust_admin::SearchIndexes`，再用 `openrust_admin::register_search_indexes!` 注册。清单只列出允许后台操作员维护的模型。各项使用 Artisan 中完整的登记名，框架模型加 `search:` 前缀，Scout 模型加 `scout:` 前缀。
+
+具备 `admin.pages.search-indexes.view` 的用户可打开 `/admin/search-indexes`，提交维护还需要 `admin.pages.search-indexes.submit`。可以导入符合索引条件的记录，或先清空指定索引再重新导入。清空重建期间，该模型的搜索结果可能暂时不完整。Worker 重新核对账号与页面权限，再执行对应的 Artisan 命令。提交后使用返回的批次编号，在队列页查看进度及重试失败项。若导入命令依自身配置继续派发任务，请再查看相应队列的索引完成情况。引擎收到哪些记录和字段由模型的索引规则决定。
+
 ### 实时广播与聊天 {#realtime-status}
 
 启用 Admin 和 `reverb` 后，用 `openrust_admin::register_page!` 注册 `openrust_admin::RealtimeStatus`。具备 `admin.pages.realtime-status.view` 的成员可打开 `/admin/realtime-status`。将默认广播连接配置为正在运行的 [Reverb 服务](./reverb.md)。页面显示至少有一个有效订阅的连接数，并分别显示未配置、服务不可用和连接数为零的情况。

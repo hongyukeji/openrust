@@ -12,6 +12,8 @@ pub use categories::Categories;
 use console::openapi;
 #[cfg(feature = "passport")]
 pub use features::access::passport::PassportClients;
+#[cfg(any(feature = "search", feature = "scout"))]
+pub use features::runtime::indexes::{IndexMaintenance, SearchIndexes, register_index_maintenance};
 #[cfg(feature = "localization-database")]
 pub use features::runtime::language_lines::{EditableMessages, LanguageLines};
 #[cfg(feature = "pennant")]

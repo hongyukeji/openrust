@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 搜索索引与操作审计 {#search-audit}
+
+基线 `35e482a14` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。参照 [Laravel Scout](https://laravel.com/docs/13.x/scout)和 [Meilisearch v1.15.2](https://github.com/meilisearch/meilisearch/releases/tag/v1.15.2)，使用本仓 Search 与 Scout 的导入命令、框架队列及现有批次库。宿主登记允许维护的模型，Worker 从主连接重新加载账号并复核 Admin 准入、页面及提交权限。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_indexes -- index_batches_follow_publication_and_authorization --exact --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各用独立空库与本机固定版 Meilisearch。未登记模型返回 422。排队后撤权返回 403，独立 Worker 复核授权后记录失败，引擎里未出现该索引。授权恢复后从现有失败入口重试，另外登录 Chromium 390 宽完成 Scout 重建。最终两个索引各一条可见记录，隐藏草稿未进入。批次分别显示成功 1、待处理 0、失败 0、可重试 0，失败表没有留项。见 `index301e.log` 及 `index301{mysql,postgres}.log`。
+- 首轮导入和重试均完成，但普通批次仍保留曾失败的计数。使用框架已有的成员跟踪后复验成功数、失败数和可重试数，无需修改批次统计实现。重建按导入命令现有语义处理。嵌套索引任务跟随各自队列，普通批次显示导入命令的进度。
+- `--features admin-spa --test admin_links -- audit_links_one_session_without_credentials_or_cross_account_disclosure --exact --nocapture` 三库各 1/1。两 HTTP 进程及实际浏览器验证登录请求关联、凭据脱敏、跨账号隔离、导出撤权、按日志组和保留期清理。见 `audit301{,mysql,postgres}.log`。
+- 验收包严格 Clippy、默认关闭模式、全仓格式和严格 Clippy、三语构建和 390、1440 宽下根路径及子路径模块页均退出 0。见 `nested301.log`、`off301.log`、`strict301.log`、`docs301.log`。真实托管搜索、生产数据规模、外部搜索认证与正式发布另验。
+
 ## 2026-12-21 R6 SQS、Horizon 与 Redis {#queue-drivers}
 
 基线 `316a87e45` 加本批，macOS ARM，守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。本批复用现有 Queue、Cache、Horizon 与后台操作。命令 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_queue_drivers -- <用例> --exact --nocapture`。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 分别为每条用例创建空库。所有队列和缓存请求只访问本机测试服务。
@@ -3492,9 +3501,9 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.20 | sqs 后台接入 | 功能通过 | [SQS 原队列重试、暂停、恢复和独立 Worker](#queue-drivers)。 |
 | ADM-ADAPTER.21 | horizon 后台接入 | 功能通过 | [Horizon 主进程、实际重试与撤权](#queue-drivers)。 |
 | ADM-ADAPTER.22 | redis 后台接入 | 功能通过 | [Redis 独立缓存、锁状态与精确失效](#queue-drivers)。 |
-| ADM-ADAPTER.23 | search 后台接入 | 待验 | 待验 X T06、M04、查看索引与同步进度、重建、失败重试。授权或发布状态改变后复核搜索可见性 |
-| ADM-ADAPTER.24 | scout 后台接入 | 待验 | 待验 X T06、M04、查看索引与同步进度、重建、失败重试。授权或发布状态改变后复核搜索可见性 |
-| ADM-ADAPTER.25 | activitylog 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
+| ADM-ADAPTER.23 | search 后台接入 | 功能通过 | [框架搜索索引、真实 Meilisearch、成员批次和重试](#search-audit)。 |
+| ADM-ADAPTER.24 | scout 后台接入 | 功能通过 | [Scout 索引、人工触发重建及可索引记录筛选](#search-audit)。 |
+| ADM-ADAPTER.25 | activitylog 后台接入 | 功能通过 | [Activitylog 请求关联、撤权、脱敏与保留范围](#search-audit)。 |
 | ADM-ADAPTER.26 | pail 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
 | ADM-ADAPTER.27 | pulse 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
 | ADM-ADAPTER.28 | telescope 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |

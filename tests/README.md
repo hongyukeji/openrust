@@ -556,6 +556,8 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 执行 `./scripts/check --workflow admin-ses --source target/tmp/admin-ses/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_ses -- --nocapture`，实测后台使用宿主指定的 SES 和 SESv2 邮件器、发送至当前账号邮箱，以及邮件器无效和撤权时拒绝试发。两种传输都使用回环 HTTP 夹具。
 
+`./scripts/check --workflow admin-indexes --source target/tmp/admin-indexes/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_indexes -- index_batches_follow_publication_and_authorization --exact --nocapture` 使用本机固定版 Meilisearch、独立 Worker 和 Chromium。测试框架 Search 与 Scout 的模型范围、操作权限、撤权后重试和批次计数。
+
 `./scripts/check --workflow admin-queue-drivers --source target/tmp/admin-queue-drivers/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_queue_drivers -- --test-threads=1 --nocapture` 使用独立 ElasticMQ 和 Redis。实测原队列重试、暂停与恢复、Worker 失败回写、Horizon 授权和精确键失效。
 
 `./scripts/check --workflow admin-realtime --source target/tmp/admin-realtime/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_realtime -- reports_reverb_connections_and_opens_chat --exact --nocapture` 启动真实 Reverb、WebSocket、HTTP 和 Chromium。核对有订阅连接数、断线、授权、Chat 入口和历史恢复。

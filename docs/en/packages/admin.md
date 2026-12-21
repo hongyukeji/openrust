@@ -1549,6 +1549,12 @@ Select a group in `/admin/settings?tab=features` to review scope, current values
 
 For a custom [settings group](#settings), add `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` to its `SettingsPage` implementation. Select registered writable booleans, set `RESETTABLE = true` and describe the scope in `PARAMETER_SCOPE`. Duplicate, undeclared or non-boolean keys fail registration. Your application must read the setting to apply it.
 
+### Search index maintenance {#search-indexes}
+
+With Admin and either `search` or `scout` enabled, implement `openrust_admin::SearchIndexes` for the host's signed-in model and register it with `openrust_admin::register_search_indexes!`. Only list models that operators may import. Use the full Artisan registration name in each entry, prefixed with `search:` for the framework index or `scout:` for Scout.
+
+Open `/admin/search-indexes` with `admin.pages.search-indexes.view`. Submitting an import also requires `admin.pages.search-indexes.submit`. You can import eligible records or clear the selected index before reimporting. During a rebuild, search results for that model may be incomplete. A Worker rechecks account and page permissions before it invokes the matching Artisan command. The form returns a batch ID. Follow the batch in the queues page and retry failures there. If the import command schedules further work through its own queue configuration, follow that queue for indexing completion. The model's indexing rules determine which fields and records the engine receives.
+
 ### Realtime broadcast and Chat {#realtime-status}
 
 With Admin and `reverb` enabled, register `openrust_admin::RealtimeStatus` using `openrust_admin::register_page!`. Users with `admin.pages.realtime-status.view` can open `/admin/realtime-status`. Point the default broadcast connection at the running [Reverb service](./reverb.md). The page shows how many connections have at least one active subscription. It distinguishes a missing configuration, an unreachable service, and a healthy service with zero subscriptions.

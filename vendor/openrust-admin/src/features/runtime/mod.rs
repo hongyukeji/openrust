@@ -2,6 +2,8 @@
 pub(crate) mod audit;
 pub(crate) mod heartbeat;
 pub(crate) mod history;
+#[cfg(any(feature = "search", feature = "scout"))]
+pub(crate) mod indexes;
 pub(crate) mod inspection;
 pub(crate) mod jobs;
 #[cfg(feature = "localization-database")]

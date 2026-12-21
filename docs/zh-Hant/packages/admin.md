@@ -1530,6 +1530,12 @@ Worker 記錄成功或失敗後，提交人離開頁面仍可從訊息中心查�
 
 自訂[設定群組](#settings)時，在 `SettingsPage` 實作中用 `const RUNTIME_SWITCHES: &'static [&'static str] = &["enabled"];` 選擇已登記的可寫入布林欄位。同時宣告 `RESETTABLE = true` 並用 `PARAMETER_SCOPE` 說明影響範圍。重複、未登記或非布林欄位會導致註冊失敗。業務程式仍需讀取該設定決定行為。
 
+### 搜尋索引維護 {#search-indexes}
+
+啟用 Admin 及 `search` 或 `scout`，為宿主的登入模型實作 `openrust_admin::SearchIndexes`，再使用 `openrust_admin::register_search_indexes!` 註冊。清單只列出允許後台管理員維護的模型。各項使用 Artisan 中完整的登記名稱，框架模型加上 `search:` 前綴，Scout 模型加上 `scout:` 前綴。
+
+具備 `admin.pages.search-indexes.view` 的使用者可開啟 `/admin/search-indexes`，提交維護還需要 `admin.pages.search-indexes.submit`。可以匯入符合索引條件的記錄，或先清空指定索引再重新匯入。清空重建期間，該模型的搜尋結果可能暫時不完整。Worker 會重新核對帳號與頁面權限，再執行對應的 Artisan 命令。提交後使用傳回的批次編號，在佇列頁面查看進度及重試失敗項目。如果匯入命令依自身設定繼續派發工作，請再查看對應佇列的索引完成情況。引擎收到的記錄和欄位依模型的索引規則決定。
+
 ### 即時廣播與聊天 {#realtime-status}
 
 啟用 Admin 和 `reverb` 後，使用 `openrust_admin::register_page!` 註冊 `openrust_admin::RealtimeStatus`。具備 `admin.pages.realtime-status.view` 的成員可開啟 `/admin/realtime-status`。將預設廣播連線設定為執行中的 [Reverb 服務](./reverb.md)。頁面顯示至少有一個有效訂閱的連線數，分別顯示未設定、服務無法連線及連線數為零。
