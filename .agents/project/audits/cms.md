@@ -23,6 +23,15 @@
 - 同一用例继续验证字段投影、禁用和重装。独立数据库 Worker 持久化回执后中途退出，两个 Worker 重领并完成保留任务，每个修订只产生一个业务回执。外部模块的跨边界消费者已在 [CMS-00 实际公开来源](#public-sources)联验，钩子、失败回滚与提交后副作用见[字段与事件](#field-types)。
 - 受影响目标严格 Clippy 与全仓格式、严格 Clippy 退出 0，日志 `cmsext311a.log`、`final311.log`。当前为本机三库及 Chromium，跨异地主机、体量和正式发布另验。跨库提交与外部通知传输仍依各系统契约，现场无需为本次验收安装任何第三方付费服务。
 
+## 2026-12-22 CMS-SAFE 站点备份、隔离恢复与双副本 {#site-recovery}
+
+基线 `81b961b9c` 加本批，macOS ARM，守卫 `cms-recovery-final`，隔离源码 `target/tmp/admin-relations/cms310`。共享夹具复用 Forum 原来的数据库原生备份路径，保留卷与用户数据，测试只操作临时数据库和服务进程。SQLite 用 `VACUUM INTO`，MySQL 用事务一致的 `mysqldump`，PostgreSQL 用 `pg_dump -Fc` 与单事务恢复。只在暂停业务写入的窗口复制数据库和本地私有磁盘。开发者入口见[站点备份与恢复](../../../docs/zh-Hans/packages/cms.md#site-recovery)。[SQLite](https://sqlite.org/lang_vacuum.html#vacuuminto) · [MySQL 8.4](https://dev.mysql.com/doc/refman/8.4/en/mysqldump.html) · [PostgreSQL 18](https://www.postgresql.org/docs/18/app-pgrestore.html)
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test cms_restore -- --exact cms_restore_preserves_publications_and_private_data --nocapture` 退出 0，SQLite、MySQL 8.4.13、PostgreSQL 18.7 各 1 项。真实 Artisan 迁移与授权、真实 HTTP 登录和上传。两位用户创建并审核三种语言版本。用原生工具保存数据库及单独备份私有附件、站点环境和宿主主题。损坏副本在创建目标前拒绝，重用原备份恢复至两个独立空目标，迁移、内容、修订、媒体及引用的计数一致。SQLite 另通过原生完整性和外键检查。
+- 恢复后读回公开 API、三语版本与作者私有字段。访客访问管理媒体返回 401，审核员跨作者访问各语言的草稿返回 404。缺文件返回 404，恢复原路径后下载完整字节并保留私有响应。错误应用密钥拒绝已有会话，匿名已发布内容仍可读。
+- 改型、删除已有字段和主题缺视图均返回 422，过期编辑返回 409。恢复旧版本创建新草稿，原已审核内容持续公开，宿主模板仍保留。恢复站两个真实进程并发发布同一修订，一个成功、一个冲突，两处读到同一公开版本。第二次从原备份恢复时没有恢复站新增数据，原站也未被修改。恢复实例再次执行 `module:migrate Cms --force` 成功。日志 `cmsrestore310e.log`、`cmsrestore310final-db.log`。
+- Forum 使用同一夹具重复原恢复流程。两套宿主的评论和媒体状态独立，丢文件后恢复原字节与权限，原站不会收到恢复站的新增回帖。受影响验收目标严格 Clippy 与原论坛验收通过，三语站点编译、恢复段落锚点和两基址 390、1440 宽 Chromium 通过。异地整站切换、生产对象存储、在线不停写备份和正式制品仍需在对应环境验收。
+
 ## 2026-12-20 横向任务 {#horizontal}
 
 - 以 `9341da65b` 核对。CMS-00A 已定边界。当时 CMS-00B 的组合运行、跨模块聚合、停用重装未验，更新见[装配与栏目](#sections)。CMS-PERF 尚无可用延迟基线，CMS-SAFE 数据演练及 CMS-EXT 外部消费者待验。

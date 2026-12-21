@@ -332,6 +332,16 @@ Grant `cms.theme.activate` only to site administrators. Switching back to `journ
 
 To customize Studio, override `resources/views/vendor/cms/themes/studio.blade.html` with a self-contained style block. Keep the shared `cms::head` include in custom pages. Deploy templates to every instance and rebuild any precompiled views before switching. The next page request reads the active theme from the database.
 
+## Back up and restore a CMS site {#site-recovery}
+
+Take a database backup, a copy of the private file store and a copy of the site's configuration and theme overrides while application writes and background jobs are paused. Keep encryption keys in the deployment's secret store. A database backup contains media references. The referenced bytes live on the configured private disk.
+
+1. Restore into a clean database and a separate application instance. Use the same application version and database engine as the backup. Use SQLite's backup tooling, `mysqldump` and `mysql`, or `pg_dump` and `pg_restore` as appropriate. Verify the backup checksum before restoring it.
+2. Restore the private disk with the original paths, the saved configuration and any overrides under `resources/views/vendor/cms`. Load the original application key from the secret store. Rebuild the application's configuration and caches for the restored instance.
+3. Check published pages and translations, revision history, download bytes, drafts and author permissions. Try the site with an anonymous session and a separate reviewer account. Verify that referenced files exist and that the migration ledger matches the backup. Rerun `./artisan module:migrate Cms --force` on the restored instance to verify the ledger before resuming scheduled jobs and workers.
+
+[Restore a draft](#restore) when only one entry needs an earlier revision. This creates a new draft that can go through review again.
+
 ## Custom URLs and search snippets {#seo}
 
 After enabling [public pages](#site), set these optional fields on a news or page draft. Changes take effect on publication.

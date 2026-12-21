@@ -289,6 +289,8 @@ OpenRust Framework
 
 仅在隔离实例创建自定义字段、三语页面、历史稿、附件、模板覆盖和权限样本。备份数据库、私有文件及宿主配置，保存记录计数、关联集合、摘要、修订和公开响应。恢复到空实例，重建缓存并核对权限、内容和摘要，绝不对用户数据做恢复演练。破坏副本文件、缺附件、错误密钥、过期编辑、字段改型和删除在用字段均需验证失败可见、原站可读、恢复可重跑。新主题缺视图需回滚且保留宿主覆盖，历史版本恢复生成新草稿，不覆盖原修订。迁移、恢复后对三库验证孤儿记录、跨语言权限与并行发布。
 
+[三库隔离恢复](../audits/cms.md#site-recovery)通过原生备份、损坏副本拒绝、同一备份重跑、私有文件与配置、跨语言权限、主题失败保护、历史修订及恢复后双副本发布。异地主机及正式发布另验。
+
 ### CMS-EXT 二次开发契约
 
 已核对 [Admin 资源](../../../vendor/openrust-admin/src/resources/mod.rs)和[事务写入](../../../vendor/openrust-admin/src/resources/write.rs)。既有导入 `openrust_admin::{Resource, Field, Change, Operation}`、`openrust::database::query::Values`、`openrust::http::HttpError`、`serde_json::Value`。实际顺序如下。

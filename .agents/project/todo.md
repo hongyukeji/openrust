@@ -82,7 +82,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 - [x] P0 CMS-编号。独立编号、名称、依赖图及 50 项一致性见[计划](plans/cms.md#items)和[账本](audits/cms.md#items)。
 - [ ] P0 CMS-PERF。按[测试方法](plans/cms.md#quality)采集首个通过基线和复验值，检查 SQL、深树、批量、缓存与双副本发布。已验[双副本争用、定时任务中断重领](audits/cms.md#schedule)，列表、区块、缓存与复测另验。
 - [x] P1 CMS-案例与专项。已完成[生产案例及五类设计调研](plans/cms.md#research-more)。组件或契约改变时重新核对。
-- [ ] P1 CMS-SAFE。隔离三库复验备份、损坏副本、恢复、字段改型、主题回退及修订恢复。
+- [x] P1 CMS-SAFE。[三库备份与隔离恢复](audits/cms.md#site-recovery)通过损坏拒绝、文件恢复、权限、模型与主题保护、历史稿及两进程并发发布。
 - [x] P1 CMS-EXT。[三库外部字段、区块、钩子、修订事件和语言版本](audits/cms.md#extension-consumers)及[跨模块实际公开来源](audits/cms.md#public-sources)通过。
 
 **CMS-01 内容模型**

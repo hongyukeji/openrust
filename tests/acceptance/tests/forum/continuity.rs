@@ -1,109 +1,15 @@
 //! 在原隔离宿主之外恢复整站。数据库与私有文件以同一段无写入窗口为准。
 use super::{Host, Session, Topic, http, site};
-use acceptance::{Scratch, run};
+use acceptance::Scratch;
 use serde_json::{Value::Null, json};
 use std::{
-    env, fs,
+    fs,
     path::{Component, Path},
     process::Command,
 };
 
-fn restore_database(host: &Host, target: &Path, app: &mut Command) {
-    let dump = target.join("snapshot");
-    if host.db.driver == "sqlite" {
-        let source = rusqlite::Connection::open_with_flags(
-            host.root.join("db.sqlite"),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .unwrap();
-        source
-            .execute("VACUUM INTO ?1", [dump.to_str().unwrap()])
-            .unwrap();
-        let db = target.join("restored.sqlite");
-        fs::copy(&dump, &db).unwrap();
-        let restored = rusqlite::Connection::open(&db).unwrap();
-        assert_eq!(
-            restored
-                .query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
-                .unwrap(),
-            "ok"
-        );
-        app.env("DB_CONNECTION", "sqlite").env("DB_DATABASE", db);
-        return;
-    }
-    // Database::new 已核对 Docker tmpfs、验收标签、URL 和相同容器的端口。
-    let (engine, backup, restore) = match host.db.driver {
-        "mysql" => (
-            "MYSQL",
-            r#"export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
-            exec mysqldump -uroot --single-transaction --quick --no-tablespaces --hex-blob --set-gtid-purged=OFF --skip-add-drop-table "$MYSQL_DATABASE""#,
-            r#"export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
-            mysql -uroot -e 'CREATE DATABASE forum_restore'
-            exec mysql -uroot --default-character-set=utf8mb4 forum_restore"#,
-        ),
-        "pgsql" => (
-            "POSTGRES",
-            r#"export PGPASSWORD="$POSTGRES_PASSWORD"
-            exec pg_dump -h 127.0.0.1 -U "$POSTGRES_USER" -Fc "$POSTGRES_DB""#,
-            r#"export PGPASSWORD="$POSTGRES_PASSWORD"
-            createdb -h 127.0.0.1 -U "$POSTGRES_USER" forum_restore
-            exec pg_restore -h 127.0.0.1 -U "$POSTGRES_USER" -d forum_restore --no-owner --no-privileges --single-transaction"#,
-        ),
-        _ => unreachable!(),
-    };
-    let container = env::var(format!("ACCEPTANCE_{engine}_CONTAINER")).unwrap();
-    let url = env::var(format!("TEST_{engine}_URL")).unwrap();
-    let prefix = url.strip_suffix("/acceptance_fixture").unwrap();
-    let exec = |script: &str| {
-        let mut c = Command::new("docker");
-        c.args(["exec", "-i", &container, "sh", "-ec", script]);
-        c
-    };
-    assert!(
-        run(
-            exec(backup).stdout(fs::File::create_new(&dump).unwrap()),
-            60
-        )
-        .success()
-    );
-    assert!(fs::metadata(&dump).unwrap().len() > 0);
-    assert!(
-        exec(restore)
-            .stdin(fs::File::open(&dump).unwrap())
-            .status()
-            .unwrap()
-            .success()
-    );
-    let client = if engine == "MYSQL" {
-        r#"MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --batch --skip-column-names forum_restore -e "$1""#
-    } else {
-        r#"PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h 127.0.0.1 -U "$POSTGRES_USER" -d forum_restore -Atc "$1""#
-    };
-    for table in [
-        "migrations",
-        "forum_topics",
-        "forum_replies",
-        "admin_media_references",
-        "forum_sanctions",
-        "notifications",
-    ] {
-        let query = format!("SELECT COUNT(*) FROM {table}");
-        let output = exec(client).args(["sh", &query]).output().unwrap();
-        assert!(
-            output.status.success(),
-            "还原后无法查询 {table}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(
-            host.db.column(&query),
-            [String::from_utf8(output.stdout).unwrap().trim()],
-            "{table}"
-        );
-    }
-    app.env("DB_CONNECTION", host.db.driver)
-        .env("DB_DATABASE", "forum_restore")
-        .env("DB_URL", format!("{prefix}/forum_restore"));
-}
+#[path = "../../../support/database_snapshot.rs"]
+mod database_snapshot;
 
 fn verify_media(backup: &Path, private: &Path, paths: &[String]) -> bool {
     paths.iter().all(|path| {
@@ -116,7 +22,9 @@ fn verify_media(backup: &Path, private: &Path, paths: &[String]) -> bool {
 
 pub(super) fn verify(host: &Host, binary: &Path, original: &http::Server) {
     let scratch = Scratch::new("forum-restore");
-    let root = scratch.path();
+    let home = scratch.path().join("restore_forum");
+    fs::create_dir(&home).unwrap();
+    let root = home.as_path();
     let mut cmd = site::command(binary, root);
     // 与原站共用夹具的连接配置，清除会覆盖 DB_URL 的空 DATABASE_URL，再指定恢复库。
     host.db.configure(&mut cmd);
@@ -136,7 +44,26 @@ pub(super) fn verify(host: &Host, binary: &Path, original: &http::Server) {
         fs::create_dir_all(dst.parent().unwrap()).unwrap();
         fs::copy(source.join(path), dst).unwrap();
     }
-    restore_database(host, root, &mut cmd);
+    let snapshot = database_snapshot::Snapshot::capture(
+        &host.db,
+        &host.root.join("db.sqlite"),
+        scratch.path().join("database-backup"),
+    );
+    snapshot
+        .restore(
+            &snapshot.path,
+            root,
+            &mut cmd,
+            &[
+                "migrations",
+                "forum_topics",
+                "forum_replies",
+                "admin_media_references",
+                "forum_sanctions",
+                "notifications",
+            ],
+        )
+        .unwrap();
     assert!(!verify_media(&backup, &private, &paths));
     for path in &paths {
         let dst = private.join(path);
