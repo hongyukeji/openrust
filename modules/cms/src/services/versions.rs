@@ -40,6 +40,9 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
             "content",
             "model_id",
             "page_slug",
+            "url_slug",
+            "seo_title",
+            "seo_description",
             "page_layout",
             "revision",
             "section_id",
@@ -92,6 +95,10 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
     let snapshot = json!({
         "downloads":downloads,"gallery":gallery,
         "page_layout":layout,
+        "page_slug":draft.try_get::<Option<String>>("page_slug")?,
+        "url_slug":draft.try_get::<Option<String>>("url_slug")?,
+        "seo_title":draft.try_get::<Option<String>>("seo_title")?,
+        "seo_description":draft.try_get::<Option<String>>("seo_description")?,
         "attachment_ids":attachments,
         "section_id":draft.try_get::<Option<i64>>("section_id")?,
         "related_id":draft.try_get::<Option<i64>>("related_id")?,
@@ -225,7 +232,10 @@ pub(crate) async fn restore(actor: &Value, id: i64, values: &Value) -> Result<Va
             .into_keys()
             .collect::<Vec<_>>()
     );
-    update["page_layout"] = saved["page_layout"].take();
+    for name in ["page_layout", "seo_title", "seo_description", "url_slug"] {
+        update[name] = saved[name].take();
+    }
+    super::urls::check(Some(id), &update).await?;
     let model = saved
         .pointer("/model/id")
         .and_then(Value::as_i64)

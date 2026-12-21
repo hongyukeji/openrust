@@ -6562,9 +6562,11 @@ dependencies = [
 name = "module-cms"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "http",
  "openrust-admin",
  "openrust-framework",
+ "quick-xml",
  "serde_json",
  "tokio",
 ]

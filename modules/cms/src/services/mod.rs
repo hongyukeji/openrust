@@ -7,6 +7,7 @@ pub(crate) mod publication;
 pub(crate) mod relations;
 pub(crate) mod schedules;
 pub(crate) mod site;
+pub(crate) mod urls;
 mod vacancy;
 pub(crate) mod validation;
 pub(crate) mod versions;

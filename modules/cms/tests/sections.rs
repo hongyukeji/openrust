@@ -18,8 +18,16 @@ async fn configured_site<const WEB: bool>() -> TestApp {
 mod extensions;
 #[path = "sections/hooks.rs"]
 mod hooks;
+#[path = "sections/urls.rs"]
+mod urls;
 
 async fn test_site<const WEB: bool>(
+    additional: Vec<Box<dyn openrust::support::ServiceProvider>>,
+) -> TestApp {
+    site_on::<WEB, false>(additional).await
+}
+
+async fn site_on<const WEB: bool, const EXTERNAL: bool>(
     additional: Vec<Box<dyn openrust::support::ServiceProvider>>,
 ) -> TestApp {
     let mut app=TestApp::create(move |builder|{
@@ -27,7 +35,7 @@ async fn test_site<const WEB: bool>(
         providers.extend(module_cms::package_providers());
         providers.extend(additional);
         builder
-            .with_config(|root, _| {
+            .with_config(move |root, _| {
                 let db = root.join("cms.sqlite");
                 std::fs::write(&db, []).expect("创建隔离栏目数据库");
                 let app = json!({
@@ -53,7 +61,7 @@ async fn test_site<const WEB: bool>(
                 Ok([
                     ("app".into(), app),
                     ("cms".into(),json!({"web":WEB})),
-                    ("database".into(), database),
+                    ("database".into(), if EXTERNAL { urls::connection().unwrap_or(database) } else {database}),
                     ("cache".into(), cache),
                     ("session".into(), session),
                     ("auth".into(), auth),
@@ -1224,7 +1232,21 @@ async fn jobs_filter_the_approved_window_before_listing_and_keep_notes_private()
 }
 
 async fn media_site() -> (TestApp, Client, Client) {
-    let mut app = Box::pin(configured_site::<true>()).await;
+    let (app, author, reviewer) = Box::pin(review_site::<false>()).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) VALUES (1,1,'guide.png','one.png','image/png',20),(2,1,'note.pdf','two.pdf','application/pdf',10),(3,2,'other.png','three.png','image/png',30)",&[]).await.unwrap();
+
+    (app, author, reviewer)
+}
+
+async fn review_site<const EXTERNAL: bool>() -> (TestApp, Client, Client) {
+    let mut app = Box::pin(site_on::<true, EXTERNAL>(Vec::new())).await;
     let author = editor(&mut app).await;
     let db = app
         .app()
@@ -1236,8 +1258,6 @@ async fn media_site() -> (TestApp, Client, Client) {
     db.statement("INSERT INTO users(id,name,email,password) SELECT 2,'Reviewer','contact@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
     app.artisan(["admin:user", "2"]).await.assert_successful();
     let reviewer = Client::login(&mut app, "contact@example.test").await;
-
-    db.statement("INSERT INTO admin_media(id,user_id,name,path,mime,bytes) VALUES (1,1,'guide.png','one.png','image/png',20),(2,1,'note.pdf','two.pdf','application/pdf',10),(3,2,'other.png','three.png','image/png',30)",&[]).await.unwrap();
 
     (app, author, reviewer)
 }
@@ -1315,10 +1335,20 @@ async fn downloads_require_a_live_approved_revision_and_exclude_private_files() 
 }
 
 async fn publish(app: &mut TestApp, author: &Client, reviewer: &Client, key: i64) -> i64 {
+    publish_revision(app, author, reviewer, key, 1).await
+}
+
+async fn publish_revision(
+    app: &mut TestApp,
+    author: &Client,
+    reviewer: &Client,
+    key: i64,
+    version: i64,
+) -> i64 {
     app.call(author.request(
         "POST",
         &format!("cms-entries/{key}/actions/submit"),
-        json!({"versions":{key.to_string():1}}),
+        json!({"versions":{key.to_string():version}}),
     ))
     .await
     .unwrap()

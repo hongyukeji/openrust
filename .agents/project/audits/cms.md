@@ -50,10 +50,10 @@
 | CMS-09.01 | Blade 模板 | 功能通过 | [前台实测](#site)通过开发者模板渲染已审核内容，脚本和 Blade 表达式均作文本。 |
 | CMS-09.02 | 主题切换 | 待验 | 缺失文件或预检失败保留旧主题，需补正常与失败实测。 |
 | CMS-09.03 | 模板覆盖 | 功能通过 | [前台实测](#site)覆盖单页、保留其余视图、停用重装及移除覆盖后回落。 |
-| CMS-10.01 | 自定义 URL | 待验 | 拒保留路径、重复和歧义编码，需补正常与失败实测。 |
-| CMS-10.02 | 元信息 | 待验 | 草稿元信息不外泄，需补正常与失败实测。 |
-| CMS-10.03 | Sitemap | 待验 | 撤稿和私有内容不出现，需补正常与失败实测。 |
-| CMS-10.04 | 301 跳转 | 待验 | 拒外站、环和多跳链，需补正常与失败实测。 |
+| CMS-10.01 | 自定义 URL | 功能通过 | [短名校验、归属与发布隔离](#seo)。 |
+| CMS-10.02 | 元信息 | 功能通过 | [转义、回落及修订恢复](#seo)。 |
+| CMS-10.03 | Sitemap | 功能通过 | [XML 解析、分片、域名与撤稿](#seo)。 |
+| CMS-10.04 | 301 跳转 | 功能通过 | [改址、清空短名和单跳恢复](#seo)。 |
 | CMS-11.01 | 草稿 | 功能通过 | [草稿实测](#drafts)覆盖模型版本、子项回滚、越权、并发、撤权及重启。 |
 | CMS-11.02 | 审核 | 功能通过 | [审核实测](#review)覆盖送审、拒绝、重提、防自审、发布、换版、撤稿及角色记录。 |
 | CMS-11.03 | 定时发布 | 功能通过 | [定时发布实测](#schedule)覆盖改期、撤销、撤权、重试、强杀、重领和事务通知。 |
@@ -221,3 +221,12 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - 验收期间因临时制品和冷编占用触发磁盘停线，见 `live278.log`、`live278b.log`、`live279.log`，退出 75。守卫持锁回收后恢复隔离 Provider，分阶段编译验收目标和应用。
 - 最终候选 `prepare279b.log`、`build279b.log`、`live279b.log` 退出 0。隔离开发配置关闭调试信息、保留断言，部分包使用按体积优化，依赖和功能不变。三库重新执行字段全部操作，新增外部应用中声明的队列监听器。启动两个 HTTP 进程，用 database 队列检查草稿、送审两条载荷均无原文和摘要。独立 Worker 提交消费方记录后暂停，夹具强杀进程，确认首条记录存在且两项任务均未确认。在隔离库将被占用任务的 reserved_at 设为过期，启动两个 `artisan queue:work database --queue=cms-index --once --sleep=0 --tries=3 --memory=256`。消费者以内容和修订双列主键去重，实测各版本只有一条记录，待办与失败队列无残留。接收表仅为测试夹具。两项夹具误用保护同时通过。此路径不涵盖数据库提交至任务入队之间的进程中断，仍须对账，未测试 Redis 队列或假设投递严格一次。
 - 交付检查采用原始 Cargo 配置。嵌套验收格式和 27 个目标严格 Clippy（`nested-merged278.log`），根工作区 `--final-checks`（`strict278.log`）和 `cargo check --locked -p module-cms --no-default-features`（`regfinal278.log`）退出 0。文档工作流 `admin-modules-docs` 下 `node docs/tests/check_content.mjs`、`npm --prefix docs run build`、`docs/tests/{check_scope,modules139}.mjs` 退出 0，保留站点大分块提示。三语 5 章 390/1440 视口，根与 /docs/ 各 7257 个锚点，见 `docs279.log`。主项目无新增依赖。未验真机和跨平台发布、第三方区块、语言版本与组合恢复，CMS-14 父项保持待验。
+
+## 2026-12-21 公开网址、搜索摘要、站点地图及改址 {#seo}
+
+- 源码基于 `e3804d06b` 加本批，隔离工作流 `admin-forum-final`，源码及日志位于 `target/tmp/admin-relations/{host143,*.log}`。增加两份迁移，草稿与发布投影分开，短名历史以主键绑定内容。发布、旧修订归档、历史短名和审核决定处在同一事务。网站启用前执行 `./artisan module:migrate Cms --force`。实际升级与回滚测试只针对独立测试库，回滚会删除新增列和短名记录。
+- `cargo test --locked -p module-cms --test sections -- --test-threads=1 --nocapture` 退出 0，SQLite 19 项。用 `python3 -B scripts/fixtures/mysql_acceptance.py -- env CMS_TEST_DATABASE=mysql` 或 `python3 -B scripts/fixtures/postgres_acceptance.py -- env CMS_TEST_DATABASE=pgsql` 为上述 Cargo 命令加前缀，测试参数加 `urls::canonical_addresses_follow_approved_snapshots_and_never_redirect_through_an_alias --exact`。MySQL 8.4.13、PostgreSQL 18.7 各 1 项退出 0。三库均经 Admin + CMS 的 TestApp 运行 Artisan migrate 两次、两次 admin:user、末尾 migrate:rollback --step=2 及再迁移，检查短名表和列存在、消失和重建。见 `cms282i{,mysql,postgres}.log`。测试配置保留断言，关闭调试符号和增量，按体积优化。
+- CMS-10.01 和 04。作者创建，另一账号代改 404。草稿不存在公开地址，保留词、全网址、越界路径、歧义及重复占用被拒。审核人发布，默认路径 301 到短名，连续两次改名，所有旧入口一次 301 到最终地址，撤稿后均 404。已用短名拒绝其他条目占用。SQLite 另验单页清空短名退回默认路径，恢复首修订后再审核，旧路径不成环。
+- CMS-10.02。通过真实回环 TCP 访问 HTTP 内核，GET 详情和 XML 返回 200，HEAD 200 无正文。不信任的 Host 在内核返回 400。详情源码的标题、描述已转义，改稿未通过前不变，清空时回落标题和正文。超长输入 422。CMS-10.03 使用 quick-xml 读回规范地址和撤稿结果，SQLite 另插入公开、过期和草稿数据，验证 1,001 个有效地址分成 1,000 和 1，页零 422 和越界 404。只验本地 URL 和可见性，不推断搜索引擎收录。
+- 中间失败 `cms282b/c/e/h` 为测试编译问题，修正 XML API、配置回调和可变借用。`cms282f` 因不可信 Host 预期错误失败，分开断言合法访问和 400。以上失败退出码 101，最终均按上述范围复验。
+- 最终检查。两份迁移单独执行 `rustfmt --edition 2024`。嵌套验收格式及 27 个目标严格 Clippy、全工作区 `--final-checks`、`cargo check --locked -p module-cms --no-default-features` 退出 0，日志 `nested-merged282.log`、`strict282.log`、`regfinal282.log`。新增的是现有锁定依赖的引用，Axum 仅用于验收。20 个迁移、8 张表。文档 `admin-modules-docs` 下内容检查、VitePress、`check_scope.mjs` 和 `modules139.mjs` 退出 0，三语五章，390/1440 宽，根及 /docs/ 各核对 7,266 条章节链接，见 `docs282.log`，保留大分块提示。尚未联验语言版本、跨域消费、并发超大站点、浏览器编辑器及发布环境。此批网络验证使用模块组装的真实内核，未重编整个宿主二进制。

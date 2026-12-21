@@ -22,6 +22,11 @@ impl Resource for Entries {
         Field::new("title", "标题")
             .writable("required|string|max:160")
             .sortable(),
+        Field::new("url_slug", "公开短名").writable("nullable|string|max:80"),
+        Field::new("seo_title", "搜索标题").writable("nullable|string|max:160"),
+        Field::new("seo_description", "搜索摘要")
+            .kind(FieldType::Textarea)
+            .writable("nullable|string|max:320"),
         Field::new("page_slug", "单页标识").writable("nullable|string|max:80"),
         Field::new("page_layout", "内容版式")
             .writable("nullable|string|in:standard,contact,job,download,product,case")
@@ -130,7 +135,11 @@ impl Resource for Entries {
         use crate::extensions::{DraftField, Registry};
         use openrust::{contracts::container::Container as _, support::facades::App};
 
-        if matches!(field.name, "page_slug" | "page_layout") && value.as_str() == Some("") {
+        if matches!(
+            field.name,
+            "page_slug" | "page_layout" | "url_slug" | "seo_title" | "seo_description"
+        ) && value.as_str() == Some("")
+        {
             *value = Value::Null;
         }
         if let Value::String(text) = value {
@@ -161,6 +170,7 @@ impl Resource for Entries {
     async fn before_save(actor: &Value, id: Option<i64>, input: &Value) -> Result<(), HttpError> {
         versions::check_model(actor, id, input).await?;
         crate::services::site::check_slug(actor, id, input).await?;
+        crate::services::urls::check(id, input).await?;
         crate::services::relations::validate(actor, id, input).await
     }
     async fn after_write(

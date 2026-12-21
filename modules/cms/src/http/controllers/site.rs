@@ -61,27 +61,76 @@ pub(crate) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
 pub(crate) fn article(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = number(request.route("entry").ok_or(HttpError::NotFound)?)?;
-        let mut data = site::article(id).await?;
-        if !data["job"].is_null() {
-            for (name, key) in [
-                ("job_location", "location"),
-                ("job_opens", "opens_at"),
-                ("job_closes", "closes_at"),
-            ] {
-                data[name] = Value::String(Lang::get(
-                    &format!("cms::admin.entries.job.{key}"),
-                    &Default::default(),
-                    None,
-                )?);
-            }
-        }
-        render(request, "cms::article", data).await
+        show(request, site::article(id).await?, None).await
     })
+}
+pub(crate) fn pretty(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let slug = request.route("slug").ok_or(HttpError::NotFound)?.to_owned();
+        if request.uri().path().contains('%') {
+            return Err(HttpError::NotFound);
+        }
+        let data = site::pretty(&slug).await?;
+        show(request, data, Some(&slug)).await
+    })
+}
+async fn show(
+    request: &mut Request,
+    mut data: Value,
+    requested: Option<&str>,
+) -> Result<Response, HttpError> {
+    use openrust::head::{self, Head};
+    let id = data["entry_id"].as_i64().ok_or(HttpError::NotFound)?;
+    let slug = data["url_slug"].as_str();
+    let page = data["page_slug"].as_str();
+    let url = crate::services::urls::canonical(id, slug, page)?;
+    if requested != slug {
+        return Ok(Response::empty(StatusCode::MOVED_PERMANENTLY)
+            .with_header("Location", url)
+            .with_header("Cache-Control", "no-store"));
+    }
+    let title = data["seo_title"]
+        .as_str()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| data["title"].as_str())
+        .ok_or(HttpError::NotFound)?;
+    let summary = data["seo_description"]
+        .as_str()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| data["content"].as_str())
+        .unwrap_or_default()
+        .chars()
+        .take(320)
+        .collect::<String>();
+    head::merge(
+        Head::new()
+            .exact_title(title.to_owned())
+            .description(summary)
+            .canonical_url(url),
+    );
+    if page.is_some() {
+        return render(request, "cms::page", data).await;
+    }
+
+    if !data["job"].is_null() {
+        for (name, key) in [
+            ("job_location", "location"),
+            ("job_opens", "opens_at"),
+            ("job_closes", "closes_at"),
+        ] {
+            data[name] = Value::String(Lang::get(
+                &format!("cms::admin.entries.job.{key}"),
+                &Default::default(),
+                None,
+            )?);
+        }
+    }
+    render(request, "cms::article", data).await
 }
 pub(crate) fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let data = site::page(request.route("slug").ok_or(HttpError::NotFound)?).await?;
-        render(request, "cms::page", data).await
+        show(request, data, None).await
     })
 }
 

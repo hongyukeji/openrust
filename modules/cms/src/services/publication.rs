@@ -85,6 +85,19 @@ pub(crate) async fn preview(actor: &Value, record: &Value) -> Result<Vec<Block>,
         .ok_or_else(|| openrust::abort(409))?
         .to_owned();
     let mut blocks = vec![Block::Text { title, body }];
+    for field in ["url_slug", "seo_title", "seo_description"] {
+        if let Some(text) = data[field].as_str() {
+            let title = Lang::get(
+                &format!("cms::admin.entries.fields.{field}"),
+                &Default::default(),
+                None,
+            )?;
+            blocks.push(Block::Text {
+                title,
+                body: text.to_owned(),
+            });
+        }
+    }
     for (handle, value) in public_fields(&data, None) {
         blocks.push(Block::Text {
             title: handle,
@@ -136,6 +149,7 @@ pub(crate) async fn decide(
         projection(&snapshot)?;
         super::contact::projection(&snapshot)?;
         super::catalog::validate(&snapshot).await?;
+        super::urls::publish(row.try_get::<i64>("entry_id")?, &snapshot).await?;
         if !reviews::archive(row.try_get::<i64>("entry_id")?).await? {
             return Err(openrust::abort(409).into());
         }

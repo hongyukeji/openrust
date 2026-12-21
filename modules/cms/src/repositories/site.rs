@@ -71,6 +71,23 @@ pub(crate) async fn article(id: i64) -> DatabaseResult<Option<Row>> {
         .first_row()
         .await
 }
+pub(crate) async fn by_id(id: i64) -> DatabaseResult<Option<Row>> {
+    super::reviews::current(
+        Db::table("cms_entry_revisions")?
+            .r#where("review_state", "=", "published")
+            .r#where("entry_id", "=", id),
+    )
+    .use_write_pdo()
+    .select([
+        "entry_id",
+        "editor_id",
+        "revision",
+        "snapshot",
+        "reviewed_at",
+    ])
+    .first_row()
+    .await
+}
 pub(crate) async fn page(slug: &str) -> DatabaseResult<Option<Row>> {
     visible(Some(slug))?
         .use_write_pdo()

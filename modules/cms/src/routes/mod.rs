@@ -32,4 +32,8 @@ pub(crate) fn web(route: &mut Router) {
         )
         .name("cms.gallery");
     route.get("/cms/pages/{slug}", site::page).name("cms.page");
+    route
+        .get("/cms/sitemap.xml", crate::http::controllers::sitemap::index)
+        .name("cms.sitemap");
+    route.get("/cms/{slug}", site::pretty).name("cms.pretty");
 }

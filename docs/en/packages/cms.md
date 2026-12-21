@@ -195,6 +195,17 @@ Pages show only published revisions and escape body text. Override a single view
 <main>Host override {{ $title }}</main>
 ```
 
+## Custom URLs and search snippets {#seo}
+
+After enabling [public pages](#site), set these optional fields on a news or page draft. Changes take effect on publication.
+
+- Set `url_slug` to `team` to publish at `/cms/team`. Use up to 80 lowercase ASCII letters or digits with single hyphens between segments. Avoid full URLs, paths and reserved names such as `pages` and `entries`. Conflicts return 422. A concurrent claim may return 409.
+- Set `seo_title` (up to 160 characters) and `seo_description` (up to 320). They default to the title and the first 320 characters of the body. Keep `{!! head() !!}` inside `<head>` in custom detail templates to render the escaped title, description and canonical link.
+
+Set `APP_URL` to the public site URL. The default path and previous slugs redirect to the current address in one 301 response. Clear the slug and publish again to restore the default path. Published slugs stay reserved for the original entry. Withdrawing the entry makes all its addresses return 404.
+
+Submit `/cms/sitemap.xml` to search engines. It lists only the canonical URLs of currently public entries. Above 1,000 entries it returns an index of sitemaps with up to 1,000 URLs each.
+
 ## Publish contact details {#contact}
 
 [Define a model](#models) with text fields named `email`, `phone` and `address`. Create a standalone page and select **Public contact details**. For example, send this to `POST /cms-entries` using the actual model ID.

@@ -211,9 +211,9 @@ OpenRust Framework
 | CMS-09.02 | 主题切换 | P2 | 09.01 | 02 04 05 06 07 10 12 | `services/themes` | 站点管理员在两套主题间切换，资源和缓存同步。缺失文件或预检失败保留旧主题。 |
 | CMS-09.03 | 模板覆盖 | P1 | 09.01 | 02 04 05 06 07 10 12 | `providers、resources/views` | 宿主开发者覆盖单个视图，重装后保持定制，其余视图沿用包默认。移除覆盖后回落正确。 |
 | CMS-10.01 | 自定义 URL | P1 | 04.01 | 02 03 04 06 11 12 13 | `services/urls` | 编辑设置自定义 URL，按规范化路径查询唯一已发布内容。拒保留路径、重复和歧义编码。 |
-| CMS-10.02 | 元信息 | P1 | 09.01 11.01 | 02 03 04 06 11 12 13 | `views/meta` | 编辑设置标题、描述和规范地址，访客检查源码转义与回落。草稿元信息不外泄。 |
-| CMS-10.03 | Sitemap | P1 | 10.01 11.02 | 02 03 04 06 11 12 13 | `http/sitemap` | 爬虫拉取并解析 Sitemap，核对分页、域名与已发布 URL。撤稿和私有内容不出现。 |
-| CMS-10.04 | 301 跳转 | P1 | 10.01 | 02 03 04 06 11 12 13 | `http/redirects` | 编辑改址后旧地址一次 301 到新地址，直接路由正常。拒外站、环和多跳链。 |
+| CMS-10.02 | 元信息 | P1 | 09.01 11.01 | 02 03 04 06 11 12 13 | `http/controllers/site、views/article、page` | 编辑设置标题、描述和规范地址，访客检查源码转义与回落。草稿元信息不外泄。 |
+| CMS-10.03 | Sitemap | P1 | 10.01 11.02 | 02 03 04 06 11 12 13 | `http/controllers/sitemap、repositories/urls` | 爬虫拉取并解析 Sitemap，核对分页、域名与已发布 URL。撤稿和私有内容不出现。 |
+| CMS-10.04 | 301 跳转 | P1 | 10.01 | 02 03 04 06 11 12 13 | `http/controllers/site、services/urls` | 编辑改址后旧地址一次 301 到新地址，直接路由正常。拒外站、环和多跳链。 |
 | CMS-11.01 | 草稿 | P1 | 01.02 | 01 03 04 05 07 10 12 13 14 | `admin/resources/entries、services/versions、repositories/entries` | 作者保存草稿和新修订，重启后版本递增。旧标签修改冲突，匿名和其他作者不可读。 |
 | CMS-11.02 | 审核 | P1 | 11.01 | 01 03 04 05 07 10 12 13 14 | `services/publication` | 审核人退回附理由，作者重提后通过，核对审计及公开快照。拒自审和重复批准。 |
 | CMS-11.03 | 定时发布 | P1 | 11.02 | 01 03 04 05 07 10 12 13 14 | `providers/schedule` | 编辑预约、改期和撤销，运行两个调度及独立 Worker，核对最终版本与一次通知。旧任务和中断重试不覆盖。 |
@@ -227,6 +227,10 @@ OpenRust Framework
 | CMS-14.03 | 事件 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `extensions、services/versions` | 外部监听器记录内容修订事件。事务回滚无事件，双 Worker 重试仅产生一次业务效果。 |
 | CMS-14.04 | 钩子 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `extensions/hooks、admin/resources/entries` | 外部钩子规范化、复验和拒绝写入，核对事务顺序。失败无残留，提交后失败可恢复。 |
 | CMS-14.05 | 扩展接口 | P1 | 00A | 01 05 08 09 11 13 | `providers、extensions` | 独立扩展按公开导入路径接入 CMS，复查注册、启动、覆盖和停用。重复标识拒绝，移除后原配置仍保留。 |
+
+### 公开地址与搜索展示 {#seo}
+
+复核 [Google 规范网址](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls)、[站点地图](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)和 [Wagtail 的改址中间件](https://github.com/wagtail/wagtail/blob/main/wagtail/contrib/redirects/middleware.py)。同一内容只有一个公开规范地址。仅存已发布短名和内容编号，不接受任意跳转目标。每次按有效修订重新解析，避免多跳。站点地图走同一地址生成函数，不扫描完整快照。复用框架命名路由、Head、审批事务和已锁定的 quick-xml，无新增外部服务。见[四项独立验收](../audits/cms.md#seo)。语言版本和前后端分离的联验另列。
 
 ## 横向验收条件 {#quality}
 

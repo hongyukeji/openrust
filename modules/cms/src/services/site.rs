@@ -86,6 +86,9 @@ async fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     let row = row.ok_or(HttpError::NotFound)?;
     let snapshot = super::publication::parse(&row)?;
     let mut data = super::publication::projection(&snapshot)?;
+    for field in ["url_slug", "page_slug", "seo_title", "seo_description"] {
+        data[field] = snapshot[field].clone();
+    }
     if data.get("job").is_none() {
         data["job"] = Value::Null;
     }
@@ -123,4 +126,14 @@ pub(crate) async fn page(slug: &str) -> Result<Value, HttpError> {
         return Err(HttpError::NotFound);
     }
     detail(site::page(slug).await?).await
+}
+
+pub(crate) async fn pretty(slug: &str) -> Result<Value, HttpError> {
+    if !super::urls::valid(slug) {
+        return Err(HttpError::NotFound);
+    }
+    let id = crate::repositories::urls::owner(slug)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    detail(site::by_id(id).await?).await
 }
