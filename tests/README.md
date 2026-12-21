@@ -89,9 +89,9 @@
 
 ## 新增与迁移
 
-新增行为回归采用 Rust。通用工程脚本放在根 [scripts/](../scripts/)，守卫及交付检查的自测与脚本放在一起。包内部测试归所属 crate。功能目录下的独立 Rust 测试在根 [Cargo.toml](../Cargo.toml) 注册 `[[test]]`，以文件名去掉 `.rs` 为目标名，沿用 `cargo test --test <名称>`。上面的 `rust_naming.py` 会核对 Cargo 是否发现了这些目标及其路径。不要把独立测试直接并入一个进程。自动发现的 `unit/main.rs` 和 `feature/main.rs`、库内 `unit/mod.rs` 分别保留原入口。
+新增行为回归采用 Rust。通用工程脚本放在根 [scripts/](../scripts/)，守卫及交付检查的自测与脚本放在一起。包内部测试归所属 crate。分目录的应用测试在根 [Cargo.toml](../Cargo.toml) 注册 `[[test]]`。独立宿主和安装验收由 [验收包](acceptance/Cargo.toml) 发现，也可在该清单为单项测试指定依赖的 Cargo 功能。用 `cargo test --test <名称>` 选择目标，用 `-- --list` 核对其中的实际用例。应用现有的 `unit/main.rs`、`feature/main.rs` 和库内 `unit/mod.rs` 保留各自的入口。
 
-历史账本中的命令对应当时提交。当前版本将 `tests/build_guard.py` 和原 `tests/tooling/build_guard.py` 换成 `scripts/build_guard.py`，数据库夹具放在 `tests/database/`。`admin_*`、`moderation_*`、`webhooks_*` 分别移入对应目录并去掉前缀。后台个人资料脚本为 `admin/account_profile.py`。
+历史账本中的命令对应当时提交。当前的进程和数据库工程夹具位于 [scripts/fixtures/](../scripts/fixtures/)，Rust 验收共用的宿主、数据库与 HTTP 辅助代码位于 [tests/support/](support/)。后台个人资料验收使用 Cargo 目标 `admin_profile`。
 
 ### Settings
 
@@ -421,6 +421,18 @@ Windows 原生运行同一目标，要求 Windows 控制台、curl、Python 3 �
 ```sh
 ./scripts/check --workflow admin-publish --source target/tmp/admin-publish/src -- cargo +1.99.0 test --manifest-path tests/acceptance/Cargo.toml --locked --test admin_generator_keys --test admin_publish -- --test-threads=1 --nocapture
 ```
+
+## Admin 安装、Worker 与浏览器
+
+`admin_install` 在未初始化的隔离源码中验证纯 API、内置界面、队列和会话、Inertia、Blog／Forum 权限、通知 Worker、Fortify 和通行密钥。页面与设置指南分别用纯 API 和完整界面编译成实际宿主。交互建号使用 Unix 伪终端。
+
+准备 Docker、Mailpit 镜像、Node、与 Playwright 版本匹配的 Chromium，并将 `ADMIN_PLAYWRIGHT_TEST` 指向已安装的 Playwright 测试模块。在隔离源码中执行 `npm ci`、`npm --prefix resources/js ci` 和 `npm run build:inertia`，将 `TEST_ADMIN_INERTIA_BUILD` 指向生成的 `public/build` 绝对路径。
+
+```sh
+./scripts/check --workflow admin-install --source target/tmp/admin-install/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_install -- --test-threads=1 --nocapture
+```
+
+手动预览时设置 `TEST_ADMIN_PREVIEW_PORT` 为本机空闲端口，仅运行 `variants::bundled_ui`。测试输出隔离宿主的后台网址，停留 180 秒后继续核对撤权。
 
 ## Admin 凭据恢复
 

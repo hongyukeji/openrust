@@ -1,0 +1,24 @@
+use openrust::{
+    console::command,
+    notifications::{Notifiable,Notification,NotificationResult,messages::DatabaseMessage},
+    queue::{DispatchOptions,JobOptions},
+};
+
+openrust_admin::register_notifications!();
+
+struct Ready;
+impl Notification for Ready {
+    fn via(&self,_:&dyn Notifiable)->NotificationResult<Vec<String>> {Ok(vec!["database".into()])}
+    fn to_database(&self,_:&dyn Notifiable)->NotificationResult<Option<DatabaseMessage>> {
+        Ok(Some(DatabaseMessage{data:serde_json::json!({"title":"后台任务完成","body":"请查看结果","internal":"hidden"}),kind:Some("admin.ready".into()),read_at:None}))
+    }
+    fn queue_options(&self,_:&dyn Notifiable,_:&str)->Option<DispatchOptions> {
+        Some(DispatchOptions{queue:Some("admin-inbox".into()),..Default::default()})
+    }
+    fn queue_job_options(&self,_:&dyn Notifiable,_:&str)->JobOptions {
+        JobOptions {max_tries:Some(2),..Default::default()}
+    }
+}
+
+#[command("fixture:notify")]
+async fn send() {openrust_admin::AdminRecipient(1).notify(&Ready).await.unwrap();}

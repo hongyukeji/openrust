@@ -16,6 +16,22 @@ use uuid::Uuid;
 pub const MAILPIT: &str =
     "axllent/mailpit@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a";
 const LABEL: &str = "org.openrust.acceptance.run";
+
+fn fixture_mount(path: &std::path::Path, destination: &str) -> String {
+    let host = path.to_str().expect("Docker 夹具路径必须是 UTF-8");
+    if cfg!(windows) {
+        // canonicalize 返回扩展长度路径，Docker 的 --volume 需要普通 Windows 路径。
+        if let Some(unc) = host.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{unc}:{destination}");
+        }
+        return format!(
+            "{}:{destination}",
+            host.strip_prefix(r"\\?\").unwrap_or(host)
+        );
+    }
+    format!("{host}:{destination}")
+}
+
 pub(crate) fn docker(args: &[&str]) -> String {
     docker_env(args, &[])
 }
@@ -100,7 +116,7 @@ impl Service {
             false,
             &[],
             None,
-            Some(&format!("{}:/fixture", path.display())),
+            Some(&fixture_mount(&path, "/fixture")),
         )
     }
     pub fn elasticmq(file: &std::path::Path) -> Self {
@@ -117,7 +133,7 @@ impl Service {
             false,
             &[],
             None,
-            Some(&format!("{}:/opt/elasticmq.conf:ro", path.display())),
+            Some(&fixture_mount(&path, "/opt/elasticmq.conf:ro")),
         )
     }
     fn create(

@@ -14,7 +14,7 @@
 | P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | WSL2 已验两库主从提升、常驻 HTTP 会话及 Artisan 三路径，继续最终矩阵 | [数据库接续](#数据库与运行环境) · [驱动证据](audits/rel-v01-msrv.md) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | Windows x64 完整制品双账号会话隔离、跨副本注销及改密失效通过，WSL2 文件、SQLite 和 Redis 会话断连恢复及三库 HTTP 授权通过，最终组合待复验 | [认证任务](#2-lr-02-http认证验证与测试) · [最低工具链](audits/rel-v01-msrv.md) |
-| P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过，其他扩展和发布组合待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/extensions/driver_extensions_acceptance.py) |
+| P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过，其他扩展和发布组合待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | macOS 和 Windows x64 完整安装已验，WSL2 干净首装、故障恢复和安装重跑已验，最终候选及适用升级路径待验 | [安装账本](audits/00-03/init-full.md) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | Windows x64 工作区格式和严格 Clippy 已有阶段结果，待冻结候选并完成矩阵回归 | [最低工具链账本](audits/rel-v01-msrv.md) · [历史回归](audits/project-validation-2026-11-23.md) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | WSL2 默认独立 Release 和 Docker Desktop amd64 默认镜像冒烟通过，原生主机与最终交付组合待验 | [最低工具链](audits/rel-v01-msrv.md) · [镜像验收](audits/08-04/docker.md) |
@@ -1060,8 +1060,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 按 [第 93 批停点及恢复步骤](audits/testing-rust.md#testing-rust-resume)接手。下列路径相对根 `tests/`。每批先对照原入口的场景、断言、异常和平台覆盖，核实 Cargo 发现并实际执行，清点调用方后再移除旧入口。保留工程脚本，不能让 Rust 转调旧测试充当迁移。
 
-- [ ] **93 · Admin 安装与指南（5）**。迁移 `admin/{install,page,settings,worker}.py` 和 `installation/init_full_acceptance.py`。先核实 `page-Z99` 的路由和授权，再验证 API、界面、交互建号、数据库队列与会话、Inertia、Blog/Forum 的权限和受保护字段、通知 Worker、Fortify、通行密钥及两篇指南。运行 `admin_install` 全部场景和 `admin_password`，核实提取共享夹具后原断言仍生效。更新[后台计划](plans/admin.md)中的安装及模块测试引用。
-- [ ] **94 · 认证安装（2）**。第 93 批旧对照仍导入 `auth/fortify_install.py` 的邮件夹具，先解除该依赖，再与 `installation/init_auth_acceptance.py` 一起迁移。用 `auth_install` 在隔离 MySQL、PostgreSQL 上分别验普通安装、通行密钥、自定义模型和初始化，覆盖 Chromium、邮件、注册、改密、双因素、重装、重编和关停。
+- [x] **93 · Admin 安装与指南（5）**。移除 `admin/{install,page,settings,worker}.py` 和 `installation/init_full_acceptance.py`。[第 93 批账本](audits/testing-rust.md#testing-rust-batch-93)记录 13 项安装及 6 项密码相关验收、新旧对照和最低工具链检查。[后台计划](plans/admin.md)已改用 Cargo 入口。
+- [ ] **94 · 认证安装（2）**。迁移 `auth/fortify_install.py` 和 `installation/init_auth_acceptance.py`。用 `auth_install` 在隔离 MySQL、PostgreSQL 上分别验普通安装、通行密钥、自定义模型和初始化，覆盖 Chromium、邮件、注册、改密、双因素、重装、重编和关停。
 - [ ] **95 · 扩展生命周期（1）**。迁移 `extensions/extension_management_acceptance.py`。按实际官方清单逐一对照 `extension_management` 的安装、依赖拒绝、卸载、重装、配置与业务数据保留，验证真实入口及适用的 Worker。分组结果须覆盖完整清单。
 - [ ] **收口**。每批按[验收清单](conventions.md#验收清单)复验独立套件和根工作区，更新 [测试说明](../../tests/README.md)及[账本](audits/testing-rust.md)。最后核对 `git ls-files '*tests/*.py'`、Cargo 测试发现、自动化和有效文档引用，追查新增或遗漏的入口。文件数归零不能代替运行验收。
 

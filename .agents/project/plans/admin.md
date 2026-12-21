@@ -118,7 +118,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 
 **可复跑的二开验收。** 用博客文章和论坛主题验证表格、筛选、关联、主子表、联动、权限、审核、回收站、浏览器与独立客户端。记录角色和授权、SQL 次数、持久化、失败恢复及跨进程读回。只通过模块代码扩展，保持通用界面与框架无业务分支。
 
-**第三方模块边界。** [隔离夹具](../../../tests/admin/modules.py)临时生成 Shop，验证命名和发现、启停、重编、迁移、扩展钩子、跨模块引用和定制保护。只覆盖博客与论坛不能证明的第三方接入契约。Shop 不进入正式模块、产品范围或发布清单，不增加商城功能。
+**第三方模块边界。** [隔离夹具](../../../tests/acceptance/tests/admin_modules.rs)临时生成 Shop，验证命名和发现、启停、重编、迁移、扩展钩子、跨模块引用和定制保护。只覆盖博客与论坛不能证明的第三方接入契约。Shop 不进入正式模块、产品范围或发布清单，不增加商城功能。
 
 ### 执行顺序和交付门槛
 
@@ -203,7 +203,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 | 开发者增加一种新业务 | `FieldType` 只有文本、长文本、整数、布尔；关联主要为只读 `BelongsTo`。菜单、待办和分类的专用交互不能证明其他资源也能复用 | 从空模型生成第二种资源，配置树选、附件、多对多、校验、权限和带参数动作；记录手写代码量。独立前端按导出契约完成相同操作，无需另写 CRUD 或复制授权逻辑 |
 | 运营和运维人员处理日常工作 | 有附件上传、部分日志、系统信息和路由查询；字典、公告、媒体引用、在线用户、失败任务等仍有断点 | 修改字典后表单和筛选同步生效；定向公告可追踪接收；文件被引用时有处理路径；失败任务可查原因、授权重试、核对结果与审计 |
 
-核查入口：根 `Cargo.toml` 的 `admin`、`admin-api`；`vendor/openrust-admin/src/` 下的 `resource.rs::visible`、`settings.rs`、`relation.rs`、`openapi.rs`；`tests/admin/install.py`。18888 是已有业务和额外登记的宿主，不能用它的菜单推断空安装能力。
+核查入口包括根 `Cargo.toml` 的 `admin`、`admin-api`，`vendor/openrust-admin/src/` 下的 `resource.rs::visible`、`settings.rs`、`relation.rs`、`openapi.rs`，以及 [Admin 安装验收](../../../tests/acceptance/tests/admin_install.rs)。18888 是已有业务和额外登记的宿主，不能用它的菜单推断空安装能力。
 
 ### 评审时需要的材料与验证方法
 

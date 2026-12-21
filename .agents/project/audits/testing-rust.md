@@ -634,10 +634,10 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 ### 恢复候选源码
 
 1. 先核对分支、远端、工作区和暂存区。原隔离源码为 `target/tmp/testrs20/src17`，原现场目录为 `target/tmp/testrs20/p3`。第 93 批按现场的 `scope` 从隔离源码取最新版本，避免用 `admin-install/` 下较早草稿覆盖。失败日志为 `admin-install/old-sync`。第 94、95 批分别取 `auth/` 和 `extensions/` 的清单和候选。原始复跑笔记为 `HANDOFF-93.md`。
-2. 若上述目录已清理，本机独立恢复包位于 `.agents/project/audits/testing-rust-93.local.tar.gz`，SHA-256 为 `2c957986b5e69d4704ebace3629d366993cc3bad86d8d3f504f0265a290c7bab`。仅本机留存，未随 Git 分发。下列命令从仓库根解到新目录。包中含基线、复跑笔记、三份清单和 31 份源码及夹具，未打包数据库、缓存、日志或依赖。换机需另行取回该包，缺失时按 Git 中八个原入口重建并重新验收。
+2. 若上述目录已清理，从本机 `target/tmp/testing-rust-93.local.tar.gz` 恢复。已核对恢复包 SHA-256 `2c957986b5e69d4704ebace3629d366993cc3bad86d8d3f504f0265a290c7bab` 及包内 36 项校验记录。下列命令从仓库根解到新目录。包中含基线、复跑笔记、三份清单和 31 份源码及夹具。换机须另行获取本机归档，缺包时可按对应基线中的原入口重建并重新验收。
 
 ```sh
-archive=.agents/project/audits/testing-rust-93.local.tar.gz
+archive=target/tmp/testing-rust-93.local.tar.gz
 shasum -a 256 "$archive"
 # 核对上方摘要一致后再解包
 mkdir -p target/tmp
@@ -670,7 +670,15 @@ recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
 - 前端曾在检查目录权限前丢弃未知编号，将 `/admin?tab=page-Z99` 渲染成首页。修复后，后台根路径将编号页交给现有目录权限检查，可打开的书签继续跳转到获准页面。未知编号和撤权后的编号显示 `Access denied`，不会渲染首页、受限页面或预留内容。
 - Windows x64、Rust 1.99.0、Chromium 161.0.8219.4、临时 SQLite。`e22f260ca` 的内嵌资源用同一 Cargo 回归复现拒绝提示超时。基于 `148de8c8a` 重新生成并内嵌资源后，守卫下的 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_menus -- catalog_bookmarks_require_visible_authorized_pages --exact --nocapture` 通过 1 项，叠加 `846aa4033` 后复跑通过（98.44 秒）。回归另核对允许访问的 `page-U01` 和授权撤销后浏览器拒绝、直接 API 403。发布路径覆盖内嵌资源的方式也通过同一浏览器断言。
 - 在真实 Admin 宿主上发布基于 `16fdfd568` 重新生成的资源。响应字节与发布制品一致，Chromium 复跑未知编号拒绝、有效编号可访问、撤权拒绝及 API 403，外层守卫退出 0。
+- `e3804d06b` 加本批变更在 WSL2、Rust 1.99.0 与真实 Chromium 上通过 `admin_menus::catalog_bookmarks_require_visible_authorized_pages`（300.97 秒，含测试内构建）。隔离宿主启用 `admin,blog,forum`，守卫的定向测试步骤退出 0。
 - 第 93 批原 `tests/admin/install.py --binary <制品> --browser` 在同一修复上的 Admin 单独启用组合通过，`846aa4033` 上复跑退出 0（499.48 秒）。隔离对照沿用已核对的菜单分组修正，原拒绝提示和无越权内容断言均执行。其余安装场景和对照继续验收，原 Python 入口保留。
+- Windows 上恢复的 `admin_install::variants::browser_sync` 在 Rust 1.99.0、临时 SQLite、独立 Mailpit 与真实 Chromium 中通过 1 项。Windows Docker 绑定统一使用普通路径，隔离夹具归属仍按规范化路径校验。`department_tree` 按接口定义和原对照断言为 `true`，组织记录仍按数组逐项核对。Cargo 在 Windows 发现 12 个 Admin 安装用例，在 WSL 发现 13 个安装用例及 6 个密码重置与数据库夹具用例。
+- 基于 `846aa4033`，原 `--module blog --module forum --api-only` 对照退出 0，核对两个模块的本地化菜单与资源 Schema。恢复的 `admin_install::variants::api_modules` 同样通过实际 HTTP。
+- 同一基线的原 `--fortify --passkey` 退出 0，经 Chromium 实测通行密钥注册、登录、审计及停权，另核对双因素设置、恢复码轮换和停用。原 `--fortify --browser` 和恢复的 Rust 浏览器入口均在 `Verify` 页重现超时。夹具在前置 HTTP 测试中启用了双因素，新的浏览器会话须提交未使用的恢复码。候选补上真实挑战请求，断言认证前工作台不可见、成功返回 204、随后工作台可见。旧浏览器对照完成全部场景并退出 0（426.84 秒），Rust 的 `browser_fortify` 复跑通过。同一次 Windows 矩阵的 Rust `passkeys` 也通过。
+- 原双模块浏览器对照在同一制品上完成保护字段、数据库会话及队列、Blog 草稿恢复和历史、Blog 导入及 Forum 版本编辑，退出 0（645.34 秒）。Rust 入口曾在恢复后的删除请求得到 409。候选脚本的块内变量遮蔽了外层版本，修正后沿用旧脚本在恢复后提交版本 3 的行为。陈旧版本拒绝、成功删除后返回 404 和数据库归档版本的断言均保留。`browser_modules` 随后用真实 Chromium 和数据库 Worker 复跑通过，输出 Blog 草稿恢复、两模块版本编辑和 CSV 导入三组结果。
+- 纯 API 与 Inertia 组合的 Rust 入口均在 Windows 通过，原 `--inertia-build` 使用同一制品与真实前端构建退出 0（93.26 秒）。通知用例发现新生成的宿主迁移排在待回滚的 Admin 迁移之后。候选把独立宿主的生成迁移放到基础迁移中，再核对 Admin 回滚升级后保留原通知以及 Worker 失败重试。Rust `notifications` 和原 `--inbox --api-only` 使用同一真实宿主通过，日志均记录通知任务重试并完成，旧对照耗时 81.47 秒。
+- 页面指南的纯 API 场景复现了重复使用配置缓存的问题，旧库的回滚命令读取到已缓存的主夹具 SQLite 路径。新旧隔离对照为旧库指定独立缓存路径，真实指南页面仍使用原宿主的缓存。Rust `page_guide` 在完整界面和纯 API 均通过，原 `--page` 对照对应耗时 73.95 秒和 66.80 秒，均退出 0。
+- 设置指南在完整界面和纯 API 下均编译实际文档示例，Rust `settings_guide` 通过。原入口的 `--site-settings` 对照分别使用两个指南制品，完整界面（60.83 秒）和纯 API（66.14 秒）均退出 0。
 
 <a id="testing-rust-admin-database-queue"></a>
 ### Admin 数据库队列重试时限
@@ -678,4 +686,20 @@ recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
 - 原 `tests/admin/install.py --binary <制品> --database-queue` 在重试两个失败任务时超过原有 5 秒请求时限。独立 SQLite 宿主复现约 10.6 秒，日志显示 Horizon 对每条数据库队列事件尝试一次 Redis `SMEMBERS`。Horizon 现根据连接的实际驱动筛选 `JobQueued`，只有 Redis 驱动进入监控链。
 - `846aa4033` 上叠加修复，以 Windows x64、Rust 1.99.0、临时 SQLite 和实际 Admin HTTP 复测，两条任务都成功入队，请求约 0.36 秒。原 `--database-queue` 对照完整退出 0，保持请求时限，并核对并发重试、批次取消、Worker 实际处理、失败留存和撤权。Rust `admin_install::variants::database_queue` 全场景通过（97.42 秒）。Horizon 包 `configuration::non_redis_queue_dispatch_does_not_resolve_horizon_storage` 通过，实际派发使用自定义名称的数据库连接事件，测试宿主无需可用的 Horizon Redis。
 - 同基线的实际应用通过 `horizon-redis` 夹具连接独立 Redis 8.12.0。调用 `artisan queue:retry` 后，Redis 目标队列出现 1 条任务、Horizon 的监控集合出现该标签任务，SQLite 原失败记录移除。Redis 连接仍进入监控链。
+- 另起的 Horizon 延迟事务用例在编译阶段终止，以便同一缓存继续第 93 批的全功能验收。守卫回收这次独立 Redis 容器。Redis 正向证据采用上面的实际 Artisan 与 Redis 状态检查。
 - 在叠加两处运行时修复的 `16fdfd568` 隔离快照上，Rust 1.99.0、WSL2 Ubuntu 24.04 的构建守卫 `--final-checks` 通过。首次严格 Clippy 揭示共享伪终端夹具的 Linux 与 BSD 指针签名差异，修正该夹具后完整复跑通过。
+
+<a id="testing-rust-batch-93"></a>
+### 第 93 批 · Admin 安装与指南
+
+- [admin_install](../../../tests/acceptance/tests/admin_install.rs) 负责配置、数据库、Artisan、HTTP、Worker 和宿主生命周期。Playwright 负责真实浏览器操作，Rust 通过进程管道向脚本传递本轮夹具状态。Unix 交互建号与 [admin_password](../../../tests/acceptance/tests/admin_password.rs) 复用伪终端和操作员夹具。
+- 原 `installation/init_full_acceptance.py` 经前批迁移后只保留 Admin 使用的一次性口令辅助函数。本批由 [Rust 夹具](../../../tests/support/otp.rs) 接手这个调用，完整安装的 [install_full](../../../tests/acceptance/tests/install_full.rs) 保留既有六项验收入口。
+- `846aa4033` 隔离快照叠加本批运行时修复与测试，Rust 1.99.0、Windows x64 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_install -- --test-threads=1 --nocapture`。首轮有 6 项通过，另 6 项修正夹具或串行复跑后全部通过（2334.51 秒）。`browser_sync` 和 `bundled_ui` 保持原请求时限和浏览器断言。在 WSL 另执行仅 Unix 支持的交互建号，合计覆盖 `admin_install` 的 13 个 Cargo 用例。
+- WSL2 Ubuntu 24.04、Rust 1.99.0，先在同一守卫缓存编译 `admin,blog,forum` 宿主，再执行 Cargo 生成的 `admin_password`。6/6 通过（390.11 秒），包括 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的交互式密码操作、外部认证入口及两项数据库夹具拒绝用例。首次在同一缓存并行编译导致嵌套构建超过 300 秒，改为顺序预编译后通过，保留原时限。
+- 在同一 WSL 快照切换到仅启用 Admin 的宿主，`variants::create_admin` 通过（284.77 秒，包含应用编译）。原 `--create-admin` 对照用该宿主的独立制品通过同样的终端输入和 HTTP 流程（126.77 秒）。守卫随后回收冷增量会话约 10.11 GB，另清理已验证的临时制品副本，保留构建缓存、候选源码及验收日志。
+- 包含协作者独立浏览器验收的 `e3804d06b` 快照叠加本批测试，WSL2、Rust 1.99.0 在守卫下完成全仓 `--final-checks`。格式检查（70.01 秒）与 `cargo clippy --workspace --all-targets --locked -- -D warnings`（650.66 秒）均退出 0。
+- Windows、Rust 1.99.0 对独立清单启用 `admin-spa,admin-excel`，两个测试目标的锁定严格 Clippy 通过（17.80 秒）。
+- WSL2、Rust 1.99.0 在 `60c704b0c` 叠加第 93 批并移除五个旧入口的快照上，通过独立清单 `cargo fmt --all --check`（7.15 秒）、锁定全功能全目标严格 Clippy（77.15 秒）和 `cargo test --locked --all-features --no-run`（141.78 秒）。Cargo 产出 78 个可执行文件，包含 `admin_install` 和 `admin_password`。
+- 同一交付快照的根工作区守卫 `--final-checks` 通过，格式检查耗时 78.78 秒，严格 Clippy 耗时 527.42 秒。推送前主分支已快进至含协作者 CMS 变更的 `52e57b7b7`，复核了本批暂存范围。
+- Windows 以 `TEST_ADMIN_PREVIEW_PORT` 定向运行 `variants::bundled_ui`，请求打印出的后台入口获得 HTTP 200，页面引用实际 Admin 脚本。180 秒预览结束后继续撤权断言，测试退出 0（301.79 秒）。
+- 全仓品牌检查报告 20 处，已和 `60c704b0c` 逐行、逐次数对照，均为该基线已有内容。第 93 批的新测试和改动行通过本次核对。

@@ -59,7 +59,8 @@ impl Terminal {
                 &mut s,
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
-                &mut size,
+                // libc 在 Linux 使用只读指针，部分 BSD 使用可写指针。
+                &raw mut size,
             );
             assert_eq!(rc, 0, "{}", io::Error::last_os_error());
             (File::from_raw_fd(m), File::from_raw_fd(s))

@@ -204,3 +204,7 @@ required-features = ["delivery"]
 [[test]]
 name = "wallet_cli"
 path = "../../vendor/openrust-evm-wallet-vanity/tests/acceptance/cli.rs"
+
+[[test]]
+name = "admin_install"
+required-features = ["admin-spa", "admin-excel"]
