@@ -7,6 +7,8 @@ pub mod fixture;
 mod host;
 #[path = "../../support/live_http.rs"]
 pub mod http;
+#[path = "admin/independent.rs"]
+mod independent;
 #[path = "admin/modes.rs"]
 pub mod modes;
 #[path = "../../support/docker_service.rs"]

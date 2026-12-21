@@ -1564,6 +1564,14 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 使用同一用户模型的专用服务账号，并通过宿主管理令牌的签发、有效期和撤销。会话登录、账号管理和后台队列批次不在此入口开放。异步批次使用会话入口提交，避免令牌失效后任务继续以账号权限执行。
 
+### 搭建独立编辑页 {#independent-editor}
+
+启用博客和论坛后，可以在纯 API 模式下使用自己的编辑页。用会话契约生成客户端，先请求 `GET /session`。宿主接管登录时遵循返回的登录地址。使用密码登录时，让浏览器保留同源 Cookie。登录成功后读取新的 CSRF 令牌，每次写入时发送。同源浏览器可以通过来源信息完成 [CSRF 校验](../the-basics/csrf.md)，没有可信来源信息的客户端必须提交令牌。
+
+用作者会话请求 `GET /me` 和 `GET /menus`。有 `blog-articles` 菜单和 `blog.article.create` 权限时显示文章编辑器，有 `forum-topics` 菜单和 `forum.topic.create` 权限时显示主题编辑器。向相应资源提交 `title` 和 `content`，讨论主题还需传 `kind: "discussion"`。按返回的 ID 读取已保存的草稿。两种编辑器都无需加载内置后台资源和界面 Schema。
+
+遇到 422 时展示字段错误并保留输入。作者失去权限后停止提交，重新核对会话和权限再开放操作。用 `POST /logout` 退出。其他管理员在自己的资源列表中无法读取该作者的草稿。
+
 ### 比较两个版本的接口契约 {#openapi-diff}
 
 在两个版本中使用相同的资源、前缀、登录方式和功能开关。分别用 `./artisan admin:openapi` 将输出保存为 `before/browser.json` 和 `after/browser.json`。已开放个人令牌时，再用 `--bearer` 分别导出 `token.json`。只在两次导出都成功后比较同一认证方式的文件。

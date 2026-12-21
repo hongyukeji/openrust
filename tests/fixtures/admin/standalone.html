@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>编辑工作台</title>
+<style>
+  body { max-width: 36rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; color: #173039; background: #f6f9f8 }
+  label, input, textarea, select { display: block; width: 100%; box-sizing: border-box }
+  label, output { margin: 1rem 0 }
+  input, select, textarea, button { font: inherit; padding: .5rem .75rem; border: 1px solid #a1b5ba; border-radius: .4rem }
+  button { background: #016458; color: white; cursor: pointer }
+  output { display: block; overflow-wrap: anywhere }
+</style>
+<h1>编辑工作台</h1>
+<form id="login" hidden>
+    <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
+    <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+    <button>登录</button>
+</form>
+<form id="editor" hidden>
+    <label>栏目<select name="section"></select></label>
+    <label>标题<input name="title"></label>
+    <label>正文<textarea name="content" rows="4"></textarea></label>
+    <button>保存草稿</button>
+    <button type="button" id="logout">退出</button>
+</form>
+<output role="status"></output>
+<script type="importmap">{"imports":{"openapi-fetch":"./fetch.js"}}</script>
+<script type="module" src="./editor.js"></script>
+</html>

@@ -1583,6 +1583,14 @@ Run `./artisan admin:openapi --bearer > admin-token.json` to export only opted-i
 
 Use a dedicated service account backed by the same user model. Manage token issuance, expiry and revocation in the host. Session login, account administration and queued batches are excluded from this endpoint. Submit queued batches through the session API so jobs cannot outlive token restrictions by running as the account alone.
 
+### Build an independent editor {#independent-editor}
+
+With Blog and Forum enabled, you can host a separate editor without installing the Admin UI. Use the session contract to generate the client. Start with `GET /session`. For a site that handles login itself, follow the supplied login URL. For password login, let the browser retain the same-origin cookie. Read the new CSRF token after authentication and send it with each write. A same-origin browser may pass the [CSRF check](../the-basics/csrf.md) through Fetch Metadata. Clients without a trusted origin signal must provide the token.
+
+Load `GET /me` and `GET /menus` for the signed-in author. Show the article editor for `blog-articles` with `blog.article.create`, and the topic editor for `forum-topics` with `forum.topic.create`. Submit `title` and `content` to the corresponding collection. For a discussion, include `kind: "discussion"`. Read the saved draft through the ID returned by the API. Neither editor needs the built-in page assets or UI schema.
+
+On 422, display the field errors and keep the input. If the author loses access, stop submitting and refresh the session and permissions before offering another action. Use `POST /logout` to sign out. A different administrator cannot read the author's drafts through their own resource lists.
+
 ### Compare API contracts across versions {#openapi-diff}
 
 Use the same resources, prefix, login mode and features in both builds. Save the output of `./artisan admin:openapi` as `before/browser.json` and `after/browser.json`, respectively. If you expose resources to personal tokens, also export `token.json` in each directory with `--bearer`. Compare files for the same authentication mode only after both exports succeed.

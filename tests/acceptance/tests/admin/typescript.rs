@@ -16,6 +16,39 @@ impl Drop for Generated {
     }
 }
 pub fn verify(client: &Path, port: u16, spec: &[u8], consumer: &str, args: &[&str]) {
+    with_schema(client, spec, |dir, tools| {
+        fs::write(
+            dir.join("session.mts"),
+            include_str!("../../../fixtures/admin/session.mts").replace("18754", &port.to_string()),
+        )
+        .unwrap();
+        fs::write(dir.join("consumer.mts"), consumer).unwrap();
+        let node = || {
+            let mut cmd = Command::new("node");
+            cmd.current_dir(dir);
+            cmd
+        };
+        assert!(
+            run(
+                node().arg(tools.join("typescript/bin/tsc")).args([
+                    "--strict",
+                    "--noEmit",
+                    "--allowImportingTsExtensions",
+                    "--module",
+                    "nodenext",
+                    "--target",
+                    "es2022",
+                    "consumer.mts"
+                ]),
+                90
+            )
+            .success()
+        );
+        assert!(run(node().arg("consumer.mts").args(args), 90).success());
+    });
+}
+
+pub fn with_schema(client: &Path, spec: &[u8], consume: impl FnOnce(&Path, &Path)) {
     let client = client.canonicalize().unwrap();
     assert!(
         client.starts_with(
@@ -31,12 +64,6 @@ pub fn verify(client: &Path, port: u16, spec: &[u8], consumer: &str, args: &[&st
     fs::create_dir(&dir).unwrap();
     let _generated = Generated(dir.clone());
     fs::write(dir.join("admin.json"), spec).unwrap();
-    fs::write(
-        dir.join("session.mts"),
-        include_str!("../../../fixtures/admin/session.mts").replace("18754", &port.to_string()),
-    )
-    .unwrap();
-    fs::write(dir.join("consumer.mts"), consumer).unwrap();
     let tools = client.join("node_modules");
     let node = || {
         let mut cmd = Command::new("node");
@@ -52,21 +79,5 @@ pub fn verify(client: &Path, port: u16, spec: &[u8], consumer: &str, args: &[&st
         )
         .success()
     );
-    assert!(
-        run(
-            node().arg(tools.join("typescript/bin/tsc")).args([
-                "--strict",
-                "--noEmit",
-                "--allowImportingTsExtensions",
-                "--module",
-                "nodenext",
-                "--target",
-                "es2022",
-                "consumer.mts"
-            ]),
-            90
-        )
-        .success()
-    );
-    assert!(run(node().arg("consumer.mts").args(args), 90).success());
+    consume(&dir, &tools);
 }

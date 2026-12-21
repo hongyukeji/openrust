@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 独立编辑页跨进程联调 {#independent-editor}
+
+ADM-API5.05。macOS ARM，`76fecda3b` 加本批。对照 [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) 与浏览器 [import map](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap)，沿用独立工具目录的 openapi-typescript 7.13.0、openapi-fetch 0.17.0 和 TypeScript 5.9.3。纯 API 宿主启动两个进程，浏览器加载自行编译的模块，未引入新的应用依赖。入口见[测试说明](../../../tests/README.md#admin-关系编辑器与外部客户端)。
+
+- `admin-forum-final`，`target/tmp/admin-relations/host143`。用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_relations -- independent::browser --exact --test-threads=1 --nocapture`。为控制临时占用，先用 `--no-run --message-format json` 构建并保留此测试制品，预热应用库后在守卫执行测试二进制。应用在隔离副本按体积优化，保留断言，执行 `cargo build --locked --bin main --no-default-features --features blog,forum`，不启用内置 UI。
+- SQLite、MySQL、PostgreSQL 各创建独立站点，包发现并重跑迁移，确认 /admin 及内置 JS 均 404。由第二个账号担任编辑，站长授予两种资源的查看和创建权。用 `admin:openapi` 输出生成类型，严格编译，宿主公共目录提供页面、脚本和依赖。Chromium 390 宽登录，读回本人权限和两项菜单。空标题 422，展示具体错误并保留正文，文章创建 201 并读回。退出 204，原会话读取本人 401。1280 宽重登后创建论坛主题 201，读回正文。未加载内置界面资源或请求界面 Schema。
+- 另一进程分别以作者和站长读取列表，各仅返回本人记录。站长按作者记录 ID 查询 404。移除作者角色后旧页面提交 403，页面移除菜单、隐藏并清空输入。两表中作者各一条，内容未被覆盖。初次漏引入 Session，`prepare281.log` 101。修正后首次把站长的个人列表当成作者列表，`live281b.log` 101。改为两种身份各自核验后 `live281c.log` 0。
+- 附加无令牌测试在浏览器同源写入 201，与测试假定的 403 不同（`live281d.log` 101）。对照 `PreventRequestForgery::allowed_without_token` 与 [CSRF 约定](../../../docs/zh-Hans/the-basics/csrf.md)，保持原防护。用同会话、缺少来源信息与令牌的请求验证 403 和 `X-CSRF-Error: token-mismatch`。同源无令牌传空标题进入业务校验 422，正常表单请求逐个核对令牌。最终 `prepare281c.log`、`build281b.log`、`live281e.log` 退出 0，三库各 1/1。
+- 共用类型生成入口再跑同一验收包 `--features admin-spa,admin-client --test admin_roles -- --test-threads=1 --nocapture`，5/5 退出 0，含两项夹具保护。三库各验通知、审计、字典、组织、设置、角色和成员客户端，见 `roles281.log`。与前批[关联互读](#typed-morph)、[媒体](#typed-media)、[后台任务](#typed-jobs)和[设置](#settings-contract)共同构成独立客户端证据。未覆盖所有第三方前端、真实移动设备、跨站部署或 R7 发布矩阵。
+- 恢复仓库 Cargo 配置后，嵌套格式及 27 目标严格 Clippy、根 `--final-checks`、`admin-modules-docs` 三语内容、站点构建及浏览器检查退出 0，`nested-merged281.log`、`strict281.log`、`docs281.log`。保留大分块提示，根与 /docs/ 各 7263 个锚点和 390/1440 两种宽度下三语 5 章通过。
+
 ## 2026-12-21 R6 会话与令牌契约变更比对 {#contract-diff}
 
 ADM-API5.04。macOS ARM，`64885e656` 加本批回归，隔离目录 `target/tmp/admin-relations/host143`，日志在上级目录，工作流 `admin-forum-final`、`admin-modules-docs`。沿用 Admin 的 `admin:openapi` 导出与既有 Sanctum 消费者。固定上游不承担本仓 Admin 业务契约。使用 [oasdiff 1.46.0](https://github.com/oasdiff/oasdiff/releases/tag/v1.46.0) 的[破坏性变更检查](https://www.oasdiff.com/docs/commands/breaking)和完整差异，未引入应用依赖。macOS 归档 SHA-256 为 `a3e21a4d715f4b53ab2cef7cc5c8ec3da5916eefb60c318bf34a829ec0ab05ec`。
@@ -2850,7 +2861,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-API5.02 | 批次与失败任务 | 功能通过 | [`1491a8665` 实测](#typed-jobs) |
 | ADM-API5.03 | Cookie与令牌分离 | 功能通过 | [`16fdfd568` 实测](#settings-contract) |
 | ADM-API5.04 | 规范变更比对 | 功能通过 | [`64885e656` 实测](#contract-diff) |
-| ADM-API5.05 | 独立前端完整联调 | 待验 | 待核对实现和运行证据。 |
+| ADM-API5.05 | 独立前端完整联调 | 功能通过 | [`76fecda3b` 实测](#independent-editor) |
 
 ### [API6 API.06 前台边界](../plans/admin.md#adm-api6-01)
 

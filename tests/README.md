@@ -550,6 +550,12 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 设置 `ADMIN_PLAYWRIGHT_TEST` 与 `ADMIN_CLIENT_DIR`，使用 Chromium、TypeScript、openapi-typescript 和三库夹具。运行 `./scripts/check --workflow admin-relations --source target/tmp/admin-relations/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_relations -- --test-threads=1 --nocapture`。按需追加单个用例名。标准表单、联动必填、条件摘要与独立客户端分别验收。最后一组从纯 API 进程导出 OpenAPI，生成 Blog、Forum 和 CMS 客户端后跨进程读写，浏览器回读结果。
 
+独立浏览器使用同一目标的 `independent::browser`。将 `ADMIN_CLIENT_DIR` 指向上文的独立工具目录，`ADMIN_PLAYWRIGHT_MODULE` 指向已装 Chromium 的 Playwright 模块绝对路径。纯 API 进程使用 `blog,forum`，从 `admin:openapi` 生成类型，在临时站点的公共目录加载 `tests/fixtures/admin/standalone.{html,mts}` 编译结果。检查作者在两种宽度的登录、菜单、校验、写入和退出，另一进程读回、核对作者范围并撤权。SQLite、MySQL、PostgreSQL 复用同一份制品。
+
+```sh
+./scripts/check --workflow admin-relations --source target/tmp/admin-relations/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_relations -- independent::browser --exact --nocapture
+```
+
 ## Admin 独立宿主升级
 
 在保留 Git 历史的仓库中，通过 `./scripts/check --workflow admin-upgrade --source target/tmp/admin-upgrade/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_upgrade -- --nocapture` 验证从历史页面和模块宿主升级到当前提交。可通过 `ADMIN_UPGRADE_TARGET` 指定其他已提交的目标版本。需要 Git 和 tar。只在临时目录替换依赖，沿用应用源码、SQLite、文件会话和公开组件。

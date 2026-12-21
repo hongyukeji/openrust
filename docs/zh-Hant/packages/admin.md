@@ -1564,6 +1564,14 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 使用相同使用者模型的專用服務帳號，透過宿主管理權杖的簽發、有效期與撤銷。此入口不開放工作階段登入、帳號管理與背景佇列批次。非同步批次使用工作階段入口提交，避免權杖失效後任務繼續以帳號權限執行。
 
+### 建立獨立編輯頁 {#independent-editor}
+
+啟用部落格和論壇後，可以在純 API 模式下使用自己的編輯頁。用工作階段契約產生用戶端，先請求 `GET /session`。宿主接管登入時遵循傳回的登入位址。使用密碼登入時，讓瀏覽器保留同源 Cookie。登入成功後讀取新的 CSRF 權杖，每次寫入時傳送。同源瀏覽器可以透過來源資訊完成 [CSRF 驗證](../the-basics/csrf.md)，沒有可信來源資訊的用戶端必須提交權杖。
+
+用作者工作階段請求 `GET /me` 和 `GET /menus`。有 `blog-articles` 選單和 `blog.article.create` 權限時顯示文章編輯器，有 `forum-topics` 選單和 `forum.topic.create` 權限時顯示主題編輯器。向對應資源提交 `title` 和 `content`，討論主題還需傳入 `kind: "discussion"`。依傳回的 ID 讀取已儲存的草稿。兩種編輯器都無需載入內建後台資源和介面 Schema。
+
+遇到 422 時顯示欄位錯誤並保留輸入。作者失去權限後停止提交，重新核對工作階段和權限再開放操作。用 `POST /logout` 登出。其他管理員在自己的資源清單中無法讀取該作者的草稿。
+
 ### 比較兩個版本的介面契約 {#openapi-diff}
 
 在兩個版本中使用相同的資源、前綴、登入方式和功能開關。分別用 `./artisan admin:openapi` 將輸出儲存為 `before/browser.json` 與 `after/browser.json`。已開放個人權杖時，再用 `--bearer` 分別匯出 `token.json`。兩次匯出都成功後才比較相同驗證方式的檔案。
