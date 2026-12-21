@@ -117,7 +117,9 @@
       "extension": "The custom value is invalid or its field type is disabled.",
       "language_fixed": "The language and source cannot change after creation.",
       "language_required": "Select a translation language.",
-      "language_source": "Choose an original in another language with the same model and page type. Each language can only appear once."
+      "language_source": "Choose an original in another language with the same model and page type. Each language can only appear once.",
+      "block": "Check the block type, input and publication status of the referenced entry.",
+      "page_only": "Only pages support blocks, up to 100 per page."
     },
     "actions": {
       "restore": {
@@ -161,6 +163,13 @@
     "catalog": {
       "product": "Public specifications and images",
       "case": "Linked product"
+    },
+    "page_blocks": {
+      "label": "Page blocks",
+      "fields": {
+        "block_kind": "Block type",
+        "block_input": "Text, entry ID or extension input"
+      }
     }
   },
   "reviews": {

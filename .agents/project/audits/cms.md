@@ -33,7 +33,7 @@
 | CMS-04.01 | 关于我们 | 功能通过 | [前台实测](#site)独立单页、草稿隔离、重复路径及三库并发创建。 |
 | CMS-04.02 | 联系方式 | 功能通过 | [联系方式](#contact)核对草稿与审核预览、公开页面、输入拒绝与隐私。 |
 | CMS-04.03 | 服务协议 | 功能通过 | [前台实测](#site)服务协议三次发布，越权及过期写拒绝，历史内容与恢复结果回读。 |
-| CMS-05.01 | 可复用区块 | 待验 | 拒未知块、循环引用和超限嵌套，需补正常与失败实测。 |
+| CMS-05.01 | 可复用区块 | 功能通过 | [同一图文来源复用与撤稿](#blocks)。 |
 | CMS-05.02 | 拖拽排序 | 待验 | 取消不写入，旧版重排冲突，需补正常与失败实测。 |
 | CMS-05.03 | 页面预览 | 待验 | 拒过期或越权预览地址，访客缓存无草稿，需补正常与失败实测。 |
 | CMS-06.01 | 多级导航 | 功能通过 | [导航实测](#navigation)核对三层移动、排序、旧版本冲突、越权、循环和地址白名单。 |
@@ -63,7 +63,7 @@
 | CMS-13.01 | API 内容输出 | 功能通过 | [筛选、分页、公开字段与关闭行为](#languages)。 |
 | CMS-13.02 | 前后端分离 | 功能通过 | [跨站只读消费者和撤稿后恢复](#languages)。 |
 | CMS-14.01 | 自定义字段 | 功能通过 | [宿主字段、投影和原值保护](#field-types)。 |
-| CMS-14.02 | 区块 | 待验 | 非法输出被拒，停用不泄露原始配置，需补正常与失败实测。 |
+| CMS-14.02 | 区块 | 功能通过 | [外部区块的注册、审核、渲染和停用](#blocks)。 |
 | CMS-14.03 | 事件 | 功能通过 | [修订事件及双 Worker 幂等恢复](#field-types)。 |
 | CMS-14.04 | 钩子 | 功能通过 | [有序规范化、复验和事务回滚](#field-types)。 |
 | CMS-14.05 | 扩展接口 | 功能通过 | [应用级登记、替换、移除及恢复](#field-types)。 |
@@ -247,3 +247,15 @@ macOS ARM64，在 `7dd97dd1e` 加本批源码的隔离目录执行，日志在 `
 - `cargo test --locked -p module-cms --test sections -- --test-threads=1 --nocapture` 24 项通过，2 项浏览器另跑。指定 `ADMIN_PLAYWRIGHT_MODULE` 后用 `-- --ignored --test-threads=1 --nocapture` 执行 2 项均通过。MySQL 8.4.13 和 PostgreSQL 18.7 各按[网址夹具](#seo)运行四个独立新库，精确选择 `urls::canonical_addresses_follow_approved_snapshots_and_never_redirect_through_an_alias`、`locales::languages_share_only_their_approved_alternatives`、`headless::feed_exposes_only_published_fields_and_applies_all_filters_before_paging` 和 `headless::cross_origin_standalone_reader --ignored`。最终 `cms284l*.log` 十轮均退出 0。使用模块真实内核和 Artisan，未重编完整宿主，未验真机、真实外站、公开区块和多副本限流。
 - 中间失败 `cms284b/d/e/f/g/h/j.log` 退出 101。修复查询构建器可变借用、将框架空参数包映射为空筛选、使用 `content_locale` 避免界面语言中间件先处理 `locale`、纠正分页测试夹具的列名及测试时钟类型。初轮三库后加强到期调度验证，以上述最终日志为准。
 - 两次文档路径 `/` 和 `/docs/` 的三语导航、模块页与 390/1440 像素检查通过，分别检查 7,275 条章节链接。内容检查、站点构建与浏览器脚本 `docs284.log` 退出 0，仍有大分块提示。迁移文件单独 rustfmt、嵌套格式与 27 个验收目标严格 Clippy，根工作区 `--final-checks` 及 `cargo check --locked -p module-cms --no-default-features` 退出 0，见 `cms284l.log`、`nested-merged284.log`、`strict284.log`、`regfinal284.log`。
+
+## 2026-12-21 可复用图文和扩展区块 {#blocks}
+
+基线 `52e57b7b7` 加本批差异。macOS，隔离源码 `target/tmp/admin-relations/host143`，守卫工作流 `admin-forum-final`，同目录上一级留日志。CMS 增加 `030022_create_cms_page_blocks`，现 23 个迁移、10 张表，主子表按 `entry_id, position` 唯一。见[契约及调研](../plans/cms.md#blocks)。
+
+- CMS-05.01。作者在两个单页引用同一已发布产品。未发布、跨作者、未知类型、自引用、跨页引用和 101 个子项均拒绝，错误定位到引用行，原内容未变。图库 URL 随来源修订 2 更新到 4，改稿期间两页仍展示旧文。撤下来源后 HTML 和公开 API 都移除卡片，其他区块保留。编辑接口重排保留行 ID，另一个用户访问 404，旧版本写入 409，恢复首版产生第 3 版草稿，未公开。这里验了图像链接，未额外下载图片字节。拖拽和完整页面预览仍待验。
+- CMS-14.02。SQLite 外部 Provider 只经公开接口注册 badge，重复和保留名失败，拒绝空结果和 HTML。编辑、审核详情、实际单页和 API 对照 `private-42` 与 `Gold tier`，同库第二应用不注册时隐藏该块，原应用仍显示。未验证任意第三方实现，标题和正文文本由 Blade 转义。
+- `cargo test --locked -p module-cms --test sections -- --test-threads=1 --nocapture` 28 项通过，2 项浏览器另跑。按[多语言验收](#languages)指定 Playwright 后 2 项通过（主题、跨站阅读）。按[网址夹具](#seo)在独占 MySQL 8.4.13 和 PostgreSQL 18.7 临时库逐个以 `--exact` 运行 `composition::shared_cards_only_follow_public_versions_and_cannot_nest`、`composition::block_ids_follow_reordering_and_recovery_revalidates_input`、`composition::one_to_a_hundred_cards_use_a_single_source_query`、`urls::canonical_addresses_follow_approved_snapshots_and_never_redirect_through_an_alias`。每个应用 Artisan migrate 连跑两次，末例回滚 5 步检查新表消失再重建。三库通过，见 `cms285c.log` 和 `cms285d*.log`，退出 0。真实请求通过 TestApp 内核，未验完整宿主安装及多副本。
+- 性能单项。每库 5 条产品图文和 10 张登记媒体，页面循环放置 1、100 个卡片。启用框架查询日志只采集页面 GET，检查每组输出顺序、转义和 2/200 个图片链接。三库两档均 2 次内容查询，页面合计 4 次，不随卡片数变动，满足 ≤3 次内容查询。HTML 分别 3,385、47,561 字节。未测图片传输、吞吐、并发及其他性能门槛。
+- 两次测试构建和首轮独立包检查触发 32 GB 停线，守卫退出 75，分别持锁释放 2,049,912,832、1,966,223,360 和 1,922,531,328 字节。最后一次见 `regfinal285.log.stop`，独立重跑见下。旧隔离快照的同内容文件经校验后使用独立的 APFS 克隆，保留源码。定向验证后持锁回收独占编译目录 1,935,949,824 字节，可用 33,275,768 KiB。未调整守卫。
+- 守卫 `--final-checks`、迁移文件 rustfmt、`cargo check --locked -p module-cms --no-default-features`、嵌套验收 crate 格式及 27 个验收目标严格 Clippy 退出 0，见 `strict285.log`、`regfinal285.log`、`nested-merged285.log`。三语内容、VitePress 构建和浏览器检查见 `docs285.log`，退出 0，保留大分块提示。根路径与 `/docs/` 各检查 7,278 条章节链接及 390/1440 像素下的五个模块页面。
+- 推送前快进至 `eb47cf6c7`。上游仅改验收源码与记录，CMS、宿主及其依赖与已验快照相同。同步隔离源码和嵌套清单，追加 `--test admin_install --test admin_password` 后嵌套格式和 29 个目标严格 Clippy 通过，见 `nested-merged285f.log`。本批未重新执行上游的安装测试。

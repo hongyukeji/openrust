@@ -117,7 +117,9 @@
       "extension": "自定义字段的值无效或字段类型未启用。",
       "language_fixed": "内容语言和原稿在创建后不可更改。",
       "language_required": "请选择译文语言。",
-      "language_source": "请选择同一模型和页面类型下有其他语言的原稿，每种语言只能有一份译文。"
+      "language_source": "请选择同一模型和页面类型下有其他语言的原稿，每种语言只能有一份译文。",
+      "block": "请检查区块类型、参数及引用内容的发布状态。",
+      "page_only": "只有单页可以添加区块，最多 100 个。"
     },
     "actions": {
       "restore": {
@@ -161,6 +163,13 @@
     "catalog": {
       "product": "公开规格和图片",
       "case": "关联产品"
+    },
+    "page_blocks": {
+      "label": "页面区块",
+      "fields": {
+        "block_kind": "区块类型",
+        "block_input": "文本、内容编号或扩展参数"
+      }
     }
   },
   "reviews": {

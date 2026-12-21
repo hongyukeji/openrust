@@ -117,7 +117,9 @@
       "extension": "自訂欄位的值無效或欄位類型未啟用。",
       "language_fixed": "建立後不能變更內容語言和原稿。",
       "language_required": "請選擇譯文語言。",
-      "language_source": "請選擇相同模型和頁面類型下使用其他語言的原稿，每種語言只能有一份譯文。"
+      "language_source": "請選擇相同模型和頁面類型下使用其他語言的原稿，每種語言只能有一份譯文。",
+      "block": "請檢查區塊類型、參數及引用內容的發佈狀態。",
+      "page_only": "只有單頁可以新增區塊，最多 100 個。"
     },
     "actions": {
       "restore": {
@@ -161,6 +163,13 @@
     "catalog": {
       "product": "公開規格與圖片",
       "case": "關聯產品"
+    },
+    "page_blocks": {
+      "label": "頁面區塊",
+      "fields": {
+        "block_kind": "區塊類型",
+        "block_input": "文字、內容編號或擴充參數"
+      }
     }
   },
   "reviews": {

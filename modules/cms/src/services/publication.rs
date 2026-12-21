@@ -98,6 +98,16 @@ pub(crate) async fn preview(actor: &Value, record: &Value) -> Result<Vec<Block>,
             });
         }
     }
+    for item in super::composition::public(&data, row.try_get::<i64>("editor_id")?, false).await? {
+        blocks.push(Block::Text {
+            title: item["title"]
+                .as_str()
+                .or_else(|| item["kind"].as_str())
+                .unwrap_or_default()
+                .to_owned(),
+            body: item["text"].as_str().unwrap_or_default().to_owned(),
+        });
+    }
     for (handle, value) in public_fields(&data, None) {
         blocks.push(Block::Text {
             title: handle,
@@ -149,6 +159,7 @@ pub(crate) async fn decide(
         projection(&snapshot)?;
         super::contact::projection(&snapshot)?;
         super::catalog::validate(&snapshot).await?;
+        super::composition::public(&snapshot, row.try_get::<i64>("editor_id")?, true).await?;
         super::urls::publish(row.try_get::<i64>("entry_id")?, &snapshot).await?;
         if !reviews::archive(row.try_get::<i64>("entry_id")?).await? {
             return Err(openrust::abort(409).into());
@@ -261,6 +272,11 @@ pub(crate) async fn detail(entry: i64) -> Result<Value, HttpError> {
     if snapshot["content_locale"].is_string() {
         data["locale"] = snapshot["content_locale"].clone();
         data["translations"] = json!(super::locales::alternatives(&snapshot, entry, false).await?);
+    }
+    let blocks =
+        super::composition::public(&snapshot, row.try_get::<i64>("editor_id")?, false).await?;
+    if !blocks.is_empty() {
+        data["blocks"] = json!(blocks);
     }
     data["id"] = json!(entry);
     data["revision"] = json!(row.try_get::<i64>("revision")?);

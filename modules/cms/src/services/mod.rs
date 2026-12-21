@@ -1,5 +1,6 @@
 pub(crate) mod assets;
 mod catalog;
+pub(crate) mod composition;
 mod contact;
 pub(crate) mod locales;
 pub(crate) mod models;

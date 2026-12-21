@@ -219,6 +219,48 @@ GET /api/v1/cms/entries?section=4&content_locale=zh-Hans&slug=release-cn&page=1
 <main>Host override {{ $title }}</main>
 ```
 
+## 在单页复用图文区块 {#blocks}
+
+运行 `./artisan module:migrate Cms --force` 后，在内容编辑器按展示顺序添加「页面区块」，或向 `POST /cms-entries` 提交以下内容。把模型编号换成自己的模型，把 `42` 换成自己已发布的非单页内容编号。每页最多 100 块，`heading` 最多 160 字符，`text` 最多 4,000 字符。
+
+```json
+{
+  "model_id": 3,
+  "page_slug": "highlights",
+  "title": "Highlights",
+  "content": "New releases",
+  "page_blocks": [
+    {"block_kind": "heading", "block_input": "Collection"},
+    {"block_kind": "feature", "block_input": "42"},
+    {"block_kind": "text", "block_input": "Available this week"}
+  ]
+}
+```
+
+审核发布后，打开 `/cms/pages/highlights`。多个页面可复用同一个 `feature`。卡片显示来源当前公开版本的标题、正文前 320 个字符和最多两张图库图片。保存来源草稿不会改变卡片。重新发布后卡片随之更新，撤稿或到期后自动隐藏。单页不能引用其他单页或自己。错误的引用会阻止保存或发布。启用[公开 API](#reader) 后，详情的 `data.blocks` 只包含可展示的区块，没有可用区块时省略该字段。
+
+要增加一种区块，在宿主 Provider 的 `boot` 方法登记。下面的示例只接受一个内部编号，公开页面显示等级。
+
+```rust
+fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+    Box::pin(async move {
+        use module_cms::extensions::{BlockType, Registry};
+
+        struct Badge;
+        impl BlockType for Badge {
+            fn project(&self, input: &str) -> Option<String> {
+                (input == "private-42").then(|| "Gold tier".to_owned())
+            }
+        }
+
+        app.make::<Registry>().await?.register_block("badge", Badge)?;
+        Ok(())
+    })
+}
+```
+
+使用 `{"block_kind":"badge","block_input":"private-42"}`。类型命名遵循[自定义字段](#custom-fields)的标识规则，保留 `heading`、`text`、`feature`。覆盖已有登记用 `replace_block`。在保存事务中调用 `project`，请避免外部副作用。返回 `None`、空白、含尖括号或控制字符的字符串、超过 4,000 字符的结果都会使保存失败。公开端只读取审核通过的摘要，按纯文本呈现。撤销登记并重编、重启后，该类型在公开端隐藏，草稿参数仍保留。
+
 ## 切换网站主题 {#themes}
 
 完成模块迁移并[启用公开网页](#site)后，在「网站主题」中选择「切换主题」。刊物主题使用单栏新闻列表，工作室主题使用响应式网格。切换也会更新单页和新闻详情。

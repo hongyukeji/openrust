@@ -147,16 +147,19 @@ async fn canonical_addresses_follow_approved_snapshots_and_never_redirect_throug
         .connection(None)
         .unwrap();
     let mut schema = db.get_schema_builder();
+    assert!(schema.has_table("cms_page_blocks").await.unwrap());
     assert!(schema.has_table("cms_entry_paths").await.unwrap());
-    app.artisan(["migrate:rollback", "--step=4", "--force"])
+    app.artisan(["migrate:rollback", "--step=5", "--force"])
         .await
         .assert_successful();
+    assert!(!schema.has_table("cms_page_blocks").await.unwrap());
     assert!(!schema.has_table("cms_entry_paths").await.unwrap());
     assert!(!schema.has_column("cms_entries", "url_slug").await.unwrap());
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
     assert!(sitemap(&mut app, "/cms/sitemap.xml").await.is_empty());
+    assert!(schema.has_table("cms_page_blocks").await.unwrap());
     assert!(schema.has_table("cms_entry_paths").await.unwrap());
     assert!(schema.has_column("cms_entries", "url_slug").await.unwrap());
     app.get(&default).await.unwrap().assert_status(404);

@@ -118,19 +118,36 @@ impl Resource for Entries {
         RelationSelect::media("download_ids", "审核后公开下载", MediaKind::File, 8),
         RelationSelect::media("gallery_ids", "产品图库", MediaKind::Image, 8),
     ];
-    const HAS_MANY: &'static [HasMany] = &[HasMany {
-        name: "attributes",
-        label: "字段值",
-        table: "cms_entry_values",
-        foreign_key: "entry_id",
-        position: "position",
-        morph: None,
-        max: 100,
-        fields: &[
-            Field::new("handle", "字段标识").writable("required|string|max:48"),
-            Field::new("field_value", "值").writable("required|string|max:4000"),
-        ],
-    }];
+    const HAS_MANY: &'static [HasMany] = &[
+        HasMany {
+            name: "attributes",
+            label: "字段值",
+            table: "cms_entry_values",
+            foreign_key: "entry_id",
+            position: "position",
+            morph: None,
+            max: 100,
+            fields: &[
+                Field::new("handle", "字段标识").writable("required|string|max:48"),
+                Field::new("field_value", "值").writable("required|string|max:4000"),
+            ],
+        },
+        HasMany {
+            name: "page_blocks",
+            label: "页面区块",
+            table: "cms_page_blocks",
+            foreign_key: "entry_id",
+            position: "position",
+            morph: None,
+            max: 100,
+            fields: &[
+                Field::new("block_kind", "区块类型").writable("required|string|max:32"),
+                Field::new("block_input", "文本、内容编号或扩展参数")
+                    .kind(FieldType::Textarea)
+                    .writable("required|string|max:4000"),
+            ],
+        },
+    ];
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
         Ok(repositories::entries::owned(
             actor.as_i64().ok_or_else(|| openrust::abort(403))?,

@@ -219,6 +219,48 @@ GET /api/v1/cms/entries?section=4&content_locale=zh-Hans&slug=release-cn&page=1
 <main>Host override {{ $title }}</main>
 ```
 
+## 在單頁重用圖文區塊 {#blocks}
+
+執行 `./artisan module:migrate Cms --force` 後，在內容編輯器依顯示順序新增「頁面區塊」，或向 `POST /cms-entries` 提交以下內容。請換成自己的模型編號，並將 `42` 改為自己已發佈的非單頁內容編號。每頁最多 100 個區塊，`heading` 最多 160 個字元，`text` 最多 4,000 個字元。
+
+```json
+{
+  "model_id": 3,
+  "page_slug": "highlights",
+  "title": "Highlights",
+  "content": "New releases",
+  "page_blocks": [
+    {"block_kind": "heading", "block_input": "Collection"},
+    {"block_kind": "feature", "block_input": "42"},
+    {"block_kind": "text", "block_input": "Available this week"}
+  ]
+}
+```
+
+審核發佈後，開啟 `/cms/pages/highlights`。多個頁面可重用同一個 `feature`。卡片顯示來源目前公開版本的標題、內文前 320 個字元和最多兩張圖庫圖片。儲存來源草稿不會改變卡片。重新發佈後卡片隨之更新，撤稿或到期後自動隱藏。單頁不能引用其他單頁或自己。錯誤的引用會阻止儲存或發佈。啟用[公開 API](#reader) 後，詳情的 `data.blocks` 只包含可顯示的區塊，沒有可用區塊時省略該欄位。
+
+若要新增區塊類型，請在宿主 Provider 的 `boot` 方法註冊。以下範例只接受一個內部編號，公開頁面顯示等級。
+
+```rust
+fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+    Box::pin(async move {
+        use module_cms::extensions::{BlockType, Registry};
+
+        struct Badge;
+        impl BlockType for Badge {
+            fn project(&self, input: &str) -> Option<String> {
+                (input == "private-42").then(|| "Gold tier".to_owned())
+            }
+        }
+
+        app.make::<Registry>().await?.register_block("badge", Badge)?;
+        Ok(())
+    })
+}
+```
+
+使用 `{"block_kind":"badge","block_input":"private-42"}`。類型命名遵循[自訂欄位](#custom-fields)的識別碼規則，保留 `heading`、`text`、`feature`。覆寫現有註冊請用 `replace_block`。儲存交易中會呼叫 `project`，請避免外部副作用。傳回 `None`、空白、包含角括號或控制字元的字串、超過 4,000 個字元的結果都會使儲存失敗。公開端只讀取審核通過的摘要，以純文字呈現。移除註冊並重新編譯、啟動後，該類型在公開端隱藏，草稿參數仍保留。
+
 ## 切換網站主題 {#themes}
 
 完成模組遷移並[啟用公開網頁](#site)後，在「網站主題」中選擇「切換主題」。刊物主題使用單欄新聞清單，工作室主題使用響應式網格。切換也會更新單頁和新聞詳情。

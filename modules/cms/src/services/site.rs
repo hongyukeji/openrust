@@ -87,6 +87,9 @@ async fn detail(row: Option<Row>) -> Result<Value, HttpError> {
     let snapshot = super::publication::parse(&row)?;
     let mut data = super::publication::projection(&snapshot)?;
     let entry = row.try_get::<i64>("entry_id")?;
+    data["page_blocks"] = json!(
+        super::composition::public(&snapshot, row.try_get::<i64>("editor_id")?, false).await?
+    );
     data["alternatives"] = json!(super::locales::alternatives(&snapshot, entry, true).await?);
     for field in [
         "content_locale",

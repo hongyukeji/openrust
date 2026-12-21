@@ -1,4 +1,6 @@
 //! 每个应用各有一份 CMS 扩展注册表。宿主在 Provider 的 boot 阶段登记实现。
+mod blocks;
+pub use blocks::BlockType;
 mod hooks;
 pub use hooks::{Draft, DraftField, DraftHook};
 use std::{
@@ -29,7 +31,7 @@ impl fmt::Display for RegistrationError {
         match self {
             Self::Invalid(key) => write!(f, "CMS 扩展标识无效：{key}"),
             Self::Duplicate(key) => write!(f, "CMS 扩展已登记：{key}"),
-            Self::Missing(key) => write!(f, "CMS 字段类型尚未登记：{key}"),
+            Self::Missing(key) => write!(f, "CMS 扩展尚未登记：{key}"),
         }
     }
 }
@@ -37,6 +39,7 @@ impl Error for RegistrationError {}
 
 #[derive(Default)]
 pub struct Registry {
+    blocks: RwLock<BTreeMap<String, Arc<dyn BlockType>>>,
     hooks: RwLock<Vec<hooks::Registered>>,
     fields: RwLock<BTreeMap<String, Arc<dyn FieldType>>>,
 }

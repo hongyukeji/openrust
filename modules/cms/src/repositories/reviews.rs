@@ -85,14 +85,14 @@ pub(super) fn current(query: Builder<'static>) -> Builder<'static> {
 
 pub(crate) async fn visible(entry: i64) -> DatabaseResult<Option<Row>> {
     current(published(entry)?)
-        .select(["revision", "snapshot", "reviewed_at"])
+        .select(["editor_id", "revision", "snapshot", "reviewed_at"])
         .first_row()
         .await
 }
 pub(crate) async fn snapshot(actor: i64, id: i64) -> DatabaseResult<Option<Row>> {
     assigned(actor)?
         .r#where("id", "=", id)
-        .select(["snapshot"])
+        .select(["snapshot", "editor_id"])
         .first_row()
         .await
 }

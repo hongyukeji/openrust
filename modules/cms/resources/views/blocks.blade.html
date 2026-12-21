@@ -1,0 +1,15 @@
+@foreach ($page_blocks as $block)
+    @if ($block['kind'] === 'heading')
+        <h2>{{ $block['text'] }}</h2>
+    @elseif ($block['kind'] === 'feature')
+        <article>
+            @foreach ($block['images'] as $image)
+                <img loading="lazy" alt="{{ $block['title'] }}" style="max-width:100%;height:auto" src="{{ request()->getBaseUrl() }}{{ route('cms.gallery', ['entry' => $block['entry'], 'revision' => $block['revision'], 'file' => $image], false) }}">
+            @endforeach
+            <h2><a href="{{ request()->getBaseUrl() }}{{ route('cms.article', ['entry' => $block['entry']], false) }}">{{ $block['title'] }}</a></h2>
+            <p>{{ $block['text'] }}</p>
+        </article>
+    @else
+        <p class="copy">{{ $block['text'] }}</p>
+    @endif
+@endforeach

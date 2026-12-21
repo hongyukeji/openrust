@@ -16,7 +16,7 @@ impl FieldType for Code {
         self.0.then(|| format!("****{}", &text[4..]))
     }
 }
-struct PublicApi(Option<std::path::PathBuf>);
+pub(super) struct PublicApi(pub(super) Option<std::path::PathBuf>);
 impl ServiceProvider for PublicApi {
     fn config(
         &self,

@@ -94,7 +94,14 @@ pub(crate) async fn capture(change: &Change, restored_from: Option<i64>) -> Resu
     let revision = draft.try_get::<i64>("revision")?;
     let title = draft.try_get::<String>("title")?;
     let content = draft.try_get::<String>("content")?;
+    let blocks = super::composition::snapshot(
+        change.id,
+        owner,
+        draft.try_get::<Option<String>>("page_slug")?.is_some(),
+    )
+    .await?;
     let snapshot = json!({
+        "page_blocks":blocks,
         "downloads":downloads,"gallery":gallery,
         "page_layout":layout,
         "page_slug":draft.try_get::<Option<String>>("page_slug")?,
@@ -223,6 +230,7 @@ pub(crate) async fn restore(actor: &Value, id: i64, values: &Value) -> Result<Va
             .ok_or_else(|| openrust::abort(409))?
             .take();
     }
+    update["page_blocks"] = super::composition::restore(&saved);
     update["download_ids"] = json!(
         super::assets::Asset::Download
             .files(&saved)?

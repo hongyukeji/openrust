@@ -219,6 +219,48 @@ Pages show only published revisions and escape body text. Override a single view
 <main>Host override {{ $title }}</main>
 ```
 
+## Reuse content cards across pages {#blocks}
+
+Run `./artisan module:migrate Cms --force`. Add page blocks in display order in the editor or send the following body to `POST /cms-entries`. Replace the model ID and use the ID of a published article you own in place of `42`. A page accepts up to 100 blocks. A `heading` accepts up to 160 characters and `text` up to 4,000.
+
+```json
+{
+  "model_id": 3,
+  "page_slug": "highlights",
+  "title": "Highlights",
+  "content": "New releases",
+  "page_blocks": [
+    {"block_kind": "heading", "block_input": "Collection"},
+    {"block_kind": "feature", "block_input": "42"},
+    {"block_kind": "text", "block_input": "Available this week"}
+  ]
+}
+```
+
+After review and publication, visit `/cms/pages/highlights`. Use the same `feature` on several pages. Each card reads the current public title, the first 320 characters of the article and up to two gallery images. Draft edits leave the card unchanged. Republishing updates it. Withdrawal or expiry hides it. Pages cannot reference themselves or other pages. Invalid references prevent saving or publishing. With the [public API](#reader) enabled, entry details include `data.blocks` only when there are visible blocks.
+
+Register a block type in the host provider’s `boot` method. This example accepts a single internal identifier and shows a membership tier to visitors.
+
+```rust
+fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+    Box::pin(async move {
+        use module_cms::extensions::{BlockType, Registry};
+
+        struct Badge;
+        impl BlockType for Badge {
+            fn project(&self, input: &str) -> Option<String> {
+                (input == "private-42").then(|| "Gold tier".to_owned())
+            }
+        }
+
+        app.make::<Registry>().await?.register_block("badge", Badge)?;
+        Ok(())
+    })
+}
+```
+
+Add `{"block_kind":"badge","block_input":"private-42"}`. Use the identifier rules for [custom fields](#custom-fields). The names `heading`, `text` and `feature` are reserved. Use `replace_block` to override a registration. Keep `project` free of external side effects as it runs inside the save transaction. Returning `None`, blank text, angle brackets, control characters or more than 4,000 characters rejects the save. Public readers get the reviewed summary as plain text. Removing the registration, rebuilding and restarting hides the block from visitors while preserving draft input.
+
 ## Switch site themes {#themes}
 
 After migrating the module and [enabling public pages](#site), open **Site theme**, choose **Switch theme** and select Journal or Studio. Journal uses a single-column news list. Studio uses a responsive grid. The theme also applies to pages and articles.

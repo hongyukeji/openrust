@@ -14,6 +14,8 @@ async fn configured_site<const WEB: bool>() -> TestApp {
     test_site::<WEB>(Vec::new()).await
 }
 
+#[path = "sections/composition.rs"]
+mod composition;
 #[path = "sections/extensions.rs"]
 mod extensions;
 #[path = "sections/fixture.rs"]
@@ -1264,7 +1266,13 @@ async fn review_site<const EXTERNAL: bool>() -> (TestApp, Client, Client) {
 }
 
 async fn translation_site<const EXTERNAL: bool, const API: bool>() -> (TestApp, Client, Client) {
-    let mut app = Box::pin(site_on::<true, EXTERNAL, API>(Vec::new())).await;
+    section_site::<EXTERNAL, API>(Vec::new()).await
+}
+
+async fn section_site<const EXTERNAL: bool, const API: bool>(
+    providers: Vec<Box<dyn openrust::support::ServiceProvider>>,
+) -> (TestApp, Client, Client) {
+    let mut app = Box::pin(site_on::<true, EXTERNAL, API>(providers)).await;
     let author = editor(&mut app).await;
     let db = app
         .app()

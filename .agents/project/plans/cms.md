@@ -160,7 +160,7 @@ OpenRust Framework
 | CMS-02 栏目管理 | P1，联验 01、09 | `admin/resources/sections` 与 Admin 的 `Tree` | 建任意深度父子栏目，移动、同级排序，分派权限和独立模板。前台面包屑与后台树重启后一致。 | 拒自指、成环、跨权限拖动或删除有子项栏目，直接访问仍鉴权。 |
 | CMS-03 内容管理 | P1，联验 01、02、11 | `admin/resources/entries、services/publication` | 新闻、产品、案例、招聘、下载分别建稿、编辑、审核和发布。核对分页检索、栏目归属、前台与 API 内容、下载文件。 | 拒错模型、无权修改、抢写和未发布附件下载，撤下后两个副本都不可读。 |
 | CMS-04 单页管理 | P1，联验 01、09、11 | `admin/resources/entries、http/controllers/site` | 独立维护关于我们、联系方式、服务协议，预览修订，发布固定路径后跨进程读回。 | 拒重复或保留路径、越权覆盖和过期预览，编辑草稿不改线上版本。 |
-| CMS-05 页面搭建 | P2，联验 04、09、14 | `admin/blocks、services/composition` | 复用区块到两个单页，拖拽及键盘排序，保存后重开，预览与发布页核对身份、顺序和内容。 | 非法块和越权引用定位到行，拒绝循环嵌套与超限提交，不改原序。 |
+| CMS-05 页面搭建 | P2，联验 04、09、14 | `admin/resources/entries、services/composition` | 复用区块到两个单页，拖拽及键盘排序，保存后重开，预览与发布页核对身份、顺序和内容。 | 非法块和越权引用定位到行，拒绝循环嵌套与超限提交，不改原序。 |
 | CMS-06 导航管理 | P1，联验 02、04 | `admin/resources/navigation、resources/views` | 配置多级导航，分别渲染页头、页脚，排序、发布及隐藏后检查桌面和移动端。 | 拒循环、危险地址和越权编辑，目标下线或模块停用后链接不可越权显示。 |
 | CMS-07 广告管理 | P2，联验 05、11 | `admin/resources/placements、services/delivery` | 建广告位并投放 Banner、轮播图，验证排序、起止时刻、替换、撤销与多副本缓存。 | 拒非法时段、危险跳转、未授权素材和越权修改，过期与未开始均不展示。 |
 | CMS-08 表单管理 | P2，联验 01、14 | `admin/resources/forms、http/submissions` | 分别提交留言、咨询、报名和自定义表单。核对动态验证、回执、持久化、后台按权查看与通知。 | 拒伪造字段、过期定义、重复提交和超频。验证隐私脱敏、跨账号拒读与通知失败恢复。 |
@@ -193,7 +193,7 @@ OpenRust Framework
 | CMS-04.01 | 关于我们 | P1 | 09.01 11.02 | 05 06 09 10 11 12 13 | `admin/resources/entries、services/site` | 编辑创建关于我们并发布，固定路径跨进程读回。拒重复路径，更新草稿不改在线页。 |
 | CMS-04.02 | 联系方式 | P1 | 04.01 01.04 | 05 06 09 10 11 12 13 | `services/contact、admin/resources/entries、resources/views/page.blade.html` | 编辑维护联系方式并预览，线上核对展示与链接。拒危险链接、未授权地址修改与注入。 |
 | CMS-04.03 | 服务协议 | P1 | 04.01 11.04 | 05 06 09 10 11 12 13 | `services/versions、services/publication` | 法务编辑发布新版服务协议，原版可追溯。拒过期修订覆盖，回退后正文与版本一致。 |
-| CMS-05.01 | 可复用区块 | P2 | 04.01 14.05 | 03 04 07 09 12 13 14 | `admin/blocks` | 设计师将同一图文块放入两个页面，复用更新遵守发布版本。拒未知块、循环引用和超限嵌套。 |
+| CMS-05.01 | 可复用区块 | P2 | 04.01 14.05 | 03 04 07 09 12 13 14 | `admin/resources/entries、services/composition` | 设计师将同一图文块放入两个页面，复用更新遵守发布版本。拒未知块、循环引用和超限嵌套。 |
 | CMS-05.02 | 拖拽排序 | P2 | 05.01 | 03 04 07 09 12 13 14 | `admin/blocks` | 编辑鼠标拖拽及键盘调整顺序，保存重开核对块 ID 与顺序。取消不写入，旧版重排冲突。 |
 | CMS-05.03 | 页面预览 | P2 | 05.01 | 03 04 07 09 12 13 14 | `http/preview` | 编辑预览未发布页面，对比桌面和窄屏实际结果。拒过期或越权预览地址，访客缓存无草稿。 |
 | CMS-06.01 | 多级导航 | P1 | 02.01 04.01 | 02 04 09 10 12 13 | `admin/resources/navigation、services/navigation` | 编辑建三级导航，移动节点后前台顺序持久化。拒成环、未获准目标和危险协议。 |
@@ -223,7 +223,7 @@ OpenRust Framework
 | CMS-13.01 | API 内容输出 | P1 | 11.02 | 01 02 03 04 05 06 07 09 10 11 12 14 | `routes/mod、http/controllers/entries` | 匿名按栏目、语言、URL 获取规范分页和详情，与公开页一致。非法筛选拒绝，无管理字段和私有文件。 |
 | CMS-13.02 | 前后端分离 | P1 | 13.01 | 01 02 03 04 05 06 07 09 10 11 12 14 | `tests/sections/headless、tests/admin/cms_reader.mjs` | 前端开发者从独立站点使用公开契约渲染栏目与详情，不依赖后台 Schema。验证跨域、失败恢复及撤稿后失效。 |
 | CMS-14.01 | 自定义字段 | P1 | 01.02 14.05 | 01 05 08 09 11 13 | `extensions、services/{validation,publication}` | 宿主模块登记自定义字段，验证显示、校验、保存和 API 投影。重复标识失败，停用不丢原值。 |
-| CMS-14.02 | 区块 | P2 | 05.01 14.05 | 01 05 08 09 11 13 | `admin/blocks` | 宿主模块登记自定义区块，在真实页面插入和渲染。非法输出被拒，停用不泄露原始配置。 |
+| CMS-14.02 | 区块 | P2 | 05.01 14.05 | 01 05 08 09 11 13 | `extensions/blocks、services/composition` | 宿主模块登记自定义区块，在真实页面插入和渲染。非法输出被拒，停用不泄露原始配置。 |
 | CMS-14.03 | 事件 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `extensions、services/versions` | 外部监听器记录内容修订事件。事务回滚无事件，双 Worker 重试仅产生一次业务效果。 |
 | CMS-14.04 | 钩子 | P1 | 11.01 14.05 | 01 05 08 09 11 13 | `extensions/hooks、admin/resources/entries` | 外部钩子规范化、复验和拒绝写入，核对事务顺序。失败无残留，提交后失败可恢复。 |
 | CMS-14.05 | 扩展接口 | P1 | 00A | 01 05 08 09 11 13 | `providers、extensions` | 独立扩展按公开导入路径接入 CMS，复查注册、启动、覆盖和停用。重复标识拒绝，移除后原配置仍保留。 |
@@ -241,6 +241,12 @@ OpenRust Framework
 复核 [Wagtail 8.1.1 译组实现](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/models/i18n.py)和 [Google 语言版本链接](https://developers.google.com/search/docs/specialty/international/localized-versions)。内容语言允许简中、繁中和英文，原稿编号与译文语言的唯一索引防止重复。原稿语言不得重用，译文不能再充当原稿。保留同一作者、模型和页面类型的约束。各自使用现有修订、权限和预约。公开切换只读取通过审核且在时段内的版本，Head 和导航共用同一组地址。内容语言和界面语言分开。
 
 列表使用现有框架 API 信封、PageMeta、路由限流与 CORS，按公开修订筛选栏目，避免以草稿的归属替换线上内容。仅做摘要投影，与详情共用限流桶。独立消费方只需浏览器原生 fetch，不依赖后台包。见[三库、调度和跨域验收](../audits/cms.md#languages)。区块、表单、广告与跨模块聚合另行联验。
+
+### 单页及扩展区块 {#blocks}
+
+参考 [Wagtail 8.1.1 StreamField](https://docs.wagtail.org/en/stable/topics/streamfield.html)、[StreamBlock 源码](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/blocks/stream_block.py)及 [Filament 5 Builder](https://filamentphp.com/docs/5.x/forms/builder)。复用 Admin 的有序 HasMany、行级错误与外层版本事务。按类型校验并以单页为聚合边界，不引入额外编辑框架、任意模板执行或无限递归。来源限定同作者已公开的非单页修订。图库取前两张，用现有受控媒体路由，摘要随公开版本变化。
+
+`Registry::register_block(key, block)` 和 `replace_block(key, block)` 返回 `Result<(), RegistrationError>`，重复注册、覆盖不存在项、非法或保留标识均失败。在保存事务内同步调用 `BlockType::project(&self, input: &str) -> Option<String>`，先校验子项与引用再进入保存后的修订事件流程。拒绝输出导致回滚，扩展本身不执行外部副作用。审核员可查看公开摘要。访客按当前注册表过滤已审核投影，不重新运行外部逻辑。原始输入只供授权编辑和版本恢复。
 
 ## 横向验收条件 {#quality}
 
@@ -289,4 +295,4 @@ OpenRust Framework
 - 参考 [Wagtail 的钩子顺序](https://github.com/wagtail/wagtail/blob/main/wagtail/hooks.py) 与 [Statamic 内容事件](https://statamic.dev/extending/events)，`Registry::register_hook(&self, key: &str, order: i32, hook: impl DraftHook) -> Result<(), RegistrationError>` 仅登记唯一键。按 order 和 key 排序，先在资源授权后逐个处理标题与正文，`normalize(&self, editor_id: i64, field: DraftField, value: &mut String)`，再经原表单规则验证。保存事务内在关联、版式和属性验证后，对完整文本执行 `validate(&self, draft: &Draft<'_>)`。两者均返回 `Result<(), HttpError>`，第一个错误即终止。回调不在注册表写锁内执行。
 - 复用 `Db::after_commit`、`openrust::event` 和框架队列。只有成功提交的修订产生 `module_cms::extensions::RevisionSaved`，事件包含 entry_id、revision、editor_id 和 restored_from。按内容编号、修订号幂等处理。监听器报错进入框架错误报告，不能反转已提交事务。异步入队失败或提交后立即退出时仍需按修订记录对账，不能承诺跨库和队列原子交付。语言版本尚待 CMS-12 验证，不能依赖尚未存在的语言键。
 
-区块接口尚未验收。区块只使用已授权投影和安全渲染，需独立消费者编译、登记、预览和真实前台/API 验收。
+区块在宿主 Provider 的 boot 阶段通过 `module_cms::extensions::{Registry, BlockType}` 注册。见[区块契约](#blocks)与[独立消费者验收](../audits/cms.md#blocks)。
