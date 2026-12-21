@@ -135,6 +135,15 @@ fn media() {
         bucket.request(&object, None, false, 403);
         let original = format!("media/{original}");
         assert_eq!(image(&peer, &original, false), png);
+        for path in [&original, &link] {
+            let avif = image(&peer, &format!("{path}/convert/avif"), false);
+            assert_eq!(&avif[4..12], b"ftypavif");
+            let webp = image(&admin, &format!("{path}/convert/webp"), false);
+            assert_eq!(&webp[8..12], b"WEBP");
+            assert_eq!(image(&peer, path, false), png);
+        }
+        assert_eq!(db.column("SELECT COUNT(*) FROM admin_media"), ["2"]);
+        assert_eq!(bucket.request(&object, None, true, 200), png);
         offline.call("GET", &link, Value::Null, 503);
         rollback(false);
         let saved = peer.call("GET", SETTINGS, Value::Null, 200);

@@ -106,6 +106,9 @@ pub const GRPC_ENABLED: bool = cfg!(feature = "grpc");
 /// 是否编译图片处理驱动。
 pub const IMAGE_ENABLED: bool = cfg!(feature = "image");
 
+/// 是否编译 AVIF 编解码器。
+pub const AVIF_ENABLED: bool = cfg!(feature = "avif");
+
 /// 是否编译 dynamodb 驱动。
 pub const DYNAMODB_ENABLED: bool = cfg!(feature = "dynamodb");
 

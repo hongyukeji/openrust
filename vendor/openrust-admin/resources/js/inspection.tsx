@@ -32,7 +32,7 @@ const words: Record<typeof language,[string,string,string,string,string,string,s
     nl:['Bewaking','Systeeminformatie','Cachestatus','Ontwikkeltools','Routes','Pakketten','Routecache','Configuratiecache'],
 }
 const [monitor,system,cache,tools,routes,packages,routeCache,configCache]=words[language]
-type CacheReport={store:string;probe:{status:string;ms:number};hit_rate:number|null;configuration_cached:boolean;routes_cached:boolean;scopes:string[];locks:string[]}
+type CacheReport={store:string;configured_driver:string|null;probe:{status:string;ms:number};hit_rate:number|null;configuration_cached:boolean;routes_cached:boolean;scopes:string[];locks:string[]}
 const cacheText=language==='zh-Hans'?['缓存仓储','命中率','失效','已失效','已登记范围']:language==='zh-Hant'?['快取儲存區','命中率','失效','已失效','已登記範圍']:['Store','Hit rate','Invalidate','Invalidated','Registered scopes']
 const lockText=language==='zh-Hans'?['锁状态','已锁定','未锁定']:language==='zh-Hant'?['鎖定狀態','已鎖定','未鎖定']:['Lock status','Locked','Unlocked']
 function LockState({request,scope}:{request:Request;scope:string}){
@@ -74,7 +74,7 @@ function CachePanel({request,abilities}:{request:Request;abilities:string[]}){
         {error&&<Alert type="error" title={error}/>}
         {done&&<Alert type="success" title={cacheText[3]+' · '+done}/>}
         {report&&<Descriptions bordered column={{xs:1,md:2}} items={[
-            {label:cacheText[0],children:report.store},
+            {label:cacheText[0],children:<Space>{report.store}{report.configured_driver&&report.configured_driver!==report.store&&<Tag>{report.configured_driver}</Tag>}</Space>},
             {label:w.health,children:<Tag color={report.probe.status==='ok'?'green':'red'}>{report.probe.status} · {report.probe.ms} ms</Tag>},
             {label:cacheText[1],children:report.hit_rate==null?w.unavailable:`${report.hit_rate}%`},
             {label:configCache,children:status(report.configuration_cached)},

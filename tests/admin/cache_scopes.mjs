@@ -18,6 +18,7 @@ try{
         const {data}=await client.send('GET',read,undefined,200)
         assert.deepEqual(data.scopes,['front-page'])
         assert.equal(data.store,'database')
+        assert.equal(data.configured_driver,'database')
         assert.equal(data.probe.status,'ok')
         assert.ok(data.probe.ms>=0)
         assert.equal(data.configuration_cached,true)

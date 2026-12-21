@@ -48,9 +48,9 @@ pub(super) fn describe(paths: &mut Value) {
 }
 
 fn describe_cache(paths: &mut Value) {
-    let status = json!({"type":"object","required":["store","probe","hit_rate","configuration_cached","routes_cached","scopes","locks"],
+    let status = json!({"type":"object","required":["store","configured_driver","probe","hit_rate","configuration_cached","routes_cached","scopes","locks"],
     "properties":{
-        "store":{"type":"string"},"probe":{"type":"object","required":["status","ms"],"properties":{"status":{"enum":["ok","error","timeout"]},"ms":{"type":"integer","minimum":0}}},
+        "store":{"type":"string"},"configured_driver":{"type":["string","null"]},"probe":{"type":"object","required":["status","ms"],"properties":{"status":{"enum":["ok","error","timeout"]},"ms":{"type":"integer","minimum":0}}},
         "hit_rate":{"type":["number","null"]},"configuration_cached":{"type":"boolean"},"routes_cached":{"type":"boolean"},
         "locks":{"type":"array","items":{"type":"string"}},"scopes":{"type":"array","items":{"type":"string"}}
     }});

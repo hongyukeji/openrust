@@ -28,6 +28,11 @@ pub fn routes(router: &mut Router) {
         .name("admin.api.media.thumbnail")
         .can("admin.media.view", &[]);
     router
+        .get("/media/{record}/convert/{format}", convert)
+        .name("admin.api.media.convert")
+        .can("admin.media.view", &[])
+        .middleware_name("throttle:10,1,admin-media-convert");
+    router
         .post("/media/{record}/crop", crop)
         .name("admin.api.media.crop")
         .can("admin.media.view", &[])
@@ -236,13 +241,16 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             }
         }
         let mut items = Vec::new();
+        let formats = conversions().map(Format::extension).collect::<Vec<_>>();
         for row in rows {
             let id = row.try_get::<i64>("id")?;
+            let mime = row.try_get::<String>("mime")?;
             items.push(json!({
+                "conversions":if convertible(&mime){formats.as_slice()}else{&[]},
                 "id":id,"folder_id":row.try_get::<i64>("folder_id")?,
                 "disk":row.try_get::<String>("disk")?,
                 "references":refs.remove(&id).unwrap_or_default(),
-                "name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,
+                "name":row.try_get::<String>("name")?,"mime":mime,
                 "bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?,
                 "uploaded_at":row.try_get::<Option<i64>>("uploaded_at")?,
                 "width":row.try_get::<Option<i64>>("width")?,"height":row.try_get::<Option<i64>>("height")?
@@ -368,11 +376,42 @@ async fn source(request: &mut Request) -> Result<openrust::image::Image, HttpErr
     image_source(&row).await
 }
 
+fn convertible(mime: &str) -> bool {
+    matches!(mime, "image/jpeg" | "image/png" | "image/webp")
+}
+
+pub(crate) fn conversions() -> impl Iterator<Item = Format> {
+    [Format::Png, Format::Jpeg, Format::Webp]
+        .into_iter()
+        .chain(openrust::foundation::starter::AVIF_ENABLED.then_some(Format::Avif))
+}
+
+// 转换仅返回受限下载的副本。不会新增附件或改变原件、公开引用与上传策略。
+fn convert(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let extension = request.route("format").ok_or(HttpError::NotFound)?;
+        let format = conversions()
+            .find(|format| format.extension() == extension)
+            .ok_or(HttpError::NotFound)?;
+        let bytes = source(request)
+            .await?
+            .encode(format)
+            .to_bytes()
+            .await
+            .map_err(|_| openrust::abort(422))?;
+        Ok(Response::new(bytes)
+            .with_header("content-type", format.mime_type())
+            .with_header(
+                "content-disposition",
+                format!("attachment; filename=media.{}", format.extension()),
+            )
+            .with_header("cache-control", "private, no-store")
+            .with_header("x-content-type-options", "nosniff"))
+    })
+}
+
 async fn image_source(row: &Row) -> Result<openrust::image::Image, HttpError> {
-    if !matches!(
-        row.try_get::<String>("mime")?.as_str(),
-        "image/jpeg" | "image/png" | "image/webp"
-    ) {
+    if !convertible(&row.try_get::<String>("mime")?) {
         return Err(openrust::abort(422).into());
     }
     let bytes = crate::uploads::private_disk(&row.try_get::<String>("disk")?)?

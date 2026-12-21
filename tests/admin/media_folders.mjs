@@ -40,6 +40,27 @@ try{
     const [img]=await list('user_id=1&type=image&usage=unused&search=editorial')
     const pdf=await list('type=pdf')
     assert.equal(pdf.length,2)
+    assert.deepEqual(img.conversions,['png','jpg','webp','avif'])
+    for(const file of pdf)assert.deepEqual(file.conversions,[])
+    assert.equal(await files.getByRole('button',{name:'Convert'}).count(),1)
+    await files.getByRole('button',{name:'Convert'}).click()
+    const [download]=await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('link',{name:'AVIF',exact:true}).click()
+    ])
+    assert.equal(download.suggestedFilename(),'media.avif')
+    assert.equal(await download.failure(),null)
+    const converted=await peer.page.request.get(second+'/api/admin/v1/media/'+img.id+'/convert/avif')
+    assert.equal(converted.status(),200)
+    assert.equal(converted.headers()['content-type'],'image/avif')
+    assert.equal(converted.headers()['cache-control'],'private, no-store')
+    assert.deepEqual(await page.evaluate(async src=>{
+        const image=new Image()
+        image.src=src
+        await image.decode()
+        return [image.naturalWidth,image.naturalHeight]
+    },'data:image/avif;base64,'+(await converted.body()).toString('base64')),[1,1])
+    await send('GET','media/'+pdf[0].id+'/convert/png',undefined,422)
     const all=[img.id,...pdf.map(r=>r.id)]
     for(const [i,id] of all.entries()){
         const response=await peer.page.request.get(second+'/api/admin/v1/media/'+id)

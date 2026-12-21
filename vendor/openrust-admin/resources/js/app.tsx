@@ -2156,7 +2156,7 @@ function AuditLog({menus,resource,exportable,canRespond,abilities}:{abilities:st
     </Card>
 }
 
-type Attachment = { id:number; name:string; bytes:number; mime:string; disk:string; user_id:number; folder_id:number; references:string[];uploaded_at:number|null;width:number|null;height:number|null }
+type Attachment = { conversions?:string[]; id:number; name:string; bytes:number; mime:string; disk:string; user_id:number; folder_id:number; references:string[];uploaded_at:number|null;width:number|null;height:number|null }
 const [dimensionsLabel,uploadedAt,firstDay,lastDay]=language==='zh-Hans'?['图片尺寸','上传时间','上传起日','上传止日']:language==='zh-Hant'?['圖片尺寸','上傳時間','上傳起日','上傳迄日']:['Image dimensions','Upload time','Uploaded from','Uploaded through']
 const [pickImage,publishNote,references,avatarLabel]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有公开引用后停止公开。','引用位置','头像']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有公開引用後停止公開。','引用位置','頭像']:['Choose image','Saving publishes the image until the last public reference is removed.','Used by','Avatar']
 
@@ -2445,6 +2445,9 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             {title:language==='zh-Hans'?'磁盘':language==='zh-Hant'?'磁碟':'Disk',dataIndex:'disk',valueType:'select',valueEnum:{local:'local',s3:'S3'}},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
+                {!!row.conversions?.length&&<Dropdown trigger={['click']} menu={{items:row.conversions.map(format=>({
+                    key:format,label:<a download href={`${api}/media/${row.id}/convert/${encodeURIComponent(format)}`}>{format.toUpperCase()}</a>
+                }))}}><Button type="link">{language==='zh-Hans'?'转换下载':language==='zh-Hant'?'轉換下載':'Convert'} <DownOutlined/></Button></Dropdown>}
                 <Button type="link" onClick={()=>share(row)}>{linkLabel}</Button>
                 {organize&&uploadPolicy.accept?.includes('.png')&&row.mime.startsWith('image/')&&<Button type="link" onClick={()=>crop(row)}>{cropLabel}</Button>}
                 {canDelete && <Popconfirm title={rowText.deletePrompt} onConfirm={() => removeFiles([row.id],'single')}>

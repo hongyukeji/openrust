@@ -82,12 +82,20 @@ fn status(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let store = Cache::get_facade_root()?
             .default_store_name()
             .map_err(unavailable)?;
+        // 只投影配置中的驱动名。运行时注册的仓储可能没有配置，不能从别名推断驱动。
+        let driver = Config::get("cache.stores")?.and_then(|stores| {
+            stores
+                .get(&store)?
+                .get("driver")?
+                .as_str()
+                .map(str::to_owned)
+        });
         let (items, locks) = scopes()?;
         let probe = check(async { Cache::get("admin:health:probe").await.is_ok() }).await;
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
-                "store":store,"probe":probe,"hit_rate":null,
+                "store":store,"configured_driver":driver,"probe":probe,"hit_rate":null,
                 "configuration_cached":app.configuration_is_cached(),"routes_cached":app.routes_are_cached(),
                 "locks":locks.keys().collect::<Vec<_>>(),"scopes":items.keys().collect::<Vec<_>>()
             })),

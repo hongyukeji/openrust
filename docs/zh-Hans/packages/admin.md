@@ -692,6 +692,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 缓存状态页通过 `GET /dashboard/cache` 检测默认仓储，显示存储名、状态、耗时和配置、路由缓存状态。仓储未提供命中率时显示“未采集”。在宿主 `admin` 配置中设置 `"cache_scopes": {"front-page": "blog:articles:front"}`，将公开别名关联到一个精确的逻辑键。别名由 1 至 64 个英文字母、数字、短横线或下划线组成。不要写入存储前缀或通配符。请为共享仓储的应用设置独立的 `CACHE_PREFIX`，修改配置后重新生成配置缓存并重启常驻进程。
 
+仓储别名和配置中的驱动名不同时，页面会同时显示两者。独立客户端可读取 `data.configured_driver`，没有对应驱动配置时为 `null`。使用 DynamoDB 时，按[缓存指南](../digging-deeper/cache.md)配置缓存表和连接。探测只读取缓存键，不会将缓存表登记为 SQL 资源。状态为 `error` 或 `timeout` 时，检查表名、读取权限和网络。
+
 默认没有已登记范围。查看需要 `admin.system.view`。失效操作还需要 `admin.cache.invalidate`，确认后发送 `POST /dashboard/cache/front-page/invalidate`，请求体为 `{}`。重复操作返回 204，未登记返回 404，附带自定义键或其他参数返回 422。只移除登记的缓存项，保留其他应用的缓存、配置缓存和路由缓存。启用操作审计时记录公开别名。
 
 在 `"cache_locks": {"feed": "blog:feed:lock"}` 中单独登记只读锁。点击别名调用 `GET /dashboard/cache/feed/lock`，成功时只返回是否持锁。锁和可失效数据项必须使用不同的键。
@@ -791,6 +793,8 @@ const TREE: Option<openrust_admin::Tree> =
 执行 `./artisan migrate` 后，新上传附件保存 `uploaded_at`（Unix 秒）。图片的 `width` 和 `height` 是文件头记录的像素尺寸，不按 EXIF 方向旋转。旧记录缺失的元数据、PDF 及无法识别的图片尺寸返回 `null`。媒体库按浏览器本地日期筛选，包含所选起止日。API 可单独或组合传入 `uploaded_from`（含）和 `uploaded_before`（不含），单位为 Unix 秒。例如 `GET /media?uploaded_from=1767225600&uploaded_before=1767312000` 查询 UTC 2026 年 1 月 1 日的上传记录。带日期条件时排除未知时间，区间为空或倒置返回 422。
 
 媒体库和图片选择器通过 `GET /media/{id}/thumbnail` 按需生成最长边 192 像素的 PNG，保持比例且不放大。需要 `admin.media.view` 和原文件访问权。点击缩略图查看原图。
+
+在媒体库选择「转换下载」，或请求 `GET /media/{id}/convert/{format}`。列表的 `conversions` 给出每个附件可选的扩展名。JPEG、PNG 和 WebP 图片支持 `jpg`、`png` 和 `webp`，编入 AVIF 时还可选 `avif`。转换沿用原件访问权，每分钟最多请求 10 次。下载副本不会覆盖原文件、创建附件或放宽上传格式。未启用的格式和不可见的文件返回 404，非图片或无法处理的内容返回 422。
 
 点击“裁剪”，拖动选区或输入像素坐标，再点击“另存为 PNG”。独立客户端向 `POST /media/{id}/crop` 发送 `{"x":10,"y":20,"width":160,"height":90}`。原点是按 EXIF 方向摆正后的原图左上角。另需 `admin.media.upload`，并须允许 PNG 且输出不超过上传上限。成功返回 201 和 `data.id`，副本归当前用户，位于未归档目录，不继承原图引用。两种操作均使用框架 `image` 驱动，输入上限为 5 MiB、单边 8192 像素、总计 1600 万像素，宿主可进一步收紧。无法解码、超限、非图片或选区越界返回 422。
 

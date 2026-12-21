@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 缓存驱动与私有媒体转换 {#storage-cache}
+
+基线 `f4862d981` 加本批源码，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host294`。参考 [DynamoDB GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html)、[媒体副本](https://spatie.be/docs/laravel-medialibrary/v11/converting-images/defining-conversions)与 [ravif](https://docs.rs/ravif/0.13.0/ravif/)。使用已有缓存、文件系统和图片能力，未引入新依赖或新表。下列验收命令退出 0，日志在快照上级目录。嵌套包命令前缀为 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel`。
+
+- 07。追加 `--test admin_databases -- dynamodb::cache_panel --exact --nocapture`。SQLite 站点、独立 HTTP 进程和 DynamoDB Local。默认文件仓储、改用 editorial 别名、缓存配置、双副本读取、缺表探测失败、恢复读取均通过。移除查看或清理权限 403，伪造键 422，未知别名 404。390 宽度 Chromium 按登记别名清理返回 204，强一致读核对另一个前缀及相邻键原值保留，未透出连接和私有键，SQL 表清单不变。DynamoDB 只作缓存，SQL 模型和迁移的独立证据见[结构浏览](#schema-generator)、[模型生成](#generator-boundaries)及[资源事务](#transaction-jobs)。共享容器夹具另跑不带功能选项的 `--test driver_runtime -- dynamodb_local dynamodb_partial_failures --exact --nocapture`，2 项通过。见 `dy294a.log`、`driver295a.log`。
+- 08。追加 `--test admin_storage -- media --exact --nocapture`，在 SQLite 站点和 SeaweedFS 私有桶，核对目录与桶探测、设置更新、未授权对象请求、失去桶配置、恢复访问。双副本分别转换本地和 S3 原件为 WebP、AVIF，检查文件头、PNG 原件字节和附件数量，缩略图、头像、引用与清理仍按原盘。仍有远端引用时回滚按预期拒绝。见 `store295a.log`。
+- 09、10。`cargo test --locked -p openrust-admin --no-default-features --test session -- media::` 2 项通过。AVIF 未编入时无该选项，直接请求 404。非本人、撤权和不可用盘不能导出，损坏图片 422。使用 `--all-features --features openrust/avif` 再跑 session、access，75 项通过，原 3 项手工预览忽略。覆盖四种 MIME、禁止缓存和内容嗅探。见 `media295a.log` 和 `media295on.log`。
+- 三库双副本。嵌套前缀追加 `--test admin_links -- media_folders_preserve_referenced_files_across_replicas cache_invalidation_respects_registered_scopes_and_application_prefixes --exact --test-threads=1 --nocapture`。SQLite 两项通过。MySQL 8.4.13 首轮缓存通过，媒体初始化复用同一临时库触发测试管理员邮箱唯一约束。保留断言，按用例分别用 `scripts/fixtures/mysql_acceptance.py`、`postgres_acceptance.py` 提供一次性独立数据库。MySQL、PostgreSQL 18.7 各两项通过。浏览器拖放 PNG 和 PDF，只有图片列出转换菜单，实际下载 AVIF 并从另一个进程解码为 1×1，PDF 转换 422。核对原件及引用、批量移动和删除，复验数据库缓存的前缀隔离与锁。见 `links295a.log`、`links295mysqla.log`、`links295{mysqlmedia,postgrescache,postgresmedia}b.log`。
+- 两次前端构建、Admin 严格 Clippy、验收包格式及专项严格 Clippy、全仓守卫 `--final-checks` 通过。三语内容、VitePress 构建、根路径和子路径各 7,299 个锚点及 390、1440 宽度模块页通过。见 `ui294.log`、`ui295.log`、`lint295a.log`、`nested-merged295.log`、`strict295.log`、`docs295a.log`。
+- 使用本机容器，不涉及真实 AWS 账号、跨主机限流或生产负载。仅为现有支持的图片提供私有副本，不放宽 AVIF 原件上传。默认应用不装后台，Admin 完整预设随包带驱动，未声称可单独卸载其必需依赖。
+
 ## 2026-12-21 R6 后台 Passport 客户端管理 {#passport-clients}
 
 macOS ARM，`f8f4b405f` 加本批源码，在 `target/tmp/admin-relations/host293` 用构建守卫和独占工作流 `admin-forum-final` 验收。对照固定版[身份认证](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[Passport 客户端管理](https://laravel.com/docs/13.x/passport#managing-clients)和[撤销语义](https://www.rfc-editor.org/rfc/rfc7009.html)。沿用页面、工具表单、Passport 归属查询和令牌撤销机制，无新表和第三方依赖。
@@ -3421,10 +3432,10 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.04 | oidc 后台接入 | 功能通过 | [OIDC 固定路由、绑定、授权与审计](#oidc-cycle)。 |
 | ADM-ADAPTER.05 | sanctum 后台接入 | 功能通过 | [个人令牌签发、范围、过期与撤销](#sanctum-cycle)。 |
 | ADM-ADAPTER.06 | passport 后台接入 | 功能通过 | [授权码客户端、许可范围、有效期与撤销](#passport-clients)。 |
-| ADM-ADAPTER.07 | dynamodb 后台接入 | 待验 | 待验 D 资源层、T01～T02。X 驱动诊断、模型生成、结构与迁移状态、字段错误、关联回滚。按驱动实际能力展示，不把非关系驱动当作 SQL 表 |
-| ADM-ADAPTER.08 | s3 后台接入 | 待验 | 待验 D＋X S04、S09、本地和对象存储连通检查、上传、格式转换、缩略图及受限下载 |
-| ADM-ADAPTER.09 | image 后台接入 | 待验 | 待验 D＋X S04、S09、本地和对象存储连通检查、上传、格式转换、缩略图及受限下载 |
-| ADM-ADAPTER.10 | avif 后台接入 | 待验 | 待验 D＋X S04、S09、本地和对象存储连通检查、上传、格式转换、缩略图及受限下载 |
+| ADM-ADAPTER.07 | dynamodb 后台接入 | 功能通过 | [DynamoDB Local 读取、权限与单键失效](#storage-cache)。 |
+| ADM-ADAPTER.08 | s3 后台接入 | 功能通过 | [本地与 S3 私有桶的受限转换和原件保护](#storage-cache)。 |
+| ADM-ADAPTER.09 | image 后台接入 | 功能通过 | [图片权限、非法内容与格式转换](#storage-cache)。 |
+| ADM-ADAPTER.10 | avif 后台接入 | 功能通过 | [AVIF 开关、下载和浏览器解码](#storage-cache)。 |
 | ADM-ADAPTER.11 | settings 后台接入 | 待验 | 待验 D＋X S01～S06、T07、设置分组、预览开关影响、按作用域验证生效和恢复。区分运行时开关与编译特性 |
 | ADM-ADAPTER.12 | pennant 后台接入 | 待验 | 待验 D＋X S01～S06、T07、设置分组、预览开关影响、按作用域验证生效和恢复。区分运行时开关与编译特性 |
 | ADM-ADAPTER.13 | localization-database 后台接入 | 待验 | 待验 D＋X P06、S02、T06、语言协商、缺失译文、应用覆盖、翻译与回退。更新后验证缓存失效 |

@@ -48,7 +48,7 @@ async fn unavailable_disk_never_reads_or_deletes_a_matching_local_path() {
     db.statement("UPDATE admin_media SET disk='s3' WHERE id=1", &[])
         .await
         .unwrap();
-    for path in ["media/1", "media/1/thumbnail"] {
+    for path in ["media/1", "media/1/thumbnail", "media/1/convert/webp"] {
         app.call(admin.request("GET", path, json!({})))
             .await
             .unwrap()
@@ -105,6 +105,41 @@ async fn private_media_checks_content_ownership_and_revocation() {
         .assert_json_path("meta.total", 1)
         .assert_json_path("data.0.user_id", 2);
     assert!(list.json()["data"][0].get("path").is_none());
+    let avif = openrust::foundation::starter::AVIF_ENABLED;
+    let mut formats = vec!["png", "jpg", "webp"];
+    if avif {
+        formats.push("avif");
+    } else {
+        app.call(writer.request("GET", "media/2/convert/avif", json!({})))
+            .await
+            .unwrap()
+            .assert_status(404);
+    }
+    list.assert_json_path("data.0.conversions", json!(formats));
+    for (path, status) in [("media/1/convert/png", 404), ("media/2/convert/html", 404)] {
+        app.call(writer.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .assert_status(status);
+    }
+    app.call(admin.request("GET", "media/1/convert/png", json!({})))
+        .await
+        .unwrap()
+        .assert_status(422);
+    for format in formats {
+        let mime = if format == "jpg" {
+            "image/jpeg".to_owned()
+        } else {
+            format!("image/{format}")
+        };
+        app.call(writer.request("GET", &format!("media/2/convert/{format}"), json!({})))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_header("cache-control", "private, no-store")
+            .assert_header("content-type", &mime)
+            .assert_header("x-content-type-options", "nosniff");
+    }
     let selection = json!({"original":null,"media_id":2});
     app.call(admin.request("PUT", "me/avatar", json!({"original":null,"media_id":1})))
         .await
@@ -257,6 +292,10 @@ async fn private_media_checks_content_ownership_and_revocation() {
     )
     .await
     .unwrap();
+    app.call(writer.request("GET", "media/2/convert/webp", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(writer.request("PUT", "me/avatar", json!({"original":2,"media_id":2})))
         .await
         .unwrap()

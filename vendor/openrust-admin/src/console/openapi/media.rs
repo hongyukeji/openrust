@@ -32,6 +32,7 @@ fn listing() -> Value {
     let item = object(json!({
         "id":number,"user_id":number,"folder_id":number,"disk":disk,"name":text,"mime":text,
         "bytes":number,"width":nullable,"height":nullable,"uploaded_at":nullable,
+        "conversions":{"type":"array","items":conversion_format()},
         "references":{"type":"array","items":text}
     }));
     let mut op = operation(VIEW, "200", json!({"type":"array","items":item}), true);
@@ -47,6 +48,13 @@ fn listing() -> Value {
         query("uploaded_before", time)
     ]);
     op
+}
+
+fn conversion_format() -> Value {
+    let formats = crate::media::conversions()
+        .map(|format| format.extension())
+        .collect::<Vec<_>>();
+    json!({"type":"string","enum":formats})
 }
 
 fn binary(mime: &str) -> Value {
@@ -84,6 +92,13 @@ pub(super) fn describe(paths: &mut Value) {
     paths["/media"]["post"] = upload;
     paths["/media/{record}"] =
         json!({"parameters":[record],"get":binary("*/*"),"delete":removal()});
+    let mut conversion = operation(VIEW, "200", Value::Null, false);
+    let mut content = json!({});
+    for format in crate::media::conversions() {
+        content[format.mime_type()] = json!({"schema":{"type":"string","format":"binary"}});
+    }
+    conversion["responses"]["200"]["content"] = content;
+    paths["/media/{record}/convert/{format}"] = json!({"parameters":[record,{"name":"format","in":"path","required":true,"schema":conversion_format()}],"get":conversion});
     paths["/media/{record}/thumbnail"] = json!({"parameters":[record],"get":binary("image/png")});
     let link = object(json!({"url":{"type":"string"},"expires_at":integer}));
     let issue = body(

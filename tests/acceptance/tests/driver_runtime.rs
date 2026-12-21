@@ -5,6 +5,8 @@ mod artifacts;
 pub mod cache;
 #[path = "driver_runtime/dynamodb.rs"]
 mod dynamodb;
+#[path = "../../support/dynamodb_local.rs"]
+mod dynamodb_local;
 #[path = "../../support/http_request.rs"]
 pub mod fixture;
 #[path = "../../support/object_storage.rs"]

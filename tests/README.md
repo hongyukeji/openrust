@@ -552,6 +552,14 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 
 使用同一个 Chromium 环境运行 `./scripts/check --workflow admin-passport --source target/tmp/admin-passport/src --disposable -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_passport -- owned_clients --exact --nocapture`。复用 Passport 授权码夹具，使用自定义登录标识和 390 宽度的浏览器验证本人客户端、回调白名单、越权、撤销及 PKCE。
 
+使用相同的 Chromium 环境，准备 Docker 的 DynamoDB Local 与 SeaweedFS 镜像。以下命令只连接隔离的本机服务，分别核对缓存探测与权限、私有盘及媒体转换、双副本浏览器的缓存与附件操作。
+
+```sh
+./scripts/check --workflow admin-drivers --source target/tmp/admin-drivers/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test admin_databases -- dynamodb::cache_panel --exact
+./scripts/check --workflow admin-drivers --source target/tmp/admin-drivers/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_storage
+./scripts/check --workflow admin-drivers --source target/tmp/admin-drivers/src --disposable -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links -- media_folders_preserve_referenced_files_across_replicas cache_invalidation_respects_registered_scopes_and_application_prefixes --exact --test-threads=1
+```
+
 ## Admin 布局
 
 `admin_preview` 的 `layout::dashboard` 使用与文章预览相同的 Playwright 配置。预览覆盖 1440、390、1024、768 四种宽度，两个独立安装的 SQLite 宿主分别验收切换账号的外观隔离、作者菜单与撤权、改密及品牌和审计的重启读取。

@@ -692,6 +692,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 快取狀態頁透過 `GET /dashboard/cache` 檢測預設儲存區，顯示名稱、狀態、耗時和設定、路由快取狀態。儲存區未提供命中率時顯示「未收集」。在宿主 `admin` 設定中指定 `"cache_scopes": {"front-page": "blog:articles:front"}`，將公開別名關聯至一個精確的邏輯鍵。別名由 1 至 64 個英文字母、數字、連字號或底線組成。請勿填入儲存前綴或萬用字元。共用儲存區的應用程式應設定獨立的 `CACHE_PREFIX`，修改後重新產生設定快取並重新啟動常駐程序。
 
+儲存區別名與設定中的驅動程式名稱不同時，頁面會同時顯示兩者。獨立用戶端可讀取 `data.configured_driver`，沒有對應驅動程式設定時為 `null`。使用 DynamoDB 時，依照[快取指南](../digging-deeper/cache.md)設定快取資料表和連線。探測只讀取快取鍵，不會將快取資料表登記為 SQL 資源。狀態為 `error` 或 `timeout` 時，檢查資料表名稱、讀取權限和網路。
+
 預設沒有已登記範圍。檢視需要 `admin.system.view`。失效操作還需要 `admin.cache.invalidate`，確認後送出 `POST /dashboard/cache/front-page/invalidate`，請求主體為 `{}`。重複操作回傳 204，未登記回傳 404，附帶自訂鍵或其他參數回傳 422。只移除登記的快取項目，保留其他應用程式的快取、設定快取和路由快取。啟用操作稽核時記錄公開別名。
 
 在 `"cache_locks": {"feed": "blog:feed:lock"}` 中單獨登記唯讀鎖。點選別名呼叫 `GET /dashboard/cache/feed/lock`，成功時只回傳是否持鎖。鎖與可失效的資料項目必須使用不同的鍵。
@@ -791,6 +793,8 @@ const TREE: Option<openrust_admin::Tree> =
 執行 `./artisan migrate` 後，新上傳附件儲存 `uploaded_at`（Unix 秒）。圖片的 `width` 和 `height` 是檔頭記錄的像素尺寸，不依 EXIF 方向旋轉。舊記錄缺少的中繼資料、PDF 及無法辨識的圖片尺寸回傳 `null`。媒體庫依瀏覽器本地日期篩選，包含選取的起迄日。API 可單獨或組合傳入 `uploaded_from`（含）與 `uploaded_before`（不含），單位為 Unix 秒。例如 `GET /media?uploaded_from=1767225600&uploaded_before=1767312000` 查詢 UTC 2026 年 1 月 1 日的上傳記錄。有日期條件時排除未知時間，區間為空或倒置回傳 422。
 
 媒體庫和圖片選擇器透過 `GET /media/{id}/thumbnail` 按需產生最長邊 192 像素的 PNG，保持比例且不放大。需要 `admin.media.view` 和原檔案存取權。按縮圖檢視原圖。
+
+在媒體庫選擇「轉換下載」，或請求 `GET /media/{id}/convert/{format}`。清單的 `conversions` 會列出每個附件可選的副檔名。JPEG、PNG 和 WebP 圖片支援 `jpg`、`png` 和 `webp`，編入 AVIF 時還可選 `avif`。轉換沿用原檔存取權，每分鐘最多請求 10 次。下載副本不會覆寫原檔、建立附件或放寬上傳格式。未啟用的格式和不可見的檔案回傳 404，非圖片或無法處理的內容回傳 422。
 
 按「裁剪」，拖曳選區或輸入像素座標，再按「另存為 PNG」。獨立用戶端向 `POST /media/{id}/crop` 傳送 `{"x":10,"y":20,"width":160,"height":90}`。原點是依 EXIF 方向擺正後的原圖左上角。另需 `admin.media.upload`，且須允許 PNG 並符合上傳大小限制。成功回傳 201 和 `data.id`，副本歸目前使用者，位於未歸檔目錄，不繼承原圖引用。兩種操作均使用框架 `image` 驅動，輸入上限為 5 MiB、單邊 8192 像素、總計 1600 萬像素，宿主可進一步收緊。無法解碼、超限、非圖片或選區越界回傳 422。
 

@@ -3,6 +3,8 @@
 pub mod cache;
 #[path = "../../support/database_session.rs"]
 pub mod db;
+#[path = "../../support/dynamodb_local.rs"]
+mod dynamodb_local;
 #[path = "admin/export.rs"]
 mod export;
 #[path = "admin/host.rs"]
@@ -156,8 +158,12 @@ fn on<'a>(client: &Session, server: &'a http::Server) -> Session<'a> {
     }
 }
 const PASSWORD: &str = "admin-session-fixture";
+#[path = "admin/configured.rs"]
+mod configured;
 #[path = "admin/databases/devices.rs"]
 mod devices;
+#[path = "admin/databases/dynamodb.rs"]
+mod dynamodb;
 #[path = "admin/databases/maintenance.rs"]
 mod maintenance;
 #[path = "admin/media.rs"]
