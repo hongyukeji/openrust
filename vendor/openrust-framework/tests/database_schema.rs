@@ -986,6 +986,98 @@ async fn schema_builds_and_inspects_real_sqlite() {
 }
 
 #[tokio::test]
+async fn long_prefixed_indexes_survive_catalog_lookup_drop_and_rebuild() -> DatabaseResult<()> {
+    let prefix = "user_starter_http_66865_0_";
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("prefixed.sqlite");
+    std::fs::File::create(&file).unwrap();
+    let mut configs = vec![json!({"driver":"sqlite","database":file})];
+    for (key, required) in [
+        ("TEST_MYSQL_URL", "REQUIRE_MYSQL"),
+        ("TEST_MARIADB_URL", "REQUIRE_MARIADB"),
+        ("TEST_POSTGRES_URL", "REQUIRE_POSTGRES"),
+    ] {
+        if let Ok(url) = std::env::var(key) {
+            configs.push(json!({"url":url}));
+        } else {
+            assert!(std::env::var_os(required).is_none());
+        }
+    }
+    for mut config in configs {
+        config["prefix"] = json!(prefix);
+        config["prefix_indexes"] = json!(true);
+        let db = connection(config);
+        let mut schema = db.get_schema_builder();
+        let table = "admin_role_users";
+        // 两个长名仅在限制之后有差异，另验多字节字符边界和无需压缩的合法名称。
+        let unicode = "a访问权限变更审核范围";
+        let first = ["user_id", "role_id"];
+        let second = ["user_id", "role_identity_author"];
+        let third = ["user_id", "role_identity_editor"];
+        schema
+            .create(table, |t| {
+                t.integer("user_id");
+                t.integer("role_id");
+                t.integer("role_identity_author");
+                t.integer("role_identity_editor");
+                t.integer("label");
+                t.integer(unicode);
+                t.index(&[unicode], None);
+                t.unique(&first, None);
+                t.unique(&second, None);
+                t.unique(&third, None);
+                t.index(&["role_id"], None);
+                t.index(&["label"], Some("manual_label"));
+            })
+            .await?;
+        let names = |indexes: Vec<openrust::database::schema::Index>| {
+            indexes
+                .into_iter()
+                .map(|index| index.name)
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let original = names(schema.get_indexes(table).await?);
+        eprintln!("长前缀索引 {} {original:?}", db.get_driver_name());
+        assert_eq!(original.len(), 6);
+        assert!(original.contains("manual_label"));
+        assert!(original.contains(&format!("{prefix}{table}_role_id_index")));
+        let unicode_name = format!("{prefix}{table}_{unicode}_index");
+        assert!(unicode_name.len() > 63 && unicode_name.chars().count() <= 64);
+        assert_eq!(
+            original.contains(&unicode_name),
+            db.get_driver_name() != "pgsql"
+        );
+        let conventional = format!("{prefix}{table}_user_id_role_id_unique");
+        assert!(conventional.len() > 64);
+        assert_eq!(
+            original.contains(&conventional),
+            db.get_driver_name() == "sqlite"
+        );
+        schema
+            .table(table, |t| {
+                t.drop_index_columns(&[unicode]);
+                t.drop_unique_columns(&first);
+                t.drop_unique_columns(&second);
+                t.drop_unique_columns(&third);
+            })
+            .await?;
+        assert_eq!(schema.get_indexes(table).await?.len(), 2);
+        schema
+            .table(table, |t| {
+                t.index(&[unicode], None);
+                t.unique(&first, None);
+                t.unique(&second, None);
+                t.unique(&third, None);
+            })
+            .await?;
+        assert_eq!(names(schema.get_indexes(table).await?), original);
+        schema.drop_if_exists(table).await?;
+        db.disconnect();
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn schema_builds_and_inspects_real_mysql() {
     let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());

@@ -191,9 +191,24 @@ impl Grammar {
             Some(schema) => format!("{schema}_{name}"),
             None => name.to_owned(),
         };
-        format!("{name}_{}_{suffix}", columns.join("_"))
+        let mut full = format!("{name}_{}_{suffix}", columns.join("_"))
             .to_lowercase()
-            .replace(['-', '.'], "_")
+            .replace(['-', '.'], "_");
+        // 仅收短超过驱动上限的自动名称。按列删除也走这里，不能依赖数据库截掉尾部。
+        let end = if self.mysql() && full.chars().nth(64).is_some() {
+            full.char_indices().nth(47).expect("名称已超过 64 个字符").0
+        } else if self.postgres() && full.len() > 63 {
+            full.floor_char_boundary(46)
+        } else {
+            return full;
+        };
+        let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, full.as_bytes());
+        full.truncate(end);
+        full.push('_');
+        for byte in &hash.as_ref()[..8] {
+            write!(&mut full, "{byte:02x}").expect("写入字符串不会失败");
+        }
+        full
     }
 
     pub fn create_database(&self, name: &str) -> DatabaseResult<String> {

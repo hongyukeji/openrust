@@ -1015,6 +1015,8 @@ Column and index lock settings must agree when both are specified. MySQL validat
 
 Pass the ordered column list to `drop_index_columns`, `drop_unique_columns`, `drop_full_text_columns`, or `drop_spatial_index_columns` to drop an index created with the default name for its kind. For a custom name, use the corresponding method that takes the name.
 
+With `prefix_indexes` enabled, the table prefix counts toward the default name. For generated names longer than 64 characters on MySQL or MariaDB, or 63 bytes on PostgreSQL, the framework keeps the beginning and appends a stable digest of the full name. Creation and removal by column list follow the same rule. Short names, explicit names and table names stay unchanged. Check the length and uniqueness of explicit names. For existing PostgreSQL indexes truncated by the database, inspect the catalog and use the stored name.
+
 ```rust
 use openrust::{database::DatabaseResult, support::facades::Schema};
 

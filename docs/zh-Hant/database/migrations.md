@@ -1015,6 +1015,8 @@ fn add_import_key(table: &mut Blueprint) {
 
 將有序欄位清單傳給 `drop_index_columns`、`drop_unique_columns`、`drop_full_text_columns` 或 `drop_spatial_index_columns`，可移除該類型下使用預設名稱的索引。自訂名稱的索引使用對應的依名稱移除方法。
 
+啟用 `prefix_indexes` 後，資料表前綴也計入預設名稱。MySQL 和 MariaDB 的自動名稱超過 64 個字元、PostgreSQL 超過 63 個位元組時，框架會保留開頭並附上依完整名稱計算的固定摘要。建立和依欄位刪除採用相同規則。短名稱、手動指定的名稱和資料表名稱不變。指定名稱時，請自行確保長度和唯一性。若既有 PostgreSQL 索引曾被資料庫直接截短，請先查目錄，再依實際名稱操作。
+
 ```rust
 use openrust::{database::DatabaseResult, support::facades::Schema};
 

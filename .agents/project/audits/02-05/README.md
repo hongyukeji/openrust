@@ -6,6 +6,16 @@
 - 支持创建、重命名和删除表，新增、修改、重命名和删除列，创建、改名和删除索引，以及创建和删除表级外键。MySQL 通过原生 DDL 执行。SQLite 原生 DDL 可在已有事务中运行。需要重建时在独占写会话中暂停外键检查，使用事务复制数据并恢复索引、触发器和序列，提交前检查外键，最后恢复会话设置。调用方取消等待后，由拥有连接的任务完成收尾。SQLite 失败时回滚整次变更。
 - 剩余范围包括其他类型与修饰符以及额外数据库方言。SQLite 表重建需要在活动事务外运行，MySQL 显式事务中的 DDL 返回错误，避免隐式提交。SQLite PRAGMA 外键目录不提供约束名称，具名删除从原始建表语句识别约束。
 
+## 2026-12-21 长表前缀与自动索引名 {#long-generated-names}
+
+在 `96f65404b` 的 Sanctum 后台夹具中接入正式应用迁移，MySQL 8.4.13 报 1059。日志 `target/tmp/admin-relations/tokens292cmysql.log` 中的 `user_starter_http_66865_0_admin_role_users_user_id_role_id_unique` 长 65 个字符。保留表前缀、`prefix_indexes` 及复合唯一约束。对照[固定框架的 index_name](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/schema/blueprint.rs#L695) 和 [MySQL](https://dev.mysql.com/doc/refman/8.4/en/identifier-length.html)、[MariaDB](https://mariadb.com/docs/server/reference/sql-structure/sql-language-structure/identifier-names)、[PostgreSQL](https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-IDENTIFIERS) 的命名限制。
+
+- 常规名称沿用上游拼接、转小写和替换规则。仅超限的默认名使用原名开头、下划线和完整规范名的 SHA-256 前 8 字节十六进制表示。MySQL 系按字符计，PostgreSQL 在 63 字节内按 UTF-8 边界保留前缀。显式名称和 SQLite 不变。按列移除、索引创建与外键均复用 Grammar 的同一入口。摘要降低同前缀冲突概率，不提供无碰撞保证。未改写已有索引和迁移标识。
+- macOS ARM，根目录 `./scripts/check --workflow admin-forum-final --source target/tmp/admin-relations/host143 --disposable --`，后接 `cargo test --locked -p openrust-framework --test database_schema`。SQLite、独立 MySQL 8.4.13、PostgreSQL 18.7 三轮各 85 项通过，退出 0，见 `names292b{sqlite,mysql,postgres}.log`。测试目标包含按驱动条件执行的用例，85 为每轮测试目标总数。服务端使用 `python3 -B scripts/fixtures/mysql_acceptance.py --` 或 `python3 -B scripts/fixtures/postgres_acceptance.py --` 包裹 Cargo。
+- MariaDB 的首次夹具运行仅覆盖 SQLite，未计入。新增读取 `TEST_MARIADB_URL` 和强制连接断言，MariaDB 使用 MySQL 夹具的 `--mariadb`。对四组分别追加 `-- long_prefixed_indexes_survive_catalog_lookup_drop_and_rebuild --exact --nocapture --test-threads=1`。`names292c{sqlite,mysql,mariadb,postgres}.log` 各 1 项通过且退出 0，目录日志出现 `sqlite`、`mysql`、`mariadb`、`pgsql`，MariaDB 11.8.10。三条复合唯一索引（其中两条首 63 字节相同）、多字节列索引、短名及手工名共六项。按列删除后剩两项，再建六项名称与原目录完全一致。
+- 正式后台迁移及重跑、浏览器令牌流程在 SQLite、MySQL 和 PostgreSQL 通过，见 `tokens292d*.log`。三语迁移文档、VitePress、两种路径各 7,293 个锚点及模块浏览器检查通过，见 `docs292c.log`。同一候选树的全仓格式和严格 Clippy 均退出 0，见 `strict292a.log`。
+- 未做 SQL Server 实例测试、旧库索引更名、非标准 PostgreSQL 编译上限和超长显式名称适配。已有 PostgreSQL 自动截短的索引须核对目录，按实际名称删除。
+
 ## 验收
 
 macOS arm64、Rust 1.94.0。隔离副本 `/private/tmp/openrust-02-05.vsXzlJ` 以 02-04 为前置，叠加本批文件及门面导出。主工作区其他门面改动留在原处。

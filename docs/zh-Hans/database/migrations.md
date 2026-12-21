@@ -1015,6 +1015,8 @@ fn add_import_key(table: &mut Blueprint) {
 
 将有序列列表传给 `drop_index_columns`、`drop_unique_columns`、`drop_full_text_columns` 或 `drop_spatial_index_columns`，可删除该类型下使用默认名称的索引。自定义名称的索引使用相应的按名称删除方法。
 
+启用 `prefix_indexes` 后，表前缀也计入默认名称。MySQL 和 MariaDB 的自动名称超过 64 个字符、PostgreSQL 超过 63 个字节时，框架会保留开头并附上由完整名称计算的固定摘要。创建和按列删除使用相同规则。短名称、手工指定的名称和表名不变。手工指定名称时，请自行确保长度和唯一性。已有的 PostgreSQL 索引如果曾被数据库直接截断，请先查目录，再按实际名称操作。
+
 ```rust
 use openrust::{database::DatabaseResult, support::facades::Schema};
 
