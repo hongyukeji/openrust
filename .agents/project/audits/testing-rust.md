@@ -593,3 +593,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - `470eb15bf`、macOS arm64、Rust 1.99.0、锁文件。Python 六组对照通过（211.74 秒），Rust 8/8（69.21 秒，含两项 SQL 夹具保护）。覆盖 SQLite、MySQL、PostgreSQL 数据库队列和 Redis 8、Beanstalkd 1.13、ElasticMQ SQS。实际 Artisan、HTTP、Worker、调度子进程验证 W3C 父链路、异常与敏感值、出站与 SQL、Delta 指标、批次与失败路径、重试和超时，解码三种 OTLP 信号。
 - Linux arm64 Rust 1.99.0 容器禁用外部网络，域名只指回环。改用容器内 Linux 文件系统编译以排除 macOS 共享目录 E0463，检查非回环接口未启用且无外部路由。Python 和 Rust `isolated_tls` 1/1，覆盖美、欧、日、美政府区 SNI、配置缓存、凭据隔离、自有收集器、拒绝重定向及无效证书和域名。未访问线上供应商。容器与临时证书已移除。
 - 磁盘保护中断项均重跑。独立验收包格式、全功能全目标严格 Clippy、最低工具链测试编译及根工作区 `--final-checks` 通过。Cargo 清单另提示可选普通依赖 calamine 和 rustls 仅在测试使用，已确认分别由 admin_preview、telemetry 的真实运行路径消费。
+
+### 第 89 批 · Webhook 跨进程拓扑（2026-12-21）
+
+- [topology](../../../tests/acceptance/tests/webhook_protocol/topology/mod.rs) 接替 `tests/webhooks/topology_acceptance.py`，移除其最后引用的 `backend_gate.py`，沿用 Rust 连接代理和 Docker 临时盘。数据库会话增加隔离库多列文本查询，本地 HTTP 客户端向上返回连接失败。S3 请求路径明确分隔桶和键。Redis 按临时实例启动并检查就绪，再通过独立 Docker 网络复制，保留数据库节点的卷声明检查。
+- macOS arm64、Rust 1.99.0、锁文件。旧对照在 `bd1765bd7` 六组全部通过。同步后台独立改动后 Rust 六组通过，`45fe49126` 上 SQLite 默认与文件缓存、MySQL 数据库缓存，`99397a365` 上 MySQL Redis、PostgreSQL 数据库与 Redis 缓存。逐项使用同一功能组合的真实应用入口。仅计完整用例，磁盘停线后重建制品、重跑中断项。四组无效参数均在预期检查点拒绝，含错前缀、非法布尔值、缺切换依赖及单机误开扩缩容。
+- 实测 SeaweedFS 私有附件、断连与篡改、过期清理、写库失联、调度进程退出、节点分区、Redis 旧副本提升及迟到任务、双节点恢复、2→3→1 节点变更和验签。均为本机隔离多进程和服务，未作跨物理机验证。合入后台安全事件及试发改动至 `b675f32b4` 后，独立验收包格式、全目标全功能严格 Clippy、最低工具链测试编译与工作区 `--final-checks` 通过。

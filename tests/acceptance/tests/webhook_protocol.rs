@@ -230,3 +230,10 @@ mod verified;
 mod peer;
 #[path = "../../support/object_storage.rs"]
 pub mod storage;
+
+#[path = "../../support/backend_gate.rs"]
+mod backend_gate;
+#[path = "../../support/http_request.rs"]
+pub mod request;
+#[path = "webhook_protocol/topology/mod.rs"]
+mod topology;

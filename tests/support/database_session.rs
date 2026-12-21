@@ -350,7 +350,43 @@ impl Database {
             .collect()
     }
 
+    /// 交叉核对同一快照的多列值，不对正文做分隔符拆分。只允许受控的纯文本检查。
+    pub fn text_rows(&self, sql: &str) -> Vec<String> {
+        assert!(sql.starts_with("SELECT ") && !sql.contains(';'));
+        if let Some((id, _)) = &self.external {
+            return self.execute_delimited(id, sql, true);
+        }
+        let db = rusqlite::Connection::open_with_flags(
+            &self.database,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let mut statement = db.prepare(sql).unwrap();
+        let cols = statement.column_count();
+        statement
+            .query_map([], |row| {
+                use rusqlite::types::ValueRef;
+                let mut fields = Vec::with_capacity(cols);
+                for i in 0..cols {
+                    fields.push(match row.get_ref(i)? {
+                        ValueRef::Integer(value) => value.to_string(),
+                        ValueRef::Text(value) => str::from_utf8(value).unwrap().to_owned(),
+                        ValueRef::Null => String::new(),
+                        other => panic!("请先在 SQL 中显式转换字段 {other:?}"),
+                    });
+                }
+                Ok(fields.join("\t"))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    }
+
     fn execute_external(&self, id: &str, sql: &str) -> Vec<String> {
+        self.execute_delimited(id, sql, false)
+    }
+
+    fn execute_delimited(&self, id: &str, sql: &str, tabs: bool) -> Vec<String> {
         let key = if self.driver == "pgsql" {
             "TEST_ACCEPTANCE_PSQL"
         } else {
@@ -359,7 +395,9 @@ impl Database {
         if let Some(path) = env::var_os(key) {
             return self.client(path, sql);
         }
-        let script = if self.driver == "pgsql" {
+        let script = if self.driver == "pgsql" && tabs {
+            r#"PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "$(printf '\t')" -c "$1""#
+        } else if self.driver == "pgsql" {
             r#"PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1""#
         } else {
             r#"MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4 --batch --raw --skip-column-names "$MYSQL_DATABASE" -e "$1""#

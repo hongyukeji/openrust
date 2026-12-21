@@ -253,6 +253,9 @@ impl Drop for Service {
 /// 仅在隔离网络内使用节点别名。退出时按 Docker 返回的网络 ID 回收。
 pub struct Network(String);
 impl Network {
+    pub fn id(&self) -> &str {
+        &self.0
+    }
     pub fn isolated() -> Self {
         let name = format!("openrust-acceptance-{}", Uuid::new_v4().simple());
         let id = docker(&[

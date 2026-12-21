@@ -577,3 +577,7 @@ Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属
 ```
 
 TLS 专项使用独立的 Linux 容器，配备 Rust 1.99、OpenSSL 和离线 Cargo 依赖。在守卫下用 `--network none` 启动，容器内把 `otlp.nr-data.net`、`otlp.eu01.nr-data.net`、`otlp.jp.nr-data.net`、`gov-otlp.nr-data.net`、`otlp-collector.fixture.test` 和 `wrong-name.fixture.test` 全部映射到 127.0.0.1。将隔离源码挂载在容器内的 `target/tmp/src`，将 `CARGO_TARGET_DIR` 和 `TMPDIR` 分别设为同一容器内 `target/tmp/` 下的独立目录。Docker Desktop 共享目录出现 E0463 时，使用容器内的 Linux 文件系统保存编译产物。离线依赖需包含锁文件中的 Git 依赖。从容器内应用根执行 `sh scripts/fixtures/telemetry_tls.sh`。该脚本只为本次用例生成两套临时信任根及一张服务端证书，不改宿主机信任设置。
+
+## Webhook 跨进程拓扑
+
+通过 `./scripts/check --workflow webhook-topology --source target/tmp/webhook-topology/src -- cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --test webhook_protocol -- topology::sqlite --exact --nocapture` 验收单节点，另用 `TEST_WEBHOOK_TOPOLOGY_FILE_CACHE=1` 验证文件缓存。将过滤名换为 `topology::mysql` 或 `topology::postgres`，在隔离 Docker 夹具上运行多节点。以 `TEST_WEBHOOK_TOPOLOGY_` 为前缀，分别给 `S3`、`SCALING`、`OUTAGE`、`OWNERSHIP` 赋值 1 验证对象存储、扩缩容、分区和所有权。再叠加 `REDIS=1` 和 `FAILOVER=1` 验证主从切换。每个开关都必须带完整前缀。

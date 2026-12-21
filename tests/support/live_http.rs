@@ -115,7 +115,7 @@ pub fn request_bytes<'a>(
     body: &[u8],
     timeout: Duration,
 ) -> std::io::Result<Reply> {
-    let mut stream = TcpStream::connect_timeout(&address, timeout).unwrap();
+    let mut stream = TcpStream::connect_timeout(&address, timeout)?;
     stream.set_read_timeout(Some(timeout)).unwrap();
     stream.set_write_timeout(Some(timeout)).unwrap();
     // 连接地址始终由夹具分配。按调用方指定的虚拟主机测试域名校验，只发送一个 Host。
