@@ -273,6 +273,8 @@ pub(crate) fn register() -> Result<(), RoutingError> {
             router
                 .put(&uri, ControllerDispatcher::new(PasswordController::update))
                 .middleware_name(auth.clone())
+                // 修改成功后用本请求更新的用户刷新当前会话的凭据指纹。
+                .middleware_name("auth.session")
                 .name("user-password.update");
         }
         if features

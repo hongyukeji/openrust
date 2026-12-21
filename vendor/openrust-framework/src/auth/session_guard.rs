@@ -813,7 +813,8 @@ impl<'a> SessionGuard<'a> {
                 .retrieve_by_id(&id)
                 .await?
                 .ok_or(crate::http::HttpError::Unauthenticated)?;
-            if fresh.get_auth_identifier() != id
+            // 自增主键在插入和重新查询时可能分别以有符号和无符号整数返回。
+            if !super::providers::same_identity(&id, &fresh.get_auth_identifier())
                 || !bool::from(
                     signer
                         .sign_for_guard(user.as_ref(), &self.name)?

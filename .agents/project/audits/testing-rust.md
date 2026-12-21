@@ -611,3 +611,9 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - [routes](../../../tests/acceptance/tests/webhook_protocol/routes/mod.rs) 接替 `tests/webhooks/routes_acceptance.py`，移除最后两处 Python 共用夹具 `tests/webhooks/acceptance.py` 和 `tests/notifications/sms_worker.py`。沿用真实应用、进程管理与独占数据库会话，仅为模型清理夹具新增明确的建表语句。
 - 在 `db8789c12` 上用 Rust 1.99.0、锁文件、macOS arm64 和三库隔离夹具。旧脚本每库 5 组共 15 组通过。Rust 完整模式含数据库恢复，另跑 Redis 8 恢复、批量清理和无签名查单提示，共 4 × 3 通过。完整模式 SQLite、MySQL 8.4 与 PostgreSQL 18 各 148 次 HTTP、89 次独立 Worker，和旧对照相同。实测 HEAD/Allow、局部 CSRF、验签与附件事务、处理租约、派发进程中断、迟到确认和重放代次竞争、授权与预算、跨队列和终态保护，均为本机隔离进程。
 - 磁盘停线后补跑未完成项。同步后台改动至 `e2066d11c`，独立验收包格式、全功能全目标严格 Clippy、最低工具链测试编译和工作区 `--final-checks` 通过。
+
+### 第 92 批 · 迁移 Fortify 安装测试时复现的会话错误（2026-12-21）
+
+- 原安装对照使用 Rust 1.99.0 和锁文件。独立安装前启用 Fortify，在隔离副本更新路由写法和响应包结构，仍检查成功标志、业务数据、状态码、严格 Clippy 和关闭特性后的构建。临时诊断只用于定位，未带入提交。
+- 复现 MySQL 注册成功落库后登录 401。新建模型主键为 `Integer(1)`，重新加载为 `UnsignedInteger(1)`。登录交叉核对改用提供器已有的 `same_identity`，继续核对凭据指纹。[session_devices](../../../vendor/openrust-framework/tests/session_devices.rs) 在 SQLite、临时 MySQL 8.4 与 PostgreSQL 18 各 4/4 通过。覆盖两种整数表示，以及过期密码、文本前导零和错误用户不能建立登录态。
+- 注册修复后，改密后的首次确认仍返回 401。密码更新路由沿用 `auth.session` 中间件，成功后用已更新的用户刷新当前会话指纹。MySQL [accounts_http](../../../vendor/openrust-fortify/tests/accounts_http.rs) 5/5 通过。MySQL 与 PostgreSQL 的独立应用对照都已实际走通注册 201、密码更新后确认 201、双因素认证、恢复码、邮件、重置、限流、重复安装、重编译和关停。生成应用格式与严格 Clippy 用本机 stable，编译用 1.99.0。同步后台变更至 `6b42632ba` 后根工作区 `--final-checks` 通过。本批仅处理运行时问题，不计入已迁移文件。

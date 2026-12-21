@@ -202,6 +202,32 @@ async fn verify(encrypt: bool) {
         user.set_attribute("email", Value::Text("device@example.test".into()));
         user.set_attribute("password", Value::Text("hash-before".into()));
         user.set_attribute("credential_version", Value::Integer(0));
+        // 模拟新注册的用户和数据库提供器使用不同的整数表示，仍须核对凭据和完整主键。
+        for (key, password, expected) in [
+            (Value::Unsigned(7), "hash-before", true),
+            (Value::Unsigned(7), "stale", false),
+            (Value::Text("007".into()), "hash-before", false),
+            (Value::Unsigned(8), "hash-before", false),
+        ] {
+            let mut candidate = <user::User as Model>::from_state(user.state().clone());
+            candidate.set_attribute("id", key.clone());
+            candidate.set_attribute("password", Value::Text(password.into()));
+            let mut probe = restored_request(&"a".repeat(40), &BTreeMap::new()).await;
+            let login = Auth::session_guard(&mut probe, Some("web"))
+                .unwrap()
+                .login(Box::new(candidate), false)
+                .await;
+            assert_eq!(login.is_ok(), expected, "{key:?}: {login:?}");
+            assert_eq!(
+                probe
+                    .session()
+                    .unwrap()
+                    .get(&SessionGuard::storage_key("web"))
+                    .is_some(),
+                expected,
+                "{key:?}"
+            );
+        }
         let mut handler = manager.database_handler().unwrap();
         handler.set_metadata(DatabaseSessionMetadata {
             user_id: Some(Value::Integer(7)),
