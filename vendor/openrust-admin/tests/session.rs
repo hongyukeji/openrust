@@ -752,6 +752,76 @@ async fn audit_is_scoped_paginated_and_does_not_change_write_results() {
 }
 
 #[tokio::test]
+async fn personal_token_link_requires_the_adapter_and_the_complete_host_routes() {
+    use openrust::{
+        foundation::Application,
+        http::{HttpError, HttpFuture, Request, Response},
+        routing::RouteGroup,
+        support::{ProviderResult, ServiceProvider, facades::Route},
+    };
+    fn endpoint(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async { Ok(Response::no_content()) })
+    }
+    struct Kit(bool);
+    impl ServiceProvider for Kit {
+        fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(async move {
+                self.load_routes_from(app, || {
+                    Route::group(RouteGroup::new(), |router| {
+                        router
+                            .get("/account/keys", endpoint)
+                            .name("user.api-tokens.index");
+                        router
+                            .post("/account/keys", endpoint)
+                            .name("user.api-tokens.store");
+                        Ok(())
+                    })
+                })?;
+                if self.0 {
+                    self.load_routes_from(app, || {
+                        Route::group(RouteGroup::new(), |router| {
+                            router
+                                .delete("/account/keys/{token}", endpoint)
+                                .name("user.api-tokens.destroy");
+                            Ok(())
+                        })
+                    })?;
+                }
+                Ok(())
+            })
+        }
+    }
+    for complete in [false, true] {
+        let mut app = Box::pin(host_with_providers(
+            false,
+            false,
+            vec![Box::new(Kit(complete))],
+        ))
+        .await;
+        let admin = Client::login(&mut app, "admin@example.test").await;
+        app.app()
+            .make::<dyn openrust::contracts::config::Repository>()
+            .await
+            .unwrap()
+            .set("fortify", json!({}))
+            .unwrap();
+        let result = app
+            .call(admin.request("GET", "session", json!({})))
+            .await
+            .unwrap();
+        result.assert_ok().assert_json_path("data.allowed", true);
+        let json = result.json();
+        let methods = &json["data"]["host_methods"];
+        assert!(methods.is_object());
+        if complete && cfg!(feature = "sanctum") {
+            assert_eq!(methods["api_tokens"], "/account/keys");
+        } else {
+            assert!(methods.get("api_tokens").is_none());
+        }
+    }
+}
+
+#[tokio::test]
 async fn host_login_exposes_only_registered_provider_routes() {
     use openrust::http::{HttpError, HttpFuture, Request, Response};
     fn endpoint(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

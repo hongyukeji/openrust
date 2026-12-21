@@ -1589,6 +1589,10 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 ### Access resources with a personal token {#resource-token}
 
+With the [full starter kit](../getting-started/starter-kits.md#token-management-page), members with admin access can open **Personal access tokens** in the account menu. Admin uses the host’s `user.api-tokens.index`, `user.api-tokens.store` and `user.api-tokens.destroy` routes. The link stays hidden in the API-only preset, when any route is missing or when the Sanctum adapter is disabled. Independent clients can read the same-origin path from `data.host_methods.api_tokens` in `GET /session`.
+
+Confirm your password and select the allowed abilities. Copy the token when issued. You cannot display it again. Revocation takes effect on the next token request and leaves your browser signed in. The host checks account permissions separately from admin access. Hiding the admin link does not revoke site tokens.
+
 For the stock user model, run `./artisan install:api --without-migration-prompt`, review the generated files, rebuild and run `./artisan migrate`. For a custom model, check the installer’s integration instructions. When calling from a browser, set `credentials: "omit"` so the browser sends no session cookies. Use HTTPS in production.
 
 Mobile clients and service accounts can use [Sanctum personal tokens](./sanctum.md). Register a token-capable session user model and install the token table first. Set `const BEARER: bool = true;` on each resource you want to expose and rebuild. This is off by default. Session URLs and CSRF validation remain unchanged.

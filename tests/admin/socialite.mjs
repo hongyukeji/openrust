@@ -31,6 +31,8 @@ try {
     const after = await session(page)
     assert.equal(after.authenticated, true)
     assert.equal(after.allowed, admitted)
+    assert.equal(before.host_methods.api_tokens, undefined)
+    assert.equal(after.host_methods.api_tokens, admitted ? '/user/api-tokens' : undefined)
     assert.notEqual(after.csrf_token, before.csrf_token)
     const me = await page.request.get(api+'/me', {headers:{Accept:'application/json'}})
     assert.equal(me.status(), admitted ? 200 : 403)

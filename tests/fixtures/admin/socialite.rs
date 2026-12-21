@@ -38,6 +38,7 @@ async fn prepare_dashboard(server: &Server, db: &openrust::database::Connection)
     schema
         .create("admin_roles", |t| {
             t.id();
+            t.string("name", None);
         })
         .await
         .unwrap();
@@ -65,7 +66,10 @@ async fn prepare_dashboard(server: &Server, db: &openrust::database::Connection)
 
 async fn grant_dashboard(db: &openrust::database::Connection) {
     db.table("admin_roles")
-        .insert(&[BTreeMap::from([("id".into(), 1.into())])])
+        .insert(&[BTreeMap::from([
+            ("id".into(), 1.into()),
+            ("name".into(), "editor".into()),
+        ])])
         .await
         .unwrap();
     for ability in [
@@ -287,4 +291,60 @@ async fn admin_browser_socialite_cycle() {
         0
     );
     assert_eq!(member.send("GET", me, "", true).await.0, 200);
+}
+
+#[tokio::test]
+async fn admin_browser_sanctum() {
+    let server = start_security("full", false, false, "api").await;
+    let db = server
+        ._kernel
+        .get_application()
+        .make::<openrust::database::DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let app = server._kernel.get_application();
+    App::set_facade_application(Some(app), async {
+        let migrator = app.make::<Migrator>().await.unwrap();
+        migrator.install(None).await.unwrap();
+        let applied = migrator
+            .run(None, &[], Default::default())
+            .await
+            .unwrap_or_else(|error| panic!("后台迁移失败：{}", migration_error(&error)));
+        assert!(
+            applied
+                .iter()
+                .any(|m| m.name.ends_with("create_admin_tables"))
+        );
+        assert!(
+            migrator
+                .run(None, &[], Default::default())
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    })
+    .await;
+    register_token_user(&server).await;
+    grant_dashboard(&db).await;
+    let origin = format!("http://{}", server.address);
+    let status = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("node")
+            .arg(std::env::var_os("ADMIN_TOKEN_CHECK").unwrap())
+            .arg(origin)
+            .status()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(status.success());
+    assert_eq!(
+        db.table("personal_access_tokens")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(db.table("users").count_column("*").await.unwrap(), 1);
 }

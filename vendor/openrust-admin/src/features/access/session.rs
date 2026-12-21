@@ -331,6 +331,20 @@ fn host_methods(
     {
         result["register"] = json!({"options":options,"submit":submit,"confirm":confirm});
     }
+    #[cfg(feature = "sanctum")]
+    if authenticated
+        && allowed
+        && let Some(index) = host_path("user.api-tokens.index", &[])
+        && host_path("user.api-tokens.store", &[]).is_some()
+        && host_path(
+            "user.api-tokens.destroy",
+            &[openrust::routing::RouteParameter::named("token", "1")],
+        )
+        .is_some()
+    {
+        // 只有宿主提供完整的个人令牌管理页面时才显示入口，签发和撤销由宿主授权。
+        result["api_tokens"] = json!(index);
+    }
     if authenticated
         && allowed
         && let Some(routes) = [

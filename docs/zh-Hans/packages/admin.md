@@ -1570,6 +1570,10 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 ### 用个人令牌调用资源 {#resource-token}
 
+使用[完整用户套件](../getting-started/starter-kits.md#token-management-page)时，有后台权限的成员可从右上角个人菜单打开「个人访问令牌」。后台复用宿主的 `user.api-tokens.index`、`user.api-tokens.store` 和 `user.api-tokens.destroy` 路由。仅 API 预设、缺少任一路由或未编入 Sanctum 适配时，不显示该链接。独立客户端可从 `GET /session` 的 `data.host_methods.api_tokens` 读取同站路径。
+
+先确认密码，再选择允许的能力。新令牌仅在签发响应中显示一次。撤销后，令牌客户端下次访问即失效，浏览器会话保持登录。后台准入和宿主账户权限分别校验，隐藏后台入口不会撤销站点令牌。
+
 使用骨架用户模型时，先运行 `./artisan install:api --without-migration-prompt`，核对生成的文件，重新构建后运行 `./artisan migrate`。自定义模型请按安装器提示核对接入。浏览器请求设置 `credentials: "omit"`，避免自动带上会话 Cookie。生产环境使用 HTTPS。
 
 移动端或服务账号可使用 [Sanctum 个人令牌](./sanctum.md)。宿主须已登记支持令牌的会话用户模型并安装令牌表。在需要开放的资源上声明 `const BEARER: bool = true;`，重新编译。默认关闭，既有会话地址和 CSRF 校验保持不变。

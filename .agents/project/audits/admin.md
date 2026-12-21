@@ -6,6 +6,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 后台个人令牌管理 {#sanctum-cycle}
+
+ADM-ADAPTER.05，macOS ARM，基于 `96f65404b` 与[索引命名修复](02-05/README.md#long-generated-names)及本批改动。固定框架[认证文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)和 [Sanctum 令牌模型](https://github.com/laravel/sanctum/blob/4.x/src/HasApiTokens.php)用于区分会话与令牌。沿用 Fortify 完整用户套件的网页、本人令牌查询与凭据锁，未新建令牌表或独立签发接口。使用方法见[开发文档](../../../docs/zh-Hans/packages/admin.md#resource-token)。
+
+- 根目录使用 `./scripts/check --workflow admin-forum-final --source target/tmp/admin-relations/host143 --disposable --`，日志在 `target/tmp/admin-relations/`。设置 Chromium 环境后用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_socialite -- admin_oauth --exact --nocapture`，独立 MySQL 和 PostgreSQL 分别加 `python3 -B scripts/fixtures/mysql_acceptance.py --` 与 `python3 -B scripts/fixtures/postgres_acceptance.py --`。SQLite 3.54.1、MySQL 8.4.13、PostgreSQL 18.7 各 1 项外层、3 项内层通过，退出 0。见 `tokens292d{sqlite,mysql,postgres}.log`。
+- 原先仅检查令牌时，简化表导致资料、公告与通知 500。现在令牌宿主通过正式迁移注册表安装并重跑，断言重跑无待执行项并监测后台失败响应。MySQL 的 1059 通过框架级修复消除。1280 桌面浏览器从右上角菜单新开本人令牌页，确认密码，不允许的能力 422。勾选 `account:read` 后签发 201 且禁止缓存，重访后不再显示明文。独立 Cookie 容器使用 Bearer 读取身份 200，凭该令牌管理令牌 403。撤销后读取身份 401，原浏览器仍有后台权限，数据库令牌 0、用户 1。第三方登录场景中访客和无准入权成员无链接。
+- `cargo test --locked -p openrust-admin --test session --test access` 分别使用 `--no-default-features` 和 `--all-features`，57 和 75 项通过，退出 0。2 和 3 项原有手工预览忽略。验证完整及残缺的宿主命名路由、定制路径、适配开关、资源权限、同主键异模型、混合 Cookie、过期及撤销。见 `session292offa.log`、`session292ona.log`。另跑 `cargo test --locked -p openrust-fortify --features socialite --test starter_ui -- token_web::` 4 项通过，覆盖仅 API、不合法能力、令牌归属等。见 `kit292a.log`。
+- 同一隔离源码跑 `cargo test --manifest-path tests/acceptance/Cargo.toml --locked --features admin-spa,admin-excel --test admin_install -- authentication::fortify_round_trip --exact --nocapture`，见 `cycle292a.log`。验证实际安装器拒绝从后台预设单独移除 Fortify、Sanctum、Passport、Socialite、OIDC 并给出依赖链，清单保持不变。完整停用 Admin、重编后后台 404，重装、迁移及登录通过，保留原账号模型、已有通行密钥及自定义配置。只有 Fortify 登录时不显示完整套件的令牌管理链接。
+- 前端构建、三语内容及文档构建、两种站点路径各 7,293 个锚点与 390、1440 宽度浏览器模块页通过。Admin 全功能严格 Clippy、验收包格式及专项严格 Clippy、守卫全仓 `--final-checks` 均退出 0。日志 `ui292.log`、`docs292c.log`、`lint292a.log`、`nested-merged292a.log`、`strict292a.log`。
+- 未接入外部认证服务。三库浏览器使用本机独立测试宿主、数组会话，未做跨主机会话联验。宿主账户页面的管理权限和后台准入是两个独立判断。撤销后台访问不会隐式删除本人令牌。
+
 ## 2026-12-21 R6 OIDC 登录与后台准入 {#oidc-cycle}
 
 ADM-ADAPTER.04，`8d8b49f71` 与本批差异，macOS ARM。对照固定版[认证入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)、[OpenID Connect 主体标识](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability) 和 [openidconnect-rs](https://github.com/ramosbugs/openidconnect-rs)。本仓已有可用的 RP、固定路由示例、已绑定用户和协议夹具。继续复用现有实现，未增加第三方库。后台只向宿主委托登录，不按邮箱自动开户或授予权限。公开配置见[接入说明](../../../docs/zh-Hans/packages/admin.md#oidc)。
@@ -3398,7 +3409,7 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.02 | passkeys 后台接入 | 功能通过 | [通行密钥开关、注册与撤权](#fortify-cycle)。 |
 | ADM-ADAPTER.03 | socialite 后台接入 | 功能通过 | [第三方登录停用回调与恢复](#socialite-cycle)。 |
 | ADM-ADAPTER.04 | oidc 后台接入 | 功能通过 | [OIDC 固定路由、绑定、授权与审计](#oidc-cycle)。 |
-| ADM-ADAPTER.05 | sanctum 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |
+| ADM-ADAPTER.05 | sanctum 后台接入 | 功能通过 | [个人令牌签发、范围、过期与撤销](#sanctum-cycle)。 |
 | ADM-ADAPTER.06 | passport 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |
 | ADM-ADAPTER.07 | dynamodb 后台接入 | 待验 | 待验 D 资源层、T01～T02。X 驱动诊断、模型生成、结构与迁移状态、字段错误、关联回滚。按驱动实际能力展示，不把非关系驱动当作 SQL 表 |
 | ADM-ADAPTER.08 | s3 后台接入 | 待验 | 待验 D＋X S04、S09、本地和对象存储连通检查、上传、格式转换、缩略图及受限下载 |

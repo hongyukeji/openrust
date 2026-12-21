@@ -25,13 +25,16 @@ fn change(host: &Host, root: &Path, command: &str) {
     if command.starts_with("uninstall:") {
         cli.arg("--offline");
     }
-    if command == "uninstall:fortify" {
+    if let Some(required) = command
+        .strip_prefix("uninstall:")
+        .filter(|name| *name != "admin")
+    {
         let result = cli.output().unwrap();
         assert!(!result.status.success());
         let diagnostic = String::from_utf8_lossy(&result.stderr).to_string()
             + &String::from_utf8_lossy(&result.stdout);
         assert!(
-            diagnostic.contains("admin → admin-api → fortify"),
+            diagnostic.contains(&format!("admin → admin-api → {required}")),
             "未返回反向依赖 {diagnostic}"
         );
     } else {
@@ -75,6 +78,8 @@ fn hosted(host: &Host, keys: bool) {
     assert_eq!(active["allowed"], true);
     assert_eq!(active["host_methods"]["register"].is_object(), keys);
     assert!(active["host_methods"]["two_factor"].is_object());
+    // 仅安装 Fortify 不会发布完整用户套件的令牌管理页面。
+    assert!(active["host_methods"].get("api_tokens").is_none());
     if !keys {
         c.call(
             "POST",
@@ -148,10 +153,12 @@ fn fortify_round_trip() {
     assert_eq!(array(&original).len(), 1);
     let user = fs::read(root.join("app/models/user.rs")).unwrap();
 
-    // 后台预设包含 Fortify，不允许绕过反向依赖检查单独卸载。
+    // 后台预设依赖认证组件，不允许绕过反向依赖检查单独卸载。
     let enabled = fs::read(&manifest).unwrap();
-    change(&host, &root, "uninstall:fortify");
-    assert_eq!(fs::read(&manifest).unwrap(), enabled);
+    for required in ["fortify", "sanctum", "passport", "socialite", "oidc"] {
+        change(&host, &root, &format!("uninstall:{required}"));
+        assert_eq!(fs::read(&manifest).unwrap(), enabled);
+    }
     change(&host, &root, "uninstall:admin");
     host.binary = rebuild(&root);
     let server = Server::start(&host);

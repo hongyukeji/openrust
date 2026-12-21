@@ -83,7 +83,7 @@ const routeResource = root.dataset.resource!
 // 编号页统一交给目录校验。未知编号也要保留，才能显示拒绝访问。
 const initialResource = ((!routeResource&&tab.startsWith('@page-')) || panels[tab]===routeResource) ? tab : routeResource
 type KeyRoutes={options:string;submit:string}
-type HostMethods={forgot_password?:string;two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
+type HostMethods={api_tokens?:string;forgot_password?:string;two_factor?:FactorRoutes;passkey?:KeyRoutes;register?:KeyRoutes&{confirm:string};providers?:{name:string;url:string}[]}
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; login_methods?:string[];login_captcha?:boolean;code_interval?:number;password_update?:string; challenge?: string;host_methods?:HostMethods }
 let csrf = ''
 
@@ -1527,7 +1527,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         window.addEventListener('admin-session-ended',ended,{once:true})
         return ()=>window.removeEventListener('admin-session-ended',ended)
     },[session?.allowed])
-    if (session?.allowed) return <Dashboard prefs={prefs} factors={session.host_methods?.two_factor} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
+    if (session?.allowed) return <Dashboard prefs={prefs} apiTokens={session.host_methods?.api_tokens} factors={session.host_methods?.two_factor} register={session.host_methods?.register} passwordPath={session.password_update} refreshSession={refresh}/>
     const keyRoutes=session?.host_methods?.passkey
     async function verifyKey(){
         if(!keyRoutes||busy)return
@@ -2668,7 +2668,7 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 
-function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors?:FactorRoutes;prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>;register?:HostMethods['register']}) {
+function Dashboard({prefs,passwordPath,refreshSession,register,factors,apiTokens}:{apiTokens?:string;factors?:FactorRoutes;prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>;register?:HostMethods['register']}) {
     const [resource,setResource]=useState<string>(()=>history.state?.adminPage??initialResource)
     const [revision,setRevision]=useState(0)
     const [favorites,setFavorites]=useState<string[]>([])
@@ -2844,6 +2844,10 @@ function Dashboard({prefs,passwordPath,refreshSession,register,factors}:{factors
     const current=navigation.find(item=>item.resource===resource)
     const inspector=inspectors.find(i=>i.resource===resource)
     const accountItems=navigation.filter(item=>item.personal&&!['@profile','@password','@preferences','notifications'].includes(item.resource))
+    if(apiTokens&&!navigation.some(item=>item.href===apiTokens)){
+        const label=language==='zh-Hans'?'个人访问令牌':language==='zh-Hant'?'個人存取權杖':'Personal access tokens'
+        accountItems.push({resource:'@api-tokens',label,href:apiTokens})
+    }
     const placed=new Map(slots.map(p=>[p.item.resource,p.group]))
     const activeGroup=placed.get(resource)??(current?.personal?text.home:current?.group??text.home)
     const subgroups=current?.personal?undefined:current?.subgroups

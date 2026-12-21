@@ -1570,6 +1570,10 @@ const { data, error } = await client.GET('/articles', { params: { query: { page:
 
 ### 以個人權杖存取資源 {#resource-token}
 
+使用[完整使用者套件](../getting-started/starter-kits.md#token-management-page)時，有後臺權限的成員可從右上角個人選單開啟「個人存取權杖」。後臺沿用宿主的 `user.api-tokens.index`、`user.api-tokens.store` 和 `user.api-tokens.destroy` 路由。僅 API 預設、缺少任一路由或未編入 Sanctum 整合時，不顯示此連結。獨立用戶端可從 `GET /session` 的 `data.host_methods.api_tokens` 讀取同站路徑。
+
+先確認密碼，再選取允許的能力。新權杖僅在核發時顯示一次。撤銷後，權杖用戶端下次存取即失效，瀏覽器工作階段保持登入。後臺准入和宿主帳戶權限分別驗證，隱藏後臺入口不會撤銷網站權杖。
+
 使用骨架使用者模型時，先執行 `./artisan install:api --without-migration-prompt`，核對產生的檔案，重新建置後執行 `./artisan migrate`。自訂模型請按安裝程式提示核對整合。瀏覽器請求設定 `credentials: "omit"`，避免自動帶上工作階段 Cookie。正式環境使用 HTTPS。
 
 行動端或服務帳號可使用 [Sanctum 個人權杖](./sanctum.md)。宿主須已登記支援權杖的工作階段使用者模型並安裝權杖資料表。在要開放的資源宣告 `const BEARER: bool = true;`，重新編譯。預設關閉，既有工作階段位址和 CSRF 驗證保持不變。

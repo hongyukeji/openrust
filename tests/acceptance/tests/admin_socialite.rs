@@ -17,7 +17,7 @@ fn admin_oauth() {
         r#"[dev-dependencies]
 openrust-activitylog = { path = "../openrust-activitylog" }
 openrust-settings = { path = "../openrust-settings" }
-openrust-admin = { path = "../openrust-admin", default-features = false, features = ["ui", "activitylog", "settings"] }"#,
+openrust-admin = { path = "../openrust-admin", default-features = false, features = ["ui", "activitylog", "settings", "sanctum"] }"#,
     );
     replace(
         &pkg.join("tests/starter_ui.rs"),
@@ -61,6 +61,7 @@ openrust-admin = { path = "../openrust-admin", default-features = false, feature
     }
     cmd.current_dir(&root)
         .env("ADMIN_CHECK", root.join("tests/admin/socialite.mjs"))
+        .env("ADMIN_TOKEN_CHECK", root.join("tests/admin/sanctum.mjs"))
         .args([
             "test",
             "--offline",
@@ -71,7 +72,7 @@ openrust-admin = { path = "../openrust-admin", default-features = false, feature
             "--test",
             "starter_ui",
             "--",
-            "socialite::admin_browser_socialite",
+            "socialite::admin_browser_",
             "--test-threads=1",
             "--nocapture",
         ]);
@@ -79,8 +80,12 @@ openrust-admin = { path = "../openrust-admin", default-features = false, feature
     assert!(run(cmd.stdout(fs::File::create_new(&log).unwrap()), 600).success());
     let result = fs::read_to_string(log).unwrap();
     println!("{result}");
-    for case in ["admin_browser_socialite", "admin_browser_socialite_cycle"] {
+    for case in [
+        "admin_browser_socialite",
+        "admin_browser_socialite_cycle",
+        "admin_browser_sanctum",
+    ] {
         assert!(result.contains(&format!("test socialite::{case} ... ok")));
     }
-    assert!(result.contains("test result: ok. 2 passed; 0 failed; 0 ignored;"));
+    assert!(result.contains("test result: ok. 3 passed; 0 failed; 0 ignored;"));
 }
