@@ -376,6 +376,17 @@ impl Recorder {
         }
         self.http_duration
             .record(request.duration.as_secs_f64(), &attributes);
+        if !request
+            .request
+            .headers
+            .contains_key(openrust::http::request_id::HEADER_NAME)
+            && let Some(id) = request
+                .request
+                .extensions
+                .get::<openrust::http::request_id::RequestId>()
+        {
+            attributes.push(KeyValue::new("openrust.request.id", id.as_str().to_owned()));
+        }
         context.span().set_attributes(attributes);
     }
 }

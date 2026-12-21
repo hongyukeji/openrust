@@ -74,6 +74,14 @@ impl RequestSpan {
                 "otel.name",
                 tracing::field::display(format_args!("{method} {route}")),
             );
+            #[cfg(feature = "opentelemetry")]
+            {
+                use opentelemetry::trace::TraceContextExt as _;
+                use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+                let context = span.0.context();
+                let exported = context.span();
+                exported.update_name(format!("{method} {route}"));
+            }
         }
     }
 }
@@ -435,6 +443,13 @@ impl Kernel {
 
 impl Kernel {
     async fn handle_observed(&self, request: &mut Request) -> (Response, RequestObservation) {
+        let id = request
+            .extensions_mut()
+            .remove::<TransportRequestId>()
+            .map(|id| id.0)
+            .unwrap_or_else(|| RequestId::of(request.headers()));
+        let trace_id =
+            (!request.headers().contains_key(request_id::HEADER_NAME)).then(|| id.as_str());
         let method = observability::http_span_method(request.method());
         let original = (method == "HTTP").then(|| request.method().as_str());
         let span = tracing::info_span!(
@@ -449,6 +464,7 @@ impl Kernel {
             url.path = tracing::field::Empty,
             url.scheme = request.get_scheme(),
             http.route = tracing::field::Empty,
+            openrust.request.id = trace_id,
             http.response.status_code = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
             error.type = tracing::field::Empty,
@@ -475,7 +491,7 @@ impl Kernel {
             },
         );
         let response = execution
-            .scope(self.handle_request(request))
+            .scope(self.handle_request(request, id))
             .instrument(span.clone())
             .await;
         request.extensions_mut().remove::<RequestSpan>();
@@ -489,12 +505,11 @@ impl Kernel {
         (response, RequestObservation { span, execution })
     }
 
-    fn handle_request<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
-        let id = request
-            .extensions_mut()
-            .remove::<TransportRequestId>()
-            .map(|id| id.0)
-            .unwrap_or_else(|| RequestId::of(request.headers()));
+    fn handle_request<'a>(
+        &'a self,
+        request: &'a mut Request,
+        id: RequestId,
+    ) -> HttpFuture<'a, Response> {
         request.extensions_mut().insert(id.clone());
         let response_id = id.clone();
         let lifecycle = crate::support::facades::scope(

@@ -1352,6 +1352,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 逐项执行关闭、启用、未配置、仅授权、撤权和停用重装。按[框架接入矩阵](admin-product.md#framework-coverage)核对具体读写与隔离。无第三方凭据时只使用协议夹具，记录真实服务未验范围。
 
+[OpenTelemetry 和 New Relic](../audits/admin.md#telemetry-status)使用宿主现有出口，从后台读取配置状态及进程计数，用框架生成的请求编号查找对应追踪。
+
 [日志、指标与异常](../audits/admin.md#runtime-diagnostics)复用 Pail 捕获、Pulse 指标和 Telescope 异常。后台按各自权限展示脱敏摘要及入口。
 
 [搜索索引与操作审计](../audits/admin.md#search-audit)复用 Artisan、Queue、Bus 批次与 Activitylog，核对索引范围、重试状态和审计脱敏。
@@ -1408,8 +1410,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 | ADM-ADAPTER.26 | pail 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/log_events.rs` | 站长 |
 | ADM-ADAPTER.27 | pulse 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/monitoring.rs` | 站长 |
 | ADM-ADAPTER.28 | telescope 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/audit.rs` | 站长 |
-| ADM-ADAPTER.29 | opentelemetry 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
-| ADM-ADAPTER.30 | new-relic 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
+| ADM-ADAPTER.29 | opentelemetry 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/telemetry.rs` | 站长 |
+| ADM-ADAPTER.30 | new-relic 后台接入 | P1 | 功能通过 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `features/runtime/telemetry.rs` | 站长 |
 | ADM-ADAPTER.31 | ai 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.32 | ai-gateway 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |
 | ADM-ADAPTER.33 | bedrock 后台接入 | P1 | 待验 | 09.03 T06 | R6 | ADM-BOOT.01 | T06、M08 | `providers/` | 站长 |

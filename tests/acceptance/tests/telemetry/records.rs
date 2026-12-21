@@ -116,6 +116,14 @@ pub(super) struct Record {
 }
 
 pub(super) fn decode(records: &[Record]) -> Signals {
+    decode_signals(records, &["sentry.name", "sentry.op"])
+}
+
+pub(super) fn decode_native(records: &[Record]) -> Signals {
+    decode_signals(records, &[])
+}
+
+fn decode_signals(records: &[Record], exporter_specific_fields: &[&str]) -> Signals {
     let mut out = Signals::default();
     for Record {
         path,
@@ -127,7 +135,7 @@ pub(super) fn decode(records: &[Record]) -> Signals {
         assert_eq!(headers["content-type"], "application/x-protobuf");
         assert!(!headers.contains_key("api-key") && !headers.contains_key("x-private"));
         assert!(bytes.len() <= 999_999);
-        for pattern in PRIVATE.iter().copied().chain(["sentry.name", "sentry.op"]) {
+        for pattern in PRIVATE.iter().chain(exporter_specific_fields) {
             assert!(
                 !bytes
                     .windows(pattern.len())

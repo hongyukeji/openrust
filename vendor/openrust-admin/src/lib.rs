@@ -22,6 +22,8 @@ pub use features::runtime::log_events::LogEvents;
 pub use features::runtime::pennant::{FeatureSwitches, PersonalFeatures};
 #[cfg(feature = "reverb")]
 pub use features::runtime::realtime::RealtimeStatus;
+#[cfg(any(feature = "opentelemetry", feature = "new-relic"))]
+pub use features::runtime::telemetry::TelemetryStatus;
 #[cfg(feature = "translate")]
 pub use features::runtime::translation_preview::TranslationPreview;
 use features::{access::*, runtime::*, system::*};

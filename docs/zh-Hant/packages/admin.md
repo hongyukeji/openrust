@@ -674,6 +674,8 @@ const TREE: Option<openrust_admin::Tree> =
 
 啟用 [Pulse](./pulse.md) 後，工作臺會向通過 Pulse 授權的帳號顯示入口。開放指標存取前請設定 Pulse 的授權規則。
 
+宿主編譯了 OpenTelemetry 或 [New Relic](./new-relic.md) 後，可註冊 `openrust_admin::TelemetryStatus`，並向維運帳號授予 `admin.pages.telemetry-status.view`。「遙測狀態」顯示 OpenTelemetry 是否已設定追蹤匯出及目前程序的 New Relic 出口計數。送達結果請在收集端核對。可用框架產生的回應 `X-Request-Id` 尋找追蹤中的 `openrust.request.id` 屬性。用戶端提供的請求編號保留在原請求流程中，指標維度不包含請求編號。
+
 啟用 Telescope、Activitylog 並設定 `TELESCOPE_ENABLED=true` 後，在稽核頁開啟「例外記錄」。讀取摘要需要 `admin.audit.view` 和 `admin.exceptions.view`。關閉收集時清單傳回 `enabled: false`。啟用收集會儲存診斷資訊，請先設定存取控制及清理週期。
 
 `GET /audit/exceptions?module=blog&class=PublishError` 依例外群組傳回篩選範圍內的次數、首末時間及最新樣本。`created_from` 和 `created_before` 使用 Unix 秒，包含起點、不含終點。以 `before` 繼續翻頁。`context.module`、`context.request_id` 和 `context.environment` 來自收集時的上下文，缺少時留空。

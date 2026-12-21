@@ -22,6 +22,8 @@ pub(crate) mod operations;
 pub(crate) mod pennant;
 #[cfg(feature = "reverb")]
 pub(crate) mod realtime;
+#[cfg(any(feature = "opentelemetry", feature = "new-relic"))]
+pub(crate) mod telemetry;
 #[cfg(feature = "translate")]
 pub(crate) mod translation_preview;
 

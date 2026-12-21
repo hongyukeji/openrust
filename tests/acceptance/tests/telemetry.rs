@@ -1,4 +1,6 @@
 //! 使用真实服务、独立 Artisan 和 Worker，按 OTLP 线协议验证链路、指标、日志和隐私。
+#[path = "telemetry/admin.rs"]
+mod admin;
 #[path = "../../support/cargo_artifacts.rs"]
 mod artifacts;
 #[path = "../../support/redis_service.rs"]
@@ -19,6 +21,10 @@ mod process;
 mod records;
 #[path = "../../support/docker_service.rs"]
 pub mod service;
+#[path = "admin/session.rs"]
+mod session;
+#[path = "admin/site.rs"]
+mod site;
 #[path = "telemetry/web.rs"]
 mod web;
 #[path = "../../support/http_request.rs"]

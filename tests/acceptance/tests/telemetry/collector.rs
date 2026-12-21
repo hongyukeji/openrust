@@ -1,6 +1,6 @@
 //! 带请求记录、流式响应闸门及错误注入能力的本机 OTLP 收集器。
 use super::{
-    records::{Record, Signals, decode, partial},
+    records::{Record, Signals, decode, decode_native, partial},
     wire::Request,
 };
 use std::{
@@ -63,6 +63,10 @@ impl Collector {
     pub fn signals(&self, start: usize) -> Signals {
         decode(&self.state().records[start..])
     }
+    pub fn native_signals(&self) -> Signals {
+        decode_native(&self.state().records)
+    }
+
     pub fn respond(&self, path: &str, statuses: &[u16]) {
         self.state()
             .next
@@ -75,7 +79,11 @@ impl Collector {
 }
 impl Drop for Collector {
     fn drop(&mut self) {
-        self.state().closing = true;
+        self.shared
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .closing = true;
         self.shared.1.notify_all();
         let _ = TcpStream::connect(self.origin.strip_prefix("http://").unwrap());
         let joined = self.listener.take().unwrap().join();

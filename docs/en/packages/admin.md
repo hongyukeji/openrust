@@ -674,6 +674,8 @@ With Admin and [Pail](../the-basics/logging.md#tailing-log-messages-using-pail) 
 
 With [Pulse](./pulse.md) enabled, the dashboard links to the Pulse page for users authorized by Pulse. Set up its authorization before granting access to metrics.
 
+When OpenTelemetry or [New Relic](./new-relic.md) is compiled into the host, register `openrust_admin::TelemetryStatus` alongside your custom pages and grant `admin.pages.telemetry-status.view` to operators. The page reports whether OpenTelemetry trace export is configured and shows New Relic export counters for the current process. Check the collector to verify delivery. For request correlation, find the response’s framework-generated `X-Request-Id` in the `openrust.request.id` span attribute. Incoming request IDs stay out of telemetry, and request identifiers are excluded from metric attributes.
+
 With Telescope and Activitylog installed, set `TELESCOPE_ENABLED=true` and open **Exceptions** in the audit log. Reading summaries requires `admin.audit.view` and `admin.exceptions.view`. The list returns `enabled: false` when collection is disabled. Configure access and retention before collecting diagnostics.
 
 `GET /audit/exceptions?module=blog&class=PublishError` groups exceptions by family. Each result includes the count, first and last timestamps, and latest sample in the filtered range. Set `created_from` (inclusive) and `created_before` (exclusive) in Unix seconds. Use `before` to page through results. The module, request ID and environment come from `context.module`, `context.request_id` and `context.environment`. Missing metadata stays blank.

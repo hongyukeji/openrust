@@ -25,6 +25,8 @@ chat = []
 search = []
 scout = []
 pail = ["dep:openrust-pail"]
+opentelemetry = ["openrust/opentelemetry"]
+new-relic = ["dep:openrust-new-relic"]
 pennant = ["dep:openrust-pennant"]
 sms = ["dep:openrust-sms"]
 sanctum = ["openrust/sanctum"]
@@ -56,6 +58,7 @@ openrust-localization-database = { path = "../openrust-localization-database", o
 openrust-translate = { path = "../openrust-translate", optional = true }
 openrust-reverb = { path = "../openrust-reverb", optional = true }
 openrust-pail = { path = "../openrust-pail", optional = true }
+openrust-new-relic = { path = "../openrust-new-relic", optional = true }
 openrust-pennant = { path = "../openrust-pennant", optional = true }
 openrust-oidc = { path = "../openrust-oidc", optional = true }
 openrust-sms = { path = "../openrust-sms", optional = true }

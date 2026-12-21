@@ -7173,6 +7173,7 @@ dependencies = [
  "openrust-framework",
  "openrust-horizon",
  "openrust-localization-database",
+ "openrust-new-relic",
  "openrust-oidc",
  "openrust-pail",
  "openrust-passport",

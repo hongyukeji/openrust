@@ -6,6 +6,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 OpenTelemetry 和 New Relic {#telemetry-status}
+
+基线 `2e26c56ac` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。复用本仓内建追踪、New Relic OTLP 导出器及其现有计数。参考 [New Relic 的 OTLP 接入契约](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/)。后台页面由宿主登记，不主动刷新出站队列。配置和计数仅反映本应用进程，收集端是否接收由实际出口证据确认。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test telemetry -- admin::telemetry_page_correlates_requests_without_exposing_credentials --exact --nocapture`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各单独空库。真实 Admin HTTP 双进程、Artisan 迁移、独立本机 OTLP 收集器和 Chromium 390 宽。无配置时明确显示停用状态。开启后，后台请求的响应编号与两路追踪中的 `openrust.request.id` 一致，名称使用匹配路由模板。外部提供的请求编号仍按 HTTP 契约返回，采集记录中未出现。New Relic 真实指标已接收，指标未携带该字段。收集器拒绝一次追踪后，后台失败计数大于零。凭据、出口地址及外部编号通过页面与协议边界分别核对，撤权后两个进程中的旧会话均返回 403。见 `tele303f.log`、`tele303-mysql.log`、`tele303-postgres.log`，均退出 0。
+- 初测确认两类导出器的字段约定不同。验收夹具分别解码原生与 New Relic OTLP，保留既有共享敏感内容检查。原生追踪在创建时写入框架生成的请求编号，在匹配路由后更新已有 Span 的名称，复验请求关联、外部 Propagation 和路由模板。
+- 默认关闭、OpenTelemetry 单开、New Relic 单开、HTTP 观察与失败边界的框架回归、验收包及全仓严格检查通过。三语内容、站点构建、390 和 1440 宽两基址浏览器复验通过。见 `check303b.log`、`strict303.log`、`docs303.log`。本批使用本机协议夹具，生产收集平台账号、多副本统计聚合和正式发布另验。
+
 ## 2026-12-21 R6 日志、指标与异常 {#runtime-diagnostics}
 
 基线 `93a09786e` 加本批，macOS ARM，构建守卫 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host296`。Pulse 与 Telescope 保留各自的授权入口，参考 [Laravel Pulse](https://laravel.com/php/docs/13.x/pulse) 和 [Laravel Telescope](https://laravel.com/php/docs/13.x/telescope)。Pail 通过应用显式登记的 `LogEvents` 页面消费现有捕获。读取最近一个活动捕获文件的末尾 64 KiB，最多 20 条完整记录，后台只返回时间、来源、级别和符合格式的请求编号。
@@ -3516,8 +3524,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | ADM-ADAPTER.26 | pail 后台接入 | 功能通过 | [独立 Pail 进程、摘要、过滤和请求编号](#runtime-diagnostics)。 |
 | ADM-ADAPTER.27 | pulse 后台接入 | 功能通过 | [Pulse 实际指标、授权入口及窄屏浏览器](#runtime-diagnostics)。 |
 | ADM-ADAPTER.28 | telescope 后台接入 | 功能通过 | [Telescope 异常及堆栈脱敏、独立进程撤权与关闭](#runtime-diagnostics)。 |
-| ADM-ADAPTER.29 | opentelemetry 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
-| ADM-ADAPTER.30 | new-relic 后台接入 | 待验 | 待验 D＋X J01～J04、M07～M08、关联请求、操作、异常、性能指标和追踪。未开启采集明确说明，敏感上下文脱敏 |
+| ADM-ADAPTER.29 | opentelemetry 后台接入 | 功能通过 | [OpenTelemetry 真实 OTLP 追踪、后台请求关联及关闭](#telemetry-status)。 |
+| ADM-ADAPTER.30 | new-relic 后台接入 | 功能通过 | [New Relic 出口计数、实际指标及收集失败](#telemetry-status)。 |
 | ADM-ADAPTER.31 | ai 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
 | ADM-ADAPTER.32 | ai-gateway 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
 | ADM-ADAPTER.33 | bedrock 后台接入 | 待验 | 待验 X T06、M08、B02、服务商、模型、路由、用量、限额、调用失败、审核记录和人工复核。旧审核结果不能覆盖新决定 |
