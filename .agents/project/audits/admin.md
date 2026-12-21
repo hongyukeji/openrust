@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 生成器复制、下载与生产隔离 {#generator-delivery}
+
+复核基线 `c52af6107`，macOS ARM，原实测环境和日志如下。
+
+ADM-T01.02、ADM-T01.03。复核 [Rust 验收迁移第 74 批](testing-rust.md) 的 `fedec6b0f` 和 `target/tmp/testrs20/p3/admin-generator/test3`。原守卫工作流 `testrs-tools20`，隔离源码 `target/tmp/testrs20/src17`，Rust 1.99，SQLite、Chromium 与独立 TypeScript 消费者。复跑时提供 `ADMIN_PLAYWRIGHT_MODULE` 与 `ADMIN_CLIENT_DIR`，守卫内执行 `cargo +1.99.0 test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-client --test admin_generate -- --test-threads=1 --nocapture`。原记录 3/3，退出 0，含两项数据库夹具拒绝测试。此前失败的 test 和 test2 不计通过。
+
+- `article_resources` 在隔离应用真实生成文章资源，定制前后分别重编内置 UI 和纯 API。管理员在本地预览，撤权后拒绝，恢复后 Chromium 验证复制的生成命令含排除字段与搜索列，下载文件名为 `article_resource.rs` 且内容等于预览，390 宽度无横向溢出。生产环境入口未连接，预览 POST 返回 404。请求前后逐文件核对应用源码未改写。
+- 本轮只更正进度。对比 `fedec6b0f` 至 `c52af6107`，生成器前后端、`inspection.rs` 的本地环境判断及预览处理、Rust 测试与浏览器断言均未变化，原日志四种组合及退出码复核通过。三语说明见 [生成管理资源](../../../docs/zh-Hans/packages/admin.md#generate)。没有在本批重跑原二进制，不含后续结构页带入及跨库联验。
+
 ## 2026-12-21 R6 服务健康与授权监控 {#service-health}
 
 基线 `d5177694e` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
@@ -3236,8 +3245,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
 | ADM-T01.01 | 本地受权预览 | 功能通过 | [`ce0bafd7c` 实测](#shop-generator) |
-| ADM-T01.02 | CLI复制与下载 | 待开发 | 待实现后验证。 |
-| ADM-T01.03 | 生产禁止在线写源码 | 待验 | 待核对实现和运行证据。 |
+| ADM-T01.02 | CLI复制与下载 | 功能通过 | [`fedec6b0f` 实测](#generator-delivery) |
+| ADM-T01.03 | 生产禁止在线写源码 | 功能通过 | [`fedec6b0f` 实测](#generator-delivery) |
 
 ### [T02 09.02 · 数据表结构](../plans/admin.md#adm-t02-01)
 
