@@ -406,7 +406,7 @@ async fn editor_reorders_real_page_blocks() {
     assert!(status.success());
 }
 
-async fn preview_path(app: &mut TestApp, author: &Client, id: i64) -> String {
+pub(super) async fn preview_path(app: &mut TestApp, author: &Client, id: i64) -> String {
     let response = app
         .call(author.request("GET", &format!("cms-entries/{id}?blocks=1"), json!({})))
         .await

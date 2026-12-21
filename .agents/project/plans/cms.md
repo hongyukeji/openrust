@@ -250,7 +250,7 @@ OpenRust Framework
 
 ### 区块排序和草稿预览 {#page-preview}
 
-复核 [Wagtail 8.1.1 页面预览](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/admin/views/pages/preview.py)、[Strapi 5 的草稿读取与预览](https://docs.strapi.io/cms/features/preview)。预览与公开查询分离，复用页面呈现和权限体系。采用本仓现成的相对签名地址、应用时钟、Admin 会话与查看权限，查询同时限制作者、单页及当前修订，无第二套令牌、预览存储或前端构建。重排复用 Admin 的主子表控件和乐观锁。见[三库与浏览器](../audits/cms.md#page-preview)。CMS-05 尚需与广告及整体交付联验。
+复核 [Wagtail 8.1.1 页面预览](https://github.com/wagtail/wagtail/blob/v8.1.1/wagtail/admin/views/pages/preview.py)、[Strapi 5 的草稿读取与预览](https://docs.strapi.io/cms/features/preview)。预览与公开查询分离，复用页面呈现和权限体系。采用本仓现成的相对签名地址、应用时钟、Admin 会话与查看权限，查询同时限制作者、单页及当前修订，无第二套令牌、预览存储或前端构建。重排复用 Admin 的主子表控件和乐观锁。见[三库与浏览器](../audits/cms.md#page-preview)。[CMS-05 与广告位的三库联验](../audits/cms.md#preview-placements)已通过，整体交付按发布矩阵验收。
 
 ### 广告位与定时展示 {#placements}
 

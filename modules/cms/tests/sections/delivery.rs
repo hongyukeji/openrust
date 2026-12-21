@@ -108,6 +108,27 @@ async fn placement_scope_media_and_unsafe_destinations() {
     create(&mut app, &author, "cms-placements", slot("aside", &[4])).await;
     create(&mut app, &author, "cms-placements", slot("empty", &[])).await;
     let page = landing(&mut app, &author, &other).await;
+
+    let preview = super::composition::preview_path(&mut app, &author, page).await;
+    let preview_request = |viewer: &Client| {
+        viewer.request(
+            "GET",
+            preview.strip_prefix("/api/admin/v1/").unwrap(),
+            json!({}),
+        )
+    };
+    app.call(preview_request(&other))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(preview_request(&author))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_header("X-Robots-Tag", "noindex, nofollow")
+        .assert_see_html("Ad &lt;1&gt;")
+        .assert_see_html("Ad &lt;4&gt;")
+        .assert_dont_see_html("Ad &lt;5&gt;");
     let path = format!("cms-placements/{hero}");
     let patch = json!({"versions":{hero.to_string():1},"visible":false});
     app.call(other.request("PATCH", &path, patch.clone()))
@@ -166,6 +187,13 @@ async fn placement_scope_media_and_unsafe_destinations() {
         .unwrap()
         .assert_status(404);
     app.get("/cms/pages/launch")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("Ad &lt;4&gt;")
+        .assert_dont_see_html("carousel.js")
+        .assert_dont_see_html("Ad &lt;1&gt;");
+    app.call(preview_request(&author))
         .await
         .unwrap()
         .assert_ok()

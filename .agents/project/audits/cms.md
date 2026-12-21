@@ -1,5 +1,13 @@
 # CMS 验收账本
 
+## 2026-12-22 CMS-05／07 页面预览与广告位联验 {#preview-placements}
+
+基于 `870804a3c` 的产品源码加本批回归。macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/catalog315`。复用现有签名预览入口和广告位用例。
+
+- 同一页面使用两处活动广告位和一个空位。作者的签名预览显示自己的投放，另一位已授权作者使用同一签名仍返回 404。同名的另一个所有者广告位不出现在预览或公开页。
+- 停用主位后，原签名预览和公开页均立即移除主位及轮播脚本，侧位继续展示。旧广告媒体返回 404，过期版本提交返回 409。保留预览禁止索引与实际媒体、链接及转义原有断言。
+- `cargo test --locked -p module-cms --features openrust-admin/ui --test sections -- delivery::placement_scope_media_and_unsafe_destinations --exact --nocapture` 通过。SQLite 直接运行，MySQL 8.4.13 和 PostgreSQL 18.7 分别由仓库的临时数据库夹具运行，各 1/1。全仓格式及受影响目标严格 Clippy 通过。日志 `target/tmp/admin-relations/cms-ad-preview315.log`。框架更新至 `2bdb5a213` 后，SQLite 同入口复验 1/1，针对性严格 Clippy 再次通过，见 `r7-products315.log`、`cms-ad-lint315.log`。本批通过测试宿主 HTTP 入口核验组合，实体设备和正式部署继续按发布矩阵验收。
+
 ## 2026-12-22 CMS-PERF 三库发布构建基线 {#performance-baseline}
 
 应用、框架和 CMS 源码与 `1c5cb33c1` 一致。隔离源码在 `target/tmp/admin-relations/perf312`，工作流 `cms-perf-final`。应用按 `--release --no-default-features --features admin-api,cms` 构建，Rust 1.100.0，发布夹具二进制 332,719,200 字节。宿主为 macOS 27.3、Mac16,5、16 个物理核、64 GiB，开始负载 5.21/6.83/10.94。Docker Linux ARM64 16 vCPU、7.65 GiB。SQLite 进程内使用临时库，MySQL 8.4.13、PostgreSQL 18.7 使用各自的独立容器，数据库及连接池沿用同一夹具默认值。
