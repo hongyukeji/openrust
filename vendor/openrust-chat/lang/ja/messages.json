@@ -23,6 +23,8 @@
   "connected": "リアルタイム接続中",
   "reconnecting": "再接続中 · 定期更新",
   "new_message": "プラットフォームメッセージ · 新着あり",
+  "block": "ダイレクトメッセージをブロック",
+  "unblock": "ブロックを解除",
   "new_direct": "リアルタイム接続中 · 新しいダイレクトメッセージ",
   "new_announcement": "お知らせ · 新着あり",
   "polling": "定期更新",

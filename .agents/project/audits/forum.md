@@ -106,9 +106,9 @@ B06 横向联验通过[按版主筛选与写权限隔离](admin.md#forum-board-f
 | FORUM-04.02 | 关注 | 功能通过 | [`91b0098aa` 实测](admin.md#forum-inbox) |
 | FORUM-04.03 | 收藏 | 功能通过 | [`91b0098aa` 实测](admin.md#forum-inbox) |
 | FORUM-04.04 | 未读通知 | 功能通过 | [`91b0098aa` 实测](admin.md#forum-inbox) |
-| FORUM-04.05 | 私信与屏蔽 | 待开发 | 待实现后验证。 |
-| FORUM-04.06 | 实时私有频道 | 待开发 | 待实现后验证。 |
-| FORUM-04.07 | 断线补偿和去重 | 待开发 | 待实现后验证。 |
+| FORUM-04.05 | 私信与屏蔽 | 功能通过 | [`11069c42b` 实测](admin.md#forum-direct) |
+| FORUM-04.06 | 实时私有频道 | 功能通过 | [`11069c42b` 实测](admin.md#forum-direct) |
+| FORUM-04.07 | 断线补偿和去重 | 功能通过 | [`11069c42b` 实测](admin.md#forum-direct) |
 
 ### [FORUM-05 运行](../plans/forum.md#forum-05-01)
 

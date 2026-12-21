@@ -23,6 +23,8 @@
   "connected": "Live-Verbindung",
   "reconnecting": "Verbindung wird wiederhergestellt · Regelmäßige Aktualisierung",
   "new_message": "Plattformnachrichten · Neue Nachricht",
+  "block": "Direktnachrichten blockieren",
+  "unblock": "Direktnachrichten zulassen",
   "new_direct": "Live-Verbindung · Neue Direktnachricht",
   "new_announcement": "Ankündigungen · Neue Ankündigung",
   "polling": "Regelmäßige Aktualisierung",

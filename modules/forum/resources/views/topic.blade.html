@@ -27,6 +27,9 @@
     @endif
     <article>
         @if ($signed_in)<small>{{ $labels['syntax'] }} <code>&#64;#{{ $author }}</code></small>@endif
+        @if ($signed_in && $chat && $author != $viewer)
+            <a class="direct" href="{{ request()->getBaseUrl() }}{{ $chat }}?to={{ $author }}">{{ $labels['direct'] }}</a>
+        @endif
         <p>{{ $content }}</p>
         @include('forum::files', ['number' => 0, 'files' => $attachments])
         @if ($reportable)
@@ -40,6 +43,9 @@
             <a class="floor" href="#floor-{{ $reply['floor'] }}">#{{ $reply['floor'] }}</a>
             @if ($reply['quoted_floor'])<span>{{ $labels['quote'] }} #{{ $reply['quoted_floor'] }}</span>@endif
             @if ($signed_in)<small><code>&#64;#{{ $reply['author'] }}</code></small>@endif
+            @if ($signed_in && $chat && $reply['author'] != $viewer)
+                <a class="direct" href="{{ request()->getBaseUrl() }}{{ $chat }}?to={{ $reply['author'] }}">{{ $labels['direct'] }}</a>
+            @endif
             <p>{{ $reply['content'] }}</p>
             @include('forum::files', ['number' => $reply['floor'], 'files' => $reply['attachments']])
             <time>{{ $reply['created_at'] }}</time>

@@ -95,6 +95,14 @@ pub(crate) fn show(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
             return Ok(response.with_header("Cache-Control", "no-store"));
         }
         let mut data = directory::thread(id, reader, cursor(request, "after")?).await?;
+        if let Some(user) = reader {
+            data["viewer"] = user.into();
+            data["chat"] = match Url::route("chat", &[], false) {
+                Ok(url) => url.into(),
+                Err(openrust::routing::UrlError::MissingRoute) => false.into(),
+                Err(error) => return Err(error.into()),
+            };
+        }
         data["submitted"] = (reader.is_some()
             && request.query(Some("submitted"))?.is_some_and(|v| v == "1"))
         .into();

@@ -23,6 +23,8 @@
   "connected": "Liveverbinding",
   "reconnecting": "Opnieuw verbinden · Periodiek vernieuwen",
   "new_message": "Platformberichten · Nieuw bericht",
+  "block": "Privéberichten blokkeren",
+  "unblock": "Privéberichten deblokkeren",
   "new_direct": "Liveverbinding · Nieuw privébericht",
   "new_announcement": "Aankondigingen · Nieuwe aankondiging",
   "polling": "Periodiek vernieuwen",

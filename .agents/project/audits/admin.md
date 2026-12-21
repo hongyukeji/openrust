@@ -6,6 +6,15 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 FORUM-04.05～07 私信与屏蔽、实时私有频道和重连 {#forum-direct}
+
+基线 `11069c42b` 加本批。参考 [Discourse 的忽略关系](https://github.com/discourse/discourse/blob/main/app/models/ignored_user.rb)和 [Pusher 私有频道授权](https://pusher.com/docs/channels/using_channels/private-channels/)。Forum 按命名路由发现可选 Chat，沿用 Chat 身份、消息历史、频道授权和 Reverb。无需论坛私信表或独立推送服务。屏蔽仅限制双方新私信，历史可读，公共发言和版块处分独立。
+
+- 隔离源码 `target/tmp/admin-relations/host143`，守卫 `admin-forum-final` 执行 `cargo build --locked -p openrust --features admin,forum`、`cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- --test-threads=1 --nocapture`。SQLite、MySQL、PostgreSQL 各运行 `direct::` 私信和原论坛用例，另有两项夹具保护。最初把未显式指定 Chat 误认为停用，实际三库均看到两条作者链接。核实 `admin-api` 全功能契约，保留预设，三库验证作者本人及访客无链接，其他成员看到对应作者的主题和回复入口。另用 `direct::without_chat` 在隔离宿主精简预设，SQLite 重新构建后主题可见，聊天室表、链接和路由均不存在。进入子进程时按完整测试名筛选，核对三次私信通过输出及数据库断言。
+- 04.05，浏览器从 390px 主题页打开其他作者私信，首次发现请求容器借用冲突，修正后又发现 HTML 被当作纯文本，补验 200、HTML 类型、禁止存储和交互。未安装时主题没有入口。屏蔽后刷新仍生效，两个方向跨节点发送均 404，旧消息可见，解禁后恢复。访客 401，缺 CSRF 403，自己屏蔽自己 404，非法参数 400，第三个账号看不到双方历史。
+- 04.06，本人频道 200，冒用他人频道 403，第二节点投递，第一节点的真实私有 WebSocket 收到同一编号且事件不含正文。04.07，先断开连接，两个节点并发提交同一请求标识并在离线期间再写一条，重连后恢复历史。相同请求返回原编号，换正文或收件人返回 409。浏览器及对端各看到四条有序消息，数据库四行、四个不同请求标识，解禁后屏蔽表为空。
+- 三库组合 9/9，`cargo test --locked -p openrust-chat` 的频道开关、公告持久化、所有内置语言渲染 3/3。修正两个迁移错误信息的冗余类型转换，守卫全仓格式和严格 Clippy、独立验收包格式和严格 Clippy、三语内容及站点构建、两种部署路径下五章宽窄屏检查均退出 0。日志 `target/tmp/admin-relations/{matrix247b,chat247,nested-merged247,strict-merged247,docs247b}.log`。未测跨主机、真实移动设备、跨页长时间离线或第三方广播服务。
+
 ## 2026-12-21 FORUM-04.01～04 提及、关注、收藏和未读通知 {#forum-inbox}
 
 基线 `91b0098aa` 加本批。对照 Discourse 的[个人收藏](https://github.com/discourse/discourse/blob/main/app/models/bookmark.rb)和[主题通知级别](https://github.com/discourse/discourse/blob/main/app/models/topic_user.rb)。本批仅按主题区分收藏及关注，采用唯一关系和反向索引。与 Blog 共用框架通知和 AdminRecipient，提醒与发布在同一事务内保存，提交后可见，不在事务内向外部发送。关注者分批读取，每次最多 100 人。接收者多时仍有逐人写入成本，热点容量另验。

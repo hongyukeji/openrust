@@ -23,6 +23,8 @@
   "connected": "即時連線",
   "reconnecting": "正在重新連線 · 定期重新整理",
   "new_message": "平台訊息 · 有新訊息",
+  "block": "封鎖私訊",
+  "unblock": "解除私訊封鎖",
   "new_direct": "即時連線 · 有新私人訊息",
   "new_announcement": "平台公告 · 有新公告",
   "polling": "定期重新整理",

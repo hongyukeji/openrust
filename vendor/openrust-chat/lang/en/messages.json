@@ -23,6 +23,8 @@
   "connected": "Live connection",
   "reconnecting": "Reconnecting · Refreshing periodically",
   "new_message": "Platform messages · New message",
+  "block": "Block direct messages",
+  "unblock": "Unblock direct messages",
   "new_direct": "Live connection · New direct message",
   "new_announcement": "Announcements · New announcement",
   "polling": "Refreshing periodically",

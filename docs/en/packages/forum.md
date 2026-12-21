@@ -30,6 +30,14 @@ Mention a member in a topic body or reply with the handle shown next to their po
 
 Notifications are saved when content becomes visible for the first time. Pending, rejected or replayed submissions do not send alerts. Edits and restoring a hidden reply do not repeat the notification. The message contains no copy of the post. Open `/forum/inbox?unread=1` to see unread messages. Opening a link checks current access. Marking it as read updates the same `forum.interaction` entry in the [Admin inbox](admin.md).
 
+## Send a private message {#direct}
+
+The standard `forum` preset includes Chat through `admin-api`. Run `./artisan migrate --force` to create the chat tables. Configure [Reverb](reverb.md) for live updates. Signed-in members can message other authors from topics and replies. A custom host without Chat omits these links.
+
+Select **Block direct messages** in a conversation to stop new messages in both directions. Both participants keep their history. Only the person who set the block can remove it. It does not change access to public rooms.
+
+Chat uses the current session and CSRF token. Submit `{"blocked":true}` or `{"blocked":false}` to `POST /chat/blocks/{id}`. For `POST /chat/messages/direct/{id}`, include `body` and reuse the same `request_id` for retries. Use 16 to 64 lowercase ASCII letters, digits or hyphens. An identical retry returns the existing message with HTTP 200. A different recipient or body with the same key returns 409. The private channel only signals a refresh. The browser retrieves history again after reconnecting and merges by message ID.
+
 ## Topic replies {#replies}
 
 The Web endpoints `GET /forum/topics/{topic}/replies?after=0` and `POST /forum/topics/{topic}/replies` share the application session. Public boards accept guest reads. Members can read members-only boards and post with a CSRF token. Send `content`, a stable `request_id` of 16 to 64 lowercase ASCII letters, digits or hyphens, and an optional `quoted_floor`. The first write returns 201. Repeating the same request as the same author in the same topic returns 200 with the original floor. Reusing the ID with different content returns 409. Read up to 30 visible replies per page. Continue after the last floor. Moderators with `forum.reply.hide` or `forum.reply.show_reply` can hide or restore a reply within their assigned boards. Hidden floors stay reserved.

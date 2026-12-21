@@ -15,7 +15,8 @@
 | `POST /chat/rooms` | 用 JSON 字段 `name` 创建房间 |
 | `GET /chat/messages/{kind}/{id}?before=...` | 分页读取 `room`、`direct` 或 `platform` 消息 |
 | `GET /chat/messages/announcement/all?before=...` | 登录后分页查阅全员公告 |
-| `POST /chat/messages/{kind}/{id}` | 用 JSON 字段 `body` 发送群聊或私信 |
+| `POST /chat/messages/{kind}/{id}` | 用 JSON 字段 `body` 发送群聊或私信。私信可带 `request_id` 防止重试重复发送，浏览器自动提供 |
+| `POST /chat/blocks/{id}` | 以布尔字段 `blocked` 屏蔽或解除私信。已屏蔽时双方仍可查询历史 |
 | `POST /chat/broadcasting/auth` | 为已登录用户签发对应聊天私有频道的订阅授权 |
 
 写入及频道授权请求使用会话和 CSRF 令牌。页面嵌入的客户端来自 [pusher-js v8.6.0](https://github.com/pusher/pusher-js/tree/v8.6.0)，许可证随客户端保存在包资源中。

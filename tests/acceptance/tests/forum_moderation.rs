@@ -1,6 +1,8 @@
 //! 隔离三库中双节点审核、回复并发、撤权与楼层统计。
 #[path = "../../support/database_session.rs"]
 pub mod db;
+#[path = "forum/direct.rs"]
+mod direct;
 #[path = "admin/host.rs"]
 mod host;
 #[path = "../../support/live_http.rs"]
@@ -296,8 +298,8 @@ fn replies(
     act(alice, DESK, x, 2, "lock", 409, json!({}));
     rid
 }
+static LOCK: Mutex<()> = Mutex::new(());
 fn verify(driver: &'static str) {
-    static LOCK: Mutex<()> = Mutex::new(());
     let _guard = LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let tmp = Scratch::new("forum-moderation");
     let host = Host::new(tmp.path().join("site"), driver);

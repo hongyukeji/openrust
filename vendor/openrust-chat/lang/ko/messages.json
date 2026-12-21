@@ -23,6 +23,8 @@
   "connected": "실시간 연결",
   "reconnecting": "다시 연결 중 · 주기적으로 새로고침",
   "new_message": "플랫폼 메시지 · 새 메시지",
+  "block": "쪽지 차단",
+  "unblock": "쪽지 차단 해제",
   "new_direct": "실시간 연결 · 새 다이렉트 메시지",
   "new_announcement": "공지사항 · 새 공지",
   "polling": "주기적으로 새로고침",

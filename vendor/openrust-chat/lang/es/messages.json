@@ -23,6 +23,8 @@
   "connected": "Conexión en directo",
   "reconnecting": "Reconectando · Actualización periódica",
   "new_message": "Mensajes de la plataforma · Nuevo mensaje",
+  "block": "Bloquear mensajes directos",
+  "unblock": "Desbloquear mensajes directos",
   "new_direct": "Conexión en directo · Nuevo mensaje directo",
   "new_announcement": "Anuncios · Nuevo anuncio",
   "polling": "Actualización periódica",

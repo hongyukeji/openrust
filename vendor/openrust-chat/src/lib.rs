@@ -21,8 +21,13 @@ use localization::text;
 
 type Reply<'a> = HttpFuture<'a, Result<Response, HttpError>>;
 
+#[path = "../database/migrations/2026_12_21_000001_create_chat_blocks.rs"]
+mod blocks;
+mod direct;
 #[path = "../database/migrations/2026_12_01_000000_create_chat_tables.rs"]
 mod migration;
+#[path = "../database/migrations/2026_12_21_000002_add_chat_request_id.rs"]
+mod request_ids;
 
 /// 注册聊天室的路由、迁移和命令。
 pub struct ChatServiceProvider;
@@ -42,10 +47,20 @@ async fn boot(provider: &impl ServiceProvider, app: &Application) -> ProviderRes
         .load_bundled_translations_from(app, localization::RESOURCES, localization::NAMESPACE)
         .await?;
     use openrust::database::migrations::MigrationEntry;
-    const MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
-        "database/migrations/2026_12_01_000000_create_chat_tables.rs",
-        &migration::Definition,
-    )];
+    const MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/2026_12_01_000000_create_chat_tables.rs",
+            &migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/2026_12_21_000001_create_chat_blocks.rs",
+            &blocks::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/2026_12_21_000002_add_chat_request_id.rs",
+            &request_ids::Definition,
+        ),
+    ];
     provider.load_migrations_from(app, MIGRATIONS).await?;
     provider.load_routes_from(app, routes)?;
     provider.commands(app, register_command);
@@ -63,6 +78,9 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/chat/directory", directory)?
         .middleware_name("web")?
         .name("chat.directory")?;
+    Route::post("/chat/blocks/{id}", direct::change)?
+        .middleware_name("web")?
+        .name("chat.blocks")?;
     Route::post("/chat/rooms", create_room)?
         .middleware_name("web")?
         .name("chat.rooms.store")?;
@@ -185,45 +203,51 @@ fn page(request: &mut Request) -> Reply<'_> {
             }
             Err(error) => return Err(error),
         };
-        let locale = App::current_locale()?;
-        let direction = if locale.split('-').next() == Some("ar") {
-            "rtl"
-        } else {
-            "ltr"
-        };
-        let data = ViewData::from_iter([
-            ("direction".into(), direction.into()),
-            ("user_id".into(), user.to_string().into()),
-            (
-                "csrf_token".into(),
-                Session::token()?.unwrap_or_default().into(),
-            ),
-            (
-                "reverb_key".into(),
-                Config::string_or("broadcasting.connections.reverb.key", "").into(),
-            ),
-            (
-                "reverb_host".into(),
-                Config::string_or("broadcasting.connections.reverb.options.host", "").into(),
-            ),
-            (
-                "reverb_path".into(),
-                Config::string_or("broadcasting.connections.reverb.options.path", "").into(),
-            ),
-            (
-                "reverb_port".into(),
-                Config::get("broadcasting.connections.reverb.options.port")?
-                    .and_then(|value| value.as_u64())
-                    .unwrap_or(443)
-                    .to_string()
-                    .into(),
-            ),
-        ]);
-        let html = View::render_inline(include_str!("../resources/views/chat.blade.html"), &data)?;
-        Ok(Response::from(html).header(
-            "cache-control".parse().expect("valid header name"),
-            "no-store".parse()?,
-        ))
+        request
+            .with_container(async {
+                let locale = App::current_locale()?;
+                let direction = if locale.split('-').next() == Some("ar") {
+                    "rtl"
+                } else {
+                    "ltr"
+                };
+                let data = ViewData::from_iter([
+                    ("direction".into(), direction.into()),
+                    ("user_id".into(), user.to_string().into()),
+                    (
+                        "csrf_token".into(),
+                        Session::token()?.unwrap_or_default().into(),
+                    ),
+                    (
+                        "reverb_key".into(),
+                        Config::string_or("broadcasting.connections.reverb.key", "").into(),
+                    ),
+                    (
+                        "reverb_host".into(),
+                        Config::string_or("broadcasting.connections.reverb.options.host", "")
+                            .into(),
+                    ),
+                    (
+                        "reverb_path".into(),
+                        Config::string_or("broadcasting.connections.reverb.options.path", "")
+                            .into(),
+                    ),
+                    (
+                        "reverb_port".into(),
+                        Config::get("broadcasting.connections.reverb.options.port")?
+                            .and_then(|value| value.as_u64())
+                            .unwrap_or(443)
+                            .to_string()
+                            .into(),
+                    ),
+                ]);
+                let html =
+                    View::render_inline(include_str!("../resources/views/chat.blade.html"), &data)?;
+                Ok(Response::from(html)
+                    .with_header("Content-Type", "text/html; charset=utf-8")
+                    .with_header("Cache-Control", "no-store"))
+            })
+            .await
     })
 }
 
@@ -370,6 +394,11 @@ fn history(request: &mut Request) -> Reply<'_> {
     Box::pin(async move {
         let user = current_user(request).await?;
         let conversation = conversation(request, user).await?;
+        let blocked = if let Conversation::Direct(_, peer) = &conversation {
+            direct::blocked(user, *peer).await?
+        } else {
+            false
+        };
         let before = query_string(request, "before")?;
         let mut query = Db::table("chat_messages")?.use_write_pdo().r#where(
             "conversation",
@@ -403,7 +432,7 @@ fn history(request: &mut Request) -> Reply<'_> {
             .collect::<Vec<_>>();
         Ok(Response::json(
             StatusCode::OK,
-            json!({"messages": messages, "next_before": next}),
+            json!({"messages": messages, "next_before": next,"blocked":blocked}),
         )?
         .header(
             "cache-control".parse().expect("valid header name"),
@@ -424,6 +453,9 @@ fn send(request: &mut Request) -> Reply<'_> {
         }
         let input = request.get_payload().await?;
         let body = request_text(input["body"].as_str().unwrap_or_default(), 2000)?;
+        if let Conversation::Direct(_, peer) = &conversation {
+            return direct::send(user, *peer, body, &input).await;
+        }
         Response::json(
             StatusCode::CREATED,
             store_message(conversation, Some(user), body).await?,
@@ -453,7 +485,16 @@ async fn store_message(
             "id",
         )
         .await?;
-    let id = id.to_string();
+    Ok(announce(conversation, sender, body, sent_at, id.to_string()).await)
+}
+
+async fn announce(
+    conversation: Conversation,
+    sender: Option<i64>,
+    body: &str,
+    sent_at: String,
+    id: String,
+) -> Json {
     // 广播失败时保留已经写入的消息，客户端可从历史恢复。
     let realtime = Broadcast::on(conversation.channels())
         .via("reverb")
@@ -469,9 +510,7 @@ async fn store_message(
         .send_now()
         .await
         .is_ok();
-    Ok(
-        json!({"id": id, "sender_id": sender.map(|id| id.to_string()), "body": body, "sent_at": sent_at, "realtime": realtime}),
-    )
+    json!({"id": id, "sender_id": sender.map(|id| id.to_string()), "body": body, "sent_at": sent_at, "realtime": realtime})
 }
 
 fn register_command() -> Result<(), ConsoleError> {

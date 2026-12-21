@@ -23,6 +23,8 @@
   "connected": "Canlı bağlantı",
   "reconnecting": "Yeniden bağlanıyor · Düzenli yenileme",
   "new_message": "Platform mesajları · Yeni mesaj",
+  "block": "Özel mesajları engelle",
+  "unblock": "Özel mesaj engelini kaldır",
   "new_direct": "Canlı bağlantı · Yeni özel mesaj",
   "new_announcement": "Duyurular · Yeni duyuru",
   "polling": "Düzenli yenileme",

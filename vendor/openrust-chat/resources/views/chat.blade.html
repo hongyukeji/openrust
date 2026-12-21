@@ -36,6 +36,7 @@
 </style>
 <body data-user="{{ $user_id }}" data-key="{{ $reverb_key }}" data-host="{{ $reverb_host }}" data-port="{{ $reverb_port }}" data-path="{{ $reverb_path }}"
       data-directory="{{ route('chat.directory') }}" data-create-room="{{ route('chat.rooms.store') }}"
+      data-block-url="{{ route('chat.blocks', ['id' => '__chat_id__']) }}"
       data-broadcast-auth="{{ route('chat.broadcasting.auth') }}"
       data-message-history="{{ route('chat.messages.index', ['kind' => '__chat_kind__', 'id' => '__chat_id__']) }}"
       data-message-send="{{ route('chat.messages.store', ['kind' => '__chat_kind__', 'id' => '__chat_id__']) }}">
@@ -53,6 +54,7 @@
   </aside>
   <section>
     <div class="toolbar"><h2 id="title">{{ __('chat::messages.platform') }}</h2><button id="older" type="button" hidden>{{ __('chat::messages.older') }}</button></div>
+    <button type="button" id="block" hidden>{{ __('chat::messages.block') }}</button>
     <ol id="messages" aria-label="{{ __('chat::messages.messages') }}"></ol>
     <form id="compose" hidden>
       <input type="hidden" name="_token" value="{{ $csrf_token }}">
@@ -66,6 +68,8 @@
 <template id="chat-strings"
   data-platform="{{ __('chat::messages.platform') }}"
   data-announcements="{{ __('chat::messages.announcements') }}"
+  data-block="{{ __('chat::messages.block') }}"
+  data-unblock="{{ __('chat::messages.unblock') }}"
   data-expired="{{ __('chat::messages.expired') }}"
   data-request-failed="{{ __('chat::messages.request_failed') }}"
   data-self="{{ __('chat::messages.self') }}"
@@ -92,6 +96,26 @@
   let pusher;
   let roomChannel;
   let directoryRequest = 0;
+  const block = byId("block");
+  function blockState(blocked) {
+    active.blocked = blocked;
+    block.textContent = blocked ? strings.unblock : strings.block;
+    block.hidden = false;
+    composer.hidden = blocked;
+  }
+  block.addEventListener("click", async () => {
+    const selection = active;
+    if (selection.kind !== "direct" || block.disabled) return;
+    block.disabled = true;
+    try {
+      const response = await api(document.body.dataset.blockUrl.replace("__chat_id__", selection.id), { blocked: !selection.blocked });
+      if (selection === active) {
+        selection.changed = (selection.changed || 0) + 1;
+        blockState(response.blocked);
+      }
+    } catch (error) { report(error); }
+    finally { block.disabled = false; }
+  });
 
   async function api(url, data) {
     const headers = { Accept: "application/json" };
@@ -135,10 +159,12 @@
   async function loadHistory(older = false) {
     const selection = active;
     if (!selection) return;
+    const changed = selection.changed;
     const before = older ? nextBefore : null;
     if (older && !before) return;
     const result = await api(selection.url + (before ? "?before=" + encodeURIComponent(before) : ""));
     if (selection !== active) return;
+    if (selection.kind === "direct" && !older && selection.changed === changed) blockState(result.blocked);
     const empty = rendered.size === 0;
     const previousHeight = messages.scrollHeight;
     const stickToBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 60;
@@ -168,7 +194,9 @@
     byId("older").hidden = true;
     byId("title").textContent = name;
     byId("error").textContent = "";
-    composer.hidden = kind === "platform" || kind === "announcement";
+    block.hidden = true;
+    composer.hidden = kind !== "room";
+    composer.elements.body.value = "";
     if (kind === "announcement") byId("announcements").textContent = strings.announcements;
     for (const button of document.querySelectorAll("[data-chat]")) {
       button.setAttribute("aria-current", String(button.dataset.chat === kind + ":" + id));
@@ -221,7 +249,16 @@
     const selection = active;
     const value = data.get("body");
     const input = composer.elements.body;
-    await api(selection.sendUrl, { body: value });
+    const dataToSend = { body: value };
+    if (selection.kind === "direct") {
+      if (!selection.pending || selection.pending.body !== value) {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+        selection.pending = { body: value, id };
+      }
+      dataToSend.request_id = selection.pending.id;
+    }
+    await api(selection.sendUrl, dataToSend);
+    selection.pending = null;
     if (selection === active && input.value === value) input.value = "";
     refresh();
   });
@@ -273,7 +310,12 @@
   } else {
     byId("connection").textContent = strings.polling;
   }
-  show("platform", user, strings.platform);
+  const peer = new URLSearchParams(location.search).get("to");
+  if (peer && /^[1-9][0-9]{0,18}$/.test(peer) && peer !== user) {
+    show("direct", peer, strings.user.replace(":id", () => peer));
+  } else {
+    show("platform", user, strings.platform);
+  }
   directory().catch(report);
   setInterval(() => { if (!document.hidden) refresh(); }, 15000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

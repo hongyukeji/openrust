@@ -30,6 +30,14 @@
 
 內容首次可見時儲存通知。待審、駁回和重複請求不會傳送提醒。編輯和恢復已隱藏回覆也不會重複通知。通知不複製發文內容。開啟 `/forum/inbox?unread=1` 查看未讀通知。點選連結時重新檢查存取權限。標為已讀會同步更新[後台收件匣](admin.md)裡的同一筆 `forum.interaction` 記錄。
 
+## 傳送私訊 {#direct}
+
+官方 `forum` 預設透過 `admin-api` 包含聊天室。執行 `./artisan migrate --force` 建立聊天室資料表。要即時接收訊息，請設定 [Reverb](reverb.md)。登入成員可以在其他作者的主題或回覆旁點選「傳送私訊」。自訂宿主未載入聊天室時，論壇不顯示私訊入口。
+
+在對話中點選「封鎖私訊」，雙方就不能再互發新訊息，既有記錄仍可查看。只有設定封鎖的人能解除自己的封鎖。公共房間的存取權限不變。
+
+聊天室使用目前的工作階段和 CSRF 權杖。向 `POST /chat/blocks/{id}` 提交 `{"blocked":true}` 或 `{"blocked":false}`。向 `POST /chat/messages/direct/{id}` 提交內文 `body`，重試同一則訊息時沿用 `request_id`。識別碼由 16～64 個 ASCII 小寫字母、數字或連字號組成。重複提交原訊息回傳 200 和原記錄，更換收件者或內文沿用同一識別碼回傳 409。私人頻道只提示重新整理。瀏覽器重新連線後重新取得歷史，依訊息編號去重。
+
 ## 主題回覆 {#replies}
 
 網頁介面 `GET /forum/topics/{topic}/replies?after=0` 與 `POST /forum/topics/{topic}/replies` 共用應用程式工作階段。訪客可讀公開版，會員可讀會員版並攜帶 CSRF 權杖回覆。提交 `content`、穩定的 `request_id`（16 至 64 個小寫英文字母、數字或連字號）和選填的 `quoted_floor`。首次寫入回傳 201，同一作者在同一主題重複相同請求回傳 200 和原樓層，重用識別碼但更換內容回傳 409。每次最多讀取 30 筆可見回覆，使用最後一個樓層號繼續。版主依實際授權版面使用 `forum.reply.hide` 和 `forum.reply.show_reply` 隱藏或恢復回覆，隱藏後保留樓層號。

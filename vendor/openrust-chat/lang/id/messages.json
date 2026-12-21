@@ -23,6 +23,8 @@
   "connected": "Koneksi langsung",
   "reconnecting": "Menghubungkan kembali · Penyegaran berkala",
   "new_message": "Pesan platform · Pesan baru",
+  "block": "Blokir pesan pribadi",
+  "unblock": "Buka blokir pesan pribadi",
   "new_direct": "Koneksi langsung · Pesan langsung baru",
   "new_announcement": "Pengumuman · Pengumuman baru",
   "polling": "Penyegaran berkala",

@@ -23,6 +23,8 @@
   "connected": "Kết nối trực tiếp",
   "reconnecting": "Đang kết nối lại · Làm mới định kỳ",
   "new_message": "Tin nhắn từ nền tảng · Có tin nhắn mới",
+  "block": "Chặn tin nhắn riêng",
+  "unblock": "Bỏ chặn tin nhắn riêng",
   "new_direct": "Kết nối trực tiếp · Có tin nhắn riêng mới",
   "new_announcement": "Thông báo · Có thông báo mới",
   "polling": "Làm mới định kỳ",

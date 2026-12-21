@@ -76,6 +76,7 @@ pub(crate) fn labels() -> Result<Value, HttpError> {
         "unread",
         "all",
         "syntax",
+        "direct",
     ] {
         data[name] = Lang::get(&format!("forum::public.{name}"), &Default::default(), None)?.into();
     }

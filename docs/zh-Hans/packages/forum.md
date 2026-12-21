@@ -30,6 +30,14 @@
 
 内容首次可见时保存通知。待审、驳回和重复请求不会发送提醒。编辑和恢复已隐藏回复也不会重复通知。通知不复制发帖正文。打开 `/forum/inbox?unread=1` 查看未读通知。点击链接时重新检查访问权限。标为已读会同步更新[后台收件箱](admin.md)里的同一条 `forum.interaction` 记录。
 
+## 发送私信 {#direct}
+
+官方 `forum` 预设通过 `admin-api` 包含聊天室。运行 `./artisan migrate --force` 创建聊天室表。要实时接收消息，请配置 [Reverb](reverb.md)。登录成员可以在其他作者的主题或回复旁点击「发私信」。自定义宿主未装配聊天室时，论坛不显示私信入口。
+
+在会话中点击「屏蔽私信」，双方就不能再互发新消息，已有记录仍可查看。只有设置屏蔽的人能解除自己的屏蔽。公共房间的访问权限不变。
+
+聊天室使用当前会话和 CSRF 令牌。向 `POST /chat/blocks/{id}` 提交 `{"blocked":true}` 或 `{"blocked":false}`。向 `POST /chat/messages/direct/{id}` 提交正文 `body`，重试同一条消息时沿用 `request_id`。标识由 16～64 个 ASCII 小写字母、数字或连字符组成。重复提交原消息返回 200 和原记录，换收件人或正文沿用同一标识返回 409。私有频道只提示刷新。浏览器重连后重新拉取历史，按消息编号去重。
+
 ## 主题回复 {#replies}
 
 网页接口 `GET /forum/topics/{topic}/replies?after=0` 和 `POST /forum/topics/{topic}/replies` 共用应用会话。访客可读公开版，会员可读会员版并携带 CSRF 令牌回复。提交 `content`、稳定的 `request_id`（16 至 64 个小写英文字母、数字或连字符）和可选的 `quoted_floor`。首次写入返回 201，同一作者在同一主题重复相同请求返回 200 和原楼层，复用标识但更换内容返回 409。每次最多读取 30 条可见回复，使用最后一个楼层号继续。版主按实际授权版块使用 `forum.reply.hide` 和 `forum.reply.show_reply` 隐藏或恢复回复，隐藏后保留楼层号。

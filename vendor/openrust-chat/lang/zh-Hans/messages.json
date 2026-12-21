@@ -23,6 +23,8 @@
   "connected": "实时连接",
   "reconnecting": "正在重连 · 定时刷新",
   "new_message": "平台消息 · 有新消息",
+  "block": "屏蔽私信",
+  "unblock": "解除私信屏蔽",
   "new_direct": "实时连接 · 有新私信",
   "new_announcement": "平台公告 · 有新公告",
   "polling": "定时刷新",

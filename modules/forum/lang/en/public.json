@@ -47,5 +47,6 @@
   "read": "Mark as read",
   "unread": "Unread",
   "all": "All notifications",
+  "direct": "Message privately",
   "syntax": "Mention the author with"
 }
