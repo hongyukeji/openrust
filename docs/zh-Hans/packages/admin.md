@@ -71,8 +71,6 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。
 
 直接登录时，`GET /session` 的 `data.login_fields` 列出可用标识。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，只有启用邮箱登录时才可沿用 `email` 和 `password`。若同一输入匹配多个用户，登录返回 401。同一账号的三种登录方式共享密码失败限流。
 
-## 使用 Fortify 登录 {#fortify}
-
 **内置登录图形验证**
 
 在注册与安全中启用 `login_captcha`，默认为关闭。启用后，密码登录和发送短信或邮件验证码前都要先完成五位数字验证。可以换图或听语音。提交已收到的短信或邮件验证码时无需重复答题。宿主接管登录时由宿主决定验证流程。图形验证是辅助措施，请保留登录限流和适用的双因素认证。
@@ -80,6 +78,12 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。
 独立客户端先读 `GET /session`。当 `data.login_captcha` 为真，使用同一会话和 CSRF 令牌向 `POST /login/captcha` 发送 `{}`。显示 `data.image`（PNG）并提供 `data.audio`（WAV）播放入口。在 `POST /login` 的密码请求或 `POST /login/code` 的发码请求中，`captcha_id` 传 `data.id`，`captcha` 传五位字符串，保留开头的零。有效期 120 秒，换图使原题失效。每题只能提交一次，答错或过期返回 422，登录失败后重新取图。多副本请共享会话和支持原子新增的缓存。
 
 `admin` 自带 [captcha-rs](https://github.com/samirdjelal/captcha-rs) 渲染器。纯 API 可用 `cargo build --locked --features admin-api,openrust-admin/captcha` 启用，或向容器绑定 `dyn openrust_admin::security::LoginCaptcha`。自定义 `generate()` 在线程池运行，返回 `Result<CaptchaPrompt, HttpError>`。同模块的 `CaptchaPrompt` 包含仅服务端使用的 `answer`、PNG 与 WAV 的 Base64 数据 URI。禁止把答案写入日志或媒体元数据。
+
+## 使用 Fortify 登录 {#fortify}
+
+后台预设通过 `admin-api` 编译 Fortify。新项目尚未注册宿主认证时，后台仍使用内置登录。要接管登录，请按 [Fortify 安装指南](fortify.md) 执行 `./artisan fortify:install`，检查宿主的邮件验证和视图设置，重编译、执行迁移并重启应用。宿主接管后，`POST /api/admin/v1/login` 返回 404。请先确认宿主账号可以登录且已获后台授权。
+
+如需关闭通行密钥，在 `config/fortify.rs` 的 `features` 中移除 `passkeys`，重新构建并刷新配置缓存、重启进程。密码和双因素登录仍由宿主管理。保留原凭据、应用密钥、用户标识密钥与 RP ID，重新启用时沿用原配置。后台仍依赖 Fortify 时，`uninstall:fortify` 会报告依赖链。
 
 宿主同时注册 `login.store` 和 `password.request` 时，访客在密码登录框下可点击**忘记密码？**，进入宿主的密码找回页面。入口遵循宿主路由前缀。关闭宿主视图、未注册找回页面或正在进行双因素挑战时，后台隐藏该链接。独立客户端从 `GET /session` 的 `data.host_methods.forgot_password` 读取可用路径，切勿自行拼接地址。
 

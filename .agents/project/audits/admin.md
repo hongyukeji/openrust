@@ -6,6 +6,18 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 宿主认证与通行密钥完整往返 {#fortify-cycle}
+
+基于 `ba775e811` 与本批差异，macOS，守卫 `admin-forum-final`，`--source target/tmp/admin-relations/host143 --disposable`，日志在候选上一级。对照固定版[认证与授权边界](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md)与 [Fortify 的功能选择](https://laravel.com/php/docs/fortify)。复用默认应用 Guard、宿主 Provider、配置和已有 WebAuthn 夹具。两项按实际入口区分包已编译、宿主已接管及策略允许。没有新增密码或身份实现。
+
+- ADM-ADAPTER.01。隔离清单初始默认特性为 `admin`，空 SQLite 迁移、`admin:user 1` 授权。未发布宿主时会话无宿主地址，内置密码可用。真实 `fortify:install` 后按宿主 User 开启邮件验证、关闭内置视图，编译后执行 `migrate --force`。宿主 `/login` 生效，后台原密码入口 404。当前会话停权后 `me` 返回 403，注册和双因素管理消失。原有登录挑战在恢复前拒绝访问，恢复码重放 422。设备管理和成员撤权另见[成员会话](#member-revocation)。
+- ADM-ADAPTER.02。移除 `fortify.features` 中的 `passkeys` 并重编，登录和注册选项不出现，通行密钥登录 404，双因素仍可用。恢复后 Chromium 虚拟 CTAP2 验证器实测错误密码确认 422、注册、登录、独立审计与停权。已认证仍须后台授权。未使用真实硬件密钥。
+- 站点进程停止后运行 `uninstall:fortify --offline`，要求明确返回 `admin → admin-api → fortify` 且清单逐字不变。`uninstall:admin --offline` 后按默认清单重编，原站 `/up` 200，后台、会话、凭据选项 404。使用 `install:admin` 和相同数据库原位重装，重编、迁移、重新登录并复验授权，原 User、配置、通行密钥记录不变。未跨进程保存虚拟设备的私钥，未复验同一硬件凭据在重装后签名。
+- 失败与修复。`cycle289a.log` 中移除后台时全目标预检报 E0433，通行密钥迁移在另一个 crate 中重复编译，找不到 `crate::app`。`quick289c.log` 表明硬引入模型会在未发布时留下未使用导入。迁移与批任务集成测试改为 `app::testing::migrations()`，返回应用启动时的同一份静态清单。公开消费者仍单独声明宏，按宿主真实路径导入模型。`cycle289d.log` 在重装时发现 `auth_models` 把额外发布的 Provider 编入独立测试。现在只加载被测的 `AppServiceProvider`，真实 Fortify Provider 在宿主流程中验证。未删改已发布迁移，也没有跳过全目标预检。
+- 在设好 `ADMIN_PLAYWRIGHT_TEST` 和 `ADMIN_PLAYWRIGHT_MODULE` 的隔离源码执行 `cargo test --manifest-path tests/acceptance/Cargo.toml --locked --features admin-spa,admin-excel --test admin_install -- authentication::fortify_round_trip --exact --nocapture`，再分别选 `variants::passkeys` 和 `variants::browser_fortify`。三项均通过，见 `cycle289e.log`、`down289a{2,3}.log`。使用本机 Docker Mailpit 与 SQLite。覆盖本机浏览器，未验 Windows、Linux 或外部身份提供商。
+- 默认应用 `cargo test --locked -p openrust --test migrations -- migration_registry_matches_discovered_files_in_order --exact`。SQLite、MySQL、PostgreSQL 分别运行同目标 `artisan_migrations_use_a_real_<driver>_ledger` 和 `--test job_batches -- dispatches_and_tracks_batches_on_<driver> --exact`。另跑 `--features inertia --test upstream -- upstream_application_and_routes --exact`。见 `db289a{0..7}.log`。认证模型另跑 `--test auth_models` 及 `custom_auth_models_on_mysql`、`custom_auth_models_on_postgres`，见 `authreg289e{0..2}.log`。服务器数据库均使用 `python3 -B scripts/fixtures/{mysql,postgres}_acceptance.py --` 包裹对应命令，独占临时库。未在这两库重跑完整后台停用重装。
+- `quick289b.log` 的完整后台 Clippy 识别消息模板的渠道匹配为常量分支。保留站内信、邮件、短信各自的特性条件，使用布尔判断，`quick289d.log` 定向严格检查通过。另验 `cargo clippy --locked -p openrust-admin --no-default-features --lib -- -D warnings` 与追加 `--features settings` 的组合，见 `channels289.log` 和 `channels289settings.log`。独立清单 `--test admin_links -- message_templates_keep_published_content_across_replicas --exact` 与 `--test admin_sms -- delivery --exact` 通过，见 `down289a{0,1}.log`。没有发付费短信。全仓 `--final-checks`、独立清单格式与 29 目标严格 Clippy 通过，见 `strict289.log`、`nested-merged289.log`。三语根路径和 `/docs/` 各 7,287 个链接、390 和 1440 宽度五章导航通过（`docs289b.log`）。以上成功命令退出码均为 0。R7 现场与发布另验。
+
 ## 2026-12-21 R6 独立编辑页跨进程联调 {#independent-editor}
 
 ADM-API5.05。macOS ARM，`76fecda3b` 加本批。对照 [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) 与浏览器 [import map](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap)，沿用独立工具目录的 openapi-typescript 7.13.0、openapi-fetch 0.17.0 和 TypeScript 5.9.3。纯 API 宿主启动两个进程，浏览器加载自行编译的模块，未引入新的应用依赖。入口见[测试说明](../../../tests/README.md#admin-关系编辑器与外部客户端)。
@@ -3361,8 +3373,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-ADAPTER.01 | fortify 后台接入 | 待验 | 待验 D＋X L01、P03、S03、M01、查看认证方式、管理设备与通行密钥、检查第三方登录回调。接管宿主登录后无备用密码旁路 |
-| ADM-ADAPTER.02 | passkeys 后台接入 | 待验 | 待验 D＋X L01、P03、S03、M01、查看认证方式、管理设备与通行密钥、检查第三方登录回调。接管宿主登录后无备用密码旁路 |
+| ADM-ADAPTER.01 | fortify 后台接入 | 功能通过 | [Fortify 接管、双因素和停用重装](#fortify-cycle)。 |
+| ADM-ADAPTER.02 | passkeys 后台接入 | 功能通过 | [通行密钥开关、注册与撤权](#fortify-cycle)。 |
 | ADM-ADAPTER.03 | socialite 后台接入 | 待验 | 待验 D＋X L01、P03、S03、M01、查看认证方式、管理设备与通行密钥、检查第三方登录回调。接管宿主登录后无备用密码旁路 |
 | ADM-ADAPTER.04 | oidc 后台接入 | 待验 | 待验 D＋X L01、P03、S03、M01、查看认证方式、管理设备与通行密钥、检查第三方登录回调。接管宿主登录后无备用密码旁路 |
 | ADM-ADAPTER.05 | sanctum 后台接入 | 待验 | 待验 X P03、U01、T06、管理令牌、客户端、授权范围、过期与撤销。撤销后客户端立即失去访问权 |

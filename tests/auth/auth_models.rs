@@ -19,8 +19,9 @@ use serde_json::{Value, json};
 mod custom_user;
 #[path = "../../app/models/mod.rs"]
 pub(crate) mod models;
-#[path = "../../app/providers/mod.rs"]
-mod providers;
+// 此处只验证默认 Provider 与认证模型的注册顺序。扩展 Provider 在宿主应用中装配。
+#[path = "../../app/providers/app_service_provider.rs"]
+mod app_service_provider;
 
 struct Directory(PathBuf);
 impl Directory {
@@ -90,7 +91,7 @@ async fn stock_models_are_ready_during_registration_even_with_cached_configurati
         .with_config(|_, _| panic!("cached configuration must bypass the loader"))
         .with_providers(vec![
             Box::new(EarlyAuth),
-            Box::new(providers::AppServiceProvider),
+            Box::new(app_service_provider::AppServiceProvider),
         ])
         .create();
     app.boot().await.unwrap();

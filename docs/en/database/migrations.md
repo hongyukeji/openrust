@@ -23,17 +23,13 @@ The built-in `make:migration` templates generate forward-only functions that tak
 
 You can publish the current templates with `./artisan stub:publish`. Custom templates that use `MigrationContext` continue to support the existing <code v-pre>{{registration}}</code> and <code v-pre>{{rollback}}</code> placeholders. For a template that uses `Transaction`, use <code v-pre>{{transaction_registration}}</code> and <code v-pre>{{transaction_rollback}}</code>.
 
-The default application declares its migration directory at module level in `database/migrations/mod.rs`.
+The application declares its migration directory in `bootstrap/app.rs`.
 
 ```rust
-use openrust::database::migrations::MigrationEntry;
-
-openrust::database::migrations!(fn discovered = "database/migrations");
-
-pub(crate) const fn entries() -> &'static [MigrationEntry] {
-    discovered()
-}
+openrust::db::migrations!(pub(crate) fn migrations = "database/migrations");
 ```
+
+Integration tests can call `app::testing::migrations()` to access the registry compiled by the application. Compiling the same files inside an integration test changes the meaning of `crate::`. For example, the passkey migration would look for `crate::app::models::User` in the test crate.
 
 Paths are relative to the Cargo manifest. The macro discovers and sorts migration files. The application passes `migrations()` to `with_migrations` in `bootstrap/app.rs`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. The filename determines the ledger name, and `--path` selects from the compiled entries. Rebuild after running `make:migration`. For a custom directory, declare another function and track that directory in `build.rs` with `cargo:rerun-if-changed` so Cargo rebuilds after files are added or removed.
 

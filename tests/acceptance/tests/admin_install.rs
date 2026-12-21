@@ -10,6 +10,8 @@ use std::{
     sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+#[path = "admin/install/authentication.rs"]
+mod authentication;
 #[path = "admin/install/browser.rs"]
 mod browser;
 #[path = "admin/install/catalog.rs"]

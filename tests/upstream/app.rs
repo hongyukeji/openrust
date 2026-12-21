@@ -3,7 +3,7 @@ use openrust::{Application, inertia, model};
 
 use super::middleware::{HandleInertiaRequests, example_middleware};
 use super::routes;
-use crate::models::User;
+use crate::app::models::User;
 
 openrust::db::migrations!(fn migrations = "database/migrations");
 

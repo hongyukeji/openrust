@@ -4,7 +4,7 @@ use crate::{
 };
 use openrust::{Application, foundation::ApplicationBuilder, model};
 
-openrust::db::migrations!(fn migrations = "database/migrations");
+openrust::db::migrations!(pub(crate) fn migrations = "database/migrations");
 
 pub fn create() -> Application {
     configure().create()

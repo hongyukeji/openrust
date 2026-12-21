@@ -49,19 +49,7 @@ fn variant(mode: Mode, setup: impl FnOnce(&Path)) {
             fs::rename(host_migration, baseline).unwrap();
         }
         if mode.fortify {
-            let config = root.join("config/fortify.rs");
-            let raw = fs::read_to_string(&config).unwrap();
-            let tail = r#""two-factor-authentication","passkeys"]"#;
-            assert_eq!(raw.matches(tail).count(), 1);
-            assert_eq!(raw.matches(r#""views":true"#).count(), 1);
-            fs::write(
-                config,
-                raw.replace(r#""views":true"#, r#""views":false"#).replace(
-                    tail,
-                    r#""two-factor-authentication","email-verification","passkeys"]"#,
-                ),
-            )
-            .unwrap();
+            configure_fortify(&root);
         }
         build(&root, &features);
     }
@@ -260,4 +248,20 @@ fn settings_guide() {
             },
         );
     }
+}
+
+pub(super) fn configure_fortify(root: &Path) {
+    let config = root.join("config/fortify.rs");
+    let raw = fs::read_to_string(&config).unwrap();
+    let tail = r#""two-factor-authentication","passkeys"]"#;
+    assert_eq!(raw.matches(tail).count(), 1);
+    assert_eq!(raw.matches(r#""views":true"#).count(), 1);
+    fs::write(
+        config,
+        raw.replace(r#""views":true"#, r#""views":false"#).replace(
+            tail,
+            r#""two-factor-authentication","email-verification","passkeys"]"#,
+        ),
+    )
+    .unwrap();
 }

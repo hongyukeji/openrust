@@ -71,8 +71,6 @@ When creating a member, keep the host email and provide a sign-in method allowed
 
 For direct sign-in, `GET /session` lists the available identifiers in `data.login_fields`. Send `{"login":"admin","password":"…"}` to `POST /login`, or send `email` and `password` only when email sign-in is enabled. An identifier matching multiple users returns 401. All identifiers for one account share the failed password attempt limit.
 
-## Sign in with Fortify {#fortify}
-
 **Image verification for built-in sign-in**
 
 Enable `login_captcha` in Registration & security. The default is off. A five-digit challenge precedes password sign-in and requests to send an SMS or email code. Users can refresh the image or listen to audio. Submitting a received code requires no second image. Host-managed sign-in follows the host policy. Keep rate limits and applicable two-factor checks in place.
@@ -80,6 +78,12 @@ Enable `login_captcha` in Registration & security. The default is off. A five-di
 Read `GET /session`. When `data.login_captcha` is true, post `{}` to `POST /login/captcha` with the same session and CSRF token. Display `data.image` (PNG) and offer playback of `data.audio` (WAV). For password requests to `POST /login` or delivery requests to `POST /login/code`, send `data.id` as `captcha_id` and the five-digit string as `captcha`, keeping leading zeros. Refreshing replaces the current challenge. Each challenge lasts 120 seconds and accepts one attempt. Incorrect or expired answers return 422. Request a fresh image after a failed sign-in. Replicas need shared sessions and a shared cache supporting atomic add.
 
 `admin` includes the [captcha-rs](https://github.com/samirdjelal/captcha-rs) renderer. For API-only builds, use `cargo build --locked --features admin-api,openrust-admin/captcha` or bind `dyn openrust_admin::security::LoginCaptcha` in the container. Its `generate()` method runs on a blocking worker thread and returns `Result<CaptchaPrompt, HttpError>`. The same module exports `CaptchaPrompt` with a server-only `answer` and Base64 data URIs for the PNG and WAV. Keep answers out of logs and media metadata.
+
+## Sign in with Fortify {#fortify}
+
+The dashboard compiles Fortify through `admin-api`. A fresh application uses built-in sign-in until the host registers authentication. To switch, follow the [Fortify installation guide](fortify.md), run `./artisan fortify:install`, review email verification and view settings, rebuild, migrate and restart. Verify that the host account can sign in and has dashboard access. Once the host takes over, `POST /api/admin/v1/login` returns 404.
+
+To turn off passkeys, remove `passkeys` from `features` in `config/fortify.rs`, rebuild, refresh any configuration cache and restart the processes. The host still handles passwords and two-factor authentication. Keep the credentials, application key, user handle secret and RP ID for reactivation. While the dashboard depends on Fortify, `uninstall:fortify` reports the dependency chain.
 
 When the host registers both `login.store` and `password.request`, guests can choose **Forgot password?** on the password form. The link follows the host route prefix. It stays hidden during a two-factor challenge and when the host does not register a recovery page, for example when Fortify views are off. Independent clients can read `data.host_methods.forgot_password` from `GET /session` instead of hard-coding a URL.
 

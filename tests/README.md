@@ -426,6 +426,8 @@ Windows 原生运行同一目标，要求 Windows 控制台、curl、Python 3 �
 
 `admin_install` 在未初始化的隔离源码中验证纯 API、内置界面、队列和会话、Inertia、Blog／Forum 权限、通知 Worker、Fortify 和通行密钥。页面与设置指南分别用纯 API 和完整界面编译成实际宿主。交互建号使用 Unix 伪终端。
 
+只验 Fortify 接管和恢复时，在下面的测试命令中把 `-- --test-threads=1 --nocapture` 换成 `-- authentication::fortify_round_trip --exact --nocapture`。使用本机 Docker Mailpit、隔离 SQLite 和 Chromium 虚拟认证器。它先验证未配置的后台，再发布宿主登录、切换通行密钥、撤权，检查反向依赖拒绝和整套后台停用、重编、重装。安装器会另建临时预检目标目录，首次编译需预留空间。
+
 准备 Docker、Mailpit 镜像、Node、与 Playwright 版本匹配的 Chromium，并将 `ADMIN_PLAYWRIGHT_TEST` 指向已安装的 Playwright 测试模块。在隔离源码中执行 `npm ci`、`npm --prefix resources/js ci` 和 `npm run build:inertia`，将 `TEST_ADMIN_INERTIA_BUILD` 指向生成的 `public/build` 绝对路径。
 
 ```sh

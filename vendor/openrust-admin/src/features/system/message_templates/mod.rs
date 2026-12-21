@@ -66,12 +66,9 @@ fn valid_locale(locale: &str) -> bool {
         && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|c| c.is_ascii_alphanumeric()))
 }
 fn available(channel: &str) -> bool {
-    match channel {
-        "database" => true,
-        "mail" => cfg!(feature = "settings"),
-        "sms" => cfg!(all(feature = "settings", feature = "sms")),
-        _ => false,
-    }
+    channel == "database"
+        || (channel == "mail" && cfg!(feature = "settings"))
+        || (channel == "sms" && cfg!(all(feature = "settings", feature = "sms")))
 }
 
 #[derive(Deserialize)]

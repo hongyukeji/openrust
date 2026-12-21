@@ -23,17 +23,13 @@
 
 可用 `./artisan stub:publish` 发布当前模板。使用 `MigrationContext` 的自定义模板可继续使用 <code v-pre>{{registration}}</code> 和 <code v-pre>{{rollback}}</code>。使用 `Transaction` 的模板可用 <code v-pre>{{transaction_registration}}</code> 和 <code v-pre>{{transaction_rollback}}</code>。
 
-默认应用在 `database/migrations/mod.rs` 中按模块声明迁移目录。
+默认应用在 `bootstrap/app.rs` 中声明迁移目录。
 
 ```rust
-use openrust::database::migrations::MigrationEntry;
-
-openrust::database::migrations!(fn discovered = "database/migrations");
-
-pub(crate) const fn entries() -> &'static [MigrationEntry] {
-    discovered()
-}
+openrust::db::migrations!(pub(crate) fn migrations = "database/migrations");
 ```
+
+集成测试通过 `app::testing::migrations()` 取得宿主已编译的迁移清单。直接在测试 crate 中重复编译迁移会改变 `crate::` 的含义，导致引用 `crate::app::models::User` 的通行密钥迁移找不到应用模型。
 
 路径相对于 Cargo 清单。宏负责发现和排序迁移文件。`bootstrap/app.rs` 将 `migrations()` 返回的清单传给 `with_migrations`。迁移文件使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，并提供实现 `Migration` 的 `Definition`。文件名决定迁移账本名称，`--path` 从已编译的条目中选择。运行 `make:migration` 后重新构建应用。自定义目录可另行声明函数，并在 `build.rs` 中用 `cargo:rerun-if-changed` 跟踪目录，使增删文件后 Cargo 能重新构建。
 

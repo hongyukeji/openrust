@@ -46,9 +46,7 @@ use tokio::{
     time::timeout,
 };
 
-mod migrations {
-    include!("../../database/migrations/mod.rs");
-}
+use app::testing::migrations as application_migrations;
 
 struct Provider;
 
@@ -56,7 +54,7 @@ impl ServiceProvider for Provider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.container().instance(Arc::new(
-                openrust::database::migrations::MigrationRegistry(migrations::entries()),
+                openrust::database::migrations::MigrationRegistry(application_migrations()),
             ))?;
             Ok(())
         })
@@ -923,7 +921,7 @@ async fn exercise(mysql: Option<&str>) {
         );
     }
     assert_eq!(
-        migrations::entries()
+        application_migrations()
             .iter()
             .map(|entry| entry.path)
             .collect::<Vec<_>>(),

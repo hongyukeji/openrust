@@ -118,15 +118,12 @@ fn success(output: Output) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-mod application_migrations {
-    include!("../../database/migrations/mod.rs");
-}
+use app::testing::migrations as application_migrations;
 
 #[test]
 fn migration_registry_matches_discovered_files_in_order() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    const MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
-        application_migrations::entries();
+    const MIGRATIONS: &[openrust::database::migrations::MigrationEntry] = application_migrations();
     let entries = MIGRATIONS;
     assert!(
         entries
@@ -151,7 +148,7 @@ fn migration_registry_matches_discovered_files_in_order() {
     assert!(entries.windows(2).all(|pair| pair[0].path < pair[1].path));
     assert_eq!(
         entries.iter().map(|entry| entry.path).collect::<Vec<_>>(),
-        application_migrations::entries()
+        application_migrations()
             .iter()
             .map(|entry| entry.path)
             .collect::<Vec<_>>()
@@ -164,9 +161,9 @@ async fn assert_application_migration_ledger(db: &Connection) {
         .pluck_values("migration")
         .await
         .unwrap();
-    assert_eq!(recorded.len(), application_migrations::entries().len());
+    assert_eq!(recorded.len(), application_migrations().len());
     // 根应用迁移须各执行一次，不能以总数相等掩盖遗漏或重复。
-    for entry in application_migrations::entries() {
+    for entry in application_migrations() {
         let name = std::path::Path::new(entry.path)
             .file_stem()
             .unwrap()
@@ -181,7 +178,7 @@ async fn assert_application_migration_ledger(db: &Connection) {
 }
 
 fn sanctum_migration() -> Option<&'static str> {
-    application_migrations::entries()
+    application_migrations()
         .iter()
         .find(|entry| {
             entry
@@ -1154,7 +1151,7 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
 #[tokio::test]
 async fn sqlite_artisan_creates_only_approved_missing_database_files() {
     let root = Root::new();
-    let migration = application_migrations::entries()[0].path;
+    let migration = application_migrations()[0].path;
     let target = root.0.join("database/app file.sqlite");
     let migrate = |path: &str, flags: &[&str]| {
         root.command("local", None, &["migrate", "--path", migration])
@@ -1226,7 +1223,7 @@ async fn sqlite_artisan_creates_only_approved_missing_database_files() {
 async fn sqlite_artisan_dumps_and_restores_schema_and_migration_history() {
     let source = Root::new();
     let database = source.connection(None);
-    let migration = application_migrations::entries()[0].path;
+    let migration = application_migrations()[0].path;
     let name = std::path::Path::new(migration)
         .file_stem()
         .unwrap()
@@ -1433,7 +1430,7 @@ async fn artisan_dumps_and_restores_schema_and_migration_history(driver: &str, u
             .output()
             .unwrap()
     };
-    let source = application_migrations::entries()[0].path;
+    let source = application_migrations()[0].path;
     let name = std::path::Path::new(source)
         .file_stem()
         .unwrap()

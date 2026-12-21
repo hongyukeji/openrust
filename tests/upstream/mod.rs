@@ -2,11 +2,12 @@
 //! 许可见同目录 LICENSE.md。示例中保留上游频道和中间件名。
 // 链接真实应用库，复用其默认装配；消费者在独立 crate 内声明迁移。
 extern crate app as application;
+#[path = "../support/config_app.rs"]
 mod app;
 #[path = "../../app/http/middleware/mod.rs"]
 mod http_middleware;
-#[path = "../../app/models/user.rs"]
-mod models;
+#[path = "app.rs"]
+mod starter;
 mod welcome;
 mod routes {
     pub mod api;
@@ -21,7 +22,7 @@ mod middleware {
 #[tokio::test]
 async fn upstream_application_and_routes() {
     use openrust::testing::MakesHttpRequests;
-    let _: openrust::Application = app::create();
+    let _: openrust::Application = starter::create();
     // HTML 错误页面使用应用 Vite 根视图，独立清单避免依赖开发机已运行的前端。
     let public = std::env::temp_dir().join(openrust::support::Str::random(24));
     std::fs::create_dir_all(public.join("build")).unwrap();
@@ -30,7 +31,7 @@ async fn upstream_application_and_routes() {
         r#"{"resources/js/app.tsx":{"file":"assets/app.js","isEntry":true}}"#,
     )
     .unwrap();
-    let host = app::configure()
+    let host = starter::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_PUBLIC_PATH", public.to_str().unwrap()),

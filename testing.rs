@@ -27,3 +27,8 @@ pub fn configure() -> ApplicationBuilder {
         ])
         .refresh_database()
 }
+
+/// 复用宿主编译的迁移，保留迁移中 crate::app 等路径的解析上下文。
+pub const fn migrations() -> &'static [openrust::database::migrations::MigrationEntry] {
+    crate::bootstrap::app::migrations()
+}
