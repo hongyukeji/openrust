@@ -30,6 +30,8 @@
 
 ## 后续批次
 
+当前接手见[第 93 批停点与恢复](#testing-rust-resume)。下表为早期盘点，保留用于追溯。
+
 按 `git ls-files '*tests/*.py'` 复核每批清单。验收快照尚有 164 个 Python 文件，含共享夹具、浏览器和平台编排，不等于 164 项测试。并行开发新增的 `tests/admin/identifiers.py` 已计入。后续并行提交 `aba84f042` 增加 `tests/admin/role_contract.py`，下表以合并后的 165 个文件为准。尚未完成的入口继续执行原脚本，不能由上面的结果推断通过。
 
 | 顺序 | 范围 | 退出条件 |
@@ -617,3 +619,46 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 - 原安装对照使用 Rust 1.99.0 和锁文件。独立安装前启用 Fortify，在隔离副本更新路由写法和响应包结构，仍检查成功标志、业务数据、状态码、严格 Clippy 和关闭特性后的构建。临时诊断只用于定位，未带入提交。
 - 复现 MySQL 注册成功落库后登录 401。新建模型主键为 `Integer(1)`，重新加载为 `UnsignedInteger(1)`。登录交叉核对改用提供器已有的 `same_identity`，继续核对凭据指纹。[session_devices](../../../vendor/openrust-framework/tests/session_devices.rs) 在 SQLite、临时 MySQL 8.4 与 PostgreSQL 18 各 4/4 通过。覆盖两种整数表示，以及过期密码、文本前导零和错误用户不能建立登录态。
 - 注册修复后，改密后的首次确认仍返回 401。密码更新路由沿用 `auth.session` 中间件，成功后用已更新的用户刷新当前会话指纹。MySQL [accounts_http](../../../vendor/openrust-fortify/tests/accounts_http.rs) 5/5 通过。MySQL 与 PostgreSQL 的独立应用对照都已实际走通注册 201、密码更新后确认 201、双因素认证、恢复码、邮件、重置、限流、重复安装、重编译和关停。生成应用格式与严格 Clippy 用本机 stable，编译用 1.99.0。同步后台变更至 `6b42632ba` 后根工作区 `--final-checks` 通过。本批仅处理运行时问题，不计入已迁移文件。
+
+<a id="testing-rust-resume"></a>
+## 第 93 批停点与恢复（2026-12-21，未验收）
+
+以 `2906fc758` 的 142 个 Python 测试文件为起点，至 `4b5acac0d` 已移出 134 个，余 8 个含共享夹具。用 `git ls-tree -r --name-only 2906fc758 | grep -E '(^|/)tests/.*\.py$'` 和 `git ls-files '*tests/*.py'` 复核。第 92 批修复已在 `c52af6107` 单独提交。后续 `4b5acac0d` 更新了五份项目文档，含后台计划，不能从隔离副本整份回写。[剩余文件及验收条件](../todo.md#testing-rust-remaining)按批次维护。
+
+### 本次停在何处
+
+- macOS arm64、Rust 1.99.0、锁文件。第 93 批旧对照 `api`、`ui` 通过。Rust 的 `admin_install` 和 `admin_password` 仅通过测试编译。隔离副本将固定 7 组菜单改为匹配完整名称和顺序，未启用内容模块时为 6 组。浏览器脚本修正空模块数组判断和管道断言导入。管道已测正常应答和提前关闭。
+- 旧对照 `sync` 已通过菜单、成员组织树和消息页面。访问 `/admin?tab=page-Z99` 后找不到应含 `Access denied` 的 `.ant-alert-warning`，进程退出 1。同次排队的 `create`、`queue` 未执行。定位隔离副本 `tests/admin/install.py` 第 1909 行、候选 `tests/admin/install.mjs` 第 660 行。先对照后台页面清单、路由解析和授权，分别核对未知页面与已知但无权限的页面，保留拒绝访问及无越权内容的断言。故障归因尚未完成。
+- 第 94 批普通安装旧对照见上方第 92 批。其余组合和第 95 批完整生命周期无通过结论。第 93 至 95 批候选均未交付，暂停时本任务的验收进程已退出。
+
+### 恢复候选源码
+
+1. 先核对分支、远端、工作区和暂存区。原隔离源码为 `target/tmp/testrs20/src17`，原现场目录为 `target/tmp/testrs20/p3`。第 93 批按现场的 `scope` 从隔离源码取最新版本，避免用 `admin-install/` 下较早草稿覆盖。失败日志为 `admin-install/old-sync`。第 94、95 批分别取 `auth/` 和 `extensions/` 的清单和候选。原始复跑笔记为 `HANDOFF-93.md`。
+2. 若上述目录已清理，本机独立恢复包位于 `.agents/project/audits/testing-rust-93.local.tar.gz`，SHA-256 为 `2c957986b5e69d4704ebace3629d366993cc3bad86d8d3f504f0265a290c7bab`。仅本机留存，未随 Git 分发。下列命令从仓库根解到新目录。包中含基线、复跑笔记、三份清单和 31 份源码及夹具，未打包数据库、缓存、日志或依赖。换机需另行取回该包，缺失时按 Git 中八个原入口重建并重新验收。
+
+```sh
+archive=.agents/project/audits/testing-rust-93.local.tar.gz
+shasum -a 256 "$archive"
+# 核对上方摘要一致后再解包
+mkdir -p target/tmp
+recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
+  tar -xzf "$archive" -C "$recovery" &&
+  (cd "$recovery" && shasum -a 256 -c SHA256SUMS)
+```
+
+3. 用最新已核对源码建立隔离副本。按 `93/`、`94/`、`95/` 各自的 `scope` 逐文件比较同批 `tests/` 下的候选与基线、当前主线。清单也包含待删除和待更新的路径。缺文件不表示可以删除。第 93 批的 `tests/admin/install.py` 仅用于修正旧对照。不要把整个恢复包或隔离副本加入 Git。
+
+### 复跑入口
+
+沿用 [构建守卫](../conventions.md#构建产物管理)工作流 `testrs-tools20` 和独占缓存。清理现场后先重建隔离源码和本地夹具，再调整笔记中的路径。保留 32 GB 硬停线，上轮精简符号和限制增量只用于空间吃紧的命令。以下示例在已装配第 93 批候选、已准备真实浏览器和前端资源后运行。
+
+```sh
+./scripts/check --workflow testrs-tools20 --source target/tmp/testrs20/src17 -- \
+  env RUSTUP_TOOLCHAIN=1.99.0 cargo test --locked --manifest-path tests/acceptance/Cargo.toml \
+  --features admin-spa,admin-excel --test admin_install --test admin_password -- --test-threads=1 --nocapture
+```
+
+- **93** 在隔离前端副本执行 `npm ci`、`npm --prefix resources/js ci` 和 `npm run build:inertia`。设置 `TEST_ADMIN_INERTIA_BUILD` 指向生成的 `public/build` 绝对路径，`ADMIN_PLAYWRIGHT_TEST` 指向 Playwright 测试模块。准备 Chromium 和隔离邮件夹具。先定位 `variants::browser_sync`，再跑完整组合。
+- **94** 同一独立清单选择 `--test auth_install`，准备 `PASSKEYS_CLIENT_BUNDLE`、`PLAYWRIGHT_MODULE` 和 `BROWSER_PATH`。上轮使用 `@laravel/passkeys` 0.4.1 与 esbuild 0.27.2。核实生成应用编译仍用最低工具链。仅格式和 Clippy 可通过 `TEST_AUTH_TOOLS_TOOLCHAIN=stable` 单独选择工具链。
+- **95** 旧脚本用 `--all`，新入口用 `TEST_EXTENSIONS=all` 和 `--test extension_management`。分组可用逗号分隔扩展名。核对隔离数据库和 Redis 夹具，避免访问业务服务。
+- **每批** 对独立清单做格式检查、全目标全功能严格 Clippy 和最低工具链全功能测试编译，实际运行受影响目标及新旧对照。最终在同一源码上执行守卫 `--final-checks`，按批记录失败、未验项和通过证据。
