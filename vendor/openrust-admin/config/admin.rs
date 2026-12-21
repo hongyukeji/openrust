@@ -6,6 +6,7 @@ pub(super) fn load(_env: &Environment) -> Result<Value, ConfigError> {
         "login_fields": ["email"],
         "title": "OpenRust Admin",
         "menu_depth": 4,
+        "schema_tables": {},
         "cache_scopes": {},
         "cache_locks": {},
         "brand_layout": "side",

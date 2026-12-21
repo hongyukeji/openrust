@@ -10,6 +10,7 @@ use std::{
 };
 
 mod cache;
+mod schema;
 
 fn sample(path: PathBuf) -> Value {
     let mut system = sysinfo::System::new();
@@ -42,6 +43,7 @@ pub(crate) fn routes(router: &mut Router) {
     #[cfg(all(feature = "telescope", feature = "activitylog"))]
     exceptions::routes(router);
     cache::routes(router);
+    schema::routes(router);
     crate::operations::routes(router);
     router
         .post("/dashboard/generator", preview_resource)

@@ -34,6 +34,8 @@ type Generated={
 
 export function Generator({request}:{request:Request}) {
     const [form]=Form.useForm()
+    const params=new URLSearchParams(location.search)
+    const initialValues={model:params.get('model')??undefined,module:params.get('module')??undefined}
     const [data,show]=useState<Generated>()
     const [choices,populate]=useState<Generated['fields']>()
     const [error,report]=useState('')
@@ -72,7 +74,7 @@ export function Generator({request}:{request:Request}) {
         setTimeout(()=>URL.revokeObjectURL(url),1000)
     }
     return <Card className="resource-generator">
-        <Form form={form} layout="vertical" onFinish={generate} onValuesChange={changed} disabled={busy}>
+        <Form form={form} initialValues={initialValues} layout="vertical" onFinish={generate} onValuesChange={changed} disabled={busy}>
             <Form.Item label={model} name="model" rules={[{required:true,pattern:/^[A-Z][A-Za-z0-9]{0,99}$/}]}><Input placeholder="Article"/></Form.Item>
             <Form.Item label={moduleName} name="module" normalize={v=>v||undefined} rules={[{pattern:/^[a-zA-Z][a-zA-Z0-9_]{0,99}$/}]}><Input placeholder="Blog" allowClear/></Form.Item>
             {choices&&<>

@@ -920,6 +920,23 @@ openrust_admin::register_settings!(SiteSettings);
 
 使用者模型提供目前信箱的驗證狀態時，`email_verified` 表示此信箱是否已驗證。啟用使用者套件的信箱驗證後，在宿主頁面更換信箱，回到個人資料即可由 `verification_url` 進入驗證頁面。請點選寄到新信箱的連結，舊信箱的連結無法完成驗證。驗證後重新開啟個人資料，確認新信箱已驗證。沒有對應頁面時省略連結。
 
+## 唯讀檢視資料表結構 {#schema-browser}
+
+僅在 `APP_ENV=local` 下向具有 `admin.schema.view` 權限的成員開放。在應用的 `config/admin.rs` 原有設定加入 `schema_tables`，預設沒有可瀏覽的資料表。只登記允許開發者查看欄位名稱、預設值、註解、索引及外鍵的資料表。避免登記含有敏感預設值或註解的資料表。
+
+```json
+{
+    "schema_tables": {
+        "blog": { "table": "blog_articles" },
+        "tags": { "connection": "pgsql", "table": "blog_tags" }
+    }
+}
+```
+
+開啟「資料表結構」，依連線與資料表名稱選取目標，在欄位框內篩選欄名。介面 `GET dashboard/schema` 列出登記項目，`GET dashboard/schema/blog` 傳回結構。兩者都使用管理 API 前綴，不接受 SQL、連線或資料表名稱查詢參數，不傳回業務資料列。外鍵目標未在同一連線登記時隱藏參照表。變更登記後重新產生既有的設定快取並重啟常駐程序。
+
+在預設連線的登記項目中填寫實際存在的模型名 `model` 及選填的模組名 `module`，具有 `admin.generator.view` 權限的開發者即可帶入[產生器](#generate)。跳轉只預填表單，預覽仍依實際模型驗證，需要手動執行命令才會寫入原始碼。
+
 ## 產生管理資源 {#generate}
 
 指定 `--module` 時，產生器把模組名和模型名轉為蛇形命名，再用句點連接成權限前綴。例如 `Blog` 和 `Forum` 中的 `Report` 分別得到 `blog.report` 和 `forum.report`。應用程式自己的模型仍只用模型名。資源路徑預設採用資料表名稱，兩個模組也需要不同的路徑。若對應相同的資料表，請手寫資源並分別限制可見資料。

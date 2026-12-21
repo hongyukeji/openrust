@@ -1300,8 +1300,8 @@ ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker �
 
 | 子项 | 操作 | 优先级 | 状态 | 来源 | 阶段 | 开发前置 | 联验 | 入口 | 执行角色 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ADM-T02.01 | 白名单结构浏览 | P1 | 待开发 | T02 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 开发者 |
-| ADM-T02.02 | 生成器带入 | P1 | 待开发 | T02 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection.rs` | 开发者 |
+| ADM-T02.01 | 白名单结构浏览 | P1 | 功能通过 | T02 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/schema.rs` | 开发者 |
+| ADM-T02.02 | 生成器带入 | P1 | 功能通过 | T02 09.02 | R6 | ADM-L01.01 | 双副本、R7 | `features/runtime/inspection/schema.rs` | 开发者 |
 
 ### T03 09.02 · 路由查看 {#adm-t03-01}
 

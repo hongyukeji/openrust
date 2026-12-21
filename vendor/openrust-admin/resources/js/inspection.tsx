@@ -3,6 +3,7 @@ import { Alert, Button, Card, Descriptions, Input, Popconfirm, Select, Space, Ta
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
+import { SchemaBrowser, schemaLabel } from './schema'
 import { Generator, generatorLabel } from './generator'
 import { Operations, operations } from './operations'
 import { Jobs, opsWords as w, dateTime } from './jobs'
@@ -86,6 +87,7 @@ function CachePanel({request,abilities}:{request:Request;abilities:string[]}){
 
 export const inspectionLabels:Record<string,string>={
     'admin.generator.view':generatorLabel,
+    'admin.schema.view':schemaLabel,
     'admin.cache.invalidate':cache+' · '+cacheText[2],
     'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,
     'admin.queue.view':operations.queue,'admin.queue.control':operations.queue+' · '+operations.control,
@@ -103,6 +105,7 @@ export const inspectors=[
     {resource:'@system',label:system,group:monitor,endpoint:'system'},
     {resource:'@cache',label:cache,group:monitor,endpoint:'system'},
     {resource:'@health',label:w.health,group:monitor,endpoint:'system'},
+    {resource:'@schema',label:schemaLabel,group:tools,endpoint:'schema'},
     {resource:'@generator',label:generatorLabel,group:tools,endpoint:'generator'},
     {resource:'@routes',label:routes,group:tools,endpoint:'routes'},
     {resource:'@packages',label:packages,group:tools,endpoint:'packages'},
@@ -165,7 +168,8 @@ function SystemDetails({data}:{data:System}){
     </Space>
 }
 type Props={item:typeof inspectors[number];request:Request}
-export function Inspector({item,request,abilities}:Props & {abilities:string[]}){
+export function Inspector({item,request,abilities,generatorUrl}:Props & {abilities:string[];generatorUrl:string}){
+    if(item.endpoint==='schema')return <SchemaBrowser request={request} generatorUrl={abilities.includes('admin.generator.view')?generatorUrl:undefined}/>
     if(item.resource==='@cache')return <CachePanel request={request} abilities={abilities}/>
     if(item.endpoint==='generator')return <Generator request={request}/>
     if(item.endpoint==='failures'||item.endpoint==='batches')return <Jobs key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities}/>

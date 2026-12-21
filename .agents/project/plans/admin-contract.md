@@ -102,7 +102,7 @@
 | 08.01 | 部分。[组织任职与撤权保护](../audits/admin.md#role-ownership)已验。已有组织 → 部门 → 岗位分层目录、兼任、同部门查询。同名部门按组织区分。[下级、指定部门、调岗与另一进程旧链接](../audits/admin.md#member-transfer)已验，[展开、联动和五项范围验收](../audits/admin.md#assignment-linkage)通过，继续核对组合角色下的关联与批量。 |
 | 08.02 | [动态字典类型、条目和独立客户端](../audits/admin.md#typed-dictionaries)已验。保留 `Field::options` 的业务值约束，支持颜色、排序、分别启停、多语和筛选表单复用，逐请求查询。 |
 | 09.01 | 部分。[资源插槽及宿主替换](../audits/admin.md#resource-hooks)已验。`Page`、结构化块与同源 Web Component 已有。[同源输入框和页面组件注册](../audits/admin.md#host-controls)已验。[应用翻译、主题与品牌覆盖](../audits/admin.md#quick-create)已验。补构建定制和升级保留；不执行数据库任意脚本。 |
-| 09.02 | 部分。`inspection.rs` 有系统信息、配置/路由缓存、路由和扩展清单。[成员会话及批量强退](../audits/admin.md#member-revocation)已验。[队列心跳与失败操作审计](../audits/admin.md#worker-polls)已验。[批次翻页与关联导入](../audits/admin.md#batch-progress)已验。[队列目标与失败任务查询](../audits/admin.md#queue-destinations)已验。[调度历史与互斥触发](../audits/admin.md#schedule-locks)已验。[任务筛选、缓存范围与系统诊断](../audits/admin.md#cache-scopes)已验。[服务健康与授权监控](../audits/admin.md#service-health)已验。补数据表结构、接口文档与调试。Horizon/Pulse/Telescope 仅在启用且授权后显示，不能以外链代替基础功能。 |
+| 09.02 | 部分。`inspection.rs` 有系统信息、配置/路由缓存、路由和扩展清单。[成员会话及批量强退](../audits/admin.md#member-revocation)已验。[队列心跳与失败操作审计](../audits/admin.md#worker-polls)已验。[批次翻页与关联导入](../audits/admin.md#batch-progress)已验。[队列目标与失败任务查询](../audits/admin.md#queue-destinations)已验。[调度历史与互斥触发](../audits/admin.md#schedule-locks)已验。[任务筛选、缓存范围与系统诊断](../audits/admin.md#cache-scopes)已验。[服务健康与授权监控](../audits/admin.md#service-health)已验。[结构浏览与生成器联动](../audits/admin.md#schema-generator)已验。补接口文档与调试。Horizon/Pulse/Telescope 仅在启用且授权后显示，不能以外链代替基础功能。 |
 | 09.03 | 按需接入。2864 列出的 Scout、内容审核、Socialite、Passport、Sanctum、Pay、Billing、Reverb、Webhook 等需在对应扩展启用时核对入口、权限、依赖和停用；不是默认打包全部服务。多面板、多租户、通用工作流、拖拽页面设计为 2750 明列 P2，保留独立后续范围，不替代当前审核场景。 |
 
 ### 第四里程碑：发布门槛

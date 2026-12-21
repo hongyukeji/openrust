@@ -920,6 +920,23 @@ The profile shows your own sign-in identifiers. Add the corresponding columns to
 
 If the user model reports verification for the current address, `email_verified` indicates its status. With email verification enabled in the user starter kit, change your email in the host application, then return to your profile and follow `verification_url` to the verification page. Open the link sent to the new address. A link for the previous address will fail. Reopen your profile to check the verified status. Links are omitted when the corresponding pages are unavailable.
 
+## Inspect the database schema {#schema-browser}
+
+Only members with `admin.schema.view` can use this page, and only when `APP_ENV=local`. Add `schema_tables` to the existing settings in the application's `config/admin.rs`. No tables are registered by default. Register only tables whose column names, defaults, comments, indexes and foreign keys developers may inspect. Avoid tables with sensitive defaults or comments.
+
+```json
+{
+    "schema_tables": {
+        "blog": { "table": "blog_articles" },
+        "tags": { "connection": "pgsql", "table": "blog_tags" }
+    }
+}
+```
+
+Open **Database schema**, pick a connection and table, and filter by column name. Under the admin API prefix, `GET dashboard/schema` lists registered entries and `GET dashboard/schema/blog` describes a table. Neither endpoint accepts SQL, connection or table query parameters or returns business rows. Foreign key targets are hidden unless registered on the same connection. Rebuild the configuration cache if used and restart long-running processes after editing the registry.
+
+For a default connection entry, set `model` to an existing model and optionally set `module`. Members with `admin.generator.view` can then open the [generator](#generate) with these fields prefilled. Preview still validates the actual model. Writing source requires running the command manually.
+
 ## Generate an admin resource {#generate}
 
 With `--module`, the generator joins the snake case module and model names with a dot to form the permission prefix. A `Report` model in `Blog` gets `blog.report`, while one in `Forum` gets `forum.report`. Application models keep the model name alone. The resource path defaults to the table name. Give each module a distinct path. If two resources share a table, write the resources by hand and scope their queries separately.

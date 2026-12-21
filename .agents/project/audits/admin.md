@@ -6,6 +6,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-21 R6 结构浏览与生成器联动 {#schema-generator}
+
+基线 `e22f260ca` 加本批，macOS ARM，守卫工作流 `admin-forum-final`，隔离源码 `target/tmp/admin-relations/host143`，日志位于上级目录。
+
+ADM-T02.01、ADM-T02.02。应用与全仓检查基于 `4b5acac0d` 加本批。随后合入的 `e22f260ca` 只改交接，增加生产断言后重新执行三库与验收工程检查。参考 [Filament 资源生成](https://github.com/filamentphp/filament/blob/4.x/packages/panels/src/Commands/MakeResourceCommand.php)及[数据库结构查看](https://laravel.com/docs/12.x/database#inspecting-your-databases)。复用框架 Schema 和现有生成器，不执行用户 SQL，不读取业务行。只在本地接受宿主登记的别名，默认空清单，生成器另验权限。
+
+- 经守卫构建 `cargo build --locked --bin main --no-default-features --features admin,blog,forum`，指定 `ADMIN_PLAYWRIGHT_MODULE`，执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa --test admin_links registered_schema_is_local_read_only_and_reports_foreign_keys -- --exact --nocapture`。SQLite 直接运行，MySQL 和 PostgreSQL 分别由 `python3 -B scripts/fixtures/mysql_acceptance.py --` 和 `postgres_acceptance.py --` 隔离。三库各 1/1，退出 0（`build272b.log`、`schema272b{,-mysql,-postgres}.log`）。管理员查看博客表字段、默认值、复合索引和外键，隐藏未登记外键目标与约束名。普通成员 403，未知别名 404，注入查询参数 422，错误配置 503。Chromium 390/1280 验证搜索及带入 Blog 的 Article，未自动提交生成请求。生产实例的表目录、结构详情及生成请求全部 404。
+- `npm --prefix vendor/openrust-admin/resources/js run build`、三语检查与站点构建、根路径和 /docs/ 下 390/1440 导航、验收工程格式和 26 个目标严格 Clippy、全仓 `--final-checks`、`cargo check --locked -p openrust-admin --no-default-features` 均退出 0（`ui272.log`、`docs272.log`、`nested-merged272b.log`、`strict272.log`、`regfinal272.log`）。
+- 保留 32 GB 守卫。构建及追加生成器回归曾因空间退出 75，持锁回收 5806964736、5560389632、5310070784、5150453760 字节。本次开发和测试 profile 采用 4 个 codegen units，debug=0，保留 debug assertions，开发二进制去符号，关闭本批增量。追加回归前持锁释放本工作流已用完的检查缓存 1774551040 字节。新版生产拒绝断言归入三库的结构浏览用例。额外尝试 `--features admin-spa,admin-client --test admin_generate article_resources` 的多模式生成器全流程在编译阶段触及停线，未完成重跑（`gen272{.75,}.log`），保留原用例和[上批证据](#generator-delivery)，不另计通过。未验跨主机和大规模表目录。
+
 ## 2026-12-21 R6 生成器复制、下载与生产隔离 {#generator-delivery}
 
 复核基线 `c52af6107`，macOS ARM，原实测环境和日志如下。
@@ -3252,8 +3262,8 @@ macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当�
 
 | 子项 | 操作 | 状态 | 证据或缺口 |
 | --- | --- | --- | --- |
-| ADM-T02.01 | 白名单结构浏览 | 待开发 | 待实现后验证。 |
-| ADM-T02.02 | 生成器带入 | 待开发 | 待实现后验证。 |
+| ADM-T02.01 | 白名单结构浏览 | 功能通过 | [`e22f260ca` 实测](#schema-generator) |
+| ADM-T02.02 | 生成器带入 | 功能通过 | [`e22f260ca` 实测](#schema-generator) |
 
 ### [T03 09.02 · 路由查看](../plans/admin.md#adm-t03-01)
 

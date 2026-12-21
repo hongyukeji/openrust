@@ -920,6 +920,23 @@ openrust_admin::register_settings!(SiteSettings);
 
 用户模型提供当前邮箱的验证状态时，`email_verified` 表示该邮箱是否已验证。启用用户套件的邮箱验证后，在宿主页更换邮箱，返回个人资料即可通过 `verification_url` 进入验证页。请点击发到新地址的链接，旧邮箱链接无法完成验证。验证后重新打开个人资料，确认新地址已验证。没有对应页面时省略链接。
 
+## 只读查看表结构 {#schema-browser}
+
+仅在 `APP_ENV=local` 下向拥有 `admin.schema.view` 的成员开放。应用的 `config/admin.rs` 在原有设置中加入 `schema_tables`，默认没有可浏览的表。只登记允许开发者查看列名、默认值、注释、索引和外键的表。避免登记含有敏感默认值或注释的表。
+
+```json
+{
+    "schema_tables": {
+        "blog": { "table": "blog_articles" },
+        "tags": { "connection": "pgsql", "table": "blog_tags" }
+    }
+}
+```
+
+打开「数据表结构」，按连接和表名选择目标，在字段框内筛选列名。接口 `GET dashboard/schema` 列出登记项，`GET dashboard/schema/blog` 返回结构。两者都使用管理 API 前缀，不接受 SQL、连接或表名查询参数，不返回业务行。外键目标未在同一连接登记时隐藏引用表。修改登记后重新生成已有的配置缓存并重启常驻进程。
+
+在默认连接的登记项中写入实际存在的模型名 `model` 和可选的模块名 `module`，拥有 `admin.generator.view` 的开发者即可带入[生成器](#generate)。跳转只预填表单，预览仍按真实模型校验，需要手动执行命令才会写入源码。
+
 ## 生成管理资源 {#generate}
 
 使用 `--module` 时，生成器把模块名和模型名转成蛇形命名，用点号连接为权限前缀。例如 `Blog` 和 `Forum` 中的 `Report` 分别得到 `blog.report` 和 `forum.report`。应用自身的模型仍使用单独的模型名。资源路径默认取表名，两个模块也要使用不同的路径。若映射到同一张表，请手写资源并分别限定可见数据。

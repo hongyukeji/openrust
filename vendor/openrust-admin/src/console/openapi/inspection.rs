@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 pub(super) fn describe(paths: &mut Value) {
     describe_cache(paths);
+    describe_schema(paths);
     let string = json!({"type":"string"});
     let number = json!({"type":"integer","minimum":0});
     let optional_string = json!({"type":["string","null"]});
@@ -63,4 +64,34 @@ fn describe_cache(paths: &mut Value) {
     }
     paths["/dashboard/cache"] = json!({"get":read});
     paths["/dashboard/cache/{scope}/invalidate"] = json!({"post":write});
+}
+
+fn describe_schema(paths: &mut Value) {
+    let ability = "admin.schema.view";
+    let entry = json!({"type":"object","required":["id","table","connection"],"properties":{
+        "id":{"type":"string"},"table":{"type":"string"},"connection":{"type":["string","null"]}}});
+    paths["/dashboard/schema"] =
+        json!({"get":operation(ability,"200",json!({"type":"array","items":entry}),false)});
+    let mut body = json!({"type":"object","required":["table","connection","columns","indexes","foreign_keys","generator"],
+        "properties":{"table":{"type":"string"},"connection":{"type":"string"},"generator":{"type":["object","null"]}}});
+    for (name, fields) in [
+        (
+            "columns",
+            &[
+                "name",
+                "type",
+                "nullable",
+                "primary",
+                "auto_increment",
+                "default",
+                "comment",
+            ][..],
+        ),
+        ("indexes", &["name", "type", "columns", "unique", "primary"]),
+        ("foreign_keys", &["name", "columns", "target"]),
+    ] {
+        body["properties"][name] =
+            json!({"type":"array","items":{"type":"object","required":fields}});
+    }
+    paths["/dashboard/schema/{entry}"] = json!({"parameters":[{"name":"entry","in":"path","required":true,"schema":{"type":"string"}}],"get":operation(ability,"200",body,false)});
 }

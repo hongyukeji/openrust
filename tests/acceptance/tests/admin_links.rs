@@ -1975,3 +1975,113 @@ fn service_probes_distinguish_failed_and_unconfigured_queues() {
         .arg(format!("http://{}", unavailable.address));
     assert!(run(&mut browser, 90).success());
 }
+
+#[test]
+fn registered_schema_is_local_read_only_and_reports_foreign_keys() {
+    use serde_json::{Value::Null, json};
+    let original = source();
+    let binary = build(&original, &["admin", "blog", "forum"]);
+    let scratch = Scratch::new("admin-schema");
+    let root = scratch.path();
+    let db = db::Database::new(database_driver(), root);
+    let app = || {
+        let mut cmd = site::command(&binary, root);
+        db.configure(&mut cmd);
+        cmd.env("APP_DISABLED_RUNNERS", "queue,schedule")
+            .env("APP_ENV", "local");
+        cmd
+    };
+    assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
+    db.fixture_write(site::ACCOUNT);
+    db.fixture_write("INSERT INTO users(name,email,password) SELECT 'Member2','m2@example.test',password FROM users WHERE id=1");
+    db.fixture_write("INSERT INTO blog_articles(id,author_id,title,content,revision) VALUES (1,1,'Private draft','private-contents',42)");
+    db.article_reference(true);
+    assert!(run(app().args(["artisan", "admin:user", "1"]), 30).success());
+    let spec = app().args(["artisan", "admin:openapi"]).output().unwrap();
+    assert!(spec.status.success());
+    let doc: serde_json::Value = serde_json::from_slice(&spec.stdout).unwrap();
+    for path in ["/dashboard/schema", "/dashboard/schema/{entry}"] {
+        assert_eq!(doc["paths"][path]["get"]["x-ability"], "admin.schema.view");
+    }
+    let deployed = http::Server::launch(app().env("APP_ENV", "production"));
+    let mut admin = session::Session::login(&deployed, "admin");
+    admin.call("GET", "dashboard/schema", Null, 404);
+    admin.call("GET", "dashboard/schema/articles", Null, 404);
+    admin.call(
+        "POST",
+        "dashboard/generator",
+        json!({"model":"Article"}),
+        404,
+    );
+    drop(deployed);
+    let live = http::Server::launch(&mut app());
+    let mut admin = session::Session::login(&live, "admin");
+    assert_eq!(admin.call("GET", "dashboard/schema", Null, 200), json!([]));
+    admin.call("GET", "dashboard/schema/blog", Null, 404);
+    drop(live);
+    let register = |entries| {
+        let mut command =
+            configured::application(root, app, |admin| admin["schema_tables"] = entries);
+        let live = http::Server::launch(&mut command);
+        std::fs::remove_file(root.join("storage/framework/config.json")).unwrap();
+        live
+    };
+    let invalid = register(json!({"bad":{"table":"users; SELECT 1"}}));
+    session::Session::login(&invalid, "admin").call("GET", "dashboard/schema", Null, 503);
+    drop(invalid);
+    let private = register(json!({"links":{"table":"external_links"}}));
+    let response =
+        session::Session::login(&private, "admin").call("GET", "dashboard/schema/links", Null, 200);
+    assert!(response["foreign_keys"][0]["target"].is_null());
+    assert!(response["foreign_keys"][0]["name"].is_null());
+    drop(private);
+    let entries = json!({
+        "blog":{"table":"blog_articles","model":"Article","module":"Blog"},
+        "links":{"table":"external_links"},
+        "pivot":{"table":"blog_article_tag","connection":database_driver()},
+        "absent":{"table":"missing_table"}
+    });
+    let a = register(entries.clone());
+    let b = register(entries);
+    let mut admin = session::Session::login(&a, "admin");
+    let tables = admin.call("GET", "dashboard/schema", Null, 200);
+    assert_eq!(tables.as_array().unwrap().len(), 4);
+    admin.call("GET", "dashboard/schema/users", Null, 404);
+    admin.call("GET", "dashboard/schema/absent", Null, 404);
+    admin.call("GET", "dashboard/schema/blog?table=users", Null, 422);
+    let links = admin.call("GET", "dashboard/schema/links", Null, 200);
+    assert_eq!(
+        links["foreign_keys"][0]["target"],
+        json!({"table":"blog_articles","columns":["id"]})
+    );
+    let pivot = admin.call("GET", "dashboard/schema/pivot", Null, 200);
+    assert_eq!(pivot["connection"], database_driver());
+    assert!(
+        pivot["indexes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["unique"] == true && i["columns"] == json!(["article_id", "tag_id"]))
+    );
+    let detail = admin.call("GET", "dashboard/schema/blog", Null, 200);
+    assert!(!detail.to_string().contains("private-contents"));
+    assert!(
+        detail["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["name"] == "revision"
+                && c["default"].as_str().is_some_and(|v| v.contains('1')))
+    );
+    let mut browser = Command::new("node");
+    browser
+        .current_dir(&original)
+        .arg("tests/admin/schema.mjs")
+        .arg(format!("http://{}", a.address))
+        .arg(format!("http://{}", b.address));
+    assert!(run(&mut browser, 120).success());
+    assert_eq!(
+        db.column("SELECT revision FROM blog_articles WHERE id=1"),
+        ["42"]
+    );
+}
