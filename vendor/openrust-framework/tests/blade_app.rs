@@ -331,10 +331,8 @@ async fn deferred_services_and_application_queries_preserve_container_contracts(
     let kernel = root.kernel("App").await;
     let (status, body) = send(&kernel).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        body,
-        format!("1|Deferred|1|1|1|en|{}", root.0.join("child").display())
-    );
+    let child = root.0.canonicalize().unwrap().join("child");
+    assert_eq!(body, format!("1|Deferred|1|1|1|en|{}", child.display()));
 }
 
 struct FailingLocale;

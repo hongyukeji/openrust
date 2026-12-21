@@ -3,7 +3,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
     fs,
-    io::{self, Write as _},
+    io::{self, BufWriter, Write as _},
     path::{Path, PathBuf},
     sync::{Arc, RwLock},
 };
@@ -437,10 +437,11 @@ impl BladeCompiler {
         let temporary = format!(".blade-{:032x}.tmp", fastrand::u128(..));
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
-        let mut file = directory
+        let file = directory
             .open_with(&temporary, &options)
             .map_err(compile_error)?;
         let result = (|| {
+            let mut file = BufWriter::new(file);
             serde_json::to_writer(&mut file, compiled).map_err(compile_error)?;
             file.flush().map_err(compile_error)?;
             drop(file);

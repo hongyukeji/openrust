@@ -312,6 +312,7 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
         std::fs::remove_file(views.join("linked")).unwrap();
     }
     let client = reqwest::Client::builder()
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .unwrap();
