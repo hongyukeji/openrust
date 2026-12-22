@@ -105,7 +105,9 @@ impl Scenario<'_> {
             "1"
         );
         assert_eq!(
-            app.single("SELECT COUNT(*) FROM webhook_calls WHERE processing_next_at IS NOT NULL"),
+            app.single(
+                "SELECT COUNT(*) FROM webhook_calls WHERE processing_next_at = updated_at + 10"
+            ),
             "1"
         );
         self.processed(usize::from(cloud));
@@ -236,7 +238,7 @@ impl Scenario<'_> {
             })
             .collect()
     }
-    fn associate(&self, r: &Value, job: &Deferred, unrelated: &[Value]) -> Value {
+    fn wake(&self, job: &Deferred) {
         let app = self.app;
         let receipt = &job.receipt;
         if let Some(d) = self.dispatch {
@@ -248,18 +250,21 @@ impl Scenario<'_> {
                 &["drivers:moderation-wake-callback", receipt],
             )
         };
-        if self.mode.auto {
-            let due = app
-                .single(&format!(
-                    "SELECT processing_next_at FROM webhook_calls WHERE id='{receipt}'"
-                ))
-                .parse::<i64>()
-                .unwrap();
-            assert!(due < job.scheduled);
-        } else {
+        if !self.mode.auto {
             assert_eq!(wake().trim(), "true");
         }
+        let due = app
+            .single(&format!(
+                "SELECT processing_next_at FROM webhook_calls WHERE id='{receipt}'"
+            ))
+            .parse::<i64>()
+            .unwrap();
+        assert!(due < job.scheduled);
         assert_eq!(wake().trim(), "false");
+    }
+    fn associate(&self, r: &Value, job: &Deferred, unrelated: &[Value]) -> Value {
+        let app = self.app;
+        let receipt = &job.receipt;
         if let Some(d) = self.dispatch {
             d.retry(app, receipt, false, false);
             assert_eq!(self.read(r).get("callback_receipt"), Some(&Value::Null));
@@ -290,6 +295,8 @@ impl Scenario<'_> {
         let app = self.app;
         let (accepted, job) = self.submit(r, true);
         let job = job.unwrap();
+        // 送审落库后立即唤醒，避免准备其他审核时耗尽真实延期窗口。
+        self.wake(&job);
         let held = self.throttle(r);
         let unrelated = self.collisions(&accepted);
         let associated = self.associate(r, &job, &unrelated);

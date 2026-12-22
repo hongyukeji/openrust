@@ -1,5 +1,21 @@
 # 内容审核工程核对
 
+<a id="2026-12-22-terminal-replacement-local"></a>
+## 2026-12-22 在途终态查单与替换任务
+
+从 `2e7394246` 接续，复用 `driver_extensions_app` 联合宿主和独立 `moderation_protocol`。在真实查单已到达回环 Sightengine 夹具时替换隔离库中的远端任务号，再放行返回原任务的终态响应。核对整笔回滚后父审核版本和状态、检查记录、查询租约、业务裁决及远端租约都保留。原任务的后续签名回调由独立 Worker 延期，保留待关联回执，不向替换后的任务写入迟到诊断。
+
+- WSL2 Ubuntu 24.04、Rust 1.99.0，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 使用隔离数据库。联合宿主功能组合为 `sms,pay,s3,content-moderation,webhook-client,redis`，存储使用固定摘要的 SeaweedFS 私有桶。媒体由项目临时目录中的 FFmpeg 与 ffprobe 生成和核对流类型，供应商和回调均为回环入口。
+- 初轮现有 `during_query` 和新增 `replaced_terminal` 均在送审时收到零个上游请求。实际凭据文件在默认 DrvFs 下为 `0555`，内容审核的 Unix 凭据校验拒绝读取。只为守卫的项目内测试输出目录启用 DrvFs `metadata`，确认权限 `0400` 后，以同一制品复跑，SQLite 新用例退出 0。
+- `review::hive::hint::` 三库 27 项通过，包含默认处理、入队后重号和过期、清理标记、写入前到期和任务替换、版本竞争补写及保留供应商退避。各项使用独立 HTTP、Artisan 与 Worker 夹具。
+- `association::during_query::`、`association::late_notice::`、`association::purged::` 和 `association::replaced_terminal::` 三库 12 项通过。覆盖在途查单仅一次提前调度、取消后的迟到诊断、清理和重复回调，以及替换任务后的终态写回回滚。
+- Sightengine 两种退避的首轮 SQLite 通过，MySQL 与 PostgreSQL 的手动提前唤醒均返回 `false`。读取仍在运行的 PostgreSQL 隔离库，记录的回执延期为写入后 10 秒，数据库时钟已到期。旧夹具先构建 18 个干扰审核，再请求提前唤醒。修正后在送审落库后立即核对手动或自动唤醒、排期提前及重复调用，再准备干扰审核、执行限流退避并运行 Worker。增加真实延期为 10 秒的断言。
+- 修正后 `early::sightengine::` 和 `early::sightengine_local::` 三库 6 项通过，分别覆盖供应商的 `Retry-After` 与无该头时的本地退避。首轮 41 项通过，结合六项定向复跑，原矩阵 45 个场景均有通过记录。
+- 通过 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test moderation_protocol` 精确列出并补跑 18 项。三库均验证 Sightengine 自动唤醒、Redis 手动与自动补派及两种退避的组合，以及阿里云和腾讯云的提前回调。内容审核本地批次累计通过 63 个不同场景。
+- 构建守卫下的独立验收套件格式检查、`moderation_protocol` 严格 Clippy、全仓格式及工作区全目标严格 Clippy 均通过。工作区两步分别用时 62.68 秒与 710.70 秒。
+
+本地输出见 `target/tmp/t93l/project-moderation-*.log`。四家真实供应商所需账号、回调、样本和预算按[真实服务待办](../../todo.md#external-acceptance)跟踪。
+
 ## 复合审核清理回滚
 
 2026-12-17 macOS 联合应用运行 `tests/moderation_review_group_acceptance.py <binary>`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 均通过。删除第二个子项时注入数据库错误，确认整组回滚。移除故障后八个并发清理请求只有一个删除两个子项，其余均返回零。独立 Worker、并发取消与裁决、修订撤回和迁移回滚保护均通过。

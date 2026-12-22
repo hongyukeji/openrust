@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-22 CM-00 从 `2e7394246` 实测查单中替换任务后的终态回滚、旧回调隔离、取消及退避。SQLite、MySQL、PostgreSQL 共通过 63 个场景，覆盖 Hive 提示的默认处理、重号、清理标记、到期及版本冲突，以及签名回调自动唤醒和 Redis 补派。提前回调夹具在送审落库后立即唤醒，保留真实 10 秒延期和干扰记录。[内容审核验收](audits/content-moderation/README.md#2026-12-22-terminal-replacement-local)
+
 2026-12-22 WH-00 从 `8f03ef874` 验证业务快照与版本门禁同事务提交及回滚，三库通过。接收端补跑真实提示任务，三库通过重复、超时、恢复及清理。跨主机与托管后端条件单独追踪。[Webhook 验收](audits/webhooks/receiver.md#2026-12-22-business-snapshot-ordering)
 
 2026-12-22 P0-04／LR-04 补验定时唤醒已写入数据库队列但发送端收到错误的恢复路径。SQLite、MySQL 和 PostgreSQL 均通过 Artisan 补派及独立 Worker 消费，重复通知保留同一终态及日志。跨主机与外部队列仍按发布组合验收。[工作流验收](audits/06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement)

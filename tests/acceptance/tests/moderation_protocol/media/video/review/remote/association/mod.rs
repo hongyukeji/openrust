@@ -188,11 +188,73 @@ fn during(app: &App<'_>, remote: &Remote, r: &Value, proxy: &Ingress) {
     );
     assert_eq!(snapshot(), before);
 }
+
+fn replaced_terminal(app: &App<'_>, remote: &Remote, r: &Value, proxy: &Ingress) {
+    submit(app, remote, r);
+    app.due(r);
+    let check = check_id(r);
+    let snapshot = || {
+        let fields = [
+            "r.version",
+            "r.state",
+            "c.remote_task_id",
+            "c.query_lease_until",
+            "CASE WHEN c.assessment IS NULL THEN 1 ELSE 0 END",
+        ];
+        fields.map(|field| {
+            app.single(&format!("SELECT {field} FROM moderation_reviews r JOIN moderation_checks c ON r.id=c.review_id WHERE c.id='{check}'"))
+        })
+    };
+    let leases = || {
+        app.single(&format!(
+            "SELECT COUNT(*) FROM moderation_remote_leases WHERE check_id='{check}'"
+        ))
+    };
+    let (_, before) = remote.paused(
+        Action::Query,
+        lookup("finished"),
+        || {
+            app.run(
+                &mut app.cmd(),
+                &[CMD, "query", "app", "tenant", id(r)],
+                false,
+            )
+        },
+        || {
+            assert_eq!(leases(), "1");
+            app.update_check(r, "remote_task_id='replacement-task'");
+            let current = snapshot();
+            assert_eq!(current[1], "Running");
+            assert_eq!(current[2], "replacement-task");
+            assert_eq!(current[4], "1");
+            current
+        },
+    );
+    assert_eq!(snapshot(), before);
+    assert_eq!(leases(), "1");
+    assert_eq!(app.process("late-notices", r), json!([]));
+
+    callback(app, proxy, "replaced-task-terminal-notice");
+    let receipt = receipt(app);
+    consume(app, JOB);
+    assert_eq!(
+        app.single(&format!(
+            "SELECT processing_deferrals FROM webhook_calls WHERE id='{receipt}' AND processed_at IS NULL"
+        )),
+        "1"
+    );
+    assert_eq!(snapshot(), before);
+    assert_eq!(leases(), "1");
+    assert_eq!(app.process("late-notices", r), json!([]));
+    assert_eq!(app.single("SELECT COUNT(*) FROM failed_jobs"), "0");
+}
+
 #[derive(Clone, Copy)]
 enum Case {
     Late,
     Purge,
     During,
+    ReplacedTerminal,
 }
 fn exercise(driver: &'static str, case: Case) {
     objects::isolated(|bucket| {
@@ -216,6 +278,7 @@ fn exercise(driver: &'static str, case: Case) {
                 Case::Late => late(&app, &remote, &review, &ingress),
                 Case::Purge => purge::check(&app, &remote, &review, &ingress),
                 Case::During => during(&app, &remote, &review, &ingress),
+                Case::ReplacedTerminal => replaced_terminal(&app, &remote, &review, &ingress),
             }
             remote.quiet(|| ());
         });
@@ -259,4 +322,5 @@ macro_rules! cases {
 cases!(late_notice, Late);
 cases!(purged, Purge);
 cases!(during_query, During);
+cases!(replaced_terminal, ReplacedTerminal);
 mod early;
