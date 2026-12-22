@@ -57,7 +57,9 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 建议投入比例：队列、工作流与调度 20%，Webhook 与内容审核 15%，AI 25%，数据库 12%，认证 10%，框架内核 10%，存储、HTTP、观测及交付 8%。重复编译、格式检查和组合回归交给自动化。依赖账号、正式账单、跨主机或目标平台的验收单列，按[专项开发优先级](#专项开发优先级)记录实测边界。
 
-## 四模块进度 {#module-progress}
+<a id="module-progress"></a>
+
+## 四模块进度
 
 基于 `af5b6aa8c` 首次拆分。最新计入[视图与前端资源](audits/admin.md#rendering-modes)。CMS 50 项为独立功能通过，横向、跨模块和发布联验另计。每个独立操作只归一个模块，分母不含父任务、引用、原型复验、横向门槛或 R7。已验项数除以全部独立子项数，合计使用四模块的分子、分母分别相加。功能通过仅覆盖账本标出的路径，不能推定整个页面、真实设备或发布通过。
 
@@ -196,11 +198,14 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
   - [自由标签、固定多选及有序键值](audits/admin.md#collection-fields)、[编辑只读摘要及动作放弃保护](audits/admin.md#edit-summary)、[逐列关键词交集](audits/admin.md#individual-search)、[生成搜索列](audits/admin.md#generated-search)、[分类与标签筛选](audits/admin.md#relation-filters)、[树选、级联、图标与穿梭框](audits/admin.md#option-hierarchy)、[关键词组合及详情时间线](audits/admin.md#column-groups)、[详情分区与授权投影](audits/admin.md#detail-sections)、[私有媒体关联](audits/admin.md#resource-media)、[动态文本数组](audits/admin.md#repeater)。
   - [自定义分类树和 T01 本地可视化预览、下载、复制命令](audits/admin.md#shop-generator)、[事务动作钩子、时段、地区和身份字段](audits/admin.md#action-lifecycle)、[只写业务密码](audits/admin.md#resource-password)、[创建时的隐藏字段](audits/admin.md#hidden-field)、[列表缩略图](audits/admin.md#grid-thumbnail)、[批量动作异步执行与回执](audits/admin.md#action-batches)、[远程选择器联动](audits/admin.md#dependent-options)、[受限富文本](audits/admin.md#rich-text)、[列表与详情的显示钩子](audits/admin.md#resource-display)、[操作历史与同级树排序](audits/admin.md#record-history)、[第三方客户端历史回归](audits/admin.md#shop-clients)、[独立工具表单、时区与批次通知](audits/admin.md#tool-notices)、[本人最近操作与多级菜单](audits/admin.md#personal-navigation)、[消息筛选和断线补读](audits/admin.md#notification-filter)、[个人双因素认证管理](audits/admin.md#factor-management)、[多标识建号](audits/admin.md#member-identifiers)、[跨公司调岗与旧链接](audits/admin.md#member-transfer)、[限定删除入口](audits/admin.md#deletable)、[送审、退回和重提](audits/admin.md#blog-submission)。
 - [ ] [ADMIN-00～10 管理后台扩展](plans/admin.md#当前交付清单) 用户现场验收未通过。R0～R2 按博客文章和论坛主题的实际消费继续验证完整业务流程。复核暗色、错误状态、不同角色和窄屏操作。
-- [ ] R3～R6 按[逐页规格](plans/admin-product.md#pages)补足团队授权、运营、审计、监控与工具。复核 32 个通用已有目标，补齐 14 个缺口。R7 用同一候选版本验六组空站操作、66 项规格、13 个原型场景和框架接入矩阵，回填[实测证据](audits/admin.md)。
+- [x] R3～R6 独立子项已按[逐页规格](plans/admin-product.md#pages)和[模块子项证据](#module-items)核对，包括团队授权、运营、审计、监控与工具。
+- [ ] R7 继续用同一候选复核六组空站、66 页、13 个用户故事和框架接入矩阵。沿用[已有本机证据](audits/admin-r7-pages.md)，现场与实体设备按[外部条件](#external-acceptance)登记，交付组合见 R7-10.01～03。
 - [x] [BLOG-01～05 博客模块](plans/blog.md) 已验[批量审核和重试](audits/admin.md#review-retry)、[草稿修订](audits/admin.md#blog-history)。[送审、退回与重提](audits/admin.md#blog-submission)、[发布与撤稿](audits/admin.md#blog-publication)、[关联快照](audits/admin.md#blog-labels)、[定时发布](audits/admin.md#blog-schedule)、[访客 API](audits/admin.md#blog-visitor)、[审核站内信](audits/admin.md#blog-notices)已验。[迁入与恢复](audits/admin.md#blog-archives)通过，独立功能 57/57。[R4 安装、组合、停用和恢复](audits/admin.md#module-r4)通过。
 - [x] [FORUM-01～05 论坛模块](plans/forum.md) [版块树、授权、撤权、跨版移动与锁帖](audits/admin.md#forum-moderation)已验。[并发回复、引用和隐藏](audits/admin.md#forum-replies)已验。[分区、锁版与公开阅读](audits/admin.md#forum-directory)通过。[举报、转处置和内容结案](audits/admin.md#forum-reports)通过。[置顶、精华与搜索](audits/admin.md#forum-highlights)、[合并与计数修复](audits/admin.md#forum-merge)通过。B07～08 [编辑历史](audits/admin.md#forum-edits)、[附件](audits/admin.md#forum-files)和[人工审核](audits/admin.md#forum-review)通过。[发帖限流和反垃圾](audits/admin.md#forum-posting)通过。[异步审核与人工冲突](audits/admin.md#forum-screening)通过。[B10 处分、申诉和恢复](audits/admin.md#forum-appeals)通过。[B06 按版主筛选](audits/admin.md#forum-board-filter)通过。[提及、关注、收藏和未读通知](audits/admin.md#forum-inbox)通过。[私信、屏蔽与断线补偿](audits/admin.md#forum-direct)通过。[论坛并发、审核恢复与整站还原](audits/admin.md#forum-recovery)通过。独立功能 49/49，[R4 组合联验](audits/admin.md#module-r4)通过。
 
-## 三模块逐项核验 {#module-items}
+<a id="module-items"></a>
+
+## 三模块逐项核验
 
 ### Admin 独立子项
 
@@ -799,7 +804,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 - [ ] R7-10.01 待验。同一候选版本在 SQLite、MySQL、PostgreSQL 及三平台跑空站、纯 API、完整安装、重装、独立制品和定制保护，核对版本锁和迁移账本。
 - [ ] R7-10.02 待验。按 66 个页面和六组空站操作复验桌面、窄屏、键盘、暗色、多语言、跨进程撤权、异常、审计、性能及安全。此前现场验收未通过。 [同一候选的 macOS 66 页逐项账本](audits/admin-r7-pages.md)记录入口、操作、授权、拒绝与证据。实体设备和用户现场仍待验。 [六组空站](audits/admin.md#r7-site-workflows)和[跨浏览器及登录语言](audits/admin.md#r7-candidate-recheck)已复验。
-- [ ] R7-10.03 待验。用两位作者、编辑、访客和不同版主跑投稿到撤稿、举报到申诉。按 ADMIN-00 的 13 个场景、框架接入矩阵和双客户端验证隔离、停用及恢复。CMS-00 和 CMS 横向门槛另见 CMS 专项。 [Blog、Forum 三库实测与退出码](audits/admin-r7-pages.md#复跑和原始证据)。
+- [x] R7-10.03 本机联验通过。已有双作者、编辑、访客和多版主流程及 ADMIN-00 的 13 个用户故事。Windows 三库通过双端、公开聚合、停用与恢复复验。最终候选完整装配按 R7-10.01。[三库证据](audits/admin-r7-pages.md#r7-windows-module-consumers)
 
 原型 ADMIN-00 来源沿用原编号。原型通过只指当时的验收，候选版独立复跑。
 
@@ -1684,6 +1689,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] **AWS 与对象存储**：提供隔离的 S3 bucket、SQS 标准／FIFO 队列、DynamoDB 表及实际 IAM／STS／KMS 权限；验证真实签名、角色授权、对象操作、队列顺序／去重／重试及持久化行为。
 - [ ] **WH-00 跨主机与托管后端**。WH-V26／WH-V27 需要两台获准的独立物理主机、两端共用的隔离数据库与 Redis、托管私有对象桶和目标 TLS 入口。条件具备后，用同一候选验证跨机附件读取、接管、断连恢复及滚动部署。[拓扑账本](audits/webhooks/topology.md)
 - [ ] **CM-04 四家真实供应商**。需要阿里云、腾讯云、Sightengine、Hive 的授权测试账号、开通地区及审核模态、可达的测试回调、受控样本和费用边界。按实际提供的能力分别核对回调、结果覆盖与费用。[四家复核账本](audits/content-moderation/four-provider-recheck.md#真实验收的前置条件)
+- [ ] **Admin R7 现场与实体设备**。需要用户确认复验站点、分角色测试账号、验收人员和目标实体终端。按 R7-10.02 复核 66 页及六组空站流程的触控、键盘、暗色、语言和现场操作。Admin、CMS、Blog、Forum 的最终发布组合另按 REL-V01 核对目标平台和制品。[R7 逐页账本](audits/admin-r7-pages.md) · [平台与发布条件](#平台与发布条件)
 - [ ] **托管广播与商业服务**：提供 Pusher 应用／集群及实际商业 embedding 等已承诺驱动的测试端点；验证 HTTPS／WSS 发布订阅、鉴权、重连、错误传播和供应商实际响应。
 - [ ] **文本机器翻译发布验收**：使用授权测试账号和端点逐家验证 DeepL、腾讯云、阿里云、百度、Azure、Google Cloud 的实际译文、账号／地区／模型权限、源语种识别、额度／计费和超时。LibreTranslate 已验 1.9.6 en→es 本机模型，部署所用模型、远端认证和 TLS 仍随实际环境复核。见[真实环境验收](audits/localization-and-text-translation/README.md#真实环境验收)。
 - [ ] **正式 HTTPS 与文档地址**：提供授权测试域名、受信任证书、反向代理及最终托管地址；核对部署版本、转发、HTTP／Artisan／Worker、正常关停、三语与 API 链接。生产部署、推送、版本发布仍需用户单独授权。

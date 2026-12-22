@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-23 R7 从 `e605d8f19` 复验 Admin、Blog、Forum 双端及 CMS 公开聚合，Windows 的 SQLite、MySQL、PostgreSQL 共通过六项，CMS 含真实 Chromium 和组合启停。四模块独立子项已复算 520/520。R7-10.03 本机联验通过，最终候选和用户现场继续按原门槛验收。[Windows 四模块实测](audits/admin-r7-pages.md#r7-windows-module-consumers)
+
 2026-12-23 CM-00 从 `9bf0769e6` 三库验证 Hive 提示与真实查单互相抢先写回。正常轮询只被提前一次，真实限流后保留供应商退避。补写前同账号重号和清理标记会拒绝关联，跨账号同号保留原任务归属。[Hive 查单竞争验收](audits/content-moderation/README.md#2026-12-23-hive-lookup-write-race)
 
 2026-12-23 CM-00 从 `e605d8f19` 补齐签名视频回调二次延期、真实查单写回、取消、任务消失、清理、同账号重号和转绑的三库回归。回执两次延期后由独立 Worker 正常关联，归属竞争按可见状态分别结算。[签名回调验收](audits/content-moderation/README.md#2026-12-23-signed-deferral-race)

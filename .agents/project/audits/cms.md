@@ -45,6 +45,7 @@
 - 用同一隔离库重编 CMS 单开、CMS 加 Blog、CMS 加 Forum 和四模块组合。未加载来源的网页和 API 均返回 404。恢复原组合后重新访问已保存的内容，Blog 与 Forum 内容和数据均保留。已有 CLI 添加、停用与原位重装证据见[装配与栏目](#sections)。本次组合切换通过真实编译和 HTTP 核对。见 `cmsportal304c.log`、`cmsportal304-mysql.log`、`cmsportal304-postgres.log`，均退出 0。
 - Forum 新增发布时刻迁移，发帖和批准通过原事务写入时间。CMS 直接发帖场景实测响应包含时间。论坛全量验收 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel --test forum_moderation -- <driver> --exact --nocapture` 三库通过。独立 Worker 中途退出和旧批次被拒时也不会留下发表时间。随后原批次重试并发布一条记录，新状态只包含一次发表时间。未能确认具体发表时刻的既存主题仍可聚合，时间为空。见 `forum304-{sqlite,mysql,postgres}.log`。
 - 受影响验收目标严格 Clippy、全仓格式和严格 Clippy，以及三语站点与 390、1440 宽两基址浏览器验收退出 0。见 `cmsportal304checksb.log`、`strict304.log`、`docs304.log`。大数据集排序、完整备份恢复、主题回退及发布制品各按横向编号验收。
+- 2026-12-23 在 Windows x64 以 Rust 1.99.0 复跑公开来源。三库的双进程 HTTP、真实 Chromium、组合停用和恢复均通过。[Windows 四模块验收](admin-r7-pages.md#r7-windows-module-consumers)
 
 ## 2026-12-22 CMS-EXT 外部字段、区块及语言版本联验 {#extension-consumers}
 

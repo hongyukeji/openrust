@@ -2,6 +2,17 @@
 
 [产品规格](../plans/admin-product.md#4-逐页功能设计) · [R7 待办](../todo.md#module-items) · [Admin 验收账本](admin.md)
 
+<a id="r7-windows-module-consumers"></a>
+## 2026-12-23 Windows 四模块消费者复核
+
+隔离源码固定为 `e605d8f19`，使用 Windows x64、Rust 1.99.0、独立 SQLite 文件和本机 Docker 中的 MySQL、PostgreSQL。与下方 macOS 候选 `40ae65b8c` 核对应用、框架、四模块、配置、路由、资源和两份 Cargo 锁文件，无产品差异。本机结果与原 66 页、13 个用户故事及分角色流程证据一并使用，各证据保留原平台和范围。
+
+首轮 Windows 的 `admin_modes` 在 MySQL、PostgreSQL 进入纯 API 冷编译后达到用例的 300 秒进程上限。改为先用构建守卫在同一缓存编译纯 API 宿主，实际 600.53 秒，再由原用例运行。CMS 浏览器首轮缺少 Playwright 模块路径，复跑使用本机固定 Playwright 与 Chromium 路径。
+
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test admin_modes -- --exact mysql postgres sqlite --test-threads=1 --nocapture` 通过 3 项，合计 230.73 秒。三库均用内置后台与纯 API 两个实际应用进程共享隔离数据库，核对 Blog 与 Forum 路由、后台授权、跨作者拒绝、撤权、数据读写及版本冲突。日志见 `target/tmp/r7native/admin-retry.log`。
+- `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test cms_portal -- --exact portal_uses_only_active_public_sources --nocapture` 通过 3 项。SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别耗时 121.67、93.17、96.10 秒。实际 Chromium 在 390 和 1440 像素宽度验证公开聚合和原站跳转。双进程 HTTP 验证撤稿与成员可见性收紧，CMS 单开、加 Blog、加 Forum 和四模块组合各验证未加载入口与数据恢复。日志见 `target/tmp/r7native/cms-retry.log`。
+- R7-10.03 本机证据包含同产品候选的投稿、审核、撤稿、举报、申诉和 13 个用户故事，以及本批 Windows 三库交叉复验。已有 19 步装配矩阵保留 R4 原验收基线。最终候选的完整安装和平台组合仍走 R7-10.01，实体设备及用户现场按 R7-10.02 的[外部条件](../todo.md#external-acceptance)验收。
+
 ## 候选与范围
 
 2026-12-22，冻结的产品源码为 `40ae65b8cf261067493a7a0bd89b87032f679c6e`。在 macOS 27.3 ARM64、Rust 1.100.0、Node 24.20.0、Playwright 1.63.0 下，通过 `admin-forum-final` 守卫运行隔离源码 `target/tmp/admin-relations/catalog315`。根应用和验收包分别使用下列 SHA-256 的锁文件。另逐字节核对产品目录、应用清单和锁文件中的 5,935 个受控文件。
