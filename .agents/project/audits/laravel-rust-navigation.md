@@ -1,5 +1,16 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+<a id="2026-12-22-main-docs"></a>
+## 2026-12-22 主线普通站点复验
+
+P0-11，源码 `0445beef8c67d11234bc2ab58b938b04ef7f8507`。在原生 Windows x64 从 Git 归档提取 `docs/` 与同提交的 `Cargo.toml`，使用 Node 24.15.0、VitePress 2.0.0-alpha.21 和 Chrome 159.0.8154.113。`docs/package-lock.json` 的 SHA-256 为 `582609c9a6114d1786d33c368b4efbe452cee0be6c56a13f5e2df9eaa56eff3f`，复用同一锁文件下已安装的文档依赖。
+
+- 守卫 `project-docs` 依次执行 `npm --prefix docs run build`、`node docs/tests/check_api_snapshot.mjs --without-export`、`node docs/tests/check_browser.mjs`、`node docs/tests/check_scope.mjs`，均退出 0。命令入口和版本配置 4 项通过，每语 122 个导航章节及 124 份 Markdown 通过内容检查。
+- 普通站点在 `/` 与 `/docs/` 的三语桌面和移动端共通过 12 组浏览器检查，每个前缀各通过 7,332 条导航锚点检查。两前缀的三语 API 指南在普通构建中可用。独立 Rustdoc 快照、最终交付组合与正式托管地址仍按 P0-11 验收。
+- 日志见 `target/tmp/project-docs/verification.log`。Vite 保留大于 500 kB 的分块提示。
+
+## 早期发布快照复验
+
 P0-11 从 `0c66fb9cc` 的 Git 归档使用 Node 24.15.0 和锁定依赖构建三语站点。命令入口与版本配置 4 项测试通过，每语 117 个导航章节及 119 份 Markdown 通过内容检查。VitePress 71.67 秒完成构建，保留分块大小提示。Chrome 在 `/` 与 `/docs/` 各验证 6,714 条导航锚点及每语 21 个支持说明页。版本菜单和 Artisan 教程各通过 12 组桌面与移动检查，教程检查包含帮助成功、命令不存在和参数解析失败的三语退出码。日志位于 `target/tmp/rel-v01-docs-0c66fb9cc/`。本轮构建使用当前内容生成 `main` 和 `0.x` 入口，正式发布快照及最终托管地址仍待验收。
 
 同一拼装制品通过两种前缀的主线全导航检查，每个前缀验证 6,714 条导航章节锚点链接，三语各验证 21 个支持说明页。
