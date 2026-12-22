@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-22 WH-00 从 `8f03ef874` 验证业务快照与版本门禁同事务提交及回滚，三库通过。接收端补跑真实提示任务，三库通过重复、超时、恢复及清理。跨主机与托管后端条件单独追踪。[Webhook 验收](audits/webhooks/receiver.md#2026-12-22-business-snapshot-ordering)
+
 2026-12-22 P0-04／LR-04 补验定时唤醒已写入数据库队列但发送端收到错误的恢复路径。SQLite、MySQL 和 PostgreSQL 均通过 Artisan 补派及独立 Worker 消费，重复通知保留同一终态及日志。跨主机与外部队列仍按发布组合验收。[工作流验收](audits/06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement)
 
 2026-12-22 P0-11 在 `0445beef8` 复验三语普通站点。Windows Chrome 双前缀通过 12 组桌面与移动检查，每个前缀各通过 7,332 条导航锚点检查。正式候选继续验独立 Rustdoc 快照与托管地址。[文档导航账本](audits/laravel-rust-navigation.md#2026-12-22-main-docs)

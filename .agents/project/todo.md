@@ -1624,6 +1624,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] Webhook 实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] WH-00 三库复验收发、[单机与多节点故障恢复](audits/webhooks/topology.md)、[代理映射](audits/webhooks/proxy-map.md)和[批量清理事务](audits/webhooks/retention.md#mass-prunable)。
 - [x] WH-00 Windows x64 三库分别搭配数据库队列和 Redis 验证[自动补派确认迟到与人工重放竞争](audits/webhooks/manual-replay.md#2026-12-19-自动补派确认迟到与人工重放)，复验[批量清理异常和事务回滚](audits/webhooks/retention.md#mass-prunable)。
+- [x] WH-00 WSL2 三库通过业务快照与版本门禁同事务回滚、重复及乱序竞争，另复验三库接收提示任务的恢复和清理。[验收记录](audits/webhooks/receiver.md#2026-12-22-business-snapshot-ordering)
 - [ ] WH-00 Webhook。按[原计划](plans/webhooks.md)逐项核对固定 Spatie Client／Server 契约与 WH-V01 至 WH-V27。继续跨主机附件共享、托管存储和目标部署组合验证。 [阶段证据](audits/todo-2026-12-16.md#记录-1212)
 
 ## 内容安全与内容审核（实施中）
@@ -1680,6 +1681,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] **身份登录与生产 SSO**：提供已登记回调的 OAuth／OIDC、微信／QQ／小程序测试应用和受控账号；验证真实授权、撤销、账户归属、会话及受支持的退出边界。Passkeys 使用实际设备／平台验证器，不以虚拟认证器代替真机。
 - [ ] **邮件、短信与通知**：提供已验证的发件域名、SMTP／供应商凭据及受控邮箱、号码或 Slack 工作区；逐驱动验证实际投递、回执、TLS、拒绝与重试，确认最终收件人收到。
 - [ ] **AWS 与对象存储**：提供隔离的 S3 bucket、SQS 标准／FIFO 队列、DynamoDB 表及实际 IAM／STS／KMS 权限；验证真实签名、角色授权、对象操作、队列顺序／去重／重试及持久化行为。
+- [ ] **WH-00 跨主机与托管后端**。WH-V26／WH-V27 需要两台获准的独立物理主机、两端共用的隔离数据库与 Redis、托管私有对象桶和目标 TLS 入口。条件具备后，用同一候选验证跨机附件读取、接管、断连恢复及滚动部署。[拓扑账本](audits/webhooks/topology.md)
+- [ ] **CM-04 四家真实供应商**。需要阿里云、腾讯云、Sightengine、Hive 的授权测试账号、开通地区及审核模态、可达的测试回调、受控样本和费用边界。按实际提供的能力分别核对回调、结果覆盖与费用。[四家复核账本](audits/content-moderation/four-provider-recheck.md#真实验收的前置条件)
 - [ ] **托管广播与商业服务**：提供 Pusher 应用／集群及实际商业 embedding 等已承诺驱动的测试端点；验证 HTTPS／WSS 发布订阅、鉴权、重连、错误传播和供应商实际响应。
 - [ ] **文本机器翻译发布验收**：使用授权测试账号和端点逐家验证 DeepL、腾讯云、阿里云、百度、Azure、Google Cloud 的实际译文、账号／地区／模型权限、源语种识别、额度／计费和超时。LibreTranslate 已验 1.9.6 en→es 本机模型，部署所用模型、远端认证和 TLS 仍随实际环境复核。见[真实环境验收](audits/localization-and-text-translation/README.md#真实环境验收)。
 - [ ] **正式 HTTPS 与文档地址**：提供授权测试域名、受信任证书、反向代理及最终托管地址；核对部署版本、转发、HTTP／Artisan／Worker、正常关停、三语与 API 链接。生产部署、推送、版本发布仍需用户单独授权。

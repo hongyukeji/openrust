@@ -1,5 +1,18 @@
 # Webhook 手动接收与原文持久化批次
 
+<a id="2026-12-22-business-snapshot-ordering"></a>
+## 2026-12-22 业务快照顺序与事务回滚
+
+从 `8f03ef874` 接续。固定 Spatie 的 [ProcessWebhookJob](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/Jobs/ProcessWebhookJob.php) 将业务处理交给调用方。单调快照版本门禁是本仓现有公开契约，按三语教程在同一个业务事务内验证 `WebhookVersionTable`、`advance_version` 和业务投影。
+
+- 在隔离数据库实写订单投影，验证同版本的两条不同快照竞争时仅提交其中一条，旧版本不覆盖已经持久化的正文。同时提交不同版本后，最终业务内容与最高版本一致。
+- 写入新版后以真实主键冲突触发业务错误，回滚后检查原快照仍在，随后可提交低于失败版本而高于已提交版本的快照。既有范围隔离、非法版本、回滚保护和清理检查继续执行。
+- WSL2 Ubuntu 24.04、Rust 1.99.0。守卫 `project-webhooks` 下运行 `cargo test --locked -p openrust-webhook-client --test ordering`，SQLite 通过。使用同一测试制品及 `scripts/fixtures/mysql_acceptance.py`、`scripts/fixtures/postgres_acceptance.py`，MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项。
+- 同一候选使用独立清单 `--features webhook-tls --test webhook_protocol`，设置 `WEBHOOK_HINTS_ONLY=1` 并按 `--exact routes::sqlite routes::mysql routes::postgres` 运行接收端 3 项，406.59 秒全部通过。覆盖真实 HTTP、Artisan 和独立 Worker 的重复投递、处理超时、到期恢复、清理及范围隔离。第一次宽过滤在应用编译时停止，正式复测只包含列出的三项。
+- 定向严格 Clippy 和守卫 `--final-checks` 通过。全仓格式耗时 64.34 秒，全仓严格 Clippy 耗时 705.13 秒。临时数据库夹具已回收。
+
+守卫输出见 `target/tmp/t93l/project-webhook-{order,order-databases,hints,final}.log`。跨主机和托管后端的恢复条件在[真实服务待办](../../todo.md#external-acceptance)单独登记。
+
 ## 2026-12-18 请求快照拒绝观测
 
 默认 `WebhookController` 在快照构造失败时派发一条脱敏 `WebhookReceiptObserved::Rejected`（已启用观测时），原 HTTP 状态保留；无需先构造验签、存储或派发适配器。回环 HTTP 用例验证嵌套挂载保留原始路径、查询大小写、重复参数和原始 POST，虽然路由通过覆盖头匹配 PUT。内核消费者覆盖 414、431、413、带流读取上限的 413 及有效请求，拒绝不验签、不存储、不派发；手动 Processor 的目标、请求方法及正文上限走相同分类。`openrust-webhook-client` 的 `contracts`、`factories`、`processor`、`provider` 合计 40 项通过（macOS，Rust 1.100.0）。
