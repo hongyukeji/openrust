@@ -1062,8 +1062,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] **93 · Admin 安装与指南（5）**。移除 `admin/{install,page,settings,worker}.py` 和 `installation/init_full_acceptance.py`。[第 93 批账本](audits/testing-rust.md#testing-rust-batch-93)记录 13 项安装及 6 项密码相关验收、新旧对照和最低工具链检查。[后台计划](plans/admin.md)已改用 Cargo 入口。
 - [x] **94 · 认证安装（2）**。移除 `auth/fortify_install.py` 和 `installation/init_auth_acceptance.py`。`auth_install` 在隔离 MySQL、PostgreSQL 上通过八个普通安装、通行密钥、自定义模型及初始化场景，另有两个夹具拒绝用例。实测 Chromium、回环邮件、令牌守卫、迁移重建、重编和关停，见[第 94 批账本](audits/testing-rust.md#testing-rust-batch-94)。
-- [ ] **95 · 扩展生命周期（1）**。迁移 `extensions/extension_management_acceptance.py`。按实际官方清单逐一对照 `extension_management` 的安装、依赖拒绝、卸载、重装、配置与业务数据保留，验证真实入口及适用的 Worker。分组结果须覆盖完整清单。
-- [ ] **收口**。每批按[验收清单](conventions.md#验收清单)复验独立套件和根工作区，更新 [测试说明](../../tests/README.md)及[账本](audits/testing-rust.md)。最后核对 `git ls-files '*tests/*.py'`、Cargo 测试发现、自动化和有效文档引用，追查新增或遗漏的入口。文件数归零不能代替运行验收。
+- [x] **95 · 扩展生命周期（1）**。`extension_management` 接替 `extensions/extension_management_acceptance.py`。真实 Artisan 清单核对 48 项。在隔离环境中完成本工作线的 43 项安装、停用、重装及适用的 HTTP、依赖和 Worker 验收，见[第 95 批账本](audits/testing-rust.md#testing-rust-batch-95)。
+- [ ] **后台相关生命周期复跑**。`admin,admin-api,cms,blog,forum` 的场景保留在新入口，逐项安装往返由各模块工作线接续。复跑命令和特性选择见[官方扩展生命周期](../../tests/README.md#官方扩展生命周期)。
+- [x] **迁移收口**。以 `2906fc758` 为基线核对 142/142，应用及各包测试目录的 Python 入口归零。独立套件的 Cargo 发现、锁定编译、格式、严格 Clippy 与根工作区守卫验收通过。已更新[测试说明](../../tests/README.md)及[验收账本](audits/testing-rust.md#testing-rust-batch-95)，核对自动化调用和当前文档引用。
 
 ### 数据库与运行环境
 

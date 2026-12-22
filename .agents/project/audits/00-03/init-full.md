@@ -120,11 +120,11 @@ WSL2、Rust 1.99.0、锁定依赖，基于 `5c069e921` 使用守卫 `rel-v01-ini
 
 首轮余项在 DynamoDB 重装的最后一次构建达到 32 GB 磁盘停线，守卫退出 75 并保留验收日志。已确认清单恢复到原字节，随后用两个独立目录分别继续各自的特性集。DynamoDB 从首次安装重跑，见 `target/tmp/extension-final-matrix/dynamodb-before-storage-stop.log` 和 `remaining-resumed.log`。另一组使用 `4e2ec6ef5` 的快照，见 `target/tmp/extension-matrix-b/remaining.log`。只有完整安装、停用和重装的通过记录才进入下表。
 
-在构建守卫提供的隔离源码上，`python3 -B tests/extension_management_acceptance.py --all` 可运行逐特性回归，重复 `--feature` 可选择验收项。默认用临时 SQLite，不调用外部供应商。
+逐特性回归使用独立 Cargo 验收目标 `extension_management`。工作流、隔离源码和特性选择见[官方扩展生命周期](../../../../tests/README.md#官方扩展生命周期)。默认使用临时 SQLite 和本地服务。
 
 ### 逐特性安装、停用与重装
 
-macOS arm64、Rust 1.100.0。逐项在构建守卫提供的隔离源码中运行 `python3 -B tests/extension_management_acceptance.py --feature <特性>`。通过项的脚本退出码为 0，完成追加安装、真实应用启动与 HTTP、停用重编、原位重装和保留数据检查。带包发现声明的扩展另核对 Provider 所属包。各目录位于 `target/tmp/`，每项明细文件名为 `extension-management-<特性>.log`。
+下表记录迁移前的 macOS arm64、Rust 1.100.0 实测。当时逐项在构建守卫提供的隔离源码中执行旧 Python 验收入口。通过项的脚本退出码为 0，完成追加安装、真实应用启动与 HTTP、停用重编、原位重装和保留数据检查。带包发现声明的扩展另核对 Provider 所属包。各目录位于 `target/tmp/`，每项明细文件名为 `extension-management-<特性>.log`。
 
 | 特性 | 结果 | 源码基线 | 日志目录 |
 | --- | --- | --- | --- |

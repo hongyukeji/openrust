@@ -30,7 +30,7 @@
 
 ## 后续批次
 
-当前接手见[第 93 批停点与恢复](#testing-rust-resume)。下表为早期盘点，保留用于追溯。
+迁移收口见[第 95 批验收](#testing-rust-batch-95)，候选恢复过程见[第 93 批停点与恢复](#testing-rust-resume)。下表为早期盘点，保留用于追溯。
 
 按 `git ls-files '*tests/*.py'` 复核每批清单。验收快照尚有 164 个 Python 文件，含共享夹具、浏览器和平台编排，不等于 164 项测试。并行开发新增的 `tests/admin/identifiers.py` 已计入。后续并行提交 `aba84f042` 增加 `tests/admin/role_contract.py`，下表以合并后的 165 个文件为准。尚未完成的入口继续执行原脚本，不能由上面的结果推断通过。
 
@@ -623,7 +623,7 @@ Rust 分组 4/4 与 1/1，移除旧入口后无过滤 5/5。独立清单全功�
 <a id="testing-rust-resume"></a>
 ## 第 93 批停点与恢复（2026-12-21 历史记录）
 
-[第 93 批实测结果](#testing-rust-batch-93)及[第 94 批续接记录](#testing-rust-batch-94)见下文。此节保留停点时的现场和候选恢复方法。
+[第 93 批实测结果](#testing-rust-batch-93)、[第 94 批认证安装](#testing-rust-batch-94)及[第 95 批扩展生命周期](#testing-rust-batch-95)见下文。此节保留停点时的现场和候选恢复方法。
 
 以 `2906fc758` 的 142 个 Python 测试文件为起点，至 `4b5acac0d` 已移出 134 个，余 8 个含共享夹具。用 `git ls-tree -r --name-only 2906fc758 | grep -E '(^|/)tests/.*\.py$'` 和 `git ls-files '*tests/*.py'` 复核。第 92 批修复已在 `c52af6107` 单独提交。后续 `4b5acac0d` 更新了五份项目文档，含后台计划，不能从隔离副本整份回写。[剩余文件及验收条件](../todo.md#testing-rust-remaining)按批次维护。
 
@@ -730,3 +730,18 @@ recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
 - `1c5cb33c1` 叠加本批改动并移除两个 Python 入口的 WSL2 快照，通过独立清单格式、全功能全目标严格 Clippy 和锁定全功能编译，产生 91 个测试制品。`auth_install -- --list` 发现 10 项，两个数据库夹具拒绝用例在交付快照复跑通过。
 - 同一快照的守卫 `--final-checks` 通过。全仓格式耗时 66.09 秒，工作区全目标严格 Clippy 耗时 1210.73 秒。提交前快进合入并行工作线的 `870804a3c`，九份 Rust 与生成模板源码同验收快照逐字节一致。迁移后原清单只剩扩展生命周期的一个 Python 文件。
 - 守卫曾回收 897 个冷增量会话，释放约 20.76 GB。后续认证复跑在约 108 GB 可用空间下使用同一缓存，并将本工作流的冷增量软预算设为 24 GiB。守卫仍执行项目的 32 GB 磁盘停线。
+
+<a id="testing-rust-batch-95"></a>
+### 第 95 批 · 扩展生命周期
+
+- 从本机交接包恢复候选，运行快照以 `2bdb5a213` 为基线。[Rust 入口](../../../tests/acceptance/tests/extension_management.rs)逐项比对真实 Artisan `install:list` 的 48 个可独立安装入口，使用临时 SQLite，覆盖重复安装、预检与依赖拒绝、停用和重装、真实 HTTP、适用的包发现、定制文件、迁移账本及业务数据保留。
+- gRPC 核对启用时的实际监听、停用时端口不可达和已有路由保留。Inertia 核对实际首页的 JSON 响应和组件、停用后 Blade HTML、重装后恢复。AI Gateway 实测依赖和宿主代码引用均阻止停用，停用网关仍保留显式启用的 AI。SMS 的数据库 Worker 实际领取并完成夹具任务，领取前及领取中均拒绝停用并保持队列行与清单不变。
+- WSL2 运行对照修正 Artisan 输出的 `INFO` 前缀后，gRPC 首轮在嵌套全目标编译达到原有 1200 秒时限。Windows x64 复用 Rust 1.99.0 与同一原生缓存，保留时限。测试宿主保留必要的系统工具链环境并正确转义 SQLite 路径。隔离源码的 Windows 扩展路径可复现 MSVC `LNK1181`，Rust 自带的 `rust-lld.exe` 在相同路径及实际安装矩阵均可链接。
+- 测试将固定宿主放在守卫测试输出目录之外，安装器在宿主内复用 Cargo 预检缓存。应用运行数据仍由守卫分配，SMS 在两种夹具布局均实测通过。Scout 首轮触发 32 GB 停线，修复 `40ae65b8c` 令守卫待 Windows 子进程退出后统一持锁清理，实际项目级回收 143,663,869,952 字节。保留候选源码、日志和业务数据，原断言继续执行。
+- 在 `40ae65b8c` 上对同一隔离快照运行移动 Rust 入口前后的 `cargo metadata --locked --no-deps`。独立清单由 92 个目标变为 93 个，唯一新增项为 `extension_management`。同一快照定向严格 Clippy 通过，Cargo 的 `--list` 正常发现 `lifecycle`。
+- Windows x64、Rust 1.99.0 以 `TEST_EXTENSIONS` 分组执行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test extension_management -- --exact lifecycle --test-threads=1 --nocapture`，监控汇总的通过集合与原定 43 项完全一致。最后一组 Tinker、Translate、Web3、Webhook Client 和 Webhook Server 的 Cargo 进程退出 0（2497.98 秒）。运行明细见 `target/tmp/t93l/extensions95/native-*.stdout.log`，监控汇总见同目录 `native-supervisor.stdout.log`。
+- `admin,admin-api,cms,blog,forum` 的原场景和断言保留在默认的 48 项矩阵，按交接由对应工作线复跑。这五项本轮已核对 Artisan 注册及未启用状态，逐项安装往返沿用各模块账本的历史证据。复跑可按[官方扩展生命周期](../../../tests/README.md#官方扩展生命周期)设置 `TEST_EXTENSIONS=admin,admin-api,cms,blog,forum`。
+- 移除旧 `tests/extensions/extension_management_acceptance.py`，复跑说明和完整安装账本改用 Cargo 入口。外部供应商、业务数据库和持久卷不在本次本地生命周期矩阵中。
+- WSL2 Ubuntu 24.04、Rust 1.99.0，在 `40ae65b8c` 叠加新测试并移除旧入口的快照上，独立清单格式检查（7.40 秒）、全功能全目标严格 Clippy（68.37 秒）和锁定全功能测试编译（154.70 秒）均通过，产生 93 个测试制品。Windows 运行快照、WSL2 验收快照与提交候选的三份 Rust 文件逐字节一致。Windows 结束后核对宿主的清单、锁文件及装配与路由文件均还原，且已移除临时 `.env`。
+- 同一交付快照的守卫 `--final-checks` 通过，根工作区格式检查耗时 68.25 秒，`cargo clippy --workspace --all-targets --locked -- -D warnings` 耗时 1351.17 秒。独立套件与根工作区的完整输出见 `target/tmp/t93l/extensions95/final-95-wsl.log`。
+- 以 `2906fc758` 盘点 `(^|/)tests/.*\.py$`，142 个 Python 测试路径在应用及各包的交付树中均已清除。工程守卫、工具及隔离服务夹具仍在 `scripts/`。本批品牌检查复核 24 条基线报告，均可按文件、原文和次数在 `40ae65b8c` 对应，没有新增项。

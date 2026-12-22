@@ -24,7 +24,27 @@
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- python3 -B scripts/fixtures/mysql_acceptance.py -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml -- --test-threads=1
 ```
 
-`optional_features` 检查未安装扩展时的根依赖图。独立套件中 `--test webhook_features` 实际构建四种组合并执行 Artisan，`--test tutorials` 从三语正文提取示例并交给应用或框架编译运行。请求教程中的数据库规则要求隔离 MySQL。上述命令通过既有 Docker 夹具注入独立实例，缺少该夹具会报错。两个清单都要检查。其余 Python 专项在完成逐项迁移前继续按原验收要求运行。
+`optional_features` 检查未安装扩展时的根依赖图。独立套件中 `--test webhook_features` 实际构建四种组合并执行 Artisan，`--test tutorials` 从三语正文提取示例并交给应用或框架编译运行。请求教程中的数据库规则要求隔离 MySQL。上述命令通过既有 Docker 夹具注入独立实例，缺少该夹具会报错。两个清单都要检查。
+
+### 官方扩展生命周期
+
+[`extension_management`](acceptance/tests/extension_management.rs) 从真实 Artisan `install:list` 核对完整清单。默认逐项验证 48 个可独立安装的扩展，涵盖追加安装、停用、重装、适用的依赖拒绝与包发现、真实 HTTP、配置及业务数据保留。SMS 还会运行数据库 Worker。设置逗号分隔的 `TEST_EXTENSIONS` 可复跑指定扩展，例如 `TEST_EXTENSIONS=sms,inertia`。
+
+在构建守卫测试输出目录之外准备固定、独占且无 `.env` 的隔离源码。安装器在源码快照内复用 Cargo 预检缓存，每项使用独立的临时 SQLite 和运行目录。守卫的 `--disposable` 管理运行目录。测试只连接本地应用与夹具。
+
+```sh
+RUSTUP_TOOLCHAIN=1.99.0 ./scripts/check --workflow extension-lifecycle --source target/tmp/extension-lifecycle/src --disposable -- \
+  cargo test --locked --manifest-path tests/acceptance/Cargo.toml \
+  --test extension_management -- --exact lifecycle --test-threads=1 --nocapture
+```
+
+原生 Windows 使用 `.\scripts\check.bat`，并在启动守卫前设置 `RUSTUP_TOOLCHAIN`。若 MSVC 链接器处理隔离源码的扩展路径时报 `LNK1181`，在当前 PowerShell 会话为验收指定 Rust 自带的链接器。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.99.0'
+$sysroot = rustc --print sysroot
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = Join-Path $sysroot 'lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe'
+```
 
 ### CMS 性能基线
 
