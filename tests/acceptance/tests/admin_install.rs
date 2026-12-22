@@ -37,6 +37,8 @@ mod operator;
 mod organization;
 #[path = "../../support/otp.rs"]
 mod otp;
+#[path = "admin/install/page_checks.rs"]
+mod page_checks;
 #[path = "admin/install/profile.rs"]
 mod profile;
 #[cfg(unix)]

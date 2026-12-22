@@ -2187,7 +2187,9 @@ fn package_catalog_matches_artisan_and_does_not_activate_features() {
     let app = || {
         let mut cmd = site::command(&binary, root);
         db.configure(&mut cmd);
-        cmd.env("APP_DISABLED_RUNNERS", "queue,schedule");
+        // 邮件夹具的 ADMIN_MAILER 会在 Provider 中创建 admin 配置组。
+        cmd.env_remove("ADMIN_MAILER")
+            .env("APP_DISABLED_RUNNERS", "queue,schedule");
         cmd
     };
     assert!(run(app().args(["artisan", "migrate", "--force"]), 60).success());
