@@ -1630,7 +1630,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 ## 内容安全与内容审核（实施中）
 
 - [x] Hive 提示结果三库通过入队后过期、重复关联和默认处理器验收。[审核账本](audits/content-moderation/README.md#2026-12-22-terminal-replacement-local)
-- [ ] Hive 提示写入失败、重复消费及退避保留待三库验收。[审核账本](audits/content-moderation/README.md)
+- [x] Hive 提示写入失败、重复消费、恢复后新提示及退避保留三库通过。[Hive 失败恢复验收](audits/content-moderation/README.md#2026-12-22-hive-write-failure)
 - [x] 内容审核查单与通知并发三库通过。覆盖在途仅一次提前调度、重复通知隔离、供应商与本地退避及取消后诊断。[审核账本](audits/content-moderation/README.md#2026-12-22-terminal-replacement-local)
 - [ ] 签名视频回调验证首次缺失与更新后消失、清理、重号、归属变化、正常竞争及迟到诊断的 Worker 结果。 [开发记录](audits/content-moderation/README.md)
 - [ ] 审核回调与 Hive 提示三库实测复核后写入前的任务号变更、同账号重号、跨账号同号、清理标记生效和到期。 [开发记录](audits/content-moderation/README.md)

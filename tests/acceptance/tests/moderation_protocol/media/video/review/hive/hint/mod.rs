@@ -19,6 +19,7 @@ enum Scenario {
     Replacement,
     RetryExpiry,
     RetryBackoff,
+    FailedWrite,
 }
 
 fn payload(task: &str, project: u32, extra: &str) -> Value {
@@ -87,6 +88,78 @@ fn invalidate(app: &App<'_>, hive: &Hive<'_>, proxy: &Ingress, r: &Value, scenar
     if let Some(dup) = duplicate {
         unchanged(app, &dup);
     }
+}
+fn failed_write(app: &App<'_>, proxy: &Ingress, r: &Value) {
+    const RETRY_AT: i64 = 4_102_444_800;
+    app.db.fixture_write(&format!(
+        "UPDATE moderation_checks SET available_at={RETRY_AT},provider_retry_at={RETRY_AT} WHERE id='{}'",
+        check_id(r)
+    ));
+    let before = find(app, r);
+    assert_eq!(before["next_query_at"], RETRY_AT);
+    hint(proxy);
+    assert_eq!(app.single("SELECT status FROM webhook_hints"), "pending");
+    assert_eq!(app.single("SELECT COUNT(*) FROM jobs"), "1");
+    app.db.fixture_write(
+        "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) \
+         SELECT queue,payload,0,NULL,available_at,created_at FROM jobs",
+    );
+    let (reject, restore) = match app.db.driver {
+        "sqlite" => (
+            "CREATE TRIGGER reject_hive_hint BEFORE UPDATE OF lookup_hint_id ON moderation_checks \
+             WHEN NEW.lookup_hint_id IS NOT NULL BEGIN SELECT RAISE(ABORT, 'fixture lookup write'); END",
+            "DROP TRIGGER reject_hive_hint",
+        ),
+        "mysql" => (
+            "ALTER TABLE moderation_checks ADD CONSTRAINT fixture_reject_hive_hint CHECK (lookup_hint_id IS NULL)",
+            "ALTER TABLE moderation_checks DROP CHECK fixture_reject_hive_hint",
+        ),
+        "pgsql" => (
+            "ALTER TABLE moderation_checks ADD CONSTRAINT fixture_reject_hive_hint CHECK (lookup_hint_id IS NULL)",
+            "ALTER TABLE moderation_checks DROP CONSTRAINT fixture_reject_hive_hint",
+        ),
+        _ => unreachable!(),
+    };
+    app.db.fixture_schema(reject);
+    consume(app);
+    assert_eq!(app.single("SELECT status FROM webhook_hints"), "failed");
+    assert_eq!(find(app, r), before);
+    let error = app.single("SELECT exception FROM failed_jobs");
+    app.safe(&error);
+    assert!(error.contains("Webhook 无签名提示处理失败"));
+    assert!(!error.contains("fixture lookup write") && !error.contains("fixture_reject_hive_hint"));
+    let payload = app.single("SELECT payload FROM failed_jobs");
+    app.safe(&payload);
+    assert!(!payload.contains(TASK));
+
+    app.db.fixture_schema(restore);
+    consume(app);
+    assert_eq!(app.single("SELECT status FROM webhook_hints"), "failed");
+    assert_eq!(find(app, r), before);
+
+    hint(proxy);
+    consume(app);
+    assert_eq!(
+        app.db
+            .column("SELECT status FROM webhook_hints ORDER BY status"),
+        ["completed", "failed"]
+    );
+    let after = find(app, r);
+    assert_eq!(
+        after["lookup_hint"],
+        app.single("SELECT id FROM webhook_hints WHERE status='completed'")
+    );
+    assert_eq!(after["next_query_at"], before["next_query_at"]);
+    assert_eq!(after["query_attempts"], before["query_attempts"]);
+    assert_eq!(after.get("decision"), Some(&Value::Null));
+    assert_eq!(
+        app.single(&format!(
+            "SELECT provider_retry_at FROM moderation_checks WHERE id='{}'",
+            check_id(r)
+        )),
+        RETRY_AT.to_string()
+    );
+    assert_eq!(app.single("SELECT COUNT(*) FROM jobs"), "0");
 }
 fn tombstone(app: &App<'_>, r: &Value) {
     let scope = app.single(&format!(
@@ -245,6 +318,7 @@ fn check(driver: &'static str, scenario: Scenario) {
             match scenario {
                 Normal | Tombstone => normal(&app, &hive, &proxy, &r, scenario == Tombstone),
                 Expire | Duplicate => invalidate(&app, &hive, &proxy, &r, scenario),
+                FailedWrite => failed_write(&app, &proxy, &r),
                 _ => race::before_write(&app, &proxy, &r, scenario),
             }
             assert_eq!(
@@ -252,7 +326,10 @@ fn check(driver: &'static str, scenario: Scenario) {
                     .get("lookup_hint"),
                 Some(&Value::Null)
             );
-            assert_eq!(app.single("SELECT COUNT(*) FROM failed_jobs"), "0");
+            assert_eq!(
+                app.single("SELECT COUNT(*) FROM failed_jobs"),
+                usize::from(scenario == FailedWrite).to_string()
+            );
             assert_eq!(
                 hive.pages.get(),
                 usize::from(matches!(scenario, Normal | Tombstone))
@@ -305,3 +382,4 @@ cases!(replacement, Replacement);
 cases!(version, Version);
 cases!(retry_expiry, RetryExpiry);
 cases!(retry_backoff, RetryBackoff);
+cases!(failed_write, FailedWrite);

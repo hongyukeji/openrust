@@ -1,5 +1,14 @@
 # 内容审核工程核对
 
+<a id="2026-12-22-hive-write-failure"></a>
+## 2026-12-22 Hive 提示写入失败与恢复
+
+从 `f7d71925d` 接续。有效 Hive 提示经真实 HTTP 入队，在隔离数据库中仅拒绝审核行的 `lookup_hint_id` 写入。独立 Worker 将回执结算为 `failed`，失败队列记录脱敏错误，审核状态与供应商退避时间保持原值。解除故障后消费同一队列载荷，原回执仍为失败且没有第二条失败记录。新提示正常关联，退避、查单次数和其他租户均保持，供应商没有收到查单请求。
+
+SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 均由 Cargo 发现并通过 `moderation_protocol` 的 `review::hive::hint::failed_write::`，合计 3 项，运行 162.11 秒。沿用 WSL2、Rust 1.99.0、联合宿主和隔离私有桶。日志保存在 `target/tmp/t93l/project-moderation-hive-failure-*.log`。
+
+独立验收套件和工作区的格式检查、严格 Clippy 均通过。构建守卫工作区两步耗时 63.89 秒与 709.02 秒。
+
 <a id="2026-12-22-terminal-replacement-local"></a>
 ## 2026-12-22 在途终态查单与替换任务
 
