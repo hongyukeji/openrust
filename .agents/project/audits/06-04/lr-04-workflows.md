@@ -1,5 +1,19 @@
 # LR-04 持久化工作流契约
 
+<a id="workflow-wakeup-acknowledgement"></a>
+## 定时唤醒写入后丢失确认
+
+2026-12-22 从 `0445beef8` 接续，比对[固定版恢复命令](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#L814-L839)及[挂起和成功结算顺序](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/advance.rs#L138-L173)。主线的 `workflow:recover` 从已到期的持久运行状态补派，队列确认不明确时可能出现同排期的多条通知。沿用主线的预演、排期保护和终态拒绝，增加实际消费者验收。
+
+- `workflow_store` 新用例通过公开队列驱动工厂注册适配器。首次 `queue:work` 在实际数据库队列写入定时通知后收到连接中断错误，报告 `released_after_exception` 并保留原任务。预演在到期前为空，到期时列出运行且不写队列。实际 `workflow:recover` 补派一条携带相同运行 ID、相同排期及不同消息 UUID 的通知。
+- 独立 Artisan Worker 完成工作流，保留休眠步骤原开始时间和排期并写入完成时间。其余两个独立 Worker 消费旧任务与重复通知，核对运行结果、完成时间及日志条目保持一致。队列、失败表和恢复预演最终为空，数据库迁移成功回滚。
+- WSL2 Ubuntu 24.04，Rust 1.99.0，源码 `70dfec11b` 叠加本批测试，锁文件 SHA-256 `55dc8f4d4458fcb3cc060c1f285272ca47b98d3735bcc62c65ab3711dc373ab7`。在守卫下运行 `cargo test --locked -p openrust-framework --no-default-features --test workflow_store acknowledgement::recovery_after_a_lost_wakeup_acknowledgement_consumes_duplicate_notifications -- --exact --nocapture`，SQLite 通过（4.13 秒）。同一制品经 `scripts/fixtures/mysql_acceptance.py` 与 `scripts/fixtures/postgres_acceptance.py` 复验 MySQL 8.4.13（3.89 秒）和 PostgreSQL 18.7（4.28 秒）。
+- 对照复测发现，旧通知可先于有效唤醒被领取，`jobs.available_at` 会向上取整到秒。夹具在实际入库时间到期后启动独立进程，并在每次领取后检查正确的中间或终态。实际外部消息服务与跨主机仍按交付组合验收。
+- 关闭默认特性的 `workflow_store` 通过严格 Clippy，Cargo 发现 39 项。完整运行通过 37 项，标记为忽略的 2 个子进程入口由其父用例实际调用。交付源码与三库使用的测试源码逐字节一致。
+- 同一快照经守卫 `--final-checks` 通过全仓格式（72.36 秒）及严格 Clippy（876.47 秒）。三库夹具容器已回收。品牌报告对照基线仍为 24 条，本批新增 0 条。
+
+日志位于 `target/tmp/t93l/project-workflow-*.log`。
+
 ## 租约释放失败与新排期丢失投递
 
 2026-12-19 从 `ded38ed2e` 接续，Windows x64，沿用下节锁文件与 Rust 1.99.0 隔离快照。固定版 [存储故障与挂起](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/workflow/src/workflow/advance.rs#L138-L174) 和 [恢复扫描](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#L829-L839) 区分推进阶段失败与保存后未送达。本仓 `advance_job`、`claim_for` 与 `workflow:recover` 已覆盖两种恢复路径，保留原实现及旧通知的改期保护。补充公开入口回归和三语操作说明。

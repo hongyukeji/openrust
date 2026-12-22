@@ -3,6 +3,7 @@ use std::time::Duration;
 use openrust::{
     container::Inject,
     contracts::foundation::Application as _,
+    database::migrations::MigrationEntry,
     foundation::configuration::Routing,
     support::facades::Route,
     testing::TestApp,
@@ -16,6 +17,9 @@ use openrust::{
     },
 };
 use serde_json::json;
+
+#[path = "workflow_store/acknowledgement.rs"]
+mod acknowledgement;
 
 #[derive(openrust::queue::Queueable)]
 struct ReplayWorkflow;
@@ -397,18 +401,28 @@ async fn workflow_worker_artisan_fixture() {
     use std::{ffi::OsString, path::PathBuf};
 
     let root = PathBuf::from(std::env::var_os("WORKFLOW_WORKER_FIXTURE").unwrap());
+    let acknowledgement_fixture =
+        std::env::var_os("WORKFLOW_WAKEUP_ACKNOWLEDGEMENT_FIXTURE").is_some();
     let builder = openrust::Application::configure_at(root);
     let app = if std::env::var_os("WORKFLOW_CACHED_ARCHIVE").is_some() {
         builder
             .with_config(|_, _| panic!("应读取已缓存的工作流存储配置"))
             .with_services(register_archive)
+    } else if acknowledgement_fixture {
+        builder
+            .with_config(acknowledgement::config)
+            .with_services(|services| acknowledgement::register(services, false))
     } else {
         builder.with_config(workflow_worker_config)
     }
     .create();
     let arguments = [
         "queue:work",
-        "database",
+        if acknowledgement_fixture {
+            acknowledgement::CONNECTION
+        } else {
+            "database"
+        },
         "--queue=workflow",
         "--once",
         "--sleep=0",
@@ -1255,22 +1269,22 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
     }
 }
 
+static WORKFLOW_QUEUE_MIGRATIONS: &[MigrationEntry] = &[
+    MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    ),
+    MigrationEntry::new(
+        "database/migrations/0002_workflow.rs",
+        &workflow_migration::Definition,
+    ),
+];
+
 async fn migrated_workflow_queue_app() -> TestApp {
-    use openrust::database::migrations::MigrationEntry;
-    static MIGRATIONS: &[MigrationEntry] = &[
-        MigrationEntry::new(
-            "database/migrations/0001_queue.rs",
-            &queue_migration::Definition,
-        ),
-        MigrationEntry::new(
-            "database/migrations/0002_workflow.rs",
-            &workflow_migration::Definition,
-        ),
-    ];
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(workflow_worker_config)
-            .with_migrations(MIGRATIONS)
+            .with_migrations(WORKFLOW_QUEUE_MIGRATIONS)
     })
     .unwrap();
     app.artisan(["migrate", "--force"])
