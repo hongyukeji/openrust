@@ -288,6 +288,27 @@ class BuildGuardTest(unittest.TestCase):
             run(self.project, command, self.env, temporary=parent, disposable=True)
         self.assertEqual(len(list((parent / 'test-output').glob('run-*/.cargo-lock'))), 1)
 
+    def test_disposable_disk_stop_leaves_copy_for_locked_cleanup(self):
+        parent = self.root / 'target/tmp/workflow'
+        ready = self.root / 'running'
+        command = self.command('import os,time; from pathlib import Path; '
+                               '(Path(os.environ["TMPDIR"])/"main.exe").touch(); '
+                               'Path("running").touch(); time.sleep(30)')
+        self.project.free = lambda: STOP_BYTES if ready.exists() and self.artifact.exists() else STOP_BYTES + 1024
+        cleanup = self.project.cleanup
+
+        def verify_cleanup(wait_for_exit=False):
+            self.assertEqual(len(list((parent / 'test-output').glob('run-*/main.exe'))), 1)
+            return cleanup(wait_for_exit=wait_for_exit)
+
+        with patch.object(self.project, 'cleanup', side_effect=verify_cleanup) as checked:
+            self.assertEqual(run(self.project, command, self.env, temporary=parent,
+                                 disposable=True, interval=.01), 75)
+        checked.assert_called_once_with(wait_for_exit=True)
+        self.assertFalse(list((parent / 'test-output').glob('run-*')))
+        self.assertFalse(self.artifact.exists())
+        self.assertTrue(self.source.exists())
+
     def test_normal_and_failed_runs_preserve_reusable_cache(self):
         for code in [0, 7]:
             result = run(self.project, self.command(f'raise SystemExit({code})'), self.env, interval=.01)

@@ -451,6 +451,7 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
                 except subprocess.TimeoutExpired:
                     pass
             code = child.wait()
+        cleanup_pending = triggered or project.free() <= STOP_BYTES
         # 仅回收本次创建的临时树，不能按目录时间推测其他验收是否结束。
         if disposable:
             if os.name != 'nt' and group_has_live_processes(child.pid):
@@ -461,9 +462,11 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
                 if (scratch.resolve() != scratch or not os.path.samestat(identity, scratch.stat())
                         or next(target_entries(scratch, CARGO_LOCKS), None) is not None):
                     raise RuntimeError(f'临时目录归属变化或包含 Cargo 锁，保留 {scratch}')
-                shutil.rmtree(scratch)
+                # 触及停线时由项目清理在释放本次临时目录锁后统一回收。
+                if not cleanup_pending:
+                    shutil.rmtree(scratch)
     # Windows Job 中的后代须先退出，之后才能核对构建占用和获取锁。
-    if triggered or project.free() <= STOP_BYTES:
+    if cleanup_pending or project.free() <= STOP_BYTES:
         project.cleanup(wait_for_exit=triggered)
     if cancelled():
         return 128 + cancelled()
