@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-23 CM-00 从 `9bf0769e6` 三库验证 Hive 提示与真实查单互相抢先写回。正常轮询只被提前一次，真实限流后保留供应商退避。补写前同账号重号和清理标记会拒绝关联，跨账号同号保留原任务归属。[Hive 查单竞争验收](audits/content-moderation/README.md#2026-12-23-hive-lookup-write-race)
+
 2026-12-23 CM-00 从 `e605d8f19` 补齐签名视频回调二次延期、真实查单写回、取消、任务消失、清理、同账号重号和转绑的三库回归。回执两次延期后由独立 Worker 正常关联，归属竞争按可见状态分别结算。[签名回调验收](audits/content-moderation/README.md#2026-12-23-signed-deferral-race)
 
 2026-12-22 CM-00 从 `f7d71925d` 新增 Hive 提示写入失败三库验收。独立 Worker 记录脱敏失败，数据库恢复后重复消费保留原失败，新提示成功关联并保留供应商退避。[Hive 失败恢复验收](audits/content-moderation/README.md#2026-12-22-hive-write-failure)

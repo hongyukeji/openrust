@@ -3,6 +3,7 @@ use super::super::ingress::{HOST, Ingress};
 use super::*;
 use protocol::PROJECT;
 use sha2::{Digest, Sha256};
+mod lookup;
 mod race;
 const CANARY: &str = "hint-body-confidential-canary";
 const OTHER: &str = "8069a216-a581-43ab-8440-3b642a8f169d";
@@ -20,6 +21,11 @@ enum Scenario {
     RetryExpiry,
     RetryBackoff,
     FailedWrite,
+    LookupOverlap,
+    LookupBackoff,
+    LookupDuplicate,
+    LookupForeign,
+    LookupRetired,
 }
 
 fn payload(task: &str, project: u32, extra: &str) -> Value {
@@ -161,7 +167,7 @@ fn failed_write(app: &App<'_>, proxy: &Ingress, r: &Value) {
     );
     assert_eq!(app.single("SELECT COUNT(*) FROM jobs"), "0");
 }
-fn tombstone(app: &App<'_>, r: &Value) {
+fn insert_tombstone(app: &App<'_>, r: &Value) -> String {
     let scope = app.single(&format!(
         "SELECT scope_key FROM moderation_reviews WHERE id='{}'",
         id(r)
@@ -176,6 +182,10 @@ fn tombstone(app: &App<'_>, r: &Value) {
     .join("\n");
     let digest = hex::encode(Sha256::digest(identity));
     app.db.fixture_write(&format!("INSERT INTO moderation_video_tombstones (id,scope_key,expires_at) VALUES ('{digest}','{scope}',4102444800)"));
+    digest
+}
+fn tombstone(app: &App<'_>, r: &Value) {
+    let digest = insert_tombstone(app, r);
     consume(app);
     assert_eq!(
         app.db
@@ -302,6 +312,11 @@ fn check(driver: &'static str, scenario: Scenario) {
             ("MODERATION_CALLBACK_FIXTURE_HIVE", "1".into()),
             ("MODERATION_FIXTURE_RECOVERY_QUEUE", "database".into()),
         ]);
+        if scenario == LookupOverlap {
+            // 故意暂停供应商响应，让独立接收进程和 Worker 先完成提示写入。
+            app.env
+                .insert("MODERATION_FIXTURE_HIVE_VIDEO_TIMEOUT", "18000".into());
+        }
         app.cli(&mut app.cmd(), &["migrate", "--force"]);
         app.cli(&mut app.cmd(), &["config:cache"]);
         app.cli(&mut app.cmd(), &["route:cache"]);
@@ -319,6 +334,10 @@ fn check(driver: &'static str, scenario: Scenario) {
                 Normal | Tombstone => normal(&app, &hive, &proxy, &r, scenario == Tombstone),
                 Expire | Duplicate => invalidate(&app, &hive, &proxy, &r, scenario),
                 FailedWrite => failed_write(&app, &proxy, &r),
+                LookupOverlap => lookup::during_lookup(&app, &hive, &proxy, &r),
+                LookupBackoff | LookupDuplicate | LookupForeign | LookupRetired => {
+                    lookup::after_lookup(&app, &hive, &proxy, &r, scenario)
+                }
                 _ => race::before_write(&app, &proxy, &r, scenario),
             }
             assert_eq!(
@@ -332,7 +351,12 @@ fn check(driver: &'static str, scenario: Scenario) {
             );
             assert_eq!(
                 hive.pages.get(),
-                usize::from(matches!(scenario, Normal | Tombstone))
+                match scenario {
+                    LookupOverlap => 2,
+                    Normal | Tombstone | LookupBackoff | LookupDuplicate | LookupForeign
+                    | LookupRetired => 1,
+                    _ => 0,
+                }
             );
             hive.quiet(|| ());
         });
@@ -383,3 +407,8 @@ cases!(version, Version);
 cases!(retry_expiry, RetryExpiry);
 cases!(retry_backoff, RetryBackoff);
 cases!(failed_write, FailedWrite);
+cases!(lookup_overlap, LookupOverlap);
+cases!(lookup_backoff, LookupBackoff);
+cases!(lookup_duplicate, LookupDuplicate);
+cases!(lookup_foreign, LookupForeign);
+cases!(lookup_retired, LookupRetired);

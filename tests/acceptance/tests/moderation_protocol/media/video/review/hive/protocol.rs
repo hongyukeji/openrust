@@ -7,6 +7,7 @@ pub(super) const SPEECH: &str = "fixture-hive-video-speech-project-token";
 pub(super) const TASK: &str = "dd52c0d0-9ec7-11ea-98a3-4b92424b8366";
 pub(super) const CALLBACK: &str = "https://moderation-callback.fixture.invalid/api/hive";
 pub(super) const PRIVATE: &str = "hidden-hive-frame-reference";
+pub(super) const RETRY_SECONDS: i64 = 120;
 const OTHER: &str = "b9388470-a078-11ea-a390-db89c3c0393a";
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Model {
@@ -77,7 +78,12 @@ impl Model {
             }
             "wrong-task" => r.body["id"] = json!(OTHER),
             "wrong-project" => r.body["project_id"] = json!(project + 1),
-            "rate" => r.code = 429,
+            "rate" | "retry-rate" => {
+                r.code = 429;
+                if mode == "retry-rate" {
+                    r.retry_after = vec![RETRY_SECONDS.to_string()];
+                }
+            }
             _ => (),
         }
         r
@@ -136,7 +142,42 @@ impl Hive<'_> {
         };
         let replies: Vec<_> = (0..n).map(|i| self.model.summary(mode, 64 * i)).collect();
         let (result, reqs) = self.supplier.exchange(&replies, invoke);
-        for (i, req) in reqs.iter().enumerate() {
+        self.verify_queries(&reqs);
+        result
+    }
+
+    pub fn query_with_hint<T: Send>(
+        &self,
+        query: impl FnOnce() -> T + Send,
+        hint: impl FnOnce(),
+    ) -> T {
+        use std::{sync::mpsc, thread};
+        let (arrived, ready) = mpsc::channel();
+        let model = self.model;
+        let (result, reqs) = self.supplier.respond(
+            1,
+            |_, _| {
+                let (release, pending) = mpsc::channel();
+                arrived.send(release).unwrap();
+                pending.recv_timeout(Duration::from_secs(20)).unwrap();
+                model.summary("pending", 0)
+            },
+            || {
+                thread::scope(|scope| {
+                    let lookup = scope.spawn(query);
+                    let release = ready.recv_timeout(Duration::from_secs(10)).unwrap();
+                    hint();
+                    release.send(()).unwrap();
+                    lookup.join().unwrap()
+                })
+            },
+        );
+        self.verify_queries(&reqs);
+        result
+    }
+
+    fn verify_queries(&self, requests: &[Request]) {
+        for (i, req) in requests.iter().enumerate() {
             assert_eq!(req.method, "GET");
             assert_eq!(
                 req.headers["authorization"],
@@ -150,7 +191,6 @@ impl Hive<'_> {
             assert_eq!(params.remove("frame_limit").unwrap(), "64");
             assert!(params.is_empty());
         }
-        self.pages.set(self.pages.get() + reqs.len());
-        result
+        self.pages.set(self.pages.get() + requests.len());
     }
 }

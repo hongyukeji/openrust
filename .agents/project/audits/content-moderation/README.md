@@ -1,5 +1,18 @@
 # 内容审核工程核对
 
+<a id="2026-12-23-hive-lookup-write-race"></a>
+## 2026-12-23 Hive 提示与真实查单写回竞争
+
+从 `9bf0769e6` 接续，覆盖两种写入顺序。第一种让独立查单 Worker 收到回环 Hive 请求后等待响应，HTTP 接收两条提示，独立提示 Worker 只关联第一条。查单返回处理中后，调度只派发一次新的认证查询。再收到处理中和重复提示时保留正常轮询时间，无额外查单及审核裁决。
+
+第二种暂停提示 Worker 的首次写入，由独立查单 Worker 先持久化真实 `429` 和 `Retry-After`。提示只即时补写一次，供应商退避、下次查询时间和失败诊断保持。补写前新增同账号重号或清理标记时忽略提示。跨账号同号仍可关联原审核，新审核保持未关联。既有版本重试到期对照和持久写入失败对照也在三库复跑。
+
+沿用 WSL2、Rust 1.99.0、SQLite、MySQL 8.4.13 与 PostgreSQL 18.7。`moderation_protocol` 精确发现 `review::hive::hint::lookup_`、`retry_expiry`、`failed_write` 共 21 项。首轮 19 项通过，两个 SQL 夹具执行刻意等待的反向顺序时超过原有 1 秒 HTTP 等待，供应商响应写入收到断开。只为新反向顺序用例配置 18 秒等待后，三库定向复跑通过。日志见 `target/tmp/t93l/races-hive-*.log`。
+
+原验收矩阵 21 项逐项通过。另在 SQLite 通过既有 Hive 点播协议套件，保留原 1 秒配置下的超时覆盖。
+
+独立验收套件和工作区的格式及严格 Clippy 均通过，`driver_extensions_app` 联合功能组合的定向严格 Clippy 亦通过。
+
 <a id="2026-12-23-signed-deferral-race"></a>
 ## 2026-12-23 签名视频回调二次延期
 
