@@ -1,5 +1,18 @@
 # 内容审核工程核对
 
+<a id="2026-12-23-signed-deferral-race"></a>
+## 2026-12-23 签名视频回调二次延期
+
+从 `e605d8f19` 接续。通过真实 Sightengine 签名 HTTP 入口接收同一回执。首次 Worker 在远端任务落库前延期。第二次 Worker 的首次确认写入和即时补写均由独立 Artisan 查单先写回新版本。核对第二次延期仍为 10 秒，回执和唯一的待处理队列任务保留，审核保持待查状态。第三次独立 Worker 正常关联原回执，不产生重复任务、错误决定或迟到诊断。
+
+在 Worker 已读取任务、尚未写入确认时分别取消审核、移走任务号、加入清理标记、制造同账号重号及把旧任务号转给另一审核。核对取消只记录一次迟到诊断，消失和清理正常结算，重号和转绑永久终止。原审核、其他审核和待查状态均保留各自归属。
+
+沿用 WSL2、Rust 1.99.0、SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。联合宿主功能为 `sms,pay,s3,content-moderation,webhook-client,redis`，供应商、入口和私有桶均为隔离夹具。使用 `moderation_protocol` 精确发现并运行 `association::repeated_deferral::`、`association::confirm_`、在途查询／取消／清理对照和 Hive 版本竞争对照。
+
+首轮定向验收 6 项通过。扩展矩阵 30 项中 29 项首次通过，新签名场景 18 项全部通过。并行 Windows 构建期间，Hive 旧对照的 SQLite 子进程超时。暂停该构建后沿用同一隔离源码和缓存精确复跑，SQLite 通过，30 个场景逐项有通过记录。日志见 `target/tmp/t93l/races-signed-*.log`。
+
+独立验收套件和工作区的格式及严格 Clippy 均通过。另以联合功能运行 `cargo clippy --locked -p openrust --test driver_extensions_app --features sms,pay,s3,content-moderation,webhook-client,redis -- -D warnings`，退出 0。
+
 <a id="2026-12-22-hive-write-failure"></a>
 ## 2026-12-22 Hive 提示写入失败与恢复
 

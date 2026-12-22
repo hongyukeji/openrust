@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 mod rate;
 mod remote;
 mod speech;
+mod write_gate;
 const SECRET: &str = "sightengine-video-private+/";
 const CMD: &str = "drivers:moderation-review";
 struct App<'a> {

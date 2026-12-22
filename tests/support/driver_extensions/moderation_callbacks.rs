@@ -148,19 +148,57 @@ pub(super) fn routes() -> std::result::Result<(), openrust::routing::RoutingErro
 
 pub(super) struct CallbackFixtureProvider;
 
+fn watch_association_writes(
+    connection: &openrust::database::Connection,
+    gate: PathBuf,
+    reference: &'static str,
+) {
+    let writes = std::sync::atomic::AtomicUsize::new(0);
+    connection.before_executing_with_transaction(move |sql, _, _, _| {
+        let statement = sql.to_ascii_lowercase();
+        let pause = statement.starts_with("update ")
+            && statement.contains("moderation_checks")
+            && statement.contains(reference);
+        let gate = gate.clone();
+        let index = pause.then(|| writes.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        Box::pin(async move {
+            if let Some(index) = index {
+                tokio::fs::write(gate.join(format!("write-{index}")), b"ready")
+                    .await
+                    .unwrap();
+                if index == 0 || gate.join("pause-retry").exists() {
+                    tokio::time::timeout(Duration::from_secs(20), async {
+                        while !gate.join(format!("resume-{index}")).exists() {
+                            tokio::time::sleep(Duration::from_millis(20)).await;
+                        }
+                    })
+                    .await
+                    .expect("等待审核关联写入竞争夹具超时");
+                }
+            }
+            Ok(())
+        })
+    });
+}
+
 impl ServiceProvider for CallbackFixtureProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             let recover = std::env::var_os("MODERATION_CALLBACK_FIXTURE_QUEUE_RECOVERY")
                 .is_some_and(|value| value == "1");
             let connection_name = if recover { "redis" } else { "database" };
+            let job_timeout = if std::env::var_os("MODERATION_CONFIRM_RACE").is_some() {
+                18
+            } else {
+                5
+            };
             WebhookRuntime::register_job_dispatcher(app.container(), JOB, move |_, _| {
                 Ok(Arc::new(
                     QueuedWebhookJob::new(JOB)?
                         .on_connection(connection_name)
                         .on_queue(JOB)
                         .with_options(JobOptions {
-                            timeout: Some(Duration::from_secs(5)),
+                            timeout: Some(Duration::from_secs(job_timeout)),
                             ..JobOptions::default()
                         }),
                 ))
@@ -168,36 +206,12 @@ impl ServiceProvider for CallbackFixtureProvider {
             let connection = app.make::<DatabaseManager>().await?.connection(None)?;
             let store = Arc::new(DatabaseWebhookStore::new(connection.clone(), SCOPE)?);
             let queue = app.make::<QueueManager>().await?;
+            if let Some(gate) = std::env::var_os("MODERATION_CONFIRM_WRITE_GATE") {
+                watch_association_writes(&connection, gate.into(), "confirmation_callback_id");
+            }
             if std::env::var_os("MODERATION_CALLBACK_FIXTURE_HIVE").is_some() {
                 if let Some(gate) = std::env::var_os("MODERATION_HINT_WRITE_GATE") {
-                    let gate = PathBuf::from(gate);
-                    let writes = std::sync::atomic::AtomicUsize::new(0);
-                    connection.before_executing_with_transaction(move |sql, _, _, _| {
-                        let statement = sql.to_ascii_lowercase();
-                        let pause = statement.starts_with("update ")
-                            && statement.contains("moderation_checks")
-                            && statement.contains("lookup_hint_id");
-                        let gate = gate.clone();
-                        let index = pause
-                            .then(|| writes.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-                        Box::pin(async move {
-                            if let Some(index) = index {
-                                tokio::fs::write(gate.join(format!("write-{index}")), b"ready")
-                                    .await
-                                    .unwrap();
-                                if index == 0 || gate.join("pause-retry").exists() {
-                                    tokio::time::timeout(Duration::from_secs(20), async {
-                                        while !gate.join(format!("resume-{index}")).exists() {
-                                            tokio::time::sleep(Duration::from_millis(20)).await;
-                                        }
-                                    })
-                                    .await
-                                    .expect("等待提示写入竞争夹具超时");
-                                }
-                            }
-                            Ok(())
-                        })
-                    });
+                    watch_association_writes(&connection, gate.into(), "lookup_hint_id");
                 }
                 let manager = app.make::<ModerationManager>().await?;
                 let profile = manager.pin_profile("hive-videos", "original")?;

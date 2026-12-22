@@ -3,6 +3,7 @@ use super::super::ingress::Ingress;
 use super::*;
 use crate::callback::{CURRENT, JOB, OLD, OTHER, sign};
 mod purge;
+mod repeat;
 const RECOVERY: &str = "moderation-recovery";
 
 fn setup(app: &mut App<'_>) {
@@ -255,6 +256,8 @@ enum Case {
     Purge,
     During,
     ReplacedTerminal,
+    RepeatedDeferral,
+    ConfirmationRace(repeat::Conflict),
 }
 fn exercise(driver: &'static str, case: Case) {
     objects::isolated(|bucket| {
@@ -267,9 +270,12 @@ fn exercise(driver: &'static str, case: Case) {
         };
         let mut app = App::new(root, driver, bucket, &remote.supplier);
         setup(&mut app);
-        if matches!(case, Case::During) {
+        if matches!(case, Case::During | Case::RepeatedDeferral) {
             app.env
                 .insert("MODERATION_FIXTURE_QUERY_ATTEMPTS", "4".into());
+        }
+        if matches!(case, Case::RepeatedDeferral | Case::ConfirmationRace(_)) {
+            app.env.insert("MODERATION_CONFIRM_RACE", "1".into());
         }
         let review = prepare(&app, &remote.media.versions[0]);
         app.serve("callback.log", || {
@@ -279,18 +285,22 @@ fn exercise(driver: &'static str, case: Case) {
                 Case::Purge => purge::check(&app, &remote, &review, &ingress),
                 Case::During => during(&app, &remote, &review, &ingress),
                 Case::ReplacedTerminal => replaced_terminal(&app, &remote, &review, &ingress),
+                Case::RepeatedDeferral => repeat::check(&app, &remote, &review, &ingress),
+                Case::ConfirmationRace(conflict) => {
+                    repeat::conflict(&app, &remote, &review, &ingress, conflict)
+                }
             }
             remote.quiet(|| ());
         });
     });
 }
 macro_rules! cases {
-    ($name:ident,$case:ident) => {
+    ($name:ident,$case:expr) => {
         mod $name {
             use super::*;
             #[test]
             fn sqlite() {
-                exercise("sqlite", Case::$case);
+                exercise("sqlite", $case);
             }
             #[test]
             fn mysql() {
@@ -301,7 +311,7 @@ macro_rules! cases {
                         "::mysql"
                     ),
                     "mysql",
-                    || exercise("mysql", Case::$case),
+                    || exercise("mysql", $case),
                 );
             }
             #[test]
@@ -313,14 +323,35 @@ macro_rules! cases {
                         "::postgres"
                     ),
                     "postgres",
-                    || exercise("pgsql", Case::$case),
+                    || exercise("pgsql", $case),
                 );
             }
         }
     };
 }
-cases!(late_notice, Late);
-cases!(purged, Purge);
-cases!(during_query, During);
-cases!(replaced_terminal, ReplacedTerminal);
+cases!(late_notice, Case::Late);
+cases!(purged, Case::Purge);
+cases!(during_query, Case::During);
+cases!(replaced_terminal, Case::ReplacedTerminal);
+cases!(repeated_deferral, Case::RepeatedDeferral);
+cases!(
+    confirm_disappeared,
+    Case::ConfirmationRace(repeat::Conflict::Disappeared)
+);
+cases!(
+    confirm_cancelled,
+    Case::ConfirmationRace(repeat::Conflict::Cancelled)
+);
+cases!(
+    confirm_duplicate,
+    Case::ConfirmationRace(repeat::Conflict::Duplicate)
+);
+cases!(
+    confirm_reassigned,
+    Case::ConfirmationRace(repeat::Conflict::Reassigned)
+);
+cases!(
+    confirm_retired,
+    Case::ConfirmationRace(repeat::Conflict::Retired)
+);
 mod early;

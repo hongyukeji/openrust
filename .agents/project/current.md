@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-23 CM-00 从 `e605d8f19` 补齐签名视频回调二次延期、真实查单写回、取消、任务消失、清理、同账号重号和转绑的三库回归。回执两次延期后由独立 Worker 正常关联，归属竞争按可见状态分别结算。[签名回调验收](audits/content-moderation/README.md#2026-12-23-signed-deferral-race)
+
 2026-12-22 CM-00 从 `f7d71925d` 新增 Hive 提示写入失败三库验收。独立 Worker 记录脱敏失败，数据库恢复后重复消费保留原失败，新提示成功关联并保留供应商退避。[Hive 失败恢复验收](audits/content-moderation/README.md#2026-12-22-hive-write-failure)
 
 2026-12-22 CM-00 从 `2e7394246` 实测查单中替换任务后的终态回滚、旧回调隔离、取消及退避。SQLite、MySQL、PostgreSQL 共通过 63 个场景，覆盖 Hive 提示的默认处理、重号、清理标记、到期及版本冲突，以及签名回调自动唤醒和 Redis 补派。提前回调夹具在送审落库后立即唤醒，保留真实 10 秒延期和干扰记录。[内容审核验收](audits/content-moderation/README.md#2026-12-22-terminal-replacement-local)

@@ -1632,7 +1632,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] Hive 提示结果三库通过入队后过期、重复关联和默认处理器验收。[审核账本](audits/content-moderation/README.md#2026-12-22-terminal-replacement-local)
 - [x] Hive 提示写入失败、重复消费、恢复后新提示及退避保留三库通过。[Hive 失败恢复验收](audits/content-moderation/README.md#2026-12-22-hive-write-failure)
 - [x] 内容审核查单与通知并发三库通过。覆盖在途仅一次提前调度、重复通知隔离、供应商与本地退避及取消后诊断。[审核账本](audits/content-moderation/README.md#2026-12-22-terminal-replacement-local)
-- [ ] 签名视频回调验证首次缺失与更新后消失、清理、重号、归属变化、正常竞争及迟到诊断的 Worker 结果。 [开发记录](audits/content-moderation/README.md)
+- [x] 签名视频回调三库通过首次缺失、写入前任务消失、清理、重号、转绑、正常竞争及迟到诊断。[签名回调验收](audits/content-moderation/README.md#2026-12-23-signed-deferral-race)
 - [ ] 审核回调与 Hive 提示三库实测复核后写入前的任务号变更、同账号重号、跨账号同号、清理标记生效和到期。 [开发记录](audits/content-moderation/README.md)
 - [x] Hive 查单提示三库覆盖入队后新增重号、清理标记、正常提前查单和重复消费，验证审核状态与查单时间。 [开发记录](audits/content-moderation/README.md)
 - [x] 阿里云点播回调三库通过重复 Content-Type、无效转义、无效 UTF-8 与合法加号编码验收。 [开发记录](audits/content-moderation/README.md)
@@ -1640,7 +1640,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] CM-00 三库验证配置替换后的送审与查单写回隔离，见[审核账本](audits/content-moderation/README.md)。
 - [x] CM-00 三库验证复合审核清理失败回滚及八路并发清理，见[审核账本](audits/content-moderation/README.md)。
 - [x] CM-00 三库通过查单中途替换任务后的事务回滚、迟到查单和签名回调诊断隔离。[审核账本](audits/content-moderation/README.md#2026-12-22-terminal-replacement-local)
-- [ ] CM-00：三库真实 Worker 核对签名回调确认与查单写回竞争、二次延期、取消及重号，见 [内容审核账本](audits/content-moderation/README.md)。
+- [x] CM-00 三库真实 Worker 通过签名回调确认与查单写回竞争、二次延期、后续恢复、取消及重号。[签名回调验收](audits/content-moderation/README.md#2026-12-23-signed-deferral-race)
 - [x] CM-00 / WH-00 三库通过 Hive 提示写入前过期、任务替换与版本冲突后补写一次，见 [内容审核账本](audits/content-moderation/README.md)。
 - [x] CM-00 / WH-00 三库核对 Hive 版本冲突重试时刚好到期的提示和供应商退避保护。
 - [ ] CM-00：验证 Hive 提示与查单写回并发、重号和过期拒绝、失败退避不变，见 [内容审核账本](audits/content-moderation/README.md)。
