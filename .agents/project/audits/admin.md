@@ -1,6 +1,6 @@
 # OpenRust Admin 验收记录
 
-[逐项核验](#items) · [四模块进度](../todo.md#module-progress)
+[逐项核验](#items) · [R7 macOS 逐页账本](admin-r7-pages.md) · [四模块进度](../todo.md#module-progress)
 
 **最近一次用户现场验收未通过。** 整改后的[本机六组流程](#r7-site-workflows)和[页面目录](#r7-page-catalog)已复验。产品完整性、界面与操作体验仍按[现场验收整改](../plans/admin.md#现场验收整改)安排用户复验。
 

@@ -478,6 +478,15 @@ Windows 原生运行同一目标，要求 Windows 控制台、curl、Python 3 �
 
 手动预览时设置 `TEST_ADMIN_PREVIEW_PORT` 为本机空闲端口，仅运行 `variants::bundled_ui`。测试输出隔离宿主的后台网址，停留 180 秒后继续核对撤权。
 
+R7 逐页复验沿用同一隔离源码。运行以下命令核对 56 个目录编号、七个个人入口、访客和限制权限，以及待办所有权、登录、异常响应和开关写入。将 `ADMIN_PLAYWRIGHT_MODULE` 指向匹配 Chromium 的 Playwright 包。逐页业务操作的对应测试见 [R7 逐页账本](../.agents/project/audits/admin-r7-pages.md)。
+
+```sh
+./scripts/check --workflow admin-install --source target/tmp/admin-install/src --disposable -- \
+  cargo test --locked --manifest-path tests/acceptance/Cargo.toml --features admin-spa,admin-excel,admin-client \
+  --test admin_install -- --exact --test-threads=1 --nocapture \
+  variants::complete_page_catalog page_checks::page_authorization_matrix
+```
+
 ## Admin 凭据恢复
 
 Unix 伪终端检查隐藏输入、确认与取消、退出后完整的终端属性和并发重置。使用独立 SQLite、MySQL 和 PostgreSQL，在撤销令牌后注入密码更新失败，再用两个 HTTP 实例核对会话失效、密码替换和审计。另验外部认证接管。
