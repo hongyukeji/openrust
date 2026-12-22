@@ -745,3 +745,9 @@ recovery=$(mktemp -d target/tmp/testing-rust-93.XXXXXX) &&
 - WSL2 Ubuntu 24.04、Rust 1.99.0，在 `40ae65b8c` 叠加新测试并移除旧入口的快照上，独立清单格式检查（7.40 秒）、全功能全目标严格 Clippy（68.37 秒）和锁定全功能测试编译（154.70 秒）均通过，产生 93 个测试制品。Windows 运行快照、WSL2 验收快照与提交候选的三份 Rust 文件逐字节一致。Windows 结束后核对宿主的清单、锁文件及装配与路由文件均还原，且已移除临时 `.env`。
 - 同一交付快照的守卫 `--final-checks` 通过，根工作区格式检查耗时 68.25 秒，`cargo clippy --workspace --all-targets --locked -- -D warnings` 耗时 1351.17 秒。独立套件与根工作区的完整输出见 `target/tmp/t93l/extensions95/final-95-wsl.log`。
 - 以 `2906fc758` 盘点 `(^|/)tests/.*\.py$`，142 个 Python 测试路径在应用及各包的交付树中均已清除。工程守卫、工具及隔离服务夹具仍在 `scripts/`。本批品牌检查复核 24 条基线报告，均可按文件、原文和次数在 `40ae65b8c` 对应，没有新增项。
+
+<a id="testing-rust-admin-extension-lifecycle"></a>
+### 2026-12-23 后台及内容模块生命周期补验
+
+- 隔离源码 `e605d8f19`，Windows x64、Rust 1.99.0、独立 SQLite。构建守卫下设置 `TEST_EXTENSIONS=admin,admin-api,cms,blog,forum`，运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test extension_management -- --exact lifecycle --test-threads=1 --nocapture`。Cargo 发现 `lifecycle`，五个实际安装往返均通过，退出 0，耗时 2803.08 秒。日志见 `target/tmp/r7native/lifecycle.log`。
+- 核对真实 Artisan、适用的依赖阻断、停用入口、原位重装、定制文件、迁移账本和业务数据保留。验收退出后对比宿主清单、装配、路由和四份迁移，确认原文件恢复且临时 `.env`、配置和静态文件已清理。与第 95 批已有的 43 项合计覆盖 48 个扩展入口，结果保留各自源码快照和平台。三库模块联验见[Windows 四模块实测](admin-r7-pages.md#r7-windows-module-consumers)。
