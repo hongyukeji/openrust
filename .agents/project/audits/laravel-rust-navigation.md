@@ -1,5 +1,26 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+<a id="rel-v01-p0-11-rustdoc-site"></a>
+
+## 2026-12-23 REL-V01 Rustdoc 发布快照与三语站点
+
+从远程 `main` 的 `22355fe52` 接续。修复批次 `b833244414beed7b4f6551bf7bd211f64e24e228` 已推送。用该提交的 Git 归档逐字节核对隔离源码中的 8,107 个普通文件。平台为原生 Windows x64 MSVC，使用 Rust 1.99.0、Node 24.15.0、VitePress 2.0.0-alpha.21、Playwright 1.66.0 和 Chrome 159.0.8154.113。根 `Cargo.lock` SHA-256 为 `55dc8f4d4458fcb3cc060c1f285272ca47b98d3735bcc62c65ab3711dc373ab7`，文档 `package-lock.json` SHA-256 为 `582609c9a6114d1786d33c368b4efbe452cee0be6c56a13f5e2df9eaa56eff3f`。
+
+- 守卫 `rel-v01-api` 执行 `scripts/docs/build_api.py --output … --target-dir … --revision …`。工作区公开库以锁定依赖构建，内置 MySQL 驱动使用框架选定的 `aws-lc-rs`、`minimal-rust`、`rustls-tls`。失效及私有文档链接的严格检查保持启用。冻结提交的导出包含 39 个库、4,368 个源码指纹、本地搜索和源码页。库清单与 Rustdoc 搜索目录一致。
+- 本轮修复了 AVIF、MySQL 和 Admin 文档中的失效引用、私有链接或误解析的泛型。导出器通过 `rustup run` 固定工具链，避免 Cargo 子进程把 `+1.99.0` 误当作命令。源码指纹统一以正斜杠表示相对路径。Windows 站点验收夹具复制所需页面，保留原有失效和越界输入断言。
+- Rust 独立验收目标 `api_cli` 发现并执行 8 项，全部通过。正向夹具实测文档目录不包含二进制目标、框架可选 API 可见、MySQL 只按框架配套 feature 导出。全工作区格式和严格 Clippy、独立验收包格式及 `api_cli` 的严格 Clippy 均通过。Windows 全仓格式命令遇到 206 长度限制后，按锁定 Cargo 元数据分批复验 42 个成员的 876 个 edition／目标路径组合。
+- 以该快照设置 `DOCS_API_DIR` 后，经守卫运行 `check_api_export.mjs`、`npm --prefix docs run build`、`check_api_snapshot.mjs`、`check_browser.mjs` 和 `check_scope.mjs`，均退出 0。快照校验接受匹配输入，拒绝 14 项失效输入。站点构建通过 4 项命令入口和版本测试，每语 122 个导航章节和 124 份 Markdown 通过正文检查。
+- 冻结提交的实际站点在 `/` 与 `/docs/` 分别通过三语桌面和移动视口，API 导航 12 组和常规导航 12 组均通过。每个前缀验证 39 个库的源码链接、公开 API 锚点和实际 Rustdoc 搜索。每个前缀另验证 7,332 条正文导航锚点，每语确认 21 个支持状态页面。
+
+站点根和本地 `0.x` 目录中的 API 文件均与独立 Rustdoc 快照逐字节相符。两个 ZIP 已逐项复核路径和内容摘要。VitePress 保留超过 500 kB 的分块提示。原始日志、清单、归档及 `SHA256SUMS` 位于 `target/tmp/rel-v01-api/`。
+
+| 本机制品 | 文件数 | SHA-256 |
+| --- | ---: | --- |
+| `openrust-rustdoc-b83324441.zip` | 14,498 | `df0f4dfb33a66b6e59afb628e634b704021c98ee1696d8c6a146fce284fdbd58` |
+| `openrust-site-b83324441.zip` | 31,270 | `8301b04d5c2c484b07dee2c85fce9f16fad2a9461b1873a787c794b1f82c989a` |
+
+此批 Windows x64 应用制品沿用 R7-10.01 已实测的候选结果。正式托管地址、部署权限、用于分发的独立 `0.x` 版本来源和其余目标实机单独跟踪。[应用制品证据](extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
+
 <a id="2026-12-22-main-docs"></a>
 ## 2026-12-22 主线普通站点复验
 

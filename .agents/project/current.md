@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-23 P0-11 已从 `b83324441` 导出 Windows x64 的 39 库 Rustdoc 快照，三语站点在 `/` 和 `/docs/` 都通过 Rustdoc 导航、源码页、搜索及实际浏览器复验。已验 Windows x64 应用制品沿用 R7-10.01 证据。正式 `0.x` 来源、目标托管地址及部署权限在发布矩阵单独跟踪。[Rustdoc 与三语站点验收](audits/laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
+
 2026-12-23 REL-V01／R7-10.01 固定候选 `8e97ccf10`。Windows x64 完整首装、隔离 MySQL／Redis 双副本、恢复与原位重装通过。完整预设 ZIP 已通过 91 项迁移、Redis Worker、HTTP、目录搬迁和许可复验。轻量预设 ZIP 已通过三库迁移及重跑、数据库 Worker 重启、实际 HTTP、关停、ConPTY 安装取消和许可核对。候选格式及全工作区严格 Clippy 通过。目标主机与外部条件在发布矩阵单独跟踪。[完整安装与重装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [完整预设 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) · [轻量预设 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip) · [候选静态检查](audits/rel-v01-msrv.md#rel-v01-8e97c-windows)
 
 2026-12-23 R7 从 `e605d8f19` 复验 Admin、Blog、Forum 双端及 CMS 公开聚合，Windows 的 SQLite、MySQL、PostgreSQL 共通过六项，CMS 含真实 Chromium 和组合启停。四模块独立子项已复算 520/520。R7-10.03 本机联验通过，最终候选和用户现场继续按原门槛验收。[Windows 四模块实测](audits/admin-r7-pages.md#r7-windows-module-consumers) · [后台五项扩展生命周期](audits/testing-rust.md#testing-rust-admin-extension-lifecycle)
