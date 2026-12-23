@@ -14,7 +14,24 @@
 
 构建守卫 `rel-v01-linux` 调用 `docker buildx build --platform linux/amd64 --pull=false --load -f docker/Dockerfile`，指定本地候选标签与 OCI 源码 SHA。使用 `pwsh -NoProfile -File target/tmp/rel-v01-linux/run-deployment.ps1 -Preset default` 复验，四个阶段均退出 0。日志在 `target/tmp/rel-v01-linux/{toolchain,build-default,verify-default-all}.log`。首轮夹具以明文缓存键探测删除，已改为正式存储格式后全量重跑。数据库及 Redis 使用临时存储，应用端口只绑定回环地址，已核查回收本轮容器和网络。
 
-原生 Linux x86_64 复验需要目标隔离主机及非交互 Docker 权限。真实域名、生产 TLS 和分发批准按发布矩阵接续。Windows 本机独立制品和 P0-11 本机文档集成沿用已有记录。[发布矩阵](../../todo.md#rel-v01-candidate-matrix)
+<a id="rel-v01-p0-09-linux-full"></a>
+
+## REL-V01 Linux x86_64 完整镜像与 Compose
+
+2026-12-24 使用 `2063985449eebc660b84011acf166208ba6279b0` 的 Git 归档，复用 `8e97ccf10` 隔离完整安装生成并已验的 69 份文件，含此前补齐的 `bootstrap/providers.rs`。核对生成文件与基线差异无交集，安装后清单保留 44 个默认 feature，Dockerfile 追加 `standalone`。安装后 Cargo.toml SHA-256 为 `4bdb7ff83b9ff229884365f3844a2e4d78345f65a962083697e1836b36d05907`，根锁文件摘要与默认预设一致。本机 Linux 使用该安装结果构建与部署，完整首装和原位重装沿用 Windows x64 的实测。[安装证据](../00-03/init-full.md#rel-v01-8e97c-windows-install)
+
+同一 Docker Desktop 引擎、基础镜像及 Rust／Cargo 1.99.0 执行锁定优化构建，Cargo 用时 30 分 35 秒。本地镜像 `openrust-rel-v01-local:206398544-full` 的索引摘要为 `sha256:f5ee116fa5208d91f75e1c84d4e17fca3b1693e501b368ac06f682d6d2f6d855`，`/app/main` 的 SHA-256 为 `e232518414ecf19078348007e3fa45b3777c2de5607ef1583fbf3e6654b4ba28`。只读容器确认 `x86_64`、UID 10001 及运行层无 Rust 工具链。共 11 份许可与声明逐字节匹配，含 Webhook 客户端和服务端各自的声明及许可证。
+
+- **MySQL 8.4.13 与 Artisan**。五个 Compose 服务健康。通过包发现、Passport 密钥生成、MySQL 和 Redis 生效配置自检、91 项迁移和幂等重跑、配置与路由缓存及 JSON 路由表。直接查询迁移记录和批次一致，无待迁移和失败任务。
+- **HTTP 与关停恢复**。应用与 Nginx 分别通过首页、`/up`、静态资源字节和 GET、POST 未知 API JSON 404。经代理访问 Fortify `/register` 返回 200。三轮 SIGTERM 均退出 0。首次关停后代理返回 502，应用重启后恢复 200。最后移除本轮已停止的应用容器并新建应用实例，通过代理复验 `/up` 和 `/register`，直接确认原 91 条迁移记录和挂载存储标记保留。
+- **Redis 8.12.0 Worker**。在独立 Worker 消费前，`install:verify check` 返回预期的未完成诊断和退出码 1。运行 `queue:work redis --once --tries=1` 后，自检成功并清除标记。应用关停期间另入队一个自检任务，确认尚未处理，重启后由常驻 Worker 完成。两次任务均由实际 Artisan 入队，Redis、服务和数据库夹具均已回收。
+
+使用构建守卫 `rel-v01-linux` 从安装后隔离快照运行 `docker buildx build --platform linux/amd64 --pull=false --load -f docker/Dockerfile`。使用 `pwsh -NoProfile -File target/tmp/rel-v01-linux/run-deployment.ps1 -Preset full` 复验，镜像和部署阶段均退出 0。清单、镜像元数据和日志分别见 `target/tmp/rel-v01-linux/installed-source.json`、`image-full.metadata.json` 和 `{build-full,verify-full-all}.log`。默认镜像另执行 `-Preset default -Case image` 复核架构、UID 和运行层工具链，退出 0。两份镜像保留在本机 Docker。
+
+## 外部验收条件
+
+- **原生 Linux x86_64**。需要获准的目标隔离主机、登录方式及非交互 Docker 权限。条件具备后，用正式部署配置复验两套制品的安装、迁移、HTTP、Artisan、Worker 与系统关停恢复。[发布矩阵](../../todo.md#rel-v01-candidate-matrix)
+- **生产部署及分发**。目标域名、生产 TLS、正式发布版本和分发权限继续在发布矩阵跟踪。Windows 本机独立制品与 P0-11 本机文档集成复用已有验收。[Windows 轻量制品](../extension-release-licenses.md#rel-v01-8e97c-windows-default-zip) · [Windows 完整制品](../extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) · [P0-11 三语站点](../laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
 
 ## 历史镜像与部署证据
 
@@ -98,7 +115,9 @@ BuildKit 直连镜像分发和 crates.io 时遇到网络失败，隔离 builder 
 
 在 Parallels Windows 11 ARM64 的原生 PowerShell 5.1.26100.9457 运行 Docker Compose v5.7.1 官方 ARM64 可执行文件，核对发布摘要后执行。实际从包含空格的 Windows 目录复制环境模板并解析 Compose，默认和带空格的自定义相对挂载路径、只读 public 覆盖、镜像和宿主端口覆盖、local profile 和外部服务模式均通过。验证使用 Windows Compose 客户端的配置命令，Linux 容器运行证据来自上面的 macOS Docker Desktop 和 Linux 验收。Windows Docker Desktop 后端及其文件挂载仍待可运行 WSL2 的 Windows 宿主验证。已移除测试 exe 和 Windows 夹具，并恢复虚拟机原先的停止状态。
 
-## REL-V01 配置与依赖预检 {#rel-v01-preflight}
+<a id="rel-v01-preflight"></a>
+
+## REL-V01 配置与依赖预检
 
 对照源码 `a9641d861e39a6f6789191fbd934f96049519039`，`Cargo.lock` SHA-256 为 `5e7d634553aa2c2927a26b5725d5d328b25e95628a60f85fde77118d78599a26`。这是当前预检快照。最终交付仍需按已关闭的 LR 批次、目标硬件和实际启用的功能另行冻结。
 

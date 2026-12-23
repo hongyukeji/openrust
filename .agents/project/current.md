@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-24 REL-V01／P0-09 已在 Docker Desktop 实测 `206398544` 的 Linux x86_64 轻量 Release 镜像。SQLite 独立容器与 PostgreSQL、MySQL 的 Compose 部署均通过迁移、HTTP、Artisan、独立及常驻 Worker、SIGTERM 和恢复，包含 PostgreSQL 在途任务排空。完整预设与原生 Linux 仍在发布矩阵跟踪。Windows 制品及 P0-11 沿用已验记录。[默认镜像与 Compose 验收](audits/08-04/docker.md#rel-v01-p0-09-linux-default)
+2026-12-24 REL-V01／P0-09 已在 Docker Desktop 实测 `206398544` 的两套 Linux x86_64 Release 镜像。轻量预设通过 SQLite 独立容器和 PostgreSQL、MySQL 的 Compose 部署，涵盖 PostgreSQL 在途任务排空。完整预设通过 MySQL 91 项迁移、Artisan、Redis 独立与常驻 Worker、Fortify 实际 HTTP、SIGTERM 后重启及重建恢复。两套均核对许可。原生 Linux、生产 TLS 及外部权限继续在发布矩阵跟踪。Windows 制品及 P0-11 沿用已验记录。[默认镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-default) · [完整镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-full)
 
 2026-12-23 P0-11 已从 `b83324441` 导出 Windows x64 的 39 库 Rustdoc 快照，三语站点在 `/` 和 `/docs/` 都通过 Rustdoc 导航、源码页、搜索及实际浏览器复验。已验 Windows x64 应用制品沿用 R7-10.01 证据。正式 `0.x` 来源、目标托管地址及部署权限在发布矩阵单独跟踪。[Rustdoc 与三语站点验收](audits/laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
 

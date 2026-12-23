@@ -17,7 +17,7 @@
 | P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过，其他扩展和发布组合待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | 候选 `8e97ccf10` 的 Windows x64 完整首装、故障恢复及原位重装通过。macOS 和 WSL2 保留历史结果，最终平台与适用升级路径继续验收 | [候选完整安装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | Windows x64 候选 `8e97ccf10` 已固定，两套锁定依赖图、格式及全工作区严格 Clippy 通过。最终生产回归和其余平台验收继续按矩阵执行 | [候选账本](audits/rel-v01-msrv.md#rel-v01-8e97c-windows) · [历史回归](audits/project-validation-2026-11-23.md) · [验收标准](conventions.md#验收清单) |
-| P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | `206398544` 的 Docker Desktop amd64 轻量镜像通过三库、Compose、在途 Worker 关停和恢复。完整预设与原生主机待验 | [最低工具链](audits/rel-v01-msrv.md) · [默认镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-default) |
+| P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | `206398544` 的 Docker Desktop amd64 默认及完整镜像均通过本机验收。原生主机、生产配置与部署权限待验 | [默认镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-default) · [完整镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-full) |
 | P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | 候选 `8e97ccf10` 的 x64 两套独立 ZIP 均通过冒烟及许可复验，轻量预设另验三库和 ConPTY。服务管理器、无工具链主机、ARM64 及最终平台组合待验 | [候选轻量 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip) · [候选完整 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) |
 | P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | `b83324441` 的 39 库独立 Rustdoc 及三语站点本机集成通过。正式 `0.x` 来源、最终地址与剩余逐章契约继续验收 | [候选快照与三语实测](audits/laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site) · [文档指南](guides/documentation.md) |
 | P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | 待前置验收及授权 | [许可记录](audits/extension-release-licenses.md) · [发布条件](#平台与发布条件) |
@@ -1713,13 +1713,13 @@ REL-V01 对应 P0-08 至 P0-12。按同一候选提交复验。开发与 WSL2 �
 
 macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release 制品及容器部署。Windows x64 和 ARM64 在对应原生环境验证独立制品、终端与服务生命周期。各平台记录运行时资源和依赖。生产 TLS、真实供应商及签名公证按专项账本补充环境、授权及范围。容量与跨主机性能、非首发供应商和暂缓的自动多平台打包工作流继续按现有计划跟踪。
 
-[REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。最终部署组合仍待冻结，原生 Linux 主机及其 Docker 权限为运行验收恢复条件。
+[REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。本机默认及完整 Docker 预设已在 `206398544` 固定并验收。原生 Linux 主机及其 Docker 权限为生产部署验收的恢复条件。
 
 - [x] **本机完整安装子项**。固定 `8e97ccf10`，Windows x64 的完整首装和原位重装通过，以安装后 44 个默认 feature 及根锁文件构建后续制品。[安装证据](audits/00-03/init-full.md#rel-v01-8e97c-windows-install)
 - [x] **本机完整预设制品子项**。同一候选的 Windows x64 独立 ZIP 通过实际解包、MySQL 迁移、Redis Worker、HTTP、缓存、目录搬迁、关停及许可核对。[制品与摘要](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
 - [x] **本机轻量预设制品子项**。同一候选的 Windows x64 独立 ZIP 通过 SQLite、MySQL、PostgreSQL 迁移、数据库 Worker 重启、HTTP、关停、ConPTY 安装取消及许可核对。[制品与摘要](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip)
 - [x] **P0-09 本机 Linux 默认镜像与 Compose 子项**。`206398544` 的 `linux/amd64` Release 经 Docker Desktop 实测。SQLite 独立容器及 PostgreSQL、MySQL 的 Compose 部署通过迁移与重跑、HTTP、Artisan、Worker、缓存、关停恢复和许可核对。[镜像、部署与摘要](audits/08-04/docker.md#rel-v01-p0-09-linux-default)
-- [ ] **P0-09 本机 Linux 完整镜像与 Compose 子项**。使用同一 Git 归档与已验 `install:full` 生成清单构建 `linux/amd64` Release，继续验 MySQL、Redis Worker、HTTP、Artisan、关停恢复及扩展声明。
+- [x] **P0-09 本机 Linux 完整镜像与 Compose 子项**。使用同一 Git 归档与已验 `install:full` 生成清单构建 `linux/amd64` Release。MySQL 91 项迁移、Redis 独立与常驻 Worker、实际 HTTP、Artisan、重启及容器重建恢复和 11 份许可与声明通过。[镜像、部署与摘要](audits/08-04/docker.md#rel-v01-p0-09-linux-full)
 - [x] **P0-11 本机 Rustdoc 与三语站点子项**。`b83324441` 的独立 Rustdoc 和集成站点已在 Windows x64 验收。根路径和 `/docs/` 均覆盖三语桌面及移动视口、API 源码页、搜索和导航锚点。[快照与验收](audits/laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
 - [ ] **候选现场环境**。原生 Linux x86_64 需要隔离主机及非交互 Docker 权限。Windows 需要 ARM64 目标机、无 Rust 工具链的独立环境，以及已选定的服务托管方式和 SCM 权限。macOS 目标机、正式 TLS、真实服务与分发授权分别按平台和专项账本接续。
 - [ ] **P0-11 正式文档托管**。需要确认用于分发的独立 `0.x` 版本来源及目标域名、部署前缀、TLS 和获准的部署权限。条件具备后，在实际托管地址复验版本切换、三语入口、Rustdoc 源码页与搜索、资源路径和 404 行为。
