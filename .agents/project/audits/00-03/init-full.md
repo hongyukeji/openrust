@@ -1,5 +1,17 @@
 # Artisan 完整初始化验收
 
+<a id="rel-v01-8e97c-windows-install"></a>
+
+## REL-V01 候选的 Windows x64 完整安装与重装
+
+2026-12-23 从与远程 `main` 一致的 `8e97ccf109618dffea9d497e25602836d0b75e40` 导出干净源码。在原生 Windows x64 MSVC 使用 Rust 1.99.0、锁定依赖、隔离 Docker MySQL 8.4.13 和 Redis 8。先构建关闭默认 feature 的根应用，再用守卫 `rel-v01-8e97c` 运行 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test install_full -- --exact installation --test-threads=1 --nocapture`。Cargo 发现 6 项，本批覆盖预检和完整安装的 `installation` 通过，1 项执行、5 项未选入，守卫用时 1,439.94 秒，退出 0。
+
+- 命令预览和五条拒绝路径通过。数据库类型冲突、生产迁移未确认、缺少 MySQL 配置，以及 MySQL／Redis 实际拒连均退出 1。清单、启动入口及已有路由保持原字节，未生成环境文件。Redis 拒连同时核对实际子进程和安装器的诊断。
+- 实际 Artisan 首装完成资源发布、重编和 MySQL 迁移。HTTP、Artisan 和 Redis Worker 自检通过。生成清单的 44 个默认 feature 与当前测试中的预设逐项相符。安装前后根 `Cargo.lock` 的 SHA-256 均为 `55dc8f4d4458fcb3cc060c1f285272ca47b98d3735bcc62c65ab3711dc373ab7`。安装后 `Cargo.toml` 的 SHA-256 为 `4bdb7ff83b9ff229884365f3844a2e4d78345f65a962083697e1836b36d05907`。
+- 实际 HTTP 验证双副本会话、注册和重新登录、头像异步清理及双因素挑战。模拟缺少 Cargo 时保留环境配置和定制路由。迁移持锁时重装拒绝继续，释放后迁移成功。Redis Worker 强制退出后由新进程完成同一任务，连续调度只执行一次。原位重装成功，环境文件、定制路由、清单及迁移文件清单保持一致。生成应用关闭默认 feature 后的锁定编译通过。
+
+实际日志为 `target/tmp/rel-v01-8e97c/installation.log`，同目录保存源码 SHA、锁文件摘要及安装结果清单。完整预设源码保留安装生成的 68 份变化文件，去除测试专用路由回调和定制标记。R7 四模块三库联验复用对应证据。[Windows 四模块实测](../admin-r7-pages.md#r7-windows-module-consumers)
+
 P0-07 在 Windows x64 使用 `e91fb9f81` 的 Rust 1.99.0 默认程序，从干净 Git 归档运行 `artisan install:full --no-interaction`。不匹配的数据库驱动、未获确认的生产迁移、缺少 MySQL 配置、缺少 Redis 配置以及 MySQL 拒连均按预期退出 1。每个用例后，81 个受检文件的 SHA-256 与基线一致，`.env` 和 OAuth 密钥均未生成。拒连用例的输出未包含夹具凭据。生产确认用例显式提供形式有效的 MySQL 与 Redis 配置，以到达确认检查。守卫 `rel-win-full-failure-e91`，日志 `target/tmp/rel-win-p0-04-e91fb9f81/full-failures-retry.log`。
 
 P0-06／P0-07 在 Windows x64 使用 `e91fb9f81` 的 Rust 1.99.0 默认程序，经守卫 `rel-win-full-plan-e91` 执行 `artisan install:list` 和 `artisan install:full --dry-run`。默认清单的 43 个官方扩展均报告未启用。完整预览列出 48 个入口，覆盖官方清单，其中 Sanctum 由 `api` 入口装配。预览确认 MySQL 与 Redis 后端选择。命令退出 0，复核 `Cargo.toml`、`Cargo.lock`、启动入口和路由等六个文件与 Git 归档字节一致，环境文件和 OAuth 密钥均未生成。证据位于 `target/tmp/rel-win-p0-04-e91fb9f81/{full-list,full-plan,full-plan-verification}.log`。最终候选的实际安装与重编译继续按发布矩阵验收。
