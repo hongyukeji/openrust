@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-23 REL-V01／R7-10.01 固定候选 `8e97ccf10`。原生 Windows x64 的 Rust 1.99.0 完整首装、隔离 MySQL／Redis 双副本、故障恢复和原位重装通过。按实际安装清单继续验独立 Release 制品，平台及外部条件在发布矩阵单独跟踪。[完整安装与重装证据](audits/00-03/init-full.md#rel-v01-8e97c-windows-install)
+2026-12-23 REL-V01／R7-10.01 固定候选 `8e97ccf10`。Windows x64 完整首装、隔离 MySQL／Redis 双副本、恢复与原位重装通过。完整预设独立 Release ZIP 已通过 91 项迁移、重跑、独立 Worker、HTTP、目录搬迁和许可复验。候选格式及两套依赖图已核对，轻量 ZIP 正在按三库验收。目标主机与外部条件在发布矩阵单独跟踪。[完整安装与重装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [完整预设 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
 
 2026-12-23 R7 从 `e605d8f19` 复验 Admin、Blog、Forum 双端及 CMS 公开聚合，Windows 的 SQLite、MySQL、PostgreSQL 共通过六项，CMS 含真实 Chromium 和组合启停。四模块独立子项已复算 520/520。R7-10.03 本机联验通过，最终候选和用户现场继续按原门槛验收。[Windows 四模块实测](audits/admin-r7-pages.md#r7-windows-module-consumers) · [后台五项扩展生命周期](audits/testing-rust.md#testing-rust-admin-extension-lifecycle)
 

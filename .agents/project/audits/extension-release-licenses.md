@@ -1,5 +1,18 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+<a id="rel-v01-8e97c-windows-full-zip"></a>
+
+## REL-V01 候选的 Windows x64 完整预设 ZIP
+
+`8e97ccf10` 的安装后应用在原生 Windows x64 MSVC 使用 Rust 1.99.0，经守卫 `rel-v01-8e97c` 执行 `cargo build --locked --release --bin main --features standalone`。安装器生成的 44 个默认 feature 和根锁文件沿用实测结果。初次打包准备漏收 `bootstrap/providers.rs`，生成应用出现未注册 Provider 的编译警告，打包检查随即拒绝。随后用该组合的 Artisan 在隔离源码运行 `install:resources --extensions=full --no-interaction`，补齐唯一缺失的 Provider 注册文件。重编退出 0，复用依赖缓存。日志 `release-full-projection.log`、`release-repair-projection.log` 和 `release-full.log`。[完整安装证据](00-03/init-full.md#rel-v01-8e97c-windows-install)
+
+- `openrust-0.0.0-windows-x64-full.zip` 共 46 个条目，SHA-256 为 `9d617a5f40923f94a666b58aebd6fb25c7db431b494f5edc20fe88d515109db6`。程序 SHA-256 为 `9c9888a1192f2c720ab74d822bf240978dd653a5ef1785d6ec3ee23b9b5a3625`。随附构建清单记录 45 个应用 feature（含 `standalone`）、20 个应用迁移文件的摘要、工具链和输入锁文件。逐项核对归档原文，归档包含运行资源和环境样例。
+- 经 `tests/acceptance` 的 `webhook-licenses` Rust 验收程序核对依赖固定版本及校验和。用 `--zip`、Rust 工具链版权报告和两个 `--package` 参数复查 ZIP，根许可、Rust 版权报告及 Webhook 双包声明共 11 份均与原件逐字节一致。
+- 从 ZIP 解包后，在空工作目录和仅含 System32 的应用进程 PATH 下，连接隔离 MySQL 8.4.13 与 Redis 8.12.0。包发现、Passport 密钥、实际 MySQL／Redis 配置、Admin 和注册路由均通过。迁移账本 91 项，第二次迁移无待执行项且账本不变。确认任务在消费前未完成，再经独立 Redis Worker 消费并读到结果。
+- 制品从中文目录搬迁至含中文和空格的新路径，配置及路由缓存前后均通过真实 HTTP。首页、健康检查和静态资源返回 200，未知 API 的 GET 与 POST 返回 JSON 404。两次 Ctrl+C 关停均退出 0，搬迁后的路由与迁移账本保持一致。
+
+归档、摘要、构建清单和日志位于 `target/tmp/rel-v01-8e97c/`。无工具链的独立主机、Windows SCM、ARM64 和正式分发继续按目标矩阵验收。
+
 经守卫 `rel-v01-e8f3-archive-contents` 核对 `e8f3ca6ba` 的 Debian Bookworm amd64 独立归档。25 个条目均为普通文件或目录。三份许可、环境样例及三份运行资源与原件逐字节一致。程序具有可执行权限，构建清单中的提交、Rust 1.99.0、`standalone`、锁文件与程序摘要均匹配，归档摘要与 `SHA256SUMS` 一致。经守卫 `rel-v01-e8f3-archive-abi` 核对 ELF 使用 `/lib64/ld-linux-x86-64.so.2`，直接依赖 `libpcre2-8.so.0`、`libgcc_s.so.1`、`libm.so.6`、`libc.so.6` 及加载器，引用的最高 glibc 符号版本为 `GLIBC_2.34`。实际运行证据见[最低工具链账本](rel-v01-msrv.md)，核对日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/`。
 
 复验 `db25d219e` 默认 amd64 Docker 镜像 `sha256:da9c8b51c50c90d9379df4f28a9c3aa12a1d5545928afcf164f11611ebeac386`。经守卫 `rel-v01-docker-files-db25d219e` 从实际镜像读取三份随附文件的 SHA-256。`LICENSE` 和 `THIRD_PARTY_NOTICES.md` 与冻结源码逐字节匹配，`COPYRIGHT-library.html` 与 `rust:1.99.0-bookworm` 实际 sysroot 原件匹配，摘要为 `5647be074c8edf7339fd863055923a8fc80bc5610a8d4661ec3b767b9d392c27`。完整预设及最终制品按各自实际启用组合验收。

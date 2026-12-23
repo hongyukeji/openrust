@@ -1,5 +1,13 @@
 # REL-V01 最低工具链
 
+<a id="rel-v01-8e97c-windows"></a>
+
+## 候选 8e97ccf10 的 Windows x64 核对
+
+原生 Windows x64 MSVC 在 `8e97ccf109618dffea9d497e25602836d0b75e40` 上以 Rust 1.99.0 和锁定依赖跑完完整安装及完整预设独立 Release。两套预设的根锁文件 SHA-256 均为 `55dc8f4d4458fcb3cc060c1f285272ca47b98d3735bcc62c65ab3711dc373ab7`。守卫 `rel-v01-8e97c` 执行 `cargo tree --locked --offline --target x86_64-pc-windows-msvc --edges normal,build --features standalone` 查看实际依赖图。轻量和完整预设分别有 471 和 871 个唯一节点，均有许可证声明。实际许可证随附和运行结果见[完整制品验收](extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)。
+
+同一候选用稳定版 Rust 1.100.0 复核格式。Windows 命令长度限制返回 206 后，按锁定 Cargo 元数据及 Rust edition 分批运行 `rustfmt --check`，42 个成员的 876 个 edition／目标路径组合通过。独立验收包的 `cargo fmt --manifest-path tests/acceptance/Cargo.toml --check` 也通过。日志位于 `target/tmp/rel-v01-8e97c/` 的 `dependency-graph-*.log`、`fmt-root-batched.log` 和 `fmt-acceptance.log`。
+
 Windows x64 `803ba3d61` ZIP 与 WSL2 x86_64 `cc91033ef` tar.gz 均通过独立制品的配置缓存损坏恢复回归。写入无效缓存后，`artisan route:list --json` 退出 1 并报告缓存无效，诊断未输出缓存内容。夹具仅删除该缓存文件，经 `artisan config:cache` 重建后，路由清单与基线相同，两平台完整冒烟均通过。守卫 `rel-win-archive-config-recovery` 和 `rel-linux-archive-config-recovery`，日志为对应归档目录的 `config-recovery.log`。
 
 P0-09／P0-10 的独立归档冒烟新增维护模式切换。Windows x64 使用 `803ba3d61` ZIP，WSL2 x86_64 使用 `cc91033ef` Bookworm tar.gz。两边均在搬迁后生成配置与路由缓存，随后由独立 Artisan 进程执行 `down --retry=60`。原服务的首页返回 503 并携带 `Retry-After: 60`，`/up` 仍返回 200。执行 `artisan up` 后，同一进程的首页恢复 200，后续优雅关停与完整冒烟均通过。守卫 `rel-win-archive-maintenance` 与 `rel-linux-archive-maintenance`，证据为对应归档目录的 `maintenance.log`。
