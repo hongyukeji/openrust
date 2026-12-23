@@ -1,5 +1,23 @@
 # Docker 开发与部署
 
+<a id="rel-v01-p0-09-linux-default"></a>
+
+## REL-V01 Linux x86_64 默认镜像与 Compose
+
+2026-12-24 从主线 Git 归档固定源码 `2063985449eebc660b84011acf166208ba6279b0`。Cargo.lock SHA-256 为 `55dc8f4d4458fcb3cc060c1f285272ca47b98d3735bcc62c65ab3711dc373ab7`。Windows Docker Desktop 的 Linux 引擎 29.10.1、Compose 5.8.1 与 Buildx 0.39.0 使用原仓库 Dockerfile 构建 `linux/amd64`。构建阶段为 Rust 与 Cargo 1.99.0，执行 `cargo build --locked --release --jobs 4 --bin main --target x86_64-unknown-linux-gnu --features standalone`。Rust Bookworm 基础镜像摘要为 `sha256:114c7a4425406451c2866b6aafe69fe29b1b298832db1277d411ac73c82d04d6`，Debian Bookworm Slim 为 `sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e`。
+
+本地镜像 `openrust-rel-v01-local:206398544` 的索引摘要为 `sha256:0cd0bd9b122313572714ad246ae6fe75b7abe54022caf4c8fbc8dcd081a03269`，`/app/main` 的 SHA-256 为 `94bfa8bc80f505f6e684b6e9d2df1f33c9011350fc766f905862de756961551a`。镜像默认以 `10001:10001` 运行，入口为 `/app/main`，停止信号为 SIGTERM，运行层没有 Rust 工具链。三份许可和声明文件均与源码或实际构建工具链逐字节一致。
+
+- **SQLite 独立容器**。通过三项迁移、幂等重跑及账本一致性，Artisan 配置与路由缓存，数据库队列独立 Worker 的实际缓存删除，以及常驻 Worker 重启后消费待处理任务。首页与 `/up` 返回 200，未知 API 的 GET、POST 返回结构化 JSON 404。另验文件缓存与数据库队列的暂停、恢复和清理。两次 SIGTERM 均退出 0，迁移账本保留，队列无剩余任务与失败记录。
+- **PostgreSQL 18.7 和 MySQL 8.4.13 的 Compose 部署**。两轮均使用同一 Git 归档的 Compose 和 Nginx 配置。应用、Nginx、PostgreSQL、MySQL、Redis 8.12.0 均达到 `healthy`，Redis 返回 `PONG`。应用和代理分别验证首页、`/up`、静态字节和未知 API GET、POST JSON 404。每个活动数据库通过三项迁移及重跑、Artisan 配置与路由缓存、路由表和独立 Worker。通过真实 `cache:forget` 的数据库副作用验证 Worker。停止应用时 Nginx 转为 `unhealthy`，代理请求返回 502。应用重启后代理恢复 200，常驻 Worker 消费关停期间入队的任务，两次停止均退出 0。迁移账本、挂载存储标记及零失败任务状态保留。
+- **在途关停**。在 PostgreSQL 事务中锁住真实缓存行，观察常驻 Worker 领取任务后发送 SIGTERM。确认应用仍在运行且目标行仍存在，提交事务释放锁后再观察 Worker 完成缓存删除、应用退出 0。重启后另验待处理任务及 HTTP 恢复。
+
+构建守卫 `rel-v01-linux` 调用 `docker buildx build --platform linux/amd64 --pull=false --load -f docker/Dockerfile`，指定本地候选标签与 OCI 源码 SHA。使用 `pwsh -NoProfile -File target/tmp/rel-v01-linux/run-deployment.ps1 -Preset default` 复验，四个阶段均退出 0。日志在 `target/tmp/rel-v01-linux/{toolchain,build-default,verify-default-all}.log`。首轮夹具以明文缓存键探测删除，已改为正式存储格式后全量重跑。数据库及 Redis 使用临时存储，应用端口只绑定回环地址，已核查回收本轮容器和网络。
+
+原生 Linux x86_64 复验需要目标隔离主机及非交互 Docker 权限。真实域名、生产 TLS 和分发批准按发布矩阵接续。Windows 本机独立制品和 P0-11 本机文档集成沿用已有记录。[发布矩阵](../../todo.md#rel-v01-candidate-matrix)
+
+## 历史镜像与部署证据
+
 P0-03／P0-09 使用 `cc91033ef` 的 Linux x86_64 默认镜像，在 Docker Desktop 复验隔离 MySQL 和 PostgreSQL 断连恢复。MySQL 启用 `offline_mode`，PostgreSQL 禁止目标库的新连接并终止现有会话。两组依赖数据库会话的首页均返回 HTTP 500，恢复数据库连接后同一应用 PID 的首页返回 200。两库仍各有三条迁移记录，Docker 关停状态为 0。守卫 `rel-cc910-mysql-outage` 与 `rel-cc910-postgres-outage` 均退出 0，日志位于 `target/tmp/rel-v01-docker-cc91033ef/{mysql,postgres}-outage.log`。
 
 P0-09 使用 `cc91033ef` Linux x86_64 默认镜像及同一 Git 归档的 Compose 配置，在 Docker Desktop 通过五服务部署及恢复验收。PostgreSQL、MySQL、Redis、应用和 Nginx 均达到 `healthy`，Redis 返回 `PONG`。通过回环随机端口向 Nginx 发送带公开 Host 的请求，`/up` 返回 200。停止应用后 Nginx 健康检查转为 `unhealthy`，应用重启后恢复健康，代理再次返回 200，PostgreSQL 仍保留三条迁移记录。隔离容器、网络和卷已清查回收。守卫 `rel-cc910-compose`，日志 `target/tmp/rel-v01-docker-cc91033ef/compose.log`。
