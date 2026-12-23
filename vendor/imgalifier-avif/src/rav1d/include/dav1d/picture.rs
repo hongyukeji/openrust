@@ -171,7 +171,7 @@ impl Rav1dPictureDataComponentInner {
 
     /// # Safety
     ///
-    /// As opposed to [`Self::new`], this is safe because `buf` is a `&mut` and thus unique,
+    /// Unlike the internal constructor, this is safe because `buf` is a `&mut` and thus unique,
     /// so it is sound to further subdivide it into disjoint `&mut`s.
     pub fn wrap_buf<BD: BitDepth>(buf: &mut [BD::Pixel], stride: usize) -> Self {
         let buf = AsBytes::as_bytes_mut(buf);
@@ -267,13 +267,13 @@ impl Rav1dPictureDataComponent {
         }
     }
 
-    /// Strided ptr to [`BitDepth::Pixel`]s.
+    /// Strided pointer to pixels of type `BitDepth::Pixel`.
     pub fn as_strided_mut_ptr<BD: BitDepth>(&self) -> *mut BD::Pixel {
         // SAFETY: Transmutation is safe because we verify this with `zerocopy` in `Self::slice`.
         self.as_strided_byte_mut_ptr().cast()
     }
 
-    /// Strided ptr to [`BitDepth::Pixel`]s.
+    /// Strided pointer to pixels of type `BitDepth::Pixel`.
     pub fn as_strided_ptr<BD: BitDepth>(&self) -> *const BD::Pixel {
         self.as_strided_mut_ptr::<BD>().cast_const()
     }
@@ -630,7 +630,7 @@ pub struct Dav1dPicAllocator {
     ///
     /// * `cookie`: Custom pointer passed to all calls.
     ///
-    /// [`dav1d_get_picture`]: crate::rav1d::lib::dav1d_get_picture
+    /// [`dav1d_get_picture`]: crate::rav1d::dav1d_get_picture
     /// [`alloc_picture_callback`]: Self::alloc_picture_callback
     pub release_picture_callback:
         Option<unsafe extern "C" fn(pic: *mut Dav1dPicture, cookie: Option<SendSyncNonNull<c_void>>) -> ()>,
@@ -644,13 +644,13 @@ pub struct Rav1dPicAllocator {
     /// # Safety
     ///
     /// If [`Self::is_default`]`()`, then this cookie is a reference to
-    /// [`Rav1dContext::picture_pool`], a `&Arc<MemPool<u8>`.
+    /// `Rav1dContext::picture_pool`, an `&Arc<MemPool<u8>>`.
     /// Thus, its lifetime is that of `&c.picture_pool`,
-    /// so the lifetime of the `&`[`Rav1dContext`].
+    /// so it is tied to the lifetime of the borrowed `Rav1dContext`.
     /// This is used from `dav1d_default_picture_alloc`
     /// ([`Self::default`]`().alloc_picture_callback`),
     /// which is called from [`Self::alloc_picture_data`],
-    /// which is called further up on the call stack with a `&`[`Rav1dContext`].
+    /// which is called further up on the call stack with a `&Rav1dContext`.
     /// Thus, the lifetime will always be valid where used.
     ///
     /// Note that this is an `&Arc<MemPool<u8>` turned into a raw pointer,
@@ -659,8 +659,6 @@ pub struct Rav1dPicAllocator {
     /// free data owned by a [`Dav1dPicAllocator`] potentially,
     /// which it may not do, as there are no current APIs for doing so.
     ///
-    /// [`Rav1dContext::picture_pool`]: crate::rav1d::internal::Rav1dContext::picture_pool
-    /// [`Rav1dContext`]: crate::rav1d::internal::Rav1dContext
     pub cookie: Option<SendSyncNonNull<c_void>>,
 
     /// See [`Dav1dPicAllocator::alloc_picture_callback`].

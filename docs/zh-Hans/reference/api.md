@@ -16,9 +16,9 @@ Rust 类型和 trait 使用 `UpperCamelCase`，方法与字段使用 `snake_case
 python3 -B scripts/docs/build_api.py --output target/tmp/api/export --target-dir target/tmp/api/cargo-target
 ```
 
-没有 Git 元数据的源码归档须加上 `--revision`，传入该归档完整的 40 位提交 SHA。命令使用锁文件，以全部 feature 构建每个 workspace 库的文档，拒绝损坏及指向私有项目的文档链接。每次重建前清理专属 target 的 Rustdoc 页面，防止已删除 API 残留；Cargo 依赖编译缓存保留。已有导出目录不会被覆盖。根应用二进制不属于库 API。
+没有 Git 元数据的源码归档须加上 `--revision`，传入该归档完整的 40 位提交 SHA。命令使用锁文件，为工作区中启用了文档的 `lib` 目标生成 Rustdoc，并拒绝失效或指向私有项目的文档链接。工作区启用全部 feature。内置 MySQL 驱动的 TLS 后端互斥，因此沿用框架选择的 feature。每次重建前清理专属 target 的 Rustdoc 页面，防止已删除 API 残留，同时保留 Cargo 依赖编译缓存。已有导出目录不会被覆盖。
 
-导出面向构建主机，`build-info.json` 记录目标三元组；平台专属 API 按该目标的条件编译显示。脚本使用主机目标，不采用 `CARGO_BUILD_TARGET`。全部 feature 用于展示可选 API；应用仍须在 Cargo.toml 按需启用功能。外部依赖 API 链接到对应 Rustdoc，不随产物打包。导出包含本地搜索、源码页和 `build-info.json`，记录源码提交、Rust 版本、包清单、锁文件哈希及源码指纹。
+导出面向构建主机，平台专属 API 按该目标的条件编译显示。即使设置了 `CARGO_BUILD_TARGET`，脚本仍使用主机目标。应用在 Cargo.toml 按需启用功能。外部依赖 API 链接到对应 Rustdoc。导出包含本地搜索、源码页和 `build-info.json`，记录目标三元组、源码提交、Rust 版本、包清单、单独选择的 feature、锁文件哈希及源码指纹。
 
 ## 将 API 加入文档站
 

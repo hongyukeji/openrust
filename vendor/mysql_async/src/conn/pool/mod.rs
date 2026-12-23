@@ -128,7 +128,7 @@ pub struct Inner {
 /// inside a pooled connection is bound to the I/O driver of the runtime that established it;
 /// connections become invalid when that runtime shuts down. This is most likely to surface
 /// during graceful shutdown, when some runtimes exit before others while pooled connections
-/// are still in circulation. The pool's background tasks ([`Recycler`], TTL interval) are
+/// are still in circulation. The pool's background tasks (connection recycler, TTL interval) are
 /// also spawned on the first runtime to call [`Pool::get_conn`] and do not survive that
 /// runtime's shutdown.
 ///

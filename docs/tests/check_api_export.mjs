@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, symlinkSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,10 +9,17 @@ const directory = process.env.DOCS_API_DIR;
 assert(directory, "DOCS_API_DIR is required");
 const accepted = loadApi(directory, root);
 assert.equal(loadApi(undefined, root), null);
+const index = readFileSync(path.join(directory, "crates.js"), "utf8").match(/^window\.ALL_CRATES = (\[.*\]);/);
+assert(index, "missing Rustdoc search crate index");
+assert.deepEqual(JSON.parse(index[1]).sort(), accepted.manifest.crates.map(crate => crate.crate).sort());
+console.log("Rustdoc search indexes exactly the declared libraries PASS");
 const temporary = mkdtempSync(path.join(tmpdir(), "openrust-api-manifest-"));
 try {
-    for (const crate of accepted.manifest.crates) symlinkSync(path.join(directory, crate.crate), path.join(temporary, crate.crate), "dir");
-    symlinkSync(path.join(directory, "index.html"), path.join(temporary, "index.html"));
+    for (const crate of accepted.manifest.crates) {
+        mkdirSync(path.join(temporary, crate.crate));
+        copyFileSync(path.join(directory, crate.index), path.join(temporary, crate.index));
+    }
+    copyFileSync(path.join(directory, "index.html"), path.join(temporary, "index.html"));
     const save = (manifest) => writeFileSync(path.join(temporary, "build-info.json"), JSON.stringify(manifest));
     const original = JSON.parse(readFileSync(path.join(directory, "build-info.json"), "utf8"));
     for (const [reason, mutate, error] of [

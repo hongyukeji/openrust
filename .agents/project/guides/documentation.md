@@ -65,7 +65,7 @@ node tests/check_scope.mjs
 
 ## 可追溯 API 快照
 
-API 参考统一通过可追溯导出接入站点。Python 3.11+、Rust 1.99.0、锁定依赖、全部 feature、构建主机目标与无依赖库文档构成导出契约。在独立干净快照根目录执行：
+API 参考统一通过可追溯导出接入站点。使用 Python 3.11+、Rust 1.99.0 和锁定依赖，面向构建主机导出工作区中启用了文档的 `lib` 目标。工作区启用全部 feature，内置 MySQL 驱动使用框架实际选择的 feature，并在 `build-info.json` 记录。在独立干净快照根目录执行：
 
 ```sh
 npm --prefix docs ci

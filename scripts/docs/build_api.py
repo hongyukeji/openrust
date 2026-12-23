@@ -13,6 +13,17 @@ import tempfile
 import tomllib
 
 
+def mysql_documentation_features(packages):
+    # 驱动的 TLS 后端相斥，nightly 仅用于上游测试。沿用框架实际选择的功能。
+    framework = next(package for package in packages if package["name"] == "openrust-framework")
+    mysql = next(dependency for dependency in framework["dependencies"]
+                 if dependency["name"] == "mysql_async" and dependency["kind"] is None)
+    features = set(mysql["features"])
+    if mysql["uses_default_features"]:
+        features.add("default")
+    return sorted(features)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="New output directory; never overwritten")
@@ -43,47 +54,48 @@ def main():
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         parser.error("revision must be a full Git commit SHA")
     env.update(CARGO_TARGET_DIR=str(target), RUSTUP_TOOLCHAIN="1.99.0")
-    compiler = subprocess.check_output(["rustc", "+1.99.0", "-vV"], text=True)
+    toolchain = ["rustup", "run", "1.99.0"]
+    compiler = subprocess.check_output(toolchain + ["rustc", "-vV"], text=True)
     host = next(line.removeprefix("host: ") for line in compiler.splitlines() if line.startswith("host: "))
     env["CARGO_BUILD_TARGET"] = host
     env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
     env["RUSTDOCFLAGS"] = " ".join(filter(None, [env.get("RUSTDOCFLAGS"), "-D rustdoc::broken_intra_doc_links -D rustdoc::private_intra_doc_links"]))
-    cargo = ["cargo", "+1.99.0"]
+    cargo = toolchain + ["cargo"]
     metadata = json.loads(subprocess.check_output(cargo + ["metadata", "--locked", "--no-deps", "--all-features", "--format-version", "1"], cwd=root, env=env))
     members = set(metadata["workspace_members"])
+    packages = [package for package in metadata["packages"] if package["id"] in members]
     crates = []
-    for package in metadata["packages"]:
-        if package["id"] not in members:
-            continue
+    for package in packages:
         for item in package["targets"]:
             if "lib" in item["kind"] and item["doc"]:
                 crates.append({"package": package["name"], "crate": item["name"], "version": package["version"], "index": f'{item["name"]}/index.html'})
     crates.sort(key=lambda item: item["package"])
+    documented = {crate["package"] for crate in crates}
+    mysql_features = mysql_documentation_features(packages) if "mysql_async" in documented else None
+    overrides = {"mysql_async": mysql_features} if mysql_features is not None else {}
     inputs = {root / "Cargo.toml", root / "Cargo.lock"}
     source_roots = set()
     patched = tomllib.loads((root / "Cargo.toml").read_text()).get("patch", {}).get("crates-io", {})
     for dependency in patched.values():
         if "path" in dependency:
             directory = root / dependency["path"]
-            source_roots.add(str(directory.relative_to(root)))
+            source_roots.add(directory.relative_to(root).as_posix())
             inputs.add(directory / "Cargo.toml")
             for name in ["build.rs", "README.md"]:
                 if (directory / name).is_file():
                     inputs.add(directory / name)
             for folder in ["src", "resources", "config", "database", "stubs"]:
                 inputs.update(file for file in (directory / folder).rglob("*") if file.is_file())
-    for package in metadata["packages"]:
-        if package["id"] not in members:
-            continue
+    for package in packages:
         directory = Path(package["manifest_path"]).parent
-        source_roots.add(str(directory.relative_to(root)))
+        source_roots.add(directory.relative_to(root).as_posix())
         inputs.add(directory / "Cargo.toml")
         for name in ["build.rs", "README.md"]:
             if (directory / name).is_file():
                 inputs.add(directory / name)
         for folder in ["src", "resources", "config", "database", "stubs"]:
             inputs.update(file for file in (directory / folder).rglob("*") if file.is_file())
-    fingerprints = {str(file.relative_to(root)): hashlib.sha256(file.read_bytes()).hexdigest() for file in sorted(inputs)}
+    fingerprints = {file.relative_to(root).as_posix(): hashlib.sha256(file.read_bytes()).hexdigest() for file in sorted(inputs)}
     if not crates:
         parser.error("workspace contains no documented libraries")
     # Rustdoc may leave removed items behind when reusing a target directory.
@@ -91,7 +103,20 @@ def main():
     # Cargo 1.95 clean --doc does not remove explicit-target documentation.
     if source.exists():
         shutil.rmtree(source)
-    subprocess.run(cargo + ["doc", "--locked", "--workspace", "--all-features", "--no-deps", "--target", host], cwd=root, env=env, check=True)
+    command = cargo + ["doc", "--locked", "--lib", "--no-deps", "--target", host]
+    # 显式 --lib 也会选择 doc=false 的应用库，限定为清单中已启用文档的库。
+    workspace = command + ["--workspace", "--all-features"]
+    regular = documented - overrides.keys()
+    for package in packages:
+        if package["name"] not in regular:
+            workspace.extend(["--exclude", package["name"]])
+    if regular:
+        subprocess.run(workspace, cwd=root, env=env, check=True)
+    if mysql_features is not None:
+        mysql = command + ["--package", "mysql_async", "--no-default-features"]
+        if mysql_features:
+            mysql.extend(["--features", ",".join(mysql_features)])
+        subprocess.run(mysql, cwd=root, env=env, check=True)
     source = target / host / "doc"
     for crate in crates:
         if not (source / crate["index"]).is_file():
@@ -101,10 +126,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="openrust-api-", dir=output.parent) as temporary:
         staging = Path(temporary) / "api"
         shutil.copytree(source, staging)
-        manifest = {"schema": 1, "revision": revision, "rust": "1.99.0", "target": host, "features": "all", "dependencies_documented": False, "cargo_lock_sha256": hashlib.sha256((root / "Cargo.lock").read_bytes()).hexdigest(), "source_sha256": fingerprints, "source_roots": sorted(source_roots), "crates": crates}
+        manifest = {"schema": 1, "revision": revision, "rust": "1.99.0", "target": host, "features": "all", "feature_overrides": overrides, "dependencies_documented": False, "cargo_lock_sha256": hashlib.sha256((root / "Cargo.lock").read_bytes()).hexdigest(), "source_sha256": fingerprints, "source_roots": sorted(source_roots), "crates": crates}
         (staging / "build-info.json").write_text(json.dumps(manifest, indent=2) + "\n")
         links = "\n".join(f'<li><a href="{html.escape(c["index"], quote=True)}">{html.escape(c["package"])}</a> {html.escape(c["version"])}</li>' for c in crates)
-        (staging / "index.html").write_text('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenRust API reference</title><main><h1>OpenRust API reference</h1><p>Source: <code>' + html.escape(revision) + '</code></p><p>Target: ' + html.escape(host) + '</p><p>Rust 1.99.0; all workspace features. Dependency APIs link to their external documentation.</p><ul>' + links + '</ul><p><a href="build-info.json">Build information</a></p></main></html>\n')
+        profile = "All workspace features. "
+        if overrides:
+            profile = "All workspace features except for the vendored MySQL driver, which uses the framework's feature selection. "
+        (staging / "index.html").write_text('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenRust API reference</title><main><h1>OpenRust API reference</h1><p>Source: <code>' + html.escape(revision) + '</code></p><p>Target: ' + html.escape(host) + '</p><p>Rust 1.99.0. ' + profile + 'Dependency APIs link to their external documentation.</p><ul>' + links + '</ul><p><a href="build-info.json">Build information</a></p></main></html>\n')
         # A new directory path prevents accidental replacement of a prior export.
         staging.rename(output)
     print(f"Exported {len(crates)} workspace libraries to {output}")

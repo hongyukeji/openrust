@@ -1,7 +1,7 @@
 use crate::{Field, SettingsPage};
 use openrust_settings::{SettingsError, SettingsGroup, SettingsResult};
 
-/// 站点公开资料。宿主可通过 Settings<Website> 读取，不包含凭据或后台访问策略。
+/// 站点公开资料。宿主可通过 `Settings<Website>` 读取，不包含凭据或后台访问策略。
 #[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
 pub struct Website {
     pub name: String,

@@ -16,20 +16,21 @@ export function loadApi(directory, root) {
         !manifest.source_sha256["Cargo.lock"]) fail("missing source fingerprints");
     if (!Array.isArray(manifest.source_roots) || !manifest.source_roots.length) fail("missing source roots");
     const inputs = new Set(["Cargo.toml", "Cargo.lock"]);
+    const sourcePath = file => path.relative(root, file).split(path.sep).join("/");
     const walk = directory => {
         if (!existsSync(directory)) return;
         for (const entry of readdirSync(directory, { withFileTypes: true })) {
             const file = path.join(directory, entry.name);
             if (entry.isDirectory()) walk(file);
-            else if (entry.isFile()) inputs.add(path.relative(root, file));
+            else if (entry.isFile()) inputs.add(sourcePath(file));
         }
     };
     for (const relative of manifest.source_roots) {
         const directory = path.resolve(root, relative);
         if (directory !== path.resolve(root) && !directory.startsWith(path.resolve(root) + path.sep)) fail("source root escapes repository");
-        inputs.add(path.relative(root, path.join(directory, "Cargo.toml")));
+        inputs.add(sourcePath(path.join(directory, "Cargo.toml")));
         for (const name of ["build.rs", "README.md"]) {
-            if (existsSync(path.join(directory, name))) inputs.add(path.relative(root, path.join(directory, name)));
+            if (existsSync(path.join(directory, name))) inputs.add(sourcePath(path.join(directory, name)));
         }
         for (const folder of ["src", "resources", "config", "database", "stubs"]) walk(path.join(directory, folder));
     }

@@ -777,7 +777,7 @@ pub type Dav1dMasteringDisplay = Rav1dMasteringDisplay;
 /// An immutable ptr to [`Rav1dITUTT35::payload`].
 ///
 /// [`Rav1dITUTT35::payload`] is a [`Box`], so it doesn't move,
-/// and [`Self::payload`]'s lifetime is that of the [`Rav1dITUTT35`],
+/// and the pointer is valid for the lifetime of the [`Rav1dITUTT35`],
 /// which is itself stored in a [`Box`] as returned from [`Rav1dITUTT35::to_immut`].
 #[repr(transparent)]
 pub struct ITUTT35PayloadPtr(*const u8);
@@ -1632,8 +1632,8 @@ pub struct Dav1dFilmGrainData {
     /// Previously, and still in `dav1d`, [`Self::ar_coeff_shift`]
     /// is only 8-byte aligned, as is [`Self`]/[`Dav1dFilmGrainData`].
     /// However, in `dav1d`, [`Dav1dFilmGrainData`] is part of
-    /// [`Dav1dFrameHeader`], which is allocated with [`malloc`].
-    /// [`malloc`] happens to return 16-byte aligned pointers usually,
+    /// [`Dav1dFrameHeader`], which is allocated with `malloc`.
+    /// `malloc` happens to return 16-byte aligned pointers usually,
     /// but is not required to, so this is UB and will segfault if not aligned.
     ///
     /// Due to the [`Rav1dFilmGrainData`] to [`Dav1dFilmGrainData`]
@@ -1653,8 +1653,6 @@ pub struct Dav1dFilmGrainData {
     /// They indeed are in `dav1d`, but we must be careful,
     /// as [`Self::ar_coeff_shift`] being the last field would
     /// read 8 bytes out of bounds and be UB.
-    ///
-    /// [`malloc`]: crate::rav1d::libc::malloc
     pub ar_coeff_shift: u64,
     pub grain_scale_shift: c_int,
     pub uv_mult: [c_int; 2],

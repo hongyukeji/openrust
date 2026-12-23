@@ -129,15 +129,45 @@ fn clean_checkout_exports_rustdoc() {
     let root = fixture.tmp.path();
     fs::create_dir(root.join("src")).unwrap();
     fs::write(root.join("src/lib.rs"), "pub struct ApiExample;\n").unwrap();
+    fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
     fs::write(
         root.join("Cargo.toml"),
-        "[workspace]\n[package]\nname = \"api-example\"\nversion = \"1.0.0\"\nedition = \"2024\"\n",
+        "[workspace]\nmembers = [\"framework\", \"mysql\"]\nresolver = \"3\"\n\
+         [package]\nname = \"api-example\"\nversion = \"1.0.0\"\nedition = \"2024\"\n\
+         [[bin]]\nname = \"fixture-tool\"\npath = \"src/main.rs\"\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("framework/src")).unwrap();
+    fs::write(
+        root.join("framework/Cargo.toml"),
+        "[package]\nname = \"openrust-framework\"\nversion = \"1.0.0\"\nedition = \"2024\"\n\
+         [features]\noptional-api = []\n\
+         [dependencies]\nmysql_async = { path = \"../mysql\", default-features = false, features = [\"rustls-tls\"] }\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("framework/src/lib.rs"),
+        "#[cfg(feature = \"optional-api\")]\npub struct OptionalApi;\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("mysql/src")).unwrap();
+    fs::write(
+        root.join("mysql/Cargo.toml"),
+        "[package]\nname = \"mysql_async\"\nversion = \"1.0.0\"\nedition = \"2024\"\n\
+         [features]\ndefault = [\"native-tls-tls\"]\nnative-tls-tls = []\nrustls-tls = []\nnightly = []\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("mysql/src/lib.rs"),
+        "#[cfg(any(feature = \"native-tls-tls\", feature = \"nightly\"))]\n\
+         compile_error!(\"only the framework's driver selection may be documented\");\n\
+         #[cfg(feature = \"rustls-tls\")]\npub struct ClientIdentity;\n",
     )
     .unwrap();
     assert!(
         fixture
-            .command("cargo")
-            .args(["+1.99.0", "generate-lockfile", "--offline"])
+            .command("rustup")
+            .args(["run", "1.99.0", "cargo", "generate-lockfile", "--offline"])
             .status()
             .unwrap()
             .success()
@@ -150,8 +180,14 @@ fn clean_checkout_exports_rustdoc() {
         String::from_utf8_lossy(&output.stderr)
     );
     let exported = root.join("output");
-    let info = fs::read_to_string(exported.join("build-info.json")).unwrap();
-    assert!(info.contains(&revision) && info.contains("src/lib.rs"));
+    let info: serde_json::Value =
+        serde_json::from_slice(&fs::read(exported.join("build-info.json")).unwrap()).unwrap();
+    assert_eq!(info["revision"], revision);
+    assert!(info["source_sha256"]["src/lib.rs"].is_string());
+    assert_eq!(
+        info["feature_overrides"]["mysql_async"],
+        serde_json::json!(["rustls-tls"])
+    );
     assert!(
         fs::read_to_string(exported.join("index.html"))
             .unwrap()
@@ -162,4 +198,15 @@ fn clean_checkout_exports_rustdoc() {
             .join("api_example/struct.ApiExample.html")
             .is_file()
     );
+    assert!(
+        exported
+            .join("openrust_framework/struct.OptionalApi.html")
+            .is_file()
+    );
+    assert!(
+        exported
+            .join("mysql_async/struct.ClientIdentity.html")
+            .is_file()
+    );
+    assert!(!exported.join("fixture_tool/index.html").exists());
 }

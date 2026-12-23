@@ -16,9 +16,9 @@ Use Python 3.11 or newer, Rust 1.99.0, and a clean committed source snapshot. Fr
 python3 -B scripts/docs/build_api.py --output target/tmp/api/export --target-dir target/tmp/api/cargo-target
 ```
 
-For an exported source archive without Git metadata, add `--revision` with the full 40-character commit SHA of that archive. The command uses the lockfile, documents every workspace library with all features, and rejects broken or private intra-doc links. It clears the dedicated target’s Rustdoc pages before rebuilding so removed APIs cannot remain in the export, while retaining Cargo dependency artifacts. It does not overwrite an existing export. The root binary is not a library API.
+For an exported source archive without Git metadata, add `--revision` with the full 40-character commit SHA of that archive. The command uses the lockfile, builds Rustdoc for workspace `lib` targets with documentation enabled, and rejects broken or private intra-doc links. The workspace uses all features. The vendored MySQL driver uses the framework’s feature selection because its TLS backends are mutually exclusive. The command clears the dedicated target’s Rustdoc pages before rebuilding so removed APIs cannot remain in the export, while retaining Cargo dependency artifacts. It does not overwrite an existing export.
 
-The export targets the build host; `build-info.json` records its target triple. Platform-specific APIs follow that target’s conditional compilation. The script uses the host even if `CARGO_BUILD_TARGET` is set. All features expose optional APIs for reference; applications still enable the features they need in Cargo.toml. Dependency APIs link to external Rustdoc and are not bundled. The export contains local search, source pages, and `build-info.json` with the revision, Rust version, packages, lockfile hash, and source fingerprints.
+The export targets the build host. Platform-specific APIs follow that target’s conditional compilation. The script uses the host even if `CARGO_BUILD_TARGET` is set. Applications enable the features they need in Cargo.toml. External dependencies link to their own Rustdoc. The export includes local search, source pages, and `build-info.json` with the target triple, revision, Rust version, package list, feature overrides, lockfile hash, and source fingerprints.
 
 ## Include API pages in the site
 
