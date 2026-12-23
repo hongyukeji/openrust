@@ -9,7 +9,7 @@
 | 优先级与编号 | 任务 | 依赖 | 验收标准 | 当前状态 | 验收证据或入口 |
 |---|---|---|---|---|---|
 | P0-00 | 确认 REL-V01 范围 | 目标业务与部署要求 | 列明平台、默认与完整预设、实际 feature、驱动、外部服务和制品形态，标明排除项 | 默认及完整预设可执行，正式外部组合待确认 | [候选验收矩阵](#rel-v01-candidate-matrix) · [路线图](roadmap.md) |
-| P0-01 | 最低工具链预检 | P0-00 的候选组合 | Rust 1.99.0 用锁定依赖编译并运行对应测试，记录工具链与锁文件摘要 | 候选 `8e97ccf10` 的 Windows x64 完整预设编译与制品冒烟通过。WSL2 默认 Release 保留历史证据，轻量候选和目标平台继续复验 | [候选最低工具链](audits/rel-v01-msrv.md#rel-v01-8e97c-windows) |
+| P0-01 | 最低工具链预检 | P0-00 的候选组合 | Rust 1.99.0 用锁定依赖编译并运行对应测试，记录工具链与锁文件摘要 | 候选 `8e97ccf10` 的 Windows x64 两套预设编译与制品冒烟通过。WSL2 和 macOS 保留已有证据，其余目标平台继续复验 | [候选最低工具链](audits/rel-v01-msrv.md#rel-v01-8e97c-windows) |
 | P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | Windows x64 分段通过，WSL2 默认组合复验 26 项通过，完整预设和最终候选待复验 | [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | WSL2 已验两库主从提升、常驻 HTTP 会话及 Artisan 三路径，继续最终矩阵 | [数据库接续](#数据库与运行环境) · [驱动证据](audits/rel-v01-msrv.md) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
@@ -18,7 +18,7 @@
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | 候选 `8e97ccf10` 的 Windows x64 完整首装、故障恢复及原位重装通过。macOS 和 WSL2 保留历史结果，最终平台与适用升级路径继续验收 | [候选完整安装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | Windows x64 候选 `8e97ccf10` 已固定，锁定依赖图及格式通过。严格 Clippy 和平台整体回归按候选接续 | [候选账本](audits/rel-v01-msrv.md#rel-v01-8e97c-windows) · [历史回归](audits/project-validation-2026-11-23.md) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | WSL2 默认独立 Release 和 Docker Desktop amd64 默认镜像冒烟通过，原生主机与最终交付组合待验 | [最低工具链](audits/rel-v01-msrv.md) · [镜像验收](audits/08-04/docker.md) |
-| P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | 候选 `8e97ccf10` 的 x64 完整独立 ZIP 通过冒烟及许可复验。轻量候选、服务管理器、无工具链主机、ARM64 及最终组合待验 | [候选完整 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) · [平台记录](audits/extension-parity.md) |
+| P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | 候选 `8e97ccf10` 的 x64 两套独立 ZIP 均通过冒烟及许可复验，轻量预设另验三库和 ConPTY。服务管理器、无工具链主机、ARM64 及最终平台组合待验 | [候选轻量 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip) · [候选完整 ZIP](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) |
 | P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | 两份独立构建的三语文档拼装已验，`0445beef8` 普通站点双前缀各通过 7,332 条锚点检查。正式版快照、最终地址与剩余契约待验 | [最新导航验收](audits/laravel-rust-navigation.md#2026-12-22-main-docs) · [文档指南](guides/documentation.md) |
 | P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | 待前置验收及授权 | [许可记录](audits/extension-release-licenses.md) · [发布条件](#平台与发布条件) |
 
@@ -802,7 +802,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 ### 横向与发布联验
 
-- [ ] R7-10.01 同一候选版本在 SQLite、MySQL、PostgreSQL 及三平台跑空站、纯 API、完整安装、重装、独立制品和定制保护，核对版本锁和迁移账本。候选 `8e97ccf10` 的 Windows x64 完整首装、重装、定制保护及完整独立 ZIP 通过。轻量候选和其余平台继续按发布矩阵。[本机安装证据](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [完整预设制品](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
+- [ ] R7-10.01 同一候选版本在 SQLite、MySQL、PostgreSQL 及三平台跑空站、纯 API、完整安装、重装、独立制品和定制保护，核对版本锁和迁移账本。候选 `8e97ccf10` 的 Windows x64 完整首装、重装、定制保护及两套独立 ZIP 已通过，轻量制品覆盖三库。其余平台继续按发布矩阵。[本机安装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [完整制品](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) · [轻量制品](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip)
 - [ ] R7-10.02 待验。按 66 个页面和六组空站操作复验桌面、窄屏、键盘、暗色、多语言、跨进程撤权、异常、审计、性能及安全。此前现场验收未通过。 [同一候选的 macOS 66 页逐项账本](audits/admin-r7-pages.md)记录入口、操作、授权、拒绝与证据。实体设备和用户现场仍待验。 [六组空站](audits/admin.md#r7-site-workflows)和[跨浏览器及登录语言](audits/admin.md#r7-candidate-recheck)已复验。
 - [x] R7-10.03 本机联验通过。已有双作者、编辑、访客和多版主流程及 ADMIN-00 的 13 个用户故事。Windows 三库通过双端、公开聚合、停用与恢复复验。最终候选完整装配按 R7-10.01。[三库证据](audits/admin-r7-pages.md#r7-windows-module-consumers)
 
@@ -1715,9 +1715,10 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 
 - [x] **本机完整安装子项**。固定 `8e97ccf10`，Windows x64 的完整首装和原位重装通过，以安装后 44 个默认 feature 及根锁文件构建后续制品。[安装证据](audits/00-03/init-full.md#rel-v01-8e97c-windows-install)
 - [x] **本机完整预设制品子项**。同一候选的 Windows x64 独立 ZIP 通过实际解包、MySQL 迁移、Redis Worker、HTTP、缓存、目录搬迁、关停及许可核对。[制品与摘要](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
+- [x] **本机轻量预设制品子项**。同一候选的 Windows x64 独立 ZIP 通过 SQLite、MySQL、PostgreSQL 迁移、数据库 Worker 重启、HTTP、关停、ConPTY 安装取消及许可核对。[制品与摘要](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip)
 - [ ] **候选现场环境**。原生 Linux x86_64 需要隔离主机及非交互 Docker 权限。Windows 需要 ARM64 目标机、无 Rust 工具链的独立环境，以及已选定的服务托管方式和 SCM 权限。macOS 目标机、正式 TLS、真实服务与分发授权分别按平台和专项账本接续。
 - [ ] **REL-V01 最终交付快照与项目生产回归**。按 P0-08、P0-09 在原生 Linux 环境记录各组合的提交、依赖、工具链、制品、命令和结果。[历史回归](audits/project-validation-2026-11-23.md)仅覆盖当时 21 包、403 目标。
-- [ ] **最终 Windows 矩阵**。`803ba3d61` 的 Windows x64 默认测试 ZIP 已通过[解包运行和许可复查](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。P0-10 继续使用原生 NTFS 和对应架构工具链，覆盖最终候选的 x64 与 ARM64 真实终端、服务、Docker 后端。复用[旧平台记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
+- [ ] **最终 Windows 矩阵**。候选 `8e97ccf10` 的本机 x64 两套 ZIP、真实 HTTP、Worker 和轻量 ConPTY 已通过。P0-10 继续在独立无工具链主机与 ARM64 实机验收，补服务管理器和目标 Docker 后端。[本机轻量制品](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip) · [本机完整制品](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) · [旧平台记录](audits/todo-2026-12-16.md#旧工具链与平台背景)
 - [ ] **最终分发批准**：确定发布版本与目标硬件、复核实际交付物的依赖许可和升级说明，完成用户验收后，再按明确授权改版本、打 tag、推送、创建 Release 或部署。当前 `0.0.0` 仍为开发版本，本地验收不代表已发布。
 
 <a id="webhook-recovery-handoff"></a>

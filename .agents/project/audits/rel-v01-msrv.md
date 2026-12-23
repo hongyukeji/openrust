@@ -4,7 +4,7 @@
 
 ## 候选 8e97ccf10 的 Windows x64 核对
 
-原生 Windows x64 MSVC 在 `8e97ccf109618dffea9d497e25602836d0b75e40` 上以 Rust 1.99.0 和锁定依赖跑完完整安装及完整预设独立 Release。两套预设的根锁文件 SHA-256 均为 `55dc8f4d4458fcb3cc060c1f285272ca47b98d3735bcc62c65ab3711dc373ab7`。守卫 `rel-v01-8e97c` 执行 `cargo tree --locked --offline --target x86_64-pc-windows-msvc --edges normal,build --features standalone` 查看实际依赖图。轻量和完整预设分别有 471 和 871 个唯一节点，均有许可证声明。实际许可证随附和运行结果见[完整制品验收](extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)。
+原生 Windows x64 MSVC 在 `8e97ccf109618dffea9d497e25602836d0b75e40` 上以 Rust 1.99.0 和锁定依赖跑完完整安装及两套预设的独立 Release。两套预设的根锁文件 SHA-256 均为 `55dc8f4d4458fcb3cc060c1f285272ca47b98d3735bcc62c65ab3711dc373ab7`。守卫 `rel-v01-8e97c` 执行 `cargo tree --locked --offline --target x86_64-pc-windows-msvc --edges normal,build --features standalone` 查看实际依赖图。轻量和完整预设分别有 471 和 871 个唯一节点，均有许可证声明。实际许可证随附和运行结果见[轻量制品验收](extension-release-licenses.md#rel-v01-8e97c-windows-default-zip)及[完整制品验收](extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)。
 
 同一候选用稳定版 Rust 1.100.0 复核格式。Windows 命令长度限制返回 206 后，按锁定 Cargo 元数据及 Rust edition 分批运行 `rustfmt --check`，42 个成员的 876 个 edition／目标路径组合通过。独立验收包的 `cargo fmt --manifest-path tests/acceptance/Cargo.toml --check` 也通过。日志位于 `target/tmp/rel-v01-8e97c/` 的 `dependency-graph-*.log`、`fmt-root-batched.log` 和 `fmt-acceptance.log`。
 

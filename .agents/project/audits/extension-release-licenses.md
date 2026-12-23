@@ -6,12 +6,24 @@
 
 `8e97ccf10` 的安装后应用在原生 Windows x64 MSVC 使用 Rust 1.99.0，经守卫 `rel-v01-8e97c` 执行 `cargo build --locked --release --bin main --features standalone`。安装器生成的 44 个默认 feature 和根锁文件沿用实测结果。初次打包准备漏收 `bootstrap/providers.rs`，生成应用出现未注册 Provider 的编译警告，打包检查随即拒绝。随后用该组合的 Artisan 在隔离源码运行 `install:resources --extensions=full --no-interaction`，补齐唯一缺失的 Provider 注册文件。重编退出 0，复用依赖缓存。日志 `release-full-projection.log`、`release-repair-projection.log` 和 `release-full.log`。[完整安装证据](00-03/init-full.md#rel-v01-8e97c-windows-install)
 
-- `openrust-0.0.0-windows-x64-full.zip` 共 46 个条目，SHA-256 为 `9d617a5f40923f94a666b58aebd6fb25c7db431b494f5edc20fe88d515109db6`。程序 SHA-256 为 `9c9888a1192f2c720ab74d822bf240978dd653a5ef1785d6ec3ee23b9b5a3625`。随附构建清单记录 45 个应用 feature（含 `standalone`）、20 个应用迁移文件的摘要、工具链和输入锁文件。逐项核对归档原文，归档包含运行资源和环境样例。
+- `openrust-0.0.0-windows-x64-full.zip` 共 46 个条目，SHA-256 为 `9d617a5f40923f94a666b58aebd6fb25c7db431b494f5edc20fe88d515109db6`。程序 SHA-256 为 `9c9888a1192f2c720ab74d822bf240978dd653a5ef1785d6ec3ee23b9b5a3625`。随附构建清单记录 45 个应用 feature（含 `standalone`）、应用迁移目录的 20 份源码摘要（含 `mod.rs`）、工具链和输入锁文件。逐项核对归档原文，归档包含运行资源和环境样例。
 - 经 `tests/acceptance` 的 `webhook-licenses` Rust 验收程序核对依赖固定版本及校验和。用 `--zip`、Rust 工具链版权报告和两个 `--package` 参数复查 ZIP，根许可、Rust 版权报告及 Webhook 双包声明共 11 份均与原件逐字节一致。
 - 从 ZIP 解包后，在空工作目录和仅含 System32 的应用进程 PATH 下，连接隔离 MySQL 8.4.13 与 Redis 8.12.0。包发现、Passport 密钥、实际 MySQL／Redis 配置、Admin 和注册路由均通过。迁移账本 91 项，第二次迁移无待执行项且账本不变。确认任务在消费前未完成，再经独立 Redis Worker 消费并读到结果。
 - 制品从中文目录搬迁至含中文和空格的新路径，配置及路由缓存前后均通过真实 HTTP。首页、健康检查和静态资源返回 200，未知 API 的 GET 与 POST 返回 JSON 404。两次 Ctrl+C 关停均退出 0，搬迁后的路由与迁移账本保持一致。
 
 归档、摘要、构建清单和日志位于 `target/tmp/rel-v01-8e97c/`。无工具链的独立主机、Windows SCM、ARM64 和正式分发继续按目标矩阵验收。
+
+<a id="rel-v01-8e97c-windows-default-zip"></a>
+
+## REL-V01 候选的 Windows x64 轻量预设 ZIP
+
+同一候选 `8e97ccf10` 的根应用未启用可选扩展。使用原生 Windows x64 MSVC、Rust 1.99.0 和相同锁文件，经守卫 `rel-v01-8e97c` 执行 `cargo build --locked --release --bin main --features standalone`，602.84 秒退出 0。`openrust-0.0.0-windows-x64-default.zip` 共 16 个条目，SHA-256 为 `eb25a548e1e632ac76c151582254be766941b5054d9b2f2ec47e516878deecdb`，程序 SHA-256 为 `397dfb3f84bd4caaaa73141bde0a8e98881889131f55b60e341b6b47159c15db`。构建清单仅记录 `standalone`，附 3 个应用迁移及其 `mod.rs` 的摘要。Rust 许可验收工具复核根许可、第三方声明和 Rust 标准库版权报告，3 份均与原件逐字节一致。
+
+- `scripts/release_app_smoke.py --zip` 在空工作目录、仅含 System32 的应用进程 PATH 环境运行解包后的程序。SQLite 保留 3 条迁移记录，通过数据库缓存、文件缓存及独立数据库 Worker 重启。无效语言和未定义队列连接分别由 HTTP 进程和 Artisan 拒绝启动。目录搬迁、配置损坏恢复、维护模式开关、HTTP 和两次 Ctrl+C 关停通过。
+- 同一 ZIP 在隔离 MySQL 8.4.13 和 PostgreSQL 18.7 上分别验收。两库各执行 3 项适用迁移，重跑后账本一致且无待执行项。实际数据库 Worker 接收暂停及重启信号后正常关闭，随后新 Worker 在空队列上正常退出。配置和路由缓存通过，首页、健康检查及静态资源返回 200，未知 API 的 GET 与 POST 返回 JSON 404，两个进程均正常关停。
+- 从同一 ZIP 提取并校验程序，使用真实 Windows ConPTY 运行 `install:init --extensions=api`。密码输入未回显，连接失败后可取消，并保留原配置及路由状态。纯 API 正向消费继续引用已通过的 R7 场景。[R7 验收入口](admin-r7-pages.md#复跑和原始证据)
+
+归档、摘要及独立制品日志位于 `target/tmp/rel-v01-8e97c/`，ConPTY 日志位于其 `default-terminal/`。
 
 经守卫 `rel-v01-e8f3-archive-contents` 核对 `e8f3ca6ba` 的 Debian Bookworm amd64 独立归档。25 个条目均为普通文件或目录。三份许可、环境样例及三份运行资源与原件逐字节一致。程序具有可执行权限，构建清单中的提交、Rust 1.99.0、`standalone`、锁文件与程序摘要均匹配，归档摘要与 `SHA256SUMS` 一致。经守卫 `rel-v01-e8f3-archive-abi` 核对 ELF 使用 `/lib64/ld-linux-x86-64.so.2`，直接依赖 `libpcre2-8.so.0`、`libgcc_s.so.1`、`libm.so.6`、`libc.so.6` 及加载器，引用的最高 glibc 符号版本为 `GLIBC_2.34`。实际运行证据见[最低工具链账本](rel-v01-msrv.md)，核对日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/`。
 
