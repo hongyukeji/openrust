@@ -285,8 +285,9 @@ impl Container {
             if registry.binding_is_bound(self, key)
                 || registry.binding_attribute_misses.contains(key)
                 || (!parameterized
-                    && ((registry.instances.contains_key(key)
-                        && registry.root_instance_visible(self, key))
+                    && (registry.overrides.contains_key(key)
+                        || (registry.instances.contains_key(key)
+                            && registry.root_instance_visible(self, key))
                         || scope::lookup(self, key).is_some()))
                 || consumer.is_some_and(|consumer| {
                     registry.contextual_binding(self, consumer, key).is_some()

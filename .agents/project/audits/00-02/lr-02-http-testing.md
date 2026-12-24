@@ -894,6 +894,8 @@ Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入
 
 补丁与日志位于 `target/tmp/rel-v01-wsl/lr02-service-swap-current/`。补丁 `service-swap.patch` 的 SHA-256 为 `a17d167228743d62cded5f7fb9fbd2e257def6b66b4bbeb7465669e7470a3db5`，已通过影响文件格式检查和 `git apply --check --whitespace=error`。本机当前可运行 Windows 与 WSL2，macOS 本机复验及候选合入待完成。
 
+2026-12-25 在 `4f307f7a6` 主线重新接续。旧补丁在当前工作区不可见，按固定 v0.3.0 的签名实现 `Application::swap(T) -> Arc<T>` 与 `swap_as(Arc<T>) -> &Self`。启动前安装的替身按应用和类型键解析，Provider 同名注册时仍可取得替身，清除根实例后可重新使用普通绑定。Windows x64 和 Rust 1.99.0 使用守卫在隔离快照运行 `testing_service_swap`，两项通过，覆盖 Provider 注册及启动、HTTP 调用、跨应用隔离和延迟 Provider 的失败路径。旧候选的 WSL2 证据对应原快照，跨平台、Artisan 及启动后测试替换的全量组合归集中验收。[固定应用替换 API](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing.rs#L190-L214) · [固定容器消费者](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/container.rs#L453-L520)
+
 ### 应用时钟与 UTC 日历位移候选
 
 固定 Laravel Rust 的根 `now()` 在应用作用域读取 UTC 时间。`Application::travel` 按 UTC 进行 Jiff 日历运算，`travel_to` 接收时间戳或带时区的瞬间；`freeze_time`、`freeze_second` 和 `travel_back` 同步更新当前应用。固定实现允许 Unix 纪元起至无符号纳秒上限减一的瞬间，UTC 月末按有效日期收束。OpenRust 候选复用既有 `TestClock`，在构造时供应用、`TestApp` 与 `DateFactory` 共享。已有 `Wormhole` 和局部回调继续按配置时区与原有范围工作。`now()` 与签名校验使用应用时钟；Cookie 会话和密码确认共用现有应用时间读取。 [固定时钟](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/clock.rs) · [固定时间消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/time.rs)

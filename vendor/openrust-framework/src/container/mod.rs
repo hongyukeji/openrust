@@ -122,6 +122,7 @@ struct Registry {
     aliases: HashMap<ServiceKey, ServiceKey>,
     abstract_aliases: HashMap<ServiceKey, Vec<ServiceKey>>,
     instances: HashMap<ServiceKey, RegisteredBinding>,
+    overrides: HashMap<ServiceKey, RegisteredBinding>,
     resolved: HashSet<ServiceKey>,
     scoped: HashSet<ServiceKey>,
     contextual: HashMap<ServiceKey, HashMap<ServiceKey, RegisteredBinding>>,
@@ -247,6 +248,7 @@ impl Registry {
         });
         self.resolved.contains(key)
             || cached
+            || self.overrides.contains_key(key)
             || scope::lookup(container, key).is_some()
             || (self.instances.contains_key(key) && self.root_instance_visible(container, key))
     }
@@ -264,7 +266,7 @@ impl Registry {
         let mut seen = HashSet::new();
         let mut path = Vec::new();
         while let Some(next) = self.aliases.get(&current) {
-            if blocked(&current) {
+            if blocked(&current) || self.overrides.contains_key(&current) {
                 break;
             }
             path.push(current.clone());
@@ -367,8 +369,9 @@ impl Container {
                 .get_alias(ServiceKey::typed::<T>(), |_| false)
                 .ok()?;
             registry
-                .instances
+                .overrides
                 .get(&key)
+                .or_else(|| registry.instances.get(&key))
                 .or_else(|| registry.bindings.get(&key))?
                 .clone()
         };
@@ -404,6 +407,25 @@ impl Container {
         instance: Arc<T>,
     ) -> Result<(), BindingResolutionError> {
         self.insert(key, Self::provided(instance))
+    }
+
+    pub(crate) fn swap_instance<T: ?Sized + Send + Sync + 'static>(
+        &self,
+        instance: Arc<T>,
+    ) -> Result<(), BindingResolutionError> {
+        let key = ServiceKey::typed::<T>();
+        let entry = Self::entry(Self::provided(instance.clone()));
+        let (previous, callbacks) = {
+            let mut registry = self.registry.write().expect("container lock poisoned");
+            let callbacks = registry
+                .rebound_callbacks
+                .get(&key)
+                .cloned()
+                .unwrap_or_default();
+            (registry.overrides.insert(key.clone(), entry), callbacks)
+        };
+        drop(previous);
+        self.dispatch_rebound_value(key, instance, callbacks)
     }
 
     fn provided<T: ?Sized>(value: Arc<T>) -> Binding<T> {
@@ -513,7 +535,7 @@ impl Container {
             } else {
                 registry.resolved_raw(self, &key)
             };
-            let callbacks = if notify {
+            let callbacks = if notify && !registry.overrides.contains_key(&key) {
                 registry
                     .rebound_callbacks
                     .get(&key)
@@ -574,6 +596,7 @@ impl Container {
         let rejected = {
             let mut registry = self.registry.write().expect("container lock poisoned");
             if registry.binding_is_bound(self, &key)
+                || registry.overrides.contains_key(&key)
                 || (registry.instances.contains_key(&key)
                     && registry.root_instance_visible(self, &key))
                 || (!scope::alias_removed(self, &key) && registry.aliases.contains_key(&key))
@@ -648,6 +671,7 @@ impl Container {
             let mut registry = self.registry.write().expect("container lock poisoned");
             if conditional
                 && (registry.binding_is_bound(self, &key)
+                    || registry.overrides.contains_key(&key)
                     || (registry.instances.contains_key(&key)
                         && registry.root_instance_visible(self, &key))
                     || (!scope::alias_removed(self, &key) && registry.aliases.contains_key(&key))
@@ -660,7 +684,7 @@ impl Container {
                 (Some(entry), None)
             } else {
                 applied = true;
-                if registry.resolved_raw(self, &key) {
+                if registry.resolved_raw(self, &key) && !registry.overrides.contains_key(&key) {
                     callbacks = registry
                         .rebound_callbacks
                         .get(&key)
@@ -878,13 +902,10 @@ impl container::Container for Container {
 
     fn is_alias(&self, name: impl Into<ServiceKey>) -> bool {
         let key = name.into();
+        let registry = self.registry.read().expect("container lock poisoned");
         !scope::alias_removed(self, &key)
-            && self
-                .registry
-                .read()
-                .expect("container lock poisoned")
-                .aliases
-                .contains_key(&key)
+            && !registry.overrides.contains_key(&key)
+            && registry.aliases.contains_key(&key)
     }
 
     fn get_alias(&self, name: impl Into<ServiceKey>) -> Result<ServiceKey, BindingResolutionError> {
@@ -901,6 +922,7 @@ impl container::Container for Container {
         }
         let registry = self.registry.read().expect("container lock poisoned");
         let bound = registry.binding_is_bound(self, &id)
+            || registry.overrides.contains_key(&id)
             || (registry.instances.contains_key(&id) && registry.root_instance_visible(self, &id))
             || (!scope::alias_removed(self, &id) && registry.aliases.contains_key(&id));
         drop(registry);
@@ -917,7 +939,8 @@ impl container::Container for Container {
             return true;
         }
         let registry = self.registry.read().expect("container lock poisoned");
-        (registry.instances.contains_key(&id) && registry.root_instance_visible(self, &id))
+        registry.overrides.contains_key(&id)
+            || (registry.instances.contains_key(&id) && registry.root_instance_visible(self, &id))
             || (registry.classes.contains_key(&id) && registry.lifetimes.contains_key(&id))
             || registry
                 .bindings
@@ -952,7 +975,7 @@ impl container::Container for Container {
                     .fresh_recipe()
                     .map(|fresh| std::mem::replace(binding, fresh))
             });
-            (instance, cached)
+            (registry.overrides.remove(&key), instance, cached)
         };
         drop(previous);
     }
@@ -971,7 +994,7 @@ impl container::Container for Container {
                         .map(|fresh| std::mem::replace(binding, fresh))
                 })
                 .collect::<Vec<_>>();
-            (instances, cached)
+            (std::mem::take(&mut registry.overrides), instances, cached)
         };
         drop(previous);
     }
@@ -1612,6 +1635,9 @@ impl Container {
             return false;
         }
         let registry = self.registry.read().expect("container lock poisoned");
+        if let Some(replacement) = registry.overrides.get(key) {
+            return replacement.matches_value(entry);
+        }
         let local = scope::lookup(self, key);
         let cached = scope::cached_entry(self, key, entry);
         let root = if registry.root_instance_visible(self, key) {
@@ -1692,6 +1718,9 @@ impl Container {
             } else {
                 registry.get_alias(id, |key| scope::alias_removed(self, key))?
             };
+            if !parameterized && let Some(entry) = registry.overrides.get(&key) {
+                return Ok((key, entry.clone(), false));
+            }
             let scoped = registry.is_scoped(&key);
             let provided = if parameterized {
                 None

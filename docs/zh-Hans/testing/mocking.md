@@ -2,7 +2,9 @@
 
 ## 替换容器实例 {#mocking-objects}
 
-向 `TestApp::instance` 传入 `Arc<T>` 替换具体服务，或传入 `Arc<dyn Trait>` 替换服务契约。该方法在测试应用完成启动后替换绑定。发送需要使用替身的请求或执行相应命令之前，先安装替身。已经用原实例构造的服务会继续持有该实例。如果 Provider 的 `boot` 方法需要替身，请通过测试应用构建器的 `with_services` 回调注册。其他测试应用各自保留自己的绑定。
+向 `TestApp::instance` 传入 `Arc<T>` 替换具体服务，或传入 `Arc<dyn Trait>` 替换服务契约。该方法在测试应用完成启动后替换绑定。发送需要使用替身的请求或执行相应命令之前，先安装替身。
+
+如果 Provider 的注册或启动过程需要替身，请在第一次请求或命令之前调用 `app.app().swap(value)` 或 `app.app().swap_as(service)`。`swap` 接收具体值并返回共享的 `Arc<T>`。`swap_as` 接收已有的 `Arc<T>` 或 `Arc<dyn Trait>`。替身仅作用于当前应用。已用原实例构造的服务会继续持有该实例。
 
 ```rust
 use std::sync::Arc;

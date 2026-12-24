@@ -1,7 +1,7 @@
 //! Awaitable deferred loading; no executor blocking or background readiness shortcuts.
 use std::{future::Future, pin::Pin};
 
-use super::{Container, ServiceKey, scope};
+use super::{Container, ServiceKey, parameters, scope};
 use crate::contracts::container::{BindingResolutionError, Container as _};
 
 pub(crate) type LoadFuture<'a> =
@@ -32,18 +32,17 @@ impl Container {
             return Ok(None);
         };
         let key = self.get_alias(key.clone())?;
-        Ok(loader.in_flight(&key).then_some(key))
+        Ok((!self.has_service_override(&key) && loader.in_flight(&key)).then_some(key))
     }
 
     pub(crate) fn check_provisional_cache(
         &self,
         key: &ServiceKey,
     ) -> Result<(), BindingResolutionError> {
-        if self
-            .deferred
-            .get()
-            .is_some_and(|loader| loader.needs_loading(key, self.explicit_instance(key)))
-        {
+        if self.deferred.get().is_some_and(|loader| {
+            !self.has_service_override(key)
+                && loader.needs_loading(key, self.explicit_instance(key))
+        }) {
             return Err(BindingResolutionError::DeferredServiceRequiresAsync {
                 service: key.clone(),
             });
@@ -59,6 +58,17 @@ impl Container {
         registry.instances.contains_key(key) && registry.root_instance_visible(self, key)
     }
 
+    fn has_service_override(&self, key: &ServiceKey) -> bool {
+        if !parameters::current(self).is_empty() {
+            return false;
+        }
+        self.registry
+            .read()
+            .expect("container lock poisoned")
+            .overrides
+            .contains_key(key)
+    }
+
     pub(super) fn require_sync(
         &self,
         key: ServiceKey,
@@ -67,7 +77,9 @@ impl Container {
             return Ok(key);
         };
         let key = self.get_alias(key)?;
-        if loader.needs_loading(&key, self.explicit_instance(&key)) {
+        if !self.has_service_override(&key)
+            && loader.needs_loading(&key, self.explicit_instance(&key))
+        {
             return Err(BindingResolutionError::DeferredServiceRequiresAsync { service: key });
         }
         Ok(key)
@@ -81,7 +93,9 @@ impl Container {
             return Ok(key);
         };
         let key = self.get_alias(key)?;
-        if loader.needs_loading(&key, self.explicit_instance(&key)) {
+        if !self.has_service_override(&key)
+            && loader.needs_loading(&key, self.explicit_instance(&key))
+        {
             loader.load(&key).await?;
         }
         Ok(key)

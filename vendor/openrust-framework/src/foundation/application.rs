@@ -1085,6 +1085,30 @@ impl Application {
         Self { shared }
     }
 
+    /// 为当前应用安装类型化替身。可在启动前调用。
+    ///
+    /// # Panics
+    ///
+    /// 绑定替换回调失败时 panic。
+    pub fn swap<T: Send + Sync + 'static>(&self, service: T) -> Arc<T> {
+        let service = Arc::new(service);
+        self.swap_as(service.clone());
+        service
+    }
+
+    /// 用共享实例替换当前应用的具体类型或 trait 服务。
+    ///
+    /// # Panics
+    ///
+    /// 绑定替换回调失败时 panic。
+    pub fn swap_as<T: ?Sized + Send + Sync + 'static>(&self, service: Arc<T>) -> &Self {
+        self.shared
+            .container
+            .swap_instance(service)
+            .unwrap_or_else(|error| panic!("服务替换失败：{error}"));
+        self
+    }
+
     /// Resolve a service, awaiting deferred provider boot when the application is ready.
     pub async fn make<T: ?Sized + Send + Sync + 'static>(
         &self,

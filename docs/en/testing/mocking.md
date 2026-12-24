@@ -2,7 +2,9 @@
 
 ## Replacing a container instance {#mocking-objects}
 
-Use `TestApp::instance` with an `Arc<T>` for a concrete service or an `Arc<dyn Trait>` for a service contract. The fixture finishes booting before this method replaces the binding. Install the substitute before sending the requests or running the commands that should use it. A service already constructed with the original instance keeps that instance. If a provider needs the substitute in its `boot` method, register it with the test application builder's `with_services` callback. Other fixtures retain their own bindings.
+Use `TestApp::instance` with an `Arc<T>` for a concrete service or an `Arc<dyn Trait>` for a service contract. The fixture finishes booting before this method replaces the binding. Install the substitute before sending the requests or running the commands that should use it.
+
+To make a substitute available during provider registration and boot, call `app.app().swap(value)` or `app.app().swap_as(service)` before the first request or command. `swap` accepts a concrete value and returns its shared `Arc<T>`. Use `swap_as` to supply an existing `Arc<T>` or `Arc<dyn Trait>`. The substitute is scoped to this application. Services already constructed with the original instance keep it.
 
 ```rust
 use std::sync::Arc;
