@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-25 REL-V01／P0-12 完成收件人下载演练。六组制品与许可匹配，四套应用可从本机入口取得 8 份不同的 MPL 对应源码并校验摘要。两套 Linux 镜像的 106 个二进制包映射到 75 个精确 Debian 源版本，241 个源码文件从模拟入口全部下载并验 SHA-256。三项上游归属及正式渠道的许可证与源码取件继续挂账。[下载与 Debian 源码证据](audits/rel-v01-distribution.md#rel-v01-p0-12-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 2026-12-25 REL-V01／P0-12 本机许可随附验收通过。补齐 `simd_helpers 0.1.0` 的维护者原文及嵌入的 `rav1d` 许可，为六份制品分别制作随附包，实测四套应用的 MPL 源码离线取件并复算制品和随附包摘要。三项双许可依赖的归属、正式渠道的取件及许可入口、实机和正式分发批准继续挂账。[本机随附与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 
 2026-12-24 REL-V01／P0-12 已通过六份候选制品及摘要复核、Windows SQLite 和 Compose PostgreSQL 的升级与恢复演练，并完成四套 Cargo 图、Debian 运行包和文档依赖的本机许可核查。[候选与校验和](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback) · [许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses)

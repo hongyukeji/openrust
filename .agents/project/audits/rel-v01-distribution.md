@@ -88,6 +88,20 @@
 
 文件存于 `target/tmp/rel-v01-p012-attachment/staged/`。外层 `SHA256SUMS` 共 12 项，含六份随附包、四份原 ZIP、`distribution-manifest.json` 和 `OCI-DIGESTS`。两套 OCI 镜像重新导出并复算 23 份唯一描述符。四份原 ZIP 和两套原镜像摘要均与[固定候选](#rel-v01-p0-12-artifacts)一致。独立验收按收件人说明操作，用系统 `tar.exe` 完成 24 次解包，核对 8 份不同源码的摘要和包版本。守卫工作流 `rel-v01-p012-attachment` 的 `upstream.log`、`artifacts.log`、`assembly.log` 和 `final.log` 在 `staged/` 的上一级。
 
+<a id="rel-v01-p0-12-download"></a>
+
+## Debian 对应源码与收件人下载演练
+
+2026-12-25 同步至 `30d0b9ac22dbf1d09f2cf4351152df1ffe102afd`。复用已验的四份 ZIP、两套 Linux 镜像和六份许可随附包。两套 Linux 镜像的随附清单各记录相同的 106 个运行时二进制包，按源码包名和源版本去重后有 75 项。查询使用完整 Debian 源版本，包含 epoch 和安全更新后缀。
+
+- 用 Debian Snapshot 的精确版本接口定位每个 `.dsc` 和组成文件。从 Debian 官方镜像实下载全部 241 个文件，共 301,225,770 字节。核对 `.dsc` 的 `Source`、`Version` 和 Snapshot 对象摘要，再按其 `Checksums-Sha256` 复算每个组成文件的大小和 SHA-256。另取 `apt`、`curl`、`libcap2`、`pcre2` 的 Snapshot 对象作交叉校验，四份 `.dsc` 与官方镜像字节一致。文件清单保留来源和可单独下载的对象地址。核验范围是固定版本、文件完整性及官方档案来源，未逐个验证打包者的 OpenPGP 签名。[精确版本和校验清单](rel-v01-debian-sources.tsv) · [Debian Snapshot](https://snapshot.debian.org/) · [Debian 源码控制文件](https://www.debian.org/doc/debian-policy/ch-controlfields.html#debian-source-control-files-dsc)
+- 下载入口仅监听 `127.0.0.1`。独立 `curl.exe` 客户端从入口找到制品、相配的许可包、SHA-256 清单和 Debian 对应源码页。从空目录实际下载四份原 ZIP、两份本地 OCI 导出及六份许可包，校验外层 14 项摘要、许可归档内的全部摘要和实际制品标识。下载的两份 OCI 导出另核对固定镜像索引及其描述符链。挂错预设的许可包被拒绝，不存在的文件返回 HTTP 404。
+- 四套应用通过下载页找到许可包中的 `MPL-SOURCE.txt`，从收件端实际取得并核对 24 份归档引用、8 份不同的对应源码及其包版本。Debian 源码页列出全部 75 项，收件人逐个下载 241 个文件并重新核对 `.dsc` 与组成文件。WSL Ubuntu 24.04 的 `dpkg-source -x` 实际展开 `apt`、`coreutils`、`curl`、`libcap2`、`pcre2` 五项，并核对 `debian/changelog` 中的完整源版本。
+
+演练采用同一交付渠道提供匹配源码的方案。分发责任人应在镜像的固定摘要入口旁直接提供随附许可和源码入口。保留每个适用的 Debian 源版本的原始 `.dsc` 与全部组成文件，由分发方在交付下载位置提供相应副本，并按受适用许可约束的分发方式维护取件条件。Debian 镜像和 Snapshot 用于获取原件和追溯版本。收件人将同一源版本的 `.dsc` 和组成文件下载到同一目录，校验后可运行 `dpkg-source -x libcap2_2.66-4+deb12u3.dsc` 等对应命令。MPL 通过同页的许可 ZIP 提供对应源文件和取件说明。目标渠道选定后，使用与收件人相同的访问权限重跑取件并核对最终摘要。[Debian 分发说明](https://www.debian.org/CD/vendors/legal) · [GPLv2 第 3 节](https://www.debian.org/legal/licenses/gpl2) · [MPL 2.0 第 3.2 节](https://www.mozilla.org/en-US/MPL/2.0/#responsibilities)
+
+本机证据位于 `target/tmp/rel-v01-p012-attachment/download-rehearsal/`，含 `debian-source.json`、`downloads.json`、`SHA256SUMS`、`receipt.json`、下载页、源码缓存和日志。下载端副本及临时 OCI 导出由构建守卫回收，HTTP 夹具已退出。复跑使用现有候选和守卫工作流 `rel-v01-p012-attachment`，依次运行本机目录的 `fetch_debian.py` 和 `verify-download.py`。
+
 <a id="rel-v01-p0-12-approval"></a>
 
 ## 目标环境与正式分发批准
@@ -97,7 +111,7 @@
 | 原生平台及服务托管 | 提供 Linux x86_64 隔离实机及非交互 Docker 权限。Windows 需 ARM64 实机、独立无 Rust/MSVC 主机及授权的系统级 SCM 和服务账号。Hyper-V Linux、Windows 容器、macOS 实机及签名公证按选入的交付范围执行。 |
 | 外部部署、文档及真实服务 | 确认生产域名、TLS 和目标部署权限。选定独立 `0.x` 文档来源及托管前缀，复验实际站点。供应商账号和正式服务仅按获准的首发范围验收。 |
 | 三项上游归属确认 | 发布责任人确认 `eventsource-stream`、`kbkdf`、`serde-save` 的适用许可分支及原始版权、适用声明，或批准替换并复验。轻量预设只涉及 `serde-save`。 |
-| 实际交付渠道的许可和对应源码 | 发布责任人确认正式制品的清单配对，验证收件人可获取 MPL 对应源码和许可。Linux 核对 Debian 对应源码提供方式，站点核对最终公开资源及声明入口，再在选定渠道复算下载的实际摘要。 |
+| 实际交付渠道的许可和对应源码 | 本机下载、MPL 取件和 Debian 对应源码镜像方案已验。发布责任人确认正式渠道的制品配对、源码托管及取件条件，核对站点最终公开资源及声明入口，在正式地址按收件人权限复验并复算下载摘要。[本机下载演练](#rel-v01-p0-12-download) |
 | 正式分发批准 | 发布责任人确认版本、渠道、目标硬件及用户验收，取得明确分发授权后进入正式发布流程。 |
 
 [P0-09 原生环境与权限](08-04/docker.md#rel-v01-p0-09-linux-full) · [P0-10 实机与外部条件](rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external) · [候选发布矩阵](../todo.md#rel-v01-candidate-matrix)
