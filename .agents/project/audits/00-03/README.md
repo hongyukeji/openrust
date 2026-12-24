@@ -4,7 +4,11 @@
 
 2026-12-17 macOS 默认应用 `artisan list --format=json` 共 222 项，全部标记为已实现。根 `--test feature artisan_lists_supported` 与 `--test migrations artisan_db_selects` 验证帮助、PostgreSQL 直连与池端点、角色选择、口令不出现在参数中、客户端退出码 17、缺少客户端和 SQLite 文件不存在。工作区格式、严格 Clippy 和三语内容检查通过。
 
-通过标准输入向实际客户端发送查询，SQLite 文件读取和错误退出码 1、PostgreSQL 18.7、MariaDB 11.8.10 与 MySQL 8.4.13 通过。后三库使用项目隔离数据库脚本。宿主机 `mysql` 为 MariaDB 兼容程序，拒绝 MySQL 的 TLS 参数。复测使用 MySQL 容器内的原生客户端，转发时校验映射端口并改为容器内 3306，密码经环境传入。未测原生 Windows。SQL Server 目前返回不支持该客户端的错误。
+通过标准输入向实际客户端发送查询，SQLite 文件读取和错误退出码 1、PostgreSQL 18.7、MariaDB 11.8.10 与 MySQL 8.4.13 通过。后三库使用项目隔离数据库脚本。宿主机 `mysql` 为 MariaDB 兼容程序，拒绝 MySQL 的 TLS 参数。复测使用 MySQL 容器内的原生客户端，转发时校验映射端口并改为容器内 3306，密码经环境传入。该批未测原生 Windows 或 SQL Server。
+
+<a id="sqlsrv-client"></a>
+
+2026-12-25 开发基准 `4f307f7a6`。Laravel Rust v0.3.0 未定义 SQL Server 客户端，沿用固定 Laravel PHP 的 `db sqlsrv` 与 `sqlcmd` 入口。本地命令通过连接角色解析实际端点，启动 Go 版 `sqlcmd`，通过子进程环境传递密码并强制加密与证书校验。自定义 `ssl_ca` 及缺少 SQL 登录用户名时提前拒绝启动。Windows x64、Rust 1.99.0 经守卫运行 `cargo test --locked --offline -p openrust-framework --lib sql_server_client_command`，两项通过，覆盖默认写端点、IPv6 读端点、密码传递及拒绝分支。正式验收使用隔离 SQL Server 核对登录、输入输出、错误与平台行为。[固定 Rust 数据库文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/database.md) · [固定 PHP DbCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/DbCommand.php) · [sqlcmd 参数](https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility)
 
 ## 配置发布
 

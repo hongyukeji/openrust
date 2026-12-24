@@ -13,6 +13,7 @@ use super::super::{
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
+    sql_server,
     test_mysql::{MySqlTestConnectOptions, MySqlTestOwner},
     test_owners::ServerTestOwner,
     test_postgres::PostgresTestOwner,
@@ -591,23 +592,31 @@ fn sql_server(
         .filter(|port| *port > 0)
         .ok_or_else(|| invalid("port"))?;
     let database = options.string("database", "master")?;
+    let host = options.string("host", "localhost")?;
+    let username = options.string("username", "sa")?;
+    let password = options.string("password", "")?;
+    let ca = options.string("ssl_ca", "")?;
     let mut config = tiberius::Config::new();
-    config.host(options.string("host", "localhost")?);
+    config.host(host);
     config.port(port);
     config.database(database);
-    config.authentication(tiberius::AuthMethod::sql_server(
-        options.string("username", "sa")?,
-        options.string("password", "")?,
-    ));
+    config.authentication(tiberius::AuthMethod::sql_server(username, password));
     config.encryption(tiberius::EncryptionLevel::Required);
-    let ca = options.string("ssl_ca", "")?;
     if !ca.is_empty() {
         config.trust_cert_ca(root.join(ca).to_str().ok_or_else(|| invalid("ssl_ca"))?);
     }
+    let client_target = sql_server::ClientTarget {
+        host: host.into(),
+        port,
+        database: database.into(),
+        username: username.into(),
+        password: password.into(),
+        uses_private_ca: !ca.is_empty(),
+    };
     crate::tls::install_crypto_provider();
     Ok((
         database.into(),
-        Pool::SqlServer(super::super::sql_server::Pool::new(config, max, timeout)),
+        Pool::SqlServer(sql_server::Pool::new(config, client_target, max, timeout)),
     ))
 }
 impl Options {

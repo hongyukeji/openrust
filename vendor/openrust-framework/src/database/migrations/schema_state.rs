@@ -69,6 +69,9 @@ pub(in crate::database) async fn client_command(
         command.arg(&options.filename);
         return Ok(command);
     }
+    if let Pool::SqlServer(pool) = &endpoint.pool {
+        return pool.client_command();
+    }
     let credentials =
         endpoint
             .schema_credentials
@@ -395,4 +398,78 @@ fn remove_auto_increment(source: &mut File, output: &mut File) -> DatabaseResult
         writeln!(output, "{text}").map_err(DatabaseError::SchemaIo)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod client_command_tests {
+    use super::*;
+    use crate::database::{connectors::ConnectionFactory, events::QueryRole};
+    use serde_json::json;
+    use std::ffi::OsStr;
+
+    #[tokio::test]
+    async fn sql_server_client_command_uses_the_selected_endpoint() {
+        let config = json!({
+            "driver": "sqlsrv",
+            "database": "reporting",
+            "username": "reader",
+            "password": "fixture-secret",
+            "write": {"host": "writer.example", "port": 1434},
+            "read": {"host": "::1", "port": 1533, "username": "replica"}
+        });
+        let factory = ConnectionFactory;
+        for (role, server, username) in [
+            (None, "tcp:writer.example,1434", "reader"),
+            (Some(QueryRole::Read), "tcp:[::1],1533", "replica"),
+        ] {
+            let config = config.clone();
+            let connection = factory
+                .make_for_role("reports", Path::new("."), role, None, None, move || {
+                    Ok(config.clone())
+                })
+                .unwrap();
+            let command = client_command(&connection).await.unwrap();
+            let command = command.as_std();
+            assert_eq!(command.get_program(), "sqlcmd");
+            assert_eq!(
+                command.get_args().collect::<Vec<_>>(),
+                [
+                    "-S",
+                    server,
+                    "-d",
+                    "reporting",
+                    "-U",
+                    username,
+                    "--encrypt-connection=true",
+                ]
+                .map(OsStr::new)
+            );
+            assert_eq!(
+                command.get_envs().collect::<Vec<_>>(),
+                [
+                    (OsStr::new("OSQLPASSWORD"), None),
+                    (
+                        OsStr::new("SQLCMDPASSWORD"),
+                        Some(OsStr::new("fixture-secret")),
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn sql_server_client_command_rejects_unrepresentable_trust_and_authentication() {
+        let factory = ConnectionFactory;
+        for (config, expected) in [
+            (
+                json!({"driver": "sqlsrv", "ssl_ca": "certs/private-ca.pem"}),
+                "ssl_ca",
+            ),
+            (json!({"driver": "sqlsrv", "username": ""}), "用户名"),
+        ] {
+            let connection = factory.make("sqlsrv", config, Path::new(".")).unwrap();
+            let error = client_command(&connection).await.unwrap_err();
+            assert!(error.to_string().contains(expected));
+        }
+    }
 }

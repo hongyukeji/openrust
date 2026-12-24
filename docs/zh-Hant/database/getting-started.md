@@ -125,7 +125,9 @@ PostgreSQL、MySQL、MariaDB 和檔案型 SQLite 可在具名連線或連線 URL
 
 ## 查看資料庫結構 {#inspecting-the-database}
 
-執行 `./artisan db` 開啟預設連線的命令列用戶端，或用 `./artisan db pgsql` 指定連線。請將對應的 `sqlite3`、`mysql`、`mariadb` 或 `psql` 放入 `PATH`。SQLite 需要已有的資料庫檔案。PostgreSQL 設定直連時預設使用直連，`--pooled` 選擇連線池端點。`--read` 和 `--write` 分別選擇讀取、寫入連線，不能同時使用。用戶端結束代碼會傳回呼叫端。
+執行 `./artisan db` 開啟預設連線的命令列用戶端，或用 `./artisan db pgsql` 指定連線。請將對應的 `sqlite3`、`mysql`、`mariadb`、`psql` 或 Go 版 `sqlcmd` 放入 `PATH`。SQLite 需要已有的資料庫檔案。PostgreSQL 設定直連時預設使用直連，`--pooled` 選擇連線池端點。`--read` 和 `--write` 分別選擇讀取、寫入連線，不能同時使用。用戶端結束代碼會傳回呼叫端。
+
+SQL Server 連線設定資料庫登入憑證後可執行 `./artisan db sqlsrv`。Artisan 透過子程序環境傳遞密碼。用戶端要求加密連線，並使用系統信任存放區。連線設定了自訂 `ssl_ca` 時，Artisan 會拒絕啟動用戶端。需要使用私有 CA 時，請設定系統信任存放區並省略該連線的 `ssl_ca` 設定。[安裝 sqlcmd](https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-download-install)
 
 用 `db:show` 列出資料表與檢視表，用 `db:table` 查看資料表的欄位、索引和外部索引鍵。兩者預設使用應用程式的資料庫連線，可傳入 `--database` 選擇已設定的具名連線。
 

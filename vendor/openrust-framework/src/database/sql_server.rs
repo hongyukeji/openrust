@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    net::Ipv6Addr,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -8,6 +9,7 @@ use futures_util::{Stream, TryStreamExt as _};
 use tiberius::{Client, ColumnData, Config, FromSql as _, Query, error::Error};
 use tokio::{
     net::TcpStream,
+    process::Command,
     sync::{OwnedRwLockReadGuard, OwnedSemaphorePermit, RwLock, Semaphore},
 };
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt as _};
@@ -21,21 +23,71 @@ pub(super) struct Pool(Arc<PoolState>);
 
 struct PoolState {
     config: Config,
+    client_target: ClientTarget,
     permits: Arc<Semaphore>,
     leases: Arc<RwLock<()>>,
     idle: Mutex<Vec<TdsClient>>,
     timeout: Duration,
 }
 
+pub(super) struct ClientTarget {
+    pub(super) host: String,
+    pub(super) port: u16,
+    pub(super) database: String,
+    pub(super) username: String,
+    pub(super) password: String,
+    pub(super) uses_private_ca: bool,
+}
+
 impl Pool {
-    pub(super) fn new(config: Config, max: u32, timeout: Duration) -> Self {
+    pub(super) fn new(
+        config: Config,
+        client_target: ClientTarget,
+        max: u32,
+        timeout: Duration,
+    ) -> Self {
         Self(Arc::new(PoolState {
             config,
+            client_target,
             permits: Arc::new(Semaphore::new(max as usize)),
             leases: Arc::default(),
             idle: Mutex::default(),
             timeout,
         }))
+    }
+
+    pub(super) fn client_command(&self) -> DatabaseResult<Command> {
+        let target = &self.0.client_target;
+        if target.uses_private_ca {
+            return Err(DatabaseError::UnsupportedOperation(
+                "sqlcmd 不能使用此连接的 ssl_ca，请配置客户端系统信任库",
+            ));
+        }
+        if target.username.is_empty() {
+            return Err(DatabaseError::UnsupportedOperation(
+                "sqlcmd 需要配置 SQL Server 登录用户名",
+            ));
+        }
+        let host = match target.host.as_str() {
+            "." => "localhost".into(),
+            host if host.parse::<Ipv6Addr>().is_ok() => format!("[{host}]").into(),
+            host => Cow::Borrowed(host),
+        };
+        let server = format!("tcp:{host},{}", target.port);
+        let mut command = Command::new("sqlcmd");
+        command
+            .args([
+                "-S",
+                &server,
+                "-d",
+                &target.database,
+                "-U",
+                &target.username,
+            ])
+            .arg("--encrypt-connection=true")
+            .env("SQLCMDPASSWORD", &target.password)
+            .env_remove("OSQLPASSWORD");
+        Ok(command)
     }
 
     pub(super) fn drained(&self) -> bool {

@@ -125,7 +125,9 @@ Use `init_sql` in a PostgreSQL, MySQL, MariaDB, or SQLite connection configurati
 
 ## Inspecting the Database {#inspecting-the-database}
 
-Run `./artisan db` to open the default connection's client or `./artisan db pgsql` to select a named connection. Put the corresponding `sqlite3`, `mysql`, `mariadb`, or `psql` executable on `PATH`. SQLite requires an existing database file. PostgreSQL uses the direct endpoint when configured. Use `--pooled` to select the pool instead. Use either `--read` or `--write` to select a connection role. Artisan returns the client's exit code.
+Run `./artisan db` to open the default connection's client or `./artisan db pgsql` to select a named connection. Put the corresponding `sqlite3`, `mysql`, `mariadb`, `psql`, or Go-based `sqlcmd` executable on `PATH`. SQLite requires an existing database file. PostgreSQL uses the direct endpoint when configured. Use `--pooled` to select the pool instead. Use either `--read` or `--write` to select a connection role. Artisan returns the client's exit code.
+
+For SQL Server, run `./artisan db sqlsrv` with SQL Server credentials configured on the connection. Artisan passes the password in the child process environment. The client requires an encrypted connection and uses the system trust store. If the connection specifies a custom CA in `ssl_ca`, Artisan refuses to launch the client. To use this command with a private CA, configure the system trust store and omit that per-connection setting. [Install sqlcmd](https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-download-install)
 
 Use `db:show` to list tables and views, and `db:table` to inspect a table's columns, indexes and foreign keys. Both use the configured default connection unless you pass `--database` with a configured connection name.
 

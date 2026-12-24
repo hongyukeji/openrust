@@ -20,7 +20,7 @@
 | `completion` | 已验收 | 按当前应用的命令、公开别名和选项生成 Bash、Zsh、Fish、PowerShell 补全脚本。 |
 | `db:monitor` | 已实现 | 通过写连接读取服务端统计，达到阈值时派发 DatabaseBusy。SQL Server 待实测。 |
 | `model:show` | 已验收 | 从已编译声明读取字段、关系、转换和作用域。物理表信息由 `db:table` 负责。 |
-| `db` | 已实现 | 启动 `psql`、`mysql`、`mariadb` 或 `sqlite3`，支持指定连接角色，SQL Server 客户端尚未支持。 |
+| `db` | 已实现 | 启动 `psql`、`mysql`、`mariadb`、`sqlite3` 或 Go 版 `sqlcmd`，支持指定连接角色。SQL Server 服务端联验按发布组合执行。 |
 | `docs` | 已实现 | 按语言和章节输出 GitHub 文档链接，支持锚点与短名消歧。 |
 | `config:publish` | 已实现 | 筛选当前提供者登记的配置，支持按名称、全部发布和显式覆盖。 |
 | `make:cast` | 已实现 | 生成模型读写转换器，`--inbound` 仅生成写入转换。 |
