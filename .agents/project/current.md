@@ -1,6 +1,8 @@
 # 当前交接
 
-2026-12-24 REL-V01／P0-12 已通过六份候选制品及摘要复核、Windows SQLite 和 Compose PostgreSQL 的升级与恢复演练，并完成四套 Cargo 图、Debian 运行包和文档依赖的本机许可核查。补充许可和 8 项 MPL 对应源码已做成本地证据包。最终随附、目标实机、外部权限及正式分发批准继续挂账。[候选与校验和](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback) · [许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
+2026-12-25 REL-V01／P0-12 本机许可随附验收通过。补齐 `simd_helpers 0.1.0` 的维护者原文及嵌入的 `rav1d` 许可，为六份制品分别制作随附包，实测四套应用的 MPL 源码离线取件并复算制品和随附包摘要。三项双许可依赖的归属、正式渠道的取件及许可入口、实机和正式分发批准继续挂账。[本机随附与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
+
+2026-12-24 REL-V01／P0-12 已通过六份候选制品及摘要复核、Windows SQLite 和 Compose PostgreSQL 的升级与恢复演练，并完成四套 Cargo 图、Debian 运行包和文档依赖的本机许可核查。[候选与校验和](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback) · [许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses)
 
 2026-12-24 REL-V01／P0-10 已验 Windows x64 登录会话托管和 Docker Desktop WSL2 后端。两套既有 ZIP 均经任务计划定时启动，在异常退出后由监视进程自动拉起，两次控制台关停退出 0，并在再启动后消费待处理任务。Compose 通过自动拉起、PostgreSQL 在途任务排空及显式停止恢复。系统级 SCM、ARM64、无工具链环境及其他目标后端继续按权限和实机条件接续。[本机托管](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-task-host) · [Docker 后端](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-docker) · [外部条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
 

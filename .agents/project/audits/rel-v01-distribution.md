@@ -51,11 +51,42 @@
 | Linux x86_64 轻量 | 440 | 461 |
 | Linux x86_64 完整 | 831 | 852 |
 
-- 四组共 881 个包标识，许可字段有声明。834 份 registry `.crate` 实际摘要与锁文件一致。包内采集到的许可、声明文本逐项与已校验的原始归档比较。缺少独立文本时追溯包记录的上游提交，补齐可取得的原文。`selectors 0.35.0` 有原始源码中的 MPL 声明、确切源包和 Mozilla 许可原文。`eventsource-stream 0.2.3`、`kbkdf 0.1.0-rc.1`、`serde-save 0.1.1`、`simd_helpers 0.1.0` 的许可表达式已核对，锁定包及其固定上游源码尚未定位到可随附的原声明文本。分发责任人须确认对应声明或批准替换并复验。[Apache 2.0 许可](https://apache.org/licenses/LICENSE-2.0.html) · [MPL 2.0 第 3 节](https://www.mozilla.org/en-US/MPL/2.0/#responsibilities)
+- 四组共 881 个包标识，许可字段有声明。834 份 registry `.crate` 实际摘要与锁文件一致。包内采集到的许可、声明文本逐项与已校验的原始归档比较。缺少独立文本的五项继续追查锁定源码和维护者声明，后续结果见[本机随附验收](#rel-v01-p0-12-attachments)。
 - 随附的 OpenRust、Rust 标准库及可选 Webhook 许可已在实际 ZIP 和镜像逐字节核对。补充证据包含普通依赖图中 8 项 MPL 对应源码，其中 7 份来源为经锁校验的 crate，1 份为与制品一致的仓内 `crypto-glue` Git 归档。正式分发时需把适用的第三方声明和源码获取说明纳入交付。两套 Windows `main.exe` 都实际导入 VCRUNTIME140 与 UCRT，ZIP 中无 DLL。两套 Debian 镜像各有 106 个相同版本的已装系统软件包，逐项核对随附版权文件并读取真实动态链接结果。[Debian 版权文件说明](https://www.debian.org/doc/debian-policy/ch-docs.html#copyright-information)
 - 站点锁文件有 130 项 npm 包记录，与原构建环境对照确认 105 项已安装并收集对应许可文本。用 Rust 1.99.0 新生成的最小 Rustdoc 核对独立快照及站点两处 API 目录的 7 份静态版权文件。前端构建依赖清单随证据留存，正式站点仍需确认最终对外分发的资源和声明。[P0-11 已验站点](laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
 
-本地 `target/tmp/rel-v01-p012/candidate-dependency-evidence.zip` 的 SHA-256 为 `a431dfe9d23e734e2ec30b5fe4000dddd56ade4f5f70fb587597f2bc08620143`。打开归档复验 CRC、清单及对应文件摘要。`license-inventory.json`、`SHA256SUMS.local`、`OCI-DIGESTS.local` 和相关日志位于同目录。构建守卫的依赖核查、许可证据与最终摘要阶段均退出 0。六份原制品保持已验摘要，补充证据包单独保存供后续确认随附范围。
+本地 `target/tmp/rel-v01-p012/candidate-dependency-evidence.zip` 的 SHA-256 为 `a431dfe9d23e734e2ec30b5fe4000dddd56ade4f5f70fb587597f2bc08620143`。打开归档复验 CRC、清单及对应文件摘要。`license-inventory.json`、`SHA256SUMS.local`、`OCI-DIGESTS.local` 和相关日志位于同目录。构建守卫的依赖核查、许可证据与最终摘要阶段均退出 0。该证据包是本机随附组包的固定输入。
+
+<a id="rel-v01-p0-12-attachments"></a>
+
+## 本机许可随附与收件侧验收
+
+2026-12-25 同步远程主线 `19d4e2ccb9ba3cdf1c3aeb6ae9f12ed406894e74`。重新核对五份锁定 crate 摘要、原始源码提交及核查时的上游源码树，逐项记录如下。
+
+| 依赖 | 已收录的原文及结论 |
+| --- | --- |
+| `simd_helpers 0.1.0` | 维护者在 `5ef414be0dc782df1de66beed71f8db25742cb8e` 补充 MIT 原文和第三方声明，明确覆盖锁定提交 `ca1a2f84aa386d758e98f8a609d990263932fb85` 及生成的代码。两份原件随完整预设归档，仓库根声明收录许可全文及适用范围。[许可原件](https://github.com/lu-zero/simd_helpers/blob/5ef414be0dc782df1de66beed71f8db25742cb8e/LICENSE) · [第三方声明](https://github.com/lu-zero/simd_helpers/blob/5ef414be0dc782df1de66beed71f8db25742cb8e/THIRD_PARTY_NOTICES.md) |
+| `selectors 0.35.0` | 锁定提交 `71737ad5c8b29c143a6c992af6222833f5d38b43` 的 `lib.rs` 与已发 crate 对应文件字节一致，原始 MPL 文件头、完整源码及 Mozilla 许可原文均可从四份应用随附包获得。[锁定源码声明](https://github.com/servo/stylo/blob/71737ad5c8b29c143a6c992af6222833f5d38b43/selectors/lib.rs) · [Mozilla 许可原文](https://www.mozilla.org/MPL/2.0/index.txt) |
+| `eventsource-stream 0.2.3` | 已发 crate 与锁定提交的 README 字节一致，声明 `MIT OR Apache-2.0`。两处源码均未找到独立的归属及声明原件。纳入完整预设随附包，待确认适用的版权和声明。[锁定 README](https://github.com/jpopesculian/eventsource-stream/blob/3d46f1c758f9ee4681e9da0427556d24c53f9c01/README.md) |
+| `kbkdf 0.1.0-rc.1` | 已发 crate 与锁定提交的包 README 字节一致，仓库 README 也声明 `MIT OR Apache-2.0`。已收录两份 README。包及锁定仓库均未找到独立的归属及声明原件，完整预设待确认。[锁定包 README](https://github.com/RustCrypto/KDFs/blob/a163784aa7d04b9496e3fb7afb56ef8fdeb35512/kbkdf/README.md) |
+| `serde-save 0.1.1` | 已发 crate 的 `Cargo.toml.orig` 与锁定提交的原始清单字节一致，声明 `MIT OR Apache-2.0`。两处均未找到独立的归属及声明原件，四套应用预设待确认。[锁定 Cargo.toml](https://github.com/aatifsyed/serde-save/blob/c61ba4832ffbebf5a25fa200ed9e57c91a9b7555/Cargo.toml) |
+
+每份随附包以清单绑定原 ZIP SHA-256 或 OCI 索引摘要。应用包从实际候选复制项目声明、标准库版权和适用的 Webhook 声明，完整预设另保留已安装的 Passkeys 浏览器资源声明。按照固定源码补入工作区依赖和本地前端依赖的嵌套声明，包含 `imgalifier-avif 0.1.0` 内嵌 `rav1d` 的 BSD-2-Clause 原文和来源记录。其原文也收录到仓库根声明。三个待确认包的原始双许可表述和 Apache 官方文本已归档，适用许可分支及随附归属仍由发布责任人确认。[项目随附声明](../../../THIRD_PARTY_NOTICES.md) · [Apache 2.0 第 4 节](https://apache.org/licenses/LICENSE-2.0.html#redistribution)
+
+四份应用随附包均有 `MPL-SOURCE.txt`，按依赖列出包内路径、校验和与解包目录。两份轻量包各随附 4 份源码，两份完整包各随附 8 份源码。合计 8 份不同源码，包括 7 份锁定 crate 和 1 份 `crypto-glue` Git 归档。两套完整包的该归档逐个文件与各自构建提交比对。正式交付时，下载页或 OCI 摘要对应的使用说明应在制品旁提供匹配的随附包和源码取得说明。收件人可直接取得归档内源码，无须源码构建环境或另付费用。渠道选定后用接收方权限核实实际取件入口和下载摘要。[MPL 2.0 第 3.2 节](https://www.mozilla.org/en-US/MPL/2.0/#responsibilities) · [Mozilla 分发说明](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)
+
+两套 Linux 容器离线重验 106 项 Debian 运行包和版权文本，各保留 14 个通用许可文件名和固定版本的 Debian 源码查询索引。Linux 对外分发时需按实际渠道核定受相应许可约束的软件包的对应源码提供方式。Windows ZIP 依赖目标系统的 VCRUNTIME140 与 UCRT。独立 Rustdoc 保留 7 个工具链声明，站点的两个嵌入位置各保留对应原件。站点另附 105 个已安装 npm 依赖的许可和 764 个实际生成资源的摘要，正式托管的资产归属和声明入口按最终站点复核。[Debian 版权规范](https://www.debian.org/doc/debian-policy/ch-docs.html#copyright-information) · [Debian 对应源码说明](https://www.debian.org/CD/vendors/legal) · [Debian 历史归档](https://www.debian.org/doc/manuals/debian-faq/ftparchives)
+
+| 本机随附包 | SHA-256 |
+| --- | --- |
+| `windows-default-licenses.zip` | `2cb5325557dcd5593c3e7083da394c19cabe1e671d8f08744c7b48c233f6a131` |
+| `windows-full-licenses.zip` | `4ea91f1b5dbc763a3e83d1ca4eb12c8a73738fd6eb13fd14f7a786aac23d37a6` |
+| `linux-default-licenses.zip` | `44a65d93d6ca9f512d4078a132b16be220c995757535cac6497403d5f3556dc3` |
+| `linux-full-licenses.zip` | `ed67067cddd592ed7e13ac5bc1adce66f54e07eb7ec67afc442c99513bac5c48` |
+| `rustdoc-licenses.zip` | `74f933bc45e60302c30e9313b08c997d19644ee977753a150f4264c7a707c51f` |
+| `site-licenses.zip` | `bc2bd5be80c36e324441e83087de2427756c89986055c29f70b878180b38ee82` |
+
+文件存于 `target/tmp/rel-v01-p012-attachment/staged/`。外层 `SHA256SUMS` 共 12 项，含六份随附包、四份原 ZIP、`distribution-manifest.json` 和 `OCI-DIGESTS`。两套 OCI 镜像重新导出并复算 23 份唯一描述符。四份原 ZIP 和两套原镜像摘要均与[固定候选](#rel-v01-p0-12-artifacts)一致。独立验收按收件人说明操作，用系统 `tar.exe` 完成 24 次解包，核对 8 份不同源码的摘要和包版本。守卫工作流 `rel-v01-p012-attachment` 的 `upstream.log`、`artifacts.log`、`assembly.log` 和 `final.log` 在 `staged/` 的上一级。
 
 <a id="rel-v01-p0-12-approval"></a>
 
@@ -65,6 +96,8 @@
 | --- | --- |
 | 原生平台及服务托管 | 提供 Linux x86_64 隔离实机及非交互 Docker 权限。Windows 需 ARM64 实机、独立无 Rust/MSVC 主机及授权的系统级 SCM 和服务账号。Hyper-V Linux、Windows 容器、macOS 实机及签名公证按选入的交付范围执行。 |
 | 外部部署、文档及真实服务 | 确认生产域名、TLS 和目标部署权限。选定独立 `0.x` 文档来源及托管前缀，复验实际站点。供应商账号和正式服务仅按获准的首发范围验收。 |
-| 许可随附和分发批准 | 核准未定位的声明、正式随附文本及源码获取方式，在实际交付制品上复算最终摘要。由发布责任人确认版本、渠道、目标硬件和用户验收，取得明确分发授权后进入正式发布流程。 |
+| 三项上游归属确认 | 发布责任人确认 `eventsource-stream`、`kbkdf`、`serde-save` 的适用许可分支及原始版权、适用声明，或批准替换并复验。轻量预设只涉及 `serde-save`。 |
+| 实际交付渠道的许可和对应源码 | 发布责任人确认正式制品的清单配对，验证收件人可获取 MPL 对应源码和许可。Linux 核对 Debian 对应源码提供方式，站点核对最终公开资源及声明入口，再在选定渠道复算下载的实际摘要。 |
+| 正式分发批准 | 发布责任人确认版本、渠道、目标硬件及用户验收，取得明确分发授权后进入正式发布流程。 |
 
 [P0-09 原生环境与权限](08-04/docker.md#rel-v01-p0-09-linux-full) · [P0-10 实机与外部条件](rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external) · [候选发布矩阵](../todo.md#rel-v01-candidate-matrix)

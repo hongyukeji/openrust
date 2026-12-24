@@ -20,7 +20,7 @@
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | `206398544` 的 Docker Desktop amd64 默认及完整镜像均通过本机验收。原生主机、生产配置与部署权限待验 | [默认镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-default) · [完整镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-full) |
 | P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | Windows x64 两套独立 ZIP、本机登录会话托管和 Docker Desktop WSL2 后端已验。系统级 SCM、ARM64、独立无工具链主机和其他目标后端待验 | [本机托管](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-task-host) · [Docker 后端](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-docker) · [外部条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external) |
 | P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | `b83324441` 的 39 库独立 Rustdoc 及三语站点本机集成通过。正式 `0.x` 来源、最终地址与剩余逐章契约继续验收 | [候选快照与三语实测](audits/laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site) · [文档指南](guides/documentation.md) |
-| P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | 本机制品、许可盘点和升级恢复已验。最终许可随附、目标实机、外部权限及正式批准待确认 | [本机验收账本](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval) |
+| P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | 本机许可随附、源码获取、制品摘要和升级恢复已验。三项上游归属、实际分发渠道、目标实机及正式批准待确认 | [本机验收账本](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts) · [本机随附](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval) |
 
 ## 按范围安排的后续工作
 
@@ -1726,6 +1726,8 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **P0-12 本机制品与摘要核查**。三套构建输入及来源与主线对应。两套 Windows ZIP、两套 Linux OCI 镜像、Rustdoc 和三语站点 ZIP 摘要已复算。[分发前候选账本](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts)
 - [x] **P0-12 本机升级及回滚演练**。Windows 轻量 ZIP 配 SQLite、Linux 轻量镜像配 PostgreSQL，实测上一版制品切换、业务数据和存储恢复，以及恢复后的 HTTP 与 Artisan。[操作顺序与演练](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback)
 - [x] **P0-12 本机依赖许可盘点**。四套 Cargo 图、实际 Debian 运行包和文档依赖均已核对，补充许可与 MPL 对应源包已校验。需确认的原声明和正式随附条件单独登记。[依赖许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses)
+- [x] **P0-12 本机许可随附及源码取件**。补入维护者原文和仓内嵌套声明。六份候选的许可随附包、四套应用的离线 MPL 源码获取及全部制品摘要通过。[随附材料与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments)
+- [ ] **P0-12 正式许可随附**。由发布责任人核准三项上游归属，在实际分发渠道复验许可及 MPL 源码取得入口、Debian 对应源码提供方式和站点最终公开资源。[正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 - [ ] **候选现场环境**。原生 Linux x86_64 需要隔离主机及非交互 Docker 权限。Windows 需要 ARM64 目标机、无 Rust 工具链的独立环境，以及已选定的服务托管方式和 SCM 权限。macOS 目标机、正式 TLS、真实服务与分发授权分别按平台和专项账本接续。
 - [ ] **P0-11 正式文档托管**。需要确认用于分发的独立 `0.x` 版本来源及目标域名、部署前缀、TLS 和获准的部署权限。条件具备后，在实际托管地址复验版本切换、三语入口、Rustdoc 源码页与搜索、资源路径和 404 行为。
 - [ ] **REL-V01 最终交付快照与项目生产回归**。按 P0-08、P0-09 在原生 Linux 环境记录各组合的提交、依赖、工具链、制品、命令和结果。[历史回归](audits/project-validation-2026-11-23.md)仅覆盖当时 21 包、403 目标。
