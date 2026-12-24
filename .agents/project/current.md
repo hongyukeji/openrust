@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-24 REL-V01／P0-12 已核对六份本地候选制品。四个 ZIP 的 SHA-256、两套 OCI 镜像及 23 个描述符、三个构建提交和根 Cargo.lock 均与原验收一致。继续核对依赖许可和升级回滚，正式分发按授权单独跟踪。[候选与校验和](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts)
+
 2026-12-24 REL-V01／P0-10 已验 Windows x64 登录会话托管和 Docker Desktop WSL2 后端。两套既有 ZIP 均经任务计划定时启动，在异常退出后由监视进程自动拉起，两次控制台关停退出 0，并在再启动后消费待处理任务。Compose 通过自动拉起、PostgreSQL 在途任务排空及显式停止恢复。系统级 SCM、ARM64、无工具链环境及其他目标后端继续按权限和实机条件接续。[本机托管](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-task-host) · [Docker 后端](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-docker) · [外部条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
 
 2026-12-24 REL-V01／P0-09 已在 Docker Desktop 实测 `206398544` 的两套 Linux x86_64 Release 镜像。轻量预设通过 SQLite 独立容器和 PostgreSQL、MySQL 的 Compose 部署，涵盖 PostgreSQL 在途任务排空。完整预设通过 MySQL 91 项迁移、Artisan、Redis 独立与常驻 Worker、Fortify 实际 HTTP、SIGTERM 后重启及重建恢复。两套均核对许可。原生 Linux、生产 TLS 及外部权限继续在发布矩阵跟踪。Windows 制品及 P0-11 沿用已验记录。[默认镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-default) · [完整镜像与 Compose](audits/08-04/docker.md#rel-v01-p0-09-linux-full)
