@@ -37,3 +37,34 @@
 | Linux x86_64 Compose 轻量镜像 `cc91033ef` → `206398544` → `cc91033ef` | 核对每次运行的实际镜像摘要。PostgreSQL 18.7 使用 `pg_dump -Fc` 保存迁移与业务数据，更新后账本仍为三项。仅换回镜像时保留升级期间写入的结构、业务值和存储标记。停止应用后用 `pg_restore --clean --if-exists --single-transaction --exit-on-error` 恢复隔离库，再恢复配置和存储，旧版 Nginx 的 `/up`、首页及 API 404 均通过。 |
 
 两轮使用独立测试数据，模拟的正向结构变更由验收夹具创建。完整预设的安装、重装及运行按 P0-09、P0-10 的既有证据复用。Windows 首轮控制台继承了忽略 Ctrl+C 状态，恢复控制台处理后全量重跑。两个守卫阶段均退出 0，日志见 `target/tmp/rel-v01-p012/{windows-rollback,compose-rollback,upgrade-doc-path}.log`。已回收测试数据库、临时部署及容器网络。
+
+<a id="rel-v01-p0-12-licenses"></a>
+
+## 依赖许可与分发随附材料
+
+对实际安装清单和根锁文件分别运行 Rust 1.99.0 的 `cargo tree --locked --offline` 及 `cargo metadata --locked --offline`，按目标和依赖边去重。普通依赖图包含根包及其可达的过程宏，加计构建依赖时继续排除开发依赖。包数用于追溯 Cargo 解析结果。最终制品随附清单还要核对实际链接内容、运行环境及发行形态。[Cargo tree 字段说明](https://doc.rust-lang.org/nightly/cargo/commands/cargo-tree.html)
+
+| 实际候选 | 普通依赖图 | 含构建依赖 |
+| --- | ---: | ---: |
+| Windows x64 轻量 | 450 | 471 |
+| Windows x64 完整 | 850 | 871 |
+| Linux x86_64 轻量 | 440 | 461 |
+| Linux x86_64 完整 | 831 | 852 |
+
+- 四组共 881 个包标识，许可字段有声明。834 份 registry `.crate` 实际摘要与锁文件一致。包内采集到的许可、声明文本逐项与已校验的原始归档比较。缺少独立文本时追溯包记录的上游提交，补齐可取得的原文。`selectors 0.35.0` 有原始源码中的 MPL 声明、确切源包和 Mozilla 许可原文。`eventsource-stream 0.2.3`、`kbkdf 0.1.0-rc.1`、`serde-save 0.1.1`、`simd_helpers 0.1.0` 的许可表达式已核对，锁定包及其固定上游源码尚未定位到可随附的原声明文本。分发责任人须确认对应声明或批准替换并复验。[Apache 2.0 许可](https://apache.org/licenses/LICENSE-2.0.html) · [MPL 2.0 第 3 节](https://www.mozilla.org/en-US/MPL/2.0/#responsibilities)
+- 随附的 OpenRust、Rust 标准库及可选 Webhook 许可已在实际 ZIP 和镜像逐字节核对。补充证据包含普通依赖图中 8 项 MPL 对应源码，其中 7 份来源为经锁校验的 crate，1 份为与制品一致的仓内 `crypto-glue` Git 归档。正式分发时需把适用的第三方声明和源码获取说明纳入交付。两套 Windows `main.exe` 都实际导入 VCRUNTIME140 与 UCRT，ZIP 中无 DLL。两套 Debian 镜像各有 106 个相同版本的已装系统软件包，逐项核对随附版权文件并读取真实动态链接结果。[Debian 版权文件说明](https://www.debian.org/doc/debian-policy/ch-docs.html#copyright-information)
+- 站点锁文件有 130 项 npm 包记录，与原构建环境对照确认 105 项已安装并收集对应许可文本。用 Rust 1.99.0 新生成的最小 Rustdoc 核对独立快照及站点两处 API 目录的 7 份静态版权文件。前端构建依赖清单随证据留存，正式站点仍需确认最终对外分发的资源和声明。[P0-11 已验站点](laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
+
+本地 `target/tmp/rel-v01-p012/candidate-dependency-evidence.zip` 的 SHA-256 为 `a431dfe9d23e734e2ec30b5fe4000dddd56ade4f5f70fb587597f2bc08620143`。打开归档复验 CRC、清单及对应文件摘要。`license-inventory.json`、`SHA256SUMS.local`、`OCI-DIGESTS.local` 和相关日志位于同目录。构建守卫的依赖核查、许可证据与最终摘要阶段均退出 0。六份原制品保持已验摘要，补充证据包单独保存供后续确认随附范围。
+
+<a id="rel-v01-p0-12-approval"></a>
+
+## 目标环境与正式分发批准
+
+| 待验范围 | 恢复条件 |
+| --- | --- |
+| 原生平台及服务托管 | 提供 Linux x86_64 隔离实机及非交互 Docker 权限。Windows 需 ARM64 实机、独立无 Rust/MSVC 主机及授权的系统级 SCM 和服务账号。Hyper-V Linux、Windows 容器、macOS 实机及签名公证按选入的交付范围执行。 |
+| 外部部署、文档及真实服务 | 确认生产域名、TLS 和目标部署权限。选定独立 `0.x` 文档来源及托管前缀，复验实际站点。供应商账号和正式服务仅按获准的首发范围验收。 |
+| 许可随附和分发批准 | 核准未定位的声明、正式随附文本及源码获取方式，在实际交付制品上复算最终摘要。由发布责任人确认版本、渠道、目标硬件和用户验收，取得明确分发授权后进入正式发布流程。 |
+
+[P0-09 原生环境与权限](08-04/docker.md#rel-v01-p0-09-linux-full) · [P0-10 实机与外部条件](rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external) · [候选发布矩阵](../todo.md#rel-v01-candidate-matrix)
