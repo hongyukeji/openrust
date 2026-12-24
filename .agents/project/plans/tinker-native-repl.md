@@ -146,6 +146,8 @@ Linux AMD64 Debian Bookworm 容器从固定提交 `4e25597f6` 使用 Rust 1.95.0
 
 ## 正式交付与验收
 
+2026-12-25 开发基准 `4f307f7a6`。可选扩展公开 `Session::boot` 与 `Session::run`。会话启动一次应用，在同一 Tokio 运行时与应用容器内执行多段输入。应用骨架公开 `app::User`，教程采用 Evcxr 的 `:dep` 与 Rust 的显式导入。以应用自己的 `app::create` 启动时使用正式应用装配。Windows x64 与 Rust 1.99.0 经守卫执行应用 `tinker_session` 和扩展 `session_keeps_configuration_between_inputs_and_isolates_applications`，各一项通过。应用回归在独立入口用同一会话跨两次调用写入 SQLite 并通过公开模型读回，扩展回归验证会话内配置保留及两个应用之间的隔离。真实 Evcxr、终端信号和标准 Release 归集中验收。[固定 Evcxr 求值机制](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr/HOW_IT_WORKS.md) · [应用开发者用法](../../../docs/zh-Hans/digging-deeper/artisan.md#tinker)
+
 Windows 原生补验使用 `207a65eb9` 的隔离快照和当前命令允许清单改动，Rust 1.95.0 以低优化 Release 构建 Artisan。构建中触及 32 GB 停线，守卫以状态 75 退出。清理复查仍检测到其他 Cargo 进程，需等其退出后由守卫持锁清理，再复跑。证据见 `target/tmp/tinker-allowlist-win/` 的 `revision.txt`、`artisan-build.log` 与 `disk-recovery.log`。
 
 默认工作区模型事务的[复跑入口](../../../vendor/openrust-tinker/tests/README.md)已纳入扩展。用仓库内脚本和适配层从同一 Linux AMD64 Release 制品复跑通过。证据位于 `target/tmp/tinker-linux-default-4e25597f6/tracked-model-evidence/`，包含 Artisan 输出和 SQLite 审计数据库。

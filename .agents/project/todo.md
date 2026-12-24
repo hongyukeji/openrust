@@ -1262,7 +1262,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 路由表处理器目标。核对 MiniJinja 默认装配、配置、模板助手和路由表导出，补 macOS 及交付组合。 [阶段证据](audits/todo-2026-12-16.md#记录-964)
 - [ ] macOS 与 REL-V01 请求回归。覆盖 Header 与 Bearer、客户端 IP、主机、Cookie、正文类型和重复读取、UTC 时钟及并发失效后的会话条件保存。见[逐项证据](audits/todo-2026-12-16.md#路由与请求平台复验)。
 
-- [ ] **启动前服务替换**。已按 `3a18631b1` 更新隔离候选。WSL2 通过具体类型及 trait、Provider、HTTP、Artisan、跨应用、失败路径和 `TestApp::instance` 启动顺序回归。macOS 本机复验后合入。 [候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
+- [ ] **启动前服务替换验收**。从本轮 `Application::swap` 和 `swap_as` 实现接续，集中复验 Provider、HTTP、Artisan、跨应用、失败路径和 `TestApp::instance` 启动顺序。历史 WSL2 候选证据按对应快照复用。[候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 
 - [x] **会话读取与清理的过期边界**。macOS 复验三库 HTTP／Artisan、实际文件和数组、Cookie 到期与并发条件保存。[本机验收](audits/00-02/lr-02-authentication.md) · [WSL2 候选](audits/00-02/lr-02-http-testing.md#三库消费者复验)
 
@@ -1313,8 +1313,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：实测 purge 对在途事务、旧句柄、读写路由及连接池释放的影响，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测连接配置副本、各驱动设置往返与迁移器读取，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测数据库管理器关闭、取消等待、旧连接归还及驱动组合，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测连接注册表并发替换、跨驱动事务、角色缓存和测试库隔离，继续实现 shutdown，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：继续处理运行时连接配置替换、移除和 shutdown，验证按需连接隔离与旧句柄，见 [查询账本](audits/02-04/README.md)。
+- [ ] LR-03：实测连接注册表并发替换、跨驱动事务、角色缓存和测试库隔离，见 [查询账本](audits/02-04/README.md)。
+- [ ] LR-03：运行时连接配置替换、移除和 shutdown 已实现。复验按需连接隔离、旧句柄和其他驱动组合，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证 boolean 直接百分比、可选参数和共享唯一值历史，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证 UUID 版本、文件名、应用时间及种子重放，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证模型工厂显式设种、缓存命中时默认种子与去重历史，见 [查询账本](audits/02-04/README.md)。
@@ -1609,12 +1609,12 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Laravel 对齐后续边界
 
-- [x] **Artisan 历史占位命令。** 21 项已实现，默认应用 222 个命令均可用。`db` 已实测四种数据库客户端，SQL Server 客户端尚未支持。[专项计划](plans/artisan-planned-commands.md) · [验收账本](audits/00-03/README.md)
+- [x] **Artisan 历史占位命令。** 21 项已实现，默认应用 222 个命令均可用。`db` 已实测四种数据库客户端，SQL Server 客户端已接入，真实服务与平台组合待验。[专项计划](plans/artisan-planned-commands.md) · [SQL Server 客户端](audits/00-03/README.md#sqlsrv-client)
 
 原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE、TestResponse、Query／ORM 和日期余项按所属契约归入上方各批。先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
 
-- [ ] **Tinker 正式应用适配入口及 Windows x64 标准 Release**。Artisan 核心 43 节、Controllers 30 节保留已有证据。Tinker 从 `41925919f` 后的最新源码接续，普通表达式单次求值、命令允许清单、应用闭包命令和 SQLite 模型事务已有 Windows 实测。余项见[接续计划](plans/tinker-native-repl.md#正式交付与验收)与[当前交接](current.md)。
-- [ ] **PCRE2 补丁上游跟进**。截至 2026-11-28，crates.io 最新仍为 0.2.11。固定上游源码还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[固定上游 RegexBuilder](https://github.com/BurntSushi/rust-pcre2/blob/9f269262a71d88605c67bd3fcc8633970aa6ad81/src/bytes.rs)
+- [ ] **Tinker 正式应用适配与 Windows x64 标准 Release 验收**。应用会话入口和骨架公开模型已实现。真实 Evcxr、终端信号、完整模型事务及标准制品按[接续计划](plans/tinker-native-repl.md#正式交付与验收)复验。普通表达式单次求值、命令允许清单和应用闭包的历史证据沿用。
+- [ ] **PCRE2 补丁上游跟进**。2026-12-25 核对最新公开 API，仍为 0.2.11。上游还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[上游 RegexBuilder](https://docs.rs/pcre2/0.2.11/pcre2/bytes/struct.RegexBuilder.html)
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 

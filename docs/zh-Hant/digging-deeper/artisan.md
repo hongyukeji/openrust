@@ -74,7 +74,20 @@ cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 
 預設工作階段會從 `storage/framework/tinker` 讀取 Evcxr 啟動檔案，並將指令歷程儲存至該目錄。同一個應用程式一次可執行一個預設工作階段。使用自訂工作區時，透過 `--workspace` 指向包含 `eval` 和 `config` 目錄的工作區，並在該工作區的 `Cargo.toml` 中將 `eval` 登記為成員。從標準輸入逐行執行時使用 `--plain`。
 
-在已啟動應用程式的作用域中執行 Rust 程式碼時，可以呼叫 `openrust_tinker::call_artisan("env", &[], &mut output).await`。此函式會傳回指令結束碼，並將內容寫入傳入的主控台輸出。預設允許清單涵蓋 `clear-compiled`、`down`、`env`、`inspire`、`migrate`、`migrate:install`、`optimize` 和 `up` 中已註冊的指令。在設定陣列 `tinker.commands` 中加入完整註冊名稱即可允許更多指令。此函式拒絕縮寫和別名。允許清單適用於此函式。Tinker 求值的 Rust 程式碼會以目前本機使用者的權限執行。應用程式模型整合和型別別名仍在規劃中。
+若要在 Evcxr 提示字元中使用骨架的模型和服務，可以載入應用程式和 Tinker 套件。請將範例路徑換成本機檢出目錄的絕對路徑。查詢 `User` 前請先執行遷移。
+
+```text
+:dep app = { package = "openrust", path = "/path/to/openrust", features = ["tinker"] }
+:dep openrust_tinker = { package = "openrust-tinker", path = "/path/to/openrust/vendor/openrust-tinker" }
+use app::User;
+let session = openrust_tinker::Session::boot(app::create)?;
+let count = session.run(|| async { User::query().count().await })??;
+count
+```
+
+多次輸入可沿用 `session` 來重複使用同一個應用程式和執行階段。其他公開應用程式型別可明確匯入，需要別名時使用 Rust 的 `use ... as ...`。
+
+在已啟動應用程式的作用域中執行 Rust 程式碼時，可以呼叫 `openrust_tinker::call_artisan("env", &[], &mut output).await`。此函式會傳回指令結束碼，並將內容寫入傳入的主控台輸出。預設允許清單涵蓋 `clear-compiled`、`down`、`env`、`inspire`、`migrate`、`migrate:install`、`optimize` 和 `up` 中已註冊的指令。在設定陣列 `tinker.commands` 中加入完整註冊名稱即可允許更多指令。此函式拒絕縮寫和別名。允許清單適用於此函式。Tinker 求值的 Rust 程式碼會以目前本機使用者的權限執行。
 
 使用 `--execute '21 * 2'` 執行一次求值並傳回引擎結束狀態。此選項需要支援 `--execute` 的 Evcxr 建置版本，與 `--plain` 互斥。
 

@@ -17,7 +17,10 @@ use openrust::{
     },
 };
 
+mod session;
 mod workspace;
+
+pub use session::Session;
 
 const DEFAULT_COMMANDS: &[&str] = &[
     "clear-compiled",

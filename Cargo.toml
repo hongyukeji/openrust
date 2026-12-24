@@ -311,6 +311,11 @@ name = "console"
 path = "tests/console/console.rs"
 
 [[test]]
+name = "tinker_session"
+path = "tests/console/tinker_session.rs"
+required-features = ["tinker"]
+
+[[test]]
 name = "dev_commands"
 path = "tests/console/dev_commands.rs"
 

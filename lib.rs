@@ -6,6 +6,7 @@ mod config;
 mod database;
 mod routes;
 
+pub use app::models::user::User;
 pub use bootstrap::{configure, create};
 pub mod testing;
 

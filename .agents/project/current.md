@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-25 当前顺序为先完成待开发项，再集中验收。以 `4f307f7a6` 接续 Artisan SQL Server 客户端、Tinker 应用会话及启动前服务替换，三项实现已通过开发回归。数据库管理器关闭已在主线实现，其他驱动和关闭组合继续归验收。PCRE2 仍等上游接口，真实服务和发布环境继续按原待办跟踪。[SQL Server 客户端](audits/00-03/README.md#sqlsrv-client) · [Tinker 接续](plans/tinker-native-repl.md#正式交付与验收) · [应用服务替换](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
+
 2026-12-25 REL-V01／P0-12 完成收件人下载演练。六组制品与许可匹配，四套应用可从本机入口取得 8 份不同的 MPL 对应源码并校验摘要。两套 Linux 镜像的 106 个二进制包映射到 75 个精确 Debian 源版本，241 个源码文件从模拟入口全部下载并验 SHA-256。三项上游归属及正式渠道的许可证与源码取件继续挂账。[下载与 Debian 源码证据](audits/rel-v01-distribution.md#rel-v01-p0-12-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 
 2026-12-25 REL-V01／P0-12 本机许可随附验收通过。补齐 `simd_helpers 0.1.0` 的维护者原文及嵌入的 `rav1d` 许可，为六份制品分别制作随附包，实测四套应用的 MPL 源码离线取件并复算制品和随附包摘要。三项双许可依赖的归属、正式渠道的取件及许可入口、实机和正式分发批准继续挂账。[本机随附与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
@@ -1715,7 +1717,7 @@ Sightengine、腾讯云和阿里云签名回调已在 WSL2 通过 SQLite、Postg
 | --- | --- |
 | Webhook 与内容审核 | 内容审核回调依赖 Webhook 的可靠接收与待关联恢复。回调关联按应用、租户、供应商和账号隔离。腾讯云与阿里云补验 MySQL、PostgreSQL 数据库队列以及 SQLite 配独立 Redis 的断连恢复，共六组实际 HTTP、Artisan 和 Worker。公开 HTTPS 真实回调与跨主机共享后端继续跟踪。 [回调复验](audits/content-moderation/README.md#腾讯云和阿里云回调的数据库与队列复验) · [Webhook 账本](audits/webhooks/README.md) · [内容审核账本](audits/content-moderation/README.md) |
 | AI SDK 与模型网关 | 从 G04／G22 的后台流式创建、续读、重启与终态结算接续。S15 默认栈的后台广播子进程此前未写入完成标记，16 MiB 线程栈的定向夹具已通过，正式入口及 Release 仍待复验。其余协议与账务按专项清单。 [E07 交接](todo.md#e07-ai-handoff) · [专项待办](audits/ai/todo.md) |
-| Tinker | 以 `41925919f` 及之后的已提交实现接手正式应用适配。实际 Evcxr、ConPTY、命令允许清单、应用闭包和 SQLite 事务已有历史证据，正式应用适配仍需实现与验收，Windows x64 标准 Release 留到发布阶段复验。 [接续计划](plans/tinker-native-repl.md#正式交付与验收) |
+| Tinker | 应用会话入口和骨架公开模型已接入。实际 Evcxr、ConPTY、命令允许清单、应用闭包和 SQLite 事务保留历史证据，正式应用及 Windows x64 标准 Release 按候选集中复验。 [接续计划](plans/tinker-native-repl.md#正式交付与验收) |
 | Pulse、Telescope、Horizon | Pulse 的 Recorder／Livewire、Telescope 的 Watcher／异步来源及 Horizon 的目标 Redis、故障转移和服务管理器继续按账本。 [观测交接](todo.md#observability-handoff) · [扩展账本](audits/extension-parity.md) |
 | PCRE2、语言审校与真实供应商 | PCRE2 等上游具备等价规则后再替换补丁。运行时 18 语已有技术验收，母语编辑审校待审。真实支付、登录、投递、云服务、机器翻译与 New Relic 需授权凭据及目标环境。 [PCRE2 待办](todo.md#laravel-对齐后续边界) · [18 语验收](audits/03-07/localization-18-locales-2026-11-23.md) · [真实服务待办](todo.md#external-acceptance) |
 

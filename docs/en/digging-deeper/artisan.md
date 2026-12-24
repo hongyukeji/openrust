@@ -74,7 +74,20 @@ cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 
 The default session reads Evcxr startup files and stores command history in `storage/framework/tinker`. Run one default session at a time for an application. To use your own workspace, pass `--workspace` with a directory containing a `Cargo.toml` that lists `eval` as a member, plus `eval` and `config` directories. Use `--plain` for line-based standard input.
 
-From Rust code running in a booted application's scope, use `openrust_tinker::call_artisan("env", &[], &mut output).await`. The helper returns the command's exit status and writes to the supplied console output. The default allowlist covers the registered commands among `clear-compiled`, `down`, `env`, `inspire`, `migrate`, `migrate:install`, `optimize`, and `up`. Add full registered names to the `tinker.commands` configuration array to allow more commands. The helper rejects abbreviations and aliases. The allowlist applies to this helper. Rust code evaluated by Tinker runs with your local permissions. Application model integration and type aliases remain planned.
+To use the skeleton's models and services, load the application and Tinker crates in the Evcxr prompt. Replace the example paths with the absolute paths in your checkout. Run the migrations first if you want to query `User`.
+
+```text
+:dep app = { package = "openrust", path = "/path/to/openrust", features = ["tinker"] }
+:dep openrust_tinker = { package = "openrust-tinker", path = "/path/to/openrust/vendor/openrust-tinker" }
+use app::User;
+let session = openrust_tinker::Session::boot(app::create)?;
+let count = session.run(|| async { User::query().count().await })??;
+count
+```
+
+Keep `session` across inputs to reuse the same application and runtime. Import other public application types explicitly, using Rust's `use ... as ...` for aliases.
+
+From Rust code running in a booted application's scope, use `openrust_tinker::call_artisan("env", &[], &mut output).await`. The helper returns the command's exit status and writes to the supplied console output. The default allowlist covers the registered commands among `clear-compiled`, `down`, `env`, `inspire`, `migrate`, `migrate:install`, `optimize`, and `up`. Add full registered names to the `tinker.commands` configuration array to allow more commands. The helper rejects abbreviations and aliases. The allowlist applies to this helper. Rust code evaluated by Tinker runs with your local permissions.
 
 Use `--execute '21 * 2'` to evaluate once and return the engine's exit status. This option requires an Evcxr build that supports `--execute` and cannot be combined with `--plain`.
 

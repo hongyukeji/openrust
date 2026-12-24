@@ -14,7 +14,7 @@ providers = true
 clap = "4.6.1"
 openrust = { package = "openrust-framework", path = "../openrust-framework" }
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["process"] }
+tokio = { version = "1.54.1", features = ["net", "process", "rt", "time"] }
 toml_edit = "0.25.18"
 
 [lints]
