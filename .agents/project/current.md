@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-24 REL-V01／P0-12 已核对六份本地候选制品。四个 ZIP 的 SHA-256、两套 OCI 镜像及 23 个描述符、三个构建提交和根 Cargo.lock 均与原验收一致。继续核对依赖许可和升级回滚，正式分发按授权单独跟踪。[候选与校验和](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts)
+2026-12-24 REL-V01／P0-12 已核对六份本地候选制品。四个 ZIP 的 SHA-256、两套 OCI 镜像及 23 个描述符、三个构建提交和根 Cargo.lock 均与原验收一致。Windows SQLite 和 Docker Compose PostgreSQL 已演练升级、上一版制品切换和数据库／存储恢复。依赖许可和正式分发授权继续单独跟踪。[候选与校验和](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback)
 
 2026-12-24 REL-V01／P0-10 已验 Windows x64 登录会话托管和 Docker Desktop WSL2 后端。两套既有 ZIP 均经任务计划定时启动，在异常退出后由监视进程自动拉起，两次控制台关停退出 0，并在再启动后消费待处理任务。Compose 通过自动拉起、PostgreSQL 在途任务排空及显式停止恢复。系统级 SCM、ARM64、无工具链环境及其他目标后端继续按权限和实机条件接续。[本机托管](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-task-host) · [Docker 后端](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-docker) · [外部条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
 

@@ -20,3 +20,20 @@
 - Rustdoc 和站点 ZIP 分别检查 14,498 和 31,270 个条目。独立 Rustdoc 的 39 库清单和 4,368 项源码指纹与冻结源码一致，根目录与本地 `0.x` 目录中的两份嵌入清单均与独立快照匹配。正式 `0.x` 来源按发布矩阵继续跟踪。[P0-11 三语站点与浏览器证据](laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
 
 守卫 `rel-v01-p012` 执行 `target/tmp/rel-v01-p012/verify-artifacts.py` 退出 0，日志位于同目录 `artifacts.log`。P0-09 至 P0-11 的部署、托管和浏览器实测复用原账本。制品和锁文件摘要均按现存本地文件复算。
+
+<a id="rel-v01-p0-12-rollback"></a>
+
+## 升级说明与回滚演练
+
+核对 `CHANGELOG.md` 的未发布章节、三语升级指南的源码与配置迁移入口，以及部署页的更新和恢复步骤。原说明已经区分制品切换与数据库恢复。用目标源码的升级文档定位脚本确认本仓自带框架与文档目录对应。本轮按既有说明在隔离环境实测，并补齐下列发版操作顺序。[简中升级与部署](../../../docs/zh-Hans/prologue/upgrade.md) · [繁中升级与部署](../../../docs/zh-Hant/prologue/upgrade.md) · [英文升级与部署](../../../docs/en/prologue/upgrade.md)
+
+1. 在变更前记下上一版和目标制品的实际摘要，保留配置及现用 `APP_KEY`。备份含业务行的数据库和持久存储，在隔离副本确认可恢复。`schema:dump` 用于结构和迁移账本，业务数据使用数据库备份。涉及不兼容迁移时，先排空并停止应用、调度器及 Worker 等写入方。[数据库迁移](../../../docs/zh-Hans/database/migrations.md) · [部署回滚](../../../docs/zh-Hans/getting-started/deployment.md#更新与回滚)
+2. 选定已校验的目标制品，使用本次部署配置集中运行一次 `artisan migrate --force`，再检查 `migrate:status --pending=1`。处理挂载目录中的旧配置和路由缓存，使用目标制品重新生成。启动后检查 `/up`、业务 HTTP、Artisan 和启用的 Worker。
+3. 优先确认旧程序能否读取升级后的结构、配置和队列任务。需要数据库恢复时先停止写入并确定备份后产生的业务写入如何保留，再恢复对应的业务快照、存储和旧环境设置。使用已验逆向迁移的前提是该迁移可安全保留所需数据。重新启动上一版时复核迁移账本、业务数据及实际入口。
+
+| 本机演练 | 结果 |
+| --- | --- |
+| Windows x64 轻量 ZIP `803ba3d61` → `8e97ccf10` → `803ba3d61` | 核对两份程序摘要。三项 SQLite 迁移和业务行经过升级保留，新版 Artisan、HTTP 和实际数据库 Worker 通过。切回旧程序后，正向结构及数据探针仍存在。恢复 SQLite 备份、旧环境文件及存储标记后，三项迁移、旧版 HTTP 与 Worker 再验通过。四次 HTTP 进程均以 Ctrl+C 退出 0。 |
+| Linux x86_64 Compose 轻量镜像 `cc91033ef` → `206398544` → `cc91033ef` | 核对每次运行的实际镜像摘要。PostgreSQL 18.7 使用 `pg_dump -Fc` 保存迁移与业务数据，更新后账本仍为三项。仅换回镜像时保留升级期间写入的结构、业务值和存储标记。停止应用后用 `pg_restore --clean --if-exists --single-transaction --exit-on-error` 恢复隔离库，再恢复配置和存储，旧版 Nginx 的 `/up`、首页及 API 404 均通过。 |
+
+两轮使用独立测试数据，模拟的正向结构变更由验收夹具创建。完整预设的安装、重装及运行按 P0-09、P0-10 的既有证据复用。Windows 首轮控制台继承了忽略 Ctrl+C 状态，恢复控制台处理后全量重跑。两个守卫阶段均退出 0，日志见 `target/tmp/rel-v01-p012/{windows-rollback,compose-rollback,upgrade-doc-path}.log`。已回收测试数据库、临时部署及容器网络。
