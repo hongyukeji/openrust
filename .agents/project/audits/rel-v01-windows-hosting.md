@@ -11,3 +11,27 @@
 - **显式关停与恢复**。锁住 PostgreSQL 缓存行，确认常驻 Worker 已领取作业后发 SIGTERM。释放锁后作业完成且应用退出 0。Nginx 转为 `unhealthy`，代理最终返回 502。首轮请求在后端转换期间发生客户端超时，复验在有界等待内捕获真实 502。显式停止期间容器未自动拉起。`compose up` 恢复应用和代理，Worker 完成停机期间入队的作业。迁移账本及挂载标记保留，失败任务为零，两个探针项目的容器和网络均已回收。
 
 构建守卫 `rel-v01-win-service` 的 Buildx 和部署阶段均退出 0。证据在 `target/tmp/rel-v01-win-service/` 的 `backend.log`、`docker.log`，部署运行 `verify-docker.py openrust-rel-v01-local:206398544 pgsql default`。Docker Desktop 的 Hyper-V Linux 和 Windows 容器后端需要获准的隔离目标机及管理员权限。当前 `com.docker.service` 处于停止状态，Windows Engine 命名管道的版本查询返回 500。现有 WSL2 Engine 继续服务其他本地夹具。[Docker Desktop 的 Windows 权限](https://docs.docker.com/desktop/setup/install/windows-permission-requirements/)
+
+<a id="rel-v01-p0-10-windows-task-host"></a>
+
+## Windows x64 登录会话托管
+
+使用 Windows 11 26H2 专业版 x64（26300.9974），复用 `8e97ccf10` 的两套标准 ZIP。分别核对 ZIP 和 `main.exe` 的 SHA-256，在带中文和空格的目录解包，以仅含 System32 的应用进程 PATH 从独立空目录启动。默认预设使用隔离 SQLite 和数据库队列。完整预设的 Windows `main.exe` 连接本机 Docker Desktop WSL2 后端上只发布回环端口的隔离 MySQL 8.4.13、Redis 8.12.0。安装、归档和许可沿用既有记录。[候选轻量 ZIP](extension-release-licenses.md#rel-v01-8e97c-windows-default-zip) · [候选完整 ZIP](extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
+
+- **定时启动与自动拉起**。Windows 任务计划使用当前登录用户的交互令牌和 `Limited` 权限，定时启动隔离监视进程。首轮直接依赖任务计划的 `RestartOnFailure`，任务记录应用退出码 42，但两套均在 105 秒内未重新启动。复验由同一个监视进程读取应用退出状态，在实际程序异常退出 42 后延迟约 2 秒，仅拉起一次新应用 PID。两套均验证应用 HTTP 恢复，解除暂停后新 Worker 完成原待处理任务。[任务计划交互令牌](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskfolder-registertaskdefinition) · [RestartOnFailure 协议边界](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tsch/2ff4aa5a-7bc4-449f-bbb1-27475645867f)
+- **优雅关停与手动恢复**。隔离宿主向真实 Windows 应用控制台发送 `CTRL_C_EVENT`。两套预设各通过两次应用与任务退出 0，首次正常停止后保持无监听，并越过监视进程的重启等待时长。手动启动已登记任务后，新的宿主和应用 PID 恢复 HTTP 与常驻 Worker，实际处理停机期间入队的任务。SQLite 缓存删除和 Redis 自检标记均验证了业务副作用。
+- **Artisan、HTTP 与数据保留**。默认预设实测三项 SQLite 迁移，完整预设实测包发现、Passport 密钥、MySQL 与 Redis 生效配置检查及 91 项迁移。重复迁移和两次关停后账本内容及批次一致，两套失败任务均为零。配置和路由缓存、首页、健康端点及未知 API 的 GET、POST JSON 404 通过，完整预设另验 Fortify `/register`。本轮临时任务、Docker 数据库容器和挂载夹具已清理。
+
+两套实测经同一构建守卫运行 `verify-native.py default` 与 `verify-native.py full`，分别退出 0。日志 `target/tmp/rel-v01-win-service/native-{default,full}.log` 和相应 `-history.jsonl` 记录实际 PID、退出状态和控制台信号。原生权限探针记录在 `target/tmp/rel-v01-win-service/probe.log`。
+
+<a id="rel-v01-p0-10-windows-external"></a>
+
+## 外部条件与恢复入口
+
+| 待验范围 | 本机观察与恢复条件 |
+| --- | --- |
+| 系统级 Windows SCM、开机拉起与服务账户 | `OpenSCManagerW` 允许 `SC_MANAGER_CONNECT`。请求 `SC_MANAGER_CREATE_SERVICE` 返回 Win32 5。需要目标机管理员授权或获准的现成隔离服务，以及正式服务账户。参考已有 WinSW 接入，用两套制品复验安装、开机拉起、失败动作、停止及卸载。 |
+| Windows ARM64 与独立无工具链环境 | 本机为 x64，未发现 Windows Sandbox 可执行文件或包，Hyper-V 虚拟机枚举返回权限不足。需要 Windows ARM64 实机和获准的无 Rust/MSVC 工具链 Windows 环境，按目标架构验证运行库、首装和服务生命周期。 |
+| Docker 的其他目标后端 | 现有 WSL2 Engine 已验。Hyper-V Linux 和原生 Windows 容器需获准的后端切换或独立主机。现有两套 Debian 镜像可用于 Linux 容器模式。若正式交付纳入 Windows 容器，需要先明确对应制品与验收范围。 |
+
+[Windows SCM 权限](https://learn.microsoft.com/en-us/windows/desktop/Services/service-security-and-access-rights) · [历史 WinSW 实测](horizon/README.md#windows-服务管理器排空与故障恢复) · [REL-V01 发布矩阵](../todo.md#rel-v01-candidate-matrix)
