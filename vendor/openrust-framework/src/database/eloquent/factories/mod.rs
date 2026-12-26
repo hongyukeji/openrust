@@ -2013,85 +2013,109 @@ impl<M: Model> Factory<M> {
         Ok(inserted)
     }
 
-    pub async fn create_on(&self, connection: &Connection) -> DatabaseResult<M> {
-        self.create_one_on(connection, Attributes::new()).await
+    #[track_caller]
+    pub fn create_on(&self, connection: &Connection) -> impl Future<Output = DatabaseResult<M>> {
+        self.create_one_on(connection, Attributes::new())
     }
 
-    pub async fn create_one(&self, attributes: Attributes) -> DatabaseResult<M> {
-        self.create_one_on(&self.resolve_connection()?, attributes)
-            .await
+    #[track_caller]
+    pub fn create_one(&self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
+        self.create_with_state(|_| attributes)
     }
 
-    pub async fn create_one_on(
+    #[track_caller]
+    pub fn create_one_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
-        self.create_with_state_on(connection, |_| attributes).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        self.create_with_state_on(connection, |_| attributes)
     }
 
     /// Applies a final state to the accumulated attributes for this operation.
-    pub async fn create_with_state(
+    #[track_caller]
+    pub fn create_with_state(
         &self,
         state: impl FnOnce(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        self.create_with_state_on(&self.resolve_connection()?, state)
-            .await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_with_state_on(&self.resolve_connection()?, state)
+                .await
+        })
     }
 
-    pub async fn create_with_state_on(
+    #[track_caller]
+    pub fn create_with_state_on(
         &self,
         connection: &Connection,
         state: impl FnOnce(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        self.create_one_prepared(
-            connection,
-            &self.recycled,
-            &std::sync::OnceLock::new(),
-            None,
-            state,
-        )
-        .await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_one_prepared(
+                connection,
+                &self.recycled,
+                &std::sync::OnceLock::new(),
+                None,
+                state,
+            )
+            .await
+        })
     }
 
-    pub async fn create_one_quietly(&self, attributes: Attributes) -> DatabaseResult<M> {
-        M::without_events(self.create_one(attributes)).await
+    #[track_caller]
+    pub fn create_one_quietly(
+        &self,
+        attributes: Attributes,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_one(attributes))
     }
 
-    pub async fn create_one_quietly_on(
+    #[track_caller]
+    pub fn create_one_quietly_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
-        M::without_events(self.create_one_on(connection, attributes)).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_one_on(connection, attributes))
     }
 
-    pub async fn create_many(&self, records: FactoryRecords) -> DatabaseResult<Collection<M>> {
-        self.create_many_on(&self.resolve_connection()?, records)
-            .await
+    #[track_caller]
+    pub fn create_many(
+        &self,
+        records: FactoryRecords,
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_many_prepared(&self.resolve_connection()?, records, 1)
+                .await
+        })
     }
 
-    pub async fn create_many_on(
+    #[track_caller]
+    pub fn create_many_on(
         &self,
         connection: &Connection,
         records: FactoryRecords,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_many_prepared(connection, records, 1).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_many_prepared(connection, records, 1).await
+        })
     }
 
-    pub async fn create_many_quietly(
+    #[track_caller]
+    pub fn create_many_quietly(
         &self,
         records: FactoryRecords,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_many(records)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_many(records))
     }
 
-    pub async fn create_many_quietly_on(
+    #[track_caller]
+    pub fn create_many_quietly_on(
         &self,
         connection: &Connection,
         records: FactoryRecords,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_many_on(connection, records)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_many_on(connection, records))
     }
 
     fn create_many_prepared<'a>(
@@ -3155,34 +3179,45 @@ impl<M: Model> FactoryBatch<M> {
             .await
     }
 
-    pub async fn create_many(&self, records: FactoryRecords) -> DatabaseResult<Collection<M>> {
-        self.create_many_on(&self.factory.resolve_connection()?, records)
-            .await
+    #[track_caller]
+    pub fn create_many(
+        &self,
+        records: FactoryRecords,
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_many_on(&self.factory.resolve_connection()?, records)
+                .await
+        })
     }
 
-    pub async fn create_many_on(
+    #[track_caller]
+    pub fn create_many_on(
         &self,
         connection: &Connection,
         records: FactoryRecords,
-    ) -> DatabaseResult<Collection<M>> {
-        self.factory
-            .create_many_prepared(connection, records, self.count.swap(1, Ordering::Relaxed))
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.factory
+                .create_many_prepared(connection, records, self.count.swap(1, Ordering::Relaxed))
+                .await
+        })
     }
 
-    pub async fn create_many_quietly(
+    #[track_caller]
+    pub fn create_many_quietly(
         &self,
         records: FactoryRecords,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_many(records)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_many(records))
     }
 
-    pub async fn create_many_quietly_on(
+    #[track_caller]
+    pub fn create_many_quietly_on(
         &self,
         connection: &Connection,
         records: FactoryRecords,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_many_on(connection, records)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_many_on(connection, records))
     }
 
     pub async fn raw(&self) -> DatabaseResult<Vec<Attributes>> {

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 模型工厂 `create_one`、`create_many` 和对应静默入口记录 SQL 调用位置。三库通过实际 HTTP 数据写入、属性覆盖和批次数量延迟消耗回归。 [工厂创建回归](audits/telescope/README.md#factory-create-callers)
+
 2026-12-27 模型工厂直接插入记录默认与显式连接、带父模型的单条和批量调用。三库核对真实 HTTP 写入、空批次和八条 SQL 的应用来源。 [工厂插入回归](audits/telescope/README.md#factory-insert-callers)
 
 2026-12-27 数据库版本与会话计数记录调用点。三库通过 HTTP 文件和行号回归，MySQL 与 PostgreSQL 另通过 Artisan 计数及告警去重。 [连接诊断回归](audits/telescope/README.md#connection-diagnostic-callers)

@@ -41,6 +41,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/page-callers", page_callers)?;
     Route::get("/model-write-callers", model_write_callers)?;
     Route::get("/factory-insert-callers", factory_insert_callers)?;
+    Route::get("/factory-create-callers", factory_create_callers)?;
     Route::get("/relationship-callers", relationship_callers)?;
     Route::get(
         "/relationship-identity-callers",
@@ -659,6 +660,74 @@ fn factory_insert_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 bulk_owned_on,
             ]
             .map(|line| (line, 1)),
+        )
+    })
+}
+
+fn factory_create_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::eloquent::{
+        Attributes, Model as _,
+        factories::{Factory, FactoryRecords},
+    };
+
+    Box::pin(async {
+        let connection = Db::connection(None).unwrap();
+        connection
+            .get_schema_builder()
+            .create("query_page_probe", |table| {
+                table.id();
+                table.string("owner_id", None);
+            })
+            .await
+            .unwrap();
+        let attrs = |label: &str| Attributes::from([("owner_id".into(), label.into())]);
+        let factory = || Factory::<PageProbe>::new(move || attrs("plain"));
+        let single = factory();
+
+        let explicit = line!() + 1;
+        let pending = single.create_on(&connection);
+        assert!(pending.await.unwrap().get_key().is_some());
+        let default = line!() + 1;
+        let model = single.create_one(attrs("override")).await.unwrap();
+        assert_eq!(model.get_attribute("owner_id"), Some(&"override".into()));
+        let state = line!() + 1;
+        let pending = single.create_with_state_on(&connection, |_| attrs("state"));
+        let model = pending.await.unwrap();
+        assert_eq!(model.get_attribute("owner_id"), Some(&"state".into()));
+        let quiet = line!() + 1;
+        let pending = single.create_one_quietly_on(&connection, attrs("quiet"));
+        assert!(pending.await.unwrap().get_key().is_some());
+        let many = line!() + 1;
+        let pending = single.create_many(FactoryRecords::Count(2));
+        assert_eq!(pending.await.unwrap().len(), 2);
+        let many_quiet = line!() + 1;
+        let pending = single.create_many_quietly_on(&connection, FactoryRecords::Count(2));
+        assert_eq!(pending.await.unwrap().len(), 2);
+
+        let batch = factory().count(2);
+        let deferred = line!() + 1;
+        let pending = batch.create_many_quietly_on(&connection, FactoryRecords::Default);
+        let first_polled = line!() + 1;
+        let created = batch.create_many(FactoryRecords::Default);
+        assert_eq!(created.await.unwrap().len(), 2);
+        assert_eq!(pending.await.unwrap().len(), 1);
+        assert_eq!(
+            PageProbe::query_on(&connection).count("*").await.unwrap(),
+            11
+        );
+
+        Response::json(
+            http::StatusCode::OK,
+            [
+                (explicit, 1),
+                (default, 1),
+                (state, 1),
+                (quiet, 1),
+                (many, 2),
+                (many_quiet, 2),
+                (deferred, 1),
+                (first_polled, 2),
+            ],
         )
     })
 }
@@ -1299,6 +1368,16 @@ async fn query_watcher_attributes_model_writes_to_the_public_entry() {
 async fn query_watcher_attributes_factory_inserts_to_the_public_entry() {
     assert_query_source_lines(
         "/api/factory-insert-callers",
+        "query_page_probe",
+        &["insert "],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_factory_creates_to_the_public_entry() {
+    assert_query_source_lines(
+        "/api/factory-create-callers",
         "query_page_probe",
         &["insert "],
     )

@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 模型工厂单条与批量创建的调用位置 {#factory-create-callers}
+
+2026-12-27 从 `ecbc0bc40` 接续。固定 Laravel Rust 的批量 `create` 在公开入口构造创建操作，Laravel PHP 的工厂沿用同一创建路径支持单条、批量和静默创建。OpenRust 已为创建构建器保留调用位置，SQLite HTTP 基线复现工厂的直接创建入口在诊断仓储中写入空文件。`create_on`、`create_one`、`create_many`、最终状态和静默变体现在沿公开入口把位置传给查询作用域。批次默认数量依旧在等待时消耗，静默变体沿用模型事件作用域。 [固定 Laravel Rust 批量创建](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/factory.rs#L316-L327) · [固定 Laravel 工厂创建](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L247-L297)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test eloquent_factories --test watchers`。Watchers 套件报告 27 项，工厂套件报告 4 项，数据库条件用例按夹具执行。独立 MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `query_watcher_attributes_factory_creates_to_the_public_entry`，MySQL 验证关联工厂的实际数据库路径。三库从实际 HTTP 回读 11 行，核对覆盖属性、最终状态以及八个源码位置的 11 条插入 SQL。先创建显式连接的静默 Future，再先等待另一个 Future，得到两条和一条写入，确认批次默认数量在等待时消耗。框架、Telescope 库和两个测试目标的严格 Clippy、修改文件的格式及三语正文检查通过。
+
 ## 模型工厂直接插入的调用位置 {#factory-insert-callers}
 
 2026-12-27 从 `93d1d8043` 接续。固定 Laravel Rust 的 `count(n).insert()` 在创建 Future 时保存调用位置。OpenRust 此入口已采集位置，额外的单条写入、显式连接和带父模型写入入口在内部执行 SQL 时缺少应用调用点，SQLite HTTP 基线复现仓储中的诊断文件为空。补齐这些入口后，生成属性、解析连接、关联上下文及执行 SQL 仍按原流程在等待时完成。 [固定 Laravel Rust 工厂插入](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/factory.rs#L335-L373) · [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L453-L471)
