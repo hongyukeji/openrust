@@ -1767,6 +1767,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 
 ## 2026-11-26 观测扩展对齐暂停交接
 
+- [x] Telescope 记录类型化多对多关系 `sync` 和 `toggle` 的应用调用行。SQLite、MySQL 和 PostgreSQL 实测读取与写入归属。[开发记录](audits/telescope/README.md#typed-join-write-callers)
 - [x] Horizon `PruneTerminatingProcesses` 支持独立注册。真实 Worker 验证宽限期、退出回收、进程名额和其他队列隔离。[开发记录](audits/horizon/README.md#independent-termination-pruning)
 - [x] Horizon `MarshalFailedEvent` 支持独立注册。实际 Worker 和独立分发器验收 Redis 失败确认、载荷及目标分发器隔离。[开发记录](audits/horizon/README.md#independent-failure-marshalling)
 - [x] Horizon 释放、完成与完成指标可独立注册。真实 Redis 验证状态和指标的两种处理顺序、迟到释放及与默认 Worker 的重复计数保护。[开发记录](audits/horizon/README.md#independent-settlement-listeners)

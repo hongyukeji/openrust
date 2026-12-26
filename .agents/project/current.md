@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 类型化多对多关系的 `sync` 和 `toggle` 已在 Telescope 记录应用调用行。Windows x64 的 Watchers 24 项通过，隔离 MySQL 8.4.13 与 PostgreSQL 18.7 各通过一项实际 HTTP 和仓储回归。[类型化中间表](audits/telescope/README.md#typed-join-write-callers)
+
 2026-12-26 Horizon 已公开 `PruneTerminatingProcesses`。Windows x64 的 14 项默认回归和隔离 Redis 8.12.0 的两项实际监督器场景通过，覆盖独立回收、宽限期、自动缩放及排空。[回收监听器](audits/horizon/README.md#independent-termination-pruning)
 
 2026-12-26 邮件异步预览已能显示 `Message::embed` 声明的相对路径与 URL 图片。Windows x64 邮件与通知回归 37 项通过，实际 HTTP 覆盖可读图片、坏引用、重复 ID 和纯文本。[异步预览](audits/06-06/README.md#deferred-inline-preview)

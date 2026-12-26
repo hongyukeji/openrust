@@ -64,6 +64,8 @@ Dumps 面板開啟時每兩秒檢查新記錄。需要從其他程序蒐集時�
 
 明確的路由解析器呼叫 `HasMany::resolve_route_binding` 時，Query Watcher 可將查詢歸到該行。一對一、多型一對一和穿越一對一關聯的 `is` 與 `is_not` 若執行 SQL，也會記錄應用程式的呼叫行。
 
+透過 `with_join_row` 使用型別化多對多關聯時，Query Watcher 將 `sync` 和 `toggle` 執行的 SQL 歸到各自的應用程式呼叫行。
+
 匯入 `openrust::database::DatabaseCursorExt` 後，呼叫 `cursor.try_next_with_source().await?` 可將 SQL 歸到讀取下一項的呼叫行。使用標準串流介面消費時，記錄可用的游標建立位置。
 
 出站診斷會記錄 JSON 或表單欄位，也可記錄 GET 網址中傳入的查詢參數。表單欄位保留原始純量型別，同名欄位在診斷中顯示最後一項。建構器的查詢選項仍用於實際傳送的 URL。原始參數為空時，診斷可依請求中介軟體改寫後的內容類型解碼已緩衝的 JSON 或表單本文。重試回呼變更實際傳送的本文時，診斷仍會保留非空的原始參數。從原始 JSON 本文解碼時，空物件和鍵名從 `0` 開始按順序連續的物件顯示為陣列。透過用戶端傳入的結構化 JSON 會保留巢狀物件的形狀。

@@ -64,6 +64,8 @@ Dumps 面板打开期间每两秒检查新记录。需要从其他进程采集�
 
 显式路由解析器调用 `HasMany::resolve_route_binding` 时，Query Watcher 可将查询归到该行。一对一、多态一对一和穿越一对一关系的 `is` 与 `is_not` 若执行 SQL，也记录应用调用行。
 
+通过 `with_join_row` 使用类型化多对多关系时，Query Watcher 将 `sync` 和 `toggle` 执行的 SQL 归到各自的应用调用行。
+
 导入 `openrust::database::DatabaseCursorExt` 后，调用 `cursor.try_next_with_source().await?` 可将 SQL 归到读取下一项的调用行。使用标准流接口消费时，记录可用的游标创建位置。
 
 出站诊断记录 JSON 或表单字段，也可记录 GET 地址中传入的查询参数。表单字段保留原始标量类型，同名字段在诊断中显示最后一项。构建器的查询选项仍用于实际发送的 URL。原始参数为空时，诊断可按请求中间件改写后的内容类型解码已缓冲的 JSON 或表单正文。重试回调改变实际发送的正文时，诊断仍保留非空的原始参数。从原始 JSON 正文解码时，空对象和键名从 `0` 开始按顺序连续的对象显示为数组。通过客户端传入的结构化 JSON 保留嵌套对象的形状。

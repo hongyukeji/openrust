@@ -285,6 +285,7 @@ impl<P: Model, R: Model, J: JoinRow, const READ: bool> JoinRelation<P, R, J, REA
         }
     }
 
+    query_callers! {
     /// 在同一事务中同步关联键及其各自的中间表列值。
     pub async fn sync<V: Into<JoinValues<J>>>(
         &self,
@@ -308,6 +309,7 @@ impl<P: Model, R: Model, J: JoinRow, const READ: bool> JoinRelation<P, R, J, REA
         self.relation
             .toggle_with_pivot_attributes(parent, &records)
             .await
+    }
     }
 
     /// 删除指定的中间表链接，传入 `None` 时删除此关系的全部链接。

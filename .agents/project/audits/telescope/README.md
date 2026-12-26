@@ -1,5 +1,13 @@
 # Telescope 诊断扩展
 
+## 类型化中间表写入的调用行 {#typed-join-write-callers}
+
+2026-12-26 从 `a445a5129` 接续。固定 Laravel Rust 的多对多 `sync` 和 `toggle` 从公开入口保留调用位置，固定 Telescope 从调用链筛选 SQL 来源。OpenRust 的 `JoinRelation::sync` 和 `JoinRelation::toggle` 先经过未捕获位置的异步包装，观察器只收到框架内部调用位置。现在使用现有查询调用位置作用域，保留外层应用调用行。[固定 Laravel Rust 多对多写入](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/many_to_many.rs#L269-L334) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php)
+
+Windows x64、Rust 1.99.0 的旧实现通过实际 HTTP 和 SQLite 仓储复现 SQL 条目的文件字段为 `null`。修复后经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-telescope --test watchers`，报告 24 项通过。回归核对普通与类型化中间表的查询和写入数量、应用文件和精确行号，并从关联读取新写入的列值。
+
+同一测试二进制在隔离 MySQL 8.4.13 和 PostgreSQL 18.7 上分别运行 `query_watcher_attributes_pivot_writes_to_the_public_entry`，各通过 1 项。针对框架库、Telescope 库及 `watchers` 的严格 Clippy、全仓 878 个 Cargo 目标格式及三语正文检查通过。
+
 ## 空参数的正文回退与重试 {#client-request-original-parameters}
 
 2026-12-26 从 `02bcaa58d` 接续。固定 Laravel 请求使用非空的原始参数，原始参数为空时按当前请求的媒体类型解码缓冲正文。固定 Telescope 的 `ClientRequestWatcher` 对非 multipart 请求调用 `Request::data()`。OpenRust 之前把空 JSON 对象和空表单当作可用的原始数据，并在每次重试中重新提取结构化 JSON。现于执行入口捕获一次原始参数，发送事件和响应事件在参数为空时按请求中间件交给传输层的 JSON 或表单解码。连接失败仍沿用实际请求的缓冲正文。真实录制器仍可读取线上请求。 [固定 Request](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Client/Request.php) · [固定 PendingRequest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Client/PendingRequest.php) · [固定 ClientRequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/ClientRequestWatcher.php)

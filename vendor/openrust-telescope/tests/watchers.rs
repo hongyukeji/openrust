@@ -970,10 +970,18 @@ fn reverse_touch_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 }
 
 fn pivot_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    use openrust::database::{
-        Value,
-        eloquent::{Attributes, Model as _, relations::BelongsToMany},
+    use openrust::{
+        database::{
+            Value,
+            eloquent::{Attributes, Model as _, relations::BelongsToMany},
+        },
+        model::{join_row, joined},
     };
+
+    #[join_row(table = "query_pivot_probe")]
+    struct ProbeJoin {
+        label: Option<String>,
+    }
 
     Box::pin(async {
         let connection = seed_relationship_source().await;
@@ -1023,6 +1031,29 @@ fn pivot_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .await
             .unwrap();
         assert_eq!(detached, 1);
+
+        let relation = relation.with_join_row::<ProbeJoin>().unwrap();
+        let linked = joined!(ProbeJoin {
+            label: "typed sync"
+        });
+        let desired = [(first[0].clone(), linked)];
+        let typed_sync = line!() + 1;
+        let changes = relation.sync(&parent, desired, true).await.unwrap();
+        assert_eq!(changes.attached, first);
+
+        let removed = joined!(ProbeJoin { label: "removed" });
+        let added = joined!(ProbeJoin {
+            label: "typed toggle"
+        });
+        let desired = [(first[0].clone(), removed), (second[0].clone(), added)];
+        let typed_toggle = line!() + 1;
+        let changes = relation.toggle(&parent, desired).await.unwrap();
+        assert_eq!(changes.attached, second);
+        assert_eq!(changes.detached, first);
+        let typed_read = line!() + 1;
+        let rows = relation.get(&parent).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].join.label.as_deref(), Some("typed toggle"));
         Response::json(
             http::StatusCode::OK,
             json!([
@@ -1030,7 +1061,10 @@ fn pivot_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 [update, 1],
                 [sync, 3],
                 [toggle, 3],
-                [detach, 1]
+                [detach, 1],
+                [typed_sync, 2],
+                [typed_toggle, 3],
+                [typed_read, 1]
             ]),
         )
     })
