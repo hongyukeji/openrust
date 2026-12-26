@@ -399,6 +399,8 @@ fn register_messages(router: &mut Router) {
 
 Use `axum::extract::Query<T>`, `axum::Form<T>`, or `axum::Json<T>` directly in a handler. Place the form or JSON argument last. Prefer the framework's `Query<T>` and `Valid<T>` when input errors should use the application's validation messages or its form error bag.
 
+To read the raw request body, put `axum::body::Bytes` or `String` last in the handler signature. Both use the application's request-body limit. With `String`, invalid UTF-8 returns Axum's 400 rejection.
+
 ```rust
 use axum::{Form, extract::Query};
 

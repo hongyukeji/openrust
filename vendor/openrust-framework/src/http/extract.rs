@@ -233,6 +233,18 @@ impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Json<T> {
     }
 }
 
+impl FromRequest for axum::body::Bytes {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        axum_body(request, false).await
+    }
+}
+
+impl FromRequest for String {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        axum_body(request, false).await
+    }
+}
+
 fn axum_rejection(rejection: impl axum::response::IntoResponse) -> HttpError {
     HttpResponseException::from_extractor(rejection.into_response().into()).into()
 }

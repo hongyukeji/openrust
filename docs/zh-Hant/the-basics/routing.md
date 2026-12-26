@@ -399,6 +399,8 @@ fn register_messages(router: &mut Router) {
 
 處理器可直接接收 `axum::extract::Query<T>`、`axum::Form<T>` 或 `axum::Json<T>`。表單和 JSON 本文參數放在最後。需要應用程式驗證訊息或 Web 表單錯誤袋時，使用框架的 `Query<T>` 和 `Valid<T>`。
 
+讀取原始本文時，將 `axum::body::Bytes` 或 `String` 放在處理常式的最後一個參數位置。兩種擷取都受應用程式請求本文上限約束。使用 `String` 時，無效 UTF-8 會傳回 Axum 的 400 拒絕回應。
+
 ```rust
 use axum::{Form, extract::Query};
 

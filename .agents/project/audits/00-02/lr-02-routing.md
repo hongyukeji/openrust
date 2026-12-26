@@ -648,6 +648,12 @@ Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test -
 
 Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_extractors --test routing_params`，共 17 项通过。新用例在 `#[debug_handler]` 下将五种参数与末尾的 JSON 正文组合。真实 TCP 核对 PATCH、嵌套后的当前 URI、保留百分号编码的查询、HTTP/1.1、请求头和回环对端。TestApp 核对模拟对端及缺失连接信息时的 Axum 500。首轮夹具预期相对 URI，按 TestApp 实际补齐 `http://localhost` 的行为修正后通过。框架库与三个测试目标严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/direct-axum-parts-{baseline,final,retry}.log`。
 
+### 处理器直接抽取原始二进制和文本正文 {#direct-axum-raw-body}
+
+2026-12-27 从 `228c5fda2` 接续。固定 Laravel Rust 的末尾入参支持 Axum 正文抽取，Axum 将 `Bytes` 缓冲为原始字节，并将 `String` 解码为 UTF-8。OpenRust 基线里两种直接声明均触发 E0277。现在由原有的有界正文缓存和 Axum 拒绝响应适配处理这两种参数。 [固定 Laravel Rust 路由处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs#L81-L103) · [Axum 原始正文抽取](https://docs.rs/axum-core/0.5.6/src/axum_core/extract/request_parts.rs.html#100)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_extractors --test routing_params`，18 项通过。真实 TCP 核对 16 字节上限处的二进制、保留空白的 UTF-8 文本、上一参数中的 HTTP 方法，以及无效 UTF-8 的 Axum 400 和两条路由超限时的 413。两种正文类型均通过 `#[debug_handler]` 编译检查。框架库与三个测试目标严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/direct-axum-raw-body-{baseline,final}.log`。
+
 ### 处理器的直接 Axum 输入参数
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Handlers 的 Axum 抽取段落。直接支持原生 `axum::extract::Query<T>`、`axum::Form<T>` 及 `axum::Json<T>`，复用现有 `AxumParts`、`AxumBody`、有界正文缓存和 Axum 拒绝错误分派。查询与其他请求部件可一起抽取。正文类型仅作为末尾参数。Cargo 锁只补已存在的两个 Axum 依赖关联，无升级。

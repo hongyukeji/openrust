@@ -188,6 +188,87 @@ async fn direct_axum_transport_parts_preserve_wire_metadata() {
     assert!(server.await.unwrap_err().is_cancelled());
 }
 
+#[tokio::test]
+async fn direct_axum_raw_body_parameters_enforce_the_application_limit() {
+    #[debug_handler]
+    async fn binary(body: axum::body::Bytes) -> Json<Vec<u8>> {
+        Json(body.to_vec())
+    }
+
+    #[debug_handler]
+    async fn text(method: http::Method, body: String) -> Json<Value> {
+        Json(json!({"method": method.as_str(), "body": body}))
+    }
+
+    let fixture = TestApp::create(|builder| builder).unwrap();
+    let app = Application::configure_at(fixture.root().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"locale": "en", "request_body_limit": 16}),
+            )]
+            .into())
+        })
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/raw-bytes", binary);
+            router.post("/raw-text", text);
+            Ok(())
+        }))
+        .create();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app.into_router()).await });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap();
+
+    let mut payload = vec![0; 16];
+    payload[1] = 255;
+    let bytes = client
+        .post(format!("http://{address}/api/raw-bytes"))
+        .body(payload.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bytes.status(), StatusCode::OK);
+    assert_eq!(bytes.json::<Vec<u8>>().await.unwrap(), payload);
+
+    let text = client
+        .post(format!("http://{address}/api/raw-text"))
+        .body(" 你好 ")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(text.status(), StatusCode::OK);
+    assert_eq!(
+        text.json::<Value>().await.unwrap(),
+        json!({"method":"POST", "body":" 你好 "})
+    );
+
+    let invalid = client
+        .post(format!("http://{address}/api/raw-text"))
+        .body(vec![0xff])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    assert!(invalid.text().await.unwrap().contains("valid UTF-8"));
+
+    for path in ["raw-bytes", "raw-text"] {
+        let too_large = client
+            .post(format!("http://{address}/api/{path}"))
+            .body("x".repeat(17))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(too_large.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
 struct Client(String);
 
 impl FromRequestParts<()> for Client {

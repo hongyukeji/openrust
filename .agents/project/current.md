@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 原生处理器可直接用 `Bytes` 和 `String` 读取有界正文。真实 TCP 验证二进制边界、文本空白、无效 UTF-8 的 400 及超限的 413。 [原始正文抽取](audits/00-02/lr-02-routing.md#direct-axum-raw-body)
+
 2026-12-27 原生处理器可直接接收必需或可选的 Axum `MatchedPath`。真实 TCP 核对外层匹配、普通回退转发及缺失匹配时的 Axum 响应。 [直接匹配路径抽取](audits/00-02/lr-02-routing.md#direct-axum-matched-path)
 
 2026-12-27 本机 HTTP 实测空 POST、PUT、PATCH 默认发送 `Content-Length: 0`，回归覆盖省略正文、空原始正文、空表单及 GET 和 DELETE 的标头。 [空正文回归](audits/06-04/README.md#native-empty-write-content-length)

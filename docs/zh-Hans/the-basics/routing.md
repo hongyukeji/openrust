@@ -399,6 +399,8 @@ fn register_messages(router: &mut Router) {
 
 处理器可直接接收 `axum::extract::Query<T>`、`axum::Form<T>` 或 `axum::Json<T>`。表单和 JSON 正文参数放在最后。需要应用验证消息或 Web 表单错误袋时，使用框架的 `Query<T>` 和 `Valid<T>`。
 
+读取原始正文时，将 `axum::body::Bytes` 或 `String` 放在处理器的最后一个参数位置。两种抽取都受应用请求正文限额约束。使用 `String` 时，无效 UTF-8 返回 Axum 的 400 拒绝响应。
+
 ```rust
 use axum::{Form, extract::Query};
 
