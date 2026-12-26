@@ -23,6 +23,21 @@ impl ServiceProvider for YieldOnBoot {
     }
 }
 
+struct PanickingProvider {
+    during_registration: bool,
+}
+
+impl ServiceProvider for PanickingProvider {
+    fn register<'a>(&'a mut self, _: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        assert!(!self.during_registration, "测试 Provider 注册 panic 来源");
+        Box::pin(async { Ok(()) })
+    }
+
+    fn boot<'a>(&'a mut self, _: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        panic!("测试 Provider 启动 panic 来源");
+    }
+}
+
 struct PausedBoot {
     entered: Arc<tokio::sync::Notify>,
     resume: Arc<tokio::sync::Notify>,
@@ -110,6 +125,69 @@ async fn failed_boot_hook_cannot_be_observed_as_a_successful_lazy_boot() {
     };
     assert!(resolve.await.unwrap_err().is_panic());
     assert!(!app.is_booted());
+}
+
+#[tokio::test]
+async fn panicking_boot_hook_returns_startup_error_with_source_location() {
+    use openrust::testing::TestApp;
+
+    async fn fail_during_boot() {
+        tokio::task::yield_now().await;
+        panic!("测试启动回调 panic 来源");
+    }
+
+    let fixture = TestApp::create(|builder| builder).unwrap();
+    let mut app = Application::configure_at(fixture.root().into())
+        .booted(|_| fail_during_boot())
+        .create();
+    let error = app.boot().await.unwrap_err();
+    let BootstrapError::LifecycleFailed { source } = error else {
+        panic!("应保留启动回调错误分类：{error:?}");
+    };
+    let diagnostic = source.to_string();
+    assert!(
+        diagnostic.contains("application_resolve.rs:"),
+        "{diagnostic}"
+    );
+    assert!(
+        diagnostic.contains("测试启动回调 panic 来源"),
+        "{diagnostic}"
+    );
+    assert!(matches!(
+        app.boot().await,
+        Err(BootstrapError::PreviousBootFailed)
+    ));
+}
+
+#[tokio::test]
+async fn panicking_provider_returns_startup_error_with_provider_name() {
+    use openrust::testing::TestApp;
+
+    for during_registration in [true, false] {
+        let fixture = TestApp::create(|builder| builder).unwrap();
+        let mut app = Application::configure_at(fixture.root().into())
+            .with_providers(vec![Box::new(PanickingProvider {
+                during_registration,
+            })])
+            .create();
+        let error = app.boot().await.unwrap_err();
+        let (name, source, message) = match (during_registration, error) {
+            (true, BootstrapError::ProviderRegistrationFailed { name, source, .. }) => {
+                (name, source, "测试 Provider 注册 panic 来源")
+            }
+            (false, BootstrapError::ProviderBootFailed { name, source, .. }) => {
+                (name, source, "测试 Provider 启动 panic 来源")
+            }
+            (_, error) => panic!("应保留 Provider 启动错误分类：{error:?}"),
+        };
+        assert!(name.ends_with("::PanickingProvider"), "{name}");
+        let diagnostic = source.to_string();
+        assert!(
+            diagnostic.contains("application_resolve.rs:"),
+            "{diagnostic}"
+        );
+        assert!(diagnostic.contains(message), "{diagnostic}");
+    }
 }
 
 #[tokio::test]
@@ -261,11 +339,14 @@ async fn dropping_the_application_releases_a_suspended_boot_hook() {
 async fn custom_axum_server_rejects_requests_after_boot_failure() {
     use openrust::foundation::configuration::Routing;
 
-    for early_failure in [true, false] {
+    for (early_failure, panics) in [(true, false), (false, false), (false, true)] {
         let boots = Arc::new(AtomicUsize::new(0));
         let counters = boots.clone();
         let fail = move |_: &Application| {
             counters.fetch_add(1, Ordering::SeqCst);
+            if panics {
+                panic!("private startup diagnostic");
+            }
             Err(std::io::Error::other("private startup diagnostic").into())
         };
         let builder = Application::configure_at(std::env::current_dir().unwrap());

@@ -7,15 +7,12 @@ use std::{
     ffi::OsString,
     future::Future,
     io,
-    panic::{AssertUnwindSafe, resume_unwind},
     path::{Path, PathBuf},
     sync::{
         Arc, LazyLock, Mutex, OnceLock, RwLock, Weak,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
 };
-
-use futures_util::FutureExt as _;
 
 use super::{
     BootstrapError, Providers, Runner,
@@ -206,6 +203,14 @@ const FAILED: u8 = 1;
 const BOOTED: u8 = 2;
 const FINALIZING_BOOT: u8 = 3;
 
+async fn run_startup_hook(
+    hook: impl Future<Output = crate::support::ProviderResult>,
+) -> crate::support::ProviderResult {
+    crate::errors::panic::catch(false, hook)
+        .await
+        .unwrap_or_else(|panic| Err(panic.into_error().into()))
+}
+
 impl Application {
     pub(crate) fn is_bootstrapping(container: &Container) -> bool {
         BOOTSTRAPPING
@@ -228,11 +233,16 @@ impl Application {
         let callbacks =
             std::mem::take(&mut self.shared.lifecycle.lock().expect("应用生命周期锁中毒")[phase]);
         for callback in callbacks {
-            match callback {
-                LifecycleCallback::Sync(callback) => callback(self),
-                LifecycleCallback::Async(callback) => callback(self.container_handle()).await,
-                LifecycleCallback::Services(configure) => self.register_services(configure).await,
-            }
+            run_startup_hook(async {
+                match callback {
+                    LifecycleCallback::Sync(callback) => callback(self),
+                    LifecycleCallback::Async(callback) => callback(self.container_handle()).await,
+                    LifecycleCallback::Services(configure) => {
+                        self.register_services(configure).await
+                    }
+                }
+            })
+            .await
             .map_err(|source| match source.downcast::<BootstrapError>() {
                 Ok(error) => *error,
                 Err(source) => BootstrapError::LifecycleFailed { source },
@@ -1641,7 +1651,7 @@ impl Application {
                 }),
             ))
         });
-        let result = AssertUnwindSafe(async {
+        let result = crate::errors::panic::catch(false, async {
             let Some(ready) = configuration_ready else {
                 return running.await;
             };
@@ -1660,10 +1670,13 @@ impl Application {
                 }
             }
         })
-        .catch_unwind()
         .await;
         *work = None;
-        result.unwrap_or_else(|panic| resume_unwind(panic))
+        result.unwrap_or_else(|panic| {
+            Err(BootstrapError::LifecycleFailed {
+                source: panic.into_error().into(),
+            })
+        })
     }
 
     fn read_boot_configuration(
@@ -1926,13 +1939,13 @@ impl Application {
         let mut boot_positions = Vec::with_capacity(providers.len());
         for provider in &mut providers {
             let (provider_type, name) = (provider.provider_type(), provider.name());
-            provider.register(self).await.map_err(|source| {
-                BootstrapError::ProviderRegistrationFailed {
+            run_startup_hook(async { provider.register(self).await })
+                .await
+                .map_err(|source| BootstrapError::ProviderRegistrationFailed {
                     provider: provider_type,
                     name,
                     source,
-                }
-            })?;
+                })?;
             self.mark_as_registered(provider.as_ref());
             boot_positions.push(deferred.registered_count());
         }
@@ -1968,16 +1981,16 @@ impl Application {
                 previous_position = position;
             }
             let (provider_type, name) = (provider.provider_type(), provider.name());
-            provider.boot(self).await.map_err(|source| {
-                match source.downcast::<BootstrapError>() {
+            run_startup_hook(async { provider.boot(self).await })
+                .await
+                .map_err(|source| match source.downcast::<BootstrapError>() {
                     Ok(error) => *error,
                     Err(source) => BootstrapError::ProviderBootFailed {
                         provider: provider_type,
                         name,
                         source,
                     },
-                }
-            })?;
+                })?;
         }
         deferred.boot_registered().await?;
         self.run_lifecycle(2).await?;

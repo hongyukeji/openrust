@@ -1,5 +1,13 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 启动钩子的 panic 诊断 {#startup-hook-panic-diagnostics}
+
+2026-12-27 从 `e9fab6662` 接续。固定 Laravel Rust 捕获启动钩子的 panic，在启动错误中保留源码位置，Provider 错误另带名称。旧版 OpenRust 在 `booted` 和 Provider 注册阶段均复现 panic 直接退出 `boot()`。现在启动回调和立即注册的 Provider 共用框架的 panic 捕获，保留对应的错误分类、Provider 名称、消息和源码位置。源码位置通过 `BootstrapError` 的错误来源读取。HTTP 使用已有启动失败响应。[固定启动流程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/boot.rs) · [固定诊断回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust --features webhook-client,webhook-server,redis,s3 --test application_resolve --test local_startup_callbacks --test deferred_lifecycle --test configuration_cache --test maintenance_http`，共 36 项通过。覆盖异步回调在等待后发生 panic、Provider 注册和启动在返回 Future 前发生 panic、再次启动拒绝，以及实际 TCP 的健康请求 503 和业务请求 500，响应均不暴露诊断。证据见 `target/tmp/artisan-db-sqlsrv/boot-panic-{baseline,fixed}.log`。
+
+框架和应用库、五个测试目标的严格 Clippy、改动文件格式、三语正文和差异空白检查通过。
+
 ## 取消等待后的应用启动接续 {#explicit-boot-cancellation}
 
 2026-12-27 从 `38c9af31e` 接续。固定 Laravel Rust 保留已开始的启动 Future，调用方停止等待后由下一次调用继续。OpenRust 显式 `Application::boot()` 的 Future 原先附着在当前调用上。取消等待后状态停在失败门禁，实际 TCP 健康请求复现 HTTP 503。现在由应用句柄持有可接续的启动 Future，继续使用同一配置、作用域和回调。应用释放后，挂起的启动 Future 随之释放。[固定启动流程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/boot.rs) · [固定取消回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs)

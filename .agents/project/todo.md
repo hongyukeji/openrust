@@ -1116,6 +1116,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 已声明调度任务的配置与注入依赖在启动时校验并归入 `StartupError::Schedule`，已实测 Artisan 动态命令解析。 [调度启动校验](audits/00-02/lr-01-macos-skeleton.md#schedule-startup-validation)
 - [x] LR-01 搜索、队列及工作流读取 `booted` 后的最终配置。搜索和工作流通过 HTTP、Artisan 及 Worker 启动回归，覆盖回调修正与无效配置拒绝。 [启动校验回归](audits/00-02/lr-01-macos-skeleton.md#search-workflow-booted-settings)
 - [x] LR-01 应用启动拒绝布尔值、数组和字符串形式的搜索配置段，并返回 `StartupError::Search`。 [搜索配置对象回归](audits/00-02/lr-01-macos-skeleton.md#search-configuration-object)
+- [x] LR-01 启动回调和立即注册的 Provider 发生 panic 后返回分类错误。实测源码位置、Provider 名称、失败后重复启动及 HTTP 响应脱敏。[启动钩子诊断回归](audits/00-02/lr-01-macos-skeleton.md#startup-hook-panic-diagnostics)
 - [ ] LR-01 继续核对其他启动错误的分类和传播。默认独立归档已在 Windows x64 和 WSL2 验证无效语言标签及未定义队列连接的两类错误、退出码与配置恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md) · [最低工具链账本](audits/rel-v01-msrv.md)
 - [ ] 随平台验收核对开发服务器与 Vite 重启、嵌入 Schema、Provider、Inertia 及频道注册。复用[历史结果](audits/todo-2026-12-16.md#lr-01-应用装配)，当前私有频道以 `default-channel` 为准。
 - [x] LR-01 [日志嵌套栈路径切换、独立通道与保留句柄、tracing 过滤刷新](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。

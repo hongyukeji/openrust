@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 LR-01 启动回调及立即注册的 Provider 发生 panic 时返回对应启动错误，原因保留源码位置。实际 TCP 复验启动失败响应和诊断隔离。[启动钩子诊断回归](audits/00-02/lr-01-macos-skeleton.md#startup-hook-panic-diagnostics)
+
 2026-12-27 LR-01 显式启动等待被取消后，后续 HTTP 请求接续同一次启动。实际 TCP 健康请求返回 200，启动钩子只执行一次，释放应用时挂起资源也会释放。[启动接续回归](audits/00-02/lr-01-macos-skeleton.md#explicit-boot-cancellation)
 
 2026-12-27 LR-01／LR-04 在 `booted` 后核对缓存驱动、故障转移链和默认存储。实际 HTTP 通过晚注册存储读写，MySQL 和 Redis 夹具验证独立 Artisan 的配置错误、隔离锁和迁移结果。[缓存启动回归](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)
