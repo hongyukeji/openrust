@@ -104,22 +104,23 @@ impl FilesystemAdapter {
         self.nested_mounts = Some(nested);
     }
 
-    pub(super) fn check_mount(&self, path: &str) -> FilesystemResult<()> {
+    pub(super) fn check_served_path(&self, path: &str) -> FilesystemResult<()> {
         use crate::support::facades::Facade;
-        let Some(mounts) = &self.nested_mounts else {
-            return Ok(());
-        };
         let name = self
             .signed_route
             .as_deref()
             .and_then(|route| route.strip_prefix("storage."))
             .ok_or(FilesystemError::UnsupportedOperation)?;
-        let path = normalize_path(path)?;
-        if mounts.iter().any(|prefix| {
-            path.strip_prefix(prefix)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        }) || !super::Storage::get_facade_root()?.owns_mount(name, self)
-        {
+        if let Some(mounts) = &self.nested_mounts {
+            let path = normalize_path(path)?;
+            if mounts.iter().any(|prefix| {
+                path.strip_prefix(prefix)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            }) {
+                return Err(FilesystemError::UnsupportedOperation);
+            }
+        }
+        if !super::Storage::get_facade_root()?.owns_served_disk(name, self) {
             return Err(FilesystemError::UnsupportedOperation);
         }
         Ok(())
@@ -346,7 +347,7 @@ impl FilesystemAdapter {
         };
         // 命名路由负责路径转义。预编码会让签名指向包含转义序列的另一个文件。
         let mut parameters = vec![RouteParameter::named("path", path)];
-        self.check_mount(path)?;
+        self.check_served_path(path)?;
         if self.nested_mounts.is_some() {
             parameters.push(RouteParameter::named(
                 "operation",
@@ -634,7 +635,9 @@ impl FilesystemAdapter {
     /// Builds an object URL using the disk configuration.
     pub(crate) fn public_url(&self, path: &str) -> FilesystemResult<String> {
         validate_path(path)?;
-        self.check_mount(path)?;
+        if self.nested_mounts.is_some() {
+            self.check_served_path(path)?;
+        }
         #[cfg(feature = "s3")]
         if let Driver::S3(disk) = &self.driver {
             return disk.url(path, self.url.as_deref());

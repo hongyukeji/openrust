@@ -267,7 +267,7 @@ impl FilesystemManager {
         Ok(disk)
     }
 
-    pub(super) fn owns_mount(&self, name: &str, disk: &FilesystemAdapter) -> bool {
+    pub(super) fn owns_served_disk(&self, name: &str, disk: &FilesystemAdapter) -> bool {
         // 只核对现有实例，不能因外部管理器请求 URL 而解析当前应用的同名磁盘。
         let registry = self
             .fakes

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 本地临时签名链接的 `mount` 和 `serve` 路径共用磁盘归属校验。Windows x64 的 24 项 URL 与存储回归通过，覆盖并发解析、旧句柄、延迟等待及真实 HTTP PUT／GET。 [磁盘归属验收](audits/03-01/README.md#storage-signed-disk-owner)
+
 2026-12-26 Pennant 修复失效特性值时保留并发写入的有效值。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 已通过单项、批量和条件写回竞争用例。 [Pennant 冲突值修复](audits/02-04/README.md#pennant-concurrent-value-repair)
 
 2026-12-26 Pulse 的 `SlowRequests` 和 `UserRequests` 已补齐会话登出归因。正常登出记入原用户，后续访客请求按自身身份采集。 [登出归因](audits/pulse/README.md#logout-request-attribution)

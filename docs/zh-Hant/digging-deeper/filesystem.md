@@ -252,6 +252,8 @@ fn permissions() -> FilesystemResult<LocalPermissions> {
 
 預設私有磁碟掛載於 `/storage/private/local`，公開磁碟掛載於 `/storage`。設定 `FILESYSTEM_PUBLIC_URL` 時，沿用指定靜態位址或 CDN，不再註冊預設公開掛載。掛載臨時連結對絕對位址、到期時間和操作簽章。切換掛載後須重新產生舊連結。上傳使用 PUT 並帶上回傳的標頭。只設定 `serve` 的磁碟仍使用相對簽章。S3 用戶端須能存取簽章端點。
 
+使用目前應用程式解析的具名磁碟簽發內建本機臨時連結。呼叫 `forget_disk` 後，須重新解析磁碟再簽發連結。這同時適用於 `mount` 和 `serve`。
+
 匯入 `openrust::time::ToSpan` 後可傳入 `5.minutes()` 等相對時間區間，也可以傳入絕對 `Timestamp`、`Moment` 或 `SystemTime`。
 
 ### S3 臨時 URL 基底位址 {#s3-temporary-url-origin}

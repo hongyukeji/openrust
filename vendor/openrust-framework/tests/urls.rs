@@ -918,6 +918,133 @@ async fn mounted_private_files_preserve_literal_escapes_and_signed_methods() {
     verify_private_local_links(true).await;
 }
 
+#[tokio::test]
+async fn temporary_local_links_require_the_current_registered_disk() {
+    use openrust::{
+        filesystem::{FilesystemError, FilesystemManager},
+        support::facades::Storage,
+        testing::TestApp,
+    };
+
+    fn fixture() -> TestApp {
+        TestApp::create(|builder| {
+            builder.with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"url":"http://localhost","key":"a".repeat(32),"locale":"en"})),
+                    ("filesystems".into(), json!({"default":"local","disks":{
+                        "local":{"driver":"local","root":"legacy","serve":true,"url":"/legacy-files"},
+                        "assets":{"driver":"local","root":"assets","mount":"/mounted-files"}
+                    }})),
+                ].into())
+            })
+        }).unwrap()
+    }
+
+    let mut owner = fixture();
+    let mut other = fixture();
+    owner.boot().await.unwrap();
+    other.boot().await.unwrap();
+    let start = "2026-03-01T12:00:00Z"
+        .parse::<openrust::time::Timestamp>()
+        .unwrap();
+    let expires = openrust::time::Timestamp::from_second(start.as_second() + 60).unwrap();
+    other.app().travel_to(start);
+    let manager = owner.app().make::<FilesystemManager>().await.unwrap();
+
+    for name in ["assets", "local"] {
+        owner.app().travel_to(start);
+        let barrier = std::sync::Barrier::new(2);
+        let old = std::thread::scope(|threads| {
+            let first = threads.spawn(|| {
+                barrier.wait();
+                manager.disk(Some(name)).unwrap()
+            });
+            barrier.wait();
+            let second = manager.disk(Some(name)).unwrap();
+            assert!(Arc::ptr_eq(&first.join().unwrap(), &second));
+            second
+        });
+        assert!(old.put("probe.txt", b"original").await.unwrap());
+        other
+            .app()
+            .scope(async {
+                assert!(
+                    matches!(
+                        old.temporary_url("probe.txt", expires).await,
+                        Err(FilesystemError::UnsupportedOperation)
+                    ),
+                    "{name} in another application"
+                );
+                let current = Storage::disk(Some(name)).unwrap();
+                assert!(current.temporary_url("probe.txt", expires).await.is_ok());
+                assert!(
+                    matches!(
+                        old.temporary_upload_url("probe.txt", expires).await,
+                        Err(FilesystemError::UnsupportedOperation)
+                    ),
+                    "{name} upload in another application"
+                );
+                assert!(!current.exists("probe.txt").await.unwrap());
+            })
+            .await;
+
+        let (download, upload) = owner
+            .app()
+            .scope(async {
+                let pending_disk = openrust::storage::disk(name).unwrap();
+                let pending = pending_disk.temporary_url("probe.txt", expires);
+                manager.forget_disk(name);
+                let replacement = Storage::disk(Some(name)).unwrap();
+                assert!(!Arc::ptr_eq(&old, &replacement));
+                assert!(
+                    pending.await.is_err(),
+                    "{name} pending link for a removed handle"
+                );
+                assert!(
+                    matches!(
+                        old.temporary_upload_url("probe.txt", expires).await,
+                        Err(FilesystemError::UnsupportedOperation)
+                    ),
+                    "{name} upload using a removed handle"
+                );
+                let current = openrust::storage::disk(name).unwrap();
+                let delay = Duration::from_secs(60);
+                let download = current.temporary_url("probe.txt", delay);
+                let upload = current.temporary_upload_url("probe.txt", delay);
+                owner.app().travel_to(
+                    openrust::time::Timestamp::from_second(start.as_second() + 10).unwrap(),
+                );
+                (download.await.unwrap(), upload.await.unwrap())
+            })
+            .await;
+
+        let expected_expiration = expires.as_second().to_string();
+        for link in [&download, &upload.url] {
+            let parsed = url::Url::parse(link).unwrap();
+            let (_, expiration) = parsed
+                .query_pairs()
+                .find(|(key, _)| key == "expires")
+                .unwrap();
+            assert_eq!(expiration, expected_expiration, "{name}");
+        }
+        owner
+            .call(
+                http::Request::put(upload.url)
+                    .body(Body::from("replacement"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .assert_status(StatusCode::NO_CONTENT);
+        owner
+            .get(&download)
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content("replacement");
+    }
+}
+
 async fn verify_private_local_links(mounted: bool) {
     let root = std::env::temp_dir().join(format!("signed-files-{:016x}", fastrand::u64(..)));
     let root_guard = TestRoot(root.clone());

@@ -252,6 +252,8 @@ For an on-demand disk, give these permissions to `Storage::build_with_permission
 
 The default private disk mounts at `/storage/private/local` and the public disk at `/storage`. Setting `FILESYSTEM_PUBLIC_URL` keeps the configured static or CDN address instead of registering the default public mount. Mounted temporary URLs sign the absolute URL, expiration and operation. Regenerate old links after switching mounts. Uploads use PUT with the returned headers. Disks configured only with `serve` retain relative signatures. S3 clients must be able to reach the signed endpoint.
 
+Generate built-in signed links for local files with a named disk resolved by the current application. After `forget_disk`, resolve the disk again before creating links. This applies to both `mount` and `serve`.
+
 Pass a relative span such as `5.minutes()` after importing `openrust::time::ToSpan`, or pass an absolute `Timestamp`, `Moment`, or `SystemTime`.
 
 ### S3 temporary URL origin {#s3-temporary-url-origin}

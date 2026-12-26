@@ -1,5 +1,15 @@
 # 03-01 本地文件系统与公共磁盘
 
+## 临时本地链接的磁盘归属 {#storage-signed-disk-owner}
+
+2026-12-26 从 `632732bad` 接续。固定 Laravel Rust v0.3.0 在签发本地临时链接前核对当前应用中登记的具名磁盘实例。OpenRust 对 `mount` 已有该校验，旧式 `serve` 则直接使用当前应用的命名路由。修复前，Windows 隔离用例在另一个应用中使用旧式 `serve` 磁盘句柄时未得到预期拒绝。两条内置路径现共用实例校验，复用管理器的既有缓存查询。显式挂载仍核对嵌套路径，旧式 `serve` 继续使用相对签名。 [固定 Laravel Rust 链接签发](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/storage/web.rs) · [固定挂载归属查询](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/storage.rs#L110-L123)
+
+Windows x64、Rust 1.99.0，构建守卫 `artisan-db-sqlsrv` 中运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test urls --test filesystem_local --test filesystem_custom`。签名 URL 10 项、本地文件系统 8 项和外部驱动 6 项通过。两个实际应用验证同名盘隔离、并发首次解析取得同一实例、`forget_disk` 后已创建的待执行请求和旧句柄被拒绝。冻结时间创建 60 秒上传与下载链接，推进 10 秒后等待，两种链接均保留原到期秒，随后通过应用 HTTP 的 PUT 写入和 GET 读回。现有 TCP 路由、签名方法和路径编码回归沿用实际请求验证。
+
+外部驱动回归的夹具委托给本地磁盘。Windows 本地 ACL 路径返回 `UnsupportedOperation`，用例现明确断言该结果。Unix 仍断言设置成功并回读可见性。现有 S3 和其他平台的制品组合继续按集中验收执行。
+
+框架库和三个测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式、三语正文和差异空白检查通过。
+
 ## LR-04 读穿回填与报告（待验）
 
 对照 7837d40d8 http/src/storage/disk.rs:158、337。默认回填写入失败改用 crate::report；严格模式直接返回错误。读穿盘 get_with_limit 检查元数据并继续逐块限量。暂存与替身共用基础目录下的 target/tmp。待验证异常处理器、暂存失败及清理、超限、范围请求和 HEAD 不回填。

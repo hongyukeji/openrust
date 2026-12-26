@@ -406,15 +406,22 @@ async fn external_backend_streams_metadata_paths_and_operations_use_public_contr
     assert_eq!(disk.directories(None).await.unwrap(), vec!["folder"]);
     assert!(disk.make_directory("empty").await.unwrap());
     assert!(disk.delete_directory("empty").await.unwrap());
-    assert!(
-        disk.set_visibility("folder/a.txt", Visibility::Public)
-            .await
-            .unwrap()
-    );
-    assert_eq!(
-        disk.get_visibility("folder/a.txt").await.unwrap(),
-        Visibility::Public
-    );
+    let visibility = disk
+        .set_visibility("folder/a.txt", Visibility::Public)
+        .await;
+    #[cfg(unix)]
+    {
+        assert!(visibility.unwrap());
+        assert_eq!(
+            disk.get_visibility("folder/a.txt").await.unwrap(),
+            Visibility::Public
+        );
+    }
+    #[cfg(not(unix))]
+    assert!(matches!(
+        visibility,
+        Err(FilesystemError::UnsupportedOperation)
+    ));
     let response = disk
         .download("folder/a.txt", None, Default::default())
         .await

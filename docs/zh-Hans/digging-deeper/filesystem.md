@@ -252,6 +252,8 @@ fn permissions() -> FilesystemResult<LocalPermissions> {
 
 默认私有盘挂载在 `/storage/private/local`，公开盘挂载在 `/storage`。设置 `FILESYSTEM_PUBLIC_URL` 时，沿用指定静态地址或 CDN，不再注册默认公开挂载。挂载临时链接对绝对地址、过期时间和操作签名。切换挂载后须重新生成旧链接。上传使用 PUT 并携带返回的请求头。只配置 `serve` 的盘仍使用相对签名。S3 客户端须能访问签名端点。
 
+使用当前应用解析的具名磁盘签发内置本地临时链接。调用 `forget_disk` 后，须重新解析磁盘再签发链接。这同时适用于 `mount` 和 `serve`。
+
 导入 `openrust::time::ToSpan` 后可传入 `5.minutes()` 等相对时间区间，也可以传入绝对 `Timestamp`、`Moment` 或 `SystemTime`。
 
 ### S3 临时 URL 基地址 {#s3-temporary-url-origin}
