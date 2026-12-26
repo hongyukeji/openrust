@@ -1147,6 +1147,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] LR-02 实测直接调用内核时取消后立即释放请求跨度，以及启用和关闭订阅器时复用同一请求。[开发记录](audits/00-02/lr-02-http-testing.md#cancelled-http-request-span)
 - [x] LR-02 实测 HTTP 开始与完成事件在显式延后作用域内保留快照，无消费者的正常请求省去开始快照的复制。[开发记录](audits/00-02/lr-02-http-testing.md#deferred-http-lifecycle)
+- [x] LR-02 修正 Windows 原生错误和 panic 断言的路径分隔符，实测 JSON、HTML 及应用异常均保留正确源码位置。[开发记录](audits/00-02/lr-02-http-testing.md#windows-error-source-paths)
 - [x] LR-02：已复验 ValidRequest 按值提取、隐式模型绑定、Axum 拒绝、预验证及会话归还。
 - [x] LR-02：`native_user_provider` 在默认测试线程栈下通过 SQLite、MySQL 与 PostgreSQL 的改密后用户不可用、重新启用与旧会话失效复验。[最低工具链账本](audits/rel-v01-msrv.md)
 - [x] LR-02：数组会话已复验 Context::scope 子任务、请求借用取消、旧上下文撤销及再次借用。文件、SQLite 数据库和 Redis 会话均通过真实连接断开及后续读写恢复。[最低工具链账本](audits/rel-v01-msrv.md)

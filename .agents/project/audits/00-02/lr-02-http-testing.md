@@ -1,5 +1,11 @@
 # LR-02 HTTP 测试应用与响应
 
+## Windows 异常诊断的源码路径 {#windows-error-source-paths}
+
+2026-12-26 从 `94ff1a331` 接续。原生 Windows 在 `native_error` 和 `http_panic_boundary` 各复现三项失败。实际 Rust 调用位置和 HTTP 诊断使用反斜线，测试只匹配正斜线。结构化文件名现在按路径组件比对，HTML 和消息中的文件位置在比对时统一分隔符。仍逐项核对目标文件、行号、错误类型及敏感字段脱敏。
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test native_error --test http_panic_boundary --test http_observation`，三个目标分别通过 11、4、13 项。同范围及框架库的严格 Clippy 通过。
+
 ## HTTP 生命周期快照和延后派发 {#deferred-http-lifecycle}
 
 2026-12-26 从 `680f60204` 接续。固定 Laravel Rust #443 要求减少正常请求未被消费的观测工作。本仓公开的事件延后契约在回调成功后重新选择监听器。旧内核在没有消费者时仍构造 `RequestReceived`，并在 `RequestHandled` 的快照门禁中遗漏显式延后作用域。目前两个 HTTP 事件都在存在监听器、匹配替身或同一分发器的延后作用域时创建快照。[固定 HTTP 热路径改动](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74)

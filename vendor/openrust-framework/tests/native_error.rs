@@ -1,5 +1,6 @@
 use std::{
     fmt,
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -98,13 +99,7 @@ fn abort_macro_converts_error_and_preserves_the_call_site() {
 
     let error = missing().unwrap_err();
     assert_eq!(error.status(), 404);
-    assert!(
-        error
-            .location()
-            .unwrap()
-            .file()
-            .ends_with("tests/native_error.rs")
-    );
+    assert!(Path::new(error.location().unwrap().file()).ends_with("tests/native_error.rs"));
     assert_eq!(
         captured(7).unwrap_err().to_string(),
         "Report 7 is already queued"
@@ -301,7 +296,7 @@ async fn native_debug_diagnostics_include_type_and_origin_in_json() {
         .assert_status(500)
         .assert_json_path("error", json!(std::any::type_name::<PrivateFailure>()))
         .assert_json_path_where("file", |file: String| {
-            file.ends_with("tests/native_error.rs")
+            Path::new(&file).ends_with("tests/native_error.rs")
         })
         .assert_json_path_where("line", |line: u64| line > 0)
         .assert_json_path("causes.0", json!("内部服务凭据查找失败"));
@@ -325,10 +320,11 @@ async fn native_debug_diagnostics_include_source_and_redacted_request_in_html() 
         .await;
     response
         .assert_status(500)
-        .assert_see_html("tests/native_error.rs:")
         .assert_see_html("&lt;visible-request-header&gt;")
         .assert_dont_see_html("<visible-request-header>")
         .assert_dont_see_html("hide-this-header");
+    let html = String::from_utf8_lossy(response.body()).replace('\\', "/");
+    assert!(html.contains("tests/native_error.rs:"));
 }
 
 #[tokio::test]

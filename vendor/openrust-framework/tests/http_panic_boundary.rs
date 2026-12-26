@@ -1,6 +1,9 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use openrust::{
@@ -35,9 +38,9 @@ async fn handler_panic_is_rendered_and_the_application_remains_available() {
         .assert_status(500)
         .assert_json_path("message", json!("Server Error"))
         .assert_error_where::<Panic>(|panic| {
-            panic
-                .location()
-                .is_some_and(|location| location.file.ends_with("tests/http_panic_boundary.rs"))
+            panic.location().is_some_and(|location| {
+                Path::new(&location.file).ends_with("tests/http_panic_boundary.rs")
+            })
         })
         .assert_reported::<Panic>()
         .assert_dont_see_html("internal panic fixture");
@@ -108,7 +111,7 @@ async fn debug_panics_in_global_and_group_middleware_have_the_actual_origin() {
             .assert_status(500)
             .assert_json_path_where("message", |value: String| value.ends_with(message))
             .assert_json_path_where("file", |file: String| {
-                file.ends_with("tests/http_panic_boundary.rs")
+                Path::new(&file).ends_with("tests/http_panic_boundary.rs")
             })
             .assert_json_path_where("line", |line: u64| line > 0)
             .assert_json_path("error", json!(std::any::type_name::<Panic>()))
@@ -212,7 +215,9 @@ async fn debug_responder_panic_returns_minimal_json_even_for_html_requests() {
         .assert_header("content-type", "application/json")
         .assert_json_path_where("message", |message: String| {
             message.starts_with("panic at ")
-                && message.contains("tests/http_panic_boundary.rs:")
+                && message
+                    .replace('\\', "/")
+                    .contains("tests/http_panic_boundary.rs:")
                 && message.ends_with(": async responder fixture")
         })
         .assert_error::<Panic>()

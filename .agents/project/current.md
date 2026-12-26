@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Windows 异常诊断测试已按平台路径组件核对实际调用文件。`native_error`、`http_panic_boundary` 和 `http_observation` 共 28 项通过。[异常诊断路径](audits/00-02/lr-02-http-testing.md#windows-error-source-paths)
+
 2026-12-26 HTTP 开始和完成事件已保留显式延后的快照，无消费者的正常请求省去一次请求元数据复制。Windows x64 的 HTTP 观测、事件和 API 前缀回归通过。[HTTP 生命周期快照](audits/00-02/lr-02-http-testing.md#deferred-http-lifecycle)
 
 2026-12-26 HTTP 内核已在请求处理取消时释放该次跨度，同一 `Request` 随后可以分别在关闭和启用订阅器时运行。Windows x64 的 19 项开发回归通过，应用独立观测器验证取消及完成。[HTTP 取消与跨度](audits/00-02/lr-02-http-testing.md#cancelled-http-request-span)
