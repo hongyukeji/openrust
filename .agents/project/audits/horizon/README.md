@@ -1,5 +1,13 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-26 保留及迁移监听器与重放顺序 {#independent-reservation-listeners}
+
+以 `bddeafb08` 为开发基线。公开 `MarkJobAsReserved`、`MarkJobsAsMigrated`、`StartTimingJob` 和 `ForgetJobTimer`。独立 Dispatcher 可写入保留、迁回待处理、开始计时，或按核心队列异常／失败事件清除该次尝试的计时。默认 Provider 在接受保留且写入详情后开始计时。保留投影与详情写入都在 Redis 校验尝试次序，拒绝已迁回、已结算及较旧的同一投递。生命周期索引过期后，仍有效的详情会参与校验。迁移从快照或显式标签读取资料。[固定事件映射](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/EventMap.php)
+
+Windows x64、Rust 1.99.0。基线在真实 Redis 8.12.0 实测重放第一次保留后，第二次保留退回 `reserved`、尝试 1。修复后，守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime --test configuration`，默认 12 项通过。隔离 Redis 分别执行这两个测试目标的 `--ignored` 用例，通过运行时 23 项和应用前缀隔离 1 项。覆盖真实延迟和过期保留向就绪队列迁移、旧事件重放、相同尝试的终态重放、索引过期、独立计时和旧异常，以及 `Repository::record` 的手动重置契约。Horizon 库和两个测试目标的严格 Clippy、改动文件格式及三语文档内容检查通过。
+
+释放、完成状态和完成指标仍由默认 Provider 结算。固定上游对应的三个独立监听器和真实消费者留在后续开发清单。[释放状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsReleased.php) · [完成状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsComplete.php) · [完成指标](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/UpdateJobMetrics.php)
+
 ## 2026-12-26 入队与监控标签的独立监听器 {#independent-enqueue-listeners}
 
 以 `1eab5c3c2` 为开发基线。`StoreJob::new(repository.jobs())` 可独立消费 `JobPending` 并保存待处理详情。`StoreMonitoredTags::new(repository.tags())` 可独立消费 `JobPushed`，按监控配置更新标签并延长现有任务详情的保留期限。独立监听器读取事件快照或显式标签。Provider 使用相同的仓储操作，保留应用级载荷元数据解析。[固定事件映射](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/EventMap.php) · [固定入队监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/StoreJob.php) · [固定监控标签监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/StoreMonitoredTags.php)

@@ -41,6 +41,7 @@ pub struct JobRepository(pub(super) Repository);
 struct StoreJobOptions {
     release_delay_ms: Option<u64>,
     skip_failed_tags: bool,
+    verify_reservation: bool,
 }
 
 impl Repository {
@@ -56,7 +57,7 @@ impl Repository {
         delay_ms: u64,
     ) -> Result<()> {
         if let Some(status) = self
-            .record_accepted(record.clone(), "released", false)
+            .record_accepted(record.clone(), "released", false, false)
             .await?
         {
             self.jobs()
@@ -90,7 +91,7 @@ impl Repository {
         exception: Option<&str>,
     ) -> Result<()> {
         let Some(status) = self
-            .record_accepted(record.clone(), phase, exception.is_some())
+            .record_accepted(record.clone(), phase, exception.is_some(), false)
             .await?
         else {
             return Ok(());
@@ -104,7 +105,7 @@ impl JobRepository {
     pub fn new(repository: Repository) -> Self {
         Self(repository)
     }
-    fn key(&self, id: &str) -> Result<String> {
+    pub(super) fn key(&self, id: &str) -> Result<String> {
         if !crate::label(id) {
             return Err(Error::InvalidRecord);
         }
@@ -328,6 +329,35 @@ impl JobRepository {
         self.store(record, payload, tags, false, None, "reserved")
             .await
     }
+
+    pub(crate) async fn record_reservation(
+        &self,
+        event: &crate::JobReserved,
+        tags: &[String],
+        silenced: bool,
+    ) -> Result<bool> {
+        let record = JobRecord::from_snapshot(&event.connection_name, &event.job, 0.);
+        let Some(status) = self
+            .0
+            .record_accepted(record.clone(), "processing", false, true)
+            .await?
+        else {
+            return Ok(false);
+        };
+        self.store_with_options(
+            record,
+            &event.job.payload,
+            tags,
+            silenced,
+            None,
+            &status,
+            StoreJobOptions {
+                verify_reservation: true,
+                ..Default::default()
+            },
+        )
+        .await
+    }
     pub async fn released(
         &self,
         id: &str,
@@ -424,19 +454,10 @@ impl JobRepository {
         silenced: bool,
     ) -> Result<()> {
         let job = &event.job;
-        let record = JobRecord {
-            id: job.id.clone(),
-            name: job.payload.name().into(),
-            connection: event.connection_name.clone(),
-            queue: job.queue.clone(),
-            attempts: job.attempts,
-            status: String::new(),
-            duration: 0.,
-            updated_at: 0,
-        };
+        let record = JobRecord::from_snapshot(&event.connection_name, job, 0.);
         let Some(status) = self
             .0
-            .record_accepted(record.clone(), "failed", true)
+            .record_accepted(record.clone(), "failed", true, false)
             .await?
         else {
             return Ok(());
@@ -454,6 +475,7 @@ impl JobRepository {
             },
         )
         .await
+        .map(|_| ())
     }
     pub async fn migrated(
         &self,
@@ -501,7 +523,8 @@ impl JobRepository {
                 text(&stored)?
             };
             let mut details = if stored.is_empty() {
-                let metadata = crate::JobPayloadMetadata::from_payload(payload)?;
+                let (tags, silenced) =
+                    crate::JobPayloadMetadata::recorded_tags_and_silence(payload)?;
                 JobDetails {
                     record: JobRecord {
                         id: id.into(),
@@ -514,11 +537,9 @@ impl JobRepository {
                         updated_at: now,
                     },
                     payload: Json::Null,
-                    tags: metadata
-                        .as_ref()
-                        .map_or_else(Vec::new, |snapshot| snapshot.tags().to_vec()),
+                    tags,
                     exception: None,
-                    silenced: metadata.is_some_and(|snapshot| snapshot.is_silenced()),
+                    silenced,
                     created_at: now,
                     reserved_at: None,
                     release_delay_ms: None,
@@ -560,7 +581,7 @@ end
 redis.call('ZADD', KEYS[2], 'NX', ARGV[4], ARGV[5])
 redis.call('ZADD', KEYS[3], 'NX', ARGV[4], ARGV[5])
 if attempt == ARGV[6] then
-    redis.call('HSET', KEYS[4], 'data', ARGV[7])
+    redis.call('HSET', KEYS[4], 'status', 'pending', 'data', ARGV[7])
 end
 return 1
 "#
@@ -635,6 +656,7 @@ return 1
             StoreJobOptions::default(),
         )
         .await
+        .map(|_| ())
     }
     #[allow(
         clippy::too_many_arguments,
@@ -649,7 +671,7 @@ return 1
         exception: Option<&str>,
         phase: &str,
         options: StoreJobOptions,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if !crate::label(&record.id)
             || record.connection.is_empty()
             || openrust::queue::RedisQueue::validate_queue_name(&record.queue).is_err()
@@ -726,30 +748,66 @@ return 1
         } else {
             "pending"
         };
-        self.0.eval("redis.call('SET',KEYS[1],ARGV[1],'EX',ARGV[4]);redis.call('ZADD',KEYS[2],ARGV[2],ARGV[3]);for i=4,7 do redis.call('ZREM',KEYS[i],ARGV[3]) end;redis.call('ZADD',KEYS[3],ARGV[2],ARGV[3]);if ARGV[5]=='failed' then redis.call('ZADD',KEYS[8],ARGV[2],ARGV[3]) end;return 1",vec![self.key(&record.id)?,self.index("recent"),self.index(index),self.index("pending"),self.index("completed"),self.index("silenced"),self.index("failed"),self.index("recent_failed")],vec![serde_json::to_string(&details).map_err(|_|Error::InvalidRecord)?,now.to_string(),record.id.clone(),self.0.retention_for(if status=="failed"{"failed"}else if status=="completed"{"completed"}else{"pending"}).max(if monitored{self.0.retention_for("monitored")}else{0}).to_string(),status.into()]).await?;
+        let retention = self
+            .0
+            .retention_for(match status {
+                "failed" | "completed" => status,
+                _ => "pending",
+            })
+            .max(if monitored {
+                self.0.retention_for("monitored")
+            } else {
+                0
+            })
+            .to_string();
+        let key = self.key(&record.id)?;
+        let mut keys = vec![
+            key.clone(),
+            self.index("recent"),
+            self.index(index),
+            self.index("pending"),
+            self.index("completed"),
+            self.index("silenced"),
+            self.index("failed"),
+            self.index("recent_failed"),
+        ];
+        if options.verify_reservation {
+            keys.push(self.0.key(&format!("job:{}", job_member(&record)?)));
+        }
+        let written = self
+            .0
+            .eval(
+                r#"
+if KEYS[9] and (redis.call('HGET', KEYS[9], 'attempts') ~= ARGV[6] or
+    redis.call('HGET', KEYS[9], 'status') ~= 'processing') then
+    return 0
+end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[4])
+redis.call('ZADD', KEYS[2], ARGV[2], ARGV[3])
+for i=4,7 do redis.call('ZREM', KEYS[i], ARGV[3]) end
+redis.call('ZADD', KEYS[3], ARGV[2], ARGV[3])
+if ARGV[5]=='failed' then redis.call('ZADD', KEYS[8], ARGV[2], ARGV[3]) end
+return 1
+"#
+                .trim(),
+                keys,
+                vec![
+                    serde_json::to_string(&details).map_err(|_| Error::InvalidRecord)?,
+                    now.to_string(),
+                    record.id.clone(),
+                    retention.clone(),
+                    status.into(),
+                    record.attempts.to_string(),
+                ],
+            )
+            .await?;
+        if written == Value::Int(0) {
+            return Ok(false);
+        }
         // Retry relationships live separately from JSON details so empty arrays
         // keep their representation when Redis updates one retry atomically.
         self.0
-            .command(
-                "EXPIRE",
-                &[
-                    format!("{}:retries", self.key(&record.id)?),
-                    self.0
-                        .retention_for(if status == "failed" {
-                            "failed"
-                        } else if status == "completed" {
-                            "completed"
-                        } else {
-                            "pending"
-                        })
-                        .max(if monitored {
-                            self.0.retention_for("monitored")
-                        } else {
-                            0
-                        })
-                        .to_string(),
-                ],
-            )
+            .command("EXPIRE", &[format!("{key}:retries"), retention])
             .await?;
         if matches!(status, "completed" | "failed") {
             self.0
@@ -799,7 +857,7 @@ return 1
                 )
                 .await?;
         }
-        Ok(())
+        Ok(true)
     }
     pub async fn find_failed_by_uuid(&self, uuid: &str) -> Result<Option<JobDetails>> {
         if !crate::label(uuid) {

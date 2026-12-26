@@ -1,9 +1,16 @@
+use openrust::{
+    contracts::events::{Event, Listener},
+    events::{EventContext, EventFuture, EventResult, ListenerResponse},
+    queue::events::{JobExceptionOccurred, JobFailed, JobSnapshot},
+};
 use std::{
     collections::HashMap,
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 use tokio::time::Instant;
+
+use crate::JobReserved;
 
 /// 应用内任务计时器，读数的单位为毫秒。
 #[derive(Default)]
@@ -78,6 +85,64 @@ impl Stopwatch {
 impl Timer {
     fn matches(self, attempt: u32) -> bool {
         self.attempt.is_none_or(|active| active == attempt)
+    }
+}
+
+/// 在保留事件中开始计时，计时器按投递 ID 和尝试次数维护。
+pub struct StartTimingJob(Arc<Stopwatch>);
+
+impl StartTimingJob {
+    pub const fn new(watch: Arc<Stopwatch>) -> Self {
+        Self(watch)
+    }
+
+    pub(crate) fn record(watch: &Stopwatch, event: &JobReserved) {
+        watch.start_attempt(&event.job.id, event.job.attempts);
+    }
+}
+
+impl Listener for StartTimingJob {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(event) = event.downcast_ref::<JobReserved>() {
+                Self::record(&self.0, event);
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// 队列报告异常或失败时移除对应尝试的计时器。
+pub struct ForgetJobTimer(Arc<Stopwatch>);
+
+impl ForgetJobTimer {
+    pub const fn new(watch: Arc<Stopwatch>) -> Self {
+        Self(watch)
+    }
+
+    pub(crate) fn record(watch: &Stopwatch, job: &JobSnapshot) {
+        watch.forget_attempt(&job.id, job.attempts);
+    }
+}
+
+impl Listener for ForgetJobTimer {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(event) = event.downcast_ref::<JobExceptionOccurred>() {
+                Self::record(&self.0, &event.job);
+            } else if let Some(event) = event.downcast_ref::<JobFailed>() {
+                Self::record(&self.0, &event.job);
+            }
+            Ok(None)
+        })
     }
 }
 

@@ -69,6 +69,8 @@ Redis 将保留任务放回延迟队列后派发 `JobReleased::NAME`。`delay` �
 
 每批 Redis 迁移完成后、Worker 保留任务前，Horizon 派发 `JobsMigrated::NAME`。每次轮询先处理到期的延迟任务，再处理过期的保留任务。监听器收到连接、队列和任务快照，空批次的任务列表为空。
 
+可将 `MarkJobAsReserved::new(repository.jobs())` 注册到 `JobReserved::NAME`，将 `MarkJobsAsMigrated::new(repository.jobs())` 注册到 `JobsMigrated::NAME`。独立计时时，在保留监听器后注册 `StartTimingJob::new(watch.clone())`，并将 `ForgetJobTimer::new(watch)` 注册到核心队列的 `JobExceptionOccurred::NAME` 和 `JobFailed::NAME`，共用同一个 `Arc<Stopwatch>`。默认 Provider 在当前保留写入后开始计时。
+
 `JobFailed::NAME` 提供失败 Redis 投递的连接、保留快照和异常文本。Worker 失败时，事件在 Redis 确认和失败回调执行后派发，监听器可读取失败任务详情和标签。直接调用 `Job::fail` 时，也会在 Redis 确认后派发。
 
 组装独立事件分发器时，可注册 `MarkJobAsFailed::new(repository.jobs())` 保存失败任务，注册 `StoreTagsForFailedJob::new(repository.tags())` 维护 `failed:` 标签索引。两个监听器都接收 `JobFailed` 事件，失败标签索引使用仓储的失败任务保留期。

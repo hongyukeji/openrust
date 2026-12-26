@@ -1,7 +1,8 @@
 use crate::{
-    Dashboard, Error, JobDeleted, JobFailed, JobPayloadMetadata, JobPending, JobPushed, JobRecord,
-    JobReleased, JobReserved, JobsMigrated, Repository, Stopwatch, StoreJob, StoreMonitoredTags,
-    stopwatch::round_milliseconds,
+    Dashboard, Error, ForgetJobTimer, JobDeleted, JobFailed, JobPayloadMetadata, JobPending,
+    JobPushed, JobRecord, JobReleased, JobReserved, JobsMigrated, MarkJobAsReserved,
+    MarkJobsAsMigrated, Repository, StartTimingJob, Stopwatch, StoreJob, StoreMonitoredTags,
+    job_listeners::listener_error, stopwatch::round_milliseconds,
 };
 use openrust::support::facades::Facade;
 use openrust::{
@@ -313,28 +314,38 @@ impl Listener for JobListener {
             }
             if let Some(event) = event.downcast_ref::<JobsMigrated>() {
                 if !event.payloads.is_empty() {
-                    crate::dashboard::Store::get_facade_root()?
-                        .jobs()
-                        .migrate_snapshots(&event.connection_name, &event.queue, &event.payloads)
+                    let repository = crate::dashboard::Store::get_facade_root()?;
+                    MarkJobsAsMigrated::new(repository.jobs())
+                        .record(event)
                         .await
-                        .map_err(|source| EventError::Listener {
-                            source: Box::new(source),
-                        })?;
+                        .map_err(listener_error)?;
+                }
+                return Ok(None);
+            }
+            if let Some(event) = event.downcast_ref::<JobReserved>() {
+                if uses_redis(&event.connection_name)? {
+                    let repository = crate::dashboard::Store::get_facade_root()?;
+                    let metadata = JobPayloadMetadata::tags_and_silence(&event.job.payload)
+                        .map_err(listener_error)?;
+                    if MarkJobAsReserved::new(repository.jobs())
+                        .record(event, metadata)
+                        .await
+                        .map_err(listener_error)?
+                    {
+                        StartTimingJob::record(&self.stopwatch, event);
+                    }
                 }
                 return Ok(None);
             }
             if let Some(event) = event.downcast_ref::<JobExceptionOccurred>() {
-                self.stopwatch
-                    .forget_attempt(&event.job.id, event.job.attempts);
+                ForgetJobTimer::record(&self.stopwatch, &event.job);
                 return Ok(None);
             }
             let release = event.downcast_ref::<JobReleased>();
             let (connection, job, phase, exception, duration) =
-                if let Some(e) = event.downcast_ref::<JobReserved>() {
-                    (&e.connection_name, &e.job, "processing", None, 0.)
-                } else if let Some(e) = event.downcast_ref::<JobDeleted>() {
+                if let Some(e) = event.downcast_ref::<JobDeleted>() {
                     if e.failed {
-                        self.stopwatch.forget_attempt(&e.job.id, e.job.attempts);
+                        ForgetJobTimer::record(&self.stopwatch, &e.job);
                         return Ok(None);
                     }
                     (
@@ -382,16 +393,7 @@ impl Listener for JobListener {
             } else {
                 duration
             };
-            let record = JobRecord {
-                id: job.id.clone(),
-                name: job.payload.name().into(),
-                connection: connection.clone(),
-                queue: job.queue.clone(),
-                attempts: job.attempts,
-                status: String::new(),
-                duration,
-                updated_at: 0,
-            };
+            let record = JobRecord::from_snapshot(connection, job, duration);
             if let Some(release) = release {
                 let delay_ms = u64::try_from(release.delay.as_millis())
                     .map_err(|_| EventError::InvalidPayload)?;
@@ -406,11 +408,7 @@ impl Listener for JobListener {
             .map_err(|source| EventError::Listener {
                 source: Box::new(source),
             })?;
-            if phase == "processing" {
-                self.stopwatch.start_attempt(&job.id, job.attempts);
-            } else {
-                self.stopwatch.forget_attempt(&job.id, job.attempts);
-            }
+            ForgetJobTimer::record(&self.stopwatch, job);
             Ok(None)
         })
     }

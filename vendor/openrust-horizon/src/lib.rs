@@ -38,7 +38,10 @@ pub use dashboard::{Dashboard, Horizon};
 pub use events::{
     JobDeleted, JobFailed, JobPending, JobPushed, JobReleased, JobReserved, JobsMigrated,
 };
-pub use job_listeners::{MarkJobAsFailed, StoreJob, StoreMonitoredTags, StoreTagsForFailedJob};
+pub use job_listeners::{
+    MarkJobAsFailed, MarkJobAsReserved, MarkJobsAsMigrated, StoreJob, StoreMonitoredTags,
+    StoreTagsForFailedJob,
+};
 pub use job_payload::{JobPayload, JobPayloadMetadata};
 pub use job_trim::{TrimFailedJobs, TrimMonitoredJobs, TrimRecentJobs};
 pub use master_supervisor::{
@@ -59,7 +62,7 @@ pub use repository::{
     RedisHorizonCommandQueue, Repository, SupervisorRepository, TagRepository, WorkloadRepository,
 };
 pub use silenced::Silenced;
-pub use stopwatch::Stopwatch;
+pub use stopwatch::{ForgetJobTimer, StartTimingJob, Stopwatch};
 pub use supervisor::{
     ProcessPool, Supervisor, SupervisorLooped, UnableToLaunchProcess, WorkerProcess,
     WorkerProcessRestarting,

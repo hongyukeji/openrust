@@ -1417,9 +1417,9 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
         container::Callback,
         contracts::events::{Dispatcher as _, Event, Listener},
         events::{Delivery, Dispatcher, EventContext, EventFuture, EventResult, ListenerResponse},
-        queue::{Delay, Payload, QueueManager},
+        queue::{Delay, Payload, QueueManager, events::JobSnapshot},
     };
-    use openrust_horizon::JobsMigrated;
+    use openrust_horizon::{JobReserved, JobsMigrated};
 
     struct MigrationProbe {
         queue: Arc<dyn openrust::contracts::queue::Queue>,
@@ -1574,6 +1574,29 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
     let legacy = recent.iter().find(|job| job.id == expired).unwrap();
     assert_eq!(legacy.status, "pending");
     assert!(stale.delete().await.is_err());
+    let expired_reservation = JobReserved {
+        connection_name: stale_expired.connection_name.clone(),
+        job: stale_expired.payloads[0].clone(),
+    };
+    let replay_dispatcher = dispatcher.clone();
+    app.app()
+        .call(
+            Callback::new(&[], |_| async move {
+                replay_dispatcher
+                    .dispatch(Arc::new(expired_reservation), &mut EventContext::new())
+                    .await
+                    .unwrap();
+                Ok(())
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let details = repository.jobs().find(&expired).await.unwrap().unwrap();
+    assert_eq!(
+        (details.record.status.as_str(), details.record.attempts),
+        ("pending", 1)
+    );
     assert_eq!(
         repository
             .jobs()
@@ -1588,6 +1611,15 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
     let mut next = queue.pop_now(name).await.unwrap().unwrap();
     assert_eq!(next.get_job_id(), expired);
     assert_eq!(next.attempts(), 2);
+    let completed_reservation = JobReserved {
+        connection_name: "redis".into(),
+        job: JobSnapshot {
+            id: expired.clone(),
+            queue: "migration".into(),
+            attempts: next.attempts(),
+            payload: next.payload().clone(),
+        },
+    };
     next.delete().await.unwrap();
     assert!(queue.pop_now(name).await.unwrap().is_none());
     {
@@ -1603,6 +1635,10 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
         .call(
             Callback::new(&[], |_| async move {
                 for event in [stale_delayed, stale_expired] {
+                    let stale_reservation = JobReserved {
+                        connection_name: event.connection_name.clone(),
+                        job: event.payloads[0].clone(),
+                    };
                     let result = dispatcher
                         .dispatch(Arc::new(event), &mut EventContext::new())
                         .await;
@@ -1610,7 +1646,15 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
                         result,
                         Err(openrust::events::EventError::InvalidPayload)
                     ));
+                    dispatcher
+                        .dispatch(Arc::new(stale_reservation), &mut EventContext::new())
+                        .await
+                        .unwrap();
                 }
+                dispatcher
+                    .dispatch(Arc::new(completed_reservation), &mut EventContext::new())
+                    .await
+                    .unwrap();
                 Ok(())
             }),
             Default::default(),
@@ -2464,6 +2508,249 @@ async fn redis_job_types_and_silencing_follow_native_producers_and_raw_retry() {
     let isolated_job = repository.jobs().find(&id).await.unwrap().unwrap();
     assert!(!isolated_job.silenced);
     assert!(isolated_job.tags.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires dedicated Redis 8 acceptance wrapper"]
+async fn redis_public_reservation_and_migration_listeners_preserve_attempt_order() {
+    use openrust::{
+        contracts::events::Dispatcher as _,
+        events::{Delivery, Dispatcher, EventContext, EventError},
+        queue::{Payload, events::JobSnapshot},
+    };
+    use openrust_horizon::{
+        JobPayload, JobReserved, JobsMigrated, MarkJobAsReserved, MarkJobsAsMigrated,
+    };
+    use std::fmt::Write as _;
+
+    let config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"redis":{"options":{"prefix":format!("reservation-listeners-{}:",uuid::Uuid::now_v7())},"default":{"url":url()}}}),
+    )])));
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
+        .unwrap();
+    let repository = Repository::new(connection.clone(), "horizon:".into(), 60).unwrap();
+    let jobs = repository.jobs();
+    let dispatcher = Dispatcher::new();
+    dispatcher
+        .listen(
+            JobReserved::NAME,
+            Arc::new(MarkJobAsReserved::new(jobs.clone())),
+            Delivery::Sync,
+        )
+        .unwrap();
+    dispatcher
+        .listen(
+            JobsMigrated::NAME,
+            Arc::new(MarkJobsAsMigrated::new(jobs.clone())),
+            Delivery::Sync,
+        )
+        .unwrap();
+
+    let id = uuid::Uuid::now_v7().to_string();
+    let job = JobSnapshot {
+        id: id.clone(),
+        queue: "shipping".into(),
+        attempts: 1,
+        payload: JobPayload::with_tags(
+            Payload::new("order.ship", json!({"number": 24})).unwrap(),
+            vec!["orders".into()],
+        ),
+    };
+    let migrated = JobsMigrated {
+        connection_name: "redis-secondary".into(),
+        queue: job.queue.clone(),
+        payloads: vec![job.clone()],
+    };
+    dispatcher
+        .dispatch(Arc::new(migrated.clone()), &mut EventContext::new())
+        .await
+        .unwrap();
+    let details = jobs.find(&id).await.unwrap().unwrap();
+    assert_eq!(
+        (details.record.status.as_str(), details.record.attempts),
+        ("pending", 1)
+    );
+    assert_eq!(details.tags, ["orders"]);
+    assert_eq!(details.payload["data"]["number"], 24);
+    assert_eq!(details.release_delay_ms, Some(0));
+
+    let reserved = JobReserved {
+        connection_name: "redis-secondary".into(),
+        job: JobSnapshot {
+            attempts: 2,
+            ..job.clone()
+        },
+    };
+    dispatcher
+        .dispatch(Arc::new(reserved.clone()), &mut EventContext::new())
+        .await
+        .unwrap();
+    dispatcher
+        .dispatch(Arc::new(migrated.clone()), &mut EventContext::new())
+        .await
+        .unwrap();
+    dispatcher
+        .dispatch(
+            Arc::new(JobReserved {
+                job,
+                ..reserved.clone()
+            }),
+            &mut EventContext::new(),
+        )
+        .await
+        .unwrap();
+    let details = jobs.find(&id).await.unwrap().unwrap();
+    assert_eq!(
+        (details.record.status.as_str(), details.record.attempts),
+        ("reserved", 2)
+    );
+    assert!(details.reserved_at.is_some());
+
+    let invalid = JobsMigrated {
+        queue: String::new(),
+        ..migrated.clone()
+    };
+    assert!(matches!(
+        dispatcher.dispatch(Arc::new(invalid), &mut EventContext::new()).await,
+        Err(EventError::Listener { source }) if matches!(source.downcast_ref::<Error>(), Some(Error::InvalidRecord))
+    ));
+    dispatcher
+        .dispatch(
+            Arc::new(JobsMigrated {
+                payloads: vec![reserved.job.clone()],
+                ..migrated
+            }),
+            &mut EventContext::new(),
+        )
+        .await
+        .unwrap();
+    dispatcher
+        .dispatch(Arc::new(reserved.clone()), &mut EventContext::new())
+        .await
+        .unwrap();
+    let details = jobs.find(&id).await.unwrap().unwrap();
+    assert_eq!(
+        (details.record.status.as_str(), details.record.attempts),
+        ("pending", 2)
+    );
+
+    let route =
+        serde_json::to_string(&(&reserved.connection_name, &reserved.job.queue, &id)).unwrap();
+    let mut member = String::with_capacity(route.len() * 2);
+    for byte in route.bytes() {
+        write!(member, "{byte:02x}").unwrap();
+    }
+    let key = connection.key(&format!("horizon:{{horizon}}:job:{member}"));
+    assert_eq!(
+        connection
+            .command("PEXPIRE", &[key.as_bytes(), b"0"])
+            .await
+            .unwrap(),
+        openrust::redis::Value::Int(1)
+    );
+    dispatcher
+        .dispatch(Arc::new(reserved.clone()), &mut EventContext::new())
+        .await
+        .unwrap();
+    let details = jobs.find(&id).await.unwrap().unwrap();
+    assert_eq!(
+        (details.record.status.as_str(), details.record.attempts),
+        ("pending", 2)
+    );
+    let next = JobReserved {
+        job: JobSnapshot {
+            attempts: 3,
+            ..reserved.job
+        },
+        ..reserved
+    };
+    dispatcher
+        .dispatch(Arc::new(next), &mut EventContext::new())
+        .await
+        .unwrap();
+    let details = jobs.find(&id).await.unwrap().unwrap();
+    assert_eq!(
+        (details.record.status.as_str(), details.record.attempts),
+        ("reserved", 3)
+    );
+}
+
+#[tokio::test]
+async fn standalone_timing_listeners_keep_newer_attempts_and_forget_failures() {
+    use openrust::{
+        contracts::events::Dispatcher as _,
+        events::{Delivery, Dispatcher, EventContext},
+        queue::{
+            Payload,
+            events::{JobExceptionOccurred, JobFailed, JobSnapshot},
+        },
+    };
+    use openrust_horizon::{ForgetJobTimer, JobReserved, StartTimingJob, Stopwatch};
+
+    let dispatcher = Dispatcher::new();
+    let watch = Arc::new(Stopwatch::default());
+    dispatcher
+        .listen(
+            JobReserved::NAME,
+            Arc::new(StartTimingJob::new(watch.clone())),
+            Delivery::Sync,
+        )
+        .unwrap();
+    let forget = Arc::new(ForgetJobTimer::new(watch.clone()));
+    dispatcher
+        .listen(JobExceptionOccurred::NAME, forget.clone(), Delivery::Sync)
+        .unwrap();
+    dispatcher
+        .listen(JobFailed::NAME, forget, Delivery::Sync)
+        .unwrap();
+    let first = JobSnapshot {
+        id: "job-42".into(),
+        queue: "default".into(),
+        attempts: 1,
+        payload: Payload::new("timer-probe", json!({})).unwrap(),
+    };
+    let second = JobSnapshot {
+        attempts: 2,
+        ..first.clone()
+    };
+    for job in [&second, &first] {
+        dispatcher
+            .dispatch(
+                Arc::new(JobReserved {
+                    connection_name: "redis".into(),
+                    job: job.clone(),
+                }),
+                &mut EventContext::new(),
+            )
+            .await
+            .unwrap();
+    }
+    dispatcher
+        .dispatch(
+            Arc::new(JobExceptionOccurred {
+                connection_name: "redis".into(),
+                job: first,
+                exception: "expired attempt".into(),
+            }),
+            &mut EventContext::new(),
+        )
+        .await
+        .unwrap();
+    assert!(watch.check(&second.id).is_some());
+    dispatcher
+        .dispatch(
+            Arc::new(JobFailed {
+                connection_name: "redis".into(),
+                job: second.clone(),
+                exception: "final failure".into(),
+            }),
+            &mut EventContext::new(),
+        )
+        .await
+        .unwrap();
+    assert!(watch.check(&second.id).is_none());
 }
 
 #[tokio::test]

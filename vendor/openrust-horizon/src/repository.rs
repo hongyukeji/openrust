@@ -1,5 +1,8 @@
 use crate::{Error, Result, label};
-use openrust::redis::{RedisError, Value, connections::Connection};
+use openrust::{
+    queue::events::JobSnapshot,
+    redis::{RedisError, Value, connections::Connection},
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::time::{Duration, Instant};
@@ -58,6 +61,20 @@ pub struct JobRecord {
     pub duration: f64,
     pub updated_at: u64,
 }
+impl JobRecord {
+    pub(crate) fn from_snapshot(connection: &str, job: &JobSnapshot, duration: f64) -> Self {
+        Self {
+            id: job.id.clone(),
+            name: job.payload.name().into(),
+            connection: connection.into(),
+            queue: job.queue.clone(),
+            attempts: job.attempts,
+            status: String::new(),
+            duration,
+            updated_at: 0,
+        }
+    }
+}
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Metrics {
     pub attempts: u64,
@@ -89,7 +106,21 @@ pub struct Repository {
 const RECORD: &str = r#"
 local old=tonumber(redis.call('HGET',KEYS[1],'attempts') or '-1')
 local incoming=tonumber(ARGV[3])
-if old>incoming and ARGV[2]~='processing' then return 0 end
+local transport_reservation=ARGV[12]=='1'
+if old>incoming and (transport_reservation or ARGV[2]~='processing') then return 0 end
+if old==incoming and transport_reservation then
+ local status=redis.call('HGET',KEYS[1],'status')
+ if status~='processing' then return 0 end
+end
+if old<0 and transport_reservation then
+ local stored=redis.call('GET',KEYS[8])
+ if stored then
+  local details=cjson.decode(stored)
+  if details.attempts>incoming or (details.attempts==incoming and details.status~='reserved') then
+   return 0
+  end
+ end
+end
 if old==incoming and redis.call('HGET',KEYS[1],'finalized')=='1' then
  if ARGV[2]~='processing' then return 0 end
  redis.call('HDEL',KEYS[1],'finalized','status')
@@ -254,7 +285,7 @@ impl Repository {
     }
     /// Stores the fixed attempt metadata projection; use recordPayload for authorized job details.
     pub async fn record(&self, record: JobRecord, phase: &str, exception: bool) -> Result<()> {
-        self.record_accepted(record, phase, exception)
+        self.record_accepted(record, phase, exception, false)
             .await
             .map(|_| ())
     }
@@ -263,6 +294,7 @@ impl Repository {
         mut record: JobRecord,
         phase: &str,
         exception: bool,
+        transport_reservation: bool,
     ) -> Result<Option<String>> {
         if !label(&record.id)
             || record.name.is_empty()
@@ -279,7 +311,7 @@ impl Repository {
         record.updated_at = now;
         record.status = phase.into();
         let id = job_member(&record)?;
-        let keys = vec![
+        let mut keys = vec![
             self.key(&format!("job:{id}")),
             self.key("recent"),
             self.metric_key(&record.connection, &record.queue, now / 60000),
@@ -291,6 +323,9 @@ impl Repository {
                 encode(&format!("{}:{}", record.connection, record.queue))
             )),
         ];
+        if transport_reservation {
+            keys.push(self.jobs().key(&record.id)?);
+        }
         let args = vec![
             serde_json::to_string(&record).map_err(|_| Error::InvalidRecord)?,
             phase.into(),
@@ -303,6 +338,7 @@ impl Repository {
             (now.saturating_sub(u64::from(self.retention) * 1000)).to_string(),
             record.name.clone(),
             format!("{}:{}", record.connection, record.queue),
+            if transport_reservation { "1" } else { "0" }.into(),
         ];
         let accepted = self.eval(RECORD, keys, args).await?;
         if accepted == Value::Int(0) {
