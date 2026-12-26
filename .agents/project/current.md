@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Horizon 长等待告警支持小数阈值和数值文本，保留整数零的停用语义。隔离 Redis 实测默认监听器、通知内容及去重回归。 [等待阈值回归](audits/horizon/README.md#numeric-wait-thresholds)
+
 2026-12-27 Pulse 组合队列记录器分别报告采样错误。三库验证真实入队、健康指标入库，以及 Artisan Worker 消费和清空队列。 [组合队列回归](audits/pulse/README.md#combined-queue-recorder-errors)
 
 2026-12-27 Pulse 组合请求记录器隔离配置错误。三库实测已认证 HTTP 请求成功，单次错误被报告，另一记录器继续入库。 [组合请求记录器回归](audits/pulse/README.md#combined-request-recorder-errors)

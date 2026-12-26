@@ -1,5 +1,13 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-27 长等待告警的数值阈值 {#numeric-wait-thresholds}
+
+以 `cd936e56a` 为开发基线。固定 Horizon 在等待时间超过配置阈值时派发告警，用整数 `0` 关闭指定队列。PHP 8.2.9 探针以等待 2 秒核对小数 `1.5`、数值文本 `" 1.5 "`、等值 `2`、整数 `0`、文本 `"0"`、小数 `0.0` 与空配置。OpenRust 此前仅将配置读取为无符号整数，小数和数值文本退回 60 秒。现复用框架的 PHP 数值文本解析，保留整数零的关闭语义和默认阈值。 [固定 MonitorWaitTimes](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MonitorWaitTimes.php#L39-L60) · [固定 WaitTimeCalculator](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/WaitTimeCalculator.php#L109-L139)
+
+基线在隔离 Redis 8.12.0 上由实际队列和监督器心跳生成两秒的等待估算。真实监督器事件经过默认监听器后，回归在预期邮件告警缺失的断言处失败。测试使用通知替身捕获投递内容。
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-horizon --test tags_notifications`，默认 6 项通过。`horizon-redis` 夹具使用独占 Redis 8.12.0，执行同一目标的 `--ignored --test-threads=1`，5 项通过。新用例实际向七条队列写入待处理任务和运行指标，触发监督器事件后捕获四条告警，核对等待时间、队列名、渠道和未告警的分支。监督器现有告警、通知去重与自定义签名随套件通过。Horizon 库和测试目标严格 Clippy、修改文件的格式及三语正文检查通过。
+
 ## 2026-12-26 独立监听器回收正在终止的 Worker {#independent-termination-pruning}
 
 以 `fe7ac4eaa` 为开发基线。固定 Horizon 在 `SupervisorLooped` 上注册 `PruneTerminatingProcesses`，回收已退出的 Worker，并停止超过宽限期的子进程。OpenRust 此前只在循环开始时直接回收，独立事件分发器无法注册同等的监听器。现在两个入口共用监督器的终止队列。普通循环保留缩放前的清理，心跳后的监听器还可回收同轮空闲退出的 Worker。缩放时直到完成回收才释放名额，补位只看仍活跃的 Worker，已发出终止请求的进程仍参与监督器排空。事件使用弱引用连接进程列表。[固定事件映射](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/EventMap.php) · [固定终止监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/PruneTerminatingProcesses.php) · [固定进程池清理](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/ProcessPool.php#L234-L259)

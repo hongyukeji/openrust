@@ -657,6 +657,96 @@ async fn redis_supervisor_delivers_wait_alerts_and_master_only_persists_its_stat
     app.get("/api/alert").await.unwrap().assert_ok();
 }
 
+fn wait_threshold_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let repository = App::make::<Repository>().await.unwrap();
+        let queues = openrust::queue::QueueFacade::manager().unwrap();
+        let queue = queues.connection(Some("redis")).unwrap();
+        let mut processes = serde_json::Map::new();
+        for name in [
+            "decimal",
+            "numeric-text",
+            "equal",
+            "disabled",
+            "zero-text",
+            "zero-decimal",
+            "fallback",
+        ] {
+            let address = format!("redis:{name}");
+            queue
+                .push(&Payload::new("probe", json!({})).unwrap(), Some(name))
+                .await
+                .unwrap();
+            repository
+                .metrics_repository()
+                .increment_queue(&address, 1800.)
+                .await
+                .unwrap();
+            processes.insert(address, json!(1));
+        }
+        repository
+            .heartbeat_supervisor(
+                "probe",
+                &json!({"name":"probe","pid":1,"processes":processes}),
+            )
+            .await
+            .unwrap();
+
+        Horizon::route_mail_notifications_to("operator@example.test").unwrap();
+        let fake = Notifications::fake().unwrap();
+        let options = SupervisorOptions {
+            name: "threshold-probe".into(),
+            queue: vec!["decimal".into()],
+            max_processes: 0,
+            memory: 1024,
+            ..SupervisorOptions::default()
+        };
+        let supervisor = Supervisor::new(
+            repository,
+            queues,
+            BTreeMap::from([(options.name.clone(), options)]),
+            std::env::current_exe().unwrap(),
+            App::base_path("").unwrap(),
+            "testing".into(),
+        )
+        .unwrap();
+        Event::dispatch(SupervisorLooped::new(&supervisor, true))
+            .await
+            .unwrap();
+        for name in ["decimal", "numeric-text", "zero-text", "zero-decimal"] {
+            fake.assert_sent_on_demand_matching(notification().kind(), |entry| {
+                entry.channels == ["mail"]
+                    && entry.data == json!({"connection":"redis","queue":name,"seconds":2})
+            });
+        }
+        fake.assert_count(4);
+        Ok(Response::from("checked"))
+    })
+}
+
+#[tokio::test]
+#[ignore = "requires dedicated Redis 8 acceptance wrapper"]
+async fn redis_wait_monitor_compares_numeric_thresholds_and_only_integer_zero_disables() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|base, env| {
+                let mut config = wait_config(base, env)?;
+                config.get_mut("horizon").unwrap()["waits"] = json!({
+                    "redis:decimal":1.5, "redis:numeric-text":" 1.5 ", "redis:equal":2,
+                    "redis:disabled":0, "redis:zero-text":"0", "redis:zero-decimal":0.0,
+                });
+                Ok(config)
+            })
+            .with_providers(vec![Box::new(HorizonServiceProvider)])
+            .with_route_files(Routing::default().api(|| {
+                Route::get("/wait-threshold", wait_threshold_response)?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.get("/api/wait-threshold").await.unwrap().assert_ok();
+}
+
 struct CustomWaitNotification(u64);
 
 impl Notification for CustomWaitNotification {

@@ -95,6 +95,8 @@ Supervisor queue names follow the native Redis transport's 255-byte limit. Space
 
 Long-wait alerts include the deployment name in the email subject, SMS body and Slack details. Pass an incoming webhook URL or a channel ID to `Horizon::route_slack_notifications_to`. A channel ID uses the Slack Bot API and requires `services.slack.notifications.bot_user_oauth_token`.
 
+Set `horizon.waits` keys such as `redis:orders` to a threshold in seconds. Horizon alerts when the estimated queue wait exceeds the threshold. The default is 60 seconds. Use a finite non-negative number or its numeric string representation. Integer `0` disables the alert for that queue. A threshold of `0.0` or `"0"` triggers on any positive wait.
+
 Use `Horizon::route_slack_webhook_notifications_to(url, channel)` to include a channel override in the incoming Webhook payload. Slack app incoming Webhooks always post to the channel selected during installation. Use a Bot API channel ID to choose the destination on each request.
 
 To customize these alerts, bind `dyn LongWaitNotificationFactory` in an application service provider. The factory receives each `LongWaitDetected` event and returns a `LongWaitDetectedNotification`. Its `signature()` controls the five-minute deduplication window.

@@ -95,6 +95,8 @@ Redis 將保留工作放回延遲佇列後派發 `JobReleased::NAME`。`delay` �
 
 長等待警示在郵件主旨、簡訊內文和 Slack 詳情中顯示部署名稱。`Horizon::route_slack_notifications_to` 接受傳入 Webhook 網址或頻道 ID。頻道 ID 使用 Slack Bot API，需設定 `services.slack.notifications.bot_user_oauth_token`。
 
+在 `horizon.waits` 中用 `redis:orders` 等鍵設定秒數閾值。佇列預估等待時間超過閾值時觸發警示，預設閾值為 60 秒。閾值接受有限非負數或對應的數值字串。整數 `0` 停用該佇列的警示，`0.0` 或 `"0"` 則在等待時間大於零時警示。
+
 使用 `Horizon::route_slack_webhook_notifications_to(url, channel)` 可在傳入 Webhook 的承載資料中指定頻道。Slack 應用程式的傳入 Webhook 固定投遞至安裝時選定的頻道。需要依請求指定目標頻道時，請使用 Bot API 頻道 ID。
 
 如需自訂長等待警示，在應用程式服務提供者中繫結 `dyn LongWaitNotificationFactory`。工廠接收 `LongWaitDetected` 事件並回傳 `LongWaitDetectedNotification`。回傳值的 `signature()` 決定五分鐘去重視窗的歸屬。

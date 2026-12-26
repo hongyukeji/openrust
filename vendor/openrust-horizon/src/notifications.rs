@@ -12,7 +12,10 @@ use openrust::{
         slack::{SlackMessage as BlockKitMessage, SlackRoute},
         sms::SmsMessage,
     },
-    support::facades::{App, Config, Facade, Notification as Notifications},
+    support::{
+        facades::{App, Config, Facade, Notification as Notifications},
+        php_numeric_json_string,
+    },
 };
 use std::{collections::BTreeMap, sync::RwLock, time::Duration};
 use tokio::time::Instant;
@@ -229,18 +232,29 @@ async fn monitor(event: &SupervisorLooped) -> EventResult<()> {
             continue;
         };
         let name = format!("{connection}:{queue}");
-        let limit = config
-            .get(&format!("horizon.waits.{name}"))
-            .and_then(|value| value.as_u64())
-            .unwrap_or(60);
-        let seconds = workload["wait"].as_f64().unwrap_or(0.).ceil() as u64;
-        if limit == 0 || seconds <= limit {
+        let setting = config.get(&format!("horizon.waits.{name}"));
+        // 上游仅把整数 0 当作禁用标记。
+        if setting.as_ref().and_then(serde_json::Value::as_u64) == Some(0) {
+            continue;
+        }
+        let limit = setting
+            .and_then(|value| {
+                value.as_f64().or_else(|| {
+                    php_numeric_json_string(value.as_str()?, false)?
+                        .parse()
+                        .ok()
+                })
+            })
+            .filter(|limit| limit.is_finite() && *limit >= 0.0)
+            .unwrap_or(60.0);
+        let seconds = workload["wait"].as_f64().unwrap_or_default().ceil();
+        if seconds <= limit {
             continue;
         }
         let event = LongWaitDetected {
             connection: connection.into(),
             queue: queue.into(),
-            seconds,
+            seconds: seconds as u64,
         };
         openrust::support::facades::Event::dispatch(event).await?;
     }
