@@ -220,6 +220,98 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
 }
 
 #[tokio::test]
+async fn request_recorders_read_livewire_sampling_options_after_deferred_work() {
+    use openrust::support::facades::Config;
+
+    fn change_sampling(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let sample_rate = request.headers()["x-test-sample-rate"]
+                .to_str()
+                .unwrap()
+                .parse::<u8>()
+                .unwrap();
+            decoded_request(request).await?;
+            let _ = openrust::support::defer(
+                async move {
+                    Config::set(
+                        "pulse.recorders.SlowRequests.sample_rate",
+                        json!(sample_rate),
+                    )?;
+                    Config::set(
+                        "pulse.recorders.UserRequests.sample_rate",
+                        json!(sample_rate),
+                    )
+                },
+                None,
+                true,
+            )
+            .unwrap();
+            Ok(Response::from("configured"))
+        })
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, env| {
+                let mut values = recorder_database_config(root, env)?;
+                values.get_mut("pulse").unwrap()["recorders"] = json!({
+                    "SlowRequests": {"threshold": 0, "sample_rate": 0},
+                    "UserRequests": {"sample_rate": 0}
+                });
+                Ok(values)
+            })
+            .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
+            .with_route_files(Routing::default().api(|| {
+                Route::post("/sampling", change_sampling)?.name("sampling.livewire.update")?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    for (path, rate) in [("orders/recorded", "1"), ("orders/suppressed", "0")] {
+        app.call(
+            http::Request::builder()
+                .method("POST")
+                .uri("/api/sampling?user=1")
+                .header("content-type", "application/json")
+                .header("x-test-sample-rate", rate)
+                .body(openrust::http::Body::from(
+                    json!({
+                        "components": [{"snapshot": json!({"memo": {"path": path}}).to_string()}]
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_ok();
+    }
+
+    let store = app.app().make::<DatabaseStorage>().await.unwrap();
+    let connection = store.connection();
+    let rows = connection.table("pulse_entries").get_rows().await.unwrap();
+    let has = |kind: &str, key: &str| {
+        let kind = openrust::database::Value::Text(kind.to_owned());
+        let key = openrust::database::Value::Text(key.to_owned());
+        rows.iter()
+            .any(|row| row.get("type") == Some(&kind) && row.get("key") == Some(&key))
+    };
+    assert_eq!(rows.len(), 3);
+    assert!(has("user_request", "42"));
+    assert!(has("slow_user_request", "42"));
+    assert!(
+        has(
+            "slow_request",
+            &json!(["POST", "/orders/recorded", "via /api/sampling"]).to_string()
+        ),
+        "{rows:?}"
+    );
+}
+
+#[tokio::test]
 async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page() {
     let mut app = TestApp::create(|builder| {
         builder

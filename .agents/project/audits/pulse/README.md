@@ -1,5 +1,13 @@
 # Pulse
 
+## 2026-12-26 请求终止时的采样配置 {#request-termination-sampling}
+
+从 `61da768c6` 接续。固定 Pulse 在 HTTP 内核完成终止流程后才调用 `SlowRequests` 和 `UserRequests` 的 Recorder。此前 OpenRust 在准备响应时决定是否采样，终止或延后回调内更新配置后，采集仍沿用旧值。现继续在请求处理中捕获路由、认证身份和已解析的首个组件快照，于原有终止回调中读取当前配置并按采样结果做页面归因。[固定 SlowRequests](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowRequests.php) · [固定 UserRequests](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserRequests.php)
+
+实际 HTTP 用例发送两个具名 Livewire 更新，延后回调依次把两个 Recorder 的采样率由 0 改为 1、由 1 改为 0。旧实现采集了应抑制的页面。修复后首个请求写入正确页面的慢请求条目，以及认证用户的普通和慢请求条目，第二个请求不增加条目。用例使用原生 HTTP 的 Livewire 快照结构。
+
+Windows x64、Rust 1.99.0 的隔离源码经 `artisan-db-sqlsrv` 守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider`，SQLite 的 35 项通过。使用 `PULSE_TEST_DRIVER=mysql` 或 `pgsql` 搭配两个隔离数据库夹具，MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `request_recorders_read_livewire_sampling_options_after_deferred_work`。Pulse 库和 Provider 目标的严格 Clippy、工作区格式及三语内容通过。
+
 ## 2026-12-26 Windows 磁盘路径采样 {#windows-volume-sampling}
 
 固定 Laravel Pulse 在 Unix 约定下以冒号分隔目录。OpenRust 的包默认配置和已发布的 Rust 模板共用 `std::env::split_paths`，Unix 沿用冒号，Windows 使用分号并保留盘符。Windows 的 `canonicalize` 会生成扩展路径，采样时以相同形式处理卷挂载点，继续选择最具体的挂载位置。 [固定 Pulse 配置](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/config/pulse.php) · [Rust 路径列表](https://doc.rust-lang.org/std/env/fn.split_paths.html) · [Rust 路径规范化](https://doc.rust-lang.org/std/fs/fn.canonicalize.html)

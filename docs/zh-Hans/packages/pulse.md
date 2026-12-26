@@ -66,6 +66,8 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 对于路由名以 `livewire.update` 结尾的请求，`SlowRequests` 和 `UserRequests` 使用已解码的 `components[0].snapshot` JSON 中的 `memo.path`。慢请求记录的 `via` 字段保留处理路由。Pulse 使用 HTTP 内核已有的请求快照，保留不透明请求体的未读取状态。
 
+这两个记录器在终止中间件和延后回调结束后读取采样率、忽略规则和阈值。在此期间修改已注册记录器的配置，对同一次请求生效。
+
 `SlowOutgoingRequests` 记录原生 HTTP 客户端的每次尝试，包括失败和重试。忽略与分组规则在移除 URL 用户凭据之后执行。自定义传输可向 `SlowOutgoingRequests::record_outgoing` 提供绝对 URL 和毫秒耗时，沿用相同规则。
 
 慢请求耗时包含响应终止中间件及延后执行的工作，错误响应也会计入。用户归因在终止前的请求作用域中获取。

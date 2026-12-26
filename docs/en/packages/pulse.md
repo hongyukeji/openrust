@@ -66,6 +66,8 @@ Configure `pulse.recorders` using the type names `CacheInteractions`, `Exception
 
 For named routes ending in `livewire.update`, `SlowRequests` and `UserRequests` use `memo.path` from the decoded `components[0].snapshot` JSON when it is available. Slow-request entries keep the handling route in the `via` field. Pulse uses the request snapshot already available to the kernel and leaves opaque bodies unread.
 
+These recorders read their sampling, ignore and threshold settings after the termination middleware and deferred callbacks finish. Changes to the settings of a registered recorder during that work apply to the same request.
+
 `SlowOutgoingRequests` measures native HTTP client attempts, including failed attempts and retries. URL credentials are removed before ignore and grouping rules run. Custom transports can pass an absolute URL and millisecond duration to `SlowOutgoingRequests::record_outgoing`, which uses the same rules.
 
 Slow request timing includes response termination middleware and deferred work, including on error responses. User attribution is captured within the request scope before termination.

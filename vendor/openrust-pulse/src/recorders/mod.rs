@@ -183,13 +183,7 @@ impl Recorders {
                 return Ok(());
             };
             let user = pulse.resolve_authenticated_user_id();
-            let slow_options = self.sampled_options("SlowRequests", None)?;
-            let user_options = if user.is_some() {
-                self.sampled_options("UserRequests", None)?
-            } else {
-                None
-            };
-            if slow_options.is_none() && user_options.is_none() {
+            if self.only == Some("UserRequests") && user.is_none() {
                 return Ok(());
             }
             let mut path = format!(
@@ -198,6 +192,7 @@ impl Recorders {
                 route.uri.trim_start_matches('/')
             );
             let mut via = route.action.clone();
+            let mut snapshot = None;
             if e.route_name.as_deref() == Some(crate::http::METRICS_ROUTE)
                 && let Some(dashboard) = route
                     .uri
@@ -209,19 +204,14 @@ impl Recorders {
                 .route_name
                 .as_deref()
                 .is_some_and(|name| name.ends_with("livewire.update"))
-                && let Some(snapshot) = e
+            {
+                snapshot = e
                     .payload
                     .as_ref()
                     .and_then(|payload| payload.pointer("/components/0/snapshot"))
                     .and_then(Value::as_str)
                     .filter(|snapshot| !matches!(*snapshot, "" | "0"))
-            {
-                let snapshot: Value = serde_json::from_str(snapshot)?;
-                if let Some(component_path) = snapshot.pointer("/memo/path").and_then(Value::as_str)
-                {
-                    via = format!("via {path}");
-                    path = format!("/{}", component_path.trim_start_matches('/'));
-                }
+                    .map(str::to_owned);
             }
             let observation = Arc::new(RequestObservation {
                 method: e.request.method.as_str().to_owned(),
@@ -229,16 +219,21 @@ impl Recorders {
                 via,
                 timestamp: e.request_started_at / 1000,
                 user,
-                slow_options,
-                user_options,
+                snapshot,
             });
             if let Ok(owner) = crate::facades::Pulse::get_facade_root()
                 && std::ptr::eq(owner.as_ref(), pulse)
             {
                 let pending = observation.clone();
+                let recorders = self.clone();
                 if openrust::foundation::http::after_termination(move |duration| async move {
-                    owner.rescue(pending.record(&owner, duration)).await;
-                    owner.ingest().await;
+                    if owner
+                        .rescue(pending.record(&recorders, &owner, duration))
+                        .await
+                        != Some(false)
+                    {
+                        owner.ingest().await;
+                    }
                     Ok::<_, crate::Error>(())
                 })
                 .is_ok()
@@ -246,7 +241,7 @@ impl Recorders {
                     return Ok(());
                 }
             }
-            observation.record(pulse, e.duration).await?;
+            observation.record(self, pulse, e.duration).await?;
         } else if let Some((kind, key)) = event
             .downcast_ref::<CacheHit>()
             .map(|e| ("cache_hit", e.key.as_str()))
@@ -494,26 +489,61 @@ struct RequestObservation {
     via: String,
     timestamp: i64,
     user: Option<String>,
-    slow_options: Option<Value>,
-    user_options: Option<Value>,
+    snapshot: Option<String>,
 }
 
 impl RequestObservation {
-    async fn record(&self, pulse: &Pulse, duration: std::time::Duration) -> Result<()> {
+    async fn record(
+        &self,
+        recorders: &Recorders,
+        pulse: &Pulse,
+        duration: std::time::Duration,
+    ) -> Result<bool> {
+        let slow_options = recorders.sampled_options("SlowRequests", None)?;
+        let user_options = if self.user.is_some() {
+            recorders.sampled_options("UserRequests", None)?
+        } else {
+            None
+        };
+        if slow_options.is_none() && user_options.is_none() {
+            return Ok(false);
+        }
+
+        let attribution = if let Some(snapshot) = &self.snapshot {
+            let snapshot: Value = serde_json::from_str(snapshot)?;
+            snapshot
+                .pointer("/memo/path")
+                .and_then(Value::as_str)
+                .map(|path| {
+                    (
+                        format!("/{}", path.trim_start_matches('/')),
+                        format!("via {}", self.path),
+                    )
+                })
+        } else {
+            None
+        };
+        let (path, via) = attribution
+            .as_ref()
+            .map_or((self.path.as_str(), self.via.as_str()), |(path, via)| {
+                (path.as_str(), via.as_str())
+            });
         let duration = duration.as_millis() as i64;
-        if let Some(options) = self.slow_options.as_ref()
-            && Recorders::matches_options(options, &self.path, Some(duration))?
+        let mut recorded = false;
+        if let Some(options) = slow_options.as_ref()
+            && Recorders::matches_options(options, path, Some(duration))?
         {
             pulse
                 .record(
                     "slow_request",
-                    json!([self.method, self.path, self.via]).to_string(),
+                    json!([self.method, path, via]).to_string(),
                     Some(duration),
                     Some(self.timestamp),
                 )
                 .await
                 .max()
                 .count();
+            recorded = true;
             if let Some(user) = self
                 .user
                 .as_deref()
@@ -526,15 +556,16 @@ impl RequestObservation {
             }
         }
         if let Some(user) = self.user.as_deref()
-            && let Some(options) = self.user_options.as_ref()
-            && Recorders::matches_options(options, &self.path, None)?
+            && let Some(options) = user_options.as_ref()
+            && Recorders::matches_options(options, path, None)?
         {
             pulse
                 .record("user_request", user, None, Some(self.timestamp))
                 .await
                 .count();
+            recorded = true;
         }
-        Ok(())
+        Ok(recorded)
     }
 }
 

@@ -1770,6 +1770,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Pulse `Servers` 修复 Windows 卷路径解析与挂载点匹配。原生 `pulse:check --once` 验证带空格路径、缺失目录和持久化磁盘用量。[开发记录](audits/pulse/README.md#windows-volume-sampling)
 - [x] Telescope 补齐显式路由关联绑定及三种关系身份查询的 SQL 来源。SQLite、MySQL、PostgreSQL 均经实际 HTTP 确认文件和行号。[开发记录](audits/telescope/README.md#relationship-binding-and-identity-callers)
 
+- [x] **Pulse 请求终止采样**。三库实测两个请求 Recorder 读取终止后的配置，并将采集归入首个 Livewire 组件的页面。[开发记录](audits/pulse/README.md#request-termination-sampling)
 - [ ] **Pulse、Telescope、Horizon 剩余开发与发布验收**。Pulse 的 Recorder 与完整 Livewire 生命周期、Telescope Watcher 的异步来源链及剩余响应契约按专项账本推进。Horizon 待目标 Redis 拓扑、故障转移端点、服务管理器（含 Windows SCM）、物理 x86_64 和最终交付矩阵验收。见[专项账本](audits/extension-parity.md)及[过往平台验收](audits/completed-todo.md#观测扩展已完成验收)。
 
 <a id="artisan-controllers-handoff"></a>
