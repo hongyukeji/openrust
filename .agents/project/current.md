@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 HTTP 内核已在请求处理取消时释放该次跨度，同一 `Request` 随后可以分别在关闭和启用订阅器时运行。Windows x64 的 19 项开发回归通过，应用独立观测器验证取消及完成。[HTTP 取消与跨度](audits/00-02/lr-02-http-testing.md#cancelled-http-request-span)
+
 2026-12-26 Pulse 已对齐请求终止时的采样和筛选。Windows x64 的 SQLite Provider 35 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各通过具名更新入口的采样回归。[终止采样](audits/pulse/README.md#request-termination-sampling)
 
 2026-12-26 原生 Windows 的 `--final-checks` 已按 Cargo 目标和 edition 分批检查格式，解决命令行长度错误 206。Windows x64 通过 878 个目标的格式检查和独立双包守卫验收。[格式检查与退出码](audits/build-artifacts.md#windows-workspace-format)

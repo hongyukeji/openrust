@@ -66,6 +66,120 @@ fn slow(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Ok(Response::from("late"))
     })
 }
+#[tokio::test]
+async fn cancelled_kernel_requests_release_their_trace_before_reuse() {
+    use openrust::foundation::observability::{self, Observation, Observer, Operation, Outcome};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tracing::instrument::WithSubscriber as _;
+    use tracing_subscriber::{Layer, Registry, layer::Context, prelude::*};
+
+    struct ClosedRequestSpans(Arc<AtomicUsize>);
+
+    impl Layer<Registry> for ClosedRequestSpans {
+        fn on_close(&self, id: tracing::Id, context: Context<'_, Registry>) {
+            if context.span(&id).is_some_and(|span| {
+                span.metadata().target() == "http" && span.metadata().name() == "request"
+            }) {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct RuntimeObserver(Arc<Mutex<Vec<&'static str>>>);
+
+    impl Observer for RuntimeObserver {
+        fn begin(&self, operation: Operation<'_>) -> Option<Box<dyn Observation>> {
+            matches!(operation, Operation::Http { .. })
+                .then(|| Box::new(self.clone()) as Box<dyn Observation>)
+        }
+    }
+
+    impl Observation for RuntimeObserver {
+        fn in_scope(&self, poll: &mut dyn FnMut()) {
+            poll();
+        }
+
+        fn finish(&mut self, outcome: Outcome) {
+            let name = match outcome {
+                Outcome::Cancelled => "cancelled",
+                Outcome::Http(StatusCode::NO_CONTENT) => "completed",
+                _ => "unexpected",
+            };
+            self.0.lock().unwrap().push(name);
+        }
+    }
+
+    fn wait_for_cancellation(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        request
+            .extensions()
+            .get::<Arc<tokio::sync::Notify>>()
+            .unwrap()
+            .notify_one();
+        Box::pin(std::future::pending())
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_owned())
+        .with_route_files(Routing::new(|_| {
+            let mut router = Router::new();
+            router.get("/span", wait_for_cancellation);
+            router.r#match(&[http::Method::HEAD], "/span", || {
+                Response::empty(StatusCode::NO_CONTENT)
+            })?;
+            Ok(router)
+        }))
+        .create();
+    let observer = RuntimeObserver::default();
+    observability::register(app.container(), Arc::new(observer.clone())).unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let mut request = Request::from_http(
+        http::Request::builder()
+            .uri("/span")
+            .extension(entered.clone())
+            .body(Body::empty())
+            .unwrap(),
+    );
+    let closed = Arc::new(AtomicUsize::new(0));
+    let subscriber =
+        tracing::Dispatch::new(Registry::default().with(ClosedRequestSpans(closed.clone())));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::select! {
+            _ = kernel.handle(&mut request).with_subscriber(subscriber.clone()) => {
+                panic!("等待中的路由提前结束");
+            }
+            _ = entered.notified() => {}
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        closed.load(Ordering::Relaxed),
+        1,
+        "取消时应立即释放请求跨度"
+    );
+
+    request.set_method(http::Method::HEAD);
+    let untraced = kernel
+        .handle(&mut request)
+        .with_subscriber(tracing::subscriber::NoSubscriber::default())
+        .await;
+    assert_eq!(untraced.status(), StatusCode::NO_CONTENT);
+    assert_eq!(closed.load(Ordering::Relaxed), 1);
+    let traced = kernel
+        .handle(&mut request)
+        .with_subscriber(subscriber)
+        .await;
+    assert_eq!(traced.status(), StatusCode::NO_CONTENT);
+    assert_eq!(closed.load(Ordering::Relaxed), 2);
+    assert_eq!(
+        *observer.0.lock().unwrap(),
+        ["cancelled", "completed", "completed"]
+    );
+}
+
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router.get("/ok", ok).name("observed");
@@ -292,12 +406,8 @@ async fn managed_database_error_reports_query_location_over_tcp() {
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     let body: serde_json::Value = response.json().await.unwrap();
     assert_eq!(body["line"], DATABASE_QUERY_LINE);
-    assert!(
-        body["file"]
-            .as_str()
-            .unwrap()
-            .ends_with("tests/http_observation.rs")
-    );
+    let file = std::path::Path::new(body["file"].as_str().unwrap());
+    assert!(file.ends_with("tests/http_observation.rs"), "{file:?}");
     assert!(!body.to_string().contains("hidden marker"));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

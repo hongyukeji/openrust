@@ -91,6 +91,14 @@ struct RequestObservation {
     execution: Execution,
 }
 
+struct RequestSpanScope<'a>(&'a mut Request);
+
+impl Drop for RequestSpanScope<'_> {
+    fn drop(&mut self) {
+        self.0.extensions_mut().remove::<RequestSpan>();
+    }
+}
+
 impl RequestObservation {
     fn is_disabled(&self) -> bool {
         self.span.is_disabled() && self.execution.is_disabled()
@@ -469,20 +477,6 @@ impl Kernel {
             otel.status_code = tracing::field::Empty,
             error.type = tracing::field::Empty,
         );
-        if !span.is_disabled() {
-            #[cfg(feature = "opentelemetry")]
-            {
-                let health = matches!(*request.get_real_method(), Method::GET | Method::HEAD)
-                    && self
-                        .application
-                        .shared
-                        .health_path
-                        .get()
-                        .is_some_and(|path| path == request.get_path_info());
-                observability::continue_http_trace(&span, request.headers(), health);
-            }
-            request.extensions_mut().insert(RequestSpan(span.clone()));
-        }
         let execution = observability::begin(
             self.application.container(),
             Operation::Http {
@@ -490,11 +484,29 @@ impl Kernel {
                 headers: request.headers(),
             },
         );
-        let response = execution
-            .scope(self.handle_request(request, id))
-            .instrument(span.clone())
-            .await;
-        request.extensions_mut().remove::<RequestSpan>();
+        if span.is_disabled() {
+            let response = execution.scope(self.handle_request(request, id)).await;
+            return (response, RequestObservation { span, execution });
+        }
+        #[cfg(feature = "opentelemetry")]
+        {
+            let health = matches!(*request.get_real_method(), Method::GET | Method::HEAD)
+                && self
+                    .application
+                    .shared
+                    .health_path
+                    .get()
+                    .is_some_and(|path| path == request.get_path_info());
+            observability::continue_http_trace(&span, request.headers(), health);
+        }
+        let response = {
+            request.extensions_mut().insert(RequestSpan(span.clone()));
+            let request = RequestSpanScope(request);
+            execution
+                .scope(self.handle_request(request.0, id))
+                .instrument(span.clone())
+                .await
+        };
         let status = response.status();
         span.record("http.response.status_code", status.as_u16());
         if status.is_server_error() {

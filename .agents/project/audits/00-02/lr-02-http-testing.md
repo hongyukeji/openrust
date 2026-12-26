@@ -1,5 +1,15 @@
 # LR-02 HTTP 测试应用与响应
 
+## HTTP 内核取消与请求跨度 {#cancelled-http-request-span}
+
+2026-12-26 从 `4f7215201` 接续。固定 Laravel Rust #443 在订阅器关闭请求跨度时跳过跨度绑定、插入和记录。OpenRust 之前仍将处理 Future 绑定到禁用跨度，也只在正常返回后移除启用的跨度。现用请求借用作用域负责在返回或取消时移除跨度。关闭跨度时直接调用处理流程，独立应用观测仍执行。[固定 Laravel Rust #443](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74)
+
+独立内核消费者进入实际路由后取消处理，在仍持有原请求时检查订阅器收到的关闭事件。修复前该事件尚未发生。随后以同一个请求对象分别在关闭和启用订阅器时执行 HEAD，核对 204，以及启用时单独创建和结束新的请求跨度。访问日志过滤、其余请求热路径和完整发布候选在各自范围继续跟踪。
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_observation --test api_prefix_boundary --test maintenance_prerender`，共 19 项通过。独立进程实际执行另一个全局订阅器夹具。三个目标与框架库的严格 Clippy、全仓 878 个目标的格式及三语内容检查通过。新用例也通过应用独立观测器核对取消和两次完成。数据库错误响应的 Windows 回归仍比对真实调用文件与行号，测试按平台路径组件比较文件后缀。
+
+同一 Rust 1.99.0 快照启用 `opentelemetry` 的框架库编译检查通过。实际 OTLP 导出仍按集中验收矩阵执行。
+
 ## 全局中间件的类型位置 {#global-middleware-placement}
 
 2026-12-26 从 `2262a2599` 接续。固定 Laravel Rust `e67594d1` 的中间件教程提供前置、追加和同类型替换。全局栈的定点插入及一对多替换补充参考固定 Laravel PHP `1449bf24`。OpenRust 保留既有单参数 `replace` 的跨栈规则，在 `MiddlewareConfig` 增加 `insert_before::<M>`、`insert_after::<M>` 和 `replace_global::<M>`。这些入口按已经装配的全局类型定位，保留元组顺序与同一类型反复插入的顺序。配置继续经原有中间件注册表装配。[Laravel Rust 固定教程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/middleware.md) · [Laravel PHP 固定实现](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Configuration/Middleware.php)
