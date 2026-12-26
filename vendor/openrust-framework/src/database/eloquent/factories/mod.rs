@@ -1776,86 +1776,98 @@ impl<M: Model> Factory<M> {
     }
 
     /// Creates models with a parent available to states and afterCreating callbacks.
-    pub async fn create_with_parent<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent<P: Model>(
         &self,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
-        self.create_with_parent_on(&self.resolve_connection()?, parent, attributes)
-            .await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        self.create_with_parent_state(parent, |_, _| attributes)
     }
 
-    pub async fn create_with_parent_on<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
+    ) -> impl Future<Output = DatabaseResult<M>> {
         self.create_with_parent_state_on(connection, parent, |_, _| attributes)
-            .await
     }
 
     /// Persists models with a final state that can read the parent.
-    pub async fn create_with_parent_state<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent_state<P: Model>(
         &self,
         parent: &P,
         state: impl FnOnce(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        self.create_with_parent_state_on(&self.resolve_connection()?, parent, state)
-            .await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_with_parent_state_on(&self.resolve_connection()?, parent, state)
+                .await
+        })
     }
 
-    pub async fn create_with_parent_state_on<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent_state_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         state: impl FnOnce(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        self.create_one_prepared(
-            connection,
-            &self.recycled,
-            &std::sync::OnceLock::new(),
-            Some(RelationContext::parent_only(parent)),
-            |attributes| state(attributes, parent),
-        )
-        .await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_one_prepared(
+                connection,
+                &self.recycled,
+                &std::sync::OnceLock::new(),
+                Some(RelationContext::parent_only(parent)),
+                |attributes| state(attributes, parent),
+            )
+            .await
+        })
     }
 
     /// Creates models with parent context while suppressing Eloquent events.
-    pub async fn create_quietly_with_parent<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent<P: Model>(
         &self,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
-        M::without_events(self.create_with_parent(parent, attributes)).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_with_parent(parent, attributes))
     }
 
-    pub async fn create_quietly_with_parent_on<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
-        M::without_events(self.create_with_parent_on(connection, parent, attributes)).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_with_parent_on(connection, parent, attributes))
     }
 
     /// Applies a final parent-aware state while suppressing model events.
-    pub async fn create_quietly_with_parent_state<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent_state<P: Model>(
         &self,
         parent: &P,
         state: impl FnOnce(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        self.create_quietly_with_parent_state_on(&self.resolve_connection()?, parent, state)
-            .await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_quietly_with_parent_state_on(&self.resolve_connection()?, parent, state)
+                .await
+        })
     }
 
-    pub async fn create_quietly_with_parent_state_on<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent_state_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         state: impl FnOnce(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        M::without_events(self.create_with_parent_state_on(connection, parent, state)).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_with_parent_state_on(connection, parent, state))
     }
 
     /// Returns a reusable callback borrowing the parent until invocation.
@@ -2185,28 +2197,37 @@ impl<M: Model> Factory<M> {
         .await
     }
 
-    pub async fn create_quietly(&self) -> DatabaseResult<M> {
-        self.create_quietly_on(&self.resolve_connection()?).await
+    #[track_caller]
+    pub fn create_quietly(&self) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_quietly_on(&self.resolve_connection()?).await
+        })
     }
 
-    pub async fn create_quietly_on(&self, connection: &Connection) -> DatabaseResult<M> {
-        M::without_events(self.create_on(connection)).await
+    #[track_caller]
+    pub fn create_quietly_on(
+        &self,
+        connection: &Connection,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_on(connection))
     }
 
     /// Applies a final state while suppressing model events.
-    pub async fn create_quietly_with_state(
+    #[track_caller]
+    pub fn create_quietly_with_state(
         &self,
         state: impl FnOnce(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        M::without_events(self.create_with_state(state)).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_with_state(state))
     }
 
-    pub async fn create_quietly_with_state_on(
+    #[track_caller]
+    pub fn create_quietly_with_state_on(
         &self,
         connection: &Connection,
         state: impl FnOnce(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<M> {
-        M::without_events(self.create_with_state_on(connection, state)).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create_with_state_on(connection, state))
     }
 
     /// Expands the factory definition and parent keys without applying model casts or callbacks.
@@ -3153,30 +3174,35 @@ impl<M: Model> FactoryBatch<M> {
         move || Box::pin(self.create_with(attributes.clone()))
     }
 
-    pub async fn create_one(&self, attributes: Attributes) -> DatabaseResult<M> {
-        self.factory.create_one(attributes).await
+    #[track_caller]
+    pub fn create_one(&self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
+        self.factory.create_one(attributes)
     }
 
-    pub async fn create_one_on(
+    #[track_caller]
+    pub fn create_one_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
-        self.factory.create_one_on(connection, attributes).await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        self.factory.create_one_on(connection, attributes)
     }
 
-    pub async fn create_one_quietly(&self, attributes: Attributes) -> DatabaseResult<M> {
-        self.factory.create_one_quietly(attributes).await
+    #[track_caller]
+    pub fn create_one_quietly(
+        &self,
+        attributes: Attributes,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        self.factory.create_one_quietly(attributes)
     }
 
-    pub async fn create_one_quietly_on(
+    #[track_caller]
+    pub fn create_one_quietly_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<M> {
-        self.factory
-            .create_one_quietly_on(connection, attributes)
-            .await
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        self.factory.create_one_quietly_on(connection, attributes)
     }
 
     #[track_caller]
@@ -3469,85 +3495,101 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     /// Creates models with a parent available to states and afterCreating callbacks.
-    pub async fn create_with_parent<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent<P: Model>(
         &self,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_with_parent_on(&self.factory.resolve_connection()?, parent, attributes)
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.create_with_parent_state(parent, move |_, _| attributes.clone())
     }
 
-    pub async fn create_with_parent_on<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_with_parent_state_on(connection, parent, |_, _| attributes.clone())
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.create_with_parent_state_on(connection, parent, move |_, _| attributes.clone())
     }
 
     /// Persists models with a final state that can read the parent.
-    pub async fn create_with_parent_state<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent_state<P: Model>(
         &self,
         parent: &P,
         state: impl FnMut(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_with_parent_state_on(&self.factory.resolve_connection()?, parent, state)
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_with_parent_state_on(&self.factory.resolve_connection()?, parent, state)
+                .await
+        })
     }
 
-    pub async fn create_with_parent_state_on<P: Model>(
+    #[track_caller]
+    pub fn create_with_parent_state_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         mut state: impl FnMut(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_with_state_on_prepared(
-            connection,
-            &[],
-            Some(RelationContext::parent_only(parent)),
-            |attributes| state(attributes, parent),
-        )
-        .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_with_state_on_prepared(
+                connection,
+                &[],
+                Some(RelationContext::parent_only(parent)),
+                |attributes| state(attributes, parent),
+            )
+            .await
+        })
     }
 
     /// Creates models with parent context while suppressing Eloquent events.
-    pub async fn create_quietly_with_parent<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent<P: Model>(
         &self,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_with_parent(parent, attributes)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_with_parent(parent, attributes))
     }
 
-    pub async fn create_quietly_with_parent_on<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_with_parent_on(connection, parent, attributes)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_with_parent_on(connection, parent, attributes))
     }
 
     /// Applies a final parent-aware state while suppressing model events.
-    pub async fn create_quietly_with_parent_state<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent_state<P: Model>(
         &self,
         parent: &P,
         state: impl FnMut(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_quietly_with_parent_state_on(&self.factory.resolve_connection()?, parent, state)
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_quietly_with_parent_state_on(
+                &self.factory.resolve_connection()?,
+                parent,
+                state,
+            )
             .await
+        })
     }
 
-    pub async fn create_quietly_with_parent_state_on<P: Model>(
+    #[track_caller]
+    pub fn create_quietly_with_parent_state_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         state: impl FnMut(&Attributes, &P) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_with_parent_state_on(connection, parent, state)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_with_parent_state_on(connection, parent, state))
     }
 
     /// Returns a reusable callback borrowing the parent until invocation.
@@ -3572,36 +3614,45 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     /// Applies the same final attributes to every model in this operation.
-    pub async fn create_with(&self, attributes: Attributes) -> DatabaseResult<Collection<M>> {
-        self.create_with_on(&self.factory.resolve_connection()?, attributes)
-            .await
+    #[track_caller]
+    pub fn create_with(
+        &self,
+        attributes: Attributes,
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.create_with_state(move |_| attributes.clone())
     }
 
-    pub async fn create_with_on(
+    #[track_caller]
+    pub fn create_with_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_with_state_on(connection, |_| attributes.clone())
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.create_with_state_on(connection, move |_| attributes.clone())
     }
 
     /// Computes the final state separately for every model in the batch.
-    pub async fn create_with_state(
+    #[track_caller]
+    pub fn create_with_state(
         &self,
         state: impl FnMut(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_with_state_on(&self.factory.resolve_connection()?, state)
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_with_state_on(&self.factory.resolve_connection()?, state)
+                .await
+        })
     }
 
-    pub async fn create_with_state_on(
+    #[track_caller]
+    pub fn create_with_state_on(
         &self,
         connection: &Connection,
         state: impl FnMut(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_with_state_on_prepared(connection, &[], None, state)
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_with_state_on_prepared(connection, &[], None, state)
+                .await
+        })
     }
 
     /// 立即求值各行的工厂定义和状态，等待后直接插入并返回写入数量。
@@ -3714,55 +3765,69 @@ impl<M: Model> FactoryBatch<M> {
         Factory::<M>::insert_models(connection, models.into_iter().collect()).await
     }
 
-    pub async fn create_on(&self, connection: &Connection) -> DatabaseResult<Collection<M>> {
-        Box::pin(self.create_with_pool(connection, &[], None)).await
-    }
-
-    pub async fn create_quietly(&self) -> DatabaseResult<Collection<M>> {
-        self.create_quietly_on(&self.factory.resolve_connection()?)
-            .await
-    }
-
-    pub async fn create_quietly_on(
+    #[track_caller]
+    pub fn create_on(
         &self,
         connection: &Connection,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_on(connection)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            Box::pin(self.create_with_pool(connection, &[], None)).await
+        })
+    }
+
+    #[track_caller]
+    pub fn create_quietly(&self) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_quietly_on(&self.factory.resolve_connection()?)
+                .await
+        })
+    }
+
+    #[track_caller]
+    pub fn create_quietly_on(
+        &self,
+        connection: &Connection,
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_on(connection))
     }
 
     /// Applies the same final attributes to every model in this operation.
-    pub async fn create_quietly_with(
+    #[track_caller]
+    pub fn create_quietly_with(
         &self,
         attributes: Attributes,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_quietly_with_on(&self.factory.resolve_connection()?, attributes)
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.create_quietly_with_state(move |_| attributes.clone())
     }
 
-    pub async fn create_quietly_with_on(
+    #[track_caller]
+    pub fn create_quietly_with_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_quietly_with_state_on(connection, |_| attributes.clone())
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        self.create_quietly_with_state_on(connection, move |_| attributes.clone())
     }
 
     /// Computes the final state separately for every model in the batch.
-    pub async fn create_quietly_with_state(
+    #[track_caller]
+    pub fn create_quietly_with_state(
         &self,
         state: impl FnMut(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        self.create_quietly_with_state_on(&self.factory.resolve_connection()?, state)
-            .await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(Location::caller(), async move {
+            self.create_quietly_with_state_on(&self.factory.resolve_connection()?, state)
+                .await
+        })
     }
 
-    pub async fn create_quietly_with_state_on(
+    #[track_caller]
+    pub fn create_quietly_with_state_on(
         &self,
         connection: &Connection,
         state: impl FnMut(&Attributes) -> Attributes + Send,
-    ) -> DatabaseResult<Collection<M>> {
-        M::without_events(self.create_with_state_on(connection, state)).await
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        M::without_events(self.create_with_state_on(connection, state))
     }
 
     async fn create_with_pool(

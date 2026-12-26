@@ -1798,6 +1798,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Telescope 记录数据库版本和会话统计的应用调用点。三库覆盖 HTTP，MySQL 和 PostgreSQL 复验 `db:monitor` 告警去重。 [开发记录](audits/telescope/README.md#connection-diagnostic-callers)
 - [x] Telescope 记录模型工厂直接插入的应用调用位置。三库核对默认与显式连接、父模型状态、单条、批量和空批次。 [开发记录](audits/telescope/README.md#factory-insert-callers)
 - [x] Telescope 记录模型工厂 `create_one`、`create_many` 和静默变体的调用位置。三库核对属性覆盖及批次默认数量延迟消耗。 [开发记录](audits/telescope/README.md#factory-create-callers)
+- [x] Telescope 记录模型工厂父模型、最终状态及静默创建入口的调用位置。三库验证实际父模型、属性及单条和批量写入。 [开发记录](audits/telescope/README.md#factory-state-callers)
 - [x] Horizon `PruneTerminatingProcesses` 支持独立注册。真实 Worker 验证宽限期、退出回收、进程名额和其他队列隔离。[开发记录](audits/horizon/README.md#independent-termination-pruning)
 - [x] Horizon `MarshalFailedEvent` 支持独立注册。实际 Worker 和独立分发器验收 Redis 失败确认、载荷及目标分发器隔离。[开发记录](audits/horizon/README.md#independent-failure-marshalling)
 - [x] Horizon 释放、完成与完成指标可独立注册。真实 Redis 验证状态和指标的两种处理顺序、迟到释放及与默认 Worker 的重复计数保护。[开发记录](audits/horizon/README.md#independent-settlement-listeners)

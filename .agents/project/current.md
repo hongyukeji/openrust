@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 模型工厂的父模型、最终状态及静默创建入口保留 SQL 调用位置。三库 HTTP 回归核对父模型身份、最终属性和八个应用调用点。 [父模型与状态回归](audits/telescope/README.md#factory-state-callers)
+
 2026-12-27 模型工厂 `create_one`、`create_many` 和对应静默入口记录 SQL 调用位置。三库通过实际 HTTP 数据写入、属性覆盖和批次数量延迟消耗回归。 [工厂创建回归](audits/telescope/README.md#factory-create-callers)
 
 2026-12-27 模型工厂直接插入记录默认与显式连接、带父模型的单条和批量调用。三库核对真实 HTTP 写入、空批次和八条 SQL 的应用来源。 [工厂插入回归](audits/telescope/README.md#factory-insert-callers)

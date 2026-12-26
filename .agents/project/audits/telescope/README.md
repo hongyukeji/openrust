@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 模型工厂父模型与状态创建的调用位置 {#factory-state-callers}
+
+2026-12-27 从 `600630fdb` 接续。固定 Laravel Rust 的工厂状态复用公开创建构建器，Laravel PHP 另支持传入父模型和静默创建。OpenRust 的这些直接创建入口与批量工厂的部分转发入口，执行 SQL 时只保留了框架内部位置，SQLite HTTP 基线复现诊断文件为空。现在公开入口把调用位置传给现有查询作用域。父模型、最终属性转换、静默事件和默认连接解析继续沿用相同的作用域和执行顺序。 [固定 Laravel Rust 工厂创建](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/factory.rs#L264-L327) · [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L299-L336)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test eloquent_factories --test watchers`。Watchers 套件报告 28 项，工厂套件报告 4 项，另使用独立 MySQL 8.4.13 和 PostgreSQL 18.7 各运行 `query_watcher_attributes_factory_states_to_the_public_entry`，MySQL 也复验关联工厂。三库通过实际 HTTP 核对父模型身份、最终状态覆盖、单条和批量静默创建，以及在八个调用位置写入的 12 条 SQL。框架、Telescope 库及两个测试目标严格 Clippy、修改文件的格式和三语正文检查通过。
+
 ## 模型工厂单条与批量创建的调用位置 {#factory-create-callers}
 
 2026-12-27 从 `ecbc0bc40` 接续。固定 Laravel Rust 的批量 `create` 在公开入口构造创建操作，Laravel PHP 的工厂沿用同一创建路径支持单条、批量和静默创建。OpenRust 已为创建构建器保留调用位置，SQLite HTTP 基线复现工厂的直接创建入口在诊断仓储中写入空文件。`create_on`、`create_one`、`create_many`、最终状态和静默变体现在沿公开入口把位置传给查询作用域。批次默认数量依旧在等待时消耗，静默变体沿用模型事件作用域。 [固定 Laravel Rust 批量创建](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/factory.rs#L316-L327) · [固定 Laravel 工厂创建](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L247-L297)

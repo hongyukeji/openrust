@@ -42,6 +42,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/model-write-callers", model_write_callers)?;
     Route::get("/factory-insert-callers", factory_insert_callers)?;
     Route::get("/factory-create-callers", factory_create_callers)?;
+    Route::get("/factory-state-callers", factory_state_callers)?;
     Route::get("/relationship-callers", relationship_callers)?;
     Route::get(
         "/relationship-identity-callers",
@@ -732,6 +733,87 @@ fn factory_create_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, Ht
     })
 }
 
+fn factory_state_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::eloquent::{Attributes, Model as _, ModelState, factories::Factory};
+
+    Box::pin(async {
+        let connection = Db::connection(None).unwrap();
+        connection
+            .get_schema_builder()
+            .create("query_page_probe", |table| {
+                table.id();
+                table.string("owner_id", None);
+            })
+            .await
+            .unwrap();
+        let attrs = |label: &str| Attributes::from([("owner_id".into(), label.into())]);
+        let factory = || Factory::<PageProbe>::new(move || attrs("plain"));
+        let mut parent = PageProbe::from_state(ModelState::default());
+        parent.set_attribute("id", 41_i64);
+        let with_parent = || {
+            factory().state_with_parent::<PageProbe>(move |_, available| {
+                assert_eq!(available.unwrap().get_key(), Some(&41_i64.into()));
+                attrs("parent")
+            })
+        };
+        let single = with_parent();
+        let count = with_parent().count(2);
+        let plain = factory();
+        let plain_count = factory().count(2);
+
+        let owned = line!() + 1;
+        let result = single.create_with_parent(&parent, Attributes::new());
+        let model = result.await.unwrap();
+        assert_eq!(model.get_attribute("owner_id"), Some(&"parent".into()));
+        let state = |_: &Attributes, owner: &PageProbe| {
+            assert_eq!(owner.get_key(), Some(&41_i64.into()));
+            attrs("quiet-parent")
+        };
+        let owned_quiet = line!() + 1;
+        let result = single.create_quietly_with_parent_state_on(&connection, &parent, state);
+        let model = result.await.unwrap();
+        assert_eq!(
+            model.get_attribute("owner_id"),
+            Some(&"quiet-parent".into())
+        );
+        let many_owned = line!() + 1;
+        let result = count.create_with_parent_state(&parent, |_, _| attrs("many-parent"));
+        assert_eq!(result.await.unwrap().len(), 2);
+        let many_owned_quiet = line!() + 1;
+        let result = count.create_quietly_with_parent_on(&connection, &parent, Attributes::new());
+        assert_eq!(result.await.unwrap().len(), 2);
+
+        let quiet = line!() + 1;
+        assert!(plain.create_quietly().await.unwrap().get_key().is_some());
+        let many_state = line!() + 1;
+        let result = plain_count.create_with_state_on(&connection, |_| attrs("many-state"));
+        assert_eq!(result.await.unwrap().len(), 2);
+        let many_quiet = line!() + 1;
+        assert_eq!(plain_count.create_quietly().await.unwrap().len(), 2);
+        let single_from_batch = line!() + 1;
+        let result = plain_count.create_one_quietly_on(&connection, attrs("one"));
+        assert!(result.await.unwrap().get_key().is_some());
+        assert_eq!(
+            PageProbe::query_on(&connection).count("*").await.unwrap(),
+            12
+        );
+
+        Response::json(
+            http::StatusCode::OK,
+            [
+                (owned, 1),
+                (owned_quiet, 1),
+                (many_owned, 2),
+                (many_owned_quiet, 2),
+                (quiet, 1),
+                (many_state, 2),
+                (many_quiet, 2),
+                (single_from_batch, 1),
+            ],
+        )
+    })
+}
+
 fn morph_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use futures_util::TryStreamExt as _;
     use openrust::database::{
@@ -1378,6 +1460,16 @@ async fn query_watcher_attributes_factory_inserts_to_the_public_entry() {
 async fn query_watcher_attributes_factory_creates_to_the_public_entry() {
     assert_query_source_lines(
         "/api/factory-create-callers",
+        "query_page_probe",
+        &["insert "],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_factory_states_to_the_public_entry() {
+    assert_query_source_lines(
+        "/api/factory-state-callers",
         "query_page_probe",
         &["insert "],
     )
