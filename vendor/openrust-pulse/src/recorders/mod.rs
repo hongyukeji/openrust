@@ -557,14 +557,25 @@ impl RequestObservation {
         pulse: &Pulse,
         duration: std::time::Duration,
     ) -> Result<bool> {
-        let slow_options = recorders.sampled_options("SlowRequests", None)?;
+        let mut needs_ingest = false;
+        let slow_options = request_recorder_result(
+            recorders.sampled_options("SlowRequests", None),
+            pulse,
+            &mut needs_ingest,
+        )
+        .flatten();
         let user_options = if self.user.is_some() {
-            recorders.sampled_options("UserRequests", None)?
+            request_recorder_result(
+                recorders.sampled_options("UserRequests", None),
+                pulse,
+                &mut needs_ingest,
+            )
+            .flatten()
         } else {
             None
         };
         if slow_options.is_none() && user_options.is_none() {
-            return Ok(false);
+            return Ok(needs_ingest);
         }
 
         let attribution = self
@@ -580,9 +591,12 @@ impl RequestObservation {
                 (path.as_str(), via.as_str())
             });
         let duration = duration.as_millis() as i64;
-        let mut recorded = false;
         if let Some(options) = slow_options.as_ref()
-            && Recorders::matches_options(options, path, Some(duration))?
+            && request_recorder_result(
+                Recorders::matches_options(options, path, Some(duration)),
+                pulse,
+                &mut needs_ingest,
+            ) == Some(true)
         {
             pulse
                 .record(
@@ -594,7 +608,7 @@ impl RequestObservation {
                 .await
                 .max()
                 .count();
-            recorded = true;
+            needs_ingest = true;
             if let Some(user) = self
                 .user
                 .as_deref()
@@ -608,15 +622,35 @@ impl RequestObservation {
         }
         if let Some(user) = self.user.as_deref()
             && let Some(options) = user_options.as_ref()
-            && Recorders::matches_options(options, path, None)?
+            && request_recorder_result(
+                Recorders::matches_options(options, path, None),
+                pulse,
+                &mut needs_ingest,
+            ) == Some(true)
         {
             pulse
                 .record("user_request", user, None, Some(self.timestamp))
                 .await
                 .count();
-            recorded = true;
+            needs_ingest = true;
         }
-        Ok(recorded)
+        Ok(needs_ingest)
+    }
+}
+
+fn request_recorder_result<T>(
+    result: Result<T>,
+    pulse: &Pulse,
+    needs_ingest: &mut bool,
+) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            pulse.report_error(&error);
+            // 配置失败后仍需写入该请求已缓冲的其他指标。
+            *needs_ingest = true;
+            None
+        }
     }
 }
 

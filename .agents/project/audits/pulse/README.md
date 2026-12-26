@@ -1,5 +1,11 @@
 # Pulse
 
+## 组合请求记录器的配置错误隔离 {#combined-request-recorder-errors}
+
+2026-12-27 从 `c65852a7b` 接续。固定 Pulse 为慢请求和用户请求分别注册生命周期回调，各自通过 `Pulse::rescue` 报告错误。OpenRust 的默认 Provider 也分别注册记录器。应用通过公开 `Recorders` 接口组合注册时，两个记录器共享请求处理，SQLite HTTP 基线复现无效的 `SlowRequests.ignore` 使健康的 `user_request` 缺少一条。现在采样率、忽略规则和阈值的失败交给现有错误处理器，其他记录器继续处理同一请求，请求结束后仍会写入缓冲指标。 [固定 Pulse 回调注册](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L99-L132) · [固定慢请求记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowRequests.php#L34-L55) · [固定用户请求记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserRequests.php#L34-L62)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，SQLite Provider 37 项与 Worker 3 项通过。独立 MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `combined_request_recorders_isolate_configuration_errors`。应用以公开接口注册组合记录器，通过实际认证 HTTP 请求分别触发无效慢请求忽略规则和无效用户请求采样率。两种请求均成功，各报告一次错误，仓储分别确认 `user_request` 或 `slow_request` 和 `slow_user_request` 正常入库。Pulse 库和两个测试目标的严格 Clippy、修改文件的格式及三语正文检查通过。
+
 ## Livewire 页面路径的类型处理 {#livewire-memo-path-values}
 
 2026-12-27 从 `44a7789f9` 接续。固定 Pulse 从已解码快照中读取非 null 的 `memo.path`，再通过 Laravel 的字符串前缀处理。PHP 8.2.9 的本机探针确认数字和布尔值按字符串处理，数组和对象触发类型错误。OpenRust 改用框架的字符串前缀及 PHP 浮点转换，结构值沿用采集错误边界。路径缺失或为 null 时按更新路由采集。探针保存在 `target/tmp/artisan-db-sqlsrv/pulse-livewire-memo-path.php`。[固定 Pulse 路由解析](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/LivewireRoutes.php#L14-L29) · [固定 Laravel 字符串前缀](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php#L1402-L1425)

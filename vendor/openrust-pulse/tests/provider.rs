@@ -433,6 +433,130 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
     }
 }
 #[tokio::test]
+async fn combined_request_recorders_isolate_configuration_errors() {
+    use openrust::{
+        contracts::{config::Repository, events::Event},
+        foundation::{Application, http::events::RequestHandled},
+        support::ServiceProvider,
+    };
+    use openrust_pulse::recorders::{Recorder, Recorders};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CombinedRequests(Recorders);
+
+    impl Recorder for CombinedRequests {
+        fn name(&self) -> &'static str {
+            "CombinedRequests"
+        }
+
+        fn listens(&self) -> &'static [&'static str] {
+            &[RequestHandled::NAME]
+        }
+
+        fn record<'a>(
+            &'a self,
+            event: &'a dyn Event,
+            pulse: &'a Pulse,
+        ) -> openrust_pulse::PulseFuture<'a, ()> {
+            Box::pin(self.0.record(event, pulse))
+        }
+    }
+
+    struct CombinedRecorderProvider(Arc<dyn Repository>);
+
+    impl ServiceProvider for CombinedRecorderProvider {
+        fn boot<'a>(
+            &'a mut self,
+            app: &'a Application,
+        ) -> HttpFuture<'a, openrust::support::ProviderResult> {
+            Box::pin(async move {
+                app.make::<Pulse>()
+                    .await?
+                    .register(vec![Arc::new(CombinedRequests(Recorders::new(
+                        self.0.clone(),
+                    )))])?;
+                Ok(())
+            })
+        }
+    }
+
+    for (recorder, invalid, expected) in [
+        (
+            "SlowRequests",
+            json!({"threshold":0,"ignore":["#[unterminated#"]}),
+            &["user_request"][..],
+        ),
+        (
+            "UserRequests",
+            json!({"sample_rate":2}),
+            &["slow_request", "slow_user_request"][..],
+        ),
+    ] {
+        let mut options = json!({"SlowRequests":{"threshold":0},"UserRequests":{}});
+        options[recorder] = invalid;
+        let recorder_config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
+            "pulse".into(),
+            json!({"recorders":options}),
+        )])));
+        let mut app = TestApp::create(move |builder| {
+            builder
+                .with_config(|root, env| {
+                    let mut values = recorder_database_config(root, env)?;
+                    values.get_mut("pulse").unwrap()["recorders"] = json!({});
+                    Ok(values)
+                })
+                .with_providers(vec![
+                    Box::new(PulseServiceProvider),
+                    Box::new(AuthProvider),
+                    Box::new(CombinedRecorderProvider(recorder_config)),
+                ])
+                .with_route_files(Routing::default().api(livewire_routes))
+        })
+        .unwrap();
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        let pulse = app.app().make::<Pulse>().await.unwrap();
+        let errors = Arc::new(AtomicUsize::new(0));
+        let observed = errors.clone();
+        pulse.handle_exceptions_using(move |error| {
+            assert!(matches!(
+                error,
+                openrust_pulse::Error::InvalidConfiguration(_)
+            ));
+            observed.fetch_add(1, Ordering::SeqCst);
+        });
+        app.call(
+            http::Request::builder()
+                .method("POST")
+                .uri("/api/ordinary?user=1")
+                .header("content-type", "application/json")
+                .body(openrust::http::Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_ok();
+        assert_eq!(errors.load(Ordering::SeqCst), 1, "{recorder}");
+        let store = app.app().make::<DatabaseStorage>().await.unwrap();
+        let connection = store.connection();
+        for kind in ["user_request", "slow_request", "slow_user_request"] {
+            let count = connection
+                .table("pulse_entries")
+                .r#where("type", "=", kind)
+                .count_column("*")
+                .await
+                .unwrap();
+            assert_eq!(
+                count,
+                u64::from(expected.contains(&kind)),
+                "{recorder}: {kind}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn request_recorders_apply_dashboard_path_filters_to_native_metrics() {
     use openrust::{
         contracts::foundation::Application as _, database::Value as DbValue, support::facades::Auth,

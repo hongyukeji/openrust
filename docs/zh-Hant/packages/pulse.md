@@ -66,7 +66,7 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 對於路由名稱以 `livewire.update` 結尾的請求，`SlowRequests` 和 `UserRequests` 使用 `components[0].snapshot` 的 JSON 字串中的 `memo.path`。數字和布林路徑依 PHP 規則轉換為字串。慢請求記錄的 `via` 欄位保留處理路由。快照為空、缺少 `memo.path` 或路徑為 null 時，依更新路由收集。JSON 無效、快照為非空物件或陣列、路徑為物件或陣列時，略過該次收集。Pulse 使用 HTTP 核心已有的請求快照，保持不透明請求本文的未讀取狀態。
 
-這兩個記錄器會在終止中介軟體和延後回呼結束後讀取取樣率、忽略規則和閾值。在此期間修改已註冊記錄器的設定，會套用到同一次請求。
+這兩個記錄器會在終止中介軟體和延後回呼結束後讀取取樣率、忽略規則和閾值。在此期間修改已註冊記錄器的設定，會套用到同一次請求。Pulse 透過錯誤處理器回報記錄器的設定錯誤，其他記錄器仍可處理同一次請求。
 
 `SlowOutgoingRequests` 記錄原生 HTTP 用戶端的每次嘗試，包括失敗及重試。忽略與分組規則在移除 URL 使用者憑證之後執行。自訂傳輸可向 `SlowOutgoingRequests::record_outgoing` 提供絕對 URL 和毫秒耗時，沿用相同規則。
 
