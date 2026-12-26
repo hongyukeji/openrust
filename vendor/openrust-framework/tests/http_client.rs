@@ -1244,8 +1244,9 @@ async fn native_empty_write_requests_send_a_zero_content_length() {
                 Some("application/x-www-form-urlencoded"),
             ),
         ] {
+            let method = request.method().clone();
             let response = request.await.unwrap();
-            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.status(), StatusCode::OK, "{method}");
             assert_eq!(
                 response.json::<Value>().unwrap(),
                 json!({"length":"0", "type":content_type, "body":""})
@@ -1448,6 +1449,57 @@ async fn retry_after_beyond_the_deadline_keeps_the_first_network_response() {
         assert_eq!(response.body().unwrap(), "limited");
     }
     assert_eq!(calls.load(Ordering::Relaxed), 2);
+    task.abort();
+}
+
+#[tokio::test]
+async fn native_retry_after_respects_attempt_timeout_and_backoff() {
+    use openrust::{foundation::Application, http::client};
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = Router::new()
+        .route(
+            "/",
+            get(
+                |State(calls): State<Arc<AtomicUsize>>, headers: HeaderMap| async move {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [(header::RETRY_AFTER, headers["x-delay"].clone())],
+                        "limited",
+                    )
+                },
+            ),
+        )
+        .with_state(calls.clone());
+    let (origin, task) = serve(service).await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        let request = client::get(&origin).retry(2, Duration::ZERO);
+        for (attempt_timeout, delay, expected_calls) in [
+            (Duration::ZERO, "60", 1),
+            (Duration::ZERO, "0", 3),
+            (Duration::from_secs(3), "1", 5),
+        ] {
+            let error = tokio::time::timeout(
+                Duration::from_secs(5),
+                request
+                    .clone()
+                    .timeout(attempt_timeout)
+                    .header("x-delay", delay)
+                    .send(),
+            )
+            .await
+            .expect("等待应符合仍可用的请求或退避时间")
+            .unwrap_err();
+            let response = error.response().unwrap();
+            assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+            assert_eq!(response.body().unwrap(), "limited");
+            assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
+        }
+    })
+    .await;
     task.abort();
 }
 

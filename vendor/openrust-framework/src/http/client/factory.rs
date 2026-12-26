@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use http::{HeaderMap, Method};
+use http::{HeaderMap, HeaderValue, Method, header};
 use url::Url;
 
 use crate::{
@@ -629,6 +629,21 @@ impl Factory {
                 }
                 None => {
                     let client = client()?;
+                    if transport.native
+                        && matches!(
+                            *request.method(),
+                            Method::POST | Method::PUT | Method::PATCH
+                        )
+                        && request
+                            .body()
+                            .is_none_or(|body| body.as_bytes().is_some_and(<[u8]>::is_empty))
+                        && !request.headers().contains_key(header::TRANSFER_ENCODING)
+                    {
+                        request
+                            .headers_mut()
+                            .entry(header::CONTENT_LENGTH)
+                            .or_insert(HeaderValue::from_static("0"));
+                    }
                     use crate::foundation::observability::{self, Operation, Outcome};
                     let owner = self.events.as_ref().and_then(|events| events.owner());
                     let method = request.method().clone();

@@ -30,7 +30,7 @@ An empty `POST`, `PUT`, or `PATCH` sends `Content-Length: 0` by default. This co
 
 `response.url()` returns the final request URL after redirects, including for fake and error responses. It can contain sensitive query parameters. `redact_url()` limits the URL in events and recordings to the origin without changing the caller's response.
 
-Use `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` with `openrust::http::client::Backoff` and `openrust::time::ToSpan` to bound all attempts and waits. A 429 or 503 response may extend the wait with `Retry-After`. If the next attempt cannot start before the deadline, the client keeps the last outcome. Fake responses skip sleeping but consume the same retry budget.
+Use `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` with `openrust::http::client::Backoff` and `openrust::time::ToSpan` to bound all attempts and waits. A 429 or 503 response may extend the wait with `Retry-After`. With both the per-attempt and total timeouts disabled, the delay requested by `Retry-After` must fit within the configured backoff. If the retry exceeds its budget, the client keeps the last outcome. Fake responses skip sleeping but consume the same retry budget.
 
 Use `Http::accept_json()?` or `Http::pending_request()?` to start a configurable request. Supply POST, PUT, PATCH, or DELETE data by reference. JSON is the default. Use `as_form`, `with_body`, or `attach` to select another encoding. `with_query_parameters` sets the encoded query. Without it the query in the URL is preserved. Set timeouts with `Duration` and use `max_response_bytes` to limit buffered bytes. An application shares the connection pool for default connection settings.
 

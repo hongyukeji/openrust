@@ -6,7 +6,9 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{future::IntoFuture, sync::Arc, time::Duration};
 
-use super::{Backoff, Error, Http, InvalidRequest, Response, Result};
+use super::{
+    Backoff, Error, Http, InvalidRequest, Response, Result, pending_request::NO_ATTEMPT_TIMEOUT,
+};
 use crate::time::ExactDuration;
 
 pub fn get(url: impl Into<String>) -> PendingRequest {
@@ -367,7 +369,7 @@ impl PendingRequest {
         self.headers.entry(header::USER_AGENT).or_insert(user_agent);
         let timeout = self.timeout.unwrap_or(client.timeout);
         builder = builder.timeout(if timeout.is_zero() {
-            Duration::MAX
+            NO_ATTEMPT_TIMEOUT
         } else {
             timeout
         });

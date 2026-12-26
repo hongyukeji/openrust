@@ -30,7 +30,7 @@ HTTP 状态错误从 `Error::RequestFailed(response)` 迁为 `Error::Status(resp
 
 `response.url()` 返回重定向后的最终请求地址，模拟响应和错误响应也适用。该地址可能含敏感查询参数。`redact_url()` 将事件和录制记录中的地址限制为站点来源，不改变调用方收到的响应。
 
-导入 `openrust::http::client::Backoff` 和 `openrust::time::ToSpan`，使用 `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` 限制所有尝试与等待的总耗时。429、503 响应可用 `Retry-After` 延长等待。若下次尝试无法在截止前开始，客户端保留最后一次结果。模拟响应不实际等待，但照常扣减预算。
+导入 `openrust::http::client::Backoff` 和 `openrust::time::ToSpan`，使用 `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` 限制所有尝试与等待的总耗时。429、503 响应可用 `Retry-After` 延长等待。单次超时和总超时都关闭时，`Retry-After` 指定的时长必须在配置的退避时间内。重试超出预算时，客户端保留最后一次结果。模拟响应不实际等待，但照常扣减预算。
 
 用 `Http::accept_json()?` 或 `Http::pending_request()?` 创建可配置请求。POST、PUT、PATCH 和 DELETE 数据按引用传入，默认编码为 JSON。用 `as_form`、`with_body` 或 `attach` 更换编码。`with_query_parameters` 设置编码后的查询参数，省略时保留 URL 内的查询串。超时使用 `Duration`，响应缓冲可用 `max_response_bytes` 限制。默认连接设置下，同一个应用共享连接池。
 

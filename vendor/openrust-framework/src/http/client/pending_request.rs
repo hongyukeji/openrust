@@ -15,6 +15,9 @@ use super::{
 };
 use super::{destination::PinnedDestination, digest::DigestCredentials};
 
+// 底层传输要求正数，原生客户端以此值表示停用单次超时。
+pub(super) const NO_ATTEMPT_TIMEOUT: Duration = Duration::MAX;
+
 pub(super) type RequestMiddleware = dyn Fn(&mut reqwest::Request) -> Result<()> + Send + Sync;
 type ResponseMiddleware = dyn Fn(Response) -> Result<Response> + Send + Sync;
 type ThrowCondition = dyn Fn(&Response) -> bool + Send + Sync;
@@ -71,7 +74,7 @@ fn retry_wait(
     let resume = tokio::time::Instant::now().checked_add(wait)?;
     let fits = match deadline {
         Some(end) => resume < end,
-        None => asked <= backoff || asked <= timeout,
+        None => asked <= backoff || (timeout != NO_ATTEMPT_TIMEOUT && asked <= timeout),
     };
     fits.then_some(wait)
 }

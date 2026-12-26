@@ -30,7 +30,7 @@ HTTP 狀態錯誤從 `Error::RequestFailed(response)` 遷移為 `Error::Status(r
 
 `response.url()` 傳回重新導向後的最終請求網址，模擬回應和錯誤回應也適用。網址可能含敏感查詢參數。`redact_url()` 將事件和錄製記錄中的網址限制為網站來源，不改變呼叫端收到的回應。
 
-匯入 `openrust::http::client::Backoff` 和 `openrust::time::ToSpan`，使用 `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` 限制所有嘗試與等待的總耗時。429、503 回應可用 `Retry-After` 延長等待。若下次嘗試無法在截止前開始，用戶端保留最後一次結果。模擬回應不實際等待，但照常扣減預算。
+匯入 `openrust::http::client::Backoff` 和 `openrust::time::ToSpan`，使用 `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` 限制所有嘗試與等待的總耗時。429、503 回應可用 `Retry-After` 延長等待。單次逾時與總逾時都停用時，`Retry-After` 指定的時間須在設定的退避時間內。重試超出預算時，用戶端保留最後一次結果。模擬回應不實際等待，但照常扣減預算。
 
 用 `Http::accept_json()?` 或 `Http::pending_request()?` 建立可設定的請求。POST、PUT、PATCH 和 DELETE 資料以借用方式傳入，預設編碼為 JSON。用 `as_form`、`with_body` 或 `attach` 更換編碼。`with_query_parameters` 設定編碼後的查詢參數，省略時保留 URL 內的查詢字串。逾時使用 `Duration`，可用 `max_response_bytes` 限制回應緩衝。預設連線設定下，同一應用程式共用連線池。
 

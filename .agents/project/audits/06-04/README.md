@@ -1,10 +1,18 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## LR-04 关闭单次超时后的 Retry-After {#native-retry-after-without-attempt-timeout}
+
+2026-12-27 从 `1477e424f` 接续。固定 Laravel Rust 在没有总截止时间与单次超时时，仍要求服务端的等待提示落在调用方设定的退避时间内。OpenRust 原生客户端以 `Duration::MAX` 向底层表示停用单次超时，旧预算判断误把该值当作可接受的有限等待。实际回环 HTTP 返回 429 和 `Retry-After: 60` 后，基线在五秒的外部观察限时内没有返回已收到的响应。修正后，原生和底层客户端共用同一停用值。总截止时间存在时，继续按总预算判断。 [固定 Laravel Rust 重试预算](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs#L93-L108)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client --test testing_request_attachments`。HTTP 客户端 48 项、入站上传 2 项通过，追踪夹具由父测试在独立进程中执行。真实 TCP 核对超出退避时立即保留原 429、零秒提示仍正常重试，以及启用有限单次超时后允许符合预算的一秒提示。框架库及两个目标严格 Clippy、修改文件格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/http-unbounded-retry-after-baseline.log` 和 `target/tmp/artisan-db-sqlsrv/http-unbounded-retry-after-and-empty-final.log`。
+
 ## LR-04 空 HTTP 写入正文的默认长度 {#native-empty-write-content-length}
 
 2026-12-27 从 `be69d240a` 接续。固定 Laravel Rust 为 `POST`、`PUT`、`PATCH` 的空缓冲正文默认发送 `Content-Length: 0`。OpenRust 的实际回环传输已经给省略正文的 POST、空原始正文的 PUT、空表单的 PATCH 发出该头。回归让要求固定长度的目标返回实测标头和正文，并核对无正文 GET 和 DELETE 的 `Content-Length` 缺省行为。 [固定 Laravel Rust 空正文构造](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs#L98-L108)
 
 Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client`，47 项通过，追踪夹具由父测试在独立进程内运行。框架库与 `http_client` 严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/http-empty-write-length-{baseline,final}.log`。
+
+从 `1477e424f` 接续的直接回环复验在设置 `NO_PROXY=127.0.0.1,localhost` 后收到 411。该请求在发送阶段依赖底层推断空正文长度。现在原生网络入口在请求中间件执行后检查实际方法及正文，为空 POST、PUT、PATCH 补默认长度，沿用调用方显式发送的长度或传输编码。修正后的实际回环三种写入方法均返回 200，GET、DELETE 继续验证头部缺省。日志为 `target/tmp/artisan-db-sqlsrv/http-unbounded-retry-after-final.log` 和 `target/tmp/artisan-db-sqlsrv/http-unbounded-retry-after-and-empty-final.log`。
 
 ## LR-04 文件上传的模拟录制与网络重放 {#native-recorded-upload-replay}
 
