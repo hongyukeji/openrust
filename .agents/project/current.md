@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Pennant 修复失效特性值时保留并发写入的有效值。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 已通过单项、批量和条件写回竞争用例。 [Pennant 冲突值修复](audits/02-04/README.md#pennant-concurrent-value-repair)
+
 2026-12-26 Pulse 的 `SlowRequests` 和 `UserRequests` 已补齐会话登出归因。正常登出记入原用户，后续访客请求按自身身份采集。 [登出归因](audits/pulse/README.md#logout-request-attribution)
 
 2026-12-26 类型化 Faker 国家代码已对齐固定 Laravel Rust 的 249 个代码。具名 `countryCode` 保留 247 个 Provider 样本，实际 HTTP 和 SQLite 模型工厂通过。 [国家代码回归](audits/02-04/README.md#faker-native-country-codes)

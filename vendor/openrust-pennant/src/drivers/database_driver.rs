@@ -2,7 +2,10 @@ use crate::{
     Driver, Error, FeatureFuture, FeatureScopes, FeatureValue, FeatureValues, Resolver, Result,
     Scope,
 };
-use openrust::database::{Connection, Row, Value as Sql, query::Record};
+use openrust::database::{
+    Connection, Row, Value as Sql,
+    query::{Builder, Record},
+};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -44,21 +47,23 @@ impl DatabaseDriver {
             openrust::support::Date::timezone(timezone).map_err(|_| Error::InvalidConfiguration)?;
         Ok(self)
     }
-    async fn retrieve(
-        &self,
-        feature: &str,
-        scope: &Scope,
-        after_conflict: bool,
-    ) -> Result<Option<Row>> {
-        let query = self
-            .connection
+    fn feature_row(&self, feature: &str, scope: &Scope) -> Builder<'static> {
+        self.connection
             .table(&self.table)
             .r#where("name", "=", feature)
             .r#where(
                 "scope",
                 "=",
                 scope.serialize(self.use_morph_map.load(Ordering::Relaxed)),
-            );
+            )
+    }
+    async fn retrieve(
+        &self,
+        feature: &str,
+        scope: &Scope,
+        after_conflict: bool,
+    ) -> Result<Option<Row>> {
+        let query = self.feature_row(feature, scope);
         let query = if after_conflict {
             query.use_write_pdo().shared_lock()
         } else {
@@ -222,19 +227,52 @@ impl Driver for DatabaseDriver {
         replace: bool,
     ) -> FeatureFuture<'a, Value> {
         Box::pin(async move {
-            if !replace {
-                let Some(row) = self.insert_or_read_winner(feature, scope, &value).await? else {
-                    return Ok(value);
+            let new_row = record(
+                feature,
+                scope,
+                &value,
+                self.use_morph_map.load(Ordering::Relaxed),
+                &self.timezone,
+            )?;
+            for attempt in 0..3 {
+                let current = if replace || attempt > 0 {
+                    self.feature_row(feature, scope)
+                        .use_write_pdo()
+                        .lock_for_update()
+                        .first_row()
+                        .await?
+                } else {
+                    None
                 };
-                if let Ok(winner) = decode(&row)
+                let Some(row) = current else {
+                    if self.insert_missing(std::slice::from_ref(&new_row)).await? {
+                        return Ok(value);
+                    }
+                    continue;
+                };
+                let Some(Sql::Text(previous)) = row.get("value") else {
+                    return Err(Error::InvalidValue);
+                };
+                if let Ok(winner) = serde_json::from_str(previous)
                     && valid(&winner)
                 {
                     return Ok(winner);
                 }
+                // 只修复刚检查过的原始值，避免覆盖另一请求已写入的有效值。
+                let updated = self
+                    .feature_row(feature, scope)
+                    .where_exact_text("value", previous)
+                    .update(Record::from([
+                        ("value".into(), new_row["value"].clone()),
+                        ("updated_at".into(), new_row["updated_at"].clone()),
+                    ]))
+                    .await?;
+                if updated > 0 {
+                    tracing::warn!(feature, "特性存储值无法解码，已重新解析");
+                    return Ok(value);
+                }
             }
-            tracing::warn!(feature, "特性存储值无法解码，已重新解析");
-            self.set(feature, scope, value.clone()).await?;
-            Ok(value)
+            Err(Error::InvalidValue)
         })
     }
     fn get_all<'a>(&'a self, features: &'a FeatureScopes) -> FeatureFuture<'a, FeatureValues> {

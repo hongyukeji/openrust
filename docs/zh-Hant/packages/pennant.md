@@ -71,7 +71,7 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 在應用程式上下文中使用 `feature::fake(flag, value)` 或 `feature::fake_using(flag, |scope| ...)`。替身在該應用程式執行個體中優先於 `before` 和儲存值。`feature::load(flag, scopes)` 批次讀取仍需查詢的作用域，並將結果保留在目前請求或工作上下文中。下一次進入上下文時重新讀取儲存值。
 
-並行首次解析型別化特性時，同一作用域內先寫入的有效值優先。如果儲存的 JSON 格式錯誤或不再符合特性型別，型別化儲存會記錄警告並寫入重新解析的值。
+並行首次解析型別化特性時，同一作用域內先寫入的有效值優先。如果儲存的 JSON 格式錯誤或不再符合特性型別，型別化檢查可以重新解析並寫入替代值。資料庫儲存會在寫入連線上確認目前值，僅更新本次讀到的失效值。如果另一個請求在修復期間寫入有效值，本次檢查會採用該值。修復成功時記錄警告。
 
 使用 `feature::find(name)` 查找編譯期特性，或透過 `scope.features().find(name).await?` 同時查找目前儲存所宣告的特性。`feature::defined()` 依儲存名稱列出編譯期特性，`scope.features().all().await?` 讀取目前作用域的值。依名稱取得特性後，可用 `is_for::<Scope>()` 核對作用域，並用 `is_rich()` 判斷是否接收豐富值。`feature::everyone()` 批次更新或清除各作用域已儲存的值，首次遇到的作用域仍透過解析器取值。
 

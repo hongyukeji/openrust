@@ -473,6 +473,209 @@ impl HasFeatures for Team {
     }
 }
 
+#[derive(Default)]
+struct RepairGate {
+    resolving: tokio::sync::Notify,
+    written: tokio::sync::Notify,
+}
+
+struct RepairScope {
+    id: u64,
+    gate: Option<RepairGate>,
+}
+
+impl HasFeatures for RepairScope {
+    fn feature_key(&self) -> ScopeKey {
+        ScopeKey::new("repair", self.id)
+    }
+}
+
+#[flag(name = "repair-probe")]
+async fn repair_probe(scope: &RepairScope) -> Option<u64> {
+    if let Some(gate) = &scope.gate {
+        gate.resolving.notify_one();
+        gate.written.notified().await;
+    }
+    None
+}
+
+#[tokio::test]
+async fn typed_database_repair_keeps_valid_concurrent_values() {
+    use openrust::database::{Value as SqlValue, query::Record};
+
+    let fixture = Fixture::with_environment([("FEATURE_STORE", "database")]).await;
+    let driver = fixture
+        .app
+        .make::<FeatureManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .unwrap()
+        .get_driver();
+
+    for (id, initial, concurrent, bulk, expected) in [
+        (1, Some("TRUE"), Some("42"), false, Some(42)),
+        (2, Some("\"retired\""), Some("42"), true, Some(42)),
+        (3, None, Some("{broken"), false, None),
+        (4, None, Some("42"), true, Some(42)),
+        (5, Some("{broken"), None, false, None),
+        (6, Some("\"retired\""), None, true, None),
+    ] {
+        let name = "repair-probe";
+        let scope = RepairScope {
+            id,
+            gate: concurrent.map(|_| RepairGate::default()),
+        };
+        let key = scope.feature_key().to_string();
+        let rows = || {
+            fixture
+                .connection
+                .table("features")
+                .r#where("name", "=", name)
+                .r#where("scope", "=", key.as_str())
+        };
+        let insert = async |raw: &str| {
+            fixture
+                .connection
+                .table("features")
+                .insert(&[Record::from([
+                    ("name".into(), SqlValue::from(name)),
+                    ("scope".into(), SqlValue::from(key.clone())),
+                    ("value".into(), SqlValue::from(raw)),
+                ])])
+                .await
+                .unwrap();
+        };
+        if let Some(raw) = initial {
+            insert(raw).await;
+            let legacy = driver.get(name, &Scope::Custom(key.clone())).await;
+            if raw.starts_with('"') {
+                assert_eq!(legacy.unwrap(), "retired");
+            } else {
+                assert!(matches!(legacy, Err(openrust_pennant::Error::InvalidValue)));
+            }
+        }
+        let read = fixture.app.scope(async {
+            if bulk {
+                feature::load(repair_probe, [&scope, &scope]).await.unwrap();
+            }
+            scope.features().value(repair_probe).await.unwrap()
+        });
+        let actual = if let Some(raw) = concurrent {
+            let gate = scope.gate.as_ref().unwrap();
+            let write = async {
+                gate.resolving.notified().await;
+                if initial.is_some() {
+                    rows()
+                        .update(Record::from([("value".into(), raw.into())]))
+                        .await
+                        .unwrap();
+                } else {
+                    insert(raw).await;
+                }
+                gate.written.notify_one();
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                tokio::join!(read, write).0
+            })
+            .await
+            .unwrap_or_else(|_| panic!("作用域 {id} 的并发写入必须在解析期间完成"))
+        } else {
+            read.await
+        };
+        assert_eq!(actual, expected, "作用域 {id}");
+        assert_eq!(
+            rows().pluck_values("value").await.unwrap(),
+            [SqlValue::Text(expected.map_or_else(
+                || "false".into(),
+                |value| value.to_string()
+            ))],
+            "作用域 {id} 的持久值"
+        );
+    }
+
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn typed_database_repair_compares_the_exact_raw_value() {
+    use openrust::contracts::events::{Event, Listener};
+    use openrust::database::{events::QueryExecuted, query::Record};
+    use openrust::events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse};
+
+    #[derive(Default)]
+    struct ChangeAfterRead(AtomicUsize);
+
+    impl Listener for ChangeAfterRead {
+        fn handle<'a>(
+            &'a self,
+            event: &'a dyn Event,
+            _: &'a mut EventContext<'_>,
+        ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+            Box::pin(async move {
+                let Some(query) = event.downcast_ref::<QueryExecuted>() else {
+                    return Ok(None);
+                };
+                if query.sql.starts_with("select ")
+                    && query.sql.contains("features")
+                    && self.0.fetch_add(1, Ordering::Relaxed) == 1
+                {
+                    query
+                        .connection
+                        .table("features")
+                        .r#where("name", "=", "new-checkout")
+                        .r#where("scope", "=", "Team|41")
+                        .update(Record::from([("value".into(), "true".into())]))
+                        .await
+                        .map_err(EventError::Transaction)?;
+                }
+                Ok(None)
+            })
+        }
+    }
+
+    let fixture = Fixture::with_environment([("FEATURE_STORE", "database")]).await;
+    fixture
+        .connection
+        .table("features")
+        .insert(&[Record::from([
+            ("name".into(), "new-checkout".into()),
+            ("scope".into(), "Team|41".into()),
+            ("value".into(), "TRUE".into()),
+        ])])
+        .await
+        .unwrap();
+    let listener = Arc::new(ChangeAfterRead::default());
+    fixture.connection.listen_event(listener.clone()).unwrap();
+    let team = Team {
+        id: 41,
+        member: false,
+        override_value: None,
+    };
+    let active = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        fixture
+            .app
+            .scope(async { team.features().active(checkout).await.unwrap() }),
+    )
+    .await
+    .expect("条件写入失败后必须读取并发写入的有效值");
+    assert!(active);
+    // 第三次查询读取条件更新失败后仍然有效的新值。
+    assert_eq!(listener.0.load(Ordering::Relaxed), 3);
+    assert_eq!(
+        fixture
+            .connection
+            .table("features")
+            .r#where("scope", "=", "Team|41")
+            .pluck_values("value")
+            .await
+            .unwrap(),
+        [openrust::database::Value::Text("true".into())]
+    );
+    fixture.close().await;
+}
+
 #[flag]
 fn sampled_preview(_: &Team) -> bool {
     openrust::lottery::Lottery::odds(0, 1).draw()

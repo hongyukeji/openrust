@@ -205,9 +205,17 @@ Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Deb
 
 对照 7837d40d8 src/auth/social/mod.rs:168。补齐双重借用的 Provider 到数据库 Value 的转换，供 IntoList 和 ValueOperand 使用。待三库查询与自定义提供商名称实测。
 
-## LR-05 Pennant 冲突值修复（待验）
+## LR-05 Pennant 冲突值修复 {#pennant-concurrent-value-repair}
 
-对照 7837d40d8 feature/src/feature/check.rs:263。首次解析遇唯一键冲突时读取原始记录，类型化入口保留有效值并修复无效 JSON 或类型不符的记录，旧门面继续报解码错误。数组、数据库及自定义驱动路径增加失效值告警。待三库并发、批量读取与上下文隔离实测。
+早期实现对照 7837d40d8 feature/src/feature/check.rs:263。首次解析遇唯一键冲突时读取原始记录，类型化入口保留有效值并修复无效 JSON 或类型不符的记录，旧门面继续报解码错误。数组、数据库及自定义驱动路径增加失效值告警。数据库竞争边界见下列复验。
+
+2026-12-26 从 `4ea23ce02` 接续。固定 Laravel Rust v0.3.0 在首次插入冲突时采用已存的有效值。OpenRust 的数据库驱动遇到需要修复的记录时仍用无条件覆盖写回。SQLite 上，解析期间另一请求把无效 JSON `TRUE` 更新为有效的 `true`，旧实现返回 `false` 并覆盖该写入。现在使用写连接读取当前记录。写回按原始文本精确匹配，竞争失败时重新读取，采用并发写入的有效值。已有事务中的当前读使用写锁，写回保留创建时间。旧门面仍对无效 JSON 返回解码错误。注册的自定义 `FeatureStore` 继续使用固定版的 `add`／`set` 契约。 [固定 Rust 解析](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/feature/src/feature/check.rs#L257-L293)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-pennant --test features --test typed_middleware`，SQLite 通过 17 个特性测试和 6 个 HTTP 中间件测试。用三库隔离夹具运行 `cargo +1.99.0 test --locked --offline -p openrust-pennant --test features typed_database_repair -- --test-threads=1`，MySQL 8.4.13 与 PostgreSQL 18.7 各通过 2 项。实际应用消费者覆盖损坏 JSON、丰富值类型变更、首次写入冲突、单项和批量读取、旧门面报错、大小写不同的原文，以及复查后才发生的并发写入。两套带标签的临时数据库夹具已回收。
+
+类型变化用例使用 `Option<u64>`，因为布尔特性依照现有规则将合法且不等于 `false` 的 JSON 视为启用。控制并发的特性使用独立作用域，普通路由和批量读取继续使用原测试夹具。
+
+Pennant 库、`features` 和 `typed_middleware` 的严格 Clippy、全仓 879 个 Cargo 目标格式、三语正文和差异空白检查通过。发布组合与 SQL Server 留在集中验收范围。
 
 ### LR-03 搜索驱动参数迁移
 
