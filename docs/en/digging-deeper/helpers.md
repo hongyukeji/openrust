@@ -84,6 +84,8 @@ assert_eq!(chinese, "一點二五");
 
 `Sleep` uses `Duration` and waits when awaited. Use `and` to add time, `when` or `unless` to control eligibility, and `while` to repeat the interval. `Sleep::fake()` creates an instance-local log. Pass it to a delay with `using` and check the recorded durations.
 
+`Sleep::until` accepts an absolute `SystemTime`. It calculates the delay from the current application clock, including time travel in tests. It uses the system clock outside an application scope. A deadline that has passed gives a zero delay.
+
 `Timebox::call` runs an async callback and pads its result to a minimum duration, including a returned error. `return_early` lets the same instance return without padding until `dont_return_early` resets it.
 
 ```rust

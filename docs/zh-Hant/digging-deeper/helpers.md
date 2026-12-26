@@ -84,6 +84,8 @@ assert_eq!(chinese, "一點二五");
 
 `Sleep` 接收 `Duration`，在 await 時執行等待。用 `and` 累加時長，`when` 或 `unless` 控制是否等待，`while` 重複同一間隔。`Sleep::fake()` 建立實例內的記錄，透過 `using` 傳給等待後即可核對記錄的時長。
 
+`Sleep::until` 接收絕對時間 `SystemTime`，依目前應用程式時鐘計算等待時間，支援測試中的時間位移。應用程式作用域之外使用系統時鐘。已到期的時間點等待零時間。
+
 `Timebox::call` 執行非同步回呼，並將傳回結果等到最短時限，傳回的錯誤同樣適用。`return_early` 允許該實例提前傳回，直到呼叫 `dont_return_early` 重設。
 
 ```rust

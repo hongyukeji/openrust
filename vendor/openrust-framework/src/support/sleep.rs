@@ -20,12 +20,9 @@ impl Sleep {
         }
     }
 
+    /// 使用当前应用时钟计算等待时长，已到期的时间点等待零时长。
     pub fn until(timestamp: SystemTime) -> Self {
-        Self::r#for(
-            timestamp
-                .duration_since(SystemTime::now())
-                .unwrap_or_default(),
-        )
+        Self::r#for(crate::time::Moment::from(timestamp).remaining())
     }
 
     #[allow(clippy::self_named_constructors, reason = "保留既定公开接口及命名")]

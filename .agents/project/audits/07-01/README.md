@@ -207,6 +207,12 @@
 - 条件重复使用等长间隔，零时长时让出调度。Rust 计时差异包括显式等待、Duration 单位、局部替身和 Future 取消语义。PHP 析构等待映射为显式 await，计时替身由调用者传入。Benchmark 返回值和耗时供调用者输出及决定进程退出。
 - PHP 8.5.12 对照 Benchmark 返回值和 Timebox 的异常等待及提前返回状态。22 项锁定离线定向回归、严格 Clippy 和三语 VitePress 构建通过。实际 Artisan 运行三语示例，实际回环 HTTP 验证错误返回达到最短时限、替身记录和回调结果。
 
+### 绝对等待复用应用时钟 {#absolute-sleep-clock}
+
+2026-12-27 对照固定 Laravel Rust 的 `Moment` 与应用时钟及固定 Laravel PHP 的 `Sleep::until`。在冻结应用时间的实际 HTTP 请求中，旧版读系统时钟，把仍剩 250 毫秒的期限判为已过期。现在 `Sleep::until(SystemTime)` 复用 `Moment` 计算剩余时间，应用作用域外沿用系统时间。 [固定时间点](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/time/moment.rs#L30-L45) · [固定应用时钟](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/clock.rs#L31-L43) · [固定 Sleep](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Sleep.php#L95-L108)
+
+以 `5591fe023` 接续提交。Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test time_travel --test support_timing --test support_misc_helpers`，分别通过 9、5、2 项。两个不同冻结时间的应用并发经过 HTTP 内核，得到同一期限的 250 毫秒和零等待，两个应用的相对等待均为 100 毫秒。既有系统时间、计时替身、Blade、Artisan 和模型时间回归通过。框架库和三个测试目标的严格 Clippy、修改文件格式、三语正文与差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/absolute-sleep-clock-{baseline,final}.log`。
+
 ## Arr 变换与筛选
 
 - 核对固定 Arr 的集合变换、选择、过滤、随机抽样、排序与 CSS 表达。Rust 使用有序 JSON、类型化回调和键投影，复用数据路径的有序合并。保键筛选与重新编号的 `take` 分别验收。动态 PHP 对象转换、松散比较和混合类型排序使用 Rust JSON 契约。 [固定 Arr](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Collections/Arr.php)

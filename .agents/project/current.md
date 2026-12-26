@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 `Sleep::until` 使用当前应用时钟计算绝对期限。并发 HTTP 回归核对两个独立应用的剩余时长、过期回零和相对等待。 [绝对等待回归](audits/07-01/README.md#absolute-sleep-clock)
+
 2026-12-27 Telescope 记录通配多态类型发现的应用调用位置。三库通过实际 HTTP 和诊断仓储核对 11 条 SQL，覆盖筛选、预加载和未知别名。 [多态类型发现回归](audits/telescope/README.md#morph-discovery-callers)
 
 2026-12-27 PostgreSQL 具名多态路径的缺失筛选已修复。原生关系回归验证空类型、悬空引用、软删除和空发现结果，三库 HTTP 同时通过嵌套路径。 [缺失筛选回归](audits/02-04/README.md#postgres-named-morph-absence)

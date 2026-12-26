@@ -1575,6 +1575,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] **Context**。原生类型化数据、公开及隐藏字段和捕获作用域通过实际 HTTP、日志和任务消费者及三语验收。`once` 和 `once_for` 通过 HTTP、应用作用域、并发等待、错误缓存及取消和 panic 重试。属性宏和捕获变量编译负例已通过。Application::scope 独立生命周期、HTTP 作用域切换、数据库默认连接和 RunsJobs 回归已通过。跨应用、独立 Artisan／SQLite Worker 已实测。应用部件的实际公开入口、最终平台组合和 macOS 复验仍待完成。 [原生 Context 验收](audits/06-04/lr-04-workflows.md#原生-context-数据与作用域)
 - [ ] macOS 与候选制品复验 Strings、Decimal、Lottery，短信真实账号转 P3-01、驱动组合转 P0-06。见[服务实测](audits/todo-2026-12-16.md#服务与平台复验)。
 
+- [x] Time。`Sleep::until` 复用应用时钟，实际 HTTP 核对独立应用冻结时间、亚秒期限和过期回零。 [绝对等待回归](audits/07-01/README.md#absolute-sleep-clock)
 - [ ] Time。核对其余时间参数与外部缓存驱动，补适用平台回归。 [阶段证据](audits/todo-2026-12-16.md#记录-1153)
 - [x] Windows x64 三库已验定时工作流领取后存储报错、原通知自动重试、已完成步骤重放、重复唤醒及进程中断后双 Worker 接管。[验收记录](audits/06-04/lr-04-workflows.md#定时推进在领取后发生存储故障)
 - [x] Windows x64 三库实测存储故障阻断租约释放、持有期延后投递、到期接管和新排期丢失投递后的恢复扫描。[验收记录](audits/06-04/lr-04-workflows.md#租约释放失败与新排期丢失投递)

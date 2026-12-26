@@ -78,6 +78,20 @@ async fn native_duration() -> openrust::http::Json<serde_json::Value> {
     }))
 }
 
+async fn absolute_sleep() -> openrust::http::Json<Vec<u128>> {
+    use openrust::support::Sleep;
+    use std::time::SystemTime;
+
+    let deadline = SystemTime::from("2020-01-01T12:00:01Z".parse::<Timestamp>().unwrap());
+    let fake = Sleep::fake();
+    Sleep::until(deadline).using(&fake).wait().await;
+    Sleep::r#for(Duration::from_millis(100))
+        .using(&fake)
+        .wait()
+        .await;
+    openrust::http::Json(fake.sequence().iter().map(Duration::as_micros).collect())
+}
+
 async fn native_date_view() -> openrust::Result<openrust::http::Html> {
     use openrust::view::{Blade, ViewData};
     let data = ViewData::from([
@@ -183,6 +197,7 @@ fn app() -> TestResult<TestApp> {
                 Route::get("/native-clock", native_clock)?;
                 Route::get("/native-dates", native_dates)?;
                 Route::get("/native-duration", native_duration)?;
+                Route::get("/absolute-sleep", absolute_sleep)?;
                 Route::get("/native-date-view", native_date_view)?;
                 Route::get("/stamp", stamp_route)?;
                 Ok(())
@@ -278,6 +293,23 @@ async fn native_date_helpers_use_application_clock_and_calendar_timezone() -> Te
     assert_eq!(date(2026, 1, 31).plus(1.month()), date(2026, 2, 28));
     assert_eq!(date(2026, 2, 1).diff_in_days(&date(2026, 1, 31)), -1);
     assert!(std::panic::catch_unwind(|| date(2026, 1, 1).format("%H")).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn absolute_sleep_uses_the_request_application_clock() -> TestResult {
+    let mut first = app()?;
+    let mut second = app()?;
+    first.travel_to(instant("2020-01-01T12:00:00.75Z"));
+    second.travel_to(instant("2020-01-01T12:00:01.25Z"));
+
+    let (first, second) = tokio::join!(first.get("/absolute-sleep"), second.get("/absolute-sleep"));
+    first?
+        .assert_ok()
+        .assert_exact_json(serde_json::json!([250_000, 100_000]));
+    second?
+        .assert_ok()
+        .assert_exact_json(serde_json::json!([0, 100_000]));
     Ok(())
 }
 
