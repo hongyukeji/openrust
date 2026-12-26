@@ -2044,6 +2044,15 @@ impl Application {
             .make::<crate::task::ticks::Registry>()?
             .validate(&self.shared.container)
             .map_err(BootstrapError::Ticks)?;
+        let schedule = self
+            .shared
+            .registered_schedule
+            .lock()
+            .expect("调度注册锁中毒")
+            .registration_snapshot();
+        schedule
+            .validate(&self.shared.container)
+            .map_err(|error| BootstrapError::Schedule(error.to_string()))?;
         self.shared.state.store(BOOTED, Ordering::Release);
         Ok(())
     }

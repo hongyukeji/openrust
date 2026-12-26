@@ -8,7 +8,7 @@ use openrust::{
     Application,
     console::{Application as Artisan, ConsoleError},
     contracts::config::Repository,
-    foundation::configuration::ApplicationBuilder,
+    foundation::{StartupError, configuration::ApplicationBuilder},
     http::HttpFuture,
     schedule,
     support::{Date, DateTimezone, ProviderResult, ServiceProvider, facades::Schedule},
@@ -17,6 +17,93 @@ use openrust::{
 use serde_json::{Value, json};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
+
+#[tokio::test]
+async fn declared_schedule_reports_invalid_tasks_before_boot_finishes() -> TestResult {
+    for (command, expected) in [
+        ("fixture:show '未闭合", "未闭合"),
+        ("schedule:list", "不能调用调度命令"),
+    ] {
+        let mut app = TestApp::create(|builder| {
+            configure(builder).with_schedule(move |schedule, _| {
+                schedule.command(command);
+            })
+        })?;
+
+        let error = app.boot().await.unwrap_err();
+        assert!(
+            matches!(&error, StartupError::Schedule(message) if message.contains(expected)),
+            "{error:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn declared_schedule_checks_dependencies_after_booted_callbacks() -> TestResult {
+    use openrust::{
+        container::Inject,
+        contracts::{container::Container as _, foundation::Application as _},
+    };
+    use std::sync::Arc;
+
+    struct ScheduleDependency;
+
+    fn declare(schedule: &mut schedule::Schedule, _: &openrust::config::Config) {
+        schedule
+            .call(|_: Inject<ScheduleDependency>| async {})
+            .name("fixture-dependency");
+    }
+
+    let mut missing = TestApp::create(|builder| configure(builder).with_schedule(declare))?;
+    let error = missing.boot().await.unwrap_err();
+    assert!(
+        matches!(&error, StartupError::Schedule(message)
+            if message.contains("fixture-dependency") && message.contains("ScheduleDependency")),
+        "{error:?}"
+    );
+
+    let mut ready = TestApp::create(|builder| {
+        configure(builder)
+            .with_schedule(declare)
+            .booted_sync(|app| {
+                app.container().instance(Arc::new(ScheduleDependency))?;
+                Ok(())
+            })
+    })?;
+    ready.boot().await?;
+    let result = ready.artisan(["schedule:list", "--json"]).await;
+    result.assert_successful();
+    assert!(result.stdout.contains("fixture-dependency"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn declared_schedule_resolves_dynamic_commands_during_artisan_registration() -> TestResult {
+    let builder = |builder| {
+        configure(builder).with_schedule(|schedule, _| {
+            schedule.command("fixture:dynamic");
+        })
+    };
+
+    let mut missing = TestApp::create(builder)?;
+    missing.boot().await?;
+    let result = missing.artisan(["schedule:list"]).await;
+    result.assert_exit_code(1);
+    assert!(result.stderr.contains("调度命令 fixture:dynamic 未注册"));
+
+    let mut registered = TestApp::create(|app| {
+        builder(app).with_artisan_commands(|artisan| {
+            artisan.command("fixture:dynamic", |_| {})?;
+            Ok(())
+        })
+    })?;
+    registered.boot().await?;
+    let result = registered.artisan(["schedule:list", "--json"]).await;
+    result.assert_successful();
+    assert!(result.stdout.contains("fixture:dynamic"));
+    Ok(())
+}
 
 #[tokio::test]
 async fn scheduler_work_requires_the_application_binary_and_run_can_suppress_idle_output()

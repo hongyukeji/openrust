@@ -1112,6 +1112,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 [显式环境配置复用、Artisan 环境切换、三库刷新保护和队列驱动启动错误](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 短信扩展通过 `StartupError::Sms` 分类无效默认配置、驱动与队列设置。 [短信启动错误](audits/00-02/lr-01-macos-skeleton.md#sms-startup-error)
 - [x] LR-01 应用创建与启动时以 `StartupError::Seeders` 报告编译期播种器冲突。 [播种器启动错误](audits/00-02/lr-01-macos-skeleton.md#seeders-startup-error)
+- [x] LR-01 已声明调度任务的配置与注入依赖在启动时校验并归入 `StartupError::Schedule`，已实测 Artisan 动态命令解析。 [调度启动校验](audits/00-02/lr-01-macos-skeleton.md#schedule-startup-validation)
 - [ ] LR-01 继续核对其他启动错误的分类和传播。默认独立归档已在 Windows x64 和 WSL2 验证无效语言标签及未定义队列连接的两类错误、退出码与配置恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md) · [最低工具链账本](audits/rel-v01-msrv.md)
 - [ ] 随平台验收核对开发服务器与 Vite 重启、嵌入 Schema、Provider、Inertia 及频道注册。复用[历史结果](audits/todo-2026-12-16.md#lr-01-应用装配)，当前私有频道以 `default-channel` 为准。
 - [x] LR-01 [日志嵌套栈路径切换、独立通道与保留句柄、tracing 过滤刷新](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。

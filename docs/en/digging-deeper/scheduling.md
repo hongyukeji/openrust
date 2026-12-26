@@ -19,6 +19,8 @@ fn schedule(#[allow(unused_variables)] schedule: &mut Schedule) {
 
 Use `with_schedule` on the application builder to read the final configuration while defining tasks. Providers can register tasks through `app.register_services` and `registrar.schedule()`. Artisan collects provider tasks first, followed by discovered application tasks and the builder callback.
 
+During `boot()`, the application checks declared task settings and injected services after the `booted` callbacks. Invalid declarations return `openrust::foundation::StartupError::Schedule`.
+
 ```rust
 use openrust::Application;
 
@@ -51,7 +53,7 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-Pass an Artisan command line to `command`. The scheduler splits quoted words, preserves literal values such as `$HOME` and rejects malformed lines, unregistered commands and `schedule:*` commands during Artisan registration. Use `args` to append values exactly as supplied. Outside the testing environment, the scheduled Artisan command runs in a separate process.
+Pass an Artisan command line to `command`. The scheduler splits quoted words and preserves literal values such as `$HOME`. Malformed lines and built-in scheduler commands fail task validation. Artisan checks command names after static and dynamic commands are registered. Use `args` to append values exactly as supplied. Outside the testing environment, the scheduled Artisan command runs in a separate process.
 
 Use `exec` for an executable and `shell` for a trusted script that needs redirection or pipes. Both start from the application base path.
 

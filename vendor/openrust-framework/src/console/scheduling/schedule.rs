@@ -842,6 +842,37 @@ impl Schedule {
         }
     }
 
+    pub(crate) fn validate(&self, container: &Container) -> Result<(), ConsoleError> {
+        for event in self.events() {
+            if let Some(error) = &event.invalid_configuration {
+                return Err(error.clone());
+            }
+            if let Some(service) = event
+                .dependency_checks
+                .iter()
+                .find_map(|required| required(container))
+            {
+                return Err(ConsoleError::new(format!(
+                    "计划任务 {} 缺少已注册的服务 {service}",
+                    event.get_summary_for_display(),
+                )));
+            }
+            if matches!(event.action, Action::Callback(..) | Action::Job(..))
+                && (event.one_server || event.overlap.is_some())
+                && event
+                    .description
+                    .as_deref()
+                    .is_none_or(|name| name.trim().is_empty())
+            {
+                return Err(ConsoleError::new(
+                    "Give scheduled callbacks and jobs a name before enabling a scheduling mutex.",
+                ));
+            }
+            let _ = super::schedule_run_command::checked_command_name(event)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn collect(
         seed: Self,
         container: &Container,
@@ -850,23 +881,7 @@ impl Schedule {
         REGISTRATION.sync_scope(RefCell::new(seed), || {
             register()?;
             let schedule = REGISTRATION.with(|current| current.take());
-            for event in schedule.events() {
-                if let Some(error) = &event.invalid_configuration {
-                    return Err(ConsoleError::new(error.to_string()));
-                }
-                if let Some(service) = event.dependency_checks.iter().find_map(|required| required(container)) {
-                    return Err(ConsoleError::new(format!(
-                        "计划任务 {} 缺少已注册的服务 {service}",
-                        event.get_summary_for_display(),
-                    )));
-                }
-                if matches!(event.action, Action::Callback(..) | Action::Job(..))
-                    && (event.one_server || event.overlap.is_some())
-                    && event.description.as_deref().is_none_or(|name| name.trim().is_empty())
-                {
-                    return Err(ConsoleError::new("Give scheduled callbacks and jobs a name before enabling a scheduling mutex."));
-                }
-            }
+            schedule.validate(container)?;
             Ok(schedule)
         })
     }

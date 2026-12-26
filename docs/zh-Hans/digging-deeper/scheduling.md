@@ -19,6 +19,8 @@ fn schedule(#[allow(unused_variables)] schedule: &mut Schedule) {
 
 在应用 Builder 上调用 `with_schedule`，可以在定义任务时读取最终配置。Provider 可调用 `app.register_services`，再用 `registrar.schedule()` 登记任务。Artisan 依次收集 Provider 任务、自动发现的应用任务和 Builder 回调。
 
+应用在 `boot()` 中执行完 `booted` 回调后，检查已声明任务的配置及注入的服务。无效声明返回 `openrust::foundation::StartupError::Schedule`。
+
 ```rust
 use openrust::Application;
 
@@ -51,7 +53,7 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-向 `command` 传入 Artisan 命令行。调度器按引号拆分参数，保留 `$HOME` 等字面值，并在 Artisan 登记时拒绝语法错误、未注册命令和 `schedule:*` 命令。用 `args` 原样追加参数。测试环境之外，调度的 Artisan 命令在独立进程中运行。
+向 `command` 传入 Artisan 命令行。调度器按引号拆分参数，保留 `$HOME` 等字面值。任务检查会拒绝语法错误及内置调度命令，Artisan 在静态和动态命令登记后校验目标名称。用 `args` 原样追加参数。测试环境之外，调度的 Artisan 命令在独立进程中运行。
 
 用 `exec` 运行可执行程序。需要重定向或管道时，用 `shell` 运行可信脚本。两种任务均从应用根目录启动。
 

@@ -267,50 +267,62 @@ pub struct ScheduleRunCommand {
     operation: Operation,
 }
 
+const SCHEDULER_COMMANDS: &[(Operation, &str, &str)] = &[
+    (
+        Operation::Run,
+        "schedule:run",
+        "Run the scheduled tasks that are due",
+    ),
+    (Operation::List, "schedule:list", "List all scheduled tasks"),
+    (
+        Operation::Interrupt,
+        "schedule:interrupt",
+        "Interrupt running scheduler loops",
+    ),
+    (
+        Operation::Work,
+        "schedule:work",
+        "Run the scheduler continuously",
+    ),
+    (Operation::Pause, "schedule:pause", "Pause the scheduler"),
+    (Operation::Resume, "schedule:resume", "Resume the schedule"),
+    (
+        Operation::ClearCache,
+        "schedule:clear-cache",
+        "Remove cached scheduler locks",
+    ),
+    (Operation::Test, "schedule:test", "Run a scheduled command"),
+    (
+        Operation::Background,
+        "schedule:finish",
+        "Complete a background scheduled task",
+    ),
+];
+
+pub(super) fn checked_command_name(task: &Event) -> Result<Option<&str>, ConsoleError> {
+    let Action::Command(arguments) = &task.action else {
+        return Ok(None);
+    };
+    let name = arguments
+        .first()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.trim().is_empty())
+        .ok_or_else(|| error("调度命令名不能为空且必须是有效的 UTF-8"))?;
+    if name == "schedule:continue"
+        || SCHEDULER_COMMANDS
+            .iter()
+            .any(|(_, builtin, _)| name == *builtin)
+    {
+        return Err(error(format!("调度任务不能调用调度命令 {name}")));
+    }
+    Ok(Some(name))
+}
+
 pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), ConsoleError> {
-    let builtins = [
-        (
-            Operation::Run,
-            "schedule:run",
-            "Run the scheduled tasks that are due",
-        ),
-        (Operation::List, "schedule:list", "List all scheduled tasks"),
-        (
-            Operation::Interrupt,
-            "schedule:interrupt",
-            "Interrupt running scheduler loops",
-        ),
-        (
-            Operation::Work,
-            "schedule:work",
-            "Run the scheduler continuously",
-        ),
-        (Operation::Pause, "schedule:pause", "Pause the scheduler"),
-        (Operation::Resume, "schedule:resume", "Resume the schedule"),
-        (
-            Operation::ClearCache,
-            "schedule:clear-cache",
-            "Remove cached scheduler locks",
-        ),
-        (Operation::Test, "schedule:test", "Run a scheduled command"),
-        (
-            Operation::Background,
-            "schedule:finish",
-            "Complete a background scheduled task",
-        ),
-    ];
     for task in schedule.events() {
-        let Action::Command(arguments) = &task.action else {
+        let Some(name) = checked_command_name(task)? else {
             continue;
         };
-        let name = arguments
-            .first()
-            .and_then(|name| name.to_str())
-            .filter(|name| !name.trim().is_empty())
-            .ok_or_else(|| error("调度命令名不能为空且必须是有效的 UTF-8"))?;
-        if name == "schedule:continue" || builtins.iter().any(|(_, builtin, _)| name == *builtin) {
-            return Err(error(format!("调度任务不能调用调度命令 {name}")));
-        }
         // command_args 使用进程内的命令快照，允许在列出计划时延迟解析。
         if task.command_line.is_some() {
             let resolved = artisan
@@ -323,7 +335,7 @@ pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), 
     }
     let commands = Arc::new(artisan.clone());
     let schedule = Arc::new(schedule);
-    for (operation, name, description) in builtins {
+    for &(operation, name, description) in SCHEDULER_COMMANDS {
         let mut syntax = clap::Command::new(name).about(description);
         if matches!(operation, Operation::Run) {
             syntax = syntax

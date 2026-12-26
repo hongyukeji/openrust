@@ -40,6 +40,7 @@ pub enum BootstrapError {
     SeedOnceWithoutRefresh,
     Seeders(String),
     Ticks(String),
+    Schedule(String),
     Migrations(String),
     Env(ConfigError),
     RefreshDatabase(String),
@@ -96,6 +97,7 @@ impl fmt::Display for BootstrapError {
             Self::SeedOnceWithoutRefresh => f.write_str("seed_once 需要启用 refresh_database"),
             Self::Seeders(message) => write!(f, "播种配置无效：{message}"),
             Self::Ticks(message) => write!(f, "周期任务配置无效：{message}"),
+            Self::Schedule(message) => write!(f, "调度配置无效：{message}"),
             Self::Migrations(message) => write!(f, "迁移配置无效：{message}"),
             Self::Env(source) => write!(f, "应用环境配置无效：{source}"),
             Self::RefreshDatabase(name) => {

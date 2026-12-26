@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 已声明的调度任务在应用启动时校验配置和依赖，Artisan 在命令登记完成后解析动态目标。Windows x64 的 35 项调度回归通过。 [调度启动校验](audits/00-02/lr-01-macos-skeleton.md#schedule-startup-validation)
+
 2026-12-26 应用创建与启动中的播种器冲突已统一返回 `StartupError::Seeders`。Windows x64 的 7 项回归通过，覆盖默认项冲突、同名类冲突、Artisan 播种、回滚和 HTTP 事务。 [播种器启动错误](audits/00-02/lr-01-macos-skeleton.md#seeders-startup-error)
 
 2026-12-26 启用短信扩展的应用已通过 `StartupError::Sms` 分类无效默认配置、驱动与队列设置。Windows x64 的 15 项包回归通过，默认关闭和显式启用均已核对。 [短信启动错误](audits/00-02/lr-01-macos-skeleton.md#sms-startup-error)

@@ -299,6 +299,14 @@ Windows x64、Rust 1.99.0。隔离基线的两个用例分别复现默认函数�
 
 修复后以 `cargo test --locked --offline -p openrust-framework --test seeder_startup` 执行 2 项，覆盖重复默认项诊断及普通回调错误传播。以 `cargo test --locked --offline -p openrust-framework --test testing_refresh_database -- seeder` 执行 5 项，覆盖创建与启动时同名、最终配置发现、SQLite 的 Artisan 播种与回滚、HTTP 测试事务。框架库和两个测试目标的严格 Clippy、全仓格式与三语内容检查通过。
 
+### 已声明调度的启动校验 {#schedule-startup-validation}
+
+以 `79962cb16` 为本地基线。固定 Laravel Rust v0.3.0 在启动中检查计划任务、目标命令和注入依赖，并返回 `StartupError::Schedule`。OpenRust 在启动回调完成后通过同一份任务校验检查 Provider、发现器和 Builder 已登记的任务。命令名存在性依赖 Artisan 的最终命令表，在静态和动态命令登记后检查。延迟的 `with_schedule_fallible` 仍在 Artisan 收集任务时执行。 [固定版启动检查](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L1273-L1279) · [固定版调度校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/mod.rs#L111-L143)
+
+Windows x64、Rust 1.99.0。隔离基线的两个用例实际复现畸形命令和缺少注入服务时 `boot()` 均返回成功。
+
+修复后以 `cargo test --locked --offline -p openrust-framework --test schedule_clock --test scheduling` 通过 35 项，另有 3 个夹具由父测试进程调用。应用启动覆盖畸形命令、禁止调用内置调度命令、缺少依赖和 `booted` 回调补齐依赖；实际 Artisan 覆盖已登记动态命令的正常列举和未登记命令的退出失败。框架库和两个测试目标的严格 Clippy、全仓格式与三语内容检查通过。
+
 ## Inertia 骨架静态检查
 
 - 修复及验收提交 `83450badf7f9c5b2e631e508f04072c69a164db6` 已推送，远端 `refs/heads/master` 已核实。

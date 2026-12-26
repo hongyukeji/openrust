@@ -19,6 +19,8 @@ fn schedule(#[allow(unused_variables)] schedule: &mut Schedule) {
 
 在應用程式 Builder 上呼叫 `with_schedule`，可在定義任務時讀取最終設定。Provider 可呼叫 `app.register_services`，再透過 `registrar.schedule()` 登記任務。Artisan 依序收集 Provider 任務、自動探索的應用程式任務和 Builder 回呼。
 
+應用程式在 `boot()` 中執行完 `booted` 回呼後，檢查已宣告任務的設定及注入的服務。無效宣告會回傳 `openrust::foundation::StartupError::Schedule`。
+
 ```rust
 use openrust::Application;
 
@@ -51,7 +53,7 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-向 `command` 傳入 Artisan 命令列。排程器依引號拆分參數，保留 `$HOME` 等字面值，並在 Artisan 登記時拒絕語法錯誤、未註冊命令和 `schedule:*` 命令。用 `args` 原樣追加參數。測試環境之外，排程的 Artisan 命令在獨立程序中執行。
+向 `command` 傳入 Artisan 命令列。排程器依引號拆分參數，保留 `$HOME` 等字面值。任務檢查會拒絕語法錯誤及內建排程命令，Artisan 在靜態和動態命令登記後檢查目標名稱。用 `args` 原樣追加參數。測試環境之外，排程的 Artisan 命令在獨立程序中執行。
 
 用 `exec` 執行可執行程式。需要重新導向或管道時，用 `shell` 執行可信任的指令碼。兩種任務均從應用程式根目錄啟動。
 
