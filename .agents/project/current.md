@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 原生处理器直接接收 HTTP 方法、当前 URI、版本、请求头和 Axum 连接信息。实际 TCP 核对嵌套挂载，TestApp 验证模拟对端及缺失连接信息的拒绝。 [传输信息抽取](audits/00-02/lr-02-routing.md#direct-axum-transport-parts)
+
 2026-12-27 HTTP 客户端启用测试模拟时，原始文件和 multipart 的录制及获准访问网络的重试共用同一份文件内容。 [文件重放回归](audits/06-04/README.md#native-recorded-upload-replay)
 
 2026-12-27 Axum 路径抽取保留外层路由的 `MatchedPath`。实际 TCP 核对外层匹配、OpenRust 当前路由和百分号编码参数。 [外层路由标识](audits/00-02/lr-02-routing.md#axum-outer-matched-path)

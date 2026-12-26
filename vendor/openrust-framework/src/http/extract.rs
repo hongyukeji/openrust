@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use http::{HeaderMap, Method, Uri, Version};
 use serde::de::DeserializeOwned;
 
 use crate::{
@@ -132,6 +133,36 @@ impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Q
 }
 
 impl FromRequestParts for axum::extract::OriginalUri {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl FromRequestParts for Method {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl FromRequestParts for Uri {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl FromRequestParts for Version {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl FromRequestParts for HeaderMap {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl<T: Clone + Send + Sync + 'static> FromRequestParts for axum::extract::ConnectInfo<T> {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
         axum_parts(parts).await
     }

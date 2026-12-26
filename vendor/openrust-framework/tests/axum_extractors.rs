@@ -1,4 +1,8 @@
-use axum::extract::{Extension, FromRequest, FromRequestParts, OriginalUri, Path, RawPathParams};
+use std::net::SocketAddr;
+
+use axum::extract::{
+    ConnectInfo, Extension, FromRequest, FromRequestParts, OriginalUri, Path, RawPathParams,
+};
 use openrust::{
     foundation::{
         Application,
@@ -79,6 +83,106 @@ async fn direct_axum_metadata_preserves_nested_uri_and_required_extensions() {
     assert_eq!(
         response.json::<Value>().await.unwrap(),
         json!({"uri":"/mounted/api/metadata?mode=a%2Fb","label":"edge","hint":"outer"})
+    );
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[debug_handler]
+async fn transport_request_parts(
+    method: http::Method,
+    uri: http::Uri,
+    version: http::Version,
+    headers: http::HeaderMap,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    Json(json!({
+        "method": method.as_str(),
+        "uri": uri.to_string(),
+        "version": format!("{version:?}"),
+        "label": headers.get("x-transport").and_then(|value| value.to_str().ok()),
+        "peer": peer,
+        "body": body,
+    }))
+}
+
+#[tokio::test]
+async fn direct_axum_transport_parts_preserve_wire_metadata() {
+    fn configured(builder: ApplicationBuilder) -> ApplicationBuilder {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.patch("/transport", transport_request_parts);
+            Ok(())
+        }))
+    }
+
+    let mut fixture = TestApp::create(configured).unwrap();
+    let local_request = || {
+        http::Request::patch("/api/transport?format=local")
+            .header("content-type", "application/json")
+            .header("x-transport", "local")
+            .version(http::Version::HTTP_11)
+    };
+    let local_body = || Body::from(r#"{"value":"local"}"#);
+    let missing = fixture
+        .call(local_request().body(local_body()).unwrap())
+        .await
+        .unwrap();
+    missing.assert_status(500);
+    assert!(missing.text().contains("Missing request extension"));
+    assert!(missing.text().contains("ConnectInfo"));
+
+    let local_peer = SocketAddr::from(([127, 0, 0, 1], 4400));
+    let mock = local_request()
+        .extension(axum::extract::connect_info::MockConnectInfo(local_peer))
+        .body(local_body())
+        .unwrap();
+    fixture
+        .call(mock)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!({
+            "method":"PATCH", "uri":"http://localhost/api/transport?format=local", "version":"HTTP/1.1",
+            "label":"local", "peer":local_peer, "body":{"value":"local"}
+        }));
+
+    let app = configured(Application::configure_at(fixture.root().to_owned())).create();
+    let outer = axum::Router::new().nest("/mounted", app.into_router());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            outer.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+    });
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap()
+        .patch(format!(
+            "http://{address}/mounted/api/transport?format=a%2Fb"
+        ))
+        .header("x-transport", "wire")
+        .version(http::Version::HTTP_11)
+        .json(&json!({"value":7}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.json::<Value>().await.unwrap();
+    let peer: SocketAddr = serde_json::from_value(body["peer"].clone()).unwrap();
+    assert!(peer.ip().is_loopback());
+    assert_ne!(peer.port(), 0);
+    assert_eq!(
+        body,
+        json!({
+            "method":"PATCH", "uri":"/api/transport?format=a%2Fb", "version":"HTTP/1.1",
+            "label":"wire", "peer":peer, "body":{"value":7}
+        })
     );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

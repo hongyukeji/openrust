@@ -423,6 +423,8 @@ Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T
 
 Handlers can declare `axum::extract::OriginalUri`, `axum::Extension<T>`, and `Option<axum::Extension<T>>` directly. `OriginalUri` retains the path and query before an outer Axum router strips a mount prefix. A missing optional extension yields `None`. A missing required extension returns Axum's 500 rejection.
 
+Handlers also accept `axum::http::{Method, Uri, Version, HeaderMap}` and `axum::extract::ConnectInfo<T>` directly. `Uri` contains the current request target. When serving an Axum router that mounts OpenRust, use `into_make_service_with_connect_info::<SocketAddr>()` to make the TCP peer address available. Tests can supply `axum::extract::connect_info::MockConnectInfo`. A required `ConnectInfo<T>` returns Axum's 500 rejection when connection info is missing.
+
 `axum::extract::RawPathParams` can also be a handler argument. It yields decoded values captured from the request path in route order. Custom Axum extractors, including those used by route middleware, can read the same captures through Axum’s path extractors. Direct `Path<T>` and `Option<Path<T>>` also apply defaults declared for path parameters.
 
 When an outer Axum router supplies `MatchedPath`, Axum extractors retain that value. Use `Request::current_route()` for the matched OpenRust route.

@@ -423,6 +423,8 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 
 處理常式可以直接宣告 `axum::extract::OriginalUri`、`axum::Extension<T>` 或 `Option<axum::Extension<T>>`。`OriginalUri` 保留外層 Axum 路由器移除掛載前綴前的路徑與查詢字串。選用延伸資料缺少時取得 `None`，必要延伸資料缺少時傳回 Axum 的 500 拒絕回應。
 
+處理常式也可直接接收 `axum::http::{Method, Uri, Version, HeaderMap}` 和 `axum::extract::ConnectInfo<T>`。`Uri` 包含目前的請求目標。執行掛載 OpenRust 的 Axum 路由器時，可透過 `into_make_service_with_connect_info::<SocketAddr>()` 提供 TCP 對端位址。測試可注入 `axum::extract::connect_info::MockConnectInfo`。連線資訊缺少時，必要的 `ConnectInfo<T>` 會傳回 Axum 的 500 拒絕回應。
+
 處理常式也可以直接接收 `axum::extract::RawPathParams`，它按路由順序提供從請求路徑實際擷取並解碼的值。自訂 Axum 擷取器和路由中介軟體可以透過 Axum 的路徑擷取器讀取同一組值。直接使用 `Path<T>` 或 `Option<Path<T>>` 時還會套用路徑參數宣告的預設值。
 
 外層 Axum 路由器提供的 `MatchedPath` 會保留給 Axum 擷取器。透過 `Request::current_route()` 讀取目前比對的 OpenRust 路由。
