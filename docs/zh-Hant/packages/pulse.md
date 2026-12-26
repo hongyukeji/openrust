@@ -106,6 +106,8 @@ let totals = Pulse::aggregate_total(&["orders".into()], "sum", 3600).await?;
 
 實作 `recorders::Recorder` 的 `name`、`listens` 與非同步 `record`，在套件啟動後的應用程式 Provider 呼叫 `pulse.register(vec![recorder])`，即可監聽原生事件。使用 `recorders()` 檢視註冊實例。Rust 透過編譯型型別與明確事件名稱取代 PHP 類別反射；自訂 HTML 卡片透過發佈範本實現。
 
+若要接入事件分派器以外的應用程式服務，可實作選用的 `Recorder::register(&Application)`。內建的 `SlowOutgoingRequests` 和 `Exceptions` 在明確註冊或透過 Pulse 設定註冊時，使用此入口接入 HTTP 用戶端和例外處理器。各 Recorder 使用建構時傳入的設定儲存庫。
+
 ## 使用者 {#users}
 
 用量記錄讀取原生認證已解析的身分。先執行認證中介層或 `Auth::user(request).await?`；投遞佇列工作時可用 `remember_user` 明確關聯操作者。用量卡片顯示姓名和補充資訊，頭像按需載入。預設認證 Provider 提供姓名、電子郵件和頭像。找不到使用者時顯示 ID 和預留頭像。有電子郵件但沒有頭像時，Pulse 使用 Gravatar 雜湊。`Pulse::user` 自訂欄位，或在擴充啟動前綁定 `ResolvesUsers` 自訂使用者鍵與載入行為。Eloquent 認證 Provider 根據主鍵一次查詢多個使用者資料，通用 Provider 繼續按 ID 逐一載入。

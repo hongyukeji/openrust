@@ -1,19 +1,29 @@
 pub mod concerns;
 mod servers;
 mod slow_jobs;
-use crate::{Pulse, Result};
+use crate::{Pulse, Result, pulse::Options};
 use openrust::{
+    container::ServiceKey,
     contracts::{
         config::Repository,
+        container::{BindingResolutionError, Container as _},
+        debug::ExceptionHandler,
         events::{Dispatcher as _, Event, Listener},
+        foundation::Application as _,
     },
     events::{Delivery, EventContext, EventFuture, EventResult, ListenerResponse},
+    foundation::{Application, configuration::ReportDecision},
+    http::client::Factory,
     support::{facades::Facade, source_path::cargo_package},
 };
 use serde_json::{Value, json};
 pub use servers::{Memory, Servers};
 use slow_jobs::SlowJobStarts;
-use std::{panic::Location, path::Path, sync::Arc};
+use std::{
+    panic::Location,
+    path::Path,
+    sync::{Arc, Weak},
+};
 
 #[derive(Clone)]
 pub struct Recorders {
@@ -574,9 +584,14 @@ pub trait Recorder: Send + Sync {
     fn name(&self) -> &'static str;
     fn listens(&self) -> &'static [&'static str];
     fn record<'a>(&'a self, event: &'a dyn Event, pulse: &'a Pulse) -> crate::PulseFuture<'a, ()>;
+
+    /// 配置无需通过 `listens` 订阅的应用入口。
+    fn register(&self, _app: &Application) -> Result<()> {
+        Ok(())
+    }
 }
 macro_rules! recorder {
-    ($name:ident, [$($event:expr),* $(,)?]) => {
+    ($name:ident, [$($event:expr),* $(,)?] $(, $register:ident)?) => {
         pub struct $name(Recorders);
         impl $name {
             pub fn new(config: Arc<dyn Repository>) -> Self {
@@ -590,6 +605,9 @@ macro_rules! recorder {
             fn record<'a>(&'a self, event: &'a dyn Event, pulse: &'a Pulse) -> crate::PulseFuture<'a, ()> {
                 Box::pin(self.0.record(event, pulse))
             }
+            $(fn register(&self, app: &Application) -> Result<()> {
+                self.$register(app)
+            })?
         }
     }
 }
@@ -638,10 +656,46 @@ recorder!(
     [
         crate::events::ExceptionReported::NAME,
         crate::events::NativeExceptionReported::NAME
-    ]
+    ],
+    register_handler
 );
-recorder!(SlowOutgoingRequests, []);
+recorder!(SlowOutgoingRequests, [], register_middleware);
 impl SlowOutgoingRequests {
+    fn register_middleware(&self, app: &Application) -> Result<()> {
+        let options = Arc::downgrade(&app.container().make::<Options>()?);
+        let recorder = self.0.clone();
+        app.container().extend::<Factory, _>(
+            ServiceKey::typed::<Factory>(),
+            move |factory, _| {
+                let options = options.clone();
+                let recorder = recorder.clone();
+                factory.global_middleware(move |request, next| {
+                    let options = options.clone();
+                    let recorder = recorder.clone();
+                    Box::pin(async move {
+                        let method = request.method().to_string();
+                        let url = request.url().to_string();
+                        let started = std::time::Instant::now();
+                        let result = next.run(request).await;
+                        if let Some(pulse) = recording_pulse(&options) {
+                            pulse
+                                .rescue(recorder.outgoing(
+                                    &pulse,
+                                    &method,
+                                    &url,
+                                    started.elapsed().as_millis() as i64,
+                                ))
+                                .await;
+                        }
+                        result
+                    })
+                });
+                Ok(factory)
+            },
+        )?;
+        Ok(())
+    }
+
     /// Removes HTTP URL user information before sampling, grouping and storage.
     pub fn normalize_url(url: &str) -> Result<String> {
         let mut parsed = url::Url::parse(url).map_err(|_| {
@@ -683,7 +737,7 @@ impl Recorder for Servers {
 }
 struct NativeListener {
     recorder: Arc<dyn Recorder>,
-    options: Arc<crate::pulse::Options>,
+    options: Weak<Options>,
 }
 impl Listener for NativeListener {
     fn handle<'a>(
@@ -692,28 +746,38 @@ impl Listener for NativeListener {
         _: &'a mut EventContext<'_>,
     ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
         Box::pin(async move {
-            if !Pulse::is_ignoring(&self.options)
-                && let Ok(pulse) = crate::facades::Pulse::get_facade_root()
-                && pulse
-                    .automatic_recording
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                && pulse.is_recording()
-                && let Err(error) = self.recorder.record(event, &pulse).await
-            {
-                pulse.report_error(&error);
+            if let Some(pulse) = recording_pulse(&self.options) {
+                pulse.rescue(self.recorder.record(event, &pulse)).await;
             }
             Ok(None)
         })
     }
 }
+
+fn recording_pulse(options: &Weak<Options>) -> Option<Arc<Pulse>> {
+    let options = options.upgrade()?;
+    if Pulse::is_ignoring(&options) {
+        return None;
+    }
+    let pulse = crate::facades::Pulse::get_facade_root().ok()?;
+    (pulse.has_options(&options)
+        && pulse
+            .automatic_recording
+            .load(std::sync::atomic::Ordering::Relaxed)
+        && pulse.is_recording())
+    .then_some(pulse)
+}
+
 pub(crate) fn register_recorder(
+    app: &Application,
     dispatcher: &openrust::events::Dispatcher,
     recorder: Arc<dyn Recorder>,
-    options: Arc<crate::pulse::Options>,
-) -> EventResult<()> {
+    options: &Arc<Options>,
+) -> Result<()> {
+    recorder.register(app)?;
     let listener = Arc::new(NativeListener {
         recorder: recorder.clone(),
-        options: options.clone(),
+        options: Arc::downgrade(options),
     });
     for name in recorder.listens() {
         dispatcher.listen(name, listener.clone(), Delivery::Sync)?;
@@ -725,17 +789,12 @@ pub(crate) fn register_recorder(
         .push(recorder);
     Ok(())
 }
-pub(crate) fn register(
-    dispatcher: &openrust::events::Dispatcher,
-    client: &openrust::http::client::Factory,
-    config: Arc<dyn Repository>,
-    servers: Arc<Servers>,
-    base_path: std::path::PathBuf,
-    options: Arc<crate::pulse::Options>,
-) -> EventResult<()> {
-    let outgoing = Arc::new(SlowOutgoingRequests::new(config.clone()));
+pub(crate) async fn register_defaults(app: &Application) -> Result<()> {
+    let dispatcher = app.make::<openrust::events::Dispatcher>().await?;
+    let config = app.config()?;
+    let options = app.make::<Options>().await?;
     let defaults: Vec<Arc<dyn Recorder>> = vec![
-        Arc::new(SlowQueries::new(config.clone()).with_base_path(base_path)),
+        Arc::new(SlowQueries::new(config.clone()).with_base_path(app.base_path().to_owned())),
         Arc::new(CacheInteractions::new(config.clone())),
         Arc::new(SlowRequests::new(config.clone())),
         Arc::new(UserRequests::new(config.clone())),
@@ -743,8 +802,8 @@ pub(crate) fn register(
         Arc::new(UserJobs::new(config.clone())),
         Arc::new(SlowJobs::new(config.clone())),
         Arc::new(Exceptions::new(config.clone())),
-        outgoing.clone(),
-        servers,
+        Arc::new(SlowOutgoingRequests::new(config.clone())),
+        app.make::<Servers>().await?,
     ];
     for recorder in defaults {
         let settings = config
@@ -753,73 +812,55 @@ pub(crate) fn register(
         if settings != Value::Bool(false)
             && settings.get("enabled").and_then(Value::as_bool) != Some(false)
         {
-            register_recorder(dispatcher, recorder, options.clone())?;
+            register_recorder(app, &dispatcher, recorder, &options)?;
         }
     }
-    client.global_middleware(move |request, next| {
-        let outgoing = outgoing.clone();
-        let options = options.clone();
-        Box::pin(async move {
-            let method = request.method().to_string();
-            let url = request.url().to_string();
-            let started = std::time::Instant::now();
-            let result = next.run(request).await;
-            if !Pulse::is_ignoring(&options)
-                && let Ok(pulse) = crate::facades::Pulse::get_facade_root()
-                && pulse
-                    .automatic_recording
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                && pulse.is_recording()
-                && let Err(e) = outgoing
-                    .record_outgoing(&pulse, &method, &url, started.elapsed().as_millis() as i64)
-                    .await
-            {
-                pulse.report_error(&e);
-            }
-            result
-        })
-    });
     Ok(())
 }
 
-pub(crate) fn register_exceptions(
-    handler: Arc<dyn openrust::contracts::debug::ExceptionHandler>,
-    config: Arc<dyn Repository>,
-    base_path: std::path::PathBuf,
-    options: Arc<crate::pulse::Options>,
-) -> std::result::Result<(), openrust::contracts::container::BindingResolutionError> {
-    use openrust::contracts::container::BindingResolutionError;
-    use openrust::foundation::configuration::ReportDecision;
-
-    let recorders = Arc::new(Recorders::new(config));
-    let settings = recorders.options("Exceptions");
-    if settings == Value::Bool(false)
-        || settings.get("enabled").and_then(Value::as_bool) == Some(false)
-    {
-        return Ok(());
+impl Exceptions {
+    fn register_handler(&self, app: &Application) -> Result<()> {
+        let recorder = self.0.clone();
+        let base_path = app.base_path().to_owned();
+        let options = Arc::downgrade(&app.container().make::<Options>()?);
+        app.container().extend::<dyn ExceptionHandler, _>(
+            ServiceKey::typed::<dyn ExceptionHandler>(),
+            move |handler, _| {
+                configure_exception_handler(
+                    &handler,
+                    recorder.clone(),
+                    base_path.clone(),
+                    options.clone(),
+                )?;
+                Ok(handler)
+            },
+        )?;
+        Ok(())
     }
-    let owner = Arc::downgrade(&handler);
+}
+
+fn configure_exception_handler(
+    handler: &Arc<dyn ExceptionHandler>,
+    recorder: Recorders,
+    base_path: std::path::PathBuf,
+    options: Weak<Options>,
+) -> std::result::Result<(), BindingResolutionError> {
+    let owner = Arc::downgrade(handler);
     let registered = handler.configure(&mut |configuration| {
         let owner = owner.clone();
-        let recorders = recorders.clone();
+        let recorder = recorder.clone();
         let options = options.clone();
         let base_path = base_path.clone();
         configuration.reportable_all(move |exception| {
-            if !Pulse::is_ignoring(&options)
-                && let Ok(pulse) = crate::facades::Pulse::get_facade_root()
-                && pulse.has_options(&options)
-                && pulse
-                    .automatic_recording
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                && pulse.is_recording()
+            if let Some(pulse) = recording_pulse(&options)
                 && let Some(handler) = owner.upgrade()
             {
                 let (class, location) = exception_group(&*handler, exception, &base_path);
-                let recorders = recorders.clone();
+                let recorder = recorder.clone();
                 let timestamp = jiff::Timestamp::now().as_second();
                 pulse.defer(move |pulse| {
                     Box::pin(async move {
-                        recorders
+                        recorder
                             .exception(pulse, &class, location.as_deref(), timestamp)
                             .await
                     })

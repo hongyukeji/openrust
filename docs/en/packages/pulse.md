@@ -106,6 +106,8 @@ let totals = Pulse::aggregate_total(&["orders".into()], "sum", 3600).await?;
 
 Implement `recorders::Recorder` with `name`, `listens` and asynchronous `record`, then call `pulse.register(vec![recorder])` in an application Provider after package boot to listen for native events. Inspect registered instances using `recorders()`. Compiled types and explicit event names replace PHP class reflection. Use a published template for custom HTML cards.
 
+Implement the optional `Recorder::register(&Application)` hook to attach to an application service outside the event dispatcher. The built-in `SlowOutgoingRequests` and `Exceptions` use this hook to configure the HTTP client and exception handler when registered explicitly or through Pulse configuration. Each recorder uses the configuration repository passed to its constructor.
+
 ## Users {#users}
 
 Usage metrics read identities already resolved by native authentication. Run authentication middleware or call `Auth::user(request).await?` first. Use `remember_user` to explicitly associate an actor when dispatching jobs. The usage cards show names and secondary details and lazy-load avatars. The default authentication Provider supplies names, email addresses, and avatars. A missing profile shows its ID and a placeholder avatar. When a profile supplies an email without an avatar, Pulse uses the Gravatar hash. Customize fields with `Pulse::user`, or bind `ResolvesUsers` before package boot to control identifiers and loading. The Eloquent authentication Provider loads user profiles in a single primary-key query. Generic providers continue to load users by ID.

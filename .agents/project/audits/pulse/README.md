@@ -1,5 +1,13 @@
 # Pulse
 
+## 独立注册出站与异常采集器 {#independent-service-recorders}
+
+2026-12-26 从 `1e9be2d63` 接续。固定 Pulse 在注册事件监听器之外，还调用 Recorder 的服务接入入口。OpenRust 的 `Pulse::register` 原先只注册事件，默认 Provider 另为出站请求和原生异常安装回调。现通过同一注册流程调用可选的 `Recorder::register(&Application)`，由这两个 Recorder 使用框架容器扩展机制接入首次解析或已解析的服务，沿用各自的配置仓储。实际采集根据当前应用的 Pulse 注册表确认归属，避免共享服务在另一应用作用域内使用错误的设置。[固定 Pulse::register](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L99-L132) · [固定出站采集器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowOutgoingRequests.php) · [固定异常采集器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Exceptions.php)
+
+Windows x64、Rust 1.99.0 的旧版隔离源码中，显式注册后进入实际 Artisan 初始化的应用、回环 HTTP 和异常报告入口。SQLite 的出站请求及异常条目数均为零，预期各一条。默认应用的普通依赖树不包含 Pulse，显式启用 `pulse` 时接入扩展。
+
+修复后经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，SQLite 的 36 项 Provider 和 3 项 Worker 通过。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 从同一测试制品分别通过 `explicitly_registered_recorders_attach_to_http_and_exception_services`。测试覆盖禁用的对照应用、客户端延迟解析、已解析异常处理器和两个应用共享客户端，实际核对每个启用应用各有一条出站请求及异常记录。Pulse 库和两个测试目标的严格 Clippy、全仓 878 个 Cargo 目标格式、三语正文及差异空白检查通过。
+
 ## 2026-12-26 请求终止时的采样配置 {#request-termination-sampling}
 
 从 `61da768c6` 接续。固定 Pulse 在 HTTP 内核完成终止流程后才调用 `SlowRequests` 和 `UserRequests` 的 Recorder。此前 OpenRust 在准备响应时决定是否采样，终止或延后回调内更新配置后，采集仍沿用旧值。现继续在请求处理中捕获路由、认证身份和已解析的首个组件快照，于原有终止回调中读取当前配置并按采样结果做页面归因。[固定 SlowRequests](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowRequests.php) · [固定 UserRequests](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserRequests.php)

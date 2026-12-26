@@ -249,23 +249,7 @@ impl ServiceProvider for PulseServiceProvider {
                     .map_err(binding)?;
             }
             if app.config()?.get("pulse.enabled").and_then(|v| v.as_bool()) != Some(false) {
-                crate::recorders::register(
-                    app.make::<openrust::events::Dispatcher>().await?.as_ref(),
-                    app.make::<openrust::http::client::Factory>()
-                        .await?
-                        .as_ref(),
-                    app.config()?,
-                    app.make::<crate::recorders::Servers>().await?,
-                    app.base_path().to_owned(),
-                    app.make::<crate::pulse::Options>().await?,
-                )?;
-                crate::recorders::register_exceptions(
-                    app.make::<dyn openrust::contracts::debug::ExceptionHandler>()
-                        .await?,
-                    app.config()?,
-                    app.base_path().to_owned(),
-                    app.make::<crate::pulse::Options>().await?,
-                )?;
+                crate::recorders::register_defaults(app).await?;
             }
             Ok(())
         })

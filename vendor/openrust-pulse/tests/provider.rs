@@ -2602,6 +2602,156 @@ async fn slow_outgoing_records_retry_attempts_failures_and_sanitized_direct_call
 }
 
 #[tokio::test]
+async fn explicitly_registered_recorders_attach_to_http_and_exception_services() {
+    use openrust::{
+        container::ServiceKey,
+        contracts::{
+            container::Container as _, debug::ExceptionHandler, foundation::Application as _,
+        },
+        foundation::Application,
+        http::client::Factory,
+        support::{
+            ProviderResult, ServiceProvider,
+            facades::{Config, Http},
+        },
+    };
+    use openrust_pulse::recorders::{Exceptions, SlowOutgoingRequests};
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    struct RegisterRecorders(Option<Arc<Factory>>);
+    impl ServiceProvider for RegisterRecorders {
+        fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(async move {
+                if let Some(factory) = &self.0 {
+                    app.container().instance(factory.clone())?;
+                } else {
+                    assert!(!app.container().resolved(ServiceKey::typed::<Factory>())?);
+                }
+                let handler = app.make::<dyn ExceptionHandler>().await?;
+                let config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
+                    "pulse".into(),
+                    json!({"recorders": {
+                        "SlowOutgoingRequests":{"threshold":0},
+                        "Exceptions":{"location":false}
+                    }}),
+                )])));
+                app.make::<Pulse>().await?.register(vec![
+                    Arc::new(SlowOutgoingRequests::new(config.clone())),
+                    Arc::new(Exceptions::new(config)),
+                ])?;
+                if let Some(factory) = &self.0 {
+                    assert!(Arc::ptr_eq(factory, &app.make::<Factory>().await?));
+                } else {
+                    assert!(!app.container().resolved(ServiceKey::typed::<Factory>())?);
+                }
+                assert!(Arc::ptr_eq(
+                    &handler,
+                    &app.make::<dyn ExceptionHandler>().await?
+                ));
+                Ok(())
+            })
+        }
+    }
+
+    fn produce(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async {
+            let url = Config::string("fixture.url").unwrap();
+            assert!(Http::get(&url).await.unwrap().successful());
+            openrust::support::report(std::fmt::Error).await?;
+            Ok(Response::from("recorded"))
+        })
+    }
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        for _ in 0..3 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0; 1024];
+            assert!(socket.read(&mut request).await.unwrap() > 0);
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        }
+    });
+    let mut shared_factory: Option<Arc<Factory>> = None;
+    let mut shared_owner = None;
+    for (registered, warm) in [(false, false), (true, false), (true, true)] {
+        let factory = if warm {
+            Some(shared_factory.take().unwrap())
+        } else {
+            None
+        };
+        let mut app = TestApp::create(move |builder| {
+            let mut providers: Vec<Box<dyn ServiceProvider>> = vec![Box::new(PulseServiceProvider)];
+            if registered {
+                providers.push(Box::new(RegisterRecorders(factory)));
+            }
+            builder
+                .with_config(|root, env| {
+                    let mut config = recorder_database_config(root, env)?;
+                    config.get_mut("pulse").unwrap()["recorders"] = json!({
+                        "SlowOutgoingRequests":false,"Exceptions":false
+                    });
+                    Ok(config)
+                })
+                .with_providers(providers)
+                .with_route_files(Routing::default().api(|| {
+                    Route::get("/independent-recorders", produce)?;
+                    Ok(())
+                }))
+        })
+        .unwrap();
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        app.app()
+            .config()
+            .unwrap()
+            .set("fixture.url", json!(format!("http://{address}/explicit")))
+            .unwrap();
+        app.get("/api/independent-recorders")
+            .await
+            .unwrap()
+            .assert_ok();
+        let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+        let mut actual = Vec::new();
+        for key in [
+            (
+                "slow_outgoing_request",
+                json!(["GET", format!("http://{address}/explicit")]),
+            ),
+            (
+                "exception",
+                json!([std::any::type_name::<std::fmt::Error>(), null]),
+            ),
+        ] {
+            let count = storage
+                .connection()
+                .table("pulse_entries")
+                .r#where("type", "=", key.0)
+                .r#where("key", "=", key.1.to_string())
+                .count_column("*")
+                .await
+                .unwrap();
+            actual.push(count);
+        }
+        assert_eq!(
+            actual,
+            [u64::from(registered); 2],
+            "出站和异常条目数量，{warm:?}"
+        );
+        if registered && !warm {
+            shared_factory = Some(app.app().make::<Factory>().await.unwrap());
+            shared_owner = Some(app);
+        }
+    }
+    server.await.unwrap();
+    drop(shared_owner);
+}
+
+#[tokio::test]
 async fn cancelled_ingest_preserves_unstarted_lazy_callbacks_in_order() {
     let mut app = app();
     app.artisan(["migrate", "--force"])

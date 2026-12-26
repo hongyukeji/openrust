@@ -103,10 +103,18 @@ impl Pulse {
         }
     }
     pub fn register(&self, recorders: Vec<Arc<dyn crate::recorders::Recorder>>) -> Result<&Self> {
-        use openrust::support::facades::{Event, Facade};
+        use openrust::{
+            contracts::{container::Container as _, foundation::Application as _},
+            support::facades::{App, Event, Facade},
+        };
+        let app = App::get_instance()?;
+        let options = app.container().make::<Options>()?;
+        if !self.has_options(&options) {
+            return Err(Error::StateUnavailable);
+        }
         let dispatcher = Event::get_facade_root()?;
         for recorder in recorders {
-            crate::recorders::register_recorder(&dispatcher, recorder, self.options.clone())?;
+            crate::recorders::register_recorder(&app, &dispatcher, recorder, &options)?;
         }
         Ok(self)
     }

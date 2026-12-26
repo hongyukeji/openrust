@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Pulse 显式注册的出站与异常 Recorder 已通过应用服务捕获实际记录。Windows x64 的 Provider 36 项、Worker 3 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各通过一项共享客户端及异常归属专项。[独立服务采集器](audits/pulse/README.md#independent-service-recorders)
+
 2026-12-26 类型化多对多关系的 `sync` 和 `toggle` 已在 Telescope 记录应用调用行。Windows x64 的 Watchers 24 项通过，隔离 MySQL 8.4.13 与 PostgreSQL 18.7 各通过一项实际 HTTP 和仓储回归。[类型化中间表](audits/telescope/README.md#typed-join-write-callers)
 
 2026-12-26 Horizon 已公开 `PruneTerminatingProcesses`。Windows x64 的 14 项默认回归和隔离 Redis 8.12.0 的两项实际监督器场景通过，覆盖独立回收、宽限期、自动缩放及排空。[回收监听器](audits/horizon/README.md#independent-termination-pruning)
