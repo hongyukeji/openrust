@@ -68,10 +68,7 @@ pub struct AxumParts<T>(pub T);
 impl<T: axum::extract::FromRequestParts<()> + Send + 'static> FromRequestParts for AxumParts<T> {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
         super::axum_path::install(&mut parts.extensions).await?;
-        T::from_request_parts(parts, &())
-            .await
-            .map(Self)
-            .map_err(axum_rejection)
+        axum_parts(parts).await.map(Self)
     }
 }
 
@@ -130,10 +127,34 @@ async fn axum_body<T: axum::extract::FromRequest<()>>(
 
 impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Query<T> {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
-        <Self as axum::extract::FromRequestParts<()>>::from_request_parts(parts, &())
-            .await
-            .map_err(axum_rejection)
+        axum_parts(parts).await
     }
+}
+
+impl FromRequestParts for axum::extract::OriginalUri {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl<T: Clone + Send + Sync + 'static> FromRequestParts for axum::Extension<T> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl<T: Clone + Send + Sync + 'static> FromRequestParts for Option<axum::Extension<T>> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+async fn axum_parts<T: axum::extract::FromRequestParts<()>>(
+    parts: &mut RequestParts,
+) -> Result<T, HttpError> {
+    T::from_request_parts(parts, &())
+        .await
+        .map_err(axum_rejection)
 }
 
 impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Path<T> {

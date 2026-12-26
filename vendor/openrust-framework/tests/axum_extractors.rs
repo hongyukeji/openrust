@@ -1,6 +1,9 @@
 use axum::extract::{Extension, FromRequest, FromRequestParts, OriginalUri, Path, RawPathParams};
 use openrust::{
-    foundation::configuration::Routing,
+    foundation::{
+        Application,
+        configuration::{ApplicationBuilder, Routing},
+    },
     http::{
         AxumBody, AxumParts, Body, BorrowedNext, HttpError, Json, Next, Request, RequestId,
         Response, StatusCode, abort_response, middleware,
@@ -9,6 +12,77 @@ use openrust::{
     testing::TestApp,
 };
 use serde_json::{Value, json};
+
+#[derive(Clone)]
+struct TransportLabel(&'static str);
+
+#[derive(Clone)]
+struct TransportHint(&'static str);
+
+#[debug_handler]
+async fn transport_metadata(
+    OriginalUri(original): OriginalUri,
+    Extension(label): Extension<TransportLabel>,
+    hint: Option<Extension<TransportHint>>,
+) -> Json<Value> {
+    Json(json!({
+        "uri": original.to_string(),
+        "label": label.0,
+        "hint": hint.map(|Extension(hint)| hint.0),
+    }))
+}
+
+#[tokio::test]
+async fn direct_axum_metadata_preserves_nested_uri_and_required_extensions() {
+    fn configured(builder: ApplicationBuilder) -> ApplicationBuilder {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/metadata", transport_metadata);
+            Ok(())
+        }))
+    }
+
+    let mut fixture = TestApp::create(configured).unwrap();
+    let local = http::Request::get("http://localhost/api/metadata?mode=direct")
+        .extension(TransportLabel("local"))
+        .body(Body::empty())
+        .unwrap();
+    fixture
+        .call(local)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!({
+            "uri":"http://localhost/api/metadata?mode=direct", "label":"local", "hint":null
+        }));
+    let missing = fixture.get("/api/metadata").await.unwrap();
+    missing.assert_status(500);
+    assert!(missing.text().contains("Missing request extension"));
+
+    let app = configured(Application::configure_at(fixture.root().to_owned())).create();
+    let outer = axum::Router::new()
+        .nest("/mounted", app.into_router())
+        .layer(Extension(TransportLabel("edge")))
+        .layer(Extension(TransportHint("outer")));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, outer).await });
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap()
+        .get(format!("http://{address}/mounted/api/metadata?mode=a%2Fb"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.json::<Value>().await.unwrap(),
+        json!({"uri":"/mounted/api/metadata?mode=a%2Fb","label":"edge","hint":"outer"})
+    );
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
 
 struct Client(String);
 

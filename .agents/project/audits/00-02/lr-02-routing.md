@@ -622,6 +622,12 @@ Windows x64、Rust 1.99.0 下，守卫运行 `cargo +1.99.0 test --locked --offl
 
 守卫另运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test routing_extractors --test wildcard_routes`，7 项通过，复验自定义抽取顺序、multipart、会话、通配路由优先级和路由缓存。框架库、`axum_extractors` 和 `routing_params` 的严格 Clippy、改动文件格式及三语文档内容检查通过。
 
+### 处理器直接抽取 Axum 请求元数据 {#direct-axum-metadata}
+
+2026-12-27 从 `d7810b05e` 接续。固定 Laravel Rust 的处理器允许直接接收符合 Axum `FromRequestParts` 的参数。OpenRust 旧版的相同处理器无法编译，`OriginalUri`、`Extension<T>` 和 `Option<Extension<T>>` 原先需通过 `AxumParts` 传入。现在这三个入口复用 Axum 对原请求部件的抽取及已有的拒绝响应转换。 [固定 Laravel Rust 处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs#L81-L103) · [Axum 原始 URI](https://docs.rs/axum/0.8.9/axum/extract/struct.OriginalUri.html)
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_extractors --test routing_params`，15 项通过。编译覆盖 `#[debug_handler]`。实际 TCP 请求通过外层 Axum 挂载到 OpenRust，原始 URI 保留挂载前缀和 `%2F`，两项请求扩展按原值传入。应用测试客户端验证绝对 URI 回落、可选扩展缺失返回 `None`、必需扩展缺失返回 Axum 500 及原拒绝正文。首轮测试夹具对绝对 URI 宿主的预期已按实际传输格式修正。框架库及三个测试目标严格 Clippy、修改文件格式、三语正文与差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/direct-axum-metadata-{baseline,final,retry}.log`。
+
 ### 处理器的直接 Axum 输入参数
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Handlers 的 Axum 抽取段落。直接支持原生 `axum::extract::Query<T>`、`axum::Form<T>` 及 `axum::Json<T>`，复用现有 `AxumParts`、`AxumBody`、有界正文缓存和 Axum 拒绝错误分派。查询与其他请求部件可一起抽取。正文类型仅作为末尾参数。Cargo 锁只补已存在的两个 Axum 依赖关联，无升级。
