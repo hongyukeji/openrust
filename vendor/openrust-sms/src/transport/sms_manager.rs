@@ -46,8 +46,9 @@ impl SmsManager {
     }
 
     pub(crate) fn validate(&self, queues: &openrust::queue::QueueManager) -> Result<(), String> {
-        self.select_profile(None)
-            .map_err(|error| error.to_string())?;
+        let name = self.profile_name(None).map_err(|error| error.to_string())?;
+        self.configured_driver(&name)
+            .map_err(|error| format!("默认发送配置 `{name}`：{error}"))?;
         if let Some(connection) = self.queue_setting("sms.queue_connection")?
             && connection != "sync"
             && !queues.connection_names().contains(&connection)

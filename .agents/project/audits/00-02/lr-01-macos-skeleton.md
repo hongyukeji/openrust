@@ -283,6 +283,14 @@ LR-01 接口裁决：依据 7837d40d8 foundation/mod.rs:691，with_commands 改�
 
 固定对照为 Laravel Rust 应用 `d72b9cec3a1ee5917950983e35148fff3f471321` 与框架 `7837d40d8508957fd0e48a25d0087c851095fcc9`。应用快照使用 `911071d86` 干净归档，叠加与 `e42f580af` 一致的容器源码及本批源码。验收平台为 macOS ARM64、Rust 1.95.0。
 
+### 短信启动错误分类 {#sms-startup-error}
+
+以 `d0d303d7d` 为本地基线。固定 v0.3.0 为缺失的默认发送配置或队列连接返回 `StartupError::Sms`。OpenRust 的短信扩展复用已有验证和应用的启动错误传递，未配置的默认发送方、未注册驱动及非法队列配置由同一变体报告。错误包含默认发送配置名或无效队列设置。 [固定版启动错误](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L1376-L1379) · [固定版短信校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/sms.rs#L39-L57)
+
+Windows x64、Rust 1.99.0。修复前，`startup_classifies_invalid_sms_configuration` 在启用扩展且缺失默认发送配置的应用中得到 `ProviderBootFailed`。隔离守卫的正常测试运行以 101 退出，复现类型差异。
+
+修复后以 `cargo test --locked --offline -p openrust-sms` 跑过 15 项。新用例从真实应用的 `boot()` 检查缺默认配置、未注册驱动、未知队列连接与非法队列名，验证扩展关闭的应用可启动，启用扩展及有效同步队列也可启动。回归使用本机模拟供应商和独立 Worker，Worker 夹具由父测试启动。Cargo 依赖图验证默认关闭和单独启用。框架库、短信库和三个短信测试目标的严格 Clippy 通过，全仓格式和三语内容检查通过。
+
 ## Inertia 骨架静态检查
 
 - 修复及验收提交 `83450badf7f9c5b2e631e508f04072c69a164db6` 已推送，远端 `refs/heads/master` 已核实。

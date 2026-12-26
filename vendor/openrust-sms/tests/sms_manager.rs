@@ -6,13 +6,62 @@ use std::sync::{
 
 use openrust::{
     container::Callback,
-    contracts::config::Repository,
-    foundation::Application,
+    contracts::{config::Repository, foundation::Application as _},
+    foundation::{Application, StartupError},
     notifications::{NotificationFuture, NotificationResult},
 };
 use serde_json::{Value, json};
 
 struct Driver(Value);
+
+#[tokio::test]
+async fn startup_classifies_invalid_sms_configuration() {
+    let root = tempfile::tempdir().unwrap();
+    let builder = |key, value| {
+        Application::configure_at(root.path().to_path_buf())
+            .with_config(native_sms_config)
+            .booting(move |app| {
+                app.config()?.set(key, value)?;
+                Ok(())
+            })
+    };
+
+    for (key, value, expected) in [
+        ("sms.default", json!("missing-profile"), "missing-profile"),
+        (
+            "sms.drivers.log.driver",
+            json!("missing-driver"),
+            "driver is not registered",
+        ),
+        (
+            "sms.queue_connection",
+            json!("missing-connection"),
+            "missing-connection",
+        ),
+        ("sms.queue", json!(false), "sms.queue"),
+    ] {
+        let mut app = builder(key, value)
+            .with_providers(openrust_sms::package_providers())
+            .try_create()
+            .unwrap();
+        let error = app.boot().await.unwrap_err();
+        assert!(
+            matches!(&error, StartupError::Sms(message) if message.contains(expected)),
+            "{key}: {error:?}"
+        );
+    }
+
+    let mut disabled = builder("sms.default", json!("missing-profile"))
+        .try_create()
+        .unwrap();
+    disabled.boot().await.unwrap();
+
+    let mut enabled = builder("sms.queue_connection", json!("sync"))
+        .with_providers(openrust_sms::package_providers())
+        .try_create()
+        .unwrap();
+    enabled.boot().await.unwrap();
+}
 
 #[tokio::test]
 async fn native_telnyx_uses_message_id_and_checks_provider_confirmation() {

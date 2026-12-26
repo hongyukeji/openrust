@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _},
-    foundation::Application,
+    foundation::{Application, StartupError},
     http::HttpFuture,
     notifications::{ChannelManager, NotificationError, NotificationFuture, NotificationResult},
     queue::QueueManager,
@@ -69,7 +69,7 @@ impl ServiceProvider for SmsServiceProvider {
             app.make::<SmsManager>()
                 .await?
                 .validate(&queue)
-                .map_err(delivery)?;
+                .map_err(StartupError::Sms)?;
             queue.register(
                 transport::NativeSmsDelivery::NAME,
                 Arc::new(transport::NativeSmsDelivery),
