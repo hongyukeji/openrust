@@ -82,7 +82,7 @@ Use `Pulse::set_bytes` to record a value with an original byte key and `Pulse::v
 
 Slow query `location` uses call sites captured by the database event, including in release builds. An unavailable call site is recorded as an empty string, while disabling `location` records a null value. `Exceptions` collects exceptions from the framework handler, including reported job failures, and from explicit Pulse reports. Call `Pulse::report_exception(error).await?` to send a Rust error directly to Pulse. Use `SharedException::located(error)` at the point of failure to capture the source file and line. Listeners can subscribe to `NativeExceptionReported::NAME` to inspect the original error. Use `Pulse::report(class, location)` when you already have a class name and location. Logging an error alone does not report it to Pulse.
 
-`Servers` samples each instance at most once every 15 seconds, retaining CPU, memory and disk snapshots. Configuration defaults to the operating system hostname and captures it when building the configuration cache. `PULSE_SERVER_NAME` overrides the hostname, and `PULSE_SERVER_DIRECTORIES` sets the colon-separated directories. Override detectors with `Servers::detect_cpu_using` and `detect_memory_using`.
+`Servers` samples each instance at most once every 15 seconds, retaining CPU, memory and disk snapshots. Configuration defaults to the operating system hostname and captures it when building the configuration cache. `PULSE_SERVER_NAME` overrides the hostname. Set `PULSE_SERVER_DIRECTORIES` to a list separated by colons on Unix (`/data:/var/log`) or semicolons on Windows (`D:\data;E:\logs`). Override detectors with `Servers::detect_cpu_using` and `detect_memory_using`.
 
 ## Custom Metrics {#custom-metrics}
 

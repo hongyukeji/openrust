@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Pulse 的 `pulse:check` 已能采集 Windows 配置中的带盘符和空格的目录。原生 Windows x64 的 Provider 34 项开发回归通过。[磁盘采样](audits/pulse/README.md#windows-volume-sampling)
+
 2026-12-26 Telescope 已补齐显式路由关联绑定和三种一对一关系身份查询的 SQL 来源。Windows x64、Rust 1.99.0 的默认 Watchers 回归及 MySQL、PostgreSQL 定向关系回归通过。[关系查询来源](audits/telescope/README.md#relationship-binding-and-identity-callers)
 
 2026-12-26 出站 Webhook 已支持对具名端点的新凭据授权重放。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的端点及直接 URL 各三组通过。当前实测覆盖已确认的本地开发缺口。E07 按独立专项推进，用户现场、目标实机、托管服务及集中发布继续按待办顺序跟踪。[端点凭据轮换](audits/webhooks/outbound-replay.md#managed-endpoint-credential-rotation) · [项目待办](todo.md)

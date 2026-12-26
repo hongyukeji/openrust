@@ -1766,6 +1766,50 @@ async fn native_server_beats_throttle_and_commands_use_configured_cache() {
     assert!(storage.values("system", None).await.unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn native_server_beats_sample_configured_volume_paths() {
+    let root = tempfile::tempdir().unwrap();
+    let first = root.path().join("data");
+    let missing = root.path().join("missing");
+    let second = root.path().join("application logs");
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&second).unwrap();
+    let directories = std::env::join_paths([&first, &missing, &second]).unwrap();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_env("PULSE_SERVER_DIRECTORIES", directories)
+            .with_config(|root, env| {
+                let mut values = config(root, env)?;
+                values.remove("pulse");
+                Ok(values)
+            })
+            .with_providers(vec![Box::new(PulseServiceProvider)])
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.artisan(["pulse:check", "--once"])
+        .await
+        .assert_successful();
+
+    let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+    let values = storage.values("system", None).await.unwrap();
+    assert_eq!(values.len(), 1);
+    let Some(openrust::database::Value::Text(value)) = values[0].get("value") else {
+        panic!("系统心跳应保存 JSON 字符串");
+    };
+    let value: serde_json::Value = serde_json::from_str(value).unwrap();
+    let storage = value["storage"].as_array().unwrap();
+    assert_eq!(storage.len(), 2, "磁盘采样结果为 {storage:?}");
+    for (entry, directory) in storage.iter().zip([first, second]) {
+        assert_eq!(entry["directory"], directory.to_str().unwrap());
+        let total = entry["total"].as_u64().unwrap();
+        let used = entry["used"].as_u64().unwrap();
+        assert!(total > 0 && used <= total, "磁盘容量应有效，得到 {entry}");
+    }
+}
+
 struct Identity(u64);
 impl openrust::contracts::auth::Authenticatable for Identity {
     fn get_auth_identifier_name(&self) -> &str {

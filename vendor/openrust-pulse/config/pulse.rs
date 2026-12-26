@@ -80,7 +80,14 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         .get_utf8("PULSE_SERVER_NAME")?
         .map(str::to_owned)
         .unwrap_or_else(Servers::default_server_name);
-    recorders.insert("Servers".into(),serde_json::json!({"server_name":server_name,"directories":env.get_utf8("PULSE_SERVER_DIRECTORIES")?.unwrap_or("/").split(':').collect::<Vec<_>>()}));
+    let directories =
+        std::env::split_paths(env.get_utf8("PULSE_SERVER_DIRECTORIES")?.unwrap_or("/"))
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+    recorders.insert(
+        "Servers".into(),
+        serde_json::json!({"server_name":server_name,"directories":directories}),
+    );
     /*
     |--------------------------------------------------------------------------
     | Pulse 数据存储与采集

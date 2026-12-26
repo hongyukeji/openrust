@@ -1,5 +1,11 @@
 # Pulse
 
+## 2026-12-26 Windows 磁盘路径采样 {#windows-volume-sampling}
+
+固定 Laravel Pulse 在 Unix 约定下以冒号分隔目录。OpenRust 的包默认配置和已发布的 Rust 模板共用 `std::env::split_paths`，Unix 沿用冒号，Windows 使用分号并保留盘符。Windows 的 `canonicalize` 会生成扩展路径，采样时以相同形式处理卷挂载点，继续选择最具体的挂载位置。 [固定 Pulse 配置](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/config/pulse.php) · [Rust 路径列表](https://doc.rust-lang.org/std/env/fn.split_paths.html) · [Rust 路径规范化](https://doc.rust-lang.org/std/fs/fn.canonicalize.html)
+
+以 `c22cd582b` 为开发基线，在 Windows x64、Rust 1.99.0 的隔离源码由真实 `pulse:check --once` 采集 SQLite `system` 指标。修复前没有任何磁盘条目，修复后按配置顺序记录两个绝对路径，其中一个含空格，忽略不存在的目录，容量与用量有效。守卫内运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider`，34 项通过。三语配置说明已更新，其他平台和最终制品随集中验收复验。
+
 ## 2026-12-17 多组件更新的请求归因
 
 对照[固定 LivewireRoutes](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/LivewireRoutes.php)，在原生 HTTP 内核中颠倒两个组件的顺序。首个页面为 `orders/terminal` 时，422 响应记录一条慢请求及 `via /api/updates`。首个页面为 `ignored` 时不增加请求计数。SQLite 记录的耗时包括终止中间件和两层延后任务，至少 115 毫秒。macOS `cargo test --locked -p openrust-pulse --test provider` 33 项通过，补传路由命名错误后单独复跑生命周期测试通过。工作区格式、严格 Clippy 通过。这里使用原生路由接收组件快照，未启动 PHP Livewire 客户端。

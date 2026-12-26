@@ -85,22 +85,38 @@ impl Servers {
             .get("directories")
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_else(|| vec!["/".into()]);
-        let (cpu,memory,storage)=tokio::task::spawn_blocking(move || {
-            let mut system=system.lock().unwrap_or_else(|e|e.into_inner());
-            if (cpu.is_none()||memory.is_none())&&system.is_none() {
-                let mut sample=sysinfo::System::new();sample.refresh_cpu_usage();
-                std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);system.replace(sample);
+        let (cpu, memory, storage) = tokio::task::spawn_blocking(move || {
+            let mut system = system.lock().unwrap_or_else(|e| e.into_inner());
+            if (cpu.is_none() || memory.is_none()) && system.is_none() {
+                let mut sample = sysinfo::System::new();
+                sample.refresh_cpu_usage();
+                std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+                system.replace(sample);
             }
-            if let Some(s)=system.as_mut(){s.refresh_cpu_usage();s.refresh_memory();}
-            let cpu=cpu.map(|f|f()).unwrap_or_else(||system.as_ref().map(|s|s.global_cpu_usage().trunc() as i64).unwrap_or_default());
-            let memory=memory.map(|f|f()).unwrap_or_else(||system.as_ref().map(|s|Memory{total:(s.total_memory()/1024/1024) as i64,used:(s.used_memory()/1024/1024) as i64}).unwrap_or(Memory{total:0,used:0}));
-            let disks=sysinfo::Disks::new_with_refreshed_list();
-            let storage:Vec<_>=directories.iter().filter_map(|v|{
-                let directory=v.as_str()?;let path=Path::new(directory).canonicalize().ok()?;
-                let disk=disks.iter().filter(|d|path.starts_with(d.mount_point())).max_by_key(|d|d.mount_point().as_os_str().len())?;
-                Some(json!({"directory":directory,"total":(disk.total_space() as f64/1048576.0).round() as u64,"used":((disk.total_space()-disk.available_space()) as f64/1048576.0).round() as u64}))
-            }).collect();(cpu,memory,storage)
-        }).await.map_err(|_|Error::StateUnavailable)?;
+            if let Some(s) = system.as_mut() {
+                s.refresh_cpu_usage();
+                s.refresh_memory();
+            }
+            let cpu = cpu.map(|f| f()).unwrap_or_else(|| {
+                system
+                    .as_ref()
+                    .map(|s| s.global_cpu_usage().trunc() as i64)
+                    .unwrap_or_default()
+            });
+            let memory = memory.map(|f| f()).unwrap_or_else(|| {
+                system
+                    .as_ref()
+                    .map(|s| Memory {
+                        total: (s.total_memory() / 1024 / 1024) as i64,
+                        used: (s.used_memory() / 1024 / 1024) as i64,
+                    })
+                    .unwrap_or(Memory { total: 0, used: 0 })
+            });
+            let storage = sample_storage(&directories);
+            (cpu, memory, storage)
+        })
+        .await
+        .map_err(|_| Error::StateUnavailable)?;
         let name = options
             .get("server_name")
             .and_then(|v| v.as_str())
@@ -127,4 +143,38 @@ impl Servers {
             .await?;
         Ok(())
     }
+}
+
+fn sample_storage(directories: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    // Windows 会为规范路径添加 verbatim 前缀，挂载点也需使用同一形式。
+    #[cfg(windows)]
+    let mounts: Vec<_> = disks
+        .iter()
+        .filter_map(|disk| Some((disk.mount_point().canonicalize().ok()?, disk)))
+        .collect();
+    #[cfg(not(windows))]
+    let mounts: Vec<_> = disks
+        .iter()
+        .map(|disk| (disk.mount_point(), disk))
+        .collect();
+
+    directories
+        .iter()
+        .filter_map(|directory| {
+            let directory = directory.as_str()?;
+            let path = Path::new(directory).canonicalize().ok()?;
+            let (_, disk) = mounts
+                .iter()
+                .filter(|(mount, _)| path.starts_with(mount))
+                .max_by_key(|(mount, _)| mount.as_os_str().len())?;
+            let total = disk.total_space();
+            let used = total.saturating_sub(disk.available_space());
+            Some(json!({
+                "directory": directory,
+                "total": (total as f64 / 1048576.0).round() as u64,
+                "used": (used as f64 / 1048576.0).round() as u64,
+            }))
+        })
+        .collect()
 }
