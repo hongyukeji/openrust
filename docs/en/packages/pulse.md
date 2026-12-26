@@ -25,6 +25,8 @@ Pulse records each batch UUID in `pulse_ingest_batches` in the same transaction 
 
 `PULSE_CACHE_DRIVER` selects the native cache store for server throttling, check locks and restart signals. Processes must share their cache connection and prefix; file caching works across processes sharing the same filesystem.
 
+Pulse reads the current `pulse.ingest.buffer` on each buffer check. An absent or null setting uses 5000. After attempting to ingest a nonempty batch, Pulse reads the current `pulse.ingest.trim.lottery` odds and falls back to `pulse.ingest.trim_lottery` when the nested setting is absent or null.
+
 ## Dashboard and Authorization {#dashboard}
 
 Visit `/pulse`. Customize the entry point with `PULSE_PATH` and `PULSE_DOMAIN`. Local environments allow access; other environments require the native `viewPulse` Gate. Configure the application's authentication and session middleware as appropriate. Share a dashboard link with `period=6_hours`, `24_hours` or `7_days`. A link without a period shows the last hour. Browser back and forward restore the selected period. The authorized JSON endpoint beneath the dashboard path at `/api/metrics` accepts these names and `1_hour`, plus the short forms `1h`, `6h`, `24h` and `7d`.

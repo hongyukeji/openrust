@@ -1,5 +1,11 @@
 # Pulse
 
+## 入库时读取当前缓冲和清理配置 {#dynamic-ingest-config}
+
+2026-12-27 从 `4eff9d8b5` 接续。固定 Pulse 在缓冲检查和非空批次入库时分别读取当前配置。旧版 OpenRust 在真实 HTTP 请求中复现两项差异。修改缓冲上限后，四条记录仍等到显式入库。打开清理抽样或回落到旧键后，过期记录仍保留。现在 Provider 从当前配置读取上限和清理赔率，保留缓冲空值的默认上限、嵌套配置优先及空值回落。运行时的无效清理配置报告一次错误，已接收的指标仍然入库。 [固定 Pulse 入库与缓冲检查](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L274-L344)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，SQLite Provider 40 项、Worker 3 项通过。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 使用同一测试程序执行 `ingest_reads_the_current_ --nocapture`，各通过 2 项。三库均通过真实 HTTP 响应与仓储记录核对动态上限、零上限、默认上限、清理禁用、旧键回落、无效赔率和有效期内记录。Pulse 库及两个测试目标严格 Clippy、修改文件格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/pulse-buffer-limit-baseline.log`、`pulse-trim-lottery-baseline.log` 和 `pulse-ingest-config-{final,mysql,pgsql,clippy}.log`。
+
 ## 组合队列记录器的配置错误隔离 {#combined-queue-recorder-errors}
 
 2026-12-27 从 `b9770c213` 接续。固定 Pulse 为 `Queues` 和 `UserJobs` 分别注册监听和延迟采集。应用通过 OpenRust 的公开 `Recorders` 接口组合注册时，两者在同一个延迟回调中处理入队事件。SQLite 的实际 HTTP 入队基线复现无效的 `Queues.sample_rate` 使已认证用户的 `user_job` 缺少一条。现在各记录器独立报告检查错误，同一任务的另一项指标继续采集。 [固定队列记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Queues.php#L46-L91) · [固定用户任务记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserJobs.php)

@@ -1,6 +1,7 @@
 use crate::{
     Pulse,
     ingests::{Ingest, NullIngest, QueueIngest, STORE_BATCH_JOB, StorageIngest, StoreBatch},
+    pulse::IngestConfig,
     storage::{DatabaseStorage, Storage},
 };
 use openrust::{
@@ -152,40 +153,12 @@ impl ServiceProvider for PulseServiceProvider {
             })?;
             app.container().scoped::<Pulse, _>(|c| {
                 let config = c.get::<dyn openrust::contracts::config::Repository>("config")?;
-                let buffer = config
-                    .get("pulse.ingest.buffer")
-                    .and_then(|v| {
-                        v.as_u64().or_else(|| {
-                            v.as_f64()
-                                .filter(|v| *v >= 0.0 && v.fract() == 0.0)
-                                .map(|v| v as u64)
-                        })
-                    })
-                    .ok_or_else(|| invalid("ingest.buffer must be an unsigned integer"))?;
-                let odds = config
-                    .get("pulse.ingest.trim.lottery")
-                    .ok_or_else(|| invalid("missing trim lottery"))?;
-                let odds = odds
-                    .as_array()
-                    .filter(|v| v.len() == 2)
-                    .ok_or_else(|| invalid("trim lottery requires two integers"))?;
-                let lottery = openrust::support::Lottery::odds(
-                    odds[0]
-                        .as_u64()
-                        .ok_or_else(|| invalid("invalid trim lottery"))?,
-                    odds[1]
-                        .as_u64()
-                        .ok_or_else(|| invalid("invalid trim lottery"))?,
-                )
-                .map_err(binding)?;
+                let ingest_config = IngestConfig::new(config.clone()).map_err(binding)?;
                 let pulse = Arc::new(
                     Pulse::new(c.make::<dyn Storage>()?, c.make::<dyn Ingest>()?)
                         .with_user_resolver(c.make::<dyn crate::ResolvesUsers>()?)
-                        .with_trim_lottery(lottery)
-                        .with_options(c.make::<crate::pulse::Options>()?)
-                        .with_buffer(
-                            usize::try_from(buffer).map_err(|_| invalid("buffer overflow"))?,
-                        ),
+                        .with_ingest_config(ingest_config)
+                        .with_options(c.make::<crate::pulse::Options>()?),
                 );
                 if config.get("pulse.enabled").and_then(|v| v.as_bool()) == Some(false) {
                     pulse.stop_recording();

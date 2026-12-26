@@ -25,6 +25,8 @@ Pulse 收集应用性能指标，提供慢请求、慢 SQL、慢任务、外部 
 
 `PULSE_CACHE_DRIVER` 选择原生缓存 store，用于服务器节流、检查锁和重启通知。多个进程应共享缓存连接与前缀；file 缓存仅在共享同一文件系统时跨进程生效。
 
+每次检查缓冲区时，Pulse 读取当前的 `pulse.ingest.buffer` 配置，缺失或为空值时使用 5000。尝试写入非空批次后，读取当前的 `pulse.ingest.trim.lottery` 抽样配置，缺失或为空值时读取 `pulse.ingest.trim_lottery`。
+
 ## 面板与授权 {#dashboard}
 
 默认访问 `/pulse`。`PULSE_PATH` 与 `PULSE_DOMAIN` 自定义入口。本地环境允许访问，其他环境需要原生 `viewPulse` Gate 授权；同时配置应用认证／会话中间件。分享面板链接时可用 `period=6_hours`、`24_hours` 或 `7_days`。省略周期时显示最近一小时。浏览器后退和前进会恢复对应周期。面板路径下的 JSON 指标入口 `/api/metrics` 使用相同授权，接受这些周期、`1_hour` 及短写 `1h`、`6h`、`24h`、`7d`。

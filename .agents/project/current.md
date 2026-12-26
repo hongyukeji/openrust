@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 在每次缓冲检查和批次入库时读取当前配置。三库通过实际 HTTP 验证同一请求内切换上限、清理赔率、配置回落和错误报告。 [动态入库配置](audits/pulse/README.md#dynamic-ingest-config)
+
 2026-12-27 Horizon 原生面板已显示分组负载及成员，修复数字队列名排序和最大等待时间并列规则。Windows x64 的真实 Redis、Artisan 与 Chromium 桌面和移动回归通过。 [Horizon 负载与排序](audits/horizon/README.md#workload-dashboard)
 
 2026-12-27 Telescope 记录生成主键、子查询插入、批量增减和各驱动支持的写入操作的应用调用位置。三库 HTTP 及诊断仓储核对实际数据与不支持的写入路径。 [直接写入回归](audits/telescope/README.md#direct-query-write-callers)

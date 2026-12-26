@@ -25,6 +25,8 @@ Pulse 收集應用程式效能指標，提供慢請求、慢 SQL、慢工作、�
 
 `PULSE_CACHE_DRIVER` 選擇原生快取 store，用於伺服器節流、檢查鎖及重新啟動通知。多個程序應共用快取連線與前綴；file 快取僅在共用相同檔案系統時跨程序生效。
 
+每次檢查緩衝區時，Pulse 讀取目前的 `pulse.ingest.buffer` 設定，缺少或為空值時使用 5000。嘗試寫入非空批次後，讀取目前的 `pulse.ingest.trim.lottery` 抽樣設定，缺少或為空值時讀取 `pulse.ingest.trim_lottery`。
+
 ## 面板與授權 {#dashboard}
 
 預設存取 `/pulse`。`PULSE_PATH` 與 `PULSE_DOMAIN` 自訂入口。本機環境允許存取，其他環境需要原生 `viewPulse` Gate 授權；同時設定應用程式認證與工作階段中介層。分享面板連結時可用 `period=6_hours`、`24_hours` 或 `7_days`。省略週期時顯示最近一小時。瀏覽器上一頁和下一頁會恢復對應週期。面板路徑下的 JSON 指標入口 `/api/metrics` 使用相同授權，接受這些週期、`1_hour` 及簡寫 `1h`、`6h`、`24h`、`7d`。

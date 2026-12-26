@@ -1,6 +1,7 @@
 use crate::{
     ByteValue, Entry, Error, Item, PulseFuture, Result, Value, ingests::Ingest, storage::Storage,
 };
+use openrust::{contracts::config::Repository as ConfigRepository, support::Lottery};
 use std::{
     future::Future,
     sync::{
@@ -10,6 +11,7 @@ use std::{
 };
 pub(crate) type Filter = Arc<dyn Fn(&Item) -> Result<bool> + Send + Sync>;
 type Lazy = Box<dyn for<'a> FnOnce(&'a Pulse) -> PulseFuture<'a, ()> + Send>;
+const DEFAULT_BUFFER: usize = 5000;
 #[derive(Default)]
 struct LazyQueue {
     pending: Vec<Lazy>,
@@ -66,10 +68,66 @@ pub struct Pulse {
     should_record: AtomicBool,
     ignoring: AtomicUsize,
     evaluating_buffer: AtomicBool,
-    buffer: usize,
+    buffer: Option<usize>,
     options: Arc<Options>,
-    lottery: openrust::support::Lottery,
+    lottery: Option<Lottery>,
+    ingest_config: Option<IngestConfig>,
 }
+pub(crate) struct IngestConfig(Arc<dyn ConfigRepository>);
+
+impl IngestConfig {
+    pub(crate) fn new(config: Arc<dyn ConfigRepository>) -> Result<Self> {
+        let config = Self(config);
+        config.buffer_limit()?;
+        config.trim_lottery()?;
+        Ok(config)
+    }
+
+    fn buffer_limit(&self) -> Result<usize> {
+        let Some(value) = self
+            .0
+            .get("pulse.ingest.buffer")
+            .filter(|value| !value.is_null())
+        else {
+            return Ok(DEFAULT_BUFFER);
+        };
+        let limit = value
+            .as_u64()
+            .or_else(|| {
+                value
+                    .as_f64()
+                    .filter(|value| *value >= 0.0 && value.fract() == 0.0)
+                    .map(|value| value as u64)
+            })
+            .ok_or_else(|| {
+                Error::InvalidConfiguration("ingest.buffer must be an unsigned integer".into())
+            })?;
+        usize::try_from(limit).map_err(|_| Error::InvalidConfiguration("buffer overflow".into()))
+    }
+
+    fn trim_lottery(&self) -> Result<Lottery> {
+        let invalid = |message: &str| Error::InvalidConfiguration(message.into());
+        let odds = self
+            .0
+            .get("pulse.ingest.trim.lottery")
+            .filter(|value| !value.is_null())
+            .or_else(|| self.0.get("pulse.ingest.trim_lottery"))
+            .ok_or_else(|| invalid("missing trim lottery"))?;
+        let odds = odds
+            .as_array()
+            .filter(|odds| odds.len() == 2)
+            .ok_or_else(|| invalid("trim lottery requires two integers"))?;
+        let chances = odds[0]
+            .as_u64()
+            .ok_or_else(|| invalid("invalid trim lottery"))?;
+        let total = odds[1]
+            .as_u64()
+            .ok_or_else(|| invalid("invalid trim lottery"))?;
+        Lottery::odds(chances, total)
+            .map_err(|error| Error::InvalidConfiguration(error.to_string()))
+    }
+}
+
 tokio::task_local! {
     static IGNORED: Vec<Arc<IgnoreScope>>;
 }
@@ -97,9 +155,10 @@ impl Pulse {
             should_record: AtomicBool::new(true),
             ignoring: AtomicUsize::new(0),
             evaluating_buffer: AtomicBool::new(false),
-            buffer: 5000,
+            buffer: None,
             options: Arc::default(),
-            lottery: openrust::support::Lottery::odds(1, 1000).expect("valid default odds"),
+            lottery: None,
+            ingest_config: None,
         }
     }
     pub fn register(&self, recorders: Vec<Arc<dyn crate::recorders::Recorder>>) -> Result<&Self> {
@@ -195,13 +254,33 @@ impl Pulse {
     pub(crate) fn has_options(&self, options: &Arc<Options>) -> bool {
         Arc::ptr_eq(&self.options, options)
     }
-    pub fn with_trim_lottery(mut self, lottery: openrust::support::Lottery) -> Self {
-        self.lottery = lottery;
+    pub fn with_trim_lottery(mut self, lottery: Lottery) -> Self {
+        self.lottery = Some(lottery);
         self
     }
     pub fn with_buffer(mut self, buffer: usize) -> Self {
-        self.buffer = buffer;
+        self.buffer = Some(buffer);
         self
+    }
+    pub(crate) fn with_ingest_config(mut self, config: IngestConfig) -> Self {
+        self.ingest_config = Some(config);
+        self
+    }
+
+    fn buffer_limit(&self) -> Result<usize> {
+        match (self.buffer, &self.ingest_config) {
+            (Some(limit), _) => Ok(limit),
+            (None, Some(config)) => config.buffer_limit(),
+            (None, None) => Ok(DEFAULT_BUFFER),
+        }
+    }
+
+    fn should_trim(&self) -> Result<bool> {
+        match (&self.lottery, &self.ingest_config) {
+            (Some(lottery), _) => Ok(lottery.choose()),
+            (None, Some(config)) => Ok(config.trim_lottery()?.choose()),
+            (None, None) => Ok(Lottery::odds(1, 1000).expect("valid default odds").choose()),
+        }
     }
     pub fn default_vendor_cache_keys() -> Vec<String> {
         vec![
@@ -554,10 +633,17 @@ impl Pulse {
                 .unwrap_or_else(|e| e.into_inner())
                 .pending
                 .len();
-            if entries.saturating_add(lazy) > self.buffer {
+            let buffer = match self.buffer_limit() {
+                Ok(buffer) => buffer,
+                Err(error) => {
+                    self.report_error(&error);
+                    return;
+                }
+            };
+            if entries.saturating_add(lazy) > buffer {
                 self.resolve_lazy_entries().await;
             }
-            if self.entries.lock().unwrap_or_else(|e| e.into_inner()).len() > self.buffer {
+            if self.entries.lock().unwrap_or_else(|e| e.into_inner()).len() > buffer {
                 self.ingest().await;
             }
         })
@@ -606,11 +692,13 @@ impl Pulse {
                         0
                     }
                 };
-                if self.lottery.choose()
-                    && let Err(e) = self.ingest.trim().await
-                {
-                    self.report_error(&e);
-                }
+                self.rescue(async {
+                    if self.should_trim()? {
+                        self.ingest.trim().await?;
+                    }
+                    Ok(())
+                })
+                .await;
                 self.flush();
                 count
             })

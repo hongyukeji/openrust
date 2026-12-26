@@ -861,6 +861,159 @@ fn recorder_database_config(
     Ok(values)
 }
 
+fn ingest_configuration_app() -> TestApp {
+    TestApp::create(|builder| {
+        builder
+            .with_config(recorder_database_config)
+            .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
+            .with_route_files(
+                Routing::default().api(|router: &mut openrust::routing::Router| {
+                    router.get("/trim-lottery", trim_lottery_http);
+                    router.get("/buffer-limit", buffer_limit_http);
+                    Ok(())
+                }),
+            )
+    })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn ingest_reads_the_current_buffer_limit_in_the_same_http_request() {
+    let mut app = ingest_configuration_app();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/api/buffer-limit")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!([0, 2, 3, 3, 4]));
+}
+
+fn buffer_limit_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::support::facades::{Config, Facade as _};
+    use openrust_pulse::facades::Pulse;
+
+    Box::pin(async {
+        let config = Config::get_facade_root()?;
+        let count = || async { Pulse::values("buffer-probe", None).await.unwrap().len() };
+        let set = |key| async move {
+            Pulse::set("buffer-probe", key, "probe", None)
+                .await
+                .unwrap()
+        };
+        set("first").await;
+        let initial = count().await;
+        config.set("pulse.ingest.buffer", json!(1))?;
+        set("second").await;
+        let reduced = count().await;
+        config.set("pulse.ingest.buffer", json!(0))?;
+        set("third").await;
+        let immediate = count().await;
+        config.set("pulse.ingest.buffer", json!(null))?;
+        set("fourth").await;
+        let default = count().await;
+        Pulse::ingest().await.unwrap();
+        let finished = count().await;
+        Response::json(
+            http::StatusCode::OK,
+            [initial, reduced, immediate, default, finished],
+        )
+    })
+}
+
+#[tokio::test]
+async fn ingest_reads_the_current_trim_lottery_in_the_same_http_request() {
+    let mut app = ingest_configuration_app();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/api/trim-lottery")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!({
+            "after_enabled":0,"after_fallback":0,"fresh":2,"invalid_retained":1,"errors":1
+        }));
+}
+
+fn trim_lottery_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::support::facades::{Config, Facade as _};
+    use openrust_pulse::facades::Pulse;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    Box::pin(async {
+        let config = Config::get_facade_root()?;
+        let stale_keys = ["stale".into(), "stale-again".into()];
+        let read_stale = || Pulse::values("trim-probe", Some(&stale_keys));
+        config.set("pulse.ingest.trim_lottery", json!([1, 1]))?;
+        Pulse::set("trim-probe", "stale", "old", Some(1))
+            .await
+            .unwrap();
+        assert_eq!(Pulse::ingest().await.unwrap(), 1);
+        assert_eq!(read_stale().await.unwrap().len(), 1);
+
+        config.set("pulse.ingest.trim.lottery", json!([1, 1]))?;
+        Pulse::set("trim-probe", "fresh", "new", None)
+            .await
+            .unwrap();
+        assert_eq!(Pulse::ingest().await.unwrap(), 1);
+        let after_enabled = read_stale().await.unwrap().len();
+
+        config.set("pulse.ingest.trim.lottery", json!([0, 1]))?;
+        Pulse::set("trim-probe", "stale-again", "old", Some(1))
+            .await
+            .unwrap();
+        assert_eq!(Pulse::ingest().await.unwrap(), 1);
+        assert!(
+            read_stale()
+                .await
+                .unwrap()
+                .iter()
+                .any(|row| row.get("key") == Some(&"stale-again".into()))
+        );
+
+        config.set("pulse.ingest.trim.lottery", json!(null))?;
+        Pulse::set("trim-probe", "fresh-again", "new", None)
+            .await
+            .unwrap();
+        assert_eq!(Pulse::ingest().await.unwrap(), 1);
+        let after_fallback = read_stale().await.unwrap().len();
+        let fresh = Pulse::values("trim-probe", Some(&["fresh".into(), "fresh-again".into()]))
+            .await
+            .unwrap()
+            .len();
+
+        let errors = Arc::new(AtomicUsize::new(0));
+        let observed = errors.clone();
+        Pulse::handle_exceptions_using(move |error| {
+            assert!(matches!(
+                error,
+                openrust_pulse::Error::InvalidConfiguration(_)
+            ));
+            observed.fetch_add(1, Ordering::Relaxed);
+        })
+        .unwrap();
+        config.set("pulse.ingest.trim.lottery", json!([1, 0]))?;
+        Pulse::set("trim-probe", "stale-invalid", "old", Some(1))
+            .await
+            .unwrap();
+        assert_eq!(Pulse::ingest().await.unwrap(), 1);
+        let invalid_retained = Pulse::values("trim-probe", Some(&["stale-invalid".into()]))
+            .await
+            .unwrap()
+            .len();
+        config.set("pulse.ingest.trim.lottery", json!([0, 1]))?;
+        Response::json(
+            http::StatusCode::OK,
+            json!({
+                "after_enabled":after_enabled, "after_fallback":after_fallback, "fresh":fresh,
+                "invalid_retained":invalid_retained, "errors":errors.load(Ordering::Relaxed)
+            }),
+        )
+    })
+}
+
 #[tokio::test]
 async fn dashboard_and_partial_metrics_recheck_application_middleware() {
     use openrust::{
