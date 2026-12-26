@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 Eloquent 游标在查询回调后选择主键兜底排序。SQLite、MySQL 和 PostgreSQL 验证回调声明降序、链式入口与显式游标参数接续。 [模型游标回归](audits/02-04/README.md#model-cursor-order-fallback)
+
 2026-12-26 LR-03 按键分块在联结的输出别名重复时，按限定键的位置续页。三库验证读取完整、事务内记录可见及回滚后分块失效。 [按键分块回归](audits/02-04/README.md#qualified-chunk-key-position)
 
 2026-12-26 LR-03 底层与 Eloquent 的 `to_sql()` 统一返回 `Sql`。三库验证 SQL、绑定顺序、事务内预览和回调复用。已有字符串调用改读 `Sql::text()`，三语升级指南已同步。 [SQL 预览迁移](audits/02-04/README.md#native-sql-preview)

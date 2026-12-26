@@ -60,11 +60,11 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 ## Cursor Pagination
 
-`cursor_paginate` compares the values of ordered columns and fetches one extra row. Pass the returned `next_cursor` or `prev_cursor` in the request. Use `.cursor_name("after")` to change the query parameter and `.cursor(token)` to supply owned or borrowed cursor text. `None` reads the request. URL-safe Base64 input accepts optional padding. The token must contain every sort key. Malformed text or a missing sort key starts on the first page. Inertia scroll metadata keeps the accepted cursor text for the current page. An Eloquent query without an explicit order uses the primary key.
+`cursor_paginate` compares the values of ordered columns and fetches one extra row. Pass the returned `next_cursor` or `prev_cursor` in the request. Use `.cursor_name("after")` to change the query parameter and `.cursor(token)` to supply owned or borrowed cursor text. `None` reads the request. URL-safe Base64 input accepts optional padding. The token must contain every sort key. Malformed text or a missing sort key starts on the first page. Inertia scroll metadata keeps the accepted cursor text for the current page.
 
 The chainable paginator stores the ordering name in the cursor. For example, with `articles as published`, the default Eloquent order uses the `published.id` key. Pass the returned token back to the same query to continue pagination.
 
-Query Builder calculates the page boundary after running `before_query` callbacks, using the same ordering as the page query.
+The paginator uses the ordering after `before_query` callbacks to calculate the page boundary and read the page. Eloquent adds the primary-key order when the callbacks leave the query without an order.
 
 In Query Builder, order by selected, non-null scalar values with a unique final tie-breaker. A qualified order such as `posts.id` keeps that name in the cursor. If a selected value has an alias, order by the alias. The page compares the underlying column or expression, including bound values in a `select_raw` projection with `AS`. When a join returns same-named columns through wildcards, a qualified order identifies the source column. If you select same-named columns explicitly, give them distinct output names. Grouped cursor queries apply the page boundary in `HAVING` and keep the existing group filters. Use offset pagination for unions, per-group limits and raw order clauses.
 

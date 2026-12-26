@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## Eloquent 游标分页的主键兜底顺序 {#model-cursor-order-fallback}
+
+2026-12-26 从 `b4aa2fe6f` 接续。固定 Laravel Rust 的模型游标在查询无显式排序时补主键。OpenRust 过去在 `before_query` 前补主键。SQLite 复现回调声明同一列降序后，游标因两项排序使用同一键而拒绝查询。现由游标编译在回调后判断是否需要补主键，并在同一阶段确定联结排序投影。 [固定 Laravel Rust 模型游标入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/query.rs#L281-L301)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和隔离容器，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的 `pagination` 实际消费者用链式入口得到降序第一页 `[5, 4]`，再用显式 `CursorOptions` 读取 `[3, 2]`。同套测试覆盖默认主键、关系分页和真实 HTTP。`pagination` 默认报告 16 项通过，`eloquent_scopes` 6 项通过。相关目标严格 Clippy、全仓格式及三语正文检查通过。
+
 ## 联结同名别名的分块续页 {#qualified-chunk-key-position}
 
 2026-12-26 从 `797d64984` 接续。固定 Laravel Rust 为联结的限定分块键记录其投影位置。OpenRust 的别名快路径先按输出名称取值。SQLite 复现联结两列使用同一别名时，续页误读另一张表的值，三条记录只返回第一条。限定键现优先按来源及投影位置查找，允许保留原有的重复别名供消费方按位置解码。 [固定 Laravel Rust 分块键位置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L300-L338)

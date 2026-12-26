@@ -3417,6 +3417,25 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         DatabaseError::TransactionClosed | DatabaseError::TransactionInterrupted
     ));
     assert_eq!(reordered().await?.items(), &[5, 4]);
+    let ordered_model = || {
+        Article::query_on(&connection).before_query(|query| Ok(query.order_by_column("id", "desc")))
+    };
+    let article_ids = |page: &CursorPaginator<Article>| {
+        page.items()
+            .iter()
+            .map(|article| id(article.get_key()))
+            .collect::<Vec<_>>()
+    };
+    let first = ordered_model().cursor_paginate(2).await?;
+    assert_eq!(article_ids(&first), [5, 4]);
+    let second = ordered_model()
+        .cursor_paginate_with(CursorOptions {
+            per_page: Some(2),
+            cursor: first.next_cursor_value(),
+            ..CursorOptions::default()
+        })
+        .await?;
+    assert_eq!(article_ids(&second), [3, 2]);
     let joined_articles = || {
         connection.table("pagination_articles").join(
             "pagination_labels",

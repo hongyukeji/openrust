@@ -5263,12 +5263,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             Box::pin(with_query_caller(caller, async move {
                 let (query, hydration, callbacks) = query?.hydration_query()?;
                 let page = query
-                    .order_for_pagination(M::metadata().primary_key)
                     .cursor_window_rows(
                         per_page.max(1),
                         &["*"],
                         query::CursorSelection::Text(requested),
-                        true,
+                        Some(M::metadata().primary_key),
                     )
                     .await?;
                 Self::hydrate_cursor_page(hydration, &callbacks, page, links, |_, _| Ok(())).await
@@ -5295,8 +5294,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let (query, hydration, callbacks) = self.hydration_query()?;
         let cursor_name = options.cursor_name;
         let page = query
-            .order_for_pagination(M::metadata().primary_key)
-            .cursor_page_rows(options, true)
+            .cursor_page_rows(options, Some(M::metadata().primary_key))
             .await?;
         Self::hydrate_cursor_page(
             hydration,

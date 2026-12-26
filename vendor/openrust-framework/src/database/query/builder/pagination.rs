@@ -238,7 +238,7 @@ impl<'connection> Builder<'connection> {
                     cursor,
                     mut keys,
                     ..
-                } = query.cursor_window(size, &["*"], CursorSelection::Text(requested), false)?;
+                } = query.cursor_window(size, &["*"], CursorSelection::Text(requested), None)?;
                 query
                     .resolve_cursor_positions(&mut keys, tx.as_ref())
                     .await?;
@@ -291,7 +291,7 @@ impl<'connection> Builder<'connection> {
                 cursor,
                 keys,
                 ..
-            } = self.cursor_page_rows(options, false).await?;
+            } = self.cursor_page_rows(options, None).await?;
 
             // Validate returned cursor columns even when the page has no next link.
             validate_cursor_keys(rows.iter(), size, &keys, Row::get)?;
@@ -308,7 +308,7 @@ impl<'connection> Builder<'connection> {
     pub(in crate::database) async fn cursor_page_rows(
         self,
         options: CursorOptions<'_>,
-        project_joined_orders: bool,
+        model_key: Option<&str>,
     ) -> DatabaseResult<CursorPage> {
         let size = page_size(options.per_page)?;
         let cursor = options
@@ -319,7 +319,7 @@ impl<'connection> Builder<'connection> {
             size,
             options.columns,
             CursorSelection::Exact(cursor),
-            project_joined_orders,
+            model_key,
         )
         .await
     }
@@ -329,7 +329,7 @@ impl<'connection> Builder<'connection> {
         size: u64,
         columns: &[&str],
         selection: CursorSelection,
-        project_joined_orders: bool,
+        model_key: Option<&str>,
     ) -> DatabaseResult<CursorPage> {
         let CursorWindow {
             query,
@@ -337,7 +337,7 @@ impl<'connection> Builder<'connection> {
             keys,
             hidden_order_columns,
             typed,
-        } = self.cursor_window(size, columns, selection, project_joined_orders)?;
+        } = self.cursor_window(size, columns, selection, model_key)?;
         let rows = query.get_rows().await?;
         if rows.iter().any(|row| {
             let canonical_columns = keys.iter().map(|key| &key.output).filter(|_| typed);
@@ -370,7 +370,7 @@ impl<'connection> Builder<'connection> {
         size: u64,
         columns: &[&str],
         selection: CursorSelection,
-        project_joined_orders: bool,
+        model_key: Option<&str>,
     ) -> DatabaseResult<CursorWindow<'connection>> {
         self.prepare_execution()?;
         let mut canonical = matches!(&selection, CursorSelection::Text(_));
@@ -381,7 +381,8 @@ impl<'connection> Builder<'connection> {
             return Err(PaginationError::MissingCursorOrder.into());
         }
         self = self.select_page_columns(columns);
-        let hidden_order_columns = if project_joined_orders {
+        let hidden_order_columns = if let Some(key) = model_key {
+            self = self.order_for_pagination(key);
             self.project_joined_cursor_orders()
         } else {
             Vec::new()

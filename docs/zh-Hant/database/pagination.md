@@ -60,11 +60,11 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 ## 游標分頁
 
-`cursor_paginate` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查詢參數名稱，用 `.cursor(token)` 傳入持有所有權或借用的遊標文字。傳入 `None` 時讀取請求。URL 安全 Base64 輸入允許帶填充。遊標須含所有排序鍵，文字無效或缺少排序鍵時從第一頁開始。Inertia 捲動中繼資料保留目前頁面實際接受的遊標文字。Eloquent 在未宣告排序時使用主鍵。
+`cursor_paginate` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查詢參數名稱，用 `.cursor(token)` 傳入持有所有權或借用的遊標文字。傳入 `None` 時讀取請求。URL 安全 Base64 輸入允許帶填充。遊標須含所有排序鍵，文字無效或缺少排序鍵時從第一頁開始。Inertia 捲動中繼資料保留目前頁面實際接受的遊標文字。
 
 鏈式分頁器使用排序名稱作為遊標鍵。例如，資料表別名為 `articles as published` 時，Eloquent 預設排序的遊標鍵為 `published.id`。將回傳的遊標文字傳回同一查詢即可繼續翻頁。
 
-Query Builder 在執行 `before_query` 回呼後計算換頁邊界，使用與讀取該頁相同的排序。
+分頁器按 `before_query` 回呼執行後的排序計算換頁邊界並讀取頁面。回呼執行後查詢仍無排序時，Eloquent 使用主鍵排序。
 
 Query Builder 需按投影中非空的純量值排序，最後使用唯一鍵區分同值資料。按 `posts.id` 等限定欄位名稱排序時，遊標保留完整名稱。投影值有別名時，按該別名排序。換頁條件比較底層欄位或運算式，包括 `select_raw` 中帶 `AS` 的投影繫結值。聯結查詢以萬用字元選出同名欄位時，限定名稱可指定排序欄位的來源。明確選出同名欄位時，為它們指定不同的結果欄位名稱。分組遊標在 `HAVING` 中套用換頁邊界，並保留既有的分組篩選。聯合查詢、組內筆數限制和原始排序子句使用偏移分頁。
 
