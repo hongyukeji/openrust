@@ -151,6 +151,8 @@ fn discover_events() -> DiscoverEvents {
 
 用 `Event::defer(None, async { … })` 收集事件，在回调返回 `Ok` 后按顺序派发。传入 `Some(&["orders.created"])` 可只延迟指定名称。回调返回错误时丢弃待派发事件。延迟范围属于当前异步任务和应用。显式传入数据库事务时，使用上节的事务派发接口。
 
+在延迟作用域内调用 HTTP 内核时，可以选择 `openrust::foundation::http::events` 中的 `RequestReceived::NAME` 和 `RequestHandled::NAME`。内核分别在请求开始和响应准备完成时捕获快照。回调返回前注册的监听器可以收到这些延迟事件。
+
 ## 测试 {#testing}
 
 对于类型化事件，在应用作用域中安装 `event::fake()`，并在执行消费者期间持有返回的 `EventFake`。默认记录所有类型化事件，可链式调用 `only::<E>()` 和 `except::<E>()` 选择和排除类型。使用 `dispatched::<E>()` 获取类型化负载快照，并使用 `assert_dispatched`、`assert_dispatched_where`、`assert_dispatched_times`、`assert_not_dispatched`、`assert_not_dispatched_where` 或 `assert_nothing_dispatched` 检查派发记录。替身会拦截监听器、队列任务及类型化广播。事务中的派发在提交后记录，声明 `#[event(at_dispatch)]` 的事件在同步派发时立即记录。后台派发在获准执行后记录，事务中的后台派发还须等待提交。回滚会丢弃延迟的事件。释放替身后恢复先前的应用级替身。

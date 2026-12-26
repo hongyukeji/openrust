@@ -151,6 +151,8 @@ fn discover_events() -> DiscoverEvents {
 
 以 `Event::defer(None, async { … })` 收集事件，在回呼傳回 `Ok` 後依序派送。傳入 `Some(&["orders.created"])` 可僅延遲指定名稱。回呼傳回錯誤時捨棄待派送事件。延遲範圍屬於目前的非同步工作和應用程式。明確傳入資料庫交易時，使用上一節的交易派送介面。
 
+在延遲作用域內呼叫 HTTP 核心時，可以選擇 `openrust::foundation::http::events` 中的 `RequestReceived::NAME` 與 `RequestHandled::NAME`。核心分別在請求開始與回應準備完成時擷取快照。在回呼傳回前註冊的監聽器可以收到這些延遲事件。
+
 ## 測試 {#testing}
 
 對於型別化事件，在應用程式作用域中安裝 `event::fake()`，並在執行消費者期間持有傳回的 `EventFake`。預設記錄所有型別化事件，可鏈式呼叫 `only::<E>()` 和 `except::<E>()` 選取和排除型別。使用 `dispatched::<E>()` 取得型別化酬載快照，並使用 `assert_dispatched`、`assert_dispatched_where`、`assert_dispatched_times`、`assert_not_dispatched`、`assert_not_dispatched_where` 或 `assert_nothing_dispatched` 檢查派送記錄。替身會攔截監聽器、佇列任務及型別化廣播。交易中的派送在提交後記錄，宣告 `#[event(at_dispatch)]` 的事件在同步派送時立即記錄。背景派送在獲准執行後記錄，交易中的背景派送還須等待提交。復原會捨棄延後的事件。釋放替身後還原先前的應用程式層級替身。

@@ -540,6 +540,91 @@ fn request(method: &str, path: &str) -> Request {
     Request::from_parts(parts, Body::empty())
 }
 #[tokio::test]
+async fn http_lifecycle_snapshots_reach_a_fake_installed_during_deferral() {
+    use openrust::foundation::http::events::RequestReceived;
+
+    let (kernel, dispatcher) = kernel().await;
+    let deferred_names = [RequestReceived::NAME, RequestHandled::NAME];
+    let fake = dispatcher
+        .defer(Some(&deferred_names), async {
+            let mut incoming = request("GET", "/ok?source=original");
+            let response = kernel.handle(&mut incoming).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            let fake = dispatcher.fake(&deferred_names);
+            for name in deferred_names {
+                assert!(fake.dispatched(name).is_empty());
+            }
+            incoming.attributes().remove("trace");
+            Ok(fake)
+        })
+        .await
+        .unwrap();
+    let received = fake.dispatched(RequestReceived::NAME);
+    assert_eq!(received.len(), 1);
+    let received = received[0].downcast_ref::<RequestReceived>().unwrap();
+    assert_eq!(received.request.uri.query(), Some("source=original"));
+
+    let handled = fake.dispatched(RequestHandled::NAME);
+    assert_eq!(handled.len(), 1);
+    let handled = handled[0].downcast_ref::<RequestHandled>().unwrap();
+    assert_eq!(handled.route_name.as_deref(), Some("observed"));
+    assert_eq!(handled.response.status, StatusCode::OK);
+    assert!(handled.attributes.contains_key("trace"));
+}
+
+#[tokio::test]
+async fn http_lifecycle_copies_received_metadata_only_for_observed_requests() {
+    use openrust::foundation::http::events::RequestReceived;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountedExtension(Arc<AtomicUsize>);
+
+    impl Clone for CountedExtension {
+        fn clone(&self) -> Self {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Self(self.0.clone())
+        }
+    }
+
+    let (kernel, dispatcher) = kernel().await;
+    let control = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::new(AtomicUsize::new(0));
+    let mut unobserved_request = request("GET", "/ok");
+    unobserved_request
+        .extensions_mut()
+        .insert(CountedExtension(control.clone()));
+    assert_eq!(
+        kernel.handle(&mut unobserved_request).await.status(),
+        StatusCode::OK
+    );
+
+    let fake = dispatcher.fake(&[RequestReceived::NAME]);
+    let mut observed_request = request("GET", "/ok");
+    observed_request
+        .extensions_mut()
+        .insert(CountedExtension(observed.clone()));
+    assert_eq!(
+        kernel.handle(&mut observed_request).await.status(),
+        StatusCode::OK
+    );
+    let received = fake.dispatched(RequestReceived::NAME);
+    assert_eq!(received.len(), 1);
+    assert!(
+        received[0]
+            .downcast_ref::<RequestReceived>()
+            .unwrap()
+            .request
+            .extensions
+            .get::<CountedExtension>()
+            .is_some()
+    );
+    assert_eq!(
+        observed.load(Ordering::Relaxed),
+        control.load(Ordering::Relaxed) + 1
+    );
+}
+
+#[tokio::test]
 async fn handled_observes_rendered_errors_context_and_headers_without_consuming_bodies() {
     let (kernel, dispatcher) = kernel().await;
     let fake = dispatcher.fake(&[HANDLED]);

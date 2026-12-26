@@ -151,6 +151,8 @@ See [observers and database transactions](../eloquent/getting-started.md#observe
 
 Use `Event::defer(None, async { … })` to collect events and deliver them in order when the callback returns `Ok`. Pass `Some(&["orders.created"])` to defer selected event names. Returning an error discards pending events. The scope belongs to the current async task and application. For dispatch with an explicitly supplied database transaction, use the transaction APIs above.
 
+When you call the HTTP kernel within a deferred scope, you can select `RequestReceived::NAME` and `RequestHandled::NAME` from `openrust::foundation::http::events`. The kernel captures those events at request entry and response preparation, respectively. Listeners registered before the callback returns can receive the deferred events.
+
 ## Testing {#testing}
 
 For typed events, install `event::fake()` inside the application scope and retain the returned `EventFake` while exercising the consumer. By default it records all typed events. Chain `only::<E>()` and `except::<E>()` to select and exclude types. Use `dispatched::<E>()` for a snapshot of typed payloads and `assert_dispatched`, `assert_dispatched_where`, `assert_dispatched_times`, `assert_not_dispatched`, `assert_not_dispatched_where`, or `assert_nothing_dispatched` to check the recorded dispatches. The fake suppresses listeners, queue jobs and typed broadcasts. Dispatches in a transaction are recorded after commit, unless the event declares `#[event(at_dispatch)]` for synchronous dispatch. Background dispatches are recorded after admission and, within a transaction, after commit. Rollback discards deferred events. Dropping the fake restores the previous application-level fake.

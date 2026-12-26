@@ -51,6 +51,13 @@ struct DeferredEvents {
     events: std::cell::RefCell<Vec<DeferredEvent>>,
 }
 
+impl DeferredEvents {
+    fn matches(&self, dispatcher: &Arc<RwLock<Registrations>>, name: &str) -> bool {
+        Arc::ptr_eq(&self.dispatcher, dispatcher)
+            && self.names.as_ref().is_none_or(|names| names.contains(name))
+    }
+}
+
 struct DeferredEvent {
     event: Arc<dyn Event>,
     halt: bool,
@@ -255,6 +262,17 @@ impl Dispatcher {
         self.has_listeners(name) || fake_matches
     }
 
+    pub(crate) fn observes_or_defers(&self, name: &str) -> bool {
+        DEFERRED_EVENTS
+            .try_with(|scope| {
+                scope
+                    .as_ref()
+                    .is_some_and(|scope| scope.matches(&self.registrations, name))
+            })
+            .unwrap_or_default()
+            || self.observes(name)
+    }
+
     pub fn listing(&self) -> Vec<(String, Vec<&'static str>)> {
         let Ok(state) = self.pushed_events() else {
             return self.read().listeners.listing();
@@ -438,12 +456,7 @@ impl Dispatcher {
             && DEFERRED_EVENTS
                 .try_with(|scope| {
                     scope.as_ref().is_some_and(|scope| {
-                        if !Arc::ptr_eq(&scope.dispatcher, &self.registrations)
-                            || scope
-                                .names
-                                .as_ref()
-                                .is_some_and(|names| !names.contains(event.name()))
-                        {
+                        if !scope.matches(&self.registrations, event.name()) {
                             return false;
                         }
                         scope.events.borrow_mut().push(DeferredEvent {

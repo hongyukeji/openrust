@@ -1,5 +1,13 @@
 # LR-02 HTTP 测试应用与响应
 
+## HTTP 生命周期快照和延后派发 {#deferred-http-lifecycle}
+
+2026-12-26 从 `680f60204` 接续。固定 Laravel Rust #443 要求减少正常请求未被消费的观测工作。本仓公开的事件延后契约在回调成功后重新选择监听器。旧内核在没有消费者时仍构造 `RequestReceived`，并在 `RequestHandled` 的快照门禁中遗漏显式延后作用域。目前两个 HTTP 事件都在存在监听器、匹配替身或同一分发器的延后作用域时创建快照。[固定 HTTP 热路径改动](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74)
+
+旧版消费者复现默认请求无条件复制一次元数据，实际选择了延后事件但随后替换的事件替身只收到开始事件。定向回归比对请求扩展的复制次数，并通过真实内核请求核对延后作用域释放的开始与完成快照，包括原始查询参数、已选路由、响应状态和独立属性映射。
+
+Windows x64、Rust 1.99.0 在守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_observation --test events --test api_prefix_boundary`。HTTP 观测 13 项、事件测试目标报告 8 项、API 前缀 6 项通过。另有三个独立进程夹具由各自父测试实际启动。默认事件测试实际使用 SQLite。MySQL 分支另连隔离 MySQL 8.4.13 运行 `event_delivery_over_http_on_mysql`，1 项通过。框架库与这三个测试目标的严格 Clippy、全仓 878 个目标的格式和三语正文检查通过。
+
 ## HTTP 内核取消与请求跨度 {#cancelled-http-request-span}
 
 2026-12-26 从 `4f7215201` 接续。固定 Laravel Rust #443 在订阅器关闭请求跨度时跳过跨度绑定、插入和记录。OpenRust 之前仍将处理 Future 绑定到禁用跨度，也只在正常返回后移除启用的跨度。现用请求借用作用域负责在返回或取消时移除跨度。关闭跨度时直接调用处理流程，独立应用观测仍执行。[固定 Laravel Rust #443](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74)

@@ -162,19 +162,29 @@ impl Kernel {
         }
     }
 
-    async fn request_received(
+    fn request_received(
         &self,
-        event: events::RequestReceived,
-    ) -> Result<(), crate::http::HttpError> {
+        request: &Request,
+    ) -> impl Future<Output = Result<(), crate::http::HttpError>> + Send + use<> {
         use crate::contracts::events::Dispatcher as _;
         let dispatcher = self
             .application
             .container()
-            .make::<crate::events::Dispatcher>()?;
-        dispatcher
-            .dispatch(Arc::new(event), &mut crate::events::EventContext::new())
-            .await?;
-        Ok(())
+            .make::<crate::events::Dispatcher>();
+        let event = dispatcher
+            .as_ref()
+            .ok()
+            .filter(|dispatcher| dispatcher.observes_or_defers(events::RequestReceived::NAME))
+            .map(|_| events::RequestReceived::new(request));
+        async move {
+            let dispatcher = dispatcher?;
+            if let Some(event) = event {
+                dispatcher
+                    .dispatch(Arc::new(event), &mut crate::events::EventContext::new())
+                    .await?;
+            }
+            Ok(())
+        }
     }
 
     async fn request_handled(
@@ -191,7 +201,7 @@ impl Kernel {
             .container()
             .make::<crate::events::Dispatcher>()
         {
-            Ok(dispatcher) if dispatcher.observes(events::RequestHandled::NAME) => {
+            Ok(dispatcher) if dispatcher.observes_or_defers(events::RequestHandled::NAME) => {
                 use crate::contracts::events::Dispatcher as _;
                 let event = Arc::new(events::RequestHandled::new(
                     request,
@@ -659,10 +669,7 @@ impl Kernel {
                     crate::view::middleware::request_scope(
                         crate::cookie::middleware::request_scope(Box::pin(async {
                             let dispatched = crate::errors::panic::catch(debug, async {
-                                match self
-                                    .request_received(events::RequestReceived::new(request))
-                                    .await
-                                {
+                                match self.request_received(request).await {
                                     Ok(())
                                         if debug
                                             && request.method() == Method::GET
