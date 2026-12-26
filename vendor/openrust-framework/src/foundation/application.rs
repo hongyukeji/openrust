@@ -7,12 +7,15 @@ use std::{
     ffi::OsString,
     future::Future,
     io,
+    panic::{AssertUnwindSafe, resume_unwind},
     path::{Path, PathBuf},
     sync::{
-        Arc, LazyLock, Mutex, OnceLock, RwLock,
+        Arc, LazyLock, Mutex, OnceLock, RwLock, Weak,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
 };
+
+use futures_util::FutureExt as _;
 
 use super::{
     BootstrapError, Providers, Runner,
@@ -73,9 +76,14 @@ pub(super) struct HttpBootstrap {
     pub exceptions: Option<Exceptions>,
 }
 
+type BootFuture = crate::http::HttpFuture<'static, Result<(), BootstrapError>>;
+type BootWork = tokio::sync::Mutex<Option<BootFuture>>;
+
 /// Owns the application root, service container, and provider lifecycle.
 pub struct Application {
     pub(super) shared: Arc<ApplicationState>,
+    // 启动任务持有应用状态。由应用句柄持有任务可避免取消启动后形成引用环。
+    _boot_work: Option<Arc<BootWork>>,
 }
 
 /// `Application::scope` 接受异步回调和已有的 Future。
@@ -130,7 +138,8 @@ pub(super) struct ApplicationState {
     custom_runners: Mutex<Option<RunnerRegistrar>>,
     deferred: OnceLock<Arc<super::provider_repository::ProviderRepository>>,
     state: AtomicU8,
-    boot_lock: tokio::sync::Mutex<()>,
+    boot_work: Weak<BootWork>,
+    configuration_ready: tokio::sync::watch::Sender<bool>,
     booting_started: AtomicBool,
     routing: Mutex<Option<Routing>>,
     pub(super) routing_configurator: Mutex<Option<RoutingConfigurator>>,
@@ -856,8 +865,19 @@ impl Application {
     }
 
     pub(crate) fn share(&self) -> Self {
+        Self::from_shared(self.shared.clone())
+    }
+
+    pub(super) fn from_shared(shared: Arc<ApplicationState>) -> Self {
+        // 启动钩子解析到的本应用句柄不能反向持有正在执行的启动任务。
+        let boot_work = if Self::is_bootstrapping(&shared.container) {
+            None
+        } else {
+            shared.boot_work.upgrade()
+        };
         Self {
-            shared: self.shared.clone(),
+            shared,
+            _boot_work: boot_work,
         }
     }
 
@@ -996,6 +1016,7 @@ impl Application {
         container
             .instance::<dyn ExceptionHandler>(exceptions.clone())
             .expect("the application exception handler is initially unbound");
+        let boot_work = Arc::new(tokio::sync::Mutex::new(None));
         let shared = Arc::new(ApplicationState {
             lifecycle: Mutex::new(Default::default()),
             prefer_json: AtomicBool::new(false),
@@ -1024,7 +1045,8 @@ impl Application {
             custom_runners: Mutex::default(),
             deferred: OnceLock::new(),
             state: AtomicU8::new(PENDING),
-            boot_lock: tokio::sync::Mutex::new(()),
+            boot_work: Arc::downgrade(&boot_work),
+            configuration_ready: tokio::sync::watch::Sender::new(false),
             booting_started: AtomicBool::new(false),
             routing: Mutex::new(routing),
             routing_configurator: Mutex::new(None),
@@ -1055,7 +1077,7 @@ impl Application {
             .bind_named("app", move |_| {
                 owner
                     .upgrade()
-                    .map(|shared| Arc::new(Application { shared }))
+                    .map(|shared| Arc::new(Self::from_shared(shared)))
                     .ok_or(crate::contracts::container::BindingResolutionError::FacadeNotSet)
             })
             .expect("应用入口尚未绑定");
@@ -1085,7 +1107,10 @@ impl Application {
             .container
             .get::<Self>("app")
             .expect("应用入口解析失败");
-        Self { shared }
+        Self {
+            shared,
+            _boot_work: Some(boot_work),
+        }
     }
 
     /// 为当前应用安装类型化替身。可在启动前调用。
@@ -1535,6 +1560,7 @@ impl Application {
         self.maintenance_mode()?.active().await
     }
 
+    /// 启动应用。取消等待时保留进度，后续启动调用接续同一次启动。
     pub async fn boot(&mut self) -> Result<(), BootstrapError> {
         self.boot_with_environment(None).await
     }
@@ -1575,6 +1601,12 @@ impl Application {
         use_cache: bool,
     ) -> Result<(), BootstrapError> {
         let shared = self.shared.clone();
+        if shared.state.load(Ordering::Acquire) == BOOTED {
+            if let Some(ready) = configuration_ready {
+                let _ = ready.send(());
+            }
+            return Ok(());
+        }
         // 保留启动回调的重入检查，也避免多个应用通过回调互相等待。
         if Self::is_bootstrapping(&shared.container) {
             return if foundation::Application::is_booted(self) {
@@ -1583,23 +1615,55 @@ impl Application {
                 Err(BootstrapError::PreviousBootFailed)
             };
         }
-        let _boot = if BOOTSTRAPPING.try_with(|_| ()).is_ok() {
-            shared
-                .boot_lock
-                .try_lock()
+        let work = shared
+            .boot_work
+            .upgrade()
+            .ok_or(BootstrapError::PreviousBootFailed)?;
+        let mut work = if BOOTSTRAPPING.try_with(|_| ()).is_ok() {
+            work.try_lock()
                 .map_err(|_| BootstrapError::PreviousBootFailed)?
         } else {
-            shared.boot_lock.lock().await
+            work.lock().await
         };
-        BOOTSTRAPPING
-            .scope(
-                shared.container.clone(),
-                crate::support::facades::scope(
-                    shared.container.clone(),
-                    Box::pin(self.boot_application(selected, configuration_ready, use_cache)),
-                ),
-            )
-            .await
+        let running = work.get_or_insert_with(|| {
+            let mut application = Self {
+                shared: shared.clone(),
+                _boot_work: None,
+            };
+            let selected = selected.map(str::to_owned);
+            let container = shared.container.clone();
+            Box::pin(BOOTSTRAPPING.scope(
+                container.clone(),
+                crate::support::facades::scope(container, async move {
+                    application
+                        .boot_application(selected.as_deref(), use_cache)
+                        .await
+                }),
+            ))
+        });
+        let result = AssertUnwindSafe(async {
+            let Some(ready) = configuration_ready else {
+                return running.await;
+            };
+            let mut configuration = shared.configuration_ready.subscribe();
+            tokio::select! {
+                biased;
+                _ = async { drop(configuration.wait_for(|configured| *configured).await) } => {
+                    let _ = ready.send(());
+                    running.await
+                }
+                result = &mut *running => {
+                    if *shared.configuration_ready.borrow() {
+                        let _ = ready.send(());
+                    }
+                    result
+                }
+            }
+        })
+        .catch_unwind()
+        .await;
+        *work = None;
+        result.unwrap_or_else(|panic| resume_unwind(panic))
     }
 
     fn read_boot_configuration(
@@ -1665,7 +1729,6 @@ impl Application {
     async fn boot_application(
         &mut self,
         selected: Option<&str>,
-        configuration_ready: Option<tokio::sync::oneshot::Sender<()>>,
         use_cache: bool,
     ) -> Result<(), BootstrapError> {
         match self.shared.state.compare_exchange(
@@ -1846,9 +1909,7 @@ impl Application {
                 }
             }
         }
-        if let Some(ready) = configuration_ready {
-            let _ = ready.send(());
-        }
+        self.shared.configuration_ready.send_replace(true);
 
         let mut providers = std::mem::take(
             &mut *self

@@ -275,7 +275,7 @@ fn current_console() -> Result<(Arc<ConsoleApplication>, Application), ConsoleEr
         .application
         .upgrade()
         .ok_or_else(|| ConsoleError::new("No active Artisan application."))?;
-    Ok((console, Application { shared }))
+    Ok((console, Application::from_shared(shared)))
 }
 
 pub(crate) async fn queued_named_tokens(

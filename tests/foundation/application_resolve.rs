@@ -135,6 +135,18 @@ async fn fetch(address: std::net::SocketAddr, method: &str, path: &str) -> Strin
     response
 }
 
+async fn pause_explicit_boot(application: &mut Application, entered: &tokio::sync::Notify) {
+    let mut boot = Box::pin(application.boot());
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::select! {
+            result = &mut boot => panic!("启动钩子仍在等待：{result:?}"),
+            () = entered.notified() => {}
+        }
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel() {
     use openrust::{context::Context, foundation::configuration::Routing, support::facades::Route};
@@ -178,6 +190,71 @@ async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel(
     assert!(health.starts_with("HTTP/1.1 200"), "{health}");
     assert_eq!(boots.load(Ordering::SeqCst), 1);
     server.abort();
+}
+
+#[tokio::test]
+async fn custom_axum_server_resumes_an_abandoned_explicit_boot() {
+    use openrust::{foundation::configuration::Routing, testing::TestApp};
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    let fixture = TestApp::create(|builder| builder).unwrap();
+    let entered = Arc::new(Notify::new());
+    let resume = Arc::new(Notify::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut application = Application::configure_at(fixture.root().into())
+        .with_route_files(Routing::default().health("/up"))
+        .booted({
+            let (entered, resume, calls) = (entered.clone(), resume.clone(), calls.clone());
+            move |_| async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                entered.notify_one();
+                resume.notified().await;
+            }
+        })
+        .create();
+
+    pause_explicit_boot(&mut application, &entered).await;
+    resume.notify_one();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server =
+        tokio::spawn(async move { axum::serve(listener, application.into_router()).await });
+    let response = tokio::time::timeout(Duration::from_secs(5), fetch(address, "GET", "/up")).await;
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    let response = response.unwrap();
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn dropping_the_application_releases_a_suspended_boot_hook() {
+    use openrust::testing::TestApp;
+
+    let fixture = TestApp::create(|builder| builder).unwrap();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let retained = Arc::new(());
+    let observer = Arc::downgrade(&retained);
+    let mut application = Application::configure_at(fixture.root().into())
+        .booted({
+            let entered = entered.clone();
+            move |container| async move {
+                let app = container.resolve::<Application>().await?;
+                entered.notify_one();
+                std::future::pending::<()>().await;
+                drop(app);
+                drop(retained);
+                Ok(())
+            }
+        })
+        .create();
+
+    pause_explicit_boot(&mut application, &entered).await;
+    assert!(observer.upgrade().is_some());
+    drop(application);
+    assert!(observer.upgrade().is_none());
 }
 
 #[tokio::test]

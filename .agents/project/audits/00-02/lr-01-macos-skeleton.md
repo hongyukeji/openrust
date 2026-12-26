@@ -1,5 +1,13 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 取消等待后的应用启动接续 {#explicit-boot-cancellation}
+
+2026-12-27 从 `38c9af31e` 接续。固定 Laravel Rust 保留已开始的启动 Future，调用方停止等待后由下一次调用继续。OpenRust 显式 `Application::boot()` 的 Future 原先附着在当前调用上。取消等待后状态停在失败门禁，实际 TCP 健康请求复现 HTTP 503。现在由应用句柄持有可接续的启动 Future，继续使用同一配置、作用域和回调。应用释放后，挂起的启动 Future 随之释放。[固定启动流程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/boot.rs) · [固定取消回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv`，使用 `cargo +1.99.0 test --locked --offline -p openrust --features webhook-client,webhook-server,redis,s3` 运行 `application_resolve`、`application_skeleton`、`configuration_cache`、`deferred_lifecycle`、`local_startup_callbacks` 和 `maintenance_http`，共 36 项通过。真实 TCP 监听器返回健康检查 200，钩子只执行一次。另用实际容器解析应用句柄并在钩子中保留它，验证释放外部应用后挂起资源也释放。配置缓存、按需提供者、非 Send 装配及维护模式消费者同批复验。证据见 `target/tmp/artisan-db-sqlsrv/explicit-boot-cancellation-{baseline,fixed,extra}.log`。
+
+框架与应用库和六个测试目标严格 Clippy 通过。改动文件格式、三语正文和差异空白检查通过。
+
 ## 搜索配置段的对象校验 {#search-configuration-object}
 
 2026-12-27 从 `f2c93f171` 接续。固定 Laravel Rust 的搜索段由类型化 `Search` 装配。OpenRust 通过仓储加载配置时只检查各个子键，导致非对象配置缺失全部子键后使用默认引擎。旧版应用启动回归复现 `booted` 写入 `search=false` 仍启动成功。现在已提供的整个搜索配置段必须是对象，沿用搜索启动错误分类和有效对象的可选字段规则。 [固定 Laravel Rust 搜索配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/search/src/search/config.rs#L40-L82)

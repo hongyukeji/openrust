@@ -236,7 +236,8 @@ impl Registry {
         // A package can register after a provider's early registry query. Do not
         // freeze its loaded status into the filesystem/default-command snapshot.
         if self.application.upgrade().is_some_and(|shared| {
-            Application { shared }.provider_is_loaded("openrust_pail::PailServiceProvider")
+            Application::from_shared(shared)
+                .provider_is_loaded("openrust_pail::PailServiceProvider")
         }) {
             entries.shift_insert(
                 2,

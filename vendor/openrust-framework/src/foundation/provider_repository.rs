@@ -247,7 +247,7 @@ impl ProviderRepository {
     fn application(&self) -> Result<Application, BindingResolutionError> {
         self.application
             .upgrade()
-            .map(|shared| Application { shared })
+            .map(Application::from_shared)
             .ok_or_else(|| BindingResolutionError::DeferredProviderFailed {
                 provider: "application",
                 source: Arc::new(std::io::Error::other("application no longer available")),
@@ -524,7 +524,7 @@ impl DeferredServices for ProviderRepository {
             REGISTERED => self
                 .application
                 .upgrade()
-                .is_some_and(|shared| Application { shared }.is_booted()),
+                .is_some_and(|shared| Application::from_shared(shared).is_booted()),
             BOOTING => !slot.owned(),
             _ => true,
         }
