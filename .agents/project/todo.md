@@ -1281,6 +1281,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 原生路由处理器的末尾参数支持直接抽取 `Bytes` 与 `String`。真实 TCP 核对二进制边界、文本空白、无效 UTF-8 的 400 及正文超限的 413。 [原始正文抽取](audits/00-02/lr-02-routing.md#direct-axum-raw-body)
 - [x] 原生路由处理器的末尾参数可直接接收 Axum `Request` 或 `Body`。真实 TCP 验证逐帧读取、路径扩展、缓存正文及应用和路由的大小限制。 [原生传输正文抽取](audits/00-02/lr-02-routing.md#direct-axum-transport-stream)
 - [x] 修复 Axum GET 表单过早轮询正文，并接入 `RawQuery` 和 `RawForm`。回归覆盖原始编码、POST 表单、400 和 415。 [GET 表单抽取](audits/00-02/lr-02-routing.md#direct-axum-form-query)
+- [x] 原生路由处理器接入 `Parts`、`Extensions`、`NestedPath`、`State<T>` 和 `BytesMut`。回归覆盖挂载、编码路径、快照独立、派生状态及原生拒绝响应。 [Axum 部件快照与状态](audits/00-02/lr-02-routing.md#direct-axum-state-snapshot)
 - [x] 通用 Axum 请求部件、正文和路由中间件抽取器可读取实际路径捕获。真实 TCP 验证直接 `RawPathParams`、通配参数和失败响应。[通用 Axum 路径](audits/00-02/lr-02-routing.md#generic-axum-path)
 - [x] 上传存储 `PendingStore` 的延迟写入、默认与具名磁盘及失败路径已有实际 HTTP 证据，构建器签名和磁盘选择已复核固定 v0.3.0。目标平台复验归入 multipart 与 REL-V01。[上传存储 Builder](audits/00-02/lr-02-routing.md#上传存储-builder)
 - [ ] 类型化路由处理器。续核其他直接抽取签名、完整路径约束与编译路径、包模板及 Registrar。 [阶段证据](audits/todo-2026-12-16.md#记录-949)

@@ -401,7 +401,7 @@ fn register_messages(router: &mut Router) {
 
 对于 GET 请求，`Form<T>` 只解码查询串。使用 `axum::extract::RawQuery` 取得当前 URI 中尚未解码的查询串。将 `axum::extract::RawForm` 放在最后一个参数位置，可在 GET 请求中取得原始查询字节，在其他方法的请求中取得 URL 编码的表单字节。
 
-读取原始正文时，将 `axum::body::Bytes` 或 `String` 放在处理器的最后一个参数位置。两种抽取都受应用请求正文限额约束。使用 `String` 时，无效 UTF-8 返回 Axum 的 400 拒绝响应。
+读取原始正文时，将 `axum::body::Bytes`、`bytes::BytesMut` 或 `String` 放在处理器的最后一个参数位置。这些抽取都受应用请求正文限额约束。`BytesMut` 提供可修改的缓冲区。使用 `String` 时，无效 UTF-8 返回 Axum 的 400 拒绝响应。
 
 要逐帧读取正文，请将 `axum::body::Body` 或 `axum::extract::Request` 放在最后一个参数位置。原生请求包含实际处理方法、当前 URI、请求头、扩展和已匹配的路径参数。尚未读取的正文以流交给处理器，并执行实际生效的请求或路由限额。中间件已经缓冲的正文从请求缓存交付。
 
@@ -430,6 +430,8 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 处理器可以直接声明 `axum::extract::OriginalUri`、`axum::Extension<T>` 或 `Option<axum::Extension<T>>`。`OriginalUri` 保留外层 Axum 路由器移除挂载前缀前的路径和查询串。可选扩展缺失时得到 `None`，必需扩展缺失时返回 Axum 的 500 拒绝响应。
 
 处理器也可以直接接收 `axum::http::{Method, Uri, Version, HeaderMap}` 和 `axum::extract::ConnectInfo<T>`。`Uri` 包含当前请求目标。运行挂载 OpenRust 的 Axum 路由器时，可通过 `into_make_service_with_connect_info::<SocketAddr>()` 提供 TCP 对端地址。测试可注入 `axum::extract::connect_info::MockConnectInfo`。连接信息缺失时，必需的 `ConnectInfo<T>` 返回 Axum 的 500 拒绝响应。
+
+使用 `axum::http::request::Parts` 或 `axum::http::Extensions` 获取请求元数据快照，两者都包含实际匹配的路径参数。`axum::extract::NestedPath` 提供外层挂载前缀，缺少挂载时返回 Axum 的 500 拒绝响应。`axum::extract::State<T>` 接收实现 `axum::extract::FromRef<()>` 的类型。应用注册的服务可通过框架的 `Inject<T>` 读取。
 
 处理器也可以直接接收 `axum::extract::RawPathParams`，它按路由顺序提供从请求路径实际捕获并解码的值。自定义 Axum 抽取器和路由中间件可以通过 Axum 的路径抽取器读取同一组值。直接使用 `Path<T>` 或 `Option<Path<T>>` 时还会应用路径参数声明的默认值。
 

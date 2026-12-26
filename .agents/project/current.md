@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 原生路由接入 Axum 部件与扩展快照、嵌套前缀、派生状态与可变正文。真实 TCP 验证路径捕获、快照独立和正文大小边界。 [Axum 部件快照与状态](audits/00-02/lr-02-routing.md#direct-axum-state-snapshot)
+
 2026-12-27 Axum GET 表单仅读取查询串。原生路由支持 `RawQuery` 和 `RawForm`，已核对编码、重复键、POST 正文和原有拒绝响应。 [GET 表单抽取](audits/00-02/lr-02-routing.md#direct-axum-form-query)
 
 2026-12-27 原生路由可直接接收 Axum `Request` 与 `Body`。真实 TCP 验证上传过程中读取首帧、实际路由参数、中间件已缓存正文与 413。 [原生传输正文抽取](audits/00-02/lr-02-routing.md#direct-axum-transport-stream)

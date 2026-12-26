@@ -401,7 +401,7 @@ fn register_messages(router: &mut Router) {
 
 對於 GET 請求，`Form<T>` 只解碼查詢字串。使用 `axum::extract::RawQuery` 取得目前 URI 中尚未解碼的查詢字串。將 `axum::extract::RawForm` 放在最後一個參數位置，可在 GET 請求中取得原始查詢位元組，在其他方法的請求中取得 URL 編碼的表單位元組。
 
-讀取原始本文時，將 `axum::body::Bytes` 或 `String` 放在處理常式的最後一個參數位置。兩種擷取都受應用程式請求本文上限約束。使用 `String` 時，無效 UTF-8 會傳回 Axum 的 400 拒絕回應。
+讀取原始本文時，將 `axum::body::Bytes`、`bytes::BytesMut` 或 `String` 放在處理常式的最後一個參數位置。這些擷取都受應用程式請求本文上限約束。`BytesMut` 提供可修改的緩衝區。使用 `String` 時，無效 UTF-8 會傳回 Axum 的 400 拒絕回應。
 
 若要逐幀讀取本文，請將 `axum::body::Body` 或 `axum::extract::Request` 放在最後一個參數位置。原生請求包含實際處理方法、目前的 URI、請求標頭、延伸資料及已比對的路徑參數。尚未讀取的本文會以串流交給處理常式，並套用實際生效的請求或路由上限。中介軟體已緩衝的本文會從請求快取交付。
 
@@ -430,6 +430,8 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 處理常式可以直接宣告 `axum::extract::OriginalUri`、`axum::Extension<T>` 或 `Option<axum::Extension<T>>`。`OriginalUri` 保留外層 Axum 路由器移除掛載前綴前的路徑與查詢字串。選用延伸資料缺少時取得 `None`，必要延伸資料缺少時傳回 Axum 的 500 拒絕回應。
 
 處理常式也可直接接收 `axum::http::{Method, Uri, Version, HeaderMap}` 和 `axum::extract::ConnectInfo<T>`。`Uri` 包含目前的請求目標。執行掛載 OpenRust 的 Axum 路由器時，可透過 `into_make_service_with_connect_info::<SocketAddr>()` 提供 TCP 對端位址。測試可注入 `axum::extract::connect_info::MockConnectInfo`。連線資訊缺少時，必要的 `ConnectInfo<T>` 會傳回 Axum 的 500 拒絕回應。
+
+使用 `axum::http::request::Parts` 或 `axum::http::Extensions` 取得請求中繼資料的快照，兩者都包含實際比對的路徑參數。`axum::extract::NestedPath` 提供外層掛載前綴，缺少掛載時會傳回 Axum 的 500 拒絕回應。`axum::extract::State<T>` 接收實作 `axum::extract::FromRef<()>` 的型別。應用程式註冊的服務可透過框架的 `Inject<T>` 讀取。
 
 處理常式也可以直接接收 `axum::extract::RawPathParams`，它按路由順序提供從請求路徑實際擷取並解碼的值。自訂 Axum 擷取器和路由中介軟體可以透過 Axum 的路徑擷取器讀取同一組值。直接使用 `Path<T>` 或 `Option<Path<T>>` 時還會套用路徑參數宣告的預設值。
 

@@ -382,6 +382,88 @@ async fn direct_axum_transport_delivers_frames_before_upload_finishes() {
     assert!(server.await.unwrap_err().is_cancelled());
 }
 
+#[tokio::test]
+async fn direct_axum_parts_state_and_owned_buffer_preserve_the_native_contract() {
+    use axum::extract::{FromRef, NestedPath, State};
+
+    struct HostState(&'static str);
+
+    impl FromRef<()> for HostState {
+        fn from_ref(_: &()) -> Self {
+            Self("native")
+        }
+    }
+
+    #[debug_handler]
+    async fn inspect(
+        mut parts: http::request::Parts,
+        extensions: http::Extensions,
+        nested: NestedPath,
+        State(state): State<HostState>,
+        mut payload: bytes::BytesMut,
+    ) -> Json<Value> {
+        let Path(file) = Path::<String>::from_request_parts(&mut parts, &())
+            .await
+            .unwrap();
+        let TransportLabel(part_label) = parts.extensions.remove::<TransportLabel>().unwrap();
+        let TransportLabel(extension_label) = extensions.get::<TransportLabel>().unwrap();
+        payload.extend_from_slice(b"!");
+        Json(json!({
+            "file":file, "prefix":nested.as_str(), "state":state.0,
+            "part_label":part_label, "extension_label":extension_label,
+            "payload":payload.to_vec(),
+        }))
+    }
+
+    fn configured(builder: ApplicationBuilder) -> ApplicationBuilder {
+        builder
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en", "request_body_limit":2}))].into())
+            })
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.post("/parts/{file}", inspect);
+                Ok(())
+            }))
+    }
+
+    let mut fixture = TestApp::create(configured).unwrap();
+    let unnested = http::Request::post("/api/parts/simple")
+        .extension(TransportLabel("local"))
+        .body(Body::empty())
+        .unwrap();
+    let missing = fixture.call(unnested).await.unwrap();
+    missing.assert_status(500);
+    missing.assert_content("The matched route is not nested");
+
+    let app = configured(Application::configure_at(fixture.root().to_owned()))
+        .create()
+        .into_router();
+    let router = axum::Router::new()
+        .nest("/mounted", app)
+        .layer(Extension(TransportLabel("outer")));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let post = || client.post(format!("http://{address}/mounted/api/parts/a%2Fb"));
+    let response = post().body(vec![0, 255]).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.json::<Value>().await.unwrap(),
+        json!({"file":"a/b", "prefix":"/mounted", "state":"native", "part_label":"outer", "extension_label":"outer", "payload":[0,255,33]})
+    );
+    assert_eq!(
+        post().body("abc").send().await.unwrap().status(),
+        StatusCode::PAYLOAD_TOO_LARGE,
+    );
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
 struct Client(String);
 
 impl FromRequestParts<()> for Client {

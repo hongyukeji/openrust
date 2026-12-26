@@ -666,6 +666,12 @@ Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 
 
 Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_extractors --test routing_params`，21 项通过。GET 用例用可观测正文流核对零次轮询，覆盖表单解码成功与缺字段时的 400。原始抽取器用例验证查询缺失、重复键、`%2B` 和字面加号、POST 查询与正文分离、不支持媒体类型时返回 415。框架库与三个测试目标严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/direct-axum-form-{baseline,final}.log` 和同目录的 `direct-axum-raw-form-baseline.log`。
 
+### Axum 部件快照、嵌套前缀、状态与可变正文 {#direct-axum-state-snapshot}
+
+2026-12-27 从 `f0ddc0b47` 接续。固定 Laravel Rust 接收 Axum 的 `FromRequestParts<()>` 和末尾正文抽取器。OpenRust 基线对直接声明 `Parts`、`Extensions`、`NestedPath`、`State<T>` 和 `BytesMut` 报告 E0277。请求部件及扩展快照接入现有 Axum 路径参数，嵌套前缀使用外层请求扩展，`State<T>` 沿用 Axum 的 `FromRef<()>` 派生，可变正文经应用的有界缓存交付。 [固定 Laravel Rust 路由参数](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs#L88-L104) · [Axum 原生抽取](https://docs.rs/axum-core/0.5.6/src/axum_core/extract/request_parts.rs.html) · [Axum 状态派生](https://docs.rs/axum/0.8.9/axum/extract/trait.FromRef.html)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_extractors --test routing_params`，22 项通过。嵌套 TCP 请求核对捕获的编码路径参数、外层前缀、派生状态和互相独立的两个扩展快照。`BytesMut` 核对二进制原文、修改缓冲及超限的 413。TestApp 验证缺少嵌套前缀时返回原生 500。框架库与三个测试目标严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/direct-axum-state-snapshot-{baseline,final}.log`。
+
 ### 处理器的直接 Axum 输入参数
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Handlers 的 Axum 抽取段落。直接支持原生 `axum::extract::Query<T>`、`axum::Form<T>` 及 `axum::Json<T>`，复用现有 `AxumParts`、`AxumBody`、有界正文缓存和 Axum 拒绝错误分派。查询与其他请求部件可一起抽取。正文类型仅作为末尾参数。Cargo 锁只补已存在的两个 Axum 依赖关联，无升级。

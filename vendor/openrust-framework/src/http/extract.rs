@@ -168,6 +168,12 @@ impl FromRequestParts for Option<axum::extract::MatchedPath> {
     }
 }
 
+impl FromRequestParts for axum::extract::NestedPath {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
 impl FromRequestParts for Method {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
         axum_parts(parts).await
@@ -187,6 +193,28 @@ impl FromRequestParts for Version {
 }
 
 impl FromRequestParts for HeaderMap {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl FromRequestParts for RequestParts {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        AxumParts::<Self>::from_request_parts(parts)
+            .await
+            .map(|value| value.0)
+    }
+}
+
+impl FromRequestParts for http::Extensions {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        AxumParts::<Self>::from_request_parts(parts)
+            .await
+            .map(|value| value.0)
+    }
+}
+
+impl<T: axum::extract::FromRef<()> + Send + 'static> FromRequestParts for axum::extract::State<T> {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
         axum_parts(parts).await
     }
@@ -258,6 +286,12 @@ impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Json<T> {
 }
 
 impl FromRequest for axum::body::Bytes {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        axum_body(request, false).await
+    }
+}
+
+impl FromRequest for bytes::BytesMut {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
         axum_body(request, false).await
     }
