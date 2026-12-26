@@ -2,7 +2,7 @@
 
 `try_create()` checks explicit environment settings and `refresh_database()` before boot. Invalid configuration returns `StartupError::Env`; refreshing outside `testing` returns `StartupError::RefreshDatabase`. `create()` defers these checks to `boot()`.
 
-The application checks search, queue and workflow drivers after providers and booted callbacks have run. Missing drivers return `StartupError::Search`, `StartupError::Queue` or `StartupError::Workflow`. Search configuration requires a nonempty engine name, a string prefix and a boolean queue flag when supplied. Startup also checks `search.debounce_for` and `search.max_wait` using the same duration parser as job dispatch.
+The application checks the final search, queue and workflow settings after providers and `booted` callbacks have run. A change made in a callback takes effect for startup validation. Missing drivers return `StartupError::Search`, `StartupError::Queue` or `StartupError::Workflow`. Search configuration requires a nonempty engine name, a string prefix and a boolean queue flag when supplied. Startup also checks `search.debounce_for` and `search.max_wait` using the same duration parser as job dispatch.
 
 ## Running tests {#running-tests}
 

@@ -1924,8 +1924,6 @@ impl Application {
             use crate::database::DatabaseServiceProvider;
             use crate::queue::QueueManager;
 
-            // 扩展可以在 boot 或 booted 中注册驱动；这里只检查配置，不连接后端。
-            let config = self.configuration_repository()?;
             self.shared
                 .container
                 .make::<crate::cache::CacheManager>()?
@@ -1937,13 +1935,6 @@ impl Application {
                 .map_err(|error| BootstrapError::Session(error.to_string()))?
                 .validate_driver()
                 .map_err(BootstrapError::Session)?;
-            if config.get("search").is_some() {
-                self.shared
-                    .container
-                    .make::<crate::search::SearchRuntime>()?
-                    .validate(config.as_ref())
-                    .map_err(|error| BootstrapError::Search(error.to_string()))?;
-            }
             let queues = self.shared.container.make::<QueueManager>()?;
             self.shared
                 .container
@@ -1961,15 +1952,6 @@ impl Application {
                 .map_err(|error| BootstrapError::Hashing(error.to_string()))?
                 .validate_rounds()
                 .map_err(BootstrapError::Hashing)?;
-            let workflow = config
-                .section::<crate::config::workflow::Workflow>()
-                .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
-            self.shared
-                .container
-                .make::<crate::workflow::StoreManager>()?
-                .validate(&workflow)
-                .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
-
             crate::testing::RefreshDatabase::prepare(self)
                 .await
                 .map_err(|source| BootstrapError::ProviderBootFailed {
@@ -2027,13 +2009,29 @@ impl Application {
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
         self.run_lifecycle(3).await?;
-        // booted 可注册队列驱动或改写连接，按最终配置校验，避免提前连接后端。
+        // booted 可注册驱动并改写配置。校验最终设置时不连接后端。
         if !self.shared.console_only {
+            let config = self.configuration_repository()?;
+            if config.get("search").is_some() {
+                self.shared
+                    .container
+                    .make::<crate::search::SearchRuntime>()?
+                    .validate(config.as_ref())
+                    .map_err(|error| BootstrapError::Search(error.to_string()))?;
+            }
             self.shared
                 .container
                 .make::<crate::queue::QueueManager>()?
                 .validate_drivers()
                 .map_err(BootstrapError::Queue)?;
+            let workflow = config
+                .section::<crate::config::workflow::Workflow>()
+                .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
+            self.shared
+                .container
+                .make::<crate::workflow::StoreManager>()?
+                .validate(&workflow)
+                .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
         }
         self.shared
             .static_commands

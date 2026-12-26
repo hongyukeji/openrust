@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-01 搜索和工作流启动校验改在 `booted` 后读取最终配置。HTTP、Artisan 及 Worker 启动回归通过，覆盖回调修正配置和引入无效设置。 [启动校验回归](audits/00-02/lr-01-macos-skeleton.md#search-workflow-booted-settings)
+
 2026-12-26 LR-04 HTTP 构建器在仍有尝试次数时才评估重试条件。真实 503 回归核对两种构建器的请求次数、条件调用和最后响应。 [重试条件回归](audits/06-04/README.md#http-retry-condition-budget)
 
 2026-12-26 LR-03 回调式按键分块在查询回调后验证单一来源。三库在执行 SQL 前拒绝回调加入的直接联合，包装成子查询后可正常续页。 [联合分块回归](audits/02-04/README.md#keyset-callback-union)

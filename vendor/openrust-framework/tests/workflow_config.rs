@@ -3,8 +3,9 @@ use openrust::{
         Environment, Section,
         workflow::{DatabaseStore, StoreConfig, Workflow},
     },
-    foundation::configuration::Routing,
-    support::facades::Route,
+    contracts::foundation::Application as _,
+    foundation::{BootstrapError, configuration::Routing},
+    support::facades::{Config, Route},
     testing::TestApp,
 };
 use serde_json::json;
@@ -60,6 +61,75 @@ async fn workflow_configuration_rejects_an_unknown_default_at_startup() {
     std::fs::write(app.root().join(".env"), "WORKFLOW_STORE=unknown\n").unwrap();
     let error = app.boot().await.unwrap_err().to_string();
     assert!(error.contains("workflow.default"), "{error}");
+}
+
+#[tokio::test]
+async fn search_and_workflow_startup_checks_use_the_final_configuration() {
+    let mut repaired = TestApp::create(|builder| {
+        builder
+            .booting(|app| {
+                app.config()?.set("search.engine", json!("before-booted"))?;
+                app.config()?
+                    .set("workflow.default", json!("before-booted"))?;
+                Ok(())
+            })
+            .booted_sync(|app| {
+                app.config()?.set("search.engine", json!("discard"))?;
+                app.config()?.set("workflow.default", json!("memory"))?;
+                Ok(())
+            })
+            .with_route_files(Routing::default().web(|| {
+                Route::get("/configured-drivers", || async {
+                    openrust::workflow::store().await.unwrap();
+                    Config::string("search.engine").unwrap()
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    repaired
+        .get("/configured-drivers")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("discard");
+    repaired
+        .artisan(["config:show", "workflow"])
+        .await
+        .assert_successful()
+        .expects_output("  default  memory");
+
+    for (key, diagnostic) in [
+        ("search.engine", "after-booted"),
+        ("workflow.default", "workflow.default"),
+    ] {
+        let invalid_application = || {
+            TestApp::create(move |builder| {
+                builder.booted_sync(move |app| {
+                    app.config()?.set(key, json!("after-booted"))?;
+                    Ok(())
+                })
+            })
+            .unwrap()
+        };
+        let mut invalid = invalid_application();
+        let error = invalid.boot().await.unwrap_err();
+        assert!(
+            matches!(
+                (key, &error),
+                ("search.engine", BootstrapError::Search(_))
+                    | ("workflow.default", BootstrapError::Workflow(_))
+            ),
+            "{error}"
+        );
+        assert!(error.to_string().contains(diagnostic), "{error}");
+        assert!(!invalid.app().is_booted());
+        let worker = invalid_application()
+            .artisan(["queue:work", "--once", "--sleep=0"])
+            .await;
+        worker.assert_exit_code(1);
+        assert!(worker.stderr.contains(diagnostic), "{worker:?}");
+    }
 }
 
 #[test]
