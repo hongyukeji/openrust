@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## INSERT SELECT 的绑定、事务与模型来源 {#insert-using-binding-transaction}
+
+2026-12-26 从 `86fcae8ee` 接续。固定 Laravel Rust 按值接收来源查询，在目标连接执行整个 `INSERT ... SELECT`。SQLite、MySQL 8.4.13 及 PostgreSQL 18.7 的公开查询构建器验证了来源投影和回调筛选的参数顺序、拒绝通配符和非列目标、空列清单的物理列顺序，以及同一事务内复用目标构建器执行 `upsert` 后一并回滚。[固定 Laravel Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L785-L820)
+
+三库的 Eloquent 查询提供正向消费者证据，模型来源保留全局作用域及投影绑定，旧的模型目标转发仍可用。MySQL 额外验证来源使用相同 MySQL 实例的 `information_schema`，目标连接执行查询，本身无法认证的来源连接没有出站认证。Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和两套独立容器分别执行 `database_query_writes` 的 `insert_using_preserves_source_bindings_and_target_transaction`、`mysql_qualifies_subqueries_from_another_schema_without_executing_the_inner_connection`，以及 `eloquent_scopes` 的 `model_query_forwards_insert_operations`。框架库与两个测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式及三语正文检查通过。
+
 ## 带别名查询的物理写入目标 {#aliased-prefixed-write-target}
 
 2026-12-26 从 `bc57f88ef` 接续。固定 Laravel Rust 的 `truncate()` 使用物理表名编译删除或清空语句，与插入一样省略查询别名。OpenRust 此前遇到别名即报错。接续裁决是在共享的 SQLite、MySQL 和 PostgreSQL 路径使用实际表名，同时继续拒绝带筛选、联结和分页的查询。SQL Server 沿用本仓的别名限制。核对主线实际调用方 Pulse，其清空路径一直传入物理表名。 [固定 Laravel Rust 编译器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/compile.rs#L1422-L1454)

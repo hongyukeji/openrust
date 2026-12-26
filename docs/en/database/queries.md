@@ -785,6 +785,8 @@ A custom batch type can implement `db::IntoRows` by returning a `Vec<Values>` fr
 
 `insert_using(["id", "name"], source)` consumes the source query and executes `INSERT ... SELECT` on the target connection. Pass an empty column list to use table order. Wildcards, expressions and JSON paths are not target column names. Use `insert_using_mut` for the previous mutable source argument. Both `insert_using` and `upsert` borrow the target builder.
 
+An Eloquent source query carries its global scopes and select bindings into the statement. For schemas on the same MySQL server, the target connection reads the source schema using its own credentials.
+
 For `table("items as i")`, inserts target the physical `items` table. In an `upsert` update expression, `col("i.stock")` refers to the existing row. On SQLite, PostgreSQL, MySQL and MariaDB, `truncate()` also targets `items`. SQL Server requires an unaliased table name for `truncate()`.
 
 On MySQL and MariaDB, `insert_get_id` returns generated IDs as `Value::Integer` when they fit in `i64`. Larger IDs use `Value::Unsigned`. This applies to both connections and transactions.

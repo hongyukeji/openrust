@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 的 `insert_using` 已通过三库的来源绑定、目标列和事务回滚，以及 Eloquent 作用域实测。MySQL 另验证跨库 SQL 在目标连接执行。 [INSERT SELECT 回归](audits/02-04/README.md#insert-using-binding-transaction)
+
 2026-12-26 LR-03 已对齐带别名查询的 `truncate()`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 同时验证带前缀的插入、冲突更新、聚合、清空目标定位及过滤保护。 [别名写入回归](audits/02-04/README.md#aliased-prefixed-write-target)
 
 2026-12-26 已修复 SQLite `truncate()` 过早重置序列导致删除触发器失败。实际 SQLite 覆盖同名临时表、主库、附加库及外层事务回滚。 [清空表回归](audits/02-04/README.md#sqlite-truncate-delete-triggers)

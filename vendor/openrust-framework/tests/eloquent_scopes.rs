@@ -328,6 +328,25 @@ async fn model_query_forwards_insert_operations() {
     let mut inserted = q().without_global_scopes();
     inserted.r#where("tenant", "=", 11);
     assert!(inserted.exists().await.unwrap());
+
+    db.statement(
+        "create table parity_scope_archive (tenant integer primary key, visible integer)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let archive = || db.table("parity_scope_archive");
+    assert_eq!(
+        archive()
+            .insert_using(
+                ["tenant", "visible"],
+                q().select_raw("tenant + ?, visible", vec![20.into()]),
+            )
+            .await
+            .unwrap(),
+        1,
+    );
+    assert_eq!(archive().pluck::<i64>("tenant").await.unwrap(), [21]);
 }
 
 #[tokio::test]

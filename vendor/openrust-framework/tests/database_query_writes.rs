@@ -389,6 +389,90 @@ async fn conditional_insert_reads_the_writer_and_preserves_transaction_scope() {
 }
 
 #[tokio::test]
+async fn insert_using_preserves_source_bindings_and_target_transaction() {
+    let mut databases = vec![connection(json!({"driver":"sqlite","database":":memory:"}))];
+    if let Some(url) = mysql_url() {
+        databases.push(connection(json!({"url": url})));
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push(connection(json!({"url": url}))),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    for db in databases {
+        db.unprepared(
+            "create table q_select_source (id integer primary key, label varchar(40) not null);
+             create table q_select_destination (id integer primary key, label varchar(40) not null);
+             insert into q_select_source values (10, 'send'), (30, 'skip');
+             insert into q_select_destination values (1, 'keep');",
+        )
+        .await
+        .unwrap();
+        let source = || {
+            db.table("q_select_source")
+                .select_raw("id + ?, label", vec![5.into()])
+                .before_query(|query| Ok(query.r#where("label", "=", "send")))
+        };
+        let destination = || db.table("q_select_destination");
+        for invalid in [
+            col("*"),
+            col("q_select_destination.*"),
+            col("label->text"),
+            col("label").alias("name"),
+            col("id") + 1_i64,
+        ] {
+            assert!(matches!(
+                destination().insert_using([invalid], source()).await,
+                Err(DatabaseError::InvalidQuery(_))
+            ));
+        }
+        assert_eq!(destination().count_column("*").await.unwrap(), 1);
+
+        let mut transaction = db.begin_transaction().await.unwrap();
+        let rows = transaction.table("q_select_destination");
+        assert_eq!(
+            rows.insert_using(["q_select_destination.id", "label"], source())
+                .await
+                .unwrap(),
+            1,
+        );
+        rows.upsert(values! { id: 15, label: "updated" }, ["id"], ["label"])
+            .await
+            .unwrap();
+        assert_eq!(
+            rows.order_by_column("id", "asc")
+                .pluck::<String>("label")
+                .await
+                .unwrap(),
+            ["keep", "updated"],
+        );
+        transaction.roll_back(None).await.unwrap();
+        assert_eq!(
+            destination().pluck::<String>("label").await.unwrap(),
+            ["keep"]
+        );
+
+        assert_eq!(
+            destination()
+                .insert_using(std::iter::empty::<&str>(), source())
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            destination()
+                .order_by_column("id", "asc")
+                .pluck::<i64>("id")
+                .await
+                .unwrap(),
+            [1, 15]
+        );
+        db.unprepared("drop table q_select_destination; drop table q_select_source")
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
     let postgres = std::env::var("TEST_POSTGRES_INSERT_RESULTS_URL").ok();
     assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_INSERT_RESULTS").is_none());
@@ -3001,11 +3085,14 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
     let catalog = connection(json!({"url":catalog_url.as_str()}));
     db.unprepared("CREATE TABLE q_cross_catalog (column_name VARCHAR(40) PRIMARY KEY); INSERT INTO q_cross_catalog VALUES ('column_name'), ('unlisted'); CREATE TABLE q_cross_catalog_archive (name VARCHAR(40))").await.unwrap();
 
-    let mut source = catalog
-        .table("COLUMNS as c")
-        .select(["c.COLUMN_NAME"])
-        .r#where("c.TABLE_SCHEMA", "=", db.get_database_name())
-        .r#where("c.TABLE_NAME", "=", "q_cross_catalog");
+    let catalog_source = || {
+        catalog
+            .table("COLUMNS as c")
+            .select(["c.COLUMN_NAME"])
+            .r#where("c.TABLE_SCHEMA", "=", db.get_database_name())
+            .r#where("c.TABLE_NAME", "=", "q_cross_catalog")
+    };
+    let mut source = catalog_source();
     let mut outer = db
         .table("q_cross_catalog")
         .where_in_sub("column_name", &mut source)
@@ -3055,6 +3142,21 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
             .await
             .unwrap(),
         0
+    );
+
+    assert_eq!(
+        db.table("q_cross_catalog_archive")
+            .insert_using(["name"], catalog_source())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.table("q_cross_catalog_archive")
+            .pluck::<String>("name")
+            .await
+            .unwrap(),
+        ["column_name"],
     );
 
     let mut qualified = catalog

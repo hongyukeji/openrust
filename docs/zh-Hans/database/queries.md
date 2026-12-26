@@ -785,6 +785,8 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert_using(["id", "name"], source)` 按值接收来源查询，在目标连接执行 `INSERT ... SELECT`。空列清单表示按表的列顺序插入。目标列不能是通配符、表达式或 JSON 路径。原先传入可变借用来源的调用改用 `insert_using_mut`。`insert_using` 和 `upsert` 均借用目标构建器。
 
+Eloquent 来源查询会保留全局作用域和选择条件的绑定参数。来源与目标位于同一个 MySQL 实例时，目标连接用自己的凭据读取来源数据库。
+
 使用 `table("items as i")` 时，插入目标为物理表 `items`。`upsert` 更新表达式中的 `col("i.stock")` 引用已有行。SQLite、PostgreSQL、MySQL 和 MariaDB 的 `truncate()` 也作用于 `items`。SQL Server 的 `truncate()` 要求使用无别名的表名。
 
 在 MySQL 和 MariaDB 中，`insert_get_id` 将 `i64` 范围内的生成 ID 返回为 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。连接和事务均采用这一规则。
