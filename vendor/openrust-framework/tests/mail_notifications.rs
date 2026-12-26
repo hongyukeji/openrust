@@ -755,6 +755,27 @@ impl ServiceProvider for FixtureGuardProvider {
 
 struct FixtureMailTransport(PathBuf);
 
+struct FixtureMimeTransport(PathBuf);
+
+impl Transport for FixtureMimeTransport {
+    fn send<'a>(&'a self, email: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
+        Box::pin(async move {
+            let attachments: Vec<_> = email
+                .attachments()
+                .iter()
+                .map(|part| (part.file_name(), part.content_id(), part.url().is_some()))
+                .collect();
+            let mime = String::from_utf8(email.to_mime().await.unwrap()).unwrap();
+            std::fs::write(
+                &self.0,
+                json!({"attachments":attachments,"mime":mime}).to_string(),
+            )
+            .unwrap();
+            Ok(SentMessage::new("fixture-mime"))
+        })
+    }
+}
+
 fn record_mail(path: &Path, stage: &str, message: &Email) {
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -845,6 +866,15 @@ impl ServiceProvider for FixtureMailProvider {
                     .make::<openrust::mail::MailManager>()?
                     .extend("locale", |config| {
                         Ok(Arc::new(LocaleTransport(PathBuf::from(
+                            config["path"].as_str().unwrap(),
+                        ))))
+                    });
+            }
+            if configuration.has("mail.mailers.mime.path") {
+                container
+                    .make::<openrust::mail::MailManager>()?
+                    .extend("fixture-mime", |config| {
+                        Ok(Arc::new(FixtureMimeTransport(PathBuf::from(
                             config["path"].as_str().unwrap(),
                         ))))
                     });
@@ -1946,6 +1976,264 @@ async fn resend_keeps_content_ids_for_plain_text_and_queued_templates() {
         ]
     );
     server.abort();
+}
+
+#[tokio::test]
+async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback() {
+    use openrust::mail::{self, Message};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const EXPECTED: [(&str, Option<&str>, bool); 4] = [
+        ("same.txt", None, true),
+        ("same.png", Some("local-image"), false),
+        ("same.txt", None, false),
+        ("same.png", Some("remote-image"), true),
+    ];
+
+    fn assert_attachments(email: &Email) {
+        let parts: Vec<_> = email
+            .attachments()
+            .iter()
+            .map(|part| (part.file_name(), part.content_id(), part.url().is_some()))
+            .collect();
+        assert_eq!(parts, EXPECTED);
+    }
+
+    fn assert_mime(mime: &[u8]) {
+        let mime = std::str::from_utf8(mime).unwrap();
+        let mut position = 0;
+        for fragment in [
+            "multipart/mixed",
+            "multipart/alternative",
+            "multipart/related",
+            "Content-ID: <local-image>",
+            "Content-ID: <remote-image>",
+            "Content-Type: application/x-remote-report",
+            "Content-Type: application/x-local-report",
+        ] {
+            position += mime[position..]
+                .find(fragment)
+                .unwrap_or_else(|| panic!("{fragment} appears out of order in {mime}"))
+                + fragment.len();
+        }
+        assert_eq!(mime.matches("filename=\"same.txt\"").count(), 2, "{mime}");
+        assert_eq!(mime.matches("filename=\"same.png\"").count(), 2, "{mime}");
+    }
+
+    let root = fixture(None, None, None);
+    std::fs::write(root.0.join("local.png"), [0, 1, 2]).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let remote_report = format!("https://{address}/reports/remote.txt?key=fixture");
+    let remote_image = format!("https://{address}/reports/remote.png?key=fixture");
+    let posts = Arc::new(Mutex::new(Vec::new()));
+    let downloads = Arc::new(AtomicUsize::new(0));
+    let server = axum::Router::new()
+        .route(
+            "/{action}",
+            axum::routing::post({
+                let posts = posts.clone();
+                move |axum::extract::Path(action): axum::extract::Path<String>,
+                      axum::Json(payload): axum::Json<Json>| {
+                    let posts = posts.clone();
+                    async move {
+                        posts.lock().unwrap().push(payload);
+                        let status = if action == "reject" {
+                            http::StatusCode::SERVICE_UNAVAILABLE
+                        } else {
+                            http::StatusCode::OK
+                        };
+                        (status, axum::Json(json!({"id":"fixture-resend"})))
+                    }
+                }
+            }),
+        )
+        .route(
+            "/reports/{file}",
+            axum::routing::get({
+                let downloads = downloads.clone();
+                move |axum::extract::Path(file): axum::extract::Path<String>| {
+                    let downloads = downloads.clone();
+                    async move {
+                        downloads.fetch_add(1, Ordering::Relaxed);
+                        let mime = if file == "remote.png" {
+                            "image/png"
+                        } else {
+                            "application/x-remote-report"
+                        };
+                        ([(http::header::CONTENT_TYPE, mime)], [3_u8, 4, 5])
+                    }
+                }
+            }),
+        );
+    let server = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    let config_path = root.0.join("config.json");
+    let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    config["fixture"]["attachment_port"] = json!(address.port());
+    config["services"]["resend"]["key"] = json!("fixture-resend-key");
+    for name in ["emails", "reject"] {
+        config["mail"]["mailers"][name] = json!({
+            "transport":"resend", "endpoint":format!("http://{address}/{name}")
+        });
+    }
+    let mime_record = root.0.join("fallback-mime.json");
+    config["mail"]["mailers"]["mime"] = json!({"transport":"fixture-mime", "path":mime_record});
+    config["mail"]["mailers"]["failover"] = json!({
+        "transport":"failover", "mailers":["reject", "mime"]
+    });
+    std::fs::write(config_path, config.to_string()).unwrap();
+    let mut app = app(&root.0);
+    app.boot().await.unwrap();
+    let db = setup(&app).await;
+    let message = Message::new()
+        .subject("Mixed attachment order")
+        .text("Plain text")
+        .html("<img src='cid:local-image'><img src='cid:remote-image'>")
+        .attach(mail::Attachment::from_url(&remote_report).name("same.txt"))
+        .embed(
+            "local-image",
+            mail::Attachment::from_path("local.png").name("same.png"),
+        )
+        .attach(
+            mail::Attachment::from_bytes(b"local".as_slice(), "same.txt")
+                .content_type("application/x-local-report"),
+        )
+        .embed(
+            "remote-image",
+            mail::Attachment::from_url(&remote_image).name("same.png"),
+        );
+
+    let verify_downloads = downloads.clone();
+    let queued_db = db.clone();
+    app.call(
+        Callback::new(&[], move |_| {
+            let message = message.clone();
+            let downloads = verify_downloads.clone();
+            let db = queued_db.clone();
+            async move {
+                let preview = mail::render(message.clone()).unwrap();
+                assert!(preview.recipients().is_empty());
+                assert_attachments(&preview);
+                assert_eq!(downloads.load(Ordering::Relaxed), 0);
+                assert_mime(&preview.to_mime().await.unwrap());
+
+                let message = message.to("recipient@example.test");
+                mail::mailer("emails")
+                    .queue(message.clone())
+                    .on_queue("ordered-mail")
+                    .await
+                    .unwrap();
+                let Value::Text(payload) = db.table("jobs").value_untyped("payload").await.unwrap()
+                else {
+                    panic!("expected the encrypted queue payload");
+                };
+                let serialized: Payload = serde_json::from_str(&payload).unwrap();
+                assert!(!payload.contains("local.png") && !payload.contains("key=fixture"));
+                let decrypted =
+                    Email::decrypt(serialized.data()["email"].as_str().unwrap()).unwrap();
+                assert_attachments(&decrypted);
+                assert_eq!(downloads.load(Ordering::Relaxed), 2);
+                assert_mime(&decrypted.to_mime().await.unwrap());
+
+                let sent = Mail::mailer(Some("failover"))
+                    .unwrap()
+                    .send_now(&message)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(sent.id(), Some("fixture-mime"));
+                assert_eq!(downloads.load(Ordering::Relaxed), 6);
+                Ok(())
+            }
+        }),
+        Default::default(),
+    )
+    .await
+    .unwrap();
+    let captured: Json = serde_json::from_slice(&std::fs::read(mime_record).unwrap()).unwrap();
+    assert_eq!(captured["attachments"], json!(EXPECTED));
+    assert_mime(captured["mime"].as_str().unwrap().as_bytes());
+    artisan(
+        &root.0,
+        &["queue:work", "database", "--queue=ordered-mail", "--once"],
+    )
+    .await;
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(downloads.load(Ordering::Relaxed), 6);
+    let posts = posts.lock().unwrap();
+    assert_eq!(posts.len(), 2);
+    for payload in posts.iter() {
+        assert_eq!(
+            payload["attachments"],
+            json!([
+                {"filename":"same.txt", "content_type":"text/plain", "path":remote_report},
+                {"filename":"same.png", "content_type":"image/png", "content":"AAEC", "content_id":"local-image"},
+                {"filename":"same.txt", "content_type":"application/x-local-report", "content":"bG9jYWw="},
+                {"filename":"same.png", "content_type":"image/png", "path":remote_image, "content_id":"remote-image"},
+            ])
+        );
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn mail_preview_without_recipients_exports_headers_and_keeps_bcc_private() {
+    use openrust::mail::{self, Message};
+
+    let root = fixture(None, None, None);
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    application
+        .call(
+            Callback::new(&[], |_| async {
+                let message = Message::new()
+                    .from("sender@example.test")
+                    .subject("Preview without recipients")
+                    .reply_to(["first@example.test", "second@example.test"])
+                    .header("X-Preview", "fixture");
+                let preview = mail::render(message.clone()).unwrap();
+                assert!(preview.formatted().is_empty());
+                assert!(preview.html().is_none() && preview.text().is_none());
+                let mime = String::from_utf8(preview.to_mime().await.unwrap()).unwrap();
+                let (headers, body) = mime.split_once("\r\n\r\n").unwrap();
+                for header in [
+                    "Subject: Preview without recipients",
+                    "From: sender@example.test",
+                    "Reply-To: first@example.test, second@example.test",
+                    "X-Preview: fixture",
+                    "MIME-Version: 1.0",
+                    "Content-Type: text/plain; charset=utf-8",
+                ] {
+                    assert!(
+                        headers
+                            .lines()
+                            .any(|line| line.eq_ignore_ascii_case(header)),
+                        "{mime}"
+                    );
+                }
+                assert!(body.trim().is_empty() && !headers.contains("\r\nTo:"));
+
+                let mailer = Mail::mailer(Some("array")).unwrap();
+                let message = message.text("Message for a blind recipient");
+                let error = mailer.send_now(&message).await.err().unwrap();
+                assert!(error.to_string().contains("邮件至少需要一个收件人"));
+                let delivered = mailer
+                    .send_now(&message.bcc("hidden@example.test"))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert!(delivered.message.has_bcc("hidden@example.test"));
+                assert_eq!(delivered.message.recipients(), ["hidden@example.test"]);
+                let mime = String::from_utf8(delivered.message.to_mime().await.unwrap()).unwrap();
+                assert!(!mime.contains("hidden@example.test") && !mime.contains("\r\nBcc:"));
+                assert!(mime.contains("Reply-To: first@example.test, second@example.test"));
+                Ok(())
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

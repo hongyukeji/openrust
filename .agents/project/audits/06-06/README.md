@@ -84,17 +84,21 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 对照 7837d40d8 queue/src/queue/delivery.rs 和 client/src/http/client/error.rs。邮件任务与 mail 通知默认三次尝试，退避 10、60 秒。邮件 HTTP API 和 URL 附件响应的 4xx（408/409/429 除外）及附件总量超限由 Refused 经错误链传递至 JobContext::fail_without_retry。尚需真实 Worker 验收，其他渠道另核。
 
-## LR-04 混合附件次序（待验）
+## LR-04 混合附件次序 {#mail-mixed-attachment-order}
 
-对照 7837d40d8 notifications/src/mail/resend.rs:172、email.rs:211。Message 来源读取时记录分组位置，Email::attachments 与 Resend 按声明顺序遍历；MIME 下载从有序列表开始，再区分内嵌和普通附件。待实际 Worker、HTTP 与自定义传输验收。
+2026-12-26 从 `1a0b68280` 接续。固定 Laravel Rust 的 `Email::attachments()` 与 Resend 按声明顺序遍历，MIME 按正文和附件类型分组，同时保留组内顺序。用交错的 URL、路径、内存数据和两组同名文件为这套契约建立回归。[固定 Email](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L202-L256) · [固定 Resend](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/resend.rs#L170-L186)
 
-## LR-04 统一附件入口（待验）
+回环 Resend 验证了完整数组顺序、Content-ID 以及 URL `path` 和本地 `content` 的互斥。独立 Artisan SQLite Worker 消费加密队列任务，解密和传给 Resend 时都没有请求附件 URL。503 故障切换通过旧 `Mail::mailer` 门面和自定义传输实际导出完整 MIME，核对内嵌组、普通附件组及同名文件的保留。真实 Resend 收信及 SMTP 切换沿用后续条目。
 
-对照 7837d40d8 notifications/src/mail/message.rs:204、218、470。mail::Attachment 改为统一来源类型，from_url 直接返回附件，旧 mail::mailables::Attachment::from_url 继续返回 Result。Message::attach、embed 和 Email::attachments 使用统一类型，保留内嵌 ID 到 Worker 和 Resend。仍需实测混合来源顺序、重复 ID 及应用消费者。
+## LR-04 统一附件入口
 
-## LR-04 无收件人 MIME（待验）
+`mail::Attachment` 接收路径、URL、上传和内存数据。`Message::attach`、`Message::embed` 和 `Email::attachments` 使用统一类型。旧 `mail::mailables::Attachment::from_url` 仍返回 `Result`，回归覆盖非法 URL。浏览器预览读取引用的路径与 URL 图片并拒绝重复 Content-ID。[异步预览](#deferred-inline-preview)
 
-固定框架 7837d40d8 notifications/src/mail/email.rs:211 允许无收件人导出。Email::to_mime 读取延迟来源，预览走 lettre Headers 和 SinglePart/MultiPart 编码，未创建投递信封。Email::compose 仍要求有投递信封；待实际消费者覆盖二者及密送邮件。
+## LR-04 无收件人 MIME
+
+`mail::render` 预览附带混合附件且无收件人的邮件，`Email::to_mime` 导出分组后的完整内容。空正文用例核对已编码的发件人、主题、两个 Reply-To、自定义头和空文本。真实数组邮件器拒绝无收件人的发送，允许仅密送收件人的信封，MIME 不泄露密送地址。
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test mail_notifications`，报告 39 项通过、3 项标记忽略。新增两项均实际运行。框架库和测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式和三语正文检查通过。
 
 ## LR-04 远程附件与 MIME（待验）
 

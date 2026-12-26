@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-04 已固定混合附件顺序及无收件人预览契约。回环 Resend、独立 SQLite Artisan Worker 和自定义故障切换传输通过，覆盖同名附件、延迟读取、密送信封和多 Reply-To。 [邮件附件与 MIME](audits/06-06/README.md#mail-mixed-attachment-order)
+
 2026-12-26 本地临时签名链接的 `mount` 和 `serve` 路径共用磁盘归属校验。Windows x64 的 24 项 URL 与存储回归通过，覆盖并发解析、旧句柄、延迟等待及真实 HTTP PUT／GET。 [磁盘归属验收](audits/03-01/README.md#storage-signed-disk-owner)
 
 2026-12-26 Pennant 修复失效特性值时保留并发写入的有效值。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 已通过单项、批量和条件写回竞争用例。 [Pennant 冲突值修复](audits/02-04/README.md#pennant-concurrent-value-repair)
