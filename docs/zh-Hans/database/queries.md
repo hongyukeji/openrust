@@ -1044,7 +1044,7 @@ pub async fn next_unlocked(
 
 ## 执行回调与 SQL 展开
 
-`before_query` 返回修改后的 Builder，成功应用后清空，读取与写入都调用。失败保留回调，允许下次重试。`after_query` 接收并返回 `Vec<Row>`，空集合表示空结果。`to_raw_sql` 复用驱动的绑定展开，仅用于调试；执行仍使用参数绑定。`to_sql` / `to_raw_sql` 会应用执行前回调，因此需要 `&mut self`；嵌入子查询也需要 `&mut Builder`，防止重复执行回调。旧调用端需声明 `let mut query` 并传入 `&mut query`。
+`before_query` 返回修改后的 Builder。执行回调的构建器在成功后清除回调，失败时保留供重试。`after_query` 接收并返回 `Vec<Row>`，空集合表示空结果。`to_sql` 在构建器副本上执行查询回调。`to_raw_sql` 借用 `&mut self` 执行回调并展开绑定供调试。嵌入子查询时传入 `&mut Builder`，让子查询消耗待执行的回调。
 
 ```rust
 let mut query = connection.table("users")

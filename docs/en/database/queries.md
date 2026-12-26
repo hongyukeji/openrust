@@ -1044,7 +1044,7 @@ pub async fn next_unlocked(
 
 ## Execution callbacks and raw SQL
 
-`before_query` returns the modified builder and clears callbacks after successful application, for reads and writes. Failures retain callbacks for retry. `after_query` receives and returns `Vec<Row>`; an empty vector means an empty result. `to_raw_sql` reuses driver binding interpolation for debugging only; execution remains parameterized. Because `to_sql` and `to_raw_sql` apply callbacks, they require `&mut self`. Embedded subqueries also require `&mut Builder` to consume callbacks once. Update consumers to declare `let mut query` and pass `&mut query`.
+`before_query` returns the modified builder. The builder that runs a callback clears it on success and retains it for retry on failure. `after_query` receives and returns `Vec<Row>`. An empty vector means an empty result. `to_sql` applies query callbacks to a copy. `to_raw_sql` uses `&mut self` to apply callbacks and interpolate bindings for debugging. Pass `&mut Builder` when embedding a subquery so it can consume its pending callbacks.
 
 ```rust
 let mut query = connection.table("users")
