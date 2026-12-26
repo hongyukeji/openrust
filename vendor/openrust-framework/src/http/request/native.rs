@@ -207,6 +207,27 @@ impl Request {
         self.limit_native_body(NativeRequest::from_parts(self.parts.clone(), body))
     }
 
+    pub(in crate::http) fn for_transport_handler(
+        &mut self,
+    ) -> Result<NativeRequest<Body>, HttpError> {
+        if self.declared_body_exceeds_limit() {
+            return Err(HttpError::PayloadTooLarge);
+        }
+        match &self.raw_input {
+            RawBody::Failed(error) => return Err(error.clone().into()),
+            RawBody::StreamedMultipart(_) => return Err(HttpError::PayloadTooLarge),
+            RawBody::Ready(_) | RawBody::Multipart(_) | RawBody::Unread => {}
+        }
+        let mut transport = self.for_tower_layer();
+        if matches!(&self.raw_input, RawBody::Unread) {
+            self.raw_input = RawBody::Failed(InputFailure::Invalid);
+        }
+        if let Some(secrets) = self.validation_secrets.get() {
+            transport.extensions_mut().insert(secrets.snapshot());
+        }
+        Ok(transport)
+    }
+
     fn limit_native_body(&self, mut request: NativeRequest<Body>) -> NativeRequest<Body> {
         use http_body::Body as _;
 

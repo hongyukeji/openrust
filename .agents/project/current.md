@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 原生路由可直接接收 Axum `Request` 与 `Body`。真实 TCP 验证上传过程中读取首帧、实际路由参数、中间件已缓存正文与 413。 [原生传输正文抽取](audits/00-02/lr-02-routing.md#direct-axum-transport-stream)
+
 2026-12-27 原生处理器可直接用 `Bytes` 和 `String` 读取有界正文。真实 TCP 验证二进制边界、文本空白、无效 UTF-8 的 400 及超限的 413。 [原始正文抽取](audits/00-02/lr-02-routing.md#direct-axum-raw-body)
 
 2026-12-27 原生处理器可直接接收必需或可选的 Axum `MatchedPath`。真实 TCP 核对外层匹配、普通回退转发及缺失匹配时的 Axum 响应。 [直接匹配路径抽取](audits/00-02/lr-02-routing.md#direct-axum-matched-path)

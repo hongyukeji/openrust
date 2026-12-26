@@ -269,6 +269,119 @@ async fn direct_axum_raw_body_parameters_enforce_the_application_limit() {
     assert!(server.await.unwrap_err().is_cancelled());
 }
 
+#[tokio::test]
+async fn direct_axum_transport_delivers_frames_before_upload_finishes() {
+    use std::sync::Arc;
+
+    use axum::response::IntoResponse as _;
+    use futures_util::{StreamExt as _, TryStreamExt as _};
+    use tokio::sync::Notify;
+
+    #[debug_handler]
+    async fn transport(
+        Extension(ready): Extension<Arc<Notify>>,
+        request: axum::extract::Request,
+    ) -> Json<Value> {
+        let (mut parts, body) = request.into_parts();
+        let Path(file) = Path::<String>::from_request_parts(&mut parts, &())
+            .await
+            .unwrap();
+        let mut stream = body.into_data_stream();
+        let mut data = stream.next().await.unwrap().unwrap().to_vec();
+        ready.notify_one();
+        while let Some(chunk) = stream.try_next().await.unwrap() {
+            data.extend_from_slice(&chunk);
+        }
+        Json(json!({
+            "file": file,
+            "method": parts.method.as_str(),
+            "query": parts.uri.query(),
+            "trace": parts.headers["x-trace"].to_str().unwrap(),
+            "data": std::str::from_utf8(&data).unwrap(),
+        }))
+    }
+
+    #[debug_handler]
+    async fn body(body: Body) -> axum::response::Response {
+        axum::body::Bytes::from_request(http::Request::new(body), &())
+            .await
+            .into_response()
+    }
+
+    #[middleware]
+    async fn buffer(mut request: Request, next: Next) -> openrust::Result<Response> {
+        request.body_bytes().await?;
+        Ok(next.run(request).await)
+    }
+
+    let fixture = TestApp::create(|builder| builder).unwrap();
+    let ready = Arc::new(Notify::new());
+    let app = Application::configure_at(fixture.root().to_owned())
+        .with_config(|_, _| {
+            Ok([("app".into(), json!({"locale":"en", "request_body_limit":4}))].into())
+        })
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router
+                .post("/transport/{file}", transport)
+                .streaming_body(8);
+            router.post("/body", body);
+            router.post("/buffered", body).middleware(buffer);
+            Ok(())
+        }))
+        .create()
+        .into_router()
+        .layer(Extension(ready.clone()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap();
+
+    let upload = async_stream::stream! {
+        yield Ok::<_, std::io::Error>("ab");
+        ready.notified().await;
+        yield Ok("cdef");
+    };
+    let response = client
+        .post(format!("http://{address}/api/transport/a%2Fb?raw=1"))
+        .header("x-trace", "provided")
+        .body(reqwest::Body::wrap_stream(upload))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.json::<Value>().await.unwrap(),
+        json!({"file":"a/b", "method":"POST", "query":"raw=1", "trace":"provided", "data":"abcdef"})
+    );
+
+    for path in ["body", "buffered"] {
+        let response = client
+            .post(format!("http://{address}/api/{path}"))
+            .body("abcd")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.bytes().await.unwrap(), "abcd");
+    }
+
+    let post_body = || client.post(format!("http://{address}/api/body"));
+    let oversized = futures_util::stream::iter([Ok::<_, std::io::Error>("ab"), Ok("cde")]);
+    for request in [
+        post_body().body("abcde"),
+        post_body().body(reqwest::Body::wrap_stream(oversized)),
+    ] {
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
 struct Client(String);
 
 impl FromRequestParts<()> for Client {

@@ -401,6 +401,8 @@ fn register_messages(router: &mut Router) {
 
 读取原始正文时，将 `axum::body::Bytes` 或 `String` 放在处理器的最后一个参数位置。两种抽取都受应用请求正文限额约束。使用 `String` 时，无效 UTF-8 返回 Axum 的 400 拒绝响应。
 
+要逐帧读取正文，请将 `axum::body::Body` 或 `axum::extract::Request` 放在最后一个参数位置。原生请求包含实际处理方法、当前 URI、请求头、扩展和已匹配的路径参数。尚未读取的正文以流交给处理器，并执行实际生效的请求或路由限额。中间件已经缓冲的正文从请求缓存交付。
+
 ```rust
 use axum::{Form, extract::Query};
 

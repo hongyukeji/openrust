@@ -245,6 +245,21 @@ impl FromRequest for String {
     }
 }
 
+impl FromRequest for axum::extract::Request {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        let mut transport = request.for_transport_handler()?;
+        super::axum_path::install(transport.extensions_mut()).await?;
+        axum::extract::DefaultBodyLimit::disable().apply(&mut transport);
+        Ok(transport)
+    }
+}
+
+impl FromRequest for Body {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        Ok(request.for_transport_handler()?.into_body())
+    }
+}
+
 fn axum_rejection(rejection: impl axum::response::IntoResponse) -> HttpError {
     HttpResponseException::from_extractor(rejection.into_response().into()).into()
 }
