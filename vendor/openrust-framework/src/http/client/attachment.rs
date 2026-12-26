@@ -87,35 +87,11 @@ impl Attachment {
         self
     }
 
-    pub(super) async fn snapshot(
-        &self,
-        name: String,
+    pub(super) async fn outgoing_part(
+        self,
         base: &Path,
-    ) -> Result<super::SentFile, Error> {
-        let contents = match &self.source {
-            Source::Data(bytes) => bytes.clone(),
-            Source::Path(path) => {
-                let path = base.join(path);
-                check_file(&path).await?;
-                tokio::fs::read(path)
-                    .await
-                    .map_err(Error::Attachment)?
-                    .into()
-            }
-        };
-        Ok(super::SentFile {
-            name,
-            file_name: self.file_name.clone(),
-            content_type: self.mime.clone().unwrap_or_else(|| {
-                mime_guess::from_path(&self.file_name)
-                    .first_or_octet_stream()
-                    .to_string()
-            }),
-            contents,
-        })
-    }
-
-    pub(super) async fn outgoing_part(self, base: &Path) -> Result<Part, Error> {
+        record_as: Option<String>,
+    ) -> Result<(Part, Option<super::SentFile>), Error> {
         if self.file_name.chars().any(char::is_control) {
             return Err(Error::InvalidRequest);
         }
@@ -124,39 +100,35 @@ impl Attachment {
                 .first_or_octet_stream()
                 .to_string()
         });
-        let (body, length) = match self.source {
-            Source::Data(bytes) => {
-                let length = bytes.len() as u64;
-                (reqwest::Body::from(bytes), length)
+        let (body, length, recorded) = match (self.source, record_as) {
+            (Source::Path(path), None) => {
+                let (body, length) = file_body(&base.join(path)).await?;
+                (body, length, None)
             }
-            Source::Path(path) => file_body(&base.join(path)).await?,
+            (source, record_as) => {
+                let contents = source.read(base).await?;
+                let length = contents.len() as u64;
+                let recorded = record_as.map(|name| super::SentFile {
+                    name,
+                    file_name: self.file_name.clone(),
+                    content_type: mime.clone(),
+                    contents: contents.clone(),
+                });
+                (reqwest::Body::from(contents), length, recorded)
+            }
         };
-        Part::stream_with_length(body, length)
+        let part = Part::stream_with_length(body, length)
             .file_name(self.file_name)
             .mime_str(&mime)
-            .map_err(|_| Error::InvalidRequest)
+            .map_err(|_| Error::InvalidRequest)?;
+        Ok((part, recorded))
     }
 
     pub(crate) async fn buffered_part(self, base_path: &Path) -> Result<Part, Error> {
         if self.file_name.chars().any(char::is_control) {
             return Err(Error::InvalidRequest);
         }
-        let contents = match self.source {
-            Source::Data(bytes) => bytes,
-            Source::Path(path) => {
-                let path = base_path.join(path);
-                let metadata = tokio::fs::metadata(&path)
-                    .await
-                    .map_err(Error::Attachment)?;
-                if !metadata.is_file() {
-                    return Err(Error::Attachment(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "HTTP 附件必须是常规文件",
-                    )));
-                }
-                Bytes::from(tokio::fs::read(path).await.map_err(Error::Attachment)?)
-            }
-        };
+        let contents = self.source.read(base_path).await?;
         let mime = self.mime.as_deref().map_or_else(
             || {
                 mime_guess::from_path(&self.file_name)
@@ -172,6 +144,23 @@ impl Attachment {
             .mime_str(&mime)
             .map_err(|_| Error::InvalidRequest)
     }
+}
+
+impl Source {
+    async fn read(self, base: &Path) -> Result<Bytes, Error> {
+        match self {
+            Self::Data(bytes) => Ok(bytes),
+            Self::Path(path) => read_file(&base.join(path)).await,
+        }
+    }
+}
+
+pub(super) async fn read_file(path: &Path) -> Result<Bytes, Error> {
+    check_file(path).await?;
+    Ok(tokio::fs::read(path)
+        .await
+        .map_err(Error::Attachment)?
+        .into())
 }
 
 async fn check_file(path: &Path) -> Result<(), Error> {

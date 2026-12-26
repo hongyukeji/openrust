@@ -419,21 +419,20 @@ impl PendingRequest {
             headers.remove(header::CONTENT_TYPE);
             builder = builder.with_headers(headers);
             let base = crate::support::facades::App::base_path("").map_err(Error::Unavailable)?;
-            if recording {
-                let mut files = Vec::new();
-                for (name, attachment) in &self.attachments {
-                    files.push(attachment.snapshot(name.clone(), &base).await?);
-                }
-                builder.sent_body = Some(super::request::SentBody::Multipart {
-                    fields: self.fields.clone().unwrap_or_default(),
-                    files,
-                });
-            }
-            for (name, value) in self.fields.unwrap_or_default() {
+            let fields = self.fields.unwrap_or_default();
+            let recorded_fields = recording.then(|| fields.clone());
+            for (name, value) in fields {
                 builder = builder.attach(name, super::Part::text(value));
             }
+            let mut files = Vec::new();
             for (name, attachment) in self.attachments {
-                builder = builder.attach(name, attachment.outgoing_part(&base).await?);
+                let record_as = recording.then(|| name.clone());
+                let (part, recorded) = attachment.outgoing_part(&base, record_as).await?;
+                builder = builder.attach(name, part);
+                files.extend(recorded);
+            }
+            if let Some(fields) = recorded_fields {
+                builder.sent_body = Some(super::request::SentBody::Multipart { fields, files });
             }
         } else {
             let content_type = if self.fields.is_some() {
@@ -450,17 +449,16 @@ impl PendingRequest {
                 let base =
                     crate::support::facades::App::base_path("").map_err(Error::Unavailable)?;
                 let path = base.join(file);
-                let (file_body, length) = super::attachment::file_body(&path).await?;
+                let (file_body, length) = if recording {
+                    let contents = super::attachment::read_file(&path).await?;
+                    let length = contents.len() as u64;
+                    builder.sent_body = Some(super::request::SentBody::Bytes(contents.clone()));
+                    (reqwest::Body::from(contents), length)
+                } else {
+                    super::attachment::file_body(&path).await?
+                };
                 if !headers.contains_key(header::TRANSFER_ENCODING) {
                     headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
-                }
-                if recording {
-                    builder.sent_body = Some(super::request::SentBody::Bytes(
-                        tokio::fs::read(path)
-                            .await
-                            .map_err(Error::Attachment)?
-                            .into(),
-                    ));
                 }
                 body = Some(file_body);
             }

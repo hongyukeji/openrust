@@ -1130,6 +1130,81 @@ async fn native_upload_replays_files_and_reuses_the_configured_transport() {
 }
 
 #[tokio::test]
+async fn native_recorded_raw_upload_replays_the_recorded_bytes() {
+    assert_native_recorded_upload_replays_the_recorded_bytes(false).await;
+}
+
+#[tokio::test]
+async fn native_recorded_multipart_upload_replays_the_recorded_bytes() {
+    assert_native_recorded_upload_replays_the_recorded_bytes(true).await;
+}
+
+async fn assert_native_recorded_upload_replays_the_recorded_bytes(multipart: bool) {
+    use openrust::{foundation::Application, http::client};
+
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("report.txt");
+    std::fs::write(&path, "first copy").unwrap();
+    let (origin, task) = serve(Router::new().route(
+        "/upload",
+        any(move |headers: HeaderMap, body: String| {
+            let path = path.clone();
+            async move {
+                if !multipart {
+                    assert_eq!(headers[header::CONTENT_LENGTH], "10");
+                }
+                let status = if tokio::fs::read_to_string(&path).await.unwrap() == "first copy" {
+                    tokio::fs::write(&path, "other copy").await.unwrap();
+                    StatusCode::SERVICE_UNAVAILABLE
+                } else {
+                    StatusCode::OK
+                };
+                (status, body)
+            }
+        }),
+    ))
+    .await;
+    let url = format!("{origin}/upload");
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        let fake = client::fake()
+            .prevent_stray_requests()
+            .allow_stray_requests([url.clone()]);
+        let pending = client::post(&url).retry(2, Duration::ZERO);
+        let pending = if multipart {
+            pending
+                .form([("title", "quarterly")])
+                .attach("report", client::Attachment::from_path("report.txt"))
+        } else {
+            pending.body_file("report.txt", "text/plain")
+        };
+        assert_eq!(pending.await.unwrap().status(), StatusCode::OK);
+        let recorded = fake.recorded();
+        assert_eq!(recorded.len(), 2);
+        assert_eq!(recorded[0].1.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(recorded[1].1.status(), StatusCode::OK);
+        for (request, echo) in &recorded {
+            let body = echo.body().unwrap();
+            if multipart {
+                assert!(request.has_file("report", "report.txt"));
+                assert_eq!(request.data()["title"], "quarterly");
+                assert_eq!(request.files()[0].contents(), b"first copy");
+                let text = std::str::from_utf8(&body).unwrap();
+                assert!(text.contains("filename=\"report.txt\""));
+                assert!(text.contains("quarterly"));
+                assert!(text.contains("first copy"), "{text}");
+            } else {
+                assert_eq!(request.body(), b"first copy");
+                assert_eq!(body.as_ref(), request.body());
+            }
+        }
+        assert_eq!(recorded[0].1.body().unwrap(), recorded[1].1.body().unwrap());
+    })
+    .await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn native_client_reuses_base_settings_and_sends_the_inspected_request() {
     use openrust::{foundation::Application, http::client};
     let (origin, task) = serve(Router::new().route(

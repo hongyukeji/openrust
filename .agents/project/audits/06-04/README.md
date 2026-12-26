@@ -1,5 +1,11 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## LR-04 文件上传的模拟录制与网络重放 {#native-recorded-upload-replay}
+
+2026-12-27 从 `026c698c7` 接续。原生 `body_file` 与 multipart 启用测试模拟时分别读取录制正文与网络正文。回环 HTTP 在第一次接收后改写夹具并返回 503，旧版两种上传的第二次线上正文均与录制结果不同。固定 Laravel Rust 在每次尝试时生成录制快照，并为放行的请求构造网络正文。本仓按一次调用固定录制的文件字节，允许访问网络的每次尝试均复用这份字节。常规文件上传采用串流，重试从同一文件句柄的起点读取。 [固定 Laravel Rust 文件处理](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs) · [固定 Laravel Rust 发送流程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client`。46 项通过，追踪夹具由父测试在独立进程内运行。两项新增回归逐次核对 503／200 状态、录制内容和真实服务器回显，覆盖原始正文固定长度、multipart 表单字段、附件名及完整正文重放。`testing_request_attachments` 另通过 2 项，覆盖 TestApp 上传和准备错误。框架库与 `http_client` 严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/http-recorded-upload-{baseline,final,inbound}.log`。
+
 ## HTTP 重试条件遵循剩余尝试次数 {#http-retry-condition-budget}
 
 2026-12-26 从 `182e0a46d` 接续。固定 Laravel Rust 先确认错误可重试且仍有尝试次数，再调用重试条件。OpenRust 底层 `RequestBuilder` 配置 `retry_when` 后，即使没有重试次数也会运行回调。现在在调用条件前检查剩余次数，最后一次失败保留实际响应。 [固定 Laravel Rust 重试条件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs#L81-L100)
