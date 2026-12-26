@@ -1,6 +1,6 @@
 # 测试入门
 
-`try_create()` 会预检显式环境配置和 `refresh_database()`。配置加载失败返回 `StartupError::Env`，在非 `testing` 环境刷新数据库返回 `StartupError::RefreshDatabase`。`create()` 将检查推迟到 `boot()`。
+`try_create()` 在启动前预检显式环境配置和 `refresh_database()`。无效的显式环境配置可能返回 `StartupError::Env`。为启动回调加载配置失败时返回 `StartupError::ConfigurationFailed`。在非 `testing` 环境刷新数据库返回 `StartupError::RefreshDatabase`。`create()` 执行相同检查，构造失败时会 panic。继承进程环境且无需提前加载配置时，应用在 `boot()` 加载配置，允许 Artisan 选择环境。
 
 应用在服务提供者和 `booted` 回调执行后检查搜索、队列和工作流的最终配置。回调中的配置修改会用于启动校验。缺少驱动时分别返回 `StartupError::Search`、`StartupError::Queue` 或 `StartupError::Workflow`。搜索配置使用对象。配置中的引擎名必须是非空字符串，前缀为字符串，队列开关为布尔值。启动时使用与任务派发相同的时长解析规则检查 `search.debounce_for` 和 `search.max_wait`。
 

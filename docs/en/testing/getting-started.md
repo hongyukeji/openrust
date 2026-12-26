@@ -1,6 +1,6 @@
 # Getting Started With Testing
 
-`try_create()` checks explicit environment settings and `refresh_database()` before boot. Invalid configuration returns `StartupError::Env`; refreshing outside `testing` returns `StartupError::RefreshDatabase`. `create()` defers these checks to `boot()`.
+`try_create()` checks explicit environment settings and `refresh_database()` before boot. Invalid explicit settings can return `StartupError::Env`. A configuration load failure while preparing startup callbacks returns `StartupError::ConfigurationFailed`. Refreshing outside `testing` returns `StartupError::RefreshDatabase`. `create()` runs the same checks and panics if construction fails. When configuration is inherited and no early load is required, `boot()` loads it so Artisan can select an environment.
 
 The application checks the final search, queue and workflow settings after providers and `booted` callbacks have run. A change made in a callback takes effect for startup validation. Missing drivers return `StartupError::Search`, `StartupError::Queue` or `StartupError::Workflow`. Supply search settings as an object. When set, the engine name must be nonempty, the prefix must be a string and the queue flag must be a boolean. Startup also checks `search.debounce_for` and `search.max_wait` using the same duration parser as job dispatch.
 
