@@ -5192,15 +5192,19 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                     yield models;
                 }
             } else {
-                query = query.order_for_pagination(M::metadata().primary_key);
-                let mut pages = query.chunk_pages_with(count, lazy_offset, move |rows| {
-                    let hydrate = hydrate_batch(rows);
-                    async move {
-                        let models = hydrate.await?;
-                        let length = models.len();
-                        Ok((models, length))
-                    }
-                });
+                let mut pages = query.chunk_pages_with(
+                    count,
+                    lazy_offset,
+                    Some(M::metadata().primary_key),
+                    move |rows| {
+                        let hydrate = hydrate_batch(rows);
+                        async move {
+                            let models = hydrate.await?;
+                            let length = models.len();
+                            Ok((models, length))
+                        }
+                    },
+                );
                 while let Some(models) = pages.try_next().await? {
                     yield models;
                 }

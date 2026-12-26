@@ -103,6 +103,9 @@ async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
             .filter(col("p.score").eq(10))
             .lazy_by_id(1, "a.id")
     }
+    fn ordered_window(query: Builder<'_>) -> Builder<'_> {
+        query.before_query(|query| Ok(query.order_by_column("id", "desc").offset(1).limit(2)))
+    }
     let ids = paged_authors(authors())
         .map_ok(|author| author.0)
         .try_collect::<Vec<_>>()
@@ -118,10 +121,23 @@ async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
     for id in 1..=4 {
         assert_eq!(pages.try_next().await.unwrap().unwrap().0, id);
     }
+    let visible = ordered_window(tx.table("join_authors"))
+        .lazy(1)
+        .map(|row| row?.try_get::<i64>("id"))
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(visible, [3, 2]);
+    let mut offset_pages = ordered_window(tx.table("join_authors").select(["id"])).chunk::<i64>(1);
+    assert_eq!(offset_pages.try_next().await.unwrap(), Some(vec![3]));
     tx.roll_back(None).await.unwrap();
     let error = pages.try_next().await.unwrap_err();
     assert!(matches!(
         error.original(),
+        DatabaseError::TransactionClosed | DatabaseError::TransactionInterrupted
+    ));
+    assert!(matches!(
+        offset_pages.try_next().await.unwrap_err().original(),
         DatabaseError::TransactionClosed | DatabaseError::TransactionInterrupted
     ));
     assert!(

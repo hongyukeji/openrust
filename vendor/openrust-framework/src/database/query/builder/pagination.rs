@@ -12,7 +12,7 @@ use crate::{
 };
 
 use super::{
-    Builder, Column, ColumnOperation, ComputedColumn, Conditions, OrderClause, SourceKind,
+    Builder, Column, ColumnOperation, ComputedColumn, Conditions, Order, OrderClause, SourceKind,
     chunks::{named_projection, projection_matches},
     pluck_alias,
 };
@@ -231,7 +231,7 @@ impl<'connection> Builder<'connection> {
     ) -> DatabaseResult<Vec<Row>> {
         if let Some(key) = model_key {
             self.prepare_execution()?;
-            self = self.order_for_pagination(key);
+            self.add_default_page_order(key);
         }
         self.get_rows().await
     }
@@ -398,7 +398,7 @@ impl<'connection> Builder<'connection> {
         }
         self = self.select_page_columns(columns);
         let hidden_order_columns = if let Some(key) = model_key {
-            self = self.order_for_pagination(key);
+            self.add_default_page_order(key);
             self.project_joined_cursor_orders()
         } else {
             Vec::new()
@@ -526,12 +526,11 @@ impl<'connection> Builder<'connection> {
         aliases
     }
 
-    pub(in crate::database) fn order_for_pagination(self, column: &str) -> Self {
+    pub(super) fn add_default_page_order(&mut self, column: &str) {
         if self.orders.is_empty() && self.union_orders.is_empty() {
             let qualified = self.qualify_source_column(column);
-            self.order_by_column(&qualified, "asc")
-        } else {
-            self
+            self.active_orders()
+                .push(Order::column(qualified.into(), "asc", false).0);
         }
     }
 

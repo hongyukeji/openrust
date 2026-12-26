@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 偏移分块采用查询回调后的排序、偏移量及总行数限制。SQLite、MySQL 和 PostgreSQL 验证普通查询、模型懒加载及事务回滚后读取失效。 [偏移分块回归](audits/02-04/README.md#offset-chunk-callback-window)
+
 2026-12-26 LR-03 Eloquent 编号和简易分页在查询回调后选择排序。三库验证链式和 `PageOptions` 入口按降序读取第二页，编号分页返回正确总数。 [模型偏移分页回归](audits/02-04/README.md#model-offset-order-fallback)
 
 2026-12-26 LR-03 Eloquent 游标在查询回调后选择主键兜底排序。SQLite、MySQL 和 PostgreSQL 验证回调声明降序、链式入口与显式游标参数接续。 [模型游标回归](audits/02-04/README.md#model-cursor-order-fallback)

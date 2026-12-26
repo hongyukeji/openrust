@@ -133,6 +133,8 @@ On table and model queries, the typed streams report database and decoding error
 
 Use `chunk_with(count, callback)`, `chunk_by_id_with(count, callback, column, alias)`, or `chunk_by_id_desc` for async callbacks. The page number starts at 1, and `Ok(false)` stops processing. `each` and `each_by_id` visit individual rows. `lazy`, `lazy_by_id_column`, and `lazy_by_id_desc` stream ordinary rows or hydrated models. `chunk_map` maps rows asynchronously into one collection.
 
+Offset batches use the ordering, offset, and total limit after `before_query` callbacks. The model implementations of `chunk_with` and `lazy` use the primary key when the query still has no order.
+
 ## Select Statements
 
 `select` sets the projection and `add_select` extends it. Columns accept an `as` alias. Use `distinct()` to remove duplicate rows. The dialect quotes identifiers and applies the connection's table prefix. Pass a trusted expression explicitly with `select_raw` or `Db::raw`. Bind values separately and select identifiers from application-defined names.

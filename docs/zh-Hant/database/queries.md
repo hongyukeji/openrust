@@ -133,6 +133,8 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 
 使用非同步回呼時，可呼叫 `chunk_with(count, callback)`、`chunk_by_id_with(count, callback, column, alias)` 或 `chunk_by_id_desc`。回呼頁碼從 1 開始，回傳 `Ok(false)` 會停止。`each` 和 `each_by_id` 逐列處理。`lazy`、`lazy_by_id_column` 和 `lazy_by_id_desc` 串流回傳一般列或裝配完成的模型。`chunk_map` 非同步映射各列並回傳一個集合。
 
+偏移分批採用 `before_query` 回呼後的排序、偏移量和總列數上限。模型的 `chunk_with` 和 `lazy` 在查詢仍無排序時使用主鍵排序。
+
 ## SELECT 陳述式
 
 用 `select` 指定傳回欄位，用 `add_select` 附加欄位。欄名支援 `as` 別名。`distinct()` 去除重複資料列。語法編譯器引用識別字並套用連線的資料表前綴。用 `select_raw` 或 `Db::raw` 明確傳入受信任的運算式。值個別繫結，識別字從應用程式預先定義的名稱中選擇。

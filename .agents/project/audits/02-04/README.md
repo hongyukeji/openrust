@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 偏移分块采用回调后的查询范围 {#offset-chunk-callback-window}
+
+2026-12-26 从 `6b568fe9f` 接续。固定 Laravel Rust 的偏移分块使用有效排序、首个偏移量和总行数上限。本仓普通 `lazy` 曾在 `before_query` 前要求排序，模型 `lazy` 曾提前加入主键排序。SQLite 分别复现了排序拒绝和模型按主键升序返回。现在先运行查询回调，再从实际查询读取排序、偏移量与总行数上限。模型在查询无排序时补主键。 [固定 Laravel Rust 偏移分块](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L493-L529)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和隔离容器。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的查询消费者验证回调添加降序、跳过首行并限制两行，事务回滚后拒绝继续读取已创建的类型化分块。三库的模型及实际 HTTP 分页套件另验证模型 `lazy` 按回调降序返回五行。`database_query`、`database_query_template`、`pagination` 默认测试分别报告 52、21、16 项通过。相关目标严格 Clippy、全仓格式和三语正文检查通过。
+
 ## Eloquent 偏移分页采用回调排序 {#model-offset-order-fallback}
 
 2026-12-26 从 `70861384c` 接续。固定 Laravel Rust 的编号和简易分页在模型查询无排序时补主键顺序。OpenRust 过去在 `before_query` 前加入主键顺序，回调添加排序时排在主键之后。SQLite 复现降序编号分页第二页返回 `[3, 4]`，正确结果为 `[3, 2]`。Eloquent 读取分页数据时先应用回调，查询仍无排序时再补主键。编号分页通过同一计数入口统计总数。 [固定 Laravel Rust 模型分页](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/query.rs#L212-L265)

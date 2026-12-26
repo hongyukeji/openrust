@@ -133,6 +133,8 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 
 使用异步回调时，可调用 `chunk_with(count, callback)`、`chunk_by_id_with(count, callback, column, alias)` 或 `chunk_by_id_desc`。回调页码从 1 开始，返回 `Ok(false)` 会停止。`each` 和 `each_by_id` 逐行处理。`lazy`、`lazy_by_id_column` 和 `lazy_by_id_desc` 流式返回普通行或装配后的模型。`chunk_map` 异步映射各行并返回一个集合。
 
+偏移分批采用 `before_query` 回调后的排序、偏移量和总行数上限。模型的 `chunk_with` 和 `lazy` 在查询仍无排序时使用主键排序。
+
 ## SELECT 语句
 
 用 `select` 指定返回列，用 `add_select` 追加列。列名支持 `as` 别名。`distinct()` 去除重复行。语法编译器引用标识符并应用连接的表前缀。用 `select_raw` 或 `Db::raw` 显式传入可信表达式。值单独绑定，标识符从应用预先定义的名称中选择。

@@ -3451,6 +3451,12 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(article_ids(numbered.items()), [3, 2]);
     let simple = ordered_model().simple_paginate_with(options()).await?;
     assert_eq!(article_ids(simple.items()), [3, 2]);
+    let lazy_ids = ordered_model()
+        .lazy(2)
+        .map_ok(|article| id(article.get_key()))
+        .try_collect::<Vec<_>>()
+        .await?;
+    assert_eq!(lazy_ids, [5, 4, 3, 2, 1]);
     let joined_articles = || {
         connection.table("pagination_articles").join(
             "pagination_labels",

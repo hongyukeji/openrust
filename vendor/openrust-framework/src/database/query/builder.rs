@@ -2238,7 +2238,7 @@ impl<'connection> Builder<'connection> {
     }
 
     fn chunk_pages(&mut self, count: u64, lazy: bool) -> DatabaseCursor<'_, Vec<Row>> {
-        self.chunk_pages_with(count, lazy, |rows| {
+        self.chunk_pages_with(count, lazy, None, |rows| {
             let length = rows.len();
             std::future::ready(Ok((rows, length)))
         })
@@ -2248,6 +2248,7 @@ impl<'connection> Builder<'connection> {
         &'a mut self,
         count: u64,
         lazy: bool,
+        model_key: Option<&'a str>,
         mut map: impl FnMut(Vec<Row>) -> Fut + Send + 'a,
     ) -> DatabaseCursor<'a, T>
     where
@@ -2258,6 +2259,10 @@ impl<'connection> Builder<'connection> {
             if count == 0 {
                 Err(DatabaseError::InvalidQuery("chunk size must be positive"))?;
             }
+            self.prepare_execution()?;
+            if let Some(key) = model_key {
+                self.add_default_page_order(key);
+            }
             if self.active_orders().is_empty() {
                 Err(DatabaseError::InvalidQuery("chunk requires an order by clause"))?;
             }
@@ -2266,7 +2271,6 @@ impl<'connection> Builder<'connection> {
             } else {
                 (self.union_offset.unwrap_or(0), self.union_limit.unwrap_or(u64::MAX))
             };
-            self.prepare_execution()?;
             while remaining != 0 {
                 let size = count.min(remaining);
                 if self.unions.is_empty() {
