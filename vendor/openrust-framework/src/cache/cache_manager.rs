@@ -370,6 +370,8 @@ impl CacheManager {
             };
             stores.insert(name, definition);
         }
+        let has_store =
+            |name: &str| matches!(name, "null" | "discard" | "memory") || stores.contains_key(name);
         let mut failovers = HashMap::new();
         for (name, settings) in stores.iter() {
             let driver = settings
@@ -394,9 +396,7 @@ impl CacheManager {
                         .as_str()
                         .filter(|name| !name.is_empty())
                         .ok_or_else(|| format!("故障转移缓存 `{name}` 包含无效存储名称"))?;
-                    if !matches!(target, "null" | "discard" | "memory")
-                        && !stores.contains_key(target)
-                    {
+                    if !has_store(target) {
                         return Err(format!(
                             "故障转移缓存 `{name}` 引用了未定义的存储 `{target}`"
                         ));
@@ -408,6 +408,12 @@ impl CacheManager {
         }
         if let Some(node) = crate::config::dependency_cycle(&failovers) {
             return Err(format!("故障转移缓存 `{node}` 存在循环引用"));
+        }
+        let default = self
+            .get_default_driver()
+            .map_err(|error| error.to_string())?;
+        if !has_store(&default) {
+            return Err(format!("默认缓存存储 `{default}` 未定义"));
         }
         Ok(())
     }

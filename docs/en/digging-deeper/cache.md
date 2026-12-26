@@ -28,7 +28,7 @@ Use `registrar.cache().extend("custom", async |app, definition| { ... })` to reg
 
 For first access by tag, use `Cache::tags_async(&["orders"]).await?`. `cache:clear --tags` also waits for the driver. You can set a lock’s retry interval before its first blocking attempt.
 
-After provider registration and boot callbacks, the application checks every cache driver and failover chain. An unknown driver, empty failover list, missing target or cycle returns `StartupError::Cache`. Custom driver names are matched without regard to ASCII case; store names remain case-sensitive.
+After the `booted` callbacks run, the application checks the default store, configured cache drivers and failover chains. An undefined default store, unknown driver, empty failover list, missing target or cycle returns `StartupError::Cache`. Custom driver names are matched without regard to ASCII case, and store names remain case-sensitive.
 
 ## Typed cache values {#typed-cache-values}
 

@@ -1926,11 +1926,6 @@ impl Application {
 
             self.shared
                 .container
-                .make::<crate::cache::CacheManager>()?
-                .validate_drivers()
-                .map_err(BootstrapError::Cache)?;
-            self.shared
-                .container
                 .make::<crate::session::SessionManager>()
                 .map_err(|error| BootstrapError::Session(error.to_string()))?
                 .validate_driver()
@@ -2011,6 +2006,11 @@ impl Application {
         self.run_lifecycle(3).await?;
         // booted 可注册驱动并改写配置。校验最终设置时不连接后端。
         if !self.shared.console_only {
+            self.shared
+                .container
+                .make::<crate::cache::CacheManager>()?
+                .validate_drivers()
+                .map_err(BootstrapError::Cache)?;
             let config = self.configuration_repository()?;
             if config.get("search").is_some() {
                 self.shared

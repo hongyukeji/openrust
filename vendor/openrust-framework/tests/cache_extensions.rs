@@ -77,6 +77,65 @@ async fn lazy_lock_uses_the_retry_interval_set_before_resolution() -> openrust::
         .await
 }
 
+#[tokio::test]
+async fn cache_driver_registered_during_booted_serves_the_default_store() {
+    use openrust::cache::CacheManager;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({"default":"custom","stores":{"custom":{"driver":"late"}}}),
+                )]
+                .into())
+            })
+            .booted(|container| async move {
+                let cache = container.resolve::<CacheManager>().await?;
+                cache.extend("late", |manager, _| {
+                    manager.build(json!({"driver":"memory"}))
+                })?;
+                Ok(())
+            })
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/cached", async || -> openrust::Result<String> {
+                    let value = cache::get::<String>("booted").await?;
+                    cache::put("booted", "ready", Duration::from_secs(60)).await?;
+                    Ok(value.unwrap_or_default())
+                });
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.get("/api/cached").await.unwrap().assert_ok();
+    app.get("/api/cached")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("ready");
+}
+
+#[tokio::test]
+async fn cache_startup_rejects_a_missing_final_default_store() {
+    use openrust::{cache::CacheManager, foundation::BootstrapError};
+
+    let mut app = TestApp::create(|builder| {
+        builder.booted(|container| async move {
+            container
+                .resolve::<CacheManager>()
+                .await?
+                .set_default_driver("missing")?;
+            Ok(())
+        })
+    })
+    .unwrap();
+    let error = app
+        .boot()
+        .await
+        .expect_err("未定义的默认缓存存储应阻止启动");
+    assert!(matches!(error, BootstrapError::Cache(ref message) if message.contains("missing")));
+}
+
 #[test]
 fn custom_counter_arithmetic_rejects_invalid_and_overflowing_values() {
     use cache::{CacheError, add_to_integer};

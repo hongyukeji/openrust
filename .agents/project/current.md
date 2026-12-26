@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 LR-01／LR-04 在 `booted` 后核对缓存驱动、故障转移链和默认存储。实际 HTTP 通过晚注册存储读写，MySQL 和 Redis 夹具验证独立 Artisan 的配置错误、隔离锁和迁移结果。[缓存启动回归](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)
+
 2026-12-27 WH-05 出站恢复按当前可领取时间选择有界批次。三库通过暂停项冷却后让另一条投递入队、独立 Worker 发送、到期收尾及暂停解除后继续投递。[恢复排序回归](audits/webhooks/outbound-backlog.md#paused-endpoint-recovery-order)
 
 2026-12-27 LR-01 搜索启动检查已拒绝非对象配置，避免错误格式静默采用默认驱动。应用启动、HTTP 搜索和队列回归通过。 [搜索配置对象回归](audits/00-02/lr-01-macos-skeleton.md#search-configuration-object)

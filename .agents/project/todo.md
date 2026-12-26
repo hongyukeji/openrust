@@ -1543,6 +1543,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 短信及哈希待实测 SMS_SENDER 优先级、默认发送方、自定义驱动、队列 Worker、bcrypt 边界与执行预算。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 广播待实测默认连接、未注册驱动、普通与类型化事件分别覆盖连接和队列、立即广播及 Worker 投递。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 邮件及 Pennant 待实测组合邮件器、自定义传输、队列优先级与 Worker、功能表跨组覆盖和存储错误。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [x] LR-01／LR-04 缓存启动在 `booted` 后校验默认存储和驱动。HTTP 读写与 MySQL／Redis 下的 Artisan 启动、隔离锁及迁移回归通过。[缓存启动回归](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)
 - [ ] 缓存和会话驱动启动校验已开发，待实测故障转移链、大小写匹配、应用自定义工厂和 memory 跨请求会话。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 搜索、队列和工作流驱动已接入启动错误分类，待验收自定义 Provider 延后注册、错误配置、Artisan 与 Worker 启动。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 

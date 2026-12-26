@@ -1073,8 +1073,16 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
     };
     let run = |args: &[&str]| command(args).output().unwrap();
     success(run(&["migrate:install"]));
-    let unavailable = command(&["migrate", "--isolated"])
+    let invalid_default = command(&["migrate", "--isolated"])
         .env("CACHE_STORE", "missing")
+        .output()
+        .unwrap();
+    assert_eq!(invalid_default.status.code(), Some(1));
+    let stderr = String::from_utf8(invalid_default.stderr).unwrap();
+    assert!(stderr.contains("默认缓存存储 `missing` 未定义"), "{stderr}");
+
+    let unavailable = command(&["migrate", "--isolated"])
+        .env("REDIS_CACHE_LOCK_CONNECTION", "missing")
         .output()
         .unwrap();
     assert_eq!(unavailable.status.code(), Some(1));
@@ -1145,7 +1153,21 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
         .output()
         .unwrap();
     assert!(success(database_cache).contains("Nothing to migrate."));
-    assert_eq!(db.table("cache_locks").count_column("*").await.unwrap(), 0);
+    // 自动清理有自己的租约，迁移命令退出后只允许保留该行。
+    let prune_key = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, b"cache:prune:cache")
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let lock_keys = db
+        .table("cache_locks")
+        .pluck::<String>("key")
+        .await
+        .unwrap();
+    assert!(
+        lock_keys.iter().all(|key| key == &prune_key),
+        "迁移退出后仍有意外的锁：{lock_keys:?}"
+    );
 }
 
 #[tokio::test]

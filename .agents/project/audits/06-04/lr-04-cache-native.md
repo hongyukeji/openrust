@@ -1,5 +1,15 @@
 # LR-04 类型化缓存
 
+## 默认存储的启动校验 {#default-cache-startup-check}
+
+2026-12-27 从 `424caf07d` 接续。固定 Laravel Rust 在 `booted` 后检查默认缓存存储是否已定义。OpenRust 旧版在回调前检查具名驱动，又未核对默认存储。隔离版通过 HTTP 入口复现 `booted` 注册的驱动被提前拒绝，通过应用启动入口复现回调设为 `missing` 后仍启动成功。校验移至回调完成后，复用配置、运行期注册及内置具名存储验证默认项与故障转移目标。启动校验不打开缓存后端连接。[固定启动流程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/boot.rs) · [固定缓存校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/cache/src/cache.rs#L109-L122)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust -p openrust-framework --features webhook-client,webhook-server,redis,s3 --test cache_extensions --test cache_facade --test cache_memo --test alignment_services`。四个目标报告 55 项通过，HTTP 两次请求通过晚注册的默认存储保存并读回值。原有显式独占 Redis 场景随驱动组合接续。日志为 `target/tmp/artisan-db-sqlsrv/cache-startup-{baseline,fixed}.log`。
+
+隔离 MySQL 8.4.13 和 Redis 8 实测 `mysql_artisan_migrate_isolated_coordinates_two_real_processes` 与 `redis_memoized_cache_expires_between_http_requests_and_worker_jobs`，各通过一项。默认存储缺失在 Artisan 启动时返回缓存错误，Redis 锁连接缺失仍走命令隔离错误，两条失败路径均未执行迁移。命令竞争、失败后释放及数据库缓存路径继续实测。原迁移夹具把自动清理租约当作残留锁，现逐键核对，退出后只允许保留该租约。结果见 `target/tmp/artisan-db-sqlsrv/cache-startup-artisan-retest.log`。
+
+框架和应用库、上述四个框架测试目标以及 `migrations` 目标严格 Clippy 通过。改动文件格式、三语正文和差异空白检查通过。
+
 ## 类型化 flexible 与双键刷新
 
 对照 `7837d40d8` 的 `cache/repository.rs` 和 `tests/cache.rs`。macOS、Rust 1.100.0，经构建守卫运行 `cargo test --locked -p openrust --features redis --test cache typed_refresh_preserves`。通过 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 和 `tests/redis_cache_acceptance.py` 提供隔离实例，设置 `TEST_CACHE_MYSQL_URL`、`TEST_CACHE_POSTGRES_URL`、`TEST_FAILOVER_REDIS_URL` 和 `REQUIRE_TYPED_REFRESH=1`。单个集成用例依次覆盖 array、memory、自定义字符串驱动、SQLite、MySQL 8.4.13、PostgreSQL 18.7 和单机 Redis。三库使用进程独立表前缀，实际迁移和重置。
