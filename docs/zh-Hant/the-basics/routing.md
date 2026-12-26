@@ -464,7 +464,7 @@ HTTP 管線保留自己的請求中繼資料，供處理常式返回後的中介
 
 ### 診斷路由處理器 {#debug-handler}
 
-為非同步函式加上 `#[debug_handler]`，可在函式定義處依實際路由註冊的約束檢查簽名。讀取本文的擷取器應放在 `Params<T>` 等參數之後。如果函式持有不滿足 `Send` 的值跨過 `.await`，編譯器會指出該值和對應的等待位置。
+為非同步函式加上 `#[debug_handler]`，可在函式定義處檢查簽名。編譯器會指出不支援的參數或回傳型別。讀取本文的擷取器應放在 `Params<T>` 等參數之後。如果函式持有不滿足 `Send` 的值跨過 `.await`，編譯器會指出該值和對應的等待位置。
 
 ```rust
 use openrust::{http::Json, routing::{Params, debug_handler}};

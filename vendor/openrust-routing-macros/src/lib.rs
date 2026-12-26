@@ -421,6 +421,8 @@ pub fn auth_page(args: TokenStream, input: TokenStream) -> TokenStream {
 /// 在处理器定义处检查实际的路由注册约束。
 #[proc_macro_attribute]
 pub fn debug_handler(args: TokenStream, input: TokenStream) -> TokenStream {
+    use syn::spanned::Spanned as _;
+
     let function = parse_macro_input!(input as syn::ItemFn);
     let signature = &function.sig;
     if !args.is_empty() || !plain_async_handler(signature) {
@@ -432,24 +434,75 @@ pub fn debug_handler(args: TokenStream, input: TokenStream) -> TokenStream {
         .into();
     }
 
+    let debug = quote!(::openrust::routing::__debug);
+    let last = signature.inputs.len().checked_sub(1);
+    let arguments = signature.inputs.iter().enumerate().map(|(index, input)| {
+        let syn::FnArg::Typed(argument) = input else {
+            unreachable!("plain_async_handler 已排除 self 参数");
+        };
+        let ty = &argument.ty;
+        if Some(index) == last {
+            quote_spanned!(ty.span()=> #debug::last_argument::<#ty, _>();)
+        } else {
+            quote_spanned!(ty.span()=> #debug::argument::<#ty, _>();)
+        }
+    });
     let name = &signature.ident;
-    let arguments = signature
-        .inputs
-        .iter()
-        .map(|_| quote!(::openrust::routing::__debug::value()));
-    let checks = quote_spanned! {name.span()=>
-        ::openrust::routing::__debug::send(#name(#(#arguments),*));
-        ::openrust::routing::__debug::handler(#name);
+    let values = signature.inputs.iter().map(|_| quote!(#debug::value()));
+    let call = quote_spanned!(name.span()=> #name(#(#values),*));
+    let future = Ident::new("__route_handler_future", proc_macro2::Span::mixed_site());
+    let (output_type, output_span) = match &signature.output {
+        syn::ReturnType::Default => (quote!(()), name.span()),
+        syn::ReturnType::Type(_, ty) => {
+            use syn::visit_mut::VisitMut as _;
+
+            let mut ty = *ty.clone();
+            let span = ty.span();
+            InferOpaqueReturnTypes.visit_type_mut(&mut ty);
+            (quote!(#ty), span)
+        }
     };
+    let output_check = if last.is_some() {
+        "output"
+    } else {
+        "output_without_arguments"
+    };
+    let output_check = Ident::new(output_check, output_span);
+    let mut output_future = future.clone();
+    output_future.set_span(output_span.resolved_at(future.span()));
+    let output = quote_spanned!(output_span=>
+        #debug::#output_check::<#output_type, _>(&#output_future);
+    );
+    let send = quote_spanned!(name.span()=> #debug::send(#call););
+    let handler = quote_spanned!(name.span()=> #debug::handler(#name););
 
     quote! {
         #function
 
         const _: fn() = || {
-            #checks
+            #(#arguments)*
+            let #future = #call;
+            #output
+            #send
+            #handler
         };
     }
     .into()
+}
+
+struct InferOpaqueReturnTypes;
+
+impl syn::visit_mut::VisitMut for InferOpaqueReturnTypes {
+    fn visit_type_mut(&mut self, ty: &mut Type) {
+        use syn::spanned::Spanned as _;
+
+        // 由实际 Future 推断 impl Trait。类型宏也可能展开为 impl Trait。
+        if matches!(ty, Type::ImplTrait(_) | Type::Macro(_)) {
+            *ty = syn::parse_quote_spanned!(ty.span()=> _);
+        } else {
+            syn::visit_mut::visit_type_mut(self, ty);
+        }
+    }
 }
 
 fn plain_async_handler(signature: &syn::Signature) -> bool {

@@ -64,7 +64,33 @@ pub use model_scope::{
     __RouteParent, __RouteParentLookup, __RouteScope, __RouteScopeFuture, __RouteScopeSide,
     __find_declared_route_model, __scope_belongs_to,
 };
-pub use openrust_routing_macros::{controller, debug_handler, resource};
+/// 在异步函数定义处检查处理器的参数、返回值和 Future。
+///
+/// 读取请求正文的原生提取器须放在参数末尾。
+///
+/// ```compile_fail,E0277
+/// use openrust::{http::Request, routing::{Params, debug_handler}};
+///
+/// #[debug_handler]
+/// async fn show(_: Request, _: Params<u32>) -> String {
+///     String::new()
+/// }
+/// ```
+///
+/// 处理器的返回值须能转换为路由响应。
+///
+/// ```compile_fail,E0277
+/// use openrust::routing::debug_handler;
+///
+/// struct UnsupportedResponse;
+///
+/// #[debug_handler]
+/// async fn show() -> UnsupportedResponse {
+///     UnsupportedResponse
+/// }
+/// ```
+pub use openrust_routing_macros::debug_handler;
+pub use openrust_routing_macros::{controller, resource};
 pub use params::Params;
 pub use resource::ResourceAction as Action;
 pub(crate) use resource::ResourceKind;
@@ -91,8 +117,48 @@ pub use redirector::{RedirectOptions, Redirector};
 
 #[doc(hidden)]
 pub mod __debug {
-    use super::IntoRouteHandler;
-    use std::future::Future;
+    use std::future::{Future, Ready};
+
+    use super::{IntoRouteHandler, RouteDependency};
+    use crate::{
+        foundation::http::{FormRequest, ValidatedFormRequest},
+        http::{HttpError, Request, Response},
+    };
+
+    pub struct ValidatedForm;
+
+    #[diagnostic::on_unimplemented(
+        message = "参数 `{Self}` 无法放在处理器末尾参数之前",
+        label = "检查此参数",
+        note = "读取正文的原生提取器须放在最后"
+    )]
+    pub trait Argument<Mode> {}
+
+    impl<T: RouteDependency> Argument<()> for T {}
+
+    // FormRequest 由单独的路由适配器解析，可以与 Inject 参数一起使用。
+    impl<T: FormRequest + Default + 'static> Argument<ValidatedForm> for ValidatedFormRequest<T> {}
+
+    pub fn argument<T: Argument<Mode>, Mode>() {}
+
+    pub fn last_argument<T, Args>()
+    where
+        fn(T) -> Ready<Result<Response, HttpError>>: IntoRouteHandler<Args>,
+    {
+    }
+
+    // 以唯一的正文参数验证原生响应适配，避开无参数的模型和 API 资源适配。
+    pub fn output<T, Args>(_: &impl Future<Output = T>)
+    where
+        fn(Request) -> Ready<T>: IntoRouteHandler<Args>,
+    {
+    }
+
+    pub fn output_without_arguments<T, Args>(_: &impl Future<Output = T>)
+    where
+        fn() -> Ready<T>: IntoRouteHandler<Args>,
+    {
+    }
 
     pub fn handler<Arguments>(_: impl IntoRouteHandler<Arguments>) {}
 

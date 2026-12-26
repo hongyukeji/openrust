@@ -5,6 +5,7 @@ use openrust::{
     contracts::{
         http::{Kernel as _, Middleware},
         session::Session as _,
+        support::Responsable,
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
@@ -136,7 +137,7 @@ async fn axum_query(
     Project(project): Project,
     Params(id): Params<u32>,
     axum::extract::Query(input): axum::extract::Query<AxumCount>,
-) -> Json<Value> {
+) -> impl Responsable {
     Json(json!({"project": project, "id": id, "count": input.count}))
 }
 

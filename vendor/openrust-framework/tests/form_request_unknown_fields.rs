@@ -72,6 +72,28 @@ async fn transport(
     kernel.handle_transport(request).await
 }
 
+#[openrust::routing::debug_handler]
+async fn mixed(
+    first: Inject<String>,
+    form: ValidatedFormRequest<Article<1>>,
+    second: Inject<String>,
+) -> Result<Value, HttpError> {
+    assert!(Arc::<String>::ptr_eq(&first.clone().into(), &second.into()));
+    Ok(json!({
+        "title": form.validated().all()["title"],
+        "service": first.as_str()
+    }))
+}
+
+#[openrust::routing::debug_handler]
+async fn mixed_precognitive(
+    _: Inject<MissingService>,
+    _: Inject<String>,
+    _: ValidatedFormRequest<Article<1>>,
+) -> Result<&'static str, HttpError> {
+    Ok("unexpected handler")
+}
+
 async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>) {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("resources/views")).unwrap();
@@ -115,27 +137,9 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
             r.get("/errors", errors).middleware_name("web");
             r.get("/error-page", || openrust::view::view("errors-probe", ()))
                 .middleware_name("web");
-            r.post(
-                "/mixed",
-                |first: Inject<String>,
-                 form: ValidatedFormRequest<Article<1>>,
-                 second: Inject<String>| async move {
-                    assert!(Arc::<String>::ptr_eq(&first.clone().into(), &second.into()));
-                    Ok::<_, HttpError>(json!({
-                        "title": form.validated().all()["title"],
-                        "service": first.as_str()
-                    }))
-                },
-            );
-            r.post(
-                "/mixed-precognitive",
-                |_: Inject<MissingService>,
-                 _: Inject<String>,
-                 _: ValidatedFormRequest<Article<1>>| async {
-                    Ok::<_, HttpError>("unexpected handler")
-                },
-            )
-            .middleware_name("precognitive");
+            r.post("/mixed", mixed);
+            r.post("/mixed-precognitive", mixed_precognitive)
+                .middleware_name("precognitive");
             Ok(r)
         }))
         .create();

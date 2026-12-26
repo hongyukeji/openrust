@@ -464,7 +464,7 @@ HTTP 管线保留自己的请求元数据，供处理器返回后的中间件使
 
 ### 诊断路由处理器 {#debug-handler}
 
-给异步函数添加 `#[debug_handler]`，可在函数定义处按真实路由注册的约束检查签名。读取正文的提取器应放在 `Params<T>` 等参数之后。如果函数持有不满足 `Send` 的值跨过 `.await`，编译器会指出该值和对应的等待位置。
+给异步函数添加 `#[debug_handler]`，可在函数定义处检查签名。编译器会定位到不受支持的参数或返回类型。读取正文的提取器应放在 `Params<T>` 等参数之后。如果函数持有不满足 `Send` 的值跨过 `.await`，编译器会指出该值和对应的等待位置。
 
 ```rust
 use openrust::{http::Json, routing::{Params, debug_handler}};

@@ -464,7 +464,7 @@ The HTTP pipeline retains its request metadata for middleware after the handler.
 
 ### Diagnosing a route handler {#debug-handler}
 
-Add `#[debug_handler]` to an async function to check its signature at the definition. It uses the same handler contract as route registration. Put an extractor that reads the body after arguments such as `Params<T>`. If the function holds a non-`Send` value across `.await`, the compiler highlights that value and where it crosses the await.
+Add `#[debug_handler]` to an async function to check its signature at the definition. The compiler points to an unsupported argument or return type. Put an extractor that reads the body after arguments such as `Params<T>`. If the function holds a non-`Send` value across `.await`, the compiler highlights that value and where it crosses the await.
 
 ```rust
 use openrust::{http::Json, routing::{Params, debug_handler}};

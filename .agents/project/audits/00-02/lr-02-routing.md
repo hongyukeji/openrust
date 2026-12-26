@@ -452,9 +452,19 @@ Windows x64、Rust 1.99.0。旧实现在两个全局下游请求的屏障处超�
 
 ## 路由处理器诊断
 
+以下为 v0.1.3 历史记录。独立诊断位置见[处理器的参数和返回类型诊断](#debug-handler-check-spans)。
+
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。
 
 默认路由及验证回归 12 项通过，涵盖真实 TCP 的正反例。Sanctum 组合 11 项、三语文档提取的 HTTP 内核示例 3 项均通过。5 个独立失败编辑样例核对了参数顺序、未知参数、非法响应、跨 await 的非 Send 值与同步函数诊断，均按预期编译失败。宏 crate 严格 Clippy、框架目标 Clippy（沿用既有基线例外）、范围格式、三语锚点、12 项浏览器检查、实际 Artisan 路由清单、根进程 GET 和 HEAD `/up` 及 SIGINT 退出 0 均通过。证据位于 `target/tmp/lr02-debug-handler/`。
+
+### 处理器的参数和返回类型诊断 {#debug-handler-check-spans}
+
+以 `e0160a843` 为本地开发基线。固定 v0.3.0 分别诊断前置参数、末尾参数、输出和非 Send Future。OpenRust 保留完整的 `IntoRouteHandler` 注册检查，另外定位各参数与返回类型。参数诊断复用原生抽取和 FormRequest 适配，输出诊断使用对应路由适配。已有 `impl Trait` 返回由实际 Future 推断。 [固定版处理器说明](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/handlers.md#when-a-function-cant-handle-requests) · [固定版宏源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/macros/http/src/debug_handler.rs)
+
+Windows x64、Rust 1.99.0。隔离消费者在原版仅收到函数名处的签名错误。修复后，编译器指出放错位置的 `Request`、未知末尾参数和有参或无参处理器的具体不支持返回类型。非 Send 仍指出跨 `.await` 的 `Rc`。同次编译接受嵌套的 `Result<impl Responsable, HttpError>`。临时消费者保留在 `target/tmp/artisan-db-sqlsrv/routing_debug_diagnostics.rs`。
+
+构建守卫内运行 `cargo test --locked --offline -p openrust-framework --test routing_extractors --test axum_extractors --test form_request_unknown_fields --test typed_request_validation --test test_response_auth`，27 项全部执行并通过。实际 TCP 覆盖原生及 Axum 参数、`impl Responsable` 返回、表单与前后注入参数、Precognition、正文限制和会话。另运行 `cargo test --locked --offline -p openrust-framework --doc debug_handler`，两条编译失败用例通过。相同五个测试目标、框架库和宏库的严格 Clippy 通过，全仓格式及三语内容检查通过。
 
 ## 同一方法的逐段路由优先级
 
