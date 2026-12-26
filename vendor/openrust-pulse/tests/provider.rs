@@ -316,7 +316,7 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|root, env| {
-                let mut values = config(root, env)?;
+                let mut values = recorder_database_config(root, env)?;
                 values.get_mut("pulse").unwrap()["recorders"] = json!({
                     "SlowRequests":{"threshold":0,"ignore":["#^/ignored$#"]},
                     "UserRequests":{"ignore":["#^/ignored$#"]}
@@ -331,13 +331,17 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
         .await
         .assert_successful();
     for (route, snapshot, user) in [
-        ("update", r#"{"memo":{"path":"//orders"}}"#, 1),
-        ("update", r#"{"memo":{"path":"ignored"}}"#, 1),
-        ("update", "malformed", 1),
-        ("update", r#"{"memo":{}}"#, 1),
-        ("unread", r#"{"memo":{"path":"never-read"}}"#, 1),
-        ("ordinary", r#"{"memo":{"path":"also-unused"}}"#, 1),
-        ("update", r#"{"memo":{"path":"zero"}}"#, 0),
+        ("update", json!(r#"{"memo":{"path":"//orders"}}"#), 1),
+        ("update", json!(r#"{"memo":{"path":"ignored"}}"#), 1),
+        ("update", json!("malformed"), 1),
+        ("update", json!({"memo":{"path":"wrong-type"}}), 1),
+        ("update", json!(["wrong-type"]), 1),
+        ("update", json!({}), 2),
+        ("update", json!([]), 2),
+        ("update", json!(r#"{"memo":{}}"#), 1),
+        ("unread", json!(r#"{"memo":{"path":"never-read"}}"#), 1),
+        ("ordinary", json!(r#"{"memo":{"path":"also-unused"}}"#), 1),
+        ("update", json!(r#"{"memo":{"path":"zero"}}"#), 0),
     ] {
         app.call(
             http::Request::builder()
@@ -377,7 +381,7 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
             serde_json::from_str::<serde_json::Value>(key).unwrap()
         })
         .collect::<Vec<_>>();
-    assert_eq!(actual.len(), 5);
+    assert_eq!(actual.len(), 7);
     for expected in [
         json!(["POST", "/orders", "via /api/update"]),
         json!(["POST", "/api/update", "provider::decoded_request"]),
@@ -390,6 +394,8 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
             "missing {expected} in {actual:?}"
         );
     }
+    let fallback = json!(["POST", "/api/update", "provider::decoded_request"]);
+    assert_eq!(actual.iter().filter(|entry| *entry == &fallback).count(), 3);
     for kind in ["user_request", "slow_user_request"] {
         assert_eq!(
             connection

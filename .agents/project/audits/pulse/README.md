@@ -1,5 +1,11 @@
 # Pulse
 
+## Livewire 快照类型校验 {#livewire-snapshot-input-shape}
+
+2026-12-27 从 `a93ff7c25` 接续。固定 Pulse 将有值的首个 Livewire 快照作为 JSON 字符串解析。PHP 8.2.9 探针确认非空对象、非空数组会触发类型错误，空对象和空数组沿用更新路由。OpenRust 过去把所有非字符串都当作缺失快照。SQLite HTTP 回归送入两种非空结构后多出两条慢请求。现在保留快照类型直到对应 Recorder 实际采样，有效 JSON 仍归入 `memo.path`，空结构走更新路由，非空结构走原有的采集错误处理。 [固定 Livewire 路由解析](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/LivewireRoutes.php#L15-L30)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 复用同一制品。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `request_recorders_attribute_named_livewire_updates_to_the_decoded_page`。真实 HTTP 保持原响应，仓储核对慢请求、两种用户计数、空快照回退和普通路由隔离。默认 `provider` 与 `worker` 目标分别通过 36 项、3 项，Cargo 普通依赖图确认默认应用关闭 Pulse，显式 `pulse` 才接入。Pulse 库及两个测试目标严格 Clippy、全仓格式和三语正文检查通过。
+
 ## 会话登出请求的用户归因 {#logout-request-attribution}
 
 2026-12-26 从 `eddd073ee` 接续。固定 Laravel Pulse 监听会话守卫的 `Logout` 事件，将用户身份留到请求结束。OpenRust 在退出后从守卫读到空身份，两个请求 Recorder 因此漏记实际执行登出的用户。启用的 Pulse Provider 通过原生同步事件订阅把用户交给现有请求作用域内的 `Pulse::remember_user`。请求结束时优先使用仍然有效的认证身份，登出时按已保留的身份归因。 [固定 Laravel Pulse Provider](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/PulseServiceProvider.php#L115-L132)

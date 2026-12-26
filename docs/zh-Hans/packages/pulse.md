@@ -64,7 +64,7 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 `Queues`、`UserJobs` 和 `SlowJobs` 按任务显示名匹配 `ignore`。例如，通过 `Artisan::queue` 派发的任务以命令名匹配。`SlowJobs` 也用任务显示名匹配阈值规则和汇总慢任务。每次尝试从 `JobProcessing` 开始计时，到首个成功、失败或异常后释放事件为止。`sync` 连接不计入。
 
-对于路由名以 `livewire.update` 结尾的请求，`SlowRequests` 和 `UserRequests` 使用已解码的 `components[0].snapshot` JSON 中的 `memo.path`。慢请求记录的 `via` 字段保留处理路由。Pulse 使用 HTTP 内核已有的请求快照，保留不透明请求体的未读取状态。
+对于路由名以 `livewire.update` 结尾的请求，`SlowRequests` 和 `UserRequests` 使用 `components[0].snapshot` 的 JSON 字符串中的 `memo.path`。慢请求记录的 `via` 字段保留处理路由。快照为空或缺少 `memo.path` 时按更新路由采集。JSON 无效或快照传入非空对象或数组时跳过该次采集。Pulse 使用 HTTP 内核已有的请求快照，保留不透明请求体的未读取状态。
 
 这两个记录器在终止中间件和延后回调结束后读取采样率、忽略规则和阈值。在此期间修改已注册记录器的配置，对同一次请求生效。
 

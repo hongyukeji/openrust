@@ -219,9 +219,7 @@ impl Recorders {
                     .payload
                     .as_ref()
                     .and_then(|payload| payload.pointer("/components/0/snapshot"))
-                    .and_then(Value::as_str)
-                    .filter(|snapshot| !matches!(*snapshot, "" | "0"))
-                    .map(str::to_owned);
+                    .and_then(LivewireSnapshot::from_input);
             }
             let observation = Arc::new(RequestObservation {
                 method: e.request.method.as_str().to_owned(),
@@ -499,7 +497,25 @@ struct RequestObservation {
     via: String,
     timestamp: i64,
     user: Option<String>,
-    snapshot: Option<String>,
+    snapshot: Option<LivewireSnapshot>,
+}
+
+enum LivewireSnapshot {
+    Encoded(String),
+    InvalidType,
+}
+
+impl LivewireSnapshot {
+    fn from_input(input: &Value) -> Option<Self> {
+        match input {
+            Value::String(snapshot) if !matches!(snapshot.as_str(), "" | "0") => {
+                Some(Self::Encoded(snapshot.clone()))
+            }
+            Value::Array(items) if !items.is_empty() => Some(Self::InvalidType),
+            Value::Object(fields) if !fields.is_empty() => Some(Self::InvalidType),
+            _ => None,
+        }
+    }
 }
 
 impl RequestObservation {
@@ -519,19 +535,25 @@ impl RequestObservation {
             return Ok(false);
         }
 
-        let attribution = if let Some(snapshot) = &self.snapshot {
-            let snapshot: Value = serde_json::from_str(snapshot)?;
-            snapshot
-                .pointer("/memo/path")
-                .and_then(Value::as_str)
-                .map(|path| {
-                    (
-                        format!("/{}", path.trim_start_matches('/')),
-                        format!("via {}", self.path),
-                    )
-                })
-        } else {
-            None
+        let attribution = match &self.snapshot {
+            Some(LivewireSnapshot::Encoded(snapshot)) => {
+                let snapshot: Value = serde_json::from_str(snapshot)?;
+                snapshot
+                    .pointer("/memo/path")
+                    .and_then(Value::as_str)
+                    .map(|path| {
+                        (
+                            format!("/{}", path.trim_start_matches('/')),
+                            format!("via {}", self.path),
+                        )
+                    })
+            }
+            Some(LivewireSnapshot::InvalidType) => {
+                return Err(crate::Error::InvalidPayload(serde::de::Error::custom(
+                    "Livewire 快照必须是 JSON 字符串",
+                )));
+            }
+            None => None,
         };
         let (path, via) = attribution
             .as_ref()
