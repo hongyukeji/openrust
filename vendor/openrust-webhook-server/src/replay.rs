@@ -124,7 +124,14 @@ impl DeliveryService {
         };
         let limits =
             authorize(record.request(self.store.scope(), &snapshot, ReplayPhase::Request)).await?;
-        snapshot.credential = credential(&record, &limits)?;
+        let reference = credential(&record, &limits)?;
+        if reference != snapshot.credential {
+            snapshot.credential = reference;
+            self.store
+                .endpoints()
+                .rebind_replay_credential(&mut snapshot)
+                .await?;
+        }
         snapshot.tries = limits.max_attempts;
         snapshot.lifetime = limits.lifetime_seconds;
         snapshot.replay = true;

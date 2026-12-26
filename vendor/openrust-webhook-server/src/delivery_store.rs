@@ -131,11 +131,7 @@ impl DeliveryStore {
 
     /// 已绑定的历史记录在登记时需与此范围的当前版本一致。
     pub(crate) async fn check_endpoint(&self, snapshot: &Snapshot) -> Result<()> {
-        match self.endpoints().permission(snapshot).await? {
-            EndpointPermission::Active => Ok(()),
-            EndpointPermission::Paused => Err(Error::EndpointPaused),
-            EndpointPermission::Revoked => Err(Error::EndpointRevoked),
-        }
+        self.endpoints().permission(snapshot).await?.ensure_active()
     }
 
     pub(super) fn worker_key(&self) -> String {
@@ -339,6 +335,10 @@ impl DeliveryStore {
             {
                 return Err(Error::ReplayUnavailable);
             }
+            self.endpoints()
+                .permission_for_finish(snapshot, &mut tx)
+                .await?
+                .ensure_active()?;
             let now = self.time_in(&mut tx).await?;
             if let Some(limit) = limit {
                 limits::consume(&mut tx, &self.scope_key, "replay", "", limit, now).await?;

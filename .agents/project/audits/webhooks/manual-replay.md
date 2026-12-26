@@ -38,4 +38,4 @@ Windows x64、Rust 1.99.0 经守卫运行 `cargo test --locked --offline --manif
 
 三库各通过 136 次公开路由 HTTP、83 次独立 Worker 及接收租约、去重、延期、附件保留和派发恢复回归。Webhook Client 包测试、全仓格式、双特性 workspace/all-targets 严格 Clippy、三语公开示例及浏览器检查、包发现、签名及许可回归均通过。日志保留于 `target/tmp/webhooks-manual-replay`。
 
-本批覆盖已确认入列且自动补派耗尽的记录。其他终态失败的受控重放、诊断管理面的细粒度授权、真实多主机、托管队列及业务幂等消费者仍待落实或验收。WH-06 保持开放。
+本批覆盖已确认入列且自动补派耗尽的记录。[业务终态失败重放](#terminal-processing-replay)已有后续开发证据。诊断管理面、真实多主机、托管队列及业务幂等消费者继续按 WH-06 验收。

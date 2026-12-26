@@ -1,5 +1,11 @@
 # Webhook 出站人工重放
 
+## 具名端点凭据轮换 {#managed-endpoint-credential-rotation}
+
+2026-12-26 从 `7d649b2e2` 接续 WD-03／WD-06。此前应用策略批准了新凭据后，具名端点仍校验原投递的绑定修订，导致同一端点完成轮换后无法重放。新代次只采用同一范围、同一端点、同一签名目的地的较新启用修订，并核对当前凭据与批准的替换引用一致。登记事务锁定并重验当前许可，Worker 继续按新快照核对。原投递及尝试保留原记录。[Webhook 方案](../../plans/webhooks.md)
+
+Windows x64、Rust 1.99.0 经守卫对 `TEST_WEBHOOK_SEND=endpoints` 和 `TEST_WEBHOOK_SEND=replay` 分别运行 `cargo test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test webhook_protocol send:: -- --skip send::admin:: --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 共六项通过。真实 HTTP 接收端核对同一目的地使用新凭据、原尝试和消息保留，并覆盖凭据未登记、目的地改动、暂停、删除及直接 URL 重放。三语文档内容检查及改动文件格式通过。正式跨主机、托管服务和发布制品仍按原矩阵验收。
+
 ## 决策与边界
 
 原投递的自动重试继续使用同一投递 ID 和尝试预算。人工重放经应用授权后，原子写入独立投递和审计行，并从原快照保留消息 ID、正文和目标。重放按原投递及代次分配稳定 ID，唯一约束阻止两个并发请求登记同一代次。已有活动重放时拒绝继续登记；重放投递本身不能用作新的原始投递。原投递的状态和尝试历史保持可查。此模型借鉴 Svix 分开处理人工和自动重试的做法，代次、预算及权限规则遵循本项目 WD-06。[Svix 重试参考](https://docs.svix.com/retries#manual-retries)

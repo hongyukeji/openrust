@@ -83,9 +83,13 @@ impl Site {
         self.admin(&["create", "replay"]);
         let source = self.submit("endpoint-replay-source", "endpoint-replay", BODY, 202);
         self.expect_send(&source, "failed");
-        let replay = |ok| {
-            self.override_cli(
-                KEEP,
+        let replay = |keep, ok| {
+            let mut cmd = self.app.cmd();
+            if keep {
+                cmd.env(KEEP, "1");
+            }
+            self.app.run(
+                &mut cmd,
                 &[
                     REPLAY,
                     &source,
@@ -98,9 +102,9 @@ impl Site {
             )
         };
         self.admin(&["pause", "replay"]);
-        replay(false);
+        replay(true, false);
         self.admin(&["resume", "replay"]);
-        let saved = parsed(&replay(true));
+        let saved = parsed(&replay(true, true));
         let child = text(&saved["delivery_id"]);
         self.enqueue(child);
         self.admin(&["pause", "replay"]);
@@ -112,8 +116,27 @@ impl Site {
                 .contains(r#""succeeded""#)
         );
         self.captured("endpoint-replay-source", 2, &[]);
-        self.admin(&["delete", "replay"]);
-        replay(false);
+
+        // 策略允许使用新凭据，端点仍须明确登记同一目的地和该凭据。
+        replay(false, false);
+        self.admin(&["replace", "replay", "--rotated", "--backup"]);
+        replay(false, false);
+        self.admin(&["replace", "replay", "--rotated", "--revision=2"]);
+        replay(true, false);
+        self.admin(&["pause", "replay", "--revision=3"]);
+        replay(false, false);
+        self.admin(&["resume", "replay", "--revision=3"]);
+        let rotated = parsed(&replay(false, true));
+        assert_eq!(rotated["generation"], 2);
+        let delivery = text(&rotated["delivery_id"]);
+        self.enqueue(delivery);
+        self.work();
+        assert_eq!(self.state(delivery), "succeeded\t1");
+        assert_eq!(self.state(&source), "failed\t1");
+        assert_eq!(self.attempts(&source), "1\thttp_failure\t503");
+        self.captured("endpoint-replay-source", 3, &[2]);
+        self.admin(&["delete", "replay", "--revision=3"]);
+        replay(false, false);
         self.fail(&["migrate:rollback","--path=vendor/openrust-webhook-server/database/migrations/2026_11_25_000000_create_webhook_endpoints_table.rs","--force"]);
     }
     pub(super) fn replay(&self) {

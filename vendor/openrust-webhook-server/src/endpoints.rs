@@ -46,6 +46,16 @@ pub(crate) enum EndpointPermission {
     Revoked,
 }
 
+impl EndpointPermission {
+    pub(crate) fn ensure_active(self) -> Result<()> {
+        match self {
+            Self::Active => Ok(()),
+            Self::Paused => Err(Error::EndpointPaused),
+            Self::Revoked => Err(Error::EndpointRevoked),
+        }
+    }
+}
+
 impl Endpoint {
     pub fn name(&self) -> &str {
         &self.name
@@ -110,12 +120,35 @@ impl EndpointStore {
 
     pub async fn find(&self, name: &str) -> Result<Option<Endpoint>> {
         let id = self.endpoint_id(name)?;
+        self.find_by_id(&id).await
+    }
+
+    async fn find_by_id(&self, id: &str) -> Result<Option<Endpoint>> {
         let row = self
-            .owned(self.connection.table(ENDPOINTS), &id)
+            .owned(self.connection.table(ENDPOINTS), id)
             .use_write_pdo()
             .first_row()
             .await?;
         row.as_ref().map(endpoint).transpose()
+    }
+
+    pub(crate) async fn rebind_replay_credential(&self, snapshot: &mut Snapshot) -> Result<()> {
+        let Some(previous) = &snapshot.endpoint else {
+            return Ok(());
+        };
+        let current = self
+            .find_by_id(&previous.id)
+            .await?
+            .ok_or(Error::ReplayDenied)?;
+        if current.binding.revision <= previous.revision
+            || current.state != EndpointState::Active
+            || current.url != snapshot.signing_url
+            || current.credential != snapshot.credential
+        {
+            return Err(Error::ReplayDenied);
+        }
+        snapshot.endpoint = Some(current.binding);
+        Ok(())
     }
 
     /// 修改目的地或具名凭据会增加配置版本。

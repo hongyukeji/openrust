@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 出站 Webhook 已支持对具名端点的新凭据授权重放。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的端点及直接 URL 各三组通过。当前实测覆盖已确认的本地开发缺口。E07 按独立专项推进，用户现场、目标实机、托管服务及集中发布继续按待办顺序跟踪。[端点凭据轮换](audits/webhooks/outbound-replay.md#managed-endpoint-credential-rotation) · [项目待办](todo.md)
+
 2026-12-26 Webhook 接收端支持应用单独授权重放业务终态失败。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的签名 HTTP、Artisan 和 Worker 回归通过，SQLite 的独立 Redis 补派也通过。仍按原发布矩阵跟踪跨主机与正式部署。[终态失败重放](audits/webhooks/manual-replay.md#terminal-processing-replay)
 
 2026-12-26 Webhook 接收端已接入按范围和期限保留凭据修订，并可在申请、补派和 Worker 消费时要求精确修订。Windows x64、Rust 1.99.0 的四项 Provider 开发回归和三语文档内容检查通过。[接收凭据开发记录](audits/webhooks/manual-replay.md#retained-credential-revisions)

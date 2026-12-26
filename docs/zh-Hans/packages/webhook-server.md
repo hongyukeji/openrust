@@ -318,6 +318,8 @@ Worker 根据投递策略和 `Retry-After` 算出延迟，将原任务释放回�
 
 重放登记一条带审计记录及独立尝试额度和截止时间的投递。它沿用原消息 ID、正文与目的地，可按授权改用具名签名凭据。调度器通过同一 Worker 流程发送。默认只重放最终失败的投递。已成功的原投递须显式传入 `--include-succeeded`，并取得更高权限。命令报告两条投递的 ID 和新代次。
 
+具名端点仍处于启用状态、目的地与原始投递一致，且当前凭据与策略批准的替换凭据一致时，重放可使用该端点的新修订。重放记录保存这一修订，Worker 在发送前再次核对。
+
 ```sh
 ./artisan webhook-server:replay <delivery-id> --scope=billing --actor=operator-42 --reason="confirmed receiver recovery"
 ```
