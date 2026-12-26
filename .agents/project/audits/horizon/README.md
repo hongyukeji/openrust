@@ -1,5 +1,11 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-26 Redis 失败确认的独立转发监听器 {#independent-failure-marshalling}
+
+以 `71bc4d9a8` 为开发基线。`MarshalFailedEvent::new(dispatcher.clone())` 可以注册到核心队列的 `RedisJobFailed::NAME`，把已确认的保留快照和异常转发给目标分发器。固定 Horizon 从队列失败事件中筛选实际 Redis 工作。原生队列直接提供已确认 Redis 失败的类型，默认 Provider 通过同一个公开监听器转发。监听器保留分发上下文，以弱引用连接目标分发器。[固定失败事件转换](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarshalFailedEvent.php)
+
+Windows x64、Rust 1.99.0。独立消费者在基线因缺少公开导入而编译失败。修复后，守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime --test configuration`，默认 13 项通过。新用例验证普通 Worker 失败事件、目标分发器隔离、载荷与异常、目标释放及分发器所有权。隔离 Redis 8.12.0 上两目标的 `--ignored` 用例 25 项通过，覆盖真实 Worker 失败回调、直接失败、Failover 和失败重投递。严格 Clippy、改动文件格式和三语文档内容检查通过。
+
 ## 2026-12-26 释放、完成与指标的独立监听器 {#independent-settlement-listeners}
 
 以 `ad4df0a28` 为开发基线。公开 `MarkJobAsReleased`、`MarkJobAsComplete` 和 `UpdateJobMetrics`。释放监听器记录待处理状态及延迟，完成监听器保存成功详情及监控标签，指标监听器独立记录任务、队列与分钟汇总。默认 Provider 使用相同的 Redis 条件写入，在结算时一起更新状态和指标。独立监听器可按任意顺序注册，同一投递尝试的计数只写一次。失败删除沿用 `JobFailed` 的确认过程。迟到的释放无法覆盖已完成详情。[固定释放状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsReleased.php) · [固定完成状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsComplete.php) · [固定完成指标](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/UpdateJobMetrics.php)

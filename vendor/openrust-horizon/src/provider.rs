@@ -1,8 +1,9 @@
 use crate::{
     Dashboard, Error, ForgetJobTimer, JobDeleted, JobFailed, JobPayloadMetadata, JobPending,
     JobPushed, JobRecord, JobReleased, JobReserved, JobsMigrated, MarkJobAsComplete,
-    MarkJobAsReleased, MarkJobAsReserved, MarkJobsAsMigrated, Repository, StartTimingJob,
-    Stopwatch, StoreJob, StoreMonitoredTags, UpdateJobMetrics, job_listeners::listener_error,
+    MarkJobAsReleased, MarkJobAsReserved, MarkJobsAsMigrated, MarshalFailedEvent, Repository,
+    StartTimingJob, Stopwatch, StoreJob, StoreMonitoredTags, UpdateJobMetrics,
+    job_listeners::listener_error,
 };
 use openrust::support::facades::Facade;
 use openrust::{
@@ -166,6 +167,11 @@ impl ServiceProvider for HorizonServiceProvider {
                 Arc::new(crate::SendNotification),
                 Delivery::Sync,
             )?;
+            dispatcher.listen(
+                RedisJobFailed::NAME,
+                Arc::new(MarshalFailedEvent::new(dispatcher.clone())),
+                Delivery::Sync,
+            )?;
             let listener = Arc::new(JobListener {
                 stopwatch: app.make::<Stopwatch>().await?,
             });
@@ -176,7 +182,6 @@ impl ServiceProvider for HorizonServiceProvider {
                 RedisJobsMigrated::NAME,
                 RedisJobReleased::NAME,
                 RedisJobDeleted::NAME,
-                RedisJobFailed::NAME,
                 JobPending::NAME,
                 JobPushed::NAME,
                 JobReserved::NAME,
@@ -267,15 +272,6 @@ impl Listener for JobListener {
                     job: event.job.clone(),
                     failed: event.failed,
                     duration: event.duration,
-                })
-                .await?;
-                return Ok(None);
-            }
-            if let Some(event) = event.downcast_ref::<RedisJobFailed>() {
-                EventFacade::dispatch(JobFailed {
-                    connection_name: event.connection_name.clone(),
-                    job: event.job.clone(),
-                    exception: event.exception.clone(),
                 })
                 .await?;
                 return Ok(None);

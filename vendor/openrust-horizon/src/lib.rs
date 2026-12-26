@@ -40,7 +40,7 @@ pub use events::{
 };
 pub use job_listeners::{
     MarkJobAsComplete, MarkJobAsFailed, MarkJobAsReleased, MarkJobAsReserved, MarkJobsAsMigrated,
-    StoreJob, StoreMonitoredTags, StoreTagsForFailedJob, UpdateJobMetrics,
+    MarshalFailedEvent, StoreJob, StoreMonitoredTags, StoreTagsForFailedJob, UpdateJobMetrics,
 };
 pub use job_payload::{JobPayload, JobPayloadMetadata};
 pub use job_trim::{TrimFailedJobs, TrimMonitoredJobs, TrimRecentJobs};

@@ -3072,6 +3072,83 @@ async fn redis_public_enqueue_listeners_can_be_registered_independently() {
 }
 
 #[tokio::test]
+async fn standalone_failure_marshalling_uses_the_target_dispatcher_and_confirmed_event() {
+    use openrust::{
+        contracts::events::Dispatcher as _,
+        events::{Delivery, Dispatcher, EventContext, EventError},
+        queue::{
+            Payload,
+            events::{JobFailed as QueueJobFailed, JobSnapshot, RedisJobFailed},
+        },
+    };
+    use openrust_horizon::{JobFailed, MarshalFailedEvent};
+
+    let target = Arc::new(Dispatcher::new());
+    let source = Dispatcher::new();
+    let fake = target.fake(&[JobFailed::NAME]);
+    let source_fake = source.fake(&[JobFailed::NAME]);
+    let listener = Arc::new(MarshalFailedEvent::new(target.clone()));
+    target
+        .listen(RedisJobFailed::NAME, listener.clone(), Delivery::Sync)
+        .unwrap();
+    source
+        .listen(RedisJobFailed::NAME, listener.clone(), Delivery::Sync)
+        .unwrap();
+    source
+        .listen(QueueJobFailed::NAME, listener, Delivery::Sync)
+        .unwrap();
+
+    let job = JobSnapshot {
+        id: "delivery-42".into(),
+        queue: "shipping".into(),
+        attempts: 3,
+        payload: Payload::new("order.ship", json!({"number": 42})).unwrap(),
+    };
+    source
+        .dispatch(
+            Arc::new(QueueJobFailed {
+                connection_name: "redis-secondary".into(),
+                job: job.clone(),
+                exception: "worker failure before Redis confirmation".into(),
+            }),
+            &mut EventContext::new(),
+        )
+        .await
+        .unwrap();
+    fake.assert_not_dispatched(JobFailed::NAME);
+
+    let confirmed = Arc::new(RedisJobFailed {
+        connection_name: "redis-secondary".into(),
+        job,
+        exception: "delivery permanently failed".into(),
+    });
+    source
+        .dispatch(confirmed.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+
+    fake.assert_dispatched_once(JobFailed::NAME);
+    source_fake.assert_not_dispatched(JobFailed::NAME);
+    let forwarded = fake.dispatched(JobFailed::NAME);
+    let failure = forwarded[0].downcast_ref::<JobFailed>().unwrap();
+    assert_eq!(failure.connection_name, confirmed.connection_name);
+    assert_eq!(failure.job.id, confirmed.job.id);
+    assert_eq!(failure.job.queue, confirmed.job.queue);
+    assert_eq!(failure.job.attempts, confirmed.job.attempts);
+    assert_eq!(failure.job.payload.uuid(), confirmed.job.payload.uuid());
+    assert_eq!(failure.job.payload.data(), confirmed.job.payload.data());
+    assert_eq!(failure.exception, confirmed.exception);
+
+    let target_reference = Arc::downgrade(&target);
+    drop(target);
+    assert!(target_reference.upgrade().is_none());
+    assert!(matches!(
+        source.dispatch(confirmed, &mut EventContext::new()).await,
+        Err(EventError::Unavailable(_))
+    ));
+}
+
+#[tokio::test]
 #[ignore = "requires dedicated Redis 8 acceptance wrapper"]
 async fn redis_public_failure_listeners_can_be_registered_independently() {
     use openrust::{

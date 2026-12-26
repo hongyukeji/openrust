@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Horizon 已公开 `MarshalFailedEvent`，默认 Provider 和独立分发器通过同一个监听器消费 Redis 失败确认。Windows x64 默认 13 项、隔离 Redis 8.12.0 专项 25 项通过。[失败确认转发](audits/horizon/README.md#independent-failure-marshalling)
+
 2026-12-26 Horizon 已公开释放、完成及指标监听器。真实 Redis 验证两种写入顺序、重复计数保护、迟到释放与 Worker 兜底结算。Windows x64 默认 12 项和 Redis 8.12.0 专项 25 项通过。[结算监听器](audits/horizon/README.md#independent-settlement-listeners)
 
 2026-12-26 Horizon 已补齐保留、迁移及计时监听器，并修复旧 Redis 保留事件使当前尝试回退的问题。Windows x64 默认 12 项与隔离 Redis 8.12.0 专项 24 项通过。[保留监听器与重放顺序](audits/horizon/README.md#independent-reservation-listeners)

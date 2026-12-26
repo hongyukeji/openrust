@@ -1,8 +1,12 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use openrust::{
-    contracts::events::{Event, Listener},
+    contracts::{
+        container::BindingResolutionError,
+        events::{Dispatcher, Event, Listener},
+    },
     events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
+    queue::events::RedisJobFailed,
 };
 
 use crate::{
@@ -267,6 +271,43 @@ impl Listener for UpdateJobMetrics {
                     .await
                     .map_err(listener_error)?;
                 ForgetJobTimer::record(&self.watch, &event.job);
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// 将 Redis 已确认的失败转发为 Horizon 失败事件。
+pub struct MarshalFailedEvent(Weak<dyn Dispatcher>);
+
+impl MarshalFailedEvent {
+    /// 目标分发器由调用方持有，监听器只保留其弱引用。
+    pub fn new(dispatcher: Arc<dyn Dispatcher>) -> Self {
+        Self(Arc::downgrade(&dispatcher))
+    }
+}
+
+impl Listener for MarshalFailedEvent {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        context: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(event) = event.downcast_ref::<RedisJobFailed>() {
+                let dispatcher = self.0.upgrade().ok_or(EventError::Unavailable(
+                    BindingResolutionError::FacadeNotSet,
+                ))?;
+                dispatcher
+                    .dispatch(
+                        Arc::new(JobFailed {
+                            connection_name: event.connection_name.clone(),
+                            job: event.job.clone(),
+                            exception: event.exception.clone(),
+                        }),
+                        context,
+                    )
+                    .await?;
             }
             Ok(None)
         })

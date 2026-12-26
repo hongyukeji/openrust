@@ -69,6 +69,8 @@ Redis 將保留工作放回延遲佇列後派發 `JobReleased::NAME`。`delay` �
 
 `JobFailed::NAME` 提供失敗 Redis 投遞的連線、保留快照和例外文字。Worker 失敗時，事件在 Redis 確認和失敗回呼執行後派發，監聽器可讀取失敗工作詳情和標籤。直接呼叫 `Job::fail` 時，也會在 Redis 確認後派發。
 
+獨立分發器可將 `MarshalFailedEvent::new(dispatcher.clone())` 註冊到 `openrust::queue::events::RedisJobFailed::NAME`，轉送為 Horizon 的 `JobFailed`。註冊期間由呼叫端持有目標分發器。
+
 組裝獨立事件分發器時，可將 `StoreJob::new(repository.jobs())` 註冊到 `JobPending::NAME` 儲存待處理詳情，將 `StoreMonitoredTags::new(repository.tags())` 註冊到 `JobPushed::NAME` 更新已啟用監控的標籤及相關工作保留期限。兩個監聽器讀取投遞快照或承載資料的明確標籤。
 
 可將 `MarkJobAsReserved::new(repository.jobs())` 註冊到 `JobReserved::NAME`，將 `MarkJobsAsMigrated::new(repository.jobs())` 註冊到 `JobsMigrated::NAME`。獨立計時時，在保留監聽器後註冊 `StartTimingJob::new(watch.clone())`，並將 `ForgetJobTimer::new(watch)` 註冊到核心佇列的 `JobExceptionOccurred::NAME` 和 `JobFailed::NAME`，共用同一個 `Arc<Stopwatch>`。預設 Provider 在目前的保留寫入後開始計時。

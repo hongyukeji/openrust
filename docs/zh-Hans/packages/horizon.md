@@ -75,6 +75,8 @@ Redis 将保留任务放回延迟队列后派发 `JobReleased::NAME`。`delay` �
 
 `JobFailed::NAME` 提供失败 Redis 投递的连接、保留快照和异常文本。Worker 失败时，事件在 Redis 确认和失败回调执行后派发，监听器可读取失败任务详情和标签。直接调用 `Job::fail` 时，也会在 Redis 确认后派发。
 
+独立分发器可将 `MarshalFailedEvent::new(dispatcher.clone())` 注册到 `openrust::queue::events::RedisJobFailed::NAME`，转发为 Horizon 的 `JobFailed`。注册期间由调用方持有目标分发器。
+
 组装独立事件分发器时，可注册 `MarkJobAsFailed::new(repository.jobs())` 保存失败任务，注册 `StoreTagsForFailedJob::new(repository.tags())` 维护 `failed:` 标签索引。两个监听器都接收 `JobFailed` 事件，失败标签索引使用仓储的失败任务保留期。
 
 原生 Redis 投递延后到数据库事务提交时，带延迟的任务会在发起投递时计算 Horizon 元数据，即时任务会在提交回调中计算。两者的 `JobPending` 和 `JobPushed` 都在提交回调中围绕 Redis 写入派发。事务回滚时，队列和面板都不会出现新投递。

@@ -69,6 +69,8 @@ When a job chain advances on the same Redis connection, `JobPending` describes t
 
 `JobFailed::NAME` identifies a failed Redis delivery. It includes the connection, reservation snapshot, and exception text. For worker failures, Horizon publishes the event after confirmation and the failed job callback, when failed-job details and tags are available to listeners. A direct `Job::fail` also publishes after confirmation.
 
+An independent dispatcher can register `MarshalFailedEvent::new(dispatcher.clone())` for `openrust::queue::events::RedisJobFailed::NAME` to emit the corresponding Horizon `JobFailed`. The destination dispatcher must stay alive while the listener is registered.
+
 When composing a separate dispatcher, register `StoreJob::new(repository.jobs())` for `JobPending::NAME` to save pending job details. Register `StoreMonitoredTags::new(repository.tags())` for `JobPushed::NAME` to update monitored tags and extend retention for the associated job. Both listeners read the delivery snapshot or explicit payload tags.
 
 Register `MarkJobAsReserved::new(repository.jobs())` for `JobReserved::NAME` and `MarkJobsAsMigrated::new(repository.jobs())` for `JobsMigrated::NAME`. For independent timing, register `StartTimingJob::new(watch.clone())` after the reservation listener and register `ForgetJobTimer::new(watch)` for the core queue’s `JobExceptionOccurred::NAME` and `JobFailed::NAME`, sharing one `Arc<Stopwatch>`. The default provider starts timing after it records the current reservation.
