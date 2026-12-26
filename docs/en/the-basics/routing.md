@@ -425,6 +425,8 @@ Handlers can declare `axum::extract::OriginalUri`, `axum::Extension<T>`, and `Op
 
 `axum::extract::RawPathParams` can also be a handler argument. It yields decoded values captured from the request path in route order. Custom Axum extractors, including those used by route middleware, can read the same captures through Axum’s path extractors. Direct `Path<T>` and `Option<Path<T>>` also apply defaults declared for path parameters.
 
+When an outer Axum router supplies `MatchedPath`, Axum extractors retain that value. Use `Request::current_route()` for the matched OpenRust route.
+
 ```rust
 use axum::extract::Extension;
 use openrust::{

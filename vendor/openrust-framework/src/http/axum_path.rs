@@ -1,6 +1,10 @@
 use std::{convert::Infallible, fmt::Write as _};
 
-use axum::{body::Body, extract::OriginalUri, response::Response};
+use axum::{
+    body::Body,
+    extract::{MatchedPath, OriginalUri},
+    response::Response,
+};
 use http::{Extensions, Request, uri::PathAndQuery};
 use tokio::sync::OnceCell;
 use tower::{ServiceExt as _, service_fn};
@@ -66,10 +70,11 @@ async fn route_extensions(
     path: PathAndQuery,
     extensions: Extensions,
 ) -> Result<Extensions, HttpError> {
-    // 由 Axum 的公开路由服务创建其私有捕获扩展。这里仅处理临时部件。
+    // 借用 Axum 的路由服务创建私有路径捕获。临时 URI 和路由标识只在这里使用。
     let service = service_fn(|request: Request<Body>| async move {
         let (mut parts, _) = request.into_parts();
         parts.extensions.remove::<OriginalUri>();
+        parts.extensions.remove::<MatchedPath>();
         let mut response = Response::new(Body::empty());
         *response.extensions_mut() = parts.extensions;
         Ok::<_, Infallible>(response)

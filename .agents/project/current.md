@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Axum 路径抽取保留外层路由的 `MatchedPath`。实际 TCP 核对外层匹配、OpenRust 当前路由和百分号编码参数。 [外层路由标识](audits/00-02/lr-02-routing.md#axum-outer-matched-path)
+
 2026-12-27 原生路由处理器可直接接收 Axum `OriginalUri`、必需扩展和可选扩展。实际 TCP 验证嵌套挂载下的原始 URI 和扩展，应用客户端复验缺失扩展。 [请求元数据抽取](audits/00-02/lr-02-routing.md#direct-axum-metadata)
 
 2026-12-27 Artisan 启动失败时报告生命周期回调的原始原因和可取得的源码位置。实际 TCP 探活和普通请求继续返回通用的 503 与 500。 [控制台启动诊断](audits/00-02/lr-01-macos-skeleton.md#artisan-startup-diagnostics)

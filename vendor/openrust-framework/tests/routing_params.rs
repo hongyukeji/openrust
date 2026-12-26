@@ -18,6 +18,82 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
+#[tokio::test]
+async fn axum_path_adapter_preserves_the_outer_match_without_creating_a_fake_route() {
+    use axum::extract::MatchedPath;
+    use openrust::{foundation::Application, http::AxumParts};
+    use serde_json::{Value, json};
+    use tower::{ServiceExt as _, service_fn};
+
+    async fn inspect(
+        AxumParts(Path(value)): AxumParts<Path<String>>,
+        AxumParts(outer): AxumParts<Option<MatchedPath>>,
+        request: Request,
+    ) -> Json<Value> {
+        Json(json!({
+            "value": value,
+            "outer": outer.as_ref().map(MatchedPath::as_str),
+            "current": request.current_route().unwrap().uri(),
+        }))
+    }
+
+    let fixture = TestApp::create(|builder| builder).unwrap();
+    let app = Application::configure_at(fixture.root().to_owned())
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/inspection/{value}", inspect);
+            Ok(())
+        }))
+        .create()
+        .into_router();
+    let mounted = app.clone();
+    let outer = axum::Router::new()
+        .route_service(
+            "/bridge/{*tail}",
+            service_fn(move |mut request: axum::extract::Request| {
+                let mounted = mounted.clone();
+                async move {
+                    let local = request
+                        .uri()
+                        .path_and_query()
+                        .unwrap()
+                        .as_str()
+                        .strip_prefix("/bridge")
+                        .unwrap()
+                        .parse()
+                        .unwrap();
+                    *request.uri_mut() = local;
+                    mounted.oneshot(request).await
+                }
+            }),
+        )
+        .fallback_service(service_fn(move |request| app.clone().oneshot(request)));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, outer).await });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap();
+    for (path, matched) in [
+        ("/bridge/api/inspection/a%2Fb", Some("/bridge/{*tail}")),
+        ("/api/inspection/a%2Fb", None),
+    ] {
+        let response = client
+            .get(format!("http://{address}{path}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.json::<Value>().await.unwrap(),
+            json!({"value":"a/b","outer":matched,"current":"/api/inspection/{value}"}),
+        );
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
 #[derive(Deserialize)]
 struct ArchiveParams {
     year: u16,

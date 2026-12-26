@@ -622,6 +622,14 @@ Windows x64、Rust 1.99.0 下，守卫运行 `cargo +1.99.0 test --locked --offl
 
 守卫另运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test routing_extractors --test wildcard_routes`，7 项通过，复验自定义抽取顺序、multipart、会话、通配路由优先级和路由缓存。框架库、`axum_extractors` 和 `routing_params` 的严格 Clippy、改动文件格式及三语文档内容检查通过。
 
+### Axum 路径抽取保留外层路由标识 {#axum-outer-matched-path}
+
+2026-12-27 从 `01d8927d7` 接续。固定 Laravel Rust 启用了 Axum 的 `matched-path`。OpenRust 通过临时 Axum 路由生成路径捕获，Axum 也会在临时部件中登记该路由的 `MatchedPath`。合并前移除临时标识，以便继续读取外层 Axum 路由的匹配信息。OpenRust 当前路由由 `Request::current_route()` 提供。 [固定 Laravel Rust 依赖](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/Cargo.toml#L250-L252) · [Axum 匹配路径](https://docs.rs/axum/0.8.9/axum/extract/struct.MatchedPath.html)
+
+旧版在隔离源码中用 `--features axum/matched-path` 模拟应用已启用此功能的依赖组合。实际 HTTP 提取得到解码值 `a/b`，并把外层匹配 `/bridge/{*tail}` 替换成临时匹配 `//{*value}`。日志为 `target/tmp/artisan-db-sqlsrv/axum-outer-matched-path-baseline.log`。
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test routing_params --test axum_extractors --test routing_extractors --test wildcard_routes`，20 项通过。真实 TCP 验证外层匹配仍为 `/bridge/{*tail}`，框架自己的路由为 `/api/inspection/{value}`。无外层匹配的请求返回空的 Axum 路由标识，两种请求均读回 `a/b`。依赖树确认固定的 Axum 0.8.9 启用了 `matched-path`，锁文件一致。框架库及四个测试目标严格 Clippy、修改文件格式、三语正文与差异检查通过。修复后日志为 `target/tmp/artisan-db-sqlsrv/axum-outer-matched-path-final.log`。
+
 ### 处理器直接抽取 Axum 请求元数据 {#direct-axum-metadata}
 
 2026-12-27 从 `d7810b05e` 接续。固定 Laravel Rust 的处理器允许直接接收符合 Axum `FromRequestParts` 的参数。OpenRust 旧版的相同处理器无法编译，`OriginalUri`、`Extension<T>` 和 `Option<Extension<T>>` 原先需通过 `AxumParts` 传入。现在这三个入口复用 Axum 对原请求部件的抽取及已有的拒绝响应转换。 [固定 Laravel Rust 处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs#L81-L103) · [Axum 原始 URI](https://docs.rs/axum/0.8.9/axum/extract/struct.OriginalUri.html)
