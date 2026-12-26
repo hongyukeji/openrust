@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 将模型工厂延迟写入归到 `lazy` 回调的创建位置。三库实测单条和批量、父模型、重复调用及丢弃未等待操作。 [延迟写入回归](audits/telescope/README.md#factory-lazy-callers)
+
 2026-12-27 模型工厂的父模型、最终状态及静默创建入口保留 SQL 调用位置。三库 HTTP 回归核对父模型身份、最终属性和八个应用调用点。 [父模型与状态回归](audits/telescope/README.md#factory-state-callers)
 
 2026-12-27 模型工厂 `create_one`、`create_many` 和对应静默入口记录 SQL 调用位置。三库通过实际 HTTP 数据写入、属性覆盖和批次数量延迟消耗回归。 [工厂创建回归](audits/telescope/README.md#factory-create-callers)

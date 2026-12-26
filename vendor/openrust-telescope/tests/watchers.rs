@@ -43,6 +43,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/factory-insert-callers", factory_insert_callers)?;
     Route::get("/factory-create-callers", factory_create_callers)?;
     Route::get("/factory-state-callers", factory_state_callers)?;
+    Route::get("/factory-lazy-callers", factory_lazy_callers)?;
     Route::get("/relationship-callers", relationship_callers)?;
     Route::get(
         "/relationship-identity-callers",
@@ -814,6 +815,69 @@ fn factory_state_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
     })
 }
 
+fn factory_lazy_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::eloquent::{Attributes, Model as _, ModelState, factories::Factory};
+
+    Box::pin(async {
+        let connection = Db::connection(None).unwrap();
+        connection
+            .get_schema_builder()
+            .create("query_page_probe", |table| {
+                table.id();
+                table.string("owner_id", None);
+            })
+            .await
+            .unwrap();
+        let factory = || {
+            Factory::<PageProbe>::new(|| Attributes::from([("owner_id".into(), "plain".into())]))
+        };
+        let with_parent = || {
+            factory().state_with_parent::<PageProbe>(|_, parent| {
+                assert_eq!(parent.unwrap().get_key(), Some(&41_i64.into()));
+                Attributes::from([("owner_id".into(), "parent".into())])
+            })
+        };
+        let mut parent = PageProbe::from_state(ModelState::default());
+        parent.set_attribute("id", 41_i64);
+        let single = factory();
+        let single_with_parent = with_parent();
+        let batch = factory().count(2);
+        let batch_with_parent = with_parent().count(2);
+        let empty = Attributes::new;
+
+        let single_line = line!() + 1;
+        let create_one = single.lazy(empty());
+        let single_parent_line = line!() + 1;
+        let create_one_with_parent = single_with_parent.lazy_with_parent(&parent, empty());
+        let batch_line = line!() + 1;
+        let create_batch = batch.lazy(empty());
+        let batch_parent_line = line!() + 1;
+        let create_batch_with_parent = batch_with_parent.lazy_with_parent(&parent, empty());
+
+        let pending = create_one();
+        drop(create_batch_with_parent());
+        let query = || PageProbe::query_on(&connection);
+        assert_eq!(query().count("*").await.unwrap(), 0);
+        assert!(pending.await.unwrap().get_key().is_some());
+        assert!(create_one().await.unwrap().get_key().is_some());
+        let model = create_one_with_parent().await.unwrap();
+        assert_eq!(model.get_attribute("owner_id"), Some(&"parent".into()));
+        assert_eq!(create_batch().await.unwrap().len(), 2);
+        assert_eq!(create_batch_with_parent().await.unwrap().len(), 2);
+        assert_eq!(query().count("*").await.unwrap(), 7);
+
+        Response::json(
+            http::StatusCode::OK,
+            [
+                (single_line, 2),
+                (single_parent_line, 1),
+                (batch_line, 2),
+                (batch_parent_line, 2),
+            ],
+        )
+    })
+}
+
 fn morph_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use futures_util::TryStreamExt as _;
     use openrust::database::{
@@ -1470,6 +1534,16 @@ async fn query_watcher_attributes_factory_creates_to_the_public_entry() {
 async fn query_watcher_attributes_factory_states_to_the_public_entry() {
     assert_query_source_lines(
         "/api/factory-state-callers",
+        "query_page_probe",
+        &["insert "],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_factory_lazy_writes_to_the_callback_definition() {
+    assert_query_source_lines(
+        "/api/factory-lazy-callers",
         "query_page_probe",
         &["insert "],
     )

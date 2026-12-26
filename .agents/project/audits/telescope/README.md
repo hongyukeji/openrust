@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 模型工厂延迟写入的调用位置 {#factory-lazy-callers}
+
+2026-12-27 从 `d0a4dffdb` 接续。固定 Laravel Factory 的 `lazy` 只创建回调，调用回调时才创建模型。OpenRust 保留可重复调用的异步回调，并在等待返回的 Future 时解析连接和执行写入。SQLite HTTP 基线可正确完成延迟写入，诊断仓储中的文件却为空。现由 `lazy` 或 `lazy_with_parent` 保存回调的应用创建位置，回调返回的 Future 在执行时把该位置交给查询作用域。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L365-L374)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test eloquent_factories --test watchers`。Watchers 套件报告 29 项，工厂套件报告 4 项，数据库条件用例按夹具执行。独立 MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `query_watcher_attributes_factory_lazy_writes_to_the_callback_definition`，MySQL 另复验实际关联工厂。三库从 HTTP 和仓储核对四处回调创建位置、七条插入 SQL、同一回调重复调用及丢弃未等待 Future 后零写入。框架、Telescope 库及两个测试目标严格 Clippy、修改文件的格式和三语正文检查通过。
+
 ## 模型工厂父模型与状态创建的调用位置 {#factory-state-callers}
 
 2026-12-27 从 `600630fdb` 接续。固定 Laravel Rust 的工厂状态复用公开创建构建器，Laravel PHP 另支持传入父模型和静默创建。OpenRust 的这些直接创建入口与批量工厂的部分转发入口，执行 SQL 时只保留了框架内部位置，SQLite HTTP 基线复现诊断文件为空。现在公开入口把调用位置传给现有查询作用域。父模型、最终属性转换、静默事件和默认连接解析继续沿用相同的作用域和执行顺序。 [固定 Laravel Rust 工厂创建](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/factory.rs#L264-L327) · [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L299-L336)

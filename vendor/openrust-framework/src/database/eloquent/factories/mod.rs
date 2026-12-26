@@ -1768,11 +1768,18 @@ impl<M: Model> Factory<M> {
     }
 
     /// Returns a reusable callback that creates the model when awaited.
+    #[track_caller]
     pub fn lazy<'a>(
         &'a self,
         attributes: Attributes,
     ) -> impl Fn() -> DatabaseFuture<'a, DatabaseResult<M>> + 'a {
-        move || Box::pin(self.create_one(attributes.clone()))
+        let caller = Location::caller();
+        move || {
+            Box::pin(with_query_caller(
+                caller,
+                self.create_one(attributes.clone()),
+            ))
+        }
     }
 
     /// Creates models with a parent available to states and afterCreating callbacks.
@@ -1871,12 +1878,19 @@ impl<M: Model> Factory<M> {
     }
 
     /// Returns a reusable callback borrowing the parent until invocation.
+    #[track_caller]
     pub fn lazy_with_parent<'a, P: Model>(
         &'a self,
         parent: &'a P,
         attributes: Attributes,
     ) -> impl Fn() -> DatabaseFuture<'a, DatabaseResult<M>> + 'a {
-        move || Box::pin(self.create_with_parent(parent, attributes.clone()))
+        let caller = Location::caller();
+        move || {
+            Box::pin(with_query_caller(
+                caller,
+                self.create_with_parent(parent, attributes.clone()),
+            ))
+        }
     }
 
     /// 立即求值工厂定义和状态，返回可继续设置字段的单条创建构建器。
@@ -3167,11 +3181,18 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     /// Returns a reusable callback that creates the batch when awaited.
+    #[track_caller]
     pub fn lazy<'a>(
         &'a self,
         attributes: Attributes,
     ) -> impl Fn() -> DatabaseFuture<'a, DatabaseResult<Collection<M>>> + 'a {
-        move || Box::pin(self.create_with(attributes.clone()))
+        let caller = Location::caller();
+        move || {
+            Box::pin(with_query_caller(
+                caller,
+                self.create_with(attributes.clone()),
+            ))
+        }
     }
 
     #[track_caller]
@@ -3593,12 +3614,19 @@ impl<M: Model> FactoryBatch<M> {
     }
 
     /// Returns a reusable callback borrowing the parent until invocation.
+    #[track_caller]
     pub fn lazy_with_parent<'a, P: Model>(
         &'a self,
         parent: &'a P,
         attributes: Attributes,
     ) -> impl Fn() -> DatabaseFuture<'a, DatabaseResult<Collection<M>>> + 'a {
-        move || Box::pin(self.create_with_parent(parent, attributes.clone()))
+        let caller = Location::caller();
+        move || {
+            Box::pin(with_query_caller(
+                caller,
+                self.create_with_parent(parent, attributes.clone()),
+            ))
+        }
     }
 
     /// 立即求值各行的工厂定义和状态，返回可静默执行的批量创建构建器。
