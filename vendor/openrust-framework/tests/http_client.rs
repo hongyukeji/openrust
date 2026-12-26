@@ -1340,6 +1340,102 @@ async fn native_invalid_requests_preserve_first_cause_and_classify_stray_request
 }
 
 #[tokio::test]
+async fn native_rejected_stream_keeps_a_bounded_diagnostic_and_its_status() {
+    use axum::body::{Body, Bytes};
+    use openrust::{foundation::Application, http::client};
+
+    let service = Router::new()
+        .route(
+            "/large",
+            get(|| async {
+                let body = Body::from_stream(async_stream::stream! {
+                    yield Ok::<_, std::io::Error>(Bytes::from(vec![b'a'; 4096]));
+                    yield Ok(Bytes::from(vec![b'b'; 4608]));
+                    std::future::pending::<()>().await;
+                });
+                (StatusCode::SERVICE_UNAVAILABLE, body)
+            }),
+        )
+        .route(
+            "/idle",
+            get(|| async {
+                let body = Body::from_stream(async_stream::stream! {
+                    yield Ok::<_, std::io::Error>(Bytes::from_static(b"provider is busy"));
+                    std::future::pending::<()>().await;
+                });
+                (StatusCode::TOO_MANY_REQUESTS, body)
+            }),
+        )
+        .route("/success", get(|| async { "streamed payload" }));
+    let (origin, task) = serve(service).await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        let fake_url = "https://provider.test/unavailable";
+        let fake = client::fake()
+            .with(
+                fake_url,
+                client::response().status(503).body(vec![b'c'; 8193]),
+            )
+            .prevent_stray_requests()
+            .allow_stray_requests([format!("{origin}/*")]);
+        let read_rejection = |request: client::PendingRequest| async move {
+            let error =
+                tokio::time::timeout(Duration::from_secs(5), request.ensure_successful().stream())
+                    .await
+                    .expect("拒绝响应的正文诊断应有读取上限")
+                    .unwrap_err();
+            let Error::Status(response) = error else {
+                panic!("缺少原始 HTTP 状态：{error}");
+            };
+            response
+        };
+
+        let large = read_rejection(client::get(format!("{origin}/large"))).await;
+        assert_eq!(large.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(large.bytes().len(), 8192);
+        assert!(large.bytes()[..4096].iter().all(|byte| *byte == b'a'));
+        assert!(large.bytes()[4096..].iter().all(|byte| *byte == b'b'));
+        assert_eq!(&large.body().unwrap(), large.bytes());
+
+        let idle = read_rejection(
+            client::get(format!("{origin}/idle")).total_timeout(Duration::from_secs(1)),
+        )
+        .await;
+        assert_eq!(idle.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(idle.bytes(), "provider is busy");
+
+        let success = client::get(format!("{origin}/success"))
+            .ensure_successful()
+            .stream()
+            .await
+            .unwrap();
+        assert!(success.bytes().is_empty());
+        assert_eq!(
+            success.into_response().await.unwrap().bytes(),
+            "streamed payload"
+        );
+
+        let mocked = read_rejection(client::get(fake_url)).await;
+        assert_eq!(mocked.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(mocked.bytes().len(), 8192);
+
+        let recorded = fake.recorded();
+        assert_eq!(recorded.len(), 4);
+        for (index, rejected) in [(0, large), (1, idle), (3, mocked)] {
+            assert_eq!(recorded[index].1.status(), rejected.status());
+            assert_eq!(recorded[index].1.bytes().len(), rejected.bytes().len());
+            assert!(
+                recorded[index].1.bytes() == rejected.bytes(),
+                "录制的响应正文与返回的诊断片段应一致"
+            );
+        }
+    })
+    .await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn streamed_events_enforce_idle_time_and_cumulative_bytes_on_the_wire() {
     use axum::body::Body;
     use futures_util::StreamExt;

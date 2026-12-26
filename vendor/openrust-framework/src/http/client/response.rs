@@ -309,6 +309,43 @@ impl Response {
         Ok(self)
     }
 
+    pub(super) async fn buffer_rejection(mut self, deadline: Option<tokio::time::Instant>) -> Self {
+        use futures_util::StreamExt;
+
+        const LIMIT: usize = 8 * 1024;
+        let prefix = if let Some(body) = self.body.buffered() {
+            if body.len() <= LIMIT {
+                return self;
+            }
+            body.slice(..LIMIT)
+        } else {
+            let mut prefix = bytes::BytesMut::new();
+            if let Ok(true) = self.body.is_stream()
+                && let Ok(mut stream) = self.body.take_stream()
+            {
+                // 保留已收到的状态和字节，正文读错或超时时停止读取。
+                let read = async {
+                    while prefix.len() < LIMIT {
+                        let Some(Ok(chunk)) = stream.next().await else {
+                            break;
+                        };
+                        let length = chunk.len().min(LIMIT - prefix.len());
+                        prefix.extend_from_slice(&chunk[..length]);
+                    }
+                };
+                if let Some(deadline) = deadline {
+                    let _ = tokio::time::timeout_at(deadline, read).await;
+                } else {
+                    read.await;
+                }
+            }
+            prefix.freeze()
+        };
+        self.body = super::body::Body::new(prefix.clone());
+        self.original = prefix;
+        self
+    }
+
     /// 读取流式正文；缓冲响应（包括 HTTP Fake）作为单块读取。
     pub fn into_stream(self) -> Result<ResponseStream> {
         self.body.take_stream()

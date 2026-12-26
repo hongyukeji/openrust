@@ -20,7 +20,7 @@ Use `openrust::http::client` for awaitable requests: `client::get(url).query([("
 
 Keep `let http = client::fake().with("example.test/*", client::sequence().push(503).push(200)).prevent_stray_requests();` alive while sending. `http.sent()` includes connection failures; `http.recorded()` contains only request/response pairs. Dropping the guard restores the previous fake. `client::Request` is the read-only snapshot; middleware that modifies requests uses `client::TransportRequest`.
 
-Fake callbacks receive the full request for matching. `redact_url()` and `redact_payload()` apply to `sent()` and `recorded()` snapshots, not the callback input. For a live stream allowed through the fake, the recorded response omits the body so reading it cannot consume the caller's stream.
+Fake callbacks receive the full request for matching. `redact_url()` and `redact_payload()` apply to `sent()` and `recorded()` snapshots, not the callback input. For a successful live stream allowed through the fake, the recorded response omits the body so reading it cannot consume the caller's stream.
 
 `client::get` uses the application's `Client`. For separate settings, reuse `Client::new().user_agent("reports").base_url(origin)`. `before_sending` runs once before default headers are added. `after_response` sees every response, including retries and fakes. Client clones share connections; request-level transport configuration uses a separate pool.
 
@@ -259,7 +259,7 @@ while let Some(chunk) = chunks.next().await {
 }
 ```
 
-A live stream can be consumed once. Failed HTTP responses keep their buffered body for error handling. Use either `stream()` or `sink()` on a request.
+A live stream can be consumed once. Requests started with `Http::pending_request()` buffer failed responses for error handling. With the native client's `ensure_successful().stream()`, a rejected response keeps its status and up to the first 8 KiB of its body. If the read times out or fails, the error still exposes the status and the bytes received so far. Use either `stream()` or `sink()` on a request.
 
 ## Outbound WebSocket connections {#outbound-websocket}
 

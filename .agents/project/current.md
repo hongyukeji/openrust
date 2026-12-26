@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 原生 HTTP 的流式拒绝保留状态与最多 8 KiB 的正文。真实 TCP 验证读到总截止时间仍保留已有字节，模拟录制与返回错误使用相同的诊断。 [流式拒绝响应](audits/06-04/README.md#native-stream-rejection-diagnostic)
+
 2026-12-27 原生 HTTP 客户端关闭单次和总超时后，`Retry-After` 仍受退避时间约束。直接回环同时修复空写入请求的 411，并复验 GET、DELETE 的标头。 [重试预算](audits/06-04/README.md#native-retry-after-without-attempt-timeout) · [空正文长度](audits/06-04/README.md#native-empty-write-content-length)
 
 2026-12-27 完整路径 PCRE 约束可读取含编码斜杠的解码路径，捕获仍遵守原请求路径段边界。真实 TCP 与 Artisan 路由缓存复验反向引用、环视、相邻与可选参数。 [编码路径上下文](audits/00-02/lr-02-routing.md#contextual-route-encoded-path)

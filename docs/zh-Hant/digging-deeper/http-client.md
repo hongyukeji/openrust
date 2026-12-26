@@ -20,7 +20,7 @@ HTTP 狀態錯誤從 `Error::RequestFailed(response)` 遷移為 `Error::Status(r
 
 傳送期間保留 `let http = client::fake().with("example.test/*", client::sequence().push(503).push(200)).prevent_stray_requests();`。`http.sent()` 包含連線失敗的嘗試，`http.recorded()` 只包含收到回應的請求。釋放模擬器後還原上一層。`client::Request` 現為唯讀快照，修改請求的中介軟體改用 `client::TransportRequest`。
 
-模擬回呼接收完整請求以便比對。`redact_url()` 和 `redact_payload()` 套用於 `sent()` 和 `recorded()` 快照，不改變回呼輸入。模擬器放行真實串流請求時，錄製的回應不包含本文，讀取錄製副本不會消耗呼叫端的串流。
+模擬回呼接收完整請求以便比對。`redact_url()` 和 `redact_payload()` 套用於 `sent()` 和 `recorded()` 快照，不改變回呼輸入。模擬器放行真實串流請求時，成功回應的錄製副本不包含本文，讀取副本不會消耗呼叫端的串流。
 
 `client::get` 使用應用程式容器中的 `Client`。如需獨立設定，可共用 `Client::new().user_agent("reports").base_url(origin)`。`before_sending` 在加入預設請求標頭前執行一次，`after_response` 接收每次回應，包含重試和模擬回應。用戶端複本共用連線，請求層級的傳輸設定使用獨立連線池。
 
@@ -259,7 +259,7 @@ while let Some(chunk) = chunks.next().await {
 }
 ```
 
-網路串流只能消費一次。非成功回應仍保留緩衝本文供錯誤處理。同一個請求可選擇 `stream()` 或 `sink()`。
+網路串流只能消費一次。透過 `Http::pending_request()` 送出的請求會緩衝非成功回應的本文。原生用戶端使用 `ensure_successful().stream()` 時，拒絕回應會保留狀態及最多 8 KiB 的本文開頭。讀取逾時或失敗時，錯誤仍可提供狀態和已收到的位元組。同一個請求可選擇 `stream()` 或 `sink()`。
 
 ## 出站 WebSocket 連線 {#outbound-websocket}
 

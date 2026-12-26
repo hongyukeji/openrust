@@ -992,6 +992,7 @@ impl RequestBuilder {
             body_limit: self.body_limit,
             sink: self.sink.as_ref(),
             stream: self.stream,
+            diagnose_rejected_stream: self.native && self.stream && self.ensure_successful,
             upgrade,
         };
         let mut request = request;
@@ -1011,13 +1012,19 @@ impl RequestBuilder {
                 transport.timeout = self.timeout.min(remaining);
                 tokio::time::timeout_at(
                     end,
-                    transport.send(request, &event_source, &mut send_count, &mut faked),
+                    transport.send(
+                        request,
+                        &event_source,
+                        &mut send_count,
+                        &mut faked,
+                        Some(end),
+                    ),
                 )
                 .await
                 .unwrap_or(Err(Error::Timeout))
             } else {
                 transport
-                    .send(request, &event_source, &mut send_count, &mut faked)
+                    .send(request, &event_source, &mut send_count, &mut faked, None)
                     .await
             };
             let result = result.and_then(|response| {

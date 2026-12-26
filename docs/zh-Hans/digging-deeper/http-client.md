@@ -20,7 +20,7 @@ HTTP 状态错误从 `Error::RequestFailed(response)` 迁为 `Error::Status(resp
 
 发送期间保留 `let http = client::fake().with("example.test/*", client::sequence().push(503).push(200)).prevent_stray_requests();`。`http.sent()` 包含连接失败的尝试，`http.recorded()` 只包含收到响应的请求。释放模拟器后恢复上一层。`client::Request` 现为只读快照，修改请求的中间件改用 `client::TransportRequest`。
 
-模拟回调接收完整请求以便匹配。`redact_url()` 和 `redact_payload()` 作用于 `sent()` 和 `recorded()` 快照，不改变回调输入。模拟器放行真实流式请求时，录制的响应不包含正文，读取录制副本不会消耗调用方的流。
+模拟回调接收完整请求以便匹配。`redact_url()` 和 `redact_payload()` 作用于 `sent()` 和 `recorded()` 快照，不改变回调输入。模拟器放行真实流式请求时，成功响应的录制副本不包含正文，读取副本不会消耗调用方的流。
 
 `client::get` 使用应用容器中的 `Client`。如需独立配置，可复用 `Client::new().user_agent("reports").base_url(origin)`。`before_sending` 在添加默认请求头前执行一次，`after_response` 接收每次响应，包括重试和模拟响应。客户端克隆共享连接，请求级传输配置使用独立连接池。
 
@@ -259,7 +259,7 @@ while let Some(chunk) = chunks.next().await {
 }
 ```
 
-网络流只可消费一次。非成功响应仍保留缓冲正文用于错误处理。同一个请求可选择 `stream()` 或 `sink()`。
+网络流只可消费一次。通过 `Http::pending_request()` 发出的请求会缓冲非成功响应的正文。原生客户端使用 `ensure_successful().stream()` 时，拒绝响应保留状态和最多 8 KiB 的正文开头。读取超时或失败时，错误仍可提供状态和已经收到的字节。同一个请求可选择 `stream()` 或 `sink()`。
 
 ## 出站 WebSocket 连接 {#outbound-websocket}
 

@@ -137,6 +137,7 @@ pub(super) struct Transport<'a> {
     pub body_limit: usize,
     pub sink: Option<&'a super::Sink>,
     pub stream: bool,
+    pub diagnose_rejected_stream: bool,
     pub upgrade: Option<&'a super::websocket::Upgrade>,
 }
 
@@ -164,6 +165,7 @@ impl Transport<'_> {
         event_source: &Option<RecordedRequestDataSource>,
         send_count: &mut u64,
         faked: &mut bool,
+        deadline: Option<tokio::time::Instant>,
     ) -> Result<Response> {
         let has_events = self.factory.events.is_some();
         let observe_payload = has_events && !self.redact_payload;
@@ -171,6 +173,15 @@ impl Transport<'_> {
         let stream_idle = self
             .stream
             .then_some((self.timeout, self.redact_url, self.native));
+        let diagnostic_deadline = if self.diagnose_rejected_stream {
+            tokio::time::Instant::now()
+                .checked_add(self.timeout)
+                .into_iter()
+                .chain(deadline)
+                .min()
+        } else {
+            None
+        };
         let mut redirects = 0;
         let mut authentications = 0;
         loop {
@@ -305,7 +316,14 @@ impl Transport<'_> {
                                         redirect.can_follow(incoming.status(), incoming.headers())
                                     });
                                 incoming
-                                    .finish(self.body_limit, following, sink, stream_idle)
+                                    .finish(
+                                        self.body_limit,
+                                        following,
+                                        sink,
+                                        stream_idle,
+                                        self.diagnose_rejected_stream,
+                                        diagnostic_deadline,
+                                    )
                                     .await
                             },
                         )
@@ -356,21 +374,15 @@ impl Transport<'_> {
                 }
                 response
             });
-            if recording
-                && !matches!(result, Err(Error::StrayRequest))
-                && let Some(sent) = &sent
-            {
-                self.factory.record(
-                    sent.clone(),
-                    result
-                        .as_ref()
-                        .ok()
-                        .map(|response| self.observed_response(response, sent)),
-                );
-            }
             let response = match result {
                 Ok(response) => response,
                 Err(error) => {
+                    if recording
+                        && !matches!(error, Error::StrayRequest)
+                        && let Some(sent) = &sent
+                    {
+                        self.factory.record(sent.clone(), None);
+                    }
                     if has_events
                         && let Some(mut request) = sent
                         && let Some(exception) = ConnectionFailure::from_error(&error)
@@ -395,6 +407,16 @@ impl Transport<'_> {
             let next = authenticated.or_else(|| {
                 redirect.and_then(|redirect| redirect.follow(response.status(), response.headers()))
             });
+            let response =
+                if self.diagnose_rejected_stream && !response.successful() && next.is_none() {
+                    response.buffer_rejection(diagnostic_deadline).await
+                } else {
+                    response
+                };
+            if recording && let Some(sent) = &sent {
+                self.factory
+                    .record(sent.clone(), Some(self.observed_response(&response, sent)));
+            }
             if let Some(next) = next {
                 if is_authenticated {
                     authentications += 1;
@@ -659,8 +681,11 @@ impl Incoming {
         following: bool,
         sink: Option<super::sink::Writer>,
         stream_idle: Option<(Duration, bool, bool)>,
+        diagnose_rejected_stream: bool,
+        diagnostic_deadline: Option<tokio::time::Instant>,
     ) -> Result<Response> {
-        match self {
+        let diagnose = diagnose_rejected_stream && !following && !self.status().is_success();
+        let response = match self {
             Self::Network(mut response) if following && sink.is_none() => {
                 let status = response.status();
                 let headers = std::mem::take(response.headers_mut());
@@ -668,7 +693,7 @@ impl Incoming {
             }
             Self::Network(response) => {
                 if let Some((idle, redact, native)) =
-                    stream_idle.filter(|_| response.status().is_success())
+                    stream_idle.filter(|_| response.status().is_success() || diagnose)
                 {
                     Response::from_transport_stream(response, limit, idle, redact, native)
                 } else {
@@ -685,6 +710,11 @@ impl Incoming {
                 }
                 Ok(response)
             }
+        }?;
+        if diagnose {
+            Ok(response.buffer_rejection(diagnostic_deadline).await)
+        } else {
+            Ok(response)
         }
     }
 }

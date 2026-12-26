@@ -1450,6 +1450,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：继续核对原生 HTTP 文件重放、multipart 和传输配置；验收 PendingRequest 与 RequestBuilder 的扩展消费路径。
 - [x] LR-04 验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。[记录](audits/06-04/README.md)
 - [x] LR-04 实测流式 HTTP 客户端的 SSE 分块、断流、空闲超时及累计字节限制。[记录](audits/06-04/README.md)
+- [x] LR-04 原生流式拒绝保留原状态与最多 8 KiB 的诊断。真实 TCP 和 Fake 验证超时保留片段、录制一致与成功正文继续串流。 [开发记录](audits/06-04/README.md#native-stream-rejection-diagnostic)
 - [x] LR-04 验证 HTTP 总时限、Retry-After 日期和秒数、指数退避及模拟与真实网络行为。[记录](audits/06-04/README.md)
 - [x] LR-04 验证未跟随的重定向、HTTP 拒绝分类及 Slack Worker 重试，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [x] LR-04 验证 Placement 路由优先级及邮件、短信、通知提交和回滚行为，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。

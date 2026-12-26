@@ -1,5 +1,13 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## LR-04 流式拒绝响应的正文诊断 {#native-stream-rejection-diagnostic}
+
+2026-12-27 从 `48da99a2b` 接续。固定 Laravel Rust 在 `ensure_successful().stream()` 遇到非 2xx 状态时最多读取正文开头 8 KiB。基线在真实回环服务已发出 503 和超过 8 KiB 的正文后仍等待完整正文，触发五秒外部观察限时。现在在保留 HTTP 状态的同时读取有限正文，受到单次时间和总截止时间约束，并在响应事件和录制前形成诊断副本。 [固定 Laravel Rust 流式正文诊断](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs#L239-L270)
+
+Windows x64、Rust 1.99.0，通过守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client --test testing_request_attachments`。HTTP 客户端 49 项、入站上传 2 项通过，追踪夹具由父测试在独立进程中执行。真实 TCP 核对持续发送的 503 截取 8 KiB，429 到总截止时间仍保留已读字节，2xx 正文交给调用方继续串流。Fake 的纯模拟拒绝及放行网络拒绝均核对返回状态和录制字节。框架库及两个目标严格 Clippy、修改文件格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/http-stream-rejection-baseline.log` 和 `target/tmp/artisan-db-sqlsrv/http-stream-rejection-recording-final.log`。
+
+启用 `opentelemetry` 后运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --features opentelemetry --test http_client native_rejected_stream_keeps_a_bounded_diagnostic_and_its_status -- --exact`，同一消费者通过。日志为 `target/tmp/artisan-db-sqlsrv/http-stream-rejection-opentelemetry.log`。
+
 ## LR-04 关闭单次超时后的 Retry-After {#native-retry-after-without-attempt-timeout}
 
 2026-12-27 从 `1477e424f` 接续。固定 Laravel Rust 在没有总截止时间与单次超时时，仍要求服务端的等待提示落在调用方设定的退避时间内。OpenRust 原生客户端以 `Duration::MAX` 向底层表示停用单次超时，旧预算判断误把该值当作可接受的有限等待。实际回环 HTTP 返回 429 和 `Retry-After: 60` 后，基线在五秒的外部观察限时内没有返回已收到的响应。修正后，原生和底层客户端共用同一停用值。总截止时间存在时，继续按总预算判断。 [固定 Laravel Rust 重试预算](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs#L93-L108)
