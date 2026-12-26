@@ -1,11 +1,14 @@
+use std::sync::Arc;
+
 use openrust::{
     contracts::events::{Event, Listener},
     events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
 };
 
 use crate::{
-    JobFailed, JobPayloadMetadata, JobPending, JobPushed, JobRepository, JobReserved, JobsMigrated,
-    TagRepository,
+    ForgetJobTimer, JobDeleted, JobFailed, JobPayloadMetadata, JobPending, JobPushed, JobReleased,
+    JobRepository, JobReserved, JobsMigrated, MetricsRepository, Stopwatch, TagRepository,
+    stopwatch::round_milliseconds,
 };
 
 /// 在 Redis 接受投递前保存待处理详情。
@@ -139,6 +142,131 @@ impl Listener for MarkJobsAsMigrated {
         Box::pin(async move {
             if let Some(event) = event.downcast_ref::<JobsMigrated>() {
                 self.record(event).await.map_err(listener_error)?;
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// 保存已释放投递及其重新入队的延迟。
+pub struct MarkJobAsReleased(JobRepository);
+
+impl MarkJobAsReleased {
+    pub const fn new(jobs: JobRepository) -> Self {
+        Self(jobs)
+    }
+
+    pub(crate) async fn record(
+        &self,
+        event: &JobReleased,
+        (tags, silenced): (Vec<String>, bool),
+    ) -> EventResult<()> {
+        let delay_ms =
+            u64::try_from(event.delay.as_millis()).map_err(|_| EventError::InvalidPayload)?;
+        self.0
+            .record_release(event, (&tags, silenced), delay_ms)
+            .await
+            .map_err(listener_error)
+    }
+}
+
+impl Listener for MarkJobAsReleased {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(event) = event.downcast_ref::<JobReleased>() {
+                let metadata = JobPayloadMetadata::recorded_tags_and_silence(&event.job.payload)
+                    .map_err(listener_error)?;
+                self.record(event, metadata).await?;
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// 记录成功投递的完成状态，保留受监控的任务详情。
+pub struct MarkJobAsComplete {
+    jobs: JobRepository,
+    tags: TagRepository,
+}
+
+impl MarkJobAsComplete {
+    pub const fn new(jobs: JobRepository, tags: TagRepository) -> Self {
+        Self { jobs, tags }
+    }
+
+    pub(crate) async fn record(
+        &self,
+        event: &JobDeleted,
+        (tags, silenced): (Vec<String>, bool),
+        duration: f64,
+        count_metrics: bool,
+    ) -> crate::Result<()> {
+        let monitored = self.tags.monitored(&tags).await?;
+        self.jobs
+            .record_completion(event, (&tags, silenced), monitored, duration, count_metrics)
+            .await
+    }
+}
+
+impl Listener for MarkJobAsComplete {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(event) = event.downcast_ref::<JobDeleted>()
+                && !event.failed
+            {
+                let metadata = JobPayloadMetadata::recorded_tags_and_silence(&event.job.payload)
+                    .map_err(listener_error)?;
+                self.record(event, metadata, round_milliseconds(event.duration), false)
+                    .await
+                    .map_err(listener_error)?;
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// 记录成功投递的队列和任务指标，然后结束相应尝试的计时。
+pub struct UpdateJobMetrics {
+    metrics: MetricsRepository,
+    watch: Arc<Stopwatch>,
+}
+
+impl UpdateJobMetrics {
+    pub const fn new(metrics: MetricsRepository, watch: Arc<Stopwatch>) -> Self {
+        Self { metrics, watch }
+    }
+
+    pub(crate) fn duration(watch: &Stopwatch, event: &JobDeleted) -> f64 {
+        watch
+            .check_attempt(&event.job.id, event.job.attempts)
+            .unwrap_or_else(|| round_milliseconds(event.duration))
+    }
+}
+
+impl Listener for UpdateJobMetrics {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(event) = event.downcast_ref::<JobDeleted>()
+                && !event.failed
+            {
+                let duration = Self::duration(&self.watch, event);
+                self.metrics
+                    .record_completion(event, duration)
+                    .await
+                    .map_err(listener_error)?;
+                ForgetJobTimer::record(&self.watch, &event.job);
             }
             Ok(None)
         })

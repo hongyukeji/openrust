@@ -966,7 +966,7 @@ async fn redis_public_settlement_events_follow_confirmed_operations_and_count_on
         events::{Delivery, Dispatcher},
         queue::{JobOptions, Payload, QueueManager},
     };
-    use openrust_horizon::{JobDeleted, JobReleased, Stopwatch};
+    use openrust_horizon::{JobDeleted, JobReleased, Stopwatch, UpdateJobMetrics};
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(config)
@@ -987,6 +987,16 @@ async fn redis_public_settlement_events_follow_confirmed_operations_and_count_on
         fail_reservation_listener: false,
     });
     let dispatcher = app.app().make::<Dispatcher>().await.unwrap();
+    dispatcher
+        .listen(
+            JobDeleted::NAME,
+            Arc::new(UpdateJobMetrics::new(
+                repository.metrics_repository(),
+                stopwatch.clone(),
+            )),
+            Delivery::Sync,
+        )
+        .unwrap();
     for name in [JobReleased::NAME, JobDeleted::NAME] {
         dispatcher
             .listen(name, listener.clone(), Delivery::Sync)
@@ -1138,6 +1148,229 @@ async fn redis_public_settlement_events_follow_confirmed_operations_and_count_on
         })
         .collect();
     assert_eq!(observed, expected);
+}
+
+#[tokio::test]
+#[ignore = "requires dedicated Redis 8 acceptance wrapper"]
+async fn redis_public_settlement_listeners_separate_state_and_metrics_in_either_order() {
+    use openrust::{
+        contracts::events::Dispatcher as _,
+        events::{Delivery, Dispatcher, EventContext, EventError},
+        queue::{Payload, events::JobSnapshot},
+    };
+    use openrust_horizon::{
+        JobDeleted, JobPayload, JobReleased, MarkJobAsComplete, MarkJobAsReleased, Stopwatch,
+        UpdateJobMetrics,
+    };
+
+    let config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"redis":{"options":{"prefix":format!("settlement-listeners-{}:",uuid::Uuid::now_v7())},"default":{"url":url()}}}),
+    )])));
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
+        .unwrap();
+    let repository = Repository::new(connection, "horizon:".into(), 60).unwrap();
+    let jobs = repository.jobs();
+    let tags = repository.tags();
+    let metrics = repository.metrics_repository();
+    tags.monitor("orders").await.unwrap();
+
+    let state = Dispatcher::new();
+    state
+        .listen(
+            JobReleased::NAME,
+            Arc::new(MarkJobAsReleased::new(jobs.clone())),
+            Delivery::Sync,
+        )
+        .unwrap();
+    state
+        .listen(
+            JobDeleted::NAME,
+            Arc::new(MarkJobAsComplete::new(jobs.clone(), tags.clone())),
+            Delivery::Sync,
+        )
+        .unwrap();
+    let counts = Dispatcher::new();
+    counts
+        .listen(
+            JobDeleted::NAME,
+            Arc::new(UpdateJobMetrics::new(
+                metrics.clone(),
+                Arc::new(Stopwatch::default()),
+            )),
+            Delivery::Sync,
+        )
+        .unwrap();
+
+    let payload = JobPayload::with_tags(
+        Payload::new("order.ship", json!({"number": 24})).unwrap(),
+        vec!["orders".into()],
+    );
+    let snapshot = |id: &str, attempts| JobSnapshot {
+        id: id.into(),
+        queue: "shipping".into(),
+        attempts,
+        payload: payload.clone(),
+    };
+    let release = Arc::new(JobReleased {
+        connection_name: "redis-secondary".into(),
+        job: snapshot("released", 2),
+        delay: Duration::from_millis(9_137),
+    });
+    state
+        .dispatch(release, &mut EventContext::new())
+        .await
+        .unwrap();
+    let details = jobs.find("released").await.unwrap().unwrap();
+    assert_eq!(
+        (
+            details.record.status.as_str(),
+            details.record.attempts,
+            details.release_delay_ms
+        ),
+        ("pending", 2, Some(9_137))
+    );
+    let oversized = JobReleased {
+        connection_name: "redis-secondary".into(),
+        job: snapshot("released", 2),
+        delay: Duration::MAX,
+    };
+    assert!(matches!(
+        state
+            .dispatch(Arc::new(oversized), &mut EventContext::new())
+            .await,
+        Err(EventError::InvalidPayload)
+    ));
+
+    let settled = |id, failed| {
+        Arc::new(JobDeleted {
+            connection_name: "redis-secondary".into(),
+            job: snapshot(id, 2),
+            failed,
+            duration: Duration::from_micros(1_235),
+        })
+    };
+    let first = settled("state-first", false);
+    state
+        .dispatch(first.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    let details = jobs.find(&first.job.id).await.unwrap().unwrap();
+    assert_eq!(details.record.status, "completed");
+    assert_eq!(details.record.attempts, 2);
+    assert_eq!(details.tags, ["orders"]);
+    assert!(tags.jobs("orders").await.unwrap().contains(&first.job.id));
+    assert_eq!(metrics.throughput_for_job("order.ship").await.unwrap(), 0);
+
+    let stale_release = JobReleased {
+        connection_name: first.connection_name.clone(),
+        job: first.job.clone(),
+        delay: Duration::from_secs(5),
+    };
+    state
+        .dispatch(Arc::new(stale_release), &mut EventContext::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        jobs.find(&first.job.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .record
+            .status,
+        "completed"
+    );
+
+    for _ in 0..2 {
+        counts
+            .dispatch(first.clone(), &mut EventContext::new())
+            .await
+            .unwrap();
+    }
+    assert_eq!(metrics.throughput_for_job("order.ship").await.unwrap(), 1);
+
+    let second = settled("metrics-first", false);
+    counts
+        .dispatch(second.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    assert!(jobs.find(&second.job.id).await.unwrap().is_none());
+    state
+        .dispatch(second.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    counts
+        .dispatch(second.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        jobs.find(&second.job.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .record
+            .status,
+        "completed"
+    );
+
+    let failed = settled("failed-delete", true);
+    state
+        .dispatch(failed.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    counts
+        .dispatch(failed.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    assert!(jobs.find(&failed.job.id).await.unwrap().is_none());
+    assert_eq!(metrics.throughput_for_job("order.ship").await.unwrap(), 2);
+    assert_eq!(
+        metrics
+            .throughput_for_queue("redis-secondary:shipping")
+            .await
+            .unwrap(),
+        2
+    );
+    let totals = repository
+        .metrics("redis-secondary", "shipping")
+        .await
+        .unwrap();
+    assert_eq!(
+        (totals.attempts, totals.completed, totals.runtime_ms),
+        (2, 2, 2.48)
+    );
+
+    let fallback = settled("worker-fallback", false);
+    state
+        .dispatch(fallback.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    let mut record = jobs.find(&fallback.job.id).await.unwrap().unwrap().record;
+    record.duration = 1.24;
+    repository
+        .record_payload(
+            record,
+            "finalize",
+            &fallback.job.payload,
+            &["orders".into()],
+            false,
+            None,
+        )
+        .await
+        .unwrap();
+    counts
+        .dispatch(fallback, &mut EventContext::new())
+        .await
+        .unwrap();
+    let totals = repository
+        .metrics("redis-secondary", "shipping")
+        .await
+        .unwrap();
+    assert_eq!(
+        (totals.attempts, totals.completed, totals.runtime_ms),
+        (3, 3, 3.72)
+    );
 }
 
 #[tokio::test]

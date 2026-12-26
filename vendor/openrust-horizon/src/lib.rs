@@ -39,8 +39,8 @@ pub use events::{
     JobDeleted, JobFailed, JobPending, JobPushed, JobReleased, JobReserved, JobsMigrated,
 };
 pub use job_listeners::{
-    MarkJobAsFailed, MarkJobAsReserved, MarkJobsAsMigrated, StoreJob, StoreMonitoredTags,
-    StoreTagsForFailedJob,
+    MarkJobAsComplete, MarkJobAsFailed, MarkJobAsReleased, MarkJobAsReserved, MarkJobsAsMigrated,
+    StoreJob, StoreMonitoredTags, StoreTagsForFailedJob, UpdateJobMetrics,
 };
 pub use job_payload::{JobPayload, JobPayloadMetadata};
 pub use job_trim::{TrimFailedJobs, TrimMonitoredJobs, TrimRecentJobs};

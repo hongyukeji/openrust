@@ -1,8 +1,8 @@
 use crate::{
     Dashboard, Error, ForgetJobTimer, JobDeleted, JobFailed, JobPayloadMetadata, JobPending,
-    JobPushed, JobRecord, JobReleased, JobReserved, JobsMigrated, MarkJobAsReserved,
-    MarkJobsAsMigrated, Repository, StartTimingJob, Stopwatch, StoreJob, StoreMonitoredTags,
-    job_listeners::listener_error, stopwatch::round_milliseconds,
+    JobPushed, JobRecord, JobReleased, JobReserved, JobsMigrated, MarkJobAsComplete,
+    MarkJobAsReleased, MarkJobAsReserved, MarkJobsAsMigrated, Repository, StartTimingJob,
+    Stopwatch, StoreJob, StoreMonitoredTags, UpdateJobMetrics, job_listeners::listener_error,
 };
 use openrust::support::facades::Facade;
 use openrust::{
@@ -341,21 +341,36 @@ impl Listener for JobListener {
                 ForgetJobTimer::record(&self.stopwatch, &event.job);
                 return Ok(None);
             }
-            let release = event.downcast_ref::<JobReleased>();
+            if let Some(event) = event.downcast_ref::<JobReleased>() {
+                if uses_redis(&event.connection_name)? {
+                    let repository = crate::dashboard::Store::get_facade_root()?;
+                    let metadata = JobPayloadMetadata::tags_and_silence(&event.job.payload)
+                        .map_err(listener_error)?;
+                    MarkJobAsReleased::new(repository.jobs())
+                        .record(event, metadata)
+                        .await?;
+                    ForgetJobTimer::record(&self.stopwatch, &event.job);
+                }
+                return Ok(None);
+            }
+            if let Some(event) = event.downcast_ref::<JobDeleted>() {
+                if event.failed {
+                    ForgetJobTimer::record(&self.stopwatch, &event.job);
+                } else if uses_redis(&event.connection_name)? {
+                    let repository = crate::dashboard::Store::get_facade_root()?;
+                    let metadata = JobPayloadMetadata::tags_and_silence(&event.job.payload)
+                        .map_err(listener_error)?;
+                    let duration = UpdateJobMetrics::duration(&self.stopwatch, event);
+                    MarkJobAsComplete::new(repository.jobs(), repository.tags())
+                        .record(event, metadata, duration, true)
+                        .await
+                        .map_err(listener_error)?;
+                    ForgetJobTimer::record(&self.stopwatch, &event.job);
+                }
+                return Ok(None);
+            }
             let (connection, job, phase, exception, duration) =
-                if let Some(e) = event.downcast_ref::<JobDeleted>() {
-                    if e.failed {
-                        ForgetJobTimer::record(&self.stopwatch, &e.job);
-                        return Ok(None);
-                    }
-                    (
-                        &e.connection_name,
-                        &e.job,
-                        "finalize",
-                        None,
-                        round_milliseconds(e.duration),
-                    )
-                } else if let Some(e) = event.downcast_ref::<JobFailed>() {
+                if let Some(e) = event.downcast_ref::<JobFailed>() {
                     (
                         &e.connection_name,
                         &e.job,
@@ -363,8 +378,6 @@ impl Listener for JobListener {
                         Some(e.exception.as_str()),
                         0.,
                     )
-                } else if let Some(e) = release {
-                    (&e.connection_name, &e.job, "released", None, 0.)
                 } else if let Some(e) = event.downcast_ref::<JobAttempted>() {
                     (
                         &e.connection_name,
@@ -381,11 +394,7 @@ impl Listener for JobListener {
             }
             let repository = crate::dashboard::Store::get_facade_root()?;
             let (tags, silenced) =
-                JobPayloadMetadata::tags_and_silence(&job.payload).map_err(|source| {
-                    EventError::Listener {
-                        source: Box::new(source),
-                    }
-                })?;
+                JobPayloadMetadata::tags_and_silence(&job.payload).map_err(listener_error)?;
             let duration = if phase == "finalize" && exception.is_none() {
                 self.stopwatch
                     .check_attempt(&job.id, job.attempts)
@@ -394,20 +403,10 @@ impl Listener for JobListener {
                 duration
             };
             let record = JobRecord::from_snapshot(connection, job, duration);
-            if let Some(release) = release {
-                let delay_ms = u64::try_from(release.delay.as_millis())
-                    .map_err(|_| EventError::InvalidPayload)?;
-                repository
-                    .record_release(record, &job.payload, &tags, silenced, delay_ms)
-                    .await
-            } else {
-                repository
-                    .record_payload(record, phase, &job.payload, &tags, silenced, exception)
-                    .await
-            }
-            .map_err(|source| EventError::Listener {
-                source: Box::new(source),
-            })?;
+            repository
+                .record_payload(record, phase, &job.payload, &tags, silenced, exception)
+                .await
+                .map_err(listener_error)?;
             ForgetJobTimer::record(&self.stopwatch, job);
             Ok(None)
         })

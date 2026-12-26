@@ -71,6 +71,8 @@ Redis 将保留任务放回延迟队列后派发 `JobReleased::NAME`。`delay` �
 
 可将 `MarkJobAsReserved::new(repository.jobs())` 注册到 `JobReserved::NAME`，将 `MarkJobsAsMigrated::new(repository.jobs())` 注册到 `JobsMigrated::NAME`。独立计时时，在保留监听器后注册 `StartTimingJob::new(watch.clone())`，并将 `ForgetJobTimer::new(watch)` 注册到核心队列的 `JobExceptionOccurred::NAME` 和 `JobFailed::NAME`，共用同一个 `Arc<Stopwatch>`。默认 Provider 在当前保留写入后开始计时。
 
+可将 `MarkJobAsReleased::new(repository.jobs())` 注册到 `JobReleased::NAME`，保存释放状态及延迟。对 `JobDeleted::NAME`，用 `MarkJobAsComplete::new(repository.jobs(), repository.tags())` 写入完成详情，用 `UpdateJobMetrics::new(repository.metrics_repository(), watch.clone())` 记录成功投递的指标。两个监听器可以按任意顺序独立运行。在结算记录的保留期内，每次投递尝试只计一次。失败投递由 `JobFailed` 记录。
+
 `JobFailed::NAME` 提供失败 Redis 投递的连接、保留快照和异常文本。Worker 失败时，事件在 Redis 确认和失败回调执行后派发，监听器可读取失败任务详情和标签。直接调用 `Job::fail` 时，也会在 Redis 确认后派发。
 
 组装独立事件分发器时，可注册 `MarkJobAsFailed::new(repository.jobs())` 保存失败任务，注册 `StoreTagsForFailedJob::new(repository.tags())` 维护 `failed:` 标签索引。两个监听器都接收 `JobFailed` 事件，失败标签索引使用仓储的失败任务保留期。

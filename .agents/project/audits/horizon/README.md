@@ -1,12 +1,18 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-26 释放、完成与指标的独立监听器 {#independent-settlement-listeners}
+
+以 `ad4df0a28` 为开发基线。公开 `MarkJobAsReleased`、`MarkJobAsComplete` 和 `UpdateJobMetrics`。释放监听器记录待处理状态及延迟，完成监听器保存成功详情及监控标签，指标监听器独立记录任务、队列与分钟汇总。默认 Provider 使用相同的 Redis 条件写入，在结算时一起更新状态和指标。独立监听器可按任意顺序注册，同一投递尝试的计数只写一次。失败删除沿用 `JobFailed` 的确认过程。迟到的释放无法覆盖已完成详情。[固定释放状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsReleased.php) · [固定完成状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsComplete.php) · [固定完成指标](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/UpdateJobMetrics.php)
+
+Windows x64、Rust 1.99.0。原基线的外部消费者因无法导入三个监听器而编译失败。修复后，守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime --test configuration`，默认 12 项通过。同一批测试目标使用隔离 Redis 8.12.0 运行 `--ignored` 用例，运行时 24 项及配置 1 项通过。验证先写状态与先写指标、重复事件、超长释放延迟、迟到释放、Worker 兜底结算补记指标和默认 Provider 与独立监听器同时处理。改动文件格式、包库和两个测试目标的严格 Clippy、三语文档内容与差异空白检查通过。
+
 ## 2026-12-26 保留及迁移监听器与重放顺序 {#independent-reservation-listeners}
 
 以 `bddeafb08` 为开发基线。公开 `MarkJobAsReserved`、`MarkJobsAsMigrated`、`StartTimingJob` 和 `ForgetJobTimer`。独立 Dispatcher 可写入保留、迁回待处理、开始计时，或按核心队列异常／失败事件清除该次尝试的计时。默认 Provider 在接受保留且写入详情后开始计时。保留投影与详情写入都在 Redis 校验尝试次序，拒绝已迁回、已结算及较旧的同一投递。生命周期索引过期后，仍有效的详情会参与校验。迁移从快照或显式标签读取资料。[固定事件映射](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/EventMap.php)
 
 Windows x64、Rust 1.99.0。基线在真实 Redis 8.12.0 实测重放第一次保留后，第二次保留退回 `reserved`、尝试 1。修复后，守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime --test configuration`，默认 12 项通过。隔离 Redis 分别执行这两个测试目标的 `--ignored` 用例，通过运行时 23 项和应用前缀隔离 1 项。覆盖真实延迟和过期保留向就绪队列迁移、旧事件重放、相同尝试的终态重放、索引过期、独立计时和旧异常，以及 `Repository::record` 的手动重置契约。Horizon 库和两个测试目标的严格 Clippy、改动文件格式及三语文档内容检查通过。
 
-释放、完成状态和完成指标仍由默认 Provider 结算。固定上游对应的三个独立监听器和真实消费者留在后续开发清单。[释放状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsReleased.php) · [完成状态](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsComplete.php) · [完成指标](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/UpdateJobMetrics.php)
+释放、完成与指标的独立注册及默认 Provider 复验见[结算监听器](#independent-settlement-listeners)。
 
 ## 2026-12-26 入队与监控标签的独立监听器 {#independent-enqueue-listeners}
 

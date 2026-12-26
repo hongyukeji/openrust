@@ -73,6 +73,8 @@ Redis 將保留工作放回延遲佇列後派發 `JobReleased::NAME`。`delay` �
 
 可將 `MarkJobAsReserved::new(repository.jobs())` 註冊到 `JobReserved::NAME`，將 `MarkJobsAsMigrated::new(repository.jobs())` 註冊到 `JobsMigrated::NAME`。獨立計時時，在保留監聽器後註冊 `StartTimingJob::new(watch.clone())`，並將 `ForgetJobTimer::new(watch)` 註冊到核心佇列的 `JobExceptionOccurred::NAME` 和 `JobFailed::NAME`，共用同一個 `Arc<Stopwatch>`。預設 Provider 在目前的保留寫入後開始計時。
 
+可將 `MarkJobAsReleased::new(repository.jobs())` 註冊到 `JobReleased::NAME`，儲存釋放狀態及延遲。對 `JobDeleted::NAME`，用 `MarkJobAsComplete::new(repository.jobs(), repository.tags())` 寫入完成詳情，用 `UpdateJobMetrics::new(repository.metrics_repository(), watch.clone())` 記錄成功投遞的指標。兩個監聽器可以按任意順序獨立執行。在結算記錄的保留期限內，每次投遞嘗試只計一次。失敗投遞由 `JobFailed` 記錄。
+
 可註冊 `MarkJobAsFailed::new(repository.jobs())` 儲存失敗工作，註冊 `StoreTagsForFailedJob::new(repository.tags())` 維護 `failed:` 標籤索引。兩個監聽器都接收 `JobFailed` 事件，失敗標籤索引使用儲存庫的失敗工作保留期限。
 
 原生 Redis 投遞延後至資料庫交易提交時，具有延遲的工作會在發起投遞時產生 Horizon 中繼資料，即時工作則在提交回呼中產生。兩者的 `JobPending` 和 `JobPushed` 均在提交回呼中於寫入 Redis 的前後派發。交易復原時，佇列和面板都不會出現新投遞。

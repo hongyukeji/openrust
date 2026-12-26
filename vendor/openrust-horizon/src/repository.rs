@@ -103,45 +103,125 @@ pub struct Repository {
     snapshots: (u32, u32),
     snapshot_lock: u32,
 }
+
+#[derive(Clone, Copy)]
+enum RecordProjection {
+    Combined,
+    Reservation,
+    Release,
+    Completion,
+    Settlement,
+    CompletionMetrics,
+}
+
+impl RecordProjection {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Combined => "combined",
+            Self::Reservation => "reservation",
+            Self::Release => "release",
+            Self::Completion => "completion",
+            Self::Settlement => "settlement",
+            Self::CompletionMetrics => "metrics",
+        }
+    }
+}
+
 const RECORD: &str = r#"
 local old=tonumber(redis.call('HGET',KEYS[1],'attempts') or '-1')
 local incoming=tonumber(ARGV[3])
-local transport_reservation=ARGV[12]=='1'
-if old>incoming and (transport_reservation or ARGV[2]~='processing') then return 0 end
-if old==incoming and transport_reservation then
- local status=redis.call('HGET',KEYS[1],'status')
- if status~='processing' then return 0 end
-end
-if old<0 and transport_reservation then
+local mode=ARGV[12]
+local phase=ARGV[2]
+local native=mode~='combined'
+local previous=redis.call('HGET',KEYS[1],'status')
+local finalized=redis.call('HGET',KEYS[1],'finalized')=='1'
+local counted=tonumber(redis.call('HGET',KEYS[1],'metrics_attempt') or '-1')
+-- 状态监听器可先完成投递，保留该尝试的待计数标记供指标监听器消费。
+local deferred=redis.call('HGET',KEYS[1],'metrics_pending')==ARGV[3]
+
+local function details()
  local stored=redis.call('GET',KEYS[8])
- if stored then
-  local details=cjson.decode(stored)
-  if details.attempts>incoming or (details.attempts==incoming and details.status~='reserved') then
-   return 0
+ if stored then return cjson.decode(stored) end
+end
+
+local function count_metrics(status)
+ if counted>=incoming then return end
+ redis.call('HSET',KEYS[1],'metrics_attempt',ARGV[3])
+ if deferred then redis.call('HDEL',KEYS[1],'metrics_pending') end
+ redis.call('HINCRBY',KEYS[3],'attempts',1)
+ redis.call('HINCRBY',KEYS[3],status,1)
+ if status=='completed' then
+  redis.call('HINCRBYFLOAT',KEYS[3],'runtime_ms',ARGV[5])
+  for i=4,6,2 do
+   redis.call('SADD',KEYS[i],ARGV[8+(i/2)])
+   redis.call('HINCRBY',KEYS[i+1],'throughput',1)
+   redis.call('HINCRBYFLOAT',KEYS[i+1],'total_runtime',ARGV[5])
   end
  end
+ redis.call('EXPIRE',KEYS[3],ARGV[6])
 end
-if old==incoming and redis.call('HGET',KEYS[1],'finalized')=='1' then
- if ARGV[2]~='processing' then return 0 end
- redis.call('HDEL',KEYS[1],'finalized','status')
+
+if old>incoming and (native or phase~='processing') then return 0 end
+if native and counted>incoming then return 0 end
+if native and old==incoming then
+ if mode=='reservation' then
+  if previous~='processing' or counted==incoming then return 0 end
+ elseif mode=='release' then
+  if (previous~='processing' and previous~='released') or counted==incoming then return 0 end
+ elseif previous~='processing' and previous~='completed' then
+  return 0
+ end
 end
-if old~=incoming then redis.call('HDEL',KEYS[1],'finalized','status') end
+if native and old<0 then
+ local stored=details()
+ if stored and (stored.attempts>incoming or (stored.attempts==incoming and stored.status~='reserved')) then
+  return 0
+ end
+end
+
+if mode=='metrics' then
+ -- 旧版 finalized 记录已经计数，当时仅持久化状态标记。
+ if counted>=incoming or (old==incoming and finalized and not deferred) then return 0 end
+ count_metrics('completed')
+ redis.call('EXPIRE',KEYS[1],ARGV[6])
+ return 'completed'
+end
+
+if old==incoming and finalized then
+ if phase~='processing' then
+  if phase=='finalize' and previous=='completed' and ARGV[4]=='0' then
+   if deferred and (mode=='combined' or mode=='settlement') then
+    count_metrics('completed')
+    redis.call('EXPIRE',KEYS[1],ARGV[6])
+   end
+   if mode=='completion' or mode=='settlement' then
+    local stored=details()
+    if not stored or stored.attempts<incoming or (stored.attempts==incoming and stored.status~='completed') then
+     return 'completed'
+    end
+   end
+  end
+  return 0
+ end
+ -- 公开 record 接口允许显式重置尝试计数。
+ redis.call('HDEL',KEYS[1],'finalized','status','metrics_attempt','metrics_pending')
+elseif old>incoming and phase=='processing' then
+ redis.call('HDEL',KEYS[1],'metrics_attempt')
+end
+if old~=incoming then redis.call('HDEL',KEYS[1],'finalized','status','metrics_pending') end
 local data=cjson.decode(ARGV[1])
-local phase=ARGV[2]
 if phase=='finalize' then
- local previous=redis.call('HGET',KEYS[1],'status')
+ if old~=incoming then previous=false end
  if previous=='failed' then phase=previous
  elseif ARGV[4]=='1' then phase='retrying' else phase='completed' end
  if previous=='released' and ARGV[4]=='0' then phase=previous end
  data.status=phase
  redis.call('HSET',KEYS[1],'finalized','1')
- redis.call('HINCRBY',KEYS[3],'attempts',1)
- redis.call('HINCRBY',KEYS[3],phase,1)
- if phase=='completed' then
- redis.call('HINCRBYFLOAT',KEYS[3],'runtime_ms',ARGV[5])
- for i=4,6,2 do redis.call('SADD',KEYS[i],ARGV[8+(i/2)]);redis.call('HINCRBY',KEYS[i+1],'throughput',1);redis.call('HINCRBYFLOAT',KEYS[i+1],'total_runtime',ARGV[5]) end
+ if mode=='completion' then
+  if counted<incoming then redis.call('HSET',KEYS[1],'metrics_pending',ARGV[3]) end
+ else
+  count_metrics(phase)
  end
- redis.call('EXPIRE',KEYS[3],ARGV[6])
 end
 redis.call('HSET',KEYS[1],'attempts',ARGV[3],'status',phase,'data',cjson.encode(data))
 redis.call('EXPIRE',KEYS[1],ARGV[6])
@@ -285,7 +365,7 @@ impl Repository {
     }
     /// Stores the fixed attempt metadata projection; use recordPayload for authorized job details.
     pub async fn record(&self, record: JobRecord, phase: &str, exception: bool) -> Result<()> {
-        self.record_accepted(record, phase, exception, false)
+        self.record_accepted(record, phase, exception, RecordProjection::Combined)
             .await
             .map(|_| ())
     }
@@ -294,7 +374,7 @@ impl Repository {
         mut record: JobRecord,
         phase: &str,
         exception: bool,
-        transport_reservation: bool,
+        projection: RecordProjection,
     ) -> Result<Option<String>> {
         if !label(&record.id)
             || record.name.is_empty()
@@ -323,7 +403,7 @@ impl Repository {
                 encode(&format!("{}:{}", record.connection, record.queue))
             )),
         ];
-        if transport_reservation {
+        if !matches!(projection, RecordProjection::Combined) {
             keys.push(self.jobs().key(&record.id)?);
         }
         let args = vec![
@@ -338,7 +418,7 @@ impl Repository {
             (now.saturating_sub(u64::from(self.retention) * 1000)).to_string(),
             record.name.clone(),
             format!("{}:{}", record.connection, record.queue),
-            if transport_reservation { "1" } else { "0" }.into(),
+            projection.name().into(),
         ];
         let accepted = self.eval(RECORD, keys, args).await?;
         if accepted == Value::Int(0) {

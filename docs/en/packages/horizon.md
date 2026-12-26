@@ -73,6 +73,8 @@ When composing a separate dispatcher, register `StoreJob::new(repository.jobs())
 
 Register `MarkJobAsReserved::new(repository.jobs())` for `JobReserved::NAME` and `MarkJobsAsMigrated::new(repository.jobs())` for `JobsMigrated::NAME`. For independent timing, register `StartTimingJob::new(watch.clone())` after the reservation listener and register `ForgetJobTimer::new(watch)` for the core queue’s `JobExceptionOccurred::NAME` and `JobFailed::NAME`, sharing one `Arc<Stopwatch>`. The default provider starts timing after it records the current reservation.
 
+Register `MarkJobAsReleased::new(repository.jobs())` for `JobReleased::NAME` to store the release and its delay. For `JobDeleted::NAME`, use `MarkJobAsComplete::new(repository.jobs(), repository.tags())` to store completion details and `UpdateJobMetrics::new(repository.metrics_repository(), watch.clone())` to record metrics for successful deliveries. These two listeners can run independently and in either order. Within the settlement retention period, Horizon counts each delivery attempt once. Failed deliveries are recorded through `JobFailed`.
+
 Register `MarkJobAsFailed::new(repository.jobs())` to record the failed job and `StoreTagsForFailedJob::new(repository.tags())` to maintain its `failed:` tag index. Both accept `JobFailed` events. The failed tag index uses the repository’s failed-job retention period.
 
 For native Redis dispatches deferred until a database transaction commits, a delayed job gets its Horizon metadata when the dispatch is requested. An immediate job gets its metadata during the commit callback. Both publish `JobPending` and `JobPushed` during the commit callback around the Redis write. A rollback leaves the queue and dashboard without a new delivery.

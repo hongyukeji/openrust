@@ -1,4 +1,6 @@
-use super::{Repository, encode, processes::string_list, redis_error, text};
+use super::{
+    JobRecord, RecordProjection, Repository, encode, processes::string_list, redis_error, text,
+};
 use crate::{Error, Result};
 use openrust::redis::Value;
 use serde_json::{Value as Json, json};
@@ -41,6 +43,22 @@ impl MetricsRepository {
     }
     pub async fn increment_queue(&self, queue: &str, runtime: f64) -> Result<()> {
         self.increment("queue", queue, runtime).await
+    }
+    pub(crate) async fn record_completion(
+        &self,
+        event: &crate::JobDeleted,
+        duration: f64,
+    ) -> Result<()> {
+        let record = JobRecord::from_snapshot(&event.connection_name, &event.job, duration);
+        self.0
+            .record_accepted(
+                record,
+                "finalize",
+                false,
+                RecordProjection::CompletionMetrics,
+            )
+            .await
+            .map(|_| ())
     }
     async fn throughput_for(&self, kind: &str, name: &str) -> Result<u64> {
         let value = self

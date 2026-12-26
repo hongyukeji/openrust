@@ -1,4 +1,6 @@
-use super::{JobRecord, Repository, encode, job_member, processes::string_list, text};
+use super::{
+    JobRecord, RecordProjection, Repository, encode, job_member, processes::string_list, text,
+};
 use crate::{Error, Result};
 use openrust::{
     queue::{Payload, events::JobSnapshot},
@@ -41,41 +43,13 @@ pub struct JobRepository(pub(super) Repository);
 struct StoreJobOptions {
     release_delay_ms: Option<u64>,
     skip_failed_tags: bool,
-    verify_reservation: bool,
+    verify_projection: bool,
+    monitored_tags: Option<Vec<String>>,
 }
 
 impl Repository {
     pub fn jobs(&self) -> JobRepository {
         JobRepository(self.clone())
-    }
-    pub(crate) async fn record_release(
-        &self,
-        record: JobRecord,
-        payload: &Payload,
-        tags: &[String],
-        silenced: bool,
-        delay_ms: u64,
-    ) -> Result<()> {
-        if let Some(status) = self
-            .record_accepted(record.clone(), "released", false, false)
-            .await?
-        {
-            self.jobs()
-                .store_with_options(
-                    record,
-                    payload,
-                    tags,
-                    silenced,
-                    None,
-                    &status,
-                    StoreJobOptions {
-                        release_delay_ms: Some(delay_ms),
-                        ..Default::default()
-                    },
-                )
-                .await?;
-        }
-        Ok(())
     }
     #[allow(
         clippy::too_many_arguments,
@@ -91,7 +65,12 @@ impl Repository {
         exception: Option<&str>,
     ) -> Result<()> {
         let Some(status) = self
-            .record_accepted(record.clone(), phase, exception.is_some(), false)
+            .record_accepted(
+                record.clone(),
+                phase,
+                exception.is_some(),
+                RecordProjection::Combined,
+            )
             .await?
         else {
             return Ok(());
@@ -339,7 +318,12 @@ impl JobRepository {
         let record = JobRecord::from_snapshot(&event.connection_name, &event.job, 0.);
         let Some(status) = self
             .0
-            .record_accepted(record.clone(), "processing", false, true)
+            .record_accepted(
+                record.clone(),
+                "processing",
+                false,
+                RecordProjection::Reservation,
+            )
             .await?
         else {
             return Ok(false);
@@ -352,11 +336,41 @@ impl JobRepository {
             None,
             &status,
             StoreJobOptions {
-                verify_reservation: true,
+                verify_projection: true,
                 ..Default::default()
             },
         )
         .await
+    }
+
+    pub(crate) async fn record_release(
+        &self,
+        event: &crate::JobReleased,
+        (tags, silenced): (&[String], bool),
+        delay_ms: u64,
+    ) -> Result<()> {
+        let record = JobRecord::from_snapshot(&event.connection_name, &event.job, 0.);
+        if let Some(status) = self
+            .0
+            .record_accepted(record.clone(), "released", false, RecordProjection::Release)
+            .await?
+        {
+            self.store_with_options(
+                record,
+                &event.job.payload,
+                tags,
+                silenced,
+                None,
+                &status,
+                StoreJobOptions {
+                    release_delay_ms: Some(delay_ms),
+                    verify_projection: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+        }
+        Ok(())
     }
     pub async fn released(
         &self,
@@ -420,6 +434,43 @@ impl JobRepository {
         self.store(record, payload, tags, silenced, None, "completed")
             .await
     }
+
+    pub(crate) async fn record_completion(
+        &self,
+        event: &crate::JobDeleted,
+        (tags, silenced): (&[String], bool),
+        monitored_tags: Vec<String>,
+        duration: f64,
+        count_metrics: bool,
+    ) -> Result<()> {
+        let record = JobRecord::from_snapshot(&event.connection_name, &event.job, duration);
+        let projection = if count_metrics {
+            RecordProjection::Settlement
+        } else {
+            RecordProjection::Completion
+        };
+        if let Some(status) = self
+            .0
+            .record_accepted(record.clone(), "finalize", false, projection)
+            .await?
+        {
+            self.store_with_options(
+                record,
+                &event.job.payload,
+                tags,
+                silenced,
+                None,
+                &status,
+                StoreJobOptions {
+                    verify_projection: true,
+                    monitored_tags: Some(monitored_tags),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        }
+        Ok(())
+    }
     pub async fn failed(
         &self,
         exception: &str,
@@ -457,7 +508,7 @@ impl JobRepository {
         let record = JobRecord::from_snapshot(&event.connection_name, job, 0.);
         let Some(status) = self
             .0
-            .record_accepted(record.clone(), "failed", true, false)
+            .record_accepted(record.clone(), "failed", true, RecordProjection::Combined)
             .await?
         else {
             return Ok(());
@@ -679,10 +730,10 @@ return 1
             return Err(Error::InvalidRecord);
         }
         let now = self.0.now().await?;
-        let monitored_tags = if phase == "queueing" {
-            Vec::new()
-        } else {
-            self.0.tags().monitored(tags).await?
+        let monitored_tags = match options.monitored_tags {
+            Some(tags) => tags,
+            None if phase == "queueing" => Vec::new(),
+            None => self.0.tags().monitored(tags).await?,
         };
         let monitored = !monitored_tags.is_empty();
         record.updated_at = now;
@@ -771,7 +822,7 @@ return 1
             self.index("failed"),
             self.index("recent_failed"),
         ];
-        if options.verify_reservation {
+        if options.verify_projection {
             keys.push(self.0.key(&format!("job:{}", job_member(&record)?)));
         }
         let written = self
@@ -779,7 +830,7 @@ return 1
             .eval(
                 r#"
 if KEYS[9] and (redis.call('HGET', KEYS[9], 'attempts') ~= ARGV[6] or
-    redis.call('HGET', KEYS[9], 'status') ~= 'processing') then
+    redis.call('HGET', KEYS[9], 'status') ~= ARGV[7]) then
     return 0
 end
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[4])
@@ -798,6 +849,7 @@ return 1
                     retention.clone(),
                     status.into(),
                     record.attempts.to_string(),
+                    phase.into(),
                 ],
             )
             .await?;
