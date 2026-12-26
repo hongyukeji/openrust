@@ -1820,6 +1820,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Telescope 补齐显式路由关联绑定及三种关系身份查询的 SQL 来源。SQLite、MySQL、PostgreSQL 均经实际 HTTP 确认文件和行号。[开发记录](audits/telescope/README.md#relationship-binding-and-identity-callers)
 
 - [x] **Pulse 动态入库配置**。SQLite、MySQL 和 PostgreSQL 经真实 HTTP 验证同一请求内切换缓冲上限、清理赔率、配置回落和错误报告。 [开发记录](audits/pulse/README.md#dynamic-ingest-config)
+- [x] **Telescope 多态类型发现**。三库通过实际 HTTP 和诊断仓储核对 11 条发现查询的来源，覆盖不同关系筛选、预加载和未知别名拒绝。 [开发记录](audits/telescope/README.md#morph-discovery-callers)
 - [x] **Pulse 请求终止采样**。三库实测两个请求 Recorder 读取终止后的配置，并将采集归入首个 Livewire 组件的页面。[开发记录](audits/pulse/README.md#request-termination-sampling)
 - [x] **Pulse 登出请求归因**。SQLite、MySQL 和 PostgreSQL 通过实际会话登出核对两个请求 Recorder 及后续访客请求隔离。 [开发记录](audits/pulse/README.md#logout-request-attribution)
 - [x] **Pulse Livewire 快照类型**。三库通过有效页面快照、空结构回退和非空结构错误，核对 HTTP 响应、两个请求 Recorder 及实际仓储。 [开发记录](audits/pulse/README.md#livewire-snapshot-input-shape)

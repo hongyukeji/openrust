@@ -60,6 +60,8 @@ For Eloquent's `value`, `sole_value`, `value_or_fail`, and the declared query bu
 
 Telescope also attributes queries to calls to the collection's `fresh_with`, the borrowed model's `related_model_at` and `morph_model`, and the builder's `eager_load_relations`.
 
+When wildcard relationship filters discover which polymorphic types are stored, Telescope records the line that called the discovery method, such as `where_has_morph_all` or `with_where_relation_path_all`.
+
 Existence checks and writes from `exists_or`, `doesnt_exist_or`, and the `update_or_insert` methods point to the outer call. Queries issued by a callback keep their own call sites.
 
 Query builder writes can report their call sites when generating an ID, inserting from a subquery, applying conflict updates, or changing several counters. The same applies to inserts with returning columns on supported databases and PostgreSQL's `UPDATE FROM`.

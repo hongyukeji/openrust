@@ -441,6 +441,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         Ok(self)
     }
 
+    query_callers! {
     /// Discovers stored morph aliases before filtering by a named relation path.
     pub async fn where_has_path_all(self, path: &str) -> DatabaseResult<Self> {
         self.has_path_count_all(path, ">=", 1).await
@@ -461,6 +462,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let found = self.discover_path(path).await?;
         self.add_path_filter(path, (operator, count), false, None, Some(&found))?;
         Ok(self)
+    }
     }
 
     pub fn where_relation_path(
@@ -560,6 +562,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         self.with_where_path(path, std::sync::Arc::new(constraint), None)
     }
 
+    query_callers! {
     /// Filters the final relationship after discovering stored morph aliases.
     pub async fn where_relation_path_all(
         mut self,
@@ -607,6 +610,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     ) -> DatabaseResult<Self> {
         let found = self.discover_path(path).await?;
         self.with_where_path(path, std::sync::Arc::new(constraint), Some(&found))
+    }
     }
 
     async fn discover_path(
@@ -3312,6 +3316,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         self.has_morph_count_with_null(relation, aliases, operator, count, false)
     }
 
+    query_callers! {
     /// Discovers the stored morph types before adding an existence predicate.
     pub async fn where_has_morph_all(self, relation: &MorphTo<M>) -> DatabaseResult<Self> {
         self.has_morph_count_all(relation, ">=", 1).await
@@ -3339,6 +3344,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             _ => false,
         };
         self.has_morph_count_with_null(relation, &aliases, operator, count, include_null)
+    }
     }
 
     fn has_morph_count_with_null(

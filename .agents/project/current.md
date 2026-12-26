@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 记录通配多态类型发现的应用调用位置。三库通过实际 HTTP 和诊断仓储核对 11 条 SQL，覆盖筛选、预加载和未知别名。 [多态类型发现回归](audits/telescope/README.md#morph-discovery-callers)
+
 2026-12-27 PostgreSQL 具名多态路径的缺失筛选已修复。原生关系回归验证空类型、悬空引用、软删除和空发现结果，三库 HTTP 同时通过嵌套路径。 [缺失筛选回归](audits/02-04/README.md#postgres-named-morph-absence)
 
 2026-12-27 Pulse 在每次缓冲检查和批次入库时读取当前配置。三库通过实际 HTTP 验证同一请求内切换上限、清理赔率、配置回落和错误报告。 [动态入库配置](audits/pulse/README.md#dynamic-ingest-config)

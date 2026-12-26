@@ -60,6 +60,8 @@ Eloquent 的 `value`、`sole_value`、`value_or_fail` 以及声明式查询的 `
 
 集合的 `fresh_with`、借用模型的 `related_model_at` 与 `morph_model`，以及构建器的 `eager_load_relations`，同样在实际查询时记录对应的应用调用位置。
 
+通配关联筛选查询已存储的多态类型时，Telescope 记录调用发现入口的应用代码行，例如 `where_has_morph_all` 或 `with_where_relation_path_all`。
+
 `exists_or`、`doesnt_exist_or` 和 `update_or_insert` 系列的条件检查及写入归到外层调用行。回调中发起的新查询保留其自身位置。
 
 低层查询构建器的生成主键、按子查询插入、冲突更新和批量增减也可记录调用位置。支持的数据库上，带返回列的插入及 PostgreSQL 的 `UPDATE FROM` 使用同样的来源。

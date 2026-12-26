@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 多态类型发现查询的调用位置 {#morph-discovery-callers}
+
+2026-12-27 从 `bc4cef1de` 接续。固定 Laravel PHP 的通配多态关系在拼接筛选前读取表中实际使用的类型，固定 Telescope 从调用链中读取 SQL 的应用位置。OpenRust 的通配多态筛选和具名关系路径通过内部异步查询发现类型。SQLite 旧版经实际 HTTP 复现 SQL 条目的文件为空。现在十个公开入口在构造 Future 时捕获调用位置，由现有查询作用域传给类型发现 SQL。 [固定通配多态关系](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Concerns/QueriesRelationships.php#L239-L249) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L28-L47)
+
+Windows x64、Rust 1.99.0 的 SQLite Watchers 34 项通过。独占 MySQL 8.4.13 和 PostgreSQL 18.7 使用同一测试程序运行 `query_watcher_attributes_polymorphic_type_discovery_to_the_public_entry`，均核对实际 HTTP 与仓储的 11 条发现 SQL 以及对应的文件和调用行。覆盖存在、缺失、计数、关联列筛选、预加载、两个 Future 反序等待和未知别名拒绝。框架关系套件、框架与 Telescope 相关目标的严格 Clippy、修改文件格式、三语正文和差异检查通过。日志见 `target/tmp/artisan-db-sqlsrv/morph-discovery-callers-baseline.log` 和 `morph-absence-{watchers-mysql,watchers-pgsql,and-telemetry-default,and-telemetry-clippy}.log`。PostgreSQL 方言缺口单独登记。 [缺失筛选](../02-04/README.md#postgres-named-morph-absence)
+
 ## 查询构建器直接写入的调用位置 {#direct-query-write-callers}
 
 2026-12-27 从 `1ae0d3531` 接续。固定 Laravel Rust 在查询构建器的公开入口开始执行插入、子查询插入、冲突更新及主键回读。OpenRust 曾在部分直接写入入口执行成功，但 Telescope 仓储的应用文件为空。现复用已有查询作用域，从公开入口记录生成主键、子查询插入与忽略冲突、返回列插入、显式赋值、批量增减、冲突更新和 `UPDATE FROM` 的调用位置。 [固定 Laravel Rust 写入入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L695-L862)

@@ -60,6 +60,8 @@ Eloquent 的 `value`、`sole_value`、`value_or_fail` 以及宣告式查詢的 `
 
 集合的 `fresh_with`、借用模型的 `related_model_at` 與 `morph_model`，以及建構器的 `eager_load_relations`，同樣在實際查詢時記錄對應的應用程式呼叫位置。
 
+萬用字元關聯篩選查詢已儲存的多型類型時，Telescope 會記錄呼叫探索入口的應用程式程式碼行，例如 `where_has_morph_all` 或 `with_where_relation_path_all`。
+
 `exists_or`、`doesnt_exist_or` 和 `update_or_insert` 系列的條件檢查及寫入歸到外層呼叫行。回呼中發起的新查詢保留其自身位置。
 
 查詢建構器的產生主鍵、依子查詢插入、衝突更新和批次增減也可記錄呼叫位置。在支援的資料庫上，帶回傳欄位的插入及 PostgreSQL 的 `UPDATE FROM` 使用同樣的來源。

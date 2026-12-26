@@ -61,6 +61,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
         collection_navigation_callers,
     )?;
     Route::get("/morph-callers", morph_callers)?;
+    Route::get("/morph-discovery-callers", morph_discovery_callers)?;
     Route::get("/pivot-callers", pivot_callers)?;
     Route::get("/schema-callers", schema_callers)?;
     Route::get("/pgsql-constraint-callers", pgsql_constraint_callers)?;
@@ -74,9 +75,22 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 
 struct RelatedWriteProbe(openrust::database::eloquent::ModelState);
 
+impl RelatedWriteProbe {
+    fn subject_relation() -> openrust::database::eloquent::relations::MorphTo<Self> {
+        openrust::database::eloquent::relations::MorphTo::new("subject_type", "subject_id")
+            .target::<PageProbe>("article", "id")
+            .target::<PageProbe>("comment", "id")
+    }
+}
+
 impl openrust::database::eloquent::Model for RelatedWriteProbe {
     type Key = i64;
     type Create = openrust::database::eloquent::CreateBuilder<Self>;
+
+    fn named_relations() -> openrust::database::eloquent::NamedRelations<Self> {
+        openrust::database::eloquent::NamedRelations::default()
+            .morph_to("subject", Self::subject_relation)
+    }
 
     fn metadata() -> &'static openrust::database::eloquent::ModelMetadata {
         use openrust::database::eloquent::ModelMetadata;
@@ -1229,6 +1243,98 @@ fn morph_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     })
 }
 
+fn morph_discovery_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::{DatabaseError, eloquent::Model as _};
+
+    Box::pin(async {
+        let db = seed_relationship_source().await;
+        let table = format!("{}query_related_write_probe", db.get_table_prefix());
+        db.statement(
+            &format!("CREATE TABLE {table} (id BIGINT PRIMARY KEY, subject_id BIGINT, subject_type VARCHAR(20))"),
+            &[],
+        )
+        .await?;
+        db.statement(
+            &format!(
+                "INSERT INTO {table} VALUES (1, 1, 'article'), (2, 2, 'comment'), (3, NULL, NULL)"
+            ),
+            &[],
+        )
+        .await?;
+        let query = || RelatedWriteProbe::query_on(&db);
+        let subject = RelatedWriteProbe::subject_relation();
+        let path = "subject.children";
+
+        let any = line!() + 1;
+        let any_query = query().where_has_morph_all(&subject);
+        let missing = line!() + 1;
+        let missing_query = query().where_doesnt_have_morph_all(&subject);
+        assert_eq!(missing_query.await?.get().await?.len(), 1);
+        assert_eq!(any_query.await?.get().await?.len(), 2);
+        let count = line!() + 1;
+        let counted = query().has_morph_count_all(&subject, ">=", 1).await?;
+        assert_eq!(counted.get().await?.len(), 2);
+
+        let path_any = line!() + 1;
+        let found = query().where_has_path_all(path).await?;
+        assert_eq!(found.get().await?.len(), 1);
+        let path_missing = line!() + 1;
+        let absent = query().where_doesnt_have_path_all(path).await?;
+        assert_eq!(absent.get().await?.len(), 2);
+        let path_count = line!() + 1;
+        let counted = query().has_path_count_all(path, "=", 2).await?;
+        assert_eq!(counted.get().await?.len(), 1);
+
+        let path_filter = line!() + 1;
+        let filtered = query().where_relation_path_all(path, "id", "=", 2).await?;
+        assert_eq!(filtered.get().await?.len(), 1);
+        let path_exclude = line!() + 1;
+        let excluded = query().where_doesnt_have_relation_path_all(path, "id", "=", 2);
+        assert_eq!(excluded.await?.get().await?.len(), 2);
+        let path_load = line!() + 1;
+        let loaded = query().with_where_relation_path_all(path, "id", "=", 2);
+        let loaded = loaded.await?.get().await?;
+        assert_eq!(loaded.len(), 1);
+        assert!(loaded[0].relation_loaded("subject"));
+        let path_group = line!() + 1;
+        let grouped = query().with_where_relation_path_all_with(path, |conditions, qualifier| {
+            conditions.r#where(&format!("{qualifier}.id"), "=", 3)
+        });
+        let grouped = grouped.await?.get().await?;
+        assert_eq!(grouped.len(), 1);
+        assert!(grouped[0].relation_loaded("subject"));
+
+        db.statement(
+            &format!("INSERT INTO {table} VALUES (4, 1, 'unknown')"),
+            &[],
+        )
+        .await?;
+        let unknown = line!() + 1;
+        let failure = query().where_has_path_all(path);
+        assert!(matches!(
+            failure.await,
+            Err(DatabaseError::InvalidQuery("unknown morph type"))
+        ));
+        Response::json(
+            http::StatusCode::OK,
+            [
+                any,
+                missing,
+                count,
+                path_any,
+                path_missing,
+                path_count,
+                path_filter,
+                path_exclude,
+                path_load,
+                path_group,
+                unknown,
+            ]
+            .map(|line| (line, 1)),
+        )
+    })
+}
+
 fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use openrust::database::{
         Value,
@@ -1999,6 +2105,16 @@ async fn query_watcher_attributes_relationship_loading_to_the_public_entry() {
 #[tokio::test]
 async fn query_watcher_attributes_polymorphic_relationship_reads_to_the_public_entry() {
     assert_query_source_lines("/api/morph-callers", "query_page_probe", &["select "]).await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_polymorphic_type_discovery_to_the_public_entry() {
+    assert_query_source_lines_matching("/api/morph-discovery-callers", |sql| {
+        sql.starts_with("select distinct ")
+            && sql.contains("subject_type")
+            && sql.contains("query_related_write_probe")
+    })
+    .await;
 }
 
 #[tokio::test]
