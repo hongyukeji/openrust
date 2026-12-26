@@ -1352,7 +1352,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03 类型化 Faker 的邮件、URL 和 IP 使用保留域名及文档网段，地区模板由 Provider 方法和具名 formatter 保留。 [Faker 原生网络样本](audits/02-04/README.md#faker-native-internet-fixtures)
 - [x] LR-03 类型化 Faker 的电话号码使用保留的虚构号码段，地区展示模板及具名 formatter 保留。实测原生唯一号码的编号和有限重试。 [原生虚构电话号码](audits/02-04/README.md#faker-native-phone-fixtures)
 - [x] LR-03 类型化 Faker 国家代码对齐固定 Rust 目录，经实际 HTTP、SQLite 模型工厂及原目录耗尽测试验证。 [国家代码回归](audits/02-04/README.md#faker-native-country-codes)
-- [ ] LR-03：实测 Faker 数值范围、种子重放和 HTTP 消费，继续核对唯一值生成，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：根应用已实测 Faker 数值与日期边界、种子重放及实际 TCP HTTP 消费。唯一整数、文本、国家代码的耗尽与重置沿用已有回归。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
 - [x] LR-03：MySQL 与 PostgreSQL 验证双事务行锁、`SKIP LOCKED`、`NOWAIT` 和分页聚合，三库验证联合结果拒绝加锁。[查询账本](audits/02-04/README.md#typed-aggregate-row-locks)
 - [x] LR-03：`to_sql()` 迁移至 `Sql`，三库实测预览和绑定，SQLite 与 MySQL 验证多对多约束匹配。[查询账本](audits/02-04/README.md#native-sql-preview)
 - [ ] LR-03：实测动态排序、模型可空列及非法方向 HTTP 400，见 [查询账本](audits/02-04/README.md)。
