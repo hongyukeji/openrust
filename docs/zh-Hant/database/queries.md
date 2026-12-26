@@ -57,7 +57,9 @@ let ids = Db::table("query_scope_items")?
 
 ### 彙總
 
-`count()` 傳回無號整數。`min::<T>`、`max::<T>` 和 `sum::<T>` 將結果解碼為 `Option<T>`，`avg` 傳回 `Option<f64>`。這四個方法借用建構器，沒有非空輸入時傳回 `None`。分組查詢應選取彙總運算式並用 `get` 讀取各組。需要原有 `Value` 結果時，改用 `min_untyped`、`max_untyped`、`sum_untyped` 或 `avg_untyped`；只有 `sum_untyped` 會將空集合的總和轉為零。
+`count()` 傳回無號整數。`min::<T>`、`max::<T>` 和 `sum::<T>` 將結果解碼為 `Option<T>`，`avg` 傳回 `Option<f64>`。這四個方法借用建構器，沒有非空輸入時傳回 `None`。需要原有 `Value` 結果時，改用 `min_untyped`、`max_untyped`、`sum_untyped` 或 `avg_untyped`。只有 `sum_untyped` 會將空集合的總和轉為零。
+
+對於分組查詢，這些方法會彙總分組、`having` 和分頁後的結果列。若要計算各分類最高庫存的總和，可依 `category_id` 分組，選取 `col("stock").max().alias("top_stock")`，再呼叫 `sum::<i64>("top_stock")`。若要逐組讀取結果，使用 `get`。
 
 Eloquent 彙總遵循全域作用域。即使只選取一個欄位，`distinct()` 也會保留模型欄位，因此欄位值相同的兩個不同模型仍按兩列計算。統計非空評分請用 `count_column("rating")`。
 

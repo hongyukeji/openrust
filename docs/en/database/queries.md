@@ -57,7 +57,9 @@ let ids = Db::table("query_scope_items")?
 
 ### Aggregates
 
-`count()` returns an unsigned integer. `min::<T>`, `max::<T>` and `sum::<T>` decode the result as `Option<T>`, and `avg` returns `Option<f64>`. All four borrow the builder and return `None` when no non-null values match. For grouped queries, select aggregate expressions and use `get`. For the previous `Value` results use `min_untyped`, `max_untyped`, `sum_untyped` or `avg_untyped`; only `sum_untyped` substitutes zero for an empty sum.
+`count()` returns an unsigned integer. `min::<T>`, `max::<T>` and `sum::<T>` decode the result as `Option<T>`, and `avg` returns `Option<f64>`. All four borrow the builder and return `None` when no non-null values match. For the previous `Value` results use `min_untyped`, `max_untyped`, `sum_untyped` or `avg_untyped`. Only `sum_untyped` substitutes zero for an empty sum.
+
+On a grouped query, these methods aggregate the rows produced by grouping, `having` and pagination. To sum the maximum stock in each category, group by `category_id`, select `col("stock").max().alias("top_stock")` and call `sum::<i64>("top_stock")`. Use `get` to read each group's result separately.
 
 For Eloquent, these aggregates respect global scopes. `distinct()` includes the model's columns even when you select a single field. Two different models with the same field value still contribute two rows. Use `count_column("rating")` to count non-null ratings.
 

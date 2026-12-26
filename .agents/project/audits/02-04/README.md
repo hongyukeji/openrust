@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 分组结果的类型化聚合 {#typed-grouped-aggregates}
+
+2026-12-26 从 `8e79a7a95` 接续。固定 Laravel Rust 先生成带分组、`having` 和分页的结果集，再执行外层聚合。本仓此前在所有有分组的查询上直接返回 `InvalidQuery`，由 SQLite Eloquent 消费者复现。现在底层与 Eloquent 的 `min`、`max`、`sum` 和 `avg` 聚合分组后的行。无显式投影时选择要聚合的分组值，有显式投影时保留用户声明的聚合别名。[固定 Laravel Rust 聚合执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1118-L1168)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 和独立 SQLite、MySQL 8.4.13、PostgreSQL 18.7 运行 `typed_model_aggregates_preserve_grouped_rows_and_distinct_models`。实测全局作用域与软删除、空集、聚合别名、`having`、按组排序分页及带重名投影的模型联结去重。`database_query_template` 与 `eloquent_scopes` 默认套件报告 21、6 项通过，包含实际 SQLite 查询模板消费者。相关目标严格 Clippy、879 个 Cargo 目标格式及三语正文检查通过。
+
 ## 类型化冲突更新的 JSON 路径与借用写入 {#ordered-upsert-json-writes}
 
 2026-12-26 从 `27bbcbfaf` 接续。固定 Laravel Rust 的 `Values` 冲突赋值按声明顺序组合同一列的 JSON 路径。本仓旧实现把 JSON 路径及限定的赋值目标当作普通标识符，SQLite 实际复现语句准备失败。类型化 `upsert` 复用有序 `update` 的赋值编译，JSON 表达式从数据库中现有的行读取原文档。旧 `Record` 和 SQL Server 的单独 `MERGE` 分支沿用原有赋值契约。[固定 Laravel Rust 编译器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/compile.rs#L1128-L1215)

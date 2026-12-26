@@ -420,6 +420,62 @@ async fn custom_model_upsert_rows_default_timestamps_and_keep_explicit_values() 
 }
 
 #[tokio::test]
+async fn typed_model_aggregates_preserve_grouped_rows_and_distinct_models() {
+    let db = connect();
+    db.unprepared(
+        "create table parity_scope_items (id integer primary key, tenant integer not null, visible integer not null, deleted_at varchar(40));
+         create table parity_aggregate_members (id integer primary key, item_id integer not null);
+         insert into parity_scope_items values (1,1,1,null),(2,1,1,null),(3,2,1,null),(4,3,0,null),(5,1,1,'deleted');
+         insert into parity_aggregate_members values (10,1),(11,1),(12,2),(13,3),(14,5);",
+    )
+    .await
+    .unwrap();
+    let models = || Item::query_on(&db).without_global_scope("tenant");
+    let grouped = || models().group_by(["tenant"]);
+    let scopes = grouped();
+    assert_eq!(scopes.min::<i64>("tenant").await.unwrap(), Some(1));
+    assert_eq!(scopes.max::<i64>("tenant").await.unwrap(), Some(2));
+    assert_eq!(scopes.sum::<i64>("tenant").await.unwrap(), Some(3));
+    assert_eq!(scopes.avg("tenant").await.unwrap(), Some(1.5));
+    assert_eq!(scopes.count_rows().await.unwrap(), 2);
+
+    let projected = grouped().select([query::col("id").max().alias("last_id")]);
+    assert_eq!(projected.sum::<i64>("last_id").await.unwrap(), Some(5));
+    let having = grouped().having_raw("count(*) > ?", vec![1.into()]);
+    assert_eq!(having.sum::<i64>("tenant").await.unwrap(), Some(1));
+    assert_eq!(
+        grouped().distinct().sum::<i64>("tenant").await.unwrap(),
+        Some(3)
+    );
+    let paged = grouped().order_by_column("tenant", "desc").limit(1);
+    assert_eq!(paged.sum::<i64>("tenant").await.unwrap(), Some(2));
+    let mut empty = grouped();
+    empty.r#where("tenant", "=", -1);
+    assert_eq!(empty.sum::<i64>("tenant").await.unwrap(), None);
+    assert_eq!(empty.count_rows().await.unwrap(), 0);
+
+    let joined = models()
+        .join_columns(
+            "parity_aggregate_members",
+            "parity_scope_items.id",
+            "=",
+            "parity_aggregate_members.item_id",
+        )
+        .select([query::col("parity_scope_items.tenant").alias("id")]);
+    assert_eq!(joined.count_rows().await.unwrap(), 4);
+    let distinct = joined.distinct();
+    assert_eq!(distinct.count_rows().await.unwrap(), 3);
+    assert_eq!(
+        distinct.sum::<i64>("parity_scope_items.id").await.unwrap(),
+        Some(6)
+    );
+
+    db.unprepared("drop table parity_aggregate_members; drop table parity_scope_items")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn model_dialect_join_variants() {
     let db = connect();
     for sql in [

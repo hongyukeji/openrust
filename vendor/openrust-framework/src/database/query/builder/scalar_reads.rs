@@ -84,11 +84,7 @@ impl<'connection> Builder<'connection> {
         function: &'static str,
         mut column: Column,
     ) -> DatabaseResult<Query<'static>> {
-        if !query.groups.is_empty() {
-            return Err(DatabaseError::InvalidQuery(
-                "分组查询不能直接读取单个聚合值，请选择聚合表达式并用 get 读取各组",
-            ));
-        }
+        let grouped = !query.groups.is_empty();
         query.use_write |= query.lock.take().is_some();
         let paged = query.limit.is_some()
             || query.offset.is_some()
@@ -100,9 +96,12 @@ impl<'connection> Builder<'connection> {
         }
         query.resolve_aggregate_union(&mut column, tx).await?;
         let distinct = !matches!(query.distinct, Distinct::None);
-        if paged || distinct || !query.havings.is_empty() || !query.unions.is_empty() {
-            // 先保留原查询的行集，再在外层聚合，避免 LIMIT 仅作用于聚合结果。
-            if query.columns.is_empty() && !distinct && query.unions.is_empty() {
+        if paged || distinct || grouped || !query.havings.is_empty() || !query.unions.is_empty() {
+            // 先保留分组、去重和分页得到的行集，再在外层聚合。
+            if query.columns.is_empty() && (!distinct || grouped) && query.unions.is_empty() {
+                if grouped && matches!(query.distinct, Distinct::All) {
+                    query.distinct = Distinct::None;
+                }
                 query = query.select([column.alias("aggregate_value")]);
                 column = Column::from("aggregate_value");
             } else {

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 类型化聚合已复用分组后的行集。SQLite、MySQL 和 PostgreSQL 验证作用域、`having`、聚合别名、分页、空集和联结去重。 [分组聚合回归](audits/02-04/README.md#typed-grouped-aggregates)
+
 2026-12-26 LR-03 类型化 `upsert` 已修复冲突更新的 JSON 路径编译。SQLite、MySQL 及 PostgreSQL 验证父子路径顺序、借用列运算和回滚后拒绝延迟删除。 [JSON 与借用写入回归](audits/02-04/README.md#ordered-upsert-json-writes)
 
 2026-12-26 LR-03 的类型化插入 ID 已验证 SQLite／PostgreSQL 的具名列、MySQL 的生成 ID 及事务回滚。Chat 的建房和发消息响应返回与数据库一致的字符串 ID。 [插入 ID 与聊天回归](audits/02-04/README.md#typed-insert-id-chat-http)

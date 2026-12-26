@@ -1847,7 +1847,7 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
                 assert_eq!(empty.sum::<i64>("id").await?, None);
                 assert_eq!(empty.avg("id").await?, None);
                 let grouped = tx.table("template_records").group_by(["id"]);
-                assert!(grouped.max::<i64>("id").await.is_err());
+                assert_eq!(grouped.max::<i64>("id").await?, Some(12));
                 let edits = tx
                     .table("template_records")
                     .filter(database::col("id").gt(10_i64));
