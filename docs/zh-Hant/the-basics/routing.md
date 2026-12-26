@@ -399,6 +399,8 @@ fn register_messages(router: &mut Router) {
 
 處理器可直接接收 `axum::extract::Query<T>`、`axum::Form<T>` 或 `axum::Json<T>`。表單和 JSON 本文參數放在最後。需要應用程式驗證訊息或 Web 表單錯誤袋時，使用框架的 `Query<T>` 和 `Valid<T>`。
 
+對於 GET 請求，`Form<T>` 只解碼查詢字串。使用 `axum::extract::RawQuery` 取得目前 URI 中尚未解碼的查詢字串。將 `axum::extract::RawForm` 放在最後一個參數位置，可在 GET 請求中取得原始查詢位元組，在其他方法的請求中取得 URL 編碼的表單位元組。
+
 讀取原始本文時，將 `axum::body::Bytes` 或 `String` 放在處理常式的最後一個參數位置。兩種擷取都受應用程式請求本文上限約束。使用 `String` 時，無效 UTF-8 會傳回 Axum 的 400 拒絕回應。
 
 若要逐幀讀取本文，請將 `axum::body::Body` 或 `axum::extract::Request` 放在最後一個參數位置。原生請求包含實際處理方法、目前的 URI、請求標頭、延伸資料及已比對的路徑參數。尚未讀取的本文會以串流交給處理常式，並套用實際生效的請求或路由上限。中介軟體已緩衝的本文會從請求快取交付。

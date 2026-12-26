@@ -126,7 +126,25 @@ async fn axum_body<T: axum::extract::FromRequest<()>>(
         .map_err(axum_rejection)
 }
 
+async fn axum_form<T: axum::extract::FromRequest<()>>(
+    request: &mut Request,
+) -> Result<T, HttpError> {
+    if request.method() == Method::GET {
+        let transport = http::Request::from_parts(request.parts().clone(), Body::empty());
+        return T::from_request(transport, &())
+            .await
+            .map_err(axum_rejection);
+    }
+    axum_body(request, false).await
+}
+
 impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Query<T> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl FromRequestParts for axum::extract::RawQuery {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
         axum_parts(parts).await
     }
@@ -223,7 +241,13 @@ impl FromRequestParts for axum::extract::RawPathParams {
 
 impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Form<T> {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
-        axum_body(request, false).await
+        axum_form(request).await
+    }
+}
+
+impl FromRequest for axum::extract::RawForm {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        axum_form(request).await
     }
 }
 

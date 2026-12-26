@@ -104,6 +104,116 @@ async fn own_stream(mut request: Request) -> Result<Json<Value>, HttpError> {
     Ok(Json(json!(chunks.concat())))
 }
 
+#[tokio::test]
+async fn axum_get_form_reads_the_query_without_polling_the_body() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[derive(serde::Deserialize)]
+    struct Search {
+        term: String,
+    }
+
+    #[debug_handler]
+    async fn search(axum::Form(search): axum::Form<Search>) -> String {
+        search.term
+    }
+
+    let mut fixture = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/search-form", search);
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let polled = Arc::new(AtomicBool::new(false));
+    let body_polled = polled.clone();
+    let body = Body::from_stream(futures_util::stream::once(async move {
+        body_polled.store(true, Ordering::Relaxed);
+        Ok::<_, std::io::Error>("term=from-body")
+    }));
+    let request = http::Request::get("/api/search-form?term=hello+world")
+        .body(body)
+        .unwrap();
+    fixture
+        .call(request)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("hello world");
+    assert!(!polled.load(Ordering::Relaxed));
+
+    fixture
+        .get("/api/search-form?other=value")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn direct_axum_raw_form_preserves_query_and_form_encoding() {
+    use axum::extract::{RawForm, RawQuery};
+
+    #[debug_handler]
+    async fn raw(RawQuery(query): RawQuery, RawForm(form): RawForm) -> Json<Value> {
+        Json(json!({"query": query, "form": std::str::from_utf8(&form).unwrap()}))
+    }
+
+    let mut fixture = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/raw-form", raw);
+            router.post("/raw-form", raw);
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let encoded = "term=a%2Bb&term=hello+world";
+    let get = http::Request::get(format!("/api/raw-form?{encoded}"))
+        .body(Body::from("unused"))
+        .unwrap();
+    fixture
+        .call(get)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_exact(json!({
+            "query": encoded,
+            "form": encoded,
+        }));
+    fixture
+        .get("/api/raw-form")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_exact(json!({
+            "query": null,
+            "form": "",
+        }));
+
+    let post = http::Request::post("/api/raw-form?other=%2B")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(encoded))
+        .unwrap();
+    fixture
+        .call(post)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_exact(json!({
+            "query": "other=%2B",
+            "form": encoded,
+        }));
+
+    let invalid = http::Request::post("/api/raw-form")
+        .header("content-type", "text/plain")
+        .body(Body::from(encoded))
+        .unwrap();
+    fixture
+        .call(invalid)
+        .await
+        .unwrap()
+        .assert_status(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
 struct AfterOwnedRequest;
 
 impl Middleware for AfterOwnedRequest {

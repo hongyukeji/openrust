@@ -399,6 +399,8 @@ fn register_messages(router: &mut Router) {
 
 处理器可直接接收 `axum::extract::Query<T>`、`axum::Form<T>` 或 `axum::Json<T>`。表单和 JSON 正文参数放在最后。需要应用验证消息或 Web 表单错误袋时，使用框架的 `Query<T>` 和 `Valid<T>`。
 
+对于 GET 请求，`Form<T>` 只解码查询串。使用 `axum::extract::RawQuery` 取得当前 URI 中尚未解码的查询串。将 `axum::extract::RawForm` 放在最后一个参数位置，可在 GET 请求中取得原始查询字节，在其他方法的请求中取得 URL 编码的表单字节。
+
 读取原始正文时，将 `axum::body::Bytes` 或 `String` 放在处理器的最后一个参数位置。两种抽取都受应用请求正文限额约束。使用 `String` 时，无效 UTF-8 返回 Axum 的 400 拒绝响应。
 
 要逐帧读取正文，请将 `axum::body::Body` 或 `axum::extract::Request` 放在最后一个参数位置。原生请求包含实际处理方法、当前 URI、请求头、扩展和已匹配的路径参数。尚未读取的正文以流交给处理器，并执行实际生效的请求或路由限额。中间件已经缓冲的正文从请求缓存交付。

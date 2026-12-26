@@ -660,6 +660,12 @@ Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 
 
 Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_extractors --test routing_params`，19 项通过。真实 TCP 上传在处理器收到首帧后续发字节，验证流式路由上限、实际处理方法、当前 URI 查询串、请求头和编码路径参数。直接 `Body` 读取中间件预先缓冲的正文，并对有声明长度与分块传输的超限请求返回 413。两种签名均通过 `#[debug_handler]` 编译核对。框架库与三个测试目标严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/direct-axum-transport-stream-{baseline,final}.log`。
 
+### GET 表单与原始查询、表单抽取 {#direct-axum-form-query}
+
+2026-12-27 从 `ae3221851` 接续。Axum 0.8.9 在 GET 中通过 `RawForm` 读取查询串，`Form<T>` 再解码这些字节。OpenRust 基线能返回正确的 GET 查询值，但会先轮询正文，`RawForm` 和 `RawQuery` 的直接签名同时出现 E0277。现将 GET 表单交给 Axum 处理原始请求部件，并把两个原始抽取器接入原生路由。其他方法的表单正文经框架有界缓存交付。 [固定 Laravel Rust 路由参数](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs#L88-L104) · [Axum RawForm](https://docs.rs/axum/0.8.9/src/axum/extract/raw_form.rs.html#38-52)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_extractors --test routing_params`，21 项通过。GET 用例用可观测正文流核对零次轮询，覆盖表单解码成功与缺字段时的 400。原始抽取器用例验证查询缺失、重复键、`%2B` 和字面加号、POST 查询与正文分离、不支持媒体类型时返回 415。框架库与三个测试目标严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/direct-axum-form-{baseline,final}.log` 和同目录的 `direct-axum-raw-form-baseline.log`。
+
 ### 处理器的直接 Axum 输入参数
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Handlers 的 Axum 抽取段落。直接支持原生 `axum::extract::Query<T>`、`axum::Form<T>` 及 `axum::Json<T>`，复用现有 `AxumParts`、`AxumBody`、有界正文缓存和 Axum 拒绝错误分派。查询与其他请求部件可一起抽取。正文类型仅作为末尾参数。Cargo 锁只补已存在的两个 Axum 依赖关联，无升级。

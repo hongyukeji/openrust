@@ -399,6 +399,8 @@ fn register_messages(router: &mut Router) {
 
 Use `axum::extract::Query<T>`, `axum::Form<T>`, or `axum::Json<T>` directly in a handler. Place the form or JSON argument last. Prefer the framework's `Query<T>` and `Valid<T>` when input errors should use the application's validation messages or its form error bag.
 
+For GET requests, `Form<T>` decodes only the query string. Use `axum::extract::RawQuery` for the undecoded query string in the current URI. As a last argument, `axum::extract::RawForm` yields the raw query bytes on GET and the URL-encoded form bytes on other methods.
+
 To read the raw request body, put `axum::body::Bytes` or `String` last in the handler signature. Both use the application's request-body limit. With `String`, invalid UTF-8 returns Axum's 400 rejection.
 
 To read incoming frames progressively, use `axum::body::Body` or `axum::extract::Request` as the last argument. The native request includes the effective method, current URI, headers, extensions, and matched path captures. An unread body is passed to the handler as a stream with the effective request or route limit. A body already buffered by middleware comes from the request's cache.
