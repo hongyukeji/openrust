@@ -1282,6 +1282,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 原生路由处理器的末尾参数可直接接收 Axum `Request` 或 `Body`。真实 TCP 验证逐帧读取、路径扩展、缓存正文及应用和路由的大小限制。 [原生传输正文抽取](audits/00-02/lr-02-routing.md#direct-axum-transport-stream)
 - [x] 修复 Axum GET 表单过早轮询正文，并接入 `RawQuery` 和 `RawForm`。回归覆盖原始编码、POST 表单、400 和 415。 [GET 表单抽取](audits/00-02/lr-02-routing.md#direct-axum-form-query)
 - [x] 原生路由处理器接入 `Parts`、`Extensions`、`NestedPath`、`State<T>` 和 `BytesMut`。回归覆盖挂载、编码路径、快照独立、派生状态及原生拒绝响应。 [Axum 部件快照与状态](audits/00-02/lr-02-routing.md#direct-axum-state-snapshot)
+- [x] 全路径 PCRE 约束保留编码斜杠的原分段。真实 TCP 覆盖环视、反向引用、相邻参数、可选参数和拒绝路径，并核对缓存路由。 [编码路径上下文](audits/00-02/lr-02-routing.md#contextual-route-encoded-path)
 - [x] 通用 Axum 请求部件、正文和路由中间件抽取器可读取实际路径捕获。真实 TCP 验证直接 `RawPathParams`、通配参数和失败响应。[通用 Axum 路径](audits/00-02/lr-02-routing.md#generic-axum-path)
 - [x] 上传存储 `PendingStore` 的延迟写入、默认与具名磁盘及失败路径已有实际 HTTP 证据，构建器签名和磁盘选择已复核固定 v0.3.0。目标平台复验归入 multipart 与 REL-V01。[上传存储 Builder](audits/00-02/lr-02-routing.md#上传存储-builder)
 - [ ] 类型化路由处理器。续核其他直接抽取签名、完整路径约束与编译路径、包模板及 Registrar。 [阶段证据](audits/todo-2026-12-16.md#记录-949)
@@ -1667,7 +1668,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE、TestResponse、Query／ORM 和日期余项按所属契约归入上方各批。先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
 
 - [ ] **Tinker 正式应用适配与 Windows x64 标准 Release 验收**。应用会话入口和骨架公开模型已实现。真实 Evcxr、终端信号、完整模型事务及标准制品按[接续计划](plans/tinker-native-repl.md#正式交付与验收)复验。普通表达式单次求值、命令允许清单和应用闭包的历史证据沿用。
-- [ ] **PCRE2 补丁上游跟进**。2026-12-25 核对最新公开 API，仍为 0.2.11。上游还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[上游 RegexBuilder](https://docs.rs/pcre2/0.2.11/pcre2/bytes/struct.RegexBuilder.html)
+- [ ] **PCRE2 补丁上游跟进**。2026-12-25 核对最新公开 API，仍为 0.2.11。上游还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy，以及编码路径使用的受作用域管理的捕获范围回调。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[上游 RegexBuilder](https://docs.rs/pcre2/0.2.11/pcre2/bytes/struct.RegexBuilder.html) · [路由回调用途](audits/00-02/lr-02-routing.md#contextual-route-encoded-path)
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 

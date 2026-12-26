@@ -274,7 +274,7 @@ async fn composed(
 
 A slash encoded as `%2F` stays inside its original path segment. For the route below, `GET /documents/sales%2F2025` passes `sales/2025` to the handler. A literal slash separates route segments. The router decodes a captured parameter once, so `%252F` gives the text `%2F`. Links generated with `route!(document, "sales/2025")` preserve the parameter boundary.
 
-Ordinary parameter constraints continue to apply when another segment contains an encoded slash. The second route below accepts `/collections/17/sales%2F2025` and rejects a collection ID that is not numeric. PCRE expressions that depend on the full path, such as lookarounds and backreferences, retain full-path matching.
+Ordinary parameter constraints continue to apply when another segment contains an encoded slash. The second route below accepts `/collections/17/sales%2F2025` and rejects a collection ID that is not numeric. PCRE lookarounds and backreferences can inspect the full decoded path. Captured parameters still follow the original path segment boundaries.
 
 ```rust
 use openrust::{routing::{Params, RoutingError}, support::facades::Route};

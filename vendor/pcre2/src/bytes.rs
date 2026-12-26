@@ -59,6 +59,16 @@ impl<'s> Match<'s> {
     }
 }
 
+/// An expected subgroup range checked after the corresponding PCRE2 callout.
+pub struct CaptureRange {
+    /// Number of the subgroup, starting at 1.
+    pub group: usize,
+    /// Byte offset immediately after its callout in the regex pattern.
+    pub pattern_position: usize,
+    /// The expected subject byte range, or `None` for an absent subgroup.
+    pub range: Option<(usize, usize)>,
+}
+
 #[derive(Clone, Debug)]
 struct Config {
     compile_options: u32,
@@ -807,6 +817,24 @@ impl Regex {
         &self.pattern
     }
 
+    /// Matches through the end of the subject with fixed byte ranges for
+    /// selected subgroups. A callout after each subgroup enables
+    /// backtracking when its range differs.
+    /// A final callout also verifies groups whose individual callouts were
+    /// skipped, such as absent optional groups.
+    pub fn is_match_with_capture_ranges(
+        &self,
+        subject: &[u8],
+        expected: &[CaptureRange],
+    ) -> Result<bool, Error> {
+        self.match_data().matches_capture_ranges(
+            &self.code,
+            subject,
+            self.pattern.len(),
+            expected,
+        )
+    }
+
     /// Returns a sequence of all capturing groups and their names, if present.
     ///
     /// The length of the slice returned is always equal to the result of
@@ -1185,11 +1213,41 @@ type MatchDataPoolFn =
 
 #[cfg(test)]
 mod tests {
-    use super::{Regex, RegexBuilder};
+    use super::{CaptureRange, Regex, RegexBuilder};
     use crate::is_jit_available;
 
     fn b(string: &str) -> &[u8] {
         string.as_bytes()
+    }
+
+    #[test]
+    fn capture_range_checks_backtrack_and_release_the_callback() {
+        const PATTERN: &str = r"\A(?C7)(.+)(?C255)/(.+)(?C255)\z(?C255)";
+        const CALLOUT: &str = "(?C255)";
+        let regex = Regex::new(PATTERN).unwrap();
+        let mut positions = PATTERN.match_indices(CALLOUT);
+        let mut expected = [
+            CaptureRange {
+                group: 1,
+                pattern_position: positions.next().unwrap().0 + CALLOUT.len(),
+                range: Some((0, 1)),
+            },
+            CaptureRange {
+                group: 2,
+                pattern_position: positions.next().unwrap().0 + CALLOUT.len(),
+                range: Some((2, 5)),
+            },
+        ];
+        assert!(
+            regex.is_match_with_capture_ranges(b"a/b/c", &expected).unwrap()
+        );
+        expected[1].range = None;
+        assert!(
+            !regex.is_match_with_capture_ranges(b"a/b/c", &expected).unwrap()
+        );
+        let normal = regex.captures(b"a/b/c").unwrap().unwrap();
+        assert_eq!(&normal[1], b"a/b");
+        assert_eq!(&normal[2], b"c");
     }
 
     fn find_iter_tuples(re: &Regex, subject: &[u8]) -> Vec<(usize, usize)> {

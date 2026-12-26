@@ -5,11 +5,11 @@ unsafety, but this layer will take care of the obvious things, such as
 resource management and error handling.
 */
 
-use std::{cmp, ptr, slice};
+use std::{cmp, ffi::c_int, ptr, slice};
 
 use {libc::c_void, pcre2_sys::*};
 
-use crate::error::Error;
+use crate::{bytes::CaptureRange, error::Error};
 
 /// Returns true if and only if PCRE2 believes that JIT is available.
 pub fn is_jit_available() -> bool {
@@ -306,6 +306,92 @@ impl Default for MatchConfig {
     }
 }
 
+// Version 0 prefix of pcre2_callout_block_8. The bundled pcre2-sys bindings
+// do not export the callout API.
+#[repr(C)]
+struct CalloutBlock {
+    version: u32,
+    callout_number: u32,
+    capture_top: u32,
+    capture_last: u32,
+    offset_vector: *const usize,
+    mark: *const u8,
+    subject: *const u8,
+    subject_length: usize,
+    start_match: usize,
+    current_position: usize,
+    pattern_position: usize,
+}
+
+unsafe extern "C" {
+    fn pcre2_set_callout_8(
+        context: *mut pcre2_match_context_8,
+        callback: Option<
+            unsafe extern "C" fn(*const CalloutBlock, *mut c_void) -> c_int,
+        >,
+        user_data: *mut c_void,
+    ) -> c_int;
+}
+
+struct CaptureRangeCheck<'a> {
+    pattern_end: usize,
+    expected: &'a [CaptureRange],
+}
+
+impl CaptureRangeCheck<'_> {
+    fn accepts(&self, offsets: &[usize]) -> bool {
+        self.expected.iter().all(|range| capture_range_matches(offsets, range))
+    }
+}
+
+fn capture_range_matches(offsets: &[usize], expected: &CaptureRange) -> bool {
+    let observed = expected
+        .group
+        .checked_mul(2)
+        .and_then(|index| offsets.get(index..))
+        .and_then(|pair| match pair {
+            [start, end, ..] if *start != PCRE2_UNSET => Some((*start, *end)),
+            _ => None,
+        });
+    observed == expected.range
+}
+
+unsafe extern "C" fn check_capture_ranges(
+    block: *const CalloutBlock,
+    data: *mut c_void,
+) -> c_int {
+    // SAFETY: PCRE2 supplies a live callout block and returns the user data
+    // installed for this synchronous match.
+    let (block, check) =
+        unsafe { (&*block, &*data.cast::<CaptureRangeCheck<'_>>()) };
+    // SAFETY: PCRE2 exposes both offsets of each group below capture_top,
+    // including PCRE2_UNSET for groups that did not participate.
+    let offsets = unsafe {
+        slice::from_raw_parts(
+            block.offset_vector,
+            block.capture_top as usize * 2,
+        )
+    };
+    // A positive return value asks PCRE2 to try another candidate.
+    if block.pattern_position == check.pattern_end {
+        return c_int::from(!check.accepts(offsets));
+    }
+    c_int::from(check.expected.iter().any(|range| {
+        range.pattern_position == block.pattern_position
+            && !capture_range_matches(offsets, range)
+    }))
+}
+
+struct ScopedCallout(*mut pcre2_match_context_8);
+
+impl Drop for ScopedCallout {
+    fn drop(&mut self) {
+        // SAFETY: The borrowed match data still owns the context. Remove the
+        // callback before the invocation's capture ranges go out of scope.
+        unsafe { pcre2_set_callout_8(self.0, None, ptr::null_mut()) };
+    }
+}
+
 /// A low level representation of a match data block.
 ///
 /// Technically, a single match data block can be used with multiple regexes
@@ -398,6 +484,36 @@ impl MatchData {
     /// Return the configuration for this match data object.
     pub(crate) fn config(&self) -> &MatchConfig {
         &self.config
+    }
+
+    pub(crate) fn matches_capture_ranges(
+        &mut self,
+        code: &Code,
+        subject: &[u8],
+        pattern_end: usize,
+        expected: &[CaptureRange],
+    ) -> Result<bool, Error> {
+        let mut check = CaptureRangeCheck { pattern_end, expected };
+        // SAFETY: The callback data lives until the context is restored and
+        // the matching call below uses the context synchronously and exclusively.
+        let rc = unsafe {
+            pcre2_set_callout_8(
+                self.match_context,
+                Some(check_capture_ranges),
+                ptr::from_mut(&mut check).cast::<c_void>(),
+            )
+        };
+        if rc != 0 {
+            return Err(Error::matching(rc));
+        }
+        let _callout = ScopedCallout(self.match_context);
+        // SAFETY: No options override PCRE2's input validation.
+        if !unsafe { self.find(code, subject, 0, 0)? } {
+            return Ok(false);
+        }
+        let offsets = self.ovector();
+        // Verify the completed match too, since (*ACCEPT) can skip the callout.
+        Ok(offsets[1] == subject.len() && check.accepts(offsets))
     }
 
     /// Execute PCRE2's primary match routine on the given subject string

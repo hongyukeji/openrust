@@ -572,9 +572,15 @@ macOS ARM64、Rust 1.95.0、锁定依赖。实际旧二进制以三个坏路径�
 
 ## 编码斜杠与独立参数约束
 
-固定 Rust 以路由分段匹配，再从 RawPathParams 解码参数。OpenRust 的显式 PCRE 约束属于既有扩展。旧版在完整解码路径上验证正则时会误把另一参数内部的编码斜杠当作分隔符。现在保留完整匹配，必要时用现有路径结构和独立参数的 PCRE 表达式核验原始捕获范围。全路径锚点、环视、反向引用等上下文表达式沿用既有整条路径机制，其编码分隔符组合继续登记。未引入请求路径二次解码。 [固定 Rust 路由解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L780)
+固定 Rust 以路由分段匹配，再从 RawPathParams 解码参数。OpenRust 的显式 PCRE 约束属于既有扩展。旧版在完整解码路径上验证正则时会误把另一参数内部的编码斜杠当作分隔符。现在保留完整匹配，必要时用现有路径结构和独立参数的 PCRE 表达式核验原始捕获范围。参数仍只解码一次。全路径锚点、环视和反向引用的编码分隔符组合见[后续回归](#contextual-route-encoded-path)。 [固定 Rust 路由解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L780)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合路由错误返回 404。修正后默认框架 8 项、根应用 16 项、Inertia／Sanctum 6 项通过。编译三语共用教程原文进入实际二进制，验证单次解码、两种编码、数字约束失败及未编码斜杠的 404，冷启动及路由缓存启动结果一致。Artisan 路由清单、缓存与清除、探活、SIGINT 退出 0、定向严格 Clippy、根格式检查及三语站点和 12 项浏览器检查均通过。证据见 `target/tmp/lr02-pcre-encoded/`。
+
+## 编码斜杠与完整路径约束 {#contextual-route-encoded-path}
+
+基线 `88af81b1e` 在真实 TCP 上将 `/mixed-repeat/sales%2Fcurrent/sales%2fcurrent` 返回 404。默认捕获遇到解码后的斜杠会提前结束，反向引用又依赖前一参数，因此独立求值无法恢复该匹配。编码斜杠需要重试时，完整 PCRE 表达式继续读取解码路径，每个参数在捕获结束处核对原始路径结构给出的字节范围，末尾再核对可选参数和全路径边界。使用现有 vendored PCRE2 的匹配回调，作用域结束后恢复普通匹配。锁定依赖未变更。 [固定路由参数实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/table.rs#L1045) [PCRE2 回调契约](https://pcre2project.github.io/pcre2/doc/pcre2callout/)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p pcre2 --lib`，25 项通过，包含回溯、错误范围拒绝和恢复普通匹配。框架执行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test routing_encoded_path --test routing_compiled_matrix --test routing_literal_patterns --test routing_params`，14 项通过。真实 TCP 在冷启动和 Artisan 缓存启动下验收两种编码大小写、Unicode、环视、反向引用、相邻与可选参数，以及不匹配的 404。首次路由矩阵经本机代理收到 502，为回环地址设置 `NO_PROXY=127.0.0.1,localhost` 后重跑通过。框架库、四个路由目标和 PCRE2 库严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/contextual-route-encoded-path-{baseline,ranges,verified}.log`。
 
 ## Rust 1.100 全工作区严格检查
 

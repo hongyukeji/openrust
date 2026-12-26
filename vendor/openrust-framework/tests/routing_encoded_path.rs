@@ -21,6 +21,13 @@ struct Missing {
     path: String,
 }
 
+#[derive(Deserialize)]
+struct Partition {
+    left: String,
+    middle: String,
+    key: String,
+}
+
 async fn document(Params(Document { key }): Params<Document>) -> String {
     key
 }
@@ -68,6 +75,24 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             document(params)
         })
         .r#where("key", r"\k<first>")?;
+    router
+        .get("/mixed-context/{id}/{key}", |params: Params<Document>| {
+            document(params)
+        })
+        .r#where("id", r"(?<=/mixed-context/)\d{2}(?=/sales/)")?;
+    router
+        .get(
+            "/mixed-partition/{left}/{middle}/{key}",
+            |Params(path): Params<Partition>| async move {
+                format!("{}:{}:{}", path.left, path.middle, path.key)
+            },
+        )
+        .r#where("key", r"(?<=/)[a-z]+")?;
+    router
+        .get("/mixed-optional/{key}/{id?}", |params: Params<Document>| {
+            document(params)
+        })
+        .r#where("id", r"(?<=/)[0-9]+")?;
     router.group_with(RouteGroup::new().prefix("/absent"), |router| {
         router.fallback(|Params(Missing { path }): Params<Missing>| async move { path });
         Ok(())
@@ -136,6 +161,18 @@ async fn decoded_slash_remains_data_with_or_without_route_cache() {
             ("/mixed-leading/caf%C3%A9%2Farchives/17", "café/archives"),
             ("/mixed-constrained/17/sales%2Fcurrent", "sales/current"),
             ("/mixed-repeat/demo/demo", "demo"),
+            (
+                "/mixed-repeat/sales%2Fcurrent/sales%2fcurrent",
+                "sales/current",
+            ),
+            (
+                "/mixed-repeat/caf%C3%A9%2Fmenu/caf%C3%A9%2Fmenu",
+                "café/menu",
+            ),
+            ("/mixed-context/17/sales%2Fcurrent", "sales/current"),
+            ("/mixed-partition/a/group%2Fold/tail", "a:group/old:tail"),
+            ("/mixed-optional/sales%2Fcurrent", "sales/current"),
+            ("/mixed-optional/sales%2Fcurrent/17", "sales/current"),
         ] {
             let result = client.get(format!("{origin}{path}")).send().await.unwrap();
             assert_eq!(result.status(), 200, "{path}");
@@ -155,6 +192,11 @@ async fn decoded_slash_remains_data_with_or_without_route_cache() {
             "/mixed-leading/path/17%2F18",
             "/mixed-constrained/17/sales%2F2025",
             "/mixed-repeat/demo/different",
+            "/mixed-repeat/sales%2Fcurrent/sales%2Fold",
+            "/mixed-context/17/other%2Fcurrent",
+            "/mixed-context/17/sales/current",
+            "/mixed-partition/a/group/old/tail",
+            "/mixed-optional/sales%2Fcurrent/not-a-number",
         ] {
             assert_eq!(
                 client

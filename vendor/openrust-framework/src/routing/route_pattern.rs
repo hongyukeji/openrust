@@ -1,4 +1,9 @@
-use std::{borrow::Cow, collections::HashMap, fmt::Write as _, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    fmt::Write as _,
+    sync::{Arc, OnceLock},
+};
 
 use regex::{Regex, RegexBuilder};
 
@@ -25,8 +30,58 @@ enum Matcher {
         regex: Box<pcre2::bytes::Regex>,
         structure: Option<Regex>,
         parameter_constraints: Option<Vec<(String, pcre2::bytes::Regex)>>,
+        encoded_path: Option<Box<EncodedPathMatcher>>,
     },
     Literal(Box<str>),
+}
+
+struct EncodedPathMatcher {
+    expression: String,
+    capture_callouts: Vec<usize>,
+    compiled: OnceLock<Option<(pcre2::bytes::Regex, Vec<usize>)>>,
+}
+
+impl EncodedPathMatcher {
+    fn matches(
+        &self,
+        decoded: &str,
+        structure: &regex::Captures<'_>,
+        parameters: &[(String, Option<String>)],
+    ) -> bool {
+        let compiled = self.compiled.get_or_init(|| {
+            let regex = compile_pcre(&self.expression, false).ok()?;
+            let indices = parameters
+                .iter()
+                .map(|(name, _)| {
+                    regex
+                        .capture_names()
+                        .iter()
+                        .rposition(|group| group.as_ref() == Some(name))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((regex, indices))
+        });
+        let Some((regex, indices)) = compiled else {
+            return false;
+        };
+        let expected: Vec<_> = parameters
+            .iter()
+            .zip(indices)
+            .zip(&self.capture_callouts)
+            .map(
+                |(((name, _), &group), &pattern_position)| pcre2::bytes::CaptureRange {
+                    group,
+                    pattern_position,
+                    range: structure
+                        .name(name)
+                        .map(|value| (value.start(), value.end())),
+                },
+            )
+            .collect();
+        regex
+            .is_match_with_capture_ranges(decoded.as_bytes(), &expected)
+            .unwrap_or(false)
+    }
 }
 
 fn compile_pcre(expression: &str, host: bool) -> Result<pcre2::bytes::Regex, pcre2::Error> {
@@ -307,13 +362,15 @@ impl RoutePattern {
             matches!(token, Token::Parameter { name, .. } if constraints.contains_key(*name))
         });
         let mut structure = (constrained && !host).then(|| String::from(r"\A"));
+        let mut encoded_path = (constrained && !host).then(|| String::from(r"\A"));
+        let mut capture_callouts = Vec::new();
         for (index, token) in tokens.iter().enumerate() {
             match token {
                 Token::Literal(text) => {
                     let literal = regex::escape(&literal_text(text));
                     expression.push_str(&literal);
-                    if let Some(structure) = &mut structure {
-                        structure.push_str(&literal);
+                    for pattern in structure.iter_mut().chain(encoded_path.iter_mut()) {
+                        pattern.push_str(&literal);
                     }
                 }
                 Token::Parameter {
@@ -341,16 +398,24 @@ impl RoutePattern {
                             |ch| format!("[^{excluded}{}]+", regex::escape(&ch.to_string())),
                         )
                     };
-                    let constraint = constraints
-                        .get(*name)
-                        .map_or(default.as_str(), String::as_str);
+                    let custom_constraint = constraints.get(*name).map(String::as_str);
+                    let constraint = custom_constraint.unwrap_or(&default);
                     let structural_constraint = if constraint == ".*" { ".*" } else { &default };
                     let separator = regex::escape(separator);
-                    for (pattern, rule) in std::iter::once((&mut expression, constraint)).chain(
-                        structure
-                            .iter_mut()
-                            .map(|structure| (structure, structural_constraint)),
-                    ) {
+                    // 编码分隔符在解码的正则输入中可出现在普通参数内。
+                    // 回调要求实际捕获与掩码结构的每个参数范围一致。
+                    for (pattern, rule) in std::iter::once((&mut expression, constraint))
+                        .chain(
+                            structure
+                                .iter_mut()
+                                .map(|structure| (structure, structural_constraint)),
+                        )
+                        .chain(
+                            encoded_path
+                                .iter_mut()
+                                .map(|pattern| (pattern, custom_constraint.unwrap_or(".+"))),
+                        )
+                    {
                         if keeps_slash {
                             pattern.push('/');
                         }
@@ -360,11 +425,18 @@ impl RoutePattern {
                         write!(pattern, "{separator}(?P<{name}>{rule})")
                             .expect("writing to String");
                     }
+                    if let Some(pattern) = &mut encoded_path {
+                        pattern.push_str("(?C255)");
+                        capture_callouts.push(PCRE_LIMITS.len() + pattern.len());
+                    }
                 }
             }
         }
         let optional_end = ")?".repeat(tokens.len() - optional_start);
-        for pattern in std::iter::once(&mut expression).chain(structure.iter_mut()) {
+        for pattern in std::iter::once(&mut expression)
+            .chain(structure.iter_mut())
+            .chain(encoded_path.iter_mut())
+        {
             pattern.push_str(&optional_end);
             pattern.push_str(r"\z");
         }
@@ -403,6 +475,14 @@ impl RoutePattern {
                 } else {
                     None
                 },
+                encoded_path: encoded_path.map(|mut expression| {
+                    expression.push_str("(?C255)");
+                    Box::new(EncodedPathMatcher {
+                        expression,
+                        capture_callouts,
+                        compiled: OnceLock::new(),
+                    })
+                }),
             }
         } else {
             Matcher::Linear(compile_linear(&expression)?)
@@ -453,6 +533,7 @@ impl RoutePattern {
             regex,
             structure,
             parameter_constraints,
+            encoded_path,
         } = &self.matcher
         else {
             return None;
@@ -479,7 +560,12 @@ impl RoutePattern {
                 })
             })
         };
-        (matches_full_path || matches_parameters()).then_some(structural)
+        (matches_full_path
+            || matches_parameters()
+            || encoded_path.as_ref().is_some_and(|matcher| {
+                matcher.matches(path.decoded(), &structural, &self.parameters)
+            }))
+        .then_some(structural)
     }
 
     pub(super) fn uri_without_binding_fields(&self) -> Option<&str> {
