@@ -1767,6 +1767,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 
 ## 2026-11-26 观测扩展对齐暂停交接
 
+- [x] Horizon `PruneTerminatingProcesses` 支持独立注册。真实 Worker 验证宽限期、退出回收、进程名额和其他队列隔离。[开发记录](audits/horizon/README.md#independent-termination-pruning)
 - [x] Horizon `MarshalFailedEvent` 支持独立注册。实际 Worker 和独立分发器验收 Redis 失败确认、载荷及目标分发器隔离。[开发记录](audits/horizon/README.md#independent-failure-marshalling)
 - [x] Horizon 释放、完成与完成指标可独立注册。真实 Redis 验证状态和指标的两种处理顺序、迟到释放及与默认 Worker 的重复计数保护。[开发记录](audits/horizon/README.md#independent-settlement-listeners)
 - [x] Horizon 保留、迁移及计时监听器支持独立注册。真实 Redis 验证旧保留重放、已结算重放、索引过期和新尝试顺序。[开发记录](audits/horizon/README.md#independent-reservation-listeners)

@@ -170,6 +170,8 @@ Master 名称由主机名转换出的短名和进程内固定的四字符令牌�
 
 直接使用 `WorkerProcess` 或 `SupervisorProcess` 时，通过 `handle_output_using` 注册回调，把已配置的 `PendingProcess` 传给 `start`。通过 `take_process` 取出当前句柄并等待或停止进程。后续启动会继续使用已注册的回调，直到调用方替换它。
 
+Horizon 在 `SupervisorLooped` 上注册 `PruneTerminatingProcesses`。在独立分发器注册同一监听器，也能回收已退出或超过排空宽限期的 Worker。直接调用 `Supervisor::prune_terminating_processes().await?` 可执行同一清理。排空中的 Worker 在回收完成前占用进程名额。
+
 `WorkerProcess::monitor` 检查当前进程，并在冷却允许时启动传入的命令。两个包装器都提供 `terminate` 请求关停，以及 `stop` 在宽限期内等待退出。独立包装器的 `pause` 与 `continue_working` 使用 Unix 信号。Windows 受管 Horizon 命令通过共享进程状态暂停和继续。自定义 Windows 子进程需要监听关停管道才能正常排空。通过 `SupervisorProcess::terminate_with_status` 可向配置的命令队列发送带退出码的终止请求。
 
 独立管理包装器时，调用 `SupervisorProcess::monitor` 并传入目标 Master 的完整名称。通过 `dont_restart_on` 可指定冷却期结束后终止监控的退出码。默认清单为 `[0, 2, 13]`，退出码 13 始终立即结束监控。其他退出码在冷却期结束后检查 Supervisor 心跳，心跳缺失或仍属于已退出进程时，按原选项发送 `AddSupervisor` 命令。

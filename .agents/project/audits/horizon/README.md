@@ -1,5 +1,17 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-26 独立监听器回收正在终止的 Worker {#independent-termination-pruning}
+
+以 `fe7ac4eaa` 为开发基线。固定 Horizon 在 `SupervisorLooped` 上注册 `PruneTerminatingProcesses`，回收已退出的 Worker，并停止超过宽限期的子进程。OpenRust 此前只在循环开始时直接回收，独立事件分发器无法注册同等的监听器。现在两个入口共用监督器的终止队列。普通循环保留缩放前的清理，心跳后的监听器还可回收同轮空闲退出的 Worker。缩放时直到完成回收才释放名额，补位只看仍活跃的 Worker，已发出终止请求的进程仍参与监督器排空。事件使用弱引用连接进程列表。[固定事件映射](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/EventMap.php) · [固定终止监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/PruneTerminatingProcesses.php) · [固定进程池清理](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/ProcessPool.php#L234-L259)
+
+在 Windows x64、Rust 1.99.0 的旧版隔离源码上，`cargo +1.99.0 build --locked --offline -p openrust-horizon --example horizon-acceptance` 因无法导入监听器和读取 `SupervisorLooped` 的终止进程数而失败。默认应用的普通依赖树中无 Horizon，启用 `horizon` 后才接入扩展。
+
+修复后，经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-horizon --lib --test runtime --test configuration`，默认 14 项通过。库测试实际启动两个子进程，只强制回收已到期的一项。同一工作流构建 `horizon-acceptance` 后运行 `cargo +1.99.0 test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test horizon -- supervisor:: --nocapture --test-threads=1`，隔离 Redis 8.12.0 的两项实际 Artisan 场景通过。独立分发器确认在途 Worker 占用名额，放行后回收，另一队列的 PID 保持原值。既有监督器命令、异常启动、自动缩放和最终排空复验通过。Windows 实际报告 `NotADirectory`，Unix 仍预期 `NotFound`，原场景继续精确核对四条报告及两个启动事件。
+
+同一守卫下，`horizon-redis` 为 `runtime` 与 `configuration` 的 `--ignored` 用例提供隔离 Redis 8.12.0，25 项通过。嵌套工具链经 `rustup run 1.99.0 cargo test` 选择，避免将 `+1.99.0` 传给 Cargo 子进程中的实际二进制。
+
+Horizon 库、两个集成测试目标、独立示例和 `horizon` 验收目标的严格 Clippy 通过。全仓 878 个 Cargo 目标格式、三语正文和差异空白检查通过。
+
 ## 2026-12-26 Redis 失败确认的独立转发监听器 {#independent-failure-marshalling}
 
 以 `71bc4d9a8` 为开发基线。`MarshalFailedEvent::new(dispatcher.clone())` 可以注册到核心队列的 `RedisJobFailed::NAME`，把已确认的保留快照和异常转发给目标分发器。固定 Horizon 从队列失败事件中筛选实际 Redis 工作。原生队列直接提供已确认 Redis 失败的类型，默认 Provider 通过同一个公开监听器转发。监听器保留分发上下文，以弱引用连接目标分发器。[固定失败事件转换](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarshalFailedEvent.php)

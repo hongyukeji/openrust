@@ -149,6 +149,11 @@ impl ServiceProvider for HorizonServiceProvider {
             )?;
             dispatcher.listen(
                 crate::SupervisorLooped::NAME,
+                Arc::new(crate::PruneTerminatingProcesses),
+                Delivery::Sync,
+            )?;
+            dispatcher.listen(
+                crate::SupervisorLooped::NAME,
                 Arc::new(crate::MonitorSupervisorMemory),
                 Delivery::Sync,
             )?;

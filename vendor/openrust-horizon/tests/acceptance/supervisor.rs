@@ -7,6 +7,88 @@ fn commands() {
     isolated("supervisor::commands", exercise);
 }
 
+#[test]
+fn independent_termination_pruning() {
+    isolated("supervisor::independent_termination_pruning", || {
+        let mut app = App::new();
+        app.var("HORIZON_PREFIX", "independent-pruning:");
+        let name = "probe:pruning";
+        let root = app.root().file_name().unwrap().to_str().unwrap();
+        let suffix = name.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+        let key = format!("{root}:independent-pruning:{{horizon}}:supervisor:{suffix}");
+        let state = || serde_json::from_str::<Value>(&redis(&["GET", &key])).unwrap_or_default();
+        let mut command = app.artisan(&[
+            "horizon:supervisor",
+            name,
+            "redis",
+            "--queue=first,second",
+            "--balance=simple",
+            "--max-processes=2",
+            "--balance-cooldown=120",
+            "--sleep=1",
+            "--timeout=12",
+            "--force",
+        ]);
+        command.env("HORIZON_PROBE_INDEPENDENT_PRUNING", "1");
+        app.prepare();
+        let mut supervisor = Process::start(command);
+        let survivor = until(150, 18, || {
+            let state = state();
+            let workers = state["workers"].as_array()?;
+            assert!(workers.len() <= 2);
+            (workers.len() == 2).then(|| {
+                workers
+                    .iter()
+                    .find(|worker| worker["queue"] == "second")
+                    .unwrap()["pid"]
+                    .clone()
+            })
+        });
+        let job = app.dispatch_to("first", json!({"record_start":true,"wait_for_prune":true}));
+        until(100, 18, || {
+            app.read("started.log")
+                .lines()
+                .any(|id| id == job)
+                .then_some(())
+        });
+        app.queue(
+            name,
+            r"Horizon\SupervisorCommands\Balance",
+            json!({"first":0,"second":1}),
+            false,
+        );
+        until(100, 18, || {
+            app.root().join("prune-complete").is_file().then_some(())
+        });
+        assert_eq!(app.read("prune-complete"), "1");
+        assert_eq!(
+            app.read("completed.log")
+                .lines()
+                .filter(|id| *id == job)
+                .count(),
+            1
+        );
+        until(150, 18, || {
+            let state = state();
+            let workers = state["workers"].as_array()?;
+            (workers.len() == 1).then(|| {
+                assert_eq!(workers[0]["queue"], "second");
+                assert_eq!(workers[0]["pid"], survivor);
+                assert_eq!(workers[0]["terminating"], false);
+                assert_eq!(state["unexpected_exits"], 0);
+            })
+        });
+        app.queue(
+            name,
+            r"Horizon\SupervisorCommands\Terminate",
+            json!([]),
+            false,
+        );
+        supervisor.finish(15, 0);
+        assert!(state().is_null());
+    });
+}
+
 fn exercise() {
     let mut app = App::new();
     app.var("HORIZON_PREFIX", "structured-supervisor:");
@@ -134,7 +216,13 @@ fn exercise() {
             assert_eq!(event.get(k), Some(&Value::Null));
         }
     }
-    assert!(reports().lines().eq(["NotFound"; 4]));
+    // Windows 的 CreateProcess 将缺失的工作目录报告为 ERROR_DIRECTORY。
+    let directory_error = if cfg!(windows) {
+        "NotADirectory"
+    } else {
+        "NotFound"
+    };
+    assert_eq!(reports().lines().collect::<Vec<_>>(), [directory_error; 4]);
     push("Terminate", json!([]));
     process.finish(15, 0);
     assert!(state().is_null());

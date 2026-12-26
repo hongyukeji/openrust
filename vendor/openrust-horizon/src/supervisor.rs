@@ -3,11 +3,17 @@ use crate::{
     repository::MasterOwnership, supervisor_commands::Command,
 };
 use openrust::{
-    contracts::events::Event,
+    contracts::events::{Event, Listener},
+    events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
     process::{Factory, InvokedProcess, OutputStream, PendingProcess},
     queue::QueueManager,
 };
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{Arc, Mutex as SyncMutex, Weak},
+    time::Duration,
+};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -27,7 +33,6 @@ pub struct WorkerProcess {
     pid: Option<u32>,
     exit_code: Option<i32>,
     restart_again_at: Option<Instant>,
-    stopping: Option<Instant>,
     grace: Duration,
     output: Option<OutputHandler>,
 }
@@ -42,7 +47,6 @@ impl WorkerProcess {
             pid: None,
             exit_code: None,
             restart_again_at: None,
-            stopping: None,
             grace,
             output: None,
         }
@@ -126,9 +130,7 @@ impl WorkerProcess {
     }
 
     fn needs_launch(&self) -> bool {
-        self.process.is_none()
-            && self.stopping.is_none()
-            && (self.exit_code == Some(0) || !self.cooling_down())
+        self.process.is_none() && (self.exit_code == Some(0) || !self.cooling_down())
     }
 
     async fn launch(&mut self, process: PendingProcess) -> openrust::process::Result<()> {
@@ -235,6 +237,7 @@ pub struct SupervisorLooped {
     pub paused: bool,
     pub(crate) repository: Arc<Repository>,
     pub(crate) last_wait_monitor: Arc<Mutex<Option<Instant>>>,
+    terminating: Vec<Weak<TerminatingProcesses>>,
 }
 
 impl SupervisorLooped {
@@ -254,13 +257,53 @@ impl SupervisorLooped {
                 .into(),
             repository: supervisor.repository.clone(),
             last_wait_monitor: supervisor.last_wait_monitor.clone(),
+            terminating: supervisor
+                .pools
+                .values()
+                .map(|pool| Arc::downgrade(&pool.terminating))
+                .collect(),
         }
+    }
+
+    /// 此监督器仍在回收的 Worker 数量。
+    pub fn terminating_process_count(&self) -> usize {
+        self.terminating
+            .iter()
+            .filter_map(Weak::upgrade)
+            .map(|processes| processes.count())
+            .sum()
     }
 }
 
 impl Event for SupervisorLooped {
     fn name(&self) -> &str {
         Self::NAME
+    }
+}
+
+/// 从 `SupervisorLooped` 回收已退出或超过排空期限的 Worker。
+pub struct PruneTerminatingProcesses;
+
+impl Listener for PruneTerminatingProcesses {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            let Some(event) = event.downcast_ref::<SupervisorLooped>() else {
+                return Ok(None);
+            };
+            for processes in event.terminating.iter().filter_map(Weak::upgrade) {
+                processes
+                    .prune()
+                    .await
+                    .map_err(|source| EventError::Listener {
+                        source: Box::new(source),
+                    })?;
+            }
+            Ok(None)
+        })
     }
 }
 
@@ -295,14 +338,7 @@ impl Supervisor {
         let pools = options
             .values()
             .flat_map(|option| option.pools())
-            .map(|queue| {
-                (
-                    queue,
-                    ProcessPool {
-                        workers: Vec::new(),
-                    },
-                )
-            })
+            .map(|queue| (queue, ProcessPool::default()))
             .collect();
         let id = options
             .values()
@@ -520,32 +556,17 @@ impl Supervisor {
             .repository
             .reservations_paused(Some(&self.id), self.ownership.as_ref())
             .await?;
+        self.prune_terminating_processes().await?;
         for pool in self.pools.values_mut() {
-            let mut index = 0;
-            while index < pool.workers.len() {
-                let worker = &mut pool.workers[index];
-                if let Some(status) = worker.collect_exit().await.map_err(|_| Error::Process)? {
-                    if worker.stopping.is_some() {
-                        pool.workers.remove(index);
-                        continue;
-                    }
-                    if status != 0 {
-                        self.failures = self.failures.saturating_add(1);
-                    }
-                } else if pool.workers[index]
-                    .stopping
-                    .is_some_and(|at| at.elapsed() >= pool.workers[index].grace)
+            for worker in &mut pool.workers {
+                if worker
+                    .collect_exit()
+                    .await
+                    .map_err(|_| Error::Process)?
+                    .is_some_and(|status| status != 0)
                 {
-                    pool.workers
-                        .remove(index)
-                        .process
-                        .expect("terminating process")
-                        .stop(Duration::ZERO)
-                        .await
-                        .map_err(|_| Error::Process)?;
-                    continue;
+                    self.failures = self.failures.saturating_add(1);
                 }
-                index += 1;
             }
         }
         if !paused {
@@ -629,21 +650,41 @@ impl Supervisor {
         Ok(None)
     }
 
-    async fn persist(&self, paused: bool) -> Result<()> {
-        let workers: Vec<_> = self
-            .pools
+    /// 回收已经退出或超过排空宽限期的 Worker。
+    pub async fn prune_terminating_processes(&self) -> Result<()> {
+        for pool in self.pools.values() {
+            pool.terminating.prune().await?;
+        }
+        Ok(())
+    }
+
+    /// 已分配的进程名额，含正在排空的 Worker。
+    pub fn total_process_count(&self) -> usize {
+        self.pools
             .values()
-            .flat_map(|pool| &pool.workers)
-            .filter_map(|worker| {
-                let pid = worker.process.as_ref()?.id()?;
-                Some(serde_json::json!({
-                    "supervisor": worker.supervisor,
-                    "queue": worker.queue,
+            .map(ProcessPool::total_process_count)
+            .sum()
+    }
+
+    async fn persist(&self, paused: bool) -> Result<()> {
+        let mut workers = Vec::new();
+        for (queue, pool) in &self.pools {
+            let active = pool
+                .workers
+                .iter()
+                .filter_map(|worker| worker.process.as_ref().and_then(InvokedProcess::id));
+            for (pid, terminating) in active
+                .map(|pid| (pid, false))
+                .chain(pool.terminating.pids().into_iter().map(|pid| (pid, true)))
+            {
+                workers.push(serde_json::json!({
+                    "supervisor": self.id,
+                    "queue": queue,
                     "pid": pid,
-                    "terminating": worker.stopping.is_some(),
-                }))
-            })
-            .collect();
+                    "terminating": terminating,
+                }));
+            }
+        }
         let options = self.options.values().next().expect("validated options");
         let processes = self
             .pools
@@ -759,11 +800,7 @@ impl Supervisor {
         workers: f64,
     ) -> Result<()> {
         let active = self.pools[queue].active_process_count();
-        let supervisor_process_count = self
-            .pools
-            .values()
-            .map(ProcessPool::total_process_count)
-            .sum();
+        let supervisor_process_count = self.total_process_count();
         let Some(target) =
             AutoScaler::scale_active_pool(options, active, supervisor_process_count, workers)?
         else {
@@ -778,27 +815,16 @@ impl Supervisor {
         target: usize,
     ) -> Result<()> {
         let active = self.pools[queue].active_process_count();
+        let pool = self.pools.get_mut(queue).expect("configured pool");
         if active > target {
-            let pool = self.pools.get_mut(queue).expect("configured pool");
-            let mut remaining = active - target;
-            let mut index = 0;
-            while remaining > 0 {
-                let worker = &mut pool.workers[index];
-                if worker.stopping.is_some() {
-                    index += 1;
-                    continue;
+            for _ in target..active {
+                pool.workers[0].terminate().await?;
+                let worker = pool.workers.remove(0);
+                if let Some(process) = worker.process {
+                    pool.terminating.push(process, worker.grace);
                 }
-                if worker.process.is_some() {
-                    worker.terminate().await?;
-                    worker.stopping = Some(Instant::now());
-                    index += 1;
-                } else {
-                    pool.workers.remove(index);
-                }
-                remaining -= 1;
             }
         } else {
-            let pool = self.pools.get_mut(queue).expect("configured pool");
             for _ in active..target {
                 let mut worker = WorkerProcess::new(
                     self.id.clone(),
@@ -857,17 +883,23 @@ impl Supervisor {
         Ok(true)
     }
     async fn stop(&mut self) -> Result<()> {
-        let deadline = Instant::now()
-            + self
-                .pools
-                .values()
-                .flat_map(|pool| &pool.workers)
-                .map(|w| w.grace)
-                .max()
-                .unwrap_or_default();
+        let started = Instant::now();
+        let mut grace = Duration::ZERO;
+        let mut processes = Vec::new();
+        for pool in self.pools.values_mut() {
+            for worker in pool.workers.drain(..) {
+                grace = grace.max(worker.grace);
+                processes.extend(worker.process);
+            }
+            for worker in pool.terminating.take_all().await {
+                grace = grace.max(worker.grace);
+                processes.extend(worker.process);
+            }
+        }
+        let deadline = started + grace;
         let mut failed = false;
-        for worker in self.pools.values().flat_map(|pool| &pool.workers) {
-            failed |= worker.terminate().await.is_err();
+        for process in &processes {
+            failed |= crate::signals::terminate(process).await.is_err();
         }
         let master = self.master_name();
         let wait = if !self.fast_termination
@@ -884,12 +916,7 @@ impl Supervisor {
                 .termination_wait(master)
                 .await
         };
-        for process in self
-            .pools
-            .values_mut()
-            .flat_map(|pool| pool.workers.drain(..))
-            .filter_map(|worker| worker.process)
-        {
+        for process in processes {
             if wait.as_ref().copied().unwrap_or(true) {
                 failed |= crate::signals::drain(process, deadline).await.is_err();
             } else {
@@ -909,18 +936,100 @@ impl Supervisor {
 }
 
 /// A queue pool keeps active and terminating workers in the scaling count.
+#[derive(Default)]
 pub struct ProcessPool {
     workers: Vec<WorkerProcess>,
+    terminating: Arc<TerminatingProcesses>,
 }
 impl ProcessPool {
     pub fn total_process_count(&self) -> usize {
-        self.workers.len()
+        self.workers.len() + self.terminating.count()
     }
     pub fn active_process_count(&self) -> usize {
-        self.workers
+        self.workers.len()
+    }
+}
+
+struct TerminatingWorker {
+    process: Option<InvokedProcess>,
+    started: Instant,
+    grace: Duration,
+}
+
+#[derive(Default)]
+struct TerminatingProcesses {
+    workers: SyncMutex<Vec<TerminatingWorker>>,
+    reaper: Mutex<()>,
+}
+
+impl TerminatingProcesses {
+    fn workers(&self) -> std::sync::MutexGuard<'_, Vec<TerminatingWorker>> {
+        self.workers.lock().expect("Horizon 终止进程列表锁中毒")
+    }
+
+    fn count(&self) -> usize {
+        self.workers().len()
+    }
+
+    fn pids(&self) -> Vec<u32> {
+        self.workers()
             .iter()
-            .filter(|worker| worker.stopping.is_none())
-            .count()
+            .filter_map(|worker| worker.process.as_ref().and_then(InvokedProcess::id))
+            .collect()
+    }
+
+    fn push(&self, process: InvokedProcess, grace: Duration) {
+        self.workers().push(TerminatingWorker {
+            process: Some(process),
+            started: Instant::now(),
+            grace,
+        });
+    }
+
+    async fn take_all(&self) -> Vec<TerminatingWorker> {
+        let _reaper = self.reaper.lock().await;
+        std::mem::take(&mut *self.workers())
+    }
+
+    async fn prune(&self) -> Result<()> {
+        let _reaper = self.reaper.lock().await;
+        loop {
+            let ready = self
+                .workers()
+                .iter_mut()
+                .enumerate()
+                .find_map(|(index, worker)| {
+                    worker.process.as_ref().filter(|process| {
+                        !process.running() || worker.started.elapsed() >= worker.grace
+                    })?;
+                    Some((index, worker.process.take()?))
+                });
+            let Some((index, process)) = ready else {
+                return Ok(());
+            };
+            // 等待 OS 回收期间保留进程名额。注册的监听器与直接清理不会接管同一子进程。
+            let _entry = ReapingWorker {
+                processes: self,
+                index,
+            };
+            if process.running() {
+                process.stop(Duration::ZERO).await
+            } else {
+                process.wait().await
+            }
+            .map_err(|_| Error::Process)?;
+        }
+    }
+}
+
+struct ReapingWorker<'a> {
+    processes: &'a TerminatingProcesses,
+    index: usize,
+}
+
+impl Drop for ReapingWorker<'_> {
+    fn drop(&mut self) {
+        self.processes.workers().remove(self.index);
     }
 }
 
@@ -932,3 +1041,7 @@ async fn dispatch_worker_event(event: impl Event + 'static) {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/fixtures/terminating_processes.rs"]
+mod terminating_tests;

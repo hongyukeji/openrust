@@ -10,7 +10,9 @@ use openrust::{
     contracts::events::{Dispatcher as _, Event, Listener},
     contracts::foundation::Application as _,
     contracts::queue::JobHandler,
-    events::{Delivery, EventContext, EventError, EventFuture, EventResult, ListenerResponse},
+    events::{
+        Delivery, Dispatcher, EventContext, EventError, EventFuture, EventResult, ListenerResponse,
+    },
     foundation::{Application, configuration::Routing, run_application},
     http::{HttpError, HttpFuture, Request},
     queue::{JobContext, Payload, QueueError, QueueFuture, QueueManager, QueueResult},
@@ -19,8 +21,9 @@ use openrust::{
 use openrust_horizon::{
     AddSupervisor, Horizon, HorizonCommandQueue, HorizonServiceProvider, MasterSupervisor,
     MasterSupervisorDeployed, MasterSupervisorLooped, MasterSupervisorOutOfMemory,
-    ProvisioningPlan, RedisHorizonCommandQueue, Supervisor, SupervisorLooped, SupervisorOptions,
-    SupervisorOutOfMemory, UnableToLaunchProcess, WorkerProcessRestarting,
+    ProvisioningPlan, PruneTerminatingProcesses, RedisHorizonCommandQueue, Supervisor,
+    SupervisorLooped, SupervisorOptions, SupervisorOutOfMemory, UnableToLaunchProcess,
+    WorkerProcessRestarting,
 };
 use serde_json::json;
 use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
@@ -137,6 +140,16 @@ impl JobHandler for Probe {
                     .write_all(line.as_bytes())
                     .unwrap();
             }
+            if data.get("wait_for_prune").and_then(Value::as_bool) == Some(true) {
+                let release = self.0.with_file_name("prune-release");
+                tokio::time::timeout(Duration::from_secs(15), async {
+                    while !release.is_file() {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                })
+                .await
+                .unwrap();
+            }
             tokio::time::sleep(Duration::from_millis(
                 data.get("sleep_ms").and_then(Value::as_u64).unwrap_or(20),
             ))
@@ -153,6 +166,52 @@ impl JobHandler for Probe {
     }
 }
 struct ProbeProvider;
+
+struct IndependentPrune {
+    dispatcher: Dispatcher,
+    release: std::path::PathBuf,
+}
+
+impl Listener for IndependentPrune {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            let Some(event) = event.downcast_ref::<SupervisorLooped>() else {
+                return Ok(None);
+            };
+            let active = event.terminating_process_count();
+            if active == 0 || self.release.is_file() {
+                return Ok(None);
+            }
+            let captured = Arc::new(event.clone());
+            self.dispatcher
+                .dispatch(captured.clone(), &mut EventContext::new())
+                .await?;
+            assert_eq!(event.terminating_process_count(), active);
+            std::fs::write(&self.release, []).unwrap();
+            tokio::time::timeout(Duration::from_secs(12), async {
+                while event.terminating_process_count() > 0 {
+                    self.dispatcher
+                        .dispatch(captured.clone(), &mut EventContext::new())
+                        .await?;
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                Ok::<(), EventError>(())
+            })
+            .await
+            .unwrap()?;
+            std::fs::write(
+                self.release.with_file_name("prune-complete"),
+                active.to_string(),
+            )
+            .unwrap();
+            Ok(None)
+        })
+    }
+}
 
 struct MemoryEventRecorder(std::path::PathBuf);
 
@@ -375,6 +434,22 @@ impl ServiceProvider for ProbeProvider {
                 Arc::new(Probe(app.base_path().join("completed.log"))),
             )?;
             let dispatcher = app.make::<openrust::events::Dispatcher>().await?;
+            if std::env::var_os("HORIZON_PROBE_INDEPENDENT_PRUNING").is_some() {
+                let independent = Dispatcher::new();
+                independent.listen(
+                    SupervisorLooped::NAME,
+                    Arc::new(PruneTerminatingProcesses),
+                    Delivery::Sync,
+                )?;
+                dispatcher.listen(
+                    SupervisorLooped::NAME,
+                    Arc::new(IndependentPrune {
+                        dispatcher: independent,
+                        release: app.base_path().join("prune-release"),
+                    }),
+                    Delivery::Sync,
+                )?;
+            }
             let recorder = Arc::new(MemoryEventRecorder(
                 app.base_path().join("memory-events.jsonl"),
             ));

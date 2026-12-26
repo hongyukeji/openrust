@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Horizon 已公开 `PruneTerminatingProcesses`。Windows x64 的 14 项默认回归和隔离 Redis 8.12.0 的两项实际监督器场景通过，覆盖独立回收、宽限期、自动缩放及排空。[回收监听器](audits/horizon/README.md#independent-termination-pruning)
+
 2026-12-26 邮件异步预览已能显示 `Message::embed` 声明的相对路径与 URL 图片。Windows x64 邮件与通知回归 37 项通过，实际 HTTP 覆盖可读图片、坏引用、重复 ID 和纯文本。[异步预览](audits/06-06/README.md#deferred-inline-preview)
 
 2026-12-26 邮件对象和 Resend 已保留纯文本直发及托管模板的附件 Content-ID。Windows x64 邮件与通知回归 36 项通过，新增场景经过回环 HTTP 和独立 SQLite Artisan Worker。[Resend 附件](audits/06-06/README.md#resend-content-id)

@@ -64,8 +64,8 @@ pub use repository::{
 pub use silenced::Silenced;
 pub use stopwatch::{ForgetJobTimer, StartTimingJob, Stopwatch};
 pub use supervisor::{
-    ProcessPool, Supervisor, SupervisorLooped, UnableToLaunchProcess, WorkerProcess,
-    WorkerProcessRestarting,
+    ProcessPool, PruneTerminatingProcesses, Supervisor, SupervisorLooped, UnableToLaunchProcess,
+    WorkerProcess, WorkerProcessRestarting,
 };
 
 pub type Result<T> = std::result::Result<T, Error>;
