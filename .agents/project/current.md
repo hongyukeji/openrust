@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 三库验证类型化聚合的分页别名、小数解码和事务回滚后的失效路径。MySQL、PostgreSQL 另验证精确小数转整数、越界及字符列拒绝路径。 [数值聚合回归](audits/02-04/README.md#typed-paged-numeric-aggregates)
+
 2026-12-26 LR-03 类型化聚合已保留内层行锁。MySQL 与 PostgreSQL 双事务验证分页、`SKIP LOCKED`、`NOWAIT`，三库拒绝联合结果加锁。 [类型化聚合行锁](audits/02-04/README.md#typed-aggregate-row-locks)
 
 2026-12-26 LR-03 联合查询的分页 `count()` 已复用聚合列解析。SQLite、MySQL 和 PostgreSQL 验证联结重名、后续分支列、分页及事务回滚。 [联合查询分页计数](audits/02-04/README.md#union-count-projection)

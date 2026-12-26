@@ -15,7 +15,7 @@ use openrust::{
     },
     database::{
         Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, FromRow, Json,
-        query,
+        col, query,
     },
     foundation::Application,
     numeric::Decimal,
@@ -301,6 +301,78 @@ fn configuration(config: Value) -> BTreeMap<String, Value> {
         json!({"default":"main","connections":{"main":config}}),
     )]
     .into()
+}
+
+#[tokio::test]
+async fn typed_numeric_aggregates_decode_aliased_pages_inside_transactions() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut configs = vec![json!({"driver":"sqlite","database":":memory:"})];
+    for (variable, required) in [
+        ("TEST_TYPED_MYSQL_URL", "REQUIRE_MYSQL"),
+        ("TEST_TYPED_POSTGRES_URL", "REQUIRE_POSTGRES"),
+    ] {
+        match std::env::var(variable) {
+            Ok(url) => configs.push(json!({"url":url})),
+            Err(_) => assert!(std::env::var_os(required).is_none()),
+        }
+    }
+    for config in configs {
+        let repository = Arc::new(Repository::new(configuration(config)));
+        let db = DatabaseManager::new(repository, root.path()).connection(None)?;
+        db.unprepared("create table typed_paged_amounts (id integer primary key, amount decimal(20, 2) not null)").await?;
+        db.unprepared("insert into typed_paged_amounts values (1,4.25)")
+            .await?;
+        let mut tx = db.begin_transaction().await?;
+        tx.query("insert into typed_paged_amounts values (2,18.00),(3,24.00)")
+            .statement()
+            .await?;
+
+        let fractional = tx.table("typed_paged_amounts").filter(col("id").eq(1));
+        let expected: Decimal = "4.25".parse().unwrap();
+        assert_eq!(
+            fractional.sum::<Decimal>("amount").await?,
+            Some(expected.clone())
+        );
+        assert!(matches!(
+            fractional
+                .sum::<ContactId>("amount")
+                .await
+                .unwrap_err()
+                .original(),
+            DatabaseError::ColumnDecode { .. }
+        ));
+
+        let page = tx
+            .table("typed_paged_amounts as r")
+            .select([col("r.amount").alias("reported")])
+            .order_by_column("r.id", "desc")
+            .limit(2);
+        assert_eq!(
+            page.sum::<ContactId>("r.amount").await?,
+            Some(ContactId(42))
+        );
+        assert_eq!(
+            page.sum::<OptionalContactId>("reported").await?,
+            Some(OptionalContactId(Some(42)))
+        );
+        assert_eq!(page.avg("reported").await?, Some(21.0));
+        let stale = page.sum::<ContactId>("reported");
+        tx.roll_back(None).await?;
+        assert!(matches!(
+            stale.await.unwrap_err().original(),
+            DatabaseError::TransactionClosed | DatabaseError::TransactionInterrupted
+        ));
+        let rows = db.table("typed_paged_amounts");
+        assert_eq!(rows.sum::<Decimal>("amount").await?, Some(expected));
+        assert_eq!(
+            rows.filter(col("id").gt(1))
+                .sum::<ContactId>("amount")
+                .await?,
+            None
+        );
+        db.unprepared("drop table typed_paged_amounts").await?;
+    }
+    Ok(())
 }
 
 async fn exercise(config: Value) -> DatabaseResult<()> {

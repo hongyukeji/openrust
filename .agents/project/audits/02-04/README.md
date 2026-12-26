@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 分页聚合的类型解码与事务边界 {#typed-paged-numeric-aggregates}
+
+2026-12-26 从 `459892aac` 接续。Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 和独立容器运行 `database_scalar_derives` 的 `typed_numeric_aggregates_decode_aliased_pages_inside_transactions`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 分别从限定列及投影别名对事务内分页数据解码为派生整数和可选整数，并验证平均值、空结果和精确小数。带小数的聚合结果解码为整数时返回 `ColumnDecode`。回滚使未执行的聚合 Future 失效，普通连接只读到事务外的数据。
+
+同一环境定向执行 `sqlite_scalar_derives`、`mysql_scalar_derives` 和 `postgres_scalar_derives`，覆盖原生值与派生类型的往返。MySQL 和 PostgreSQL 另验证 DECIMAL 整值 `42.00`、小数 `42.01`、超出 `i64` 的值和数值外观的字符列。默认 `database_scalar_derives` 报告 7 项通过。相关目标严格 Clippy 和全仓格式通过。
+
 ## 类型化聚合的行锁 {#typed-aggregate-row-locks}
 
 2026-12-26 从 `2cb5aa131` 接续。固定 Laravel Rust 在支持行锁的数据库中对内层行集加锁，再做外层聚合。本仓类型化聚合以前仅切换到写库且丢弃锁，SQLite 复现带锁联合查询误返回普通聚合值。本批保留内层锁与分页，复用查询的锁参数校验。简单加锁聚合取实际聚合列，保留已有投影与实表读值之间的边界。[固定 Laravel Rust 聚合与行锁](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1125-L1188)

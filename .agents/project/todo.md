@@ -1312,7 +1312,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：三库验证借用写入、列运算、冲突更新的 JSON 路径顺序与事务回滚后拒绝延迟删除。[查询账本](audits/02-04/README.md#ordered-upsert-json-writes)
 - [x] LR-03：Eloquent 类型化聚合、分组计数和逐组聚合投影覆盖作用域、空集及联结去重。标量聚合拒绝显式分组。[查询账本](audits/02-04/README.md#typed-grouped-aggregates)
 - [x] LR-03：三库实测联合查询聚合及分页计数，覆盖跨分支别名、联结重名、排序、分页和事务。[查询账本](audits/02-04/README.md#union-count-projection)
-- [ ] LR-03：实测类型化聚合、分页别名、事务与三库数值解码，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测类型化聚合、分页别名、事务可见性和回滚后的查询失效。[查询账本](audits/02-04/README.md#typed-paged-numeric-aggregates)
 - [ ] LR-03：实测事务内分块、分页、类型化读取会话与失效边界，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证存在性检查后复用查询、排序参数保留、事务可见性及模型作用域，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测手动事务异步作用域、回滚丢弃、关闭后拒绝登记及迁移、队列与事件消费者，见 [查询账本](audits/02-04/README.md)。
@@ -1347,7 +1347,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：实测模块级联合查询去重、模型作用域、空输入延迟报错，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测模块级异步事务、方言、具名连接、并发重试与提交回调，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：三库实测借用保存点、父层回滚和丢弃后继续查询，补验默认连接、回调和开始钩子拒绝路径，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测精确小数聚合转整数、派生类型解码与拒绝路径，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：实测精确小数聚合转整数、派生类型解码、小数位与范围拒绝路径。[查询账本](audits/02-04/README.md#typed-paged-numeric-aggregates)
 - [ ] LR-03：验证显式、包装、集合和派生 JSON 参数的 Debug 脱敏及类型化查询错误来源，见 [查询账本](audits/02-04/README.md)。
 
 #### 类型、搜索与分页
