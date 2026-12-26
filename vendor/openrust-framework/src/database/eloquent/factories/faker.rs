@@ -6484,6 +6484,10 @@ impl UniqueFaker<'_> {
         self.unique_text("phoneNumber", || Ok(self.0.phone_number()))
     }
 
+    pub fn provider_phone_number(&self) -> DatabaseResult<String> {
+        self.unique_text("phoneNumber", || Ok(self.0.provider_phone_number()))
+    }
+
     pub fn e164_phone_number(&self) -> DatabaseResult<String> {
         self.generate("e164PhoneNumber", || self.0.e164_phone_number())
     }

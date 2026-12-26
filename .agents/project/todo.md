@@ -1337,7 +1337,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：验证模型工厂显式设种、缓存命中时默认种子与去重历史，见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03 已实测唯一整数跨类型去重、范围耗尽、定长编码与重置。 [Faker 回归](audits/02-04/README.md#faker-native-internet-fixtures)
 - [x] LR-03 类型化 Faker 的邮件、URL 和 IP 使用保留域名及文档网段，地区模板由 Provider 方法和具名 formatter 保留。 [Faker 原生网络样本](audits/02-04/README.md#faker-native-internet-fixtures)
-- [ ] LR-03 对齐类型化 Faker 的保留虚构电话号码，继承地区展示模板及具名 formatter，并验证原生唯一号码。 [Faker 同簇差异](audits/02-04/README.md#faker-native-internet-fixtures)
+- [x] LR-03 类型化 Faker 的电话号码使用保留的虚构号码段，地区展示模板及具名 formatter 保留。实测原生唯一号码的编号和有限重试。 [原生虚构电话号码](audits/02-04/README.md#faker-native-phone-fixtures)
 - [ ] LR-03：实测 Faker 数值范围、种子重放和 HTTP 消费，继续核对唯一值生成，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测多方言非阻塞锁、双事务竞争及联合结果拒绝加锁，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：核定 to_sql 返回类型迁移，实测 SQL 预览、绑定顺序及多对多约束匹配，见 [查询账本](audits/02-04/README.md)。

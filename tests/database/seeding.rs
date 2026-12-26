@@ -2972,10 +2972,10 @@ fn faker_phone_numbers_and_imei_follow_pinned_formats() -> DatabaseResult<()> {
     let cn = Faker::new("zh-Hans-CN")?;
     let tw = Faker::new("zh-Hant-TW")?;
     for _ in 0..128 {
-        let number = cn.phone_number();
+        let number = cn.provider_phone_number();
         assert_eq!(number.len(), 11);
         assert!(number.starts_with("1") && number.bytes().all(|byte| byte.is_ascii_digit()));
-        let number = tw.phone_number();
+        let number = tw.provider_phone_number();
         assert!(number.starts_with("0") || number.starts_with("(0") || number.starts_with("+886"));
         assert!(
             number
@@ -3015,7 +3015,7 @@ fn faker_phone_numbers_and_imei_follow_pinned_formats() -> DatabaseResult<()> {
             assert!(numbers.insert(number));
         }
     }
-    assert!(tw.unique_with_reset(false).phone_number().is_ok());
+    assert!(tw.unique_with_reset(false).provider_phone_number().is_ok());
     assert!(tw.unique_with_reset(true).imei().is_ok());
     Ok(())
 }

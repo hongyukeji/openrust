@@ -1154,7 +1154,13 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 
 根应用 `seeding` 的网络地址、地区 URL 与邮件模板三项通过，验证旧 Provider 入口仍按原有范围和模板采样。SQLite 工厂用例同时验证不同整数类型共用唯一值记录、整数区间耗尽、定长字符串与历史重置。框架、Passport 和根应用相关库及四个定向测试目标的严格 Clippy、全仓格式、三语文档内容和差异检查通过。
 
-同簇待开发项是 `phone_number()`。固定 Rust 版生成保留的 555 虚构号码，当前入口仍使用地区 Provider 展示模板。后续迁移需保留地区号码方法和具名 formatter，并覆盖类型化唯一号码的调用。 [固定版电话号码生成](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/faker.rs#L454-L457)
+## LR-03 Faker 原生虚构电话号码 {#faker-native-phone-fixtures}
+
+以 `a1b8db103` 为本地基线。固定 Rust 版的 `phone_number()` 生成 `555-0100` 至 `555-0199` 的虚构号码。原地区展示模板迁至 `provider_phone_number()`，具名 `phoneNumber` 继续调用地区 Provider。原生与 Provider 的类型化唯一值入口共用历史。 [固定版电话号码生成](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/faker.rs#L454-L457)
+
+在 Windows x64、Rust 1.99.0 的隔离基线上，从 `zh-Hans-CN` 的原生入口复现地区展示号码，保留号段断言失败。复跑命令为 `cargo test --locked --offline -p openrust-framework --test faker_identity native_phone_numbers_use_the_reserved_range_and_share_unique_history -- --exact`。
+
+修复后，框架 `faker_identity` 的 120 项和根应用 `seeding` 的 3 项定向用例通过。覆盖保留号段、原生和可失败唯一入口共享历史、有限重试、从 `x2` 开始编号、具名 formatter 的地区样本、地区电话号码及种子重放。相关库和测试目标的严格 Clippy、全仓格式与三语文档检查通过。
 
 ## LR-03 默认用户模型、工厂与 Seeder
 

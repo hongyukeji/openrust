@@ -69,11 +69,11 @@ fn native_ip_samples_stay_in_documentation_ranges() {
 }
 
 #[test]
-fn named_internet_formats_keep_their_provider_samples() {
+fn named_contact_formats_keep_their_provider_samples() {
     use openrust::{database::Value, model::Faker};
 
     let generator = Faker::new("ne-NP").unwrap();
-    for name in ["email", "url", "ipv4", "ipv6"] {
+    for name in ["email", "url", "ipv4", "ipv6", "phoneNumber"] {
         generator.reseed(17);
         let named = generator.format(name, &[]).unwrap();
         generator.reseed(17);
@@ -81,10 +81,48 @@ fn named_internet_formats_keep_their_provider_samples() {
             "email" => generator.provider_email().unwrap(),
             "url" => generator.provider_url().unwrap(),
             "ipv4" => generator.provider_ipv4(),
+            "phoneNumber" => generator.provider_phone_number(),
             _ => generator.provider_ipv6(),
         };
         assert_eq!(named, Value::from(provider));
     }
+}
+
+#[test]
+fn native_phone_numbers_use_the_reserved_range_and_share_unique_history() {
+    use openrust::model::Faker;
+
+    let generator = Faker::new("zh-Hans-CN").unwrap();
+    let pattern = Regex::new(r"^\(([0-9]{3})\) 555-01[0-9]{2}$").unwrap();
+    let check = |sample: &str| {
+        let parts = pattern
+            .captures(sample)
+            .unwrap_or_else(|| panic!("{sample}"));
+        assert!((201..=980).contains(&parts[1].parse::<u16>().unwrap()));
+    };
+
+    generator.reseed(47);
+    check(&generator.phone_number());
+    generator.reseed(47);
+    let mut unique = generator.unique();
+    let samples: Vec<_> = (0..11).map(|_| unique.phone_number()).collect();
+    for sample in &samples {
+        check(sample);
+    }
+
+    generator.reseed(47);
+    assert!(
+        generator
+            .unique_with_retries(false, 1)
+            .phone_number()
+            .is_err()
+    );
+
+    generator.reseed(47);
+    assert_eq!(
+        generator.unique_with_reset(false).phone_number().unwrap(),
+        format!("{} x2", samples[10])
+    );
 }
 
 fn luhn(sample: &str) {
@@ -3584,13 +3622,13 @@ fn display_phone_numbers_use_pinned_provider_templates() {
         let faker = fake(Some(locale)).unwrap();
         let unique = faker.unique_with_reset(true);
         for _ in 0..48 {
-            let phone = unique.phone_number().unwrap();
+            let phone = unique.provider_phone_number().unwrap();
             assert!(phone.bytes().filter(u8::is_ascii_digit).count() >= 7);
             assert!(!phone.contains(['#', '{', '}']));
         }
     }
     let bangladesh = fake(Some("bn-BD")).unwrap();
-    let phone = bangladesh.phone_number();
+    let phone = bangladesh.provider_phone_number();
     let digits = phone.strip_prefix("+৮৮০").unwrap();
     assert!((1..=7).contains(&digits.chars().count()));
     assert!(digits.chars().all(|c| ('০'..='৯').contains(&c)));
@@ -3601,7 +3639,7 @@ fn display_phone_numbers_use_pinned_provider_templates() {
         let number = unique.phone_number_cleared().unwrap();
         assert!(matches!(number.len(), 10 | 11));
         assert!(number.bytes().all(|x| x.is_ascii_digit()));
-        assert!(brazil.phone_number().starts_with('('));
+        assert!(brazil.provider_phone_number().starts_with('('));
     }
     assert!(bangladesh.phone_number_cleared().is_err());
 }

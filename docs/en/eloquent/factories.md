@@ -719,7 +719,9 @@ fn ascii_name_sample() -> DatabaseResult<(&'static str, &'static str)> {
 
 ### Phone and IMEI Samples {#phone-and-imei-samples}
 
-Use `phone_number()` for display numbers from the pinned Faker regional providers. Where a locale has no PhoneNumber provider, it uses the US display templates. Bangladesh uses Bangla digits, while Vietnamese subscriber length follows the selected area code. Brazil also provides `phone_number_cleared()` for digits-only numbers and supports `unique()`. `e164_phone_number()` uses the pinned international templates and available regional overrides. It returns a plus sign followed by digits for test data. `imei()` returns 15 digits, including the Luhn check digit. All three support `unique`.
+`phone_number()` returns a fictional number such as `(412) 555-0187`, with the local number in `555-0100` through `555-0199`. Use `provider_phone_number()` or `format("phoneNumber", &[])` for the pinned Faker regional display templates. Locales without a PhoneNumber provider use the US display templates. Bangladesh uses Bangla digits, and Vietnamese subscriber length follows the selected area code. Use `unique().phone_number()` for a distinct fictional sample. The fallible `unique_with_reset(false)` modifier also exposes `provider_phone_number()`; the two typed methods share their history.
+
+Brazil provides `phone_number_cleared()` for digits-only samples. `e164_phone_number()` uses the pinned international templates and regional overrides to return a plus sign followed by digits. `imei()` returns 15 digits, including the Luhn check digit. These methods support the fallible uniqueness modifier.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -727,7 +729,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 fn display_phone_sample() -> DatabaseResult<(String, String)> {
     let bangladesh = fake(Some("bn-BD"))?;
     let brazil = fake(Some("pt-BR"))?;
-    Ok((bangladesh.phone_number(), brazil.unique_with_reset(false).phone_number_cleared()?))
+    Ok((bangladesh.provider_phone_number(), brazil.unique_with_reset(false).phone_number_cleared()?))
 }
 ```
 

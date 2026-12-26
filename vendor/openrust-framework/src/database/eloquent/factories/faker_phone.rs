@@ -930,8 +930,17 @@ pub(super) fn uses_us_phone_provider(locale: &str) -> bool {
 }
 
 impl Faker {
-    /// Generates a display number from the selected PhoneNumber provider.
+    /// 生成保留号码段内的虚构电话号码。
     pub fn phone_number(&self) -> String {
+        format!(
+            "({}) 555-{:04}",
+            self.number(201_u16..=980),
+            self.number(100_u16..=199)
+        )
+    }
+
+    /// Generates a display number from the selected PhoneNumber provider.
+    pub fn provider_phone_number(&self) -> String {
         match self.provider_locale() {
             "zh_CN" => {
                 let prefix = self.random.sample(CHINA_OPERATORS);

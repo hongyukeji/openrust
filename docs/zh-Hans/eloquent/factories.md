@@ -719,7 +719,9 @@ fn ascii_name_sample() -> DatabaseResult<(&'static str, &'static str)> {
 
 ### 电话号码和 IMEI 样本 {#phone-and-imei-samples}
 
-用 `phone_number()` 生成指定版本的 Faker 地区 Provider 的展示号码。地区没有 PhoneNumber Provider 时使用美国展示模板。孟加拉国使用孟加拉数字，越南按所选区号决定用户号码长度。巴西另提供仅含数字的 `phone_number_cleared()`，支持 `unique()`。 `e164_phone_number()` 使用固定的国际号模板及地区覆盖，返回以加号开头的数字字符串。`imei()` 返回 15 位数字，含 Luhn 校验位。三个方法均支持 `unique`。
+`phone_number()` 返回 `(412) 555-0187` 等虚构号码，本地号在 `555-0100` 至 `555-0199` 之间。用 `provider_phone_number()` 或 `format("phoneNumber", &[])` 生成固定版 Faker 的地区展示号码。没有 PhoneNumber Provider 的地区使用美国展示模板。孟加拉国使用孟加拉数字，越南按所选区号决定用户号码长度。`unique().phone_number()` 生成不重复的虚构号码。`unique_with_reset(false)` 也提供 `provider_phone_number()`，两种类型化方法共用去重历史。
+
+巴西提供仅含数字的 `phone_number_cleared()`。`e164_phone_number()` 使用固定的国际号模板和地区覆盖，返回以加号开头的数字字符串。`imei()` 返回 15 位数字，包含 Luhn 校验位。以上方法均支持可返回错误的去重修饰器。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -727,7 +729,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 fn display_phone_sample() -> DatabaseResult<(String, String)> {
     let bangladesh = fake(Some("bn-BD"))?;
     let brazil = fake(Some("pt-BR"))?;
-    Ok((bangladesh.phone_number(), brazil.unique_with_reset(false).phone_number_cleared()?))
+    Ok((bangladesh.provider_phone_number(), brazil.unique_with_reset(false).phone_number_cleared()?))
 }
 ```
 
