@@ -1,5 +1,11 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 搜索配置段的对象校验 {#search-configuration-object}
+
+2026-12-27 从 `f2c93f171` 接续。固定 Laravel Rust 的搜索段由类型化 `Search` 装配。OpenRust 通过仓储加载配置时只检查各个子键，导致非对象配置缺失全部子键后使用默认引擎。旧版应用启动回归复现 `booted` 写入 `search=false` 仍启动成功。现在已提供的整个搜索配置段必须是对象，沿用搜索启动错误分类和有效对象的可选字段规则。 [固定 Laravel Rust 搜索配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/search/src/search/config.rs#L40-L82)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test workflow_config --test search --test queue_boot`。应用实际启动拒绝布尔值、数组和字符串，并报告 `StartupError::Search`。三个目标分别通过 6、17、4 项，包含有效 `booted` 配置、HTTP 模型搜索和队列启动回归。框架库和三个测试目标严格 Clippy、全仓格式及三语正文检查通过。
+
 ## 搜索与工作流校验使用最终启动配置 {#search-workflow-booted-settings}
 
 2026-12-26 从 `edc3eb885` 接续。固定 Laravel Rust 先完成扩展和应用服务注册，再检查搜索、队列与工作流配置。OpenRust 三语文档承诺在 `booted` 后检查这三项，旧实现仅将队列放在该阶段。从实际 HTTP 应用复现搜索提前拒绝能在 `booted` 修正的设置。搜索和工作流现在与队列读取同一阶段的最终配置，继续按服务分类报告错误。 [固定 Laravel Rust 应用注册及驱动校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L1046-L1105)

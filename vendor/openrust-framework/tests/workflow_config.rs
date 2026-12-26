@@ -132,6 +132,25 @@ async fn search_and_workflow_startup_checks_use_the_final_configuration() {
     }
 }
 
+#[tokio::test]
+async fn search_startup_rejects_non_object_configuration() {
+    for value in [json!(false), json!([]), json!("discard")] {
+        let mut app = TestApp::create(move |builder| {
+            builder.booted_sync(move |app| {
+                app.config()?.set("search", value)?;
+                Ok(())
+            })
+        })
+        .unwrap();
+        let error = app.boot().await.unwrap_err();
+        assert!(
+            matches!(error, BootstrapError::Search(ref message)
+            if message.contains("search") && message.contains("对象")),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn workflow_named_stores_round_trip_through_the_configuration_repository() {
     let env = Environment::from_iter([("WORKFLOW_STORE", "reporting")]);

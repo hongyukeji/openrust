@@ -348,6 +348,9 @@ impl Runtime {
     }
 
     pub(crate) fn validate(&self, config: &dyn crate::contracts::config::Repository) -> Result<()> {
+        if config.get("search").is_some_and(|value| !value.is_object()) {
+            return Err(crate::fail("search 必须是配置对象"));
+        }
         if config
             .get("search.engine")
             .is_some_and(|value| value.as_str().is_none_or(|name| name.trim().is_empty()))

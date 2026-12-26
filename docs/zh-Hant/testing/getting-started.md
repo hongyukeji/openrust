@@ -2,7 +2,7 @@
 
 `try_create()` 會預先檢查明確指定的環境設定和 `refresh_database()`。設定載入失敗回傳 `StartupError::Env`，在非 `testing` 環境重新整理資料庫回傳 `StartupError::RefreshDatabase`。`create()` 將檢查延至 `boot()`。
 
-應用程式在服務提供者和 `booted` 回呼執行後檢查搜尋、佇列和工作流程的最終設定。回呼中的設定變更會用於啟動檢查。缺少驅動程式時分別回傳 `StartupError::Search`、`StartupError::Queue` 或 `StartupError::Workflow`。搜尋設定中的引擎名稱必須是非空字串，前綴為字串，佇列開關為布林值。啟動時使用與工作派發相同的時長解析規則檢查 `search.debounce_for` 和 `search.max_wait`。
+應用程式在服務提供者和 `booted` 回呼執行後檢查搜尋、佇列和工作流程的最終設定。回呼中的設定變更會用於啟動檢查。缺少驅動程式時分別回傳 `StartupError::Search`、`StartupError::Queue` 或 `StartupError::Workflow`。搜尋設定使用物件。設定中的引擎名稱必須是非空字串，前綴為字串，佇列開關為布林值。啟動時使用與工作派發相同的時長解析規則檢查 `search.debounce_for` 和 `search.max_wait`。
 
 ## 執行測試 {#running-tests}
 
