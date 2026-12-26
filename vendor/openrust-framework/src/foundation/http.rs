@@ -711,7 +711,10 @@ impl Kernel {
                     log_origin,
                     request_lifecycle,
                 );
-                let response = deferred.scope(request_lifecycle).await;
+                let response = crate::session::BranchSessions::request_scope(
+                    deferred.scope(request_lifecycle),
+                )
+                .await;
                 request.exceptions = previous_exceptions;
                 request.api_prefix = previous_api_prefix;
                 let mut middleware = std::mem::take(&mut request.route_terminators);

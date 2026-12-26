@@ -98,10 +98,18 @@ impl Store {
 
     pub(crate) async fn accept_fork(&mut self, mut branch: Self) -> SessionResult<()> {
         if !self.handler.is_fork() {
-            branch.handler.accept().await?;
+            branch.commit_branch().await?;
         }
         *self = branch;
         Ok(())
+    }
+
+    pub(super) fn stage_branch(&mut self) {
+        self.handler.stage();
+    }
+
+    pub(crate) async fn commit_branch(&mut self) -> SessionResult<()> {
+        self.handler.accept().await
     }
 
     /// Returns the cache repository for the current HTTP session.
@@ -141,6 +149,10 @@ impl Store {
 
     pub async fn gc(&mut self, lifetime: std::time::Duration) -> SessionResult<Option<u64>> {
         self.handler.gc(lifetime).await
+    }
+
+    pub(super) async fn collect_garbage(&mut self, lifetime: std::time::Duration) {
+        let _ = self.handler.change(Change::CollectGarbage(lifetime)).await;
     }
 
     pub(super) fn rotate(&mut self, invalidate: bool) -> SessionResult<()> {

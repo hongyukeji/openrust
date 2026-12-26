@@ -3,7 +3,9 @@ use crate::{
         container::Container as _, http::Middleware, routing::UrlGenerator as _, session::Session,
     },
     http::{BorrowedNext, HttpError, HttpFuture, Method, Request, Response, ResponseFlash},
-    session::{SessionError, SessionManager, SessionSeed, session_manager::RequestSession},
+    session::{
+        BranchSessions, SessionError, SessionManager, SessionSeed, session_manager::RequestSession,
+    },
     support::facades::{Auth, Url, current_container},
 };
 
@@ -29,9 +31,22 @@ impl Middleware for StartSession {
             }
             let cookie = request.cookie_input(Some(manager.cookie_name()))?;
             let incoming = cookie.as_ref().and_then(serde_json::Value::as_str);
-            let Some(session) = manager.build(request, incoming)? else {
+            let Some(mut session) = manager.build(request, incoming)? else {
                 return Ok(next.run(request).await);
             };
+            if let Some(branches) = BranchSessions::current() {
+                let id = session.store.get_id();
+                if manager.locks_request(request.session_block) {
+                    branches
+                        .acquire(id, manager.lock(request.session_block, id))
+                        .await?;
+                }
+                // Cookie 驱动在当前分支内生成客户端载荷。
+                if session.cookie_payload.is_none() {
+                    session.store.stage_branch();
+                }
+                return handle_session(&manager, request, next, session).await;
+            }
             let lock = manager
                 .lock(request.session_block, session.store.get_id())
                 .await?;

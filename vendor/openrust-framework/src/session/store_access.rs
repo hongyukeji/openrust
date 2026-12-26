@@ -21,6 +21,7 @@ pub(super) enum Change {
         except: String,
         matches: SessionMatcher,
     },
+    CollectGarbage(Duration),
 }
 
 /// 并行的下游分支共用会话驱动，并单独暂存各自的写入与撤销。
@@ -46,6 +47,10 @@ impl StoreAccess {
 
     pub(super) fn is_fork(&self) -> bool {
         self.pending.is_some()
+    }
+
+    pub(super) fn stage(&mut self) {
+        self.pending.get_or_insert_with(Vec::new);
     }
 
     pub(super) async fn accept(&mut self) -> SessionResult<()> {
@@ -105,6 +110,17 @@ async fn apply(driver: &mut dyn SessionHandler, change: Change) -> SessionResult
                 let _ = crate::log::Log::log_exception(
                     crate::log::Level::Warning,
                     "清理旧认证会话失败",
+                    &error,
+                    &Default::default(),
+                );
+            }
+            Ok(())
+        }
+        Change::CollectGarbage(lifetime) => {
+            if let Err(error) = driver.gc(lifetime).await {
+                let _ = crate::log::Log::log_exception(
+                    crate::log::Level::Warning,
+                    "自动清理过期会话失败",
                     &error,
                     &Default::default(),
                 );

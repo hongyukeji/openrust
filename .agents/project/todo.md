@@ -1258,7 +1258,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] macOS 与 REL-V01 路由回归。核对当前路由引用、应用路由表、JSON 协商、域名与路径同名参数和绝对链接验签。复用[路由组与 WSL2 证据](audits/todo-2026-12-16.md#路由与请求平台复验)。
 - [x] 未启动会话的已匹配路由支持 Tower 并行下游。实际 HTTP 处理验证分支隔离、选中响应及取消，相关回归 26 项通过。[并行调用记录](audits/00-02/lr-02-routing.md#tower-parallel-route-calls)
 - [x] 已启动会话的路由支持 Tower 并行下游。真实 HTTP 验证取消分支的会话失效和写入隔离，默认回归 58 项及两库定向回归通过。[会话分支记录](audits/00-02/lr-02-routing.md#tower-parallel-route-sessions)
-- [ ] 全局 Tower 层在路由匹配前的并行调用，核对新会话启动、写回、锁归还与取消。 [阶段证据](audits/todo-2026-12-16.md#记录-948)
+- [x] 全局 Tower 层在路由匹配前支持并行调用。三库实测会话启动、选中写回、锁归还及整条请求取消，默认相关回归 69 项通过。[全局会话分支](audits/00-02/lr-02-routing.md#tower-parallel-global-sessions)
 - [ ] 类型化路由处理器。续核直接抽取签名、Axum 私有路径参数、原生存储 Builder、完整路径约束与编译路径、包模板及 Registrar。 [阶段证据](audits/todo-2026-12-16.md#记录-949)
 - [ ] 类型化认证。联合 LR-03 实测借用型输入、原生模型装配及持久化钩子。MailFake 载荷转 LR-04。 [阶段证据](audits/todo-2026-12-16.md#记录-950)
 - [ ] 类型化验证。复核 HTTP 方括号解析、嵌套和相邻字段、候选值与严格 JSON 差异、数据库写入、邮箱规则及 builder 命名。 [阶段证据](audits/todo-2026-12-16.md#记录-951)

@@ -444,6 +444,12 @@ Windows x64、Rust 1.99.0。回归用两个实际路由调用到达同一屏障�
 
 Windows x64、Rust 1.99.0。真实 HTTP 用原 Cookie 启动两个分支，慢分支调用 `invalidate` 和 `save` 后被取消，快分支保存自己的值。下一请求回传原 Cookie，仍读到原登录标记和快分支的数据。守卫内运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test request_route_limits --test stream_response_scope --test session_http --test response_session_facades --test typed_session --test session_authentication`，默认 58 项通过。额外由隔离 MySQL 8.4.13 和 PostgreSQL 18.7 分别实测重放 Cookie、会话过期与清理。全局层在路由匹配前启动会话的并行路径继续跟踪。
 
+### 全局 Tower 层的并行下游与会话锁 {#tower-parallel-global-sessions}
+
+以 `fb2d1b9a6` 为开发基线。全局层在路由匹配前为每次下游调用建立独立的请求作用域。下游新开的持久会话先暂存写入、失效和回收操作，下游 Cookie 会话在对应分支中生成客户端载荷。启用会话阻塞时，同一入站请求内分支共用对应会话锁，选中响应写回后释放。请求取消时由锁的析构释放路径归还。 [固定 Laravel Rust 中间件流水线](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/middleware/pipeline.rs)
+
+Windows x64、Rust 1.99.0。旧实现在两个全局下游请求的屏障处超时。修复后使用同一原 Cookie 验证会话选中写回、慢分支撤销隔离、整条请求取消以及后续请求再次取得同一锁。默认相关套件 69 项通过，正反例在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的隔离数据库各复跑一次。覆盖 `request_route_limits`、`stream_response_scope`、`session_http`、`response_session_facades`、`typed_session`、`session_authentication`、`cookies` 和 `head_rendering`。全仓及交付组合按统一验收顺序处理。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

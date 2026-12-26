@@ -428,28 +428,35 @@ async fn tower_can_cancel_one_downstream_call_and_continue_with_another() {
 
 #[tokio::test]
 async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
-    parallel_tower_calls(false).await;
+    parallel_tower_calls(false, false).await;
 }
 
 #[tokio::test]
 async fn parallel_tower_calls_commit_only_the_selected_open_session() {
-    parallel_tower_calls(true).await;
+    parallel_tower_calls(true, false).await;
 }
 
-async fn parallel_tower_calls(with_session: bool) {
+#[tokio::test]
+async fn parallel_global_tower_calls_share_the_session_lock_and_commit_the_selected_session() {
+    parallel_tower_calls(true, true).await;
+}
+
+async fn parallel_tower_calls(with_session: bool, global: bool) {
     use axum::{extract::Request as TowerRequest, middleware::Next as TowerNext};
     use openrust::{
         cookie::middleware::AddQueuedCookiesToResponse,
+        database::DatabaseManager,
         head::{self, Head},
         support::facades::{Cookie, Url},
         testing::MakesHttpRequests,
     };
     use std::sync::atomic::AtomicBool;
-    use tokio::sync::Barrier;
+    use tokio::sync::{Barrier, Notify};
 
     struct Branches {
         barrier: Barrier,
         cancelled: AtomicBool,
+        ready_to_cancel: Notify,
     }
     struct Cancelled<'a>(&'a AtomicBool);
     impl Drop for Cancelled<'_> {
@@ -466,11 +473,14 @@ async fn parallel_tower_calls(with_session: bool) {
             next: BorrowedNext<'a>,
         ) -> HttpFuture<'a, Result<Response, HttpError>> {
             Box::pin(async move {
+                let check = request.path() == "/parallel";
                 let response = next.run(request).await;
-                assert_branch(request, "fast");
-                assert!(head::render()?.to_string().contains("selected-fast"));
-                if let Ok(session) = request.session() {
-                    assert_eq!(session.get("branch"), Some(&json!("fast")));
+                if check {
+                    assert_branch(request, "fast");
+                    assert!(head::render()?.to_string().contains("selected-fast"));
+                    if let Ok(session) = request.session() {
+                        assert_eq!(session.get("branch"), Some(&json!("fast")));
+                    }
                 }
                 Ok(response)
             })
@@ -511,6 +521,8 @@ async fn parallel_tower_calls(with_session: bool) {
             let state = request.extension::<Arc<Branches>>().unwrap().clone();
             let query = request.query(Some("branch"))?.unwrap();
             let branch = query.as_str().unwrap();
+            let cancel_request = request.headers().contains_key("x-cancel-request");
+            let session_value = if cancel_request { "discarded" } else { branch };
             assert!(head::render()?.to_string().contains("Parallel route"));
             let _cancelled = (branch == "slow").then(|| Cancelled(&state.cancelled));
             state.barrier.wait().await;
@@ -525,7 +537,7 @@ async fn parallel_tower_calls(with_session: bool) {
                 if branch == "slow" {
                     session.invalidate().await?;
                 }
-                session.put("branch", json!(branch))?;
+                session.put("branch", json!(session_value))?;
                 session.save().await?;
             }
             state.barrier.wait().await;
@@ -533,7 +545,7 @@ async fn parallel_tower_calls(with_session: bool) {
             let sibling = if branch == "slow" { "fast" } else { "slow" };
             assert!(Cookie::queued(sibling, None)?.is_none());
             if let Ok(session) = request.session() {
-                assert_eq!(session.get("branch"), Some(&json!(branch)));
+                assert_eq!(session.get("branch"), Some(&json!(session_value)));
             }
             assert!(
                 head::render()?
@@ -541,6 +553,10 @@ async fn parallel_tower_calls(with_session: bool) {
                     .contains(&format!("selected-{branch}"))
             );
             state.barrier.wait().await;
+            if cancel_request {
+                state.ready_to_cancel.notify_one();
+                return std::future::pending().await;
+            }
             if branch == "slow" {
                 return std::future::pending().await;
             }
@@ -551,37 +567,51 @@ async fn parallel_tower_calls(with_session: bool) {
     let state = Arc::new(Branches {
         barrier: Barrier::new(2),
         cancelled: AtomicBool::default(),
+        ready_to_cancel: Notify::new(),
     });
-    let mut app = TestApp::create(|builder| {
+    let race = layer(axum::middleware::from_fn({
         let state = state.clone();
-        let routes = move |router: &mut Router| {
+        move |mut fast: TowerRequest, next: TowerNext| {
             let state = state.clone();
-            let race = axum::middleware::from_fn(move |mut fast: TowerRequest, next: TowerNext| {
-                let state = state.clone();
-                async move {
-                    let mut slow = TowerRequest::new(Body::empty());
-                    *slow.extensions_mut() = fast.extensions().clone();
-                    *slow.headers_mut() = fast.headers().clone();
-                    *slow.uri_mut() = "http://localhost/parallel?branch=slow".parse().unwrap();
-                    *fast.uri_mut() = "http://localhost/parallel?branch=fast".parse().unwrap();
-                    slow.extensions_mut().insert(state.clone());
-                    fast.extensions_mut().insert(state.clone());
-                    let pending = next.clone().run(slow);
-                    tokio::pin!(pending);
-                    tokio::select! {
-                        biased;
-                        _ = &mut pending => panic!("slow branch must still be running"),
-                        response = next.run(fast) => response,
-                    }
+            async move {
+                if fast.uri().path() != "/parallel" {
+                    return next.run(fast).await;
                 }
-            });
-            router
+                let mut slow = TowerRequest::new(Body::empty());
+                *slow.extensions_mut() = fast.extensions().clone();
+                *slow.headers_mut() = fast.headers().clone();
+                *slow.uri_mut() = "http://localhost/parallel?branch=slow".parse().unwrap();
+                *fast.uri_mut() = "http://localhost/parallel?branch=fast".parse().unwrap();
+                slow.extensions_mut().insert(state.clone());
+                fast.extensions_mut().insert(state);
+                let pending = next.clone().run(slow);
+                tokio::pin!(pending);
+                tokio::select! {
+                    biased;
+                    _ = &mut pending => panic!("slow branch must still be running"),
+                    response = next.run(fast) => response,
+                }
+            }
+        }
+    }));
+    let route_layer = race.clone();
+    let mut app = TestApp::create(move |builder| {
+        let routes = move |router: &mut Router| {
+            let route = router
                 .get("/parallel", probe)
                 .with_head(Head::new().title("Parallel route"))
-                .middleware((AddQueuedCookiesToResponse, CheckWinner, layer(race)));
+                .middleware(AddQueuedCookiesToResponse);
+            if global {
+                route.block(30, 2);
+            } else {
+                route.middleware((CheckWinner, route_layer.clone()));
+            }
             if with_session {
                 router.get("/seed-session", seed_session);
-                router.get("/read-session", read_session);
+                let check = router.get("/read-session", read_session);
+                if global {
+                    check.block(30, 2);
+                }
             }
             Ok(())
         };
@@ -590,15 +620,66 @@ async fn parallel_tower_calls(with_session: bool) {
         } else {
             Routing::default().routes(routes)
         };
-        builder.with_route_files(routing).with_config(|_, _| {
-            Ok([
-                ("app".into(), json!({"key":"a".repeat(32)})),
-                ("session".into(), json!({"driver":"array"})),
-            ]
-            .into())
-        })
+        builder
+            .with_route_files(routing)
+            .with_middleware(move |config, _| {
+                if global {
+                    config.append((CheckWinner, race.clone()));
+                }
+            })
+            .with_config(|_, _| {
+                let mut config = std::collections::BTreeMap::from([
+                    ("app".into(), json!({"key":"a".repeat(32)})),
+                    ("session".into(), json!({"driver":"array"})),
+                    (
+                        "cache".into(),
+                        json!({"default":"array","stores":{"array":{"driver":"array"}}}),
+                    ),
+                ]);
+                if let Ok(database) = std::env::var("TEST_TOWER_SESSION_URL") {
+                    let connection = if database == "sqlite" {
+                        json!({"driver":"sqlite","database":":memory:"})
+                    } else {
+                        json!({"url":database})
+                    };
+                    config.insert(
+                        "database".into(),
+                        json!({"default":"fixture","connections":{"fixture":connection}}),
+                    );
+                    config.insert(
+                        "session".into(),
+                        json!({"driver":"database","table":"tower_sessions","lottery":[0,1]}),
+                    );
+                }
+                Ok(config)
+            })
     })
     .unwrap();
+    let database = if std::env::var_os("TEST_TOWER_SESSION_URL").is_some() {
+        app.boot().await.unwrap();
+        let connection = app
+            .app()
+            .make::<DatabaseManager>()
+            .await
+            .unwrap()
+            .connection(None)
+            .unwrap();
+        connection
+            .get_schema_builder()
+            .create("tower_sessions", |table| {
+                table.string("id", 255).primary();
+                table.big_integer("user_id").nullable();
+                table.string("ip_address", 45).nullable();
+                table.text("user_agent").nullable();
+                table.long_text("payload");
+                table.integer("last_activity");
+            })
+            .await
+            .unwrap();
+        Some(connection)
+    } else {
+        None
+    };
     let response = if with_session {
         let seed = app.get("/seed-session").await.unwrap();
         seed.assert_ok().assert_session_has("signed_in", true);
@@ -614,6 +695,30 @@ async fn parallel_tower_calls(with_session: bool) {
             .await
             .assert_ok()
             .assert_content("persisted");
+        if global {
+            state.cancelled.store(false, Ordering::SeqCst);
+            {
+                let pending = MakesHttpRequests::get(app.app(), "/parallel")
+                    .with_cookies_from(&seed)
+                    .header("x-cancel-request", "1")
+                    .into_future();
+                tokio::pin!(pending);
+                tokio::time::timeout(Duration::from_secs(3), async {
+                    tokio::select! {
+                        () = state.ready_to_cancel.notified() => {},
+                        _ = &mut pending => panic!("both global branches must still be running"),
+                    }
+                })
+                .await
+                .expect("both global branches should acquire the session before cancellation");
+            }
+            assert!(state.cancelled.load(Ordering::SeqCst));
+            MakesHttpRequests::get(app.app(), "/read-session")
+                .with_cookies_from(&seed)
+                .await
+                .assert_ok()
+                .assert_content("persisted");
+        }
         response
     } else {
         tokio::time::timeout(Duration::from_secs(3), app.get("/parallel"))
@@ -629,6 +734,13 @@ async fn parallel_tower_calls(with_session: bool) {
     assert!(state.cancelled.load(Ordering::SeqCst));
     if with_session {
         response.assert_session_has("branch", "fast");
+    }
+    if let Some(database) = database {
+        database
+            .get_schema_builder()
+            .drop_if_exists("tower_sessions")
+            .await
+            .unwrap();
     }
 }
 

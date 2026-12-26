@@ -20,6 +20,7 @@ use crate::{
     head::RequestHead,
     http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::MiddlewareEntry,
+    session::BranchSessions,
     support::facades::current_container,
 };
 
@@ -116,7 +117,7 @@ impl Middleware for RouteLayer {
             let (sender, mut receiver) = mpsc::channel(1);
             let continuation = RouteContinuation(sender);
             let has_outer_session = request.has_session();
-            let parallel = request.matched_route.then(current_container).flatten();
+            let parallel = current_container();
             let snapshot = request.snapshot_for_tower_layer(parallel.is_some());
             let mut transport = request.for_tower_layer();
             transport.extensions_mut().insert(continuation.clone());
@@ -166,6 +167,9 @@ async fn run_parallel(
 ) -> Result<Response, HttpError> {
     tokio::pin!(service);
     let owner = Arc::new(());
+    let parent_sessions = BranchSessions::current();
+    let root_sessions = parent_sessions.is_none();
+    let sessions = parent_sessions.unwrap_or_default();
     let mut running = FuturesUnordered::new();
     let mut last: Option<ForwardedRequest> = None;
     let mut overlapped = false;
@@ -179,15 +183,16 @@ async fn run_parallel(
                     .filter(|selected| Arc::ptr_eq(&selected.owner, &owner))
                     .or(last.filter(|_| !overlapped));
                 let branch = selected.and_then(|selected| selected.branch.lock().expect("Tower 请求锁已损坏").take());
-                if let Some(branch) = branch {
-                    request.accept_tower_branch(branch.request).await?;
-                    request_context::refresh_metadata(request);
-                    if let Some(queue) = branch.queue {
-                        accept_branch_queue(queue);
-                    }
-                    if let Some(head) = branch.head {
-                        request_context::with_page_head(|current| *current = head);
-                    }
+                let selected = match branch {
+                    Some(branch) => accept_branch(request, branch, root_sessions).await,
+                    None => Ok(()),
+                };
+                if root_sessions {
+                    let released = sessions.release().await;
+                    selected?;
+                    released?;
+                } else {
+                    selected?;
                 }
                 return Ok(Response::from_http(response));
             }
@@ -201,7 +206,7 @@ async fn run_parallel(
                         queue: previous.and_then(|branch| branch.queue.as_ref()).map(CookieJar::fork_request),
                         head: previous.and_then(|branch| branch.head.clone()).or_else(request_context::active_page_head),
                     };
-                    running.push(run_branch(container.clone(), next, branch, owner.clone(), respond));
+                    running.push(run_branch(container.clone(), next, branch, owner.clone(), sessions.clone(), respond));
                 }
             }
             Some(completed) = running.next() => {
@@ -213,11 +218,30 @@ async fn run_parallel(
     }
 }
 
+async fn accept_branch(
+    request: &mut Request,
+    branch: Branch,
+    root_sessions: bool,
+) -> Result<(), HttpError> {
+    request
+        .accept_tower_branch(branch.request, root_sessions)
+        .await?;
+    request_context::refresh_metadata(request);
+    if let Some(queue) = branch.queue {
+        accept_branch_queue(queue);
+    }
+    if let Some(head) = branch.head {
+        request_context::with_page_head(|current| *current = head);
+    }
+    Ok(())
+}
+
 async fn run_branch(
     container: Arc<Container>,
     next: &BorrowedNext<'_>,
     branch: Branch,
     owner: Arc<()>,
+    sessions: Arc<BranchSessions>,
     mut respond: oneshot::Sender<TransportResponse>,
 ) -> Option<ForwardedRequest> {
     let Branch {
@@ -228,14 +252,14 @@ async fn run_branch(
     let metadata = Metadata::capture(&request);
     let ((mut response, head), queue) = tokio::select! {
         () = respond.closed() => return None,
-        result = crate::cookie::middleware::branch_scope(queue, request_context::scope(container, metadata, async {
+        result = sessions.scope(crate::cookie::middleware::branch_scope(queue, request_context::scope(container, metadata, async {
             request_context::refresh_metadata(&request);
             if let Some(head) = head {
                 request_context::with_page_head(|current| *current = head);
             }
             let response = run_downstream(next, &mut request).await;
             (response, request_context::active_page_head())
-        })) => result,
+        }))) => result,
     };
     let completed = ForwardedRequest {
         owner,

@@ -389,12 +389,16 @@ impl SessionManager {
         self.settings.driver.is_some()
     }
 
+    pub(super) fn locks_request(&self, options: Option<super::RouteBlock>) -> bool {
+        self.should_block() || options.is_some_and(|route| route.lock_seconds != 0)
+    }
+
     pub(crate) async fn lock(
         &self,
         options: Option<super::RouteBlock>,
         id: &str,
     ) -> Result<Option<super::SessionLock>, crate::http::HttpError> {
-        if !self.should_block() && options.is_none_or(|route| route.lock_seconds == 0) {
+        if !self.locks_request(options) {
             return Ok(None);
         }
         if self.settings.driver.as_deref() == Some("cookie") {
@@ -512,15 +516,8 @@ impl SessionManager {
 
     pub(crate) async fn collect_garbage(&self, store: &mut Store) {
         let [hits, total] = self.settings.lottery;
-        if crate::lottery::Lottery::odds(hits, total).draw()
-            && let Err(error) = store.gc(self.lifetime).await
-        {
-            let _ = crate::log::Log::log_exception(
-                crate::log::Level::Warning,
-                "自动清理过期会话失败",
-                &error,
-                &Default::default(),
-            );
+        if crate::lottery::Lottery::odds(hits, total).draw() {
+            store.collect_garbage(self.lifetime).await;
         }
     }
 

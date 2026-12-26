@@ -124,7 +124,9 @@ impl Request {
     ) -> Self {
         let previous = prior.unwrap_or(self);
         let mut request = self.snapshot_for_tower_layer(false);
-        if let Some(store) = previous.session.as_ref() {
+        if self.has_session()
+            && let Some(store) = previous.session.as_ref()
+        {
             request.session.set(store.fork());
         }
         request.resume_after_tower_layer(transport);
@@ -150,11 +152,15 @@ impl Request {
     pub(in crate::http) async fn accept_tower_branch(
         &mut self,
         mut branch: Self,
+        commit_new_session: bool,
     ) -> Result<(), HttpError> {
-        if let Some(store) = branch.session.take() {
+        if let Some(mut store) = branch.session.take() {
             if let Some(session) = self.session.as_mut() {
                 session.accept_fork(store).await?;
             } else {
+                if commit_new_session {
+                    store.commit_branch().await?;
+                }
                 self.session.set(store);
             }
         }

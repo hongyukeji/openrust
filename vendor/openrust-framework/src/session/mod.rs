@@ -19,6 +19,7 @@ pub(crate) fn old_input_field<'a>(
 
 mod array_session_handler;
 mod blocking;
+mod branch_sessions;
 mod cache_based_session_handler;
 mod cookie_session_handler;
 mod current;
@@ -42,6 +43,7 @@ pub use crate::foundation::http::middleware::PreventRequestForgery;
 pub use crate::http::ResponseFlash as Flash;
 pub use array_session_handler::{ArraySessionHandler, MemoryStore};
 pub(crate) use blocking::{RouteBlock, SessionLock};
+pub(crate) use branch_sessions::BranchSessions;
 pub use cache_based_session_handler::CacheBasedSessionHandler;
 pub use cookie_session_handler::CookieSessionHandler;
 pub(crate) use current::MiddlewareSession;
