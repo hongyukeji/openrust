@@ -32,6 +32,7 @@ mod null_session_handler;
 mod session_manager;
 mod session_service_provider;
 mod store;
+mod store_access;
 
 use std::{future::Future, pin::Pin};
 

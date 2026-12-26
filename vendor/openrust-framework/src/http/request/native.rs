@@ -101,8 +101,12 @@ impl Request {
         }
     }
 
-    pub(in crate::http) fn snapshot_for_tower_layer(&self) -> Self {
-        self.copy_metadata(Body::empty(), self.raw_input.clone(), Default::default())
+    pub(in crate::http) fn snapshot_for_tower_layer(&self, fork_session: bool) -> Self {
+        let mut session = super::session_lease::SessionLease::default();
+        if fork_session && let Some(store) = self.session.as_ref() {
+            session.set(store.fork());
+        }
+        self.copy_metadata(Body::empty(), self.raw_input.clone(), session)
     }
 
     pub(in crate::http) fn restore_for_tower_layer(&mut self, snapshot: &Self) {
@@ -119,7 +123,10 @@ impl Request {
         prior: Option<&Self>,
     ) -> Self {
         let previous = prior.unwrap_or(self);
-        let mut request = self.snapshot_for_tower_layer();
+        let mut request = self.snapshot_for_tower_layer(false);
+        if let Some(store) = previous.session.as_ref() {
+            request.session.set(store.fork());
+        }
         request.resume_after_tower_layer(transport);
         request.attributes = previous.attributes.fork();
         if request
@@ -140,13 +147,25 @@ impl Request {
         request
     }
 
-    pub(in crate::http) fn accept_tower_branch(&mut self, mut branch: Self) {
+    pub(in crate::http) async fn accept_tower_branch(
+        &mut self,
+        mut branch: Self,
+    ) -> Result<(), HttpError> {
+        if let Some(store) = branch.session.take() {
+            if let Some(session) = self.session.as_mut() {
+                session.accept_fork(store).await?;
+            } else {
+                self.session.set(store);
+            }
+        }
+        branch.session = std::mem::take(&mut self.session);
         self.attributes.accept_fork(&branch.attributes);
         branch.attributes = self.attributes.clone();
         if let Some(cache) = self.extension::<crate::auth::AuthCache>().cloned() {
             branch.extensions_mut().insert(cache);
         }
         *self = branch;
+        Ok(())
     }
 
     pub(in crate::http) fn lend_to_middleware(&mut self) -> Result<Self, HttpError> {

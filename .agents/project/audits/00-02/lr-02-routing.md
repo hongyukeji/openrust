@@ -438,6 +438,12 @@ Tower 层收到已经准备的文件和字节范围响应。延迟文件打开�
 
 Windows x64、Rust 1.99.0。回归用两个实际路由调用到达同一屏障，修复前超时。修复后，两条分支核对各自的 URL、属性、Cookie 和 Head。快分支保留原路由标题，并把自己的属性、Cookie 和 Head 带回外层，慢分支被释放。守卫内执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test request_route_limits --test stream_response_scope --test head_rendering --test cookies`，26 项通过，含全局／Web 顺序重试及 TCP 断连。全局层和已启动会话路由的并行状态选择仍待实现。
 
+### 已启动会话的路由下游并行 {#tower-parallel-route-sessions}
+
+以 `7ef1c8046` 为开发基线。已匹配路由的 Tower 分支各有会话属性、会话缓存和令牌。持久化写入、删除和清理其他登录状态先随分支暂存。外层收到选中响应后，落实该分支的更改并保留原会话租约。在响应扩展中核对来源，确保只有本次 Tower 层调用产生的分支状态可被接收。 [固定 Laravel Rust 中间件流水线](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/middleware/pipeline.rs)
+
+Windows x64、Rust 1.99.0。真实 HTTP 用原 Cookie 启动两个分支，慢分支调用 `invalidate` 和 `save` 后被取消，快分支保存自己的值。下一请求回传原 Cookie，仍读到原登录标记和快分支的数据。守卫内运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test request_route_limits --test stream_response_scope --test session_http --test response_session_facades --test typed_session --test session_authentication`，默认 58 项通过。额外由隔离 MySQL 8.4.13 和 PostgreSQL 18.7 分别实测重放 Cookie、会话过期与清理。全局层在路由匹配前启动会话的并行路径继续跟踪。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

@@ -7,6 +7,7 @@ use serde_json::Map;
 
 use crate::contracts::session::{Session, SessionHandler};
 
+use super::store_access::{Change, SessionMatcher, StoreAccess};
 use super::{SessionError, SessionFuture, SessionResult, Value, Write};
 
 type Attributes = BTreeMap<String, Value>;
@@ -17,8 +18,7 @@ pub(crate) struct SessionState {
     pub(crate) cache: CacheAttributes,
     pub(crate) token: Arc<Mutex<String>>,
 }
-type SessionMatcher = Box<dyn Fn(&[u8]) -> bool + Send + Sync>;
-
+#[derive(Clone)]
 struct StaleSessions {
     user_id: crate::database::Value,
     matches: SessionMatcher,
@@ -49,7 +49,7 @@ pub(crate) fn confirmation_seconds() -> i64 {
 pub struct Store {
     name: String,
     id: String,
-    handler: Box<dyn SessionHandler>,
+    handler: StoreAccess,
     attributes: Attributes,
     cache: CacheAttributes,
     token: Arc<Mutex<String>>,
@@ -64,7 +64,7 @@ impl Store {
         let mut store = Self {
             name: String::new(),
             id: random_id()?,
-            handler,
+            handler: StoreAccess::new(handler),
             attributes: Attributes::new(),
             cache: Arc::default(),
             token: Arc::default(),
@@ -75,6 +75,33 @@ impl Store {
         };
         store.set_name(&name.into())?;
         Ok(store)
+    }
+
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            id: self.id.clone(),
+            handler: self.handler.fork(),
+            attributes: self.attributes.clone(),
+            cache: Arc::new(Mutex::new(
+                self.cache.lock().expect("session cache poisoned").clone(),
+            )),
+            token: Arc::new(Mutex::new(
+                self.token.lock().expect("会话令牌锁已损坏").clone(),
+            )),
+            started: self.started,
+            write_mode: self.write_mode,
+            replaced_id: self.replaced_id.clone(),
+            stale_sessions: self.stale_sessions.clone(),
+        }
+    }
+
+    pub(crate) async fn accept_fork(&mut self, mut branch: Self) -> SessionResult<()> {
+        if !self.handler.is_fork() {
+            branch.handler.accept().await?;
+        }
+        *self = branch;
+        Ok(())
     }
 
     /// Returns the cache repository for the current HTTP session.
@@ -108,7 +135,7 @@ impl Store {
     ) {
         self.stale_sessions.push(StaleSessions {
             user_id,
-            matches: Box::new(matches),
+            matches: Arc::new(matches),
         });
     }
 
@@ -131,7 +158,7 @@ impl Store {
 
     async fn destroy_replaced(&mut self) -> SessionResult<()> {
         if let Some(id) = &self.replaced_id {
-            self.handler.destroy(id).await?;
+            self.handler.change(Change::Destroy(id.clone())).await?;
             self.replaced_id = None;
         }
         Ok(())
@@ -333,23 +360,21 @@ impl Session for Store {
                 return Err(SessionError::PayloadTooLarge);
             }
             self.handler
-                .write_with_mode(&self.id, &payload, self.write_mode)
+                .change(Change::Write {
+                    id: self.id.clone(),
+                    payload: payload.into(),
+                    mode: self.write_mode,
+                })
                 .await?;
             self.write_mode = Write::Existing;
             for stale in std::mem::take(&mut self.stale_sessions) {
-                if let Err(error) = self
-                    .handler
-                    .destroy_other_sessions(&stale.user_id, &self.id, stale.matches.as_ref())
-                    .await
-                {
-                    // 指纹已经失效，存储清理失败时仍保留当前设备已保存的新会话。
-                    let _ = crate::log::Log::log_exception(
-                        crate::log::Level::Warning,
-                        "清理旧认证会话失败",
-                        &error,
-                        &Default::default(),
-                    );
-                }
+                self.handler
+                    .change(Change::PruneOther {
+                        user_id: stale.user_id,
+                        except: self.id.clone(),
+                        matches: stale.matches,
+                    })
+                    .await?;
             }
             attributes.remove(CACHE_PAYLOAD_KEY);
             self.attributes = attributes;
@@ -440,7 +465,9 @@ impl Session for Store {
                 if self.replaced_id.is_some() {
                     self.destroy_replaced().await?;
                 } else {
-                    self.handler.destroy(&self.id).await?;
+                    self.handler
+                        .change(Change::Destroy(self.id.clone()))
+                        .await?;
                 }
             }
             self.id = next;

@@ -64,7 +64,10 @@ type Forward = (TransportRequest, oneshot::Sender<TransportResponse>);
 struct RouteContinuation(mpsc::Sender<Forward>);
 
 #[derive(Clone)]
-struct ForwardedRequest(Arc<Mutex<Option<Branch>>>);
+struct ForwardedRequest {
+    owner: Arc<()>,
+    branch: Arc<Mutex<Option<Branch>>>,
+}
 
 struct Branch {
     request: Request,
@@ -113,17 +116,13 @@ impl Middleware for RouteLayer {
             let (sender, mut receiver) = mpsc::channel(1);
             let continuation = RouteContinuation(sender);
             let has_outer_session = request.has_session();
-            let snapshot = request.snapshot_for_tower_layer();
+            let parallel = request.matched_route.then(current_container).flatten();
+            let snapshot = request.snapshot_for_tower_layer(parallel.is_some());
             let mut transport = request.for_tower_layer();
             transport.extensions_mut().insert(continuation.clone());
             let service = CONTINUATION.scope(continuation, self.service.clone().oneshot(transport));
-            if request.matched_route
-                && !has_outer_session
-                && let Some(container) = current_container()
-            {
-                return Ok(
-                    run_parallel(service, receiver, &next, request, snapshot, container).await,
-                );
+            if let Some(container) = parallel {
+                return run_parallel(service, receiver, &next, request, snapshot, container).await;
             }
             tokio::pin!(service);
             let mut forwarded = false;
@@ -164,8 +163,9 @@ async fn run_parallel(
     request: &mut Request,
     snapshot: Request,
     container: Arc<Container>,
-) -> Response {
+) -> Result<Response, HttpError> {
     tokio::pin!(service);
+    let owner = Arc::new(());
     let mut running = FuturesUnordered::new();
     let mut last: Option<ForwardedRequest> = None;
     let mut overlapped = false;
@@ -176,11 +176,11 @@ async fn run_parallel(
                 let mut response = result.unwrap();
                 // 并行分支的返回值以响应来源为准。顺序重试也支持层重新构造最后的响应。
                 let selected = response.extensions_mut().remove::<ForwardedRequest>()
+                    .filter(|selected| Arc::ptr_eq(&selected.owner, &owner))
                     .or(last.filter(|_| !overlapped));
-                if let Some(selected) = selected
-                    && let Some(branch) = selected.0.lock().expect("Tower 请求锁已损坏").take()
-                {
-                    request.accept_tower_branch(branch.request);
+                let branch = selected.and_then(|selected| selected.branch.lock().expect("Tower 请求锁已损坏").take());
+                if let Some(branch) = branch {
+                    request.accept_tower_branch(branch.request).await?;
                     request_context::refresh_metadata(request);
                     if let Some(queue) = branch.queue {
                         accept_branch_queue(queue);
@@ -189,19 +189,19 @@ async fn run_parallel(
                         request_context::with_page_head(|current| *current = head);
                     }
                 }
-                return Response::from_http(response);
+                return Ok(Response::from_http(response));
             }
             Some((transport, respond)) = receiver.recv() => {
                 if !respond.is_closed() {
                     overlapped |= !running.is_empty();
-                    let previous = last.as_ref().map(|last| last.0.lock().expect("Tower 请求锁已损坏"));
+                    let previous = last.as_ref().map(|last| last.branch.lock().expect("Tower 请求锁已损坏"));
                     let previous = previous.as_deref().and_then(Option::as_ref);
                     let branch = Branch {
                         request: snapshot.fork_for_tower_layer(transport, previous.map(|branch| &branch.request)),
                         queue: previous.and_then(|branch| branch.queue.as_ref()).map(CookieJar::fork_request),
                         head: previous.and_then(|branch| branch.head.clone()).or_else(request_context::active_page_head),
                     };
-                    running.push(run_branch(container.clone(), next, branch, respond));
+                    running.push(run_branch(container.clone(), next, branch, owner.clone(), respond));
                 }
             }
             Some(completed) = running.next() => {
@@ -217,6 +217,7 @@ async fn run_branch(
     container: Arc<Container>,
     next: &BorrowedNext<'_>,
     branch: Branch,
+    owner: Arc<()>,
     mut respond: oneshot::Sender<TransportResponse>,
 ) -> Option<ForwardedRequest> {
     let Branch {
@@ -236,11 +237,14 @@ async fn run_branch(
             (response, request_context::active_page_head())
         })) => result,
     };
-    let completed = ForwardedRequest(Arc::new(Mutex::new(Some(Branch {
-        request,
-        queue,
-        head,
-    }))));
+    let completed = ForwardedRequest {
+        owner,
+        branch: Arc::new(Mutex::new(Some(Branch {
+            request,
+            queue,
+            head,
+        }))),
+    };
     response.extensions_mut().insert(completed.clone());
     respond.send(response).ok().map(|()| completed)
 }

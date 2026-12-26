@@ -428,11 +428,21 @@ async fn tower_can_cancel_one_downstream_call_and_continue_with_another() {
 
 #[tokio::test]
 async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
+    parallel_tower_calls(false).await;
+}
+
+#[tokio::test]
+async fn parallel_tower_calls_commit_only_the_selected_open_session() {
+    parallel_tower_calls(true).await;
+}
+
+async fn parallel_tower_calls(with_session: bool) {
     use axum::{extract::Request as TowerRequest, middleware::Next as TowerNext};
     use openrust::{
         cookie::middleware::AddQueuedCookiesToResponse,
         head::{self, Head},
         support::facades::{Cookie, Url},
+        testing::MakesHttpRequests,
     };
     use std::sync::atomic::AtomicBool;
     use tokio::sync::Barrier;
@@ -459,6 +469,9 @@ async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
                 let response = next.run(request).await;
                 assert_branch(request, "fast");
                 assert!(head::render()?.to_string().contains("selected-fast"));
+                if let Ok(session) = request.session() {
+                    assert_eq!(session.get("branch"), Some(&json!("fast")));
+                }
                 Ok(response)
             })
         }
@@ -478,9 +491,24 @@ async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
         assert!(Url::full().unwrap().ends_with(&format!("?branch={branch}")));
     }
 
+    fn seed_session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            request.session_mut()?.put("signed_in", json!(true))?;
+            Ok(Response::new("seeded"))
+        })
+    }
+
+    fn read_session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            assert_eq!(request.session()?.get("signed_in"), Some(&json!(true)));
+            assert_eq!(request.session()?.get("branch"), Some(&json!("fast")));
+            Ok(Response::new("persisted"))
+        })
+    }
+
     fn probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async move {
-            let state = request.extension::<Arc<Branches>>().unwrap();
+            let state = request.extension::<Arc<Branches>>().unwrap().clone();
             let query = request.query(Some("branch"))?.unwrap();
             let branch = query.as_str().unwrap();
             assert!(head::render()?.to_string().contains("Parallel route"));
@@ -492,10 +520,21 @@ async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
             );
             Cookie::queue(Cookie::make(branch, "seen", 1, &Default::default())?)?;
             head::merge(Head::new().meta("choice", format!("selected-{branch}")));
+            if let Ok(session) = request.session_mut() {
+                assert_eq!(session.get("signed_in"), Some(&json!(true)));
+                if branch == "slow" {
+                    session.invalidate().await?;
+                }
+                session.put("branch", json!(branch))?;
+                session.save().await?;
+            }
             state.barrier.wait().await;
             assert_branch(request, branch);
             let sibling = if branch == "slow" { "fast" } else { "slow" };
             assert!(Cookie::queued(sibling, None)?.is_none());
+            if let Ok(session) = request.session() {
+                assert_eq!(session.get("branch"), Some(&json!(branch)));
+            }
             assert!(
                 head::render()?
                     .to_string()
@@ -515,7 +554,7 @@ async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
     });
     let mut app = TestApp::create(|builder| {
         let state = state.clone();
-        builder.with_route_files(Routing::default().routes(move |router: &mut Router| {
+        let routes = move |router: &mut Router| {
             let state = state.clone();
             let race = axum::middleware::from_fn(move |mut fast: TowerRequest, next: TowerNext| {
                 let state = state.clone();
@@ -540,20 +579,57 @@ async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
                 .get("/parallel", probe)
                 .with_head(Head::new().title("Parallel route"))
                 .middleware((AddQueuedCookiesToResponse, CheckWinner, layer(race)));
+            if with_session {
+                router.get("/seed-session", seed_session);
+                router.get("/read-session", read_session);
+            }
             Ok(())
-        }))
+        };
+        let routing = if with_session {
+            Routing::default().web(routes)
+        } else {
+            Routing::default().routes(routes)
+        };
+        builder.with_route_files(routing).with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"key":"a".repeat(32)})),
+                ("session".into(), json!({"driver":"array"})),
+            ]
+            .into())
+        })
     })
     .unwrap();
-    let response = tokio::time::timeout(Duration::from_secs(3), app.get("/parallel"))
+    let response = if with_session {
+        let seed = app.get("/seed-session").await.unwrap();
+        seed.assert_ok().assert_session_has("signed_in", true);
+        let response = tokio::time::timeout(
+            Duration::from_secs(3),
+            MakesHttpRequests::get(app.app(), "/parallel").with_cookies_from(&seed),
+        )
         .await
-        .expect("expected two concurrent downstream calls")
-        .unwrap();
+        .expect("expected two concurrent downstream calls");
+        response.assert_ok();
+        MakesHttpRequests::get(app.app(), "/read-session")
+            .with_cookies_from(&seed)
+            .await
+            .assert_ok()
+            .assert_content("persisted");
+        response
+    } else {
+        tokio::time::timeout(Duration::from_secs(3), app.get("/parallel"))
+            .await
+            .expect("expected two concurrent downstream calls")
+            .unwrap()
+    };
     response
         .assert_ok()
         .assert_content("fast response")
         .assert_cookie("fast", "seen")
         .assert_cookie_missing("slow");
     assert!(state.cancelled.load(Ordering::SeqCst));
+    if with_session {
+        response.assert_session_has("branch", "fast");
+    }
 }
 
 #[derive(Clone, Copy)]
