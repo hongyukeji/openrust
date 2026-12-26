@@ -32,6 +32,10 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/gate-callers", gate_callers)?;
     Route::get("/gate-outer-callers", gate_outer_callers)?;
     Route::get("/query-callers", query_callers)?;
+    Route::get(
+        "/connection-diagnostic-callers",
+        connection_diagnostic_callers,
+    )?;
     Route::get("/scoped-callers", scoped_callers)?;
     Route::get("/transaction-callers", transaction_callers)?;
     Route::get("/page-callers", page_callers)?;
@@ -1154,6 +1158,43 @@ fn query_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     })
 }
 
+fn connection_diagnostic_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let connection = Db::connection(None).unwrap();
+        let version_line = line!() + 1;
+        let version = connection.server_version();
+        let count_line = line!() + 1;
+        let count = connection.thread_count();
+        let (version, count) = tokio::join!(version, count);
+        assert!(!version.unwrap().is_empty());
+        let mut expected = vec![(version_line, 1)];
+        if connection.driver() == openrust::database::Driver::Sqlite {
+            assert_eq!(count.unwrap(), None);
+        } else {
+            assert!(count.unwrap().unwrap() > 0);
+            expected.push((count_line, 1));
+        }
+        Response::json(http::StatusCode::OK, expected)
+    })
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_connection_diagnostics_to_the_public_entry() {
+    assert_query_source_lines_matching("/api/connection-diagnostic-callers", |sql| {
+        [
+            "SELECT sqlite_version()",
+            "SELECT version()",
+            "SHOW GLOBAL STATUS LIKE 'Threads_connected'",
+            "SELECT count(*) FROM pg_catalog.pg_stat_activity",
+            "SELECT CAST(SERVERPROPERTY('ProductVersion')",
+            "SELECT COUNT_BIG(*) FROM sys.dm_exec_sessions",
+        ]
+        .iter()
+        .any(|prefix| sql.starts_with(prefix))
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn query_watcher_attributes_pagination_queries_to_the_public_entry() {
     assert_query_source_lines("/api/page-callers", "query_page_probe", &["select "]).await;
@@ -1749,6 +1790,13 @@ async fn query_watcher_observes_mysql_bulk_schema_cleanup() {
 }
 
 async fn assert_query_source_lines(path: &str, table: &str, statements: &[&str]) {
+    assert_query_source_lines_matching(path, |sql| {
+        statements.iter().any(|verb| sql.starts_with(verb)) && sql.contains(table)
+    })
+    .await;
+}
+
+async fn assert_query_source_lines_matching(path: &str, matches_sql: impl Fn(&str) -> bool) {
     let mut app = application();
     app.artisan(["migrate", "--force"])
         .await
@@ -1772,10 +1820,10 @@ async fn assert_query_source_lines(path: &str, table: &str, statements: &[&str])
         .await
         .unwrap();
     let mut actual = std::collections::BTreeMap::new();
-    for entry in entries.iter().filter(|entry| {
-        let sql = entry.content["sql"].as_str().unwrap();
-        statements.iter().any(|verb| sql.starts_with(verb)) && sql.contains(table)
-    }) {
+    for entry in entries
+        .iter()
+        .filter(|entry| matches_sql(entry.content["sql"].as_str().unwrap()))
+    {
         assert_eq!(entry.content["file"], file!());
         *actual
             .entry(entry.content["line"].as_u64().unwrap())

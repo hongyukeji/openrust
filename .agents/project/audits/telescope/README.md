@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 连接诊断查询的调用位置 {#connection-diagnostic-callers}
+
+2026-12-27 从 `874de5840` 接续。固定 Laravel Rust 的 `server_version()` 每次读取写库，Laravel PHP 的 `db:monitor` 从连接查询会话数。OpenRust 的两个连接诊断入口经过内部写库查询，SQLite 的 HTTP 回归复现实际版本 SQL 的诊断文件为空。现在两个入口在构造 Future 时采集调用位置，经现有查询作用域传递。保留每次读取写库的行为和 SQLite 无会话统计的结果。 [固定 Laravel Rust 版本查询](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/connection.rs#L290-L305) · [固定 Laravel 连接监控](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/MonitorCommand.php#L74-L88) · [固定 QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L28-L47)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test database_monitor --test watchers`。SQLite 套件报告 Watchers 25 项及 `db:monitor` 错误路径通过，驱动专用用例按各自环境执行。独立 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `query_watcher_attributes_connection_diagnostics_to_the_public_entry` 和显式执行的 `server_connections_emit_one_alert_for_duplicate_targets`。三库从实际 HTTP 请求核对版本 SQL 的文件、行号及条数。有服务端会话统计的两库另核对并发会话计数 SQL 的独立调用行，以及 Artisan 正常计数、重复目标只发出一次告警。修改文件的格式、两库与测试目标的严格 Clippy 及三语正文检查通过。MariaDB 和 SQL Server 归对应数据库矩阵。
+
 ## 邮件观察器的空地址和无 ID 回执 {#mail-addresses-and-receipts}
 
 2026-12-27 从 `cd5848d26` 接续。固定 Telescope 把邮件地址列表映射为电子邮件地址到名称的关联数组。Symfony 提供空地址列表时，诊断 JSON 为 `[]`。OpenRust 的 HTTP 邮件消费者复现 `replyTo` 被写成 `{}`。观察器现在对所有空地址字段输出 `[]`，有地址时保留电子邮件地址到名称的映射。 [固定 MailWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/MailWatcher.php#L27-L45) · [固定 Symfony 地址列表](https://github.com/symfony/mime/blob/v7.4.0/Email.php#L121-L218)
