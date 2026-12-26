@@ -284,6 +284,7 @@ impl<T: NestedInput> NestedInput for Vec<T> {
         }
     }
     fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+        paths.include_ordered_sequence();
         let keys = paths.sequence_keys(self.len());
         for (index, value) in self.iter().enumerate() {
             let key = keys

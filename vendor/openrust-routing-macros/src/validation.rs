@@ -522,9 +522,16 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut condition_fields = Vec::new();
     let mut confirmation_fields = Vec::new();
     let mut flattened = false;
-    let has_default = serde_attributes(&input.attrs)?
+    let container_serde = serde_attributes(&input.attrs)?;
+    let has_default = container_serde
         .iter()
         .any(|attr| attr.path().is_ident("default"));
+    let inspect_order = inspect_decode
+        && !container_serde.iter().any(|attr| {
+            ["from", "try_from", "transparent"]
+                .iter()
+                .any(|name| attr.path().is_ident(name))
+        });
     for field in &fields.named {
         let ident = field.ident.as_ref().expect("named struct field");
         let name = decoded_field_name(field, rename_all.as_ref())?;
@@ -842,9 +849,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 data.insert(#name.to_owned(), value);
             }
         };
+        let inspect_field_order = inspect_order && can_inspect;
         let collect = quote! {
             let field = &::openrust::validation::__private::FieldInput::<#ty>::NEW;
-            paths.under(#name, |paths| {
+            paths.under_input_field(#name, #inspect_field_order, |paths| {
                 if let Some(matcher) = (&&field).json_matcher() {
                     paths.include_current(matcher);
                 } else {

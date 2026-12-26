@@ -666,6 +666,12 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 实际 TCP 覆盖 JSON、表单、嵌套别名、成功字段大小写转换、错误字段导致的条件提示、父对象不生成虚假子错误、无序集合不使用替代值，以及普通解码成功路径。现有类型化验证、条件、旧输入和动态密码回归复验通过。
 - macOS ARM64 / Rust 1.95.0，默认及 Inertia／Sanctum 组合各 24 项通过，真实 Artisan 运行从三语文档提取的 3 个消费者。主二进制 GET／HEAD /up、JSON 404、SIGINT 退出 0。全仓格式、Rust 1.100.0 严格 Clippy、三语站点与三个锚点、12 项浏览器检查通过。回收临时文档和教程，保留可复用编译缓存以及 `target/tmp/lr02-partial-projection/` 下的验收证据。
 
+## 有序列表的部分解码 {#ordered-list-partial-decoding}
+
+2026-12-27 从 `827f4714f` 接续。固定 Laravel Rust 的列表验证沿提交索引递归检查已解码值和原始输入。真实 HTTP 基线在第二项数量无法解码时只返回该类型错误，遗漏第一项按已解码状态应触发的必填错误。OpenRust 复用原来的有界恢复过程，标准 `Vec` 的部分投影在成员数量一致时按原索引合并，失败字段仍用原提交值。集合自定义解码器和去重集合保留原输入的顺序与值。 [固定 Laravel Rust 的列表递归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/mod.rs#L2001-L2091)
+
+Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test typed_conditional_rules --test typed_nested_validation --test validation_json_projection --test typed_input_transforms --test validation_password_input`，23 项通过。真实 HTTP 验证 JSON 的相邻成员、稀疏表单原数字键、Serde 别名和转换、原始类型错误、去重或自定义重排时的错误隔离，以及合法输入进入处理器。既有类型化条件、确认字段、SQLite JSON 投影和密码旧输入保护同步复验。框架库、五个测试目标及路由宏库严格 Clippy、修改文件格式、三语正文与差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/validation-ordered-recovery-{baseline,focused,final}.log`。
+
 ## 自定义字段规则读取实际请求
 
 - 对照固定 Rust v0.1.3 `crates/http/src/validation/mod.rs` 的 `Field::request(rule)`。把当前请求的只读借用沿用已有验证上下文传入原生字段规则。独立验证没有请求时，按上游返回规则执行错误，保留规则名称。

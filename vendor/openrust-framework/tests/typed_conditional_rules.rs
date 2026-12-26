@@ -84,6 +84,160 @@ async fn store(Valid(batch): Valid<Batch>) -> String {
     batch.shipments.len().to_string()
 }
 
+#[openrust::input]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct ReviewLine {
+    #[serde(alias = "stage", deserialize_with = "decode_review_status")]
+    status: String,
+    quantity: u32,
+    #[validate(required_if(status, "approved"))]
+    rationale: Option<String>,
+}
+
+fn decode_review_status<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let text = <String as serde::Deserialize>::deserialize(input)?;
+    Ok(text.trim().to_ascii_lowercase())
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ReviewBatch {
+    lines: Vec<ReviewLine>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ReorderedReviewBatch {
+    #[serde(deserialize_with = "reverse_review_lines")]
+    lines: Vec<ReviewLine>,
+}
+
+fn reverse_review_lines<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Vec<ReviewLine>, D::Error> {
+    let mut lines = <Vec<ReviewLine> as serde::Deserialize>::deserialize(input)?;
+    lines.reverse();
+    Ok(lines)
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct SortedReviewBatch {
+    lines: std::collections::BTreeSet<ReviewLine>,
+}
+
+fn review_routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.post("/reviews", |Valid(batch): Valid<ReviewBatch>| async move {
+        batch.lines.len().to_string()
+    });
+    router.post(
+        "/reordered-reviews",
+        |Valid(batch): Valid<ReorderedReviewBatch>| async move { batch.lines.len().to_string() },
+    );
+    router.post(
+        "/sorted-reviews",
+        |Valid(batch): Valid<SortedReviewBatch>| async move { batch.lines.len().to_string() },
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn decoded_review_lines_keep_their_rules_when_a_neighbor_fails_decoding() {
+    let app =
+        TestApp::create(|builder| builder.with_route_files(Routing::default().api(review_routes)))
+            .unwrap();
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/api", listener.local_addr().unwrap());
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .no_proxy()
+        .build()
+        .unwrap();
+    let post = |route: &str, lines: Value| {
+        client
+            .post(format!("{base}/{route}"))
+            .header("accept", "application/json")
+            .json(&json!({ "lines": lines }))
+            .send()
+    };
+
+    let invalid = post(
+        "reviews",
+        json!([
+            { "stage": " APPROVED ", "quantity": 1 },
+            { "stage": "pending", "quantity": "wrong" },
+        ]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(invalid.status(), 422);
+    let errors = invalid.json::<Value>().await.unwrap();
+    assert!(errors["errors"]["lines.1.quantity"].is_array(), "{errors}");
+    assert!(errors["errors"]["lines.0.rationale"].is_array(), "{errors}");
+    assert!(
+        errors["errors"].get("lines.1.rationale").is_none(),
+        "{errors}"
+    );
+
+    let form = client
+        .post(format!("{base}/reviews"))
+        .header("accept", "application/json")
+        .form(&[
+            ("lines[7][stage]", "pending"),
+            ("lines[7][quantity]", "wrong"),
+            ("lines[3][stage]", " APPROVED "),
+            ("lines[3][quantity]", "1"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(form.status(), 422);
+    let errors = form.json::<Value>().await.unwrap();
+    assert!(errors["errors"]["lines.7.quantity"].is_array(), "{errors}");
+    assert!(errors["errors"]["lines.3.rationale"].is_array(), "{errors}");
+
+    for route in ["reordered-reviews", "sorted-reviews"] {
+        let response = post(
+            route,
+            json!([
+                { "stage": "pending", "quantity": 1 },
+                { "stage": " APPROVED ", "quantity": "wrong" },
+            ]),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), 422);
+        let errors = response.json::<Value>().await.unwrap();
+        assert!(
+            errors["errors"]["lines.1.quantity"].is_array(),
+            "{route}: {errors}"
+        );
+        assert!(
+            errors["errors"].get("lines.0.rationale").is_none(),
+            "{route}: {errors}"
+        );
+    }
+
+    let valid = post(
+        "reviews",
+        json!([
+            { "stage": " APPROVED ", "quantity": 1, "rationale": "reviewed" },
+            { "stage": "pending", "quantity": 2 },
+        ]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(valid.status(), 200);
+    assert_eq!(valid.text().await.unwrap(), "2");
+    server.abort();
+}
+
 #[tokio::test]
 async fn declared_conditions_check_aliased_siblings_on_real_http() {
     let mut app = TestApp::create(|builder| {

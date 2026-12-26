@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 类型化校验在标准 `Vec` 部分解码时按提交位置检查成功成员。真实 HTTP 核对 JSON、稀疏表单和自定义重排集合。 [有序列表部分解码](audits/00-02/lr-02-validation.md#ordered-list-partial-decoding)
+
 2026-12-27 原生 HTTP 的流式拒绝保留状态与最多 8 KiB 的正文。真实 TCP 验证读到总截止时间仍保留已有字节，模拟录制与返回错误使用相同的诊断。 [流式拒绝响应](audits/06-04/README.md#native-stream-rejection-diagnostic)
 
 2026-12-27 原生 HTTP 客户端关闭单次和总超时后，`Retry-After` 仍受退避时间约束。直接回环同时修复空写入请求的 411，并复验 GET、DELETE 的标头。 [重试预算](audits/06-04/README.md#native-retry-after-without-attempt-timeout) · [空正文长度](audits/06-04/README.md#native-empty-write-content-length)

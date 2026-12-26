@@ -1,4 +1,8 @@
-use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use serde_json::Value;
 
@@ -89,6 +93,7 @@ struct ProjectionMetadata {
     texts: BTreeMap<String, Value>,
     defaults: BTreeMap<String, Value>,
     json_fields: BTreeMap<Vec<String>, JsonConditionMatcher>,
+    ordered_sequences: BTreeSet<Vec<String>>,
 }
 
 impl ProjectionMetadata {
@@ -121,6 +126,8 @@ pub struct JsonProjectionPaths {
     set_items: BTreeMap<String, Value>,
     path: Vec<String>,
     fields: BTreeMap<Vec<String>, JsonConditionMatcher>,
+    ordered_sequences: BTreeSet<Vec<String>>,
+    opaque_order: bool,
 }
 
 impl JsonProjectionPaths {
@@ -181,6 +188,24 @@ impl JsonProjectionPaths {
         self.path.pop();
     }
 
+    pub fn under_input_field(
+        &mut self,
+        key: &str,
+        inspect_order: bool,
+        visit: impl FnOnce(&mut Self),
+    ) {
+        let opaque_order = self.opaque_order;
+        self.opaque_order |= !inspect_order;
+        self.under(key, visit);
+        self.opaque_order = opaque_order;
+    }
+
+    pub(super) fn include_ordered_sequence(&mut self) {
+        if !self.opaque_order {
+            self.ordered_sequences.insert(self.path.clone());
+        }
+    }
+
     pub fn include_current(&mut self, matcher: JsonConditionMatcher) {
         self.fields.insert(self.path.clone(), matcher);
     }
@@ -190,6 +215,7 @@ impl Data {
     #[doc(hidden)]
     pub fn with_json_projection(mut self, paths: JsonProjectionPaths) -> Self {
         self.projection.json_fields = paths.fields;
+        self.projection.ordered_sequences = paths.ordered_sequences;
         self
     }
 
@@ -373,11 +399,13 @@ impl Data {
             metadata: &mut ProjectionMetadata,
             failed: &[Vec<String>],
             json_fields: &BTreeMap<Vec<String>, JsonConditionMatcher>,
+            ordered_sequences: &BTreeSet<Vec<String>>,
         ) {
             if failed.iter().any(|failed| failed == path) {
                 return;
             }
             let has_failed_child = || failed.iter().any(|failed| failed.starts_with(path));
+            let can_merge_positions = || !has_failed_child() || ordered_sequences.contains(path);
             if json_fields.contains_key(path.as_slice()) {
                 if !has_failed_child() {
                     *raw = projected;
@@ -402,6 +430,9 @@ impl Data {
                         // 合并后会保留辅助输入，整体确认只比较 DTO 实际投影的字段。
                         if (value.is_array() || value.is_object())
                             && raw.contains_key(&format!("{key}_confirmation"))
+                            && !failed.iter().any(|failure| {
+                                failure.starts_with(path) && failure.get(path.len()) == Some(&key)
+                            })
                             && let Ok(field) = path
                                 .iter()
                                 .chain(std::iter::once(&key))
@@ -411,7 +442,15 @@ impl Data {
                         }
                         if let Some(submitted) = raw.get_mut(&key) {
                             path.push(key);
-                            merge(submitted, value, path, metadata, failed, json_fields);
+                            merge(
+                                submitted,
+                                value,
+                                path,
+                                metadata,
+                                failed,
+                                json_fields,
+                                ordered_sequences,
+                            );
                             path.pop();
                         } else if failed.is_empty()
                             && !value.is_null()
@@ -424,10 +463,9 @@ impl Data {
                         }
                     }
                 }
-                // 集合解码可能去重或改变顺序，不能按位置合并含有占位值的序列。
-                (_, _) if has_failed_child() => {}
                 (raw @ Value::Object(_), Value::Array(projected))
-                    if let Some(fields) = raw.as_object()
+                    if can_merge_positions()
+                        && let Some(fields) = raw.as_object()
                         && let Some(order) = super::form_value::list_indices(fields) =>
                 {
                     if order.len() == projected.len() {
@@ -439,21 +477,41 @@ impl Data {
                         for (position, value) in order.into_iter().zip(projected) {
                             let (key, submitted) = &mut fields[position];
                             path.push((*key).clone());
-                            merge(submitted, value, path, metadata, failed, json_fields);
+                            merge(
+                                submitted,
+                                value,
+                                path,
+                                metadata,
+                                failed,
+                                json_fields,
+                                ordered_sequences,
+                            );
                             path.pop();
                         }
-                    } else {
+                    } else if !has_failed_child() {
                         metadata.record_count(path, order.len());
                         *raw = Value::Array(projected);
                     }
                 }
-                (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
+                (Value::Array(raw), Value::Array(projected))
+                    if can_merge_positions() && raw.len() == projected.len() =>
+                {
                     for (index, (submitted, value)) in raw.iter_mut().zip(projected).enumerate() {
                         path.push(index.to_string());
-                        merge(submitted, value, path, metadata, failed, json_fields);
+                        merge(
+                            submitted,
+                            value,
+                            path,
+                            metadata,
+                            failed,
+                            json_fields,
+                            ordered_sequences,
+                        );
                         path.pop();
                     }
                 }
+                // 先保留失败分支，再按未改变下标的有序序列合并其他成员。
+                (_, _) if has_failed_child() => {}
                 (raw @ Value::Array(_), Value::Array(projected)) => {
                     if let Some(submitted) = raw.as_array() {
                         metadata.record_count(path, submitted.len());
@@ -479,6 +537,7 @@ impl Data {
         let mut updated = self.input.as_ref().clone();
         let mut metadata = ProjectionMetadata::default();
         let mut json_fields = projection.projection.json_fields;
+        let ordered_sequences = projection.projection.ordered_sequences;
         merge(
             &mut updated,
             Arc::unwrap_or_clone(projection.input),
@@ -486,6 +545,7 @@ impl Data {
             &mut metadata,
             failed,
             &json_fields,
+            &ordered_sequences,
         );
         self.replace_input(updated)?;
         json_fields.retain(|field, _| {
@@ -834,6 +894,7 @@ impl Data {
                 .filter_map(|(path, value)| Some((relative(path)?, value.clone())))
                 .collect(),
             json_fields,
+            ..ProjectionMetadata::default()
         };
         let shape = path::expand(
             &self.upload_shape,

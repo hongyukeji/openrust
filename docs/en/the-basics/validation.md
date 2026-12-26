@@ -136,6 +136,8 @@ Decoding errors and declared rule failures on other fields can appear in the sam
 
 When one field fails to decode, declared rules can still read successfully decoded fields, including their text transformations. In this example, submitting a malformed device ID with mode `live` returns errors for both the device ID and the missing signature.
 
+Rules on a `Vec` decoded by Serde's default sequence decoder can use successfully decoded fields at their submitted indexes even when another element fails. Collections with a custom decoder or with deduplication keep their raw values for this error handling.
+
 ```rust
 use serde::{Deserialize, Deserializer};
 
