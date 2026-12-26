@@ -274,7 +274,7 @@ Run `webhook-client:inspect` for one authorized scope. The summary shows the rec
 
 Use `--attempts` to page by processing generation. Pass the returned `next_after` to `--after` for the next page. The service methods `DatabaseWebhookStore::inspect_receipt` and `inspect_processing_attempts` provide the same information to authorized application code. Outputs omit the receipt body, URLs, headers, and exception details.
 
-### Inspect and replay exhausted receipts {#replay-exhausted}
+### Inspect and replay receipts {#replay-exhausted}
 
 Run `./artisan migrate` and upgrade all Webhook workers before enabling replay. `webhook-client:exhausted` lists receipt identifiers and metadata in a trusted scope, with a limit of 1–500. It selects acknowledged durable dispatches whose automatic requeue budgets and waiting windows have elapsed, and whose receipts have no active lease, scheduled deferral or terminal state.
 
@@ -300,6 +300,8 @@ pub fn register_replay_policy(
 ```
 
 A successful request records one new generation and makes its intent available to `webhook-client:recover`. That command and the worker check the application policy again. Earlier queued generations cannot claim the receipt. Replay keeps the original receipt ID, verification history and payload. Audit entries follow the receipt’s retention, and business side effects still require idempotency.
+
+For a terminal business failure recorded by a recovery worker, use `webhook-client:inspect` to review the receipt and `webhook-client:replay` to request another generation. This covers an explicit permanent failure and a business failure confirmed by the native queue after its last retry. Implement `ReplayPolicy::authorize_terminal` to allow this source explicitly. Dispatch and execution consult the same method, and the earlier failed attempt remains in the receipt history.
 
 If the last automatic redelivery is still awaiting confirmation, wait for its dispatch lease to expire and run `webhook-client:exhausted` again. Once replay is accepted, a late confirmation from the previous generation cannot cancel the new dispatch. Old and new messages may coexist in the queue. Use `webhook-client:inspect` to check the receipt’s generation and processing state before taking further action.
 

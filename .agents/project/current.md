@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Webhook 接收端支持应用单独授权重放业务终态失败。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的签名 HTTP、Artisan 和 Worker 回归通过，SQLite 的独立 Redis 补派也通过。仍按原发布矩阵跟踪跨主机与正式部署。[终态失败重放](audits/webhooks/manual-replay.md#terminal-processing-replay)
+
 2026-12-26 Webhook 接收端已接入按范围和期限保留凭据修订，并可在申请、补派和 Worker 消费时要求精确修订。Windows x64、Rust 1.99.0 的四项 Provider 开发回归和三语文档内容检查通过。[接收凭据开发记录](audits/webhooks/manual-replay.md#retained-credential-revisions)
 
 2026-12-26 SQL Server 原生池已修复 IPv6 字面地址装配。Windows x64、Rust 1.99.0 的实际套接字回归覆盖三种配置入口及断连传播。实例登录与 TLS 留在集中验收。[SQL Server IPv6 开发记录](audits/02-04/README.md#sqlsrv-ipv6)

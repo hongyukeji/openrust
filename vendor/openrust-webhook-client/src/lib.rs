@@ -26,6 +26,8 @@ pub mod replay;
 mod replay_migration;
 mod retention;
 mod routes;
+#[path = "../database/migrations/2026_12_26_000001_add_webhook_terminal_replay_source.rs"]
+mod terminal_replay_migration;
 pub use routes::{WebhookRouteOptions, WebhookRouter, WebhookRoutes};
 pub mod events;
 #[path = "../database/migrations/2026_11_25_000001_create_webhook_calls_table.rs"]
@@ -182,6 +184,7 @@ openrust::compiled_migration_assets!("webhook-client";
     "2026_11_25_000013_create_webhook_dispatch_intents_table.rs" => dispatch_intents_migration,
     "2026_11_25_000015_create_webhook_replays_table.rs" => replay_migration,
     "2026_11_25_000016_add_webhook_deferred_key.rs" => deferred_key_migration,
+    "2026_12_26_000001_add_webhook_terminal_replay_source.rs" => terminal_replay_migration,
 );
 
 impl WebhookClientServiceProvider {

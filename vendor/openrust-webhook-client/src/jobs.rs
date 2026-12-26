@@ -409,6 +409,22 @@ impl JobHandler for RegisteredJob {
                     {
                         return Ok(());
                     }
+                    if let QueueError::Execution { source } = error
+                        && matches!(
+                            source.downcast_ref::<Error>(),
+                            Some(Error::ProcessingFailed)
+                        )
+                        && let Some(attempt) =
+                            failed_attempt_key(context, payload).map_err(queue_error)?
+                    {
+                        let route = QueueRoute::from_job(context, payload)?
+                            .dispatch_encoding()
+                            .map_err(queue_error)?;
+                        database
+                            .confirm_processing_failure(&call, generation, &attempt, route)
+                            .await
+                            .map_err(queue_error)?;
+                    }
                 }
                 None if receipt.replay_generation != 0 => return Ok(()),
                 None => {}
@@ -508,14 +524,25 @@ impl RegisteredJob {
         };
         let failed = matches!(outcome, ProcessingOutcome::Failed);
         if failed && (permanent || context.fail_without_retry_requested()) {
+            let route = QueueRoute::from_job(context, payload)?;
+            let replay_route = if route.recover_deferred {
+                Some(route.dispatch_encoding().map_err(queue_error)?)
+            } else {
+                None
+            };
             store
-                .stop_processing(&call, &token)
+                .stop_processing(&call, &token, replay_route)
                 .await
                 .map_err(queue_error)?;
             context.fail_without_retry();
         } else {
+            let failed_attempt = if failed {
+                failed_attempt_key(context, payload).map_err(queue_error)?
+            } else {
+                None
+            };
             store
-                .finish_processing(&call, &token, outcome)
+                .finish_processing(&call, &token, outcome, failed_attempt)
                 .await
                 .map_err(queue_error)?;
         }
@@ -534,18 +561,7 @@ impl RegisteredJob {
         token: &str,
         (seconds, policy): (u32, DeferredProcessingPolicy),
     ) -> QueueResult<bool> {
-        let name = payload.name();
-        let recovery_job = name.strip_prefix(recovery::RECOVERY_JOB_PREFIX);
-        let job = recovery_job
-            .or_else(|| name.strip_prefix(JOB_PREFIX))
-            .ok_or(QueueError::InvalidPayload)?;
-        let route = QueueRoute {
-            connection: context.connection().to_owned(),
-            queue: context.queue().to_owned(),
-            job: job.to_owned(),
-            options: payload.options().clone(),
-            recover_deferred: recovery_job.is_some(),
-        };
+        let route = QueueRoute::from_job(context, payload)?;
         let route_snapshot = route.encode().map_err(queue_error)?;
         let key = self.handler.deferred_key(call);
         if route.recover_deferred {
@@ -595,6 +611,26 @@ impl RegisteredJob {
     }
 }
 
+fn failed_attempt_key(context: &JobContext<'_>, payload: &Payload) -> Result<Option<String>> {
+    if !payload.name().starts_with(recovery::RECOVERY_JOB_PREFIX) {
+        return Ok(None);
+    }
+    context
+        .job_id()
+        .map(|id| {
+            let identity = serde_json::to_string(&(
+                context.connection(),
+                context.queue(),
+                id,
+                payload.uuid(),
+                context.attempts(),
+            ))
+            .map_err(|_| Error::InvalidRecord)?;
+            Ok(crate::storage::scope_key(&identity))
+        })
+        .transpose()
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct QueueRoute {
@@ -607,6 +643,21 @@ struct QueueRoute {
 }
 
 impl QueueRoute {
+    fn from_job(context: &JobContext<'_>, payload: &Payload) -> QueueResult<Self> {
+        let name = payload.name();
+        let recovery_job = name.strip_prefix(recovery::RECOVERY_JOB_PREFIX);
+        let job = recovery_job
+            .or_else(|| name.strip_prefix(JOB_PREFIX))
+            .ok_or(QueueError::InvalidPayload)?;
+        Ok(Self {
+            connection: context.connection().to_owned(),
+            queue: context.queue().to_owned(),
+            job: job.to_owned(),
+            options: payload.options().clone(),
+            recover_deferred: recovery_job.is_some(),
+        })
+    }
+
     fn encode(&self) -> Result<String> {
         let value = serde_json::to_string(self).map_err(|_| Error::InvalidRecord)?;
         if value.len() > 16 * 1024 {

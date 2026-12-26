@@ -6,6 +6,12 @@
 
 Windows x64、Rust 1.99.0 经守卫运行 `cargo test --locked --offline -p openrust-webhook-client --test provider`，4 项通过。接收包消费者重建应用后读取旧修订，覆盖有效期边界、作用域及已删除配置隔离、缺失密钥、重复修订和凭据脱敏。三语文档内容检查通过。独立接收和三库发布组合继续按原门禁跟踪。
 
+## 业务终态失败重放 {#terminal-processing-replay}
+
+2026-12-26。恢复 Worker 在业务明确永久失败或原生队列确认最后一次业务错误后，在接收记录同库保留原派发路由。终态确认核对队列记录、尝试次数与当前处理代次，迟到的失败回调无法终止新尝试。申请、补派与 Worker 使用独立的 `ReplayPolicy::authorize_terminal`。获准操作创建一个有期限的重放代次，原失败尝试及正文保留，活动重放期间拒绝回滚迁移。此路径沿用 [Webhook 方案](../../plans/webhooks.md)的 WD-06 及恢复队列。
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test webhook_protocol routes::terminal_replay -- --test-threads=1 --nocapture`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 三项通过。每库用真实 HTTP 写入签名接收，独立 Artisan 和 Worker 覆盖永久失败、原生重试耗尽、旧策略拒绝、另行授权、凭据修订、禁止活动期间回滚、重复申请、原正文与处理代次。Windows 夹具以 UTF-8 输出后重跑两套数据库。另设 `WEBHOOK_ROUTES_SUITE=recovery` 执行 `routes::sqlite -- --exact`，独立 Redis 补派与凭据轮换、撤销、到期、跨范围及缺失凭据场景通过。跨主机及正式发布矩阵继续开放。
+
 ## 2026-12-19 自动补派确认迟到与人工重放
 
 从 `762151ba3` 接续，Windows x64。固定 [Spatie 接收处理器](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/WebhookProcessor.php) 负责存储、派发和派发异常。本仓的补派租约与重放代次按[接收可靠性](../../plans/webhooks.md#62-接收可靠性)和 WH-V13、WH-V23 复核。检查 `schedule_replay` 的事务条件、`claim_dispatch` 的代次限制、`finish_dispatch` 的令牌匹配与 `handle_leased` 的实际领取。沿用现有实现。

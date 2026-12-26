@@ -92,6 +92,7 @@ impl DatabaseWebhookStore {
                         assignment("processing_next_at", Value::Null),
                         assignment("processing_deferred_route", Value::Null),
                         assignment("processing_deferred_key", Value::Null),
+                        assignment("last_failed_attempt", Value::Null),
                         assignment("processing_token", Value::from(token.clone())),
                         assignment(
                             "processing_until",
@@ -180,6 +181,7 @@ impl DatabaseWebhookStore {
         call: &WebhookCall,
         token: &str,
         outcome: ProcessingOutcome,
+        failed_attempt: Option<String>,
     ) -> Result<()> {
         let clock = self.clock();
         let processed_at = match outcome {
@@ -205,11 +207,16 @@ impl DatabaseWebhookStore {
                 assignment("processing_until", Value::Null),
                 assignment("processed_at", processed_at),
                 assignment("exception", exception),
+                assignment(
+                    "last_failed_attempt",
+                    failed_attempt.map_or(Value::Null, Into::into),
+                ),
                 assignment("updated_at", update_time(clock)),
             ]
             .into_iter()
             .collect(),
             attempt_outcome,
+            None,
         )
         .await
     }
@@ -381,9 +388,54 @@ impl DatabaseWebhookStore {
         settle_transaction(transaction, result).await
     }
 
-    pub(crate) async fn stop_processing(&self, call: &WebhookCall, token: &str) -> Result<()> {
-        self.finish_owned(call, token, stopped_assignments(self.clock()), "stopped")
-            .await
+    pub(crate) async fn stop_processing(
+        &self,
+        call: &WebhookCall,
+        token: &str,
+        replay_route: Option<String>,
+    ) -> Result<()> {
+        self.finish_owned(
+            call,
+            token,
+            stopped_assignments(self.clock()),
+            "stopped",
+            replay_route,
+        )
+        .await
+    }
+
+    pub(crate) async fn confirm_processing_failure(
+        &self,
+        call: &WebhookCall,
+        replay_generation: u32,
+        attempt: &str,
+        route: String,
+    ) -> Result<()> {
+        let clock = self.clock();
+        let mut transaction = self.connection.begin_transaction().await?;
+        let result = async {
+            let changed = self
+                .processing_row(transaction.table("webhook_calls"), call)?
+                .r#where("replay_generation", "=", i64::from(replay_generation))
+                .where_exact_text("last_failed_attempt", attempt)
+                .where_null("processing_token")
+                .where_null("processing_until")
+                .where_null("processing_next_at")
+                .where_nested(|query| {
+                    query
+                        .where_null("processing_deadline")
+                        .or_where_raw(&format!("processing_deadline > {clock}"), vec![])
+                })
+                .update_with(stopped_assignments(clock))
+                .await?;
+            if changed == 1 {
+                self.retain_terminal_dispatch(&mut transaction, call.id(), route)
+                    .await?;
+            }
+            Ok(())
+        }
+        .await;
+        settle_transaction(transaction, result).await
     }
 
     async fn finish_owned(
@@ -392,6 +444,7 @@ impl DatabaseWebhookStore {
         token: &str,
         changes: BTreeMap<String, UpdateValue<'static, 'static>>,
         outcome: &'static str,
+        replay_route: Option<String>,
     ) -> Result<()> {
         let mut transaction = self.connection.begin_transaction().await?;
         let result = async {
@@ -402,7 +455,12 @@ impl DatabaseWebhookStore {
             if changed != 1 {
                 return Err(Error::ProcessingLeaseLost);
             }
-            attempts::finish(&mut transaction, call.id(), token, outcome, self.clock()).await
+            attempts::finish(&mut transaction, call.id(), token, outcome, self.clock()).await?;
+            if let Some(route) = replay_route {
+                self.retain_terminal_dispatch(&mut transaction, call.id(), route)
+                    .await?;
+            }
+            Ok(())
         }
         .await;
         settle_transaction(transaction, result).await
@@ -440,6 +498,7 @@ pub(super) fn stopped_assignments(clock: &str) -> BTreeMap<String, UpdateValue<'
         assignment("processing_next_at", Value::Null),
         assignment("processing_deferred_route", Value::Null),
         assignment("processing_deferred_key", Value::Null),
+        assignment("last_failed_attempt", Value::Null),
         assignment("processing_stopped_at", Expression::new(clock)),
         assignment("updated_at", update_time(clock)),
         assignment(

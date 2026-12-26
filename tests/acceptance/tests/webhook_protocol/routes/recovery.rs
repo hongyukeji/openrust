@@ -40,6 +40,20 @@ impl Deref for Recovery<'_> {
     }
 }
 impl Host {
+    pub(super) fn terminal_replay(&mut self) {
+        let connection = "foreign-database";
+        self.app.vars.push((FIXTURE, connection.into()));
+        let recovery = Recovery {
+            host: self,
+            connection,
+            redis: None,
+            prefix: String::new(),
+        };
+        recovery.replay_terminal_failure(b"terminal-replay", 1);
+        recovery.replay_terminal_failure(b"terminal-retryable", 2);
+        self.app.vars.pop();
+    }
+
     pub(super) fn recovery(&mut self, use_redis: bool) {
         let count = self.app.vars.len();
         let connection = if use_redis {
@@ -87,6 +101,74 @@ impl Host {
     }
 }
 impl Recovery<'_> {
+    fn replay_terminal_failure(&self, body: &[u8], attempts: usize) {
+        let id = self.accept(PROCESS, body);
+        self.dispatch_one();
+        for _ in 1..attempts {
+            self.app.run(&mut self.independent(), &self.worker(), true);
+            assert_eq!(self.intent(&id, "COUNT(terminal_generation)"), "0");
+            assert_eq!(self.call(&id, "COUNT(processing_stopped_at)"), "0");
+            self.write("UPDATE jobs SET available_at=0 WHERE queue='webhook-recovery'");
+        }
+        self.app.run(&mut self.independent(), &self.worker(), true);
+        self.no_dispatch();
+        assert_eq!(
+            self.intent(&id, "terminal_generation"),
+            attempts.to_string()
+        );
+        assert_eq!(self.call(&id, "COUNT(processing_stopped_at)"), "1");
+        assert_eq!(self.app.json(EXHAUSTED), json!([]));
+        self.reject(self.app.cmd().env(ALLOW, "1"), &replay(&id), 20);
+        assert_eq!(self.sql(&format!("{REPLAYS} WHERE call_id='{id}'")), "0");
+
+        let authorized = || {
+            let mut cmd = self.rotated("retained");
+            cmd.env("FIXTURE_TERMINAL_REPLAY_ALLOW", "1");
+            cmd
+        };
+        assert!(
+            self.app
+                .run(&mut authorized(), &replay(&id), true)
+                .contains("重放代次 1")
+        );
+        assert_eq!(self.call(&id, "COUNT(processing_stopped_at)"), "0");
+        assert_eq!(
+            self.sql(&format!("SELECT CASE WHEN terminal_source THEN 1 ELSE 0 END FROM webhook_replays WHERE call_id='{id}'")),
+            "1"
+        );
+        self.blocked(
+            "2026_12_26_000001_add_webhook_terminal_replay_source.rs",
+            "Webhook 仍有业务终态失败的重放待处理",
+        );
+        self.reject(&mut authorized(), &replay(&id), 20);
+        self.reject(&mut self.rotated("retained"), SWEEP, 20);
+        self.pending(0);
+        self.ready(&id);
+        assert!(
+            self.app
+                .run(&mut authorized(), SWEEP, true)
+                .contains("已派发 1 条")
+        );
+        self.pending(1);
+        let output = self.path(&format!("terminal-replay-worker-{attempts}.json"));
+        self.app.run(
+            authorized()
+                .env("FIXTURE_TERMINAL_READY", "1")
+                .env(OUTPUT, &output),
+            &self.worker(),
+            true,
+        );
+        assert_eq!(read(&output)["body"], json!(body));
+        assert_eq!(self.call(&id, "COUNT(processed_at)"), "1");
+        assert_eq!(
+            self.call(&id, "processing_generation"),
+            (attempts + 1).to_string()
+        );
+        self.no_dispatch();
+        assert_eq!(self.intent(&id, "COUNT(*)"), "0");
+        self.reject(&mut authorized(), &replay(&id), 20);
+    }
+
     fn pending(&self, n: usize) {
         let result = if let Some(service) = &self.redis {
             service.cli(

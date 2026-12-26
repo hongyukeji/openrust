@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     Error, Result,
-    replay::{ExhaustedReceipt, ReplayRequest},
+    replay::{ExhaustedReceipt, ReplayRequest, ReplaySource},
 };
 use openrust::database::{
     Row, Value,
@@ -34,22 +34,34 @@ impl DatabaseWebhookStore {
             .collect()
     }
 
-    pub(crate) async fn exhausted_receipt(&self, id: &str) -> Result<Option<ExhaustedReceipt>> {
+    pub(crate) async fn replay_receipt(
+        &self,
+        id: &str,
+    ) -> Result<Option<(ExhaustedReceipt, ReplaySource)>> {
         if id.len() != 36 {
             return Ok(None);
         }
-        self.exhausted(self.connection.table("webhook_calls"))?
-            .use_write_pdo()
-            .select(FIELDS)
-            .r#where("id", "=", id)
-            .first_row()
-            .await?
-            .as_ref()
-            .map(decode)
-            .transpose()
+        for source in [ReplaySource::Exhausted, ReplaySource::Terminal] {
+            if let Some(row) = self
+                .eligible(self.connection.table("webhook_calls"), source)?
+                .use_write_pdo()
+                .select(FIELDS)
+                .r#where("id", "=", id)
+                .first_row()
+                .await?
+            {
+                return Ok(Some((decode(&row)?, source)));
+            }
+        }
+        Ok(None)
     }
 
-    pub(crate) async fn schedule_replay(&self, request: &ReplayRequest, ttl: u32) -> Result<()> {
+    pub(crate) async fn schedule_replay(
+        &self,
+        request: &ReplayRequest,
+        source: ReplaySource,
+        ttl: u32,
+    ) -> Result<()> {
         let id = request.receipt.id.as_str();
         let clock = self.clock();
         let scope = scope_key(&self.scope);
@@ -71,7 +83,7 @@ impl DatabaseWebhookStore {
                 .cloned()
                 .ok_or(Error::InvalidRecord)?;
             let claimed = self
-                .exhausted(transaction.table("webhook_calls"))?
+                .eligible(transaction.table("webhook_calls"), source)?
                 .r#where("id", "=", id)
                 .r#where(
                     "replay_generation",
@@ -87,6 +99,7 @@ impl DatabaseWebhookStore {
                         assignment("processing_deadline", expires_at.clone()),
                         assignment("processing_token", Value::Null),
                         assignment("processing_until", Value::Null),
+                        assignment("processing_stopped_at", Value::Null),
                         assignment("updated_at", update_time(clock)),
                     ]
                     .into_iter()
@@ -96,8 +109,13 @@ impl DatabaseWebhookStore {
             if claimed != 1 {
                 return Err(Error::ReplayUnavailable);
             }
-            let opened = self
-                .exhausted_intents(transaction.table(INTENTS))
+            let intent = match source {
+                ReplaySource::Exhausted => self.exhausted_intents(transaction.table(INTENTS)),
+                ReplaySource::Terminal => transaction
+                    .table(INTENTS)
+                    .where_not_null("terminal_generation"),
+            };
+            let opened = intent
                 .r#where("call_id", "=", id)
                 .r#where("scope_key", "=", scope.as_str())
                 .update_with(
@@ -105,6 +123,7 @@ impl DatabaseWebhookStore {
                         assignment("available_at", Expression::new(clock)),
                         assignment("enqueued_at", Value::Null),
                         assignment("claim_token", Value::Null),
+                        assignment("terminal_generation", Value::Null),
                     ]
                     .into_iter()
                     .collect(),
@@ -123,6 +142,10 @@ impl DatabaseWebhookStore {
                     ("reason".into(), request.reason.as_str().into()),
                     ("created_at".into(), created_at),
                     ("expires_at".into(), expires_at),
+                    (
+                        "terminal_source".into(),
+                        Value::Bool(source == ReplaySource::Terminal),
+                    ),
                 ]
                 .into_iter()
                 .collect()])
@@ -137,7 +160,7 @@ impl DatabaseWebhookStore {
         &self,
         id: &str,
         generation: u32,
-    ) -> Result<Option<(ReplayRequest, u64)>> {
+    ) -> Result<Option<(ReplayRequest, u64, ReplaySource)>> {
         let Some(mut receipt) = self
             .row(id, &FIELDS)
             .await?
@@ -155,7 +178,7 @@ impl DatabaseWebhookStore {
             .connection
             .table(REPLAYS)
             .use_write_pdo()
-            .select(["actor", "reason", "expires_at"])
+            .select(["actor", "reason", "expires_at", "terminal_source"])
             .r#where("call_id", "=", id)
             .r#where("generation", "=", i64::from(generation))
             .where_raw(&format!("expires_at > {}", self.clock()), vec![])
@@ -169,6 +192,15 @@ impl DatabaseWebhookStore {
                 Some(Value::Unsigned(value)) => *value,
                 _ => return Err(Error::InvalidRecord),
             };
+            let source = match row.get("terminal_source") {
+                Some(Value::Bool(false) | Value::Integer(0) | Value::Unsigned(0)) => {
+                    ReplaySource::Exhausted
+                }
+                Some(Value::Bool(true) | Value::Integer(1) | Value::Unsigned(1)) => {
+                    ReplaySource::Terminal
+                }
+                _ => return Err(Error::InvalidRecord),
+            };
             Ok((
                 ReplayRequest {
                     receipt,
@@ -177,9 +209,36 @@ impl DatabaseWebhookStore {
                     reason: text(&row, "reason")?.into(),
                 },
                 expires_at,
+                source,
             ))
         })
         .transpose()
+    }
+
+    fn eligible<'a>(&self, builder: Builder<'a>, source: ReplaySource) -> Result<Builder<'a>> {
+        if source == ReplaySource::Exhausted {
+            return self.exhausted(builder);
+        }
+        let scope = scope_key(&self.scope);
+        let mut intent = self
+            .connection
+            .table(INTENTS)
+            .select(["call_id"])
+            .where_column("webhook_dispatch_intents.call_id", "=", "webhook_calls.id")
+            .where_column(
+                "webhook_dispatch_intents.terminal_generation",
+                "=",
+                "webhook_calls.processing_generation",
+            )
+            .r#where("scope_key", "=", scope.as_str());
+        Ok(builder
+            .r#where("scope_key", "=", scope)
+            .where_exact_text("scope", &self.scope)
+            .where_null("processed_at")
+            .where_null("processing_until")
+            .where_null("processing_next_at")
+            .where_not_null("processing_stopped_at")
+            .where_exists(&mut intent)?)
     }
 
     fn exhausted<'a>(&self, builder: Builder<'a>) -> Result<Builder<'a>> {

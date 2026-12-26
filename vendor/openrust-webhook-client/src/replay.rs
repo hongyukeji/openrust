@@ -41,6 +41,20 @@ pub trait ReplayPolicy: Send + Sync {
         &'a self,
         request: &'a ReplayRequest,
     ) -> HttpFuture<'a, Result<Option<ReplayLimits>>>;
+
+    /// 应用可另外明确授权重放业务终态失败的接收记录。
+    fn authorize_terminal<'a>(
+        &'a self,
+        _request: &'a ReplayRequest,
+    ) -> HttpFuture<'a, Result<Option<ReplayLimits>>> {
+        Box::pin(async { Ok(None) })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReplaySource {
+    Exhausted,
+    Terminal,
 }
 
 struct Policy(Arc<dyn ReplayPolicy>);
@@ -50,17 +64,18 @@ pub fn register_policy(container: &Container, policy: Arc<dyn ReplayPolicy>) -> 
     Ok(())
 }
 
-async fn check(request: &ReplayRequest) -> Result<ReplayLimits> {
+async fn check(request: &ReplayRequest, source: ReplaySource) -> Result<ReplayLimits> {
     let app = App::get_facade_root()?;
     let policy = app
         .container()
         .get::<Policy>(POLICY)
         .map_err(|_| Error::ReplayDenied)?;
-    let limits = policy
-        .0
-        .authorize(request)
-        .await?
-        .ok_or(Error::ReplayDenied)?;
+    let limits = match source {
+        ReplaySource::Exhausted => policy.0.authorize(request),
+        ReplaySource::Terminal => policy.0.authorize_terminal(request),
+    }
+    .await?
+    .ok_or(Error::ReplayDenied)?;
     if !(1..=10).contains(&limits.max_generations)
         || !(60..=86_400).contains(&limits.lifetime_seconds)
         || request.generation > limits.max_generations
@@ -103,8 +118,8 @@ pub async fn request(
             return Err(Error::InvalidConfig("replay.actor/reason"));
         }
     }
-    let receipt = store
-        .exhausted_receipt(id)
+    let (receipt, source) = store
+        .replay_receipt(id)
         .await?
         .ok_or(Error::ReplayUnavailable)?;
     let generation = receipt.replay_generation + 1;
@@ -114,11 +129,11 @@ pub async fn request(
         actor: actor.into(),
         reason: reason.into(),
     };
-    let limits = check(&request).await?;
+    let limits = check(&request, source).await?;
     // 复用正文读取及附件摘要校验，历史记录仍须具备完整的有效载荷。
     store.find(id).await?.ok_or(Error::ReplayUnavailable)?;
     store
-        .schedule_replay(&request, limits.lifetime_seconds)
+        .schedule_replay(&request, source, limits.lifetime_seconds)
         .await?;
     Ok(generation)
 }
@@ -131,11 +146,11 @@ pub(crate) async fn authorize_generation(
     if generation == 0 {
         return Ok(None);
     }
-    let (request, expires_at) = store
+    let (request, expires_at, source) = store
         .active_replay(id, generation)
         .await?
         .ok_or(Error::ReplayDenied)?;
-    check(&request).await?;
+    check(&request, source).await?;
     SystemTime::UNIX_EPOCH
         .checked_add(Duration::from_secs(expires_at))
         .ok_or(Error::InvalidRecord)

@@ -524,6 +524,12 @@ impl openrust_webhook_client::jobs::ProcessWebhookJob for FixtureJob {
                 b"deferred-exhaust" | b"deferred-expire" => {
                     return Ok(WebhookProcessingOutcome::Deferred { delay_seconds: 2 });
                 }
+                b"terminal-replay" if std::env::var_os("FIXTURE_TERMINAL_READY").is_none() => {
+                    return Ok(WebhookProcessingOutcome::PermanentFailure);
+                }
+                b"terminal-retryable" if std::env::var_os("FIXTURE_TERMINAL_READY").is_none() => {
+                    return Ok(WebhookProcessingOutcome::RetryableFailure);
+                }
                 b"deferred-permanent" => return Ok(WebhookProcessingOutcome::PermanentFailure),
                 b"deferred-retryable" => return Ok(WebhookProcessingOutcome::RetryableFailure),
                 _ => {}
@@ -829,6 +835,20 @@ impl openrust_webhook_client::replay::ReplayPolicy for FixtureReplayPolicy {
                     lifetime_seconds: 120,
                 }))
         })
+    }
+
+    fn authorize_terminal<'a>(
+        &'a self,
+        request: &'a openrust_webhook_client::replay::ReplayRequest,
+    ) -> HttpFuture<
+        'a,
+        openrust_webhook_client::Result<Option<openrust_webhook_client::replay::ReplayLimits>>,
+    > {
+        if std::env::var_os("FIXTURE_TERMINAL_REPLAY_ALLOW").is_some() {
+            self.authorize(request)
+        } else {
+            Box::pin(async { Ok(None) })
+        }
     }
 }
 

@@ -106,6 +106,55 @@ impl DatabaseWebhookStore {
         Ok(())
     }
 
+    pub(super) async fn retain_terminal_dispatch(
+        &self,
+        transaction: &mut Transaction,
+        id: &str,
+        route: String,
+    ) -> Result<()> {
+        let scope = scope_key(&self.scope);
+        let receipt = transaction
+            .table("webhook_calls")
+            .r#where("id", "=", id)
+            .r#where("scope_key", "=", scope.as_str())
+            .where_exact_text("scope", &self.scope)
+            .select(["processing_generation", "processing_stopped_at"])
+            .first_row()
+            .await?
+            .ok_or(Error::InvalidRecord)?;
+        let generation = required_number(&receipt, "processing_generation")?;
+        let stopped = required_number(&receipt, "processing_stopped_at")?;
+        transaction
+            .table(TABLE)
+            .upsert(
+                &[[
+                    ("call_id".into(), id.into()),
+                    ("scope_key".into(), scope.into()),
+                    ("route".into(), route.into()),
+                    ("available_at".into(), stopped.into()),
+                    ("claim_token".into(), Value::Null),
+                    ("enqueued_at".into(), Value::Null),
+                    ("processing_retry_after".into(), Value::Null),
+                    ("processing_requeues_left".into(), 0.into()),
+                    ("terminal_generation".into(), generation.into()),
+                ]
+                .into_iter()
+                .collect()],
+                &["call_id"],
+                Some(&[
+                    "route",
+                    "available_at",
+                    "claim_token",
+                    "enqueued_at",
+                    "processing_retry_after",
+                    "processing_requeues_left",
+                    "terminal_generation",
+                ]),
+            )
+            .await?;
+        Ok(())
+    }
+
     pub(crate) async fn expire_deferred_dispatches(&self, limit: u32) -> Result<()> {
         let mut expired = self.expired_deferred(self.dispatch_receipt());
         let ids = self
@@ -282,6 +331,7 @@ impl DatabaseWebhookStore {
         });
         let ids = self
             .dispatch_intents()
+            .where_null("terminal_generation")
             .where_exists(&mut settled)?
             .use_write_pdo()
             .order_by_column("call_id", "asc")
@@ -291,6 +341,7 @@ impl DatabaseWebhookStore {
         if !ids.is_empty() {
             self.dispatch_intents()
                 .where_in("call_id", ids)
+                .where_null("terminal_generation")
                 .where_exists(&mut settled)?
                 .delete()
                 .await?;

@@ -274,7 +274,7 @@ Worker 遭強制停止後，如果資料庫佇列工作用完嘗試次數，後�
 
 使用 `--attempts` 依處理代次分頁，將回傳的 `next_after` 傳給 `--after` 以讀取下一頁。應用程式完成授權後，可呼叫 `DatabaseWebhookStore::inspect_receipt` 和 `inspect_processing_attempts`。輸出省略接收本文、URL、請求標頭和例外詳細資料。
 
-### 查詢並重放已耗盡的接收記錄 {#replay-exhausted}
+### 查詢並重放接收記錄 {#replay-exhausted}
 
 先執行 `./artisan migrate`，並升級所有 Webhook Worker，再啟用重放。`webhook-client:exhausted` 按可信範圍列出接收識別資料和中繼資料，每次限 1–500 筆。記錄須已確認入列、自動補派預算耗盡且等待期限已過，同時沒有活躍租約、已排定的延期或終態。
 
@@ -300,6 +300,8 @@ pub fn register_replay_policy(
 ```
 
 申請成功後會登記一個新代次，交由 `webhook-client:recover` 派發。復原指令和 Worker 都會重新核對應用策略。舊代次的佇列任務無法領取此記錄。重放沿用原接收 ID、驗簽歷程與原始酬載。稽核資料隨接收記錄保留，業務副作用仍須由消費端確保冪等。
+
+復原 Worker 記錄業務終態失敗後，可用 `webhook-client:inspect` 檢查接收記錄，再用 `webhook-client:replay` 申請新代次。適用於業務明確回傳永久失敗，或原生佇列確認最後一次重試仍有業務錯誤。應用程式須實作 `ReplayPolicy::authorize_terminal` 明確授權此類來源。派發和執行也會呼叫該方法，早先的失敗嘗試保留在接收歷程中。
 
 如果最後一次自動補派仍在等待確認，請等派發租約到期後再次執行 `webhook-client:exhausted`。重放申請獲准後，舊代次遲到的確認無法取消新代次的派發。新舊訊息可能同時留在佇列中，繼續操作前請用 `webhook-client:inspect` 核對接收記錄的代次和處理狀態。
 

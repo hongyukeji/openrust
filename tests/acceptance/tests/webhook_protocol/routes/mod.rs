@@ -167,6 +167,25 @@ fn mysql() {
 fn postgres() {
     db::isolated_with_timeout("routes::postgres", "postgres", 3600, || exercise("pgsql"))
 }
+
+#[test]
+fn terminal_replay_sqlite() {
+    Host::new("sqlite").terminal_replay();
+}
+
+#[test]
+fn terminal_replay_mysql() {
+    db::isolated("routes::terminal_replay_mysql", "mysql", || {
+        Host::new("mysql").terminal_replay()
+    });
+}
+
+#[test]
+fn terminal_replay_postgres() {
+    db::isolated("routes::terminal_replay_postgres", "postgres", || {
+        Host::new("pgsql").terminal_replay()
+    });
+}
 mod identity;
 fn valid_id(id: &str) {
     assert_eq!(id.len(), 36);
