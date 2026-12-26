@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 的 `TELESCOPE_RESPONSE_SIZE_LIMIT` 支持有限非负小数。三库回归覆盖实际启动、HTTP 完整正文与诊断仓储的字符边界。 [响应上限回归](audits/telescope/README.md#request-response-limit-environment)
+
 2026-12-27 Pulse 按固定 Livewire 语义归因数字和布尔页面路径，跳过结构路径。三库通过真实 HTTP、用户计数及慢请求仓储回归。[Livewire 路径类型回归](audits/pulse/README.md#livewire-memo-path-values)
 
 2026-12-27 LR-01 启动回调及立即注册的 Provider 发生 panic 时返回对应启动错误，原因保留源码位置。实际 TCP 复验启动失败响应和诊断隔离。[启动钩子诊断回归](audits/00-02/lr-01-macos-skeleton.md#startup-hook-panic-diagnostics)

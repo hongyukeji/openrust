@@ -32,7 +32,7 @@ Watchers cover requests, queries, exceptions, logs, jobs, batches, cache, HTTP c
 
 Request records show the client IP resolved by the framework’s trusted proxy configuration and any loaded session data. Apply `hide_request_parameters` to sensitive session keys as well as request inputs. Request duration is recorded in whole milliseconds. PHP allocator peak memory has no native request-level reading.
 
-To exclude requests, set `ignore_http_methods` to exact method names, which are matched case-insensitively, or set `ignore_status_codes` to response codes. The `size_limit` option compares the whole number of 1,000-character units in buffered text or JSON. A limit of `1` keeps up to 1,999 characters.
+To exclude requests, set `ignore_http_methods` to exact method names, which are matched case-insensitively, or set `ignore_status_codes` to response codes. Set `TELESCOPE_RESPONSE_SIZE_LIMIT` to a finite non-negative number, such as `1.5`, to configure the inbound Request Watcher's `size_limit`. The default is `64`. The watcher compares the whole number of 1,000-character units in buffered text or JSON with the limit. A limit of `1.5` keeps up to 1,999 characters.
 
 For rendered Blade responses, the request record includes the resolved template path and its explicit bindings, including values set by composers. View objects contribute their read-only projection. To mask a sensitive binding, use a response parameter path such as `data.token`.
 

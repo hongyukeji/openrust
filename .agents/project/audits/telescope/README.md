@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 入站响应上限的环境配置 {#request-response-limit-environment}
+
+2026-12-27 从 `a15251284` 接续。固定 Telescope 配置将 `TELESCOPE_RESPONSE_SIZE_LIMIT` 传给入站 RequestWatcher，缓冲响应仍按每千字符整除后与上限比较。OpenRust 已支持程序化配置小数，但从环境传入 `1.5` 会在应用创建时触发 `ConfigurationFailed`。配置加载现接受有限非负数，保留默认值 `64`、整数类型及无效值的诊断。环境变量只设置入站观察器，出站 ClientRequestWatcher 继续使用自己的配置。 [固定 Telescope 配置](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/config/telescope.php#L183-L188) · [固定 RequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/RequestWatcher.php#L205-L215)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-telescope --test provider`，SQLite 通过 41 项。`request_watcher_reads_fractional_response_limit_from_application_environment` 在独立 MySQL 8.4.13 和 PostgreSQL 18.7 也通过。两条实际 HTTP 路由均完整返回原正文，仓储保留 1,999 个字符的诊断正文并清除 2,000 个字符的诊断正文。配置回归另外核对默认值、整数、科学计数法、负值与无效值。Telescope 库和 Provider 测试目标的严格 Clippy、修改文件的格式及三语正文检查通过。Cargo 依赖图核对默认关闭、单独启用及与 Pulse 组合启用。
+
 ## 集合关联批次的 SQL 调用位置 {#collection-relationship-batch-callers}
 
 2026-12-27 从 `26a5c9729` 的源码接续。固定 Laravel Rust 的模型列表从公开加载入口将位置交给异步关系加载器。OpenRust 的 `Collection::related_models` 和 `Collection::morph_models` 由内部加载方法报告位置，两个入口在 SQLite HTTP 回归的查询条目中均复现 `file` 为空。现在由集合入口捕获调用位置并传入现有查询作用域。实际加载和缓存仍由原关系方法负责。 [固定 Laravel Rust 关系加载](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/relation.rs#L1106-L1125) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php)

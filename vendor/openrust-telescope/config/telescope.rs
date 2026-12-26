@@ -62,12 +62,22 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     let size = env
         .get_utf8("TELESCOPE_RESPONSE_SIZE_LIMIT")?
         .unwrap_or("64")
+        .trim();
+    let size = size
         .parse::<u64>()
-        .map_err(|_| ConfigError::InvalidType {
+        .ok()
+        .map(Value::from)
+        .or_else(|| {
+            size.parse::<f64>()
+                .ok()
+                .filter(|size| size.is_finite() && size.is_sign_positive())
+                .map(Value::from)
+        })
+        .ok_or_else(|| ConfigError::InvalidType {
             key: "TELESCOPE_RESPONSE_SIZE_LIMIT".into(),
-            expected: "an unsigned integer",
+            expected: "a finite non-negative number",
         })?;
-    watchers["RequestWatcher"]["size_limit"] = size.into();
+    watchers["RequestWatcher"]["size_limit"] = size;
     watchers["RequestWatcher"]["ignore_http_methods"] = serde_json::json!([]);
     watchers["RequestWatcher"]["ignore_status_codes"] = serde_json::json!([]);
     let delay = env

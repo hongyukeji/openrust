@@ -489,15 +489,16 @@ fn dump_array_cache_config(
 }
 
 fn application() -> openrust::testing::TestApp {
-    application_with_config(provider_config)
+    application_with(|builder| builder.with_config(provider_config))
 }
 
-fn application_with_config(
-    config: fn(&std::path::Path, &openrust::config::Environment) -> FixtureConfig,
+fn application_with(
+    configure: impl FnOnce(
+        openrust::foundation::configuration::ApplicationBuilder,
+    ) -> openrust::foundation::configuration::ApplicationBuilder,
 ) -> openrust::testing::TestApp {
     let app = openrust::testing::TestApp::create(|builder| {
-        builder
-            .with_config(config)
+        configure(builder)
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
             .with_middleware(|middleware, _| {
                 middleware
@@ -693,7 +694,7 @@ fn native_handler(
 
 #[tokio::test]
 async fn dump_list_reports_an_array_cache_selected_by_alias() {
-    let mut app = application_with_config(dump_array_cache_config);
+    let mut app = application_with(|builder| builder.with_config(dump_array_cache_config));
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -2679,7 +2680,7 @@ fn request_watcher_options_config(
 
 #[tokio::test]
 async fn request_watcher_applies_fixed_filters_and_buffered_response_rules() {
-    let mut app = application_with_config(request_watcher_options_config);
+    let mut app = application_with(|builder| builder.with_config(request_watcher_options_config));
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -2724,6 +2725,64 @@ async fn request_watcher_applies_fixed_filters_and_buffered_response_rules() {
         } else {
             assert_eq!(records.len(), count, "{method} {case}");
         }
+    }
+}
+
+#[tokio::test]
+async fn request_watcher_reads_fractional_response_limit_from_application_environment() {
+    let mut app = application_with(|builder| {
+        builder
+            .with_env("TELESCOPE_RESPONSE_SIZE_LIMIT", "1.5")
+            .with_config(provider_config)
+    });
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    for (case, length, expected) in [
+        ("near-limit", 1999, "界".repeat(1999)),
+        ("limit", 2000, "Purged By Telescope".to_owned()),
+    ] {
+        let path = format!("/api/request-watcher/{case}");
+        app.get(&path)
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content("界".repeat(length));
+        let records = repository
+            .get(Some(EntryType::Request), EntryQueryOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(records[0].content["uri"], path);
+        assert_eq!(records[0].content["response"], expected);
+    }
+}
+
+#[test]
+fn request_watcher_response_limit_config_accepts_finite_non_negative_numbers() {
+    use openrust::config::{ConfigError, Environment};
+
+    let key = "TELESCOPE_RESPONSE_SIZE_LIMIT";
+    for (value, expected) in [
+        (None, json!(64)),
+        (Some("0"), json!(0)),
+        (Some(" 15e-1 "), json!(1.5)),
+        (Some("18446744073709551615"), json!(u64::MAX)),
+    ] {
+        let env: Environment = value.into_iter().map(|value| (key, value)).collect();
+        let config = telescope_config::load(&env).unwrap();
+        assert_eq!(config["watchers"]["RequestWatcher"]["size_limit"], expected);
+        assert!(
+            config["watchers"]["ClientRequestWatcher"]
+                .get("size_limit")
+                .is_none()
+        );
+    }
+    for invalid in ["", "-1", "-0", "NaN", "inf", "1e999", "1.5 KB"] {
+        let env: Environment = [(key, invalid)].into_iter().collect();
+        assert!(
+            matches!(telescope_config::load(&env), Err(ConfigError::InvalidType { key: actual, .. }) if actual == key)
+        );
     }
 }
 
@@ -4111,7 +4170,7 @@ async fn real_client_responses_preserve_php_body_shape_and_configured_size_limit
             }
         }
     });
-    let mut app = application_with_config(client_response_config);
+    let mut app = application_with(|builder| builder.with_config(client_response_config));
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
