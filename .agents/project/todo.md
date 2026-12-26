@@ -1313,7 +1313,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：Eloquent 类型化聚合、分组计数和逐组聚合投影覆盖作用域、空集及联结去重。标量聚合拒绝显式分组。[查询账本](audits/02-04/README.md#typed-grouped-aggregates)
 - [x] LR-03：三库实测联合查询聚合及分页计数，覆盖跨分支别名、联结重名、排序、分页和事务。[查询账本](audits/02-04/README.md#union-count-projection)
 - [x] LR-03：三库实测类型化聚合、分页别名、事务可见性和回滚后的查询失效。[查询账本](audits/02-04/README.md#typed-paged-numeric-aggregates)
-- [ ] LR-03：实测事务内分块、分页、类型化读取会话与失效边界，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测游标分页按回调后的排序双向翻页，覆盖事务内读取及回滚后失效。[查询账本](audits/02-04/README.md#cursor-callback-order)
+- [ ] LR-03：实测事务内分块、编号及简易分页、类型化读取会话与其余失效边界，见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库验证存在性检查后的查询复用、排序参数、事务可见性与模型作用域，修复执行回调重新引入无关排序。[查询账本](audits/02-04/README.md#exists-query-callback-order)
 - [ ] LR-03：实测手动事务异步作用域、回滚丢弃、关闭后拒绝登记及迁移、队列与事件消费者，见 [查询账本](audits/02-04/README.md)。
 

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 游标分页采用查询回调后的排序，避免续页重复。SQLite、MySQL 和 PostgreSQL 验证双向翻页、事务可见性及回滚后分页失效。 [游标分页回归](audits/02-04/README.md#cursor-callback-order)
+
 2026-12-26 LR-03 存在性检查已在查询回调后清理无关排序。SQLite、MySQL 和 PostgreSQL 验证 `DISTINCT`、分组限额、事务内复用与模型作用域。 [存在性回归](audits/02-04/README.md#exists-query-callback-order)
 
 2026-12-26 LR-03 三库验证类型化聚合的分页别名、小数解码和事务回滚后的失效路径。MySQL、PostgreSQL 另验证精确小数转整数、越界及字符列拒绝路径。 [数值聚合回归](audits/02-04/README.md#typed-paged-numeric-aggregates)

@@ -62,6 +62,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 The chainable paginator stores the ordering name in the cursor. For example, with `articles as published`, the default Eloquent order uses the `published.id` key. Pass the returned token back to the same query to continue pagination.
 
+Query Builder calculates the page boundary after running `before_query` callbacks, using the same ordering as the page query.
+
 In Query Builder, order by selected, non-null scalar values with a unique final tie-breaker. A qualified order such as `posts.id` keeps that name in the cursor. If a selected value has an alias, order by the alias. The page compares the underlying column or expression, including bound values in a `select_raw` projection with `AS`. When a join returns same-named columns through wildcards, a qualified order identifies the source column. If you select same-named columns explicitly, give them distinct output names. Grouped cursor queries apply the page boundary in `HAVING` and keep the existing group filters. Use offset pagination for unions, per-group limits and raw order clauses.
 
 Chainable cursor pagination rejects an ordered model field declared as `Option<T>` before running the query. For string column names and expressions, validation uses the returned values, including the lookahead row. For a custom type that converts to a query `Column`, convert it to `Column` before passing it to `order_by`, or provide a conversion directly to `Order`.

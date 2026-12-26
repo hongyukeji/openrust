@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 游标边界采用回调后的排序 {#cursor-callback-order}
+
+2026-12-26 从 `c6ed9da2e` 接续。固定 Laravel Rust 用同一组排序列、方向与值生成和消费游标。本仓 `before_query` 回调还可在执行时改变排序。SQLite 复现第一页返回 `[5, 4]`，下一页错误地再次返回 `[5]`。计算游标边界前执行查询回调，后续读取用同一构建器的最终排序和绑定。 [固定 Laravel Rust 游标实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/pagination/cursor.rs#L302-L357)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和独立容器，`pagination_on_sqlite_and_http`、`pagination_on_mysql_and_http`、`pagination_on_postgres_and_http` 分别核对向前和向后翻页、回调添加排序、事务内未提交行和回滚后拒绝尚未执行的分页。默认 `pagination` 套件报告 16 项通过。框架库与分页测试目标严格 Clippy、三语正文以及全仓格式通过。
+
 ## 存在性检查与查询回调 {#exists-query-callback-order}
 
 2026-12-26 从 `98e0fb562` 接续。固定 Laravel Rust 的 `exists()` 删除副本的排序后再生成存在性 SQL。OpenRust 的 `before_query` 还能在执行时添加排序。PostgreSQL 实测 `DISTINCT` 查询因此保留了排序中的未投影列并拒绝查询。现对回调修改完成的查询移除排序及其绑定，分组限额和行锁保留排序。 [固定 Laravel Rust 存在性入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L338-L352)

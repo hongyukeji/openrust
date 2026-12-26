@@ -372,6 +372,7 @@ impl<'connection> Builder<'connection> {
         selection: CursorSelection,
         project_joined_orders: bool,
     ) -> DatabaseResult<CursorWindow<'connection>> {
+        self.prepare_execution()?;
         let mut canonical = matches!(&selection, CursorSelection::Text(_));
         if !self.unions.is_empty()
             || self.group_limit.is_some()
@@ -385,7 +386,6 @@ impl<'connection> Builder<'connection> {
         } else {
             Vec::new()
         };
-        self.executor.bind()?;
         let mut order = self.cursor_order(canonical, &hidden_order_columns)?;
         let names: Vec<_> = order.iter().map(|order| order.key.token.as_str()).collect();
         let mysql = self.grammar()?.is_mysql();

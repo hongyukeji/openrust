@@ -3367,6 +3367,56 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         connection.statement(sql, &[]).await?;
     }
     prepare_typed_cursor_keys(&connection).await?;
+    let reordered = || {
+        connection
+            .table("pagination_articles")
+            .select(["id"])
+            .order_by_column("id", "asc")
+            .before_query(|query| Ok(query.reorder().order_by_column("id", "desc")))
+            .cursor_paginate::<i64>(2)
+    };
+    let first = reordered().await?;
+    assert_eq!(first.items(), &[5, 4]);
+    let second = reordered().cursor(first.next_cursor().unwrap()).await?;
+    assert_eq!(second.items(), &[3, 2]);
+    let third = reordered().cursor(second.next_cursor().unwrap()).await?;
+    assert_eq!(third.items(), &[1]);
+    assert_eq!(
+        reordered()
+            .cursor(third.previous_cursor().unwrap())
+            .await?
+            .items(),
+        second.items()
+    );
+    let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .query("INSERT INTO pagination_articles VALUES (6, 4, 'uncommitted')")
+        .insert()
+        .await?;
+    let pending = {
+        let query = transaction
+            .table("pagination_articles")
+            .select(["id"])
+            .before_query(|query| Ok(query.order_by_column("id", "desc")));
+        let first = query.cursor_paginate::<i64>(2).await?;
+        assert_eq!(first.items(), &[6, 5]);
+        let cursor = first.next_cursor().unwrap();
+        assert_eq!(
+            query
+                .cursor_paginate::<i64>(2)
+                .cursor(&cursor)
+                .await?
+                .items(),
+            &[4, 3]
+        );
+        query.cursor_paginate::<i64>(2).cursor(cursor)
+    };
+    transaction.roll_back(None).await?;
+    assert!(matches!(
+        pending.await.unwrap_err().original(),
+        DatabaseError::TransactionClosed | DatabaseError::TransactionInterrupted
+    ));
+    assert_eq!(reordered().await?.items(), &[5, 4]);
     let joined_articles = || {
         connection.table("pagination_articles").join(
             "pagination_labels",
