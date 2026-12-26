@@ -1302,13 +1302,13 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03 Faker 唯一文本已实测 1024 个互异单词、编号、重放及有限重试。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
 - [x] LR-03 Faker 默认文本、唯一值、种子重放和具名格式已通过框架与根应用回归。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
 - [x] LR-03：三库实测声明式 Model::upsert 异形行默认值、跨段回滚，模型查询 upsert_values 时间戳优先级、唯一 ID 和原 upsert 关系转发，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：验证自定义 IntoRows 的插入、冲突更新、空批次和旧 Record 调用推断，核对模型时间戳，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：自定义 `IntoRows` 插入、冲突更新、空批次、旧 `Record` 推断和 Eloquent 时间戳已通过三库实测。[查询账本](audits/02-04/README.md#custom-insert-rows)
 - [x] LR-03：三库实测带别名及前缀的插入、冲突更新、聚合表达式和物理表清空，保留对带条件清空的拒绝。[查询账本](audits/02-04/README.md#aliased-prefixed-write-target)
 - [x] LR-03：SQLite `truncate()` 已修复删除触发器与序列重置顺序，实测同名临时表、附加库和外层回滚。[查询账本](audits/02-04/README.md#sqlite-truncate-delete-triggers)
 - [x] LR-03：`insert_using` 三库实测来源绑定、目标列限制、事务内复用 `upsert` 及模型查询；MySQL 另验证跨库来源。[查询账本](audits/02-04/README.md#insert-using-binding-transaction)
 - [x] LR-03：`update_or_insert` 已通过 SQLite 读写分离，以及三库空赋值、多行匹配、默认值和事务回滚回归。[查询账本](audits/02-04/README.md#update-or-insert-writer)
 - [ ] LR-03：实测插入主键、事务回滚、三库命名列及聊天 HTTP 写入，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测三库 IntoRows 插入、冲突忽略、列重排及旧 Record 消费者，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测 `IntoRows` 插入、冲突忽略、列重排、限定列名及旧 `Record` 消费者。[查询账本](audits/02-04/README.md#custom-insert-rows)
 - [ ] LR-03：实测借用写入、列运算、JSON 路径顺序与事务回滚后延迟删除拒绝，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 Eloquent 类型化聚合及模型去重计数、空集、作用域、MySQL 重名列，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测联合查询聚合跨分支别名、联结重名、排序与分页，见 [查询账本](audits/02-04/README.md)。

@@ -473,6 +473,117 @@ async fn insert_using_preserves_source_bindings_and_target_transaction() {
 }
 
 #[tokio::test]
+async fn custom_insert_rows_use_physical_columns_and_keep_values_aligned() {
+    struct ImportRows(Vec<Values>);
+
+    impl openrust::database::IntoRows for ImportRows {
+        fn into_rows(self) -> Vec<Values> {
+            self.0
+        }
+    }
+
+    let mut databases = vec![connection(json!({"driver":"sqlite","database":":memory:"}))];
+    if let Some(url) = mysql_url() {
+        databases.push(connection(json!({"url": url})));
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push(connection(json!({"url": url}))),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    for db in databases {
+        db.unprepared(
+            "create table q_import_rows (id integer primary key, stock integer not null)",
+        )
+        .await
+        .unwrap();
+        let table = || db.table("q_import_rows as imported");
+        let row = |id, stock| values! { "imported.id": id, "imported.stock": stock };
+        let reversed = |id, stock| values! { "imported.stock": stock, "imported.id": id };
+
+        db.enable_query_log();
+        assert_eq!(table().insert(ImportRows(Vec::new())).await.unwrap(), 0);
+        assert_eq!(
+            table()
+                .insert_or_ignore(ImportRows(Vec::new()))
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            table()
+                .upsert(ImportRows(Vec::new()), ["id"], ["stock"])
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(db.get_query_log().is_empty());
+
+        assert_eq!(
+            table()
+                .insert(ImportRows(vec![row(1, 11), reversed(2, 22)]))
+                .await
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            table()
+                .insert_or_ignore(ImportRows(vec![row(1, 99), reversed(3, 33)]))
+                .await
+                .unwrap(),
+            1
+        );
+        assert!(
+            table()
+                .insert_values(&[row(4, 44), reversed(5, 55)])
+                .await
+                .unwrap()
+        );
+        assert!(matches!(
+            table()
+                .insert(ImportRows(vec![row(7, 77), values! { "imported.id": 8 }]))
+                .await,
+            Err(DatabaseError::InvalidQuery(_))
+        ));
+        for column in ["imported.*", "imported.stock->value"] {
+            assert!(matches!(
+                table().insert(Values::new().set(column, 9)).await,
+                Err(DatabaseError::InvalidQuery(_))
+            ));
+        }
+        assert_eq!(
+            table()
+                .order_by_column("id", "asc")
+                .pluck::<i64>("stock")
+                .await
+                .unwrap(),
+            [11, 22, 33, 44, 55],
+        );
+        table()
+            .upsert(
+                ImportRows(vec![row(1, 111), reversed(6, 66)]),
+                ["id"],
+                ["stock"],
+            )
+            .await
+            .unwrap();
+        let legacy = [record([("id", 2.into()), ("stock", 222.into())])];
+        table()
+            .upsert(&legacy, &["id"], Some(&["stock"]))
+            .await
+            .unwrap();
+        assert_eq!(
+            table()
+                .order_by_column("id", "asc")
+                .pluck::<i64>("stock")
+                .await
+                .unwrap(),
+            [111, 222, 33, 44, 55, 66],
+        );
+        db.unprepared("drop table q_import_rows").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
     let postgres = std::env::var("TEST_POSTGRES_INSERT_RESULTS_URL").ok();
     assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_INSERT_RESULTS").is_none());

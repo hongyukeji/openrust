@@ -350,6 +350,76 @@ async fn model_query_forwards_insert_operations() {
 }
 
 #[tokio::test]
+async fn custom_model_upsert_rows_default_timestamps_and_keep_explicit_values() {
+    struct TimedRows(Vec<query::Values>);
+
+    impl openrust::database::IntoRows for TimedRows {
+        fn into_rows(self) -> Vec<query::Values> {
+            self.0
+        }
+    }
+
+    let db = connect();
+    db.statement(
+        "create table parity_time_items (id integer primary key, created_on varchar(64) not null, updated_on varchar(64) not null, deleted_on varchar(64))",
+        &[],
+    )
+    .await
+    .unwrap();
+    let model = Timed::query_on(&db);
+    assert_eq!(
+        model
+            .upsert_values(TimedRows(Vec::new()), ["id"], query::Values::new())
+            .await
+            .unwrap(),
+        0,
+    );
+    model
+        .upsert_values(
+            TimedRows(vec![
+                query::Values::new().set("id", 1),
+                query::Values::new()
+                    .set("updated_on", "manual")
+                    .set("id", 2)
+                    .set("created_on", "original"),
+            ]),
+            ["id"],
+            query::Values::new(),
+        )
+        .await
+        .unwrap();
+    let row = |id| db.table("parity_time_items").r#where("id", "=", id);
+    let created = row(1).value::<String>("created_on").await.unwrap().unwrap();
+    assert!(!created.is_empty());
+    assert_eq!(
+        row(1).value::<String>("updated_on").await.unwrap(),
+        Some(created)
+    );
+    assert_eq!(
+        row(2).value_untyped("updated_on").await.unwrap(),
+        "manual".into()
+    );
+
+    model
+        .upsert_values(
+            TimedRows(vec![query::Values::new().set("id", 2)]),
+            ["id"],
+            query::Values::new().set("updated_on", "explicit"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        row(2).value_untyped("created_on").await.unwrap(),
+        "original".into()
+    );
+    assert_eq!(
+        row(2).value_untyped("updated_on").await.unwrap(),
+        "explicit".into()
+    );
+    db.unprepared("drop table parity_time_items").await.unwrap();
+}
+
+#[tokio::test]
 async fn model_dialect_join_variants() {
     let db = connect();
     for sql in [

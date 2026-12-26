@@ -153,11 +153,8 @@ impl Builder<'_> {
             return Ok(true);
         };
         self.prepare_execution()?;
-        if rows.iter().any(|row| !first.columns().eq(row.columns())) {
-            return Err(DatabaseError::InvalidQuery("批量插入的列不一致"));
-        }
         let (values, bindings) = self.compile_value_rows(rows)?;
-        let columns = self.write_columns(first.columns())?;
+        let columns = self.insert_value_columns(first.columns())?;
         let target = self.insert_target(false)?;
         self.execute_insert(&format!("{target} ({columns}) values {values}"), &bindings)
             .await
@@ -1149,6 +1146,18 @@ impl Builder<'_> {
             .map(|columns| columns.join(", "))
     }
 
+    fn insert_value_columns<'a>(
+        &self,
+        columns: impl IntoIterator<Item = &'a str>,
+    ) -> DatabaseResult<String> {
+        let grammar = self.grammar()?;
+        columns
+            .into_iter()
+            .map(|column| grammar.quote(insert_column_name(column)?))
+            .collect::<DatabaseResult<Vec<_>>>()
+            .map(|columns| columns.join(", "))
+    }
+
     async fn affect(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<u64> {
         match &mut self.executor {
             Executor::Connection(connection) => connection.affecting_statement(sql, bindings).await,
@@ -1159,6 +1168,14 @@ impl Builder<'_> {
             Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
         }
     }
+}
+
+fn insert_column_name(column: &str) -> DatabaseResult<&str> {
+    let name = column.rsplit('.').next().unwrap_or(column);
+    if name == "*" || column.contains("->") {
+        return Err(DatabaseError::InvalidQuery("插入目标必须是单个列名"));
+    }
+    Ok(name)
 }
 
 fn value_parameters(

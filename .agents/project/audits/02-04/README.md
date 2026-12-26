@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 自定义批次的列名、绑定和模型时间戳 {#custom-insert-rows}
+
+2026-12-26 从 `8992b330a` 接续。固定 Laravel Rust 的 `Values` 插入目标取物理列名，并按首行的列顺序匹配后续行的参数。本仓原先把限定名原样写入 `INSERT` 列清单，在实际 SQLite 上复现语句准备失败。类型化 `insert`、`insert_or_ignore`、`upsert` 和借用 `insert_values` 共用物理列编译，拒绝通配符及 JSON 路径。借用 `insert_values` 复用逐列匹配，接受顺序不同的同形数据。旧 `Record` 批次的入口和参数保留。[固定 Laravel Rust 编译器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/compile.rs#L1227-L1303)
+
+三库的 `IntoRows` 自定义类型覆盖空批次、限定列名、乱序绑定、冲突忽略、混合 upsert、列集合不同的拒绝及旧 `Record` 的类型推断。Eloquent 自定义行批次实测缺省时间戳补齐、保留原创建时间、显式更新覆盖和空批次。Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和隔离 MySQL 8.4.13、PostgreSQL 18.7、SQLite 执行 `custom_insert_rows_use_physical_columns_and_keep_values_aligned` 与 `custom_model_upsert_rows_default_timestamps_and_keep_explicit_values`。`database_query_writes` 和 `eloquent_scopes` 默认套件分别报告 29、5 项通过。相关目标的严格 Clippy、879 个 Cargo 目标的格式及三语正文检查通过。SQL Server 的 `MERGE` 列清单使用相同归一规则，实际实例复验留在对应驱动矩阵。
+
 ## INSERT SELECT 的绑定、事务与模型来源 {#insert-using-binding-transaction}
 
 2026-12-26 从 `86fcae8ee` 接续。固定 Laravel Rust 按值接收来源查询，在目标连接执行整个 `INSERT ... SELECT`。SQLite、MySQL 8.4.13 及 PostgreSQL 18.7 的公开查询构建器验证了来源投影和回调筛选的参数顺序、拒绝通配符和非列目标、空列清单的物理列顺序，以及同一事务内复用目标构建器执行 `upsert` 后一并回滚。[固定 Laravel Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L785-L820)

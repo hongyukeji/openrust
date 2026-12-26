@@ -779,7 +779,7 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert` and `insert_or_ignore` borrow the builder. Pass a single `Values`, an array, or a `Vec<Values>` to get the affected row count (`u64`). An empty batch returns zero. Rows must have the same columns, but their order can differ. With a borrowed `Record` slice, `insert` still returns a boolean.
 
-A custom batch type can implement `db::IntoRows` by returning a `Vec<Values>` from `into_rows(self)`. The query builder accepts the same batch type for `insert`, `insert_or_ignore` and `upsert`.
+A custom batch type can implement `db::IntoRows` by returning a `Vec<Values>` from `into_rows(self)`. The query builder accepts the same batch type for `insert`, `insert_or_ignore` and `upsert`. Rows in one batch use the same columns and can list them in different orders. A qualified assignment such as `"i.stock"` targets the physical `stock` column in the insert.
 
 `insert_or_ignore` returns the driver's affected-row count and uses its native ignore behavior. `insert_using` takes a column list and a select query. `insert_get_id` returns the key from the same execution result.
 

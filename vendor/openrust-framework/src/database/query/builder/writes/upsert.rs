@@ -2,7 +2,9 @@ use std::fmt::Write as _;
 
 use crate::database::{DatabaseError, DatabaseResult, Value};
 
-use super::{Builder, IntoRows, Record, ValueOperand, Values, value_parameters};
+use super::{
+    Builder, IntoRows, Record, ValueOperand, Values, insert_column_name, value_parameters,
+};
 use crate::database::query::{Column, UpsertUpdate, excluded};
 
 const CONFLICT_COLUMNS: DatabaseError = DatabaseError::InvalidQuery("upsert conflict columns");
@@ -105,7 +107,7 @@ impl UpsertRows<'_> {
         } else {
             ""
         };
-        let columns = query.write_columns(rows[0].columns())?;
+        let columns = query.insert_value_columns(rows[0].columns())?;
         let (values, bindings) = query.compile_value_rows(rows)?;
         if !columns.is_empty() || query.grammar()?.is_mysql() {
             return Ok((
@@ -312,6 +314,16 @@ impl Builder<'_> {
         if columns.is_empty() {
             return Err(DatabaseError::InvalidQuery("insert row columns"));
         }
+        let physical_columns;
+        let columns = if matches!(rows, UpsertRows::Values(_)) {
+            physical_columns = columns
+                .iter()
+                .map(|column| insert_column_name(column))
+                .collect::<DatabaseResult<Vec<_>>>()?;
+            physical_columns.as_slice()
+        } else {
+            columns
+        };
         let grammar = self.grammar()?;
         let relation = self.write_base_table()?;
         let table = grammar.table(relation)?;

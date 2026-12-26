@@ -779,7 +779,7 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert` 和 `insert_or_ignore` 借用建構器。傳入單一 `Values`、陣列或 `Vec<Values>` 時，傳回受影響的資料列數（`u64`）。空批次傳回零。每筆資料的欄位集合必須相同，順序可以不同。傳入借用的 `Record` 切片時，`insert` 仍傳回布林值。
 
-自訂批次型別可以實作 `db::IntoRows`，在 `into_rows(self)` 中傳回 `Vec<Values>`。查詢建構器的 `insert`、`insert_or_ignore` 和 `upsert` 都接受同一種批次型別。
+自訂批次型別可以實作 `db::IntoRows`，在 `into_rows(self)` 中傳回 `Vec<Values>`。查詢建構器的 `insert`、`insert_or_ignore` 和 `upsert` 都接受同一種批次型別。同一批的每筆資料使用相同的欄位，可以按不同順序宣告。`"i.stock"` 這類有限定名稱的新增賦值會寫入實體欄位 `stock`。
 
 `insert_or_ignore` 使用驅動程式原生的忽略行為，並傳回受影響的資料列數。`insert_using` 接受目標欄位與選擇查詢。`insert_get_id` 從同一次執行結果取得主鍵。
 

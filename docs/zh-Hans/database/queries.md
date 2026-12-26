@@ -779,7 +779,7 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert` 和 `insert_or_ignore` 借用构建器。传入单个 `Values`、数组或 `Vec<Values>` 时，返回影响行数（`u64`）。空批次返回零。每行的列集合必须相同，列顺序可以不同。传入借用的 `Record` 切片时，`insert` 仍返回布尔值。
 
-自定义批次类型可以实现 `db::IntoRows`，在 `into_rows(self)` 中返回 `Vec<Values>`。查询构建器的 `insert`、`insert_or_ignore` 和 `upsert` 都接受同一种批次类型。
+自定义批次类型可以实现 `db::IntoRows`，在 `into_rows(self)` 中返回 `Vec<Values>`。查询构建器的 `insert`、`insert_or_ignore` 和 `upsert` 都接受同一种批次类型。同一批的每行使用相同的列，可以按不同顺序声明。`"i.stock"` 这类有限定名的插入赋值写入物理列 `stock`。
 
 `insert_or_ignore` 使用驱动原生的忽略行为，并返回影响行数。`insert_using` 接收目标列和选择查询。`insert_get_id` 从同一次执行结果取得主键。
 
