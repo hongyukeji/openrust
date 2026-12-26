@@ -94,7 +94,7 @@ impl<'connection> Builder<'connection> {
         if !paged {
             query.clear_orders();
         }
-        query.resolve_aggregate_union(&mut column, tx).await?;
+        query.resolve_aggregate_union(Some(&mut column), tx).await?;
         let distinct = !matches!(query.distinct, Distinct::None);
         if paged || distinct || grouped || !query.havings.is_empty() || !query.unions.is_empty() {
             // 先保留分组、去重和分页得到的行集，再在外层聚合。
@@ -121,9 +121,9 @@ impl<'connection> Builder<'connection> {
             .into_read_query(tx))
     }
 
-    async fn resolve_aggregate_union(
+    pub(super) async fn resolve_aggregate_union(
         &mut self,
-        operand: &mut Column,
+        operand: Option<&mut Column>,
         tx: Option<&super::Transaction>,
     ) -> DatabaseResult<()> {
         let SourceKind::Query(source, alias) = &mut self.source else {
@@ -132,6 +132,10 @@ impl<'connection> Builder<'connection> {
         if !matches!(&*source, Subselect::Query(first) if !first.unions.is_empty()) {
             return Ok(());
         }
+        let tx = tx.or(match &self.executor {
+            super::Executor::Transaction(transaction, _) => Some(&**transaction),
+            _ => None,
+        });
         let connection = self.executor.compiler()?.clone();
         let mut first = source.prepared(&connection)?;
         first.expand_aggregate_wildcards(tx).await?;
@@ -163,7 +167,9 @@ impl<'connection> Builder<'connection> {
                     *requested = format!("{alias}.{output}");
                 }
             };
-            operand.map_identifiers(&resolve);
+            if let Some(operand) = operand {
+                operand.map_identifiers(&resolve);
+            }
             for selected in &mut self.columns {
                 let original = selected.pluck_output().map(str::to_owned);
                 selected.map_identifiers(&resolve);
@@ -192,8 +198,13 @@ impl<'connection> Builder<'connection> {
         if selections.is_empty() {
             selections.push(Column::from("*"));
         }
+        let named_sources = self.source.qualifier().is_some()
+            && self
+                .joins
+                .iter()
+                .all(|join| join.source.qualifier().is_some());
         for selection in selections {
-            if matches!(&selection, Column::Identifier(name) if name == "*" || name.ends_with(".*"))
+            if matches!(&selection, Column::Identifier(name) if name.ends_with(".*") || (name == "*" && named_sources))
             {
                 let probe = self.clone_connection_query()?.select([selection]);
                 let names = probe.page_projection(true, tx).await?;

@@ -63,7 +63,7 @@ let ids = Db::table("query_scope_items")?
 
 Eloquent 彙總遵循全域作用域。即使只選取一個欄位，`distinct()` 也會保留模型欄位，因此欄位值相同的兩個不同模型仍按兩列計算。統計非空評分請用 `count_column("rating")`。
 
-對沒有外層聯結的 `db::union` 或 `db::union_all` 做彙總時，可用 `b.id` 等限定欄名參照後續分支。建構器按欄位位置對應至首分支的輸出名稱（含別名），再執行排序與筆數限制。
+對沒有外層聯結的 `db::union` 或 `db::union_all` 做彙總時，可用 `b.id` 等限定欄名參照後續分支。建構器按欄位位置對應至首分支的輸出名稱（含別名），再執行排序與筆數限制。`count()` 統計聯集查詢的分頁結果時使用相同的欄位對應。
 
 #### 彙總投影 {#aggregate-projections}
 

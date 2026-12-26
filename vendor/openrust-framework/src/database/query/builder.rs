@@ -2872,16 +2872,16 @@ impl<'connection> Builder<'connection> {
         }
         let derived =
             grouped || paged || distinct || !self.unions.is_empty() || self.group_limit.is_some();
-        if !derived && !locked {
+        if !paged {
             self = self.reorder();
+        }
+        self.resolve_aggregate_union(None, None).await?;
+        if !derived && !locked {
             let (sql, bindings) =
                 self.compile_with_database(Some(("count", &["*".into()])), None)?;
             return self.execute_row_count(&sql, &bindings).await;
         }
 
-        if !paged {
-            self = self.reorder();
-        }
         if !derived {
             self = self.select([Expression::new("1 as aggregate_row")]);
         }

@@ -63,7 +63,7 @@ let ids = Db::table("query_scope_items")?
 
 Eloquent 聚合遵循全局作用域。即使只选择一个字段，`distinct()` 也会保留模型列，因此字段值相同的两个不同模型仍按两行计算。统计非空评分用 `count_column("rating")`。
 
-对没有外层联结的 `db::union` 或 `db::union_all` 做聚合时，可用 `b.id` 等限定列名引用后续分支。构建器按列位置映射到首分支的输出名（含别名），再执行排序和行数限制。
+对没有外层联结的 `db::union` 或 `db::union_all` 做聚合时，可用 `b.id` 等限定列名引用后续分支。构建器按列位置映射到首分支的输出名（含别名），再执行排序和行数限制。`count()` 统计联合查询分页结果时使用相同的列映射。
 
 #### 聚合投影 {#aggregate-projections}
 

@@ -1476,6 +1476,91 @@ async fn sql_server_query_condition_expressions_preserve_null_and_binding_order(
 }
 
 #[tokio::test]
+async fn union_count_and_aggregates_resolve_later_branch_columns_and_duplicate_names() {
+    let mut databases = vec![json!({"driver":"sqlite","database":":memory:"})];
+    for (variable, required) in [
+        ("TEST_MYSQL_URL", "REQUIRE_MYSQL"),
+        ("TEST_POSTGRES_URL", "REQUIRE_POSTGRES"),
+    ] {
+        match std::env::var(variable) {
+            Ok(url) => databases.push(json!({"url":url})),
+            Err(_) => assert!(std::env::var_os(required).is_none()),
+        }
+    }
+    for mut config in databases {
+        config["prefix"] = json!("verify_");
+        let db = connection(config);
+        db.unprepared(
+            "create table verify_union_parents (id integer primary key);
+             create table verify_union_children (id integer primary key, parent_id integer not null);
+             insert into verify_union_parents values (1),(2);
+             insert into verify_union_children values (11,1),(12,1),(21,2);",
+        )
+        .await
+        .unwrap();
+        let left = || {
+            db.table("union_parents as a")
+                .join_columns("union_children as c", "a.id", "=", "c.parent_id")
+                .filter(col("a.id").eq(1))
+        };
+        let right = || {
+            db.table("union_parents as b")
+                .join_columns("union_children as d", "b.id", "=", "d.parent_id")
+                .filter(col("b.id").eq(2))
+        };
+        let union = Db::union_all([
+            left().select(["a.id", "c.id"]),
+            right().select(["b.id", "d.id"]),
+        ])
+        .unwrap();
+        assert_eq!(union.sum::<i64>("d.id").await.unwrap(), Some(44));
+        assert_eq!(union.count().await.unwrap(), 3);
+        let page = union.order_by_column("d.id", "desc").limit(2);
+        assert_eq!(page.sum::<i64>("d.id").await.unwrap(), Some(33));
+        assert_eq!(page.count().await.unwrap(), 2);
+        let raw = || db.table(Expression::new("(select 5 as id) as source_row"));
+        assert_eq!(
+            Db::union_all([raw(), raw()])
+                .unwrap()
+                .count()
+                .await
+                .unwrap(),
+            2
+        );
+
+        let mut combined = left()
+            .select(["a.*", "c.*"])
+            .union_all(&mut right().select(["b.*", "d.*"]))
+            .unwrap();
+        let mut tx = db.begin_transaction().await.unwrap();
+        tx.statement("insert into verify_union_children values (13,1)", &[])
+            .await
+            .unwrap();
+        let transaction_rows = tx
+            .table("union_parents")
+            .from_sub(&mut combined, "combined")
+            .unwrap();
+        assert_eq!(transaction_rows.count().await.unwrap(), 4);
+        assert_eq!(
+            transaction_rows
+                .order_by_column("d.id", "desc")
+                .limit(2)
+                .count()
+                .await
+                .unwrap(),
+            2
+        );
+        tx.roll_back(None).await.unwrap();
+        assert_eq!(page.count().await.unwrap(), 2);
+        assert_eq!(db.table("union_children").count().await.unwrap(), 3);
+
+        db.unprepared("drop table verify_union_children; drop table verify_union_parents")
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn named_scalar_subqueries_keep_source_columns_bindings_and_executor() {
     let driver = std::env::var("QUERY_PROJECTION_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let mut config = match driver.as_str() {

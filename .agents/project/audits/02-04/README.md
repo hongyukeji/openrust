@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 联合查询的聚合与分页计数 {#union-count-projection}
+
+2026-12-26 从 `64321f493` 接续。固定 Laravel Rust 的聚合流程按位置把后续联合分支的列映射到首分支输出，并统一去除派生表的重名列。本仓 `sum` 已使用该流程，`count()` 曾直接编译源查询。SQLite 复现分页排序按后续分支列名生成 SQL 而准备失败。现由两种入口共用列解析，事务查询的通配展开使用当前事务，无法从具名来源展开的原始投影保持原样。[固定 Laravel Rust 联合列解析](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1192-L1229)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和两套隔离容器运行 `database_query` 的 `union_count_and_aggregates_resolve_later_branch_columns_and_duplicate_names`。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 均覆盖带前缀的联结重名、后续分支的限定列、排序分页、原始投影和事务内未提交记录，回滚后普通连接恢复原计数。`database_query` 与 `eloquent_scopes` 默认套件报告 52、6 项通过。相关目标严格 Clippy、879 个 Cargo 目标格式和三语正文检查通过。
+
 ## 分组结果的类型化聚合 {#typed-grouped-aggregates}
 
 2026-12-26 从 `8e79a7a95` 接续。固定 Laravel Rust 先生成带分组、`having` 和分页的结果集，再执行外层聚合。本仓此前在所有有分组的查询上直接返回 `InvalidQuery`，由 SQLite Eloquent 消费者复现。现在底层与 Eloquent 的 `min`、`max`、`sum` 和 `avg` 聚合分组后的行。无显式投影时选择要聚合的分组值，有显式投影时保留用户声明的聚合别名。[固定 Laravel Rust 聚合执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1118-L1168)

@@ -63,7 +63,7 @@ On a grouped query, these methods aggregate the rows produced by grouping, `havi
 
 For Eloquent, these aggregates respect global scopes. `distinct()` includes the model's columns even when you select a single field. Two different models with the same field value still contribute two rows. Use `count_column("rating")` to count non-null ratings.
 
-When aggregating a `db::union` or `db::union_all` without an outer join, a qualified column such as `b.id` can refer to a later branch. The builder matches its position to the first branch's output, including aliases, before applying ordering and limits.
+When aggregating a `db::union` or `db::union_all` without an outer join, a qualified column such as `b.id` can refer to a later branch. The builder matches its position to the first branch's output, including aliases, before applying ordering and limits. `count()` uses that same mapping when counting a page of union results.
 
 #### Aggregate Projections {#aggregate-projections}
 
