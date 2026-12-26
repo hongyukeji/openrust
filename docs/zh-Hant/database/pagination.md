@@ -24,6 +24,8 @@ async fn subscriber_page(page: Option<u64>) -> DatabaseResult<Paginator<String>>
 
 使用 `paginate_with` 或 `simple_paginate_with` 並傳入 `PageOptions`，可以自訂頁碼參數名稱、查詢欄位和頁碼。HTTP 從目前請求的查詢字串讀取頁碼。HTTP 之外預設使用第 1 頁。
 
+`before_query` 回呼對查詢分組時，編號分頁的總數為回呼產生的分組數。
+
 用 `ModelMetadata::per_page(size)` 宣告模型的預設頁容量。省略 `per_page` 時，Eloquent 及關聯查詢採用所選模型的設定。顯式頁容量優先。Query Builder 預設每頁 15 筆。一般分頁可透過 `PageOptions::total` 傳入預先計算的總數，跳過計數查詢。總數為零時直接回傳空頁，無須讀取紀錄。如果總數來自快取或其他服務，請先取得總數再建立選項。
 
 ```rust

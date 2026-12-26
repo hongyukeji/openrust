@@ -24,6 +24,8 @@ For a Query Builder page of dynamic `Row` values, use `paginate_rows`, `simple_p
 
 Use `paginate_with` or `simple_paginate_with` with `PageOptions` to change the page name, select columns or supply an explicit page number. HTTP uses the current request’s query string. Outside HTTP, the default page is 1.
 
+When a `before_query` callback groups the query, numbered pagination reports the number of resulting groups as its total.
+
 Declare a model’s default page size with `ModelMetadata::per_page(size)`. Eloquent and relationship queries use the selected model’s setting when `per_page` is omitted. An explicit page size takes precedence. Query Builder defaults to 15. For length-aware pagination, set `PageOptions::total` to a precomputed count to skip the count query. A zero total returns an empty page without fetching rows. If the total comes from a cache or another service, resolve it before building the options.
 
 ```rust

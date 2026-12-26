@@ -572,6 +572,7 @@ impl<'connection> Builder<'connection> {
         }
         self.executor.bind()?;
         let mut count = self.snapshot();
+        count.apply_before_query_callbacks()?;
         let grouped = !count.groups.is_empty() || !count.havings.is_empty();
         let keep_inner_pagination = !count.unions.is_empty() && !grouped;
         if !keep_inner_pagination {
@@ -595,7 +596,6 @@ impl<'connection> Builder<'connection> {
                 count.relation_qualifier()
             ))];
         }
-        count.apply_before_query_callbacks()?;
         let (sql, bindings) = if !grouped && !keep_inner_pagination {
             count.compile(Some(("count", columns)))?
         } else {

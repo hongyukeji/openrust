@@ -24,6 +24,8 @@ async fn subscriber_page(page: Option<u64>) -> DatabaseResult<Paginator<String>>
 
 使用 `paginate_with` 或 `simple_paginate_with` 并传入 `PageOptions`，可以自定义页码参数名、查询列和页码。HTTP 从当前请求的查询字符串读取页码。HTTP 之外默认使用第 1 页。
 
+`before_query` 回调对查询分组时，编号分页的总数为回调产生的分组数。
+
 用 `ModelMetadata::per_page(size)` 声明模型的默认页容量。省略 `per_page` 时，Eloquent 及关系查询采用所选模型的配置。显式页容量优先。Query Builder 默认每页 15 条。普通分页可通过 `PageOptions::total` 传入预计算总数，跳过计数查询。总数为零时直接返回空页，无需读取记录。如果总数来自缓存或其他服务，请先取得总数再构造选项。
 
 ```rust

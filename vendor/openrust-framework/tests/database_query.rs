@@ -3214,6 +3214,13 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     );
     let mut grouped = table().select(["label"]).group_by(["label"]).limit(1);
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
+    let callback_grouped = table()
+        .select([col("id").min().alias("first_id")])
+        .order_by_column("first_id", "asc")
+        .before_query(|query| Ok(query.group_by(["label"])));
+    let last = callback_grouped.paginate::<i64>(1).page(3).await.unwrap();
+    assert_eq!(last.total(), 3);
+    assert_eq!(last.items(), &[3]);
     let grouped = table()
         .select(["id"])
         .r#where("id", ">", 0)

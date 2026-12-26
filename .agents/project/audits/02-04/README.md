@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 编号分页统计回调产生的分组 {#numbered-page-callback-groups}
+
+2026-12-26 从 `2fd4804f2` 接续。固定 Laravel Rust 的编号分页统计查询返回的匹配行或组，再读取目标页。OpenRust 原先在执行 `before_query` 前决定计数分支。SQLite 复现回调加入三个分组后，页总数错误地等于单个分组的计数 `1`。现先执行计数副本的回调，再按最终查询选择分组计数和清理分页参数。 [固定 Laravel Rust 编号分页](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/pagination/mod.rs#L750-L776)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和独立容器，在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 运行 `database_query` 的 `sole_query_requires_exactly_one_row_on_the_selected_driver`，三库均返回总数 `3` 和第三页记录。`database_query`、`pagination` 默认测试分别报告 52、16 项通过。相关目标严格 Clippy、全仓格式、三语正文与差异空白检查通过。
+
 ## 游标边界采用回调后的排序 {#cursor-callback-order}
 
 2026-12-26 从 `c6ed9da2e` 接续。固定 Laravel Rust 用同一组排序列、方向与值生成和消费游标。本仓 `before_query` 回调还可在执行时改变排序。SQLite 复现第一页返回 `[5, 4]`，下一页错误地再次返回 `[5]`。计算游标边界前执行查询回调，后续读取用同一构建器的最终排序和绑定。 [固定 Laravel Rust 游标实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/pagination/cursor.rs#L302-L357)
