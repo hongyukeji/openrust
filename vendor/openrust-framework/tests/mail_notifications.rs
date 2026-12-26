@@ -5394,6 +5394,129 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
 }
 
 #[tokio::test]
+async fn remote_attachment_size_limit_is_a_permanent_worker_failure() {
+    use axum::{body::Body, response::IntoResponse as _};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const LIMIT: usize = 25 * 1024 * 1024;
+
+    struct RemoteAttachment(String);
+    impl Mailable for RemoteAttachment {
+        fn envelope(&self) -> MailResult<Envelope> {
+            Receipt.envelope()
+        }
+
+        fn content(&self) -> MailResult<Content> {
+            Receipt.content()
+        }
+
+        fn attachment_sources(&self) -> MailResult<Vec<AttachmentSource>> {
+            Ok(vec![Attachment::from_url(&self.0)?])
+        }
+    }
+
+    let retries = Arc::new(AtomicUsize::new(0));
+    let reports = axum::Router::new().route(
+        "/reports/{file}",
+        axum::routing::get({
+            let retries = retries.clone();
+            move |axum::extract::Path(file): axum::extract::Path<String>| {
+                let retries = retries.clone();
+                async move {
+                    match file.as_str() {
+                        "exact.bin" => vec![0_u8; LIMIT].into_response(),
+                        "oversized.bin" => vec![0_u8; LIMIT + 1].into_response(),
+                        "chunked.bin" => {
+                            let chunks =
+                                [Ok::<_, std::io::Error>(vec![0_u8; LIMIT]), Ok(vec![0_u8])];
+                            Body::from_stream(futures_util::stream::iter(chunks)).into_response()
+                        }
+                        "temporary.bin" if retries.fetch_add(1, Ordering::Relaxed) == 0 => {
+                            http::StatusCode::SERVICE_UNAVAILABLE.into_response()
+                        }
+                        "temporary.bin" => vec![0_u8].into_response(),
+                        _ => http::StatusCode::NOT_FOUND.into_response(),
+                    }
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, reports).await });
+    let root = fixture(None, None, None);
+    let config_path = root.0.join("config.json");
+    let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    config["fixture"]["attachment_port"] = json!(address.port());
+    config["mail"]["default"] = json!("log");
+    config["logging"] = json!({"default":"null","channels":{"null":{"driver":"null"}}});
+    std::fs::write(config_path, config.to_string()).unwrap();
+
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    let db = setup(&application).await;
+    application
+        .call(
+            Callback::new(&[], move |_| async move {
+                for name in ["exact", "oversized", "chunked", "temporary"] {
+                    openrust::mail::to("to@example.test")
+                        .queue(RemoteAttachment(format!(
+                            "https://{address}/reports/{name}.bin"
+                        )))
+                        .on_queue(name)
+                        .await
+                        .unwrap();
+                }
+                Ok(())
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 4);
+
+    for (queue, failures) in [
+        ("exact", 0),
+        ("oversized", 1),
+        ("chunked", 2),
+        ("temporary", 2),
+    ] {
+        artisan(
+            &root.0,
+            &[
+                "queue:work",
+                "database",
+                &format!("--queue={queue}"),
+                "--once",
+                "--tries=3",
+            ],
+        )
+        .await;
+        assert_eq!(
+            db.table("failed_jobs").count_column("*").await.unwrap(),
+            failures,
+            "{queue}"
+        );
+    }
+    advance_delivery_retry(&db, "temporary", 1).await;
+    artisan(
+        &root.0,
+        &[
+            "queue:work",
+            "database",
+            "--queue=temporary",
+            "--once",
+            "--tries=3",
+        ],
+    )
+    .await;
+    assert_eq!(retries.load(Ordering::Relaxed), 2);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 2);
+    server.abort();
+}
+
+#[tokio::test]
 async fn mail_customizers_are_application_local_and_preview_is_read_only() {
     let other = fixture(None, None, None);
     let mut first = app(&other.0);

@@ -88,6 +88,12 @@
 
 对照 7837d40d8 notifications/src/mail/attachment.rs。Message::attach 接受已读取附件与 AttachmentSource；预览、解密由 attachment_sources 查看延迟来源。相对路径按应用根解析，发送共享 25 MiB 预算，URL 限无凭据 HTTPS 且不自动重定向。仍保留本地 from_url 返回 Result 的契约，Resend 由供应商下载和统一附件类型尚待对齐。
 
+### 远程附件超限的 Worker 失败分类 {#remote-attachment-size-limit}
+
+以 `cdc777d1a` 为开发基线。沿用附件 25 MiB 共享预算和队列永久拒绝分类。超过剩余限额时，HTTP 客户端可能在读取正文前或分块读取中返回 `BodyTooLarge`。邮件下载现在将两种情况统一转为附件超限错误，由 Worker 在当前尝试记入失败表。 [固定 Laravel Rust 附件来源](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/notifications/src/mail/attachment.rs)
+
+Windows x64、Rust 1.99.0、SQLite，使用隔离回环 HTTP、实际附件 MIME 组装和独立 Artisan Worker。修复前声明长度超限首次仍留在队列。修复后恰好 25 MiB 可投递，声明长度和分块传输超限均首次写入失败表，503 仍按退避重试并成功。守卫内 `cargo +1.99.0 test --locked --offline -p openrust-framework --test mail_notifications` 得 35 项通过、3 项专用入口忽略。真实 TLS、外部 SMTP 和其他有环境门禁的交付组合仍按原待办验收。
+
 ## LR-04 邮件队列快照（待验）
 
 对照 7837d40d8 notifications/src/mail/pending.rs:372、430 及 email.rs:63。普通邮件任务 data.email 和通知邮件通道载荷改用 Crypt 密文，保留渲染结果、投递 ID 和附件来源，Worker 不再重复执行模板和自定义器。Email::decrypt 可读取快照，不读取外部文件。旧明文任务不兼容。尚需实际 Worker、通知通道、历史密钥与失败路径验收。

@@ -421,7 +421,10 @@ impl AttachmentSource {
                     .max_response_bytes(limit.max(1))
                     .get(url.as_str())
                     .await
-                    .map_err(composition)?;
+                    .map_err(|error| match error {
+                        crate::http::client::Error::BodyTooLarge => too_large(),
+                        other => composition(other),
+                    })?;
                 if !response.successful() {
                     let status = response.status().as_u16();
                     return Err(composition(crate::queue::delivery::http_error(

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 远程邮件附件超限已接入 Worker 当次终止分类。Windows x64 的独立 Artisan Worker 验证 25 MiB 边界、声明长度和分块超限及 503 重试，邮件与通知套件 35 项通过。[附件超限](audits/06-06/README.md#remote-attachment-size-limit)
+
 2026-12-26 Pulse 的 `pulse:check` 已能采集 Windows 配置中的带盘符和空格的目录。原生 Windows x64 的 Provider 34 项开发回归通过。[磁盘采样](audits/pulse/README.md#windows-volume-sampling)
 
 2026-12-26 Telescope 已补齐显式路由关联绑定和三种一对一关系身份查询的 SQL 来源。Windows x64、Rust 1.99.0 的默认 Watchers 回归及 MySQL、PostgreSQL 定向关系回归通过。[关系查询来源](audits/telescope/README.md#relationship-binding-and-identity-callers)
