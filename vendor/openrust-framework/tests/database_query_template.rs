@@ -188,6 +188,44 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
         let sql = queries.last().unwrap().to_ascii_lowercase();
         assert!(sql.contains("row_number()") && sql.contains("order by case when note"));
     }
+    {
+        let query = tx
+            .table("unified_query_probe")
+            .select(["id"])
+            .before_query(|query| {
+                let mut branch = query.subquery("unified_query_probe").select(["id"]);
+                query.union_all(&mut branch)
+            });
+        let before = queries.lock().unwrap().len();
+        let error = query
+            .lazy_by_id_column(1, Some("id"), None)
+            .try_next()
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            error.original(),
+            DatabaseError::InvalidQuery(
+                "chunkById requires a single query source; wrap the union in a subquery"
+            )
+        ));
+        assert_eq!(queries.lock().unwrap().len(), before);
+
+        let query = tx.table("unified_query_probe").before_query(|query| {
+            let first = query.subquery("unified_query_probe").select(["id"]);
+            let mut second = query
+                .subquery("unified_query_probe")
+                .from_raw("(select 2 as id) as marker", Vec::new())
+                .select(["id"]);
+            let mut union = first.union(&mut second)?;
+            query.from_sub(&mut union, "combined")
+        });
+        let ids = query
+            .lazy_by_id_column(1, Some("id"), None)
+            .and_then(|row| std::future::ready(row.try_get::<i64>("id")))
+            .try_collect::<Vec<_>>()
+            .await?;
+        assert_eq!(ids, [1, 2]);
+    }
     assert_eq!(result.last_insert_id()?, generated);
     {
         let mut nested = tx.begin().await?;

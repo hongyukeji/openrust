@@ -107,7 +107,7 @@ For a query that explicitly borrows a transaction, use `cursor_rows()` or `into_
 
 Call `chunk::<T>(size)` on an ordered query to fetch and decode one nonempty page whenever you poll for the next page. The offset skips rows at the start and the limit caps the total. Use keyset pagination if processing changes which rows match.
 
-Use `chunk_by_id::<T>(size, key)` for pages or `lazy_by_id::<T>(size, key)` for individual rows. Select a unique, non-null integer key. A column name uses ascending order. `col("id").desc()` uses descending order. Keyset pagination replaces the original ordering and applies an offset to the first page only. Wrap a union in `from_sub` to apply the boundary to all branches. When a join has columns with the same name, pass a qualified key such as `orders.id`. Select that column explicitly or through `orders.*`. Other projections can include raw SQL expressions and aliases.
+Use `chunk_by_id::<T>(size, key)` for pages or `lazy_by_id::<T>(size, key)` for individual rows. Select a unique, non-null integer key. A column name uses ascending order. `col("id").desc()` uses descending order. Keyset pagination replaces the original ordering and applies an offset to the first page only. Wrap a union in `from_sub` to apply the boundary to all branches, including when a query callback adds the union. When a join has columns with the same name, pass a qualified key such as `orders.id`. Select that column explicitly or through `orders.*`. Other projections can include raw SQL expressions and aliases.
 
 When joined columns share an output alias, the position of the qualified key column determines the next batch.
 

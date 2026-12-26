@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 按键分块校验回调加入的联合查询 {#keyset-callback-union}
+
+2026-12-26 从 `9b8432655` 接续。按键分块从同一查询来源读取并追加续页条件，联合结果要求先用 `from_sub` 包装。旧回调式分块在 `before_query` 前检查联合分支，SQLite 复现回调加入联合后仍返回记录。现在回调应用后校验，沿用已公开的单一来源要求及错误类型。 [固定 Laravel Rust 键集分块](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L549-L625)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和隔离容器运行三库 `database_query_template` 事务消费者。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 在第一条 SQL 执行前拒绝回调加入的直接联合。用 `from_sub` 包装后得到两页，包含事务内记录及另一分支的记录，并可继续使用同一事务。`database_query_template`、`database_query` 默认测试分别报告 21、52 项通过。相关目标严格 Clippy、全仓格式和三语正文通过。
+
 ## 偏移分块采用回调后的查询范围 {#offset-chunk-callback-window}
 
 2026-12-26 从 `6b568fe9f` 接续。固定 Laravel Rust 的偏移分块使用有效排序、首个偏移量和总行数上限。本仓普通 `lazy` 曾在 `before_query` 前要求排序，模型 `lazy` 曾提前加入主键排序。SQLite 分别复现了排序拒绝和模型按主键升序返回。现在先运行查询回调，再从实际查询读取排序、偏移量与总行数上限。模型在查询无排序时补主键。 [固定 Laravel Rust 偏移分块](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L493-L529)

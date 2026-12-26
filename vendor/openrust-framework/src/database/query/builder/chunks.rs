@@ -424,11 +424,11 @@ impl<'connection> Builder<'connection> {
             if count == 0 {
                 Err(DatabaseError::InvalidQuery("chunk size must be positive"))?;
             }
+            self.prepare_execution()?;
             if !self.unions.is_empty() {
                 Err(DatabaseError::InvalidQuery("chunkById requires a single query source; wrap the union in a subquery"))?;
             }
 
-            self.prepare_execution()?;
             if key.qualify_source {
                 key.column = self.qualify_source_column(&key.column);
             }
