@@ -1,5 +1,11 @@
 # LR-02 HTTP 测试应用与响应
 
+## 全局中间件的类型位置 {#global-middleware-placement}
+
+2026-12-26 从 `2262a2599` 接续。固定 Laravel Rust `e67594d1` 的中间件教程提供前置、追加和同类型替换。全局栈的定点插入及一对多替换补充参考固定 Laravel PHP `1449bf24`。OpenRust 保留既有单参数 `replace` 的跨栈规则，在 `MiddlewareConfig` 增加 `insert_before::<M>`、`insert_after::<M>` 和 `replace_global::<M>`。这些入口按已经装配的全局类型定位，保留元组顺序与同一类型反复插入的顺序。配置继续经原有中间件注册表装配。[Laravel Rust 固定教程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/middleware.md) · [Laravel PHP 固定实现](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Configuration/Middleware.php)
+
+Windows x64、Rust 1.99.0、默认框架功能经构建守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test request_route_limits`，11 项通过。新增消费者覆盖实际 HTTP 内核的已匹配请求和 404、内置裁剪保留、空值转换替换、具名替换项、锚点缺席及连续编辑。三语文档内容检查通过。发布候选的整仓检查与平台组合归集中验收。
+
 ## 来源覆盖与三种文件响应
 
 macOS 默认功能，经构建守卫运行 `cargo test --locked -p openrust-framework --test testing_request_builder --test typed_redirect_navigation`，6 项通过。`29f4ba936` 对照上游 `7837d40d8` 的 `src/testing/request.rs`，`.from()` 与显式 Referer 最后设置者生效。相对来源沿用应用协议，HTTP 请求遇到 HTTPS 来源时回退，完整同源 HTTP 来源正常回跳。

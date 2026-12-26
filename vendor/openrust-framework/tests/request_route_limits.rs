@@ -1,7 +1,7 @@
 use std::{
     net::SocketAddr,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -555,6 +555,96 @@ async fn middleware_configuration_replaces_and_removes_across_stacks() {
         .assert_header_missing("x-old-api")
         .assert_header_missing("x-tower-out");
     }
+}
+
+#[derive(Clone)]
+struct RecordOrder<const ID: usize>(&'static str, Arc<Mutex<Vec<&'static str>>>);
+
+impl<const ID: usize> Middleware for RecordOrder<ID> {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        self.1.lock().unwrap().push(self.0);
+        Box::pin(async move { Ok(next.run(request).await) })
+    }
+}
+
+#[tokio::test]
+async fn global_middleware_positions_compose_with_typed_replacement() {
+    use openrust::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
+
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let recorded = order.clone();
+    let mut app = TestApp::create(move |builder| {
+        builder
+            .with_middleware(move |middleware, _| {
+                middleware
+                    .insert_before::<ConvertEmptyStringsToNull>("discarded")
+                    .replace_global::<ConvertEmptyStringsToNull>((
+                        RecordOrder::<1>("replacement-a", recorded.clone()),
+                        "replacement-b",
+                    ))
+                    .insert_before::<ConvertEmptyStringsToNull>(RecordOrder::<2>(
+                        "before-empty",
+                        recorded.clone(),
+                    ))
+                    .insert_after::<ConvertEmptyStringsToNull>(RecordOrder::<3>(
+                        "after-empty-first",
+                        recorded.clone(),
+                    ))
+                    .insert_after::<ConvertEmptyStringsToNull>(RecordOrder::<4>(
+                        "after-empty-second",
+                        recorded.clone(),
+                    ))
+                    .insert_before::<TrimStrings>(RecordOrder::<5>(
+                        "before-trim-first",
+                        recorded.clone(),
+                    ))
+                    .insert_before::<TrimStrings>(RecordOrder::<6>(
+                        "before-trim-second",
+                        recorded.clone(),
+                    ))
+                    .insert_after::<TrimStrings>(RecordOrder::<7>("after-trim", recorded.clone()))
+                    .insert_after::<Stamp>("absent")
+                    .alias(
+                        "replacement-b",
+                        Arc::new(RecordOrder::<8>("replacement-b", recorded.clone())),
+                    );
+            })
+            .with_route_files(Routing::default().routes(|routes: &mut Router| {
+                fn query(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+                    Box::pin(async move { Response::json(StatusCode::OK, request.query(None)?) })
+                }
+                routes.get("/positioned", query);
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    app.get("/positioned?blank=&trim=+value+")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!({"blank": "", "trim": "value"}));
+    let expected = [
+        "before-trim-second",
+        "before-trim-first",
+        "after-trim",
+        "before-empty",
+        "replacement-a",
+        "replacement-b",
+        "after-empty-first",
+        "after-empty-second",
+    ];
+    assert_eq!(std::mem::take(&mut *order.lock().unwrap()), expected);
+
+    app.get("/missing")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::NOT_FOUND);
+    assert_eq!(*order.lock().unwrap(), expected);
 }
 
 #[tokio::test]

@@ -138,6 +138,8 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 
 在 `with_middleware` 中呼叫 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全域、Web 和 API 堆疊中的相符項目。在 `web` 或 `api` 回呼中呼叫同名方法即可單獨修改一組。替換項目會插入每個堆疊的第一個相符位置，其餘相符項目會被移除。`contains` 和 `remove` 都可透過 Tower 層型別或 `Layer<L>` 比對。若要變更自訂命名群組的內容，請修改其註冊。
 
+使用 `insert_before::<M>(...)` 和 `insert_after::<M>(...)`，可在全域堆疊指定型別的前後插入中介層。使用 `replace_global::<M>((first, second))` 按元組順序替換指定型別。指定型別缺席時略過修改。若要圍繞一組替換項目插入，先呼叫 `replace_global`，再依相同型別插入。多次向前插入時最新項目排在最前，多次向後插入時最新項目排在最後。
+
 `TrimStrings::except` 保留預設密碼欄位例外，並加入指定路徑。對現有實例使用 `trim.extend_exceptions(paths)` 追加例外。裁剪只移除首尾的 Unicode 空白字元和 NUL 字元。
 
 ```rust

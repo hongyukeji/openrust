@@ -138,6 +138,8 @@ The global `openrust::http::middleware::SecurityHeaders` middleware supplies `X-
 
 Use `MiddlewareConfig::remove::<M>()` or `replace(...)` inside `with_middleware` to edit matching entries in the global, Web, and API stacks. Use the same methods inside `web` or `api` to edit just that group. A replacement uses the first matching position in each stack and removes the other matches. For `contains` and `remove`, you can name a Tower layer by its type or by `Layer<L>`. To edit the contents of a custom named group, edit its registration.
 
+Use `insert_before::<M>(...)` or `insert_after::<M>(...)` to place middleware next to a type in the global stack. Use `replace_global::<M>((first, second))` to replace that type with a tuple of middleware in the given order. An absent type leaves the stack as it is. To surround a replacement, call `replace_global` first, then insert before or after the same type. Repeated before calls put the latest items first, and repeated after calls put the latest items last.
+
 `TrimStrings::except` keeps the default password exceptions and adds the given paths. Use `trim.extend_exceptions(paths)` on an existing instance. Trimming removes only leading and trailing Unicode whitespace and NUL characters.
 
 ```rust

@@ -138,6 +138,8 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 
 在 `with_middleware` 中调用 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全局、Web 和 API 栈中的匹配项。在 `web` 或 `api` 回调中调用同名方法即可单独修改一组。替换项插入每个栈的第一个匹配位置，其余匹配项会被移除。`contains` 和 `remove` 均可通过 Tower 层类型或 `Layer<L>` 匹配。要更改自定义命名组的内容，请修改它的注册。
 
+使用 `insert_before::<M>(...)` 和 `insert_after::<M>(...)`，可在全局栈指定类型的前后插入中间件。使用 `replace_global::<M>((first, second))` 按元组顺序替换指定类型。指定类型缺席时跳过编辑。要围绕一组替换项插入，先调用 `replace_global`，再按同一类型插入。多次前插时最新项排在最前，多次后插时最新项排在最后。
+
 `TrimStrings::except` 保留默认密码字段例外，并添加指定路径。对已有实例使用 `trim.extend_exceptions(paths)` 追加例外。裁剪只移除首尾的 Unicode 空白字符和 NUL 字符。
 
 ```rust

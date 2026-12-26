@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 以主线 `2262a2599` 接续。全局中间件已接入按类型前后插入及一对多替换，Windows x64、Rust 1.99.0 的 11 项 HTTP 开发回归和三语文档内容检查通过。最终候选集中验收继续按项目待办跟踪。[全局中间件开发记录](audits/00-02/lr-02-http-testing.md#global-middleware-placement)
+
 2026-12-25 当前顺序为先完成待开发项，再集中验收。以 `4f307f7a6` 接续 Artisan SQL Server 客户端、Tinker 应用会话及启动前服务替换，三项实现已通过开发回归。数据库管理器关闭已在主线实现，其他驱动和关闭组合继续归验收。PCRE2 仍等上游接口，真实服务和发布环境继续按原待办跟踪。[SQL Server 客户端](audits/00-03/README.md#sqlsrv-client) · [Tinker 接续](plans/tinker-native-repl.md#正式交付与验收) · [应用服务替换](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 
 2026-12-25 REL-V01／P0-12 完成收件人下载演练。六组制品与许可匹配，四套应用可从本机入口取得 8 份不同的 MPL 对应源码并校验摘要。两套 Linux 镜像的 106 个二进制包映射到 75 个精确 Debian 源版本，241 个源码文件从模拟入口全部下载并验 SHA-256。三项上游归属及正式渠道的许可证与源码取件继续挂账。[下载与 Debian 源码证据](audits/rel-v01-distribution.md#rel-v01-p0-12-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)

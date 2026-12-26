@@ -259,6 +259,7 @@ impl MiddlewareGroup {
 #[derive(Clone)]
 pub struct Middleware {
     global: MiddlewareGroup,
+    global_placements: Vec<GlobalMiddlewarePlacement>,
     pub(crate) maintenance_exceptions: Vec<String>,
     pub(crate) registry: MiddlewareRegistry,
     pub(crate) method_override: crate::http::MethodOverride,
@@ -281,6 +282,14 @@ pub struct Middleware {
     csrf: PreventRequestForgery,
 }
 
+#[derive(Clone)]
+struct GlobalMiddlewarePlacement {
+    anchor: TypeId,
+    before: Vec<MiddlewareEntry>,
+    replacement: Option<Vec<MiddlewareEntry>>,
+    after: Vec<MiddlewareEntry>,
+}
+
 impl std::fmt::Debug for Middleware {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Middleware")
@@ -294,6 +303,7 @@ impl Default for Middleware {
     fn default() -> Self {
         let mut middleware = Self {
             global: MiddlewareGroup::new(),
+            global_placements: Vec::new(),
             maintenance_exceptions: Vec::new(),
             registry: MiddlewareRegistry::default(),
             trusted_proxies: None,
@@ -510,13 +520,83 @@ impl Middleware {
         self
     }
 
+    /// 在全局栈的指定类型之前插入中间件。类型缺席时不插入。
+    pub fn insert_before<M: 'static>(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        let entries = middleware.into_group().into_route_entries();
+        let placement = self.global_placement(TypeId::of::<M>());
+        placement.before.splice(..0, entries);
+        self
+    }
+
+    /// 在全局栈的指定类型之后插入中间件。类型缺席时不插入。
+    pub fn insert_after<M: 'static>(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        let entries = middleware.into_group().into_route_entries();
+        self.global_placement(TypeId::of::<M>())
+            .after
+            .extend(entries);
+        self
+    }
+
+    /// 按类型替换全局栈中的中间件，允许使用元组或组指定多个替换项。
+    /// 重新设置同一类型时，一并清除此前围绕该类型的插入项。
+    pub fn replace_global<M: 'static>(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        let entries = middleware.into_group().into_route_entries();
+        let placement = self.global_placement(TypeId::of::<M>());
+        placement.before.clear();
+        placement.replacement = Some(entries);
+        placement.after.clear();
+        self
+    }
+
+    fn global_placement(&mut self, anchor: TypeId) -> &mut GlobalMiddlewarePlacement {
+        let index = self
+            .global_placements
+            .iter()
+            .position(|placement| placement.anchor == anchor)
+            .unwrap_or_else(|| {
+                let index = self.global_placements.len();
+                self.global_placements.push(GlobalMiddlewarePlacement {
+                    anchor,
+                    before: Vec::new(),
+                    replacement: None,
+                    after: Vec::new(),
+                });
+                index
+            });
+        &mut self.global_placements[index]
+    }
+
     pub(crate) fn global_stack(
         &self,
         defaults: Vec<MiddlewareEntry>,
     ) -> Result<Vec<Arc<dyn HttpMiddleware>>, crate::routing::RoutingError> {
         let entries = self.global.apply_edits(&self.registry, defaults);
         let groups = self.registry.resolve_groups()?;
-        self.registry.expand(&entries, &groups)
+        if self.global_placements.is_empty() {
+            return self.registry.expand(&entries, &groups);
+        }
+        let mut positioned = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let placement = self
+                .registry
+                .entry_middleware(&entry)
+                .and_then(|middleware| {
+                    self.global_placements
+                        .iter()
+                        .find(|placement| middleware.matches_middleware_type(placement.anchor))
+                });
+            if let Some(placement) = placement {
+                positioned.extend(placement.before.iter().cloned());
+                match &placement.replacement {
+                    Some(replacement) => positioned.extend(replacement.iter().cloned()),
+                    None => positioned.push(entry),
+                }
+                positioned.extend(placement.after.iter().cloned());
+            } else {
+                positioned.push(entry);
+            }
+        }
+        self.registry.expand(&positioned, &groups)
     }
 
     pub fn append_terminable<M: crate::contracts::http::TerminableMiddleware>(
