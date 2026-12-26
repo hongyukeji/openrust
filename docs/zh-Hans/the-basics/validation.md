@@ -138,6 +138,8 @@ struct UpdatePost {
 
 使用 Serde 默认序列解码器的 `Vec` 中，即使某个元素解码失败，声明规则仍可按提交下标读取已经成功解码的字段。带自定义集合解码器或会去重的集合在这一错误处理过程中使用原始值。
 
+比较解码值的条件可以读取成功解码字段的 Serde 默认值。对请求正文使用 `required_if` 时，被引用的字段仍须实际提交。
+
 ```rust
 use serde::{Deserialize, Deserializer};
 

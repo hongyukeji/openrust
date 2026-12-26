@@ -138,6 +138,8 @@ When one field fails to decode, declared rules can still read successfully decod
 
 Rules on a `Vec` decoded by Serde's default sequence decoder can use successfully decoded fields at their submitted indexes even when another element fails. Collections with a custom decoder or with deduplication keep their raw values for this error handling.
 
+Conditions that compare decoded values can use Serde defaults from fields that decoded successfully. In a request body, `required_if` still requires the referenced field to be present in the submitted input.
+
 ```rust
 use serde::{Deserialize, Deserializer};
 

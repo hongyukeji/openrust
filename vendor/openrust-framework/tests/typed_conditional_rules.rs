@@ -87,11 +87,23 @@ async fn store(Valid(batch): Valid<Batch>) -> String {
 #[openrust::input]
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct ReviewLine {
-    #[serde(alias = "stage", deserialize_with = "decode_review_status")]
+    #[serde(
+        alias = "stage",
+        default = "default_review_status",
+        deserialize_with = "decode_review_status"
+    )]
     status: String,
     quantity: u32,
     #[validate(required_if(status, "approved"))]
     rationale: Option<String>,
+    #[validate(prohibited_if(status, "approved"))]
+    publication: Option<String>,
+    #[validate(prohibited_if(quantity, 0))]
+    zero_note: Option<String>,
+}
+
+fn default_review_status() -> String {
+    "approved".to_owned()
 }
 
 fn decode_review_status<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
@@ -126,6 +138,15 @@ struct SortedReviewBatch {
     lines: std::collections::BTreeSet<ReviewLine>,
 }
 
+#[openrust::query]
+struct ReviewQuery {
+    #[serde(default = "default_review_status")]
+    status: String,
+    quantity: u32,
+    #[validate(prohibited_if(status, "approved"))]
+    publication: String,
+}
+
 fn review_routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/reviews", |Valid(batch): Valid<ReviewBatch>| async move {
         batch.lines.len().to_string()
@@ -137,6 +158,10 @@ fn review_routes(router: &mut Router) -> Result<(), openrust::routing::RoutingEr
     router.post(
         "/sorted-reviews",
         |Valid(batch): Valid<SortedReviewBatch>| async move { batch.lines.len().to_string() },
+    );
+    router.get(
+        "/query-reviews",
+        |Query(review): Query<ReviewQuery>| async move { review.quantity.to_string() },
     );
     Ok(())
 }
@@ -185,6 +210,43 @@ async fn decoded_review_lines_keep_their_rules_when_a_neighbor_fails_decoding() 
         "{errors}"
     );
 
+    let cases: [(Value, &[&str], &[&str]); 4] = [
+        (
+            json!([
+                { "quantity": 1, "publication": "prepared" },
+                { "stage": "pending", "quantity": "wrong", "zero_note": "kept" },
+            ]),
+            &["lines.0.publication", "lines.1.quantity"],
+            &["lines.0.rationale", "lines.1.zero_note"],
+        ),
+        (
+            json!([{ "quantity": "wrong", "publication": "prepared" }]),
+            &["lines.0.quantity", "lines.0.publication"],
+            &["lines.0.rationale"],
+        ),
+        (
+            json!([{ "stage": "pending", "zero_note": "kept" }]),
+            &["lines.0.quantity"],
+            &["lines.0.zero_note"],
+        ),
+        (
+            json!([{ "stage": null, "quantity": 1, "publication": "kept" }]),
+            &["lines.0.stage"],
+            &["lines.0.publication"],
+        ),
+    ];
+    for (lines, expected, absent) in cases {
+        let response = post("reviews", lines).await.unwrap();
+        assert_eq!(response.status(), 422);
+        let errors = response.json::<Value>().await.unwrap();
+        for path in expected {
+            assert!(errors["errors"][path].is_array(), "{path}: {errors}");
+        }
+        for path in absent {
+            assert!(errors["errors"].get(path).is_none(), "{path}: {errors}");
+        }
+    }
+
     let form = client
         .post(format!("{base}/reviews"))
         .header("accept", "application/json")
@@ -201,6 +263,30 @@ async fn decoded_review_lines_keep_their_rules_when_a_neighbor_fails_decoding() 
     let errors = form.json::<Value>().await.unwrap();
     assert!(errors["errors"]["lines.7.quantity"].is_array(), "{errors}");
     assert!(errors["errors"]["lines.3.rationale"].is_array(), "{errors}");
+
+    let form_defaults = client
+        .post(format!("{base}/reviews"))
+        .header("accept", "application/json")
+        .form(&[
+            ("lines[7][stage]", "pending"),
+            ("lines[7][quantity]", "wrong"),
+            ("lines[3][quantity]", "1"),
+            ("lines[3][publication]", "prepared"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(form_defaults.status(), 422);
+    let errors = form_defaults.json::<Value>().await.unwrap();
+    assert!(errors["errors"]["lines.7.quantity"].is_array(), "{errors}");
+    assert!(
+        errors["errors"]["lines.3.publication"].is_array(),
+        "{errors}"
+    );
+    assert!(
+        errors["errors"].get("lines.3.rationale").is_none(),
+        "{errors}"
+    );
 
     for route in ["reordered-reviews", "sorted-reviews"] {
         let response = post(
@@ -227,7 +313,7 @@ async fn decoded_review_lines_keep_their_rules_when_a_neighbor_fails_decoding() 
     let valid = post(
         "reviews",
         json!([
-            { "stage": " APPROVED ", "quantity": 1, "rationale": "reviewed" },
+            { "quantity": 1 },
             { "stage": "pending", "quantity": 2 },
         ]),
     )
@@ -235,6 +321,19 @@ async fn decoded_review_lines_keep_their_rules_when_a_neighbor_fails_decoding() 
     .unwrap();
     assert_eq!(valid.status(), 200);
     assert_eq!(valid.text().await.unwrap(), "2");
+
+    let query = client
+        .get(format!(
+            "{base}/query-reviews?quantity=wrong&publication=prepared"
+        ))
+        .header("accept", "application/json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(query.status(), 400);
+    let errors = query.json::<Value>().await.unwrap();
+    assert!(errors["errors"]["quantity"].is_array(), "{errors}");
+    assert!(errors["errors"]["publication"].is_array(), "{errors}");
     server.abort();
 }
 

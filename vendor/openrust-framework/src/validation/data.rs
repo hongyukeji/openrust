@@ -427,12 +427,15 @@ impl Data {
                         });
                     }
                     for (key, value) in projected {
+                        let child_failed = || {
+                            failed.iter().any(|failure| {
+                                failure.starts_with(path) && failure.get(path.len()) == Some(&key)
+                            })
+                        };
                         // 合并后会保留辅助输入，整体确认只比较 DTO 实际投影的字段。
                         if (value.is_array() || value.is_object())
                             && raw.contains_key(&format!("{key}_confirmation"))
-                            && !failed.iter().any(|failure| {
-                                failure.starts_with(path) && failure.get(path.len()) == Some(&key)
-                            })
+                            && !child_failed()
                             && let Ok(field) = path
                                 .iter()
                                 .chain(std::iter::once(&key))
@@ -452,8 +455,8 @@ impl Data {
                                 ordered_sequences,
                             );
                             path.pop();
-                        } else if failed.is_empty()
-                            && !value.is_null()
+                        } else if !value.is_null()
+                            && !child_failed()
                             && let Ok(field) = path
                                 .iter()
                                 .try_fold(String::new(), |prefix, part| path::join(&prefix, part))

@@ -672,6 +672,12 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 
 Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test typed_conditional_rules --test typed_nested_validation --test validation_json_projection --test typed_input_transforms --test validation_password_input`，23 项通过。真实 HTTP 验证 JSON 的相邻成员、稀疏表单原数字键、Serde 别名和转换、原始类型错误、去重或自定义重排时的错误隔离，以及合法输入进入处理器。既有类型化条件、确认字段、SQLite JSON 投影和密码旧输入保护同步复验。框架库、五个测试目标及路由宏库严格 Clippy、修改文件格式、三语正文与差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/validation-ordered-recovery-{baseline,focused,final}.log`。
 
+## 部分解码时的条件默认值 {#recovered-conditional-defaults}
+
+2026-12-27 从 `de9138bc9` 接续。固定 Laravel Rust 的条件取值优先读取未解码失败的字段，并独立检查输入存在性。原生 HTTP 基线中，同一请求有字段解码失败时，未受影响字段的 Serde 默认值被从条件数据中丢弃，导致 `prohibited_if` 漏报。OpenRust 继续只将默认值提供给已解码值的比较条件，并按失败字段路径排除恢复用的占位值。正文的 `required_if` 仍检查依赖字段是否已提交。 [固定条件取值和字段存在性](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/mod.rs#L755-L795) · [固定存在性规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/presence.rs#L21-L46)
+
+Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test typed_conditional_rules --test typed_query --test typed_nested_validation --test validation_json_projection --test typed_input_transforms --test validation_password_input`，25 项通过。同一库和六个测试目标的严格 Clippy 通过。真实 HTTP 覆盖 JSON、稀疏表单和查询，保留显式 `null`、Serde 别名与失败路径，确认恢复占位值不会触发比较。日志为 `target/tmp/artisan-db-sqlsrv/validation-recovered-defaults-comparison-baseline.log` 和 `target/tmp/artisan-db-sqlsrv/validation-recovered-defaults-verified.log`。
+
 ## 自定义字段规则读取实际请求
 
 - 对照固定 Rust v0.1.3 `crates/http/src/validation/mod.rs` 的 `Field::request(rule)`。把当前请求的只读借用沿用已有验证上下文传入原生字段规则。独立验证没有请求时，按上游返回规则执行错误，保留规则名称。

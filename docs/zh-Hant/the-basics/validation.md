@@ -138,6 +138,8 @@ struct UpdatePost {
 
 使用 Serde 預設序列解碼器的 `Vec` 中，即使某個元素解碼失敗，宣告規則仍可依提交索引讀取已成功解碼的欄位。含自訂集合解碼器或會去除重複值的集合在此錯誤處理過程中使用原始值。
 
+比較解碼值的條件可以讀取成功解碼欄位的 Serde 預設值。對請求本文使用 `required_if` 時，被參照的欄位仍須實際提交。
+
 ```rust
 use serde::{Deserialize, Deserializer};
 
