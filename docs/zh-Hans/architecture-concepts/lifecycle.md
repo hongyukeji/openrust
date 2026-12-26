@@ -31,7 +31,7 @@ HTTP 内核运行[中间件](../the-basics/middleware.md)，并通过框架[路�
 
 通过 `Application::into_router()` 将 OpenRust 应用交给自建的 Axum 监听器。首个请求完成 HTTP 内核启动。如果需要在监听前取得 Provider 或配置错误，可在转换前调用 `app.boot().await`。HTTP 内核运行应用路由和中间件。监听器、连接超时和关停由你的服务器管理。
 
-启动失败时，已配置的探活入口对 GET 和 HEAD 返回 503，其他请求返回 500。启动错误记录在服务器日志中。
+启动失败时，已配置的探活入口对 GET 和 HEAD 返回 503，其他请求返回 500。服务器日志记录启动错误。Artisan 启动时生命周期回调失败，命令会在标准错误中报告原始原因。回调发生 panic 时会同时显示可取得的源码位置。
 
 ```rust
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;

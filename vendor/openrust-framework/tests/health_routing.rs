@@ -3,7 +3,11 @@ use openrust::{
         config::Repository,
         http::{Kernel as _, Middleware},
     },
-    foundation::{Application, BootstrapError, configuration::Routing, http::Kernel},
+    foundation::{
+        Application, BootstrapError,
+        configuration::{ApplicationBuilder, Routing},
+        http::Kernel,
+    },
     http::{Body, BorrowedNext, HttpError, HttpFuture, Method, Request, Response, StatusCode},
     routing::RoutingError,
     support::{
@@ -129,6 +133,59 @@ async fn health_rejects_application_and_package_routes_on_the_same_path() {
         kernel.handle(&mut request).await.status(),
         StatusCode::SERVICE_UNAVAILABLE
     );
+}
+
+#[tokio::test]
+async fn failed_boot_reports_the_cause_to_artisan_and_keeps_http_responses_generic() {
+    const DIAGNOSTIC: &str = "fixture boot diagnostic";
+
+    async fn fail_boot() {
+        tokio::task::yield_now().await;
+        panic!("{DIAGNOSTIC}");
+    }
+
+    fn failing_application(builder: ApplicationBuilder) -> ApplicationBuilder {
+        builder
+            .with_route_files(Routing::default().health("/ready"))
+            .booted(|_| fail_boot())
+    }
+
+    let mut fixture = TestApp::create(failing_application).unwrap();
+    fixture
+        .artisan(["list"])
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("Application startup failed")
+        .assert_error_output_contains("health_routing.rs:")
+        .assert_error_output_contains(DIAGNOSTIC);
+
+    let application =
+        failing_application(Application::configure_at(fixture.root().to_owned())).create();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server =
+        tokio::spawn(async move { axum::serve(listener, application.into_router()).await });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap();
+    for (path, expected) in [
+        ("/ready", StatusCode::SERVICE_UNAVAILABLE),
+        ("/business", StatusCode::INTERNAL_SERVER_ERROR),
+    ] {
+        let response = client
+            .get(format!("http://{address}{path}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        let body = response.text().await.unwrap();
+        assert!(!body.contains(DIAGNOSTIC));
+        assert!(!body.contains("health_routing.rs"));
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }
 
 #[tokio::test]

@@ -119,7 +119,7 @@ impl fmt::Display for BootstrapError {
             Self::ProviderBootFailed { name, source, .. } => {
                 write!(f, "provider {name} failed during boot: {source}")
             }
-            Self::LifecycleFailed { .. } => f.write_str("应用生命周期回调失败"),
+            Self::LifecycleFailed { source } => write!(f, "应用生命周期回调失败：{source}"),
             Self::PreviousBootFailed => f.write_str("application startup failed previously"),
         }
     }

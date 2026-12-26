@@ -1,5 +1,11 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## Artisan 启动回调诊断 {#artisan-startup-diagnostics}
+
+2026-12-27 从 `9eeff870d` 接续。固定 Laravel Rust 将启动钩子 panic 的原因与源码位置写入诊断文本。OpenRust 已保存原始错误，但实际 Artisan `list` 在旧版只输出通用的生命周期回调失败说明，随后退出 1。现在生命周期启动错误的显示内容含原始原因，控制台和启动日志沿用现有错误输出渠道。 [固定启动错误处理](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/boot.rs#L51-L79) · [固定源码位置回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs#L82-L99)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test health_routing --test bootstrap_locale_config --test alignment_services`，共 24 项通过。Artisan 控制台内核在异步启动回调 panic 后退出 1，标准错误含原因和触发位置。真实 TCP 监听器的探活请求返回 503，普通请求返回 500，两者的响应正文均无启动原因及源码。框架库和三个测试目标严格 Clippy、修改文件格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/artisan-startup-diagnostic-{baseline,final}.log`。
+
 ## 启动钩子的 panic 诊断 {#startup-hook-panic-diagnostics}
 
 2026-12-27 从 `e9fab6662` 接续。固定 Laravel Rust 捕获启动钩子的 panic，在启动错误中保留源码位置，Provider 错误另带名称。旧版 OpenRust 在 `booted` 和 Provider 注册阶段均复现 panic 直接退出 `boot()`。现在启动回调和立即注册的 Provider 共用框架的 panic 捕获，保留对应的错误分类、Provider 名称、消息和源码位置。源码位置通过 `BootstrapError` 的错误来源读取。HTTP 使用已有启动失败响应。[固定启动流程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/boot.rs) · [固定诊断回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs)
