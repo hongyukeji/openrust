@@ -1298,7 +1298,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] **数据库物理挂起**。在独立主机验证当前原生连接池的实际挂起与唤醒。 [验收记录](audits/laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算)
 - [ ] 应用构建已接入多组迁移和重名检查，待验收三库 Artisan、路径筛选及扩展迁移覆盖，继续对齐启动错误分类。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] LR-03：实测 model::Unique 的跨入口共享历史、重置、耗尽和用户工厂生成，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测 Faker::seed 的应用隔离、实例 reseed 与默认种子优先级，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03 应用工厂设种、实例 `reseed` 和测试名种子优先级已用并存应用、SQLite 工厂及真实 HTTP 实测。 [Faker 设种记录](audits/02-04/README.md#faker-application-seed)
 - [ ] LR-03：验证 Faker 唯一文本编号、共享历史和有限重试，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 Faker 默认文本、唯一值、种子重放和命名格式，见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库实测声明式 Model::upsert 异形行默认值、跨段回滚，模型查询 upsert_values 时间戳优先级、唯一 ID 和原 upsert 关系转发，见 [查询账本](audits/02-04/README.md)。

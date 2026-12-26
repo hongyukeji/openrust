@@ -24,7 +24,7 @@ Artisan 会写入 `database/factories/delivery_factory.rs`。在 `definition` �
 
 Faker 格式化器可能失败时，定义返回 `DatabaseResult<impl IntoCreate<Delivery>>`。定义失败的行跳过状态处理，等待操作时会收到该错误。失败批次不会留下记录。
 
-在应用作用域内调用 `openrust::model::Faker::seed(42)`，可重置默认语言下模型工厂的随机序列。该操作不会改变独立的 `fake()` 生成器，也不会清空工厂去重记录。测试自动种子不会覆盖显式种子。
+在应用作用域内调用 `openrust::model::Faker::seed(42)`，可重置默认语言下模型工厂的随机序列。每个应用各自维护序列，独立的 `fake()` 生成器和工厂去重记录保留原有状态。未显式设种时，`#[openrust::test]` 根据测试名称生成种子。显式种子优先。
 
 缺少应用上下文时，`Faker::seed` 会触发 panic。需要显式处理配置错误时使用 `Faker::seed_factory(42)?`。
 

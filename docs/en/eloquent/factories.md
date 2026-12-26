@@ -24,7 +24,7 @@ Apply `#[factory(Delivery)]` to a unit struct to generate `Delivery::factory()`.
 
 Return `DatabaseResult<impl IntoCreate<Delivery>>` when a Faker formatter can fail. A definition error skips the row’s states and reaches the caller when it awaits the operation. The failed batch leaves no rows behind.
 
-Within an application, `openrust::model::Faker::seed(42)` restarts the default locale’s model factory sequence. It leaves the separate `fake()` generator and the factory’s uniqueness history intact. The automatic test seed never replaces an explicit seed.
+Within an application, `openrust::model::Faker::seed(42)` restarts the default locale’s model factory sequence. Each application has its own sequence. The `fake()` generator and the factory’s uniqueness history keep their existing state. Without an explicit seed, `#[openrust::test]` derives the seed from the test name. An explicit seed takes precedence.
 
 Outside an application, `Faker::seed` panics. Use `Faker::seed_factory(42)?` to handle configuration errors explicitly.
 

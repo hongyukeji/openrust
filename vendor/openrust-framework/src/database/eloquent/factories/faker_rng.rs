@@ -31,12 +31,14 @@ impl FakerRandom {
     }
 
     pub(super) fn seed(&self, seed: Option<u64>) {
-        let rng = seed.map_or_else(fastrand::Rng::new, fastrand::Rng::with_seed);
-        *self
+        let mut replacement = Some(seed.map_or_else(fastrand::Rng::new, fastrand::Rng::with_seed));
+        // 首次设种时直接发布最终随机源，避免其他工厂先读到临时随机源。
+        let rng = self
             .0
-            .get_or_init(|| Mutex::new(fastrand::Rng::new()))
-            .lock()
-            .unwrap() = rng;
+            .get_or_init(|| Mutex::new(replacement.take().unwrap()));
+        if let Some(replacement) = replacement {
+            *rng.lock().unwrap() = replacement;
+        }
     }
 
     integers!(i32, i64, i128, u8, u16, u32, u64, u128, usize);

@@ -118,6 +118,74 @@ fn entries() -> Factory<Entry> {
 }
 
 #[tokio::test]
+async fn test_factory_seed_takes_precedence_and_is_scoped_to_its_application() {
+    use openrust::model::Faker;
+
+    async fn sample() -> Value {
+        Factory::<Author>::with_faker(|faker| {
+            Attributes::from([("name".into(), faker.alphanumeric(24).into())])
+        })
+        .make()
+        .await
+        .unwrap()
+        .get_attribute("name")
+        .unwrap()
+        .clone()
+    }
+
+    async fn fixture(test_name: &str, seed: Option<u64>) -> [Value; 2] {
+        let root = tempfile::tempdir().unwrap();
+        let app = Application::configure_at(root.path().to_owned())
+            .with_config(|_, _| {
+                Ok(BTreeMap::from([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "database".into(),
+                        json!({
+                            "default":"isolated",
+                            "connections":{"isolated":{"driver":"sqlite","database":":memory:"}}
+                        }),
+                    ),
+                ]))
+            })
+            .create();
+        __with_application(app, test_name, async |_| {
+            let helper = fake(None).unwrap();
+            helper.reseed(31_u64);
+            let independent = Faker::new("en-US").unwrap();
+            independent.reseed(31_u64);
+            assert_eq!(helper.alphanumeric(24), independent.alphanumeric(24));
+            if let Some(seed) = seed {
+                Faker::seed(seed);
+            }
+            let first = sample().await;
+            tokio::task::yield_now().await;
+            let second = sample().await;
+            assert_eq!(helper.alphanumeric(24), independent.alphanumeric(24));
+            if let Some(seed) = seed {
+                Faker::seed(seed);
+                assert_eq!(sample().await, first);
+                assert_eq!(sample().await, second);
+            }
+            [first, second]
+        })
+        .await
+    }
+
+    let (baseline, explicitly_seeded) = tokio::join!(
+        fixture("shared_factory_fixture", None),
+        fixture("shared_factory_fixture", Some(731)),
+    );
+    assert_eq!(baseline, fixture("shared_factory_fixture", None).await);
+    assert_ne!(baseline, fixture("another_factory_fixture", None).await);
+    assert_ne!(baseline, explicitly_seeded);
+    assert_eq!(
+        explicitly_seeded,
+        fixture("another_factory_fixture", Some(731)).await
+    );
+}
+
+#[tokio::test]
 async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
     use openrust::contracts::{
         container::Container as _, foundation::Application as _, http::Kernel as _,

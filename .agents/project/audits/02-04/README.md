@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 应用工厂设种与测试隔离 {#faker-application-seed}
+
+2026-12-26 从 `f05d48c58` 接续。固定 Laravel Rust 在锁内设置应用工厂随机源，测试名默认种子只初始化一次。OpenRust 首次显式设种时先在 `OnceLock` 安装临时随机源，随后才用请求的种子替换。共享生成器在两步之间可读取临时源。现在首次发布已完成初始化的随机源，已有随机源继续在锁内更新。应用工厂与 `fake()` 的容器绑定各自维护序列。公开签名及唯一值历史语义沿用既有约定。 [固定 Faker 状态](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/faker.rs#L91-L147)
+
+Windows x64 和 Rust 1.99.0 的隔离源码经 `artisan-db-sqlsrv` 构建守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test eloquent_factories --test faker_identity`，通过 124 个用例。两个并存应用的模型工厂验证测试名默认种子、不同测试名分流、显式种子优先、种子重放和 `fake()` 实例隔离。既有应用消费者通过实际 TCP HTTP、SQLite 写入及读回验证实例设种和工厂序列。该命令中的启用条件型 MySQL 项没有设置连接校验变量，数据库矩阵另在集中验收执行。
+
+相关库与两个测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式、三语正文和差异空白检查通过。
+
 ## SQL Server IPv6 原生连接 {#sqlsrv-ipv6}
 
 2026-12-26 从 `b6e54c322` 接续 P0-03。固定 Laravel Rust `e67594d1` 无对应 SQL Server 连接器。本仓的 URL 解析会去掉 IPv6 括号，Tiberius 0.13.0 的 `Config::get_addr` 再拼接地址和端口时没有补括号。原生池改用主机与端口二元组建立套接字，专用客户端与原生连接复用同一主机取值。对连接配置中的带括号 IPv6 字面地址先去括号，再交给 TDS 客户端验证证书名称。

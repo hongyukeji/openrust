@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Faker 首次设种直接发布已初始化的随机源。并存应用的模型工厂验证默认种子、显式优先级、重放和 `fake()` 实例隔离。 [应用工厂设种](audits/02-04/README.md#faker-application-seed)
+
 2026-12-26 类型化 Faker 的电话号码已对齐固定版 Rust 的 555 保留号段，地区展示号码改用 `provider_phone_number()`。框架和根应用的 123 项 Faker 回归通过。 [原生虚构电话号码](audits/02-04/README.md#faker-native-phone-fixtures)
 
 2026-12-26 类型化 Faker 的邮箱、URL 和 IP 现用保留的示例域名与文档网段。地区模板沿用 Provider 方法和具名 formatter。Windows x64 的 124 项回归通过，包含 SQLite 工厂、真实 HTTP、Passport 工厂及根应用播种。 [Faker 原生网络样本](audits/02-04/README.md#faker-native-internet-fixtures)
