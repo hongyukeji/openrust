@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 条件插入的写库与事务 {#update-or-insert-writer}
+
+2026-12-26 从 `0cf030678` 接续。固定 Laravel Rust 的 `update_or_insert(Values, Values)` 从写库查重，命中后按原条件更新所有匹配行，空赋值只查重。现行实现通过对应 `Builder` 消费者核对。SQLite 的读写连接使用独立文件，覆盖仅写库存在的行以及仅读库存在的行。真实 MySQL 8.4.13、PostgreSQL 18.7 和 SQLite 均通过多行匹配、空赋值、缺行插入与列默认值。事务内先插入再用含 NULL 的条件命中该行，随后回滚并确认外部写库保留原三行。[固定 Laravel Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L864-L910)
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 守卫及 `scripts/fixtures/mysql_acceptance.py`、`scripts/fixtures/postgres_acceptance.py` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test database_query_writes conditional_insert_reads_the_writer_and_preserves_transaction_scope -- --exact`。框架库和数据库写入测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式及三语正文检查通过。真实 MySQL 和 PostgreSQL 的物理主从故障切换沿用发布矩阵。
+
 ## 类型化国家代码与具名目录 {#faker-native-country-codes}
 
 2026-12-26 从 `f4b1d15da` 接续。固定 Laravel Rust 的 `Faker::country_code()` 使用已锁定的 `fake` 5.1.0，生成两个字母的代码并返回 `String`。本仓旧类型化入口返回借用值，目录缺少 `BV` 和 `HM`。类型化入口改用固定 Rust 目录，原目录移至 `provider_country_code()`，供借用值和原目录的调用方使用。具名 `countryCode` 继续使用 Provider 目录和按名称去重的原有规则。两个类型化入口共用 `countryCode` 唯一值历史。 [固定 Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/faker.rs#L435-L442)

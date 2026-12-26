@@ -877,7 +877,7 @@ pub async fn import_stock(connection: &Connection, code: &str, stock: i64) -> Da
 
 ## 更新语句
 
-`update` 返回影响行数。`update_or_insert(attributes, values)` 接收两个 `Values`，从写库查找匹配行。命中时更新全部匹配行，若 `values` 为空则跳过更新。未命中时合并字段插入，同名字段以 `values` 为准。查找和写入不是原子操作，需要单条语句时使用 `upsert`。原先使用 `Record` 并返回布尔值的单行调用改用 `update_or_insert_untyped`。
+`update` 返回影响行数。`update_or_insert(attributes, values)` 接收两个 `Values`，从写库查找匹配行。命中时更新全部匹配行，若 `values` 为空则跳过更新。未命中时合并字段插入，同名字段以 `values` 为准。通过 `transaction.table(...)` 调用时，查询和写入都在该事务中执行。需要单条原子语句时使用 `upsert`。原先使用 `Record` 并返回布尔值的单行调用改用 `update_or_insert_untyped`。
 
 PostgreSQL 的联结或限额更新和删除通过 `ctid` 子查询选出目标行。
 

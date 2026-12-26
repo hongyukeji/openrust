@@ -1305,7 +1305,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：验证自定义 IntoRows 的插入、冲突更新、空批次和旧 Record 调用推断，核对模型时间戳，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验收带别名及前缀的插入、冲突更新和聚合表达式；核定 truncate 的别名限制，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：三库实测 insert_using 来源绑定及目标列限制、事务内复用 upsert、跨库与模型查询，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测 update_or_insert 在读写分离、空赋值、多行匹配与事务中的行为，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：`update_or_insert` 已通过 SQLite 读写分离，以及三库空赋值、多行匹配、默认值和事务回滚回归。[查询账本](audits/02-04/README.md#update-or-insert-writer)
 - [ ] LR-03：实测插入主键、事务回滚、三库命名列及聊天 HTTP 写入，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测三库 IntoRows 插入、冲突忽略、列重排及旧 Record 消费者，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测借用写入、列运算、JSON 路径顺序与事务回滚后延迟删除拒绝，见 [查询账本](audits/02-04/README.md)。

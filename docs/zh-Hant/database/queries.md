@@ -877,7 +877,7 @@ pub async fn import_stock(connection: &Connection, code: &str, stock: i64) -> Da
 
 ## 更新陳述式
 
-`update` 傳回受影響的資料列數。`update_or_insert(attributes, values)` 接受兩個 `Values`，從寫入端查找符合條件的資料列。命中時更新全部符合的資料列，若 `values` 為空則略過更新。未命中時合併欄位新增資料，同名欄位以 `values` 為準。查找和寫入不是原子操作，需要單一陳述式時使用 `upsert`。原先使用 `Record` 並傳回布林值的單筆呼叫改用 `update_or_insert_untyped`。
+`update` 傳回受影響的資料列數。`update_or_insert(attributes, values)` 接受兩個 `Values`，從寫入端查找符合條件的資料列。命中時更新全部符合的資料列，若 `values` 為空則略過更新。未命中時合併欄位新增資料，同名欄位以 `values` 為準。透過 `transaction.table(...)` 呼叫時，查詢和寫入均在該交易中執行。需要單一不可分割的陳述式時使用 `upsert`。原先使用 `Record` 並傳回布林值的單筆呼叫改用 `update_or_insert_untyped`。
 
 PostgreSQL 的聯結或限額更新和刪除透過 `ctid` 子查詢選出目標列。
 

@@ -877,7 +877,7 @@ pub async fn import_stock(connection: &Connection, code: &str, stock: i64) -> Da
 
 ## Update Statements
 
-`update` returns the affected row count. `update_or_insert(attributes, values)` takes two `Values` and checks the writer for matches. It updates all matching rows unless `values` is empty. If no row matches, it inserts the merged fields, with `values` taking precedence. This is not atomic: use `upsert` for a single statement. For the previous single-row `Record` and boolean contract, use `update_or_insert_untyped`.
+`update` returns the affected row count. `update_or_insert(attributes, values)` takes two `Values` and checks the writer for matches. It updates all matching rows unless `values` is empty. If no row matches, it inserts the merged fields, with `values` taking precedence. Call it on `transaction.table(...)` to include the lookup and write in that transaction. Use `upsert` for a single atomic statement. For the previous single-row `Record` and boolean contract, use `update_or_insert_untyped`.
 
 PostgreSQL applies joins and limits on updates or deletes by selecting the target rows in a subquery using `ctid`.
 

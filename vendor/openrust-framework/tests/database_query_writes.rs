@@ -142,6 +142,115 @@ async fn truncate_rejects_queries_that_choose_rows_without_changing_data() {
 }
 
 #[tokio::test]
+async fn conditional_insert_reads_the_writer_and_preserves_transaction_scope() {
+    let root = tempfile::tempdir().unwrap();
+    let writer = root.path().join("writer.sqlite");
+    let reader = root.path().join("reader.sqlite");
+    for path in [&writer, &reader] {
+        std::fs::File::create(path).unwrap();
+    }
+    let split = connection(json!({
+        "driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": false
+    }));
+    let replica = connection(json!({"driver":"sqlite", "database":reader}));
+    let create = "create table conditional_writes (id integer primary key, code varchar(32), note varchar(32) not null default 'new')";
+    replica.unprepared(create).await.unwrap();
+    replica
+        .table("conditional_writes")
+        .insert(values! { id: 3, code: "replica-only" })
+        .await
+        .unwrap();
+
+    let mut databases = vec![(split, 1)];
+    if let Some(url) = mysql_url() {
+        databases.push((connection(json!({"url": url})), 2));
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push((connection(json!({"url": url})), 2)),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+
+    for (db, visible_count) in databases {
+        db.unprepared(create).await.unwrap();
+        let table = || db.table("conditional_writes");
+        let writer = || table().use_write_connection();
+        writer()
+            .insert([
+                values! { id: 1, code: "shared", note: "one" },
+                values! { id: 2, code: "shared", note: "two" },
+            ])
+            .await
+            .unwrap();
+        assert_eq!(table().count_column("*").await.unwrap(), visible_count);
+        table()
+            .update_or_insert(values! { code: "shared" }, Values::new())
+            .await
+            .unwrap();
+        assert_eq!(
+            writer()
+                .order_by_column("id", "asc")
+                .pluck::<String>("note")
+                .await
+                .unwrap(),
+            ["one", "two"],
+        );
+        table()
+            .update_or_insert(values! { code: "shared" }, values! { note: "both" })
+            .await
+            .unwrap();
+        table()
+            .update_or_insert(values! { id: 3, code: "replica-only" }, Values::new())
+            .await
+            .unwrap();
+        let notes = || {
+            writer()
+                .order_by_column("id", "asc")
+                .pluck::<String>("note")
+        };
+        assert_eq!(notes().await.unwrap(), ["both", "both", "new"]);
+
+        let mut tx = db.begin_transaction().await.unwrap();
+        let scoped = tx.table("conditional_writes");
+        scoped
+            .update_or_insert(
+                values! { id: 4, code: None::<String> },
+                values! { note: "first" },
+            )
+            .await
+            .unwrap();
+        scoped
+            .update_or_insert(
+                values! { id: 4, code: None::<String> },
+                values! { note: "second" },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            scoped
+                .r#where("id", "=", 4)
+                .value::<String>("note")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("second"),
+        );
+        tx.roll_back(None).await.unwrap();
+        assert_eq!(notes().await.unwrap(), ["both", "both", "new"]);
+        db.unprepared("drop table conditional_writes")
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        replica
+            .table("conditional_writes")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
     let postgres = std::env::var("TEST_POSTGRES_INSERT_RESULTS_URL").ok();
     assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_INSERT_RESULTS").is_none());
