@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 模型工厂直接插入记录默认与显式连接、带父模型的单条和批量调用。三库核对真实 HTTP 写入、空批次和八条 SQL 的应用来源。 [工厂插入回归](audits/telescope/README.md#factory-insert-callers)
+
 2026-12-27 数据库版本与会话计数记录调用点。三库通过 HTTP 文件和行号回归，MySQL 与 PostgreSQL 另通过 Artisan 计数及告警去重。 [连接诊断回归](audits/telescope/README.md#connection-diagnostic-callers)
 
 2026-12-27 Telescope 邮件诊断将无地址的字段写为空数组。三库验证按值接口与借用式门面的无 ID 回执、应用邮件头及诊断 MIME。 [邮件诊断回归](audits/telescope/README.md#mail-addresses-and-receipts)

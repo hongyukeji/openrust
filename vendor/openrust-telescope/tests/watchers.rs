@@ -40,6 +40,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/transaction-callers", transaction_callers)?;
     Route::get("/page-callers", page_callers)?;
     Route::get("/model-write-callers", model_write_callers)?;
+    Route::get("/factory-insert-callers", factory_insert_callers)?;
     Route::get("/relationship-callers", relationship_callers)?;
     Route::get(
         "/relationship-identity-callers",
@@ -574,6 +575,90 @@ fn model_write_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
                 [builder, 1],
                 [deleted, 1]
             ]),
+        )
+    })
+}
+
+fn factory_insert_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::eloquent::{Attributes, Model as _, ModelState, factories::Factory};
+
+    Box::pin(async {
+        let connection = Db::connection(None).unwrap();
+        connection
+            .get_schema_builder()
+            .create("query_page_probe", |table| {
+                table.id();
+                table.string("owner_id", None);
+            })
+            .await
+            .unwrap();
+        let factory = || {
+            Factory::<PageProbe>::new(|| Attributes::from([("owner_id".into(), "plain".into())]))
+        };
+        let with_parent = || {
+            factory().state_with_parent::<PageProbe>(|_, parent| {
+                assert!(parent.is_some());
+                Attributes::from([("owner_id".into(), "parent".into())])
+            })
+        };
+        let plain = factory();
+        let parent_aware = with_parent();
+        let batch = factory().count(2);
+        let parent_batch = with_parent().count(2);
+        let attrs = Attributes::new;
+        let parent = PageProbe::from_state(ModelState::default());
+
+        let single = line!() + 1;
+        plain.insert(attrs()).await.unwrap();
+        let single_on = line!() + 1;
+        plain.insert_on(&connection, attrs()).await.unwrap();
+        let owned = line!() + 1;
+        let inserted = parent_aware.insert_with_parent(&parent, attrs());
+        inserted.await.unwrap();
+        let owned_on = line!() + 1;
+        let inserted = parent_aware.insert_with_parent_on(&connection, &parent, attrs());
+        inserted.await.unwrap();
+        let bulk = line!() + 1;
+        assert_eq!(factory().count(2).insert().await.unwrap(), 2);
+        let bulk_on = line!() + 1;
+        assert_eq!(batch.insert_on(&connection, attrs()).await.unwrap(), 2);
+        let bulk_owned = line!() + 1;
+        let inserted = parent_batch.insert_with_parent(&parent, attrs());
+        assert_eq!(inserted.await.unwrap(), 2);
+        let bulk_owned_on = line!() + 1;
+        let inserted = parent_batch.insert_with_parent_on(&connection, &parent, attrs());
+        assert_eq!(inserted.await.unwrap(), 2);
+        assert_eq!(
+            factory()
+                .count(0)
+                .insert_on(&connection, attrs())
+                .await
+                .unwrap(),
+            0
+        );
+
+        let records = PageProbe::query_on(&connection).get().await.unwrap();
+        assert_eq!(records.len(), 12);
+        assert_eq!(
+            records
+                .iter()
+                .filter(|entry| entry.get_attribute("owner_id") == Some(&"parent".into()))
+                .count(),
+            6
+        );
+        Response::json(
+            http::StatusCode::OK,
+            [
+                single,
+                single_on,
+                owned,
+                owned_on,
+                bulk,
+                bulk_on,
+                bulk_owned,
+                bulk_owned_on,
+            ]
+            .map(|line| (line, 1)),
         )
     })
 }
@@ -1206,6 +1291,16 @@ async fn query_watcher_attributes_model_writes_to_the_public_entry() {
         "/api/model-write-callers",
         "query_page_probe",
         &["insert ", "update ", "delete "],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_factory_inserts_to_the_public_entry() {
+    assert_query_source_lines(
+        "/api/factory-insert-callers",
+        "query_page_probe",
+        &["insert "],
     )
     .await;
 }

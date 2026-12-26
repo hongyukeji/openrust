@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 模型工厂直接插入的调用位置 {#factory-insert-callers}
+
+2026-12-27 从 `93d1d8043` 接续。固定 Laravel Rust 的 `count(n).insert()` 在创建 Future 时保存调用位置。OpenRust 此入口已采集位置，额外的单条写入、显式连接和带父模型写入入口在内部执行 SQL 时缺少应用调用点，SQLite HTTP 基线复现仓储中的诊断文件为空。补齐这些入口后，生成属性、解析连接、关联上下文及执行 SQL 仍按原流程在等待时完成。 [固定 Laravel Rust 工厂插入](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/factory.rs#L335-L373) · [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L453-L471)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test eloquent_factories --test watchers`。SQLite 的 Watchers 套件报告 26 项，工厂套件报告 4 项，数据库专用用例另按夹具运行。独立 MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `query_watcher_attributes_factory_inserts_to_the_public_entry`，MySQL 另在 `REQUIRE_ELOQUENT_MYSQL=1` 下通过关联工厂回归。实际 HTTP 回读 12 行数据，核对默认与显式连接、父模型状态及空批次，并在仓储验证八条插入 SQL 的应用文件、对应行号和条数。框架、Telescope 库和两个测试目标的严格 Clippy、修改文件的格式及三语正文检查通过。
+
 ## 连接诊断查询的调用位置 {#connection-diagnostic-callers}
 
 2026-12-27 从 `874de5840` 接续。固定 Laravel Rust 的 `server_version()` 每次读取写库，Laravel PHP 的 `db:monitor` 从连接查询会话数。OpenRust 的两个连接诊断入口经过内部写库查询，SQLite 的 HTTP 回归复现实际版本 SQL 的诊断文件为空。现在两个入口在构造 Future 时采集调用位置，经现有查询作用域传递。保留每次读取写库的行为和 SQLite 无会话统计的结果。 [固定 Laravel Rust 版本查询](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/connection.rs#L290-L305) · [固定 Laravel 连接监控](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/MonitorCommand.php#L74-L88) · [固定 QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L28-L47)

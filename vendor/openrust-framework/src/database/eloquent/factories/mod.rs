@@ -3,6 +3,7 @@
 use std::{
     any::{Any, TypeId, type_name},
     collections::BTreeMap,
+    panic::Location,
     sync::{
         Arc, Mutex, Weak,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -15,7 +16,7 @@ use crate::{
     contracts::container::Container as _,
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Db,
-        Transaction, Value,
+        Transaction, Value, events::with_query_caller,
     },
     support::{Str, calendar, facades::Config},
 };
@@ -1879,41 +1880,58 @@ impl<M: Model> Factory<M> {
     }
 
     /// 直接插入一行。需要创建关联或运行创建后回调时使用 `create`。
-    pub async fn insert(&self, attributes: Attributes) -> DatabaseResult<()> {
-        self.insert_on(&self.resolve_connection()?, attributes)
-            .await
+    #[track_caller]
+    pub fn insert(&self, attributes: Attributes) -> impl Future<Output = DatabaseResult<()>> {
+        with_query_caller(Location::caller(), async move {
+            self.insert_one_prepared(&self.resolve_connection()?, None, attributes)
+                .await
+        })
     }
 
-    pub async fn insert_on(
+    #[track_caller]
+    pub fn insert_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<()> {
-        self.insert_one_prepared(connection, None, attributes).await
+    ) -> impl Future<Output = DatabaseResult<()>> {
+        with_query_caller(
+            Location::caller(),
+            self.insert_one_prepared(connection, None, attributes),
+        )
     }
 
     /// Inserts a model constructed with a parent available to factory states.
-    pub async fn insert_with_parent<P: Model>(
+    #[track_caller]
+    pub fn insert_with_parent<P: Model>(
         &self,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<()> {
-        self.insert_with_parent_on(&self.resolve_connection()?, parent, attributes)
+    ) -> impl Future<Output = DatabaseResult<()>> {
+        with_query_caller(Location::caller(), async move {
+            self.insert_one_prepared(
+                &self.resolve_connection()?,
+                Some(RelationContext::parent_only(parent)),
+                attributes,
+            )
             .await
+        })
     }
 
-    pub async fn insert_with_parent_on<P: Model>(
+    #[track_caller]
+    pub fn insert_with_parent_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<()> {
-        self.insert_one_prepared(
-            connection,
-            Some(RelationContext::parent_only(parent)),
-            attributes,
+    ) -> impl Future<Output = DatabaseResult<()>> {
+        with_query_caller(
+            Location::caller(),
+            self.insert_one_prepared(
+                connection,
+                Some(RelationContext::parent_only(parent)),
+                attributes,
+            ),
         )
-        .await
     }
 
     async fn insert_one_prepared(
@@ -3561,7 +3579,7 @@ impl<M: Model> FactoryBatch<M> {
     #[track_caller]
     pub fn insert(self) -> impl Future<Output = DatabaseResult<u64>> + Send + 'static {
         let definitions = self.factory.evaluate_rows(self.count.into_inner());
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+        with_query_caller(Location::caller(), async move {
             let definitions = definitions?;
             if definitions.is_empty() {
                 return Ok(0);
@@ -3593,36 +3611,50 @@ impl<M: Model> FactoryBatch<M> {
         })
     }
 
-    pub async fn insert_on(
+    #[track_caller]
+    pub fn insert_on(
         &self,
         connection: &Connection,
         attributes: Attributes,
-    ) -> DatabaseResult<u64> {
-        self.insert_prepared(connection, None, attributes).await
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(
+            Location::caller(),
+            self.insert_prepared(connection, None, attributes),
+        )
     }
 
     /// Inserts a batch constructed with a parent available to factory states.
-    pub async fn insert_with_parent<P: Model>(
+    #[track_caller]
+    pub fn insert_with_parent<P: Model>(
         &self,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<u64> {
-        self.insert_with_parent_on(&self.factory.resolve_connection()?, parent, attributes)
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(Location::caller(), async move {
+            self.insert_prepared(
+                &self.factory.resolve_connection()?,
+                Some(RelationContext::parent_only(parent)),
+                attributes,
+            )
             .await
+        })
     }
 
-    pub async fn insert_with_parent_on<P: Model>(
+    #[track_caller]
+    pub fn insert_with_parent_on<P: Model>(
         &self,
         connection: &Connection,
         parent: &P,
         attributes: Attributes,
-    ) -> DatabaseResult<u64> {
-        self.insert_prepared(
-            connection,
-            Some(RelationContext::parent_only(parent)),
-            attributes,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(
+            Location::caller(),
+            self.insert_prepared(
+                connection,
+                Some(RelationContext::parent_only(parent)),
+                attributes,
+            ),
         )
-        .await
     }
 
     async fn insert_prepared(
