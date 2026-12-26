@@ -58,7 +58,7 @@ Windows x64 在 `fa32fd363` 补验独立文档快照的发布预检。快照缺�
 
 ## v0.1.3 初次核对
 
-对照[框架 v0.1.3 的固定章节索引](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/documentation.md)，核对 67 个入口及 OpenRust 三语导航。此表登记页面，契约由 LR-01 至 LR-06 按实际消费者验收。部分对应涵盖合并章节、原生适配和可选包。Inertia 与 Workflows 现有页面记录支持缺口。Prelude 已新增部分对应页。
+对照[框架 v0.1.3 的固定章节索引](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/documentation.md)，首次核对 67 个入口及 OpenRust 三语导航。此表登记页面和已复核的契约，后续证据沿用 LR-01 至 LR-06 各批实际消费者记录。部分对应涵盖合并章节、原生适配和可选包。
 
 初次核对时，对应页待逐项验收 49 项、部分对应 15 项、待定位对应页 2 项、记录缺口 1 项。初次重排保持原有页面链接和引用次数。VitePress 构建、两种站点前缀下的三语桌面／移动浏览器和全部导航页面检查通过，见 `target/tmp/lr01-p0-macos/nav-check/verification.log`。Prelude 的后续验收见[默认骨架](00-02/lr-01-macos-skeleton.md)。
 
@@ -93,7 +93,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `errors.md` | `the-basics/errors.md` | 对应页待逐项验收 |
 | The Basics | `logging.md` | `the-basics/logging.md` | 对应页待逐项验收 |
 | The Basics | `tracing.md` | `the-basics/logging.md` | 部分对应 |
-| Frontend | `inertia.md` | `getting-started/frontend.md` | 记录缺口 |
+| Frontend | `inertia.md` | `getting-started/frontend.md#inertia-pages` | 可选 Inertia 适配已实现。现有 HTTP、浏览器及 SSR 证据覆盖默认 Blade、启用后的欢迎页、多语视口和 SSR 中断回退。最终平台组合待复验。 [Inertia 欢迎页](laravel-rust-v030-delta.md#inertia-欢迎页) |
 | Frontend | `views.md` | `the-basics/views.md` | 对应页待逐项验收 |
 | Frontend | `templates.md` | `the-basics/blade.md` | 部分对应 |
 | Frontend | `head.md` | `packages/head.md` | 部分对应 |
@@ -104,16 +104,16 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `events.md` | `digging-deeper/events.md` | 对应页待逐项验收 |
 | Digging Deeper | `feature-flags.md` | `packages/pennant.md` | 部分对应 |
 | Digging Deeper | `filesystem.md` | `digging-deeper/filesystem.md` | 对应页待逐项验收 |
-| Digging Deeper | `http-client.md` | `digging-deeper/http-client.md` | 对应页待逐项验收 |
+| Digging Deeper | `http-client.md` | `digging-deeper/http-client.md` | 已实测原生与构建器的重试条件、最终状态、文件上传和正文重放。其他扩展消费者及最终组合继续核对。 [HTTP 开发回归](06-04/README.md#http-retry-condition-budget) |
 | Digging Deeper | `packages.md` | `digging-deeper/packages.md` | 对应页待逐项验收 |
 | Digging Deeper | `processes.md` | `digging-deeper/processes.md` | 对应页待逐项验收 |
 | Digging Deeper | `queues.md` | `digging-deeper/queues.md` | 对应页待逐项验收 |
 | Digging Deeper | `rate-limiting.md` | `digging-deeper/rate-limiting.md` | 对应页待逐项验收 |
 | Digging Deeper | `scheduling.md` | `digging-deeper/scheduling.md` | 对应页待逐项验收 |
 | Digging Deeper | `websockets.md` | `packages/reverb.md` | 部分对应 |
-| Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 记录缺口。可复用任务链、批次及 Scheduler，持久化 Workflow 契约待实现。 [LR-04 账本](06-04/lr-04-workflows.md) |
+| Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 原生持久化工作流已实现。三库通过实际存储、独立 Worker 定时推进、唤醒确认丢失补派和重复通知回归。跨主机及最终交付组合待验。 [工作流恢复验收](06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement) |
 | Database | `database.md` | `database/getting-started.md` | 对应页待逐项验收 |
-| Database | `queries.md` | `database/queries.md` | 对应页待逐项验收 |
+| Database | `queries.md` | `database/queries.md` | 三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块的相关边界。SQL Server 的实际连接与其余查询入口仍待核对。 [查询开发回归](02-04/README.md#native-sql-preview) |
 | Database | `pagination.md` | `database/pagination.md` | 对应页待逐项验收 |
 | Database | `schema.md` | `database/migrations.md` | 部分对应 |
 | Database | `migrations.md` | `database/migrations.md` | 对应页待逐项验收 |
