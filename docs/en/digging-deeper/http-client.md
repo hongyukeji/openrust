@@ -55,6 +55,8 @@ assert_eq!(response.body()?.as_ref(), b"authenticated");
 
 ## Retries and testing {#retries-and-testing}
 
+`retry_when` runs only for a retryable failure with another attempt available. The native `PendingRequest` also passes the number of the failed attempt, starting at 1.
+
 `retry` takes the total attempt count. HTTP failures return the last response as an error by default. `throw_on_retry_failure(false)` returns that response directly, while transport failures still return errors. Requests with non-replayable bodies require a fresh body for each separate send. `Factory::new` also works outside an application and owns its own fakes and recorded requests. Use `prevent_stray_requests(true)` to make unmatched test requests fail before connecting.
 
 ```rust

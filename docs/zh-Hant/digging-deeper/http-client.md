@@ -55,6 +55,8 @@ assert_eq!(response.body()?.as_ref(), b"authenticated");
 
 ## 重試與測試 {#retries-and-testing}
 
+只有發生可重試的失敗且仍有剩餘嘗試次數時，才會呼叫 `retry_when`。原生 `PendingRequest` 還會傳入從 1 開始計數的失敗嘗試序號。
+
 `retry` 接收總嘗試次數。HTTP 失敗預設將最後一份回應作為錯誤回傳。`throw_on_retry_failure(false)` 直接回傳該回應，傳輸失敗仍回傳錯誤。一次性請求本文需要為每次獨立傳送重新提供。`Factory::new` 可獨立使用，並隔離 fake 和請求記錄。用 `prevent_stray_requests(true)` 讓未比對的測試請求在建立連線前失敗。
 
 ```rust

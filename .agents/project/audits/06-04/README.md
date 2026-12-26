@@ -1,5 +1,11 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## HTTP 重试条件遵循剩余尝试次数 {#http-retry-condition-budget}
+
+2026-12-26 从 `182e0a46d` 接续。固定 Laravel Rust 先确认错误可重试且仍有尝试次数，再调用重试条件。OpenRust 底层 `RequestBuilder` 配置 `retry_when` 后，即使没有重试次数也会运行回调。现在在调用条件前检查剩余次数，最后一次失败保留实际响应。 [固定 Laravel Rust 重试条件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs#L81-L100)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client`。本机 HTTP 服务持续返回 503，底层构建器分别验证未配置重试、只允许一次尝试及允许两次尝试时的请求次数、条件调用次数和最终响应。原生 `PendingRequest` 在同一服务上验证失败序号从 1 开始。完整目标 44 项通过，一个独立追踪夹具由父测试执行。框架库及 `http_client` 目标严格 Clippy、全仓格式和三语正文检查通过。
+
 ## LR-04 原生文件上传长度 {#native-file-content-length}
 
 2026-12-26 从 `fa08c1cee` 接续。固定 Laravel Rust 的原生文件请求以打开的文件长度设置 `Content-Length`。OpenRust 已获取长度，但原生 `body_file` 未把它写进请求。回环消费者收到分块请求后返回 411。现在默认使用文件的已知长度，调用方显式指定传输编码时沿用其编码。重试仍从同一文件句柄的开头重放。[固定文件请求构造](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs#L109-L114)

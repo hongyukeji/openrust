@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-04 HTTP 构建器在仍有尝试次数时才评估重试条件。真实 503 回归核对两种构建器的请求次数、条件调用和最后响应。 [重试条件回归](audits/06-04/README.md#http-retry-condition-budget)
+
 2026-12-26 LR-03 回调式按键分块在查询回调后验证单一来源。三库在执行 SQL 前拒绝回调加入的直接联合，包装成子查询后可正常续页。 [联合分块回归](audits/02-04/README.md#keyset-callback-union)
 
 2026-12-26 LR-03 偏移分块采用查询回调后的排序、偏移量及总行数限制。SQLite、MySQL 和 PostgreSQL 验证普通查询、模型懒加载及事务回滚后读取失效。 [偏移分块回归](audits/02-04/README.md#offset-chunk-callback-window)

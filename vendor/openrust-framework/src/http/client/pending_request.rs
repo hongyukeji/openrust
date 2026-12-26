@@ -1045,16 +1045,18 @@ impl RequestBuilder {
                 Ok(response) => return Ok(response),
                 Err(error) => error.at_url(&attempt_url, self.redact_url, self.native),
             };
-            let retryable = matches!(
-                error,
-                Error::Connection(_)
-                    | Error::ConnectionNotEstablished
-                    | Error::Timeout
-                    | Error::Status(_)
-            ) && match &when {
-                Some(condition) => condition.permits(&error, replay.as_mut())?,
-                None => true,
-            };
+            let retryable = delays.len() > 0
+                && matches!(
+                    error,
+                    Error::Connection(_)
+                        | Error::ConnectionNotEstablished
+                        | Error::Timeout
+                        | Error::Status(_)
+                )
+                && match &when {
+                    Some(condition) => condition.permits(&error, replay.as_mut())?,
+                    None => true,
+                };
             if retryable
                 && let Some(delay) = delays.next()
                 && let Some(wait) = retry_wait(&error, delay, self.timeout, deadline)

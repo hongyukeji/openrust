@@ -2281,6 +2281,75 @@ async fn selective_stray_allowance_checks_redirects_and_keeps_fake_priority() {
 }
 
 #[tokio::test]
+async fn retry_condition_runs_only_when_an_attempt_remains() {
+    use openrust::{foundation::Application, http::client};
+
+    let requests = Arc::new(AtomicUsize::new(0));
+    let (origin, server) = serve(
+        Router::new()
+            .route(
+                "/",
+                get(|State(requests): State<Arc<AtomicUsize>>| async move {
+                    requests.fetch_add(1, Ordering::Relaxed);
+                    (StatusCode::SERVICE_UNAVAILABLE, "try later")
+                }),
+            )
+            .with_state(requests.clone()),
+    )
+    .await;
+    let factory = Factory::new().unwrap();
+
+    for attempts in [0_usize, 1, 2] {
+        requests.store(0, Ordering::Relaxed);
+        let conditions = Arc::new(AtomicUsize::new(0));
+        let observed = conditions.clone();
+        let mut request = factory
+            .pending_request()
+            .ensure_successful()
+            .retry_when(move |error| {
+                assert!(matches!(error, Error::Status(response) if response.status() == StatusCode::SERVICE_UNAVAILABLE));
+                observed.fetch_add(1, Ordering::Relaxed);
+                true
+            });
+        if attempts > 0 {
+            request = request.retry(attempts, Duration::ZERO);
+        }
+        let result = request.get(&origin).await;
+        assert!(matches!(result, Err(Error::Status(response))
+            if response.status() == StatusCode::SERVICE_UNAVAILABLE
+                && response.text() == "try later"));
+        assert_eq!(requests.load(Ordering::Relaxed), attempts.max(1));
+        assert_eq!(
+            conditions.load(Ordering::Relaxed),
+            attempts.saturating_sub(1)
+        );
+    }
+
+    requests.store(0, Ordering::Relaxed);
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
+    let result = app
+        .scope(async {
+            client::get(&origin)
+                .retry(2, Duration::ZERO)
+                .retry_when(|error, attempt| {
+                    assert_eq!(attempt, 1);
+                    assert_eq!(
+                        error.response().unwrap().status(),
+                        StatusCode::SERVICE_UNAVAILABLE
+                    );
+                    true
+                })
+                .await
+        })
+        .await;
+    assert!(matches!(result, Err(Error::Status(response))
+        if response.status() == StatusCode::SERVICE_UNAVAILABLE));
+    assert_eq!(requests.load(Ordering::Relaxed), 2);
+    server.abort();
+}
+
+#[tokio::test]
 async fn retry_callback_modifies_the_next_request_and_preserves_changes_on_later_attempts() {
     use std::num::NonZeroUsize;
 
