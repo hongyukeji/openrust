@@ -1,5 +1,5 @@
 //! 接收端人工重放的授权与调度入口。
-use crate::{DatabaseWebhookStore, Error, Result, WebhookStore as _};
+use crate::{DatabaseWebhookStore, Error, Result, WebhookConfigRepository, WebhookStore as _};
 use openrust::{
     container::Container,
     contracts::{container::Container as _, foundation::Application as _},
@@ -66,6 +66,27 @@ async fn check(request: &ReplayRequest) -> Result<ReplayLimits> {
         || request.generation > limits.max_generations
     {
         return Err(Error::ReplayDenied);
+    }
+    let config = app.config()?;
+    match config.get("webhook-client.require_replay_revision") {
+        None | Some(serde_json::Value::Bool(false)) => {}
+        Some(serde_json::Value::Bool(true)) => {
+            let repository = app.container().make::<WebhookConfigRepository>()?;
+            let receipt = &request.receipt;
+            if repository
+                .get_config_revision(
+                    &receipt.scope,
+                    &receipt.profile,
+                    &receipt.revision,
+                    SystemTime::now(),
+                )
+                .map_err(|_| Error::ReplayDenied)?
+                .is_none()
+            {
+                return Err(Error::ReplayDenied);
+            }
+        }
+        _ => return Err(Error::InvalidConfig("require_replay_revision")),
     }
     Ok(limits)
 }

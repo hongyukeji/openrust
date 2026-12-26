@@ -106,6 +106,16 @@ impl Recovery<'_> {
         cmd.env("FIXTURE_SPATIE_SECRET", "independent-worker-key");
         cmd
     }
+    fn rotated(&self, mode: &'static str) -> Command {
+        let mut cmd = self.independent();
+        cmd.env(ALLOW, "1").env("FIXTURE_REPLAY_REVISION", mode);
+        if mode != "missing-secret" {
+            cmd.env("FIXTURE_RETAINED_WEBHOOK_SECRET", "retained-fixture-key");
+        } else {
+            cmd.env_remove("FIXTURE_RETAINED_WEBHOOK_SECRET");
+        }
+        cmd
+    }
     fn clear(&self) {
         self.cli(&["queue:clear", self.connection, JOBS, "--force"]);
     }
@@ -450,9 +460,12 @@ impl Recovery<'_> {
             invalid[i] = flag;
             self.reject(self.app.cmd().env(ALLOW, "1"), &invalid, 20);
         }
+        for mode in ["removed", "expired", "other-scope", "missing-secret"] {
+            self.reject(&mut self.rotated(mode), &args, 20);
+        }
         assert_eq!(self.sql(REPLAYS), "0");
         let mut results = [(); 2]
-            .map(|_| Child::spawn(self.app.cmd().env(ALLOW, "1"), &args))
+            .map(|_| Child::spawn(&mut self.rotated("retained"), &args))
             .map(|mut c| {
                 let start = Instant::now();
                 while c.running() {
@@ -563,9 +576,12 @@ impl Recovery<'_> {
             "UPDATE webhook_replays SET expires_at={deadline} WHERE call_id='{id}'"
         ));
         self.ready(id);
+        self.reject(&mut self.rotated("removed"), SWEEP, 20);
+        self.pending(0);
+        self.ready(id);
         assert!(
             self.app
-                .run(self.app.cmd().env(ALLOW, "1"), SWEEP, true)
+                .run(&mut self.rotated("retained"), SWEEP, true)
                 .contains("已派发 1 条")
         );
         self.pending(1);
@@ -585,7 +601,7 @@ impl Recovery<'_> {
         assert_eq!(self.call(id, "COUNT(processed_at)"), "0");
         let marker = self.path("processing-recovered-worker.json");
         self.app.run(
-            self.independent().env(ALLOW, "1").env(OUTPUT, &marker),
+            self.rotated("retained").env(OUTPUT, &marker),
             &self.worker(),
             true,
         );

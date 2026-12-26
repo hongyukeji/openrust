@@ -139,7 +139,9 @@ Implement `SignatureValidator`, `WebhookProfile`, `RespondsToWebhook`, `WebhookS
 
 `WebhookConfigRepository::add_config` replaces a named configuration. Owned `Arc<WebhookConfig>` values retain their original revision and key snapshot. Unknown names return `Ok(None)`, and resolution errors remain errors. The provider binds the repository to the current HTTP, Artisan or Worker lifecycle; runtime additions do not leak into the next lifecycle. `WebhookConfig::new` accepts a runtime-injected secret, keeps it private and redacts Debug; do not serialize that secret into jobs or logs. `with_verification_secrets` adds at most seven previous keys for a total of eight in one profile.
 
-Configuration caching keeps credential references, so `config:show webhook-client` does not expose resolved keys from package defaults. Each process reads its own immutable environment snapshot when resolving a profile; restart long-running processes for credential changes. Retaining historical credentials across process restarts and queued work is not yet implemented. The `revision` label is not a substitute for a durable credential revision store.
+Configuration caching keeps credential references. Each process resolves them from its immutable environment snapshot. After changing credentials, rebuild the configuration cache if enabled and restart long-running processes. Use a distinct environment variable for each retained revision.
+
+Keep an old signed receiving profile in the top-level `retained_configs` list. Each entry uses the same `name`, explicit `scope`, and old `revision`, with `signing_secret` set to an environment reference such as `{"env":"WEBHOOK_BILLING_V1"}`. Set `retained_until` to the exclusive Unix deadline in seconds. `get_config_revision` resolves that exact combination while the profile remains active in the same scope. Live HTTP receipt uses the current `configs` entry and its own `verification_secrets` for any overlap.
 
 ### Store and dispatch a receipt {#receipts}
 
@@ -277,6 +279,8 @@ Use `--attempts` to page by processing generation. Pass the returned `next_after
 Run `./artisan migrate` and upgrade all Webhook workers before enabling replay. `webhook-client:exhausted` lists receipt identifiers and metadata in a trusted scope, with a limit of 1–500. It selects acknowledged durable dispatches whose automatic requeue budgets and waiting windows have elapsed, and whose receipts have no active lease, scheduled deferral or terminal state.
 
 Register your application’s `ReplayPolicy` in the Provider used by the command, dispatcher and workers. The policy authenticates the operator from trusted application context, validates the receipt’s scope and current profile or credential revision, and grants limits of 1–10 replay generations and a 60–86,400 second lifetime. `--actor` and `--reason` are audited inputs to that policy.
+
+Set `require_replay_revision` to `true` to additionally require a resolvable revision when requesting replay, dispatching it and consuming it. A missing, expired or out-of-scope revision prevents replay. The application's `ReplayPolicy` remains responsible for current authorization during a deployment and for emergency revocation.
 
 ```rust
 use openrust_webhook_client::replay::{self, ReplayPolicy};

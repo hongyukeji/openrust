@@ -16,6 +16,8 @@ pub fn load(_: &Environment) -> Result<Value, ConfigError> {
             "verification_secrets":[]
         }],
         "delete_after_days":30,
+        "retained_configs":[],
+        "require_replay_revision":false,
         "add_unique_token_to_route_name":false
     }))
 }

@@ -4,9 +4,10 @@ use openrust::config::Environment;
 use serde::Deserialize as _;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fmt,
     sync::{Arc, RwLock},
+    time::{SystemTime, UNIX_EPOCH},
 };
 use zeroize::Zeroizing;
 
@@ -420,12 +421,7 @@ impl WebhookConfig {
     }
     pub fn with_revision(mut self, revision: impl Into<String>) -> Result<Self> {
         let revision = revision.into();
-        if revision.is_empty()
-            || revision.len() > 128
-            || !revision
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-        {
+        if !valid_revision(&revision) {
             return Err(Error::InvalidConfig("revision"));
         }
         self.revision = revision;
@@ -462,18 +458,7 @@ impl WebhookConfig {
             if value.is_null() {
                 return Ok(String::new());
             }
-            if value.as_object().is_none_or(|object| object.len() != 1) {
-                return Err(Error::InvalidConfig("signing_secret.env"));
-            }
-            let name = value
-                .get("env")
-                .and_then(Value::as_str)
-                .filter(|n| {
-                    !n.is_empty()
-                        && n.len() <= 128
-                        && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                })
-                .ok_or(Error::InvalidConfig("signing_secret.env"))?;
+            let name = credential_reference(value)?;
             env.get_utf8(name)
                 .map_err(|_| Error::InvalidConfig("signing_secret.env"))?
                 .map(str::to_owned)
@@ -554,11 +539,36 @@ fn valid_scope(scope: &str) -> bool {
     !scope.is_empty() && scope.len() <= 128 && !scope.chars().any(char::is_control)
 }
 
+fn valid_revision(revision: &str) -> bool {
+    !revision.is_empty()
+        && revision.len() <= 128
+        && revision
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+}
+
+fn credential_reference(value: &Value) -> Result<&str> {
+    value
+        .as_object()
+        .filter(|object| object.len() == 1)
+        .and_then(|object| object.get("env"))
+        .and_then(Value::as_str)
+        .filter(|name| {
+            !name.is_empty()
+                && name.len() <= 128
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+        .ok_or(Error::InvalidConfig("signing_secret.env"))
+}
+
 /// 当前应用的具名配置；替换不改变已取得的 Arc 快照。
 #[derive(Default)]
 pub struct WebhookConfigRepository {
     configs: RwLock<HashMap<String, Arc<WebhookConfig>>>,
     source: Option<(Vec<Value>, Arc<Environment>)>,
+    retained: Vec<Value>,
 }
 impl WebhookConfigRepository {
     pub fn new() -> Self {
@@ -566,9 +576,11 @@ impl WebhookConfigRepository {
     }
     pub fn from_configuration(value: &Value, env: Arc<Environment>) -> Result<Self> {
         let configs = configured_profiles(&value["configs"])?;
+        let retained = retained_profiles(value.get("retained_configs"))?;
         Ok(Self {
             configs: RwLock::default(),
             source: Some((configs.to_vec(), env)),
+            retained: retained.to_vec(),
         })
     }
     /// 按固定 Provider 的当前路由名选择配置；唯一令牌模式取第一个点之前的名称。
@@ -609,11 +621,7 @@ impl WebhookConfigRepository {
             return Ok(None);
         };
         // 对照上游按名称后值覆盖；按需读取凭据，不让未使用的账号阻断其他配置。
-        let Some(value) = configs
-            .iter()
-            .rev()
-            .find(|config| config["name"].as_str() == Some(name))
-        else {
+        let Some(value) = active_profile(configs, name) else {
             return Ok(None);
         };
         let config = Arc::new(WebhookConfig::from_config(value, env)?);
@@ -623,6 +631,115 @@ impl WebhookConfigRepository {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         Ok(Some(resolved.entry(name.into()).or_insert(config).clone()))
     }
+
+    /// 查询可信范围内的精确修订。历史配置只供显式查找，且过期后不可解析。
+    pub fn get_config_revision(
+        &self,
+        scope: &str,
+        name: &str,
+        revision: &str,
+        now: SystemTime,
+    ) -> Result<Option<Arc<WebhookConfig>>> {
+        let matches = |config: &WebhookConfig| {
+            config.options["scope"].as_str() == Some(scope) && config.revision() == revision
+        };
+        let current = self
+            .configs
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned();
+        if let Some(config) = current.as_ref().filter(|config| matches(config)) {
+            return Ok(Some(config.clone()));
+        }
+        let Some((configs, env)) = &self.source else {
+            return Ok(None);
+        };
+        if let Some(current) = current {
+            if current.options["scope"].as_str() != Some(scope) {
+                return Ok(None);
+            }
+        } else {
+            let Some(active) = active_profile(configs, name)
+                .filter(|value| value["scope"].as_str() == Some(scope))
+            else {
+                return Ok(None);
+            };
+            let active_revision = match active.get("revision") {
+                Some(value) => value
+                    .as_str()
+                    .filter(|revision| valid_revision(revision))
+                    .ok_or(Error::InvalidConfig("revision"))?,
+                None => "1",
+            };
+            if active_revision == revision {
+                return Ok(self.get_config(name)?.filter(|config| matches(config)));
+            }
+        }
+
+        let now = now
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| Error::InvalidConfig("retained_configs 时钟"))?
+            .as_secs();
+        self.retained
+            .iter()
+            .find(|value| {
+                value["scope"].as_str() == Some(scope)
+                    && value["name"].as_str() == Some(name)
+                    && value["revision"].as_str() == Some(revision)
+                    && value["retained_until"]
+                        .as_u64()
+                        .is_some_and(|until| now < until)
+            })
+            .map(|value| {
+                let config = WebhookConfig::from_config(value, env)?;
+                if config.signing_secret().is_empty() {
+                    return Err(Error::InvalidConfig("retained_configs.signing_secret"));
+                }
+                Ok(Arc::new(config))
+            })
+            .transpose()
+    }
+}
+
+fn active_profile<'a>(configs: &'a [Value], name: &str) -> Option<&'a Value> {
+    configs
+        .iter()
+        .rev()
+        .find(|config| config["name"].as_str() == Some(name))
+}
+
+fn retained_profiles(retained: Option<&Value>) -> Result<&[Value]> {
+    let Some(retained) = retained else {
+        return Ok(&[]);
+    };
+    let retained = retained
+        .as_array()
+        .filter(|configs| configs.len() <= 128)
+        .ok_or(Error::InvalidConfig("retained_configs"))?;
+    let mut identities = HashSet::new();
+    for value in retained {
+        let name = value["name"].as_str().filter(|name| valid_scope(name));
+        let scope = value["scope"].as_str().filter(|scope| valid_scope(scope));
+        let revision = value["revision"]
+            .as_str()
+            .filter(|revision| valid_revision(revision));
+        let (Some(name), Some(scope), Some(revision)) = (name, scope, revision) else {
+            return Err(Error::InvalidConfig("retained_configs.identity"));
+        };
+        if !identities.insert((scope, name, revision)) {
+            return Err(Error::InvalidConfig("retained_configs 重复修订"));
+        }
+        credential_reference(&value["signing_secret"])?;
+        if value["retained_until"]
+            .as_u64()
+            .and_then(|seconds| UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds)))
+            .is_none()
+        {
+            return Err(Error::InvalidConfig("retained_configs.retained_until"));
+        }
+    }
+    Ok(retained)
 }
 
 pub(crate) fn configured_profiles(configs: &Value) -> Result<&[Value]> {

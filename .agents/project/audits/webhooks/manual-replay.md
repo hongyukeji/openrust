@@ -1,5 +1,11 @@
 # Webhook 接收耗尽诊断与受控重放
 
+## 保留的接收凭据修订 {#retained-credential-revisions}
+
+2026-12-26。固定 Spatie 仓储仅按名称保存当前配置。OpenRust 继续用当前配置处理实时 HTTP，另从部署配置按范围、名称、修订读取有期限的历史凭据引用。移除具名配置或更改归属后，旧修订失效。可选的 `require_replay_revision` 在应用授权通过后检查，覆盖申请、扫描和 Worker；仍由应用执行当前授权与紧急撤销。[固定 Spatie 仓储](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/WebhookConfigRepository.php)
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo test --locked --offline -p openrust-webhook-client --test provider`，4 项通过。接收包消费者重建应用后读取旧修订，覆盖有效期边界、作用域及已删除配置隔离、缺失密钥、重复修订和凭据脱敏。三语文档内容检查通过。独立接收和三库发布组合继续按原门禁跟踪。
+
 ## 2026-12-19 自动补派确认迟到与人工重放
 
 从 `762151ba3` 接续，Windows x64。固定 [Spatie 接收处理器](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/WebhookProcessor.php) 负责存储、派发和派发异常。本仓的补派租约与重放代次按[接收可靠性](../../plans/webhooks.md#62-接收可靠性)和 WH-V13、WH-V23 复核。检查 `schedule_replay` 的事务条件、`claim_dispatch` 的代次限制、`finish_dispatch` 的令牌匹配与 `handle_leased` 的实际领取。沿用现有实现。

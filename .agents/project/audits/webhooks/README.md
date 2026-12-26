@@ -22,7 +22,7 @@
 ## Rust适配与安全边界
 
 - 使用原生snake_case／UpperCamelCase。验证、Profile和响应返回Result；原请求变为保留原字节／方法／头与原始URI的`WebhookRequest`（`with_uri`保留查询编码），调用方先限制读取流，不能先无限收集再期待快照替其限内存。Signer使用不可序列化、无Debug的借用`SigningContext`，显式提供正文／URL／密钥／ID／时间，支持Standard协议附加头。
-- 配置缓存只存`{"env":"变量名"}`引用，按应用的不可变Environment快照解析。拒绝把明文signing_secret字符串放进包配置；直接运行时注入使用`WebhookConfig::new`，密钥私有／Zeroizing／Debug脱敏。缺失引用返回配置错误，不把异常降级成无签名提示。历史凭据修订跨重启保留尚未实现，revision标签不能冒充持久修订库。此项是明确安全适配，区别于上游把明文secret存进配置数组。
+- 配置缓存只存`{"env":"变量名"}`引用，按应用的不可变 Environment 快照解析。运行时注入使用 `WebhookConfig::new`，密钥私有并使用 Zeroizing，Debug 脱敏。缺失引用返回明确错误。接收端已支持[从部署配置读取保留修订](manual-replay.md#retained-credential-revisions)，并可要求重放检查该修订。发送端继续由应用的 `DeliveryPolicy` 按投递记录的引用解析凭据。
 - DefaultValidator保留缺签名与空密钥的判定顺序，包括PHP中字符串`0`的空值边界；配置错误先于非空坏签名格式拒绝。重复签名头按安全增强拒绝。轮换最多总共8个同配置密钥，不跨账号尝试。未签名Hint／可信类型与事件派发待WH-02／WH-03，不在本批新增放行旁路。
 - SDK保留5分钟窗口与同一头中的多签名；拒绝重复协议头、过长／空ID。用i128先界定时间窗，并检查now加减300安全，避免发布库在i64极值时间运算溢出。发送headers拒绝无法稳定通过HTTP解析的ID（非ASCII、控制、首尾空白）及超过256字节。SDK原样要求UTF-8正文；Spatie默认算法支持原始二进制。
 - 默认正文1MiB、可配置最多16MiB；头值最多128条／名称和值总计64KiB；配置来源最多128项、名字与revision最多128字节、单个密钥8192字节。预算及更低传输层限制已写三语；不为兼容去掉边界。

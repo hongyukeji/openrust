@@ -1761,6 +1761,23 @@ async fn run() -> ExitCode {
                 {"name":"atomic-foreign","signing_secret":{"env":"FIXTURE_SPATIE_SECRET"},"scope":"webhook-acceptance","process_webhook_job":"atomic","signature_validator":"default","webhook_profile":"process-everything","webhook_model":"database","atomic_database_queue":true},
                 {"name":"factory-fails","signing_secret":{"env":"FIXTURE_SPATIE_SECRET"},"scope":"webhook-acceptance","process_webhook_job":"factory-fails","signature_validator":"default","webhook_profile":"process-everything","webhook_model":"database"}
             ]}));
+            if let Some(mode) = env.get_utf8("FIXTURE_REPLAY_REVISION")? {
+                let client = config.get_mut("webhook-client").expect("Webhook 测试配置");
+                client["require_replay_revision"] = json!(true);
+                let profiles = client["configs"].as_array_mut().expect("Webhook 测试 profile 列表");
+                let profile = profiles.iter_mut()
+                    .find(|profile| profile["name"] == "processing-recovery")
+                    .expect("重放测试 profile");
+                let mut retained = profile.clone();
+                profile["revision"] = json!("2");
+                retained["revision"] = json!("1");
+                retained["signing_secret"] = json!({"env":"FIXTURE_RETAINED_WEBHOOK_SECRET"});
+                retained["retained_until"] = json!(if mode == "expired" { 1_u64 } else { 4_000_000_000 });
+                if mode == "other-scope" {
+                    retained["scope"] = json!("other-scope");
+                }
+                client["retained_configs"] = if mode == "removed" { json!([]) } else { json!([retained]) };
+            }
             let profiles = config.get_mut("webhook-client").expect("Webhook 测试配置")["configs"]
                 .as_array_mut().expect("Webhook 测试 profile 列表");
             for name in ["worker-rate", "worker-lock"] {

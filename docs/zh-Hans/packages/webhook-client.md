@@ -139,7 +139,9 @@ Webhook 控制器将方法覆盖前的原始 HTTP 方法用于验签和持久化
 
 `WebhookConfigRepository::add_config` 按名称替换配置，已取得的 `Arc<WebhookConfig>` 保留原修订与密钥快照。未知名称返回 `Ok(None)`，解析错误仍为错误。Provider 将仓库绑定到当前 HTTP、Artisan 或 Worker 生命周期，运行时追加不会泄漏到下一生命周期。`WebhookConfig::new` 接受运行时注入的密钥，私有保存并对 Debug 脱敏；不要把密钥序列化到任务或日志。`with_verification_secrets` 最多增加七个旧密钥，同一配置总共最多八个。
 
-配置缓存保存凭据引用，因此包默认值不会让 `config:show webhook-client` 输出解析后的密钥。各进程按自己的不可变环境快照解析配置；变更凭据后重启常驻进程。跨进程重启与排队任务所需的历史凭据保留尚未实现，`revision` 标签不能代替持久凭据修订库。
+配置缓存保存凭据引用。各进程从自己的不可变环境快照解析引用。变更凭据后，重新生成已启用的配置缓存并重启常驻进程。不同的保留修订应使用独立的环境变量。
+
+在顶层 `retained_configs` 列表保留旧签名配置。每项填写同一 `name`、显式 `scope` 和旧 `revision`，`signing_secret` 使用 `{"env":"WEBHOOK_BILLING_V1"}` 等环境引用。`retained_until` 使用 Unix 秒数，到期秒不含在保留期内。只要该配置仍在同一作用域启用，`get_config_revision` 即可精确读取对应修订。HTTP 实时接收使用 `configs` 中的当前项，轮换期并行验签使用该项的 `verification_secrets`。
 
 ### 保存与派发接收记录 {#receipts}
 
@@ -277,6 +279,8 @@ Worker 被强制停止后，如果数据库队列任务耗尽尝试次数，后�
 先运行 `./artisan migrate`，并升级所有 Webhook Worker，再启用重放。`webhook-client:exhausted` 按可信范围列出接收标识和元数据，每次限定 1–500 条。记录须已确认入列、自动补派预算耗尽且等待窗口已过，同时没有活跃租约、计划中的延期或终态。
 
 在命令、派发器及 Worker 共用的 Provider 中注册应用的 `ReplayPolicy`。策略根据可信应用上下文验证操作人，核对接收范围和配置或凭据修订的当前许可，并给出 1–10 个重放代次和 60–86,400 秒有效期。`--actor` 和 `--reason` 是策略收到的审计输入。
+
+设置 `require_replay_revision=true` 后，申请、派发和消费重放都要求能解析记录的修订。修订缺失、到期或作用域不符时拒绝重放。部署期间的当前授权和紧急撤销仍由应用的 `ReplayPolicy` 管理。
 
 ```rust
 use openrust_webhook_client::replay::{self, ReplayPolicy};

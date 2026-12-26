@@ -1621,6 +1621,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 
+- [ ] WH-00 / WH-06 已接入接收凭据的有期保留与重放修订检查，包 Provider 四项开发回归通过。跨进程、三库及正式部署按原门禁复验。[开发记录](audits/webhooks/manual-replay.md#retained-credential-revisions)
 - [x] Webhook 共享请求快照：复验默认与自定义 HTTP 入口原文、请求目标、414／431／413 无持久副作用和 408 读取超时。[接收账本](audits/webhooks/receiver.md) · [多进程验收](audits/webhooks/topology.md)
 - [x] Webhook 验收原始方法覆盖、请求目标预算、431／414／413、手动处理器 400 及拒绝观测和副作用隔离。[验收记录](audits/webhooks/receiver.md#2026-12-18-请求快照拒绝观测)
 - [x] WH-00 三库按实际 jobs 记录复算领取摘要，验证同载荷重复投递、跨队列及迟到失败隔离。

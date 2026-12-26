@@ -86,6 +86,114 @@ fn replacing_a_named_config_preserves_a_concurrent_reader_snapshot() {
 }
 
 #[tokio::test]
+async fn retained_revisions_resolve_from_a_recreated_application_without_becoming_current() {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let root = tempfile::tempdir().unwrap();
+    let old = format!("WEBHOOK_TEST_{}_OLD", fastrand_id());
+    let current = format!("WEBHOOK_TEST_{}_CURRENT", fastrand_id());
+    std::fs::write(
+        root.path().join(".env"),
+        format!("{old}=retained-secret\n{current}=current-secret\n"),
+    )
+    .unwrap();
+    let config = json!({
+        "configs":[{
+            "name":"account", "scope":"tenant-a", "revision":"two",
+            "signing_secret":{"env":current}
+        }],
+        "retained_configs":[
+            {"name":"account", "scope":"tenant-a", "revision":"one",
+             "signing_secret":{"env":old}, "retained_until":120},
+            {"name":"account", "scope":"tenant-b", "revision":"one",
+             "signing_secret":{"env":old}, "retained_until":120},
+            {"name":"account", "scope":"tenant-a", "revision":"missing",
+             "signing_secret":{"env":"MISSING_WEBHOOK_TEST_SECRET"}, "retained_until":120},
+            {"name":"removed", "scope":"tenant-a", "revision":"one",
+             "signing_secret":{"env":old}, "retained_until":120}
+        ]
+    });
+    let create = || {
+        Application::configure_at(root.path().to_path_buf())
+            .with_providers(vec![Box::new(WebhookClientServiceProvider)])
+            .create()
+    };
+    let mut first = create();
+    first.boot().await.unwrap();
+    first
+        .make_named::<dyn Repository>("config")
+        .await
+        .unwrap()
+        .set("webhook-client", config.clone())
+        .unwrap();
+    let repo = first.make::<WebhookConfigRepository>().await.unwrap();
+    let before = UNIX_EPOCH + Duration::from_secs(119);
+    let expires = UNIX_EPOCH + Duration::from_secs(120);
+    assert_eq!(
+        repo.get_config_for_route(Some("webhook-client-account"), false)
+            .unwrap()
+            .signing_secret(),
+        "current-secret"
+    );
+    drop(repo);
+    drop(first);
+
+    let mut restarted = create();
+    restarted.boot().await.unwrap();
+    restarted
+        .make_named::<dyn Repository>("config")
+        .await
+        .unwrap()
+        .set("webhook-client", config.clone())
+        .unwrap();
+    let repo = restarted.make::<WebhookConfigRepository>().await.unwrap();
+    let signing = repo
+        .get_config_revision("tenant-a", "account", "one", before)
+        .unwrap()
+        .unwrap();
+    assert_eq!(signing.signing_secret(), "retained-secret");
+    assert!(!format!("{signing:?}").contains("retained-secret"));
+    for (scope, name, revision, time) in [
+        ("tenant-a", "account", "one", expires),
+        ("tenant-b", "account", "one", before),
+        ("tenant-a", "removed", "one", before),
+        ("tenant-a", "account", "unknown", before),
+    ] {
+        assert!(
+            repo.get_config_revision(scope, name, revision, time)
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert!(
+        repo.get_config_revision("tenant-a", "account", "missing", before)
+            .is_err()
+    );
+    assert_eq!(
+        repo.get_config_revision("tenant-a", "account", "two", expires)
+            .unwrap()
+            .unwrap()
+            .signing_secret(),
+        "current-secret"
+    );
+    let mut duplicate = config.clone();
+    let archived = duplicate["retained_configs"].as_array_mut().unwrap();
+    archived.push(archived[0].clone());
+    let env = restarted
+        .make::<openrust::config::Environment>()
+        .await
+        .unwrap();
+    assert!(WebhookConfigRepository::from_configuration(&duplicate, env).is_err());
+    let config = restarted
+        .make_named::<dyn Repository>("config")
+        .await
+        .unwrap();
+    let cached_shape = config.get("webhook-client").unwrap().to_string();
+    assert!(!cached_shape.contains("retained-secret"));
+    assert!(!cached_shape.contains("current-secret"));
+}
+
+#[tokio::test]
 async fn provider_is_lazy_scoped_and_keeps_credential_references_out_of_configuration() {
     let a = tempfile::tempdir().unwrap();
     let b = tempfile::tempdir().unwrap();
