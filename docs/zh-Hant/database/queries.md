@@ -109,6 +109,8 @@ pub async fn first_streamed_id(db: &Connection) -> DatabaseResult<Option<i64>> {
 
 用 `chunk_by_id::<T>(size, key)` 逐批讀取，或用 `lazy_by_id::<T>(size, key)` 逐列讀取。投影須包含唯一且非空的整數鍵。傳欄位名稱依升序，傳 `col("id").desc()` 依降序。依鍵分批會取代原排序，偏移量只用於首批。用 `from_sub` 包裝聯集查詢，可讓邊界條件套用到所有分支。聯結中有同名欄位時，傳入 `orders.id` 等限定鍵，並明確選取此欄位，或透過 `orders.*` 選取。其他投影可包含原始 SQL 運算式和別名。
 
+聯結欄位使用相同的輸出別名時，限定鍵在投影中的位置決定下一批的起點。
+
 ```rust
 use openrust::{
     database::{Connection, DatabaseResult, query::col},

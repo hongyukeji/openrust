@@ -1315,7 +1315,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：三库实测类型化聚合、分页别名、事务可见性和回滚后的查询失效。[查询账本](audits/02-04/README.md#typed-paged-numeric-aggregates)
 - [x] LR-03：三库实测游标分页按回调后的排序双向翻页，覆盖事务内读取及回滚后失效。[查询账本](audits/02-04/README.md#cursor-callback-order)
 - [x] LR-03：三库实测编号分页统计查询回调生成的分组，并按正确的总数读取后续页面。[查询账本](audits/02-04/README.md#numbered-page-callback-groups)
-- [ ] LR-03：实测事务内分块、编号及简易分页、类型化读取会话与其余失效边界，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测联结同名别名的按键分块、事务可见性及回滚后的分块失效。[查询账本](audits/02-04/README.md#qualified-chunk-key-position)
+- [ ] LR-03：实测事务内偏移分块、编号及简易分页、类型化读取会话与其余失效边界，见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库验证存在性检查后的查询复用、排序参数、事务可见性与模型作用域，修复执行回调重新引入无关排序。[查询账本](audits/02-04/README.md#exists-query-callback-order)
 - [ ] LR-03：实测手动事务异步作用域、回滚丢弃、关闭后拒绝登记及迁移、队列与事件消费者，见 [查询账本](audits/02-04/README.md)。
 

@@ -86,6 +86,51 @@ async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
         )
     };
     let authors = || db.table("join_authors as a");
+    #[derive(Debug)]
+    struct AuthorKey(i64);
+    impl openrust::database::FromRow for AuthorKey {
+        fn from_row(row: &openrust::database::Row) -> openrust::database::DatabaseResult<Self> {
+            Ok(Self(row.try_get(1usize)?))
+        }
+    }
+    fn paged_authors(query: Builder<'_>) -> openrust::database::DatabaseCursor<'static, AuthorKey> {
+        query
+            .cross_join("join_posts as p")
+            .select([
+                col("p.author_id").alias("page_key"),
+                col("a.id").alias("page_key"),
+            ])
+            .filter(col("p.score").eq(10))
+            .lazy_by_id(1, "a.id")
+    }
+    let ids = paged_authors(authors())
+        .map_ok(|author| author.0)
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(ids, [1, 2, 3]);
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.query("insert into join_authors values (4)")
+        .statement()
+        .await
+        .unwrap();
+    let mut pages = paged_authors(tx.table("join_authors as a"));
+    for id in 1..=4 {
+        assert_eq!(pages.try_next().await.unwrap().unwrap().0, id);
+    }
+    tx.roll_back(None).await.unwrap();
+    let error = pages.try_next().await.unwrap_err();
+    assert!(matches!(
+        error.original(),
+        DatabaseError::TransactionClosed | DatabaseError::TransactionInterrupted
+    ));
+    assert!(
+        authors()
+            .filter(col("a.id").eq(4))
+            .doesnt_exist()
+            .await
+            .unwrap()
+    );
     let author_id = col("a.id");
     let matches_author = || col("ranked.author_id").eq(&author_id);
     let left = authors()

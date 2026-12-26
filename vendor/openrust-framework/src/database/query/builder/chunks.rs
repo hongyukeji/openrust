@@ -145,13 +145,6 @@ impl<'connection> Builder<'connection> {
         tx: Option<&super::Transaction>,
     ) -> DatabaseResult<NativePageKey> {
         let name = key.rsplit('.').next().unwrap_or(key);
-        let explicit_alias = self.columns.iter().find_map(|column| {
-            let (source, output) = named_projection(column)?;
-            (source == key && output != name).then_some(output)
-        });
-        if let Some(alias) = explicit_alias {
-            return Ok(NativePageKey::Name(alias.into()));
-        }
         if key.contains('.') && !self.joins.is_empty() {
             return self
                 .page_projection(true, tx)
@@ -162,6 +155,13 @@ impl<'connection> Builder<'connection> {
                 .ok_or(DatabaseError::InvalidQuery(
                     "chunk_by_id 的限定键必须出现在查询投影中",
                 ));
+        }
+        let explicit_alias = self.columns.iter().find_map(|column| {
+            let (source, output) = named_projection(column)?;
+            (source == key && output != name).then_some(output)
+        });
+        if let Some(alias) = explicit_alias {
+            return Ok(NativePageKey::Name(alias.into()));
         }
         let output = self.columns.iter().find_map(|column| {
             let (source, output) = named_projection(column)?;

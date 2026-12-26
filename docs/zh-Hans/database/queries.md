@@ -109,6 +109,8 @@ pub async fn first_streamed_id(db: &Connection) -> DatabaseResult<Option<i64>> {
 
 用 `chunk_by_id::<T>(size, key)` 逐批读取，或用 `lazy_by_id::<T>(size, key)` 逐行读取。投影须包含唯一且非空的整数键。传列名按升序，传 `col("id").desc()` 按降序。按键分批会替换原排序，偏移量仅用于首批。用 `from_sub` 包装联合查询，可让边界条件作用于所有分支。联结中有同名列时，传入 `orders.id` 之类的限定键，并显式选取此列，或通过 `orders.*` 选取。其他投影可以包含原始 SQL 表达式和别名。
 
+联结列使用同一个输出别名时，限定键在投影中的位置决定下一批的起点。
+
 ```rust
 use openrust::{
     database::{Connection, DatabaseResult, query::col},

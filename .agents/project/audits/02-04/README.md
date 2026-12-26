@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 联结同名别名的分块续页 {#qualified-chunk-key-position}
+
+2026-12-26 从 `797d64984` 接续。固定 Laravel Rust 为联结的限定分块键记录其投影位置。OpenRust 的别名快路径先按输出名称取值。SQLite 复现联结两列使用同一别名时，续页误读另一张表的值，三条记录只返回第一条。限定键现优先按来源及投影位置查找，允许保留原有的重复别名供消费方按位置解码。 [固定 Laravel Rust 分块键位置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L300-L338)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和隔离容器运行 `database_query` 的 `structured_join_sources_keep_bindings_and_the_outer_executor`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 用 `lazy_by_id` 按一行一批读全三条记录，当前事务另读到未提交的第四条，回滚后继续读取返回事务失效错误，普通连接查不到回滚行。`database_query`、`database_query_template` 默认测试分别报告 52、21 项通过。相关目标严格 Clippy、全仓格式、三语正文和差异空白检查通过。
+
 ## `to_sql()` 的公开类型迁移 {#native-sql-preview}
 
 2026-12-26 从 `6ff62e40c` 接续。固定 Laravel Rust 在 `Builder::to_sql(&self)` 一次编译返回 `Sql`，`text()` 提供当前连接的占位符，`bindings()` 提供同次编译的参数。本仓已具备该类型和编译过程，当前 `to_sql()` 和 `to_sql_with_bindings()` 的调用方式分叉。按 v1.0.0 前的公开契约规则迁移底层与 Eloquent 查询入口，原字符串消费者改读 `Sql::text()`，关系约束比较保留 SQL 和参数的等值判断。检查现有查询模板测试、方言 SQL 断言、模型作用域及三语示例。公开预览借用原查询，回调在副本执行，事务预览采用其连接方言。 [固定 Laravel Rust 预览入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1057-L1081) · [固定 Laravel Rust 返回类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/compile.rs#L17-L37)
