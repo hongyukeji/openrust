@@ -2488,12 +2488,8 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     /// 编译应用全局作用域后的 SQL 模板。
-    pub fn to_sql_with_bindings(self) -> DatabaseResult<query::Sql> {
-        self.to_base()?.to_sql_with_bindings()
-    }
-
-    pub fn to_sql(self) -> DatabaseResult<String> {
-        self.to_base()?.to_sql()
+    pub fn to_sql(&self) -> DatabaseResult<query::Sql> {
+        self.snapshot_connection_query()?.to_base()?.to_sql()
     }
 
     /// 渲染应用全局作用域后的 SQL 及其参数。

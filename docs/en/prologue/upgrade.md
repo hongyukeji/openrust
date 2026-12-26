@@ -62,6 +62,8 @@ Custom validation rules that match `validation::InputValue` must also handle its
 
 For PostgreSQL query results, update any `String` fields that read UUID, numeric, or temporal columns to the corresponding Rust type. If a caller needs a textual projection, cast the column with `::text` in SQL. [Database queries](../database/getting-started.md#sql-templates)
 
+Table and model builders now return `Sql` from `to_sql()`. Use `to_sql()?.text()` where the caller needs SQL text, and call `.to_owned()` when it needs an owned string. Replace `to_sql_with_bindings()` with `to_sql()` and read the values with `Sql::bindings()`. Update SQL snapshots to use the connection's placeholders. [SQL previews](../database/queries.md#binding-categories)
+
 PostgreSQL now uses the native driver by default. Pooled connections use unnamed statements by default. When handling PostgreSQL-specific server errors with the native driver, read the SQLSTATE from `DatabaseError::Postgres`. [PostgreSQL connections](../database/getting-started.md#direct-connection-alias)
 
 For pooled PostgreSQL connections, `native_driver=true` no longer enables named statements by itself. Set a positive `statement_cache_capacity` only if the pooler supports named statements.

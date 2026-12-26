@@ -310,7 +310,7 @@ Call `merge_wheres(&other)` to append another Query Builder's WHERE predicates a
 
 Use `dynamic_where("whereFirstNameOrOrderNumber", vec!["Ada".into(), 7.into()])?` on a Query or Eloquent builder to build equality predicates from a camelCase name starting with `where`. `And` and `Or` preserve SQL precedence, and null values produce `IS NULL`.
 
-`where_like` accepts a case-sensitivity flag. `where_date` and `where_time` use `jiff::civil::Date` and `jiff::civil::Time`. Use `to_sql()` and `get_bindings()` to inspect the SQL and parameters in execution order. Eloquent queries expose the same date and time predicates, including the `or_where_*` variants.
+`where_like` accepts a case-sensitivity flag. `where_date` and `where_time` use `jiff::civil::Date` and `jiff::civil::Time`. Use the result of `to_sql()` to inspect the SQL and parameters in execution order. Eloquent queries expose the same date and time predicates, including the `or_where_*` variants.
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Row, Value};
@@ -1075,7 +1075,7 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 
 ## Binding Categories {#binding-categories}
 
-Use `let sql = query.to_sql_with_bindings()?;` to preview a table or model query in one compilation. `sql.text()` contains placeholders such as `$1` on PostgreSQL. `sql.bindings()` returns their values in order. Debug output includes the SQL and binding count, not the bound values. `to_sql()` still returns a string.
+Use `let sql = query.to_sql()?;` to preview a table or model query in one compilation. `sql.text()` contains the connection's placeholders, such as `$1` on PostgreSQL or `@P1` on SQL Server. `sql.bindings()` returns their values in order. Debug output includes only the SQL and binding count. Previewing borrows the builder and applies query callbacks to a copy.
 
 `get_raw_bindings()` returns the ordered categories `select`, `from`, `join`, `where`, `group_by`, `having`, `order`, `union`, and `unionOrder`. `set_bindings(values, kind)` replaces a category; `add_binding(value_or_values, kind)` appends to it. Use `None` for the default `where` category or `Some("join")` for an explicit category. Unknown categories return an error. These methods consume and return the builder through `Result`.
 

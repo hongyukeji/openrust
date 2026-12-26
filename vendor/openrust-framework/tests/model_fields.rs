@@ -89,13 +89,16 @@ async fn field_references_use_existing_sql_model_and_relationship_paths() {
             .await
             .unwrap();
     }
-    let mut named = db
+    let named = db
         .table("field_reference_people")
         .r#where(Person::NAME, "=", "张三");
-    let mut string = db
+    let string = db
         .table("field_reference_people")
         .r#where("display_name", "=", "张三");
-    assert_eq!(named.to_sql().unwrap(), string.to_sql().unwrap());
+    assert_eq!(
+        named.to_sql().unwrap().text(),
+        string.to_sql().unwrap().text()
+    );
     assert_eq!(
         named.get_bindings().unwrap(),
         string.get_bindings().unwrap()

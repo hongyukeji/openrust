@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 底层与 Eloquent 的 `to_sql()` 统一返回 `Sql`。三库验证 SQL、绑定顺序、事务内预览和回调复用。已有字符串调用改读 `Sql::text()`，三语升级指南已同步。 [SQL 预览迁移](audits/02-04/README.md#native-sql-preview)
+
 2026-12-26 LR-03 编号分页按查询回调后的分组统计总数。SQLite、MySQL 和 PostgreSQL 均通过分组总数与第三页记录的回归。 [编号分页回归](audits/02-04/README.md#numbered-page-callback-groups)
 
 2026-12-26 LR-03 游标分页采用查询回调后的排序，避免续页重复。SQLite、MySQL 和 PostgreSQL 验证双向翻页、事务可见性及回滚后分页失效。 [游标分页回归](audits/02-04/README.md#cursor-callback-order)

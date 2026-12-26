@@ -8,6 +8,9 @@ use openrust::{
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, sync::Arc};
 
+#[path = "support/postgres_preview.rs"]
+mod postgres_preview;
+
 fn connection(config: Json) -> Connection {
     DatabaseManager::new(
         Arc::new(Repository::new(BTreeMap::from([(
@@ -156,7 +159,7 @@ async fn query_sources_joins_and_havings_match_fixed_upstream_sql_and_binding_or
             assert!(result.is_err(), "{case}");
             continue;
         }
-        let mut query = result.unwrap();
+        let query = result.unwrap();
         if case["error"] == "RuntimeException" {
             assert!(query.to_sql().is_err(), "{case}");
             continue;
@@ -165,22 +168,26 @@ async fn query_sources_joins_and_havings_match_fixed_upstream_sql_and_binding_or
             // 固定参考对完全空的 HAVING 回调抛 TypeError；Rust 明确沿用空条件组不加入 SQL 的适配。
             assert_eq!(case["error"], "TypeError");
             assert_eq!(
-                query.to_sql().unwrap(),
+                query.to_sql().unwrap().text(),
                 db.table("items")
                     .group_by(["id"])
                     .having_column("id", "=", 7)
                     .to_sql()
                     .unwrap()
+                    .text()
             );
             assert_eq!(query.get_bindings().unwrap(), vec![7.into()]);
         } else {
+            let sql = query.to_sql().unwrap();
+            let expected = case["sql"].as_str().unwrap();
+            let expected = if driver == "pgsql" {
+                postgres_preview::postgres_placeholders(expected)
+            } else {
+                expected.to_owned()
+            };
+            assert_eq!(sql.text(), expected, "{case}");
             assert_eq!(
-                query.to_sql().unwrap(),
-                case["sql"].as_str().unwrap(),
-                "{case}"
-            );
-            assert_eq!(
-                query.get_bindings().unwrap(),
+                sql.bindings(),
                 case["bindings"]
                     .as_array()
                     .unwrap()

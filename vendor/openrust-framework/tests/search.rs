@@ -672,7 +672,7 @@ async fn full_text_binds_the_search_string_and_rejects_unsupported_dialects() {
         Err(DatabaseError::InvalidQuery(_))
     ));
     let mysql = connection(json!({"driver":"mysql","database":"example","prefix":"app_"}));
-    let mut query = mysql
+    let query = mysql
         .table("articles")
         .r#where("published", "=", true)
         .where_nested(|group| {
@@ -681,7 +681,7 @@ async fn full_text_binds_the_search_string_and_rejects_unsupported_dialects() {
                 .or_where_full_text_with(&["title"], "+rust -draft", FullTextOptions::Boolean)
         });
     assert_eq!(
-        query.to_sql().unwrap(),
+        query.to_sql().unwrap().text(),
         "select * from `app_articles` where `published` = ? and (match (`app_articles`.`title`, `app_articles`.`body`) against (? in natural language mode) or match (`title`) against (? in boolean mode))"
     );
     assert_eq!(
@@ -710,20 +710,21 @@ async fn search_expressions_compile_modes_scores_and_bindings() {
     )
     .websearch()
     .language("simple");
-    let mut query = postgres
+    let query = postgres
         .table("posts as p")
         .select(("p.id", criteria.relevance().alias("score")))
         .filter(criteria.clone() & col("p.id").gt(1))
         .order_by(criteria);
     let sql = query.to_sql().unwrap();
-    assert!(sql.contains("ts_rank(to_tsvector('simple', coalesce(\"p\".\"title\", '')) || to_tsvector('simple', coalesce(repeat(p.body, ?), '')), websearch_to_tsquery('simple', ?))"), "{sql}");
+    let text = sql.text();
+    assert!(text.contains("ts_rank(to_tsvector('simple', coalesce(\"p\".\"title\", '')) || to_tsvector('simple', coalesce(repeat(p.body, $1), '')), websearch_to_tsquery('simple', $2))"), "{text}");
     assert!(
-        sql.contains("@@ websearch_to_tsquery('simple', ?)"),
-        "{sql}"
+        text.contains("@@ websearch_to_tsquery('simple', $4)"),
+        "{text}"
     );
-    assert!(sql.ends_with("websearch_to_tsquery('simple', ?)) desc"));
+    assert!(text.ends_with("websearch_to_tsquery('simple', $7)) desc"));
     assert_eq!(
-        query.get_bindings().unwrap(),
+        sql.bindings(),
         [
             2.into(),
             "rust -java".into(),
@@ -740,14 +741,14 @@ async fn search_expressions_compile_modes_scores_and_bindings() {
         let criteria = search(["title", "body"], "rust")
             .language("german")
             .expanded();
-        let mut query = mysql
+        let query = mysql
             .table("posts")
             .filter(!criteria.clone())
             .order_by(criteria);
         let match_sql =
             "match (`title`, `body`) against (? in natural language mode with query expansion)";
         assert_eq!(
-            query.to_sql().unwrap(),
+            query.to_sql().unwrap().text(),
             format!("select * from `posts` where not ({match_sql}) order by {match_sql} desc")
         );
         assert_eq!(
@@ -889,12 +890,13 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         tx.statement("set local enable_seqscan = off", &[])
             .await
             .unwrap();
-        let mut query = tx
+        let query = tx
             .table(table)
-            .filter(search(["title", "body"], "rust -java").websearch());
-        let sql = format!("explain {}", query.to_sql().unwrap());
-        let bindings = query.get_bindings().unwrap();
-        let plan = tx.select(&sql, &bindings).await.unwrap();
+            .filter(search(["title", "body"], "rust -java").websearch())
+            .to_sql()
+            .unwrap();
+        let sql = format!("explain {}", query.text());
+        let plan = tx.select(&sql, query.bindings()).await.unwrap();
         assert!(plan.iter().any(|row| matches!(row.get_at(0), Some(Value::Text(line)) if line.contains("Bitmap Index Scan on query_search_words"))), "{plan:?}");
         assert_eq!(
             tx.table(table)
@@ -1642,15 +1644,14 @@ async fn postgres_mixed_model_search_uses_full_text_gin() {
     assert_eq!(page.total(), 3);
     assert_eq!(page.items()[0].id, 4);
 
-    let mut query = build().into_query().to_base().unwrap();
-    let sql = format!("explain {}", query.to_sql().unwrap());
-    let bindings = query.get_bindings().unwrap();
+    let query = build().into_query().to_sql().unwrap();
+    let sql = format!("explain {}", query.text());
     let mut transaction = db.begin_transaction().await.unwrap();
     transaction
         .statement("set local enable_seqscan = off", &[])
         .await
         .unwrap();
-    let plan = transaction.select(&sql, &bindings).await.unwrap();
+    let plan = transaction.select(&sql, query.bindings()).await.unwrap();
     transaction.roll_back(None).await.unwrap();
     assert!(
         plan.iter().any(|row| matches!(
@@ -1679,12 +1680,13 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
         .statement("set local enable_seqscan = off", &[])
         .await
         .unwrap();
-    let mut query = transaction
+    let query = transaction
         .table("articles")
-        .where_full_text(&["title", "body"], "runs");
-    let sql = format!("explain {}", query.to_sql().unwrap());
-    let bindings = query.get_bindings().unwrap();
-    let plan = transaction.select(&sql, &bindings).await.unwrap();
+        .where_full_text(&["title", "body"], "runs")
+        .to_sql()
+        .unwrap();
+    let sql = format!("explain {}", query.text());
+    let plan = transaction.select(&sql, query.bindings()).await.unwrap();
     assert!(
         plan.iter().any(|row| matches!(
             row.get_at(0),
@@ -1694,10 +1696,10 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     );
     transaction.roll_back(None).await.unwrap();
 
-    let mut query = db
+    let query = db
         .table("articles")
         .where_full_text(&["title", "body"], "runs");
-    assert!(!query.to_sql().unwrap().contains("order by"));
+    assert!(!query.to_sql().unwrap().text().contains("order by"));
     assert_eq!(query.count_column("*").await.unwrap(), 3);
     let get_ids = |page| {
         let db = &db;

@@ -723,7 +723,7 @@ async fn model_predicates_respect_global_scopes() {
     tx.roll_back(None).await.unwrap();
 
     let locked = || q().select(["id"]);
-    let shared = locked().shared_lock().to_sql().unwrap();
+    let shared = locked().shared_lock().to_sql().unwrap().text().to_owned();
     let raw_clause = match db.get_driver_name() {
         "pgsql" => {
             assert!(shared.ends_with(" for share"));
@@ -1319,7 +1319,9 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         query.where_key(2);
         query
     };
-    let sql = hidden().to_sql().unwrap();
+    let scoped = hidden();
+    let preview = scoped.to_sql().unwrap();
+    let sql = preview.text();
     assert_eq!(hidden().get_connection().unwrap().get_name(), db.get_name());
     let grammar = hidden().get_grammar().unwrap();
     assert!(sql.contains(&grammar.table("parity_scope_items").unwrap()));
@@ -1335,7 +1337,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(sql.contains("tenant"));
     assert!(sql.contains("deleted_at"));
     assert_eq!(
-        hidden().get_bindings().unwrap(),
+        preview.bindings(),
         [Value::from(2), Value::from(1), Value::from(1)]
     );
     let bindings = hidden().get_raw_bindings().unwrap();
@@ -1355,10 +1357,15 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(plan[0].get(plan_column).is_some());
     assert!(raw_sql.contains("= 2"));
     assert!(!raw_sql.contains('?'));
+    let unnumbered = if db.get_driver_name() == "pgsql" {
+        sql.replace("$1", "?").replace("$2", "?").replace("$3", "?")
+    } else {
+        sql.to_owned()
+    };
     let mut dump = Vec::new();
     let base = hidden().dump_to(&mut dump, &[&"scope probe"]).unwrap();
     let dump = String::from_utf8(dump).unwrap();
-    assert!(dump.contains(&sql));
+    assert!(dump.contains(&unnumbered));
     assert!(dump.contains("scope probe"));
     assert!(!base.exists().await.unwrap());
     let mut raw_dump = Vec::new();
@@ -1366,7 +1373,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(String::from_utf8(raw_dump).unwrap().trim_end(), raw_sql);
     assert!(matches!(
         hidden().dd(),
-        Err(DatabaseError::DumpAndDie(message)) if message.contains(&sql)
+        Err(DatabaseError::DumpAndDie(message)) if message.contains(&unnumbered)
     ));
     assert!(matches!(
         hidden().dd_raw_sql(),
@@ -1377,10 +1384,11 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .without_global_scopes()
             .to_sql()
             .unwrap()
+            .text()
             .contains("tenant")
     );
     assert!(q().exists().await.unwrap());
-    assert!(hidden().doesnt_exist().await.unwrap());
+    assert!(scoped.doesnt_exist().await.unwrap());
     assert!(hidden().without_global_scopes().exists().await.unwrap());
     assert!(matches!(
         hidden().exists_or(|| async { Ok(42) }).await.unwrap(),

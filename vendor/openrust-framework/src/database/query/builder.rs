@@ -2143,30 +2143,25 @@ impl<'connection> Builder<'connection> {
     }
 
     /// 预览当前连接的 SQL 与同一次编译产生的绑定，不执行查询。
-    pub fn to_sql_with_bindings(&mut self) -> DatabaseResult<super::Sql> {
-        self.apply_before_query_callbacks()?;
-        self.preview(|query| {
-            let (text, bindings) = query.compile_with_database(None, None)?;
-            let grammar = query.grammar()?;
-            let parameters = crate::database::Bindings::Positional(&bindings);
-            let text = if grammar.is_postgres() {
-                parameters.prepare_postgres(&text)?.sql.into_owned()
-            } else if grammar.is_sql_server() {
-                parameters
-                    .prepare(&text, false)?
-                    .sql_server()
-                    .sql
-                    .into_owned()
-            } else {
-                text
-            };
-            Ok(super::Sql { text, bindings })
-        })
-    }
-
-    pub fn to_sql(&mut self) -> DatabaseResult<String> {
-        self.apply_before_query_callbacks()?;
-        self.compile(None).map(|(sql, _)| sql)
+    pub fn to_sql(&self) -> DatabaseResult<super::Sql> {
+        let mut query = self.snapshot();
+        query.executor = Executor::Connection(self.executor.resolve()?);
+        query.apply_before_query_callbacks()?;
+        let (text, bindings) = query.compile_with_database(None, None)?;
+        let grammar = query.grammar()?;
+        let parameters = crate::database::Bindings::Positional(&bindings);
+        let text = if grammar.is_postgres() {
+            parameters.prepare_postgres(&text)?.sql.into_owned()
+        } else if grammar.is_sql_server() {
+            parameters
+                .prepare(&text, false)?
+                .sql_server()
+                .sql
+                .into_owned()
+        } else {
+            text
+        };
+        Ok(super::Sql { text, bindings })
     }
 
     pub fn get_bindings(&self) -> DatabaseResult<Vec<Value>> {

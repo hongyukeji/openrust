@@ -72,18 +72,20 @@ struct VectorDocument {
 
 #[tokio::test]
 async fn public_vector_expressions_compile_native_literals_and_sort_nulls_last() {
-    for (driver, literal, distance, sorted, order_bindings) in [
+    for (driver, literal, projected, filtered, sorted, order_bindings) in [
         (
             "pgsql",
-            "cast(cast(? as text) as vector)",
-            "(\"d\".\"embedding\" <=> cast(cast(? as text) as vector))",
-            "(\"d\".\"embedding\" <=> cast(cast(? as text) as vector)) desc nulls last",
+            "cast(cast($2 as text) as vector)",
+            "(\"d\".\"embedding\" <=> cast(cast($1 as text) as vector))",
+            "(\"d\".\"embedding\" <=> cast(cast($3 as text) as vector)) <= $4",
+            "(\"d\".\"embedding\" <=> cast(cast($5 as text) as vector)) desc nulls last",
             1,
         ),
         (
             "mariadb",
             "vec_fromtext(?)",
             "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?))",
+            "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?)) <= ?",
             "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?)) is null, vec_distance_cosine(`d`.`embedding`, vec_fromtext(?)) desc",
             2,
         ),
@@ -91,24 +93,24 @@ async fn public_vector_expressions_compile_native_literals_and_sort_nulls_last()
         let db = connection(driver, None);
         let components = [1.0_f32, 0.25];
         let order = col("d.embedding").cosine_distance(&components);
-        let mut query = db
+        let query = db
             .table("documents as d")
             .select([order.clone().alias("distance")])
             .filter(col("d.embedding").eq(vector(&components)) & order.clone().le(0.4))
             .order_by(order.desc());
         let sql = query.to_sql().unwrap();
-        assert!(sql.contains(&format!("select {distance} as")));
-        assert!(sql.contains(&format!(" = {literal}")));
-        assert!(sql.contains(&format!("{distance} <= ?")));
-        assert!(sql.ends_with(sorted));
+        assert!(sql.text().contains(&format!("select {projected} as")));
+        assert!(sql.text().contains(&format!(" = {literal}")));
+        assert!(sql.text().contains(filtered));
+        assert!(sql.text().ends_with(sorted));
         let mut expected = vec!["[1,0.25]".into(); 3];
         expected.push(Value::Real(0.4));
         expected.extend(vec!["[1,0.25]".into(); order_bindings]);
-        assert_eq!(query.get_bindings().unwrap(), expected);
+        assert_eq!(sql.bindings(), expected);
     }
     for driver in ["mysql", "sqlite", "sqlsrv"] {
         let db = connection(driver, None);
-        for mut query in [
+        for query in [
             db.table("documents")
                 .filter(col("embedding").eq(vector(&[1.0]))),
             db.table("documents").similar_to("embedding", &[1.0], 0.5),
@@ -133,18 +135,22 @@ async fn public_vector_expressions_compile_native_literals_and_sort_nulls_last()
 
 #[tokio::test]
 async fn vector_queries_compile_native_expressions_and_keep_binding_order() {
-    for (driver, expression) in [
+    for (driver, projected, filtered, ordered) in [
         (
             "pgsql",
-            "(\"d\".\"embedding\" <=> cast(cast(? as text) as vector))",
+            "(\"d\".\"embedding\" <=> cast(cast($1 as text) as vector))",
+            "(\"d\".\"embedding\" <=> cast(cast($3 as text) as vector)) <= $4",
+            "(\"d\".\"embedding\" <=> cast(cast($5 as text) as vector))",
         ),
         (
             "mariadb",
             "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?))",
+            "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?)) <= ?",
+            "vec_distance_cosine(`d`.`embedding`, vec_fromtext(?))",
         ),
     ] {
         let connection = connection(driver, None);
-        let mut query = connection
+        let query = connection
             .table("documents as d")
             .order_by_vector_distance("d.embedding", &[0.0, 1.0])
             .unwrap()
@@ -154,12 +160,12 @@ async fn vector_queries_compile_native_expressions_and_keep_binding_order() {
             .select_vector_distance("d.embedding", &[0.5, 0.5], None)
             .unwrap();
         let sql = query.to_sql().unwrap();
-        assert!(sql.contains(&format!("select {expression} as")));
-        assert!(sql.contains("embedding_distance"));
-        assert!(sql.contains(&format!("or {expression} <= ?")));
-        assert!(sql.ends_with(&format!("order by {expression} asc")));
+        assert!(sql.text().contains(&format!("select {projected} as")));
+        assert!(sql.text().contains("embedding_distance"));
+        assert!(sql.text().contains(&format!("or {filtered}")));
+        assert!(sql.text().ends_with(&format!("order by {ordered} asc")));
         assert_eq!(
-            query.get_bindings().unwrap(),
+            sql.bindings(),
             [
                 "[0.5,0.5]".into(),
                 4.into(),
@@ -169,7 +175,7 @@ async fn vector_queries_compile_native_expressions_and_keep_binding_order() {
             ]
         );
         let mut other = connection.table("documents").select(["embedding"]);
-        let mut union = connection
+        let union = connection
             .table("documents")
             .select(["embedding"])
             .r#where("id", ">", 3)
@@ -177,7 +183,7 @@ async fn vector_queries_compile_native_expressions_and_keep_binding_order() {
             .unwrap()
             .order_by_vector_distance("embedding", &[1.0, 0.0])
             .unwrap();
-        assert!(union.to_sql().unwrap().contains("union all"));
+        assert!(union.to_sql().unwrap().text().contains("union all"));
         assert_eq!(
             union.get_bindings().unwrap(),
             [3.into(), "[1.0,0.0]".into()]
@@ -219,9 +225,12 @@ async fn vector_queries_reject_unsupported_drivers_and_invalid_inputs() {
 
 #[tokio::test]
 async fn nested_vector_predicates_compile_with_the_outer_query_grammar() {
-    for driver in ["pgsql", "mariadb"] {
+    for (driver, first, second, third) in [
+        ("pgsql", "< $1 and (", " <= $3 or ", " <= $5)"),
+        ("mariadb", "< ? and (", " <= ? or ", " <= ?)"),
+    ] {
         let db = connection(driver, None);
-        let mut query = db
+        let query = db
             .table("documents")
             .r#where("id", "<", 3)
             .where_nested(|group| {
@@ -230,11 +239,11 @@ async fn nested_vector_predicates_compile_with_the_outer_query_grammar() {
                     .or_where_vector_distance_less_than("embedding", &[0.0, 1.0], 0.0)
             });
         let sql = query.to_sql().unwrap();
-        assert!(sql.contains("< ? and ("));
-        assert!(sql.contains(" <= ? or "));
-        assert!(sql.ends_with(" <= ?)"));
+        assert!(sql.text().contains(first));
+        assert!(sql.text().contains(second));
+        assert!(sql.text().ends_with(third));
         assert_eq!(
-            query.get_bindings().unwrap(),
+            sql.bindings(),
             [
                 3.into(),
                 "[1.0,0.0]".into(),

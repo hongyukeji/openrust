@@ -5,6 +5,9 @@ use openrust::{
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, sync::Arc};
 
+#[path = "support/postgres_preview.rs"]
+mod postgres_preview;
+
 fn connection(config: Json) -> Connection {
     DatabaseManager::new(
         Arc::new(Repository::new(BTreeMap::from([(
@@ -26,11 +29,14 @@ fn values(json: &Json) -> Vec<Value> {
 fn check(name: &str, query: &mut Builder<'_>, driver: &str, reference: &Json) {
     let expected = &reference[format!("{driver}_{name}")];
     assert!(!expected.is_null(), "缺少参考 {driver}_{name}");
-    assert_eq!(
-        query.to_sql().unwrap(),
-        expected["sql"].as_str().unwrap(),
-        "{driver}_{name}"
-    );
+    let sql = query.to_sql().unwrap();
+    let expected_sql = expected["sql"].as_str().unwrap();
+    let expected_sql = if driver == "pgsql" {
+        postgres_preview::postgres_placeholders(expected_sql)
+    } else {
+        expected_sql.to_owned()
+    };
+    assert_eq!(sql.text(), expected_sql, "{driver}_{name}");
     let raw = query.get_raw_bindings().unwrap();
     assert_eq!(
         raw.keys().copied().collect::<Vec<_>>(),
@@ -54,7 +60,7 @@ fn check(name: &str, query: &mut Builder<'_>, driver: &str, reference: &Json) {
         );
     }
     assert_eq!(
-        query.get_bindings().unwrap(),
+        sql.bindings(),
         values(&expected["flat"]),
         "{driver}_{name}_flat"
     );

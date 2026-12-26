@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## `to_sql()` 的公开类型迁移 {#native-sql-preview}
+
+2026-12-26 从 `6ff62e40c` 接续。固定 Laravel Rust 在 `Builder::to_sql(&self)` 一次编译返回 `Sql`，`text()` 提供当前连接的占位符，`bindings()` 提供同次编译的参数。本仓已具备该类型和编译过程，当前 `to_sql()` 和 `to_sql_with_bindings()` 的调用方式分叉。按 v1.0.0 前的公开契约规则迁移底层与 Eloquent 查询入口，原字符串消费者改读 `Sql::text()`，关系约束比较保留 SQL 和参数的等值判断。检查现有查询模板测试、方言 SQL 断言、模型作用域及三语示例。公开预览借用原查询，回调在副本执行，事务预览采用其连接方言。 [固定 Laravel Rust 预览入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1057-L1081) · [固定 Laravel Rust 返回类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/compile.rs#L17-L37)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 对 11 个相关测试目标执行 `cargo test --locked --offline --no-fail-fast`，默认测试报告 150 项通过。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 另用实际回调、事务、全局模型作用域和具名连接验证预览。三库事务回归确认重复预览各运行一次回调、无查询事件，之后实际读取仍执行回调。SQLite 和 MySQL 的 `eloquent_relationships` 定向回归验证带不同绑定值的中间表约束匹配及关系时间戳。PostgreSQL 用同一 `Sql` 对象的文本和绑定运行 `EXPLAIN`，并复验真实 HTTP 搜索。SQL Server 覆盖占位符和绑定顺序编译。严格 Clippy、全仓格式及三语正文检查通过。
+
 ## 编号分页统计回调产生的分组 {#numbered-page-callback-groups}
 
 2026-12-26 从 `2fd4804f2` 接续。固定 Laravel Rust 的编号分页统计查询返回的匹配行或组，再读取目标页。OpenRust 原先在执行 `before_query` 前决定计数分支。SQLite 复现回调加入三个分组后，页总数错误地等于单个分组的计数 `1`。现先执行计数副本的回调，再按最终查询选择分组计数和清理分页参数。 [固定 Laravel Rust 编号分页](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/pagination/mod.rs#L750-L776)

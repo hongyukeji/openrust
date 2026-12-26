@@ -62,6 +62,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 对于 PostgreSQL 查询结果，将读取 UUID、数值或日期时间列的 `String` 字段改为对应的 Rust 类型。调用方需要文本时，在 SQL 中用 `::text` 转换结果列。 [数据库查询](../database/getting-started.md#sql-templates)
 
+表查询和模型查询的 `to_sql()` 返回 `Sql`。需要 SQL 文本时使用 `to_sql()?.text()`，需要拥有所有权的字符串时再调用 `.to_owned()`。将 `to_sql_with_bindings()` 改为 `to_sql()`，通过 `Sql::bindings()` 读取绑定值。SQL 快照改用对应连接的占位符。 [SQL 预览](../database/queries.md#binding-categories)
+
 PostgreSQL 默认使用原生驱动。池化连接默认使用无名语句。使用原生驱动处理 PostgreSQL 服务端错误时，从 `DatabaseError::Postgres` 读取 SQLSTATE。 [PostgreSQL 连接](../database/getting-started.md#direct-connection-alias)
 
 池化 PostgreSQL 连接不再因显式设置 `native_driver=true` 而启用具名语句。只有在连接池支持具名语句时，才将 `statement_cache_capacity` 设为正数。

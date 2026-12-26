@@ -63,11 +63,18 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
                 Ok(query.r#where("name", "=", "O'Reilly ?"))
             });
         let sql = query.to_sql().unwrap();
-        assert!(sql.contains('?'));
-        assert!(!sql.contains("O'Reilly"));
+        let placeholder = if connection.get_driver_name() == "pgsql" {
+            "$1"
+        } else {
+            "?"
+        };
+        assert!(sql.text().ends_with(placeholder));
+        assert!(!sql.text().contains("O'Reilly"));
+        assert_eq!(sql.bindings(), &["O'Reilly ?".into()]);
+        assert_eq!(before.load(Ordering::SeqCst), 2);
         let raw = query.to_raw_sql().unwrap();
         assert!(raw.contains("O''Reilly ?"));
-        assert_eq!(before.load(Ordering::SeqCst), 2);
+        assert_eq!(before.load(Ordering::SeqCst), 3);
         let o = order.clone();
         let rows = query
             .after_query(move |rows| {
@@ -78,8 +85,8 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
             .await
             .unwrap();
         assert_eq!(rows.len(), 1);
-        assert_eq!(*order.lock().unwrap(), ["before", "after"]);
-        assert_eq!(before.load(Ordering::SeqCst), 2);
+        assert_eq!(*order.lock().unwrap(), ["before", "before", "after"]);
+        assert_eq!(before.load(Ordering::SeqCst), 3);
         assert_eq!(
             connection
                 .table("alignment_rows")
@@ -138,7 +145,7 @@ async fn query_callbacks_consume_once_map_results_and_preserve_transactions_on_t
                 .unwrap(),
             2
         );
-        let mut query = connection
+        let query = connection
             .table("alignment_rows")
             .before_query(|_| Err(openrust::database::DatabaseError::InvalidQuery("回调拒绝")));
         assert!(query.to_sql().is_err());

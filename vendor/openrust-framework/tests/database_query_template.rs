@@ -50,7 +50,7 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
         .table("unified_query_probe")
         .filter(database::col("id").eq(7_i64))
         .filter(database::col("note").eq("preview-secret"))
-        .to_sql_with_bindings()?;
+        .to_sql()?;
     assert_eq!(
         preview.bindings(),
         &[
@@ -110,15 +110,33 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
     let result: QueryResult = tx.query(insert).bind("writer").insert().await?;
     assert_eq!(result.rows_affected(), 1);
     {
-        let mut selected = tx.table("unified_query_probe").order_by_raw(
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let observed = calls.clone();
+        let query = tx
+            .table("unified_query_probe")
+            .select(["id"])
+            .before_query(move |query| {
+                observed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(query.filter(database::col("note").eq("missing")))
+            });
+        let statements = queries.lock().unwrap().len();
+        let preview: database::Sql = query.to_sql()?;
+        assert_eq!(preview.bindings(), &["missing".into()]);
+        assert_eq!(query.to_sql()?, preview);
+        assert_eq!(queries.lock().unwrap().len(), statements);
+        assert!(query.get::<i64>().await?.is_empty());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 3);
+    }
+    {
+        let selected = tx.table("unified_query_probe").order_by_raw(
             "CASE WHEN note = ? THEN 0 ELSE 1 END",
             vec!["writer".into()],
         );
-        let before = selected.to_sql_with_bindings()?;
+        let before = selected.to_sql()?;
         assert!(selected.exists().await?);
         assert!(!selected.doesnt_exist().await?);
         assert_eq!(selected.count().await?, 1);
-        let after = selected.to_sql_with_bindings()?;
+        let after = selected.to_sql()?;
         assert_eq!(before.text(), after.text());
         assert_eq!(before.bindings(), after.bindings());
         assert_eq!(selected.first::<Note>().await?.unwrap().text, "writer");
@@ -1959,8 +1977,8 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
                 .is_err()
         );
         assert_eq!(
-            branch().shared_lock().no_wait().to_sql()?,
-            branch().to_sql()?
+            branch().shared_lock().no_wait().to_sql()?.text(),
+            branch().to_sql()?.text()
         );
         assert!(database::union(empty).get::<i64>().await.is_err());
         database::query!(

@@ -3120,9 +3120,9 @@ impl PivotTouchIdentity<'_> {
         {
             return Ok(false);
         }
-        let mut left = self.constraints.apply(connection.table(self.pivot.table));
-        let mut right = other.constraints.apply(connection.table(other.pivot.table));
-        Ok(left.to_sql_with_bindings()? == right.to_sql_with_bindings()?)
+        let left = self.constraints.apply(connection.table(self.pivot.table));
+        let right = other.constraints.apply(connection.table(other.pivot.table));
+        Ok(left.to_sql()? == right.to_sql()?)
     }
 }
 

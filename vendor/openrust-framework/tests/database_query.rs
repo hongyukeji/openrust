@@ -284,7 +284,7 @@ async fn composed_subqueries_preserve_clause_bindings() {
         .table("query_parts")
         .select(["cohort"])
         .r#where("id", "=", 1);
-    let mut query = db
+    let query = db
         .table("query_parts")
         .from_sub(&mut by_cohort(11), "s")
         .unwrap()
@@ -326,7 +326,7 @@ async fn composed_subqueries_preserve_clause_bindings() {
             3.into()
         ]
     );
-    assert!(query.to_sql().unwrap().contains(" union all "));
+    assert!(query.to_sql().unwrap().text().contains(" union all "));
     let values = query.get_rows().await.unwrap();
     assert_eq!(
         values
@@ -359,7 +359,7 @@ async fn composed_subqueries_preserve_clause_bindings() {
     );
 
     let mut invalid = db.table("query_parts").select([""]);
-    let mut derived = db
+    let derived = db
         .table("query_parts")
         .from_sub(&mut invalid, "derived")
         .unwrap();
@@ -403,7 +403,7 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
             Ok(query.r#where("i.id", ">", 0))
         });
     let alias = "total.\"`";
-    let mut query = db
+    let query = db
         .table("projection_items as o")
         .select(["o.id"])
         .select_expression(
@@ -416,7 +416,7 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
         .order_by_sub(&mut inner, "desc")
         .unwrap()
         .order_by_column(random(), "asc");
-    let sql = query.to_sql().unwrap();
+    let sql = query.to_sql().unwrap().text().to_owned();
     let dialect_random = if driver == "mysql" {
         "RAND()"
     } else {
@@ -437,8 +437,8 @@ async fn structured_projection_and_ordering_use_the_active_sql_dialect() {
     assert_eq!(rows.len(), 2);
     assert_eq!(callbacks.load(Ordering::Relaxed), 1);
 
-    let mut seeded = db.table("projection_items").in_random_order(Some(42));
-    let seeded_sql = seeded.to_sql().unwrap();
+    let seeded = db.table("projection_items").in_random_order(Some(42));
+    let seeded_sql = seeded.to_sql().unwrap().text().to_owned();
     let expected = if driver == "mysql" {
         "RAND(42)"
     } else {
@@ -487,8 +487,8 @@ async fn list_order_and_reset_follow_the_active_dialect() {
             .in_order_of("score", [None, Some(3_i64)])
             .order_by("id")
     };
-    let mut ranked = priority();
-    let sql = ranked.to_sql().unwrap();
+    let ranked = priority();
+    let sql = ranked.to_sql().unwrap().text().to_owned();
     assert!(sql.contains("is null then 0"), "{sql}");
     assert!(sql.contains("= ? then 1 else 2 end asc"), "{sql}");
     assert_eq!(ranked.get_bindings().unwrap(), [1.into(), 3.into()]);
@@ -611,11 +611,12 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
         result.pluck_values("a.id").await.unwrap(),
         [1.into(), 4.into()]
     );
-    let mut without_orders = accounts().filter(!Db::exists(scored(10)));
+    let without_orders = accounts().filter(!Db::exists(scored(10)));
     assert!(
         without_orders
             .to_sql()
             .unwrap()
+            .text()
             .contains(" not exists (select ")
     );
     assert_eq!(
@@ -623,15 +624,15 @@ async fn composable_conditions_preserve_optional_groups_and_exists_execution() {
         [2.into(), 4.into()]
     );
 
-    let mut empty_any = accounts().filter(any([None::<Condition>]));
-    assert!(empty_any.to_sql().unwrap().contains("where 0 = 1"));
+    let empty_any = accounts().filter(any([None::<Condition>]));
+    assert!(empty_any.to_sql().unwrap().text().contains("where 0 = 1"));
     assert!(empty_any.get_bindings().unwrap().is_empty());
     assert_eq!(empty_any.count().await.unwrap(), 0);
-    let mut empty_all = accounts().filter(all(std::iter::empty::<Condition>()));
-    assert!(empty_all.to_sql().unwrap().contains("where 1 = 1"));
+    let empty_all = accounts().filter(all(std::iter::empty::<Condition>()));
+    assert!(empty_all.to_sql().unwrap().text().contains("where 1 = 1"));
     assert_eq!(empty_all.count().await.unwrap(), 4);
-    let mut omitted = accounts().filter(None::<Condition>);
-    assert!(!omitted.to_sql().unwrap().contains("where"));
+    let omitted = accounts().filter(None::<Condition>);
+    assert!(!omitted.to_sql().unwrap().text().contains("where"));
 
     struct Minimum(Option<i64>);
     impl IntoCondition for Minimum {
@@ -811,12 +812,12 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
         4
     );
     let no_ids: [i64; 0] = [];
-    let mut empty = items().filter(expr(77).is_in(no_ids));
-    assert!(empty.to_sql().unwrap().contains("where 0 = 1"));
+    let empty = items().filter(expr(77).is_in(no_ids));
+    assert!(empty.to_sql().unwrap().text().contains("where 0 = 1"));
     assert!(empty.get_bindings().unwrap().is_empty());
     assert_eq!(empty.count().await.unwrap(), 0);
-    let mut complement = items().filter(!expr(77).is_in(std::iter::empty::<i64>()));
-    assert!(complement.to_sql().unwrap().contains("where 1 = 1"));
+    let complement = items().filter(!expr(77).is_in(std::iter::empty::<i64>()));
+    assert!(complement.to_sql().unwrap().text().contains("where 1 = 1"));
     assert!(complement.get_bindings().unwrap().is_empty());
     assert_eq!(complement.count().await.unwrap(), 4);
 
@@ -826,8 +827,8 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
             .filter(col("tag").is_in(tags))
     };
     let condition = |choices: Vec<&str>| (expr(0) + col("i.id")).is_in(ids_for(choices));
-    let mut listed = items().filter(condition(vec!["red", "blue"]));
-    assert!(listed.to_sql().unwrap().contains(" in (select "));
+    let listed = items().filter(condition(vec!["red", "blue"]));
+    assert!(listed.to_sql().unwrap().text().contains(" in (select "));
     assert_eq!(
         listed.get_bindings().unwrap(),
         [0.into(), "red".into(), "blue".into()]
@@ -836,8 +837,14 @@ async fn query_membership_supports_iterators_nulls_json_and_multirow_subqueries(
         listed.pluck_values("i.id").await.unwrap(),
         [1, 2].map(Value::from)
     );
-    let mut excluded = items().filter(col("i.id").is_not_in(ids_for(vec!["red", "blue"])));
-    assert!(excluded.to_sql().unwrap().contains(" not in (select "));
+    let excluded = items().filter(col("i.id").is_not_in(ids_for(vec!["red", "blue"])));
+    assert!(
+        excluded
+            .to_sql()
+            .unwrap()
+            .text()
+            .contains(" not in (select ")
+    );
     assert_eq!(
         excluded.pluck_values("i.id").await.unwrap(),
         [3, 4].map(Value::from)
@@ -1231,8 +1238,8 @@ async fn text_patterns_follow_dialect_and_match_literal_input() {
             .is_empty()
     );
 
-    let mut parameterized = table().filter(col("name").contains("%'_"));
-    assert!(!parameterized.to_sql().unwrap().contains("%'_"));
+    let parameterized = table().filter(col("name").contains("%'_"));
+    assert!(!parameterized.to_sql().unwrap().text().contains("%'_"));
     assert_eq!(
         parameterized.get_bindings().unwrap(),
         [Value::from(r"%\%'\_%")]
@@ -1325,7 +1332,7 @@ async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
                 .await
                 .unwrap()
         };
-        let mut projected = table()
+        let projected = table()
             .select((
                 start().date().alias("day"),
                 start().time().alias("wall_time"),
@@ -1335,11 +1342,13 @@ async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
                 expr(day).year().alias("parameter_year"),
             ))
             .filter(col("e.id").eq(2));
-        assert!(projected.to_sql().unwrap().contains('?'));
-        assert_eq!(
-            projected.get_bindings().unwrap(),
-            [day.to_string().into(), 2.into()]
-        );
+        let preview = projected.to_sql().unwrap();
+        if driver == "pgsql" {
+            assert!(preview.text().find("$1").unwrap() < preview.text().find("$2").unwrap());
+        } else {
+            assert_eq!(preview.text().matches('?').count(), 2);
+        }
+        assert_eq!(preview.bindings(), [day.to_string().into(), 2.into()]);
         let result = projected.first_row().await.unwrap().unwrap();
         assert_eq!(
             civil::Date::decode_query_value(result.get("day").unwrap().clone()).unwrap(),
@@ -1433,27 +1442,27 @@ async fn sql_server_query_condition_expressions_preserve_null_and_binding_order(
 
     let db = connection(json!({"url":"sqlsrv://sa:fixture@localhost/unused"}));
     let is_above = expr(col("score").gt(4));
-    let mut query = db
+    let query = db
         .table("scores")
         .select([is_above.clone().alias("is_above")])
         .filter(is_above)
         .filter(expr(true));
     assert_eq!(
-        query.to_sql().unwrap(),
-        "select (case when ([score] > ?) then cast(1 as bit) when not ([score] > ?) then cast(0 as bit) else null end) as [is_above] from [scores] where ([score] > ?) and (? = 1)"
+        query.to_sql().unwrap().text(),
+        "select (case when ([score] > @P1) then cast(1 as bit) when not ([score] > @P2) then cast(0 as bit) else null end) as [is_above] from [scores] where ([score] > @P3) and (@P4 = 1)"
     );
     assert_eq!(
         query.get_bindings().unwrap(),
         [4.into(), 4.into(), 4.into(), true.into()]
     );
 
-    let mut patterns = db
+    let patterns = db
         .table("scores")
         .filter(col("label").contains("[50%]"))
         .filter(!col("label").like_case_sensitive(col("pattern")));
     assert_eq!(
-        patterns.to_sql().unwrap(),
-        "select * from [scores] where [label] like ? escape '\\' and convert(nvarchar(max), [label]) collate Latin1_General_100_BIN2 not like [pattern]"
+        patterns.to_sql().unwrap().text(),
+        "select * from [scores] where [label] like @P1 escape '\\' and convert(nvarchar(max), [label]) collate Latin1_General_100_BIN2 not like [pattern]"
     );
     assert_eq!(
         patterns.get_bindings().unwrap(),
@@ -1461,13 +1470,13 @@ async fn sql_server_query_condition_expressions_preserve_null_and_binding_order(
     );
 
     let day: openrust::time::civil::Date = "2026-11-15".parse().unwrap();
-    let mut temporal = db
+    let temporal = db
         .table("scores")
         .select([col("created_at").year().alias("year")])
         .filter(col("created_at").date().eq(day));
     assert_eq!(
-        temporal.to_sql().unwrap(),
-        "select datepart(year, [created_at]) as [year] from [scores] where cast([created_at] as date) = cast(? as date)"
+        temporal.to_sql().unwrap().text(),
+        "select datepart(year, [created_at]) as [year] from [scores] where cast([created_at] as date) = cast(@P1 as date)"
     );
     assert_eq!(
         temporal.get_bindings().unwrap(),
@@ -1873,7 +1882,7 @@ async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
     let alias = "adjusted.\"` total";
     let adjusted =
         Column::from(Expression::new("coalesce(points, ?)").with_bindings(vec![2.into()]));
-    let mut query = db
+    let query = db
         .table("scores as s")
         .select([
             col("s.category"),
@@ -1888,7 +1897,7 @@ async fn aggregate_projections_compile_and_execute_with_the_selected_dialect() {
         .add_select([adjusted.sum().alias(alias)])
         .r#where("s.category", "=", "A")
         .group_by(["s.category"]);
-    let statement = query.to_sql().unwrap();
+    let statement = query.to_sql().unwrap().text().to_owned();
     let score_column = if driver == "mysql" {
         "`ap_s`.`points`"
     } else {
@@ -2033,12 +2042,12 @@ async fn null_safe_null_comparison_preserves_adjacent_bindings() {
     )
     .await
     .unwrap();
-    let mut query = db
+    let query = db
         .table("null_safe_where_items")
         .r#where("id", ">", 1)
         .r#where("score", "<=>", Value::Null)
         .r#where("id", "<", 4);
-    assert!(query.to_sql().unwrap().contains(" is null and "));
+    assert!(query.to_sql().unwrap().text().contains(" is null and "));
     assert_eq!(
         query.get_bindings().unwrap(),
         [Value::from(1), Value::from(4)]
@@ -2183,7 +2192,8 @@ async fn query_timeout_applies_to_one_mysql_select() {
             .timeout(Some(1))
             .unwrap()
             .to_sql()
-            .unwrap(),
+            .unwrap()
+            .text(),
         "select * from \"items\""
     );
 
@@ -2203,11 +2213,12 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .select_raw("sleep(?) + id as result", vec![2.into()])
         .timeout(Some(1))
         .unwrap();
-    let mut cloned = timed.clone_query();
+    let cloned = timed.clone_query();
     assert!(
         cloned
             .to_sql()
             .unwrap()
+            .text()
             .starts_with("select /*+ MAX_EXECUTION_TIME(1000) */")
     );
     assert_eq!(cloned.get_bindings().unwrap(), [Value::from(2)]);
@@ -2217,6 +2228,7 @@ async fn query_timeout_applies_to_one_mysql_select() {
             .unwrap()
             .to_sql()
             .unwrap()
+            .text()
             .contains("MAX_EXECUTION_TIME")
     );
     let exists = db
@@ -2224,7 +2236,7 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .where_raw("sleep(?) = 0", vec![2.into()])
         .timeout(Some(1))
         .unwrap();
-    let mut union = db
+    let union = db
         .table("timeout_items")
         .select(["id"])
         .union_all(
@@ -2239,6 +2251,7 @@ async fn query_timeout_applies_to_one_mysql_select() {
         union
             .to_sql()
             .unwrap()
+            .text()
             .starts_with("(select /*+ MAX_EXECUTION_TIME(1000) */")
     );
     let mut grouped = db
@@ -2468,7 +2481,7 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     );
     assert!(empty.get_columns().is_empty());
     assert!(empty.get_bindings().unwrap().is_empty());
-    let mut group = query
+    let group = query
         .for_nested_where()
         .select_raw("? as ignored", vec![999.into()])
         .r#where("i.id", "=", 99)
@@ -2479,14 +2492,14 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     let from = format!(
         "from {identifier_quote}items{identifier_quote} as {identifier_quote}i{identifier_quote}"
     );
-    assert!(group.to_sql().unwrap().contains(&from));
-    let mut query = query
+    assert!(group.to_sql().unwrap().text().contains(&from));
+    let query = query
         .add_nested_where_query(empty, false)
         .add_nested_where_query(group, true)
         .order_by_column("i.id", "asc");
     let expected_sql = "select \"i\".\"id\" from \"items\" as \"i\" where \"i\".\"id\" = ? or (\"i\".\"id\" = ? and \"i\".\"name\" = ?) order by \"i\".\"id\" asc";
     assert_eq!(
-        query.to_sql().unwrap(),
+        query.to_sql().unwrap().text(),
         expected_sql.replace('"', &identifier_quote.to_string())
     );
     assert_eq!(
@@ -2674,9 +2687,9 @@ async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_
         .r#where("j.id", ">", 1);
     outer = outer.where_sub_value(&mut inner, "<=>", 2, false).unwrap();
     assert_eq!(
-        outer.to_sql().unwrap(),
+        outer.to_sql().unwrap().text(),
         format!(
-            "select [i].[id] from [{table}] as [i] where exists (select (select max(j.id) from [{table}] as [j] where [j].[id] = [i].[id] and [j].[id] > ?) intersect select ?)"
+            "select [i].[id] from [{table}] as [i] where exists (select (select max(j.id) from [{table}] as [j] where [j].[id] = [i].[id] and [j].[id] > @P1) intersect select @P2)"
         )
     );
     assert_eq!(outer.get_bindings().unwrap(), [1.into(), 2.into()]);
@@ -3535,7 +3548,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let mut clause_removed = bound
         .clone_without(&[QueryProperty::Wheres, QueryProperty::Limit])
         .unwrap();
-    assert!(!clause_removed.to_sql().unwrap().contains(" where "));
+    assert!(!clause_removed.to_sql().unwrap().text().contains(" where "));
     assert_eq!(clause_removed.get_bindings().unwrap(), [2.into()]);
     assert_eq!(
         clause_removed
@@ -3561,7 +3574,7 @@ async fn exact_text_compiles_with_bound_values_for_each_database_family() {
         ("sqlite", "collate binary = ?", 1),
         ("mysql", "using utf8mb4) as binary) = cast", 1),
         ("mariadb", "using utf8mb4) as binary) = cast", 1),
-        ("pgsql", "collate \"C\" = ?", 1),
+        ("pgsql", "collate \"C\" = $2", 1),
         ("sqlsrv", "collate Latin1_General_100_BIN2", 2),
     ] {
         let database = if driver == "sqlite" {
@@ -3569,11 +3582,11 @@ async fn exact_text_compiles_with_bound_values_for_each_database_family() {
         } else {
             "fixture"
         };
-        let mut query = connection(json!({"driver":driver,"database":database}))
+        let query = connection(json!({"driver":driver,"database":database}))
             .table("users")
             .r#where("id", "=", 7)
             .where_exact_text("email", text);
-        let sql = query.to_sql().unwrap();
+        let sql = query.to_sql().unwrap().text().to_owned();
         assert!(sql.contains(expression), "{driver}: {sql}");
         assert!(!sql.contains(text));
         let expected = std::iter::once(Value::Integer(7))
@@ -3744,7 +3757,7 @@ async fn postgres_transaction_pool_binds_without_named_statements() {
 async fn compiles_dialect_identifiers_and_bindings_in_clause_order() {
     for (driver, delimiter) in [("sqlite", '"'), ("mysql", '`')] {
         let db = connection(json!({"driver": driver, "database": ":memory:", "prefix":"app_"}));
-        let mut builder = db
+        let builder = db
             .table("items AS i")
             .order_by_raw("case when score = ? then 0 else 1 end", vec![80.into()])
             .having_raw("count(*) > ?", vec![70.into()])
@@ -3770,7 +3783,7 @@ async fn compiles_dialect_identifiers_and_bindings_in_clause_order() {
             q("note"),
         );
         assert_eq!(
-            builder.to_sql().unwrap(),
+            builder.to_sql().unwrap().text(),
             format!(
                 "select {i}.{id} as {record}, ? as provided from {items} as {i} where \
                  {i}.{score} >= ? and ({i}.{note} is null or {i}.{id} in (?, ?) or score = ?) \
@@ -3783,7 +3796,7 @@ async fn compiles_dialect_identifiers_and_bindings_in_clause_order() {
             [10, 20, 30, 40, 50, 60, 70, 80].map(Value::from),
         );
         assert_eq!(
-            db.table("items").for_page(0, 0).to_sql().unwrap(),
+            db.table("items").for_page(0, 0).to_sql().unwrap().text(),
             format!("select * from {items} limit 0 offset 0"),
         );
         let unlimited = if driver == "sqlite" {
@@ -3792,10 +3805,15 @@ async fn compiles_dialect_identifiers_and_bindings_in_clause_order() {
             "18446744073709551615"
         };
         assert_eq!(
-            db.table("items").offset(5).to_sql().unwrap(),
+            db.table("items").offset(5).to_sql().unwrap().text(),
             format!("select * from {items} limit {unlimited} offset 5"),
         );
-        let quoted = db.table(format!("a{delimiter}b")).to_sql().unwrap();
+        let quoted = db
+            .table(format!("a{delimiter}b"))
+            .to_sql()
+            .unwrap()
+            .text()
+            .to_owned();
         assert_eq!(
             quoted,
             format!("select * from {delimiter}app_a{delimiter}{delimiter}b{delimiter}")
@@ -3859,7 +3877,7 @@ async fn verify_queries(db: Connection) {
         .await
         .unwrap();
     assert_eq!(ids, [3.into(), 2.into()]);
-    let mut null_safe = table().r#where("note", "<=>", Value::Null);
+    let null_safe = table().r#where("note", "<=>", Value::Null);
     let note = if db.get_driver_name() == "mysql" {
         "`note`"
     } else {
@@ -3869,6 +3887,7 @@ async fn verify_queries(db: Connection) {
         null_safe
             .to_sql()
             .unwrap()
+            .text()
             .ends_with(&format!("{note} is null"))
     );
     assert!(null_safe.get_bindings().unwrap().is_empty());
@@ -4188,12 +4207,12 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
     .await
     .unwrap();
     let table = || db.table("order_ranges");
-    let mut visible = table()
+    let visible = table()
         .where_value_between(5, ["lower_bound", "upper_bound"])
         .in_order_of("status", ["active", "pending"])
         .order_by_column("id", "asc");
     assert_eq!(
-        visible.to_sql().unwrap(),
+        visible.to_sql().unwrap().text(),
         "select * from `app_order_ranges` where ? between `lower_bound` and `upper_bound` order by case when `status` = ? then 0 when `status` = ? then 1 else 2 end asc, `id` asc"
     );
     assert_eq!(
@@ -4266,7 +4285,8 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
         table()
             .in_order_of("status", Vec::<&str>::new())
             .to_sql()
-            .unwrap(),
+            .unwrap()
+            .text(),
         "select * from `app_order_ranges`"
     );
     let union = table()
@@ -4319,7 +4339,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
             .offset(1)
     };
     assert_eq!(
-        ranked().to_sql().unwrap(),
+        ranked().to_sql().unwrap().text(),
         "select * from (select `id`, `category`, `score`, row_number() over (partition by `category` order by case when score >= ? then 0 else 1 end, `score` desc) as `orm_row` from `app_group_items` where `active` = ?) as `orm_table` where `orm_row` <= ? and `orm_row` > ? order by `orm_row`"
     );
     assert_eq!(
@@ -4435,7 +4455,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
     let marker = "j.document->settings->marker";
     let ids = |ids: &[i64]| ids.iter().copied().map(Value::from).collect::<Vec<_>>();
 
-    let mut query = table().r#where("j.id", ">", 0).where_nested(|group| {
+    let query = table().r#where("j.id", ">", 0).where_nested(|group| {
         group
             .where_json_contains(tags, json!("de"))
             .or_where_json_length(tags, "=", 0)
@@ -4448,6 +4468,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             query
                 .to_sql()
                 .unwrap()
+                .text()
                 .contains("json_contains(`app_j`.`document`, ?, ?)")
         );
     } else {
@@ -4456,6 +4477,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
             query
                 .to_sql()
                 .unwrap()
+                .text()
                 .contains(r#"json_each("app_j"."document", ?)"#)
         );
     }
@@ -4551,7 +4573,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
                 .to_sql()
                 .is_err()
         );
-        let mut overlap = table().r#where("j.id", ">", 0).where_nested(|group| {
+        let overlap = table().r#where("j.id", ">", 0).where_nested(|group| {
             group
                 .where_json_overlaps(tags, json!(["de", "fr"]))
                 .or_where_json_doesnt_overlap(
@@ -4559,7 +4581,7 @@ async fn verify_json_predicates(db: Connection, mysql: bool) {
                     Expression::new("json_array(?)").with_bindings(vec!["en".into()]),
                 )
         });
-        assert!(overlap.to_sql().unwrap().contains(
+        assert!(overlap.to_sql().unwrap().text().contains(
             "json_overlaps(json_extract(`app_j`.`document`, ?), ?) or not json_overlaps(json_extract(`app_j`.`document`, ?), json_array(?))"
         ));
         let path = Value::from(r#"$."settings"."tags""#);

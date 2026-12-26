@@ -166,7 +166,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
     }
 
     app.scope(async {
-        assert!(portable.to_sql()?.contains("p_execution_routes"));
+        assert!(portable.to_sql()?.text().contains("p_execution_routes"));
         let named = Db::table("execution_routes")?.connection("reporting");
         let marker = named.value_untyped("marker").await?;
         assert_eq!(marker, Value::from(22));
@@ -179,7 +179,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
             Value::from(22)
         );
 
-        let mut unknown = Db::table("execution_routes")?.connection("missing");
+        let unknown = Db::table("execution_routes")?.connection("missing");
         assert!(matches!(
             unknown.to_sql(),
             Err(DatabaseError::UnknownConnection(name)) if name == "missing"
@@ -195,7 +195,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
         );
         let mut explicit = primary.begin_transaction().await?;
         Db::using_connection("reporting", async {
-            assert!(portable.to_sql()?.contains("r_execution_routes"));
+            assert!(portable.to_sql()?.text().contains("r_execution_routes"));
             assert_eq!(portable.get_connection()?.get_name(), "reporting");
             let query = portable.clone_query();
             let mut rows = query.cursor_rows();

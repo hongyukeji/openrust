@@ -1288,8 +1288,9 @@ async fn native_query_locks_skip_and_revisit_rows() {
             .table("lock_rows")
             .lock("for update skip locked")
             .to_sql()
-            .unwrap(),
-        sqlite.table("lock_rows").to_sql().unwrap()
+            .unwrap()
+            .text(),
+        sqlite.table("lock_rows").to_sql().unwrap().text()
     );
     let postgres = std::env::var("TEST_POSTGRES_LOCK_URL").ok();
     assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_LOCK").is_none());
@@ -1312,7 +1313,7 @@ async fn native_query_locks_skip_and_revisit_rows() {
             db.unprepared("create index idx_lock_id on lock_rows (id)")
                 .await
                 .unwrap();
-            let mut combination = db
+            let combination = db
                 .table("lock_rows")
                 .force_index("idx_lock_id")
                 .lock(native);
@@ -1320,6 +1321,7 @@ async fn native_query_locks_skip_and_revisit_rows() {
                 combination
                     .to_sql()
                     .unwrap()
+                    .text()
                     .contains("with (updlock, rowlock, readpast, index([idx_lock_id]))")
             );
             assert_eq!(
@@ -1343,18 +1345,25 @@ async fn native_query_locks_skip_and_revisit_rows() {
                 .await
                 .unwrap();
         }
-        let default = db.table("lock_rows").lock_for_update().to_sql().unwrap();
+        let default = db
+            .table("lock_rows")
+            .lock_for_update()
+            .to_sql()
+            .unwrap()
+            .text()
+            .to_owned();
         assert_eq!(
             db.table("lock_rows")
                 .lock(native)
                 .lock(true)
                 .to_sql()
-                .unwrap(),
+                .unwrap()
+                .text(),
             default
         );
         assert_eq!(
-            db.table("lock_rows").lock(false).to_sql().unwrap(),
-            db.table("lock_rows").shared_lock().to_sql().unwrap()
+            db.table("lock_rows").lock(false).to_sql().unwrap().text(),
+            db.table("lock_rows").shared_lock().to_sql().unwrap().text()
         );
         let mut holder = db.begin_transaction().await.unwrap();
         assert_eq!(
@@ -1394,12 +1403,12 @@ async fn native_query_locks_skip_and_revisit_rows() {
         );
         reader.roll_back(None).await.unwrap();
         let mut reader = db.begin_transaction().await.unwrap();
-        let mut query = reader
+        let query = reader
             .table("lock_rows")
             .lock(native)
             .r#where("id", ">", 0)
             .order_by_column("id", "asc");
-        let sql = query.to_sql().unwrap();
+        let sql = query.to_sql().unwrap().text().to_owned();
         assert_eq!(
             sql.find(native).unwrap() < sql.find(" where ").unwrap(),
             before_where
@@ -1442,7 +1451,7 @@ async fn query_index_hints_follow_driver_rules() {
         .await
         .unwrap();
     let table = || sqlite.table("index_items as i");
-    let mut query = table()
+    let query = table()
         .use_index("unused")
         .force_index(" idx_score ")
         .r#where("i.score", "=", 7);
@@ -1450,17 +1459,21 @@ async fn query_index_hints_follow_driver_rules() {
         query
             .to_sql()
             .unwrap()
+            .text()
             .contains(r#"as "i" indexed by idx_score where"#)
     );
     assert_eq!(query.get_bindings().unwrap(), [7.into()]);
     assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
-    for mut query in [
+    for query in [
         table().use_index("ignored"),
         table().force_index("idx_score").ignore_index("ignored"),
         table().force_index("PRIMARY"),
         table().force_index("idx_score, other"),
     ] {
-        assert_eq!(query.to_sql().unwrap(), table().to_sql().unwrap());
+        assert_eq!(
+            query.to_sql().unwrap().text(),
+            table().to_sql().unwrap().text()
+        );
     }
     assert!(matches!(
         table().force_index("idx_score, invalid-name").to_sql(),
@@ -1490,8 +1503,9 @@ async fn query_index_hints_follow_driver_rules() {
             .table("index_items")
             .force_index("idx_score")
             .to_sql()
-            .unwrap(),
-        postgres.table("index_items").to_sql().unwrap()
+            .unwrap()
+            .text(),
+        postgres.table("index_items").to_sql().unwrap().text()
     );
 
     for url in [mysql_url(), std::env::var("TEST_MARIADB_INDEX_URL").ok()]
@@ -1508,7 +1522,7 @@ async fn query_index_hints_follow_driver_rules() {
             .await
             .unwrap();
         let table = || db.table("index_items as i").r#where("i.score", "=", 7);
-        for (mut query, expected) in [
+        for (query, expected) in [
             (
                 table().use_index("PRIMARY,idx_score"),
                 "use index (PRIMARY,idx_score)",
@@ -1522,7 +1536,7 @@ async fn query_index_hints_follow_driver_rules() {
                 "ignore index (idx_score)",
             ),
         ] {
-            assert!(query.to_sql().unwrap().contains(expected));
+            assert!(query.to_sql().unwrap().text().contains(expected));
             assert_eq!(query.get_bindings().unwrap(), [7.into()]);
             assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
         }
@@ -1552,27 +1566,28 @@ async fn sql_server_combines_index_and_lock_hints() {
     .unwrap();
     let table = || db.table("dbo.index_items as i").r#where("i.score", "=", 7);
     assert_eq!(
-        table().use_index("ignored").to_sql().unwrap(),
-        table().to_sql().unwrap()
+        table().use_index("ignored").to_sql().unwrap().text(),
+        table().to_sql().unwrap().text()
     );
     assert_eq!(
-        table().ignore_index("ignored").to_sql().unwrap(),
-        table().to_sql().unwrap()
+        table().ignore_index("ignored").to_sql().unwrap().text(),
+        table().to_sql().unwrap().text()
     );
     assert!(matches!(
         table().force_index("idx_score, another").to_sql(),
         Err(DatabaseError::InvalidQuery("index name"))
     ));
-    let mut query = table().force_index("idx_score");
+    let query = table().force_index("idx_score");
     assert!(
         query
             .to_sql()
             .unwrap()
+            .text()
             .contains("as [app_i] with (index([idx_score])) where")
     );
     assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
     let mut transaction = db.begin_transaction().await.unwrap();
-    let mut query = transaction
+    let query = transaction
         .table("dbo.index_items as i")
         .force_index("idx_score")
         .lock_for_update()
@@ -1581,6 +1596,7 @@ async fn sql_server_combines_index_and_lock_hints() {
         query
             .to_sql()
             .unwrap()
+            .text()
             .contains("with (rowlock, updlock, holdlock, index([idx_score]))")
     );
     assert_eq!(query.value_untyped("i.id").await.unwrap(), 1.into());
@@ -1615,19 +1631,25 @@ async fn cross_and_straight_join_variants() {
         let mut labels = orders()
             .subquery("join_labels")
             .r#where("code", "=", "blue");
-        let mut cross = orders()
+        let cross = orders()
             .cross_join_sub(&mut labels, "b")
             .unwrap()
             .r#where("o.id", ">", 1)
             .order_by_column("o.id", "asc");
-        assert!(cross.to_sql().unwrap().contains(" cross join (select"));
+        assert!(
+            cross
+                .to_sql()
+                .unwrap()
+                .text()
+                .contains(" cross join (select")
+        );
         assert_eq!(cross.get_bindings().unwrap(), ["blue".into(), 1.into()]);
         assert_eq!(
             cross.pluck_values("o.id").await.unwrap(),
             [2.into(), 2.into(), 3.into(), 3.into()]
         );
 
-        let mut straight = orders().straight_join("join_labels as b", "o.id", "=", "b.order_id");
+        let straight = orders().straight_join("join_labels as b", "o.id", "=", "b.order_id");
         let straight_sub = orders()
             .straight_join_sub(&mut labels, "b", |join| {
                 join.on("o.id", "=", "b.order_id")
@@ -1640,6 +1662,7 @@ async fn cross_and_straight_join_variants() {
                 straight
                     .to_sql()
                     .unwrap()
+                    .text()
                     .contains(" straight_join `app_join_labels` as `app_b` on ")
             );
             assert_eq!(straight.count_column("*").await.unwrap(), 3);
@@ -1920,8 +1943,8 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
             .order_by_desc("i.score")
             .limit(1);
 
-        let mut inner = groups().join_lateral(&mut items, "best").unwrap();
-        let sql = inner.to_sql().unwrap();
+        let inner = groups().join_lateral(&mut items, "best").unwrap();
+        let sql = inner.to_sql().unwrap().text().to_owned();
         assert!(sql.contains(inner_operator));
         assert_eq!(
             sql.contains(" on true"),
@@ -1936,8 +1959,8 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
             [12.into(), 21.into()]
         );
 
-        let mut left = groups().left_join_lateral(&mut items, "best").unwrap();
-        assert!(left.to_sql().unwrap().contains(left_operator));
+        let left = groups().left_join_lateral(&mut items, "best").unwrap();
+        assert!(left.to_sql().unwrap().text().contains(left_operator));
         let rows = left.get_rows().await.unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[2].get("id"), Some(&3.into()));
@@ -2723,7 +2746,13 @@ async fn verify(db: Connection, mysql: bool) {
         .await
         .unwrap();
     assert_ne!(inserted, 0.into());
-    let lock_sql = tx.table("q_items").lock_for_update().to_sql().unwrap();
+    let lock_sql = tx
+        .table("q_items")
+        .lock_for_update()
+        .to_sql()
+        .unwrap()
+        .text()
+        .to_owned();
     assert_eq!(lock_sql.ends_with(" for update"), mysql);
     assert!(
         tx.table("q_items")
@@ -3401,7 +3430,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
             .r#where("c.TABLE_NAME", "=", "q_cross_catalog")
     };
     let mut source = catalog_source();
-    let mut outer = db
+    let outer = db
         .table("q_cross_catalog")
         .where_in_sub("column_name", &mut source)
         .unwrap();
@@ -3409,6 +3438,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
         outer
             .to_sql()
             .unwrap()
+            .text()
             .contains("`information_schema`.`COLUMNS` as `c`")
     );
     assert_eq!(
@@ -3423,6 +3453,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
         source
             .to_sql()
             .unwrap()
+            .text()
             .matches("`information_schema`")
             .count(),
         0
@@ -3476,7 +3507,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
         .unwrap()
         .to_sql()
         .unwrap();
-    assert_eq!(sql.matches("`information_schema`").count(), 1);
+    assert_eq!(sql.text().matches("`information_schema`").count(), 1);
 
     let prefixed = connection(json!({"url":catalog_url.as_str(),"prefix":"p_"}));
     let mut query = prefixed.table("COLUMNS AS c").select(["c.COLUMN_NAME"]);
@@ -3486,7 +3517,10 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
         .unwrap()
         .to_sql()
         .unwrap();
-    assert!(sql.contains("`information_schema`.`p_COLUMNS` as `p_c`"));
+    assert!(
+        sql.text()
+            .contains("`information_schema`.`p_COLUMNS` as `p_c`")
+    );
 
     let same_database = connection(json!({"url":url}));
     let mut source = same_database

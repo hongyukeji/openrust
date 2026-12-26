@@ -62,6 +62,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 對於 PostgreSQL 查詢結果，將讀取 UUID、數值或日期時間欄位的 `String` 欄位改為對應的 Rust 型別。呼叫端需要文字時，在 SQL 中用 `::text` 轉換結果欄位。 [資料庫查詢](../database/getting-started.md#sql-templates)
 
+資料表查詢和模型查詢的 `to_sql()` 傳回 `Sql`。需要 SQL 文字時使用 `to_sql()?.text()`，需要持有所有權的字串時再呼叫 `.to_owned()`。將 `to_sql_with_bindings()` 改為 `to_sql()`，透過 `Sql::bindings()` 讀取繫結值。SQL 快照改用對應連線的預留位置。 [SQL 預覽](../database/queries.md#binding-categories)
+
 PostgreSQL 預設使用原生驅動程式。集區連線預設使用無名陳述式。原生驅動程式處理 PostgreSQL 伺服器錯誤時，可從 `DatabaseError::Postgres` 讀取 SQLSTATE。 [PostgreSQL 連線](../database/getting-started.md#direct-connection-alias)
 
 PostgreSQL 集區連線不再因明確設定 `native_driver=true` 而啟用具名陳述式。只有在連線集區支援具名陳述式時，才將 `statement_cache_capacity` 設為正數。

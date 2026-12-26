@@ -310,7 +310,7 @@ Rust 中 `where` 是关键字，使用 `r#where(column, operator, value)` 对应
 
 Query 和 Eloquent 构造器均可用 `dynamic_where("whereFirstNameOrOrderNumber", vec!["Ada".into(), 7.into()])?` 从以 `where` 开头的驼峰式名称生成等值条件。`And` 和 `Or` 保留 SQL 优先级，空值生成 `IS NULL`。
 
-`where_like` 接受区分大小写参数。`where_date` 和 `where_time` 分别接收 `jiff::civil::Date` 和 `jiff::civil::Time`。可用 `to_sql()` 和 `get_bindings()` 查看 SQL 和按执行顺序排列的参数。 Eloquent 查询同样支持这些日期和时间条件，包括 `or_where_*` 变体。
+`where_like` 接受区分大小写参数。`where_date` 和 `where_time` 分别接收 `jiff::civil::Date` 和 `jiff::civil::Time`。用 `to_sql()` 的返回值查看 SQL 和按执行顺序排列的参数。Eloquent 查询同样支持这些日期和时间条件，包括 `or_where_*` 变体。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Row, Value};
@@ -1075,7 +1075,7 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 
 ## 绑定类别 {#binding-categories}
 
-用 `let sql = query.to_sql_with_bindings()?;` 一次编译并预览表查询或模型查询。`sql.text()` 保留当前连接的占位符，例如 PostgreSQL 的 `$1`。`sql.bindings()` 按占位符顺序返回绑定值。调试输出包含 SQL 和绑定数量，不展开绑定值。`to_sql()` 仍返回字符串。
+用 `let sql = query.to_sql()?;` 一次编译并预览表查询或模型查询。`sql.text()` 使用当前连接的占位符，例如 PostgreSQL 的 `$1` 或 SQL Server 的 `@P1`。`sql.bindings()` 按占位符顺序返回绑定值。调试输出只显示 SQL 和绑定数量。预览借用构建器，并在副本上执行查询回调。
 
 `get_raw_bindings()` 按顺序返回 `select`、`from`、`join`、`where`、`group_by`、`having`、`order`、`union`、`unionOrder` 九类绑定。`set_bindings(values, kind)` 替换一类，`add_binding(value_or_values, kind)` 追加单值或一组值。类别传 `None` 默认使用 `where`，也可传 `Some("join")`；未知类别返回错误。这些方法通过 `Result` 消费并返回查询构建器。
 
