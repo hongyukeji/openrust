@@ -1799,6 +1799,156 @@ async fn ses_transports_resolve_independently_without_credentials_or_network_acc
 }
 
 #[tokio::test]
+async fn resend_keeps_content_ids_for_plain_text_and_queued_templates() {
+    use openrust::mail::{self, Message, resend};
+
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let server_requests = requests.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let remote = format!("https://{address}/hosted/remote.png");
+    let router = axum::Router::new().route(
+        "/emails",
+        axum::routing::post(move |axum::Json(payload): axum::Json<Json>| {
+            let requests = server_requests.clone();
+            async move {
+                requests.lock().unwrap().push(payload);
+                axum::Json(json!({"id":"attachment-receipt"}))
+            }
+        }),
+    );
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    let root = fixture(None, None, None);
+    std::fs::write(root.0.join("hosted.png"), b"hosted local bytes").unwrap();
+    let config_path = root.0.join("config.json");
+    let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    config["services"]["resend"]["key"] = json!("fixture-resend-key");
+    config["mail"]["mailers"]["resend"] = json!({
+        "transport":"resend",
+        "endpoint":format!("http://{address}/emails")
+    });
+    std::fs::write(config_path, config.to_string()).unwrap();
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    let db = setup(&application).await;
+    let worker_remote = remote.clone();
+    let (recorded_id, mime) = application
+        .call(
+            Callback::new(&[], move |_| {
+                let remote = worker_remote.clone();
+                async move {
+                    let delivered = Mail::mailer(Some("resend"))
+                        .unwrap()
+                        .send_now(
+                            &Message::new()
+                                .to("recipient@example.test")
+                                .subject("Plain attachment")
+                                .text("Plain text")
+                                .attach(mail::Attachment::from_bytes(
+                                    b"before".as_slice(),
+                                    "before.txt",
+                                ))
+                                .embed(
+                                    "plain-image",
+                                    mail::Attachment::from_bytes(
+                                        b"local image".as_slice(),
+                                        "plain.png",
+                                    ),
+                                )
+                                .attach(mail::Attachment::from_bytes(
+                                    b"after".as_slice(),
+                                    "after.txt",
+                                )),
+                        )
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(delivered.id(), Some("attachment-receipt"));
+                    let recorded_id = delivered.message.attachments()[1]
+                        .content_id()
+                        .map(str::to_owned);
+                    let mime =
+                        String::from_utf8(delivered.message.to_mime().await.unwrap()).unwrap();
+
+                    mail::mailer("resend")
+                        .to("recipient@example.test")
+                        .queue(
+                            Message::new()
+                                .with(
+                                    resend::Template::new("hosted-template")
+                                        .variable("TITLE", "Fixture"),
+                                )
+                                .embed("local-image", mail::Attachment::from_path("hosted.png"))
+                                .embed("remote-image", mail::Attachment::from_url(remote)),
+                        )
+                        .on_queue("resend-attachment-ids")
+                        .await
+                        .unwrap();
+                    Ok((recorded_id, mime))
+                }
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 1);
+    artisan(
+        &root.0,
+        &[
+            "queue:work",
+            "database",
+            "--queue=resend-attachment-ids",
+            "--once",
+        ],
+    )
+    .await;
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
+
+    assert!(mime.contains("multipart/mixed"));
+    assert!(!mime.contains("multipart/related") && !mime.contains("Content-ID:"));
+    let positions = ["before.txt", "plain.png", "after.txt"].map(|name| mime.find(name).unwrap());
+    assert!(positions[0] < positions[1] && positions[1] < positions[2]);
+
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    let plain = &requests[0];
+    assert_eq!(plain["text"], "Plain text");
+    assert_eq!(plain["attachments"][1]["filename"], "plain.png");
+    let template = &requests[1];
+    assert_eq!(
+        template["template"],
+        json!({"id":"hosted-template","variables":{"TITLE":"Fixture"}})
+    );
+    assert!(template.get("text").is_none() && template.get("html").is_none());
+    let embedded = template["attachments"].as_array().unwrap();
+    assert_eq!(embedded.len(), 2);
+    assert_eq!(embedded[0]["filename"], "hosted.png");
+    assert_eq!(embedded[0]["content"], "aG9zdGVkIGxvY2FsIGJ5dGVz");
+    assert!(embedded[0].get("path").is_none());
+    assert_eq!(embedded[1]["filename"], "remote.png");
+    assert_eq!(embedded[1]["path"], remote);
+    assert!(embedded[1].get("content").is_none());
+    assert_eq!(
+        [
+            json!(recorded_id),
+            plain["attachments"][1]["content_id"].clone(),
+            embedded[0]["content_id"].clone(),
+            embedded[1]["content_id"].clone()
+        ],
+        [
+            json!("plain-image"),
+            json!("plain-image"),
+            json!("local-image"),
+            json!("remote-image")
+        ]
+    );
+    server.abort();
+}
+
+#[tokio::test]
 #[cfg(feature = "ses")]
 async fn mail_provider_adapters_and_composites_use_the_configured_transports() {
     use axum::{Router, extract::State, http::HeaderMap, response::IntoResponse, routing::post};

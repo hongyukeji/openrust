@@ -74,7 +74,7 @@ impl Mailable for MonthlyReport {
 
 `mail::Attachment::from_url(url)` 直接回傳附件，呈現和入列時驗證網址。原有的 `mail::mailables::Attachment::from_url(url)?` 在建立時驗證。`Message::attach` 和 `Message::embed` 均可接收路徑、上傳檔案、URL 和記憶體附件。遍歷 `email.attachments()` 時可用 `content_id()` 識別內嵌圖片。
 
-`Email::attachments()` 和 Resend 請求保留 `Message::attach` 與 `Message::embed` 的呼叫順序。MIME 將內嵌圖片與 HTML 本文放在同一組。
+`Email::attachments()` 和 Resend 請求保留 `Message::attach` 與 `Message::embed` 的呼叫順序和 Content-ID，也適用於 Resend 託管範本。有 HTML 本文時，MIME 將內嵌圖片與 HTML 放在同一組。沒有 HTML 時，這些檔案依宣告順序作為一般 MIME 附件傳送。
 
 `mail::Attachment::from_url(url)` 只接受不含認證資訊的絕對 HTTPS 網址，下載不跟隨重新導向。`Message::attach` 可接收位元組附件或延遲讀取的來源。相對路徑以應用程式根目錄為準。`Attachment::from_upload(file).await?` 立即讀取上傳檔案。Resend 透過 `path` 自行下載 URL 附件。用 `email.to_mime().await?` 取得包含附件的完整 MIME。每封郵件由本機讀取的附件（含本機下載和內嵌圖片）共用 25 MiB 限額。下載的附件超過剩餘限額時，Worker 在本次嘗試將任務標記為失敗。傳送前可用 `Email::attachment_sources()` 查看延遲來源。
 

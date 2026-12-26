@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 邮件对象和 Resend 已保留纯文本直发及托管模板的附件 Content-ID。Windows x64 邮件与通知回归 36 项通过，新增场景经过回环 HTTP 和独立 SQLite Artisan Worker。[Resend 附件](audits/06-06/README.md#resend-content-id)
+
 2026-12-26 Windows 异常诊断测试已按平台路径组件核对实际调用文件。`native_error`、`http_panic_boundary` 和 `http_observation` 共 28 项通过。[异常诊断路径](audits/00-02/lr-02-http-testing.md#windows-error-source-paths)
 
 2026-12-26 HTTP 开始和完成事件已保留显式延后的快照，无消费者的正常请求省去一次请求元数据复制。Windows x64 的 HTTP 观测、事件和 API 前缀回归通过。[HTTP 生命周期快照](audits/00-02/lr-02-http-testing.md#deferred-http-lifecycle)

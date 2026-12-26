@@ -74,7 +74,7 @@ Use `Attachment::from_uploaded_file(&file)` with an uploaded file returned by th
 
 `mail::Attachment::from_url(url)` returns an attachment directly. Rendering and queueing validate the URL. The older `mail::mailables::Attachment::from_url(url)?` validates immediately. Both `Message::attach` and `Message::embed` accept paths, uploads, URLs and in-memory files. Iterate over `email.attachments()` and use `content_id()` to identify inline images.
 
-`Email::attachments()` and the Resend request preserve the order of `Message::attach` and `Message::embed` calls. MIME groups inline images with the HTML body.
+`Email::attachments()` and the Resend request preserve the order and Content-IDs of `Message::attach` and `Message::embed` calls, including for Resend-hosted templates. MIME groups inline images with the HTML body when one is present. Without HTML, MIME writes those files as ordinary attachments in declaration order.
 
 Use `mail::Attachment::from_url(url)` with an absolute HTTPS URL without credentials. Downloads do not follow redirects. `Message::attach` accepts bytes wrapped in an attachment or a deferred source. Relative paths start at the application root. `Attachment::from_upload(file).await?` reads the upload immediately. Resend downloads URL attachments itself using the `path` field. For a complete MIME message use `email.to_mime().await?`. Files read locally, including downloaded files and inline images, share a 25 MiB limit per email. The worker fails the job on the current attempt when a downloaded attachment exceeds the remaining limit. Use `Email::attachment_sources()` to inspect deferred sources before delivery.
 

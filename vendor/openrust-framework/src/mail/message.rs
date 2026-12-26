@@ -27,7 +27,10 @@ impl crate::http::IntoResponse for Email {
 
 // MIME 需要分组，公开附件列表和供应商请求仍按声明顺序读取。
 pub(super) enum AttachmentSlot {
-    File(usize),
+    File {
+        index: usize,
+        content_id: Option<String>,
+    },
     Inline(usize),
     Source(usize),
 }
@@ -158,14 +161,21 @@ impl Email {
             self.1
                 .order
                 .iter()
-                .map(|slot| match *slot {
-                    AttachmentSlot::File(i) => self.1.attachments[i].clone().into(),
+                .map(|slot| match slot {
+                    AttachmentSlot::File { index, content_id } => {
+                        let attachment =
+                            super::Attachment::from(self.1.attachments[*index].clone());
+                        match content_id {
+                            Some(id) => attachment.inline(id.clone()),
+                            None => attachment,
+                        }
+                    }
                     AttachmentSlot::Inline(i) => {
-                        let part = &self.1.inline_attachments[i];
+                        let part = &self.1.inline_attachments[*i];
                         super::Attachment::from(part.attachment.clone())
                             .inline(part.content_id.clone())
                     }
-                    AttachmentSlot::Source(i) => self.1.attachment_sources[i].clone(),
+                    AttachmentSlot::Source(i) => self.1.attachment_sources[*i].clone(),
                 })
                 .collect()
         })
@@ -293,7 +303,10 @@ impl Email {
 
     fn draft_order(draft: &MessageDraft) -> Vec<AttachmentSlot> {
         (0..draft.attachments.len())
-            .map(AttachmentSlot::File)
+            .map(|index| AttachmentSlot::File {
+                index,
+                content_id: None,
+            })
             .chain((0..draft.inline_attachments.len()).map(AttachmentSlot::Inline))
             .chain((0..draft.attachment_sources.len()).map(AttachmentSlot::Source))
             .collect()

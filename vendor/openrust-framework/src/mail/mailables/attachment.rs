@@ -68,7 +68,10 @@ impl MessageDraft {
         download_urls: bool,
     ) -> MailResult<Vec<AttachmentSlot>> {
         let mut order: Vec<_> = (0..self.attachments.len())
-            .map(AttachmentSlot::File)
+            .map(|index| AttachmentSlot::File {
+                index,
+                content_id: None,
+            })
             .chain((0..self.inline_attachments.len()).map(AttachmentSlot::Inline))
             .collect();
         // 已在内存中的附件先扣减，外部来源按剩余额度读取。
@@ -88,13 +91,19 @@ impl MessageDraft {
                     .checked_sub(attachment.bytes.len())
                     .ok_or_else(too_large)?;
             }
-            if let Some(cid) = cid.filter(|_| self.html.is_some()) {
-                order.push(AttachmentSlot::Inline(self.inline_attachments.len()));
-                self.inline_attachments
-                    .push(super::InlineAttachment::new(cid, attachment));
-            } else {
-                order.push(AttachmentSlot::File(self.attachments.len()));
-                self.attachments.push(attachment);
+            match cid {
+                Some(cid) if self.html.is_some() => {
+                    order.push(AttachmentSlot::Inline(self.inline_attachments.len()));
+                    self.inline_attachments
+                        .push(super::InlineAttachment::new(cid, attachment));
+                }
+                content_id => {
+                    order.push(AttachmentSlot::File {
+                        index: self.attachments.len(),
+                        content_id,
+                    });
+                    self.attachments.push(attachment);
+                }
             }
         }
         Ok(order)

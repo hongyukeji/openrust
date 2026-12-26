@@ -1,5 +1,13 @@
 # 06-06 邮件与通知
 
+## LR-04 Resend 附件 Content-ID {#resend-content-id}
+
+2026-12-26 从 `cfc6405ef` 接续。固定 Laravel Rust 在输出 MIME 时按是否有 HTML 分组，`Email::attachments()` 和 Resend 仍保留声明的 Content-ID。OpenRust 的文件路径和内存来源在没有本地 HTML 时会过早丢失该字段，供应商托管模板因此无法引用本地图片。现在邮件对象保留 Content-ID，纯文本 MIME 继续按声明顺序输出普通附件。[固定 Email 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs) · [固定 Resend 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/resend.rs)
+
+原实现通过回环 HTTP 和独立 Artisan Worker 复现三个 Content-ID 缺失，URL 内嵌的 ID 仍存在。回归核对中性邮件对象、纯文本 MIME 分组及顺序、Resend 托管模板、SQLite 队列消费、发送回执，以及本地 `content` 和 URL `path` 互斥。纳入 `mail_notifications` 测试目标。真实 Resend 收信按发布验收跟踪。
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test mail_notifications`，36 项通过，3 项为独立夹具或要求专用 SMTP 的测试。框架库及 `mail_notifications` 的严格 Clippy、全仓 878 个 Cargo 目标格式及三语正文检查通过。
+
 ## LR-04 通知队列显示名与事务（待验）
 
 对照 7837d40d8 notifications/src/notification.rs、mail/pending.rs 与 sms/pending.rs。通知各渠道传递通知类型作为任务显示名，直发邮件使用邮件类型，独立短信保留任务名。邮件和短信在提交前解析目标并加密消息，提交后派发；短信任务采用共用投递重试选项，保留投递状态账本。待编译及实际 Worker、失败列表、错误配置、回滚和重试验收。
