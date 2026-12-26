@@ -7,7 +7,7 @@ use openrust::{
     http::{HttpError, StatusCode, UserResolver},
     routing::RoutingError,
     support::facades::{App, Db, Lang, Route, View},
-    testing::TestApp,
+    testing::{MakesHttpRequests, TestApp},
 };
 use openrust_chat::ChatServiceProvider;
 use openrust_reverb::ReverbServiceProvider;
@@ -61,8 +61,7 @@ fn register_login(path: &str) -> Result<(), RoutingError> {
     Ok(())
 }
 
-#[tokio::test]
-async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
+async fn migrated_chat_app() -> TestApp {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
@@ -90,6 +89,12 @@ async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
+    app
+}
+
+#[tokio::test]
+async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
+    let mut app = migrated_chat_app().await;
     app.app().set_locale("ja").await.unwrap();
     let help = app.artisan(["chat:send", "--help"]).await;
     help.assert_successful();
@@ -144,6 +149,68 @@ async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
             .assert_json_path("messages.0.body", json!("今晚维护"))
             .assert_json_count_at("messages", 1);
     }
+}
+
+#[tokio::test]
+async fn room_and_message_http_writes_return_the_persisted_string_ids() {
+    let app = migrated_chat_app().await;
+    app.app()
+        .scope(async {
+            Auth::resolve_users_using(UserResolver(Arc::new(|_, _| {
+                Box::pin(async {
+                    Ok(Some(
+                        Arc::new(AnnouncementReader(42)) as Arc<dyn Authenticatable>
+                    ))
+                })
+            })))
+            .unwrap();
+        })
+        .await;
+    let created = app
+        .app()
+        .post("http://example.test/chat/rooms")
+        .json(json!({"name":"Project chat"}))
+        .await;
+    created.assert_status(StatusCode::CREATED);
+    let room = created.json();
+    let room_id = room["id"].as_str().unwrap();
+    assert_eq!(room["name"], "Project chat");
+
+    let url = format!("http://example.test/chat/messages/room/{room_id}");
+    let sent = app
+        .app()
+        .post(&url)
+        .json(json!({"body":"Ready to proceed"}))
+        .await;
+    sent.assert_status(StatusCode::CREATED);
+    let message = sent.json();
+    let message_id = message["id"].as_str().unwrap();
+    assert_eq!(message["sender_id"], "42");
+    assert_eq!(message["realtime"], false);
+
+    app.app()
+        .get(&url)
+        .await
+        .assert_ok()
+        .assert_json_count_at("messages", 1)
+        .assert_json_path("messages.0.id", json!(message_id))
+        .assert_json_path("messages.0.body", json!("Ready to proceed"));
+    app.app()
+        .scope(async {
+            for (table, id) in [("chat_rooms", room_id), ("chat_messages", message_id)] {
+                let id = id.parse::<i64>().unwrap();
+                assert!(id > 0);
+                assert!(
+                    Db::table(table)
+                        .unwrap()
+                        .filter(openrust::database::col("id").eq(id))
+                        .exists()
+                        .await
+                        .unwrap()
+                );
+            }
+        })
+        .await;
 }
 
 #[tokio::test]

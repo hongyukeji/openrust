@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 LR-03 的类型化插入 ID 已验证 SQLite／PostgreSQL 的具名列、MySQL 的生成 ID 及事务回滚。Chat 的建房和发消息响应返回与数据库一致的字符串 ID。 [插入 ID 与聊天回归](audits/02-04/README.md#typed-insert-id-chat-http)
+
 2026-12-26 LR-03 修复类型化批次把限定列名写入 INSERT 列清单，以及借用批次拒绝同形乱序行。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 已验证自定义 `IntoRows`、旧 `Record` 调用推断及模型时间戳。 [批次写入回归](audits/02-04/README.md#custom-insert-rows)
 
 2026-12-26 LR-03 的 `insert_using` 已通过三库的来源绑定、目标列和事务回滚，以及 Eloquent 作用域实测。MySQL 另验证跨库 SQL 在目标连接执行。 [INSERT SELECT 回归](audits/02-04/README.md#insert-using-binding-transaction)

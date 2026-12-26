@@ -789,7 +789,7 @@ An Eloquent source query carries its global scopes and select bindings into the 
 
 For `table("items as i")`, inserts target the physical `items` table. In an `upsert` update expression, `col("i.stock")` refers to the existing row. On SQLite, PostgreSQL, MySQL and MariaDB, `truncate()` also targets `items`. SQL Server requires an unaliased table name for `truncate()`.
 
-On MySQL and MariaDB, `insert_get_id` returns generated IDs as `Value::Integer` when they fit in `i64`. Larger IDs use `Value::Unsigned`. This applies to both connections and transactions.
+On MySQL and MariaDB, `insert_get_id_untyped` returns generated IDs as `Value::Integer` when they fit in `i64`. Larger IDs use `Value::Unsigned`. This applies to both connections and transactions.
 
 ### Generated IDs and inserted rows {#insert-results}
 

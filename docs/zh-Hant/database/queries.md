@@ -789,7 +789,7 @@ Eloquent 來源查詢會保留全域範圍及選取查詢的繫結參數。來�
 
 使用 `table("items as i")` 時，新增資料的目標為實體資料表 `items`。`upsert` 更新運算式中的 `col("i.stock")` 參照既有資料列。SQLite、PostgreSQL、MySQL 與 MariaDB 的 `truncate()` 也作用於 `items`。SQL Server 的 `truncate()` 要求使用無別名的資料表名稱。
 
-在 MySQL 和 MariaDB 中，`insert_get_id` 將 `i64` 範圍內產生的 ID 傳回為 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。連線和交易皆採用此規則。
+在 MySQL 和 MariaDB 中，`insert_get_id_untyped` 將 `i64` 範圍內產生的 ID 傳回為 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。連線和交易皆採用此規則。
 
 ### 產生的主索引鍵與插入資料列 {#insert-results}
 

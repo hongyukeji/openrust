@@ -1307,7 +1307,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：SQLite `truncate()` 已修复删除触发器与序列重置顺序，实测同名临时表、附加库和外层回滚。[查询账本](audits/02-04/README.md#sqlite-truncate-delete-triggers)
 - [x] LR-03：`insert_using` 三库实测来源绑定、目标列限制、事务内复用 `upsert` 及模型查询；MySQL 另验证跨库来源。[查询账本](audits/02-04/README.md#insert-using-binding-transaction)
 - [x] LR-03：`update_or_insert` 已通过 SQLite 读写分离，以及三库空赋值、多行匹配、默认值和事务回滚回归。[查询账本](audits/02-04/README.md#update-or-insert-writer)
-- [ ] LR-03：实测插入主键、事务回滚、三库命名列及聊天 HTTP 写入，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测类型化插入 ID、具名列和事务回滚。Chat 应用 HTTP 内核通过两种写入及历史读取回归。[查询账本](audits/02-04/README.md#typed-insert-id-chat-http)
 - [x] LR-03：三库实测 `IntoRows` 插入、冲突忽略、列重排、限定列名及旧 `Record` 消费者。[查询账本](audits/02-04/README.md#custom-insert-rows)
 - [ ] LR-03：实测借用写入、列运算、JSON 路径顺序与事务回滚后延迟删除拒绝，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 Eloquent 类型化聚合及模型去重计数、空集、作用域、MySQL 重名列，见 [查询账本](audits/02-04/README.md)。

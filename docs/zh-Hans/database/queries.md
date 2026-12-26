@@ -789,7 +789,7 @@ Eloquent 来源查询会保留全局作用域和选择条件的绑定参数。�
 
 使用 `table("items as i")` 时，插入目标为物理表 `items`。`upsert` 更新表达式中的 `col("i.stock")` 引用已有行。SQLite、PostgreSQL、MySQL 和 MariaDB 的 `truncate()` 也作用于 `items`。SQL Server 的 `truncate()` 要求使用无别名的表名。
 
-在 MySQL 和 MariaDB 中，`insert_get_id` 将 `i64` 范围内的生成 ID 返回为 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。连接和事务均采用这一规则。
+在 MySQL 和 MariaDB 中，`insert_get_id_untyped` 将 `i64` 范围内的生成 ID 返回为 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。连接和事务均采用这一规则。
 
 ### 生成的主键与插入行 {#insert-results}
 

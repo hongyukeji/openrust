@@ -584,6 +584,57 @@ async fn custom_insert_rows_use_physical_columns_and_keep_values_aligned() {
 }
 
 #[tokio::test]
+async fn typed_insert_id_uses_the_driver_result_inside_and_outside_transactions() {
+    let sqlite = connection(json!({"driver":"sqlite","database":":memory:"}));
+    let mut databases = vec![(sqlite, "integer primary key autoincrement", false)];
+    if let Some(url) = mysql_url() {
+        databases.push((
+            connection(json!({"url": url})),
+            "bigint auto_increment primary key",
+            true,
+        ));
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push((
+            connection(json!({"url": url})),
+            "bigint generated always as identity primary key",
+            false,
+        )),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    for (db, key, generated_only) in databases {
+        db.unprepared(&format!(
+            "create table q_named_insert_ids (item_key {key}, reported_key bigint not null)"
+        ))
+        .await
+        .unwrap();
+        let rows = db.table("q_named_insert_ids");
+        let row = |key| values! { reported_key: key };
+        let returned = rows
+            .insert_get_id(row(81_i64), "reported_key")
+            .await
+            .unwrap();
+        assert_eq!(returned, if generated_only { 1 } else { 81 });
+
+        let mut transaction = db.begin_transaction().await.unwrap();
+        let inside = transaction.table("q_named_insert_ids");
+        let returned = inside
+            .insert_get_id(row(82_i64), "reported_key")
+            .await
+            .unwrap();
+        assert_eq!(returned, if generated_only { 2 } else { 82 });
+        assert_eq!(inside.count_column("*").await.unwrap(), 2);
+        transaction.roll_back(None).await.unwrap();
+
+        assert_eq!(rows.value::<i64>("reported_key").await.unwrap(), Some(81));
+        assert_eq!(rows.count_column("*").await.unwrap(), 1);
+        db.unprepared("drop table q_named_insert_ids")
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
     let postgres = std::env::var("TEST_POSTGRES_INSERT_RESULTS_URL").ok();
     assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_INSERT_RESULTS").is_none());

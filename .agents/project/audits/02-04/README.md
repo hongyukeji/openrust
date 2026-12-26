@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 类型化插入 ID 与聊天 HTTP 写入 {#typed-insert-id-chat-http}
+
+2026-12-26 从 `e5a24dc85` 接续。固定 Laravel Rust 的 `insert_get_id(Values, column)` 在 SQLite 和 PostgreSQL 从同一语句返回具名列，在 MySQL 家族使用该次执行的自动生成 ID。三库用不同于主键的整数列验证这一区别，覆盖普通连接、事务内读取和回滚后只保留外部记录。三语文档将 `Value::Unsigned` 返回行为明确归入旧 `insert_get_id_untyped` 入口。[固定 Laravel Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L825-L859)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv`、隔离 MySQL 8.4.13 与 PostgreSQL 18.7 执行 `database_query_writes` 中 `typed_insert_id_uses_the_driver_result_inside_and_outside_transactions` 和 `inserted_ids_and_conflict_returning_follow_driver_contracts`。`cargo +1.99.0 test --locked --offline -p openrust-chat --test chat_boot` 通过 4 项。聊天通过实际应用 HTTP 内核建房、发消息和读取历史，对照返回的字符串 ID、数据库主键及发送者。无 Reverb 服务时，消息仍可从历史读取。框架和 Chat 目标的严格 Clippy、879 个 Cargo 目标格式及三语正文检查通过。
+
 ## 自定义批次的列名、绑定和模型时间戳 {#custom-insert-rows}
 
 2026-12-26 从 `8992b330a` 接续。固定 Laravel Rust 的 `Values` 插入目标取物理列名，并按首行的列顺序匹配后续行的参数。本仓原先把限定名原样写入 `INSERT` 列清单，在实际 SQLite 上复现语句准备失败。类型化 `insert`、`insert_or_ignore`、`upsert` 和借用 `insert_values` 共用物理列编译，拒绝通配符及 JSON 路径。借用 `insert_values` 复用逐列匹配，接受顺序不同的同形数据。旧 `Record` 批次的入口和参数保留。[固定 Laravel Rust 编译器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/compile.rs#L1227-L1303)
