@@ -248,7 +248,7 @@ impl Builder<'_> {
         }
 
         if let Some(alias) = super::table_alias(self.source.table_name()?) {
-            let table = super::table_reference(self.insert_table()?);
+            let table = super::table_reference(self.write_base_table()?);
             for (_, operand) in &mut updates.0 {
                 operand.map_identifiers(&|name| {
                     if let Some((prefix, column)) = name.rsplit_once('.')
@@ -313,7 +313,7 @@ impl Builder<'_> {
             return Err(DatabaseError::InvalidQuery("insert row columns"));
         }
         let grammar = self.grammar()?;
-        let relation = self.insert_table()?;
+        let relation = self.write_base_table()?;
         let table = grammar.table(relation)?;
         let target = match rows {
             UpsertRows::Values(_) => {

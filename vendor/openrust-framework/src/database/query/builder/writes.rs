@@ -896,14 +896,15 @@ impl Builder<'_> {
                     "truncate 只能清空整张表，请用 delete 删除查询匹配的行",
                 ));
             }
-            let table = self.source.table_name()?;
-            let target = self.grammar()?.table(table)?;
-            if table_alias(table).is_some() {
+            let table = self.write_base_table()?;
+            let grammar = self.grammar()?;
+            let target = grammar.table(table)?;
+            if grammar.is_sql_server() && table_alias(self.source.table_name()?).is_some() {
                 return Err(DatabaseError::InvalidQuery("truncate table alias"));
             }
-            let native_sql = if self.grammar()?.is_postgres() {
-                Some(self.grammar()?.postgres_truncate(&target))
-            } else if self.grammar()?.is_mysql() || self.grammar()?.is_sql_server() {
+            let native_sql = if grammar.is_postgres() {
+                Some(grammar.postgres_truncate(&target))
+            } else if grammar.is_mysql() || grammar.is_sql_server() {
                 Some(format!("truncate table {target}"))
             } else {
                 None
@@ -1110,7 +1111,7 @@ impl Builder<'_> {
         ))
     }
 
-    fn insert_table(&self) -> DatabaseResult<&str> {
+    fn write_base_table(&self) -> DatabaseResult<&str> {
         let table = self.source.table_name()?;
         match table_alias(table) {
             Some(alias) => {
@@ -1133,7 +1134,7 @@ impl Builder<'_> {
         };
         Ok(format!(
             "{verb} {}",
-            self.grammar()?.table(self.insert_table()?)?
+            self.grammar()?.table(self.write_base_table()?)?
         ))
     }
 

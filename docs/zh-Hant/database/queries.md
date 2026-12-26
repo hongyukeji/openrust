@@ -785,7 +785,7 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert_using(["id", "name"], source)` 按值接收來源查詢，在目標連線執行 `INSERT ... SELECT`。空欄位清單表示按資料表的欄位順序新增。目標欄位不能是萬用字元、運算式或 JSON 路徑。原先傳入可變借用來源的呼叫改用 `insert_using_mut`。`insert_using` 和 `upsert` 均借用目標建構器。
 
-使用 `table("items as i")` 時，新增資料的目標是不帶別名的 `items`。`upsert` 更新運算式中的 `col("i.stock")` 參照既有資料列。呼叫 `truncate()` 時請直接使用不帶別名的資料表名稱。
+使用 `table("items as i")` 時，新增資料的目標為實體資料表 `items`。`upsert` 更新運算式中的 `col("i.stock")` 參照既有資料列。SQLite、PostgreSQL、MySQL 與 MariaDB 的 `truncate()` 也作用於 `items`。SQL Server 的 `truncate()` 要求使用無別名的資料表名稱。
 
 在 MySQL 和 MariaDB 中，`insert_get_id` 將 `i64` 範圍內產生的 ID 傳回為 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。連線和交易皆採用此規則。
 

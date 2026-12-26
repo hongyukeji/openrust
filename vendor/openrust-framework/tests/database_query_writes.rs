@@ -142,6 +142,76 @@ async fn truncate_rejects_queries_that_choose_rows_without_changing_data() {
 }
 
 #[tokio::test]
+async fn aliased_queries_write_and_truncate_the_prefixed_target() {
+    let mut databases = vec![json!({"driver":"sqlite","database":":memory:"})];
+    if let Some(url) = mysql_url() {
+        databases.push(json!({"url": url}));
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push(json!({"url": url})),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    for mut config in databases {
+        config["prefix"] = json!("verify_");
+        let db = connection(config);
+        db.unprepared(
+            "create table verify_alias_target (id integer primary key, stock integer not null)",
+        )
+        .await
+        .unwrap();
+        db.unprepared(
+            "create table verify_alias_shadow (id integer primary key, stock integer not null)",
+        )
+        .await
+        .unwrap();
+        db.table("alias_shadow")
+            .insert(values! { id: 1, stock: 77 })
+            .await
+            .unwrap();
+
+        let aliased = || db.table("alias_target as alias_shadow");
+        assert_eq!(
+            aliased().insert(values! { id: 1, stock: 5 }).await.unwrap(),
+            1
+        );
+        aliased()
+            .upsert(
+                values! { id: 1, stock: 8 },
+                ["id"],
+                values! { stock: col("alias_shadow.stock") + excluded("stock") },
+            )
+            .await
+            .unwrap();
+        let maximum = aliased()
+            .aggregate("max", col("alias_shadow.stock") + 2_i64)
+            .await
+            .unwrap();
+        assert_eq!(i64::decode_query_value(maximum).unwrap(), 15);
+        assert!(
+            aliased()
+                .filter(col("alias_shadow.id").eq(1))
+                .truncate()
+                .await
+                .is_err()
+        );
+        assert_eq!(db.table("alias_target").count_column("*").await.unwrap(), 1);
+
+        aliased().truncate().await.unwrap();
+        assert_eq!(db.table("alias_target").count_column("*").await.unwrap(), 0);
+        assert_eq!(
+            db.table("alias_shadow")
+                .value_untyped("stock")
+                .await
+                .unwrap(),
+            77.into()
+        );
+        for table in ["verify_alias_target", "verify_alias_shadow"] {
+            db.unprepared(&format!("drop table {table}")).await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
 async fn sqlite_truncate_resets_the_resolved_table_sequence_after_delete_triggers() {
     let db = connection(json!({
         "driver": "sqlite", "database": ":memory:", "prefix": "app_", "max_connections": 1,
@@ -1927,10 +1997,23 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
             .unwrap(),
         101.into(),
     );
-    assert!(matches!(
-        db.table("truncate_probe.parents as p").truncate().await,
-        Err(DatabaseError::InvalidQuery("truncate table alias"))
-    ));
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .table("truncate_probe.parents as p")
+        .truncate()
+        .await
+        .unwrap();
+    assert_eq!(
+        transaction.table(parents).count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(
+        transaction.table(children).count_column("*").await.unwrap(),
+        0
+    );
+    transaction.roll_back(None).await.unwrap();
+    assert_eq!(db.table(parents).count_column("*").await.unwrap(), 1);
+    assert_eq!(db.table(children).count_column("*").await.unwrap(), 1);
     db.statement("DROP SCHEMA truncate_probe CASCADE", &[])
         .await
         .unwrap();
