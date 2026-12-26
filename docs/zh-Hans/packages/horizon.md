@@ -63,6 +63,8 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 
 同一 Redis 连接上的任务链推进时，先为后继任务派发 `JobPending`。Redis 在一次原子操作中入队后继任务并删除前一个保留，确认后依次派发后继任务的 `JobPushed` 和前一任务的 `JobDeleted`。保留失效可能在 `JobPending` 后阻止推进，使用 `JobPushed` 确认新的投递。
 
+组装独立事件分发器时，可将 `StoreJob::new(repository.jobs())` 注册到 `JobPending::NAME` 保存待处理详情，将 `StoreMonitoredTags::new(repository.tags())` 注册到 `JobPushed::NAME` 更新已启用监控的标签及相关任务保留期限。两个监听器读取投递快照或载荷的显式标签。
+
 Redis 将保留任务放回延迟队列后派发 `JobReleased::NAME`。`delay` 是 Rust 的 `Duration`，任务详情以 `release_delay_ms` 提供该值。Redis 确认删除保留任务后派发 `JobDeleted::NAME`，任务链推进时也会派发。它提供任务快照、失败标记和保留后的实际时长。
 
 每批 Redis 迁移完成后、Worker 保留任务前，Horizon 派发 `JobsMigrated::NAME`。每次轮询先处理到期的延迟任务，再处理过期的保留任务。监听器收到连接、队列和任务快照，空批次的任务列表为空。

@@ -1,5 +1,11 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-26 入队与监控标签的独立监听器 {#independent-enqueue-listeners}
+
+以 `1eab5c3c2` 为开发基线。`StoreJob::new(repository.jobs())` 可独立消费 `JobPending` 并保存待处理详情。`StoreMonitoredTags::new(repository.tags())` 可独立消费 `JobPushed`，按监控配置更新标签并延长现有任务详情的保留期限。独立监听器读取事件快照或显式标签。Provider 使用相同的仓储操作，保留应用级载荷元数据解析。[固定事件映射](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/EventMap.php) · [固定入队监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/StoreJob.php) · [固定监控标签监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/StoreMonitoredTags.php)
+
+Windows x64、Rust 1.99.0 上，原基线的独立消费者因公开导入不存在而编译失败。修复后，`cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime --test configuration` 默认 11 项通过。独占 Redis 8.12.0 中，`cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime -- --ignored` 22 项通过。独立 Dispatcher 验证待处理详情、已监控与未监控标签、重复事件，以及标签监听单独运行时的写入范围。现有用例复验事务提交与回滚的实际队列、任务链、Worker 结算和 Artisan 监督器。Horizon 库与上述两个测试目标的严格 Clippy、改动文件格式和三语内容检查通过。
+
 ## 2026-12-26 失败投递的独立监听器 {#independent-failure-listeners}
 
 以 `954d8f6f6` 为开发基线。公开 `MarkJobAsFailed` 与 `StoreTagsForFailedJob`，可在独立 Dispatcher 中分别注册到 `JobFailed::NAME`。前者接收任务仓储，按保留快照记录失败状态、尝试次数及异常。后者接收标签仓储，按失败保留期更新 `failed:` 索引。两个监听器从事件载荷的快照或显式标签读取已记录的数据。默认失败事件经同一仓储投影检查较新尝试并依次写入详情与标签。 [固定失败状态监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsFailed.php) · [固定失败标签监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/StoreTagsForFailedJob.php)

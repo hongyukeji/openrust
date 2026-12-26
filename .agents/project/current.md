@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Horizon 已公开入队待处理详情和监控标签的独立监听器。Windows x64 默认 11 项和隔离 Redis 8.12.0 运行时 22 项通过。[入队监听器](audits/horizon/README.md#independent-enqueue-listeners)
+
 2026-12-26 Horizon 已公开可独立注册的失败状态及标签监听器。Windows x64 默认 11 项与隔离 Redis 8.12.0 公共事件 4 项通过。[失败监听器](audits/horizon/README.md#independent-failure-listeners)
 
 2026-12-26 原生处理器可直接使用 Axum `Path<T>` 与 `Option<Path<T>>`。HTTP 验证域名和路径同名、编码路径、可选值、默认值及错误状态，Windows x64 的 24 项定向回归通过。[直接路径抽取](audits/00-02/lr-02-routing.md#direct-axum-path)

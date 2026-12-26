@@ -2468,6 +2468,91 @@ async fn redis_job_types_and_silencing_follow_native_producers_and_raw_retry() {
 
 #[tokio::test]
 #[ignore = "requires dedicated Redis 8 acceptance wrapper"]
+async fn redis_public_enqueue_listeners_can_be_registered_independently() {
+    use openrust::{
+        contracts::events::Dispatcher as _,
+        events::{Delivery, Dispatcher, EventContext},
+        queue::Payload,
+    };
+    use openrust_horizon::{JobPayload, JobPending, JobPushed, StoreJob, StoreMonitoredTags};
+
+    let config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"redis":{"options":{"prefix":format!("enqueue-listeners-{}:",uuid::Uuid::now_v7())},"default":{"url":url()}}}),
+    )])));
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
+        .unwrap();
+    let repository = Repository::new(connection, "horizon:".into(), 60).unwrap();
+    let jobs = repository.jobs();
+    let tags = repository.tags();
+    tags.monitor("orders").await.unwrap();
+
+    let pending = Dispatcher::new();
+    pending
+        .listen(
+            JobPending::NAME,
+            Arc::new(StoreJob::new(jobs.clone())),
+            Delivery::Sync,
+        )
+        .unwrap();
+    let pushed = Dispatcher::new();
+    pushed
+        .listen(
+            JobPushed::NAME,
+            Arc::new(StoreMonitoredTags::new(tags.clone())),
+            Delivery::Sync,
+        )
+        .unwrap();
+
+    let id = uuid::Uuid::now_v7().to_string();
+    let payload = JobPayload::with_tags(
+        Payload::new("order.ship", json!({})).unwrap(),
+        vec!["orders".into(), "unmonitored".into()],
+    );
+    for _ in 0..2 {
+        pending
+            .dispatch(
+                Arc::new(JobPending {
+                    connection_name: "redis-secondary".into(),
+                    queue: "shipping".into(),
+                    id: id.clone(),
+                    payload: payload.clone(),
+                }),
+                &mut EventContext::new(),
+            )
+            .await
+            .unwrap();
+    }
+    let stored = jobs.find(&id).await.unwrap().unwrap();
+    assert_eq!(stored.record.status, "pending");
+    assert_eq!(stored.record.connection, "redis-secondary");
+    assert_eq!(stored.record.queue, "shipping");
+    assert_eq!(stored.tags, ["orders", "unmonitored"]);
+    assert!(tags.jobs("orders").await.unwrap().is_empty());
+
+    let tag_only_id = uuid::Uuid::now_v7().to_string();
+    for _ in 0..2 {
+        pushed
+            .dispatch(
+                Arc::new(JobPushed {
+                    connection_name: "redis-secondary".into(),
+                    queue: "shipping".into(),
+                    id: tag_only_id.clone(),
+                    payload: payload.clone(),
+                }),
+                &mut EventContext::new(),
+            )
+            .await
+            .unwrap();
+    }
+    assert!(jobs.find(&tag_only_id).await.unwrap().is_none());
+    assert_eq!(tags.jobs("orders").await.unwrap(), [tag_only_id]);
+    assert!(tags.jobs("unmonitored").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires dedicated Redis 8 acceptance wrapper"]
 async fn redis_public_failure_listeners_can_be_registered_independently() {
     use openrust::{
         contracts::events::Dispatcher as _,

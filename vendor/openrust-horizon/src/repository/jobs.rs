@@ -292,12 +292,7 @@ impl JobRepository {
         self.store(record, payload, tags, silenced, None, phase)
             .await
     }
-    pub(crate) async fn monitor_pushed(&self, id: &str, tags: &[String]) -> Result<()> {
-        let tags = self.0.tags().monitored(tags).await?;
-        if tags.is_empty() {
-            return Ok(());
-        }
-        self.0.tags().add(id, &tags).await?;
+    pub(super) async fn extend_monitored_retention(&self, id: &str) -> Result<()> {
         let now = self.0.now().await?;
         self.0
             .eval(

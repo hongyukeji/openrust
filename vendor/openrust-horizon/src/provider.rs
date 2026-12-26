@@ -1,6 +1,7 @@
 use crate::{
     Dashboard, Error, JobDeleted, JobFailed, JobPayloadMetadata, JobPending, JobPushed, JobRecord,
-    JobReleased, JobReserved, JobsMigrated, Repository, Stopwatch, stopwatch::round_milliseconds,
+    JobReleased, JobReserved, JobsMigrated, Repository, Stopwatch, StoreJob, StoreMonitoredTags,
+    stopwatch::round_milliseconds,
 };
 use openrust::support::facades::Facade;
 use openrust::{
@@ -280,20 +281,14 @@ impl Listener for JobListener {
             }
             if let Some(event) = event.downcast_ref::<JobPending>() {
                 let repository = crate::dashboard::Store::get_facade_root()?;
-                let (tags, silenced) = JobPayloadMetadata::tags_and_silence(&event.payload)
-                    .map_err(|source| EventError::Listener {
-                        source: Box::new(source),
+                let metadata =
+                    JobPayloadMetadata::tags_and_silence(&event.payload).map_err(|source| {
+                        EventError::Listener {
+                            source: Box::new(source),
+                        }
                     })?;
-                repository
-                    .jobs()
-                    .queueing(
-                        &event.id,
-                        &event.connection_name,
-                        &event.queue,
-                        &event.payload,
-                        &tags,
-                        silenced,
-                    )
+                StoreJob::new(repository.jobs())
+                    .record(event, metadata)
                     .await
                     .map_err(|source| EventError::Listener {
                         source: Box::new(source),
@@ -308,9 +303,8 @@ impl Listener for JobListener {
                             source: Box::new(source),
                         }
                     })?;
-                repository
-                    .jobs()
-                    .monitor_pushed(&event.id, &tags)
+                StoreMonitoredTags::new(repository.tags())
+                    .record(event, &tags)
                     .await
                     .map_err(|source| EventError::Listener {
                         source: Box::new(source),

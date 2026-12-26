@@ -69,7 +69,9 @@ Redis 將保留工作放回延遲佇列後派發 `JobReleased::NAME`。`delay` �
 
 `JobFailed::NAME` 提供失敗 Redis 投遞的連線、保留快照和例外文字。Worker 失敗時，事件在 Redis 確認和失敗回呼執行後派發，監聽器可讀取失敗工作詳情和標籤。直接呼叫 `Job::fail` 時，也會在 Redis 確認後派發。
 
-組裝獨立事件分發器時，可註冊 `MarkJobAsFailed::new(repository.jobs())` 儲存失敗工作，註冊 `StoreTagsForFailedJob::new(repository.tags())` 維護 `failed:` 標籤索引。兩個監聽器都接收 `JobFailed` 事件，失敗標籤索引使用儲存庫的失敗工作保留期限。
+組裝獨立事件分發器時，可將 `StoreJob::new(repository.jobs())` 註冊到 `JobPending::NAME` 儲存待處理詳情，將 `StoreMonitoredTags::new(repository.tags())` 註冊到 `JobPushed::NAME` 更新已啟用監控的標籤及相關工作保留期限。兩個監聽器讀取投遞快照或承載資料的明確標籤。
+
+可註冊 `MarkJobAsFailed::new(repository.jobs())` 儲存失敗工作，註冊 `StoreTagsForFailedJob::new(repository.tags())` 維護 `failed:` 標籤索引。兩個監聽器都接收 `JobFailed` 事件，失敗標籤索引使用儲存庫的失敗工作保留期限。
 
 原生 Redis 投遞延後至資料庫交易提交時，具有延遲的工作會在發起投遞時產生 Horizon 中繼資料，即時工作則在提交回呼中產生。兩者的 `JobPending` 和 `JobPushed` 均在提交回呼中於寫入 Redis 的前後派發。交易復原時，佇列和面板都不會出現新投遞。
 

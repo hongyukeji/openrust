@@ -56,6 +56,14 @@ impl TagRepository {
         self.add_with_expiry(id, tags, Some(minutes.saturating_mul(60)))
             .await
     }
+    pub(crate) async fn monitor_pushed(&self, id: &str, tags: &[String]) -> Result<()> {
+        let tags = self.monitored(tags).await?;
+        if tags.is_empty() {
+            return Ok(());
+        }
+        self.add(id, &tags).await?;
+        self.0.jobs().extend_monitored_retention(id).await
+    }
     pub(crate) async fn record_failed_tags(&self, id: &str, tags: &[String]) -> Result<()> {
         let failed: Vec<_> = tags.iter().map(|tag| format!("failed:{tag}")).collect();
         self.add_temporary(self.0.retention_for("failed").div_ceil(60), id, &failed)
