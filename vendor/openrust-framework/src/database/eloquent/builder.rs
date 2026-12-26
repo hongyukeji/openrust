@@ -5589,6 +5589,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
+    query_callers! {
     pub async fn sole_value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
         let column = column.into();
         let attribute = value_attribute(&column)?;
@@ -5607,6 +5608,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .ok_or(DatabaseError::ModelNotFound(M::metadata().table))?
             .get_attribute_value(&attribute)
             .map(|value| value.unwrap_or(Value::Null))
+    }
     }
 
     async fn value_models(
@@ -6222,9 +6224,11 @@ impl<M: Model> Builder<'static, M> {
         self.count_column(column)
     }
 
+    query_callers! {
     /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
     pub async fn value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
         self.model_value(column.into()).await
+    }
     }
 
     /// 按查询顺序读取单列，应用该列的模型访问器或转换。
@@ -6296,9 +6300,11 @@ impl<M: Model> DeclaredBuilder<M> {
         })
     }
 
+    query_callers! {
     /// 通过模型读取列的数据库值，并应用访问器和模型转换。
     pub async fn value_column(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
         self.model_value(column.into()).await
+    }
     }
 
     #[track_caller]

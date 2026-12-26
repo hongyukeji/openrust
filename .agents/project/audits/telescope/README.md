@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## Eloquent 单值读取的调用位置 {#model-value-callers}
+
+2026-12-27 从 `0dcf68bb1` 接续。固定 Laravel Rust 的模型单值入口经过同一查询构建器。Laravel PHP 的 `value`、`soleValue`、`valueOrFail` 另明确首条、唯一和缺失语义。OpenRust 的旧 SQLite 基线通过 HTTP 返回原有值和错误，但查询记录的应用文件为空。动态及声明式 Eloquent 单值入口现复用已有查询调用位置作用域，在创建 Future 时登记应用位置。 [固定 Laravel Rust 查询](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/query.rs#L429-L455) · [固定 Laravel PHP 查询](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php#L811-L855)
+
+Windows x64、Rust 1.99.0 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的 HTTP 消费者检查六份实际 SQL 记录。覆盖普通值、SQL NULL、无记录、多个匹配、声明式列和两份 Future 以相反顺序等待。SQLite 的 Watchers 套件共 30 项通过，框架 `eloquent_key_values` 的六项回归亦通过，其中包含与固定 Laravel PHP 的 181 个已录制样例对照。框架和 Telescope 库及相关测试目标通过严格 Clippy、修改文件格式和三语正文检查。隔离构建和实测经 `artisan-db-sqlsrv` 守卫运行，日志前缀为 `target/tmp/artisan-db-sqlsrv/pennant-store-telescope-value-`，旧版日志为 `telescope-model-values-baseline.log`。
+
 ## 模型工厂延迟写入的调用位置 {#factory-lazy-callers}
 
 2026-12-27 从 `d0a4dffdb` 接续。固定 Laravel Factory 的 `lazy` 只创建回调，调用回调时才创建模型。OpenRust 保留可重复调用的异步回调，并在等待返回的 Future 时解析连接和执行写入。SQLite HTTP 基线可正确完成延迟写入，诊断仓储中的文件却为空。现由 `lazy` 或 `lazy_with_parent` 保存回调的应用创建位置，回调返回的 Future 在执行时把该位置交给查询作用域。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L365-L374)

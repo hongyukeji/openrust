@@ -39,6 +39,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/scoped-callers", scoped_callers)?;
     Route::get("/transaction-callers", transaction_callers)?;
     Route::get("/page-callers", page_callers)?;
+    Route::get("/model-value-callers", model_value_callers)?;
     Route::get("/model-write-callers", model_write_callers)?;
     Route::get("/factory-insert-callers", factory_insert_callers)?;
     Route::get("/factory-create-callers", factory_create_callers)?;
@@ -249,6 +250,66 @@ async fn seed_relationship_source() -> openrust::database::Connection {
         .await
         .unwrap();
     connection
+}
+
+#[openrust::model::model(table = "query_page_probe")]
+struct DeclaredValueProbe {
+    id: i64,
+    owner_id: Option<i64>,
+}
+
+fn model_value_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::{DatabaseError, Value, eloquent::Model as _};
+
+    Box::pin(async {
+        let connection = seed_relationship_source().await;
+        let table = format!("{}query_page_probe", connection.get_table_prefix());
+        connection
+            .statement(&format!("INSERT INTO {table} VALUES (4, NULL)"), &[])
+            .await?;
+        let query = |id: i64| {
+            let mut query = PageProbe::query().unwrap();
+            query.where_key(id);
+            query
+        };
+        let value = line!() + 1;
+        let pending_value = query(1).value("owner_id");
+        let sole = line!() + 1;
+        let pending_sole = query(2).sole_value("owner_id");
+        assert_eq!(pending_sole.await?, Value::from(1_i64));
+        assert_eq!(pending_value.await?, Value::from(0_i64));
+        let required = line!() + 1;
+        let pending_required = query(4).value_or_fail("owner_id");
+        assert_eq!(pending_required.await?, Value::Null);
+        let missing = line!() + 1;
+        let pending_missing = query(42).value_or_fail("owner_id");
+        assert!(matches!(
+            pending_missing.await,
+            Err(DatabaseError::ModelNotFound("query_page_probe"))
+        ));
+        let all = PageProbe::query().unwrap();
+        let multiple = line!() + 1;
+        let pending_multiple = all.sole_value("owner_id");
+        assert!(matches!(
+            pending_multiple.await,
+            Err(DatabaseError::MultipleModelsFound { count: 2, .. })
+        ));
+        let declared = DeclaredValueProbe::query().filter(DeclaredValueProbe::id.eq(3_i64));
+        let column = line!() + 1;
+        let pending_column = declared.value_column(DeclaredValueProbe::owner_id);
+        assert_eq!(pending_column.await?, Value::from(1_i64));
+        Response::json(
+            http::StatusCode::OK,
+            json!([
+                [value, 1],
+                [sole, 1],
+                [required, 1],
+                [missing, 1],
+                [multiple, 1],
+                [column, 1]
+            ]),
+        )
+    })
 }
 
 fn chunk_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1498,6 +1559,11 @@ async fn query_watcher_attributes_connection_diagnostics_to_the_public_entry() {
 #[tokio::test]
 async fn query_watcher_attributes_pagination_queries_to_the_public_entry() {
     assert_query_source_lines("/api/page-callers", "query_page_probe", &["select "]).await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_model_value_reads_to_the_public_entry() {
+    assert_query_source_lines("/api/model-value-callers", "query_page_probe", &["select "]).await;
 }
 
 #[tokio::test]
