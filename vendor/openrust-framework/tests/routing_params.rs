@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use axum::extract::{Path, RawPathParams};
 use openrust::{
     config::{ConfigSection, Section},
     contracts::{
@@ -183,7 +184,32 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/missing", missing);
     router.get("/parts/{id}", through_parts);
     router.get("/composed/{id}", composed);
+    router
+        .get("/axum-wire/{id}/{*tail}", axum_wire)
+        .middleware(axum_wire_header);
     Ok(())
+}
+
+async fn axum_wire(params: RawPathParams) -> String {
+    let mut response = String::new();
+    for (name, value) in &params {
+        use std::fmt::Write as _;
+        writeln!(response, "{name}={value}").unwrap();
+    }
+    response
+}
+
+#[openrust::http::middleware]
+async fn axum_wire_header(
+    path: Path<(u32, String)>,
+    request: Request,
+    next: openrust::http::Next,
+) -> Response {
+    let Path((id, _)) = path;
+    next.run(request).await.header(
+        http::HeaderName::from_static("x-axum-id"),
+        id.to_string().parse().unwrap(),
+    )
 }
 
 fn facade_routes() -> Result<(), RoutingError> {
@@ -399,6 +425,13 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
         ("localhost", "/parts/91", 200, "91"),
         ("localhost", "/composed/12", 200, "report:12:en"),
         ("localhost", "/composed/wrong", 404, ""),
+        (
+            "localhost",
+            "/axum-wire/13/teams/a%2Fb%252Fc+",
+            200,
+            "id=13\ntail=teams/a/b%2Fc+\n",
+        ),
+        ("localhost", "/axum-wire/invalid/teams", 400, ""),
         ("localhost", "/ids/92", 200, "92"),
     ] {
         let mut socket = TcpStream::connect(address).await.unwrap();
@@ -417,6 +450,9 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
         );
         if status == 200 {
             assert_eq!(response.split_once("\r\n\r\n").unwrap().1, content);
+            if path.starts_with("/axum-wire/") {
+                assert!(response.contains("\r\nx-axum-id: 13\r\n"));
+            }
         }
     }
     server.abort();

@@ -1,4 +1,4 @@
-use axum::extract::{Extension, FromRequest, FromRequestParts};
+use axum::extract::{Extension, FromRequest, FromRequestParts, OriginalUri, Path, RawPathParams};
 use openrust::{
     foundation::configuration::Routing,
     http::{
@@ -101,6 +101,7 @@ async fn owned_middleware_keeps_rejections_and_passes_streams_to_the_handler() {
 
 struct Message {
     request_id: RequestId,
+    delivery: u32,
     text: String,
 }
 
@@ -113,8 +114,12 @@ impl FromRequest<()> for Message {
     ) -> Result<Self, Self::Rejection> {
         use axum::response::IntoResponse as _;
 
-        let id = request
-            .extensions()
+        let (mut parts, body) = request.into_parts();
+        let Path(delivery) = Path::from_request_parts(&mut parts, state)
+            .await
+            .map_err(|error| error.into_response())?;
+        let id = parts
+            .extensions
             .get::<RequestId>()
             .cloned()
             .ok_or_else(|| {
@@ -124,11 +129,12 @@ impl FromRequest<()> for Message {
                 )
                     .into_response()
             })?;
-        let text = String::from_request(request, state)
+        let text = String::from_request(http::Request::from_parts(parts, body), state)
             .await
             .map_err(|error| error.into_response())?;
         Ok(Self {
             request_id: id,
+            delivery,
             text,
         })
     }
@@ -143,7 +149,8 @@ async fn store(
 ) -> Json<Value> {
     Json(json!({
         "client": client, "id": id, "request_id": request_id.as_str(),
-        "body_request_id": message.request_id.as_str(), "message": message.text,
+        "body_request_id": message.request_id.as_str(), "body_delivery": message.delivery,
+        "message": message.text,
     }))
 }
 
@@ -153,6 +160,12 @@ async fn prepared() -> Result<String, HttpError> {
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.post("/bridge/{id}", store);
+    router.post(
+        "/body-path/{id}",
+        |AxumBody(message): AxumBody<Message>| async move {
+            format!("{}:{}", message.delivery, message.text)
+        },
+    );
     router.get("/prepared", prepared);
     Ok(())
 }
@@ -196,6 +209,7 @@ async fn adapters_share_metadata_and_preserve_axum_rejections() {
         .assert_json_path("id", json!(41))
         .assert_json_path("request_id", json!("test-id"))
         .assert_json_path("body_request_id", json!("test-id"))
+        .assert_json_path("body_delivery", json!(41))
         .assert_json_path("message", json!("hello"));
 
     let response = app.call(request(None, Body::from("hello"))).await.unwrap();
@@ -222,9 +236,141 @@ async fn adapters_share_metadata_and_preserve_axum_rejections() {
         .assert_status(413)
         .assert_header("x-rendered", "yes");
 
+    app.call(
+        http::Request::post("/api/body-path/17")
+            .body(Body::from("standalone"))
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_ok()
+    .assert_content("17:standalone");
+
     app.get("/api/prepared")
         .await
         .unwrap()
         .assert_status(409)
         .assert_header("x-rendered", "yes");
+}
+
+#[tokio::test]
+async fn dispatch_clears_the_prior_axum_path_when_the_request_is_reused() {
+    async fn captures(raw: RawPathParams) -> String {
+        raw.iter().map(|(_, value)| value).collect::<String>()
+    }
+
+    let mut parameterized = Router::new();
+    parameterized.get("/path/{id}", captures);
+    let mut literal = Router::new();
+    literal.get("/path/37", captures);
+    let mut request = Request::from(http::Request::get("/path/37").body(Body::empty()).unwrap());
+
+    let original = parameterized.dispatch(&mut request).await.unwrap();
+    assert_eq!(
+        axum::body::to_bytes(original.into_parts().1, 64)
+            .await
+            .unwrap(),
+        "37"
+    );
+    let reused = literal.dispatch(&mut request).await.unwrap();
+    assert!(
+        axum::body::to_bytes(reused.into_parts().1, 64)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[derive(Clone)]
+struct TakeOnce;
+
+struct WrappedPath {
+    values: Vec<(String, String)>,
+    original_uri: http::Uri,
+}
+
+impl FromRequestParts<()> for WrappedPath {
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(
+        parts: &mut http::request::Parts,
+        state: &(),
+    ) -> Result<Self, Self::Rejection> {
+        use axum::response::IntoResponse as _;
+        let params = RawPathParams::from_request_parts(parts, state)
+            .await
+            .map_err(|error| error.into_response())?;
+        let OriginalUri(original_uri) =
+            OriginalUri::from_request_parts(parts, state).await.unwrap();
+        if parts.extensions.remove::<TakeOnce>().is_none() {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY.into_response());
+        }
+        Ok(Self {
+            values: params
+                .iter()
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect(),
+            original_uri,
+        })
+    }
+}
+
+#[tokio::test]
+async fn custom_axum_parts_use_wire_captures_and_mutate_real_request_parts() {
+    async fn handler(
+        AxumParts(first): AxumParts<WrappedPath>,
+        AxumParts(raw): AxumParts<RawPathParams>,
+        AxumParts(marker): AxumParts<Option<Extension<TakeOnce>>>,
+        default: Option<Path<String>>,
+    ) -> Json<Value> {
+        Json(json!({
+            "first": first.values,
+            "second": raw.iter().collect::<Vec<_>>(),
+            "original": first.original_uri.to_string(),
+            "marker": marker.is_some(),
+            "direct": default.map(|Path(value)| value),
+        }))
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().routes(|router: &mut Router| {
+            router.domain("{site}.example.test").try_group(|router| {
+                router
+                    .get("/bridge/{site?}", handler)
+                    .defaults("site", "")
+                    .defaults("metadata", "private");
+                Ok(())
+            })?;
+            router
+                .get("/fallback/{item?}", handler)
+                .defaults("item", "fallback-value");
+            Ok(())
+        }))
+    })
+    .unwrap();
+
+    for (uri, original, expected, direct) in [
+        (
+            "http://tenant.example.test/bridge/a%252Fb%2Fc%20%C3%A9?x=1",
+            "/mount/bridge/a%252Fb%2Fc%20%C3%A9?x=1",
+            json!([["site", "a%2Fb/c é"]]),
+            "a%2Fb/c é",
+        ),
+        ("/fallback", "/mount/fallback", json!([]), "fallback-value"),
+    ] {
+        app.call(
+            http::Request::get(uri)
+                .extension(TakeOnce)
+                .extension(OriginalUri(original.parse().unwrap()))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_exact(json!({
+            "first": expected, "second": expected, "original": original,
+            "marker": false, "direct": direct,
+        }));
+    }
 }

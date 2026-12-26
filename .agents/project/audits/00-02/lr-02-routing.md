@@ -600,7 +600,17 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 
 以 `92015fd22` 为开发基线。固定 Laravel Rust 路由处理器接收 Axum 的 `FromRequestParts`。原生 `Router::get` 原来拒绝注册 `Path<T>` 和 `Option<Path<T>>`；现复用匹配后的路径值及项目已有的参数反序列化器，按原路径顺序提取。域名同名参数仍可通过 `Params<T>` 的原有契约读取。`Path<T>` 的值或字段失败走应用 400，数量或不支持的类型走 500。`Option<Path<T>>` 在路由没有捕获值且抽取器需要值时得到 `None`。 [固定 Laravel Rust 处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs) · [Axum 0.8.9 Path](https://docs.rs/axum/0.8.9/src/axum/extract/path/mod.rs.html)
 
-Windows x64、Rust 1.99.0 的原生 HTTP 处理器验证单值、元组、具名结构、同名域名、编码斜杠与空格、转换与字段失败、数量错误及可选路径。另验证声明在路径模板中的默认值和附加元数据默认值的边界。回环请求按本机环境设置 `NO_PROXY=127.0.0.1,localhost`。守卫内执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test routing_params --test routing_literal_patterns --test request_route_limits`，24 项通过。任意第三方抽取器所需的 Axum 私有扩展继续按原项核对。
+Windows x64、Rust 1.99.0 的原生 HTTP 处理器验证单值、元组、具名结构、同名域名、编码斜杠与空格、转换与字段失败、数量错误及可选路径。另验证声明在路径模板中的默认值和附加元数据默认值的边界。回环请求按本机环境设置 `NO_PROXY=127.0.0.1,localhost`。守卫内执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test routing_params --test routing_literal_patterns --test request_route_limits`，24 项通过。第三方抽取器读取 Axum 路径的结果见下节。
+
+### 通用 Axum 抽取器的路径值 {#generic-axum-path}
+
+以 `84c65c81d` 为开发基线。固定 Laravel Rust 允许 Axum 抽取器读取标准路由路径。原生 HTTP 的 `AxumParts<T>` 和 `AxumBody<T>` 使用同一组实际路径捕获，路由中间件的 Axum 抽取和处理器参数 `RawPathParams` 也接入此路径。临时 Axum 路由服务为捕获建立 Axum 自身的请求扩展，应用抽取器仍使用原请求部件或已有的有界正文请求。直接 `Path<T>` 与 `Option<Path<T>>` 继续应用声明路径参数的默认值。复用请求重新分发时清除前一条路由的 Axum 捕获。[固定 Laravel Rust 处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs) · [Axum 0.8.9 RawPathParams](https://docs.rs/axum/0.8.9/axum/extract/struct.RawPathParams.html)
+
+原基线的独立 `AxumParts<T>` 和正文中的内嵌 `Path` 均在 HTTP 请求返回 500，拒绝正文报告缺失路径参数。
+
+Windows x64、Rust 1.99.0 下，守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test axum_extractors --test routing_params --test routing_literal_patterns --test request_route_limits`，28 项通过。原生请求验证域名与路径同名、附加默认值、原 URI、抽取器对请求扩展的写回、独立正文抽取、正文限额及重新分发。真实 TCP 验证直接 `RawPathParams`、路由中间件的 `Path`、带斜杠和百分号的通配值按顺序解码，以及整数解析失败返回 400。
+
+守卫另运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test routing_extractors --test wildcard_routes`，7 项通过，复验自定义抽取顺序、multipart、会话、通配路由优先级和路由缓存。框架库、`axum_extractors` 和 `routing_params` 的严格 Clippy、改动文件格式及三语文档内容检查通过。
 
 ### 处理器的直接 Axum 输入参数
 
@@ -936,6 +946,8 @@ WSL2 Linux x86_64、Rust 1.95.0 与锁定依赖通过 34 项。实际 TCP 验证
 对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/upload.rs`、`crates/http/src/storage/upload.rs` 与 `docs/requests.md#keeping-uploaded-files`。开发期公开签名从 `store(directory, disk)` 和 `store_as(directory, name, disk)` 迁移到 `store(directory)` 和 `store_as(directory, name)`，具名磁盘通过 `.disk(name)` 选择。公开 `http::PendingStore` 实现 `IntoFuture<Output = Result<String>>`，等待时解析当前应用的磁盘并写入。每次自动命名由 40 个随机字母数字和可识别的内容扩展名组成。文件系统明确拒绝时通过统一错误返回并关联入口位置。禁用磁盘错误传播时，Builder 把失败结果转换为错误。磁盘层公开 `put_file`、`put_file_as` 的独立签名、路径规范化与错误策略继续按存储契约核对。
 
 以 `124be8d0d` 为父快照，WSL2／Linux x86_64、Rust 1.95.0 的本地存储 10 项、请求输入 45 项和类型化上传 5 项全部通过。实际 HTTP 核对默认和具名磁盘、等待前无目标文件、同一上传重复保存时得到不同名称、公开和私有路径读回、未知磁盘及暂存文件缺失。全工作区格式、三语站点构建、六次页面访问及三语示例独立编译通过。证据位于 `target/tmp/rel-v01-wsl/lr02-pending-upload/`。
+
+2026-12-26 在 `84c65c81d` 复核 `PendingStore`。固定 v0.3.0 和当前实现均在等待时选择默认或具名磁盘，再分别调用 `put_file` 或 `put_file_as`。历史消费者验收沿用，当前平台随 multipart 和 REL-V01 复验。[固定 v0.3.0 上传存储](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/storage/upload.rs)
 
 ## 磁盘上传入口
 

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 原生路由已支持通用 Axum 抽取器读取实际路径捕获，涵盖请求部件、正文、路由中间件和直接 `RawPathParams`。Windows x64 的 35 项开发回归通过，实际 TCP 核对通配参数解码和 400 拒绝。[通用路径抽取](audits/00-02/lr-02-routing.md#generic-axum-path)
+
 2026-12-26 Horizon 已公开入队待处理详情和监控标签的独立监听器。Windows x64 默认 11 项和隔离 Redis 8.12.0 运行时 22 项通过。[入队监听器](audits/horizon/README.md#independent-enqueue-listeners)
 
 2026-12-26 Horizon 已公开可独立注册的失败状态及标签监听器。Windows x64 默认 11 项与隔离 Redis 8.12.0 公共事件 4 项通过。[失败监听器](audits/horizon/README.md#independent-failure-listeners)

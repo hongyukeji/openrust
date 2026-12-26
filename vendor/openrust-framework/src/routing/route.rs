@@ -16,7 +16,10 @@ use super::{
     middleware::MiddlewareStack,
     params::MatchedParameters,
     request_path::RequestPath,
-    route_pattern::{RoutePattern, constraint, expand_trailing_optional_paths, unnamed_path_shape},
+    route_pattern::{
+        PatternCaptures, RoutePattern, constraint, expand_trailing_optional_paths,
+        unnamed_path_shape,
+    },
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -70,6 +73,7 @@ pub(super) struct RouteCaptures {
     // 同名时兼容路由绑定使用路径值，原生参数提取使用完整的顺序。
     pub(super) ordered: Option<MatchedParameters>,
     pub(super) path: Option<Arc<[(String, String)]>>,
+    pub(super) raw_path: Option<Arc<[(String, String)]>>,
 }
 
 #[derive(Clone, Copy)]
@@ -573,20 +577,19 @@ impl Route {
 
     pub(super) fn parameters(&self, host: &str, path: &RequestPath<'_>) -> RouteCaptures {
         let Some(pattern) = &self.host_pattern else {
-            let bindings = self.pattern.path_parameters(path, &self.defaults);
-            let path = if self.defaults.is_empty() {
-                None
-            } else {
-                let captures = self.pattern.path_captures(&bindings);
-                (captures.len() != bindings.len()).then(|| captures.to_vec().into())
-            };
+            let PatternCaptures {
+                values: bindings,
+                declared,
+                raw,
+            } = self.pattern.path_parameters(path, &self.defaults);
             return RouteCaptures {
+                path: (declared != bindings.len()).then(|| bindings[..declared].to_vec().into()),
                 bindings,
                 ordered: None,
-                path,
+                raw_path: raw,
             };
         };
-        let mut parameters = pattern.parameters(host, &HashMap::new());
+        let mut parameters = pattern.parameters(host, &HashMap::new()).values;
         for (_, value) in &mut parameters {
             value.make_ascii_lowercase();
         }
@@ -596,14 +599,18 @@ impl Route {
             .filter(|(key, _)| !parameters.iter().any(|(name, _)| name == *key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        let path_parameters = self.pattern.path_parameters(path, &defaults);
+        let PatternCaptures {
+            values: path_parameters,
+            declared,
+            raw,
+        } = self.pattern.path_parameters(path, &defaults);
         let ordered = path_parameters
             .iter()
             .any(|(key, _)| parameters.iter().any(|(name, _)| name == key))
             .then(|| {
                 MatchedParameters(parameters.iter().chain(&path_parameters).cloned().collect())
             });
-        let path = self.pattern.path_captures(&path_parameters).to_vec().into();
+        let path = path_parameters[..declared].to_vec().into();
         for (key, value) in path_parameters {
             if let Some((_, previous)) = parameters.iter_mut().find(|(name, _)| *name == key) {
                 *previous = value;
@@ -615,6 +622,7 @@ impl Route {
             bindings: parameters,
             ordered,
             path: Some(path),
+            raw_path: raw,
         }
     }
 }

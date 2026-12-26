@@ -803,6 +803,7 @@ impl Request {
             .remove::<crate::routing::CurrentRoute>();
         self.parts.extensions.remove::<crate::routing::HandlerId>();
         self.parts.extensions.remove::<MatchedPathParameters>();
+        super::axum_path::clear(&mut self.parts.extensions);
 
         self.route_parameters = match parameters {
             Some(parameters) => {

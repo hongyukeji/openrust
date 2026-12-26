@@ -67,6 +67,7 @@ pub struct AxumParts<T>(pub T);
 
 impl<T: axum::extract::FromRequestParts<()> + Send + 'static> FromRequestParts for AxumParts<T> {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        super::axum_path::install(&mut parts.extensions).await?;
         T::from_request_parts(parts, &())
             .await
             .map(Self)
@@ -108,21 +109,30 @@ impl Drop for RequestPartsGuard<'_> {
 
 impl<T: axum::extract::FromRequest<()> + Send + 'static> FromRequest for AxumBody<T> {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
-        let mut transport = request.to_http_request().await?.map(Body::from);
-        // 请求正文已按框架生效的限额完整读取。
-        axum::extract::DefaultBodyLimit::disable().apply(&mut transport);
-        T::from_request(transport, &())
-            .await
-            .map(Self)
-            .map_err(axum_rejection)
+        axum_body(request, true).await.map(Self)
     }
+}
+
+async fn axum_body<T: axum::extract::FromRequest<()>>(
+    request: &mut Request,
+    with_path: bool,
+) -> Result<T, HttpError> {
+    let mut transport = request.to_http_request().await?.map(Body::from);
+    if with_path {
+        super::axum_path::install(transport.extensions_mut()).await?;
+    }
+    // 请求正文已按框架生效的限额完整读取。
+    axum::extract::DefaultBodyLimit::disable().apply(&mut transport);
+    T::from_request(transport, &())
+        .await
+        .map_err(axum_rejection)
 }
 
 impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Query<T> {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
-        AxumParts::<Self>::from_request_parts(parts)
+        <Self as axum::extract::FromRequestParts<()>>::from_request_parts(parts, &())
             .await
-            .map(|value| value.0)
+            .map_err(axum_rejection)
     }
 }
 
@@ -139,19 +149,23 @@ impl<T: DeserializeOwned + Send + 'static> FromRequestParts for Option<axum::ext
     }
 }
 
-impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Form<T> {
-    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
-        AxumBody::<Self>::from_request(request)
+impl FromRequestParts for axum::extract::RawPathParams {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        AxumParts::<Self>::from_request_parts(parts)
             .await
             .map(|value| value.0)
     }
 }
 
+impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Form<T> {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        axum_body(request, false).await
+    }
+}
+
 impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Json<T> {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
-        AxumBody::<Self>::from_request(request)
-            .await
-            .map(|value| value.0)
+        axum_body(request, false).await
     }
 }
 

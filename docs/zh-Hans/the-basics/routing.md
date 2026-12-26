@@ -421,6 +421,8 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 
 其他 Axum 抽取器可通过 `AxumParts<T>` 读取请求元数据，或通过 `AxumBody<T>` 读取正文。正文抽取使用现有的有界缓存。适配器保留 Axum 拒绝响应的原状态、响应头和正文。请求正文超限等抽取前的错误由应用异常渲染器处理。在应用 Cargo 依赖中加入框架使用的 Axum 版本。
 
+处理器也可以直接接收 `axum::extract::RawPathParams`，它按路由顺序提供从请求路径实际捕获并解码的值。自定义 Axum 抽取器和路由中间件可以通过 Axum 的路径抽取器读取同一组值。直接使用 `Path<T>` 或 `Option<Path<T>>` 时还会应用路径参数声明的默认值。
+
 ```rust
 use axum::extract::Extension;
 use openrust::{

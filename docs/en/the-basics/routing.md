@@ -421,6 +421,8 @@ Declare `axum::extract::Path<T>` directly in a handler to read matched path para
 
 Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T>` for the body. Body extractors use the existing bounded body cache. The adapters retain an Axum rejection’s status, headers, and body. The application’s exception renderer handles errors raised before extraction, such as the request-body size limit. Add the framework's Axum version to your application's Cargo dependencies.
 
+`axum::extract::RawPathParams` can also be a handler argument. It yields decoded values captured from the request path in route order. Custom Axum extractors, including those used by route middleware, can read the same captures through Axum’s path extractors. Direct `Path<T>` and `Option<Path<T>>` also apply defaults declared for path parameters.
+
 ```rust
 use axum::extract::Extension;
 use openrust::{

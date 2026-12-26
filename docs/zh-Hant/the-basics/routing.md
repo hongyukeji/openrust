@@ -421,6 +421,8 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 
 其他 Axum 擷取器可透過 `AxumParts<T>` 讀取請求中繼資料，或透過 `AxumBody<T>` 讀取本文。本文擷取使用現有的有界快取。轉接器保留 Axum 拒絕回應的原本狀態、標頭及本文。請求本文超限等擷取前的錯誤由應用程式的例外呈現器處理。在應用程式 Cargo 相依項目中加入框架使用的 Axum 版本。
 
+處理常式也可以直接接收 `axum::extract::RawPathParams`，它按路由順序提供從請求路徑實際擷取並解碼的值。自訂 Axum 擷取器和路由中介軟體可以透過 Axum 的路徑擷取器讀取同一組值。直接使用 `Path<T>` 或 `Option<Path<T>>` 時還會套用路徑參數宣告的預設值。
+
 ```rust
 use axum::extract::Extension;
 use openrust::{

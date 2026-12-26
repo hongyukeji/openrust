@@ -22,7 +22,10 @@ pub struct Params<T>(pub T);
 pub(crate) struct MatchedParameters(pub(crate) Arc<[(String, String)]>);
 
 #[derive(Clone)]
-pub(crate) struct MatchedPathParameters(pub(crate) Arc<[(String, String)]>);
+pub(crate) struct MatchedPathParameters {
+    pub(crate) with_defaults: Arc<[(String, String)]>,
+    pub(crate) raw: Option<Arc<[(String, String)]>>,
+}
 
 pub(crate) fn extract_path<T: DeserializeOwned>(parts: &Parts) -> Result<T, HttpError> {
     T::deserialize(Parameters(path_captures(parts)?)).map_err(path_error)
@@ -43,7 +46,7 @@ fn path_captures(parts: &Parts) -> Result<&[(String, String)], HttpError> {
     parts
         .extensions
         .get::<MatchedPathParameters>()
-        .map(|captures| captures.0.as_ref())
+        .map(|captures| captures.with_defaults.as_ref())
         .ok_or_else(|| parameter_error("只能在匹配路由后提取 Path"))
 }
 

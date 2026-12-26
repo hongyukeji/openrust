@@ -1365,9 +1365,10 @@ impl Router {
             .clone();
         request
             .extensions_mut()
-            .insert(super::params::MatchedPathParameters(
-                captures.path.unwrap_or_else(|| parameters.0.clone()),
-            ));
+            .insert(super::params::MatchedPathParameters {
+                with_defaults: captures.path.unwrap_or_else(|| parameters.0.clone()),
+                raw: captures.raw_path,
+            });
         if !parameters.0.is_empty() {
             let lookup = route.model_lookup(parameters.clone());
             request.extensions_mut().insert(lookup);

@@ -156,6 +156,13 @@ pub(super) struct RoutePattern {
     uri_without_binding_fields: Option<String>,
 }
 
+pub(super) struct PatternCaptures {
+    pub(super) values: Vec<(String, String)>,
+    pub(super) declared: usize,
+    // 仅在声明的路径参数使用了默认值时单独保存实际捕获。
+    pub(super) raw: Option<Arc<[(String, String)]>>,
+}
+
 impl RoutePattern {
     pub(super) fn compile(
         uri: &str,
@@ -495,7 +502,7 @@ impl RoutePattern {
         &self,
         path: &str,
         defaults: &HashMap<String, String>,
-    ) -> Vec<(String, String)> {
+    ) -> PatternCaptures {
         match &self.matcher {
             Matcher::Literal(_) => self.parameter_values(defaults, |_| None),
             Matcher::Linear(regex) => {
@@ -523,7 +530,7 @@ impl RoutePattern {
         &self,
         path: &RequestPath<'_>,
         defaults: &HashMap<String, String>,
-    ) -> Vec<(String, String)> {
+    ) -> PatternCaptures {
         if let Some(captures) = path.masked().and_then(|masked| match &self.matcher {
             Matcher::Linear(regex) => regex.captures(masked),
             Matcher::Pcre { .. } => self.constrained_captures(path, masked),
@@ -538,38 +545,34 @@ impl RoutePattern {
         self.parameters(path.decoded(), defaults)
     }
 
-    pub(super) fn path_captures<'a>(
-        &self,
-        values: &'a [(String, String)],
-    ) -> &'a [(String, String)] {
-        // `parameter_values` 在所有已声明的捕获之后追加其他默认值。
-        let length = values
-            .iter()
-            .rposition(|(key, _)| self.parameters.iter().any(|(name, _)| name == key))
-            .map_or(0, |index| index + 1);
-        &values[..length]
-    }
-
     fn parameter_values<'a>(
         &self,
         defaults: &HashMap<String, String>,
         mut capture: impl FnMut(&str) -> Option<&'a str>,
-    ) -> Vec<(String, String)> {
+    ) -> PatternCaptures {
         let mut remaining_defaults = defaults.clone();
-        let mut parameters: Vec<_> = self
-            .parameters
-            .iter()
-            .filter_map(|(name, _)| {
-                let default = remaining_defaults.remove(name);
-                let value = capture(name)
-                    .filter(|value| !value.is_empty())
-                    .map(str::to_owned)
-                    .or(default)?;
-                Some((name.clone(), value))
-            })
-            .collect();
-        parameters.extend(remaining_defaults);
-        parameters
+        let mut values = Vec::new();
+        let mut raw: Option<Vec<_>> = None;
+        for (name, _) in &*self.parameters {
+            let default = remaining_defaults.remove(name);
+            if let Some(value) = capture(name).filter(|value| !value.is_empty()) {
+                let value = (name.clone(), value.to_owned());
+                if let Some(raw) = &mut raw {
+                    raw.push(value.clone());
+                }
+                values.push(value);
+            } else if let Some(value) = default {
+                raw.get_or_insert_with(|| values.clone());
+                values.push((name.clone(), value));
+            }
+        }
+        let declared = values.len();
+        values.extend(remaining_defaults);
+        PatternCaptures {
+            values,
+            declared,
+            raw: raw.map(Arc::from),
+        }
     }
 }
 

@@ -4,6 +4,7 @@ use std::{future::Future, pin::Pin};
 
 mod api_result;
 mod around;
+mod axum_path;
 mod binary_file_response;
 mod body;
 pub mod client;
@@ -129,6 +130,9 @@ where
     T: axum::extract::FromRequestParts<()>,
 {
     Box::pin(async move {
+        axum_path::install(request.extensions_mut())
+            .await
+            .map_err(|error| Box::new(error.bare_response()))?;
         let value = T::from_request_parts(request.parts_mut(), &())
             .await
             .map_err(|error| {
