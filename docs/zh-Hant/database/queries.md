@@ -853,6 +853,8 @@ pub async fn receive_stock(connection: &Connection, code: &str, units: i64) -> D
 
 #### 衝突時賦值 {#upsert-conflict-assignments}
 
+使用 `Values` 資料列時，SQLite、PostgreSQL、MySQL 和 MariaDB 的衝突賦值支援更新 JSON 路徑。同一欄位的路徑按宣告順序寫入，例如先設定 `settings->flags`，再寫入 `settings->flags->enabled`。使用 `excluded(...)` 讀取待插入資料列的值。
+
 傳入借用的 `Record` 切片時，`upsert` 接受 `None` 以複製所有已提供的欄位，或接受 `Some(&[...])` 以複製指定欄位。也可以用 `upsert_with` 為這種資料列格式指定衝突賦值。`UpsertUpdate::FromInsert` 複製待插入資料列中的指定欄位，`UpsertUpdate::Value` 繫結固定值，`UpsertUpdate::Expression` 接收可信 SQL 和獨立繫結值。
 
 ```rust

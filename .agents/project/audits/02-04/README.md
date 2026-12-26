@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 类型化冲突更新的 JSON 路径与借用写入 {#ordered-upsert-json-writes}
+
+2026-12-26 从 `27bbcbfaf` 接续。固定 Laravel Rust 的 `Values` 冲突赋值按声明顺序组合同一列的 JSON 路径。本仓旧实现把 JSON 路径及限定的赋值目标当作普通标识符，SQLite 实际复现语句准备失败。类型化 `upsert` 复用有序 `update` 的赋值编译，JSON 表达式从数据库中现有的行读取原文档。旧 `Record` 和 SQL Server 的单独 `MERGE` 分支沿用原有赋值契约。[固定 Laravel Rust 编译器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/compile.rs#L1128-L1215)
+
+SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证先写父路径再写子路径、读取 `excluded`、限定列名、原文档保留及非冲突行按原输入插入。MySQL 同时启用和关闭新行别名。三库均用同一借用构建器完成列运算增减及更新。三个方言的查询模板消费者验证事务回滚后拒绝执行先前构造的删除 Future，数据与原事务可见性保持一致。
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和独立 MySQL、PostgreSQL 夹具执行 `database_query_writes` 的 `typed_upsert_applies_json_paths_in_declared_order`、`json_paths_initialize_null_documents_and_preserve_existing_values`、`mysql_upsert_applies_mixed_assignments_with_either_insert_reference`，并分别运行三库的 `database_query_template` 事务消费者。写入套件报告 31 项通过。框架和两类测试目标的严格 Clippy、全仓格式及三语正文检查通过。MariaDB 与 SQL Server 按对应实例矩阵复验。
+
 ## 类型化插入 ID 与聊天 HTTP 写入 {#typed-insert-id-chat-http}
 
 2026-12-26 从 `e5a24dc85` 接续。固定 Laravel Rust 的 `insert_get_id(Values, column)` 在 SQLite 和 PostgreSQL 从同一语句返回具名列，在 MySQL 家族使用该次执行的自动生成 ID。三库用不同于主键的整数列验证这一区别，覆盖普通连接、事务内读取和回滚后只保留外部记录。三语文档将 `Value::Unsigned` 返回行为明确归入旧 `insert_get_id_untyped` 入口。[固定 Laravel Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L825-L859)

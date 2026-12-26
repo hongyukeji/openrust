@@ -853,6 +853,8 @@ pub async fn receive_stock(connection: &Connection, code: &str, units: i64) -> D
 
 #### Assignments on Conflict {#upsert-conflict-assignments}
 
+With `Values` rows, conflict assignments can update JSON paths on SQLite, PostgreSQL, MySQL and MariaDB. Paths on the same column apply in declaration order. For example, set `settings->flags` before writing `settings->flags->enabled`. Use `excluded(...)` to read a value from the attempted insert.
+
 For a borrowed slice of `Record`, `upsert` accepts `None` to copy every supplied column or `Some(&[...])` to copy specific columns. `upsert_with` accepts assignments for this row format. `UpsertUpdate::FromInsert` copies the named insert column, `UpsertUpdate::Value` binds a fixed value, and `UpsertUpdate::Expression` accepts trusted SQL with separate bindings.
 
 ```rust

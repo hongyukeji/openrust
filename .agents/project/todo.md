@@ -1309,7 +1309,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：`update_or_insert` 已通过 SQLite 读写分离，以及三库空赋值、多行匹配、默认值和事务回滚回归。[查询账本](audits/02-04/README.md#update-or-insert-writer)
 - [x] LR-03：三库实测类型化插入 ID、具名列和事务回滚。Chat 应用 HTTP 内核通过两种写入及历史读取回归。[查询账本](audits/02-04/README.md#typed-insert-id-chat-http)
 - [x] LR-03：三库实测 `IntoRows` 插入、冲突忽略、列重排、限定列名及旧 `Record` 消费者。[查询账本](audits/02-04/README.md#custom-insert-rows)
-- [ ] LR-03：实测借用写入、列运算、JSON 路径顺序与事务回滚后延迟删除拒绝，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库验证借用写入、列运算、冲突更新的 JSON 路径顺序与事务回滚后拒绝延迟删除。[查询账本](audits/02-04/README.md#ordered-upsert-json-writes)
 - [ ] LR-03：实测 Eloquent 类型化聚合及模型去重计数、空集、作用域、MySQL 重名列，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测联合查询聚合跨分支别名、联结重名、排序与分页，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测类型化聚合、分页别名、事务与三库数值解码，见 [查询账本](audits/02-04/README.md)。

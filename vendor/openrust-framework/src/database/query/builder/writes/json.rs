@@ -98,6 +98,8 @@ fn json_assignment(
             connection, qualifier, column, target, changes, ordered, bindings,
         );
     }
+    let reference = target.map(|table| format!("{table}.{column}"));
+    let reference = reference.as_deref().unwrap_or(column);
     let array = changes[0].0.starts_with('[');
     if grammar.is_mysql() || ordered || array {
         let literal = if !grammar.is_mysql() {
@@ -113,7 +115,7 @@ fn json_assignment(
             (false, true) => "'[]'",
             (false, false) => "'{}'",
         };
-        let mut sql = format!("{column} = json_set(coalesce({column}, {empty})");
+        let mut sql = format!("{column} = json_set(coalesce({reference}, {empty})");
         for (path, value) in changes {
             bindings.push(mysql_path(&path)?.into());
             sql.push_str(", ?, ");
@@ -128,7 +130,7 @@ fn json_assignment(
         return Ok(sql);
     }
 
-    let sql = format!("{column} = json_patch(ifnull({column}, json('{{}}')), json(?))");
+    let sql = format!("{column} = json_patch(ifnull({reference}, json('{{}}')), json(?))");
     let mut patch = Json::Object(Map::new());
     for (path, value) in changes {
         let segments: Vec<_> = path.split("->").flat_map(|key| key.split('.')).collect();

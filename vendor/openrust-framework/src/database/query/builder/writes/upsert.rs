@@ -278,7 +278,16 @@ impl Builder<'_> {
             }
             sql.push_str(") do update set ");
         }
-        self.compile_upsert_assignments(&updates, &mut sql, &mut bindings)?;
+        if matches!(rows, UpsertRows::Values(_)) {
+            let connection = self.executor.compiler()?;
+            let table = grammar.table(super::table_reference(self.write_base_table()?))?;
+            let (assignments, parameters) =
+                super::json::compile_assignments(connection, None, updates, Some(&table), true)?;
+            sql.push_str(&assignments.join(", "));
+            bindings.extend(parameters);
+        } else {
+            self.compile_upsert_assignments(&updates, &mut sql, &mut bindings)?;
+        }
         self.affect(&sql, &bindings).await
     }
 

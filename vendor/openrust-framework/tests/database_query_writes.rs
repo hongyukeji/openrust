@@ -83,6 +83,78 @@ async fn json_paths_initialize_null_documents_and_preserve_existing_values() {
 }
 
 #[tokio::test]
+async fn typed_upsert_applies_json_paths_in_declared_order() {
+    let mut databases = vec![(json!({"driver":"sqlite","database":":memory:"}), "text")];
+    if let Some(url) = mysql_url() {
+        for alias in [false, true] {
+            databases.push((json!({"url":url,"use_upsert_alias":alias}), "json"));
+        }
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push((json!({"url":url}), "jsonb")),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    for (mut config, kind) in databases {
+        config["prefix"] = json!("verify_");
+        let db = connection(config);
+        db.unprepared(&format!(
+            "create table verify_upsert_paths (id integer primary key, stock integer not null, document {kind})"
+        ))
+        .await
+        .unwrap();
+        let table = || db.table("upsert_paths as item");
+        table()
+            .insert(values! { id: 1, stock: 3, document: Value::Json(json!({"stable":true})) })
+            .await
+            .unwrap();
+        for id in [1, 2] {
+            table()
+                .upsert(
+                    values! { id: id, stock: 4, document: Value::Json(json!({"incoming":true})) },
+                    ["id"],
+                    values! {
+                        "item.document->flags": Value::Json(json!({"enabled":true})),
+                        "item.stock": col("item.stock") + excluded("stock"),
+                        "item.document->flags->score": excluded("stock"),
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        for (id, stock, expected) in [
+            (
+                1,
+                7,
+                json!({"stable":true,"flags":{"enabled":true,"score":4}}),
+            ),
+            (2, 4, json!({"incoming":true})),
+        ] {
+            let select = || table().filter(col("item.id").eq(id));
+            assert_eq!(select().value::<i64>("stock").await.unwrap(), Some(stock));
+            let value = match select().value_untyped("document").await.unwrap() {
+                Value::Json(value) => value,
+                Value::Text(value) => serde_json::from_str(&value).unwrap(),
+                other => panic!("document 返回意外值 {other:?}"),
+            };
+            assert_eq!(value, expected);
+        }
+        let row = table().filter(col("item.id").eq(2));
+        assert_eq!(row.increment("stock", col("item.stock")).await.unwrap(), 1);
+        assert_eq!(row.decrement("stock", 3_i64).await.unwrap(), 1);
+        assert_eq!(
+            row.update(values! { "item.stock": col("item.stock") + 2_i64 })
+                .await
+                .unwrap(),
+            1,
+        );
+        assert_eq!(row.value::<i64>("stock").await.unwrap(), Some(7));
+        db.unprepared("drop table verify_upsert_paths")
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn truncate_rejects_queries_that_choose_rows_without_changing_data() {
     let mut databases = vec![connection(json!({"driver":"sqlite","database":":memory:"}))];
     if let Some(url) = mysql_url() {
