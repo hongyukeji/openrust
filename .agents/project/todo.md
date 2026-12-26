@@ -1504,7 +1504,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：核对 Resend 附件 path 与 content 互斥、切换 SMTP 后的完整 MIME、重试 Message-ID、显式 ID 和自定义传输。
 - [ ] LR-04：迁移附件 HTTP 夹具，验证 HTTPS、凭据、重定向、上传、相对路径、混合来源及 25 MiB 边界；核对 Resend 远端下载。
 - [ ] LR-04：验证邮件与通知邮件真实入队、密文篡改、密钥轮换、事务回滚、模板变化、附件读取和重试 ID。
-- [ ] LR-04：验收 SentMessage 与 DeliveredMessage 的返回契约、邮件头、无 ID 回执及 Telescope 观测。
+- [x] LR-04：核对 SentMessage 与 DeliveredMessage 的返回契约、邮件头、无 ID 回执及 Telescope 观测。 [投递回执回归](audits/06-06/README.md#lr-04-投递回执迁移)
 - [ ] LR-04：验证 Email 国际化地址匹配、Worker 重试幂等键稳定、独立投递 ID 隔离及供应商回执读取。
 - [ ] LR-04：验收标签、传输选项排队回放、Resend 模板冲突和故障切换、SES 标签、Message::view 请求隔离、纯文本生成、显式覆盖、Email 传输迁移及附件。
 - [ ] LR-04：后台邮件验收覆盖模板失败、无收件人、事务回滚、替身、异步附件错误及关停等待。

@@ -21,6 +21,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
         Ok(())
     })?;
     openrust::support::facades::Route::get("/mail", mail_handler)?;
+    openrust::support::facades::Route::get("/mail-receipts", mail_receipts_handler)?;
     openrust::support::facades::Route::get("/native", native_handler)?;
     openrust::support::facades::Route::get("/async", async_handler)?;
     #[cfg(feature = "redis")]
@@ -1113,6 +1114,76 @@ fn mail_handler(
         Ok(openrust::http::Response::from("sent"))
     })
 }
+
+fn mail_receipts_handler(
+    _: &mut openrust::http::Request,
+) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
+    Box::pin(async {
+        use openrust::{mail, support::facades::Mail};
+
+        let message = |subject| {
+            mail::Message::new()
+                .to("receipt@example.org")
+                .subject(subject)
+                .header("X-Receipt-Probe", "present")
+                .text("Receipt body")
+        };
+        let receipt: mail::SentMessage = mail::send(message("Native receipt")).await.unwrap();
+        assert_eq!(receipt.id(), None);
+        let delivered: mail::DeliveredMessage = Mail::send(&message("Facade receipt"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(delivered.id(), None);
+        assert_eq!(delivered.receipt, receipt);
+        assert!(!delivered.message.id().is_empty());
+        assert!(delivered.message.headers().iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("X-Receipt-Probe") && value == "present"
+        }));
+        Ok(openrust::http::Response::from("sent"))
+    })
+}
+
+#[tokio::test]
+async fn native_mail_records_empty_address_lists_and_no_id_receipts() {
+    let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/api/mail-receipts").await.unwrap().assert_ok();
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    let mut entries = repository
+        .get(Some(EntryType::Mail), EntryQueryOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(entries.len(), 2);
+    entries.sort_by(|left, right| {
+        left.content["subject"]
+            .as_str()
+            .cmp(&right.content["subject"].as_str())
+    });
+    for (entry, subject) in entries.iter().zip(["Facade receipt", "Native receipt"]) {
+        assert_eq!(entry.content["subject"], subject);
+        assert_eq!(
+            entry.content["from"],
+            json!({"sender@example.org":"Sender"})
+        );
+        assert_eq!(entry.content["to"], json!({"receipt@example.org":""}));
+        for field in ["replyTo", "cc", "bcc"] {
+            assert_eq!(entry.content[field], json!([]), "{subject}: {field}");
+        }
+        let raw = entry.content["raw"].as_str().unwrap();
+        assert!(
+            raw.lines()
+                .any(|line| line.eq_ignore_ascii_case("X-Receipt-Probe: present"))
+        );
+        assert!(
+            raw.lines()
+                .any(|line| line.to_ascii_lowercase().starts_with("message-id:"))
+        );
+    }
+}
+
 #[tokio::test]
 async fn native_mail_preserves_queued_identity_and_sandboxes_preview_and_download() {
     let mut app = application();

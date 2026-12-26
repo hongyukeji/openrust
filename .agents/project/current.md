@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 邮件诊断将无地址的字段写为空数组。三库验证按值接口与借用式门面的无 ID 回执、应用邮件头及诊断 MIME。 [邮件诊断回归](audits/telescope/README.md#mail-addresses-and-receipts)
+
 2026-12-27 Telescope 的 `TELESCOPE_RESPONSE_SIZE_LIMIT` 支持有限非负小数。三库回归覆盖实际启动、HTTP 完整正文与诊断仓储的字符边界。 [响应上限回归](audits/telescope/README.md#request-response-limit-environment)
 
 2026-12-27 Pulse 按固定 Livewire 语义归因数字和布尔页面路径，跳过结构路径。三库通过真实 HTTP、用户计数及慢请求仓储回归。[Livewire 路径类型回归](audits/pulse/README.md#livewire-memo-path-values)

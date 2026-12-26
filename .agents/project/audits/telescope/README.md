@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 邮件观察器的空地址和无 ID 回执 {#mail-addresses-and-receipts}
+
+2026-12-27 从 `cd5848d26` 接续。固定 Telescope 把邮件地址列表映射为电子邮件地址到名称的关联数组。Symfony 提供空地址列表时，诊断 JSON 为 `[]`。OpenRust 的 HTTP 邮件消费者复现 `replyTo` 被写成 `{}`。观察器现在对所有空地址字段输出 `[]`，有地址时保留电子邮件地址到名称的映射。 [固定 MailWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/MailWatcher.php#L27-L45) · [固定 Symfony 地址列表](https://github.com/symfony/mime/blob/v7.4.0/Email.php#L121-L218)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-telescope --test provider`，SQLite 通过 42 项。`native_mail_records_empty_address_lists_and_no_id_receipts` 在独立 MySQL 8.4.13 和 PostgreSQL 18.7 也通过。HTTP 消费者分别调用按值模块接口和借用式门面，核对 `SentMessage` 与 `DeliveredMessage` 的无 ID 回执、独立投递 ID、应用邮件头和仓储中的完整 MIME。诊断保留实际发件人和收件人，空 Reply-To、抄送和密送各为 `[]`。既有即时和排队邮件的预览、下载与标签回归随套件通过。Telescope 库及 Provider 测试目标严格 Clippy、修改文件的格式和三语正文检查通过。
+
 ## 入站响应上限的环境配置 {#request-response-limit-environment}
 
 2026-12-27 从 `a15251284` 接续。固定 Telescope 配置将 `TELESCOPE_RESPONSE_SIZE_LIMIT` 传给入站 RequestWatcher，缓冲响应仍按每千字符整除后与上限比较。OpenRust 已支持程序化配置小数，但从环境传入 `1.5` 会在应用创建时触发 `ConfigurationFailed`。配置加载现接受有限非负数，保留默认值 `64`、整数类型及无效值的诊断。环境变量只设置入站观察器，出站 ClientRequestWatcher 继续使用自己的配置。 [固定 Telescope 配置](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/config/telescope.php#L183-L188) · [固定 RequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/RequestWatcher.php#L205-L215)

@@ -124,7 +124,9 @@ Windows x64、Rust 1.99.0、SQLite，使用隔离回环 HTTP、实际附件 MIME
 
 ## LR-04 投递回执迁移
 
-固定框架 7837d40d8 的 notifications/src/mail/email.rs 以 SentMessage::new(id) 和 default() 表达供应商回执。原含 message 的返回类型迁至 DeliveredMessage，供借用式门面、通知、替身和事件使用；按值发送和 Transport 返回独立回执。待验证实际 API 和 SES 回执头、Telescope 及无 ID 发送。
+固定 Laravel Rust 使用 `SentMessage::new(id)` 和 `SentMessage::default()` 表达供应商回执。原含 `message` 的返回类型迁至 `DeliveredMessage`，供借用式门面、通知、替身和事件使用。按值发送和 `Transport` 返回独立回执。 [固定 Laravel Rust](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L302-L322)
+
+2026-12-27 HTTP 消费者和三库诊断仓储通过两种返回契约、无 ID 回执及应用邮件头。SES 和供应商 API 的回执头复用本页的回环协议记录。 [Telescope 回执回归](../telescope/README.md#mail-addresses-and-receipts) · [供应商协议](#sendmail组合传输与供应商-api) · [SES v2、Mailgun 和 Cloudflare](#ses-v2mailgun-和-cloudflare)
 
 ## LR-04 邮件构造与传输对象
 

@@ -36,15 +36,20 @@ impl NativeWatcher {
                 let message = &event.sent.message;
                 let envelope = message.envelope();
                 let addresses = |values: &[openrust::mail::mailables::Address]| {
-                    values
-                        .iter()
-                        .map(|address| {
-                            (
-                                address.address.clone(),
-                                json!(address.name.as_deref().unwrap_or("")),
-                            )
-                        })
-                        .collect::<Map<String, Value>>()
+                    if values.is_empty() {
+                        return json!([]);
+                    }
+                    Value::Object(
+                        values
+                            .iter()
+                            .map(|address| {
+                                (
+                                    address.address.clone(),
+                                    json!(address.name.as_deref().unwrap_or("")),
+                                )
+                            })
+                            .collect(),
+                    )
                 };
                 let tags = envelope
                     .to
@@ -52,15 +57,23 @@ impl NativeWatcher {
                     .chain(&envelope.cc)
                     .chain(&envelope.bcc)
                     .map(|address| address.address.clone());
-                telescope.record_mail(IncomingEntry::make(json!({
-                    "mailable":event.mailable,"queued":event.queued,
-                    "from":envelope.from.as_ref().map(|value|addresses(std::slice::from_ref(value))),
-                    "replyTo":addresses(&envelope.reply_to),"to":addresses(&envelope.to),
-                    "cc":addresses(&envelope.cc),"bcc":addresses(&envelope.bcc),
-                    "subject":envelope.subject,
-                    "html":message.get_html_body().or_else(||message.get_text_body()),
-                    "raw":String::from_utf8_lossy(&message.formatted())
-                }).as_object().unwrap().clone())?.tags(tags));
+                telescope.record_mail(
+                    IncomingEntry::make(
+                        json!({
+                            "mailable":event.mailable,"queued":event.queued,
+                            "from":addresses(envelope.from.as_slice()),
+                            "replyTo":addresses(&envelope.reply_to),"to":addresses(&envelope.to),
+                            "cc":addresses(&envelope.cc),"bcc":addresses(&envelope.bcc),
+                            "subject":envelope.subject,
+                            "html":message.get_html_body().or_else(||message.get_text_body()),
+                            "raw":String::from_utf8_lossy(&message.formatted())
+                        })
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                    )?
+                    .tags(tags),
+                );
             }
         } else if let Some(event) =
             event.downcast_ref::<openrust::notifications::NotificationEvent>()
