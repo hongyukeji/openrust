@@ -1018,6 +1018,8 @@ SQL Server 执行原生 `TRUNCATE TABLE`，重置标识列起始值。若目标�
 
 用 `skip_locked()` 跳过已锁定的行，或用 `no_wait()` 在锁冲突时立即报错。两者默认使用更新锁。需要共享锁时先调用 `shared_lock()`。SQLite 省略行锁。自定义锁子句不能追加等待策略，联合查询结果不能加行锁。
 
+MySQL 和 PostgreSQL 的类型化聚合会对读取的行应用锁。行数限制或 `skip_locked()` 决定哪些行参与聚合。
+
 ### 原生锁定子句 {#native-locking-clauses}
 
 可向 `lock` 传入应用定义的 SQL 子句。MySQL 和 PostgreSQL 可用 `FOR UPDATE SKIP LOCKED`，SQL Server 可用 `WITH (UPDLOCK, ROWLOCK, READPAST)`。SQL Server 同时使用 `force_index` 时，自定义锁必须写成 `WITH (...)` 列表。请勿将请求输入拼入子句。

@@ -3083,6 +3083,7 @@ impl<'connection> Builder<'connection> {
         if !self.unions.is_empty() {
             return Err(DatabaseError::InvalidQuery("联合聚合查询不支持行锁"));
         }
+        self.validate_query_lock()?;
         let grammar = self.grammar()?;
         Ok(grammar.is_postgres() || grammar.is_mysql())
     }
@@ -3173,16 +3174,7 @@ impl<'connection> Builder<'connection> {
         aggregate: Option<(&str, &[Column])>,
         database: Option<&str>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
-        if let Some((lock, wait)) = &self.lock {
-            if !self.unions.is_empty()
-                || matches!(&self.source, SourceKind::Query(Subselect::Query(inner), _) if !inner.unions.is_empty())
-            {
-                return Err(DatabaseError::InvalidQuery("联合查询不能锁定行"));
-            }
-            if matches!(lock, QueryLock::Raw(_)) && *wait != super::LockWait::Block {
-                return Err(DatabaseError::InvalidQuery("自定义锁语句不能追加等待策略"));
-            }
-        }
+        self.validate_query_lock()?;
         if let Some(group) = &self.group_limit {
             let (sql, bindings) = self.compile_group_limit(group, database)?;
             return match aggregate {
@@ -3197,6 +3189,20 @@ impl<'connection> Builder<'connection> {
             return self.wrap_aggregate(function, column, &sql, bindings);
         }
         self.compile_components(aggregate, database, None)
+    }
+
+    fn validate_query_lock(&self) -> DatabaseResult<()> {
+        if let Some((lock, wait)) = &self.lock {
+            if !self.unions.is_empty()
+                || matches!(&self.source, SourceKind::Query(Subselect::Query(inner), _) if !inner.unions.is_empty())
+            {
+                return Err(DatabaseError::InvalidQuery("联合查询不能锁定行"));
+            }
+            if matches!(lock, QueryLock::Raw(_)) && *wait != super::LockWait::Block {
+                return Err(DatabaseError::InvalidQuery("自定义锁语句不能追加等待策略"));
+            }
+        }
+        Ok(())
     }
 
     fn wrap_aggregate(

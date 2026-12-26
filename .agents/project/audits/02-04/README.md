@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 类型化聚合的行锁 {#typed-aggregate-row-locks}
+
+2026-12-26 从 `2cb5aa131` 接续。固定 Laravel Rust 在支持行锁的数据库中对内层行集加锁，再做外层聚合。本仓类型化聚合以前仅切换到写库且丢弃锁，SQLite 复现带锁联合查询误返回普通聚合值。本批保留内层锁与分页，复用查询的锁参数校验。简单加锁聚合取实际聚合列，保留已有投影与实表读值之间的边界。[固定 Laravel Rust 聚合与行锁](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1125-L1188)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 和独立容器，SQLite、MySQL 8.4.13、PostgreSQL 18.7 通过 `locked_aggregates_preserve_the_lock_and_their_source_rows` 与 `native_query_locks_skip_and_revisit_rows`。MySQL 和 PostgreSQL 双事务实测分页加锁选中的行，`SKIP LOCKED` 排除该行，`NOWAIT` 返回原生锁冲突，未锁定行可读。三库验证联合结果拒绝加锁。`database_query` 与 `database_query_writes` 默认套件报告 52、31 项通过。相关目标严格 Clippy、全仓格式及三语正文检查通过。MariaDB 与 SQL Server 既有分支的实际实例覆盖按各自矩阵处理。
+
 ## 联合查询的聚合与分页计数 {#union-count-projection}
 
 2026-12-26 从 `64321f493` 接续。固定 Laravel Rust 的聚合流程按位置把后续联合分支的列映射到首分支输出，并统一去除派生表的重名列。本仓 `sum` 已使用该流程，`count()` 曾直接编译源查询。SQLite 复现分页排序按后续分支列名生成 SQL 而准备失败。现由两种入口共用列解析，事务查询的通配展开使用当前事务，无法从具名来源展开的原始投影保持原样。[固定 Laravel Rust 联合列解析](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1192-L1229)

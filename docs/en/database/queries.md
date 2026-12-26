@@ -1018,6 +1018,8 @@ On PostgreSQL and MySQL, `count`, `max`, and other aggregates on a locked query 
 
 Use `skip_locked()` to skip locked rows or `no_wait()` to fail immediately on a lock conflict. Both request an update lock by default. Call `shared_lock()` first to keep a shared lock. SQLite omits row locks. Do not apply these policies to custom lock clauses or lock a union result.
 
+On MySQL and PostgreSQL, typed aggregates apply the lock to the rows they read. A limit or `skip_locked()` determines which rows contribute to the result.
+
 ### Native locking clauses {#native-locking-clauses}
 
 Pass an application-defined SQL clause to `lock` for options such as `FOR UPDATE SKIP LOCKED` on MySQL and PostgreSQL or `WITH (UPDLOCK, ROWLOCK, READPAST)` on SQL Server. On SQL Server, a custom lock combined with `force_index` must use a `WITH (...)` list. Never put request input into the clause.

@@ -1018,6 +1018,8 @@ SQL Server 執行原生 `TRUNCATE TABLE`，重設識別欄位的起始值。若�
 
 用 `skip_locked()` 跳過已鎖定的資料列，或用 `no_wait()` 在鎖定衝突時立即回報錯誤。兩者預設使用更新鎖。需要共用鎖時先呼叫 `shared_lock()`。SQLite 省略資料列鎖。自訂鎖定子句不能附加等待策略，聯合查詢結果不能加上資料列鎖。
 
+MySQL 和 PostgreSQL 的型別化彙總會鎖定讀取的資料列。筆數限制或 `skip_locked()` 決定哪些資料列參與彙總。
+
 ### 原生鎖定子句 {#native-locking-clauses}
 
 可將應用程式定義的 SQL 子句傳給 `lock`。MySQL 與 PostgreSQL 可用 `FOR UPDATE SKIP LOCKED`，SQL Server 可用 `WITH (UPDLOCK, ROWLOCK, READPAST)`。SQL Server 同時使用 `force_index` 時，自訂鎖必須寫成 `WITH (...)` 清單。請勿將請求輸入拼入子句。

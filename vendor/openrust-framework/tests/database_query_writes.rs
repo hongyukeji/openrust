@@ -1088,6 +1088,54 @@ async fn locked_aggregates_preserve_the_lock_and_their_source_rows() {
         holder.roll_back(None).await.unwrap();
 
         let mut holder = db.begin_transaction().await.unwrap();
+        assert_eq!(
+            holder
+                .table("aggregate_lock_rows")
+                .order_by_column("id", "desc")
+                .limit(1)
+                .lock_for_update()
+                .sum::<i64>("amount")
+                .await
+                .unwrap(),
+            Some(30),
+        );
+        if driver != "sqlite" {
+            let mut reader = db.begin_transaction().await.unwrap();
+            let skipped = reader
+                .table("aggregate_lock_rows")
+                .r#where("id", "=", 3)
+                .skip_locked()
+                .max::<i64>("amount")
+                .await
+                .unwrap();
+            assert_eq!(skipped, None);
+            assert_eq!(
+                reader
+                    .table("aggregate_lock_rows")
+                    .r#where("id", "=", 1)
+                    .no_wait()
+                    .max::<i64>("amount")
+                    .await
+                    .unwrap(),
+                Some(10),
+            );
+            let error = reader
+                .table("aggregate_lock_rows")
+                .r#where("id", "=", 3)
+                .no_wait()
+                .max::<i64>("amount")
+                .await
+                .unwrap_err();
+            if driver == "pgsql" {
+                assert_postgres_error_code(&error, "55P03");
+            } else {
+                assert_eq!(error.as_server_error().unwrap().mysql_errno, Some(3572));
+            }
+            reader.roll_back(None).await.unwrap();
+        }
+        holder.roll_back(None).await.unwrap();
+
+        let mut holder = db.begin_transaction().await.unwrap();
         let max = holder
             .table("aggregate_lock_rows")
             .r#where("id", "=", 1)
@@ -1097,6 +1145,15 @@ async fn locked_aggregates_preserve_the_lock_and_their_source_rows() {
             .await
             .unwrap();
         assert_eq!(max, 10.into());
+        let max = holder
+            .table("aggregate_lock_rows")
+            .r#where("id", "=", 1)
+            .select_raw("? as amount", vec![99.into()])
+            .lock_for_update()
+            .max::<i64>("aggregate_lock_rows.amount")
+            .await
+            .unwrap();
+        assert_eq!(max, Some(10));
         if driver != "sqlite" {
             let mut reader = db.begin_transaction().await.unwrap();
             assert_aggregate_lock_conflict(&mut reader, driver, 1).await;
@@ -1175,6 +1232,23 @@ async fn locked_aggregates_preserve_the_lock_and_their_source_rows() {
             union.count().await,
             Err(DatabaseError::InvalidQuery("联合聚合查询不支持行锁"))
         ));
+        assert!(matches!(
+            union.sum::<i64>("amount").await.unwrap_err().original(),
+            DatabaseError::InvalidQuery("联合聚合查询不支持行锁")
+        ));
+        let rows = || db.table("aggregate_lock_rows").select(["amount"]);
+        let compound = Db::union_all([rows(), rows()]).unwrap().skip_locked();
+        assert!(matches!(
+            compound.count().await.unwrap_err().original(),
+            DatabaseError::InvalidQuery("联合查询不能锁定行")
+        ));
+        assert!(matches!(
+            compound.sum::<i64>("amount").await.unwrap_err().original(),
+            DatabaseError::InvalidQuery("联合查询不能锁定行")
+        ));
+        db.unprepared("drop table aggregate_lock_rows")
+            .await
+            .unwrap();
     }
 }
 

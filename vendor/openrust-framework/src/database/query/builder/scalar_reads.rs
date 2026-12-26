@@ -85,7 +85,8 @@ impl<'connection> Builder<'connection> {
         mut column: Column,
     ) -> DatabaseResult<Query<'static>> {
         let grouped = !query.groups.is_empty();
-        query.use_write |= query.lock.take().is_some();
+        let locked = query.has_aggregate_lock()?;
+        query.use_write |= query.lock.is_some();
         let paged = query.limit.is_some()
             || query.offset.is_some()
             || query.union_limit.is_some()
@@ -96,7 +97,13 @@ impl<'connection> Builder<'connection> {
         }
         query.resolve_aggregate_union(Some(&mut column), tx).await?;
         let distinct = !matches!(query.distinct, Distinct::None);
-        if paged || distinct || grouped || !query.havings.is_empty() || !query.unions.is_empty() {
+        let derived =
+            paged || distinct || grouped || !query.havings.is_empty() || !query.unions.is_empty();
+        if locked && !derived {
+            query.columns.clear();
+            query.clear_binding_changes(0);
+        }
+        if derived || locked {
             // 先保留分组、去重和分页得到的行集，再在外层聚合。
             if query.columns.is_empty() && (!distinct || grouped) && query.unions.is_empty() {
                 if grouped && matches!(query.distinct, Distinct::All) {
