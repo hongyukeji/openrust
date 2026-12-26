@@ -1,5 +1,15 @@
 # Telescope 诊断扩展
 
+## 空参数的正文回退与重试 {#client-request-original-parameters}
+
+2026-12-26 从 `02bcaa58d` 接续。固定 Laravel 请求使用非空的原始参数，原始参数为空时按当前请求的媒体类型解码缓冲正文。固定 Telescope 的 `ClientRequestWatcher` 对非 multipart 请求调用 `Request::data()`。OpenRust 之前把空 JSON 对象和空表单当作可用的原始数据，并在每次重试中重新提取结构化 JSON。现于执行入口捕获一次原始参数，发送事件和响应事件在参数为空时按请求中间件交给传输层的 JSON 或表单解码。连接失败仍沿用实际请求的缓冲正文。真实录制器仍可读取线上请求。 [固定 Request](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Client/Request.php) · [固定 PendingRequest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Client/PendingRequest.php) · [固定 ClientRequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/ClientRequestWatcher.php)
+
+Windows x64、Rust 1.99.0 的回环 HTTP 服务核对真实线上媒体类型和正文，Telescope Provider 用例读取实际入库的出站条目。修复前复现空 JSON、空表单和表单切换 JSON 时无诊断数据，以及重试误用替换后的参数。用例同时验证嵌套顺序数字键、字段遮盖、整段载荷遮盖、纯文本和非空原始载荷，重试服务端实际返回 422 和 200。
+
+构建守卫 `artisan-db-sqlsrv` 在隔离源码运行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test provider`，SQLite 39 项通过。隔离 MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `client_rewrites_fall_back_to_buffered_input_and_retries_keep_original_parameters`。同一功能组合的 `--test http_client` 通过 43 项，标记忽略的全局追踪夹具由父测试实际启动。Windows 首次全套遇到文件上传夹具偶发连接重置。夹具现在先读取并断言线上 PDF 正文及媒体类型，再发出 307，继续检查跳转目标未收到请求。框架和 Telescope 库与两套测试目标的严格 Clippy 及三语内容检查通过。
+
+原生 Windows 的 `cargo fmt --all --check` 遇到命令行长度限制。守卫内从锁定的 Cargo metadata 读取工作区目标，按 edition 分组分批执行 `rustfmt +1.99.0 --check`，878 个目标全部通过。全仓严格 Clippy 和发布候选按当前顺序集中验收。
+
 ## 路由关联绑定与身份查询来源 {#relationship-binding-and-identity-callers}
 
 2026-12-26 从 `5de55ea30` 接续。固定 Laravel Rust 的路由支持作用域绑定，固定 Telescope 从查询调用链选择来源。OpenRust 的 `HasMany::resolve_route_binding` 和 `HasOne`、`MorphOne`、`HasOneThrough` 的身份判断此前经过未捕获调用位置的异步入口，仓储中的关系查询来源为空。现复用查询位置栈捕获这些公开调用，保留已有关系筛选、绑定和无 SQL 快路径。[固定路由](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/routing.md) · [固定 QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php)

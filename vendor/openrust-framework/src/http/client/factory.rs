@@ -76,6 +76,17 @@ pub enum RecordedRequestDataSource {
     MultipartDescriptors(Arc<[serde_json::Value]>),
 }
 
+pub(super) fn has_diagnostic_data(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+
+    match value {
+        Value::Null => false,
+        Value::Array(values) => !values.is_empty(),
+        Value::Object(fields) => !fields.is_empty(),
+        _ => true,
+    }
+}
+
 #[derive(Clone)]
 pub enum RecordedMultipartField {
     Value(serde_json::Value),
@@ -120,23 +131,21 @@ impl RecordedRequest {
             .next()
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.contains("json"));
-        let data = match &self.diagnostic_source {
+        let original = match &self.diagnostic_source {
             Some(RecordedRequestDataSource::Query(query)) => {
                 crate::http::request::query::parse(query).ok()
             }
-            Some(RecordedRequestDataSource::Form(fields)) => fields
-                .as_deref()
-                .cloned()
-                .or_else(|| self.decode_body_fields(true, false)),
+            Some(RecordedRequestDataSource::Form(fields)) => fields.as_deref().cloned(),
             Some(RecordedRequestDataSource::Json) => self.decode_body_fields(false, true),
             Some(RecordedRequestDataSource::Payload(payload)) => Some(payload.as_ref().clone()),
             Some(RecordedRequestDataSource::MultipartDescriptors(parts)) => {
                 Some(serde_json::Value::Array(parts.to_vec()))
             }
-            Some(RecordedRequestDataSource::Multipart(_)) | None => {
-                self.decode_body_fields(is_form, is_json)
-            }
+            Some(RecordedRequestDataSource::Multipart(_)) | None => None,
         };
+        let data = original
+            .filter(has_diagnostic_data)
+            .or_else(|| self.decode_body_fields(is_form, is_json));
         match data {
             Some(serde_json::Value::Object(fields)) if fields.is_empty() => serde_json::json!([]),
             Some(data) if !data.is_null() => data,

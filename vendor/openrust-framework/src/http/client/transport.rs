@@ -62,6 +62,7 @@ use super::{
     Result,
     digest::DigestCredentials,
     events::{ConnectionFailed, ConnectionFailure, RequestSending, ResponseReceived},
+    factory::has_diagnostic_data,
     pending_request::RequestMiddleware,
 };
 
@@ -160,14 +161,12 @@ impl Transport<'_> {
     pub(super) async fn send(
         &self,
         mut request: Request,
+        event_source: &Option<RecordedRequestDataSource>,
         send_count: &mut u64,
         faked: &mut bool,
     ) -> Result<Response> {
         let has_events = self.factory.events.is_some();
         let observe_payload = has_events && !self.redact_payload;
-        let event_source = observe_payload
-            .then(|| self.event_source(&request))
-            .flatten();
         let started_at = Instant::now();
         let stream_idle = self
             .stream
@@ -187,7 +186,7 @@ impl Transport<'_> {
                 Box::pin(async {
                     sending = has_events.then(|| {
                         let mut snapshot = self.snapshot(&request);
-                        snapshot.diagnostic_source.clone_from(&event_source);
+                        snapshot.diagnostic_source.clone_from(event_source);
                         if observe_payload && let Some(multipart) = &self.multipart {
                             multipart.record_event(&mut snapshot);
                         }
@@ -421,11 +420,15 @@ impl Transport<'_> {
         }
     }
 
-    fn event_source(&self, request: &Request) -> Option<RecordedRequestDataSource> {
+    pub(super) fn event_source(&self, request: &Request) -> Option<RecordedRequestDataSource> {
         use RecordedRequestDataSource::{Form, Json, Payload, Query};
 
-        // 原始构建参数随请求发送与响应事件保留，重定向只替换方法和地址等线上字段。
-        match &self.diagnostic_source {
+        if self.factory.events.is_none() || self.redact_payload {
+            return None;
+        }
+
+        // 空参数使用当前请求的缓冲正文，非空参数在重定向及重试时沿用。
+        let source = match &self.diagnostic_source {
             Some(Form(Some(fields))) => Some(Payload(Arc::clone(fields))),
             Some(Json) => {
                 let body = request.body()?.as_bytes()?;
@@ -446,7 +449,13 @@ impl Transport<'_> {
                 }
             }
             _ => None,
-        }
+        };
+        source.filter(|source| match source {
+            Payload(value) => has_diagnostic_data(value),
+            Query(query) => crate::http::request::query::parse(query)
+                .is_ok_and(|value| has_diagnostic_data(&value)),
+            _ => true,
+        })
     }
 
     fn observed_response(&self, response: &Response, request: &RecordedRequest) -> Response {

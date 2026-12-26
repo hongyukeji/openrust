@@ -1011,7 +1011,9 @@ async fn native_upload_fakes_read_relative_files_and_provider_redirects_stop_at_
         Router::new()
             .route(
                 "/upload",
-                any(|| async {
+                any(|headers: HeaderMap, body: axum::body::Bytes| async move {
+                    assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
+                    assert_eq!(body.as_ref(), b"%PDF\0\xff");
                     (
                         StatusCode::TEMPORARY_REDIRECT,
                         [(header::LOCATION, "/sink")],

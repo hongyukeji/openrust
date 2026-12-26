@@ -383,7 +383,7 @@ Telescope 改用 `RecordedRequest::diagnostic_data()`，失败事件复用同一
 
 固定 [Laravel PendingRequest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Client/PendingRequest.php) 在每一跳执行首个 `beforeSending` 回调保存请求。成功响应复用最后一跳的回调前请求和原始 GET／JSON／表单参数。连接失败通过 `marshalTransportException` 根据异常的线上请求重新构造 `Request`，未传递原始参数。PHP 8.5.12 和 Guzzle 7.10.0 MockHandler 实测 9 组，覆盖 GET／JSON／表单／原始正文 302、表单 307、发送回调改写以及 GET／表单／multipart 失败。记录位于 `target/tmp/observability-parity/redirect-upstream.log`。
 
-Rust 将原始参数传给 `RequestSending` 与 `ResponseReceived`，连接失败仅按线上媒体类型解析可用缓冲正文。真实请求记录器仍使用实际发送的快照，原生 URL 编码器及其布尔值拼写沿用现有接口，所以失败表单记录实际线上值。额外 PHP 探针确认重定向超限派发六次发送事件，响应与失败事件均为空。发现 302 的 OPTIONS 行为差异，修复见下节。流式附件的 multipart 重定向、退避重试改写和初始参数为空时的正文回退仍需核对。
+Rust 将原始参数传给 `RequestSending` 与 `ResponseReceived`，连接失败仅按线上媒体类型解析可用缓冲正文。真实请求记录器仍使用实际发送的快照，原生 URL 编码器及其布尔值拼写沿用现有接口，所以失败表单记录实际线上值。额外 PHP 探针确认重定向超限派发六次发送事件，响应与失败事件均为空。发现 302 的 OPTIONS 行为差异，修复见下节。后续已实测正文改写后的空参数回退及重试中的原始参数。[空参数与重试](telescope/README.md#client-request-original-parameters)
 
 隔离快照沿用 `8041ae15a` 加前批和本批文件。真实回环 HTTP 核对跨源目标、GET 初始查询、表单 302／307、原始正文 302、回调前后头部与重定向超限。Telescope 仓储用例在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 分别实际通过。Telescope 全包 32 项、框架 HTTP 客户端 21 项、独立 Redis 8.10.3 用例、快照全仓格式、框架库及 Telescope 全目标严格 Clippy、三语文档构建和 12 组浏览器检查通过。
 

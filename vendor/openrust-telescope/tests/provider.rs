@@ -27,6 +27,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     openrust::support::facades::Route::get("/redis", redis_handler)?;
     openrust::support::facades::Route::get("/client", client_handler)?;
     openrust::support::facades::Route::get("/client-request-shape", client_request_shape_handler)?;
+    openrust::support::facades::Route::get("/client-request-rewrites", client_request_rewrites)?;
     openrust::support::facades::Route::get(
         "/client-response-shape",
         client_response_shape_handler,
@@ -43,6 +44,162 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     openrust::support::facades::Route::post("/observed-plain", observed_plain_body)?;
     openrust::support::facades::Route::post("/observed-upload", observed_upload)?;
     Ok(())
+}
+
+const CLIENT_REWRITTEN_JSON: &str =
+    r#"{"added":true,"secret":"private","items":{"0":"first","1":"second"}}"#;
+const CLIENT_REWRITTEN_FORM: &str = "added=1&secret=private";
+const CLIENT_REQUEST_REWRITES: &[(&str, bool, &str, &str)] = &[
+    ("json", false, "application/json", CLIENT_REWRITTEN_JSON),
+    (
+        "form",
+        true,
+        "application/x-www-form-urlencoded",
+        CLIENT_REWRITTEN_FORM,
+    ),
+    (
+        "changed-media",
+        true,
+        "application/json",
+        CLIENT_REWRITTEN_JSON,
+    ),
+    ("plain", false, "text/plain", CLIENT_REWRITTEN_JSON),
+    ("nonempty", false, "application/json", CLIENT_REWRITTEN_JSON),
+    ("redacted", false, "application/json", CLIENT_REWRITTEN_JSON),
+];
+
+fn client_request_rewrites(
+    request: &mut openrust::http::Request,
+) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
+    Box::pin(async move {
+        use openrust::http::client::Http;
+        let origin = request.headers()["x-origin-url"].to_str().unwrap();
+        for &(case, form, media, body) in CLIENT_REQUEST_REWRITES {
+            let pending = Http::pending_request().unwrap();
+            let pending = if form { pending.as_form() } else { pending };
+            let pending = if case == "redacted" {
+                pending.redact_payload()
+            } else {
+                pending
+            };
+            let data = if case == "nonempty" {
+                json!({"original":false})
+            } else {
+                json!({})
+            };
+            let response = pending
+                .with_request_middleware(move |request| {
+                    request.headers_mut().insert(
+                        http::header::CONTENT_TYPE,
+                        http::HeaderValue::from_static(media),
+                    );
+                    request.headers_mut().remove(http::header::CONTENT_LENGTH);
+                    *request.body_mut() = Some(body.into());
+                    Ok(())
+                })
+                .post(&format!("{origin}/{case}"), &data)
+                .await
+                .unwrap();
+            assert!(response.ok());
+        }
+
+        let response = Http::pending_request()
+            .unwrap()
+            .retry(2, std::time::Duration::ZERO)
+            .retry_when_request(|_, request| {
+                request.headers_mut().remove(http::header::CONTENT_LENGTH);
+                *request.body_mut() = Some(CLIENT_REWRITTEN_JSON.into());
+                Ok(true)
+            })
+            .post(&format!("{origin}/retry-json"), &json!({"original":false}))
+            .await
+            .unwrap();
+        assert!(response.ok());
+        Ok(openrust::http::Response::from("observed"))
+    })
+}
+
+#[tokio::test]
+async fn client_rewrites_fall_back_to_buffered_input_and_retries_keep_original_parameters() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let router = axum::Router::new().fallback(|request: axum::extract::Request| async move {
+        let (parts, body) = request.into_parts();
+        let body = axum::body::to_bytes(body, 256).await.unwrap();
+        let path = parts.uri.path().trim_start_matches('/');
+        if path == "retry-json" {
+            assert_eq!(
+                parts.headers[http::header::CONTENT_TYPE],
+                "application/json"
+            );
+            if body == r#"{"original":false}"# {
+                return http::StatusCode::UNPROCESSABLE_ENTITY;
+            }
+            assert_eq!(body, CLIENT_REWRITTEN_JSON);
+        } else {
+            let (_, _, media, expected) = CLIENT_REQUEST_REWRITES
+                .iter()
+                .find(|case| case.0 == path)
+                .unwrap();
+            assert_eq!(parts.headers[http::header::CONTENT_TYPE], *media);
+            assert_eq!(body.as_ref(), expected.as_bytes());
+        }
+        http::StatusCode::OK
+    });
+    let wire = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .make::<Telescope>()
+        .await
+        .unwrap()
+        .hide_request_parameters(&["secret"]);
+    let request = http::Request::builder()
+        .uri("/api/client-request-rewrites")
+        .header("x-origin-url", format!("http://{address}"))
+        .body(openrust::http::Body::empty())
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(30), app.call(request))
+        .await
+        .unwrap()
+        .unwrap()
+        .assert_ok();
+    wire.abort();
+
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    let entries = repository
+        .get(Some(EntryType::ClientRequest), EntryQueryOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(entries.len(), CLIENT_REQUEST_REWRITES.len() + 2);
+    let mut retry_statuses = Vec::new();
+    let mut mismatches = Vec::new();
+    for entry in entries {
+        let uri = entry.content["uri"].as_str().unwrap();
+        let case = uri.rsplit('/').next().unwrap();
+        let expected = match case {
+            "json" | "changed-media" => {
+                json!({"added":true,"secret":"********","items":["first","second"]})
+            }
+            "form" => json!({"added":"1","secret":"********"}),
+            "nonempty" => json!({"original":false}),
+            "plain" | "redacted" => json!([]),
+            "retry-json" => {
+                retry_statuses.push(entry.content["response_status"].as_u64().unwrap());
+                json!({"original":false})
+            }
+            _ => panic!("未预期的出站诊断路径：{uri}"),
+        };
+        if entry.content["payload"] != expected {
+            mismatches.push((uri.to_owned(), entry.content["payload"].clone(), expected));
+        }
+    }
+    retry_statuses.sort_unstable();
+    assert_eq!(retry_statuses, [200, 422]);
+    assert!(mismatches.is_empty(), "{mismatches:#?}");
 }
 
 fn web_routes() -> Result<(), openrust::routing::RoutingError> {

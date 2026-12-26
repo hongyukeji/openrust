@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Telescope 已补齐空参数时读取请求中间件改写后的缓冲正文，并在重试中保留非空原始参数。Windows x64 的 Provider 39 项和框架 HTTP 客户端 43 项通过，隔离 MySQL 8.4.13 与 PostgreSQL 18.7 各通过出站入库回归。[空参数与重试](audits/telescope/README.md#client-request-original-parameters)
+
 2026-12-26 Horizon 已公开 `MarshalFailedEvent`，默认 Provider 和独立分发器通过同一个监听器消费 Redis 失败确认。Windows x64 默认 13 项、隔离 Redis 8.12.0 专项 25 项通过。[失败确认转发](audits/horizon/README.md#independent-failure-marshalling)
 
 2026-12-26 Horizon 已公开释放、完成及指标监听器。真实 Redis 验证两种写入顺序、重复计数保护、迟到释放与 Worker 兜底结算。Windows x64 默认 12 项和 Redis 8.12.0 专项 25 项通过。[结算监听器](audits/horizon/README.md#independent-settlement-listeners)

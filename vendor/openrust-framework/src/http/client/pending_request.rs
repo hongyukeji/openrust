@@ -996,6 +996,7 @@ impl RequestBuilder {
         let mut deadline = (!self.total_timeout.is_zero())
             .then(|| tokio::time::Instant::now().checked_add(self.total_timeout))
             .flatten();
+        let event_source = transport.event_source(&request);
         loop {
             let mut faked = false;
             let attempt_url = request.url().clone();
@@ -1005,11 +1006,16 @@ impl RequestBuilder {
                     return Err(Error::Timeout.at_url(&attempt_url, self.redact_url, self.native));
                 }
                 transport.timeout = self.timeout.min(remaining);
-                tokio::time::timeout_at(end, transport.send(request, &mut send_count, &mut faked))
-                    .await
-                    .unwrap_or(Err(Error::Timeout))
+                tokio::time::timeout_at(
+                    end,
+                    transport.send(request, &event_source, &mut send_count, &mut faked),
+                )
+                .await
+                .unwrap_or(Err(Error::Timeout))
             } else {
-                transport.send(request, &mut send_count, &mut faked).await
+                transport
+                    .send(request, &event_source, &mut send_count, &mut faked)
+                    .await
             };
             let result = result.and_then(|response| {
                 let stats = response.transfer_stats.clone();
