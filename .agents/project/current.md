@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 原生 Windows 的 `--final-checks` 已按 Cargo 目标和 edition 分批检查格式，解决命令行长度错误 206。Windows x64 通过 878 个目标的格式检查和独立双包守卫验收。[格式检查与退出码](audits/build-artifacts.md#windows-workspace-format)
+
 2026-12-26 Telescope 已补齐空参数时读取请求中间件改写后的缓冲正文，并在重试中保留非空原始参数。Windows x64 的 Provider 39 项和框架 HTTP 客户端 43 项通过，隔离 MySQL 8.4.13 与 PostgreSQL 18.7 各通过出站入库回归。[空参数与重试](audits/telescope/README.md#client-request-original-parameters)
 
 2026-12-26 Horizon 已公开 `MarshalFailedEvent`，默认 Provider 和独立分发器通过同一个监听器消费 Redis 失败确认。Windows x64 默认 13 项、隔离 Redis 8.12.0 专项 25 项通过。[失败确认转发](audits/horizon/README.md#independent-failure-marshalling)

@@ -22,6 +22,8 @@
 | P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | `b83324441` 的 39 库独立 Rustdoc 及三语站点本机集成通过。正式 `0.x` 来源、最终地址与剩余逐章契约继续验收 | [候选快照与三语实测](audits/laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site) · [文档指南](guides/documentation.md) |
 | P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | 本机许可、MPL 与 Debian 源码下载、制品摘要和升级恢复已验。三项上游归属、实际分发渠道、目标实机及正式批准待确认 | [本机验收账本](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts) · [收件人下载演练](audits/rel-v01-distribution.md#rel-v01-p0-12-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval) |
 
+P0-08 的原生 Windows 格式入口已经复验。守卫按 Cargo 的完整目标清单分批格式检查，集中验收时沿用同一 `--final-checks` 命令。[Windows 格式阶段](audits/build-artifacts.md#windows-workspace-format)
+
 ## 按范围安排的后续工作
 
 | 优先级与编号 | 范围与依赖 | 验收标准 | 当前状态与证据 |

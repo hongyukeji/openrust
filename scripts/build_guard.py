@@ -500,8 +500,12 @@ def checks(parser, args):
     if not args.source:
         parser.error('预设检查须用 --source 指定项目 target/tmp/ 内的隔离源码')
     if args.final_checks:
+        fmt = ['cargo', 'fmt', '--all', '--check']
+        if os.name == 'nt':
+            script = Path(__file__).with_name('check_workspace_format.py').resolve()
+            fmt = [sys.executable, '-X', 'utf8', '-B', str(script)]
         return [
-            ('fmt', ['cargo', 'fmt', '--all', '--check']),
+            ('fmt', fmt),
             ('clippy', ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings']),
         ]
     scope = ['--locked', '-p', args.package]

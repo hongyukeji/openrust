@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 from build_guard import (CARGO_LOCKS, COLD_SECONDS, LEAN_MARKER, MIB, Project, STOP_BYTES,
                          build_environment, launch, run, main, signal_group, lock_file)
+from check_workspace_format import argument_units, cargo_targets, commands
 
 
 class BuildGuardTest(unittest.TestCase):
@@ -531,8 +532,12 @@ class BuildGuardTest(unittest.TestCase):
     def test_final_checks_never_narrow_workspace_or_mask_failure(self):
         status, commands, _ = self.preset('--final-checks')
         self.assertEqual(status, 0)
+        fmt = ['cargo', 'fmt', '--all', '--check']
+        if os.name == 'nt':
+            script = self.workspace / 'scripts' / 'check_workspace_format.py'
+            fmt = [sys.executable, '-X', 'utf8', '-B', str(script)]
         self.assertEqual(commands, [
-            ['cargo', 'fmt', '--all', '--check'],
+            fmt,
             ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings'],
         ])
         for mode in [('--final-checks',), ('--package', 'demo')]:
@@ -540,6 +545,34 @@ class BuildGuardTest(unittest.TestCase):
                 status, commands, _ = self.preset(*mode, results=(code,))
                 self.assertEqual(status, code)
                 self.assertEqual(len(commands), 1)
+
+    def test_workspace_format_preserves_editions_and_external_path_dependency_targets(self):
+        root = self.root / 'format project'
+        for package, name, edition, config in [
+            (root, 'fixture', '2024', '\n[workspace]\nexclude = ["local dependency"]\n'
+             '\n[dependencies]\nlocal_dependency = { path = "local dependency" }\n'),
+            (root / 'local dependency', 'local_dependency', '2021', '\n[workspace]\n'),
+        ]:
+            (package / 'src').mkdir(parents=True)
+            (package / 'src/lib.rs').touch()
+            (package / 'Cargo.toml').write_text(
+                f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "{edition}"\n{config}',
+                encoding='utf-8',
+            )
+        self.assertEqual(cargo_targets(root), {
+            '2024': {str(Path('src/lib.rs'))},
+            '2021': {str(Path('local dependency/src/lib.rs'))},
+        })
+
+    def test_workspace_format_splits_quoted_utf16_arguments_without_losing_targets(self):
+        paths = {f'文件 𐐀/{index}/' + 'a' * 42 + '.rs' for index in range(60)}
+        with patch('check_workspace_format.WINDOWS_ARGUMENT_LIMIT', 320):
+            batches = list(commands({'2024': paths}, 'custom formatter'))
+        self.assertGreater(len(batches), 1)
+        self.assertEqual([file for batch in batches for file in batch[4:]], sorted(paths))
+        for batch in batches:
+            self.assertEqual(batch[:4], ['custom formatter', '--check', '--edition', '2024'])
+            self.assertLessEqual(argument_units(batch), 320)
 
     def test_presets_reject_conflicting_options_and_preserve_raw_commands(self):
         for options in [('--package', 'demo', '--final-checks'), ('--final-checks', '--test', 'http'),

@@ -1,5 +1,11 @@
 # 构建产物增长排查与约束
 
+## 2026-12-26 Windows 工作区格式 {#windows-workspace-format}
+
+Windows x64 的 Rust 1.99.0 与 1.100.0 运行 `cargo fmt --all --check` 均报系统错误 206。`--verbose` 列出的 878 个文件和 edition 与分批实现的 Cargo metadata 清单逐项相同。`--final-checks` 的 Windows 格式阶段遍历工作区与本地路径依赖，按 edition 和 Windows 命令行长度分批执行 `rustfmt --check`。严格 Clippy 仍由下一阶段运行。[Rustfmt 的 Cargo 目标发现](https://github.com/rust-lang/rustfmt/blob/main/src/cargo-fmt/main.rs)
+
+构建守卫测试在 Windows x64 报告 38 项通过，11 项按平台条件跳过。真实 `--final-checks` 在含空格目录的双包夹具通过格式和严格 Clippy。再把独立路径依赖改成格式错误，守卫报出该文件、返回 1、退出前文件摘要一致，Clippy 阶段未启动。隔离的项目源码通过 878 个目标的格式阶段，当前工作区全目标 Clippy 保留到集中验收。
+
 ## 2026-12-19 分阶段验收与缓存复用
 
 macOS arm64、Rust 1.100.0，在 `8d19be52a` 隔离快照叠加本次守卫改动。下列 Cargo 实测均设 `CARGO_PROFILE_DEV_DEBUG=0`，同组两轮保持源码、工作流和编译参数一致。数值是本机两轮墙钟耗时，包含并行负载和启动开销，不代表其他项目或变更后的耗时。

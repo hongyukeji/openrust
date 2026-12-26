@@ -200,7 +200,7 @@ Docker 方案调研区分开发环境与发布运行环境：Sail／Laradock用�
 ## 验收清单
 
 - **日常 Rust 迭代。** 使用较新的稳定版。只需类型反馈时用 `-- cargo check --locked -p <包名>`。需要严格检查及回归时用守卫的 `--package <包名>`，依次执行该包的全目标 Clippy（拒绝警告）和测试，均带 `--locked`。可传 `--features`、`--all-features` 或 `--no-default-features`，两阶段使用相同组合。`--test <测试目标>` 仅缩小测试范围。涉及共享接口时加验实际消费者，避免每次小改动重复全仓检查。
-- **交付前 Rust 验收。** 每批最终源码必须通过 `--final-checks`，依次运行 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`。另跑相关测试、功能组合、实际入口、默认行为及关键失败路径。骨架改动验证公开导入和签名编译，分别记录骨架、实现与行为验收状态。源码、依赖、工具链或配置改变后复验受影响项。代码、标准库 API 和锁定依赖须兼容 `Cargo.toml` 的 `rust-version`，当前为 Rust 1.99。
+- **交付前 Rust 验收。** 每批最终源码必须通过 `--final-checks`，依次检查工作区与本地路径依赖的格式，并运行 `cargo clippy --workspace --all-targets --locked -- -D warnings`。格式阶段在原生 Windows 根据 Cargo 目标与 edition 分批执行 `rustfmt --check`，其他平台执行 `cargo fmt --all --check`。另跑相关测试、功能组合、实际入口、默认行为及关键失败路径。骨架改动验证公开导入和签名编译，分别记录骨架、实现与行为验收状态。源码、依赖、工具链或配置改变后复验受影响项。代码、标准库 API 和锁定依赖须兼容 `Cargo.toml` 的 `rust-version`，当前为 Rust 1.99。
 - **应用行为。** 从 HTTP、Artisan 等实际应用入口验证业务结果和关键失败路径。隔离邮件、队列、通知等副作用时，优先复用已有测试替身并验证预期派发。作业、监听器和调度逻辑按影响范围直接测试。 [上游应用测试指南](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/.agents/skills/testing-laravel-rust-apps/SKILL.md)
 - **框架与扩展。** 复用所属 crate 的回归测试，并从公开接口或实际消费应用验证行为。涉及 feature 装配时，检查受影响功能关闭、单独启用及相关组合。涉及公开文档示例时，验证其真实调用或编译结果。按实际改动选择构建和测试范围。 [上游框架 CI](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/.github/workflows/ci.yml)
 - **发布前最低版本验收。** 在待发布提交的独立源码快照中，显式设置 `RUSTUP_TOOLCHAIN=1.99.0`（随 `rust-version` 更新），先运行 `rustc -V` 和 `cargo -V` 确认实际版本。使用该工具链和提交的 `Cargo.lock`，实际构建发布目标及其 feature 组合，并运行相应的测试与验收矩阵。使用 `--locked`，记录提交、平台、工具链版本、命令和结果。构建和测试均通过后方可发布。
