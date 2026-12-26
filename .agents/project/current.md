@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Telescope 已补齐显式路由关联绑定和三种一对一关系身份查询的 SQL 来源。Windows x64、Rust 1.99.0 的默认 Watchers 回归及 MySQL、PostgreSQL 定向关系回归通过。[关系查询来源](audits/telescope/README.md#relationship-binding-and-identity-callers)
+
 2026-12-26 出站 Webhook 已支持对具名端点的新凭据授权重放。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的端点及直接 URL 各三组通过。当前实测覆盖已确认的本地开发缺口。E07 按独立专项推进，用户现场、目标实机、托管服务及集中发布继续按待办顺序跟踪。[端点凭据轮换](audits/webhooks/outbound-replay.md#managed-endpoint-credential-rotation) · [项目待办](todo.md)
 
 2026-12-26 Webhook 接收端支持应用单独授权重放业务终态失败。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的签名 HTTP、Artisan 和 Worker 回归通过，SQLite 的独立 Redis 补派也通过。仍按原发布矩阵跟踪跨主机与正式部署。[终态失败重放](audits/webhooks/manual-replay.md#terminal-processing-replay)

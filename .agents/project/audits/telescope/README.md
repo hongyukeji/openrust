@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 路由关联绑定与身份查询来源 {#relationship-binding-and-identity-callers}
+
+2026-12-26 从 `5de55ea30` 接续。固定 Laravel Rust 的路由支持作用域绑定，固定 Telescope 从查询调用链选择来源。OpenRust 的 `HasMany::resolve_route_binding` 和 `HasOne`、`MorphOne`、`HasOneThrough` 的身份判断此前经过未捕获调用位置的异步入口，仓储中的关系查询来源为空。现复用查询位置栈捕获这些公开调用，保留已有关系筛选、绑定和无 SQL 快路径。[固定路由](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/routing.md) · [固定 QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php)
+
+Windows x64、Rust 1.99.0 通过真实 HTTP 路由和 Telescope 仓储核对绑定、聚合身份匹配、多态类型隔离、中间表归属与精确文件行号。修复前两个新增消费者均复现空来源。修复后 `cargo +1.99.0 test --locked --offline -p openrust-telescope --test watchers` 报告 24 项通过，驱动专属 DDL 分支仍按原条件运行。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `query_watcher_attributes_relationship` 的五项。三语内容及差异空白检查通过。
+
 ## 2026-12-17 模型刷新来源与同步队列
 
 `43b35127a` 修复模型和集合刷新时 SQL 来源为空的问题。macOS 通过构建守卫运行 `cargo test --locked -p openrust-telescope --test watchers query_watcher_attributes_pagination`，SQLite 文件、MySQL 8.4.13、PostgreSQL 18.7 均通过。后两库用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 设置 `TELESCOPE_TEST_DRIVER=mysql` 或 `pgsql` 并要求对应数据库。HTTP 入口核对 `fresh`、`fresh_with_paths`、`refresh`、`refresh_for_update` 的主表和关联 SQL 文件、行号与条数。默认 Watchers 套件报告 22 项通过，其中三项专属 DDL 路径按环境条件返回。

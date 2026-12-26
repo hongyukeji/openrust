@@ -367,6 +367,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         self
     }
 
+    query_callers! {
     /// Resolves one routed child through this parent's relationship.
     pub async fn resolve_route_binding(
         &self,
@@ -389,7 +390,6 @@ impl<P: Model, R: Model> HasMany<P, R> {
             .map_err(Into::into)
     }
 
-    query_callers! {
     /// Finds the related primary key or prepares an unsaved child for this parent.
     pub async fn find_or_new(&self, parent: &P, key: impl Into<Value> + Send) -> DatabaseResult<R> {
         match self.find(parent, key).await? {

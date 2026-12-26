@@ -145,6 +145,7 @@ impl<P: Model, R: Model> HasOne<P, R> {
         self
     }
 
+    query_callers! {
     pub async fn is(&self, parent: &P, related: Option<&R>) -> DatabaseResult<bool> {
         match related {
             Some(related) => self.0.0.matches_selected(parent, related).await,
@@ -154,6 +155,7 @@ impl<P: Model, R: Model> HasOne<P, R> {
 
     pub async fn is_not(&self, parent: &P, related: Option<&R>) -> DatabaseResult<bool> {
         Ok(!self.is(parent, related).await?)
+    }
     }
 
     #[must_use]

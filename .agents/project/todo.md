@@ -1753,6 +1753,8 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 
 ## 2026-11-26 观测扩展对齐暂停交接
 
+- [x] Telescope 补齐显式路由关联绑定及三种关系身份查询的 SQL 来源。SQLite、MySQL、PostgreSQL 均经实际 HTTP 确认文件和行号。[开发记录](audits/telescope/README.md#relationship-binding-and-identity-callers)
+
 - [ ] **Pulse、Telescope、Horizon 剩余开发与发布验收**。Pulse 的 Recorder 与完整 Livewire 生命周期、Telescope Watcher 的异步来源链及剩余响应契约按专项账本推进。Horizon 待目标 Redis 拓扑、故障转移端点、服务管理器（含 Windows SCM）、物理 x86_64 和最终交付矩阵验收。见[专项账本](audits/extension-parity.md)及[过往平台验收](audits/completed-todo.md#观测扩展已完成验收)。
 
 <a id="artisan-controllers-handoff"></a>

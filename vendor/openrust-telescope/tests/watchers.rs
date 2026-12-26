@@ -37,6 +37,10 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/page-callers", page_callers)?;
     Route::get("/model-write-callers", model_write_callers)?;
     Route::get("/relationship-callers", relationship_callers)?;
+    Route::get(
+        "/relationship-identity-callers",
+        relationship_identity_callers,
+    )?;
     Route::get("/chunk-callers", chunk_callers)?;
     Route::get("/relationship-write-callers", relationship_write_callers)?;
     Route::get("/reverse-touch-callers", reverse_touch_callers)?;
@@ -403,6 +407,123 @@ fn relationship_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, Http
                 [get_owner, 1],
                 [batch, 1],
                 [cursor, 1]
+            ]),
+        )
+    })
+}
+
+fn relationship_binding_routes(
+    router: &mut openrust::routing::Router,
+) -> Result<(), openrust::routing::RoutingError> {
+    use openrust::database::eloquent::{Model as _, relations::HasMany};
+
+    router.bind("diagnostic_child", |binding| {
+        Box::pin(async move {
+            let connection = seed_relationship_source().await;
+            let query = PageProbe::query_on(&connection);
+            let parent_line = line!() + 1;
+            let parent = query.find_or_fail(1).await?;
+            let children = HasMany::<PageProbe, PageProbe>::new("id", "owner_id");
+            let binding_line = line!() + 1;
+            let child = children.resolve_route_binding(&parent, binding).await?;
+            Ok(child.map(|child| (child, parent_line, binding_line)))
+        })
+    });
+    fn report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let (child, parent_line, binding_line) = request
+                .route_model::<(PageProbe, u32, u32)>("diagnostic_child")
+                .unwrap();
+            use openrust::database::{Value, eloquent::Model as _};
+            assert_eq!(child.get_key(), Some(&Value::Integer(2)));
+            Response::json(
+                http::StatusCode::OK,
+                json!([[parent_line, 1], [binding_line, 1]]),
+            )
+        })
+    }
+    router.get("/relationship-binding-callers/{diagnostic_child}", report);
+    Ok(())
+}
+
+fn relationship_identity_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::eloquent::{
+        Model as _,
+        relations::{HasOne, HasOneThrough, MorphOne},
+    };
+
+    Box::pin(async {
+        let connection = seed_relationship_source().await;
+        let table = format!("{}query_related_write_probe", connection.get_table_prefix());
+        connection
+            .statement(
+                &format!("CREATE TABLE {table} (id BIGINT PRIMARY KEY, owner_id BIGINT, subject_id BIGINT, subject_type VARCHAR(64))"),
+                &[],
+            )
+            .await?;
+        connection
+            .statement(
+                &format!("INSERT INTO {table} VALUES (11, 3, 1, 'page'), (12, 1, 1, 'other')"),
+                &[],
+            )
+            .await?;
+        let pages = PageProbe::query_on(&connection);
+        let related = RelatedWriteProbe::query_on(&connection);
+        let parent_line = line!() + 1;
+        let parent = pages.find_or_fail(1).await?;
+        let old_line = line!() + 1;
+        let old = pages.find_or_fail(2).await?;
+        let latest_line = line!() + 1;
+        let latest = pages.find_or_fail(3).await?;
+        let member_line = line!() + 1;
+        let member = related.find_or_fail(11).await?;
+        let outside_line = line!() + 1;
+        let outside = related.find_or_fail(12).await?;
+
+        let direct = HasOne::<PageProbe, PageProbe>::new("id", "owner_id").latest_of_many("id");
+        let direct_match = line!() + 1;
+        assert!(direct.is(&parent, Some(&latest)).await?);
+        let direct_miss = line!() + 1;
+        assert!(direct.is_not(&parent, Some(&old)).await?);
+        assert!(direct.is_not(&parent, None).await?);
+
+        let morph = MorphOne::<PageProbe, RelatedWriteProbe>::new(
+            "id",
+            "subject_id",
+            "subject_type",
+            "page",
+        )
+        .latest_of_many("id");
+        let morph_match = line!() + 1;
+        assert!(morph.is(&parent, Some(&member)).await?);
+        let morph_other = line!() + 1;
+        assert!(morph.is_not(&parent, Some(&outside)).await?);
+        let morph_negated = line!() + 1;
+        assert!(!morph.is_not(&parent, Some(&member)).await?);
+
+        let through = HasOneThrough::<PageProbe, PageProbe, RelatedWriteProbe>::new(
+            "owner_id", "owner_id", "id", "id",
+        );
+        let through_match = line!() + 1;
+        assert!(through.is(&parent, Some(&member)).await?);
+        let through_miss = line!() + 1;
+        assert!(through.is_not(&parent, Some(&outside)).await?);
+
+        Response::json(
+            http::StatusCode::OK,
+            json!([
+                [parent_line, 1],
+                [old_line, 1],
+                [latest_line, 1],
+                [member_line, 1],
+                [outside_line, 1],
+                [direct_match, 1],
+                [direct_miss, 1],
+                [morph_match, 1],
+                [morph_other, 1],
+                [morph_negated, 1],
+                [through_match, 1],
+                [through_miss, 1]
             ]),
         )
     })
@@ -976,6 +1097,21 @@ async fn query_watcher_attributes_relationship_reads_to_the_public_entry() {
         &["select "],
     )
     .await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_relationship_binding_to_the_public_entry() {
+    assert_query_source_lines(
+        "/api/relationship-binding-callers/2",
+        "query_page_probe",
+        &["select "],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_relationship_identity_to_the_public_entry() {
+    assert_query_source_lines("/api/relationship-identity-callers", "query_", &["select "]).await;
 }
 
 #[tokio::test]
@@ -1742,7 +1878,7 @@ fn application() -> TestApp {
             ("telescope".into(),json!({"watchers":{"QueryWatcher":false,"EventWatcher":false,"GateWatcher":false,"RequestWatcher":{"size_limit":1},"ClientRequestWatcher":true}})),
         ])))
         .with_providers(vec![Box::new(TelescopeServiceProvider)])
-        .with_route_files(Routing::default().api(routes))
+        .with_route_files(Routing::default().api(routes).api(relationship_binding_routes))
     ).unwrap();
     std::fs::write(app.root().join("watchers.sqlite"), []).unwrap();
     app

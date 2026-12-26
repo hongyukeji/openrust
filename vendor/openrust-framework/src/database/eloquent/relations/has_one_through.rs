@@ -191,6 +191,7 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
         self.0.cursor_paginate_with(parent, options)
     }
 
+    query_callers! {
     pub async fn is(&self, parent: &P, related: Option<&R>) -> DatabaseResult<bool> {
         match related {
             Some(related) => self.0.contains_model(parent, related).await,
@@ -202,7 +203,6 @@ impl<P: Model, I: Model, R: Model> HasOneThrough<P, I, R> {
         Ok(!self.is(parent, related).await?)
     }
 
-    query_callers! {
     /// Writes the related table using the supplied intermediate foreign keys.
     pub async fn upsert(
         &self,

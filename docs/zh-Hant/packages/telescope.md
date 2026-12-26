@@ -62,6 +62,8 @@ Dumps 面板開啟時每兩秒檢查新記錄。需要從其他程序蒐集時�
 
 應用程式從非同步包裝器發起查詢或授權時，可使用 `Db::with_caller(run_queries()).await` 或 `gate.with_caller(run_checks()).await` 登記呼叫行作為備用來源。其中 `gate` 是目前應用程式的授權實例。包裝器內較近且符合篩選條件的位置優先。範圍僅涵蓋該 Future 的輪詢，另外啟動的工作須在自身入口登記。
 
+明確的路由解析器呼叫 `HasMany::resolve_route_binding` 時，Query Watcher 可將查詢歸到該行。一對一、多型一對一和穿越一對一關聯的 `is` 與 `is_not` 若執行 SQL，也會記錄應用程式的呼叫行。
+
 匯入 `openrust::database::DatabaseCursorExt` 後，呼叫 `cursor.try_next_with_source().await?` 可將 SQL 歸到讀取下一項的呼叫行。使用標準串流介面消費時，記錄可用的游標建立位置。
 
 出站診斷會記錄 JSON 或表單欄位，也可記錄 GET 網址中傳入的查詢參數。表單欄位保留原始純量型別，同名欄位在診斷中顯示最後一項。建構器的查詢選項仍用於實際傳送的 URL。原始本文僅在內容類型為支援的 JSON 或表單格式時才會解碼。從原始 JSON 本文解碼時，空物件和鍵名從 `0` 開始按順序連續的物件顯示為陣列。透過用戶端傳入的結構化 JSON 會保留巢狀物件的形狀。

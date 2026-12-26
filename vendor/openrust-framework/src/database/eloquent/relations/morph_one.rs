@@ -153,6 +153,7 @@ impl<P: Model, R: Model> MorphOne<P, R> {
         Self(self.0.constrain(configure))
     }
 
+    query_callers! {
     pub async fn is(&self, parent: &P, related: Option<&R>) -> DatabaseResult<bool> {
         match related {
             Some(related) => self.0.is(parent, Some(related)).await,
@@ -162,6 +163,7 @@ impl<P: Model, R: Model> MorphOne<P, R> {
 
     pub async fn is_not(&self, parent: &P, related: Option<&R>) -> DatabaseResult<bool> {
         Ok(!self.is(parent, related).await?)
+    }
     }
 
     #[must_use]

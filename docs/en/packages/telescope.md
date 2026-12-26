@@ -62,6 +62,8 @@ When request middleware changes multipart to another media type, successful diag
 
 Use `Db::with_caller(run_queries()).await` or `gate.with_caller(run_checks()).await` to register a fallback source location for an async wrapper. The `gate` value is the current application's authorization instance. A closer eligible location inside the wrapper still takes precedence. The scope applies while that future is polled. Separately spawned work can register its own source location.
 
+When an explicit route resolver calls `HasMany::resolve_route_binding`, Query Watcher can attribute the lookup to that line. SQL issued by `is` and `is_not` on one-to-one, polymorphic one-to-one and one-through relations also uses the application's call site.
+
 Import `openrust::database::DatabaseCursorExt` and call `cursor.try_next_with_source().await?` to associate SQL with the line that reads the next item. Standard stream consumers use the cursor creation site when available.
 
 Outbound diagnostics show JSON or form fields, or the query parameters supplied in a GET URL. Forms preserve the original scalar types in diagnostics. When a name repeats, diagnostics show its last value. Builder query options still affect the URL sent over HTTP. Raw bodies are only decoded for supported JSON or form content types. In decoded raw JSON, empty objects and objects whose keys run from `0` in order appear as arrays. Structured JSON passed to the client keeps its nested object shapes.
