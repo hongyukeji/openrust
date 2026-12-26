@@ -16,6 +16,10 @@ def require(test, reason):
         raise ValueError(reason)
 
 
+def read_ledger(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
 def rows(text, prefix):
     records = {}
     for line in text.splitlines():
@@ -30,28 +34,28 @@ def rows(text, prefix):
 
 
 def summary():
-    todo = (ROOT / "todo.md").read_text()
+    todo = read_ledger("todo.md")
     tasks = {}
     for mark, key, name, suffix in re.findall(
         rf"^- \[([ x])\] ({ID}) (.+?) · (.+)$", todo, re.M
     ):
         require(key not in tasks, f"{key} 待办重复")
         tasks[key] = mark, name, suffix
-    product = (ROOT / "plans/admin-product.md").read_text()
+    product = read_ledger("plans/admin-product.md")
     pages = set(re.findall(r"^\| ([LWPUJSMTB]\d{2}) \|", product, re.M))
     sources = set()
     labels = set()
     page_owner = {}
     graph = {}
     release = set()
-    admin = (ROOT / "audits/admin.md").read_text()
+    admin = read_ledger("audits/admin.md")
     output = []
     total = Counter()
     for module in MODULES:
         prefix = "ADM" if module == "Admin" else module.upper()
         file = module.lower() + ".md"
-        plan = rows((ROOT / "plans" / file).read_text(), prefix)
-        evidence = rows((ROOT / "audits" / file).read_text(), prefix)
+        plan = rows(read_ledger(Path("plans") / file), prefix)
+        evidence = rows(read_ledger(Path("audits") / file), prefix)
         require(plan and plan.keys() == evidence.keys(), f"{module} 计划和账本编号不一致")
         counts = Counter()
         for key, cells in plan.items():
@@ -96,14 +100,14 @@ def summary():
     require(len(pages) == 66 and pages == page_owner.keys(), f"页面缺口 {sorted(pages-sources)}")
     require({"R1", "R2", "R3", "R4", "R5", "R6"} <= release, "阶段缺失")
     needed = {f"{owner}-{index:02}" for owner in ("BLOG", "FORUM") for index in range(1, 6)}
-    needed |= set(re.findall(r"^\| (\d\d\.\d\d|API\.\d\d) \|", (ROOT / "plans/admin-contract.md").read_text(), re.M))
+    needed |= set(re.findall(r"^\| (\d\d\.\d\d|API\.\d\d) \|", read_ledger("plans/admin-contract.md"), re.M))
     gates = {"10.01", "10.02", "10.03"}
     for gate in gates:
         for file in ("plans/admin.md", "todo.md", "audits/admin.md"):
-            require(f"R7-{gate}" in (ROOT / file).read_text(), f"{file} 缺 R7-{gate}")
+            require(f"R7-{gate}" in read_ledger(file), f"{file} 缺 R7-{gate}")
     for group, count in [("STORY", 13), ("SITE", 6)]:
         for file in ("plans/admin.md", "todo.md", "audits/admin.md"):
-            found = re.findall(rf"^- \[.\] R7-{group}-(\d+)", (ROOT / file).read_text(), re.M)
+            found = re.findall(rf"^- \[.\] R7-{group}-(\d+)", read_ledger(file), re.M)
             require(sorted(map(int, found)) == list(range(1, count + 1)), f"{file} 联验清单缺失或重复")
     needed -= gates
     require(needed <= sources, f"原任务缺口 {sorted(needed-sources)}")
