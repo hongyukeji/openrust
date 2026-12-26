@@ -1,5 +1,15 @@
 # Pulse
 
+## 会话登出请求的用户归因 {#logout-request-attribution}
+
+2026-12-26 从 `eddd073ee` 接续。固定 Laravel Pulse 监听会话守卫的 `Logout` 事件，将用户身份留到请求结束。OpenRust 在退出后从守卫读到空身份，两个请求 Recorder 因此漏记实际执行登出的用户。启用的 Pulse Provider 通过原生同步事件订阅把用户交给现有请求作用域内的 `Pulse::remember_user`。请求结束时优先使用仍然有效的认证身份，登出时按已保留的身份归因。 [固定 Laravel Pulse Provider](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/PulseServiceProvider.php#L115-L132)
+
+Windows x64、Rust 1.99.0 在隔离源码通过实际 HTTP 内核、认证会话 Cookie 与 Pulse 入库复现。旧版 SQLite 的普通请求条目为零，预期一条。修复后用户 `42` 的 `user_request`、`slow_user_request` 各一条，同 Cookie 的后续访客请求继续被看板拒绝，访客再次登出仅产生慢请求通用条目。守卫 `artisan-db-sqlsrv` 内运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，SQLite 通过 36 个 Provider 和 3 个 Worker 用例。
+
+同一制品通过 `PULSE_TEST_DRIVER=mysql` 和 `PULSE_TEST_DRIVER=pgsql` 分别使用 `scripts/fixtures/mysql_acceptance.py` 及 `scripts/fixtures/postgres_acceptance.py`。MySQL 8.4.13 与 PostgreSQL 18.7 均通过 `dashboard_rechecks_a_browser_session_after_sign_out`。测试沿用现有 HTTP 会话回归，覆盖看板和卡片请求的授权与撤销；最终独立部署及浏览器矩阵仍按专项验收执行。
+
+Pulse 库、Provider 和 Worker 测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式、三语正文和差异空白检查通过。
+
 ## 独立注册出站与异常采集器 {#independent-service-recorders}
 
 2026-12-26 从 `1e9be2d63` 接续。固定 Pulse 在注册事件监听器之外，还调用 Recorder 的服务接入入口。OpenRust 的 `Pulse::register` 原先只注册事件，默认 Provider 另为出站请求和原生异常安装回调。现通过同一注册流程调用可选的 `Recorder::register(&Application)`，由这两个 Recorder 使用框架容器扩展机制接入首次解析或已解析的服务，沿用各自的配置仓储。实际采集根据当前应用的 Pulse 注册表确认归属，避免共享服务在另一应用作用域内使用错误的设置。[固定 Pulse::register](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L99-L132) · [固定出站采集器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowOutgoingRequests.php) · [固定异常采集器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Exceptions.php)

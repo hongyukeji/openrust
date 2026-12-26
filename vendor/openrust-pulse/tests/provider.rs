@@ -721,6 +721,11 @@ async fn dashboard_rechecks_a_browser_session_after_sign_out() {
                 values.get_mut("app").unwrap()["env"] = json!("production");
                 values.get_mut("auth").unwrap()["guards"]["web"]["driver"] = json!("session");
                 values.get_mut("session").unwrap()["cookie"] = json!("pulse-session-fixture");
+                let ignore = json!(["#^/pulse(?:/|$)#", "#^/fixture/sign-in$#"]);
+                values.get_mut("pulse").unwrap()["recorders"] = json!({
+                    "SlowRequests":{"threshold":0,"ignore":ignore},
+                    "UserRequests":{"ignore":ignore}
+                });
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
@@ -797,6 +802,37 @@ async fn dashboard_rechecks_a_browser_session_after_sign_out() {
             .await
             .unwrap()
             .assert_status(StatusCode::FORBIDDEN);
+    }
+    app.call(request("/fixture/sign-out", cookie))
+        .await
+        .unwrap()
+        .assert_status(StatusCode::NO_CONTENT);
+
+    let store = app.app().make::<DatabaseStorage>().await.unwrap();
+    let connection = store.connection();
+    for kind in ["user_request", "slow_user_request"] {
+        let keys = connection
+            .table("pulse_entries")
+            .r#where("type", "=", kind)
+            .pluck_values("key")
+            .await
+            .unwrap();
+        assert_eq!(keys, [DbValue::Text("42".into())], "{kind}");
+    }
+    let requests = connection
+        .table("pulse_entries")
+        .r#where("type", "=", "slow_request")
+        .pluck_values("key")
+        .await
+        .unwrap();
+    assert_eq!(requests.len(), 2);
+    for key in requests {
+        let DbValue::Text(key) = key else {
+            panic!("慢请求条目缺少文本键")
+        };
+        let key: serde_json::Value = serde_json::from_str(&key).unwrap();
+        assert_eq!(key[0], "GET");
+        assert_eq!(key[1], "/fixture/sign-out");
     }
 }
 

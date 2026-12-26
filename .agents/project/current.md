@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 Pulse 的 `SlowRequests` 和 `UserRequests` 已补齐会话登出归因。正常登出记入原用户，后续访客请求按自身身份采集。 [登出归因](audits/pulse/README.md#logout-request-attribution)
+
 2026-12-26 类型化 Faker 国家代码已对齐固定 Laravel Rust 的 249 个代码。具名 `countryCode` 保留 247 个 Provider 样本，实际 HTTP 和 SQLite 模型工厂通过。 [国家代码回归](audits/02-04/README.md#faker-native-country-codes)
 
 2026-12-26 Faker 首次设种直接发布已初始化的随机源。并存应用的模型工厂验证默认种子、显式优先级、重放和 `fake()` 实例隔离。 [应用工厂设种](audits/02-04/README.md#faker-application-seed)

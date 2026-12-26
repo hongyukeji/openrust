@@ -70,7 +70,7 @@ These recorders read their sampling, ignore and threshold settings after the ter
 
 `SlowOutgoingRequests` measures native HTTP client attempts, including failed attempts and retries. URL credentials are removed before ignore and grouping rules run. Custom transports can pass an absolute URL and millisecond duration to `SlowOutgoingRequests::record_outgoing`, which uses the same rules.
 
-Slow request timing includes response termination middleware and deferred work, including on error responses. User attribution is captured within the request scope before termination.
+Slow request timing includes response termination middleware and deferred work, including on error responses. User attribution is captured within the request scope before termination. The session guard’s logout event preserves the signed-out user’s identity for that request. Later requests resolve their own identity.
 
 Use ordered `[[pattern, value], ...]` arrays for `groups` and pattern-specific `threshold` values. For example, `[["/^orders:\\d+$/", "orders:*"]]` preserves first-match precedence; object forms follow JSON object key order. Job sampling uses UUIDs consistently across their lifecycle. Request keys use matched routes instead of individual dynamic IDs. Outgoing HTTP URLs omit usernames and passwords. Unicode character classes are enabled by `u`. The `r` modifier requires PCRE2 10.43 or later.
 

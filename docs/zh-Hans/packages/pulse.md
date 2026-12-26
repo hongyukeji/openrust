@@ -70,7 +70,7 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 `SlowOutgoingRequests` 记录原生 HTTP 客户端的每次尝试，包括失败和重试。忽略与分组规则在移除 URL 用户凭据之后执行。自定义传输可向 `SlowOutgoingRequests::record_outgoing` 提供绝对 URL 和毫秒耗时，沿用相同规则。
 
-慢请求耗时包含响应终止中间件及延后执行的工作，错误响应也会计入。用户归因在终止前的请求作用域中获取。
+慢请求耗时包含响应终止中间件及延后执行的工作，错误响应也会计入。用户归因在终止前的请求作用域中获取。会话守卫的登出事件为本次请求保留登出用户的身份，后续请求各自解析身份。
 
 `groups` 和按模式设置的 `threshold` 用有序的 `[[pattern, value], ...]` 表达首次匹配规则。例如 `[["/^orders:\\d+$/", "orders:*"]]`；对象形式按 JSON 对象的键顺序匹配。任务采样以任务 UUID 保持生命周期一致。请求指标使用匹配路由，避免为每个动态 ID 创建指标键；外部 HTTP 去掉 URL 用户名和密码。`u` 启用 Unicode 字符类。`r` 修饰符需要 PCRE2 10.43 或更新版本。
 

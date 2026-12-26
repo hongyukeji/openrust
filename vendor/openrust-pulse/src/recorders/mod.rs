@@ -754,6 +754,26 @@ impl Listener for NativeListener {
     }
 }
 
+struct RememberLogout(Weak<Options>);
+
+impl Listener for RememberLogout {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(logout) = event.downcast_ref::<openrust::auth::events::Logout>()
+                && let Some(user) = logout.user.as_deref()
+                && let Some(pulse) = recording_pulse(&self.0)
+            {
+                pulse.remember_user(user);
+            }
+            Ok(None)
+        })
+    }
+}
+
 fn recording_pulse(options: &Weak<Options>) -> Option<Arc<Pulse>> {
     let options = options.upgrade()?;
     if Pulse::is_ignoring(&options) {
@@ -793,6 +813,11 @@ pub(crate) async fn register_defaults(app: &Application) -> Result<()> {
     let dispatcher = app.make::<openrust::events::Dispatcher>().await?;
     let config = app.config()?;
     let options = app.make::<Options>().await?;
+    dispatcher.listen(
+        "Logout",
+        Arc::new(RememberLogout(Arc::downgrade(&options))),
+        Delivery::Sync,
+    )?;
     let defaults: Vec<Arc<dyn Recorder>> = vec![
         Arc::new(SlowQueries::new(config.clone()).with_base_path(app.base_path().to_owned())),
         Arc::new(CacheInteractions::new(config.clone())),
