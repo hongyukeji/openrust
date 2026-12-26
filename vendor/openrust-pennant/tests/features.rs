@@ -27,6 +27,7 @@ use std::{
 struct RemoteFlags {
     rows: Arc<Mutex<StoredValues>>,
     inserts: Arc<AtomicUsize>,
+    reads: Arc<AtomicUsize>,
 }
 
 impl FeatureStore for RemoteFlags {
@@ -35,6 +36,12 @@ impl FeatureStore for RemoteFlags {
         names: &[&str],
         scopes: &[ScopeKey],
     ) -> openrust::Result<StoredValues> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        if !names.windows(2).all(|pair| pair[0] < pair[1]) {
+            return Err(openrust::fail(format!(
+                "批量特性名称必须有序且唯一：{names:?}"
+            )));
+        }
         Ok(self
             .rows
             .lock()
@@ -972,7 +979,23 @@ async fn configured_feature_database_uses_the_named_connection() {
 
 #[tokio::test]
 async fn configured_feature_store_serves_external_flags_in_http() {
-    use openrust::{foundation::configuration::Routing, testing::TestApp};
+    use openrust::{
+        auth::{AuthManager, Authenticatable, RememberToken},
+        feature::{Global, ShareFeatures},
+        foundation::configuration::Routing,
+        hash::PasswordHash,
+        http::UserResolver,
+        testing::TestApp,
+        view::{Blade, ViewData},
+    };
+
+    #[derive(Authenticatable, Clone)]
+    struct RemoteCustomer {
+        id: u64,
+        password: Option<PasswordHash>,
+        remember_token: Option<RememberToken>,
+    }
+
     let remote = RemoteFlags::default();
     let calls = Arc::new(AtomicUsize::new(0));
     let team = Team {
@@ -991,6 +1014,7 @@ async fn configured_feature_store_serves_external_flags_in_http() {
             .with_env("FEATURE_STORE", "REMOTE")
             .with_providers(vec![Box::new(PennantServiceProvider)])
             .with_services(move |services| {
+                services.instance(Defaults("preview"));
                 services.features().extend("unused", |_| async {
                     Err::<RemoteFlags, _>(openrust::fail("未选中的工厂被调用"))
                 });
@@ -1016,11 +1040,53 @@ async fn configured_feature_store_serves_external_flags_in_http() {
                         assert_eq!(flags.all().await?["missing-remote"], false);
                         Ok::<_, openrust::Error>(flags.value(external).await?.to_string())
                     });
+                    router
+                        .get("/shared-external", || async {
+                            let guest = feature::guest::<RemoteCustomer>();
+                            let external = guest.find("remote-banner").await?.unwrap();
+                            assert_eq!(guest.value(&external).await?, "guest");
+                            assert_eq!(Global.features().value(&external).await?, "global");
+                            Ok::<_, openrust::Error>(Blade::render(
+                                "{{ feature('remote-banner') }}@if(feature('missing-remote')) unexpected @endif",
+                                &ViewData::new(),
+                            )?)
+                        })
+                        .middleware(ShareFeatures::<RemoteCustomer>::new());
                     Ok(())
                 }),
             )
     })
     .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .make::<AuthManager>()
+        .await
+        .unwrap()
+        .resolve_users_using(UserResolver(Arc::new(|_, _| Box::pin(async { Ok(None) }))));
+    app.app()
+        .scope(async {
+            let guest = feature::guest::<RemoteCustomer>();
+            let external = guest.find("remote-banner").await.unwrap().unwrap();
+            guest
+                .activate_with(&external, json!("guest"))
+                .await
+                .unwrap();
+            Global
+                .features()
+                .activate_with(&external, json!("global"))
+                .await
+                .unwrap();
+        })
+        .await;
+    assert_eq!(
+        app.get("/api/shared-external")
+            .await
+            .unwrap()
+            .assert_ok()
+            .body(),
+        b"global"
+    );
+    assert_eq!(remote.reads.load(Ordering::Relaxed), 1);
     assert_eq!(
         app.get("/api/external").await.unwrap().assert_ok().body(),
         b"\"preview\""

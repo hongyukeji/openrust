@@ -1,5 +1,11 @@
 # Pennant
 
+## 跨作用域的外部特性批量读取 {#external-feature-batch}
+
+2026-12-27 从 `0dcf68bb1` 接续。固定 Laravel Rust 在调用 `FeatureStore::get_many` 前对特性名称和作用域键分别排序和去重。OpenRust 已整理作用域键，但会重复传递同时由游客和全局作用域声明的外部特性名。实际 HTTP 基线的自定义存储拒绝重复名称，Blade 页面返回 500。现按字典序发送唯一名称，从返回结果按名称及作用域键各自取值。 [固定 Rust 批量读取](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/feature/src/feature/check.rs#L151-L176)
+
+Windows x64、Rust 1.99.0 通过实际 HTTP、`ShareFeatures` 和 Blade 核对单次批量读取、两个作用域的值独立缓存、缺值保持停用和页面渲染。Pennant 的 `features` 17 项与 `typed_middleware` 6 项全部通过。另在 MySQL 8.4.13 与 PostgreSQL 18.7 执行 `typed_flag_loading_reads_once_and_keeps_memos_local`，复验数据库批量读取及上下文缓存。根应用依赖图核对默认关闭、单独启用及与 Inertia 组合。框架和 Pennant 库及相关测试目标通过严格 Clippy、修改文件格式和三语正文检查。验收命令经 `artisan-db-sqlsrv` 执行，日志前缀为 `target/tmp/artisan-db-sqlsrv/pennant-store-telescope-value-`。
+
 ## 来源与适配
 
 固定 `laravel/pennant` `9046466feb0146b6223db8b8e9c589aeba23f7f0`，源码含测试／MIT许可证位于 `tmp/openrust-ecosystem-20261121/upstream/laravel-pennant`。复用官方 Driver／Decorator／PendingScopedFeatureInteraction／FeatureManager、命令与中间件职责；不另建SQL或作用域容器。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 无独立Pennant包。GitHub固定来源请求及本地完整归档对照，不据此宣称实时热门排名。

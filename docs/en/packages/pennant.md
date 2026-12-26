@@ -105,6 +105,8 @@ An inactive flag returns HTTP 400 by default. Debug responses include the stored
 
 Attach `openrust::feature::ShareFeatures::<User>::new()` to a route or web middleware group. Each request loads the current user's flags, or their guest values, together with global flags in one batch. Later typed checks in the same request reuse the stored values already loaded.
 
+A custom `FeatureStore::get_many` receives unique flag names in lexicographic order. External flags with the same name are still read separately by scope key.
+
 ```blade
 @if(feature('checkout-preview'))
     <a href="/checkout">Try the checkout preview</a>

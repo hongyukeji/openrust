@@ -16,7 +16,7 @@ pub type StoredValues = HashMap<(String, ScopeKey), String>;
 
 /// 应用通过 [`Drivers`] 注册的特性存储。
 pub trait FeatureStore: Send + Sync + 'static {
-    /// 批量读取特性与作用域的组合。省略没有存储值的组合。
+    /// 批量读取特性与作用域的组合。特性名称按字典序排列且唯一。省略没有存储值的组合。
     fn get_many(
         &self,
         features: &[&str],

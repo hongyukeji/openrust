@@ -105,6 +105,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 將 `openrust::feature::ShareFeatures::<User>::new()` 加到路由或 Web 中介層群組。每個請求會批次讀取目前使用者或訪客的特性以及全域特性。同一請求後續的型別化檢查會重用已載入的儲存值。
 
+自訂 `FeatureStore::get_many` 每次收到按字典順序排列且去重後的特性名稱。同名外部特性仍會按各自的作用域鍵讀取。
+
 ```blade
 @if(feature('checkout-preview'))
     <a href="/checkout">試用新版結帳</a>

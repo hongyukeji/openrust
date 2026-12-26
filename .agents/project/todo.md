@@ -1604,6 +1604,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-05：验证 Reverb commands 捕获退出码、应用二进制独立启动与关停。
 - [ ] LR-05：验证 Socialite 提供商借用列表的三库 IN 查询及空列表，见 [02-04](audits/02-04/README.md)。
 - [x] LR-05 Pennant 数据库并发修复已通过三库实测，覆盖损坏 JSON、丰富值类型变化、先写入的有效值及旧门面解码错误。 [冲突值修复](audits/02-04/README.md#pennant-concurrent-value-repair)
+- [x] LR-05 Pennant 的外部特性名在共享页面批量读取时排序去重，通过自定义存储、HTTP 和 Blade 验证独立作用域的值。 [开发记录](audits/pennant/README.md#external-feature-batch)
 - [ ] LR-05：验证未订阅连接、多频道去重、最后退订、Redis 确认时机和成员查询错误体，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：实测 Reverb 发布接口 400、422、批量错误索引和失败时零投递，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：实测签名时效边界、成员多连接断开、跨应用隔离和 Redis 两节点清理，见 [06-04](audits/06-04/README.md)。

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pennant 将跨作用域的批量特性名称排序去重。实际 HTTP 和 Blade 回归核对单次读取、两个作用域的独立值及缺值停用。 [外部特性批量读取](audits/pennant/README.md#external-feature-batch)
+
 2026-12-27 Horizon 长等待告警支持小数阈值和数值文本，保留整数零的停用语义。隔离 Redis 实测默认监听器、通知内容及去重回归。 [等待阈值回归](audits/horizon/README.md#numeric-wait-thresholds)
 
 2026-12-27 Pulse 组合队列记录器分别报告采样错误。三库验证真实入队、健康指标入库，以及 Artisan Worker 消费和清空队列。 [组合队列回归](audits/pulse/README.md#combined-queue-recorder-errors)

@@ -235,10 +235,12 @@ async fn values(flags: &[ScopedFlag<'_>], store: &dyn __Store) -> Result<Map<Str
         }
     }
     if !pending.is_empty() {
-        let names = pending
+        let mut names = pending
             .iter()
             .map(|(index, _)| flags[*index].flag.name())
             .collect::<Vec<_>>();
+        names.sort_unstable();
+        names.dedup();
         let mut keys = pending
             .iter()
             .map(|(_, key)| key.clone())

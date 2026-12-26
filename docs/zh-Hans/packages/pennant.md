@@ -105,6 +105,8 @@ async fn preview_enabled() -> openrust::Result<bool> {
 
 将 `openrust::feature::ShareFeatures::<User>::new()` 加到路由或 Web 中间件组。每个请求会批量读取当前用户或游客的特性以及全局特性。同一请求后续的类型化检查会复用已加载的存储值。
 
+自定义 `FeatureStore::get_many` 每次收到按字典序排列且去重后的特性名称。同名外部特性仍会按各自的作用域键读取。
+
 ```blade
 @if(feature('checkout-preview'))
     <a href="/checkout">试用新版结账</a>
