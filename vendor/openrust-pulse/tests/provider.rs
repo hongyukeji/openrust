@@ -432,53 +432,60 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
         );
     }
 }
+struct CombinedRecorders {
+    recorders: openrust_pulse::recorders::Recorders,
+    events: &'static [&'static str],
+}
+
+impl openrust_pulse::recorders::Recorder for CombinedRecorders {
+    fn name(&self) -> &'static str {
+        "CombinedRecorders"
+    }
+
+    fn listens(&self) -> &'static [&'static str] {
+        self.events
+    }
+
+    fn record<'a>(
+        &'a self,
+        event: &'a dyn openrust::contracts::events::Event,
+        pulse: &'a Pulse,
+    ) -> openrust_pulse::PulseFuture<'a, ()> {
+        Box::pin(self.recorders.record(event, pulse))
+    }
+}
+
+struct CombinedRecorderProvider(Arc<CombinedRecorders>);
+
+impl CombinedRecorderProvider {
+    fn new(options: serde_json::Value, events: &'static [&'static str]) -> Self {
+        let config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
+            "pulse".into(),
+            json!({"recorders":options}),
+        )])));
+        Self(Arc::new(CombinedRecorders {
+            recorders: openrust_pulse::recorders::Recorders::new(config),
+            events,
+        }))
+    }
+}
+
+impl openrust::support::ServiceProvider for CombinedRecorderProvider {
+    fn boot<'a>(
+        &'a mut self,
+        app: &'a openrust::foundation::Application,
+    ) -> HttpFuture<'a, openrust::support::ProviderResult> {
+        Box::pin(async move {
+            app.make::<Pulse>().await?.register(vec![self.0.clone()])?;
+            Ok(())
+        })
+    }
+}
+
 #[tokio::test]
 async fn combined_request_recorders_isolate_configuration_errors() {
-    use openrust::{
-        contracts::{config::Repository, events::Event},
-        foundation::{Application, http::events::RequestHandled},
-        support::ServiceProvider,
-    };
-    use openrust_pulse::recorders::{Recorder, Recorders};
+    use openrust::foundation::http::events::RequestHandled;
     use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct CombinedRequests(Recorders);
-
-    impl Recorder for CombinedRequests {
-        fn name(&self) -> &'static str {
-            "CombinedRequests"
-        }
-
-        fn listens(&self) -> &'static [&'static str] {
-            &[RequestHandled::NAME]
-        }
-
-        fn record<'a>(
-            &'a self,
-            event: &'a dyn Event,
-            pulse: &'a Pulse,
-        ) -> openrust_pulse::PulseFuture<'a, ()> {
-            Box::pin(self.0.record(event, pulse))
-        }
-    }
-
-    struct CombinedRecorderProvider(Arc<dyn Repository>);
-
-    impl ServiceProvider for CombinedRecorderProvider {
-        fn boot<'a>(
-            &'a mut self,
-            app: &'a Application,
-        ) -> HttpFuture<'a, openrust::support::ProviderResult> {
-            Box::pin(async move {
-                app.make::<Pulse>()
-                    .await?
-                    .register(vec![Arc::new(CombinedRequests(Recorders::new(
-                        self.0.clone(),
-                    )))])?;
-                Ok(())
-            })
-        }
-    }
 
     for (recorder, invalid, expected) in [
         (
@@ -494,10 +501,6 @@ async fn combined_request_recorders_isolate_configuration_errors() {
     ] {
         let mut options = json!({"SlowRequests":{"threshold":0},"UserRequests":{}});
         options[recorder] = invalid;
-        let recorder_config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
-            "pulse".into(),
-            json!({"recorders":options}),
-        )])));
         let mut app = TestApp::create(move |builder| {
             builder
                 .with_config(|root, env| {
@@ -508,7 +511,10 @@ async fn combined_request_recorders_isolate_configuration_errors() {
                 .with_providers(vec![
                     Box::new(PulseServiceProvider),
                     Box::new(AuthProvider),
-                    Box::new(CombinedRecorderProvider(recorder_config)),
+                    Box::new(CombinedRecorderProvider::new(
+                        options,
+                        &[RequestHandled::NAME],
+                    )),
                 ])
                 .with_route_files(Routing::default().api(livewire_routes))
         })
@@ -553,6 +559,120 @@ async fn combined_request_recorders_isolate_configuration_errors() {
                 "{recorder}: {kind}"
             );
         }
+    }
+}
+
+#[tokio::test]
+async fn combined_queue_recorders_isolate_configuration_errors() {
+    use openrust::{
+        queue::events::JobQueued,
+        support::facades::{Artisan, Auth},
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn enqueue(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            Auth::user(request).await?;
+            Artisan::queue("pulse-probe:combined", &[])
+                .dispatch()
+                .await
+                .unwrap();
+            Ok(Response::from("queued"))
+        })
+    }
+
+    for invalid_recorder in ["Queues", "UserJobs"] {
+        let mut options = json!({"Queues":{},"UserJobs":{}});
+        options[invalid_recorder] = json!({"sample_rate":2});
+        let mut app = TestApp::create(move |builder| {
+            builder
+                .with_config(|root, env| {
+                    let mut values = recorder_database_config(root, env)?;
+                    values.get_mut("pulse").unwrap()["recorders"] = json!({});
+                    values.insert(
+                        "queue".into(),
+                        json!({
+                            "default":"database",
+                            "connections":{"database":{"driver":"database","table":"jobs"}},
+                            "failed":{"driver":"null"}
+                        }),
+                    );
+                    Ok(values)
+                })
+                .with_providers(vec![
+                    Box::new(PulseServiceProvider),
+                    Box::new(AuthProvider),
+                    Box::new(CombinedRecorderProvider::new(options, &[JobQueued::NAME])),
+                ])
+                .with_route_files(
+                    Routing::default()
+                        .api(|| {
+                            Route::get("/combined-enqueue", enqueue)?;
+                            Ok(())
+                        })
+                        .commands(|| {
+                            Artisan::command("pulse-probe:combined", |_| {})?;
+                            Ok(())
+                        }),
+                )
+        })
+        .unwrap();
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        let store = app.app().make::<DatabaseStorage>().await.unwrap();
+        let connection = store.connection();
+        connection
+            .get_schema_builder()
+            .create("jobs", |table| {
+                table.id();
+                table.string("queue", 255).index();
+                table.long_text("payload");
+                table.unsigned_integer("attempts");
+                table.unsigned_big_integer("reserved_at").nullable();
+                table.unsigned_big_integer("available_at");
+                table.unsigned_big_integer("created_at");
+            })
+            .await
+            .unwrap();
+        let pulse = app.app().make::<Pulse>().await.unwrap();
+        let errors = Arc::new(AtomicUsize::new(0));
+        let observed = errors.clone();
+        pulse.handle_exceptions_using(move |error| {
+            assert!(matches!(
+                error,
+                openrust_pulse::Error::InvalidConfiguration(_)
+            ));
+            observed.fetch_add(1, Ordering::SeqCst);
+        });
+
+        app.get("/api/combined-enqueue?user=1")
+            .await
+            .unwrap()
+            .assert_ok();
+        assert_eq!(errors.load(Ordering::SeqCst), 1);
+        assert_eq!(connection.table("jobs").count_column("*").await.unwrap(), 1);
+        let counts = store
+            .aggregate_total(&["queued".into()], "count", 3600)
+            .await
+            .unwrap();
+        assert_eq!(
+            counts.get("queued").copied().flatten(),
+            (invalid_recorder != "Queues").then_some(1.0)
+        );
+        let user_jobs = connection
+            .table("pulse_entries")
+            .r#where("type", "=", "user_job")
+            .r#where("key", "=", "42")
+            .count_column("*")
+            .await
+            .unwrap();
+        assert_eq!(user_jobs, u64::from(invalid_recorder != "UserJobs"));
+
+        app.artisan(["queue:work", "database", "--once", "--memory=0"])
+            .await
+            .assert_successful();
+        assert_eq!(connection.table("jobs").count_column("*").await.unwrap(), 0);
     }
 }
 

@@ -322,7 +322,13 @@ impl Recorders {
                 pulse
                     .lazy(move |pulse| {
                         Box::pin(async move {
-                            if recorder.accepts("Queues", &name, None, Some(&uuid))? {
+                            if pulse
+                                .rescue(async {
+                                    recorder.accepts("Queues", &name, None, Some(&uuid))
+                                })
+                                .await
+                                == Some(true)
+                            {
                                 pulse
                                     .record(
                                         kind,
@@ -339,7 +345,12 @@ impl Recorders {
                             }
                             if kind == "queued"
                                 && let Some(user) = user(pulse)
-                                && recorder.accepts("UserJobs", &name, None, None)?
+                                && pulse
+                                    .rescue(async {
+                                        recorder.accepts("UserJobs", &name, None, None)
+                                    })
+                                    .await
+                                    == Some(true)
                             {
                                 pulse
                                     .record("user_job", user, None, Some(now))

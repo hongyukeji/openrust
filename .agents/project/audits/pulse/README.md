@@ -1,5 +1,11 @@
 # Pulse
 
+## 组合队列记录器的配置错误隔离 {#combined-queue-recorder-errors}
+
+2026-12-27 从 `b9770c213` 接续。固定 Pulse 为 `Queues` 和 `UserJobs` 分别注册监听和延迟采集。应用通过 OpenRust 的公开 `Recorders` 接口组合注册时，两者在同一个延迟回调中处理入队事件。SQLite 的实际 HTTP 入队基线复现无效的 `Queues.sample_rate` 使已认证用户的 `user_job` 缺少一条。现在各记录器独立报告检查错误，同一任务的另一项指标继续采集。 [固定队列记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Queues.php#L46-L91) · [固定用户任务记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserJobs.php)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，SQLite Provider 38 项与 Worker 3 项通过。独立 MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `combined_queue_recorders_isolate_configuration_errors`。三库分别使 `Queues` 或 `UserJobs` 的采样率无效，经认证 HTTP 入队、报告一次错误、保存健康的用户任务条目或队列桶，再由实际 Artisan Worker 消费并清空队列。Pulse 库及两个测试目标严格 Clippy、修改文件的格式和三语正文检查通过。
+
 ## 组合请求记录器的配置错误隔离 {#combined-request-recorder-errors}
 
 2026-12-27 从 `c65852a7b` 接续。固定 Pulse 为慢请求和用户请求分别注册生命周期回调，各自通过 `Pulse::rescue` 报告错误。OpenRust 的默认 Provider 也分别注册记录器。应用通过公开 `Recorders` 接口组合注册时，两个记录器共享请求处理，SQLite HTTP 基线复现无效的 `SlowRequests.ignore` 使健康的 `user_request` 缺少一条。现在采样率、忽略规则和阈值的失败交给现有错误处理器，其他记录器继续处理同一请求，请求结束后仍会写入缓冲指标。 [固定 Pulse 回调注册](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L99-L132) · [固定慢请求记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowRequests.php#L34-L55) · [固定用户请求记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserRequests.php#L34-L62)

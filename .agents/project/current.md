@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 组合队列记录器分别报告采样错误。三库验证真实入队、健康指标入库，以及 Artisan Worker 消费和清空队列。 [组合队列回归](audits/pulse/README.md#combined-queue-recorder-errors)
+
 2026-12-27 Pulse 组合请求记录器隔离配置错误。三库实测已认证 HTTP 请求成功，单次错误被报告，另一记录器继续入库。 [组合请求记录器回归](audits/pulse/README.md#combined-request-recorder-errors)
 
 2026-12-27 Telescope 将模型工厂延迟写入归到 `lazy` 回调的创建位置。三库实测单条和批量、父模型、重复调用及丢弃未等待操作。 [延迟写入回归](audits/telescope/README.md#factory-lazy-callers)

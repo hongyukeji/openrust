@@ -68,6 +68,8 @@ For named routes ending in `livewire.update`, `SlowRequests` and `UserRequests` 
 
 These recorders read their sampling, ignore and threshold settings after the termination middleware and deferred callbacks finish. Changes to the settings of a registered recorder during that work apply to the same request. Pulse reports a recorder's configuration errors through its error handler and lets the other recorder evaluate the same request.
 
+When an application combines `Queues` and `UserJobs` in one `Recorders` instance, Pulse reports configuration errors separately so a recorder with valid settings can still capture the queued job.
+
 `SlowOutgoingRequests` measures native HTTP client attempts, including failed attempts and retries. URL credentials are removed before ignore and grouping rules run. Custom transports can pass an absolute URL and millisecond duration to `SlowOutgoingRequests::record_outgoing`, which uses the same rules.
 
 Slow request timing includes response termination middleware and deferred work, including on error responses. User attribution is captured within the request scope before termination. The session guard’s logout event preserves the signed-out user’s identity for that request. Later requests resolve their own identity.

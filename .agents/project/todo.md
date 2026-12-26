@@ -1792,6 +1792,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 ## 2026-11-26 观测扩展对齐暂停交接
 
 - [x] Pulse 组合请求记录器隔离采样和匹配配置错误。SQLite、MySQL 和 PostgreSQL 实测单次报告及其他请求指标入库。 [开发记录](audits/pulse/README.md#combined-request-recorder-errors)
+- [x] Pulse 组合队列记录器分别报告采样错误。三库验证 HTTP 入队、保留健康的队列或用户任务指标及 Artisan Worker 消费。 [开发记录](audits/pulse/README.md#combined-queue-recorder-errors)
 - [x] Pulse 默认及独立注册共用出站与异常采集接入。SQLite、MySQL 和 PostgreSQL 实测延迟解析、已解析服务及跨应用共享客户端归属。[开发记录](audits/pulse/README.md#independent-service-recorders)
 - [x] Telescope 记录类型化多对多关系 `sync` 和 `toggle` 的应用调用行。SQLite、MySQL 和 PostgreSQL 实测读取与写入归属。[开发记录](audits/telescope/README.md#typed-join-write-callers)
 - [x] Telescope 记录普通与多态集合关联批次的应用调用行。三库核对首次加载及复用关联时的实际查询数量。 [开发记录](audits/telescope/README.md#collection-relationship-batch-callers)
