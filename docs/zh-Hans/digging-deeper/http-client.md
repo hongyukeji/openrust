@@ -24,7 +24,7 @@ HTTP 状态错误从 `Error::RequestFailed(response)` 迁为 `Error::Status(resp
 
 `client::get` 使用应用容器中的 `Client`。如需独立配置，可复用 `Client::new().user_agent("reports").base_url(origin)`。`before_sending` 在添加默认请求头前执行一次，`after_response` 接收每次响应，包括重试和模拟响应。客户端克隆共享连接，请求级传输配置使用独立连接池。
 
-`body_file(path, mime)` 流式发送文件。使用 `form(fields).attach("report", Attachment::from_path(path))` 上传多部分表单。相对路径按应用根目录解析，重试时可重读文件。附件不能与 JSON 或原始正文混用。`configure_transport` 配置当前请求的 reqwest 客户端，仅访问网络时构建，重试时复用。
+`body_file(path, mime)` 流式发送文件，默认用文件大小设置 `Content-Length`，空文件为 `0`。使用 `form(fields).attach("report", Attachment::from_path(path))` 上传多部分表单。相对路径按应用根目录解析，重试时可重读文件。附件不能与 JSON 或原始正文混用。`configure_transport` 配置当前请求的 reqwest 客户端，仅访问网络时构建，重试时复用。
 
 `response.url()` 返回重定向后的最终请求地址，模拟响应和错误响应也适用。该地址可能含敏感查询参数。`redact_url()` 将事件和录制记录中的地址限制为站点来源，不改变调用方收到的响应。
 

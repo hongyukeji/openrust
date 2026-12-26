@@ -1068,9 +1068,17 @@ async fn native_upload_replays_files_and_reuses_the_configured_transport() {
     let calls = attempts.clone();
     let (origin, task) = serve(Router::new().route(
         "/",
-        any(move |body: String| {
+        any(move |headers: HeaderMap, body: String| {
             let call = calls.fetch_add(1, Ordering::Relaxed);
             async move {
+                if headers[http::header::CONTENT_TYPE] == "text/plain"
+                    && headers
+                        .get(http::header::CONTENT_LENGTH)
+                        .and_then(|length| length.to_str().ok()?.parse::<usize>().ok())
+                        != Some(body.len())
+                {
+                    return (StatusCode::LENGTH_REQUIRED, body);
+                }
                 let status = if call.is_multiple_of(2) {
                     StatusCode::SERVICE_UNAVAILABLE
                 } else {
@@ -1083,6 +1091,7 @@ async fn native_upload_replays_files_and_reuses_the_configured_transport() {
     .await;
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("report.txt"), b"upload-data").unwrap();
+    std::fs::write(root.path().join("empty.txt"), b"").unwrap();
     let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let builds = Arc::new(AtomicUsize::new(0));
@@ -1096,6 +1105,8 @@ async fn native_upload_replays_files_and_reuses_the_configured_transport() {
         let raw = base.post("/").body_file("report.txt", "text/plain");
         assert!(raw.body_bytes().is_none());
         assert_eq!(raw.await.unwrap().body().unwrap(), "upload-data");
+        let empty = base.post("/").body_file("empty.txt", "text/plain");
+        assert!(empty.await.unwrap().body().unwrap().is_empty());
         let upload = base
             .post("/")
             .form([("title", "sample")])
@@ -1111,8 +1122,8 @@ async fn native_upload_replays_files_and_reuses_the_configured_transport() {
             .json(json!({}))
             .attach("file", client::Attachment::fake("a", 1));
         assert!(matches!(invalid.await, Err(Error::Invalid(_))));
-        assert_eq!(attempts.load(Ordering::Relaxed), 4);
-        assert_eq!(builds.load(Ordering::Relaxed), 2);
+        assert_eq!(attempts.load(Ordering::Relaxed), 6);
+        assert_eq!(builds.load(Ordering::Relaxed), 3);
     })
     .await;
     task.abort();

@@ -24,7 +24,7 @@ HTTP 狀態錯誤從 `Error::RequestFailed(response)` 遷移為 `Error::Status(r
 
 `client::get` 使用應用程式容器中的 `Client`。如需獨立設定，可共用 `Client::new().user_agent("reports").base_url(origin)`。`before_sending` 在加入預設請求標頭前執行一次，`after_response` 接收每次回應，包含重試和模擬回應。用戶端複本共用連線，請求層級的傳輸設定使用獨立連線池。
 
-`body_file(path, mime)` 串流傳送檔案。使用 `form(fields).attach("report", Attachment::from_path(path))` 上傳多部分表單。相對路徑依應用程式根目錄解析，重試時可重讀檔案。附件不能與 JSON 或原始本文混用。`configure_transport` 設定目前請求的 reqwest 用戶端，僅存取網路時建立，重試時重用。
+`body_file(path, mime)` 串流傳送檔案，預設以檔案大小設定 `Content-Length`，空檔案為 `0`。使用 `form(fields).attach("report", Attachment::from_path(path))` 上傳多部分表單。相對路徑依應用程式根目錄解析，重試時可重讀檔案。附件不能與 JSON 或原始本文混用。`configure_transport` 設定目前請求的 reqwest 用戶端，僅存取網路時建立，重試時重用。
 
 `response.url()` 傳回重新導向後的最終請求網址，模擬回應和錯誤回應也適用。網址可能含敏感查詢參數。`redact_url()` 將事件和錄製記錄中的網址限制為網站來源，不改變呼叫端收到的回應。
 

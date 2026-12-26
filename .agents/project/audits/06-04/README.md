@@ -1,5 +1,11 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## LR-04 原生文件上传长度 {#native-file-content-length}
+
+2026-12-26 从 `fa08c1cee` 接续。固定 Laravel Rust 的原生文件请求以打开的文件长度设置 `Content-Length`。OpenRust 已获取长度，但原生 `body_file` 未把它写进请求。回环消费者收到分块请求后返回 411。现在默认使用文件的已知长度，调用方显式指定传输编码时沿用其编码。重试仍从同一文件句柄的开头重放。[固定文件请求构造](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs#L109-L114)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client`。定向回归让真实 HTTP 服务逐次校验 `Content-Length` 及正文长度，非空和空文件均在 503 后成功，既有 multipart 重试同步通过。完整目标报告 43 项通过、1 项为独立追踪夹具。框架库和测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式及三语正文检查通过。
+
 ## Windows 调度与 S3 开关回归
 
 2026-12-19，Windows x64，`6e2afef4a` 上的队列启动校验快照。最初 `alignment_services` 通过 16 项、失败 2 项。调度测试依赖 Unix 程序 true，Windows 改用系统 cmd.exe 的成功退出命令，仍通过 Artisan schedule:run 检查实际进程、延迟注册和时长事件。S3 关闭时的磁盘解析应返回 UnsupportedOperation，启用时继续运行原复制、移动、对象键编码、ACL 和拒绝复制后不删除的断言。

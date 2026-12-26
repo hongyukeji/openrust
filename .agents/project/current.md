@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 原生 HTTP `body_file` 默认按已打开文件的大小发送 `Content-Length`。回环服务复现旧实现的 411，修复后非空文件、空文件和 multipart 均通过实际 503 重试。 [文件上传回归](audits/06-04/README.md#native-file-content-length)
+
 2026-12-26 LR-04 已固定混合附件顺序及无收件人预览契约。回环 Resend、独立 SQLite Artisan Worker 和自定义故障切换传输通过，覆盖同名附件、延迟读取、密送信封和多 Reply-To。 [邮件附件与 MIME](audits/06-06/README.md#mail-mixed-attachment-order)
 
 2026-12-26 本地临时签名链接的 `mount` 和 `serve` 路径共用磁盘归属校验。Windows x64 的 24 项 URL 与存储回归通过，覆盖并发解析、旧句柄、延迟等待及真实 HTTP PUT／GET。 [磁盘归属验收](audits/03-01/README.md#storage-signed-disk-owner)

@@ -1418,6 +1418,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：验收 HTTP 扩展消费者的中间件类型迁移。
 - [x] LR-04：验证 Client 应用替换、钩子次数、克隆连接复用、请求配置隔离及供应商禁止重定向。[记录](audits/06-04/README.md)
 - [x] LR-04 实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。[记录](audits/06-04/README.md)
+- [x] LR-04 原生 `body_file` 补齐固定长度，回环 HTTP 复现 411 后实测通过普通文件、空文件、multipart 和 503 重试。[记录](audits/06-04/README.md#native-file-content-length)
 - [x] LR-04 实测 Telescope 空参数回退到请求中间件改写后的缓冲正文，并在重试中保留非空原始参数。[记录](audits/telescope/README.md#client-request-original-parameters)
 - [ ] LR-04：继续核对原生 HTTP 文件重放、multipart 和传输配置；验收 PendingRequest 与 RequestBuilder 的扩展消费路径。
 - [x] LR-04 验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。[记录](audits/06-04/README.md)

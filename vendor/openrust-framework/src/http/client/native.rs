@@ -443,25 +443,30 @@ impl PendingRequest {
             } else {
                 headers.get(header::CONTENT_TYPE).cloned()
             };
-            builder = builder.with_headers(headers);
-            if let Some(content_type) = content_type {
-                if let Some(file) = self.file {
-                    let base =
-                        crate::support::facades::App::base_path("").map_err(Error::Unavailable)?;
-                    let path = base.join(file);
-                    let (body, _) = super::attachment::file_body(&path).await?;
-                    if recording {
-                        builder.sent_body = Some(super::request::SentBody::Bytes(
-                            tokio::fs::read(path)
-                                .await
-                                .map_err(Error::Attachment)?
-                                .into(),
-                        ));
-                    }
-                    builder = builder.with_body(body, content_type);
-                } else if let Some(body) = self.body {
-                    builder = builder.with_body(body, content_type);
+            let mut body = self.body.map(reqwest::Body::from);
+            if content_type.is_some()
+                && let Some(file) = self.file
+            {
+                let base =
+                    crate::support::facades::App::base_path("").map_err(Error::Unavailable)?;
+                let path = base.join(file);
+                let (file_body, length) = super::attachment::file_body(&path).await?;
+                if !headers.contains_key(header::TRANSFER_ENCODING) {
+                    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
                 }
+                if recording {
+                    builder.sent_body = Some(super::request::SentBody::Bytes(
+                        tokio::fs::read(path)
+                            .await
+                            .map_err(Error::Attachment)?
+                            .into(),
+                    ));
+                }
+                body = Some(file_body);
+            }
+            builder = builder.with_headers(headers);
+            if let (Some(body), Some(content_type)) = (body, content_type) {
+                builder = builder.with_body(body, content_type);
             }
         }
         builder.send(self.method, url.as_str()).await
