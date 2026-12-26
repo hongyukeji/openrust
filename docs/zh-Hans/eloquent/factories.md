@@ -451,7 +451,7 @@ pub fn activity_factory<M: Model>() -> Factory<M> {
             ("currency".into(), faker.currency_code().into()),
             ("sample_digest".into(), faker.sha256().into()),
             ("sample_ip".into(), faker.local_ipv4().into()),
-            ("website".into(), faker.url()?.into()),
+            ("website".into(), faker.url().into()),
             ("contact".into(), faker.safe_email().into()),
             ("phone".into(), faker.e164_phone_number().into()),
             ("address".into(), faker.address().into()),
@@ -658,25 +658,27 @@ fn named_miscellaneous_samples() -> DatabaseResult<impl IntoIterator<Item = Valu
 
 ### 网络地址样本 {#network-address-samples}
 
-用 `ipv4()`、`local_ipv4()`、`ipv6()` 和 `mac_address()` 生成网络测试数据。`ipv4()` 在 `1.0.0.0`–`127.255.255.255` 和 `128.0.0.0`–`255.255.255.254` 两段中等概率选一段，再抽取地址，可能返回私有或特殊用途地址。`local_ipv4()` 在 `10/8`、`172.16/12` 和 `192.168/16` 中等概率选一段。IPv6 返回八组未压缩的小写十六进制数，各组省略前导零。MAC 地址由六组以冒号分隔的两位大写十六进制数组成。四个方法均支持 `unique`。
+`ipv4()` 从 `192.0.2.0/24`、`198.51.100.0/24` 或 `203.0.113.0/24` 抽取主机号 1 至 254。`ipv6()` 使用 `2001:db8::/32` 文档网段，返回八组未压缩的小写十六进制数。`provider_ipv4()` 使用 FakerPHP 的 `1.0.0.0`–`127.255.255.255` 和 `128.0.0.0`–`255.255.255.254` 范围，包含私有和特殊用途地址。`provider_ipv6()` 使用完整的 IPv6 范围。`local_ipv4()` 从 `10/8`、`172.16/12` 和 `192.168/16` 选取地址。`mac_address()` 返回六组以冒号分隔的两位大写十六进制数。以上方法也可通过 `unique_with_reset(false)` 去重。
 
 ### 域名、URL 和 slug {#domain-url-slug-samples}
 
-用 `domain_word()?` 将生成的姓氏转写为小写 ASCII，用 `tld()` 按受支持语言环境的上游 Faker 权重抽取后缀，`domain_name()?` 将两者连接。`url()?` 使用上游 HTTP 和 HTTPS 模板，可带 `www`、slug 和 `.html`。姓氏使用 OpenRust 的语言数据和转写规则，与上游 Faker 的 ICU 或回退映射可能不同。姓氏无法转写出可用字符时，域名和 URL 生成器返回错误。`slug_with_word_count(count, variable)` 用连字符拼接生成的词。传入 `None` 使用六个基准词，`Some(0)` 返回空字符串，`false` 固定词数。五个生成器均支持 `unique`。
+`url()` 直接返回 `String`，例如 `https://dolor.example.com`。用 `provider_url()?` 使用 FakerPHP 的 HTTP 和 HTTPS 模板，可带 `www`、slug 和 `.html`。`domain_word()?` 将姓氏转写为小写 ASCII，`domain_name()?` 将其与 `tld()` 抽取的后缀连接。语言数据和转写规则可能与 FakerPHP 的 ICU 或回退映射不同。姓氏无法转写出可用字符时，域名和 Provider URL 生成器返回错误。`slug_with_word_count(count, variable)` 用连字符拼接生成的词。传入 `None` 使用六个基准词，`Some(0)` 返回空字符串，`false` 固定词数。
 
 ### 邮件和密码样本 {#email-and-password-samples}
 
-用 `email()?` 生成普通邮件地址，或用 `company_email()?` 生成使用随机域名的地址。简体中文的普通邮件使用本地区免费邮箱列表。`safe_email()` 使用保留的示例域名，`free_email()` 使用地区邮箱服务域名。只需域名时用 `safe_email_domain()` 或 `free_email_domain()`。用户名使用地区姓名或词库并转写为 ASCII。若无可用字符，生成器会生成一个 ASCII 字母，保留已有用户名及邮件方法的直接返回类型。`password(min, max)?` 使用从 `!` 到 `~` 的可打印 ASCII 字符，长度包含两端，接受反向边界，默认值为 6 和 20。以上生成器均支持 `unique`。
+`email()` 直接返回 `String`，用两段姓名和 `example.com`、`example.org` 或 `example.net` 组成地址。用 `provider_email()?` 使用地区 FakerPHP 模板，或用 `company_email()?` 生成使用随机域名的地址。简体中文 Provider 使用本地区免费邮箱列表。`safe_email()` 使用用户名和保留域名，`free_email()` 使用地区邮箱服务域名。只需域名时用 `safe_email_domain()` 或 `free_email_domain()`。`password(min, max)?` 使用从 `!` 到 `~` 的可打印 ASCII 字符，长度包含两端，接受反向边界，默认值为 6 和 20。
+
+`format("email", &[])` 等具名入口的 `email`、`url`、`ipv4` 和 `ipv6` 沿用 FakerPHP Provider 行为。通过 `unique_with_reset(false)` 调用相应的原生和 Provider 类型化方法时，使用同一份去重历史。
 
 ### 地区 URL 模板 {#regional-url-templates}
 
-`ne-NP` 的 `url()` 使用固定 HTTP 模板，按模板添加 `www`、`.np` 或路径。`uk-UA` 的 `company_url()` 返回原始西里尔字母公司标签，可附加连字符和公司后缀。标签没有协议和域名后缀。两个生成器均支持 `unique`。
+`ne-NP` 的 `provider_url()` 使用固定 HTTP 模板，按模板添加 `www`、`.np` 或路径。`uk-UA` 的 `company_url()` 返回原始西里尔字母公司标签，可附加连字符和公司后缀。标签没有协议和域名后缀。两个生成器均支持 `unique_with_reset(false)`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_url_sample() -> DatabaseResult<(String, String)> {
-    Ok((fake(Some("ne-NP"))?.url()?, fake(Some("uk-UA"))?.company_url()?))
+    Ok((fake(Some("ne-NP"))?.provider_url()?, fake(Some("uk-UA"))?.company_url()?))
 }
 ```
 
@@ -688,7 +690,7 @@ fn regional_url_sample() -> DatabaseResult<(String, String)> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_email_sample() -> DatabaseResult<String> {
-    fake(Some("ne-NP"))?.unique_with_reset(false).email()
+    fake(Some("ne-NP"))?.unique_with_reset(false).provider_email()
 }
 ```
 

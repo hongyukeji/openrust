@@ -162,6 +162,8 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                         "quantity": faker.number(1_u16..=3),
                         "rating": faker.float(1.0..2.0),
                         "code": faker.alphanumeric(12),
+                        "email": faker.email(),
+                        "url": faker.url(),
                         "state": faker.pick(&["ready", "pending"]),
                         "postal": faker.postal_code(),
                         "ulid": faker.ulid().to_string(),
@@ -257,6 +259,14 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             let code = generated["code"].as_str().unwrap();
             assert_eq!(code.len(), 12);
             assert!(code.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+            let reserved = ["example.com", "example.org", "example.net"];
+            let email = generated["email"].as_str().unwrap();
+            let (_, email_domain) = email.split_once('@').unwrap();
+            assert!(reserved.contains(&email_domain));
+            let url = url::Url::parse(generated["url"].as_str().unwrap()).unwrap();
+            let (_, base_domain) = url.host_str().unwrap().split_once('.').unwrap();
+            assert_eq!(url.scheme(), "https");
+            assert!(reserved.contains(&base_domain));
             assert!(matches!(
                 generated["state"].as_str(),
                 Some("ready" | "pending")

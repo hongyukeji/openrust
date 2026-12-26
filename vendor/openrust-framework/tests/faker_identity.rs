@@ -1,6 +1,92 @@
 use openrust::database::eloquent::factories::fake;
 use regex::Regex;
 
+#[test]
+fn native_unique_email_and_url_use_reserved_domains() {
+    let generator = openrust::model::Faker::new("zh-Hans-CN").unwrap();
+    generator.reseed(17);
+    let mut unique = generator.unique();
+    let reserved = ["example.com", "example.org", "example.net"];
+
+    for _ in 0..16 {
+        let email = unique.email();
+        let (local, domain) = email.split_once('@').unwrap();
+        assert!(!local.is_empty());
+        assert!(reserved.contains(&domain), "{email}");
+
+        let url = unique.url();
+        let url = url::Url::parse(&url).unwrap();
+        assert_eq!(url.scheme(), "https");
+        assert!(
+            reserved.iter().any(|domain| {
+                url.host_str()
+                    .and_then(|host| host.strip_suffix(domain))
+                    .and_then(|label| label.strip_suffix('.'))
+                    .is_some_and(|label| !label.is_empty() && !label.contains('.'))
+            }),
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn native_ip_samples_stay_in_documentation_ranges() {
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    let generator = openrust::model::Faker::new("en").unwrap();
+    generator.reseed(17);
+    for _ in 0..64 {
+        let ipv4 = generator.ipv4().parse::<Ipv4Addr>().unwrap();
+        let [first, second, third, host] = ipv4.octets();
+        assert!(
+            matches!(
+                [first, second, third],
+                [192, 0, 2] | [198, 51, 100] | [203, 0, 113]
+            ) && (1..=254).contains(&host),
+            "{ipv4}"
+        );
+
+        let ipv6 = generator.ipv6().parse::<Ipv6Addr>().unwrap();
+        assert_eq!(ipv6.segments()[..2], [0x2001, 0x0db8], "{ipv6}");
+    }
+    let unique = generator.unique_with_reset(true);
+    let mut addresses = std::collections::HashSet::new();
+    for _ in 0..3 * 254 {
+        let sample = unique.ipv4().unwrap();
+        let ipv4: Ipv4Addr = sample.parse().unwrap();
+        let [first, second, third, host] = ipv4.octets();
+        assert!(
+            matches!(
+                [first, second, third],
+                [192, 0, 2] | [198, 51, 100] | [203, 0, 113]
+            ) && (1..=254).contains(&host),
+            "{ipv4}"
+        );
+        assert!(addresses.insert(sample));
+    }
+    assert!(unique.ipv4().is_err());
+    assert!(generator.unique_with_reset(true).ipv4().is_ok());
+}
+
+#[test]
+fn named_internet_formats_keep_their_provider_samples() {
+    use openrust::{database::Value, model::Faker};
+
+    let generator = Faker::new("ne-NP").unwrap();
+    for name in ["email", "url", "ipv4", "ipv6"] {
+        generator.reseed(17);
+        let named = generator.format(name, &[]).unwrap();
+        generator.reseed(17);
+        let provider = match name {
+            "email" => generator.provider_email().unwrap(),
+            "url" => generator.provider_url().unwrap(),
+            "ipv4" => generator.provider_ipv4(),
+            _ => generator.provider_ipv6(),
+        };
+        assert_eq!(named, Value::from(provider));
+    }
+}
+
 fn luhn(sample: &str) {
     let sum: u32 = sample
         .bytes()
@@ -2022,7 +2108,7 @@ fn internet_domains_use_pinned_catalogs_and_nepalese_email_templates() {
     let nepal = fake(Some("ne-NP")).unwrap();
     let mut categories = HashSet::new();
     for _ in 0..256 {
-        let email = nepal.email().unwrap();
+        let email = nepal.provider_email().unwrap();
         let (_, host) = email.split_once('@').unwrap();
         categories.insert(if host.ends_with(".np") {
             assert!(
@@ -2048,7 +2134,7 @@ fn nepalese_urls_and_ukrainian_company_labels_follow_the_pinned_templates() {
 
     let nepal = fake(Some("ne-NP")).unwrap();
     let unique = nepal.unique_with_reset(true);
-    let samples: HashSet<_> = (0..512).map(|_| unique.url().unwrap()).collect();
+    let samples: HashSet<_> = (0..512).map(|_| unique.provider_url().unwrap()).collect();
     assert_eq!(samples.len(), 512);
     let shapes: HashSet<_> = samples
         .iter()

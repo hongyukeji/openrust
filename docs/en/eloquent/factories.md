@@ -451,7 +451,7 @@ pub fn activity_factory<M: Model>() -> Factory<M> {
             ("currency".into(), faker.currency_code().into()),
             ("sample_digest".into(), faker.sha256().into()),
             ("sample_ip".into(), faker.local_ipv4().into()),
-            ("website".into(), faker.url()?.into()),
+            ("website".into(), faker.url().into()),
             ("contact".into(), faker.safe_email().into()),
             ("phone".into(), faker.e164_phone_number().into()),
             ("address".into(), faker.address().into()),
@@ -658,25 +658,27 @@ Use `md5()`, `sha1()`, and `sha256()` to generate lowercase hexadecimal fixture 
 
 ### Network Address Samples {#network-address-samples}
 
-Use `ipv4()`, `local_ipv4()`, `ipv6()`, and `mac_address()` for network fixtures. `ipv4()` samples the ranges `1.0.0.0`–`127.255.255.255` and `128.0.0.0`–`255.255.255.254` with equal probability for each range. The result can include private or special-use addresses. `local_ipv4()` chooses among `10/8`, `172.16/12`, and `192.168/16` with equal probability. IPv6 uses eight uncompressed lowercase hexadecimal groups without leading zeros. MAC addresses use six uppercase two-digit octets separated by colons. All four support `unique`.
+`ipv4()` samples hosts 1 through 254 in `192.0.2.0/24`, `198.51.100.0/24`, or `203.0.113.0/24`. `ipv6()` uses the `2001:db8::/32` documentation range and returns eight uncompressed lowercase groups. Use `provider_ipv4()` for the FakerPHP ranges `1.0.0.0`–`127.255.255.255` and `128.0.0.0`–`255.255.255.254`, which include private and special-use addresses, and `provider_ipv6()` for the full IPv6 range. `local_ipv4()` selects among `10/8`, `172.16/12`, and `192.168/16`. `mac_address()` returns six uppercase two-digit octets separated by colons. These formatters also work through `unique_with_reset(false)`.
 
 ### Domains, URLs and Slugs {#domain-url-slug-samples}
 
-Use `domain_word()?` to transliterate a generated surname to lowercase ASCII, and `tld()` to sample a suffix using the upstream Faker weights for supported locales. `domain_name()?` joins them. `url()?` uses the upstream HTTP and HTTPS templates with optional `www`, slug and `.html`. Names use OpenRust’s locale data and transliteration, which can differ from upstream Faker’s ICU or fallback mappings. If the surname yields no usable characters, the domain and URL formatters return an error. `slug_with_word_count(count, variable)` joins generated words with hyphens. Pass `None` for six base words, `Some(0)` for an empty result, or `false` for an exact count. All five formatters support `unique`.
+`url()` returns a `String` such as `https://dolor.example.com`. Use `provider_url()?` for the FakerPHP HTTP and HTTPS templates with optional `www`, slug and `.html`. `domain_word()?` transliterates a surname to lowercase ASCII, and `domain_name()?` joins it with a suffix from `tld()`. Locale data and transliteration can differ from FakerPHP's ICU or fallback mappings. If the surname yields no usable characters, the domain and provider URL formatters return an error. `slug_with_word_count(count, variable)` joins generated words with hyphens. Pass `None` for six base words, `Some(0)` for an empty result, or `false` for an exact count.
 
 ### Email and Password Samples {#email-and-password-samples}
 
-Use `email()?` for a general address or `company_email()?` for an address on a generated domain. The simplified Chinese locale uses its free-provider list for general email. `safe_email()` uses reserved example domains and `free_email()` uses localized provider domains. Use `safe_email_domain()` and `free_email_domain()` to sample only the domain. Usernames use localized names or words with ASCII transliteration. If the result contains no usable characters, the generator produces an ASCII letter to preserve the infallible username and email methods. `password(min, max)?` generates printable ASCII from `!` through `~` with inclusive bounds in either order. The defaults are 6 and 20. These formatters support `unique`.
+`email()` returns a `String` with two name components at `example.com`, `example.org`, or `example.net`. Use `provider_email()?` for general addresses from the locale's FakerPHP templates, or `company_email()?` for an address on a generated domain. The simplified Chinese provider uses its free-provider list. `safe_email()` pairs a username with a reserved domain, and `free_email()` uses a localized provider domain. Use `safe_email_domain()` or `free_email_domain()` for just the domain. `password(min, max)?` samples printable ASCII from `!` through `~`, with inclusive bounds in either order and defaults of 6 and 20.
+
+Named calls such as `format("email", &[])` retain the FakerPHP provider behavior for `email`, `url`, `ipv4`, and `ipv6`. The corresponding typed native and provider methods share uniqueness history through `unique_with_reset(false)`.
 
 ### Regional URL Templates {#regional-url-templates}
 
-`url()` with `ne-NP` uses the pinned HTTP templates, which can add a `www` prefix, a `.np` suffix, or a path. `company_url()` with `uk-UA` returns the original Cyrillic company label with an optional hyphenated suffix. The label has no scheme or domain suffix. Both formatters support `unique`.
+`provider_url()` with `ne-NP` uses the pinned HTTP templates, which can add a `www` prefix, a `.np` suffix, or a path. `company_url()` with `uk-UA` returns the original Cyrillic company label with an optional hyphenated suffix. The label has no scheme or domain suffix. Both formatters support `unique_with_reset(false)`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_url_sample() -> DatabaseResult<(String, String)> {
-    Ok((fake(Some("ne-NP"))?.url()?, fake(Some("uk-UA"))?.company_url()?))
+    Ok((fake(Some("ne-NP"))?.provider_url()?, fake(Some("uk-UA"))?.company_url()?))
 }
 ```
 
@@ -688,7 +690,7 @@ Use `tld()` and `free_email_domain()` to sample the pinned Internet catalogs. Re
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_email_sample() -> DatabaseResult<String> {
-    fake(Some("ne-NP"))?.unique_with_reset(false).email()
+    fake(Some("ne-NP"))?.unique_with_reset(false).provider_email()
 }
 ```
 

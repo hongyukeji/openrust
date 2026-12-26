@@ -32,7 +32,7 @@ impl<M: ClientModel> ClientFactory<M> {
                     ("secret".into(), Str::random(40).into()),
                     (
                         "redirect_uris".into(),
-                        Value::Json(serde_json::json!([faker.url()?])),
+                        Value::Json(serde_json::json!([faker.url()])),
                     ),
                     (
                         "grant_types".into(),

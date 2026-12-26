@@ -4081,7 +4081,15 @@ impl Faker {
         Ok(format!("{}@{}", self.user_name(), self.domain_name()?))
     }
 
-    pub fn email(&self) -> DatabaseResult<String> {
+    /// 生成使用保留示例域名的电子邮件地址。
+    pub fn email(&self) -> String {
+        let first = example_label(&self.first_name(), "user");
+        let last = example_label(&self.last_name(), "sample");
+        format!("{first}.{last}@{}", self.safe_email_domain())
+    }
+
+    /// 使用当前地区的 Internet Provider 模板生成电子邮件地址。
+    pub fn provider_email(&self) -> DatabaseResult<String> {
         match self.provider_locale() {
             "zh_CN" => Ok(self.free_email()),
             "ne_NP" => match self.random.u8(0..6) {
@@ -4626,7 +4634,14 @@ impl Faker {
         .join("-")
     }
 
-    pub fn url(&self) -> DatabaseResult<String> {
+    /// 生成使用保留示例域名的 HTTPS URL。
+    pub fn url(&self) -> String {
+        let label = example_label(&self.word(), "sample");
+        format!("https://{label}.{}", self.safe_email_domain())
+    }
+
+    /// 使用当前地区的 Internet Provider 模板生成 URL。
+    pub fn provider_url(&self) -> DatabaseResult<String> {
         if self.provider_locale() == "ne_NP" {
             let format = match self.random.u8(0..11) {
                 0 | 1 => ("http://www.", ".np", false, ""),
@@ -4666,7 +4681,14 @@ impl Faker {
         Ok(url)
     }
 
+    /// 从文档网段抽取 IPv4 地址。
     pub fn ipv4(&self) -> String {
+        let networks = ["192.0.2", "198.51.100", "203.0.113"];
+        format!("{}.{}", self.pick(&networks), self.number(1_u8..=254))
+    }
+
+    /// 使用 Internet Provider 的 IPv4 取值范围。
+    pub fn provider_ipv4(&self) -> String {
         let address = if self.boolean(None) {
             self.random.u32(0x8000_0000..=0xffff_fffe)
         } else {
@@ -4675,7 +4697,14 @@ impl Faker {
         Ipv4Addr::from(address).to_string()
     }
 
+    /// 从 2001:db8::/32 文档网段抽取 IPv6 地址。
     pub fn ipv6(&self) -> String {
+        let [a, b, c, d, e, f] = std::array::from_fn(|_| self.random.u16(..));
+        format!("2001:db8:{a:x}:{b:x}:{c:x}:{d:x}:{e:x}:{f:x}")
+    }
+
+    /// 使用 Internet Provider 的完整 IPv6 取值范围。
+    pub fn provider_ipv6(&self) -> String {
         let mut address = String::with_capacity(39);
         for index in 0..8 {
             if index != 0 {
@@ -6436,7 +6465,11 @@ impl UniqueFaker<'_> {
     }
 
     pub fn email(&self) -> DatabaseResult<String> {
-        self.unique_text("email", || self.0.email())
+        self.unique_text("email", || Ok(self.0.email()))
+    }
+
+    pub fn provider_email(&self) -> DatabaseResult<String> {
+        self.unique_text("email", || self.0.provider_email())
     }
 
     pub fn password(
@@ -6602,15 +6635,27 @@ impl UniqueFaker<'_> {
     }
 
     pub fn url(&self) -> DatabaseResult<String> {
-        self.unique_text("url", || self.0.url())
+        self.unique_text("url", || Ok(self.0.url()))
+    }
+
+    pub fn provider_url(&self) -> DatabaseResult<String> {
+        self.unique_text("url", || self.0.provider_url())
     }
 
     pub fn ipv4(&self) -> DatabaseResult<String> {
         self.generate("ipv4", || self.0.ipv4())
     }
 
+    pub fn provider_ipv4(&self) -> DatabaseResult<String> {
+        self.generate("ipv4", || self.0.provider_ipv4())
+    }
+
     pub fn ipv6(&self) -> DatabaseResult<String> {
         self.generate("ipv6", || self.0.ipv6())
+    }
+
+    pub fn provider_ipv6(&self) -> DatabaseResult<String> {
+        self.generate("ipv6", || self.0.provider_ipv6())
     }
 
     pub fn local_ipv4(&self) -> DatabaseResult<String> {
@@ -7066,6 +7111,17 @@ fn internet_ascii(value: &str) -> String {
     output.retain(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '.'));
     output.make_ascii_lowercase();
     output
+}
+
+fn example_label(value: &str, fallback: &str) -> String {
+    let mut label = Str::transliterate_with_unknown(value, Some(""));
+    label.retain(|character| character.is_ascii_alphanumeric());
+    label.make_ascii_lowercase();
+    if label.is_empty() {
+        fallback.to_owned()
+    } else {
+        label
+    }
 }
 
 static US_AREA_CODES: OnceLock<Vec<RegexPattern>> = OnceLock::new();

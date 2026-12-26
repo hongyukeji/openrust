@@ -2795,7 +2795,7 @@ fn faker_network_addresses_follow_expected_formats_and_ranges() -> DatabaseResul
     let unique = faker.unique_with_reset(false);
     let mut addresses = std::collections::HashSet::new();
     for _ in 0..256 {
-        let sample = unique.ipv4()?;
+        let sample = unique.provider_ipv4()?;
         let address = u32::from(sample.parse::<Ipv4Addr>().unwrap());
         assert!((0x0100_0000..=0xffff_fffe).contains(&address));
         assert!(addresses.insert(sample));
@@ -2804,7 +2804,7 @@ fn faker_network_addresses_follow_expected_formats_and_ranges() -> DatabaseResul
         assert!(sample.parse::<Ipv4Addr>().unwrap().is_private());
         assert!(addresses.insert(format!("private:{sample}")));
 
-        let sample = unique.ipv6()?;
+        let sample = unique.provider_ipv6()?;
         assert!(sample.parse::<Ipv6Addr>().is_ok());
         let groups: Vec<_> = sample.split(':').collect();
         assert_eq!(groups.len(), 8);
@@ -2827,7 +2827,7 @@ fn faker_network_addresses_follow_expected_formats_and_ranges() -> DatabaseResul
         }
         assert!(addresses.insert(sample));
     }
-    assert!(faker.unique_with_reset(true).ipv4().is_ok());
+    assert!(faker.unique_with_reset(true).provider_ipv4().is_ok());
     Ok(())
 }
 
@@ -2854,7 +2854,7 @@ fn faker_internet_formats_use_localized_suffixes_and_upstream_slug_counts() -> D
                 .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.'))
         );
         assert!(["com", "biz", "info", "net", "org"].contains(&suffix));
-        let address = faker.url()?;
+        let address = faker.provider_url()?;
         let (scheme, host_path) = address.split_once("://").unwrap();
         let (host, path) = host_path.split_once('/').unwrap();
         assert!(matches!(scheme, "http" | "https"));
@@ -2891,7 +2891,7 @@ fn faker_internet_formats_use_localized_suffixes_and_upstream_slug_counts() -> D
     assert!(unique.slug_with_word_count(Some(0), true).is_err());
     assert!(unique.domain_word().is_ok());
     assert!(unique.domain_name().is_ok());
-    assert!(unique.url().is_ok());
+    assert!(unique.provider_url().is_ok());
     Ok(())
 }
 
@@ -2918,7 +2918,7 @@ fn faker_mail_and_password_follow_internet_formatter_contracts() -> DatabaseResu
                 .bytes()
                 .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_'))
         );
-        for sample in [faker.free_email(), faker.email()?] {
+        for sample in [faker.free_email(), faker.provider_email()?] {
             let (name, domain) = sample.split_once('@').unwrap();
             assert!(!name.is_empty());
             assert!(free_domains.contains(&domain));
@@ -2949,7 +2949,7 @@ fn faker_mail_and_password_follow_internet_formatter_contracts() -> DatabaseResu
     expected.sort_unstable();
     assert_eq!(sampled, expected);
     assert!(unique.free_email_domain().is_err());
-    assert!(unique.email().is_ok());
+    assert!(unique.provider_email().is_ok());
     assert!(unique.company_email().is_ok());
     assert!(unique.safe_email().is_ok());
     assert!(unique.free_email().is_ok());

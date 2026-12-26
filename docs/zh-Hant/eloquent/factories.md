@@ -451,7 +451,7 @@ pub fn activity_factory<M: Model>() -> Factory<M> {
             ("currency".into(), faker.currency_code().into()),
             ("sample_digest".into(), faker.sha256().into()),
             ("sample_ip".into(), faker.local_ipv4().into()),
-            ("website".into(), faker.url()?.into()),
+            ("website".into(), faker.url().into()),
             ("contact".into(), faker.safe_email().into()),
             ("phone".into(), faker.e164_phone_number().into()),
             ("address".into(), faker.address().into()),
@@ -658,25 +658,27 @@ fn named_miscellaneous_samples() -> DatabaseResult<impl IntoIterator<Item = Valu
 
 ### 網路位址樣本 {#network-address-samples}
 
-用 `ipv4()`、`local_ipv4()`、`ipv6()` 和 `mac_address()` 產生網路測試資料。`ipv4()` 在 `1.0.0.0`–`127.255.255.255` 和 `128.0.0.0`–`255.255.255.254` 兩段中以相同機率選一段，再抽取位址，可能回傳私有或特殊用途位址。`local_ipv4()` 在 `10/8`、`172.16/12` 和 `192.168/16` 中以相同機率選一段。IPv6 回傳八組未壓縮的小寫十六進位數，各組省略前導零。MAC 位址由六組以冒號分隔的兩位大寫十六進位數組成。四個方法均支援 `unique`。
+`ipv4()` 從 `192.0.2.0/24`、`198.51.100.0/24` 或 `203.0.113.0/24` 抽取主機號 1 至 254。`ipv6()` 使用 `2001:db8::/32` 文件網段，回傳八組未壓縮的小寫十六進位數。`provider_ipv4()` 使用 FakerPHP 的 `1.0.0.0`–`127.255.255.255` 與 `128.0.0.0`–`255.255.255.254` 範圍，包含私有和特殊用途位址。`provider_ipv6()` 使用完整的 IPv6 範圍。`local_ipv4()` 從 `10/8`、`172.16/12` 和 `192.168/16` 選取位址。`mac_address()` 回傳六組以冒號分隔的兩位大寫十六進位數。以上方法也可透過 `unique_with_reset(false)` 去除重複值。
 
 ### 網域名稱、URL 和 slug {#domain-url-slug-samples}
 
-用 `domain_word()?` 將產生的姓氏轉寫為小寫 ASCII，用 `tld()` 依支援語言地區的上游 Faker 權重抽取後綴，`domain_name()?` 將兩者連接。`url()?` 使用上游 HTTP 和 HTTPS 範本，可帶 `www`、slug 和 `.html`。姓氏使用 OpenRust 的語言資料和轉寫規則，與上游 Faker 的 ICU 或備援映射可能不同。姓氏無法轉寫出可用字元時，網域名稱和 URL 產生器回傳錯誤。`slug_with_word_count(count, variable)` 用連字號拼接產生的詞。傳入 `None` 使用六個基準詞、`Some(0)` 回傳空字串，`false` 固定詞數。五個產生器均支援 `unique`。
+`url()` 直接回傳 `String`，例如 `https://dolor.example.com`。用 `provider_url()?` 使用 FakerPHP 的 HTTP 和 HTTPS 範本，可帶 `www`、slug 和 `.html`。`domain_word()?` 將姓氏轉寫為小寫 ASCII，`domain_name()?` 將其與 `tld()` 抽取的後綴連接。語言資料和轉寫規則可能與 FakerPHP 的 ICU 或備援映射不同。姓氏無法轉寫出可用字元時，網域名稱和 Provider URL 產生器會回傳錯誤。`slug_with_word_count(count, variable)` 用連字號拼接產生的詞。傳入 `None` 使用六個基準詞，`Some(0)` 回傳空字串，`false` 固定詞數。
 
 ### 電子郵件和密碼樣本 {#email-and-password-samples}
 
-用 `email()?` 產生一般電子郵件地址，或用 `company_email()?` 產生使用隨機網域的地址。簡體中文的一般電子郵件使用該地區的免費信箱清單。`safe_email()` 使用保留的範例網域，`free_email()` 使用地區信箱服務網域。只需網域時用 `safe_email_domain()` 或 `free_email_domain()`。使用者名稱使用地區姓名或詞庫並轉寫為 ASCII。若無可用字元，產生器會產生一個 ASCII 字母，保留既有使用者名稱及電子郵件方法的直接回傳型別。`password(min, max)?` 使用從 `!` 到 `~` 的可列印 ASCII 字元，長度含兩端，接受反向邊界，預設值為 6 和 20。以上產生器均支援 `unique`。
+`email()` 直接回傳 `String`，用兩段姓名和 `example.com`、`example.org` 或 `example.net` 組成地址。用 `provider_email()?` 使用地區 FakerPHP 範本，或用 `company_email()?` 產生使用隨機網域的地址。簡體中文 Provider 使用當地的免費信箱清單。`safe_email()` 使用使用者名稱和保留網域，`free_email()` 使用地區信箱服務網域。只需網域時用 `safe_email_domain()` 或 `free_email_domain()`。`password(min, max)?` 使用從 `!` 到 `~` 的可列印 ASCII 字元，長度含兩端，接受反向邊界，預設值為 6 和 20。
+
+`format("email", &[])` 等具名入口的 `email`、`url`、`ipv4` 和 `ipv6` 沿用 FakerPHP Provider 行為。透過 `unique_with_reset(false)` 呼叫對應的原生和 Provider 型別化方法時，使用同一份去重紀錄。
 
 ### 地區 URL 範本 {#regional-url-templates}
 
-`ne-NP` 的 `url()` 使用固定 HTTP 範本，依範本加上 `www`、`.np` 或路徑。`uk-UA` 的 `company_url()` 回傳原始西里爾字母公司標籤，可附加連字號與公司後綴。標籤沒有協定和網域後綴。兩個產生器均支援 `unique`。
+`ne-NP` 的 `provider_url()` 使用固定 HTTP 範本，依範本加上 `www`、`.np` 或路徑。`uk-UA` 的 `company_url()` 回傳原始西里爾字母公司標籤，可附加連字號與公司後綴。標籤沒有協定和網域後綴。兩個產生器均支援 `unique_with_reset(false)`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_url_sample() -> DatabaseResult<(String, String)> {
-    Ok((fake(Some("ne-NP"))?.url()?, fake(Some("uk-UA"))?.company_url()?))
+    Ok((fake(Some("ne-NP"))?.provider_url()?, fake(Some("uk-UA"))?.company_url()?))
 }
 ```
 
@@ -688,7 +690,7 @@ fn regional_url_sample() -> DatabaseResult<(String, String)> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_email_sample() -> DatabaseResult<String> {
-    fake(Some("ne-NP"))?.unique_with_reset(false).email()
+    fake(Some("ne-NP"))?.unique_with_reset(false).provider_email()
 }
 ```
 

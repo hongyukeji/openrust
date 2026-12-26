@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 类型化 Faker 的邮箱、URL 和 IP 现用保留的示例域名与文档网段。地区模板沿用 Provider 方法和具名 formatter。Windows x64 的 124 项回归通过，包含 SQLite 工厂、真实 HTTP、Passport 工厂及根应用播种。 [Faker 原生网络样本](audits/02-04/README.md#faker-native-internet-fixtures)
+
 2026-12-26 已声明的调度任务在应用启动时校验配置和依赖，Artisan 在命令登记完成后解析动态目标。Windows x64 的 35 项调度回归通过。 [调度启动校验](audits/00-02/lr-01-macos-skeleton.md#schedule-startup-validation)
 
 2026-12-26 应用创建与启动中的播种器冲突已统一返回 `StartupError::Seeders`。Windows x64 的 7 项回归通过，覆盖默认项冲突、同名类冲突、Artisan 播种、回滚和 HTTP 事务。 [播种器启动错误](audits/00-02/lr-01-macos-skeleton.md#seeders-startup-error)

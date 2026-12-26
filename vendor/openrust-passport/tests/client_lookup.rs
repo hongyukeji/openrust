@@ -1173,6 +1173,13 @@ fn factory_states(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         assert_eq!(raw["owner_id"], Value::Null);
         assert_eq!(raw["owner_type"], Value::Null);
         assert_eq!(raw["revoked"], false.into());
+        let Value::Json(redirects) = &raw["redirect_uris"] else {
+            panic!("redirect_uris")
+        };
+        let redirect = url::Url::parse(redirects[0].as_str().unwrap()).unwrap();
+        let (_, domain) = redirect.host_str().unwrap().split_once('.').unwrap();
+        assert_eq!(redirect.scheme(), "https");
+        assert!(["example.com", "example.org", "example.net"].contains(&domain));
         let Value::Text(secret) = &raw["secret"] else {
             panic!("secret")
         };

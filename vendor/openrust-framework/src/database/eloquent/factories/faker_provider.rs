@@ -394,7 +394,7 @@ fn defaults(name: &str) -> Option<Builtin> {
         "city" => |faker, _| Ok(faker.city().into()),
         "company" => |faker, _| Ok(faker.company().into()),
         "companyen" => |faker, _| faker.company_en().map(Value::from),
-        "email" => |faker, _| faker.email().map(Value::from),
+        "email" => |faker, _| faker.provider_email().map(Value::from),
         "freeemail" => |faker, _| Ok(faker.free_email().into()),
         "phonenumber" => |faker, _| Ok(faker.phone_number().into()),
         "safeemail" => |faker, _| Ok(faker.safe_email().into()),
