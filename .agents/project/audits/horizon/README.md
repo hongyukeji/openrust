@@ -1,5 +1,13 @@
 # Horizon Redis 队列管理扩展
 
+## 原生面板分组负载与队列排序 {#workload-dashboard}
+
+2026-12-27 从 `90121689c` 接续。固定 Horizon 面板消费工作负载接口，显示队列组、待领取任务、进程和等待时间，并在组下列出成员。OpenRust 保留当前面板的队列指标表，通过已有授权的 `horizon.workload.index` 渲染 **Workload** 表格。数组和对象形式的分项都按原组队列顺序显示，重复项只显示一次。旧版使用相同应用和 Redis 夹具时，负载接口已有数据，原生 Chrome 等不到负载行。 [固定 Horizon 面板](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/resources/js/screens/dashboard.vue#L254-L294)
+
+固定控制器对队列名执行 PHP 常规排序，两个数字名称按数值比较。固定等待时间计算器按 Supervisor 汇总顺序稳定升序后反转，两组预计等待相同时选择汇总靠后的组。旧版实际 Redis 请求将 `10` 排在 `2` 前，且在并列时选中错误的队列组。现复用框架的 PHP 比较和稳定排序，并在汇总阶段保留队列首次出现顺序。 [固定负载控制器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Http/Controllers/WorkloadController.php#L14-L19) · [固定等待时间计算器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/WaitTimeCalculator.php#L63-L93)
+
+Windows x64、Rust 1.99.0 和隔离 Redis 8.12.0 上运行真实 Artisan、Master 和三个 Supervisor。Chrome 159、Playwright 1.66.0 的桌面及移动视口分别验证自定义路径、访客拒绝、数组与对象队列组顺序、单队列、自动刷新期间的 503 提示与下一轮恢复。随后由 Artisan 等待 Worker 和 Master 正常退出。另经隔离 Redis 的实际 HTTP 测试通过数字队列及最大等待时间并列的回归。Horizon 普通回归通过 10 项，隔离 Redis 运行时及通知回归通过 29 项。Horizon 全目标、独立验收目标的严格 Clippy、格式、JavaScript 语法及三语正文检查通过。日志前缀位于 `target/tmp/artisan-db-sqlsrv/`，对应文件为 `horizon-browser-workload-baseline-browser.log`、`horizon-api-workload-baseline.log`、`horizon-workload-fixed.log` 和 `horizon-workload-redis-regressions.log`。
+
 ## 2026-12-27 长等待告警的数值阈值 {#numeric-wait-thresholds}
 
 以 `cd936e56a` 为开发基线。固定 Horizon 在等待时间超过配置阈值时派发告警，用整数 `0` 关闭指定队列。PHP 8.2.9 探针以等待 2 秒核对小数 `1.5`、数值文本 `" 1.5 "`、等值 `2`、整数 `0`、文本 `"0"`、小数 `0.0` 与空配置。OpenRust 此前仅将配置读取为无符号整数，小数和数值文本退回 60 秒。现复用框架的 PHP 数值文本解析，保留整数零的关闭语义和默认阈值。 [固定 MonitorWaitTimes](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MonitorWaitTimes.php#L39-L60) · [固定 WaitTimeCalculator](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/WaitTimeCalculator.php#L109-L139)

@@ -72,6 +72,7 @@ fn config(base: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Confi
             json!({
                 "use": std::env::var("HORIZON_PROBE_METADATA_REDIS").as_deref().unwrap_or("default"),
                 "retention": 3600,
+                "path": std::env::var("HORIZON_PATH").as_deref().unwrap_or("horizon"),
                 "fast_termination": std::env::var("HORIZON_PROBE_FAST_TERMINATION").as_deref() == Ok("1"),
                 "memory_limit": std::env::var("HORIZON_PROBE_MEMORY_LIMIT")
                     .ok().and_then(|value| value.parse::<u64>().ok()).unwrap_or(256),
@@ -83,6 +84,11 @@ fn config(base: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Confi
                     "cooldown": {"supervisor-1": {"maxProcesses": 1}},
                     "spawn": {"supervisor-1": {"maxProcesses": 1, "directory": base.join("worker-cwd")}},
                     "queue-names": {"supervisor-1": {"maxProcesses": 1, "balance": false, "queue": "出库 汇总:报表,  打包复核"}},
+                    "dashboard-workload": {
+                        "ascending": {"timeout": 5, "maxProcesses": 1, "balance": false, "queue": "0,1"},
+                        "descending": {"timeout": 5, "maxProcesses": 1, "balance": false, "queue": "1,0"},
+                        "single": {"timeout": 5, "maxProcesses": 1, "balance": false, "queue": "standalone"},
+                    },
                     "public-plan*": {"planned": {"timeout": 5, "maxProcesses": 1, "queue": ["planned"]}, "disabled-plan": {"maxProcesses": 0}},
                     "public-plan": {"excluded": {"timeout": 5, "maxProcesses": 1, "queue": ["excluded"]}},
                 },

@@ -207,3 +207,5 @@ Horizon 在保存任务的保留状态后开始计时。应用可通过 `app.mak
 `Repository::jobs()`、`tags()`、`metrics_repository()`、`master_supervisors()`、`supervisor_repository()`、`processes()` 与 `workload()` 提供独立仓储操作。监控标签按元数据前缀保存。每个指标的快照写入与当前计数重置原子执行。Master 心跳 15 秒后过期，监督器心跳 30 秒后过期。元数据服务错误会暂停领取新任务并结束 Master，由操作系统进程管理器恢复。监控记录会过期，不作为持久执行账本。
 
 负载接口（默认 `/horizon/api/workload`）对单队列返回 `split_queues: null`。分组队列的 `split_queues` 以队列名为键。去重后的键按顺序为 `0`、`1` 等连续整数时，编码为 JSON 数组。重复队列在积压数和分项中只计一次，每次出现都计入整组等待时间估算。
+
+仪表盘的 **Workload** 表格显示每个进程组的待领取任务数、进程数和预计等待。两个数字队列名按数值比较。组内队列按配置顺序列出各自的任务数和预计等待，进程数归所属组共用。

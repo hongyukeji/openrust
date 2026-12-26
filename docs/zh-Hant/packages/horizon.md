@@ -207,3 +207,5 @@ Horizon 在儲存工作的保留狀態後開始計時。應用可透過 `app.mak
 `Repository::jobs()`、`tags()`、`metrics_repository()`、`master_supervisors()`、`supervisor_repository()`、`processes()` 與 `workload()` 提供獨立儲存庫操作。監控標籤按元資料前綴保存。每個指標的快照寫入與目前計數重設原子執行。Master 心跳 15 秒後到期，監督器心跳 30 秒後到期。元資料服務錯誤會暫停領取新工作並結束 Master，由作業系統程序管理器恢復。監控記錄會到期，不作為持久執行帳本。
 
 負載介面（預設 `/horizon/api/workload`）對單一佇列回傳 `split_queues: null`。分組佇列的 `split_queues` 以佇列名稱為鍵。去重後的鍵依序為 `0`、`1` 等連續整數時，編碼為 JSON 陣列。重複佇列在積壓數和分項中只計一次，每次出現都計入整組等待時間估算。
+
+儀表板的 **Workload** 表格顯示各行程群組的待領取工作數、行程數和預估等待時間。兩個數字佇列名稱按數值比較。群組內的佇列依設定順序列出各自的工作數與預估等待時間，行程數由所屬群組共用。

@@ -217,7 +217,7 @@ WorkerProcess 与 SupervisorProcess 的公开控制接通原生信号、排空�
 
 沿用隔离快照及 Redis 8.10.3。真实 HTTP 测试覆盖数字与文本键、有序分项、重复后仅一项的分组、独立单队列、Ready／延迟边界、两 Supervisor 的进程数及整组等待时间。Horizon `runtime` 9 项、全仓格式、Horizon 全目标严格 Clippy 和三语文档构建及 12 组浏览器检查均通过。
 
-原生面板仍需补上分组负载展示。另需核对独立数字队列名的 HTTP 排序、同等等待时间的仓储次序，以及等待通知的进程内节流与跨进程锁。三个扩展完整对齐与发布验收继续开放。
+后续补齐原生面板的分组负载，并用 Redis 验证独立数字队列的 HTTP 排序与等待时间并列时的仓储次序。等待通知的节流及跨进程锁见下一节。 [原生面板与排序回归](horizon/README.md#workload-dashboard)
 
 ### Horizon 等待监控的本地冷却与 Redis 锁
 

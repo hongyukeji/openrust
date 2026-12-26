@@ -3871,6 +3871,8 @@ async fn redis_workload_preserves_grouped_waits_order_and_queue_keys() {
         ("1", 1200.),
         ("01", 1200.),
         ("-1", 1200.),
+        ("2", 1200.),
+        ("10", 1200.),
     ] {
         let payload = openrust::queue::Payload::new("success", json!({})).unwrap();
         queue.push(&payload, Some(name)).await.unwrap().unwrap();
@@ -3897,7 +3899,7 @@ async fn redis_workload_preserves_grouped_waits_order_and_queue_keys() {
                 &json!({
                     "name":name,"pid":1,"status":"running","processes":{
                         "redis:high,low,high":1,"redis:low,low":1,"redis:standalone":0,
-                        "redis:0,1":1,"redis:1,0":1,"redis:01,-1":1
+                        "redis:0,1":1,"redis:1,0":1,"redis:01,-1":1,"redis:2":1,"redis:10":1
                     }
                 }),
             )
@@ -3916,26 +3918,43 @@ async fn redis_workload_preserves_grouped_waits_order_and_queue_keys() {
         .unwrap();
     response.assert_ok();
     let workload: Value = serde_json::from_slice(response.body()).unwrap();
+    let stats = app
+        .call(
+            http::Request::builder()
+                .uri("/api/horizon/api/stats")
+                .header("x-test-operator", "operator")
+                .body(openrust::http::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    stats.assert_ok();
+    let stats: Value = serde_json::from_slice(stats.body()).unwrap();
     assert_eq!(
-        workload,
-        json!([
-            {"name":"0,1","connection":"redis","length":2,"wait":1,"processes":2,"split_queues":[
-                {"name":0,"length":1,"wait":1},{"name":1,"length":1,"wait":2}
-            ]},
-            {"name":"01,-1","connection":"redis","length":2,"wait":1,"processes":2,"split_queues":{
-                "01":{"name":"01","length":1,"wait":1},"-1":{"name":-1,"length":1,"wait":2}
-            }},
-            {"name":"1,0","connection":"redis","length":2,"wait":1,"processes":2,"split_queues":{
-                "1":{"name":1,"length":1,"wait":1},"0":{"name":0,"length":1,"wait":2}
-            }},
-            {"name":"high,low,high","connection":"redis","length":2,"wait":2,"processes":2,"split_queues":{
-                "high":{"name":"high","length":1,"wait":1},"low":{"name":"low","length":1,"wait":2}
-            }},
-            {"name":"low,low","connection":"redis","length":1,"wait":1,"processes":2,"split_queues":{
-                "low":{"name":"low","length":1,"wait":1}
-            }},
-            {"name":"standalone","connection":"redis","length":1,"wait":2,"processes":0,"split_queues":null}
-        ])
+        (workload, stats["wait"].clone()),
+        (
+            json!([
+                {"name":"0,1","connection":"redis","length":2,"wait":1,"processes":2,"split_queues":[
+                    {"name":0,"length":1,"wait":1},{"name":1,"length":1,"wait":2}
+                ]},
+                {"name":"01,-1","connection":"redis","length":2,"wait":1,"processes":2,"split_queues":{
+                    "01":{"name":"01","length":1,"wait":1},"-1":{"name":-1,"length":1,"wait":2}
+                }},
+                {"name":"1,0","connection":"redis","length":2,"wait":1,"processes":2,"split_queues":{
+                    "1":{"name":1,"length":1,"wait":1},"0":{"name":0,"length":1,"wait":2}
+                }},
+                {"name":"2","connection":"redis","length":1,"wait":1,"processes":2,"split_queues":null},
+                {"name":"10","connection":"redis","length":1,"wait":1,"processes":2,"split_queues":null},
+                {"name":"high,low,high","connection":"redis","length":2,"wait":2,"processes":2,"split_queues":{
+                    "high":{"name":"high","length":1,"wait":1},"low":{"name":"low","length":1,"wait":2}
+                }},
+                {"name":"low,low","connection":"redis","length":1,"wait":1,"processes":2,"split_queues":{
+                    "low":{"name":"low","length":1,"wait":1}
+                }},
+                {"name":"standalone","connection":"redis","length":1,"wait":2,"processes":0,"split_queues":null}
+            ]),
+            json!({"redis:standalone": 2})
+        )
     );
 }
 

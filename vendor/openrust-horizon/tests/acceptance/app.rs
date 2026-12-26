@@ -55,7 +55,7 @@ pub fn isolated(name: &str, case: impl FnOnce()) {
         .current_dir(source())
         .arg("--")
         .arg(env::current_exe().unwrap())
-        .args(["--exact", name, "--nocapture"])
+        .args(["--exact", name, "--nocapture", "--include-ignored"])
         .env("HORIZON_TEST_CASE", name)
         .output()
         .unwrap();

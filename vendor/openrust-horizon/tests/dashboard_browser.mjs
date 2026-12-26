@@ -3,17 +3,60 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.DOCS_PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({ executablePath: process.env.DOCS_BROWSER_PATH });
+const dashboard = process.argv[2];
+const workloadOnly = process.argv[3] === 'workload';
+
+async function verifyWorkload(page, context) {
+    const endpoint = dashboard + '/api/workload';
+    const response = await context.request.get(endpoint);
+    assert.equal(response.status(), 200);
+    const pools = await response.json();
+    const expected = [];
+    for (const pool of pools) {
+        expected.push(['pool', `${pool.connection} / ${pool.name}`, ...[pool.length, pool.processes, pool.wait].map(String)]);
+        if (pool.split_queues) {
+            for (const name of new Set(pool.name.split(','))) {
+                const member = pool.split_queues[name];
+                expected.push(['member', ...[member.name, member.length, '—', member.wait].map(String)]);
+            }
+        }
+    }
+    const rows = page.locator('#workload tr');
+    const workloadStatus = page.locator('#workload-status');
+    await rows.last().waitFor({ timeout: 8000 });
+    assert.deepEqual(await rows.evaluateAll(elements => elements.map(row => [
+        row.classList.contains('workload-member') ? 'member' : 'pool',
+        ...Array.from(row.cells, cell => cell.textContent),
+    ])), expected);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+    await page.route(endpoint, route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.waitForFunction(() => document.querySelector('#workload-status').textContent === 'Request failed (503)', null, { timeout: 8000 });
+    assert.equal(await rows.count(), 0);
+    assert((await page.locator('#status').innerText()).includes('Updated'));
+    await rows.last().waitFor({ timeout: 8000 });
+    assert.equal(await workloadStatus.textContent(), '');
+    assert.equal(await rows.count(), expected.length);
+}
+
 try {
     for (const mobile of [false, true]) {
         const context = await browser.newContext({ viewport: mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile });
         const page = await context.newPage();
-        assert.equal((await context.request.get(process.argv[2])).status(), 403);
+        assert.equal((await context.request.get(dashboard)).status(), 403);
         await context.setExtraHTTPHeaders({ 'x-test-operator': 'operator' });
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        const response = await page.goto(process.argv[2]);
+        const response = await page.goto(dashboard);
         assert.equal(response.status(), 200);
         assert.equal(response.headers()['cache-control'], 'no-store');
+        if (workloadOnly) {
+            await verifyWorkload(page, context);
+            assert.deepEqual(errors, []);
+            console.log(`PASS: Horizon ${mobile ? 'mobile' : 'desktop'} workload groups, queue order and refresh recovery`);
+            await context.close();
+            continue;
+        }
         await page.locator('#queues tr').first().waitFor();
         assert((await page.locator('#status').innerText()).includes('Updated'));
         assert.equal(await page.locator('#queues tr').count(), 1);

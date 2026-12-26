@@ -10,6 +10,7 @@ mod ownership;
 mod process;
 mod promotion;
 mod supervisor;
+mod workload;
 use app::{App, Process, capture, isolated, until};
 #[cfg(unix)]
 use rustix::process::Signal;

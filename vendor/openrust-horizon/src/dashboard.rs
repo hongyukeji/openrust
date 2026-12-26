@@ -248,6 +248,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, std::result::Result<Response, H
         let mut urls = serde_json::Map::new();
         for (key, route, parameter) in [
             ("stats", "horizon.stats.index", None),
+            ("workload", "horizon.workload.index", None),
             ("pause", "horizon.pause", None),
             ("continue", "horizon.continue", None),
             ("terminate", "horizon.terminate", None),
@@ -337,9 +338,13 @@ fn api(request: &mut Request) -> HttpFuture<'_, std::result::Result<Response, Ht
             .map(|value| value as usize);
         let value = match (request.method().as_str(), path.as_str()) {
             ("GET", "workload") => {
-                let mut workload = repository.workload().get().await?;
-                workload.sort_by(|left, right| left["name"].as_str().cmp(&right["name"].as_str()));
-                json!(workload)
+                let workload = repository.workload().get().await?;
+                json!(openrust::support::php_stable_sort_by(
+                    workload,
+                    |left, right| {
+                        openrust::support::php_regular_compare(&left["name"], &right["name"])
+                    }
+                ))
             }
             ("GET", "masters") => json!(repository.master_supervisors().all().await?),
             ("GET", "monitoring") => {

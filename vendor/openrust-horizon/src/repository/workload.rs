@@ -15,16 +15,23 @@ impl WorkloadRepository {
     }
     pub async fn get(&self) -> Result<Vec<Json>> {
         let manager = openrust::queue::QueueFacade::manager().map_err(|_| Error::Unavailable)?;
-        let mut processes = BTreeMap::<String, u64>::new();
-        for supervisor in self.0.supervisors().await? {
+        let supervisors = self.0.supervisors().await?;
+        let mut processes = BTreeMap::<&str, u64>::new();
+        let mut queue_order = Vec::new();
+        for supervisor in &supervisors {
             if let Some(pools) = supervisor.get("processes").and_then(Json::as_object) {
                 for (queue, count) in pools {
-                    *processes.entry(queue.clone()).or_default() += count.as_u64().unwrap_or(0);
+                    let workers = processes.entry(queue.as_str()).or_insert_with(|| {
+                        queue_order.push(queue.as_str());
+                        0
+                    });
+                    *workers += count.as_u64().unwrap_or(0);
                 }
             }
         }
         let mut result = Vec::new();
-        for (name, workers) in processes {
+        for name in queue_order {
+            let workers = processes[name];
             let Some((connection, queues)) = name.split_once(':') else {
                 continue;
             };
@@ -80,11 +87,13 @@ impl WorkloadRepository {
             result.push(json!({"name":queues,"connection":connection,"length":length,"wait":wait,"processes":workers,"split_queues":split_queues}));
         }
         result.sort_by(|left, right| {
-            right["wait"]
+            left["wait"]
                 .as_f64()
                 .unwrap_or(0.)
-                .total_cmp(&left["wait"].as_f64().unwrap_or(0.))
+                .total_cmp(&right["wait"].as_f64().unwrap_or(0.))
         });
+        // 先按等待时间稳定升序，再反转顺序。同一等待时间下，汇总顺序靠后的队列优先。
+        result.reverse();
         Ok(result)
     }
 }
