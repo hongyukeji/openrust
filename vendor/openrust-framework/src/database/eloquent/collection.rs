@@ -1,5 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
+    future::Future,
     marker::PhantomData,
     ops::Deref,
     sync::Arc,
@@ -7,6 +8,7 @@ use std::{
 
 use indexmap::IndexMap;
 
+use crate::database::events::with_query_caller;
 use crate::database::query::FindOr;
 use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult, Value};
 use crate::support::{ArrayKey, Collection as BaseCollection, CollectionError, CollectionResult};
@@ -103,38 +105,45 @@ impl<M: Model> CollectionModel<'_, M> {
     }
 
     /// Opens a single related model while retaining access to the root collection.
-    pub async fn related_model_at<'a, R>(
+    #[track_caller]
+    pub fn related_model_at<'a, R>(
         &'a mut self,
         name: &str,
         relation: &'a R,
         index: usize,
-    ) -> DatabaseResult<Option<RelatedCollectionModel<'a, M, R>>>
+    ) -> impl Future<Output = DatabaseResult<Option<RelatedCollectionModel<'a, M, R>>>>
     where
         R: Relation<Parent = M>,
         R::Output: RelatedModels,
     {
-        open_child(self, name, relation, index, Ordinary).await
+        with_query_caller(
+            std::panic::Location::caller(),
+            open_child(self, name, relation, index, Ordinary),
+        )
     }
 
     /// Borrows a polymorphic target while retaining access to the root collection.
-    pub async fn morph_model<'a, T: Model>(
+    #[track_caller]
+    pub fn morph_model<'a, T: Model>(
         &'a mut self,
         name: &str,
         relation: &'a MorphTo<M>,
         alias: &'a str,
-    ) -> DatabaseResult<Option<MorphCollectionModel<'a, M, T>>> {
-        relation.validate_target::<T>(alias)?;
-        open_child(
-            self,
-            name,
-            relation,
-            0,
-            Morph {
-                alias,
-                model: PhantomData,
-            },
-        )
-        .await
+    ) -> impl Future<Output = DatabaseResult<Option<MorphCollectionModel<'a, M, T>>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            relation.validate_target::<T>(alias)?;
+            open_child(
+                self,
+                name,
+                relation,
+                0,
+                Morph {
+                    alias,
+                    model: PhantomData,
+                },
+            )
+            .await
+        })
     }
 }
 
@@ -170,38 +179,45 @@ impl<T: Model, P> BorrowedRelatedModel<'_, T, P> {
     }
 
     /// Continues through another ordinary relationship.
-    pub async fn related_model_at<'a, R>(
+    #[track_caller]
+    pub fn related_model_at<'a, R>(
         &'a mut self,
         name: &str,
         relation: &'a R,
         index: usize,
-    ) -> DatabaseResult<Option<RelatedCollectionModel<'a, T, R>>>
+    ) -> impl Future<Output = DatabaseResult<Option<RelatedCollectionModel<'a, T, R>>>>
     where
         R: Relation<Parent = T>,
         R::Output: RelatedModels,
     {
-        open_child(self.source.as_mut(), name, relation, index, Ordinary).await
+        with_query_caller(
+            std::panic::Location::caller(),
+            open_child(self.source.as_mut(), name, relation, index, Ordinary),
+        )
     }
 
     /// Continues through a polymorphic relationship of the selected alias.
-    pub async fn morph_model<'a, U: Model>(
+    #[track_caller]
+    pub fn morph_model<'a, U: Model>(
         &'a mut self,
         name: &str,
         relation: &'a MorphTo<T>,
         alias: &'a str,
-    ) -> DatabaseResult<Option<MorphCollectionModel<'a, T, U>>> {
-        relation.validate_target::<U>(alias)?;
-        open_child(
-            self.source.as_mut(),
-            name,
-            relation,
-            0,
-            Morph {
-                alias,
-                model: PhantomData,
-            },
-        )
-        .await
+    ) -> impl Future<Output = DatabaseResult<Option<MorphCollectionModel<'a, T, U>>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            relation.validate_target::<U>(alias)?;
+            open_child(
+                self.source.as_mut(),
+                name,
+                relation,
+                0,
+                Morph {
+                    alias,
+                    model: PhantomData,
+                },
+            )
+            .await
+        })
     }
 }
 
@@ -1388,6 +1404,7 @@ impl<M: Model> Collection<M> {
         })
     }
 
+    query_callers! {
     /// Re-reads the collection and batch-loads the requested relationship.
     pub async fn fresh_with<R: Relation<Parent = M>>(
         &self,
@@ -1399,6 +1416,7 @@ impl<M: Model> Collection<M> {
             .await?;
         refreshed.load_named(name, relation).await?;
         Ok(refreshed)
+    }
     }
 
     /// 为集合中的模型加载关系计数。

@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 集合关联浏览与预加载的调用位置 {#collection-navigation-callers}
+
+2026-12-27 从 `ac9ad11c1` 接续。固定 Laravel PHP 的集合 `fresh` 重新读取当前模型并加载指定关系。OpenRust 另提供借用式的普通与多态关联浏览，以及构建器的显式预加载。旧版 SQLite 通过 HTTP 返回正确的模型及关联，但 Telescope 仓储的应用文件为空。各公开入口现将创建 Future 的应用位置传给已有查询作用域。 [固定 Laravel 集合重读](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Collection.php#L420-L438)
+
+Windows x64、Rust 1.99.0 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 上经实际 HTTP 和诊断仓储核对八条 SQL 及同一应用文件的七个调用行。覆盖根模型和关联模型的普通与多态浏览、已加载关系的缓存复用、下标越界、未知别名、集合重读与显式预加载。SQLite 的 Watchers 套件 31 项通过，框架 `eloquent_relationships` 的八项回归通过。框架和 Telescope 库及所涉测试目标通过严格 Clippy、修改文件格式和三语正文检查。日志前缀为 `target/tmp/artisan-db-sqlsrv/telescope-collection-navigation-`。
+
 ## Eloquent 单值读取的调用位置 {#model-value-callers}
 
 2026-12-27 从 `0dcf68bb1` 接续。固定 Laravel Rust 的模型单值入口经过同一查询构建器。Laravel PHP 的 `value`、`soleValue`、`valueOrFail` 另明确首条、唯一和缺失语义。OpenRust 的旧 SQLite 基线通过 HTTP 返回原有值和错误，但查询记录的应用文件为空。动态及声明式 Eloquent 单值入口现复用已有查询调用位置作用域，在创建 Future 时登记应用位置。 [固定 Laravel Rust 查询](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/query.rs#L429-L455) · [固定 Laravel PHP 查询](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php#L811-L855)

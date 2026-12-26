@@ -54,6 +54,10 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/relationship-write-callers", relationship_write_callers)?;
     Route::get("/reverse-touch-callers", reverse_touch_callers)?;
     Route::get("/relationship-load-callers", relationship_load_callers)?;
+    Route::get(
+        "/collection-navigation-callers",
+        collection_navigation_callers,
+    )?;
     Route::get("/morph-callers", morph_callers)?;
     Route::get("/pivot-callers", pivot_callers)?;
     Route::get("/schema-callers", schema_callers)?;
@@ -1130,6 +1134,119 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
     })
 }
 
+fn collection_navigation_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::{
+        DatabaseError, Value,
+        eloquent::{
+            Model as _,
+            relations::{BelongsTo, HasMany, MorphTo},
+        },
+    };
+
+    Box::pin(async {
+        let connection = seed_relationship_source().await;
+        let table = format!("{}query_page_probe", connection.get_table_prefix());
+        connection
+            .statement(
+                &format!("ALTER TABLE {table} ADD COLUMN owner_type VARCHAR(20)"),
+                &[],
+            )
+            .await?;
+        connection
+            .statement(
+                &format!("UPDATE {table} SET owner_type = 'page' WHERE owner_id > 0"),
+                &[],
+            )
+            .await?;
+        let query = PageProbe::query_on(&connection).order_by_column("id", "asc");
+        let records = line!() + 1;
+        let pending = query.get_collection();
+        let mut rows = pending.await?.with_relationship_autoloading();
+        let children = HasMany::<PageProbe, PageProbe>::new("id", "owner_id");
+        let owner = BelongsTo::<PageProbe, PageProbe>::new("owner_id", "id");
+        let morph =
+            MorphTo::<PageProbe>::new("owner_type", "owner_id").target::<PageProbe>("page", "id");
+        let parent_key = rows[0].get_key().unwrap().clone();
+        let ordinary = {
+            let mut root = rows.model_at(0).unwrap();
+            let ordinary = line!() + 1;
+            let pending = root.related_model_at("children", &children, 0);
+            assert_eq!(
+                pending.await?.unwrap().get_attribute("owner_id"),
+                Some(&parent_key)
+            );
+            assert!(
+                root.related_model_at("children", &children, 8)
+                    .await?
+                    .is_none()
+            );
+            ordinary
+        };
+        let (nested, nested_morph) = {
+            let mut root = rows.model_at(0).unwrap();
+            let mut child = root
+                .related_model_at("children", &children, 0)
+                .await?
+                .unwrap();
+            let nested = line!() + 1;
+            let pending = child.related_model_at("owner", &owner, 0);
+            assert_eq!(pending.await?.unwrap().get_key(), Some(&parent_key));
+            let nested_morph = line!() + 1;
+            let pending = child.morph_model::<PageProbe>("polymorphic_owner", &morph, "page");
+            assert_eq!(pending.await?.unwrap().get_key(), Some(&parent_key));
+            (nested, nested_morph)
+        };
+        let root_morph = {
+            let mut root = rows.model_at(1).unwrap();
+            assert!(matches!(
+                root.morph_model::<PageProbe>("alternate_owner", &morph, "missing")
+                    .await,
+                Err(DatabaseError::InvalidQuery("unknown morph type"))
+            ));
+            let root_morph = line!() + 1;
+            let pending = root.morph_model::<PageProbe>("alternate_owner", &morph, "page");
+            assert_eq!(pending.await?.unwrap().get_key(), Some(&parent_key));
+            root_morph
+        };
+        let fresh = line!() + 1;
+        let pending = rows.fresh_with("fresh_children", &children);
+        let refreshed = pending.await?;
+        assert_eq!(refreshed.len(), 3);
+        assert!(
+            refreshed
+                .iter()
+                .all(|row| row.relation_loaded("fresh_children"))
+        );
+        assert!(matches!(
+            refreshed[1].get_attribute("owner_id"),
+            Some(Value::Integer(1) | Value::Unsigned(1))
+        ));
+        let mut prepared = refreshed.into_iter().collect::<Vec<_>>();
+        let eager_query =
+            PageProbe::query_on(&connection).with_named("explicit_children", children);
+        let eager = line!() + 1;
+        let pending = eager_query.eager_load_relations(&mut prepared);
+        pending.await?;
+        assert!(
+            prepared
+                .iter()
+                .all(|row| row.relation_loaded("explicit_children"))
+        );
+        Response::json(
+            http::StatusCode::OK,
+            [
+                (records, 1),
+                (ordinary, 1),
+                (nested, 1),
+                (nested_morph, 1),
+                (root_morph, 1),
+                (fresh, 2),
+                (eager, 1),
+            ],
+        )
+    })
+}
+
 fn relationship_write_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use openrust::database::{
         Value,
@@ -1564,6 +1681,16 @@ async fn query_watcher_attributes_pagination_queries_to_the_public_entry() {
 #[tokio::test]
 async fn query_watcher_attributes_model_value_reads_to_the_public_entry() {
     assert_query_source_lines("/api/model-value-callers", "query_page_probe", &["select "]).await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_collection_navigation_to_the_public_entry() {
+    assert_query_source_lines(
+        "/api/collection-navigation-callers",
+        "query_page_probe",
+        &["select "],
+    )
+    .await;
 }
 
 #[tokio::test]

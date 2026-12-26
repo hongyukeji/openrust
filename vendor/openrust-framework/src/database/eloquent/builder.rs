@@ -4659,9 +4659,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
+    query_callers! {
     /// 在已有模型上执行当前构造器的预加载配置。
     pub async fn eager_load_relations(&self, models: &mut [M]) -> DatabaseResult<()> {
         load_eager(self.routed_eager_loads(), models).await
+    }
     }
 
     fn routed_eager_loads(&self) -> EagerLoads<M> {
