@@ -14,6 +14,8 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 Windows x64、Rust 1.99.0 在守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_observation --test events --test api_prefix_boundary`。HTTP 观测 13 项、事件测试目标报告 8 项、API 前缀 6 项通过。另有三个独立进程夹具由各自父测试实际启动。默认事件测试实际使用 SQLite。MySQL 分支另连隔离 MySQL 8.4.13 运行 `event_delivery_over_http_on_mysql`，1 项通过。框架库与这三个测试目标的严格 Clippy、全仓 878 个目标的格式和三语正文检查通过。
 
+在后续主线 `cfc6405ef` 的 HTTP 内核和分发器上，经同一守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-telescope --test provider -- --exact request_received_loads_monitored_tags_before_application_recording`，1 项通过。Telescope 的独立 Provider 通过实际请求确认应用开始记录前已加载监控标签。
+
 ## HTTP 内核取消与请求跨度 {#cancelled-http-request-span}
 
 2026-12-26 从 `4f7215201` 接续。固定 Laravel Rust #443 在订阅器关闭请求跨度时跳过跨度绑定、插入和记录。OpenRust 之前仍将处理 Future 绑定到禁用跨度，也只在正常返回后移除启用的跨度。现用请求借用作用域负责在返回或取消时移除跨度。关闭跨度时直接调用处理流程，独立应用观测仍执行。[固定 Laravel Rust #443](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74)
