@@ -1436,6 +1436,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04：验证 Client 应用替换、钩子次数、克隆连接复用、请求配置隔离及供应商禁止重定向。[记录](audits/06-04/README.md)
 - [x] LR-04 实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。[记录](audits/06-04/README.md)
 - [x] LR-04 原生 `body_file` 补齐固定长度，回环 HTTP 复现 411 后实测通过普通文件、空文件、multipart 和 503 重试。[记录](audits/06-04/README.md#native-file-content-length)
+- [x] LR-04 以回环 HTTP 固定空 POST、PUT、PATCH 的 `Content-Length: 0` 契约，覆盖省略正文、空原始正文、空表单及无正文 GET、DELETE。 [开发记录](audits/06-04/README.md#native-empty-write-content-length)
 - [x] LR-04 通过真实 HTTP 验证原始文件和 multipart 的模拟录制与重试正文一致，覆盖首次 503 后文件内容变化及 multipart boundary 重放。 [开发记录](audits/06-04/README.md#native-recorded-upload-replay)
 - [x] LR-04 修复 HTTP 重试次数耗尽仍调用重试条件。实际 503 核对剩余次数、条件调用、原生失败序号和最终响应。[记录](audits/06-04/README.md#http-retry-condition-budget)
 - [x] LR-04 实测 Telescope 空参数回退到请求中间件改写后的缓冲正文，并在重试中保留非空原始参数。[记录](audits/telescope/README.md#client-request-original-parameters)

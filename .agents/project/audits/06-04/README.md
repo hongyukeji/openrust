@@ -1,5 +1,11 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## LR-04 空 HTTP 写入正文的默认长度 {#native-empty-write-content-length}
+
+2026-12-27 从 `be69d240a` 接续。固定 Laravel Rust 为 `POST`、`PUT`、`PATCH` 的空缓冲正文默认发送 `Content-Length: 0`。OpenRust 的实际回环传输已经给省略正文的 POST、空原始正文的 PUT、空表单的 PATCH 发出该头。回归让要求固定长度的目标返回实测标头和正文，并核对无正文 GET 和 DELETE 的 `Content-Length` 缺省行为。 [固定 Laravel Rust 空正文构造](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs#L98-L108)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client`，47 项通过，追踪夹具由父测试在独立进程内运行。框架库与 `http_client` 严格 Clippy、修改文件格式、三语正文及差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/http-empty-write-length-{baseline,final}.log`。
+
 ## LR-04 文件上传的模拟录制与网络重放 {#native-recorded-upload-replay}
 
 2026-12-27 从 `026c698c7` 接续。原生 `body_file` 与 multipart 启用测试模拟时分别读取录制正文与网络正文。回环 HTTP 在第一次接收后改写夹具并返回 503，旧版两种上传的第二次线上正文均与录制结果不同。固定 Laravel Rust 在每次尝试时生成录制快照，并为放行的请求构造网络正文。本仓按一次调用固定录制的文件字节，允许访问网络的每次尝试均复用这份字节。常规文件上传采用串流，重试从同一文件句柄的起点读取。 [固定 Laravel Rust 文件处理](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs) · [固定 Laravel Rust 发送流程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs)

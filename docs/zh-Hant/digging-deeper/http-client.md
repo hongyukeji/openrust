@@ -26,6 +26,8 @@ HTTP 狀態錯誤從 `Error::RequestFailed(response)` 遷移為 `Error::Status(r
 
 `body_file(path, mime)` 串流傳送檔案，預設以檔案大小設定 `Content-Length`，空檔案為 `0`。使用 `form(fields).attach("report", Attachment::from_path(path))` 上傳多部分表單。相對路徑依應用程式根目錄解析。請在串流請求及其重試結束前保持檔案內容不變。啟用測試模擬時，用戶端只緩衝一次每個檔案，錄製和所有獲准存取網路的嘗試共用這些位元組。附件不能與 JSON 或原始本文混用。`configure_transport` 設定目前請求的 reqwest 用戶端，僅存取網路時建立，重試時重用。
 
+空 `POST`、`PUT` 或 `PATCH` 預設傳送 `Content-Length: 0`，包含未設定本文、空的原始本文及空表單。
+
 `response.url()` 傳回重新導向後的最終請求網址，模擬回應和錯誤回應也適用。網址可能含敏感查詢參數。`redact_url()` 將事件和錄製記錄中的網址限制為網站來源，不改變呼叫端收到的回應。
 
 匯入 `openrust::http::client::Backoff` 和 `openrust::time::ToSpan`，使用 `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` 限制所有嘗試與等待的總耗時。429、503 回應可用 `Retry-After` 延長等待。若下次嘗試無法在截止前開始，用戶端保留最後一次結果。模擬回應不實際等待，但照常扣減預算。

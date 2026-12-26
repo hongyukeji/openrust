@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 本机 HTTP 实测空 POST、PUT、PATCH 默认发送 `Content-Length: 0`，回归覆盖省略正文、空原始正文、空表单及 GET 和 DELETE 的标头。 [空正文回归](audits/06-04/README.md#native-empty-write-content-length)
+
 2026-12-27 原生处理器直接接收 HTTP 方法、当前 URI、版本、请求头和 Axum 连接信息。实际 TCP 核对嵌套挂载，TestApp 验证模拟对端及缺失连接信息的拒绝。 [传输信息抽取](audits/00-02/lr-02-routing.md#direct-axum-transport-parts)
 
 2026-12-27 HTTP 客户端启用测试模拟时，原始文件和 multipart 的录制及获准访问网络的重试共用同一份文件内容。 [文件重放回归](audits/06-04/README.md#native-recorded-upload-replay)

@@ -1205,6 +1205,66 @@ async fn assert_native_recorded_upload_replays_the_recorded_bytes(multipart: boo
 }
 
 #[tokio::test]
+async fn native_empty_write_requests_send_a_zero_content_length() {
+    use openrust::{foundation::Application, http::client};
+
+    let (origin, task) = serve(Router::new().route(
+        "/",
+        any(
+            |method: Method, headers: HeaderMap, body: String| async move {
+                let length = headers
+                    .get(header::CONTENT_LENGTH)
+                    .and_then(|value| value.to_str().ok());
+                if matches!(method, Method::POST | Method::PUT | Method::PATCH)
+                    && body.is_empty()
+                    && length != Some("0")
+                {
+                    return Err(StatusCode::LENGTH_REQUIRED);
+                }
+                Ok(axum::Json(json!({
+                    "length": length,
+                    "type": headers.get(header::CONTENT_TYPE).and_then(|value| value.to_str().ok()),
+                    "body": body,
+                })))
+            },
+        ),
+    ))
+    .await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        for (request, content_type) in [
+            (client::post(&origin), None),
+            (
+                client::put(&origin).body("", "text/plain"),
+                Some("text/plain"),
+            ),
+            (
+                client::patch(&origin).form(Vec::<(&str, &str)>::new()),
+                Some("application/x-www-form-urlencoded"),
+            ),
+        ] {
+            let response = request.await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response.json::<Value>().unwrap(),
+                json!({"length":"0", "type":content_type, "body":""})
+            );
+        }
+        for request in [client::get(&origin), client::delete(&origin)] {
+            let response = request.await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response.json::<Value>().unwrap(),
+                json!({"length":null, "type":null, "body":""})
+            );
+        }
+    })
+    .await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn native_client_reuses_base_settings_and_sends_the_inspected_request() {
     use openrust::{foundation::Application, http::client};
     let (origin, task) = serve(Router::new().route(
