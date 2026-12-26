@@ -33,6 +33,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/gate-outer-callers", gate_outer_callers)?;
     Route::get("/query-callers", query_callers)?;
     Route::get("/compound-query-callers", compound_query_callers)?;
+    Route::get("/direct-query-write-callers", direct_query_write_callers)?;
     Route::get(
         "/connection-diagnostic-callers",
         connection_diagnostic_callers,
@@ -327,6 +328,130 @@ fn compound_query_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 (verify, 1),
             ],
         )
+    })
+}
+
+fn direct_query_write_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::{
+        DatabaseError, Value,
+        query::{Record, UpsertUpdate},
+        schema::Schema,
+    };
+
+    Box::pin(async {
+        const TABLE: &str = "query_direct_write_probe";
+        let connection = seed_relationship_source().await;
+        Schema::create(TABLE, |table| {
+            table.id();
+            table.string("label", None).unique();
+            table.big_integer("units");
+        })
+        .await?;
+        let table = || connection.table(TABLE);
+        let named = |label: &str| table().r#where("label", "=", label);
+        let units = |count: i64| Record::from([("units".into(), Value::from(count))]);
+        let row = |label: &str, count: i64| {
+            Record::from([
+                ("label".into(), Value::from(label)),
+                ("units".into(), Value::from(count)),
+            ])
+        };
+        let generated = line!() + 1;
+        let pending = table().insert_get_id_for(row("base", 1), "id");
+        let generated_id = pending.await?;
+        let source = || {
+            connection
+                .table("query_page_probe")
+                .select_raw("'source' as label, owner_id as units", vec![])
+                .r#where("id", "=", 2_i64)
+        };
+        let mut selection = source();
+        let insert_select = line!() + 1;
+        let pending = table().insert_using_mut(&["label", "units"], &mut selection);
+        assert_eq!(pending.await?, 1);
+        let mut selection = source();
+        let ignore_select = line!() + 1;
+        let pending = table().insert_or_ignore_using(&["label", "units"], &mut selection);
+        assert_eq!(pending.await?, 0);
+        let update = line!() + 1;
+        let pending = named("base").update_with([("units".into(), 4_i64.into())].into());
+        assert_eq!(pending.await?, 1);
+        let increment = line!() + 1;
+        let pending = named("base").increment_each(units(3), Record::new());
+        assert_eq!(pending.await?, 1);
+        let decrement = line!() + 1;
+        let pending = named("base").decrement_each(units(2), Record::new());
+        assert_eq!(pending.await?, 1);
+        let rows = [row("source", 6)];
+        let assignments = [UpsertUpdate::Value("units", 13_i64.into())];
+        let upsert = line!() + 1;
+        let pending = table().upsert_with(&rows, &["label"], &assignments);
+        assert!(pending.await? > 0);
+
+        let postgres = connection.get_driver_name() == "pgsql";
+        let returning_supported = postgres || connection.get_driver_name() == "sqlite";
+        let returned_rows = [row("returned", 2)];
+        let returning = line!() + 2;
+        let pending =
+            table().insert_or_ignore_returning(&returned_rows, &["label"], Some(&["label"]));
+        if returning_supported {
+            let result = pending.await?;
+            assert_eq!(result.len(), 1);
+            assert_eq!(result[0].try_get::<String>("label")?, "returned");
+        } else {
+            assert!(matches!(
+                pending.await,
+                Err(DatabaseError::UnsupportedOperation(
+                    "insert or ignore returning"
+                ))
+            ));
+        }
+        let update_source = table()
+            .join_with("query_page_probe as source", |join| {
+                join.on("source.id", "=", "query_direct_write_probe.id")
+            })
+            .r#where("query_direct_write_probe.label", "=", "base")
+            .r#where("source.id", "=", 1_i64);
+        let update_from = line!() + 1;
+        let pending = update_source.update_from(units(9));
+        if postgres {
+            assert_eq!(pending.await?, 1);
+        } else {
+            assert!(matches!(
+                pending.await,
+                Err(DatabaseError::UnsupportedOperation("updateFrom"))
+            ));
+        }
+        let query = table().order_by_column("label", "asc");
+        let verify = line!() + 1;
+        let pending = query.get_rows();
+        let stored = pending.await?;
+        let base = &stored[0];
+        assert_eq!(base.try_get::<String>("label")?, "base");
+        assert_eq!(Value::from(base.try_get::<i64>("id")?), generated_id);
+        assert_eq!(base.try_get::<i64>("units")?, if postgres { 9 } else { 5 });
+        let imported = stored.last().unwrap();
+        assert_eq!(imported.try_get::<String>("label")?, "source");
+        assert_eq!(imported.try_get::<i64>("units")?, 13);
+        assert_eq!(stored.len(), if returning_supported { 3 } else { 2 });
+
+        let mut expected = vec![
+            (generated, 1),
+            (insert_select, 1),
+            (ignore_select, 1),
+            (update, 1),
+            (increment, 1),
+            (decrement, 1),
+            (upsert, 1),
+            (verify, 1),
+        ];
+        if returning_supported {
+            expected.push((returning, 1));
+        }
+        if postgres {
+            expected.push((update_from, 1));
+        }
+        Response::json(http::StatusCode::OK, expected)
     })
 }
 
@@ -1756,6 +1881,16 @@ async fn query_watcher_attributes_compound_query_branches_to_the_public_entry() 
     assert_query_source_lines(
         "/api/compound-query-callers",
         "query_page_probe",
+        &["select ", "update ", "insert "],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_direct_query_writes_to_the_public_entry() {
+    assert_query_source_lines(
+        "/api/direct-query-write-callers",
+        "query_direct_write_probe",
         &["select ", "update ", "insert "],
     )
     .await;

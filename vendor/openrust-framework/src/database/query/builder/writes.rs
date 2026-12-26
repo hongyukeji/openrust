@@ -229,6 +229,7 @@ impl Builder<'_> {
         self.insert_batch(rows.batch(), true)
     }
 
+    query_callers! {
     pub async fn insert_or_ignore_returning(
         mut self,
         rows: &[Record],
@@ -262,6 +263,7 @@ impl Builder<'_> {
         sql.push_str(" do nothing returning ");
         sql.push_str(&projection.join(", "));
         self.run_insert_returning(&sql, &bindings).await
+    }
     }
 
     pub(in crate::database) async fn insert_returning_row(
@@ -346,6 +348,7 @@ impl Builder<'_> {
         })
     }
 
+    query_callers! {
     /// Uses a named PostgreSQL return column or the driver's native generated ID.
     pub async fn insert_get_id_for(mut self, values: Record, key: &str) -> DatabaseResult<Value> {
         self.prepare_execution()?;
@@ -365,6 +368,7 @@ impl Builder<'_> {
             }
             id => id,
         })
+    }
     }
 
     async fn execute_insert_id(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<Value> {
@@ -429,6 +433,7 @@ impl Builder<'_> {
         })
     }
 
+    query_callers! {
     pub async fn insert_using_mut(
         self,
         columns: &[&str],
@@ -443,6 +448,7 @@ impl Builder<'_> {
         source: &mut Builder<'_>,
     ) -> DatabaseResult<u64> {
         self.insert_using_with_ignore(columns, source, true).await
+    }
     }
 
     async fn insert_using_with_ignore(
@@ -557,6 +563,7 @@ impl Builder<'_> {
         })
     }
 
+    query_callers! {
     /// Updates column values using bound data, expressions, or scalar subqueries.
     pub async fn update_with(
         mut self,
@@ -663,6 +670,7 @@ impl Builder<'_> {
         }
         self.affect(&sql, &bindings).await
     }
+    }
 
     #[track_caller]
     pub fn increment(
@@ -708,6 +716,7 @@ impl Builder<'_> {
         })
     }
 
+    query_callers! {
     pub async fn increment_each(self, columns: Record, extra: Record) -> DatabaseResult<u64> {
         self.update_statement(extra.into(), columns, "+", false)
             .await
@@ -716,6 +725,7 @@ impl Builder<'_> {
     pub async fn decrement_each(self, columns: Record, extra: Record) -> DatabaseResult<u64> {
         self.update_statement(extra.into(), columns, "-", false)
             .await
+    }
     }
 
     async fn update_statement(

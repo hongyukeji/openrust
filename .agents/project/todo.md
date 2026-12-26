@@ -1792,6 +1792,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 
 ## 2026-11-26 观测扩展对齐暂停交接
 
+- [x] Telescope 记录查询构建器直接写入的应用调用行。三库验证生成主键、子查询插入、冲突更新与批量增减，并按驱动核对返回列和 `UPDATE FROM`。 [开发记录](audits/telescope/README.md#direct-query-write-callers)
 - [x] Telescope 记录存在性检查与更新或插入的应用调用行。SQLite、MySQL、PostgreSQL 验证条件分支、回调查询及最终写入。 [开发记录](audits/telescope/README.md#compound-query-callers)
 - [x] Telescope 记录集合普通与多态关联浏览、重读和显式预加载的应用调用位置。SQLite、MySQL 和 PostgreSQL 核对实际 SQL、缓存复用及失败路径。 [开发记录](audits/telescope/README.md#collection-navigation-callers)
 - [x] Telescope 记录 Eloquent 单值读取的应用调用位置。SQLite、MySQL、PostgreSQL 覆盖实际取值、空列、找不到记录、多个匹配和反序等待。 [开发记录](audits/telescope/README.md#model-value-callers)

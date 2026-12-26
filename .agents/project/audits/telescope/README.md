@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 查询构建器直接写入的调用位置 {#direct-query-write-callers}
+
+2026-12-27 从 `1ae0d3531` 接续。固定 Laravel Rust 在查询构建器的公开入口开始执行插入、子查询插入、冲突更新及主键回读。OpenRust 曾在部分直接写入入口执行成功，但 Telescope 仓储的应用文件为空。现复用已有查询作用域，从公开入口记录生成主键、子查询插入与忽略冲突、返回列插入、显式赋值、批量增减、冲突更新和 `UPDATE FROM` 的调用位置。 [固定 Laravel Rust 写入入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L695-L862)
+
+Windows x64、Rust 1.99.0 经实际 HTTP 和诊断仓储核对 SQLite 九条、MySQL 8.4.13 八条、PostgreSQL 18.7 十条 SQL 的应用文件与调用行，覆盖主键读回、最终字段值、重复子查询插入和不支持的写入。SQLite、PostgreSQL 实测返回列插入，PostgreSQL 实测带关联来源的 `UPDATE FROM`。SQLite Watchers 套件 33 项通过，框架 `database_query_writes` 默认回归报告 31 项，依赖实库的验证以对应隔离夹具为准。框架和 Telescope 库及所涉测试目标通过严格 Clippy、修改文件格式和三语正文检查。日志前缀为 `target/tmp/artisan-db-sqlsrv/telescope-direct-query-write-`。
+
 ## 复合查询分支的调用位置 {#compound-query-callers}
 
 2026-12-27 从 `06533f08b` 接续。固定 Laravel PHP 的 `existsOr`、`doesntExistOr` 仅在存在性条件不成立时执行回调。`updateOrInsert` 先查询记录存在性，再调用赋值回调并选择写入路径。OpenRust 旧版实际 HTTP 应用返回预期结果，但部分查询记录的应用文件为空。现由这两组公开入口保存调用位置，回调内部查询继续优先使用自身的应用来源。 [固定 Laravel 查询条件](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L4039-L4058) · [固定 Laravel 更新或插入](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L4414-L4445)

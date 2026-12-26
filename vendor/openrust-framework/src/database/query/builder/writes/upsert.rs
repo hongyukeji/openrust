@@ -159,6 +159,7 @@ impl Builder<'_> {
         ))
     }
 
+    query_callers! {
     /// 在冲突时执行指定的赋值。
     pub async fn upsert_with(
         self,
@@ -186,6 +187,7 @@ impl Builder<'_> {
         );
         self.run_upsert(UpsertRows::Records(rows), &keys, Some(assignments), false)
             .await
+    }
     }
 
     pub(in crate::database) async fn upsert_declared(
