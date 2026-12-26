@@ -138,6 +138,18 @@ impl FromRequestParts for axum::extract::OriginalUri {
     }
 }
 
+impl FromRequestParts for axum::extract::MatchedPath {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
+impl FromRequestParts for Option<axum::extract::MatchedPath> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        axum_parts(parts).await
+    }
+}
+
 impl FromRequestParts for Method {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
         axum_parts(parts).await

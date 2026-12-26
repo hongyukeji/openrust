@@ -427,7 +427,7 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 
 处理器也可以直接接收 `axum::extract::RawPathParams`，它按路由顺序提供从请求路径实际捕获并解码的值。自定义 Axum 抽取器和路由中间件可以通过 Axum 的路径抽取器读取同一组值。直接使用 `Path<T>` 或 `Option<Path<T>>` 时还会应用路径参数声明的默认值。
 
-外层 Axum 路由器提供的 `MatchedPath` 会保留给 Axum 抽取器。通过 `Request::current_route()` 读取当前匹配的 OpenRust 路由。
+处理器可以直接声明 `axum::extract::MatchedPath` 或 `Option<axum::extract::MatchedPath>`，读取外层 Axum 路由的匹配。缺少匹配时，可选参数得到 `None`，必需参数返回 Axum 的 500 拒绝响应。通过 `Request::current_route()` 读取当前匹配的 OpenRust 路由。
 
 ```rust
 use axum::extract::Extension;

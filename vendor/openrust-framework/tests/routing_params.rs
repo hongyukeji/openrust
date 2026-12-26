@@ -21,26 +21,35 @@ use tokio::{
 #[tokio::test]
 async fn axum_path_adapter_preserves_the_outer_match_without_creating_a_fake_route() {
     use axum::extract::MatchedPath;
-    use openrust::{foundation::Application, http::AxumParts};
+    use openrust::{foundation::Application, http::AxumParts, routing::debug_handler};
     use serde_json::{Value, json};
     use tower::{ServiceExt as _, service_fn};
 
+    #[debug_handler]
     async fn inspect(
         AxumParts(Path(value)): AxumParts<Path<String>>,
         AxumParts(outer): AxumParts<Option<MatchedPath>>,
+        direct_outer: Option<MatchedPath>,
         request: Request,
     ) -> Json<Value> {
         Json(json!({
             "value": value,
             "outer": outer.as_ref().map(MatchedPath::as_str),
+            "direct_outer": direct_outer.as_ref().map(MatchedPath::as_str),
             "current": request.current_route().unwrap().uri(),
         }))
+    }
+
+    #[debug_handler]
+    async fn required_match(path: MatchedPath) -> String {
+        path.as_str().to_owned()
     }
 
     let fixture = TestApp::create(|builder| builder).unwrap();
     let app = Application::configure_at(fixture.root().to_owned())
         .with_route_files(Routing::default().api(|router: &mut Router| {
             router.get("/inspection/{value}", inspect);
+            router.get("/inspection-required", required_match);
             Ok(())
         }))
         .create()
@@ -75,20 +84,33 @@ async fn axum_path_adapter_preserves_the_outer_match_without_creating_a_fake_rou
         .timeout(std::time::Duration::from_secs(5))
         .build()
         .unwrap();
-    for (path, matched) in [
-        ("/bridge/api/inspection/a%2Fb", Some("/bridge/{*tail}")),
-        ("/api/inspection/a%2Fb", None),
-    ] {
+    for (prefix, matched) in [("/bridge", Some("/bridge/{*tail}")), ("", None)] {
         let response = client
-            .get(format!("http://{address}{path}"))
+            .get(format!("http://{address}{prefix}/api/inspection/a%2Fb"))
             .send()
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response.json::<Value>().await.unwrap(),
-            json!({"value":"a/b","outer":matched,"current":"/api/inspection/{value}"}),
+            json!({
+                "value":"a/b", "outer":matched, "direct_outer":matched,
+                "current":"/api/inspection/{value}"
+            }),
         );
+
+        let required = client
+            .get(format!("http://{address}{prefix}/api/inspection-required"))
+            .send()
+            .await
+            .unwrap();
+        if let Some(matched) = matched {
+            assert_eq!(required.status(), StatusCode::OK);
+            assert_eq!(required.text().await.unwrap(), matched);
+        } else {
+            assert_eq!(required.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(required.text().await.unwrap(), "No matched path found");
+        }
     }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
