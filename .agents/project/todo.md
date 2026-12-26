@@ -1757,6 +1757,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 
 ## 2026-11-26 观测扩展对齐暂停交接
 
+- [x] Horizon 失败状态和失败标签监听器支持独立注册。真实 Redis 验证各自写入、重复事件去重和默认 Worker 结算。[开发记录](audits/horizon/README.md#independent-failure-listeners)
 - [x] Pulse `Servers` 修复 Windows 卷路径解析与挂载点匹配。原生 `pulse:check --once` 验证带空格路径、缺失目录和持久化磁盘用量。[开发记录](audits/pulse/README.md#windows-volume-sampling)
 - [x] Telescope 补齐显式路由关联绑定及三种关系身份查询的 SQL 来源。SQLite、MySQL、PostgreSQL 均经实际 HTTP 确认文件和行号。[开发记录](audits/telescope/README.md#relationship-binding-and-identity-callers)
 

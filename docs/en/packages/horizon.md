@@ -69,6 +69,8 @@ When a job chain advances on the same Redis connection, `JobPending` describes t
 
 `JobFailed::NAME` identifies a failed Redis delivery. It includes the connection, reservation snapshot, and exception text. For worker failures, Horizon publishes the event after confirmation and the failed job callback, when failed-job details and tags are available to listeners. A direct `Job::fail` also publishes after confirmation.
 
+When composing a separate dispatcher, register `MarkJobAsFailed::new(repository.jobs())` to record the failed job and `StoreTagsForFailedJob::new(repository.tags())` to maintain its `failed:` tag index. Both accept `JobFailed` events. The failed tag index uses the repository’s failed-job retention period.
+
 For native Redis dispatches deferred until a database transaction commits, a delayed job gets its Horizon metadata when the dispatch is requested. An immediate job gets its metadata during the commit callback. Both publish `JobPending` and `JobPushed` during the commit callback around the Redis write. A rollback leaves the queue and dashboard without a new delivery.
 
 For a failover dispatch inside a transaction, the first connection that accepts the job handles its own transaction settings. A failure before a connection accepts the job can select the next connection. Once a connection has registered a commit callback, an error from that callback is reported to the transaction caller.

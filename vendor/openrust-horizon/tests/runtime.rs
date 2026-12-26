@@ -2468,6 +2468,104 @@ async fn redis_job_types_and_silencing_follow_native_producers_and_raw_retry() {
 
 #[tokio::test]
 #[ignore = "requires dedicated Redis 8 acceptance wrapper"]
+async fn redis_public_failure_listeners_can_be_registered_independently() {
+    use openrust::{
+        contracts::events::Dispatcher as _,
+        events::{Delivery, Dispatcher, EventContext},
+        queue::{Payload, events::JobSnapshot},
+    };
+    use openrust_horizon::{JobFailed, JobPayload, MarkJobAsFailed, StoreTagsForFailedJob};
+
+    let config = Arc::new(openrust::config::Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"redis":{"options":{"prefix":format!("listeners-{}:",uuid::Uuid::now_v7())},"default":{"url":url()}}}),
+    )])));
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
+        .unwrap();
+    let repository = Repository::new(connection, "horizon:".into(), 60).unwrap();
+    let id = uuid::Uuid::now_v7().to_string();
+    let payload = JobPayload::with_tags(
+        Payload::new("failure", json!({})).unwrap(),
+        vec!["orders".into(), "priority".into()],
+    );
+    let event = Arc::new(JobFailed {
+        connection_name: "redis".into(),
+        job: JobSnapshot {
+            id: id.clone(),
+            queue: "default".into(),
+            attempts: 3,
+            payload,
+        },
+        exception: "listener failure".into(),
+    });
+
+    let states = Dispatcher::new();
+    states
+        .listen(
+            JobFailed::NAME,
+            Arc::new(MarkJobAsFailed::new(repository.jobs())),
+            Delivery::Sync,
+        )
+        .unwrap();
+    states
+        .dispatch(event.clone(), &mut EventContext::new())
+        .await
+        .unwrap();
+    let failed = repository.jobs().find_failed(&id).await.unwrap().unwrap();
+    assert_eq!(failed.record.attempts, 3);
+    assert_eq!(failed.exception.as_deref(), Some("listener failure"));
+    assert!(
+        repository
+            .tags()
+            .jobs("failed:orders")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let tags = Dispatcher::new();
+    tags.listen(
+        JobFailed::NAME,
+        Arc::new(StoreTagsForFailedJob::new(repository.tags())),
+        Delivery::Sync,
+    )
+    .unwrap();
+    for _ in 0..2 {
+        tags.dispatch(event.clone(), &mut EventContext::new())
+            .await
+            .unwrap();
+    }
+    for tag in ["failed:orders", "failed:priority"] {
+        assert_eq!(repository.tags().jobs(tag).await.unwrap(), vec![id.clone()]);
+    }
+
+    let mut tag_only = event.as_ref().clone();
+    tag_only.job.id = uuid::Uuid::now_v7().to_string();
+    let tag_only_id = tag_only.job.id.clone();
+    tags.dispatch(Arc::new(tag_only), &mut EventContext::new())
+        .await
+        .unwrap();
+    assert!(
+        repository
+            .jobs()
+            .find_failed(&tag_only_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        repository
+            .tags()
+            .jobs("failed:orders")
+            .await
+            .unwrap()
+            .contains(&tag_only_id)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires dedicated Redis 8 acceptance wrapper"]
 async fn redis_public_failure_follows_confirmation_and_worker_failed_callback() {
     use openrust::{
         contracts::{

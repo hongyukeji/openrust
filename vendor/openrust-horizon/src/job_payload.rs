@@ -286,6 +286,13 @@ impl JobPayloadMetadata {
         }
     }
 
+    pub(crate) fn recorded_tags_and_silence(payload: &Payload) -> Result<(Vec<String>, bool)> {
+        match Self::from_payload(payload)? {
+            Some(snapshot) => Ok((snapshot.tags, snapshot.silenced)),
+            None => Ok((decode_tags(payload.redis_metadata_input(KEY))?, false)),
+        }
+    }
+
     pub(crate) fn retry_deadline(payload: &Payload) -> Result<Option<SystemTime>> {
         let Some(deadline) = payload.options().retry_until else {
             return Ok(None);

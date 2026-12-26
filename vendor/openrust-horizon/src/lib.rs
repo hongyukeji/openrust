@@ -7,6 +7,7 @@ mod configuration;
 pub mod console;
 mod dashboard;
 mod events;
+mod failure_listeners;
 mod job_payload;
 mod job_trim;
 mod master_names;
@@ -37,6 +38,7 @@ pub use dashboard::{Dashboard, Horizon};
 pub use events::{
     JobDeleted, JobFailed, JobPending, JobPushed, JobReleased, JobReserved, JobsMigrated,
 };
+pub use failure_listeners::{MarkJobAsFailed, StoreTagsForFailedJob};
 pub use job_payload::{JobPayload, JobPayloadMetadata};
 pub use job_trim::{TrimFailedJobs, TrimMonitoredJobs, TrimRecentJobs};
 pub use master_supervisor::{

@@ -56,6 +56,11 @@ impl TagRepository {
         self.add_with_expiry(id, tags, Some(minutes.saturating_mul(60)))
             .await
     }
+    pub(crate) async fn record_failed_tags(&self, id: &str, tags: &[String]) -> Result<()> {
+        let failed: Vec<_> = tags.iter().map(|tag| format!("failed:{tag}")).collect();
+        self.add_temporary(self.0.retention_for("failed").div_ceil(60), id, &failed)
+            .await
+    }
     async fn add_with_expiry(&self, id: &str, tags: &[String], expiry: Option<u32>) -> Result<()> {
         if !crate::label(id) {
             return Err(Error::InvalidRecord);

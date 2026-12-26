@@ -1,5 +1,11 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-26 失败投递的独立监听器 {#independent-failure-listeners}
+
+以 `954d8f6f6` 为开发基线。公开 `MarkJobAsFailed` 与 `StoreTagsForFailedJob`，可在独立 Dispatcher 中分别注册到 `JobFailed::NAME`。前者接收任务仓储，按保留快照记录失败状态、尝试次数及异常。后者接收标签仓储，按失败保留期更新 `failed:` 索引。两个监听器从事件载荷的快照或显式标签读取已记录的数据。默认失败事件经同一仓储投影检查较新尝试并依次写入详情与标签。 [固定失败状态监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/MarkJobAsFailed.php) · [固定失败标签监听器](https://github.com/laravel/horizon/blob/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa/src/Listeners/StoreTagsForFailedJob.php)
+
+Windows x64、Rust 1.99.0。原基线拒绝导入两个监听器。实际使用独立 Dispatcher 和隔离 Redis 8.12.0，分别验证失败详情、三次尝试、异常、标签单独写入和重复派发去重。守卫内的 `cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime --test configuration` 默认 11 项通过。Redis 启动器执行 `cargo +1.99.0 test --locked --offline -p openrust-horizon --test runtime -- --ignored redis_public_`，4 项通过，含默认 Worker 的失败确认、结算和传输事件。
+
 ## 2026-12-17 失败投递清理与进程接管
 
 `d74cfa885` 后经 `redis_acceptance.py` 在 Redis 8.12.2 分别执行 `cargo test --locked -p openrust-horizon --test runtime -- --ignored` 和 `--test tags_notifications -- --ignored`，20 项及 4 项通过。迁移事件中的公开指标把已到期租约计入待领取任务。同步读取 Redis `LLEN` 和 `ZCARD` 验证延迟队列先迁移、过期租约后迁移。邮件标签回调解密 `email` 并从 `draft.envelope` 核对主题。工作区格式和严格 Clippy 通过。

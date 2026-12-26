@@ -36,6 +36,13 @@ impl JobDetails {
 }
 #[derive(Clone)]
 pub struct JobRepository(pub(super) Repository);
+
+#[derive(Default)]
+struct StoreJobOptions {
+    release_delay_ms: Option<u64>,
+    skip_failed_tags: bool,
+}
+
 impl Repository {
     pub fn jobs(&self) -> JobRepository {
         JobRepository(self.clone())
@@ -53,14 +60,17 @@ impl Repository {
             .await?
         {
             self.jobs()
-                .store_with_release_delay(
+                .store_with_options(
                     record,
                     payload,
                     tags,
                     silenced,
                     None,
                     &status,
-                    Some(delay_ms),
+                    StoreJobOptions {
+                        release_delay_ms: Some(delay_ms),
+                        ..Default::default()
+                    },
                 )
                 .await?;
         }
@@ -411,6 +421,45 @@ impl JobRepository {
         self.store(record, payload, tags, false, Some(exception), "failed")
             .await
     }
+
+    pub(crate) async fn record_failed_state(
+        &self,
+        event: &crate::JobFailed,
+        tags: &[String],
+        silenced: bool,
+    ) -> Result<()> {
+        let job = &event.job;
+        let record = JobRecord {
+            id: job.id.clone(),
+            name: job.payload.name().into(),
+            connection: event.connection_name.clone(),
+            queue: job.queue.clone(),
+            attempts: job.attempts,
+            status: String::new(),
+            duration: 0.,
+            updated_at: 0,
+        };
+        let Some(status) = self
+            .0
+            .record_accepted(record.clone(), "failed", true)
+            .await?
+        else {
+            return Ok(());
+        };
+        self.store_with_options(
+            record,
+            &job.payload,
+            tags,
+            silenced,
+            Some(&event.exception),
+            &status,
+            StoreJobOptions {
+                skip_failed_tags: true,
+                ..Default::default()
+            },
+        )
+        .await
+    }
     pub async fn migrated(
         &self,
         connection: &str,
@@ -581,14 +630,22 @@ return 1
         exception: Option<&str>,
         phase: &str,
     ) -> Result<()> {
-        self.store_with_release_delay(record, payload, tags, silenced, exception, phase, None)
-            .await
+        self.store_with_options(
+            record,
+            payload,
+            tags,
+            silenced,
+            exception,
+            phase,
+            StoreJobOptions::default(),
+        )
+        .await
     }
     #[allow(
         clippy::too_many_arguments,
         reason = "Stores the complete queue event projection including the Redis release delay"
     )]
-    async fn store_with_release_delay(
+    async fn store_with_options(
         &self,
         mut record: JobRecord,
         payload: &Payload,
@@ -596,7 +653,7 @@ return 1
         silenced: bool,
         exception: Option<&str>,
         phase: &str,
-        release_delay_ms: Option<u64>,
+        options: StoreJobOptions,
     ) -> Result<()> {
         if !crate::label(&record.id)
             || record.connection.is_empty()
@@ -651,7 +708,8 @@ return 1
             } else {
                 old.as_ref().and_then(|j| j.reserved_at)
             },
-            release_delay_ms: release_delay_ms
+            release_delay_ms: options
+                .release_delay_ms
                 .or_else(|| old.as_ref().and_then(|job| job.release_delay_ms)),
             completed_at: if status == "completed" {
                 Some(now)
@@ -734,15 +792,9 @@ return 1
                     ],
                 )
                 .await?;
-            let failed: Vec<_> = tags.iter().map(|tag| format!("failed:{tag}")).collect();
-            self.0
-                .tags()
-                .add_temporary(
-                    self.0.retention_for("failed").div_ceil(60),
-                    &record.id,
-                    &failed,
-                )
-                .await?;
+            if !options.skip_failed_tags {
+                self.0.tags().record_failed_tags(&record.id, tags).await?;
+            }
         }
         if monitored {
             self.0
