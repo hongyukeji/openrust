@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 集合关联批次的 SQL 调用位置 {#collection-relationship-batch-callers}
+
+2026-12-27 从 `26a5c9729` 的源码接续。固定 Laravel Rust 的模型列表从公开加载入口将位置交给异步关系加载器。OpenRust 的 `Collection::related_models` 和 `Collection::morph_models` 由内部加载方法报告位置，两个入口在 SQLite HTTP 回归的查询条目中均复现 `file` 为空。现在由集合入口捕获调用位置并传入现有查询作用域。实际加载和缓存仍由原关系方法负责。 [固定 Laravel Rust 关系加载](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/relation.rs#L1106-L1125) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php)
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv`，使用 `cargo +1.99.0 test --locked --offline -p openrust-telescope --features tokio/test-util --test watchers`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过两个 HTTP 用例，仓储分别记录普通批次的一条查询和多态批次的两条查询，三条查询均保留对应的应用文件和行号。再次打开已加载批次不增加查询。`watchers` 报告 24 项通过，框架 `eloquent_relationships` 报告 8 项通过。Cargo 依赖图确认默认应用关闭 Telescope，单开及与 Pulse 同开均接入。两个包的库及相关测试目标严格 Clippy、全仓格式和三语正文检查通过。
+
 ## 类型化中间表写入的调用行 {#typed-join-write-callers}
 
 2026-12-26 从 `a445a5129` 接续。固定 Laravel Rust 的多对多 `sync` 和 `toggle` 从公开入口保留调用位置，固定 Telescope 从调用链筛选 SQL 来源。OpenRust 的 `JoinRelation::sync` 和 `JoinRelation::toggle` 先经过未捕获位置的异步包装，观察器只收到框架内部调用位置。现在使用现有查询调用位置作用域，保留外层应用调用行。[固定 Laravel Rust 多对多写入](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/many_to_many.rs#L269-L334) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php)

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 记录普通和多态集合关联批次的应用调用行。三库核对首次加载的 SQL 数量、文件与行号，以及复用已加载结果。 [集合批次来源回归](audits/telescope/README.md#collection-relationship-batch-callers)
+
 2026-12-27 Pulse 修复非空对象或数组形式的 Livewire 快照误计为更新路由请求。三库实测无效输入跳过采集，空快照和有效页面快照沿用对应归因。 [Livewire 快照类型回归](audits/pulse/README.md#livewire-snapshot-input-shape)
 
 2026-12-26 LR-01 搜索和工作流启动校验改在 `booted` 后读取最终配置。HTTP、Artisan 及 Worker 启动回归通过，覆盖回调修正配置和引入无效设置。 [启动校验回归](audits/00-02/lr-01-macos-skeleton.md#search-workflow-booted-settings)

@@ -60,6 +60,8 @@ Dumps 面板打开期间每两秒检查新记录。需要从其他进程采集�
 
 请求中间件把 multipart 改为其他媒体类型时，成功诊断使用原部件描述，并遮盖配置的敏感部件头。原列表为空时，改写后的 JSON 或表单可以被解码。连接失败时，诊断依据实际发送的媒体类型和缓冲正文。
 
+`Collection::related_models` 或 `Collection::morph_models` 加载缺失关系时，查询可归到打开批次的调用行。复用已加载关系时不会新增查询。
+
 应用从异步包装器发起查询或授权时，可使用 `Db::with_caller(run_queries()).await` 或 `gate.with_caller(run_checks()).await` 登记调用行作为备选来源。其中 `gate` 是当前应用的授权实例。包装器内较近的合格位置仍优先。范围仅覆盖该 Future 的轮询，独立启动的任务需在自己的入口登记。
 
 显式路由解析器调用 `HasMany::resolve_route_binding` 时，Query Watcher 可将查询归到该行。一对一、多态一对一和穿越一对一关系的 `is` 与 `is_not` 若执行 SQL，也记录应用调用行。

@@ -60,6 +60,8 @@ Pass an ordered list of descriptors to `as_multipart().post()` when a request ne
 
 When request middleware changes multipart to another media type, successful diagnostics use the original part descriptors and mask configured part headers. An empty descriptor list allows the rewritten JSON or form body to be decoded. Connection failures use the media type and buffered body of the request that was sent.
 
+When `Collection::related_models` or `Collection::morph_models` loads a missing relationship, its queries can point to the line that opened the batch. Reusing a loaded relationship issues no new query.
+
 Use `Db::with_caller(run_queries()).await` or `gate.with_caller(run_checks()).await` to register a fallback source location for an async wrapper. The `gate` value is the current application's authorization instance. A closer eligible location inside the wrapper still takes precedence. The scope applies while that future is polled. Separately spawned work can register its own source location.
 
 When an explicit route resolver calls `HasMany::resolve_route_binding`, Query Watcher can attribute the lookup to that line. SQL issued by `is` and `is_not` on one-to-one, polymorphic one-to-one and one-through relations also uses the application's call site.

@@ -579,7 +579,7 @@ fn morph_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     use openrust::database::{
         Value,
         eloquent::{
-            Model as _, ModelState,
+            Collection, Model as _, ModelState,
             relations::{HasMany, MorphTo, Relation as _},
         },
     };
@@ -633,9 +633,36 @@ fn morph_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let cursor = line!() + 1;
         let stream = relation.cursor(&primary);
         assert_eq!(stream.try_collect::<Vec<_>>().await.unwrap().len(), 1);
+
+        let mut collection = Collection::new(vec![primary, secondary]);
+        let batch = line!() + 2;
+        let articles = collection
+            .morph_models::<PageProbe>("subject", &relation, "article")
+            .await
+            .unwrap();
+        assert_eq!(articles.all().len(), 1);
+        assert!(matches!(
+            articles.all()[0].get_key(),
+            Some(Value::Integer(1) | Value::Unsigned(1))
+        ));
+        let comments = collection
+            .morph_models::<PageProbe>("subject", &relation, "comment")
+            .await
+            .unwrap();
+        assert_eq!(comments.all().len(), 1);
+        assert!(matches!(
+            comments.all()[0].get_key(),
+            Some(Value::Integer(2) | Value::Unsigned(2))
+        ));
         Response::json(
             http::StatusCode::OK,
-            json!([[direct, 1], [matched, 2], [transaction, 2], [cursor, 1]]),
+            json!([
+                [direct, 1],
+                [matched, 2],
+                [transaction, 2],
+                [cursor, 1],
+                [batch, 2]
+            ]),
         )
     })
 }
@@ -689,6 +716,24 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
             .unwrap();
         assert_eq!(owner.get_key(), parent.get_key());
 
+        let related_batch = line!() + 2;
+        let batch = list
+            .related_models("batch_children", &children)
+            .await
+            .unwrap();
+        assert_eq!(batch.all().len(), 2);
+        assert!(
+            batch
+                .all()
+                .iter()
+                .all(|child| child.get_attribute("owner_id") == parent.get_key())
+        );
+        let cached = list
+            .related_models("batch_children", &children)
+            .await
+            .unwrap();
+        assert_eq!(cached.all().len(), 2);
+
         let mut first = list.model_at(0).unwrap();
         let autoload = line!() + 1;
         let output = first.get_relation_or_load("autoloaded", &children);
@@ -712,6 +757,7 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
                 (load_missing, 1),
                 (collection_missing, 1),
                 (collection_load, 1),
+                (related_batch, 1),
                 (autoload, 1),
                 (count, 1),
             ],

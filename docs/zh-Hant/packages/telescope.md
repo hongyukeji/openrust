@@ -60,6 +60,8 @@ Dumps 面板開啟時每兩秒檢查新記錄。需要從其他程序蒐集時�
 
 請求中介軟體把 multipart 改為其他媒體類型時，成功診斷使用原部件描述，並遮罩設定的敏感部件標頭。原清單為空時，可解碼改寫後的 JSON 或表單。連線失敗時，診斷依據實際傳送的媒體類型及緩衝本文。
 
+`Collection::related_models` 或 `Collection::morph_models` 載入缺少的關聯時，查詢可歸到開啟批次的呼叫行。重用已載入關聯時不會新增查詢。
+
 應用程式從非同步包裝器發起查詢或授權時，可使用 `Db::with_caller(run_queries()).await` 或 `gate.with_caller(run_checks()).await` 登記呼叫行作為備用來源。其中 `gate` 是目前應用程式的授權實例。包裝器內較近且符合篩選條件的位置優先。範圍僅涵蓋該 Future 的輪詢，另外啟動的工作須在自身入口登記。
 
 明確的路由解析器呼叫 `HasMany::resolve_route_binding` 時，Query Watcher 可將查詢歸到該行。一對一、多型一對一和穿越一對一關聯的 `is` 與 `is_not` 若執行 SQL，也會記錄應用程式的呼叫行。

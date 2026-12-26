@@ -866,30 +866,36 @@ impl<M: Model> Collection<M> {
     }
 
     /// Opens a related batch, loading the first relationship if needed.
-    pub async fn related_models<R>(
+    #[track_caller]
+    pub fn related_models<R>(
         &mut self,
         name: &str,
         relation: &R,
-    ) -> DatabaseResult<RelatedBatch<'_, <R::Output as RelatedModels>::Model>>
+    ) -> impl std::future::Future<
+        Output = DatabaseResult<RelatedBatch<'_, <R::Output as RelatedModels>::Model>>,
+    >
     where
         R: Relation<Parent = M>,
         R::Output: RelatedModels,
     {
-        self.load_missing_named(name, relation).await?;
-        let results = self
-            .models
-            .iter()
-            .map(|model| {
-                model
-                    .get_relation::<R::Output>(name)
-                    .ok_or(DatabaseError::InvalidQuery("relationship output type"))
-            })
-            .collect::<DatabaseResult<Vec<_>>>()?;
-        Ok(RelatedBatch::new(
-            results.into_iter().flat_map(RelatedModels::models),
-        ))
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            self.load_missing_named(name, relation).await?;
+            let results = self
+                .models
+                .iter()
+                .map(|model| {
+                    model
+                        .get_relation::<R::Output>(name)
+                        .ok_or(DatabaseError::InvalidQuery("relationship output type"))
+                })
+                .collect::<DatabaseResult<Vec<_>>>()?;
+            Ok(RelatedBatch::new(
+                results.into_iter().flat_map(RelatedModels::models),
+            ))
+        })
     }
 
+    query_callers! {
     /// Opens a batch containing only the selected polymorphic target type.
     pub async fn morph_models<T: Model>(
         &mut self,
@@ -911,7 +917,6 @@ impl<M: Model> Collection<M> {
         RelatedBatch::from_morph_targets(results.into_iter().filter_map(Option::as_ref), alias)
     }
 
-    query_callers! {
     /// Loads a relationship on one polymorphic target group.
     pub async fn load_morph<T: Model>(
         &mut self,
