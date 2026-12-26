@@ -291,6 +291,8 @@ Recovery emits `WebhookCallUnknownEvent` for an unfinished attempt that it commi
 
 Register `webhook-server:recover` with the application's scheduler and run `./artisan schedule:run` on each minute tick. The command uses the delivery's Worker route and returns counts for candidates, enqueued jobs, expired or exhausted deliveries, skipped claims and dispatch failures. `--pretend` lists the count without taking a claim. Use `--database` when the delivery store selects a named connection.
 
+Once a recovery attempt starts a wake cooldown, the delivery competes for a batch slot from the end of that cooldown. A paused endpoint can then wait for resumption while other deliveries make progress. Expired or exhausted deliveries can still be retired during a wake cooldown.
+
 Recovery reserves a 60-second wake-up window before pushing to the queue. A later scan can recover an unsent or lost job after that window. A Worker claim or a committed retry outcome clears the window, so the delivery's existing lease and retry schedule control the next attempt. Each scan selects at most `--limit` records and allows up to 30 seconds for dispatch. Multiple schedulers coordinate through the shared database. Keep the configured Worker route available on each node. If a scheduler exits after reserving a delivery, another scheduler can recover it on a later tick once the reservation expires.
 
 A queued Worker releases the same job back to its configured queue with the delay calculated from the delivery policy and `Retry-After`. Recovery can dispatch a replacement after the due time and a 60-second window if the queued job was lost. Synchronous sends record the next attempt for the recovery command.

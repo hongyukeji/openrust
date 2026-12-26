@@ -324,6 +324,11 @@ fn exercise(driver: &'static str) {
         ("concurrency", "FIXTURE_SEND_CONCURRENCY", Site::concurrency),
         ("limits", "FIXTURE_SEND_LIMITS", Site::limits),
         ("endpoints", "FIXTURE_SEND_ENDPOINTS", Site::endpoints),
+        (
+            "paused_recovery",
+            "FIXTURE_SEND_ENDPOINTS",
+            Site::paused_recovery,
+        ),
         ("replay", "FIXTURE_SEND_REPLAY", Site::replay),
         ("schedule", "FIXTURE_SEND_SCHEDULE", Site::schedule),
     ];

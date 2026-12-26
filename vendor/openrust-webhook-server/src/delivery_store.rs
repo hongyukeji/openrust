@@ -427,7 +427,17 @@ impl DeliveryStore {
     }
 
     pub(crate) async fn wake_ids(&self, limit: u32) -> Result<Vec<String>> {
-        self.bounded_ids(self.wake_candidates(), limit).await
+        let clock = self.clock();
+        // 再次唤醒从冷却结束时开始等待，让尚未扫描的投递轮到处理。
+        let candidates = self.wake_candidates().order_by_raw(
+            &format!(
+                "case when deadline <= {clock} then deadline \
+                 when attempts < maximum_tries and next_wake_at > available_at then next_wake_at \
+                 else available_at end asc"
+            ),
+            vec![],
+        );
+        self.bounded_ids(candidates, limit).await
     }
 
     pub(crate) async fn wake_backlog(&self, limit: u32) -> Result<crate::RecoveryBacklog> {

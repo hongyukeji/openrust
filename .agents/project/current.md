@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 WH-05 出站恢复按当前可领取时间选择有界批次。三库通过暂停项冷却后让另一条投递入队、独立 Worker 发送、到期收尾及暂停解除后继续投递。[恢复排序回归](audits/webhooks/outbound-backlog.md#paused-endpoint-recovery-order)
+
 2026-12-27 LR-01 搜索启动检查已拒绝非对象配置，避免错误格式静默采用默认驱动。应用启动、HTTP 搜索和队列回归通过。 [搜索配置对象回归](audits/00-02/lr-01-macos-skeleton.md#search-configuration-object)
 
 2026-12-27 Telescope 记录普通和多态集合关联批次的应用调用行。三库核对首次加载的 SQL 数量、文件与行号，以及复用已加载结果。 [集合批次来源回归](audits/telescope/README.md#collection-relationship-batch-callers)

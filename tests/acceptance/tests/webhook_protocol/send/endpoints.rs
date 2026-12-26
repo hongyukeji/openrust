@@ -6,6 +6,56 @@ impl Site {
     pub(super) fn override_cli(&self, flag: &str, args: &[&str], ok: bool) -> String {
         self.app.run(self.app.cmd().env(flag, "1"), args, ok)
     }
+    pub(super) fn paused_recovery(&self) {
+        let recover = || parsed(&self.cli(&[RECOVER, "--scope", SCOPE, "--limit=1"]));
+        self.admin(&["create", "paused"]);
+        let waiting = self.submit("endpoint-paused-recovery", "endpoint-paused", BODY, 202);
+        let expiring = self.submit("endpoint-paused-retirement", "endpoint-paused", BODY, 202);
+        let ready = self.normal("endpoint-unrelated-recovery");
+        let available = self.available(&ready) - 10;
+        let future = available + 3600;
+        self.update(&ready, &format!("available_at={available}"));
+        self.update(&waiting, &format!("available_at={}", available - 1));
+        self.update(&expiring, &format!("available_at={future}"));
+        self.admin(&["pause", "paused"]);
+
+        assert_eq!(
+            recover(),
+            json!({"candidates":1,"queued":0,"retired":0,"skipped":1,"failed":0})
+        );
+        // 将下次唤醒移到新的可用项之后、当前时钟之前，模拟下一轮调度。
+        self.update(&waiting, &format!("next_wake_at={}", available + 1));
+        assert_eq!(
+            parsed(&self.cli(&[
+                RECOVER,
+                "--scope",
+                SCOPE,
+                "--limit=1",
+                "--pretend",
+                "--backlog"
+            ])),
+            json!({"candidates":1,"oldest_available_at":available-1,"has_more":true})
+        );
+        assert_eq!(
+            recover(),
+            json!({"candidates":1,"queued":1,"retired":0,"skipped":0,"failed":0})
+        );
+        self.work();
+        assert_eq!(self.state(&ready), "succeeded\t1");
+        self.captured("endpoint-unrelated-recovery", 1, &[]);
+        assert_eq!(self.state(&waiting), "pending\t0");
+        self.captured("endpoint-paused-recovery", 0, &[]);
+
+        self.update(&expiring, &format!("deadline=0,next_wake_at={future}"));
+        assert_eq!(recover()["retired"], 1);
+        assert_eq!(self.state(&expiring), "expired\t0");
+        self.captured("endpoint-paused-retirement", 0, &[]);
+        self.admin(&["resume", "paused"]);
+        assert_eq!(recover()["queued"], 1);
+        self.work();
+        assert_eq!(self.state(&waiting), "succeeded\t1");
+        self.captured("endpoint-paused-recovery", 1, &[]);
+    }
     pub(super) fn endpoints(&self) {
         self.admin(&["create", "paused"]);
         self.fail(&[ADMIN, "create", "paused"]);
