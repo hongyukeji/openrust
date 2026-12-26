@@ -32,6 +32,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/gate-callers", gate_callers)?;
     Route::get("/gate-outer-callers", gate_outer_callers)?;
     Route::get("/query-callers", query_callers)?;
+    Route::get("/compound-query-callers", compound_query_callers)?;
     Route::get(
         "/connection-diagnostic-callers",
         connection_diagnostic_callers,
@@ -260,6 +261,73 @@ async fn seed_relationship_source() -> openrust::database::Connection {
 struct DeclaredValueProbe {
     id: i64,
     owner_id: Option<i64>,
+}
+
+fn compound_query_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::database::{
+        DatabaseError, Value,
+        query::{ExistsOr, Record},
+    };
+
+    Box::pin(async {
+        let connection = seed_relationship_source().await;
+        let table = || connection.table("query_page_probe");
+        let by_id = |id: i64| table().r#where("id", "=", id);
+        let unexpected =
+            || async { Err::<u64, _>(DatabaseError::InvalidQuery("不应执行回调")) };
+        let exists = line!() + 1;
+        let pending = by_id(1).exists_or(unexpected);
+        assert_eq!(pending.await?, ExistsOr::Satisfied);
+        let absent = line!() + 1;
+        let pending = by_id(99).doesnt_exist_or(unexpected);
+        assert_eq!(pending.await?, ExistsOr::Satisfied);
+        let missing = line!() + 1;
+        let pending = by_id(99).exists_or(|| async {
+            let callback_query = table();
+            let callback = line!() + 1;
+            let count = callback_query.count();
+            Ok((count.await?, callback))
+        });
+        let ExistsOr::Callback((3, callback)) = pending.await? else {
+            panic!("查找无记录时应执行回调中的查询");
+        };
+        let present = line!() + 1;
+        let pending = by_id(1).doesnt_exist_or(|| async { Ok(31) });
+        assert_eq!(pending.await?, ExistsOr::Callback(31));
+        let id = |value: i64| Record::from([("id".into(), Value::from(value))]);
+        let owner = |value: i64| Record::from([("owner_id".into(), Value::from(value))]);
+        let update = line!() + 1;
+        let pending = table().update_or_insert_with(id(2), |exists| {
+            assert!(exists);
+            owner(7)
+        });
+        assert!(pending.await?);
+        let insert = line!() + 1;
+        let pending = table().update_or_insert_untyped(id(4), owner(8));
+        assert!(pending.await?);
+        let query = table()
+            .where_in("id", vec![2_i64.into(), 4_i64.into()])
+            .order_by_column("id", "asc");
+        let verify = line!() + 1;
+        let pending = query.get_rows();
+        let rows = pending.await?;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].try_get::<i64>("owner_id")?, 7);
+        assert_eq!(rows[1].try_get::<i64>("owner_id")?, 8);
+        Response::json(
+            http::StatusCode::OK,
+            [
+                (exists, 1),
+                (absent, 1),
+                (missing, 1),
+                (callback, 1),
+                (present, 1),
+                (update, 2),
+                (insert, 2),
+                (verify, 1),
+            ],
+        )
+    })
 }
 
 fn model_value_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -1681,6 +1749,16 @@ async fn query_watcher_attributes_pagination_queries_to_the_public_entry() {
 #[tokio::test]
 async fn query_watcher_attributes_model_value_reads_to_the_public_entry() {
     assert_query_source_lines("/api/model-value-callers", "query_page_probe", &["select "]).await;
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_compound_query_branches_to_the_public_entry() {
+    assert_query_source_lines(
+        "/api/compound-query-callers",
+        "query_page_probe",
+        &["select ", "update ", "insert "],
+    )
+    .await;
 }
 
 #[tokio::test]

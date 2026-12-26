@@ -492,6 +492,7 @@ impl Builder<'_> {
         })
     }
 
+    query_callers! {
     pub async fn update_or_insert_untyped(
         self,
         attributes: Record,
@@ -519,6 +520,7 @@ impl Builder<'_> {
             return Ok(true);
         }
         self.limit(1).update(values).await.map(|count| count > 0)
+    }
     }
 
     pub(in crate::database) fn write_table_reference(&self) -> DatabaseResult<&str> {

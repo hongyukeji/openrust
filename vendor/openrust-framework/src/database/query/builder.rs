@@ -2617,32 +2617,38 @@ impl<'connection> Builder<'connection> {
         })
     }
 
-    pub async fn exists_or<T, Fut>(
+    #[track_caller]
+    pub fn exists_or<T, Fut>(
         self,
         callback: impl FnOnce() -> Fut,
-    ) -> DatabaseResult<super::ExistsOr<T>>
+    ) -> impl Future<Output = DatabaseResult<super::ExistsOr<T>>>
     where
         Fut: Future<Output = DatabaseResult<T>>,
     {
-        if self.exists().await? {
-            Ok(super::ExistsOr::Satisfied)
-        } else {
-            callback().await.map(super::ExistsOr::Callback)
-        }
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            if self.exists().await? {
+                Ok(super::ExistsOr::Satisfied)
+            } else {
+                callback().await.map(super::ExistsOr::Callback)
+            }
+        })
     }
 
-    pub async fn doesnt_exist_or<T, Fut>(
+    #[track_caller]
+    pub fn doesnt_exist_or<T, Fut>(
         self,
         callback: impl FnOnce() -> Fut,
-    ) -> DatabaseResult<super::ExistsOr<T>>
+    ) -> impl Future<Output = DatabaseResult<super::ExistsOr<T>>>
     where
         Fut: Future<Output = DatabaseResult<T>>,
     {
-        if self.doesnt_exist().await? {
-            Ok(super::ExistsOr::Satisfied)
-        } else {
-            callback().await.map(super::ExistsOr::Callback)
-        }
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            if self.doesnt_exist().await? {
+                Ok(super::ExistsOr::Satisfied)
+            } else {
+                callback().await.map(super::ExistsOr::Callback)
+            }
+        })
     }
 
     /// 注册在取列完成后处理非空标量列表的回调。

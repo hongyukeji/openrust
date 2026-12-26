@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 复合查询分支的调用位置 {#compound-query-callers}
+
+2026-12-27 从 `06533f08b` 接续。固定 Laravel PHP 的 `existsOr`、`doesntExistOr` 仅在存在性条件不成立时执行回调。`updateOrInsert` 先查询记录存在性，再调用赋值回调并选择写入路径。OpenRust 旧版实际 HTTP 应用返回预期结果，但部分查询记录的应用文件为空。现由这两组公开入口保存调用位置，回调内部查询继续优先使用自身的应用来源。 [固定 Laravel 查询条件](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L4039-L4058) · [固定 Laravel 更新或插入](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L4414-L4445)
+
+Windows x64、Rust 1.99.0 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证十条 SQL 及八行应用调用位置。实际 HTTP 核对两种存在性条件的满足及回调路径、回调自身查询行、更新与插入分支及最终数据。SQLite 的 Watchers 套件 32 项通过，框架 `query_parity` 的存在性回调及 `database_query_writes` 的高级写入定向用例通过。框架和 Telescope 库及所涉测试目标通过严格 Clippy、修改文件格式和三语正文检查。日志前缀为 `target/tmp/artisan-db-sqlsrv/telescope-compound-query-`。
+
 ## 集合关联浏览与预加载的调用位置 {#collection-navigation-callers}
 
 2026-12-27 从 `ac9ad11c1` 接续。固定 Laravel PHP 的集合 `fresh` 重新读取当前模型并加载指定关系。OpenRust 另提供借用式的普通与多态关联浏览，以及构建器的显式预加载。旧版 SQLite 通过 HTTP 返回正确的模型及关联，但 Telescope 仓储的应用文件为空。各公开入口现将创建 Future 的应用位置传给已有查询作用域。 [固定 Laravel 集合重读](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Collection.php#L420-L438)

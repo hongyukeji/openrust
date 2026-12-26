@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 记录复合查询条件、原有回调及更新或插入分支的应用调用位置。三库通过实际 HTTP 和诊断仓储核对十条 SQL 与最终写入数据。 [复合查询回归](audits/telescope/README.md#compound-query-callers)
+
 2026-12-27 Telescope 已能记录集合关联浏览、重读与显式预加载的应用调用位置。三库从 HTTP 和诊断仓储核对八条 SQL，以及已加载复用、越界和未知别名。 [集合关联回归](audits/telescope/README.md#collection-navigation-callers)
 
 2026-12-27 Eloquent 单值读取在创建 Future 时登记 SQL 调用位置。三库 HTTP 及诊断仓储核对六条查询，覆盖空列和两种记录数错误。 [单值读取回归](audits/telescope/README.md#model-value-callers)
