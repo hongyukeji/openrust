@@ -420,7 +420,7 @@ async fn custom_model_upsert_rows_default_timestamps_and_keep_explicit_values() 
 }
 
 #[tokio::test]
-async fn typed_model_aggregates_preserve_grouped_rows_and_distinct_models() {
+async fn typed_model_aggregates_use_scopes_and_count_grouped_rows() {
     let db = connect();
     db.unprepared(
         "create table parity_scope_items (id integer primary key, tenant integer not null, visible integer not null, deleted_at varchar(40));
@@ -431,25 +431,47 @@ async fn typed_model_aggregates_preserve_grouped_rows_and_distinct_models() {
     .await
     .unwrap();
     let models = || Item::query_on(&db).without_global_scope("tenant");
+    let scoped = models();
+    assert_eq!(scoped.min::<i64>("id").await.unwrap(), Some(1));
+    assert_eq!(scoped.max::<i64>("id").await.unwrap(), Some(3));
+    assert_eq!(scoped.sum::<i64>("id").await.unwrap(), Some(6));
+    assert_eq!(scoped.avg("id").await.unwrap(), Some(2.0));
+
     let grouped = || models().group_by(["tenant"]);
     let scopes = grouped();
-    assert_eq!(scopes.min::<i64>("tenant").await.unwrap(), Some(1));
-    assert_eq!(scopes.max::<i64>("tenant").await.unwrap(), Some(2));
-    assert_eq!(scopes.sum::<i64>("tenant").await.unwrap(), Some(3));
-    assert_eq!(scopes.avg("tenant").await.unwrap(), Some(1.5));
+    assert!(scopes.min::<i64>("tenant").await.is_err());
+    assert!(scopes.max::<i64>("tenant").await.is_err());
+    assert!(scopes.sum::<i64>("tenant").await.is_err());
+    assert!(scopes.avg("tenant").await.is_err());
     assert_eq!(scopes.count_rows().await.unwrap(), 2);
 
-    let projected = grouped().select([query::col("id").max().alias("last_id")]);
-    assert_eq!(projected.sum::<i64>("last_id").await.unwrap(), Some(5));
+    let results = grouped()
+        .select([
+            query::col("tenant"),
+            query::col("id").max().alias("last_id"),
+        ])
+        .order_by_column("tenant", "asc")
+        .to_base()
+        .unwrap()
+        .get_rows()
+        .await
+        .unwrap();
+    let pairs: Vec<_> = results
+        .iter()
+        .map(|row| {
+            (
+                row.try_get::<i64>("tenant").unwrap(),
+                row.try_get::<i64>("last_id").unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(pairs, [(1, 2), (2, 3)]);
     let having = grouped().having_raw("count(*) > ?", vec![1.into()]);
-    assert_eq!(having.sum::<i64>("tenant").await.unwrap(), Some(1));
-    assert_eq!(
-        grouped().distinct().sum::<i64>("tenant").await.unwrap(),
-        Some(3)
-    );
+    assert_eq!(having.count_rows().await.unwrap(), 1);
+    assert_eq!(grouped().distinct().count_rows().await.unwrap(), 2);
     let paged = grouped().order_by_column("tenant", "desc").limit(1);
-    assert_eq!(paged.sum::<i64>("tenant").await.unwrap(), Some(2));
-    let mut empty = grouped();
+    assert_eq!(paged.count_rows().await.unwrap(), 1);
+    let mut empty = models();
     empty.r#where("tenant", "=", -1);
     assert_eq!(empty.sum::<i64>("tenant").await.unwrap(), None);
     assert_eq!(empty.count_rows().await.unwrap(), 0);

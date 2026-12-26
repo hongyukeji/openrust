@@ -12,11 +12,11 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 和独立容器，SQLite
 
 Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和两套隔离容器运行 `database_query` 的 `union_count_and_aggregates_resolve_later_branch_columns_and_duplicate_names`。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 均覆盖带前缀的联结重名、后续分支的限定列、排序分页、原始投影和事务内未提交记录，回滚后普通连接恢复原计数。`database_query` 与 `eloquent_scopes` 默认套件报告 52、6 项通过。相关目标严格 Clippy、879 个 Cargo 目标格式和三语正文检查通过。
 
-## 分组结果的类型化聚合 {#typed-grouped-aggregates}
+## 类型化聚合与分组计数的公开契约 {#typed-grouped-aggregates}
 
-2026-12-26 从 `8e79a7a95` 接续。固定 Laravel Rust 先生成带分组、`having` 和分页的结果集，再执行外层聚合。本仓此前在所有有分组的查询上直接返回 `InvalidQuery`，由 SQLite Eloquent 消费者复现。现在底层与 Eloquent 的 `min`、`max`、`sum` 和 `avg` 聚合分组后的行。无显式投影时选择要聚合的分组值，有显式投影时保留用户声明的聚合别名。[固定 Laravel Rust 聚合执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1118-L1168)
+2026-12-26 从 `a9216856f` 复核。`64321f493` 把固定 Laravel Rust 的内部聚合流程误当成公开标量入口。固定版 `count()` 统计分组结果，其 `aggregate_value` 拒绝 `min`、`max`、`sum` 和 `avg` 对含显式分组的查询执行。已恢复底层与 Eloquent 标量入口的验证，逐组结果由显式聚合投影读取。[固定 Laravel Rust 公开计数](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L355-L375) · [固定 Laravel Rust 标量入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L426-L441)
 
-Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 和独立 SQLite、MySQL 8.4.13、PostgreSQL 18.7 运行 `typed_model_aggregates_preserve_grouped_rows_and_distinct_models`。实测全局作用域与软删除、空集、聚合别名、`having`、按组排序分页及带重名投影的模型联结去重。`database_query_template` 与 `eloquent_scopes` 默认套件报告 21、6 项通过，包含实际 SQLite 查询模板消费者。相关目标严格 Clippy、879 个 Cargo 目标格式及三语正文检查通过。
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 和独立容器执行 `eloquent_scopes` 的 `typed_model_aggregates_use_scopes_and_count_grouped_rows`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证四种标量的分组拒绝、逐组聚合投影、模型作用域、空集及联结去重。`database_query_template` 默认测试覆盖事务内分组拒绝与分组计数。相关测试目标严格 Clippy、全仓格式及三语正文检查通过。
 
 ## 类型化冲突更新的 JSON 路径与借用写入 {#ordered-upsert-json-writes}
 

@@ -1847,7 +1847,11 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
                 assert_eq!(empty.sum::<i64>("id").await?, None);
                 assert_eq!(empty.avg("id").await?, None);
                 let grouped = tx.table("template_records").group_by(["id"]);
-                assert_eq!(grouped.max::<i64>("id").await?, Some(12));
+                assert!(matches!(
+                    grouped.max::<i64>("id").await.unwrap_err().original(),
+                    DatabaseError::InvalidQuery("分组查询请选择聚合表达式并读取各组")
+                ));
+                assert_eq!(grouped.count().await?, 2);
                 let edits = tx
                     .table("template_records")
                     .filter(database::col("id").gt(10_i64));

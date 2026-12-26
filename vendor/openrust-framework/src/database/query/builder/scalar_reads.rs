@@ -65,6 +65,11 @@ impl<'connection> Builder<'connection> {
     ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
         let prepared = self.typed_snapshot().and_then(|(mut query, tx)| {
             query.prepare_execution()?;
+            if !query.groups.is_empty() {
+                return Err(DatabaseError::InvalidQuery(
+                    "分组查询请选择聚合表达式并读取各组",
+                ));
+            }
             Ok((query, tx.map(super::Transaction::query_view)))
         });
         Box::pin(crate::database::events::with_query_caller(
@@ -84,7 +89,6 @@ impl<'connection> Builder<'connection> {
         function: &'static str,
         mut column: Column,
     ) -> DatabaseResult<Query<'static>> {
-        let grouped = !query.groups.is_empty();
         let locked = query.has_aggregate_lock()?;
         query.use_write |= query.lock.is_some();
         let paged = query.limit.is_some()
@@ -97,18 +101,14 @@ impl<'connection> Builder<'connection> {
         }
         query.resolve_aggregate_union(Some(&mut column), tx).await?;
         let distinct = !matches!(query.distinct, Distinct::None);
-        let derived =
-            paged || distinct || grouped || !query.havings.is_empty() || !query.unions.is_empty();
+        let derived = paged || distinct || !query.havings.is_empty() || !query.unions.is_empty();
         if locked && !derived {
             query.columns.clear();
             query.clear_binding_changes(0);
         }
         if derived || locked {
-            // 先保留分组、去重和分页得到的行集，再在外层聚合。
-            if query.columns.is_empty() && (!distinct || grouped) && query.unions.is_empty() {
-                if grouped && matches!(query.distinct, Distinct::All) {
-                    query.distinct = Distinct::None;
-                }
+            // 先保留内层查询的行集，再在外层聚合。
+            if query.columns.is_empty() && !distinct && query.unions.is_empty() {
                 query = query.select([column.alias("aggregate_value")]);
                 column = Column::from("aggregate_value");
             } else {

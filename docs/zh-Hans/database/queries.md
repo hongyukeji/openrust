@@ -59,7 +59,7 @@ let ids = Db::table("query_scope_items")?
 
 `count()` 返回无符号整数。`min::<T>`、`max::<T>` 和 `sum::<T>` 将结果解码为 `Option<T>`，`avg` 返回 `Option<f64>`。这四个方法借用构建器，没有非空输入时返回 `None`。需要原有 `Value` 结果时，改用 `min_untyped`、`max_untyped`、`sum_untyped` 或 `avg_untyped`。只有 `sum_untyped` 会将空集的和转换为零。
 
-对于分组查询，这些方法对分组、`having` 和分页后的结果行执行聚合。要计算各分类最高库存之和，可按 `category_id` 分组，选择 `col("stock").max().alias("top_stock")`，再调用 `sum::<i64>("top_stock")`。要逐组读取结果，使用 `get`。
+在未分组的查询中使用 `min`、`max`、`sum` 和 `avg`。对于分组查询，`count()` 统计经过 `having` 和分页后保留的分组。要读取各分类的最高库存，可按 `category_id` 分组，选择 `col("stock").max().alias("top_stock")`，再用 `get` 读取各组结果。
 
 Eloquent 聚合遵循全局作用域。即使只选择一个字段，`distinct()` 也会保留模型列，因此字段值相同的两个不同模型仍按两行计算。统计非空评分用 `count_column("rating")`。
 

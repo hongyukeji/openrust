@@ -4,7 +4,7 @@
 
 2026-12-26 LR-03 联合查询的分页 `count()` 已复用聚合列解析。SQLite、MySQL 和 PostgreSQL 验证联结重名、后续分支列、分页及事务回滚。 [联合查询分页计数](audits/02-04/README.md#union-count-projection)
 
-2026-12-26 LR-03 类型化聚合已复用分组后的行集。SQLite、MySQL 和 PostgreSQL 验证作用域、`having`、聚合别名、分页、空集和联结去重。 [分组聚合回归](audits/02-04/README.md#typed-grouped-aggregates)
+2026-12-26 LR-03 更正分组聚合的公开契约。`count()` 保留分组、`having` 和分页，`min`、`max`、`sum` 与 `avg` 拒绝显式分组，逐组读取使用聚合投影。 [分组聚合回归](audits/02-04/README.md#typed-grouped-aggregates)
 
 2026-12-26 LR-03 类型化 `upsert` 已修复冲突更新的 JSON 路径编译。SQLite、MySQL 及 PostgreSQL 验证父子路径顺序、借用列运算和回滚后拒绝延迟删除。 [JSON 与借用写入回归](audits/02-04/README.md#ordered-upsert-json-writes)
 
