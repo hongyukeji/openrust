@@ -337,6 +337,8 @@ CommonMark 和表格一直可用。在 `config/mail.rs` 的 `mail.markdown.exten
 
 在應用程式路由中呼叫 `to_response()`，即可用相應的媒體類型顯示 HTML 或純文字內文。
 
+預覽 HTML 時，`to_response()` 和 `mailable.render().await?` 會讀取 `<img src="cid:…">` 引用的延遲內嵌附件，並將圖片位址替換為資料 URL。引用的附件無法讀取時會傳回呈現錯誤。一般附件和未被引用的延遲來源不會讀取。
+
 ```rust
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},

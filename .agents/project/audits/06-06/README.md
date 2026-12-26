@@ -1,5 +1,13 @@
 # 06-06 邮件与通知
 
+## LR-04 异步预览的内嵌附件 {#deferred-inline-preview}
+
+2026-12-26 从 `35c69b17f` 接续。原异步 `Mailable::to_response` 和 `Mail::render` 只处理旧 `inline_attachments`，由 `Message::embed` 声明的延迟来源在 HTTP 正文中仍是 `cid:`。固定 Laravel Rust 的同步 `Email` HTTP 转换直接返回正文，异步浏览器预览的图片转换由 Laravel PHP 的固定实现补充。异步预览和正文断言共用附件解析，只读取真实图片 `src` 引用的延迟内嵌资源，沿用投递来源校验、重复 ID 检查和 25 MiB 限制。[固定 Laravel Rust Email 响应](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L324-L333) · [固定 Laravel 浏览器预览](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Mail/Mailer.php#L231-L269)
+
+在旧实现上经真实 HTTP 复现本地和 URL 图片均保留原 `cid:`。回归覆盖相对路径、经现有夹具转接的单次回环下载、HTML 注释和 `data-src` 排除、纯文本、未引用文件、缺文件和重复 ID。
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test mail_notifications`，37 项通过，3 项为独立夹具或要求专用 SMTP 的测试。仅实现 `build` 的邮件通过异步渲染、正文断言和同步渲染验证各自的输出。既有无图片引用断言继续确认不会读取附件声明。框架库和测试目标的严格 Clippy、全仓 878 个 Cargo 目标格式和三语正文检查通过。
+
 ## LR-04 Resend 附件 Content-ID {#resend-content-id}
 
 2026-12-26 从 `cfc6405ef` 接续。固定 Laravel Rust 在输出 MIME 时按是否有 HTML 分组，`Email::attachments()` 和 Resend 仍保留声明的 Content-ID。OpenRust 的文件路径和内存来源在没有本地 HTML 时会过早丢失该字段，供应商托管模板因此无法引用本地图片。现在邮件对象保留 Content-ID，纯文本 MIME 继续按声明顺序输出普通附件。[固定 Email 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs) · [固定 Resend 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/resend.rs)

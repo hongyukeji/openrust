@@ -3473,6 +3473,146 @@ async fn mailable_preview_renders_body_over_http_without_resolving_delivery() {
     server.abort();
 }
 
+#[tokio::test]
+async fn mailable_preview_resolves_only_referenced_typed_images() {
+    use openrust::mail::{Attachment as TypedAttachment, Message};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const LOCAL_CID: &str = "<img src='cid:local'>";
+    const LOCAL_DATA: &str = "<img src='data:image/png;base64,AAEC'>";
+
+    struct BuiltPreview;
+
+    impl Mailable for BuiltPreview {
+        fn build(&self) -> openrust::Result<Message> {
+            Ok(Message::new()
+                .html(LOCAL_CID)
+                .embed("local", TypedAttachment::from_path("preview.png")))
+        }
+    }
+
+    fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        let path = request.path();
+        let remote = Config::string("fixture.attachment_url").unwrap();
+        let message = match path {
+            "/typed-preview" => Message::new()
+                .html(concat!(
+                    "<img src='cid:local'><img src='cid:remote'>",
+                    "<img data-src='cid:unused' src='cid:undeclared'>",
+                    "<!-- <img src='cid:unused'> -->",
+                ))
+                .attach(TypedAttachment::from_path("missing-regular.txt"))
+                .embed("local", TypedAttachment::from_path("preview.png"))
+                .embed("remote", TypedAttachment::from_url(remote))
+                .embed("unused", TypedAttachment::from_path("missing-image.png")),
+            "/typed-preview-duplicate" => Message::new()
+                .html("<img src=\"cid:duplicate\">")
+                .embed("duplicate", TypedAttachment::from_path("preview.png"))
+                .embed("duplicate", TypedAttachment::from_path("preview.png")),
+            "/typed-preview-missing" => Message::new()
+                .html("<img src=\"cid:missing\">")
+                .embed("missing", TypedAttachment::from_path("missing-image.png")),
+            _ => Message::new()
+                .text("cid:missing")
+                .embed("missing", TypedAttachment::from_path("missing-image.png")),
+        };
+        Box::pin(async move { message.to_response().await })
+    }
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let downloads = Arc::new(AtomicUsize::new(0));
+    let images = axum::Router::new().route(
+        "/reports/preview.png",
+        axum::routing::get({
+            let downloads = downloads.clone();
+            move || async move {
+                downloads.fetch_add(1, Ordering::Relaxed);
+                ([(http::header::CONTENT_TYPE, "image/png")], [3, 4, 5])
+            }
+        }),
+    );
+    let image_server = tokio::spawn(async move { axum::serve(listener, images).await });
+    let root = fixture(None, None, None);
+    let config_path = root.0.join("config.json");
+    let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    config["fixture"]["attachment_port"] = json!(address.port());
+    config["fixture"]["attachment_url"] = json!(format!("https://{address}/reports/preview.png"));
+    config["mail"]["default"] = json!("invalid");
+    std::fs::write(config_path, config.to_string()).unwrap();
+    std::fs::write(root.0.join("preview.png"), [0, 1, 2]).unwrap();
+
+    let mut kernel = Kernel::new(
+        app_builder(&root.0)
+            .with_route_files(Routing::default().web(|| {
+                for route in [
+                    "/typed-preview",
+                    "/typed-preview-duplicate",
+                    "/typed-preview-missing",
+                    "/typed-preview-text",
+                ] {
+                    Route::get(route, preview)?;
+                }
+                Ok(())
+            }))
+            .create(),
+    );
+    kernel.bootstrap().await.unwrap();
+    kernel
+        .get_application()
+        .call(
+            Callback::new(&[], |_| async {
+                assert_eq!(BuiltPreview.render().await.unwrap(), LOCAL_DATA);
+                BuiltPreview.assert_see_in_html(LOCAL_DATA, false).await;
+                assert_eq!(
+                    openrust::mail::render(BuiltPreview).unwrap().html(),
+                    Some(LOCAL_CID)
+                );
+                Ok(())
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let (url, server) = serve_fixture_http(kernel, "typed-preview").await;
+    let response = reqwest::get(&url)
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        response.headers()[http::header::CONTENT_TYPE],
+        "text/html; charset=utf-8"
+    );
+    let html = response.text().await.unwrap();
+    for fragment in [
+        LOCAL_DATA,
+        "<img src='data:image/png;base64,AwQF'>",
+        "<img data-src='cid:unused' src='cid:undeclared'>",
+        "<!-- <img src='cid:unused'> -->",
+    ] {
+        assert!(html.contains(fragment), "{fragment}: {html}");
+    }
+    assert_eq!(downloads.load(Ordering::Relaxed), 1);
+
+    let text = reqwest::get(format!("{url}-text"))
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        text.headers()[http::header::CONTENT_TYPE],
+        "text/plain; charset=utf-8"
+    );
+    assert_eq!(text.text().await.unwrap(), "cid:missing");
+    for suffix in ["-duplicate", "-missing"] {
+        let response = reqwest::get(format!("{url}{suffix}")).await.unwrap();
+        assert_eq!(response.status(), 500, "{suffix}");
+    }
+    server.abort();
+    image_server.abort();
+}
+
 struct ExplicitSenderReceipt;
 
 impl Mailable for ExplicitSenderReceipt {

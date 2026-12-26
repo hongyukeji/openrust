@@ -337,6 +337,8 @@ Call `mailable.render().await?` to get the rendered body without sending or queu
 
 Use `to_response()` in an application route to preview the mailable. It returns HTML or plain text with the corresponding media type.
 
+For HTML previews, `to_response()` and `mailable.render().await?` load deferred inline attachments referenced by an `<img src="cid:…">` and replace those sources with data URLs. An unreadable referenced attachment produces a rendering error. Ordinary attachments and unreferenced deferred sources are left unread.
+
 ```rust
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},

@@ -96,22 +96,15 @@ impl Message {
         })
     }
 
-    // 分段邮件预览只读取正文和 HTML 引用的内嵌资源。仅实现 build 的邮件由其构造器提供正文。
-    pub(super) fn for_rendering(mail: &dyn Mailable) -> MailResult<Self> {
+    // 分段邮件直接提供正文。仅实现 build 的邮件同时提供构建出的附件声明。
+    pub(super) fn for_rendering(mail: &dyn Mailable) -> MailResult<(Content, Option<Self>)> {
         let content = mail.content()?;
         let html = content.html.is_some() || content.view.is_some() || content.markdown.is_some();
         if !html && content.text.is_none() && content.text_view.is_none() {
-            return mail.build().map_err(super::composition);
+            let built = mail.build().map_err(super::composition)?;
+            return Ok((built.content()?, Some(built)));
         }
-        Ok(Self {
-            content: Some(Box::new(content)),
-            inline: if html {
-                mail.inline_attachments()?
-            } else {
-                Vec::new()
-            },
-            ..Self::default()
-        })
+        Ok((content, None))
     }
 
     pub fn new() -> Self {

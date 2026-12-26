@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    future::Future,
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
@@ -86,9 +87,10 @@ impl MailManager {
     }
 
     pub(super) async fn preview(&self, mailable: &dyn Mailable) -> MailResult<Preview> {
-        self.render_mailable(mailable, |views, markdown| {
-            let message = super::Message::for_rendering(mailable)?;
-            Preview::render(message.content()?, views, markdown, &message)
+        self.render_mailable(mailable, |views, markdown| async move {
+            let (content, built) = super::Message::for_rendering(mailable)?;
+            let attachments = built.as_ref().map_or(mailable, |built| built);
+            Preview::render(content, &views, &markdown, attachments).await
         })
         .await
     }
@@ -97,13 +99,14 @@ impl MailManager {
         &self,
         mailable: &dyn Mailable,
     ) -> MailResult<(String, String)> {
-        self.render_mailable(mailable, |views, markdown| {
-            let mailable = super::Message::for_rendering(mailable)?;
-            let (html, text) = render_bodies(mailable.content()?, views, markdown)?;
+        self.render_mailable(mailable, |views, markdown| async move {
+            let (content, built) = super::Message::for_rendering(mailable)?;
+            let (html, text) = render_bodies(content, &views, &markdown)?;
             let text = text.unwrap_or_default();
             let html = match html {
                 Some(html) => {
-                    super::inline_attachment::preview(html, &mailable.inline_attachments()?)?
+                    let attachments = built.as_ref().map_or(mailable, |built| built);
+                    super::inline_attachment::preview(html, attachments).await?
                 }
                 None => text.clone(),
             };
@@ -112,11 +115,14 @@ impl MailManager {
         .await
     }
 
-    async fn render_mailable<T>(
+    async fn render_mailable<T, F>(
         &self,
         mailable: &dyn Mailable,
-        render: impl FnOnce(&view::Factory, &Markdown) -> MailResult<T> + Send,
-    ) -> MailResult<T> {
+        render: impl FnOnce(Arc<view::Factory>, Markdown) -> F + Send,
+    ) -> MailResult<T>
+    where
+        F: Future<Output = MailResult<T>> + Send,
+    {
         let container = self
             .owner
             .upgrade()
@@ -126,12 +132,12 @@ impl MailManager {
             .map_err(super::composition)?;
         let markdown = Markdown::from_config(self.config.as_ref(), &self.base)?;
         trace_notification(super::render_span(), async {
-            let render = || render(&views, &markdown);
+            let render = render(views, markdown);
             match mailable.locale() {
-                Some(locale) => Lang::with_locale(locale, async { render() })
+                Some(locale) => Lang::with_locale(locale, render)
                     .await
                     .map_err(super::composition)?,
-                None => render(),
+                None => render.await,
             }
         })
         .await

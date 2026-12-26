@@ -594,14 +594,15 @@ pub(super) enum Preview {
 }
 
 impl Preview {
-    pub(super) fn render(
+    pub(super) async fn render(
         mut content: Content,
         views: &Factory,
         markdown: &Markdown,
         mailable: &dyn super::Mailable,
     ) -> MailResult<Self> {
         if let Some(html) = render_html(&mut content, views, markdown)? {
-            return inline_attachment::preview(html, &mailable.inline_attachments()?)
+            return inline_attachment::preview(html, mailable)
+                .await
                 .map(Self::Html);
         }
         render(
