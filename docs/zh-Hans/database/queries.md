@@ -984,7 +984,7 @@ pub async fn enable_notifications(connection: &Connection, id: i64) -> DatabaseR
 
 ## 删除语句
 
-设置条件后调用 `delete()` 返回影响行数。未设置条件时，删除作用于整张表。`truncate()` 清空表并重置自增主键。MySQL 的该语句会隐式提交，请在事务外运行。
+设置条件后调用 `delete()` 返回影响行数。未设置条件时，删除作用于整张表。`truncate()` 清空表并重置自增主键。SQLite 在同一事务中先删除数据并运行删除触发器，再重置序列。MySQL 的该语句会隐式提交，请在事务外运行。
 
 查询使用筛选、联结、分组、`having`、排序、条数限制、偏移量或联合时，`truncate()` 会返回错误。删除匹配行请使用 `delete()`。
 

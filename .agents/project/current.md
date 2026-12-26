@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 已修复 SQLite `truncate()` 过早重置序列导致删除触发器失败。实际 SQLite 覆盖同名临时表、主库、附加库及外层事务回滚。 [清空表回归](audits/02-04/README.md#sqlite-truncate-delete-triggers)
+
 2026-12-26 LR-03 的类型化 `update_or_insert` 已通过 SQLite 读写分离。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 同时覆盖空赋值、多行匹配、列默认值及事务回滚。 [条件插入回归](audits/02-04/README.md#update-or-insert-writer)
 
 2026-12-26 原生 HTTP `body_file` 默认按已打开文件的大小发送 `Content-Length`。回环服务复现旧实现的 411，修复后非空文件、空文件和 multipart 均通过实际 503 重试。 [文件上传回归](audits/06-04/README.md#native-file-content-length)

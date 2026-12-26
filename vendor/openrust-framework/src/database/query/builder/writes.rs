@@ -1220,6 +1220,9 @@ async fn truncate_sqlite(
     };
     let schema = query.grammar.quote(schema)?;
     let name = query.grammar.quote(&query.name)?;
+    transaction
+        .delete(&format!("delete from {schema}.{name}"), &[])
+        .await?;
     let exists = transaction
         .select_one(
             &format!("select 1 from {schema}.sqlite_schema where name = 'sqlite_sequence'"),
@@ -1235,9 +1238,6 @@ async fn truncate_sqlite(
             )
             .await?;
     }
-    transaction
-        .delete(&format!("delete from {schema}.{name}"), &[])
-        .await?;
     Ok(())
 }
 

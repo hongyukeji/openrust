@@ -984,7 +984,7 @@ pub async fn enable_notifications(connection: &Connection, id: i64) -> DatabaseR
 
 ## 刪除陳述式
 
-設定條件後呼叫 `delete()`，會傳回受影響的資料列數。未設定條件時，刪除會套用到整張資料表。`truncate()` 清空資料表並重設自動遞增主鍵。MySQL 的此陳述式會隱含提交，請在交易外執行。
+設定條件後呼叫 `delete()`，會傳回受影響的資料列數。未設定條件時，刪除會套用到整張資料表。`truncate()` 清空資料表並重設自動遞增主鍵。SQLite 在同一交易中先刪除資料並執行刪除觸發程序，再重設序列。MySQL 的此陳述式會隱含提交，請在交易外執行。
 
 查詢使用篩選、聯結、分組、`having`、排序、筆數限制、偏移量或聯集時，`truncate()` 會傳回錯誤。刪除符合條件的資料列請使用 `delete()`。
 

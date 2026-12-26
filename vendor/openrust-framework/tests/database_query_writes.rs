@@ -142,6 +142,74 @@ async fn truncate_rejects_queries_that_choose_rows_without_changing_data() {
 }
 
 #[tokio::test]
+async fn sqlite_truncate_resets_the_resolved_table_sequence_after_delete_triggers() {
+    let db = connection(json!({
+        "driver": "sqlite", "database": ":memory:", "prefix": "app_", "max_connections": 1,
+    }));
+    db.unprepared(
+        "attach database ':memory:' as archive;
+         create table app_truncate_events (id integer primary key autoincrement, label text);
+         create temp table app_truncate_events (id integer primary key autoincrement, label text);
+         create table archive.app_truncate_events (id integer primary key autoincrement, label text);
+         create temp table truncate_observations (seq integer not null);
+         create temp trigger observe_truncate after delete on temp.app_truncate_events begin
+             insert into truncate_observations values ((
+                 select seq from temp.sqlite_sequence where name = 'app_truncate_events'
+             ));
+         end;
+         insert into main.app_truncate_events values (71, 'main');
+         insert into temp.app_truncate_events values (41, 'temp');
+         insert into archive.app_truncate_events values (21, 'archive');",
+    )
+    .await
+    .unwrap();
+    let temporary = || db.table("truncate_events");
+    let main = || db.table("main.truncate_events");
+    let archive = || db.table("archive.truncate_events");
+    let observation = || db.scalar("select seq from temp.truncate_observations", &[]);
+
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .table("truncate_events")
+        .truncate()
+        .await
+        .unwrap();
+    assert_eq!(
+        transaction
+            .table("truncate_events")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    transaction.roll_back(None).await.unwrap();
+    assert_eq!(temporary().value_untyped("id").await.unwrap(), 41.into());
+    assert_eq!(observation().await.unwrap(), Value::Null);
+
+    temporary().truncate().await.unwrap();
+    assert_eq!(observation().await.unwrap(), 41.into());
+    assert_eq!(main().value_untyped("id").await.unwrap(), 71.into());
+    assert_eq!(archive().value_untyped("id").await.unwrap(), 21.into());
+    let data = || record([("label", "after truncate".into())]);
+    assert_eq!(
+        temporary().insert_get_id_untyped(data()).await.unwrap(),
+        1.into()
+    );
+    assert_eq!(
+        main().insert_get_id_untyped(data()).await.unwrap(),
+        72.into()
+    );
+
+    archive().truncate().await.unwrap();
+    assert_eq!(
+        archive().insert_get_id_untyped(data()).await.unwrap(),
+        1.into()
+    );
+    assert_eq!(temporary().value_untyped("id").await.unwrap(), 1.into());
+    assert_eq!(main().count_column("*").await.unwrap(), 2);
+}
+
+#[tokio::test]
 async fn conditional_insert_reads_the_writer_and_preserves_transaction_scope() {
     let root = tempfile::tempdir().unwrap();
     let writer = root.path().join("writer.sqlite");

@@ -984,7 +984,7 @@ pub async fn enable_notifications(connection: &Connection, id: i64) -> DatabaseR
 
 ## Delete Statements
 
-Apply conditions and call `delete()` to get the affected row count. Without a filter the deletion applies to the entire table. Use `truncate()` to clear a table and reset its generated IDs. Run it outside a MySQL transaction because MySQL implicitly commits this statement.
+Apply conditions and call `delete()` to get the affected row count. Without a filter the deletion applies to the entire table. Use `truncate()` to clear a table and reset its generated IDs. On SQLite, row deletion and its triggers run before the sequence reset, within the same transaction. Run `truncate()` outside a MySQL transaction because MySQL implicitly commits this statement.
 
 `truncate()` returns an error if the query uses filters, joins, groups, `having`, ordering, limits, offsets, or unions. Use `delete()` to remove matching rows.
 

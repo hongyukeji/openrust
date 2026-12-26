@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## SQLite 清空表与删除触发器 {#sqlite-truncate-delete-triggers}
+
+2026-12-26 从 `16765dc6d` 接续。固定 Laravel Rust 的 SQLite `truncate()` 先删除表内数据，再重置序列，两个操作共享事务。本仓旧顺序提前删掉 `sqlite_sequence` 记录，导致读取当前序列的删除触发器写入 NULL，清空操作失败。现已恢复先运行删除触发器、后重置序列的顺序。[固定 Laravel Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L1000-L1045)
+
+隔离 SQLite 通过数据库连接和事务公有入口复现并回归。带前缀的同名临时表、主库表和附加库表各有独立序列。无模式名的写入使用临时表，显式模式名访问特定附加表。触发器能读到删除前的序列，成功后目标表的首个新主键为 `1`，其它表的序列保持原值。外层回滚还原待删除行及触发器写入。
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test database_query_writes`，默认目标报告 26 项通过，依赖外部连接且未配置的用例会提前返回。独立临时 MySQL 8.4.13、PostgreSQL 18.7 和 SQLite 另跑 `truncate_rejects_queries_that_choose_rows_without_changing_data -- --exact` 通过。框架库和测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式及三语正文检查通过。
+
 ## 条件插入的写库与事务 {#update-or-insert-writer}
 
 2026-12-26 从 `0cf030678` 接续。固定 Laravel Rust 的 `update_or_insert(Values, Values)` 从写库查重，命中后按原条件更新所有匹配行，空赋值只查重。现行实现通过对应 `Builder` 消费者核对。SQLite 的读写连接使用独立文件，覆盖仅写库存在的行以及仅读库存在的行。真实 MySQL 8.4.13、PostgreSQL 18.7 和 SQLite 均通过多行匹配、空赋值、缺行插入与列默认值。事务内先插入再用含 NULL 的条件命中该行，随后回滚并确认外部写库保留原三行。[固定 Laravel Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L864-L910)
