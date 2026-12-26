@@ -9470,6 +9470,57 @@ async fn relationship_keys_and_query_counts_on_mysql() {
     }
 }
 
+#[tokio::test]
+async fn postgres_named_morph_absence_includes_null_and_unmatched_subjects() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    let db = connect(json!({"url":url,"max_connections":1,"prefix":"morph_absent_"}));
+    for sql in [
+        "create temporary table morph_absent_relation_authors (id bigint primary key)",
+        "create temporary table morph_absent_relation_posts (id bigint primary key, deleted_at timestamp)",
+        "create temporary table morph_absent_relation_comments (id bigint primary key, subject_type text, subject_id bigint, deleted_at timestamp)",
+        "insert into morph_absent_relation_posts values (1, null), (2, '2026-01-01')",
+        "insert into morph_absent_relation_comments values (1, 'post', 1, null), (2, null, null, null), (3, 'post', 999, null), (4, 'post', 2, null), (5, 'post', 1, '2026-01-01')",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+
+    let comments = || Comment::query_on(&db).order_by_column("id", "asc");
+    let absent = comments()
+        .where_doesnt_have_path("subject")
+        .unwrap()
+        .get_collection()
+        .await
+        .unwrap();
+    let filtered = comments()
+        .where_doesnt_have_relation_path_all("subject", "id", "=", 1)
+        .await
+        .unwrap()
+        .get_collection()
+        .await
+        .unwrap();
+    let expected = [Value::from(2_i64), 3_i64.into(), 4_i64.into()];
+    assert_eq!(absent.model_keys(), expected);
+    assert_eq!(filtered.model_keys(), expected);
+
+    db.statement(
+        "delete from morph_absent_relation_comments where subject_type is not null",
+        &[],
+    )
+    .await
+    .unwrap();
+    let without_type = comments()
+        .where_doesnt_have_path_all("subject")
+        .await
+        .unwrap()
+        .get_collection()
+        .await
+        .unwrap();
+    assert_eq!(without_type.model_keys(), [Value::from(2_i64)]);
+}
+
 struct RankedItem(ModelState);
 
 impl Model for RankedItem {

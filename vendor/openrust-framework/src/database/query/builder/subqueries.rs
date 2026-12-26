@@ -781,7 +781,7 @@ impl Builder<'_> {
             format!("({})", branches.join(" or "))
         };
         let predicate = if negated {
-            format!("not coalesce(({predicate}), 0)")
+            format!("case when ({predicate}) then 0 else 1 end = 1")
         } else {
             predicate
         };

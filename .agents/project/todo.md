@@ -1324,6 +1324,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：三库实测联结同名别名的按键分块、事务可见性及回滚后的分块失效。[查询账本](audits/02-04/README.md#qualified-chunk-key-position)
 - [x] LR-03：三库实测按键分块拒绝回调加入的直接联合，包装为子查询后可在事务中续页。[查询账本](audits/02-04/README.md#keyset-callback-union)
 - [x] LR-03：三库实测事务内偏移分块，覆盖回调修改查询范围、模型懒加载与回滚失效。[查询账本](audits/02-04/README.md#offset-chunk-callback-window)
+- [x] LR-03：修复 PostgreSQL 具名多态路径的缺失筛选。原生关系和三库 HTTP 实测覆盖空类型、悬空引用、作用域与嵌套路径。[查询账本](audits/02-04/README.md#postgres-named-morph-absence)
 - [ ] LR-03：实测事务内编号及简易分页、类型化读取会话与其余失效边界，见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库验证存在性检查后的查询复用、排序参数、事务可见性与模型作用域，修复执行回调重新引入无关排序。[查询账本](audits/02-04/README.md#exists-query-callback-order)
 - [ ] LR-03：实测手动事务异步作用域、回滚丢弃、关闭后拒绝登记及迁移、队列与事件消费者，见 [查询账本](audits/02-04/README.md)。

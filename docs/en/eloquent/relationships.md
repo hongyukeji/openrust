@@ -389,6 +389,8 @@ fn inherit_items(app: &Application) -> DatabaseResult<()> {
 
 Use `where_has_path("posts.comments")` to find authors with a post that has comments. Use `where_doesnt_have_path` to find authors with no complete matching chain, including authors with no posts. `has_path_count("posts.comments", ">=", 2)` requires at least one post with two or more comments. Each earlier segment uses existence and the count applies to the final segment. Register queryable descriptors with `named_relations().nested(...)` in the model declaration.
 
+For a named polymorphic path, absence filters also match a null type or a target that is missing or excluded by its scope.
+
 ### Filtering by related columns {#filtering-by-related-columns}
 
 Pass a typed relationship, column, operator, and value to `where_relation` or `where_doesnt_have_relation`. The absence variant matches parents with no related row satisfying the condition. `with_where_relation` also eager loads the matching rows. Use the `or_where…` variants to add alternatives to the parent query. For a `MorphTo` relationship, use `where_morph_relation` or `where_morph_doesnt_have_relation` and pass the registered aliases whose target tables expose the selected column.

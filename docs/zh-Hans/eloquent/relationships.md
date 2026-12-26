@@ -389,6 +389,8 @@ fn inherit_items(app: &Application) -> DatabaseResult<()> {
 
 用 `where_has_path("posts.comments")` 筛选至少有一篇文章含评论的作者。用 `where_doesnt_have_path` 筛选没有完整匹配链的作者，包含没有文章的作者。`has_path_count("posts.comments", ">=", 2)` 要求至少有一篇文章包含两条评论。前面各段判断存在，计数只比较最后一段。在模型的 `named_relations()` 中通过 `nested` 登记可查询的描述符。
 
+具名多态路径的缺失筛选也会匹配类型为空、目标不存在或被作用域排除的记录。
+
 ### 按关联列筛选 {#filtering-by-related-columns}
 
 向 `where_relation` 或 `where_doesnt_have_relation` 传入类型化关系、列、比较运算符和值。缺失变体匹配没有任何关联行满足条件的父模型。`with_where_relation` 还会预加载符合条件的关联行。`or_where…` 变体为父查询增加备选条件。对 `MorphTo` 关系，使用 `where_morph_relation` 或 `where_morph_doesnt_have_relation`，并传入目标表含所选列的已登记别名。

@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## PostgreSQL 具名多态路径的缺失筛选 {#postgres-named-morph-absence}
+
+2026-12-27 从 `bc4cef1de` 的查询实现接续。在 PostgreSQL 18.7 的 Telescope 回归中，实际 HTTP 对具名多态路径的缺失筛选返回 500。原查询把布尔表达式和整数 `0` 交给 `COALESCE`，PostgreSQL 拒绝统一两种类型。缺失筛选现在使用整数结果的 `CASE WHEN`，把条件为假或 SQL `NULL` 的记录纳入，符合原本的缺失语义。 [固定 Laravel 关联筛选](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Concerns/QueriesRelationships.php) · [PostgreSQL 条件表达式](https://www.postgresql.org/docs/18/functions-conditional.html)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 使用 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test eloquent_relationships --test watchers --test time_travel --no-run` 构建。框架默认关系套件报告 9 项通过。`postgres_named_morph_absence_includes_null_and_unmatched_subjects` 在独占 PostgreSQL 18.7 用临时表核对已匹配、空类型、悬空引用、软删除的目标和父记录，以及发现结果为空时的输出。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的 Telescope HTTP 消费者同时通过嵌套具名路径回归。SQL Server 未连实库。相关严格 Clippy、修改文件格式、三语正文和差异检查通过。初始 PostgreSQL 错误见 `target/tmp/artisan-db-sqlsrv/morph-discovery-callers-pgsql.log`，修复后见 `morph-absence-eloquent-pgsql.log`、`morph-absence-watchers-{mysql,pgsql}.log` 和 `morph-absence-and-telemetry-{build,default,clippy}.log`。
+
 ## 按键分块校验回调加入的联合查询 {#keyset-callback-union}
 
 2026-12-26 从 `9b8432655` 接续。按键分块从同一查询来源读取并追加续页条件，联合结果要求先用 `from_sub` 包装。旧回调式分块在 `before_query` 前检查联合分支，SQLite 复现回调加入联合后仍返回记录。现在回调应用后校验，沿用已公开的单一来源要求及错误类型。 [固定 Laravel Rust 键集分块](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L549-L625)
