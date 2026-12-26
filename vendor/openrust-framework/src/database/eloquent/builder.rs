@@ -4747,12 +4747,13 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<Paginator<M>> {
         let (query, hydration, callbacks) = self.hydration_query()?;
-        let (query, total) = query
-            .order_for_pagination(M::metadata().primary_key)
-            .numbered_page(&page)
-            .await?;
+        let (query, total) = query.numbered_page(&page).await?;
         let rows = match query {
-            Some(query) => query.get_rows().await?,
+            Some(query) => {
+                query
+                    .offset_page_rows(Some(M::metadata().primary_key))
+                    .await?
+            }
             None => Vec::new(),
         };
         let callbacks = if total == 0 { &[][..] } else { &callbacks };
@@ -4790,8 +4791,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let (query, hydration, callbacks) = self.hydration_query()?;
         let name = options.page_name;
         let (rows, total, page, size) = query
-            .order_for_pagination(M::metadata().primary_key)
-            .length_aware_page_rows(options)
+            .length_aware_page_rows(options, Some(M::metadata().primary_key))
             .await?;
         let callbacks = if total == 0 { &[][..] } else { &callbacks };
         let models = Self::hydrate_offset_page(hydration, callbacks, rows, hydrate).await?;
@@ -4825,11 +4825,12 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<SimplePaginator<M>> {
         let (query, hydration, callbacks) = self.hydration_query()?;
-        let rows = match query
-            .order_for_pagination(M::metadata().primary_key)
-            .lookahead_page(&page)
-        {
-            Some(query) => query.get_rows().await?,
+        let rows = match query.lookahead_page(&page) {
+            Some(query) => {
+                query
+                    .offset_page_rows(Some(M::metadata().primary_key))
+                    .await?
+            }
             None => Vec::new(),
         };
         let models = Self::hydrate_offset_page(hydration, &callbacks, rows, hydrate).await?;
@@ -4860,8 +4861,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let (query, hydration, callbacks) = self.hydration_query()?;
         let page_name = options.page_name;
         let (rows, page, size) = query
-            .order_for_pagination(M::metadata().primary_key)
-            .simple_page_rows(options)
+            .simple_page_rows(options, Some(M::metadata().primary_key))
             .await?;
         let models = Self::hydrate_offset_page(hydration, &callbacks, rows, hydrate).await?;
         Ok(SimplePaginator::from_model_query(

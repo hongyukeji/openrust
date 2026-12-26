@@ -26,6 +26,8 @@ async fn subscriber_page(page: Option<u64>) -> DatabaseResult<Paginator<String>>
 
 `before_query` 回调对查询分组时，编号分页的总数为回调产生的分组数。
 
+`before_query` 回调执行后查询仍无排序时，Eloquent 的编号、简易和游标分页使用模型主键排序。
+
 用 `ModelMetadata::per_page(size)` 声明模型的默认页容量。省略 `per_page` 时，Eloquent 及关系查询采用所选模型的配置。显式页容量优先。Query Builder 默认每页 15 条。普通分页可通过 `PageOptions::total` 传入预计算总数，跳过计数查询。总数为零时直接返回空页，无需读取记录。如果总数来自缓存或其他服务，请先取得总数再构造选项。
 
 ```rust
@@ -64,7 +66,7 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 链式分页器使用排序名称作为游标键。例如，表别名为 `articles as published` 时，Eloquent 默认排序的游标键为 `published.id`。把返回的游标文本传回同一查询即可继续翻页。
 
-分页器按 `before_query` 回调执行后的排序计算翻页边界并读取页面。回调执行后查询仍无排序时，Eloquent 使用主键排序。
+游标分页器按 `before_query` 回调执行后的排序计算翻页边界并读取页面。
 
 Query Builder 需按投影中非空的标量值排序，最后使用唯一键区分同值记录。按 `posts.id` 等限定列名排序时，游标保留完整名称。投影值有别名时，按该别名排序。翻页条件比较底层列或表达式，包括 `select_raw` 中带 `AS` 的投影绑定值。连接查询以通配符选出同名列时，限定名可指定排序列的来源。显式选出同名列时，为它们指定不同的结果列名。分组游标在 `HAVING` 中应用翻页边界，并保留现有分组筛选。联合查询、组内条数限制和原始排序子句使用偏移分页。
 

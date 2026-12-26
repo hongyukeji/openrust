@@ -26,6 +26,8 @@ async fn subscriber_page(page: Option<u64>) -> DatabaseResult<Paginator<String>>
 
 `before_query` 回呼對查詢分組時，編號分頁的總數為回呼產生的分組數。
 
+`before_query` 回呼執行後查詢仍無排序時，Eloquent 的編號、簡易和遊標分頁使用模型主鍵排序。
+
 用 `ModelMetadata::per_page(size)` 宣告模型的預設頁容量。省略 `per_page` 時，Eloquent 及關聯查詢採用所選模型的設定。顯式頁容量優先。Query Builder 預設每頁 15 筆。一般分頁可透過 `PageOptions::total` 傳入預先計算的總數，跳過計數查詢。總數為零時直接回傳空頁，無須讀取紀錄。如果總數來自快取或其他服務，請先取得總數再建立選項。
 
 ```rust
@@ -64,7 +66,7 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 鏈式分頁器使用排序名稱作為遊標鍵。例如，資料表別名為 `articles as published` 時，Eloquent 預設排序的遊標鍵為 `published.id`。將回傳的遊標文字傳回同一查詢即可繼續翻頁。
 
-分頁器按 `before_query` 回呼執行後的排序計算換頁邊界並讀取頁面。回呼執行後查詢仍無排序時，Eloquent 使用主鍵排序。
+遊標分頁器按 `before_query` 回呼執行後的排序計算換頁邊界並讀取頁面。
 
 Query Builder 需按投影中非空的純量值排序，最後使用唯一鍵區分同值資料。按 `posts.id` 等限定欄位名稱排序時，遊標保留完整名稱。投影值有別名時，按該別名排序。換頁條件比較底層欄位或運算式，包括 `select_raw` 中帶 `AS` 的投影繫結值。聯結查詢以萬用字元選出同名欄位時，限定名稱可指定排序欄位的來源。明確選出同名欄位時，為它們指定不同的結果欄位名稱。分組遊標在 `HAVING` 中套用換頁邊界，並保留既有的分組篩選。聯合查詢、組內筆數限制和原始排序子句使用偏移分頁。
 

@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## Eloquent 偏移分页采用回调排序 {#model-offset-order-fallback}
+
+2026-12-26 从 `70861384c` 接续。固定 Laravel Rust 的编号和简易分页在模型查询无排序时补主键顺序。OpenRust 过去在 `before_query` 前加入主键顺序，回调添加排序时排在主键之后。SQLite 复现降序编号分页第二页返回 `[3, 4]`，正确结果为 `[3, 2]`。Eloquent 读取分页数据时先应用回调，查询仍无排序时再补主键。编号分页通过同一计数入口统计总数。 [固定 Laravel Rust 模型分页](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/query.rs#L212-L265)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和隔离容器运行 SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 `pagination` 实际消费者。编号和简易分页的链式入口与 `PageOptions` 入口均读取 `[3, 2]`，两种编号分页同时核对总数 `5`。原模型默认主键、关系分页、真实 HTTP 通过。`pagination`、`eloquent_scopes` 与 `database_query` 默认测试分别报告 16、6、52 项通过。相关目标严格 Clippy、全仓格式和三语正文通过。
+
 ## Eloquent 游标分页的主键兜底顺序 {#model-cursor-order-fallback}
 
 2026-12-26 从 `b4aa2fe6f` 接续。固定 Laravel Rust 的模型游标在查询无显式排序时补主键。OpenRust 过去在 `before_query` 前补主键。SQLite 复现回调声明同一列降序后，游标因两项排序使用同一键而拒绝查询。现由游标编译在回调后判断是否需要补主键，并在同一阶段确定联结排序投影。 [固定 Laravel Rust 模型游标入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/query.rs#L281-L301)

@@ -26,6 +26,8 @@ Use `paginate_with` or `simple_paginate_with` with `PageOptions` to change the p
 
 When a `before_query` callback groups the query, numbered pagination reports the number of resulting groups as its total.
 
+Eloquent uses the model's primary key as the default order when the query has no ordering after `before_query` callbacks. This applies to numbered, simple, and cursor pagination.
+
 Declare a model’s default page size with `ModelMetadata::per_page(size)`. Eloquent and relationship queries use the selected model’s setting when `per_page` is omitted. An explicit page size takes precedence. Query Builder defaults to 15. For length-aware pagination, set `PageOptions::total` to a precomputed count to skip the count query. A zero total returns an empty page without fetching rows. If the total comes from a cache or another service, resolve it before building the options.
 
 ```rust
@@ -64,7 +66,7 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 The chainable paginator stores the ordering name in the cursor. For example, with `articles as published`, the default Eloquent order uses the `published.id` key. Pass the returned token back to the same query to continue pagination.
 
-The paginator uses the ordering after `before_query` callbacks to calculate the page boundary and read the page. Eloquent adds the primary-key order when the callbacks leave the query without an order.
+The cursor paginator uses the ordering after `before_query` callbacks to calculate the page boundary and read the page.
 
 In Query Builder, order by selected, non-null scalar values with a unique final tie-breaker. A qualified order such as `posts.id` keeps that name in the cursor. If a selected value has an alias, order by the alias. The page compares the underlying column or expression, including bound values in a `select_raw` projection with `AS`. When a join returns same-named columns through wildcards, a qualified order identifies the source column. If you select same-named columns explicitly, give them distinct output names. Grouped cursor queries apply the page boundary in `HAVING` and keep the existing group filters. Use offset pagination for unions, per-group limits and raw order clauses.
 

@@ -3420,14 +3420,14 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     let ordered_model = || {
         Article::query_on(&connection).before_query(|query| Ok(query.order_by_column("id", "desc")))
     };
-    let article_ids = |page: &CursorPaginator<Article>| {
-        page.items()
+    let article_ids = |articles: &[Article]| {
+        articles
             .iter()
             .map(|article| id(article.get_key()))
             .collect::<Vec<_>>()
     };
     let first = ordered_model().cursor_paginate(2).await?;
-    assert_eq!(article_ids(&first), [5, 4]);
+    assert_eq!(article_ids(first.items()), [5, 4]);
     let second = ordered_model()
         .cursor_paginate_with(CursorOptions {
             per_page: Some(2),
@@ -3435,7 +3435,22 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             ..CursorOptions::default()
         })
         .await?;
-    assert_eq!(article_ids(&second), [3, 2]);
+    assert_eq!(article_ids(second.items()), [3, 2]);
+    let numbered = ordered_model().paginate(2).page(2).await?;
+    assert_eq!(numbered.total(), 5);
+    assert_eq!(article_ids(numbered.items()), [3, 2]);
+    let simple = ordered_model().simple_paginate(2).page(2).await?;
+    assert_eq!(article_ids(simple.items()), [3, 2]);
+    let options = || PageOptions {
+        per_page: Some(2),
+        page: Some(2),
+        ..PageOptions::default()
+    };
+    let numbered = ordered_model().paginate_with(options()).await?;
+    assert_eq!(numbered.total(), 5);
+    assert_eq!(article_ids(numbered.items()), [3, 2]);
+    let simple = ordered_model().simple_paginate_with(options()).await?;
+    assert_eq!(article_ids(simple.items()), [3, 2]);
     let joined_articles = || {
         connection.table("pagination_articles").join(
             "pagination_labels",

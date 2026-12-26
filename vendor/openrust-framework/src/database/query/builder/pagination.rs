@@ -100,7 +100,7 @@ impl<'connection> Builder<'connection> {
     ) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let name = options.page_name;
-            let (items, total, page, size) = self.length_aware_page_rows(options).await?;
+            let (items, total, page, size) = self.length_aware_page_rows(options, None).await?;
             Ok(Paginator::from_query(
                 items,
                 total,
@@ -114,6 +114,7 @@ impl<'connection> Builder<'connection> {
     pub(in crate::database) async fn length_aware_page_rows(
         mut self,
         options: PageOptions<'_>,
+        model_key: Option<&str>,
     ) -> DatabaseResult<(Vec<Row>, u64, u64, u64)> {
         let page = options.resolve_page();
         let size_and_offset = |size| {
@@ -138,7 +139,10 @@ impl<'connection> Builder<'connection> {
         let items = if total == 0 {
             Vec::new()
         } else {
-            self.limit(size).offset(offset).get_rows().await?
+            self.limit(size)
+                .offset(offset)
+                .offset_page_rows(model_key)
+                .await?
         };
         Ok((items, total, page, size))
     }
@@ -194,7 +198,7 @@ impl<'connection> Builder<'connection> {
     ) -> impl Future<Output = DatabaseResult<SimplePaginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let page_name = options.page_name;
-            let (items, page, size) = self.simple_page_rows(options).await?;
+            let (items, page, size) = self.simple_page_rows(options, None).await?;
             Ok(SimplePaginator::from_query(
                 items,
                 page,
@@ -207,6 +211,7 @@ impl<'connection> Builder<'connection> {
     pub(in crate::database) async fn simple_page_rows(
         self,
         options: PageOptions<'_>,
+        model_key: Option<&str>,
     ) -> DatabaseResult<(Vec<Row>, u64, u64)> {
         let page = options.resolve_page();
         let size = page_size(options.per_page)?;
@@ -215,9 +220,20 @@ impl<'connection> Builder<'connection> {
             .select_page_columns(options.columns)
             .limit(size + 1)
             .offset(offset)
-            .get_rows()
+            .offset_page_rows(model_key)
             .await?;
         Ok((items, page, size))
+    }
+
+    pub(in crate::database) async fn offset_page_rows(
+        mut self,
+        model_key: Option<&str>,
+    ) -> DatabaseResult<Vec<Row>> {
+        if let Some(key) = model_key {
+            self.prepare_execution()?;
+            self = self.order_for_pagination(key);
+        }
+        self.get_rows().await
     }
 
     #[track_caller]
