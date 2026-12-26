@@ -593,6 +593,11 @@ fn sql_server(
         .ok_or_else(|| invalid("port"))?;
     let database = options.string("database", "master")?;
     let host = options.string("host", "localhost")?;
+    let host = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .filter(|host| host.parse::<std::net::Ipv6Addr>().is_ok())
+        .unwrap_or(host);
     let username = options.string("username", "sa")?;
     let password = options.string("password", "")?;
     let ca = options.string("ssl_ca", "")?;

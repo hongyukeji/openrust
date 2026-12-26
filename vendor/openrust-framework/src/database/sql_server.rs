@@ -39,6 +39,15 @@ pub(super) struct ClientTarget {
     pub(super) uses_private_ca: bool,
 }
 
+impl ClientTarget {
+    fn host(&self) -> &str {
+        match self.host.as_str() {
+            "." => "localhost",
+            host => host,
+        }
+    }
+}
+
 impl Pool {
     pub(super) fn new(
         config: Config,
@@ -68,8 +77,7 @@ impl Pool {
                 "sqlcmd 需要配置 SQL Server 登录用户名",
             ));
         }
-        let host = match target.host.as_str() {
-            "." => "localhost".into(),
+        let host = match target.host() {
             host if host.parse::<Ipv6Addr>().is_ok() => format!("[{host}]").into(),
             host => Cow::Borrowed(host),
         };
@@ -129,7 +137,8 @@ impl Pool {
             let client = match idle {
                 Some(client) => client,
                 None => {
-                    let socket = TcpStream::connect(self.0.config.get_addr())
+                    let target = &self.0.client_target;
+                    let socket = TcpStream::connect((target.host(), target.port))
                         .await
                         .map_err(DatabaseError::io("connect"))?;
                     socket

@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## SQL Server IPv6 原生连接 {#sqlsrv-ipv6}
+
+2026-12-26 从 `b6e54c322` 接续 P0-03。固定 Laravel Rust `e67594d1` 无对应 SQL Server 连接器。本仓的 URL 解析会去掉 IPv6 括号，Tiberius 0.13.0 的 `Config::get_addr` 再拼接地址和端口时没有补括号。原生池改用主机与端口二元组建立套接字，专用客户端与原生连接复用同一主机取值。对连接配置中的带括号 IPv6 字面地址先去括号，再交给 TDS 客户端验证证书名称。
+
+Windows x64、Rust 1.99.0 经构建守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test database_query sql_server_ipv6_configuration_reaches_the_tds_transport -- --exact`，通过 1 项。分别用连接 URL、裸主机和带括号主机连接真实 `::1` 套接字，接收 TDS 预登录首字节，并确认断连向查询调用方传播。SQL Server 实例登录、TLS 成功与候选组合继续按 P0-03 验收。
+
 ## 2026-12-19 默认事务的应用错误
 
 基线 `b81deef77`。对照[固定版默认事务](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs#L516-L550)和[派发示例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md#L437-L455)，独立消费者在 `job.dispatch().await?` 复现 E0277，见[派发记录](../06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)。

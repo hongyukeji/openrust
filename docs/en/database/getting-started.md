@@ -56,6 +56,8 @@ Set `DB_CONNECTION=sqlsrv` with `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAM
 
 Create the database on SQL Server 2017 or 2022 before connecting. Run `artisan migrate --force` before starting HTTP and the database queue worker. Check the [release matrix](../prologue/releases.md) for the tested SQL Server builds.
 
+For an IPv6 address, set `DB_HOST` to a literal such as `::1` and specify the port in `DB_PORT`. In a URL, enclose the address in brackets, as in `sqlsrv://user:password@[::1]:1433/app`.
+
 ### MySQL 5.7 TLS {#mysql-57-tls}
 
 MySQL 5.7.44 needs a server build that can negotiate TLS 1.2 with ECDHE. For the Oracle generic Linux archive, use an RSA server certificate and the following `mysqld` settings. Supply the CA, server certificate and private key through `ssl-ca`, `ssl-cert` and `ssl-key`.

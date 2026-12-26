@@ -56,6 +56,8 @@ MariaDB 方言支援 JSON 欄位更新與由 JSON 產生欄位。`uuid()` 在 10
 
 實測安裝使用 SQL Server 2017 或 2022 上已建立的資料庫。啟動 HTTP 和資料庫佇列 Worker 前執行 `artisan migrate --force`。實測建置請參閱[發佈矩陣](../prologue/releases.md)。
 
+透過 IPv6 連線時，`DB_HOST` 使用 `::1` 等字面位址，連接埠單獨設定在 `DB_PORT`。URL 中的位址用方括號包住，例如 `sqlsrv://user:password@[::1]:1433/app`。
+
 ### MySQL 5.7 TLS {#mysql-57-tls}
 
 MySQL 5.7.44 需要能透過 ECDHE 協商 TLS 1.2 的伺服器建置。Oracle 通用 Linux 封存檔使用 RSA 伺服器憑證及下列 `mysqld` 設定。透過 `ssl-ca`、`ssl-cert` 和 `ssl-key` 設定 CA、伺服器憑證及私密金鑰。

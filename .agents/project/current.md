@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 SQL Server 原生池已修复 IPv6 字面地址装配。Windows x64、Rust 1.99.0 的实际套接字回归覆盖三种配置入口及断连传播。实例登录与 TLS 留在集中验收。[SQL Server IPv6 开发记录](audits/02-04/README.md#sqlsrv-ipv6)
+
 2026-12-26 以主线 `2262a2599` 接续。全局中间件已接入按类型前后插入及一对多替换，Windows x64、Rust 1.99.0 的 11 项 HTTP 开发回归和三语文档内容检查通过。最终候选集中验收继续按项目待办跟踪。[全局中间件开发记录](audits/00-02/lr-02-http-testing.md#global-middleware-placement)
 
 2026-12-25 当前顺序为先完成待开发项，再集中验收。以 `4f307f7a6` 接续 Artisan SQL Server 客户端、Tinker 应用会话及启动前服务替换，三项实现已通过开发回归。数据库管理器关闭已在主线实现，其他驱动和关闭组合继续归验收。PCRE2 仍等上游接口，真实服务和发布环境继续按原待办跟踪。[SQL Server 客户端](audits/00-03/README.md#sqlsrv-client) · [Tinker 接续](plans/tinker-native-repl.md#正式交付与验收) · [应用服务替换](audits/00-02/lr-02-http-testing.md#应用服务替换候选)

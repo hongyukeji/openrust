@@ -29,6 +29,34 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn sql_server_ipv6_configuration_reaches_the_tds_transport() {
+    use std::{net::Ipv6Addr, time::Duration};
+    use tokio::{io::AsyncReadExt as _, net::TcpListener};
+
+    let listener = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for settings in [
+        json!({"url":format!("sqlsrv://sa:fixture@[::1]:{port}/fixture")}),
+        json!({"driver":"sqlsrv", "host":"::1", "port":port, "database":"fixture"}),
+        json!({"driver":"sqlsrv", "host":"[::1]", "port":port, "database":"fixture"}),
+    ] {
+        let db = connection(settings);
+        let server = async {
+            let (mut socket, peer) = listener.accept().await.unwrap();
+            assert_eq!(peer.ip(), Ipv6Addr::LOCALHOST);
+            // TDS 预登录包的类型为 0x12。读取后断开，确认连接失败向调用方传播。
+            assert_eq!(socket.read_u8().await.unwrap(), 0x12);
+        };
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(db.select("select 1", &[]), server)
+        })
+        .await
+        .expect("SQL Server 应向实际 IPv6 套接字发起 TDS 预登录");
+        assert!(result.is_err());
+    }
+}
+
+#[tokio::test]
 async fn structured_join_sources_keep_bindings_and_the_outer_executor() {
     use openrust::database::query::{Source, sub};
 
