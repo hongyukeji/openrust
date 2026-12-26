@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 原生处理器可直接使用 Axum `Path<T>` 与 `Option<Path<T>>`。HTTP 验证域名和路径同名、编码路径、可选值、默认值及错误状态，Windows x64 的 24 项定向回归通过。[直接路径抽取](audits/00-02/lr-02-routing.md#direct-axum-path)
+
 2026-12-26 LR-02 的全局及路由 Tower 并行下游已通过本地开发回归。全局层在匹配路由前隔离分支，同一请求共享会话锁并在写回或取消后归还。Windows x64 默认 69 项及 SQLite、MySQL、PostgreSQL 三次定向回归通过。[全局会话分支](audits/00-02/lr-02-routing.md#tower-parallel-global-sessions)
 
 2026-12-26 已启动会话的路由也支持 Tower 并行下游。分支写入和撤销随选中响应生效，慢分支注销后取消仍可用原 Cookie 续读快分支。Windows x64 默认回归 58 项，以及 MySQL、PostgreSQL 的定向会话回归通过。[会话分支记录](audits/00-02/lr-02-routing.md#tower-parallel-route-sessions)

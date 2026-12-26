@@ -538,6 +538,18 @@ impl RoutePattern {
         self.parameters(path.decoded(), defaults)
     }
 
+    pub(super) fn path_captures<'a>(
+        &self,
+        values: &'a [(String, String)],
+    ) -> &'a [(String, String)] {
+        // `parameter_values` 在所有已声明的捕获之后追加其他默认值。
+        let length = values
+            .iter()
+            .rposition(|(key, _)| self.parameters.iter().any(|(name, _)| name == key))
+            .map_or(0, |index| index + 1);
+        &values[..length]
+    }
+
     fn parameter_values<'a>(
         &self,
         defaults: &HashMap<String, String>,

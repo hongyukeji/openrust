@@ -238,6 +238,111 @@ async fn params_only_routes_work_without_an_application_container() {
 }
 
 #[tokio::test]
+async fn axum_path_extracts_only_matched_path_values_through_native_handlers() {
+    use axum::extract::Path;
+
+    #[derive(Deserialize)]
+    struct NamedPath {
+        id: u32,
+    }
+
+    async fn scalar(Path(id): Path<u32>) -> String {
+        id.to_string()
+    }
+
+    async fn pair(Path((id, label)): Path<(u32, String)>) -> String {
+        format!("{id}:{label}")
+    }
+
+    async fn named(Path(NamedPath { id }): Path<NamedPath>) -> String {
+        id.to_string()
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().routes(|router: &mut Router| {
+            router.get("/path/{id}/{label}", pair);
+            router.get("/named-path/{id}", named);
+            router.get("/invalid-path-name/{other}", named);
+            router.get("/missing-path", scalar);
+            router.domain("{site}.example.test").try_group(|router| {
+                router.get("/path/{site}", scalar);
+                Ok(())
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+
+    for (uri, expected) in [
+        ("http://tenant.example.test/path/42", "42"),
+        ("/path/42/a%2Fb%20c", "42:a/b c"),
+        ("/named-path/42", "42"),
+    ] {
+        app.get(uri)
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content(expected);
+    }
+    app.get("http://tenant.example.test/path/invalid")
+        .await
+        .unwrap()
+        .assert_status(400);
+    app.get("/invalid-path-name/42")
+        .await
+        .unwrap()
+        .assert_status(400);
+    app.get("/missing-path").await.unwrap().assert_status(500);
+}
+
+#[tokio::test]
+async fn optional_axum_path_distinguishes_absent_and_invalid_captures() {
+    use axum::extract::Path;
+
+    async fn optional(path: Option<Path<u32>>) -> String {
+        path.map_or_else(|| "missing".into(), |Path(id)| id.to_string())
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().routes(|router: &mut Router| {
+            router.get("/optional-path/{id?}", optional);
+            router
+                .get("/optional-default/{id?}", optional)
+                .defaults("id", "17");
+            router
+                .get("/unmatched-default", optional)
+                .defaults("metadata", "42");
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.get("/optional-path")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("missing");
+    app.get("/optional-path/42")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("42");
+    app.get("/optional-path/invalid")
+        .await
+        .unwrap()
+        .assert_status(400);
+    app.get("/optional-default")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("17");
+    app.get("/unmatched-default")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("missing");
+}
+
+#[tokio::test]
 async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
     let root = tempfile::tempdir().unwrap();
     let app =

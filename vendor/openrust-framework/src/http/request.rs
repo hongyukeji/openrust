@@ -792,13 +792,17 @@ impl Request {
     }
 
     pub(crate) fn set_route_parameters(&mut self, parameters: Option<Vec<(String, String)>>) {
-        use crate::routing::{bound::RouteModelLookup, params::MatchedParameters};
+        use crate::routing::{
+            bound::RouteModelLookup,
+            params::{MatchedParameters, MatchedPathParameters},
+        };
 
         self.parts.extensions.remove::<RouteModelLookup>();
         self.parts
             .extensions
             .remove::<crate::routing::CurrentRoute>();
         self.parts.extensions.remove::<crate::routing::HandlerId>();
+        self.parts.extensions.remove::<MatchedPathParameters>();
 
         self.route_parameters = match parameters {
             Some(parameters) => {

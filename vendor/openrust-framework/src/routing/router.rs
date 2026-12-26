@@ -1363,6 +1363,11 @@ impl Router {
             .extension::<super::params::MatchedParameters>()
             .expect("匹配路由已写入参数")
             .clone();
+        request
+            .extensions_mut()
+            .insert(super::params::MatchedPathParameters(
+                captures.path.unwrap_or_else(|| parameters.0.clone()),
+            ));
         if !parameters.0.is_empty() {
             let lookup = route.model_lookup(parameters.clone());
             request.extensions_mut().insert(lookup);

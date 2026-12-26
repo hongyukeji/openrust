@@ -126,6 +126,19 @@ impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Q
     }
 }
 
+impl<T: DeserializeOwned + Send + 'static> FromRequestParts for axum::extract::Path<T> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        crate::routing::params::extract_path(parts).map(Self)
+    }
+}
+
+impl<T: DeserializeOwned + Send + 'static> FromRequestParts for Option<axum::extract::Path<T>> {
+    async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
+        crate::routing::params::extract_optional_path(parts)
+            .map(|path| path.map(axum::extract::Path))
+    }
+}
+
 impl<T: DeserializeOwned + Send + 'static> FromRequest for axum::Form<T> {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
         AxumBody::<Self>::from_request(request)

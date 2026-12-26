@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 
 use crate::http::HttpError;
 
-use super::params_de::Parameters;
+use super::params_de::{Failure, FailureKind, Parameters};
 
 /// 将匹配的域名与路径参数解析为值、元组或具名结构体。
 ///
@@ -20,6 +20,41 @@ pub struct Params<T>(pub T);
 
 #[derive(Clone)]
 pub(crate) struct MatchedParameters(pub(crate) Arc<[(String, String)]>);
+
+#[derive(Clone)]
+pub(crate) struct MatchedPathParameters(pub(crate) Arc<[(String, String)]>);
+
+pub(crate) fn extract_path<T: DeserializeOwned>(parts: &Parts) -> Result<T, HttpError> {
+    T::deserialize(Parameters(path_captures(parts)?)).map_err(path_error)
+}
+
+pub(crate) fn extract_optional_path<T: DeserializeOwned>(
+    parts: &Parts,
+) -> Result<Option<T>, HttpError> {
+    let captures = path_captures(parts)?;
+    match T::deserialize(Parameters(captures)) {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if captures.is_empty() && error.kind == FailureKind::Arity => Ok(None),
+        Err(error) => Err(path_error(error)),
+    }
+}
+
+fn path_captures(parts: &Parts) -> Result<&[(String, String)], HttpError> {
+    parts
+        .extensions
+        .get::<MatchedPathParameters>()
+        .map(|captures| captures.0.as_ref())
+        .ok_or_else(|| parameter_error("只能在匹配路由后提取 Path"))
+}
+
+fn path_error(error: Failure) -> HttpError {
+    match error.kind {
+        FailureKind::Arity | FailureKind::Unsupported => {
+            parameter_error(format!("路由路径参数与处理器的 Path 声明不匹配：{error}"))
+        }
+        FailureKind::Field | FailureKind::Value => HttpError::InvalidRequest,
+    }
+}
 
 impl<T: DeserializeOwned> Params<T> {
     fn extract(parts: &Parts) -> Result<Self, HttpError> {
@@ -69,7 +104,7 @@ pub(crate) fn parse<T: DeserializeOwned>(
     describe: impl FnOnce(&dyn std::fmt::Display) -> String,
 ) -> Result<T, HttpError> {
     T::deserialize(Parameters(parameters)).map_err(|error| {
-        if error.programmer_error {
+        if error.kind != FailureKind::Value {
             parameter_error(describe(&error))
         } else {
             HttpError::NotFound

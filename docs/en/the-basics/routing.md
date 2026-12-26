@@ -417,7 +417,9 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 }
 ```
 
-Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T>` for the body. Body extractors use the existing bounded body cache. The Axum extractor's rejection retains its status, headers, and body. The application’s exception renderer still handles errors raised before extraction, such as the request-body size limit or an error from middleware that explicitly reads the input. For matched path and domain parameters, use `Params<T>`. Add the framework's Axum version to your application's Cargo dependencies.
+Declare `axum::extract::Path<T>` directly in a handler to read matched path parameters into a scalar, tuple, or named struct. An `Option<Path<T>>` argument receives `None` when the route supplies no path parameters and the extractor needs a value. The application’s exception renderer returns 400 for a value that fails extraction and 500 for an incompatible parameter count. Use `Params<T>` to read both domain and path parameters.
+
+Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T>` for the body. Body extractors use the existing bounded body cache. The adapters retain an Axum rejection’s status, headers, and body. The application’s exception renderer handles errors raised before extraction, such as the request-body size limit. Add the framework's Axum version to your application's Cargo dependencies.
 
 ```rust
 use axum::extract::Extension;

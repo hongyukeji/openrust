@@ -13,7 +13,15 @@ pub(super) struct Parameters<'a>(pub(super) &'a [(String, String)]);
 #[derive(Debug)]
 pub(super) struct Failure {
     pub(super) message: String,
-    pub(super) programmer_error: bool,
+    pub(super) kind: FailureKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FailureKind {
+    Value,
+    Field,
+    Arity,
+    Unsupported,
 }
 
 impl fmt::Display for Failure {
@@ -28,33 +36,38 @@ impl de::Error for Failure {
     fn custom<T: fmt::Display>(message: T) -> Self {
         Self {
             message: message.to_string(),
-            programmer_error: false,
+            kind: FailureKind::Value,
         }
     }
 
     fn missing_field(field: &'static str) -> Self {
-        Self::programmer(format!("缺少字段 `{field}`"))
+        Self {
+            message: format!("缺少字段 `{field}`"),
+            kind: FailureKind::Field,
+        }
     }
 
     fn unknown_field(field: &str, _expected: &'static [&'static str]) -> Self {
-        Self::programmer(format!("未知字段 `{field}`"))
+        Self {
+            message: format!("未知字段 `{field}`"),
+            kind: FailureKind::Field,
+        }
     }
 }
 
 impl Failure {
-    fn programmer(message: String) -> Self {
+    fn arity(expected: usize, got: usize) -> Self {
         Self {
-            message,
-            programmer_error: true,
+            message: format!("需要 {expected} 个参数，实际得到 {got} 个"),
+            kind: FailureKind::Arity,
         }
     }
 
-    fn arity(expected: usize, got: usize) -> Self {
-        Self::programmer(format!("需要 {expected} 个参数，实际得到 {got} 个"))
-    }
-
     fn unsupported<T>() -> Self {
-        Self::programmer(format!("不支持参数类型 `{}`", std::any::type_name::<T>()))
+        Self {
+            message: format!("不支持参数类型 `{}`", std::any::type_name::<T>()),
+            kind: FailureKind::Unsupported,
+        }
     }
 }
 

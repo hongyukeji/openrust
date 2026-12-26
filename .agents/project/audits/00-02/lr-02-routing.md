@@ -596,6 +596,12 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 - 固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `embed!`、`Embedded::get`、`Routing::assets`、`url::vendor_asset` 和 Blade 同名辅助函数均有实际消费者。路由配置沿用现有链式所有权接口。复用既有路由未匹配流程和公开文件服务，顺序为显式路由、公开目录、嵌入资源。重复命名空间整组替换；资源字节和散列在应用间隔离。隐藏文件及目录不嵌入，开发读目录使用已有受限文件访问。包模板嵌入和 Registrar 另按对应批次核对。 [固定 Rust 资源服务](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/assets.rs)
 - 基线消费者因缺少编译宏及注册和 URL 公共入口编译失败。最终 macOS ARM64、Rust 1.95.0 默认组合 42 项、`inertia,sanctum` 组合 6 项通过。实际 TCP 覆盖显式路由及公开覆盖、MIME、GET/HEAD、ETag 和 304、缓存版本、新旧命名空间、调试热读与回退。实际 `main` 的 Blade 页面与 CSS 返回 200，HEAD 无正文，条件 GET 返回 304，SIGINT 退出 0。真实 Artisan 使用 `APP_URL` 输出实际版本地址，提取三语教程示例运行 3 项通过。
 - 工作区格式和全工作区严格 Clippy 通过。三语站点构建、6 个新增文档锚点、12 项浏览器检查通过。日志保存在 `target/tmp/lr02-package-assets/`；隔离应用探针源码已还原，文档构建产物已回收，保留可复用 Cargo 缓存。该批未改存储驱动；Linux 和 Windows 按发布矩阵复验。
+### 处理器的直接 Axum 路径参数 {#direct-axum-path}
+
+以 `92015fd22` 为开发基线。固定 Laravel Rust 路由处理器接收 Axum 的 `FromRequestParts`。原生 `Router::get` 原来拒绝注册 `Path<T>` 和 `Option<Path<T>>`；现复用匹配后的路径值及项目已有的参数反序列化器，按原路径顺序提取。域名同名参数仍可通过 `Params<T>` 的原有契约读取。`Path<T>` 的值或字段失败走应用 400，数量或不支持的类型走 500。`Option<Path<T>>` 在路由没有捕获值且抽取器需要值时得到 `None`。 [固定 Laravel Rust 处理器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/handler.rs) · [Axum 0.8.9 Path](https://docs.rs/axum/0.8.9/src/axum/extract/path/mod.rs.html)
+
+Windows x64、Rust 1.99.0 的原生 HTTP 处理器验证单值、元组、具名结构、同名域名、编码斜杠与空格、转换与字段失败、数量错误及可选路径。另验证声明在路径模板中的默认值和附加元数据默认值的边界。回环请求按本机环境设置 `NO_PROXY=127.0.0.1,localhost`。守卫内执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test routing_params --test routing_literal_patterns --test request_route_limits`，24 项通过。任意第三方抽取器所需的 Axum 私有扩展继续按原项核对。
+
 ### 处理器的直接 Axum 输入参数
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Handlers 的 Axum 抽取段落。直接支持原生 `axum::extract::Query<T>`、`axum::Form<T>` 及 `axum::Json<T>`，复用现有 `AxumParts`、`AxumBody`、有界正文缓存和 Axum 拒绝错误分派。查询与其他请求部件可一起抽取。正文类型仅作为末尾参数。Cargo 锁只补已存在的两个 Axum 依赖关联，无升级。
