@@ -291,6 +291,14 @@ Windows x64、Rust 1.99.0。修复前，`startup_classifies_invalid_sms_configur
 
 修复后以 `cargo test --locked --offline -p openrust-sms` 跑过 15 项。新用例从真实应用的 `boot()` 检查缺默认配置、未注册驱动、未知队列连接与非法队列名，验证扩展关闭的应用可启动，启用扩展及有效同步队列也可启动。回归使用本机模拟供应商和独立 Worker，Worker 夹具由父测试启动。Cargo 依赖图验证默认关闭和单独启用。框架库、短信库和三个短信测试目标的严格 Clippy 通过，全仓格式和三语内容检查通过。
 
+### 播种器启动错误分类 {#seeders-startup-error}
+
+以 `8091539e8` 为本地基线。固定 Laravel Rust v0.3.0 用 `StartupError::Seeders` 报告同名函数或多个默认播种函数。OpenRust 延用同一变体，并纳入既有类条目与函数的冲突。预先发现的冲突由 `try_create()` 返回，按最终配置发现的冲突由 `boot()` 返回。回调显式返回的 `BootstrapError` 保留具体变体，普通回调错误仍带原始错误和生命周期上下文。 [固定版启动装配](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L1156-L1157) · [固定版播种器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/seeders.rs)
+
+Windows x64、Rust 1.99.0。隔离基线的两个用例分别复现默认函数冲突返回 `LifecycleFailed`、函数与类同名在创建时返回 `ServiceDiscoveryFailed`。同次运行的既有 Artisan 和回滚用例通过。
+
+修复后以 `cargo test --locked --offline -p openrust-framework --test seeder_startup` 执行 2 项，覆盖重复默认项诊断及普通回调错误传播。以 `cargo test --locked --offline -p openrust-framework --test testing_refresh_database -- seeder` 执行 5 项，覆盖创建与启动时同名、最终配置发现、SQLite 的 Artisan 播种与回滚、HTTP 测试事务。框架库和两个测试目标的严格 Clippy、全仓格式与三语内容检查通过。
+
 ## Inertia 骨架静态检查
 
 - 修复及验收提交 `83450badf7f9c5b2e631e508f04072c69a164db6` 已推送，远端 `refs/heads/master` 已核实。

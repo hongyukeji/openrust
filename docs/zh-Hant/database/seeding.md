@@ -108,6 +108,8 @@ Artisan 在每個編譯期函式結束時顯示名稱與耗時，交易提交後
 
 `with_compiled_seeders` 在 Provider 註冊後讀取最終設定。可用它探索其他已連結 crate 的播種函式，或依設定選擇 crate。重複呼叫 `Seeders::discover` 只登記一次。多次宣告建構器回呼會合併探索的範圍。現有 `with_seeders` 繼續接收類別註冊清單。
 
+播種函式同名、登記多個預設函式或與類別項目同名時，框架回傳 `openrust::foundation::StartupError::Seeders`。透過 `discover_services` 探索的衝突在 `try_create()` 時檢查，透過 `with_compiled_seeders` 探索的衝突在 `boot()` 讀取最終設定後檢查。
+
 ```rust
 use openrust::foundation::configuration::ApplicationBuilder;
 

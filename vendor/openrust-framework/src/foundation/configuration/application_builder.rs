@@ -793,10 +793,7 @@ impl ApplicationBuilder {
             .expect("调度配置锁中毒") = self.schedule_configurators;
         let _ = application.shared.package_manifest.set(self.packages);
         let compiled =
-            CompiledSeeders::discover(&self.service_crates, self.seeders.unwrap_or_default())
-                .map_err(|source| BootstrapError::ServiceDiscoveryFailed {
-                    source: Box::new(source),
-                })?;
+            CompiledSeeders::discover(&self.service_crates, self.seeders.unwrap_or_default())?;
         let _ = application.shared.service_crates.set(self.service_crates);
         let container = &application.shared.container;
         if let Some(compiled) = compiled {

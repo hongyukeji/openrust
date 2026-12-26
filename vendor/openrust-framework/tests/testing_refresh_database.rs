@@ -758,6 +758,7 @@ async fn compiled_seeders_can_be_discovered_with_final_configuration() {
 #[tokio::test]
 async fn configured_compiled_seeder_cannot_shadow_an_existing_class() {
     use openrust::database::seeder::{Seeder, SeederContext, SeederEntry};
+    use openrust::foundation::StartupError;
 
     struct ExistingClass;
 
@@ -772,6 +773,18 @@ async fn configured_compiled_seeder_cannot_shadow_an_existing_class() {
 
     static CLASSES: &[SeederEntry] = &[SeederEntry::new("compiled_child", &ExistingClass)];
     let root = tempfile::tempdir().unwrap();
+    let error = configure(root.path())
+        .with_seeders(CLASSES)
+        .discover_services(env!("CARGO_CRATE_NAME"))
+        .try_create()
+        .err()
+        .expect("创建应用时应拒绝播种器冲突");
+    assert!(
+        matches!(&error, StartupError::Seeders(cause)
+            if cause.contains("compiled_child") && cause.contains("同名 Seeder 类冲突")),
+        "{error:?}"
+    );
+
     let mut app = configure(root.path())
         .with_seeders(CLASSES)
         .with_compiled_seeders(|seeders, _| {
@@ -779,8 +792,11 @@ async fn configured_compiled_seeder_cannot_shadow_an_existing_class() {
         })
         .create();
     let error = app.boot().await.unwrap_err();
-    let cause = std::error::Error::source(&error).unwrap().to_string();
-    assert!(cause.contains("compiled_child") && cause.contains("同名 Seeder 类冲突"));
+    assert!(
+        matches!(&error, StartupError::Seeders(cause)
+            if cause.contains("compiled_child") && cause.contains("同名 Seeder 类冲突")),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]

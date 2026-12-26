@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use crate::{
     console::{ConsoleError, Output},
     contracts::{container::Container as _, foundation::Application as _},
-    foundation::Application,
+    foundation::{Application, BootstrapError},
     support::ProviderResult,
 };
 
@@ -90,7 +90,7 @@ impl CompiledSeeders {
     pub(crate) fn discover(
         crates: &[&str],
         legacy: &[SeederEntry],
-    ) -> std::io::Result<Option<Self>> {
+    ) -> Result<Option<Self>, BootstrapError> {
         let mut result = Self {
             named: BTreeMap::new(),
             default: None,
@@ -102,7 +102,7 @@ impl CompiledSeeders {
         entries.sort_unstable_by_key(|entry| (entry.path)());
         for entry in entries {
             if let Some(previous) = result.named.insert(entry.name, entry) {
-                return Err(std::io::Error::other(format!(
+                return Err(BootstrapError::Seeders(format!(
                     "播种函数 {:?} 同时由 {} 和 {} 登记",
                     entry.name,
                     (previous.path)(),
@@ -113,7 +113,7 @@ impl CompiledSeeders {
                 .iter()
                 .any(|previous| normalize(previous.name) == entry.name)
             {
-                return Err(std::io::Error::other(format!(
+                return Err(BootstrapError::Seeders(format!(
                     "播种函数 {:?} 与已登记的同名 Seeder 类冲突：{}",
                     entry.name,
                     (entry.path)()
@@ -122,7 +122,7 @@ impl CompiledSeeders {
             if entry.default
                 && let Some(first) = result.default.replace(entry)
             {
-                return Err(std::io::Error::other(format!(
+                return Err(BootstrapError::Seeders(format!(
                     "默认播种函数重复登记：{} 和 {}",
                     (first.path)(),
                     (entry.path)()

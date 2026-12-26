@@ -108,6 +108,8 @@ Artisan 在每个编译期函数结束时显示名称和耗时，事务提交后
 
 `with_compiled_seeders` 在 Provider 注册后读取最终配置。可用它发现其他已链接 crate 的播种函数，或按配置选择 crate。重复调用 `Seeders::discover` 只登记一次。多次声明构建器回调会合并发现的范围。现有 `with_seeders` 继续接收类注册清单。
 
+播种函数同名、登记多个默认函数或与类条目同名时，框架返回 `openrust::foundation::StartupError::Seeders`。通过 `discover_services` 发现的冲突在 `try_create()` 时检查，通过 `with_compiled_seeders` 发现的冲突在 `boot()` 读取最终配置后检查。
+
 ```rust
 use openrust::foundation::configuration::ApplicationBuilder;
 

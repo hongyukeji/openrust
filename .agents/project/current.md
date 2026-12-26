@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 应用创建与启动中的播种器冲突已统一返回 `StartupError::Seeders`。Windows x64 的 7 项回归通过，覆盖默认项冲突、同名类冲突、Artisan 播种、回滚和 HTTP 事务。 [播种器启动错误](audits/00-02/lr-01-macos-skeleton.md#seeders-startup-error)
+
 2026-12-26 启用短信扩展的应用已通过 `StartupError::Sms` 分类无效默认配置、驱动与队列设置。Windows x64 的 15 项包回归通过，默认关闭和显式启用均已核对。 [短信启动错误](audits/00-02/lr-01-macos-skeleton.md#sms-startup-error)
 
 2026-12-26 路由 `#[debug_handler]` 已能定位前置参数、末尾参数和具体返回类型。Windows x64 的 27 项回归及两条 Rustdoc 编译失败用例通过，覆盖实际 HTTP、Axum 和混合 FormRequest。 [路由诊断](audits/00-02/lr-02-routing.md#debug-handler-check-spans)

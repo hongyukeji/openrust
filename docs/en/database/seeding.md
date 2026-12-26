@@ -108,6 +108,8 @@ Artisan displays each compiled function and its elapsed time as it finishes. The
 
 `with_compiled_seeders` receives the final configuration after the providers register. Use it to discover functions in another linked crate or to select the crates from configuration. Calling `Seeders::discover` again with the same crate keeps one registration. Repeated builder callbacks add to the selection. The existing `with_seeders` call still accepts class entries.
 
+Duplicate function names, multiple default functions, and conflicts with class entries return `openrust::foundation::StartupError::Seeders`. Discovery via `discover_services` checks these conflicts during `try_create()`. Discovery via `with_compiled_seeders` checks them during `boot()`, after the selection is configured.
+
 ```rust
 use openrust::foundation::configuration::ApplicationBuilder;
 

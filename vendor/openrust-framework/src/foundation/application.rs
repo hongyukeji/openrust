@@ -224,7 +224,10 @@ impl Application {
                 LifecycleCallback::Async(callback) => callback(self.container_handle()).await,
                 LifecycleCallback::Services(configure) => self.register_services(configure).await,
             }
-            .map_err(|source| BootstrapError::LifecycleFailed { source })?;
+            .map_err(|source| match source.downcast::<BootstrapError>() {
+                Ok(error) => *error,
+                Err(source) => BootstrapError::LifecycleFailed { source },
+            })?;
         }
         Ok(())
     }
