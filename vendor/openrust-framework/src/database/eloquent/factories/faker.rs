@@ -414,7 +414,7 @@ macro_rules! sample_formatters {
 
 sample_formatters! {
     language_code ["languageCode"] => LANGUAGE_CODE,
-    country_code ["countryCode"] => COUNTRY_CODE,
+    provider_country_code ["countryCode"] => COUNTRY_CODE,
     country_iso_alpha3 ["countryISOAlpha3"] => COUNTRY_ISOALPHA3,
     currency_code ["currencyCode"] => CURRENCY_CODE,
     emoji ["emoji"] => EMOJI,
@@ -1504,6 +1504,12 @@ impl Faker {
                 faker::address::raw::StreetSuffix,
             ),
         }
+    }
+
+    /// 返回两个大写字母组成的 ISO 国家或地区代码，如 `US`。
+    pub fn country_code(&self) -> String {
+        let mut rng = self.random.fake_rng();
+        generate!(@sample rng, faker::address::en::CountryCode())
     }
 
     pub fn country(&self) -> String {
@@ -5921,6 +5927,10 @@ impl UniqueFaker<'_> {
 
     pub fn country(&self) -> DatabaseResult<String> {
         self.generate("country", || self.0.country())
+    }
+
+    pub fn country_code(&self) -> DatabaseResult<String> {
+        self.generate("countryCode", || self.0.country_code())
     }
 
     pub fn state(&self) -> DatabaseResult<String> {

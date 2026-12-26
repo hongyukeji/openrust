@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 类型化 Faker 国家代码已对齐固定 Laravel Rust 的 249 个代码。具名 `countryCode` 保留 247 个 Provider 样本，实际 HTTP 和 SQLite 模型工厂通过。 [国家代码回归](audits/02-04/README.md#faker-native-country-codes)
+
 2026-12-26 Faker 首次设种直接发布已初始化的随机源。并存应用的模型工厂验证默认种子、显式优先级、重放和 `fake()` 实例隔离。 [应用工厂设种](audits/02-04/README.md#faker-application-seed)
 
 2026-12-26 类型化 Faker 的电话号码已对齐固定版 Rust 的 555 保留号段，地区展示号码改用 `provider_phone_number()`。框架和根应用的 123 项 Faker 回归通过。 [原生虚构电话号码](audits/02-04/README.md#faker-native-phone-fixtures)

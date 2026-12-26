@@ -635,7 +635,9 @@ fn sample_named_collections() -> DatabaseResult<(Value, Value)> {
 
 ### Locale, Country and Currency Samples {#locale-and-code-samples}
 
-Use `language_code()`, `country_code()`, `country_iso_alpha3()`, `currency_code()`, and `emoji()` for fixture values from the pinned Faker catalog. `random_locale()` samples a locale identifier such as `en-GB` or `zh-Hant`. It corresponds to upstream Faker’s `locale()` formatter. The existing `locale()` reads the configured generator locale. The sample catalog includes historical identifiers. All six formatters support `unique`. Call these catalogs by name with `format`. The name `locale` samples fixture data and `faker.locale()` reads the configured generator locale.
+Use `country_code()` for an owned two-letter ISO country code from the Laravel Rust catalog. For the older catalog or a borrowed `&'static str`, use `provider_country_code()`. These two typed methods share uniqueness history. The named `format("countryCode", &[])` uses the provider catalog and follows the named formatter’s separate uniqueness rules.
+
+Use `language_code()`, `country_iso_alpha3()`, `currency_code()`, and `emoji()` for fixture values from the pinned Faker catalog. The sample catalog includes historical identifiers. `random_locale()` samples a locale identifier such as `en-GB` or `zh-Hant` and corresponds to the upstream `locale` formatter. `faker.locale()` reads the configured generator locale. These catalogs support unique generation and named formatting.
 
 Use `toLower` and `toUpper` through `format` to convert UTF-8 text with Unicode case rules. An omitted argument yields an empty string.
 

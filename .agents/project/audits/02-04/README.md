@@ -1,5 +1,15 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 类型化国家代码与具名目录 {#faker-native-country-codes}
+
+2026-12-26 从 `f4b1d15da` 接续。固定 Laravel Rust 的 `Faker::country_code()` 使用已锁定的 `fake` 5.1.0，生成两个字母的代码并返回 `String`。本仓旧类型化入口返回借用值，目录缺少 `BV` 和 `HM`。类型化入口改用固定 Rust 目录，原目录移至 `provider_country_code()`，供借用值和原目录的调用方使用。具名 `countryCode` 继续使用 Provider 目录和按名称去重的原有规则。两个类型化入口共用 `countryCode` 唯一值历史。 [固定 Rust 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/faker.rs#L435-L442)
+
+Windows x64、Rust 1.99.0 的隔离源码使用 `artisan-db-sqlsrv` 守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test eloquent_factories --test faker_identity --test faker_text` 及 `cargo +1.99.0 test --locked --offline -p openrust --test seeding faker_`。127 项框架测试与 43 项根应用测试通过，条件型 MySQL 项按对应夹具另计。核对 249 个类型化样本和 247 个具名样本的穷尽、重置和历史边界。实际 TCP HTTP 返回原生代码，SQLite 模型工厂写入并回读代码。
+
+同一批根应用回归运行 `faker_unique_words_replay_beyond_the_dictionary`、`faker_lorem_preserves_counts_byte_limits_and_unique_history` 和 `faker_named_text_and_internet_reuse_typed_generators`。覆盖固定种子重放 1024 个互异单词、重复后的编号、单次重试耗尽、文本边界及具名参数。真实 TCP HTTP 回归验证随机数、十进制取值、日期边界和保留域名。
+
+隔离 MySQL 8.4.13 另以 `python scripts/fixtures/mysql_acceptance.py -- cargo +1.99.0 test --locked --offline -p openrust --test seeding artisan_faker_is_shared_by_application_and_locale_on_mysql -- --exact` 通过 1 项。两个应用分别执行 `db:seed`，验证模型工厂共享历史、第二次生成时报耗尽、数据库仅写入一条、应用独立及 Provider 配置隔离。框架库、三个框架测试目标与根 `seeding` 的严格 Clippy、全仓格式和三语正文通过。
+
 ## 应用工厂设种与测试隔离 {#faker-application-seed}
 
 2026-12-26 从 `f05d48c58` 接续。固定 Laravel Rust 在锁内设置应用工厂随机源，测试名默认种子只初始化一次。OpenRust 首次显式设种时先在 `OnceLock` 安装临时随机源，随后才用请求的种子替换。共享生成器在两步之间可读取临时源。现在首次发布已完成初始化的随机源，已有随机源继续在锁内更新。应用工厂与 `fake()` 的容器绑定各自维护序列。公开签名及唯一值历史语义沿用既有约定。 [固定 Faker 状态](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/faker.rs#L91-L147)

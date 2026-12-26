@@ -2740,7 +2740,7 @@ fn faker_miscellaneous_codes_and_emoji_preserve_the_configured_locale() -> Datab
         Ok(())
     }
 
-    check_codes(|| unique.country_code(), 247, 2)?;
+    check_codes(|| unique.provider_country_code(), 247, 2)?;
     check_codes(|| unique.country_iso_alpha3(), 249, 3)?;
     check_codes(|| unique.currency_code(), 154, 3)?;
     let mut emoji = (0..56)
@@ -6635,7 +6635,7 @@ fn faker_named_miscellaneous_and_base_match_typed_values() -> DatabaseResult<()>
     for (method, sample) in [
         ("locale", Faker::random_locale as fn(&Faker) -> &'static str),
         ("languageCode", Faker::language_code),
-        ("countryCode", Faker::country_code),
+        ("countryCode", Faker::provider_country_code),
         ("countryISOAlpha3", Faker::country_iso_alpha3),
         ("currencyCode", Faker::currency_code),
         ("emoji", Faker::emoji),

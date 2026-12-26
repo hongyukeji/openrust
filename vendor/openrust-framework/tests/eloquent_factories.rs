@@ -234,6 +234,7 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                         "url": faker.url(),
                         "state": faker.pick(&["ready", "pending"]),
                         "postal": faker.postal_code(),
+                        "country": faker.country_code(),
                         "ulid": faker.ulid().to_string(),
                     }))
                 });
@@ -254,7 +255,12 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                 &[],
             ).await.unwrap();
             let model = Factory::<Author>::with_faker(|faker| {
-                let name = format!("{}|{}", faker.uuid(), faker.past_date(1.month()));
+                let name = format!(
+                    "{}|{}|{}",
+                    faker.uuid(),
+                    faker.past_date(1.month()),
+                    faker.country_code()
+                );
                 Attributes::from([("name".into(), name.into())])
             })
             .create_on(&connection)
@@ -273,6 +279,12 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                 .unwrap()
                 .clone();
             assert_eq!(model.get_attribute("name"), Some(&value));
+            let Value::Text(persisted) = &value else {
+                panic!("工厂应保存文本名称")
+            };
+            let country = persisted.rsplit_once('|').unwrap().1;
+            assert_eq!(country.len(), 2);
+            assert!(country.bytes().all(|byte| byte.is_ascii_uppercase()));
 
             let seeded = || {
                 Factory::<Author>::with_faker(|faker| {
@@ -340,6 +352,9 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                 Some("ready" | "pending")
             ));
             assert!(!generated["postal"].as_str().unwrap().is_empty());
+            let country = generated["country"].as_str().unwrap();
+            assert_eq!(country.len(), 2);
+            assert!(country.bytes().all(|byte| byte.is_ascii_uppercase()));
             let id = generated["ulid"]
                 .as_str()
                 .unwrap()

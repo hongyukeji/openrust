@@ -1297,10 +1297,10 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [ ] **数据库物理挂起**。在独立主机验证当前原生连接池的实际挂起与唤醒。 [验收记录](audits/laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算)
 - [ ] 应用构建已接入多组迁移和重名检查，待验收三库 Artisan、路径筛选及扩展迁移覆盖，继续对齐启动错误分类。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
-- [ ] LR-03：实测 model::Unique 的跨入口共享历史、重置、耗尽和用户工厂生成，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03 类型化唯一值跨入口的历史、重置和耗尽已实测。MySQL 的两次 Artisan 播种验证应用内模型工厂共享历史及各应用隔离。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
 - [x] LR-03 应用工厂设种、实例 `reseed` 和测试名种子优先级已用并存应用、SQLite 工厂及真实 HTTP 实测。 [Faker 设种记录](audits/02-04/README.md#faker-application-seed)
-- [ ] LR-03：验证 Faker 唯一文本编号、共享历史和有限重试，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测 Faker 默认文本、唯一值、种子重放和命名格式，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03 Faker 唯一文本已实测 1024 个互异单词、编号、重放及有限重试。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
+- [x] LR-03 Faker 默认文本、唯一值、种子重放和具名格式已通过框架与根应用回归。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
 - [x] LR-03：三库实测声明式 Model::upsert 异形行默认值、跨段回滚，模型查询 upsert_values 时间戳优先级、唯一 ID 和原 upsert 关系转发，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证自定义 IntoRows 的插入、冲突更新、空批次和旧 Record 调用推断，核对模型时间戳，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验收带别名及前缀的插入、冲突更新和聚合表达式；核定 truncate 的别名限制，见 [查询账本](audits/02-04/README.md)。
@@ -1338,6 +1338,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03 已实测唯一整数跨类型去重、范围耗尽、定长编码与重置。 [Faker 回归](audits/02-04/README.md#faker-native-internet-fixtures)
 - [x] LR-03 类型化 Faker 的邮件、URL 和 IP 使用保留域名及文档网段，地区模板由 Provider 方法和具名 formatter 保留。 [Faker 原生网络样本](audits/02-04/README.md#faker-native-internet-fixtures)
 - [x] LR-03 类型化 Faker 的电话号码使用保留的虚构号码段，地区展示模板及具名 formatter 保留。实测原生唯一号码的编号和有限重试。 [原生虚构电话号码](audits/02-04/README.md#faker-native-phone-fixtures)
+- [x] LR-03 类型化 Faker 国家代码对齐固定 Rust 目录，经实际 HTTP、SQLite 模型工厂及原目录耗尽测试验证。 [国家代码回归](audits/02-04/README.md#faker-native-country-codes)
 - [ ] LR-03：实测 Faker 数值范围、种子重放和 HTTP 消费，继续核对唯一值生成，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测多方言非阻塞锁、双事务竞争及联合结果拒绝加锁，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：核定 to_sql 返回类型迁移，实测 SQL 预览、绑定顺序及多对多约束匹配，见 [查询账本](audits/02-04/README.md)。

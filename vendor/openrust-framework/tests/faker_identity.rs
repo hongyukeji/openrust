@@ -2,6 +2,45 @@ use openrust::database::eloquent::factories::fake;
 use regex::Regex;
 
 #[test]
+fn native_country_codes_use_the_fixed_rust_catalog_and_share_history() {
+    use openrust::model::Faker;
+    use std::collections::HashSet;
+
+    let generator = Faker::new("zh-Hans-CN").unwrap();
+    generator.reseed(51);
+    let first: String = generator.country_code();
+    generator.reseed(51);
+    assert_eq!(generator.country_code(), first);
+
+    let unique = generator.unique_with_reset(true);
+    let codes = (0..249)
+        .map(|_| unique.country_code().unwrap())
+        .collect::<HashSet<_>>();
+    assert_eq!(codes.len(), 249);
+    assert!(codes.contains("BV"));
+    assert!(codes.contains("HM"));
+    assert!(
+        codes
+            .iter()
+            .all(|code| { code.len() == 2 && code.bytes().all(|byte| byte.is_ascii_uppercase()) })
+    );
+    assert!(unique.country_code().is_err());
+    assert!(unique.provider_country_code().is_err());
+
+    let named = (0..247)
+        .map(|_| match unique.format("countryCode", &[]).unwrap() {
+            openrust::database::Value::Text(code) => code,
+            other => panic!("具名国家代码应为文本，得到 {other:?}"),
+        })
+        .collect::<HashSet<_>>();
+    assert_eq!(named.len(), 247);
+    assert!(named.is_subset(&codes));
+    assert!(!named.contains("BV") && !named.contains("HM"));
+    assert!(unique.format("countryCode", &[]).is_err());
+    assert!(generator.unique_with_reset(true).country_code().is_ok());
+}
+
+#[test]
 fn native_unique_email_and_url_use_reserved_domains() {
     let generator = openrust::model::Faker::new("zh-Hans-CN").unwrap();
     generator.reseed(17);

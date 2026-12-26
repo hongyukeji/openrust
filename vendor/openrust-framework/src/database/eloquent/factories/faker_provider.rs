@@ -411,7 +411,7 @@ fn defaults(name: &str) -> Option<Builtin> {
         },
         "locale" => |faker, _| Ok(faker.random_locale().into()),
         "languagecode" => |faker, _| Ok(faker.language_code().into()),
-        "countrycode" => |faker, _| Ok(faker.country_code().into()),
+        "countrycode" => |faker, _| Ok(faker.provider_country_code().into()),
         "countryisoalpha3" => |faker, _| Ok(faker.country_iso_alpha3().into()),
         "currencycode" => |faker, _| Ok(faker.currency_code().into()),
         "emoji" => |faker, _| Ok(faker.emoji().into()),
