@@ -14,7 +14,7 @@ use openrust::{
     events::{Delivery, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::{Application, configuration::ReportDecision},
     http::client::Factory,
-    support::{facades::Facade, source_path::cargo_package},
+    support::{Str, facades::Facade, php_float_string, source_path::cargo_package},
 };
 use serde_json::{Value, json};
 pub use servers::{Memory, Servers};
@@ -516,6 +516,38 @@ impl LivewireSnapshot {
             _ => None,
         }
     }
+
+    fn path(&self) -> Result<Option<String>> {
+        let Self::Encoded(snapshot) = self else {
+            return Err(crate::Error::InvalidPayload(serde::de::Error::custom(
+                "Livewire 快照必须是 JSON 字符串",
+            )));
+        };
+        let snapshot: Value = serde_json::from_str(snapshot)?;
+        // Livewire 的路径经过 PHP 字符串前缀处理，数组和对象会触发类型错误。
+        Ok(match snapshot.pointer("/memo/path") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(path)) => Some(Str::start(path, "/")),
+            Some(Value::Bool(path)) => Some(if *path { "/1" } else { "/" }.to_owned()),
+            Some(Value::Number(path)) => {
+                let number = path
+                    .as_i64()
+                    .map(|integer| integer.to_string())
+                    .or_else(|| path.as_f64().map(php_float_string))
+                    .ok_or_else(|| {
+                        crate::Error::InvalidPayload(serde::de::Error::custom(
+                            "Livewire 快照路径中的数值无效",
+                        ))
+                    })?;
+                Some(format!("/{number}"))
+            }
+            Some(Value::Array(_) | Value::Object(_)) => {
+                return Err(crate::Error::InvalidPayload(serde::de::Error::custom(
+                    "Livewire 快照路径必须是标量",
+                )));
+            }
+        })
+    }
 }
 
 impl RequestObservation {
@@ -535,26 +567,13 @@ impl RequestObservation {
             return Ok(false);
         }
 
-        let attribution = match &self.snapshot {
-            Some(LivewireSnapshot::Encoded(snapshot)) => {
-                let snapshot: Value = serde_json::from_str(snapshot)?;
-                snapshot
-                    .pointer("/memo/path")
-                    .and_then(Value::as_str)
-                    .map(|path| {
-                        (
-                            format!("/{}", path.trim_start_matches('/')),
-                            format!("via {}", self.path),
-                        )
-                    })
-            }
-            Some(LivewireSnapshot::InvalidType) => {
-                return Err(crate::Error::InvalidPayload(serde::de::Error::custom(
-                    "Livewire 快照必须是 JSON 字符串",
-                )));
-            }
-            None => None,
-        };
+        let attribution = self
+            .snapshot
+            .as_ref()
+            .map(LivewireSnapshot::path)
+            .transpose()?
+            .flatten()
+            .map(|path| (path, format!("via {}", self.path)));
         let (path, via) = attribution
             .as_ref()
             .map_or((self.path.as_str(), self.via.as_str()), |(path, via)| {

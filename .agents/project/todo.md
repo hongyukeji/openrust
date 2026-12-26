@@ -1806,6 +1806,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **Pulse 请求终止采样**。三库实测两个请求 Recorder 读取终止后的配置，并将采集归入首个 Livewire 组件的页面。[开发记录](audits/pulse/README.md#request-termination-sampling)
 - [x] **Pulse 登出请求归因**。SQLite、MySQL 和 PostgreSQL 通过实际会话登出核对两个请求 Recorder 及后续访客请求隔离。 [开发记录](audits/pulse/README.md#logout-request-attribution)
 - [x] **Pulse Livewire 快照类型**。三库通过有效页面快照、空结构回退和非空结构错误，核对 HTTP 响应、两个请求 Recorder 及实际仓储。 [开发记录](audits/pulse/README.md#livewire-snapshot-input-shape)
+- [x] **Pulse Livewire 页面路径类型**。三库实测数字与布尔路径、null 回退、对象和数组错误，以及认证用户计数及慢请求归因。[开发记录](audits/pulse/README.md#livewire-memo-path-values)
 - [ ] **Pulse、Telescope、Horizon 剩余开发与发布验收**。Pulse 的 Recorder 与完整 Livewire 生命周期、Telescope Watcher 的异步来源链及剩余响应契约按专项账本推进。Horizon 待目标 Redis 拓扑、故障转移端点、服务管理器（含 Windows SCM）、物理 x86_64 和最终交付矩阵验收。见[专项账本](audits/extension-parity.md)及[过往平台验收](audits/completed-todo.md#观测扩展已完成验收)。
 
 <a id="artisan-controllers-handoff"></a>

@@ -1,5 +1,13 @@
 # Pulse
 
+## Livewire 页面路径的类型处理 {#livewire-memo-path-values}
+
+2026-12-27 从 `44a7789f9` 接续。固定 Pulse 从已解码快照中读取非 null 的 `memo.path`，再通过 Laravel 的字符串前缀处理。PHP 8.2.9 的本机探针确认数字和布尔值按字符串处理，数组和对象触发类型错误。OpenRust 改用框架的字符串前缀及 PHP 浮点转换，结构值沿用采集错误边界。路径缺失或为 null 时按更新路由采集。探针保存在 `target/tmp/artisan-db-sqlsrv/pulse-livewire-memo-path.php`。[固定 Pulse 路由解析](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/LivewireRoutes.php#L14-L29) · [固定 Laravel 字符串前缀](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Str.php#L1402-L1425)
+
+Windows x64、Rust 1.99.0 的 SQLite 旧版经实际 HTTP 复现 14 条慢请求记录，预期 12 条。修复后经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，分别通过 36、3 项。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 使用同一制品各通过 `request_recorders_attribute_named_livewire_updates_to_the_decoded_page`。核对整数、浮点数、两种布尔值、null 回退、两种结构值拒绝、认证用户计数和 HTTP 响应。普通依赖图确认 Pulse 默认关闭并可显式启用。日志为 `target/tmp/artisan-db-sqlsrv/pulse-livewire-memo-path-{baseline,fixed,mysql,pgsql}.log`。
+
+Pulse 库、Provider 和 Worker 目标严格 Clippy 通过。改动文件格式、三语正文和差异空白检查通过。
+
 ## Livewire 快照类型校验 {#livewire-snapshot-input-shape}
 
 2026-12-27 从 `a93ff7c25` 接续。固定 Pulse 将有值的首个 Livewire 快照作为 JSON 字符串解析。PHP 8.2.9 探针确认非空对象、非空数组会触发类型错误，空对象和空数组沿用更新路由。OpenRust 过去把所有非字符串都当作缺失快照。SQLite HTTP 回归送入两种非空结构后多出两条慢请求。现在保留快照类型直到对应 Recorder 实际采样，有效 JSON 仍归入 `memo.path`，空结构走更新路由，非空结构走原有的采集错误处理。 [固定 Livewire 路由解析](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/LivewireRoutes.php#L15-L30)

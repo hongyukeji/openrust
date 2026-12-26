@@ -64,7 +64,7 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 `Queues`、`UserJobs` 和 `SlowJobs` 按工作顯示名稱比對 `ignore`。例如，透過 `Artisan::queue` 派送的工作會以命令名稱比對。`SlowJobs` 也用工作顯示名稱比對閾值規則及彙總慢工作。每次嘗試從 `JobProcessing` 開始計時，到第一個成功、失敗或例外後釋放事件為止。`sync` 連線不計入。
 
-對於路由名稱以 `livewire.update` 結尾的請求，`SlowRequests` 和 `UserRequests` 使用 `components[0].snapshot` 的 JSON 字串中的 `memo.path`。慢請求記錄的 `via` 欄位保留處理路由。快照為空或缺少 `memo.path` 時，依更新路由收集。JSON 無效或快照收到非空物件或陣列時，略過該次收集。Pulse 使用 HTTP 核心已有的請求快照，保持不透明請求本文的未讀取狀態。
+對於路由名稱以 `livewire.update` 結尾的請求，`SlowRequests` 和 `UserRequests` 使用 `components[0].snapshot` 的 JSON 字串中的 `memo.path`。數字和布林路徑依 PHP 規則轉換為字串。慢請求記錄的 `via` 欄位保留處理路由。快照為空、缺少 `memo.path` 或路徑為 null 時，依更新路由收集。JSON 無效、快照為非空物件或陣列、路徑為物件或陣列時，略過該次收集。Pulse 使用 HTTP 核心已有的請求快照，保持不透明請求本文的未讀取狀態。
 
 這兩個記錄器會在終止中介軟體和延後回呼結束後讀取取樣率、忽略規則和閾值。在此期間修改已註冊記錄器的設定，會套用到同一次請求。
 

@@ -339,6 +339,13 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
         ("update", json!({}), 2),
         ("update", json!([]), 2),
         ("update", json!(r#"{"memo":{}}"#), 1),
+        ("update", json!(r#"{"memo":{"path":12}}"#), 2),
+        ("update", json!(r#"{"memo":{"path":1e20}}"#), 2),
+        ("update", json!(r#"{"memo":{"path":true}}"#), 2),
+        ("update", json!(r#"{"memo":{"path":false}}"#), 2),
+        ("update", json!(r#"{"memo":{"path":null}}"#), 2),
+        ("update", json!(r#"{"memo":{"path":[]}}"#), 1),
+        ("update", json!(r#"{"memo":{"path":{}}}"#), 1),
         ("unread", json!(r#"{"memo":{"path":"never-read"}}"#), 1),
         ("ordinary", json!(r#"{"memo":{"path":"also-unused"}}"#), 1),
         ("update", json!(r#"{"memo":{"path":"zero"}}"#), 0),
@@ -381,9 +388,13 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
             serde_json::from_str::<serde_json::Value>(key).unwrap()
         })
         .collect::<Vec<_>>();
-    assert_eq!(actual.len(), 7);
+    assert_eq!(actual.len(), 12);
     for expected in [
         json!(["POST", "/orders", "via /api/update"]),
+        json!(["POST", "/12", "via /api/update"]),
+        json!(["POST", "/1.0E+20", "via /api/update"]),
+        json!(["POST", "/1", "via /api/update"]),
+        json!(["POST", "/", "via /api/update"]),
         json!(["POST", "/api/update", "provider::decoded_request"]),
         json!(["POST", "/api/unread", "provider::item"]),
         json!(["POST", "/api/ordinary", "provider::decoded_request"]),
@@ -395,7 +406,7 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
         );
     }
     let fallback = json!(["POST", "/api/update", "provider::decoded_request"]);
-    assert_eq!(actual.iter().filter(|entry| *entry == &fallback).count(), 3);
+    assert_eq!(actual.iter().filter(|entry| *entry == &fallback).count(), 4);
     for kind in ["user_request", "slow_user_request"] {
         assert_eq!(
             connection
