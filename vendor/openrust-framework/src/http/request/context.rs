@@ -42,6 +42,15 @@ impl RequestIdentity {
 }
 
 impl RequestAttributes {
+    pub(super) fn fork(&self) -> Self {
+        Self(Arc::new(Mutex::new(self.snapshot())))
+    }
+
+    pub(super) fn accept_fork(&self, fork: &Self) {
+        let attributes = fork.snapshot();
+        *self.0.lock().expect("request attributes lock poisoned") = attributes;
+    }
+
     pub(crate) fn snapshot(&self) -> HashMap<String, ParameterValue> {
         self.0
             .lock()
@@ -296,7 +305,7 @@ pub(crate) fn with_page_head<T>(
     })
 }
 
-fn active_page_head() -> Option<crate::head::RequestHead> {
+pub(in crate::http) fn active_page_head() -> Option<crate::head::RequestHead> {
     with_context(|context| {
         context
             .page_head

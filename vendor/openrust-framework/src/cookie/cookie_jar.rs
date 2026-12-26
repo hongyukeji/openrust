@@ -56,6 +56,13 @@ impl CookieJar {
         }
     }
 
+    pub(crate) fn fork_request(&self) -> Self {
+        Self {
+            queued: self.queued.clone(),
+            ..self.for_request()
+        }
+    }
+
     fn build(
         &self,
         name: &str,

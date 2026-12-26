@@ -426,6 +426,136 @@ async fn tower_can_cancel_one_downstream_call_and_continue_with_another() {
         .assert_content("second call");
 }
 
+#[tokio::test]
+async fn parallel_tower_calls_isolate_request_context_and_cancel_the_loser() {
+    use axum::{extract::Request as TowerRequest, middleware::Next as TowerNext};
+    use openrust::{
+        cookie::middleware::AddQueuedCookiesToResponse,
+        head::{self, Head},
+        support::facades::{Cookie, Url},
+    };
+    use std::sync::atomic::AtomicBool;
+    use tokio::sync::Barrier;
+
+    struct Branches {
+        barrier: Barrier,
+        cancelled: AtomicBool,
+    }
+    struct Cancelled<'a>(&'a AtomicBool);
+    impl Drop for Cancelled<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    struct CheckWinner;
+    impl Middleware for CheckWinner {
+        fn handle<'a>(
+            &'a self,
+            request: &'a mut Request,
+            next: BorrowedNext<'a>,
+        ) -> HttpFuture<'a, Result<Response, HttpError>> {
+            Box::pin(async move {
+                let response = next.run(request).await;
+                assert_branch(request, "fast");
+                assert!(head::render()?.to_string().contains("selected-fast"));
+                Ok(response)
+            })
+        }
+    }
+
+    fn assert_branch(request: &Request, branch: &str) {
+        assert_eq!(
+            request
+                .attributes()
+                .get("branch")
+                .unwrap()
+                .downcast::<String>()
+                .unwrap()
+                .as_str(),
+            branch,
+        );
+        assert!(Url::full().unwrap().ends_with(&format!("?branch={branch}")));
+    }
+
+    fn probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let state = request.extension::<Arc<Branches>>().unwrap();
+            let query = request.query(Some("branch"))?.unwrap();
+            let branch = query.as_str().unwrap();
+            assert!(head::render()?.to_string().contains("Parallel route"));
+            let _cancelled = (branch == "slow").then(|| Cancelled(&state.cancelled));
+            state.barrier.wait().await;
+            request.attributes().insert(
+                "branch",
+                openrust::container::ParameterValue::new(branch.to_owned()),
+            );
+            Cookie::queue(Cookie::make(branch, "seen", 1, &Default::default())?)?;
+            head::merge(Head::new().meta("choice", format!("selected-{branch}")));
+            state.barrier.wait().await;
+            assert_branch(request, branch);
+            let sibling = if branch == "slow" { "fast" } else { "slow" };
+            assert!(Cookie::queued(sibling, None)?.is_none());
+            assert!(
+                head::render()?
+                    .to_string()
+                    .contains(&format!("selected-{branch}"))
+            );
+            state.barrier.wait().await;
+            if branch == "slow" {
+                return std::future::pending().await;
+            }
+            Ok(Response::new("fast response"))
+        })
+    }
+
+    let state = Arc::new(Branches {
+        barrier: Barrier::new(2),
+        cancelled: AtomicBool::default(),
+    });
+    let mut app = TestApp::create(|builder| {
+        let state = state.clone();
+        builder.with_route_files(Routing::default().routes(move |router: &mut Router| {
+            let state = state.clone();
+            let race = axum::middleware::from_fn(move |mut fast: TowerRequest, next: TowerNext| {
+                let state = state.clone();
+                async move {
+                    let mut slow = TowerRequest::new(Body::empty());
+                    *slow.extensions_mut() = fast.extensions().clone();
+                    *slow.headers_mut() = fast.headers().clone();
+                    *slow.uri_mut() = "http://localhost/parallel?branch=slow".parse().unwrap();
+                    *fast.uri_mut() = "http://localhost/parallel?branch=fast".parse().unwrap();
+                    slow.extensions_mut().insert(state.clone());
+                    fast.extensions_mut().insert(state.clone());
+                    let pending = next.clone().run(slow);
+                    tokio::pin!(pending);
+                    tokio::select! {
+                        biased;
+                        _ = &mut pending => panic!("slow branch must still be running"),
+                        response = next.run(fast) => response,
+                    }
+                }
+            });
+            router
+                .get("/parallel", probe)
+                .with_head(Head::new().title("Parallel route"))
+                .middleware((AddQueuedCookiesToResponse, CheckWinner, layer(race)));
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let response = tokio::time::timeout(Duration::from_secs(3), app.get("/parallel"))
+        .await
+        .expect("expected two concurrent downstream calls")
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_content("fast response")
+        .assert_cookie("fast", "seen")
+        .assert_cookie_missing("slow");
+    assert!(state.cancelled.load(Ordering::SeqCst));
+}
+
 #[derive(Clone, Copy)]
 struct Stamp(&'static str);
 

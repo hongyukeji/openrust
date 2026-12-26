@@ -113,6 +113,42 @@ impl Request {
         );
     }
 
+    pub(in crate::http) fn fork_for_tower_layer(
+        &self,
+        transport: NativeRequest<Body>,
+        prior: Option<&Self>,
+    ) -> Self {
+        let previous = prior.unwrap_or(self);
+        let mut request = self.snapshot_for_tower_layer();
+        request.resume_after_tower_layer(transport);
+        request.attributes = previous.attributes.fork();
+        if request
+            .extensions()
+            .get::<crate::auth::AuthCache>()
+            .is_some()
+        {
+            request
+                .extensions_mut()
+                .insert(crate::auth::AuthCache::default());
+        }
+        request.validation_secrets = previous
+            .validation_secrets
+            .get()
+            .map(crate::validation::secret_paths::SecretStore::snapshot)
+            .map(OnceLock::from)
+            .unwrap_or_default();
+        request
+    }
+
+    pub(in crate::http) fn accept_tower_branch(&mut self, mut branch: Self) {
+        self.attributes.accept_fork(&branch.attributes);
+        branch.attributes = self.attributes.clone();
+        if let Some(cache) = self.extension::<crate::auth::AuthCache>().cloned() {
+            branch.extensions_mut().insert(cache);
+        }
+        *self = branch;
+    }
+
     pub(in crate::http) fn lend_to_middleware(&mut self) -> Result<Self, HttpError> {
         let session = self.session.lend()?;
         let body = self.take_raw_body();

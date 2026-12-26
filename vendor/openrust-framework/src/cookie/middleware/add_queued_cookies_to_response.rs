@@ -49,3 +49,20 @@ pub(in crate::cookie) fn with_queue<T>(
 pub(crate) async fn request_scope<F: std::future::Future>(future: F) -> F::Output {
     QUEUE.scope(None, future).await
 }
+
+pub(crate) async fn branch_scope<F: Future>(
+    queue: Option<CookieJar>,
+    future: F,
+) -> (F::Output, Option<CookieJar>) {
+    let queue = queue.or_else(|| with_queue(|jar| jar.fork_request()).ok());
+    QUEUE
+        .scope(queue.map(RefCell::new), async {
+            let output = future.await;
+            (output, with_queue(std::mem::take).ok())
+        })
+        .await
+}
+
+pub(crate) fn accept_branch_queue(queue: CookieJar) {
+    let _ = with_queue(|current| *current = queue);
+}

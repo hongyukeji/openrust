@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-26 已匹配且尚未启动会话的路由支持 Tower 并行下游，选中响应携带该分支的请求状态、Cookie 和页面 Head。Windows x64 定向 26 项通过。全局层和带会话路由的并行写回继续按 LR-02 接续。[并行调用记录](audits/00-02/lr-02-routing.md#tower-parallel-route-calls)
+
 2026-12-26 远程邮件附件超限已接入 Worker 当次终止分类。Windows x64 的独立 Artisan Worker 验证 25 MiB 边界、声明长度和分块超限及 503 重试，邮件与通知套件 35 项通过。[附件超限](audits/06-06/README.md#remote-attachment-size-limit)
 
 2026-12-26 Pulse 的 `pulse:check` 已能采集 Windows 配置中的带盘符和空格的目录。原生 Windows x64 的 Provider 34 项开发回归通过。[磁盘采样](audits/pulse/README.md#windows-volume-sampling)

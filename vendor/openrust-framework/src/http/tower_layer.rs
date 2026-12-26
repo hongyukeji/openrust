@@ -1,6 +1,7 @@
 use std::{
     any::{TypeId, type_name},
     convert::Infallible,
+    sync::{Arc, Mutex},
 };
 
 use axum::{
@@ -8,14 +9,21 @@ use axum::{
     response::{IntoResponse, Response as TransportResponse},
     routing::Route,
 };
+use futures_util::stream::{FuturesUnordered, StreamExt as _};
 use tokio::sync::{mpsc, oneshot};
 use tower::{Service, ServiceExt};
 
 use crate::{
+    container::Container,
     contracts::http::Middleware,
+    cookie::{CookieJar, middleware::accept_branch_queue},
+    head::RequestHead,
     http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::MiddlewareEntry,
+    support::facades::current_container,
 };
+
+use super::request_context::{self, Metadata};
 
 /// 将 Tower 层注册到路由或应用的全局中间件栈。
 #[derive(Clone, Debug)]
@@ -54,6 +62,15 @@ type Forward = (TransportRequest, oneshot::Sender<TransportResponse>);
 
 #[derive(Clone)]
 struct RouteContinuation(mpsc::Sender<Forward>);
+
+#[derive(Clone)]
+struct ForwardedRequest(Arc<Mutex<Option<Branch>>>);
+
+struct Branch {
+    request: Request,
+    queue: Option<CookieJar>,
+    head: Option<RequestHead>,
+}
 
 tokio::task_local! {
     static CONTINUATION: RouteContinuation;
@@ -100,6 +117,14 @@ impl Middleware for RouteLayer {
             let mut transport = request.for_tower_layer();
             transport.extensions_mut().insert(continuation.clone());
             let service = CONTINUATION.scope(continuation, self.service.clone().oneshot(transport));
+            if request.matched_route
+                && !has_outer_session
+                && let Some(container) = current_container()
+            {
+                return Ok(
+                    run_parallel(service, receiver, &next, request, snapshot, container).await,
+                );
+            }
             tokio::pin!(service);
             let mut forwarded = false;
             // 在当前请求任务中依次执行，以保留请求作用域和独占会话。
@@ -130,6 +155,94 @@ impl Middleware for RouteLayer {
             }
         })
     }
+}
+
+async fn run_parallel(
+    service: impl Future<Output = Result<TransportResponse, Infallible>>,
+    mut receiver: mpsc::Receiver<Forward>,
+    next: &BorrowedNext<'_>,
+    request: &mut Request,
+    snapshot: Request,
+    container: Arc<Container>,
+) -> Response {
+    tokio::pin!(service);
+    let mut running = FuturesUnordered::new();
+    let mut last: Option<ForwardedRequest> = None;
+    let mut overlapped = false;
+    loop {
+        tokio::select! {
+            result = &mut service => {
+                drop(running);
+                let mut response = result.unwrap();
+                // 并行分支的返回值以响应来源为准。顺序重试也支持层重新构造最后的响应。
+                let selected = response.extensions_mut().remove::<ForwardedRequest>()
+                    .or(last.filter(|_| !overlapped));
+                if let Some(selected) = selected
+                    && let Some(branch) = selected.0.lock().expect("Tower 请求锁已损坏").take()
+                {
+                    request.accept_tower_branch(branch.request);
+                    request_context::refresh_metadata(request);
+                    if let Some(queue) = branch.queue {
+                        accept_branch_queue(queue);
+                    }
+                    if let Some(head) = branch.head {
+                        request_context::with_page_head(|current| *current = head);
+                    }
+                }
+                return Response::from_http(response);
+            }
+            Some((transport, respond)) = receiver.recv() => {
+                if !respond.is_closed() {
+                    overlapped |= !running.is_empty();
+                    let previous = last.as_ref().map(|last| last.0.lock().expect("Tower 请求锁已损坏"));
+                    let previous = previous.as_deref().and_then(Option::as_ref);
+                    let branch = Branch {
+                        request: snapshot.fork_for_tower_layer(transport, previous.map(|branch| &branch.request)),
+                        queue: previous.and_then(|branch| branch.queue.as_ref()).map(CookieJar::fork_request),
+                        head: previous.and_then(|branch| branch.head.clone()).or_else(request_context::active_page_head),
+                    };
+                    running.push(run_branch(container.clone(), next, branch, respond));
+                }
+            }
+            Some(completed) = running.next() => {
+                if completed.is_some() {
+                    last = completed;
+                }
+            }
+        }
+    }
+}
+
+async fn run_branch(
+    container: Arc<Container>,
+    next: &BorrowedNext<'_>,
+    branch: Branch,
+    mut respond: oneshot::Sender<TransportResponse>,
+) -> Option<ForwardedRequest> {
+    let Branch {
+        mut request,
+        queue,
+        head,
+    } = branch;
+    let metadata = Metadata::capture(&request);
+    let ((mut response, head), queue) = tokio::select! {
+        () = respond.closed() => return None,
+        result = crate::cookie::middleware::branch_scope(queue, request_context::scope(container, metadata, async {
+            request_context::refresh_metadata(&request);
+            if let Some(head) = head {
+                request_context::with_page_head(|current| *current = head);
+            }
+            let response = run_downstream(next, &mut request).await;
+            (response, request_context::active_page_head())
+        })) => result,
+    };
+    let completed = ForwardedRequest(Arc::new(Mutex::new(Some(Branch {
+        request,
+        queue,
+        head,
+    }))));
+    response.extensions_mut().insert(completed.clone());
+    respond.send(response).ok().map(|()| completed)
 }
 
 async fn run_downstream(next: &BorrowedNext<'_>, request: &mut Request) -> TransportResponse {
