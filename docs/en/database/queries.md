@@ -137,7 +137,7 @@ Use `chunk_with(count, callback)`, `chunk_by_id_with(count, callback, column, al
 
 Use `select_expression(expression, alias)` on Query Builder or an Eloquent query to append a trusted expression with bound values and a dialect-quoted alias.
 
-`exists()` and `doesnt_exist()` borrow the query. You can reuse the same builder for a count or a read, including inside a transaction. The original ordering and its bindings stay intact.
+`exists()` and `doesnt_exist()` borrow the query. You can reuse the same builder for a count or a read, including inside a transaction. The existence check removes ordering and its bindings after running query callbacks, except when group limits or row locks depend on the order. The original builder retains its ordering and bindings.
 
 Typed `get`, `first`, `sole`, `find`, `cursor`, `value` and `pluck` reads on `tx.table(...)` use that transaction. Finish reading before committing or rolling back. A deferred read cannot switch to a pooled connection once its transaction has ended.
 

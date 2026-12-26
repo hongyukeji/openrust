@@ -2792,16 +2792,16 @@ impl<'connection> Builder<'connection> {
                 view = transaction;
                 query.executor = Executor::Transaction(&mut view, name);
             }
-            // 分组限额依赖窗口排序；加锁查询的排序可能决定锁定哪些记录。
-            if query.group_limit.is_none() && query.lock.is_none() {
-                query.clear_orders();
-            }
             query.exists_query().await
         })
     }
 
     async fn exists_query(&mut self) -> DatabaseResult<bool> {
         self.prepare_execution()?;
+        // 分组限额依赖窗口排序；加锁查询的排序可能决定锁定哪些记录。
+        if self.group_limit.is_none() && self.lock.is_none() {
+            self.clear_orders();
+        }
         if (!self.groups.is_empty() || !self.havings.is_empty())
             && self.columns.is_empty()
             && self.unions.is_empty()

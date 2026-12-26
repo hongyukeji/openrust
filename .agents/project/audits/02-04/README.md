@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 存在性检查与查询回调 {#exists-query-callback-order}
+
+2026-12-26 从 `98e0fb562` 接续。固定 Laravel Rust 的 `exists()` 删除副本的排序后再生成存在性 SQL。OpenRust 的 `before_query` 还能在执行时添加排序。PostgreSQL 实测 `DISTINCT` 查询因此保留了排序中的未投影列并拒绝查询。现对回调修改完成的查询移除排序及其绑定，分组限额和行锁保留排序。 [固定 Laravel Rust 存在性入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs#L338-L352)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 和隔离容器在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别运行 `database_query_template` 的事务消费者与 `eloquent_scopes` 的 `model_scopes_query_replacement_and_eager_loads_follow_fixed_reference`。成功的 SQL 事件确认常规检查移除回调排序，回调设置分组限额时窗口仍使用原带绑定排序。三库还核对构建器复用、未提交行可见性和默认模型作用域。相关目标严格 Clippy、全仓格式和三语正文检查通过。
+
 ## 分页聚合的类型解码与事务边界 {#typed-paged-numeric-aggregates}
 
 2026-12-26 从 `459892aac` 接续。Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 和独立容器运行 `database_scalar_derives` 的 `typed_numeric_aggregates_decode_aliased_pages_inside_transactions`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 分别从限定列及投影别名对事务内分页数据解码为派生整数和可选整数，并验证平均值、空结果和精确小数。带小数的聚合结果解码为整数时返回 `ColumnDecode`。回滚使未执行的聚合 Future 失效，普通连接只读到事务外的数据。

@@ -135,6 +135,41 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
         drop(rows);
         assert_eq!(selected.get_rows().await?.len(), 1);
     }
+    {
+        let ranked = tx
+            .table("unified_query_probe")
+            .select(["id"])
+            .distinct()
+            .before_query(|query| {
+                Ok(query.order_by_raw(
+                    "CASE WHEN note = ? THEN 0 ELSE 1 END",
+                    vec!["writer".into()],
+                ))
+            });
+        let before = queries.lock().unwrap().len();
+        assert!(ranked.exists().await?);
+        assert!(!ranked.doesnt_exist().await?);
+        let queries = queries.lock().unwrap();
+        let statements = &queries[before..];
+        assert_eq!(statements.len(), 2);
+        assert!(statements.iter().all(|sql| {
+            let sql = sql.to_ascii_lowercase();
+            sql.contains("select exists(") && !sql.contains("order by")
+        }));
+    }
+    {
+        let ranked = tx
+            .table("unified_query_probe")
+            .order_by_raw(
+                "CASE WHEN note = ? THEN 0 ELSE 1 END",
+                vec!["writer".into()],
+            )
+            .before_query(|query| Ok(query.group_limit(1, "id")));
+        assert!(ranked.exists().await?);
+        let queries = queries.lock().unwrap();
+        let sql = queries.last().unwrap().to_ascii_lowercase();
+        assert!(sql.contains("row_number()") && sql.contains("order by case when note"));
+    }
     assert_eq!(result.last_insert_id()?, generated);
     {
         let mut nested = tx.begin().await?;

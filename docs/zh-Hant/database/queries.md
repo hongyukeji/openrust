@@ -137,7 +137,7 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 
 在 Query Builder 或 Eloquent 查詢上用 `select_expression(expression, alias)` 附加帶繫結值的受信任運算式，別名依資料庫方言引用。
 
-`exists()` 和 `doesnt_exist()` 只借用查詢。檢查後可繼續使用同一個建構器計數或讀取記錄，交易內也一樣。原查詢的排序和繫結參數保持不變。
+`exists()` 和 `doesnt_exist()` 只借用查詢。檢查後可繼續使用同一個建構器計數或讀取記錄，交易內也一樣。存在性檢查在查詢回呼執行後移除排序及其繫結參數，分組限額和資料列鎖需要排序時予以保留。原建構器保留其排序和繫結參數。
 
 `tx.table(...)` 上的型別化 `get`、`first`、`sole`、`find`、`cursor`、`value` 和 `pluck` 使用目前交易。請在提交或回復前完成讀取。交易結束後，延遲執行的讀取不會改用連線池。
 

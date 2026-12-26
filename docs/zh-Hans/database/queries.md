@@ -137,7 +137,7 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 
 在 Query Builder 或 Eloquent 查询上用 `select_expression(expression, alias)` 追加带绑定值的可信表达式，别名按数据库方言引用。
 
-`exists()` 和 `doesnt_exist()` 只借用查询。检查后可以继续用同一构建器计数或读取记录，事务内也一样。原查询的排序和绑定参数保持不变。
+`exists()` 和 `doesnt_exist()` 只借用查询。检查后可以继续用同一构建器计数或读取记录，事务内也一样。存在性检查在查询回调执行后移除排序及其绑定参数，分组限额和行锁需要排序时予以保留。原构建器保留其排序和绑定参数。
 
 `tx.table(...)` 上的类型化 `get`、`first`、`sole`、`find`、`cursor`、`value` 和 `pluck` 使用当前事务。请在提交或回滚前完成读取。事务结束后，延迟执行的读取不会改用连接池。
 
