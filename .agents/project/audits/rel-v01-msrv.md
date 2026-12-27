@@ -1,5 +1,17 @@
 # REL-V01 最低工具链
 
+<a id="rel-v01-5af36abe7-sqlsrv-tls"></a>
+
+## 2026-12-27 冻结候选的 SQL Server IPv6 TLS
+
+使用 SQL Server 2022 CU28 GDR1 Developer 隔离容器，实际服务版本 `16.0.4335.5`。微软已用 GDR1 替换此前 Linux CU28 镜像。分段从官方注册表取回并逐一验证清单、配置和三层的摘要。运行镜像清单为 `sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff`，SQL Server 查询确认本地地址 `::1`、`encrypt_option=TRUE`。证书和测试数据库使用当轮隔离材料。 [SQL Server CU28 更新说明](https://support.microsoft.com/en-us/servicing/sql/sql-server-2022/cumulative-update/kb5125472-cu28)
+
+冻结候选 `5af36abe7` 的 Windows x64 轻量 EXE 通过裸 IPv6 地址、方括号地址和连接 URL，使用独立 CA 验证 TLS，执行三条实际迁移。两种设置重跑均无待迁移项。错误 CA、错误证书地址及错误登录全部返回非零且诊断隐藏凭据，正确设置仍能读取原账本。Windows 的 `artisan db` 对只配置连接私有 CA 的场景给出预期提示。
+
+同一候选的 Linux x86_64 轻量制品调用经发布摘要校验的 Go 版 `sqlcmd` v1.11.0。通过 `artisan db sqlsrv` 从标准输入提交 SQL，经 IPv6 得到实际回显和服务器加密状态。替换信任 CA 后连接被拒绝。SQL Server 的库和临时材料随夹具回收，Windows 原生客户端通过系统信任库登录的组合及 SQL Server 驱动的查询和事务细项按各自范围跟踪。 [Go sqlcmd 固定发布](https://github.com/microsoft/go-sqlcmd/releases/tag/v1.11.0) · [Artisan 客户端开发记录](00-03/README.md#sqlsrv-client)
+
+构建守卫 `sqlsrv-tls-runtime-5af36` 退出 0，耗时 25.55 秒。日志、镜像验证记录和收据位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/sqlsrv-tls/`。收据 SHA-256 为 `922eabf0b50ed2fcc7d0818fd91982be5d9aec449999c43de63ea4dee9db8299`。
+
 <a id="rel-v01-5af36abe7-startup-auth"></a>
 
 ## 候选 5af36abe7 的同步启动与认证邮件

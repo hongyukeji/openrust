@@ -11,7 +11,7 @@
 | P0-00 | 确认 REL-V01 范围 | 目标业务与部署要求 | 列明平台、默认与完整预设、实际 feature、驱动、外部服务和制品形态，标明排除项 | 默认及完整预设可执行，正式外部组合待确认 | [候选验收矩阵](#rel-v01-candidate-matrix) · [路线图](roadmap.md) |
 | P0-01 | 最低工具链预检 | P0-00 的候选组合 | Rust 1.99.0 用锁定依赖编译并运行对应测试，记录工具链与锁文件摘要 | 候选 `8e97ccf10` 的 Windows x64 两套预设编译与制品冒烟通过。WSL2 和 macOS 保留已有证据，其余目标平台继续复验 | [候选最低工具链](audits/rel-v01-msrv.md#rel-v01-8e97c-windows) |
 | P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | `5af36abe7` 的 Windows x64 默认启动通过同步 `Rc` 回调、跨线程启动、配置缓存、服务替换及错误传播。WSL2 默认组合复验 26 项通过，完整预设按制品组合继续验收 | [同步回调](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [当前启动回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
-| P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | `5af36abe7` 已通过 Windows x64 的两库 TLS、建库及快照五项用例。WSL2 保留两库主从提升、常驻 HTTP 会话及 Artisan 的实测，目标拓扑继续验收 | [数据库接续](#数据库与运行环境) · [候选 TLS 与快照](audits/rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) |
+| P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | `5af36abe7` 已通过 Windows x64 的两库 TLS、建库及快照五项用例。SQL Server IPv6 登录、拒绝和迁移也已验，WSL2 保留两库主从提升及常驻 HTTP 会话的实测，目标拓扑继续验收 | [数据库接续](#数据库与运行环境) · [候选 TLS 与快照](audits/rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) · [SQL Server 实测](audits/rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | `5af36abe7` 的 Windows x64 默认应用复验类型化认证、账户隔离及真实 SMTP 回访。完整制品保留双账号、跨副本注销和改密失效证据，WSL2 保留会话断连恢复和三库授权证据，最终组合继续验收 | [当前认证邮件](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [认证任务](#2-lr-02-http认证验证与测试) |
 | P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过。冻结候选的默认 Blade 与完整预设 Inertia 各通过 50 份清单及实际前端产物复验，其他目标组合按扩展账本跟踪 | [扩展接续](#p0-lr-01-骨架和可选能力) · [生成项目交付依赖](audits/dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
@@ -1082,7 +1082,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 以下归并早期首发 P0 与 LR-03 的多轮记录。框架的 SQLx 连接池、租约、类型化查询和服务端驱动替换已由[最低工具链账本](audits/rel-v01-msrv.md)覆盖。可选 EVM 钱包仍依赖 SQLx SQLite，保留相应补丁。旧版对照见[阶段证据](audits/todo-2026-12-16.md#记录-651)。
 
 - [x] P0-01 以 Rust 1.99.0 锁定构建复核 AI 的 `conversations` 与 `tools`，WSL2 共 39 项通过。见[最低工具链账本](audits/rel-v01-msrv.md)与[历史工具链记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
-- [ ] P0-03 / LR-03 修复 SQL Server 原生连接的 IPv6 地址装配，Windows x64 已实测三种配置入口的套接字预登录和断连。实际 SQL Server 实例的 IPv6 TLS 与登录随候选验收。[开发记录](audits/02-04/README.md#sqlsrv-ipv6)
+- [x] P0-03 / LR-03 SQL Server 原生 IPv6。Windows x64 候选已在实际 SQL Server 2022 上验证三种配置、TLS 登录、错误拒绝、迁移、重跑及早期断连回归。 [开发记录](audits/02-04/README.md#sqlsrv-ipv6) · [SQL Server 实例证据](audits/rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls)
 - [ ] P0-03 / LR-03 已在 WSL2 实测 MySQL 原生 Unix 套接字查询、TCP 明文回退、无效 TLS 组合、受管测试库及默认应用的 Artisan 建库、迁移和快照恢复。Docker Desktop 的 Linux x86_64 默认制品已通过 MySQL 和 PostgreSQL 的 IPv6 字面地址验收。按候选组合复验 TCP TLS、连接池并发换代、建库超时、断连、主从切换、MySQL 双向 TLS、两库快照及适用的 MariaDB 路径。见[最低工具链账本](audits/rel-v01-msrv.md)与[镜像验收账本](audits/08-04/docker.md)。
 - [ ] P0-04 / LR-04 SQLite、MySQL、PostgreSQL 与 Redis 的独立 Worker 已在 WSL2 通过领取期间关停、同主机竞争及重启接续。继续原生平台、多节点和最终制品验收。保留 [Windows x64 四后端证据及 WSL2 结果](audits/rel-v01-msrv.md)与[本地领取交接](audits/todo-2026-12-16.md#记录-1129)。托管 SQS 和 Agent 按外部条件验收。
 - [ ] P0-07 / P0-10 Windows 使用新安装命令复验默认空 feature、独立宿主及完整预设，覆盖双副本会话、头像异步清理、双因素恢复码与动态口令挑战。核对测试目标、真实作业、关停和恢复，沿用[历史分段实测](audits/rel-v01-msrv.md)。
@@ -1696,7 +1696,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Laravel 对齐后续边界
 
-- [x] **Artisan 历史占位命令。** 21 项已实现，默认应用 222 个命令均可用。`db` 已实测四种数据库客户端，SQL Server 客户端已接入，真实服务与平台组合待验。[专项计划](plans/artisan-planned-commands.md) · [SQL Server 客户端](audits/00-03/README.md#sqlsrv-client)
+- [x] **Artisan 历史占位命令。** 21 项已实现，默认应用 222 个命令均可用。`db` 已实测四种数据库客户端及 Linux 候选的 SQL Server 客户端，后者通过真实 IPv6 TLS、标准输入、回显和错误 CA 拒绝。其他目标平台组合按专项跟踪。 [专项计划](plans/artisan-planned-commands.md) · [SQL Server 客户端](audits/00-03/README.md#sqlsrv-client)
 
 原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE、TestResponse、Query／ORM 和日期余项按所属契约归入上方各批。先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
 

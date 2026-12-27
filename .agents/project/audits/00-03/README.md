@@ -10,6 +10,8 @@
 
 2026-12-25 开发基准 `4f307f7a6`。Laravel Rust v0.3.0 未定义 SQL Server 客户端，沿用固定 Laravel PHP 的 `db sqlsrv` 与 `sqlcmd` 入口。本地命令通过连接角色解析实际端点，启动 Go 版 `sqlcmd`，通过子进程环境传递密码并强制加密与证书校验。自定义 `ssl_ca` 及缺少 SQL 登录用户名时提前拒绝启动。Windows x64、Rust 1.99.0 经守卫运行 `cargo test --locked --offline -p openrust-framework --lib sql_server_client_command`，两项通过，覆盖默认写端点、IPv6 读端点、密码传递及拒绝分支。正式验收使用隔离 SQL Server 核对登录、输入输出、错误与平台行为。[固定 Rust 数据库文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/database.md) · [固定 PHP DbCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/DbCommand.php) · [sqlcmd 参数](https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility)
 
+2026-12-27 冻结候选的 Linux x86_64 轻量制品通过真实 Go 版 `sqlcmd`、IPv6 TLS、标准输入 SQL 与实际服务器回显。配置错误 CA 时证书验证拒绝连接。Windows x64 原生查询与迁移另通过三种 IPv6 配置。 [SQL Server 候选验收](../rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls)
+
 ## 配置发布
 
 2026-12-17 macOS 上运行框架 `test_app` 的 `artisan_publishes_registered_package_assets_and_migrations`，验证列出、未知名称拒绝、按名称发布、批量保留和显式覆盖，样式与迁移未被发布。`cargo test --locked -p openrust --features pulse --test pulse_configuration` 验证实际提供者、本地配置、二次发布及缓存。工作区格式与严格 Clippy 通过。

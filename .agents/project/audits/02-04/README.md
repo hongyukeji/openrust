@@ -180,6 +180,8 @@ Windows x64 和 Rust 1.99.0 的隔离源码经 `artisan-db-sqlsrv` 构建守卫�
 
 Windows x64、Rust 1.99.0 经构建守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test database_query sql_server_ipv6_configuration_reaches_the_tds_transport -- --exact`，通过 1 项。分别用连接 URL、裸主机和带括号主机连接真实 `::1` 套接字，接收 TDS 预登录首字节，并确认断连向查询调用方传播。SQL Server 实例登录、TLS 成功与候选组合继续按 P0-03 验收。
 
+2026-12-27 冻结候选 `5af36abe7` 的 Windows x64 轻量制品在实际 SQL Server 2022 上通过三种 IPv6 配置、TLS 登录、Artisan 迁移及重跑。另验错误 CA、证书地址及登录拒绝。 [SQL Server 实例证据](../rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls)
+
 ## 2026-12-19 默认事务的应用错误
 
 基线 `b81deef77`。对照[固定版默认事务](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs#L516-L550)和[派发示例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queues.md#L437-L455)，独立消费者在 `job.dispatch().await?` 复现 E0277，见[派发记录](../06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界)。

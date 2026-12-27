@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 在独立 SQL Server 2022 实例通过 IPv6 TLS。Windows x64 复验三种配置、认证拒绝和三条迁移，Linux x86_64 通过真实 Go 版 `sqlcmd` 的 Artisan 输入输出和错误 CA 拒绝。 [实际 SQL Server 验收](audits/rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls)
+
 2026-12-27 冻结候选 `5af36abe7` 的默认 Blade 和完整预设 Inertia 各通过 50 份交付清单、生产构建及实际前端入口复验。修复了交付依赖负例在干净隔离源码中假定已有临时目录的问题。 [生成项目交付依赖](audits/dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies)
 
 2026-12-27 冻结候选 `5af36abe7` 的完整 Linux OCI 加入本机收件演练。五组制品及匹配许可、八份不同 MPL 源码、75 个 Debian 源版本及 241 个文件均通过。 [完整 Linux 收件验收](audits/rel-v01-distribution.md#rel-v01-5af36abe7-linux-full-download)
