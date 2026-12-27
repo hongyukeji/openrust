@@ -97,20 +97,20 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Getting Started | `installation.md` | `getting-started/installation.md` | 已实测默认骨架的 HTTP 与 Artisan 入口，以及 Windows x64 的安装预检、故障恢复和原位重装。正式目标环境与升级路径按发布矩阵验收。 [默认骨架](00-02/lr-01-macos-skeleton.md) · [Windows 完整安装](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `upgrading.md` | `prologue/upgrade.md` | v0.3.0 新增入口，[三语升级指南和骨架技能](laravel-rust-v030-delta.md#三语升级指南和骨架技能) |
 | Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 实际 `artisan dev` 已验 Web、SQLite 队列、Vite 子进程的重试和失败退出，Unix 伪终端与 Windows ARM64 已验控制台关停。构建守卫和隔离源码按项目规范执行，最终平台组合继续复验。 [进程启动和关停](06-08/README.md#artisan-dev-并发执行与关停) · [原生 Windows](06-08/README.md#artisan-dev-windows-进程树与-ctrlc) |
-| Getting Started | `configuration.md` | `getting-started/configuration.md` | 已实测环境选择、启动配置错误，以及 Artisan 配置缓存的生成、清除和损坏恢复。生产注入及其余配置示例继续核对。 |
+| Getting Started | `configuration.md` | `getting-started/configuration.md` | 已实测环境选择、启动配置错误，以及 Artisan 配置缓存的生成、清除和损坏恢复。生产注入及其余配置示例继续核对。 [配置与启动消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | Getting Started | `structure.md` | `getting-started/structure.md` | OpenRust 的入口在根 `main.rs`，应用装配、配置、路由和资源各有独立目录。实际 Windows 首装和原位重装核对生成清单、Provider、迁移和应用定制保留。可选功能和其他部署平台按安装账本跟踪。 [独立安装消费者](00-03/init-full.md#rel-v01-8e97c-windows-install) |
-| Getting Started | `prelude.md` | `getting-started/prelude.md` | 部分对应，应用和测试导入已实际验收 |
+| Getting Started | `prelude.md` | `getting-started/prelude.md` | 实际 HTTP 验证 Prelude 与原生 `http::Query` 导入、无效字段拒绝及其他提取器继续工作。测试 Prelude 通过独立 Artisan 参数、返回状态和数据库断言。其余导出按领域消费者核对。 [类型化请求导入](00-02/lr-01-macos-skeleton.md#prelude-的类型化查询) · [Artisan 导入](00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用) |
 | Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-5af36abe7-linux-default) |
-| Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 实际应用验证 Provider 先注册后启动、重复启动、错误传播和路由装配失败阻止监听。完整安装的生命周期按制品账本验收。 |
-| Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 已实测类型与 trait 服务替换、跨应用隔离、延迟 Provider 及移除替身后的恢复或错误。其余容器生命周期入口继续核对。 |
+| Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 实际应用验证 Provider 先注册后启动、重复启动、错误传播和路由装配失败阻止监听。完整安装的生命周期按制品账本验收。 [同步回调与启动](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
+| Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 已实测类型与 trait 服务替换、跨应用隔离、延迟 Provider 及移除替身后的恢复或错误。其余容器生命周期入口继续核对。 [应用服务消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | Architecture Concepts | `context.md` | `digging-deeper/context.md` | 实际 HTTP 已验类型化公开与隐藏值、序列化失败、并发请求隔离和任务传递。`once` 与 `once_for` 已验共享计算、错误、取消及 panic 后重试。独立进程组合按原账本接续。 [原生作用域](06-04/lr-04-workflows.md#原生-context-数据与作用域) · [记忆化消费者](06-04/lr-04-workflows.md#原生-context-记忆化函数) |
 | The Basics | `routing.md` | `the-basics/routing.md` | 实际 HTTP 和 Artisan 已验路由组、静态和参数优先级、资源路由、重叠域名、HEAD 与后备。冷启动与 `route:cache` 后均验证 405、`Allow` 和探活。按名及类型化链接的其余签名组合继续按路由账本核对。 [路径分派及缓存](00-02/lr-02-routing.md#跨方法路径选择重叠域名和-head) · [默认后备方法](00-02/lr-02-routing.md#默认后备方法) |
 | The Basics | `handlers.md` | `the-basics/controllers.md` | 函数、处理器参数和同步响应用真实 HTTP 验证。按值 `Request`、类型化路由参数和容器服务经过实际应用。第三方提取器通过 `AxumParts`、`AxumBody` 接入，直接把第三方类型写入签名的上游入口继续跟踪。 [按值请求](00-02/lr-02-routing.md#处理器按值接收-request) · [参数与服务](00-02/lr-02-routing.md#路由参数与服务抽取组合) · [第三方提取器](00-02/lr-02-routing.md#第三方-axum-抽取器适配) |
-| The Basics | `middleware.md` | `the-basics/middleware.md` | 已实测 CORS 预检、错误响应和应用隔离，以及流式响应结束后的中间件顺序。代理、主机边界和限流按各自账本跟踪。 |
-| The Basics | `requests.md` | `the-basics/requests.md` | 已实测 JSON、表单、独立查询字符串及原生 Axum 部件。文件上传和头部边界继续核对。 |
-| The Basics | `validation.md` | `the-basics/validation.md` | 已实测声明式条件、嵌套列表与映射、金额精度、动态确认和密码旧输入脱敏。规则目录的其余适用项继续核对。 |
-| The Basics | `responses.md` | `the-basics/responses.md` | 已实测 JSON、流式正文、Cookie 到期、下载文件名、视图及重定向。其余响应构造示例继续核对。 |
-| The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 已验类型化处理器链接。签名重定向覆盖重复签名拒绝、相对 Location、到期及重复查询键顺序。其他 URL 入口继续核对。 |
+| The Basics | `middleware.md` | `the-basics/middleware.md` | 已实测 CORS 预检、错误响应和应用隔离，以及流式响应结束后的中间件顺序。代理、主机边界和限流按各自账本跟踪。 [HTTP 中间件回归](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
+| The Basics | `requests.md` | `the-basics/requests.md` | 已实测 JSON、表单、独立查询字符串及原生 Axum 部件。文件上传和头部的各环境边界继续核对。 [原生请求往返](00-02/lr-02-routing.md#原生-request-往返与读取) · [文件上传](00-02/lr-02-routing.md#上传文件元数据与字节读取) |
+| The Basics | `validation.md` | `the-basics/validation.md` | 已实测声明式条件、嵌套列表与映射、金额精度、动态确认和密码旧输入脱敏。规则目录的其余适用项继续核对。 [类型化验证消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
+| The Basics | `responses.md` | `the-basics/responses.md` | 已实测 JSON、流式正文、Cookie 到期、下载文件名、视图及重定向。其余响应构造示例继续核对。 [响应 API 消费者](00-02/lr-02-routing.md#响应头构造与应用异常) · [流式正文](00-02/lr-02-routing.md#streamed-分块响应与生产者) |
+| The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 已验类型化处理器链接。签名重定向覆盖重复签名拒绝、相对 Location、到期及重复查询键顺序。其他 URL 入口继续核对。 [按处理器生成链接](00-02/lr-02-routing.md#按处理器生成-url) · [签名 HTTP 回归](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | The Basics | `session.md` | `the-basics/session.md` | HTTP 和 Artisan 已验应用时钟、真实三库会话的到期及垃圾清理，另验文件、数组和 Cookie。数据库会话覆盖并发、登出后条件保存及加密。自定义驱动和最终部署按会话账本接续。 [会话到期与清理](00-02/lr-02-authentication.md#2026-12-18-常驻内核会话标识与到期边界) |
 | The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 真实 HTTP、Artisan 教程和测试客户端已验设置、加密回传、指定路径删除、重定向 Cookie 和无效 Cookie 响应。应用密钥轮换及旧值撤销另有会话消费者。 [Cookie 设置与回传](00-02/lr-02-routing.md#响应-cookie-构造与回传) · [会话密钥轮换](00-02/lr-02-authentication.md#2026-12-18-密钥轮换与凭据撤销) |
 | The Basics | `csrf.md` | `the-basics/csrf.md` | 真实 TCP 已验默认 Web 无令牌返回 419、同一会话提交有效令牌、排除组和单路由，以及路由缓存后的同样边界。子域、代理和完整交付组合按原账本继续核对。 [中间件排除](00-02/lr-02-routing.md#按类型排除路由中间件) · [默认后备保护](00-02/lr-02-routing.md#默认后备方法) |
@@ -147,7 +147,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Models | `model-relationships.md` | `eloquent/relationships.md` | SQLite、MySQL 和 PostgreSQL 上的真实 HTTP 核对了具名关联、不同关联的预加载及多态筛选。多对多中间表写入已验实际读写及调用行。其余关系声明组合按专项账本核对。 [多态类型发现](telescope/README.md#morph-discovery-callers) · [关联预加载](02-04/README.md#chained-morph-target-types) · [中间表操作](telescope/README.md#typed-join-write-callers) |
 | Models | `factories.md` | `eloquent/factories.md` | 三库实际 HTTP 已验模型工厂的最终状态、父模型及静默创建和异步延迟写入。实际行数、调用位置和同一工厂重复调用已核对。其余序列、自定义状态和关联组合见工厂账本。 [工厂状态](telescope/README.md#factory-state-callers) · [延迟写入](telescope/README.md#factory-lazy-callers) |
 | Models | `search.md` | `digging-deeper/search.md` | 实际 Meilisearch 和应用入口已验 Artisan 索引、导入、应用向量、Hugging Face 真模型语义分页、索引删除和 Worker。Typesense 与 Turbopuffer 按各自账本跟踪，OpenAI 与托管向量服务待授权。 [真实 Meilisearch](02-04/README.md#meilisearch-hugging-face-consumer) · [模型向量及同步](02-04/README.md#lr-03-数据库向量存储与排名) |
-| Security | `authentication.md` | `security/authentication.md` | 已实测原生请求守卫、跨请求隔离、类型化提供器、密码从写库读取、当前设备保留及其他设备回收。真实外部登录仍按供应商范围验收。 |
+| Security | `authentication.md` | `security/authentication.md` | 已实测原生请求守卫、跨请求隔离、类型化提供器、密码从写库读取、当前设备保留及其他设备回收。真实外部登录仍按供应商范围验收。 [类型化用户与会话](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [改密后主动回收](00-02/lr-02-authentication.md#密码更新后的会话主动回收) |
 | Security | `authorization.md` | `security/authorization.md` | 真实 TCP、SQLite 和三语 Artisan 示例已验类型化策略、前置允许与拒绝、访客分派和动作回退。编译拒绝错误签名，Inertia 与 Sanctum 组合有独立消费者。更多能力组合按认证账本接续。 [策略与授权验证](00-02/lr-02-authentication.md#类型化策略属性与授权前置钩子) |
 | Security | `verification.md` | `security/verification.md` | SQLite、MySQL 和隔离 SMTP 已实测实际链接、邮箱变更后旧签名拒绝、重复验证只发一次事件及验证后的身份。正式邮件供应商按部署条件继续核对。 [真实邮件与数据库](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
 | Security | `encryption.md` | `security/encryption.md` | 实际 HTTP 与 Artisan 已验请求加密器、跨应用隔离、无密钥错误和历史密钥轮换。SQLite 会话及 OAuth 回调的三库加密持久化有独立证据，模型列的其余组合按实现核对。 [请求加密器](00-02/lr-02-routing.md#请求级加密器) · [令牌持久化](02-04/README.md#lr-05-socialite-令牌加密持久化) |
@@ -174,6 +174,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 2026-12-28 核对固定 v0.3.0 的 Context、Views、Templates、Head Metadata、Broadcasting、Concurrency and Tasks、File Storage、Processes 八章。按实际 App、HTTP、Artisan、Worker 或子进程记录已验证契约，保留模板引擎、托管广播、对象存储和目标制品的各自条件。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 2026-12-28 核对 Development、Directory Structure、Logging、Tracing、Feature Flags、Package Development、Rate Limiting、WebSockets、Authorization、Encryption、Hashing 和 Strings 十二章。记录安装器、HTTP、Artisan、Redis、Worker 和部署夹具的适用证据，逐项保留独立平台、外部权限和未核示例的边界。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
+
+2026-12-28 从固定索引重新读取 68 个章节，逐项核对顺序、三语文档路径、正文锚点及本地消费者证据。222 个三语目标和 113 条证据链接通过。此次核查复用各批实际运行结果，剩余示例和目标部署按各行的消费者范围接续。日志 `target/tmp/lr06-remaining-chapters/index-final.log`。 [固定章节索引](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/documentation.md)
 
 ## 首发三语站点复验
 
