@@ -1,5 +1,15 @@
 # 08-02 Reverb 与客户端协议
 
+## REL-V01 Redis 订阅与续租竞争 {#rel-v01-fa485da85-presence-races}
+
+从冻结候选 `fa485da8519744adf507c3b5217795a43a602a3a` 的 Linux x86_64 完整镜像启动两个实际 `artisan reverb:start` 进程，使用同一个隔离 Redis 8.12.0 和两个 WebSocket 消费者。故障代理只接在第一个节点上，可截留指定的 Redis 帧并按需求释放，其余命令和通知由 Redis 真实处理。第二个节点直接连接 Redis。
+
+- 截留旧订阅的 Redis Pub/Sub 确认。在同连接完成新订阅并收到新成员列表后释放旧确认。客户端仅收到当前订阅的一次确认，仍能正常响应心跳。
+- 截留旧退订命令，实际等待配置的 2 秒超时。新订阅确认后在 Redis 重放旧退订，核对新成员值和订阅标识保持一致，第二节点的签名 REST 返回两个正确成员，观察连接没有收到多余成员变更。
+- 续租进行中在同连接替换订阅，随后在 Redis 执行旧续租并将旧连接标识作为过期结果返回。当前订阅的心跳和成员保持正常。将新租约的 Redis 到期分值移到过去后，当前连接在刷新时断开，另一个节点收到一次移除通知并保持连接。
+
+两个监听进程均正常停止，守卫 `rel-v01-reverb-fault` 在 15.50 秒退出 0。临时脚本 `linux-probes/verify-reverb-redis-races.mjs` 和输出 `linux-reverb-redis-races.log` 位于 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/`。 [候选二进制与部署](../08-04/docker.md#rel-v01-fa485da85-linux)
+
 对照固定 [Laravel Reverb](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/reverb.md)、[Pusher Server](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Protocols/Pusher/Server.php)、[EventsController](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Protocols/Pusher/Http/Controllers/EventsController.php) 和 [RestartServer](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Servers/Reverb/Console/Commands/RestartServer.php)。旧版 `6d1a8192` 无可复用的 Reverb、Pusher 或 WebSocket 源码及测试。扩展包接入现有应用 Provider、频道守卫、广播连接、Artisan 与缓存。
 
 - Cargo 特性 `reverb` 启用可选扩展。内嵌 HTTP 和 Reverb 在 Tokio 中先绑定再就绪，共用关停信号。独立 `reverb:start` 支持监听主机、端口和路径覆盖，`reverb:restart` 通过共享缓存让独立进程退出，交由进程管理器重新拉起。

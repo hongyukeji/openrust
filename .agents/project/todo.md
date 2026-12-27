@@ -1645,9 +1645,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] LR-05：Windows 包内回归和候选 Linux Redis 多节点均验证缺失统计回复。带 `info` 发布在等待超时后返回 503，已发布事件仍送达，恢复后返回完整统计。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [x] LR-05：验证本地和 Redis 双节点的用户连接终止，覆盖未订阅的登录连接、仅有在线频道成员身份的连接，以及用户和应用隔离。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
-- [ ] LR-05：订阅超时后的成员清理和重试、最后退订后的跨节点计数已通过。继续实测迟到退订与新订阅的竞争。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
-- [ ] LR-05：验证 Redis 续租期间同连接重新订阅、旧结果晚到和当前租约过期断开。
-- [ ] LR-05：`only_latest_presence_join_can_acknowledge_once`、真实双节点顺序重订阅及延迟确认已通过。继续实测 Redis 回复乱序造成的迟到确认。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
+- [x] LR-05：实际 Redis 双节点验证订阅超时清理和重试、最后退订后的跨节点计数，以及旧退订在新订阅完成后执行的竞争。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout) · [订阅竞争](audits/08-02/README.md#rel-v01-fa485da85-presence-races)
+- [x] LR-05：实际 Redis 双节点验证续租期间同连接重新订阅，旧结果晚到后新租约仍有效，当前租约过期时仅关闭目标连接。 [续租竞争](audits/08-02/README.md#rel-v01-fa485da85-presence-races)
+- [x] LR-05：`only_latest_presence_join_can_acknowledge_once` 已通过。实际 Redis Pub/Sub 的旧确认延后至新订阅完成后送达，客户端只收到当前订阅的一次确认。 [订阅竞争](audits/08-02/README.md#rel-v01-fa485da85-presence-races)
 - [x] LR-05：Windows 通过 `presence_resubscription_replaces_the_signed_member`。候选 Linux Redis 双节点核对成员身份切换，并以新身份转发客户端事件的 `user_id`。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [x] LR-05：Reverb `transport`、`channels` 和候选 Linux Redis 双节点均保留客户端 JSON 类型与 REST 字符串，复验节点本地缓存缺失和缓存重放。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [x] LR-05：真实 WebSocket 通过 164 字符订阅边界、超长拒绝后同连接继续订阅，以及 4001、4009、4004 消息与关闭帧顺序。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
