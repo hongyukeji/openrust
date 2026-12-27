@@ -6265,11 +6265,17 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     .await?;
     let eager = EagerMediaLabel::query()
         .with(EagerMediaLabel::media)
+        .with(
+            EagerMediaLabel::media
+                .morph_with(EagerArticle::labels)
+                .query::<EagerVideo>(|videos| videos.with(EagerVideo::labels)),
+        )
+        .with(EagerMediaLabel::media)
         .order_by_column("id", "asc")
         .get_collection()
         .await?;
-    assert!(matches!(&*eager[0].media, EagerMedia::Article(_)));
-    assert!(matches!(&*eager[1].media, EagerMedia::Video(_)));
+    assert!(matches!(&*eager[0].media, EagerMedia::Article(article) if article.labels.is_loaded()));
+    assert!(matches!(&*eager[1].media, EagerMedia::Video(video) if video.labels.is_loaded()));
     let filtered = EagerMediaLabel::query()
         .has_where(
             EagerMediaLabel::media.of::<EagerVideo>(),

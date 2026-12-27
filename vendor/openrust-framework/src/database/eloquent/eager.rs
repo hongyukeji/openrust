@@ -426,7 +426,7 @@ impl<M: Model> EagerMethod<M> for MorphTo<M> {
 
 impl<M: Model, E: super::Morph> EagerMethod<M> for super::MorphQuery<M, E> {
     fn add<F: 'static>(loads: EagerLoads<M>) -> EagerLoads<M> {
-        MorphEager::<M>::for_method::<F>().__with(loads)
+        MorphEager::<M, E>::for_method::<F>().__with(loads)
     }
 }
 

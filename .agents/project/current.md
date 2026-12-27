@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 LR-03 声明式多态预加载在链式调用中保留目标枚举。三库验证关系合并和子关系，独立编译实测枚举外目标拒绝。 [多态预加载目标类型](audits/02-04/README.md#chained-morph-target-types)
+
 2026-12-27 Pulse 的缓冲上限接受数字文本。三库实测同一 HTTP 请求重新配置、触发实际写入以及无效输入的恢复。 [缓冲上限](audits/pulse/README.md#numeric-ingest-buffer)
 
 2026-12-27 Telescope 的 Provider、Watcher 与面板统一采集开关判定。三库实测九组设置，核对实际采集、停用状态与独立注册。 [采集开关](audits/telescope/README.md#recording-switch-values)

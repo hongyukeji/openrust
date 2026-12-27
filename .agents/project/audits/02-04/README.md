@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 链式多态预加载的目标类型 {#chained-morph-target-types}
+
+2026-12-27 从 `1a5a6bdb0` 接续。固定 Laravel Rust 的链式 `MorphEager` 在每次 `morph_with` 和 `query` 上检查目标是否为声明枚举的变体。Rust 1.99.0 的独立消费者确认 OpenRust 首次调用已有该约束，后续两种链式入口却可编译枚举之外的模型。迁移采用 `MorphEager<Model, Targets>` 保留声明枚举。声明式应用若显式标注旧返回类型，改为推断或补上枚举类型。手工登记关系沿用原单参数类型及运行时目标检查。 [固定链式构建器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/morph.rs#L751-L790)
+
+同一独立消费者复编确认两个声明目标可链式使用。枚举之外的模型在首个 `query`、后续 `query` 和后续 `morph_with` 均返回 E0277。独立编译日志保存于 `target/tmp/artisan-db-sqlsrv/morph-chain-probes/`。
+
+Windows x64、Rust 1.99.0。默认环境的 `database_typed_eager` 报告 11 项通过，`eloquent_relationships` 报告 9 项通过。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 分别执行对应数据库专项，三库均验证裸关系与类型化链的合并、两类所属模型及其子关系加载。Rustdoc 的编译负例通过，框架库与两个测试目标通过严格 Clippy，改动范围通过格式、三语正文及品牌检查。运行日志见 `target/tmp/artisan-db-sqlsrv/morph-chain-probes/final.log`。
+
 ## 中断事务的回调登记 {#interrupted-transaction-callbacks}
 
 2026-12-27 从 `b45870a52` 接续。固定 Laravel Rust 的提交回调在事务不能提交时返回错误。OpenRust 已把关闭和中断分别报告为 `TransactionClosed`、`TransactionInterrupted`，但 `after_commit_at_level` 与 `after_roll_back` 使用各自的登记路径。SQLite 基线在手动事务作用域内开启连接游标后尝试回滚，游标使回滚中断事务，普通提交回调拒绝登记，父级提交与回滚入口却都返回成功。三个入口现共用活动层级和会话状态检查。父级提交回调仍在最外层确认提交后执行。 [固定事务回调](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/transaction.rs#L251-L270)

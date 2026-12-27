@@ -1,5 +1,6 @@
 use std::{
     any::{Any, TypeId},
+    marker::PhantomData,
     sync::Arc,
 };
 
@@ -13,30 +14,59 @@ use super::{
         EagerLoad, load_missing_eager, load_with_transaction, match_eager,
     },
     eager::relation_from,
+    morph_field::{AcceptsMorphTarget, RegisteredMorphTargets},
     named_relations::{Descriptor, load_missing_models_using},
     relations::{MorphTarget, MorphTo},
 };
 
 /// 按目标模型类型配置已注册的反向多态关系。
+/// 声明式关系的每个链式调用只接受所属枚举中的模型。
+///
+/// ```compile_fail,E0277
+/// use openrust::model::{MorphRelation as _, MorphTo, MorphType, model, morph};
+///
+/// # #[model]
+/// # pub struct Article { pub id: i64 }
+/// # #[model]
+/// # pub struct Video { pub id: i64 }
+/// # #[morph]
+/// # pub enum Subject { Article(Article) }
+/// # #[model]
+/// # pub struct Activity {
+/// #     pub id: i64,
+/// #     pub subject_type: MorphType<Subject>,
+/// #     pub subject_id: i64,
+/// #     #[morph_to]
+/// #     pub subject: MorphTo<Subject>,
+/// # }
+/// let _ = Activity::subject
+///     .query::<Article>(|articles| articles)
+///     .query::<Video>(|videos| videos);
+/// ```
 #[must_use]
-pub struct MorphEager<M: Model> {
+pub struct MorphEager<M: Model, Targets = RegisteredMorphTargets> {
     name: &'static str,
     descriptor: Arc<Descriptor>,
     targets: IndexMap<TypeId, Arc<dyn TargetLoad<M>>>,
+    declared_targets: PhantomData<fn() -> Targets>,
 }
 
-impl<M: Model> MorphEager<M> {
+impl<M: Model, Targets> MorphEager<M, Targets> {
     pub(super) fn for_method<F: 'static>() -> Self {
         let (name, descriptor) = NamedRelations::<M>::method_descriptor::<F>();
         Self {
             name,
             descriptor,
             targets: IndexMap::new(),
+            declared_targets: PhantomData,
         }
     }
 
     /// 追加目标模型的子关系。
-    pub fn morph_with<N: Model>(mut self, relations: impl IntoEager<N>) -> Self {
+    pub fn morph_with<N: Model>(mut self, relations: impl IntoEager<N>) -> Self
+    where
+        Targets: AcceptsMorphTarget<N>,
+    {
         self.add(
             TypeId::of::<N>(),
             Arc::new(TargetQuery {
@@ -51,7 +81,10 @@ impl<M: Model> MorphEager<M> {
     pub fn query<N: Model>(
         mut self,
         clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
-    ) -> Self {
+    ) -> Self
+    where
+        Targets: AcceptsMorphTarget<N>,
+    {
         let mut query = clauses(Builder::eager_template());
         let nested = query.take_eager_load();
         self.add(
@@ -108,13 +141,13 @@ impl<M: Model> MorphEager<M> {
     }
 }
 
-impl<M: Model> IntoEager<M> for MorphEager<M> {
+impl<M: Model, Targets: 'static> IntoEager<M> for MorphEager<M, Targets> {
     fn __with(self, loads: EagerLoads<M>) -> EagerLoads<M> {
         loads.with_loader(self.name, Arc::new(self))
     }
 }
 
-impl<M: Model> EagerLoad<M> for MorphEager<M> {
+impl<M: Model, Targets: 'static> EagerLoad<M> for MorphEager<M, Targets> {
     fn load<'a>(
         &'a self,
         name: &'a str,
@@ -142,6 +175,7 @@ impl<M: Model> EagerLoad<M> for MorphEager<M> {
             name: self.name,
             descriptor: self.descriptor.clone(),
             targets: self.targets.clone(),
+            declared_targets: PhantomData,
         };
         for (model, target) in &later.targets {
             merged.add(*model, target.clone());

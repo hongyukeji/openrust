@@ -124,7 +124,7 @@ pub trait MorphRelation<M: Model, Targets = RegisteredMorphTargets>:
     Copy + Send + Sync + 'static
 {
     /// 为指定目标模型追加预加载关系。
-    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M>
+    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M, Targets>
     where
         Targets: AcceptsMorphTarget<N>;
 
@@ -132,7 +132,7 @@ pub trait MorphRelation<M: Model, Targets = RegisteredMorphTargets>:
     fn query<N: Model>(
         self,
         clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
-    ) -> MorphEager<M>
+    ) -> MorphEager<M, Targets>
     where
         Targets: AcceptsMorphTarget<N>;
 
@@ -156,7 +156,7 @@ where
     R: MorphMethod<M> + HasMethod<M>,
     F: Fn(&M) -> R + Copy + Send + Sync + 'static,
 {
-    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M>
+    fn morph_with<N: Model>(self, relations: impl IntoEager<N>) -> MorphEager<M, R::Targets>
     where
         R::Targets: AcceptsMorphTarget<N>,
     {
@@ -166,7 +166,7 @@ where
     fn query<N: Model>(
         self,
         clauses: impl FnOnce(Builder<'static, N>) -> Builder<'static, N>,
-    ) -> MorphEager<M>
+    ) -> MorphEager<M, R::Targets>
     where
         R::Targets: AcceptsMorphTarget<N>,
     {

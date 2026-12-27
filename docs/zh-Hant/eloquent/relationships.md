@@ -280,6 +280,8 @@ pub async fn publish_article() -> DatabaseResult<Article> {
 
 在 `<欄位>_type` 和 `<欄位>_id` 兩欄旁宣告 `#[morph_to]`。使用 `with(Activity::subject)` 批次預先載入所屬模型，或呼叫 `activity.subject().first()` 讀取單筆。選用關聯使用 `MorphTo<Option<Subject>>`，並將對應兩欄都宣告為可空。必填關聯在預先載入時發現所屬模型缺失會報錯。
 
+宣告式關聯的每個鏈式 `morph_with` 或 `query` 呼叫只接受多型列舉中列出的模型。可由 Rust 推斷建構器型別，需要明確標註時使用 `MorphEager<Activity, Subject>`。
+
 可傳入列舉中模型的參考或 `Subject` 值的參考來指定既有的所屬模型。`create!` 和 `update!` 一起寫入別名和主鍵。建立和實例更新會回填關聯，查詢批次更新會為符合條件的記錄寫入兩欄。將選用關聯設定為 `None` 會清空兩欄。巢狀建立的所屬模型和子模型會在同一筆交易中寫入。
 
 可傳入 `Factory<Video>` 作為所屬模型，由工廠依定義和狀態產生記錄。工廠可以重用同一連線上的既有模型。後續設定 `subject_id` 時會略過工廠。巢狀工廠和子模型在同一連線的交易中寫入。

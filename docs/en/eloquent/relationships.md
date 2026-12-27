@@ -280,6 +280,8 @@ Use `MorphType::of::<Model>()` to bind a declared alias and `MorphType::parse` t
 
 Declare `#[morph_to]` next to its `<field>_type` and `<field>_id` columns. Load several owners with `with(Activity::subject)` or fetch one with `activity.subject().first()`. For optional owners, use `MorphTo<Option<Subject>>` and make both columns optional. A required relationship reports a missing owner during eager loading.
 
+Every chained `morph_with` or `query` call on a declared relationship accepts only models listed in its morph enum. Let Rust infer the builder type, or write `MorphEager<Activity, Subject>` when an explicit annotation is needed.
+
 Assign an existing owner by passing a reference to a listed model or to a `Subject` value. `create!` and `update!` write the owner alias and key together. Instance writes populate the relation on the returned or updated model, and query updates write both columns for the matched rows. Assign `None` to clear both columns of an optional relationship. A nested owner is created in the same transaction as the child.
 
 Pass a `Factory<Video>` as the owner to generate a record from its definition and states. The factory can reuse a recycled owner from the same connection. If a later assignment sets `subject_id`, the factory is skipped. Nested factory writes share the child’s transaction and use its connection.
