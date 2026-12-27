@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 的 Windows 轻量 ZIP 与 Docker Desktop WSL2 后端均复验了自动拉起、实际 Worker 接续和正常关停。 [两类托管证据](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting)
+
 2026-12-27 冻结候选 `5af36abe7` 的 Windows x64 通过 3 项同步启动用例和 4 项认证邮件用例。实测捕获 `Rc` 的回调、跨线程启动、Artisan，以及 SQLite、MySQL、SMTP 的密码重置和邮箱验证。 [启动与认证邮件记录](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth)
 
 2026-12-27 冻结候选 `5af36abe7` 的 Windows x64 启动、配置缓存、类型化 HTTP 验证、认证、服务替换和签名重定向通过 19 个 Cargo 目标的 108 项实测。 [验证范围与命令](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http)

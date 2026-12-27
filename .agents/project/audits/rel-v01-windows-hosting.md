@@ -1,5 +1,15 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+<a id="rel-v01-5af36abe7-default-hosting"></a>
+
+## 冻结候选 5af36abe7 的 Windows x64 轻量托管
+
+原生 Windows x64 用冻结候选 `5af36abe7` 的轻量 ZIP 复验任务计划托管。解包后的程序 SHA-256 与构建清单一致。任务使用当前登录用户的交互令牌和 `Limited` 权限，定时从独立工作目录启动。受控退出 42 后，原监视进程只拉起一次，替代进程的 HTTP 和独立 Worker 恢复。两次 `CTRL_C_EVENT` 均正常退出 0，第一次停止后超过重启延迟仍保持停止。手动启动后的新进程处理停机期间入队的作业，三条迁移与批次保持一致。任务已删除，守卫 58.64 秒退出 0。 [Windows ZIP](extension-release-licenses.md#rel-v01-5af36abe7-windows-default-zip)
+
+Docker Desktop WSL2 用同一候选的轻量 OCI 及隔离 PostgreSQL 18.7、Redis 8.12.0 复验 `unless-stopped`。受控终止应用进程后，原容器自动重启一次，代理和 Worker 恢复并完成已有任务。发 SIGTERM 时独立验证持锁在途作业先完成。显式 Compose 停止后，代理由转换期间的暂时超时转为实际 502，容器保持停止。重新启动后实际 HTTP 200 与停机期间的作业均恢复，迁移账本保持一致。容器和网络按本轮项目回收，守卫 95.19 秒退出 0。 [Linux 默认镜像](08-04/docker.md#rel-v01-5af36abe7-linux-default)
+
+日志在 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `windows-default-hosting.log`、`windows-default-probes/` 和 `docker-default-hosting.log`。系统级 SCM、正式身份、独立无工具链环境、ARM64 与其他目标 Docker 后端继续按[外部条件](#rel-v01-p0-10-windows-external)验收。
+
 <a id="rel-v01-p0-10-windows-docker"></a>
 
 ## Windows x64 Docker Desktop 的 WSL2 后端
