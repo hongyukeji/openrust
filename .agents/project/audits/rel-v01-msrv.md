@@ -1,5 +1,29 @@
 # REL-V01 最低工具链
 
+<a id="rel-v01-5af36abe7-http"></a>
+
+## 候选 5af36abe7 的 Windows 启动与 HTTP 回归
+
+原生 Windows x64 MSVC 与 Rust 1.99.0，经 `artisan-db-sqlsrv` 在冻结源码上执行以下测试。实际运行 19 个 Cargo 目标，108 项通过，0 项失败或忽略。守卫 506.53 秒正常退出。
+
+```sh
+cargo test --locked --offline --no-fail-fast \
+  -p openrust-framework -p openrust --no-default-features \
+  --test typed_conditional_rules --test typed_query --test typed_nested_validation \
+  --test typed_json --test validation_json_projection --test validation_password_input \
+  --test typed_input_transforms --test decimal_validation --test test_response_metadata \
+  --test handler_urls --test native_request_guard --test native_user_provider \
+  --test native_verification_mail_view --test native_composite_identity \
+  --test typed_auth_configuration --test startup --test config_cache \
+  --test testing_service_swap --test middleware_lifecycle
+```
+
+- `startup` 和 `config_cache` 分别运行 27 项和 7 项，覆盖 Provider 顺序、启动失败、配置缓存生成和恢复、实际 HTTP、Artisan 与生成模板。服务替换用例验证 TestApp HTTP、跨应用隔离、延迟 Provider 和移除替身后的错误恢复。
+- HTTP 验证覆盖 JSON、表单、查询、稀疏位置、类型化金额、严格 JSON 成员、动态确认和密码旧输入脱敏。处理器签名重定向验证重复 `signature` 拒绝、应用时钟到期、相对 Location 以及查询参数顺序，真实 TCP 和 Artisan 验证处理器生成链接。
+- 类型化认证验证原生 Axum 提取、跨请求隔离、复合租户标识、邮件视图、读取主库的新密码、当前设备保留及其他设备回收。CORS 验证单来源、预检、错误和结束中间件的流式顺序。
+
+日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/local-consumers-Http.log`。可选扩展、平台和其余交付组合按专项账本继续核对。
+
 <a id="rel-v01-5af36abe7-database-tls"></a>
 
 ## 候选 5af36abe7 的 Windows 数据库 TLS 与快照

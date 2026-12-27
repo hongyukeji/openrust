@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | P0-00 | 确认 REL-V01 范围 | 目标业务与部署要求 | 列明平台、默认与完整预设、实际 feature、驱动、外部服务和制品形态，标明排除项 | 默认及完整预设可执行，正式外部组合待确认 | [候选验收矩阵](#rel-v01-candidate-matrix) · [路线图](roadmap.md) |
 | P0-01 | 最低工具链预检 | P0-00 的候选组合 | Rust 1.99.0 用锁定依赖编译并运行对应测试，记录工具链与锁文件摘要 | 候选 `8e97ccf10` 的 Windows x64 两套预设编译与制品冒烟通过。WSL2 和 macOS 保留已有证据，其余目标平台继续复验 | [候选最低工具链](audits/rel-v01-msrv.md#rel-v01-8e97c-windows) |
-| P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | Windows x64 分段通过，WSL2 默认组合复验 26 项通过，完整预设和最终候选待复验 | [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
+| P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | `5af36abe7` 的 Windows x64 默认启动、配置缓存及服务替换通过，WSL2 默认组合复验 26 项通过。Rc 回调与完整预设继续按专项验收 | [当前启动回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | `5af36abe7` 已通过 Windows x64 的两库 TLS、建库及快照五项用例。WSL2 保留两库主从提升、常驻 HTTP 会话及 Artisan 的实测，目标拓扑继续验收 | [数据库接续](#数据库与运行环境) · [候选 TLS 与快照](audits/rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | Windows x64 完整制品双账号会话隔离、跨副本注销及改密失效通过，WSL2 文件、SQLite 和 Redis 会话断连恢复及三库 HTTP 授权通过，最终组合待复验 | [认证任务](#2-lr-02-http认证验证与测试) · [最低工具链](audits/rel-v01-msrv.md) |
@@ -1256,7 +1256,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] `auth::user_id` 已验证混合守卫、动态主键列、访客和三库唯一性排除。[认证账本](audits/00-02/lr-02-authentication.md)
 - [ ] 类型化邮箱验证：待验证 auth::id_string 的序列化、重复签名拒绝且无写入、签名链接及刷新后身份一致性。[认证账本](audits/00-02/lr-02-authentication.md)
 - [x] 工作流恢复链接已通过内存和三库 HTTP 验收，覆盖默认和自定义入口、表单编码、来源规范化、全局忽略配置冲突、重复参数及失败后令牌可用性。[路由账本](audits/00-02/lr-02-routing.md#工作流恢复链接)
-- [ ] 处理器签名重定向：待验证签名重复、到期时钟及相对地址。[测试响应账本](audits/00-02/lr-02-http-testing.md)
+- [x] 处理器签名重定向。`5af36abe7` 的 Windows x64 使用实际 HTTP 内核核对重复签名拒绝、应用时钟到期、相对地址及查询顺序。真实 TCP 与 Artisan 复验已登记处理器的签名链接。 [当前回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [测试响应账本](audits/00-02/lr-02-http-testing.md#处理器签名重定向契约)
 
 - [ ] 嵌套原始 JSON：待验证对象与数组顺序、成员类型及混合字段比较。[开发记录](audits/00-02/lr-02-validation.md)
 - [ ] 跨字段比较：待验证金额与数字、普通文本、集合顺序及嵌套别名。[开发记录](audits/00-02/lr-02-validation.md)
@@ -1312,7 +1312,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 路由表处理器目标。核对 MiniJinja 默认装配、配置、模板助手和路由表导出，补 macOS 及交付组合。 [阶段证据](audits/todo-2026-12-16.md#记录-964)
 - [ ] macOS 与 REL-V01 请求回归。覆盖 Header 与 Bearer、客户端 IP、主机、Cookie、正文类型和重复读取、UTC 时钟及并发失效后的会话条件保存。见[逐项证据](audits/todo-2026-12-16.md#路由与请求平台复验)。
 
-- [ ] **启动前服务替换验收**。从本轮 `Application::swap` 和 `swap_as` 实现接续，集中复验 Provider、HTTP、Artisan、跨应用、失败路径和 `TestApp::instance` 启动顺序。历史 WSL2 候选证据按对应快照复用。[候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
+- [ ] **启动前服务替换验收**。`5af36abe7` 的 Windows x64 已复验启动、HTTP、延迟 Provider、跨应用隔离和移除替身后的失败路径。Artisan、`TestApp::instance` 启动顺序和其余组合继续核对。 [当前回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 
 - [x] **会话读取与清理的过期边界**。macOS 复验三库 HTTP／Artisan、实际文件和数组、Cookie 到期与并发条件保存。[本机验收](audits/00-02/lr-02-authentication.md) · [WSL2 候选](audits/00-02/lr-02-http-testing.md#三库消费者复验)
 
