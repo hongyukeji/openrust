@@ -776,6 +776,12 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `9de7a1c2b9cea415a7f1e8965adcb1721d805b22` 接续，按固定上游进程消费者用例验证两个独立应用的 HTTP 请求并发使用各自的进程替身，以及真实子进程正常结束后及时关闭输出流。
 - Rust 1.95.0／WSL2 进程消费者三十一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-consumers/`。异步启动钩子契约和剩余平台行为继续开放。
 
+## 原生进程替身的 PID 与断言位置 {#native-process-fake-contracts}
+
+2026-12-27 从 `2460a1584` 接续。固定 Laravel Rust 的 `RunningProcess::id()` 只返回真实系统 PID，替身返回 `None`。`ProcessFake` 的命令存在及缺失断言以上游调用点报告失败。OpenRust 基线通过旧式 Factory 安装带编号的替身后，原生句柄返回模拟编号 `314`；实际应用异步启动回调触发断言时，诊断指向框架的 `fake.rs`。原生句柄现在读取操作系统登记的 ID，两条断言将调用位置交给既有断言检查。旧式工厂仍提供配置的模拟编号。 [固定进程 PID](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/process/running.rs#L94-L106) · [固定存在断言](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/process/fake.rs#L137-L149) · [固定缺失断言](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/process/fake.rs#L220-L229)
+
+Windows x64、Rust 1.99.0 经守卫执行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test processes --test http_client`，进程 14 项、HTTP 客户端 51 项通过，独立追踪夹具由父用例调用。真实 Windows 子进程关闭输出后保留原 PID、完整输出和退出码。启用旧式替身时，原生句柄保留输出，旧式句柄仍读到模拟编号；两种失败断言均由应用启动回调报告测试源码位置。框架库及两个测试目标严格 Clippy、修改文件格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/native-process-fake-contracts-baseline.log` 和 `target/tmp/artisan-db-sqlsrv/native-process-fake-contracts-and-loopback.log`。
+
 ## 应用异步启动钩子
 
 - 从 `3d2bd40f800776d1fa91c6f010526501d21186bd` 接续，核对固定上游 `src/foundation/mod.rs` 的异步 `booted`。钩子接收应用共享容器，在 Provider 启动后按登记顺序执行并等待完成，支持空值及应用错误。原同步入口迁移至 `booted_sync`。

@@ -41,7 +41,7 @@ impl RunningProcess {
     }
 
     pub fn id(&self) -> Option<u32> {
-        self.process.spawned_id()
+        self.process.operating_system_id()
     }
 
     pub fn running(&self) -> bool {

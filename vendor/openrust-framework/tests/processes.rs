@@ -523,6 +523,93 @@ async fn native_running_process_reads_live_output_and_preserves_pid() {
 }
 
 #[tokio::test]
+async fn native_running_process_hides_legacy_fake_pid() {
+    use openrust::{
+        process::{Process, ProcessFacade},
+        support::facades::Facade as _,
+        testing::TestApp,
+    };
+
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let factory = ProcessFacade::get_facade_root().unwrap();
+            factory.fake_command(
+                "probe",
+                Factory::describe().id(314).output("ready").result(),
+            );
+
+            let mut native = Process::new(["probe"]).start().unwrap();
+            assert_eq!(native.id(), None);
+            assert!(!native.running());
+            assert!(native.wait_until(|output| output.text() == "ready\n").await);
+            assert_eq!(native.wait().await.unwrap().output(), "ready\n");
+
+            let legacy = factory.command("probe").start().unwrap();
+            assert_eq!(legacy.id(), Some(314));
+            assert_eq!(legacy.spawned_id(), Some(314));
+            assert_eq!(legacy.wait().await.unwrap().output(), b"ready\n");
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn native_process_fake_assertions_report_the_call_site() {
+    use openrust::{foundation::BootstrapError, process, testing::TestApp};
+
+    for ran in [false, true] {
+        let mut app = TestApp::create(move |builder| {
+            builder.booted(move |_| async move {
+                let fake = process::fake().with("probe", process::result());
+                if ran {
+                    process::run(["probe"]).await?.ensure_successful()?;
+                    fake.assert_not_ran("probe");
+                } else {
+                    fake.assert_ran("probe");
+                }
+                Ok(())
+            })
+        })
+        .unwrap();
+
+        let error = app.boot().await.expect_err("进程替身断言应在启动时失败");
+        let BootstrapError::LifecycleFailed { source } = error else {
+            panic!("应返回启动钩子错误：{error:?}");
+        };
+        assert!(source.to_string().contains("processes.rs:"), "{source}");
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn native_running_process_preserves_its_windows_pid_after_output_closes() {
+    use openrust::{process::Process, stream::StreamExt as _, testing::TestApp};
+
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let mut process = Process::new(["cmd.exe", "/D", "/C", "echo ready"])
+                .timeout(10.seconds())
+                .start()
+                .unwrap();
+            let pid = process.id().expect("缺少已创建的 Windows 进程 ID");
+            let mut chunks = process.chunks();
+            let mut output = Vec::new();
+            while let Some(chunk) = chunks.next().await {
+                output.extend_from_slice(chunk.bytes());
+            }
+            assert_eq!(process.id(), Some(pid));
+            let result = process.wait().await.unwrap();
+            assert_eq!(result.exit_code(), Some(0));
+            assert_eq!(result.output().trim(), "ready");
+            assert_eq!(output, result.output_bytes());
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn native_process_fake_records_scoped_invocations_and_failures() {
     use openrust::{
         process::{self, Invocation, Process},

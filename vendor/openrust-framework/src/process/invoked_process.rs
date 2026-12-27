@@ -236,6 +236,10 @@ impl InvokedProcess {
         self.playback().map(|fake| fake.id).or(self.id)
     }
 
+    pub(super) fn operating_system_id(&self) -> Option<u32> {
+        self.id
+    }
+
     pub(super) fn finish_fake_output(&self) {
         if let Some(mut fake) = self.playback() {
             while self.publish_fake_chunk(&mut fake) {}

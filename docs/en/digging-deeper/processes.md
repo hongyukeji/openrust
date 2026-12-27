@@ -35,7 +35,7 @@ Native `ProcessResult` exposes the command line, an optional exit code, output t
 
 Use `run()` when you only need the final result or an `on_output` callback. It does not queue a separate stream of chunks. Use `start()` when you need to read chunks yourself.
 
-The native `Process::start()` returns a `RunningProcess`. Take its output stream once with `chunks()`, or use `wait_until` to consume chunks until a predicate matches. The stream contains the remaining chunks and the final result retains all captured output. The process ID remains available after the child exits.
+The native `Process::start()` returns a `RunningProcess`. Take its output stream once with `chunks()`, or use `wait_until` to consume chunks until a predicate matches. The stream contains the remaining chunks and the final result retains all captured output. The process ID remains available after the child exits. A faked process returns `None` from `id()`.
 
 After the main process exits, the native API drains remaining output for up to 100 ms. Background descendants can keep running, but inherited pipes no longer hold up `wait()` indefinitely. Calling `wait()` or `stop()` immediately releases the unread chunk queue unless you already took it with `chunks()`. This does not disable `on_output` or change whether the final result captures output.
 

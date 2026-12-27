@@ -343,6 +343,7 @@ impl ProcessFake {
     pub fn ran(&self) -> Vec<Invocation> {
         self.recording.state().ran.clone()
     }
+    #[track_caller]
     pub fn assert_ran(&self, command: &str) -> &Self {
         self.assert_ran_where(|invocation| invocation.command() == command)
     }
@@ -362,6 +363,7 @@ impl ProcessFake {
         );
         self
     }
+    #[track_caller]
     pub fn assert_not_ran(&self, command: &str) -> &Self {
         self.assert_ran_times(command, 0)
     }
