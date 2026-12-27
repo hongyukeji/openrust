@@ -1,5 +1,13 @@
 # REL-V01 分发前核查
 
+## 16b3311bd 六组制品的收件验收 {#rel-v01-16b3311bd-all-downloads}
+
+将同一冻结候选的两套 Windows x64 ZIP 加入已验的两套 Linux x86_64 OCI、Rustdoc 和三语站点。经回环 HTTP 下载六份制品及各自匹配的许可包，复算 14 个外层摘要、两个 OCI 索引及层摘要。24 次 MPL 对应源码检查覆盖八份不同归档。Windows 轻量与完整许可分别核对 450／850 项普通 Cargo 依赖和 4／8 份 MPL 源码。 [Windows 轻量制品](extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [Windows 完整制品](extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip) · [Linux 与文档制品](#rel-v01-16b3311bd-linux-doc-downloads)
+
+首轮六组制品摘要匹配并拒绝错配许可，Debian 对应源码复验期间触及 32 GB 停线。守卫取得排他锁后回收 36,434,534,400 字节的构建及可弃置测试产物，锁文件保持原 inode。使用保留的制品与对应源码缓存重新演练，守卫 `rel-v01-windows-full-check` 在 87.48 秒退出 0。收件人下载 75 个 Debian 精确源码版本的 241 个文件，核对 `.dsc` 引用并展开 apt、coreutils、curl、libcap2、pcre2 五项。错配许可被拒绝，缺失资源返回 HTTP 404。
+
+原始输出为 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/recipient-all-platforms-after-stop.log`，收件清单与回执位于同候选的 `recipient-all-platforms-after-stop/download-rehearsal/`。目标实机、正式渠道、三项上游归属与实际分发批准按原条件跟踪。 [正式分发条件](#rel-v01-p0-12-approval)
+
 ## 2026-12-28 候选 16b3311bd 的文档制品与取件 {#rel-v01-16b3311bd-doc-downloads}
 
 冻结候选 `16b3311bd` 的 Windows x64 与 Linux x86_64 轻量、完整预设共八组普通及构建依赖清单，包名、版本与许可声明均与既有分发基线匹配。依照通过验收的完整安装输出重建候选安装源码，核对 69 个生成文件、44 个默认 feature 及根锁文件。该项验证完整预设的构建输入。既有 Windows ZIP、Linux OCI 与 Debian 源码收件证据归于 `5af36abe7`。 [既有全平台取件记录](#rel-v01-5af36abe7-full-platform-download)
@@ -30,7 +38,7 @@
 
 收件端经本机 HTTP 下载以上四组制品与随附包，核对 10 个外层摘要、两个 OCI 索引和所引用的层摘要。12 次 MPL 源码检查覆盖 8 份不同归档。逐项下载 75 个 Debian 精确源码版本的 241 个文件，核对 `.dsc` 的成员摘要并用 `dpkg-source` 解包 5 个样本。错配许可和不存在资源均按预期拒绝。
 
-证据位于候选目录的 `linux-and-doc-receipts.log` 与 `recipient-linux-and-docs/download-rehearsal/` 下的 `receipt.json`、`downloads.json` 和 `SHA256SUMS`。Windows 两套制品沿用此前收件证据。正式渠道、三项上游归属、目标实机与发布批准按原条件跟踪。 [正式随附条件](#rel-v01-p0-12-approval)
+证据位于候选目录的 `linux-and-doc-receipts.log` 与 `recipient-linux-and-docs/download-rehearsal/` 下的 `receipt.json`、`downloads.json` 和 `SHA256SUMS`。同候选的 Windows 两套制品随后纳入六组收件演练。 [六组收件证据](#rel-v01-16b3311bd-all-downloads) · [正式随附条件](#rel-v01-p0-12-approval)
 
 <a id="rel-v01-5af36abe7-full-platform-download"></a>
 

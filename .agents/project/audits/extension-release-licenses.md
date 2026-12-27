@@ -1,5 +1,19 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## 16b3311bd Windows x64 完整预设 ZIP {#rel-v01-16b3311bd-windows-full-zip}
+
+从同一冻结源码复用验收通过的 69 项安装投影。原生 Windows x64 MSVC 用 Rust 1.99.0，经守卫 `rel-v01-8e97c` 运行 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main`，2,183.09 秒退出 0。核对 44 项显式默认 feature 和含 `standalone` 的 47 项实际 feature。归档的 46 个条目均通过 CRC 与内容验证，并保存 20 份应用迁移源码的摘要。
+
+- `main.exe` SHA-256 为 `8e52f31858e05c7bbb107536865672ffbc1a1ea99a56b88460cb2bb7b1e10ad1`。
+- `openrust-windows-x64-full-16b3311bd.zip` SHA-256 为 `b0717df9f750d2de326f7343248c8c8de6730fa2d00f1cf9a859911a1b28270d`。
+- `windows-full-licenses.zip` SHA-256 为 `b222ad986be460ab54a9ad6f43fa8646f03d7f6fe48bcad2d7578dec3aa253d2`。逐项核对 1,593 个条目、850 项锁定普通依赖和八份 MPL 对应源码。
+
+从实际归档解包，以隔离 MySQL 8.4.13、Redis 8.12.0 验证包发现、Passport 密钥、HTTP、Artisan 和 Worker。94 条迁移重复执行与关停恢复后账本一致。 [同候选托管](rel-v01-windows-hosting.md#rel-v01-16b3311bd-windows-hosting)
+
+同候选两套程序的 PE 头均为 x86-64 控制台应用。实际直接导入含 `VCRUNTIME140.dll` 及 UCRT API 集，均无 `sqlite3.dll`。复核输出为同目录的 `windows-candidate-pe-headers.json` 和 `windows-candidate-pe-imports.log`。
+
+证据在 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/` 的 `windows-full-delivery-current.log`、`SHA256SUMS.windows-full` 和 `windows-full-probes/`。
+
 ## 16b3311bd Windows x64 轻量预设 ZIP {#rel-v01-16b3311bd-windows-default-zip}
 
 冻结候选 `16b3311bd211037020c4fd1ffbbf6c87b1531d33` 的隔离源码在原生 Windows x64 MSVC 上使用 Rust 1.99.0。守卫 `rel-v01-8e97c` 执行 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main`，781.66 秒退出 0。归档核对 16 个条目的 CRC 与内容、唯一 `standalone` feature、锁文件和四份应用迁移源码摘要。

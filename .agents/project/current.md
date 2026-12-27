@@ -1,8 +1,10 @@
 # 当前交接
 
+2026-12-28 已冻结包含 Reverb 修复的 `fa485da85`。核对 Git 归档的 8,129 个常规文件、根与验收锁文件，以及完整预设的 69 项安装投影。归档摘要为 `74d71c2c22026c75a4496bb1890046e0fd55adef2e54fa707059fbfa7b4fff2a`。首轮并行构建触及 32 GB 停线，守卫持锁释放约 36.43 GB，保留候选和独立制品，恢复时顺序执行。原始目录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/`。
+
 2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 
-2026-12-28 候选 `16b3311bd` 的原生 Windows x64 轻量 Release ZIP 通过三库、ConPTY、登录会话自动拉起、关停恢复和实际 Worker。归档的 16 个条目以及许可包的 881 个条目和四份 MPL 源码已核对。 [Windows 轻量制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip)
+2026-12-28 候选 `16b3311bd` 的原生 Windows x64 轻量与完整 Release ZIP 均通过登录会话自动拉起、关停恢复和实际 Worker。轻量通过三库和 ConPTY，完整通过 94 条 MySQL 迁移及独立 Redis 队列，两套随附许可均经归档内容与摘要核对。 [Windows 轻量制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [Windows 完整制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip)
 
 2026-12-28 候选 `16b3311bd` 的 Linux 完整 Release 通过 Reverb 三进程、Redis 多节点、签名发布、统计超时与恢复、缓存重放和用户终止。三语文档补充了统计超时后事件可能已经送达，以及未订阅连接也会按登录身份终止的行为。更新后的正文随下一次文档站快照集成。独立与托管入口均提前拒绝非法启动配置，独立监听实测文件上限提升和 Artisan 重启退出。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis) · [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
 
@@ -10,7 +12,7 @@
 
 同一 Linux 候选通过 Reverb 独立与嵌入模式的直接 HTTPS／WSS、慢握手、无效证书配置、关停、包发现和资源发布。轻量预设保持 Reverb 关闭。托管磁盘配置缓存也在两套候选镜像复验通过。 [直接 TLS](audits/06-04/README.md#reverb-direct-tls-linux) · [托管磁盘](audits/06-04/lr-04-storage.md#managed-disk-local-s3)
 
-同一候选的两套 Linux OCI、Rustdoc 和三语站点已完成本机收件演练。实测下载四组制品及许可，核对 10 个外层摘要、八份不同 MPL 源码和 241 个 Debian 源码文件。 [收件证据](audits/rel-v01-distribution.md#rel-v01-16b3311bd-linux-doc-downloads)
+同一候选的两套 Windows ZIP、两套 Linux OCI、Rustdoc 和三语站点已完成本机收件演练。实测下载六组制品及许可，核对 14 个外层摘要、八份不同 MPL 源码和 241 个 Debian 源码文件。 [收件证据](audits/rel-v01-distribution.md#rel-v01-16b3311bd-all-downloads)
 
 2026-12-28 候选 `16b3311bd` 在 Windows x64 复验默认应用、Artisan、数据库 Worker 与实际 HTTP，14 个 Cargo 目标报告 318 项通过。Telescope 夹具按应用隔离诊断表，排序夹具按数据库方言核对绑定符，随后 SQLite 的 Provider 95 项、MySQL 7 项和 PostgreSQL 16 项通过。同一候选的两项独立 Blade 消费者通过，其中原生块使用守卫工具链和骨架一致的 MSVC 线程栈。 [三库与应用回归](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers) · [Blade 测试入口](audits/testing-rust.md#windows-rust-naming-encoding)
 

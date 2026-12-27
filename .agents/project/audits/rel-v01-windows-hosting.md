@@ -1,5 +1,13 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+## 16b3311bd 的两套 Windows x64 登录会话托管 {#rel-v01-16b3311bd-windows-hosting}
+
+同一冻结候选的两套 ZIP 分别在含空格路径解包，从空工作目录以仅含 System32 的应用 PATH 启动。轻量版连接隔离 SQLite，完整版连接 Docker Desktop WSL2 的专属 MySQL 8.4.13 与 Redis 8.12.0。包发现、Passport 密钥及 MySQL／Redis 生效配置由完整版验证。两套预设均通过 HTTP、Artisan、迁移重复执行和 Worker。轻量与完整版本分别保持三条和 94 条迁移记录及对应批次。 [轻量 ZIP](extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [完整 ZIP](extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip)
+
+任务计划用当前登录用户的交互 Limited 令牌定时启动，应用异常退出后由同一监视进程自动替换。替代进程接续失败前的待处理作业。每套制品均经两次 `CTRL_C_EVENT` 退出 0，验证正常关停后保持停止、手动启动后消费停机期间的作业，并清理专属任务和服务。
+
+轻量和完整托管分别耗时 58.06 秒和 80.31 秒。日志和进程历史位于 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/` 的 `windows-{default,full}-delivery-current.log` 和 `windows-{default,full}-probes/`。系统级 SCM、开机启动、独立无工具链环境、ARM64 和其他目标 Docker 后端继续按[外部条件](#rel-v01-p0-10-windows-external)验收。
+
 <a id="rel-v01-5af36abe7-full-hosting"></a>
 
 ## 冻结候选 5af36abe7 的 Windows x64 完整托管
