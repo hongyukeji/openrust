@@ -86,3 +86,11 @@ Chrome 使用 Echo 2.2.6 和 pusher-js 8.6.0，通过实际代理验证 `reverb`
 - [进程和集群](../../../../tests/acceptance/tests/reverb_runtime.rs)。对照脚本使用回环 APP_URL，消除默认主机不匹配引起的 HTTP 400，只发一次正常关停信号并要求退出码 0。现有 transport 契约要求客户端对象原样投递，旧脚本对已解码对象再做一次 JSON 解码会报错。对照与 Rust 均检查该对象类型、事件内容和用户归属。Docker Desktop 实测容器重启可能更换动态映射，导致旧地址持续返回 4200。改用每次独占的回环端口，并在重启后核实地址不变。正常关停和重启两种旧流程均通过。
 - Rust 4/4（含两个夹具拒绝用例）。嵌入模式、独立 Artisan、启动冲突、重启、双节点投递、单侧断连 503 和恢复无补发，三应用共用临时 MySQL 8.4.13 和 Redis 8，验证应用隔离、全局在线成员、客户端事件、强杀及租约到期。真实重启 Redis 使旧连接关闭，重订阅只含新成员。
 - [TLS](../../../../tests/acceptance/tests/reverb_tls.rs)。旧入口两种代理各 11/11。并行启动浏览器和 Docker 时，不同 transport 用例在服务退出后立即重绑端口处间歇失败（macOS 地址占用 48）。原单项另跑 15 次、无外部客户端的 9 项并行验证 55 轮均通过，未确认系统层占用者。隔离运行独立用例，保留用例内的并发连接及立即绑定断言，补充失败地址和系统错误，未加等待或重试。使用 --show-output 保留用例成败行并校验两个浏览器驱动和 CA 正反例均真实执行。完整代理组合连续 4 轮，每轮两组各 11/11，均含真实 Chrome 的 Reverb 与 Pusher 客户端，验证 HTTPS/WSS、签名、用户身份、频道订阅、Artisan 投递与自动重连。共享证书夹具的 Mailpit 测试通过。未验证公网证书、真实供应商、跨主机、Linux 或原生 Windows。
+
+## 2026-12-28 · Reverb 候选 Windows x64 协议回归 {#rel-v01-16b3311bd-reverb-windows}
+
+候选 `16b3311bd` 在 Windows x64 用 Rust 1.99.0 经 `artisan-db-sqlsrv` 执行 `cargo test --locked --offline -p openrust-reverb --features redis -- --test-threads=1`，8 个测试目标共 27 项通过，0 项忽略。真实回环 WebSocket 验证 164 字符边界、超长拒绝后继续订阅、4001／4009／4004 消息和随后的关闭帧、同一应用下未订阅的登录连接断开、跨应用隔离，以及关停排空两批共 20 条有序消息。实际签名 HTTP、缓存频道、用户授权、发布批次与 Artisan 命令也通过。
+
+内部用例核对不完整的节点回复返回错误、同一订阅仅确认一次、取消写入释放计数、慢写入让出许可，以及诊断队列不可用时不格式化。配置入口验证缺少应用、空白凭据、应用 ID 和 Key 重复的诊断不泄露输入值。原始日志为候选目录的 `windows-reverb.log`。真实 Redis 多进程拓扑沿用本页 macOS 记录，候选 Windows 的此批验证在包内启用了 Redis feature。
+
+同一 Windows 候选的独立 `reverb_tls` 依次通过 Rust TLS 代理与固定 Nginx 镜像，每组 11 项。Chrome 159 使用固定 Echo 2.2.6 与 Pusher 8.6.0 实测 HTTPS／WSS 下的公开、私有、在线频道、用户签到、Artisan 投递和自动重连。Rust 客户端核对受信任 CA 投递，以及默认信任、错误 CA、主机名不符均拒绝。临时 CA 配置仅用于夹具进程，Nginx 在本轮专用 Docker 网络运行并完成回收。证据为 `windows-reverb-tls.log`。Reverb 自身监听器的直接 TLS 与目标生产证书在各自待办继续验收。

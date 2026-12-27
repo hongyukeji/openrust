@@ -1648,13 +1648,11 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-05：运行 only_latest_presence_join_can_acknowledge_once，验证 Redis 双节点重订阅乱序及重复确认。
 - [ ] LR-05：验证 presence_resubscription_replaces_the_signed_member、Redis 多节点身份切换及客户端事件 user_id。
 - [ ] LR-05：验证 Reverb transport、channels、缓存重放和 Redis 双节点转发中客户端 JSON 类型与 REST 字符串。
-- [ ] LR-05：运行 subscription_length_is_checked_before_authorization，验证超长拒绝后同连接仍可订阅。
-- [ ] LR-05：运行 denies_invalid_origins_and_enforces_connection_limit，核对 4001、4009、4004 消息及关闭顺序。
-- [ ] LR-05：运行 websocket_preserves_order_across_signed_batches，验证停服后的消息顺序、关闭帧及慢连接超时。
-- [ ] LR-05：验证 cancelled_writer_releases_active_count、slow_writer_yields_its_turn 及多连接 WebSocket 消息顺序。
-- [ ] LR-05：运行 websocket_preserves_order_across_signed_batches，实测连续入站、慢连接超时和心跳刷新。
+- [x] LR-05：真实 WebSocket 通过 164 字符订阅边界、超长拒绝后同连接继续订阅，以及 4001、4009、4004 消息与关闭帧顺序。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
+- [x] LR-05：候选停服后按序收到两批共 20 条消息和关闭帧。实际测试发现并通过 `cancelled_writer_releases_active_count` 与 `slow_writer_yields_its_turn`。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
+- [ ] LR-05：继续实测多连接并发顺序、连续入站、慢连接超时和心跳刷新。保留已有的停服排空验证。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [ ] LR-05：运行 debug_log_skips_formatting_when_unavailable，验证慢终端下 WebSocket、REST 投递与用户频道脱敏。
-- [ ] LR-05：运行 invalid_apps_report_the_problem_without_credentials，验证独立及托管模式启动配置错误。
+- [ ] LR-05：独立及托管模式补验启动配置错误。`invalid_apps_report_the_problem_without_credentials` 已核对构建入口的配置诊断及脱敏。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [ ] LR-05：验证 Linux 和 macOS 独立 Reverb 进程文件上限、托管模式及无效主机名提前失败。
 - [ ] LR-05：验证 Reverb commands 捕获退出码、应用二进制独立启动与关停。
 - [ ] LR-05：验证 Socialite 提供商借用列表的三库 IN 查询及空列表，见 [02-04](audits/02-04/README.md)。
@@ -1666,6 +1664,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-05：实测 Reverb 二进制与文本混合限流、握手重发、控制帧心跳及 4201 断开清理，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：验收 Reverb 来源匹配、重复订阅与退订、Redis 在线频道、限流窗口和终止选项，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：验收 Reverb 直接 TLS 两种启动模式、独立与合并 PEM、错误密钥、慢握手、HTTPS 发布与 WSS 订阅、配置发布和默认关闭组合，见 [06-04](audits/06-04/README.md)。
+- [x] LR-05：Windows x64 的 Rust 和 Nginx 两套 TLS 代理通过真实浏览器的 Reverb／Pusher 频道、签到、Artisan 投递、重连及客户端证书拒绝路径。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 
 - [ ] Scout。保留三库及本地协议证据，补授权 Turbopuffer 与 Algolia 实测。 [阶段证据](audits/todo-2026-12-16.md#记录-1164)
 - [ ] Pennant 类型化特性。按交付组合核对公开契约与已有测试的覆盖范围，保留已通过的存储、守卫和注入证据。 [阶段证据](audits/todo-2026-12-16.md#记录-1165)
