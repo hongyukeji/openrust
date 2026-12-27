@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 的默认 Blade 和完整预设 Inertia 各通过 50 份交付清单、生产构建及实际前端入口复验。修复了交付依赖负例在干净隔离源码中假定已有临时目录的问题。 [生成项目交付依赖](audits/dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies)
+
 2026-12-27 冻结候选 `5af36abe7` 的完整 Linux OCI 加入本机收件演练。五组制品及匹配许可、八份不同 MPL 源码、75 个 Debian 源版本及 241 个文件均通过。 [完整 Linux 收件验收](audits/rel-v01-distribution.md#rel-v01-5af36abe7-linux-full-download)
 
 2026-12-27 LR-06 从固定 Laravel Rust v0.3.0 核对缓存、事件、队列、调度、Redis 和通讯共九章，补入实际 HTTP、Artisan、Worker 与协议夹具的既有证据。余下示例和正式供应商按逐章账本跟踪。 [三语导航账本](audits/laravel-rust-navigation.md)

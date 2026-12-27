@@ -1,5 +1,15 @@
 # 上游品牌依赖脱钩验收
 
+<a id="rel-v01-5af36abe7-delivery-dependencies"></a>
+
+## 2026-12-27 冻结候选与生成项目复验
+
+Windows x64、Rust 1.99.0、Node 24.15.0 和 npm 11.12.1，从 `5af36abe7` 的 Git 归档启动默认 Blade 检查，再叠加 [完整预设已验的 69 项安装产出](08-04/docker.md#rel-v01-5af36abe7-linux-full)。默认依赖仅安装在根目录，`types:check`、生产构建和 Vite HTTP 夹具通过。核对 IPv4、IPv6、通配监听、显式源地址、Blade 热重载和构建清单。完整预设安装可选前端依赖后通过 `types:inertia`、`build:ssr` 和 `node tests/frontend/vite_delivery.mjs --inertia`，实际开发及生产 SSR 渲染 Welcome，并核对客户端资产和 SSR 源映射。
+
+两套预设分别运行 `py -3 -B scripts/delivery_dependencies.py`，各核对 50 份清单、默认及全功能 Cargo 图、已安装的 npm 包、实际浏览器产物和随附资源。完整预设的 React 和 Core 共用本地 `openrust-precognition-client` 2.1.1。npm 仍报告两项既有 Yuku 依赖弃用提示。
+
+冻结快照的测试夹具因假定存在相对路径 `target/tmp`，在干净隔离源码上创建临时目录失败。夹具现在采用构建守卫设置的系统临时目录。从同一隔离源码重跑负例，通过缺失配置、清单、发布入口、许可、来源或类型声明等检验。脚本及报告通过差异空白检查。构建守卫为 `release-front5af`，日志见 `target/tmp/front5af/` 的 `default.log`、`default-dependencies-retry.log` 和 `inertia.log`。
+
 Windows x64、Node 24.15.0 使用 `7884f7491` 的 Git 归档复验默认 Blade 与 Inertia 两套交付。先通过根 `npm ci`、`types:check`、生产构建及默认 `tests/vite_delivery.mjs`，再安装可选依赖，通过 `types:inertia`、`build:ssr` 和带 `--inertia` 的同一夹具。实测资产清单、Blade 模板热重载以及开发和生产 SSR Welcome 渲染，49 份交付依赖清单检查通过。日志见 `target/tmp/rel-front-7884f7491/{verify,delivery}.log`。npm 报告 `yuku-parser` 与 `yuku-core` 旧版停用提示。
 
 Windows x64、Node 24.15.0 在 `b6292a2be` 的前端源码上，经守卫 `rel-v01-inertia-prod` 补验 `npm run types:inertia`、`npm run build:ssr` 和 `node tests/vite_delivery.mjs --inertia`。浏览器入口和 SSR 均完成生产构建。夹具核对资源清单与实际文件、开发及生产 SSR 的 Welcome 页面、Blade 视图热重载和 SSR 源映射。对生成的客户端与 SSR 产物再次执行 `tests/delivery_dependencies.py`，49 份清单及交付依赖检查通过。

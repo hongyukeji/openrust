@@ -9,7 +9,7 @@ from delivery_dependencies import DERIVED, frontend
 
 class DeliveryTest(unittest.TestCase):
     def test_missing_files(self):
-        with tempfile.TemporaryDirectory(dir="target/tmp") as tmp:
+        with tempfile.TemporaryDirectory(prefix="delivery-dependencies-") as tmp:
             root = Path(tmp)
             for name in [*DERIVED, "openrust-passkeys-client", "openrust-fortify/stubs/starter"]:
                 shutil.copytree(Path("vendor") / name, root / "vendor" / name,

@@ -14,7 +14,7 @@
 | P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | `5af36abe7` 已通过 Windows x64 的两库 TLS、建库及快照五项用例。WSL2 保留两库主从提升、常驻 HTTP 会话及 Artisan 的实测，目标拓扑继续验收 | [数据库接续](#数据库与运行环境) · [候选 TLS 与快照](audits/rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | `5af36abe7` 的 Windows x64 默认应用复验类型化认证、账户隔离及真实 SMTP 回访。完整制品保留双账号、跨副本注销和改密失效证据，WSL2 保留会话断连恢复和三库授权证据，最终组合继续验收 | [当前认证邮件](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [认证任务](#2-lr-02-http认证验证与测试) |
-| P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过，其他扩展和发布组合待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
+| P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过。冻结候选的默认 Blade 与完整预设 Inertia 各通过 50 份清单及实际前端产物复验，其他目标组合按扩展账本跟踪 | [扩展接续](#p0-lr-01-骨架和可选能力) · [生成项目交付依赖](audits/dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | 候选 `8e97ccf10` 的 Windows x64 完整首装、故障恢复及原位重装通过。macOS 和 WSL2 保留历史结果，最终平台与适用升级路径继续验收 | [候选完整安装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | `5af36abe7` 已通过 Windows x64 全仓格式、严格 Clippy 和 Tinker 标准 Release 真实消费者。默认与完整应用的制品覆盖见各自账本，生产组合与其余平台按矩阵执行 | [当前候选](audits/rel-v01-msrv.md#rel-v01-5af36abe7-windows) · [此前应用回归](audits/rel-v01-msrv.md#rel-v01-c0f3ffe41-windows) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | `5af36abe7` 两套镜像通过 Docker Desktop amd64。轻量覆盖 SQLite、MySQL、PostgreSQL，完整覆盖 94 条 MySQL 迁移、Redis Worker、HTTP、关停和重建恢复。原生主机、生产配置与部署权限待验 | [轻量镜像与 Compose](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整镜像与 Compose](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full) |
@@ -1051,7 +1051,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] Rust 验收夹具采用中性进程标识，三语工厂文档按实际用途说明样本，隔离 Reverb 测试的 npm 坐标已登记。全仓品牌检查通过。 [开发记录](audits/brand-review-2026-12-16.md#rust-fixture-branding)
 - [x] 启动与搜索子进程改用按用途命名的变量，Webhook 拓扑开关只保留统一入口。Windows x64 已验真实进程、错误输入及三库组合。[验收记录](audits/branding-windows-database.md#启动搜索与-webhook-验收变量)
 
-四项替换已落地，见[依赖树及消费者验收](audits/dependency-decoupling.md)。交付快照复验时对生成应用再次运行 `scripts/delivery_dependencies.py`。
+四项替换已落地。冻结候选默认应用和完整预设的生成应用均通过 `scripts/delivery_dependencies.py`，分别检查实际 Blade 或 Inertia 产物、依赖解析和随附声明。 [冻结候选复验](audits/dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies)
 
 按[专项计划](plans/laravel-dependency-decoupling.md)执行，与 LR-01-B3 的依赖审计及 P0-06 的功能边界验收衔接。先处理默认构建的 P0，再完成可选功能的 P1，最后收口 P2 的示例和测试边界。P1 的 Fortify 可独立推进，Inertia 的依赖改造可提前开始，集成验收在 P0 后执行。
 
