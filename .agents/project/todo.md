@@ -26,6 +26,8 @@ P0-08 的原生 Windows 格式入口已经复验。守卫按 Cargo 的完整目�
 
 P0-11 的导出器已通过 Windows 代码页 936 的清单读取回归。冻结候选 `5af36abe7` 的独立 Rustdoc 与三语站点通过本机集成验收。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8) · [当前候选文档](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs)
 
+同一系统代码页下，版本工具也已验证 UTF-8 清单读取、42 个成员的版本继承，以及 LF／CRLF 清单与锁文件的原字节恢复。 [工程工具回归](audits/workspace-versions/README.md#windows-tooling-manifest-encoding)
+
 ## 按范围安排的后续工作
 
 | 优先级与编号 | 范围与依赖 | 验收标准 | 当前状态与证据 |

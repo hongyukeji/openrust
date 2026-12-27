@@ -18,7 +18,8 @@ logs = source.parent / 'versions'
 logs.mkdir(exist_ok=True)
 manifest = source / 'Cargo.toml'
 lock = source / 'Cargo.lock'
-original = manifest.read_text()
+original_manifest = manifest.read_bytes()
+original = original_manifest.decode('utf-8')
 original_lock = lock.read_bytes()
 parsed = tomllib.loads(original)
 canonical = parsed['workspace']['package']['version']
@@ -36,8 +37,8 @@ upstream_versions = {
 
 
 def run(name, command):
-    result = subprocess.run(command, cwd=source, capture_output=True, text=True)
-    (logs / (name + '.log')).write_text(result.stdout + result.stderr)
+    result = subprocess.run(command, cwd=source, capture_output=True, encoding='utf-8')
+    (logs / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
     results['checks'].append({'name': name, 'command': command, 'exit': result.returncode})
     assert result.returncode == 0, (name, (result.stdout + result.stderr)[-6000:])
     print(name, 'PASS', flush=True)
@@ -72,17 +73,17 @@ try:
     tail = original.find('\n[', header + 1)
     tail = len(original) if tail == -1 else tail
     section = original[header:tail]
-    section, count = re.subn(r'(?m)^version\s*=\s*[^\n]+$', f'version = "{probe}"', section)
+    section, count = re.subn(r'(?m)^version[ \t]*=[^\r\n]+', f'version = "{probe}"', section)
     assert count == 1
     bumped = original[:header] + section + original[tail:]
-    manifest.write_text(bumped)
+    manifest.write_bytes(bumped.encode('utf-8'))
     metadata('single_change', probe, independent)
     start = bumped.index('[package]')
     end = bumped.find('\n[', start + 1)
     end = len(bumped) if end == -1 else end
-    package, count = re.subn(r'(?m)^version(?:\.workspace)?\s*=\s*[^\n]+$', 'version = "9.8.7"', bumped[start:end])
+    package, count = re.subn(r'(?m)^version(?:\.workspace)?[ \t]*=[^\r\n]+', 'version = "9.8.7"', bumped[start:end])
     assert count == 1
-    manifest.write_text(bumped[:start] + package + bumped[end:])
+    manifest.write_bytes((bumped[:start] + package + bumped[end:]).encode('utf-8'))
     metadata('independent_application', probe, '9.8.7')
     if args.runtime:
         run('application', ['cargo', 'test', '--locked', '-p', 'openrust', '--test', 'framework_version', '--test', 'application_skeleton', '--test', 'resource_generator', '--test', 'console', '--test', 'init', '--test', 'startup', '--', '--test-threads=1'])
@@ -90,6 +91,6 @@ try:
         run('socialite', ['cargo', 'test', '--locked', '-p', 'openrust-socialite', '--test', 'github'])
         run('settings', ['cargo', 'test', '--locked', '-p', 'openrust-settings', '--test', 'provider'])
 finally:
-    manifest.write_text(original)
+    manifest.write_bytes(original_manifest)
     lock.write_bytes(original_lock)
-    (logs / 'results.json').write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')
+    (logs / 'results.json').write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

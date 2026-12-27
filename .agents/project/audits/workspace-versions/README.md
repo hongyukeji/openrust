@@ -1,5 +1,11 @@
 # 统一框架版本管理
 
+## Windows 非 UTF-8 系统代码页 {#windows-tooling-manifest-encoding}
+
+2026-12-27 从 `a9fe70fc7` 接续。在代码页 936、Python 3.11 的 UTF-8 模式关闭时，`scripts/workspace_versions.py` 读取含中文注释的根清单会抛出 `UnicodeDecodeError`。版本探针现在显式按 UTF-8 处理清单和 Cargo 文本输出，保留原始清单字节，按 LF 或 CRLF 原样写入临时版本并恢复 `Cargo.toml` 和 `Cargo.lock`。
+
+经 `tooling` 构建守卫在隔离源码验证。42 个成员的默认版本、框架单点升级和独立业务应用版本在 LF 和 CRLF 下均通过，前后清单及锁文件摘要匹配。从锁文件补齐 Cargo 离线缓存所缺的 `nix 0.32.0` 后，两组命令均保持离线。日志为 `target/tmp/tooling-encoding/` 的 `versions-baseline.log`、`fixed-lf.log` 和 `fixed-crlf.log`。
+
 ## 首发版本入口复验
 
 同一隔离快照补齐 Settings 测试宿主的 BCP 47 语言配置后，Rust 1.99.0 的完整 `--runtime` 回归退出 0。应用 72 项、框架 9 项、Socialite 8 项和 Settings 1 项共 90 项通过，覆盖真实 HTTP、Artisan 和 SQLite 迁移。日志 `target/tmp/rel-v01-versions-4a27d9c80/runtime-settings-rerun.log`，各目标的详细结果在同目录的 `versions/` 下。
