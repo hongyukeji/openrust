@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-28 候选 16b3311bd 的文档 {#rel-v01-16b3311bd-docs}
+
+Windows x64 以 Rust 1.99.0 和候选 `16b3311bd211037020c4fd1ffbbf6c87b1531d33` 导出 39 个库、4,378 个源码输入指纹。Rustdoc 私有链接及失效链接的严格检查通过。MySQL 驱动使用框架实际选择的配套 feature。归档清单以工作区冻结证据为准。 [源码及工具链](rel-v01-msrv.md#rel-v01-16b3311bd-workspace)
+
+守卫清理后复用同一 Rustdoc，站点通过入口与版本 4 项测试，各语核对 122 个导航章节及 124 份 Markdown。Chrome 在 `/` 与 `/docs/` 通过 12 组 API 导航及 12 组普通导航，每个前缀核对 39 库索引、源码和搜索，逐章渲染并实际验证 7,338 条导航锚点。每语每前缀核对 21 个明确支持状态页面。VitePress 保留超过 500 kB 的分块提示。
+
+Rustdoc ZIP 核对 14,561 个文件，三语站点 ZIP 核对 31,396 个文件。站点根和本机 `0.x` 的 API 文件均与独立导出逐字节匹配。产物、日志和摘要位于 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/`。 [随附许可与收件检查](rel-v01-distribution.md#rel-v01-16b3311bd-doc-downloads)
+
 <a id="rel-v01-5af36abe7-docs"></a>
 
 ## 2026-12-27 冻结候选 5af36abe7 的文档

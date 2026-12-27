@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 冻结候选 `16b3311bd` 通过 Windows x64 Rust 1.99.0 的 879 目标格式及全工作区严格 Clippy。39 库 Rustdoc、双前缀三语站点、两份许可随附和本机取件均通过。依赖清单和完整安装构建输入已复核，实际应用回归继续按候选执行。 [工作区门禁](audits/rel-v01-msrv.md#rel-v01-16b3311bd-workspace) · [文档验收](audits/laravel-rust-navigation.md#rel-v01-16b3311bd-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-16b3311bd-doc-downloads)
+
 2026-12-28 PostgreSQL 预备语句缓存借用 SQL 并复用命中的类型键。实际 PostgreSQL 18.7 通过 9 个消费者，包含 16／17 个参数、缓存淘汰和失效后的查询恢复。 [开发回归](audits/laravel-rust-v030-delta.md#postgres-statement-lookup)
 
 2026-12-28 CORS 在后续中间件和处理器运行前检查来源。Windows x64 的真实 TCP 覆盖规范化请求头后的允许来源、预检、错误及响应头合并。 [开发回归](audits/00-02/lr-02-http-testing.md#cors-incoming-origin)

@@ -1830,12 +1830,12 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **P0-09 本机 Linux 完整镜像与 Compose 子项**。`5af36abe7` 复用已验 `install:full` 生成结果构建 `linux/amd64` Release。MySQL 94 条迁移、Redis 独立与常驻 Worker、实际 HTTP、Artisan、关停及容器重建恢复和 11 份许可与声明通过。 [镜像、部署与摘要](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full)
 - [x] **P0-10 本机 Windows x64 Docker WSL2 后端**。原生 Docker CLI、Compose 及 Buildx 通过。实际 Compose 应用自动拉起、在途任务排空、显式停止、HTTP 和 Worker 恢复均已验。[后端与运行证据](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-docker)
 - [x] **P0-10 本机 Windows x64 登录会话托管**。`5af36abe7` 的两套 ZIP 实测定时拉起、应用异常退出后的自动换进程、正常关停退出 0、重启后 HTTP 与实际 Worker 恢复。 [轻量托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting) · [完整托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-full-hosting)
-- [x] **P0-11 本机 Rustdoc 与三语站点子项**。`5af36abe7` 的 39 库独立 Rustdoc 和集成站点通过 Windows x64 双前缀验收。根路径和 `/docs/` 均覆盖三语导航、API 源码与实际浏览器入口。 [快照与验收](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs)
+- [x] **P0-11 本机 Rustdoc 与三语站点子项**。`16b3311bd` 的 39 库独立 Rustdoc 和集成站点通过 Windows x64 双前缀验收。根路径和 `/docs/` 均覆盖三语导航、API 源码与真实浏览器。 [快照与验收](audits/laravel-rust-navigation.md#rel-v01-16b3311bd-docs)
 - [x] **P0-12 本机制品与摘要核查**。三套构建输入及来源与主线对应。两套 Windows ZIP、两套 Linux OCI 镜像、Rustdoc 和三语站点 ZIP 摘要已复算。[分发前候选账本](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts)
 - [x] **P0-12 本机升级及回滚演练**。Windows 轻量 ZIP 配 SQLite、Linux 轻量镜像配 PostgreSQL，实测上一版制品切换、业务数据和存储恢复，以及恢复后的 HTTP 与 Artisan。[操作顺序与演练](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback)
 - [x] **P0-12 本机依赖许可盘点**。四套 Cargo 图、实际 Debian 运行包和文档依赖均已核对，补充许可与 MPL 对应源包已校验。需确认的原声明和正式随附条件单独登记。[依赖许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses)
 - [x] **P0-12 本机许可随附及源码取件**。补入维护者原文和仓内嵌套声明。六份候选的许可随附包、四套应用的离线 MPL 源码获取及全部制品摘要通过。[随附材料与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments)
-- [x] **P0-12 本机下载入口**。收件人从模拟入口下载并核对 `5af36abe7` 的六组制品与许可、八份不同 MPL 源码，以及两套镜像对应的 75 个 Debian 源版本和 241 个文件。 [当前下载演练](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download)
+- [x] **P0-12 本机下载入口**。`16b3311bd` 的 Rustdoc、三语站点及两份匹配许可经回环下载、错配拒绝和摘要校验。`5af36abe7` 的六组制品与许可、八份不同 MPL 源码，以及 75 个 Debian 源版本和 241 个文件保留原证据。 [候选文档取件](audits/rel-v01-distribution.md#rel-v01-16b3311bd-doc-downloads) · [全平台既有演练](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download)
 - [ ] **P0-12 正式许可随附**。由发布责任人核准三项上游归属，在实际分发渠道复验许可和 MPL 源码入口、Debian 对应源码托管及站点最终公开资源。[正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 - [ ] **候选现场环境**。原生 Linux x86_64 需要隔离主机及非交互 Docker 权限。Windows 需要 ARM64 目标机、无 Rust 工具链的独立环境，以及已选定的服务托管方式和 SCM 权限。macOS 目标机、正式 TLS、真实服务与分发授权分别按平台和专项账本接续。
 - [ ] **P0-11 正式文档托管**。需要确认用于分发的独立 `0.x` 版本来源及目标域名、部署前缀、TLS 和获准的部署权限。条件具备后，在实际托管地址复验版本切换、三语入口、Rustdoc 源码页与搜索、资源路径和 404 行为。

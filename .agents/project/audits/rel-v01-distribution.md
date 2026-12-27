@@ -1,5 +1,20 @@
 # REL-V01 分发前核查
 
+## 2026-12-28 候选 16b3311bd 的文档制品与取件 {#rel-v01-16b3311bd-doc-downloads}
+
+冻结候选 `16b3311bd` 的 Windows x64 与 Linux x86_64 轻量、完整预设共八组普通及构建依赖清单，包名、版本与许可声明均与既有分发基线匹配。依照通过验收的完整安装输出重建候选安装源码，核对 69 个生成文件、44 个默认 feature 及根锁文件。该项验证完整预设的构建输入。既有 Windows ZIP、Linux OCI 与 Debian 源码收件证据归于 `5af36abe7`。 [既有全平台取件记录](#rel-v01-5af36abe7-full-platform-download)
+
+当前候选的 Rustdoc 和三语站点各自生成许可随附包，核对原文、CRC、105 个实际安装的 npm 包及站点随附资产。收件人在回环 HTTP 逐一下载两份制品与两份许可包，重算四份摘要，拒绝错配许可并确认缺失文件返回 404。
+
+| 制品 | SHA-256 |
+| --- | --- |
+| `openrust-rustdoc-16b3311bd.zip` | `30d60324a1239a5ca57233ba9e8dc86a6d4cc7f707f51fae6f162a5d020817ec` |
+| `openrust-site-16b3311bd.zip` | `e13ff9da8c6bf09b09ff7bf61f2a67d6395670f8822b11013cbc4651161197d3` |
+| `rustdoc-licenses.zip` | `14cfde6390c40a9e033f701241dd5f41512fdf69f92ca6038935eaabe437b832` |
+| `site-licenses.zip` | `a42440990adbbb9ca158fe4e7b4ee718831de2f2101c17efadff6a1dcf1df10e` |
+
+原始记录为 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/` 的 `release-graph.log`、`full-projection.log`、`rustdoc-site-resume.log`、`SHA256SUMS.docs-with-licenses` 和 `doc-download-receipt.json`。正式渠道、三项上游归属与分发批准见[正式随附条件](#rel-v01-p0-12-approval)。
+
 <a id="rel-v01-5af36abe7-full-platform-download"></a>
 
 ## 2026-12-27 冻结候选的六组制品收件验收

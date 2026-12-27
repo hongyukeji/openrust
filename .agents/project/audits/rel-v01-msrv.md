@@ -1,5 +1,13 @@
 # REL-V01 最低工具链
 
+## 2026-12-28 候选 16b3311bd 的工作区门禁 {#rel-v01-16b3311bd-workspace}
+
+固定 `16b3311bd211037020c4fd1ffbbf6c87b1531d33`。Git 归档 SHA-256 为 `18818ddda0ab444f24aacf4d1288be020aaa3b3c102385527f331c89e1af5104`，构建与文档隔离源码各有 8,128 个普通文件逐字节匹配。根和独立验收锁文件的 SHA-256 分别为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e` 与 `d356a0e742077b58e8e4eec1801a8d2ecbd9697fde647989e316f67925557270`。
+
+原生 Windows x64 MSVC、Rust 1.99.0，经 `artisan-db-sqlsrv --final-checks` 验证 879 个 Cargo 目标的格式。锁定依赖的全工作区、全目标严格 Clippy 退出 0。以独立 Git 索引核查品牌、许可及外部契约登记 83 行。按候选归档复算四模块台账 520 项，并核对各测试目录的文件清单。
+
+运行回归和站点首轮并行时触及 32 GB 停线。守卫安全停止任务，持锁回收 48,315,162,624 字节后报告可用空间 92,361,216,000 字节。源码与归档的逐字节核查再次通过。站点复用已完成的独立 Rustdoc 顺序恢复。证据位于 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/` 的 `snapshot.json`、`workspace-final.log`、`brand-and-module.log`、`windows-consumers.log`、`rustdoc-site.log` 及 `source-after-disk-stop.log`。 [站点验收](laravel-rust-navigation.md#rel-v01-16b3311bd-docs)
+
 <a id="rel-v01-5af36abe7-sqlsrv-tls"></a>
 
 ## 2026-12-27 冻结候选的 SQL Server IPv6 TLS
