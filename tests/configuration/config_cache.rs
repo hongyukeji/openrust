@@ -139,6 +139,31 @@ fn artisan_checks_session_table_names_before_publishing_configuration() {
 }
 
 #[test]
+fn artisan_checks_redis_session_support_before_publishing_configuration() {
+    let root = AppRoot::new();
+    let config = root.0.join(".env");
+    fs::write(&config, "SESSION_DRIVER=redis\n").unwrap();
+
+    let result = root.run(&["config:cache"], None);
+    if openrust::foundation::starter::REDIS_ENABLED {
+        success(result);
+        let snapshot: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.cache()).unwrap()).unwrap();
+        assert_eq!(snapshot["session"]["driver"], "redis");
+    } else {
+        let diagnostic = failed(result);
+        assert!(
+            diagnostic.contains("会话配置无效") && diagnostic.contains("`redis` feature"),
+            "{diagnostic}"
+        );
+        assert!(!root.cache().exists());
+        fs::write(&config, "SESSION_DRIVER=array\n").unwrap();
+        success(root.run(&["config:cache"], None));
+        assert!(root.cache().is_file());
+    }
+}
+
+#[test]
 fn artisan_freezes_configuration_until_cleared_and_bypasses_dotenv_on_cache_hit() {
     let root = AppRoot::new();
     let base = root.0.join(".env");

@@ -1,5 +1,17 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## Redis 会话驱动启动校验 {#redis-session-driver-startup}
+
+2026-12-27 从 `bd9f4d0e6` 接续。固定 Laravel Rust 允许应用登记的自定义会话驱动覆盖内置驱动，使用内置 Redis 时检查必需的 Cargo feature。OpenRust 沿用该启动错误分类，并保留通过同名自定义缓存驱动提供 Redis 会话存储的能力。启动校验只检查 Redis 支持与工厂注册。 [固定版会话驱动注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/session/drivers.rs#L82-L121)
+
+默认构建基线的 `config:cache` 在 `SESSION_DRIVER=redis` 时退出 0，仍写出配置快照。新测试在基线上复现，见 `target/tmp/artisan-db-sqlsrv/redis-session-startup-baseline.log`。
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline -p openrust -p openrust-framework --test config_cache --test session_http --test cache_extensions`，默认组合通过 53 项。实际 Artisan 在缺少 Redis 支持时退出 1，不写配置快照，改用 `array` 后恢复。自定义会话驱动的 HTTP 读取和写入继续通过。自定义缓存测试以 `Redis` 注册工厂，启动时调用次数为 0，两次 HTTP 请求共享一次构造且能续读会话。初轮夹具的字符串存储拒绝会话二进制载荷，改用支持二进制值的数组存储后复跑通过。
+
+以 `--features redis` 和 `REQUIRE_SESSION_REDIS=1` 复跑，报告 55 项通过。Artisan 在启动时可生成有效的 Redis 会话配置，随后用 Redis 8.12.0 通过实际 HTTP 核对独立连接、键前缀、续读、会话轮换和过期。集成测试以框架公开的 `REDIS_ENABLED` 常量区分两种构建能力。启用 Redis 的应用库、框架库及三个定向目标通过严格 Clippy，改动范围格式、三语内容和 Git 差异检查通过。最终日志为 `target/tmp/artisan-db-sqlsrv/redis-session-startup-final.log`。
+
+另在本机复现内置驱动名的大小写差异。`database` 成功生成配置缓存，`DATABASE` 和 `FiLe` 被拒绝，固定 Laravel Rust 的 `Driver::from_str` 会先转为 ASCII 小写。证据见 `target/tmp/artisan-db-sqlsrv/session-driver-name-probe-3e7afd55/`。 [固定版驱动名解析](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/session.rs#L119-L132)
+
 ## 数据库会话表名启动校验 {#database-session-table-startup}
 
 2026-12-27 从 `2ad3afb7a` 接续。固定 Laravel Rust 的数据库会话在启动校验 `table`，支持一个 ASCII 标识符或两段式 `schema.table`。OpenRust 启动时对内置数据库会话应用同样的规则，队列复用同一规则。直接创建数据库会话处理器的公开参数照旧。同名自定义驱动使用自身的配置解释方式。已使用不符规则的表名时，应用需在升级前通过迁移重命名，并更新 `SESSION_TABLE`。 [固定版会话校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/session/database.rs#L37-L47) · [固定版标识符规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/identifier.rs#L88-L95)

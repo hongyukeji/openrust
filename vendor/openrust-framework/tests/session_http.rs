@@ -1158,6 +1158,53 @@ async fn null_sessions_discard_changes_and_rotate_tokens_between_requests() {
 }
 
 #[tokio::test]
+async fn redis_sessions_accept_a_custom_cache_driver_without_opening_a_connection_at_boot() {
+    use openrust::testing::{MakesHttpRequests, TestApp};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let captured = calls.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en", "key":"a".repeat(32)})),
+                    ("cache".into(), json!({"stores":{"payloads":{"driver":"redis"}}})),
+                    ("session".into(), json!({"driver":"redis", "store":"payloads", "connection":"dedicated", "prefix":"custom:", "cookie":"custom_session"})),
+                ].into())
+            })
+            .booting(move |app| {
+                app.container().make::<CacheManager>()?.extend("Redis", move |cache, config| {
+                    assert_eq!(config["connection"], "dedicated");
+                    assert_eq!(config["prefix"], "custom:");
+                    captured.fetch_add(1, Ordering::Relaxed);
+                    cache.build(json!({"driver":"array"}))
+                })?;
+                Ok(())
+            })
+            .with_route_files(Routing::default().web(|router: &mut openrust::routing::Router| {
+                router.get("/counter", |session: openrust::session::Session| async move {
+                    let count = session.get::<u32>("count").unwrap_or(0) + 1;
+                    session.put("count", count);
+                    count.to_string()
+                });
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    let first = MakesHttpRequests::get(app.app(), "/counter").await;
+    first.assert_ok().assert_content("1");
+    MakesHttpRequests::get(app.app(), "/counter")
+        .with_cookies_from(&first)
+        .await
+        .assert_ok()
+        .assert_content("2");
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
 #[cfg(feature = "redis")]
 async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     use openrust::redis::{RedisManager, Value as RedisValue};

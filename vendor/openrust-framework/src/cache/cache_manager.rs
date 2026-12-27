@@ -647,6 +647,10 @@ impl CacheManager {
         Ok(config)
     }
 
+    pub(crate) fn supports_redis_session_store(&self) -> bool {
+        cfg!(feature = "redis") || self.factory("redis").is_some()
+    }
+
     pub(crate) fn redis_session_store(
         &self,
         name: &str,

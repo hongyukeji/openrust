@@ -1124,6 +1124,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 邮件校验读取最终启动配置。Artisan Worker 实测拒绝无效值，HTTP 实测启动回调注册的传输。 [邮件启动校验](audits/00-02/lr-01-macos-skeleton.md#mail-final-startup-configuration)
 - [x] LR-01 广播校验读取最终启动配置。Artisan Worker 实测拒绝无效值，HTTP 实测同名连接改用回调注册的驱动。 [广播启动校验](audits/00-02/lr-01-macos-skeleton.md#broadcast-final-startup-configuration)
 - [x] LR-01 内置数据库会话在启动时校验配置表名。Artisan 实测拒绝无效值，三库复验会话存储与清理。 [会话表名](audits/00-02/lr-01-macos-skeleton.md#database-session-table-startup)
+- [x] LR-01 Redis 会话校验构建能力。Artisan 核对启用和未启用 `redis` 的配置缓存，HTTP 实测自定义工厂与真实 Redis。 [Redis 会话启动](audits/00-02/lr-01-macos-skeleton.md#redis-session-driver-startup)
 - [ ] 随平台验收核对开发服务器与 Vite 重启、嵌入 Schema、Provider、Inertia 及频道注册。复用[历史结果](audits/todo-2026-12-16.md#lr-01-应用装配)，当前私有频道以 `default-channel` 为准。
 - [x] LR-01 [日志嵌套栈路径切换、独立通道与保留句柄、tracing 过滤刷新](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [command_span 上下文恢复、嵌套命令隔离和常驻命令不建跨度](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。

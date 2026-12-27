@@ -20,6 +20,8 @@ Use `SESSION_DRIVER=file` to keep sessions in `storage/framework/sessions`. Set 
 
 Use `SESSION_DRIVER=redis`, `memcached`, or `dynamodb` to store sessions in a cache backend. `SESSION_STORE` selects a named cache store and defaults to the driver name. For Redis, `SESSION_CONNECTION` selects a named Redis connection and defaults to `default`. The `session.prefix` configuration can override the Redis cache prefix for sessions. Session settings are applied to a dedicated Redis repository, so the ordinary cache keeps its own connection and prefix. The backend expires payloads after `SESSION_LIFETIME` minutes.
 
+The built-in Redis backend requires the `redis` Cargo feature. If the feature is disabled, the application returns `StartupError::Session` during startup unless a custom session driver or cache driver is registered under `redis`.
+
 `SESSION_DRIVER=cookie` stores `id`, `data` and `expires` in one encrypted session cookie. Keep `EncryptCookies` enabled for that name. Older two-cookie sessions are discarded. `SESSION_EXPIRE_ON_CLOSE` does not remove the payload expiry. The 4096-byte browser limit applies to the encoded `name=ciphertext` pair, excluding attributes. Oversized sessions fail in debug mode or the `testing` environment. Otherwise the application reports the error and sends the response, but the browser may keep the previous session. A copied cookie can be replayed until expiry. Session blocking requires a server-side driver.
 
 The default `web` group starts the session before the handler when a session driver is configured. For custom groups, place `EncryptCookies` before `StartSession`. The Cookie driver also needs `AddQueuedCookiesToResponse` between them.

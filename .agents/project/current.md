@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 内置 Redis 会话在缺少 `redis` feature 时报告启动错误，应用注册的自定义会话和缓存驱动仍可用。已通过两种构建的 Artisan 测试及真实 Redis HTTP。 [Redis 会话启动](audits/00-02/lr-01-macos-skeleton.md#redis-session-driver-startup)
+
 2026-12-27 内置数据库会话在应用启动时校验 `SESSION_TABLE`，Artisan 拒绝无效表名并保留配置缓存状态。三库回归通过，SQLite 和 PostgreSQL 实测限定表名的读写与清理。 [会话表名](audits/00-02/lr-01-macos-skeleton.md#database-session-table-startup)
 
 2026-12-27 广播在 `booted` 结束后校验默认连接和队列设置。HTTP 实测同名连接更换驱动及延后注册，Artisan Worker 实测无效配置退出 1。 [广播启动校验](audits/00-02/lr-01-macos-skeleton.md#broadcast-final-startup-configuration)

@@ -298,30 +298,22 @@ impl SessionManager {
                 .map(|factories| factories.contains_key(&driver.to_ascii_lowercase()))
                 .map_err(|_| "会话驱动注册表不可用")
         };
-        if driver == "database"
-            && !is_identifier_path(&self.settings.table)
-            && !custom_driver_registered()?
-        {
-            return Err("配置 `session.table` 必须是有效的表名或 schema.table".into());
-        }
-        if matches!(
-            driver,
+        match driver {
             "database"
-                | "array"
-                | "memory"
-                | "file"
-                | "native"
-                | "null"
-                | "cookie"
-                | "redis"
-                | "apc"
-                | "memcached"
-                | "dynamodb"
-        ) || custom_driver_registered()?
-        {
-            return Ok(());
+                if !is_identifier_path(&self.settings.table) && !custom_driver_registered()? =>
+            {
+                Err("配置 `session.table` 必须是有效的表名或 schema.table".into())
+            }
+            "redis"
+                if !self.cache.supports_redis_session_store() && !custom_driver_registered()? =>
+            {
+                Err("Redis 会话驱动需要启用 `redis` feature 或注册自定义驱动".into())
+            }
+            "database" | "array" | "memory" | "file" | "native" | "null" | "cookie" | "redis"
+            | "apc" | "memcached" | "dynamodb" => Ok(()),
+            _ if custom_driver_registered()? => Ok(()),
+            _ => Err(format!("未注册会话驱动 `{driver}`")),
         }
-        Err(format!("未注册会话驱动 `{driver}`"))
     }
 
     /// Registers a creator for a fresh handler on each request using the named driver.
