@@ -180,6 +180,12 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = Join-Path $sysroot 'lib/rustli
 
 每库核对框架搜索、模型写入及 Scout 的实际通过数，分别为 3、1、3 项和 6、1、3 项。Scout 串行执行，避免共享表的生命周期相互干扰。
 
+框架的 Meilisearch、Typesense 和 Turbopuffer 测试目标需要 `search` feature。运行 Meilisearch 的真实 Hugging Face 用例前，使用独占 Meilisearch 1.15.2 实例，给该实例提供 `sentence-transformers/all-MiniLM-L6-v2` 模型文件或网络访问。将 `TEST_MEILISEARCH_URL` 和 `TEST_MEILISEARCH_KEY` 指向该实例。测试经 Artisan 建立索引和导入数据，验证真实向量、HTTP 语义排名与索引删除。
+
+```sh
+./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked -p openrust-framework --no-default-features --features search --test search_meilisearch -- --include-ignored --exact managed_hugging_face_embeds_documents_and_ranks_http_results
+```
+
 ### Horizon 进程验收
 
 在同一工作流中先构建真实应用再运行独立清单。需要本地 Docker 的 `redis:8`，每个场景使用独立的临时实例和应用目录。只改测试时可复用同一源码对应的应用二进制。完整独立套件也要先构建这个示例。

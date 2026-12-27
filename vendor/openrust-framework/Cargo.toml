@@ -220,3 +220,15 @@ required-features = ["sqs"]
 [[test]]
 name = "filesystem_s3"
 required-features = ["s3"]
+
+[[test]]
+name = "search_meilisearch"
+required-features = ["search"]
+
+[[test]]
+name = "search_turbopuffer"
+required-features = ["search"]
+
+[[test]]
+name = "search_typesense"
+required-features = ["search"]

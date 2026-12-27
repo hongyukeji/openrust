@@ -1542,6 +1542,14 @@ WSL2 Linux x86_64／Rust 1.95.0 用构建守卫和当前 `Cargo.lock` 构建 `da
 - WSL2 Ubuntu 24.04 和 Rust 1.95.0 下构建 `cargo test --locked --offline -p openrust-framework --features inertia --test search_meilisearch --no-run`。4 项消费者通过。真实 Meilisearch 1.15.2 连接本地 REST 嵌入器，覆盖 Artisan 同步和导入、保留手动配置、移除受管理名称、HTTP 语义检索、混合分页，以及应用向量、文本和 Worker 回归。独立本地 HTTP 服务验证 OpenAI 设置、文档模板、重复同步、切换和启动失败。直接连接 OpenAI 需要获授权的嵌入 API 密钥，Hugging Face 验收需要 Meilisearch 可用的模型权重。 [REST 嵌入协议](https://www.meilisearch.com/blog/meilisearch-1-10)
 - 三库同步 6 项、骨架配置 3 项、全仓格式、Windows 严格 Clippy、三语文档构建及 24 项浏览器检查通过。品牌扫描保持基线 44 项诊断。日志位于 `target/tmp/rel-v01-wsl/lr03-meilisearch-embedders/`。
 
+### Meilisearch 管理的 Hugging Face 嵌入消费者 {#meilisearch-hugging-face-consumer}
+
+2026-12-27 从 `65b834a8f` 接续。对照 Laravel Rust v0.3.0 的公开配置与设置请求，Meilisearch 根据 `huggingFace` 和模型名称在服务端生成向量。OpenRust 使用保留名称 `application`，与前批记录一致。初次直接运行测试发现三个外部引擎的测试目标可在关闭 `search` 时误运行，驱动注册已由 feature 控制。三个目标均增加了明确的 Cargo feature 要求。 [固定 Rust 配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/search/src/search/config.rs) · [固定 Rust 驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/search/src/search/engines/meilisearch.rs)
+
+原生 Windows x64 使用 Rust 1.99.0，按 `cargo test --locked --offline -p openrust-framework --no-default-features --features search --test search_meilisearch --test search_typesense --test search_turbopuffer --no-run` 构建。实际验证独立 Windows Meilisearch 1.15.2 与同版本 Docker Linux amd64 服务。缓存的 `all-MiniLM-L6-v2` 固定在 `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`，配置、分池配置、词元表与模型权重分别核对上游摘要。两条文档由服务端产生不同的 384 维非零向量，真实回环 HTTP 的语义分页首条返回账号恢复文档，Artisan 删索引后查询得到 404。 [固定模型](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) · [Meilisearch 模型读取](https://github.com/meilisearch/meilisearch/blob/v1.15.2/crates/milli/src/vector/hf.rs)
+
+Windows 服务上的 Meilisearch 五项全部通过，包含具名 REST 嵌入、应用向量、Worker 与 OpenAI 设置的本地替身。另通过 Docker 的 Hugging Face 独立用例、Turbopuffer 的两个本地协议用例，以及 Typesense 缺密钥拒绝用例。首次 TCP 夹具未引导 HTTP 内核而返回 503，修复夹具后重跑通过。Cargo 关闭 `search` 时明确拒绝三个驱动目标，单开时发现 11 项。879 个 Cargo 目标的格式检查、三个驱动测试目标的严格 Clippy、品牌与三语正文检查通过。日志位于 `target/tmp/search-native5af/` 的 `search-consumers-retry.log`、`search-checks.log` 和 `docs-brand.log`。OpenAI 真实嵌入与 Turbopuffer 托管命名空间仍需要各自授权凭据。
+
 ## LR-03 自定义向量引擎
 
 - 从 `master` 的 `ab97420715a81e1d454f3b9c432c81fc6f8027a1` 接续。对照固定 Laravel Rust 的 `Ranking`、`Search`、`Document` 与嵌入写入流程。独立编译的集成消费者通过 `services.search().extend` 和 `embed_with` 接入自定义引擎。模型同步通过 `embedding_input` 生成文档向量，清空后覆盖旧文档并省略向量。实际 HTTP 验证混合查询传入向量、阈值与权重并按引擎排序返回。由引擎嵌入的模型提供原始搜索词，应用嵌入失败会在调用引擎前返回。 [固定引擎接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/engine.rs) · [固定文档同步](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/search/src/search/sync.rs#L437-L475)

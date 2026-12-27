@@ -191,6 +191,8 @@ Run `search:index` to synchronize text, filter and sort fields, then use `search
 
 For models without application-provided vectors, set `MEILISEARCH_EMBEDDER` to the name of an existing embedder on the index. To let `search:index` configure the embedder, set `MEILISEARCH_EMBEDDING_SOURCE` to `huggingFace` or `openAi` and set `MEILISEARCH_EMBEDDING_MODEL`. `openAi` also requires `MEILISEARCH_EMBEDDING_API_KEY`. Choose one configuration. The managed embedder uses the reserved name `application` and the model's searchable text fields. Run `search:index Post` after changing or removing the managed model. Use `semantic()` or `hybrid()` to search, and `min_similarity(...)` to set a ranking score threshold.
 
+With `huggingFace`, Meilisearch loads the model and generates vectors for documents and queries. For example, Meilisearch 1.15.2 supports `sentence-transformers/all-MiniLM-L6-v2`. Give the Meilisearch instance network access to the model files or preload them in its model cache. Enable semantic queries after the index and import commands succeed.
+
 Use `is_null()` and `is_not_null()` on a filterable field to search for null or non-null values. The Meilisearch engine sends `IS NULL` and `IS NOT NULL`. Chain separate `filter(...)` calls to combine conditions with AND.
 
 ### Typesense {#typesense}

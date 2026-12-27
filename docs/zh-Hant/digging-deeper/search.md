@@ -191,6 +191,8 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 
 模型未宣告應用程式向量時，可以用 `MEILISEARCH_EMBEDDER` 選擇索引中既有的嵌入器。若由 `search:index` 設定嵌入器，請將 `MEILISEARCH_EMBEDDING_SOURCE` 設為 `huggingFace` 或 `openAi`，並設定 `MEILISEARCH_EMBEDDING_MODEL`。`openAi` 也需要 `MEILISEARCH_EMBEDDING_API_KEY`。兩種設定擇一使用。框架管理的嵌入器使用保留名稱 `application`，以模型的可搜尋文字欄位作為輸入。變更或移除受管理的模型後，請執行 `search:index Post`。使用 `semantic()` 或 `hybrid()` 檢索，並以 `min_similarity(...)` 設定排名分數閾值。
 
+選擇 `huggingFace` 時，Meilisearch 負責載入模型並產生文件與查詢向量。例如，Meilisearch 1.15.2 支援 `sentence-transformers/all-MiniLM-L6-v2`。請讓 Meilisearch 執行個體能透過網路存取模型檔案，或提前在該執行個體的模型快取中準備所需檔案。索引和匯入均成功後再開放語意查詢。
+
 對可篩選欄位使用 `is_null()` 或 `is_not_null()` 來尋找空值或非空值。Meilisearch 引擎送出 `IS NULL` 和 `IS NOT NULL`。串接多個 `filter(...)` 可用 AND 組合條件。
 
 ### Typesense {#typesense}

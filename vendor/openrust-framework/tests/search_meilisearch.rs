@@ -6,12 +6,16 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use axum::{Json as WireJson, Router as WireRouter, extract::State, routing::get};
+use axum::{
+    Json as WireJson, Router as WireRouter,
+    extract::{Request as WireRequest, State},
+    routing::get,
+};
 use openrust::{
-    contracts::foundation::Application as _,
+    contracts::{foundation::Application as _, http::Kernel as _},
     database::{Db, query::Vector},
     foundation::configuration::Routing,
-    http::{HttpError, Json},
+    http::{HttpError, Json, RequestSecurity},
     model::{Model, create, model},
     routing::Router,
     search::{self, Searchable},
@@ -88,6 +92,16 @@ async fn native_meaning_results() -> Result<Json<Vec<i64>>, HttpError> {
     Ok(Json(keys))
 }
 
+async fn password_help_results() -> Result<Json<Vec<i64>>, HttpError> {
+    let page = Article::search("I forgot my account password")
+        .semantic()
+        .paginate(1)
+        .await?;
+    Ok(Json(
+        page.items().iter().map(|article| article.id).collect(),
+    ))
+}
+
 fn application(host: &str, key: &str, prefix: &str) -> TestApp {
     application_with_embedder(host, key, prefix, json!({}))
 }
@@ -104,6 +118,7 @@ fn application_with_embedder(host: &str, key: &str, prefix: &str, settings: Valu
                 router.get("/review-results", review_results);
                 router.get("/meaning", meaning_results);
                 router.get("/native-meaning", native_meaning_results);
+                router.get("/password-help", password_help_results);
                 Ok(())
             }))
             .with_services(|services| {
@@ -194,6 +209,22 @@ async fn create_article(
     .await
 }
 
+async fn create_articles_table() {
+    Db::connection(None)
+        .unwrap()
+        .get_schema_builder()
+        .create("articles", |table| {
+            table.id();
+            table.string("title", 128);
+            table.string("body", 128);
+            table.boolean("visible");
+            table.integer("review_score").nullable();
+            table.integer("priority");
+        })
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
     let Ok(host) = std::env::var("TEST_MEILISEARCH_URL") else {
@@ -216,18 +247,8 @@ async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
     app.boot().await.unwrap();
     app.app()
         .scope(async {
+            create_articles_table().await;
             let mut schema = Db::connection(None).unwrap().get_schema_builder();
-            schema
-                .create("articles", |table| {
-                    table.id();
-                    table.string("title", 128);
-                    table.string("body", 128);
-                    table.boolean("visible");
-                    table.integer("review_score").nullable();
-                    table.integer("priority");
-                })
-                .await
-                .unwrap();
             schema
                 .create("jobs", |table| {
                     table.id();
@@ -545,19 +566,7 @@ async fn native_meilisearch_queries_a_named_rest_embedder() {
     app.boot().await.unwrap();
     app.app()
         .scope(async {
-            Db::connection(None)
-                .unwrap()
-                .get_schema_builder()
-                .create("articles", |table| {
-                    table.id();
-                    table.string("title", 128);
-                    table.string("body", 128);
-                    table.boolean("visible");
-                    table.integer("review_score").nullable();
-                    table.integer("priority");
-                })
-                .await
-                .unwrap();
+            create_articles_table().await;
             search::without_syncing(async || {
                 create_article(1, "relevant", "straw", true).await?;
                 create_article(2, "unrelated", "needle", true).await?;
@@ -629,6 +638,144 @@ async fn native_meilisearch_queries_a_named_rest_embedder() {
         .await
         .assert_successful();
     service.abort();
+}
+
+#[tokio::test]
+#[ignore = "需要独立 Meilisearch 实例及已缓存的 Hugging Face 模型"]
+async fn managed_hugging_face_embeds_documents_and_ranks_http_results() {
+    const MODEL: &str = "sentence-transformers/all-MiniLM-L6-v2";
+
+    let host = std::env::var("TEST_MEILISEARCH_URL").expect("需要配置 TEST_MEILISEARCH_URL");
+    let key = std::env::var("TEST_MEILISEARCH_KEY").expect("需要配置 TEST_MEILISEARCH_KEY");
+    let epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let prefix = format!("fixture_hf_{}_{epoch}_", std::process::id());
+    let index = format!("{prefix}articles");
+    let index_url = format!("{host}/indexes/{index}");
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let mut app = application_with_embedder(
+        &host,
+        &key,
+        &prefix,
+        json!({"embedding_source":"huggingFace","embedding_model":MODEL}),
+    );
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            create_articles_table().await;
+            search::without_syncing(async || {
+                create_article(
+                    1,
+                    "Recover access to your account",
+                    "Reset your credentials",
+                    true,
+                )
+                .await?;
+                create_article(
+                    2,
+                    "Grow spring vegetables",
+                    "Plant seeds in rich soil",
+                    true,
+                )
+                .await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+
+    app.artisan(["search:index", "Article"])
+        .await
+        .assert_successful();
+    let settings: Value = client
+        .get(format!("{index_url}/settings"))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let embedder = &settings["embedders"]["application"];
+    assert_eq!(embedder["source"], "huggingFace");
+    assert_eq!(embedder["model"], MODEL);
+
+    app.artisan(["search:import", "Article"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    let mut vectors = Vec::new();
+    for id in [1, 2] {
+        let document: Value = client
+            .get(format!("{index_url}/documents/{id}"))
+            .query(&[("retrieveVectors", true)])
+            .bearer_auth(&key)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let embedder = &document["_vectors"]["application"];
+        assert_eq!(embedder["regenerate"], true);
+        let [vector] = embedder["embeddings"].as_array().unwrap().as_slice() else {
+            panic!("每条文档应有一个模型向量");
+        };
+        let values: Vec<f64> = serde_json::from_value(vector.clone()).unwrap();
+        assert_eq!(values.len(), 384);
+        assert!(values.iter().any(|value| *value != 0.0));
+        vectors.push(values);
+    }
+    assert_ne!(vectors[0], vectors[1]);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let routes = WireRouter::new().fallback(move |mut request: WireRequest| {
+        request.extensions_mut().insert(RequestSecurity(false));
+        kernel.clone().handle_transport(request)
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+    let results: Vec<i64> = client
+        .get(format!("http://{address}/api/password-help"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(results, [1]);
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    app.artisan(["search:delete-index", "Article"])
+        .await
+        .assert_successful();
+    wait_for_idle(&client, &host, &key, &index).await;
+    assert_eq!(
+        client
+            .get(index_url)
+            .bearer_auth(&key)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        reqwest::StatusCode::NOT_FOUND,
+    );
 }
 
 #[tokio::test]
