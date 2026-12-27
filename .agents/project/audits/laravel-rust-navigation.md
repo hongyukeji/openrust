@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## Rustdoc 导出器读取 UTF-8 清单 {#rustdoc-cargo-manifest-utf8}
+
+2026-12-27 Windows x64 的系统代码页为 936。候选 `549901997` 在 Python 的 UTF-8 模式关闭时，导出器按照系统编码读取含中文注释的 `Cargo.toml`，导出在 Cargo doc 前以 `UnicodeDecodeError` 退出。用同一系统编码在独立 `api_cli` 的实际导出正例中复现，错误来自读取根清单。导出器现将二进制流交给 `tomllib` 按 TOML 规范读取。
+
+经构建守卫 `rel-v01-api` 使用 Windows x64 Rust 1.99.0 和 Python 3.11。Cargo 发现 `api_cli` 八项，测试执行八项通过。正例在关闭 Python UTF-8 模式后仍生成三库 Rustdoc，保留可选 API 和 MySQL feature 检查。独立验收清单格式和此目标的严格 Clippy 均退出 0。基线与修复日志为 `target/tmp/artisan-db-sqlsrv/rc-549901997/api-cli-locale-{baseline,fixed}.log`。
+
 <a id="rel-v01-p0-11-rustdoc-site"></a>
 
 ## 2026-12-23 REL-V01 Rustdoc 发布快照与三语站点

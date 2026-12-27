@@ -132,7 +132,8 @@ fn clean_checkout_exports_rustdoc() {
     fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
     fs::write(
         root.join("Cargo.toml"),
-        "[workspace]\nmembers = [\"framework\", \"mysql\"]\nresolver = \"3\"\n\
+        "# 含中文注释的 Cargo 清单 · Ё\n\
+         [workspace]\nmembers = [\"framework\", \"mysql\"]\nresolver = \"3\"\n\
          [package]\nname = \"api-example\"\nversion = \"1.0.0\"\nedition = \"2024\"\n\
          [[bin]]\nname = \"fixture-tool\"\npath = \"src/main.rs\"\n",
     )
@@ -173,7 +174,7 @@ fn clean_checkout_exports_rustdoc() {
             .success()
     );
     let revision = fixture.checkout();
-    let output = fixture.cli().output().unwrap();
+    let output = fixture.cli().env("PYTHONUTF8", "0").output().unwrap();
     assert!(
         output.status.success(),
         "{}",

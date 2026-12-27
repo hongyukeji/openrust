@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 P0-11 Rustdoc 导出器按 TOML 的 UTF-8 读取根清单。Windows 代码页 936、Python UTF-8 模式关闭的实际导出回归通过。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8)
+
 2026-12-27 REL-V01 全特性 Rustdoc 暴露的 SES v2 编译问题已修复。实际 AWS SDK 回环确认配置默认值以及单封邮件覆盖租户、列表和主题。 [SES v2 邮件头](audits/06-06/README.md#ses-v2-materialized-email-headers)
 
 2026-12-27 Pulse 在启动注册、请求和服务器心跳采样时共用记录器开关规则。三库实测实际 HTTP、动态停用和仓储，SQLite 另验 Artisan 心跳恢复。 [记录器开关](audits/pulse/README.md#individual-recorder-switch-values)

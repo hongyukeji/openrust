@@ -24,6 +24,8 @@
 
 P0-08 的原生 Windows 格式入口已经复验。守卫按 Cargo 的完整目标清单分批格式检查，集中验收时沿用同一 `--final-checks` 命令。[Windows 格式阶段](audits/build-artifacts.md#windows-workspace-format)
 
+P0-11 的导出器已通过 Windows 代码页 936 的清单读取回归。集中验收继续核对新候选的 Rustdoc 与站点集成。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8)
+
 ## 按范围安排的后续工作
 
 | 优先级与编号 | 范围与依赖 | 验收标准 | 当前状态与证据 |

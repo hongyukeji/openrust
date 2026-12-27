@@ -75,7 +75,8 @@ def main():
     overrides = {"mysql_async": mysql_features} if mysql_features is not None else {}
     inputs = {root / "Cargo.toml", root / "Cargo.lock"}
     source_roots = set()
-    patched = tomllib.loads((root / "Cargo.toml").read_text()).get("patch", {}).get("crates-io", {})
+    with (root / "Cargo.toml").open("rb") as manifest:
+        patched = tomllib.load(manifest).get("patch", {}).get("crates-io", {})
     for dependency in patched.values():
         if "path" in dependency:
             directory = root / dependency["path"]
