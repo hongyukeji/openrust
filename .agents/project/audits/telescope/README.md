@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 诊断 URL 中的查询参数脱敏 {#request-uri-query-redaction}
+
+2026-12-27 从 `4104cd7b0` 接续。固定 Telescope 的 RequestWatcher 单独记录完整 URI 和脱敏输入。OpenRust 的 SQLite 实际 HTTP 对照显示，已配置隐藏的字段会在 URI 中以原值入库。诊断 URI、重定向目标及记录的 `Location`、`Referer` 头现在使用请求参数脱敏名单。按字段名遮盖每次出现的值，保留其他查询参数的顺序和编码。省略数组下标时，带下标规则保守遮盖匹配路径的追加项。该规则应用于新诊断记录。 [固定 RequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/RequestWatcher.php#L34-L53)
+
+Windows x64、Rust 1.99.0。隔离 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 通过 `request_diagnostics_hide_configured_query_values_without_changing_http`。实际应用 GET、回环接收端、两个 302 目标和数据库内容覆盖重复字段、编码名、嵌套路径、数组和普通值，确认线上请求与重定向值保留。SQLite 的 Provider 43 项、Watchers 34 项、Storage 9 项和敏感请求 1 项通过。库及四个测试目标通过严格 Clippy，改动范围通过格式、三语正文和品牌检查。日志为 `target/tmp/artisan-db-sqlsrv/telescope-query-redaction-{baseline,final}.log`。
+
 ## Schema 会话关闭的查询来源 {#schema-session-close-callers}
 
 2026-12-27 从 `1510a9bea` 接续。固定 Telescope 的 `QueryWatcher` 从 `QueryExecuted` 读取 SQL 和应用调用位置，固定 Laravel Rust 的普通查询在公开入口保存调用位置。SQLite 的真实 HTTP 回归中，原版 `SchemaSession::close` 删除了会话临时表，查询条目缺少 `close()` 的应用行号。临时表创建及其他 Schema SQL 的条目均出现。基线见 `target/tmp/artisan-db-sqlsrv/schema-session-close-callers-baseline.log`。 [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L18-L47) · [固定 Laravel Rust 查询入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/connection.rs#L280-L289)

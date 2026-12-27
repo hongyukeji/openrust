@@ -6,9 +6,12 @@ use openrust::{
     cache::{Cache, CacheError, Ttl, Value as CachedValue},
     support::php_value_truthy,
 };
-use std::sync::{
-    Arc, Mutex, RwLock,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+use std::{
+    borrow::Cow,
+    sync::{
+        Arc, Mutex, RwLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 use uuid::Uuid;
 
@@ -185,22 +188,24 @@ impl Telescope {
             .extend(parameters.iter().map(|s| (*s).into()));
     }
     pub(crate) fn headers(&self, headers: &openrust::http::HeaderMap) -> serde_json::Value {
-        let hidden = self
-            .hidden
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .request_headers
-            .clone();
+        let hidden = self.hidden.read().unwrap_or_else(|e| e.into_inner());
         let mut result = serde_json::Map::new();
         for key in headers.keys() {
             let key = key.as_str();
-            let value = if hidden.iter().any(|name| name == key) {
+            let value = if hidden.request_headers.iter().any(|name| name == key) {
                 "********".into()
             } else {
                 headers
                     .get_all(key)
                     .iter()
-                    .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
+                    .map(|value| {
+                        let value = String::from_utf8_lossy(value.as_bytes());
+                        if matches!(key, "location" | "referer") {
+                            redact_uri(&value, &hidden.request_parameters).into_owned()
+                        } else {
+                            value.into_owned()
+                        }
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             };
@@ -208,6 +213,18 @@ impl Telescope {
         }
         result.into()
     }
+
+    pub(crate) fn request_uri<'a>(&self, uri: &'a str) -> Cow<'a, str> {
+        redact_uri(
+            uri,
+            &self
+                .hidden
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .request_parameters,
+        )
+    }
+
     pub(crate) fn request_parameters(&self, value: serde_json::Value) -> serde_json::Value {
         redact(
             value,
@@ -610,6 +627,69 @@ macro_rules! recorders {
     ($($method:ident => $kind:ident),* $(,)?) => { impl Telescope { $(pub fn $method(&self, entry: IncomingEntry) { self.record(EntryType::$kind, entry); })* } };
 }
 recorders!(record_batch => Batch, record_cache => Cache, record_command => Command, record_event => Event, record_gate => Gate, record_job => Job, record_log => Log, record_mail => Mail, record_notification => Notification, record_query => Query, record_model_event => Model, record_redis => Redis, record_request => Request, record_scheduled_command => ScheduledTask, record_view => View, record_client_request => ClientRequest);
+
+fn redact_uri<'a>(uri: &'a str, hidden: &[String]) -> Cow<'a, str> {
+    let fragment_start = uri.find('#').unwrap_or(uri.len());
+    let Some((prefix, query)) = uri[..fragment_start].split_once('?') else {
+        return Cow::Borrowed(uri);
+    };
+    let mut redacted = String::new();
+    let mut copied = 0;
+    let mut offset = prefix.len() + 1;
+    for pair in query.split('&') {
+        if let Some((key, _)) = pair.split_once('=') {
+            let encoded = key.replace('+', " ");
+            let decoded = percent_encoding::percent_decode_str(&encoded).decode_utf8_lossy();
+            if hidden.iter().any(|path| query_key_matches(&decoded, path)) {
+                let value_start = offset + key.len() + 1;
+                redacted.push_str(&uri[copied..value_start]);
+                redacted.push_str("********");
+                copied = offset + pair.len();
+            }
+        }
+        offset += pair.len() + 1;
+    }
+    if copied == 0 {
+        return Cow::Borrowed(uri);
+    }
+    redacted.push_str(&uri[copied..]);
+    Cow::Owned(redacted)
+}
+
+fn query_key_matches(key: &str, path: &str) -> bool {
+    let key = key
+        .split('\0')
+        .next()
+        .unwrap_or_default()
+        .trim_start_matches(' ');
+    if key == path {
+        return true;
+    }
+    let (root, mut rest) = key.split_at(key.find('[').unwrap_or(key.len()));
+    if root == path {
+        return true;
+    }
+    let mut fields = path.split('.');
+    let expected_root = fields.next().unwrap_or_default();
+    if root != expected_root && root.replace([' ', '.'], "_") != expected_root {
+        return false;
+    }
+    for field in fields {
+        let Some((index, tail)) = rest.strip_prefix('[').and_then(|rest| rest.split_once(']'))
+        else {
+            return false;
+        };
+        // 省略数组下标时，保守遮罩命中字段路径的追加项。
+        let appended = index.is_empty()
+            || matches!(index.as_bytes(), [byte] if byte.is_ascii_whitespace() || *byte == 0x0b);
+        if index != field && !(appended && field.parse::<i64>().is_ok()) {
+            return false;
+        }
+        rest = tail;
+    }
+    true
+}
+
 fn redact(mut value: serde_json::Value, hidden: &[String]) -> serde_json::Value {
     for path in hidden {
         if path.contains('.')

@@ -26,6 +26,8 @@ The installed provider records all local diagnostics. In other environments its 
 
 Request passwords and authorization headers are masked by default. The installed provider adds CSRF and cookie masking outside local mode. `hide_request_parameters`, `hide_request_headers` and `hide_response_parameters` accept additional names; nested parameter paths use dot notation. Review recorded event payloads, mail and logs before enabling collection of sensitive application data.
 
+The request parameter rules also mask values in diagnostic request URLs, redirect targets, and recorded `Location` and `Referer` headers. For array query fields with omitted indices, a matching indexed rule masks each appended value at that field path. Other query values retain their encoding and order.
+
 ## Watchers and recording {#watchers}
 
 Watchers cover requests, queries, exceptions, logs, jobs, batches, cache, HTTP client requests, commands, scheduled tasks, mail, notifications, models, events, gates, views, Redis commands and dumps. Native lifecycle events supply the actual diagnostic data. Pending entries flush through the framework's deferred lifecycle callbacks. A hard process kill cannot guarantee a flush.

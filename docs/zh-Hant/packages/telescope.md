@@ -26,6 +26,8 @@ Telescope 將應用診斷資訊寫入獨立資料庫表，並提供需要授權�
 
 請求密碼與授權標頭預設遮罩；安裝的 Provider 在非本機環境額外隱藏 CSRF 與 Cookie。`hide_request_parameters`、`hide_request_headers`、`hide_response_parameters` 可增加名稱，巢狀參數使用點路徑。啟用敏感業務蒐集前，應審查事件酬載、郵件與日誌內容。
 
+請求參數的遮罩規則也適用於診斷記錄中的請求 URL、重新導向目標以及 `Location` 和 `Referer` 標頭。陣列查詢欄位省略索引時，符合的索引規則會遮罩該欄位路徑下的所有附加值。其他查詢值保留原有編碼與順序。
+
 ## Watcher 與記錄 {#watchers}
 
 Watcher 涵蓋請求、查詢、例外、日誌、工作、批次、快取、HTTP 用戶端、命令、排程工作、郵件、通知、模型、事件、Gate、檢視、Redis 命令及 Dump。原生生命週期事件提供實際資料，待寫紀錄透過框架延遲回呼寫入；強制終止程序無法保證寫入。

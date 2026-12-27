@@ -27,6 +27,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     #[cfg(feature = "redis")]
     openrust::support::facades::Route::get("/redis", redis_handler)?;
     openrust::support::facades::Route::get("/client", client_handler)?;
+    openrust::support::facades::Route::get("/diagnostic-uri", diagnostic_uri_handler)?;
     openrust::support::facades::Route::get("/client-request-shape", client_request_shape_handler)?;
     openrust::support::facades::Route::get("/client-request-rewrites", client_request_rewrites)?;
     openrust::support::facades::Route::get(
@@ -2795,6 +2796,109 @@ async fn request_watcher_applies_fixed_filters_and_buffered_response_rules() {
             assert_eq!(records[0].content["response"], expected, "{method} {case}");
         } else {
             assert_eq!(records.len(), count, "{method} {case}");
+        }
+    }
+}
+
+const DIAGNOSTIC_QUERY: &str = "keep=a%2Bb&pass%77ord=first&password=second&profile%5Bpin%5D=nested&profile%5Bname%5D=visible&items%5B%5D%5Bpin%5D=list&items%5B%5D%5Bname%5D=public&password_hint=shown";
+const MASKED_DIAGNOSTIC_QUERY: &str = "keep=a%2Bb&pass%77ord=********&password=********&profile%5Bpin%5D=********&profile%5Bname%5D=visible&items%5B%5D%5Bpin%5D=********&items%5B%5D%5Bname%5D=public&password_hint=shown";
+
+fn diagnostic_uri_handler(
+    request: &mut openrust::http::Request,
+) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
+    Box::pin(async move {
+        let origin = request.headers()["x-origin-url"].to_str().unwrap();
+        let response = openrust::http::client::Http::pending_request()
+            .unwrap()
+            .without_redirecting()
+            .get(&format!("{origin}/relay?{DIAGNOSTIC_QUERY}"))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.header("location"),
+            Some("/landing?keep=visible&password=redirect#section")
+        );
+        Ok(openrust::support::facades::Redirect::away(
+            "/next?keep=visible&password=redirect#section",
+            Default::default(),
+        )
+        .unwrap()
+        .into())
+    })
+}
+
+#[tokio::test]
+async fn request_diagnostics_hide_configured_query_values_without_changing_http() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let origin = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            let mut chunk = [0; 512];
+            let read = socket.read(&mut chunk).await.unwrap();
+            assert!(read > 0);
+            request.extend_from_slice(&chunk[..read]);
+        }
+        assert!(request.starts_with(format!("GET /relay?{DIAGNOSTIC_QUERY} HTTP/").as_bytes()));
+        socket.write_all(b"HTTP/1.1 302 Found\r\nLocation: /landing?keep=visible&password=redirect#section\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
+    });
+
+    let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let telescope = app.app().make::<Telescope>().await.unwrap();
+    telescope.hide_request_parameters(&["profile.pin", "items.1.pin"]);
+    let response = app
+        .call(
+            http::Request::get(format!("/api/diagnostic-uri?{DIAGNOSTIC_QUERY}"))
+                .header("x-origin-url", format!("http://{address}"))
+                .header(
+                    "referer",
+                    "http://site.test/before?keep=visible&password=ref",
+                )
+                .body(openrust::http::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_redirect()
+        .assert_header("location", "/next?keep=visible&password=redirect#section");
+    origin.await.unwrap();
+
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    for (kind, uri, target) in [
+        (
+            EntryType::Request,
+            format!("/api/diagnostic-uri?{MASKED_DIAGNOSTIC_QUERY}"),
+            "/next?keep=visible&password=********#section",
+        ),
+        (
+            EntryType::ClientRequest,
+            format!("http://{address}/relay?{MASKED_DIAGNOSTIC_QUERY}"),
+            "/landing?keep=visible&password=********#section",
+        ),
+    ] {
+        let records = repository
+            .get(Some(kind), EntryQueryOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(records.len(), 1);
+        let content = &records[0].content;
+        assert_eq!(content["uri"], uri);
+        assert_eq!(content["response_headers"]["location"], target);
+        assert_eq!(content["response"], format!("Redirected to {target}"));
+        if kind == EntryType::Request {
+            assert_eq!(
+                content["headers"]["referer"],
+                "http://site.test/before?keep=visible&password=********"
+            );
+            assert_eq!(content["payload"]["password"], "********");
+            assert_eq!(content["payload"]["profile"]["pin"], "********");
         }
     }
 }

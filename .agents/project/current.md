@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 的新诊断记录按请求脱敏名单遮盖 URL、重定向及相关头中的查询值。三库实测请求、重定向和存储。 [诊断 URL 脱敏](audits/telescope/README.md#request-uri-query-redaction)
+
 2026-12-27 Pulse 慢查询的长度上限接受数字文本。三库实测完整 SQL 的忽略匹配、截断及零值保留原文。 [慢查询长度上限](audits/pulse/README.md#numeric-query-length)
 
 2026-12-27 Pulse 的直接阈值、匹配规则和默认值使用同一数字文本转换。三库实测慢请求采集、首条空匹配回退和仓储计数。 [慢操作阈值](audits/pulse/README.md#numeric-thresholds)

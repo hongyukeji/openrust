@@ -21,6 +21,7 @@ jiff = "=0.2.46"
 uuid = { version = "=1.29.2", default-features = false, features = ["std", "v7", "serde"] }
 hostname = "=0.4.2"
 md5 = "=0.8.1"
+percent-encoding = "2.3"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }
 clap = "4.6.1"
 

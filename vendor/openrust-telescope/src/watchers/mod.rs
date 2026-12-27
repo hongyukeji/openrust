@@ -276,7 +276,7 @@ impl NativeWatcher {
             }
         }
         if let Some(target) = &event.redirect_target {
-            return format!("Redirected to {target}").into();
+            return format!("Redirected to {}", telescope.request_uri(target)).into();
         }
         if let Some((path, data)) = event.rendered_view() {
             return telescope.response_parameters(json!({
@@ -457,7 +457,7 @@ impl NativeWatcher {
             let content = json!({
                 "ip_address": event.ip_address,
                 "method": event.request.method.as_str(),
-                "uri": event.request.uri.path_and_query().map_or("/", |uri| uri.as_str()),
+                "uri": telescope.request_uri(event.request.uri.path_and_query().map_or("/", |uri| uri.as_str())),
                 "headers": telescope.headers(&event.request.headers),
                 "response_status": event.response.status.as_u16(),
                 "response_headers": telescope.headers(&event.response.headers),
@@ -655,7 +655,7 @@ impl NativeWatcher {
                     }
                     _ if event.response.redirect() => format!(
                         "Redirected to {}",
-                        event.response.header("location").unwrap_or("")
+                        telescope.request_uri(event.response.header("location").unwrap_or(""))
                     )
                     .into(),
                     _ if bytes.is_empty() || bytes == b"0" => "Empty Response".into(),
@@ -900,7 +900,7 @@ fn client_content(
             telescope.request_parameters(Value::Object(fields.iter().map(entry).collect()))
         },
     );
-    json!({"method":request.method.as_str(),"uri":request.url.as_str(),"headers":telescope.headers(&request.headers),"payload":payload}).as_object().unwrap().clone()
+    json!({"method":request.method.as_str(),"uri":telescope.request_uri(request.url.as_str()),"headers":telescope.headers(&request.headers),"payload":payload}).as_object().unwrap().clone()
 }
 
 fn interpolate(message: &str, context: &Map<String, Value>) -> String {

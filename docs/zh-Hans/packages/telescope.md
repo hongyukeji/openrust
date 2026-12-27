@@ -26,6 +26,8 @@ Telescope 将应用诊断信息写入独立数据库表，并提供需要授权�
 
 请求密码与授权头默认脱敏；安装的 Provider 在非本地环境额外隐藏 CSRF 与 Cookie。`hide_request_parameters`、`hide_request_headers`、`hide_response_parameters` 可增加名称，嵌套参数使用点路径。启用敏感业务采集前，应审查事件载荷、邮件和日志的内容。
 
+请求参数的脱敏规则也适用于诊断记录中的请求 URL、重定向目标以及 `Location` 和 `Referer` 头。数组查询字段省略下标时，命中的带下标规则会遮盖该字段路径下的所有追加值。其他查询值保留原有编码和顺序。
+
 ## Watcher 与记录 {#watchers}
 
 Watcher 覆盖请求、查询、异常、日志、任务、批次、缓存、HTTP 客户端、命令、定时任务、邮件、通知、模型、事件、Gate、视图、Redis 命令及 Dump。原生生命周期事件提供实际数据，待写记录通过框架延迟回调持久化；进程被强制终止时无法保证写入。
