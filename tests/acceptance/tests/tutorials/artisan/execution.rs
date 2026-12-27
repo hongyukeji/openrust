@@ -5,12 +5,7 @@ mod locale_exit_codes {
     async fn formal_exit_codes_example() {
         use openrust::foundation::{Application, configuration::Routing};
         use openrust::support::facades::{App, Facade as _};
-        let root = std::env::temp_dir().join(format!(
-            "artisan-exit-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = Application::configure_at(root.clone())
             .with_route_files(Routing::default().commands(register_exit_codes))
             .create();
@@ -53,12 +48,7 @@ mod locale_command_type {
     #[tokio::test]
     async fn formal_command_type_example() {
         use openrust::support::facades::{App, Facade as _};
-        let root = std::env::temp_dir().join(format!(
-            "artisan-command-type-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = configure_commands(Application::configure_at(root.clone())).create();
         app.boot().await.unwrap();
         App::set_facade_application(Some(&app), async {
@@ -108,12 +98,7 @@ mod locale_call_arguments {
     async fn formal_named_call_arguments_example() {
         use openrust::foundation::{Application, configuration::Routing};
         use openrust::support::facades::{App, Facade as _};
-        let root = std::env::temp_dir().join(format!(
-            "artisan-call-args-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = Application::configure_at(root.clone())
             .with_route_files(Routing::default().commands(register))
             .create();
@@ -144,12 +129,7 @@ mod locale_nested_calls {
     async fn formal_nested_commands_example() {
         use openrust::foundation::{Application, configuration::Routing};
         use openrust::support::facades::{App, Facade as _};
-        let root = std::env::temp_dir().join(format!(
-            "artisan-nested-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = Application::configure_at(root.clone())
             .with_route_files(Routing::default().commands(register_nested_commands))
             .create();
@@ -200,12 +180,7 @@ mod locale_queue_named {
     }
     #[tokio::test]
     async fn formal_queued_artisan_arguments_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-queue-named-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = Application::configure_at(root.clone())
             .with_config(configure)
             .with_route_files(Routing::default().commands(register))
@@ -235,12 +210,7 @@ mod locale_signal_handling {
     };
     #[tokio::test]
     async fn formal_signal_handling_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-signal-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = Application::configure_at(root.clone())
             .with_route_files(Routing::default().commands(register_signal_command))
             .create();
@@ -279,12 +249,7 @@ mod locale_development_processes {
     }
     #[tokio::test]
     async fn formal_development_processes_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-dev-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         std::fs::write(root.join("pnpm-lock.yaml"), "").unwrap();
         let mut app = Application::configure_at(root.clone())
             .with_providers(vec![Box::new(Tutorial)])
@@ -315,12 +280,7 @@ mod locale_starting_event {
     };
     #[tokio::test]
     async fn formal_artisan_starting_event_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-starting-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = Application::configure_at(root.clone())
             .with_event_manifest(DiscoverEvents::new(&[register_console_listeners]))
             .create();
@@ -367,12 +327,7 @@ mod locale_execution_events {
     }
     #[tokio::test]
     async fn formal_command_execution_events_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-lifecycle-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = Application::configure_at(root.clone())
             .with_event_manifest(DiscoverEvents::new(&[listen_to_commands]))
             .with_route_files(Routing::default().commands(commands))

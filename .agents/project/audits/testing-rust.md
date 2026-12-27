@@ -12,6 +12,14 @@ Windows x64、Rust 1.99.0 的独立 Cargo 套件发现 Blade 算术和原生块�
 
 2026-12-20，macOS arm64。按[固定框架与骨架](../plans/laravel-rebuild-baseline.md)的 Rust 测试组织方式，普通行为回归由 Cargo 发现。涉及重编应用和生成消费者的专项用独立测试清单，避免每次普通测试都重编多个特性组合。复跑见[测试入口](../../../tests/README.md)和[工程脚本](../../../scripts/README.md)。
 
+## Windows 三语 Artisan 和验证器教程 {#windows-artisan-tutorials}
+
+在冻结候选 `16b3311bd` 上通过构建守卫以 Windows x64、Rust 1.99.0 执行。教程的 `rustfmt` 子进程继承选定的工具链。Artisan 夹具集中处理 Windows 临时目录名，生成器用规范化的源码根核对报告落点，保留目录边界与摘要断言。
+
+三语 Artisan 各提取 85 个正式文档示例，255 项全部通过。用 Windows PHP 8.2.9 与固定 Symfony Console v7.4.0 采集三类样式的普通和 ANSI 输出。参考终端宽度为 80，Windows 样式块有效宽度为 79。最终复验从外层注入 103 列，由临时 Cargo 消费者固定为 80 列。采集时将 PHP 的 CRLF 转为框架输出使用的 LF。Windows 和其他平台的夹具各自逐字节核对输出，静默和禁声继续检查空输出。Windows 参考摘要为 `d458455e7c61b1c06cb46439d0c92f9559632df95590f7a464faf09b8a5979e6`。 [固定宽度规则](https://github.com/symfony/console/blob/0bc0f45254b99c58d45a8fbf9fb955d46cbd1bb8/Style/SymfonyStyle.php#L47-L55) · [Windows 参考输出](artisan-tutorial/windows-style-docs-oracle.json)
+
+表单请求与验证规则教程通过 29 次实际 Artisan 生成和发布调用。18 个生成文件保持预期摘要。独立生成测试覆盖真实 HTTP 请求的授权和验证失败，以及自定义规则的执行。证据位于候选目录的 `windows-tutorials-final.log` 和两份 `*-generator-commands-28636.json`。
+
 ## Windows 驱动验收宿主与凭据目录 {#windows-driver-fixtures}
 
 2026-12-27 从 `1aeeeeaa5` 接续。Windows x64 上的 `driver_extensions_app` 在三库首次启动 Artisan 时均以 `0xc00000fd` 退出。验收宿主复用 Webhook 夹具的 MSVC 入口，在 16 MiB 线程中运行相同的当前线程 Tokio 应用。内容审核和 SMTP 按平台创建夹具目录，Unix 保留 0700；审核撤回凭据时恢复文件创建时的权限，再移除对应文件。

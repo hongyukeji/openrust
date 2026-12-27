@@ -5,12 +5,7 @@ mod locale_output {
     use openrust::support::facades::Facade as _;
     #[tokio::test]
     async fn formal_output_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_output),
@@ -46,12 +41,7 @@ mod locale_styled {
     use openrust::support::facades::Facade as _;
     #[tokio::test]
     async fn formal_style_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-style-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_styled),
@@ -91,12 +81,7 @@ mod locale_questions {
     };
     #[tokio::test]
     async fn formal_questions_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-questions-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -151,12 +136,7 @@ mod locale_choices {
     };
     #[tokio::test]
     async fn formal_choices_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-choices-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_choices),
@@ -206,12 +186,7 @@ mod locale_tables {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_tables_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-table-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_tables),
@@ -249,12 +224,7 @@ mod locale_progress {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_progress_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_progress),
@@ -293,12 +263,7 @@ mod locale_progress_iteration {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_progress_iteration_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -335,12 +300,7 @@ mod locale_progress_async {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_async_progress_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -378,12 +338,7 @@ mod locale_progress_output {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_progress_output_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -419,12 +374,7 @@ mod locale_output_configuration {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_output_configuration_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -459,12 +409,7 @@ mod locale_formatter_styles {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_formatter_style_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -503,12 +448,7 @@ mod locale_formatters {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_formatter_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -546,12 +486,7 @@ mod locale_colors {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_color_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_colors),

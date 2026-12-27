@@ -5,12 +5,7 @@ mod locale_line_components {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_line_components_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -57,12 +52,7 @@ mod locale_display_components {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_display_components_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -109,12 +99,7 @@ mod locale_task_results {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_task_results_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -150,12 +135,7 @@ mod locale_task_components {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_task_components_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -194,12 +174,7 @@ mod locale_question_helpers {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_question_helpers_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -235,12 +210,7 @@ mod locale_question_components {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_question_components_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -267,12 +237,7 @@ mod locale_component_factories {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_component_factory_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -310,12 +275,7 @@ mod locale_dynamic_components {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_dynamic_components_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -353,12 +313,7 @@ mod locale_custom_components {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_custom_component_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_providers(vec![Box::new(BadgeProvider)])
             .with_route_files(

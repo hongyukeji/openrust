@@ -486,7 +486,28 @@ fn generated_form_requests_and_rules() {
 
 /// 断言模板按章节维护，示例始终从当前语言的正式文档读取。
 fn artisan_examples(source: &Path) -> String {
-    let mut out = String::new();
+    let mut out = String::from(
+        r#"
+fn artisan_test_root(module: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "artisan-doc-{}-{}",
+        std::process::id(),
+        module.replace("::", "-")
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    root
+}
+
+fn windows_style_docs_oracle(name: &str, decorated: bool) -> String {
+    let expected: serde_json::Value = serde_json::from_str(include_str!(
+        "../.agents/project/audits/artisan-tutorial/windows-style-docs-oracle.json"
+    ))
+    .unwrap();
+    let mode = if decorated { "ansi" } else { "plain" };
+    expected[name][mode].as_str().unwrap().to_owned()
+}
+"#,
+    );
     for (locale, module) in LANGUAGES {
         let text = chapter(source, locale, "digging-deeper/artisan");
         let mut seen = std::collections::BTreeSet::new();
@@ -540,16 +561,19 @@ fn artisan() {
     assert!(
         acceptance::run(
             std::process::Command::new("rustfmt")
-                .args(["+1.99.0", "--edition", "2024"])
+                .args(["--edition", "2024"])
                 .arg(&file),
             60
         )
         .success()
     );
-    verify(
+    acceptance::verify_with(
         &source,
         "openrust",
         &[],
         &[("artisan", fs::read_to_string(file).unwrap())],
+        |command| {
+            command.env("COLUMNS", "80");
+        },
     );
 }

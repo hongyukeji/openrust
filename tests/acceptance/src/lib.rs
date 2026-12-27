@@ -146,6 +146,17 @@ impl Drop for Consumer {
 
 /// 在空闲的隔离源码中创建短期集成测试，只删除本次成功创建的文件。
 pub fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str, String)]) {
+    verify_with(source, package, features, examples, |_| {});
+}
+
+/// 为生成测试配置独立的 Cargo 子进程。
+pub fn verify_with(
+    source: &Path,
+    package: &str,
+    features: &[&str],
+    examples: &[(&str, String)],
+    configure: impl FnOnce(&mut Command),
+) {
     let tests = if package == "openrust" {
         source.join("tests")
     } else {
@@ -169,6 +180,7 @@ pub fn verify(source: &Path, package: &str, features: &[&str], examples: &[(&str
         file.write_all(code.as_bytes()).unwrap();
         command.args(["--test", &target]);
     }
+    configure(&mut command);
     assert!(run(&mut command, 600).success(), "{package}: {features:?}");
 }
 pub mod example;

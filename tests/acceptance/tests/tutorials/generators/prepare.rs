@@ -10,7 +10,7 @@ use std::{
 
 fn format_stub(path: &Path, text: String, class: &str) {
     let mut fmt = Command::new("rustfmt")
-        .args(["+1.99.0", "--edition", "2024", "--emit", "stdout"])
+        .args(["--edition", "2024", "--emit", "stdout"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -182,7 +182,7 @@ fn prepare(kind: &str, anchor: &str, collisions: &[(&str, &str)]) {
         }
     }
     let files = hash_files(&fixture);
-    let evidence = source.join("target/tmp");
+    let evidence = source.canonicalize().unwrap().join("target").join("tmp");
     fs::create_dir_all(&evidence).unwrap();
     assert_eq!(evidence.canonicalize().unwrap(), evidence);
     let log = evidence.join(format!(
@@ -197,7 +197,7 @@ fn prepare(kind: &str, anchor: &str, collisions: &[(&str, &str)]) {
         .unwrap();
     println!("{}", log.display());
     let status = Command::new("rustfmt")
-        .args(["+1.99.0", "--edition", "2024"])
+        .args(["--edition", "2024"])
         .args(files.keys().map(|name| fixture.join(name)))
         .status()
         .unwrap();

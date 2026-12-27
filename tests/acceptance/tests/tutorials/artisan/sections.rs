@@ -4,12 +4,7 @@ mod locale_sections {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_sections_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_sections),
@@ -62,12 +57,7 @@ mod locale_section_progress {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_section_progress_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -118,12 +108,7 @@ mod locale_editor {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_editor_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_editor),
@@ -162,12 +147,7 @@ mod locale_nested {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_nested_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_nested),
@@ -202,12 +182,7 @@ mod locale_text_layout {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_text_layout_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default()
@@ -262,12 +237,7 @@ mod locale_blocks {
     use openrust::support::facades::{App, Facade as _};
     #[tokio::test]
     async fn formal_blocks_example() {
-        let root = std::env::temp_dir().join(format!(
-            "artisan-progress-doc-{}-{}",
-            std::process::id(),
-            module_path!()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::artisan_test_root(module_path!());
         let mut app = openrust::foundation::Application::configure_at(root.clone())
             .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(register_blocks),
@@ -285,6 +255,11 @@ mod locale_blocks {
                 );
                 if flag == "--quiet" || flag == "--silent" {
                     assert!(output.stdout.is_empty());
+                } else if cfg!(windows) {
+                    assert_eq!(
+                        output.stdout,
+                        crate::windows_style_docs_oracle("blocks", flag == "--ansi")
+                    );
                 } else {
                     let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
                         "../.agents/project/audits/artisan-tutorial/style-block-oracle.json"
