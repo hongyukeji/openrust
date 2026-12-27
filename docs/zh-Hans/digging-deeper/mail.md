@@ -196,6 +196,8 @@ impl Mailable for OrderShipped {
 
 自定义传输返回 `SentMessage::new(id)`，没有供应商 ID 时返回 `SentMessage::default()`。`mail::send` 返回该回执。借用式门面与 `MessageSent` 事件使用 `DeliveredMessage`，通过 `message` 读取已组装邮件，通过 `receipt` 读取回执。
 
+内置传输写入 `X-Resend-Email-ID` 等供应商回执头时，`message.formatted()` 和 `message.to_mime().await?` 均包含该头。读取延迟附件后，完整 MIME 仍保留该头。
+
 `Message::tag("type", "receipt")` 为 Resend 和 SES 添加键值标签。名称和值分别限 1 至 256 个 ASCII 字母、数字、下划线或连字符。`Message::with` 保存可序列化的 `TransportOption`，排队后仍可通过 `Email::option::<T>()?` 读取。可传入 `resend::Topic::new(id)` 或 `resend::Template::new(id).variable("name", name)`。Resend 托管模板提供正文，不能与 HTML 或纯文本正文同时使用。
 
 `Message::new().view(view)` 渲染 HTML，并开启 `mail_text` 再次渲染以生成纯文本。显式 `text()` 无论调用先后均优先。`html()` 和 `text()` 也可分别传入视图。邮件视图保留应用共享数据与本地数据，不注入请求共享数据、会话、验证错误和旧输入。

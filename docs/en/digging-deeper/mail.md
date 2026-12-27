@@ -196,6 +196,8 @@ impl Mailable for OrderShipped {
 
 A transport returns `SentMessage::new(id)` or `SentMessage::default()` when no provider ID is available. `mail::send` returns that receipt. The borrowed facade and `MessageSent` event use `DeliveredMessage`, with the composed email in `message` and the receipt in `receipt`.
 
+When a built-in transport writes a provider receipt header such as `X-Resend-Email-ID`, both `message.formatted()` and `message.to_mime().await?` include it. The complete MIME retains that header when it loads deferred attachments.
+
 `Message::tag("type", "receipt")` adds a name and value for Resend and SES. Each must contain 1 to 256 ASCII letters, digits, underscores or hyphens. `Message::with` stores a serializable `TransportOption` for `Email::option::<T>()?`, including queued delivery. Use `resend::Topic::new(id)` or `resend::Template::new(id).variable("name", name)`. A Resend template replaces the body and cannot be combined with HTML or text.
 
 `Message::new().view(view)` renders HTML and a second version with `mail_text` enabled for plain text conversion. An explicit `text()` overrides the generated text in either call order. `html()` and `text()` also accept separate views. Mail views receive application and local data without request shares, session, validation errors or old input.

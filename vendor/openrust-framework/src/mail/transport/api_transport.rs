@@ -86,7 +86,7 @@ impl ApiTransport {
         if !matches!(&self.provider, Provider::Resend) {
             message.require_body()?;
         }
-        let data = &message.1;
+        let data = &message.data;
         let envelope = &data.envelope;
         let from_address = envelope
             .from

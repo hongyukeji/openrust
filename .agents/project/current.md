@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 `DeliveredMessage` 的供应商回执头在读取延迟附件并重建 MIME 后仍可读取。Resend 回环复验回执、Message-ID 和附件顺序。 [MIME 回执回归](audits/06-06/README.md#deferred-mime-provider-receipt)
+
 2026-12-27 MIME 邮件头使用应用时钟的 UTC 日期。真实 HTTP 验证预览与发送，回环附件下载验证重建 MIME 后日期一致。 [邮件日期回归](audits/06-06/README.md#mime-application-clock)
 
 2026-12-27 可恢复的部分解码按类型化映射键关联成功成员。真实 HTTP 核对 JSON、表单和查询的条件校验、原始 IPv6 写法及等价键冲突。 [部分解码的映射键](audits/00-02/lr-02-validation.md#recovered-typed-map-keys)

@@ -2153,6 +2153,29 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
                     .unwrap();
                 assert_eq!(sent.id(), Some("fixture-mime"));
                 assert_eq!(downloads.load(Ordering::Relaxed), 6);
+
+                let sent = Mail::mailer(Some("emails"))
+                    .unwrap()
+                    .send_now(&message)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(sent.id(), Some("fixture-resend"));
+                assert_eq!(downloads.load(Ordering::Relaxed), 6);
+                let short_mime = String::from_utf8(sent.message.formatted()).unwrap();
+                let full_mime = sent.message.to_mime().await.unwrap();
+                assert_mime(&full_mime);
+                let full_mime = String::from_utf8(full_mime).unwrap();
+                let message_id = format!("Message-ID: <{}@example.test>", sent.message.id());
+                for mime in [&short_mime, &full_mime] {
+                    assert!(mime.lines().any(|line| line == message_id));
+                    assert!(
+                        mime.lines()
+                            .any(|line| line == "X-Resend-Email-ID: fixture-resend"),
+                        "MIME 缺少 Resend 回执头"
+                    );
+                }
+                assert_eq!(downloads.load(Ordering::Relaxed), 8);
                 Ok(())
             }
         }),
@@ -2170,9 +2193,9 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
     .await;
     assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
     assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
-    assert_eq!(downloads.load(Ordering::Relaxed), 6);
+    assert_eq!(downloads.load(Ordering::Relaxed), 8);
     let posts = posts.lock().unwrap();
-    assert_eq!(posts.len(), 2);
+    assert_eq!(posts.len(), 3);
     for payload in posts.iter() {
         assert_eq!(
             payload["attachments"],

@@ -196,6 +196,8 @@ impl Mailable for OrderShipped {
 
 自訂傳輸回傳 `SentMessage::new(id)`，沒有供應商 ID 時回傳 `SentMessage::default()`。`mail::send` 回傳該回執。借用式門面與 `MessageSent` 事件使用 `DeliveredMessage`，透過 `message` 讀取已組裝郵件，透過 `receipt` 讀取回執。
 
+內建傳輸寫入 `X-Resend-Email-ID` 等供應商回執標頭時，`message.formatted()` 和 `message.to_mime().await?` 均包含此標頭。讀取延遲附件後，完整 MIME 仍保留此標頭。
+
 `Message::tag("type", "receipt")` 為 Resend 和 SES 加入鍵值標籤。名稱和值分別限 1 至 256 個 ASCII 字母、數字、底線或連字號。`Message::with` 儲存可序列化的 `TransportOption`，排入佇列後仍可透過 `Email::option::<T>()?` 讀取。可傳入 `resend::Topic::new(id)` 或 `resend::Template::new(id).variable("name", name)`。Resend 託管範本提供內文，不能與 HTML 或純文字內文同時使用。
 
 `Message::new().view(view)` 渲染 HTML，並開啟 `mail_text` 再次渲染以產生純文字。明確指定的 `text()` 無論呼叫先後均優先。`html()` 和 `text()` 也可分別傳入檢視。郵件檢視保留應用程式共用資料與本機資料，不注入請求共用資料、工作階段、驗證錯誤和舊輸入。

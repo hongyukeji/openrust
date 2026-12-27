@@ -14,7 +14,11 @@ use super::{
 
 /// 无收件人的预览只有渲染结果，不构造投递信封。
 #[derive(Clone)]
-pub struct Email(Option<lettre::Message>, pub(super) Arc<ApiMessage>);
+pub struct Email {
+    mime: Option<lettre::Message>,
+    pub(super) data: Arc<ApiMessage>,
+    receipt_headers: Vec<header::HeaderValue>,
+}
 
 impl crate::http::IntoResponse for Email {
     fn into_response(self) -> crate::http::Response {
@@ -106,22 +110,33 @@ impl Email {
             return Ok(std::borrow::Cow::Borrowed(self));
         }
         let mut draft = MessageDraft {
-            envelope: self.1.envelope.clone(),
-            headers: self.1.headers.clone(),
-            text: self.1.text.clone(),
-            html: self.1.html.clone(),
+            envelope: self.data.envelope.clone(),
+            headers: self.data.headers.clone(),
+            text: self.data.text.clone(),
+            html: self.data.html.clone(),
             attachments: Vec::new(),
             attachment_sources: self.attachments().to_vec(),
             inline_attachments: Vec::new(),
         };
         let order = draft.resolve_sources(true).await?;
-        Self::render_ordered(draft, order, self.1.composed_at).map(std::borrow::Cow::Owned)
+        let mut message = Self::render_ordered(draft, order, self.data.composed_at)?;
+        message.set_receipt_headers(self.receipt_headers.clone());
+        Ok(std::borrow::Cow::Owned(message))
+    }
+
+    fn set_receipt_headers(&mut self, headers: Vec<header::HeaderValue>) {
+        if let Some(mime) = &mut self.mime {
+            for header in &headers {
+                mime.headers_mut().insert_raw(header.clone());
+            }
+        }
+        self.receipt_headers = headers;
     }
 
     /// 渲染完整 MIME，包括延迟读取的附件。
     pub async fn to_mime(&self) -> crate::Result<Vec<u8>> {
         let message = self.materialize().await?;
-        Ok(match &message.1.preview_mime {
+        Ok(match &message.data.preview_mime {
             Some(bytes) => bytes.clone(),
             None => message.formatted(),
         })
@@ -158,34 +173,34 @@ impl Email {
         self.get_text_body()
     }
     pub fn headers(&self) -> &[(String, String)] {
-        &self.1.header_pairs
+        &self.data.header_pairs
     }
     pub fn attachments(&self) -> &[super::Attachment] {
-        self.1.all_attachments.get_or_init(|| {
-            self.1
+        self.data.all_attachments.get_or_init(|| {
+            self.data
                 .order
                 .iter()
                 .map(|slot| match slot {
                     AttachmentSlot::File { index, content_id } => {
                         let attachment =
-                            super::Attachment::from(self.1.attachments[*index].clone());
+                            super::Attachment::from(self.data.attachments[*index].clone());
                         match content_id {
                             Some(id) => attachment.inline(id.clone()),
                             None => attachment,
                         }
                     }
                     AttachmentSlot::Inline(i) => {
-                        let part = &self.1.inline_attachments[*i];
+                        let part = &self.data.inline_attachments[*i];
                         super::Attachment::from(part.attachment.clone())
                             .inline(part.content_id.clone())
                     }
-                    AttachmentSlot::Source(i) => self.1.attachment_sources[*i].clone(),
+                    AttachmentSlot::Source(i) => self.data.attachment_sources[*i].clone(),
                 })
                 .collect()
         })
     }
     pub fn attachment_sources(&self) -> &[super::mailables::AttachmentSource] {
-        &self.1.attachment_sources
+        &self.data.attachment_sources
     }
 
     fn contains(addresses: &[Address], email: &str) -> bool {
@@ -206,18 +221,18 @@ impl Email {
     }
 
     pub(super) fn require_body(&self) -> MailResult<()> {
-        if self.1.text.is_none() && self.1.html.is_none() {
+        if self.data.text.is_none() && self.data.html.is_none() {
             return Err(composition("当前邮件传输不支持仅包含托管模板的邮件"));
         }
         Ok(())
     }
 
     pub fn tags(&self) -> &[(String, String)] {
-        &self.1.envelope.named_tags
+        &self.data.envelope.named_tags
     }
 
     pub fn option<T: super::TransportOption>(&self) -> crate::Result<Option<T>> {
-        self.1
+        self.data
             .envelope
             .transport_options
             .get(T::NAME)
@@ -229,42 +244,42 @@ impl Email {
             .transpose()
     }
     pub(super) fn mime(&self) -> MailResult<&lettre::Message> {
-        self.0
+        self.mime
             .as_ref()
             .ok_or_else(|| composition("邮件至少需要一个收件人"))
     }
 
     /// 无收件人的预览没有可投递的 MIME 字节。
     pub fn formatted(&self) -> Vec<u8> {
-        let Some(message) = &self.0 else {
+        let Some(message) = &self.mime else {
             return Vec::new();
         };
         let mime = message.formatted();
-        if self.1.tracking_headers.is_empty() {
+        if self.data.tracking_headers.is_empty() {
             return mime;
         }
-        let mut formatted = Vec::with_capacity(self.1.tracking_headers.len() + mime.len());
-        formatted.extend_from_slice(self.1.tracking_headers.as_bytes());
+        let mut formatted = Vec::with_capacity(self.data.tracking_headers.len() + mime.len());
+        formatted.extend_from_slice(self.data.tracking_headers.as_bytes());
         formatted.extend_from_slice(&mime);
         formatted
     }
 
     pub fn envelope(&self) -> &Envelope {
-        &self.1.envelope
+        &self.data.envelope
     }
 
     /// The composed HTML body before MIME encoding.
     pub fn get_html_body(&self) -> Option<&str> {
-        self.1.html.as_deref()
+        self.data.html.as_deref()
     }
 
     /// The composed plain text body before MIME encoding.
     pub fn get_text_body(&self) -> Option<&str> {
-        self.1.text.as_deref()
+        self.data.text.as_deref()
     }
 
     pub fn recipients(&self) -> Vec<String> {
-        let Some(message) = &self.0 else {
+        let Some(message) = &self.mime else {
             return Vec::new();
         };
         message
@@ -510,9 +525,9 @@ impl Email {
             });
             (None, Some(bytes))
         };
-        Ok(Self(
-            message,
-            Arc::new(ApiMessage {
+        Ok(Self {
+            mime: message,
+            data: Arc::new(ApiMessage {
                 order,
                 preview_mime,
                 all_attachments: Default::default(),
@@ -531,7 +546,8 @@ impl Email {
                 attachment_sources,
                 inline_attachments,
             }),
-        ))
+            receipt_headers: Vec::new(),
+        })
     }
 }
 
@@ -733,13 +749,18 @@ impl DeliveredMessage {
     }
 
     pub(super) fn new(mut message: Email, receipt: SentMessage) -> Self {
-        if let (Some(id), Some(mime)) = (receipt.id(), message.0.as_mut()) {
-            for &name in &receipt.headers {
-                mime.headers_mut().insert_raw(header::HeaderValue::new(
-                    header::HeaderName::new_from_ascii_str(name),
-                    id.into(),
-                ));
-            }
+        if let Some(id) = receipt.id() {
+            let headers = receipt
+                .headers
+                .iter()
+                .map(|name| {
+                    header::HeaderValue::new(
+                        header::HeaderName::new_from_ascii_str(name),
+                        id.into(),
+                    )
+                })
+                .collect();
+            message.set_receipt_headers(headers);
         }
         Self { message, receipt }
     }

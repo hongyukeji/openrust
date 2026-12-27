@@ -1,5 +1,11 @@
 # 06-06 邮件与通知
 
+## LR-04 重建 MIME 时的供应商回执 {#deferred-mime-provider-receipt}
+
+2026-12-27 从 `8bb859944` 接续。固定 Laravel Rust 返回独立的 `SentMessage` 回执。OpenRust 的借用式发送和投递事件还通过 `DeliveredMessage` 提供带供应商回执头的邮件。基线的 Resend 回环投递中，`Email::formatted()` 有 `X-Resend-Email-ID`，`Email::to_mime()` 下载 URL 附件后重建邮件时丢失该头。邮件对象保存已加到 MIME 的回执头，重建时原样插回。 [固定 Resend 回执](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/resend.rs#L120-L128)
+
+Windows x64、Rust 1.99.0。实际 Resend HTTP 回环验证供应商回执、独立投递 ID、原 Message-ID 及导出 MIME 中的附件和回执头。复用 SQLite Artisan Worker、普通邮件和传输故障切换回归。经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test mail_notifications`，40 项通过、3 项标记忽略；相关库和测试目标严格 Clippy、范围格式及三语正文检查通过。真实供应商账号和外部 SMTP、Redis、MySQL 交付组合未在本批启用。日志 `target/tmp/artisan-db-sqlsrv/mail-mime-receipt-{baseline,all}.log`。
+
 ## LR-04 MIME 邮件日期 {#mime-application-clock}
 
 2026-12-27 从 `475149461` 接续。固定 Laravel Rust `Email::to_mime` 用应用时钟生成 UTC 日期。原实现用 lettre 的系统时钟，导致同一应用的预览和发送忽略冻结时间。邮件组装时读取框架时钟，收件人为空的预览与可投递 MIME 共用日期。延迟下载附件时沿用已组装邮件的日期，避免重建 MIME 时改写。使用已有日期库格式化协议头，支持 Unix 纪元之前的有效邮件日期。 [固定 Email 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L210-L224)
