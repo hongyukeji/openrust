@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 的完整 Linux OCI 加入本机收件演练。五组制品及匹配许可、八份不同 MPL 源码、75 个 Debian 源版本及 241 个文件均通过。 [完整 Linux 收件验收](audits/rel-v01-distribution.md#rel-v01-5af36abe7-linux-full-download)
+
 2026-12-27 LR-06 从固定 Laravel Rust v0.3.0 核对缓存、事件、队列、调度、Redis 和通讯共九章，补入实际 HTTP、Artisan、Worker 与协议夹具的既有证据。余下示例和正式供应商按逐章账本跟踪。 [三语导航账本](audits/laravel-rust-navigation.md)
 
 2026-12-27 固定 Pulse 用真实 Chrome 验证 Livewire 更新的原页面归因、忽略规则及认证用户计数。实际面板通过授权、六小时周期、慢请求用量切换和自动轮询。 [上游与原生消费者证据](audits/pulse/README.md#livewire-browser-request-oracle)

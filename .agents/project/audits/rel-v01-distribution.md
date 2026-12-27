@@ -4,7 +4,15 @@
 
 ## 2026-12-27 冻结候选完整 Linux 镜像的许可
 
-`linux-full-licenses.zip` 绑定冻结候选 `5af36abe7` 的完整 Linux x86_64 OCI 索引 `sha256:2c2a7bf39b6479e0c46643fe6c615825ea9fb919c5f00f4de9ddaff41e06d53a`。随附包 SHA-256 为 `6cb665cc6088dd5773f50ff872fcbb0e5f05393915c676c6489b09a86ccc3c21`。核对 831 项锁定普通依赖、1,681 个 ZIP 条目的 CRC 和原文、实际镜像的项目、Webhook、Passkeys 和工具链声明，以及八份不同的 MPL 对应源码。镜像中的 106 份 Debian 版权和 14 个通用许可与已取件的 75 个源版本一致。原始结果为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/linux-full-licenses.log`。 [完整 Linux 运行证据](08-04/docker.md#rel-v01-5af36abe7-linux-full) · [对应源码收件演练](#rel-v01-5af36abe7-download)
+`linux-full-licenses.zip` 绑定冻结候选 `5af36abe7` 的完整 Linux x86_64 OCI 索引 `sha256:2c2a7bf39b6479e0c46643fe6c615825ea9fb919c5f00f4de9ddaff41e06d53a`。随附包 SHA-256 为 `6cb665cc6088dd5773f50ff872fcbb0e5f05393915c676c6489b09a86ccc3c21`。核对 831 项锁定普通依赖、1,681 个 ZIP 条目的 CRC 和原文、实际镜像的项目、Webhook、Passkeys 和工具链声明，以及八份不同的 MPL 对应源码。镜像中的 106 份 Debian 版权和 14 个通用许可与已取件的 75 个源版本一致。原始结果为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/linux-full-licenses.log`。 [完整 Linux 运行证据](08-04/docker.md#rel-v01-5af36abe7-linux-full)
+
+<a id="rel-v01-5af36abe7-linux-full-download"></a>
+
+### 完整 Linux 制品的本机收件验收
+
+独立客户端通过本机 HTTP 下载完整 Linux OCI、匹配许可与此前四份制品及各自许可。完整 OCI 临时传输归档的 SHA-256 为 `9ce081acbb4aed55772bb1bbc8bd11849b9c20da29c21234c34104cd89871234`。共核对 5 组制品、12 个外层摘要及 16 个 MPL 源归档引用，匹配八份不同源码。对调许可包会被拒绝，缺失文件返回 404。收件人重新获取 75 个 Debian 源版本的 241 个文件，并在 WSL2 分别展开 `apt`、`coreutils`、`curl`、`libcap2` 和 `pcre2`。
+
+守卫 `rel-v01-download-5af36` 运行 `recheck-release-downloads.py --full-linux` 耗时 127.52 秒，退出 0。日志和下载收据位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `full-linux-download.log` 和 `recipient-full-recheck/download-rehearsal/`。 [正式分发条件](#rel-v01-p0-12-approval)
 
 <a id="rel-v01-5af36abe7-download"></a>
 
@@ -20,7 +28,7 @@
 
 独立 `curl.exe` 客户端通过回环 HTTP 下载四份制品与匹配许可包，复算 10 个外层摘要并遍历 OCI 索引及其描述符。Windows 和 Linux 许可包内共核对八份 MPL 源码引用，对应四份不同归档，逐一读取源包中的 Cargo 名称和版本。对调许可包被拒绝，缺失文件返回 404。收件人重新下载并校验 75 个 Debian 源版本的 241 个组成文件及 `.dsc`，在 WSL2 实际展开 `apt`、`coreutils`、`curl`、`libcap2` 和 `pcre2`，核对完整源版本。
 
-日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/release-licenses.log`，下载摘要、索引和收件记录位于同目录的 `recipient-recheck/download-rehearsal/`。完整预设沿用原候选的分发演练。三项上游归属、正式下载和分发批准继续按[正式条件](#rel-v01-p0-12-approval)跟踪。
+日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/release-licenses.log`，下载摘要、索引和收件记录位于同目录的 `recipient-recheck/download-rehearsal/`。完整 Linux 预设见[同候选追加验收](#rel-v01-5af36abe7-linux-full-download)，Windows 完整预设沿用原候选的分发演练。三项上游归属、正式下载和分发批准继续按[正式条件](#rel-v01-p0-12-approval)跟踪。
 
 <a id="rel-v01-5af36abe7-doc-licenses"></a>
 
