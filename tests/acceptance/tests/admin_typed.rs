@@ -50,7 +50,7 @@ fn exercise(name: &str, run: Scenario) {
     static LOCK: Mutex<()> = Mutex::new(());
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(name) {
+    if env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok(name) {
         let bin = target_dir()
             .join("debug")
             .join(format!("main{}", env::consts::EXE_SUFFIX));

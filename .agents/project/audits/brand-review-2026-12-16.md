@@ -1,5 +1,24 @@
 # 品牌与托管环境复核
 
+## 2026-12-27 Rust 验收夹具复核 {#rust-fixture-branding}
+
+从 `98b64ea9e` 接续。全仓品牌检查报告 27 处。自有名称均由同一测试制品或其临时应用启动器写入和读取，修改范围不涉及发布配置或持久数据。
+
+| 位置及原值 | 改动与理由 |
+| --- | --- |
+| `tests/support/database_session.rs` 及 Admin、CMS 相关子进程，`OPENRUST_FIXTURE_CASE` 共 10 处 | 改为 `DATABASE_SESSION_FIXTURE_CASE`，父进程和子进程按同一键选择夹具。 |
+| `tests/acceptance/tests/artisan_dev/windows.rs`，`OPENRUST_DEV_HELPER`、`OPENRUST_DEV_TARGET`、`OPENRUST_DEV_EVENT` 共 8 处 | 改为 `DEV_TEST_SUBPROCESS`、`DEV_TEST_TARGET_PID`、`DEV_TEST_CONSOLE_EVENT`，同步更新生成的批处理内容。 |
+| `tests/acceptance/tests/cms_performance.rs` 与 `tests/acceptance/tests/cms/publish_worker.fixture`，`OPENRUST_CMS_WORKER_MARKER` 共 3 处 | 改为 `CMS_PUBLISH_TEST_MARKER`，对应正常 Worker、移除标记后的 Worker 及夹具代码。 |
+| `tests/acceptance/tests/install_full/process.rs`，`OPENRUST_TEST_INSTALL_TREE` 1 处 | 改为 `INSTALL_TEST_STAGE_TREE`，安装子进程继续由测试内命令传递。 |
+| 三语 Eloquent 工厂文档的 `country_code()` 样本说明，共 3 处 | 按实际调用说明内置 Faker 的国家和地区代码目录，保留与 Provider 样本、所有权和去重的区别。 |
+| `tests/README.md` 和 `tests/acceptance/tests/reverb_tls.rs` 的 `laravel-echo`，共 2 处 | 保留真实 npm 坐标、固定版本和打包脚本路径，并登记完整行。 |
+
+全仓 `scripts/audit/check_branding.py` 通过，核对 83 行来源、许可及外部契约。脚本回归 16 项、受影响 Rust 文件格式、三语正文和差异检查通过。旧标识及文本基线见 `target/tmp/todo-development-docs/fixture-brand-baseline.log`，结果见同目录 `fixture-brand-verified.log`。
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 使用独立 `tests/acceptance/Cargo.toml`、`admin-spa,admin-client,admin-excel` 功能组合编译 10 个受影响目标，全部通过严格 Clippy。实际执行 `install_full` 的 `process::timeout_preserves_output_and_stops_descendants`，以及 `artisan_dev` 的 `terminal::supervision` 和 `mysql_guest_report`。Windows 进程树、命令行助手、隔离 MySQL 夹具和真实 Artisan 均通过。品牌改动的 CMS 发布 Worker、Admin 浏览器和 Reverb TLS 运行随集中验收复验。日志为 `target/tmp/artisan-db-sqlsrv/fixture-brand-consumers.log`。
+
+## 2026-12-16 品牌和托管环境复核
+
 基线为 `918dcb312`。按[品牌表述](../conventions.md#品牌表述)复核原检查的 90 个文件、137 项提示（128 行未裁决内容、8 个文件名、1 个退役标识）。[当前裁决清单](brand-retentions.json)单独记录具体文件、行、次数和用途，历史快照只作证据。
 
 | 原提示 | 决策 | 验证依据 |

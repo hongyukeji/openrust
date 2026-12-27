@@ -6,7 +6,7 @@ fn browser() {
     let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let features = ["blog", "forum"];
     let case = "independent::browser";
-    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(case) {
+    if env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok(case) {
         let bin = target_dir()
             .join("debug")
             .join(format!("main{}", env::consts::EXE_SUFFIX));

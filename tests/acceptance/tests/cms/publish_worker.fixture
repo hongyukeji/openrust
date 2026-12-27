@@ -1,5 +1,5 @@
 
-            if let Some(marker) = std::env::var_os("OPENRUST_CMS_WORKER_MARKER") {
+            if let Some(marker) = std::env::var_os("CMS_PUBLISH_TEST_MARKER") {
                 openrust::support::facades::Queue::before(move |event| {
                     let marker = marker.clone();
                     Box::pin(async move {

@@ -134,7 +134,7 @@ fn exercise(case: &str, mode: &str) {
     let pure = target_dir()
         .join("debug")
         .join(format!("relations-api{}", env::consts::EXE_SUFFIX));
-    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(case) {
+    if env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok(case) {
         let bin = target_dir()
             .join("debug")
             .join(format!("main{}", env::consts::EXE_SUFFIX));

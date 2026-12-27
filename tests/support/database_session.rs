@@ -9,7 +9,7 @@ pub fn isolated(test: &str, engine: &str, body: impl FnOnce()) {
 
 pub fn isolated_with_timeout(test: &str, engine: &str, seconds: u64, body: impl FnOnce()) {
     assert!(matches!(engine, "mysql" | "postgres"));
-    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(test) {
+    if env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok(test) {
         body();
         return;
     }
@@ -31,7 +31,7 @@ pub fn isolated_with_timeout(test: &str, engine: &str, seconds: u64, body: impl 
             ])
             .arg(env::current_exe().unwrap())
             .args(["--exact", test, "--nocapture"])
-            .env("OPENRUST_FIXTURE_CASE", test)
+            .env("DATABASE_SESSION_FIXTURE_CASE", test)
             .env("PYTHONIOENCODING", "utf-8")
             .stdout(fs::File::create_new(&output).unwrap()),
         seconds,

@@ -1046,6 +1046,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## 上游品牌依赖脱钩
 
+- [x] Rust 验收夹具采用中性进程标识，三语工厂文档按实际用途说明样本，隔离 Reverb 测试的 npm 坐标已登记。全仓品牌检查通过。 [开发记录](audits/brand-review-2026-12-16.md#rust-fixture-branding)
 - [x] 启动与搜索子进程改用按用途命名的变量，Webhook 拓扑开关只保留统一入口。Windows x64 已验真实进程、错误输入及三库组合。[验收记录](audits/branding-windows-database.md#启动搜索与-webhook-验收变量)
 
 四项替换已落地，见[依赖树及消费者验收](audits/dependency-decoupling.md)。交付快照复验时对生成应用再次运行 `scripts/delivery_dependencies.py`。

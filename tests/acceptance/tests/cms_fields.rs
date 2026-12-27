@@ -24,7 +24,7 @@ const FEATURES: &[&str] = &["admin", "cms"];
 #[test]
 fn custom_fields() {
     const CASE: &str = "custom_fields";
-    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(CASE) {
+    if env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok(CASE) {
         let bin = acceptance::target_dir()
             .join("debug")
             .join(format!("main{}", env::consts::EXE_SUFFIX));

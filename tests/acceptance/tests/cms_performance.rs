@@ -41,7 +41,7 @@ fn with_release_and_databases(case: &str, verify: fn(&'static str, &Path)) {
     let binary = acceptance::target_dir()
         .join("release")
         .join(format!("main{}", env::consts::EXE_SUFFIX));
-    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(case) {
+    if env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok(case) {
         let driver = match (
             env::var("REQUIRE_MYSQL").as_deref(),
             env::var("REQUIRE_POSTGRES").as_deref(),
@@ -795,7 +795,7 @@ fn verify_workers(driver: &'static str, binary: &Path) {
         let mut command = host.command(binary);
         command
             .env("DB_QUEUE_RETRY_AFTER", "30")
-            .env_remove("OPENRUST_CMS_WORKER_MARKER")
+            .env_remove("CMS_PUBLISH_TEST_MARKER")
             .args([
                 "artisan",
                 "queue:work",
@@ -809,7 +809,7 @@ fn verify_workers(driver: &'static str, binary: &Path) {
     };
     let mut interrupted = worker()
         .arg("--once")
-        .env("OPENRUST_CMS_WORKER_MARKER", &marker)
+        .env("CMS_PUBLISH_TEST_MARKER", &marker)
         .spawn()
         .unwrap();
     let deadline = Instant::now() + std::time::Duration::from_secs(30);

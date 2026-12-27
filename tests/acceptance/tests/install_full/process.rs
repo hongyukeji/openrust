@@ -267,7 +267,7 @@ fn supervised(cmd: &mut Command, timeout: u64, file: &Path) -> Option<std::proce
 
 #[test]
 fn timeout_preserves_output_and_stops_descendants() {
-    const STAGE: &str = "OPENRUST_TEST_INSTALL_TREE";
+    const STAGE: &str = "INSTALL_TEST_STAGE_TREE";
     let command = || {
         let mut cmd = Command::new(std::env::current_exe().unwrap());
         cmd.args([

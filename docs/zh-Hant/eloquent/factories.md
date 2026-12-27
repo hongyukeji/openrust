@@ -635,7 +635,7 @@ fn sample_named_collections() -> DatabaseResult<(Value, Value)> {
 
 ### 語言、國家和貨幣樣本 {#locale-and-code-samples}
 
-`country_code()` 從 Laravel Rust 目錄產生兩個字母的 ISO 國家或地區代碼，回傳 `String`。需要原樣本目錄或借用值 `&'static str` 時使用 `provider_country_code()`。兩個型別化方法共用唯一值記錄。具名呼叫 `format("countryCode", &[])` 使用 Provider 目錄，並依具名 formatter 的規則獨立去重。
+`country_code()` 從內建 Faker 樣本目錄產生兩個字母的 ISO 國家或地區代碼，回傳 `String`。需要原樣本目錄或借用值 `&'static str` 時使用 `provider_country_code()`。兩個型別化方法共用唯一值記錄。具名呼叫 `format("countryCode", &[])` 使用 Provider 目錄，並依具名 formatter 的規則獨立去重。
 
 用 `language_code()`、`country_iso_alpha3()`、`currency_code()` 和 `emoji()` 從固定上游 Faker 目錄產生測試值。樣本目錄包含歷史識別碼。`random_locale()` 抽取 `en-GB`、`zh-Hant` 等語言地區識別碼，對應上游 `locale` formatter。`faker.locale()` 讀取產生器的設定。這些目錄支援唯一值產生及具名呼叫。
 

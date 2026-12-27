@@ -1704,7 +1704,7 @@ fn manual_schedule_enforces_locks_and_records_the_last_result_on_both_replicas()
     const CASE: &str =
         "manual_schedule_enforces_locks_and_records_the_last_result_on_both_replicas";
     // 数据库夹具子进程复用本次父进程编译的定制应用，避免重编时替换正在访问的制品。
-    if std::env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok(CASE) {
+    if std::env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok(CASE) {
         assert_ne!(database_driver(), "sqlite");
         let binary = acceptance::target_dir()
             .join("debug")

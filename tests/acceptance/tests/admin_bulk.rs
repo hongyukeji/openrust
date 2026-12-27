@@ -174,7 +174,7 @@ fn verify(bin: &Path, driver: &'static str) {
 
 #[test]
 fn bulk() {
-    if env::var("OPENRUST_FIXTURE_CASE").as_deref() == Ok("bulk") {
+    if env::var("DATABASE_SESSION_FIXTURE_CASE").as_deref() == Ok("bulk") {
         let binary = acceptance::target_dir()
             .join("debug")
             .join(format!("main{}", env::consts::EXE_SUFFIX));

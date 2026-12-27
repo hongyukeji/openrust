@@ -120,9 +120,9 @@ fn interrupt(proc: &mut Process, event: u32) {
     helper
         .creation_flags(DETACHED_PROCESS)
         .args(["--exact", "terminal::supervision", "--nocapture"])
-        .env("OPENRUST_DEV_HELPER", "interrupt")
-        .env("OPENRUST_DEV_TARGET", proc.0.id().to_string())
-        .env("OPENRUST_DEV_EVENT", event.to_string());
+        .env("DEV_TEST_SUBPROCESS", "interrupt")
+        .env("DEV_TEST_TARGET_PID", proc.0.id().to_string())
+        .env("DEV_TEST_CONSOLE_EVENT", event.to_string());
     assert!(run(&mut helper, 15).success());
 }
 pub fn signal(proc: &mut Process) {
@@ -135,7 +135,7 @@ fn asset() -> ! {
     console(&mut descendant);
     let mut child = descendant
         .args(["--exact", "terminal::supervision", "--nocapture"])
-        .env("OPENRUST_DEV_HELPER", "descendant")
+        .env("DEV_TEST_SUBPROCESS", "descendant")
         .spawn()
         .unwrap();
     fs::write(root.join("asset.pid"), child.id().to_string()).unwrap();
@@ -179,7 +179,7 @@ fn supervise(fail: bool) {
     )
     .unwrap();
     fs::write(root.join("package.json"), "{}").unwrap();
-    fs::write(bin.join("npm.cmd"),"@echo off\r\nset OPENRUST_DEV_HELPER=asset\r\n\"%DEV_TEST_BINARY%\" --exact terminal::supervision --nocapture\r\nexit /b %ERRORLEVEL%\r\n").unwrap();
+    fs::write(bin.join("npm.cmd"),"@echo off\r\nset DEV_TEST_SUBPROCESS=asset\r\n\"%DEV_TEST_BINARY%\" --exact terminal::supervision --nocapture\r\nexit /b %ERRORLEVEL%\r\n").unwrap();
     app.cli(&["migrate", "--force"], 45);
     let log = root.join("stdout");
     let errors = root.join("stderr");
@@ -236,11 +236,11 @@ fn supervise(fail: bool) {
 
 #[test]
 fn supervision() {
-    match env::var("OPENRUST_DEV_HELPER").as_deref() {
+    match env::var("DEV_TEST_SUBPROCESS").as_deref() {
         Ok("interrupt") => {
             return send_event(
-                env::var("OPENRUST_DEV_TARGET").unwrap().parse().unwrap(),
-                env::var("OPENRUST_DEV_EVENT").unwrap().parse().unwrap(),
+                env::var("DEV_TEST_TARGET_PID").unwrap().parse().unwrap(),
+                env::var("DEV_TEST_CONSOLE_EVENT").unwrap().parse().unwrap(),
             );
         }
         Ok("asset") => asset(),
