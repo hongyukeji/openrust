@@ -1552,6 +1552,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：验收邮件按值发送、未等待、事件取消、排队提交与回滚、批量收件人、认证用户、显式邮件器优先级、Worker 回放及密送隔离。
 - [ ] LR-04：验证 Mail 整体配置、默认发件人、Jinja mail_logo、队列路由及 MIME/API 国际化地址一致性。
 - [ ] LR-04：验证邮件工厂借用参数、JSON 配置、内置驱动替换、Resend 超时、SES v2、并发失败与 Worker 初始化，见 [邮件器迁移](audits/06-06/README.md#lr-04-类型化邮件器工厂)。
+- [x] LR-04：SES v2 使用当前邮件头接口。实际 AWS SDK 回环验证邮件器默认选项及逐封邮件覆盖租户、联系人列表和主题。 [开发记录](audits/06-06/README.md#ses-v2-materialized-email-headers)
 - [ ] LR-04：验证同驱动多连接的参数隔离、内置连接替换、类型错误、缓存重载和独立 Worker 重建，见 [类型化队列连接迁移](audits/06-04/lr-04-queue-dispatch.md#类型化队列连接迁移)。
 - [x] LR-04：验收工作流自定义存储的进程参数、JSON 缓存、独立 Worker 及具名实例隔离，见 [存储参数迁移](audits/06-04/lr-04-workflows.md#自定义存储参数迁移)。
 - [ ] LR-04：验证通知队列任务显示名、事务内目标与加密错误、短信退避和 Worker 失败记录，见[邮件与通知账本](audits/06-06/README.md)。

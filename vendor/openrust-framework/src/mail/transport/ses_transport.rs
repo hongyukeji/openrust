@@ -133,9 +133,7 @@ impl SesTransport {
             .map_err(|_| transport("Invalid SES message tags."))?;
         let header = |name: &str| {
             message
-                .1
-                .headers
-                .text
+                .headers()
                 .iter()
                 .find(|(key, _)| key.eq_ignore_ascii_case(name))
                 .map(|(_, value)| value.as_str())

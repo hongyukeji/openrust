@@ -1,5 +1,13 @@
 # 06-06 邮件与通知
 
+## LR-04 SES v2 邮件头读取 {#ses-v2-materialized-email-headers}
+
+2026-12-27 的 REL-V01 全特性 Rustdoc 导出在 `b573a516b` 上复现 `E0609`。SES v2 在读取单封邮件的租户和列表选项时仍使用旧元组字段。当前 `Email::headers()` 提供同一组已组装的文本头，传输使用该公开入口读取，保留按邮件覆盖邮件器默认值的顺序。旧候选原始失败见 `target/tmp/artisan-db-sqlsrv/rc-b573a516b/rustdoc.log`。
+
+Windows x64、Rust 1.99.0，经守卫 `rel-v01-api` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --features sesv2 --test mail_notifications -- --exact artisan_delivers_through_ses_v2_mailgun_and_cloudflare`，退出 0。实际 AWS SDK 共发出两次 SES v2 回环请求，分别核对邮件器默认租户和列表，以及显式邮件头覆盖租户、联系人列表和主题。原有 Mailgun 与 Cloudflare 的五次回环请求也通过，使用合成凭据。日志见 `target/tmp/artisan-db-sqlsrv/rc-cac002354/ses-v2-dev-retry.log`。
+
+同一守卫执行 `cargo +1.99.0 clippy --locked --offline -p openrust-framework --features sesv2 --lib --test mail_notifications -- -D warnings`，退出 0。Rust 格式、三语正文、品牌和新增本地链接检查通过。实际托管邮件投递按发布矩阵复验。
+
 ## LR-04 重建 MIME 时的供应商回执 {#deferred-mime-provider-receipt}
 
 2026-12-27 从 `8bb859944` 接续。固定 Laravel Rust 返回独立的 `SentMessage` 回执。OpenRust 的借用式发送和投递事件还通过 `DeliveredMessage` 提供带供应商回执头的邮件。基线的 Resend 回环投递中，`Email::formatted()` 有 `X-Resend-Email-ID`，`Email::to_mime()` 下载 URL 附件后重建邮件时丢失该头。邮件对象保存已加到 MIME 的回执头，重建时原样插回。 [固定 Resend 回执](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/resend.rs#L120-L128)

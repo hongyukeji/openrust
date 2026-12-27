@@ -2689,6 +2689,7 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
         Router, body::Bytes, extract::State, http::HeaderMap, response::IntoResponse, routing::post,
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use openrust::mail::Message;
 
     type Requests = Arc<Mutex<Vec<(String, HeaderMap, Bytes)>>>;
     async fn record(
@@ -2757,8 +2758,29 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
     for name in ["mailgun-api", "cloudflare"] {
         artisan(&root.0, &["fixture:send-mail", name, "--inline-image"]).await;
     }
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    application
+        .scope(async {
+            let message = Message::new()
+                .to("to@example.test")
+                .subject("SES v2 header overrides")
+                .text("Synthetic mail fixture")
+                .header("x-ses-tenant-name", "message-tenant")
+                .header(
+                    "x-ses-list-management-options",
+                    "contactListName=message-list; topicName=message-topic",
+                );
+            let result = Mail::mailer(Some("ses-v2"))
+                .unwrap()
+                .send_now(&message)
+                .await
+                .unwrap();
+            assert!(result.is_some());
+        })
+        .await;
     let requests = requests.lock().unwrap();
-    assert_eq!(requests.len(), 6);
+    assert_eq!(requests.len(), 7);
     let (path, headers, body) = &requests[0];
     assert_eq!(path, "/v2/email/outbound-emails");
     assert_eq!(headers["x-amz-security-token"], "test-session");
@@ -2885,6 +2907,14 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
             "filename":"logo.png", "type":"image/png", "disposition":"inline",
             "content_id":image.content_id, "content":STANDARD.encode(&image.attachment.bytes),
         })
+    );
+    let (path, _, body) = &requests[6];
+    assert_eq!(path, "/v2/email/outbound-emails");
+    let override_request: Json = serde_json::from_slice(body).unwrap();
+    assert_eq!(override_request["TenantName"], "message-tenant");
+    assert_eq!(
+        override_request["ListManagementOptions"],
+        json!({"ContactListName":"message-list","TopicName":"message-topic"}),
     );
     server.abort();
 }

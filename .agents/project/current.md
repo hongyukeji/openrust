@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 REL-V01 全特性 Rustdoc 暴露的 SES v2 编译问题已修复。实际 AWS SDK 回环确认配置默认值以及单封邮件覆盖租户、列表和主题。 [SES v2 邮件头](audits/06-06/README.md#ses-v2-materialized-email-headers)
+
 2026-12-27 Pulse 在启动注册、请求和服务器心跳采样时共用记录器开关规则。三库实测实际 HTTP、动态停用和仓储，SQLite 另验 Artisan 心跳恢复。 [记录器开关](audits/pulse/README.md#individual-recorder-switch-values)
 
 2026-12-27 LR-03 声明式多态预加载在链式调用中保留目标枚举。三库验证关系合并和子关系，独立编译实测枚举外目标拒绝。 [多态预加载目标类型](audits/02-04/README.md#chained-morph-target-types)
