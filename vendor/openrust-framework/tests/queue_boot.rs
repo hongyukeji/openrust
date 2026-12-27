@@ -163,6 +163,43 @@ async fn invalid_settings_fail_before_serving_requests_and_running_commands() {
 }
 
 #[tokio::test]
+async fn queue_settings_can_be_repaired_during_booted() {
+    use openrust::{foundation::configuration::Routing, routing::Router};
+
+    let create = || {
+        TestApp::create(|builder| {
+            builder
+                .booting(|app| {
+                    app.config()?.set("queue", json!(false))?;
+                    Ok(())
+                })
+                .booted_sync(|app| {
+                    app.config()?.set("queue", json!({"default":"sync"}))?;
+                    Ok(())
+                })
+                .with_route_files(Routing::default().api(|router: &mut Router| {
+                    router.get("/queue-ready", || async {
+                        queue::manager().default_connection().to_owned()
+                    });
+                    Ok(())
+                }))
+        })
+        .unwrap()
+    };
+
+    create()
+        .get("/api/queue-ready")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("sync");
+    create()
+        .artisan(["queue:work", "--once", "--sleep=0"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn implicit_sync_and_independent_callback_namespace_work_without_a_backend() {
     let mut app = TestApp::create(|builder| builder).unwrap();
     app.http_kernel().bootstrap().await.unwrap();

@@ -1115,6 +1115,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 应用创建与启动时以 `StartupError::Seeders` 报告编译期播种器冲突。 [播种器启动错误](audits/00-02/lr-01-macos-skeleton.md#seeders-startup-error)
 - [x] LR-01 已声明调度任务的配置与注入依赖在启动时校验并归入 `StartupError::Schedule`，已实测 Artisan 动态命令解析。 [调度启动校验](audits/00-02/lr-01-macos-skeleton.md#schedule-startup-validation)
 - [x] LR-01 搜索、队列及工作流读取 `booted` 后的最终配置。搜索和工作流通过 HTTP、Artisan 及 Worker 启动回归，覆盖回调修正与无效配置拒绝。 [启动校验回归](audits/00-02/lr-01-macos-skeleton.md#search-workflow-booted-settings)
+- [x] LR-01／LR-04 队列在 `booted` 完成后校验配置。HTTP 及 Artisan Worker 实测回调修正和最终无效配置拒绝。 [最终队列配置](audits/06-04/lr-04-queue-dispatch.md#queue-final-startup-settings)
 - [x] LR-01 应用启动拒绝布尔值、数组和字符串形式的搜索配置段，并返回 `StartupError::Search`。 [搜索配置对象回归](audits/00-02/lr-01-macos-skeleton.md#search-configuration-object)
 - [x] LR-01 非对象缓存配置被归入 `StartupError::Cache`。真实 TCP 探活和 Artisan Worker 实测拒绝最终无效配置，回调修正后仍能启动。 [缓存配置对象回归](audits/00-02/lr-01-macos-skeleton.md#cache-configuration-object)
 - [x] LR-01 / LR-03 服务提供者的重复迁移保留 `StartupError::Migrations`。实际 Artisan 退出 1，诊断包含提供者和重复迁移名。 [迁移错误分类](audits/00-02/lr-01-macos-skeleton.md#provider-migration-classification)

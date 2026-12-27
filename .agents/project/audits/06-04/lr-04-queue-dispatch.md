@@ -1,5 +1,13 @@
 # LR-04 任务派发与超时错误
 
+## 校验最终队列配置 {#queue-final-startup-settings}
+
+2026-12-27 从 `12eaec41e` 接续。固定 Laravel Rust 在注册应用提供者后核对类型化队列配置。OpenRust 的应用仓储支持在 `booted` 更新最终配置，旧版队列 Provider 提前拒绝待修正的配置。基线实际 HTTP 报告 `queue 必须是配置映射`，没有进入 `booted` 回调。见 `target/tmp/artisan-db-sqlsrv/queue-final-config-baseline.log`。 [固定版启动校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L989-L1043)
+
+Provider 启动检查静态任务及回调名称，应用在 `booted` 后通过既有 QueueManager 校验默认连接、驱动和表名。实际 HTTP 读取修正后的 `sync` 连接，另一个应用经 Artisan `queue:work --once --sleep=0` 退出 0。原有反例继续核对 `booting` 及 `booted` 留下无效配置时的 HTTP 和 Artisan 启动错误。
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test queue_boot --test queues --test workflow_config --test search`，分别报告 5、8、6、17 项通过。队列 HTTP 覆盖 SQLite 和应用自定义驱动，外部队列后端沿用各自的环境门槛。框架库和四个定向目标通过严格 Clippy，改动范围格式、三语内容及 Git 差异检查通过。日志见 `target/tmp/artisan-db-sqlsrv/queue-final-config-verified.log`。
+
 ## 2026-12-19 绝对重试期限与失败结算
 
 从 `1394ed757` 接续。固定版 [Worker::retry_or_fail 与 expires_within](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue/worker.rs#L259-L284) 在重试前检查相对期限，保留本次错误。本仓另有 `JobOptions::retry_until` 及生成任务的绝对期限。修复前 HTTP 派发、独立 Artisan Worker 退避恰好触及绝对期限仍返回 `released_after_exception`，下次领取才失败，丢失本次原因（`target/tmp/rel-win-flow-86f9/abs-before.log`）。调整范围为当前尝试的退避、限流等待与主动释放，触及任一期限即结算失败。两种期限同时设置时延续领取时较早者生效的规则。保留公开签名、载荷和手工重试时重算期限的入口。

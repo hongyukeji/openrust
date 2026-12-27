@@ -21,9 +21,7 @@ impl ServiceProvider for QueueServiceProvider {
             use crate::foundation::console::QueuedCommand;
 
             let container = app.container_handle();
-            let config = container.get::<dyn Repository>("config")?;
-            super::validation::validate_settings(config.get("queue").as_ref())
-                .and_then(|_| super::validation::validate_names())
+            super::validation::validate_names()
                 .map_err(crate::foundation::BootstrapError::Queue)?;
             let manager = container.make::<QueueManager>()?;
             manager.register(QueuedCommand::NAME, Arc::new(QueuedCommand))?;
