@@ -811,6 +811,46 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
 }
 
 #[tokio::test]
+async fn a_custom_database_session_driver_does_not_use_the_builtin_table_setting() {
+    use openrust::{
+        session::MemoryStore,
+        testing::{MakesHttpRequests, TestApp},
+    };
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en", "key":"a".repeat(32)})),
+                    ("session".into(), json!({"driver":"database", "table":"unused-table", "cookie":"custom_session"})),
+                ].into())
+            })
+            .with_services(|registrar| {
+                registrar
+                    .sessions()
+                    .extend("database", async |_| Ok(MemoryStore::default()));
+            })
+            .with_route_files(Routing::default().web(|router: &mut openrust::routing::Router| {
+                router.get("/counter", |session: openrust::session::Session| async move {
+                    let count = session.get::<u32>("count").unwrap_or(0) + 1;
+                    session.put("count", count);
+                    count.to_string()
+                });
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let first = MakesHttpRequests::get(app.app(), "/counter").await;
+    first.assert_ok().assert_content("1");
+    MakesHttpRequests::get(app.app(), "/counter")
+        .with_cookies_from(&first)
+        .await
+        .assert_ok()
+        .assert_content("2");
+}
+
+#[tokio::test]
 async fn replayed_cookie_and_collection_observe_the_application_clock() {
     verify_session_clock("cookie").await;
     verify_session_clock("sqlite").await;
@@ -826,6 +866,13 @@ async fn verify_session_clock(key: &str) {
         session::Session,
         testing::{MakesHttpRequests, TestApp},
     };
+    fn clock_table(key: &str) -> &'static str {
+        match key {
+            "sqlite" => "main.clock_sessions",
+            "TEST_SESSION_POSTGRES_URL" => "public.clock_sessions",
+            _ => "clock_sessions",
+        }
+    }
     fn settings(key: &str) -> std::collections::BTreeMap<String, Value> {
         let database = match key {
             "cookie" | "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
@@ -839,7 +886,7 @@ async fn verify_session_clock(key: &str) {
         [
             ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
             ("database".into(), json!({"default":"fixture","connections":{"fixture":database}})),
-            ("session".into(),json!({"driver":driver,"table":"clock_sessions","cookie":"clock","lifetime":1,"lottery":[0,100]})),
+            ("session".into(),json!({"driver":driver,"table":clock_table(key),"cookie":"clock","lifetime":1,"lottery":[0,100]})),
         ].into()
     }
     let mut fixture = TestApp::create(|builder| {
@@ -876,7 +923,7 @@ async fn verify_session_clock(key: &str) {
         .connection(None)
         .unwrap();
     if key != "cookie" {
-        create_session_table(&db, "clock_sessions").await;
+        create_session_table(&db, clock_table(key)).await;
     }
     fixture.freeze_second().await.unwrap();
     let original = MakesHttpRequests::get(fixture.app(), "/seed").await;
@@ -894,7 +941,7 @@ async fn verify_session_clock(key: &str) {
                 .await
                 .assert_successful();
             assert_eq!(
-                db.table("clock_sessions").count().await.unwrap(),
+                db.table(clock_table(key)).count().await.unwrap(),
                 u64::from(expected == "Ada")
             );
         }

@@ -33,6 +33,7 @@ mod database_transactions_manager;
 pub mod eloquent;
 pub mod events;
 mod facade;
+pub(crate) mod identifier;
 mod literal;
 mod migration_service_provider;
 pub mod migrations;

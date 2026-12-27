@@ -12,6 +12,8 @@ A missing server-side record starts a new session with a fresh ID. If a record e
 
 Use `SESSION_DRIVER=database` to persist sessions in the configured database and `sessions` table. Apply the application migration before serving session-backed routes. The `array` driver keeps data in the current application process. Set `SESSION_ENCRYPT=true` to encrypt the stored payload.
 
+For the built-in database driver, `SESSION_TABLE` accepts a table name or `schema.table`. Each part must start with an ASCII letter or underscore and may then contain ASCII letters, digits and underscores. An invalid name causes `StartupError::Session` at startup. Before upgrading, rename any existing table with an invalid name in a migration and update `SESSION_TABLE` to match.
+
 When an authentication guard is configured, the database driver writes the selected guard's user ID to `user_id` when the request ends. Guest requests write `NULL`. A custom session table must use a `user_id` column type that fits the application's user identifiers.
 
 Use `SESSION_DRIVER=file` to keep sessions in `storage/framework/sessions`. Set `session.files` in application configuration to use another directory. The `native` driver is an alias for `file`. Use `SESSION_DRIVER=null` to expose session state for the current request and discard it when the request ends.

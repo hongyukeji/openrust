@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 内置数据库会话在应用启动时校验 `SESSION_TABLE`，Artisan 拒绝无效表名并保留配置缓存状态。三库回归通过，SQLite 和 PostgreSQL 实测限定表名的读写与清理。 [会话表名](audits/00-02/lr-01-macos-skeleton.md#database-session-table-startup)
+
 2026-12-27 广播在 `booted` 结束后校验默认连接和队列设置。HTTP 实测同名连接更换驱动及延后注册，Artisan Worker 实测无效配置退出 1。 [广播启动校验](audits/00-02/lr-01-macos-skeleton.md#broadcast-final-startup-configuration)
 
 2026-12-27 邮件在 `booted` 结束后校验最终配置。原生 Artisan Worker 拒绝无效配置，HTTP 验证启动期间注册的自定义传输可直接投递。 [邮件启动校验](audits/00-02/lr-01-macos-skeleton.md#mail-final-startup-configuration)

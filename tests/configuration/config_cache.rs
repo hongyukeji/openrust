@@ -34,6 +34,7 @@ impl AppRoot {
             .env_remove("APP_NAME")
             .env_remove("APP_CONFIG_CACHE")
             .env_remove("SESSION_DRIVER")
+            .env_remove("SESSION_TABLE")
             .env_remove("BROADCAST_QUEUE_CONNECTION")
             .env_remove("MAIL_MAILER")
             .env_remove("BCRYPT_ROUNDS")
@@ -95,6 +96,46 @@ fn failed_driver_boot_reports_the_section_and_never_publishes_a_cache() {
     fs::remove_file(root.0.join(".env")).unwrap();
     success(root.run(&["config:cache"], None));
     assert!(root.cache().is_file());
+}
+
+#[test]
+fn artisan_checks_session_table_names_before_publishing_configuration() {
+    let root = AppRoot::new();
+    let config = root.0.join(".env");
+    for table in [
+        "session-table",
+        "2sessions",
+        "tenant.",
+        "tenant.db.sessions",
+    ] {
+        fs::write(
+            &config,
+            format!("SESSION_DRIVER=database\nSESSION_TABLE={table}\n"),
+        )
+        .unwrap();
+        let diagnostic = failed(root.run(&["config:cache"], None));
+        assert!(
+            diagnostic.contains("会话配置无效") && diagnostic.contains("session.table"),
+            "{diagnostic}"
+        );
+        assert!(!root.cache().exists(), "{table}");
+    }
+    for (driver, table) in [
+        ("database", "tenant._sessions2"),
+        ("array", "session-table"),
+    ] {
+        fs::write(
+            &config,
+            format!("SESSION_DRIVER={driver}\nSESSION_TABLE={table}\n"),
+        )
+        .unwrap();
+        success(root.run(&["config:cache"], None));
+        let snapshot: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.cache()).unwrap()).unwrap();
+        assert_eq!(snapshot["session"]["driver"], driver);
+        assert_eq!(snapshot["session"]["table"], table);
+        success(root.run(&["config:clear"], None));
+    }
 }
 
 #[test]

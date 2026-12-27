@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use crate::config::queue::{ConnectionConfig, FailedJobs, Queue};
+use crate::{
+    config::queue::{ConnectionConfig, FailedJobs, Queue},
+    database::identifier::is_identifier_path,
+};
 use serde_json::{Map, Value};
 
 use super::{__CallbackRegistration, __Registration};
@@ -25,14 +28,7 @@ pub fn duplicate_names<'a>(
 }
 
 fn table(key: &str, value: Option<&str>) -> Result<(), String> {
-    let valid = value.is_some_and(|name| {
-        name.split('.').count() <= 2
-            && name.split('.').all(|part| {
-                part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-                    && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-            })
-    });
-    if !valid {
+    if !value.is_some_and(is_identifier_path) {
         return Err(format!("配置 `{key}` 必须是有效的表名或 schema.table"));
     }
     Ok(())

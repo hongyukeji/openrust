@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 数据库会话表名启动校验 {#database-session-table-startup}
+
+2026-12-27 从 `2ad3afb7a` 接续。固定 Laravel Rust 的数据库会话在启动校验 `table`，支持一个 ASCII 标识符或两段式 `schema.table`。OpenRust 启动时对内置数据库会话应用同样的规则，队列复用同一规则。直接创建数据库会话处理器的公开参数照旧。同名自定义驱动使用自身的配置解释方式。已使用不符规则的表名时，应用需在升级前通过迁移重命名，并更新 `SESSION_TABLE`。 [固定版会话校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/session/database.rs#L37-L47) · [固定版标识符规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/identifier.rs#L88-L95)
+
+在基线首次执行新增的实际 Artisan 回归时，数据库会话的 `SESSION_TABLE=session-table` 生成了缓存并退出 0。日志为 `target/tmp/artisan-db-sqlsrv/session-table-startup-baseline.log`。
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline -p openrust -p openrust-framework --test config_cache --test session_http --test session_database --test queue_boot`，默认组合报告 36 项通过。实际 `config:cache` 拒绝含连字符、数字开头、空段和三段式命名，退出 1 且不生成缓存。合法限定名和数组驱动配置可正常缓存。同名自定义驱动通过 HTTP 持久化两次请求的计数。SQLite 用 `main.clock_sessions` 完成 HTTP 读取和 Artisan 过期清理。
+
+沿用两库容器夹具，将各自生成的连接地址传入 `TEST_SESSION_MYSQL_URL` 或 `TEST_SESSION_POSTGRES_URL`，执行 `replayed_cookie_and_collection_observe_the_application_clock` 与对应的 `database_session_storage_round_trips_in_*`。MySQL 8.4.13 和 PostgreSQL 18.7 各通过 2 项。PostgreSQL 使用 `public.clock_sessions` 实测带限定符的会话写入、读回与清理。应用和框架库、四个测试目标通过严格 Clippy。改动范围格式、三语内容与 Git 差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/session-table-startup-verified.log`。
+
 ## 广播校验使用最终启动配置 {#broadcast-final-startup-configuration}
 
 2026-12-27 从 `d17355c5c` 接续。固定 Laravel Rust 校验默认广播连接与队列引用，失败归入 `StartupError::Broadcast`。OpenRust 将检查移到 `booted` 完成后，并要求已提供的 `broadcasting` 和 `broadcasting.connections` 为对象。连接仍由现有工厂在首次解析时创建。 [固定版广播校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/events/src/broadcast.rs#L268)

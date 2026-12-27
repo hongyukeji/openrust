@@ -12,6 +12,8 @@
 
 用 `SESSION_DRIVER=database` 將工作階段儲存在設定的資料庫和 `sessions` 資料表中。使用工作階段路由前先執行應用程式遷移。`array` 驅動程式將資料保存在目前的應用程式程序中。用 `SESSION_ENCRYPT=true` 加密儲存內容。
 
+內建資料庫驅動程式的 `SESSION_TABLE` 接受單獨的資料表名稱或 `schema.table`。每一段須以 ASCII 字母或底線開頭，其餘字元可以是 ASCII 字母、數字或底線。名稱無效時啟動會回傳 `StartupError::Session`。既有資料表名稱不符合規則時，請在升級前透過遷移重新命名，並更新 `SESSION_TABLE`。
+
 設定驗證守衛後，資料庫驅動程式會在請求結束時將目前守衛的使用者 ID 寫入 `user_id`。訪客請求寫入 `NULL`。自訂工作階段資料表的 `user_id` 欄位型別應能儲存應用程式使用的使用者識別碼。
 
 用 `SESSION_DRIVER=file` 將工作階段儲存在 `storage/framework/sessions`。可透過應用程式設定的 `session.files` 指定其他目錄。`native` 是 `file` 的別名。用 `SESSION_DRIVER=null` 在目前請求中使用工作階段，請求結束後捨棄工作階段狀態。

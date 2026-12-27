@@ -16,7 +16,7 @@ use crate::{
         session::{Session, SessionHandler},
     },
     cookie::{Cookie, CookieOptions},
-    database::DatabaseManager,
+    database::{DatabaseManager, identifier::is_identifier_path},
     http::Request,
     support::facades,
 };
@@ -292,6 +292,18 @@ impl SessionManager {
         let Some(driver) = self.settings.driver.as_deref() else {
             return Ok(());
         };
+        let custom_driver_registered = || {
+            self.factories
+                .read()
+                .map(|factories| factories.contains_key(&driver.to_ascii_lowercase()))
+                .map_err(|_| "会话驱动注册表不可用")
+        };
+        if driver == "database"
+            && !is_identifier_path(&self.settings.table)
+            && !custom_driver_registered()?
+        {
+            return Err("配置 `session.table` 必须是有效的表名或 schema.table".into());
+        }
         if matches!(
             driver,
             "database"
@@ -305,11 +317,7 @@ impl SessionManager {
                 | "apc"
                 | "memcached"
                 | "dynamodb"
-        ) || self
-            .factories
-            .read()
-            .map_err(|_| "会话驱动注册表不可用")?
-            .contains_key(&driver.to_ascii_lowercase())
+        ) || custom_driver_registered()?
         {
             return Ok(());
         }

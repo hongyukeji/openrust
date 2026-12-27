@@ -12,6 +12,8 @@
 
 用 `SESSION_DRIVER=database` 将会话保存在配置的数据库和 `sessions` 表中。使用会话路由前先运行应用迁移。`array` 驱动将数据保存在当前应用进程中。用 `SESSION_ENCRYPT=true` 加密存储载荷。
 
+内置数据库驱动的 `SESSION_TABLE` 接受单独的表名或 `schema.table`。每一段须以 ASCII 字母或下划线开头，其余字符可以是 ASCII 字母、数字或下划线。名称无效时启动返回 `StartupError::Session`。已有表名不符合规则时，请在升级前通过迁移重命名，并更新 `SESSION_TABLE`。
+
 配置认证守卫后，数据库驱动在请求结束时把当前守卫的用户 ID 写入 `user_id`。访客请求写入 `NULL`。自定义会话表的 `user_id` 列类型应能保存应用使用的用户标识。
 
 用 `SESSION_DRIVER=file` 将会话保存在 `storage/framework/sessions`。可通过应用配置的 `session.files` 指定其他目录。`native` 是 `file` 的别名。用 `SESSION_DRIVER=null` 在当前请求中使用会话，请求结束后丢弃会话状态。
