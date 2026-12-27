@@ -27,3 +27,11 @@ Windows x64、Rust 1.95.0 补验持久投递结算中的重试时间。测试覆
 Windows x64、Rust 1.95.0 的真实 HTTP／Artisan 投递验收补齐非法 Retry-After。接收端首轮返回 503 和无法解析的合并值 15, 30，持久化的下次可投递时间与该次结束时间相同，符合夹具零秒退避。第二次实际发送成功，数据库记录两次尝试。SQLite、独立 PostgreSQL 18.7 和 MySQL 8.4.13 的完整发送夹具均通过。日志位于 target/tmp/moderation-win-02f9871d9/webhook-retry-http-*.log。
 
 Windows x64、Rust 1.95.0 补验实际投递的重试截止边界。隔离接收端返回 503 且建议等待 86400 秒，投递截止时间设置为约两分钟后。发送命令在首次尝试后结算失败，数据库只保留一次 503 结果，再次调用命令返回不可领取，接收端记录也只有一次请求。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的发送夹具均通过。日志位于 target/tmp/moderation-win-02f9871d9/webhook-deadline-http-*.log。
+
+## 重复 Retry-After 响应头 {#duplicate-retry-after}
+
+2026-12-27 从 `09dce6cd0` 接续。固定 Spatie 读取 Laravel HTTP 响应合并后的字段值，再按秒数或 HTTP 日期解析。`Retry-After` 的语法只容许单个值。真实 SQLite 投递的基线收到两行 `Retry-After: 15` 和 `Retry-After: 30`，保存了第一行的 15 秒。发送端现在仅解析单个字段行。重复行使用已配置的退避。单行 HTTP 日期保留其合法逗号，单行非法合并值仍回退。 [固定 Spatie 重试策略](https://github.com/spatie/laravel-webhook-server/blob/6da6be3a721190bcdedcdef32d31d5980b77eb0e/src/CallWebhookJob.php#L204-L260) · [固定 Laravel 响应取值](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Client/Response.php#L162-L171) · [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3)
+
+Windows x64、Rust 1.99.0 经构建守卫设置 `TEST_WEBHOOK_SEND=core`，运行 `cargo +1.99.0 test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test webhook_protocol send:: -- --skip send::admin:: --test-threads=1 --nocapture`。SQLite、隔离的 MySQL 8.4.13 和 PostgreSQL 18.7 各通过一项。应用接收真实回环 503，Artisan 发送后以数据库时刻核对零秒退避，第二次发送成功并保留两次尝试。同步复验单行秒数、日期、非法合并值、状态筛选、截止和 Worker 领取。日志为 `target/tmp/artisan-db-sqlsrv/webhook-duplicate-retry-after-baseline.log` 与 `target/tmp/artisan-db-sqlsrv/webhook-duplicate-retry-after-rebuilt.log`。
+
+`cargo +1.99.0 test --locked --offline -p openrust-webhook-server --lib` 四项通过。发送包的库与测试、`webhook_protocol` 测试目标通过严格 Clippy。修改文件格式、三语正文和差异检查通过。

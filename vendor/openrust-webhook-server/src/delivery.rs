@@ -572,7 +572,11 @@ fn retry_after(headers: &HeaderMap, retryable: bool, respect_header: bool) -> Op
         return None;
     }
     let suggested = if respect_header {
-        headers.get(RETRY_AFTER).and_then(RetryAfter::from_header)
+        let mut values = headers.get_all(RETRY_AFTER).iter();
+        match (values.next(), values.next()) {
+            (Some(value), None) => RetryAfter::from_header(value),
+            _ => None,
+        }
     } else {
         None
     };

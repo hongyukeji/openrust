@@ -19,6 +19,11 @@ fn retry_after_only_affects_enabled_retryable_responses() {
         retry_after(&headers, true, true),
         Some(RetryAfter::Seconds(30))
     );
+    headers.append(RETRY_AFTER, HeaderValue::from_static("60"));
+    assert_eq!(
+        retry_after(&headers, true, true),
+        Some(RetryAfter::Seconds(0))
+    );
     assert_eq!(
         retry_after(&headers, true, false),
         Some(RetryAfter::Seconds(0))

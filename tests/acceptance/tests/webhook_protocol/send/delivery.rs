@@ -90,12 +90,14 @@ impl Site {
         self.expect_send(&date, "pending");
         assert_eq!(self.available(&date), at);
         self.captured("retry-date", 1, &[]);
-        let invalid = self.normal("retry-malformed");
-        self.expect_send(&invalid, "pending");
-        assert_eq!(delay(&invalid), 0);
-        self.expect_send(&invalid, "succeeded");
-        assert_eq!(self.attempts(&invalid), RETRIED);
-        self.captured("retry-malformed", 2, &[]);
+        for key in ["retry-malformed", "retry-duplicate"] {
+            let invalid = self.normal(key);
+            self.expect_send(&invalid, "pending");
+            assert_eq!(delay(&invalid), 0, "{key}");
+            self.expect_send(&invalid, "succeeded");
+            assert_eq!(self.attempts(&invalid), RETRIED);
+            self.captured(key, 2, &[]);
+        }
         let late = self.normal("retry-after-deadline");
         self.update(&late, &format!("deadline={}", now() + 120));
         self.expect_send(&late, "failed");

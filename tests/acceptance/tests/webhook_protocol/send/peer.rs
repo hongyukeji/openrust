@@ -93,6 +93,7 @@ impl Receiver {
             "retry"
                 | "retry-date"
                 | "retry-malformed"
+                | "retry-duplicate"
                 | "retry-after-deadline"
                 | "custom-continue"
                 | "endpoint-replay-source"
@@ -123,6 +124,9 @@ impl Receiver {
             };
             if let Some(delay) = delay {
                 fields = format!("Retry-After: {delay}\r\n")
+            }
+            if key == "retry-duplicate" {
+                fields.push_str("Retry-After: 15\r\nRetry-After: 30\r\n");
             }
         }
         if key == "redirect" {

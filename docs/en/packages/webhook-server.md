@@ -297,6 +297,8 @@ Recovery reserves a 60-second wake-up window before pushing to the queue. A late
 
 A queued Worker releases the same job back to its configured queue with the delay calculated from the delivery policy and `Retry-After`. Recovery can dispatch a replacement after the due time and a 60-second window if the queued job was lost. Synchronous sends record the next attempt for the recovery command.
 
+When enabled for a retryable response, the server can honor a single `Retry-After` value containing delay seconds or an HTTP date. Repeated fields and malformed values use the configured backoff.
+
 In a cluster, all Workers must use the same primary delivery database. Delivery lease deadlines use that database’s clock. Keep node clocks synchronized for TLS certificate validation.
 
 ```sh

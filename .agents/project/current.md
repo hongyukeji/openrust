@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Webhook 发送端收到重复 `Retry-After` 时采用配置退避。回环 HTTP、Artisan 和三库持久投递回归通过，复验单个等待秒数、HTTP 日期和重试截止。 [重复响应头](audits/webhooks/first-delivery.md#duplicate-retry-after)
+
 2026-12-27 类型化校验在可恢复的部分解码中保留未受影响字段的 Serde 默认值，供比较条件读取。真实 HTTP 覆盖 JSON、稀疏表单和查询，并复验正文 `required_if` 的提交存在性及占位值隔离。 [部分解码的条件默认值](audits/00-02/lr-02-validation.md#recovered-conditional-defaults)
 
 2026-12-27 类型化校验在标准 `Vec` 部分解码时按提交位置检查成功成员。真实 HTTP 核对 JSON、稀疏表单和自定义重排集合。 [有序列表部分解码](audits/00-02/lr-02-validation.md#ordered-list-partial-decoding)
