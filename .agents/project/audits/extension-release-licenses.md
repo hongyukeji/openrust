@@ -1,5 +1,16 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## 5af36abe7 Windows x64 轻量预设 ZIP {#rel-v01-5af36abe7-windows-default-zip}
+
+从冻结提交 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 的隔离源码，经 `rel-v01-8e97c` 在原生 Windows x64 MSVC 与 Rust 1.99.0 下运行 `cargo build --locked --offline --release --features standalone --bin main`，723.23 秒退出 0。只启用 `standalone`。独立程序与打包后的 ZIP 分别通过 `scripts/release_app_smoke.py`。打包逐项核对 16 个条目的内容、CRC、许可、Cargo 清单、锁文件与四份应用迁移源文件。
+
+- `main.exe` SHA-256 为 `b6aa4d9e3ed2500c3bded749dcc6cf8798332dc405d1e2abf64ba4a0479f1c53`。
+- `openrust-windows-x64-default-5af36abe7.zip` SHA-256 为 `e8325684916b39e3df1ec6b9bf30367994025d2bf27b93e2e6c417c80e8051d8`。
+
+SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 均从同一 ZIP 在空工作目录和仅含 System32 的应用 PATH 下验收。三库通过迁移和空重跑、独立 Worker 退出及重启、配置和路由缓存、HTTP 200／JSON 404 与 Ctrl+C 关停。MySQL 和 PostgreSQL 分别查询实际迁移账本，重跑前后保留相同的三条记录与批次。SQLite 另验含空格的部署目录、维护模式恢复、无效配置和命令拒绝、损坏缓存恢复以及文件缓存配数据库队列。真实 ConPTY 验证安装向导隐藏输入、连接失败后可取消及原配置保留。
+
+制品和原始结果位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/`，对应 `windows-release.log`、`windows-databases.log` 和 `default-terminal/`。MySQL 与 PostgreSQL 使用专属临时 Docker 夹具。完整预设、Windows 登录会话托管与 Docker Desktop 后端沿用各自历史快照，独立无工具链主机、SCM 和 ARM64 仍按目标平台验收。
+
 ## c0f3ffe41 Windows x64 轻量预设 ZIP {#rel-v01-c0f3ffe41-windows-default-zip}
 
 从 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc` 的隔离源码，经守卫 `rel-v01-8e97c` 运行 `cargo build --locked --offline --release --features standalone --bin main`。原生 Windows x64 MSVC、Rust 1.99.0，构建 714.00 秒退出 0，单独运行独立部署冒烟亦通过。只启用 `standalone`。ZIP 共 16 个条目，SHA-256 为 `fb3c8d3127bf4a2d956743d3dd080c02e3ae230a143e35bede2f3e76726aa907`，程序 SHA-256 为 `99f45d29afd3afec96597fa48e53ed6088f60d5aa9159b89783fffeac6617e11`。打包检查逐条核对 CRC、内容摘要、三份许可、Cargo 清单、锁文件与四份应用迁移源码摘要。
