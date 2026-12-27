@@ -6,7 +6,9 @@
 
 Linux x86_64 Rust 1.99.0 的独立测试宿主发现 Artisan 目标七项。以候选真实应用二进制定向运行脚本参数、工作目录和退出码，以及邮件与通知生成器的真实 PTY，共两项通过。证据保存在 `target/tmp/tooling-encoding/`。
 
-Windows x64、Rust 1.99.0 的独立 Cargo 套件发现 Blade 算术和原生块两项。算术的首轮冷编译和并行 Clippy 等待触发启动器超时。串行诊断定位实际失败，运行中的 HTTP 进程占用 `debug/main.exe`，Artisan 启动器替换制品时收到 Windows 错误 5。算术夹具改为运行测试目录中的二进制副本。`cargo test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test blade -- arithmetic --exact --nocapture` 通过，生成的独立消费者实际验证算术、HTML 与 JSON 错误、缓存、Artisan 启动脚本、关停和端口释放。独立 Blade 目标严格 Clippy 及所涉 Rust 入口的格式检查通过。原生块执行随集中验收。 [运行入口](../../../tests/README.md#blade-的真实应用与原生块)
+Windows x64、Rust 1.99.0 的独立 Cargo 套件发现 Blade 算术和原生块两项。算术的首轮冷编译和并行 Clippy 等待触发启动器超时。串行诊断定位实际失败，运行中的 HTTP 进程占用 `debug/main.exe`，Artisan 启动器替换制品时收到 Windows 错误 5。算术夹具改为运行测试目录中的二进制副本。`cargo test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test blade -- arithmetic --exact --nocapture` 通过，生成的独立消费者实际验证算术、HTML 与 JSON 错误、缓存、Artisan 启动脚本、关停和端口释放。 [运行入口](../../../tests/README.md#blade-的真实应用与原生块)
+
+候选 `16b3311bd` 的原生块夹具初次运行把 rustup 的工具链参数传给了实际的 Cargo 二进制。改用独立验收包的 Cargo 入口后，锁定依赖和编译通过，随后 `view:cache` 暴露了 MSVC 主线程 1 MiB 栈溢出。独立消费者使用与应用骨架一致的 16 MiB 链接选项后，`--test blade -- native_consumer --exact --nocapture` 和该目标的严格 Clippy 均通过。覆盖真实 HTTP 原生块渲染、缓存、启动副作用检查和失败模板。原始日志见候选目录的 `windows-standalone-and-tutorials.log`。
 
 2026-12-20，macOS arm64。按[固定框架与骨架](../plans/laravel-rebuild-baseline.md)的 Rust 测试组织方式，普通行为回归由 Cargo 发现。涉及重编应用和生成消费者的专项用独立测试清单，避免每次普通测试都重编多个特性组合。复跑见[测试入口](../../../tests/README.md)和[工程脚本](../../../scripts/README.md)。
 

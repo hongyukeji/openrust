@@ -107,8 +107,8 @@ impl Deployment {
     }
 
     fn cargo(&self) -> Command {
-        let mut command = Command::new("cargo");
-        command.arg("+1.99.0").current_dir(&self.consumer);
+        let mut command = acceptance::cargo();
+        command.current_dir(&self.consumer);
         command
     }
     fn build(&self, name: &str, expected: bool) -> String {
