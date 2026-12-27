@@ -1,5 +1,13 @@
 # Telescope 诊断扩展
 
+## Schema 会话关闭的查询来源 {#schema-session-close-callers}
+
+2026-12-27 从 `1510a9bea` 接续。固定 Telescope 的 `QueryWatcher` 从 `QueryExecuted` 读取 SQL 和应用调用位置，固定 Laravel Rust 的普通查询在公开入口保存调用位置。SQLite 的真实 HTTP 回归中，原版 `SchemaSession::close` 删除了会话临时表，查询条目缺少 `close()` 的应用行号。临时表创建及其他 Schema SQL 的条目均出现。基线见 `target/tmp/artisan-db-sqlsrv/schema-session-close-callers-baseline.log`。 [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L18-L47) · [固定 Laravel Rust 查询入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/connection.rs#L280-L289)
+
+显式关闭 Schema 会话时，记录成功执行的临时表清理与外键状态恢复语句。物理连接在查询通知前归还，使监听器可以继续使用同一个连接池。查询事件使用 `close()` 的请求作用域，逐条保存清理发生的位置和实际用时。
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-telescope --test watchers`，默认 SQLite 环境报告 34 项通过。SQLite 和 MySQL 8.4.13 的实际 HTTP 核对临时表创建及关闭行号，框架的 `*_temporary_tables_stay_on_the_leased_session_and_are_cleaned` 各通过一项，验证同名持久表、会话隔离和清理后连接归还。PostgreSQL 18.7 的同一 HTTP 消费者复验其适用的 Schema 查询与约束时机。框架和 Telescope 库、`watchers` 及 `database_schema` 通过严格 Clippy。改动范围格式、三语内容和 Git 差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/schema-session-close-callers-final.log`。
+
 ## 集合批次下一层查询的调用位置 {#nested-related-batch-callers}
 
 2026-12-27 从 `130b636e5` 接续。固定 Laravel Rust 的关系批量加载在公开入口保存调用位置，固定 Telescope 的 QueryWatcher 据此标出 SQL 来源。OpenRust 的 `RelatedBatch::related_models` 和 `RelatedBatch::morph_models` 继续加载下一层时，基线的 Telescope 实际存储中应用文件为空。两个入口现在在构造 Future 时保存调用位置，并复用既有查询作用域。 [固定批量关联加载](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/relation.rs#L1106-L1125) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L28-L47)

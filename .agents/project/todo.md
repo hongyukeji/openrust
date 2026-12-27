@@ -1828,6 +1828,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 
 ## 2026-11-26 观测扩展对齐暂停交接
 
+- [x] Telescope 记录显式关闭 Schema 会话时的清理 SQL 和应用调用行。SQLite 与 MySQL 通过真实 HTTP 和连接归还回归，PostgreSQL 复验现有 Schema 查询。 [Schema 会话清理](audits/telescope/README.md#schema-session-close-callers)
 - [x] Horizon 原生面板显示分组负载。真实 Redis、Artisan 和 Chromium 验证数字队列排序、最大等待并列、授权和刷新恢复。 [开发记录](audits/horizon/README.md#workload-dashboard)
 - [x] Telescope 记录查询构建器直接写入的应用调用行。三库验证生成主键、子查询插入、冲突更新与批量增减，并按驱动核对返回列和 `UPDATE FROM`。 [开发记录](audits/telescope/README.md#direct-query-write-callers)
 - [x] Telescope 记录存在性检查与更新或插入的应用调用行。SQLite、MySQL、PostgreSQL 验证条件分支、回调查询及最终写入。 [开发记录](audits/telescope/README.md#compound-query-callers)

@@ -339,7 +339,7 @@ PostgreSQL、MySQL 和 MariaDB 会保存这些注释；当前 SQLite、SQL Serve
 
 ### 临时表 {#temporary-tables}
 
-使用 `Blueprint::temporary()` 前先借用 Schema 会话。用会话的 Schema Builder 建表，再通过同一会话执行 SQL。`close().await?` 会先清理受管理的临时表，再归还连接。会话被丢弃时，清理操作持有原物理连接，直到可以安全归还。
+使用 `Blueprint::temporary()` 前先借用 Schema 会话。用会话的 Schema Builder 建表，再通过同一会话执行 SQL。`close().await?` 会清理受管理的临时表并归还连接，通过数据库查询事件报告清理语句和应用调用的文件及行号。会话被丢弃时，清理操作持有原物理连接，直到可以安全归还。
 
 ```rust
 use openrust::database::{DatabaseResult, Value, schema::Schema};

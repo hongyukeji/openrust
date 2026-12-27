@@ -339,7 +339,7 @@ PostgreSQL、MySQL 與 MariaDB 會儲存這些註解；目前 SQLite、SQL Serve
 
 ### 暫存資料表 {#temporary-tables}
 
-使用 `Blueprint::temporary()` 前先借用 Schema 工作階段。用該工作階段的 Schema Builder 建立資料表，再透過同一工作階段執行 SQL。`close().await?` 會先清理受管理的暫存資料表，再歸還連線。工作階段被捨棄時，清理操作會持有原實體連線，直到可以安全歸還。
+使用 `Blueprint::temporary()` 前先借用 Schema 工作階段。用該工作階段的 Schema Builder 建立資料表，再透過同一工作階段執行 SQL。`close().await?` 會清理受管理的暫存資料表並歸還連線，透過資料庫查詢事件回報清理語句及應用程式呼叫的檔案和行號。工作階段被捨棄時，清理操作會持有原實體連線，直到可以安全歸還。
 
 ```rust
 use openrust::database::{DatabaseResult, Value, schema::Schema};

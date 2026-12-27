@@ -339,7 +339,7 @@ The starter includes three migrations: `0001_01_01_000000_create_users_table`, `
 
 ### Temporary Tables {#temporary-tables}
 
-Acquire a schema session before using `Blueprint::temporary()`. Create the table through the session’s Schema Builder and run SQL through the same session. `close().await?` drops the managed temporary tables before returning the connection to the pool. If the session is dropped, cleanup retains the physical connection until it can be safely released.
+Acquire a schema session before using `Blueprint::temporary()`. Create the table through the session’s Schema Builder and run SQL through the same session. `close().await?` drops the managed temporary tables and returns the connection to the pool. It reports the cleanup statements through database query events with the caller’s file and line. If the session is dropped, cleanup retains the physical connection until it can be safely released.
 
 ```rust
 use openrust::database::{DatabaseResult, Value, schema::Schema};

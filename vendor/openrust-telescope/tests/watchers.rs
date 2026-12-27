@@ -2279,6 +2279,20 @@ fn schema_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             calls.extend([outer, inner]);
             foreign_toggle = Some(outer);
         }
+
+        if matches!(connection.get_driver_name(), "sqlite" | "mysql") {
+            let mut session = schema.session().await.unwrap();
+            let mut temporary = session.get_schema_builder();
+            let create = line!() + 1;
+            let created = temporary.create("query_schema_probe_temporary", |blueprint| {
+                blueprint.temporary();
+                blueprint.id();
+            });
+            created.await.unwrap();
+            let close = line!() + 1;
+            session.close().await.unwrap();
+            calls.extend([create, close]);
+        }
         let drop = line!() + 1;
         Schema::drop_if_exists(table).await.unwrap();
         let removed = line!() + 1;

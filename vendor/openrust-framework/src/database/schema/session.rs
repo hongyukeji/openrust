@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::{
     database::{
@@ -101,7 +101,8 @@ impl SchemaSession {
         };
         self.temporary_tables.push((table, cleanup));
         let result = async {
-            self.after_query(&sql, (&[]).into(), started, false).await?;
+            self.after_query(&sql, (&[]).into(), started.elapsed(), false)
+                .await?;
             for sql in statements {
                 self.statement(&sql, &[]).await?;
             }
@@ -124,7 +125,8 @@ impl SchemaSession {
         let started = self.execute_statement(sql, (&[]).into()).await?;
         self.temporary_tables.remove(index);
         self.release_clean_lease();
-        self.after_query(sql, (&[]).into(), started, false).await
+        self.after_query(sql, (&[]).into(), started.elapsed(), false)
+            .await
     }
 
     pub(super) async fn rename_temporary(
@@ -137,7 +139,8 @@ impl SchemaSession {
         self.before_query(sql, (&[]).into()).await?;
         let started = self.execute_statement(sql, (&[]).into()).await?;
         self.temporary_tables[index] = (target, cleanup);
-        self.after_query(sql, (&[]).into(), started, false).await
+        self.after_query(sql, (&[]).into(), started.elapsed(), false)
+            .await
     }
 
     fn release_clean_lease(&mut self) {
@@ -210,7 +213,8 @@ impl SchemaSession {
         self.before_query(sql, bindings).await?;
         let started = Instant::now();
         apply_foreign_keys(self.physical()?, sqlite, enabled).await?;
-        self.after_query(sql, bindings, started, false).await?;
+        self.after_query(sql, bindings, started.elapsed(), false)
+            .await?;
         Ok(true)
     }
 
@@ -221,25 +225,29 @@ impl SchemaSession {
             return Ok(());
         }
         let sqlite = self.connection.is_sqlite();
-        let restore = self.restore_foreign_keys.map(|enabled| foreign_key_sql(sqlite, enabled));
-        let started = Instant::now();
         let physical = self
             .physical
             .as_mut()
             .ok_or(DatabaseError::TransactionClosed)?;
+        let mut completed = Vec::new();
         cleanup(
             physical,
             sqlite,
             &self.temporary_tables,
             self.restore_foreign_keys,
+            |sql, elapsed| completed.push((sql.to_owned(), elapsed)),
         )
         .await?;
         self.temporary_tables.clear();
         self.restore_foreign_keys = None;
-        if let Some(sql) = restore {
-            self.after_query(sql, (&[]).into(), started, false).await?;
+        // 先归还连接，允许查询监听器使用同一个连接池。
+        drop(self.physical.take());
+        let mut result = Ok(());
+        for (sql, elapsed) in completed {
+            let observed = self.after_query(&sql, (&[]).into(), elapsed, false).await;
+            result = result.and(observed);
         }
-        Ok(())
+        result
     }
 
     pub async fn select<'a>(
@@ -251,7 +259,7 @@ impl SchemaSession {
         self.before_query_with_access(sql, bindings, true).await?;
         let start = Instant::now();
         let rows = self.physical()?.select(sql, bindings).await?;
-        self.after_query(sql, bindings, start, true).await?;
+        self.after_query(sql, bindings, start.elapsed(), true).await?;
         Ok(rows)
     }
 
@@ -263,7 +271,7 @@ impl SchemaSession {
         let bindings = bindings.into();
         self.before_query(sql, bindings).await?;
         let start = self.execute_statement(sql, bindings).await?;
-        self.after_query(sql, bindings, start, false).await?;
+        self.after_query(sql, bindings, start.elapsed(), false).await?;
         Ok(true)
     }
     }
@@ -285,7 +293,8 @@ impl SchemaSession {
         let start = Instant::now();
         self.physical()?.unprepared(sql).await?;
         self.connection.set_record_modification_state(true);
-        self.after_query(sql, bindings, start, false).await
+        self.after_query(sql, bindings, start.elapsed(), false)
+            .await
     }
 
     pub(super) fn in_transaction(&mut self) -> DatabaseResult<bool> {
@@ -343,10 +352,9 @@ impl SchemaSession {
         &self,
         sql: &str,
         bindings: Bindings<'_>,
-        start: Instant,
+        elapsed: Duration,
         read: bool,
     ) -> DatabaseResult<()> {
-        let elapsed = start.elapsed();
         let execution = QueryExecution::at_entry(read, false);
         let bindings = bindings.with_execution(&execution);
         bindings.record_execution(elapsed);
@@ -374,7 +382,7 @@ impl Drop for SchemaSession {
             let tables = std::mem::take(&mut self.temporary_tables);
             let original = self.restore_foreign_keys.take();
             runtime.spawn(async move {
-                let _ = cleanup(&mut physical, sqlite, &tables, original).await;
+                let _ = cleanup(&mut physical, sqlite, &tables, original, |_, _| {}).await;
             });
         }
     }
@@ -394,6 +402,7 @@ async fn cleanup(
     sqlite: bool,
     tables: &[(Table, String)],
     foreign_keys: Option<bool>,
+    mut record: impl FnMut(&str, Duration),
 ) -> DatabaseResult<()> {
     if sqlite && physical.in_transaction() {
         physical
@@ -401,10 +410,14 @@ async fn cleanup(
             .await?;
     }
     for (_, statement) in tables.iter().rev() {
+        let started = Instant::now();
         physical.unprepared(statement).await?;
+        record(statement, started.elapsed());
     }
     if let Some(enabled) = foreign_keys {
+        let started = Instant::now();
         apply_foreign_keys(physical, sqlite, enabled).await?;
+        record(foreign_key_sql(sqlite, enabled), started.elapsed());
     }
     physical.retire_on_drop(false);
     Ok(())
