@@ -1,5 +1,17 @@
 # Docker 开发与部署
 
+## 16b3311bd Linux x86_64 轻量与完整候选 {#rel-v01-16b3311bd-linux}
+
+冻结源码为 `16b3311bd211037020c4fd1ffbbf6c87b1531d33`。轻量构建目录的 8,128 个文件与 Git 归档相同。完整构建的 8,117 个源码文件与归档匹配，另核对 69 个已实际安装的生成文件和 44 个默认 feature。两套均沿用冻结的 `Cargo.lock`，使用 Docker Desktop Linux 29.10.1、Rust 1.99.0、Bookworm 构建和运行基础镜像。 [安装来源](../00-03/init-full.md#rel-v01-8e97c-windows-install) · [候选锁文件](../rel-v01-msrv.md#rel-v01-16b3311bd-workspace)
+
+Buildx 首次导出从归档所在的上层工作树读取了 Git 版本。复验先核对归档文件并显式写入候选版本，再用 `BUILDX_GIT_INFO=0` 和 `BUILDX_GIT_LABELS=0` 重新导出。构建证明保留显式候选版本，运行层和运行配置逐项与初次制品相同。实际编译和验收经 `rel-v01-linux` 守卫串行执行。 [Buildx 的 Git 来源配置](https://docs.docker.com/build/building/variables/#buildx_git_info)
+
+轻量镜像的最终 OCI 索引为 `sha256:3d87fa80e9141e320b0ad43134a7ef1cbfaa6bc2754a01c1c57c2b60f2c6230c`，`/app/main` 的 SHA-256 为 `289d6cc5cf032b7a0db1150dbb802447f655728999563f07c0bb794d927c7b9a`。SQLite 独立容器和 PostgreSQL 18.7、MySQL 8.4.13 的 Compose 部署复验了迁移重跑、配置和路由缓存、真实 HTTP、独立和常驻 Worker、SIGTERM 及重启。PostgreSQL 对仍在处理的队列作业发出 SIGTERM，释放数据库锁后由原 Worker 完成作业。三份许可文件与冻结源码和构建工具链逐字节相同。
+
+完整镜像的最终 OCI 索引为 `sha256:c82481467fe9634058bfe4b131c2cc8fd45248bfd9fef823e6b01d39c02de6e4`，`/app/main` 的 SHA-256 为 `219ba1a896c966ae9a3939c523208e314023c07ee0604eddf383757bf7bbdf4a`。初次部署的夹具沿用了较早的 91 条迁移预期，复验使用上一轮已验证的 94 条迁移和三个具名 Webhook 迁移断言。实际通过 MySQL 8.4.13 迁移与重跑、Artisan 包发现和密钥生成、Redis 8.12.0 独立和常驻 Worker、实际 HTTP 和注册页、SIGTERM 排空、代理 502 至 200 的恢复，以及保留数据的容器重建。十一份许可与声明逐字节相同。
+
+两套均核对 `linux/amd64`、UID 10001、SIGTERM、无 Rust 工具链以及 106 个 Debian 二进制包与 75 个对应源码版本。记录位于 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/` 的 `linux-context-verification.log`、`linux-{default,full}-reexport.log`、`linux-{default,full}-runtime-comparison.log` 和最终 OCI 元数据。原生 Linux 主机与正式部署配置继续在发布矩阵验收。
+
 <a id="rel-v01-5af36abe7-linux-full"></a>
 
 ## 5af36abe7 Linux x86_64 完整镜像与 Compose

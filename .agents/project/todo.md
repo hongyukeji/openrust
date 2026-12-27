@@ -17,10 +17,10 @@
 | P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过。冻结候选的默认 Blade 与完整预设 Inertia 各通过 50 份清单及实际前端产物复验，其他目标组合按扩展账本跟踪 | [扩展接续](#p0-lr-01-骨架和可选能力) · [生成项目交付依赖](audits/dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | 候选 `8e97ccf10` 的 Windows x64 完整首装、故障恢复及原位重装通过。macOS 和 WSL2 保留历史结果，最终平台与适用升级路径继续验收 | [候选完整安装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | `16b3311bd` 已通过 Windows x64 全仓格式、严格 Clippy、默认应用以及 SQLite、MySQL 与 PostgreSQL 消费者。Tinker 标准 Release 沿用 `5af36abe7` 的证据，目标生产组合按矩阵执行 | [当前候选](audits/rel-v01-msrv.md#rel-v01-16b3311bd-workspace) · [应用回归](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers) · [验收标准](conventions.md#验收清单) |
-| P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | `5af36abe7` 两套镜像通过 Docker Desktop amd64。轻量覆盖 SQLite、MySQL、PostgreSQL，完整覆盖 94 条 MySQL 迁移、Redis Worker、HTTP、关停和重建恢复。原生主机、生产配置与部署权限待验 | [轻量镜像与 Compose](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整镜像与 Compose](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full) |
+| P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | `16b3311bd` 两套镜像通过 Docker Desktop amd64。轻量覆盖 SQLite、MySQL、PostgreSQL，完整覆盖 94 条 MySQL 迁移、Redis Worker、HTTP、关停和重建恢复。原生主机、生产配置与部署权限待验 | [两套候选镜像与 Compose](audits/08-04/docker.md#rel-v01-16b3311bd-linux) |
 | P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | `5af36abe7` x64 轻量 ZIP 通过三库和 ConPTY，完整 ZIP 通过 94 条迁移、MySQL 与 Redis。两套 ZIP 均复验登录会话的自动拉起、关停与实际 Worker 接续。Docker Desktop WSL2 的自动恢复通过，系统级 SCM、ARM64、独立无工具链主机和其他目标后端待验 | [轻量托管及 WSL2](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting) · [完整托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-full-hosting) · [外部条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external) |
 | P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | `16b3311bd` 的 39 库全特性 Rustdoc、三语站点双前缀、两份归档及本机下载通过。正式 `0.x` 来源、最终地址与剩余逐章契约继续验收 | [候选快照与三语实测](audits/laravel-rust-navigation.md#rel-v01-16b3311bd-docs) · [文档指南](guides/documentation.md) |
-| P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | `16b3311bd` 的两份文档制品及匹配许可通过收件验收。`5af36abe7` 的各平台制品、八份不同 MPL 源码与 241 个 Debian 源码文件沿用已有证据。三项上游归属、正式渠道、目标实机及批准待确认 | [文档收件](audits/rel-v01-distribution.md#rel-v01-16b3311bd-doc-downloads) · [全平台收件](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval) |
+| P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | `16b3311bd` 的两套 Linux OCI 和两份文档制品通过收件验收，八份不同 MPL 对应源码和 241 个 Debian 源码文件已复核。Windows 制品沿用 `5af36abe7` 证据，三项上游归属、正式渠道、目标实机及批准待确认 | [当前收件验收](audits/rel-v01-distribution.md#rel-v01-16b3311bd-linux-doc-downloads) · [Windows 收件证据](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval) |
 
 P0-08 的原生 Windows 格式入口已经复验。守卫按 Cargo 的完整目标清单分批格式检查，集中验收时沿用同一 `--final-checks` 命令。[Windows 格式阶段](audits/build-artifacts.md#windows-workspace-format)
 
@@ -1664,7 +1664,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-05：实测签名时效边界、成员多连接断开、跨应用隔离和 Redis 两节点清理，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：实测 Reverb 二进制与文本混合限流、握手重发、控制帧心跳及 4201 断开清理，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：验收 Reverb 来源匹配、重复订阅与退订、Redis 在线频道、限流窗口和终止选项，见 [06-04](audits/06-04/README.md)。
-- [ ] LR-05：验收 Reverb 直接 TLS 两种启动模式、独立与合并 PEM、错误密钥、慢握手、HTTPS 发布与 WSS 订阅、配置发布和默认关闭组合，见 [06-04](audits/06-04/README.md)。
+- [x] LR-05：候选 Linux x86_64 镜像的 Reverb 直接 TLS 通过两种启动模式、独立与合并 PEM、错误密钥、慢握手、HTTPS 发布、WSS 订阅、SIGTERM、配置发布和默认关闭组合。正式环境随部署矩阵验收。 [直接 TLS](audits/06-04/README.md#reverb-direct-tls-linux)
 - [x] LR-05：Windows x64 的 Rust 和 Nginx 两套 TLS 代理通过真实浏览器的 Reverb／Pusher 频道、签到、Artisan 投递、重连及客户端证书拒绝路径。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 
 - [ ] Scout。保留三库及本地协议证据，补授权 Turbopuffer 与 Algolia 实测。 [阶段证据](audits/todo-2026-12-16.md#记录-1164)
@@ -1824,13 +1824,13 @@ REL-V01 对应 P0-08 至 P0-12。按同一候选提交复验。开发与 WSL2 �
 
 macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release 制品及容器部署。Windows x64 和 ARM64 在对应原生环境验证独立制品、终端与服务生命周期。各平台记录运行时资源和依赖。生产 TLS、真实供应商及签名公证按专项账本补充环境、授权及范围。容量与跨主机性能、非首发供应商和暂缓的自动多平台打包工作流继续按现有计划跟踪。
 
-[REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。冻结候选 `5af36abe7` 的 Linux x86_64 两套 Docker 预设已通过本机部署验收。原生 Linux 主机及其 Docker 权限为生产部署验收的恢复条件。 [轻量预设](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整预设](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full)
+[REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。冻结候选 `16b3311bd` 的 Linux x86_64 两套 Docker 预设已通过本机部署验收。原生 Linux 主机及其 Docker 权限为生产部署验收的恢复条件。 [轻量和完整预设](audits/08-04/docker.md#rel-v01-16b3311bd-linux)
 
 - [x] **本机完整安装子项**。固定 `8e97ccf10`，Windows x64 的完整首装和原位重装通过，以安装后 44 个默认 feature 及根锁文件构建后续制品。[安装证据](audits/00-03/init-full.md#rel-v01-8e97c-windows-install)
 - [x] **本机完整预设制品子项**。`5af36abe7` 的 Windows x64 独立 ZIP 通过实际解包、MySQL 94 条迁移、Redis Worker、HTTP、缓存、关停及许可核对。目录搬迁证据保留在已验快照。 [当前制品与摘要](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) · [目录搬迁](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
 - [x] **本机轻量预设制品子项**。`5af36abe7` 的 Windows x64 独立 ZIP 通过 SQLite、MySQL、PostgreSQL 迁移、数据库 Worker 重启、HTTP、关停、ConPTY 安装取消及许可核对。 [制品与摘要](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-default-zip)
-- [x] **P0-09 本机 Linux 默认镜像与 Compose 子项**。`5af36abe7` 的 `linux/amd64` Release 经 Docker Desktop 实测。SQLite 独立容器及 PostgreSQL、MySQL 的 Compose 部署通过迁移与重跑、HTTP、Artisan、Worker、缓存、关停恢复和许可核对。 [镜像、部署与摘要](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default)
-- [x] **P0-09 本机 Linux 完整镜像与 Compose 子项**。`5af36abe7` 复用已验 `install:full` 生成结果构建 `linux/amd64` Release。MySQL 94 条迁移、Redis 独立与常驻 Worker、实际 HTTP、Artisan、关停及容器重建恢复和 11 份许可与声明通过。 [镜像、部署与摘要](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full)
+- [x] **P0-09 本机 Linux 默认镜像与 Compose 子项**。`16b3311bd` 的 `linux/amd64` Release 经 Docker Desktop 实测。SQLite 独立容器及 PostgreSQL、MySQL 的 Compose 部署通过迁移与重跑、HTTP、Artisan、Worker、缓存、关停恢复和许可核对。 [镜像、部署与摘要](audits/08-04/docker.md#rel-v01-16b3311bd-linux)
+- [x] **P0-09 本机 Linux 完整镜像与 Compose 子项**。`16b3311bd` 复用已验 `install:full` 生成结果构建 `linux/amd64` Release。MySQL 94 条迁移、Redis 独立与常驻 Worker、实际 HTTP、Artisan、关停及容器重建恢复和 11 份许可与声明通过。 [镜像、部署与摘要](audits/08-04/docker.md#rel-v01-16b3311bd-linux)
 - [x] **P0-10 本机 Windows x64 Docker WSL2 后端**。原生 Docker CLI、Compose 及 Buildx 通过。实际 Compose 应用自动拉起、在途任务排空、显式停止、HTTP 和 Worker 恢复均已验。[后端与运行证据](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-docker)
 - [x] **P0-10 本机 Windows x64 登录会话托管**。`5af36abe7` 的两套 ZIP 实测定时拉起、应用异常退出后的自动换进程、正常关停退出 0、重启后 HTTP 与实际 Worker 恢复。 [轻量托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting) · [完整托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-full-hosting)
 - [x] **P0-11 本机 Rustdoc 与三语站点子项**。`16b3311bd` 的 39 库独立 Rustdoc 和集成站点通过 Windows x64 双前缀验收。根路径和 `/docs/` 均覆盖三语导航、API 源码与真实浏览器。 [快照与验收](audits/laravel-rust-navigation.md#rel-v01-16b3311bd-docs)
@@ -1838,7 +1838,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **P0-12 本机升级及回滚演练**。Windows 轻量 ZIP 配 SQLite、Linux 轻量镜像配 PostgreSQL，实测上一版制品切换、业务数据和存储恢复，以及恢复后的 HTTP 与 Artisan。[操作顺序与演练](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback)
 - [x] **P0-12 本机依赖许可盘点**。四套 Cargo 图、实际 Debian 运行包和文档依赖均已核对，补充许可与 MPL 对应源包已校验。需确认的原声明和正式随附条件单独登记。[依赖许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses)
 - [x] **P0-12 本机许可随附及源码取件**。补入维护者原文和仓内嵌套声明。六份候选的许可随附包、四套应用的离线 MPL 源码获取及全部制品摘要通过。[随附材料与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments)
-- [x] **P0-12 本机下载入口**。`16b3311bd` 的 Rustdoc、三语站点及两份匹配许可经回环下载、错配拒绝和摘要校验。`5af36abe7` 的六组制品与许可、八份不同 MPL 源码，以及 75 个 Debian 源版本和 241 个文件保留原证据。 [候选文档取件](audits/rel-v01-distribution.md#rel-v01-16b3311bd-doc-downloads) · [全平台既有演练](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download)
+- [x] **P0-12 本机下载入口**。`16b3311bd` 的两套 Linux OCI、Rustdoc、三语站点和四份匹配许可经回环下载、错配拒绝和摘要校验。八份不同 MPL 源码、75 个 Debian 源版本和 241 个文件均已复核。 [候选取件](audits/rel-v01-distribution.md#rel-v01-16b3311bd-linux-doc-downloads) · [全平台既有演练](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download)
 - [ ] **P0-12 正式许可随附**。由发布责任人核准三项上游归属，在实际分发渠道复验许可和 MPL 源码入口、Debian 对应源码托管及站点最终公开资源。[正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 - [ ] **候选现场环境**。原生 Linux x86_64 需要隔离主机及非交互 Docker 权限。Windows 需要 ARM64 目标机、无 Rust 工具链的独立环境，以及已选定的服务托管方式和 SCM 权限。macOS 目标机、正式 TLS、真实服务与分发授权分别按平台和专项账本接续。
 - [ ] **P0-11 正式文档托管**。需要确认用于分发的独立 `0.x` 版本来源及目标域名、部署前缀、TLS 和获准的部署权限。条件具备后，在实际托管地址复验版本切换、三语入口、Rustdoc 源码页与搜索、资源路径和 404 行为。

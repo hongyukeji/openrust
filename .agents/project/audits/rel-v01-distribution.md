@@ -17,6 +17,21 @@
 
 同轮重新核对了留存的 `5af36abe7` 两份 Windows x64 应用 ZIP、两份 Windows 许可随附和两个 Linux/AMD64 OCI 索引。SHA-256 与该候选清单及 OCI 元数据匹配。日志为 `retained-application-artifacts.log`。
 
+## 2026-12-28 候选 16b3311bd 的 Linux OCI 与文档收件 {#rel-v01-16b3311bd-linux-doc-downloads}
+
+两套重新导出的 Linux x86_64 镜像各自生成许可包。轻量预设核对 440 项普通 Cargo 依赖、4 份 MPL 对应源码，完整预设核对 831 项普通 Cargo 依赖、8 份 MPL 对应源码。两套均核对 Debian 运行层 106 个软件包的实际版权文件与此前确认的对应源码版本。 [镜像证明和部署](08-04/docker.md#rel-v01-16b3311bd-linux)
+
+| 收件制品 | 制品 SHA-256 | 匹配许可包 SHA-256 |
+| --- | --- | --- |
+| Linux 轻量 OCI tar | `9b29b200313dd71d33cc83255eb1abb01f5be8f7223cb780e90fa43139018f46` | `5d15892e77759de9f635f08256fd62a4c637553c729f1cf02596dfe9f8afd729` |
+| Linux 完整 OCI tar | `59800ffcbe367463391a8289aa31d643efde1903f0bb2623b434206d0e196be6` | `a7d97ceefd50eb140df11f069e5a539ec8a47b13aaa068cde74333e611bf6db3` |
+| Rustdoc ZIP | `30d60324a1239a5ca57233ba9e8dc86a6d4cc7f707f51fae6f162a5d020817ec` | `14cfde6390c40a9e033f701241dd5f41512fdf69f92ca6038935eaabe437b832` |
+| 三语站点 ZIP | `e13ff9da8c6bf09b09ff7bf61f2a67d6395670f8822b11013cbc4651161197d3` | `a42440990adbbb9ca158fe4e7b4ee718831de2f2101c17efadff6a1dcf1df10e` |
+
+收件端经本机 HTTP 下载以上四组制品与随附包，核对 10 个外层摘要、两个 OCI 索引和所引用的层摘要。12 次 MPL 源码检查覆盖 8 份不同归档。逐项下载 75 个 Debian 精确源码版本的 241 个文件，核对 `.dsc` 的成员摘要并用 `dpkg-source` 解包 5 个样本。错配许可和不存在资源均按预期拒绝。
+
+证据位于候选目录的 `linux-and-doc-receipts.log` 与 `recipient-linux-and-docs/download-rehearsal/` 下的 `receipt.json`、`downloads.json` 和 `SHA256SUMS`。Windows 两套制品沿用此前收件证据。正式渠道、三项上游归属、目标实机与发布批准按原条件跟踪。 [正式随附条件](#rel-v01-p0-12-approval)
+
 <a id="rel-v01-5af36abe7-full-platform-download"></a>
 
 ## 2026-12-27 冻结候选的六组制品收件验收

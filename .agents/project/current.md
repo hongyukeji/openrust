@@ -1,5 +1,11 @@
 # 当前交接
 
+2026-12-28 候选 `16b3311bd` 的 Linux x86_64 轻量与完整 Release 均通过 Docker Desktop 复验。轻量通过 SQLite 独立容器与 PostgreSQL、MySQL 的 Compose。完整通过 94 条迁移、Redis Worker、HTTP、Artisan、SIGTERM 和容器重建。两套重新导出的 OCI 证明均指向候选归档，运行层和设置与初次导出一致。 [本机 Linux 镜像与部署](audits/08-04/docker.md#rel-v01-16b3311bd-linux)
+
+同一 Linux 候选通过 Reverb 独立与嵌入模式的直接 HTTPS／WSS、慢握手、无效证书配置、关停、包发现和资源发布。轻量预设保持 Reverb 关闭。托管磁盘配置缓存也在两套候选镜像复验通过。 [直接 TLS](audits/06-04/README.md#reverb-direct-tls-linux) · [托管磁盘](audits/06-04/lr-04-storage.md#managed-disk-local-s3)
+
+同一候选的两套 Linux OCI、Rustdoc 和三语站点已完成本机收件演练。实测下载四组制品及许可，核对 10 个外层摘要、八份不同 MPL 源码和 241 个 Debian 源码文件。 [收件证据](audits/rel-v01-distribution.md#rel-v01-16b3311bd-linux-doc-downloads)
+
 2026-12-28 候选 `16b3311bd` 在 Windows x64 复验默认应用、Artisan、数据库 Worker 与实际 HTTP，14 个 Cargo 目标报告 318 项通过。Telescope 夹具按应用隔离诊断表，排序夹具按数据库方言核对绑定符，随后 SQLite 的 Provider 95 项、MySQL 7 项和 PostgreSQL 16 项通过。同一候选的两项独立 Blade 消费者通过，其中原生块使用守卫工具链和骨架一致的 MSVC 线程栈。 [三库与应用回归](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers) · [Blade 测试入口](audits/testing-rust.md#windows-rust-naming-encoding)
 
 同一 Windows 候选通过三语 Artisan 的 255 个示例、29 次实际生成和发布命令，以及生成的验证代码与假磁盘的独立 HTTP 消费者。 [三语教程与生成器](audits/testing-rust.md#windows-artisan-tutorials) · [假磁盘](audits/06-04/lr-04-storage.md#fake-disk-http-consumer)

@@ -10,7 +10,7 @@
 
 候选 `16b3311bd` 在 Windows x64、Rust 1.99.0 下开启框架 `s3` feature，复用包的 S3 夹具启动实际 SeaweedFS 3.85。服务容器采用固定摘要 `sha256:49312939c00c01e5ee6afbd7d728b18027821d3764c35a797a72acd4fdf3296a`，只在回环发布临时端口。测试通过 `StorageManager::new`、`default_disk` 和 `build` 核对默认盘和动态盘，写入后分别从 SDK 和框架读回实际对象。未签名读取返回 403，签名下载和上传真实成功，并读回上传字节。未设公开地址和非法公开地址均被拒绝，合法公开地址保留前缀并编码空格。夹具和测试桶已回收。日志为候选目录的 `windows-managed-s3-isolated.log`，临时消费者源码为 `target/tmp/fixed-delta-close/managed-s3-probe.rs`。 [SeaweedFS S3 接口](https://github.com/seaweedfs/seaweedfs/blob/3.85/weed/command/s3.go)
 
-托管配置的实测从留存 `5af36abe7` 的 Docker 制品启动。实际 `config:show`、`config:cache` 与 `config:clear` 验证两个托管桶、默认盘、地区、公开地址、测试凭据、非法 JSON 和缓存恢复，轻量预设保留原配置的本地默认盘。日志为 `managed-cloud-baseline.log`。生产托管桶的 IAM、TLS、区域和实际账号仍按外部条件跟踪。
+托管配置在 `16b3311bd` 与留存 `5af36abe7` 的 Docker 制品均通过。实际 `config:show`、`config:cache` 与 `config:clear` 验证两个托管桶、默认盘、地区、公开地址、测试凭据、非法 JSON 和缓存恢复，轻量预设保留原配置的本地默认盘。日志为 `managed-cloud-candidate.log` 和 `managed-cloud-baseline.log`。生产托管桶的 IAM、TLS、区域和实际账号仍按外部条件跟踪。
 
 ## 2026-12-18 私有签名文件
 

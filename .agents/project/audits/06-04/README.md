@@ -191,9 +191,13 @@ SQLite 内存队列通过 `TestApp::artisan` 运行 `queue:work --once --tries=2
 
 对照 7837d40d8 core/src/config/reverb.rs 与 reverb/src/reverb/{connection,app,frame}.rs。环境变量接入来源列表、频道配额和可选固定窗口限流。连接分别计数，频道超限返回 4300，文本帧超限返回 4301 并可断开。待实际 WebSocket、Redis 在线频道、重复订阅、退订复用、窗口恢复和多应用隔离验证。
 
-## LR-05 Reverb 直接 TLS（待验）
+## LR-05 Reverb 直接 TLS {#reverb-direct-tls-linux}
 
-对照 7837d40d8 的 reverb/src/reverb/tls.rs、commands.rs 和 core/src/config/reverb.rs。共用 ReverbRuntime 读取 options.tls.certificate/key，按应用根目录解析。tokio-rustls 直接监听 HTTPS/WSS，握手超时 10 秒并限制并发。既有反向代理测试不代表直接 TLS 已验。待验独立与嵌入入口、无证书、证书链与私钥错误、并发握手、关停、实际 HTTPS/WSS、包发现及配置发布。
+对照 7837d40d8 的 reverb/src/reverb/tls.rs、commands.rs 和 core/src/config/reverb.rs。共用 ReverbRuntime 读取 options.tls.certificate/key，按应用根目录解析。tokio-rustls 直接监听 HTTPS/WSS，握手超时 10 秒并限制并发。
+
+候选 `16b3311bd` 的完整 Linux x86_64 镜像以实际 `artisan reverb:start` 加载独立证书和密钥，以嵌入模式加载合并 PEM。两条启动路径在回环完成签名 HTTPS 发布与真实 WSS 订阅。并发的一个未完成握手约 10 秒关闭，正常 HTTPS 和 WSS 在等待期间仍能工作。两进程收到 SIGTERM 后退出 0。证书不存在和密钥不匹配分别在启动阶段退出 1。未配置证书时，独立入口继续接受普通 HTTP 并拒绝未签名请求。完整镜像的包发现及 `reverb-config` 发布通过，轻量预设的 Artisan 命令表未登记 Reverb。
+
+证据为候选目录的 `reverb-direct-candidate.log`。连续入站与长时间心跳、真实跨节点拓扑和正式证书继续按相应发布条件验收。 [候选 Linux 制品](../08-04/docker.md#rel-v01-16b3311bd-linux) · [独立代理与浏览器](../08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 
 ## LR-04 广播队列任务（待验）
 
