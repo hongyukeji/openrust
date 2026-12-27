@@ -1,5 +1,11 @@
 # REL-V01 分发前核查
 
+## 2026-12-27 冻结候选 5af36abe7 的文档许可 {#rel-v01-5af36abe7-doc-licenses}
+
+匹配 `5af36abe7` 生成独立 Rustdoc 和三语站点各自的许可包。前者核对 86 个 ZIP 条目，后者核对 201 个条目的 CRC 和字节。核对 Rust 工具链原始声明、71 份导出源码声明、npm 锁定的 105 项实际安装包及 764 项前端资源。保留六份从固定上游取得的原始声明，按锁定版本比对。 [文档制品](laravel-rust-navigation.md#rel-v01-5af36abe7-docs)
+
+本机收件人经 HTTP 下载两个制品和各自的许可包，逐一核对摘要与匹配关系。对调许可包会拒绝，缺失路径返回 404。Rustdoc 与站点许可包 SHA-256 分别为 `5af03f05591c08a292a5456cb5f218a5b00c4ec43ab4e1ba521874b599ab09cc` 和 `b0c33efc1fa75ee7aca3ffb443e597cb23ac559af616513ece7e58bdca80c60e`。原始日志、凭证和摘要在 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `doc-packages.log`、`doc-download.log`、`doc-download-receipt.json` 和 `SHA256SUMS.docs-with-licenses`。
+
 ## 2026-12-27 Linux 轻量镜像许可 {#rel-v01-c0f3ffe41-linux-licenses}
 
 为 `c0f3ffe41` 的 Linux x86_64 轻量镜像生成本机许可随附包，绑定 OCI 索引 `sha256:8e8e2cab877e3468e07aebc1ef3f10402bde56936eaf3908788b2f0fd2ba84ef`。逐条核对 987 个 ZIP 条目的 CRC 和字节。采用已复验的 440 项普通 Cargo 依赖及四份 MPL 对应源码，逐项从实际镜像核对当前项目声明、106 份 Debian 版权文件和 14 个通用许可文件名。Debian 二进制包版本与对应源码索引均与之前的 75 个源码包和 241 份已校验文件匹配。 [镜像和 Compose 验收](08-04/docker.md#rel-v01-c0f3ffe41-linux-default) · [历史对应源码下载](#rel-v01-p0-12-download)

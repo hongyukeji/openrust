@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 的 39 库 Rustdoc、三语站点双前缀和两份归档已验。两份制品及匹配许可包经本机 HTTP 下载逐一核对。 [三语站点](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs) · [收件验收](audits/rel-v01-distribution.md#rel-v01-5af36abe7-doc-licenses)
+
 2026-12-27 REL-V01 冻结候选 `5af36abe7` 的 Windows x64 全仓格式和严格 Clippy 已通过。三份隔离源码与 Git 归档逐文件一致，八组锁定依赖与此前候选一致。 [候选门禁](audits/rel-v01-msrv.md#rel-v01-5af36abe7-windows)
 
 2026-12-27 Tinker 兼容引擎保留应用依赖锁并定位 Windows 动态标准库。冻结候选 `5af36abe7` 的 Windows x64 标准 Release 通过公开应用模型、全部四项真实引擎验收、普通 `PATH` 和 ConPTY。 [Tinker 验收记录](plans/tinker-native-repl.md#windows-standard-release-lockfile)

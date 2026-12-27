@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-27 冻结候选 5af36abe7 的文档 {#rel-v01-5af36abe7-docs}
+
+在原生 Windows x64 用 Rust 1.99.0 为 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 导出全特性 Rustdoc。导出过程关闭 Python UTF-8 模式，输出 39 个库和 4,378 个源码指纹。MySQL 使用框架配套 feature 单独导出。失效链接及私有链接检查通过，站点接受匹配导出并拒绝 14 项失效输入。 [冻结快照](rel-v01-msrv.md#rel-v01-5af36abe7-windows)
+
+三语站点通过 4 项入口和版本测试，各语 122 个导航章节、124 份 Markdown。真实 Chrome 在 `/` 与 `/docs/` 共通过 12 组 API 导航和 12 组普通导航，核对 39 个库的源码和搜索。每个前缀逐章渲染并核对 7,338 条锚点链接，每语检查 21 个支持状态页。VitePress 仍报告超过 500 kB 的分块提示。
+
+独立 Rustdoc ZIP 逐文件核对 14,561 项，SHA-256 为 `e33b436e08b9b566d6c531d96498b635b957365a4db123b3040f7ad9eadb8020`。三语站点 ZIP 核对 31,396 项，SHA-256 为 `76171f6f2b99a9990c7e5d8d585e912edc4b0f801e66ca719b5fa0efe25caa0b`。站点根和本机 `0.x` 目录的 API 文件逐字节匹配独立导出。正式托管、独立 `0.x` 来源和余下逐章契约继续按 P0-11 跟踪。原始日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/{rustdoc,rustdoc-site,doc-packages}.log`。 [随附许可与收件验收](rel-v01-distribution.md#rel-v01-5af36abe7-doc-licenses)
+
 ## 2026-12-27 REL-V01 文档候选 {#rel-v01-c0f3ffe41-docs}
 
 固定 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc` 的 Git 归档，隔离源码逐字节核对 8,128 个文件。Windows x64、Rust 1.99.0、Python 3.11 使用锁定的工作区全特性导出 39 个库和 4,378 个源码指纹。MySQL 单独使用框架既有的 `aws-lc-rs`、`minimal-rust`、`rustls-tls`。失效与私有链接检查通过。导出过程关闭 Python UTF-8 模式。 [清单编码验收](#rustdoc-cargo-manifest-utf8)
