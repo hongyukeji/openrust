@@ -1,5 +1,13 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## c0f3ffe41 Windows x64 轻量预设 ZIP {#rel-v01-c0f3ffe41-windows-default-zip}
+
+从 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc` 的隔离源码，经守卫 `rel-v01-8e97c` 运行 `cargo build --locked --offline --release --features standalone --bin main`。原生 Windows x64 MSVC、Rust 1.99.0，构建 714.00 秒退出 0，单独运行独立部署冒烟亦通过。只启用 `standalone`。ZIP 共 16 个条目，SHA-256 为 `fb3c8d3127bf4a2d956743d3dd080c02e3ae230a143e35bede2f3e76726aa907`，程序 SHA-256 为 `99f45d29afd3afec96597fa48e53ed6088f60d5aa9159b89783fffeac6617e11`。打包检查逐条核对 CRC、内容摘要、三份许可、Cargo 清单、锁文件与四份应用迁移源码摘要。
+
+从同一 ZIP 解包，在空工作目录和仅含 System32 的程序 PATH 环境分别运行 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。三库均通过三条迁移及无待执行项的重跑、独立 Worker 重启、配置和路由缓存、实际 HTTP 200／404 和 Ctrl+C 正常关停。SQLite 另验带空格目录搬迁、无效配置和命令拒绝、维护模式恢复、损坏的配置缓存恢复，以及文件缓存配数据库队列。真实 ConPTY 的安装向导验证密码未回显、数据库连接失败后取消及原配置保留。两个服务端数据库均为独立的临时 Docker 夹具。
+
+日志及制品位于 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/`，对应 `windows-release.log`、`windows-distribution-retry.log`、`windows-db-terminal.log`。Windows 完整预设、服务托管和 Docker Desktop 已有证据仍按原快照记录。独立无工具链主机、SCM 与 ARM64 按目标平台跟踪。 [匹配许可与收件验收](rel-v01-distribution.md#rel-v01-c0f3ffe41-windows-licenses)
+
 <a id="rel-v01-8e97c-windows-full-zip"></a>
 
 ## REL-V01 候选的 Windows x64 完整预设 ZIP

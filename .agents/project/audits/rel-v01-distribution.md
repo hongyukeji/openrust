@@ -1,5 +1,13 @@
 # REL-V01 分发前核查
 
+## 2026-12-27 Windows 轻量候选许可与下载 {#rel-v01-c0f3ffe41-windows-licenses}
+
+Rust 1.99.0 按根锁文件重算 Windows x86_64 和 Linux x86_64 的轻量与完整依赖集合。普通依赖及加入构建依赖后，Windows 两套分别为 450／471、850／871，Linux 两套为 440／461、831／852。与原始账本逐项比较，包名、版本及许可集合一致。锁文件仅新增 Telescope 对已锁定 `percent-encoding` 的引用。记录位于 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/dependency-licenses.log`。
+
+为 `c0f3ffe41` 的 Windows x64 轻量 ZIP 更新匹配的许可包，核对 881 个条目的 CRC 和字节。包内三份发行声明按实际制品核对，保留当前提交更新过的根第三方声明，并核对源码树声明与固定提交一致。450 项普通依赖范围与对应的四份 MPL 源码均有记录。许可包 SHA-256 为 `59447dc70479391092f5c7617b02f76989e72ee38442061c9a2b41176ff72359`。 [Windows 运行证据](extension-release-licenses.md#rel-v01-c0f3ffe41-windows-default-zip)
+
+本机收件演练下载 Windows 精简 ZIP、独立 Rustdoc ZIP、三语站点 ZIP 及三份对应许可包，六份摘要全部相符。识别并复核 Windows 包内四份 MPL 源码的路径和 SHA-256。对调许可随附包时拒绝，缺失路径返回 404。原始记录在 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/{windows-licenses,local-release-downloads}.log`，收件凭证为 `local-release-download-receipt.json`。正式分发渠道、目标实机和归属确认按原条件跟踪。 [批准条件](#rel-v01-p0-12-approval)
+
 ## 2026-12-27 文档候选许可与下载 {#rel-v01-c0f3ffe41-doc-licenses}
 
 为 `c0f3ffe41` 的独立 Rustdoc 和三语站点组装相符的本机许可随附包。Rustdoc 原始工具链声明七份，站点两个 API 入口各七份，另核对 71 份已导出源码的声明。站点的 npm 锁文件及 105 项实际安装包均与既有证据一致，逐项复核包内可取得的声明及六份原先从锁定上游归档取得的声明。764 项实际前端资源重新计算摘要。 [文档候选](laravel-rust-navigation.md#rel-v01-c0f3ffe41-docs)
