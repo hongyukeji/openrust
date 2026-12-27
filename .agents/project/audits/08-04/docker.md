@@ -11,6 +11,7 @@
 
 - 轻量完成 SQLite 独立容器及两个 Compose 后端（PostgreSQL 18.7 与 MySQL 8.4.13）的三条迁移和空重跑，覆盖实际 HTTP、Artisan、文件缓存、独立与常驻 Worker、SIGTERM 和重启恢复。
 - 完整通过 94 条 MySQL 迁移与空重跑、Artisan 包发现、Passport 密钥、HTTP 与注册页、Redis 8.12.0 独立及常驻 Worker、代理 502 至 200 恢复，以及保留迁移与业务数据的容器重建。同一完整镜像的三个 Reverb 进程复验 Redis 延迟确认、超时后无残留成员、同连接重试、真实发布与用户终止，均退出 0。 [Redis 开发回归](../08-02/README.md#redis-configured-timeout)
+- 从完整镜像取出 `/app/main`，以同一冻结候选的 Rust 消费者通过 Reverb 生命周期与三节点集群。两项守卫分别在 42.82、51.51 秒退出 0。另从完整镜像 `16b3311bd` 升级至当前候选并切回，确认 94 条迁移、既有数据及 Redis 作业保留。 [升级与回滚](../rel-v01-distribution.md#rel-v01-fa485da85-rollback)
 - 两个实际运行镜像均核对 `linux/amd64`、UID 10001、SIGTERM、无 Rust 工具链，以及 106 个 Debian 运行包的版权和 75 个对应源码版本。轻量和完整许可包分别核对 440／831 个普通依赖和 4／8 份 MPL 对应源码，SHA-256 分别为 `0a70f8d27bfff5423ebb576e7814b975d3b85b37d42fefe2077d831deac32b4b`、`7dd707418eab7d67b0ba2b33662031493b557673d379b50a7efb8cc744cba959`。
 
 与旧轻量镜像和已验修复的完整开发镜像分别比较，运行配置、Debian 包清单及 `/app` 布局一致，两份新程序分别以各自的摘要验收。原始证据位于 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/` 的 `linux-{default,full}-release-resume.log`、`linux-runtime-reuse.json`、`linux-{default,full}-runtime.log`、OCI 元数据与许可摘要。原生 Linux 主机及正式部署权限继续按发布矩阵验收。

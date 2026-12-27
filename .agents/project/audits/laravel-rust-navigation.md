@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-28 候选 fa485da85 的文档 {#rel-v01-fa485da85-docs}
+
+Windows x64 使用 Rust 1.99.0 从冻结候选 `fa485da8519744adf507c3b5217795a43a602a3a` 导出 39 个库并核对 4,378 个源码输入指纹。Rustdoc 的私有链接和失效链接检查通过。站点入口与版本的 4 项测试通过，每语核对 122 个导航章节和 124 份 Markdown。 [冻结源码](rel-v01-msrv.md#rel-v01-fa485da85-workspace)
+
+Chrome 在根路径与 `/docs/` 分别通过三语桌面和移动端的站点及 API 导航，实测 API 索引、源码链接和搜索。每个前缀逐章验证 7,338 条导航锚点，每语逐一访问 21 个支持状态说明页。VitePress 构建耗时 99.74 秒，保留原有分块大小提示。下载的独立 Rustdoc 和站点 ZIP 分别核对 14,561 与 31,396 个文件。站点根版和本地 `0.x` 入口中的 API 文件均与独立 Rustdoc 匹配。
+
+原始记录位于 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/` 的 `rustdoc.log`、`rustdoc-site.log`、`doc-packages.log` 和 `documentation-candidate-resume.log`。正式 `0.x` 快照来源、目标托管、TLS 和剩余章节契约继续由 P0-11 跟踪。 [随附许可与收件验收](rel-v01-distribution.md#rel-v01-fa485da85-doc-downloads)
+
 ## 2026-12-28 候选 16b3311bd 的文档 {#rel-v01-16b3311bd-docs}
 
 Windows x64 以 Rust 1.99.0 和候选 `16b3311bd211037020c4fd1ffbbf6c87b1531d33` 导出 39 个库、4,378 个源码输入指纹。Rustdoc 私有链接及失效链接的严格检查通过。MySQL 驱动使用框架实际选择的配套 feature。归档清单以工作区冻结证据为准。 [源码及工具链](rel-v01-msrv.md#rel-v01-16b3311bd-workspace)

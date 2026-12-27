@@ -2,7 +2,9 @@
 
 2026-12-28 已冻结包含 Reverb 修复的 `fa485da85`。核对 Git 归档的 8,129 个常规文件、根与验收锁文件，以及完整预设的 69 项安装投影。归档摘要为 `74d71c2c22026c75a4496bb1890046e0fd55adef2e54fa707059fbfa7b4fff2a`。首轮并行构建触及 32 GB 停线，守卫持锁释放约 36.43 GB，保留候选和独立制品，恢复时顺序执行。原始目录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/`。
 
-同一新候选的两套 Linux x86_64 Release 已通过当前制品的本机部署、关停和恢复。轻量通过三库，完整通过 94 条迁移、Redis Worker、实际 HTTP 和修复后的 Reverb。两套许可随附、Debian 对应源码清单、格式与测试目标发现已经核对，当前快照的文档和原生 Windows 矩阵继续实测。 [Linux 与 Compose](audits/08-04/docker.md#rel-v01-fa485da85-linux) · [冻结源码与格式](audits/rel-v01-msrv.md#rel-v01-fa485da85-workspace)
+同一新候选的两套 Linux x86_64 Release 已通过本机部署、关停和恢复。轻量通过三库，完整通过 94 条迁移、Redis Worker、实际 HTTP 和修复后的 Reverb。两套许可随附、Debian 对应源码清单、格式与测试目标发现已经核对。完整镜像从 `16b3311bd` 升级并切回，保留数据库、文件及队列中的业务数据。 [Linux 与 Compose](audits/08-04/docker.md#rel-v01-fa485da85-linux) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-fa485da85-rollback) · [冻结源码与格式](audits/rel-v01-msrv.md#rel-v01-fa485da85-workspace)
+
+`fa485da85` 的 39 库 Rustdoc 与三语站点通过双前缀浏览器检查，两个归档和匹配许可也通过收件校验。原生 Windows 两套制品仍在构建。 [文档站点](audits/laravel-rust-navigation.md#rel-v01-fa485da85-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-fa485da85-doc-downloads)
 
 2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 

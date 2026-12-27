@@ -1,5 +1,24 @@
 # REL-V01 分发前核查
 
+## fa485da85 文档分发与收件 {#rel-v01-fa485da85-doc-downloads}
+
+从同次构建分别制备 Rustdoc 与站点的许可随附包，逐项核对原文及 ZIP CRC，共 86 和 201 个条目。站点侧复核 105 个实际安装的 npm 包和 764 个站点资产。收件端从回环 HTTP 下载两套制品及各自的许可，重算四份摘要，拒绝错配许可，确认缺失地址返回 404。 [站点构建与浏览器](laravel-rust-navigation.md#rel-v01-fa485da85-docs)
+
+| 制品 | SHA-256 |
+| --- | --- |
+| `openrust-rustdoc-fa485da85.zip` | `df7a651abd627ad7bbabb7964cc4340e6a3f0a3212b7c0218e1c0ed50182c377` |
+| `openrust-site-fa485da85.zip` | `d09ba740d8ee1728c9928645aed667a422d75701c0a291fbce1bbf96446e19e0` |
+| `rustdoc-licenses.zip` | `ae06e58bcd54016fdd3ed850ec7ddf001aeba9cfafdc235df8c4185e974b50c0` |
+| `site-licenses.zip` | `6c9631ca56242236bcf3ff77fc34aa19b6b4a0cc3e7ade5493c661cbdae03281` |
+
+账本中的制品与许可摘要以候选目录的 `SHA256SUMS.docs-with-licenses` 和 `doc-download-receipt.json` 为准。 [正式分发条件](#rel-v01-p0-12-approval)
+
+## fa485da85 完整镜像升级与回滚 {#rel-v01-fa485da85-rollback}
+
+在隔离 Compose 项目中保留 MySQL 8.4.13、Redis 8.12.0 与应用数据卷，先运行完整镜像 `16b3311bd`，随后替换为 `fa485da85`，再切回原镜像。每次均检查实际镜像摘要和 Nginx 转发的 `/up`、`/register`，对隔离 MySQL 执行 Artisan 迁移并复核 94 条已执行迁移的内容与批次。预置的用户行、文件标记均保留。两次切换的 SIGTERM 正常退出，停止后入队的 Redis 作业由恢复后的 Worker 完成，未留下失败作业。这次演练覆盖两候选使用同一数据库结构的替换与回滚。
+
+首次探针在旧版普通重启过程中未捕获短暂的 502。将探针修为在有限时间内轮询并确认该状态后重跑，实际捕获 502 并恢复到 200，完整演练在 `rel-v01-linux` 守卫下用时 145.02 秒、退出 0。记录位于 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/linux-upgrade-rollback-retry.log`。 [两套候选镜像](08-04/docker.md#rel-v01-fa485da85-linux)
+
 ## 16b3311bd 六组制品的收件验收 {#rel-v01-16b3311bd-all-downloads}
 
 将同一冻结候选的两套 Windows x64 ZIP 加入已验的两套 Linux x86_64 OCI、Rustdoc 和三语站点。经回环 HTTP 下载六份制品及各自匹配的许可包，复算 14 个外层摘要、两个 OCI 索引及层摘要。24 次 MPL 对应源码检查覆盖八份不同归档。Windows 轻量与完整许可分别核对 450／850 项普通 Cargo 依赖和 4／8 份 MPL 源码。 [Windows 轻量制品](extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [Windows 完整制品](extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip) · [Linux 与文档制品](#rel-v01-16b3311bd-linux-doc-downloads)
