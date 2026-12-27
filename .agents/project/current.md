@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 用同一设置控制手动采集和默认 Recorder 登记。三库实测应用配置的禁用值、正常采集及已存指标读回。 [采集开关](audits/pulse/README.md#provider-recording-enabled)
+
 2026-12-27 Windows 驱动扩展的验收宿主采用 MSVC 夹具入口栈设置。内容审核凭据撤回的 HTTP、Artisan 和 Worker 三库复验通过，审核和驱动测试目标通过严格 Clippy。 [测试夹具](audits/testing-rust.md#windows-driver-fixtures)
 
 2026-12-27 Webhook 逐类型账本的 54 条旧测试引用已对应至现行 Rust 消费者，核对了 Cargo 发现结果及原有契约状态。 [原生证据索引](audits/webhooks/README.md#rust-contract-evidence)

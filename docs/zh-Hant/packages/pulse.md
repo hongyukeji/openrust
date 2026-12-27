@@ -19,6 +19,8 @@ Pulse 收集應用程式效能指標，提供慢請求、慢 SQL、慢工作、�
 
 `PULSE_ENABLED` 控制收集。預設直接寫入資料庫；`PULSE_DB_CONNECTION` 選擇指標連線，`PULSE_STORAGE_KEEP` 預設為 `7 days`。`PULSE_INGEST_BUFFER` 預設 5000，超過時嘗試寫入；一般 HTTP、Artisan 與 Worker 生命週期結束時也會寫入。程序被強制終止或工作取消不保證寫入。
 
+應用程式也可透過設定指定 `pulse.enabled`。`false`、`null`、`0` 和 `"0"` 等值會關閉收集。經過授權的儀表板仍可顯示已儲存的指標。
+
 需要非同步寫入指標時設定 `PULSE_INGEST_DRIVER=queue`，執行 `./artisan migrate` 和 `./artisan queue:work --queue=pulse`。`PULSE_QUEUE_CONNECTION` 選擇具名 Worker 連線，留空時使用 `QUEUE_CONNECTION`。指定連線時，把連線名稱作為 `queue:work` 的第一個參數。`PULSE_QUEUE` 可以修改佇列名稱。面板快取仍由 `PULSE_CACHE_DRIVER` 或應用程式預設快取設定決定。依佇列驅動的承載大小限制設定 `PULSE_INGEST_BUFFER`。
 
 批次 UUID 與指標在同一資料庫交易中寫入，重複消費只累計一次。批次入列七天後到期。切換前先用原版本處理完 Redis 串流中尚未消費的資料，切換後由框架 Worker 消費已設定的佇列。

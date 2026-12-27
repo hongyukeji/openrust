@@ -966,6 +966,119 @@ fn recorder_database_config(
     Ok(values)
 }
 
+struct PulseRecordingConfig(serde_json::Value);
+
+impl openrust::support::ServiceProvider for PulseRecordingConfig {
+    fn config(
+        &self,
+        repository: &dyn openrust::contracts::config::Repository,
+        _: &openrust::config::Environment,
+    ) -> openrust::support::ProviderResult {
+        repository.set("pulse.enabled", self.0.clone())?;
+        Ok(())
+    }
+}
+
+fn recording_config_probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        use openrust::support::facades::Facade as _;
+
+        let pulse = openrust_pulse::facades::Pulse::get_facade_root().map_err(|source| {
+            HttpError::Internal {
+                source: Box::new(source),
+            }
+        })?;
+        pulse
+            .record("recording_probe", "manual", None, None)
+            .await
+            .count();
+        Response::json(
+            http::StatusCode::OK,
+            json!({
+                "recording":pulse.is_recording(),
+                "request_recorder":pulse.recorders().iter().any(|r| r.name() == "SlowRequests"),
+            }),
+        )
+    })
+}
+
+#[tokio::test]
+async fn provider_applies_the_recording_switch_to_manual_and_automatic_recorders() {
+    for (configured, enabled) in [
+        (json!(false), false),
+        (serde_json::Value::Null, false),
+        (json!(0), false),
+        (json!("0"), false),
+        (json!(""), false),
+        (json!(true), true),
+        (json!("1"), true),
+    ] {
+        let mut app = TestApp::create(|builder| {
+            builder
+                .with_config(recorder_database_config)
+                .with_providers(vec![
+                    Box::new(PulseServiceProvider),
+                    Box::new(PulseRecordingConfig(configured.clone())),
+                    Box::new(AuthProvider),
+                ])
+                .with_route_files(Routing::default().api(|| {
+                    Route::get("/recording-probe", recording_config_probe)?;
+                    Ok(())
+                }))
+        })
+        .unwrap();
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        let response = app.get("/api/recording-probe").await.unwrap();
+        response.assert_ok();
+        assert_eq!(
+            response.try_json::<serde_json::Value>().unwrap(),
+            json!({"recording":enabled,"request_recorder":enabled}),
+            "pulse.enabled={configured}",
+        );
+        let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+        let recorded = storage
+            .aggregate_total(
+                &["recording_probe".into(), "slow_request".into()],
+                "count",
+                3600,
+            )
+            .await
+            .unwrap();
+        for key in ["recording_probe", "slow_request"] {
+            assert_eq!(
+                recorded.get(key).copied().flatten(),
+                enabled.then_some(1.0),
+                "{key} pulse.enabled={configured}"
+            );
+        }
+        storage
+            .store(&[openrust_pulse::Entry::new(
+                jiff::Timestamp::now().as_second(),
+                "slow_request",
+                json!(["GET", "/historical-request", ""]).to_string(),
+                Some(12),
+            )
+            .max()
+            .count()
+            .into()])
+            .await
+            .unwrap();
+        app.get("/pulse").await.unwrap().assert_ok();
+        let dashboard = app
+            .get("/pulse/api/metrics?cards=slow_requests")
+            .await
+            .unwrap();
+        dashboard.assert_ok();
+        assert!(
+            dashboard.json()["slow_requests"]
+                .to_string()
+                .contains("/historical-request")
+        );
+    }
+}
+
 fn ingest_configuration_app() -> TestApp {
     TestApp::create(|builder| {
         builder

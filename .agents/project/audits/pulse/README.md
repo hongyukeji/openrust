@@ -1,5 +1,11 @@
 # Pulse
 
+## 应用配置的采集开关 {#provider-recording-enabled}
+
+2026-12-27 从 `4ad1b573f` 接续。固定 Pulse 在服务提供者启动时按 PHP 真值判断 `pulse.enabled`。旧版 SQLite 实际 HTTP 对照在配置为 `null` 时仍启用实例采集及默认请求 Recorder。OpenRust 改用框架已有的真值判断，使实例采集和默认 Recorder 登记读取同一个设置。配置关闭后，已获授权的指标入口仍读取既有记录。 [固定 Pulse 服务提供者](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/PulseServiceProvider.php#L65-L85)
+
+Windows x64、Rust 1.99.0。经构建守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，SQLite 分别通过 42 项和 3 项。独立 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `provider_applies_the_recording_switch_to_manual_and_automatic_recorders`，核对七种配置、直接记录、默认请求 Recorder 和历史指标读回。相关库和测试目标严格 Clippy、修改文件格式、三语正文及品牌检查通过。日志为 `target/tmp/artisan-db-sqlsrv/pulse-recording-enabled-{baseline,final}.log`。
+
 ## 指标查询选项的值类型 {#pulse-query-option-types}
 
 2026-12-27 从 `b246a4b9d` 接续。固定 Pulse 将周期、用量和卡片排序声明为字符串属性。OpenRust 原生指标端点在 SQLite 的实际 HTTP 基线中，把五种结构化值当作参数缺省并返回 200，包括周期数组、周期对象、用量数组、异常排序数组和慢查询排序对象。现在已选择的指标查询选项统一拒绝非字符串值并返回 400。未请求的卡片仍忽略自身选项，字符串形式的未识别排序值继续使用卡片默认排序。 [固定周期属性](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Livewire/Concerns/HasPeriod.php#L9-L26) · [固定用量属性](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Livewire/Usage.php#L26-L47) · [固定卡片组件](https://github.com/laravel/pulse/tree/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Livewire)

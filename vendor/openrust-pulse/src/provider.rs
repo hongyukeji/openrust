@@ -6,12 +6,13 @@ use crate::{
 };
 use openrust::{
     contracts::{
+        config::Repository,
         container::{BindingResolutionError, Container as _},
         foundation::Application as _,
     },
     foundation::Application,
     http::HttpFuture,
-    support::{ProviderResult, ServiceProvider},
+    support::{ProviderResult, ServiceProvider, php_value_truthy},
 };
 use std::sync::Arc;
 #[path = "../database/migrations/2026_12_03_000000_create_pulse_ingest_batches_table.rs"]
@@ -27,6 +28,12 @@ fn binding(e: impl std::error::Error + Send + Sync + 'static) -> BindingResoluti
 }
 fn invalid(message: &str) -> BindingResolutionError {
     binding(crate::Error::InvalidConfiguration(message.into()))
+}
+fn recording_enabled(config: &dyn Repository) -> bool {
+    config
+        .get("pulse.enabled")
+        .as_ref()
+        .is_none_or(php_value_truthy)
 }
 pub(crate) fn duration(value: &serde_json::Value) -> crate::Result<i64> {
     let text = value.as_str().ok_or_else(|| {
@@ -160,7 +167,7 @@ impl ServiceProvider for PulseServiceProvider {
                         .with_ingest_config(ingest_config)
                         .with_options(c.make::<crate::pulse::Options>()?),
                 );
-                if config.get("pulse.enabled").and_then(|v| v.as_bool()) == Some(false) {
+                if !recording_enabled(config.as_ref()) {
                     pulse.stop_recording();
                 }
                 let pending = pulse.clone();
@@ -221,7 +228,7 @@ impl ServiceProvider for PulseServiceProvider {
                     .register(STORE_BATCH_JOB, Arc::new(StoreBatch))
                     .map_err(binding)?;
             }
-            if app.config()?.get("pulse.enabled").and_then(|v| v.as_bool()) != Some(false) {
+            if recording_enabled(app.config()?.as_ref()) {
                 crate::recorders::register_defaults(app).await?;
             }
             Ok(())
