@@ -151,7 +151,7 @@ O01 Activitylog、O02 Horizon、O03 Telescope原生范围、O04 Pennant、O05 Pu
 | 范围 | 接续工作与关闭条件 |
 |---|---|
 | Telescope | Query／Gate 已支持显式登记异步包装器的外层来源，自动回溯普通异步调用栈有语言边界。继续核对关系与驱动变体、出站 multipart 和其他诊断边界，以及公开 Watcher、Entry、关联、仓储、命令与授权面板。列表参数已通过三库对照，Dumps 采集状态和刷新已实测。 [异步包装器来源](#telescope-异步包装器的应用调用行) [筛选与游标](telescope/README.md#列表筛选与游标) [Dumps 面板](telescope/README.md#dumps-面板的采集与轮询) |
-| Pulse | 十个默认 Recorder 的逐项审计持续进行，接续核对事件、过滤、采样、聚合、自定义 Recorder 与 ingest 契约。原生面板已有真实浏览器和三库证据，完整 Livewire 更新生命周期及已记录的排序边界须继续核对。 [卡片和查询](pulse/README.md#面板慢操作异常与用量排序) |
+| Pulse | 十个默认 Recorder 的逐项审计持续进行，接续核对事件、过滤、采样、聚合、自定义 Recorder 与 ingest 契约。原生面板已有真实浏览器和三库证据。上游实测补齐 Livewire 更新路由归因、忽略规则、授权、周期切换和轮询，余下卡片与排序边界按专项账本跟踪。 [Livewire 对照](pulse/README.md#livewire-browser-request-oracle) · [卡片和查询](pulse/README.md#面板慢操作异常与用量排序) |
 | Horizon | 继续核对 `Tags`、管理命令、监督器与 Worker、公开事件、仓储、指标和面板操作。固定 PHP 与原生用真实 Redis Cluster 验证元数据与队列组合；Linux Supervisor、Windows SCM 有固定制品的实际托管证据。集群改动的发布版本、物理 x86_64 和正式 Redis 拓扑继续验收。 [集群复核](horizon/README.md#固定上游的-redis-cluster-实测) [Linux 服务验收](horizon/README.md#linux-arm64-的-supervisor-排空与重启) [Windows 服务验收](horizon/README.md#windows-服务管理器排空与故障恢复) |
 | 发布验收 | Fortify 三个测试目标的历史编译深度溢出已由 `cafd464d6` 修复，包含该修复的 `8e97ccf10` 通过 Windows x64 全工作区严格 Clippy。最终交付快照仍按锁定提交、依赖、目标平台及实际数据库／Redis／Worker 组合复验迁移、关停、恢复、业务端到端和约定的容量范围。平台与供应商条件见发布待办。[历史修复](webhooks/routes.md#失败资源及未闭合项) · [候选证据](rel-v01-msrv.md#候选-8e97ccf10-的-windows-x64-核对) · [发布待办](../todo.md#平台与发布条件) |
 
@@ -818,7 +818,7 @@ Windows 11 ARM64 虚机的 Parallels 共享目录在 Rust 写归档时返回错�
 
 Pulse 补齐字节键仪表值与同批 PHP 宽松去重，Telescope 补齐出站响应的 JSON 形状、空内容判定与小数大小限制，Horizon 补齐 Windows 快速重启中 Supervisor 已退出但旧 Worker 仍持有输出管道的情形。各项固定参考、实际消费者、平台及剩余边界以[Pulse](pulse/README.md#含字节键的通用-graph-与-value)、[Telescope](telescope/README.md#出站响应内容形状与大小限制)及[Horizon](horizon/README.md#master-公开重启)记录为准。
 
-Pulse 的 [PCRE2 起始偏移边界](pulse/README.md#缓存分组字节键进入原生消费者) 已与固定 PHP 核对并写入三语文档。三个扩展仍按固定上游逐项对齐。后续继续核对 Telescope 的异步来源链和剩余响应边界、Pulse 的完整 Livewire 生命周期和其余 Recorder 契约，以及 Horizon 在目标服务管理器、物理 x86_64 和实际故障转移端点上的运行。最终生产矩阵仍需锁定拟交付提交，按实际部署组合验证迁移、升级、关停、恢复和容量。 [发布条件](../todo.md#平台与发布条件)
+Pulse 的 [PCRE2 起始偏移边界](pulse/README.md#缓存分组字节键进入原生消费者) 已与固定 PHP 核对并写入三语文档。[上游 Livewire 浏览器证据](pulse/README.md#livewire-browser-request-oracle) 覆盖实际更新、请求归因和面板授权，剩余卡片边界与 Recorder 契约按专项账本跟踪。后续继续核对 Telescope 的异步来源链和剩余响应边界，以及 Horizon 在目标服务管理器、物理 x86_64 和实际故障转移端点上的运行。最终生产矩阵按实际部署组合验证迁移、升级、关停、恢复和容量。 [发布条件](../todo.md#平台与发布条件)
 
 ### Horizon Windows x64 Redis 运行时复验
 

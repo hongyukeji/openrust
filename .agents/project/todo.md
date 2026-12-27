@@ -1883,6 +1883,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **Pulse 登出请求归因**。SQLite、MySQL 和 PostgreSQL 通过实际会话登出核对两个请求 Recorder 及后续访客请求隔离。 [开发记录](audits/pulse/README.md#logout-request-attribution)
 - [x] **Pulse Livewire 快照类型**。三库通过有效页面快照、空结构回退和非空结构错误，核对 HTTP 响应、两个请求 Recorder 及实际仓储。 [开发记录](audits/pulse/README.md#livewire-snapshot-input-shape)
 - [x] **Pulse Livewire 页面路径类型**。三库实测数字与布尔路径、null 回退、对象和数组错误，以及认证用户计数及慢请求归因。[开发记录](audits/pulse/README.md#livewire-memo-path-values)
+- [x] **Pulse 上游 Livewire 浏览器请求归因**。固定 Pulse 在实际 Livewire 和 Chrome 中通过原页面归因、忽略规则、认证用户计数、面板授权、周期切换及轮询。 [浏览器对照](audits/pulse/README.md#livewire-browser-request-oracle)
 - [x] Pulse 单个记录器统一处理采集开关。三库复验启动注册与实际 HTTP，SQLite 复验 Artisan 心跳恢复。 [开发记录](audits/pulse/README.md#individual-recorder-switch-values)
 - [x] Pulse 缓冲区上限接受数字文本。三库实测同一请求内的有效、无效设置和实际入库。 [开发记录](audits/pulse/README.md#numeric-ingest-buffer)
 - [x] Telescope 采集开关与面板统一读取配置。三库实测实际 HTTP 和仓储，独立 Watcher 注册复验停用。 [开发记录](audits/telescope/README.md#recording-switch-values)
@@ -1892,7 +1893,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Pulse 慢操作支持数字文本阈值，三库实测直接值、匹配规则和默认回退。 [开发记录](audits/pulse/README.md#numeric-thresholds)
 - [x] Pulse 记录器与指标面板共用采样率转换，三库实测数字文本和科学计数法。 [开发记录](audits/pulse/README.md#numeric-sampling-rates)
 - [x] Pulse 实例采集与默认 Recorder 共用应用配置开关，三库实测关闭、启用和历史数据读回。 [开发记录](audits/pulse/README.md#provider-recording-enabled)
-- [ ] **Pulse、Telescope、Horizon 剩余开发与发布验收**。Pulse 的 Recorder 与完整 Livewire 生命周期、Telescope Watcher 的异步来源链及剩余响应契约按专项账本推进。Horizon 待目标 Redis 拓扑、故障转移端点、服务管理器（含 Windows SCM）、物理 x86_64 和最终交付矩阵验收。见[专项账本](audits/extension-parity.md)及[过往平台验收](audits/completed-todo.md#观测扩展已完成验收)。
+- [ ] **Pulse、Telescope、Horizon 剩余开发与发布验收**。Pulse 的 Recorder 与余下卡片边界、Telescope Watcher 的异步来源链及剩余响应契约按专项账本推进。Horizon 待目标 Redis 拓扑、故障转移端点、服务管理器（含 Windows SCM）、物理 x86_64 和最终交付矩阵验收。见[专项账本](audits/extension-parity.md)及[过往平台验收](audits/completed-todo.md#观测扩展已完成验收)。
 
 <a id="artisan-controllers-handoff"></a>
 

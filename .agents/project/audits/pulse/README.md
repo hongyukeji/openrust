@@ -1,5 +1,15 @@
 # Pulse
 
+<a id="livewire-browser-request-oracle"></a>
+
+## 当前浏览器的 Livewire 请求归因
+
+2026-12-27 在隔离 SQLite 应用中运行固定 Pulse `33cc6fc68cd3052aa06227e88e8d933dd3d70a51`。固定 Laravel 13.40.0 的新鲜安装被 Composer 的安全检查拦截，本次补充实测使用 Laravel 13.49.0、Livewire 4.4.13、PHP 8.6.1 和真实 Chrome。固定 Pulse 代码保持原样，Laravel 13.40.0 与 Livewire 3.8.12、4.4.10 的卡片、轮询和持久中间件证据仍见下文。 [固定 Pulse 请求记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowRequests.php) · [固定 Pulse 用户请求记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserRequests.php)
+
+真实浏览器从普通页面和忽略规则内的页面触发两次 Livewire POST，均返回 200。浏览器抓到的首个组件快照指向原页面。SQLite 只留下普通页面的 GET 和 POST 慢请求记录，POST 条目的来源为实际 Livewire 更新路由。同一认证用户有两条普通请求和两条慢用户请求记录。官方面板的访客、登录及退出状态依次返回 403、200 和 403。登录态实测切换至六小时周期、选择慢请求用量并接收自动轮询的 200 响应。
+
+OpenRust 对应入口见本账本的[请求终止采样](#request-termination-sampling)及[首屏卡片延迟加载及隔离](#首屏卡片的延迟加载与隔离)中的原生 HTTP、浏览器及三库结果。本批补充上游浏览器对照。守卫 `artisan-db-sqlsrv` 的 `oracle-dashboard-retry.log` 退出 0，耗时 10.42 秒。证据和锁文件摘要在 `target/tmp/artisan-db-sqlsrv/pulse-livewire-baseline/receipt.json`，收据 SHA-256 为 `fcb8c5b40faaa9261abee6f6111f0dffb38763864bef846f599449c68fd415f7`。
+
 ## 单个记录器的采集开关 {#individual-recorder-switch-values}
 
 2026-12-27 从 `7c8351d6c` 接续。固定 Pulse 依 PHP 真值检查记录器 `enabled`，空配置项回退到开启。SQLite 实际 HTTP 对照中，`SlowRequests.enabled=0` 时仍注册记录器，`Servers.enabled="0"` 时实测 `pulse:check --once` 仍入库。默认注册、请求期间的采样判定和服务器采样现在复用同一判定。 [固定 Pulse 记录器注册](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L99-L118)
