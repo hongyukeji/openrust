@@ -24,7 +24,7 @@
 
 P0-08 的原生 Windows 格式入口已经复验。守卫按 Cargo 的完整目标清单分批格式检查，集中验收时沿用同一 `--final-checks` 命令。[Windows 格式阶段](audits/build-artifacts.md#windows-workspace-format)
 
-P0-11 的导出器已通过 Windows 代码页 936 的清单读取回归。集中验收继续核对新候选的 Rustdoc 与站点集成。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8)
+P0-11 的导出器已通过 Windows 代码页 936 的清单读取回归。冻结候选 `5af36abe7` 的独立 Rustdoc 与三语站点通过本机集成验收。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8) · [当前候选文档](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs)
 
 ## 按范围安排的后续工作
 
@@ -1812,7 +1812,7 @@ REL-V01 对应 P0-08 至 P0-12。按同一候选提交复验。开发与 WSL2 �
 
 macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release 制品及容器部署。Windows x64 和 ARM64 在对应原生环境验证独立制品、终端与服务生命周期。各平台记录运行时资源和依赖。生产 TLS、真实供应商及签名公证按专项账本补充环境、授权及范围。容量与跨主机性能、非首发供应商和暂缓的自动多平台打包工作流继续按现有计划跟踪。
 
-[REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。本机默认及完整 Docker 预设已在 `206398544` 固定并验收。原生 Linux 主机及其 Docker 权限为生产部署验收的恢复条件。
+[REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。冻结候选 `5af36abe7` 的 Linux x86_64 两套 Docker 预设已通过本机部署验收。原生 Linux 主机及其 Docker 权限为生产部署验收的恢复条件。 [轻量预设](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整预设](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full)
 
 - [x] **本机完整安装子项**。固定 `8e97ccf10`，Windows x64 的完整首装和原位重装通过，以安装后 44 个默认 feature 及根锁文件构建后续制品。[安装证据](audits/00-03/init-full.md#rel-v01-8e97c-windows-install)
 - [x] **本机完整预设制品子项**。`5af36abe7` 的 Windows x64 独立 ZIP 通过实际解包、MySQL 94 条迁移、Redis Worker、HTTP、缓存、关停及许可核对。目录搬迁证据保留在已验快照。 [当前制品与摘要](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) · [目录搬迁](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip)
@@ -1821,17 +1821,17 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **P0-09 本机 Linux 完整镜像与 Compose 子项**。`5af36abe7` 复用已验 `install:full` 生成结果构建 `linux/amd64` Release。MySQL 94 条迁移、Redis 独立与常驻 Worker、实际 HTTP、Artisan、关停及容器重建恢复和 11 份许可与声明通过。 [镜像、部署与摘要](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full)
 - [x] **P0-10 本机 Windows x64 Docker WSL2 后端**。原生 Docker CLI、Compose 及 Buildx 通过。实际 Compose 应用自动拉起、在途任务排空、显式停止、HTTP 和 Worker 恢复均已验。[后端与运行证据](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-docker)
 - [x] **P0-10 本机 Windows x64 登录会话托管**。`5af36abe7` 的两套 ZIP 实测定时拉起、应用异常退出后的自动换进程、正常关停退出 0、重启后 HTTP 与实际 Worker 恢复。 [轻量托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting) · [完整托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-full-hosting)
-- [x] **P0-11 本机 Rustdoc 与三语站点子项**。`b83324441` 的独立 Rustdoc 和集成站点已在 Windows x64 验收。根路径和 `/docs/` 均覆盖三语桌面及移动视口、API 源码页、搜索和导航锚点。[快照与验收](audits/laravel-rust-navigation.md#rel-v01-p0-11-rustdoc-site)
+- [x] **P0-11 本机 Rustdoc 与三语站点子项**。`5af36abe7` 的 39 库独立 Rustdoc 和集成站点通过 Windows x64 双前缀验收。根路径和 `/docs/` 均覆盖三语导航、API 源码与实际浏览器入口。 [快照与验收](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs)
 - [x] **P0-12 本机制品与摘要核查**。三套构建输入及来源与主线对应。两套 Windows ZIP、两套 Linux OCI 镜像、Rustdoc 和三语站点 ZIP 摘要已复算。[分发前候选账本](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts)
 - [x] **P0-12 本机升级及回滚演练**。Windows 轻量 ZIP 配 SQLite、Linux 轻量镜像配 PostgreSQL，实测上一版制品切换、业务数据和存储恢复，以及恢复后的 HTTP 与 Artisan。[操作顺序与演练](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback)
 - [x] **P0-12 本机依赖许可盘点**。四套 Cargo 图、实际 Debian 运行包和文档依赖均已核对，补充许可与 MPL 对应源包已校验。需确认的原声明和正式随附条件单独登记。[依赖许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses)
 - [x] **P0-12 本机许可随附及源码取件**。补入维护者原文和仓内嵌套声明。六份候选的许可随附包、四套应用的离线 MPL 源码获取及全部制品摘要通过。[随附材料与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments)
-- [x] **P0-12 本机下载入口**。收件人从模拟入口下载并核对六组制品与许可、8 份不同 MPL 源码，以及两套镜像对应的 75 个 Debian 源版本和 241 个文件。[下载演练](audits/rel-v01-distribution.md#rel-v01-p0-12-download)
+- [x] **P0-12 本机下载入口**。收件人从模拟入口下载并核对 `5af36abe7` 的六组制品与许可、八份不同 MPL 源码，以及两套镜像对应的 75 个 Debian 源版本和 241 个文件。 [当前下载演练](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download)
 - [ ] **P0-12 正式许可随附**。由发布责任人核准三项上游归属，在实际分发渠道复验许可和 MPL 源码入口、Debian 对应源码托管及站点最终公开资源。[正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 - [ ] **候选现场环境**。原生 Linux x86_64 需要隔离主机及非交互 Docker 权限。Windows 需要 ARM64 目标机、无 Rust 工具链的独立环境，以及已选定的服务托管方式和 SCM 权限。macOS 目标机、正式 TLS、真实服务与分发授权分别按平台和专项账本接续。
 - [ ] **P0-11 正式文档托管**。需要确认用于分发的独立 `0.x` 版本来源及目标域名、部署前缀、TLS 和获准的部署权限。条件具备后，在实际托管地址复验版本切换、三语入口、Rustdoc 源码页与搜索、资源路径和 404 行为。
 - [ ] **REL-V01 最终交付快照与项目生产回归**。按 P0-08、P0-09 在原生 Linux 环境记录各组合的提交、依赖、工具链、制品、命令和结果。[历史回归](audits/project-validation-2026-11-23.md)仅覆盖当时 21 包、403 目标。
-- [ ] **最终 Windows 矩阵**。候选 `8e97ccf10` 的两套 ZIP、本机登录会话托管及 Windows x64 Docker Desktop WSL2 后端已通过。后续验系统级 SCM、开机拉起、正式服务账号、独立无工具链主机、ARM64 和纳入交付的其他 Docker 后端。[本机轻量制品](audits/extension-release-licenses.md#rel-v01-8e97c-windows-default-zip) · [本机完整制品](audits/extension-release-licenses.md#rel-v01-8e97c-windows-full-zip) · [恢复条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
+- [ ] **最终 Windows 矩阵**。候选 `5af36abe7` 的两套 ZIP、登录会话托管及 Windows x64 Docker Desktop WSL2 后端已通过。后续验系统级 SCM、开机拉起、正式服务账号、独立无工具链主机、ARM64 和纳入交付的其他 Docker 后端。 [本机轻量制品](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-default-zip) · [本机完整制品](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) · [恢复条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
 - [ ] **最终分发批准**：确定发布版本与目标硬件、复核实际交付物的依赖许可和升级说明，完成用户验收后，再按明确授权改版本、打 tag、推送、创建 Release 或部署。当前 `0.0.0` 仍为开发版本，本地验收不代表已发布。
 
 <a id="webhook-recovery-handoff"></a>
