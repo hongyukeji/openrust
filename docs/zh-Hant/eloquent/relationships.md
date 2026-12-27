@@ -1250,6 +1250,8 @@ pub async fn first_comment_count<Author: Model, Post: Model, Comment: Model>(
 
 用 `related_models` 開啟經單值或多值關聯取得的模型批次。它沿用已載入的值。在批次上呼叫 `get_relation_or_load`，可跨批次讀取下一層關聯，也可以繼續呼叫 `related_models` 深入下一層。批次讀取的結果在該批次存續期間快取。共享實例只出現一次，空關聯不會加入模型。
 
+查詢診斷記錄發起本層批次讀取的呼叫位置，也包括用 `morph_models` 選擇下一組多型模型時的呼叫。沿用已載入的關聯不會再次查詢。
+
 ```rust
 use openrust::database::{
     DatabaseResult,

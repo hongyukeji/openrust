@@ -1507,6 +1507,41 @@ fn collection_navigation_callers(_: &mut Request) -> HttpFuture<'_, Result<Respo
             assert_eq!(pending.await?.unwrap().get_key(), Some(&parent_key));
             root_morph
         };
+        let batch = line!() + 1;
+        let mut related = rows.related_models("batch_children", &children).await?;
+        assert_eq!(related.all().len(), 2);
+        let batch_owner = line!() + 1;
+        let pending = related.related_models("batch_owner", &owner);
+        let owners = pending.await?;
+        assert_eq!(owners.all().len(), 1);
+        assert_eq!(owners.all()[0].get_key(), Some(&parent_key));
+        assert_eq!(
+            related
+                .related_models("batch_owner", &owner)
+                .await?
+                .all()
+                .len(),
+            1
+        );
+        assert!(matches!(
+            related
+                .morph_models::<PageProbe>("batch_subject", &morph, "missing")
+                .await,
+            Err(DatabaseError::InvalidQuery("unknown morph type"))
+        ));
+        let batch_morph = line!() + 1;
+        let pending = related.morph_models::<PageProbe>("batch_subject", &morph, "page");
+        let subjects = pending.await?;
+        assert_eq!(subjects.all().len(), 1);
+        assert_eq!(subjects.all()[0].get_key(), Some(&parent_key));
+        assert_eq!(
+            related
+                .morph_models::<PageProbe>("batch_subject", &morph, "page")
+                .await?
+                .all()
+                .len(),
+            1
+        );
         let fresh = line!() + 1;
         let pending = rows.fresh_with("fresh_children", &children);
         let refreshed = pending.await?;
@@ -1539,6 +1574,9 @@ fn collection_navigation_callers(_: &mut Request) -> HttpFuture<'_, Result<Respo
                 (nested, 1),
                 (nested_morph, 1),
                 (root_morph, 1),
+                (batch, 1),
+                (batch_owner, 1),
+                (batch_morph, 1),
                 (fresh, 2),
                 (eager, 1),
             ],

@@ -254,26 +254,6 @@ impl<'a, M: Model> RelatedBatch<'a, M> {
         }
         self.result::<R>(index, name)
     }
-    }
-
-    /// Continues the chain across every model in this batch.
-    pub async fn related_models<R>(
-        &mut self,
-        name: &str,
-        relation: &R,
-    ) -> DatabaseResult<RelatedBatch<'_, <R::Output as RelatedModels>::Model>>
-    where
-        R: Relation<Parent = M>,
-        R::Output: RelatedModels,
-    {
-        self.load_missing(name, relation).await?;
-        let results = (0..self.models.len())
-            .map(|index| self.result::<R>(index, name))
-            .collect::<DatabaseResult<Vec<_>>>()?;
-        Ok(RelatedBatch::new(
-            results.into_iter().flat_map(RelatedModels::models),
-        ))
-    }
 
     /// Opens the selected polymorphic type as the next batch.
     pub async fn morph_models<T: Model>(
@@ -288,6 +268,31 @@ impl<'a, M: Model> RelatedBatch<'a, M> {
             .map(|index| self.result::<MorphTo<M>>(index, name))
             .collect::<DatabaseResult<Vec<_>>>()?;
         RelatedBatch::from_morph_targets(results.into_iter().filter_map(Option::as_ref), alias)
+    }
+    }
+
+    /// Continues the chain across every model in this batch.
+    #[track_caller]
+    pub fn related_models<R>(
+        &mut self,
+        name: &str,
+        relation: &R,
+    ) -> impl std::future::Future<
+        Output = DatabaseResult<RelatedBatch<'_, <R::Output as RelatedModels>::Model>>,
+    >
+    where
+        R: Relation<Parent = M>,
+        R::Output: RelatedModels,
+    {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            self.load_missing(name, relation).await?;
+            let results = (0..self.models.len())
+                .map(|index| self.result::<R>(index, name))
+                .collect::<DatabaseResult<Vec<_>>>()?;
+            Ok(RelatedBatch::new(
+                results.into_iter().flat_map(RelatedModels::models),
+            ))
+        })
     }
 
     fn result<R: Relation<Parent = M>>(

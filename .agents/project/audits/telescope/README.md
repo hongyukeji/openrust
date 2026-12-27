@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 集合批次下一层查询的调用位置 {#nested-related-batch-callers}
+
+2026-12-27 从 `130b636e5` 接续。固定 Laravel Rust 的关系批量加载在公开入口保存调用位置，固定 Telescope 的 QueryWatcher 据此标出 SQL 来源。OpenRust 的 `RelatedBatch::related_models` 和 `RelatedBatch::morph_models` 继续加载下一层时，基线的 Telescope 实际存储中应用文件为空。两个入口现在在构造 Future 时保存调用位置，并复用既有查询作用域。 [固定批量关联加载](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/relation.rs#L1106-L1125) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L28-L47)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-telescope --test eloquent_relationships --test watchers`，分别 9 项与 34 项通过。独占 MySQL 8.4.13 与 PostgreSQL 18.7 各定向通过 `query_watcher_attributes_collection_navigation_to_the_public_entry`。三库核对 11 条实际 HTTP 查询及各自应用行、共享对象去重、重复访问的缓存复用和未知别名拒绝。首次外部夹具命令未正确传入驱动选择，已在父进程设置变量重跑。框架及 Telescope 相关严格 Clippy、范围格式及三语正文检查通过。日志 `target/tmp/artisan-db-sqlsrv/telescope-nested-batch-{baseline,regressions,mysql,pgsql}.log`。
+
 ## 多态类型发现查询的调用位置 {#morph-discovery-callers}
 
 2026-12-27 从 `bc4cef1de` 接续。固定 Laravel PHP 的通配多态关系在拼接筛选前读取表中实际使用的类型，固定 Telescope 从调用链中读取 SQL 的应用位置。OpenRust 的通配多态筛选和具名关系路径通过内部异步查询发现类型。SQLite 旧版经实际 HTTP 复现 SQL 条目的文件为空。现在十个公开入口在构造 Future 时捕获调用位置，由现有查询作用域传给类型发现 SQL。 [固定通配多态关系](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Concerns/QueriesRelationships.php#L239-L249) · [固定 Telescope QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L28-L47)

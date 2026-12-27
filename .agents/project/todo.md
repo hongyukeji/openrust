@@ -1823,6 +1823,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Telescope 记录查询构建器直接写入的应用调用行。三库验证生成主键、子查询插入、冲突更新与批量增减，并按驱动核对返回列和 `UPDATE FROM`。 [开发记录](audits/telescope/README.md#direct-query-write-callers)
 - [x] Telescope 记录存在性检查与更新或插入的应用调用行。SQLite、MySQL、PostgreSQL 验证条件分支、回调查询及最终写入。 [开发记录](audits/telescope/README.md#compound-query-callers)
 - [x] Telescope 记录集合普通与多态关联浏览、重读和显式预加载的应用调用位置。SQLite、MySQL 和 PostgreSQL 核对实际 SQL、缓存复用及失败路径。 [开发记录](audits/telescope/README.md#collection-navigation-callers)
+- [x] Telescope 记录 `RelatedBatch` 下一层普通与多态查询的应用来源。三库核对实际 HTTP、缓存复用和未知别名拒绝。 [开发记录](audits/telescope/README.md#nested-related-batch-callers)
 - [x] Telescope 记录 Eloquent 单值读取的应用调用位置。SQLite、MySQL、PostgreSQL 覆盖实际取值、空列、找不到记录、多个匹配和反序等待。 [开发记录](audits/telescope/README.md#model-value-callers)
 - [x] Horizon 等待告警按上游比较小数阈值与数值文本，整数零停用。独占 Redis 验证七条队列和四条告警。 [开发记录](audits/horizon/README.md#numeric-wait-thresholds)
 - [x] Pulse 组合请求记录器隔离采样和匹配配置错误。SQLite、MySQL 和 PostgreSQL 实测单次报告及其他请求指标入库。 [开发记录](audits/pulse/README.md#combined-request-recorder-errors)

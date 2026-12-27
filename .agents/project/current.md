@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 可记录集合批次下一层普通与多态关联查询的应用位置。三库 HTTP 核对调用行、批次缓存及未知别名拒绝。 [集合批次嵌套查询](audits/telescope/README.md#nested-related-batch-callers)
+
 2026-12-27 中断的事务会拒绝登记父级提交和回滚回调，普通提交回调共用同一检查。 [事务回调回归](audits/02-04/README.md#interrupted-transaction-callbacks)
 
 2026-12-27 `DeliveredMessage` 的供应商回执头在读取延迟附件并重建 MIME 后仍可读取。Resend 回环复验回执、Message-ID 和附件顺序。 [MIME 回执回归](audits/06-06/README.md#deferred-mime-provider-receipt)

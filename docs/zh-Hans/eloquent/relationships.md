@@ -1250,6 +1250,8 @@ pub async fn first_comment_count<Author: Model, Post: Model, Comment: Model>(
 
 用 `related_models` 打开经单值或多值关系取得的模型批次。它复用已加载的值。在批次上调用 `get_relation_or_load`，可跨批次读取下一层关系，也可以继续调用 `related_models` 深入下一层。批次读取的结果在该批次存续期间缓存。共享实例只出现一次，空关系不会加入模型。
 
+查询诊断记录发起本层批量读取的调用位置，也包括用 `morph_models` 选择下一组多态模型时的调用。复用已加载的关系不会再次查询。
+
 ```rust
 use openrust::database::{
     DatabaseResult,

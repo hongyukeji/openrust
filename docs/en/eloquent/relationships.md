@@ -1250,6 +1250,8 @@ pub async fn first_comment_count<Author: Model, Post: Model, Comment: Model>(
 
 Use `related_models` to open a batch of models reached through a singular or plural relationship. It reuses already-loaded values. Call `get_relation_or_load` on that batch to fetch the next relationship across its models, or call `related_models` again to traverse another level. Results fetched on a batch are cached for that batch's lifetime. Shared instances appear once, and empty relationships contribute no models.
 
+Query diagnostics attribute a batch query to the call that opened that level, including when `morph_models` selects the next polymorphic group. Reusing a loaded relationship issues no query.
+
 ```rust
 use openrust::database::{
     DatabaseResult,
