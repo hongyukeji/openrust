@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 LR-06 补入开发环境、目录、日志、追踪、扩展、限流、WebSocket、授权、加密、哈希及字符串等十二章的实际消费者。核对三语 36 个目标和 20 条证据链接，最终制品和未核示例继续按专项追踪。 [三语导航账本](audits/laravel-rust-navigation.md)
+
 2026-12-28 LR-06 核对 Context、视图、模板、Head、广播、并发任务、文件存储和进程八章。三语 24 个目标及 19 条消费者证据链接通过复核。 [三语导航账本](audits/laravel-rust-navigation.md)
 
 2026-12-28 Pulse 的两条迁移使用所属应用的采集开关，测试环境可跳过不受支持的具名连接。SQLite、MySQL、PostgreSQL 和 MariaDB 实测 Artisan 跳过、拒绝、账本及受支持配置恢复。 [迁移消费者](audits/pulse/README.md#pulse-migration-switch)

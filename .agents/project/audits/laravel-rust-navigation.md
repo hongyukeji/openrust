@@ -96,9 +96,9 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | --- | --- | --- | --- |
 | Getting Started | `installation.md` | `getting-started/installation.md` | 已实测默认骨架的 HTTP 与 Artisan 入口，以及 Windows x64 的安装预检、故障恢复和原位重装。正式目标环境与升级路径按发布矩阵验收。 [默认骨架](00-02/lr-01-macos-skeleton.md) · [Windows 完整安装](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `upgrading.md` | `prologue/upgrade.md` | v0.3.0 新增入口，[三语升级指南和骨架技能](laravel-rust-v030-delta.md#三语升级指南和骨架技能) |
-| Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 部分对应 |
+| Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 实际 `artisan dev` 已验 Web、SQLite 队列、Vite 子进程的重试和失败退出，Unix 伪终端与 Windows ARM64 已验控制台关停。构建守卫和隔离源码按项目规范执行，最终平台组合继续复验。 [进程启动和关停](06-08/README.md#artisan-dev-并发执行与关停) · [原生 Windows](06-08/README.md#artisan-dev-windows-进程树与-ctrlc) |
 | Getting Started | `configuration.md` | `getting-started/configuration.md` | 已实测环境选择、启动配置错误，以及 Artisan 配置缓存的生成、清除和损坏恢复。生产注入及其余配置示例继续核对。 |
-| Getting Started | `structure.md` | `getting-started/structure.md` | 对应页待逐项验收 |
+| Getting Started | `structure.md` | `getting-started/structure.md` | OpenRust 的入口在根 `main.rs`，应用装配、配置、路由和资源各有独立目录。实际 Windows 首装和原位重装核对生成清单、Provider、迁移和应用定制保留。可选功能和其他部署平台按安装账本跟踪。 [独立安装消费者](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `prelude.md` | `getting-started/prelude.md` | 部分对应，应用和测试导入已实际验收 |
 | Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-5af36abe7-linux-default) |
 | Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 实际应用验证 Provider 先注册后启动、重复启动、错误传播和路由装配失败阻止监听。完整安装的生命周期按制品账本验收。 |
@@ -115,8 +115,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 真实 HTTP、Artisan 教程和测试客户端已验设置、加密回传、指定路径删除、重定向 Cookie 和无效 Cookie 响应。应用密钥轮换及旧值撤销另有会话消费者。 [Cookie 设置与回传](00-02/lr-02-routing.md#响应-cookie-构造与回传) · [会话密钥轮换](00-02/lr-02-authentication.md#2026-12-18-密钥轮换与凭据撤销) |
 | The Basics | `csrf.md` | `the-basics/csrf.md` | 真实 TCP 已验默认 Web 无令牌返回 419、同一会话提交有效令牌、排除组和单路由，以及路由缓存后的同样边界。子域、代理和完整交付组合按原账本继续核对。 [中间件排除](00-02/lr-02-routing.md#按类型排除路由中间件) · [默认后备保护](00-02/lr-02-routing.md#默认后备方法) |
 | The Basics | `errors.md` | `the-basics/errors.md` | 真实 HTTP 与三语示例已验非法响应头进入应用异常处理、仅执行一次、自定义渲染失败后的回落和 JSON 500。定向处理器另验超时、异常报告与独立请求。其他错误页和自定义处理链按专项复核。 [响应头与应用异常](00-02/lr-02-routing.md#响应头构造与应用异常) · [处理器超时](00-02/lr-02-routing.md#处理器超时及异常报告) |
-| The Basics | `logging.md` | `the-basics/logging.md` | 对应页待逐项验收 |
-| The Basics | `tracing.md` | `the-basics/logging.md` | 部分对应 |
+| The Basics | `logging.md` | `the-basics/logging.md` | 实际 HTTP 与独立 Artisan 已验日志渠道、格式器、请求上下文、异常报告及 Pail 输出。网络渠道以对应本机协议消费者实测。正式供应商和交付组合按观测专项核对。 [日志教程各批](logging-tutorial/README.md) |
+| The Basics | `tracing.md` | `the-basics/logging.md` | 实际 HTTP、数据库、队列和 Artisan 已验框架跨度、错误及结束阶段。OTLP 本地消费者覆盖记录及跨进程任务关联，托管收集器和其他目标制品按各自条件核对。 [跨度与 OTLP](laravel-rust-v030-delta.md#日志与-otlp-输出) · [独立 Worker 观测](06-04/lr-04-queue-dispatch.md) |
 | Frontend | `inertia.md` | `getting-started/frontend.md#inertia-pages` | 可选 Inertia 适配已实现。现有 HTTP、浏览器及 SSR 证据覆盖默认 Blade、启用后的欢迎页、多语视口和 SSR 中断回退。最终平台组合待复验。 [Inertia 欢迎页](laravel-rust-v030-delta.md#inertia-欢迎页) |
 | Frontend | `views.md` | `the-basics/views.md` | 真实 HTTP、三语示例和 Artisan 已验视图数据、具名片段、缺失及条件回退、子视图和并发应用隔离。包视图和可选模板引擎的装配按路由账本逐项核对。 [视图片段](03-08/README.md#blade-片段) · [套件视图配置](00-02/lr-02-routing.md#应用与套件的视图配置) |
 | Frontend | `templates.md` | `the-basics/blade.md` | OpenRust 默认使用 Blade。实际 HTTP 与 Artisan 已验布局、子视图、组件属性、默认转义、算术、模板错误和缓存。固定章节中的 MiniJinja 宏和过滤器按可选引擎及具体示例继续对照。 [布局栈](03-08/README.md#布局栈和单次渲染) · [Blade 算术与启动器](testing-rust.md#windows-rust-naming-encoding) |
@@ -126,15 +126,15 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `tasks.md` | `digging-deeper/concurrency.md` | 实际 HTTP 已验并发上限、超时 504、错误取消、后台异常及关停拒绝。HTTP、Worker 和独立 Artisan 进程覆盖 Ticks 登记、运行和关停回调。阻塞任务与剩余平台继续按专项核对。 [并发与超时](06-04/lr-04-workflows.md#task-进程内并发与超时) · [后台任务](06-04/lr-04-workflows.md#task-后台任务) · [独立进程 Ticks](06-04/lr-04-workflows.md#worker-与长运行命令的-ticks) |
 | Digging Deeper | `console.md` | `digging-deeper/artisan.md` | 独立 Artisan 已验命令注册、参数、交互、信号和退出状态，Windows 标准 Release 已验可选 Tinker。固定 Rust 章节的其余适用示例继续逐项核对。 [Artisan 教程消费者](artisan-tutorial/README.md) · [Windows Tinker](../plans/tinker-native-repl.md#windows-standard-release-lockfile) |
 | Digging Deeper | `events.md` | `digging-deeper/events.md` | WSL2 的 HTTP 和 Artisan 实测类型化事件同步、后台派发、替身记录及应用隔离。队列监听器在独立 Worker 上的事务与失败路径按专项逐项核对。 [类型化事件消费者](06-04/lr-04-workflows.md#类型化事件替身的-http-与-artisan-消费者) |
-| Digging Deeper | `feature-flags.md` | `packages/pennant.md` | 部分对应 |
+| Digging Deeper | `feature-flags.md` | `packages/pennant.md` | 实际 HTTP、Blade 与独立 Worker 已验类型化特性、作用域缓存和应用隔离。三库验证持久化及并发，外部存储验证排序去重的批量读取和缺值停用。最终功能组合按包账本接续。 [批量读取](pennant/README.md#external-feature-batch) · [包消费者](pennant/README.md#最终单包验收2026-11-21) |
 | Digging Deeper | `filesystem.md` | `digging-deeper/filesystem.md` | 两个实际应用已验默认与具名盘的隔离、并发解析、旧句柄拒绝、签名上传及下载。Windows 实测本地盘和外部驱动边界，WSL2 实测自定义／读穿盘及失败报告。托管 S3 和最终部署按实际凭据与范围核对。 [磁盘归属与签名](03-01/README.md#storage-signed-disk-owner) · [自定义与读穿盘](06-04/lr-04-storage.md) |
 | Digging Deeper | `http-client.md` | `digging-deeper/http-client.md` | 已实测原生与构建器的重试条件、最终状态、文件上传和正文重放。其他扩展消费者及最终组合继续核对。 [HTTP 开发回归](06-04/README.md#http-retry-condition-budget) |
-| Digging Deeper | `packages.md` | `digging-deeper/packages.md` | 对应页待逐项验收 |
+| Digging Deeper | `packages.md` | `digging-deeper/packages.md` | 实际安装及 Artisan 已验按需启用、包发现、配置缓存、资源发布、重复安装和定制保留。单开与组合的驱动、Provider 和独立调用方按官方扩展记录复验。 [安装与扩展管理](00-03/init-full.md) · [生成项目的依赖边界](dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies) |
 | Digging Deeper | `processes.md` | `digging-deeper/processes.md` | 实际进程已验字面参数、应用路径、异步输出、PID、Unix 信号、非零退出及空闲时限。Artisan 与 HTTP 验证运行中进程和替身入口，Windows 与 Unix 的最终制品按平台复验。 [运行中进程](06-04/lr-04-workflows.md#原生-runningprocess-与-chunks) · [错误与时限](06-04/lr-04-workflows.md#原生-processresult-与错误类型) · [进程替身](06-04/lr-04-workflows.md#原生-processfake) |
 | Digging Deeper | `queues.md` | `digging-deeper/queues.md` | 冻结候选 `5af36abe7` 两套 Linux 制品已验独立和常驻 Worker 消费、关停和恢复，轻量版另验 PostgreSQL 在途作业正常完成。各类型化派发、批次、重试及外部驱动按队列账本逐项核对。 [轻量制品](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整制品](08-04/docker.md#rel-v01-5af36abe7-linux-full) |
-| Digging Deeper | `rate-limiting.md` | `digging-deeper/rate-limiting.md` | 对应页待逐项验收 |
+| Digging Deeper | `rate-limiting.md` | `digging-deeper/rate-limiting.md` | 真实 HTTP 已验允许、429、响应头、自定义响应、窗口重置和多限流策略。独立进程通过实际 Redis 的并发配额，具名限流另验跨应用隔离及认证属性。 [HTTP 验收](04-07/README.md#验收) · [认证属性额度](04-07/README.md#认证模型属性配额) · [Redis Cluster](04-07/README.md#redis-cluster-多额度与-04-07-整单元验收) |
 | Digging Deeper | `scheduling.md` | `digging-deeper/scheduling.md` | 独立 Artisan 已验时区、频率、过滤、错误和继续执行。真实 Redis 跨进程通过同分钟选举、重叠锁、共享中断和关停，三语共同示例经编译并用 `schedule:list` 执行。类型化事件和包注册继续核对。 [调度消费者](06-05/README.md#验收) |
-| Digging Deeper | `websockets.md` | `packages/reverb.md` | 部分对应 |
+| Digging Deeper | `websockets.md` | `packages/reverb.md` | 实际 Artisan、WebSocket 和 Chrome 已验订阅、私有授权、定向投递与重连。两种本机 HTTPS/WSS 代理组合验证信任和拒绝，独立 Redis 验证双进程分发。正式证书和物理跨主机按部署条件验收。 [用户与定向投递](08-02/README.md#user-sign-in) · [HTTPS 和 WSS](08-02/README.md#nginx-tls-acceptance) |
 | Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 原生持久化工作流已实现。三库通过实际存储、独立 Worker 定时推进、唤醒确认丢失补派和重复通知回归。跨主机及最终交付组合待验。 [工作流恢复验收](06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement) |
 | Database | `database.md` | `database/getting-started.md` | Windows 候选已用实际服务验收 MySQL 与 PostgreSQL 的连接、TLS、Artisan 建库和快照。SQL Server 通过 Windows 和 Linux 的 IPv6 TLS 登录、迁移账本读取及错误 CA 拒绝。其余公开配置及生产拓扑按数据库账本核对。 [两库消费者](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) · [SQL Server](rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls) |
 | Database | `queries.md` | `database/queries.md` | 三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块。SQL Server 实服务通过绑定脱敏、普通查询、事务回滚及后续写入。其余类型化投影和查询表达式按专项账本核对。 [查询开发回归](02-04/README.md#native-sql-preview) · [SQL Server 查询与事务](02-04/README.md#schema-session-query-errors) |
@@ -148,10 +148,10 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Models | `factories.md` | `eloquent/factories.md` | 三库实际 HTTP 已验模型工厂的最终状态、父模型及静默创建和异步延迟写入。实际行数、调用位置和同一工厂重复调用已核对。其余序列、自定义状态和关联组合见工厂账本。 [工厂状态](telescope/README.md#factory-state-callers) · [延迟写入](telescope/README.md#factory-lazy-callers) |
 | Models | `search.md` | `digging-deeper/search.md` | 实际 Meilisearch 和应用入口已验 Artisan 索引、导入、应用向量、Hugging Face 真模型语义分页、索引删除和 Worker。Typesense 与 Turbopuffer 按各自账本跟踪，OpenAI 与托管向量服务待授权。 [真实 Meilisearch](02-04/README.md#meilisearch-hugging-face-consumer) · [模型向量及同步](02-04/README.md#lr-03-数据库向量存储与排名) |
 | Security | `authentication.md` | `security/authentication.md` | 已实测原生请求守卫、跨请求隔离、类型化提供器、密码从写库读取、当前设备保留及其他设备回收。真实外部登录仍按供应商范围验收。 |
-| Security | `authorization.md` | `security/authorization.md` | 对应页待逐项验收 |
+| Security | `authorization.md` | `security/authorization.md` | 真实 TCP、SQLite 和三语 Artisan 示例已验类型化策略、前置允许与拒绝、访客分派和动作回退。编译拒绝错误签名，Inertia 与 Sanctum 组合有独立消费者。更多能力组合按认证账本接续。 [策略与授权验证](00-02/lr-02-authentication.md#类型化策略属性与授权前置钩子) |
 | Security | `verification.md` | `security/verification.md` | SQLite、MySQL 和隔离 SMTP 已实测实际链接、邮箱变更后旧签名拒绝、重复验证只发一次事件及验证后的身份。正式邮件供应商按部署条件继续核对。 [真实邮件与数据库](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
-| Security | `encryption.md` | `security/encryption.md` | 对应页待逐项验收 |
-| Security | `hashing.md` | `security/hashing.md` | 对应页待逐项验收 |
+| Security | `encryption.md` | `security/encryption.md` | 实际 HTTP 与 Artisan 已验请求加密器、跨应用隔离、无密钥错误和历史密钥轮换。SQLite 会话及 OAuth 回调的三库加密持久化有独立证据，模型列的其余组合按实现核对。 [请求加密器](00-02/lr-02-routing.md#请求级加密器) · [令牌持久化](02-04/README.md#lr-05-socialite-令牌加密持久化) |
+| Security | `hashing.md` | `security/hashing.md` | 实际 HTTP 和 Artisan 验证哈希生成、校验、内置及自定义驱动，以及无效默认配置的启动拒绝。框架和应用消费者核对配置缓存，凭据迁移场景按认证账本接续。 [默认驱动和配置缓存](00-02/lr-01-macos-skeleton.md#hashing-default-driver-startup) |
 | Security | `passwords.md` | `security/passwords.md` | 已实测 SMTP 收件回访、重置限流、并发令牌单次消费、自定义邮件，以及未登记账户的失败路径。其他后端和生产邮件按认证账本验收。 [真实邮件与数据库](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
 | Security | `social-login.md` | `packages/socialite.md` | 部分对应。原生授权、OIDC、测试替身及令牌加密已用 HTTP 消费者验收。 [LR-05 验收](02-04/README.md#lr-05-socialite-原生-oauth2-授权与回调) |
 | Communication | `mail.md` | `digging-deeper/mail.md` | Mailpit、真实 Sendmail、HTTP 和 Artisan 已验传输、Blade 与 Markdown、附件、密送、双 MIME、发送事件和替身。正式账户与类型化工厂的其他入口继续核对。 [邮件与通知整单元](06-06/README.md#06-06-整单元验收) |
@@ -160,7 +160,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Communication | `sms.md` | `digging-deeper/sms.md` | 实际 HTTP、独立 SQLite Worker 和本机供应商协议夹具已验发送方优先级、非法号码、替身隔离、加密入队与失败重投。真实供应商账户待验。 [短信消费者](06-06/README.md#lr-04-原生短信发送方默认值与应用上下文) |
 | Utilities | `time.md` | `digging-deeper/helpers.md#dates-and-intervals`、`the-basics/blade.md#date-helpers` | Rust 适配。原生 UTC 时钟、Jiff 导出、Prelude 的 `ToSpan`、`Dates`、`ExactDuration`、`Moment`、应用时间位移及模板日期辅助入口已通过 HTTP、旧测试时钟回归和三语检查。原生队列延迟通过三库，其余时间参数待核对。 [时钟验收](07-01/README.md#lr-04-原生-utc-时钟) |
 | Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery`、`packages/pennant.md#typed-flags` | 原生布尔抽样、应用级测试控制和固定 feature flag 消费者通过 HTTP、三库与三语验收，macOS 本机复验待执行。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
-| Utilities | `strings.md` | `digging-deeper/strings.md` | 对应页待逐项验收 |
+| Utilities | `strings.md` | `digging-deeper/strings.md` | 实际 HTTP 处理器和六组 Cargo 目标已验 Prelude 的转写、缩写、词形与换行，包含多语、重复空白及边界。所有辅助方法和标识符入口按各自示例继续核对。 [原生字符串消费者](laravel-rust-v030-delta.md#原生字符串的缩写与换行) |
 | Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 部分对应。三语测试入门已核对 `create()` 与 `try_create()` 的共享预检。Windows x64／Rust 1.99.0 的 `refuses_production_and_never_migrates_an_existing_database` 通过。服务替换启动顺序和测试时钟按专项记录复验。 [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
 
 2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。配置、生命周期、容器、中间件、请求、验证、响应、URL 和认证的已验范围来自 `5af36abe7` 的 Windows 启动与 HTTP 回归。各记录保留实际源码、工具链及数据库范围，固定章节的其余适用示例和发布组合继续核对。 [候选 HTTP 消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
@@ -172,6 +172,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 2026-12-28 核对固定 v0.3.0 的 Routing、Handlers、Session、Cookies、CSRF Protection 和 Error Handling 六章。按实际 HTTP、独立 Artisan、数据库会话与测试客户端的已验范围记录对应行为，保留各消费者原有源码和平台范围。剩余参数和部署行为按各专项接续。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 2026-12-28 核对固定 v0.3.0 的 Context、Views、Templates、Head Metadata、Broadcasting、Concurrency and Tasks、File Storage、Processes 八章。按实际 App、HTTP、Artisan、Worker 或子进程记录已验证契约，保留模板引擎、托管广播、对象存储和目标制品的各自条件。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
+
+2026-12-28 核对 Development、Directory Structure、Logging、Tracing、Feature Flags、Package Development、Rate Limiting、WebSockets、Authorization、Encryption、Hashing 和 Strings 十二章。记录安装器、HTTP、Artisan、Redis、Worker 和部署夹具的适用证据，逐项保留独立平台、外部权限和未核示例的边界。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 ## 首发三语站点复验
 
