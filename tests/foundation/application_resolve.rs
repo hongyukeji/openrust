@@ -392,3 +392,33 @@ async fn custom_axum_server_rejects_requests_after_boot_failure() {
         assert!(server.await.unwrap_err().is_cancelled());
     }
 }
+
+#[tokio::test]
+async fn custom_axum_server_rejects_non_object_cache_configuration() {
+    use openrust::testing::TestApp;
+    use serde_json::json;
+
+    let fixture = TestApp::create(|builder| builder).unwrap();
+    let application = Application::configure_at(fixture.root().into())
+        .with_routing(|routing, _| {
+            routing.health("ready/");
+        })
+        .booted_sync(|app| {
+            app.config()?.set("cache", json!(false))?;
+            Ok(())
+        })
+        .create();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, application.into_router())
+            .await
+            .unwrap();
+    });
+
+    let response = fetch(address, "GET", "/ready").await;
+    assert!(response.starts_with("HTTP/1.1 503"), "{response}");
+    assert!(!response.contains("cache"), "{response}");
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}

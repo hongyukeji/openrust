@@ -5,6 +5,7 @@ use std::sync::{
 
 use openrust::{
     cache::{self, MemoryStore},
+    contracts::foundation::Application as _,
     foundation::configuration::Routing,
     routing::Router,
     testing::TestApp,
@@ -134,6 +135,58 @@ async fn cache_startup_rejects_a_missing_final_default_store() {
         .await
         .expect_err("未定义的默认缓存存储应阻止启动");
     assert!(matches!(error, BootstrapError::Cache(ref message) if message.contains("missing")));
+}
+
+#[tokio::test]
+async fn cache_startup_rejects_a_non_object_final_configuration() {
+    use openrust::foundation::BootstrapError;
+
+    let application = |value| {
+        TestApp::create(move |builder| {
+            builder.booted_sync(move |app| {
+                app.config()?.set("cache", value)?;
+                Ok(())
+            })
+        })
+        .unwrap()
+    };
+    for value in [json!(false), json!([]), json!("memory"), json!(null)] {
+        let mut app = application(value);
+        let error = app.boot().await.expect_err("非对象的缓存配置应阻止启动");
+        assert!(
+            matches!(error, BootstrapError::Cache(ref message) if message.contains("cache") && message.contains("对象")),
+            "{error}"
+        );
+    }
+
+    let worker = application(json!(false))
+        .artisan(["queue:work", "--once", "--sleep=0"])
+        .await;
+    worker.assert_exit_code(1);
+    assert!(
+        worker.stderr.contains("cache") && worker.stderr.contains("对象"),
+        "{worker:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_booted_callback_can_repair_the_cache_configuration() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .booting(|app| {
+                app.config()?.set("cache", json!(false))?;
+                Ok(())
+            })
+            .booted_sync(|app| {
+                app.config()?.set("cache", json!({"default":"memory"}))?;
+                Ok(())
+            })
+    })
+    .unwrap();
+    app.artisan(["config:show", "cache"])
+        .await
+        .assert_successful()
+        .expects_output("  default  memory");
 }
 
 #[test]

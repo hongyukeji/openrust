@@ -345,6 +345,12 @@ impl CacheManager {
 
     pub(crate) fn validate_drivers(&self) -> Result<(), String> {
         let config = self.config().map_err(|error| error.to_string())?;
+        if config
+            .get("cache")
+            .is_some_and(|section| !section.is_object())
+        {
+            return Err("cache 必须为配置对象".into());
+        }
         let mut stores = config
             .get("cache.stores")
             .unwrap_or_else(|| serde_json::json!({}));

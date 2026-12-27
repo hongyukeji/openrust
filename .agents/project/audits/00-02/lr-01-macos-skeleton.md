@@ -1,5 +1,13 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 缓存配置段的对象校验 {#cache-configuration-object}
+
+2026-12-27 从 `0fb58dccd` 接续。固定 Laravel Rust 将缓存设置作为类型化 `Cache` 交给驱动注册流程。OpenRust 的启动检查原来逐个读取缓存子键，`booted` 写入 `cache=false` 后仍报告启动成功，实际 TCP 探活返回 200。现在已提供的最终 `cache` 配置段须为对象，错误由原有 `StartupError::Cache` 报告。 [固定缓存配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/cache.rs#L21-L52) · [固定缓存驱动注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L1082-L1089)
+
+Windows x64、Rust 1.99.0 经构建守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust -p openrust-framework --test application_resolve --test cache_extensions --test cache_facade --test workflow_config`，四个目标共 50 项通过，单列的追踪夹具由父用例以独立进程实际执行。探活返回 503，响应隐藏缓存诊断。布尔、数组、字符串及显式 null 返回缓存启动错误，Artisan `queue:work --once --sleep=0` 退出 1 并报告字段。启动回调仍可用对象修正配置，`config:show cache` 实际读取修正后的 `memory` 存储。日志为 `target/tmp/artisan-db-sqlsrv/cache-configuration-shape-reproduced.log` 和 `target/tmp/artisan-db-sqlsrv/cache-configuration-shape-verified.log`。
+
+应用库、框架库与四个测试目标严格 Clippy 通过。修改文件格式、三语正文和差异检查通过。
+
 ## Artisan 启动回调诊断 {#artisan-startup-diagnostics}
 
 2026-12-27 从 `9eeff870d` 接续。固定 Laravel Rust 将启动钩子 panic 的原因与源码位置写入诊断文本。OpenRust 已保存原始错误，但实际 Artisan `list` 在旧版只输出通用的生命周期回调失败说明，随后退出 1。现在生命周期启动错误的显示内容含原始原因，控制台和启动日志沿用现有错误输出渠道。 [固定启动错误处理](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/boot.rs#L51-L79) · [固定源码位置回归](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs#L82-L99)

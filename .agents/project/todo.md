@@ -1116,6 +1116,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 已声明调度任务的配置与注入依赖在启动时校验并归入 `StartupError::Schedule`，已实测 Artisan 动态命令解析。 [调度启动校验](audits/00-02/lr-01-macos-skeleton.md#schedule-startup-validation)
 - [x] LR-01 搜索、队列及工作流读取 `booted` 后的最终配置。搜索和工作流通过 HTTP、Artisan 及 Worker 启动回归，覆盖回调修正与无效配置拒绝。 [启动校验回归](audits/00-02/lr-01-macos-skeleton.md#search-workflow-booted-settings)
 - [x] LR-01 应用启动拒绝布尔值、数组和字符串形式的搜索配置段，并返回 `StartupError::Search`。 [搜索配置对象回归](audits/00-02/lr-01-macos-skeleton.md#search-configuration-object)
+- [x] LR-01 非对象缓存配置被归入 `StartupError::Cache`。真实 TCP 探活和 Artisan Worker 实测拒绝最终无效配置，回调修正后仍能启动。 [缓存配置对象回归](audits/00-02/lr-01-macos-skeleton.md#cache-configuration-object)
 - [x] LR-01 启动回调和立即注册的 Provider 发生 panic 后返回分类错误。实测源码位置、Provider 名称、失败后重复启动及 HTTP 响应脱敏。[启动钩子诊断回归](audits/00-02/lr-01-macos-skeleton.md#startup-hook-panic-diagnostics)
 - [x] LR-01 Artisan 报告启动回调的原始原因和源码位置，实测退出 1，TCP 的探活和普通响应均隐藏诊断。[控制台启动诊断](audits/00-02/lr-01-macos-skeleton.md#artisan-startup-diagnostics)
 - [ ] LR-01 继续核对其他启动错误的分类和传播。默认独立归档已在 Windows x64 和 WSL2 验证无效语言标签及未定义队列连接的两类错误、退出码与配置恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md) · [最低工具链账本](audits/rel-v01-msrv.md)
