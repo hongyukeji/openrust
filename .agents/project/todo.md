@@ -1551,7 +1551,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04：无收件人 MIME 已通过附件、邮件头、空正文及投递拒绝回归，同时覆盖多 Reply-To 和仅密送收件人的传输信封。[开发记录](audits/06-06/README.md#mail-mixed-attachment-order)
 - [x] LR-04：MIME 日期使用应用时钟。真实 HTTP 复验预览和发送，下载延迟附件后保留已组装邮件的日期。[开发记录](audits/06-06/README.md#mime-application-clock)
 - [ ] LR-04：核对 Resend 附件 path 与 content 互斥、切换 SMTP 后的完整 MIME、重试 Message-ID、显式 ID 和自定义传输。
-- [ ] LR-04：迁移附件 HTTP 夹具，验证 HTTPS、凭据、重定向、上传、相对路径、混合来源及 25 MiB 边界；核对 Resend 远端下载。
+- [x] LR-04：附件 HTTP 夹具已纳入 Rust `mail_notifications`。复用实际 Worker 的重定向拒绝、远端 503、缺失文件与 SMTP 投递，以及混合来源和 25 MiB 限制的实测证据。 [Rust 夹具](audits/06-04/lr-04-queue-dispatch.md#mail-attachment-rust-fixture) · [混合附件与 MIME](audits/06-06/README.md#deferred-mime-provider-receipt) · [附件限额](audits/06-06/README.md#remote-attachment-size-limit)
+- [ ] LR-04：继续实测附件的真实 HTTPS 握手、凭据拒绝、上传来源与应用根相对路径。Resend 托管端下载按真实供应商验收跟踪。 [真实服务](#external-acceptance)
 - [ ] LR-04：验证邮件与通知邮件真实入队、密文篡改、密钥轮换、事务回滚、模板变化、附件读取和重试 ID。
 - [x] LR-04：核对 SentMessage 与 DeliveredMessage 的返回契约、邮件头、无 ID 回执及 Telescope 观测。 [投递回执回归](audits/06-06/README.md#lr-04-投递回执迁移)
 - [x] LR-04：重建含延迟附件的 MIME 时保留已投递邮件的供应商回执头。Resend 回环复验完整 MIME、回执及投递 ID。[开发记录](audits/06-06/README.md#deferred-mime-provider-receipt)
