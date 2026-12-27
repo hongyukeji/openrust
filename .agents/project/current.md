@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 Telescope 请求采集按解码后的应用路径匹配。SQLite、MySQL 和 PostgreSQL 经真实 HTTP 核对根路径、编码、尾斜杠与允许清单优先级，并分别核对请求条目与处理器事件。 [路径过滤回归](audits/telescope/README.md#request-path-policy)
+
 2026-12-28 LR-06 补入开发环境、目录、日志、追踪、扩展、限流、WebSocket、授权、加密、哈希及字符串等十二章的实际消费者。核对三语 36 个目标和 20 条证据链接，最终制品和未核示例继续按专项追踪。 [三语导航账本](audits/laravel-rust-navigation.md)
 
 2026-12-28 LR-06 核对 Context、视图、模板、Head、广播、并发任务、文件存储和进程八章。三语 24 个目标及 19 条消费者证据链接通过复核。 [三语导航账本](audits/laravel-rust-navigation.md)

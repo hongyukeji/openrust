@@ -200,11 +200,13 @@ impl NativeWatcher {
         {
             return false;
         }
-        let path = path.trim_start_matches('/');
+        let path = path.trim_matches('/');
+        let path = percent_encoding::percent_decode_str(if path.is_empty() { "/" } else { path })
+            .decode_utf8_lossy();
         if let Some(only @ Value::Array(_)) = self.config.get("telescope.only_paths")
             && only.as_array().is_some_and(|paths| !paths.is_empty())
         {
-            return matches(&only, path);
+            return matches(&only, &path);
         }
         let prefix = self
             .config
@@ -224,7 +226,7 @@ impl NativeWatcher {
                 "vendor/telescope*",
                 "vendor/horizon*"
             ]),
-            path,
+            &path,
         ) {
             return false;
         }
@@ -233,7 +235,7 @@ impl NativeWatcher {
                 .config
                 .get("telescope.ignore_paths")
                 .unwrap_or(json!([])),
-            path,
+            &path,
         )
     }
     fn response_content(&self, telescope: &Telescope, event: &RequestHandled) -> Value {

@@ -205,6 +205,8 @@ async fn client_rewrites_fall_back_to_buffered_input_and_retries_keep_original_p
 }
 
 fn web_routes() -> Result<(), openrust::routing::RoutingError> {
+    openrust::support::facades::Route::get("/", handler)?;
+    openrust::support::facades::Route::get("/watcher-path/{*path}", handler)?;
     openrust::support::facades::Route::get("/request-session", observed_session)?;
     Ok(())
 }
@@ -1322,6 +1324,95 @@ async fn provider_boot_is_lazy_and_native_lifecycles_flush_isolated_collectors()
             .unwrap()
             .len(),
         2
+    );
+}
+
+#[tokio::test]
+async fn path_policy_matches_decoded_application_paths_for_all_request_entries() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let config = app.app().config().unwrap();
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    let cases = [
+        (&[][..], &["/"][..], "/?probe=root-ignored", false),
+        (
+            &[],
+            &["watcher-path/archive"],
+            "/watcher-path/%61rchive/?probe=encoded-ignored",
+            false,
+        ),
+        (
+            &[],
+            &["watcher-path/archive"],
+            "/watcher-path/archive/?probe=trailing-ignored",
+            false,
+        ),
+        (
+            &[],
+            &["watcher-path/a+b"],
+            "/watcher-path/a%2Bb?probe=plus-ignored",
+            false,
+        ),
+        (
+            &[],
+            &["watcher-path/a+b"],
+            "/watcher-path/a%20b?probe=space-allowed",
+            true,
+        ),
+        (&["/"], &["/"], "/?probe=root-allowed", true),
+        (
+            &["/"],
+            &[],
+            "/watcher-path/archive?probe=outside-only",
+            false,
+        ),
+        (
+            &["watcher-path/archive"],
+            &["watcher-path/archive"],
+            "/watcher-path/%61rchive/?probe=encoded-allowed",
+            true,
+        ),
+    ];
+    let mut previous_events = 0;
+    let mut observed = Vec::new();
+    for (only, ignore, uri, _) in cases {
+        config.set("telescope.only_paths", json!(only)).unwrap();
+        config.set("telescope.ignore_paths", json!(ignore)).unwrap();
+        app.get(uri).await.unwrap().assert_ok().assert_content("ok");
+        let requests = repository
+            .get(Some(EntryType::Request), EntryQueryOptions::default())
+            .await
+            .unwrap();
+        let (_, query) = uri.split_once('?').unwrap();
+        let captured = requests
+            .iter()
+            .filter(|entry| {
+                entry.content["uri"]
+                    .as_str()
+                    .and_then(|uri| uri.split_once('?'))
+                    .is_some_and(|(_, recorded)| recorded == query)
+            })
+            .count();
+        let events = repository
+            .get(Some(EntryType::Event), EntryQueryOptions::default())
+            .await
+            .unwrap()
+            .iter()
+            .filter(|entry| entry.content["name"] == "probe")
+            .count();
+        observed.push((uri, captured, events - previous_events));
+        previous_events = events;
+    }
+    assert_eq!(
+        observed,
+        cases.map(|(_, _, uri, allowed)| {
+            let expected = usize::from(allowed);
+            (uri, expected, expected)
+        })
     );
 }
 
