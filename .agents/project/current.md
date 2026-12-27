@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 REL-V01 冻结候选 `5af36abe7` 的 Windows x64 全仓格式和严格 Clippy 已通过。三份隔离源码与 Git 归档逐文件一致，八组锁定依赖与此前候选一致。 [候选门禁](audits/rel-v01-msrv.md#rel-v01-5af36abe7-windows)
+
 2026-12-27 Tinker 兼容引擎保留应用依赖锁并定位 Windows 动态标准库。冻结候选 `5af36abe7` 的 Windows x64 标准 Release 通过公开应用模型、全部四项真实引擎验收、普通 `PATH` 和 ConPTY。 [Tinker 验收记录](plans/tinker-native-repl.md#windows-standard-release-lockfile)
 
 2026-12-27 SQLite 的原生操作由打开连接的模块执行。Windows 实测 Tinker 跨求值输入写入、提交和回读，框架八个 Cargo 目标在隔离三库中报告 145 项通过。 [SQLite 消费者验收](audits/02-04/README.md#sqlite-native-connection-owner)

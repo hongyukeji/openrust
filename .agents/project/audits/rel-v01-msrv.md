@@ -1,5 +1,13 @@
 # REL-V01 最低工具链
 
+## 候选 5af36abe7 的 Windows x64 门禁 {#rel-v01-5af36abe7-windows}
+
+固定 `5af36abe76733f0b9448770d2e0fbc41e2f03be9`。三份隔离源码各核对 Git 归档的 8,128 个普通文件，全部逐字节一致。归档 SHA-256 为 `3320cb02e0baf9a95f965cf40c4ecd861dd2f6cc2bc7a97ad0272fc4f22c1343`。根锁文件与独立验收锁文件的 SHA-256 分别为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e` 和 `d356a0e742077b58e8e4eec1801a8d2ecbd9697fde647989e316f67925557270`。
+
+原生 Windows x64 MSVC 使用 Rust 1.99.0，经 `artisan-db-sqlsrv --final-checks` 核对 879 个 Cargo 目标格式，锁定工作区默认 feature 的全目标严格 Clippy 通过。Tinker 标准 Release 通过真实 Artisan、公开应用模型、Evcxr 的 4 个用例和原生终端。框架 SQLite 改动另有隔离三库的 145 项消费者证据。Windows 和 Linux 的默认与完整预设，对普通及构建依赖共八组锁定包名、版本和许可声明逐项对照，与 `c0f3ffe41` 一致。 [Tinker](../plans/tinker-native-repl.md#windows-standard-release-lockfile) · [三库回归](02-04/README.md#sqlite-native-connection-owner)
+
+冻结清单、工作区门禁、Tinker 与依赖对照原始记录在 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `snapshot.json`、`workspace-final.log`、`tinker-windows-release.log` 和 `release-graph.log`。默认和完整发布预设按各自制品账本记录。
+
 ## 候选 c0f3ffe41 的 Windows x64 本地回归 {#rel-v01-c0f3ffe41-windows}
 
 固定 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc`，原生 Windows x64、Rust 1.99.0。Git 归档 SHA-256 为 `03925be8808b8508d21ecf7ba78877a6a9c8dc693289415aca4c9ac85bc6f460`。根与独立验收锁文件 SHA-256 分别为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e` 和 `d356a0e742077b58e8e4eec1801a8d2ecbd9697fde647989e316f67925557270`。复用工作路径和缓存，两份隔离源码逐字节匹配 Git 归档的 8,128 个文件。
