@@ -394,6 +394,67 @@ async fn queue_driver_validation_follows_provider_registration_and_is_scoped_to_
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
+#[tokio::test]
+async fn queue_table_validation_follows_the_driver_selected_at_boot() {
+    use openrust::{foundation::BootstrapError, testing::TestApp};
+
+    let create = |custom| {
+        TestApp::create(|builder| {
+            let builder = builder
+                .with_config(|_, _| {
+                    Ok([
+                        ("app".into(), json!({"locale":"en"})),
+                        (
+                            "queue".into(),
+                            json!({"default":"exports","connections":{
+                                "exports":{"driver":"database","table":"warehouse/exports"}
+                            }}),
+                        ),
+                    ]
+                    .into())
+                })
+                .with_route_files(Routing::default().api(|router: &mut Router| {
+                    router.get("/queue-driver", || async {
+                        let connection = Queue::connection(None)?;
+                        Ok::<_, HttpError>(connection.get_connection_name())
+                    });
+                    Ok(())
+                }));
+            if custom {
+                builder.booted(|container| async move {
+                    container.make::<QueueManager>()?.extend(
+                        "DaTaBaSe",
+                        |container, name, settings| {
+                            assert_eq!(settings["table"], "warehouse/exports");
+                            let manager = container.make::<QueueManager>()?;
+                            Ok(Arc::new(ExtensionQueue {
+                                name: name.into(),
+                                inner: manager.connection(Some("sync"))?,
+                            }))
+                        },
+                    );
+                    Ok(())
+                })
+            } else {
+                builder
+            }
+        })
+        .unwrap()
+    };
+
+    create(true)
+        .get("/api/queue-driver")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("exports");
+    let app = create(false);
+    assert!(matches!(
+        app.http_kernel().bootstrap().await,
+        Err(BootstrapError::Queue(reason)) if reason.contains("queue.connections.exports.table")
+    ));
+}
+
 fn register_extension(manager: &QueueManager) {
     manager.extend("custom", |container, name, settings| {
         let manager = container.make::<QueueManager>().map_err(QueueError::from)?;

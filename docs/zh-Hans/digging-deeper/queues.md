@@ -22,7 +22,7 @@ Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务�
 
 队列服务启动时会检查默认连接、数据库队列表名、批次表名，以及使用 `database-uuids` 时的失败任务表名。表名支持 `table` 或 `schema.table`。任务名称在任务中必须唯一，回调名称在回调中必须唯一。遇到冲突可通过 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名称。
 
-启动前可将 `&openrust::config::queue::Queue` 传给 `openrust::queue::validate` 检查类型化配置。默认连接必须列在 `connections` 中，选用 `sync` 时也要声明。应用完全未配置队列时仍使用 `sync`。可在 `booted` 中更新队列配置或注册自定义驱动。回调执行完毕后，应用会核对最终配置和驱动注册情况，检查过程不会连接后端。配置错误会阻止 HTTP、Artisan 和 Worker 启动。
+启动前可将 `&openrust::config::queue::Queue` 传给 `openrust::queue::validate` 检查类型化配置。默认连接必须列在 `connections` 中，选用 `sync` 时也要声明。应用完全未配置队列时仍使用 `sync`。可在 `booted` 中更新队列配置或注册自定义驱动。回调执行完毕后，应用会核对最终配置和驱动注册情况，检查过程不会连接后端。注册名为 `database` 的自定义驱动时，由它的工厂读取配置中的 `table` 值。配置错误会阻止 HTTP、Artisan 和 Worker 启动。
 
 类型化任务派发先解析连接和队列，再登记提交后回调。连接不存在时，派发会立即报错。事务内可以先取得任务 ID，最外层事务提交后，Worker 和队列替身才能看到任务。回滚到保存点会丢弃该保存点之后登记的任务。`queue::dispatch_sync` 立即执行，使用同一数据库连接的写入会参与当前事务。
 

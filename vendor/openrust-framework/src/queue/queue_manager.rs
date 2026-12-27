@@ -471,6 +471,14 @@ impl QueueManager {
                 .and_then(Value::as_str)
                 .filter(|driver| !driver.is_empty())
                 .ok_or_else(|| format!("队列连接 `{name}` 未指定驱动"))?;
+            if connectors.contains_key(&driver.to_ascii_lowercase()) {
+                continue;
+            }
+            if driver == "database"
+                && let Some(table) = config.get("table")
+            {
+                super::validation::connection_table(name, table.as_str())?;
+            }
             if !matches!(
                 driver,
                 "sync"
@@ -483,7 +491,6 @@ impl QueueManager {
                     | "beanstalkd"
                     | "failover"
             ) && !(cfg!(feature = "sqs") && driver == "cloud")
-                && !connectors.contains_key(&driver.to_ascii_lowercase())
             {
                 return Err(format!("队列连接 `{name}` 使用了未注册的驱动 `{driver}`"));
             }

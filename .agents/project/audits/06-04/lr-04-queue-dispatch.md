@@ -1,5 +1,13 @@
 # LR-04 任务派发与超时错误
 
+## 选定驱动后的队列表名校验 {#queue-driver-table-validation}
+
+2026-12-27 从 `a88209da3` 接续。固定 Laravel Rust 对类型化 `ConnectionConfig::Database` 校验表标识符。OpenRust 的具名连接允许登记同名自定义驱动，并在运行时优先选择其工厂。旧版启动仍按 `database` 的内置表名规则拒绝该连接，在实际 HTTP 消费者复现 `queue.connections.exports.table` 启动错误。见 `target/tmp/artisan-db-sqlsrv/queue-driver-table-baseline-retry.log`。 [固定版队列校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue.rs#L589-L618)
+
+启动校验先确认应用登记的驱动，再对内置数据库连接校验表名。自定义工厂在正常解析时接收原始 `table` 字符串，类型化校验和内置数据库驱动复用标识符规则。HTTP 回归使用 `booted` 注册的 `DaTaBaSe` 工厂读取 `warehouse/exports`，并在另一应用的内置路径复验表名拒绝。
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test queues --test queue_boot --test workflow_config`，默认环境报告 20 项通过。SQLite 实测数据库队列投递与领取，MySQL 8.4.13 和 PostgreSQL 18.7 各用独占数据库重复实际 HTTP 队列测试。首次夹具变量名未匹配测试入口，按目标要求映射连接地址并启用必需变量后复跑通过。框架库与三个测试目标严格 Clippy、改动范围格式、三语内容和 Git 差异检查通过。日志见 `target/tmp/artisan-db-sqlsrv/queue-driver-table-verified.log` 与 `target/tmp/artisan-db-sqlsrv/queue-driver-table-databases.log`。
+
 ## 校验最终队列配置 {#queue-final-startup-settings}
 
 2026-12-27 从 `12eaec41e` 接续。固定 Laravel Rust 在注册应用提供者后核对类型化队列配置。OpenRust 的应用仓储支持在 `booted` 更新最终配置，旧版队列 Provider 提前拒绝待修正的配置。基线实际 HTTP 报告 `queue 必须是配置映射`，没有进入 `booted` 回调。见 `target/tmp/artisan-db-sqlsrv/queue-final-config-baseline.log`。 [固定版启动校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L989-L1043)

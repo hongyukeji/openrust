@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 队列启动按应用实际选定的驱动校验表名。同名自定义数据库驱动经 HTTP 读取自己的 `table` 设置，三库复验内置队列。 [驱动表名校验](audits/06-04/lr-04-queue-dispatch.md#queue-driver-table-validation)
+
 2026-12-27 队列配置在 `booted` 完成后校验。HTTP 和 Artisan Worker 均可使用启动回调修正的配置，无效的最终设置仍按队列启动错误报告。 [最终队列配置](audits/06-04/lr-04-queue-dispatch.md#queue-final-startup-settings)
 
 2026-12-27 显式关闭 Schema 会话后，Telescope 记录清理 SQL 的实际应用调用行。SQLite 和 MySQL 实测临时表清理与连接归还，PostgreSQL 复验现有 Schema 查询。 [Schema 会话清理](audits/telescope/README.md#schema-session-close-callers)

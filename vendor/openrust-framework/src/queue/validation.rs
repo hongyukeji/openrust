@@ -34,6 +34,10 @@ fn table(key: &str, value: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) fn connection_table(name: &str, value: Option<&str>) -> Result<(), String> {
+    table(&format!("queue.connections.{name}.table"), value)
+}
+
 /// 检查类型化队列配置与静态注册名称，不连接后端。
 pub fn validate(config: &Queue) -> Result<(), String> {
     if !config.connections.contains_key(&config.default) {
@@ -41,10 +45,7 @@ pub fn validate(config: &Queue) -> Result<(), String> {
     }
     for (name, connection) in &config.connections {
         if let ConnectionConfig::Database(database) = connection {
-            table(
-                &format!("queue.connections.{name}.table"),
-                Some(&database.table),
-            )?;
+            connection_table(name, Some(&database.table))?;
         }
     }
     table("queue.batching.table", Some(&config.batches.table))?;
@@ -69,7 +70,7 @@ fn section<'a>(queue: &'a Value, key: &str) -> Result<Option<&'a Map<String, Val
         .transpose()
 }
 
-// 应用仓储允许局部配置和隐式 sync。用同一份快照检查默认连接、表名和驱动。
+// 应用仓储允许局部配置和隐式 sync。管理器从同一份快照校验连接驱动及其设置。
 pub(super) fn validate_settings(
     queue: Option<&Value>,
 ) -> Result<Option<&Map<String, Value>>, String> {
@@ -89,13 +90,6 @@ pub(super) fn validate_settings(
     let connections = section(queue, "connections")?;
     if name != "sync" && !connections.is_some_and(|entries| entries.contains_key(name)) {
         return Err(format!("未定义默认队列连接 `{name}`"));
-    }
-    for (name, settings) in connections.into_iter().flatten() {
-        if settings.get("driver").and_then(Value::as_str) == Some("database")
-            && let Some(value) = settings.get("table")
-        {
-            table(&format!("queue.connections.{name}.table"), value.as_str())?;
-        }
     }
     if let Some(batches) = section(queue, "batching")? {
         for key in ["table", "jobs_table"] {
