@@ -423,6 +423,10 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 `db::listen` and `DatabaseManager::listen` register synchronous `QueryInfo` callbacks across managed connections. `connection.listen` applies only to that connection and its clones. Manager callbacks run first. A cursor reports its first successful response once. For the original `QueryExecuted` event API, replace `connection.listen(listener)?` with `connection.listen_event(listener)?`; `Db::listen` is unchanged.
 
+The synchronous listeners also receive successful transaction control statements, including savepoint creation, release, and rollback. These notifications have no bindings. Subscribe to the transaction lifecycle events for the current transaction depth.
+
+A connection or transaction call to `scalar`, `insert`, `update`, or `delete` reports its application call site in `QueryInfo` and in the query details of a driver error.
+
 A cursor that fails before its first response sends no success notification. If a later fetch fails, the listener has already run once. Inspect `error.query_error()` for the original query and its call site, including when PostgreSQL fetches rows in batches.
 
 Listeners also receive successful transaction and savepoint commands after the session lock is released. A nested rollback and its savepoint release form one notification. Automatic cleanup of a dropped transaction is not reported.

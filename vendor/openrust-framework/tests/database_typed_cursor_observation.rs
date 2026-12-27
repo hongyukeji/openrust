@@ -3,20 +3,29 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
 
 use openrust::{
     config::{ConfigError, Environment, Repository, database::ConnectionConfig},
-    contracts::events::{Event, Listener},
+    contracts::{
+        container::Container as _,
+        events::{Dispatcher as _, Event, Listener},
+        foundation::Application as _,
+    },
     database::{
         Bindings, Connection, DatabaseCursorExt as _, DatabaseError, DatabaseManager,
-        DatabaseResult, Db, QueryInfo, Value as DatabaseValue,
-        events::{QueryBindings, QueryExecuted, QueryRole},
+        DatabaseResult, Db, Driver, QueryInfo, Value as DatabaseValue,
+        events::{
+            QueryBindings, QueryExecuted, QueryRole, TransactionBeginning, TransactionCommitted,
+            TransactionCommitting, TransactionRolledBack,
+        },
     },
-    events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
+    events::{
+        Delivery, Dispatcher, EventContext, EventError, EventFuture, EventResult, ListenerResponse,
+    },
     foundation::Application,
 };
 use serde_json::{Value, json};
@@ -69,6 +78,332 @@ impl Listener for ExecutionProbe {
             Ok(None)
         })
     }
+}
+
+#[tokio::test]
+async fn connection_and_transaction_aliases_keep_application_query_locations() -> DatabaseResult<()>
+{
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure_at(root.path().to_path_buf())
+        .with_config(ordinary_query_settings)
+        .create();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let name = std::env::var_os("TEST_DATABASE_PRECISION_URL").map(|_| "external");
+        let db = Db::connection(name)?;
+        let create = "CREATE TABLE alias_caller_probe (id BIGINT NOT NULL)";
+        db.unprepared(create).await?;
+        let event = Arc::new(ExecutionProbe::default());
+        db.listen_event(event.clone())?;
+        let listener = Arc::new(Mutex::new(Vec::new()));
+        let captured = listener.clone();
+        db.listen(move |info| captured.lock().unwrap().push(info.clone()));
+
+        macro_rules! operation {
+            ($line:expr, $query:expr) => {{
+                let expected = $line;
+                let value = $query.await?;
+                let notified = listener.lock().unwrap().pop().unwrap();
+                let dispatched = event.0.lock().unwrap().pop().unwrap();
+                for info in [notified, dispatched] {
+                    assert!(
+                        info.location
+                            .file()
+                            .ends_with("database_typed_cursor_observation.rs")
+                    );
+                    assert_eq!(info.location.line(), expected);
+                }
+                value
+            }};
+        }
+        macro_rules! verify_aliases {
+            ($consumer:ident) => {{
+                let insert = "INSERT INTO alias_caller_probe (id) VALUES (20)";
+                let update = "UPDATE alias_caller_probe SET id = 30";
+                let select = "SELECT id FROM alias_caller_probe";
+                let delete = "DELETE FROM alias_caller_probe";
+                assert!(operation!(line!(), $consumer.insert(insert, &[])));
+                assert_eq!(operation!(line!(), $consumer.update(update, &[])), 1);
+                assert_eq!(
+                    operation!(line!(), $consumer.scalar(select, &[])),
+                    DatabaseValue::Integer(30)
+                );
+                assert_eq!(operation!(line!(), $consumer.delete(delete, &[])), 1);
+
+                let invalid = "UPDATE missing_alias_caller_probe SET id = 25";
+                // 这个调用展开到 verify_aliases! 的调用行。
+                let line = line!();
+                let error = $consumer.update(invalid, &[]).await.unwrap_err();
+                let info = error.query_error().unwrap();
+                assert!(
+                    info.location
+                        .file()
+                        .ends_with("database_typed_cursor_observation.rs")
+                );
+                assert_eq!(info.location.line(), line);
+                assert!(listener.lock().unwrap().is_empty());
+                assert!(event.0.lock().unwrap().is_empty());
+            }};
+        }
+
+        verify_aliases!(db);
+        let mut tx = db.begin().await?;
+        listener.lock().unwrap().clear();
+        verify_aliases!(tx);
+        tx.roll_back(None).await
+    })
+    .await
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum TransactionDiagnostic {
+    Hook(&'static str, usize),
+    Query(&'static str, String),
+    Event(&'static str, u32),
+}
+
+struct TransactionDiagnostics {
+    name: String,
+    calls: Mutex<Vec<TransactionDiagnostic>>,
+    active: AtomicBool,
+}
+
+impl Listener for TransactionDiagnostics {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        context: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if !self.active.load(Ordering::SeqCst) {
+                return Ok(None);
+            }
+            if let Some(event) = event.downcast_ref::<QueryExecuted>() {
+                let info = event.query_info().ok_or(EventError::InvalidPayload)?;
+                if info.connection == self.name {
+                    assert_eq!(context.transaction().unwrap().level(), 2);
+                    self.calls
+                        .lock()
+                        .unwrap()
+                        .push(TransactionDiagnostic::Query("event", info.sql));
+                }
+                return Ok(None);
+            }
+            macro_rules! transaction_payload {
+                ($kind:ty) => {
+                    event
+                        .downcast_ref::<$kind>()
+                        .map(|event| (<$kind>::NAME, &event.connection, event.level))
+                };
+            }
+            let (kind, connection, level) = transaction_payload!(TransactionBeginning)
+                .or_else(|| transaction_payload!(TransactionCommitting))
+                .or_else(|| transaction_payload!(TransactionCommitted))
+                .or_else(|| transaction_payload!(TransactionRolledBack))
+                .ok_or(EventError::InvalidPayload)?;
+            assert_eq!(connection.name(), self.name);
+            assert_eq!(
+                context.transaction().map(|tx| tx.transaction_level()),
+                (level > 0).then_some(level)
+            );
+            self.calls
+                .lock()
+                .unwrap()
+                .push(TransactionDiagnostic::Event(kind, level));
+            Ok(None)
+        })
+    }
+}
+
+#[tokio::test]
+async fn transaction_controls_reach_scoped_query_and_event_consumers() -> DatabaseResult<()> {
+    use TransactionDiagnostic::{Event, Hook, Query};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure_at(root.path().to_path_buf())
+        .with_config(ordinary_query_settings)
+        .create();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let name = if std::env::var_os("TEST_DATABASE_PRECISION_URL").is_some() {
+            "external"
+        } else {
+            "main"
+        };
+        let manager = app.container().make::<DatabaseManager>().unwrap();
+        let db = manager.connection(name)?;
+        db.unprepared("CREATE TABLE transaction_diagnostic_probe (id BIGINT NOT NULL)")
+            .await?;
+        let other = manager.connection("native")?;
+        let probe = Arc::new(TransactionDiagnostics {
+            name: name.into(),
+            calls: Mutex::default(),
+            active: AtomicBool::new(true),
+        });
+        let block_root = Arc::new(AtomicBool::new(true));
+        let block_nested = Arc::new(AtomicBool::new(true));
+        for (scope, blocked_depth, reject) in
+            [("manager", 0, block_root), ("connection", 1, block_nested)]
+        {
+            let observed = probe.clone();
+            let hook = move |connection: &str, depth| {
+                assert_eq!(connection, observed.name);
+                observed.calls.lock().unwrap().push(Hook(scope, depth));
+                if depth == blocked_depth && reject.swap(false, Ordering::SeqCst) {
+                    return Err(DatabaseError::InvalidQuery("事务诊断测试拒绝开启事务"));
+                }
+                Ok(())
+            };
+            if scope == "manager" {
+                manager.before_starting_transaction(hook);
+            } else {
+                db.before_starting_transaction(hook);
+            }
+        }
+        let driver = db.driver();
+        let begin = if matches!(driver, Driver::MySql | Driver::MariaDb) {
+            "START TRANSACTION"
+        } else {
+            "BEGIN"
+        };
+        let insert = "INSERT INTO transaction_diagnostic_probe (id) VALUES (?)";
+        let select = "SELECT 61";
+        let location = Arc::new(AtomicUsize::new(0));
+        for scope in ["manager", "connection"] {
+            let observed = probe.clone();
+            let location = location.clone();
+            let listener = move |info: &QueryInfo| {
+                if !observed.active.load(Ordering::SeqCst) {
+                    return;
+                }
+                if info.connection == observed.name {
+                    assert_eq!(info.driver, driver);
+                    assert!(!info.read && !info.joined_transaction);
+                    if info.sql == insert {
+                        assert_eq!(
+                            info.location.line() as usize,
+                            location.load(Ordering::SeqCst)
+                        );
+                        assert_eq!(info.bindings.len(), 1);
+                        assert!(info.bindings[0].value.is_none());
+                    } else {
+                        assert!(info.bindings.is_empty());
+                        assert!(info.location.file().ends_with("transaction.rs"));
+                    }
+                } else {
+                    assert_eq!(scope, "manager");
+                    assert_eq!(info.connection, "native");
+                    assert_eq!(info.sql, select);
+                    assert!(info.read);
+                }
+                observed
+                    .calls
+                    .lock()
+                    .unwrap()
+                    .push(Query(scope, info.sql.clone()));
+            };
+            if scope == "manager" {
+                manager.listen(listener);
+            } else {
+                db.listen(listener);
+            }
+        }
+        let dispatcher = app.container().make::<Dispatcher>().unwrap();
+        for event in [
+            TransactionBeginning::NAME,
+            TransactionRolledBack::NAME,
+            TransactionCommitting::NAME,
+            TransactionCommitted::NAME,
+        ] {
+            dispatcher
+                .listen(event, probe.clone(), Delivery::Sync)
+                .unwrap();
+        }
+        Db::listen(probe.clone())?;
+
+        assert!(matches!(
+            db.begin().await,
+            Err(DatabaseError::InvalidQuery("事务诊断测试拒绝开启事务"))
+        ));
+        let mut tx = db.begin().await?;
+        assert!(matches!(
+            tx.begin().await,
+            Err(DatabaseError::InvalidQuery("事务诊断测试拒绝开启事务"))
+        ));
+        assert_eq!(tx.level(), 1);
+        let mut nested = tx.begin().await?;
+        let params = [DatabaseValue::Integer(40)];
+        location.store(line!() as usize + 1, Ordering::SeqCst);
+        nested.insert(insert, &params[..]).await?;
+        nested.rollback().await?;
+        let mut nested = tx.begin().await?;
+        let params = [DatabaseValue::Integer(80)];
+        location.store(line!() as usize + 1, Ordering::SeqCst);
+        nested.insert(insert, &params[..]).await?;
+        nested.commit().await?;
+        tx.commit().await?;
+        assert_eq!(other.select(select, &[]).await?.len(), 1);
+
+        let savepoint = "SAVEPOINT framework_savepoint_1";
+        let rollback =
+            "ROLLBACK TO SAVEPOINT framework_savepoint_1; RELEASE SAVEPOINT framework_savepoint_1";
+        let release = "RELEASE SAVEPOINT framework_savepoint_1";
+        assert_eq!(
+            *probe.calls.lock().unwrap(),
+            [
+                Hook("manager", 0),
+                Hook("manager", 0),
+                Hook("connection", 0),
+                Query("manager", begin.into()),
+                Query("connection", begin.into()),
+                Event(TransactionBeginning::NAME, 1),
+                Hook("manager", 1),
+                Hook("connection", 1),
+                Hook("manager", 1),
+                Hook("connection", 1),
+                Query("manager", savepoint.into()),
+                Query("connection", savepoint.into()),
+                Event(TransactionBeginning::NAME, 2),
+                Query("manager", insert.into()),
+                Query("connection", insert.into()),
+                Query("event", insert.into()),
+                Query("manager", rollback.into()),
+                Query("connection", rollback.into()),
+                Event(TransactionRolledBack::NAME, 1),
+                Hook("manager", 1),
+                Hook("connection", 1),
+                Query("manager", savepoint.into()),
+                Query("connection", savepoint.into()),
+                Event(TransactionBeginning::NAME, 2),
+                Query("manager", insert.into()),
+                Query("connection", insert.into()),
+                Query("event", insert.into()),
+                Query("manager", release.into()),
+                Query("connection", release.into()),
+                Event(TransactionCommitted::NAME, 1),
+                Event(TransactionCommitting::NAME, 1),
+                Query("manager", "COMMIT".into()),
+                Query("connection", "COMMIT".into()),
+                Event(TransactionCommitted::NAME, 0),
+                Query("manager", select.into()),
+            ]
+        );
+        probe.active.store(false, Ordering::SeqCst);
+        assert_eq!(
+            db.query("SELECT COUNT(*) FROM transaction_diagnostic_probe")
+                .scalar::<i64>()
+                .await?,
+            Some(1)
+        );
+        assert_eq!(
+            db.query("SELECT id FROM transaction_diagnostic_probe")
+                .scalar::<i64>()
+                .await?,
+            Some(80)
+        );
+        Ok(())
+    })
+    .await
 }
 
 #[tokio::test]

@@ -18,6 +18,8 @@ LR-04 邮件附件通过实际 HTTPS 的证书信任和主机名拒绝、含凭�
 
 LR-01／03 搜索、工作流及队列启动的 23 项定向回归通过。搜索实测三库，新增消费者核对缓存读回、同名驱动的应用隔离及初始化后的替换拒绝。 [搜索与启动消费者](audits/02-04/README.md#search-runtime-cached-consumers)
 
+LR-03 修复连接和事务的四个查询别名丢失应用调用位置。SQLite、MySQL、PostgreSQL 验证查询通知、驱动失败、两级事务钩子及保存点，Telescope 实际 HTTP 核对持久化来源。涉及生产源码，后续冻结候选须包含本批。 [事务诊断回归](audits/02-04/README.md#transaction-control-query-diagnostics)
+
 2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 
 2026-12-28 候选 `16b3311bd` 的原生 Windows x64 轻量与完整 Release ZIP 均通过登录会话自动拉起、关停恢复和实际 Worker。轻量通过三库和 ConPTY，完整通过 94 条 MySQL 迁移及独立 Redis 队列，两套随附许可均经归档内容与摘要核对。 [Windows 轻量制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [Windows 完整制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip)

@@ -32,6 +32,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/gate-callers", gate_callers)?;
     Route::get("/gate-outer-callers", gate_outer_callers)?;
     Route::get("/query-callers", query_callers)?;
+    Route::get("/query-alias-callers", query_alias_callers)?;
     Route::get("/compound-query-callers", compound_query_callers)?;
     Route::get("/direct-query-write-callers", direct_query_write_callers)?;
     Route::get(
@@ -1971,6 +1972,61 @@ fn query_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             }),
         )
     })
+}
+
+fn query_alias_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let db = Db::connection(None)?;
+        let table = format!("{}alias_http_probe", db.get_table_prefix());
+        db.unprepared(&format!("create table {table} (id bigint not null)"))
+            .await?;
+        let insert = format!("insert into {table} (id) values (4)");
+        let update = format!("update {table} set id = 8");
+        let select = format!("select id from {table}");
+        let delete = format!("delete from {table}");
+
+        let connection_insert = line!() + 1;
+        db.insert(&insert, &[]).await?;
+        let connection_update = line!() + 1;
+        db.update(&update, &[]).await?;
+        let connection_select = line!() + 1;
+        db.scalar(&select, &[]).await?;
+        let connection_delete = line!() + 1;
+        db.delete(&delete, &[]).await?;
+
+        let mut tx = db.begin().await?;
+        let transaction_insert = line!() + 1;
+        tx.insert(&insert, &[]).await?;
+        let transaction_update = line!() + 1;
+        tx.update(&update, &[]).await?;
+        let transaction_select = line!() + 1;
+        tx.scalar(&select, &[]).await?;
+        let transaction_delete = line!() + 1;
+        tx.delete(&delete, &[]).await?;
+        tx.commit().await?;
+        let expected = [
+            connection_insert,
+            connection_update,
+            connection_select,
+            connection_delete,
+            transaction_insert,
+            transaction_update,
+            transaction_select,
+            transaction_delete,
+        ]
+        .map(|line| (line, 1));
+        Response::json(http::StatusCode::OK, json!(expected))
+    })
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_connection_and_transaction_aliases_to_the_route() {
+    assert_query_source_lines(
+        "/api/query-alias-callers",
+        "alias_http_probe",
+        &["insert ", "update ", "select ", "delete "],
+    )
+    .await;
 }
 
 fn connection_diagnostic_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

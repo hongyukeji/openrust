@@ -315,6 +315,14 @@ LR-03 诊断字段迁移：对照 7837d40d8 db/diagnostics.rs 的 QueryInfo、Bi
 
 LR-03 查询监听迁移裁决：7837d40d8 db/diagnostics.rs:191、224、246 与 db.rs:1039 约定成功后以 QueryInfo 同步通知管理器及连接。既有 Connection::listen(Arc<dyn Listener>) 注册应用级 QueryExecuted，语义和签名均不同，迁至 listen_event；保留 Db::listen 事件门面，迁移时长处理器、数据库和队列消费者。db::listen、DatabaseManager::listen 与 Connection::listen 不依赖事件分发器。待验回调顺序、绑定隐私、游标首次响应、事务控制语句、失败与隔离。
 
+### LR-03 事务控制与应用查询位置 {#transaction-control-query-diagnostics}
+
+从 `827ae2d227818033bc88511db13829edcb3bc7e5` 接续，隔离源码采用 `fa485da85` 的生产基线并叠加本批改动。固定 Laravel Rust v0.3.0 的诊断契约在成功执行事务控制语句后向管理器和连接通知 `QueryInfo`。OpenRust 的 `Db::listen` 另保留 `QueryExecuted` 事件入口。 [固定诊断入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs) · [固定事务控制](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/transaction.rs)
+
+SQLite 基线复现 `Transaction::insert` 的查询位置落在框架转发代码。连接及事务的 `insert`、`update`、`delete` 和 `scalar` 现于捕获调用者的位置创建底层 Future，保留应用文件及行号。失败的驱动执行诊断保留同一应用位置，且不会产生成功事件。新增事务消费者验证两级前置钩子的执行顺序、两级拒绝、控制语句及操作层级、普通绑定值隐藏，以及其他连接只触发管理器监听。真实数据库最终只保存已释放保存点中的数据。
+
+在 Windows x64 的 Docker Desktop／WSL2 中，用 Rust 1.99.0 构建并执行 `cargo test --locked --release -p openrust-framework --features redis,s3 --test database_typed_cursor_observation` 对应目标。同一测试制品在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 三次运行各报告 11 项通过，驱动专属用例经各自隔离连接执行。Telescope `watchers` 目标发现 35 项。本批新增 HTTP 别名来源和已有事务助手回退两项在三库各通过，实际仓储核对八条别名 SQL 的文件及调用行。Windows x64 严格 Clippy、Rust 格式和三语文档构建通过，更新章节在 `/` 与 `/docs/` 的三语桌面／移动共 12 项浏览器检查通过。过程日志位于 `target/tmp/artisan-db-sqlsrv/transaction-diagnostics/`。
+
 7837d40d8 db.rs:1065：补 db::using_connection，复用管理器作用域并透传 F::Output，保留 Db 门面的 DatabaseResult 接口。待验证嵌套切换、取消恢复、普通返回值和模型查询。
 
 对照 7837d40d8 的 foundation/console.rs 中 close_database、finish：Application::start 在普通或预渲染 HTTP 与伴随 runner 全部返回后、run_terminal 在 terminate 后进入 finish_runtime。按首次关闭时间计算剩余预算，仅取根容器 Ready 管理器并同步停止借出，再限时等待。嵌套命令和单独 finish_background 不关池。待实测正常、错误退出、未使用数据库、关闭 tick 写库、持有事务超时与伴随服务延迟释放；尚未编译。

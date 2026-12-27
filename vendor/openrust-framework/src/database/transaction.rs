@@ -1532,11 +1532,8 @@ impl Transaction {
         sql: &str,
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<Value>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.select_one(sql, bindings)
-                .await?
-                .map_or(Ok(Value::Null), Row::scalar)
-        })
+        let response = self.select_one(sql, bindings);
+        async move { response.await?.map_or(Ok(Value::Null), Row::scalar) }
     }
 
     #[track_caller]
@@ -1545,9 +1542,7 @@ impl Transaction {
         sql: &str,
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<bool>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.statement(sql, bindings).await
-        })
+        self.statement(sql, bindings)
     }
 
     #[track_caller]
@@ -1556,9 +1551,7 @@ impl Transaction {
         sql: &str,
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<u64>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.affecting_statement(sql, bindings).await
-        })
+        self.affecting_statement(sql, bindings)
     }
 
     #[track_caller]
@@ -1567,9 +1560,7 @@ impl Transaction {
         sql: &str,
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<u64>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.affecting_statement(sql, bindings).await
-        })
+        self.affecting_statement(sql, bindings)
     }
 
     #[track_caller]

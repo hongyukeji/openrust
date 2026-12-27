@@ -423,6 +423,10 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 `db::listen` 和 `DatabaseManager::listen` 為管理器下的所有連線註冊同步 `QueryInfo` 回呼。`connection.listen` 只對該連線及其複本生效。管理器回呼先執行。游標只在首次成功回應時通知一次。原先接收 `QueryExecuted` 事件的 `connection.listen(listener)?` 改用 `connection.listen_event(listener)?`，`Db::listen` 不變。
 
+同步監聽器也會收到執行成功的交易控制陳述式，包括建立、釋放和復原儲存點。這些通知沒有繫結參數。需要目前的交易層級時，請訂閱交易生命週期事件。
+
+透過連線或交易呼叫 `scalar`、`insert`、`update` 或 `delete` 時，`QueryInfo` 和驅動程式執行錯誤的查詢詳細資料都會記錄應用程式的呼叫位置。
+
 游標在首次回應前失敗時，不會傳送成功通知。後續擷取資料列失敗時，監聽器已執行過一次，不會重複通知。即使 PostgreSQL 分批擷取資料列，也可透過 `error.query_error()` 查看原始查詢及呼叫位置。
 
 交易和儲存點控制語句執行成功後，框架會在釋放工作階段鎖後通知監聽器。巢狀回復及其儲存點釋放合併為一次通知。捨棄交易觸發的自動清理不會傳送通知。
