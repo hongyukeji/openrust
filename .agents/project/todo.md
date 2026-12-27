@@ -1610,6 +1610,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 类型化队列监听器已对齐事件级 at_dispatch，待集中验收事务提交、回滚和独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] storage 默认盘和具名盘已接入限量读取、JSON、路径、本地增量列举、S3 目录、文件流、元数据、跨盘传输、上传、签名 URL、HTTP 文件响应、原生范围读取、manager、build 和配置总入口，默认及显式挂载、读穿盘和自定义流元数据已接入，FakeDisk 与 ManagedCloudDisk 已开发，已接入应用路由优先、最长挂载前缀和严格到期秒校验，待集中验收。 [开发记录](audits/06-04/lr-04-storage.md)
 - [x] FakeDisk 的 HTTP 上传、挂载下载、跨应用隔离、重复安装和首次解析后拒绝已通过 Windows x64 的独立消费者。 [假磁盘验收](audits/06-04/lr-04-storage.md#fake-disk-http-consumer)
+- [x] ManagedCloudDisk 的托管配置、配置缓存、独立 S3 对象读写、私有读取保护与真实签名上传下载已通过本机消费者。正式托管服务随外部权限验收。 [本机托管磁盘验收](audits/06-04/lr-04-storage.md#managed-disk-local-s3)
 - [ ] 类型化缓存读写、计数器、flexible、锁及取消时等待事务提交、cache:prune、数据库自动清理及毫秒过期已接入，待集中验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] Queue 总入口、数据库、Redis、批次、失败任务、SQS 与 Cloud 设置已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 队列自定义连接设置、异步工厂、启动检查、清空与类型投影已接入，待验收独立扩展与 Horizon。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)

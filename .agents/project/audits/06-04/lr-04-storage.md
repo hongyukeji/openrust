@@ -6,6 +6,12 @@
 
 同时核对未知磁盘、首次公开解析后拒绝安装、存在与内容断言，以及错误内容触发断言失败。日志为候选目录的 `windows-storage-fake.log`，独立消费者源码为 `target/tmp/fixed-delta-close/fake-disk-probe.rs`。托管存储和其他目标平台继续按发布组合实测。 [固定假磁盘入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/storage/testing.rs)
 
+## 2026-12-28 托管磁盘的本机协议消费者 {#managed-disk-local-s3}
+
+候选 `16b3311bd` 在 Windows x64、Rust 1.99.0 下开启框架 `s3` feature，复用包的 S3 夹具启动实际 SeaweedFS 3.85。服务容器采用固定摘要 `sha256:49312939c00c01e5ee6afbd7d728b18027821d3764c35a797a72acd4fdf3296a`，只在回环发布临时端口。测试通过 `StorageManager::new`、`default_disk` 和 `build` 核对默认盘和动态盘，写入后分别从 SDK 和框架读回实际对象。未签名读取返回 403，签名下载和上传真实成功，并读回上传字节。未设公开地址和非法公开地址均被拒绝，合法公开地址保留前缀并编码空格。夹具和测试桶已回收。日志为候选目录的 `windows-managed-s3-isolated.log`，临时消费者源码为 `target/tmp/fixed-delta-close/managed-s3-probe.rs`。 [SeaweedFS S3 接口](https://github.com/seaweedfs/seaweedfs/blob/3.85/weed/command/s3.go)
+
+托管配置的实测从留存 `5af36abe7` 的 Docker 制品启动。实际 `config:show`、`config:cache` 与 `config:clear` 验证两个托管桶、默认盘、地区、公开地址、测试凭据、非法 JSON 和缓存恢复，轻量预设保留原配置的本地默认盘。日志为 `managed-cloud-baseline.log`。生产托管桶的 IAM、TLS、区域和实际账号仍按外部条件跟踪。
+
 ## 2026-12-18 私有签名文件
 
 `be593279a` 在 macOS 运行 `openrust-framework --test urls private_`，显式 `mount` 和旧 `serve` 共 2 项通过。真实 HTTP 上传、下载与磁盘文件名一致，保留空格、加号、百分号、问号、与号、井号和字面量 `%2F`，并核对错误方法、过期、超限和中断。显式挂载返回 `sandbox; default-src 'none'` 和 `nosniff`，旧入口保留原有 CSP。Windows 文件名分支待实机复验。
@@ -44,7 +50,7 @@ macOS、Rust 1.100.0，`openrust-framework --test filesystem_custom --test files
 
 自定义驱动的类型化读取复用 size、mime_type 和 last_modified，旧下载保留未知长度流。待用独立驱动验收可选元数据不支持、短流、Range 与权限错误。
 
-Filesystems 默认配置、from_env、add_disk、into_value 与 S3Disk::from_env 已开发。骨架保留 web、本地根覆盖、存储链接、临时地址，通过 MANAGED_CLOUD_DISK_CONFIG 合并托管 S3 兼容桶。build 与具名盘共用配置序列化。固定版 LaravelCloudDisk 按品牌规范对应 ManagedCloudDisk，新增 DiskConfig::ManagedCloud，穷举匹配需加入分支。托管桶从 s3 改用 managed_cloud，需重建配置缓存；不配置公开地址时拒绝 url。待验收环境覆盖、非法 JSON、缓存配置恢复、凭据传递、真实读写与签名。
+Filesystems 默认配置、from_env、add_disk、into_value 与 S3Disk::from_env 已开发。骨架保留 web、本地根覆盖、存储链接、临时地址，通过 MANAGED_CLOUD_DISK_CONFIG 合并托管 S3 兼容桶。build 与具名盘共用配置序列化。固定版 LaravelCloudDisk 按品牌规范对应 ManagedCloudDisk，新增 DiskConfig::ManagedCloud，穷举匹配需加入分支。托管桶从 s3 改用 managed_cloud，需重建配置缓存；不配置公开地址时拒绝 url。 [本机配置与协议证据](#managed-disk-local-s3)
 
 对照 7837d40d8 的 core/config/filesystems.rs、http/storage.rs、storage/disk.rs 与 web.rs，新增 ReadThroughDisk、Promotion 和 disk/build 解析。待实际消费者验证嵌套循环、主盘缺失与非缺失错误、三种回填策略、HTTP Range 完整回填、元数据与 URL 不回填、只列主盘、先删备用盘和跨盘移动目标保护。未编译、未验收。
 
