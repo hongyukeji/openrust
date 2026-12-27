@@ -386,12 +386,16 @@ fn copy_publication_mysql() {
 
 #[test]
 fn copy_publication_postgres() {
-    db::isolated("send::fanout::copy_publication_postgres", "postgres", || {
-        Site::scenario(
-            "pgsql",
-            "FIXTURE_SEND_FANOUT",
-            false,
-            Site::copy_publication,
-        );
-    });
+    db::isolated(
+        "send::fanout::copy_publication_postgres",
+        "postgres",
+        || {
+            Site::scenario(
+                "pgsql",
+                "FIXTURE_SEND_FANOUT",
+                false,
+                Site::copy_publication,
+            );
+        },
+    );
 }
