@@ -1,5 +1,19 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## fa485da85 Windows x64 完整预设 ZIP {#rel-v01-fa485da85-windows-full-zip}
+
+原生 Windows x64 MSVC 与 Rust 1.99.0 使用同一冻结源码及 69 项安装投影。构建守卫 `rel-v01-8e97c` 执行锁定的 `standalone` Release，1,983.95 秒退出 0。核对 44 项显式默认 feature、含 `standalone` 的 47 项实际 feature、46 个归档条目的 CRC 与内容，以及 20 份应用迁移源码摘要。
+
+| 制品 | SHA-256 |
+| --- | --- |
+| `main.exe` | `c4799306ddd0d91f81b9c8281a1985f9882789365029f85ecc206969f2c54925` |
+| `openrust-windows-x64-full-fa485da85.zip` | `351177cbe44581ccd738cfda5e1364431ed86aa1a012640f94de59771fd193a7` |
+| `windows-full-licenses.zip` | `b4d4c407f27e0d8123b82a53446fa415e993cff41841756d77317a493f133ad4` |
+
+许可包核对 1,593 个条目、850 项锁定普通依赖和八份 MPL 对应源码。两套程序的 PE 头均为 AMD64 控制台应用，直接导入 `VCRUNTIME140.dll` 与 UCRT API 集，均无 `sqlite3.dll` 直接导入。完整预设从解包目录实际启动，复验 94 条 MySQL 迁移、Redis Worker、HTTP 和 Artisan。 [完整 ZIP 托管](rel-v01-windows-hosting.md#rel-v01-fa485da85-windows-full-hosting)
+
+原始记录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/` 的 `windows-full-delivery-current.log`、`SHA256SUMS.windows-full` 和 `windows-both-pe.log`。
+
 ## fa485da85 Windows x64 轻量预设 ZIP {#rel-v01-fa485da85-windows-default-zip}
 
 使用冻结源码 `fa485da8519744adf507c3b5217795a43a602a3a`、原生 Windows x64 MSVC 和 Rust 1.99.0，由守卫 `rel-v01-8e97c` 运行 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main`。构建在 894.22 秒退出 0。归档核对 16 个条目的 CRC、实际文件内容、`standalone` feature、锁文件和应用迁移。

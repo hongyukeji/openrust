@@ -4,11 +4,13 @@
 
 同一新候选的两套 Linux x86_64 Release 已通过本机部署、关停和恢复。轻量通过三库，完整通过 94 条迁移、Redis Worker、实际 HTTP 和修复后的 Reverb。两套许可随附、Debian 对应源码清单、格式与测试目标发现已经核对。完整镜像从 `16b3311bd` 升级并切回，保留数据库、文件及队列中的业务数据。 [Linux 与 Compose](audits/08-04/docker.md#rel-v01-fa485da85-linux) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-fa485da85-rollback) · [冻结源码与格式](audits/rel-v01-msrv.md#rel-v01-fa485da85-workspace)
 
-`fa485da85` 的 39 库 Rustdoc 与三语站点通过双前缀浏览器检查，两个归档和匹配许可也通过收件校验。原生 Windows x64 轻量 ZIP 已通过三库、ConPTY、任务计划托管、Worker 恢复及许可检查，完整制品正在构建。 [文档站点](audits/laravel-rust-navigation.md#rel-v01-fa485da85-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-fa485da85-doc-downloads) · [Windows 轻量 ZIP](audits/rel-v01-windows-hosting.md#rel-v01-fa485da85-windows-default-hosting)
+`fa485da85` 的 39 库 Rustdoc 与三语站点通过双前缀浏览器检查，两个归档和匹配许可也通过收件校验。原生 Windows x64 两套 ZIP 已通过任务计划托管、Worker 恢复及许可检查。轻量通过三库和 ConPTY，完整通过 94 条迁移、MySQL 与 Redis。 [文档站点](audits/laravel-rust-navigation.md#rel-v01-fa485da85-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-fa485da85-doc-downloads) · [两套 Windows ZIP](audits/rel-v01-windows-hosting.md#rel-v01-fa485da85-windows-full-hosting)
 
 同候选的两个实际 Linux Reverb 进程通过 Redis 旧订阅确认、旧退订和旧续租结果晚到的隔离复验。新订阅保持有效，当前租约过期后只关闭对应连接。实际制品在 WSL2 通过标准错误阻塞、用户频道诊断脱敏及慢 WebSocket 写超时，同时保持其他连接服务。 [Redis 竞争验收](audits/08-02/README.md#rel-v01-fa485da85-presence-races) · [写入隔离](audits/08-02/README.md#rel-v01-fa485da85-backpressure)
 
 Windows 上的 Docker Desktop WSL2 使用同一轻量镜像验证异常自动重启、SIGTERM 等待 PostgreSQL 作业完成、Compose 显式停止及恢复。Buildx 对 AMD64 和 ARM64 的静态构建检查无警告。 [WSL2 托管和 Buildx](audits/rel-v01-windows-hosting.md#rel-v01-fa485da85-wsl2-hosting)
+
+同候选六组制品在本机下载入口核对匹配许可、14 项摘要、八份不同的 MPL 对应源码和 241 个 Debian 源码文件，错配拒绝与缺失 404 通过。三项上游提交未更新，归属仍由发布责任人确认。 [本机收件与发布条件](audits/rel-v01-distribution.md#rel-v01-fa485da85-all-downloads)
 
 2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 

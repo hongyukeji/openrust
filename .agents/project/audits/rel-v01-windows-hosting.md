@@ -1,5 +1,11 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+## fa485da85 Windows x64 完整 ZIP 的登录会话托管 {#rel-v01-fa485da85-windows-full-hosting}
+
+完整 ZIP 从含空格路径解包并启动。Windows 原生程序连接隔离 MySQL 8.4.13 与 Redis 8.12.0，包发现、Passport 密钥、配置及路由缓存、真实 HTTP 与 Artisan 均通过。两次迁移检查确认 94 条记录与原批次一致。 [程序、归档与许可](extension-release-licenses.md#rel-v01-fa485da85-windows-full-zip) · [同候选轻量托管](#rel-v01-fa485da85-windows-default-hosting)
+
+计划任务用当前登录会话的受限交互令牌定时启动。第一次应用故障后，监视进程自动替换应用 PID，新进程接续原 Redis 作业。两次 `CTRL_C_EVENT` 均使应用和计划任务退出 0。正常停止后应用保持停止，手动启动后 HTTP 和 Worker 恢复，实际处理了停机期间入队的任务。托管阶段耗时 79.27 秒，退出 0，计划任务和专属容器已回收。原始记录位于候选目录的 `windows-full-delivery-current.log` 与 `windows-full-probes/`。 [外部环境和权限](#rel-v01-p0-10-windows-external)
+
 ## fa485da85 在 Docker Desktop WSL2 的自动恢复 {#rel-v01-fa485da85-wsl2-hosting}
 
 使用候选轻量 OCI 镜像、同一快照的 Compose 配置和隔离 PostgreSQL 18.7、Redis 8.12.0。五个服务健康，三条迁移重跑保持不变，实际首页、健康端点、静态资源和 API 404 均通过。隔离应用被强制终止后，`unless-stopped` 只重启原容器一次，HTTP 与在途队列作业恢复。

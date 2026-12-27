@@ -1,5 +1,13 @@
 # REL-V01 分发前核查
 
+## fa485da85 六组制品的收件验收 {#rel-v01-fa485da85-all-downloads}
+
+将冻结候选 `fa485da8519744adf507c3b5217795a43a602a3a` 的两套 Windows x64 ZIP、两套 Linux x86_64 OCI、独立 Rustdoc 和三语站点置于回环 HTTP 下载入口。收件人逐一下载六份制品及匹配许可，复算 14 项摘要并核对 OCI 索引和层。四套应用通过 24 次 MPL 源码检查，覆盖八份不同归档。错配许可被拒绝，缺失地址返回 404。 [Windows 轻量](extension-release-licenses.md#rel-v01-fa485da85-windows-default-zip) · [Windows 完整](extension-release-licenses.md#rel-v01-fa485da85-windows-full-zip) · [Linux 两套镜像](08-04/docker.md#rel-v01-fa485da85-linux) · [文档制品](#rel-v01-fa485da85-doc-downloads)
+
+两套 OCI 对应的 75 个精确 Debian 源码版本均可从同一入口下载。从收件人的视角核对 241 个文件、`.dsc` 清单及摘要，并实际展开 apt、coreutils、curl、libcap2、pcre2。守卫 `rel-v01-windows-full-check` 在 95.09 秒退出 0。原始输出为候选目录的 `recipient-all-platforms-current.log`，摘要与回执详见 `recipient-all-platforms/download-rehearsal/`。
+
+再次读取 `eventsource-stream`、`kbkdf`、`serde-save` 的公开上游 HEAD，均与已核对的源码树一致。三项归属仍待发布责任人确认。原始复核为 `upstream-license-head-recheck.json`。正式下载、平台及分发条件继续按发布矩阵跟踪。 [正式分发条件](#rel-v01-p0-12-approval)
+
 ## fa485da85 文档分发与收件 {#rel-v01-fa485da85-doc-downloads}
 
 从同次构建分别制备 Rustdoc 与站点的许可随附包，逐项核对原文及 ZIP CRC，共 86 和 201 个条目。站点侧复核 105 个实际安装的 npm 包和 764 个站点资产。收件端从回环 HTTP 下载两套制品及各自的许可，重算四份摘要，拒绝错配许可，确认缺失地址返回 404。 [站点构建与浏览器](laravel-rust-navigation.md#rel-v01-fa485da85-docs)
