@@ -27,7 +27,7 @@ Pulse 收集应用性能指标，提供慢请求、慢 SQL、慢任务、外部 
 
 `PULSE_CACHE_DRIVER` 选择原生缓存 store，用于服务器节流、检查锁和重启通知。多个进程应共享缓存连接与前缀；file 缓存仅在共享同一文件系统时跨进程生效。
 
-每次检查缓冲区时，Pulse 读取当前的 `pulse.ingest.buffer` 配置，缺失或为空值时使用 5000。尝试写入非空批次后，读取当前的 `pulse.ingest.trim.lottery` 抽样配置，缺失或为空值时读取 `pulse.ingest.trim_lottery`。
+每次检查缓冲区时，Pulse 读取当前的 `pulse.ingest.buffer` 配置。配置仓储接受非负整数及其数字文本，缺失或为空值时使用 5000。尝试写入非空批次后，读取当前的 `pulse.ingest.trim.lottery` 抽样配置，缺失或为空值时读取 `pulse.ingest.trim_lottery`。
 
 ## 面板与授权 {#dashboard}
 

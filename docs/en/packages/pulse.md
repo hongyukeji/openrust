@@ -27,7 +27,7 @@ Pulse records each batch UUID in `pulse_ingest_batches` in the same transaction 
 
 `PULSE_CACHE_DRIVER` selects the native cache store for server throttling, check locks and restart signals. Processes must share their cache connection and prefix; file caching works across processes sharing the same filesystem.
 
-Pulse reads the current `pulse.ingest.buffer` on each buffer check. An absent or null setting uses 5000. After attempting to ingest a nonempty batch, Pulse reads the current `pulse.ingest.trim.lottery` odds and falls back to `pulse.ingest.trim_lottery` when the nested setting is absent or null.
+Pulse reads the current `pulse.ingest.buffer` on each buffer check. The configuration repository accepts a non-negative whole number or its numeric text equivalent. An absent or null setting uses 5000. After attempting to ingest a nonempty batch, Pulse reads the current `pulse.ingest.trim.lottery` odds and falls back to `pulse.ingest.trim_lottery` when the nested setting is absent or null.
 
 ## Dashboard and Authorization {#dashboard}
 

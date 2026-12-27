@@ -1192,12 +1192,13 @@ async fn ingest_reads_the_current_buffer_limit_in_the_same_http_request() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(json!([0, 2, 3, 3, 4]));
+        .assert_exact_json(json!([0, 2, 3, 3, 4, 4, 6, 7, 7, 9, 2]));
 }
 
 fn buffer_limit_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use openrust::support::facades::{Config, Facade as _};
     use openrust_pulse::facades::Pulse;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     Box::pin(async {
         let config = Config::get_facade_root()?;
@@ -1220,9 +1221,46 @@ fn buffer_limit_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
         let default = count().await;
         Pulse::ingest().await.unwrap();
         let finished = count().await;
+        let errors = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&errors);
+        Pulse::handle_exceptions_using(move |error| {
+            assert!(matches!(
+                error,
+                openrust_pulse::Error::InvalidConfiguration(_)
+            ));
+            observed.fetch_add(1, Ordering::Relaxed);
+        })
+        .unwrap();
+        config.set("pulse.ingest.buffer", json!("1e0"))?;
+        set("fifth").await;
+        let at_text_limit = count().await;
+        set("sixth").await;
+        let over_text_limit = count().await;
+        config.set("pulse.ingest.buffer", json!("0"))?;
+        set("seventh").await;
+        let zero_text_limit = count().await;
+        config.set("pulse.ingest.buffer", json!("-1"))?;
+        set("eighth").await;
+        config.set("pulse.ingest.buffer", json!("18446744073709551616"))?;
+        set("ninth").await;
+        let invalid_text_limit = count().await;
+        Pulse::ingest().await.unwrap();
+        config.set("pulse.ingest.buffer", json!(null))?;
         Response::json(
             http::StatusCode::OK,
-            [initial, reduced, immediate, default, finished],
+            [
+                initial,
+                reduced,
+                immediate,
+                default,
+                finished,
+                at_text_limit,
+                over_text_limit,
+                zero_text_limit,
+                invalid_text_limit,
+                count().await,
+                errors.load(Ordering::Relaxed),
+            ],
         )
     })
 }

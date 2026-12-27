@@ -1,7 +1,10 @@
 use crate::{
     ByteValue, Entry, Error, Item, PulseFuture, Result, Value, ingests::Ingest, storage::Storage,
 };
-use openrust::{contracts::config::Repository as ConfigRepository, support::Lottery};
+use openrust::{
+    contracts::config::Repository as ConfigRepository,
+    support::{Lottery, php_numeric_json_string},
+};
 use std::{
     future::Future,
     sync::{
@@ -92,13 +95,16 @@ impl IngestConfig {
         else {
             return Ok(DEFAULT_BUFFER);
         };
+        let text = value.as_str();
         let limit = value
             .as_u64()
+            .or_else(|| text?.trim().parse().ok())
             .or_else(|| {
-                value
+                let number = value
                     .as_f64()
-                    .filter(|value| *value >= 0.0 && value.fract() == 0.0)
-                    .map(|value| value as u64)
+                    .or_else(|| php_numeric_json_string(text?, false)?.parse::<f64>().ok())?;
+                (number >= 0.0 && number < u64::MAX as f64 && number.fract() == 0.0)
+                    .then_some(number as u64)
             })
             .ok_or_else(|| {
                 Error::InvalidConfiguration("ingest.buffer must be an unsigned integer".into())

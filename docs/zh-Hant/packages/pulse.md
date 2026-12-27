@@ -27,7 +27,7 @@ Pulse 收集應用程式效能指標，提供慢請求、慢 SQL、慢工作、�
 
 `PULSE_CACHE_DRIVER` 選擇原生快取 store，用於伺服器節流、檢查鎖及重新啟動通知。多個程序應共用快取連線與前綴；file 快取僅在共用相同檔案系統時跨程序生效。
 
-每次檢查緩衝區時，Pulse 讀取目前的 `pulse.ingest.buffer` 設定，缺少或為空值時使用 5000。嘗試寫入非空批次後，讀取目前的 `pulse.ingest.trim.lottery` 抽樣設定，缺少或為空值時讀取 `pulse.ingest.trim_lottery`。
+每次檢查緩衝區時，Pulse 讀取目前的 `pulse.ingest.buffer` 設定。設定儲存庫接受非負整數及其數字文字，缺少或為空值時使用 5000。嘗試寫入非空批次後，讀取目前的 `pulse.ingest.trim.lottery` 抽樣設定，缺少或為空值時讀取 `pulse.ingest.trim_lottery`。
 
 ## 面板與授權 {#dashboard}
 

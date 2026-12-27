@@ -1,5 +1,11 @@
 # Pulse
 
+## 缓冲上限的数字文本配置 {#numeric-ingest-buffer}
+
+2026-12-27 从 `a10bf5242` 接续。固定 Pulse 在每次检查时把当前配置同已缓冲数量比较。SQLite 实际 HTTP 基线在上限从默认值换成 `"1e0"` 或 `"0"` 后仍保留记录，最终只能显式刷入。配置仓储现在接受可表示的非负整数及数字文本。严格超过上限才自动写入，负值和溢出按配置错误处理，已接收的内容仍可显式入库。 [固定 Pulse 缓冲检查](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L324-L346)
+
+Windows x64、Rust 1.99.0。SQLite 的 Concerns 5 项、Provider 44 项及 Worker 3 项通过。MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `ingest_reads_the_current_buffer_limit_in_the_same_http_request`，核对同一请求内的数值和数字文本、等于与超过上限、零、默认回落和两个无效配置。库与三个测试目标严格 Clippy、改动范围格式及三语正文通过。日志为 `target/tmp/artisan-db-sqlsrv/pulse-numeric-buffer-{baseline,final}.log`。
+
 ## 慢查询长度上限的数字文本配置 {#numeric-query-length}
 
 2026-12-27 从 `4723ae0f3` 接续。固定 Pulse 先按完整 SQL 检查忽略规则，再限制写入键的长度。SQLite 实际 HTTP 基线收到字符串 `"9"`、`"9e0"` 后只产生一条预期的截断记录。修复复用框架的数字文本解析，接受可表示为长度的正整数。零继续保留完整 SQL。 [固定慢查询记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowQueries.php#L45-L56)
