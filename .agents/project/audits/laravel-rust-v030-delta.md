@@ -75,15 +75,15 @@
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 三库查询构建器已验收 | [聚合查询的行锁](#聚合查询的行锁)记录双事务冲突与三库查询结果。 |
 | [`52348ff3`](https://github.com/laravel/rust-framework/commit/52348ff3c66c20aed8e082886511d9b6e456c10f) | Create ULID columns as varchar(26) on PostgreSQL (#569) | 三库 Schema 定向验收通过 | [PostgreSQL ULID 列与索引](#postgresql-ulid-列与索引)记录列定义、绑定查询的执行计划和其他驱动回归。 |
 | [`5052144d`](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74) | Optimize HTTP request hot path and eliminate unused tracing overhead (#443) | 请求跨度与生命周期快照子项已核对，其他热路径待核对 | [HTTP 内核取消与请求跨度](00-02/lr-02-http-testing.md#cancelled-http-request-span) · [HTTP 生命周期快照](00-02/lr-02-http-testing.md#deferred-http-lifecycle) |
-| [`8e5cd9b7`](https://github.com/laravel/rust-framework/commit/8e5cd9b7918d1bc53e1bda85065f3d4a66903118) | Release 0.1.5 | 待核对 |  |
+| [`8e5cd9b7`](https://github.com/laravel/rust-framework/commit/8e5cd9b7918d1bc53e1bda85065f3d4a66903118) | Release 0.1.5 | 历史发行快照 | 变更限上游框架版本及锁文件。行为按对应提交登记。 |
 | [`3d0c025b`](https://github.com/laravel/rust-framework/commit/3d0c025b14871085b1e098b354c0d29e1c98aa46) | Trust only the calling proxy for a wildcard or Laravel Cloud, so a client's own X-Forwarded-For entries can't pick its IP address. (#675) | WSL2 定向已验收 | [可信代理通配配置](#可信代理通配配置)。Laravel Cloud 自动检测属于上游平台集成。 |
-| [`0ca4099a`](https://github.com/laravel/rust-framework/commit/0ca4099a12b0d63e9bfa692a973b26fda1c379c5) | Vary "such as" phrasing in the guides | 待核对 |  |
+| [`0ca4099a`](https://github.com/laravel/rust-framework/commit/0ca4099a12b0d63e9bfa692a973b26fda1c379c5) | Vary "such as" phrasing in the guides | 上游措辞调整 | 变更范围为 47 个指南的举例措辞。OpenRust 的三语章节和命令对照见[导航账本](laravel-rust-navigation.md)。 |
 | [`9afec691`](https://github.com/laravel/rust-framework/commit/9afec691d8cb3c50b75312666addb5ee111a1e43) | Let a validated input struct also derive db::Json | WSL2 定向已验收 | [验证 DTO 与数据库 JSON 派生](#验证-dto-与数据库-json-派生)。 |
 | [`16374f69`](https://github.com/laravel/rust-framework/commit/16374f69e781737d006cb83742766855ccb07669) | Copy request body chunks as they arrive so a body sent a byte at a time holds only its own bytes. (#619) | HTTP 和缓冲区生命周期已验收 | [请求正文分块缓冲](#请求正文分块缓冲)。 |
 | [`3d7640d1`](https://github.com/laravel/rust-framework/commit/3d7640d162a0815e9d68db28e3555bea60f7635c) | Update multer to 4.0.0-rc.1 so a slowly sent multipart body is scanned once. (#616) | WSL2 定向已验收 | [multipart 流式边界](#multipart-流式边界)。 |
 | [`c2e5fa1b`](https://github.com/laravel/rust-framework/commit/c2e5fa1b3c706b6a1a846fe9e40a5f541ee3737f) | Walk JSON input with one path buffer so a long key no longer makes TrimStrings and ConvertEmptyStringsToNull quadratic. (#638) | WSL2 定向已验收 | [JSON 转换路径和路由预算](#json-转换路径和路由预算)。 |
 | [`8a64edbd`](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e) | Implement Send and Sync for relation fields so proving a model Send no longer walks every model its relations reach. (#688) | Rust 1.95 定向已验收 | [单条和集合字段](#循环模型关系的-send-和-sync)及[多态所属字段](#循环多态所属字段)均通过实际消费者验收。 |
-| [`7e1ad76a`](https://github.com/laravel/rust-framework/commit/7e1ad76a9cefbfe39f0fade31560c33253ab5c1b) | Release 0.1.6 | 待核对 |  |
+| [`7e1ad76a`](https://github.com/laravel/rust-framework/commit/7e1ad76a9cefbfe39f0fade31560c33253ab5c1b) | Release 0.1.6 | 历史发行快照 | 变更限上游框架版本及锁文件。行为按对应提交登记。 |
 | [`5f884f0f`](https://github.com/laravel/rust-framework/commit/5f884f0f7664235008e75046fc16d2a8eb98cd33) | Make typed input decoding about 6x faster (#743) | 路径复用已验收 | [类型化请求的密码路径复用](#类型化请求的密码路径复用)记录 OpenRust 的对应实现和剩余测量。 |
 | [`bafec364`](https://github.com/laravel/rust-framework/commit/bafec36470de8f2823bf9988886192edff41d09b) | Sort a list sent as an object keyed by index once per decode instead of once per reading. (#704) | WSL2 定向已验收 | [JSON 数字键列表与排序复用](#json-数字键列表与排序复用)。 |
 | [`6e9fbe65`](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f) | Offer a placeholder the text that first decoded its type so each later value of it costs no extra reading. (#707) | Rust 适配，真实 HTTP 已验收 | [重复序列字段的占位文本](#重复序列字段的占位文本)。 |
@@ -98,8 +98,8 @@
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | WSL2 定向已验收 | [SQLite 定点小数](#sqlite-定点小数)。 |
 | [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | WSL2 定向已验收 | [小数秒格式验证](#小数秒格式验证)。 |
 | [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 本地协议已验收 | [SES v2 发件人显示名](#ses-v2-发件人显示名)覆盖实际 AWS SDK 和独立 Artisan。 |
-| [`8e0b66ef`](https://github.com/laravel/rust-framework/commit/8e0b66eff231300042814bbc72b153f0ca1288fd) | Add internal upgrade guide for v0.2.0 | 待核对 |  |
-| [`9d3d535f`](https://github.com/laravel/rust-framework/commit/9d3d535fdf1b9b3a15ec7de65dffc001a37581f1) | Release 0.2.0 | 待核对 |  |
+| [`8e0b66ef`](https://github.com/laravel/rust-framework/commit/8e0b66eff231300042814bbc72b153f0ca1288fd) | Add internal upgrade guide for v0.2.0 | 历史升级指南 | 后续 v0.3.0 指南已按本项目的实际迁移和依赖入口交付。[三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
+| [`9d3d535f`](https://github.com/laravel/rust-framework/commit/9d3d535fdf1b9b3a15ec7de65dffc001a37581f1) | Release 0.2.0 | 历史发行快照 | 变更限上游框架版本及锁文件。行为按对应提交登记。 |
 | [`6156f0e7`](https://github.com/laravel/rust-framework/commit/6156f0e728fb6be768c8c095f7a5f5e57cead6b7) | Add Upgrading guide to documentation | 三语源码升级入口已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`573bfd8e`](https://github.com/laravel/rust-framework/commit/573bfd8e50d021914628a42cde6bc776a261b28f) | Update docs-path script command to use Node | Windows 与 WSL2 已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 三库定向已验收 | [声明式模型的默认投影](#声明式模型的默认投影)覆盖在线增加列、显式通配投影和分组查询。 |
@@ -134,9 +134,9 @@
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | WSL2 定向已验收 | [HTTP 连接空闲超时](#http-连接空闲超时)。 |
 | [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | WSL2 定向已验收 | [会话记录缺失时轮换 ID](#会话记录缺失时轮换-id)。 |
 | [`eb0a7abd`](https://github.com/laravel/rust-framework/commit/eb0a7abda9bb998232ab8f8dc0c409dfa711f904) | Return 403 TokenMismatch with X-CSRF-Error header instead of 419 | WSL2 定向已验收 | [CSRF 403 验收](#csrf-403)。专项和最终平台复验继续。 |
-| [`bc754480`](https://github.com/laravel/rust-framework/commit/bc7544803dc5e9febf103a8125de768fa05aafab) | Don't upgrade the runner's MySQL when installing database clients | 待核对 |  |
-| [`3d6f457d`](https://github.com/laravel/rust-framework/commit/3d6f457d90e0366313433dd85f8cc7da8fb99a52) | Prepare the upgrade guide for v0.3.0 | 待核对 |  |
-| [`e67594d1`](https://github.com/laravel/rust-framework/commit/e67594d1f2f941b69cd873c1f20aee96cce907c7) | Release 0.3.0 | 待核对 |  |
+| [`bc754480`](https://github.com/laravel/rust-framework/commit/bc7544803dc5e9febf103a8125de768fa05aafab) | Don't upgrade the runner's MySQL when installing database clients | 上游 CI 专用 | 上游给安装命令增加 `--no-upgrade`。本项目通过隔离夹具使用固定客户端和服务器。[Windows 数据库 TLS 验收](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls)。 |
+| [`3d6f457d`](https://github.com/laravel/rust-framework/commit/3d6f457d90e0366313433dd85f8cc7da8fb99a52) | Prepare the upgrade guide for v0.3.0 | 三语交付已核对 | 本项目开发文档从源码和锁定依赖迁移。见[三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
+| [`e67594d1`](https://github.com/laravel/rust-framework/commit/e67594d1f2f941b69cd873c1f20aee96cce907c7) | Release 0.3.0 | 当前固定框架基线 | 该提交更新上游框架版本及锁文件。项目发行版本与制品由本地交付矩阵管理。[固定基线](../plans/laravel-rebuild-baseline.md)。 |
 
 ### CSRF 403
 
@@ -1595,7 +1595,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`5cddf480`](https://github.com/laravel/rust/commit/5cddf480e045acc91d794481633e6a6551145753) | Check out text files with LF line endings (#126) | Windows Git 已验收 | [骨架检出与本地文件忽略](#骨架检出与本地文件忽略)。 |
 | [`5e34c44c`](https://github.com/laravel/rust/commit/5e34c44c443fd4ffd2e69c4d0d56fe7ba090961b) | Fix latest call in agent skill example (#125) | 待核对 |  |
 | [`5d37e78c`](https://github.com/laravel/rust/commit/5d37e78cb282fb7617b5f41e691e01e066187bec) | Fix acting_as chaining order in testing-laravel-rust-apps skill (#118) | 待核对 |  |
-| [`102518df`](https://github.com/laravel/rust/commit/102518df000ba2208077d7a97eb9369a894276a6) | Revise security vulnerability reporting process (#116) | 待核对 |  |
+| [`102518df`](https://github.com/laravel/rust/commit/102518df000ba2208077d7a97eb9369a894276a6) | Revise security vulnerability reporting process (#116) | 上游仓库专用 | 报告入口改为 Laravel Rust 仓库自己的安全政策。该提交只修改上游 README。 |
 | [`2a5d2132`](https://github.com/laravel/rust/commit/2a5d2132cd7c325bf03c65df2d8365f98d4d6f3d) | Watch migrations and schema dumps in npm run dev (#111) | WSL2 开发进程已验收 | [开发进程与迁移监听](#开发进程与迁移监听)记录实际 npm、Artisan、HTTP 和 Vite 消费者。 |
 | [`a34cc21e`](https://github.com/laravel/rust/commit/a34cc21edf8a6c8ddbebcad7e8aa8522d7e05c28) | Find the framework docs when the app is named laravel-rust (#108) | 应用及依赖别名已验收 | 从根应用的直接依赖定位框架。见[三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 浏览器已验收 | 开发文档链接的浅色和深色前景已核对。 |
@@ -1603,7 +1603,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`53c0ea15`](https://github.com/laravel/rust/commit/53c0ea15446e62fa719844c8b0a7426e72fc8baa) | Guard Welcome WebGPU terrain against early unmount and init leaks (#107) | 不适用 | 固定发布骨架已移除 WebGPU 地形，本项目首页使用 CSS。 |
 | [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 根应用定向已验收 | 根应用在 `database/migrations/mod.rs` 声明并由 `bootstrap/app.rs` 接入。[根应用模块级迁移声明](#根应用模块级迁移声明)。 |
 | [`b44399df`](https://github.com/laravel/rust/commit/b44399dfe290d5cb36bc305a63a5e1b04ade07c6) | Add upgrading-laravel-rust agent skill | 源码升级技能已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
-| [`46f28287`](https://github.com/laravel/rust/commit/46f28287150d7de2e8f39238d78473f697d6ed86) | Require laravel-rust 0.2 | 待核对 |  |
+| [`46f28287`](https://github.com/laravel/rust/commit/46f28287150d7de2e8f39238d78473f697d6ed86) | Require laravel-rust 0.2 | 已核对依赖入口 | 上游应用更新注册表依赖。OpenRust 应用与框架同检出，Cargo 元数据已核对直接路径依赖。[骨架依赖核对](#三语升级指南和骨架技能)。 |
 | [`3014aa6d`](https://github.com/laravel/rust/commit/3014aa6de24f4e9fdca2d032a42352b58302261c) | Use Node for docs-path skill script | Windows 与 WSL2 已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`f2eaf784`](https://github.com/laravel/rust/commit/f2eaf7842a6619ba8df8a2d7d4795bf33aab0219) | Remove the Welcome card from the terrain shader's comment (#142) | 不适用 | 固定发布骨架已移除地形着色器。 |
 | [`c0898899`](https://github.com/laravel/rust/commit/c089889973c7fb52d9c3579aac33d193c7dfece3) | Fix post creation in agent skill examples (#138) | 待核对 |  |
@@ -1613,7 +1613,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`bdd8da11`](https://github.com/laravel/rust/commit/bdd8da111d2c869d88f8a69e694fbeaa124cc75c) | Redesign welcome page with card layout and Rust hover animation | 已实现，HTTP 与浏览器验收通过 | [Inertia 欢迎页](#inertia-欢迎页)。 |
 | [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 三库 Artisan 已验收 | [迁移的 Transaction 回调](#迁移的-transaction-回调)。 |
 | [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | Windows 与 WSL2 已验收 | [分检出的 Cargo 构建目录](#分检出的-cargo-构建目录)。 |
-| [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 待核对 |  |
+| [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 当前固定应用基线 | 上游应用更新注册表依赖。本项目使用同一检出的框架源码。[骨架依赖核对](#三语升级指南和骨架技能)。 |
 
 ### 声明式任务调度
 

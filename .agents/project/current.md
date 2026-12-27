@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 对照固定版上游差异核对历史发行、升级说明、CI 客户端和骨架框架依赖。复用本地路径依赖、三语升级和隔离数据库的既有证据。 [固定版差异账本](audits/laravel-rust-v030-delta.md#框架发布差异)
+
 2026-12-28 Telescope 慢查询阈值采用固定上游比较规则。SQLite、MySQL 和 PostgreSQL 经实际 HTTP 查询核对启动配置、慢查询标记和标签。 [开发回归](audits/telescope/README.md#telescope-query-slow-threshold)
 
 2026-12-28 Pulse 数据库存储批大小接受表示正整数的数字文本。SQLite、MySQL 和 PostgreSQL 经同一 HTTP 请求验证实际分批写入、无效配置拒绝及保留期。 [开发回归](audits/pulse/README.md#pulse-database-chunk-values)
