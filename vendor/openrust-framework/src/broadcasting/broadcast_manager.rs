@@ -43,6 +43,15 @@ impl BroadcastManager {
     }
 
     pub(crate) fn validate(&self, queues: &crate::queue::QueueManager) -> Result<(), String> {
+        if let Some(config) = self.config.get("broadcasting") {
+            let config = config.as_object().ok_or("broadcasting 必须为配置映射")?;
+            if config
+                .get("connections")
+                .is_some_and(|value| !value.is_object())
+            {
+                return Err("broadcasting.connections 必须为配置映射".into());
+            }
+        }
         self.connection(None).map_err(|error| error.to_string())?;
         for key in ["broadcasting.queue_connection", "broadcasting.queue"] {
             match self.config.get(key) {

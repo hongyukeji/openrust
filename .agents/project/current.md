@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 广播在 `booted` 结束后校验默认连接和队列设置。HTTP 实测同名连接更换驱动及延后注册，Artisan Worker 实测无效配置退出 1。 [广播启动校验](audits/00-02/lr-01-macos-skeleton.md#broadcast-final-startup-configuration)
+
 2026-12-27 邮件在 `booted` 结束后校验最终配置。原生 Artisan Worker 拒绝无效配置，HTTP 验证启动期间注册的自定义传输可直接投递。 [邮件启动校验](audits/00-02/lr-01-macos-skeleton.md#mail-final-startup-configuration)
 
 2026-12-27 调度的 `skip_app` 和 `skip` 在全部 `when_app` 与 `when` 条件之后执行。实际 Artisan 验证任务与任务组的准入错误、短路和后续任务继续执行。 [同步跳过条件](audits/06-05/README.md#synchronous-skip-order)

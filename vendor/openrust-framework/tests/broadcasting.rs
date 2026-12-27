@@ -144,6 +144,114 @@ impl Broadcaster for Recorder {
     }
 }
 
+#[tokio::test]
+async fn broadcasting_rejects_invalid_final_configuration_in_boot_and_artisan() {
+    use openrust::{foundation::BootstrapError, testing::TestApp};
+
+    for (value, diagnostic) in [
+        (json!(false), "broadcasting 必须为配置映射"),
+        (Value::Null, "broadcasting 必须为配置映射"),
+        (
+            json!({"connections":[]}),
+            "broadcasting.connections 必须为配置映射",
+        ),
+        (
+            json!({"default":"missing-connection"}),
+            "missing-connection",
+        ),
+        (json!({"queue_connection":"missing-queue"}), "missing-queue"),
+        (
+            json!({"default":"null", "connections":{"null":{"driver":"missing-driver"}}}),
+            "missing-driver",
+        ),
+    ] {
+        let application = || {
+            let value = value.clone();
+            TestApp::create(|builder| {
+                builder.booted_sync(move |app| {
+                    app.config()?.set("broadcasting", value)?;
+                    Ok(())
+                })
+            })
+            .unwrap()
+        };
+        let error = application()
+            .boot()
+            .await
+            .expect_err("最终广播配置无效，应启动失败");
+        assert!(
+            matches!(&error, BootstrapError::Broadcast(message) if message.contains(diagnostic)),
+            "{error:?}"
+        );
+        let worker = application()
+            .artisan(["queue:work", "--once", "--sleep=0"])
+            .await;
+        worker.assert_exit_code(1);
+        assert!(
+            worker.stderr.contains("广播配置无效") && worker.stderr.contains(diagnostic),
+            "{worker:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn broadcasting_uses_the_driver_registered_in_booted_on_the_first_http_request() {
+    use openrust::{
+        contracts::container::Container as _, support::facades::Route, testing::TestApp,
+    };
+
+    for initial_driver in ["null", "late"] {
+        let recorder = Arc::new(Recorder::default());
+        let registered = recorder.clone();
+        let mut app = TestApp::create(|builder| {
+            builder
+                .booting(move |app| {
+                    app.config()?.set(
+                        "broadcasting",
+                        json!({"default":"probe", "connections":{"probe":{"driver":initial_driver}}}),
+                    )?;
+                    Ok(())
+                })
+                .booted_sync(move |app| {
+                    app.container()
+                        .make::<BroadcastManager>()?
+                        .extend("late", move |_| Ok(registered.clone()))?;
+                    app.config()?
+                        .set("broadcasting.connections.probe", json!({"driver":"late"}))?;
+                    Ok(())
+                })
+                .with_route_files(Routing::default().web(|| {
+                    Route::get("/broadcast-ready", || async {
+                        Broadcast::on([BroadcastChannel::from("startup")])
+                            .r#as("startup.ready")
+                            .send_now()
+                            .await?;
+                        Ok::<_, HttpError>(Response::empty(StatusCode::NO_CONTENT))
+                    })?;
+                    Ok(())
+                }))
+        })
+        .unwrap();
+
+        app.boot().await.unwrap();
+        assert!(recorder.delivered.lock().unwrap().is_empty());
+        app.get("/broadcast-ready")
+            .await
+            .unwrap()
+            .assert_no_content();
+        assert_eq!(
+            *recorder.delivered.lock().unwrap(),
+            [(
+                vec!["startup".into()],
+                "startup.ready".into(),
+                BroadcastPayload::new(),
+                None
+            )],
+            "启动前配置为 {initial_driver}"
+        );
+    }
+}
+
 #[derive(Clone)]
 struct Identity;
 impl Authenticatable for Identity {

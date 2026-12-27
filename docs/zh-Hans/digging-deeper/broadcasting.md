@@ -1,6 +1,6 @@
 # 广播
 
-用 `BROADCAST_QUEUE_CONNECTION` 和 `BROADCAST_QUEUE` 指定广播入队的默认连接和队列。普通事件和类型化事件均可分别覆盖这两个值。立即广播不经过队列。默认广播连接无效或广播队列连接不存在时，启动返回 `StartupError::Broadcast`。
+用 `BROADCAST_QUEUE_CONNECTION` 和 `BROADCAST_QUEUE` 指定广播入队的默认连接和队列。普通事件和类型化事件均可分别覆盖这两个值。立即广播不经过队列。应用在 `booted` 回调结束后校验默认广播连接和队列设置。显式提供的 `broadcasting` 配置段及其中的 `connections` 映射必须为对象。配置无效时返回 `StartupError::Broadcast`。
 
 原生广播队列任务名为 `broadcast.deliver.v1`。Worker 显示事件类型，匿名广播则显示广播名称。最多尝试三次，两次重试分别等待 1 秒和 5 秒。Reverb 返回 HTTP 4xx 时停止重试，408、409 和 429 除外。
 
@@ -12,7 +12,7 @@ Reverb 每批最多发布到 100 个频道，逐批签名。只有 HTTP 2xx 表�
 
 使用类型化配置时，通过 `serde_json::to_value` 序列化 `openrust::config::broadcasting::Broadcasting::from_env(env)`。默认连接 `discard` 与骨架的 `null` 一样丢弃投递。用 `add_connection` 注册 `Reverb::new(app_id, key, secret).endpoint(origin)`。端点只接受 HTTP 或 HTTPS 源地址；超时默认 10 秒，必须为正值。代理带路径时使用 `options`，不要同时设置 `endpoint`。
 
-Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造函数。管理器将所选连接的配置传给该构造函数。驱动实现 `Broadcaster`，负责投递事件并生成授权响应。
+Provider 或 `booted` 回调可以解析 `BroadcastManager`，在首次解析连接前用 `extend` 注册驱动名和构造函数。管理器将所选连接的配置传给该构造函数。驱动实现 `Broadcaster`，负责投递事件并生成授权响应。
 
 ## 频道授权
 

@@ -1,6 +1,6 @@
 # 廣播
 
-用 `BROADCAST_QUEUE_CONNECTION` 和 `BROADCAST_QUEUE` 指定廣播入列的預設連線和佇列。一般事件和型別化事件均可分別覆寫這兩個值。立即廣播不經過佇列。預設廣播連線無效或廣播佇列連線不存在時，啟動會回傳 `StartupError::Broadcast`。
+用 `BROADCAST_QUEUE_CONNECTION` 和 `BROADCAST_QUEUE` 指定廣播入列的預設連線和佇列。一般事件和型別化事件均可分別覆寫這兩個值。立即廣播不經過佇列。應用程式在 `booted` 回呼結束後驗證預設廣播連線與佇列設定。明確提供的 `broadcasting` 設定區段與其中的 `connections` 對應必須為物件。設定無效時會回傳 `StartupError::Broadcast`。
 
 原生廣播佇列任務名稱為 `broadcast.deliver.v1`。Worker 顯示事件型別，匿名廣播則顯示廣播名稱。最多嘗試三次，兩次重試分別等待 1 秒和 5 秒。Reverb 傳回 HTTP 4xx 時停止重試，408、409 和 429 除外。
 
@@ -12,7 +12,7 @@ Reverb 每批最多發佈到 100 個頻道，逐批簽章。只有 HTTP 2xx 表�
 
 使用型別化設定時，透過 `serde_json::to_value` 序列化 `openrust::config::broadcasting::Broadcasting::from_env(env)`。預設連線 `discard` 與骨架的 `null` 一樣捨棄投遞。用 `add_connection` 註冊 `Reverb::new(app_id, key, secret).endpoint(origin)`。端點只接受 HTTP 或 HTTPS 來源位址；逾時預設 10 秒，必須為正值。代理帶路徑時使用 `options`，不要同時設定 `endpoint`。
 
-Provider 可以解析 `BroadcastManager`，用 `extend` 註冊驅動名稱及建構函式。管理程式將所選連線的設定傳給該建構函式。驅動程式實作 `Broadcaster`，負責投遞事件及產生授權回應。
+Provider 或 `booted` 回呼可以解析 `BroadcastManager`，在首次解析連線前用 `extend` 註冊驅動名稱及建構函式。管理程式將所選連線的設定傳給該建構函式。驅動程式實作 `Broadcaster`，負責投遞事件及產生授權回應。
 
 ## 頻道授權
 

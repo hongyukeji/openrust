@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 广播校验使用最终启动配置 {#broadcast-final-startup-configuration}
+
+2026-12-27 从 `d17355c5c` 接续。固定 Laravel Rust 校验默认广播连接与队列引用，失败归入 `StartupError::Broadcast`。OpenRust 将检查移到 `booted` 完成后，并要求已提供的 `broadcasting` 和 `broadcasting.connections` 为对象。连接仍由现有工厂在首次解析时创建。 [固定版广播校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/events/src/broadcast.rs#L268)
+
+基线实测 `booted` 写入无效配置后仍能启动，另一个应用在回调更改同名连接后仍使用早期缓存的 `null` 驱动。其 HTTP 路由返回成功状态，接收端实际没有事件。反例见 `target/tmp/artisan-db-sqlsrv/broadcast-final-settings-baseline.log`。
+
+Windows x64、Rust 1.99.0 经构建守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-framework -p openrust-reverb --features openrust-framework/redis --test broadcasting --test publish_batches --test client_options --test commands`。框架 16 项及 Reverb 4 项通过。HTTP 核对同名连接换用自定义驱动和延后注册两种启动路径，并核对实际频道、事件名和投递次数。`boot()` 与 `queue:work --once --sleep=0` 拒绝两类非对象配置，及未定义的默认连接、驱动和队列配置，Worker 退出 1。Reverb 回环请求复验默认驱动注册、分批投递与重试。
+
+默认应用运行 `cargo +1.99.0 test --locked --offline -p openrust --test config_cache`，实际带子进程的 5 项配置缓存测试通过。无效广播队列阻止生成缓存，修正后可重新生成。框架、Reverb 和四个定向测试目标通过严格 Clippy，改动范围格式、三语内容及 Git 差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/broadcast-final-settings-verified.log`。
+
 ## 邮件校验使用最终启动配置 {#mail-final-startup-configuration}
 
 2026-12-27 从 `a9daa4853` 接续。固定 Laravel Rust 在登记邮件驱动时检查具名邮件器、组合引用与队列，失败归入 `StartupError::Mail`。OpenRust 将同一检查移到 `booted` 完成后，并拒绝非对象的 `mail` 配置段。检查仍使用现有邮件和队列管理器，无需创建传输或连接供应商。 [固定版驱动校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/drivers.rs#L109)

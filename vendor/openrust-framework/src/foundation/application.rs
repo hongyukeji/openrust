@@ -2001,7 +2001,6 @@ impl Application {
         self.run_lifecycle(2).await?;
         if !self.shared.console_only {
             use crate::database::DatabaseServiceProvider;
-            use crate::queue::QueueManager;
 
             self.shared
                 .container
@@ -2009,12 +2008,6 @@ impl Application {
                 .map_err(|error| BootstrapError::Session(error.to_string()))?
                 .validate_driver()
                 .map_err(BootstrapError::Session)?;
-            let queues = self.shared.container.make::<QueueManager>()?;
-            self.shared
-                .container
-                .make::<crate::broadcasting::BroadcastManager>()?
-                .validate(&queues)
-                .map_err(BootstrapError::Broadcast)?;
             self.shared
                 .container
                 .make::<crate::hashing::HashManager>()
@@ -2078,7 +2071,7 @@ impl Application {
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
         self.run_lifecycle(3).await?;
-        // booted 可注册驱动并改写配置。校验最终设置时不连接后端。
+        // booted 可注册驱动并改写配置。以下校验读取最终设置。
         if !self.shared.console_only {
             self.shared
                 .container
@@ -2095,6 +2088,11 @@ impl Application {
             }
             let queues = self.shared.container.make::<crate::queue::QueueManager>()?;
             queues.validate_drivers().map_err(BootstrapError::Queue)?;
+            self.shared
+                .container
+                .make::<crate::broadcasting::BroadcastManager>()?
+                .validate(&queues)
+                .map_err(BootstrapError::Broadcast)?;
             self.shared
                 .container
                 .make::<crate::mail::MailManager>()?

@@ -1,6 +1,6 @@
 # Broadcasting
 
-Set `BROADCAST_QUEUE_CONNECTION` and `BROADCAST_QUEUE` for queued broadcasts. Both ordinary and typed events can override either setting independently. Immediate broadcasts bypass the queue. An invalid default broadcaster or unknown broadcast queue connection causes `StartupError::Broadcast` at startup.
+Set `BROADCAST_QUEUE_CONNECTION` and `BROADCAST_QUEUE` for queued broadcasts. Both ordinary and typed events can override either setting independently. Immediate broadcasts bypass the queue. After the `booted` callbacks finish, the application checks the default broadcast connection and its queue settings. A supplied `broadcasting` section and its `connections` map must be objects. Invalid settings cause `StartupError::Broadcast`.
 
 Native queued broadcasts use `broadcast.deliver.v1`. Workers show the event type or, for anonymous broadcasts, the broadcast name. Delivery runs at most three times, with delays of 1 and 5 seconds. Reverb HTTP 4xx responses stop retries except for 408, 409, and 429.
 
@@ -12,7 +12,7 @@ Set `BROADCAST_CONNECTION` to the connection name defined in `config/broadcastin
 
 Serialize `openrust::config::broadcasting::Broadcasting::from_env(env)` with `serde_json::to_value` for typed configuration. Its default `discard` connection drops deliveries like the skeleton’s `null`. Register `Reverb::new(app_id, key, secret).endpoint(origin)` with `add_connection`. Use an HTTP or HTTPS origin and a positive timeout (default: ten seconds). For proxy paths use `options` instead of `endpoint`.
 
-A provider can resolve `BroadcastManager` and call `extend` with a driver name and constructor. The manager passes the selected connection's configuration to that constructor. Drivers implement `Broadcaster` to deliver events and produce authorization responses.
+A provider or a `booted` callback can resolve `BroadcastManager` and call `extend` with a driver name and constructor before the connection is first resolved. The manager passes the selected connection's configuration to that constructor. Drivers implement `Broadcaster` to deliver events and produce authorization responses.
 
 ## Authorizing channels
 
