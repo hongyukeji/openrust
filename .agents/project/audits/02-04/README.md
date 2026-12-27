@@ -397,9 +397,15 @@ Pennant 库、`features` 和 `typed_middleware` 的严格 Clippy、全仓 879 �
 
 ### LR-03 搜索驱动参数迁移
 
-上游 `tests/search_engines.rs` 的自定义引擎用例以一份 Search 设置原生参数和索引前缀。当前骨架的 with_config 是 JSON 加载器，采用 Registrar 的 `services.search().configure(search)` 整体替换 search 配置，工厂仅在首次使用时解析。已将 HTTP 写入用例改为从 discard 切到类型化驱动，队列用例保留 JSON 参数读取；尚未执行。
+上游 `tests/search_engines.rs` 的自定义引擎用例以一份 Search 设置原生参数和索引前缀。当前骨架的 with_config 是 JSON 加载器，采用 Registrar 的 `services.search().configure(search)` 整体替换 search 配置，工厂仅在首次使用时解析。HTTP 写入从 discard 切到类型化驱动，队列消费者读取 JSON 参数。 [当前消费者复验](#search-runtime-cached-consumers)
 
-固定框架 `7837d40d8` 的 `crates/search/src/search/{config,engine}.rs` 通过 `DriverSettings` 保留原始参数类型，工厂借用 `settings::<T>()?`。本地原接口按 JSON 取所有权，迁至 `json_settings`；涉及根配置加载、三种内置客户端、search_write_sync 及三语教程。配置转换改为返回 Result，拒绝静默丢失进程内配置；Provider 逐应用注册类型化配置。待验收实际应用查询、类型不符、独立 Worker、配置缓存和跨应用隔离。
+固定框架 `7837d40d8` 的 `crates/search/src/search/{config,engine}.rs` 通过 `DriverSettings` 保留原始参数类型，工厂借用 `settings::<T>()?`。本地原接口按 JSON 取所有权，迁至 `json_settings`；涉及根配置加载、三种内置客户端、search_write_sync 及三语教程。配置转换改为返回 Result，拒绝静默丢失进程内配置；Provider 逐应用注册类型化配置。
+
+#### 搜索应用隔离与配置缓存读回 {#search-runtime-cached-consumers}
+
+从冻结候选 `fa485da85` 接续。WSL2 以 Rust 1.99.0、`redis,s3` 和锁定依赖构建 `search_write_sync`、`workflow_config`、`queue_boot`。基础候选通过 22 项，追加隔离消费者后全部 23 项通过。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 通过实际 TCP HTTP 搜索写入、查询、失败与事务回滚、驱动延迟初始化、原始参数借用、错类型拒绝、独立 Artisan Worker 以及索引命令。工作流 8 项，队列启动 6 项，覆盖最终 `booted` 设置、错误类别和命令启动拒绝。
+
+新增消费者从应用配置仓储取出搜索 JSON，按实际缓存布局写入第二个应用的隔离根。第二个应用启动时从缓存恢复驱动、前缀和参数，原配置加载回调未运行。两个应用分别在首个 HTTP 请求初始化同名驱动，记录互相隔离。显式重注册在初始化后被拒绝，两侧原查询均可继续执行。本项直接验证应用的缓存读取与运行时注册，完整 `config:cache` 命令沿用候选二进制回归。Windows x64 对同一源文件通过 `cargo clippy --locked --offline -p openrust-framework --features redis,s3 --test search_write_sync -- -D warnings`，格式及差异空白检查通过。原始记录为 `target/tmp/artisan-db-sqlsrv/search-startup-latest/` 的 `linux-tests-{frozen,current}.log` 和 `windows-clippy.log`。
 
 ### LR-03 搜索同步去重保留期
 

@@ -1411,7 +1411,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：验证 PostgreSQL 原生驱动的向量 OID、NULL、缓存开关、游标及搜索路径切换，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 MariaDB 原生驱动的向量绑定、空值、非有限分量与 SQLite、MySQL 拒绝路径，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测混合搜索排名窗口、SQL 次数、空页和自定义分页参数，见 [02-04](audits/02-04/README.md)。
-- [ ] LR-03：完整 Search 注册覆盖、初始化后拒绝替换、驱动工厂的原类型借用、类型错误、应用隔离与 JSON 配置缓存迁移待实际消费者验证，见 [迁移记录](audits/02-04/README.md#lr-03-搜索驱动参数迁移)。
+- [x] LR-03：Search 整体注册配置、驱动工厂延迟初始化及原类型借用、错类型拒绝、初始化后拒绝替换、跨应用隔离与 JSON 配置缓存读回均通过实际消费者。 [搜索配置消费者](audits/02-04/README.md#search-runtime-cached-consumers)
 - [ ] LR-03/04：集中验收通用任务及搜索同步在无效 UUID、等价 UUID 表示、有效替代、缓存故障与派发回滚时的 Worker 行为。
 - [ ] 搜索同步：验证长窗口任务替换、配置缩短和派发失败后恢复原去重记录。[搜索账本](audits/02-04/README.md#lr-03-搜索同步去重保留期)
 - [x] LR-03 Redis 具名连接、TTL 与原生消费者。独立 Redis 8.12.0 通过三种 TTL 返回、过期快捷入口、脚本缓存、类型化连接、管道、事务失败、独占阻塞连接及订阅重连。 [实际消费者](audits/02-04/README.md#redis-native-consumer-recovery)
@@ -1601,7 +1601,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 最终组合复验缓存启动校验与故障转移链。具名缓存默认项、自定义工厂和会话的大小写匹配、memory 跨请求开发回归分别见 [缓存启动](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)和[驱动名解析](audits/00-02/lr-01-macos-skeleton.md#session-driver-name-case)。
 - [x] 工作流拒绝数组形式的配置段。实际 Artisan Worker 和 HTTP 惰性解析均已回归。 [开发记录](audits/06-04/lr-04-workflows.md#workflow-config-object)
 - [x] 工作流在 `booted` 后校验服务注册器提供的存储配置。HTTP、Artisan 和 Worker 开发回归通过。 [开发记录](audits/06-04/lr-04-workflows.md#registrar-final-workflow-config)
-- [ ] 搜索、队列和工作流驱动已接入启动错误分类，待验收自定义 Provider 延后注册、错误配置、Artisan 与 Worker 启动。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [x] 搜索、队列和工作流通过最终启动配置回归。自定义驱动注册与首次按需解析、配置错误分类、Artisan 与 Worker 启动均有实际消费者。 [启动校验](audits/00-02/lr-01-macos-skeleton.md#search-workflow-booted-settings) · [当前定向复验](audits/02-04/README.md#search-runtime-cached-consumers)
 
 #### 事件、队列驱动与其他公开契约
 

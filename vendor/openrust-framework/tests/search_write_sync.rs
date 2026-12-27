@@ -856,6 +856,103 @@ async fn sqlite_model_write_sync() {
     verify_index_commands(json!({"driver":"sqlite","database":":memory:"})).await;
 }
 
+#[tokio::test]
+async fn cached_search_configuration_and_engine_registrations_are_application_local() {
+    use openrust::config::search::{EngineConfig, Search as SearchConfig};
+
+    let routes = || {
+        Routing::default().api(|router: &mut Router| {
+            router.get("/search-snapshot", || async {
+                let result = LookupEntry::search("page").raw().await?;
+                Ok::<_, HttpError>(Json(result))
+            });
+            Ok(())
+        })
+    };
+    let register = |recording: Arc<Recording>| {
+        move |services: &mut openrust::container::Registrar<'_>| {
+            services.search().extend("recording", move |_, definition| {
+                let recording = recording.clone();
+                async move {
+                    assert_eq!(
+                        definition.json_settings::<Value>()?,
+                        json!({"label":"snapshot"})
+                    );
+                    assert!(definition.settings::<Arc<AtomicUsize>>().is_err());
+                    recording.attempts.fetch_add(1, Ordering::SeqCst);
+                    Ok(RecordingEngine(recording))
+                }
+            });
+        }
+    };
+
+    let original = Arc::new(Recording::default());
+    let mut first = TestApp::create(|builder| {
+        let register = register(original.clone());
+        builder
+            .with_services(move |services| {
+                services.search().configure(SearchConfig {
+                    engine: EngineConfig::custom("RECORDING")
+                        .json_settings(json!({"label":"snapshot"}))
+                        .unwrap()
+                        .into(),
+                    prefix: "site_".into(),
+                    ..SearchConfig::default()
+                });
+                register(services);
+            })
+            .with_route_files(routes())
+    })
+    .unwrap();
+    first.boot().await.unwrap();
+    let search = first.app().config().unwrap().get("search").unwrap();
+    let cached = Arc::new(Recording::default());
+    let mut second = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| panic!("应从配置缓存读取搜索驱动"))
+            .with_services(register(cached.clone()))
+            .with_route_files(routes())
+    })
+    .unwrap();
+    let snapshot = second.root().join("storage/framework/config.json");
+    std::fs::create_dir_all(snapshot.parent().unwrap()).unwrap();
+    std::fs::write(
+        snapshot,
+        serde_json::to_vec(&json!({"app":{"env":"testing","locale":"en"},"search":search}))
+            .unwrap(),
+    )
+    .unwrap();
+    second.boot().await.unwrap();
+    assert_eq!(original.attempts.load(Ordering::SeqCst), 0);
+    assert_eq!(cached.attempts.load(Ordering::SeqCst), 0);
+
+    first
+        .get("/api/search-snapshot")
+        .await
+        .unwrap()
+        .assert_json_path("index", json!("site_labels"));
+    assert_eq!(original.attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(cached.attempts.load(Ordering::SeqCst), 0);
+    let error = first
+        .app()
+        .register_services(|services| {
+            services.search().configure(SearchConfig::default());
+        })
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("搜索引擎已经初始化"), "{error}");
+    for app in [&mut first, &mut second] {
+        app.get("/api/search-snapshot")
+            .await
+            .unwrap()
+            .assert_json_path("keys", json!([6, 4, 5]));
+    }
+    assert_eq!(original.attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(cached.attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(original.searches.lock().unwrap().len(), 2);
+    assert_eq!(cached.searches.lock().unwrap().len(), 1);
+}
+
 async fn verify_index_commands(connection: Value) {
     let recording = Arc::new(Recording::default());
     let mut app = TestApp::create(|builder| {
